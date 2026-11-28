@@ -6590,6 +6590,133 @@
       "trim": "#ecece6",
       "door": "#7d372e",
       "roofMaterial": "shingle"
+    },
+    "63": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        626698.9,
+        5102754.3
+      ],
+      "wall": "#e6e5de",
+      "roof": "#928680",
+      "trim": "#ecece6",
+      "door": "#584a3b",
+      "roofMaterial": "metal"
+    },
+    "674": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        625663.0,
+        5101985.0
+      ],
+      "wall": "#a63834",
+      "roof": "#9ea4a6",
+      "trim": "#f0efe9",
+      "roofMaterial": "metal"
+    },
+    "680": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        625511.4,
+        5101994.4
+      ],
+      "wall": "#e5e0c4",
+      "roof": "#54585c",
+      "trim": "#f0efe9",
+      "door": "#a6a6a1",
+      "roofMaterial": "shingle"
+    },
+    "725": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        625598.8,
+        5102046.4
+      ],
+      "wall": "#ecebe6",
+      "roof": "#3e4246",
+      "trim": "#f0efe9",
+      "door": "#a6a6a1",
+      "roofMaterial": "shingle"
+    },
+    "772": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        625894.6,
+        5102094.0
+      ],
+      "wall": "#96463d",
+      "roof": "#5e6368",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "956": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        624725.7,
+        5102436.9
+      ],
+      "wall": "#ecebe6",
+      "roof": "#42464a",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle"
+    },
+    "960": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        624743.8,
+        5102460.9
+      ],
+      "wall": "#e8e8e2",
+      "roof": "#4a4e52",
+      "trim": "#f0efe9",
+      "door": "#6f7371",
+      "roofMaterial": "shingle"
+    },
+    "1573": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        624352.6,
+        5102489.4
+      ],
+      "wall": "#7c8185",
+      "roof": "#505458",
+      "trim": "#e8e8e2",
+      "door": "#77332c",
+      "roofMaterial": "shingle"
+    },
+    "1595": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        624267.1,
+        5102521.6
+      ],
+      "wall": "#ded296",
+      "roof": "#4f5357",
+      "trim": "#ecebe6",
+      "door": "#77332c",
+      "roofMaterial": "shingle"
+    },
+    "1677": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        626680.3,
+        5102742.3
+      ],
+      "wall": "#e8e8e2",
+      "roof": "#727679",
+      "trim": "#f0efe9",
+      "door": "#702e26",
+      "roofMaterial": "shingle"
     }
   }
 }
