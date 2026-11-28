@@ -6428,6 +6428,168 @@
       "door": "#ecebe4",
       "roofMaterial": "shingle",
       "rollUpDoor": true
+    },
+    "159": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        625486.6,
+        5103597.0
+      ],
+      "wall": "#ecebe6",
+      "roof": "#42464a",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle"
+    },
+    "184": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        625701.6,
+        5103480.8
+      ],
+      "wall": "#83888b",
+      "roof": "#7c7774",
+      "trim": "#94989a",
+      "roofMaterial": "metal"
+    },
+    "247": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        630331.7,
+        5100574.0
+      ],
+      "wall": "#4e565e",
+      "roof": "#44484c",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle"
+    },
+    "319": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        630479.0,
+        5100670.8
+      ],
+      "wall": "#b2c2ae",
+      "roof": "#585c60",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "853": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        631324.8,
+        5100990.2
+      ],
+      "wall": "#c2c7c8",
+      "roof": "#72777b",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "867": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        627890.8,
+        5103214.2
+      ],
+      "wall": "#e2e4e0",
+      "roof": "#585c60",
+      "trim": "#f0f0ea",
+      "door": "#62625a",
+      "roofMaterial": "shingle"
+    },
+    "914": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        627847.5,
+        5103253.0
+      ],
+      "wall": "#eaeae4",
+      "roof": "#8e9396",
+      "trim": "#f0f0ea",
+      "door": "#404241"
+    },
+    "921": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        627831.2,
+        5103271.1
+      ],
+      "wall": "#78726a",
+      "roof": "#505458",
+      "trim": "#dcdad2",
+      "roofMaterial": "shingle"
+    },
+    "1001": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        631702.0,
+        5101137.2
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#43474b",
+      "trim": "#f0f0ea",
+      "door": "#34393b",
+      "roofMaterial": "shingle"
+    },
+    "1350": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        630457.4,
+        5100646.6
+      ],
+      "wall": "#b2c2ae",
+      "roof": "#6e7377",
+      "trim": "#ecece6",
+      "door": "#adada7",
+      "roofMaterial": "shingle"
+    },
+    "1360": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        630751.0,
+        5100710.7
+      ],
+      "wall": "#584840",
+      "roof": "#4a4e52",
+      "trim": "#ecece6",
+      "door": "#3e5d71",
+      "roofMaterial": "shingle"
+    },
+    "1368": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        630721.7,
+        5100798.0
+      ],
+      "wall": "#966d48",
+      "roof": "#666a6e",
+      "trim": "#ecece6",
+      "door": "#787a76",
+      "roofMaterial": "shingle"
+    },
+    "1535": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        627749.9,
+        5103242.7
+      ],
+      "wall": "#e2e2da",
+      "roof": "#44484c",
+      "trim": "#ecece6",
+      "door": "#7d372e",
+      "roofMaterial": "shingle"
     }
   }
 }
