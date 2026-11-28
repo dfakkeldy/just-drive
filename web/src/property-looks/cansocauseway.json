@@ -1146,11 +1146,7 @@
       "wall": "#6c625e",
       "roof": "#7e8082",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle",
-      "front": {
-        "end": false,
-        "side": -1
-      }
+      "roofMaterial": "shingle"
     },
     "1165": {
       "group": "highway-19-troy-north",

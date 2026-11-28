@@ -430,13 +430,16 @@ export class Buildings {
         }
       } else if (shape === 'hip') {
         const inset = Math.min(L * 0.55, W);
-        roofFace(-L + inset, L - inset, -W, 0, e, r);
-        roofFace(-L + inset, L - inset, 0, W, r, e, 0.85);
+        const drop = over * (r - e) / W;
+        const overEnd = over * inset / W;
+        const Le = L + overEnd, We = W + over, ye = e - drop;
+        roofFace(-L + inset, L - inset, -We, 0, ye, r);
+        roofFace(-L + inset, L - inset, 0, We, r, ye, 0.85);
         for (const side of [-1, 1]) {
           const tip = side * (L - inset);
-          triP(side * L, -W, e, side * L, W, e, tip, 0, r, roof);
-          triP(side * L, -W, e, tip, 0, r, tip, -W, e, roof);
-          triP(side * L, W, e, tip, W, e, tip, 0, r, roof, 0.85);
+          triP(side * Le, -We, ye, side * Le, We, ye, tip, 0, r, roof);
+          triP(side * Le, -We, ye, tip, 0, r, tip, -We, ye, roof);
+          triP(side * Le, We, ye, tip, We, ye, tip, 0, r, roof, 0.85);
         }
       } else if (shape === 'gambrel') {
         const bend = W * 0.62, h = e + (r - e) * 0.72;
@@ -507,7 +510,8 @@ export class Buildings {
         const edgeHeight = flat ? r : shed && side === 1 ? r
           : shape === 'gambrel' ? e - over * ((r - e) * 0.72) / (W * 0.38)
           : e - over * (r - e) / (shed ? 2 * W : W);
-        if (!stepped) panel(false, side, -L - over, L + over, edgeHeight - 0.14, edgeHeight, trim, shed && side === 1 ? 0.01 : over + 0.01);
+        const fasciaU = shape === 'hip' ? L + over * Math.min(L * 0.55, W) / W : L + over;
+        if (!stepped) panel(false, side, -fasciaU, fasciaU, edgeHeight - 0.14, edgeHeight, trim, shed && side === 1 ? 0.01 : over + 0.01);
         if (!stepped && !flat && shape !== 'hip' && shape !== 'gambrel') {
           const v = L + over + 0.01;
           const rake = (v0: number, v1: number, y0: number, y1: number) => quadP(side * v, v0, y0, side * v, v1, y1, side * v, v1, y1 - 0.14, side * v, v0, y0 - 0.14, trim);
@@ -714,12 +718,22 @@ export class Buildings {
           const v = front * W * 0.58, d = Math.min(1.2, W * 0.28);
           const y = r - (r - e) * 0.58, top = Math.min(r - 0.32, y + 1.25);
           const peak = Math.min(r, top + 0.4);
+          const roofV = (z: number) => {
+            if (r <= e) return 0;
+            if (shape === 'gambrel') {
+              const bend = W * 0.62, h = e + (r - e) * 0.72;
+              return z >= h ? bend * Math.max(0, r - z) / (r - h) : bend + (W - bend) * Math.max(0, h - z) / (h - e);
+            }
+            return W * Math.max(0, r - z) / (r - e);
+          };
+          const vBack = front * Math.max(0, Math.min(Math.abs(v) - d, roofV(top)));
+          const vPeak = front * Math.max(0, Math.min(Math.abs(v) - d, roofV(peak)));
           for (const cu of centres) {
-            box(cu - 0.9, cu + 0.9, Math.min(v, v - front * d), Math.max(v, v - front * d), y - 0.15, top, wall);
+            box(cu - 0.9, cu + 0.9, Math.min(v, vBack), Math.max(v, vBack), y - 0.15, top, wall);
             panel(false, front, cu - 0.65, cu + 0.65, y + 0.12, top - 0.12, trim, Math.abs(v) - W + 0.035);
             panel(false, front, cu - 0.48, cu + 0.48, y + 0.22, top - 0.21, glass, Math.abs(v) - W + 0.05);
             triP(cu - 1, v, top, cu + 1, v, top, cu, v, peak, wall);
-            for (const side of [-1, 1]) quadP(cu + side, v + front * 0.15, top, cu + side, v - front * d, top, cu, v - front * d, peak, cu, v + front * 0.15, peak, roof);
+            for (const side of [-1, 1]) quadP(cu + side, v + front * 0.15, top, cu + side, vBack, top, cu, vPeak, peak, cu, v + front * 0.15, peak, roof);
           }
         }
         if (style?.satelliteDish) {
@@ -781,9 +795,13 @@ export class Buildings {
         const width = style?.rollUpDoor ? Math.min(span * 0.72, 4.8) : Math.min(span * 0.45, b.kind === 'large' ? 3 : 1.15);
         const height = Math.min(style?.rollUpDoor ? 2.4 : 2.2, e - 0.25);
         opening(end, side, 0, 0.12, width, height, true);
-        if (style?.rollUpDoor) for (let y = 0.43; y < height; y += 0.31) {
-          panel(end, side, -width / 2, width / 2, y, y + 0.019, door, 0.06);
-          panel(end, side, -width / 2, width / 2, y + 0.019, y + 0.033, [door[0] * 0.7, door[1] * 0.7, door[2] * 0.7], 0.061);
+        if (style?.rollUpDoor) {
+          const slatStart = pos.length / 3;
+          for (let y = 0.43; y < height; y += 0.31) {
+            panel(end, side, -width / 2, width / 2, y, y + 0.019, door, 0.06);
+            panel(end, side, -width / 2, width / 2, y + 0.019, y + 0.033, [door[0] * 0.7, door[1] * 0.7, door[2] * 0.7], 0.061);
+          }
+          nearPaint?.(slatStart);
         }
         if (style?.doorWindows && height > 1.5) {
           const stride = width / 5;
