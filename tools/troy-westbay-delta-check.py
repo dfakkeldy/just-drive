@@ -141,6 +141,18 @@ def check_install_and_refusals():
         bad_cnt_rec['counts']['added'] += 1
         refused('Inconsistent receipt counts', patch.validate_receipt, bad_cnt_rec)
 
+        bad_alias_rec = json.loads(patch.pretty_json(receipt))
+        bad_alias_rec['files'][0]['file'] = 'areas/cansocauseway/Manifest.json'
+        refused('reserved manifest file', patch.validate_receipt, bad_alias_rec)
+
+        bad_patch_alias = json.loads(patch.pretty_json(receipt))
+        bad_patch_alias['files'][0]['file'] = 'areas/cansocauseway/MANIFEST-PATCH.JSON'
+        refused('reserved manifest file', patch.validate_receipt, bad_patch_alias)
+
+        bad_pack_rec = json.loads(patch.pretty_json(receipt))
+        bad_pack_rec['pack'] = 'areas/westbay'
+        refused('Invalid receipt pack', patch.validate_receipt, bad_pack_rec)
+
         assert patch.land_state(baked, receipt) == ('before', [])
 
         # Tampered delta file refused.

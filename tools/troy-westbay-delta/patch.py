@@ -141,6 +141,9 @@ def _atomic_write(target: Path, data: bytes):
 _HEX64 = re.compile(r'^[0-9a-f]{64}$')
 
 
+_RESERVED_PACK_FILES = frozenset({'manifest.json', 'manifest-patch.json'})
+
+
 def _validate_rel_path(rel: str, pack: str):
     if not isinstance(rel, str) or not rel or '\\' in rel or rel.startswith('/') or rel.endswith('/'):
         raise ValueError(f'Invalid receipt file path: {rel!r}')
@@ -152,17 +155,20 @@ def _validate_rel_path(rel: str, pack: str):
         raise ValueError(f'Non-canonical receipt path: {rel!r}')
     if PurePosixPath(rel).as_posix() != rel:
         raise ValueError(f'Non-canonical receipt path: {rel!r}')
-    if rel == f'{pack}/manifest.json':
-        raise ValueError(f'Receipt files list must not contain manifest.json directly: {rel!r}')
+    sub = rel[len(prefix):].lower()
+    if sub in _RESERVED_PACK_FILES:
+        raise ValueError(f'Receipt files list must not contain reserved manifest file: {rel!r}')
 
 
 def validate_receipt(receipt: dict):
     """Validate receipt schema, canonical case-unique paths under pack, hex digests, and exact counts."""
     if not isinstance(receipt, dict):
         raise ValueError('Receipt must be a JSON object')
+    if receipt.get('area') != AREA_ID:
+        raise ValueError(f'Invalid receipt area (expected {AREA_ID!r}): {receipt.get("area")!r}')
     pack = receipt.get('pack')
-    if not isinstance(pack, str) or not pack or '\\' in pack or pack.startswith('/') or any(p in ('', '.', '..') for p in pack.split('/')):
-        raise ValueError(f'Invalid receipt pack: {pack!r}')
+    if pack != PACK:
+        raise ValueError(f'Invalid receipt pack (expected {PACK!r}): {pack!r}')
     keys = receipt.get('manifestKeys')
     if not isinstance(keys, list) or not keys or len(keys) != len(set(keys)) or not all(isinstance(k, str) and k for k in keys):
         raise ValueError(f'Invalid receipt manifestKeys: {keys!r}')

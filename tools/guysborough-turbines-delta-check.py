@@ -306,6 +306,18 @@ def check_install_and_refusals():
                 # Mismatch 2: Troy AFTER tall.json with BEFORE manifest.mid must be rejected.
                 (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': troy['beforeMid'], 'tall': cc_receipt['files'][0]['afterManifestTall']}))
                 assert patch.land_state(tmp / 'cc-bind', cc_receipt)[0] == 'mixed'
+                # Mismatch 3: missing manifest.mid must be rejected for both after and before digests.
+                (cc_dir / 'tall.json').write_bytes(a_tall)
+                (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'tall': cc_receipt['files'][0]['afterManifestTall']}))
+                assert patch.land_state(tmp / 'cc-bind', cc_receipt)[0] == 'mixed'
+                (cc_dir / 'tall.json').write_bytes(b_tall)
+                (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'tall': cc_receipt['files'][0]['beforeManifestTall']}))
+                assert patch.land_state(tmp / 'cc-bind', cc_receipt)[0] == 'mixed'
+                # Mismatch 4: before digest with AFTER manifest.mid must be rejected; with BEFORE manifest.mid accepted.
+                (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': troy['afterMid'], 'tall': cc_receipt['files'][0]['beforeManifestTall']}))
+                assert patch.land_state(tmp / 'cc-bind', cc_receipt)[0] == 'mixed'
+                (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': troy['beforeMid'], 'tall': cc_receipt['files'][0]['beforeManifestTall']}))
+                assert patch.land_state(tmp / 'cc-bind', cc_receipt) == ('before', [])
             finally:
                 patch.TROY_RECEIPT = orig_troy
             assert len(troy_tall_entry['sha256']) == 64

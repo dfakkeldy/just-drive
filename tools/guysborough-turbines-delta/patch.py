@@ -304,20 +304,18 @@ def make(source: Path, raw: Path, output: Path, *, verify: bool = True, receipt_
     return report
 
 
-def _expected_after_tall(pack: str, entry: dict, manifest: dict) -> str | None:
-    """Bind areas/cansocauseway tall.json digest strictly to manifest.mid when the Troy-West Bay receipt exists."""
+def _expected_tall_digests(pack: str, entry: dict, manifest: dict) -> tuple[str | None, str | None]:
+    """Return (expected_before_sha, expected_after_sha), strictly binding Canso digests to manifest.mid."""
     if pack != 'areas/cansocauseway' or not TROY_RECEIPT.is_file():
-        return entry['sha256']
+        return entry['before'], entry['sha256']
     troy = json.loads(TROY_RECEIPT.read_text())
     mid = manifest.get('mid')
-    if mid is None:
-        return entry['sha256']
+    if mid == troy.get('beforeMid'):
+        return entry['before'], entry['sha256']
     if mid == troy.get('afterMid'):
         troy_entry = next((f for f in troy.get('files', []) if f['file'] == f'{pack}/tall.json'), None)
-        return troy_entry['sha256'] if troy_entry else None
-    if mid == troy.get('beforeMid'):
-        return entry['sha256']
-    return None
+        return None, (troy_entry['sha256'] if troy_entry else None)
+    return None, None
 
 
 def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
@@ -335,8 +333,8 @@ def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
         digest = sha(tall_path.read_bytes())
         manifest = json.loads(manifest_path.read_text())
         mtall = manifest.get('tall')
-        expected_after = _expected_after_tall(pack, entry, manifest)
-        if digest == entry['before'] and mtall == entry['beforeManifestTall']:
+        expected_before, expected_after = _expected_tall_digests(pack, entry, manifest)
+        if expected_before is not None and digest == expected_before and mtall == entry['beforeManifestTall']:
             states[pack] = 'before'
         elif expected_after is not None and digest == expected_after and mtall == entry['afterManifestTall']:
             states[pack] = 'after'
