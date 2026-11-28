@@ -14,6 +14,58 @@ import { DEPOT_FRAME } from '../web/src/depot-site.ts';
 import { SHOP as MARYVILLE_SHOP } from '../web/src/maryville-store-site.ts';
 
 const sunDir = new THREE.Vector3(37, 24, 42).normalize();
+
+// Exact 2D grid traversal (Amanatides & Woo) with per-axis target guards so corner endpoints and rounding never overshoot.
+function visitCrossedGridCells(x0, z0, x1, z1, visit) {
+  let cx = Math.floor(x0), cz = Math.floor(z0);
+  const endX = Math.floor(x1), endZ = Math.floor(z1);
+  visit(cx, cz);
+  const dx = x1 - x0, dz = z1 - z0;
+  const stepX = endX > cx ? 1 : endX < cx ? -1 : 0;
+  const stepZ = endZ > cz ? 1 : endZ < cz ? -1 : 0;
+  let tMaxX = stepX === 0 ? Infinity : ((stepX > 0 ? cx + 1 : cx) - x0) / dx;
+  let tMaxZ = stepZ === 0 ? Infinity : ((stepZ > 0 ? cz + 1 : cz) - z0) / dz;
+  const tDeltaX = stepX === 0 ? Infinity : Math.abs(1 / dx);
+  const tDeltaZ = stepZ === 0 ? Infinity : Math.abs(1 / dz);
+  while (cx !== endX || cz !== endZ) {
+    if (cx === endX) tMaxX = Infinity;
+    if (cz === endZ) tMaxZ = Infinity;
+    if (tMaxX < tMaxZ) {
+      cx += stepX;
+      tMaxX = cx === endX ? Infinity : tMaxX + tDeltaX;
+    } else if (tMaxZ < tMaxX) {
+      cz += stepZ;
+      tMaxZ = cz === endZ ? Infinity : tMaxZ + tDeltaZ;
+    } else {
+      if (cx !== endX) {
+        cx += stepX;
+        tMaxX = cx === endX ? Infinity : tMaxX + tDeltaX;
+      }
+      if (cz !== endZ) {
+        cz += stepZ;
+        tMaxZ = cz === endZ ? Infinity : tMaxZ + tDeltaZ;
+      }
+    }
+    visit(cx, cz);
+  }
+}
+
+// Regression cases for visitCrossedGridCells: corner endpoints and rounding ties must terminate without overshooting.
+{
+  const trace = (x0, z0, x1, z1) => {
+    const out = [];
+    visitCrossedGridCells(x0, z0, x1, z1, (cx, cz) => out.push(`${cx},${cz}`));
+    return out;
+  };
+  assert.deepEqual(trace(0.5, 1.5, 1, 1), ['0,1', '1,1'], 'corner endpoint with cz===endZ must not step into row 0');
+  assert.deepEqual(trace(0.5, 0.5, 1, 1), ['0,0', '1,1'], 'exact diagonal corner endpoint terminates cleanly');
+  assert.deepEqual(trace(0.9, 0.2, 1.9999999999999998, 2.2), ['0,0', '1,0', '1,1', '1,2'],
+    'axis reaching target early under rounding stays disabled while the other axis completes');
+  assert.deepEqual(trace(0.9999999999999999, 0.2, 1.0, 2.2), ['0,0', '0,1', '0,2', '1,2'],
+    'segment ending on x=1 vertical boundary finishes cleanly at (1,2)');
+  assert.deepEqual(trace(0.2, 1.0000000000000002, 2.2, 1.0), ['0,1', '1,1', '2,1'],
+    'negative tiny dz onto cell boundary never overshoots target row');
+}
 const DEFAULT_STYLE = {
   wall: '#dcd8ce', roof: '#3d4043', trim: '#f0eee7', roofMaterial: 'shingle',
   entrance: 'none', front: { end: false, side: 1 }, chimney: false, dormer: false,
@@ -552,34 +604,13 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     for (let i = 0; i < pts.length; i++) {
       const x0 = (pts[i][0] - phManifest.village[0]) / FACADE_CELL;
       const z0 = (phManifest.village[1] - pts[i][1]) / FACADE_CELL;
-      let cx = Math.floor(x0), cz = Math.floor(z0);
-      addCell(cx, cz);
-      if (i + 1 >= pts.length) continue;
+      if (i + 1 >= pts.length) {
+        addCell(Math.floor(x0), Math.floor(z0));
+        continue;
+      }
       const x1 = (pts[i + 1][0] - phManifest.village[0]) / FACADE_CELL;
       const z1 = (phManifest.village[1] - pts[i + 1][1]) / FACADE_CELL;
-      const endX = Math.floor(x1), endZ = Math.floor(z1);
-      const dx = x1 - x0, dz = z1 - z0;
-      const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
-      const stepZ = dz > 0 ? 1 : dz < 0 ? -1 : 0;
-      let tMaxX = stepX === 0 ? Infinity : ((stepX > 0 ? cx + 1 : cx) - x0) / dx;
-      let tMaxZ = stepZ === 0 ? Infinity : ((stepZ > 0 ? cz + 1 : cz) - z0) / dz;
-      const tDeltaX = stepX === 0 ? Infinity : Math.abs(1 / dx);
-      const tDeltaZ = stepZ === 0 ? Infinity : Math.abs(1 / dz);
-      while (cx !== endX || cz !== endZ) {
-        if (tMaxX < tMaxZ) {
-          cx += stepX;
-          tMaxX += tDeltaX;
-        } else if (tMaxZ < tMaxX) {
-          cz += stepZ;
-          tMaxZ += tDeltaZ;
-        } else {
-          cx += stepX;
-          cz += stepZ;
-          tMaxX += tDeltaX;
-          tMaxZ += tDeltaZ;
-        }
-        addCell(cx, cz);
-      }
+      visitCrossedGridCells(x0, z0, x1, z1, addCell);
     }
   }
   const phCam = new THREE.PerspectiveCamera();
