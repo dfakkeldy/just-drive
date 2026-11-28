@@ -25,6 +25,12 @@
       "roads": [
         "Marble Hill Road"
       ]
+    },
+    "high-road": {
+      "label": "High Road",
+      "roads": [
+        "High Road"
+      ]
     }
   },
   "overrides": {
@@ -148,6 +154,132 @@
       "roof": "#6e7378",
       "trim": "#f0f0ec"
     },
+    "44": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614020.1,
+        5096566.7
+      ],
+      "wall": "#b8c4cc",
+      "roof": "#464a4f",
+      "trim": "#f2f2ee"
+    },
+    "45": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613995.6,
+        5096583.8
+      ],
+      "wall": "#e2dfc4",
+      "roof": "#4a4e54",
+      "trim": "#f2f2ee"
+    },
+    "46": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613972.5,
+        5096613.8
+      ],
+      "wall": "#b4b2aa",
+      "roof": "#464a4f",
+      "trim": "#f0f0ec"
+    },
+    "47": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613954.1,
+        5096651.3
+      ],
+      "wall": "#7c868e",
+      "roof": "#40444a",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
+    },
+    "49": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613883.0,
+        5096754.2
+      ],
+      "wall": "#b4aaa0",
+      "roof": "#54585c",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "51": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613866.1,
+        5096798.1
+      ],
+      "wall": "#4e78a4",
+      "roof": "#585e64",
+      "trim": "#f4f4f0"
+    },
+    "52": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613813.6,
+        5096829.4
+      ],
+      "wall": "#e6d65c",
+      "roof": "#44484d",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "53": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613796.0,
+        5096851.8
+      ],
+      "wall": "#eaebe8",
+      "roof": "#3e4246",
+      "trim": "#f4f4f0"
+    },
+    "55": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613768.5,
+        5096822.2
+      ],
+      "wall": "#5c4a46",
+      "roof": "#4a4444",
+      "trim": "#eeeae4",
+      "roofMaterial": "shingle"
+    },
+    "56": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613780.0,
+        5096788.2
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#6c4a46",
+      "trim": "#f2f2ee"
+    },
+    "57": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613806.1,
+        5096756.2
+      ],
+      "wall": "#cec8bc",
+      "roof": "#524a46",
+      "trim": "#f2f2ee"
+    },
     "58": {
       "group": "main-street",
       "road": "Main Street",
@@ -182,6 +314,41 @@
       "wall": "#e8eae8",
       "roof": "#3e4246",
       "trim": "#f4f4f0"
+    },
+    "65": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613869.5,
+        5096675.1
+      ],
+      "wall": "#7c7aa4",
+      "roof": "#545860",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
+    },
+    "66": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613883.6,
+        5096649.6
+      ],
+      "wall": "#a6b0ae",
+      "roof": "#3c4045",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
+    },
+    "67": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613883.1,
+        5096634.8
+      ],
+      "wall": "#e8eae8",
+      "roof": "#464a4f",
+      "trim": "#f2f2ee"
     },
     "68": {
       "group": "main-street",
@@ -250,6 +417,17 @@
       "roof": "#8e969a",
       "trim": "#f2f2ee",
       "door": "#f0f0ec"
+    },
+    "75": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613906.8,
+        5096599.8
+      ],
+      "wall": "#c4ccd2",
+      "roof": "#44484d",
+      "trim": "#f0f0ec"
     },
     "80": {
       "group": "main-street",
@@ -573,6 +751,17 @@
       "trim": "#8a8278",
       "roofMaterial": "shingle"
     },
+    "147": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614527.6,
+        5096514.9
+      ],
+      "wall": "#8e948c",
+      "roof": "#42464b",
+      "trim": "#f2f2ee"
+    },
     "153": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -796,6 +985,28 @@
       "roofMaterial": "shingle",
       "door": "#696d6d"
     },
+    "447": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614185.3,
+        5096364.5
+      ],
+      "wall": "#eaebe8",
+      "roof": "#3c4045",
+      "trim": "#f4f4f0"
+    },
+    "462": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614062.0,
+        5096418.0
+      ],
+      "wall": "#e8eae8",
+      "roof": "#7a403a",
+      "trim": "#f2f2ee"
+    },
     "464": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -820,6 +1031,17 @@
       "trim": "#f0f0ec",
       "door": "#b8323c"
     },
+    "519": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614006.6,
+        5096452.8
+      ],
+      "wall": "#eaebe8",
+      "roof": "#7c363a",
+      "trim": "#f4f4f0"
+    },
     "531": {
       "group": "main-street",
       "road": "Main Street",
@@ -843,6 +1065,29 @@
       "roof": "#3e4246",
       "trim": "#f2f2ee",
       "door": "#6b3a3a"
+    },
+    "589": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614426.8,
+        5096515.1
+      ],
+      "wall": "#285490",
+      "roof": "#9aa0a6",
+      "trim": "#f2f2ee"
+    },
+    "591": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614462.4,
+        5096516.4
+      ],
+      "wall": "#269ec2",
+      "roof": "#a2a8ae",
+      "trim": "#f4f4f0",
+      "door": "#f0f0ec"
     },
     "600": {
       "group": "main-street",
@@ -928,6 +1173,29 @@
       "roof": "#52565b",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
+    },
+    "654": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614369.0,
+        5096526.2
+      ],
+      "wall": "#5c4640",
+      "roof": "#3a3e44",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
+    },
+    "655": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614499.1,
+        5096529.8
+      ],
+      "wall": "#9ca49c",
+      "roof": "#44484d",
+      "trim": "#f2f2ee"
     },
     "673": {
       "group": "highway-19",
@@ -1800,6 +2068,29 @@
       "trim": "#f4f4f0",
       "roofMaterial": "shingle"
     },
+    "1495": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614234.0,
+        5096372.0
+      ],
+      "wall": "#eaebe8",
+      "roof": "#44484d",
+      "trim": "#f4f4f0",
+      "door": "#b22c34"
+    },
+    "1496": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614214.0,
+        5096371.5
+      ],
+      "wall": "#e8eae8",
+      "roof": "#5a544c",
+      "trim": "#f2f2ee"
+    },
     "1501": {
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
@@ -1838,6 +2129,30 @@
       "roofMaterial": "metal",
       "door": "#a6a6a1"
     },
+    "1513": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614165.5,
+        5096373.0
+      ],
+      "wall": "#e4ddb4",
+      "roof": "#585450",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "1514": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614260.4,
+        5096381.4
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#3c4045",
+      "trim": "#f2f2ee"
+    },
     "1515": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1862,6 +2177,19 @@
       "roof": "#3e4246",
       "trim": "#f0efea",
       "roofMaterial": "shingle"
+    },
+    "1521": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614005.0,
+        5096422.5
+      ],
+      "wall": "#566c8e",
+      "roof": "#5a6066",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
     },
     "1526": {
       "group": "main-street",
@@ -1920,6 +2248,66 @@
       "trim": "#f4f4f0",
       "door": "#f0f0ec"
     },
+    "1543": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614353.1,
+        5096431.8
+      ],
+      "wall": "#eaebe8",
+      "roof": "#44484d",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "1544": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614394.2,
+        5096433.6
+      ],
+      "wall": "#baa994",
+      "roof": "#585c60",
+      "trim": "#f0f0ec"
+    },
+    "1545": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614023.9,
+        5096435.5
+      ],
+      "wall": "#6e383c",
+      "roof": "#44484d",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
+    },
+    "1548": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614250.4,
+        5096455.1
+      ],
+      "wall": "#eaebe8",
+      "roof": "#42464b",
+      "trim": "#f4f4f0"
+    },
+    "1549": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613994.1,
+        5096474.5
+      ],
+      "wall": "#eaebe8",
+      "roof": "#5a4e4a",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle",
+      "door": "#7c2e36"
+    },
     "1550": {
       "group": "main-street",
       "road": "Main Street",
@@ -1931,6 +2319,17 @@
       "roof": "#43474b",
       "trim": "#f2f2ee"
     },
+    "1551": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614058.1,
+        5096462.8
+      ],
+      "wall": "#dce2e8",
+      "roof": "#42464b",
+      "trim": "#f4f4f0"
+    },
     "1552": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1940,6 +2339,18 @@
       ],
       "wall": "#e8e9e5",
       "roof": "#3a3e44",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
+    },
+    "1553": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614284.2,
+        5096473.3
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#3e4246",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle"
     },
@@ -1977,6 +2388,30 @@
       "roof": "#754c40",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
+    },
+    "1572": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613970.1,
+        5096498.1
+      ],
+      "wall": "#5c5450",
+      "roof": "#3c4045",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "1575": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614046.6,
+        5096523.3
+      ],
+      "wall": "#9c3a44",
+      "roof": "#484c52",
+      "trim": "#f2f2ee"
     },
     "1576": {
       "group": "highway-19",
@@ -2134,6 +2569,17 @@
       "trim": "#f4f4f0",
       "roofMaterial": "shingle",
       "door": "#f0f0ec"
+    },
+    "1642": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613938.6,
+        5096666.7
+      ],
+      "wall": "#7e8890",
+      "roof": "#484e54",
+      "trim": "#f2f2ee"
     },
     "1643": {
       "group": "main-street",
@@ -2310,6 +2756,18 @@
       "wall": "#8d8b78",
       "roof": "#5e5952",
       "trim": "#efeee8",
+      "roofMaterial": "shingle"
+    },
+    "1722": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613757.7,
+        5096823.7
+      ],
+      "wall": "#8a4444",
+      "roof": "#585c60",
+      "trim": "#f2f2ee",
       "roofMaterial": "shingle"
     },
     "1734": {
