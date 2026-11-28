@@ -278,8 +278,7 @@
       "wall": "#dfdccc",
       "roof": "#5c6064",
       "trim": "#f2f1eb",
-      "roofMaterial": "shingle",
-      "storeys": 2
+      "roofMaterial": "shingle"
     },
     "505": {
       "group": "highway-19-north",
