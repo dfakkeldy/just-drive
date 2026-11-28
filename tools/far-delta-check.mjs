@@ -14,6 +14,8 @@ const ROOT=resolve(fileURLToPath(new URL('..',import.meta.url)));
 export const LIST=JSON.parse(readFileSync(join(ROOT,'tools/far-views-delta.json'),'utf8'));
 const GUYSBOROUGH_RECEIPT=join(ROOT,'tools/guysborough-turbines-delta/hashes.json');
 export const GUYSBOROUGH=existsSync(GUYSBOROUGH_RECEIPT)?JSON.parse(readFileSync(GUYSBOROUGH_RECEIPT,'utf8')):null;
+const TROY_RECEIPT=join(ROOT,'tools/troy-westbay-delta/hashes.json');
+export const TROY=existsSync(TROY_RECEIPT)?JSON.parse(readFileSync(TROY_RECEIPT,'utf8')):null;
 const sha=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
 const json=path=>JSON.parse(readFileSync(path,'utf8'));
 
@@ -32,6 +34,20 @@ export function withGuysboroughDelta(base=LIST,delta=GUYSBOROUGH,side='after'){
   }
  }
  return {...base,packs};
+}
+
+/** Build an alternate LIST binding cansocauseway tall.json to its expected manifest.mid ('before' or 'after'). */
+export function withTroyWestbayDelta(base,delta=TROY,side='after'){
+ if(!base||!delta)return null;
+ const pack=delta.pack??'areas/cansocauseway';
+ const entry=base.packs[pack];if(!entry)return null;
+ const tall=delta.files?.find(f=>f.file===pack+'/tall.json');
+ if(side==='before'){
+  if(!Array.isArray(delta.beforeMid))return null;
+  return {...base,packs:{...base.packs,[pack]:{...entry,manifest:{...entry.manifest,mid:delta.beforeMid}}}};
+ }
+ if(!tall?.sha256||!Array.isArray(delta.afterMid))return null;
+ return {...base,packs:{...base.packs,[pack]:{...entry,files:{...entry.files,'tall.json':{sha256:tall.sha256,bytes:tall.bytes}},manifest:{...entry.manifest,mid:delta.afterMid}}}};
 }
 
 function landStateFor(baked,list){
@@ -55,6 +71,7 @@ function landStateFor(baked,list){
   }
   assert.deepEqual(manifest.farLand,patch.farLand,pack+': manifest farLand key');
   assert.deepEqual(manifest.tall,patch.tall,pack+': manifest tall key');
+  if(patch.mid!==undefined)assert.deepEqual(manifest.mid,patch.mid,pack+': manifest mid key');
   states.add('after');
  }
  assert.equal(states.size,1,'mixed land: some areas before, some after');
@@ -62,12 +79,22 @@ function landStateFor(baked,list){
 }
 
 /** 'before' or 'after' for one baked folder; throws on any mixed or unknown state. */
-export function landState(baked,list=LIST,alts=list===LIST?[withGuysboroughDelta(list,GUYSBOROUGH,'before'),withGuysboroughDelta(list,GUYSBOROUGH,'after')].filter(Boolean):[]){
- try{return landStateFor(baked,list);}
- catch(firstError){
-  for(const alt of alts){try{return landStateFor(baked,alt);}catch{}}
-  throw firstError;
+export function landState(baked,list=LIST,alts=list===LIST?(()=>{
+ const gBefore=withGuysboroughDelta(list,GUYSBOROUGH,'before');
+ const gAfter=withGuysboroughDelta(list,GUYSBOROUGH,'after');
+ const base=TROY?withTroyWestbayDelta(list,TROY,'before'):list;
+ const gB=TROY?withTroyWestbayDelta(gBefore,TROY,'before'):gBefore;
+ const gA=TROY?withTroyWestbayDelta(gAfter,TROY,'before'):gAfter;
+ const troyAfter=withTroyWestbayDelta(gAfter,TROY,'after');
+ return [base,gB,gA,troyAfter].filter(Boolean);
+})():[]){
+ const candidates=list===LIST&&TROY?alts:[list,...alts];
+ let firstError=null;
+ for(const candidate of candidates){
+  try{return landStateFor(baked,candidate);}
+  catch(err){if(!firstError)firstError=err;}
  }
+ throw firstError;
 }
 
 /** The delta folder holds every listed file at the committed hash, and its manifests carry the far keys. */
@@ -133,7 +160,28 @@ function mutations(){
   cpSync(join(afterAlt,second,'tall.json'),join(mixedAlt,second,'tall.json'));
   cpSync(join(afterAlt,second,'manifest.json'),join(mixedAlt,second,'manifest.json'));
   assert.throws(()=>landState(mixedAlt,list,alts),undefined,'mutant accepted: mixed-alt-revisions');
-  console.log('PASS before, after and alt-after accepted; 8 mutants rejected (changed file, missing file, missing key, changed count, mixed areas, v2 tall without pack, far count without pack, mixed revisions)');
+  const troyBeforeMid=[616076,5054180,626316,5072612],troyAfterMid=[616076,5054180,628364,5072612];
+  const troyBeforeDir=join(tmp,'troy-before'),troyAfterDir=join(tmp,'troy-after');
+  cpSync(afterAlt,troyBeforeDir,{recursive:true});cpSync(afterAlt,troyAfterDir,{recursive:true});
+  const setMid=(dir,mid)=>{const p=join(dir,second,'manifest.json'),m=json(p);m.mid=mid;writeFileSync(p,JSON.stringify(m));};
+  setMid(troyBeforeDir,troyBeforeMid);setMid(troyAfterDir,troyAfterMid);
+  const tText=JSON.stringify({version:2,pack:second,mid:troyAfterMid});
+  const tp=write(troyAfterDir,second,'tall.json',tText);
+  const troyDelta={pack:second,beforeMid:troyBeforeMid,afterMid:troyAfterMid,files:[{file:second+'/tall.json',sha256:sha(tp),bytes:tText.length}]};
+  const troyBeforeList=withTroyWestbayDelta(alts[1],troyDelta,'before');
+  const troyAfterList=withTroyWestbayDelta(alts[1],troyDelta,'after');
+  assert.equal(landState(troyBeforeDir,troyBeforeList,[troyAfterList]),'after');
+  assert.equal(landState(troyAfterDir,troyBeforeList,[troyAfterList]),'after');
+  // Cross-mismatch mutants: AFTER tall.json + BEFORE manifest.mid, and BEFORE tall.json + AFTER manifest.mid.
+  const afterTallBeforeMid=join(tmp,'troy-after-tall-before-mid');cpSync(troyAfterDir,afterTallBeforeMid,{recursive:true});
+  setMid(afterTallBeforeMid,troyBeforeMid);
+  assert.throws(()=>landState(afterTallBeforeMid,troyBeforeList,[troyAfterList]),undefined,'mutant accepted: after-tall-with-before-mid');
+  const beforeTallAfterMid=join(tmp,'troy-before-tall-after-mid');cpSync(troyBeforeDir,beforeTallAfterMid,{recursive:true});
+  setMid(beforeTallAfterMid,troyAfterMid);
+  assert.throws(()=>landState(beforeTallAfterMid,troyBeforeList,[troyAfterList]),undefined,'mutant accepted: before-tall-with-after-mid');
+  writeFileSync(tp,JSON.stringify({version:2,pack:second,mid:[0,0,1,1]}));
+  assert.throws(()=>landState(troyAfterDir,troyBeforeList,[troyAfterList]),undefined,'mutant accepted: tampered-troy-tall');
+  console.log('PASS before, after and alt-after accepted; 11 mutants rejected (changed file, missing file, missing key, changed count, mixed areas, v2 tall without pack, far count without pack, mixed revisions, after-tall+before-mid, before-tall+after-mid, tampered troy tall)');
  }finally{rmSync(tmp,{recursive:true,force:true});}
 }
 

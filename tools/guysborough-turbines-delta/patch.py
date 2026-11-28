@@ -19,6 +19,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
+TROY_RECEIPT = ROOT / 'tools/troy-westbay-delta/hashes.json'
 POINTS_PATH = ROOT / 'pipeline/far-views-points.json'
 
 PACKS = (
@@ -303,6 +304,20 @@ def make(source: Path, raw: Path, output: Path, *, verify: bool = True, receipt_
     return report
 
 
+def _expected_tall_digests(pack: str, entry: dict, manifest: dict) -> tuple[str | None, str | None]:
+    """Return (expected_before_sha, expected_after_sha), strictly binding Canso digests to manifest.mid."""
+    if pack != 'areas/cansocauseway' or not TROY_RECEIPT.is_file():
+        return entry['before'], entry['sha256']
+    troy = json.loads(TROY_RECEIPT.read_text())
+    mid = manifest.get('mid')
+    if mid == troy.get('beforeMid'):
+        return entry['before'], entry['sha256']
+    if mid == troy.get('afterMid'):
+        troy_entry = next((f for f in troy.get('files', []) if f['file'] == f'{pack}/tall.json'), None)
+        return None, (troy_entry['sha256'] if troy_entry else None)
+    return None, None
+
+
 def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
     """Return ('before' | 'after' | 'mixed', details) for all six areas in baked."""
     states = {}
@@ -318,9 +333,10 @@ def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
         digest = sha(tall_path.read_bytes())
         manifest = json.loads(manifest_path.read_text())
         mtall = manifest.get('tall')
-        if digest == entry['before'] and mtall == entry['beforeManifestTall']:
+        expected_before, expected_after = _expected_tall_digests(pack, entry, manifest)
+        if expected_before is not None and digest == expected_before and mtall == entry['beforeManifestTall']:
             states[pack] = 'before'
-        elif digest == entry['sha256'] and mtall == entry['afterManifestTall']:
+        elif expected_after is not None and digest == expected_after and mtall == entry['afterManifestTall']:
             states[pack] = 'after'
         else:
             states[pack] = 'unknown'
@@ -391,6 +407,9 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
         manifest = json.loads(manifest_target.read_text())
         if 'farLand' not in manifest:
             raise ValueError(f'Live manifest in {pack} has no farLand key')
+        expected_before, expected_after = _expected_tall_digests(pack, entry, manifest)
+        if expected_before != entry['before'] or expected_after != entry['sha256']:
+            raise ValueError(f'Manifest mid in {pack} does not match expected Guysborough delta bounds: {manifest.get("mid")}')
         if digest == entry['before'] and manifest.get('tall') == entry['beforeManifestTall']:
             live_states[pack] = 'before'
             live_before_bytes[pack] = raw
@@ -470,6 +489,9 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
             raise ValueError(f'Missing live file in {pack}')
         digest = sha(tall_target.read_bytes())
         manifest = json.loads(manifest_target.read_text())
+        expected_before, expected_after = _expected_tall_digests(pack, entry, manifest)
+        if expected_before != entry['before'] or expected_after != entry['sha256']:
+            raise ValueError(f'Manifest mid in {pack} does not match expected Guysborough delta bounds: {manifest.get("mid")}')
         if digest == entry['before'] and manifest.get('tall') == entry['beforeManifestTall']:
             live_states[pack] = 'before'
         elif digest == entry['sha256'] and manifest.get('tall') == entry['afterManifestTall']:
