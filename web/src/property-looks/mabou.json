@@ -6308,6 +6308,126 @@
       "wall": "#8a8780",
       "roof": "#6c6f72",
       "trim": "#9e9b94"
+    },
+    "339": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        625621.8,
+        5098682
+      ],
+      "wall": "#8a9096",
+      "roof": "#4e5256",
+      "trim": "#ecece6",
+      "dormer": false,
+      "shutters": false
+    },
+    "384": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        625470.2,
+        5098769.4
+      ],
+      "wall": "#eaeae4",
+      "roof": "#44484c",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "464": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        624653.9,
+        5099199.2
+      ],
+      "wall": "#b29c78",
+      "roof": "#4e5256",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "1008": {
+      "group": "highway-252-and-glendyer",
+      "road": "Beaton Road",
+      "at": [
+        625759.5,
+        5101220.5
+      ],
+      "kind": "house",
+      "wall": "#cdd0d2",
+      "roof": "#4e5256",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "skirting": true
+    },
+    "1057": {
+      "group": "highway-252-and-glendyer",
+      "road": "Lake Ainslie Chapel Road",
+      "at": [
+        631588,
+        5101231
+      ],
+      "kind": "barn",
+      "wall": "#3c6e63",
+      "roof": "#484e52",
+      "trim": "#ecece6",
+      "door": "#ecebe4",
+      "barnDoors": 2
+    },
+    "1066": {
+      "group": "other-mabou-roads",
+      "road": "Murray Hill Road",
+      "at": [
+        627902,
+        5102563.9
+      ],
+      "kind": "house",
+      "wall": "#eaeae4",
+      "roof": "#52565a",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "skirting": true
+    },
+    "1079": {
+      "group": "mabou-village",
+      "road": "Birch Street",
+      "at": [
+        623795,
+        5103435
+      ],
+      "wall": "#cec5ab",
+      "roof": "#52565a",
+      "trim": "#ecece6",
+      "chimney": false
+    },
+    "1310": {
+      "group": "highway-252-and-glendyer",
+      "road": "Mountain Road",
+      "at": [
+        618743.5,
+        5105177
+      ],
+      "kind": "house",
+      "wall": "#4c535a",
+      "roof": "#3e4246",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1619": {
+      "group": "other-mabou-roads",
+      "road": "Murray Hill Road",
+      "at": [
+        627921.2,
+        5102573.8
+      ],
+      "wall": "#787e84",
+      "roof": "#464a4e",
+      "trim": "#ecece6",
+      "door": "#ecebe4",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     }
   }
 }
