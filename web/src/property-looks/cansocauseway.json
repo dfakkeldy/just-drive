@@ -13,6 +13,12 @@
       "roads": [
         "Highway 19"
       ]
+    },
+    "highway-19-troy-north": {
+      "label": "Highway 19 (Troy north)",
+      "roads": [
+        "Highway 19"
+      ]
     }
   },
   "overrides": {
@@ -765,6 +771,426 @@
       "wall": "#9eaab4",
       "roof": "#4e5359",
       "trim": "#f0f0ea"
+    },
+    "573": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621093.1,
+        5062334.6
+      ],
+      "wall": "#a66a44",
+      "roof": "#8c8e90",
+      "trim": "#f0f0ea",
+      "dormer": false
+    },
+    "574": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621184.3,
+        5062337.0
+      ],
+      "wall": "#6c7678",
+      "roof": "#7a7e82",
+      "trim": "#f0f0ea",
+      "dormer": false,
+      "entrance": "none"
+    },
+    "575": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621077.3,
+        5062345.2
+      ],
+      "wall": "#64727a",
+      "roof": "#6e7276",
+      "trim": "#f0f0ea"
+    },
+    "623": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621428.5,
+        5061277.0
+      ],
+      "kind": "shed",
+      "wall": "#e4e5e0",
+      "roof": "#74787e",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "678": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621631.5,
+        5060393.0
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#9ea4a8",
+      "trim": "#b82c38",
+      "door": "#b82c38",
+      "rollUpDoor": true
+    },
+    "699": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621203.8,
+        5061926.7
+      ],
+      "kind": "house",
+      "wall": "#d6d8d4",
+      "roof": "#b83232",
+      "trim": "#f0f0ea",
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "708": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621155.5,
+        5062528.0
+      ],
+      "wall": "#9c3234",
+      "roof": "#7e8286",
+      "trim": "#f0f0ea"
+    },
+    "732": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621704.3,
+        5060008.7
+      ],
+      "wall": "#dcd4c4",
+      "roof": "#5a4e48",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "736": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621343.0,
+        5061570.0
+      ],
+      "wall": "#788084",
+      "roof": "#54585c",
+      "trim": "#ecece6"
+    },
+    "770": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621726.5,
+        5060138.8
+      ],
+      "kind": "house",
+      "wall": "#7ea8a2",
+      "roof": "#5c6268",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "dormer": true
+    },
+    "771": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621712.6,
+        5060156.8
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "dormer": true
+    },
+    "775": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        620866.8,
+        5062813.6
+      ],
+      "wall": "#6e7a82",
+      "roof": "#5c6268",
+      "trim": "#ecece6",
+      "door": "#d8d4c8",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "784": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621226.0,
+        5062257.4
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#726a66",
+      "trim": "#f0f0ea",
+      "chimney": false
+    },
+    "785": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621111.3,
+        5062274.0
+      ],
+      "wall": "#dcded8",
+      "roof": "#868a8e",
+      "trim": "#f0f0ea",
+      "dormer": false,
+      "shutters": false
+    },
+    "787": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621226.5,
+        5062285.0
+      ],
+      "kind": "shed",
+      "wall": "#7a685c",
+      "roof": "#6e6864",
+      "trim": "#d8d6ce",
+      "roofShape": "gable"
+    },
+    "788": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        620868.4,
+        5062832.2
+      ],
+      "wall": "#6e7a82",
+      "roof": "#585e64",
+      "trim": "#ecece6"
+    },
+    "798": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621311.0,
+        5061744.5
+      ],
+      "wall": "#969088",
+      "roof": "#686c70",
+      "trim": "#ecece6"
+    },
+    "801": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        620833.6,
+        5062893.3
+      ],
+      "wall": "#6e869c",
+      "roof": "#7c6f68",
+      "trim": "#f0f0ea",
+      "dormer": false
+    },
+    "802": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        620934.3,
+        5062894.8
+      ],
+      "kind": "house",
+      "wall": "#4e6d88",
+      "roof": "#868b90",
+      "trim": "#f0f0ea",
+      "door": "#8d6346",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1110": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621423.1,
+        5061253.9
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#565b62",
+      "trim": "#f0f0ea",
+      "roofShape": "hip"
+    },
+    "1122": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621185.6,
+        5062422.1
+      ],
+      "kind": "house",
+      "wall": "#cfd3d6",
+      "roof": "#6e7378",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1128": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621593.0,
+        5060769.0
+      ],
+      "wall": "#8e9ca6",
+      "roof": "#686e74",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1136": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621045.9,
+        5062460.7
+      ],
+      "wall": "#9aa6b0",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea"
+    },
+    "1138": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621629.0,
+        5060424.9
+      ],
+      "kind": "shed",
+      "wall": "#e4e5e0",
+      "roof": "#8e9498",
+      "trim": "#f0f0ea",
+      "door": "#646c72",
+      "roofMaterial": "metal",
+      "rollUpDoor": true,
+      "skirting": false
+    },
+    "1144": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621133.0,
+        5062549.2
+      ],
+      "wall": "#963434",
+      "roof": "#4e5256",
+      "trim": "#f0f0ea"
+    },
+    "1153": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621796.5,
+        5060000.5
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#72767c",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1154": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621784.1,
+        5060006.3
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#72767c",
+      "trim": "#f0f0ea",
+      "entrance": "none",
+      "chimney": true
+    },
+    "1157": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621355.0,
+        5061576.2
+      ],
+      "wall": "#e2e3de",
+      "roof": "#585d62",
+      "trim": "#f0f0ea"
+    },
+    "1163": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621151.6,
+        5062237.0
+      ],
+      "kind": "house",
+      "wall": "#6c625e",
+      "roof": "#7e8082",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "1165": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621535.5,
+        5060649.2
+      ],
+      "kind": "house",
+      "wall": "#e4e5e0",
+      "roof": "#5c5450",
+      "trim": "#ecece6",
+      "door": "#463834",
+      "roofMaterial": "shingle"
+    },
+    "1166": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621092.9,
+        5062281.1
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#767a80",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1167": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        620842.2,
+        5062876.1
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#72767b",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     }
   }
 }
