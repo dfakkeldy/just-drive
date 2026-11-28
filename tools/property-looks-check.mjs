@@ -7,8 +7,11 @@ import { MabouMainSite } from '../web/src/mabou-main-site.ts';
 import { PorchSite } from '../web/src/porch-site.ts';
 import { BlackstoneSite } from '../web/src/blackstone-site.ts';
 import { BrookVillageSite } from '../web/src/brook-village-site.ts';
-import { isHillsideBuilding } from '../web/src/november-buildings.ts';
+import { isHillsideBuilding, baxtersCoveBuildingArt } from '../web/src/november-buildings.ts';
 import { PH_PLACES } from '../web/src/port-hawkesbury-site.ts';
+import { JudiqueVillageSite } from '../web/src/judique-village-site.ts';
+import { ChurchSite } from '../web/src/church-site.ts';
+import { DrLaneSite } from '../web/src/drlane-site.ts';
 
 const sunDir = new THREE.Vector3(37, 24, 42).normalize();
 const DEFAULT_STYLE = {
@@ -258,6 +261,9 @@ validatePack(mabouPack);
 const pointPack = areaPropertyLooks('pointtupper');
 assert.ok(pointPack && pointPack.version === 1 && pointPack.area === 'pointtupper');
 validatePack(pointPack);
+const judiquePack = areaPropertyLooks('judique');
+assert.ok(judiquePack && judiquePack.version === 1 && judiquePack.area === 'judique');
+validatePack(judiquePack);
 // Verify nested allowlists reject extra fields on bareEnd and siloPosition
 assert.throws(() => validatePack({
   version: 1, area: 'test', groups: { g: { label: 'G', roads: ['Highway 19'] } },
@@ -361,7 +367,7 @@ if (fs.existsSync(`${terrainDir}/manifest.json`)) {
     m.mesh.material.dispose();
   }
 } else {
-  console.log(`PASS property-looks (no land data): ${Object.keys(mabouPack.overrides).length} Mabou overrides validated; ${Object.keys(pointPack.overrides).length} Point Tupper overrides validated`);
+  console.log(`PASS property-looks (no land data): ${Object.keys(mabouPack.overrides).length} Mabou overrides validated; ${Object.keys(pointPack.overrides).length} Point Tupper overrides validated; ${Object.keys(judiquePack.overrides).length} Judique overrides validated`);
 }
 
 // 4. Point Tupper: Granville Street looks must match their anchors and must not add triangles.
@@ -449,6 +455,94 @@ if (fs.existsSync(`${pointTerrain}/manifest.json`) && fs.existsSync(`${pointTerr
     assert.ok(afterTris <= beforeTris, `Point Tupper phone ${name} grew: ${afterTris} > ${beforeTris}`);
   }
   console.log(`PASS property-looks pointtupper: ${pointCount} overrides; normal ${afterNormal.triangles} <= ${beforeNormal.triangles}; desktop ${afterDesk.triangles} <= ${beforeDesk.triangles}; phone views did not grow`);
+  for (const mesh of [beforeNormal, afterNormal, beforeDesk, afterDesk, beforeLow, afterLow]) {
+    mesh.mesh.geometry.dispose();
+    mesh.mesh.material.dispose();
+  }
+}
+
+// 5. Judique: Highway 19 and road looks must match their anchors, avoid hand-built sites, and must not add triangles.
+const judiqueTerrain = 'data/baked/areas/judique';
+if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judiqueTerrain}/buildings.json`)) {
+  const readJ = (f) => JSON.parse(fs.readFileSync(`${judiqueTerrain}/${f}`, 'utf8'));
+  const judiqueManifest = readJ('manifest.json');
+  const judiqueRaw = readJ('buildings.json').buildings;
+  const judiqueBaked = readBuildingStyles(readJ('building-styles.json'));
+  const judiqueRoads = readJ('roads.json').roads;
+  const judiqueRoadById = new Map(judiqueRoads.map((r) => [r.id, r.name || '(unnamed)']));
+  const villageSite = new JudiqueVillageSite(judiqueManifest.village);
+  const churchSite = new ChurchSite(judiqueManifest.village);
+  const drLaneBox = DrLaneSite.find(judiqueRaw);
+  const judiqueDrawn = churchSite.buildings(villageSite.buildings(judiqueRaw)).filter((b) => b !== drLaneBox);
+  const drawnIds = new Set(judiqueDrawn.map((b) => String(b.buildingId ?? b.id)));
+  const coveArt = baxtersCoveBuildingArt(judiqueDrawn);
+  const coveIds = new Set(Object.keys(coveArt.styles));
+  const judiqueSites = buildingSites(judiqueRaw);
+  const judiqueSiteById = new Map(judiqueSites.map((b) => [String(b.id), b]));
+  const jRises = new Map();
+  if (fs.existsSync(`${judiqueTerrain}/building-foundations.json`)) {
+    const packed = readJ('building-foundations.json');
+    const bytes = Buffer.from(packed.rows, 'base64');
+    let id = 0;
+    for (let offset = 0; offset + 8 <= bytes.length; offset += 8) {
+      id += bytes.readUInt32LE(offset);
+      jRises.set(id, bytes.readUInt16LE(offset + 4) / 100);
+    }
+  }
+  const judiqueApplied = applyPropertyLooks('judique', coveArt.buildings, judiqueBaked);
+  const judiqueCount = Object.keys(judiquePack.overrides).length;
+  assert.ok(judiqueApplied && Object.keys(judiqueApplied.styles).length === judiqueCount, 'every Judique override matched its anchored property');
+  readBuildingStyles({ version: 1, styles: judiqueApplied.styles });
+  for (const [id, ov] of Object.entries(judiquePack.overrides)) {
+    const site = judiqueSiteById.get(id);
+    assert.ok(site, `building ${id} is not a Judique property site`);
+    assert.ok(drawnIds.has(id), `building ${id} is already hand-built and must not be overridden`);
+    assert.ok(!coveIds.has(id), `building ${id} is already styled by baxtersCoveBuildingArt`);
+    const dist = Math.hypot(site.x - ov.at[0], site.y - ov.at[1]);
+    assert.ok(dist <= 0.5, `building ${id} anchor off by ${dist.toFixed(2)} m`);
+    const actualRoad = judiqueRoadById.get(site.nearRoad) ?? '(unnamed)';
+    assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
+    if ((jRises.get(Number(id)) ?? 0) >= 0.5) {
+      assert.equal(ov.entrance, undefined, `building ${id} keeps its baked entrance on a slope`);
+      assert.equal(ov.front, undefined, `building ${id} keeps its baked door on a slope`);
+      assert.equal(ov.kind, undefined, `building ${id} keeps its baked kind on a slope`);
+    }
+    if (ov.dormer) {
+      const effShape = ov.roofShape ?? site.roof;
+      assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
+    }
+  }
+  const beforeStyles = { ...judiqueBaked, ...coveArt.styles };
+  const afterStyles = { ...judiqueBaked, ...judiqueApplied.styles, ...coveArt.styles };
+  const countJ = (list, styles) => new Buildings(list, judiqueManifest.village, 1.5, -0.2, styles);
+  const beforeNormal = countJ(coveArt.buildings, beforeStyles);
+  const afterNormal = countJ(judiqueApplied.buildings, afterStyles);
+  assert.ok(afterNormal.triangles <= beforeNormal.triangles,
+    `Judique normal triangles grew: ${afterNormal.triangles} > ${beforeNormal.triangles}`);
+  const beforeDesk = countJ(coveArt.buildings, buildingAppearance('wall-shadows', false, sunDir, beforeStyles));
+  const afterDesk = countJ(judiqueApplied.buildings, buildingAppearance('wall-shadows', false, sunDir, afterStyles));
+  assert.ok(afterDesk.triangles <= beforeDesk.triangles,
+    `Judique desktop triangles grew: ${afterDesk.triangles} > ${beforeDesk.triangles}`);
+  const beforeLow = countJ(coveArt.buildings, buildingAppearance('wall-shadows', true, sunDir, beforeStyles));
+  const afterLow = countJ(judiqueApplied.buildings, buildingAppearance('wall-shadows', true, sunDir, afterStyles));
+  const judiqueCams = [
+    ['hwy19-north', 617840, 5084400],
+    ['hwy19-upper-mid', 617370, 5083290],
+    ['hwy19-village-north', 617160, 5082620],
+    ['hwy19-village', 617100, 5081450],
+    ['judique-start', judiqueManifest.village[0], judiqueManifest.village[1]],
+  ];
+  const jCam = new THREE.PerspectiveCamera();
+  for (const [name, east, north] of judiqueCams) {
+    jCam.position.set(east - judiqueManifest.village[0], 10, judiqueManifest.village[1] - north);
+    jCam.updateMatrixWorld();
+    beforeLow.mesh.onBeforeRender(null, null, jCam);
+    const beforeTris = beforeLow.mesh.geometry.drawRange.count / 3;
+    afterLow.mesh.onBeforeRender(null, null, jCam);
+    const afterTris = afterLow.mesh.geometry.drawRange.count / 3;
+    assert.ok(afterTris <= beforeTris, `Judique phone ${name} grew: ${afterTris} > ${beforeTris}`);
+  }
+  console.log(`PASS property-looks judique: ${judiqueCount} overrides; normal ${afterNormal.triangles} <= ${beforeNormal.triangles}; desktop ${afterDesk.triangles} <= ${beforeDesk.triangles}; phone views did not grow`);
   for (const mesh of [beforeNormal, afterNormal, beforeDesk, afterDesk, beforeLow, afterLow]) {
     mesh.mesh.geometry.dispose();
     mesh.mesh.material.dispose();
