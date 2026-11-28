@@ -811,7 +811,11 @@
       "roof": "#54595e",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "dormer": true
+      "dormer": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "738": {
       "group": "highway-19-mid",
