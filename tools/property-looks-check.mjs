@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
-import { Buildings, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
+import { Buildings, applyBuildingFoundations, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
 import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks } from '../web/src/property-looks.ts';
 import { MabouMainSite } from '../web/src/mabou-main-site.ts';
 import { PorchSite } from '../web/src/porch-site.ts';
@@ -9,9 +9,12 @@ import { BlackstoneSite } from '../web/src/blackstone-site.ts';
 import { BrookVillageSite } from '../web/src/brook-village-site.ts';
 import { isHillsideBuilding, baxtersCoveBuildingArt } from '../web/src/november-buildings.ts';
 import { PH_PLACES } from '../web/src/port-hawkesbury-site.ts';
+import { Home } from '../web/src/home.ts';
+import { HomeSite } from '../web/src/home-site.ts';
 import { JudiqueVillageSite } from '../web/src/judique-village-site.ts';
 import { ChurchSite } from '../web/src/church-site.ts';
 import { DrLaneSite } from '../web/src/drlane-site.ts';
+import { drawnWithout } from '../web/src/place.ts';
 
 const sunDir = new THREE.Vector3(37, 24, 42).normalize();
 const DEFAULT_STYLE = {
@@ -466,22 +469,12 @@ const judiqueTerrain = 'data/baked/areas/judique';
 if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judiqueTerrain}/buildings.json`)) {
   const readJ = (f) => JSON.parse(fs.readFileSync(`${judiqueTerrain}/${f}`, 'utf8'));
   const judiqueManifest = readJ('manifest.json');
-  const judiqueRaw = readJ('buildings.json').buildings;
-  const judiqueBaked = readBuildingStyles(readJ('building-styles.json'));
-  const judiqueRoads = readJ('roads.json').roads;
-  const judiqueRoadById = new Map(judiqueRoads.map((r) => [r.id, r.name || '(unnamed)']));
-  const villageSite = new JudiqueVillageSite(judiqueManifest.village);
-  const churchSite = new ChurchSite(judiqueManifest.village);
-  const drLaneBox = DrLaneSite.find(judiqueRaw);
-  const judiqueDrawn = churchSite.buildings(villageSite.buildings(judiqueRaw)).filter((b) => b !== drLaneBox);
-  const drawnIds = new Set(judiqueDrawn.map((b) => String(b.buildingId ?? b.id)));
-  const coveArt = baxtersCoveBuildingArt(judiqueDrawn);
-  const coveIds = new Set(Object.keys(coveArt.styles));
-  const judiqueSites = buildingSites(judiqueRaw);
-  const judiqueSiteById = new Map(judiqueSites.map((b) => [String(b.id), b]));
+  const judiqueRawText = fs.readFileSync(`${judiqueTerrain}/buildings.json`, 'utf8');
+  const judiqueRaw = JSON.parse(judiqueRawText).buildings;
   const jRises = new Map();
   if (fs.existsSync(`${judiqueTerrain}/building-foundations.json`)) {
     const packed = readJ('building-foundations.json');
+    await applyBuildingFoundations(judiqueRaw, judiqueRawText, packed);
     const bytes = Buffer.from(packed.rows, 'base64');
     let id = 0;
     for (let offset = 0; offset + 8 <= bytes.length; offset += 8) {
@@ -489,6 +482,20 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
       jRises.set(id, bytes.readUInt16LE(offset + 4) / 100);
     }
   }
+  const judiqueBaked = readBuildingStyles(readJ('building-styles.json'));
+  const judiqueRoads = readJ('roads.json').roads;
+  const judiqueRoadById = new Map(judiqueRoads.map((r) => [r.id, r.name || '(unnamed)']));
+  const homeSite = new HomeSite(judiqueManifest.village);
+  const churchSite = new ChurchSite(judiqueManifest.village);
+  const villageSite = new JudiqueVillageSite(judiqueManifest.village);
+  // Mirror web/src/main.ts site filter order: Home -> Church -> JudiqueVillage -> drawnWithout(DrLane) -> Baxters Cove art.
+  const judiquePlaced = villageSite.buildings(churchSite.buildings(Home.buildings(judiqueRaw, homeSite, judiqueManifest.village)));
+  const judiqueDrawn = drawnWithout(judiquePlaced, DrLaneSite.find(judiquePlaced));
+  const drawnIds = new Set(judiqueDrawn.map((b) => String(b.buildingId ?? b.id)));
+  const coveArt = baxtersCoveBuildingArt(judiqueDrawn);
+  const coveIds = new Set(Object.keys(coveArt.styles));
+  const judiqueSites = buildingSites(judiqueRaw);
+  const judiqueSiteById = new Map(judiqueSites.map((b) => [String(b.id), b]));
   const judiqueApplied = applyPropertyLooks('judique', coveArt.buildings, judiqueBaked);
   const judiqueCount = Object.keys(judiquePack.overrides).length;
   assert.ok(judiqueApplied && Object.keys(judiqueApplied.styles).length === judiqueCount, 'every Judique override matched its anchored property');
@@ -525,24 +532,30 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
     `Judique desktop triangles grew: ${afterDesk.triangles} > ${beforeDesk.triangles}`);
   const beforeLow = countJ(coveArt.buildings, buildingAppearance('wall-shadows', true, sunDir, beforeStyles));
   const afterLow = countJ(judiqueApplied.buildings, buildingAppearance('wall-shadows', true, sunDir, afterStyles));
-  const judiqueCams = [
-    ['hwy19-north', 617840, 5084400],
-    ['hwy19-upper-mid', 617370, 5083290],
-    ['hwy19-village-north', 617160, 5082620],
-    ['hwy19-village', 617100, 5081450],
-    ['judique-start', judiqueManifest.village[0], judiqueManifest.village[1]],
-  ];
+  // Check every 128 m facade cell within 2 cells of every overridden building, plus the village start.
+  const jCell = 128;
+  const jCells = new Map([['judique-start', [0, 0]]]);
+  for (const ov of Object.values(judiquePack.overrides)) {
+    const gx = Math.floor((ov.at[0] - judiqueManifest.village[0]) / jCell);
+    const gz = Math.floor((judiqueManifest.village[1] - ov.at[1]) / jCell);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const key = `${gx + dx},${gz + dz}`;
+        if (!jCells.has(key)) jCells.set(key, [(gx + dx + 0.5) * jCell, (gz + dz + 0.5) * jCell]);
+      }
+    }
+  }
   const jCam = new THREE.PerspectiveCamera();
-  for (const [name, east, north] of judiqueCams) {
-    jCam.position.set(east - judiqueManifest.village[0], 10, judiqueManifest.village[1] - north);
+  for (const [name, [wx, wz]] of jCells) {
+    jCam.position.set(wx, 10, wz);
     jCam.updateMatrixWorld();
     beforeLow.mesh.onBeforeRender(null, null, jCam);
     const beforeTris = beforeLow.mesh.geometry.drawRange.count / 3;
     afterLow.mesh.onBeforeRender(null, null, jCam);
     const afterTris = afterLow.mesh.geometry.drawRange.count / 3;
-    assert.ok(afterTris <= beforeTris, `Judique phone ${name} grew: ${afterTris} > ${beforeTris}`);
+    assert.ok(afterTris <= beforeTris, `Judique phone cell ${name} grew: ${afterTris} > ${beforeTris}`);
   }
-  console.log(`PASS property-looks judique: ${judiqueCount} overrides; normal ${afterNormal.triangles} <= ${beforeNormal.triangles}; desktop ${afterDesk.triangles} <= ${beforeDesk.triangles}; phone views did not grow`);
+  console.log(`PASS property-looks judique: ${judiqueCount} overrides; normal ${afterNormal.triangles} <= ${beforeNormal.triangles}; desktop ${afterDesk.triangles} <= ${beforeDesk.triangles}; all ${jCells.size} phone cells did not grow`);
   for (const mesh of [beforeNormal, afterNormal, beforeDesk, afterDesk, beforeLow, afterLow]) {
     mesh.mesh.geometry.dispose();
     mesh.mesh.material.dispose();

@@ -134,8 +134,7 @@
       "wall": "#6c7278",
       "roof": "#484c52",
       "trim": "#eaeae4",
-      "roofMaterial": "shingle",
-      "storeys": 2
+      "roofMaterial": "shingle"
     },
     "424": {
       "group": "highway-19-north",
@@ -204,8 +203,7 @@
       "roof": "#4b6968",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
-      "roofShape": "hip",
-      "chimney": true
+      "roofShape": "hip"
     },
     "463": {
       "group": "highway-19-north",
@@ -361,7 +359,7 @@
       "wall": "#898880",
       "roof": "#9c3335",
       "trim": "#dcdbd4",
-      "roofMaterial": "metal"
+      "roofMaterial": "shingle"
     },
     "576": {
       "group": "highway-19-north",
@@ -461,8 +459,7 @@
       "wall": "#527285",
       "roof": "#383e45",
       "trim": "#445a68",
-      "roofMaterial": "metal",
-      "storeys": 2
+      "roofMaterial": "metal"
     },
     "970": {
       "group": "highway-19-north",
