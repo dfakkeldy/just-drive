@@ -358,6 +358,9 @@ validatePack(porthoodPack);
 const judiquePack = areaPropertyLooks('judique');
 assert.ok(judiquePack && judiquePack.version === 1 && judiquePack.area === 'judique');
 validatePack(judiquePack);
+const cansoPack = areaPropertyLooks('cansocauseway');
+assert.ok(cansoPack && cansoPack.version === 1 && cansoPack.area === 'cansocauseway');
+validatePack(cansoPack);
 // Verify nested allowlists reject extra fields on bareEnd and siloPosition
 assert.throws(() => validatePack({
   version: 1, area: 'test', groups: { g: { label: 'G', roads: ['Highway 19'] } },
@@ -765,6 +768,94 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
   }
   console.log(`PASS property-looks judique: ${judiqueCount} overrides; normal ${afterNormal.triangles} <= ${beforeNormal.triangles}; desktop ${afterDesk.triangles} <= ${beforeDesk.triangles}; all ${jCells.size} phone cells did not grow`);
   for (const mesh of [beforeNormal, afterNormal, beforeDesk, afterDesk, beforeLow, afterLow]) {
+    mesh.mesh.geometry.dispose();
+    mesh.mesh.material.dispose();
+  }
+}
+
+// 7. Canso Causeway: Highway 19 and road looks must match their anchors, respect slopes, and must not add triangles.
+const cansoTerrain = 'data/baked/areas/cansocauseway';
+if (fs.existsSync(`${cansoTerrain}/manifest.json`) && fs.existsSync(`${cansoTerrain}/buildings.json`)) {
+  const readC = (f) => JSON.parse(fs.readFileSync(`${cansoTerrain}/${f}`, 'utf8'));
+  const cansoManifest = readC('manifest.json');
+  const cansoRawText = fs.readFileSync(`${cansoTerrain}/buildings.json`, 'utf8');
+  const cansoRaw = JSON.parse(cansoRawText).buildings;
+  const cRises = new Map();
+  if (fs.existsSync(`${cansoTerrain}/building-foundations.json`)) {
+    const packed = readC('building-foundations.json');
+    await applyBuildingFoundations(cansoRaw, cansoRawText, packed);
+    assert.ok(cansoRaw.some((b) => b.floorGround !== undefined),
+      'Canso Causeway building-foundations.json must match buildings.json hash and decode cleanly');
+    const bytes = Buffer.from(packed.rows, 'base64');
+    let id = 0;
+    for (let offset = 0; offset + 8 <= bytes.length; offset += 8) {
+      id += bytes.readUInt32LE(offset);
+      cRises.set(id, bytes.readUInt16LE(offset + 4) / 100);
+    }
+  }
+  const cansoBaked = readBuildingStyles(readC('building-styles.json'));
+  const cansoRoads = readC('roads.json').roads;
+  const cansoRoadById = new Map(cansoRoads.map((r) => [r.id, r.name || '(unnamed)']));
+  const cansoSites = buildingSites(cansoRaw);
+  const cansoSiteById = new Map(cansoSites.map((b) => [String(b.id), b]));
+  const cansoApplied = applyPropertyLooks('cansocauseway', cansoRaw, cansoBaked);
+  const cansoCount = Object.keys(cansoPack.overrides).length;
+  assert.ok(cansoApplied && Object.keys(cansoApplied.styles).length === cansoCount,
+    'every Canso Causeway override matched its anchored property');
+  readBuildingStyles({ version: 1, styles: cansoApplied.styles });
+  for (const [id, ov] of Object.entries(cansoPack.overrides)) {
+    const site = cansoSiteById.get(id);
+    assert.ok(site, `building ${id} is not a Canso Causeway property site`);
+    const dist = Math.hypot(site.x - ov.at[0], site.y - ov.at[1]);
+    assert.ok(dist <= 0.5, `building ${id} anchor off by ${dist.toFixed(2)} m`);
+    const actualRoad = cansoRoadById.get(site.nearRoad) ?? '(unnamed)';
+    assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
+    if ((cRises.get(Number(id)) ?? 0) >= 0.5) {
+      assert.equal(ov.entrance, undefined, `building ${id} keeps its baked entrance on a slope`);
+      assert.equal(ov.front, undefined, `building ${id} keeps its baked door on a slope`);
+      assert.equal(ov.kind, undefined, `building ${id} keeps its baked kind on a slope`);
+    }
+    if (ov.dormer) {
+      const effShape = ov.roofShape ?? site.roof;
+      assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
+    }
+  }
+  const cAfterStyles = { ...cansoBaked, ...cansoApplied.styles };
+  const countC = (list, styles) => new Buildings(list, cansoManifest.village, 1.5, -0.2, styles);
+  const cBeforeNormal = countC(cansoRaw, cansoBaked);
+  const cAfterNormal = countC(cansoApplied.buildings, cAfterStyles);
+  assert.ok(cAfterNormal.triangles <= cBeforeNormal.triangles,
+    `Canso Causeway normal triangles grew: ${cAfterNormal.triangles} > ${cBeforeNormal.triangles}`);
+  const cBeforeDesk = countC(cansoRaw, buildingAppearance('wall-shadows', false, sunDir, cansoBaked));
+  const cAfterDesk = countC(cansoApplied.buildings, buildingAppearance('wall-shadows', false, sunDir, cAfterStyles));
+  assert.ok(cAfterDesk.triangles <= cBeforeDesk.triangles,
+    `Canso Causeway desktop triangles grew: ${cAfterDesk.triangles} > ${cBeforeDesk.triangles}`);
+  const cBeforeLow = countC(cansoRaw, buildingAppearance('wall-shadows', true, sunDir, cansoBaked));
+  const cAfterLow = countC(cansoApplied.buildings, buildingAppearance('wall-shadows', true, sunDir, cAfterStyles));
+  const cCell = 128;
+  const cCells = new Map([['cansocauseway-start', [0, 0]]]);
+  for (const ov of Object.values(cansoPack.overrides)) {
+    const gx = Math.floor((ov.at[0] - cansoManifest.village[0]) / cCell);
+    const gz = Math.floor((cansoManifest.village[1] - ov.at[1]) / cCell);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const key = `${gx + dx},${gz + dz}`;
+        if (!cCells.has(key)) cCells.set(key, [(gx + dx + 0.5) * cCell, (gz + dz + 0.5) * cCell]);
+      }
+    }
+  }
+  const cCam = new THREE.PerspectiveCamera();
+  for (const [name, [wx, wz]] of cCells) {
+    cCam.position.set(wx, 10, wz);
+    cCam.updateMatrixWorld();
+    cBeforeLow.mesh.onBeforeRender(null, null, cCam);
+    const beforeTris = cBeforeLow.mesh.geometry.drawRange.count / 3;
+    cAfterLow.mesh.onBeforeRender(null, null, cCam);
+    const afterTris = cAfterLow.mesh.geometry.drawRange.count / 3;
+    assert.ok(afterTris <= beforeTris, `Canso Causeway phone cell ${name} grew: ${afterTris} > ${beforeTris}`);
+  }
+  console.log(`PASS property-looks cansocauseway: ${cansoCount} overrides; normal ${cAfterNormal.triangles} <= ${cBeforeNormal.triangles}; desktop ${cAfterDesk.triangles} <= ${cBeforeDesk.triangles}; all ${cCells.size} phone cells did not grow`);
+  for (const mesh of [cBeforeNormal, cAfterNormal, cBeforeDesk, cAfterDesk, cBeforeLow, cAfterLow]) {
     mesh.mesh.geometry.dispose();
     mesh.mesh.material.dispose();
   }
