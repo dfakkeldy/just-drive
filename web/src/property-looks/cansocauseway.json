@@ -31,6 +31,16 @@
       "roads": [
         "Highway 4"
       ]
+    },
+    "side-roads": {
+      "label": "Highway 104, Highway 105 SB, Steeles Lane, Troy Drive & Creignish Mountain Road",
+      "roads": [
+        "Highway 104",
+        "Highway 105 SB",
+        "Steeles Lane",
+        "Troy Drive",
+        "Creignish Mountain Road"
+      ]
     }
   },
   "overrides": {
@@ -1805,6 +1815,142 @@
       "door": "#ecece6",
       "roofMaterial": "shingle",
       "rollUpDoor": true
+    },
+    "5": {
+      "group": "side-roads",
+      "road": "Highway 105 SB",
+      "at": [
+        624450.0,
+        5056020.8
+      ],
+      "wall": "#f0f0ea",
+      "roof": "#72767c",
+      "trim": "#f6f6f2",
+      "chimney": false
+    },
+    "30": {
+      "group": "side-roads",
+      "road": "Highway 104",
+      "at": [
+        624231.5,
+        5056038.3
+      ],
+      "wall": "#b4333c",
+      "roof": "#3a4044",
+      "trim": "#f4f2ec",
+      "door": "#a2a5a0",
+      "roofMaterial": "shingle"
+    },
+    "62": {
+      "group": "side-roads",
+      "road": "Highway 104",
+      "at": [
+        623528.0,
+        5056289.0
+      ],
+      "wall": "#3d6d8c",
+      "roof": "#c5ccd0",
+      "trim": "#e7eef2",
+      "door": "#e8e7e0",
+      "roofMaterial": "shingle"
+    },
+    "73": {
+      "group": "side-roads",
+      "road": "Highway 104",
+      "at": [
+        624260.1,
+        5056016.4
+      ],
+      "wall": "#e4d07a",
+      "roof": "#5c4638",
+      "trim": "#f6f4ee",
+      "dormer": false
+    },
+    "93": {
+      "group": "side-roads",
+      "road": "Highway 104",
+      "at": [
+        623552.3,
+        5056263.5
+      ],
+      "wall": "#3d6d8c",
+      "roof": "#c5ccd0",
+      "trim": "#e7eef2",
+      "door": "#dedfd8",
+      "roofMaterial": "shingle"
+    },
+    "795": {
+      "group": "side-roads",
+      "road": "Troy Drive",
+      "at": [
+        622043.5,
+        5059682.5
+      ],
+      "wall": "#ced2d6",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea"
+    },
+    "834": {
+      "group": "side-roads",
+      "road": "Steeles Lane",
+      "at": [
+        620095.7,
+        5064732.9
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#60646a",
+      "trim": "#f0f0ea"
+    },
+    "844": {
+      "group": "side-roads",
+      "road": "Steeles Lane",
+      "at": [
+        620061.3,
+        5064780.3
+      ],
+      "wall": "#3e5c48",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea",
+      "dormer": false,
+      "entrance": "none"
+    },
+    "999": {
+      "group": "side-roads",
+      "road": "Creignish Mountain Road",
+      "at": [
+        619957.5,
+        5065244.5
+      ],
+      "kind": "shed",
+      "wall": "#e2e0d4",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea"
+    },
+    "1054": {
+      "group": "side-roads",
+      "road": "Highway 104",
+      "at": [
+        623633.2,
+        5056156.2
+      ],
+      "wall": "#2f4a62",
+      "roof": "#3e4854",
+      "trim": "#d5dde4",
+      "door": "#dedfd8",
+      "roofMaterial": "shingle"
+    },
+    "1176": {
+      "group": "side-roads",
+      "road": "Steeles Lane",
+      "at": [
+        620072.5,
+        5064738.0
+      ],
+      "wall": "#9e8e80",
+      "roof": "#6c625a",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "chimney": false
     }
   }
 }
