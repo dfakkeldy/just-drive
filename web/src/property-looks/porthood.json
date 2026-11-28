@@ -7,6 +7,12 @@
       "roads": [
         "Highway 19"
       ]
+    },
+    "little-mabou-road": {
+      "label": "Little Mabou Road",
+      "roads": [
+        "Little Mabou Road"
+      ]
     }
   },
   "overrides": {
@@ -22,6 +28,19 @@
       "trim": "#ecece6",
       "roofMaterial": "shingle",
       "door": "#77332c"
+    },
+    "12": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        616498.8,
+        5102890.6
+      ],
+      "wall": "#a8a59c",
+      "roof": "#9a9fa3",
+      "trim": "#d4d2ca",
+      "roofMaterial": "metal",
+      "door": "#7d372e"
     },
     "36": {
       "group": "highway-19",
@@ -96,6 +115,19 @@
       "roof": "#3e4247",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
+    },
+    "203": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        614599.2,
+        5100472.5
+      ],
+      "wall": "#d6cbb5",
+      "roof": "#43474b",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "door": "#adada7"
     },
     "242": {
       "group": "highway-19",
@@ -247,6 +279,19 @@
       "wall": "#d4d6d2",
       "roof": "#4a4e53",
       "trim": "#f0f0ec",
+      "roofMaterial": "shingle"
+    },
+    "620": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        613244.7,
+        5098750.3
+      ],
+      "wall": "#3a4c62",
+      "roof": "#3d4146",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec",
       "roofMaterial": "shingle"
     },
     "629": {
@@ -574,6 +619,106 @@
       "trim": "#f2f1eb",
       "roofMaterial": "metal"
     },
+    "1286": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        613233.9,
+        5098088.2
+      ],
+      "wall": "#e8e9e5",
+      "roof": "#3e4246",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
+    },
+    "1315": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        616488.1,
+        5102852.8
+      ],
+      "wall": "#f4f2ec",
+      "roof": "#b0b4b2",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle",
+      "door": "#a8a18d"
+    },
+    "1338": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        619152.1,
+        5102959.5
+      ],
+      "wall": "#e6e7e4",
+      "roof": "#a83238",
+      "trim": "#f2f2ee",
+      "roofMaterial": "metal",
+      "door": "#a6a6a1"
+    },
+    "1354": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        618965.9,
+        5103057.6
+      ],
+      "wall": "#f2f0ea",
+      "roof": "#484c50",
+      "trim": "#9a3b36",
+      "roofMaterial": "shingle",
+      "door": "#787a76"
+    },
+    "1358": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        618932.3,
+        5103076.8
+      ],
+      "wall": "#f0efe9",
+      "roof": "#52565b",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle",
+      "door": "#929695"
+    },
+    "1361": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        618477.0,
+        5103092.5
+      ],
+      "wall": "#c8bba6",
+      "roof": "#565a5e",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
+    },
+    "1365": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        618623.4,
+        5103120.7
+      ],
+      "wall": "#3a5272",
+      "roof": "#3e4246",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
+    },
+    "1414": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        616405.3,
+        5102788.2
+      ],
+      "wall": "#586470",
+      "roof": "#3f4348",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle"
+    },
     "1426": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -687,6 +832,19 @@
       "roof": "#43474c",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle"
+    },
+    "1502": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        614545.0,
+        5100912.0
+      ],
+      "wall": "#e4e6e4",
+      "roof": "#666b70",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#a29d88"
     },
     "1512": {
       "group": "highway-19",
@@ -1011,6 +1169,69 @@
       "roof": "#3b3f44",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
+    },
+    "1805": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        616442.0,
+        5102860.7
+      ],
+      "wall": "#f2f0ea",
+      "roof": "#8e9493",
+      "trim": "#f0efe9",
+      "roofMaterial": "metal",
+      "door": "#ababa5"
+    },
+    "1810": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        615368.2,
+        5101870.2
+      ],
+      "wall": "#6a655e",
+      "roof": "#464340",
+      "trim": "#847e76",
+      "roofMaterial": "shingle"
+    },
+    "1811": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        615345.1,
+        5101897.4
+      ],
+      "wall": "#e8e9e5",
+      "roof": "#383c42",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
+    },
+    "1812": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        615309.1,
+        5101917.7
+      ],
+      "wall": "#a2a39e",
+      "roof": "#6e6c6a",
+      "trim": "#c8c8c2",
+      "roofMaterial": "shingle",
+      "door": "#ababa5"
+    },
+    "1839": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        616414.8,
+        5102756.2
+      ],
+      "wall": "#4c565e",
+      "roof": "#3a3e44",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle",
+      "door": "#584a3b"
     }
   }
 }
