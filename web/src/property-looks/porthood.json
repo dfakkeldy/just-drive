@@ -19,6 +19,12 @@
       "roads": [
         "Main Street"
       ]
+    },
+    "marble-hill-road": {
+      "label": "Marble Hill Road",
+      "roads": [
+        "Marble Hill Road"
+      ]
     }
   },
   "overrides": {
@@ -603,6 +609,29 @@
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
     },
+    "200": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612712.0,
+        5099392.5
+      ],
+      "wall": "#eaebe8",
+      "roof": "#76383e",
+      "trim": "#f4f4f0",
+      "door": "#f0f0ec"
+    },
+    "202": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612706.3,
+        5099407.3
+      ],
+      "wall": "#e8eae8",
+      "roof": "#4c5055",
+      "trim": "#f2f2ee"
+    },
     "203": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -640,6 +669,17 @@
       "trim": "#eff0ec",
       "door": "#eff0ec",
       "roofMaterial": "shingle"
+    },
+    "275": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612689.9,
+        5099430.9
+      ],
+      "wall": "#e8eae8",
+      "roof": "#685856",
+      "trim": "#f2f2ee"
     },
     "296": {
       "group": "highway-19",
@@ -768,6 +808,18 @@
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
     },
+    "484": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612969.0,
+        5098581.6
+      ],
+      "wall": "#4c444c",
+      "roof": "#3c4045",
+      "trim": "#f0f0ec",
+      "door": "#b8323c"
+    },
     "531": {
       "group": "main-street",
       "road": "Main Street",
@@ -779,6 +831,18 @@
       "roof": "#44484d",
       "trim": "#f2f2ee",
       "door": "#f0f0ec"
+    },
+    "548": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612940.3,
+        5098659.1
+      ],
+      "wall": "#e6e5de",
+      "roof": "#3e4246",
+      "trim": "#f2f2ee",
+      "door": "#6b3a3a"
     },
     "600": {
       "group": "main-street",
@@ -804,6 +868,18 @@
       "roof": "#3d4146",
       "trim": "#f4f4f0"
     },
+    "615": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612932.3,
+        5098683.6
+      ],
+      "wall": "#cfc6b2",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle"
+    },
     "620": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -816,6 +892,17 @@
       "trim": "#f2f2ee",
       "door": "#f0f0ec",
       "roofMaterial": "shingle"
+    },
+    "622": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612783.0,
+        5099731.5
+      ],
+      "wall": "#cfd8de",
+      "roof": "#585e64",
+      "trim": "#f2f2ee"
     },
     "629": {
       "group": "highway-19",
@@ -864,6 +951,29 @@
       ],
       "wall": "#9cb8a4",
       "roof": "#4c5864",
+      "trim": "#f2f2ee"
+    },
+    "696": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612906.5,
+        5098783.7
+      ],
+      "wall": "#e8eae8",
+      "roof": "#5c524c",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
+    },
+    "698": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612907.1,
+        5098828.9
+      ],
+      "wall": "#b82e36",
+      "roof": "#26684c",
       "trim": "#f2f2ee"
     },
     "703": {
@@ -939,6 +1049,54 @@
       "trim": "#f4f4f0",
       "door": "#f0f0ec"
     },
+    "760": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612840.2,
+        5098895.4
+      ],
+      "wall": "#7c7874",
+      "roof": "#3e4246",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle"
+    },
+    "763": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612953.5,
+        5098917.0
+      ],
+      "wall": "#56606a",
+      "roof": "#42464b",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "770": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612838.2,
+        5099845.1
+      ],
+      "wall": "#eaebe8",
+      "roof": "#4a4040",
+      "trim": "#f4f4f0"
+    },
+    "772": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612778.9,
+        5099851.0
+      ],
+      "wall": "#9ea6ae",
+      "roof": "#4a4e54",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
     "780": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1001,6 +1159,18 @@
       "roof": "#464a4f",
       "trim": "#f2f2ee",
       "door": "#f2f2ee"
+    },
+    "847": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612878.2,
+        5098983.6
+      ],
+      "wall": "#eaebe8",
+      "roof": "#464a4f",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
     },
     "864": {
       "group": "highway-19",
@@ -1170,6 +1340,17 @@
       "trim": "#f0f0ec",
       "door": "#a83238"
     },
+    "1083": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612804.1,
+        5099197.3
+      ],
+      "wall": "#5c646c",
+      "roof": "#44484d",
+      "trim": "#f0f0ec"
+    },
     "1098": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1327,6 +1508,28 @@
       "trim": "#f2f1eb",
       "roofMaterial": "metal"
     },
+    "1217": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612764.0,
+        5099274.4
+      ],
+      "wall": "#964c4e",
+      "roof": "#4a4e54",
+      "trim": "#f2f2ee"
+    },
+    "1218": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612697.8,
+        5099289.7
+      ],
+      "wall": "#e8eae8",
+      "roof": "#585c60",
+      "trim": "#f4f4f0"
+    },
     "1286": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -1427,6 +1630,28 @@
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
     },
+    "1421": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612686.0,
+        5099374.8
+      ],
+      "wall": "#eaebe8",
+      "roof": "#76383e",
+      "trim": "#f4f4f0"
+    },
+    "1422": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612733.9,
+        5099391.4
+      ],
+      "wall": "#e8eae8",
+      "roof": "#3c5a4c",
+      "trim": "#f2f2ee"
+    },
     "1426": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1525,6 +1750,18 @@
       "roof": "#363c44",
       "trim": "#f0f0ec"
     },
+    "1477": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        613077.0,
+        5098330.5
+      ],
+      "wall": "#e4e2d8",
+      "roof": "#42464b",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
+    },
     "1482": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1561,6 +1798,18 @@
       "wall": "#e8e9e6",
       "roof": "#43474c",
       "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
+    },
+    "1501": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612713.9,
+        5099536.3
+      ],
+      "wall": "#728088",
+      "roof": "#585e64",
+      "trim": "#f2f2ee",
       "roofMaterial": "shingle"
     },
     "1502": {
@@ -1659,6 +1908,18 @@
       "roof": "#4a4846",
       "trim": "#f0f0ec"
     },
+    "1534": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612738.6,
+        5099602.2
+      ],
+      "wall": "#9e2c3c",
+      "roof": "#30343a",
+      "trim": "#f4f4f0",
+      "door": "#f0f0ec"
+    },
     "1550": {
       "group": "main-street",
       "road": "Main Street",
@@ -1693,6 +1954,17 @@
       "roof": "#42464b",
       "trim": "#f2f2ee",
       "door": "#f0f0ec"
+    },
+    "1559": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612958.9,
+        5098619.0
+      ],
+      "wall": "#8a847e",
+      "roof": "#4a4e54",
+      "trim": "#f2f2ee"
     },
     "1568": {
       "group": "highway-19",
@@ -1730,6 +2002,18 @@
       "roof": "#383c42",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle"
+    },
+    "1587": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612768.9,
+        5099742.3
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#484e54",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
     },
     "1591": {
       "group": "highway-19",
@@ -1792,6 +2076,64 @@
       "trim": "#eef0eb",
       "roofMaterial": "shingle",
       "door": "#696d6d"
+    },
+    "1622": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612933.4,
+        5098916.3
+      ],
+      "wall": "#7c868e",
+      "roof": "#3e4348",
+      "trim": "#f2f2ee"
+    },
+    "1623": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612786.8,
+        5099800.9
+      ],
+      "wall": "#eaebe8",
+      "roof": "#346258",
+      "trim": "#f4f4f0"
+    },
+    "1624": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612735.6,
+        5099817.5
+      ],
+      "wall": "#b0323c",
+      "roof": "#34685e",
+      "trim": "#f4f4f0"
+    },
+    "1626": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612804.9,
+        5099844.7
+      ],
+      "wall": "#e8eae8",
+      "roof": "#44484d",
+      "trim": "#f2f2ee",
+      "door": "#4c6c78"
+    },
+    "1628": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612830.0,
+        5099865.1
+      ],
+      "wall": "#eaebe8",
+      "roof": "#4c4242",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
     },
     "1643": {
       "group": "main-street",
@@ -2008,6 +2350,17 @@
       "roofMaterial": "shingle",
       "door": "#a6a6a1"
     },
+    "1751": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612782.6,
+        5099226.3
+      ],
+      "wall": "#6c747c",
+      "roof": "#3a3e44",
+      "trim": "#f2f2ee"
+    },
     "1752": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -2069,6 +2422,17 @@
       "roof": "#42464b",
       "trim": "#f2f2ee"
     },
+    "1769": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612738.8,
+        5099290.0
+      ],
+      "wall": "#728276",
+      "roof": "#464a4f",
+      "trim": "#f2f2ee"
+    },
     "1779": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -2114,6 +2478,18 @@
       "wall": "#eaebe8",
       "roof": "#783836",
       "trim": "#f2f2ee"
+    },
+    "1796": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        613160.8,
+        5098099.9
+      ],
+      "wall": "#767f86",
+      "roof": "#3c4146",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle"
     },
     "1803": {
       "group": "highway-19",
