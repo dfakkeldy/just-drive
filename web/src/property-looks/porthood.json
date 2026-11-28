@@ -31,6 +31,21 @@
       "roads": [
         "High Road"
       ]
+    },
+    "other-porthood-roads": {
+      "label": "Other Port Hood roads",
+      "roads": [
+        "Beaton Road",
+        "Clan Ranald Road",
+        "Company Road Extension",
+        "Convent Street",
+        "Court Street",
+        "East Street",
+        "Fraser Street",
+        "Justin Road",
+        "Mabou Road",
+        "Reynolds Street"
+      ]
     }
   },
   "overrides": {
@@ -56,6 +71,17 @@
       "wall": "#7c3c36",
       "roof": "#3a3e44",
       "trim": "#d6cbb8"
+    },
+    "3": {
+      "group": "other-porthood-roads",
+      "road": "Court Street",
+      "at": [
+        613304.0,
+        5097531.3
+      ],
+      "wall": "#9a403a",
+      "roof": "#464a4f",
+      "trim": "#f2f2ee"
     },
     "4": {
       "group": "highway-19",
@@ -94,6 +120,17 @@
       "trim": "#d4d2ca",
       "roofMaterial": "metal",
       "door": "#7d372e"
+    },
+    "19": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619556.2,
+        5097478.6
+      ],
+      "wall": "#7ab8b4",
+      "roof": "#7e868c",
+      "trim": "#f2f2ee"
     },
     "25": {
       "group": "main-street",
@@ -583,6 +620,17 @@
       "roof": "#3e4246",
       "trim": "#f4f4f0"
     },
+    "101": {
+      "group": "other-porthood-roads",
+      "road": "Clan Ranald Road",
+      "at": [
+        614086.2,
+        5096334.5
+      ],
+      "wall": "#828a92",
+      "roof": "#969ca2",
+      "trim": "#f2f2ee"
+    },
     "114": {
       "group": "main-street",
       "road": "Main Street",
@@ -595,6 +643,17 @@
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
       "door": "#f0f0ec"
+    },
+    "115": {
+      "group": "other-porthood-roads",
+      "road": "Clan Ranald Road",
+      "at": [
+        613805.0,
+        5096306.0
+      ],
+      "wall": "#eaebe8",
+      "roof": "#42484e",
+      "trim": "#f4f4f0"
     },
     "116": {
       "group": "main-street",
@@ -630,6 +689,18 @@
       "wall": "#e4e6e4",
       "roof": "#3f4348",
       "trim": "#f2f2ee"
+    },
+    "132": {
+      "group": "other-porthood-roads",
+      "road": "Clan Ranald Road",
+      "at": [
+        613811.5,
+        5096254.5
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#44484d",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
     },
     "133": {
       "group": "main-street",
@@ -933,6 +1004,18 @@
       "trim": "#ecebe6",
       "roofMaterial": "shingle"
     },
+    "324": {
+      "group": "other-porthood-roads",
+      "road": "Company Road Extension",
+      "at": [
+        615416.6,
+        5096302.7
+      ],
+      "wall": "#e0e2dc",
+      "roof": "#524a48",
+      "trim": "#f2f2ee",
+      "door": "#7e3638"
+    },
     "372": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -984,6 +1067,18 @@
       "trim": "#eeefea",
       "roofMaterial": "shingle",
       "door": "#696d6d"
+    },
+    "425": {
+      "group": "other-porthood-roads",
+      "road": "Beaton Road",
+      "at": [
+        617321.5,
+        5088822.0
+      ],
+      "wall": "#dfd9be",
+      "roof": "#64686c",
+      "trim": "#f2f2ee",
+      "door": "#b83834"
     },
     "447": {
       "group": "high-road",
@@ -1065,6 +1160,17 @@
       "roof": "#3e4246",
       "trim": "#f2f2ee",
       "door": "#6b3a3a"
+    },
+    "581": {
+      "group": "other-porthood-roads",
+      "road": "East Street",
+      "at": [
+        615066.0,
+        5096495.5
+      ],
+      "wall": "#e8eae8",
+      "roof": "#44484d",
+      "trim": "#f4f4f0"
     },
     "589": {
       "group": "high-road",
@@ -1221,6 +1327,17 @@
       "roof": "#4c5864",
       "trim": "#f2f2ee"
     },
+    "688": {
+      "group": "other-porthood-roads",
+      "road": "Court Street",
+      "at": [
+        613325.0,
+        5097465.4
+      ],
+      "wall": "#5c6472",
+      "roof": "#3c4045",
+      "trim": "#f2f2ee"
+    },
     "696": {
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
@@ -1304,6 +1421,17 @@
       "roof": "#3a3d40",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
+    },
+    "743": {
+      "group": "other-porthood-roads",
+      "road": "Convent Street",
+      "at": [
+        613410.7,
+        5097509.5
+      ],
+      "wall": "#dbd6c2",
+      "roof": "#58504c",
+      "trim": "#f0f0ec"
     },
     "757": {
       "group": "main-street",
@@ -2091,6 +2219,17 @@
       "roof": "#5a544c",
       "trim": "#f2f2ee"
     },
+    "1498": {
+      "group": "other-porthood-roads",
+      "road": "Reynolds Street",
+      "at": [
+        613620.5,
+        5097118.7
+      ],
+      "wall": "#eaebe8",
+      "roof": "#40444a",
+      "trim": "#f4f4f0"
+    },
     "1501": {
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
@@ -2487,6 +2626,17 @@
       "door": "#f2f1eb",
       "roofMaterial": "shingle"
     },
+    "1598": {
+      "group": "other-porthood-roads",
+      "road": "East Street",
+      "at": [
+        614954.3,
+        5096555.0
+      ],
+      "wall": "#e8eae8",
+      "roof": "#42464b",
+      "trim": "#f4f4f0"
+    },
     "1614": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -2843,6 +2993,28 @@
       "roof": "#6b2f2a",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
+    },
+    "1764": {
+      "group": "other-porthood-roads",
+      "road": "Fraser Street",
+      "at": [
+        613736.9,
+        5096912.3
+      ],
+      "wall": "#cfcbb8",
+      "roof": "#6e7378",
+      "trim": "#f2f2ee"
+    },
+    "1765": {
+      "group": "other-porthood-roads",
+      "road": "Justin Road",
+      "at": [
+        617177.2,
+        5096916.8
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#3e4246",
+      "trim": "#f2f2ee"
     },
     "1766": {
       "group": "highway-19",
