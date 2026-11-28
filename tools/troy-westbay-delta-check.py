@@ -115,6 +115,32 @@ def check_install_and_refusals():
         (bad_after / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(bm))
         refused('outside owned keys', patch.make, baked, bad_after, tmp / 'bad-out', verify=False)
 
+        # Source-pack symlink refused by make() (cannot exfiltrate files outside source pack).
+        sym_after = tmp / 'sym-after'
+        shutil.copytree(after_src, sym_after)
+        outside = tmp / 'outside-secret.txt'
+        outside.write_bytes(b'outside')
+        (sym_after / patch.PACK / '5/17_16.png').symlink_to(outside)
+        refused('Refusing symlink in source pack', patch.make, baked, sym_after, tmp / 'sym-out', verify=False)
+
+        # Receipt validator refusals: traversal path, case-colliding path, non-hex digest, inconsistent counts.
+        bad_path_rec = json.loads(patch.pretty_json(receipt))
+        bad_path_rec['files'][0]['file'] = 'areas/cansocauseway/../westbay/roads.json'
+        refused('Non-canonical receipt path', patch.validate_receipt, bad_path_rec)
+
+        bad_case_rec = json.loads(patch.pretty_json(receipt))
+        dup = dict(bad_case_rec['files'][0], file=bad_case_rec['files'][0]['file'].upper().replace('AREAS/CANSOCAUSEWAY/', 'areas/cansocauseway/'))
+        bad_case_rec['files'].append(dup)
+        refused('Duplicate or case-colliding', patch.validate_receipt, bad_case_rec)
+
+        bad_hex_rec = json.loads(patch.pretty_json(receipt))
+        bad_hex_rec['files'][0]['sha256'] = 'z' * 64
+        refused('Invalid sha256 digest', patch.validate_receipt, bad_hex_rec)
+
+        bad_cnt_rec = json.loads(patch.pretty_json(receipt))
+        bad_cnt_rec['counts']['added'] += 1
+        refused('Inconsistent receipt counts', patch.validate_receipt, bad_cnt_rec)
+
         assert patch.land_state(baked, receipt) == ('before', [])
 
         # Tampered delta file refused.
@@ -216,6 +242,7 @@ def check_install_and_refusals():
 def check_receipt_schema() -> dict:
     assert RECEIPT.is_file(), f'Missing committed receipt: {RECEIPT}'
     receipt = json.loads(RECEIPT.read_text())
+    patch.validate_receipt(receipt)
     assert receipt.get('version') == 1 and receipt.get('issue') == 1475
     assert receipt.get('area') == 'cansocauseway' and receipt.get('pack') == 'areas/cansocauseway'
     assert receipt.get('beforeMid') == [616076, 5054180, 626316, 5072612]
@@ -227,17 +254,7 @@ def check_receipt_schema() -> dict:
     assert added_l5 == [f'17_{j}' for j in range(15, 24)], f'Expected 9 L5 tiles 17_15..17_23, got {added_l5}'
     assert not (l5_before - l5_after), 'Existing L5 tiles must not be dropped'
     files = receipt.get('files', [])
-    assert len(files) == receipt['counts']['totalFiles']
-    seen = set()
-    for f in files:
-        rel = f['file']
-        assert rel.startswith('areas/cansocauseway/') and rel not in seen
-        seen.add(rel)
-        assert f['before'] != f['sha256'], f'No-op entry: {rel}'
-        if f['before'] is not None:
-            assert isinstance(f['before'], str) and len(f['before']) == 64
-        if f['sha256'] is not None:
-            assert isinstance(f['sha256'], str) and len(f['sha256']) == 64 and f['bytes'] > 0
+    seen = {f['file'] for f in files}
     for must_have in (
         'areas/cansocauseway/roads.json',
         'areas/cansocauseway/buildings.json',
@@ -253,6 +270,33 @@ def check_receipt_schema() -> dict:
     return receipt
 
 
+def _check_westbay_shared_edges(cc: Path, wb: Path):
+    """Verify every shared terrain PNG and road-field .r.png edge at E=628364 agrees byte-for-byte with West Bay."""
+    import numpy as np
+    from PIL import Image
+
+    height_edges = 0
+    road_edges = 0
+    for lv, ci, wi in ((5, 17, 18), (6, 35, 36), (7, 71, 72), (8, 143, 144)):
+        cc_dir, wb_dir = cc / str(lv), wb / str(lv)
+        cc_h = {int(p.stem.split('_')[1]): p for p in cc_dir.glob(f'{ci}_*.png') if '.' not in p.stem}
+        wb_h = {int(p.stem.split('_')[1]): p for p in wb_dir.glob(f'{wi}_*.png') if '.' not in p.stem}
+        for j in sorted(cc_h.keys() & wb_h.keys()):
+            a = np.asarray(Image.open(cc_h[j]))
+            b = np.asarray(Image.open(wb_h[j]))
+            assert np.array_equal(a[:, -1, :], b[:, 0, :]), f'L{lv} terrain edge mismatch at E=628364: {ci}_{j}.png vs {wi}_{j}.png'
+            height_edges += 1
+        cc_r = {int(p.name.split('_')[1].split('.')[0]): p for p in cc_dir.glob(f'{ci}_*.r.png')}
+        wb_r = {int(p.name.split('_')[1].split('.')[0]): p for p in wb_dir.glob(f'{wi}_*.r.png')}
+        for j in sorted(cc_r.keys() & wb_r.keys()):
+            a = np.asarray(Image.open(cc_r[j]))
+            b = np.asarray(Image.open(wb_r[j]))
+            assert np.array_equal(a[:, -1, :], b[:, 0, :]), f'L{lv} road-field edge mismatch at E=628364: {ci}_{j}.r.png vs {wi}_{j}.r.png'
+            road_edges += 1
+    assert height_edges >= 50 and road_edges >= 40, f'Unexpectedly few shared West Bay edges: {height_edges} height, {road_edges} road'
+    print(f'PASS West Bay shared edges at E=628364: {height_edges} terrain PNG edges and {road_edges} road-field edges byte-identical across L5-L8')
+
+
 def check_real_land(baked: Path, receipt: dict):
     cc = baked / patch.PACK
     if not (cc / 'manifest.json').is_file():
@@ -265,15 +309,17 @@ def check_real_land(baked: Path, receipt: dict):
     print(f'PASS Troy-to-West Bay land state: {state} (EXPECT={EXPECT!r})')
 
     if state == 'after':
-        # Confirm zero gap between cansocauseway east edge and westbay west edge, and linking roads meet at E=628364.
-        wb_m_path = baked / 'areas/westbay/manifest.json'
+        # Confirm zero gap between cansocauseway east edge and westbay west edge, shared edges agree, and linking roads meet at E=628364.
+        wb = baked / 'areas/westbay'
+        wb_m_path = wb / 'manifest.json'
         if wb_m_path.is_file():
             cc_m = json.loads((cc / 'manifest.json').read_text())
             wb_m = json.loads(wb_m_path.read_text())
             assert cc_m['mid'][2] == wb_m['mid'][0] == 628364, \
                 f'Expected cansocauseway east edge to meet westbay west edge at 628364, got {cc_m["mid"][2]} vs {wb_m["mid"][0]}'
+            _check_westbay_shared_edges(cc, wb)
             cc_roads = json.loads((cc / 'roads.json').read_text())['roads']
-            wb_roads = json.loads((baked / 'areas/westbay/roads.json').read_text())['roads']
+            wb_roads = json.loads((wb / 'roads.json').read_text())['roads']
             linking = [
                 'Highway 105',
                 'Long Stretch Road',

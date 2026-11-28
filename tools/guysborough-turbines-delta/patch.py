@@ -304,14 +304,20 @@ def make(source: Path, raw: Path, output: Path, *, verify: bool = True, receipt_
     return report
 
 
-def _troy_after_tall(pack: str, manifest: dict) -> str | None:
+def _expected_after_tall(pack: str, entry: dict, manifest: dict) -> str | None:
+    """Bind areas/cansocauseway tall.json digest strictly to manifest.mid when the Troy-West Bay receipt exists."""
     if pack != 'areas/cansocauseway' or not TROY_RECEIPT.is_file():
-        return None
+        return entry['sha256']
     troy = json.loads(TROY_RECEIPT.read_text())
-    if manifest.get('mid') != troy.get('afterMid'):
-        return None
-    entry = next((f for f in troy.get('files', []) if f['file'] == f'{pack}/tall.json'), None)
-    return entry['sha256'] if entry else None
+    mid = manifest.get('mid')
+    if mid is None:
+        return entry['sha256']
+    if mid == troy.get('afterMid'):
+        troy_entry = next((f for f in troy.get('files', []) if f['file'] == f'{pack}/tall.json'), None)
+        return troy_entry['sha256'] if troy_entry else None
+    if mid == troy.get('beforeMid'):
+        return entry['sha256']
+    return None
 
 
 def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
@@ -329,10 +335,10 @@ def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
         digest = sha(tall_path.read_bytes())
         manifest = json.loads(manifest_path.read_text())
         mtall = manifest.get('tall')
-        troy_sha = _troy_after_tall(pack, manifest)
+        expected_after = _expected_after_tall(pack, entry, manifest)
         if digest == entry['before'] and mtall == entry['beforeManifestTall']:
             states[pack] = 'before'
-        elif (digest == entry['sha256'] or (troy_sha is not None and digest == troy_sha)) and mtall == entry['afterManifestTall']:
+        elif expected_after is not None and digest == expected_after and mtall == entry['afterManifestTall']:
             states[pack] = 'after'
         else:
             states[pack] = 'unknown'

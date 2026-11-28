@@ -19,7 +19,7 @@ const areaBase = area => area === 'mabou' ? 'terrain' : `areas/${area}`;
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 let bundleNonce = 0;
-async function bundle(replacements = {}, withGround = false) {
+async function bundle(replacements = {}, withGround = false, dataRoot = root) {
   const result = await build({
     stdin: {
       contents: `
@@ -48,7 +48,7 @@ async function bundle(replacements = {}, withGround = false) {
           if (rel === 'tools/phone-ground.mjs') {
             return {
               contents: readFileSync(a.path, 'utf8')
-                .replace("const base = '../data/baked/terrain';", `const base = ${JSON.stringify(resolve(root, 'data/baked/terrain'))};`)
+                .replace("const base = '../data/baked/terrain';", `const base = ${JSON.stringify(resolve(dataRoot, 'data/baked/terrain'))};`)
                 .replace('Number(process.env.PHONE_EXAG??1.5)', '1.5'),
               loader: 'js',
             };
@@ -1249,15 +1249,15 @@ export const BRIDGE_DECK_ASSETS:Readonly<Record<string,BridgeDeckAsset|undefined
 }
 
 async function testAllAreasRealLand(replacements = {}) {
+  const workAt = process.argv.indexOf('--work-root');
+  const dataRoot = workAt >= 0 ? resolve(process.argv[workAt + 1]) : root;
   // Confirm PHONE_EXAG cannot affect baked verification either.
   const prevExag = process.env.PHONE_EXAG;
   process.env.PHONE_EXAG = '2';
   let mod;
-  try { mod = await bundle(replacements, true); } finally {
+  try { mod = await bundle(replacements, true, dataRoot); } finally {
     if (prevExag === undefined) delete process.env.PHONE_EXAG; else process.env.PHONE_EXAG = prevExag;
   }
-  const workAt = process.argv.indexOf('--work-root');
-  const dataRoot = workAt >= 0 ? resolve(process.argv[workAt + 1]) : root;
   const summary = [];
   for (const area of areas) {
     const asset = mod.BRIDGE_DECK_ASSETS[area];
@@ -1272,7 +1272,7 @@ async function testAllAreasRealLand(replacements = {}) {
     assert.equal(baked.exag, mod.BAKED_BRIDGE_EXAG);
     assert.equal(baked.seaLevel, mod.BAKED_BRIDGE_SEA_LEVEL);
 
-    const base = resolve(root, 'data/baked', areaBase(area));
+    const base = resolve(dataRoot, 'data/baked', areaBase(area));
     const manifest = JSON.parse(readFileSync(resolve(base, 'manifest.json'), 'utf8'));
     const roadData = JSON.parse(readFileSync(resolve(base, 'roads.json'), 'utf8'));
     const november = ['mabou', 'porthood', 'judique'].includes(area)

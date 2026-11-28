@@ -15,7 +15,8 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import sys
 import tempfile
@@ -137,16 +138,116 @@ def _atomic_write(target: Path, data: bytes):
         raise
 
 
+_HEX64 = re.compile(r'^[0-9a-f]{64}$')
+
+
+def _validate_rel_path(rel: str, pack: str):
+    if not isinstance(rel, str) or not rel or '\\' in rel or rel.startswith('/') or rel.endswith('/'):
+        raise ValueError(f'Invalid receipt file path: {rel!r}')
+    prefix = f'{pack}/'
+    if not rel.startswith(prefix):
+        raise ValueError(f'Receipt path outside {pack}: {rel!r}')
+    parts = rel.split('/')
+    if any(p in ('', '.', '..') for p in parts):
+        raise ValueError(f'Non-canonical receipt path: {rel!r}')
+    if PurePosixPath(rel).as_posix() != rel:
+        raise ValueError(f'Non-canonical receipt path: {rel!r}')
+    if rel == f'{pack}/manifest.json':
+        raise ValueError(f'Receipt files list must not contain manifest.json directly: {rel!r}')
+
+
+def validate_receipt(receipt: dict):
+    """Validate receipt schema, canonical case-unique paths under pack, hex digests, and exact counts."""
+    if not isinstance(receipt, dict):
+        raise ValueError('Receipt must be a JSON object')
+    pack = receipt.get('pack')
+    if not isinstance(pack, str) or not pack or '\\' in pack or pack.startswith('/') or any(p in ('', '.', '..') for p in pack.split('/')):
+        raise ValueError(f'Invalid receipt pack: {pack!r}')
+    keys = receipt.get('manifestKeys')
+    if not isinstance(keys, list) or not keys or len(keys) != len(set(keys)) or not all(isinstance(k, str) and k for k in keys):
+        raise ValueError(f'Invalid receipt manifestKeys: {keys!r}')
+    if not isinstance(receipt.get('beforeManifest'), dict) or not isinstance(receipt.get('afterManifest'), dict):
+        raise ValueError('Receipt missing beforeManifest or afterManifest')
+    extra_keys = (set(receipt['beforeManifest']) | set(receipt['afterManifest'])) - set(keys)
+    if extra_keys:
+        raise ValueError(f'Manifest keys outside manifestKeys: {sorted(extra_keys)}')
+
+    files = receipt.get('files')
+    if not isinstance(files, list):
+        raise ValueError('Receipt files must be a list')
+    seen_lower = set()
+    replaced = added = removed = total_bytes = 0
+    for entry in files:
+        if not isinstance(entry, dict):
+            raise ValueError(f'Invalid receipt file entry: {entry!r}')
+        rel = entry.get('file')
+        _validate_rel_path(rel, pack)
+        key_lower = rel.lower()
+        if key_lower in seen_lower:
+            raise ValueError(f'Duplicate or case-colliding receipt path: {rel!r}')
+        seen_lower.add(key_lower)
+        b_sha = entry.get('before')
+        a_sha = entry.get('sha256')
+        nbytes = entry.get('bytes')
+        if b_sha is None and a_sha is None:
+            raise ValueError(f'Receipt entry has neither before nor sha256: {rel}')
+        if b_sha is not None and (not isinstance(b_sha, str) or not _HEX64.fullmatch(b_sha)):
+            raise ValueError(f'Invalid before digest in {rel}: {b_sha!r}')
+        if a_sha is not None and (not isinstance(a_sha, str) or not _HEX64.fullmatch(a_sha)):
+            raise ValueError(f'Invalid sha256 digest in {rel}: {a_sha!r}')
+        if b_sha == a_sha:
+            raise ValueError(f'No-op receipt entry: {rel}')
+        if not isinstance(nbytes, int) or isinstance(nbytes, bool):
+            raise ValueError(f'Invalid bytes in {rel}: {nbytes!r}')
+        if a_sha is None:
+            if nbytes != 0:
+                raise ValueError(f'Removed file must have bytes=0: {rel}')
+            removed += 1
+        else:
+            if nbytes <= 0:
+                raise ValueError(f'Added/replaced file must have bytes>0: {rel}')
+            total_bytes += nbytes
+            if b_sha is None:
+                added += 1
+            else:
+                replaced += 1
+
+    counts = receipt.get('counts')
+    expected_counts = dict(
+        replaced=replaced,
+        added=added,
+        removed=removed,
+        totalFiles=len(files),
+        totalBytes=total_bytes,
+    )
+    if counts != expected_counts:
+        raise ValueError(f'Inconsistent receipt counts: got {counts}, expected {expected_counts}')
+
+
 def _walk_pack(pack_dir: Path) -> dict[str, Path]:
+    _assert_no_symlink_path(pack_dir)
     if not pack_dir.is_dir():
         raise ValueError(f'Missing area folder: {pack_dir}')
     out = {}
-    for p in sorted(pack_dir.rglob('*')):
-        if p.is_file():
-            rel = p.relative_to(pack_dir).as_posix()
-            if rel.startswith('.') or '/.' in rel:
+    for root_str, dirs, files in os.walk(pack_dir, followlinks=False):
+        root_p = Path(root_str)
+        kept_dirs = []
+        for d in sorted(dirs):
+            dp = root_p / d
+            if dp.is_symlink():
+                raise ValueError(f'Refusing symlink in source pack: {dp}')
+            if d.startswith('.'):
                 continue
-            out[rel] = p
+            kept_dirs.append(d)
+        dirs[:] = kept_dirs
+        for name in sorted(files):
+            fp = root_p / name
+            if fp.is_symlink():
+                raise ValueError(f'Refusing symlink in source pack: {fp}')
+            if name.startswith('.'):
+                continue
+            if fp.is_file():
+                out[fp.relative_to(pack_dir).as_posix()] = fp
     return out
 
 
@@ -293,6 +394,7 @@ def _manifest_state(manifest: dict, receipt: dict) -> tuple[str, list[str]]:
 
 def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
     """Return ('before' | 'after' | 'mixed', details) for areas/cansocauseway in baked."""
+    validate_receipt(receipt)
     manifest_path = baked / receipt['pack'] / 'manifest.json'
     if not manifest_path.is_file():
         return 'mixed', [f'missing {manifest_path}']
@@ -344,6 +446,7 @@ def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
 
 def verify_delta(delta: Path, receipt: dict) -> dict[str, bytes]:
     """Verify hashes.json, manifest-patch.json, and every staged file in delta matches receipt."""
+    validate_receipt(receipt)
     _assert_no_symlink_path(delta)
     staged_receipt_path = delta / 'hashes.json'
     _assert_no_symlink_path(staged_receipt_path)
@@ -481,6 +584,7 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     _assert_no_symlink_path(delta)
     _assert_no_symlink_path(baked)
     receipt = json.loads(receipt_path.read_text())
+    validate_receipt(receipt)
     backup_root = delta / 'before'
     _assert_no_symlink_path(backup_root)
 

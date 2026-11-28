@@ -269,7 +269,47 @@ def check_install_and_refusals():
         assert patch.land_state(baked, receipt) == ('after', [])
         assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         assert patch.land_state(baked, receipt) == ('before', [])
-        print('PASS synthetic install/rollback lifecycle, interrupted-write recovery, case-alias guard, and all refusals')
+
+        # Canso Causeway tall.json digest must stay strictly bound to manifest.mid (beforeMid vs afterMid).
+        if patch.TROY_RECEIPT.is_file():
+            troy = json.loads(patch.TROY_RECEIPT.read_text())
+            troy_tall_entry = next(f for f in troy['files'] if f['file'] == 'areas/cansocauseway/tall.json')
+            cc_dir = tmp / 'cc-bind/areas/cansocauseway'
+            cc_dir.mkdir(parents=True, exist_ok=True)
+            b_tall = b'{"version":2,"mid":"before"}\n'
+            a_tall = b'{"version":2,"mid":"after"}\n'
+            t_tall = b'{"version":2,"mid":"troy"}\n'
+            fake_troy = tmp / 'fake-troy.json'
+            fake_troy.write_text(json.dumps({
+                'beforeMid': troy['beforeMid'],
+                'afterMid': troy['afterMid'],
+                'files': [{'file': 'areas/cansocauseway/tall.json', 'sha256': patch.sha(t_tall)}],
+            }))
+            cc_receipt = {'files': [{
+                'pack': 'areas/cansocauseway', 'file': 'areas/cansocauseway/tall.json',
+                'before': patch.sha(b_tall), 'sha256': patch.sha(a_tall),
+                'beforeManifestTall': {'file': 'tall.json', 'turbines': 41, 'far': 127, 'towers': 6, 'lines': 18},
+                'afterManifestTall': {'file': 'tall.json', 'turbines': 41, 'far': 128, 'towers': 6, 'lines': 18},
+            }]}
+            orig_troy = patch.TROY_RECEIPT
+            patch.TROY_RECEIPT = fake_troy
+            try:
+                (cc_dir / 'tall.json').write_bytes(a_tall)
+                (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': troy['beforeMid'], 'tall': cc_receipt['files'][0]['afterManifestTall']}))
+                assert patch.land_state(tmp / 'cc-bind', cc_receipt) == ('after', [])
+                # Mismatch 1: pre-Troy tall.json with AFTER manifest.mid must be rejected.
+                (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': troy['afterMid'], 'tall': cc_receipt['files'][0]['afterManifestTall']}))
+                assert patch.land_state(tmp / 'cc-bind', cc_receipt)[0] == 'mixed'
+                # Matching Troy AFTER tall.json + AFTER manifest.mid accepted.
+                (cc_dir / 'tall.json').write_bytes(t_tall)
+                assert patch.land_state(tmp / 'cc-bind', cc_receipt) == ('after', [])
+                # Mismatch 2: Troy AFTER tall.json with BEFORE manifest.mid must be rejected.
+                (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': troy['beforeMid'], 'tall': cc_receipt['files'][0]['afterManifestTall']}))
+                assert patch.land_state(tmp / 'cc-bind', cc_receipt)[0] == 'mixed'
+            finally:
+                patch.TROY_RECEIPT = orig_troy
+            assert len(troy_tall_entry['sha256']) == 64
+        print('PASS synthetic install/rollback lifecycle, interrupted-write recovery, case-alias guard, mid-binding, and all refusals')
 
 
 def check_receipt_schema() -> dict:
