@@ -6323,7 +6323,6 @@
       "roof": "#484e52",
       "trim": "#ecece6",
       "door": "#ecebe4",
-      "roofShape": "gambrel",
       "barnDoors": 2
     },
     "1066": {
@@ -6338,7 +6337,6 @@
       "roof": "#52565a",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "entrance": "small steps",
       "shutters": true,
       "skirting": true
     },
