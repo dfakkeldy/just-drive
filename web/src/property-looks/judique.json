@@ -1584,18 +1584,6 @@
       "trim": "#f0f0ea",
       "roofMaterial": "shingle"
     },
-    "945": {
-      "group": "river-denys-road",
-      "road": "River Denys Road",
-      "at": [
-        617659.2,
-        5081528.6
-      ],
-      "wall": "#785a4c",
-      "roof": "#7c6658",
-      "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
-    },
     "949": {
       "group": "river-denys-road",
       "road": "River Denys Road",
@@ -1812,30 +1800,6 @@
       ],
       "wall": "#b2a494",
       "roof": "#6e7278",
-      "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
-    },
-    "932": {
-      "group": "judique-side-roads",
-      "road": "Lauchlin Drive",
-      "at": [
-        617269.8,
-        5081480.5
-      ],
-      "wall": "#e4e5e0",
-      "roof": "#4e5258",
-      "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
-    },
-    "934": {
-      "group": "judique-side-roads",
-      "road": "Keltic Drive",
-      "at": [
-        617004.1,
-        5081491.2
-      ],
-      "wall": "#bcc4c8",
-      "roof": "#565a60",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle"
     },
