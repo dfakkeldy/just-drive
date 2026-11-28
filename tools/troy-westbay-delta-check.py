@@ -248,6 +248,8 @@ def check_install_and_refusals():
         assert patch.land_state(baked, receipt)[0] == 'mixed'
         assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         assert patch.land_state(baked, receipt) == ('before', [])
+        # AFTER land check must refuse when West Bay manifest is missing (never silently skip seam checks).
+        refused('Missing West Bay manifest', check_real_land, after_src, receipt)
         print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, manifest preservation, and all refusals')
 
 
@@ -324,29 +326,29 @@ def check_real_land(baked: Path, receipt: dict):
         # Confirm zero gap between cansocauseway east edge and westbay west edge, shared edges agree, and linking roads meet at E=628364.
         wb = baked / 'areas/westbay'
         wb_m_path = wb / 'manifest.json'
-        if wb_m_path.is_file():
-            cc_m = json.loads((cc / 'manifest.json').read_text())
-            wb_m = json.loads(wb_m_path.read_text())
-            assert cc_m['mid'][2] == wb_m['mid'][0] == 628364, \
-                f'Expected cansocauseway east edge to meet westbay west edge at 628364, got {cc_m["mid"][2]} vs {wb_m["mid"][0]}'
-            _check_westbay_shared_edges(cc, wb)
-            cc_roads = json.loads((cc / 'roads.json').read_text())['roads']
-            wb_roads = json.loads((wb / 'roads.json').read_text())['roads']
-            linking = [
-                'Highway 105',
-                'Long Stretch Road',
-                'MacGregor Lane',
-                'MacIntyre Mountain Road',
-                'MacIntyre Road',
-                'MacMaster Road',
-            ]
-            for name in linking:
-                cc_pts = [p for r in cc_roads if r.get('name') == name for p in r['pts'] if abs(p[0] - 628364) <= 2.0]
-                wb_pts = [p for r in wb_roads if r.get('name') == name for p in r['pts'] if abs(p[0] - 628364) <= 2.0]
-                assert cc_pts and wb_pts, f'{name} missing boundary point at E=628364'
-                gap = min(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 for a in cc_pts for b in wb_pts)
-                assert gap < 1.0, f'{name} boundary gap at E=628364 is {gap:.2f} m'
-            print(f'PASS zero gap at E=628364; all {len(linking)} named linking roads meet West Bay (<1 m)')
+        assert wb_m_path.is_file(), f'Missing West Bay manifest for AFTER seam verification: {wb_m_path}'
+        cc_m = json.loads((cc / 'manifest.json').read_text())
+        wb_m = json.loads(wb_m_path.read_text())
+        assert cc_m['mid'][2] == wb_m['mid'][0] == 628364, \
+            f'Expected cansocauseway east edge to meet westbay west edge at 628364, got {cc_m["mid"][2]} vs {wb_m["mid"][0]}'
+        _check_westbay_shared_edges(cc, wb)
+        cc_roads = json.loads((cc / 'roads.json').read_text())['roads']
+        wb_roads = json.loads((wb / 'roads.json').read_text())['roads']
+        linking = [
+            'Highway 105',
+            'Long Stretch Road',
+            'MacGregor Lane',
+            'MacIntyre Mountain Road',
+            'MacIntyre Road',
+            'MacMaster Road',
+        ]
+        for name in linking:
+            cc_pts = [p for r in cc_roads if r.get('name') == name for p in r['pts'] if abs(p[0] - 628364) <= 2.0]
+            wb_pts = [p for r in wb_roads if r.get('name') == name for p in r['pts'] if abs(p[0] - 628364) <= 2.0]
+            assert cc_pts and wb_pts, f'{name} missing boundary point at E=628364'
+            gap = min(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 for a in cc_pts for b in wb_pts)
+            assert gap < 1.0, f'{name} boundary gap at E=628364 is {gap:.2f} m'
+        print(f'PASS zero gap at E=628364; all {len(linking)} named linking roads meet West Bay (<1 m)')
 
 
 def main():

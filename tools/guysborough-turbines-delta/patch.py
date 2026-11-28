@@ -407,6 +407,9 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
         manifest = json.loads(manifest_target.read_text())
         if 'farLand' not in manifest:
             raise ValueError(f'Live manifest in {pack} has no farLand key')
+        expected_before, expected_after = _expected_tall_digests(pack, entry, manifest)
+        if expected_before != entry['before'] or expected_after != entry['sha256']:
+            raise ValueError(f'Manifest mid in {pack} does not match expected Guysborough delta bounds: {manifest.get("mid")}')
         if digest == entry['before'] and manifest.get('tall') == entry['beforeManifestTall']:
             live_states[pack] = 'before'
             live_before_bytes[pack] = raw
@@ -486,6 +489,9 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
             raise ValueError(f'Missing live file in {pack}')
         digest = sha(tall_target.read_bytes())
         manifest = json.loads(manifest_target.read_text())
+        expected_before, expected_after = _expected_tall_digests(pack, entry, manifest)
+        if expected_before != entry['before'] or expected_after != entry['sha256']:
+            raise ValueError(f'Manifest mid in {pack} does not match expected Guysborough delta bounds: {manifest.get("mid")}')
         if digest == entry['before'] and manifest.get('tall') == entry['beforeManifestTall']:
             live_states[pack] = 'before'
         elif digest == entry['sha256'] and manifest.get('tall') == entry['afterManifestTall']:

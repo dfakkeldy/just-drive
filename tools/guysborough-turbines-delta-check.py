@@ -318,6 +318,41 @@ def check_install_and_refusals():
                 assert patch.land_state(tmp / 'cc-bind', cc_receipt)[0] == 'mixed'
                 (cc_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': troy['beforeMid'], 'tall': cc_receipt['files'][0]['beforeManifestTall']}))
                 assert patch.land_state(tmp / 'cc-bind', cc_receipt) == ('before', [])
+
+                # Install & rollback preflight must refuse missing/wrong manifest.mid BEFORE writing backups or live files.
+                cc_delta = tmp / 'cc-delta'
+                (cc_delta / 'areas/cansocauseway').mkdir(parents=True, exist_ok=True)
+                (cc_delta / 'areas/cansocauseway/tall.json').write_bytes(a_tall)
+                (cc_delta / 'areas/cansocauseway/manifest-patch.json').write_bytes(patch.compact_json({'tall': cc_receipt['files'][0]['afterManifestTall']}))
+                cc_full_rec = {
+                    'version': 2,
+                    'files': [{
+                        **cc_receipt['files'][0],
+                        'area': 'cansocauseway',
+                        'bytes': len(a_tall),
+                    }],
+                }
+                cc_rec_path = tmp / 'cc-rec.json'
+                cc_rec_path.write_bytes(patch.pretty_json(cc_full_rec))
+                (cc_delta / 'hashes.json').write_bytes(patch.pretty_json(cc_full_rec))
+                # Missing mid on install: refuses with zero writes and no backup created.
+                (cc_dir / 'tall.json').write_bytes(b_tall)
+                m_missing = patch.compact_json({'farLand': {'file': 'far-land.json'}, 'tall': cc_receipt['files'][0]['beforeManifestTall']})
+                (cc_dir / 'manifest.json').write_bytes(m_missing)
+                refused('does not match expected Guysborough delta bounds', patch.install, cc_delta, tmp / 'cc-bind', receipt_path=cc_rec_path)
+                assert (cc_dir / 'tall.json').read_bytes() == b_tall and (cc_dir / 'manifest.json').read_bytes() == m_missing
+                assert not (cc_delta / 'before').exists(), 'preflight refusal must not create backups'
+                # Missing mid on rollback (even when tall/manifest match after): refuses without writing or returning early success.
+                (cc_dir / 'tall.json').write_bytes(a_tall)
+                m_after_missing = patch.compact_json({'farLand': {'file': 'far-land.json'}, 'tall': cc_receipt['files'][0]['afterManifestTall']})
+                (cc_dir / 'manifest.json').write_bytes(m_after_missing)
+                refused('does not match expected Guysborough delta bounds', patch.rollback, cc_delta, tmp / 'cc-bind', receipt_path=cc_rec_path)
+                assert (cc_dir / 'tall.json').read_bytes() == a_tall and (cc_dir / 'manifest.json').read_bytes() == m_after_missing
+                # Missing mid even when tall/manifest already look like 'after' on install or 'before' on rollback must still refuse.
+                refused('does not match expected Guysborough delta bounds', patch.install, cc_delta, tmp / 'cc-bind', receipt_path=cc_rec_path)
+                (cc_dir / 'tall.json').write_bytes(b_tall)
+                (cc_dir / 'manifest.json').write_bytes(m_missing)
+                refused('does not match expected Guysborough delta bounds', patch.rollback, cc_delta, tmp / 'cc-bind', receipt_path=cc_rec_path)
             finally:
                 patch.TROY_RECEIPT = orig_troy
             assert len(troy_tall_entry['sha256']) == 64
