@@ -7,6 +7,12 @@
       "roads": [
         "Highway 19"
       ]
+    },
+    "highway-19-creignish": {
+      "label": "Highway 19 (Creignish)",
+      "roads": [
+        "Highway 19"
+      ]
     }
   },
   "overrides": {
@@ -423,6 +429,341 @@
       ],
       "wall": "#d4dce0",
       "roof": "#6c7278",
+      "trim": "#f0f0ea"
+    },
+    "387": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619764.2,
+        5065514.9
+      ],
+      "wall": "#b6b2a6",
+      "roof": "#6c7075",
+      "trim": "#ecece6"
+    },
+    "663": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620763.8,
+        5063188.5
+      ],
+      "kind": "shed",
+      "wall": "#8e9ea8",
+      "roof": "#54595e",
+      "trim": "#f0f0ea"
+    },
+    "737": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620799.4,
+        5063145.5
+      ],
+      "wall": "#96867c",
+      "roof": "#58524e",
+      "trim": "#ecece6"
+    },
+    "862": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619985.0,
+        5064809.5
+      ],
+      "wall": "#c2b6a4",
+      "roof": "#6e5c52",
+      "trim": "#f0f0ea",
+      "door": "#e8e9e4"
+    },
+    "868": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620051.2,
+        5064842.8
+      ],
+      "wall": "#86909a",
+      "roof": "#565b62",
+      "trim": "#f0f0ea",
+      "chimney": false
+    },
+    "893": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620080.9,
+        5064160.0
+      ],
+      "wall": "#d6d6d0",
+      "roof": "#625e5c",
+      "trim": "#f0f0ea",
+      "door": "#e6e7e2"
+    },
+    "896": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619951.1,
+        5064935.1
+      ],
+      "wall": "#96a4b0",
+      "roof": "#6c7177",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "905": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620060.1,
+        5064215.9
+      ],
+      "wall": "#aeb4ba",
+      "roof": "#5e6368",
+      "trim": "#f0f0ea",
+      "entrance": "none"
+    },
+    "906": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619949.0,
+        5064958.0
+      ],
+      "wall": "#96a4b0",
+      "roof": "#6c7177",
+      "trim": "#f0f0ea"
+    },
+    "945": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619996.3,
+        5065082.7
+      ],
+      "wall": "#e2e3de",
+      "roof": "#6c6e72",
+      "trim": "#f0f0ea",
+      "chimney": false
+    },
+    "949": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619654.1,
+        5066887.6
+      ],
+      "wall": "#e2e3de",
+      "roof": "#5a5e64",
+      "trim": "#f0f0ea"
+    },
+    "989": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619820.5,
+        5065813.6
+      ],
+      "wall": "#dfd8bc",
+      "roof": "#5a5e63",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "997": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620110.3,
+        5064588.2
+      ],
+      "wall": "#bcc2c6",
+      "roof": "#6c7278",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1001": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619828.3,
+        5065873.5
+      ],
+      "wall": "#e0e2de",
+      "roof": "#585d62",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1002": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619828.5,
+        5065890.5
+      ],
+      "kind": "shed",
+      "wall": "#8e98a2",
+      "roof": "#565b62",
+      "trim": "#f0f0ea",
+      "door": "#ecece6"
+    },
+    "1013": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620086.2,
+        5064628.8
+      ],
+      "wall": "#5c524e",
+      "roof": "#5e5956",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1155": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620779.9,
+        5063169.3
+      ],
+      "wall": "#668092",
+      "roof": "#4e545b",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1180": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619669.2,
+        5066614.9
+      ],
+      "wall": "#8c3438",
+      "roof": "#64686d",
+      "trim": "#f0f0ea"
+    },
+    "1190": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619886.3,
+        5065478.4
+      ],
+      "kind": "shed",
+      "wall": "#e2e3de",
+      "roof": "#72645c",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "1191": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619877.6,
+        5065481.5
+      ],
+      "wall": "#e2e3de",
+      "roof": "#72645c",
+      "trim": "#f0f0ea",
+      "dormer": false,
+      "entrance": "none"
+    },
+    "1208": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619646.7,
+        5066797.3
+      ],
+      "wall": "#e2e3de",
+      "roof": "#484d52",
+      "trim": "#f0f0ea"
+    },
+    "1214": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619921.5,
+        5065048.5
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#7e848c",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal"
+    },
+    "1216": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619636.0,
+        5066817.5
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#4e5258",
+      "trim": "#b82e34",
+      "door": "#524c50",
+      "roofShape": "gambrel"
+    },
+    "1217": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619664.5,
+        5066830.5
+      ],
+      "wall": "#e2e3de",
+      "roof": "#5a5e63",
+      "trim": "#f0f0ea"
+    },
+    "1229": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619876.0,
+        5065153.8
+      ],
+      "wall": "#766b64",
+      "roof": "#54504e",
+      "trim": "#e8e7e0"
+    },
+    "1231": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620171.5,
+        5063801.5
+      ],
+      "wall": "#a49e94",
+      "roof": "#4b5056",
+      "trim": "#f0f0ea"
+    },
+    "1243": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619933.9,
+        5065280.8
+      ],
+      "wall": "#e2e3de",
+      "roof": "#6c7177",
+      "trim": "#f0f0ea",
+      "door": "#e8e9e4",
+      "chimney": false
+    },
+    "1245": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620068.4,
+        5064670.3
+      ],
+      "wall": "#9eaab4",
+      "roof": "#4e5359",
       "trim": "#f0f0ea"
     }
   }
