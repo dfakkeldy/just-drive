@@ -6179,6 +6179,86 @@
         "end": true,
         "side": 1
       }
+    },
+    "6": {
+      "group": "blackstone-and-mull-river",
+      "road": "Old Mull River Road",
+      "at": [
+        630643.5,
+        5098975.6
+      ],
+      "wall": "#e6e6e0",
+      "trim": "#f0f0ea",
+      "silo": true,
+      "siloPosition": {
+        "u": -18,
+        "v": 10.5,
+        "diameter": 4.6,
+        "height": 14.5
+      }
+    },
+    "225": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        628453.1,
+        5100499.7
+      ],
+      "wall": "#86847e",
+      "roof": "#866e64",
+      "boardAndBatten": true
+    },
+    "619": {
+      "group": "highway-252-and-glendyer",
+      "road": "Glenora Falls Road",
+      "at": [
+        626372.8,
+        5107922.7
+      ],
+      "kind": "barn",
+      "wall": "#6c5d50",
+      "roof": "#56595c",
+      "trim": "#544c44",
+      "roofMaterial": "metal",
+      "roofShape": "gable"
+    },
+    "1374": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        627822.2,
+        5097483.3
+      ],
+      "wall": "#d4d6d2",
+      "roof": "#52565a",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "shutters": false
+    },
+    "1451": {
+      "group": "highway-252-and-glendyer",
+      "road": "Glenora Falls Road",
+      "at": [
+        626389.1,
+        5107931.2
+      ],
+      "kind": "house",
+      "wall": "#ece7d4",
+      "roof": "#5a5e62",
+      "trim": "#f0efe8",
+      "roofMaterial": "shingle",
+      "entrance": "front porch"
+    },
+    "1456": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        628169.9,
+        5101879.6
+      ],
+      "wall": "#8f3134",
+      "trim": "#ecebe4",
+      "boardAndBatten": true
     }
   }
 }
