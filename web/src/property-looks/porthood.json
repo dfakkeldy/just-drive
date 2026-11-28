@@ -43,8 +43,7 @@
       ],
       "wall": "#7c3c36",
       "roof": "#3a3e44",
-      "trim": "#d6cbb8",
-      "door": "#7d372e"
+      "trim": "#d6cbb8"
     },
     "4": {
       "group": "highway-19",
@@ -93,8 +92,7 @@
       ],
       "wall": "#4c646c",
       "roof": "#888e94",
-      "trim": "#eceee8",
-      "door": "#787a76"
+      "trim": "#eceee8"
     },
     "36": {
       "group": "highway-19",
@@ -131,8 +129,7 @@
       ],
       "wall": "#b83c52",
       "roof": "#8e9498",
-      "trim": "#f4f4f0",
-      "door": "#702e26"
+      "trim": "#f4f4f0"
     },
     "43": {
       "group": "main-street",
@@ -269,8 +266,7 @@
       ],
       "wall": "#484e58",
       "roof": "#4a4e54",
-      "trim": "#eeede8",
-      "door": "#a6a6a1"
+      "trim": "#eeede8"
     },
     "84": {
       "group": "main-street",
@@ -281,8 +277,7 @@
       ],
       "wall": "#727982",
       "roof": "#54585c",
-      "trim": "#f2f2ee",
-      "door": "#ababa5"
+      "trim": "#f2f2ee"
     },
     "85": {
       "group": "main-street",
@@ -366,8 +361,7 @@
       ],
       "wall": "#e8e9e6",
       "roof": "#585c60",
-      "trim": "#f4f4f0",
-      "door": "#6f7371"
+      "trim": "#f4f4f0"
     },
     "94": {
       "group": "main-street",
@@ -440,8 +434,7 @@
       "wall": "#e8e9e6",
       "roof": "#54595e",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle",
-      "door": "#adada7"
+      "roofMaterial": "shingle"
     },
     "131": {
       "group": "main-street",
@@ -463,8 +456,7 @@
       ],
       "wall": "#cfd3d4",
       "roof": "#585c60",
-      "trim": "#f0f0ec",
-      "door": "#606f76"
+      "trim": "#f0f0ec"
     },
     "135": {
       "group": "main-street",
@@ -1321,8 +1313,7 @@
       ],
       "wall": "#9c3234",
       "roof": "#3e4246",
-      "trim": "#f0f0ec",
-      "door": "#969996"
+      "trim": "#f0f0ec"
     },
     "1209": {
       "group": "highway-19",
@@ -1811,8 +1802,7 @@
       ],
       "wall": "#4f6c96",
       "roof": "#3d4248",
-      "trim": "#f2f2ee",
-      "door": "#7d372e"
+      "trim": "#f2f2ee"
     },
     "1644": {
       "group": "main-street",
@@ -1823,8 +1813,7 @@
       ],
       "wall": "#e4e6e4",
       "roof": "#44484d",
-      "trim": "#f0f0ec",
-      "door": "#702e26"
+      "trim": "#f0f0ec"
     },
     "1653": {
       "group": "highway-19",
