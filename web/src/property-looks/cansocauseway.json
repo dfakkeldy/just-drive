@@ -19,6 +19,18 @@
       "roads": [
         "Highway 19"
       ]
+    },
+    "highway-19-troy-south": {
+      "label": "Highway 19 (Troy south to Port Hastings)",
+      "roads": [
+        "Highway 19"
+      ]
+    },
+    "highway-4": {
+      "label": "Highway 4 (Port Hastings)",
+      "roads": [
+        "Highway 4"
+      ]
     }
   },
   "overrides": {
@@ -1183,6 +1195,612 @@
       ],
       "wall": "#e4e5e0",
       "roof": "#72767b",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "13": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        624343.5,
+        5056135.6
+      ],
+      "wall": "#f2f1ea",
+      "roof": "#a33a34",
+      "trim": "#f4f2ec",
+      "roofMaterial": "shingle"
+    },
+    "61": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623909.8,
+        5056296.2
+      ],
+      "wall": "#8a96a2",
+      "roof": "#72767c",
+      "trim": "#f2f0ea"
+    },
+    "84": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623976.5,
+        5056371.9
+      ],
+      "wall": "#dfd6b4",
+      "roof": "#6e7278",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "114": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623942.0,
+        5056328.5
+      ],
+      "wall": "#243c52",
+      "roof": "#444a50",
+      "trim": "#f4f2ec",
+      "door": "#c42c28",
+      "chimney": false
+    },
+    "119": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623918.8,
+        5056355.1
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#62666c",
+      "trim": "#f0f0ea",
+      "roofShape": "gable",
+      "chimney": false
+    },
+    "369": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623921.7,
+        5056331.2
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "370": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623889.1,
+        5056479.5
+      ],
+      "wall": "#2c4050",
+      "roof": "#3a3e42",
+      "trim": "#f4f2ec"
+    },
+    "371": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623882.6,
+        5056496.4
+      ],
+      "wall": "#2c4050",
+      "roof": "#3a3e42",
+      "trim": "#f4f2ec",
+      "dormer": false,
+      "chimney": false
+    },
+    "435": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623154.6,
+        5057694.3
+      ],
+      "wall": "#b8b4aa",
+      "roof": "#8e403c",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal",
+      "dormer": false,
+      "chimney": false
+    },
+    "455": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623432.0,
+        5057273.0
+      ],
+      "wall": "#e4d6c4",
+      "roof": "#454a4e",
+      "trim": "#f6f4ee",
+      "chimney": false
+    },
+    "472": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623413.2,
+        5057365.5
+      ],
+      "wall": "#d4d8dc",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea",
+      "chimney": false
+    },
+    "557": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        622459.9,
+        5059001.1
+      ],
+      "wall": "#968c84",
+      "roof": "#72767b",
+      "trim": "#f0f0ea",
+      "door": "#a42c30",
+      "roofMaterial": "shingle",
+      "dormer": false
+    },
+    "570": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        622993.9,
+        5058011.7
+      ],
+      "wall": "#d5d8dc",
+      "roof": "#3a3e42",
+      "trim": "#f4f2ec",
+      "door": "#2c68a6"
+    },
+    "714": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        621828.1,
+        5059940.2
+      ],
+      "kind": "shed",
+      "wall": "#e4e5e0",
+      "roof": "#8c9094",
+      "trim": "#f0f0ea"
+    },
+    "723": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        621812.8,
+        5059966.4
+      ],
+      "wall": "#8c7666",
+      "roof": "#6e7276",
+      "trim": "#f0f0ea",
+      "entrance": "none"
+    },
+    "764": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        622067.7,
+        5059619.7
+      ],
+      "wall": "#dce0de",
+      "roof": "#6e625a",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "779": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        622016.8,
+        5059651.3
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#b8bec2",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal",
+      "chimney": false
+    },
+    "792": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        622030.1,
+        5059671.1
+      ],
+      "wall": "#c8ccd0",
+      "roof": "#969a9e",
+      "trim": "#ecece6"
+    },
+    "809": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        621871.7,
+        5059713.0
+      ],
+      "wall": "#6c767c",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea",
+      "entrance": "none",
+      "chimney": false
+    },
+    "1051": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623115.2,
+        5057685.5
+      ],
+      "wall": "#8c5c50",
+      "roof": "#6e7276",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "dormer": false
+    },
+    "1052": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623223.7,
+        5057684.1
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#62666c",
+      "trim": "#f0f0ea",
+      "dormer": false,
+      "chimney": false
+    },
+    "1057": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623132.6,
+        5057728.9
+      ],
+      "wall": "#7d8c9a",
+      "roof": "#7a8288",
+      "trim": "#f4f2ec",
+      "roofMaterial": "shingle"
+    },
+    "1069": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623001.0,
+        5057976.8
+      ],
+      "wall": "#c8ccd0",
+      "roof": "#3e4448",
+      "trim": "#f2f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1072": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623399.9,
+        5057423.3
+      ],
+      "wall": "#56708a",
+      "roof": "#666b72",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1094": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        622743.8,
+        5058754.6
+      ],
+      "wall": "#788692",
+      "roof": "#70747a",
+      "trim": "#f0f0ea",
+      "chimney": false
+    },
+    "1101": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623102.5,
+        5058000.0
+      ],
+      "wall": "#5c6670",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea"
+    },
+    "1103": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623084.8,
+        5058011.7
+      ],
+      "wall": "#5e6872",
+      "roof": "#6e7278",
+      "trim": "#f0f0ea",
+      "chimney": false
+    },
+    "1106": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        621871.8,
+        5059759.3
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#c6cac8",
+      "trim": "#f0f0ea",
+      "chimney": true
+    },
+    "1137": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        621894.3,
+        5059874.4
+      ],
+      "wall": "#e2e3de",
+      "roof": "#6e7276",
+      "trim": "#f0f0ea"
+    },
+    "1145": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        622157.0,
+        5059361.5
+      ],
+      "wall": "#e2e3de",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea",
+      "entrance": "none"
+    },
+    "1152": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        622072.0,
+        5059482.8
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#8a9096",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "3": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625495.8,
+        5055509.5
+      ],
+      "wall": "#dcd4be",
+      "roof": "#2e6c9c",
+      "trim": "#f4f4ee"
+    },
+    "17": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625743.8,
+        5055260.5
+      ],
+      "wall": "#a33a34",
+      "roof": "#3a3e42",
+      "trim": "#f4f2ec",
+      "roofMaterial": "shingle"
+    },
+    "21": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625457.4,
+        5055402.6
+      ],
+      "wall": "#d6d4c8",
+      "roof": "#3e7a64",
+      "trim": "#f0f0ea"
+    },
+    "23": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625694.0,
+        5055301.8
+      ],
+      "wall": "#c8ccce",
+      "roof": "#3e4448",
+      "trim": "#f0eeea",
+      "roofMaterial": "shingle"
+    },
+    "25": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625673.9,
+        5055401.3
+      ],
+      "wall": "#f0f0ec",
+      "roof": "#484c52",
+      "trim": "#c82c2c"
+    },
+    "48": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625452.2,
+        5055553.5
+      ],
+      "wall": "#ecebe4",
+      "roof": "#2e6c9c",
+      "trim": "#f4f4ee"
+    },
+    "49": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625387.1,
+        5055488.3
+      ],
+      "wall": "#2c2a28",
+      "roof": "#6e7478",
+      "trim": "#f2f0ea",
+      "roofMaterial": "shingle"
+    },
+    "124": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        624666.0,
+        5055875.5
+      ],
+      "wall": "#d0c6b8",
+      "roof": "#3a3e42",
+      "trim": "#f4f2ec"
+    },
+    "147": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625984.5,
+        5055184.6
+      ],
+      "wall": "#c45468",
+      "roof": "#8e9498",
+      "trim": "#f2f0ea",
+      "roofMaterial": "shingle"
+    },
+    "148": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625933.0,
+        5055232.0
+      ],
+      "wall": "#c4c2b8",
+      "roof": "#726c64",
+      "trim": "#e8e8e2"
+    },
+    "152": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625557.5,
+        5055392.3
+      ],
+      "kind": "shed",
+      "wall": "#b43332",
+      "roof": "#4a4e52",
+      "trim": "#f4f2ec",
+      "door": "#f0f0ea",
+      "roofMaterial": "metal",
+      "rollUpDoor": true
+    },
+    "153": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625270.8,
+        5055545.6
+      ],
+      "wall": "#f0f0ea",
+      "roof": "#686c72",
+      "trim": "#f6f5f0",
+      "chimney": false
+    },
+    "154": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625243.4,
+        5055564.2
+      ],
+      "wall": "#f2f1ec",
+      "roof": "#5c6166",
+      "trim": "#f6f5f0"
+    },
+    "155": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625215.9,
+        5055583.9
+      ],
+      "kind": "house",
+      "wall": "#c4a574",
+      "roof": "#5a4638",
+      "trim": "#f0ebe3",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "156": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625190.2,
+        5055592.9
+      ],
+      "kind": "barn",
+      "wall": "#6c2c34",
+      "roof": "#4e5258",
+      "trim": "#ecece6"
+    },
+    "157": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625162.9,
+        5055618.5
+      ],
+      "wall": "#f4f3ee",
+      "roof": "#3a3e42",
+      "trim": "#f7f6f2",
+      "dormer": false
+    },
+    "377": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        624640.7,
+        5055880.9
+      ],
+      "wall": "#f2f1ea",
+      "roof": "#5c6166",
+      "trim": "#f6f5f0",
+      "chimney": false
+    },
+    "378": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        624714.8,
+        5055848.7
+      ],
+      "wall": "#a8c0c8",
+      "roof": "#5a6064",
+      "trim": "#f6f5f0"
+    },
+    "1047": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        624710.2,
+        5055868.5
+      ],
+      "kind": "shed",
+      "wall": "#8ea4b2",
+      "roof": "#62686e",
       "trim": "#f0f0ea",
       "door": "#ecece6",
       "roofMaterial": "shingle",
