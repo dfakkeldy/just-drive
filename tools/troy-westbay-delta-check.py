@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check the Troy-to-West Bay land extension delta (#1475): synthetic make/install/rollback/refusals,
-committed receipt schema, and real baked land state (before or after, never mixed).
+committed receipt schema, and real baked land state (installed 'after', never before or mixed).
 
 No land writes into data/baked. Runs in clean CI without data/ (synthetic fixture + refusals + schema),
 and checks live/rehearsal land plus West Bay boundary continuity when data/baked exists.
@@ -15,7 +15,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 DELTA_DIR = ROOT / 'tools/troy-westbay-delta'
 RECEIPT = DELTA_DIR / 'hashes.json'
-# None accepts all-before or all-after until the main thread installs the delta and flips this to 'after'.
+# Installed in data/baked (28 Nov 2026); require 'after' (all-before or mixed fails).
 EXPECT = 'after'
 
 spec = importlib.util.spec_from_file_location('troy_westbay_patch', DELTA_DIR / 'patch.py')
@@ -248,6 +248,15 @@ def check_install_and_refusals():
         assert patch.land_state(baked, receipt)[0] == 'mixed'
         assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         assert patch.land_state(baked, receipt) == ('before', [])
+        if EXPECT is not None:
+            refused(f'expected {EXPECT}', check_real_land, baked, receipt)
+        # Partial/orphaned Canso pack without manifest.json must fail instead of skipping as NO LAND.
+        partial_baked = tmp / 'partial-baked'
+        (partial_baked / patch.PACK).mkdir(parents=True)
+        (partial_baked / patch.PACK / 'roads.json').write_bytes(b'{}\n')
+        refused('without manifest.json', check_real_land, partial_baked, receipt)
+        # Missing pack still skips cleanly on clean-clone CI without data/.
+        check_real_land(tmp / 'no-baked', receipt)
         # AFTER land check must refuse when West Bay manifest is missing (never silently skip seam checks).
         refused('Missing West Bay manifest', check_real_land, after_src, receipt)
         print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, manifest preservation, and all refusals')
@@ -314,6 +323,8 @@ def _check_westbay_shared_edges(cc: Path, wb: Path):
 def check_real_land(baked: Path, receipt: dict):
     cc = baked / patch.PACK
     if not (cc / 'manifest.json').is_file():
+        if cc.exists() or cc.is_symlink():
+            raise AssertionError(f'Canso Causeway land folder exists without manifest.json: {cc}')
         print('NO LAND: no baked cansocauseway land on this host; land state check skipped')
         return
     state, details = patch.land_state(baked, receipt)
