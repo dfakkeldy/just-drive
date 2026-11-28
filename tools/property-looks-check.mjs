@@ -536,16 +536,50 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     ['porthood-hwy19-mid', 614200, 5094500],
     ['porthood-hwy19-north', 617500, 5097000],
   ];
-  // Also sweep every 100 m road cell along every road referenced by porthood overrides so local phone cells cannot grow.
+  // Sweep every 128 m facade-streaming grid cell crossed by any road covered in porthood.json (exact grid traversal).
+  const FACADE_CELL = 128;
   const coveredRoads = new Set(Object.values(porthoodPack.overrides).map((ov) => ov.road));
   const seenCells = new Set();
+  const addCell = (cx, cz) => {
+    const key = `${cx},${cz}`;
+    if (seenCells.has(key)) return;
+    seenCells.add(key);
+    phCams.push([`cell-${key}`, phManifest.village[0] + (cx + 0.5) * FACADE_CELL, phManifest.village[1] - (cz + 0.5) * FACADE_CELL]);
+  };
   for (const r of phRoads) {
     if (!coveredRoads.has(r.name || '(unnamed)')) continue;
-    for (const [east, north] of r.pts ?? []) {
-      const key = `${Math.floor(east / 100)},${Math.floor(north / 100)}`;
-      if (seenCells.has(key)) continue;
-      seenCells.add(key);
-      phCams.push([`cell-${key}`, east, north]);
+    const pts = r.pts ?? [];
+    for (let i = 0; i < pts.length; i++) {
+      const x0 = (pts[i][0] - phManifest.village[0]) / FACADE_CELL;
+      const z0 = (phManifest.village[1] - pts[i][1]) / FACADE_CELL;
+      let cx = Math.floor(x0), cz = Math.floor(z0);
+      addCell(cx, cz);
+      if (i + 1 >= pts.length) continue;
+      const x1 = (pts[i + 1][0] - phManifest.village[0]) / FACADE_CELL;
+      const z1 = (phManifest.village[1] - pts[i + 1][1]) / FACADE_CELL;
+      const endX = Math.floor(x1), endZ = Math.floor(z1);
+      const dx = x1 - x0, dz = z1 - z0;
+      const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+      const stepZ = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+      let tMaxX = stepX === 0 ? Infinity : ((stepX > 0 ? cx + 1 : cx) - x0) / dx;
+      let tMaxZ = stepZ === 0 ? Infinity : ((stepZ > 0 ? cz + 1 : cz) - z0) / dz;
+      const tDeltaX = stepX === 0 ? Infinity : Math.abs(1 / dx);
+      const tDeltaZ = stepZ === 0 ? Infinity : Math.abs(1 / dz);
+      while (cx !== endX || cz !== endZ) {
+        if (tMaxX < tMaxZ) {
+          cx += stepX;
+          tMaxX += tDeltaX;
+        } else if (tMaxZ < tMaxX) {
+          cz += stepZ;
+          tMaxZ += tDeltaZ;
+        } else {
+          cx += stepX;
+          cz += stepZ;
+          tMaxX += tDeltaX;
+          tMaxZ += tDeltaZ;
+        }
+        addCell(cx, cz);
+      }
     }
   }
   const phCam = new THREE.PerspectiveCamera();
