@@ -245,6 +245,69 @@ const DEFAULT_STYLE = {
   assert.equal(lowSides.size, 2, 'gambrel must emit lower roof panels on both sides');
   assert.equal(fasciaSides.size, 2, 'gambrel must emit eave fascia boards on both sides');
 
+  // Hip roof must extend over eaves/ends cleanly and align with side fascia
+  const hipB = { ...baseHouse, length: 15.1, width: 12.3, eave: 3.07, ridge: 5.84 };
+  const hipMesh = new Buildings([hipB], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape: 'hip' } });
+  const hPos = hipMesh.mesh.geometry.getAttribute('position');
+  const hL = hipB.length / 2, hW = hipB.width / 2, hOver = 0.30, hE = hipB.eave, hR = hipB.ridge;
+  const hInset = Math.min(hL * 0.55, hW), hDrop = hOver * (hR - hE) / hW, hLe = hL + hOver * hInset / hW, hWe = hW + hOver;
+  let hipSideVerts = 0, hipEndVerts = 0, hipFasciaSides = new Set();
+  for (let i = 0; i < hPos.count; i += 3) {
+    const xs = [0, 1, 2].map(k => hPos.getX(i + k));
+    const ys = [0, 1, 2].map(k => hPos.getY(i + k) - hipB.ground);
+    const zs = [0, 1, 2].map(k => hPos.getZ(i + k));
+    if (xs.some(x => Math.abs(Math.abs(x) - hWe) < 1e-4) && ys.some(y => Math.abs(y - hR) < 1e-4)) {
+      for (let k = 0; k < 3; k++) {
+        if (Math.abs(Math.abs(xs[k]) - hWe) < 1e-4) {
+          assert.ok(Math.abs(ys[k] - (hE - hDrop)) < 1e-4, `hip eave height ${ys[k].toFixed(4)} != ${(hE - hDrop).toFixed(4)}`);
+          hipSideVerts++;
+        }
+        if (Math.abs(Math.abs(zs[k]) - hLe) < 1e-4) hipEndVerts++;
+      }
+    }
+    if (xs.every(x => Math.abs(Math.abs(x) - (hWe + 0.01)) < 0.002)) {
+      hipFasciaSides.add(Math.sign(xs[0]));
+      assert.ok(Math.max(...zs.map(Math.abs)) <= hLe + 1e-4, 'hip fascia must stop at hip corner');
+      assert.ok(Math.abs(Math.max(...ys) - (hE - hDrop)) < 1e-4, 'hip fascia top must match hip eave height');
+    }
+  }
+  assert.ok(hipSideVerts > 0 && hipEndVerts > 0, 'hip roof must emit overhang vertices on sides and ends');
+  assert.equal(hipFasciaSides.size, 2, 'hip roof must emit aligned fascia on both sides');
+
+  // Dormer rear roof vertices must reach or sit inside the main roof slope (no rear gable opening)
+  const dormB = { ...baseHouse, length: 15.7, width: 10.8, eave: 3.13, ridge: 7.05 };
+  const dormMesh = new Buildings([dormB], village, 1, 0, { '1': { ...DEFAULT_STYLE, dormer: true, front: { end: false, side: 1 } } });
+  const dPos = dormMesh.mesh.geometry.getAttribute('position');
+  const dW = dormB.width / 2, dE = dormB.eave, dR = dormB.ridge;
+  const dV = dW * 0.58, dY = dR - (dR - dE) * 0.58, dTop = Math.min(dR - 0.32, dY + 1.25), dPeak = Math.min(dR, dTop + 0.4);
+  let dormerRearPeakHits = 0;
+  for (let i = 0; i < dPos.count; i += 3) {
+    const xs = [0, 1, 2].map(k => dPos.getX(i + k));
+    const ys = [0, 1, 2].map(k => dPos.getY(i + k) - dormB.ground);
+    if (ys.some(y => Math.abs(y - dPeak) < 1e-4) && xs.some(x => x < dV - 0.1)) {
+      for (let k = 0; k < 3; k++) {
+        if (xs[k] < dV - 0.1) {
+          const mainRoofY = dR - (dR - dE) * Math.abs(xs[k]) / dW;
+          assert.ok(ys[k] <= mainRoofY + 1e-4, `dormer rear vertex at v=${xs[k].toFixed(3)} sits above main roof (${ys[k].toFixed(3)} > ${mainRoofY.toFixed(3)})`);
+          if (Math.abs(ys[k] - dPeak) < 1e-4) dormerRearPeakHits++;
+        }
+      }
+    }
+  }
+  assert.ok(dormerRearPeakHits >= 2, 'dormer must emit rear roof vertices meeting the main roof slope');
+
+  // Roll-up door slats must stay in nearPaint on LOW so far phone draws do not pay for 19 mm strips
+  const shedBase = { ...baseHouse, kind: 'shed', length: 10, width: 8, eave: 2.8, ridge: 4.2 };
+  const sun = new THREE.Vector3(-0.7, 0.5, 0.5).normalize();
+  const shedPlain = new Buildings([shedBase], village, 1, 0, buildingAppearance('wall-shadows', true, sun, { '1': DEFAULT_STYLE }));
+  const shedRoll = new Buildings([shedBase], village, 1, 0, buildingAppearance('wall-shadows', true, sun, { '1': { ...DEFAULT_STYLE, rollUpDoor: true } }));
+  const farCam = new THREE.PerspectiveCamera();
+  farCam.position.set(5000, 10, 5000);
+  farCam.updateMatrixWorld();
+  shedPlain.mesh.onBeforeRender(null, null, farCam);
+  shedRoll.mesh.onBeforeRender(null, null, farCam);
+  assert.equal(shedRoll.mesh.geometry.drawRange.count, shedPlain.mesh.geometry.drawRange.count, 'roll-up door slats must not grow LOW far drawRange');
+
   // Subsidiary wing must ignore dormers and attachedGarage
   const subWing = { ...baseHouse, id: 99, buildingId: 1 };
   const wingOff = new Buildings([subWing], village, 1, 0, { '1': DEFAULT_STYLE });
