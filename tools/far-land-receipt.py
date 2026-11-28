@@ -24,6 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 LIST = json.loads((ROOT / 'tools/far-views-delta.json').read_text())
 GUYSBOROUGH_RECEIPT = ROOT / 'tools/guysborough-turbines-delta/hashes.json'
 GUYSBOROUGH = json.loads(GUYSBOROUGH_RECEIPT.read_text()) if GUYSBOROUGH_RECEIPT.is_file() else None
+TROY_RECEIPT = ROOT / 'tools/troy-westbay-delta/hashes.json'
+TROY = json.loads(TROY_RECEIPT.read_text()) if TROY_RECEIPT.is_file() else None
 
 
 def with_guysborough_delta(base=LIST, delta=GUYSBOROUGH, side='after'):
@@ -46,6 +48,30 @@ def with_guysborough_delta(base=LIST, delta=GUYSBOROUGH, side='after'):
             files['tall.json'] = {'sha256': g['sha256'], 'bytes': g['bytes']}
             manifest['tall'] = g['afterManifestTall']
         packs[pack] = {'files': files, 'manifest': manifest}
+    return {**base, 'packs': packs}
+
+
+def with_troy_westbay_delta(base, delta=TROY, side='after'):
+    if not base or not delta:
+        return None
+    pack = delta.get('pack', 'areas/cansocauseway')
+    entry = base['packs'].get(pack)
+    if not entry:
+        return None
+    files = dict(entry['files'])
+    manifest = dict(entry['manifest'])
+    if side == 'before':
+        if not isinstance(delta.get('beforeMid'), list):
+            return None
+        manifest['mid'] = delta['beforeMid']
+    else:
+        tall = next((f for f in delta.get('files', []) if f['file'] == f'{pack}/tall.json'), None)
+        if not tall or not tall.get('sha256') or not isinstance(delta.get('afterMid'), list):
+            return None
+        files['tall.json'] = {'sha256': tall['sha256'], 'bytes': tall['bytes']}
+        manifest['mid'] = delta['afterMid']
+    packs = dict(base['packs'])
+    packs[pack] = {'files': files, 'manifest': manifest}
     return {**base, 'packs': packs}
 
 
@@ -84,6 +110,8 @@ def _land_state_for(baked, listing):
             check(sha(path) == want['sha256'], pack + '/' + name + ': sha256 differs from tools/far-views-delta.json')
         check(manifest.get('farLand') == patch['farLand'], pack + ': manifest farLand key')
         check(manifest.get('tall') == patch['tall'], pack + ': manifest tall key')
+        if 'mid' in patch:
+            check(manifest.get('mid') == patch['mid'], pack + ': manifest mid key')
         states.add('after')
     check(len(states) == 1, 'mixed land: some areas before, some after')
     return states.pop()
@@ -91,16 +119,30 @@ def _land_state_for(baked, listing):
 
 def land_state(baked, listing=LIST, alts=None):
     if alts is None:
-        alts = [x for x in (with_guysborough_delta(listing, GUYSBOROUGH, 'before'), with_guysborough_delta(listing, GUYSBOROUGH, 'after')) if x] if listing is LIST else []
-    try:
-        return _land_state_for(baked, listing)
-    except Refused as first_error:
-        for alt in alts:
-            try:
-                return _land_state_for(baked, alt)
-            except Refused:
-                pass
-        raise first_error
+        if listing is LIST:
+            g_before = with_guysborough_delta(listing, GUYSBOROUGH, 'before')
+            g_after = with_guysborough_delta(listing, GUYSBOROUGH, 'after')
+            if TROY:
+                candidates = [x for x in (
+                    with_troy_westbay_delta(listing, TROY, 'before'),
+                    with_troy_westbay_delta(g_before, TROY, 'before'),
+                    with_troy_westbay_delta(g_after, TROY, 'before'),
+                    with_troy_westbay_delta(g_after, TROY, 'after'),
+                ) if x]
+            else:
+                candidates = [x for x in (listing, g_before, g_after) if x]
+        else:
+            candidates = [listing]
+    else:
+        candidates = [listing, *alts]
+    first_error = None
+    for candidate in candidates:
+        try:
+            return _land_state_for(baked, candidate)
+        except Refused as err:
+            if first_error is None:
+                first_error = err
+    raise first_error
 
 
 def plan(bake):
@@ -214,9 +256,48 @@ def mutations():
             raise SystemExit('SURVIVED mixed revisions')
         except Refused:
             print('KILLED mixed revisions')
+
+        # Troy-West Bay cansocauseway mid-bound revision: matching mid accepted, cross-mismatches and tamper refused.
+        troy_before_mid, troy_after_mid = [616076, 5054180, 626316, 5072612], [616076.0, 5054180.0, 628364.0, 5072612.0]
+        troy_before_dir, troy_after_dir = tmp / 'troy-before', tmp / 'troy-after'
+        shutil.copytree(after_alt, troy_before_dir)
+        shutil.copytree(after_alt, troy_after_dir)
+
+        def set_mid(root_dir, mid_val):
+            mp = root_dir / 'areas/a/manifest.json'
+            m = json.loads(mp.read_text())
+            m['mid'] = mid_val
+            mp.write_text(json.dumps(m))
+
+        set_mid(troy_before_dir, troy_before_mid)
+        set_mid(troy_after_dir, troy_after_mid)
+        t_text = json.dumps({'version': 2, 'pack': 'areas/a', 'mid': troy_after_mid})
+        (troy_after_dir / 'areas/a/tall.json').write_text(t_text)
+        troy_delta = {
+            'pack': 'areas/a', 'beforeMid': troy_before_mid, 'afterMid': troy_after_mid,
+            'files': [{'file': 'areas/a/tall.json', 'sha256': sha(troy_after_dir / 'areas/a/tall.json'), 'bytes': len(t_text)}],
+        }
+        troy_before_listing = with_troy_westbay_delta(alt_listings[1], troy_delta, 'before')
+        troy_after_listing = with_troy_westbay_delta(alt_listings[1], troy_delta, 'after')
+        assert land_state(troy_before_dir, troy_before_listing, [troy_after_listing]) == 'after'
+        assert land_state(troy_after_dir, troy_before_listing, [troy_after_listing]) == 'after'
+
+        for label, src_dir, mutate in (
+            ('after-tall with before-mid', troy_after_dir, lambda d: set_mid(d, troy_before_mid)),
+            ('before-tall with after-mid', troy_before_dir, lambda d: set_mid(d, troy_after_mid)),
+            ('tampered troy tall', troy_after_dir, lambda d: (d / 'areas/a/tall.json').write_text(json.dumps({'version': 2, 'mid': [0, 0, 1, 1]}))),
+        ):
+            case_dir = tmp / ('troy-m-' + label.replace(' ', '-'))
+            shutil.copytree(src_dir, case_dir)
+            mutate(case_dir)
+            try:
+                land_state(case_dir, troy_before_listing, [troy_after_listing])
+                raise SystemExit('SURVIVED ' + label)
+            except Refused:
+                print('KILLED', label)
     finally:
         shutil.rmtree(tmp)
-    print('PASS far land receipt mutations: before, after and alt-after accepted; 8 mutants refused')
+    print('PASS far land receipt mutations: before, after and alt-after accepted; 11 mutants refused')
 
 
 def main():
