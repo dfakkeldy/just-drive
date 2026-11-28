@@ -440,8 +440,9 @@ export class Buildings {
         }
       } else if (shape === 'gambrel') {
         const bend = W * 0.62, h = e + (r - e) * 0.72;
+        const drop = over * (h - e) / (W - bend);
         for (const side of [-1, 1]) {
-          roofFace(-L - over, L + over, side * (W + over), side * bend, e - 0.1, h, side === 1 ? 0.85 : 1);
+          roofFace(-L - over, L + over, side * (W + over), side * bend, e - drop, h, side === 1 ? 0.85 : 1);
           roofFace(-L - over, L + over, side * bend, 0, h, r, side === 1 ? 0.85 : 1);
           const u = side * L;
           // The gable above the eave takes the end wall's paint, as the plain gable does.
@@ -503,7 +504,9 @@ export class Buildings {
           panel(true, side, v - (corner === 1 ? 0.14 : 0), v + (corner === -1 ? 0.14 : 0), 0.38, e, trim, 0.04);
         }
         // Fascia follows the measured roof slope, including both rake edges.
-        const edgeHeight = flat ? r : shed && side === 1 ? r : e - over * (r - e) / (shed ? 2 * W : W);
+        const edgeHeight = flat ? r : shed && side === 1 ? r
+          : shape === 'gambrel' ? e - over * ((r - e) * 0.72) / (W * 0.38)
+          : e - over * (r - e) / (shed ? 2 * W : W);
         if (!stepped) panel(false, side, -L - over, L + over, edgeHeight - 0.14, edgeHeight, trim, shed && side === 1 ? 0.01 : over + 0.01);
         if (!stepped && !flat && shape !== 'hip' && shape !== 'gambrel') {
           const v = L + over + 0.01;

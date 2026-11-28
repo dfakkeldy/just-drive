@@ -212,6 +212,39 @@ const DEFAULT_STYLE = {
     }
   }
 
+  // Gambrel lower roof panels must pass through the wall top at v = ±W with zero gap, and fascia must match overhang height
+  const gambrel = new Buildings([baseHouse], village, 1, 0, {
+    '1': { ...DEFAULT_STYLE, roofShape: 'gambrel' },
+  });
+  const gPos = gambrel.mesh.geometry.getAttribute('position');
+  const gW = baseHouse.width / 2, gOver = 0.30, gE = baseHouse.eave, gR = baseHouse.ridge;
+  const gBend = gW * 0.62, gH = gE + (gR - gE) * 0.72, gDrop = gOver * (gH - gE) / (gW - gBend);
+  const lowSides = new Set(), fasciaSides = new Set();
+  for (let i = 0; i < gPos.count; i += 3) {
+    const xs = [0, 1, 2].map(k => gPos.getX(i + k));
+    const ys = [0, 1, 2].map(k => gPos.getY(i + k));
+    const side = Math.sign(xs[0]);
+    if (side !== 0 && xs.every(x => Math.sign(x) === side)) {
+      const absXs = xs.map(Math.abs);
+      if (absXs.some(a => Math.abs(a - gBend) < 0.01) && absXs.some(a => Math.abs(a - (gW + gOver)) < 0.01)) {
+        lowSides.add(side);
+        for (let k = 0; k < 3; k++) {
+          const yRel = ys[k] - baseHouse.ground;
+          const expected = gE + (gW - absXs[k]) * (gH - gE) / (gW - gBend);
+          assert.ok(Math.abs(yRel - expected) < 1e-4,
+            `gambrel lower roof vertex at |v|=${absXs[k].toFixed(3)} has y=${yRel.toFixed(4)} != ${expected.toFixed(4)}`);
+        }
+      }
+      if (absXs.every(a => Math.abs(a - (gW + gOver + 0.01)) < 0.002)) {
+        fasciaSides.add(side);
+        const top = Math.max(...ys) - baseHouse.ground;
+        assert.ok(Math.abs(top - (gE - gDrop)) < 1e-4, `gambrel fascia top ${top.toFixed(4)} != eave edge ${(gE - gDrop).toFixed(4)}`);
+      }
+    }
+  }
+  assert.equal(lowSides.size, 2, 'gambrel must emit lower roof panels on both sides');
+  assert.equal(fasciaSides.size, 2, 'gambrel must emit eave fascia boards on both sides');
+
   // Subsidiary wing must ignore dormers and attachedGarage
   const subWing = { ...baseHouse, id: 99, buildingId: 1 };
   const wingOff = new Buildings([subWing], village, 1, 0, { '1': DEFAULT_STYLE });
@@ -257,7 +290,7 @@ const DEFAULT_STYLE = {
   assert.equal(applyPropertyLookPack(contestedPackA, contestedBuilding, {}), null, 'contested building rejects all claims (farther listed first)');
   assert.equal(applyPropertyLookPack(contestedPackB, contestedBuilding, {}), null, 'contested building rejects all claims (exact listed first)');
 
-  for (const m of [plain, withShed, shedShadow, d1, d2, d3, oneStorey, twoStorey, endOne, endTwo, withGarage, tightPlain, tightPorch, porchGarage, wrapWithEndGarage, steppedDeckGarage, wingOff, wingOn]) {
+  for (const m of [plain, withShed, shedShadow, d1, d2, d3, oneStorey, twoStorey, endOne, endTwo, withGarage, tightPlain, tightPorch, porchGarage, wrapWithEndGarage, steppedDeckGarage, gambrel, wingOff, wingOn]) {
     m.mesh.geometry.dispose();
     m.mesh.material.dispose();
   }
