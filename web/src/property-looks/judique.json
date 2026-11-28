@@ -1080,11 +1080,7 @@
       "roof": "#44484d",
       "trim": "#f0f0ea",
       "door": "#ecece6",
-      "roofMaterial": "shingle",
-      "front": {
-        "end": false,
-        "side": 1
-      }
+      "roofMaterial": "shingle"
     },
     "753": {
       "group": "highway-19-south",
@@ -1189,11 +1185,7 @@
       "roof": "#4b5056",
       "trim": "#e6e7e2",
       "door": "#7e6450",
-      "roofMaterial": "shingle",
-      "front": {
-        "end": true,
-        "side": 1
-      }
+      "roofMaterial": "shingle"
     },
     "819": {
       "group": "highway-19-south",
@@ -1271,11 +1263,7 @@
       "wall": "#e2e3de",
       "roof": "#758494",
       "trim": "#f0f0ea",
-      "roofMaterial": "metal",
-      "front": {
-        "end": false,
-        "side": 1
-      }
+      "roofMaterial": "metal"
     },
     "1070": {
       "group": "highway-19-south",
