@@ -13,6 +13,12 @@
       "roads": [
         "Highway 19"
       ]
+    },
+    "highway-19-south": {
+      "label": "Highway 19 (Judique south)",
+      "roads": [
+        "Highway 19"
+      ]
     }
   },
   "overrides": {
@@ -958,6 +964,345 @@
       "wall": "#8f3436",
       "roof": "#4a4e54",
       "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "598": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618136.9,
+        5071784.8
+      ],
+      "kind": "shed",
+      "wall": "#6e2c34",
+      "roof": "#4c5056",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "602": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618121.9,
+        5071828.1
+      ],
+      "kind": "shed",
+      "wall": "#d8dad8",
+      "roof": "#686b70",
+      "trim": "#f0f0ea",
+      "door": "#e6e7e2",
+      "roofMaterial": "shingle"
+    },
+    "610": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618209.5,
+        5074783.5
+      ],
+      "wall": "#989088",
+      "roof": "#5e5a56",
+      "trim": "#ecece6",
+      "door": "#e8e9e4",
+      "roofMaterial": "shingle"
+    },
+    "616": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617966.0,
+        5071916.0
+      ],
+      "kind": "shed",
+      "wall": "#d6d4c8",
+      "roof": "#bfc4c8",
+      "trim": "#ecece6",
+      "door": "#e6e7e2",
+      "roofMaterial": "shingle"
+    },
+    "694": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617826.2,
+        5072469.1
+      ],
+      "wall": "#d4d8dc",
+      "roof": "#6c7177",
+      "trim": "#f0f0ea",
+      "door": "#e8e9e4",
+      "roofMaterial": "shingle"
+    },
+    "698": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617806.8,
+        5072541.3
+      ],
+      "wall": "#53749a",
+      "roof": "#4b5056",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "722": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618482.8,
+        5071056.3
+      ],
+      "wall": "#4f5459",
+      "roof": "#464a4f",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "745": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618202.0,
+        5075036.7
+      ],
+      "wall": "#a3c49d",
+      "roof": "#44484d",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "753": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617693.9,
+        5072844.5
+      ],
+      "wall": "#7b8085",
+      "roof": "#524d50",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "771": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617794.8,
+        5073008.8
+      ],
+      "wall": "#b8b3aa",
+      "roof": "#5b5f64",
+      "trim": "#ecece6",
+      "door": "#e6e7e2",
+      "roofMaterial": "shingle"
+    },
+    "772": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617798.5,
+        5073043.3
+      ],
+      "wall": "#e2e3de",
+      "roof": "#4b5056",
+      "trim": "#f0f0ea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "773": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617825.0,
+        5073058.0
+      ],
+      "wall": "#4e545b",
+      "roof": "#44484d",
+      "trim": "#ecece6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "793": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617826.2,
+        5073229.2
+      ],
+      "wall": "#d8d2c0",
+      "roof": "#6d625a",
+      "trim": "#f0f0ea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "798": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618228.0,
+        5074638.5
+      ],
+      "kind": "shed",
+      "wall": "#6c7e8c",
+      "roof": "#4b5056",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofShape": "gambrel",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "801": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618241.4,
+        5074656.3
+      ],
+      "wall": "#5a6e7c",
+      "roof": "#4b5056",
+      "trim": "#e6e7e2",
+      "door": "#7e6450",
+      "roofMaterial": "shingle"
+    },
+    "819": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617755.4,
+        5073378.2
+      ],
+      "wall": "#b6b5ae",
+      "roof": "#7a7e82",
+      "trim": "#ecece6",
+      "door": "#e6e7e2",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "824": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617759.2,
+        5073411.7
+      ],
+      "wall": "#e0e1dc",
+      "roof": "#8c9196",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1019": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618132.5,
+        5071763.0
+      ],
+      "wall": "#e2e3de",
+      "roof": "#6c7278",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1021": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618001.8,
+        5071812.7
+      ],
+      "wall": "#58595e",
+      "roof": "#4b4e54",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "1034": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618021.0,
+        5074155.9
+      ],
+      "wall": "#d6d7d2",
+      "roof": "#666b70",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "1045": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618112.1,
+        5074212.0
+      ],
+      "wall": "#e2e3de",
+      "roof": "#758494",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal"
+    },
+    "1070": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618491.4,
+        5071035.9
+      ],
+      "wall": "#4f5459",
+      "roof": "#464a4f",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "1080": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618244.8,
+        5074601.3
+      ],
+      "wall": "#e2e3de",
+      "roof": "#43484e",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "1110": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618181.8,
+        5075178.5
+      ],
+      "wall": "#c8c9c2",
+      "roof": "#62564c",
+      "trim": "#ecece6",
       "roofMaterial": "shingle"
     }
   }
