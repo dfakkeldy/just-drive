@@ -13,9 +13,39 @@
       "roads": [
         "Little Mabou Road"
       ]
+    },
+    "main-street": {
+      "label": "Main Street",
+      "roads": [
+        "Main Street"
+      ]
     }
   },
   "overrides": {
+    "1": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613499.0,
+        5097280.8
+      ],
+      "wall": "#467c8c",
+      "roof": "#7a8086",
+      "trim": "#f2f2ee",
+      "door": "#eceee8"
+    },
+    "2": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613451.3,
+        5097159.1
+      ],
+      "wall": "#7c3c36",
+      "roof": "#3a3e44",
+      "trim": "#d6cbb8",
+      "door": "#7d372e"
+    },
     "4": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -29,6 +59,18 @@
       "roofMaterial": "shingle",
       "door": "#77332c"
     },
+    "10": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613487.3,
+        5097299.8
+      ],
+      "wall": "#354868",
+      "roof": "#767c82",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
     "12": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -41,6 +83,18 @@
       "trim": "#d4d2ca",
       "roofMaterial": "metal",
       "door": "#7d372e"
+    },
+    "25": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613708.2,
+        5096620.4
+      ],
+      "wall": "#4c646c",
+      "roof": "#888e94",
+      "trim": "#eceee8",
+      "door": "#787a76"
     },
     "36": {
       "group": "highway-19",
@@ -67,6 +121,447 @@
       "trim": "#eeede8",
       "door": "#323539",
       "roofMaterial": "shingle"
+    },
+    "41": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613854.4,
+        5096124.3
+      ],
+      "wall": "#b83c52",
+      "roof": "#8e9498",
+      "trim": "#f4f4f0",
+      "door": "#702e26"
+    },
+    "43": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613725.0,
+        5096926.7
+      ],
+      "wall": "#c4bfb0",
+      "roof": "#6e7378",
+      "trim": "#f0f0ec"
+    },
+    "58": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613776.7,
+        5096745.4
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#3d4146",
+      "trim": "#f2f2ee"
+    },
+    "60": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613703.5,
+        5096753.0
+      ],
+      "wall": "#e8eae8",
+      "roof": "#464a4f",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "61": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613695.0,
+        5096796.5
+      ],
+      "wall": "#e8eae8",
+      "roof": "#3e4246",
+      "trim": "#f4f4f0"
+    },
+    "68": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613782.5,
+        5096658.3
+      ],
+      "wall": "#e6dfb8",
+      "roof": "#44484d",
+      "trim": "#f2f2ec"
+    },
+    "70": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613790.7,
+        5096638.5
+      ],
+      "wall": "#e4e4de",
+      "roof": "#6a829c",
+      "trim": "#f2f2ee"
+    },
+    "71": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613685.5,
+        5096648.8
+      ],
+      "wall": "#dfd9b6",
+      "roof": "#585c60",
+      "trim": "#f2f2ee"
+    },
+    "72": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613790.5,
+        5096617.8
+      ],
+      "wall": "#2e9b85",
+      "roof": "#8a9298",
+      "trim": "#f2f2ee",
+      "door": "#d4b242"
+    },
+    "73": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613815.4,
+        5096609.5
+      ],
+      "wall": "#c4c8cc",
+      "roof": "#8e9498",
+      "trim": "#f0f0ec"
+    },
+    "74": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613798.6,
+        5096601.5
+      ],
+      "wall": "#2e9b85",
+      "roof": "#8e969a",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "80": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613801.5,
+        5096564.1
+      ],
+      "wall": "#2a4b8c",
+      "roof": "#8c9298",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "83": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613796.8,
+        5096501.8
+      ],
+      "wall": "#484e58",
+      "roof": "#4a4e54",
+      "trim": "#eeede8",
+      "door": "#a6a6a1"
+    },
+    "84": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613803.1,
+        5096485.0
+      ],
+      "wall": "#727982",
+      "roof": "#54585c",
+      "trim": "#f2f2ee",
+      "door": "#ababa5"
+    },
+    "85": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613733.9,
+        5096437.7
+      ],
+      "wall": "#5e473c",
+      "roof": "#3a4042",
+      "trim": "#eceae4"
+    },
+    "88": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613799.8,
+        5096409.5
+      ],
+      "wall": "#a8a095",
+      "roof": "#5c6064",
+      "trim": "#f0efea",
+      "door": "#f0f0ec"
+    },
+    "89": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613731.5,
+        5096413.0
+      ],
+      "wall": "#e6e7e4",
+      "roof": "#3e4246",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#384f68"
+    },
+    "90": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613745.5,
+        5096399.9
+      ],
+      "wall": "#d4d6d2",
+      "roof": "#34383d",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle"
+    },
+    "91": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613821.5,
+        5096390.0
+      ],
+      "wall": "#86947c",
+      "roof": "#5c6064",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "92": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613803.5,
+        5096372.5
+      ],
+      "wall": "#7d8a72",
+      "roof": "#5a5e62",
+      "trim": "#eeede8",
+      "roofMaterial": "shingle"
+    },
+    "93": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613746.5,
+        5096362.5
+      ],
+      "wall": "#e8e9e6",
+      "roof": "#585c60",
+      "trim": "#f4f4f0",
+      "door": "#6f7371"
+    },
+    "94": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613736.5,
+        5096330.5
+      ],
+      "wall": "#e6e7e4",
+      "roof": "#3d4146",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle"
+    },
+    "96": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613755.5,
+        5096303.5
+      ],
+      "wall": "#dde0e2",
+      "roof": "#454a50",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#f2f2ee"
+    },
+    "97": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613730.5,
+        5096287.7
+      ],
+      "wall": "#e6e4dc",
+      "roof": "#3e4246",
+      "trim": "#f4f4f0"
+    },
+    "114": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613806.0,
+        5096317.0
+      ],
+      "wall": "#e6e7e4",
+      "roof": "#3e4348",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "116": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613740.0,
+        5096268.0
+      ],
+      "wall": "#5b5c62",
+      "roof": "#54585c",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle"
+    },
+    "126": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613844.2,
+        5095988.9
+      ],
+      "wall": "#e8e9e6",
+      "roof": "#54595e",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "door": "#adada7"
+    },
+    "131": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613759.9,
+        5096237.2
+      ],
+      "wall": "#e4e6e4",
+      "roof": "#3f4348",
+      "trim": "#f2f2ee"
+    },
+    "133": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613817.9,
+        5096243.0
+      ],
+      "wall": "#cfd3d4",
+      "roof": "#585c60",
+      "trim": "#f0f0ec",
+      "door": "#606f76"
+    },
+    "135": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613808.0,
+        5096196.8
+      ],
+      "wall": "#e8e9e6",
+      "roof": "#43474b",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
+    },
+    "136": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613807.5,
+        5096171.5
+      ],
+      "wall": "#dfdcca",
+      "roof": "#464342",
+      "trim": "#f0efe8",
+      "roofMaterial": "shingle"
+    },
+    "137": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613761.6,
+        5096207.8
+      ],
+      "wall": "#6b3b36",
+      "roof": "#3d4146",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "138": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613825.9,
+        5096046.3
+      ],
+      "wall": "#584f4a",
+      "roof": "#3b3f44",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "139": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613838.4,
+        5096006.5
+      ],
+      "wall": "#8f9294",
+      "roof": "#9aa0a4",
+      "trim": "#f0f0ec"
+    },
+    "140": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613854.4,
+        5095972.4
+      ],
+      "wall": "#b8af9e",
+      "roof": "#3c4045",
+      "trim": "#f0f0ec"
+    },
+    "141": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613783.5,
+        5096026.5
+      ],
+      "wall": "#b8a48c",
+      "roof": "#54585c",
+      "trim": "#eceae4",
+      "roofMaterial": "shingle",
+      "door": "#804538"
+    },
+    "142": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613776.5,
+        5096099.3
+      ],
+      "wall": "#766a62",
+      "roof": "#989ea2",
+      "trim": "#eeede8",
+      "door": "#dde0e2"
     },
     "143": {
       "group": "highway-19",
@@ -281,6 +776,42 @@
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
     },
+    "531": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613511.9,
+        5097264.5
+      ],
+      "wall": "#e8eae8",
+      "roof": "#44484d",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "600": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613398.0,
+        5097365.7
+      ],
+      "wall": "#c8c2b4",
+      "roof": "#585450",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle",
+      "door": "#f0f0ec"
+    },
+    "610": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613372.4,
+        5097406.2
+      ],
+      "wall": "#e8eae8",
+      "roof": "#3d4146",
+      "trim": "#f4f4f0"
+    },
     "620": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -331,6 +862,17 @@
       "trim": "#f2f1eb",
       "door": "#f2f1eb",
       "roofMaterial": "metal"
+    },
+    "683": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613375.0,
+        5097436.2
+      ],
+      "wall": "#9cb8a4",
+      "roof": "#4c5864",
+      "trim": "#f2f2ee"
     },
     "703": {
       "group": "highway-19",
@@ -393,6 +935,18 @@
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
     },
+    "757": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613380.8,
+        5097583.2
+      ],
+      "wall": "#c66434",
+      "roof": "#6e7378",
+      "trim": "#f4f4f0",
+      "door": "#f0f0ec"
+    },
     "780": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -444,6 +998,18 @@
       "roofMaterial": "shingle",
       "door": "#605243"
     },
+    "833": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613398.7,
+        5097599.9
+      ],
+      "wall": "#c8ccc8",
+      "roof": "#464a4f",
+      "trim": "#f2f2ee",
+      "door": "#f2f2ee"
+    },
     "864": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -469,6 +1035,18 @@
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
     },
+    "904": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613343.2,
+        5097691.9
+      ],
+      "wall": "#8b9094",
+      "roof": "#42464b",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
     "963": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -481,6 +1059,52 @@
       "trim": "#e6e5de",
       "roofMaterial": "shingle",
       "door": "#6f7371"
+    },
+    "986": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613238.3,
+        5097773.1
+      ],
+      "wall": "#e8eae8",
+      "roof": "#3d4146",
+      "trim": "#f4f4f0"
+    },
+    "987": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613297.1,
+        5097786.2
+      ],
+      "wall": "#dfd9be",
+      "roof": "#6c6860",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "990": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613293.2,
+        5097808.6
+      ],
+      "wall": "#e8eae8",
+      "roof": "#6c4a42",
+      "trim": "#f2f2ee"
+    },
+    "999": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613309.7,
+        5097841.3
+      ],
+      "wall": "#e8eae8",
+      "roof": "#4a4442",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
     },
     "1017": {
       "group": "highway-19",
@@ -518,6 +1142,41 @@
       "roof": "#44484d",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
+    },
+    "1072": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613197.1,
+        5097881.6
+      ],
+      "wall": "#728492",
+      "roof": "#545a60",
+      "trim": "#f2f2ee"
+    },
+    "1075": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613212.0,
+        5097878.5
+      ],
+      "wall": "#7a8a96",
+      "roof": "#484e54",
+      "trim": "#f2f2ee",
+      "door": "#f2f2ee"
+    },
+    "1079": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613197.9,
+        5097915.8
+      ],
+      "wall": "#565e5a",
+      "roof": "#3c4146",
+      "trim": "#f0f0ec",
+      "door": "#a83238"
     },
     "1098": {
       "group": "highway-19",
@@ -583,6 +1242,40 @@
       "roofMaterial": "shingle",
       "door": "#adada7"
     },
+    "1143": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613260.1,
+        5097989.3
+      ],
+      "wall": "#8a605a",
+      "roof": "#4a484a",
+      "trim": "#f2f2ee"
+    },
+    "1144": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613230.4,
+        5097985.4
+      ],
+      "wall": "#e8eae8",
+      "roof": "#44484d",
+      "trim": "#f2f2ee"
+    },
+    "1145": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613206.0,
+        5097991.5
+      ],
+      "wall": "#dfe3e6",
+      "roof": "#454a50",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
     "1157": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -606,6 +1299,30 @@
       "roof": "#5e6469",
       "trim": "#f2f2ee",
       "roofMaterial": "metal"
+    },
+    "1188": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613838.4,
+        5096042.4
+      ],
+      "wall": "#5e554f",
+      "roof": "#3e4246",
+      "trim": "#f0f0ec",
+      "door": "#f0f0ec"
+    },
+    "1208": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613254.5,
+        5098003.4
+      ],
+      "wall": "#9c3234",
+      "roof": "#3e4246",
+      "trim": "#f0f0ec",
+      "door": "#969996"
     },
     "1209": {
       "group": "highway-19",
@@ -731,6 +1448,17 @@
       "trim": "#eeede8",
       "roofMaterial": "shingle"
     },
+    "1448": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613712.3,
+        5097011.5
+      ],
+      "wall": "#d2d4c2",
+      "roof": "#6a6e72",
+      "trim": "#f0f0ec"
+    },
     "1459": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -794,6 +1522,17 @@
       "trim": "#f2f1eb",
       "door": "#f2f1eb",
       "roofMaterial": "shingle"
+    },
+    "1475": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613516.1,
+        5097089.1
+      ],
+      "wall": "#5a6c7e",
+      "roof": "#363c44",
+      "trim": "#f0f0ec"
     },
     "1482": {
       "group": "highway-19",
@@ -884,6 +1623,62 @@
       "trim": "#f0efea",
       "roofMaterial": "shingle"
     },
+    "1526": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613453.2,
+        5097196.8
+      ],
+      "wall": "#c8ccc8",
+      "roof": "#383c42",
+      "trim": "#f0f0ec"
+    },
+    "1527": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613528.2,
+        5097211.9
+      ],
+      "wall": "#cbc8b8",
+      "roof": "#7a3438",
+      "trim": "#f2f2ee",
+      "door": "#7c3238"
+    },
+    "1531": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613496.5,
+        5097248.0
+      ],
+      "wall": "#e8eae8",
+      "roof": "#42464b",
+      "trim": "#f2f2ee"
+    },
+    "1532": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613420.6,
+        5097253.0
+      ],
+      "wall": "#e4e6e4",
+      "roof": "#4a4846",
+      "trim": "#f0f0ec"
+    },
+    "1550": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613739.7,
+        5096464.4
+      ],
+      "wall": "#e4e6e4",
+      "roof": "#43474b",
+      "trim": "#f2f2ee"
+    },
     "1552": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -895,6 +1690,18 @@
       "roof": "#3a3e44",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle"
+    },
+    "1557": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613493.4,
+        5097322.3
+      ],
+      "wall": "#6c7884",
+      "roof": "#42464b",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
     },
     "1568": {
       "group": "highway-19",
@@ -920,6 +1727,18 @@
       "trim": "#55483e",
       "roofMaterial": "metal",
       "door": "#77332c"
+    },
+    "1581": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613390.5,
+        5097386.3
+      ],
+      "wall": "#e8eae8",
+      "roof": "#383c42",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle"
     },
     "1591": {
       "group": "highway-19",
@@ -983,6 +1802,30 @@
       "roofMaterial": "shingle",
       "door": "#696d6d"
     },
+    "1643": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613296.3,
+        5097589.5
+      ],
+      "wall": "#4f6c96",
+      "roof": "#3d4248",
+      "trim": "#f2f2ee",
+      "door": "#7d372e"
+    },
+    "1644": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613371.8,
+        5097615.9
+      ],
+      "wall": "#e4e6e4",
+      "roof": "#44484d",
+      "trim": "#f0f0ec",
+      "door": "#702e26"
+    },
     "1653": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -995,6 +1838,40 @@
       "trim": "#f4f4ef",
       "door": "#f0f0eb",
       "roofMaterial": "shingle"
+    },
+    "1664": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613266.2,
+        5097694.2
+      ],
+      "wall": "#e8eae8",
+      "roof": "#3b4346",
+      "trim": "#f4f4f0"
+    },
+    "1665": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613235.9,
+        5097698.2
+      ],
+      "wall": "#7d3e40",
+      "roof": "#4c5055",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "1666": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613266.8,
+        5097736.8
+      ],
+      "wall": "#d8d5c8",
+      "roof": "#484544",
+      "trim": "#eceae4"
     },
     "1673": {
       "group": "highway-19",
@@ -1031,6 +1908,40 @@
       "roof": "#454a50",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
+    },
+    "1693": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613241.5,
+        5097819.5
+      ],
+      "wall": "#cca44c",
+      "roof": "#4a5258",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "1694": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613298.0,
+        5097823.9
+      ],
+      "wall": "#e8eae8",
+      "roof": "#6b453e",
+      "trim": "#f4f4f0"
+    },
+    "1696": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613223.0,
+        5097862.8
+      ],
+      "wall": "#dfe2e4",
+      "roof": "#666b70",
+      "trim": "#f2f2ee"
     },
     "1710": {
       "group": "highway-19",
@@ -1146,6 +2057,29 @@
       "roofMaterial": "shingle",
       "door": "#77332c"
     },
+    "1767": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613171.3,
+        5098050.2
+      ],
+      "wall": "#5c5856",
+      "roof": "#3c4045",
+      "trim": "#eeeae4",
+      "door": "#3b8c9c"
+    },
+    "1768": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613231.5,
+        5098062.3
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#42464b",
+      "trim": "#f2f2ee"
+    },
     "1779": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1157,6 +2091,40 @@
       "roof": "#4d5962",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
+    },
+    "1787": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613639.1,
+        5096931.1
+      ],
+      "wall": "#3d3936",
+      "roof": "#3c4044",
+      "trim": "#f2f2ee"
+    },
+    "1791": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613613.7,
+        5096947.3
+      ],
+      "wall": "#eaebe8",
+      "roof": "#783836",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "1794": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613607.1,
+        5096961.9
+      ],
+      "wall": "#eaebe8",
+      "roof": "#783836",
+      "trim": "#f2f2ee"
     },
     "1803": {
       "group": "highway-19",
