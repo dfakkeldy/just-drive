@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
-import { Buildings, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
+import { Buildings, applyBuildingFoundations, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
 import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks } from '../web/src/property-looks.ts';
 import { MabouMainSite } from '../web/src/mabou-main-site.ts';
 import { PorchSite } from '../web/src/porch-site.ts';
@@ -466,30 +466,35 @@ const phTerrain = 'data/baked/areas/porthood';
 if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/buildings.json`)) {
   const readPh = (f) => JSON.parse(fs.readFileSync(`${phTerrain}/${f}`, 'utf8'));
   const phManifest = readPh('manifest.json');
-  const phBuildings = readPh('buildings.json').buildings;
+  const phBuildingsRaw = fs.readFileSync(`${phTerrain}/buildings.json`, 'utf8');
+  const phBuildings = JSON.parse(phBuildingsRaw).buildings;
+  if (fs.existsSync(`${phTerrain}/building-foundations.json`)) {
+    const phFoundations = readPh('building-foundations.json');
+    await applyBuildingFoundations(phBuildings, phBuildingsRaw, phFoundations);
+    assert.ok(phBuildings.some((b) => b.floorGround !== undefined),
+      'Port Hood building-foundations.json must match buildings.json hash and decode cleanly');
+  }
   const phBaked = readBuildingStyles(readPh('building-styles.json'));
   const phRoads = readPh('roads.json').roads;
   const phRoadById = new Map(phRoads.map((r) => [r.id, r.name || '(unnamed)']));
   const phSites = buildingSites(phBuildings);
   const phSiteById = new Map(phSites.map((b) => [String(b.id), b]));
-  const littleMabouIds = new Set(Object.keys(littleMabouBuildingArt(phBuildings).styles));
+  const phRiseById = new Map();
+  for (const b of phBuildings) {
+    if ((b.buildingId ?? b.id) !== b.id) continue;
+    phRiseById.set(String(b.id), (b.floorGround ?? b.ground) - b.ground);
+  }
+  const littleMabouArt = littleMabouBuildingArt(phBuildings);
+  const littleMabouIds = new Set(Object.keys(littleMabouArt.styles));
   const phHandIds = new Set([String(PORT_HOOD_GAS_BUILDING), ...littleMabouIds]);
   const phHandSpots = [
     [DEPOT_FRAME.e, DEPOT_FRAME.n],
     [MARYVILLE_SHOP.e, MARYVILLE_SHOP.n],
     ...novemberFootprints.porthood.map((m) => [m.x, m.y]),
   ];
-  const phRises = new Map();
-  if (fs.existsSync(`${phTerrain}/building-foundations.json`)) {
-    const packed = readPh('building-foundations.json');
-    const bytes = Buffer.from(packed.rows, 'base64');
-    let id = 0;
-    for (let offset = 0; offset + 8 <= bytes.length; offset += 8) {
-      id += bytes.readUInt32LE(offset);
-      phRises.set(id, bytes.readUInt16LE(offset + 4) / 100);
-    }
-  }
-  const phApplied = applyPropertyLooks('porthood', phBuildings, phBaked);
+  const phBaseDrawn = littleMabouArt.buildings.filter((b) => b.id !== PORT_HOOD_GAS_BUILDING);
+  const phBaseStyles = { ...phBaked, ...littleMabouArt.styles };
+  const phApplied = applyPropertyLooks('porthood', phBaseDrawn, phBaked);
   const phCount = Object.keys(porthoodPack.overrides).length;
   assert.ok(phApplied && Object.keys(phApplied.styles).length === phCount, 'every Port Hood override matched its anchored property');
   readBuildingStyles({ version: 1, styles: phApplied.styles });
@@ -502,7 +507,7 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
     assert.ok(!phHandIds.has(id), `building ${id} is hand-built or custom-styled in Port Hood`);
     assert.ok(!phHandSpots.some(([x, y]) => Math.hypot(site.x - x, site.y - y) < 8), `building ${id} is already hand-built`);
-    if ((phRises.get(Number(id)) ?? 0) >= 0.5) {
+    if ((phRiseById.get(id) ?? 0) >= 0.5) {
       assert.equal(ov.entrance, undefined, `building ${id} keeps its baked entrance on a slope`);
       assert.equal(ov.front, undefined, `building ${id} keeps its baked door on a slope`);
       assert.equal(ov.kind, undefined, `building ${id} keeps its baked kind on a slope`);
@@ -512,18 +517,18 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
       assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
     }
   }
-  const phAfterStyles = { ...phBaked, ...phApplied.styles };
+  const phAfterStyles = { ...phBaked, ...phApplied.styles, ...littleMabouArt.styles };
   const phAfterBuildings = phApplied.buildings;
   const countPhMesh = (list, styles) => new Buildings(list, phManifest.village, 1.5, -0.2, styles);
-  const phBeforeNormal = countPhMesh(phBuildings, phBaked);
+  const phBeforeNormal = countPhMesh(phBaseDrawn, phBaseStyles);
   const phAfterNormal = countPhMesh(phAfterBuildings, phAfterStyles);
   assert.ok(phAfterNormal.triangles <= phBeforeNormal.triangles,
     `Port Hood normal triangles grew: ${phAfterNormal.triangles} > ${phBeforeNormal.triangles}`);
-  const phBeforeDesk = countPhMesh(phBuildings, buildingAppearance('wall-shadows', false, sunDir, phBaked));
+  const phBeforeDesk = countPhMesh(phBaseDrawn, buildingAppearance('wall-shadows', false, sunDir, phBaseStyles));
   const phAfterDesk = countPhMesh(phAfterBuildings, buildingAppearance('wall-shadows', false, sunDir, phAfterStyles));
   assert.ok(phAfterDesk.triangles <= phBeforeDesk.triangles,
     `Port Hood desktop triangles grew: ${phAfterDesk.triangles} > ${phBeforeDesk.triangles}`);
-  const phBeforeLow = countPhMesh(phBuildings, buildingAppearance('wall-shadows', true, sunDir, phBaked));
+  const phBeforeLow = countPhMesh(phBaseDrawn, buildingAppearance('wall-shadows', true, sunDir, phBaseStyles));
   const phAfterLow = countPhMesh(phAfterBuildings, buildingAppearance('wall-shadows', true, sunDir, phAfterStyles));
   const phCams = [
     ['porthood-village', phManifest.village[0], phManifest.village[1]],
@@ -531,6 +536,18 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     ['porthood-hwy19-mid', 614200, 5094500],
     ['porthood-hwy19-north', 617500, 5097000],
   ];
+  // Also sweep every 100 m road cell along every road referenced by porthood overrides so local phone cells cannot grow.
+  const coveredRoads = new Set(Object.values(porthoodPack.overrides).map((ov) => ov.road));
+  const seenCells = new Set();
+  for (const r of phRoads) {
+    if (!coveredRoads.has(r.name || '(unnamed)')) continue;
+    for (const [east, north] of r.pts ?? []) {
+      const key = `${Math.floor(east / 100)},${Math.floor(north / 100)}`;
+      if (seenCells.has(key)) continue;
+      seenCells.add(key);
+      phCams.push([`cell-${key}`, east, north]);
+    }
+  }
   const phCam = new THREE.PerspectiveCamera();
   for (const [name, east, north] of phCams) {
     phCam.position.set(east - phManifest.village[0], 10, phManifest.village[1] - north);
@@ -541,7 +558,7 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     const afterTris = phAfterLow.mesh.geometry.drawRange.count / 3;
     assert.ok(afterTris <= beforeTris, `Port Hood phone ${name} grew: ${afterTris} > ${beforeTris}`);
   }
-  console.log(`PASS property-looks porthood: ${phCount} overrides; normal ${phAfterNormal.triangles} <= ${phBeforeNormal.triangles}; desktop ${phAfterDesk.triangles} <= ${phBeforeDesk.triangles}; phone views did not grow`);
+  console.log(`PASS property-looks porthood: ${phCount} overrides; normal ${phAfterNormal.triangles} <= ${phBeforeNormal.triangles}; desktop ${phAfterDesk.triangles} <= ${phBeforeDesk.triangles}; all ${phCams.length} phone cells did not grow`);
   for (const mesh of [phBeforeNormal, phAfterNormal, phBeforeDesk, phAfterDesk, phBeforeLow, phAfterLow]) {
     mesh.mesh.geometry.dispose();
     mesh.mesh.material.dispose();

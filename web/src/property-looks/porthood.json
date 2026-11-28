@@ -171,7 +171,7 @@
       "roof": "#7a8188",
       "trim": "#f2f2ee",
       "door": "#f2f2ee",
-      "roofMaterial": "metal"
+      "roofMaterial": "shingle"
     },
     "319": {
       "group": "highway-19",
@@ -435,7 +435,6 @@
       "roof": "#484c50",
       "trim": "#e6e5de",
       "roofMaterial": "shingle",
-      "boardAndBatten": true,
       "door": "#6f7371"
     },
     "1017": {
@@ -573,8 +572,7 @@
       "wall": "#a33d36",
       "roof": "#8e9493",
       "trim": "#f2f1eb",
-      "roofMaterial": "metal",
-      "boardAndBatten": true
+      "roofMaterial": "metal"
     },
     "1426": {
       "group": "highway-19",
@@ -824,7 +822,7 @@
       "wall": "#8d9478",
       "roof": "#8e9493",
       "trim": "#eef0eb",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "door": "#696d6d"
     },
     "1653": {
@@ -987,7 +985,7 @@
       "wall": "#e6e7e4",
       "roof": "#b0b5b8",
       "trim": "#f2f2ee",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "door": "#77332c"
     },
     "1779": {
@@ -1000,7 +998,7 @@
       "wall": "#cfd3d4",
       "roof": "#4d5962",
       "trim": "#f0f0ec",
-      "roofMaterial": "metal"
+      "roofMaterial": "shingle"
     },
     "1803": {
       "group": "highway-19",
