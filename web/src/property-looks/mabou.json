@@ -5969,6 +5969,345 @@
       "roof": "#707579",
       "trim": "#ecece6",
       "roofMaterial": "shingle"
+    },
+    "630": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624012.8,
+        5101875.5
+      ],
+      "kind": "house",
+      "wall": "#dadcd8",
+      "roof": "#54585c",
+      "trim": "#f0f0ea",
+      "door": "#ecebe4",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "skirting": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "638": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624007.1,
+        5101920.8
+      ],
+      "kind": "house",
+      "wall": "#9ea8b0",
+      "roof": "#4b5258",
+      "trim": "#eeede8",
+      "door": "#7c3034",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "723": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624008.0,
+        5102021.6
+      ],
+      "kind": "house",
+      "wall": "#8c9298",
+      "roof": "#585c60",
+      "trim": "#f0f0ea",
+      "door": "#ecebe4",
+      "roofMaterial": "shingle",
+      "entrance": "small steps"
+    },
+    "1125": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623938.0,
+        5102620.0
+      ],
+      "wall": "#e8e3d2",
+      "roof": "#585c60",
+      "trim": "#f0efe8",
+      "door": "#eeede7",
+      "roofMaterial": "shingle"
+    },
+    "1133": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624011.5,
+        5102671.5
+      ],
+      "wall": "#dcdcd6",
+      "roof": "#52565a",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "1228": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624177.5,
+        5101526.0
+      ],
+      "wall": "#e8e8e2",
+      "roof": "#54585c",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1248": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623919.9,
+        5102769.3
+      ],
+      "kind": "house",
+      "wall": "#cfc9bc",
+      "roof": "#6e5c52",
+      "trim": "#ecebe4",
+      "door": "#ecebe4",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1285": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623865.6,
+        5102805.4
+      ],
+      "wall": "#3c4147",
+      "roof": "#43474b",
+      "trim": "#ecebe4",
+      "roofMaterial": "shingle"
+    },
+    "1288": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623905.1,
+        5102809.6
+      ],
+      "kind": "house",
+      "wall": "#eaeae4",
+      "roof": "#585c60",
+      "trim": "#f0f0ea",
+      "door": "#ecebe6",
+      "roofMaterial": "shingle",
+      "skirting": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "1367": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623988.3,
+        5100794.4
+      ],
+      "kind": "house",
+      "wall": "#eaeae4",
+      "roof": "#5a5e62",
+      "trim": "#f0f0ea",
+      "door": "#ecebe4",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1370": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623961.7,
+        5100825.2
+      ],
+      "kind": "barn",
+      "wall": "#a63630",
+      "roof": "#9aa0a2",
+      "trim": "#dcdad2",
+      "door": "#a4a6a2"
+    },
+    "1378": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624413.2,
+        5099788.6
+      ],
+      "wall": "#cfc6b4",
+      "roof": "#9da2a4",
+      "trim": "#eceae2",
+      "roofMaterial": "metal",
+      "entrance": "small steps"
+    },
+    "1572": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623959.2,
+        5102470.7
+      ],
+      "kind": "house",
+      "wall": "#c8cdd0",
+      "roof": "#585c60",
+      "trim": "#f0f0ea",
+      "door": "#eeede7",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "6": {
+      "group": "blackstone-and-mull-river",
+      "road": "Old Mull River Road",
+      "at": [
+        630643.5,
+        5098975.6
+      ],
+      "wall": "#e6e6e0",
+      "trim": "#f0f0ea",
+      "silo": true,
+      "siloPosition": {
+        "u": -18,
+        "v": 10.5,
+        "diameter": 4.6,
+        "height": 14.5
+      }
+    },
+    "225": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        628453.1,
+        5100499.7
+      ],
+      "wall": "#86847e",
+      "roof": "#866e64",
+      "boardAndBatten": true
+    },
+    "619": {
+      "group": "highway-252-and-glendyer",
+      "road": "Glenora Falls Road",
+      "at": [
+        626372.8,
+        5107922.7
+      ],
+      "kind": "barn",
+      "wall": "#6c5d50",
+      "roof": "#56595c",
+      "trim": "#544c44",
+      "roofMaterial": "metal",
+      "roofShape": "gable"
+    },
+    "1374": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        627822.2,
+        5097483.3
+      ],
+      "wall": "#d4d6d2",
+      "roof": "#52565a",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "shutters": false
+    },
+    "1451": {
+      "group": "highway-252-and-glendyer",
+      "road": "Glenora Falls Road",
+      "at": [
+        626389.1,
+        5107931.2
+      ],
+      "kind": "house",
+      "wall": "#ece7d4",
+      "roof": "#5a5e62",
+      "trim": "#f0efe8",
+      "roofMaterial": "shingle"
+    },
+    "1456": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        628169.9,
+        5101879.6
+      ],
+      "wall": "#8f3134",
+      "trim": "#ecebe4",
+      "boardAndBatten": true
+    },
+    "765": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619769.2,
+        5107327.6
+      ],
+      "wall": "#e2e3de",
+      "roof": "#b6bab8",
+      "trim": "#ecece6",
+      "door": "#34393b",
+      "roofMaterial": "metal"
+    },
+    "1054": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619026.9,
+        5110151.9
+      ],
+      "wall": "#ecebe6",
+      "roof": "#44484c",
+      "trim": "#f0f0ea",
+      "door": "#adada7",
+      "roofMaterial": "shingle"
+    },
+    "1100": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        620243.9,
+        5106717.9
+      ],
+      "wall": "#dcded9",
+      "roof": "#4b4f53",
+      "trim": "#f0efe9",
+      "door": "#636e66",
+      "roofMaterial": "shingle"
+    },
+    "1544": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619015.7,
+        5110068.5
+      ],
+      "wall": "#8a8780",
+      "roof": "#6c6f72",
+      "trim": "#9e9b94"
     }
   }
 }
