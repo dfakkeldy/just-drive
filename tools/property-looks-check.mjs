@@ -1,16 +1,71 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
-import { Buildings, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
+import { Buildings, applyBuildingFoundations, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
 import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks } from '../web/src/property-looks.ts';
 import { MabouMainSite } from '../web/src/mabou-main-site.ts';
 import { PorchSite } from '../web/src/porch-site.ts';
 import { BlackstoneSite } from '../web/src/blackstone-site.ts';
 import { BrookVillageSite } from '../web/src/brook-village-site.ts';
-import { isHillsideBuilding } from '../web/src/november-buildings.ts';
+import { isHillsideBuilding, littleMabouBuildingArt, novemberFootprints } from '../web/src/november-buildings.ts';
 import { PH_PLACES } from '../web/src/port-hawkesbury-site.ts';
+import { PORT_HOOD_GAS_BUILDING } from '../web/src/porthood-gas-site.ts';
+import { DEPOT_FRAME } from '../web/src/depot-site.ts';
+import { SHOP as MARYVILLE_SHOP } from '../web/src/maryville-store-site.ts';
 
 const sunDir = new THREE.Vector3(37, 24, 42).normalize();
+
+// Exact 2D grid traversal (Amanatides & Woo) with per-axis target guards so corner endpoints and rounding never overshoot.
+function visitCrossedGridCells(x0, z0, x1, z1, visit) {
+  let cx = Math.floor(x0), cz = Math.floor(z0);
+  const endX = Math.floor(x1), endZ = Math.floor(z1);
+  visit(cx, cz);
+  const dx = x1 - x0, dz = z1 - z0;
+  const stepX = endX > cx ? 1 : endX < cx ? -1 : 0;
+  const stepZ = endZ > cz ? 1 : endZ < cz ? -1 : 0;
+  let tMaxX = stepX === 0 ? Infinity : ((stepX > 0 ? cx + 1 : cx) - x0) / dx;
+  let tMaxZ = stepZ === 0 ? Infinity : ((stepZ > 0 ? cz + 1 : cz) - z0) / dz;
+  const tDeltaX = stepX === 0 ? Infinity : Math.abs(1 / dx);
+  const tDeltaZ = stepZ === 0 ? Infinity : Math.abs(1 / dz);
+  while (cx !== endX || cz !== endZ) {
+    if (cx === endX) tMaxX = Infinity;
+    if (cz === endZ) tMaxZ = Infinity;
+    if (tMaxX < tMaxZ) {
+      cx += stepX;
+      tMaxX = cx === endX ? Infinity : tMaxX + tDeltaX;
+    } else if (tMaxZ < tMaxX) {
+      cz += stepZ;
+      tMaxZ = cz === endZ ? Infinity : tMaxZ + tDeltaZ;
+    } else {
+      if (cx !== endX) {
+        cx += stepX;
+        tMaxX = cx === endX ? Infinity : tMaxX + tDeltaX;
+      }
+      if (cz !== endZ) {
+        cz += stepZ;
+        tMaxZ = cz === endZ ? Infinity : tMaxZ + tDeltaZ;
+      }
+    }
+    visit(cx, cz);
+  }
+}
+
+// Regression cases for visitCrossedGridCells: corner endpoints and rounding ties must terminate without overshooting.
+{
+  const trace = (x0, z0, x1, z1) => {
+    const out = [];
+    visitCrossedGridCells(x0, z0, x1, z1, (cx, cz) => out.push(`${cx},${cz}`));
+    return out;
+  };
+  assert.deepEqual(trace(0.5, 1.5, 1, 1), ['0,1', '1,1'], 'corner endpoint with cz===endZ must not step into row 0');
+  assert.deepEqual(trace(0.5, 0.5, 1, 1), ['0,0', '1,1'], 'exact diagonal corner endpoint terminates cleanly');
+  assert.deepEqual(trace(0.9, 0.2, 1.9999999999999998, 2.2), ['0,0', '1,0', '1,1', '1,2'],
+    'axis reaching target early under rounding stays disabled while the other axis completes');
+  assert.deepEqual(trace(0.9999999999999999, 0.2, 1.0, 2.2), ['0,0', '0,1', '0,2', '1,2'],
+    'segment ending on x=1 vertical boundary finishes cleanly at (1,2)');
+  assert.deepEqual(trace(0.2, 1.0000000000000002, 2.2, 1.0), ['0,1', '1,1', '2,1'],
+    'negative tiny dz onto cell boundary never overshoots target row');
+}
 const DEFAULT_STYLE = {
   wall: '#dcd8ce', roof: '#3d4043', trim: '#f0eee7', roofMaterial: 'shingle',
   entrance: 'none', front: { end: false, side: 1 }, chimney: false, dormer: false,
@@ -258,6 +313,9 @@ validatePack(mabouPack);
 const pointPack = areaPropertyLooks('pointtupper');
 assert.ok(pointPack && pointPack.version === 1 && pointPack.area === 'pointtupper');
 validatePack(pointPack);
+const porthoodPack = areaPropertyLooks('porthood');
+assert.ok(porthoodPack && porthoodPack.version === 1 && porthoodPack.area === 'porthood');
+validatePack(porthoodPack);
 // Verify nested allowlists reject extra fields on bareEnd and siloPosition
 assert.throws(() => validatePack({
   version: 1, area: 'test', groups: { g: { label: 'G', roads: ['Highway 19'] } },
@@ -361,7 +419,7 @@ if (fs.existsSync(`${terrainDir}/manifest.json`)) {
     m.mesh.material.dispose();
   }
 } else {
-  console.log(`PASS property-looks (no land data): ${Object.keys(mabouPack.overrides).length} Mabou overrides validated; ${Object.keys(pointPack.overrides).length} Point Tupper overrides validated`);
+  console.log(`PASS property-looks (no land data): ${Object.keys(mabouPack.overrides).length} Mabou overrides validated; ${Object.keys(pointPack.overrides).length} Point Tupper overrides validated; ${Object.keys(porthoodPack.overrides).length} Port Hood overrides validated`);
 }
 
 // 4. Point Tupper: Granville Street looks must match their anchors and must not add triangles.
@@ -450,6 +508,123 @@ if (fs.existsSync(`${pointTerrain}/manifest.json`) && fs.existsSync(`${pointTerr
   }
   console.log(`PASS property-looks pointtupper: ${pointCount} overrides; normal ${afterNormal.triangles} <= ${beforeNormal.triangles}; desktop ${afterDesk.triangles} <= ${beforeDesk.triangles}; phone views did not grow`);
   for (const mesh of [beforeNormal, afterNormal, beforeDesk, afterDesk, beforeLow, afterLow]) {
+    mesh.mesh.geometry.dispose();
+    mesh.mesh.material.dispose();
+  }
+}
+
+// 5. Port Hood: looks must match their anchors, respect slopes and hand-built sites, and must not add triangles.
+const phTerrain = 'data/baked/areas/porthood';
+if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/buildings.json`)) {
+  const readPh = (f) => JSON.parse(fs.readFileSync(`${phTerrain}/${f}`, 'utf8'));
+  const phManifest = readPh('manifest.json');
+  const phBuildingsRaw = fs.readFileSync(`${phTerrain}/buildings.json`, 'utf8');
+  const phBuildings = JSON.parse(phBuildingsRaw).buildings;
+  if (fs.existsSync(`${phTerrain}/building-foundations.json`)) {
+    const phFoundations = readPh('building-foundations.json');
+    await applyBuildingFoundations(phBuildings, phBuildingsRaw, phFoundations);
+    assert.ok(phBuildings.some((b) => b.floorGround !== undefined),
+      'Port Hood building-foundations.json must match buildings.json hash and decode cleanly');
+  }
+  const phBaked = readBuildingStyles(readPh('building-styles.json'));
+  const phRoads = readPh('roads.json').roads;
+  const phRoadById = new Map(phRoads.map((r) => [r.id, r.name || '(unnamed)']));
+  const phSites = buildingSites(phBuildings);
+  const phSiteById = new Map(phSites.map((b) => [String(b.id), b]));
+  const phRiseById = new Map();
+  for (const b of phBuildings) {
+    if ((b.buildingId ?? b.id) !== b.id) continue;
+    phRiseById.set(String(b.id), (b.floorGround ?? b.ground) - b.ground);
+  }
+  const littleMabouArt = littleMabouBuildingArt(phBuildings);
+  const littleMabouIds = new Set(Object.keys(littleMabouArt.styles));
+  const phHandIds = new Set([String(PORT_HOOD_GAS_BUILDING), ...littleMabouIds]);
+  const phHandSpots = [
+    [DEPOT_FRAME.e, DEPOT_FRAME.n],
+    [MARYVILLE_SHOP.e, MARYVILLE_SHOP.n],
+    ...novemberFootprints.porthood.map((m) => [m.x, m.y]),
+  ];
+  const phBaseDrawn = littleMabouArt.buildings.filter((b) => b.id !== PORT_HOOD_GAS_BUILDING);
+  const phBaseStyles = { ...phBaked, ...littleMabouArt.styles };
+  const phApplied = applyPropertyLooks('porthood', phBaseDrawn, phBaked);
+  const phCount = Object.keys(porthoodPack.overrides).length;
+  assert.ok(phApplied && Object.keys(phApplied.styles).length === phCount, 'every Port Hood override matched its anchored property');
+  readBuildingStyles({ version: 1, styles: phApplied.styles });
+  for (const [id, ov] of Object.entries(porthoodPack.overrides)) {
+    const site = phSiteById.get(id);
+    assert.ok(site, `building ${id} is not a Port Hood property site`);
+    const dist = Math.hypot(site.x - ov.at[0], site.y - ov.at[1]);
+    assert.ok(dist <= 0.5, `building ${id} anchor off by ${dist.toFixed(2)} m`);
+    const actualRoad = phRoadById.get(site.nearRoad) ?? '(unnamed)';
+    assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
+    assert.ok(!phHandIds.has(id), `building ${id} is hand-built or custom-styled in Port Hood`);
+    assert.ok(!phHandSpots.some(([x, y]) => Math.hypot(site.x - x, site.y - y) < 8), `building ${id} is already hand-built`);
+    if ((phRiseById.get(id) ?? 0) >= 0.5) {
+      assert.equal(ov.entrance, undefined, `building ${id} keeps its baked entrance on a slope`);
+      assert.equal(ov.front, undefined, `building ${id} keeps its baked door on a slope`);
+      assert.equal(ov.kind, undefined, `building ${id} keeps its baked kind on a slope`);
+    }
+    if (ov.dormer) {
+      const effShape = ov.roofShape ?? site.roof;
+      assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
+    }
+  }
+  const phAfterStyles = { ...phBaked, ...phApplied.styles, ...littleMabouArt.styles };
+  const phAfterBuildings = phApplied.buildings;
+  const countPhMesh = (list, styles) => new Buildings(list, phManifest.village, 1.5, -0.2, styles);
+  const phBeforeNormal = countPhMesh(phBaseDrawn, phBaseStyles);
+  const phAfterNormal = countPhMesh(phAfterBuildings, phAfterStyles);
+  assert.ok(phAfterNormal.triangles <= phBeforeNormal.triangles,
+    `Port Hood normal triangles grew: ${phAfterNormal.triangles} > ${phBeforeNormal.triangles}`);
+  const phBeforeDesk = countPhMesh(phBaseDrawn, buildingAppearance('wall-shadows', false, sunDir, phBaseStyles));
+  const phAfterDesk = countPhMesh(phAfterBuildings, buildingAppearance('wall-shadows', false, sunDir, phAfterStyles));
+  assert.ok(phAfterDesk.triangles <= phBeforeDesk.triangles,
+    `Port Hood desktop triangles grew: ${phAfterDesk.triangles} > ${phBeforeDesk.triangles}`);
+  const phBeforeLow = countPhMesh(phBaseDrawn, buildingAppearance('wall-shadows', true, sunDir, phBaseStyles));
+  const phAfterLow = countPhMesh(phAfterBuildings, buildingAppearance('wall-shadows', true, sunDir, phAfterStyles));
+  const phCams = [
+    ['porthood-village', phManifest.village[0], phManifest.village[1]],
+    ['porthood-hwy19-south', 617000, 5089500],
+    ['porthood-hwy19-mid', 614200, 5094500],
+    ['porthood-hwy19-north', 617500, 5097000],
+  ];
+  // Sweep every 128 m facade-streaming grid cell crossed by any road covered in porthood.json (exact grid traversal).
+  const FACADE_CELL = 128;
+  const coveredRoads = new Set(Object.values(porthoodPack.overrides).map((ov) => ov.road));
+  const seenCells = new Set();
+  const addCell = (cx, cz) => {
+    const key = `${cx},${cz}`;
+    if (seenCells.has(key)) return;
+    seenCells.add(key);
+    phCams.push([`cell-${key}`, phManifest.village[0] + (cx + 0.5) * FACADE_CELL, phManifest.village[1] - (cz + 0.5) * FACADE_CELL]);
+  };
+  for (const r of phRoads) {
+    if (!coveredRoads.has(r.name || '(unnamed)')) continue;
+    const pts = r.pts ?? [];
+    for (let i = 0; i < pts.length; i++) {
+      const x0 = (pts[i][0] - phManifest.village[0]) / FACADE_CELL;
+      const z0 = (phManifest.village[1] - pts[i][1]) / FACADE_CELL;
+      if (i + 1 >= pts.length) {
+        addCell(Math.floor(x0), Math.floor(z0));
+        continue;
+      }
+      const x1 = (pts[i + 1][0] - phManifest.village[0]) / FACADE_CELL;
+      const z1 = (phManifest.village[1] - pts[i + 1][1]) / FACADE_CELL;
+      visitCrossedGridCells(x0, z0, x1, z1, addCell);
+    }
+  }
+  const phCam = new THREE.PerspectiveCamera();
+  for (const [name, east, north] of phCams) {
+    phCam.position.set(east - phManifest.village[0], 10, phManifest.village[1] - north);
+    phCam.updateMatrixWorld();
+    phBeforeLow.mesh.onBeforeRender(null, null, phCam);
+    const beforeTris = phBeforeLow.mesh.geometry.drawRange.count / 3;
+    phAfterLow.mesh.onBeforeRender(null, null, phCam);
+    const afterTris = phAfterLow.mesh.geometry.drawRange.count / 3;
+    assert.ok(afterTris <= beforeTris, `Port Hood phone ${name} grew: ${afterTris} > ${beforeTris}`);
+  }
+  console.log(`PASS property-looks porthood: ${phCount} overrides; normal ${phAfterNormal.triangles} <= ${phBeforeNormal.triangles}; desktop ${phAfterDesk.triangles} <= ${phBeforeDesk.triangles}; all ${phCams.length} phone cells did not grow`);
+  for (const mesh of [phBeforeNormal, phAfterNormal, phBeforeDesk, phAfterDesk, phBeforeLow, phAfterLow]) {
     mesh.mesh.geometry.dispose();
     mesh.mesh.material.dispose();
   }
