@@ -79,6 +79,16 @@ def fixture():
     assert patch.before_file(road, 'unknown', [later]) == 'unknown'
     created = dict(files=[dict(file=road, before=None, sha256='added')])
     assert patch.before_file(road, 'added', [created]) is None
+    pack_later = dict(
+        pack='areas/cansocauseway',
+        beforeManifest=dict(mid=[0, 0, 10, 10], paved=dict(file='paved/index.json', tiles=10)),
+        afterManifest=dict(mid=[0, 0, 12, 10], paved=dict(file='paved/index.json', tiles=14)),
+    )
+    assert patch.before_keys('areas/cansocauseway', dict(mid=[0, 0, 12, 10], paved=dict(file='paved/index.json', tiles=14)), [pack_later]) == dict(
+        mid=[0, 0, 10, 10], paved=dict(file='paved/index.json', tiles=10))
+    # Unmatched list values (such as mid) stay intact without failing on dict-only count checks.
+    assert patch.before_keys('areas/cansocauseway', dict(mid=[1, 2, 3, 4]), [pack_later]) == dict(mid=[1, 2, 3, 4])
+    assert patch.before_keys('terrain', dict(mid=[0, 0, 12, 10]), [pack_later]) == dict(mid=[0, 0, 12, 10])
 
     tmp = Path(tempfile.mkdtemp(prefix='paved-land-'))
     try:
