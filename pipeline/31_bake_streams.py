@@ -159,12 +159,23 @@ def _feature_in_box(geom, box):
 
 
 def read_lines(paths, codes, tr, *, extra_box=None, stats=None):
-    """Read line features from one path or a sequence of paths, deduping by OBJECTID and canonical geometry."""
+    """Read line features from one path or a sequence of paths, deduping by OBJECTID and channel geometry."""
     if isinstance(paths, (str, os.PathLike)):
         paths = [paths]
     out = []
     seen_oids = {}
-    seen_geoms = set()
+    seen_geoms = {}
+    by_end = collections.defaultdict(list)
+
+    def _end_buckets(pts):
+        buckets = set()
+        for p in (pts[0], pts[-1]):
+            bx, by = int(p[0] // 5), int(p[1] // 5)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    buckets.add((bx + dx, by + dy))
+        return buckets
+
     for idx, path in enumerate(paths):
         with open(path) as handle:
             features = json.load(handle)['features']
@@ -198,8 +209,19 @@ def read_lines(paths, codes, tr, *, extra_box=None, stats=None):
                     if stats is not None:
                         stats['duplicate source features (geometry)'] += 1
                     continue
-                seen_geoms.add(gkey)
-                out.append({'code': p['FEAT_CODE'], 'name': (p.get('RIVNAME_1') or '').strip(), 'pts': pts})
+                near_ids = set()
+                for b in _end_buckets(pts):
+                    near_ids.update(by_end.get(b, ()))
+                candidates = [out[i] for i in near_ids]
+                if _find_duplicate_stream(pts, candidates, seen_geoms) is not None:
+                    if stats is not None:
+                        stats['duplicate source features (resampled)'] += 1
+                    continue
+                item_idx = len(out)
+                seen_geoms[gkey] = item_idx
+                out.append({'id': item_idx, 'code': p['FEAT_CODE'], 'name': (p.get('RIVNAME_1') or '').strip(), 'pts': pts})
+                for p_end in (pts[0], pts[-1]):
+                    by_end[(int(p_end[0] // 5), int(p_end[1] // 5))].append(item_idx)
     return out
 
 
@@ -422,11 +444,22 @@ def half_width(km, kind):
     return round(min(max(w, 0.45), 4.0) / 2, 2)
 
 
+def _is_in_protected_land(path):
+    """True when path lies inside any data/baked or data/site tree (case-insensitive for APFS)."""
+    parts = [p.lower() for p in os.path.realpath(os.fspath(path)).split(os.path.sep) if p]
+    for i in range(len(parts) - 1):
+        if parts[i] == 'data' and parts[i + 1] in ('baked', 'site'):
+            return True
+    return False
+
+
 def _validate_output_paths(out_dir, baked_dir, *, is_trial):
-    """Reject symlinked output paths/files and reject trial writes onto the read-only input pack."""
+    """Reject symlinked output paths/files and reject trial writes onto protected land or the read-only input pack."""
     _assert_no_symlink_write(out_dir)
     _assert_no_symlink_write(os.path.join(out_dir, 'streams.json'))
     if is_trial:
+        if _is_in_protected_land(out_dir):
+            raise ValueError(f'Trial --out must stay outside data/baked and data/site: {out_dir}')
         if os.path.realpath(out_dir) == os.path.realpath(baked_dir):
             raise ValueError(f'Trial --out must be separate from read-only --baked pack: {out_dir}')
         if os.path.exists(out_dir) and os.path.exists(baked_dir) and os.path.samefile(out_dir, baked_dir):

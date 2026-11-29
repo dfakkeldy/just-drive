@@ -82,6 +82,19 @@ def check_pipeline_dedupe():
         assert stats['duplicate source features (OBJECTID)'] == 1
         assert stats['duplicate source features (geometry)'] == 1
 
+        # Resampled duplicate with different OBJECTID and an extra midpoint vertex is dropped before upstream_lengths().
+        f_resamp = tmp / 'resamp.geojson'
+        feat_resamp = {
+            'type': 'Feature',
+            'properties': {'OBJECTID': 998, 'FEAT_CODE': 'WARV50', 'RIVNAME_1': 'Lamey Brook'},
+            'geometry': {'type': 'LineString', 'coordinates': [[625000.0, 5065000.0], [625500.0, 5065000.2], [626000.0, 5065000.0]]},
+        }
+        f_resamp.write_text(json.dumps({'type': 'FeatureCollection', 'features': [feat_resamp]}))
+        r_stats = collections.Counter()
+        resamped = s31.read_lines([f1, f_resamp], set(s31.BROOK), IdentityTransform(), stats=r_stats)
+        assert len(resamped) == 1, f'expected resampled duplicate dropped, got {len(resamped)}'
+        assert r_stats['duplicate source features (resampled)'] == 1
+
         # Conflicting OBJECTID with different geometry across snapshots must fail loudly instead of dropping silently.
         f_conflict = tmp / 'conflict.geojson'
         feat_conflict = {
@@ -131,6 +144,9 @@ def check_pipeline_dedupe():
         refused('Refusing to write through symlink', s31._validate_output_paths, trial_out, real_dir, is_trial=True)
         (trial_out / 'streams.json').unlink()
         refused('separate from read-only --baked', s31._validate_output_paths, real_dir, real_dir, is_trial=True)
+        protected_baked = tmp / 'data/baked/areas/cansocauseway'
+        protected_baked.mkdir(parents=True)
+        refused('outside data/baked and data/site', s31._validate_output_paths, protected_baked, real_dir, is_trial=True)
         s31._validate_output_paths(trial_out, real_dir, is_trial=True)
 
         # CANSOCAUSEWAY configures westbay and pointtupper supplemental vector folders and fails if any is missing.
@@ -221,6 +237,28 @@ def check_delta_lifecycle():
         assert patch.land_state(baked, receipt) == ('before', [])
         assert patch.rollback(delta, baked, receipt_path=rec_file) == 'already-before'
 
+        # Verified pre-Troy before land is recognized as not-applicable when EXPECT is None,
+        # while tampered pre-Troy land is still rejected.
+        pre_troy_rec = {
+            'version': 1, 'area': 'cansocauseway', 'pack': patch.PACK,
+            'beforeMid': [616076, 5054180, 626316, 5072612],
+            'afterMid': [616076.0, 5054180.0, 628364.0, 5072612.0],
+            'manifestKeys': ['mid', 'streams'],
+            'beforeManifest': {'mid': [616076, 5054180, 626316, 5072612], 'streams': bm['streams']},
+            'afterManifest': {'mid': [616076.0, 5054180.0, 628364.0, 5072612.0], 'streams': bm['streams']},
+            'counts': {'replaced': 1, 'added': 0, 'removed': 0, 'totalFiles': 1, 'totalBytes': len(b'{"crs":"EPSG:2961","streams":[1,2],"culverts":[1,1]}\n')},
+            'files': [{'file': f'{patch.PACK}/streams.json', 'before': patch.sha(b'PRE_TROY_STREAMS'),
+                       'sha256': patch.sha(b'{"crs":"EPSG:2961","streams":[1,2],"culverts":[1,1]}\n'),
+                       'bytes': len(b'{"crs":"EPSG:2961","streams":[1,2],"culverts":[1,1]}\n')}],
+        }
+        pre_troy_land = tmp / 'pre-troy-land'
+        shutil.copytree(wrong_mid, pre_troy_land)
+        (pre_troy_land / patch.PACK / 'streams.json').write_bytes(b'PRE_TROY_STREAMS')
+        check_real_land(pre_troy_land, receipt, troy_receipt=pre_troy_rec)
+        # Tampered pre-Troy streams.json must still fail.
+        (pre_troy_land / patch.PACK / 'streams.json').write_bytes(b'TAMPERED')
+        refused('state is mixed', check_real_land, pre_troy_land, receipt, troy_receipt=pre_troy_rec)
+
         # Partial Canso folder without manifest.json must fail instead of skipping as NO LAND.
         partial = tmp / 'partial-baked'
         (partial / patch.PACK).mkdir(parents=True)
@@ -277,7 +315,7 @@ def check_zero_duplicates(streams_path: Path):
     print(f'PASS zero duplicates in {streams_path.name}: {len(streams)} streams ({km:.1f} km), {len(culverts)} culverts')
 
 
-def check_real_land(baked: Path, receipt: dict):
+def check_real_land(baked: Path, receipt: dict, *, troy_receipt: dict | None = None):
     cc = baked / patch.PACK
     if not (cc / 'manifest.json').is_file():
         if cc.exists() or cc.is_symlink():
@@ -285,6 +323,13 @@ def check_real_land(baked: Path, receipt: dict):
         print('NO LAND: no baked cansocauseway land on this host; land state check skipped')
         return
     state, details = patch.land_state(baked, receipt)
+    if state == 'mixed' and EXPECT is None:
+        if troy_receipt is None:
+            troy_path = ROOT / 'tools/troy-westbay-delta/hashes.json'
+            troy_receipt = json.loads(troy_path.read_text()) if troy_path.is_file() else None
+        if troy_receipt is not None and patch.land_state(baked, troy_receipt) == ('before', []):
+            print('PASS Canso Causeway land is at verified pre-Troy before state (dedupe not applicable until Troy-to-West Bay is installed)')
+            return
     assert state in ('before', 'after'), f'Canso Causeway streams dedupe state is {state}: {details[:8]}'
     if EXPECT is not None:
         assert state == EXPECT, f'Land state is {state}, expected {EXPECT}'
