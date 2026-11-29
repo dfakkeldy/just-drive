@@ -70,6 +70,10 @@ function placementRead(api) {
   for(const text of ['1e20,1e20,0','Infinity,5104000,0','NaN,5104000,0','1e12,1e12,0'])assert.equal(api.readDrivePosition(new URLSearchParams({driveAt:text})),undefined,'unsafe numeric driveAt rejected');
   for(const text of ['640000,5104000,0','635000,5070000,0'])assert.equal(api.readDrivePosition(new URLSearchParams({driveAt:text}),origin,bounds),undefined,'outside current area rejected');
   assert.deepEqual(api.readDrivePosition(new URLSearchParams('driveAt=622951,5104332,292'),origin,bounds),[622951,5104332,292]);
+  const extensionQuery = new URLSearchParams('driveAt=633170,5112980,292');
+  const extension = [6532, -9070, 9240, -7524];
+  assert.equal(api.readDrivePosition(extensionQuery, origin, bounds), undefined);
+  assert.deepEqual(api.readDrivePosition(extensionQuery, origin, bounds, extension), [633170, 5112980, 292]);
 }
 function leaveVisibility(api) {
   class Element {
@@ -163,7 +167,7 @@ assert.equal(badHour.date,'2026-12-21');assert.equal(badHour.time,'16:45');asser
 for(const hour of ['-2','bad','Infinity','24']){const result=study.readLightStudy(new URLSearchParams({date:'2026-12-21',hour}),true,()=>{});assert.equal(result.date,'2026-12-21');assert.equal(result.when.toISOString(),'2026-10-10T19:45:00.000Z','invalid hour has a safe game fallback');}
 for(const value of ['bad','1,2',',,','1,2,Infinity','1,2,3,4'])assert.equal(study.readDrivePosition(new URLSearchParams({driveAt:value})),undefined);
 assert.match(main,/const at = params.get\('at'\)\?\.split\(','\)\.map\(Number\);/);
-assert.match(main,/!mailMode && !params.has\('at'\) \? readDrivePosition\(params, manifest.village, vehicle.bounds\) : undefined/);
+assert.match(main,/!mailMode && !params.has\('at'\) \? readDrivePosition\(params, manifest\.village, vehicle\.bounds, vehicle\.boundsExtension\) : undefined/);
 lighting(study);
 assert.match(main,/const chosenClock = lightStudy\.active \|\| weather\.chosen;/);
 assert.match(main,/directionFromAngles\(sun.az, studyLightingElevation\(sun.el, chosenClock\)\)/);
