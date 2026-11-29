@@ -6717,6 +6717,176 @@
       "trim": "#f0efe9",
       "door": "#702e26",
       "roofMaterial": "shingle"
+    },
+    "1632": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        628541.9,
+        5101313.0
+      ],
+      "wall": "#d8d6ce",
+      "roof": "#4c4844",
+      "trim": "#524a44",
+      "roofMaterial": "metal"
+    },
+    "137": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        625567.0,
+        5103558.0
+      ],
+      "kind": "shed",
+      "wall": "#ecebe6",
+      "roof": "#7a4a46",
+      "trim": "#f0efe9",
+      "door": "#44332d",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "chimney": false
+    },
+    "187": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        625752.3,
+        5103507.0
+      ],
+      "kind": "shed",
+      "wall": "#cdd2ce",
+      "roof": "#4b5055",
+      "trim": "#f0efe9",
+      "door": "#ecebe6",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "chimney": false,
+      "rollUpDoor": true
+    },
+    "194": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        625549.7,
+        5103588.0
+      ],
+      "wall": "#8c5d50",
+      "roof": "#666b70",
+      "trim": "#eceae4",
+      "roofMaterial": "shingle",
+      "roofShape": "hip"
+    },
+    "508": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        630045.3,
+        5100354.5
+      ],
+      "wall": "#e4e4de",
+      "roof": "#464a4f",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle"
+    },
+    "1339": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        625807.5,
+        5098436.8
+      ],
+      "wall": "#888e7e",
+      "roof": "#44484c",
+      "trim": "#f0efe9",
+      "door": "#9c2428",
+      "roofMaterial": "shingle"
+    },
+    "1217": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        618348.5,
+        5105113.0
+      ],
+      "wall": "#9ab0c0",
+      "roof": "#43474c",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle"
+    },
+    "1498": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        621529.2,
+        5104729.9
+      ],
+      "wall": "#7ab89b",
+      "roof": "#8c8882",
+      "trim": "#f0efe9",
+      "door": "#ecebe6",
+      "roofMaterial": "metal"
+    },
+    "1499": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        621494.6,
+        5104748.7
+      ],
+      "wall": "#a4b0a7",
+      "roof": "#4f555a",
+      "trim": "#e8e8e2",
+      "roofMaterial": "metal"
+    },
+    "1610": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619204.5,
+        5104979.0
+      ],
+      "wall": "#ada69c",
+      "roof": "#4a4e52",
+      "trim": "#eceae4",
+      "roofMaterial": "shingle"
+    },
+    "1630": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        620217.6,
+        5106741.4
+      ],
+      "wall": "#b8bec2",
+      "roof": "#4e5257",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle"
+    },
+    "1656": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619390.9,
+        5109006.7
+      ],
+      "kind": "house",
+      "wall": "#7a8894",
+      "roof": "#44484d",
+      "trim": "#f0efe9",
+      "door": "#ecebe6",
+      "roofMaterial": "shingle"
+    },
+    "809": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        625878.8,
+        5102182.0
+      ],
+      "wall": "#e2e2dc",
+      "roof": "#4a443e",
+      "trim": "#4e4842",
+      "roofMaterial": "metal"
     }
   }
 }
