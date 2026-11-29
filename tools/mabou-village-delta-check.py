@@ -340,6 +340,8 @@ def land(baked):
     wharf_path = ROOT/'tools/mabou-wharf/roads.json'
     wharf = json.loads(wharf_path.read_text()) if wharf_path.exists() else None
     if wharf: later.append(wharf)
+    if patch.paved_patch.TROY_WESTBAY.is_file():
+        later.append(json.loads(patch.paved_patch.TROY_WESTBAY.read_text()))
     mode = patch.state(baked, report, later)
     if EXPECT is not None and mode != EXPECT: raise AssertionError(f'land is {mode}, expected {EXPECT}')
     corr = baked.parent/patch.MIRROR[len('data/'):]

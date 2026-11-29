@@ -227,6 +227,8 @@ def land(baked):
     later = [json.loads(p.read_text()) for p in LATER]
     if refreshed:
         later.append(patch.paved_patch.refresh_delta())
+    if patch.paved_patch.TROY_WESTBAY.is_file():
+        later.append(json.loads(patch.paved_patch.TROY_WESTBAY.read_text()))
     mode = patch.state(baked, report, later)
     if EXPECT is not None and mode != EXPECT: raise AssertionError(f'land is {mode}, expected {EXPECT}')
     corr = Path(baked).parent/patch.MIRROR[len('data/'):]
