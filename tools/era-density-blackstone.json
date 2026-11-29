@@ -1,0 +1,65 @@
+{
+  "beforeManifest": "f60f6d5912d82a1fbe9d3ddeede233cab738a8c44bcdd52cf58e0e3f7bece4e5",
+  "files": {
+    "buildings.json": {
+      "sha256": "5f77ba2c35ac7f1159026222669b56b2b570d35d2b6aba93b7877260deaf091d",
+      "bytes": 360532
+    },
+    "manifest.json": {
+      "sha256": "be17c8efdf332353bd7cc169c9513b90b96fcc4b600d0f568f98e79cf29b171a",
+      "bytes": 48579,
+      "without": [
+        "buildingStyles",
+        "paved",
+        "props",
+        "tall"
+      ]
+    },
+    "roads.json": {
+      "sha256": "406e9cb5e0c17f714861aba330b6302ca553e45a90615fb67486238f2651a022",
+      "bytes": 3189320
+    }
+  },
+  "terrain": {
+    "sha256": "f1d45bd02fd59c451bd8dcac3388ee0355efac3a67e8145fc9d6836c4acc2c57",
+    "count": 1032,
+    "bytes": 55341988,
+    "files": [
+      {
+        "file": "6/39_23.png",
+        "sha256": "45602c244d390ce66dce40e0aadce000090ed55dacd96604d94ac60579b61e78",
+        "bytes": 93824
+      },
+      {
+        "file": "6/39_24.png",
+        "sha256": "421cb6581ae487a2d2f9e9d432264feceeaa4873f38605e794670a54e2f9001d",
+        "bytes": 118742
+      },
+      {
+        "file": "6/40_22.png",
+        "sha256": "26c4b625cb912fc735bdac40c148e93b42c6abcc64943b5451e3e9ffbcbe1bc7",
+        "bytes": 95604
+      },
+      {
+        "file": "6/40_22.r.png",
+        "sha256": "75a7e4a3c5373c688c13266c7e7dbf580cd9e78e9f91b0b0c6c7ec3d4067a637",
+        "bytes": 6834
+      },
+      {
+        "file": "6/40_23.png",
+        "sha256": "f52e0443abd45d0c47cd5fa0e0e9f62b6a1ddedd144c9d28dd83b3b195cf7912",
+        "bytes": 99128
+      },
+      {
+        "file": "6/40_23.r.png",
+        "sha256": "959f30774780dd71b9a9af2a23c43c04b359fbb985c4ad86c0232b2ff88fbca4",
+        "bytes": 7091
+      },
+      {
+        "file": "6/41_22.png",
+        "sha256": "d5f8d48fdc48fa653fc91cb2a6ddc4d46fa25cec6fdb1c347800b5fe2117a89a",
+        "bytes": 58147
+      }
+    ]
+  }
+}

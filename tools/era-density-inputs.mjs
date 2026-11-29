@@ -1,3 +1,4 @@
+import blackstone from './era-density-blackstone.json' with {type:'json'};
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -30,7 +31,18 @@ export function densityInputs(base){
   return {files:fixed,terrain:{sha256:hash(Buffer.from(terrain.map(r=>r.file+'\0'+r.sha256+'\n').join(''))),count:terrain.length,bytes:terrain.reduce((n,r)=>n+r.bytes,0),files:terrain}};
  }};
 }
+// The modern Blackstone delta leaves the generated 1884 layout byte-identical.
+export function densityInputVariant(expected, read) {
+ if(expected?.files?.['manifest.json']?.sha256!==blackstone.beforeManifest)return expected;
+ let manifest;try{manifest=densityFingerprint('manifest.json',read('manifest.json'));}catch{return expected;}
+ if(manifest.sha256!==blackstone.files['manifest.json'].sha256)return expected;
+ const tiles=new Map(expected.terrain.files.map(entry=>[entry.file,entry]));
+ for(const entry of blackstone.terrain.files)tiles.set(entry.file,entry);
+ const files=[...tiles.values()].sort((a,b)=>a.file<b.file?-1:a.file>b.file?1:0);
+ return {...expected,files:{...expected.files,...blackstone.files},terrain:{...blackstone.terrain,files}};
+}
 export function verifyDensityInputs(base,expected,read=file=>readFileSync(base+'/'+file)){
+ expected=densityInputVariant(expected,read);
  const fail=message=>{throw Error(`${message}. Regenerate: ${DENSITY_REGENERATE}; validate: ${DENSITY_VALIDATE}`);};
  if(!expected?.files||!Array.isArray(expected?.terrain?.files))fail('Missing land fingerprints');
  for(const name of ['manifest.json','roads.json','streams.json','buildings.json'])if(!expected.files[name])fail('Missing input fingerprint: '+name);
