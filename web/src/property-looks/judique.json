@@ -19,6 +19,24 @@
       "roads": [
         "Highway 19"
       ]
+    },
+    "river-denys-road": {
+      "label": "River Denys Road (Judique)",
+      "roads": [
+        "River Denys Road"
+      ]
+    },
+    "judique-side-roads": {
+      "label": "Keltic Drive, Chisholm-MacLean, Baxters Cove, Lauchlin, Rear Intervale, Hillsdale & Studebaker",
+      "roads": [
+        "Keltic Drive",
+        "Chisholm-MacLean Road",
+        "Baxters Cove Road",
+        "Lauchlin Drive",
+        "Rear Intervale Road",
+        "Hillsdale Road",
+        "Studebaker Lane"
+      ]
     }
   },
   "overrides": {
@@ -1304,6 +1322,493 @@
       "roof": "#62564c",
       "trim": "#ecece6",
       "roofMaterial": "shingle"
+    },
+    "1": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617333.8,
+        5081401.0
+      ],
+      "wall": "#b4bcc4",
+      "roof": "#585e64",
+      "trim": "#f0f0ea"
+    },
+    "2": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617290.6,
+        5081384.0
+      ],
+      "wall": "#bcc2c6",
+      "roof": "#686e74",
+      "trim": "#f0f0ea"
+    },
+    "198": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        621238.5,
+        5080980.5
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#f0f0ea",
+      "roofShape": "gable"
+    },
+    "245": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        618496.5,
+        5081331.0
+      ],
+      "kind": "barn",
+      "wall": "#8c9092",
+      "roof": "#4a4e54",
+      "trim": "#e6e7e2",
+      "roofShape": "gambrel"
+    },
+    "252": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617232.0,
+        5081359.5
+      ],
+      "wall": "#e2e3de",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea"
+    },
+    "272": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617177.3,
+        5081387.0
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#6e7278",
+      "trim": "#f0f0ea"
+    },
+    "276": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617243.2,
+        5081391.7
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#565a60",
+      "trim": "#f0f0ea"
+    },
+    "289": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617170.3,
+        5081449.0
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#787c82",
+      "trim": "#f0f0ea"
+    },
+    "299": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617327.0,
+        5081488.8
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#686e74",
+      "trim": "#f0f0ea"
+    },
+    "303": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617349.5,
+        5081491.0
+      ],
+      "wall": "#7c8668",
+      "roof": "#726a62",
+      "trim": "#f0f0ea"
+    },
+    "304": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617465.5,
+        5081492.0
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#4a4e54",
+      "trim": "#f0f0ea"
+    },
+    "318": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617392.6,
+        5081496.6
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#2f6e6a",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal"
+    },
+    "327": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617593.5,
+        5081520.0
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#868b90",
+      "trim": "#f0f0ea"
+    },
+    "328": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617612.0,
+        5081521.8
+      ],
+      "wall": "#9c5e48",
+      "roof": "#6e625a",
+      "trim": "#f0f0ea"
+    },
+    "332": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617639.2,
+        5081530.2
+      ],
+      "kind": "shed",
+      "wall": "#6c564c",
+      "roof": "#72645c",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofShape": "gable",
+      "rollUpDoor": true
+    },
+    "338": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617694.7,
+        5081544.0
+      ],
+      "wall": "#e2e3de",
+      "roof": "#50545a",
+      "trim": "#f0f0ea",
+      "door": "#2c5496"
+    },
+    "933": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617786.7,
+        5081484.8
+      ],
+      "wall": "#c8c2b6",
+      "roof": "#5c544e",
+      "trim": "#f0f0ea"
+    },
+    "935": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617431.7,
+        5081492.5
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#8c9094",
+      "trim": "#f0f0ea"
+    },
+    "939": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617480.5,
+        5081507.7
+      ],
+      "wall": "#6a8092",
+      "roof": "#585c62",
+      "trim": "#f0f0ea"
+    },
+    "941": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617542.5,
+        5081511.5
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#4c5056",
+      "trim": "#f0f0ea"
+    },
+    "942": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617510.5,
+        5081512.3
+      ],
+      "kind": "house",
+      "wall": "#e4e5e0",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea"
+    },
+    "949": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617580.5,
+        5081550.5
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#62666c",
+      "trim": "#f0f0ea"
+    },
+    "236": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617062.6,
+        5081275.0
+      ],
+      "wall": "#a8a49c",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea"
+    },
+    "244": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617014.5,
+        5081324.3
+      ],
+      "wall": "#c2d2dc",
+      "roof": "#9aa4ac",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal",
+      "chimney": true
+    },
+    "249": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617014.0,
+        5081348.3
+      ],
+      "wall": "#dcdcd4",
+      "roof": "#54585e",
+      "trim": "#f0f0ea"
+    },
+    "291": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617006.2,
+        5081467.5
+      ],
+      "wall": "#4e5c68",
+      "roof": "#4c5056",
+      "trim": "#f0f0ea"
+    },
+    "294": {
+      "group": "judique-side-roads",
+      "road": "Lauchlin Drive",
+      "at": [
+        617252.2,
+        5081473.3
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea"
+    },
+    "375": {
+      "group": "judique-side-roads",
+      "road": "Lauchlin Drive",
+      "at": [
+        617166.6,
+        5081639.9
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#4e545a",
+      "trim": "#f0f0ea"
+    },
+    "391": {
+      "group": "judique-side-roads",
+      "road": "Baxters Cove Road",
+      "at": [
+        617019.5,
+        5079281.5
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#72767c",
+      "trim": "#f0f0ea"
+    },
+    "392": {
+      "group": "judique-side-roads",
+      "road": "Baxters Cove Road",
+      "at": [
+        616964.0,
+        5079298.5
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#f0f0ea"
+    },
+    "408": {
+      "group": "judique-side-roads",
+      "road": "Rear Intervale Road",
+      "at": [
+        618000.9,
+        5085712.5
+      ],
+      "kind": "house",
+      "wall": "#647482",
+      "roof": "#686c72",
+      "trim": "#f0f0ea"
+    },
+    "506": {
+      "group": "judique-side-roads",
+      "road": "Hillsdale Road",
+      "at": [
+        617456.3,
+        5083176.4
+      ],
+      "kind": "shed",
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#a43238"
+    },
+    "640": {
+      "group": "judique-side-roads",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        618445.2,
+        5074124.3
+      ],
+      "wall": "#d4dce2",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea"
+    },
+    "646": {
+      "group": "judique-side-roads",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        618155.5,
+        5074169.5
+      ],
+      "wall": "#7c848a",
+      "roof": "#686c72",
+      "trim": "#f0f0ea"
+    },
+    "864": {
+      "group": "judique-side-roads",
+      "road": "Studebaker Lane",
+      "at": [
+        618218.5,
+        5074732.5
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea"
+    },
+    "909": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617063.5,
+        5081220.3
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#4a4e54",
+      "trim": "#f0f0ea"
+    },
+    "916": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617080.0,
+        5081334.3
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#f0f0ea"
+    },
+    "922": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617073.3,
+        5081389.4
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#666a70",
+      "trim": "#f0f0ea"
+    },
+    "925": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617012.0,
+        5081394.3
+      ],
+      "wall": "#b2a494",
+      "roof": "#6e7278",
+      "trim": "#f0f0ea"
+    },
+    "947": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617026.6,
+        5081536.8
+      ],
+      "wall": "#5e7488",
+      "roof": "#52565c",
+      "trim": "#f0f0ea"
+    },
+    "964": {
+      "group": "judique-side-roads",
+      "road": "Baxters Cove Road",
+      "at": [
+        617038.7,
+        5079328.7
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea"
+    },
+    "1032": {
+      "group": "judique-side-roads",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        618307.2,
+        5074134.4
+      ],
+      "wall": "#9a3438",
+      "roof": "#6e7278",
+      "trim": "#f0f0ea"
+    },
+    "1041": {
+      "group": "judique-side-roads",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        618212.4,
+        5074185.5
+      ],
+      "wall": "#c8ced2",
+      "roof": "#72767c",
+      "trim": "#f0f0ea"
     }
   }
 }
