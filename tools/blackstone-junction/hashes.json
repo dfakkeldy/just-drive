@@ -8124,11 +8124,11 @@
     }
   },
   "counts": {
-    "replaced": 7,
+    "replaced": 8,
     "added": 17,
     "removed": 0,
-    "totalFiles": 24,
-    "totalBytes": 5074977
+    "totalFiles": 25,
+    "totalBytes": 5098310
   },
   "files": [
     {
@@ -8268,6 +8268,12 @@
       "before": "2e6c321f544fabaa589f94b81e2b853140432cf84d40ca18f9081dff8919f7fc",
       "sha256": "5f77ba2c35ac7f1159026222669b56b2b570d35d2b6aba93b7877260deaf091d",
       "bytes": 360532
+    },
+    {
+      "file": "terrain/cemeteries.json",
+      "before": "adbc84141ce39b3bb3d72b2a4d67990b1c84c084e294199f488546d8534aaf92",
+      "sha256": "ffc524116f1d67c74c6b8cdbaec27af2f157bcab765bad5ad3b6f3f0da6ce544",
+      "bytes": 23333
     },
     {
       "file": "terrain/roads.json",

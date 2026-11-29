@@ -38,6 +38,7 @@ from paved_provenance import validate  # role-scoped path patterns and the denie
 RECEIPT = ROOT/'tools/paved-open/hashes.json'
 REFRESH = ROOT/'tools/paved-open/hashes-refresh.json'
 TROY_WESTBAY = ROOT/'tools/troy-westbay-delta/hashes.json'
+BLACKSTONE = ROOT/'tools/blackstone-junction/hashes.json'
 # Verified Point Tupper road 107 width delta: re-baking all 117 Point Tupper paved tiles on its roads.json
 # produces byte-for-byte identical .r8 tiles (only provenanceSha256 in index.json depends on the roads.json hash).
 INDUSTRIAL_WIDTH = ROOT/'tools/industrial-surface/width-hashes.json'
@@ -77,12 +78,22 @@ def _industrial_width_stands_for(relative, digest):
 def stale_inputs(report, baked):
     """Baked inputs that changed since the bake: tiles cut against old roads, roofs or trees."""
     stale = []
+    blackstone = json.loads(BLACKSTONE.read_text()) if BLACKSTONE.is_file() else None
     for area in report['areas']:
         for entry in area['inputs']:
             path = Path(baked)/entry['file']
             if not path.is_file(): stale.append(entry['file']); continue
             data = path.read_bytes()
             digest = lattice(data) if entry.get('lattice') else sha(data)
+            # The Blackstone additions stay at least 700 m north of every
+            # existing Mabou pavement tile. Recover only exact receipt inputs.
+            if blackstone and entry['file'].startswith('terrain/') and digest != entry['sha256']:
+                if entry['file'] == 'terrain/manifest.json' and entry.get('lattice'):
+                    manifest = json.loads(data)
+                    if manifest.get('playableExtension') == blackstone['afterManifest']['playableExtension']:
+                        digest = lattice(json.dumps(before_keys('terrain', manifest, [blackstone])).encode())
+                elif not entry.get('lattice'):
+                    digest = previous_digest(blackstone, entry['file'], digest, default=digest)
             if digest != entry['sha256'] and (entry.get('lattice') or _industrial_width_stands_for(entry['file'], digest) != entry['sha256']):
                 stale.append(entry['file'])
     return sorted(set(stale))

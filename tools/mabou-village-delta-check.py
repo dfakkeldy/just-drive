@@ -342,6 +342,8 @@ def land(baked):
     if wharf: later.append(wharf)
     if patch.paved_patch.TROY_WESTBAY.is_file():
         later.append(json.loads(patch.paved_patch.TROY_WESTBAY.read_text()))
+    if patch.paved_patch.BLACKSTONE.is_file():
+        later.append(json.loads(patch.paved_patch.BLACKSTONE.read_text()))
     mode = patch.state(baked, report, later)
     if EXPECT is not None and mode != EXPECT: raise AssertionError(f'land is {mode}, expected {EXPECT}')
     corr = baked.parent/patch.MIRROR[len('data/'):]
@@ -362,7 +364,7 @@ def land(baked):
     made = patch.compact(dict(doc, buildings=mabou_main.correct_buildings(doc['buildings'], 'mabou')))
     want = next(f['sha256'] for f in report['files'] if f['file'] == building_file)
     digest = sha(current)
-    if mode == 'after' and patch.paved_patch.before_file(building_file, digest, [nov18] + ([wharf] if wharf else [])) == want:
+    if mode == 'after' and patch.paved_patch.before_file(building_file, digest, later) == want:
         want = digest
     if sha(made) != want: raise AssertionError('pipeline/mabou_main.py does not give the receipt buildings.json from this land')
     props = json.loads((baked/'terrain/props.json').read_bytes())['communityBoxes']

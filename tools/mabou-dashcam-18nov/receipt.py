@@ -123,7 +123,15 @@ def state(baked, report, later=()):
             now = previous_digest(delta, f['file'], now) or now
         seen.add('before' if now == f['before'] else 'after' if now == f['sha256'] else f'unknown bytes {f["file"]}')
     for m in report['manifests']:
-        now = counts(json.loads((Path(baked)/m['folder']/'manifest.json').read_bytes()))
+        manifest = json.loads((Path(baked)/m['folder']/'manifest.json').read_bytes())
+        for delta in reversed(later):
+            if delta.get('pack') != m['folder']:
+                continue
+            before, after = delta['beforeManifest'], delta['afterManifest']
+            for key in COUNTS:
+                if key in before and key in after and manifest.get(key) == after[key]:
+                    manifest[key] = before[key]
+        now = counts(manifest)
         if m['before'] == m['after'] == now:
             continue
         seen.add('before' if now == m['before'] else 'after' if now == m['after'] else f'unknown counts {m["folder"]}/manifest.json')
@@ -334,7 +342,8 @@ def land(baked):
     fixture()
     report = json.loads(RECEIPT.read_text())
     followups = [json.loads(p.read_text()) for p in (HERE.parent / 'community-mailboxes' / 'hashes.json',
-                 HERE.parent / 'mabou-wharf' / 'roads.json') if p.exists()]
+                 HERE.parent / 'mabou-wharf' / 'roads.json',
+                 HERE.parent / 'blackstone-junction' / 'hashes.json') if p.exists()]
     companion = target(baked, PRE_BED)
     bed = report['roadBed']
     repaired = companion.is_file() and sha(companion.read_bytes()) == bed['companion']['sha256']

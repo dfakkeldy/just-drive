@@ -314,7 +314,8 @@ VILLAGE = ROOT/'tools/mabou-village-delta/hashes.json'
 NOV18 = ROOT/'tools/mabou-dashcam-18nov/hashes.json'
 COMM1347 = ROOT/'tools/community-mailboxes/hashes.json'
 NOV19 = ROOT/'tools/mabou-wharf/roads.json'
-LATER = (VILLAGE, NOV18, COMM1347, NOV19)
+BLACKSTONE = ROOT/'tools/blackstone-junction/hashes.json'
+LATER = (VILLAGE, NOV18, COMM1347, NOV19, BLACKSTONE)
 
 
 def superseded(root, entries, hashes, later=LATER):
@@ -330,7 +331,10 @@ def superseded(root, entries, hashes, later=LATER):
             if before is not None:
                 now[name] = before
                 names[name].append(path)
-        for m in report['manifests']:
+        manifests = report.get('manifests')
+        if manifests is None:
+            manifests = [dict(folder=report['pack'], before=report['beforeManifest'], after=report['afterManifest'])]
+        for m in manifests:
             name = m['folder']+'/manifest.json'
             if name in owned and any(k in m['after'] for k in owned[name]) and owned[name] == {k: m['after'][k]['count'] for k in owned[name] if k in m['after']} | {k: v for k, v in owned[name].items() if k not in m['after']}:
                 owned[name] = {k: (m['before'][k]['count'] if k in m['before'] else v) for k, v in owned[name].items()}
@@ -522,7 +526,11 @@ def land(root=None):
     assert by[112]['kind']==3, 'Southwest Ridge at MacKillop MUST stay gravel'
     assert by[111]['kind']==2 and by[111]['pts'][-1]==[624562.59,5099281.74], 'crest must not move'
     buildings = json.loads((root/'terrain/buildings.json').read_bytes())['buildings']
-    combined = [b for b in buildings if b.get('source')!='hand'] + hand_buildings([], 'mabou',lambda x,y:100)
+    # The wing rule belongs to the original Mabou bake. Appended properties
+    # outside that box have their own IDs and do not renumber older wings.
+    west, south, east, north = json.loads((root/'terrain/manifest.json').read_bytes())['mid']
+    original = [b for b in buildings if west <= b['x'] <= east and south <= b['y'] <= north]
+    combined = [b for b in original if b.get('source')!='hand'] + hand_buildings([], 'mabou',lambda x,y:100)
     floor = measured_root_id_limit(combined)
     wings = [b for b in buildings if b.get('buildingId',b['id']) != b['id']]
     assert wings, 'real wing regression requires an existing wing inventory'
