@@ -1,3 +1,4 @@
+import { insidePlayable } from './playable-bounds';
 import * as THREE from 'three';
 import { DECK_CONTACT_BAND, deckCounts } from './bridge-contact';
 import { GARAGE, type GarageEntry } from './garage';
@@ -208,7 +209,7 @@ export class Fleet {
       for (const id of ['sxs', 'bike'] as const) {
         const entry = GARAGE.find(e => e.id === id)!, rig = cargo[id];
         const vehicle = entry.ride ? legacyVehicle(entry.ride(rig, terrain, roads, seaLevel, entry.spec)) : new Vehicle(rig, terrain, roads, seaLevel, entry.spec);
-        vehicle.bounds = truck.bounds; vehicle.desktopPull = truck.desktopPull;
+        vehicle.bounds = truck.bounds; vehicle.boundsExtension = truck.boundsExtension; vehicle.desktopPull = truck.desktopPull;
         const light = fleetDisplay(id), displayBones = id === 'bike' ? (light as Bike).bikeMesh.skeleton.bones.map(to => {
           const from = (rig as Bike).bikeMesh.skeleton.bones.find(b => b.name === to.name);
           if (!from) throw new Error('Missing parked bike bone');
@@ -350,7 +351,7 @@ export class Fleet {
   private clear(p: ContactBody, member: FleetMember, others: readonly ContactBody[], trailer = true): boolean {
     if (this.contacts && !this.contacts.allows(p)) return false;
     const b = this.truck.bounds, env = p.spec.envelope;
-    if (b && (p.x - env.reach < b[0] || p.x + env.reach > b[2] || p.z - env.reach < b[1] || p.z + env.reach > b[3])) return false;
+    if (!insidePlayable(p.x, p.z, b, this.truck.boundsExtension, env.reach)) return false;
     if (this.tow.world.yard?.allowsBody(p, p.spec, p.y) === false) return false;
     if (this.tow.world.scene?.rules.enabled) for (const s of this.tow.world.scene.placementSolids) if (touchesPlayer(s, p, 0, p.spec)) return false;
     for (const other of others) if ((trailer || other.spec !== trailerSpec) && bodyGap(p, other) < -1e-6) return false;
@@ -1262,7 +1263,7 @@ export class Fleet {
   }
   private validTeleport(body: ContactBody & { pitch?: number }, member: FleetMember, others: readonly ContactBody[], attached = false): string {
     const bounds = this.truck.bounds, reach = body.spec.envelope.reach;
-    if (bounds && (body.x-reach<bounds[0] || body.x+reach>bounds[2] || body.z-reach<bounds[1] || body.z+reach>bounds[3])) return 'Destination is outside the map';
+    if (!insidePlayable(body.x, body.z, bounds, this.truck.boundsExtension, reach)) return 'Destination is outside the map';
     if (!this.clear(body, member, others)) return 'A solid or another vehicle blocks the destination';
     // Recovery may search conservatively around the real gates, which extend beyond the trailer envelope.
     if (member.id !== 'truck' && !attached && this.gates > 0) {
@@ -1388,7 +1389,7 @@ export class Fleet {
   /** True when a requested Fleet start lies on an unbuilt modern bridge span over unloaded or wet ground. */
   private waitingOnSpan(pose: VehiclePlacement): boolean {
     const b = this.truck.bounds, reach = this.members[0].entry.spec.envelope.reach;
-    if (b && (pose.x - reach < b[0] || pose.x + reach > b[2] || pose.z - reach < b[1] || pose.z + reach > b[3])) return false;
+    if (!insidePlayable(pose.x, pose.z, b, this.truck.boundsExtension, reach)) return false;
     if (this.roads.deckHeight(pose.x, pose.z) !== null || !placementOnSpan(this.roads, pose.x, pose.z)) return false;
     const h = this.ground(pose.x, pose.z);
     if (h === null || h <= this.seaLevel + .08) return true;
@@ -1443,7 +1444,7 @@ export class Fleet {
     this.message = recovered.length ? 'Recovered to trailer: ' + recovered.map(m => m.entry.name).join(', ') : 'All vehicles back on the trailer';
     return true;
   }
-  private inside(v: VehiclePlacement): boolean { const b = this.truck.bounds; return !b || v.x >= b[0] && v.x <= b[2] && v.z >= b[1] && v.z <= b[3]; }
+  private inside(v: VehiclePlacement): boolean { return insidePlayable(v.x, v.z, this.truck.bounds, this.truck.boundsExtension); }
   respawn(): void {
     if (this.deckWaiting && this.spawned) {
       this.visitPending = null; this.visitAccepts = undefined; this.visitCommit = undefined; this.visitDirty = false;

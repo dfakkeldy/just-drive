@@ -1,3 +1,4 @@
+import { joinBounds } from './playable-bounds';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
 import { nearestPlacement, placePosition, type Place } from './places';
@@ -57,8 +58,22 @@ export class BigMap {
   private labels: Rect[] = [];
   private hitMarks: { place: Place; x: number; y: number; rect?: Rect }[] = [];
   readonly lines;
-  constructor(private terrain: Terrain, private roads: Roads, readonly places: readonly Place[], readonly hikes: readonly Hike[], readonly box: MapBox, private actions: PlacesActions) {
-    this.center = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  readonly box: MapBox;
+  private readonly outline: Point[] | null;
+  constructor(private terrain: Terrain, private roads: Roads, readonly places: readonly Place[], readonly hikes: readonly Hike[], box: MapBox, private actions: PlacesActions) {
+    const [w, s, e, n] = box;
+    const extension = terrain.manifest.playableExtension;
+    if (extension) {
+      const [ew, es, ee, en] = extension;
+      const [jw, , je] = joinBounds([w, -n, e, -s], [ew, -en, ee, -es]);
+      this.box = [Math.min(w, ew), s, Math.max(e, ee), en];
+      this.outline = [[w, s], [e, s], [e, n], [je, n], [je, es], [ee, es],
+        [ee, en], [ew, en], [ew, es], [jw, es], [jw, n], [w, n]];
+    } else {
+      this.box = box;
+      this.outline = null;
+    }
+    this.center = [(w + e) / 2, (s + n) / 2];
     this.lines = hikes.flatMap(h => h.line ?? []);
     document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
     this.button.id = 'bigMapButton'; this.button.textContent = 'MAP'; this.button.type = 'button'; this.button.setAttribute('aria-haspopup', 'dialog');
@@ -264,7 +279,10 @@ export class BigMap {
     const g = this.layer.getContext('2d')!, s = this.scale, [e, n] = this.center;
     g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = '#244957'; g.fillRect(0, 0, this.w * 2, this.h * 2);
     g.translate(this.w, this.h); g.scale(s, -s); g.translate(-e, -n);
-    g.beginPath(); g.rect(this.box[0], this.box[1], this.box[2] - this.box[0], this.box[3] - this.box[1]); g.clip();
+    g.beginPath();
+    if (this.outline) { this.trace(g, this.outline); g.closePath(); }
+    else g.rect(this.box[0], this.box[1], this.box[2] - this.box[0], this.box[3] - this.box[1]);
+    g.clip();
     g.fillStyle = '#9da57e'; g.fillRect(this.box[0], this.box[1], this.box[2] - this.box[0], this.box[3] - this.box[1]);
     if (this.shore.width > 0) {
       const c = this.terrain.manifest.cover;
@@ -305,8 +323,15 @@ export class BigMap {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.w, this.h);
     g.drawImage(this.layer, 0, 0, this.layer.width, this.layer.height, -this.w / 2 + (cache.center[0] - this.center[0]) * this.scale, -this.h / 2 - (cache.center[1] - this.center[1]) * this.scale, this.w * 2, this.h * 2);
     this.labels = []; this.hitMarks = [];
-    const nw = this.screen([this.box[0], this.box[3]]), se = this.screen([this.box[2], this.box[1]]);
-    g.save(); g.strokeStyle = '#c3d3c399'; g.lineWidth = 1; g.setLineDash([6, 5]); g.strokeRect(nw[0], nw[1], se[0] - nw[0], se[1] - nw[1]); g.restore();
+    const nw = this.screen([this.box[0], this.box[3]]);
+    g.save(); g.strokeStyle = '#c3d3c399'; g.lineWidth = 1; g.setLineDash([6, 5]);
+    if (this.outline) {
+      g.beginPath(); this.trace(g, this.outline.map(p => this.screen(p))); g.closePath(); g.stroke();
+    } else {
+      const se = this.screen([this.box[2], this.box[1]]);
+      g.strokeRect(nw[0], nw[1], se[0] - nw[0], se[1] - nw[1]);
+    }
+    g.restore();
     if (nw[1] > 45 && nw[1] < this.h - 45) this.label(this.hikes.some(h => h.kind === 'highlands') ? 'Map ends here · trails continue north' : 'Beyond this map', this.w / 2, nw[1] - 20, '#d8e6d8');
     const origin = this.terrain.manifest.village;
     const [x, y] = this.screen([this.traveller.x + origin[0], origin[1] - this.traveller.z]);

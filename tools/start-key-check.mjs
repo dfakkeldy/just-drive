@@ -13,7 +13,10 @@ import { build, transform } from '../web/node_modules/esbuild/lib/main.js';
 const FILES = { key: 'web/src/start-key.ts', visit: 'web/src/visit.ts', main: 'web/src/main.ts' };
 const original = Object.fromEntries(Object.entries(FILES).map(([name, file]) => [name, readFileSync(file, 'utf8')]));
 const load = async (source) => {
-  const { code } = await transform(source, { loader: 'ts', format: 'esm' });
+  const prefix = "import { insidePlayable, type Bounds } from './playable-bounds';";
+  const resolved = source.startsWith(prefix)
+    ? source.replace(prefix, readFileSync('web/src/playable-bounds.ts', 'utf8')) : source;
+  const { code } = await transform(resolved, { loader: 'ts', format: 'esm' });
   return import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 };
 
@@ -102,7 +105,7 @@ const AREAS = areas();
 
 function verify({ key, visit, main, place }) {
   const { startKey, roadSlug, START_BACK, START_JOIN, START_EDGE, START_LONGEST } = key;
-  const at = (value, roads = WORLD, bounds) => startKey(value, roads, bounds);
+  const at = (value, roads = WORLD, bounds, extension) => startKey(value, roads, bounds, extension);
   const same = (pose, x, z, heading, distance, what) => {
     assert.ok(pose, `${what}: a place`);
     assert.ok(Math.hypot(pose.x - x, pose.z - z) < 1e-6, `${what}: at ${x}, ${z} (got ${pose.x}, ${pose.z})`);
@@ -179,6 +182,12 @@ function verify({ key, visit, main, place }) {
   assert.equal(at('old-mill-road', WORLD, [-9000, z - START_EDGE + 1, 9000, 9000]), null, 'too near the edge');
   assert.ok(at('old-mill-road', WORLD, [-9000, z - START_EDGE - 1, 9000, 9000]), 'just far enough from the edge');
   assert.equal(at('old-mill-road', WORLD, [-9000, -9000, 100 + START_EDGE - 1, 9000]), null, 'too near the east edge');
+  assert.ok(at('old-mill-road', WORLD, [-9000, z + 50, 9000, 9000], [-9000, z - 100, 9000, z + 50]),
+    'an adjoining playable rectangle can admit the new road start');
+  assert.ok(at('old-mill-road', WORLD, [-9000, z + 5, 9000, 9000], [-9000, z - 100, 9000, z - 5]),
+    'a road start can clear the outer boundary while crossing the seam');
+  assert.equal(at('old-mill-road', WORLD, [-9000, z + 5, 30, 9000], [-9000, z - 100, 9000, z - 5]), null,
+    'the approach does not open playable land east of the old edge');
 
   // 6. The baked roads: every named public road gives a place on its own longest piece, pointed along it.
   let places = 0, outside = 0;
@@ -249,7 +258,7 @@ function verify({ key, visit, main, place }) {
   // 10. The wiring as text: one read of the key, after the test keys and the trip, and the normal start when there is no place.
   const begin = main.indexOf('// The daily run supplies the start'), end = main.indexOf('scene.add(shift.group);');
   assert.ok(begin > 0 && end > begin, 'the placement block is found');
-  const block = main.slice(begin, end), order = ["params.get('road')", "params.get('at')", 'journey.place(placeVisit);', "params.get('start')", "startKey(start, roads.roads, vehicle.bounds)", 'placeAtStart(startPlacement, asked)', "placeFirstStop('new-visit');"].map((text) => block.lastIndexOf(text));
+  const block = main.slice(begin, end), order = ["params.get('road')", "params.get('at')", 'journey.place(placeVisit);', "params.get('start')", "startKey(start, roads.roads, vehicle.bounds, vehicle.boundsExtension)", 'placeAtStart(startPlacement, asked)', "placeFirstStop('new-visit');"].map((text) => block.lastIndexOf(text));
   assert.ok(order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1])), 'the start key comes last in the placement block, and falls back to the normal start');
   assert.ok(/if \(!asked \|\| \(!placeAtStart\(startPlacement, asked\) && !fleet\?\.visitQueued\)\) placeFirstStop\('new-visit'\);/.test(block), 'no place, or a refused place: the normal start');
   return { places, outside };
@@ -259,6 +268,14 @@ async function sources(changed = {}) {
   const text = { ...original, ...changed };
   return { key: await load(text.key), visit: await load(text.visit), main: text.main, place: await placement(text.main) };
 }
+
+const { nearestBounds, insidePlayable } = await load(readFileSync('web/src/playable-bounds.ts', 'utf8'));
+const base = [-8075, -8103, 8069, 8041], extension = [6261, -9769, 8969, -8223];
+assert.ok(insidePlayable(8054, -8103, base, extension, 8), 'trailer clearance at the old wall');
+assert.ok(insidePlayable(8090, -8223, base, extension, 8), 'trailer clearance at the tile seam');
+assert.ok(insidePlayable(8080, -8175, base, extension, 8), 'road bend fits the approach');
+assert.equal(insidePlayable(8200, -8190, base, extension), false, 'unbaked southeast corner stays closed');
+assert.deepEqual(nearestBounds(8140, -8170, base, extension), [6261, -8223, 8129, -8103], 'nearest wall is on the approach');
 
 const { places, outside } = verify(await sources());
 const reads = readdirSync('web/src', { recursive: true }).filter((f) => String(f).endsWith('.ts'))
@@ -304,9 +321,9 @@ if (process.argv.includes('--mutations')) {
     ['a share may end in a point', 'key', " || text.endsWith('.')", ''],
     ['a share may have a sign', 'key', 'if (c !== 46 && (c < 48 || c > 57)) return null;', 'if (c !== 46 && c !== 45 && (c < 48 || c > 57)) return null;'],
     ['the share is measured from the end', 'key', ': share * total;', ': (1 - share) * total;'],
-    ['the bounds are not looked at', 'key', 'if (bounds && !(pose.x >', 'if (false && !(pose.x >'],
+    ['the bounds are not looked at', 'key', 'if (bounds && (extension ?', 'if (false && (extension ?'],
     ['no room at the edge', 'key', 'export const START_EDGE = 12;', 'export const START_EDGE = 0;'],
-    ['the east edge is not looked at', 'key', '&& pose.x < bounds[2] - START_EDGE', ''],
+    ['the east edge is not looked at', 'key', '&& x < box[2] - START_EDGE', ''],
     ['an unknown road gets the village', 'key', 'if (!piece) return null;', 'if (!piece) return { x: 0, z: 0, heading: 0, distance: 0 };'],
     ['a test key', 'visit', "  'animal',", "  'start', 'animal',"],
     ['the place is not used', 'main', "if (!asked || (!placeAtStart(startPlacement, asked) && !fleet?.visitQueued)) placeFirstStop('new-visit');", "placeFirstStop('new-visit');", BEHAVIOUR],

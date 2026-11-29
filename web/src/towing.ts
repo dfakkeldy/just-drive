@@ -1,3 +1,4 @@
+import { insidePlayable, nearestBounds } from './playable-bounds';
 import { DECK_CONTACT_BAND, deckCounts } from './bridge-contact';
 import {crestVelocity, GRAVITY as G, LEDGE_DROP} from './ground-motion';
 import * as THREE from 'three';
@@ -262,7 +263,7 @@ export class Towing {
       if (this.world.bus) for (const solid of this.world.bus.placementSolids) if (touchesPlayer(solid, p, .35, spec)) return false;
       for (const a of [-spec.halfLength, 0, spec.halfLength]) for (const w of [-spec.halfWidth, spec.halfWidth]) {
         const x = p.x + fx * a + Math.cos(p.heading) * w, z = p.z + fz * a + Math.sin(p.heading) * w;
-        if (bounds && (x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3])) return false;
+        if (!insidePlayable(x, z, bounds, v.boundsExtension)) return false;
         const cornerY = p.y + pitchSlope * a;
         const g = this.ground(x, z, cornerY);
         if(g===null){if(!waitingRoad)return false;continue;}
@@ -285,7 +286,7 @@ export class Towing {
     for (let i = 0; i < env.circles.length; i++) {
       const a = env.circles[i], side = env.circleSides[i] ?? 0;
       const x = p.x + sin * a + cos * side, z = p.z - cos * a + sin * side;
-      if (x - env.radius < bounds[0] - 1e-7 || x + env.radius > bounds[2] + 1e-7 || z - env.radius < bounds[1] - 1e-7 || z + env.radius > bounds[3] + 1e-7) return false;
+      if (!insidePlayable(x, z, bounds, this.vehicle.boundsExtension, env.radius - 1e-7)) return false;
     }
     return true;
   }
@@ -477,7 +478,9 @@ export class Towing {
     if (b) {
       const v = this.vehicle, p = bodies[1], fx = Math.sin(p.heading), fz = Math.cos(p.heading);
       const ex = Math.abs(fx) * S.halfLength + Math.abs(fz) * S.halfWidth, ez = Math.abs(fz) * S.halfLength + Math.abs(fx) * S.halfWidth;
-      if (v.x < b[0] - 1e-7 || v.x > b[2] + 1e-7 || v.z < b[1] - 1e-7 || v.z > b[3] + 1e-7 || p.x < b[0] + ex - 1e-7 || p.x > b[2] - ex + 1e-7 || p.z < b[1] + ez - 1e-7 || p.z > b[3] - ez + 1e-7) return false;
+      if (v.boundsExtension) {
+        if (!insidePlayable(v.x, v.z, b, v.boundsExtension) || !insidePlayable(p.x, p.z, b, v.boundsExtension, ex, ez)) return false;
+      } else if (v.x < b[0] - 1e-7 || v.x > b[2] + 1e-7 || v.z < b[1] - 1e-7 || v.z > b[3] + 1e-7 || p.x < b[0] + ex - 1e-7 || p.x > b[2] - ex + 1e-7 || p.z < b[1] + ez - 1e-7 || p.z > b[3] - ez + 1e-7) return false;
     }
     return true;
   }
@@ -519,7 +522,7 @@ export class Towing {
         if (this.world.scene?.rules.enabled) pushOut(v, this.world.scene.placementSolids, true);
         if (this.world.parked) pushOutBodies(v, this.world.parked());
         if (this.world.bus) pushOut(v, this.world.bus.placementSolids, true);
-        const bounds = v.bounds;
+        const bounds = v.bounds && v.boundsExtension ? nearestBounds(v.x, v.z, v.bounds, v.boundsExtension) : v.bounds;
         if (bounds) { v.x = clamp(v.x, bounds[0], bounds[2]); v.z = clamp(v.z, bounds[1], bounds[3]); }
         const dx = v.x - tx, dz = v.z - tz; this.x += dx; this.z += dz;
         if (Math.hypot(dx, dz) > 1e-7) v.vx = v.vz = v.speed = 0;
@@ -564,7 +567,10 @@ export class Towing {
     if (b) {
       const ex = Math.abs(fx) * S.halfLength + Math.abs(Math.cos(this.heading)) * S.halfWidth;
       const ez = Math.abs(fz) * S.halfLength + Math.abs(Math.sin(this.heading)) * S.halfWidth;
-      p.x = clamp(p.x, b[0] + ex, b[2] - ex); p.z = clamp(p.z, b[1] + ez, b[3] - ez);
+      if (!v.boundsExtension || !insidePlayable(p.x, p.z, b, v.boundsExtension, ex, ez)) {
+        const box = v.boundsExtension ? nearestBounds(p.x, p.z, b, v.boundsExtension) : b;
+        p.x = clamp(p.x, box[0] + ex, box[2] - ex); p.z = clamp(p.z, box[1] + ez, box[3] - ez);
+      }
       if (p.x !== px || p.z !== pz) otherHit = true;
     }
     const dx = p.x - oldX, dz = p.z - oldZ;

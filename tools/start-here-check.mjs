@@ -290,7 +290,7 @@ async function requestLifecycle(m) {
 function playableBounds(manifest) {
   const constant=main.match(/^const EDGE = .*;$/m)?.[0],line=main.match(/^const edge = .*;$/m)?.[0];
   assert.ok(constant&&line,'actual Edge constructor found');
-  return new Function('manifest','Edge',`const [VE,VN]=manifest.village,roads={},terrain={},AREA={route:false},SITE={brand:'just'},vehicleSpec={envelope:{nose:3.2}},ERA={modern:true};${constant}${line};return edge.bounds;`)(manifest,class{constructor(_roads,_terrain,bounds){this.bounds=bounds;}});
+  return new Function('manifest','Edge',`const [VE,VN]=manifest.village,roads={},terrain={},AREA={route:false},SITE={brand:'just'},vehicleSpec={envelope:{nose:3.2}},ERA={modern:true},vehicle={boundsExtension:null};${constant}${line};return edge.bounds;`)(manifest,class{constructor(_roads,_terrain,bounds){this.bounds=bounds;}});
 }
 function boundedRoads(m, realOnly=false) {
   const village=[624271,5103301],bounds=[-50,-50,50,50],road=(pts)=>({kind:2,pts});

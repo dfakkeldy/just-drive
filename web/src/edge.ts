@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
+import { insidePlayable, type Bounds } from './playable-bounds';
 
 interface Gate { x: number; z: number; heading: number; half: number; node: THREE.Object3D | null }
 
@@ -15,13 +16,29 @@ export class Edge {
   private post = new THREE.MeshLambertMaterial({ color: 0x5b5146 });
   private sign: THREE.MeshLambertMaterial;
 
-  constructor(roads: Roads, private terrain: Terrain, readonly bounds: [number, number, number, number], route = true, nose = 3.2, private plainTimber = false) {
+  constructor(roads: Roads, private terrain: Terrain, readonly bounds: [number, number, number, number], route = true, nose = 3.2, private plainTimber = false, extension: Bounds | null = null) {
     const [x0, z0, x1, z1] = bounds;
     const inside = (p: [number, number]) => p[0] > x0 && p[0] < x1 && p[1] > z0 && p[1] < z1;
+    const playable = (x: number, z: number) => insidePlayable(x, z, bounds, extension);
     for (const road of roads.roads) {
       if (road.kind > 3) continue;
       for (let i = 0; i < road.pts.length - 1; i++) {
         const a = road.pts[i], b = road.pts[i + 1];
+        if (extension) {
+          const fromInside = playable(...a);
+          if (fromInside === playable(...b)) continue;
+          const [p, q] = fromInside ? [a, b] : [b, a];
+          const dx = q[0] - p[0], dz = q[1] - p[1];
+          let lo = 0, hi = 1;
+          for (let step = 0; step < 20; step++) {
+            const mid = (lo + hi) / 2;
+            if (playable(p[0] + dx * mid, p[1] + dz * mid)) lo = mid;
+            else hi = mid;
+          }
+          const back = lo + nose / Math.hypot(dx, dz);
+          this.gates.push({ x: p[0] + dx * back, z: p[1] + dz * back, heading: Math.atan2(dx, -dz), half: road.halfWidth, node: null });
+          continue;
+        }
         if (inside(a) === inside(b)) continue;
         // Walk from the inside point toward the outside point, to where the road meets the wall.
         const [p, q] = inside(a) ? [a, b] : [b, a];

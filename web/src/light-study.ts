@@ -131,12 +131,12 @@ const CSS = `
 /** Existing settings owns opening/closing and driving input isolation. Nothing runs per frame. */
 export interface StudyPosition { e: number; n: number; heading: number }
 /** Player placement is deliberately distinct from the legacy at test control. */
-export function readDrivePosition(params: URLSearchParams, origin?: readonly [number, number], bounds: PlacementBounds = null): [number, number, number] | undefined {
+export function readDrivePosition(params: URLSearchParams, origin?: readonly [number, number], bounds: PlacementBounds = null, extension?: PlacementBounds): [number, number, number] | undefined {
   const fields = params.get('driveAt')?.split(',');
   if (!fields || fields.length !== 3 || fields.some(value => !value.trim())) return undefined;
   const values = fields.map(Number);
   if (!finitePose(values[0], values[1], values[2])) return undefined;
-  if (origin && !safePlacement(values[0] - origin[0], origin[1] - values[1], values[2] * Math.PI / 180, bounds)) return undefined;
+  if (origin && !safePlacement(values[0] - origin[0], origin[1] - values[1], values[2] * Math.PI / 180, bounds, extension)) return undefined;
   return values as [number, number, number];
 }
 /** Keep the player's normal title/credits/radio flow on study and leave links. */

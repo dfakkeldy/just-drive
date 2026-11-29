@@ -1,3 +1,4 @@
+import { insidePlayable } from './playable-bounds';
 import { bikeKeys, horseKeys } from './vehicle-choice';
 import { installSettings, toggle } from './settings';
 import { Sidewalks } from './sidewalks';
@@ -880,7 +881,12 @@ if (!mailMode) vehicle.touchSpeedLimit = false;
 const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle);
 // The playable area stops 120 m inside the box of fine map data. Past it the roads are not in the data.
 const EDGE = 120;
-const edge = manifest.mid ? new Edge(roads, terrain, [manifest.mid[0] - VE + EDGE, VN - manifest.mid[3] + EDGE, manifest.mid[2] - VE - EDGE, VN - manifest.mid[1] - EDGE], SITE.brand === 'just' ? false : AREA.route, vehicleSpec.envelope.nose, !ERA.modern) : null;
+const junction = ERA.modern && manifest.playableExtension;
+if (junction) {
+  const [east0, north0, east1, north1] = junction;
+  vehicle.boundsExtension = [east0 - VE, VN - north1, east1 - VE, VN - north0];
+}
+const edge = manifest.mid ? new Edge(roads, terrain, [manifest.mid[0] - VE + EDGE, VN - manifest.mid[3] + EDGE, manifest.mid[2] - VE - EDGE, VN - manifest.mid[1] - EDGE], SITE.brand === 'just' ? false : AREA.route, vehicleSpec.envelope.nose, !ERA.modern, vehicle.boundsExtension) : null;
 if (edge) { vehicle.bounds = edge.bounds; scene.add(edge.group); }
 const yardDog = yardDogSite ? new YardDog(yardDogSite, terrain) : null;
 if (yardDog) scene.add(yardDog.group);
@@ -990,7 +996,8 @@ for (const [, row] of [...siteContacts.filter(([name]) => name !== 'tall'), ...s
 if (parkContacts) soloContacts.add(parkContacts);
 if (props) fleetContacts.add({ revision: () => props.downCount, resolve: () => {}, allows: body => props.allowsFleetBody(body) });
 if (roads.guardrails) registerRailContacts(fleetContacts, soloContacts, roads.guardrails, body => body === vehicle, vehicleSpec);
-fleetContacts.add({ resolve: () => {}, allows: body => { const b = vehicle.bounds, r = body.spec.envelope.reach; return !b || body.x - r >= b[0] && body.z - r >= b[1] && body.x + r <= b[2] && body.z + r <= b[3]; } });
+fleetContacts.add({ resolve: () => {}, allows: body =>
+  insidePlayable(body.x, body.z, vehicle.bounds, vehicle.boundsExtension, body.spec.envelope.reach) });
 // LOW (phones) builds the AI from the parked display models, without the car.
 const aiDriver = driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV) ? new PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW) : null;
 if (aiDriver) scene.add(aiDriver.group);
@@ -1457,7 +1464,7 @@ let partyLine: PartyLine | null = null;
 const reliefTest = Number(params.get('relief'));
 if (reliefTest > 0) relief.level = Math.min(1, reliefTest);
 const placeVisit = (x: number, z: number, heading: number) => fleet ? fleet.startVisit(x, z, heading) || fleet.visitQueued : vehicle.placeAt(x, z, heading);
-const urlPlacement = fleet ? { bounds: vehicle.bounds, place: placeVisit } : vehicle;
+const urlPlacement = fleet ? { bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, place: placeVisit } : vehicle;
 const startPlacement = fleet ? {
   get x() { return vehicle.x; }, get z() { return vehicle.z; }, get heading() { return vehicle.heading; },
   get placementGuard() { return vehicle.placementGuard; }, set placementGuard(guard: Vehicle['placementGuard']) { vehicle.placementGuard = guard; },
@@ -1466,7 +1473,7 @@ const startPlacement = fleet ? {
 // The daily run supplies the start unless the address bar supplies: ?at=east,north,heading
 {
   const at = params.get('at')?.split(',').map(Number);
-  const driveAt = !mailMode && !params.has('at') ? readDrivePosition(params, manifest.village, vehicle.bounds) : undefined;
+  const driveAt = !mailMode && !params.has('at') ? readDrivePosition(params, manifest.village, vehicle.bounds, vehicle.boundsExtension) : undefined;
   // ?road=Mabou Harbour Road&f=0.4 puts the car on a named road, at a fraction of its longest piece.
   const named = params.get('road');
   const piece = named ? roads.roads.filter((r) => r.name?.toLowerCase() === named.toLowerCase() && !r.bridge).sort((a, b) => b.pts.length - a.pts.length)[0] : undefined;
@@ -1488,7 +1495,7 @@ const startPlacement = fleet ? {
         // ?start=mabou-harbour-road is a player's link: the title card stays, and only this first place changes.
         const start = params.get('start');
         const asked = airportDrag && start === dragModule?.DRAG_START_KEY
-          ? { ...airportDrag.strip.start, distance: 0 } : startKey(start, roads.roads, vehicle.bounds);
+          ? { ...airportDrag.strip.start, distance: 0 } : startKey(start, roads.roads, vehicle.bounds, vehicle.boundsExtension);
         if (!asked || (!placeAtStart(startPlacement, asked) && !fleet?.visitQueued)) placeFirstStop('new-visit');
       }
     }
@@ -1521,6 +1528,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
       ? legacyVehicle(nextEntry.ride(nextCar, terrain, roads, SEA_LEVEL, nextEntry.spec))
       : new Vehicle(nextCar, terrain, roads, SEA_LEVEL, nextEntry.spec);
     next.bounds = vehicle.bounds;
+    next.boundsExtension = vehicle.boundsExtension;
     next.touchSpeedLimit = vehicle.touchSpeedLimit;
     next.desktopPull = vehicle.desktopPull;
     next.strongHelp = vehicle.strongHelp;
@@ -2357,7 +2365,7 @@ const title = started ? null : createTitle(touchDevice, () => {
 if (__PUBLIC_APP__) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
-startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
+startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
 quarryFeature?.quarryCard();
 // Cemeteries stay drawn in the 3D scene and quiet for scoring, not in the Places list.
 const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)

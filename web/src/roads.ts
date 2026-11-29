@@ -18,6 +18,7 @@ export interface Road {
   halfWidth: number;
   bridge: boolean;
   washboard?: boolean;
+  modernOnly?: boolean;
   pavement?: 'double-yellow' | 'worn' | 'gravel';
   pts: [number, number][];   // world x, z (converted on load)
 }
@@ -81,7 +82,7 @@ export class Roads {
   constructor(data: { roads: Road[]; bridgeSpans?: Road[] },
     village: [number, number], private terrain: Terrain, bakedDecks?: BakedBridgeDecks | null) {
     for (const r of data.roads) {
-      if (terrain.cartRoads && r.kind === 5) continue;
+      if (terrain.cartRoads && (r.kind === 5 || r.modernOnly)) continue;
       const road: Road = { ...r, halfWidth: terrain.cartRoads ? eraRoadHalf(r.kind, r.halfWidth) : r.halfWidth, pts: r.pts.map(([e, n]) => [e - village[0], village[1] - n]) };
       this.roads.push(road);
       this.maxHalfWidth = Math.max(this.maxHalfWidth, road.halfWidth);

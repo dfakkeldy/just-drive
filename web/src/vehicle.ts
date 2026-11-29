@@ -1,3 +1,4 @@
+import { insidePlayable, nearestBounds, type Bounds } from './playable-bounds';
 import {deckCounts} from './bridge-contact';
 import {crestVelocity, GRAVITY as G, hardLanding, LEDGE_DROP} from './ground-motion';
 import { safePlacement } from './placement-pose';
@@ -196,7 +197,8 @@ export class Vehicle {
   /** Where the car has been on the road, one point every 8 m or so, newest last. */
   private trail: VehiclePlacement[] = [];
   /** The playable area in world units [x0, z0, x1, z1]: the fine map data ends just outside it. */
-  bounds: [number, number, number, number] | null = null;
+  bounds: Bounds | null = null;
+  boundsExtension: Bounds | null = null;
   /** True while the car is pressed against the edge of the map. */
   atEdge = false;
   private prevGround = 0;
@@ -264,15 +266,16 @@ export class Vehicle {
     const isSelf = this instanceof Vehicle;
     const freshWait = isSelf && this.#freshDeckWait, allowWait = isSelf && this.#allowDeckWait;
     if (isSelf) { this.#freshDeckWait = false; this.#allowDeckWait = false; }
-    if (!safePlacement(x, z, heading, this.bounds) || referenceY!==undefined&&!Number.isFinite(referenceY)) return false;
+    if (!safePlacement(x, z, heading, this.bounds, this.boundsExtension) || referenceY!==undefined&&!Number.isFinite(referenceY)) return false;
     // Live driving calls place() at the current spot when tiles disappear under the ride; recover instead of freezing off-map.
     // The recovery stays at the car's own height (this.y), so a deck overhead cannot take it.
     if (this instanceof Vehicle && !this.#recovering && this.terrain?.surfaceAt && !this.terrain.surfaceAt(x, z, referenceY ?? this.y) && !this.#awaitingLoad && (this.#hasSafe || this.lastGood || this.trail.length > 0) && Math.hypot(x - this.x, z - this.z) <= 1) {
       this.#recovering = true;
       try {
         if (this.bounds) {
-          const cx = THREE.MathUtils.clamp(this.x, this.bounds[0], this.bounds[2]);
-          const cz = THREE.MathUtils.clamp(this.z, this.bounds[1], this.bounds[3]);
+          const b = this.boundsExtension ? nearestBounds(this.x, this.z, this.bounds, this.boundsExtension) : this.bounds;
+          const cx = THREE.MathUtils.clamp(this.x, b[0], b[2]);
+          const cz = THREE.MathUtils.clamp(this.z, b[1], b[3]);
           const clampedG = this.groundAt(cx, cz, this.y);
           if (this.terrain.surfaceAt(cx, cz, this.y) && clampedG !== null && this.isDryPose(cx, cz, clampedG) && this.place(cx, cz, this.heading, this.y)) return true;
         }
@@ -286,7 +289,7 @@ export class Vehicle {
     const pose = this.placementPose; pose.x = x; pose.z = z; pose.heading = heading; pose.y=referenceY;
     if (this.placementGuard && !this.placementGuard(pose)) return false;
     x = pose.x; z = pose.z; heading = pose.heading;
-    if (!safePlacement(x, z, heading, this.bounds) || pose.y!==undefined&&!Number.isFinite(pose.y)) return false;
+    if (!safePlacement(x, z, heading, this.bounds, this.boundsExtension) || pose.y!==undefined&&!Number.isFinite(pose.y)) return false;
     // The pose's own reference picks the deck or the land under it, never the old pose's height.
     const land=this.terrain.heightAt(x,z),g=land===null?null:this.groundAt(x,z,pose.y??land);
     if (this instanceof Vehicle && this.#recovering && (g === null || !this.terrain.surfaceAt(x, z, g) || !this.allWheelsSupported(x, z, heading, g))) return false;
@@ -459,7 +462,7 @@ export class Vehicle {
 
   /** A recovery placement: only on loaded, dry ground, judged at the candidate's own reference height. */
   private tryDryPlace(x: number, z: number, heading: number, referenceY?: number): boolean {
-    if (!safePlacement(x, z, heading, this.bounds)) return false;
+    if (!safePlacement(x, z, heading, this.bounds, this.boundsExtension)) return false;
     if (!this.terrain.surfaceAt(x, z, referenceY)) return false;
     const land = this.terrain.heightAt(x, z), g = land === null ? null : this.groundAt(x, z, referenceY ?? land);
     if (!this.isDryPose(x, z, g)) return false;
@@ -494,8 +497,9 @@ export class Vehicle {
       if (this.tryDryPlace(this.#safeNow.x, this.#safeNow.z, this.inward(this.#safeNow.x, this.#safeNow.z, this.#safeNow.heading), this.#safeNow.y)) return;
     }
     if (this.bounds) {
-      const mx = safeClampMargin(this.bounds[0], this.bounds[2], 300), mz = safeClampMargin(this.bounds[1], this.bounds[3], 300);
-      const cx = THREE.MathUtils.clamp(this.x, this.bounds[0] + mx, this.bounds[2] - mx), cz = THREE.MathUtils.clamp(this.z, this.bounds[1] + mz, this.bounds[3] - mz);
+      const b = this.boundsExtension ? nearestBounds(this.x, this.z, this.bounds, this.boundsExtension) : this.bounds;
+      const mx = safeClampMargin(b[0], b[2], 300), mz = safeClampMargin(b[1], b[3], 300);
+      const cx = THREE.MathUtils.clamp(this.x, b[0] + mx, b[2] - mx), cz = THREE.MathUtils.clamp(this.z, b[1] + mz, b[3] - mz);
       for (const radius of [2000, 8000]) {
         const near = this.roads.nearest(cx, cz, radius, (r) => r.kind <= 3 && !r.bridge);
         if (near && this.tryDryPlace(near.x, near.z, this.inward(near.x, near.z, near.heading), this.fallbackReference(near))) return;
@@ -517,7 +521,8 @@ export class Vehicle {
   private clampBounds(): void {
     this.atEdge = false;
     if (!this.bounds) return;
-    const [x0, z0, x1, z1] = this.bounds;
+    const [x0, z0, x1, z1] = this.boundsExtension
+      ? nearestBounds(this.x, this.z, this.bounds, this.boundsExtension) : this.bounds;
     let clamped = false;
     if (this.x < x0) { this.x = x0; clamped = true; this.atEdge = this.vx < 0; this.vx = Math.max(this.vx, 0); }
     if (this.x > x1) { this.x = x1; clamped = true; this.atEdge = this.atEdge || this.vx > 0; this.vx = Math.min(this.vx, 0); }
@@ -535,6 +540,7 @@ export class Vehicle {
 
   private inside(x: number, z: number, margin: number): boolean {
     const b = this.bounds;
+    if (this.boundsExtension) return insidePlayable(x, z, b, this.boundsExtension, margin);
     return !b || (x > b[0] + margin && x < b[2] - margin && z > b[1] + margin && z < b[3] - margin);
   }
 
