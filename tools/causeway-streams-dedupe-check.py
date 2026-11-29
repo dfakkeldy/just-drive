@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -137,9 +138,19 @@ def check_pipeline_dedupe():
         link_dir = tmp / 'wt-data'
         link_dir.symlink_to(real_dir)
         refused('Refusing to write through symlink', s31._assert_no_symlink_write, link_dir / 'streams.json')
+        refused('parent-directory component', s31._assert_no_symlink_write, f'{link_dir}/../real-baked/streams.json')
         s31._assert_no_symlink_write(real_dir / 'streams.json')
+        # Atomic replacement never truncates a hard-linked input file in the read-only pack.
+        src_streams = real_dir / 'streams.json'
+        src_streams.write_text('ORIGINAL_INODE')
         trial_out = tmp / 'trial-out'
         trial_out.mkdir()
+        hl_target = trial_out / 'streams.json'
+        hl_target.hardlink_to(src_streams)
+        s31._atomic_write_text(hl_target, 'REPLACED_TRIAL')
+        assert src_streams.read_text() == 'ORIGINAL_INODE', 'atomic write must not truncate hard-linked source'
+        assert hl_target.read_text() == 'REPLACED_TRIAL'
+        hl_target.unlink()
         (trial_out / 'streams.json').symlink_to(real_dir / 'streams.json')
         refused('Refusing to write through symlink', s31._validate_output_paths, trial_out, real_dir, is_trial=True)
         (trial_out / 'streams.json').unlink()
@@ -148,6 +159,22 @@ def check_pipeline_dedupe():
         protected_baked.mkdir(parents=True)
         refused('outside data/baked and data/site', s31._validate_output_paths, protected_baked, real_dir, is_trial=True)
         s31._validate_output_paths(trial_out, real_dir, is_trial=True)
+
+        # tools/bake.sh must preserve READY during read-only stream trials (--baked / --out).
+        bake_probe = tmp / 'bake-probe'
+        (bake_probe / 'tools').mkdir(parents=True)
+        (bake_probe / 'tools/bake.sh').write_bytes((ROOT / 'tools/bake.sh').read_bytes())
+        (bake_probe / 'pipeline').symlink_to(ROOT / 'pipeline')
+        probe_pack = bake_probe / 'data/baked/areas/cansocauseway'
+        probe_pack.mkdir(parents=True)
+        ready_marker = probe_pack / 'READY'
+        ready_marker.write_text('ok\n')
+        subprocess.run(
+            ['bash', str(bake_probe / 'tools/bake.sh'), '31_bake_streams.py', '--baked', str(probe_pack), '--out', str(bake_probe / 'trial')],
+            env={**__import__('os').environ, 'AREA': 'cansocauseway', 'BAKE_IN': 'local'},
+            capture_output=True, text=True,
+        )
+        assert ready_marker.is_file(), 'tools/bake.sh must not delete READY during stream trials'
 
         # CANSOCAUSEWAY configures westbay and pointtupper supplemental vector folders and fails if any is missing.
         assert s31.AREAS['cansocauseway'].extra_stream_vectors == ('westbay', 'pointtupper')

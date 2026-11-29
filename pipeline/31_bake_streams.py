@@ -26,6 +26,7 @@ import json
 import math
 import os
 import sys
+import tempfile
 
 try:
     import numpy as np
@@ -103,15 +104,39 @@ def to_utm():
 
 
 def _assert_no_symlink_write(path):
-    """Refuse to write through a symlinked directory (for example a worktree's data -> main/data link)."""
-    abs_path = os.path.abspath(os.fspath(path))
+    """Refuse '..' traversal or writing through any symlinked path component."""
+    raw = os.fspath(path)
+    raw_parts = raw.split(os.path.sep)
+    if '..' in raw_parts:
+        raise ValueError(f'Refusing parent-directory component in output path: {raw}')
+    if os.path.isabs(raw):
+        parts = [p for p in raw_parts if p and p != '.']
+    else:
+        cwd = os.getcwd()
+        parts = [p for p in cwd.split(os.path.sep) if p] + [p for p in raw_parts if p and p != '.']
     cur = os.path.sep
-    for part in abs_path.split(os.path.sep):
-        if not part:
-            continue
+    for part in parts:
         cur = os.path.join(cur, part)
         if os.path.islink(cur) and not (sys.platform == 'darwin' and cur in _DARWIN_SYSTEM_SYMLINKS):
             raise ValueError(f'Refusing to write through symlink: {cur}')
+
+
+def _atomic_write_text(path, text):
+    """Write via a sibling temporary file and os.replace so hard-linked inputs are never truncated."""
+    _assert_no_symlink_write(path)
+    parent = os.path.dirname(os.path.abspath(os.fspath(path)))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f'.{os.path.basename(path)}.tmp-', dir=parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
 
 
 def _geom_key(pts):
@@ -706,16 +731,15 @@ def main():
         'halfWidths': dict(collections.Counter(s['half'] for s in streams).most_common(8)),
     }
     os.makedirs(out_dir, exist_ok=True)
-    with open(f'{out_dir}/streams.json', 'w') as f:
-        json.dump({'crs': 'EPSG:2961', 'streams': streams, 'culverts': culverts}, f, separators=(',', ':'))
+    streams_path = os.path.join(out_dir, 'streams.json')
+    _atomic_write_text(streams_path, json.dumps({'crs': 'EPSG:2961', 'streams': streams, 'culverts': culverts}, separators=(',', ':')))
     print(json.dumps(report, indent=2))
-    print(f'streams.json: {os.path.getsize(f"{out_dir}/streams.json"):,} bytes')
+    print(f'streams.json: {os.path.getsize(streams_path):,} bytes')
     if not args.out:
         manifest['streams'] = {'file': 'streams.json', 'count': len(streams), 'culverts': len(culverts), 'km': round(km, 1)}
-        with open(f'{OUT}/manifest.json', 'w') as f:
-            json.dump(manifest, f)
+        _atomic_write_text(f'{OUT}/manifest.json', json.dumps(manifest))
         os.makedirs(OVERVIEW, exist_ok=True)
-        json.dump(report, open(f'{OVERVIEW}/streams-report.json', 'w'), indent=2)
+        _atomic_write_text(f'{OVERVIEW}/streams-report.json', json.dumps(report, indent=2))
 
 
 if __name__ == '__main__':
