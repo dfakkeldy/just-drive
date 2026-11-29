@@ -6728,6 +6728,7 @@
       "wall": "#d8d6ce",
       "roof": "#4c4844",
       "trim": "#524a44",
+      "door": "#696d6d",
       "roofMaterial": "metal"
     },
     "137": {
@@ -6786,6 +6787,7 @@
       "wall": "#e4e4de",
       "roof": "#464a4f",
       "trim": "#f0efe9",
+      "door": "#787a76",
       "roofMaterial": "shingle"
     },
     "1339": {
@@ -6811,6 +6813,7 @@
       "wall": "#9ab0c0",
       "roof": "#43474c",
       "trim": "#f0efe9",
+      "door": "#ecebe6",
       "roofMaterial": "shingle"
     },
     "1498": {
@@ -6836,6 +6839,7 @@
       "wall": "#a4b0a7",
       "roof": "#4f555a",
       "trim": "#e8e8e2",
+      "door": "#dce0dc",
       "roofMaterial": "metal"
     },
     "1610": {
@@ -6860,6 +6864,7 @@
       "wall": "#b8bec2",
       "roof": "#4e5257",
       "trim": "#f0efe9",
+      "door": "#a6a6a1",
       "roofMaterial": "shingle"
     },
     "1656": {
@@ -6886,6 +6891,7 @@
       "wall": "#e2e2dc",
       "roof": "#4a443e",
       "trim": "#4e4842",
+      "door": "#e6e6e0",
       "roofMaterial": "metal"
     }
   }
