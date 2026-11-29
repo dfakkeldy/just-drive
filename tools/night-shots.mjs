@@ -147,7 +147,7 @@ try {
         glows:n.lamps.filter(l=>l.glowY!==null).length,programs:mmm.renderer.info.programs.length}})()`);
     if (state) Object.assign(state, frame);
     assert.ok(state, `${scene.id}: the night look is built`);
-    assert.equal(state.hook, true, `${scene.id} ${size.id}: the night render hook is installed`);
+    assert.equal(state.hook, true, `${scene.id} ${size.id}: a non-far-curve scene render hook is installed`);
     assert.deepEqual(state.broken, [], `${scene.id}: every shader program compiles`);
     assert.equal(state.beams, size.beams, `${scene.id} ${size.id}: head lamp beams`);
     assert.equal(state.lampsOn, size.beams, `${scene.id} ${size.id}: the land knows the beams`);
