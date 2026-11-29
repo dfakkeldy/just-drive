@@ -1265,9 +1265,12 @@ async function testAllAreasRealLand(replacements = {}) {
     const binPath = resolve(dataRoot, 'data/baked', areaBase(area), asset.file);
     assert.ok(existsSync(binPath), `${area}: ${binPath} exists`);
     const rawBytes = readFileSync(binPath);
-    const expected = asset.alt?.find(a => a.bytes === rawBytes.length) ?? asset;
+    const rawSha = sha(rawBytes);
+    const candidates = [asset, ...(asset.alt ?? [])];
+    const expected = candidates.find(a => a.bytes === rawBytes.length && a.sha256 === rawSha)
+      ?? candidates.find(a => a.bytes === rawBytes.length) ?? asset;
     assert.equal(rawBytes.length, expected.bytes, `${area}: installed byte length matches descriptor`);
-    assert.equal(sha(rawBytes), expected.sha256, `${area}: installed SHA-256 matches descriptor`);
+    assert.equal(rawSha, expected.sha256, `${area}: installed SHA-256 matches descriptor`);
     const baked = mod.decodeBridgeDecks(rawBytes, area);
     assert.equal(baked.exag, mod.BAKED_BRIDGE_EXAG);
     assert.equal(baked.seaLevel, mod.BAKED_BRIDGE_SEA_LEVEL);

@@ -316,12 +316,15 @@ export async function loadBridgeDecks(
       const res = controller ? await fetch(url, { signal: controller.signal }) : await fetch(url);
       if (!res.ok) throw new Error(`${res.status} ${url}`);
       const blob = await res.blob();
-      const matchedAlt = asset.alt?.find(a => a.bytes === blob.size);
-      if (matchedAlt) asset = { ...asset, ...matchedAlt };
+      const candidates = [asset, ...(asset.alt ?? [])];
+      const bySize = candidates.filter(c => c.bytes === blob.size);
+      if (bySize.length > 0) asset = { ...asset, ...bySize[0] };
       if (blob.size !== asset.bytes) throw new Error('Bridge deck asset length mismatch');
       const bytes = await blob.arrayBuffer();
       const digest = await crypto.subtle.digest('SHA-256', bytes);
       const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+      const matched = bySize.find(c => c.sha256 === hash);
+      if (matched) asset = { ...asset, ...matched };
       if (hash !== asset.sha256) throw new Error('Bridge deck asset hash mismatch');
       const decoded = decodeBridgeDecks(new Uint8Array(bytes), area);
       if (decoded.exag !== exag || decoded.seaLevel !== seaLevel) throw new Error('Bridge deck scale mismatch');

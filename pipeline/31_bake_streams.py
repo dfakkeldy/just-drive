@@ -22,18 +22,27 @@ No network access. Needs GDAL (for coordinates) and numpy. Run in the GDAL conta
 import argparse
 import collections
 import heapq
-import importlib.util
 import json
 import math
 import os
+import sys
 
-import numpy as np
-from osgeo import gdal, osr
+try:
+    import numpy as np
+except ImportError:
+    np = None
+try:
+    from osgeo import gdal, osr
+except ImportError:  # Allow importing pure dedupe/geometry helpers in GDAL-free CI tests.
+    gdal = osr = None
 
-spec = importlib.util.spec_from_file_location('terrain', os.path.join(os.path.dirname(os.path.abspath(__file__)), '21_bake_terrain.py'))
-terrain = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(terrain)
-OUT, RAW = terrain.OUT, terrain.RAW
+_PIPE_DIR = os.path.dirname(os.path.abspath(__file__))
+if _PIPE_DIR not in sys.path:
+    sys.path.insert(0, _PIPE_DIR)
+from areas import current as _current_area  # noqa: E402
+
+AREA = _current_area()
+OUT, RAW, OVERVIEW = str(AREA.output), str(AREA.raw), str(AREA.overview)
 
 BAND = 16.0          # metres to each side of the mapped line that the traced brook may use
 HOLLOW_RADIUS = 6    # metres: a cell is in a hollow when it is lower than the mean ground this near
@@ -45,7 +54,8 @@ TILE = 256           # metres and samples: a level 8 tile is 256 m with 257 samp
 class Ground:
     """The 1 m ground from the level 8 tiles, as windows cut on demand."""
 
-    def __init__(self, manifest):
+    def __init__(self, manifest, baked_dir=OUT):
+        self.baked_dir = baked_dir
         self.x0, self.y1 = manifest['origin']
         self.scale, self.offset = manifest['height']['scale'], manifest['height']['offset']
         self.have = set(manifest['levels']['8'])
@@ -56,7 +66,7 @@ class Ground:
         if key not in self.have:
             return None
         if key not in self.cache:
-            a = gdal.Open(f'{OUT}/8/{key}.png').ReadAsArray().astype(np.float32)   # bands R, G, B
+            a = gdal.Open(f'{self.baked_dir}/8/{key}.png').ReadAsArray().astype(np.float32)   # bands R, G, B
             self.cache[key] = (a[0] * 256 + a[1]) * self.scale + self.offset
             if len(self.cache) > 400:
                 self.cache.popitem(last=False)
@@ -91,18 +101,73 @@ def to_utm():
     return osr.CoordinateTransformation(src, dst)
 
 
-def read_lines(path, codes, tr):
+def _geom_key(pts):
+    """Canonical direction-independent polyline key quantized to 0.1 m."""
+    q = tuple((round(e, 1), round(n, 1)) for e, n in pts)
+    r = q[::-1]
+    return q if q <= r else r
+
+
+def _feature_in_box(geom, box):
+    parts = [geom['coordinates']] if geom['type'] == 'LineString' else geom['coordinates'] if geom['type'] == 'MultiLineString' else []
+    lon0, lat0, lon1, lat1 = box
+    return any(lon0 <= c[0] <= lon1 and lat0 <= c[1] <= lat1 for part in parts for c in part)
+
+
+def read_lines(paths, codes, tr, *, extra_box=None, stats=None):
+    """Read line features from one path or a sequence of paths, deduping by OBJECTID and canonical geometry."""
+    if isinstance(paths, (str, os.PathLike)):
+        paths = [paths]
     out = []
-    for f in json.load(open(path))['features']:
-        g, p = f.get('geometry'), f['properties']
-        if not g or p.get('FEAT_CODE') not in codes:
-            continue
-        parts = [g['coordinates']] if g['type'] == 'LineString' else g['coordinates'] if g['type'] == 'MultiLineString' else []
-        for part in parts:
-            pts = [tr.TransformPoint(c[0], c[1])[:2] for c in part]
-            if len(pts) > 1:
+    seen_oids = set()
+    seen_geoms = set()
+    for idx, path in enumerate(paths):
+        with open(path) as handle:
+            features = json.load(handle)['features']
+        for f in features:
+            g, p = f.get('geometry'), f['properties']
+            if not g or p.get('FEAT_CODE') not in codes:
+                continue
+            if extra_box is not None and idx > 0 and not _feature_in_box(g, extra_box):
+                continue
+            oid = p.get('OBJECTID')
+            if oid is not None:
+                if oid in seen_oids:
+                    if stats is not None:
+                        stats['duplicate source features (OBJECTID)'] += 1
+                    continue
+                seen_oids.add(oid)
+            parts = [g['coordinates']] if g['type'] == 'LineString' else g['coordinates'] if g['type'] == 'MultiLineString' else []
+            for part in parts:
+                pts = [tr.TransformPoint(c[0], c[1])[:2] for c in part]
+                if len(pts) <= 1:
+                    continue
+                gkey = _geom_key(pts)
+                if gkey in seen_geoms:
+                    if stats is not None:
+                        stats['duplicate source features (geometry)'] += 1
+                    continue
+                seen_geoms.add(gkey)
                 out.append({'code': p['FEAT_CODE'], 'name': (p.get('RIVNAME_1') or '').strip(), 'pts': pts})
     return out
+
+
+def _is_duplicate_culvert(candidate, existing, *, tol=3.0):
+    """True when candidate matches an existing culvert on the same road (same endpoints or midpoint within tol m)."""
+    rid = candidate['road']
+    a0, b0 = tuple(candidate['a']), tuple(candidate['b'])
+    ek = (min(a0, b0), max(a0, b0))
+    mx, my = (a0[0] + b0[0]) / 2, (a0[1] + b0[1]) / 2
+    for prev in existing:
+        if prev['road'] != rid:
+            continue
+        pa, pb = tuple(prev['a']), tuple(prev['b'])
+        if (min(pa, pb), max(pa, pb)) == ek:
+            return True
+        pmx, pmy = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
+        if math.hypot(mx - pmx, my - pmy) <= tol:
+            return True
+    return False
 
 
 def length(pts):
@@ -229,7 +294,7 @@ def smooth(pts, passes=2):
     return pts
 
 
-def upstream_lengths(lines):
+def upstream_lengths(lines, *, wide_dtm=None):
     """Kilometres of mapped brook that drain through each line: its own length plus every line joined to its upper end.
 
     Lines that share an end point form the network. The map does not say which way a line flows, so the upper end is
@@ -237,7 +302,10 @@ def upstream_lengths(lines):
     at zero, which suits a measure whose only job is to choose a width.
     """
     key = lambda p: (round(p[0] / 3), round(p[1] / 3))
-    wide = gdal.Open(str(terrain.AREA.bake_wide("dtm")))
+    wide_path = str(wide_dtm or AREA.bake_wide("dtm"))
+    wide = gdal.Open(wide_path)
+    if wide is None:
+        raise RuntimeError(f'Cannot open wide DTM: {wide_path}')
     gt = wide.GetGeoTransform()
     dtm = wide.GetRasterBand(1).ReadAsArray()
     high = lambda p: float(dtm[min(max(int((p[1] - gt[3]) / gt[5]), 0), dtm.shape[0] - 1), min(max(int((p[0] - gt[0]) / gt[1]), 0), dtm.shape[1] - 1)])
@@ -274,16 +342,27 @@ def half_width(km, kind):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out'); ap.add_argument('--only', type=int, default=0)
+    ap.add_argument('--baked', help='Read manifest.json, roads.json, and 8/*.png from DIR instead of the area output')
+    ap.add_argument('--extra-vectors', action='append', default=[],
+                    help='Additional vectors/ folders merged into the area inputs (filtered to fetch_box and deduplicated)')
+    ap.add_argument('--wide-dtm', help='Override 16 m wide DTM raster/VRT path for upstream flow direction')
     args = ap.parse_args()
     if args.only and not args.out:
         ap.error('--only is a trial: give --out DIR too, so the real streams.json is not replaced by a part of it')
-    manifest = json.load(open(f'{OUT}/manifest.json'))
-    ground = Ground(manifest)
+    baked_dir = args.baked or OUT
+    manifest = json.load(open(f'{baked_dir}/manifest.json'))
+    ground = Ground(manifest, baked_dir=baked_dir)
     tr = to_utm()
-    brooks = read_lines(f'{RAW}/vectors/BASE_NSTDB_10k_Water_WM84__04_wet_features.geojson', set(BROOK), tr)
-    mapped_culverts = [c['pts'] for c in read_lines(f'{RAW}/vectors/BASE_NSTDB_10k_Roads_WM84__10_non_vehicle_features.geojson', {'RRCL50'}, tr)]
-    roads = json.load(open(f'{OUT}/roads.json'))['roads']
-    sizes = upstream_lengths(brooks)
+    stats = collections.Counter()
+    vector_dirs = [f'{RAW}/vectors', *args.extra_vectors]
+    extra_box = AREA.fetch_box if args.extra_vectors else None
+    brooks = read_lines([f'{d}/BASE_NSTDB_10k_Water_WM84__04_wet_features.geojson' for d in vector_dirs],
+                        set(BROOK), tr, extra_box=extra_box, stats=stats)
+    mapped_culverts = [c['pts'] for c in read_lines(
+        [f'{d}/BASE_NSTDB_10k_Roads_WM84__10_non_vehicle_features.geojson' for d in vector_dirs],
+        {'RRCL50'}, tr, extra_box=extra_box, stats=stats)]
+    roads = json.load(open(f'{baked_dir}/roads.json'))['roads']
+    sizes = upstream_lengths(brooks, wide_dtm=args.wide_dtm)
 
     # Road segments in a grid of 64 m cells, to find the ones near a window fast.
     grid = collections.defaultdict(list)
@@ -303,8 +382,8 @@ def main():
                     culvert_grid[(gx, gy)].append((a[0], a[1], b[0], b[1]))
 
     streams, culverts = [], []
+    seen_stream_geoms = {}   # canonical pts tuple -> emitted stream id
     nodes = {}   # mapped end point (whole metres) -> where that end really is, shared by the brooks that meet there
-    stats = collections.Counter()
     before, after = [], []
     todo = brooks[:args.only] if args.only else brooks
     for n, line in enumerate(todo):
@@ -443,15 +522,26 @@ def main():
             for piece, pipe in pieces:
                 sid = -1
                 if len(piece) >= 2:
-                    sid = len(streams)
                     piece = simplify(smooth(piece), 0.35) if len(piece) > 2 else piece
-                    streams.append({'id': sid, 'name': line['name'], 'half': hw, 'pts': [[round(e, 1), round(nn, 1)] for e, nn in piece]})
+                    out_pts = [[round(e, 1), round(nn, 1)] for e, nn in piece]
+                    skey = _geom_key(out_pts)
+                    if skey in seen_stream_geoms:
+                        sid = seen_stream_geoms[skey]
+                        stats['duplicate streams dropped'] += 1
+                    else:
+                        sid = len(streams)
+                        seen_stream_geoms[skey] = sid
+                        streams.append({'id': sid, 'name': line['name'], 'half': hw, 'pts': out_pts})
                 if pipe:
                     m0, m1, rid, piped = pipe
                     # `stream` is the open brook that runs into the pipe (-1 when the pipe starts at the very end of a run).
-                    culverts.append({'stream': sid, 'road': rid, 'a': [round(m0[0], 1), round(m0[1], 1)], 'b': [round(m1[0], 1), round(m1[1], 1)],
-                                     'dia': 0.6 if hw < 0.5 else 0.9 if hw < 0.9 else 1.2 if hw < 1.4 else 1.8, 'mapped': piped})
-                    stats['culverts at a mapped culvert line' if piped else 'culverts where a brook meets a road'] += 1
+                    cand = {'stream': sid, 'road': rid, 'a': [round(m0[0], 1), round(m0[1], 1)], 'b': [round(m1[0], 1), round(m1[1], 1)],
+                            'dia': 0.6 if hw < 0.5 else 0.9 if hw < 0.9 else 1.2 if hw < 1.4 else 1.8, 'mapped': piped}
+                    if _is_duplicate_culvert(cand, culverts):
+                        stats['duplicate culverts dropped'] += 1
+                    else:
+                        culverts.append(cand)
+                        stats['culverts at a mapped culvert line' if piped else 'culverts where a brook meets a road'] += 1
             stats['runs traced'] += 1
         if n % 100 == 0:
             print(f'Brook {n + 1}/{len(todo)}: {len(streams)} runs, {sum(length(s["pts"]) for s in streams) / 1000:.1f} km, {len(culverts)} culverts', flush=True)
@@ -466,7 +556,7 @@ def main():
             'tracedMedian': round(float(np.median(after)), 2) if after else None, 'traced90': round(float(np.percentile(after, 90)), 2) if after else None},
         'halfWidths': dict(collections.Counter(s['half'] for s in streams).most_common(8)),
     }
-    out_dir = args.out or OUT
+    out_dir = args.out or baked_dir
     os.makedirs(out_dir, exist_ok=True)
     with open(f'{out_dir}/streams.json', 'w') as f:
         json.dump({'crs': 'EPSG:2961', 'streams': streams, 'culverts': culverts}, f, separators=(',', ':'))
@@ -474,10 +564,11 @@ def main():
     print(f'streams.json: {os.path.getsize(f"{out_dir}/streams.json"):,} bytes')
     if not args.out:
         manifest['streams'] = {'file': 'streams.json', 'count': len(streams), 'culverts': len(culverts), 'km': round(km, 1)}
-        with open(f'{OUT}/manifest.json', 'w') as f:
+        with open(f'{baked_dir}/manifest.json', 'w') as f:
             json.dump(manifest, f)
-        os.makedirs(terrain.OVERVIEW, exist_ok=True)
-        json.dump(report, open(f'{terrain.OVERVIEW}/streams-report.json', 'w'), indent=2)
+        if not args.baked:
+            os.makedirs(OVERVIEW, exist_ok=True)
+            json.dump(report, open(f'{OVERVIEW}/streams-report.json', 'w'), indent=2)
 
 
 if __name__ == '__main__':

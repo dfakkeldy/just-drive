@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "area": "cansocauseway",
+  "pack": "areas/cansocauseway",
+  "beforeMid": [
+    616076.0,
+    5054180.0,
+    628364.0,
+    5072612.0
+  ],
+  "afterMid": [
+    616076.0,
+    5054180.0,
+    628364.0,
+    5072612.0
+  ],
+  "manifestKeys": [
+    "streams"
+  ],
+  "beforeManifest": {
+    "streams": {
+      "file": "streams.json",
+      "count": 318,
+      "culverts": 117,
+      "km": 92.3
+    }
+  },
+  "afterManifest": {
+    "streams": {
+      "file": "streams.json",
+      "count": 248,
+      "culverts": 95,
+      "km": 66.4
+    }
+  },
+  "counts": {
+    "replaced": 2,
+    "added": 0,
+    "removed": 0,
+    "totalFiles": 2,
+    "totalBytes": 328596
+  },
+  "files": [
+    {
+      "file": "areas/cansocauseway/bridge-decks.bin",
+      "before": "cb797f462c5b6cfff300dda610c1e536027ff10ece3c095cee7de42979c167cb",
+      "sha256": "9dd2fb28feb49c9581afb6c748e124d13ec5f0e1b1484fbcbc03e6c8f6b3cc55",
+      "bytes": 101176
+    },
+    {
+      "file": "areas/cansocauseway/streams.json",
+      "before": "375f8a1c28c52cdd2728332107e28f45f8790cc930b1f68c7e691923b82fed15",
+      "sha256": "456280748dddb6c740ec4e8f38e054075d26bd5b55713082c16189ec7e82cd4e",
+      "bytes": 227420
+    }
+  ]
+}
