@@ -41,7 +41,7 @@ def refused(words: str, fn, *args, **kwargs):
 
 
 def check_pipeline_dedupe():
-    """Verify pipeline/31_bake_streams.py dedupes source OBJECTIDs, re-indexed/reversed geometries, and pipes."""
+    """Verify pipeline/31_bake_streams.py dedupes OBJECTIDs, geometries, channels, pipes, and guards writes."""
     class IdentityTransform:
         def TransformPoint(self, x, y):
             return (x, y, 0.0)
@@ -82,6 +82,52 @@ def check_pipeline_dedupe():
         assert stats['duplicate source features (OBJECTID)'] == 1
         assert stats['duplicate source features (geometry)'] == 1
 
+        # Conflicting OBJECTID with different geometry across snapshots must fail loudly instead of dropping silently.
+        f_conflict = tmp / 'conflict.geojson'
+        feat_conflict = {
+            'type': 'Feature',
+            'properties': {'OBJECTID': 101, 'FEAT_CODE': 'WARV50', 'RIVNAME_1': 'Other Brook'},
+            'geometry': {'type': 'LineString', 'coordinates': [[627000.0, 5066000.0], [627500.0, 5066000.0]]},
+        }
+        f_conflict.write_text(json.dumps({'type': 'FeatureCollection', 'features': [feat_conflict]}))
+        refused('Conflicting OBJECTID 101', s31.read_lines, [f1, f_conflict], set(s31.BROOK), IdentityTransform())
+
+        # Supplemental line whose endpoints both lie outside fetch_box while its segment crosses the box is kept.
+        f_cross = tmp / 'cross.geojson'
+        box = (-61.50, 45.65, -61.34, 45.80)
+        feat_cross = {
+            'type': 'Feature',
+            'properties': {'OBJECTID': 303, 'FEAT_CODE': 'WARV50', 'RIVNAME_1': 'Cross Brook'},
+            'geometry': {'type': 'LineString', 'coordinates': [[-61.60, 45.70], [-61.20, 45.70]]},
+        }
+        feat_miss = {
+            'type': 'Feature',
+            'properties': {'OBJECTID': 304, 'FEAT_CODE': 'WARV50', 'RIVNAME_1': 'Far Brook'},
+            'geometry': {'type': 'LineString', 'coordinates': [[-61.60, 45.90], [-61.20, 45.90]]},
+        }
+        f_cross.write_text(json.dumps({'type': 'FeatureCollection', 'features': [feat_cross, feat_miss]}))
+        crossed = s31.read_lines([f1, f_cross], set(s31.BROOK), IdentityTransform(), extra_box=box)
+        assert [x['name'] for x in crossed] == ['Lamey Brook', 'Cross Brook']
+
+        # Same-channel stream dedupe: drops slight interior vertex drift (like 20/287), keeps distinct braided channel.
+        existing = [{'id': 0, 'pts': [[626061, 5058727], [626060.5, 5058745], [626060, 5058764]]}]
+        seen_geoms = {s31._geom_key(existing[0]['pts']): 0}
+        near_same = [[626061, 5058727], [626061.2, 5058740], [626060.8, 5058752], [626060, 5058764]]
+        split_braid = [[626061, 5058727], [626075.0, 5058745], [626060, 5058764]]
+        assert s31._find_duplicate_stream(near_same, existing, seen_geoms) == 0
+        assert s31._find_duplicate_stream(split_braid, existing, seen_geoms) is None
+
+        # Symlink write guard refuses writes through a symlinked directory (worktree data -> main/data).
+        real_dir = tmp / 'real-baked'
+        real_dir.mkdir()
+        link_dir = tmp / 'wt-data'
+        link_dir.symlink_to(real_dir)
+        refused('Refusing to write through symlink', s31._assert_no_symlink_write, link_dir / 'streams.json')
+        s31._assert_no_symlink_write(real_dir / 'streams.json')
+
+        # CANSOCAUSEWAY configures westbay and pointtupper supplemental vector folders for normal bakes.
+        assert s31.AREAS['cansocauseway'].extra_stream_vectors == ('westbay', 'pointtupper')
+
         # Culvert dedupe: exact, reversed, and shifted (< 3 m) duplicates on same road dropped; distinct roads/positions kept.
         base = [{'stream': 0, 'road': 40, 'a': [627933, 5064341], 'b': [627993, 5064319], 'dia': 1.8, 'mapped': True}]
         assert s31._is_duplicate_culvert({'road': 40, 'a': [627933, 5064341], 'b': [627993, 5064319]}, base)
@@ -89,7 +135,7 @@ def check_pipeline_dedupe():
         assert s31._is_duplicate_culvert({'road': 40, 'a': [627934, 5064341], 'b': [627993, 5064319]}, base)
         assert not s31._is_duplicate_culvert({'road': 80, 'a': [627933, 5064341], 'b': [627993, 5064319]}, base)
         assert not s31._is_duplicate_culvert({'road': 40, 'a': [627900, 5064341], 'b': [627960, 5064319]}, base)
-    print('PASS pipeline/31_bake_streams.py source OBJECTID, reversed-geometry, and culvert deduplication')
+    print('PASS pipeline/31_bake_streams.py source OBJECTID, conflict, box crossing, channel, symlink, and culvert guards')
 
 
 def check_delta_lifecycle():
@@ -139,6 +185,16 @@ def check_delta_lifecycle():
         refused('outside owned keys', patch.make, baked, bad_after, tmp / 'bad-out', verify=False)
 
         assert patch.land_state(baked, receipt) == ('before', [])
+        # Wrong land bounds (old pre-#226 east edge 626316) must be refused on land_state, install, and rollback.
+        wrong_mid = tmp / 'wrong-mid-baked'
+        shutil.copytree(baked, wrong_mid)
+        wm = json.loads((wrong_mid / patch.PACK / 'manifest.json').read_text())
+        wm['mid'] = [616076, 5054180, 626316, 5072612]
+        (wrong_mid / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(wm))
+        assert patch.land_state(wrong_mid, receipt)[0] == 'mixed'
+        refused('manifest.json[mid]', patch.install, delta, wrong_mid, receipt_path=rec_file)
+        refused('manifest.json[mid]', patch.rollback, delta, wrong_mid, receipt_path=rec_file)
+
         assert patch.install(delta, baked, receipt_path=rec_file) == 'installed'
         assert patch.land_state(baked, receipt) == ('after', [])
         assert patch.install(delta, baked, receipt_path=rec_file) == 'already-installed'

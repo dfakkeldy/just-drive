@@ -174,6 +174,10 @@ def validate_receipt(receipt: dict):
         raise ValueError(f'Invalid receipt manifestKeys: {keys!r}')
     if not isinstance(receipt.get('beforeManifest'), dict) or not isinstance(receipt.get('afterManifest'), dict):
         raise ValueError('Receipt missing beforeManifest or afterManifest')
+    for mid_field in ('beforeMid', 'afterMid'):
+        mv = receipt.get(mid_field)
+        if not isinstance(mv, list) or len(mv) != 4 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in mv):
+            raise ValueError(f'Invalid receipt {mid_field}: {mv!r}')
     extra_keys = (set(receipt['beforeManifest']) | set(receipt['afterManifest'])) - set(keys)
     if extra_keys:
         raise ValueError(f'Manifest keys outside manifestKeys: {sorted(extra_keys)}')
@@ -375,6 +379,21 @@ def _manifest_state(manifest: dict, receipt: dict) -> tuple[str, list[str]]:
     keys = receipt['manifestKeys']
     states = set()
     details = []
+    if 'mid' not in keys:
+        live_mid = manifest.get('mid')
+        b_mid = receipt.get('beforeMid')
+        a_mid = receipt.get('afterMid')
+        if b_mid == a_mid:
+            if live_mid != b_mid:
+                return 'mixed', [f'manifest.json[mid]: expected {b_mid}, got {live_mid}']
+        else:
+            if live_mid == b_mid:
+                states.add('before')
+            elif live_mid == a_mid:
+                states.add('after')
+            else:
+                states.add('unknown')
+                details.append(f'manifest.json[mid]: unknown value {live_mid}')
     for k in keys:
         has_k = k in manifest
         val = manifest.get(k)

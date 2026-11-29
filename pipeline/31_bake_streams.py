@@ -39,10 +39,11 @@ except ImportError:  # Allow importing pure dedupe/geometry helpers in GDAL-free
 _PIPE_DIR = os.path.dirname(os.path.abspath(__file__))
 if _PIPE_DIR not in sys.path:
     sys.path.insert(0, _PIPE_DIR)
-from areas import current as _current_area  # noqa: E402
+from areas import AREAS, current as _current_area  # noqa: E402
 
 AREA = _current_area()
 OUT, RAW, OVERVIEW = str(AREA.output), str(AREA.raw), str(AREA.overview)
+_DARWIN_SYSTEM_SYMLINKS = {'/tmp', '/var', '/etc'}
 
 BAND = 16.0          # metres to each side of the mapped line that the traced brook may use
 HOLLOW_RADIUS = 6    # metres: a cell is in a hollow when it is lower than the mean ground this near
@@ -101,6 +102,18 @@ def to_utm():
     return osr.CoordinateTransformation(src, dst)
 
 
+def _assert_no_symlink_write(path):
+    """Refuse to write through a symlinked directory (for example a worktree's data -> main/data link)."""
+    abs_path = os.path.abspath(os.fspath(path))
+    cur = os.path.sep
+    for part in abs_path.split(os.path.sep):
+        if not part:
+            continue
+        cur = os.path.join(cur, part)
+        if os.path.islink(cur) and not (sys.platform == 'darwin' and cur in _DARWIN_SYSTEM_SYMLINKS):
+            raise ValueError(f'Refusing to write through symlink: {cur}')
+
+
 def _geom_key(pts):
     """Canonical direction-independent polyline key quantized to 0.1 m."""
     q = tuple((round(e, 1), round(n, 1)) for e, n in pts)
@@ -108,10 +121,41 @@ def _geom_key(pts):
     return q if q <= r else r
 
 
+def _seg_intersects_box(x0, y0, x1, y1, lon0, lat0, lon1, lat1):
+    """True when segment (x0, y0)-(x1, y1) intersects closed box [lon0, lon1] x [lat0, lat1] (Liang-Barsky)."""
+    dx, dy = x1 - x0, y1 - y0
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x0 - lon0), (dx, lon1 - x0), (-dy, y0 - lat0), (dy, lat1 - y0)):
+        if p == 0.0:
+            if q < 0.0:
+                return False
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    return False
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    return False
+                if t < t1:
+                    t1 = t
+    return t0 <= t1
+
+
 def _feature_in_box(geom, box):
     parts = [geom['coordinates']] if geom['type'] == 'LineString' else geom['coordinates'] if geom['type'] == 'MultiLineString' else []
     lon0, lat0, lon1, lat1 = box
-    return any(lon0 <= c[0] <= lon1 and lat0 <= c[1] <= lat1 for part in parts for c in part)
+    for part in parts:
+        if len(part) == 1:
+            c = part[0]
+            if lon0 <= c[0] <= lon1 and lat0 <= c[1] <= lat1:
+                return True
+        for a, b in zip(part, part[1:]):
+            if _seg_intersects_box(a[0], a[1], b[0], b[1], lon0, lat0, lon1, lat1):
+                return True
+    return False
 
 
 def read_lines(paths, codes, tr, *, extra_box=None, stats=None):
@@ -119,7 +163,7 @@ def read_lines(paths, codes, tr, *, extra_box=None, stats=None):
     if isinstance(paths, (str, os.PathLike)):
         paths = [paths]
     out = []
-    seen_oids = set()
+    seen_oids = {}
     seen_geoms = set()
     for idx, path in enumerate(paths):
         with open(path) as handle:
@@ -130,18 +174,25 @@ def read_lines(paths, codes, tr, *, extra_box=None, stats=None):
                 continue
             if extra_box is not None and idx > 0 and not _feature_in_box(g, extra_box):
                 continue
+            parts = [g['coordinates']] if g['type'] == 'LineString' else g['coordinates'] if g['type'] == 'MultiLineString' else []
+            part_pts = []
+            for part in parts:
+                pts = [tr.TransformPoint(c[0], c[1])[:2] for c in part]
+                if len(pts) > 1:
+                    part_pts.append(pts)
+            if not part_pts:
+                continue
+            part_gkeys = tuple(sorted(_geom_key(pts) for pts in part_pts))
             oid = p.get('OBJECTID')
             if oid is not None:
                 if oid in seen_oids:
+                    if seen_oids[oid] != part_gkeys:
+                        raise ValueError(f'Conflicting OBJECTID {oid} across vector snapshots (different geometry); use one consistent snapshot')
                     if stats is not None:
                         stats['duplicate source features (OBJECTID)'] += 1
                     continue
-                seen_oids.add(oid)
-            parts = [g['coordinates']] if g['type'] == 'LineString' else g['coordinates'] if g['type'] == 'MultiLineString' else []
-            for part in parts:
-                pts = [tr.TransformPoint(c[0], c[1])[:2] for c in part]
-                if len(pts) <= 1:
-                    continue
+                seen_oids[oid] = part_gkeys
+            for pts in part_pts:
                 gkey = _geom_key(pts)
                 if gkey in seen_geoms:
                     if stats is not None:
@@ -150,6 +201,38 @@ def read_lines(paths, codes, tr, *, extra_box=None, stats=None):
                 seen_geoms.add(gkey)
                 out.append({'code': p['FEAT_CODE'], 'name': (p.get('RIVNAME_1') or '').strip(), 'pts': pts})
     return out
+
+
+def _point_to_polyline_dist(pt, poly):
+    px, py = pt
+    best = float('inf')
+    for a, b in zip(poly, poly[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ll = dx * dx + dy * dy
+        t = max(0.0, min(1.0, ((px - a[0]) * dx + (py - a[1]) * dy) / ll)) if ll > 0 else 0.0
+        d = math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy))
+        if d < best:
+            best = d
+    return best
+
+
+def _find_duplicate_stream(pts, existing_streams, seen_stream_geoms, *, end_tol=2.5, channel_tol=3.0):
+    """Return existing stream id if pts traces the same channel (exact or matching endpoints within channel_tol m)."""
+    skey = _geom_key(pts)
+    if skey in seen_stream_geoms:
+        return seen_stream_geoms[skey]
+    p0, p1 = pts[0], pts[-1]
+    for prev in existing_streams:
+        q = prev['pts']
+        same_ends = (math.dist(p0, q[0]) <= end_tol and math.dist(p1, q[-1]) <= end_tol) or (
+            math.dist(p0, q[-1]) <= end_tol and math.dist(p1, q[0]) <= end_tol)
+        if not same_ends:
+            continue
+        if all(_point_to_polyline_dist(pt, q) <= channel_tol for pt in pts) and all(
+            _point_to_polyline_dist(pt, pts) <= channel_tol for pt in q
+        ):
+            return prev['id']
+    return None
 
 
 def _is_duplicate_culvert(candidate, existing, *, tol=3.0):
@@ -339,23 +422,42 @@ def half_width(km, kind):
     return round(min(max(w, 0.45), 4.0) / 2, 2)
 
 
+def default_vector_dirs(area=AREA, extra_vectors=()):
+    """Return the area's primary vectors/ folder plus configured and CLI supplemental vectors/ folders."""
+    dirs = [f'{RAW}/vectors']
+    for area_id in area.extra_stream_vectors:
+        candidate = str(AREAS[area_id].raw / 'vectors')
+        if os.path.isdir(candidate) and candidate not in dirs:
+            dirs.append(candidate)
+    for d in extra_vectors:
+        if d not in dirs:
+            dirs.append(d)
+    return dirs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out'); ap.add_argument('--only', type=int, default=0)
-    ap.add_argument('--baked', help='Read manifest.json, roads.json, and 8/*.png from DIR instead of the area output')
+    ap.add_argument('--baked', help='Read manifest.json, roads.json, and 8/*.png from DIR (read-only; requires --out)')
     ap.add_argument('--extra-vectors', action='append', default=[],
                     help='Additional vectors/ folders merged into the area inputs (filtered to fetch_box and deduplicated)')
     ap.add_argument('--wide-dtm', help='Override 16 m wide DTM raster/VRT path for upstream flow direction')
     args = ap.parse_args()
     if args.only and not args.out:
         ap.error('--only is a trial: give --out DIR too, so the real streams.json is not replaced by a part of it')
+    if args.baked and not args.out:
+        ap.error('--baked is read-only: pass --out DIR so inputs are never overwritten')
+    out_dir = args.out or OUT
+    _assert_no_symlink_write(out_dir)
+    if not args.out:
+        _assert_no_symlink_write(f'{OUT}/manifest.json')
     baked_dir = args.baked or OUT
     manifest = json.load(open(f'{baked_dir}/manifest.json'))
     ground = Ground(manifest, baked_dir=baked_dir)
     tr = to_utm()
     stats = collections.Counter()
-    vector_dirs = [f'{RAW}/vectors', *args.extra_vectors]
-    extra_box = AREA.fetch_box if args.extra_vectors else None
+    vector_dirs = default_vector_dirs(AREA, args.extra_vectors)
+    extra_box = AREA.fetch_box if len(vector_dirs) > 1 else None
     brooks = read_lines([f'{d}/BASE_NSTDB_10k_Water_WM84__04_wet_features.geojson' for d in vector_dirs],
                         set(BROOK), tr, extra_box=extra_box, stats=stats)
     mapped_culverts = [c['pts'] for c in read_lines(
@@ -524,13 +626,13 @@ def main():
                 if len(piece) >= 2:
                     piece = simplify(smooth(piece), 0.35) if len(piece) > 2 else piece
                     out_pts = [[round(e, 1), round(nn, 1)] for e, nn in piece]
-                    skey = _geom_key(out_pts)
-                    if skey in seen_stream_geoms:
-                        sid = seen_stream_geoms[skey]
+                    dup_sid = _find_duplicate_stream(out_pts, streams, seen_stream_geoms)
+                    if dup_sid is not None:
+                        sid = dup_sid
                         stats['duplicate streams dropped'] += 1
                     else:
                         sid = len(streams)
-                        seen_stream_geoms[skey] = sid
+                        seen_stream_geoms[_geom_key(out_pts)] = sid
                         streams.append({'id': sid, 'name': line['name'], 'half': hw, 'pts': out_pts})
                 if pipe:
                     m0, m1, rid, piped = pipe
@@ -556,7 +658,6 @@ def main():
             'tracedMedian': round(float(np.median(after)), 2) if after else None, 'traced90': round(float(np.percentile(after, 90)), 2) if after else None},
         'halfWidths': dict(collections.Counter(s['half'] for s in streams).most_common(8)),
     }
-    out_dir = args.out or baked_dir
     os.makedirs(out_dir, exist_ok=True)
     with open(f'{out_dir}/streams.json', 'w') as f:
         json.dump({'crs': 'EPSG:2961', 'streams': streams, 'culverts': culverts}, f, separators=(',', ':'))
@@ -564,11 +665,10 @@ def main():
     print(f'streams.json: {os.path.getsize(f"{out_dir}/streams.json"):,} bytes')
     if not args.out:
         manifest['streams'] = {'file': 'streams.json', 'count': len(streams), 'culverts': len(culverts), 'km': round(km, 1)}
-        with open(f'{baked_dir}/manifest.json', 'w') as f:
+        with open(f'{OUT}/manifest.json', 'w') as f:
             json.dump(manifest, f)
-        if not args.baked:
-            os.makedirs(OVERVIEW, exist_ok=True)
-            json.dump(report, open(f'{OVERVIEW}/streams-report.json', 'w'), indent=2)
+        os.makedirs(OVERVIEW, exist_ok=True)
+        json.dump(report, open(f'{OVERVIEW}/streams-report.json', 'w'), indent=2)
 
 
 if __name__ == '__main__':
