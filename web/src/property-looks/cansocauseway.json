@@ -1252,7 +1252,7 @@
         623942.0,
         5056328.5
       ],
-      "wall": "#4e6682",
+      "wall": "#6884a6",
       "roof": "#444a50",
       "trim": "#f6f6f2",
       "door": "#e42a2a",
@@ -1842,7 +1842,6 @@
       "door": "#f4f4ee",
       "kind": "house",
       "roofMaterial": "shingle",
-      "entrance": "small steps",
       "dormer": true,
       "dormers": 3
     },
