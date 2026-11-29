@@ -1,3 +1,5 @@
+import { insidePlayable, type Bounds } from './playable-bounds';
+
 /**
  * A player's start link: ?start=mabou-harbour-road puts the car near the end of a named road. It is a player key
  * (web/src/visit.ts): the title card, the credits and the radio's wait for the first tap all stay.
@@ -63,7 +65,7 @@ function shareOf(text: string): number | null {
   return Number.isNaN(share) ? null : share;
 }
 
-export function startKey(value: string | null | undefined, roads: readonly StartRoad[], bounds?: readonly number[] | null): StartPose | null {
+export function startKey(value: string | null | undefined, roads: readonly StartRoad[], bounds?: readonly number[] | null, extension?: readonly number[] | null): StartPose | null {
   // The value comes from the address bar, so anyone can write it. A long one is refused before any reading.
   if (!value || value.length > START_LONGEST) return null;
   // The share stands after the last colon. A tail that is no share belongs to the name.
@@ -93,6 +95,9 @@ export function startKey(value: string | null | undefined, roads: readonly Start
     walked += step;
   }
   if (!pose) return null;
-  if (bounds && !(pose.x > bounds[0] + START_EDGE && pose.z > bounds[1] + START_EDGE && pose.x < bounds[2] - START_EDGE && pose.z < bounds[3] - START_EDGE)) return null;
+  const { x, z } = pose;
+  const inside = (box: readonly number[]) => x > box[0] + START_EDGE && z > box[1] + START_EDGE
+    && x < box[2] - START_EDGE && z < box[3] - START_EDGE;
+  if (bounds && (extension ? !insidePlayable(x, z, bounds as Bounds, extension as Bounds, START_EDGE) : !inside(bounds))) return null;
   return pose;
 }

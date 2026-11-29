@@ -3,8 +3,14 @@ export interface BridgeDeckAsset {readonly file:string;readonly bytes:number;rea
 export const BRIDGE_DECK_ASSETS:Readonly<Record<string,BridgeDeckAsset|undefined>> = {
   "mabou": {
     "file": "bridge-decks.bin",
-    "bytes": 176416,
-    "sha256": "03861902b3c69286c29c2102992963776830cb9e4e7b33f2a07d9e22bb646636"
+    "bytes": 182440,
+    "sha256": "fd04094ccb40687ee8cf8a7c3f0cdfd55ed1d7d8f8f739321f7c24b05acfe769",
+    "alt": [
+      {
+        "bytes": 176416,
+        "sha256": "03861902b3c69286c29c2102992963776830cb9e4e7b33f2a07d9e22bb646636"
+      }
+    ]
   },
   "judique": {
     "file": "bridge-decks.bin",

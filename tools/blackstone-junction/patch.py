@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Stage, verify, install or roll back the Mabou Blackstone junction land delta."""
+import argparse
+import importlib.util
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+RECEIPT = HERE / 'hashes.json'
+OWNED_MANIFEST_KEYS = ('buildingStyles', 'buildings', 'height', 'levels', 'playableExtension', 'roads')
+
+_spec = importlib.util.spec_from_file_location('troy_westbay_patch_base', ROOT / 'tools/troy-westbay-delta/patch.py')
+_base = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_base)
+_base.PACK = "terrain"
+_base.AREA_ID = "mabou"
+
+validate_receipt = _base.validate_receipt
+verify_delta = _base.verify_delta
+land_state = _base.land_state
+
+
+def make(before_baked: Path, after_baked: Path, output: Path, *,
+         verify: bool = True, receipt_path: Path = RECEIPT) -> dict:
+    """Stage changed Mabou terrain files into a NEW folder outside data/baked."""
+    return _base.make(
+        before_baked,
+        after_baked,
+        output,
+        verify=verify,
+        receipt_path=receipt_path,
+        owned_manifest_keys=OWNED_MANIFEST_KEYS,
+        issue=None,
+    )
+
+
+def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+    """Install verified Blackstone junction delta into baked, backing up replaced files."""
+    return _base.install(delta, baked, receipt_path=receipt_path)
+
+
+def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+    """Restore backed-up before files and restore the junction manifest keys."""
+    return _base.rollback(delta, baked, receipt_path=receipt_path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest='cmd', required=True)
+
+    p_make = sub.add_parser('make', help='Stage the Blackstone junction files into a NEW folder')
+    p_make.add_argument('before', type=Path, help='Before baked land root (live data/baked)')
+    p_make.add_argument('after', type=Path, help='After baked land root (rehearsed data/baked)')
+    p_make.add_argument('output', type=Path, help='NEW output folder outside data/baked and data/site')
+    p_make.add_argument('--record', action='store_true', help='Skip committed hashes.json comparison when recording')
+
+    p_verify = sub.add_parser('verify', help='Verify a staged delta folder and optional baked land root')
+    p_verify.add_argument('delta', type=Path)
+    p_verify.add_argument('baked', type=Path, nargs='?')
+
+    p_install = sub.add_parser('install', help='Install verified delta into a baked land root (main thread only)')
+    p_install.add_argument('delta', type=Path)
+    p_install.add_argument('baked', type=Path)
+
+    p_rollback = sub.add_parser('rollback', help='Restore the original files and junction manifest keys')
+    p_rollback.add_argument('delta', type=Path)
+    p_rollback.add_argument('baked', type=Path)
+
+    args = parser.parse_args()
+    if args.cmd == 'make':
+        make(args.before, args.after, args.output, verify=not args.record)
+    elif args.cmd == 'verify':
+        receipt = json.loads(RECEIPT.read_text())
+        verify_delta(args.delta, receipt)
+        print(f'PASS delta verified: {args.delta}')
+        if args.baked is not None:
+            state, details = land_state(args.baked, receipt)
+            print(f'land state: {state}')
+            if state == 'mixed':
+                raise SystemExit(f'FAIL mixed/unknown land: {details}')
+    elif args.cmd == 'install':
+        install(args.delta, args.baked)
+    elif args.cmd == 'rollback':
+        rollback(args.delta, args.baked)
+
+
+if __name__ == '__main__':
+    main()

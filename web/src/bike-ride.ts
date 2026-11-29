@@ -1,3 +1,4 @@
+import { insidePlayable, nearestBounds, type Bounds } from './playable-bounds';
 import {deckCounts} from './bridge-contact';
 import {crestVelocity, GRAVITY as G, hardLanding} from './ground-motion';
 import { Drift, type DriftFacts } from './drift-rules';
@@ -45,7 +46,8 @@ export class BikeRide implements Ride {
   readonly drift = new Drift(); canDrift = false;
   takeDrift(): DriftFacts | null { return null; }
   assist = 0; strongHelp = false; touchSpeedLimit = false; helpYaw = 0; lightHelpYaw = 0;
-  bounds: [number, number, number, number] | null = null;
+  bounds: Bounds | null = null;
+  boundsExtension: Bounds | null = null;
   placementGuard: ((pose: VehiclePlacement) => boolean) | null = null;
   surfaceName = ''; roadName: string | null = null;
   /** Water under the wheels this step, metres, in the car's order (the bike uses front left and rear left). */
@@ -143,14 +145,15 @@ export class BikeRide implements Ride {
     const isSelf = this instanceof BikeRide;
     const freshWait = isSelf && this.#freshDeckWait, allowWait = isSelf && this.#allowDeckWait;
     if (isSelf) { this.#freshDeckWait = false; this.#allowDeckWait = false; }
-    if (!safePlacement(x, z, heading, this.bounds) || referenceY!==undefined&&!Number.isFinite(referenceY)) return false;
+    if (!safePlacement(x, z, heading, this.bounds, this.boundsExtension) || referenceY!==undefined&&!Number.isFinite(referenceY)) return false;
     // Tiles gone under the live ride: recover at the bike's own height (this.y), so a deck overhead cannot take it.
     if (this instanceof BikeRide && !this.#recovering && this.terrain?.surfaceAt && !this.terrain.surfaceAt(x, z, referenceY ?? this.y) && !this.#awaitingLoad && (this.lastSafe || this.roadTrail.length > 0) && Math.hypot(x - this.x, z - this.z) <= 1) {
       this.#recovering = true;
       try {
         if (this.bounds) {
-          const cx = clamp(this.x, this.bounds[0], this.bounds[2]);
-          const cz = clamp(this.z, this.bounds[1], this.bounds[3]);
+          const b = this.boundsExtension ? nearestBounds(this.x, this.z, this.bounds, this.boundsExtension) : this.bounds;
+          const cx = clamp(this.x, b[0], b[2]);
+          const cz = clamp(this.z, b[1], b[3]);
           if (this.terrain.surfaceAt(cx, cz, this.y) && this.isDryPose(cx, cz, this.groundAt(cx, cz, this.y)) && this.place(cx, cz, this.heading, this.y)) return true;
         }
         this.#recovered = false;
@@ -162,7 +165,7 @@ export class BikeRide implements Ride {
     }
     const pose:VehiclePlacement = { x, z, heading, y:referenceY };
     if (this.placementGuard && !this.placementGuard(pose)) return false;
-    if (!safePlacement(pose.x, pose.z, pose.heading, this.bounds) || pose.y!==undefined&&!Number.isFinite(pose.y)) return false;
+    if (!safePlacement(pose.x, pose.z, pose.heading, this.bounds, this.boundsExtension) || pose.y!==undefined&&!Number.isFinite(pose.y)) return false;
     const gAt = this.poseGround(pose.x, pose.z, pose.y);
     if (this instanceof BikeRide && this.#recovering) {
       if (gAt === null || !this.terrain.surfaceAt(pose.x, pose.z, gAt) || !this.bothWheelsSupported(pose.x, pose.z, pose.heading, gAt)) return false;
@@ -228,7 +231,8 @@ export class BikeRide implements Ride {
     // Each candidate is judged and placed at its own height (a crumb or a safe point keeps the deck it was on; a road
     // point stands on land).
     const usable = (p: VehiclePlacement | null | undefined): p is VehiclePlacement => !!p
-      && (!b || (p.x > b[0] + mx && p.x < b[2] - mx && p.z > b[1] + mz && p.z < b[3] - mz))
+      && (this.boundsExtension ? insidePlayable(p.x, p.z, b, this.boundsExtension, 2)
+        : !b || (p.x > b[0] + mx && p.x < b[2] - mx && p.z > b[1] + mz && p.z < b[3] - mz))
       && !!this.terrain.surfaceAt(p.x, p.z, p.y)
       && this.isDryPose(p.x, p.z, this.poseGround(p.x, p.z, p.y));
     const placeCandidate = (p: VehiclePlacement | null | undefined): boolean => {
@@ -249,8 +253,9 @@ export class BikeRide implements Ride {
     }
     const clampedHits: RoadHit[] = [];
     if (b) {
-      const cxMargin = safeClampMargin(b[0], b[2], 60), czMargin = safeClampMargin(b[1], b[3], 60);
-      const cx = clamp(this.x, b[0] + cxMargin, b[2] - cxMargin), cz = clamp(this.z, b[1] + czMargin, b[3] - czMargin);
+      const box = this.boundsExtension ? nearestBounds(this.x, this.z, b, this.boundsExtension) : b;
+      const cxMargin = safeClampMargin(box[0], box[2], 60), czMargin = safeClampMargin(box[1], box[3], 60);
+      const cx = clamp(this.x, box[0] + cxMargin, box[2] - cxMargin), cz = clamp(this.z, box[1] + czMargin, box[3] - czMargin);
       for (const radius of [2000, 8000]) {
         const hit = this.roads.nearest(cx, cz, radius, r => r.kind <= 3 && !r.bridge);
         if (placeCandidate(hit)) return;
@@ -624,7 +629,8 @@ export class BikeRide implements Ride {
   private wall(): void {
     this.atEdge = false;
     if (!this.bounds) return;
-    const [x0, z0, x1, z1] = this.bounds;
+    const [x0, z0, x1, z1] = this.boundsExtension
+      ? nearestBounds(this.x, this.z, this.bounds, this.boundsExtension) : this.bounds;
     const x = clamp(this.x, x0, x1), z = clamp(this.z, z0, z1);
     if (x !== this.x || z !== this.z) { this.atEdge = true; this.x = x; this.z = z; this.vx = this.vz = this.speed = 0; }
   }

@@ -18,9 +18,12 @@ receipt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(receipt)
 
 
-def pins_for(report, roads, baked=None):
+def pins_for(report, roads, baked=None, later=()):
     road = next(f for f in report['roadBed']['files'] if f['file'] == 'terrain/roads.json')
-    with_bed = receipt.sha(roads.read_bytes()) in (road['before'], road['sha256'])
+    digest = receipt.sha(roads.read_bytes())
+    for delta in reversed(later):
+        digest = receipt.previous_digest(delta, 'terrain/roads.json', digest, default=digest)
+    with_bed = digest in (road['before'], road['sha256'])
     if with_bed and baked is not None:
         companion = receipt.target(baked, receipt.PRE_BED)
         pin = json.loads(receipt.RECEIPT.read_text())['roadBed']['companion']['sha256']
@@ -55,8 +58,10 @@ if __name__ == '__main__':
     report = json.loads(PINS.read_text())
     if sys.argv[1:2] == ['land'] and len(sys.argv) == 3:
         baked = Path(sys.argv[2])
-        pins = pins_for(report, baked/'terrain/roads.json', baked)
-        print(f'PASS 19 Nov wharf road land: {receipt.state(baked, pins)}')
+        junction = HERE.parent / 'blackstone-junction' / 'hashes.json'
+        later = [json.loads(junction.read_text())] if junction.is_file() else []
+        pins = pins_for(report, baked/'terrain/roads.json', baked, later)
+        print(f'PASS 19 Nov wharf road land: {receipt.state(baked, pins, later)}')
     elif len(sys.argv) == 4 and sys.argv[1] in ('verify', 'install', 'uninstall'):
         op, a, b = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
         if op == 'verify':

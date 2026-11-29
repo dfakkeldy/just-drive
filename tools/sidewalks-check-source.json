@@ -17,6 +17,62 @@
       "file": "data/baked/areas/pointtupper/manifest.json",
       "before": "127712c4abb7a954ab11a1a72f777fcdf199d7c076c8ff3d195c55fabec4b76b",
       "sha256": "2612328181097d9038fb12bf3454ae116b64c7126f179b9e72485e2f49b11aa5"
+    },
+    {
+      "file": "web/src/terrain.ts",
+      "before": "216d82b5cba794924fd734e756197c17436cdca50a0ab0927ea972fb7d99f794",
+      "sha256": "2cbde261d81edd0099d111ac3eda69eb7acfa9fa426e5edcdb3c0baa21b0c400",
+      "previous": [
+        "216d82b5cba794924fd734e756197c17436cdca50a0ab0927ea972fb7d99f794"
+      ]
+    },
+    {
+      "file": "data/baked/terrain/manifest.json",
+      "before": "a6f8efa39a11120d1fc28ec200c48bdd2e462c534b83dfce430ec137078d3fb9",
+      "sha256": "c6d59fd841df94d5ff711e9f0a9e46123dc42a73086e97f1124acf869dbe1fd7",
+      "previous": [
+        "a6f8efa39a11120d1fc28ec200c48bdd2e462c534b83dfce430ec137078d3fb9"
+      ]
+    },
+    {
+      "file": "data/baked/terrain/manifest.json",
+      "before": "a6f8efa39a11120d1fc28ec200c48bdd2e462c534b83dfce430ec137078d3fb9",
+      "sha256": "cb00b718645d031e51fac358be908ba4901752d3f3e5c01b65c5c727b44a09fd",
+      "previous": [
+        "a6f8efa39a11120d1fc28ec200c48bdd2e462c534b83dfce430ec137078d3fb9"
+      ]
+    },
+    {
+      "file": "data/baked/terrain/roads.json",
+      "before": "d16a758871a4a7fd42ef23d8fa5255bb2b8b420a2fdff67d71cf9f1ce075216a",
+      "sha256": "406e9cb5e0c17f714861aba330b6302ca553e45a90615fb67486238f2651a022",
+      "previous": [
+        "d16a758871a4a7fd42ef23d8fa5255bb2b8b420a2fdff67d71cf9f1ce075216a"
+      ]
+    },
+    {
+      "file": "data/baked/terrain/roads.json",
+      "before": "d16a758871a4a7fd42ef23d8fa5255bb2b8b420a2fdff67d71cf9f1ce075216a",
+      "sha256": "a8d27d0b1cc0d7690cfc1656c04d30887e914203a49def1c65eccb173e6a9ed9",
+      "previous": [
+        "d16a758871a4a7fd42ef23d8fa5255bb2b8b420a2fdff67d71cf9f1ce075216a"
+      ]
+    },
+    {
+      "file": "data/baked/terrain/buildings.json",
+      "before": "2e6c321f544fabaa589f94b81e2b853140432cf84d40ca18f9081dff8919f7fc",
+      "sha256": "5f77ba2c35ac7f1159026222669b56b2b570d35d2b6aba93b7877260deaf091d",
+      "previous": [
+        "2e6c321f544fabaa589f94b81e2b853140432cf84d40ca18f9081dff8919f7fc"
+      ]
+    },
+    {
+      "file": "data/baked/terrain/manifest.json",
+      "before": "a6f8efa39a11120d1fc28ec200c48bdd2e462c534b83dfce430ec137078d3fb9",
+      "previous": [
+        "a6f8efa39a11120d1fc28ec200c48bdd2e462c534b83dfce430ec137078d3fb9"
+      ],
+      "sha256": "e13152a24fb1147778c2186b44a3efbf0f6717314b48b3365b72fa986782d8a4"
     }
   ]
 }

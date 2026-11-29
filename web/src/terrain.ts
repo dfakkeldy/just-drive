@@ -26,6 +26,8 @@ export interface Manifest {
   seaFloor: number;
   /** The box with fine terrain and road data, EPSG:2961 [xmin, ymin, xmax, ymax]. */
   mid?: [number, number, number, number];
+  /** Optional adjoining playable rectangle, already inset from the terrain edge. */
+  playableExtension?: [number, number, number, number];
   village: [number, number];
   levels: Record<string, string[]>;
   cover: { file: string; xmin: number; ymin: number; xmax: number; ymax: number; res: number; ground?:GroundMeta; classes?:Record<string,string> };

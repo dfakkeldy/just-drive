@@ -8,6 +8,9 @@ const dir = `${process.env.MMM_ROOT}/data/baked/terrain`;
 const read = (name) => JSON.parse(fs.readFileSync(`${dir}/${name}.json`, 'utf8'));
 const list = read('buildings').buildings, styles = readBuildingStyles(read('building-styles'));
 const m = read('manifest'), sites = buildingSites(list), byId = new Map(list.map((b) => [b.id, b]));
+const [west, south, east, north] = m.mid;
+const original = sites.filter(s => s.source !== 'hand' && s.x >= west && s.x <= east && s.y >= south && s.y <= north);
+const maxOriginalId = Math.max(...original.map(s => s.id));
 assert.equal(new Set(sites.map((b) => b.id)).size, sites.length);
 assert.equal(Object.keys(styles).length, sites.length, 'one style per property');
 // The styles belong to the properties by id, not only by count: a style under a wing's id would leave its
@@ -79,7 +82,7 @@ for (const [id, wings] of groups) {
     // pipeline/mabou_main.py) carry their own measured heights; every one of them is marked, and they still face the rays.
     if (wings.some((w) => w.correction === 'mabou-main-1229')) assert.ok(wings.every((w) => w.correction === 'mabou-main-1229'), 'a corrected group is corrected throughout');
     else assert.equal(b.ground + b.eave, root.ground + root.eave, 'shared world eave');
-    assert.ok(b.id === id || b.id > Math.max(...sites.filter((s) => s.source !== 'hand').map((s) => s.id)), 'new IDs follow the full original inventory');
+    assert.ok(b.id === id || b.id > maxOriginalId, 'wing IDs follow the original Mabou inventory');
     const angle = b.axisDeg * Math.PI / 180;
     // Dense vertical rays include both ends and every eave: a missing roof face fails.
     for (let u = -b.length / 2 + .03; u <= b.length / 2; u += .7) {

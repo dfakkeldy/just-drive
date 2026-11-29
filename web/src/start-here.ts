@@ -1,3 +1,4 @@
+import { insidePlayable, joinBounds, type Bounds } from './playable-bounds';
 import { areaAddress, type Site } from './site';
 import type { MultiplayerChoice } from './mp/switch';
 
@@ -234,7 +235,8 @@ const CSS = `
 interface StartHereOptions {
   mode: string; era: string; area: string; site: Site;
   village: readonly [number, number]; roads: readonly PublicRoad[]; buildings: readonly (readonly number[])[];
-  bounds: readonly number[] | null;
+  bounds: Bounds | null;
+  boundsExtension?: Bounds | null;
   multiplayer?: { readonly choice: MultiplayerChoice; readonly storedChoice: MultiplayerChoice | null; restoreChoice(choice: MultiplayerChoice): void } | null;
   place: (start: RoadStart) => boolean;
 }
@@ -269,6 +271,14 @@ export function startHere(options: StartHereOptions): void {
   addEventListener('pageshow', event => { if (event.persisted) resetRequest(); });
   const begin = (point: MapPoint) => {
     const candidates = roadStarts(point, options.village, options.roads, options.buildings, options.bounds);
+    if (options.boundsExtension) {
+      candidates.push(...roadStarts(point, options.village, options.roads, options.buildings, options.boundsExtension));
+      if (options.bounds) {
+        candidates.push(...roadStarts(point, options.village, options.roads, options.buildings,
+          joinBounds(options.bounds, options.boundsExtension)));
+      }
+      candidates.sort((a, b) => a.distance - b.distance);
+    }
     const snapped = candidates.find(candidate => options.place(candidate) === true);
     if (snapped) { if (snapped.distance > 500) say('The road start is over 500 m away. Starting there.'); else status.textContent = ''; }
     else say((candidates.length ? 'Could not find a road start that fits.' : 'No public road was found.') + USUAL);
@@ -282,7 +292,9 @@ export function startHere(options: StartHereOptions): void {
     void requestPosition(navigator.geolocation).then(result => {
       if (token !== generation) return;
       if ('message' in result) { say(result.message); start.click(); return; }
-      const area = pickArea(result.point, options.area);
+      const { e, n } = result.point, [ve, vn] = options.village;
+      const local = options.boundsExtension && insidePlayable(e - ve, vn - n, options.bounds, options.boundsExtension);
+      const area = local ? options.area : pickArea(result.point, options.area);
       if (!area) { say(OUTSIDE); start.click(); return; }
       if (area === options.area) { begin(result.point); return; }
       const multiplayer = options.multiplayer?.choice ?? { on: false, room: null };

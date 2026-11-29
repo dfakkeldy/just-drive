@@ -1,3 +1,4 @@
+import { insidePlayable } from './playable-bounds';
 import { readSite } from './site';
 import { GARAGE, VEHICLE_KEY, periodRides } from './garage';
 import { isSxsKind } from './ride-kinds';
@@ -24,7 +25,7 @@ export function restoreVehiclePose(vehicle: Ride): boolean {
     const p = JSON.parse(saved);
     if (p.y!==undefined&&!Number.isFinite(p.y)) return false;
     if (p.area !== area() || ![p.x, p.z, p.heading, p.when].every(Number.isFinite) || Date.now() - p.when > 60000 || Date.now() < p.when) return false;
-    const b = vehicle.bounds; if (b && (p.x < b[0] || p.x > b[2] || p.z < b[1] || p.z > b[3])) return false;
+    if (!insidePlayable(p.x, p.z, vehicle.bounds, vehicle.boundsExtension)) return false;
     vehicle.place(p.x, p.z, p.heading,p.y); return true;
   } catch { return false; }
 }
