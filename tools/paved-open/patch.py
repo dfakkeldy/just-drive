@@ -153,14 +153,17 @@ def before_keys(folder, doc, later):
     """Walk back the manifest keys or counts that later receipts own."""
     doc = dict(doc)
     for report in reversed(later):
-        for m in report['manifests']:
+        manifests = report.get('manifests')
+        if manifests is None and 'pack' in report and 'beforeManifest' in report and 'afterManifest' in report:
+            manifests = [dict(folder=report['pack'], before=report['beforeManifest'], after=report['afterManifest'])]
+        for m in manifests or ():
             if folder != m['folder']:
                 continue
             for key in doc.keys() & m['before'].keys() & m['after'].keys():
                 after, before = m['after'][key], m['before'][key]
                 if doc[key] == after:
                     doc[key] = before
-                elif after.keys() == {'count'} and doc[key].get('count') == after['count']:
+                elif isinstance(after, dict) and after.keys() == {'count'} and isinstance(doc[key], dict) and doc[key].get('count') == after['count']:
                     doc[key] = dict(doc[key], count=before['count'])
     return doc
 

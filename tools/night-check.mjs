@@ -127,6 +127,13 @@ function yards(api, quiet = false) {
     const box = [chosen[0].x - 1, chosen[0].z - 1, chosen[0].x + 1, chosen[0].z + 1];
     assert.ok(!api.chooseYardLights(poles, { protectedPlaces: places, excluded: [box], village: { x: 0, z: 0 } }).some(l => l.x === chosen[0].x && l.z === chosen[0].z), `${area}: excluded box`);
   }
+  // Direct check of the village exclusion before YARD_MAX can mask it, for both origin and offset village coordinates.
+  for (const village of [{ x: 0, z: 0 }, { x: 500, z: -300 }]) {
+    const inside = { x: village.x + api.YARD_FROM_VILLAGE - 1, z: village.z, heading: 0, light: false, transformer: true };
+    const outside = { x: village.x + api.YARD_FROM_VILLAGE + 1, z: village.z, heading: 0, light: false, transformer: true };
+    assert.deepEqual(api.chooseYardLights([inside], { protectedPlaces: [], excluded: [], village }), [], 'no yard lamp inside YARD_FROM_VILLAGE');
+    assert.equal(api.chooseYardLights([outside], { protectedPlaces: [], excluded: [], village }).length, 1, 'clear rural pole outside YARD_FROM_VILLAGE');
+  }
   if (!quiet) console.log('YARD LAMPS ' + JSON.stringify(counts));
   return counts;
 }
