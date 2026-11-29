@@ -1252,11 +1252,12 @@
         623942.0,
         5056328.5
       ],
-      "wall": "#243c52",
+      "wall": "#4e6682",
       "roof": "#444a50",
-      "trim": "#f4f2ec",
-      "door": "#c42c28",
-      "chimney": false
+      "trim": "#f6f6f2",
+      "door": "#e42a2a",
+      "chimney": false,
+      "shutters": false
     },
     "119": {
       "group": "highway-19-troy-south",
@@ -1835,11 +1836,15 @@
         624231.5,
         5056038.3
       ],
-      "wall": "#b4333c",
-      "roof": "#3a4044",
-      "trim": "#f4f2ec",
-      "door": "#a2a5a0",
-      "roofMaterial": "shingle"
+      "wall": "#cc2836",
+      "roof": "#42464b",
+      "trim": "#f6f6f2",
+      "door": "#f4f4ee",
+      "kind": "house",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "dormer": true,
+      "dormers": 3
     },
     "62": {
       "group": "side-roads",
