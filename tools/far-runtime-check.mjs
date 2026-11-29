@@ -10,7 +10,9 @@ function moduleAt(path,change){const m={exports:{}};const text=buildSync({stdin:
 function materials(mod){
  const originalVertexPars=T.ShaderChunk.logdepthbuf_pars_vertex,originalFragmentPars=T.ShaderChunk.logdepthbuf_pars_fragment;
  const scene=new T.Scene(),old=new T.MeshLambertMaterial();let called=0;old.onBeforeCompile=shader=>{called++;shader.vertexShader+='\n// existing modifier';};const oldKey=old.customProgramCacheKey();scene.add(new T.Mesh(new T.BoxGeometry(),old));const on={value:0};mod.curveSceneMaterials(scene,{farCurveOn:on});
+ assert.equal(scene.onBeforeRender.farCurveBefore,null,'unhooked scene records null prior hook');
  const camera=new T.PerspectiveCamera(60,16/9,.3,400000);camera.position.set(11,200,19);camera.rotation.set(-.1,.3,0);camera.updateMatrixWorld();
+ const hookedScene=new T.Scene();let priorCalls=0;const prior=()=>{priorCalls++;};hookedScene.onBeforeRender=prior;mod.curveSceneMaterials(hookedScene,{farCurveOn:on});assert.equal(hookedScene.onBeforeRender.farCurveBefore,prior,'far-curve wrapper records prior own scene hook');hookedScene.onBeforeRender({},hookedScene,camera);assert.equal(priorCalls,1,'far-curve wrapper still calls prior scene hook');
  scene.onBeforeRender({},scene,camera);const shader={vertexShader:T.ShaderLib.lambert.vertexShader,uniforms:{}};old.onBeforeCompile(shader,{});assert.equal(called,1);assert.match(shader.vertexShader,/existing modifier/);assert.match(shader.vertexShader,/if \(farObjectDrop > 0.0\) gl_Position -=/);assert.equal(shader.uniforms.farCurveOn,on);assert.ok(old.customProgramCacheKey().startsWith(oldKey));
  const version=old.version,key=old.customProgramCacheKey(),program=shader.vertexShader;on.value=1;assert.equal(old.version,version,'activation does not mark existing material dirty');assert.equal(old.customProgramCacheKey(),key,'activation keeps program key');const activated={vertexShader:T.ShaderLib.lambert.vertexShader,uniforms:{}};old.onBeforeCompile(activated,{});assert.equal(activated.vertexShader,program,'activation reuses the same existing-scene program');
  for(const d of [0,2999,3000,3500,10000,20000]){const p=new T.Vector4(camera.position.x+d,21,camera.position.z,1),clip=p.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix),world=clip.clone().applyMatrix4(shader.uniforms.farClipToWorld.value);world.multiplyScalar(1/world.w);assert.ok(Math.abs(world.x-p.x)<1e-5);assert.ok(Math.abs(world.z-p.z)<1e-5);}
@@ -97,6 +99,8 @@ if(process.argv.includes('--mutations')){
   ['late object bend omitted','web/src/far-materials.ts','for(const child of children)watch(child);','',materials],
   ['centroid changes near depth','web/src/far-materials.ts','if (length(vFarDepthXZ) > ${CURVE_START.toFixed(1)})','if (true)',materials],
   ['own curve wrapped again','web/src/far-materials.ts',"const ownsCurve=object.name==='near-sea'||(raw.isShaderMaterial&&raw.vertexShader.includes('float farDrop('));",'const ownsCurve=false;',materials],
+  ['far-curve wrapper hides prior hook','web/src/far-materials.ts','hook.farCurveBefore=hadBefore?before:null;','hook.farCurveBefore=null;',materials],
+  ['far-curve wrapper drops prior hook call','web/src/far-materials.ts','before.call(this,renderer,s,camera,g,m,group);','',materials],
   ['occlusion never skips','web/src/far-visibility.ts','r.mesh.visible=r.visible||seconds>=r.retry;','r.mesh.visible=true;',visibility],
   ['slow occlusion retry','web/src/far-visibility.ts','const RETRY=.2;','const RETRY=.5;',visibility],
   ['stale wall-clock retry kept','web/src/far-visibility.ts','if(r.retry>seconds+RETRY)r.retry=seconds+RETRY;','',visibility],

@@ -5,11 +5,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { build } from '../web/node_modules/esbuild/lib/main.js';
+import { createRequire } from 'node:module';
+import { build, transformSync } from '../web/node_modules/esbuild/lib/main.js';
 import * as rules from '../web/src/night-rules.ts';
 import { HORIZON } from '../web/src/light-study.ts';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import * as night from '../web/src/night.ts';
+import * as farMaterials from '../web/src/far-materials.ts';
 import { createBike } from '../web/src/bike.ts';
 import { TERRAIN_FRAG } from '../web/src/shaders.ts';
 import { CART_TERRAIN_FRAG } from '../web/src/eras/cart-shaders.ts';
@@ -18,7 +20,7 @@ import { buildingSites } from '../web/src/buildings.ts';
 
 const root = process.env.MMM_ROOT ?? process.cwd();
 const read = file => readFileSync(resolve(root, file), 'utf8');
-const rulesSource = read('web/src/night-rules.ts'), nightSource = read('web/src/night.ts'), main = read('web/src/main.ts');
+const rulesSource = read('web/src/night-rules.ts'), nightSource = read('web/src/night.ts'), farSource = read('web/src/far-materials.ts'), main = read('web/src/main.ts');
 const { NIGHT_ANCHORS, NightShading } = night;
 
 function palette(api) {
@@ -173,6 +175,7 @@ function wiring() {
   assert.match(main, /const nightLook = nightPalette\(sun\.el, chosenClock\);/);
   assert.match(main, /const nightShading = nightLook \? new NightShading\(nightLook, LOW\) : null;/);
   assert.match(main, /const night = nightShading \? new Night\(/);
+  assert.match(main, /^if \(night\) scene\.onBeforeRender = \(r, _scene, view\) => night\.update\(r, view\);$/m, 'night render hook only on night pages');
   // A night has no sun to cast shadows: the terrain is made without them.
   assert.match(main, /\nconst terrain = new Terrain\([^\n]*\n[^\n]*shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook \}\);\n/);
   assert.match(main, /directionFromAngles\(sun\.az, studyLightingElevation\(sun\.el, chosenClock\)\)/, 'the light still never comes from below');
@@ -194,6 +197,70 @@ function wiring() {
   assert.ok(nightSource.includes('col = mix(col, nightHorizon, nightBands.x * side *'), 'warm band weighted by its strength');
   assert.ok(nightSource.includes('nightBands.y * side * exp(-above * above)'), 'the band shape squares itself: pow of a negative base is undefined in GLSL');
   assert.match(main, /nightLook\.warm \*= 1 - mood\.flat; nightLook\.pink \*= 1 - mood\.flat;/);
+}
+
+/** Evaluate the exact sceneHook expression from tools/night-shots.mjs so the Node and browser checks stay in lockstep. */
+const shotsSource = read('tools/night-shots.mjs');
+const shotsHookMatch = shotsSource.match(/const sceneHook = `([\s\S]*?)`;/);
+assert.ok(shotsHookMatch, 'tools/night-shots.mjs defines sceneHook');
+assert.match(shotsSource, /hook:\$\{sceneHook\}, skyMaterial:/, 'day check uses sceneHook');
+assert.match(shotsSource, /lampsOn:u\.nightLamp\.value\.w,hook:\$\{sceneHook\},/, 'night check uses sceneHook');
+assert.match(shotsSource, /assert\.equal\(state\.hook, true,/, 'night check asserts sceneHook is true');
+const evalSceneHook = new Function('mmm', `return (${shotsHookMatch[1]});`);
+const hasNonFarSceneHook = scene => evalSceneHook({ scene });
+const ts = createRequire(resolve(root, 'web/package.json'))('typescript');
+
+function countOnBeforeRender(node, skipFunctions = false) {
+  let count = 0;
+  const visit = n => {
+    if (skipFunctions && (ts.isFunctionLike(n) || ts.isClassLike(n))) return;
+    if ((ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && n.text === 'onBeforeRender') count++;
+    ts.forEachChild(n, visit);
+  };
+  visit(node);
+  return count;
+}
+
+/** Extract and transpile every top-level boot statement in main.ts that wires scene.onBeforeRender or curveSceneMaterials. */
+function sceneHookStatements(mainText) {
+  const ast = ts.createSourceFile('main.ts', mainText, ts.ScriptTarget.Latest, true);
+  const picked = [];
+  let pickedRefs = 0;
+  for (const stmt of ast.statements) {
+    if (ts.isImportDeclaration(stmt) || ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) continue;
+    const refs = countOnBeforeRender(stmt, true);
+    const text = stmt.getText(ast);
+    if (refs > 0 || text.includes('curveSceneMaterials(')) { picked.push(text); pickedRefs += refs; }
+  }
+  assert.equal(pickedRefs, countOnBeforeRender(ast, false), 'every main.ts onBeforeRender reference must run at top level, not inside a nested function');
+  assert.ok(picked.length >= 2, 'main.ts wires both night hook and far-curve wrapper');
+  return transformSync(picked.join('\n'), { loader: 'ts' }).code;
+}
+
+/** Execute main.ts's scene.onBeforeRender and curveSceneMaterials boot statements on real Scenes through the browser's sceneHook predicate. */
+function renderHook(farApi = farMaterials, mainText = main) {
+  const boot = new Function('scene', 'night', 'farKey', 'shared', 'curveSceneMaterials', sceneHookStatements(mainText));
+  const shared = { farCurveOn: { value: 0 } };
+  const renderer = {}, camera = new THREE.PerspectiveCamera();
+
+  for (const farKey of [true, false]) {
+    const scene = new THREE.Scene();
+    boot(scene, null, farKey, shared, farApi.curveSceneMaterials);
+    assert.equal(hasNonFarSceneHook(scene), false, `day farKey=${farKey}: a day page installs no non-far-curve scene hook`);
+    assert.equal(Object.prototype.hasOwnProperty.call(scene, 'onBeforeRender'), farKey, `day farKey=${farKey}: only far-curve owns scene.onBeforeRender`);
+    if (farKey) assert.equal(scene.onBeforeRender.farCurveBefore, null, 'day far-curve wrapper records no prior hook');
+  }
+
+  for (const farKey of [true, false]) {
+    const scene = new THREE.Scene();
+    let updates = 0;
+    const nightStub = { update(r, view) { assert.equal(r, renderer); assert.equal(view, camera); updates++; } };
+    boot(scene, nightStub, farKey, shared, farApi.curveSceneMaterials);
+    assert.equal(hasNonFarSceneHook(scene), true, `night farKey=${farKey}: night render hook is detected`);
+    if (farKey) assert.equal(typeof scene.onBeforeRender.farCurveBefore, 'function', 'night far-curve wrapper keeps prior hook');
+    scene.onBeforeRender(renderer, scene, camera, null, null, null);
+    assert.equal(updates, 1, `night farKey=${farKey}: night.update still runs on render`);
+  }
 }
 
 /** The bike's batched head lamp: one beam on the turning fork (desktop and phone), its lens lit only while ridden. */
@@ -249,8 +316,8 @@ function bikeLamp({ Night, NightShading } = night) {
   assert.throws(() => bike.bikeMesh.material.onBeforeCompile({ uniforms: {}, vertexShader: 'void main() {}', fragmentShader: 'void main() {}' }), /anchor/);
 }
 
-palette(rules); dome(rules); town(rules); nearest(rules); yards(rules); headGuard(rules); shaders(); wiring(); bikeLamp();
-console.log('PASS night look: palette gate and sunset continuity, the dusk bands, town stars, nearest lamps, yard-lamp privacy on every baked area, shader anchors, wiring, the bike head lamp.');
+palette(rules); dome(rules); town(rules); nearest(rules); yards(rules); headGuard(rules); shaders(); wiring(); renderHook(); bikeLamp();
+console.log('PASS night look: palette gate and sunset continuity, the dusk bands, town stars, nearest lamps, yard-lamp privacy on every baked area, shader anchors, wiring, render hook unwrap, the bike head lamp.');
 
 if (process.argv.includes('--mutations')) {
   const load = async source => {
@@ -287,10 +354,43 @@ if (process.argv.includes('--mutations')) {
     mutants.push([name, null, null, bikeLamp]);
     lampSources.set(name, nightSource.replace(from, to));
   }
+  const farMutants = [
+    ['N19 far-curve wrapper hides night hook', 'hook.farCurveBefore=hadBefore?before:null;', 'hook.farCurveBefore=null;'],
+    ['N20 far-curve wrapper drops night hook call', 'before.call(this,renderer,s,camera,g,m,group);', ''],
+  ];
+  const farSources = new Map();
+  renderHook(await load(farSource)); // control: the loader itself does not break the render hook test
+  for (const [name, from, to] of farMutants) {
+    assert.equal(farSource.split(from).length, 2, `${name}: anchor`);
+    mutants.push([name, null, null, renderHook]);
+    farSources.set(name, farSource.replace(from, to));
+  }
+  const mainMutant = 'if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);';
+  const farCall = 'if(farKey)curveSceneMaterials(scene,shared);';
+  assert.equal(main.split(mainMutant).length, 2, 'N21 night hook on day pages: anchor');
+  assert.equal(main.split(farCall).length, 2, 'N23 late hook after far-curve: anchor');
+  mutants.push(
+    ['N21 night hook installed unconditionally on day pages', null, null, () => renderHook(farMaterials, main.replace(mainMutant, 'scene.onBeforeRender = (r, _scene, view) => night?.update(r, view);'))],
+    ['N22 extra day hook alongside guarded night hook', null, null, () => renderHook(farMaterials, main.replace(mainMutant, `${mainMutant}\nif (!night) scene.onBeforeRender = () => {};`))],
+    ['N23 hook installed on day pages after far-curve wrapper', null, null, () => renderHook(farMaterials, main.replace(farCall, `${farCall}\nif (!night) scene.onBeforeRender = () => {};`))],
+    ['N24 day hook hidden inside a boot helper function', null, null, () => renderHook(farMaterials, main.replace(farCall, `${farCall}\nconst installDayHook = () => { if (!night) scene.onBeforeRender = () => {}; };\ninstallDayHook();`))],
+    ['N25 day hook installed with Object.assign', null, null, () => renderHook(farMaterials, main.replace(farCall, `${farCall}\nif (!night) Object.assign(scene, { onBeforeRender: () => {} });`))],
+  );
   for (const [name, from, to, test] of mutants) {
     if (lampSources.has(name)) {
       const api = await load(lampSources.get(name));
       assert.throws(() => test(api, true), assert.AssertionError, `${name} survived`);
+      console.log(`KILLED ${name}`);
+      continue;
+    }
+    if (farSources.has(name)) {
+      const api = await load(farSources.get(name));
+      assert.throws(() => test(api), assert.AssertionError, `${name} survived`);
+      console.log(`KILLED ${name}`);
+      continue;
+    }
+    if (from === null) {
+      assert.throws(() => test(), assert.AssertionError, `${name} survived`);
       console.log(`KILLED ${name}`);
       continue;
     }
