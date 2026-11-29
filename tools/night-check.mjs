@@ -169,21 +169,21 @@ function shaders() {
   assert.throws(() => shading.applyGround({ fragmentShader: 'void main() {}', uniforms: {} }), /anchor/);
 }
 
-function wiring(mainText = main) {
+function wiring() {
   // Night belongs to a chosen clock only: the light study's, or the player's own date or time. A plain page has none.
-  assert.match(mainText, /const chosenClock = lightStudy\.active \|\| weather\.chosen;/);
-  assert.match(mainText, /const nightLook = nightPalette\(sun\.el, chosenClock\);/);
-  assert.match(mainText, /const nightShading = nightLook \? new NightShading\(nightLook, LOW\) : null;/);
-  assert.match(mainText, /const night = nightShading \? new Night\(/);
-  assert.match(mainText, /^if \(night\) scene\.onBeforeRender = \(r, _scene, view\) => night\.update\(r, view\);$/m, 'night render hook only on night pages');
+  assert.match(main, /const chosenClock = lightStudy\.active \|\| weather\.chosen;/);
+  assert.match(main, /const nightLook = nightPalette\(sun\.el, chosenClock\);/);
+  assert.match(main, /const nightShading = nightLook \? new NightShading\(nightLook, LOW\) : null;/);
+  assert.match(main, /const night = nightShading \? new Night\(/);
+  assert.match(main, /^if \(night\) scene\.onBeforeRender = \(r, _scene, view\) => night\.update\(r, view\);$/m, 'night render hook only on night pages');
   // A night has no sun to cast shadows: the terrain is made without them.
-  assert.match(mainText, /\nconst terrain = new Terrain\([^\n]*\n[^\n]*shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook \}\);\n/);
-  assert.match(mainText, /directionFromAngles\(sun\.az, studyLightingElevation\(sun\.el, chosenClock\)\)/, 'the light still never comes from below');
+  assert.match(main, /\nconst terrain = new Terrain\([^\n]*\n[^\n]*shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook \}\);\n/);
+  assert.match(main, /directionFromAngles\(sun\.az, studyLightingElevation\(sun\.el, chosenClock\)\)/, 'the light still never comes from below');
   // The privacy inputs: every property (in world x/z), every mailbox and community box, and the sites' boxes.
-  assert.match(mainText, /protectedPlaces: \[\.\.\.properties\.map\(b => \(\{ x: b\.x - VE, z: VN - b\.y \}\)\), \.\.\.props\.mail, \.\.\.props\.sites\]/);
+  assert.match(main, /protectedPlaces: \[\.\.\.properties\.map\(b => \(\{ x: b\.x - VE, z: VN - b\.y \}\)\), \.\.\.props\.mail, \.\.\.props\.sites\]/);
   // placeBoxes (terrain.ts) is the sites' boxes, less the sites that only repaint existing roads (rough-roads.ts).
   // A site spread over many places (the bridges: one box over the whole area) gives its own boxes (sitingBoxes) there.
-  assert.match(mainText, /excluded: \[\.\.\.placeBoxes\(terrain\.sites\), \.\.\.\(coast \? \[coast\.site\.box\] : \[\]\)\]/);
+  assert.match(main, /excluded: \[\.\.\.placeBoxes\(terrain\.sites\), \.\.\.\(coast \? \[coast\.site\.box\] : \[\]\)\]/);
   assert.match(read('web/src/terrain.ts'), /\.filter\(s => !s\.roadPaint\)\.flatMap\(s => s\.sitingBoxes \?\? \[s\.box\]\)/);
   assert.match(read('web/src/terrain.ts'), /this\.night\?\.applyGround\(mat\);/);
   assert.match(read('web/src/terrain.ts'), /this\.paved\?\.applyGround\(material\);\n\s*this\.night\?\.applyGround\(material\);/, 'the land seen in the water is lit too');
@@ -196,7 +196,7 @@ function wiring(mainText = main) {
   assert.ok(nightSource.includes('col = mix(col, nightBand, nightBands.y * side *'), 'pink band weighted by its strength');
   assert.ok(nightSource.includes('col = mix(col, nightHorizon, nightBands.x * side *'), 'warm band weighted by its strength');
   assert.ok(nightSource.includes('nightBands.y * side * exp(-above * above)'), 'the band shape squares itself: pow of a negative base is undefined in GLSL');
-  assert.match(mainText, /nightLook\.warm \*= 1 - mood\.flat; nightLook\.pink \*= 1 - mood\.flat;/);
+  assert.match(main, /nightLook\.warm \*= 1 - mood\.flat; nightLook\.pink \*= 1 - mood\.flat;/);
 }
 
 /** Evaluate the exact sceneHook expression from tools/night-shots.mjs so the Node and browser checks stay in lockstep. */
@@ -210,11 +210,12 @@ const evalSceneHook = new Function('mmm', `return (${shotsHookMatch[1]});`);
 const hasNonFarSceneHook = scene => evalSceneHook({ scene });
 const ts = createRequire(resolve(root, 'web/package.json'))('typescript');
 
-function countOnBeforeRender(node) {
+function countOnBeforeRender(node, skipFunctions = false) {
   let count = 0;
   const visit = n => {
+    if (skipFunctions && (ts.isFunctionLike(n) || ts.isClassLike(n))) return;
     if ((ts.isPropertyAccessExpression(n) && n.name.text === 'onBeforeRender')
-      || (ts.isElementAccessExpression(n) && ts.isStringLiteral(n.argumentExpression) && n.argumentExpression.text === 'onBeforeRender')) count++;
+      || ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && n.text === 'onBeforeRender')) count++;
     ts.forEachChild(n, visit);
   };
   visit(node);
@@ -228,11 +229,11 @@ function sceneHookStatements(mainText) {
   let pickedRefs = 0;
   for (const stmt of ast.statements) {
     if (ts.isImportDeclaration(stmt) || ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) continue;
-    const refs = countOnBeforeRender(stmt);
+    const refs = countOnBeforeRender(stmt, true);
     const text = stmt.getText(ast);
     if (refs > 0 || text.includes('curveSceneMaterials(')) { picked.push(text); pickedRefs += refs; }
   }
-  assert.equal(pickedRefs, countOnBeforeRender(ast), 'every main.ts onBeforeRender reference is a top-level boot statement');
+  assert.equal(pickedRefs, countOnBeforeRender(ast, false), 'every main.ts onBeforeRender reference must run at top level, not inside a nested function');
   assert.ok(picked.length >= 2, 'main.ts wires both night hook and far-curve wrapper');
   return transformSync(picked.join('\n'), { loader: 'ts' }).code;
 }
@@ -373,6 +374,7 @@ if (process.argv.includes('--mutations')) {
     ['N21 night hook installed unconditionally on day pages', null, null, () => renderHook(farMaterials, main.replace(mainMutant, 'scene.onBeforeRender = (r, _scene, view) => night?.update(r, view);'))],
     ['N22 extra day hook alongside guarded night hook', null, null, () => renderHook(farMaterials, main.replace(mainMutant, `${mainMutant}\nif (!night) scene.onBeforeRender = () => {};`))],
     ['N23 hook installed on day pages after far-curve wrapper', null, null, () => renderHook(farMaterials, main.replace(farCall, `${farCall}\nif (!night) scene.onBeforeRender = () => {};`))],
+    ['N24 day hook hidden inside a boot helper function', null, null, () => renderHook(farMaterials, main.replace(farCall, `${farCall}\nconst installDayHook = () => { if (!night) scene.onBeforeRender = () => {}; };\ninstallDayHook();`))],
   );
   for (const [name, from, to, test] of mutants) {
     if (lampSources.has(name)) {
