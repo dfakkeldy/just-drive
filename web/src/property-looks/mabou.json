@@ -6893,6 +6893,150 @@
       "trim": "#4e4842",
       "door": "#e6e6e0",
       "roofMaterial": "metal"
+    },
+    "96": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        628465.1,
+        5109808.8
+      ],
+      "wall": "#eeede8",
+      "roof": "#6d7276",
+      "trim": "#f4f4ef",
+      "door": "#eaeae4",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "197": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624881.0,
+        5103663.4
+      ],
+      "wall": "#a6a094",
+      "roof": "#7e8284",
+      "trim": "#9a9488",
+      "door": "#79756c",
+      "roofMaterial": "metal"
+    },
+    "507": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621347.1,
+        5100344.1
+      ],
+      "wall": "#b8bcb6",
+      "roof": "#484c50",
+      "trim": "#f0efe9",
+      "door": "#ecebe6",
+      "roofMaterial": "shingle"
+    },
+    "550": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624867.9,
+        5103641.8
+      ],
+      "wall": "#cec9ac",
+      "roof": "#52565a",
+      "trim": "#f0efe9",
+      "door": "#6f7371",
+      "roofMaterial": "shingle"
+    },
+    "1429": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624821.7,
+        5103641.2
+      ],
+      "wall": "#8f9790",
+      "roof": "#44484c",
+      "trim": "#dcdfd8",
+      "door": "#7a827b",
+      "roofMaterial": "shingle"
+    },
+    "1606": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624521.0,
+        5103391.5
+      ],
+      "wall": "#e6e6e0",
+      "roof": "#3a3e42",
+      "trim": "#f0efe9",
+      "door": "#787a76",
+      "roofMaterial": "shingle"
+    },
+    "1620": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624472.5,
+        5103408.8
+      ],
+      "wall": "#f0efe9",
+      "roof": "#404448",
+      "trim": "#f4f4ef",
+      "roofMaterial": "shingle"
+    },
+    "1703": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        625024.0,
+        5103565.0
+      ],
+      "wall": "#4d4b44",
+      "roof": "#3e4145",
+      "trim": "#ecebe6",
+      "roofMaterial": "shingle"
+    },
+    "81": {
+      "group": "mabou-village",
+      "road": "Highland Street",
+      "at": [
+        624385.0,
+        5103222.1
+      ],
+      "wall": "#725e56",
+      "roof": "#464a4f",
+      "trim": "#f0efe9",
+      "door": "#ecebe6",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "164": {
+      "group": "mabou-village",
+      "road": "Highland Street",
+      "at": [
+        624571.2,
+        5103393.9
+      ],
+      "wall": "#e4e2d8",
+      "roof": "#423f3e",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle"
+    },
+    "186": {
+      "group": "mabou-village",
+      "road": "Birch Street",
+      "at": [
+        623751.5,
+        5103470.0
+      ],
+      "kind": "shed",
+      "wall": "#8c2e2c",
+      "roof": "#44484c",
+      "trim": "#eceae4",
+      "door": "#732321",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
     }
   }
 }
