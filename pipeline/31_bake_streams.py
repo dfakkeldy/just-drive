@@ -25,6 +25,7 @@ import heapq
 import json
 import math
 import os
+import stat
 import sys
 import tempfile
 
@@ -126,12 +127,19 @@ def _atomic_write_text(path, text):
     _assert_no_symlink_write(path)
     parent = os.path.dirname(os.path.abspath(os.fspath(path)))
     os.makedirs(parent, exist_ok=True)
+    if os.path.exists(path):
+        mode = stat.S_IMODE(os.lstat(path).st_mode)
+    else:
+        mask = os.umask(0)
+        os.umask(mask)
+        mode = 0o666 & ~mask
     fd, tmp_name = tempfile.mkstemp(prefix=f'.{os.path.basename(path)}.tmp-', dir=parent)
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
+        os.chmod(tmp_name, mode)
         os.replace(tmp_name, path)
     except Exception:
         if os.path.exists(tmp_name):
@@ -510,20 +518,30 @@ def default_vector_dirs(area=AREA, extra_vectors=()):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0], allow_abbrev=False)
     ap.add_argument('--out'); ap.add_argument('--only', type=int, default=0)
     ap.add_argument('--baked', help='Read manifest.json, roads.json, and 8/*.png from DIR (read-only; requires --out)')
     ap.add_argument('--extra-vectors', action='append', default=[],
                     help='Additional vectors/ folders merged into the area inputs (filtered to fetch_box and deduplicated)')
     ap.add_argument('--wide-dtm', help='Override 16 m wide DTM raster/VRT path for upstream flow direction')
     args = ap.parse_args()
+    if args.out is not None and not args.out.strip():
+        ap.error('--out must not be empty')
+    if args.baked is not None and not args.baked.strip():
+        ap.error('--baked must not be empty')
     if args.only and not args.out:
         ap.error('--only is a trial: give --out DIR too, so the real streams.json is not replaced by a part of it')
     if args.baked and not args.out:
         ap.error('--baked is read-only: pass --out DIR so inputs are never overwritten')
+    is_trial = bool(args.baked or args.out)
     out_dir = args.out or OUT
     baked_dir = args.baked or OUT
-    _validate_output_paths(out_dir, baked_dir, is_trial=bool(args.baked or args.out))
+    _validate_output_paths(out_dir, baked_dir, is_trial=is_trial)
+    if not is_trial and AREA.id != 'mabou':
+        ready_path = os.path.join(OUT, 'READY')
+        _assert_no_symlink_write(ready_path)
+        if os.path.exists(ready_path):
+            os.unlink(ready_path)
     manifest = json.load(open(f'{baked_dir}/manifest.json'))
     ground = Ground(manifest, baked_dir=baked_dir)
     tr = to_utm()

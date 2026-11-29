@@ -43,14 +43,10 @@ run() {   # run <script in pipeline/> [args]
   local started=$SECONDS
   # Any step can stop half way: an area pack is not ready to publish again until someone has looked at it.
   # (Mabou has no marker: the site is built from its folder as it is.)
-  # Read-only stream trials (--out / --baked) never touch the live area pack, so keep READY intact.
-  local skip_ready=0
-  if [[ "$script" == "31_bake_streams.py" ]]; then
-    for arg in "$@"; do
-      case "$arg" in --out|--out=*|--baked|--baked=*|-h|--help) skip_ready=1 ;; esac
-    done
+  # 31_bake_streams.py clears READY itself only after parsing a non-trial live bake, so trials never touch READY.
+  if [[ "$MMM_AREA" != mabou && "$(basename "$script")" != "31_bake_streams.py" ]]; then
+    rm -f "$ROOT/data/baked/areas/$MMM_AREA/READY"
   fi
-  if [[ "$MMM_AREA" != mabou && "$skip_ready" == 0 ]]; then rm -f "$ROOT/data/baked/areas/$MMM_AREA/READY"; fi
   echo "== $script ($where, $MMM_AREA)"
   if [[ "$where" == local ]]; then
     (cd "$ROOT" && python3 -c "$LAUNCH" "$ROOT/pipeline" "$ROOT/pipeline/$script" "$@")

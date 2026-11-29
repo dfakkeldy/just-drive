@@ -140,9 +140,10 @@ def check_pipeline_dedupe():
         refused('Refusing to write through symlink', s31._assert_no_symlink_write, link_dir / 'streams.json')
         refused('parent-directory component', s31._assert_no_symlink_write, f'{link_dir}/../real-baked/streams.json')
         s31._assert_no_symlink_write(real_dir / 'streams.json')
-        # Atomic replacement never truncates a hard-linked input file in the read-only pack.
+        # Atomic replacement never truncates a hard-linked input file and preserves file permissions.
         src_streams = real_dir / 'streams.json'
         src_streams.write_text('ORIGINAL_INODE')
+        src_streams.chmod(0o644)
         trial_out = tmp / 'trial-out'
         trial_out.mkdir()
         hl_target = trial_out / 'streams.json'
@@ -150,7 +151,12 @@ def check_pipeline_dedupe():
         s31._atomic_write_text(hl_target, 'REPLACED_TRIAL')
         assert src_streams.read_text() == 'ORIGINAL_INODE', 'atomic write must not truncate hard-linked source'
         assert hl_target.read_text() == 'REPLACED_TRIAL'
+        assert (hl_target.stat().st_mode & 0o777) == 0o644, f'expected mode 0644, got {oct(hl_target.stat().st_mode)}'
+        new_file = trial_out / 'new-streams.json'
+        s31._atomic_write_text(new_file, 'NEW_FILE')
+        assert (new_file.stat().st_mode & 0o444) == 0o444, f'new file must stay world-readable, got {oct(new_file.stat().st_mode)}'
         hl_target.unlink()
+        new_file.unlink()
         (trial_out / 'streams.json').symlink_to(real_dir / 'streams.json')
         refused('Refusing to write through symlink', s31._validate_output_paths, trial_out, real_dir, is_trial=True)
         (trial_out / 'streams.json').unlink()
@@ -160,7 +166,7 @@ def check_pipeline_dedupe():
         refused('outside data/baked and data/site', s31._validate_output_paths, protected_baked, real_dir, is_trial=True)
         s31._validate_output_paths(trial_out, real_dir, is_trial=True)
 
-        # tools/bake.sh must preserve READY during read-only stream trials (--baked / --out).
+        # tools/bake.sh + 31_bake_streams.py preserve READY on trials/empty-flag errors and reject empty --out= / --baked=.
         bake_probe = tmp / 'bake-probe'
         (bake_probe / 'tools').mkdir(parents=True)
         (bake_probe / 'tools/bake.sh').write_bytes((ROOT / 'tools/bake.sh').read_bytes())
@@ -168,13 +174,21 @@ def check_pipeline_dedupe():
         probe_pack = bake_probe / 'data/baked/areas/cansocauseway'
         probe_pack.mkdir(parents=True)
         ready_marker = probe_pack / 'READY'
-        ready_marker.write_text('ok\n')
-        subprocess.run(
-            ['bash', str(bake_probe / 'tools/bake.sh'), '31_bake_streams.py', '--baked', str(probe_pack), '--out', str(bake_probe / 'trial')],
-            env={**__import__('os').environ, 'AREA': 'cansocauseway', 'BAKE_IN': 'local'},
-            capture_output=True, text=True,
-        )
-        assert ready_marker.is_file(), 'tools/bake.sh must not delete READY during stream trials'
+        for script_arg, cli_args in (
+            ('31_bake_streams.py', ['--baked', str(probe_pack), '--out', str(bake_probe / 'trial')]),
+            ('./31_bake_streams.py', ['--out=' + str(bake_probe / 'trial')]),
+            ('31_bake_streams.py', ['--out=']),
+            ('31_bake_streams.py', ['--baked=']),
+        ):
+            ready_marker.write_text('ok\n')
+            res = subprocess.run(
+                ['bash', str(bake_probe / 'tools/bake.sh'), script_arg, *cli_args],
+                env={**__import__('os').environ, 'AREA': 'cansocauseway', 'BAKE_IN': 'local'},
+                capture_output=True, text=True,
+            )
+            assert ready_marker.is_file(), f'READY deleted for {script_arg} {cli_args}'
+            if cli_args in (['--out='], ['--baked=']):
+                assert res.returncode != 0 and 'must not be empty' in res.stderr, (cli_args, res.returncode, res.stderr)
 
         # CANSOCAUSEWAY configures westbay and pointtupper supplemental vector folders and fails if any is missing.
         assert s31.AREAS['cansocauseway'].extra_stream_vectors == ('westbay', 'pointtupper')
