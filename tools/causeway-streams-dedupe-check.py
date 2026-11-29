@@ -117,16 +117,35 @@ def check_pipeline_dedupe():
         assert s31._find_duplicate_stream(near_same, existing, seen_geoms) == 0
         assert s31._find_duplicate_stream(split_braid, existing, seen_geoms) is None
 
-        # Symlink write guard refuses writes through a symlinked directory (worktree data -> main/data).
+        # Symlink write guard refuses writes through a symlinked directory or symlinked streams.json,
+        # and trial --out cannot point back at the read-only --baked pack.
         real_dir = tmp / 'real-baked'
         real_dir.mkdir()
         link_dir = tmp / 'wt-data'
         link_dir.symlink_to(real_dir)
         refused('Refusing to write through symlink', s31._assert_no_symlink_write, link_dir / 'streams.json')
         s31._assert_no_symlink_write(real_dir / 'streams.json')
+        trial_out = tmp / 'trial-out'
+        trial_out.mkdir()
+        (trial_out / 'streams.json').symlink_to(real_dir / 'streams.json')
+        refused('Refusing to write through symlink', s31._validate_output_paths, trial_out, real_dir, is_trial=True)
+        (trial_out / 'streams.json').unlink()
+        refused('separate from read-only --baked', s31._validate_output_paths, real_dir, real_dir, is_trial=True)
+        s31._validate_output_paths(trial_out, real_dir, is_trial=True)
 
-        # CANSOCAUSEWAY configures westbay and pointtupper supplemental vector folders for normal bakes.
+        # CANSOCAUSEWAY configures westbay and pointtupper supplemental vector folders and fails if any is missing.
         assert s31.AREAS['cansocauseway'].extra_stream_vectors == ('westbay', 'pointtupper')
+        fake_area = type('FakeArea', (), {'id': 'fake', 'raw': tmp / 'raw-fake', 'extra_stream_vectors': ('westbay',)})()
+        orig_wb = s31.AREAS['westbay']
+        s31.AREAS['westbay'] = type('FakeWB', (), {'raw': tmp / 'missing-wb'})()
+        try:
+            try:
+                s31.default_vector_dirs(fake_area)
+                raise AssertionError('accepted missing configured supplemental vectors')
+            except FileNotFoundError as err:
+                assert 'Missing configured supplemental vectors' in str(err)
+        finally:
+            s31.AREAS['westbay'] = orig_wb
 
         # Culvert dedupe: exact, reversed, and shifted (< 3 m) duplicates on same road dropped; distinct roads/positions kept.
         base = [{'stream': 0, 'road': 40, 'a': [627933, 5064341], 'b': [627993, 5064319], 'dia': 1.8, 'mapped': True}]

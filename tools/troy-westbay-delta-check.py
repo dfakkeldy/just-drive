@@ -15,8 +15,6 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 DELTA_DIR = ROOT / 'tools/troy-westbay-delta'
 RECEIPT = DELTA_DIR / 'hashes.json'
-# Later deltas that replace files/manifest keys of this one; their own rows check them.
-LATER = (ROOT / 'tools/causeway-streams-dedupe/hashes.json',)
 # Installed in data/baked (28 Nov 2026); require 'after' (all-before or mixed fails).
 EXPECT = 'after'
 
@@ -350,7 +348,7 @@ def check_real_land(baked: Path, receipt: dict):
             raise AssertionError(f'Canso Causeway land folder exists without manifest.json: {cc}')
         print('NO LAND: no baked cansocauseway land on this host; land state check skipped')
         return
-    later = [json.loads(p.read_text()) for p in LATER if p.is_file()]
+    later = patch.load_later_receipts()
     state, details = patch.land_state(baked, receipt, later=later)
     assert state in ('before', 'after'), f'Troy-to-West Bay land state is {state}: {details[:8]}'
     if EXPECT is not None:

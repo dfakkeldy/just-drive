@@ -24,6 +24,12 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
+# Later deltas that replace files/manifest keys of this one; used only by read-only verification.
+LATER_RECEIPTS = (ROOT / 'tools/causeway-streams-dedupe/hashes.json',)
+
+
+def load_later_receipts() -> list[dict]:
+    return [json.loads(p.read_text()) for p in LATER_RECEIPTS if p.is_file()]
 
 AREA_ID = 'cansocauseway'
 PACK = 'areas/cansocauseway'
@@ -774,7 +780,7 @@ def main():
         verify_delta(args.delta, receipt)
         print(f'PASS delta verified: {args.delta}')
         if args.baked is not None:
-            state, details = land_state(args.baked, receipt)
+            state, details = land_state(args.baked, receipt, later=load_later_receipts())
             print(f'land state: {state}')
             if state == 'mixed':
                 raise SystemExit(f'FAIL mixed/unknown land: {details}')

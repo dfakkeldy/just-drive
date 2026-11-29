@@ -422,12 +422,28 @@ def half_width(km, kind):
     return round(min(max(w, 0.45), 4.0) / 2, 2)
 
 
+def _validate_output_paths(out_dir, baked_dir, *, is_trial):
+    """Reject symlinked output paths/files and reject trial writes onto the read-only input pack."""
+    _assert_no_symlink_write(out_dir)
+    _assert_no_symlink_write(os.path.join(out_dir, 'streams.json'))
+    if is_trial:
+        if os.path.realpath(out_dir) == os.path.realpath(baked_dir):
+            raise ValueError(f'Trial --out must be separate from read-only --baked pack: {out_dir}')
+        if os.path.exists(out_dir) and os.path.exists(baked_dir) and os.path.samefile(out_dir, baked_dir):
+            raise ValueError(f'Trial --out must be separate from read-only --baked pack: {out_dir}')
+    else:
+        _assert_no_symlink_write(os.path.join(out_dir, 'manifest.json'))
+        _assert_no_symlink_write(os.path.join(OVERVIEW, 'streams-report.json'))
+
+
 def default_vector_dirs(area=AREA, extra_vectors=()):
     """Return the area's primary vectors/ folder plus configured and CLI supplemental vectors/ folders."""
-    dirs = [f'{RAW}/vectors']
+    dirs = [str(area.raw / 'vectors')]
     for area_id in area.extra_stream_vectors:
         candidate = str(AREAS[area_id].raw / 'vectors')
-        if os.path.isdir(candidate) and candidate not in dirs:
+        if not os.path.isdir(candidate):
+            raise FileNotFoundError(f'Missing configured supplemental vectors folder for {area.id} ({area_id}): {candidate}')
+        if candidate not in dirs:
             dirs.append(candidate)
     for d in extra_vectors:
         if d not in dirs:
@@ -448,10 +464,8 @@ def main():
     if args.baked and not args.out:
         ap.error('--baked is read-only: pass --out DIR so inputs are never overwritten')
     out_dir = args.out or OUT
-    _assert_no_symlink_write(out_dir)
-    if not args.out:
-        _assert_no_symlink_write(f'{OUT}/manifest.json')
     baked_dir = args.baked or OUT
+    _validate_output_paths(out_dir, baked_dir, is_trial=bool(args.baked or args.out))
     manifest = json.load(open(f'{baked_dir}/manifest.json'))
     ground = Ground(manifest, baked_dir=baked_dir)
     tr = to_utm()
