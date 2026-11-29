@@ -22,18 +22,30 @@ No network access. Needs GDAL (for coordinates) and numpy. Run in the GDAL conta
 import argparse
 import collections
 import heapq
-import importlib.util
 import json
 import math
 import os
+import stat
+import sys
+import tempfile
 
-import numpy as np
-from osgeo import gdal, osr
+try:
+    import numpy as np
+except ImportError:
+    np = None
+try:
+    from osgeo import gdal, osr
+except ImportError:  # Allow importing pure dedupe/geometry helpers in GDAL-free CI tests.
+    gdal = osr = None
 
-spec = importlib.util.spec_from_file_location('terrain', os.path.join(os.path.dirname(os.path.abspath(__file__)), '21_bake_terrain.py'))
-terrain = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(terrain)
-OUT, RAW = terrain.OUT, terrain.RAW
+_PIPE_DIR = os.path.dirname(os.path.abspath(__file__))
+if _PIPE_DIR not in sys.path:
+    sys.path.insert(0, _PIPE_DIR)
+from areas import AREAS, current as _current_area  # noqa: E402
+
+AREA = _current_area()
+OUT, RAW, OVERVIEW = str(AREA.output), str(AREA.raw), str(AREA.overview)
+_DARWIN_SYSTEM_SYMLINKS = {'/tmp', '/var', '/etc'}
 
 BAND = 16.0          # metres to each side of the mapped line that the traced brook may use
 HOLLOW_RADIUS = 6    # metres: a cell is in a hollow when it is lower than the mean ground this near
@@ -45,7 +57,8 @@ TILE = 256           # metres and samples: a level 8 tile is 256 m with 257 samp
 class Ground:
     """The 1 m ground from the level 8 tiles, as windows cut on demand."""
 
-    def __init__(self, manifest):
+    def __init__(self, manifest, baked_dir=OUT):
+        self.baked_dir = baked_dir
         self.x0, self.y1 = manifest['origin']
         self.scale, self.offset = manifest['height']['scale'], manifest['height']['offset']
         self.have = set(manifest['levels']['8'])
@@ -56,7 +69,7 @@ class Ground:
         if key not in self.have:
             return None
         if key not in self.cache:
-            a = gdal.Open(f'{OUT}/8/{key}.png').ReadAsArray().astype(np.float32)   # bands R, G, B
+            a = gdal.Open(f'{self.baked_dir}/8/{key}.png').ReadAsArray().astype(np.float32)   # bands R, G, B
             self.cache[key] = (a[0] * 256 + a[1]) * self.scale + self.offset
             if len(self.cache) > 400:
                 self.cache.popitem(last=False)
@@ -91,18 +104,208 @@ def to_utm():
     return osr.CoordinateTransformation(src, dst)
 
 
-def read_lines(path, codes, tr):
+def _assert_no_symlink_write(path):
+    """Refuse '..' traversal or writing through any symlinked path component."""
+    raw = os.fspath(path)
+    raw_parts = raw.split(os.path.sep)
+    if '..' in raw_parts:
+        raise ValueError(f'Refusing parent-directory component in output path: {raw}')
+    if os.path.isabs(raw):
+        parts = [p for p in raw_parts if p and p != '.']
+    else:
+        cwd = os.getcwd()
+        parts = [p for p in cwd.split(os.path.sep) if p] + [p for p in raw_parts if p and p != '.']
+    cur = os.path.sep
+    for part in parts:
+        cur = os.path.join(cur, part)
+        if os.path.islink(cur) and not (sys.platform == 'darwin' and cur in _DARWIN_SYSTEM_SYMLINKS):
+            raise ValueError(f'Refusing to write through symlink: {cur}')
+
+
+def _atomic_write_text(path, text):
+    """Write via a sibling temporary file and os.replace so hard-linked inputs are never truncated."""
+    _assert_no_symlink_write(path)
+    parent = os.path.dirname(os.path.abspath(os.fspath(path)))
+    os.makedirs(parent, exist_ok=True)
+    if os.path.exists(path):
+        mode = stat.S_IMODE(os.lstat(path).st_mode)
+    else:
+        mask = os.umask(0)
+        os.umask(mask)
+        mode = 0o666 & ~mask
+    fd, tmp_name = tempfile.mkstemp(prefix=f'.{os.path.basename(path)}.tmp-', dir=parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+def _geom_key(pts):
+    """Canonical direction-independent polyline key quantized to 0.1 m."""
+    q = tuple((round(e, 1), round(n, 1)) for e, n in pts)
+    r = q[::-1]
+    return q if q <= r else r
+
+
+def _seg_intersects_box(x0, y0, x1, y1, lon0, lat0, lon1, lat1):
+    """True when segment (x0, y0)-(x1, y1) intersects closed box [lon0, lon1] x [lat0, lat1] (Liang-Barsky)."""
+    dx, dy = x1 - x0, y1 - y0
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x0 - lon0), (dx, lon1 - x0), (-dy, y0 - lat0), (dy, lat1 - y0)):
+        if p == 0.0:
+            if q < 0.0:
+                return False
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    return False
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    return False
+                if t < t1:
+                    t1 = t
+    return t0 <= t1
+
+
+def _feature_in_box(geom, box):
+    parts = [geom['coordinates']] if geom['type'] == 'LineString' else geom['coordinates'] if geom['type'] == 'MultiLineString' else []
+    lon0, lat0, lon1, lat1 = box
+    for part in parts:
+        if len(part) == 1:
+            c = part[0]
+            if lon0 <= c[0] <= lon1 and lat0 <= c[1] <= lat1:
+                return True
+        for a, b in zip(part, part[1:]):
+            if _seg_intersects_box(a[0], a[1], b[0], b[1], lon0, lat0, lon1, lat1):
+                return True
+    return False
+
+
+def read_lines(paths, codes, tr, *, extra_box=None, stats=None):
+    """Read line features from one path or a sequence of paths, deduping by OBJECTID and channel geometry."""
+    if isinstance(paths, (str, os.PathLike)):
+        paths = [paths]
     out = []
-    for f in json.load(open(path))['features']:
-        g, p = f.get('geometry'), f['properties']
-        if not g or p.get('FEAT_CODE') not in codes:
-            continue
-        parts = [g['coordinates']] if g['type'] == 'LineString' else g['coordinates'] if g['type'] == 'MultiLineString' else []
-        for part in parts:
-            pts = [tr.TransformPoint(c[0], c[1])[:2] for c in part]
-            if len(pts) > 1:
-                out.append({'code': p['FEAT_CODE'], 'name': (p.get('RIVNAME_1') or '').strip(), 'pts': pts})
+    seen_oids = {}
+    seen_geoms = {}
+    by_end = collections.defaultdict(list)
+
+    def _end_buckets(pts):
+        buckets = set()
+        for p in (pts[0], pts[-1]):
+            bx, by = int(p[0] // 5), int(p[1] // 5)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    buckets.add((bx + dx, by + dy))
+        return buckets
+
+    for idx, path in enumerate(paths):
+        with open(path) as handle:
+            features = json.load(handle)['features']
+        for f in features:
+            g, p = f.get('geometry'), f['properties']
+            if not g or p.get('FEAT_CODE') not in codes:
+                continue
+            if extra_box is not None and idx > 0 and not _feature_in_box(g, extra_box):
+                continue
+            parts = [g['coordinates']] if g['type'] == 'LineString' else g['coordinates'] if g['type'] == 'MultiLineString' else []
+            part_pts = []
+            for part in parts:
+                pts = [tr.TransformPoint(c[0], c[1])[:2] for c in part]
+                if len(pts) > 1:
+                    part_pts.append(pts)
+            if not part_pts:
+                continue
+            part_gkeys = tuple(sorted(_geom_key(pts) for pts in part_pts))
+            oid = p.get('OBJECTID')
+            if oid is not None:
+                if oid in seen_oids:
+                    if seen_oids[oid] != part_gkeys:
+                        raise ValueError(f'Conflicting OBJECTID {oid} across vector snapshots (different geometry); use one consistent snapshot')
+                    if stats is not None:
+                        stats['duplicate source features (OBJECTID)'] += 1
+                    continue
+                seen_oids[oid] = part_gkeys
+            for pts in part_pts:
+                gkey = _geom_key(pts)
+                if gkey in seen_geoms:
+                    if stats is not None:
+                        stats['duplicate source features (geometry)'] += 1
+                    continue
+                near_ids = set()
+                for b in _end_buckets(pts):
+                    near_ids.update(by_end.get(b, ()))
+                candidates = [out[i] for i in near_ids]
+                if _find_duplicate_stream(pts, candidates, seen_geoms) is not None:
+                    if stats is not None:
+                        stats['duplicate source features (resampled)'] += 1
+                    continue
+                item_idx = len(out)
+                seen_geoms[gkey] = item_idx
+                out.append({'id': item_idx, 'code': p['FEAT_CODE'], 'name': (p.get('RIVNAME_1') or '').strip(), 'pts': pts})
+                for p_end in (pts[0], pts[-1]):
+                    by_end[(int(p_end[0] // 5), int(p_end[1] // 5))].append(item_idx)
     return out
+
+
+def _point_to_polyline_dist(pt, poly):
+    px, py = pt
+    best = float('inf')
+    for a, b in zip(poly, poly[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ll = dx * dx + dy * dy
+        t = max(0.0, min(1.0, ((px - a[0]) * dx + (py - a[1]) * dy) / ll)) if ll > 0 else 0.0
+        d = math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy))
+        if d < best:
+            best = d
+    return best
+
+
+def _find_duplicate_stream(pts, existing_streams, seen_stream_geoms, *, end_tol=2.5, channel_tol=3.0):
+    """Return existing stream id if pts traces the same channel (exact or matching endpoints within channel_tol m)."""
+    skey = _geom_key(pts)
+    if skey in seen_stream_geoms:
+        return seen_stream_geoms[skey]
+    p0, p1 = pts[0], pts[-1]
+    for prev in existing_streams:
+        q = prev['pts']
+        same_ends = (math.dist(p0, q[0]) <= end_tol and math.dist(p1, q[-1]) <= end_tol) or (
+            math.dist(p0, q[-1]) <= end_tol and math.dist(p1, q[0]) <= end_tol)
+        if not same_ends:
+            continue
+        if all(_point_to_polyline_dist(pt, q) <= channel_tol for pt in pts) and all(
+            _point_to_polyline_dist(pt, pts) <= channel_tol for pt in q
+        ):
+            return prev['id']
+    return None
+
+
+def _is_duplicate_culvert(candidate, existing, *, tol=3.0):
+    """True when candidate matches an existing culvert on the same road (same endpoints or midpoint within tol m)."""
+    rid = candidate['road']
+    a0, b0 = tuple(candidate['a']), tuple(candidate['b'])
+    ek = (min(a0, b0), max(a0, b0))
+    mx, my = (a0[0] + b0[0]) / 2, (a0[1] + b0[1]) / 2
+    for prev in existing:
+        if prev['road'] != rid:
+            continue
+        pa, pb = tuple(prev['a']), tuple(prev['b'])
+        if (min(pa, pb), max(pa, pb)) == ek:
+            return True
+        pmx, pmy = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
+        if math.hypot(mx - pmx, my - pmy) <= tol:
+            return True
+    return False
 
 
 def length(pts):
@@ -229,7 +432,7 @@ def smooth(pts, passes=2):
     return pts
 
 
-def upstream_lengths(lines):
+def upstream_lengths(lines, *, wide_dtm=None):
     """Kilometres of mapped brook that drain through each line: its own length plus every line joined to its upper end.
 
     Lines that share an end point form the network. The map does not say which way a line flows, so the upper end is
@@ -237,7 +440,10 @@ def upstream_lengths(lines):
     at zero, which suits a measure whose only job is to choose a width.
     """
     key = lambda p: (round(p[0] / 3), round(p[1] / 3))
-    wide = gdal.Open(str(terrain.AREA.bake_wide("dtm")))
+    wide_path = str(wide_dtm or AREA.bake_wide("dtm"))
+    wide = gdal.Open(wide_path)
+    if wide is None:
+        raise RuntimeError(f'Cannot open wide DTM: {wide_path}')
     gt = wide.GetGeoTransform()
     dtm = wide.GetRasterBand(1).ReadAsArray()
     high = lambda p: float(dtm[min(max(int((p[1] - gt[3]) / gt[5]), 0), dtm.shape[0] - 1), min(max(int((p[0] - gt[0]) / gt[1]), 0), dtm.shape[1] - 1)])
@@ -271,19 +477,84 @@ def half_width(km, kind):
     return round(min(max(w, 0.45), 4.0) / 2, 2)
 
 
+def _is_in_protected_land(path):
+    """True when path lies inside any data/baked or data/site tree (case-insensitive for APFS)."""
+    parts = [p.lower() for p in os.path.realpath(os.fspath(path)).split(os.path.sep) if p]
+    for i in range(len(parts) - 1):
+        if parts[i] == 'data' and parts[i + 1] in ('baked', 'site'):
+            return True
+    return False
+
+
+def _validate_output_paths(out_dir, baked_dir, *, is_trial):
+    """Reject symlinked output paths/files and reject trial writes onto protected land or the read-only input pack."""
+    _assert_no_symlink_write(out_dir)
+    _assert_no_symlink_write(os.path.join(out_dir, 'streams.json'))
+    if is_trial:
+        if _is_in_protected_land(out_dir):
+            raise ValueError(f'Trial --out must stay outside data/baked and data/site: {out_dir}')
+        if os.path.realpath(out_dir) == os.path.realpath(baked_dir):
+            raise ValueError(f'Trial --out must be separate from read-only --baked pack: {out_dir}')
+        if os.path.exists(out_dir) and os.path.exists(baked_dir) and os.path.samefile(out_dir, baked_dir):
+            raise ValueError(f'Trial --out must be separate from read-only --baked pack: {out_dir}')
+    else:
+        _assert_no_symlink_write(os.path.join(out_dir, 'manifest.json'))
+        _assert_no_symlink_write(os.path.join(OVERVIEW, 'streams-report.json'))
+
+
+def default_vector_dirs(area=AREA, extra_vectors=()):
+    """Return the area's primary vectors/ folder plus configured and CLI supplemental vectors/ folders."""
+    dirs = [str(area.raw / 'vectors')]
+    for area_id in area.extra_stream_vectors:
+        candidate = str(AREAS[area_id].raw / 'vectors')
+        if not os.path.isdir(candidate):
+            raise FileNotFoundError(f'Missing configured supplemental vectors folder for {area.id} ({area_id}): {candidate}')
+        if candidate not in dirs:
+            dirs.append(candidate)
+    for d in extra_vectors:
+        if d not in dirs:
+            dirs.append(d)
+    return dirs
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0], allow_abbrev=False)
     ap.add_argument('--out'); ap.add_argument('--only', type=int, default=0)
+    ap.add_argument('--baked', help='Read manifest.json, roads.json, and 8/*.png from DIR (read-only; requires --out)')
+    ap.add_argument('--extra-vectors', action='append', default=[],
+                    help='Additional vectors/ folders merged into the area inputs (filtered to fetch_box and deduplicated)')
+    ap.add_argument('--wide-dtm', help='Override 16 m wide DTM raster/VRT path for upstream flow direction')
     args = ap.parse_args()
+    if args.out is not None and not args.out.strip():
+        ap.error('--out must not be empty')
+    if args.baked is not None and not args.baked.strip():
+        ap.error('--baked must not be empty')
     if args.only and not args.out:
         ap.error('--only is a trial: give --out DIR too, so the real streams.json is not replaced by a part of it')
-    manifest = json.load(open(f'{OUT}/manifest.json'))
-    ground = Ground(manifest)
+    if args.baked and not args.out:
+        ap.error('--baked is read-only: pass --out DIR so inputs are never overwritten')
+    is_trial = bool(args.baked or args.out)
+    out_dir = args.out or OUT
+    baked_dir = args.baked or OUT
+    _validate_output_paths(out_dir, baked_dir, is_trial=is_trial)
+    if not is_trial and AREA.id != 'mabou':
+        ready_path = os.path.join(OUT, 'READY')
+        _assert_no_symlink_write(ready_path)
+        if os.path.exists(ready_path):
+            os.unlink(ready_path)
+    manifest = json.load(open(f'{baked_dir}/manifest.json'))
+    ground = Ground(manifest, baked_dir=baked_dir)
     tr = to_utm()
-    brooks = read_lines(f'{RAW}/vectors/BASE_NSTDB_10k_Water_WM84__04_wet_features.geojson', set(BROOK), tr)
-    mapped_culverts = [c['pts'] for c in read_lines(f'{RAW}/vectors/BASE_NSTDB_10k_Roads_WM84__10_non_vehicle_features.geojson', {'RRCL50'}, tr)]
-    roads = json.load(open(f'{OUT}/roads.json'))['roads']
-    sizes = upstream_lengths(brooks)
+    stats = collections.Counter()
+    vector_dirs = default_vector_dirs(AREA, args.extra_vectors)
+    extra_box = AREA.fetch_box if len(vector_dirs) > 1 else None
+    brooks = read_lines([f'{d}/BASE_NSTDB_10k_Water_WM84__04_wet_features.geojson' for d in vector_dirs],
+                        set(BROOK), tr, extra_box=extra_box, stats=stats)
+    mapped_culverts = [c['pts'] for c in read_lines(
+        [f'{d}/BASE_NSTDB_10k_Roads_WM84__10_non_vehicle_features.geojson' for d in vector_dirs],
+        {'RRCL50'}, tr, extra_box=extra_box, stats=stats)]
+    roads = json.load(open(f'{baked_dir}/roads.json'))['roads']
+    sizes = upstream_lengths(brooks, wide_dtm=args.wide_dtm)
 
     # Road segments in a grid of 64 m cells, to find the ones near a window fast.
     grid = collections.defaultdict(list)
@@ -303,8 +574,8 @@ def main():
                     culvert_grid[(gx, gy)].append((a[0], a[1], b[0], b[1]))
 
     streams, culverts = [], []
+    seen_stream_geoms = {}   # canonical pts tuple -> emitted stream id
     nodes = {}   # mapped end point (whole metres) -> where that end really is, shared by the brooks that meet there
-    stats = collections.Counter()
     before, after = [], []
     todo = brooks[:args.only] if args.only else brooks
     for n, line in enumerate(todo):
@@ -443,15 +714,26 @@ def main():
             for piece, pipe in pieces:
                 sid = -1
                 if len(piece) >= 2:
-                    sid = len(streams)
                     piece = simplify(smooth(piece), 0.35) if len(piece) > 2 else piece
-                    streams.append({'id': sid, 'name': line['name'], 'half': hw, 'pts': [[round(e, 1), round(nn, 1)] for e, nn in piece]})
+                    out_pts = [[round(e, 1), round(nn, 1)] for e, nn in piece]
+                    dup_sid = _find_duplicate_stream(out_pts, streams, seen_stream_geoms)
+                    if dup_sid is not None:
+                        sid = dup_sid
+                        stats['duplicate streams dropped'] += 1
+                    else:
+                        sid = len(streams)
+                        seen_stream_geoms[_geom_key(out_pts)] = sid
+                        streams.append({'id': sid, 'name': line['name'], 'half': hw, 'pts': out_pts})
                 if pipe:
                     m0, m1, rid, piped = pipe
                     # `stream` is the open brook that runs into the pipe (-1 when the pipe starts at the very end of a run).
-                    culverts.append({'stream': sid, 'road': rid, 'a': [round(m0[0], 1), round(m0[1], 1)], 'b': [round(m1[0], 1), round(m1[1], 1)],
-                                     'dia': 0.6 if hw < 0.5 else 0.9 if hw < 0.9 else 1.2 if hw < 1.4 else 1.8, 'mapped': piped})
-                    stats['culverts at a mapped culvert line' if piped else 'culverts where a brook meets a road'] += 1
+                    cand = {'stream': sid, 'road': rid, 'a': [round(m0[0], 1), round(m0[1], 1)], 'b': [round(m1[0], 1), round(m1[1], 1)],
+                            'dia': 0.6 if hw < 0.5 else 0.9 if hw < 0.9 else 1.2 if hw < 1.4 else 1.8, 'mapped': piped}
+                    if _is_duplicate_culvert(cand, culverts):
+                        stats['duplicate culverts dropped'] += 1
+                    else:
+                        culverts.append(cand)
+                        stats['culverts at a mapped culvert line' if piped else 'culverts where a brook meets a road'] += 1
             stats['runs traced'] += 1
         if n % 100 == 0:
             print(f'Brook {n + 1}/{len(todo)}: {len(streams)} runs, {sum(length(s["pts"]) for s in streams) / 1000:.1f} km, {len(culverts)} culverts', flush=True)
@@ -466,18 +748,16 @@ def main():
             'tracedMedian': round(float(np.median(after)), 2) if after else None, 'traced90': round(float(np.percentile(after, 90)), 2) if after else None},
         'halfWidths': dict(collections.Counter(s['half'] for s in streams).most_common(8)),
     }
-    out_dir = args.out or OUT
     os.makedirs(out_dir, exist_ok=True)
-    with open(f'{out_dir}/streams.json', 'w') as f:
-        json.dump({'crs': 'EPSG:2961', 'streams': streams, 'culverts': culverts}, f, separators=(',', ':'))
+    streams_path = os.path.join(out_dir, 'streams.json')
+    _atomic_write_text(streams_path, json.dumps({'crs': 'EPSG:2961', 'streams': streams, 'culverts': culverts}, separators=(',', ':')))
     print(json.dumps(report, indent=2))
-    print(f'streams.json: {os.path.getsize(f"{out_dir}/streams.json"):,} bytes')
+    print(f'streams.json: {os.path.getsize(streams_path):,} bytes')
     if not args.out:
         manifest['streams'] = {'file': 'streams.json', 'count': len(streams), 'culverts': len(culverts), 'km': round(km, 1)}
-        with open(f'{OUT}/manifest.json', 'w') as f:
-            json.dump(manifest, f)
-        os.makedirs(terrain.OVERVIEW, exist_ok=True)
-        json.dump(report, open(f'{terrain.OVERVIEW}/streams-report.json', 'w'), indent=2)
+        _atomic_write_text(f'{OUT}/manifest.json', json.dumps(manifest))
+        os.makedirs(OVERVIEW, exist_ok=True)
+        _atomic_write_text(f'{OVERVIEW}/streams-report.json', json.dumps(report, indent=2))
 
 
 if __name__ == '__main__':

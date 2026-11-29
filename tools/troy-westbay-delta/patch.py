@@ -24,6 +24,12 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
+# Later deltas that replace files/manifest keys of this one; used only by read-only verification.
+LATER_RECEIPTS = (ROOT / 'tools/causeway-streams-dedupe/hashes.json',)
+
+
+def load_later_receipts() -> list[dict]:
+    return [json.loads(p.read_text()) for p in LATER_RECEIPTS if p.is_file()]
 
 AREA_ID = 'cansocauseway'
 PACK = 'areas/cansocauseway'
@@ -174,6 +180,10 @@ def validate_receipt(receipt: dict):
         raise ValueError(f'Invalid receipt manifestKeys: {keys!r}')
     if not isinstance(receipt.get('beforeManifest'), dict) or not isinstance(receipt.get('afterManifest'), dict):
         raise ValueError('Receipt missing beforeManifest or afterManifest')
+    for mid_field in ('beforeMid', 'afterMid'):
+        mv = receipt.get(mid_field)
+        if not isinstance(mv, list) or len(mv) != 4 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in mv):
+            raise ValueError(f'Invalid receipt {mid_field}: {mv!r}')
     extra_keys = (set(receipt['beforeManifest']) | set(receipt['afterManifest'])) - set(keys)
     if extra_keys:
         raise ValueError(f'Manifest keys outside manifestKeys: {sorted(extra_keys)}')
@@ -267,7 +277,8 @@ def _record_paved_area(paved_work: Path, after_baked: Path) -> dict:
 
 
 def make(before_baked: Path, after_baked: Path, output: Path, *,
-         paved_work: Path | None = None, verify: bool = True, receipt_path: Path = RECEIPT) -> dict:
+         paved_work: Path | None = None, verify: bool = True, receipt_path: Path = RECEIPT,
+         owned_manifest_keys: tuple[str, ...] = OWNED_MANIFEST_KEYS, issue: int | None = 1475) -> dict:
     """Stage changed and added areas/cansocauseway/ files into a NEW folder outside data/baked."""
     before_baked, after_baked = before_baked.resolve(), after_baked.resolve()
     assert_safe_stage_output(output, before_baked, after_baked)
@@ -283,12 +294,12 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     bm = json.loads(before_files['manifest.json'].read_bytes())
     am = json.loads(after_files['manifest.json'].read_bytes())
     unowned_diffs = sorted(k for k in (bm.keys() | am.keys())
-                           if k not in OWNED_MANIFEST_KEYS and bm.get(k) != am.get(k))
+                           if k not in owned_manifest_keys and bm.get(k) != am.get(k))
     if unowned_diffs:
         raise ValueError(f'Unexpected manifest changes outside owned keys: {unowned_diffs}')
 
-    before_manifest = {k: bm[k] for k in OWNED_MANIFEST_KEYS if k in bm}
-    after_manifest = {k: am[k] for k in OWNED_MANIFEST_KEYS if k in am}
+    before_manifest = {k: bm[k] for k in owned_manifest_keys if k in bm}
+    after_manifest = {k: am[k] for k in owned_manifest_keys if k in am}
 
     output.mkdir(parents=True)
     entries = []
@@ -335,12 +346,11 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
 
     report = dict(
         version=1,
-        issue=1475,
         area=AREA_ID,
         pack=PACK,
         beforeMid=bm['mid'],
         afterMid=am['mid'],
-        manifestKeys=list(OWNED_MANIFEST_KEYS),
+        manifestKeys=list(owned_manifest_keys),
         beforeManifest=before_manifest,
         afterManifest=after_manifest,
         counts=dict(
@@ -352,6 +362,8 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
         ),
         files=entries,
     )
+    if issue is not None:
+        report = {'version': 1, 'issue': issue, **{k: v for k, v in report.items() if k != 'version'}}
     if paved_work is not None:
         report['pavedArea'] = _record_paved_area(paved_work.resolve(), after_baked)
 
@@ -373,6 +385,21 @@ def _manifest_state(manifest: dict, receipt: dict) -> tuple[str, list[str]]:
     keys = receipt['manifestKeys']
     states = set()
     details = []
+    if 'mid' not in keys:
+        live_mid = manifest.get('mid')
+        b_mid = receipt.get('beforeMid')
+        a_mid = receipt.get('afterMid')
+        if b_mid == a_mid:
+            if live_mid != b_mid:
+                return 'mixed', [f'manifest.json[mid]: expected {b_mid}, got {live_mid}']
+        else:
+            if live_mid == b_mid:
+                states.add('before')
+            elif live_mid == a_mid:
+                states.add('after')
+            else:
+                states.add('unknown')
+                details.append(f'manifest.json[mid]: unknown value {live_mid}')
     for k in keys:
         has_k = k in manifest
         val = manifest.get(k)
@@ -398,14 +425,64 @@ def _manifest_state(manifest: dict, receipt: dict) -> tuple[str, list[str]]:
     return 'mixed', details or [f'manifest.json: mixed keys ({sorted(states)})']
 
 
-def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
+def _compose_later(receipt: dict, later_receipt: dict) -> dict | None:
+    """Apply a cleanly installed later delta onto receipt's after-state, only if every overlapping pin chains."""
+    validate_receipt(later_receipt)
+    if later_receipt['pack'] != receipt['pack']:
+        return None
+    after_m = dict(receipt['afterManifest'])
+    for k in later_receipt['manifestKeys']:
+        if k in after_m:
+            if k not in later_receipt['beforeManifest'] or later_receipt['beforeManifest'][k] != after_m[k]:
+                return None
+            if k in later_receipt['afterManifest']:
+                after_m[k] = later_receipt['afterManifest'][k]
+            else:
+                after_m.pop(k, None)
+    later_by_file = {e['file']: e for e in later_receipt['files']}
+    new_files = []
+    replaced = added = removed = total_bytes = 0
+    for entry in receipt['files']:
+        rel = entry['file']
+        le = later_by_file.get(rel)
+        if le is not None:
+            if le['before'] != entry['sha256']:
+                return None
+            updated = dict(entry, sha256=le['sha256'], bytes=le['bytes'])
+        else:
+            updated = dict(entry)
+        new_files.append(updated)
+        if updated['sha256'] is None:
+            removed += 1
+        else:
+            total_bytes += updated['bytes']
+            if updated['before'] is None:
+                added += 1
+            else:
+                replaced += 1
+    return dict(
+        receipt,
+        afterManifest=after_m,
+        counts=dict(replaced=replaced, added=added, removed=removed, totalFiles=len(new_files), totalBytes=total_bytes),
+        files=new_files,
+    )
+
+
+def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] = ()) -> tuple[str, list[str]]:
     """Return ('before' | 'after' | 'mixed', details) for areas/cansocauseway in baked."""
     validate_receipt(receipt)
-    manifest_path = baked / receipt['pack'] / 'manifest.json'
+    effective = receipt
+    for later_rec in later:
+        l_state, _ = land_state(baked, later_rec)
+        if l_state == 'after':
+            composed = _compose_later(effective, later_rec)
+            if composed is not None:
+                effective = composed
+    manifest_path = baked / effective['pack'] / 'manifest.json'
     if not manifest_path.is_file():
         return 'mixed', [f'missing {manifest_path}']
     manifest = json.loads(manifest_path.read_bytes())
-    m_state, m_details = _manifest_state(manifest, receipt)
+    m_state, m_details = _manifest_state(manifest, effective)
 
     seen = set()
     details = list(m_details)
@@ -414,7 +491,7 @@ def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
     else:
         seen.add(m_state)
 
-    for entry in receipt['files']:
+    for entry in effective['files']:
         rel = entry['file']
         p = baked / rel
         b_sha = entry['before']
@@ -703,7 +780,7 @@ def main():
         verify_delta(args.delta, receipt)
         print(f'PASS delta verified: {args.delta}')
         if args.baked is not None:
-            state, details = land_state(args.baked, receipt)
+            state, details = land_state(args.baked, receipt, later=load_later_receipts())
             print(f'land state: {state}')
             if state == 'mixed':
                 raise SystemExit(f'FAIL mixed/unknown land: {details}')

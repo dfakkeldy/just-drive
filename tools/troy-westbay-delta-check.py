@@ -259,7 +259,28 @@ def check_install_and_refusals():
         check_real_land(tmp / 'no-baked', receipt)
         # AFTER land check must refuse when West Bay manifest is missing (never silently skip seam checks).
         refused('Missing West Bay manifest', check_real_land, after_src, receipt)
-        print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, manifest preservation, and all refusals')
+
+        # Later-delta composition: cleanly installed later receipt accepted; half-installed or non-chaining refused.
+        later_after = tmp / 'later-after'
+        shutil.copytree(after_src, later_after)
+        (later_after / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3]}\n')
+        lm = json.loads((later_after / patch.PACK / 'manifest.json').read_text())
+        lm['streams'] = {'file': 'streams.json', 'runs': 4}
+        (later_after / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(lm))
+        later_rec = patch.make(after_src, later_after, tmp / 'later-delta', verify=False,
+                               owned_manifest_keys=('streams',), issue=None)
+        assert patch.land_state(after_src, receipt, later=(later_rec,)) == ('after', [])
+        assert patch.land_state(later_after, receipt, later=(later_rec,)) == ('after', [])
+        # Half-installed later delta (file updated, manifest not updated) must stay mixed.
+        half_later = tmp / 'half-later'
+        shutil.copytree(after_src, half_later)
+        (half_later / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3]}\n')
+        assert patch.land_state(half_later, receipt, later=(later_rec,))[0] == 'mixed'
+        # Non-chaining later receipt (wrong before sha) must not compose.
+        bad_later = json.loads(patch.pretty_json(later_rec))
+        bad_later['files'][0]['before'] = '0' * 64
+        assert patch.land_state(later_after, receipt, later=(bad_later,))[0] == 'mixed'
+        print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, manifest preservation, later composition, and all refusals')
 
 
 def check_receipt_schema() -> dict:
@@ -327,7 +348,8 @@ def check_real_land(baked: Path, receipt: dict):
             raise AssertionError(f'Canso Causeway land folder exists without manifest.json: {cc}')
         print('NO LAND: no baked cansocauseway land on this host; land state check skipped')
         return
-    state, details = patch.land_state(baked, receipt)
+    later = patch.load_later_receipts()
+    state, details = patch.land_state(baked, receipt, later=later)
     assert state in ('before', 'after'), f'Troy-to-West Bay land state is {state}: {details[:8]}'
     if EXPECT is not None:
         assert state == EXPECT, f'Land state is {state}, expected {EXPECT}'

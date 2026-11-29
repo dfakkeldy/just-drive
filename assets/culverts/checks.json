@@ -2,7 +2,7 @@
  "codeHead": "6d8d56b8 (pictures and survey from culverts-browser on apple-check-host; 14febb49 and the merge change no production code after 5e614ffd)",
  "base": "origin/main 777ad4f0",
  "bakedSnapshot": "946af682bce77f57 (live Judique data)",
- "placementsNote": "#156: 46 crossings under modern bridge spans on unflagged roads have no arch (Mabou 11, Canso 1, Judique 3, Point Tupper 3, Port Hood 4, West Bay 24); the pictures are unchanged.",
+ "placementsNote": "#156: 46 crossings under modern bridge spans on unflagged roads have no arch (Mabou 11, Canso 1, Judique 3, Point Tupper 3, Port Hood 4, West Bay 24); after #226 and Canso Causeway streams deduplication, Canso has 92 unique crossings (2 under modern spans, 47 total); the Mabou and Judique pictures are unchanged.",
  "placements": [
   {
    "area": "terrain",
@@ -10,7 +10,7 @@
   },
   {
    "area": "areas/cansocauseway",
-   "count": 74
+   "count": 92
   },
   {
    "area": "areas/judique",

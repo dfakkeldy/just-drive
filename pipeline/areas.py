@@ -87,6 +87,8 @@ class Area:
     big_buildings: bool = False
     # Points (east, north) inside mapped outlines that a hand-built site of the game replaces: left out of the above.
     big_buildings_skip: tuple = ()
+    # Neighbour area IDs whose raw vectors/ folders supplement this area's streams/culverts inside fetch_box.
+    extra_stream_vectors: tuple = ()
 
     @property
     def raw(self):
@@ -426,6 +428,7 @@ CANSOCAUSEWAY = Area(
     id='cansocauseway', name='Canso Causeway and Troy', origin=(591500, 5103332), mid_tiles=(12, 15, 18, 24),
     anchor=(623581, 5056272), fetch_box=(-61.518623, 45.624174, -61.340, 45.802815),
     extra_corridor=('MacIntyre Mountain Road',),
+    extra_stream_vectors=('westbay', 'pointtupper'),
     highways=(4, 19, 104, 105, 344), anchor_highway=19, wide_source='pointtupper', exclude_utility_trees=True,
     interpolate_coastal_trail=True, avoid_wing_overlaps=True,
     keep_roads=(
