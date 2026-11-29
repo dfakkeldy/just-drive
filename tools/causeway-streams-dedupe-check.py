@@ -10,6 +10,7 @@ import collections
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -153,8 +154,12 @@ def check_pipeline_dedupe():
         assert hl_target.read_text() == 'REPLACED_TRIAL'
         assert (hl_target.stat().st_mode & 0o777) == 0o644, f'expected mode 0644, got {oct(hl_target.stat().st_mode)}'
         new_file = trial_out / 'new-streams.json'
-        s31._atomic_write_text(new_file, 'NEW_FILE')
-        assert (new_file.stat().st_mode & 0o444) == 0o444, f'new file must stay world-readable, got {oct(new_file.stat().st_mode)}'
+        old_umask = os.umask(0o022)
+        try:
+            s31._atomic_write_text(new_file, 'NEW_FILE')
+        finally:
+            os.umask(old_umask)
+        assert (new_file.stat().st_mode & 0o777) == 0o644, f'expected mode 0644 under umask 022, got {oct(new_file.stat().st_mode)}'
         hl_target.unlink()
         new_file.unlink()
         (trial_out / 'streams.json').symlink_to(real_dir / 'streams.json')
