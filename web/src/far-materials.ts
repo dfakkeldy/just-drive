@@ -63,11 +63,14 @@ export function bendMaterialVertex(source: string): string {
 export function curveSceneMaterials(scene: THREE.Scene, shared: Record<string, THREE.IUniform>): void {
   const objects=new WeakSet<THREE.Object3D>(),materials=new WeakSet<THREE.Material>();
   const clip={value:new THREE.Matrix4()};
+  const hadBefore=Object.prototype.hasOwnProperty.call(scene,'onBeforeRender');
   const before=scene.onBeforeRender;
-  scene.onBeforeRender=function(renderer,s,camera,g,m,group){
+  const hook:THREE.Scene['onBeforeRender']&{farCurveBefore?:THREE.Scene['onBeforeRender']|null}=function(this:THREE.Object3D,renderer,s,camera,g,m,group){
     clip.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
     before.call(this,renderer,s,camera,g,m,group);
   };
+  hook.farCurveBefore=hadBefore?before:null;
+  scene.onBeforeRender=hook;
   const watch=(object: THREE.Object3D): void=>{
     if(objects.has(object))return;objects.add(object);
     if('material' in object){

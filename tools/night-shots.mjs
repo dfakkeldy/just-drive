@@ -81,6 +81,10 @@ const SIZES = [
 ];
 const only = process.env.NIGHT_ONLY?.split(','), sizes = process.env.NIGHT_SIZES?.split(',');
 // Day pages: the night is not built at all, so they draw as they did before it existed.
+// Unwrap far-materials.ts curveSceneMaterials so the hook check sees only non-far-curve scene hooks (the night hook).
+const sceneHook = `(()=>{let fn=Object.prototype.hasOwnProperty.call(mmm.scene,'onBeforeRender')?mmm.scene.onBeforeRender:null;
+  const seen=new Set();while(fn&&Object.prototype.hasOwnProperty.call(fn,'farCurveBefore')&&!seen.has(fn)){seen.add(fn);fn=fn.farCurveBefore;}
+  return typeof fn==='function';})()`;
 const DAYS = [
   { id: 'explore', query: 'mode=explore&q=high', width: 1400, height: 900 },
   { id: 'study-noon', query: 'mode=explore&q=high&date=2026-10-10&time=13:00', width: 1400, height: 900 },
@@ -97,7 +101,7 @@ try {
     await page.navigate(`${origin}/?hud=0&radio=0&${day.query}`);
     for (let i = 0; i < 100 && !(await page.read(`mmm.terrain?.pending===0`)); i++) await sleep(200);
     const state = await page.read(`(()=>({night:'night' in mmm, terrainNight:mmm.terrain.night, lampUniform:'nightLamp' in mmm.terrain.uniforms,
-      hook:Object.prototype.hasOwnProperty.call(mmm.scene,'onBeforeRender'), skyMaterial:mmm.scene.getObjectByName('night lamp glow')?'night':'day',
+      hook:${sceneHook}, skyMaterial:mmm.scene.getObjectByName('night lamp glow')?'night':'day',
       shaders:mmm.renderer.info.programs.filter(p=>/night/i.test(p.name)).map(p=>p.name)}))()`);
     assert.deepEqual(state, { night: false, terrainNight: null, lampUniform: false, hook: false, skyMaterial: 'day', shaders: [] }, `${day.id}: a day page builds no night`);
     console.log('DAY', day.id, 'no night built');
@@ -137,12 +141,13 @@ try {
       const r=mmm.renderer.info.render;if(r.calls>calls){calls=r.calls;triangles=r.triangles;}}return {calls,triangles}})()`);
     const state = await page.read(`(()=>{const n=mmm.night;if(!n)return null;const u=mmm.terrain.uniforms;
       return {beams:n.beams.length,lamps:n.lamps.length,ready:n.lamps.filter(l=>l.y!==null).length,
-        pools:u.nightPool.value.filter(p=>p.w>0).length,lampsOn:u.nightLamp.value.w,
+        pools:u.nightPool.value.filter(p=>p.w>0).length,lampsOn:u.nightLamp.value.w,hook:${sceneHook},
         bull:mmm.animals?.residents.some(r=>r.kind==='bull'&&r.rig)??false,
         broken:mmm.renderer.info.programs.filter(p=>p.diagnostics&&!p.diagnostics.runnable).map(p=>p.name),
         glows:n.lamps.filter(l=>l.glowY!==null).length,programs:mmm.renderer.info.programs.length}})()`);
     if (state) Object.assign(state, frame);
     assert.ok(state, `${scene.id}: the night look is built`);
+    assert.equal(state.hook, true, `${scene.id} ${size.id}: the night render hook is installed`);
     assert.deepEqual(state.broken, [], `${scene.id}: every shader program compiles`);
     assert.equal(state.beams, size.beams, `${scene.id} ${size.id}: head lamp beams`);
     assert.equal(state.lampsOn, size.beams, `${scene.id} ${size.id}: the land knows the beams`);

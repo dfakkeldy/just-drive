@@ -10,6 +10,7 @@ import * as rules from '../web/src/night-rules.ts';
 import { HORIZON } from '../web/src/light-study.ts';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import * as night from '../web/src/night.ts';
+import * as farMaterials from '../web/src/far-materials.ts';
 import { createBike } from '../web/src/bike.ts';
 import { TERRAIN_FRAG } from '../web/src/shaders.ts';
 import { CART_TERRAIN_FRAG } from '../web/src/eras/cart-shaders.ts';
@@ -18,7 +19,7 @@ import { buildingSites } from '../web/src/buildings.ts';
 
 const root = process.env.MMM_ROOT ?? process.cwd();
 const read = file => readFileSync(resolve(root, file), 'utf8');
-const rulesSource = read('web/src/night-rules.ts'), nightSource = read('web/src/night.ts'), main = read('web/src/main.ts');
+const rulesSource = read('web/src/night-rules.ts'), nightSource = read('web/src/night.ts'), farSource = read('web/src/far-materials.ts'), main = read('web/src/main.ts');
 const { NIGHT_ANCHORS, NightShading } = night;
 
 function palette(api) {
@@ -167,20 +168,21 @@ function shaders() {
   assert.throws(() => shading.applyGround({ fragmentShader: 'void main() {}', uniforms: {} }), /anchor/);
 }
 
-function wiring() {
+function wiring(mainText = main) {
   // Night belongs to a chosen clock only: the light study's, or the player's own date or time. A plain page has none.
-  assert.match(main, /const chosenClock = lightStudy\.active \|\| weather\.chosen;/);
-  assert.match(main, /const nightLook = nightPalette\(sun\.el, chosenClock\);/);
-  assert.match(main, /const nightShading = nightLook \? new NightShading\(nightLook, LOW\) : null;/);
-  assert.match(main, /const night = nightShading \? new Night\(/);
+  assert.match(mainText, /const chosenClock = lightStudy\.active \|\| weather\.chosen;/);
+  assert.match(mainText, /const nightLook = nightPalette\(sun\.el, chosenClock\);/);
+  assert.match(mainText, /const nightShading = nightLook \? new NightShading\(nightLook, LOW\) : null;/);
+  assert.match(mainText, /const night = nightShading \? new Night\(/);
+  assert.match(mainText, /^if \(night\) scene\.onBeforeRender = \(r, _scene, view\) => night\.update\(r, view\);$/m, 'night render hook only on night pages');
   // A night has no sun to cast shadows: the terrain is made without them.
-  assert.match(main, /\nconst terrain = new Terrain\([^\n]*\n[^\n]*shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook \}\);\n/);
-  assert.match(main, /directionFromAngles\(sun\.az, studyLightingElevation\(sun\.el, chosenClock\)\)/, 'the light still never comes from below');
+  assert.match(mainText, /\nconst terrain = new Terrain\([^\n]*\n[^\n]*shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook \}\);\n/);
+  assert.match(mainText, /directionFromAngles\(sun\.az, studyLightingElevation\(sun\.el, chosenClock\)\)/, 'the light still never comes from below');
   // The privacy inputs: every property (in world x/z), every mailbox and community box, and the sites' boxes.
-  assert.match(main, /protectedPlaces: \[\.\.\.properties\.map\(b => \(\{ x: b\.x - VE, z: VN - b\.y \}\)\), \.\.\.props\.mail, \.\.\.props\.sites\]/);
+  assert.match(mainText, /protectedPlaces: \[\.\.\.properties\.map\(b => \(\{ x: b\.x - VE, z: VN - b\.y \}\)\), \.\.\.props\.mail, \.\.\.props\.sites\]/);
   // placeBoxes (terrain.ts) is the sites' boxes, less the sites that only repaint existing roads (rough-roads.ts).
   // A site spread over many places (the bridges: one box over the whole area) gives its own boxes (sitingBoxes) there.
-  assert.match(main, /excluded: \[\.\.\.placeBoxes\(terrain\.sites\), \.\.\.\(coast \? \[coast\.site\.box\] : \[\]\)\]/);
+  assert.match(mainText, /excluded: \[\.\.\.placeBoxes\(terrain\.sites\), \.\.\.\(coast \? \[coast\.site\.box\] : \[\]\)\]/);
   assert.match(read('web/src/terrain.ts'), /\.filter\(s => !s\.roadPaint\)\.flatMap\(s => s\.sitingBoxes \?\? \[s\.box\]\)/);
   assert.match(read('web/src/terrain.ts'), /this\.night\?\.applyGround\(mat\);/);
   assert.match(read('web/src/terrain.ts'), /this\.paved\?\.applyGround\(material\);\n\s*this\.night\?\.applyGround\(material\);/, 'the land seen in the water is lit too');
@@ -193,7 +195,49 @@ function wiring() {
   assert.ok(nightSource.includes('col = mix(col, nightBand, nightBands.y * side *'), 'pink band weighted by its strength');
   assert.ok(nightSource.includes('col = mix(col, nightHorizon, nightBands.x * side *'), 'warm band weighted by its strength');
   assert.ok(nightSource.includes('nightBands.y * side * exp(-above * above)'), 'the band shape squares itself: pow of a negative base is undefined in GLSL');
-  assert.match(main, /nightLook\.warm \*= 1 - mood\.flat; nightLook\.pink \*= 1 - mood\.flat;/);
+  assert.match(mainText, /nightLook\.warm \*= 1 - mood\.flat; nightLook\.pink \*= 1 - mood\.flat;/);
+}
+
+/** Evaluate the exact sceneHook expression from tools/night-shots.mjs so the Node and browser checks stay in lockstep. */
+const shotsSource = read('tools/night-shots.mjs');
+const shotsHookMatch = shotsSource.match(/const sceneHook = `([\s\S]*?)`;/);
+assert.ok(shotsHookMatch, 'tools/night-shots.mjs defines sceneHook');
+assert.match(shotsSource, /hook:\$\{sceneHook\}, skyMaterial:/, 'day check uses sceneHook');
+assert.match(shotsSource, /lampsOn:u\.nightLamp\.value\.w,hook:\$\{sceneHook\},/, 'night check uses sceneHook');
+assert.match(shotsSource, /assert\.equal\(state\.hook, true,/, 'night check asserts sceneHook is true');
+const evalSceneHook = new Function('mmm', `return (${shotsHookMatch[1]});`);
+const hasNonFarSceneHook = scene => evalSceneHook({ scene });
+
+/** Day scenes report no night render hook even when curveSceneMaterials wraps scene.onBeforeRender; night scenes report one. */
+function renderHook(farApi = farMaterials) {
+  const shared = { farCurveOn: { value: 0 } };
+  const dayPhone = new THREE.Scene();
+  assert.equal(hasNonFarSceneHook(dayPhone), false, 'day without far-curve has no scene hook');
+
+  const dayDesktop = new THREE.Scene();
+  farApi.curveSceneMaterials(dayDesktop, shared);
+  assert.equal(Object.prototype.hasOwnProperty.call(dayDesktop, 'onBeforeRender'), true, 'far-curve wraps scene.onBeforeRender');
+  assert.equal(dayDesktop.onBeforeRender.farCurveBefore, null, 'day far-curve wrapper records no prior hook');
+  assert.equal(hasNonFarSceneHook(dayDesktop), false, 'day with far-curve still reports no night hook');
+
+  const nightPhone = new THREE.Scene();
+  nightPhone.onBeforeRender = () => {};
+  assert.equal(hasNonFarSceneHook(nightPhone), true, 'night without far-curve reports its hook');
+
+  const nightDesktop = new THREE.Scene();
+  let calls = 0;
+  const nightFn = () => { calls++; };
+  nightDesktop.onBeforeRender = nightFn;
+  farApi.curveSceneMaterials(nightDesktop, shared);
+  assert.equal(nightDesktop.onBeforeRender.farCurveBefore, nightFn, 'night far-curve wrapper keeps prior hook');
+  assert.equal(hasNonFarSceneHook(nightDesktop), true, 'night with far-curve reports its hook through the wrapper');
+  nightDesktop.onBeforeRender({}, nightDesktop, new THREE.PerspectiveCamera());
+  assert.equal(calls, 1, 'night hook still runs inside far-curve wrapper');
+
+  const lateHook = new THREE.Scene();
+  farApi.curveSceneMaterials(lateHook, shared);
+  lateHook.onBeforeRender = () => {};
+  assert.equal(hasNonFarSceneHook(lateHook), true, 'a hook installed after far-curve is still caught');
 }
 
 /** The bike's batched head lamp: one beam on the turning fork (desktop and phone), its lens lit only while ridden. */
@@ -249,8 +293,8 @@ function bikeLamp({ Night, NightShading } = night) {
   assert.throws(() => bike.bikeMesh.material.onBeforeCompile({ uniforms: {}, vertexShader: 'void main() {}', fragmentShader: 'void main() {}' }), /anchor/);
 }
 
-palette(rules); dome(rules); town(rules); nearest(rules); yards(rules); headGuard(rules); shaders(); wiring(); bikeLamp();
-console.log('PASS night look: palette gate and sunset continuity, the dusk bands, town stars, nearest lamps, yard-lamp privacy on every baked area, shader anchors, wiring, the bike head lamp.');
+palette(rules); dome(rules); town(rules); nearest(rules); yards(rules); headGuard(rules); shaders(); wiring(); renderHook(); bikeLamp();
+console.log('PASS night look: palette gate and sunset continuity, the dusk bands, town stars, nearest lamps, yard-lamp privacy on every baked area, shader anchors, wiring, render hook unwrap, the bike head lamp.');
 
 if (process.argv.includes('--mutations')) {
   const load = async source => {
@@ -287,10 +331,35 @@ if (process.argv.includes('--mutations')) {
     mutants.push([name, null, null, bikeLamp]);
     lampSources.set(name, nightSource.replace(from, to));
   }
+  const farMutants = [
+    ['N19 far-curve wrapper hides night hook', 'hook.farCurveBefore=hadBefore?before:null;', 'hook.farCurveBefore=null;'],
+    ['N20 far-curve wrapper drops night hook call', 'before.call(this,renderer,s,camera,g,m,group);', ''],
+  ];
+  const farSources = new Map();
+  renderHook(await load(farSource)); // control: the loader itself does not break the render hook test
+  for (const [name, from, to] of farMutants) {
+    assert.equal(farSource.split(from).length, 2, `${name}: anchor`);
+    mutants.push([name, null, null, renderHook]);
+    farSources.set(name, farSource.replace(from, to));
+  }
+  const mainMutant = 'if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);';
+  assert.equal(main.split(mainMutant).length, 2, 'N21 night hook on day pages: anchor');
+  mutants.push(['N21 night hook on day pages', null, null, () => wiring(main.replace(mainMutant, 'scene.onBeforeRender = (r, _scene, view) => night?.update(r, view);'))]);
   for (const [name, from, to, test] of mutants) {
     if (lampSources.has(name)) {
       const api = await load(lampSources.get(name));
       assert.throws(() => test(api, true), assert.AssertionError, `${name} survived`);
+      console.log(`KILLED ${name}`);
+      continue;
+    }
+    if (farSources.has(name)) {
+      const api = await load(farSources.get(name));
+      assert.throws(() => test(api), assert.AssertionError, `${name} survived`);
+      console.log(`KILLED ${name}`);
+      continue;
+    }
+    if (from === null) {
+      assert.throws(() => test(), assert.AssertionError, `${name} survived`);
       console.log(`KILLED ${name}`);
       continue;
     }
