@@ -214,8 +214,7 @@ function countOnBeforeRender(node, skipFunctions = false) {
   let count = 0;
   const visit = n => {
     if (skipFunctions && (ts.isFunctionLike(n) || ts.isClassLike(n))) return;
-    if ((ts.isPropertyAccessExpression(n) && n.name.text === 'onBeforeRender')
-      || ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && n.text === 'onBeforeRender')) count++;
+    if ((ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && n.text === 'onBeforeRender') count++;
     ts.forEachChild(n, visit);
   };
   visit(node);
@@ -375,6 +374,7 @@ if (process.argv.includes('--mutations')) {
     ['N22 extra day hook alongside guarded night hook', null, null, () => renderHook(farMaterials, main.replace(mainMutant, `${mainMutant}\nif (!night) scene.onBeforeRender = () => {};`))],
     ['N23 hook installed on day pages after far-curve wrapper', null, null, () => renderHook(farMaterials, main.replace(farCall, `${farCall}\nif (!night) scene.onBeforeRender = () => {};`))],
     ['N24 day hook hidden inside a boot helper function', null, null, () => renderHook(farMaterials, main.replace(farCall, `${farCall}\nconst installDayHook = () => { if (!night) scene.onBeforeRender = () => {}; };\ninstallDayHook();`))],
+    ['N25 day hook installed with Object.assign', null, null, () => renderHook(farMaterials, main.replace(farCall, `${farCall}\nif (!night) Object.assign(scene, { onBeforeRender: () => {} });`))],
   );
   for (const [name, from, to, test] of mutants) {
     if (lampSources.has(name)) {
