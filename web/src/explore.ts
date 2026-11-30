@@ -9,13 +9,14 @@ import type { Relief } from './relief';
 import type { Endings } from './ending';
 import type { YardJob } from './yard-job';
 import type { RoadNetwork } from './places';
+import { END_TIME, START_TIME } from './shift-rules';
 import { villageStart } from './places';
 
 const noop = () => {};
 /** Mabou starts on its main road. An area without that road starts where the engine puts every such area. */
 const mainRoadStart = (roads: RoadNetwork, origin: readonly [number, number]) => { try { return villageStart(roads, origin); } catch { return null; } };
 /** Only the loop's session surface. No career storage, daily draw, report, paper or clock. */
-export type DriveSession = Pick<Shift, 'damage' | 'evidence' | 'group' | 'elapsed' | 'ended' | 'done' | 'stops' | 'phone' |
+export type DriveSession = Pick<Shift, 'damage' | 'evidence' | 'group' | 'elapsed' | 'endTime' | 'duration' | 'ended' | 'done' | 'stops' | 'phone' |
   'run' | 'remaining' | 'today' | 'career' | 'update' | 'updateIndoors' | 'takePhoto' | 'end' |
   'endsAtSix' | 'startOver' | 'interiorResult' | 'seenAtRoadside'> & {
     complaints: Pick<Shift['complaints'], 'all'>; ruts: Pick<Shift['ruts'], 'count' | 'lawns'>;
@@ -30,6 +31,8 @@ export class FreeDrive implements DriveSession {
   readonly evidence = new Evidence();
   readonly group = new THREE.Group();
   readonly elapsed = 0;
+  readonly endTime = END_TIME;
+  readonly duration = END_TIME - START_TIME;
   readonly ended = false;
   readonly endsAtSix = false;
   readonly done = 0;

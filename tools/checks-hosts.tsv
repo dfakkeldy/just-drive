@@ -384,6 +384,11 @@ blackstone-junction-browser	unproven	no	Mac M1 Pro / Edge passed the seam crossi
 live-weather	portable	yes	Node check for live Atlantic clock, Open-Meteo mapping/cache/timeout/fallback, road conditions, bridge/shaded-hill black ice and #1495 camera merge; no land required
 live-weather-mutations	portable	yes	Node mutation suite (13 mutants) for live weather, clock defaults and road conditions; no land required
 live-weather-browser	unproven	no	Hardware WebGL on Mabou land: offline fallback, live snowstorm cache, shift plough/slush HUD banner, #1495 camera merge, fixed tool isolation and phone Settings round-trip
+storm-days	portable	yes	Node check and real Shift/StormShift integration; no browser or land data required
+storm-days-mutations	portable	yes	Node mutation controls for Storm Days rules, live forecast, persistence, clock and pay; no land required
+santa-rules	portable	yes	Node check for Christmas season, mode gating, runoff vs touch, FiredRun and sleigh-car draw budget; no land required
+santa-rules-mutations	portable	yes	Node mutation controls for Santa season, mode gating, wide-road surface check, runoff detection and FiredRun card; no land required
+storm-santa-browser	unproven	no	Hardware WebGL on Mabou land: Storm Days choice/carryover/reload and Get Fired Santa day/dusk seat/chase, touch vs runoff, absence checks and phone LOW fit
 christmas	portable	yes	Node check for Christmas season, car topper, display kit schema/budgets, depot decor, gallery and parcel rush; baked-land area audits skip cleanly on clean-clone CI
 christmas-mutations	portable	yes	Node mutation controls (19 mutants) for Christmas season, car topper, display kit validation/budgets, midpoint street windows, depot level-8 & yard-sign grounding, Vite glob loader, Night lamp grounding and parcel rush; runs with or without data/baked
 christmas-browser	unproven	no	Hardware WebGL on Mabou and Port Hood land: off-season zero cost and zero fetches, red/green beacon alternation, Santa hat, code-car fallback, night house gallery, phone PHONE_CAP budgets, loading-bay parcel rush and live Settings switch

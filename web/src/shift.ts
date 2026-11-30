@@ -10,7 +10,8 @@ import { Route, type Run } from './route';
 import { Ruts } from './ruts';
 import { BALE_STRIKE, DAMAGE_COMPLAINT } from './yard-props-rules';
 import { ScoreStream } from './score-events';
-import { CLOCK_FACTOR, DAILY_PAY, VEHICLE_ALLOWANCE, END_TIME, START_TIME, clock, dayType, draw, freshCareer, makeDay, migrateCareer, missedCustomers, nextCareer, readCareer, saveCareer, verdict, type Career, type DayDraw } from './shift-rules';
+import { CLOCK_FACTOR, DAILY_PAY, VEHICLE_ALLOWANCE, clock, dayType, draw, freshCareer, makeDay, migrateCareer, missedCustomers, nextCareer, readCareer, saveCareer, verdict, type Career, type DayDraw } from './shift-rules';
+import { shiftDuration, shiftEndTime, stayHomeCareer, stormMissedCustomers, stormShiftBonus } from './storm-rules';
 import type { Terrain } from './terrain';
 import type { InteriorReceipt } from './interiors';
 import type { Vehicle } from './vehicle';
@@ -57,6 +58,8 @@ export class Shift {
   onReport: ((info: { outcome: 'clear' | 'warning' | 'suspension'; bossSeen: number; complaints: readonly Complaint[]; seenNotes: readonly { kind: string; label: string }[]; day: number }) => void) | null = null;
   /** Mail play: optional interceptor for clicking #nextDay (return true to take over advancing via advanceToNextDay()). */
   onNextDay: (() => boolean) | null = null;
+  /** Mail play: optional callback after Start over resets the career to day 1. */
+  onStartOver: (() => void) | null = null;
   /** Breakable yard and field props (yard-props.ts): everything stands again, with the day's bins and laundry. */
   yard: { reset(day: number): void } | null = null;
   /** Get Fired: each shift step while the day runs, before the 18:00 check (world seconds; 0 while paused). */
@@ -80,7 +83,13 @@ export class Shift {
   private readonly indoorVisits = new Set<string>();
   done = 0; stops = 0;
   ended = false;
+  /** True when the carrier chose to drive today's shift in a storm. */
+  stormDriven = false;
   lastDelivery: number | null = null;
+  /** Shift closing time in seconds from midnight (18:00 normally or in Get Fired; 20:30 on a mail storm-carried double day). */
+  get endTime(): number { return shiftEndTime(this.career, this.fired); }
+  /** Total shift clock length in shift seconds. */
+  get duration(): number { return shiftDuration(this.career, this.fired); }
   private next!: Career;
   readonly route: Route;
   run!: Run;
@@ -173,16 +182,38 @@ export class Shift {
     this.career = this.next; this.start(); this.restart();
   }
 
+  /** Stay home on a storm day: $0 today, no warning, carry today's remaining mail forward into tomorrow's two-day shift. */
+  stayHome(): void {
+    if (this.fired || this.ended || this.career.stormCarried) return;
+    const next = stayHomeCareer(this.career, this.remaining, this.run.stops.map(s => s.index));
+    next.carryover = Array.from({ length: this.remaining.length }, (_, i) => next.carryover[i] ?? 0);
+    if (this.props && (this.props.mail.length === 468 && this.props.sites.length === 7 ||
+      this.props.mail.length === 469 && this.props.sites.length === 6 && this.career.mailCount !== undefined)) {
+      next.mailCount = this.props.mail.length;
+    }
+    this.career = next;
+    if (this.routeEnabled) saveCareer(this.career);
+    this.start(); this.restart();
+  }
+
+  /** Mark today's shift as driven in a storm and refresh the HUD label. */
+  markStormDriven(): void {
+    if (this.fired || this.ended || this.career.stormCarried) return;
+    this.stormDriven = true;
+    this.refreshUI();
+  }
+
   /** The settings button and every ending use the same complete career reset. */
   startOver(): void {
     // Get Fired keeps the day's route and never writes the career.
     if (!this.fired) { this.career = this.routeEnabled ? migrateCareer(freshCareer(), this.props?.mail.length ?? 0, this.props?.sites.length ?? 0) : freshCareer(); if (this.routeEnabled) saveCareer(this.career); }
     this.start(); this.restart();
     document.getElementById('settings')!.classList.remove('open');
+    this.onStartOver?.();
   }
 
   private start(): void {
-    this.elapsed = this.done = this.indoorParcels = this.indoorBonus = 0; this.indoorHint = ''; this.indoorHintTime = 0; this.indoorVisits.clear(); this.ended = false; this.lastDelivery = null;
+    this.elapsed = this.done = this.indoorParcels = this.indoorBonus = 0; this.indoorHint = ''; this.indoorHintTime = 0; this.indoorVisits.clear(); this.ended = false; this.stormDriven = false; this.lastDelivery = null;
     this.cleanIndex = -1; this.cleanTime = this.uiTimer = this.paperTimer = this.flashTimer = this.photoCooldown = 0;
     this.damage.reset();
     // A box that was down before the shift is not the player's offence.
@@ -197,10 +228,43 @@ export class Shift {
     this.animalAt = -Infinity; this.driftPlace = '';
     this.tag.hidden = true; this.flash.classList.remove('exposed'); this.report.hidden = true;
     this.ruts.reset(); this.mail.reset(); this.props?.resetShift(); this.yard?.reset(this.career.day);
-    this.run = this.route.forDay(this.career.day, this.forcedRun);
+    const total = (this.props?.mail.length ?? 0) + (this.props?.sites.length ?? 0);
+    const currRun = this.route.forDay(this.career.day, this.forcedRun);
     this.passed.clear();
-    this.today = makeDay(this.career.day, (this.props?.mail.length ?? 0) + (this.props?.sites.length ?? 0),
-      { ...this.run, allRural: this.route.rural, downCandidates: this.route.downCandidates }, this.career.double, this.career.carryover, this.christmas);
+    if (this.career.stormCarried && !this.fired) {
+      const fromDay = this.career.stormFromDay ?? Math.max(1, this.career.day - 1);
+      const prevRun = this.route.forDay(fromDay, this.forcedRun);
+      const hasPrevCarry = prevRun.stops.some(s => (this.career.carryover[s.index] ?? 0) > 0);
+      if (prevRun !== currRun && hasPrevCarry) {
+        const currDraw = makeDay(this.career.day, total,
+          { ...currRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, false, this.career.carryover, this.christmas);
+        const prevDraw = makeDay(fromDay, total,
+          { ...prevRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, false, [], this.christmas);
+        for (const s of prevRun.stops) {
+          const carried = this.career.carryover[s.index] ?? 0;
+          if (carried > 0) currDraw.pieces[s.index] = carried;
+          if (prevDraw.flags[s.index]) currDraw.flags[s.index] = true;
+        }
+        this.run = {
+          name: `${prevRun.name} + ${currRun.name}`,
+          short: `${prevRun.short} + ${currRun.short}`,
+          rural: [...prevRun.rural, ...currRun.rural],
+          sites: [...prevRun.sites, ...currRun.sites],
+          stops: [...prevRun.stops, ...currRun.stops],
+          start: prevRun.start ?? currRun.start,
+        };
+        this.today = currDraw;
+      } else {
+        const hasCurrCarry = currRun.stops.some(s => (this.career.carryover[s.index] ?? 0) > 0);
+        this.run = currRun;
+        this.today = makeDay(this.career.day, total,
+          { ...currRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, !hasCurrCarry, this.career.carryover, this.christmas);
+      }
+    } else {
+      this.run = currRun;
+      this.today = makeDay(this.career.day, total,
+        { ...this.run, allRural: this.route.rural, downCandidates: this.route.downCandidates }, this.career.double, this.career.carryover, this.christmas);
+    }
     this.boxSubjects.length = this.stuffedIndices.length = 0;
     this.remaining = this.today.pieces.slice(); this.stops = this.remaining.filter((n) => n > 0).length;
     // Remove only our subjects; animal and extension registrations survive the next shift.
@@ -295,10 +359,10 @@ export class Shift {
     }
     this.refreshUI();
   }
-  /** Clock only. The caller closes the interior before opening the 18:00 report. */
+  /** Clock only. The caller closes the interior before opening the closing-time report. */
   updateIndoors(dt: number): boolean {
-    if (!this.ended) this.elapsed = Math.min(END_TIME - START_TIME, this.elapsed + dt * CLOCK_FACTOR);
-    return this.elapsed >= END_TIME - START_TIME;
+    if (!this.ended) this.elapsed = Math.min(this.duration, this.elapsed + dt * CLOCK_FACTOR);
+    return this.elapsed >= this.duration;
   }
   takePhoto(vehicle: Vehicle, camera: THREE.Camera): boolean {
     if (this.ended || this.photoCooldown > 0) return false;
@@ -318,7 +382,7 @@ export class Shift {
   }
   update(dt: number, vehicle: Vehicle): void {
     if (this.ended) return;
-    this.elapsed = Math.min(END_TIME - START_TIME, this.elapsed + dt * CLOCK_FACTOR);
+    this.elapsed = Math.min(this.duration, this.elapsed + dt * CLOCK_FACTOR);
     this.damage.updateHint(dt);
     if (this.indoorHintTime > 0) this.indoorHintTime = Math.max(0, this.indoorHintTime - dt);
     this.photoCooldown = Math.max(0, this.photoCooldown - dt);
@@ -353,7 +417,7 @@ export class Shift {
     this.uiTimer -= dt;
     if (this.uiTimer <= 0) { this.refreshUI(vehicle); this.uiTimer = .2; }
     this.onUpdate?.(dt);
-    if (this.elapsed >= END_TIME - START_TIME) this.end();
+    if (this.elapsed >= this.duration) this.end();
   }
   private paintFlyers(): void {
     let slot = 0;
@@ -376,9 +440,9 @@ export class Shift {
     this.paper.instanceMatrix.needsUpdate = true;
   }
   private refreshUI(v?: Vehicle): void {
-    const baseType = this.career.double ? 'DOUBLE MAIL' : dayType(this.career.day) === 'flyers' ? 'FLYER DAY' : dayType(this.career.day) === 'light' ? 'LIGHT MAIL' : 'DAILY MAIL';
-    const type = this.christmas ? (this.career.double ? 'DOUBLE · CHRISTMAS RUSH' : 'CHRISTMAS RUSH') : baseType;
-    this.hud.textContent = `DAY ${this.career.day} · ${this.done}/${this.stops} STOPS · ${clock(this.elapsed)}${this.endsAtSix ? ` · ENDS ${clock(END_TIME - START_TIME)}` : ''}\n${this.run.short} · ${this.fired ? 'GET FIRED' : type}${this.roadsideScore && !this.fired ? ` · Roadside score ${this.roadsideScore}` : ''}`;
+    const baseType = !this.fired && this.career.stormCarried ? 'STORM CARRY · 2 DAYS' : this.career.double ? 'DOUBLE MAIL' : this.stormDriven ? 'STORM SHIFT' : dayType(this.career.day) === 'flyers' ? 'FLYER DAY' : dayType(this.career.day) === 'light' ? 'LIGHT MAIL' : 'DAILY MAIL';
+    const type = this.christmas && !this.career.stormCarried && !this.stormDriven ? (this.career.double ? 'DOUBLE · CHRISTMAS RUSH' : 'CHRISTMAS RUSH') : baseType;
+    this.hud.textContent = `DAY ${this.career.day} · ${this.done}/${this.stops} STOPS · ${clock(this.elapsed, this.endTime)}${this.endsAtSix ? ` · ENDS ${clock(this.duration, this.endTime)}` : ''}\n${this.run.short} · ${this.fired ? 'GET FIRED' : type}${this.roadsideScore && !this.fired ? ` · Roadside score ${this.roadsideScore}` : ''}`;
     this.endButton.hidden = this.ended;
     this.cameraButton.hidden = false;
     if (this.damage.hintTime > 0) this.progress.textContent = (this.phone || this.low) && this.damage.hint.includes('pulls left')
@@ -404,7 +468,8 @@ export class Shift {
     }
     const at = this.elapsed + .001;
     if (this.props) {
-      for (const i of missedCustomers(this.career.day, this.remaining)) {
+      const missedList = this.career.stormCarried ? stormMissedCustomers(this.career.day, this.remaining) : missedCustomers(this.career.day, this.remaining);
+      for (const i of missedList) {
         const p = i < this.props.mail.length ? this.props.mail[i] : this.props.sites[i - this.props.mail.length];
         this.add('missing', i, p.x, p.z, at);
       }
@@ -421,7 +486,9 @@ export class Shift {
     const upheld = this.complaints.all.filter((c) => !dismissed(c, this.evidence.photos));
     // What the Boss saw on a ride-along day adds to the verdict; the career rules stay the verdict's.
     const base = verdict(upheld), outcome = this.watcher ? this.watcher.verdict(base) : base;
-    this.next = nextCareer(this.career, outcome, this.damage.total, this.indoorBonus);
+    const stormBonus = stormShiftBonus(!!this.career.stormCarried, this.stormDriven, outcome, this.done, this.stops);
+    const totalBonus = this.indoorBonus + stormBonus.amount;
+    this.next = nextCareer(this.career, outcome, this.damage.total, totalBonus);
     // Other runs retain their undelivered bundles until that customer's next visit.
     for (const stop of this.run.stops) this.next.carryover[stop.index] = this.remaining[stop.index];
     // Dense arrays survive JSON round trips and storage validation.
@@ -433,16 +500,18 @@ export class Shift {
     if (this.routeEnabled) saveCareer(this.next);
     this.ended = true; for (const scene of this.roadside) scene.setPaused?.(true);
     this.endButton.hidden = true; this.cameraButton.hidden = true;
-    document.getElementById('reportDay')!.textContent = `DAY ${this.career.day} · ${this.run.name} · ${clock(this.elapsed)}`;
+    document.getElementById('reportDay')!.textContent = `DAY ${this.career.day} · ${this.run.name} · ${clock(this.elapsed, this.endTime)}`;
     document.getElementById('reportVerdict')!.textContent = outcome === 'suspension' ? 'One-day suspension. Without pay.' : outcome === 'warning' ? 'Written warning.' : 'No action taken.';
     const stats = document.getElementById('reportStats')!; stats.replaceChildren();
     for (const [label, value] of [['Stops done', `${this.done} / ${this.stops}`], ['Pieces delivered', this.mail.delivered],
       ['Parcels delivered indoors', this.indoorParcels],
-      ...(this.indoorBonus ? [['Indoor bonus', `$${this.indoorBonus}`]] : []), ['Pieces on ground', this.mail.lawn + this.mail.ditch], ['Mailboxes down', this.mail.down],
+      ...(this.indoorBonus ? [['Indoor bonus', `$${this.indoorBonus}`]] : []),
+      ...(stormBonus.amount ? [[stormBonus.label, `$${stormBonus.amount}`]] : []),
+      ['Pieces on ground', this.mail.lawn + this.mail.ditch], ['Mailboxes down', this.mail.down],
       ['Lawns damaged', this.complaints.all.filter((c) => c.kind === 'lawnDamage').length],
       ...(this.complaints.all.some((c) => c.kind === DAMAGE_COMPLAINT) ? [['Yards damaged', this.complaints.all.filter((c) => c.kind === DAMAGE_COMPLAINT).length]] : []),
       ['Photos taken', this.evidence.photos.length],
-      ...(this.roadsideScore ? [['Roadside score', this.roadsideScore]] : []), ['Last delivery', this.lastDelivery === null ? 'None' : clock(this.lastDelivery)], ['Daily pay', `$${DAILY_PAY}`], ['Vehicle allowance', `$${VEHICLE_ALLOWANCE}`], ['Allowance less repairs', money(VEHICLE_ALLOWANCE - this.damage.total)], ['Day pay', money(DAILY_PAY + VEHICLE_ALLOWANCE - this.damage.total + this.indoorBonus)], ['Total pay', `$${this.next.pay}`]]) {
+      ...(this.roadsideScore ? [['Roadside score', this.roadsideScore]] : []), ['Last delivery', this.lastDelivery === null ? 'None' : clock(this.lastDelivery, this.endTime)], ['Daily pay', `$${DAILY_PAY}`], ['Vehicle allowance', `$${VEHICLE_ALLOWANCE}`], ['Allowance less repairs', money(VEHICLE_ALLOWANCE - this.damage.total)], ['Day pay', money(DAILY_PAY + VEHICLE_ALLOWANCE - this.damage.total + totalBonus)], ['Total pay', `$${this.next.pay}`]]) {
       const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = String(label); dd.textContent = String(value); stats.append(dt, dd);
     }
     const repairs = document.getElementById('reportRepairs')!; repairs.replaceChildren();

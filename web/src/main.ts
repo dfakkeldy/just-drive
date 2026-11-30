@@ -101,6 +101,9 @@ import { inventedName } from './mp/social';
 import { DriftFeedback } from './drift-feedback';
 import { phoneHandbrake } from './drift-rules';
 import { Boss, bossEnabled } from './boss';
+import { SantaDriver, santaEnabled, santaSeasonDate } from './santa';
+import { StormShift } from './storm';
+import { stormCondition, stormPageEligible, stormWeatherFromForecast, type StormWeather } from './storm-rules';
 import { RideAlong, rideAlongEnabled } from './ride-along';
 import { autoLoadingOnStart, depotEnabled, loadingEnabled, mergeSeenOffences, needsInterrogation, readBossLook, type InterrogationComplaint, type InterrogationReason } from './depot-rules';
 import { Occluders } from './boss-rules';
@@ -112,7 +115,7 @@ import { MiniMap, type MapMark, type MapStop } from './minimap';
 import { propertyLines } from './property-lines';
 import { PropertyGround } from './property-lines-ground';
 import { Relief } from './relief';
-import { CLOCK_FACTOR, END_TIME, START_TIME, clock } from './shift-rules';
+import { CLOCK_FACTOR, clock } from './shift-rules';
 import { Interiors } from './interiors';
 import { MineSite } from './mine-site';
 import { MineInterior } from './interior-mine';
@@ -1081,6 +1084,7 @@ if (aiDriver) scene.add(aiDriver.group);
 // Get Fired's Boss (boss.ts), or in mail play the ride-along Boss (ride-along.ts), is built further down, with the run
 // it watches; the physics below already serve it.
 let boss: Boss | RideAlong | null = null;
+let santa: SantaDriver | null = null;
 // Time-travel seam: read the live era every call, so a runtime swap to 1884 hides the AI.
 const aiDriverOn = () => driverLive(ERA.modern, !!multiplayer?.choice.on);
 let towing: Towing | null = null;
@@ -1099,6 +1103,7 @@ const resolveYardSolids = () => {
   canal?.resolve(vehicle, canalBeforeX, canalBeforeZ);
   if (aiDriverOn()) aiDriver?.resolve(vehicle);
   boss?.driver.resolve(vehicle);
+  santa?.resolve(vehicle);
   if (fleet || quarry) fleetContacts.resolve(vehicle);
   else soloContacts.resolve(vehicle);
   stuntPark?.step(1/120,vehicle,started&&mode==='drive',jumpPlacement,false);
@@ -1127,6 +1132,7 @@ function driveVehicle(dt: number, input: Input): void {
   if (!fleet) towing?.update();
   if (aiDriverOn()) aiDriver?.step(dt, vehicle);
   boss?.step(dt);
+  santa?.step(dt, vehicle);
 }
 // For test scripts on the dev server only. Each call is guarded by import.meta.env.DEV so a production build drops the
 // whole statement, arguments included. tools/yard-drive.mjs moves the car through this, and tools/fps-check.mjs
@@ -1383,7 +1389,7 @@ let depotRoomLoaded: typeof import('./interior-depot') | null = depotRoom;
 const ensureDepotRoom = async () => depotRoomLoaded ??= await import('./interior-depot');
 const DEPOT_DOORS = new Set(['depot', 'depot-loading', 'depot-interrogation', 'boss-looks']);
 let onDepotExit: ((doorId: string) => void) | null = null;
-const interiors = mailMode ? new Interiors(() => shift.career.day, () => clock(shift.elapsed), receipt => {
+const interiors = mailMode ? new Interiors(() => shift.career.day, () => clock(shift.elapsed, shift.endTime), receipt => {
   if (DEPOT_DOORS.has(receipt.door.id)) onDepotExit?.(receipt.door.id); else shift.interiorResult(receipt);
 }, bare)
   : (churchRoom || depotRoom) ? new Interiors(() => 0, () => '', receipt => {
@@ -1422,7 +1428,7 @@ function registerDepotRooms(mod: typeof import('./interior-depot')): void {
       prompt: '', leave: touchDevice ? 'SKIP' : 'SKIP · Esc', repeat: true,
       create: day => new mod.DepotLoadingInterior({
         day: Math.max(1, day || shift.career.day),
-        double: shift instanceof Shift ? shift.career.double : false,
+        double: shift instanceof Shift ? (shift.career.double || !!shift.career.stormCarried) : false,
         stops: shift instanceof Shift ? shift.stops : 0,
         look: bossLook,
         touch: touchDevice,
@@ -1498,7 +1504,7 @@ async function openDepotInterrogation(info: { reason: InterrogationReason; compl
   }
   if (startDay && shift instanceof Shift) {
     shift.advanceToNextDay();
-    if (depotAutoLoad) void openDepotLoading();
+    if (!stormDay?.maybeOffer() && depotAutoLoad) void openDepotLoading();
   }
 }
 if (depotRoom) {
@@ -1532,6 +1538,7 @@ function refreshMap(): void {
   }
   // A place that already has its own mark does not get a second one for its door.
   for (const door of interiors.doors.values()) if (door.radius > 0 && !mapMarks.some(mark => mark.label === door.name)) mapMarks.push({ x: door.position.x, z: door.position.z, label: door.name, rank: 3, radius: door.radius });
+  if (santa?.mapSpot) mapMarks.push({ x: santa.mapSpot.x, z: santa.mapSpot.z, label: 'Santa', rank: 1, colour: '#e03535' });
 }
 const relief = mailMode ? new Relief(properties.filter((b) => b.kind === 'house').map((b) => ({ x: b.x - manifest.village[0], z: manifest.village[1] - b.y })),
   terrain, (o) => { if (o.seen) shift.seenAtRoadside(o.house, o.x, o.z); if (params.has('relief')) console.log(`[relief] ${JSON.stringify(o)} calls ${shift.complaints.all.length}`); }, bare) : quietRelief();
@@ -2357,6 +2364,14 @@ if (boss) {
   boss.driver.obstacles = () => [...aiObstacles(), ...(aiDriverOn() ? aiDriver?.onRoad ?? [] : [])];
   if (ambientTraffic) { boss.driver.traffic = ambientTraffic.cars; if (!canal) ambientTraffic.others = aiCars; }
 }
+// Generic Santa in Get Fired during the Christmas season (1 Dec to 6 Jan) or ?santa=1. Never in plain mail play, Today's run or Just Drive.
+const santaDate = santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
+santa = fired && santaEnabled(firedMode, ERA.modern, params, santaDate, !!DAILY)
+  ? new SantaDriver(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, vehicle) : null;
+if (santa) {
+  scene.add(santa.group);
+  if (ambientTraffic && !canal) ambientTraffic.others = aiCars;
+}
 const yardJob = yard && endings instanceof Endings ? ride.yardJob?.(yard) ?? new YardJob(yard, vehicle, terrain, camera, endings) : null;
 resets[resetSlot.yardJob] = () => yardJob?.reset();
 const deckhand = AREA.coast && ERA.modern ? new Deckhand(manifest.village, terrain) : null;
@@ -2365,13 +2380,21 @@ const fishing = fishingSite && endings instanceof Endings ? new Fishing(fishingS
 resets[resetSlot.fishing] = () => fishing?.reset();
 if (fishing) { scene.add(fishing.group); waterReflections?.include(fishing.group); }
 // Hidden from Object.keys(mmm): ui-check pins the public dev key set.
-if (import.meta.env.DEV) expose({ fired, daily, boss, miniMap, depotScenes: { openLoading: openDepotLoading, openInterrogation: openDepotInterrogation } }, false);
+if (import.meta.env.DEV) expose({ fired, daily, boss, santa, miniMap, depotScenes: { openLoading: openDepotLoading, openInterrogation: openDepotInterrogation } }, false);
 if (import.meta.env.DEV) expose({ lotProps }, false);   // for tools/lot-props-browser.mjs; not enumerable: ui-check pins the public key set
 if (import.meta.env.DEV) expose({ deckhand, yardDog, yardDogSite, yardJob, fishing, endings, shift, interiors, relief, animals, landmarks, mineSite, ...Object.fromEntries(Object.entries(places).map(([name, { dev }]) => [name, dev])), porchDog, porchSite });
 if (endings instanceof Endings) endings.extra = () => replay.available && !multiplayer?.choice.on ? replayButton('endingReplay') : null;
 const depotMailLoading = loadingEnabled(gameMode, ERA.modern, AREA.route, SITE.brand === 'just', bare, params);
 const plainVisit = !isTestVisit(params);
 const depotAutoLoad = autoLoadingOnStart(depotMailLoading, plainVisit, params);
+// Storm Days (storm-rules.ts): in plain mail play, evaluate live weather / activeRoadForecast (or ?storm=1) at each shift start.
+let currentStormWeather: () => StormWeather = () => weather;
+const stormDay = shift instanceof Shift && endings instanceof Endings
+  && stormPageEligible(gameMode, ERA.modern, AREA.route, SITE.brand === 'just', !!DAILY, bare)
+  ? new StormShift(shift, endings, () => stormCondition(currentStormWeather(), params), () => { if (depotAutoLoad) void openDepotLoading(); }, !plainVisit)
+  : null;
+if (stormDay && shift instanceof Shift) shift.onStartOver = () => { stormDay.reset(); stormDay.maybeOffer(); };
+if (import.meta.env.DEV) expose({ stormDay }, false);
 let lastReportHearing: { reason: InterrogationReason; complaints: readonly InterrogationComplaint[]; day: number; visited: boolean } | null = null;
 onDepotExit = doorId => {
   if (doorId === 'depot' && pendingOfficeJump) {
@@ -2379,8 +2402,9 @@ onDepotExit = doorId => {
     void openDepotInterrogation({ reason: 'visit', day: Math.max(1, shift.career.day), complaints: [], advanceAfter: false });
     return;
   }
-  if (doorId === 'depot-loading' && shift instanceof Shift && !shift.ended && shift.elapsed < END_TIME - START_TIME && shift.done === 0 && shift.complaints.all.length === 0) {
+  if (doorId === 'depot-loading' && shift instanceof Shift && !shift.ended && shift.elapsed < shift.duration && shift.done === 0 && shift.complaints.all.length === 0) {
     shift.elapsed = 0;
+    if (waitingToDrive && !endings.busy) stormDay?.maybeOffer(() => {});
   }
   if (doorId === 'depot-interrogation') {
     const info = pendingInterrogation;
@@ -2388,7 +2412,7 @@ onDepotExit = doorId => {
     if (lastReportHearing) lastReportHearing.visited = true;
     if (info?.advanceAfter && shift instanceof Shift) {
       shift.advanceToNextDay();
-      if (depotAutoLoad) void openDepotLoading();
+      if (!stormDay?.maybeOffer() && depotAutoLoad) void openDepotLoading();
     } else if (shift.ended) {
       const report = document.getElementById('shiftReport');
       if (report) report.hidden = false;
@@ -2424,9 +2448,9 @@ onDepotExit = doorId => {
           void openDepotInterrogation({ reason: lastReportHearing.reason, complaints: lastReportHearing.complaints, day: lastReportHearing.day, advanceAfter: true });
           return true;
         }
-        if (depotAutoLoad) {
+        if (depotAutoLoad || stormDay) {
           shift.advanceToNextDay();
-          void openDepotLoading();
+          if (!stormDay?.maybeOffer() && depotAutoLoad) void openDepotLoading();
           return true;
         }
         return false;
@@ -2455,7 +2479,7 @@ const title = started ? null : createTitle(touchDevice, () => {
   hasStarted = true; started = true; pause.resetClock(); radio?.start();
   if (firstShiftStart) {
     firstShiftStart = false;
-    if (depotAutoLoad) void openDepotLoading();
+    if (!stormDay?.maybeOffer() && depotAutoLoad) void openDepotLoading();
   }
 }, gameMode, SITE.brand === 'just' || !AREA.mailTitle ? AREA.name : undefined, ride.choice, SITE.brand === 'just', SITE.brand !== 'just', ERA, !!terrain.paved, titleDaily);   // runs each time the card closes
 if (__PUBLIC_APP__) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
@@ -2633,6 +2657,14 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
     if (aiDriverOn() && aiDriver) for (const c of aiDriver.onRoad) aiCars.push(c);
     for (const c of boss.driver.onRoad) aiCars.push(c);
   } },
+  ...(santa ? [{ name: 'santa', segment: 'mirror' as const, ending: false, update: (dt: number) => {
+    santa!.update(camera, dt, !!multiplayer?.choice.on, mirrorFlags.bossClock, mirrorFlags.bossHeld);
+    if (!boss) {
+      aiCars.length = 0;
+      if (aiDriverOn() && aiDriver) for (const c of aiDriver.onRoad) aiCars.push(c);
+    }
+    for (const c of santa!.onRoad) aiCars.push(c);
+  } }] : []),
   { name: 'multiplayer', segment: 'mirror', ending: false, update: (dt, realDt) => multiplayer?.update(realDt, camera, dt > 0 && mirrorFlags.driving) },
   { name: 'farVisibility', segment: 'mirror', ending: false, update: (_dt, _realDt, now) => farVisibility?.update(camera, now / 1000) },
   { name: 'mirror', segment: 'mirror', ending: true, update: () => waterReflections?.update(camera) },
@@ -2905,6 +2937,29 @@ let shiftWeatherPlan: ShiftWeatherEvent[] = dynamicWeather && mailMode
   : [];
 let activeShiftEvent: ShiftWeatherEvent | null = null;
 let activeRoadForecast: RoadForecast = resolveRoadCondition(baseWeatherInput, cameraRoadInput);
+currentStormWeather = () => {
+  if (!dynamicWeather) return weather;
+  const fromForecast = stormWeatherFromForecast(activeRoadForecast);
+  return liveReading?.storm ? { ...fromForecast, unsafe: true } : fromForecast;
+};
+// Direct storm visits without the title card (e.g. ?storm=1) hold play until settled, then open the choice.
+// Skip holding if a direct ?interior=... room is already open (it runs with started=true; depot-loading checks stormDay on exit).
+if (stormDay && started && !interiors.busy && stormDay.shouldOffer() && shift instanceof Shift) {
+  started = false;
+  hasStarted = false;
+  stormDay.pendingDirect = true;
+  const prevUpdate = shift.onUpdate;
+  shift.onUpdate = dt => {
+    prevUpdate?.(dt);
+    if (stormDay.pendingDirect && document.documentElement.dataset.mmmReady === 'true') {
+      started = true;
+      hasStarted = true;
+      pause.resetClock();
+      shift.elapsed = 0;
+      stormDay.maybeOffer();
+    }
+  };
+}
 let localRoadState: { condition: RoadCondition; reason: LocalConditionReason } = {
   condition: activeRoadForecast.baseCondition, reason: 'base',
 };
@@ -3021,6 +3076,9 @@ if (dynamicWeather) {
       refreshDynamicWeather(immediate);
     }
     weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false));
+    if (stormDay && started && !endings.busy && !interiors.busy && shift instanceof Shift && !shift.ended && shift.done === 0 && shift.complaints.all.length === 0 && waitingToDrive) {
+      stormDay.maybeOffer(() => {});
+    }
   };
   let liveRefreshInFlight = false;
   let liveRefreshSeq = 0;
