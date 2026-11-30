@@ -7424,6 +7424,119 @@
       "roofShape": "gable",
       "storeys": 1,
       "entrance": "small steps"
+    },
+    "232": {
+      "group": "mabou-village",
+      "road": "Justin Road",
+      "at": [
+        617124.0,
+        5096983.5
+      ],
+      "wall": "#9eb8c4",
+      "roof": "#42464a",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "entrance": "none",
+      "dormer": false,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1330": {
+      "group": "mabou-village",
+      "road": "Justin Road",
+      "at": [
+        617126.5,
+        5097048.5
+      ],
+      "wall": "#883c3c",
+      "roof": "#858b90",
+      "trim": "#dcdad4",
+      "door": "#592e2e",
+      "roofMaterial": "metal",
+      "roofShape": "gable"
+    },
+    "233": {
+      "group": "mabou-village",
+      "road": "Justin Road",
+      "at": [
+        617130.4,
+        5097016.8
+      ],
+      "wall": "#cfd6d6",
+      "roof": "#6f3133",
+      "trim": "#eeede8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 1
+    },
+    "1349": {
+      "group": "mabou-village",
+      "road": "Justin Road",
+      "at": [
+        617090.9,
+        5097164.6
+      ],
+      "wall": "#823131",
+      "roof": "#585e5c",
+      "trim": "#eeede8",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "storeys": 1
+    },
+    "405": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616717.2,
+        5096680.1
+      ],
+      "kind": "house",
+      "wall": "#d4d7d4",
+      "roof": "#4e5154",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "shutters": true,
+      "skirting": true,
+      "entrance": "small steps",
+      "storeys": 1,
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1402": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        619675.7,
+        5097944.8
+      ],
+      "wall": "#b8bdbb",
+      "roof": "#434649",
+      "trim": "#f0f0ec",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "1409": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        619638.8,
+        5097989.8
+      ],
+      "wall": "#888f88",
+      "roof": "#3b3e42",
+      "trim": "#ecece6",
+      "door": "#4c524a",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "chimney": false,
+      "storeys": 1
     }
   }
 }
