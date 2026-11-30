@@ -139,7 +139,7 @@ export async function readServedAreaBoxes(
     } catch {
       return null;
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
     }
   }));
   return results.filter((entry): entry is { id: string; box: readonly [number, number, number, number] } => entry !== null);
