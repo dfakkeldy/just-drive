@@ -1956,17 +1956,6 @@
       "roofMaterial": "shingle",
       "chimney": false
     },
-    "994": {
-      "group": "highway-19-north",
-      "road": "Highway 19",
-      "at": [
-        618771.7,
-        5070209.6
-      ],
-      "wall": "#e4e6e4",
-      "roof": "#6c7177",
-      "trim": "#f2f2ec"
-    },
     "850": {
       "group": "highway-19-north",
       "road": "Highway 19",
@@ -1977,19 +1966,6 @@
       "wall": "#4d666b",
       "roof": "#4a433f",
       "trim": "#e2e4de"
-    },
-    "1174": {
-      "group": "highway-19-creignish",
-      "road": "Highway 19",
-      "at": [
-        620082.0,
-        5064703.9
-      ],
-      "wall": "#dce0e2",
-      "roof": "#4c5056",
-      "trim": "#f0f0ea",
-      "door": "#e6e8e4",
-      "roofMaterial": "shingle"
     },
     "1202": {
       "group": "highway-19-creignish",
