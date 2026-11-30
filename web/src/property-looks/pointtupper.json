@@ -3064,7 +3064,7 @@
       "roof": "#6d625a",
       "trim": "#efeee8",
       "roofShape": "hip",
-      "entrance": "none",
+      "entrance": "small steps",
       "eave": 5.2,
       "ridge": 7.4
     },
