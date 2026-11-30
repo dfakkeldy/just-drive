@@ -8,10 +8,12 @@ uniform vec3 span;
 uniform float clock;
 uniform float amount;
 uniform float snow;
+uniform vec2 wind;
 varying vec2 vShape;
 varying float vOpacity;
 void main() {
   vec3 velocity = mix(vec3(2.7, -16.0, 0.8), vec3(0.85, -1.65, 0.4), snow);
+  velocity.xz += wind * mix(0.28, 0.35, snow);
   vec3 drift = velocity * clock;
   if (snow > 0.5) {
     float phase = clock * 1.7 + particle.w * 40.0;
@@ -53,11 +55,13 @@ void main() {
 }`;
 
 /** One instanced draw, with fixed seeds and no particle uploads after boot. The world depth still hides flakes and streaks. */
-export function precipitation(kind: 'rain' | 'snow', amount: number, low: boolean, clock: THREE.IUniform, skyColor: THREE.IUniform): THREE.Mesh {
+export function precipitation(kind: 'rain' | 'snow', amount: number, low: boolean, clock: THREE.IUniform, skyColor: THREE.IUniform, dynamic = false): THREE.Mesh {
   const snow = kind === 'snow';
-  const maxCount = low ? (snow ? 620 : 480) : (snow ? 1400 : 1100);
-  const count = snow ? maxCount : Math.round(maxCount * amount);
-  const seeds = new Float32Array(count * 4);
+  const maxSnow = low ? 620 : 1400;
+  const maxRain = low ? 480 : 1100;
+  const capacity = dynamic ? maxSnow : (snow ? maxSnow : Math.round(maxRain * amount));
+  const count = snow ? Math.round(maxSnow * Math.max(0, Math.min(1, amount || 1))) : Math.round(maxRain * Math.max(0, Math.min(1, amount)));
+  const seeds = new Float32Array(capacity * 4);
   let state = 28517;
   for (let i = 0; i < seeds.length; i++) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -67,11 +71,12 @@ export function precipitation(kind: 'rain' | 'snow', amount: number, low: boolea
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0], 3));
   geometry.setAttribute('particle', new THREE.InstancedBufferAttribute(seeds, 4));
   geometry.setIndex([0, 1, 2, 2, 1, 3]);
-  geometry.instanceCount = count;
+  geometry.instanceCount = Math.min(capacity, dynamic ? count : capacity);
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false,
     uniforms: {
       clock, skyColor, amount: { value: amount }, snow: { value: Number(snow) },
+      wind: { value: new THREE.Vector2(0, 0) },
       span: { value: low ? new THREE.Vector3(24, 13, 24) : new THREE.Vector3(34, 18, 34) },
     },
   });
@@ -80,4 +85,29 @@ export function precipitation(kind: 'rain' | 'snow', amount: number, low: boolea
   mesh.frustumCulled = false; // The shader puts the instances around the current camera.
   mesh.renderOrder = 20;
   return mesh;
+}
+
+/** Update a dynamic precipitation field in place (zero allocations, zero shader recompiles, at most one draw). */
+export function updatePrecipitation(
+  mesh: THREE.Mesh,
+  kind: 'rain' | 'snow' | null,
+  amount: number,
+  low: boolean,
+  windX = 0,
+  windZ = 0,
+): void {
+  const active = kind !== null && amount > 0.01;
+  mesh.userData.active = active;
+  mesh.visible = active;
+  if (!active) return;
+  const material = mesh.material as THREE.ShaderMaterial;
+  const geometry = mesh.geometry as THREE.InstancedBufferGeometry;
+  const snow = kind === 'snow';
+  const clamped = Math.max(0.05, Math.min(1, amount));
+  const limit = low ? (snow ? 620 : 480) : (snow ? 1400 : 1100);
+  const capacity = (geometry.getAttribute('particle') as THREE.InstancedBufferAttribute).count;
+  material.uniforms.snow.value = Number(snow);
+  material.uniforms.amount.value = clamped;
+  (material.uniforms.wind.value as THREE.Vector2).set(windX, windZ);
+  geometry.instanceCount = Math.min(capacity, Math.round(limit * clamped));
 }

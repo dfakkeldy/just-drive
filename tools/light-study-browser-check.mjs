@@ -35,7 +35,7 @@ try {
       p.uniform3fv=function(location,v){if(names.get(location)==='sunDir')window.__lightStudySunY=v[1];return array.call(this,location,v);};
     }`});
   await size(1280,800);
-  const baselineStart=Date.now();await visit('site=just&mode=explore&radio=0');
+  const baselineStart=Date.now();await visit('site=just&mode=explore&radio=0&playerDate=2026-10-10&playerTime=16:45&weather=clear');
   const baselineMs=Date.now()-baselineStart;
   const normal=await read('({x:window.mmm.vehicle.x,z:window.mmm.vehicle.z,heading:window.mmm.vehicle.heading})');
   for(const key of ['driveAt','at']) {

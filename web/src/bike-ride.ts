@@ -12,6 +12,7 @@ import type { Terrain, Surface } from './terrain';
 import type { RoadHit, Roads } from './roads';
 import type { Damage } from './damage-rules';
 import { winterRoadGrip } from './weather-surfaces';
+import { getTerrainRoadGrip } from './road-conditions';
 import { ROUGH_DEPTH, washboard, potholeDepth, potholeDensity } from './defects';
 import { puddleDip } from './rough-roads';
 import { PUDDLE_DRAG } from './vehicle';
@@ -537,9 +538,13 @@ export class BikeRide implements Ride {
     } else {
       const t = input.throttle, speed = Math.abs(forward);
       const winter = this.terrain.uniforms?.winterCover;
-      const snowGrip = winterRoadGrip(winter,
-        !!winter?.value && s.kind > 0 && s.roadDist <= s.halfWidth + 0.4 && !s.deck
-        && !deckCounts(this.roads.deckHeight(this.x, this.z), this.y, this.terrain.cartRoads), input.touch);
+      const bikeOnRoad = s.kind > 0 && s.roadDist <= s.halfWidth + 0.4;
+      const bikeOnDeck = !!s.deck || deckCounts(this.roads.deckHeight(this.x, this.z), this.y, this.terrain.cartRoads);
+      const roadGripFn = getTerrainRoadGrip(this.terrain);
+      const snowGrip = roadGripFn
+        ? roadGripFn(bikeOnRoad || bikeOnDeck, bikeOnDeck || !!s.bridge, slope, 0,
+            Math.sin(this.heading), -Math.cos(this.heading), Math.cos(this.heading), Math.sin(this.heading), input.touch)
+        : winterRoadGrip(winter, !!winter?.value && bikeOnRoad && !bikeOnDeck, input.touch);
       let acceleration = t >= 0 ? t * surf.accel * Math.max(0, 1 - (speed / surf.top) ** 2) : forward > .1 ? t * 10 * snowGrip : forward > -5 ? t * 3 : 0;
       if (input.handbrake) { acceleration -= Math.sign(forward) * Math.min(5, speed / dt); sideways += input.steer * speed * dt * 1.4; }
       acceleration -= G * Math.sin(slope);

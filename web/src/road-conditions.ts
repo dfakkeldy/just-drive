@@ -1,0 +1,589 @@
+// Road surface conditions, grip multipliers, local bridge/shaded-hill black ice,
+// mid-shift weather changes, and two-source merging (weather + 511 highway camera #1495).
+// Pure TypeScript with no three.js or DOM so Node checks can test every rule and mutant.
+import type { Mood, Rain } from './weather';
+import type { LiveWeatherReading, SnowIntensity } from './live-weather';
+import { snowAmount } from './live-weather';
+
+export type RoadCondition = 'dry' | 'wet' | 'slush' | 'snow' | 'black-ice';
+
+/** Road state classified from an external source such as the 511 Nova Scotia highway camera (#1495). */
+export type CameraRoadState = 'bare' | 'wet' | 'slush' | 'snow' | 'poor-visibility';
+
+export interface CameraRoadInput {
+  road: CameraRoadState;
+  visibility?: 'clear' | 'haze' | 'poor';
+  /** Classifier confidence 0..1; readings below CAMERA_MIN_CONFIDENCE are ignored. */
+  confidence?: number;
+  /** Epoch milliseconds when the camera frame was captured; stale readings are ignored. */
+  observedAt?: number;
+  /** Optional camera identifier (e.g. 'mabou-hwy19', 'canso-causeway'). */
+  source?: string;
+}
+
+export const CAMERA_MIN_CONFIDENCE = 0.4;
+export const CAMERA_MAX_AGE_MS = 45 * 60 * 1000;
+
+export interface WeatherRoadInput {
+  mood: Mood;
+  rain: Rain;
+  snowfallIntensity: SnowIntensity;
+  temperatureC: number;
+  windKmh: number;
+  windDirDeg: number;
+  freezingRain: boolean;
+  winterGround: boolean;
+}
+
+export interface RoadForecast {
+  baseCondition: RoadCondition;
+  /** True when bridges and shaded hills can hold black ice even if flat roadbeds are wet/slush/snow. */
+  blackIceRisk: boolean;
+  /** True when fog/blowing snow or camera poor-visibility raises haze. */
+  poorVisibility: boolean;
+  /** True when a plough or camera 'bare' observation has cleared snow from the road surface. */
+  ploughed: boolean;
+  /** Target terrain snow-cover uniform (0..1). */
+  winterCover: number;
+  /** Target terrain road-wetness uniform (0..1). */
+  rainWet: number;
+  /** Active weather visuals driven by this forecast. */
+  mood: Mood;
+  rain: Rain;
+  snowfallIntensity: SnowIntensity;
+  precipAmount: number;
+  temperatureC: number;
+  windKmh: number;
+  windDirDeg: number;
+  freezingRain: boolean;
+  /** Which source(s) produced this forecast. */
+  source: 'weather' | 'weather+camera' | 'shift-event';
+}
+
+export const ROAD_GRIP: Readonly<Record<RoadCondition, { desktop: number; touch: number }>> = Object.freeze({
+  dry: Object.freeze({ desktop: 1, touch: 1 }),
+  wet: Object.freeze({ desktop: 0.88, touch: 0.94 }),
+  slush: Object.freeze({ desktop: 0.78, touch: 0.88 }),
+  snow: Object.freeze({ desktop: 0.72, touch: 0.85 }),
+  'black-ice': Object.freeze({ desktop: 0.48, touch: 0.68 }),
+});
+
+/** Road-surface grip multiplier. Off-road surfaces keep their existing grip (1). Touch keeps an easier margin. */
+export function roadSurfaceGrip(condition: RoadCondition, onRoad: boolean, touch?: boolean): number {
+  if (!onRoad) return 1;
+  const entry = ROAD_GRIP[condition] ?? ROAD_GRIP.dry;
+  return touch ? entry.touch : entry.desktop;
+}
+
+export type TerrainRoadGrip = (
+  onRoad: boolean, onBridge: boolean, slopeF: number, slopeR: number,
+  fx: number, fz: number, rx: number, rz: number, touch?: boolean,
+) => number;
+
+const terrainRoadGrips = new WeakMap<object, TerrainRoadGrip>();
+
+/** Attach a dynamic road-grip evaluator to a terrain instance without modifying Terrain's source/schema. */
+export function setTerrainRoadGrip(terrain: object, evaluator: TerrainRoadGrip | null): void {
+  if (evaluator) terrainRoadGrips.set(terrain, evaluator);
+  else terrainRoadGrips.delete(terrain);
+}
+
+export function getTerrainRoadGrip(terrain: object | null | undefined): TerrainRoadGrip | undefined {
+  return terrain ? terrainRoadGrips.get(terrain) : undefined;
+}
+
+/** Build a WeatherRoadInput from a live Open-Meteo reading and the active winter-ground flag. */
+export function weatherInputFromLive(reading: LiveWeatherReading, winterGround: boolean): WeatherRoadInput {
+  return {
+    mood: reading.mood,
+    rain: reading.rain,
+    snowfallIntensity: reading.snowfallIntensity,
+    temperatureC: reading.temperatureC,
+    windKmh: reading.windKmh,
+    windDirDeg: reading.windDirDeg,
+    freezingRain: reading.freezingRain,
+    winterGround: winterGround || reading.mood === 'snow',
+  };
+}
+
+/** Fallback WeatherRoadInput when no live reading is available yet (derived from clock/season/mood). */
+export function weatherInputFromFallback(
+  mood: Mood,
+  rain: Rain,
+  winterGround: boolean,
+  month: number,
+): WeatherRoadInput {
+  const coldMonth = month === 12 || month === 1 || month === 2 || month === 3;
+  const shoulder = month === 11 || month === 4;
+  const temperatureC = mood === 'snow' ? -3 : winterGround ? -2 : coldMonth ? -1 : shoulder ? 4 : 12;
+  return {
+    mood,
+    rain,
+    snowfallIntensity: mood === 'snow' ? 'steady' : 'none',
+    temperatureC,
+    windKmh: 12,
+    windDirDeg: 290,
+    freezingRain: false,
+    winterGround,
+  };
+}
+
+function validCamera(camera: CameraRoadInput | null | undefined, nowMs: number): camera is CameraRoadInput {
+  if (!camera || typeof camera !== 'object') return false;
+  if (!['bare', 'wet', 'slush', 'snow', 'poor-visibility'].includes(camera.road)) return false;
+  if (camera.confidence !== undefined && (!Number.isFinite(camera.confidence) || camera.confidence < CAMERA_MIN_CONFIDENCE)) return false;
+  if (camera.observedAt !== undefined) {
+    if (!Number.isFinite(camera.observedAt)) return false;
+    const age = nowMs - camera.observedAt;
+    if (age < -60_000 || age > CAMERA_MAX_AGE_MS) return false;
+  }
+  return true;
+}
+
+function precipFor(mood: Mood, rain: Rain, snow: SnowIntensity): number {
+  if (mood === 'snow') return snowAmount(snow === 'none' ? 'steady' : snow);
+  if (mood === 'rain') return rain === 'drizzle' ? 0.35 : rain === 'downpour' ? 1 : 0.65;
+  return 0;
+}
+
+/**
+ * Resolve road conditions from weather data plus an optional second source (511 highway camera #1495).
+ * Freezing rain from weather always keeps black-ice risk because cameras cannot reliably spot clear glaze.
+ */
+export function resolveRoadCondition(
+  weather: WeatherRoadInput,
+  camera?: CameraRoadInput | null,
+  nowMs = Date.now(),
+): RoadForecast {
+  const freezingRain = weather.freezingRain || (weather.mood === 'rain' && weather.temperatureC <= 0.5);
+  let baseCondition: RoadCondition = 'dry';
+  let ploughed = false;
+
+  if (freezingRain) {
+    baseCondition = 'black-ice';
+  } else if (weather.mood === 'snow') {
+    baseCondition = weather.temperatureC >= 0.5 && weather.temperatureC <= 2.5 ? 'slush' : 'snow';
+  } else if (weather.mood === 'rain') {
+    baseCondition = 'wet';
+  } else if (weather.winterGround) {
+    baseCondition = weather.temperatureC > 0 && weather.temperatureC <= 2.5 ? 'slush' : 'snow';
+  }
+
+  let poorVisibility = weather.mood === 'fog' || (weather.mood === 'snow' && weather.snowfallIntensity === 'heavy' && weather.windKmh >= 35);
+  let source: RoadForecast['source'] = 'weather';
+
+  if (validCamera(camera, nowMs)) {
+    source = 'weather+camera';
+    if (camera.visibility === 'poor' || camera.road === 'poor-visibility') poorVisibility = true;
+    if (!freezingRain) {
+      if (camera.road === 'bare') {
+        baseCondition = 'dry';
+        ploughed = weather.winterGround;
+      } else if (camera.road === 'wet') {
+        baseCondition = 'wet';
+        ploughed = weather.winterGround;
+      } else if (camera.road === 'slush') {
+        baseCondition = 'slush';
+      } else if (camera.road === 'snow') {
+        baseCondition = 'snow';
+      }
+    }
+  }
+
+  const blackIceRisk = freezingRain
+    || (weather.temperatureC <= 1.5 && (baseCondition !== 'dry' || weather.winterGround));
+
+  const winterCover = weather.winterGround || baseCondition === 'snow'
+    ? 1
+    : baseCondition === 'slush'
+      ? 0.55
+      : 0;
+  const rainWet = weather.mood === 'rain'
+    ? precipFor('rain', weather.rain, 'none')
+    : baseCondition === 'black-ice'
+      ? 0.65
+      : baseCondition === 'slush'
+        ? 0.5
+        : baseCondition === 'wet'
+          ? 0.45
+          : 0;
+
+  return {
+    baseCondition,
+    blackIceRisk,
+    poorVisibility,
+    ploughed,
+    winterCover,
+    rainWet,
+    mood: weather.mood,
+    rain: weather.rain,
+    snowfallIntensity: weather.snowfallIntensity,
+    precipAmount: precipFor(weather.mood, weather.rain, weather.snowfallIntensity),
+    temperatureC: weather.temperatureC,
+    windKmh: weather.windKmh,
+    windDirDeg: weather.windDirDeg,
+    freezingRain,
+    source,
+  };
+}
+
+export interface LocalRoadSample {
+  onRoad: boolean;
+  onBridge: boolean;
+  /** Pitch slope along vehicle forward axis (radians). */
+  slopeF: number;
+  /** Cross slope along vehicle right axis (radians). */
+  slopeR: number;
+  /** Vehicle forward XZ unit components (sin(heading), -cos(heading)). */
+  fx: number;
+  fz: number;
+  /** Vehicle right XZ unit components (cos(heading), sin(heading)). */
+  rx: number;
+  rz: number;
+  /** Unit sun direction (+x east, +y up, -z north). */
+  sunDir: { x: number; y: number; z: number };
+}
+
+export type LocalConditionReason = 'base' | 'bridge' | 'shaded-hill';
+
+export const SHADED_HILL_MIN_GRADE = 0.055;
+export const SHADED_SUN_ELEVATION_Y = 0.14;
+export const SHADED_SUN_DOT_MAX = 0.35;
+
+/** Check whether a sloped road point is shaded from the sun and steep enough to hold black ice. */
+export function isShadedHill(sample: LocalRoadSample): boolean {
+  const gf = Math.sin(sample.slopeF);
+  const gr = Math.sin(sample.slopeR);
+  const grade = Math.hypot(gf, gr);
+  if (!Number.isFinite(grade) || grade < SHADED_HILL_MIN_GRADE) return false;
+  if (sample.sunDir.y <= SHADED_SUN_ELEVATION_Y) return true;
+  const nx = -(gf * sample.fx + gr * sample.rx);
+  const nz = -(gf * sample.fz + gr * sample.rz);
+  const ny = Math.sqrt(Math.max(0.01, 1 - Math.min(0.99, gf * gf + gr * gr)));
+  const len = Math.hypot(nx, ny, nz);
+  const dot = (nx * sample.sunDir.x + ny * sample.sunDir.y + nz * sample.sunDir.z) / len;
+  return dot < SHADED_SUN_DOT_MAX;
+}
+
+/** Local road condition at the vehicle's current position, adding black ice on cold bridges and shaded hills. */
+export function localRoadCondition(
+  forecast: RoadForecast,
+  sample: LocalRoadSample,
+): { condition: RoadCondition; reason: LocalConditionReason } {
+  if (!sample.onRoad) return { condition: 'dry', reason: 'base' };
+  if (forecast.baseCondition === 'black-ice') return { condition: 'black-ice', reason: 'base' };
+  if (forecast.blackIceRisk) {
+    if (sample.onBridge) return { condition: 'black-ice', reason: 'bridge' };
+    if (isShadedHill(sample)) return { condition: 'black-ice', reason: 'shaded-hill' };
+  }
+  return { condition: forecast.baseCondition, reason: 'base' };
+}
+
+export type ShiftWeatherEventKind = 'snow-start' | 'freezing-rain' | 'plough-pass' | 'rain-start' | 'clearing';
+
+export interface ShiftWeatherEvent {
+  /** Active driving seconds after shift start when this change begins. */
+  atSeconds: number;
+  kind: ShiftWeatherEventKind;
+  /** Short HUD notice shown when this event activates (no mail-specific words). */
+  label: string;
+  patch: Partial<WeatherRoadInput> & {
+    ploughed?: boolean;
+    baseCondition?: RoadCondition;
+  };
+}
+
+function hashSeed(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+function unitRoll(seed: number, salt: number): number {
+  let x = (seed ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0;
+  x = Math.imul(x ^ (x >>> 15), 0x85ebca6b) >>> 0;
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * Build a deterministic sequence of weather and road-condition changes over a shift.
+ * Cold / winter days get snow squalls, freezing rain and plough passes; cool days get showers and slush;
+ * mild days get passing rain showers and clearing.
+ */
+export function buildShiftWeatherPlan(
+  date: string,
+  shiftDay: number,
+  initial: WeatherRoadInput,
+): ShiftWeatherEvent[] {
+  const seed = hashSeed(`${date}|${shiftDay}|road-weather`);
+  const r1 = unitRoll(seed, 1);
+  const r2 = unitRoll(seed, 2);
+  const cold = initial.temperatureC <= 1.5 || initial.winterGround || initial.mood === 'snow';
+  const cool = !cold && initial.temperatureC <= 7;
+
+  const t1 = Math.round(65 + r1 * 35);        // ~1.1 to 1.7 min of driving
+  const t2 = Math.round(t1 + 105 + r2 * 45);  // ~3.0 to 4.1 min
+  const t3 = Math.round(t2 + 115 + r1 * 45);  // ~5.0 to 6.5 min
+
+  if (cold) {
+    if (initial.mood === 'snow' || initial.freezingRain) {
+      return [
+        {
+          atSeconds: t1,
+          kind: 'plough-pass',
+          label: 'Plough pass · slushy roads',
+          patch: {
+            mood: 'overcast',
+            snowfallIntensity: 'none',
+            freezingRain: false,
+            ploughed: true,
+            baseCondition: 'slush',
+          },
+        },
+        {
+          atSeconds: t2,
+          kind: r2 < 0.5 ? 'freezing-rain' : 'snow-start',
+          label: r2 < 0.5 ? 'Freezing rain · black ice' : 'Snow picking up · snow-covered roads',
+          patch: r2 < 0.5
+            ? { mood: 'rain', rain: 'steady', freezingRain: true, temperatureC: -0.5, snowfallIntensity: 'none', baseCondition: 'black-ice' }
+            : { mood: 'snow', snowfallIntensity: 'heavy', freezingRain: false, temperatureC: Math.min(initial.temperatureC, -2), winterGround: true, baseCondition: 'snow' },
+        },
+        {
+          atSeconds: t3,
+          kind: 'plough-pass',
+          label: 'Plough and salt pass · wet roads, icy bridges',
+          patch: {
+            mood: 'overcast',
+            snowfallIntensity: 'none',
+            freezingRain: false,
+            temperatureC: -1,
+            ploughed: true,
+            baseCondition: 'wet',
+          },
+        },
+      ];
+    }
+    return [
+      {
+        atSeconds: t1,
+        kind: 'snow-start',
+        label: 'Snow starting · snow-covered roads',
+        patch: {
+          mood: 'snow',
+          snowfallIntensity: 'steady',
+          freezingRain: false,
+          temperatureC: Math.min(initial.temperatureC, -1.5),
+          winterGround: true,
+          baseCondition: 'snow',
+        },
+      },
+      {
+        atSeconds: t2,
+        kind: 'plough-pass',
+        label: 'Plough pass · slushy roads',
+        patch: {
+          mood: 'snow',
+          snowfallIntensity: 'flurries',
+          ploughed: true,
+          baseCondition: 'slush',
+        },
+      },
+      {
+        atSeconds: t3,
+        kind: 'freezing-rain',
+        label: 'Freezing rain · black ice',
+        patch: {
+          mood: 'rain',
+          rain: 'drizzle',
+          freezingRain: true,
+          temperatureC: -0.5,
+          snowfallIntensity: 'none',
+          baseCondition: 'black-ice',
+        },
+      },
+    ];
+  }
+
+  if (cool) {
+    return [
+      {
+        atSeconds: t1,
+        kind: 'rain-start',
+        label: 'Rain starting · wet roads',
+        patch: { mood: 'rain', rain: 'steady', freezingRain: false, baseCondition: 'wet' },
+      },
+      {
+        atSeconds: t2,
+        kind: 'snow-start',
+        label: 'Temperature dropping · slushy roads, icy bridges',
+        patch: { mood: 'snow', snowfallIntensity: 'flurries', temperatureC: 0.5, winterGround: true, baseCondition: 'slush' },
+      },
+      {
+        atSeconds: t3,
+        kind: 'clearing',
+        label: 'Clearing · wet roads, watch bridges',
+        patch: { mood: 'overcast', snowfallIntensity: 'none', temperatureC: 1, baseCondition: 'wet' },
+      },
+    ];
+  }
+
+  // Mild season: passing coastal shower, then clearing.
+  if (initial.mood === 'rain') {
+    return [
+      {
+        atSeconds: t1,
+        kind: 'clearing',
+        label: 'Rain easing · wet roads',
+        patch: { mood: 'overcast', baseCondition: 'wet' },
+      },
+      {
+        atSeconds: t2,
+        kind: 'clearing',
+        label: 'Roads drying · dry grip',
+        patch: { mood: 'clear', baseCondition: 'dry' },
+      },
+    ];
+  }
+  return [
+    {
+      atSeconds: t1,
+      kind: 'rain-start',
+      label: 'Passing shower · wet roads',
+      patch: { mood: 'rain', rain: 'drizzle', baseCondition: 'wet' },
+    },
+    {
+      atSeconds: t2,
+      kind: 'clearing',
+      label: 'Shower clearing · dry roads',
+      patch: { mood: 'clear', baseCondition: 'dry' },
+    },
+  ];
+}
+
+/** Apply the latest active shift event (at `elapsedDrivingSeconds`) onto the base weather and camera inputs. */
+export function evaluateShiftWeather(
+  initial: WeatherRoadInput,
+  plan: readonly ShiftWeatherEvent[],
+  elapsedDrivingSeconds: number,
+  camera?: CameraRoadInput | null,
+  nowMs = Date.now(),
+): { forecast: RoadForecast; activeEvent: ShiftWeatherEvent | null } {
+  let activeEvent: ShiftWeatherEvent | null = null;
+  for (let i = 0; i < plan.length; i++) {
+    if (elapsedDrivingSeconds >= plan[i].atSeconds) activeEvent = plan[i];
+    else break;
+  }
+  if (!activeEvent) {
+    return { forecast: resolveRoadCondition(initial, camera, nowMs), activeEvent: null };
+  }
+  const merged: WeatherRoadInput = {
+    ...initial,
+    ...activeEvent.patch,
+  };
+  const resolved = resolveRoadCondition(merged, camera, nowMs);
+  const baseCondition = activeEvent.patch.baseCondition ?? resolved.baseCondition;
+  const ploughed = activeEvent.patch.ploughed ?? resolved.ploughed;
+  const blackIceRisk = merged.freezingRain || (merged.temperatureC <= 1.5 && (baseCondition !== 'dry' || merged.winterGround));
+  const winterCover = merged.winterGround || baseCondition === 'snow'
+    ? (ploughed ? 0.85 : 1)
+    : baseCondition === 'slush'
+      ? 0.55
+      : 0;
+  const rainWet = merged.mood === 'rain'
+    ? precipFor('rain', merged.rain, 'none')
+    : baseCondition === 'black-ice'
+      ? 0.65
+      : baseCondition === 'slush'
+        ? 0.5
+        : baseCondition === 'wet'
+          ? 0.45
+          : 0;
+  return {
+    forecast: {
+      ...resolved,
+      baseCondition,
+      ploughed,
+      blackIceRisk,
+      winterCover,
+      rainWet,
+      source: 'shift-event',
+    },
+    activeEvent,
+  };
+}
+
+/** Plain-English HUD banner text for a road condition change (no mail-specific words). */
+export function formatRoadConditionBanner(
+  condition: RoadCondition,
+  reason: LocalConditionReason = 'base',
+  eventLabel?: string,
+): string {
+  if (reason === 'bridge' && condition === 'black-ice') return 'Black ice on bridge';
+  if (reason === 'shaded-hill' && condition === 'black-ice') return 'Black ice · shaded hill';
+  if (eventLabel) return eventLabel;
+  switch (condition) {
+    case 'black-ice': return 'Black ice · very slippery';
+    case 'snow': return 'Snow-covered roads';
+    case 'slush': return 'Slushy roads';
+    case 'wet': return 'Wet roads';
+    case 'dry': return 'Dry roads';
+  }
+}
+
+export const BANNER_DURATION_S = 5.5;
+export const LOCAL_HAZARD_COOLDOWN_S = 18;
+
+/** Tracks brief HUD announcements when the road condition changes, preventing spam on repeated bridges/hills. */
+export class RoadConditionAnnouncer {
+  text = '';
+  remaining = 0;
+  condition: RoadCondition = 'dry';
+  private lastGlobalKey = '';
+  private lastHazardAt = -Infinity;
+  private clock = 0;
+
+  reset(initialCondition: RoadCondition = 'dry'): void {
+    this.text = '';
+    this.remaining = 0;
+    this.condition = initialCondition;
+    this.lastGlobalKey = initialCondition;
+    this.lastHazardAt = -Infinity;
+    this.clock = 0;
+  }
+
+  /** Advance timer and optionally announce a new global/local condition. Returns true when banner text changed. */
+  update(
+    dt: number,
+    baseCondition: RoadCondition,
+    localCondition: RoadCondition,
+    localReason: LocalConditionReason,
+    eventLabel?: string,
+  ): boolean {
+    this.clock += Math.max(0, dt);
+    const prevText = this.text;
+    if (this.remaining > 0) {
+      this.remaining = Math.max(0, this.remaining - Math.max(0, dt));
+      if (this.remaining === 0) this.text = '';
+    }
+    const globalKey = `${baseCondition}|${eventLabel ?? ''}`;
+    if (globalKey !== this.lastGlobalKey) {
+      this.lastGlobalKey = globalKey;
+      this.condition = baseCondition;
+      this.text = formatRoadConditionBanner(baseCondition, 'base', eventLabel);
+      this.remaining = BANNER_DURATION_S;
+    } else if (
+      localCondition === 'black-ice'
+      && (localReason === 'bridge' || localReason === 'shaded-hill')
+      && this.clock - this.lastHazardAt >= LOCAL_HAZARD_COOLDOWN_S
+    ) {
+      this.lastHazardAt = this.clock;
+      this.condition = localCondition;
+      this.text = formatRoadConditionBanner(localCondition, localReason);
+      this.remaining = BANNER_DURATION_S;
+    } else {
+      this.condition = localCondition;
+    }
+    return this.text !== prevText;
+  }
+}

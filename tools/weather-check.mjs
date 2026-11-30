@@ -6,12 +6,12 @@ const load = async entry => {
   const result = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node' });
   return import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 };
-const { atlanticMoment, weatherSettings, weatherMoment, weatherClock, weatherAddress, moodLook, MOODS, CLEAR_HAZE, winterCover, rainAmount } = await load('web/src/weather.ts');
+const { atlanticNow, atlanticMoment, weatherSettings, weatherMoment, weatherClock, weatherAddress, moodLook, MOODS, CLEAR_HAZE, winterCover, rainAmount } = await load('web/src/weather.ts');
 const { winterRoadGrip, weatherTerrainFragment } = await load('web/src/weather-surfaces.ts');
 const { TERRAIN_FRAG } = await load('web/src/shaders.ts');
 const { isTestVisit } = await load('web/src/visit.ts');
-const read = query => weatherSettings(new URLSearchParams(query));
-const iso = query => weatherMoment(read(query)).toISOString();
+const read = (query, options) => weatherSettings(new URLSearchParams(query), options);
+const iso = (query, options) => weatherMoment(read(query, options)).toISOString();
 
 // Winter is AST (UTC-4), summer is ADT (UTC-3); a missing spring hour moves forward, a repeated autumn hour is the first one.
 for (const [date, hour, utc] of [
@@ -28,9 +28,42 @@ for (const [date, hour, utc] of [
 // On the default date a tool hour gives the instant of the old fixed UTC-3 formula, bit for bit: tool pictures keep their light.
 for (const hour of [0, 4, 6.12345, 12, 12.5, 14, 15, 16.5, 16.75, 17.5, 18.2, 18.47375, 22, 23.99999, 1 / 3, Math.PI])
   assert.equal(+atlanticMoment('2026-10-10', hour), +new Date(Date.UTC(2026, 9, 10, 3, 0, 0) + hour * 3600e3), `legacy instant at hour ${hour}`);
-assert.equal(iso(''), '2026-10-10T19:45:00.000Z', 'no values: the game\'s own 16:45 on 10 October');
-assert.deepEqual(read(''), { date: '2026-10-10', time: '', hour: 16.75, chosen: false, mood: 'clear', season: 'date', rain: 'steady' });
+// Tool visits keep the fixed default 16:45 on 10 October so no check changes pictures by the calendar.
+for (const toolQuery of ['test=1', 'hour=16.75', 'shot=1', 'hud=0', 'name=view&shadows=1']) {
+  assert.equal(iso(toolQuery), '2026-10-10T19:45:00.000Z', `tool visit ${toolQuery}: fixed 16:45 on 10 October`);
+  assert.equal(read(toolQuery).live, false, `tool visit ${toolQuery} is not live`);
+}
+assert.deepEqual(read('test=1'), { date: '2026-10-10', time: '', hour: 16.75, chosen: false, live: false, mood: 'clear', season: 'date', rain: 'steady' });
 assert.equal(read('hour=22').chosen, false, 'a tool hour alone is not a player clock');
+// Plain modern player visits default to the current Atlantic date and time (dark at ~4:30 pm in December).
+{
+  const decDusk = new Date('2026-12-15T20:35:00.000Z'); // 16:35 AST in Halifax/Mabou
+  const liveDec = read('', { now: decDusk });
+  assert.equal(liveDec.live, true);
+  assert.equal(liveDec.chosen, true, 'live Atlantic clock enables night look after sunset');
+  assert.equal(liveDec.date, '2026-12-15');
+  assert.equal(liveDec.time, '16:35');
+  assert.equal(weatherMoment(liveDec).toISOString(), '2026-12-15T20:35:00.000Z');
+  assert.equal(winterCover(liveDec), true, 'December live date has winter cover');
+  const summerNoon = new Date('2026-06-21T15:00:00.000Z'); // 12:00 ADT
+  const liveJun = read('mode=explore', { now: summerNoon });
+  assert.equal(liveJun.live, true);
+  assert.equal(liveJun.date, '2026-06-21');
+  assert.equal(liveJun.time, '12:00');
+  assert.equal(winterCover(liveJun), false);
+  // Explicit weather=live works even alongside a tool key.
+  const toolLive = read('test=1&weather=live', { now: decDusk });
+  assert.equal(toolLive.live, true);
+  assert.equal(toolLive.date, '2026-12-15');
+  assert.equal(toolLive.time, '16:35');
+  // 1884 era and Today's run stay untouched (fixed default).
+  assert.equal(read('era=1884', { now: decDusk }).live, false);
+  assert.equal(read('era=1884', { now: decDusk }).date, '2026-10-10');
+  assert.equal(read('', { now: decDusk, modern: false }).live, false);
+  assert.equal(read('daily=1', { now: decDusk }).live, false);
+  assert.equal(read('daily=1', { now: decDusk }).date, '2026-10-10');
+  assert.equal(atlanticNow(new Date(NaN)), null);
+}
 
 // Address values: every bad value falls back; nothing throws.
 for (const bad of ['2026-02-30', '2026-13-01', '1879-12-31', '2201-01-01', '2026-1-1', '', 'tomorrow', '2026-10-10T12:00'])
@@ -74,22 +107,30 @@ const applied = weatherAddress('https://example.test/play/?mode=explore&hour=22&
 assert.equal(applied.href, 'https://example.test/play/?mode=explore&q=low&playerDate=2026-12-21&playerTime=17%3A30&weather=fog#top');
 assert.equal(isTestVisit(applied.searchParams), false, 'an applied address is a player visit');
 assert.equal(isTestVisit(new URLSearchParams('hour=12')), true, 'hour stays a tool key');
-assert.deepEqual(read(applied.search), { date: '2026-12-21', time: '17:30', hour: 17.5, chosen: true, mood: 'fog', season: 'date', rain: 'steady' });
+assert.deepEqual(read(applied.search), { date: '2026-12-21', time: '17:30', hour: 17.5, chosen: true, live: false, mood: 'fog', season: 'date', rain: 'steady' });
+// Applying Live on a player address removes fixed keys so the clean link opens Live by default.
+const backLive = weatherAddress(applied.href, '2026-12-21', '17:30', 'live');
+assert.equal(backLive.href, 'https://example.test/play/?mode=explore&q=low#top');
+assert.equal(isTestVisit(backLive.searchParams), false);
+assert.equal(read(backLive.search, { now: new Date('2026-12-15T20:35:00Z') }).live, true);
+const toolBackLive = weatherAddress('https://example.test/?hud=1&test=1&weather=fog', '2026-12-21', '17:30', 'live');
+assert.equal(toolBackLive.searchParams.get('weather'), 'live', 'tool address keeps explicit weather=live');
+assert.equal(read(toolBackLive.search, { now: new Date('2026-12-15T20:35:00Z') }).live, true);
 // Drive around keeps the player's place; a pose that is not finite is left out.
 const placed = weatherAddress('https://example.test/?mode=explore&driveAt=1,2,3', '2026-12-21', '17:30', 'clear', { e: 624321.125, n: 5103210.5, heading: 217.25 });
 assert.equal(placed.searchParams.get('driveAt'), '624321.125,5103210.5,217.25'); assert.equal(isTestVisit(placed.searchParams), false);
 assert.equal(weatherAddress('https://example.test/?mode=explore', '2026-12-21', '17:30', 'clear', { e: NaN, n: 1, heading: 0 }).searchParams.has('driveAt'), false);
 // Only a chosen date, Snow or the Winter switch enables cover. The Autumn switch wins.
 for (const [query, winter] of [
-  ['', false], ['playerDate=2026-11-30', false], ['playerDate=2026-12-01', true],
+  ['test=1', false], ['playerDate=2026-11-30', false], ['playerDate=2026-12-01', true],
   ['playerDate=2027-01-01', true], ['playerDate=2028-02-29', true],
   ['playerDate=2027-03-31', true], ['playerDate=2027-04-01', false],
   ['date=2026-12-21', false], ['playerDate=2026-02-31', false], ['weather=snow', true],
-  ['season=winter', true], ['season=off&weather=snow&playerDate=2026-12-21', false],
+  ['season=winter&test=1', true], ['season=off&weather=snow&playerDate=2026-12-21', false],
 ]) assert.equal(winterCover(read(query)), winter, query);
-for (const date of ['', '2026-00-21']) assert.equal(winterCover({ ...read(''), date }), false, 'a missing or zero month does not start winter');
-assert.equal(read('season=bad&rain=bad').season, 'date');
-assert.equal(read('season=bad&rain=bad').rain, 'steady');
+for (const date of ['', '2026-00-21']) assert.equal(winterCover({ ...read('test=1'), date }), false, 'a missing or zero month does not start winter');
+assert.equal(read('season=bad&rain=bad&test=1').season, 'date');
+assert.equal(read('season=bad&rain=bad&test=1').rain, 'steady');
 assert.ok(rainAmount('drizzle') < rainAmount('steady') && rainAmount('steady') < rainAmount('downpour'));
 assert.ok(moodLook('rain', 'drizzle').sun > moodLook('rain', 'downpour').sun);
 const rainLink = weatherAddress(applied.href, '2026-06-21', '18:30', 'rain', undefined, 'off', 'downpour');
