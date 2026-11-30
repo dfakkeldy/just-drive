@@ -91,9 +91,16 @@ async function runSuite(replacements = {}) {
   assert.equal(liveDst.live, true);
   assert.equal(weatherMod.weatherMoment(liveDst).toISOString(), '2026-11-01T05:30:00.000Z', 'live clock preserves exact instant across autumn DST fall-back');
 
-  // Explicit clock params beat weather=live, and standalone time= disables live.
+  // Explicit clock params beat weather=live, standalone time= disables live, and season=winter/off links keep fixed mode.
   assert.equal(weatherMod.weatherSettings(new URLSearchParams('weather=live&playerDate=2026-12-21&playerTime=12:00'), { now: decDusk }).live, false, 'explicit player clock beats weather=live');
   assert.equal(weatherMod.weatherSettings(new URLSearchParams('time=12:00'), { now: decDusk }).live, false, 'standalone time= disables live');
+  const seasonWinterJuly = weatherMod.weatherSettings(new URLSearchParams('season=winter'), { now: summerNoon });
+  assert.equal(seasonWinterJuly.live, false, 'season=winter link stays fixed');
+  assert.equal(seasonWinterJuly.season, 'winter', 'season=winter link keeps winter season');
+  assert.equal(weatherMod.winterCover(seasonWinterJuly), true, 'season=winter link enables snow cover in July');
+  const seasonOffDec = weatherMod.weatherSettings(new URLSearchParams('season=off'), { now: decDusk });
+  assert.equal(seasonOffDec.live, false, 'season=off link stays fixed');
+  assert.equal(seasonOffDec.season, 'off', 'season=off link keeps off season');
 
   // 2. Fixed Mabou Open-Meteo source: no API keys, no geolocation, full WMO mapping.
   assert.match(liveMod.OPEN_METEO_URL, /latitude=46\.08&longitude=-61\.39/);
@@ -288,13 +295,23 @@ async function runSuite(replacements = {}) {
   assert.equal(atFirst.forecast.baseCondition, 'snow');
   assert.equal(atSecond.forecast.baseCondition, 'slush');
   assert.equal(atThird.forecast.baseCondition, 'black-ice');
-  // Fresh bare camera takes precedence over a simulated plough-pass slush spell!
+  // Fresh bare camera takes precedence over a simulated plough-pass slush spell, and HUD banner matches 'dry' (not slush)!
   const camDuringPlough = roadMod.evaluateShiftWeather(
     winterClear, winterPlan, winterPlan[1].atSeconds + 1,
     { road: 'bare', confidence: 0.9, observedAt: t0, source: 'mabou-hwy19' }, t0,
   );
   assert.equal(camDuringPlough.forecast.baseCondition, 'dry', 'fresh bare camera overrides simulated slush event');
   assert.equal(camDuringPlough.forecast.source, 'weather+camera');
+  assert.equal(roadMod.activeBannerLabel(camDuringPlough.forecast, camDuringPlough.activeEvent), undefined, 'mismatched event label is dropped when bare camera makes road dry');
+  assert.equal(roadMod.formatRoadConditionBanner(camDuringPlough.forecast.baseCondition, 'base', roadMod.activeBannerLabel(camDuringPlough.forecast, camDuringPlough.activeEvent)), 'Dry roads');
+  // Camera 'poor-visibility' has no surface observation: keeps slush from plough spell while setting poorVisibility!
+  const poorVisDuringPlough = roadMod.evaluateShiftWeather(
+    winterClear, winterPlan, winterPlan[1].atSeconds + 1,
+    { road: 'poor-visibility', visibility: 'poor', confidence: 0.9, observedAt: t0, source: 'mabou-hwy19' }, t0,
+  );
+  assert.equal(poorVisDuringPlough.forecast.baseCondition, 'slush', 'poor-visibility camera keeps plough-pass slush surface');
+  assert.equal(poorVisDuringPlough.forecast.poorVisibility, true, 'poor-visibility camera still flags poor visibility');
+  assert.equal(poorVisDuringPlough.forecast.source, 'weather+camera');
 
   // 6. Announcer: no boot banner on unchanged state, shows briefly on change, expires, no spam while stationary on ice.
   const announcer = new roadMod.RoadConditionAnnouncer();
@@ -308,10 +325,11 @@ async function runSuite(replacements = {}) {
   assert.equal(announcer.text, '', 'banner clears after duration');
   assert.equal(announcer.update(1.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads'), true);
   assert.equal(announcer.text, 'Black ice on bridge');
-  // Staying continuously on the same icy bridge for 25 s (> 18 s cooldown) must NOT repeat the banner.
-  announcer.update(6.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads');
+  // Staying continuously on the same icy bridge for 25 s (> 18 s cooldown) — including stopping and resuming — must NOT repeat.
+  announcer.update(6.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads', true);
   assert.equal(announcer.text, '');
-  assert.equal(announcer.update(20.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads'), false, 'staying on same icy surface does not spam');
+  assert.equal(announcer.update(20.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads', false), false, 'stopped on icy bridge does not re-announce');
+  assert.equal(announcer.update(1.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads', true), false, 'resuming on the same icy bridge does not repeat warning');
   assert.equal(announcer.text, '');
   // Leaving the icy bridge and entering another one after cooldown announces again.
   announcer.update(1.0, 'snow', 'snow', 'base', 'Snow starting · snow-covered roads');
@@ -425,11 +443,20 @@ if (process.argv.includes('--mutations')) {
       'if (elapsedDrivingSeconds >= ev.atSeconds && elapsedDrivingSeconds < ev.atSeconds + ev.durationSeconds)',
       'if (elapsedDrivingSeconds >= ev.atSeconds)'],
     ['M17 camera precedence during shift event removed', 'web/src/road-conditions.ts', roadSrc,
-      "if (resolved.source === 'weather+camera') {\n    return { forecast: resolved, activeEvent };\n  }",
+      "if (cameraHasSurface) {\n    return { forecast: resolved, activeEvent };\n  }",
       ''],
     ['M18 announcer reset key mismatch reintroduced', 'web/src/road-conditions.ts', roadSrc,
       'this.lastGlobalKey = `${initialCondition}|${initialEventLabel}`;',
       'this.lastGlobalKey = initialCondition;'],
+    ['M19 season=winter link overridden by live', 'web/src/weather.ts', weatherSrc,
+      "const hasFixedSeason = askedSeason === 'winter' || askedSeason === 'off';",
+      'const hasFixedSeason = false;'],
+    ['M20 poor-visibility camera clobbers shift road surface', 'web/src/road-conditions.ts', roadSrc,
+      "const cameraHasSurface = cameraActive && camera?.road !== 'poor-visibility';",
+      'const cameraHasSurface = cameraActive;'],
+    ['M21 mismatched shift label kept when camera changes condition', 'web/src/road-conditions.ts', roadSrc,
+      'if (activeEvent.patch.baseCondition && forecast.baseCondition !== activeEvent.patch.baseCondition) return undefined;',
+      ''],
   ];
 
   for (const [name, file, source, from, to] of mutants) {

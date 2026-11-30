@@ -509,7 +509,9 @@ export function evaluateShiftWeather(
     ...activeEvent.patch,
   };
   const resolved = resolveRoadCondition(merged, camera, nowMs);
-  if (resolved.source === 'weather+camera') {
+  const cameraActive = resolved.source === 'weather+camera';
+  const cameraHasSurface = cameraActive && camera?.road !== 'poor-visibility';
+  if (cameraHasSurface) {
     return { forecast: resolved, activeEvent };
   }
   const baseCondition = activeEvent.patch.baseCondition ?? resolved.baseCondition;
@@ -538,10 +540,20 @@ export function evaluateShiftWeather(
       blackIceRisk,
       winterCover,
       rainWet,
-      source: 'shift-event',
+      source: cameraActive ? 'weather+camera' : 'shift-event',
     },
     activeEvent,
   };
+}
+
+/** Return the shift event's HUD label only when the final forecast still matches that event's road condition. */
+export function activeBannerLabel(
+  forecast: RoadForecast,
+  activeEvent: ShiftWeatherEvent | null,
+): string | undefined {
+  if (!activeEvent) return undefined;
+  if (activeEvent.patch.baseCondition && forecast.baseCondition !== activeEvent.patch.baseCondition) return undefined;
+  return activeEvent.label;
 }
 
 /** Plain-English HUD banner text for a road condition change (no mail-specific words). */
@@ -585,13 +597,16 @@ export class RoadConditionAnnouncer {
     this.clock = 0;
   }
 
-  /** Advance timer and optionally announce a new global/local condition. Returns true when banner text changed. */
+  /** Advance timer and optionally announce a new global/local condition. Returns true when banner text changed.
+   * `allowLocalHazard` gates only new local-hazard alerts (e.g. while stopped at spawn), while still tracking
+   * hazard occupancy so stopping and resuming on the same icy bridge never repeats the warning. */
   update(
     dt: number,
     baseCondition: RoadCondition,
     localCondition: RoadCondition,
     localReason: LocalConditionReason,
     eventLabel?: string,
+    allowLocalHazard = true,
   ): boolean {
     this.clock += Math.max(0, dt);
     const prevText = this.text;
@@ -608,7 +623,8 @@ export class RoadConditionAnnouncer {
       this.text = formatRoadConditionBanner(baseCondition, 'base', eventLabel);
       this.remaining = BANNER_DURATION_S;
     } else if (
-      onLocalHazard
+      allowLocalHazard
+      && onLocalHazard
       && !this.inLocalHazard
       && this.clock - this.lastHazardAt >= LOCAL_HAZARD_COOLDOWN_S
     ) {

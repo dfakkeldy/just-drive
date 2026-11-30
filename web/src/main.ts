@@ -14,7 +14,7 @@ import { precipitation, updatePrecipitation } from './precipitation';
 import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
 import { fetchLiveWeather, formatLiveWeatherSummary, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
 import {
-  buildShiftWeatherPlan, evaluateShiftWeather, forecastsEqual, isCameraInputFresh, localRoadCondition, resolveRoadCondition,
+  activeBannerLabel, buildShiftWeatherPlan, evaluateShiftWeather, forecastsEqual, isCameraInputFresh, localRoadCondition, resolveRoadCondition,
   RoadConditionAnnouncer, roadSurfaceGrip, setTerrainRoadGrip, weatherInputFromFallback, weatherInputFromLive,
   type CameraRoadInput, type LocalConditionReason, type RoadCondition, type RoadForecast,
   type ShiftWeatherEvent, type WeatherRoadInput,
@@ -2958,6 +2958,15 @@ if (dynamicWeather) {
   const triggerLiveRefresh = (forceRefresh: boolean) => {
     void fetchLiveWeather({ forceRefresh }).then(reading => applyLiveReading(reading));
   };
+  const refreshIfStale = () => {
+    if (document.hidden || page.stopped) return;
+    if (liveReading && Date.now() - liveReading.fetchedAt > LIVE_WEATHER_TTL_MS) {
+      applyLiveReading(null);
+      triggerLiveRefresh(true);
+    } else if (!liveReading) {
+      triggerLiveRefresh(true);
+    }
+  };
   // Never block boot: fetch current Mabou conditions in the background and cache for 15 minutes.
   if (!liveReading) triggerLiveRefresh(false);
   let weatherRefreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -2974,10 +2983,9 @@ if (dynamicWeather) {
   addEventListener('pagehide', stopWeatherRefresh);
   addEventListener('pageshow', event => {
     startWeatherRefresh();
-    if (event.persisted && (!liveReading || Date.now() - liveReading.fetchedAt > LIVE_WEATHER_TTL_MS)) {
-      triggerLiveRefresh(true);
-    }
+    if (event.persisted) refreshIfStale();
   });
+  document.addEventListener('visibilitychange', refreshIfStale);
 
   const liveWeatherController = {
     get live() { return weather.live; },
@@ -2990,6 +2998,8 @@ if (dynamicWeather) {
     setCameraInput(input: CameraRoadInput | null) {
       cameraRoadInput = input;
       refreshDynamicWeather(true);
+      roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeBannerLabel(activeRoadForecast, activeShiftEvent), false);
+      roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
     applyReading(reading: LiveWeatherReading | null) {
       applyLiveReading(reading, true);
@@ -2998,7 +3008,7 @@ if (dynamicWeather) {
       shiftEventOrigin = 0;
       shiftWeatherElapsed = Math.max(0, seconds);
       refreshDynamicWeather(true);
-      roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeShiftEvent?.label);
+      roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeBannerLabel(activeRoadForecast, activeShiftEvent), false);
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
   };
@@ -3256,9 +3266,10 @@ function frame(now: number) {
     roadAnnouncer.update(
       dt,
       activeRoadForecast.baseCondition,
-      movingForHazard ? localRoadState.condition : activeRoadForecast.baseCondition,
-      movingForHazard ? localRoadState.reason : 'base',
-      activeShiftEvent?.label,
+      localRoadState.condition,
+      localRoadState.reason,
+      activeBannerLabel(activeRoadForecast, activeShiftEvent),
+      movingForHazard,
     );
     roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, driving && started && !shift.ended && !interiors.busy);
   }

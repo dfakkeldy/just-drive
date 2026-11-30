@@ -165,16 +165,18 @@ await withTab(1280, 800, false, `
   assert.equal(afterEvent.hudHidden, false, 'road condition HUD banner is visible on change');
   assert.equal(afterEvent.hudText, afterEvent.banner);
 
-  // Two-source #1495 camera merge DURING an active shift event: fresh bare camera wins over simulated slush!
+  // Two-source #1495 camera merge DURING an active shift event: fresh bare camera wins over simulated slush AND HUD agrees!
   await read(`mmm.liveWeather.setCameraInput({ road: 'bare', confidence: 0.9, observedAt: Date.now(), source: 'mabou-hwy19' });`);
   const camDuringEvent = await read(`({
     cond: mmm.liveWeather.forecast.baseCondition,
     ploughed: mmm.liveWeather.forecast.ploughed,
     source: mmm.liveWeather.forecast.source,
+    banner: mmm.liveWeather.banner,
   })`);
   assert.equal(camDuringEvent.cond, 'dry', 'fresh bare camera overrides active plough-pass slush spell');
   assert.equal(camDuringEvent.ploughed, true);
   assert.equal(camDuringEvent.source, 'weather+camera');
+  assert.equal(camDuringEvent.banner, 'Dry roads', 'HUD text matches dry road condition instead of stale plough-pass slush label');
 
   // Camera expiry during the drive loop automatically restores shift/weather condition without event change!
   await read(`mmm.liveWeather.setCameraInput({ road: 'bare', confidence: 0.9, observedAt: Date.now() - 44 * 60_000 - 59_500, source: 'mabou-hwy19' });`);

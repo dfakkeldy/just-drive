@@ -73,10 +73,12 @@ export function weatherSettings(params: URLSearchParams, options?: WeatherSettin
   const daily = params.get('daily') === '1';
   const testVisit = options?.testVisit ?? isTestVisit(params);
   const asked = params.get('weather');
+  const askedSeason = params.get('season');
   const hasExplicitClock = params.has('playerDate') || params.has('playerTime')
     || params.has('date') || params.has('time');
-  const hasFixedChoice = hasExplicitClock || (asked !== null && asked !== 'live');
-  const explicitLive = modern && !daily && asked === 'live' && !hasExplicitClock;
+  const hasFixedSeason = askedSeason === 'winter' || askedSeason === 'off';
+  const hasFixedChoice = hasExplicitClock || hasFixedSeason || (asked !== null && asked !== 'live');
+  const explicitLive = modern && !daily && asked === 'live' && !hasExplicitClock && !hasFixedSeason;
   const wantLive = explicitLive || (modern && !daily && !testVisit && !hasFixedChoice);
   if (wantLive) {
     const moment = options?.now ?? new Date();
