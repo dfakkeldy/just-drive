@@ -11,6 +11,7 @@ import { windGain } from './damage-rules';
 import { placePhoneReadout } from './phone-layout';
 import { RadioPlayer, fetchStations, type RadioStation } from './radio-player';
 import { RECEPTION, bandOf, comesIn, flutter, mix, nextOnDial, signalAt, type Band, type ReceptionMap } from './radio-reception';
+import { christmasRadioAddress, saveChristmasRadioChoice, type ChristmasChoice, type ChristmasRadioSeason } from './radio-season';
 
 export { readRadio, readStart } from './radio-player';
 export type { RadioStation, RadioTrack } from './radio-player';
@@ -21,6 +22,10 @@ export interface RadioOptions {
   list?: string;
   /** Where the player's station and volume are kept. */
   storageKey?: string;
+  /** True when Christmas stations and seasonal songs should be on the dial. */
+  christmas?: boolean;
+  /** Season settings for the Settings panel toggle (skipped when the Christmas look lane already mounts #christmasSet). */
+  season?: ChristmasRadioSeason;
 }
 
 /**
@@ -28,12 +33,66 @@ export interface RadioOptions {
  * the answer is null and nothing is put on the page. One list never stands in for another.
  */
 export async function loadRadio(base: string, options: RadioOptions = {}): Promise<Radio | null> {
-  const got = await fetchStations(base, options.list);
+  const got = await fetchStations(base, options.list, options.christmas);
   try {
-    return got ? new Radio(got.stations, base, got.start, options.storageKey ?? 'mmm.radio') : null;
+    if (!got) return null;
+    const radio = new Radio(got.stations, base, got.start, options.storageKey ?? 'mmm.radio');
+    if (options.season) mountChristmasRadioSetting(options.season);
+    return radio;
   } catch {
     return null;
   }
+}
+
+const SEASON_CSS = `
+#christmasSet{font:13px/1.4 var(--text);margin-top:12px}
+#christmasSet summary{cursor:pointer;font-weight:700;display:list-item}
+#christmasSet .xmasBody{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+#settings #christmasSet label{flex:1 1 130px;min-width:130px;margin:0}
+#settings #christmasSet select{display:block;box-sizing:border-box;min-width:0;width:100%;max-width:100%;min-height:40px;padding:5px;color:inherit;background:var(--panel-solid);border:1px solid #89afa2;border-radius:4px;font:inherit;color-scheme:dark}
+#christmasSet button{flex:1 1 100%;font:700 13px var(--text);min-height:40px;padding:5px 14px;background:#20362e;border:1px solid #89afa2;border-radius:5px;color:inherit;cursor:pointer}
+#christmasSet button:disabled{opacity:.5;cursor:default}
+#christmasSet small{display:block;flex-basis:100%;font-size:11px;line-height:1.4}
+body.tcOn #settings #christmasSet select{min-height:56px;font-size:16px}
+body.tcOn #christmasSet button{min-height:48px}
+`;
+
+/** Mounts a Christmas season toggle in Settings if the Christmas look panel has not already mounted #christmasSet. */
+export function mountChristmasRadioSetting(
+  season: ChristmasRadioSeason,
+  go: (href: string) => void = (href) => { location.assign(href); },
+): HTMLDetailsElement | null {
+  const panel = document.getElementById('settings');
+  if (!panel || document.getElementById('christmasSet')) return null;
+  if (!document.getElementById('christmasSetStyle')) {
+    document.head.appendChild(Object.assign(document.createElement('style'), { id: 'christmasSetStyle', textContent: SEASON_CSS }));
+  }
+  const control = document.createElement('details');
+  control.id = 'christmasSet';
+  control.innerHTML = `<summary>Christmas radio</summary><div class="xmasBody">
+    <label>Season<select aria-label="Christmas season">
+      <option value="auto">Automatic (1 Dec – 6 Jan)</option>
+      <option value="on">On</option>
+      <option value="off">Off</option>
+    </select></label>
+    <button type="button" id="christmasApply" disabled>Apply season</button>
+    <small>Automatic turns on from 1 Dec to 6 Jan by the game date. Switching reloads the page.</small>
+  </div>`;
+  const select = control.querySelector<HTMLSelectElement>('[aria-label="Christmas season"]')!;
+  const apply = control.querySelector<HTMLButtonElement>('#christmasApply')!;
+  select.value = season.choice;
+  const sync = () => { apply.disabled = select.value === season.choice && !season.fromUrl; };
+  sync();
+  select.addEventListener('change', sync);
+  apply.addEventListener('click', () => {
+    const next = select.value as ChristmasChoice;
+    const stored = saveChristmasRadioChoice(next);
+    go(christmasRadioAddress(location.href, next, stored).href);
+  });
+  control.addEventListener('keydown', (ev) => ev.stopPropagation());
+  control.open = season.active || season.choice !== 'auto';
+  panel.insertBefore(control, document.getElementById('startOver'));
+  return control;
 }
 
 /** A call to the talk show, played into a pause of its station (party-line.ts). */

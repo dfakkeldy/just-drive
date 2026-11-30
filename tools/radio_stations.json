@@ -34,7 +34,7 @@
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music (Flows), model eleven_music_v2_5",
       "date": "2026-11-14",
-      "text": "One song on {dials} is about bad roads in spring; its words and music were made for the game with AI tools (Claude and ElevenLabs Music)."
+      "text": "The songs on {dials} were made for the game with AI tools (Claude and ElevenLabs Music)."
     },
     "ai-tunes": {
       "by": "ElevenLabs Music",
@@ -109,6 +109,39 @@
           "credit_overrides": {
             "date": "2026-11-17"
           }
+        },
+        {
+          "source": "midnight-plough",
+          "title": "Midnight Plough",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id yMtaHzOTANbp1wvUbCab",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        },
+        {
+          "source": "red-and-green-on-the-roof",
+          "title": "Red and Green on the Roof",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id sZ1whcA0JkeW08w05ZGv",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        },
+        {
+          "source": "parcel-rush-beat",
+          "title": "Parcel Rush Beat",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id gS6ujcTtnVMPc4ZLfwe8",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
         }
       ]
     },
@@ -257,6 +290,39 @@
           "credit_overrides": {
             "source": "ElevenLabs Music API, model music_v2_5, song id kZzeya59sUirjhBCi76C"
           }
+        },
+        {
+          "source": "frozen-latch-anthem",
+          "title": "Frozen Latch Anthem",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id OrJ0IBftENr1laYYgIMP",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        },
+        {
+          "source": "glencoe-winter-road",
+          "title": "Glencoe Winter Road",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id oe1WkXTBu1ugZdfJ8oFX",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        },
+        {
+          "source": "boxing-day-overtime",
+          "title": "Boxing Day Overtime",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id Iw4UEDqY6tHVIZqlb096",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
         }
       ]
     },
@@ -1557,6 +1623,116 @@
             "source": "ElevenLabs Music (Flows), model eleven_music_v2_5, song id 4vzZJDgdqzKWSTKK63oH",
             "date": "2026-11-14"
           }
+        },
+        {
+          "source": "december-on-the-ceilidh-trail",
+          "title": "December on the Ceilidh Trail",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id 4K0b1oUfaEBn285I8HOh",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        },
+        {
+          "source": "winter-reel-at-west-mabou",
+          "title": "Winter Reel at West Mabou",
+          "public": true,
+          "credit": "ai-tunes",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id rLSvURck8oVpxDoUg3JH",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        },
+        {
+          "source": "two-days-of-mail",
+          "title": "Two Days of Mail",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id ms7sOtE5MtSRf7ArlEu2",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        }
+      ]
+    },
+    {
+      "dial": "105.3",
+      "name": "POSTMARK NORTH",
+      "season": "christmas",
+      "tracks": [
+        {
+          "source": "kitchen-party-in-the-snow",
+          "title": "Kitchen Party in the Snow",
+          "public": true,
+          "credit": "ai-tunes",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id PIxgkTGMGR2CpqQzu5Sj",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "dark-at-four-oclock",
+          "title": "Dark at Four O'Clock",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id 6zlFiZ08fKnJfQFYeVrt",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "parcels-to-the-ceiling",
+          "title": "Parcels to the Ceiling",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id KK9WaeQSWkvp8up4XU3z",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "harbour-lights-in-december",
+          "title": "Harbour Lights in December",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id axMTncuFp6hs4kBTWLgn",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "snowbank-bounce",
+          "title": "Snowbank Bounce",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id YbZr9amrKFLMPnK0EaRF",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "salt-truck-ahead",
+          "title": "Salt Truck Ahead",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id YpeZ2OwrNj21lXUfY0dr",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "snow-on-the-porch",
+          "title": "Snow on the Porch",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id bnDTxRhLOihaMzkev2F3",
+            "date": "2026-11-30"
+          }
         }
       ]
     },
@@ -1680,6 +1856,39 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id 5YsfGF5EP7q5ijpVEQQn",
             "date": "2026-11-16"
           }
+        },
+        {
+          "source": "frost-on-the-causeway",
+          "title": "Frost on the Causeway",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id hiBfDirgFVoNkqlInwn7",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        },
+        {
+          "source": "port-hood-winter-groove",
+          "title": "Port Hood Winter Groove",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id 0MALEeZl5ZfPrURDpEIT",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
+        },
+        {
+          "source": "tinsel-on-the-dash",
+          "title": "Tinsel on the Dash",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id PMZe4swF60tDZJuCcKsA",
+            "date": "2026-11-30"
+          },
+          "season": "christmas"
         }
       ]
     }

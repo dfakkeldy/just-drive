@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 export const ATTRIBUTION_RULES = JSON.parse(readFileSync(new URL('./radio-attribution-rules.json', import.meta.url), 'utf8'));
 export const SOURCE_WORDS = new Map(ATTRIBUTION_RULES.groups.flatMap(g=>g.sources.map(source=>[source,g.requires])));
-const TOP_KEYS=['note','credits','stations','just_start'],STATION_KEYS=['dial','name','tracks','start'],TRACK_KEYS=['source','title','credit','credit_overrides','public','page'];
+const TOP_KEYS=['note','credits','stations','just_start'],STATION_KEYS=['dial','name','tracks','start','season'],TRACK_KEYS=['source','title','credit','credit_overrides','public','page','season'],SEASONS=['christmas'];
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 function distance(a,b){
  let row=Array.from({length:b.length+1},(_,i)=>i);
@@ -14,25 +14,34 @@ function allowedKeys(value,keys,label){
  if(bad){const nearest=[...keys].sort((a,b)=>distance(bad,a)-distance(bad,b)||a.localeCompare(b))[0];assert.fail(`${label}: unknown key '${bad}'; did you mean '${nearest}'?`);}
 }
 function booleans(value,keys,label){for(const key of keys)if(key in value)assert.equal(typeof value[key],'boolean',`${label}: ${key} must be true or false (JSON booleans)`);}
+function seasonField(value,label){if('season' in value)assert.ok(typeof value.season==='string'&&SEASONS.includes(value.season),`${label}: season must be one of: ${SEASONS.join(', ')}`);}
 export function checkCatalogueKeys(plan){
  assert.ok(object(plan),'catalogue must be an object');allowedKeys(plan,TOP_KEYS,'catalogue');assert.ok(Array.isArray(plan.stations),'stations must be a list');
  const seen=new Set();
  for(const station of plan.stations){
-  assert.ok(object(station),'station must be an object');allowedKeys(station,STATION_KEYS,'station');booleans(station,['start'],'station');
+  assert.ok(object(station),'station must be an object');allowedKeys(station,STATION_KEYS,'station');booleans(station,['start'],'station');seasonField(station,'station');
+  assert.ok(!(station.start===true&&station.season),'seasonal station cannot be marked start: true');
   assert.ok(typeof station.dial==='string'&&station.dial.trim(),'station needs a dial');station.dial=station.dial.trim().toLowerCase();
   assert.notEqual(station.dial,'off','off is reserved for the radio off setting');assert.ok(!seen.has(station.dial),'duplicate dial '+station.dial+' after trimming/case normalisation');seen.add(station.dial);
   assert.ok(Array.isArray(station.tracks),'station needs tracks');
-  for(const track of station.tracks){assert.ok(object(track),'song must be an object');allowedKeys(track,TRACK_KEYS,'song');booleans(track,['public','page'],'song');}
+  for(const track of station.tracks){assert.ok(object(track),'song must be an object');allowedKeys(track,TRACK_KEYS,'song');booleans(track,['public','page'],'song');seasonField(track,'song');}
  }
- if(plan.just_start!==undefined&&plan.just_start!==null){assert.ok(typeof plan.just_start==='string'&&plan.just_start.trim(),'just_start must name a dial');plan.just_start=plan.just_start.trim().toLowerCase();assert.ok(seen.has(plan.just_start),'just_start must name an existing dial');}
+ if(plan.just_start!==undefined&&plan.just_start!==null){assert.ok(typeof plan.just_start==='string'&&plan.just_start.trim(),'just_start must name a dial');plan.just_start=plan.just_start.trim().toLowerCase();assert.ok(seen.has(plan.just_start),'just_start must name an existing dial');assert.ok(!plan.stations.find(s=>s.dial===plan.just_start)?.season,'just_start must not name a seasonal station');}
  return plan;
+}
+export function filterSeason(stations, christmas=false){
+ if(christmas)return stations.map(s=>({...s,tracks:[...s.tracks]})).filter(s=>s.tracks.length);
+ return stations.filter(s=>s.season!=='christmas').map(s=>({...s,tracks:s.tracks.filter(t=>t.season!=='christmas')})).filter(s=>s.tracks.length);
 }
 export const CATALOGUE = checkCatalogueKeys(JSON.parse(readFileSync(new URL('./radio_stations.json', import.meta.url), 'utf8')));
 export const PUBLIC_STATIONS = CATALOGUE.stations.map(s => ({...s, tracks:s.tracks.filter(t=>t.public===true)})).filter(s=>s.tracks.length);
+export const OFF_SEASON_CATALOGUE = filterSeason(CATALOGUE.stations, false);
+export const OFF_SEASON_PUBLIC = filterSeason(PUBLIC_STATIONS, false);
 export const ALL_STATIONS = PUBLIC_STATIONS.map(s => s.dial + ' ' + s.name);
+export const ALL_OFF_SEASON_STATIONS = OFF_SEASON_PUBLIC.map(s => s.dial + ' ' + s.name);
 export const START_DIAL = PUBLIC_STATIONS.find(s=>s.start===true)?.dial ?? PUBLIC_STATIONS[0]?.dial;
 export const JUST_START_DIAL = PUBLIC_STATIONS.find(s=>s.dial===CATALOGUE.just_start)?.dial ?? PUBLIC_STATIONS[0]?.dial;
-export const SAVED_DIAL = PUBLIC_STATIONS.find(s=>s.dial!==JUST_START_DIAL)?.dial ?? JUST_START_DIAL;
+export const SAVED_DIAL = OFF_SEASON_PUBLIC.find(s=>s.dial!==JUST_START_DIAL)?.dial ?? JUST_START_DIAL;
 export function effectiveCredit(track, credits=CATALOGUE.credits) {
   return {...credits[track.credit],...track.credit_overrides};
 }
@@ -77,7 +86,7 @@ export function checkMusicContent(_card, stations=CATALOGUE.stations, credits=CA
   }
 }
 export const MUSIC_CREDIT_TEXT = musicCreditText();
-export function checkStations(stations, expected=CATALOGUE.stations.filter(s=>s.tracks.length)) {
+export function checkStations(stations, expected=OFF_SEASON_CATALOGUE) {
   assert.deepEqual(stations.map(s => s.dial + ' ' + s.name), expected.map(s=>s.dial+' '+s.name), 'both brands offer every catalogue station');
   assert.ok(stations.every(s => s.tracks.length > 0), 'every station has songs');
   assert.deepEqual(stations.map(s=>s.tracks.map(t=>[t.file,t.title])),expected.map(s=>s.tracks.map(t=>[t.source+'.mp3',t.title])), 'every catalogue track stays in its station');

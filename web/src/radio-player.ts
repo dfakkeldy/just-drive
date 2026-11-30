@@ -9,21 +9,33 @@
 // would stop a phone from playing it at all, and would stop any browser from joining a song in the middle.
 // The songs are data (audio/radio.json and its files), not code.
 
-export interface RadioTrack { file: string; title: string; seconds: number }
-export interface RadioStation { dial: string; name: string; tracks: RadioTrack[] }
+import { filterSeasonalStations, type RadioSeason } from './radio-season';
 
-/** Reads audio/radio.json. Anything that is not a usable station is left out, so a bad file cannot stop the game. */
-export function readRadio(json: unknown): RadioStation[] {
+export interface RadioTrack { file: string; title: string; seconds: number; season?: RadioSeason }
+export interface RadioStation { dial: string; name: string; tracks: RadioTrack[]; season?: RadioSeason }
+
+/** Reads audio/radio.json. Anything that is not a usable station is left out, so a bad file cannot stop the game.
+ * When `christmas` is given, seasonal stations and tracks are filtered for that season state. */
+export function readRadio(json: unknown, christmas?: boolean): RadioStation[] {
   const list = (json as { stations?: unknown } | null)?.stations;
   if (!Array.isArray(list)) return [];
   const out: RadioStation[] = [];
   for (const s of list as Partial<RadioStation>[]) {
     if (!s || typeof s.dial !== 'string' || typeof s.name !== 'string' || !Array.isArray(s.tracks)) continue;
-    const tracks = s.tracks.filter((t): t is RadioTrack => !!t && typeof t.file === 'string' && /^[\w.-]+$/.test(t.file)
-      && typeof t.title === 'string' && Number.isFinite(t.seconds) && t.seconds > 5);
-    if (tracks.length) out.push({ dial: s.dial, name: s.name, tracks });
+    const tracks: RadioTrack[] = [];
+    for (const t of s.tracks) {
+      if (!t || typeof t.file !== 'string' || !/^[\w.-]+$/.test(t.file)
+        || typeof t.title !== 'string' || !Number.isFinite(t.seconds) || t.seconds <= 5) continue;
+      const track: RadioTrack = { file: t.file, title: t.title, seconds: t.seconds };
+      if (t.season === 'christmas') track.season = 'christmas';
+      tracks.push(track);
+    }
+    if (!tracks.length) continue;
+    const station: RadioStation = { dial: s.dial, name: s.name, tracks };
+    if (s.season === 'christmas') station.season = 'christmas';
+    out.push(station);
   }
-  return out;
+  return christmas === undefined ? out : filterSeasonalStations(out, christmas);
 }
 
 /** The dial the radio is on for a player who has not yet chosen one (the list's `start`), if the list names one. */
@@ -36,12 +48,12 @@ export function readStart(json: unknown): string | undefined {
  * Fetches a station list. With no list, or a list with no usable station, the answer is null: one list never stands
  * in for another.
  */
-export async function fetchStations(base: string, list = 'radio.json'): Promise<{ stations: RadioStation[]; start?: string } | null> {
+export async function fetchStations(base: string, list = 'radio.json', christmas?: boolean): Promise<{ stations: RadioStation[]; start?: string } | null> {
   try {
     const answer = await fetch(`${base}/${list}`);
     if (!answer.ok) return null;
     const json: unknown = await answer.json();
-    const stations = readRadio(json);
+    const stations = readRadio(json, christmas);
     return stations.length ? { stations, start: readStart(json) } : null;
   } catch {
     return null;

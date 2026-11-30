@@ -1,4 +1,4 @@
-import { ALL_STATIONS, checkStations, JUST_START_DIAL, SAVED_DIAL, PUBLIC_STATIONS, musicCreditText } from './radio-expectations.mjs';
+import { ALL_OFF_SEASON_STATIONS, checkStations, JUST_START_DIAL, SAVED_DIAL, PUBLIC_STATIONS, OFF_SEASON_PUBLIC, musicCreditText } from './radio-expectations.mjs';
 // Against a built site only. Browser starts with tools/browser.sh; own server and contexts always close.
 // CDP_PORT=9429 node tools/pwa-browser-check.mjs data/work/pwa
 import assert from 'node:assert/strict';
@@ -59,7 +59,7 @@ try {
     good(await value(`document.querySelector('#radio b').textContent.includes(${JSON.stringify(JUST_START_DIAL)})`),'unknown saved Just Drive dial uses its start');
     good(await value(`document.getElementById('titleMusic').textContent===${JSON.stringify(musicCreditText(PUBLIC_STATIONS))}`),'published Just Drive '+era+' credits every music tool');
     await click('titleStart');
-    for(const expected of [...ALL_STATIONS.slice(PUBLIC_STATIONS.findIndex(s=>s.dial===JUST_START_DIAL)),...ALL_STATIONS.slice(0,PUBLIC_STATIONS.findIndex(s=>s.dial===JUST_START_DIAL))]) {
+    for(const expected of [...ALL_OFF_SEASON_STATIONS.slice(OFF_SEASON_PUBLIC.findIndex(s=>s.dial===JUST_START_DIAL)),...ALL_OFF_SEASON_STATIONS.slice(0,OFF_SEASON_PUBLIC.findIndex(s=>s.dial===JUST_START_DIAL))]) {
       await until(`document.querySelector('#radio b')?.textContent.includes(${JSON.stringify(expected)})`,'published dial '+expected);
       await click('radio');
     }

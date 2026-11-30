@@ -44,7 +44,20 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: `
   window.__ready = null; { const watch = setInterval(() => { if (document.documentElement?.dataset.listen === 'ready') { window.__ready = performance.now(); clearInterval(watch); } }, 10); }
   window.__audio = []; { const Real = window.Audio; window.Audio = function (...a) { const x = new Real(...a); window.__audio.push(x); return x; }; window.Audio.prototype = Real.prototype; }
   window.__clock = (stations, i) => { const t = stations[i].tracks, total = t.reduce((s, x) => s + x.seconds, 0); let at = (Date.now() / 1000 + i * 97) % total, k = 0; while (k < t.length - 1 && at >= t[k].seconds) at -= t[k++].seconds; return { track: k, at }; };
-  window.__list = fetch('/audio/radio.json').then(r => r.json()).then(j => ({ start: j.start, stations: j.stations.map(s => ({ ...s, tracks: s.tracks.filter(t => t.seconds > 5) })).filter(s => s.tracks.length) }));
+  window.__list = fetch('/audio/radio.json').then(r => r.json()).then(j => {
+    const p = new URLSearchParams(location.search), raw = (p.get('xmas') ?? p.get('christmas') ?? localStorage.getItem('mmm.christmas') ?? 'auto').trim().toLowerCase();
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const m = Number(parts.find(x => x.type === 'month')?.value ?? 0), d = Number(parts.find(x => x.type === 'day')?.value ?? 0);
+    const inSeason = (m === 12 && d >= 1 && d <= 31) || (m === 1 && d >= 1 && d <= 6);
+    const christmas = raw === '1' || raw === 'on' || raw === 'true' || raw === 'gallery' ? true : raw === '0' || raw === 'off' || raw === 'false' ? false : inSeason;
+    return {
+      start: j.start,
+      stations: j.stations
+        .filter(s => christmas || s.season !== 'christmas')
+        .map(s => ({ ...s, tracks: s.tracks.filter(t => t.seconds > 5 && (christmas || t.season !== 'christmas')) }))
+        .filter(s => s.tracks.length),
+    };
+  });
   window.__state = async () => { const l = await window.__list, a = window.__audio[0], dial = document.getElementById('dial').textContent, i = l.stations.findIndex(s => s.dial === dial);
     return { dial, i, name: document.getElementById('name').textContent, title: document.getElementById('title').textContent, next: document.getElementById('next').textContent, state: document.getElementById('state').textContent,
       unit: document.getElementById('unit').dataset.state, live: document.getElementById('live').getAttribute('aria-pressed'), clock: i < 0 ? null : window.__clock(l.stations, i), tracks: i < 0 ? [] : l.stations[i].tracks.map(t => t.title),

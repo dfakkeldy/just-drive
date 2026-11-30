@@ -75,6 +75,7 @@ import { coarseTurbines } from './far-turbines';
 import type { TallFile } from './tall-rules';
 import { tallPlaces } from './places';
 import { Radio, loadRadio } from './radio';
+import { readChristmasRadioSeason } from './radio-season';
 import { Mail } from './mail';
 import { Shift } from './shift';
 import { readMode } from './mode';
@@ -230,6 +231,7 @@ if (!mailMode) prepareExplore();
 if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode)).preload?.(params, LOW);
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
+const radioSeason = readChristmasRadioSeason(params, weather.date, ERA.modern);
 const lightStudy = readLightStudy(params, !mailMode);
 // Vertical exaggeration of the land. 1 is true scale; Dan prefers a stretched look (9 Nov 2026).
 // It is a game setting: the address bar wins, then the saved choice, then the default of 1.5.
@@ -2513,7 +2515,7 @@ gamepad.onDevice(device => { title?.setDevice(device === 'gamepad'); document.bo
 if (!bare && params.get('radio') !== '0') {
   if (ERA.radio && ride.kind !== 'horse' && ride.kind !== 'drone') {
   const audioBase = `${import.meta.env.BASE_URL}audio`;
-  void loadRadio(audioBase, siteRadio(SITE)).then(next => {
+  void loadRadio(audioBase, { ...siteRadio(SITE), christmas: radioSeason.active, season: ERA.modern ? radioSeason : undefined }).then(next => {
     radio = next; if (SITE.brand === 'just') { title?.setRadio(!!radio); ride.setRadio(!!radio); }
     // Only the mail shift has reception: the places with no signal are its joke. Just driving (explore mode: every Just Drive
     // page, the mail game's "Just drive" mode, its other areas and 1884) hears every station everywhere (the owner, 20 Nov 2026).

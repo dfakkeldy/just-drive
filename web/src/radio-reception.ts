@@ -27,6 +27,7 @@ const CANAL = { e: 623671, n: 5056096 };   // at the canal's span, where the bar
 export const RECEPTION: ReceptionMap = {
   transmitters: {
     '103.5': { ...WIDE, clear: 27000, edge: 35000 },
+    '105.3': { ...WIDE, clear: 27000, edge: 35000 },
     '107.3': { ...SHORE, clear: 8500, edge: 11500 },
     '88.3': { ...TOWN, clear: 20000, edge: 27000 },
     '92.5': { ...TOWN, clear: 20000, edge: 27000 },
