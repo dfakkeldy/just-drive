@@ -1340,7 +1340,7 @@ let depotRoomLoaded: typeof import('./interior-depot') | null = depotRoom;
 const ensureDepotRoom = async () => depotRoomLoaded ??= await import('./interior-depot');
 const DEPOT_DOORS = new Set(['depot', 'depot-loading', 'depot-interrogation', 'boss-looks']);
 let onDepotExit: ((doorId: string) => void) | null = null;
-const interiors = mailMode ? new Interiors(() => shift.career.day, () => clock(shift.elapsed), receipt => {
+const interiors = mailMode ? new Interiors(() => shift.career.day, () => clock(shift.elapsed, shift.endTime), receipt => {
   if (DEPOT_DOORS.has(receipt.door.id)) onDepotExit?.(receipt.door.id); else shift.interiorResult(receipt);
 }, bare)
   : (churchRoom || depotRoom) ? new Interiors(() => 0, () => '', receipt => {
@@ -2876,7 +2876,8 @@ currentStormWeather = () => {
   return liveReading?.storm ? { ...fromForecast, unsafe: true } : fromForecast;
 };
 // Direct storm visits without the title card (e.g. ?storm=1) hold play until settled, then open the choice.
-if (stormDay && started && stormDay.shouldOffer() && shift instanceof Shift) {
+// Skip holding if a direct ?interior=... room is already open (it runs with started=true; depot-loading checks stormDay on exit).
+if (stormDay && started && !interiors.busy && stormDay.shouldOffer() && shift instanceof Shift) {
   started = false;
   hasStarted = false;
   stormDay.pendingDirect = true;

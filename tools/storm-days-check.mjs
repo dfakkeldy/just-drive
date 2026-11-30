@@ -45,6 +45,9 @@ import { Roads } from '../web/src/roads.ts';
   assert.equal(stormCondition(freezeRainForecast, new URLSearchParams()).active, true, 'live freezing-rain forecast triggers storm');
   const heavySnowForecast = stormWeatherFromForecast({ mood: 'overcast', rain: 'steady', baseCondition: 'snow', windKmh: 30, freezingRain: false, snowfallIntensity: 'heavy', poorVisibility: true });
   assert.equal(stormCondition(heavySnowForecast, new URLSearchParams()).active, true, 'live heavy-snow forecast triggers storm');
+  const lightFlurriesForecast = stormWeatherFromForecast({ mood: 'snow', rain: 'steady', baseCondition: 'snow', windKmh: 8, freezingRain: false, snowfallIntensity: 'light', poorVisibility: false });
+  assert.equal(stormCondition(lightFlurriesForecast, new URLSearchParams()).active, false, 'light live flurries do not trigger unsafe-roads warning');
+  assert.equal(stormCondition({ mood: 'snow', snowfallCmH: 0.1, windKmh: 8, poorVisibility: false }, new URLSearchParams()).active, false, 'light snowfallCmH does not trigger unsafe-roads warning');
   assert.equal(stormPageEligible('mail', true, true, false, false, false), true);
   assert.equal(stormPageEligible('fired', true, true, false, false, false), false);
 

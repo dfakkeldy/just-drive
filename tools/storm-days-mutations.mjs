@@ -13,7 +13,8 @@ const dir = mkdtempSync(`${tmpdir()}/mmm-storm-`);
 const mutants = [
   ['storm=1 ignored', "if (flag === '1') return { active: true,", "if (flag === '1') return { active: false,", 'storm-rules'],
   ['storm=0 ignored', "if (flag === '0') return { active: false, reason: '', forced: false };", '', 'storm-rules'],
-  ['snow not unsafe', "if (weather.mood === 'snow') {", "if (false && weather.mood === 'snow') {", 'storm-rules'],
+  ['snow not unsafe', "if (weather.mood === 'snow' && !hasSnowSeverity) {", "if (false && weather.mood === 'snow') {", 'storm-rules'],
+  ['light flurries trigger storm', "if (weather.mood === 'snow' && !hasSnowSeverity) {", "if (weather.mood === 'snow') {", 'storm-rules'],
   ['downpour not unsafe', "if (weather.mood === 'rain' && weather.rain === 'downpour') {", "if (false && weather.mood === 'rain') {", 'storm-rules'],
   ['liveUnsafe ignored', "if (liveUnsafe || weather.unsafe) {", "if (false && liveUnsafe) {", 'storm-rules'],
   ['offers in Get Fired', "return gameMode === 'mail' && modern && hasRoute && !justSite && !daily && !bare;", "return gameMode !== 'explore' && modern && hasRoute && !justSite && !daily && !bare;", 'storm-rules'],

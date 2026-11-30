@@ -88,7 +88,8 @@ export function stormCondition(weather: StormWeather, params: URLSearchParams, l
   if ((weather.windKmh ?? 0) >= 60 && (weather.mood === 'snow' || weather.mood === 'rain')) {
     return { active: true, reason: 'High winds and precipitation make the route unsafe today.', forced: false };
   }
-  if (weather.mood === 'snow') {
+  const hasSnowSeverity = weather.snowfallIntensity !== undefined || weather.snowfallCmH !== undefined;
+  if (weather.mood === 'snow' && !hasSnowSeverity) {
     return { active: true, reason: 'Snowstorm on the route. Roads are slick and drifting.', forced: false };
   }
   if (weather.mood === 'rain' && weather.rain === 'downpour') {
