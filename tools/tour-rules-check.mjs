@@ -6,6 +6,7 @@
  * verification across all six Cape Breton areas.
  */
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -389,7 +390,24 @@ assert.ok(mainSource.includes('tour.syncRadio(radio'), 'tour syncs radio');
   ]);
   assert.equal(parallelG.nodes.length, 4, 'parallel roads 12 m apart do not merge endpoints into false junctions');
 
-  // Valid single-polyline closed ring road (u === v, length >= 60) must stay inCycle and continue smoothly.
+  // Transitive cluster-center 12 m gap: two 2.2 m roads at x=-6 and x=+6 near a third road at x=0 must never transition across the 12 m gap.
+  const clusterG = buildTourGraph([
+    { id: 311, name: 'Center Rd', kind: 2, halfWidth: 4.0, pts: [[0, 0], [0, -60]] },
+    { id: 312, name: 'Left Lane', kind: 3, halfWidth: 2.2, pts: [[-6, 60], [-6, 0]] },
+    { id: 313, name: 'Right Lane', kind: 3, halfWidth: 2.2, pts: [[6, 0], [6, -60]] },
+    { id: 314, name: 'Return Loop', kind: 2, halfWidth: 4.0, pts: [[6, -60], [-6, -60], [-6, 60]] },
+  ]);
+  const leftIn = clusterG.edges.find(e => e.roadId === 312 && Math.hypot(e.pts[e.pts.length - 1][0] + 6, e.pts[e.pts.length - 1][1]) < 1);
+  assert.ok(leftIn, 'left lane inbound edge exists');
+  const cp = new TourPlanner(clusterG, false, true);
+  cp.setEdge(leftIn.id, 0);
+  if (cp.nextEdge >= 0) {
+    const nxt = clusterG.edges[cp.nextEdge];
+    const ep = leftIn.pts[leftIn.pts.length - 1], sp2 = nxt.pts[0];
+    assert.ok(Math.hypot(ep[0] - sp2[0], ep[1] - sp2[1]) <= leftIn.halfWidth + nxt.halfWidth + 2.5, 'planner never selects transitive 12 m gap');
+  }
+
+  // Valid single-polyline closed ring road (u === v, length >= 60) must stay inCycle, continue smoothly, and not spike familiarity at seam.
   const ringG = buildTourGraph([
     { id: 401, name: 'Harbour Ring', kind: 2, halfWidth: 3.5, pts: [[0, 0], [60, 0], [80, -40], [60, -80], [0, -80], [-20, -40], [0, 0]] },
   ]);
@@ -398,6 +416,17 @@ assert.ok(mainSource.includes('tour.syncRadio(radio'), 'tour syncs radio');
   const rp = new TourPlanner(ringG, false, true);
   assert.ok(rp.pickStart(0, 0, 0.9), 'closed ring picks start pose');
   assert.equal(rp.nextEdge, rp.currentEdge, 'closed ring continues forward onto itself');
+  const ringEdge = ringG.edges[rp.currentEdge];
+  const famBefore = rp.familiarity[rp.currentEdge];
+  const nearSeam = sampleEdge(ringEdge, ringEdge.length - 2, tourLaneOffset(3.5, 0.9), { x: 0, z: 0, heading: 0 });
+  for (let tick = 0; tick < 30; tick++) {
+    rp.stepControl({ ...baseV, x: nearSeam.x, z: nearSeam.z, heading: nearSeam.heading, speed: 6 }, Infinity, cmd);
+  }
+  assert.ok(rp.familiarity[rp.currentEdge] <= famBefore + 1.1, `ring seam familiarity must transition once, got ${rp.familiarity[rp.currentEdge]}`);
+  const pastSeam = sampleEdge(ringEdge, 5, tourLaneOffset(3.5, 0.9), { x: 0, z: 0, heading: 0 });
+  rp.stepControl({ ...baseV, x: pastSeam.x, z: pastSeam.z, heading: pastSeam.heading, speed: 6 }, Infinity, cmd);
+  assert.equal(rp.currentEdge, ringEdge.id, 'crossing ring seam stays on closed ring');
+  assert.ok(rp.along < 15, 'crossing ring seam advances into start of ring');
 }
 
 // 6c. Radio temporary tuning preserves saved station for both Mail (mmm.radio) and Just Drive (mmm.radio.just)
@@ -407,36 +436,49 @@ assert.ok(mainSource.includes('tour.syncRadio(radio'), 'tour syncs radio');
   assert.ok(radioSrc.includes('tuneTemporarily(dial: string): boolean'), 'radio.ts exposes temporary non-persisting tune');
   assert.ok(tourSrc.includes('radio.tuneTemporarily(XMAS_DIAL)'), 'tour.ts uses temporary tuning for Christmas station');
   assert.ok(!tourSrc.includes('localStorage'), 'tour.ts never mutates localStorage for either brand');
-  // Exercise temporary tuning logic directly with a spy localStorage covering both brand keys.
+  // Install a real globalThis.localStorage spy covering both brand keys and invoke tuneTemporarily directly.
   const store = new Map([['mmm.radio', '98.9'], ['mmm.radio.just', '101.5']]);
   let writes = 0;
-  const fakeRadio = {
-    stations: [{ dial: '98.9' }, { dial: '101.5' }, { dial: '105.3' }],
-    station: 0,
-    initial: true,
-    on: false,
-    audio: { pause() {} },
-    tuneLive() {},
-    receive() {},
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k, v) => { writes++; store.set(k, String(v)); },
+    removeItem: k => { writes++; store.delete(k); },
   };
-  const fnBody = radioSrc.match(/tuneTemporarily\(dial: string\): boolean \{([\s\S]*?)\n  \}/);
-  assert.ok(fnBody, 'found tuneTemporarily implementation');
-  const tuneTemp = new Function('dial', fnBody[1]);
-  assert.equal(tuneTemp.call(fakeRadio, '105.3'), true, 'temporary tune selects 105.3 when present');
-  assert.equal(fakeRadio.station, 2, 'tuned to 105.3 index');
-  assert.equal(tuneTemp.call(fakeRadio, '99.9'), false, 'missing dial returns false');
-  assert.equal(writes, 0, 'zero storage writes');
-  assert.equal(store.get('mmm.radio'), '98.9', 'Mail saved station preserved');
-  assert.equal(store.get('mmm.radio.just'), '101.5', 'Just Drive saved station preserved');
+  try {
+    const fnBody = radioSrc.match(/tuneTemporarily\(dial: string\): boolean \{([\s\S]*?)\n  \}/);
+    assert.ok(fnBody, 'found tuneTemporarily implementation');
+    const tuneTemp = new Function('dial', fnBody[1]);
+    for (const brandKey of ['mmm.radio', 'mmm.radio.just']) {
+      const fakeRadio = {
+        storageKey: brandKey,
+        stations: [{ dial: '98.9' }, { dial: '101.5' }, { dial: '105.3' }],
+        station: 0,
+        initial: true,
+        on: false,
+        audio: { pause() {} },
+        tuneLive() {},
+        receive() {},
+      };
+      assert.equal(tuneTemp.call(fakeRadio, '105.3'), true, `${brandKey}: temporary tune selects 105.3`);
+      assert.equal(fakeRadio.station, 2, `${brandKey}: tuned to 105.3 index`);
+      assert.equal(tuneTemp.call(fakeRadio, '99.9'), false, `${brandKey}: missing dial returns false`);
+    }
+    assert.equal(writes, 0, 'zero localStorage writes across both Mail and Just Drive brands');
+    assert.equal(store.get('mmm.radio'), '98.9', 'Mail saved station preserved');
+    assert.equal(store.get('mmm.radio.just'), '101.5', 'Just Drive saved station preserved');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
 }
 
-// 6d. Local recorder safety guards: output stays under data/work/*.mp4 (including symlink refusal) and no streaming endpoints
+// 6d. Local recorder safety guards: output stays under data/work/*.mp4 (including symlink refusal), ENOSPC backpressure safety, and no streaming endpoints
 const recorderSource = readFileSync(resolve(repoRoot, 'tools/record-tour.mjs'), 'utf8');
 const recorderSh = readFileSync(resolve(repoRoot, 'tools/record-tour.sh'), 'utf8');
 assert.ok(recorderSource.includes('Refusing to write recording outside data/work/'), 'recorder guards output path');
 assert.ok(!/rtmp:\/\/|youtube\.com|twitch\.tv|stream_key/i.test(recorderSource + recorderSh), 'recorder contains no streaming/upload endpoints');
 assert.ok(!recorderSh.includes("float('$MINUTES')"), 'record-tour.sh passes --minutes as argv, not interpolated Python source');
-const { assertLocalWorkOutput } = await import(resolve(repoRoot, 'tools/record-tour.mjs'));
+const { assertLocalWorkOutput, createChunkSink } = await import(resolve(repoRoot, 'tools/record-tour.mjs'));
 assert.ok(assertLocalWorkOutput(resolve(repoRoot, 'data/work/tour-recordings/sample.mp4'), repoRoot).endsWith('.mp4'));
 assert.throws(() => assertLocalWorkOutput(resolve(repoRoot, 'assets/tour/bad.mp4'), repoRoot), /outside data\/work/);
 assert.throws(() => assertLocalWorkOutput(resolve(repoRoot, 'data/work/tour-recordings/bad.webm'), repoRoot), /\.mp4/);
@@ -454,6 +496,33 @@ assert.throws(() => assertLocalWorkOutput(resolve(repoRoot, 'data/work/tour-reco
     assert.throws(() => assertLocalWorkOutput(resolve(dirEscape, 'out.mp4'), fakeRoot), /symlink/i, 'refuses directory symlink under data/work');
   } finally {
     rmSync(fakeRoot, { recursive: true, force: true });
+  }
+}
+{
+  // Backpressure + ENOSPC disk failure must reply HTTP 500 and settle pendingWrites cleanly (no hang).
+  const fakeStream = Object.assign(new EventEmitter(), {
+    destroyed: false,
+    writableEnded: false,
+    write(_buf, cb) {
+      queueMicrotask(() => {
+        const err = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+        cb?.(err);
+        fakeStream.emit('error', err);
+      });
+      return false; // simulate backpressure with no subsequent drain event
+    },
+  });
+  const { sink, sinkErrors, waitSinkIdle, stats } = createChunkSink(fakeStream);
+  await new Promise(res => sink.listen(0, '127.0.0.1', res));
+  try {
+    const port = sink.address().port;
+    const resp = await fetch(`http://127.0.0.1:${port}/chunk`, { method: 'POST', body: Buffer.from('webm-slice') });
+    assert.equal(resp.status, 500, 'ENOSPC under backpressure returns HTTP 500');
+    await waitSinkIdle();
+    assert.equal(stats().pendingWrites, 0, 'pendingWrites settles to 0 after ENOSPC');
+    assert.ok(sinkErrors.some(e => e.includes('ENOSPC')), 'sinkErrors records ENOSPC failure');
+  } finally {
+    await new Promise(res => sink.close(res));
   }
 }
 

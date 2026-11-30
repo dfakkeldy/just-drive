@@ -178,13 +178,19 @@ export function buildTourGraph(
     }
   }
 
+const canLink = (a: TourEdge, b: TourEdge): boolean => {
+  const ae = a.pts[a.pts.length - 1], bs = b.pts[0];
+  return Math.hypot(ae[0] - bs[0], ae[1] - bs[1]) <= a.halfWidth + b.halfWidth + 2.5
+    && Math.cos(wrapAngle(b.startHeading - a.endHeading)) >= FORWARD_TURN_COS;
+};
+
   const alive = new Uint8Array(edges.length).fill(1);
   for (let changed = true; changed;) {
     changed = false;
     for (let i = 0; i < edges.length; i++) {
       if (!alive[i]) continue;
       const e = edges[i], selfLoop = e.from === e.to && e.length >= 60;
-      if (!nodes[e.to].outEdges.some(nid => alive[nid] && nid !== e.twin && (nid !== i || selfLoop) && Math.cos(wrapAngle(edges[nid].startHeading - e.endHeading)) >= FORWARD_TURN_COS)) {
+      if (!nodes[e.to].outEdges.some(nid => alive[nid] && nid !== e.twin && (nid !== i || selfLoop) && canLink(e, edges[nid]))) {
         alive[i] = 0; changed = true;
       }
     }
@@ -293,10 +299,12 @@ export class TourPlanner {
 
   chooseNextEdge(edgeId: number, avoidEdgeId = -1): number {
     const edge = this.graph.edges[edgeId], node = this.graph.nodes[edge.to], selfLoop = edge.from === edge.to && edge.length >= 60;
+    const ae = edge.pts[edge.pts.length - 1];
     let bestId = -1, bestScore = -Infinity;
     for (const candId of node.outEdges) {
       if (candId === edge.twin || (candId === edgeId && !selfLoop) || candId === avoidEdgeId) continue;
-      const cand = this.graph.edges[candId];
+      const cand = this.graph.edges[candId], bs = cand.pts[0];
+      if (Math.hypot(ae[0] - bs[0], ae[1] - bs[1]) > edge.halfWidth + cand.halfWidth + 2.5) continue;
       const turnCos = Math.cos(wrapAngle(cand.startHeading - edge.endHeading));
       if (turnCos < FORWARD_TURN_COS) continue;
       if (this.graph.hasLoops && !cand.inCycle) continue;
@@ -344,12 +352,13 @@ export class TourPlanner {
     out.throttle = out.steer = out.targetSpeed = 0; out.handbrake = out.turnaroundReady = false;
     if (this.currentEdge < 0) return out;
     let cur = this.graph.edges[this.currentEdge], p = projectOnEdge(cur, v.x, v.z, this.pr);
+    const prevAlong = this.along;
     this.along = p.s;
     if (this.nextEdge >= 0 && cur.length - p.s < 8) {
       const n = this.graph.edges[this.nextEdge], np = projectOnEdge(n, v.x, v.z, this.pr2);
       const wrap = this.nextEdge === this.currentEdge;
-      if (cur.length - p.s < 3.5 || (!wrap && np.dist + 1.2 < p.dist && np.s < n.length * 0.5)) {
-        this.setEdge(this.nextEdge, wrap ? 0 : np.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
+      if (wrap ? (cur.length - p.s < 3.5 && prevAlong < cur.length - 3.5) : (cur.length - p.s < 3.5 || (np.dist + 1.2 < p.dist && np.s < n.length * 0.5))) {
+        this.setEdge(this.nextEdge, wrap ? p.s : np.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
       }
     }
     const remain = Math.max(0, cur.length - p.s), next = this.nextEdge >= 0 ? this.graph.edges[this.nextEdge] : null;

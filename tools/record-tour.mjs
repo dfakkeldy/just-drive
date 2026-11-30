@@ -96,25 +96,33 @@ function parseArgs(argv) {
   return opts;
 }
 
-async function run() {
-  const opts = parseArgs(process.argv.slice(2));
-  // Verify ffmpeg is available before creating directories or spending minutes recording.
-  const ffCheck = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
-  assert.equal(ffCheck.status, 0, 'ffmpeg is required on PATH to encode MP4');
-
-  mkdirSync(dirname(opts.out), { recursive: true });
-  const stageDir = mkdtempSync(resolve(dirname(opts.out), '.record-tour-'));
-  const tempWebm = resolve(stageDir, 'capture.webm');
-  const tempMp4 = resolve(stageDir, 'encoded.mp4');
-
-  // Local 127.0.0.1 chunk sink: streams incoming WebM slices straight to disk (constant browser RAM).
-  const outStream = createWriteStream(tempWebm);
+export function createChunkSink(outStream) {
   let receivedBytes = 0;
   let receivedChunks = 0;
   let pendingWrites = 0;
+  let writeFailed = false;
   let resolveIdle = null;
   const sinkErrors = [];
-  outStream.on('error', err => sinkErrors.push(`disk: ${err.message}`));
+  const drainWaiters = new Set();
+
+  const failAllWaiters = () => {
+    for (const fn of drainWaiters) fn();
+    drainWaiters.clear();
+  };
+  const onDiskErr = err => {
+    writeFailed = true;
+    sinkErrors.push(`disk: ${err?.message ?? String(err)}`);
+    failAllWaiters();
+  };
+  outStream.on('error', onDiskErr);
+  outStream.on('close', () => {
+    if (drainWaiters.size) {
+      writeFailed = true;
+      sinkErrors.push('disk: stream closed while backpressured');
+      failAllWaiters();
+    }
+  });
+
   const waitSinkIdle = () => new Promise(res => {
     if (pendingWrites === 0) res();
     else resolveIdle = res;
@@ -135,24 +143,79 @@ async function run() {
       pendingWrites--;
       if (pendingWrites === 0 && resolveIdle) { const fn = resolveIdle; resolveIdle = null; fn(); }
     };
+    const reply = (code, msg) => {
+      if (settled) return;
+      if (!res.headersSent) res.writeHead(code);
+      if (!res.writableEnded) res.end(msg);
+      settle();
+    };
     const bufs = [];
     req.on('data', b => bufs.push(b));
     req.on('aborted', () => { sinkErrors.push('chunk request aborted'); settle(); });
     req.on('error', err => { sinkErrors.push(`req: ${err.message}`); settle(); });
     req.on('end', () => {
       if (settled) return;
+      if (writeFailed || outStream.destroyed || outStream.writableEnded) {
+        reply(500, 'disk error');
+        return;
+      }
       const data = Buffer.concat(bufs);
       receivedBytes += data.length;
       receivedChunks++;
-      const ok = outStream.write(data);
-      const done = () => {
-        res.writeHead(200);
-        res.end('ok');
-        settle();
+      let ok = false;
+      try {
+        ok = outStream.write(data, err => {
+          if (err) {
+            onDiskErr(err);
+            reply(500, 'disk error');
+          }
+        });
+      } catch (err) {
+        onDiskErr(err);
+        reply(500, 'disk error');
+        return;
+      }
+      if (ok) {
+        reply(200, 'ok');
+        return;
+      }
+      const onDrain = () => {
+        drainWaiters.delete(onFail);
+        outStream.removeListener('drain', onDrain);
+        reply(writeFailed ? 500 : 200, writeFailed ? 'disk error' : 'ok');
       };
-      if (ok) done(); else outStream.once('drain', done);
+      const onFail = () => {
+        outStream.removeListener('drain', onDrain);
+        reply(500, 'disk error');
+      };
+      drainWaiters.add(onFail);
+      outStream.once('drain', onDrain);
     });
   });
+
+  return {
+    sink,
+    sinkErrors,
+    waitSinkIdle,
+    stats: () => ({ receivedBytes, receivedChunks, pendingWrites, writeFailed }),
+  };
+}
+
+async function run() {
+  const opts = parseArgs(process.argv.slice(2));
+  const expectRadio = new URL(opts.url).searchParams.get('radio') !== '0';
+  // Verify ffmpeg is available before creating directories or spending minutes recording.
+  const ffCheck = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
+  assert.equal(ffCheck.status, 0, 'ffmpeg is required on PATH to encode MP4');
+
+  mkdirSync(dirname(opts.out), { recursive: true });
+  const stageDir = mkdtempSync(resolve(dirname(opts.out), '.record-tour-'));
+  const tempWebm = resolve(stageDir, 'capture.webm');
+  const tempMp4 = resolve(stageDir, 'encoded.mp4');
+
+  // Local 127.0.0.1 chunk sink: streams incoming WebM slices straight to disk (constant browser RAM).
+  const outStream = createWriteStream(tempWebm);
+  const { sink, sinkErrors, waitSinkIdle, stats: sinkStats } = createChunkSink(outStream);
 
   try {
   await new Promise(res => sink.listen(0, '127.0.0.1', res));
@@ -195,7 +258,16 @@ async function run() {
     // Trusted user gesture unlocks Web Audio and <audio> playback cleanly.
     await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 16, y: 16, button: 'left', clickCount: 1 });
     await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 16, y: 16, button: 'left', clickCount: 1 });
-    await sleep(2500);
+    if (expectRadio) {
+      let hasRadioEl = false;
+      for (let i = 0; i < 20 && !hasRadioEl; i++) {
+        await sleep(500);
+        hasRadioEl = await read('!!window.mmm?.radio?.audio').catch(() => false);
+      }
+      assert.ok(hasRadioEl, 'radio audio element did not initialize before recording');
+    } else {
+      await sleep(1000);
+    }
 
     // Start in-page MediaRecorder streaming ordered chunks every 2 s to our local sink.
     const started = await read(`(async () => {
@@ -203,27 +275,27 @@ async function run() {
       if (!canvas || !canvas.captureStream) throw new Error('canvas.captureStream unavailable');
       const stream = canvas.captureStream(${opts.fps});
       let hasAudio = false;
-      try {
+      const expectRadio = ${JSON.stringify(expectRadio)};
+      if (expectRadio) {
         const radioAudio = window.mmm?.radio?.audio;
-        if (radioAudio) {
-          radioAudio.crossOrigin = 'anonymous';
-          radioAudio.play?.().catch(() => {});
-          const ctx = new AudioContext();
-          await ctx.resume().catch(() => {});
-          const dest = ctx.createMediaStreamDestination();
-          const src = ctx.createMediaElementSource(radioAudio);
-          src.connect(dest);
-          src.connect(ctx.destination);
-          // Silent keepalive oscillator keeps WebM Opus timestamps and 2 s timeslices steady across track switches.
-          const keep = ctx.createOscillator();
-          const zero = ctx.createGain();
-          zero.gain.value = 0;
-          keep.connect(zero).connect(dest);
-          keep.start();
-          for (const track of dest.stream.getAudioTracks()) { stream.addTrack(track); hasAudio = true; }
-          window.__tourAudioCtx = ctx;
-        }
-      } catch { /* video-only fallback */ }
+        if (!radioAudio) throw new Error('radio audio element missing');
+        radioAudio.crossOrigin = 'anonymous';
+        radioAudio.play?.().catch(() => {});
+        const ctx = new AudioContext();
+        await ctx.resume();
+        const dest = ctx.createMediaStreamDestination();
+        const src = ctx.createMediaElementSource(radioAudio);
+        src.connect(dest);
+        src.connect(ctx.destination);
+        // Silent keepalive oscillator keeps WebM Opus timestamps and 2 s timeslices steady across track switches.
+        const keep = ctx.createOscillator();
+        const zero = ctx.createGain();
+        zero.gain.value = 0;
+        keep.connect(zero).connect(dest);
+        keep.start();
+        for (const track of dest.stream.getAudioTracks()) { stream.addTrack(track); hasAudio = true; }
+        window.__tourAudioCtx = ctx;
+      }
       const candidates = hasAudio
         ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm']
         : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm'];
@@ -308,7 +380,8 @@ async function run() {
       assert.equal(st.lost, false, 'WebGL context lost during recording');
       assert.deepEqual(sinkErrors, [], `chunk sink failed: ${sinkErrors.join('; ')}`);
       const wallElapsed = Math.round((Date.now() - t0) / 1000);
-      console.log(`record-tour: ${wallElapsed}/${opts.seconds}s dist=${st.dist}m speed=${st.speed}km/h shot=${st.shot} road=${st.road ?? '-'} rec=${st.rec} geo=${st.geo} tex=${st.tex} heap=${st.heap ?? 'n/a'}MB chunks=${receivedChunks} (${(receivedBytes / 1048576).toFixed(1)} MB)`);
+      const ss = sinkStats();
+      console.log(`record-tour: ${wallElapsed}/${opts.seconds}s dist=${st.dist}m speed=${st.speed}km/h shot=${st.shot} road=${st.road ?? '-'} rec=${st.rec} geo=${st.geo} tex=${st.tex} heap=${st.heap ?? 'n/a'}MB chunks=${ss.receivedChunks} (${(ss.receivedBytes / 1048576).toFixed(1)} MB)`);
     }
 
     stopInfo = await read('window.__tourRec.stop()');
@@ -320,11 +393,12 @@ async function run() {
     await new Promise(res => sink.close(res));
   }
 
+  const finalSink = sinkStats();
   assert.deepEqual(sinkErrors, [], `chunk sink errors: ${sinkErrors.join('; ')}`);
   assert.deepEqual(stopInfo?.uploadErrors ?? [], [], `chunk upload errors: ${(stopInfo?.uploadErrors ?? []).join('; ')}`);
-  assert.ok(receivedChunks > 0 && receivedChunks === stopInfo?.sentChunks, `chunk count mismatch: sent=${stopInfo?.sentChunks} received=${receivedChunks}`);
-  assert.ok(receivedBytes > 10000, `recorded WebM too small (${receivedBytes} bytes)`);
-  console.log(`record-tour: captured ${(receivedBytes / 1048576).toFixed(1)} MB WebM (${receivedChunks} chunks, radioTicks=${stopInfo?.radioTicks ?? 0}); encoding MP4 with ffmpeg...`);
+  assert.ok(finalSink.receivedChunks > 0 && finalSink.receivedChunks === stopInfo?.sentChunks, `chunk count mismatch: sent=${stopInfo?.sentChunks} received=${finalSink.receivedChunks}`);
+  assert.ok(finalSink.receivedBytes > 10000, `recorded WebM too small (${finalSink.receivedBytes} bytes)`);
+  console.log(`record-tour: captured ${(finalSink.receivedBytes / 1048576).toFixed(1)} MB WebM (${finalSink.receivedChunks} chunks, radioTicks=${stopInfo?.radioTicks ?? 0}); encoding MP4 with ffmpeg...`);
 
   // Transcode to crisp, universally playable 1080p 30 fps H.264 yuv420p (+ AAC audio if present).
   const ffArgs = [
@@ -346,16 +420,12 @@ async function run() {
     throw new Error(`ffmpeg failed (exit ${enc.status}): ${enc.stderr.slice(-1000)}`);
   }
 
-  // Re-validate final path (no symlink race) before moving the encoded MP4 into place.
-  assertLocalWorkOutput(opts.out);
-  renameSync(tempMp4, opts.out);
-
-  // Verify output MP4 video and audio streams with ffprobe.
+  // Verify staged tempMp4 BEFORE moving it onto opts.out so failed verification never overwrites an existing file.
   const probe = spawnSync('ffprobe', [
     '-v', 'error',
     '-show_entries', 'stream=codec_type,width,height,r_frame_rate,codec_name,duration:format=duration,size',
     '-of', 'json',
-    opts.out,
+    tempMp4,
   ], { encoding: 'utf8' });
   assert.equal(probe.status, 0, `ffprobe failed: ${probe.stderr}`);
   const meta = JSON.parse(probe.stdout);
@@ -364,11 +434,16 @@ async function run() {
   assert.equal(vStream?.width, opts.width, 'MP4 width verified');
   assert.equal(vStream?.height, opts.height, 'MP4 height verified');
   assert.ok(Number(vStream?.duration ?? meta.format?.duration ?? 0) >= opts.seconds * 0.85, `MP4 video duration too short: ${vStream?.duration}`);
-  if (stopInfo?.hasAudio) {
+  if (expectRadio) {
+    assert.equal(stopInfo?.hasAudio, true, 'radio audio capture was required but missing');
     assert.ok(aStream, 'MP4 audio stream missing despite radio capture');
     assert.ok(Number(aStream.duration ?? 0) >= opts.seconds * 0.85, `MP4 audio duration too short: ${aStream.duration}`);
     assert.ok((stopInfo?.radioTicks ?? 0) > 0, 'radio audio element did not advance during recording');
   }
+
+  // Re-validate final path (no symlink race) before moving the verified MP4 into place.
+  assertLocalWorkOutput(opts.out);
+  renameSync(tempMp4, opts.out);
   const sizeMB = (statSync(opts.out).size / 1048576).toFixed(1);
   console.log(`PASS record-tour: ${opts.out} (${sizeMB} MB, ${vStream.width}x${vStream.height} ${vStream.r_frame_rate} ${Number(meta.format?.duration ?? 0).toFixed(1)}s${aStream ? `, audio ${Number(aStream.duration ?? 0).toFixed(1)}s` : ''})`);
   if (errors.length) console.warn(`record-tour: ${errors.length} non-fatal page errors observed: ${errors.slice(0, 3).join('; ')}`);
