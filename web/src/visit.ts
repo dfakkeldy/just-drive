@@ -10,7 +10,7 @@ const TEST_KEYS = new Set([
   'aiDriver', 'aiDriverCheck', 'airport', 'boss', 'bossLook', 'depot', 'rideAlong', 'demo', 'dir', 'dirt', 'double', 'drlane', 'f', 'fishingCheck', 'trafficCheck', 'wildlife', 'grass', 'hawkesbury', 'home', 'hour', 'hud', 'interior',
   'jumpCheck', 'knock', 'lawn', 'looks', 'low', 'mabou', 'maryville', 'mpserver', 'n', 'name', 'pair', 'park', 'photo', 'porch', 'porthoodgas', 'postOffice', 'prince', 'reflections',
   'relief', 'report', 'res', 'road', 'run', 'scene', 'shadows', 'sidewalks', 'ptIndustry', 'waterTowers', 'shot', 'still', 'stuffed', 'test',
-  'quarry', 'throw', 'trees', 'village', 'x', 'yard', 'yardProps', 'lotprops',
+  'quarry', 'throw', 'trees', 'village', 'x', 'xmas', 'house', 'yard', 'yardProps', 'lotprops',
   'canvasAA', 'clouds', 'finishSamples', 'finishSmooth', 'finishType', 'leaves',
 ]);
 export function isTestVisit(params: URLSearchParams): boolean {

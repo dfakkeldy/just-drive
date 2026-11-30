@@ -120,6 +120,10 @@ import { early } from './boot-tasks';
 import { Edge } from './edge';
 import { directionFromAngles, sunAngles } from './sun';
 import { readLightStudy, studyScale, studyLightingElevation, lightStudyUI, readDrivePosition } from './light-study';
+import { readChristmasSettings, GALLERY_DEFAULT_DATE, GALLERY_DEFAULT_TIME } from './christmas/season';
+import { christmasUI } from './christmas/ui';
+import type { DisplayArea } from './christmas/display-schema';
+import type { GalleryPose } from './christmas/gallery';
 import type { SunSeeker, SunViewLight } from './sun-seeker';
 import { gameSunPathDate, readSunPaths, skySunPathsVisible, SUN_PATHS_KEY, SUN_PATHS_LABEL, SUN_PATHS_STORAGE } from './sun-paths-rules';
 import type { SkySunPaths } from './sun-paths';
@@ -207,6 +211,11 @@ if (DAILY) {
   params.set('mode', 'fired'); params.set('vehicle', DAILY.vehicle); params.set('weather', DAILY.mood); params.set('start', DAILY.start);
   for (const key of ['playerDate', 'playerTime', 'driveAt']) params.delete(key);
 }
+// ?xmas=gallery defaults to a winter night so house review pictures show the lights lit unless a clock was asked for.
+if (ERA.modern && params.get('xmas')?.toLowerCase() === 'gallery' && !params.has('playerDate') && !params.has('playerTime') && !params.has('date') && !params.has('time') && !params.has('hour')) {
+  params.set('playerDate', GALLERY_DEFAULT_DATE);
+  params.set('playerTime', GALLERY_DEFAULT_TIME);
+}
 const gameMode = ERA.explore ? 'explore' : AREA.mail ? readMode(params, undefined, SITE) : 'explore', firedMode = gameMode === 'fired', mailMode = gameMode === 'mail' || firedMode;
 const droneVehicle = isDroneVehicle(params, !mailMode);
 if (!mailMode) prepareExplore();
@@ -233,6 +242,7 @@ const SHOTS: Shot[] = AREA.fixedShots ? [
   { name: 'Mabou River bridge, long lens on the church', e: 624095.0, n: 5103049.8, eye: 2.2, heading: 9, pitch: -0.6, fov: 7 },
   { name: 'Near the church', e: 624230, n: 5103300, abs: 45, heading: 325, pitch: -8, fov: 51 },
 ] : [];
+const christmasSettings = readChristmasSettings(params, weather.date, ERA.modern);
 
 const page = pageState(params, import.meta.env.DEV, SITE.brand === 'just' ? document.title : undefined);
 if (ERA.title) page.setTitle(ERA.title, true);
@@ -293,6 +303,8 @@ const depotInteriorParam = params.get('interior');
 const depotRoomChunk = ((depotChunk && SITE.brand !== 'just') || depotInteriorParam === 'depot-loading' || depotInteriorParam === 'depot-interrogation' || depotInteriorParam === 'boss-looks') ? early(import('./interior-depot')) : null;
 const airportChunk = ERA.modern && AREA.airport && params.get('airport') !== '0' ? early(import('./airport')) : null;
 const pavedChunk = pavedRead ? early(import('./paved')) : null;
+const christmasChunk = christmasSettings.active && ERA.modern
+  ? early(Promise.all([import('./christmas/car'), import('./christmas/display-builder'), import('./christmas/gallery')])) : null;
 const weatherActive = ERA.modern && !lightStudy.active && !DAILY;
 const winter = weatherActive && winterCover(weather);
 const falling = weatherActive && (weather.mood === 'rain' || weather.mood === 'snow') ? weather.mood : null;
@@ -507,6 +519,8 @@ const baseSceneryBuildings = wharfArt?.buildings ?? coveArt?.buildings ?? drawnB
 // Dash-cam observed building look overrides (?looks=0 disables for before/after comparison).
 const propertyLooks = ERA.modern && params.get('looks') !== '0' && baseSceneryBuildings
   ? applyPropertyLooks(AREA.id, baseSceneryBuildings, bakedBuildingStyles) : null;
+const resolvedBuildingStyles: Readonly<Record<string, import('./buildings').BuildingStyle>> = (propertyLooks || littleMabouArt || wharfArt || coveArt
+  ? { ...bakedBuildingStyles, ...propertyLooks?.styles, ...littleMabouArt?.styles, ...wharfArt?.styles, ...coveArt?.styles } : bakedBuildingStyles) ?? {};
 const buildingStyles = buildingAppearance(astra, LOW, sunDir, propertyLooks || littleMabouArt || wharfArt || coveArt
   ? { ...bakedBuildingStyles, ...propertyLooks?.styles, ...littleMabouArt?.styles, ...wharfArt?.styles, ...coveArt?.styles } : bakedBuildingStyles);
 const sceneryBuildings = propertyLooks?.buildings ?? baseSceneryBuildings;
@@ -516,6 +530,7 @@ const properties = buildingSites(buildingList ?? []);
 const novemberBuildings = ERA.modern && AREA.november
   ? new NovemberBuildings(AREA.id, properties, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
 const finalBuildings = novemberBuildings && AREA.hillside ? sceneryBuildings?.filter(b => !isHillsideBuilding(b)) : sceneryBuildings;
+const christmasNightMix = nightLook ? Math.max(0.55, nightLook.level) : (sun.el < 6 ? 0.55 : 0);
 const buildings = ERA.modern && finalBuildings ? new Buildings(mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings,
   manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover) : null;
 if (buildings) clear.push(...buildings.clear);
@@ -544,7 +559,7 @@ const placeRows = {
   mabouMain: lazyPlaceRow(mabouSite, () => mabouMainChunk!.take().catch(partFailed), (site, part) => new part.MabouMain(site, terrain, LOW, roads.roads)),
   maryville: placeRow(maryvilleSite, site => new maryvilleFeature!.MaryvilleStore(site, terrain, LOW)),
   drLane: placeRow(drLaneSite, site => new DrLaneHouse(site, terrain, lift, LOW)),
-  depot: placeRow(depotSite, site => new depotFeature!.PortHoodDepot(site, terrain, LOW, SITE.brand === 'just')),
+  depot: placeRow(depotSite, site => new depotFeature!.PortHoodDepot(site, terrain, LOW, SITE.brand === 'just', christmasSettings.active, christmasNightMix, pools => night?.addExtraLamps(pools))),
   prince: placeRow(princeSite, site => new PrinceHouse(site, terrain, lift, LOW)),
   blackstone: placeRow(blackstoneSite, site => new BlackstoneHouse(site, terrain, lift, LOW)),
   brookVillage: lazyPlaceRow(brookVillageSite, () => brookVillageChunk!.take().catch(partFailed), (site, part) => new part.BrookVillage(site, terrain, lift, LOW)),
@@ -902,6 +917,27 @@ const night = nightShading ? new Night(nightShading, {
   village: { x: 0, z: 0 }, when, lat, lon,
 }) : null;
 if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);
+const christmasModules = christmasChunk ? await christmasChunk.take().catch(partFailed) : null;
+const christmasCar = christmasModules ? new christmasModules[0].ChristmasCarTopper(christmasSettings.topper, mailMode, !!nightLook) : null;
+if (christmasCar && !droneVehicle && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
+if (ERA.modern && !bare) christmasUI(christmasSettings, next => { christmasCar?.setTopper(next); });
+const christmasDisplays = christmasModules && finalBuildings
+  ? new christmasModules[1].ChristmasDisplays({
+    area: AREA.id as DisplayArea,
+    buildings: mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings,
+    styles: resolvedBuildingStyles ?? {},
+    village: manifest.village,
+    exag: EXAG,
+    seaLevel: SEA_LEVEL,
+    low: LOW,
+    nightLevel: christmasNightMix,
+    groundAt: (x, z) => terrain.heightAt(x, z) ?? NaN,
+    galleryHouse: christmasSettings.galleryHouse,
+  }) : null;
+if (christmasDisplays) {
+  scene.add(christmasDisplays.group);
+  if (night && christmasDisplays.lightPools.length) night.addExtraLamps(christmasDisplays.lightPools);
+}
 const yard = yardSite ? new Yard(yardSite, terrain, LOW) : null;
 if (yard) scene.add(yard.group);
 // Build the places in the rows' order. A lazy row waits here for its chunk, which started early (above); the others add no wait.
@@ -1085,6 +1121,7 @@ if (import.meta.env.DEV) expose({ vehicle: new Proxy(vehicle, {
 }), era: ERA, history, canal, scene, props, buildings, landmarks, harbourLights, tall, farLand, farTurbines, farVisibility, area: AREA, roads, edge, yard, ...(stuntPark ? { stuntPark, sunShadows } : {}), renderer, grass, trees, terrain, camera, driveVehicle, chase, water: waterReflections, detail, quality, picture, coast, culverts: culvertMouths, low: LOW });
 if (import.meta.env.DEV && multiplayer) expose({ mp: multiplayer });   // for tools/mp-game-check.mjs
 const mail = mailMode ? new Mail(terrain, props, properties, manifest.village, LOW) : new SceneryContact(props);
+if (mail instanceof Mail) mail.christmas = christmasSettings.active;
 scene.add(mail.group);
 const phoneMailHud = mail instanceof Mail ? new PhoneMailHud(mail, touchDevice && !bare, bare) : null;
 const mailScore = document.getElementById('mailScore');
@@ -1189,7 +1226,7 @@ const shift = mail instanceof Mail ? new Shift(props, mail, roads, terrain, prop
   multiplayer?.reset();
   resets.forEach(reset => reset()); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
   touch.steer = touch.throttle = 0; camReady = false; mode = 'drive'; drove = demo; devHooks.reset();
-}, AREA.route, firedMode, DAILY?.day ?? 0) : new FreeDrive(roads, manifest.village);
+}, AREA.route, firedMode, DAILY?.day ?? 0, christmasSettings.active) : new FreeDrive(roads, manifest.village);
 if (shift instanceof Shift) shift.endsAtSix = !DAILY;
 const roadScene = AREA.roadScene && shift instanceof Shift ? new RoadScene(roads, terrain, shift, params) : null;
 resets[resetSlot.roadScene] = () => roadScene?.reset();
@@ -1347,6 +1384,8 @@ function registerDepotRooms(mod: typeof import('./interior-depot')): void {
         stops: shift instanceof Shift ? shift.stops : 0,
         look: bossLook,
         touch: touchDevice,
+        christmas: christmasSettings.active,
+        carTopper: christmasCar?.mode ?? christmasSettings.topper,
       }),
     });
   }
@@ -1422,7 +1461,7 @@ async function openDepotInterrogation(info: { reason: InterrogationReason; compl
 }
 if (depotRoom) {
   registerDepotRooms(depotRoom);
-  if (depotSite && SITE.brand !== 'just') interiors.register(depotRoom.depotDoor(depotSite, bossLook, () => { pendingOfficeJump = true; interiors.leave(); }, touchDevice));
+  if (depotSite && SITE.brand !== 'just') interiors.register(depotRoom.depotDoor(depotSite, bossLook, () => { pendingOfficeJump = true; interiors.leave(); }, touchDevice, christmasSettings.active, christmasCar?.mode ?? christmasSettings.topper));
   if (depotInteriorParam === 'depot-loading') interiors.enter('depot-loading');
   else if (depotInteriorParam === 'depot-interrogation') {
     pendingInterrogation = { reason: 'suspension', day: Math.max(1, shift.career.day), complaints: [], advanceAfter: false };
@@ -1503,6 +1542,19 @@ const startPlacement = fleet ? {
 }
 
 scene.add(shift.group);
+let christmasGalleryPose: GalleryPose | null = null;
+if (christmasSettings.gallery && christmasModules && finalBuildings && !params.has('at') && !params.has('road')) {
+  const candidates = (mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings).filter(b => b.kind === 'house' && b.shape === undefined && (b.buildingId ?? b.id) === b.id);
+  const wanted = christmasSettings.galleryHouse;
+  const target = (wanted !== null ? candidates.find(b => (b.buildingId ?? b.id) === wanted) : undefined)
+    ?? (christmasDisplays?.houses[0] ? candidates.find(b => (b.buildingId ?? b.id) === christmasDisplays.houses[0].buildingId) : undefined)
+    ?? candidates[0];
+  if (target) {
+    christmasGalleryPose = christmasModules[2].galleryPoseForHouse(target, resolvedBuildingStyles?.[String(target.buildingId ?? target.id)], manifest.village, EXAG, SEA_LEVEL, view);
+    placeVisit(christmasGalleryPose.x, christmasGalleryPose.z, christmasGalleryPose.heading);
+    hookPlaced = true; jumpPlacement++;
+  }
+}
 // Dust from the rear wheels and the small meter, only while the ride drifts (drift-rules.ts).
 const driftFeedback = new DriftFeedback(LOW, !bare);
 scene.add(driftFeedback.mesh);
@@ -1512,6 +1564,7 @@ const puddles = rough ? new Puddles(rough.field, terrain, LOW) : null;
 if (puddles) scene.add(puddles.group);
 // Not enumerable: tools/ui-check.mjs pins the listed dev keys. tools/rough-road-check.mjs and the browser probes read them.
 if (import.meta.env.DEV) expose({ puddles, roughRoads: rough }, false);
+if (import.meta.env.DEV) expose({ christmas: { settings: christmasSettings, displays: christmasDisplays, car: christmasCar, gallery: christmasGalleryPose } }, false);
 function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void): { ok: boolean; pending?: boolean; reason?: string } {
   const targetId = defaultSideBySideId(GARAGE);
   const nextEntry = targetId ? GARAGE.find(e => e.id === targetId) : undefined;
@@ -1564,6 +1617,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
   car = nextCar;
   vehicle = swapped.vehicle;
   beaconMat = car.beacon?.material as THREE.MeshStandardMaterial | undefined;
+  if (christmasCar) { if (garageEntry.id === 'car') christmasCar.attach(car, mailMode); else christmasCar.detach(); }
   night?.setCar(car);
   if (terrain.paved) terrain.paved.car = vehicle;
   ride.select(vehicle, garageEntry);
@@ -2525,6 +2579,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'props', segment: 'after-activities', ending: true, endingAfter: 'canal', update: dt => props?.update(camera, dt) },
   { name: 'yardProps', segment: 'after-activities', ending: false, update: dt => yardProps?.update(camera, dt) },
   { name: 'harbourLights', segment: 'after-activities', ending: false, update: (_dt, _realDt, now) => harbourLights?.update(now / 1000) },
+  ...(christmasDisplays ? [{ name: 'christmas', segment: 'after-activities' as const, ending: false, update: (_dt: number, _realDt: number, now: number) => christmasDisplays.update(now / 1000, renderer.domElement.height, renderer.getPixelRatio(), terrain, camera.position) }] : []),
   { name: 'tall', segment: 'after-activities', ending: false, update: (_dt, _realDt, now) => { const dpr = renderer.getPixelRatio(); tall?.update(camera, now / 1000); farTurbines?.update(now / 1000, renderer.domElement.width, renderer.domElement.height, dpr); if (tall) { (shared.tallViewport.value as THREE.Vector2).set(renderer.domElement.width, renderer.domElement.height); shared.tallPixelRatio.value = dpr; } } },
   { name: 'grass', segment: 'grass', ending: false, update: (_dt, realDt) => grass?.update(realDt, camera, ride.kind === 'drone' ? 1e9 : vehicle.x, ride.kind === 'drone' ? 1e9 : vehicle.z, vehicle.heading, vehicleSpec) },
   { name: 'aiDriver', segment: 'mirror', ending: false, update: () => aiDriver?.update(camera, vehicle, aiDriverOn(), fleet?.driven.id ?? garageEntry.id) },
@@ -2996,7 +3051,8 @@ function frame(now: number) {
   sky.position.copy(camera.position);
   shared.time.value = now / 1000;
   beaconT += dt;
-  if (beaconMat) beaconMat.emissiveIntensity = !mailMode ? 0 : Math.abs(vehicle.speed) < 8 ? (Math.sin(beaconT * 9) > 0.3 ? 2.2 : 0.15) : 0.15;   // flashes while it creeps between boxes
+  if (christmasCar) christmasCar.update(dt, vehicle.speed, renderer.domElement.height, renderer.getPixelRatio());
+  else if (beaconMat) beaconMat.emissiveIntensity = !mailMode ? 0 : Math.abs(vehicle.speed) < 8 ? (Math.sin(beaconT * 9) > 0.3 ? 2.2 : 0.15) : 0.15;   // flashes while it creeps between boxes
   updateWorld('landscape', dt, realDt, now);
   updateWorld('landmarks', dt, realDt, now);
   {

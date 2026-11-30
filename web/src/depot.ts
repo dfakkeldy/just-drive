@@ -9,6 +9,8 @@ import { canvas, Face, grey, Kit, mergeKit, seeded, v } from './site-kit';
 import type { Terrain } from './terrain';
 export { DepotSite } from './depot-site';
 import { DEPOT_BOLLARDS, DEPOT_DOCK, DEPOT_FRAME, DEPOT_HALL, DEPOT_OFFICE, type DepotSite } from './depot-site';
+import { buildDepotChristmasMeshes } from './christmas/depot-decor';
+import type { ExtraNightLamp } from './christmas/display-builder';
 
 type Tex = 'siding' | 'roof' | 'sign';
 
@@ -196,21 +198,38 @@ export class PortHoodDepot implements HandBuiltPlace {
   readonly group = new THREE.Group();
   private built = false;
   waiting = false;
+  private christmasDecor: { update(t: number): void } | null = null;
 
-  constructor(readonly site: DepotSite, private terrain: Terrain, private low: boolean, private just = false) {
+  constructor(
+    readonly site: DepotSite,
+    private terrain: Terrain,
+    private low: boolean,
+    private just = false,
+    private christmas = false,
+    private nightLevel = 0,
+    private onChristmasPools?: (pools: readonly ExtraNightLamp[]) => void,
+  ) {
     this.group.name = 'port-hood-depot';
   }
 
-  update(view: THREE.Vector3): void {
+  update(view: THREE.Vector3, now = 0): void {
+    if (this.christmasDecor) this.christmasDecor.update(now / 1000);
     this.waiting = !this.built && Math.hypot(view.x - this.site.centre.x, view.z - this.site.centre.z) < 350;
     if (!this.waiting) return;
     if (this.site.probes.some(([x, z]) => this.terrain.levelAt(x, z) < (this.terrain.hasFinest(x, z) ? 8 : 7))) return;
     const g = this.terrain.meshHeightAt(this.site.centre.x, this.site.centre.z);
     if (g === null) return;
-    const kit = new Kit<Tex>(this.low, this.site.village, (x, z) => this.terrain.meshHeightAt(x, z) ?? g);
+    const groundAt = (x: number, z: number) => this.terrain.meshHeightAt(x, z) ?? g;
+    const kit = new Kit<Tex>(this.low, this.site.village, groundAt);
     buildDepot(kit);
     const mats = materials(this.just);
     this.group.add(mergeKit(kit, 'port-hood-depot', tex => mats.get(tex)!));
+    if (this.christmas) {
+      const decor = buildDepotChristmasMeshes(this.site, g, groundAt, this.low, this.nightLevel);
+      this.group.add(decor.group);
+      this.christmasDecor = decor;
+      this.onChristmasPools?.(decor.lightPools);
+    }
     this.built = true;
     this.waiting = false;
   }

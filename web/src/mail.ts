@@ -5,7 +5,7 @@ import { MOWN_LAWN, lawnReach } from './ruts';
 import type { Props, MailContact } from './props';
 import type { Terrain } from './terrain';
 import type { Vehicle } from './vehicle';
-import { launchMail, stepMail, advanceMail, planMail, previewBounds, FLIGHT_STEP, MAIL_CYCLE, MAIL_SIZES as SIZES, type Flight } from './mail-flight';
+import { launchMail, stepMail, advanceMail, planMail, previewBounds, FLIGHT_STEP, MAIL_CYCLE, CHRISTMAS_MAIL_CYCLE, MAIL_SIZES as SIZES, type Flight } from './mail-flight';
 
 export interface MailService {
   condition(index: number): 'ready' | 'stuffed' | 'preExisting' | 'none';
@@ -30,6 +30,7 @@ export class Mail {
   readonly capacity: number;
   service: MailService | null = null;
   throwHelp = true;
+  christmas = false;
   cue = false;
   cueIndex = -1;
   private readonly cueMarker = new THREE.Mesh(new THREE.RingGeometry(.22, .32, 16),
@@ -140,7 +141,8 @@ export class Mail {
     const i = this.cursor, p = this.pieces[i];
     if (p.state !== 'unused') { this.meshes[p.kind].setMatrixAt(i, this.zero); this.meshes[p.kind].instanceMatrix.needsUpdate = true; }
     else this.activeCount++;
-    p.kind = MAIL_CYCLE[this.thrown % MAIL_CYCLE.length];
+    const cycle = this.christmas ? CHRISTMAS_MAIL_CYCLE : MAIL_CYCLE;
+    p.kind = cycle[this.thrown % cycle.length];
     Object.assign(p, this.prepareThrow(v, p.kind));
     p.originX = v.x; p.originZ = v.z;
     p.rotation.set(.1, v.heading, .1); p.spin = 3 + (this.thrown % 5) * .7;
@@ -291,7 +293,8 @@ export class Mail {
       Number.isFinite(this.oldX) ? this.oldX : v.x, Number.isFinite(this.oldZ) ? this.oldZ : v.z, v.spec) ?? 1 : 1;
     this.oldX = v.x; this.oldZ = v.z;
     if (this.down > downBefore) this.say('That was a mailbox.');
-    if (this.throwHelp) this.prepareThrow(v, MAIL_CYCLE[this.thrown % MAIL_CYCLE.length]);
+    const cycle = this.christmas ? CHRISTMAS_MAIL_CYCLE : MAIL_CYCLE;
+    if (this.throwHelp) this.prepareThrow(v, cycle[this.thrown % cycle.length]);
     else { this.cue = false; this.cueIndex = -1; }
     this.cueMarker.visible = this.cue;
     if (this.cue && this.props) {

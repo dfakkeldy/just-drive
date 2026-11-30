@@ -348,6 +348,14 @@ export class Night {
     parts.sky.material = skyMaterial;
   }
 
+  /** Add ready-height festive light pools (e.g. Christmas house/depot displays) into the existing night pool slots. */
+  addExtraLamps(extra: readonly { x: number; y: number; z: number; colour: readonly [number, number, number]; power: number }[]): void {
+    for (const e of extra) {
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(e.z) || e.power <= 0) continue;
+      this.ready.push({ x: e.x, z: e.z, y: e.y, glowY: null, glowLevel: 8, colour: e.colour, power: e.power, glow: 0, size: 0 });
+    }
+  }
+
   /** Rebind the night beams when the player selects another rig. World lamps are unchanged. */
   setCar(car: Rig): void {
     this.beamParents.add(car.root);

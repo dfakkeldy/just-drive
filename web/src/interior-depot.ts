@@ -120,7 +120,12 @@ function keyHint(label: string, touch: boolean): string {
 }
 
 /** Build a simplified, shadow-free rear half of the silver mail car with an articulated hatchback lid. */
-function buildBayMailCar(geo: THREE.BufferGeometry[], mat: THREE.Material[]): { root: THREE.Group; hatch: THREE.Group } {
+function buildBayMailCar(
+  geo: THREE.BufferGeometry[],
+  mat: THREE.Material[],
+  christmas = false,
+  carTopper: 'beacon' | 'hat' = 'beacon',
+): { root: THREE.Group; hatch: THREE.Group; beaconMat: THREE.MeshLambertMaterial | null } {
   const root = new THREE.Group();
   const silver = 0x8d959b, dark = 0x24292e, glass = 0x3b4e57, amber = 0xdba028, tail = 0xa82e2a, inside = 0x32383d;
   // Lower rear body + wheel arches + bumper
@@ -133,9 +138,18 @@ function buildBayMailCar(geo: THREE.BufferGeometry[], mat: THREE.Material[]): { 
   // Forward cabin roof & pillars
   root.add(boxMesh(geo, mat, 1.56, 0.62, 1.18, silver, 0, 1.15, -0.58));
   root.add(boxMesh(geo, mat, 1.46, 0.44, 0.06, glass, 0, 1.14, 0.02));
-  // Amber roof beacon + sign bar (generic, invented)
+  // Roof sign bar + beacon (or low-poly Santa hat in Christmas season)
   root.add(boxMesh(geo, mat, 0.88, 0.16, 0.26, 0x153e36, 0, 1.54, -0.42));
-  root.add(boxMesh(geo, mat, 0.16, 0.12, 0.16, amber, 0.56, 1.52, -0.42));
+  let beaconMat: THREE.MeshLambertMaterial | null = null;
+  if (christmas && carTopper === 'hat') {
+    root.add(boxMesh(geo, mat, 0.34, 0.08, 0.34, 0xf4f0e6, 0.54, 1.50, -0.42));
+    root.add(boxMesh(geo, mat, 0.24, 0.22, 0.24, 0xc81d25, 0.54, 1.65, -0.42));
+    root.add(boxMesh(geo, mat, 0.12, 0.12, 0.12, 0xf6f3ec, 0.64, 1.74, -0.34));
+  } else {
+    const beacon = boxMesh(geo, mat, 0.16, 0.12, 0.16, christmas ? 0xd91c28 : amber, 0.56, 1.52, -0.42);
+    if (christmas) beaconMat = beacon.material as THREE.MeshLambertMaterial;
+    root.add(beacon);
+  }
   // Tail lamps & rear wheels
   for (const s of [-1, 1]) {
     root.add(boxMesh(geo, mat, 0.24, 0.14, 0.06, tail, s * 0.72, 0.74, 1.18));
@@ -148,7 +162,7 @@ function buildBayMailCar(geo: THREE.BufferGeometry[], mat: THREE.Material[]): { 
   hatch.add(boxMesh(geo, mat, 1.54, 0.09, 1.14, silver, 0, 0.02, 0.56));
   hatch.add(boxMesh(geo, mat, 1.28, 0.05, 0.56, glass, 0, 0.06, 0.48));
   root.add(hatch);
-  return { root, hatch };
+  return { root, hatch, beaconMat };
 }
 
 export interface DepotLoadingOptions {
@@ -157,6 +171,8 @@ export interface DepotLoadingOptions {
   stops?: number;
   look?: BossLookId;
   touch?: boolean;
+  christmas?: boolean;
+  carTopper?: 'beacon' | 'hat';
   /** When visited from the Port Hood door, offer a button to step into the Boss's office too. */
   onOpenOffice?: () => void;
 }
@@ -174,7 +190,8 @@ export class DepotLoadingInterior implements InteriorGame {
   private readonly mat: THREE.Material[] = [];
   private readonly tex: THREE.Texture[] = [];
   private readonly boss: BossFigure;
-  private readonly car: { root: THREE.Group; hatch: THREE.Group };
+  private readonly car: { root: THREE.Group; hatch: THREE.Group; beaconMat: THREE.MeshLambertMaterial | null };
+  private readonly christmas: boolean;
   private readonly activeBundle: THREE.Mesh;
   private readonly activeMat: THREE.MeshLambertMaterial;
   private readonly stacked = new THREE.Group();
@@ -192,7 +209,8 @@ export class DepotLoadingInterior implements InteriorGame {
 
   constructor(options: DepotLoadingOptions) {
     this.touch = !!options.touch;
-    this.run = new LoadingRun(options.day, !!options.double, options.stops ?? 0);
+    this.christmas = !!options.christmas;
+    this.run = new LoadingRun(options.day, !!options.double, options.stops ?? 0, this.christmas);
     this.scene.background = new THREE.Color(0x1e2529);
     this.scene.add(new THREE.HemisphereLight(0xf3f1e6, 0x625e54, 2.0));
     const key = new THREE.DirectionalLight(0xfff1d6, 0.9);
@@ -251,12 +269,39 @@ export class DepotLoadingInterior implements InteriorGame {
     );
 
     // Player's mail car backed into bay on the right (+x), open rear hatch facing the bench & camera
-    this.car = buildBayMailCar(this.geo, this.mat);
+    this.car = buildBayMailCar(this.geo, this.mat, this.christmas, options.carTopper ?? 'beacon');
     this.car.root.position.set(1.25, 0, -0.55);
     this.car.root.rotation.y = -0.35;
     this.car.hatch.rotation.x = -1.12;
     this.car.root.add(this.stacked);
     this.scene.add(this.car.root);
+
+    // Christmas parcel rush: extra stacks of wrapped parcels on and beside the bench + festive string & wreath on bay wall.
+    if (this.christmas) {
+      const piles: [number, number, number, number, number, number, number][] = [
+        [-2.35, 1.07, -1.05, 0.44, 0.30, 0.36, 0xa82e32],
+        [-2.28, 1.35, -1.02, 0.36, 0.26, 0.32, 0x2d6e41],
+        [-2.42, 1.07, 0.42, 0.48, 0.30, 0.40, 0xa67a50],
+        [-2.36, 1.36, 0.46, 0.38, 0.26, 0.34, 0xb88642],
+        [-3.15, 0.24, -0.65, 0.56, 0.48, 0.48, 0x8e6b4a],
+        [-3.12, 0.66, -0.62, 0.44, 0.36, 0.42, 0xa82e32],
+        [-3.15, 0.22, 0.05, 0.52, 0.44, 0.44, 0x2d6e41],
+        [-3.10, 0.58, 0.06, 0.38, 0.28, 0.34, 0xa67a50],
+      ];
+      for (const [x, y, z, w, h, d, col] of piles) this.scene.add(boxMesh(this.geo, this.mat, w, h, d, col, x, y, z));
+      // Back wall garland bar + red/green/gold holiday bulbs above bay door sign.
+      this.scene.add(boxMesh(this.geo, this.mat, 5.4, 0.12, 0.10, 0x1e5a2b, 0.5, 3.86, -3.44));
+      const bulbCols = [0xff2a32, 0x1ee05a, 0xffd059];
+      for (let i = 0; i < 11; i++) {
+        this.scene.add(boxMesh(this.geo, this.mat, 0.10, 0.10, 0.10, bulbCols[i % 3], -2.0 + i * 0.5, 3.74, -3.40));
+      }
+      // Simple wreath beside the bay door.
+      this.scene.add(
+        boxMesh(this.geo, this.mat, 0.52, 0.52, 0.08, 0x1e5a2b, -0.95, 2.35, -3.44),
+        boxMesh(this.geo, this.mat, 0.24, 0.24, 0.09, 0x8e9591, -0.95, 2.35, -3.43),
+        boxMesh(this.geo, this.mat, 0.18, 0.14, 0.10, 0xc81d25, -0.95, 2.08, -3.41),
+      );
+    }
 
     // The Boss standing behind the sorting bench watching with clipboard
     this.boss = buildBossCharacter(options.look ?? DEFAULT_BOSS_LOOK, 'standing');
@@ -328,18 +373,23 @@ export class DepotLoadingInterior implements InteriorGame {
     this.run.update(step);
     this.lookAngle = THREE.MathUtils.clamp(this.lookAngle + (input.steer * 0.45 - this.lookAngle) * Math.min(1, step * 5), -0.45, 0.45);
 
-    // Sync landed bundles inside the car's boot
+    // Sync landed bundles inside the car's boot (tighter tiers in Christmas rush so up to 14 fit cleanly)
     while (this.stackedCount < this.run.loaded.length) {
       const item = this.run.loaded[this.stackedCount];
       const col = this.stackedCount % 3 - 1;
-      const tier = Math.floor(this.stackedCount / 3);
+      const tier = Math.floor(this.stackedCount / (this.christmas ? 6 : 3));
+      const row = this.christmas ? Math.floor((this.stackedCount % 6) / 3) : (this.stackedCount % 2);
       const bx = item.grade === 'neat' ? col * 0.42 : item.lane * 0.56;
-      const by = 0.8 + tier * 0.27;
-      const bz = 0.36 + (this.stackedCount % 2) * 0.34;
-      const piece = boxMesh(this.geo, this.mat, 0.42, 0.25, 0.34, item.bundle.colour, bx, by, bz);
+      const by = (this.christmas ? 0.76 : 0.8) + tier * (this.christmas ? 0.23 : 0.27);
+      const bz = 0.30 + row * 0.38;
+      const piece = boxMesh(this.geo, this.mat, 0.40, 0.22, 0.32, item.bundle.colour, bx, by, bz);
       if (item.grade === 'crammed') piece.rotation.set(0.18, item.lane * 0.5, item.lane * 0.22);
       this.stacked.add(piece);
       this.stackedCount++;
+    }
+    if (this.car.beaconMat) {
+      const red = Math.floor(this.run.elapsed / 0.55) % 2 === 0;
+      this.car.beaconMat.color.setHex(red ? 0xd91c28 : 0x169c46);
     }
 
     // Active bundle position: bench or parabolic arc into the car hatch
@@ -796,7 +846,14 @@ export class BossLooksInterior implements InteriorGame {
 }
 
 /** The physical door at the Port Hood Mail Depot building. */
-export function depotDoor(site: Pick<DepotSite, 'doorPosition'>, look: BossLookId, onOpenOffice?: () => void, touch = false): Door {
+export function depotDoor(
+  site: Pick<DepotSite, 'doorPosition'>,
+  look: BossLookId,
+  onOpenOffice?: () => void,
+  touch = false,
+  christmas = false,
+  carTopper: 'beacon' | 'hat' = 'beacon',
+): Door {
   return {
     id: 'depot',
     name: 'Port Hood Mail Depot',
@@ -805,6 +862,6 @@ export function depotDoor(site: Pick<DepotSite, 'doorPosition'>, look: BossLookI
     prompt: 'Sorting bay and the Boss’s office. Step inside.',
     leave: touch ? 'STEP OUT' : 'STEP OUT · Esc',
     repeat: true,
-    create: day => new DepotLoadingInterior({ day: Math.max(1, day), look, touch, onOpenOffice }),
+    create: day => new DepotLoadingInterior({ day: Math.max(1, day), look, touch, christmas, carTopper, onOpenOffice }),
   };
 }

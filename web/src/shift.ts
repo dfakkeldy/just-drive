@@ -106,7 +106,7 @@ export class Shift {
 
   constructor(private readonly props: Props | null, private readonly mail: Mail, private readonly roads: Roads,
     private readonly terrain: Terrain, buildings: Building[], village: [number, number], private readonly low: boolean,
-    params: URLSearchParams, private readonly restart: () => void, private readonly routeEnabled = true, readonly fired = false, fixedDay = 0) {
+    params: URLSearchParams, private readonly restart: () => void, private readonly routeEnabled = true, readonly fired = false, fixedDay = 0, private readonly christmas = false) {
     this.roadsideReport.hidden = this.bossReport.hidden = true;
     this.bossReport.id = 'reportBoss';
     document.getElementById('reportMissed')!.after(this.roadsideReport, this.bossReport);
@@ -200,7 +200,7 @@ export class Shift {
     this.run = this.route.forDay(this.career.day, this.forcedRun);
     this.passed.clear();
     this.today = makeDay(this.career.day, (this.props?.mail.length ?? 0) + (this.props?.sites.length ?? 0),
-      { ...this.run, allRural: this.route.rural, downCandidates: this.route.downCandidates }, this.career.double, this.career.carryover);
+      { ...this.run, allRural: this.route.rural, downCandidates: this.route.downCandidates }, this.career.double, this.career.carryover, this.christmas);
     this.boxSubjects.length = this.stuffedIndices.length = 0;
     this.remaining = this.today.pieces.slice(); this.stops = this.remaining.filter((n) => n > 0).length;
     // Remove only our subjects; animal and extension registrations survive the next shift.
@@ -376,7 +376,8 @@ export class Shift {
     this.paper.instanceMatrix.needsUpdate = true;
   }
   private refreshUI(v?: Vehicle): void {
-    const type = this.career.double ? 'DOUBLE MAIL' : dayType(this.career.day) === 'flyers' ? 'FLYER DAY' : dayType(this.career.day) === 'light' ? 'LIGHT MAIL' : 'DAILY MAIL';
+    const baseType = this.career.double ? 'DOUBLE MAIL' : dayType(this.career.day) === 'flyers' ? 'FLYER DAY' : dayType(this.career.day) === 'light' ? 'LIGHT MAIL' : 'DAILY MAIL';
+    const type = this.christmas ? (this.career.double ? 'DOUBLE · CHRISTMAS RUSH' : 'CHRISTMAS RUSH') : baseType;
     this.hud.textContent = `DAY ${this.career.day} · ${this.done}/${this.stops} STOPS · ${clock(this.elapsed)}${this.endsAtSix ? ` · ENDS ${clock(END_TIME - START_TIME)}` : ''}\n${this.run.short} · ${this.fired ? 'GET FIRED' : type}${this.roadsideScore && !this.fired ? ` · Roadside score ${this.roadsideScore}` : ''}`;
     this.endButton.hidden = this.ended;
     this.cameraButton.hidden = false;
