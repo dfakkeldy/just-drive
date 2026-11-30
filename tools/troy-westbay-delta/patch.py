@@ -146,14 +146,22 @@ def _atomic_write(target: Path, data: bytes):
 
 _HEX64 = re.compile(r'^[0-9a-f]{64}$')
 _HEIGHT_TILE = re.compile(r'^\d+/-?\d+_-?\d+\.png$')
+_HEIGHT_TILE_CI = re.compile(r'^\d+/-?\d+_-?\d+\.png$', re.IGNORECASE)
+_FOUNDATION_FILES = frozenset({'buildings.json', 'building-foundations.json'})
 _FOUNDATION_MANIFEST_KEYS = frozenset({'buildings', 'height', 'levels', 'origin', 'size'})
 _RESERVED_PACK_FILES = frozenset({'manifest.json', 'manifest-patch.json'})
 _BUILDING_AUDIT = None
 
 
-def _is_height_tile(rel: str, pack: str) -> bool:
-    prefix = f'{pack}/'
-    return rel.startswith(prefix) and bool(_HEIGHT_TILE.fullmatch(rel[len(prefix):]))
+def _is_foundation_pack_file(sub: str) -> bool:
+    return sub.lower() in _FOUNDATION_FILES or bool(_HEIGHT_TILE_CI.fullmatch(sub))
+
+
+def _validate_terrain_case(sub: str):
+    if sub.lower() in _FOUNDATION_FILES and sub != sub.lower():
+        raise ValueError(f'Non-canonical case for pack file: {sub!r}')
+    if _HEIGHT_TILE_CI.fullmatch(sub) and not _HEIGHT_TILE.fullmatch(sub):
+        raise ValueError(f'Non-canonical case for terrain tile: {sub!r}')
 
 
 def _assert_no_pack_symlink(pack_dir: Path, rel: str):
@@ -173,11 +181,10 @@ def receipt_affects_foundations(receipt: dict) -> bool:
     bm, am = receipt['beforeManifest'], receipt['afterManifest']
     if any(bm.get(k) != am.get(k) for k in _FOUNDATION_MANIFEST_KEYS):
         return True
-    b_rel = f'{pack}/buildings.json'
-    f_rel = f'{pack}/building-foundations.json'
+    prefix = f'{pack}/'
     for entry in receipt['files']:
         rel = entry['file']
-        if rel in (b_rel, f_rel) or _is_height_tile(rel, pack):
+        if rel.startswith(prefix) and _is_foundation_pack_file(rel[len(prefix):]):
             return True
     return False
 
@@ -216,10 +223,9 @@ def verify_pack_foundations(pack_dir: Path, *, area: str | None = None,
         return (pack_dir / rel).read_bytes()
 
     if not has_file('buildings.json'):
-        if 'buildings.json' in rm and has_file('manifest.json'):
-            manifest = json.loads(read_bytes('manifest.json'))
-            if manifest.get('buildings'):
-                raise ValueError(f'{area or AREA_ID}: after manifest declares buildings but buildings.json is missing')
+        manifest = json.loads(read_bytes('manifest.json')) if has_file('manifest.json') else {}
+        if manifest.get('buildings'):
+            raise ValueError(f'{area or AREA_ID}: manifest declares buildings but buildings.json is missing')
         return
     _load_building_audit().audit_pack(
         pack_dir,
@@ -277,8 +283,8 @@ def _validate_rel_path(rel: str, pack: str):
         raise ValueError(f'Non-canonical receipt path: {rel!r}')
     if PurePosixPath(rel).as_posix() != rel:
         raise ValueError(f'Non-canonical receipt path: {rel!r}')
-    sub = rel[len(prefix):].lower()
-    if sub in _RESERVED_PACK_FILES:
+    sub_raw = rel[len(prefix):]
+    if sub_raw.lower() in _RESERVED_PACK_FILES:
         raise ValueError(f'Receipt files list must not contain reserved manifest file: {rel!r}')
 
 
@@ -318,6 +324,7 @@ def validate_receipt(receipt: dict):
         if key_lower in seen_lower:
             raise ValueError(f'Duplicate or case-colliding receipt path: {rel!r}')
         seen_lower.add(key_lower)
+        _validate_terrain_case(rel[len(pack) + 1:])
         b_sha = entry.get('before')
         a_sha = entry.get('sha256')
         nbytes = entry.get('bytes')
@@ -389,7 +396,9 @@ def _walk_pack(pack_dir: Path) -> dict[str, Path]:
             if name.startswith('.'):
                 continue
             if fp.is_file():
-                out[fp.relative_to(pack_dir).as_posix()] = fp
+                rel = fp.relative_to(pack_dir).as_posix()
+                _validate_terrain_case(rel)
+                out[rel] = fp
     return out
 
 
@@ -427,21 +436,18 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     before_manifest = {k: bm[k] for k in owned_manifest_keys if k in bm}
     after_manifest = {k: am[k] for k in owned_manifest_keys if k in am}
 
-    if 'buildings.json' in before_files and 'buildings.json' not in after_files and am.get('buildings'):
-        raise ValueError(f'{AREA_ID}: after manifest declares buildings but buildings.json is missing')
-    if 'buildings.json' in after_files:
-        mesh_or_buildings_changed = any(
-            before_manifest.get(k) != after_manifest.get(k) for k in _FOUNDATION_MANIFEST_KEYS
-        )
-        if not mesh_or_buildings_changed:
-            for rel in (before_files.keys() | after_files.keys()) - {'manifest.json'}:
-                if rel in ('buildings.json', 'building-foundations.json') or _HEIGHT_TILE.fullmatch(rel):
-                    b_p, a_p = before_files.get(rel), after_files.get(rel)
-                    if (b_p is None) != (a_p is None) or (b_p is not None and b_p.read_bytes() != a_p.read_bytes()):
-                        mesh_or_buildings_changed = True
-                        break
-        if mesh_or_buildings_changed:
-            verify_pack_foundations(after_pack, area=AREA_ID)
+    mesh_or_buildings_changed = any(
+        before_manifest.get(k) != after_manifest.get(k) for k in _FOUNDATION_MANIFEST_KEYS
+    )
+    if not mesh_or_buildings_changed:
+        for rel in (before_files.keys() | after_files.keys()) - {'manifest.json'}:
+            if _is_foundation_pack_file(rel):
+                b_p, a_p = before_files.get(rel), after_files.get(rel)
+                if (b_p is None) != (a_p is None) or (b_p is not None and b_p.read_bytes() != a_p.read_bytes()):
+                    mesh_or_buildings_changed = True
+                    break
+    if mesh_or_buildings_changed:
+        verify_pack_foundations(after_pack, area=AREA_ID)
 
     output.mkdir(parents=True)
     entries = []
@@ -925,8 +931,13 @@ def main():
     elif args.cmd == 'verify':
         receipt = json.loads(RECEIPT.read_text())
         verify_delta(args.delta, receipt)
-        print(f'PASS delta verified: {args.delta}')
-        if args.baked is not None:
+        if args.baked is None:
+            if receipt_affects_foundations(receipt):
+                print(f'PASS delta hashes verified only (pass baked root to verify foundations): {args.delta}')
+            else:
+                print(f'PASS delta verified: {args.delta}')
+        else:
+            print(f'PASS delta verified: {args.delta}')
             state, details = land_state(args.baked, receipt, later=load_later_receipts())
             print(f'land state: {state}')
             if state == 'mixed':

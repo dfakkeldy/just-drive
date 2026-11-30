@@ -76,8 +76,13 @@ def main():
     elif args.cmd == 'verify':
         receipt = json.loads(RECEIPT.read_text())
         verify_delta(args.delta, receipt)
-        print(f'PASS delta verified: {args.delta}')
-        if args.baked is not None:
+        if args.baked is None:
+            if receipt_affects_foundations(receipt):
+                print(f'PASS delta hashes verified only (pass baked root to verify foundations): {args.delta}')
+            else:
+                print(f'PASS delta verified: {args.delta}')
+        else:
+            print(f'PASS delta verified: {args.delta}')
             state, details = land_state(args.baked, receipt)
             print(f'land state: {state}')
             if state == 'mixed':

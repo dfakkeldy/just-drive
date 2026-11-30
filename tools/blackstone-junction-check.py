@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Check the Blackstone junction receipt, foundation guards, and active land state."""
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
+import sys
 from tempfile import TemporaryDirectory
 
 from PIL import Image
@@ -178,6 +181,68 @@ with TemporaryDirectory(prefix='blackstone-junction-check-') as tmp:
     (drop_b_delta / 'terrain/manifest-patch.json').write_text(json.dumps(drop_b_unowned['afterManifest']))
     (drop_b_delta / 'hashes.json').write_text(json.dumps(drop_b_unowned))
     refused('buildings.json is missing', patch.verify_after_foundations, before, drop_b_delta, drop_b_unowned)
+
+    # Manifest-only delta declaring buildings on a pack without buildings.json is refused by make, overlay audit, and install.
+    no_b_before = work / 'no-b-before'
+    no_b_after = work / 'no-b-after'
+    for pack, with_b in ((no_b_before, False), (no_b_after, True)):
+        t = pack / 'terrain'
+        t.mkdir(parents=True)
+        m = {k: v for k, v in base_manifest.items() if k != 'buildings'}
+        if with_b:
+            m['buildings'] = {'file': 'buildings.json', 'count': 1}
+        (t / 'manifest.json').write_text(json.dumps(m))
+        write_height_tile(t / '7/0_0.png', 10.0)
+    refused('buildings.json is missing', patch.make, no_b_before, no_b_after, work / 'delta-no-b', verify=False)
+    manifest_only_rec = {
+        'version': 1,
+        'area': 'mabou',
+        'pack': 'terrain',
+        'beforeMid': receipt['beforeMid'],
+        'afterMid': receipt['beforeMid'],
+        'manifestKeys': ['buildings'],
+        'beforeManifest': {},
+        'afterManifest': {'buildings': {'file': 'buildings.json', 'count': 1}},
+        'counts': {'replaced': 0, 'added': 0, 'removed': 0, 'totalFiles': 0, 'totalBytes': 0},
+        'files': [],
+    }
+    manifest_only_delta = work / 'delta-manifest-only-b'
+    (manifest_only_delta / 'terrain').mkdir(parents=True)
+    (manifest_only_delta / 'terrain/manifest-patch.json').write_text(json.dumps(manifest_only_rec['afterManifest']))
+    (manifest_only_delta / 'hashes.json').write_text(json.dumps(manifest_only_rec))
+    manifest_only_rec_file = work / 'manifest-only-b.json'
+    manifest_only_rec_file.write_text(json.dumps(manifest_only_rec))
+    refused('buildings.json is missing', patch.verify_after_foundations, no_b_before, manifest_only_delta, manifest_only_rec)
+    refused('buildings.json is missing', patch.install, manifest_only_delta, no_b_before, receipt_path=manifest_only_rec_file)
+
+    # Non-canonical case for terrain tiles or building files (e.g. .PNG on case-insensitive APFS) is refused.
+    upper_after = work / 'after-upper-png'
+    shutil.copytree(before, upper_after)
+    (upper_after / 'terrain/7/0_0.png').unlink()
+    write_height_tile(upper_after / 'terrain/7/0_0.PNG', 12.0)
+    refused('Non-canonical case', patch.make, before, upper_after, work / 'delta-upper-png', verify=False)
+    upper_receipt = json.loads(json.dumps(mesh_only_report))
+    for entry in upper_receipt['files']:
+        if entry['file'] == 'terrain/7/0_0.png':
+            entry['file'] = 'terrain/7/0_0.PNG'
+    refused('Non-canonical case', patch.validate_receipt, upper_receipt)
+    upper_b_receipt = json.loads(json.dumps(report))
+    for entry in upper_b_receipt['files']:
+        if entry['file'] == 'terrain/buildings.json':
+            entry['file'] = 'terrain/BUILDINGS.JSON'
+    refused('Non-canonical case', patch.validate_receipt, upper_b_receipt)
+
+    # CLI `verify <delta>` without a baked root explicitly states hashes were verified only.
+    old_receipt, old_argv = patch.RECEIPT, sys.argv
+    buf = io.StringIO()
+    try:
+        patch.RECEIPT = recorded
+        sys.argv = ['patch.py', 'verify', str(delta)]
+        with contextlib.redirect_stdout(buf):
+            patch.main()
+    finally:
+        patch.RECEIPT, sys.argv = old_receipt, old_argv
+    assert 'hashes verified only' in buf.getvalue(), buf.getvalue()
 
     # Overlay audit refuses symlinked unchanged files inside the pack.
     sym_before = work / 'before-symlink'
