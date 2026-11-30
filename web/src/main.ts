@@ -2413,8 +2413,8 @@ if (titleCardEl) {
     getPreviewWeatherParams: () => getParentPreviewWeatherParams?.() ?? new URLSearchParams({
       playerDate: weather.date,
       playerTime: weatherClock(weather),
-      weather: initialMood,
-      rain: initialRain,
+      weather: weather.mood,
+      rain: weather.rain,
       season: weather.season,
     }),
     onRoadCondition: AREA.id === 'mabou' ? input => {
@@ -3049,13 +3049,18 @@ if (dynamicWeather) {
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
   };
-  getParentPreviewWeatherParams = () => new URLSearchParams({
-    playerDate: weather.date,
-    playerTime: weatherClock(weather),
-    weather: liveReading?.mood ?? initialMood,
-    rain: liveReading?.rain ?? initialRain,
-    season: weather.season,
-  });
+  getParentPreviewWeatherParams = () => {
+    if (cameraRoadInput && activeRoadForecast.source === 'weather+camera' && !isCameraInputFresh(cameraRoadInput)) {
+      refreshDynamicWeather(true);
+    }
+    return new URLSearchParams({
+      playerDate: weather.date,
+      playerTime: weatherClock(weather),
+      weather: activeRoadForecast.mood,
+      rain: activeRoadForecast.rain,
+      season: weather.season === 'date' && activeRoadForecast.winterCover >= 0.5 ? 'winter' : weather.season,
+    });
+  };
   applyHighwayCameraInput = input => liveWeatherController.setCameraInput(input);
   if (pendingHighwayCameraInput !== undefined) liveWeatherController.setCameraInput(pendingHighwayCameraInput);
   if (import.meta.env.DEV) expose({ liveWeather: liveWeatherController }, false);

@@ -65,9 +65,9 @@ const PANEL_CSS = `
 #highwayCams .hcPane{margin:0;display:flex;flex-direction:column;gap:5px}
 #highwayCams .hcMedia{position:relative;aspect-ratio:320/265;width:100%;border-radius:5px;overflow:hidden;background:#070d13;border:1px solid rgba(238,242,246,.12)}
 #highwayCams .hcMedia img,#highwayCams .hcMedia iframe{display:block;width:100%;height:100%;object-fit:cover;border:0}
+#highwayCams .hcMedia img[hidden],#highwayCams .hcMedia iframe[hidden],#highwayCams .hcFallback[hidden]{display:none}
 #highwayCams .hcMedia img.hcLiveImg{object-fit:contain;background:#000}
 #highwayCams .hcFallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;text-align:center;font:12px/1.4 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc);background:#091119}
-#highwayCams .hcFallback[hidden]{display:none}
 #highwayCams .hcFallback a,#highwayCams .hcCap a,#highwayCams .hcLegal a{color:#9fd4b6;text-underline-offset:2px}
 #highwayCams .hcCap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;font:11.5px/1.35 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc)}
 #highwayCams .hcBtn{min-height:32px;padding:3px 9px;border:1px solid rgba(238,242,246,.28);border-radius:5px;background:rgba(238,242,246,.07);color:var(--ink,#eef2f6);font:600 11.5px/1.2 system-ui,sans-serif;cursor:pointer}
@@ -134,6 +134,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
   let lastClassification: CameraClassification | null = null;
   let loadedOnce = false;
   let lastFetchMs = 0;
+  let classificationGen = 0;
 
   const affectsActiveArea = (cam: HighwayCamera) => cam.supportsClassifier && cam.area === options.areaId;
   const clearClassification = (badgeText = DEFAULT_BADGE) => {
@@ -153,6 +154,8 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
     liveBtn: HTMLButtonElement;
     iframe: HTMLIFrameElement | null;
     retriedWithoutCors: boolean;
+    loadGen: number;
+    loading: boolean;
   }
 
   const bindings: CardBinding[] = [];
@@ -197,7 +200,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
       liveImg.alt = `Live 511 Nova Scotia highway camera: ${cam.name}`;
       liveImg.width = 320;
       liveImg.height = 265;
-      liveImg.loading = 'lazy';
+      liveImg.loading = 'eager'; // src is deferred until the disclosure opens; lazy + hidden suppresses Chromium fetches
       liveImg.decoding = 'async';
       liveImg.referrerPolicy = 'no-referrer';
       liveImg.hidden = true;
@@ -281,6 +284,8 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
       liveBtn,
       iframe: null,
       retriedWithoutCors: false,
+      loadGen: 0,
+      loading: false,
     };
 
     liveBtn.addEventListener('click', () => {
@@ -313,70 +318,118 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
       binding.liveBtn.setAttribute('aria-pressed', 'true');
     });
 
-    if (liveImg) {
-      liveImg.addEventListener('load', () => {
-        liveImg!.hidden = false;
-        binding.fallback.hidden = true;
-        const stamp = formatAtlanticTimestamp(now());
-        if (cam.supportsClassifier) {
-          if (liveImg!.crossOrigin === 'anonymous') {
-            const classified = classifyCameraImageElement(liveImg!, { source: cam.id });
-            if (classified) {
-              const label = roadConditionLabel(classified.state);
-              const timeSuffix = classified.captureTime ? `cam ${classified.captureTime.clockLabel}` : `loaded ${stamp}`;
-              binding.status.textContent = `${label} · ${timeSuffix}`;
-              if (affectsActiveArea(cam)) {
-                lastClassification = classified;
-                badge.textContent = label;
-                options.onRoadCondition?.(classified.roadInput, classified);
-              }
-              return;
-            }
-          }
-          // Display-only CORS retry or unreadable canvas: clear any stale prior reading.
-          binding.status.textContent = `Loaded ${stamp}`;
-          if (affectsActiveArea(cam)) clearClassification();
-          return;
-        }
-        binding.status.textContent = `Loaded ${stamp}`;
-      });
-      liveImg.addEventListener('error', () => {
-        if (liveImg!.crossOrigin === 'anonymous' && !binding.retriedWithoutCors && !isOffline()) {
-          binding.retriedWithoutCors = true;
-          liveImg!.removeAttribute('crossorigin');
-          liveImg!.src = resolveImage(cam);
-          return;
-        }
-        liveImg!.hidden = true;
-        binding.fallback.hidden = false;
-        binding.status.textContent = 'Offline / unavailable';
-        if (affectsActiveArea(cam)) clearClassification('Offline');
-      });
-    }
-
     bindings.push(binding);
+  }
+
+  function startBindingLoad(b: CardBinding, bust?: number): void {
+    const img = b.img;
+    if (!img) return;
+    const reqGen = ++b.loadGen;
+    const reqClassGen = classificationGen;
+    const isActiveMabou = affectsActiveArea(b.cam);
+    b.loading = true;
+    b.retriedWithoutCors = false;
+    b.status.textContent = 'Loading…';
+    const isStale = () => reqGen !== b.loadGen || (isActiveMabou && reqClassGen !== classificationGen);
+
+    img.onload = () => {
+      if (isStale()) return;
+      if (isOffline()) {
+        b.loading = false;
+        img.hidden = true;
+        b.fallback.hidden = false;
+        b.status.textContent = 'Offline';
+        if (isActiveMabou) clearClassification('Offline');
+        return;
+      }
+      b.loading = false;
+      img.hidden = false;
+      b.fallback.hidden = true;
+      const stamp = formatAtlanticTimestamp(now());
+      if (b.cam.supportsClassifier) {
+        if (img.crossOrigin === 'anonymous') {
+          const classified = classifyCameraImageElement(img, { source: b.cam.id });
+          if (classified) {
+            const label = roadConditionLabel(classified.state);
+            const timeSuffix = classified.captureTime ? `cam ${classified.captureTime.clockLabel}` : `loaded ${stamp}`;
+            b.status.textContent = `${label} · ${timeSuffix}`;
+            if (isActiveMabou) {
+              lastClassification = classified;
+              badge.textContent = label;
+              options.onRoadCondition?.(classified.roadInput, classified);
+            }
+            return;
+          }
+        }
+        // Display-only CORS retry or unreadable canvas: clear any stale prior reading.
+        b.status.textContent = `Loaded ${stamp}`;
+        if (isActiveMabou) clearClassification();
+        return;
+      }
+      b.status.textContent = `Loaded ${stamp}`;
+    };
+
+    img.onerror = () => {
+      if (isStale()) return;
+      if (img.crossOrigin === 'anonymous' && !b.retriedWithoutCors && !isOffline()) {
+        b.retriedWithoutCors = true;
+        img.removeAttribute('crossorigin');
+        img.src = resolveImage(b.cam, bust);
+        return;
+      }
+      b.loading = false;
+      img.hidden = true;
+      b.fallback.hidden = false;
+      b.status.textContent = 'Offline / unavailable';
+      if (isActiveMabou) clearClassification('Offline');
+    };
+
+    img.crossOrigin = 'anonymous';
+    img.src = resolveImage(b.cam, bust);
   }
 
   function loadLiveCameras(force = false): void {
     if (loadedOnce && !force) return;
     loadedOnce = true;
+    classificationGen++;
     lastFetchMs = Date.now();
     const offlineNow = isOffline();
     const bust = force ? Math.floor(lastFetchMs / 1000) : undefined;
     for (const b of bindings) {
       if (!b.cam.termsAllowed || !b.img) continue;
       if (offlineNow) {
+        b.loadGen++;
+        b.loading = false;
+        b.img.onload = null;
+        b.img.onerror = null;
+        b.img.removeAttribute('src');
         b.img.hidden = true;
         b.fallback.hidden = false;
         b.status.textContent = 'Offline';
         if (affectsActiveArea(b.cam)) clearClassification('Offline');
         continue;
       }
-      b.retriedWithoutCors = false;
-      b.status.textContent = 'Loading…';
-      b.img.crossOrigin = 'anonymous';
-      b.img.src = resolveImage(b.cam, bust);
+      startBindingLoad(b, bust);
     }
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('offline', () => {
+      classificationGen++;
+      for (const b of bindings) {
+        b.loadGen++;
+        if (b.loading && b.img) {
+          b.loading = false;
+          b.img.onload = null;
+          b.img.onerror = null;
+          b.img.removeAttribute('src');
+          b.img.hidden = true;
+          b.fallback.hidden = false;
+          b.status.textContent = 'Offline';
+          if (affectsActiveArea(b.cam)) clearClassification('Offline');
+        }
+      }
+    });
   }
 
   function teardownLiveViews(): void {
@@ -402,12 +455,15 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
       const schedule = typeof requestIdleCallback === 'function'
         ? (fn: () => void) => requestIdleCallback(fn, { timeout: 2500 })
         : (fn: () => void) => setTimeout(fn, 1200);
+      const scheduledGen = classificationGen;
       schedule(() => {
-        if (loadedOnce || isOffline()) return;
+        if (scheduledGen !== classificationGen || loadedOnce || isOffline()) return;
+        const probeGen = classificationGen;
         const probe = new Image();
         probe.crossOrigin = 'anonymous';
         probe.referrerPolicy = 'no-referrer';
         probe.onload = () => {
+          if (probeGen !== classificationGen || loadedOnce || isOffline()) return;
           const classified = classifyCameraImageElement(probe, { source: mabou.id });
           if (!classified) {
             clearClassification();

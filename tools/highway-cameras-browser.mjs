@@ -185,9 +185,35 @@ try {
     }
   });
 
+  // Seed a cached 'snow' reading so initialMood at boot is 'snow', then test expiry fallback to 'clear' before opening Live 3D view.
+  await livePage.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      if (window.top !== window) return;
+      try {
+        localStorage.setItem('mmm.liveWeather.v1', JSON.stringify({
+          source: 'open-meteo', fetchedAt: Date.now() - 10000, observedAt: '2026-11-29T10:00',
+          weatherCode: 73, mood: 'snow', rain: 'steady', snowfallIntensity: 'steady', precipAmount: 0.65,
+          temperatureC: -5, windKmh: 22, windDirDeg: 300, cloudCover: 95,
+          precipitationMm: 1.5, rainMm: 0, snowfallCm: 3.0, freezingRain: false, storm: false,
+        }));
+      } catch {}
+    })();`,
+  });
   await livePage.send('Page.navigate', { url: `${base}/?title=1` });
   await waitReady(livePage);
   await sleep(400);
+
+  // Expire cached snow + failed refresh -> parent falls back to clear/dry while initialMood stays 'snow'.
+  const afterExpiry = await livePage.read(`(() => {
+    const lw = window.mmm?.liveWeather;
+    const before = lw?.forecast?.mood ?? null;
+    if (lw?.reading) {
+      lw.applyReading({ ...lw.reading, fetchedAt: Date.now() - 20 * 60_000 });
+      lw.applyReading(null);
+    }
+    return { before, after: lw?.forecast?.mood ?? null, baseCondition: lw?.forecast?.baseCondition ?? null };
+  })()`);
+  assert.deepEqual(afterExpiry, { before: 'snow', after: 'clear', baseCondition: 'dry' }, JSON.stringify(afterExpiry));
 
   const bootState = await livePage.read(`(() => {
     const details = document.getElementById('highwayCams');
@@ -240,11 +266,34 @@ try {
     await sleep(250);
   }
   const toggled = await livePage.read(`(() => {
+    const card = document.querySelector('#highwayCams .hcCard');
     const frames = [...document.querySelectorAll('#highwayCams iframe')];
-    return { count: frames.length, src: frames[0]?.getAttribute('src') ?? '' };
+    const frame = frames[0];
+    const media = frame?.parentElement;
+    const stillImg = media?.querySelector('img');
+    media?.scrollIntoView({ block: 'center', inline: 'center' });
+    const mr = media?.getBoundingClientRect();
+    const fr = frame?.getBoundingClientRect();
+    const sr = stillImg?.getBoundingClientRect();
+    const hit = mr ? document.elementFromPoint(mr.left + mr.width / 2, mr.top + mr.height / 2) : null;
+    return {
+      count: frames.length,
+      src: frame?.getAttribute('src') ?? '',
+      stillDisplay: stillImg ? getComputedStyle(stillImg).display : null,
+      stillHeight: sr?.height ?? -1,
+      mediaRect: mr ? { top: mr.top, left: mr.left, width: mr.width, height: mr.height } : null,
+      frameRect: fr ? { top: fr.top, left: fr.left, width: fr.width, height: fr.height } : null,
+      hitIsIframe: hit === frame,
+    };
   })()`);
   assert.equal(toggled.count, 1);
   assert.ok(toggled.src.includes('cam=627011') && toggled.src.includes('q=low') && !toggled.src.includes('weather=live'), toggled.src);
+  assert.ok(toggled.src.includes('weather=clear'), `preview opened after cached snow expiry must use active clear forecast, not stale initialMood: ${toggled.src}`);
+  assert.equal(toggled.stillDisplay, 'none', 'hidden still must have display:none');
+  assert.equal(toggled.stillHeight, 0, 'hidden still must occupy 0px height');
+  assert.ok(toggled.frameRect && toggled.mediaRect && toggled.frameRect.height >= 80 && toggled.frameRect.width >= 100, JSON.stringify(toggled));
+  assert.ok(Math.abs(toggled.frameRect.top - toggled.mediaRect.top) <= 2 && Math.abs(toggled.frameRect.height - toggled.mediaRect.height) <= 2, JSON.stringify(toggled));
+  assert.equal(toggled.hitIsIframe, true, 'Live 3D iframe must be visible and uncovered at the center of the media box: ' + JSON.stringify(toggled));
   assert.equal(frameReady, true, 'live 3D preview iframe settled with non-zero canvas');
   assert.equal(requestsOpenMeteo.length, openMeteoBefore, 'embedded preview iframe must not trigger Open-Meteo requests');
 

@@ -67,7 +67,10 @@ export const MABOU_CAM_HEIGHT = 265;
 const VISIBILITY_HILL_FINE_MAX = 0.0036;
 const VISIBILITY_LENS_MOTTLE_MIN = 0.04;
 const VISIBILITY_LENS_HILL_FINE_MAX = 0.015;
-const HEADER_MAX_GLYPH_ERROR = 0.26;
+const HEADER_MAX_GLYPH_ERROR = 0.25;
+const HEADER_MIN_GLYPH_IOU = 0.55;
+const HEADER_MIN_GLYPH_MARGIN = 0.04;
+const HEADER_MIN_GLYPH_INK = 6;
 
 const SURF_CLASSES: readonly CameraRoadState[] = ['bare', 'wet', 'slush', 'snow'];
 
@@ -212,33 +215,67 @@ export function extractCameraCaptureTime(
   let worstErr = 0;
   for (let slot = 0; slot < HEADER_REL_X.length; slot++) {
     const cands = slot === 14 ? TZ_KEYS : DIGIT_KEYS;
-    let bestErr = Infinity, bestCh = '';
+    let bestIoU = -1, bestErr = Infinity, bestCh = '', bestInk = 0;
+    let bestPatch: Uint8Array | null = null;
     for (const dx of [-1.5, -0.75, 0, 0.75, 1.5]) {
       const xLeft = c1 + HEADER_REL_X[slot] * dc + dx;
       // Sample 6x8 binary patch
       const patch = new Uint8Array(48);
+      let ink = 0;
       for (let ry = 0; ry < 8; ry++) {
         const sy = y0 + Math.min(bandH - 1, Math.floor(((ry + 0.5) * bandH) / 8));
         for (let rx = 0; rx < 6; rx++) {
           const sx = Math.round(xLeft + ((rx + 0.5) * wBox) / 6);
-          patch[ry * 6 + rx] = sx >= 0 && sx < width && grayAt(rgba, width, sx, sy) > 110 ? 1 : 0;
+          const bit = sx >= 0 && sx < width && grayAt(rgba, width, sx, sy) > 110 ? 1 : 0;
+          patch[ry * 6 + rx] = bit;
+          ink += bit;
         }
       }
       for (const ch of cands) {
         const rows = HEADER_GLYPHS[ch];
-        let diff = 0;
+        let diff = 0, tp = 0, union = 0;
         for (let ry = 0; ry < 8; ry++) {
           const bits = rows[ry];
           for (let rx = 0; rx < 6; rx++) {
             const expected = (bits >> (5 - rx)) & 1;
-            if (patch[ry * 6 + rx] !== expected) diff++;
+            const actual = patch[ry * 6 + rx];
+            if (actual !== expected) diff++;
+            if (actual && expected) tp++;
+            if (actual || expected) union++;
           }
         }
+        const iou = union > 0 ? tp / union : 0;
         const err = diff / 48;
-        if (err < bestErr) { bestErr = err; bestCh = ch; }
+        if (iou > bestIoU || (iou === bestIoU && err < bestErr)) {
+          bestIoU = iou;
+          bestErr = err;
+          bestCh = ch;
+          bestInk = ink;
+          bestPatch = patch;
+        }
       }
     }
-    if (bestErr > HEADER_MAX_GLYPH_ERROR) return null;
+    if (!bestPatch || bestInk < HEADER_MIN_GLYPH_INK || bestIoU < HEADER_MIN_GLYPH_IOU || bestErr > HEADER_MAX_GLYPH_ERROR) {
+      return null;
+    }
+    let secondIoU = -1;
+    for (const ch of cands) {
+      if (ch === bestCh) continue;
+      const rows = HEADER_GLYPHS[ch];
+      let tp = 0, union = 0;
+      for (let ry = 0; ry < 8; ry++) {
+        const bits = rows[ry];
+        for (let rx = 0; rx < 6; rx++) {
+          const expected = (bits >> (5 - rx)) & 1;
+          const actual = bestPatch[ry * 6 + rx];
+          if (actual && expected) tp++;
+          if (actual || expected) union++;
+        }
+      }
+      const iou = union > 0 ? tp / union : 0;
+      if (iou > secondIoU) secondIoU = iou;
+    }
+    if (bestIoU - secondIoU < HEADER_MIN_GLYPH_MARGIN) return null;
     if (bestErr > worstErr) worstErr = bestErr;
     chars.push(bestCh);
   }
