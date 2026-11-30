@@ -51,7 +51,7 @@ for(const [name,brand,latitude,longitude,width,height] of cases) {
     const path=brand==='just'?'/mabou?site=just&':'/?';
     const query=name==='mail-hidden'?'mode=mail':name==='1884-hidden'?'era=1884':'mode=explore';
     const invitation=name==='invitation-off-cross'||name==='pending-off-cross'||name==='mp-open-layout';
-    await send('Page.navigate',{url:origin+path+query+'&q=low&radio=0&vehicle=car&title=1'+(invitation?'&room=abcd':'&mp=0')});
+    await send('Page.navigate',{url:origin+path+query+'&q=low&radio=0&vehicle=car&title=1&weather=clear'+(invitation?'&room=abcd':'&mp=0')});
     await until(`document.documentElement.dataset.mmmReady==='true' && !!window.mmm?.vehicle && !!document.getElementById('titleStart')`);
     assert.equal(await read('__geoAsks'),0,'never request on load');
     if(name==='invitation-off-cross'){

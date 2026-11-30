@@ -187,7 +187,7 @@ if (process.env.START === '1') {
     try {
       await c.send('Runtime.enable'); await c.send('Page.enable'); await c.send('Network.enable'); await c.send('Network.setCacheDisabled', { cacheDisabled: true });
       const began = Date.now(); let carAt = null, settledAt = null;
-      await c.send('Page.navigate', { url: `${origin}/?q=low&touch=1${extra}` });
+      await c.send('Page.navigate', { url: `${origin}/?q=low&touch=1&weather=clear${extra}` });
       for (let i = 0; i < 3000 && settledAt === null; i++) {
         await sleep(50);
         if (carAt === null && await read('!!window.mmm?.vehicle')) carAt = Date.now() - began;
@@ -238,7 +238,7 @@ if (process.env.SLOW === '1') {
       await c.send('Runtime.enable'); await c.send('Page.enable'); await c.send('Network.enable'); await c.send('Network.setCacheDisabled', { cacheDisabled: true });
       await c.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: kbps * 125, uploadThroughput: kbps * 125 });
       began = Date.now(); let carAt = null;
-      await c.send('Page.navigate', { url: `${origin}/?q=low&touch=1` });
+      await c.send('Page.navigate', { url: `${origin}/?q=low&touch=1&weather=clear` });
       for (let i = 0; i < 2400 && carAt === null; i++) { await sleep(250); if (await read('!!window.mmm?.vehicle')) carAt = Date.now() - began; }
       assert.ok(carAt !== null, `${label}: no car after ten minutes`);
       const body = await read(`mmm.vehicle.car.root.name === 'car_root' ? 'blender' : 'code'`);
