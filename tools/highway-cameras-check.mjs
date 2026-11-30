@@ -464,6 +464,23 @@ function verifyAll(mod) {
   assert.equal(dryAt1120Damaged.source, 'weather');
   assert.equal(dryAt1120Damaged.baseCondition, 'dry');
 
+  // Round 6 regression: setting col 209 rows 8-14 to mid-gray RGB(111,111,111) lets both '3' and '8' fit with 0 hard contradictions;
+  // unique zero-contradiction check MUST reject the ambiguous slot so 47-min-old 10:33 AST never passes as 42-min-old 10:38 AST.
+  const grayStripeThree = new Uint8ClampedArray(ten33Snow);
+  for (let y = 8; y <= 14; y++) {
+    const i = (y * 320 + 209) * 4;
+    grayStripeThree[i] = 111; grayStripeThree[i + 1] = 111; grayStripeThree[i + 2] = 111;
+  }
+  assert.equal(mod.extractCameraCaptureTime(grayStripeThree, 320, 265), null, 'mid-gray stripe (col 209 rows 8-14 = 111) must be rejected when multiple digits fit high-contrast pixels');
+  const grayStripeRes = mod.classifyMabouCameraPixels(grayStripeThree, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
+  const dryAt1120GrayStripe = mod.resolveRoadCondition(
+    mod.weatherInputFromFallback('clear', 'steady', false, 11),
+    grayStripeRes.roadInput,
+    Date.UTC(2026, 1, 28, 15, 20, 0),
+  );
+  assert.equal(dryAt1120GrayStripe.source, 'weather');
+  assert.equal(dryAt1120GrayStripe.baseCondition, 'dry');
+
   // Round 5 regression B: erasing cols 208-209 rows 8-12 on '2026-02-28 10:08 AST' must return null, NEVER misread as '10:03 AST'.
   const ten08Snow = synthMabouFrame(mod.HEADER_GLYPHS, {
     skyColor: [170, 185, 205], hillColor: [90, 96, 108], roadColor: [176, 184, 198], vergeColor: [200, 208, 222],
@@ -810,7 +827,8 @@ if (process.argv.includes('--mutations')) {
     ['late-still-covers-iframe', { 'highway-cameras-panel.ts': panelSource.replace('if (b.iframe) {\n        b.stillImg.hidden = true;\n        b.stillFallback.hidden = true;\n      } else {', 'if (false) {') }],
     ['late-idle-probe-restores-after-offline', { 'highway-cameras-panel.ts': panelSource.replace('if (probeGen !== classificationGen || loadedOnce || isOffline()) return;', '') }],
     ['hidden-still-covers-iframe', { 'highway-cameras-panel.ts': panelSource.replace('#highwayCams .hcMedia img[hidden],#highwayCams .hcMedia iframe[hidden],', '') }],
-    ['contradiction-check-disabled', { 'highway-camera-classifier.ts': clfSource.replace('bestContradictions > 0 ||', 'false ||') }],
+    ['contradiction-check-disabled', { 'highway-camera-classifier.ts': clfSource.replace('bestContradictions > 0 ||\n        zeroContradictionCount !== 1 ||', 'false ||') }],
+    ['multi-fit-glyph-accepted', { 'highway-camera-classifier.ts': clfSource.replace('zeroContradictionCount !== 1 ||', 'false ||') }],
   ];
   for (const [name, overrides] of mutants) {
     for (const [file, text] of Object.entries(overrides)) {

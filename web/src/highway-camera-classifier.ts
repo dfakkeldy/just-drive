@@ -248,6 +248,7 @@ export function extractCameraCaptureTime(
         }
       }
       let bestIoU = -1, secondIoU = -1, bestErr = Infinity, bestCh = '', bestRecall = 0, bestContradictions = 1;
+      let zeroContradictionCount = 0;
       for (const ch of cands) {
         const rows = HEADER_GLYPHS[ch];
         let diff = 0, tp = 0, union = 0, expectedBits = 0, contradictions = 0;
@@ -269,6 +270,7 @@ export function extractCameraCaptureTime(
             }
           }
         }
+        if (contradictions === 0) zeroContradictionCount++;
         const iou = union > 0 ? tp / union : 0;
         const err = diff / patchPixels;
         const recall = expectedBits > 0 ? tp / expectedBits : 0;
@@ -285,6 +287,7 @@ export function extractCameraCaptureTime(
       }
       if (
         bestContradictions > 0 ||
+        zeroContradictionCount !== 1 ||
         ink < HEADER_MIN_GLYPH_INK ||
         bestIoU < HEADER_MIN_GLYPH_IOU ||
         bestRecall < HEADER_MIN_GLYPH_RECALL ||
