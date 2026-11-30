@@ -146,7 +146,7 @@ def _atomic_write(target: Path, data: bytes):
 
 _HEX64 = re.compile(r'^[0-9a-f]{64}$')
 _HEIGHT_TILE = re.compile(r'^\d+/-?\d+_-?\d+\.png$')
-_FOUNDATION_MANIFEST_KEYS = frozenset({'buildings', 'height', 'levels'})
+_FOUNDATION_MANIFEST_KEYS = frozenset({'buildings', 'height', 'levels', 'origin', 'size'})
 _RESERVED_PACK_FILES = frozenset({'manifest.json', 'manifest-patch.json'})
 _BUILDING_AUDIT = None
 
@@ -154,6 +154,17 @@ _BUILDING_AUDIT = None
 def _is_height_tile(rel: str, pack: str) -> bool:
     prefix = f'{pack}/'
     return rel.startswith(prefix) and bool(_HEIGHT_TILE.fullmatch(rel[len(prefix):]))
+
+
+def _assert_no_pack_symlink(pack_dir: Path, rel: str):
+    """Refuse symlinks at pack_dir or any component of rel inside pack_dir."""
+    if pack_dir.is_symlink():
+        raise ValueError(f'Refusing symlink in pack: {pack_dir}')
+    cur = pack_dir
+    for part in PurePosixPath(rel).parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f'Refusing symlink in pack: {cur}')
 
 
 def receipt_affects_foundations(receipt: dict) -> bool:
@@ -193,6 +204,7 @@ def verify_pack_foundations(pack_dir: Path, *, area: str | None = None,
             return True
         if rel in rm:
             return False
+        _assert_no_pack_symlink(pack_dir, rel)
         return (pack_dir / rel).is_file()
 
     def read_bytes(rel: str) -> bytes:
@@ -200,9 +212,14 @@ def verify_pack_foundations(pack_dir: Path, *, area: str | None = None,
             return ov[rel]
         if rel in rm:
             raise FileNotFoundError(rel)
+        _assert_no_pack_symlink(pack_dir, rel)
         return (pack_dir / rel).read_bytes()
 
     if not has_file('buildings.json'):
+        if 'buildings.json' in rm and has_file('manifest.json'):
+            manifest = json.loads(read_bytes('manifest.json'))
+            if manifest.get('buildings'):
+                raise ValueError(f'{area or AREA_ID}: after manifest declares buildings but buildings.json is missing')
         return
     _load_building_audit().audit_pack(
         pack_dir,
@@ -215,13 +232,18 @@ def verify_pack_foundations(pack_dir: Path, *, area: str | None = None,
 
 def verify_after_foundations(baked: Path, delta: Path, receipt: dict, *,
                              delta_bytes: dict[str, bytes] | None = None):
-    """Verify after-state foundations against the after-state mesh without modifying baked."""
+    """Verify after-state foundations against the after-state mesh without modifying baked.
+
+    A mesh-only delta whose companion stays byte-identical still verifies the existing live
+    building-foundations.json against the overlaid after-state mesh.
+    """
     if not receipt_affects_foundations(receipt):
         return
     if delta_bytes is None:
         delta_bytes = verify_delta(delta, receipt)
     pack = receipt['pack']
     pack_dir = baked / pack
+    _assert_no_pack_symlink(pack_dir, 'manifest.json')
     manifest_path = pack_dir / 'manifest.json'
     if not manifest_path.is_file():
         raise ValueError(f'Missing live manifest: {manifest_path}')
@@ -324,10 +346,13 @@ def validate_receipt(receipt: dict):
 
     by_file = {e['file']: e for e in files}
     b_entry = by_file.get(f'{pack}/buildings.json')
-    if b_entry is not None and b_entry['sha256'] is not None:
-        f_entry = by_file.get(f'{pack}/building-foundations.json')
-        if f_entry is None or f_entry['sha256'] is None:
-            raise ValueError(f'Receipt changes {pack}/buildings.json without {pack}/building-foundations.json')
+    if b_entry is not None:
+        if b_entry['sha256'] is not None:
+            f_entry = by_file.get(f'{pack}/building-foundations.json')
+            if f_entry is None or f_entry['sha256'] is None:
+                raise ValueError(f'Receipt changes {pack}/buildings.json without {pack}/building-foundations.json')
+        elif receipt['afterManifest'].get('buildings'):
+            raise ValueError(f'Receipt removes {pack}/buildings.json while afterManifest still declares buildings')
 
     counts = receipt.get('counts')
     expected_counts = dict(
@@ -402,6 +427,8 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     before_manifest = {k: bm[k] for k in owned_manifest_keys if k in bm}
     after_manifest = {k: am[k] for k in owned_manifest_keys if k in am}
 
+    if 'buildings.json' in before_files and 'buildings.json' not in after_files and am.get('buildings'):
+        raise ValueError(f'{AREA_ID}: after manifest declares buildings but buildings.json is missing')
     if 'buildings.json' in after_files:
         mesh_or_buildings_changed = any(
             before_manifest.get(k) != after_manifest.get(k) for k in _FOUNDATION_MANIFEST_KEYS
@@ -533,7 +560,7 @@ def _manifest_state(manifest: dict, receipt: dict) -> tuple[str, list[str]]:
             states.add('unknown')
             details.append(f'manifest.json[{k}]: unknown value')
     if not states:
-        return 'before', []
+        return 'both', []
     if states == {'before'}:
         return 'before', []
     if states == {'after'}:
@@ -604,7 +631,7 @@ def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] 
     details = list(m_details)
     if m_state == 'mixed':
         seen.add('mixed')
-    else:
+    elif m_state != 'both':
         seen.add(m_state)
 
     for entry in effective['files']:
@@ -634,6 +661,8 @@ def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] 
             seen.add('unknown')
             details.append(f'{rel}: unknown sha256 {digest}')
 
+    if not seen:
+        return 'before', []
     if seen == {'before'}:
         return 'before', []
     if seen == {'after'}:
@@ -742,7 +771,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
 
     verify_after_foundations(baked, delta, receipt, delta_bytes=delta_bytes)
 
-    if m_state == 'after' and all(v == 'after' for v in live_states.values()):
+    if m_state in ('after', 'both') and all(v == 'after' for v in live_states.values()) and (m_state == 'after' or live_states):
         print(f'already installed ({len(receipt["files"])} files match after receipt) in {baked}')
         return 'already-installed'
 
@@ -764,7 +793,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
                 if target.exists():
                     target.unlink()
 
-    if m_state != 'after':
+    if m_state not in ('after', 'both'):
         live_m = json.loads(manifest_path.read_bytes())
         for k in receipt['manifestKeys']:
             if k in receipt['afterManifest']:
@@ -835,12 +864,12 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
                 raise ValueError(f'Missing or mismatched backup for {rel}: {backup}')
             backup_bytes[rel] = raw
 
-    if m_state == 'before' and all(v == 'before' for v in live_states.values()):
+    if m_state in ('before', 'both') and all(v == 'before' for v in live_states.values()):
         print(f'already at before state in {baked}')
         return 'already-before'
 
     # Restore manifest keys first so readers never see missing tiles listed in manifest.json.
-    if m_state != 'before':
+    if m_state not in ('before', 'both'):
         live_m = json.loads(manifest_path.read_bytes())
         for k in receipt['manifestKeys']:
             if k in receipt['beforeManifest']:

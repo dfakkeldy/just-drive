@@ -134,6 +134,85 @@ with TemporaryDirectory(prefix='blackstone-junction-check-') as tmp:
     write_height_tile(mesh_only_after / 'terrain/7/0_0.png', 12.0)
     refused('foundation data is missing or differs', patch.make, before, mesh_only_after, work / 'delta-mesh-only', verify=False)
 
+    # Positive mesh-only delta with unchanged manifest: make, verify, install, repeat install, rollback, repeat rollback.
+    write_valid_foundations(mesh_only_after / 'terrain', work)
+    mesh_only_delta = work / 'delta-mesh-only-ok'
+    mesh_only_report = patch.make(before, mesh_only_after, mesh_only_delta, verify=False)
+    mesh_only_rec = work / 'mesh-only-hashes.json'
+    mesh_only_rec.write_text(json.dumps(mesh_only_report, indent=2) + '\n')
+    patch.verify_delta(mesh_only_delta, mesh_only_report)
+    patch.verify_after_foundations(before, mesh_only_delta, mesh_only_report)
+    assert patch.install(mesh_only_delta, before, receipt_path=mesh_only_rec) == 'installed'
+    assert patch.land_state(before, mesh_only_report)[0] == 'after'
+    patch.verify_pack_foundations(before / 'terrain', area='mabou')
+    assert patch.install(mesh_only_delta, before, receipt_path=mesh_only_rec) == 'already-installed'
+    assert patch.rollback(mesh_only_delta, before, receipt_path=mesh_only_rec) == 'rolled-back'
+    assert patch.land_state(before, mesh_only_report)[0] == 'before'
+    assert patch.rollback(mesh_only_delta, before, receipt_path=mesh_only_rec) == 'already-before'
+
+    # Removing buildings.json while manifest still declares buildings is refused by make, validate_receipt, and overlay audit.
+    drop_b_after = work / 'after-drop-buildings'
+    shutil.copytree(before, drop_b_after)
+    (drop_b_after / 'terrain/buildings.json').unlink()
+    (drop_b_after / 'terrain/building-foundations.json').unlink()
+    refused('buildings.json is missing', patch.make, before, drop_b_after, work / 'delta-drop-b', verify=False)
+    b_before_sha = hashlib.sha256((before / 'terrain/buildings.json').read_bytes()).hexdigest()
+    f_before_sha = hashlib.sha256((before / 'terrain/building-foundations.json').read_bytes()).hexdigest()
+    drop_b_receipt = dict(
+        mesh_only_report,
+        files=[
+            {'file': 'terrain/buildings.json', 'before': b_before_sha, 'sha256': None, 'bytes': 0},
+            {'file': 'terrain/building-foundations.json', 'before': f_before_sha, 'sha256': None, 'bytes': 0},
+        ],
+        counts={'replaced': 0, 'added': 0, 'removed': 2, 'totalFiles': 2, 'totalBytes': 0},
+    )
+    refused('afterManifest still declares buildings', patch.validate_receipt, drop_b_receipt)
+    drop_b_unowned = dict(
+        drop_b_receipt,
+        manifestKeys=['height'],
+        beforeManifest={'height': mesh_only_report['beforeManifest']['height']},
+        afterManifest={'height': mesh_only_report['afterManifest']['height']},
+    )
+    drop_b_delta = work / 'delta-drop-b-manual'
+    (drop_b_delta / 'terrain').mkdir(parents=True)
+    (drop_b_delta / 'terrain/manifest-patch.json').write_text(json.dumps(drop_b_unowned['afterManifest']))
+    (drop_b_delta / 'hashes.json').write_text(json.dumps(drop_b_unowned))
+    refused('buildings.json is missing', patch.verify_after_foundations, before, drop_b_delta, drop_b_unowned)
+
+    # Overlay audit refuses symlinked unchanged files inside the pack.
+    sym_before = work / 'before-symlink'
+    shutil.copytree(before, sym_before)
+    outside_tile = work / 'outside.png'
+    shutil.copyfile(sym_before / 'terrain/7/0_0.png', outside_tile)
+    (sym_before / 'terrain/7/0_0.png').unlink()
+    (sym_before / 'terrain/7/0_0.png').symlink_to(outside_tile)
+    sym_after = work / 'after-for-sym'
+    shutil.copytree(before, sym_after)
+    (sym_after / 'terrain/buildings.json').write_text(json.dumps({'buildings': [b1, b2]}))
+    write_valid_foundations(sym_after / 'terrain', work)
+    sym_delta = work / 'delta-for-sym'
+    sym_report = patch.make(before, sym_after, sym_delta, verify=False)
+    refused('Refusing symlink in pack', patch.verify_after_foundations, sym_before, sym_delta, sym_report)
+
+    # audit_pack refuses malformed JSON array companions and does not follow .tmp or target symlinks.
+    bad_json_pack = work / 'bad-json-pack/terrain'
+    shutil.copytree(before / 'terrain', bad_json_pack)
+    (bad_json_pack / 'building-foundations.json').write_text('[]\n')
+    refused('JSON object', audit_mod.audit_pack, bad_json_pack, area='mabou', verify=False)
+    refused('JSON object', audit_mod.audit_pack, bad_json_pack, area='mabou', verify=True)
+
+    sentinel = work / 'sentinel.txt'
+    sentinel.write_text('keep')
+    out_target = work / 'safe-out/building-foundations.json'
+    out_target.parent.mkdir(parents=True)
+    out_target.with_suffix('.tmp').symlink_to(sentinel)
+    audit_mod.audit_pack(before / 'terrain', area='mabou', output_dest=out_target)
+    assert sentinel.read_text() == 'keep'
+    assert out_target.is_file()
+    sym_out = work / 'safe-out/sym-foundations.json'
+    sym_out.symlink_to(sentinel)
+    refused('symlink', audit_mod.audit_pack, before / 'terrain', area='mabou', output_dest=sym_out)
+
     # verify_after_foundations() and install() refuse a delta whose foundations disagree with the after mesh,
     # even when the receipt hashes match the stale foundations file.
     bad_delta = work / 'bad-delta'
@@ -165,6 +244,10 @@ if (ROOT / 'data/baked/terrain/manifest.json').is_file():
     state, details = patch.land_state(ROOT / 'data/baked', receipt)
     assert state in ('before', 'after'), details
     patch.verify_pack_foundations(ROOT / 'data/baked/terrain', area='mabou')
+    data_root = (ROOT / 'data').resolve() if (ROOT / 'data').is_symlink() else (ROOT / 'data')
+    staged = data_root / 'work/bakes/blackstone-junction-1453/delta'
+    if state == 'before' and (staged / 'hashes.json').is_file():
+        patch.verify_after_foundations(ROOT / 'data/baked', staged, receipt)
     print(f'PASS Blackstone junction receipt, foundations, and land state {state}')
 else:
     print('PASS Blackstone junction receipt, foundations guards, and synthetic install/rollback')

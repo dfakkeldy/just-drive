@@ -12,8 +12,10 @@ from functools import lru_cache
 import io
 import json
 import math
+import os
 from pathlib import Path
 import struct
+import tempfile
 
 from PIL import Image
 
@@ -92,7 +94,7 @@ def audit_pack(root, *, area=None, output_dest=None, verify=False, read_bytes=No
     companion = root / 'building-foundations.json'
     installed = json.loads(read('building-foundations.json')) if exists('building-foundations.json') else {}
     if not isinstance(installed, dict):
-        installed = {}
+        raise ValueError(f'{area}: foundation data must be a JSON object')
     corrections = {}
     source_bytes = read('buildings.json')
     source_hash = hashlib.sha256(source_bytes).hexdigest()
@@ -144,12 +146,22 @@ def audit_pack(root, *, area=None, output_dest=None, verify=False, read_bytes=No
     if verify and failures:
         raise ValueError(f'{area}: {len(failures)} building(s) exceed foundation threshold')
     if output_dest:
+        if output_dest.is_symlink():
+            raise ValueError(f'Refusing to write through symlink: {output_dest}')
         if output_dest.resolve() == companion.resolve():
             raise ValueError('Output must be separate from the installed land')
         output_dest.parent.mkdir(parents=True, exist_ok=True)
-        temporary = output_dest.with_suffix('.tmp')
-        temporary.write_text(json.dumps(companion_data, separators=(',', ':')) + '\n')
-        temporary.replace(output_dest)
+        payload = (json.dumps(companion_data, separators=(',', ':')) + '\n').encode('utf-8')
+        fd, tmp_name = tempfile.mkstemp(prefix=f'.{output_dest.name}.tmp-', dir=str(output_dest.parent))
+        temporary = Path(tmp_name)
+        try:
+            with os.fdopen(fd, 'wb') as handle:
+                handle.write(payload)
+            os.replace(temporary, output_dest)
+        except Exception:
+            if temporary.exists():
+                temporary.unlink()
+            raise
     return failures, len(buildings)
 
 
