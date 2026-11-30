@@ -19,12 +19,13 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spy,current} from './world-update-fixture.mjs';
+import {sidewalkPlanPath,sidewalkPackedPath} from './cleveland-delta/sidewalks/rev.mjs';
 import {build} from '../web/node_modules/esbuild/lib/main.js';
 const root=fileURLToPath(new URL('../',import.meta.url)),read=p=>readFileSync(resolve(root,p),'utf8'),json=p=>JSON.parse(read(p));
 const mutations=process.argv.includes('--mutations');
 function python(args,input){const r=spawnSync('python3',['tools/sidewalks_oracle.py',...args],{cwd:root,input,encoding:'utf8',maxBuffer:32*1024*1024});assert.equal(r.status,0,r.stdout+'\n'+r.stderr);process.stdout.write(r.stdout);}
 const areas=['mabou','porthood','pointtupper'],raw={};
-for(const area of areas){const path=`data/baked/${area==='mabou'?'terrain':`areas/${area}`}/`;raw[area]={manifest:json(path+'manifest.json'),roads:json(path+'roads.json').roads,props:json(path+'props.json'),buildings:json(path+'buildings.json').buildings,cache:JSON.parse(gunzipSync(Buffer.from(json(`web/src/sidewalks-packed-${area}.json`).payload,'base64')))};}
+for(const area of areas){const path=`data/baked/${area==='mabou'?'terrain':`areas/${area}`}/`;raw[area]={manifest:json(path+'manifest.json'),roads:json(path+'roads.json').roads,props:json(path+'props.json'),buildings:json(path+'buildings.json').buildings,cache:JSON.parse(gunzipSync(Buffer.from(json(sidewalkPackedPath(root,area)).payload,'base64')))};}
 async function module(replacements={},minify=false) {
  const result=await build({stdin:{contents:`export * from './web/src/sidewalks.ts';export * from './web/src/sidewalk-layout.ts';export {readWalkPlan} from './web/src/sidewalks-cache.ts';export {Grass} from './web/src/grass.ts';export {Props} from './web/src/props.ts';export {Terrain} from './web/src/terrain.ts';export * as THREE from 'three';`,resolveDir:root},bundle:true,write:false,minify,format:'esm',platform:'node',logLevel:'silent',alias:{three:resolve(root,'web/node_modules/three/build/three.module.js')},plugins:[{name:'walk-fault',setup(b){for(const [file,contents]of Object.entries(replacements))b.onLoad({filter:new RegExp(file.replaceAll('.','\\.')+'$')},()=>({contents,loader:'ts'}));}}]});
  return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].text).toString('base64'));
@@ -35,7 +36,7 @@ for(const [terrainPending,walkPending,readyExpected]of [[1,5,false],[0,5,false],
  assert.equal(r.context.quiet,terrainPending?0:26,'tile work must not restart the existing quiet timer');assert.equal(r.args['page.ready'][0][0],readyExpected,'ready still waits for completed sidewalk work');
 }
 
-for(const area of areas){const planned=json(`web/src/sidewalks-plan-${area}.json`),packed=raw[area].cache;assert.deepEqual(packed.plans,planned.plans,'published plan equals the independently checked plan');assert.deepEqual(packed.roads,planned.roads);assert.deepEqual(packed.terrain,planned.terrain);}
+for(const area of areas){const planned=json(sidewalkPlanPath(root,area)),packed=raw[area].cache;assert.deepEqual(packed.plans,planned.plans,'published plan equals the independently checked plan');assert.deepEqual(packed.roads,planned.roads);assert.deepEqual(packed.terrain,planned.terrain);}
 
 function terrain(area,shape=false){const manifest=raw[area].manifest,grid=manifest.size/256/128,ox=manifest.origin[0]-manifest.village[0],oz=manifest.village[1]-manifest.origin[1];
  const height=(x,z)=>{if(!shape)return 30;const fx=(x-ox)/grid,fz=(z-oz)/grid,a=Math.floor(fx),b=Math.floor(fz),u=fx-a,v=fz-b;

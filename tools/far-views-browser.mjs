@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {cdp,cdpFetch,sleep} from './cdp.mjs';
 const ptReceipt=JSON.parse(readFileSync(resolve(import.meta.dirname,'guysborough-turbines-delta/hashes.json'),'utf8')).files.find(f=>f.area==='pointtupper');
+const clevelandPath=resolve(import.meta.dirname,'cleveland-delta/hashes.json');
+const clevelandReceipt=existsSync(clevelandPath)?JSON.parse(readFileSync(clevelandPath,'utf8')):null;
+const ptClevelandHash=clevelandReceipt?.files.find(f=>f.file==='areas/pointtupper/tall.json')?.sha256??null;
 const ptLegacyHash=JSON.parse(readFileSync(resolve(import.meta.dirname,'far-views-delta.json'),'utf8')).packs['areas/pointtupper'].files['tall.json'].sha256;
+const sameMid=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===4&&b.length===4&&a.every((v,i)=>Number(v)===Number(b[i]));
 const [out,base]=process.argv.slice(2),port=process.env.CDP_PORT;
 const views=[
  ['marble-sw','porthood',612761.94,5099561.98,73.15,225,0,60,15],
@@ -47,8 +51,14 @@ try{
    if(name==='tupper-night'&&mode==='after'){
     const tallBytes=Buffer.from(await(await fetch(`${base}/areas/pointtupper/tall.json`)).arrayBuffer());
     const tallSha=createHash('sha256').update(tallBytes).digest('hex');
-    const revision=tallSha===ptReceipt.sha256?'after':tallSha===ptReceipt.before?'before':tallSha===ptLegacyHash?'legacy':null;
-    assert.ok(revision,'unexpected pointtupper/tall.json sha256: '+tallSha);
+    const ptManifest=await(await fetch(`${base}/areas/pointtupper/manifest.json`)).json();
+    const ptMid=ptManifest.mid;
+    const isBeforeMid=!clevelandReceipt||sameMid(ptMid,clevelandReceipt.beforeMid);
+    const isAfterMid=!!clevelandReceipt&&sameMid(ptMid,clevelandReceipt.afterMid);
+    const revision=(isBeforeMid&&tallSha===ptReceipt.sha256)||(isAfterMid&&ptClevelandHash&&tallSha===ptClevelandHash)?'after'
+      :isBeforeMid&&tallSha===ptReceipt.before?'before'
+      :isBeforeMid&&tallSha===ptLegacyHash?'legacy':null;
+    assert.ok(revision,`unexpected pointtupper/tall.json sha256 ${tallSha} for manifest.mid ${JSON.stringify(ptMid)}`);
     const lights=await read(`(async()=>{
       window.requestAnimationFrame=()=>0;
       const tallData=await fetch('/areas/pointtupper/tall.json').then(r=>r.json());
