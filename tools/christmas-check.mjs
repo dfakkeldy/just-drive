@@ -60,6 +60,7 @@ import { nightPalette } from '../web/src/night-rules.ts';
 import { DepotSite } from '../web/src/depot-site.ts';
 import { isTestVisit } from '../web/src/visit.ts';
 import { weatherSettings } from '../web/src/weather.ts';
+import { christmasAddress } from '../web/src/christmas/ui.ts';
 
 const root = process.env.MMM_ROOT ?? process.cwd();
 
@@ -209,6 +210,29 @@ const memStore = () => {
   const dec15 = new Date('2026-12-15T16:00:00Z');
   assert.equal(weatherSettings(new URLSearchParams('xmas=auto'), { modern: true, now: dec15 }).date, '2026-12-15', 'xmas=auto keeps live Dec 15 Atlantic date');
   assert.equal(weatherSettings(new URLSearchParams('christmas=auto'), { modern: true, now: dec15 }).date, '2026-12-15', 'christmas=auto keeps live Dec 15 Atlantic date');
+  // Applying Automatic from a house gallery clears ?house= so the visit returns to normal live-clock play
+  const leftGallery = christmasAddress('https://example.test/?xmas=gallery&house=104', 'auto', 'beacon', true);
+  assert.equal(leftGallery.searchParams.has('house'), false, 'leaving gallery clears house param');
+  assert.equal(leftGallery.searchParams.has('xmas'), false, 'leaving gallery clears xmas param');
+  assert.equal(isTestVisit(leftGallery.searchParams), false, 'leaving gallery restores player visit');
+  assert.equal(weatherSettings(leftGallery.searchParams, { modern: true, now: dec15 }).date, '2026-12-15', 'leaving gallery restores live Atlantic date');
+
+  // Blocked localStorage getter (SecurityError) must never abort startup or Settings saves
+  const prevDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() { throw new Error('SecurityError: storage blocked'); },
+  });
+  try {
+    assert.equal(readChristmasSettings(new URLSearchParams(), '2026-10-10', true).active, false, 'throwing localStorage off-season safe');
+    assert.equal(readChristmasSettings(new URLSearchParams(), '2026-12-20', true).active, true, 'throwing localStorage in-season safe');
+    assert.equal(readChristmasSettings(new URLSearchParams(), '2026-12-20', false).active, false, 'throwing localStorage 1884 safe');
+    assert.equal(saveChristmasChoice('on'), false, 'saveChristmasChoice returns false when localStorage getter throws');
+    assert.equal(saveCarTopper('hat'), false, 'saveCarTopper returns false when localStorage getter throws');
+  } finally {
+    if (prevDesc) Object.defineProperty(globalThis, 'localStorage', prevDesc);
+    else delete globalThis.localStorage;
+  }
 
   // Validate any committed JSON files in web/src/christmas/displays/
   const displaysDir = resolve(root, 'web/src/christmas/displays');

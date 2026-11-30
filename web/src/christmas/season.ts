@@ -60,6 +60,12 @@ export interface StorageLike {
   setItem?(key: string, value: string): void;
 }
 
+function resolveStorage(storage?: StorageLike | null): StorageLike | null {
+  if (storage !== undefined) return storage;
+  try { return typeof localStorage !== 'undefined' ? localStorage : null; }
+  catch { return null; }
+}
+
 function safeRead(storage: StorageLike | null | undefined, key: string): string | null {
   if (!storage) return null;
   try { return storage.getItem(key); } catch { return null; }
@@ -72,7 +78,7 @@ export function readChristmasSettings(
   modern = true,
   storage?: StorageLike | null,
 ): ChristmasSettings {
-  const store = storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : storage;
+  const store = resolveStorage(storage);
   const rawXmas = params.get('xmas');
   const rawChristmas = params.get('christmas');
   const gallery = modern && rawXmas?.trim().toLowerCase() === 'gallery';
@@ -94,13 +100,13 @@ export function readChristmasSettings(
 }
 
 export function saveChristmasChoice(choice: ChristmasChoice, storage?: StorageLike | null): boolean {
-  const store = storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : storage;
+  const store = resolveStorage(storage);
   if (!store?.setItem) return false;
   try { store.setItem(CHRISTMAS_STORAGE_KEY, choice); return true; } catch { return false; }
 }
 
 export function saveCarTopper(topper: CarTopper, storage?: StorageLike | null): boolean {
-  const store = storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : storage;
+  const store = resolveStorage(storage);
   if (!store?.setItem) return false;
   try { store.setItem(TOPPER_STORAGE_KEY, topper); return true; } catch { return false; }
 }

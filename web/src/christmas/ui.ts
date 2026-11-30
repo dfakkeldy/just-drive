@@ -27,6 +27,7 @@ export function christmasAddress(href: string, choice: ChristmasChoice, topper?:
   const url = new URL(href);
   url.searchParams.delete('xmas');
   url.searchParams.delete('christmas');
+  url.searchParams.delete('house');
   if (!stored) {
     if (choice === 'on') url.searchParams.set('christmas', '1');
     else if (choice === 'off') url.searchParams.set('christmas', '0');
