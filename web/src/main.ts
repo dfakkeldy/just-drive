@@ -140,6 +140,7 @@ import { Night, NightShading, nightSkyMaterial } from './night';
 import { HarbourLights } from './harbour-lights';
 import { Terrain, placeBoxes, type Manifest } from './terrain';
 import { createTitle } from './title';
+import { mountHighwayCamerasPanel, type HighwayCamerasPanelHandle } from './highway-cameras-panel';
 import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
@@ -2435,7 +2436,11 @@ let firstShiftStart = true;
 // Today's run shows its card, vehicle and weather on the title card.
 const titleDaily = DAILY && dailySquares ? { date: DAILY.date, squares: dailySquares, vehicle: GARAGE.find(g => g.id === DAILY.vehicle)?.name ?? 'Mail car',
   mood: MOODS.find(([m]) => m === DAILY.mood)?.[1] ?? 'Clear' } : undefined;
+let highwayCams: HighwayCamerasPanelHandle | null = null;
+let applyHighwayCameraInput: ((input: CameraRoadInput | null) => void) | null = null;
+let pendingHighwayCameraInput: CameraRoadInput | null | undefined = undefined;
 const title = started ? null : createTitle(touchDevice, () => {
+  highwayCams?.teardownLiveViews();
   hasStarted = true; started = true; pause.resetClock(); radio?.start();
   if (firstShiftStart) {
     firstShiftStart = false;
@@ -2447,6 +2452,29 @@ if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasS
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
 startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, mid: manifest.mid, readAreaBoxes: () => readServedAreaBoxes(AREA.id, manifest.mid), multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
 quarryFeature?.quarryCard();
+let getParentPreviewWeatherParams: (() => URLSearchParams) | null = null;
+const titleCardEl = title && ERA.modern ? document.getElementById('titleCard') : null;
+if (titleCardEl) {
+  highwayCams = mountHighwayCamerasPanel({
+    card: titleCardEl,
+    areaId: AREA.id,
+    site: SITE,
+    autoClassify: plainVisit && AREA.id === 'mabou' && !params.has('title'),
+    getPreviewWeatherParams: () => getParentPreviewWeatherParams?.() ?? new URLSearchParams({
+      playerDate: weather.date,
+      playerTime: weatherClock(weather),
+      weather: weather.mood,
+      rain: weather.rain,
+      season: weather.season,
+    }),
+    onRoadCondition: AREA.id === 'mabou' ? input => {
+      pendingHighwayCameraInput = input;
+      applyHighwayCameraInput?.(input);
+      if (typeof CustomEvent === 'function') dispatchEvent(new CustomEvent('mmm:camera-road', { detail: input }));
+    } : undefined,
+  });
+}
+if (import.meta.env.DEV) expose({ highwayCams }, false);
 // Cemeteries stay drawn in the 3D scene and quiet for scoring, not in the Places list.
 const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)
   : quarryStuntPark ? quarryFeature?.quarryCoursePlaces() ?? [] : [];
@@ -3106,6 +3134,20 @@ if (dynamicWeather) {
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
   };
+  getParentPreviewWeatherParams = () => {
+    if (cameraRoadInput && activeRoadForecast.source === 'weather+camera' && !isCameraInputFresh(cameraRoadInput)) {
+      refreshDynamicWeather(true);
+    }
+    return new URLSearchParams({
+      playerDate: weather.date,
+      playerTime: weatherClock(weather),
+      weather: activeRoadForecast.mood,
+      rain: activeRoadForecast.rain,
+      season: activeRoadForecast.winterCover >= 0.5 ? 'winter' : 'off',
+    });
+  };
+  applyHighwayCameraInput = input => liveWeatherController.setCameraInput(input);
+  if (pendingHighwayCameraInput !== undefined) liveWeatherController.setCameraInput(pendingHighwayCameraInput);
   if (import.meta.env.DEV) expose({ liveWeather: liveWeatherController }, false);
 }
 

@@ -2992,6 +2992,92 @@
       "trim": "#f2f1ec",
       "door": "#e8e8e4"
     },
+    "752": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627351.05,
+        5052832.72
+      ],
+      "wall": "#e2e3de",
+      "roof": "#54585c",
+      "trim": "#f0f0ea",
+      "shutters": false
+    },
+    "673": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627794.32,
+        5052312.65
+      ],
+      "wall": "#586e46",
+      "roof": "#42464a",
+      "trim": "#f0f0ea"
+    },
+    "1159": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628118.94,
+        5052161.82
+      ],
+      "wall": "#dcd7a4",
+      "roof": "#44484c",
+      "trim": "#f0f0ea",
+      "roofShape": "gable"
+    },
+    "1310": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627612.23,
+        5053022.11
+      ],
+      "wall": "#b8ad96",
+      "roof": "#4a4e52",
+      "trim": "#ecebe4",
+      "shutters": false
+    },
+    "1312": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627596.94,
+        5053043.64
+      ],
+      "wall": "#e8e6de",
+      "roof": "#4a4e52",
+      "trim": "#f2f2ec",
+      "chimney": false,
+      "shutters": false
+    },
+    "1313": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627580.78,
+        5053067.28
+      ],
+      "wall": "#e0e2de",
+      "roof": "#464a4f",
+      "trim": "#f0f0ec",
+      "roofShape": "gable",
+      "door": "#4c5054"
+    },
+    "2528": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627699.48,
+        5053017.02
+      ],
+      "wall": "#b4b8bc",
+      "roof": "#52565c",
+      "trim": "#f0f0ec",
+      "roofShape": "gable",
+      "door": "#ecebe4"
+    },
     "21": {
       "group": "highway-105-sb",
       "road": "Highway 105 SB",
