@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {cdp,cdpFetch,sleep} from './cdp.mjs';
 const ptReceipt=JSON.parse(readFileSync(resolve(import.meta.dirname,'guysborough-turbines-delta/hashes.json'),'utf8')).files.find(f=>f.area==='pointtupper');
+const clevelandPath=resolve(import.meta.dirname,'cleveland-delta/hashes.json');
+const ptClevelandHash=existsSync(clevelandPath)?JSON.parse(readFileSync(clevelandPath,'utf8')).files.find(f=>f.file==='areas/pointtupper/tall.json')?.sha256:null;
 const ptLegacyHash=JSON.parse(readFileSync(resolve(import.meta.dirname,'far-views-delta.json'),'utf8')).packs['areas/pointtupper'].files['tall.json'].sha256;
 const [out,base]=process.argv.slice(2),port=process.env.CDP_PORT;
 const views=[
@@ -47,7 +49,7 @@ try{
    if(name==='tupper-night'&&mode==='after'){
     const tallBytes=Buffer.from(await(await fetch(`${base}/areas/pointtupper/tall.json`)).arrayBuffer());
     const tallSha=createHash('sha256').update(tallBytes).digest('hex');
-    const revision=tallSha===ptReceipt.sha256?'after':tallSha===ptReceipt.before?'before':tallSha===ptLegacyHash?'legacy':null;
+    const revision=(tallSha===ptReceipt.sha256||(ptClevelandHash&&tallSha===ptClevelandHash))?'after':tallSha===ptReceipt.before?'before':tallSha===ptLegacyHash?'legacy':null;
     assert.ok(revision,'unexpected pointtupper/tall.json sha256: '+tallSha);
     const lights=await read(`(async()=>{
       window.requestAnimationFrame=()=>0;

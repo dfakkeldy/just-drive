@@ -23,6 +23,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+CLEVELAND_RECEIPT = ROOT/'tools/cleveland-delta/hashes.json'
 # Which state the baked land must hold. Set to 'after' so an all-before land fails once the width+paint
 # delta is installed on the MacBook (a rebake dropped the correction, or a host holds an older copy).
 EXPECT = 'after'
@@ -43,8 +44,27 @@ def sha(path):
         return None
 
 
-def state(hashes, files):
+def _rewind_later(hashes, files, later_receipt=None):
+    """If a committed later delta (such as cleveland-delta) chains cleanly from our after-hash, map back to it."""
+    if later_receipt is None:
+        return hashes
+    pack = later_receipt.get('pack')
+    if not pack:
+        return hashes
+    prefix = pack + '/'
+    by_rel = {e['file'][len(prefix):]: e for e in later_receipt.get('files', []) if e['file'].startswith(prefix)}
+    rewound = dict(hashes)
+    for f in files:
+        rel = f['file']
+        entry = by_rel.get(rel)
+        if entry and rewound.get(rel) == entry.get('sha256') and entry.get('before') == f['sha256']:
+            rewound[rel] = f['sha256']
+    return rewound
+
+
+def state(hashes, files, later_receipt=None):
     """'before', 'after', or 'mixed: <reasons>' for one delta. `hashes` maps each listed file to its hash now."""
+    hashes = _rewind_later(hashes, files, later_receipt)
     seen = {}
     for f in files:
         h = hashes.get(f['file'])
@@ -139,7 +159,8 @@ def main():
         prior = json.loads(delta['prior'].read_text()) if delta.get('prior') else None
         sound(report, prior)
         caught += mutants(report)
-        now = state({f['file']: sha(delta['land']/f['file']) for f in report['files']}, report['files'])
+        later = json.loads(CLEVELAND_RECEIPT.read_text()) if CLEVELAND_RECEIPT.is_file() else None
+        now = state({f['file']: sha(delta['land']/f['file']) for f in report['files']}, report['files'], later)
         problem = verdict(now, EXPECT)
         assert not problem, f'{delta["name"]}: {problem}'
         if now == 'before':

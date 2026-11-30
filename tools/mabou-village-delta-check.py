@@ -342,6 +342,8 @@ def land(baked):
     if wharf: later.append(wharf)
     if patch.paved_patch.TROY_WESTBAY.is_file():
         later.append(json.loads(patch.paved_patch.TROY_WESTBAY.read_text()))
+    if patch.paved_patch.CLEVELAND.is_file():
+        later.append(json.loads(patch.paved_patch.CLEVELAND.read_text()))
     if patch.paved_patch.BLACKSTONE.is_file():
         later.append(json.loads(patch.paved_patch.BLACKSTONE.read_text()))
     mode = patch.state(baked, report, later)

@@ -113,9 +113,12 @@ def check_install_and_refusals():
             live_dir = baked / pack
             live_dir.mkdir(parents=True, exist_ok=True)
             (live_dir / 'tall.json').write_bytes(b0)
-            (live_dir / 'manifest.json').write_bytes(patch.compact_json({
+            manifest_obj = {
                 'crs': 'EPSG:2961', 'tall': before_tall, 'farLand': {'file': 'far-land.json'}, 'keepKey': {'v': 7},
-            }))
+            }
+            if area_id == 'pointtupper':
+                manifest_obj['mid'] = [620172, 5045988, 632460, 5058276]
+            (live_dir / 'manifest.json').write_bytes(patch.compact_json(manifest_obj))
             delta_dir = delta / pack
             delta_dir.mkdir(parents=True, exist_ok=True)
             (delta_dir / 'tall.json').write_bytes(b1)
@@ -356,6 +359,43 @@ def check_install_and_refusals():
             finally:
                 patch.TROY_RECEIPT = orig_troy
             assert len(troy_tall_entry['sha256']) == 64
+
+        # Point Tupper tall.json digest must stay strictly bound to manifest.mid (Cleveland beforeMid vs afterMid).
+        if patch.CLEVELAND_RECEIPT.is_file():
+            clev = json.loads(patch.CLEVELAND_RECEIPT.read_text())
+            clev_tall_entry = next(f for f in clev['files'] if f['file'] == 'areas/pointtupper/tall.json')
+            pt_dir = tmp / 'pt-bind/areas/pointtupper'
+            pt_dir.mkdir(parents=True, exist_ok=True)
+            b_tall = b'{"version":2,"mid":"pt-before"}\n'
+            a_tall = b'{"version":2,"mid":"pt-after"}\n'
+            c_tall = b'{"version":2,"mid":"pt-clev"}\n'
+            fake_clev = tmp / 'fake-clev.json'
+            fake_clev.write_text(json.dumps({
+                'beforeMid': clev['beforeMid'],
+                'afterMid': clev['afterMid'],
+                'files': [{'file': 'areas/pointtupper/tall.json', 'sha256': patch.sha(c_tall)}],
+            }))
+            pt_receipt = {'files': [{
+                'pack': 'areas/pointtupper', 'file': 'areas/pointtupper/tall.json',
+                'before': patch.sha(b_tall), 'sha256': patch.sha(a_tall),
+                'beforeManifestTall': {'file': 'tall.json', 'turbines': 40, 'far': 128, 'towers': 15, 'lines': 32},
+                'afterManifestTall': {'file': 'tall.json', 'turbines': 41, 'far': 128, 'towers': 15, 'lines': 32},
+            }]}
+            orig_clev = patch.CLEVELAND_RECEIPT
+            patch.CLEVELAND_RECEIPT = fake_clev
+            try:
+                (pt_dir / 'tall.json').write_bytes(a_tall)
+                (pt_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': clev['beforeMid'], 'tall': pt_receipt['files'][0]['afterManifestTall']}))
+                assert patch.land_state(tmp / 'pt-bind', pt_receipt) == ('after', [])
+                (pt_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': clev['afterMid'], 'tall': pt_receipt['files'][0]['afterManifestTall']}))
+                assert patch.land_state(tmp / 'pt-bind', pt_receipt)[0] == 'mixed'
+                (pt_dir / 'tall.json').write_bytes(c_tall)
+                assert patch.land_state(tmp / 'pt-bind', pt_receipt) == ('after', [])
+                (pt_dir / 'manifest.json').write_bytes(patch.compact_json({'mid': clev['beforeMid'], 'tall': pt_receipt['files'][0]['afterManifestTall']}))
+                assert patch.land_state(tmp / 'pt-bind', pt_receipt)[0] == 'mixed'
+            finally:
+                patch.CLEVELAND_RECEIPT = orig_clev
+            assert len(clev_tall_entry['sha256']) == 64
         print('PASS synthetic install/rollback lifecycle, interrupted-write recovery, case-alias guard, mid-binding, and all refusals')
 
 

@@ -337,6 +337,7 @@ NOV18=ROOT/'tools/mabou-dashcam-18nov/hashes.json'
 NOV19=ROOT/'tools/mabou-wharf/roads.json'
 COMM1347=ROOT/'tools/community-mailboxes/hashes.json'
 WIDTH1406=ROOT/'tools/industrial-surface/width-hashes.json'
+CLEVELAND_DELTA=ROOT/'tools/cleveland-delta/hashes.json'
 FAR_VIEWS_DELTA=ROOT/'tools/far-views-delta.json'
 GUYSBOROUGH_DELTA=ROOT/'tools/guysborough-turbines-delta/hashes.json'
 CHECK_SOURCE=ROOT/'tools/sidewalks-check-source.json'
@@ -379,6 +380,13 @@ def nov18_stands_for(file,digest,cached,root=ROOT,report=None,check_source=None,
     if guysborough_delta is None and report is None and GUYSBOROUGH_DELTA.exists():
         guysborough_delta = json.loads(GUYSBOROUGH_DELTA.read_text())
     matches = lambda h: h == cached or source_matches(check_source, file, h, cached)
+    cleveland = json.loads(CLEVELAND_DELTA.read_text()) if report is None and CLEVELAND_DELTA.exists() else None
+    if cleveland and file.startswith('data/baked/areas/pointtupper/') and not file.endswith('/manifest.json'):
+        before_cleveland = previous_digest(cleveland, file.removeprefix('data/baked/'), digest)
+        if before_cleveland is not None:
+            digest = before_cleveland
+            if matches(digest):
+                return True
     if report is None and file == 'data/baked/areas/pointtupper/roads.json' and WIDTH1406.exists():
         # Road 107 lies outside Port Hawkesbury's sidewalk runs; widening it leaves all Point Tupper sidewalk bytes identical.
         before_width = previous_digest(json.loads(WIDTH1406.read_text()), 'roads.json', digest)
@@ -391,6 +399,20 @@ def nov18_stands_for(file,digest,cached,root=ROOT,report=None,check_source=None,
             return True
         orig_manifest = json.loads(raw)
         manifest_candidates = [orig_manifest]
+        if cleveland and file == 'data/baked/areas/pointtupper/manifest.json':
+            after_m, before_m = cleveland.get('afterManifest', {}), cleveland.get('beforeManifest', {})
+            keys = cleveland.get('manifestKeys', ())
+            if keys and all((k in orig_manifest) == (k in after_m) and (k not in after_m or orig_manifest[k] == after_m[k]) for k in keys):
+                rewound_c = dict(orig_manifest)
+                for k in keys:
+                    if k in before_m:
+                        rewound_c[k] = before_m[k]
+                    else:
+                        rewound_c.pop(k, None)
+                rewound_c_bytes = (json.dumps(rewound_c,separators=(',',':'),allow_nan=False)+'\n').encode()
+                if matches(hashlib.sha256(rewound_c_bytes).hexdigest()) or matches(manifest_digest(rewound_c_bytes)):
+                    return True
+                manifest_candidates.append(rewound_c)
         pack = file.removeprefix('data/baked/').removesuffix('/manifest.json')
         prior_manifests = []
         if far_delta is not None:
@@ -402,11 +424,12 @@ def nov18_stands_for(file,digest,cached,root=ROOT,report=None,check_source=None,
                 if entry.get('pack') == pack and 'beforeManifestTall' in entry:
                     prior_manifests.append({'tall': entry['beforeManifestTall']})
         for base_manifest in prior_manifests:
-            restored = _restore_unread_manifest_keys(orig_manifest, base_manifest)
-            restored_bytes = (json.dumps(restored,separators=(',',':'),allow_nan=False)+'\n').encode()
-            if matches(hashlib.sha256(restored_bytes).hexdigest()):
-                return True
-            manifest_candidates.append(restored)
+            for cand in list(manifest_candidates):
+                restored = _restore_unread_manifest_keys(cand, base_manifest)
+                restored_bytes = (json.dumps(restored,separators=(',',':'),allow_nan=False)+'\n').encode()
+                if matches(hashlib.sha256(restored_bytes).hexdigest()) or matches(manifest_digest(restored_bytes)):
+                    return True
+                manifest_candidates.append(restored)
     reports = [report] if report else [json.loads(p.read_text()) for p in (NOV19, COMM1347, NOV18) if p.exists()]
     for current in reports:
         before = previous_digest(current, file.removeprefix('data/baked/'), digest, cached=cached) if file.startswith('data/baked/') else None

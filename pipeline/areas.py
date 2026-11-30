@@ -276,8 +276,9 @@ PORTHOOD = Area(
 
 POINTTUPPER = Area(
     observed_styles='pipeline/observed_styles_pointtupper.json',
-    id='pointtupper', name='Point Tupper and Port Hawkesbury', origin=(591500, 5103332), mid_tiles=(14, 22, 20, 28),
-    anchor=(627529, 5051762), fetch_box=(-61.468104, 45.54932, -61.291694, 45.673129),
+    id='pointtupper', name='Point Tupper and Port Hawkesbury', origin=(591500, 5103332), mid_tiles=(14, 21, 24, 28),
+    anchor=(627529, 5051762), fetch_box=(-61.468104, 45.5486, -61.187, 45.691),
+    fine_tile_limit=1800,
     highways=(4, 19, 104, 105, 344), anchor_highway=4, exclude_utility_trees=True,
     # Town of Port Hawkesbury legal municipal limits: no roadside mailboxes; residents pick up mail at the post office.
     no_mailbox_polygons=('web/src/port-hawkesbury-boundary.json',),

@@ -33,7 +33,7 @@ export const AREA_BOXES: readonly { id: string; box: readonly [number, number, n
   { id: 'mabou', box: [616076, 5095140, 632460, 5111524] },
   { id: 'judique', box: [614028, 5070564, 632460, 5086948] },
   { id: 'porthood', box: [607884, 5086948, 620172, 5103332] },
-  { id: 'pointtupper', box: [620172, 5045988, 632460, 5058276] },
+  { id: 'pointtupper', box: [620172, 5045988, 640652, 5060324] },
   { id: 'westbay', box: [628364, 5058276, 654988, 5078756] },
   { id: 'cansocauseway', box: [616076, 5054180, 628364, 5072612] },
 ];
