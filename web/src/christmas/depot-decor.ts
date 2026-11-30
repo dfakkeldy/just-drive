@@ -20,14 +20,25 @@ export function depotLocalToWorld(
   return { x: e - village[0], y: baseY + ly, z: village[1] - n };
 }
 
+export interface DepotTerrainLike {
+  levelAt(x: number, z: number): number;
+  hasFinest?(x: number, z: number): boolean;
+  meshHeightAt?(x: number, z: number): number | null;
+}
+
+/** Exact same terrain readiness gate as PortHoodDepot.update() in depot.ts (level 8 when finest exists, else 7). */
+export function depotTerrainReady(site: Pick<DepotSite, 'probes'>, terrain: DepotTerrainLike): boolean {
+  return !site.probes.some(([x, z]) => terrain.levelAt(x, z) < (terrain.hasFinest?.(x, z) ? 8 : 7));
+}
+
 /**
  * Emit Port Hood Mail Depot's exterior Christmas lights, canopy garland, door wreaths, flanking trees and dock pool
- * directly into the shared area DisplayAccumulator. When `baseY` is null (terrain not yet loaded at boot), records
- * lazy grounding seats so vertices and the dock light pool snap onto exact `terrain.meshHeightAt` once level >= 7 loads.
+ * directly into the shared area DisplayAccumulator. When `baseY` is null (terrain not yet at depot readiness), records
+ * lazy grounding seats using the exact `site.probes` readiness rule and `terrain.meshHeightAt` used by depot.ts.
  */
 export function emitDepotChristmas(
   acc: DisplayAccumulator,
-  site: Pick<DepotSite, 'village' | 'centre'>,
+  site: Pick<DepotSite, 'village' | 'centre'> & { readonly probes?: DepotSite['probes'] },
   baseY: number | null,
   groundAt?: (x: number, z: number) => number | null,
 ): void {
@@ -76,12 +87,13 @@ export function emitDepotChristmas(
     acc.emitWreath(toWorld(ofr + 0.18, 2.15, 10.1), fn, 0.38, '#c81d25', true, 'warm-white', true);
   };
 
+  const depotProbes = site.probes ?? [[site.centre.x, site.centre.z] as const];
   if (knownBase) {
     emitBuildingDecor();
     acc.addLightPool(poolPos.x, poolPos.y, poolPos.z, '#ffd088', 1.15, true);
   } else {
     acc.recordYardProp(site.centre.x, site.centre.z, y0, emitBuildingDecor, {
-      minLevel: 7,
+      probes: depotProbes,
       useMeshHeight: true,
       latePool: { x: poolPos.x, yOffset: 3.1, z: poolPos.z, hex: '#ffd088', intensity: 1.15 },
     });
@@ -93,7 +105,7 @@ export function emitDepotChristmas(
     [dx1 + 1.15, dz0 - 1.1, 2.6, 4.7],
   ] as const) {
     const p = toWorld(lx, 0, lz);
-    const sampled = groundAt?.(p.x, p.z);
+    const sampled = knownBase ? groundAt?.(p.x, p.z) : null;
     const knownTree = sampled !== null && sampled !== undefined && Number.isFinite(sampled);
     const treeY = knownTree ? sampled : y0;
     const emitTree = () => acc.emitYardTree(
@@ -103,6 +115,6 @@ export function emitDepotChristmas(
       true, seed, true,
     );
     if (knownTree) emitTree();
-    else acc.recordYardProp(p.x, p.z, treeY, emitTree, { minLevel: 7, useMeshHeight: true });
+    else acc.recordYardProp(p.x, p.z, treeY, emitTree, { probes: depotProbes, useMeshHeight: true, fallbackCenter: site.centre });
   }
 }

@@ -48,7 +48,7 @@ import {
   DisplayAccumulator,
   compileHouseDisplay,
 } from '../web/src/christmas/display-builder.ts';
-import { emitDepotChristmas } from '../web/src/christmas/depot-decor.ts';
+import { emitDepotChristmas, depotTerrainReady } from '../web/src/christmas/depot-decor.ts';
 import { galleryPoseForHouse } from '../web/src/christmas/gallery.ts';
 import { createCar } from '../web/src/car.ts';
 import { applyPropertyLooks } from '../web/src/property-looks.ts';
@@ -58,6 +58,8 @@ import { CHRISTMAS_MAIL_CYCLE, MAIL_CYCLE } from '../web/src/mail-flight.ts';
 import { Night, NightShading } from '../web/src/night.ts';
 import { nightPalette } from '../web/src/night-rules.ts';
 import { DepotSite } from '../web/src/depot-site.ts';
+import { isTestVisit } from '../web/src/visit.ts';
+import { weatherSettings } from '../web/src/weather.ts';
 
 const root = process.env.MMM_ROOT ?? process.cwd();
 
@@ -188,6 +190,25 @@ const memStore = () => {
   assert.ok(validateDisplaySpec({ ...validSpec, eaves: { palette: 'constructor' } }).length > 0, 'Object.prototype palette rejected');
   assert.ok(validateDisplaySpec({ ...validSpec, eaves: { palette: 'warm-white', faces: ['all'] } }).length > 0, 'array enum coercion rejected');
   assert.deepEqual(resolvePalette('constructor'), PALETTES['warm-white'], 'resolvePalette ignores prototype keys');
+  // Malformed objects with null toString must never throw during validation or loading
+  const nullToString = { toString: null };
+  assert.ok(validateDisplaySpec({ ...validSpec, eaves: { palette: 'warm-white', pattern: nullToString } }).length > 0, 'null-toString pattern rejected without throwing');
+  assert.ok(validateDisplaySpec({ version: 1, area: nullToString, buildingId: nullToString }, 'mabou-1.json').length > 0, 'null-toString area/id rejected without throwing');
+  const loadedBad = loadAreaCustomDisplays('mabou', {
+    './displays/mabou-1.json': { ...validSpec, buildingId: 1, eaves: { palette: 'warm-white', pattern: nullToString } },
+    './displays/mabou-92.json': validSpec,
+  });
+  assert.equal(loadedBad.size, 1, 'malformed JSON skipped while valid file still loads');
+  assert.ok(loadedBad.has(92), 'valid file loaded alongside malformed sibling');
+
+  // Visit policy parity: ?xmas=auto / ?xmas=1 stay ordinary player visits (live Atlantic clock + title card); gallery is test-only unless daily=1
+  assert.equal(isTestVisit(new URLSearchParams('xmas=auto')), false, 'xmas=auto is a player visit');
+  assert.equal(isTestVisit(new URLSearchParams('mode=mail&xmas=1')), false, 'mode=mail&xmas=1 is a player visit');
+  assert.equal(isTestVisit(new URLSearchParams('xmas=gallery')), true, 'xmas=gallery is a test visit');
+  assert.equal(isTestVisit(new URLSearchParams('daily=1&xmas=gallery')), false, 'daily suppresses xmas=gallery test visit');
+  const dec15 = new Date('2026-12-15T16:00:00Z');
+  assert.equal(weatherSettings(new URLSearchParams('xmas=auto'), { modern: true, now: dec15 }).date, '2026-12-15', 'xmas=auto keeps live Dec 15 Atlantic date');
+  assert.equal(weatherSettings(new URLSearchParams('christmas=auto'), { modern: true, now: dec15 }).date, '2026-12-15', 'christmas=auto keeps live Dec 15 Atlantic date');
 
   // Validate any committed JSON files in web/src/christmas/displays/
   const displaysDir = resolve(root, 'web/src/christmas/displays');
@@ -218,6 +239,7 @@ const memStore = () => {
 
   // Today's Run (DAILY) locks Christmas rules to shared DAILY.date and preserves Daily start; depotDoor uses live topper getter
   const mainSrc = readFileSync(resolve(root, 'web/src/main.ts'), 'utf8');
+  assert.match(mainSrc, /for \(const key of \['playerDate', 'playerTime', 'driveAt', 'xmas', 'christmas', 'house'\]\) params\.delete\(key\);/, 'DAILY strips xmas/christmas/house');
   assert.match(mainSrc, /const christmasSettings = DAILY\s*\?\s*readChristmasSettings\(new URLSearchParams\(\), DAILY\.date, ERA\.modern, null\)/, 'DAILY locks Christmas rules to shared date');
   assert.match(mainSrc, /if \(!DAILY && ERA\.modern && params\.get\('xmas'\)/, 'DAILY disables gallery clock override');
   assert.match(mainSrc, /if \(!DAILY && christmasSettings\.gallery/, 'DAILY preserves seeded start pose');
@@ -300,6 +322,123 @@ const memStore = () => {
     assert.ok(dense.totalBulbs <= streetCap, `15 packed specs bulbs ${dense.totalBulbs} <= ${streetCap}`);
     assert.ok(dense.drawCalls <= AREA_BUDGET.maxDisplayDrawCalls, `15 packed specs drawCalls ${dense.drawCalls} <= ${AREA_BUDGET.maxDisplayDrawCalls}`);
     dense.dispose();
+  }
+
+  // Two-cluster 250 m window regression (phone): two clusters 300 m apart share a midpoint window covering both
+  const twoClusterBuildings = [
+    ...Array.from({ length: 3 }, (_, i) => ({
+      id: 600 + i, x: 624000 - 150 + i * 8, y: 5103000, ground: 20,
+      footprint: [[0, 0], [14, 0], [14, 10], [0, 10]],
+      axisDeg: 0, length: 14, width: 10, eave: 4.5, ridge: 7.2, roof: 'gable', kind: 'house', confidence: 0.9,
+    })),
+    ...Array.from({ length: 3 }, (_, i) => ({
+      id: 610 + i, x: 624000 + 150 + i * 8, y: 5103000, ground: 20,
+      footprint: [[0, 0], [14, 0], [14, 10], [0, 10]],
+      axisDeg: 0, length: 14, width: 10, eave: 4.5, ridge: 7.2, roof: 'gable', kind: 'house', confidence: 0.9,
+    })),
+  ];
+  const twoClusterCustom = Object.fromEntries(twoClusterBuildings.map(b => [
+    `./displays/mabou-${b.id}.json`,
+    { ...validSpec, area: 'mabou', buildingId: b.id, toppers: [{ kind: 'star', placement: 'gable-peak', palette: 'warm-white' }] },
+  ]));
+  const twoClusterDisp = new ChristmasDisplays({
+    area: 'mabou', buildings: twoClusterBuildings, styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+    low: true, nightLevel: 1, groundAt: () => 20, customModules: twoClusterCustom,
+  });
+  assert.deepEqual(twoClusterDisp.violations, [], `two-cluster phone street violations: ${JSON.stringify(twoClusterDisp.violations)}`);
+  assert.ok(twoClusterDisp.totalBulbs <= STREET_BUDGET.maxBulbsPhone, `two-cluster phone bulbs ${twoClusterDisp.totalBulbs} <= ${STREET_BUDGET.maxBulbsPhone}`);
+  twoClusterDisp.dispose();
+  // Synthetic audit check: two clusters of 960 bulbs 300 m apart MUST be caught by auditStreetBudget on phone
+  const syntheticTwoClusters = [
+    { buildingId: 1, x: -150, z: 0, bulbs: 960, props: 10, lightPools: 1, triangles: 200, custom: true },
+    { buildingId: 2, x: 150, z: 0, bulbs: 960, props: 10, lightPools: 1, triangles: 200, custom: true },
+  ];
+  assert.ok(auditStreetBudget(syntheticTwoClusters, true).some(v => v.metric === 'bulbs'), 'auditStreetBudget catches two-cluster midpoint window');
+
+  // Port Hood packed street + depot combined enforces phone bulb AND light-pool caps (<= 1800 bulbs, <= 4 pools)
+  const phVillage = [615000, 5096000];
+  const phDepot = new DepotSite(phVillage);
+  const phNearHouses = Array.from({ length: 8 }, (_, i) => ({
+    id: 700 + i, x: phVillage[0] + phDepot.centre.x + 25 + i * 12, y: phVillage[1] - phDepot.centre.z, ground: 20,
+    footprint: [[0, 0], [14, 0], [14, 10], [0, 10]],
+    axisDeg: 0, length: 14, width: 10, eave: 4.5, ridge: 7.2, roof: 'gable', kind: 'house', confidence: 0.9,
+  }));
+  const phCustom = Object.fromEntries(phNearHouses.map(b => [
+    `./displays/porthood-${b.id}.json`,
+    { ...validSpec, area: 'porthood', buildingId: b.id, toppers: [{ kind: 'star', placement: 'gable-peak', palette: 'warm-white' }] },
+  ]));
+  const phPacked = new ChristmasDisplays({
+    area: 'porthood', buildings: phNearHouses, styles: {}, village: phVillage, exag: 1.5, seaLevel: 0,
+    low: true, nightLevel: 1, groundAt: () => 20, customModules: phCustom,
+    extraEmit: acc => emitDepotChristmas(acc, phDepot, 20, () => 20),
+    extraOrigin: phDepot.centre,
+  });
+  assert.deepEqual(phPacked.violations, [], `Port Hood packed + depot phone violations: ${JSON.stringify(phPacked.violations)}`);
+  assert.ok(phPacked.totalBulbs <= STREET_BUDGET.maxBulbsPhone, `Port Hood packed + depot bulbs ${phPacked.totalBulbs} <= ${STREET_BUDGET.maxBulbsPhone}`);
+  assert.ok(phPacked.lightPools.length <= STREET_BUDGET.maxActiveLightPoolsPhone, `Port Hood packed + depot pools ${phPacked.lightPools.length} <= ${STREET_BUDGET.maxActiveLightPoolsPhone}`);
+  phPacked.dispose();
+
+  // Port Hood Depot level-7-to-8 terrain probe: decorations must NOT lock at level 7 when finest (8) exists
+  const lateDepotPools = [];
+  const lazyDepotDisp = new ChristmasDisplays({
+    area: 'porthood', buildings: [], styles: {}, village: phVillage, exag: 1.5, seaLevel: 0,
+    low: false, nightLevel: 1, groundAt: () => NaN, customModules: {},
+    extraEmit: acc => emitDepotChristmas(acc, phDepot, null),
+    extraOrigin: phDepot.centre,
+    onLatePools: pools => lateDepotPools.push(...pools),
+  });
+  let probeLevel = 7, probeHeight = 20.0;
+  const depotTerrain = {
+    levelAt: () => probeLevel,
+    hasFinest: () => true,
+    meshHeightAt: () => probeHeight,
+    heightAt: () => probeHeight,
+  };
+  assert.equal(depotTerrainReady(phDepot, depotTerrain), false, 'level 7 is not depot-ready when finest exists');
+  for (let i = 0; i < 15; i++) lazyDepotDisp.update(i * 0.1, 900, 1, depotTerrain, phDepot.centre);
+  assert.equal(lateDepotPools.length, 0, 'depot decorations wait for level 8 before seating');
+  probeLevel = 8; probeHeight = 21.2;
+  assert.equal(depotTerrainReady(phDepot, depotTerrain), true, 'level 8 is depot-ready');
+  for (let i = 0; i < 15; i++) lazyDepotDisp.update(i * 0.1, 900, 1, depotTerrain, phDepot.centre);
+  assert.equal(lateDepotPools.length, 1, 'depot light pool fires once level 8 arrives');
+  assert.ok(Math.abs(lateDepotPools[0].y - (21.2 + 3.1)) < 0.01, `depot pool seated at level-8 height (got ${lateDepotPools[0].y})`);
+  const depotPts = lazyDepotDisp.group.getObjectByName('christmas-bulbs');
+  const firstBulbY = depotPts.geometry.getAttribute('position').getY(0);
+  assert.ok(Math.abs(firstBulbY - (21.2 + 4.32)) < 0.05, `depot bulbs seated at level-8 height (got ${firstBulbY})`);
+  lazyDepotDisp.dispose();
+
+  // Yard-front sign + corner bulbs must shift together when fine terrain rises +4 m
+  const signCtx = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
+    fillRect() {}, strokeRect() {}, fillText() {},
+  };
+  globalThis.document = { createElement: () => ({ width: 256, height: 64, getContext: () => signCtx }) };
+  try {
+    const signHouse = synthHouse(801, 'gable', 'front porch').b;
+    const signSpec = {
+      version: 1, area: 'mabou', buildingId: 801, title: 'Yard Sign Test',
+      toppers: [{ kind: 'sign', placement: 'yard-front', text: 'JOY', palette: 'gold-red' }],
+    };
+    const signDisp = new ChristmasDisplays({
+      area: 'mabou', buildings: [signHouse], styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+      low: false, nightLevel: 1, groundAt: () => 20,
+      customModules: { './displays/mabou-801.json': signSpec },
+    });
+    const signMesh = signDisp.group.getObjectByName('christmas-signs');
+    const bulbMesh = signDisp.group.getObjectByName('christmas-bulbs');
+    assert.ok(signMesh && bulbMesh, 'yard-front sign and corner bulbs built');
+    const signY0 = signMesh.geometry.getAttribute('position').getY(0);
+    const bulbY0 = bulbMesh.geometry.getAttribute('position').getY(0);
+    const riseTerrain = { levelAt: () => 6, heightAt: () => 24 };
+    const viewAt = { x: signHouse.x - 624000, z: 5103000 - signHouse.y };
+    for (let i = 0; i < 15; i++) signDisp.update(i * 0.1, 900, 1, riseTerrain, viewAt);
+    const signY1 = signMesh.geometry.getAttribute('position').getY(0);
+    const bulbY1 = bulbMesh.geometry.getAttribute('position').getY(0);
+    assert.ok(Math.abs((signY1 - signY0) - 4) < 0.01, `yard sign rises +4 m with fine terrain (delta=${signY1 - signY0})`);
+    assert.ok(Math.abs((bulbY1 - bulbY0) - 4) < 0.01, `yard sign corner bulbs rise +4 m too (delta=${bulbY1 - bulbY0})`);
+    signDisp.dispose();
+  } finally {
+    delete globalThis.document;
   }
 
   // Direct Night regression: addExtraLamps() must NEVER block ordinary street/yard lamps from finding ground
@@ -426,6 +565,7 @@ for (const [area, mPath, bPath] of AREAS) {
       area, buildings, styles, village: manifest.village, exag: 1.5, seaLevel: manifest.seaLevel ?? 0,
       low, nightLevel: 1, groundAt: () => NaN, customModules: {},
       extraEmit: depSite ? acc => emitDepotChristmas(acc, depSite, 20, () => 20) : undefined,
+      extraOrigin: depSite?.centre,
     });
     assert.deepEqual(disp.violations, [], `${area} (${low ? 'phone' : 'desktop'}) budget violations: ${JSON.stringify(disp.violations)}`);
     assert.ok(disp.houses.length >= 10, `${area} decorates houses (${disp.houses.length})`);

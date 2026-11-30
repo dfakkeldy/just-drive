@@ -112,7 +112,13 @@ export function loadAreaCustomDisplays(area: DisplayArea, rawModules: Record<str
   const byId = new Map<number, HouseDisplaySpec>();
   for (const [path, mod] of Object.entries(rawModules)) {
     const fileName = path.split('/').pop() ?? path;
-    const errors = validateDisplaySpec(mod, fileName);
+    let errors: string[];
+    try {
+      errors = validateDisplaySpec(mod, fileName);
+    } catch {
+      console.warn(`christmas display ${fileName} skipped: malformed spec`);
+      continue;
+    }
     if (errors.length) {
       console.warn(`christmas display ${fileName} skipped:`, errors.join('; '));
       continue;

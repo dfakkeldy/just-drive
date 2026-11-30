@@ -207,7 +207,7 @@ function validateLightStyle(obj: Record<string, unknown>, path: string, errors: 
   checkUnknownKeys(obj, ['palette', 'pattern', 'speed', 'spacing', 'size', 'droop', ...extraKeys], path, errors);
   validatePalette(obj.palette, `${path}.palette`, errors);
   if (obj.pattern !== undefined && !isOneOf(obj.pattern, LIGHT_PATTERNS)) {
-    errors.push(`${path}.pattern: invalid pattern "${String(obj.pattern)}"`);
+    errors.push(`${path}.pattern: must be one of ${LIGHT_PATTERNS.join(', ')}`);
   }
   if (obj.speed !== undefined && !isNum(obj.speed, 0.1, 4.0)) errors.push(`${path}.speed: must be in [0.1, 4.0]`);
   if (obj.spacing !== undefined && !isNum(obj.spacing, 0.25, 1.5)) errors.push(`${path}.spacing: must be in [0.25, 1.5]`);
@@ -236,8 +236,8 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     const m = /^([a-z]+)-(\d+)\.json$/.exec(fileName);
     if (!m) errors.push(`fileName "${fileName}": must match <area>-<buildingId>.json`);
     else {
-      if (m[1] !== raw.area) errors.push(`fileName "${fileName}": area "${m[1]}" does not match spec.area "${String(raw.area)}"`);
-      if (Number(m[2]) !== raw.buildingId) errors.push(`fileName "${fileName}": buildingId ${m[2]} does not match spec.buildingId ${String(raw.buildingId)}`);
+      if (m[1] !== raw.area) errors.push(`fileName "${fileName}": area "${m[1]}" does not match spec.area`);
+      if (Number(m[2]) !== raw.buildingId) errors.push(`fileName "${fileName}": buildingId ${m[2]} does not match spec.buildingId`);
     }
   }
   if (raw.at !== undefined) {
@@ -253,7 +253,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     }
   }
   if (raw.preset !== undefined && !isOneOf(raw.preset, PRESET_IDS)) {
-    errors.push(`preset: unknown preset "${String(raw.preset)}"`);
+    errors.push(`preset: must be one of ${PRESET_IDS.join(', ')}`);
   }
 
   if (raw.eaves !== undefined) {
@@ -335,7 +335,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     else raw.figures.forEach((f, i) => {
       if (!isRec(f)) { errors.push(`figures[${i}]: must be an object`); return; }
       checkUnknownKeys(f, ['kind', 'placement', 'distance', 'scale', 'lit', 'palette', 'animate'], `figures[${i}]`, errors);
-      if (!isOneOf(f.kind, FIGURE_KINDS)) errors.push(`figures[${i}].kind: invalid "${String(f.kind)}"`);
+      if (!isOneOf(f.kind, FIGURE_KINDS)) errors.push(`figures[${i}].kind: must be one of ${FIGURE_KINDS.join(', ')}`);
       if (!isOneOf(f.placement, ['front-left', 'front-right', 'front-center', 'porch-left', 'porch-right', 'side-left', 'side-right'])) {
         errors.push(`figures[${i}].placement: invalid`);
       }

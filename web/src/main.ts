@@ -217,7 +217,7 @@ const DAILY = params.get('daily') === '1' && SITE.brand !== 'just' && ERA.modern
   ? dailyPlan(atlanticDate(new Date()), AREA.id) : null;
 if (DAILY) {
   params.set('mode', 'fired'); params.set('vehicle', DAILY.vehicle); params.set('weather', DAILY.mood); params.set('start', DAILY.start);
-  for (const key of ['playerDate', 'playerTime', 'driveAt']) params.delete(key);
+  for (const key of ['playerDate', 'playerTime', 'driveAt', 'xmas', 'christmas', 'house']) params.delete(key);
 }
 // ?xmas=gallery defaults to a winter night so house review pictures show the lights lit unless a clock was asked for.
 if (!DAILY && ERA.modern && params.get('xmas')?.toLowerCase() === 'gallery' && !params.has('playerDate') && !params.has('playerTime') && !params.has('date') && !params.has('time') && !params.has('hour')) {
@@ -966,12 +966,13 @@ const christmasDisplays = christmasModules && finalBuildings
     groundAt: (x, z) => terrain.heightAt(x, z) ?? NaN,
     galleryHouse: christmasSettings.galleryHouse,
     extraEmit: depotSite
-      ? acc => christmasModules[3].emitDepotChristmas(
-        acc, depotSite,
-        terrain.levelAt(depotSite.centre.x, depotSite.centre.z) >= 7 ? terrain.meshHeightAt(depotSite.centre.x, depotSite.centre.z) : null,
-        (x, z) => terrain.levelAt(x, z) >= 7 ? terrain.meshHeightAt(x, z) : null,
-      )
+      ? acc => {
+        const ready = christmasModules[3].depotTerrainReady(depotSite, terrain);
+        const baseY = ready ? terrain.meshHeightAt(depotSite.centre.x, depotSite.centre.z) : null;
+        christmasModules[3].emitDepotChristmas(acc, depotSite, baseY, ready ? (x, z) => terrain.meshHeightAt(x, z) ?? baseY : undefined);
+      }
       : undefined,
+    extraOrigin: depotSite?.centre,
     onLatePools: pools => night?.addExtraLamps(pools),
   }) : null;
 if (christmasDisplays) {
