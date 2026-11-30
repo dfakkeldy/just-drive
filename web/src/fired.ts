@@ -3,6 +3,7 @@ import type { Endings } from './ending';
 import type { ScoreEvent } from './score-events';
 import { CLOCK_FACTOR, END_TIME, START_TIME } from './shift-rules';
 import { LADDER, ScoreBook, offenceLabel, progress, readBest, saveBest, stepName, timeLeftText, topOffences, type BestRun } from './score-rules';
+import { SANTA_OFFENCE_KIND, santaOffenceLine } from './santa-rules';
 import { setHud } from './hud-text';
 import type { Shift } from './shift';
 
@@ -55,6 +56,8 @@ export class FiredRun {
   calls: { hear(e: ScoreEvent, stepUp: number): void; reset(): void; endLine(): string | null } | null = null;
   /** The Boss (boss.ts), when this page has one: its HUD line and its end-card line. */
   boss: { line(): string; summary(): string } | null = null;
+  /** Santa (santa.ts), when this page has one: its end-card line when ditched. */
+  santa: { summary(): string } | null = null;
   private run: number;
   private pendingEnd = false;
   private noteTime = 0;
@@ -104,6 +107,12 @@ export class FiredRun {
     if (r.points) this.last = { text: `${r.points > 0 ? '+' : '−'}${fmt(Math.abs(r.points))} ${offenceLabel(e.kind)}${e.drift?.clean ? ' · clean' : ''}${r.points > 0 && e.witnessed ? ' · witnessed ×2' : r.firstOfKind ? ' · new' : ''}`, time: this.now };
     this.paintTime = 0;
     this.stepped(r.stepUp);
+    if (e.kind === SANTA_OFFENCE_KIND && r.points > 0 && !this.book.fired) {
+      const count = this.book.kinds.get(SANTA_OFFENCE_KIND)?.count ?? 1;
+      const line = santaOffenceLine(count);
+      const title = r.stepUp ? `${LADDER[r.stepUp - 1].name} · Santa in the ditch` : 'Santa in the ditch';
+      this.card(title, r.stepUp ? [line, LADDER[r.stepUp - 1].steward] : [line], NOTE_SECONDS);
+    }
   }
   private stepped(stepUp: number): void {
     if (stepUp) {
@@ -182,6 +191,7 @@ export class FiredRun {
       b.bestChain.kinds > 1 ? `Best combo: ${b.bestChain.kinds} kinds of offence, ${fmt(b.bestChain.points)} points.` : 'No combo: never two kinds of offence at once.',
       ...(callLine ? [callLine] : []),
       ...this.boss ? [this.boss.summary()] : [],
+      ...(this.santa?.summary() ? [this.santa.summary()] : []),
       isBest ? (before ? 'Your best run yet.' : 'Your first run on file.')
         : `Your best run: ${stepName(this.best!.step)} · ${fmt(this.best!.total)} points · ${timeLeftText(this.best!.timeLeft)}.`,
     ];
