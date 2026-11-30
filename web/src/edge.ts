@@ -2,12 +2,28 @@ import * as THREE from 'three';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
 import { insidePlayable, type Bounds } from './playable-bounds';
+import { matchGateCrossing, type AreaCrossing } from './area-crossings-rules';
+import { CrossingSignFactory } from './area-crossing-sign';
 
-interface Gate { x: number; z: number; heading: number; half: number; node: THREE.Object3D | null }
+interface Gate {
+  x: number;
+  z: number;
+  wallX: number;
+  wallZ: number;
+  heading: number;
+  half: number;
+  node: THREE.Object3D | null;
+  crossing: AreaCrossing | null;
+  open: boolean;
+  signX: number;
+  signZ: number;
+  signHeading: number;
+  signNode: THREE.Object3D | null;
+}
 
 /**
- * Where a public road leaves the playable area there is a barricade and a sign, so the edge of the map
- * reads as the end of the carrier's route and not as a fault.
+ * Where a public road leaves the playable area there is either a crossing guide sign into the next baked area,
+ * or a barricade and warning sign where unbaked land begins.
  */
 export class Edge {
   readonly group = new THREE.Group();
@@ -15,6 +31,8 @@ export class Edge {
   private board: THREE.MeshLambertMaterial;
   private post = new THREE.MeshLambertMaterial({ color: 0x5b5146 });
   private sign: THREE.MeshLambertMaterial;
+  private signFactory: CrossingSignFactory | null = null;
+  private crossingMailMode = false;
 
   constructor(roads: Roads, private terrain: Terrain, readonly bounds: [number, number, number, number], route = true, nose = 3.2, private plainTimber = false, extension: Bounds | null = null) {
     const [x0, z0, x1, z1] = bounds;
@@ -35,8 +53,14 @@ export class Edge {
             if (playable(p[0] + dx * mid, p[1] + dz * mid)) lo = mid;
             else hi = mid;
           }
-          const back = lo + nose / Math.hypot(dx, dz);
-          this.gates.push({ x: p[0] + dx * back, z: p[1] + dz * back, heading: Math.atan2(dx, -dz), half: road.halfWidth, node: null });
+          const len = Math.hypot(dx, dz) || 1;
+          const back = lo + nose / len;
+          this.gates.push({
+            x: p[0] + dx * back, z: p[1] + dz * back,
+            wallX: p[0] + dx * lo, wallZ: p[1] + dz * lo,
+            heading: Math.atan2(dx, -dz), half: road.halfWidth, node: null,
+            crossing: null, open: false, signX: 0, signZ: 0, signHeading: 0, signNode: null,
+          });
           continue;
         }
         if (inside(a) === inside(b)) continue;
@@ -48,7 +72,12 @@ export class Edge {
         if (dz !== 0) t = Math.min(t, ...[(z0 - p[1]) / dz, (z1 - p[1]) / dz].filter((v) => v > 0));
         // The car's middle stops at the wall, so the boards stand a car's nose past it.
         const len = Math.hypot(dx, dz) || 1, back = t + nose / len;
-        this.gates.push({ x: p[0] + dx * back, z: p[1] + dz * back, heading: Math.atan2(dx, -dz), half: road.halfWidth, node: null });
+        this.gates.push({
+          x: p[0] + dx * back, z: p[1] + dz * back,
+          wallX: p[0] + dx * t, wallZ: p[1] + dz * t,
+          heading: Math.atan2(dx, -dz), half: road.halfWidth, node: null,
+          crossing: null, open: false, signX: 0, signZ: 0, signHeading: 0, signNode: null,
+        });
       }
     }
     // Red and white stripes for the board; a plain sign with the game's own words.
@@ -76,9 +105,75 @@ export class Edge {
     if (this.plainTimber) { this.board.map = null; this.board.color.setHex(0x887052); }
   }
 
-  /** Stand each barricade on the ground once the ground under it has loaded and the camera is near. */
+  /**
+   * Bind baked area crossings to matching Edge gates.
+   * Crossing gates in Just Drive open their barricade and stand a large green overhead guide sign;
+   * in Mail mode the barricade stays at the route end behind the guide sign.
+   */
+  attachCrossings(crossings: readonly AreaCrossing[], village: readonly [number, number], mailMode: boolean): number {
+    if (this.plainTimber || !crossings.length) return 0;
+    this.crossingMailMode = mailMode;
+    let matched = 0;
+    for (const gate of this.gates) {
+      const crossing = matchGateCrossing(gate.wallX, gate.wallZ, gate.heading, village, crossings);
+      if (!crossing) continue;
+      gate.crossing = crossing;
+      gate.open = !mailMode;
+      gate.signX = crossing.signE - village[0];
+      gate.signZ = village[1] - crossing.signN;
+      gate.signHeading = crossing.signHeading * Math.PI / 180;
+      if (gate.open && gate.node) {
+        this.group.remove(gate.node);
+        gate.node = null;
+      }
+      matched++;
+    }
+    return matched;
+  }
+
+  get gateCount(): number { return this.gates.length; }
+  get crossingCount(): number { return this.gates.filter((g) => g.crossing !== null).length; }
+  get openGateCount(): number { return this.gates.filter((g) => g.open).length; }
+
+  gateSummary(): readonly { wallX: number; wallZ: number; heading: number; open: boolean; to: string | null; signBuilt: boolean; barricadeBuilt: boolean }[] {
+    return this.gates.map((g) => ({
+      wallX: g.wallX,
+      wallZ: g.wallZ,
+      heading: g.heading,
+      open: g.open,
+      to: g.crossing?.to ?? null,
+      signBuilt: g.signNode !== null,
+      barricadeBuilt: g.node !== null,
+    }));
+  }
+
+  /** Stand each barricade or crossing guide sign on the ground once the ground under it has loaded and the camera is near. */
   update(cam: THREE.Vector3) {
     for (const gate of this.gates) {
+      if (gate.crossing && !this.plainTimber) {
+        if (Math.hypot(gate.signX - cam.x, gate.signZ - cam.z) <= 1200) {
+          const yCenter = this.terrain.heightAt(gate.signX, gate.signZ);
+          if (yCenter !== null) {
+            const halfSpan = Math.max(4.4, gate.half + 1.35);
+            const rx = Math.cos(gate.signHeading);
+            const rz = Math.sin(gate.signHeading);
+            const yLeft = this.terrain.heightAt(gate.signX - rx * halfSpan, gate.signZ - rz * halfSpan);
+            const yRight = this.terrain.heightAt(gate.signX + rx * halfSpan, gate.signZ + rz * halfSpan);
+            const ySeat = Math.max(yCenter, yLeft ?? yCenter, yRight ?? yCenter);
+            if (gate.signNode) {
+              gate.signNode.position.y = ySeat;
+            } else {
+              this.signFactory ??= new CrossingSignFactory();
+              const signNode = this.signFactory.build(gate.crossing.to, gate.half, this.crossingMailMode);
+              signNode.position.set(gate.signX, ySeat, gate.signZ);
+              signNode.rotation.y = Math.PI - gate.signHeading;
+              this.group.add(signNode);
+              gate.signNode = signNode;
+            }
+          }
+        }
+      }
+      if (gate.open) continue;
       if (Math.hypot(gate.x - cam.x, gate.z - cam.z) > 1200) continue;
       const y = this.plainTimber ? this.terrain.meshHeightAt(gate.x, gate.z, true) ?? this.terrain.meshHeightAt(gate.x, gate.z) : this.terrain.heightAt(gate.x, gate.z);
       if (y === null) continue;
