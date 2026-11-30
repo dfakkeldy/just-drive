@@ -3,17 +3,10 @@
 // with zero external libraries, zero proxying and zero stored camera pixels.
 // Emits the exact CameraRoadInput contract agreed with lane #1491 (web/src/road-conditions.ts).
 
-export type CameraRoadState = 'bare' | 'wet' | 'slush' | 'snow' | 'poor-visibility';
+import { readCachedLiveWeather } from './live-weather';
+import { CAMERA_MIN_CONFIDENCE, type CameraRoadInput, type CameraRoadState } from './road-conditions';
+export { CAMERA_MIN_CONFIDENCE, type CameraRoadInput, type CameraRoadState } from './road-conditions';
 export type CameraClassificationState = CameraRoadState | 'night' | 'offline';
-
-/** Matches web/src/road-conditions.ts (#1491) 1-to-1 so camera readings plug straight into resolveRoadCondition / liveWeather.setCameraInput. */
-export interface CameraRoadInput {
-  road: CameraRoadState;
-  visibility?: 'clear' | 'haze' | 'poor';
-  confidence?: number;
-  observedAt?: number;
-  source?: string;
-}
 
 /** Optional live weather context from #1491 (localStorage mmm.liveWeather.v1 or Open-Meteo). */
 export interface ClassifierWeatherContext {
@@ -56,7 +49,6 @@ export interface CameraClassification {
 
 export const MABOU_CAM_WIDTH = 320;
 export const MABOU_CAM_HEIGHT = 265;
-export const CAMERA_MIN_CONFIDENCE = 0.4;
 
 const VISIBILITY_HILL_FINE_MAX = 0.0036;
 const VISIBILITY_LENS_MOTTLE_MIN = 0.04;
@@ -333,27 +325,15 @@ export function classifyMabouCameraPixels(
   };
 }
 
-/** Read cached live weather from lane #1491's localStorage key (`mmm.liveWeather.v1`) without adding a second weather fetch. */
+/** Read cached live weather from lane #1491 (`web/src/live-weather.ts`) without adding a second weather fetch. */
 export function readSharedLiveWeatherContext(): ClassifierWeatherContext | null {
-  try {
-    const raw = localStorage.getItem('mmm.liveWeather.v1');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as {
-      temperatureC?: number;
-      rainMm?: number;
-      snowfallCm?: number;
-      fetchedAt?: number;
-    };
-    if (typeof parsed.temperatureC !== 'number' || !Number.isFinite(parsed.temperatureC)) return null;
-    if (typeof parsed.fetchedAt === 'number' && Date.now() - parsed.fetchedAt > 90 * 60_000) return null;
-    return {
-      temperatureC: parsed.temperatureC,
-      rainMm: typeof parsed.rainMm === 'number' ? parsed.rainMm : 0,
-      snowfallCm: typeof parsed.snowfallCm === 'number' ? parsed.snowfallCm : 0,
-    };
-  } catch {
-    return null;
-  }
+  const reading = readCachedLiveWeather(Date.now(), undefined, 90 * 60_000);
+  if (!reading || !Number.isFinite(reading.temperatureC)) return null;
+  return {
+    temperatureC: reading.temperatureC,
+    rainMm: reading.rainMm,
+    snowfallCm: reading.snowfallCm,
+  };
 }
 
 /** Draw a loaded cross-origin-permitted camera image onto an offscreen canvas and classify it.

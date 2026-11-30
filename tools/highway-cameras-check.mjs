@@ -207,6 +207,9 @@ function verifyAll(mod) {
     assert.ok(statSync(stillFile).size > 20_000, `matched game still non-trivial JPEG: ${stillFile}`);
     const justUrl = mod.cameraLiveUrl(cam, { brand: 'just' }, { pathMode: true });
     assert.ok(justUrl.startsWith(`/${cam.area}?cam=`), `just URL ${justUrl}`);
+    assert.ok(justUrl.includes('weather=live'), `just URL enables live weather: ${justUrl}`);
+    const fixedUrl = mod.cameraLiveUrl(cam, { brand: 'mail' }, { pathMode: false, extra: new URLSearchParams({ hour: '12' }) });
+    assert.ok(!fixedUrl.includes('weather=live') && fixedUrl.includes('hour=12'), `explicit hour skips live weather: ${fixedUrl}`);
     const mailUrl = mod.cameraLiveUrl(cam, { brand: 'mail' }, { pathMode: false });
     assert.ok(mailUrl.startsWith(`/?area=${cam.area}&cam=`), `mail URL ${mailUrl}`);
   }

@@ -117,7 +117,7 @@ export function camerasForArea(areaId: string): readonly HighwayCamera[] {
 /** Query string for rendering the game's live 3D view at a highway camera's exact pose. */
 export function cameraQuery(
   cam: HighwayCamera,
-  options: { includeArea?: boolean; low?: boolean; still?: boolean; extra?: URLSearchParams } = {},
+  options: { includeArea?: boolean; low?: boolean; still?: boolean; liveWeather?: boolean; extra?: URLSearchParams } = {},
 ): string {
   const q = new URLSearchParams();
   if (options.includeArea !== false) q.set('area', cam.area);
@@ -128,12 +128,17 @@ export function cameraQuery(
   q.set('hud', '0');
   if (options.low) q.set('q', 'low');
   if (options.still) q.set('still', '1');
+  let hasFixedWeather = false;
   if (options.extra) {
     for (const key of ['playerDate', 'playerTime', 'weather', 'season', 'rain', 'hour'] as const) {
       const value = options.extra.get(key);
-      if (value) q.set(key, value);
+      if (value) {
+        q.set(key, value);
+        hasFixedWeather = true;
+      }
     }
   }
+  if (options.liveWeather !== false && !hasFixedWeather) q.set('weather', 'live');
   return q.toString();
 }
 
@@ -141,13 +146,14 @@ export function cameraQuery(
 export function cameraLiveUrl(
   cam: HighwayCamera,
   site: { readonly brand: 'mail' | 'just' } = { brand: 'just' },
-  options: { low?: boolean; still?: boolean; extra?: URLSearchParams; pathMode?: boolean } = {},
+  options: { low?: boolean; still?: boolean; liveWeather?: boolean; extra?: URLSearchParams; pathMode?: boolean } = {},
 ): string {
   const pathArea = options.pathMode ?? (site.brand === 'just');
   const query = cameraQuery(cam, {
     includeArea: !pathArea,
     low: options.low,
     still: options.still,
+    liveWeather: options.liveWeather,
     extra: options.extra,
   });
   return pathArea ? `/${cam.area}?${query}` : `/?${query}`;

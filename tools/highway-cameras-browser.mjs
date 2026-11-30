@@ -115,7 +115,7 @@ try {
 for (const cam of HIGHWAY_CAMERAS) {
   for (const [label, hour] of [['day', '12'], ['dusk', '16.75']]) {
     const extra = new URLSearchParams({ hour });
-    const url = `${base}/?${cameraQuery(cam, { includeArea: true, extra })}`;
+    const url = `${base}/?${cameraQuery(cam, { includeArea: true, liveWeather: false, extra })}`;
     const viewPage = await open(url);
     try {
       await waitReady(viewPage);

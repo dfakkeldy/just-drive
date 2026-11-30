@@ -137,7 +137,6 @@ import { HarbourLights } from './harbour-lights';
 import { Terrain, placeBoxes, type Manifest } from './terrain';
 import { createTitle } from './title';
 import { mountHighwayCamerasPanel, type HighwayCamerasPanelHandle } from './highway-cameras-panel';
-import type { CameraRoadInput } from './highway-camera-classifier';
 import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
@@ -2388,7 +2387,8 @@ let firstShiftStart = true;
 const titleDaily = DAILY && dailySquares ? { date: DAILY.date, squares: dailySquares, vehicle: GARAGE.find(g => g.id === DAILY.vehicle)?.name ?? 'Mail car',
   mood: MOODS.find(([m]) => m === DAILY.mood)?.[1] ?? 'Clear' } : undefined;
 let highwayCams: HighwayCamerasPanelHandle | null = null;
-let cameraRoadInput: CameraRoadInput | null = null;
+let applyHighwayCameraInput: ((input: CameraRoadInput | null) => void) | null = null;
+let pendingHighwayCameraInput: CameraRoadInput | null | undefined = undefined;
 const title = started ? null : createTitle(touchDevice, () => {
   highwayCams?.teardownLiveViews();
   hasStarted = true; started = true; pause.resetClock(); radio?.start();
@@ -2411,13 +2411,13 @@ if (titleCardEl) {
     params,
     autoClassify: plainVisit && AREA.id === 'mabou' && !params.has('title'),
     onRoadCondition(input) {
-      cameraRoadInput = input;
-      (globalThis as { __mmmCameraRoadInput?: CameraRoadInput | null }).__mmmCameraRoadInput = input;
+      pendingHighwayCameraInput = input;
+      applyHighwayCameraInput?.(input);
       if (typeof CustomEvent === 'function') dispatchEvent(new CustomEvent('mmm:camera-road', { detail: input }));
     },
   });
 }
-if (import.meta.env.DEV) expose({ get cameraRoadInput() { return cameraRoadInput; }, highwayCams }, false);
+if (import.meta.env.DEV) expose({ highwayCams }, false);
 // Cemeteries stay drawn in the 3D scene and quiet for scoring, not in the Places list.
 const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)
   : quarryStuntPark ? quarryFeature?.quarryCoursePlaces() ?? [] : [];
@@ -3042,6 +3042,8 @@ if (dynamicWeather) {
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
   };
+  applyHighwayCameraInput = input => liveWeatherController.setCameraInput(input);
+  if (pendingHighwayCameraInput !== undefined) liveWeatherController.setCameraInput(pendingHighwayCameraInput);
   if (import.meta.env.DEV) expose({ liveWeather: liveWeatherController }, false);
 }
 
