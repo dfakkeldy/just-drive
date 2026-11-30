@@ -2280,9 +2280,9 @@
         623973.1,
         5056410.8
       ],
-      "wall": "#3a6fa8",
-      "roof": "#7a8086",
-      "trim": "#f2f2ec"
+      "wall": "#3d6da3",
+      "roof": "#6e757e",
+      "trim": "#f2f2ee"
     },
     "69": {
       "group": "port-hastings-side-roads",
@@ -2291,9 +2291,9 @@
         623965.3,
         5056402.6
       ],
-      "wall": "#3a6fa8",
-      "roof": "#7a8086",
-      "trim": "#f2f2ec"
+      "wall": "#3d6da3",
+      "roof": "#6e757e",
+      "trim": "#f2f2ee"
     },
     "383": {
       "group": "port-hastings-side-roads",
@@ -2313,9 +2313,9 @@
         624605.2,
         5055943.4
       ],
-      "wall": "#737e72",
-      "roof": "#4e5358",
-      "trim": "#f0f0ea"
+      "wall": "#7c8076",
+      "roof": "#54585c",
+      "trim": "#ecebe4"
     },
     "1673": {
       "group": "port-hastings-side-roads",
@@ -2349,8 +2349,7 @@
       ],
       "wall": "#7c7872",
       "roof": "#4c5056",
-      "trim": "#e8e9e4",
-      "boardAndBatten": true
+      "trim": "#e8e9e4"
     }
   }
 }
