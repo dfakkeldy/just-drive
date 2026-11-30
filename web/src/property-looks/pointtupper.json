@@ -3164,6 +3164,76 @@
       "wall": "#b4b8bc",
       "roof": "#4c5054",
       "trim": "#f0f0ea"
+    },
+    "1652": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625190.23,
+        5055592.86
+      ],
+      "wall": "#6b2f32",
+      "roof": "#4a4e52",
+      "trim": "#f0f0ea",
+      "chimney": false
+    },
+    "210": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625452.22,
+        5055553.46
+      ],
+      "wall": "#c87a4a",
+      "roof": "#484c50",
+      "trim": "#eeece4",
+      "door": "#42464b"
+    },
+    "2577": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629924.49,
+        5053197.47
+      ],
+      "wall": "#cbbca2",
+      "roof": "#3c4045",
+      "trim": "#484542"
+    },
+    "137": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629960.28,
+        5053174.99
+      ],
+      "wall": "#8b8c88",
+      "roof": "#54585c",
+      "trim": "#d8dad6",
+      "door": "#4a4e52"
+    },
+    "3029": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623417.87,
+        5057296.7
+      ],
+      "wall": "#b4b8bc",
+      "roof": "#44484d",
+      "trim": "#f0f0ea"
+    },
+    "508": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623918.77,
+        5056355.14
+      ],
+      "wall": "#eeede8",
+      "roof": "#464a4f",
+      "trim": "#f4f3ef",
+      "roofShape": "gable"
     }
   }
 }
