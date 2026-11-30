@@ -67,12 +67,12 @@ export const MABOU_CAM_HEIGHT = 265;
 const VISIBILITY_HILL_FINE_MAX = 0.0036;
 const VISIBILITY_LENS_MOTTLE_MIN = 0.04;
 const VISIBILITY_LENS_HILL_FINE_MAX = 0.015;
-const HEADER_MAX_GLYPH_ERROR = 0.25;
-const HEADER_MIN_GLYPH_IOU = 0.62;
-const HEADER_MIN_GLYPH_RECALL = 0.72;
-const HEADER_MIN_GLYPH_MARGIN = 0.03;
-const HEADER_MIN_GLYPH_INK = 8;
-const HEADER_MAX_DX_DEVIATION = 0.75;
+const HEADER_GLYPH_H = 9;
+const HEADER_MAX_GLYPH_ERROR = 0.10;
+const HEADER_MIN_GLYPH_IOU = 0.80;
+const HEADER_MIN_GLYPH_RECALL = 0.82;
+const HEADER_MIN_GLYPH_MARGIN = 0.08;
+const HEADER_MIN_GLYPH_INK = 9;
 
 const SURF_CLASSES: readonly CameraRoadState[] = ['bare', 'wet', 'slush', 'snow'];
 
@@ -113,29 +113,30 @@ const FUSED_MODEL: LogisticModel = {
 
 // Colon-anchored relative x-offsets (in units of spacing dc = c2 - c1) for YYYY-MM-DD HH:MM:SS A[S|D]T.
 const HEADER_REL_X: readonly number[] = [
-  -4.6867, -4.2687, -3.881, -3.463,
-  -2.8659, -2.4479,
-  -1.8507, -1.4327,
-  -0.8659, -0.4479,
-  0.1493, 0.537,
-  1.1341, 1.5521,
-  2.5967,
+  -4.7353, -4.3235, -3.9118, -3.5,
+  -2.9118, -2.5,
+  -1.9118, -1.5,
+  -0.9118, -0.5,
+  0.0882, 0.5,
+  1.0882, 1.5,
+  2.5588,
 ];
 
-// Normalized 6x8 glyph bitmaps (6 bits per row, MSB left) verified 235/235 exact on the archive + live Nov 2026 header.
+// Unclipped 6x9 glyph bitmaps (6 bits per row, MSB left, preserving the middle bar at row 4).
+// Verified 235/235 exact on the archive (min IoU 0.900, max pixel error 0.037) with a single rigid alignment.
 export const HEADER_GLYPHS: Readonly<Record<string, readonly number[]>> = Object.freeze({
-  '0': [28, 38, 34, 34, 34, 34, 38, 28],
-  '1': [24, 24, 8, 8, 8, 8, 8, 8],
-  '2': [28, 38, 34, 6, 8, 16, 48, 62],
-  '3': [28, 6, 2, 6, 6, 2, 6, 28],
-  '4': [4, 12, 12, 20, 36, 63, 4, 4],
-  '5': [30, 48, 32, 60, 2, 2, 38, 28],
-  '6': [12, 16, 32, 60, 34, 34, 54, 28],
-  '7': [62, 2, 6, 4, 8, 8, 16, 16],
-  '8': [28, 38, 34, 38, 38, 34, 38, 28],
-  '9': [28, 6, 2, 2, 30, 6, 4, 24],
-  'S': [30, 34, 32, 48, 2, 3, 35, 30],
-  'D': [60, 34, 33, 33, 33, 33, 34, 60],
+  '0': [14, 19, 17, 17, 17, 17, 17, 19, 14],
+  '1': [12, 28, 4, 4, 4, 4, 4, 4, 4],
+  '2': [14, 19, 17, 3, 2, 4, 8, 24, 31],
+  '3': [14, 19, 1, 3, 14, 3, 1, 19, 30],
+  '4': [2, 6, 6, 10, 26, 18, 63, 2, 2],
+  '5': [15, 24, 16, 30, 1, 1, 1, 17, 14],
+  '6': [6, 8, 16, 30, 19, 17, 17, 27, 14],
+  '7': [63, 1, 3, 2, 6, 4, 4, 8, 8],
+  '8': [14, 19, 17, 19, 14, 19, 17, 19, 14],
+  '9': [14, 19, 17, 17, 19, 15, 3, 2, 12],
+  'S': [15, 17, 16, 24, 14, 1, 1, 17, 15],
+  'D': [30, 17, 16, 16, 16, 16, 16, 17, 30],
 });
 
 const DIGIT_KEYS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
@@ -213,21 +214,25 @@ export function extractCameraCaptureTime(
 
   const dc = c2 - c1;
   const wBox = dc * 0.35;
-  const chars: string[] = [];
-  const slotDxs: number[] = [];
+  // Evaluate ONE rigid horizontal alignment (gdx) across all 15 slots: zero per-slot shifting prevents
+  // damaged/partial glyphs from sliding sideways to impersonate another digit.
+  const patchPixels = 6 * HEADER_GLYPH_H;
+  let bestGlobalScore = -1;
+  let bestChars: string[] | null = null;
   let worstErr = 0;
-  for (let slot = 0; slot < HEADER_REL_X.length; slot++) {
-    const cands = slot === 14 ? TZ_KEYS : DIGIT_KEYS;
-    let bestIoU = -1, bestErr = Infinity, bestCh = '', bestInk = 0, bestRecall = 0, bestDx = 0;
-    let bestPatch: Uint8Array | null = null;
-    // Prefer zero shift first; only allow ±0.75 px sub-pixel jitter (reject displaced partial-glyph matches).
-    for (const dx of [0, -0.75, 0.75]) {
-      const xLeft = c1 + HEADER_REL_X[slot] * dc + dx;
-      // Sample 6x8 binary patch
-      const patch = new Uint8Array(48);
+
+  for (const gdx of [0, -0.5, 0.5]) {
+    const candChars: string[] = [];
+    let sumIoU = 0;
+    let candWorstErr = 0;
+    let valid = true;
+    for (let slot = 0; slot < HEADER_REL_X.length; slot++) {
+      const cands = slot === 14 ? TZ_KEYS : DIGIT_KEYS;
+      const xLeft = c1 + HEADER_REL_X[slot] * dc + gdx;
+      const patch = new Uint8Array(patchPixels);
       let ink = 0;
-      for (let ry = 0; ry < 8; ry++) {
-        const sy = y0 + Math.min(bandH - 1, Math.floor(((ry + 0.5) * bandH) / 8));
+      for (let ry = 0; ry < HEADER_GLYPH_H; ry++) {
+        const sy = y0 + Math.min(bandH - 1, Math.floor(((ry + 0.5) * bandH) / HEADER_GLYPH_H));
         for (let rx = 0; rx < 6; rx++) {
           const sx = Math.round(xLeft + ((rx + 0.5) * wBox) / 6);
           const bit = sx >= 0 && sx < width && grayAt(rgba, width, sx, sy) > 110 ? 1 : 0;
@@ -235,10 +240,11 @@ export function extractCameraCaptureTime(
           ink += bit;
         }
       }
+      let bestIoU = -1, secondIoU = -1, bestErr = Infinity, bestCh = '', bestRecall = 0;
       for (const ch of cands) {
         const rows = HEADER_GLYPHS[ch];
         let diff = 0, tp = 0, union = 0, expectedBits = 0;
-        for (let ry = 0; ry < 8; ry++) {
+        for (let ry = 0; ry < HEADER_GLYPH_H; ry++) {
           const bits = rows[ry];
           for (let rx = 0; rx < 6; rx++) {
             const expected = (bits >> (5 - rx)) & 1;
@@ -250,55 +256,40 @@ export function extractCameraCaptureTime(
           }
         }
         const iou = union > 0 ? tp / union : 0;
-        const err = diff / 48;
+        const err = diff / patchPixels;
         const recall = expectedBits > 0 ? tp / expectedBits : 0;
         if (iou > bestIoU || (iou === bestIoU && err < bestErr)) {
+          secondIoU = bestIoU;
           bestIoU = iou;
           bestErr = err;
           bestCh = ch;
-          bestInk = ink;
           bestRecall = recall;
-          bestDx = dx;
-          bestPatch = patch;
+        } else if (iou > secondIoU) {
+          secondIoU = iou;
         }
       }
-    }
-    if (
-      !bestPatch ||
-      bestInk < HEADER_MIN_GLYPH_INK ||
-      bestIoU < HEADER_MIN_GLYPH_IOU ||
-      bestRecall < HEADER_MIN_GLYPH_RECALL ||
-      bestErr > HEADER_MAX_GLYPH_ERROR
-    ) {
-      return null;
-    }
-    let secondIoU = -1;
-    for (const ch of cands) {
-      if (ch === bestCh) continue;
-      const rows = HEADER_GLYPHS[ch];
-      let tp = 0, union = 0;
-      for (let ry = 0; ry < 8; ry++) {
-        const bits = rows[ry];
-        for (let rx = 0; rx < 6; rx++) {
-          const expected = (bits >> (5 - rx)) & 1;
-          const actual = bestPatch[ry * 6 + rx];
-          if (actual && expected) tp++;
-          if (actual || expected) union++;
-        }
+      if (
+        ink < HEADER_MIN_GLYPH_INK ||
+        bestIoU < HEADER_MIN_GLYPH_IOU ||
+        bestRecall < HEADER_MIN_GLYPH_RECALL ||
+        bestErr > HEADER_MAX_GLYPH_ERROR ||
+        bestIoU - secondIoU < HEADER_MIN_GLYPH_MARGIN
+      ) {
+        valid = false;
+        break;
       }
-      const iou = union > 0 ? tp / union : 0;
-      if (iou > secondIoU) secondIoU = iou;
+      if (bestErr > candWorstErr) candWorstErr = bestErr;
+      sumIoU += bestIoU;
+      candChars.push(bestCh);
     }
-    if (bestIoU - secondIoU < HEADER_MIN_GLYPH_MARGIN) return null;
-    if (bestErr > worstErr) worstErr = bestErr;
-    chars.push(bestCh);
-    slotDxs.push(bestDx);
+    if (valid && sumIoU > bestGlobalScore) {
+      bestGlobalScore = sumIoU;
+      bestChars = candChars;
+      worstErr = candWorstErr;
+    }
   }
-  const sortedDxs = [...slotDxs].sort((a, b) => a - b);
-  const medianDx = sortedDxs[Math.floor(sortedDxs.length / 2)];
-  for (const dx of slotDxs) {
-    if (Math.abs(dx - medianDx) > HEADER_MAX_DX_DEVIATION) return null;
-  }
+  if (!bestChars) return null;
+  const chars = bestChars;
 
   const s = chars.join('');
   const year = Number(s.slice(0, 4));

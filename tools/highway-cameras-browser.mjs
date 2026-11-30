@@ -51,12 +51,12 @@ function encodeRgbaPng(rgba, width, height) {
 }
 
 const GLYPHS = {
-  '0': [28, 38, 34, 34, 34, 34, 38, 28], '1': [24, 24, 8, 8, 8, 8, 8, 8],
-  '2': [28, 38, 34, 6, 8, 16, 48, 62], '3': [28, 6, 2, 6, 6, 2, 6, 28],
-  '4': [4, 12, 12, 20, 36, 63, 4, 4], '5': [30, 48, 32, 60, 2, 2, 38, 28],
-  '6': [12, 16, 32, 60, 34, 34, 54, 28], '7': [62, 2, 6, 4, 8, 8, 16, 16],
-  '8': [28, 38, 34, 38, 38, 34, 38, 28], '9': [28, 6, 2, 2, 30, 6, 4, 24],
-  'S': [30, 34, 32, 48, 2, 3, 35, 30], 'D': [60, 34, 33, 33, 33, 33, 34, 60],
+  '0': [14, 19, 17, 17, 17, 17, 17, 19, 14], '1': [12, 28, 4, 4, 4, 4, 4, 4, 4],
+  '2': [14, 19, 17, 3, 2, 4, 8, 24, 31], '3': [14, 19, 1, 3, 14, 3, 1, 19, 30],
+  '4': [2, 6, 6, 10, 26, 18, 63, 2, 2], '5': [15, 24, 16, 30, 1, 1, 1, 17, 14],
+  '6': [6, 8, 16, 30, 19, 17, 17, 27, 14], '7': [63, 1, 3, 2, 6, 4, 4, 8, 8],
+  '8': [14, 19, 17, 19, 14, 19, 17, 19, 14], '9': [14, 19, 17, 17, 19, 15, 3, 2, 12],
+  'S': [15, 17, 16, 24, 14, 1, 1, 17, 15], 'D': [30, 17, 16, 16, 16, 16, 16, 17, 30],
 };
 
 function makeFreshSnowCameraPng(nowDate = new Date()) {
@@ -81,15 +81,15 @@ function makeFreshSnowCameraPng(nowDate = new Date()) {
   const ast = new Date(nowDate.getTime() - 2 * 60_000 - 4 * 3600_000);
   const pad2 = n => String(n).padStart(2, '0');
   const digits = `${ast.getUTCFullYear()}${pad2(ast.getUTCMonth() + 1)}${pad2(ast.getUTCDate())}${pad2(ast.getUTCHours())}${pad2(ast.getUTCMinutes())}${pad2(ast.getUTCSeconds())}`;
-  const digitXs = [120, 127, 134, 141, 151, 158, 168, 175, 185, 192, 202, 209, 219, 226];
+  const digitXs = [119, 126, 133, 140, 150, 157, 167, 174, 184, 191, 201, 208, 218, 225];
   const y0 = 6;
   const draw = (ch, xLeft) => {
-    for (let ry = 0; ry < 8; ry++) for (let rx = 0; rx < 6; rx++) if ((GLYPHS[ch][ry] >> (5 - rx)) & 1) put(xLeft + rx, y0 + ry, 240, 240, 240);
+    for (let ry = 0; ry < GLYPHS[ch].length; ry++) for (let rx = 0; rx < 6; rx++) if ((GLYPHS[ch][ry] >> (5 - rx)) & 1) put(xLeft + rx, y0 + ry, 240, 240, 240);
   };
   for (let i = 0; i < 14; i++) draw(digits[i], digitXs[i]);
   for (const cx of [199, 216]) { put(cx, y0 + 2, 240, 240, 240); put(cx, y0 + 6, 240, 240, 240); }
   for (const hx of [147, 148, 164, 165]) put(hx, y0 + 4, 240, 240, 240);
-  draw('S', 244);
+  draw('S', 243);
   return encodeRgbaPng(rgba, width, height);
 }
 

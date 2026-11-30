@@ -49,12 +49,12 @@ function paintHeaderTimestamp(rgba, width, glyphs, { year, month, day, hour, min
     rgba[i] = 240; rgba[i + 1] = 240; rgba[i + 2] = 240; rgba[i + 3] = 255;
   };
   const y0 = 6;
-  const digitXs = [120, 127, 134, 141, 151, 158, 168, 175, 185, 192, 202, 209, 219, 226];
+  const digitXs = [119, 126, 133, 140, 150, 157, 167, 174, 184, 191, 201, 208, 218, 225];
   const pad2 = n => String(n).padStart(2, '0');
   const digits = `${year}${pad2(month)}${pad2(day)}${pad2(hour)}${pad2(minute)}${pad2(second)}`;
   const drawGlyph = (ch, xLeft) => {
     const rows = glyphs[ch];
-    for (let ry = 0; ry < 8; ry++) {
+    for (let ry = 0; ry < rows.length; ry++) {
       for (let rx = 0; rx < 6; rx++) {
         if ((rows[ry] >> (5 - rx)) & 1) putWhite(xLeft + rx, y0 + ry);
       }
@@ -68,8 +68,8 @@ function paintHeaderTimestamp(rgba, width, glyphs, { year, month, day, hour, min
   }
   // Hyphens at x=147..149 and x=164..166.
   for (const hx of [147, 148, 164, 165]) putWhite(hx, y0 + 4);
-  // TZ second letter ('S' or 'D') at x=244.
-  drawGlyph(tz === 'ADT' ? 'D' : 'S', 244);
+  // TZ second letter ('S' or 'D') at x=243.
+  drawGlyph(tz === 'ADT' ? 'D' : 'S', 243);
 }
 
 /** Synthesize a deterministic 320x265 RGBA scene matching the Mabou Hwy 19 S layout. */
@@ -340,8 +340,8 @@ function verifyAll(mod) {
     timestamp: { year: 2026, month: 11, day: 29, hour: 10, minute: 0, second: 0, tz: 'AST' },
   });
   const erasedZero = new Uint8ClampedArray(tenAmSnow);
-  for (let y = 6; y < 14; y++) {
-    for (let x = 192; x < 198; x++) {
+  for (let y = 6; y < 15; y++) {
+    for (let x = 191; x < 197; x++) {
       const i = (y * 320 + x) * 4;
       erasedZero[i] = 8; erasedZero[i + 1] = 8; erasedZero[i + 2] = 8;
     }
@@ -357,9 +357,9 @@ function verifyAll(mod) {
   assert.equal(dryAt1110.source, 'weather');
   assert.equal(dryAt1110.baseCondition, 'dry');
 
-  // Partially erased digit regression: erasing columns 193-196 of the hour's '0' leaves 6 pixels at x=192 and must NEVER shift-match '1' as '11:00 AST'.
+  // Partially erased hour '0' (cols 193-196) must NEVER shift-match '1' as '11:00 AST'.
   const partialZero = new Uint8ClampedArray(tenAmSnow);
-  for (let y = 6; y < 14; y++) {
+  for (let y = 6; y < 15; y++) {
     for (let x = 193; x <= 196; x++) {
       const i = (y * 320 + x) * 4;
       partialZero[i] = 8; partialZero[i + 1] = 8; partialZero[i + 2] = 8;
@@ -376,17 +376,60 @@ function verifyAll(mod) {
   assert.equal(dryAt1110Partial.source, 'weather');
   assert.equal(dryAt1110Partial.baseCondition, 'dry');
 
-  // Ambiguous glyph (halfway between '0' and '8': one of the two middle pixels lit) and solid-white corrupted glyph must be rejected.
+  // Round 4 regression A: erasing cols 200-202 in rows 6-11 of '10:00 AST' must NEVER misread as '10:30 AST' and pass freshness at 11:10 AST.
+  const damagedMinuteZero = new Uint8ClampedArray(tenAmSnow);
+  for (let y = 6; y <= 11; y++) {
+    for (let x = 200; x <= 202; x++) {
+      const i = (y * 320 + x) * 4;
+      damagedMinuteZero[i] = 8; damagedMinuteZero[i + 1] = 8; damagedMinuteZero[i + 2] = 8;
+    }
+  }
+  assert.equal(mod.extractCameraCaptureTime(damagedMinuteZero, 320, 265), null, 'damaged minute 0 (cols 200-202, rows 6-11) must be rejected, never read as 10:30 AST');
+  const damagedMinRes = mod.classifyMabouCameraPixels(damagedMinuteZero, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
+  assert.equal(damagedMinRes.roadInput, null);
+  const dryAt1110DamagedMin = mod.resolveRoadCondition(
+    mod.weatherInputFromFallback('clear', 'steady', false, 11),
+    damagedMinRes.roadInput,
+    Date.UTC(2026, 10, 29, 15, 10, 0),
+  );
+  assert.equal(dryAt1110DamagedMin.source, 'weather');
+  assert.equal(dryAt1110DamagedMin.baseCondition, 'dry');
+
+  // Round 4 regression B: clean '2026-02-28 22:04 AST' stays fresh at 22:48 AST (44 min old); erasing cols 207-211 rows 6-11 must return null, NEVER '22:01 AST'.
+  const lateFebSnow = synthMabouFrame(mod.HEADER_GLYPHS, {
+    skyColor: [170, 185, 205], hillColor: [90, 96, 108], roadColor: [176, 184, 198], vergeColor: [200, 208, 222],
+    timestamp: { year: 2026, month: 2, day: 28, hour: 22, minute: 4, second: 0, tz: 'AST' },
+  });
+  const parsed2204 = mod.extractCameraCaptureTime(lateFebSnow, 320, 265);
+  assert.ok(parsed2204 && parsed2204.clockLabel === '22:04 AST', JSON.stringify(parsed2204));
+  const clean2204Res = mod.classifyMabouCameraPixels(lateFebSnow, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
+  const freshAt2248 = mod.resolveRoadCondition(
+    mod.weatherInputFromFallback('clear', 'steady', false, 11),
+    clean2204Res.roadInput,
+    Date.UTC(2026, 2, 1, 2, 48, 0),
+  );
+  assert.equal(freshAt2248.source, 'weather+camera', '44-min-old 22:04 AST frame stays fresh at 22:48 AST');
+  assert.equal(freshAt2248.baseCondition, 'snow');
+  const damagedFour = new Uint8ClampedArray(lateFebSnow);
+  for (let y = 6; y <= 11; y++) {
+    for (let x = 207; x <= 211; x++) {
+      const i = (y * 320 + x) * 4;
+      damagedFour[i] = 8; damagedFour[i + 1] = 8; damagedFour[i + 2] = 8;
+    }
+  }
+  assert.equal(mod.extractCameraCaptureTime(damagedFour, 320, 265), null, 'damaged 4 (cols 207-211, rows 6-11) must be rejected, never misread as 22:01 AST');
+
+  // Ambiguous glyph (halfway between '0' and '8': middle pixel lit) and solid-white corrupted glyph must be rejected.
   const ambiguousZeroEight = new Uint8ClampedArray(tenAmSnow);
-  {
-    const i = ((6 + 3) * 320 + (192 + 3)) * 4;
+  for (const [rx, ry] of [[2, 4], [3, 4], [4, 4]]) {
+    const i = ((6 + ry) * 320 + (191 + rx)) * 4;
     ambiguousZeroEight[i] = 240; ambiguousZeroEight[i + 1] = 240; ambiguousZeroEight[i + 2] = 240;
   }
   assert.equal(mod.extractCameraCaptureTime(ambiguousZeroEight, 320, 265), null, 'ambiguous 0/8 glyph must be rejected');
 
   const solidWhiteDigit = new Uint8ClampedArray(tenAmSnow);
-  for (let y = 6; y < 14; y++) {
-    for (let x = 192; x < 198; x++) {
+  for (let y = 6; y < 15; y++) {
+    for (let x = 191; x < 197; x++) {
       const i = (y * 320 + x) * 4;
       solidWhiteDigit[i] = 240; solidWhiteDigit[i + 1] = 240; solidWhiteDigit[i + 2] = 240;
     }
@@ -695,8 +738,8 @@ if (process.argv.includes('--mutations')) {
     ['cors-retry-keeps-stale-reading', { 'highway-cameras-panel.ts': panelSource.replace('if (isActiveMabou) clearClassification();', '') }],
     ['disclosure-close-leaks-iframe', { 'highway-cameras-panel.ts': panelSource.replace('else teardownLiveViews();', '') }],
     ['offline-fallback-hidden', { 'highway-cameras-panel.ts': panelSource.replaceAll('b.fallback.hidden = false;', 'b.fallback.hidden = true;') }],
-    ['blank-digit-accepted-as-1', { 'highway-camera-classifier.ts': clfSource.replace('const HEADER_MIN_GLYPH_IOU = 0.62;\nconst HEADER_MIN_GLYPH_RECALL = 0.72;\nconst HEADER_MIN_GLYPH_MARGIN = 0.03;\nconst HEADER_MIN_GLYPH_INK = 8;', 'const HEADER_MIN_GLYPH_IOU = 0;\nconst HEADER_MIN_GLYPH_RECALL = 0;\nconst HEADER_MIN_GLYPH_MARGIN = 0;\nconst HEADER_MIN_GLYPH_INK = 0;') }],
-    ['partial-digit-displaced-as-1', { 'highway-camera-classifier.ts': clfSource.replace('const HEADER_MIN_GLYPH_IOU = 0.62;\nconst HEADER_MIN_GLYPH_RECALL = 0.72;\nconst HEADER_MIN_GLYPH_MARGIN = 0.03;\nconst HEADER_MIN_GLYPH_INK = 8;', 'const HEADER_MIN_GLYPH_IOU = 0.55;\nconst HEADER_MIN_GLYPH_RECALL = 0;\nconst HEADER_MIN_GLYPH_MARGIN = 0.03;\nconst HEADER_MIN_GLYPH_INK = 6;').replace('for (const dx of [0, -0.75, 0.75])', 'for (const dx of [-1.5, -0.75, 0, 0.75, 1.5])').replace("'1': [24, 24, 8, 8, 8, 8, 8, 8],", "'1': [48, 48, 16, 16, 16, 16, 16, 16],") }],
+    ['blank-digit-accepted-as-1', { 'highway-camera-classifier.ts': clfSource.replace('const HEADER_MAX_GLYPH_ERROR = 0.10;\nconst HEADER_MIN_GLYPH_IOU = 0.80;\nconst HEADER_MIN_GLYPH_RECALL = 0.82;\nconst HEADER_MIN_GLYPH_MARGIN = 0.08;\nconst HEADER_MIN_GLYPH_INK = 9;', 'const HEADER_MAX_GLYPH_ERROR = 0.50;\nconst HEADER_MIN_GLYPH_IOU = 0;\nconst HEADER_MIN_GLYPH_RECALL = 0;\nconst HEADER_MIN_GLYPH_MARGIN = 0;\nconst HEADER_MIN_GLYPH_INK = 0;') }],
+    ['partial-digit-accepted', { 'highway-camera-classifier.ts': clfSource.replace('const HEADER_MAX_GLYPH_ERROR = 0.10;\nconst HEADER_MIN_GLYPH_IOU = 0.80;\nconst HEADER_MIN_GLYPH_RECALL = 0.82;\nconst HEADER_MIN_GLYPH_MARGIN = 0.08;\nconst HEADER_MIN_GLYPH_INK = 9;', 'const HEADER_MAX_GLYPH_ERROR = 0.30;\nconst HEADER_MIN_GLYPH_IOU = 0.55;\nconst HEADER_MIN_GLYPH_RECALL = 0.55;\nconst HEADER_MIN_GLYPH_MARGIN = 0.02;\nconst HEADER_MIN_GLYPH_INK = 6;') }],
     ['offline-keeps-accepted-reading', { 'highway-cameras-panel.ts': panelSource.replace("if (cameras.some(c => affectsActiveArea(c))) {\n        clearClassification('Offline');\n      }", '') }],
     ['late-still-covers-iframe', { 'highway-cameras-panel.ts': panelSource.replace('if (b.iframe) {\n        b.stillImg.hidden = true;\n        b.stillFallback.hidden = true;\n      } else {', 'if (false) {') }],
     ['late-idle-probe-restores-after-offline', { 'highway-cameras-panel.ts': panelSource.replace('if (probeGen !== classificationGen || loadedOnce || isOffline()) return;', '') }],
