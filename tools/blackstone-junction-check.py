@@ -215,6 +215,35 @@ with TemporaryDirectory(prefix='blackstone-junction-check-') as tmp:
     refused('buildings.json is missing', patch.verify_after_foundations, no_b_before, manifest_only_delta, manifest_only_rec)
     refused('buildings.json is missing', patch.install, manifest_only_delta, no_b_before, receipt_path=manifest_only_rec_file)
 
+    # Manifest-only delta pointing manifest.buildings.file to another file while buildings.json stays on disk is refused.
+    alt_b_after = work / 'alt-b-after'
+    shutil.copytree(before, alt_b_after)
+    alt_m = json.loads((alt_b_after / 'terrain/manifest.json').read_text())
+    alt_m['buildings'] = {'file': 'other-buildings.json', 'count': 1}
+    (alt_b_after / 'terrain/manifest.json').write_text(json.dumps(alt_m))
+    refused('manifest.buildings.file must be buildings.json', patch.make, before, alt_b_after, work / 'delta-alt-b', verify=False)
+    alt_b_rec = {
+        'version': 1,
+        'area': 'mabou',
+        'pack': 'terrain',
+        'beforeMid': receipt['beforeMid'],
+        'afterMid': receipt['beforeMid'],
+        'manifestKeys': ['buildings'],
+        'beforeManifest': {'buildings': {'file': 'buildings.json', 'count': 1}},
+        'afterManifest': {'buildings': {'file': 'other-buildings.json', 'count': 1}},
+        'counts': {'replaced': 0, 'added': 0, 'removed': 0, 'totalFiles': 0, 'totalBytes': 0},
+        'files': [],
+    }
+    refused('buildings.file must be buildings.json', patch.validate_receipt, alt_b_rec)
+    alt_b_delta = work / 'delta-alt-b-manual'
+    (alt_b_delta / 'terrain').mkdir(parents=True)
+    (alt_b_delta / 'terrain/manifest-patch.json').write_text(json.dumps(alt_b_rec['afterManifest']))
+    (alt_b_delta / 'hashes.json').write_text(json.dumps(alt_b_rec))
+    alt_b_rec_file = work / 'alt-b.json'
+    alt_b_rec_file.write_text(json.dumps(alt_b_rec))
+    refused('buildings.file must be buildings.json', patch.verify_after_foundations, before, alt_b_delta, alt_b_rec)
+    refused('buildings.file must be buildings.json', patch.install, alt_b_delta, before, receipt_path=alt_b_rec_file)
+
     # Non-canonical case for terrain tiles or building files (e.g. .PNG on case-insensitive APFS) is refused.
     upper_after = work / 'after-upper-png'
     shutil.copytree(before, upper_after)

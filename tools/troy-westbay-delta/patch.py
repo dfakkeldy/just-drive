@@ -222,9 +222,13 @@ def verify_pack_foundations(pack_dir: Path, *, area: str | None = None,
         _assert_no_pack_symlink(pack_dir, rel)
         return (pack_dir / rel).read_bytes()
 
+    manifest = json.loads(read_bytes('manifest.json')) if has_file('manifest.json') else {}
+    b_decl = manifest.get('buildings')
+    if b_decl is not None:
+        if not isinstance(b_decl, dict) or b_decl.get('file') != 'buildings.json':
+            raise ValueError(f'{area or AREA_ID}: manifest.buildings.file must be buildings.json, got {b_decl!r}')
     if not has_file('buildings.json'):
-        manifest = json.loads(read_bytes('manifest.json')) if has_file('manifest.json') else {}
-        if manifest.get('buildings'):
+        if b_decl:
             raise ValueError(f'{area or AREA_ID}: manifest declares buildings but buildings.json is missing')
         return
     _load_building_audit().audit_pack(
@@ -350,6 +354,10 @@ def validate_receipt(receipt: dict):
                 added += 1
             else:
                 replaced += 1
+
+    after_b_decl = receipt['afterManifest'].get('buildings')
+    if after_b_decl is not None and (not isinstance(after_b_decl, dict) or after_b_decl.get('file') != 'buildings.json'):
+        raise ValueError(f'afterManifest.buildings.file must be buildings.json, got {after_b_decl!r}')
 
     by_file = {e['file']: e for e in files}
     b_entry = by_file.get(f'{pack}/buildings.json')
