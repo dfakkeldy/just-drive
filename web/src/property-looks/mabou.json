@@ -7037,6 +7037,393 @@
       "door": "#732321",
       "roofMaterial": "shingle",
       "roofShape": "gable"
+    },
+    "282": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        618390.9,
+        5097123.8
+      ],
+      "kind": "house",
+      "wall": "#e2e0d6",
+      "roof": "#424549",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "skirting": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "storeys": 1
+    },
+    "408": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        619391.3,
+        5099891.6
+      ],
+      "wall": "#a8a59e",
+      "roof": "#a64546",
+      "trim": "#dcdad2",
+      "door": "#912c2f",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1387": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        619407.2,
+        5099910.9
+      ],
+      "wall": "#cfc9bc",
+      "roof": "#a8423f",
+      "trim": "#eeece6",
+      "door": "#7c2c2b",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "411": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        619407.6,
+        5099942.5
+      ],
+      "wall": "#9a9891",
+      "roof": "#a84645",
+      "trim": "#c8c5bc",
+      "door": "#9a2e30",
+      "roofMaterial": "metal",
+      "roofShape": "gable"
+    },
+    "400": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        619429.5,
+        5099886.4
+      ],
+      "wall": "#7e7b73",
+      "roof": "#8f9396",
+      "trim": "#928f87",
+      "door": "#a6a6a1",
+      "roofMaterial": "metal",
+      "roofShape": "gambrel"
+    },
+    "489": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        619613.2,
+        5100293.1
+      ],
+      "wall": "#635c54",
+      "roof": "#4a4642",
+      "trim": "#8b847a",
+      "door": "#a29d88",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "1616": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        620347.9,
+        5101303.6
+      ],
+      "wall": "#a9b4b4",
+      "roof": "#6f7578",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 2,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "none"
+    },
+    "523": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        620419.0,
+        5101685.5
+      ],
+      "wall": "#e3e2db",
+      "roof": "#6d3836",
+      "trim": "#e8e7e0",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "storeys": 2,
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "577": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        620433.8,
+        5101790.7
+      ],
+      "wall": "#a89d83",
+      "roof": "#585955",
+      "trim": "#dcd9ce",
+      "door": "#e5e4dc",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "metalCladding": true
+    },
+    "863": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        616313.3,
+        5102274.2
+      ],
+      "wall": "#b7b5ae",
+      "roof": "#8f9395",
+      "trim": "#c8c6be",
+      "door": "#a6a6a1",
+      "roofMaterial": "metal",
+      "roofShape": "gambrel"
+    },
+    "1679": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        616414.8,
+        5102756.2
+      ],
+      "wall": "#4b565e",
+      "roof": "#3b3f44",
+      "trim": "#ecece6",
+      "door": "#ababa5",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "1252": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        616405.3,
+        5102788.2
+      ],
+      "wall": "#7c746c",
+      "roof": "#43464b",
+      "trim": "#e8e6df",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "chimney": false
+    },
+    "15": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        616498.8,
+        5102890.6
+      ],
+      "wall": "#a3a19b",
+      "roof": "#b2b5b8",
+      "trim": "#b8b7b0",
+      "door": "#77332c",
+      "roofMaterial": "metal",
+      "roofShape": "gable"
+    },
+    "1517": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        617358.9,
+        5103170.6
+      ],
+      "wall": "#ebeae4",
+      "roof": "#43464a",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "639": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        618334.3,
+        5102949.4
+      ],
+      "kind": "house",
+      "wall": "#3a505d",
+      "roof": "#3a3f42",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "entrance": "front porch",
+      "dormer": true,
+      "dormers": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "640": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        619152.1,
+        5102959.5
+      ],
+      "wall": "#dcdad4",
+      "roof": "#a33d42",
+      "trim": "#ecebe6",
+      "door": "#404241",
+      "roofMaterial": "metal",
+      "roofShape": "gable"
+    },
+    "578": {
+      "group": "west-and-southwest-mabou",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618113.0,
+        5101799.5
+      ],
+      "kind": "house",
+      "wall": "#4d5c4e",
+      "roof": "#3f4347",
+      "trim": "#eeede8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "skirting": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 1
+    },
+    "628": {
+      "group": "west-and-southwest-mabou",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618252.1,
+        5101861.2
+      ],
+      "wall": "#6b574d",
+      "roof": "#8c9296",
+      "trim": "#888681",
+      "roofMaterial": "metal",
+      "roofShape": "gambrel",
+      "storeys": 1
+    },
+    "1460": {
+      "group": "west-and-southwest-mabou",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618831.6,
+        5102967.7
+      ],
+      "wall": "#ccc8be",
+      "roof": "#5d3c3a",
+      "trim": "#eeece6",
+      "door": "#6f7371",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "646": {
+      "group": "west-and-southwest-mabou",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618842.6,
+        5102988.8
+      ],
+      "wall": "#b7b5ad",
+      "roof": "#b5373d",
+      "trim": "#f0efe9",
+      "door": "#5e2c2b",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "shutters": false
+    },
+    "1479": {
+      "group": "west-and-southwest-mabou",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618846.0,
+        5103007.5
+      ],
+      "wall": "#d4cfc3",
+      "roof": "#b05456",
+      "trim": "#eeede8",
+      "door": "#a8a18d",
+      "roofMaterial": "metal",
+      "roofShape": "gable"
+    },
+    "1323": {
+      "group": "west-and-southwest-mabou",
+      "road": "Upper Southwest Mabou Road",
+      "at": [
+        616910.5,
+        5096224.0
+      ],
+      "wall": "#8b9296",
+      "roof": "#694e45",
+      "trim": "#ebeae4",
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
+    },
+    "229": {
+      "group": "west-and-southwest-mabou",
+      "road": "Upper Southwest Mabou Road",
+      "at": [
+        616934.9,
+        5096205.5
+      ],
+      "kind": "barn",
+      "wall": "#d8d7d1",
+      "roof": "#7f2e30",
+      "trim": "#eeede8",
+      "door": "#8f282a",
+      "roofMaterial": "metal",
+      "roofShape": "gambrel",
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "427": {
+      "group": "west-and-southwest-mabou",
+      "road": "Upper Southwest Mabou Road",
+      "at": [
+        617307.4,
+        5095724.6
+      ],
+      "wall": "#747c7e",
+      "roof": "#3f4347",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 1,
+      "entrance": "small steps"
     }
   }
 }
