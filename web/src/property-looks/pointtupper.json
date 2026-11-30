@@ -193,6 +193,24 @@
       "roads": [
         "White Birch Drive"
       ]
+    },
+    "highway-105-sb": {
+      "label": "Highway 105 SB",
+      "roads": [
+        "Highway 105 SB"
+      ]
+    },
+    "lovers-lane": {
+      "label": "Lovers Lane",
+      "roads": [
+        "Lovers Lane"
+      ]
+    },
+    "newtown-road": {
+      "label": "Newtown Road",
+      "roads": [
+        "Newtown Road"
+      ]
     }
   },
   "overrides": {
@@ -3059,6 +3077,93 @@
       "trim": "#f0f0ec",
       "roofShape": "gable",
       "door": "#ecebe4"
+    },
+    "21": {
+      "group": "highway-105-sb",
+      "road": "Highway 105 SB",
+      "at": [
+        624450.02,
+        5056020.83
+      ],
+      "wall": "#efeee9",
+      "roof": "#6e7378",
+      "trim": "#f4f3ef",
+      "chimney": false,
+      "shutters": false
+    },
+    "2746": {
+      "group": "highway-105-sb",
+      "road": "Highway 105 SB",
+      "at": [
+        624424.61,
+        5056024.5
+      ],
+      "wall": "#efeee9",
+      "roof": "#6e7378",
+      "trim": "#f4f3ef",
+      "door": "#efeee9"
+    },
+    "495": {
+      "group": "lovers-lane",
+      "road": "Lovers Lane",
+      "at": [
+        624605.22,
+        5055943.43
+      ],
+      "wall": "#7c8076",
+      "roof": "#54585c",
+      "trim": "#ecebe4",
+      "entrance": "none"
+    },
+    "30": {
+      "group": "lovers-lane",
+      "road": "Lovers Lane",
+      "at": [
+        624669.9,
+        5055946.3
+      ],
+      "wall": "#d8dbd8",
+      "roof": "#40444a",
+      "trim": "#ecece6",
+      "door": "#3d4248"
+    },
+    "461": {
+      "group": "newtown-road",
+      "road": "Newtown Road",
+      "at": [
+        623965.28,
+        5056402.63
+      ],
+      "wall": "#3d6da3",
+      "roof": "#6e757e",
+      "trim": "#f2f2ee",
+      "door": "#f0f0ec"
+    },
+    "1305": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627759.97,
+        5052978.84
+      ],
+      "wall": "#9e9a82",
+      "roof": "#6d625a",
+      "trim": "#efeee8",
+      "roofShape": "hip",
+      "entrance": "small steps",
+      "eave": 5.2,
+      "ridge": 7.4
+    },
+    "2909": {
+      "group": "railroad",
+      "road": "Railroad",
+      "at": [
+        627893.07,
+        5052192.82
+      ],
+      "wall": "#b4b8bc",
+      "roof": "#4c5054",
+      "trim": "#f0f0ea"
     }
   }
 }
