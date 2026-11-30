@@ -2539,6 +2539,248 @@
       "roof": "#45484c",
       "trim": "#f0efe8",
       "door": "#a6a6a1"
+    },
+    "63": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629402.25,
+        5052367.0
+      ],
+      "wall": "#4e5459",
+      "roof": "#7e8286",
+      "trim": "#ecebe4",
+      "door": "#ababa5"
+    },
+    "72": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629489.06,
+        5052300.26
+      ],
+      "wall": "#4c4642",
+      "roof": "#3e4144",
+      "trim": "#d8d2c4",
+      "door": "#a6a6a1"
+    },
+    "134": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629673.55,
+        5052433.78
+      ],
+      "wall": "#b8b8b0",
+      "roof": "#7c8084",
+      "trim": "#e8e7e0",
+      "door": "#696d6d"
+    },
+    "2388": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629698.8,
+        5052445.98
+      ],
+      "wall": "#aeb4b6",
+      "roof": "#74787c",
+      "trim": "#e8e7e0",
+      "door": "#696d6d"
+    },
+    "2386": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629860.75,
+        5052441.25
+      ],
+      "wall": "#d4d8da",
+      "roof": "#82888e",
+      "trim": "#f2f1ec"
+    },
+    "1975": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629894.0,
+        5052605.0
+      ],
+      "wall": "#3a5b6e",
+      "roof": "#787c80",
+      "trim": "#ecebe4",
+      "door": "#e8e8e4"
+    },
+    "70": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        630037.83,
+        5052637.29
+      ],
+      "wall": "#c8c4b8",
+      "roof": "#72767a",
+      "trim": "#e8e6de",
+      "door": "#36383c"
+    },
+    "1325": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627540.0,
+        5053221.98
+      ],
+      "wall": "#b8bab4",
+      "roof": "#3b6e4c",
+      "trim": "#f0efe8"
+    },
+    "1321": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627554.81,
+        5053172.2
+      ],
+      "wall": "#d6d6cc",
+      "roof": "#52565a",
+      "trim": "#f0efe8"
+    },
+    "1315": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627556.87,
+        5053098.03
+      ],
+      "wall": "#4c5258",
+      "roof": "#42464a",
+      "trim": "#f0efe8"
+    },
+    "1320": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627611.2,
+        5053162.25
+      ],
+      "wall": "#3a4554",
+      "roof": "#424549",
+      "trim": "#f2f1ec"
+    },
+    "1319": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627613.77,
+        5053135.91
+      ],
+      "wall": "#6c7278",
+      "roof": "#46494c",
+      "trim": "#f2f1ec",
+      "dormer": false
+    },
+    "1314": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627635.78,
+        5053082.89
+      ],
+      "wall": "#eaeae4",
+      "roof": "#4a4e52",
+      "trim": "#f4f3ee"
+    },
+    "1311": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627651.49,
+        5053057.46
+      ],
+      "wall": "#eeede8",
+      "roof": "#484c50",
+      "trim": "#f4f3ee"
+    },
+    "1307": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627672.27,
+        5053033.95
+      ],
+      "wall": "#ecebe4",
+      "roof": "#724b3d",
+      "trim": "#f4f3ee"
+    },
+    "1306": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627680.74,
+        5053017.1
+      ],
+      "wall": "#e6dc9c",
+      "roof": "#585c60",
+      "trim": "#f4f3ee"
+    },
+    "1519": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        626906.24,
+        5053906.87
+      ],
+      "wall": "#524142",
+      "roof": "#44464a",
+      "trim": "#8c7f7c"
+    },
+    "852": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        627881.39,
+        5053037.93
+      ],
+      "wall": "#6b5446",
+      "roof": "#44464a",
+      "trim": "#dedad0",
+      "door": "#ababa5"
+    },
+    "663": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628019.11,
+        5052864.68
+      ],
+      "wall": "#b89674",
+      "roof": "#9e2e2a",
+      "trim": "#ecebe4",
+      "door": "#adada7"
+    },
+    "546": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628037.7,
+        5052828.54
+      ],
+      "wall": "#9ea2a4",
+      "roof": "#42464a",
+      "trim": "#f0efe8",
+      "door": "#adada7"
+    },
+    "851": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628054.13,
+        5052793.74
+      ],
+      "wall": "#f0efe8",
+      "roof": "#6e7276",
+      "trim": "#f4f3ee",
+      "door": "#a6a6a1"
     }
   }
 }
