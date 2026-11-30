@@ -73,6 +73,10 @@ const HEADER_MIN_GLYPH_IOU = 0.80;
 const HEADER_MIN_GLYPH_RECALL = 0.82;
 const HEADER_MIN_GLYPH_MARGIN = 0.08;
 const HEADER_MIN_GLYPH_INK = 9;
+// Hard luma contradiction bounds (across all 190,350 pixels of the 235-frame archive,
+// expected-lit pixels stay >= 94 and expected-dark pixels stay <= 118).
+const HEADER_HARD_DARK_MAX = 75;
+const HEADER_HARD_BRIGHT_MIN = 145;
 
 const SURF_CLASSES: readonly CameraRoadState[] = ['bare', 'wet', 'slush', 'snow'];
 
@@ -230,29 +234,39 @@ export function extractCameraCaptureTime(
       const cands = slot === 14 ? TZ_KEYS : DIGIT_KEYS;
       const xLeft = c1 + HEADER_REL_X[slot] * dc + gdx;
       const patch = new Uint8Array(patchPixels);
+      const luma = new Float32Array(patchPixels);
       let ink = 0;
       for (let ry = 0; ry < HEADER_GLYPH_H; ry++) {
         const sy = y0 + Math.min(bandH - 1, Math.floor(((ry + 0.5) * bandH) / HEADER_GLYPH_H));
         for (let rx = 0; rx < 6; rx++) {
           const sx = Math.round(xLeft + ((rx + 0.5) * wBox) / 6);
-          const bit = sx >= 0 && sx < width && grayAt(rgba, width, sx, sy) > 110 ? 1 : 0;
+          const g = sx >= 0 && sx < width ? grayAt(rgba, width, sx, sy) : 0;
+          const bit = g > 110 ? 1 : 0;
           patch[ry * 6 + rx] = bit;
+          luma[ry * 6 + rx] = g;
           ink += bit;
         }
       }
-      let bestIoU = -1, secondIoU = -1, bestErr = Infinity, bestCh = '', bestRecall = 0;
+      let bestIoU = -1, secondIoU = -1, bestErr = Infinity, bestCh = '', bestRecall = 0, bestContradictions = 1;
       for (const ch of cands) {
         const rows = HEADER_GLYPHS[ch];
-        let diff = 0, tp = 0, union = 0, expectedBits = 0;
+        let diff = 0, tp = 0, union = 0, expectedBits = 0, contradictions = 0;
         for (let ry = 0; ry < HEADER_GLYPH_H; ry++) {
           const bits = rows[ry];
           for (let rx = 0; rx < 6; rx++) {
+            const idx = ry * 6 + rx;
             const expected = (bits >> (5 - rx)) & 1;
-            const actual = patch[ry * 6 + rx];
+            const actual = patch[idx];
+            const g = luma[idx];
             if (actual !== expected) diff++;
             if (actual && expected) tp++;
             if (actual || expected) union++;
-            if (expected) expectedBits++;
+            if (expected) {
+              expectedBits++;
+              if (g < HEADER_HARD_DARK_MAX) contradictions++;
+            } else if (g > HEADER_HARD_BRIGHT_MIN) {
+              contradictions++;
+            }
           }
         }
         const iou = union > 0 ? tp / union : 0;
@@ -264,11 +278,13 @@ export function extractCameraCaptureTime(
           bestErr = err;
           bestCh = ch;
           bestRecall = recall;
+          bestContradictions = contradictions;
         } else if (iou > secondIoU) {
           secondIoU = iou;
         }
       }
       if (
+        bestContradictions > 0 ||
         ink < HEADER_MIN_GLYPH_INK ||
         bestIoU < HEADER_MIN_GLYPH_IOU ||
         bestRecall < HEADER_MIN_GLYPH_RECALL ||

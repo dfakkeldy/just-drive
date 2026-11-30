@@ -347,6 +347,15 @@ function verifyAll(mod) {
     }
   }
   assert.equal(mod.extractCameraCaptureTime(erasedZero, 320, 265), null, 'erased digit must be rejected, never parsed as 1');
+  // Mid-gray (100) blank slot sits inside [75, 145] hysteresis band and must still be rejected by IoU/ink/recall guards.
+  const grayBlankZero = new Uint8ClampedArray(tenAmSnow);
+  for (let y = 6; y < 15; y++) {
+    for (let x = 191; x < 197; x++) {
+      const i = (y * 320 + x) * 4;
+      grayBlankZero[i] = 100; grayBlankZero[i + 1] = 100; grayBlankZero[i + 2] = 100;
+    }
+  }
+  assert.equal(mod.extractCameraCaptureTime(grayBlankZero, 320, 265), null, 'mid-gray blank slot must be rejected by IoU/ink/recall');
   const erasedRes = mod.classifyMabouCameraPixels(erasedZero, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
   assert.equal(erasedRes.roadInput, null);
   const dryAt1110 = mod.resolveRoadCondition(
@@ -366,6 +375,15 @@ function verifyAll(mod) {
     }
   }
   assert.equal(mod.extractCameraCaptureTime(partialZero, 320, 265), null, 'partially erased 0 (cols 193-196) must not shift-match 1');
+  // Mid-gray (100) damage on cols 200-202 rows 6-11 sits inside [75, 145] hysteresis band and must still be rejected by strict 0.80 IoU / 0.82 recall.
+  const grayDamagedMin = new Uint8ClampedArray(tenAmSnow);
+  for (let y = 6; y <= 11; y++) {
+    for (let x = 200; x <= 202; x++) {
+      const i = (y * 320 + x) * 4;
+      grayDamagedMin[i] = 100; grayDamagedMin[i + 1] = 100; grayDamagedMin[i + 2] = 100;
+    }
+  }
+  assert.equal(mod.extractCameraCaptureTime(grayDamagedMin, 320, 265), null, 'mid-gray partially damaged digit must be rejected by IoU/recall');
   const partialRes = mod.classifyMabouCameraPixels(partialZero, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
   assert.equal(partialRes.roadInput, null);
   const dryAt1110Partial = mod.resolveRoadCondition(
@@ -418,6 +436,54 @@ function verifyAll(mod) {
     }
   }
   assert.equal(mod.extractCameraCaptureTime(damagedFour, 320, 265), null, 'damaged 4 (cols 207-211, rows 6-11) must be rejected, never misread as 22:01 AST');
+
+  // Round 5 regression A: painting col 209 rows 7-12 white on '2026-02-28 10:33 AST' must NEVER pass as '10:38 AST' and make a 47-min frame appear 42 min old at 11:20 AST.
+  const ten33Snow = synthMabouFrame(mod.HEADER_GLYPHS, {
+    skyColor: [170, 185, 205], hillColor: [90, 96, 108], roadColor: [176, 184, 198], vergeColor: [200, 208, 222],
+    timestamp: { year: 2026, month: 2, day: 28, hour: 10, minute: 33, second: 0, tz: 'AST' },
+  });
+  const clean1033 = mod.classifyMabouCameraPixels(ten33Snow, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
+  const dryAt1120Clean = mod.resolveRoadCondition(
+    mod.weatherInputFromFallback('clear', 'steady', false, 11),
+    clean1033.roadInput,
+    Date.UTC(2026, 1, 28, 15, 20, 0),
+  );
+  assert.equal(dryAt1120Clean.source, 'weather', '47-min-old 10:33 AST frame is stale at 11:20 AST');
+  const paintedThreeToEight = new Uint8ClampedArray(ten33Snow);
+  for (let y = 7; y <= 12; y++) {
+    const i = (y * 320 + 209) * 4;
+    paintedThreeToEight[i] = 240; paintedThreeToEight[i + 1] = 240; paintedThreeToEight[i + 2] = 240;
+  }
+  assert.equal(mod.extractCameraCaptureTime(paintedThreeToEight, 320, 265), null, 'damaged 3 (col 209 rows 7-12 painted) must be rejected, never read as 10:38 AST');
+  const paintedRes = mod.classifyMabouCameraPixels(paintedThreeToEight, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
+  const dryAt1120Damaged = mod.resolveRoadCondition(
+    mod.weatherInputFromFallback('clear', 'steady', false, 11),
+    paintedRes.roadInput,
+    Date.UTC(2026, 1, 28, 15, 20, 0),
+  );
+  assert.equal(dryAt1120Damaged.source, 'weather');
+  assert.equal(dryAt1120Damaged.baseCondition, 'dry');
+
+  // Round 5 regression B: erasing cols 208-209 rows 8-12 on '2026-02-28 10:08 AST' must return null, NEVER misread as '10:03 AST'.
+  const ten08Snow = synthMabouFrame(mod.HEADER_GLYPHS, {
+    skyColor: [170, 185, 205], hillColor: [90, 96, 108], roadColor: [176, 184, 198], vergeColor: [200, 208, 222],
+    timestamp: { year: 2026, month: 2, day: 28, hour: 10, minute: 8, second: 0, tz: 'AST' },
+  });
+  const clean1008 = mod.classifyMabouCameraPixels(ten08Snow, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
+  const freshAt1049Clean = mod.resolveRoadCondition(
+    mod.weatherInputFromFallback('clear', 'steady', false, 11),
+    clean1008.roadInput,
+    Date.UTC(2026, 1, 28, 14, 49, 0),
+  );
+  assert.equal(freshAt1049Clean.source, 'weather+camera', '41-min-old 10:08 AST frame is fresh at 10:49 AST');
+  const erasedEightToThree = new Uint8ClampedArray(ten08Snow);
+  for (let y = 8; y <= 12; y++) {
+    for (let x = 208; x <= 209; x++) {
+      const i = (y * 320 + x) * 4;
+      erasedEightToThree[i] = 8; erasedEightToThree[i + 1] = 8; erasedEightToThree[i + 2] = 8;
+    }
+  }
+  assert.equal(mod.extractCameraCaptureTime(erasedEightToThree, 320, 265), null, 'damaged 8 (cols 208-209 rows 8-12 erased) must be rejected, never read as 10:03 AST');
 
   // Ambiguous glyph (halfway between '0' and '8': middle pixel lit) and solid-white corrupted glyph must be rejected.
   const ambiguousZeroEight = new Uint8ClampedArray(tenAmSnow);
@@ -744,6 +810,7 @@ if (process.argv.includes('--mutations')) {
     ['late-still-covers-iframe', { 'highway-cameras-panel.ts': panelSource.replace('if (b.iframe) {\n        b.stillImg.hidden = true;\n        b.stillFallback.hidden = true;\n      } else {', 'if (false) {') }],
     ['late-idle-probe-restores-after-offline', { 'highway-cameras-panel.ts': panelSource.replace('if (probeGen !== classificationGen || loadedOnce || isOffline()) return;', '') }],
     ['hidden-still-covers-iframe', { 'highway-cameras-panel.ts': panelSource.replace('#highwayCams .hcMedia img[hidden],#highwayCams .hcMedia iframe[hidden],', '') }],
+    ['contradiction-check-disabled', { 'highway-camera-classifier.ts': clfSource.replace('bestContradictions > 0 ||', 'false ||') }],
   ];
   for (const [name, overrides] of mutants) {
     for (const [file, text] of Object.entries(overrides)) {
