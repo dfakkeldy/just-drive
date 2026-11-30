@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import {
   CAUSE_WINDOW, CROWD_SPEED, DITCH_SHOW, OFF_ROAD_DEEP, OFF_ROAD_HOLD, OFF_ROAD_MARGIN,
   SANTA_LINES, SANTA_OFFENCE_KIND, SANTA_OFFENCE_LABEL, SANTA_POINTS, SantaRunoff,
-  isChristmasSeason, santaEnabled, santaLive, santaOffenceLine, santaSeasonDate, santaSummary,
+  bestRoadSurface, isChristmasSeason, santaEnabled, santaLive, santaOffenceLine, santaSeasonDate, santaSummary,
 } from '../web/src/santa-rules.ts';
 import { buildSantaCar } from '../web/src/santa-car.ts';
-import { NEW_KIND, POINTS, ScoreBook, offenceLabel } from '../web/src/score-rules.ts';
+import { LADDER, NEW_KIND, POINTS, ScoreBook, offenceLabel } from '../web/src/score-rules.ts';
 import { Shift } from '../web/src/shift.ts';
 import { FiredRun } from '../web/src/fired.ts';
 import { Props } from '../web/src/props.ts';
@@ -20,9 +20,24 @@ for (const d of ['2026-12-01', '2026-12-15', '2026-12-25', '2026-12-31', '2027-0
 for (const d of ['2026-11-30', '2027-01-07', '2026-10-10', '2026-07-04', '', '2026-12-32', '2026-01-00', 'bad']) {
   assert.equal(isChristmasSeason(d), false, `${d} is outside Christmas season`);
 }
-assert.equal(santaSeasonDate('2026-10-10', false, false, '2026-12-24'), '2026-12-24', 'player visit reads live Atlantic date');
-assert.equal(santaSeasonDate('2026-12-20', true, false, '2026-10-10'), '2026-12-20', 'explicit playerDate wins');
-assert.equal(santaSeasonDate('2026-10-10', false, true, '2026-12-24'), '2026-10-10', 'test visit keeps fixed page date');
+assert.equal(santaSeasonDate('2026-10-10', new URLSearchParams(), false, '2026-12-24'), '2026-12-24', 'player visit reads live Atlantic date');
+assert.equal(santaSeasonDate('2026-10-10', new URLSearchParams('playerTime=16:00'), false, '2026-12-24'), '2026-12-24', 'time-only URL still uses live Atlantic date');
+assert.equal(santaSeasonDate('2026-12-20', new URLSearchParams('playerDate=2026-12-20'), false, '2026-10-10'), '2026-12-20', 'explicit playerDate wins');
+assert.equal(santaSeasonDate('2026-10-10', new URLSearchParams('day=1'), true, '2026-12-24'), '2026-10-10', 'test visit without playerDate keeps fixed page date');
+assert.equal(santaSeasonDate('2026-12-25', new URLSearchParams('day=1&playerDate=2026-12-25'), true, '2026-10-10'), '2026-12-25', 'explicit playerDate wins on test visit too');
+
+// Wide-road surface containment beats a closer narrow road centreline (e.g. 4.5 m inside 5 m wide road vs 4.2 m from 2.6 m road)
+{
+  const surf = bestRoadSurface([{ dist: 4.2, halfWidth: 2.6 }, { dist: 4.5, halfWidth: 5.0 }]);
+  assert.equal(surf.onRoad, true);
+  assert.equal(surf.roadHalfWidth, 5.0, 'picks wider road containing Santa instead of closer narrow centreline');
+  assert.equal(surf.roadDist, 4.5);
+  const r = new SantaRunoff();
+  for (let i = 0; i < 10; i++) {
+    assert.equal(r.tick(0.1, { ...surf, contacted: true, crowded: false, playerSpeed: 10 }), null, 'touch on wide road near narrower road never scores');
+  }
+  assert.deepEqual(bestRoadSurface([]), { onRoad: false, roadDist: Infinity, roadHalfWidth: 0 });
+}
 
 // 2. Mode gating: Get Fired only (never plain mail play, Just Drive, Today's run, 1884 or multiplayer)
 assert.equal(santaEnabled(true, true, new URLSearchParams(), '2026-12-24', false), true, 'Get Fired in Dec enables Santa');
@@ -151,6 +166,15 @@ Object.defineProperty(globalThis, 'localStorage', {
   assert.equal(offers.length, 1);
   assert.ok(offers[0].lines.some(l => /Ran Santa off the road/.test(l)), 'top offences lists Santa offence');
   assert.ok(offers[0].lines.some(l => /Ran Santa into the ditch once/.test(l)), 'end card includes Santa summary');
+
+  // When running Santa off the road crosses Fired, the end card keeps the Santa steward/boss line!
+  shift.retry();
+  fired.award('setup', LADDER.at(-1).at - 10, 'setup');
+  shift.reportScore(SANTA_OFFENCE_KIND, 50, 0, 14);
+  shift.update(0.05, { x: 0, z: 0, vx: 0, vz: 0, heading: 0, airborne: false, speed: 0, spec: { halfWidth: 0.95, halfLength: 2.3 } });
+  assert.equal(offers.length, 2, 'crossing Fired ends the run');
+  assert.equal(offers[1].title, 'Fired');
+  assert.ok(offers[1].lines.includes(santaOffenceLine(1)), `Fired end card keeps Santa steward/boss line: ${JSON.stringify(offers[1].lines)}`);
 }
 
 // 6. Procedural Santa sleigh-car draw budget & geometry sanity (HIGH and LOW)

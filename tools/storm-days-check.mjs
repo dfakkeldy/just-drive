@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {
   STORM_CARRY_END_TIME, STORM_CARRY_EXTRA_TIME, STORM_CARRY_MISSED_CAP, STORM_CARRY_MISSED_STEP,
   STORM_CARRY_PAY, STORM_DRIVE_BONUS, canOfferStayHome, shiftDuration, shiftEndTime,
-  stayHomeCareer, stormCondition, stormMissedCustomers, stormModalCopy, stormOfferEnabled, stormShiftBonus,
+  stayHomeCareer, stormCondition, stormMissedCustomers, stormModalCopy, stormOfferEnabled,
+  stormPageEligible, stormShiftBonus, stormWeatherFromForecast,
 } from '../web/src/storm-rules.ts';
 import {
   DAILY_PAY, END_TIME, START_TIME, VEHICLE_ALLOWANCE, clock, freshCareer, readCareer, saveCareer,
@@ -35,6 +36,18 @@ import { Roads } from '../web/src/roads.ts';
   assert.equal(stormCondition({ ...clear, snowfallCmH: 4 }, new URLSearchParams()).active, true, 'heavy snowfall triggers storm');
   assert.equal(stormCondition({ mood: 'rain', rain: 'steady', windKmh: 65 }, new URLSearchParams()).active, true, 'high wind + rain triggers storm');
 
+  // Live RoadForecast mapping (lane Christmas 1 integration)
+  const dryForecast = stormWeatherFromForecast({ mood: 'clear', rain: 'steady', baseCondition: 'dry', windKmh: 12, freezingRain: false, snowfallIntensity: 'none', poorVisibility: false });
+  assert.equal(stormCondition(dryForecast, new URLSearchParams()).active, false, 'dry live forecast is safe');
+  const iceForecast = stormWeatherFromForecast({ mood: 'overcast', rain: 'steady', baseCondition: 'black-ice', windKmh: 20, freezingRain: false, snowfallIntensity: 'none', poorVisibility: false });
+  assert.equal(stormCondition(iceForecast, new URLSearchParams()).active, true, 'live black-ice forecast triggers storm');
+  const freezeRainForecast = stormWeatherFromForecast({ mood: 'rain', rain: 'steady', baseCondition: 'wet', windKmh: 20, freezingRain: true, snowfallIntensity: 'none', poorVisibility: false });
+  assert.equal(stormCondition(freezeRainForecast, new URLSearchParams()).active, true, 'live freezing-rain forecast triggers storm');
+  const heavySnowForecast = stormWeatherFromForecast({ mood: 'overcast', rain: 'steady', baseCondition: 'snow', windKmh: 30, freezingRain: false, snowfallIntensity: 'heavy', poorVisibility: true });
+  assert.equal(stormCondition(heavySnowForecast, new URLSearchParams()).active, true, 'live heavy-snow forecast triggers storm');
+  assert.equal(stormPageEligible('mail', true, true, false, false, false), true);
+  assert.equal(stormPageEligible('fired', true, true, false, false, false), false);
+
   // Mode gating: plain mail play only; test visits need explicit ?storm=1
   assert.equal(stormOfferEnabled('mail', true, true, false, false, false, new URLSearchParams(), snow), true, 'plain mail snow offers storm choice');
   assert.equal(stormOfferEnabled('mail', true, true, false, false, false, new URLSearchParams('test=1'), snow), false, 'test visit without storm=1 does not pop up modal');
@@ -63,6 +76,8 @@ import { Roads } from '../web/src/roads.ts';
 
   assert.equal(shiftEndTime(normal), END_TIME);
   assert.equal(shiftEndTime(carried), STORM_CARRY_END_TIME);
+  assert.equal(shiftEndTime(carried, true), END_TIME, 'Get Fired ignores saved stormCarried extended clock');
+  assert.equal(shiftDuration(carried, true), END_TIME - START_TIME, 'Get Fired keeps normal 8-hour shift duration');
   assert.equal(shiftDuration(carried) - shiftDuration(normal), STORM_CARRY_EXTRA_TIME);
   assert.equal(clock(shiftDuration(carried), shiftEndTime(carried)), '20:30');
   assert.equal(clock(shiftDuration(normal)), '18:00');
@@ -192,12 +207,41 @@ const mailStub = () => ({ delivered: 0, lawn: 0, ditch: 0, reset() { this.delive
   assert.equal(reloaded.remaining.reduce((a, b) => a + b, 0), day2Pieces, 'reloaded shift keeps exact two-day piece count');
   assert.equal(reloaded.endTime, STORM_CARRY_END_TIME);
 
+  // Opening ordinary Get Fired against the same stormCarried save must keep 18:00 closing time!
+  const firedShift = new Shift(makeProps(), mailStub(), roads, terrain, [], [0, 0], true, new URLSearchParams(), () => {}, true, true);
+  assert.equal(firedShift.endTime, END_TIME, 'Get Fired keeps 18:00 even with saved stormCarried');
+  assert.match(document.getElementById('shiftHud').textContent, /ENDS 18:00/);
+  assert.doesNotMatch(document.getElementById('shiftHud').textContent, /STORM CARRY/);
+
   // Finishing the carried shift awards DAILY_PAY + VEHICLE_ALLOWANCE + STORM_CARRY_PAY and clears stormCarried for Day 3.
   reloaded.end();
   const savedAfter = readCareer();
   assert.equal(savedAfter.day, 3);
   assert.equal(savedAfter.stormCarried, undefined, 'Day 3 is no longer stormCarried');
   assert.equal(savedAfter.pay, DAILY_PAY + VEHICLE_ALLOWANCE + STORM_CARRY_PAY);
+}
+
+// 5c. Dynamic live-forecast getter: starts clear (no modal), then live weather refreshes to snow (modal opens) and stayHome carries remaining only.
+{
+  store.clear();
+  const offers = [];
+  const endings = {
+    busy: false,
+    offer(tag, title, lines, choices) { this.busy = true; offers.push({ tag, title, lines, choices }); },
+    close() { this.busy = false; },
+  };
+  let liveForecast = { mood: 'clear', rain: 'steady', baseCondition: 'dry', windKmh: 10, freezingRain: false, snowfallIntensity: 'none', poorVisibility: false };
+  const shift = new Shift(makeProps(), mailStub(), roads, terrain, [], [0, 0], true, new URLSearchParams(), () => {});
+  const storm = new StormShift(shift, endings, () => stormCondition(stormWeatherFromForecast(liveForecast), new URLSearchParams()));
+  assert.equal(storm.maybeOffer(), false, 'clear live forecast does not open storm modal');
+  liveForecast = { mood: 'snow', rain: 'steady', baseCondition: 'snow', windKmh: 42, freezingRain: false, snowfallIntensity: 'heavy', poorVisibility: true };
+  assert.equal(storm.maybeOffer(), true, 'refreshed live snowstorm opens storm modal');
+  // Simulate a piece already delivered before stayHome: only remaining mail carries forward.
+  const firstDue = shift.remaining.findIndex(n => n > 0);
+  const beforePiece = shift.remaining[firstDue];
+  shift.remaining[firstDue] = beforePiece - 1;
+  offers[0].choices[1].action();
+  assert.equal(shift.career.carryover[firstDue], beforePiece - 1, 'stayHome carries remaining pieces, not already-delivered pieces');
 }
 
 // 5b. Choosing "Drive now in the storm" marks stormDriven, shows STORM SHIFT, and earns STORM_DRIVE_BONUS when >= half stops delivered cleanly.

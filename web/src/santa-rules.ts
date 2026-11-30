@@ -34,13 +34,42 @@ export function isChristmasSeason(date: string): boolean {
 
 /**
  * Resolve which date governs the Christmas season check:
- * - If the player chose a date in the address bar (`chosen`), always honour it.
- * - On a test visit without an explicit player date, keep the page's fixed date (October) so tests stay calendar-stable.
- * - On a real player visit without an explicit date, use the live Atlantic calendar date.
+ * - If the player explicitly chose `playerDate` in the address bar, always honour it.
+ * - On a test visit without an explicit `playerDate`, keep the page's fixed date so tests stay calendar-stable.
+ * - On a player visit without `playerDate` (including time-only URLs like `?playerTime=16:00`), use the live Atlantic date.
  */
-export function santaSeasonDate(weatherDate: string, chosen: boolean, testVisit: boolean, liveAtlanticDate: string): string {
-  if (chosen || testVisit) return weatherDate;
+export function santaSeasonDate(
+  weatherDate: string,
+  params: URLSearchParams,
+  testVisit: boolean,
+  liveAtlanticDate: string,
+): string {
+  const askedDate = params.get('playerDate') ?? '';
+  const hasExplicitDate = askedDate !== '' && weatherDate === askedDate;
+  if (hasExplicitDate || testVisit) return weatherDate;
   return liveAtlanticDate;
+}
+
+export interface RoadSurfaceSample {
+  readonly dist: number;
+  readonly halfWidth: number;
+}
+
+/**
+ * Pick the road surface that best contains Santa: minimum signed clearance outside the road edge (`dist - halfWidth`).
+ * Prevents a closer narrow road centreline from marking Santa off-road while he is still on wider pavement.
+ */
+export function bestRoadSurface(samples: readonly RoadSurfaceSample[]): { onRoad: boolean; roadDist: number; roadHalfWidth: number } {
+  let bestOutside = Infinity;
+  let best: RoadSurfaceSample | null = null;
+  for (const s of samples) {
+    const outside = s.dist - s.halfWidth;
+    if (!best || outside < bestOutside || (outside === bestOutside && s.dist < best.dist)) {
+      bestOutside = outside;
+      best = s;
+    }
+  }
+  return best ? { onRoad: true, roadDist: best.dist, roadHalfWidth: best.halfWidth } : { onRoad: false, roadDist: Infinity, roadHalfWidth: 0 };
 }
 
 /**

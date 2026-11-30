@@ -86,10 +86,10 @@ export class Shift {
   /** True when the carrier chose to drive today's shift in a storm. */
   stormDriven = false;
   lastDelivery: number | null = null;
-  /** Shift closing time in seconds from midnight (18:00 normally, 20:30 on a storm-carried double day). */
-  get endTime(): number { return shiftEndTime(this.career); }
+  /** Shift closing time in seconds from midnight (18:00 normally or in Get Fired; 20:30 on a mail storm-carried double day). */
+  get endTime(): number { return shiftEndTime(this.career, this.fired); }
   /** Total shift clock length in shift seconds. */
-  get duration(): number { return shiftDuration(this.career); }
+  get duration(): number { return shiftDuration(this.career, this.fired); }
   private next!: Career;
   readonly route: Route;
   run!: Run;
@@ -182,10 +182,10 @@ export class Shift {
     this.career = this.next; this.start(); this.restart();
   }
 
-  /** Stay home on a storm day: $0 today, no warning, carry today's mail forward into tomorrow's two-day shift. */
+  /** Stay home on a storm day: $0 today, no warning, carry today's remaining mail forward into tomorrow's two-day shift. */
   stayHome(): void {
     if (this.fired || this.ended || this.career.stormCarried) return;
-    const next = stayHomeCareer(this.career, this.today.pieces, this.run.stops.map(s => s.index));
+    const next = stayHomeCareer(this.career, this.remaining, this.run.stops.map(s => s.index));
     next.carryover = Array.from({ length: this.remaining.length }, (_, i) => next.carryover[i] ?? 0);
     if (this.props && (this.props.mail.length === 468 && this.props.sites.length === 7 ||
       this.props.mail.length === 469 && this.props.sites.length === 6 && this.career.mailCount !== undefined)) {
@@ -440,7 +440,7 @@ export class Shift {
     this.paper.instanceMatrix.needsUpdate = true;
   }
   private refreshUI(v?: Vehicle): void {
-    const type = this.career.stormCarried ? 'STORM CARRY · 2 DAYS' : this.career.double ? 'DOUBLE MAIL' : this.stormDriven ? 'STORM SHIFT' : dayType(this.career.day) === 'flyers' ? 'FLYER DAY' : dayType(this.career.day) === 'light' ? 'LIGHT MAIL' : 'DAILY MAIL';
+    const type = !this.fired && this.career.stormCarried ? 'STORM CARRY · 2 DAYS' : this.career.double ? 'DOUBLE MAIL' : this.stormDriven ? 'STORM SHIFT' : dayType(this.career.day) === 'flyers' ? 'FLYER DAY' : dayType(this.career.day) === 'light' ? 'LIGHT MAIL' : 'DAILY MAIL';
     this.hud.textContent = `DAY ${this.career.day} · ${this.done}/${this.stops} STOPS · ${clock(this.elapsed, this.endTime)}${this.endsAtSix ? ` · ENDS ${clock(this.duration, this.endTime)}` : ''}\n${this.run.short} · ${this.fired ? 'GET FIRED' : type}${this.roadsideScore && !this.fired ? ` · Roadside score ${this.roadsideScore}` : ''}`;
     this.endButton.hidden = this.ended;
     this.cameraButton.hidden = false;

@@ -12,8 +12,8 @@ import { bodyGap, pushOutBodies } from './parked';
 import { deckCounts } from './bridge-contact';
 import { buildSantaCar, type SantaCarRig } from './santa-car';
 import {
-  CROWD_SPEED, SANTA_OFFENCE_KIND, SantaRunoff, santaLive, santaSummary,
-  type SantaTickInput,
+  CROWD_SPEED, SANTA_OFFENCE_KIND, SantaRunoff, bestRoadSurface, santaLive, santaSummary,
+  type RoadSurfaceSample, type SantaTickInput,
 } from './santa-rules';
 import type { Road, Roads } from './roads';
 import type { Terrain } from './terrain';
@@ -288,11 +288,11 @@ export class SantaDriver {
 
     this.stuck = Math.abs(v.speed) < 0.25 ? this.stuck + dt : 0;
 
-    const after = this.roads.nearest(v.x, v.z, 20, this.eligible);
+    const after = this.roadSurfaceAt(v.x, v.z);
     const tickInput: SantaTickInput = {
-      onRoad: !!after,
-      roadDist: after?.dist ?? Infinity,
-      roadHalfWidth: after?.road.halfWidth ?? 0,
+      onRoad: after.onRoad,
+      roadDist: after.roadDist,
+      roadHalfWidth: after.roadHalfWidth,
       contacted,
       crowded,
       playerSpeed: stepImpactSpeed,
@@ -301,6 +301,20 @@ export class SantaDriver {
     if (event === 'offRoad') {
       this.shift.reportScore(SANTA_OFFENCE_KIND, v.x, v.z, Math.max(this.runoff.impactSpeed, stepImpactSpeed));
     }
+  }
+
+  /** Check every nearby public road surface (not just the single nearest centreline) so wide pavement always counts as on-road. */
+  private roadSurfaceAt(x: number, z: number): { onRoad: boolean; roadDist: number; roadHalfWidth: number } {
+    const samples: RoadSurfaceSample[] = [];
+    this.roads.forEachNearbySegment(x, z, 20, (road, s) => {
+      if (road.kind > 3) return;
+      const [ax, az] = road.pts[s], [bx, bz] = road.pts[s + 1];
+      const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
+      const dist = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+      if (dist <= 20 + road.halfWidth) samples.push({ dist, halfWidth: road.halfWidth });
+    });
+    return bestRoadSurface(samples);
   }
 
   /** Get Fired end-card summary line (empty when Santa was never ditched). */

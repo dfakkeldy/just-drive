@@ -24,7 +24,10 @@ const mutants = [
   ['unprovoked off road scores', 'if (this.time - this.lastInfluence > CAUSE_WINDOW) {', 'if (false) {', 'santa-rules'],
   ['double scores while ditched', "if (this.state === 'ditched') {\n      this.ditchTimer = Math.max(0, this.ditchTimer - dt);\n      return null;\n    }", '', 'santa-rules'],
   ['slow crowding counts', 'if (input.contacted || (input.crowded && input.playerSpeed >= CROWD_SPEED)) {', 'if (input.contacted || input.crowded) {', 'santa-rules'],
-  ['no santa note in FiredRun', "if (e.kind === SANTA_OFFENCE_KIND && r.points > 0 && !this.book.fired) {", "if (false) {", 'fired'],
+  ['no santa note in FiredRun', "if (e.kind === SANTA_OFFENCE_KIND && r.points > 0) {", "if (false) {", 'fired'],
+  ['santa line dropped on Fired end card', '...(this.firedBySantaLine ? [this.firedBySantaLine] : []),', '', 'fired'],
+  ['wide road surface ignored for nearest centreline', 'const outside = s.dist - s.halfWidth;', 'const outside = s.dist;', 'santa-rules'],
+  ['time-only URL suppresses Christmas date', "const hasExplicitDate = askedDate !== '' && weatherDate === askedDate;", "const hasExplicitDate = params.has('playerDate') || params.has('playerTime');", 'santa-rules'],
   ['santa points zeroed', 'export const SANTA_POINTS = 300;', 'export const SANTA_POINTS = 0;', 'santa-rules'],
 ];
 

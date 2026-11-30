@@ -60,6 +60,8 @@ export class FiredRun {
   santa: { summary(): string } | null = null;
   private run: number;
   private pendingEnd = false;
+  /** Dry-humour Santa line held for the end card when running Santa off the road crosses Fired. */
+  private firedBySantaLine: string | null = null;
   private noteTime = 0;
   private paintTime = 0;
   private readonly bars: HTMLElement[] = [];
@@ -95,7 +97,7 @@ export class FiredRun {
   /** Play seconds of this run. */
   get now(): number { return this.shift.elapsed / CLOCK_FACTOR; }
   private reset(): void {
-    this.book = new ScoreBook(); this.ended = this.pendingEnd = false; this.firedAt = null; this.last = null; this.noteTime = this.paintTime = 0; this.note.hidden = true;
+    this.book = new ScoreBook(); this.ended = this.pendingEnd = false; this.firedAt = null; this.firedBySantaLine = null; this.last = null; this.noteTime = this.paintTime = 0; this.note.hidden = true;
     this.onNewRun?.();
     this.calls?.reset();
   }
@@ -107,11 +109,15 @@ export class FiredRun {
     if (r.points) this.last = { text: `${r.points > 0 ? '+' : '−'}${fmt(Math.abs(r.points))} ${offenceLabel(e.kind)}${e.drift?.clean ? ' · clean' : ''}${r.points > 0 && e.witnessed ? ' · witnessed ×2' : r.firstOfKind ? ' · new' : ''}`, time: this.now };
     this.paintTime = 0;
     this.stepped(r.stepUp);
-    if (e.kind === SANTA_OFFENCE_KIND && r.points > 0 && !this.book.fired) {
+    if (e.kind === SANTA_OFFENCE_KIND && r.points > 0) {
       const count = this.book.kinds.get(SANTA_OFFENCE_KIND)?.count ?? 1;
       const line = santaOffenceLine(count);
-      const title = r.stepUp ? `${LADDER[r.stepUp - 1].name} · Santa in the ditch` : 'Santa in the ditch';
-      this.card(title, r.stepUp ? [line, LADDER[r.stepUp - 1].steward] : [line], NOTE_SECONDS);
+      if (this.book.fired) {
+        this.firedBySantaLine = line;
+      } else {
+        const title = r.stepUp ? `${LADDER[r.stepUp - 1].name} · Santa in the ditch` : 'Santa in the ditch';
+        this.card(title, r.stepUp ? [line, LADDER[r.stepUp - 1].steward] : [line], NOTE_SECONDS);
+      }
     }
   }
   private stepped(stepUp: number): void {
@@ -192,6 +198,7 @@ export class FiredRun {
       ...(callLine ? [callLine] : []),
       ...this.boss ? [this.boss.summary()] : [],
       ...(this.santa?.summary() ? [this.santa.summary()] : []),
+      ...(this.firedBySantaLine ? [this.firedBySantaLine] : []),
       isBest ? (before ? 'Your best run yet.' : 'Your first run on file.')
         : `Your best run: ${stepName(this.best!.step)} · ${fmt(this.best!.total)} points · ${timeLeftText(this.best!.timeLeft)}.`,
     ];

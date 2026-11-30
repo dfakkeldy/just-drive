@@ -19,7 +19,7 @@ try{
  await read("(async()=>{await navigator.serviceWorker.register('/sw.js',{scope:'/'});await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}));})()");
  assert.equal(await read('!!navigator.serviceWorker.controller'),true);
  await stopServer();offline=true;await c.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
- await c.send('Page.navigate',{url:origin+'/?area=westbay&trip=quarry&title=1&q=low'});
+ await c.send('Page.navigate',{url:origin+'/?area=westbay&trip=quarry&title=1&q=low&weather=clear'});
  await until("document.getElementById('offlineAreaConnection')?.textContent==='This area needs a connection.'");
  assert.equal(await read("!![...document.querySelectorAll('a')].find(a=>a.textContent==='Play Mabou offline'&&a.href.includes('area=mabou'))"),true);
  await sleep(1000);assert.deepEqual(c.errors,[],'no unhandled page rejection');assert.deepEqual(workerErrors,[],'no unhandled worker rejection');assert.ok(offlineRequests.every(u=>!u.includes('quarry-feature')),'offline area response never boots the missing park');

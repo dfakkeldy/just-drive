@@ -156,6 +156,71 @@ try {
   await shot('storm-drive-dusk-seat');
   console.log('PASS Storm Days drive-now choice (dusk seat)');
 
+  // --- 2b. STORM DAYS: Direct ?storm=1 visit (no title=1) holds play at 0 elapsed until settled & opens modal ---
+  await read("localStorage.removeItem('mmm.shift.v1')");
+  await open(false, 'mode=mail&storm=1&playerDate=2026-12-20&playerTime=13:30&weather=snow');
+  await sleep(400);
+  const direct = await read(`({
+    hidden: document.getElementById('endingFrame')?.hidden,
+    title: document.getElementById('endingTitle')?.textContent,
+    elapsed: mmm.shift.elapsed,
+  })`);
+  assert.equal(direct.hidden, false, 'direct ?storm=1 opens choice modal automatically after settle');
+  assert.equal(direct.title, 'Unsafe roads today');
+  assert.equal(direct.elapsed, 0, 'direct ?storm=1 holds shift clock at 0 until player chooses');
+  console.log('PASS Storm Days direct ?storm=1 holds play until choice');
+
+  // --- 2c. STORM DAYS: Live weather snowstorm (plain player visit, no ?storm=1, no ?test=1) triggers modal ---
+  const liveMock = await c.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `
+      localStorage.removeItem('mmm.shift.v1');
+      localStorage.removeItem('mmm.liveWeather.v1');
+      const _origFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const u = typeof input === 'string' ? input : input.url;
+        if (u.includes('open-meteo.com')) {
+          return Promise.resolve(new Response(JSON.stringify({
+            current: {
+              time: '2026-12-15T14:30',
+              temperature_2m: -4.2,
+              precipitation: 2.1,
+              rain: 0,
+              snowfall: 2.1,
+              weather_code: 75,
+              cloud_cover: 100,
+              wind_speed_10m: 38,
+              wind_direction_10m: 315,
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return _origFetch(input, init);
+      };
+    `,
+  });
+  try {
+    const liveUrl = new URL('/?radio=0&q=low', first);
+    await c.send('Page.navigate', { url: liveUrl.href });
+    let liveReady = false;
+    for (let i = 0; i < 360 && !liveReady; i++) {
+      await sleep(500);
+      liveReady = await read("document.documentElement.dataset.mmmReady === 'true' && !!window.mmm?.liveWeather?.reading").catch(() => false);
+    }
+    assert.equal(liveReady, true, 'plain live snowstorm visit settles with live reading');
+    await read("document.getElementById('titleStart').click(); document.activeElement?.blur()");
+    await sleep(400);
+    const liveModal = await read(`({
+      hidden: document.getElementById('endingFrame')?.hidden,
+      title: document.getElementById('endingTitle')?.textContent,
+      storm: mmm.liveWeather?.reading?.storm,
+    })`);
+    assert.equal(liveModal.storm, true, 'live Open-Meteo snowstorm reading active');
+    assert.equal(liveModal.hidden, false, 'live snowstorm opens Storm Days choice on plain mail visit');
+    assert.equal(liveModal.title, 'Unsafe roads today');
+    console.log('PASS Storm Days triggered automatically from live Open-Meteo snowstorm');
+  } finally {
+    await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: liveMock.result.identifier }).catch(() => {});
+  }
+
   // --- 3. SANTA IN GET FIRED: Day (chase & seat), touch-on-road vs run-off-road, Dusk (chase & seat) ---
   await open(false, 'mode=fired&santa=1&boss=0&day=1&run=1&playerDate=2026-12-20&playerTime=13:30&weather=snow');
   assert.equal(await read('mmm.gameMode'), 'fired');

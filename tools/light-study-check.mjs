@@ -134,8 +134,8 @@ assert.equal(nextArea.searchParams.has('driveAt'),false,'area changes cannot reu
 console.log('PASS Halifax: both 2026/2027 switch nights; spring 01:30 exists, 02:30 → 03:30; autumn 01:30 chooses earlier ADT.');
 const bootSource = main.slice(main.indexOf('const weather ='), main.indexOf('// Fixed views'));
 assert.match(bootSource, /lightStudy\.active \? null/);
-const bootImpl = new Function('params', 'mailMode', 'localStorage', 'readLightStudy', 'studyScale', 'weatherMoment', 'weatherSettings', `${bootSource}\nreturn { when, EXAG, lightStudy };`);
-const boot = (...args) => bootImpl(...args, weatherMoment, weatherSettings);
+const bootImpl = new Function('params', 'mailMode', 'localStorage', 'readLightStudy', 'studyScale', 'weatherMoment', 'weatherSettings', 'ERA', `${bootSource}\nreturn { when, EXAG, lightStudy, weather };`);
+const boot = (...args) => bootImpl(...args, weatherMoment, weatherSettings, { modern: true });
 for (const hour of ['16.75', '0', '-2', '24', '6.12345']) {
   for (const saved of [null, '2.1', 'bad']) {
     const result = boot(new URLSearchParams({hour}), false, {getItem: () => saved}, study.readLightStudy, study.studyScale);
@@ -144,7 +144,10 @@ for (const hour of ['16.75', '0', '-2', '24', '6.12345']) {
     assert.equal(result.EXAG, saved === '2.1' ? 2.1 : 1.5);
   }
 }
-assert.equal(boot(new URLSearchParams(), false, {getItem: () => null}, study.readLightStudy, study.studyScale).when.toISOString(), '2026-10-10T19:45:00.000Z');
+assert.equal(boot(new URLSearchParams('test=1'), false, {getItem: () => null}, study.readLightStudy, study.studyScale).when.toISOString(), '2026-10-10T19:45:00.000Z');
+const liveBoot = boot(new URLSearchParams(), false, {getItem: () => null}, study.readLightStudy, study.studyScale);
+assert.equal(liveBoot.weather.live, true, 'plain modern player boot uses live Atlantic clock');
+assert.ok(Math.abs(+liveBoot.when - Date.now()) < 120_000, 'live boot clock matches current Atlantic time');
 const query = new URLSearchParams('date=2026-12-21&time=16:30');
 const active = boot(query, false, {getItem: () => { throw Error('saved scale read'); }}, study.readLightStudy, study.studyScale);
 assert.equal(active.EXAG, 1); assert.equal(active.when.toISOString(), '2026-12-21T20:30:00.000Z');

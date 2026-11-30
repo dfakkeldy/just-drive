@@ -79,7 +79,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     // The old picture, straight to the screen (finish-choice.ts): the fixture's page is at low detail.
     FINISH: { low: true, mode: null, clouds: false, canvasSamples: false, samples: undefined, oneSample: false, offered: false },
     // The instant replay records without spy calls, so the established call orders stay as they were.
-    sunSeeker: null,
+    sunSeeker: null, dynamicWeather: false,
     replay: { active: false, record() {}, frame() {}, afterRender() {} }, quietGround: () => false,
     // An open pause gate keeps the old clock: dt from `last`, simulation time equal to the frame's time.
     pause: { blocked: false, time: 0, frame(now) { const dt = Math.max(0, (now - context.last) / 1000); context.last = now; this.time = now; return { paused: false, dt }; } },
@@ -289,7 +289,8 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
     const line=source.split('\n').find(l=>l.includes("name: 'portHoodGas'"));
     assert.throws(()=>checkGas(source.replace(line,'')),/portHoodGas follows terrain/,'missing portHoodGas update must fail');
   }
-  if(source.includes("name: 'santa'")){
+  {
+    assert.ok(source.includes("name: 'santa'"), 'santa worldUpdates entry must exist in main.ts');
     const checkSanta = code => {
       const result=spy(code,false,true,false,(context,trace)=>{ context.santa={update:trace('santa'),onRoad:[]}; context.aiCars=[]; context.aiDriverOn=()=>false; });
       const at=result.calls.indexOf('grass'), sIdx=result.calls.indexOf('santa');

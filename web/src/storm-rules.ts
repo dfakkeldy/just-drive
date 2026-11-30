@@ -5,6 +5,7 @@
  * No DOM, no three.js.
  */
 import type { Mood, Rain } from './weather';
+import type { RoadForecast } from './road-conditions';
 import { isTestVisit } from './visit';
 import { CLOCK_FACTOR, DAILY_PAY, END_TIME, START_TIME, VEHICLE_ALLOWANCE, draw, type Career } from './shift-rules';
 
@@ -22,7 +23,7 @@ export const STORM_DRIVE_MIN_SHARE = 0.5;
 export const STORM_CARRY_MISSED_STEP = 6;
 export const STORM_CARRY_MISSED_CAP = 2;
 
-/** Weather fields read from weather.ts and optional live-weather / road-condition inputs from lane Christmas 1 (#1491). */
+/** Weather fields read from weather.ts and live RoadForecast inputs from lane Christmas 1 (#1491). */
 export interface StormWeather {
   readonly mood: Mood;
   readonly rain?: Rain;
@@ -34,6 +35,25 @@ export interface StormWeather {
   readonly windKmh?: number;
   /** Optional snowfall rate in cm/h from live weather. */
   readonly snowfallCmH?: number;
+  /** Optional snowfall intensity bucket from live RoadForecast ('none' | 'light' | 'moderate' | 'heavy'). */
+  readonly snowfallIntensity?: string;
+  /** Optional freezing rain flag from live RoadForecast. */
+  readonly freezingRain?: boolean;
+  /** Optional poor visibility flag from live RoadForecast or 511 camera. */
+  readonly poorVisibility?: boolean;
+}
+
+/** Build a StormWeather snapshot from the live dynamic RoadForecast. */
+export function stormWeatherFromForecast(forecast: Pick<RoadForecast, 'mood' | 'rain' | 'baseCondition' | 'windKmh' | 'freezingRain' | 'snowfallIntensity' | 'poorVisibility'>): StormWeather {
+  return {
+    mood: forecast.mood,
+    rain: forecast.rain,
+    roadCondition: forecast.baseCondition,
+    windKmh: forecast.windKmh,
+    freezingRain: forecast.freezingRain,
+    snowfallIntensity: forecast.snowfallIntensity,
+    poorVisibility: forecast.poorVisibility,
+  };
 }
 
 export interface StormCondition {
@@ -44,7 +64,7 @@ export interface StormCondition {
 
 const SEVERE_ROAD = new Set(['ice', 'black-ice', 'black ice', 'blizzard', 'freezing-rain', 'freezing rain', 'snowstorm', 'impassable', 'unsafe']);
 
-/** Whether conditions are unsafe to drive today. Reads ?storm=1/0, optional live-weather flags, and severe moods. */
+/** Whether conditions are unsafe to drive today. Reads ?storm=1/0, live RoadForecast fields, and severe moods. */
 export function stormCondition(weather: StormWeather, params: URLSearchParams, liveUnsafe = false): StormCondition {
   const flag = params.get('storm');
   if (flag === '0') return { active: false, reason: '', forced: false };
@@ -52,12 +72,18 @@ export function stormCondition(weather: StormWeather, params: URLSearchParams, l
   if (liveUnsafe || weather.unsafe) {
     return { active: true, reason: 'Live weather reports unsafe road conditions on the route today.', forced: false };
   }
+  if (weather.freezingRain) {
+    return { active: true, reason: 'Freezing rain is glazing the route today.', forced: false };
+  }
   const road = weather.roadCondition?.trim().toLowerCase() ?? '';
   if (road && SEVERE_ROAD.has(road)) {
     return { active: true, reason: `Road conditions report ${road.replace(/-/g, ' ')} on the route today.`, forced: false };
   }
-  if ((weather.snowfallCmH ?? 0) >= 3) {
+  if ((weather.snowfallCmH ?? 0) >= 3 || weather.snowfallIntensity === 'heavy') {
     return { active: true, reason: 'Heavy snowfall is accumulating on the route. Roads are drifting.', forced: false };
+  }
+  if (road === 'snow' && weather.poorVisibility) {
+    return { active: true, reason: 'Snow-covered roads and poor visibility make the route unsafe today.', forced: false };
   }
   if ((weather.windKmh ?? 0) >= 60 && (weather.mood === 'snow' || weather.mood === 'rain')) {
     return { active: true, reason: 'High winds and precipitation make the route unsafe today.', forced: false };
@@ -71,8 +97,20 @@ export function stormCondition(weather: StormWeather, params: URLSearchParams, l
   return { active: false, reason: '', forced: false };
 }
 
+/** Whether this page is an eligible plain mail shift that may evaluate live storm conditions at shift start. */
+export function stormPageEligible(
+  gameMode: string,
+  modern: boolean,
+  hasRoute: boolean,
+  justSite: boolean,
+  daily: boolean,
+  bare: boolean,
+): boolean {
+  return gameMode === 'mail' && modern && hasRoute && !justSite && !daily && !bare;
+}
+
 /**
- * Whether the start-of-shift storm choice may open on this page.
+ * Whether the start-of-shift storm choice may open on this page for the given weather snapshot.
  * Plain mail play only (never Get Fired, Today's run, Just Drive, 1884, or bare screenshot views).
  * Test visits do not pop up the choice unless ?storm=1 asks for it explicitly.
  */
@@ -87,7 +125,7 @@ export function stormOfferEnabled(
   weather: StormWeather,
   liveUnsafe = false,
 ): boolean {
-  if (gameMode !== 'mail' || !modern || !hasRoute || justSite || daily || bare) return false;
+  if (!stormPageEligible(gameMode, modern, hasRoute, justSite, daily, bare)) return false;
   const condition = stormCondition(weather, params, liveUnsafe);
   if (!condition.active) return false;
   if (!condition.forced && isTestVisit(params)) return false;
@@ -99,14 +137,14 @@ export function canOfferStayHome(career: Pick<Career, 'stormCarried'>): boolean 
   return !career.stormCarried;
 }
 
-/** Shift closing time in seconds from midnight (18:00 normally, 20:30 on a storm-carried double day). */
-export function shiftEndTime(career: Pick<Career, 'stormCarried'>): number {
-  return career.stormCarried ? STORM_CARRY_END_TIME : END_TIME;
+/** Shift closing time in seconds from midnight (18:00 normally or in Get Fired; 20:30 on a mail storm-carried double day). */
+export function shiftEndTime(career: Pick<Career, 'stormCarried'>, fired = false): number {
+  return !fired && career.stormCarried ? STORM_CARRY_END_TIME : END_TIME;
 }
 
-/** Shift duration in shift seconds (28,800 s normally, 37,800 s on a storm-carried double day). */
-export function shiftDuration(career: Pick<Career, 'stormCarried'>): number {
-  return shiftEndTime(career) - START_TIME;
+/** Shift duration in shift seconds (28,800 s normally or in Get Fired; 37,800 s on a mail storm-carried double day). */
+export function shiftDuration(career: Pick<Career, 'stormCarried'>, fired = false): number {
+  return shiftEndTime(career, fired) - START_TIME;
 }
 
 /** Build tomorrow's career when the carrier stays home for a storm: $0 today, no warning, today's mail carried forward. */
