@@ -1973,7 +1973,11 @@
       "roof": "#464a4f",
       "trim": "#f0f0ea",
       "door": "#b82e32",
-      "entrance": "small steps"
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     }
   }
 }
