@@ -12,6 +12,7 @@ import type { Building, BuildingStyle } from '../buildings';
 import {
   AREA_BUDGET,
   HOUSE_BUDGET,
+  STREET_BUDGET,
   auditAreaBudget,
   type BudgetViolation,
   type HouseMetrics,
@@ -66,6 +67,18 @@ export interface YardSeatRecord {
   glowEnd: number;
   bulbStart: number;
   bulbEnd: number;
+  /** Minimum terrain tile level required before seating (default 6; depot uses 7). */
+  minLevel?: number;
+  /** Prefer terrain.meshHeightAt when available (used for Port Hood Depot exterior). */
+  useMeshHeight?: boolean;
+  /** Optional light pool emitted only after the prop/building finds its real ground. */
+  latePool?: { x: number; yOffset: number; z: number; hex: string; intensity: number };
+}
+
+export interface HouseCaps {
+  maxBulbs?: number;
+  maxProps?: number;
+  maxLightPools?: number;
 }
 
 /** Shared geometry & bulb accumulator used by both house displays and the Port Hood Depot exterior. */
@@ -90,6 +103,9 @@ export class DisplayAccumulator {
   private houseProps = 0;
   private houseTris = 0;
   private housePools = 0;
+  private houseBulbCap: number = HOUSE_BUDGET.maxBulbs;
+  private housePropCap: number = HOUSE_BUDGET.maxProps;
+  private housePoolCap: number = HOUSE_BUDGET.maxLightPools;
   private bulbLimit: number;
   private triLimit: number;
 
@@ -98,11 +114,14 @@ export class DisplayAccumulator {
     this.triLimit = low ? AREA_BUDGET.maxTrianglesPhone : AREA_BUDGET.maxTrianglesDesktop;
   }
 
-  beginHouse(): void {
+  beginHouse(caps?: HouseCaps): void {
     this.houseBulbs = 0;
     this.houseProps = 0;
     this.houseTris = 0;
     this.housePools = 0;
+    this.houseBulbCap = Math.min(HOUSE_BUDGET.maxBulbs, Math.max(0, caps?.maxBulbs ?? HOUSE_BUDGET.maxBulbs));
+    this.housePropCap = Math.min(HOUSE_BUDGET.maxProps, Math.max(0, caps?.maxProps ?? HOUSE_BUDGET.maxProps));
+    this.housePoolCap = Math.min(HOUSE_BUDGET.maxLightPools, Math.max(0, caps?.maxLightPools ?? HOUSE_BUDGET.maxLightPools));
   }
 
   finishHouse(buildingId: number, x: number, z: number, custom: boolean): HouseMetrics {
@@ -119,7 +138,7 @@ export class DisplayAccumulator {
   get totalTriangles(): number { return (this.solidPos.length + this.glowPos.length) / 9 + this.signs.length * 2; }
 
   canAddProp(estTris = 16): boolean {
-    return this.houseProps < HOUSE_BUDGET.maxProps
+    return this.houseProps < this.housePropCap
       && this.houseTris + estTris <= HOUSE_BUDGET.maxTriangles
       && this.totalTriangles + estTris <= this.triLimit;
   }
@@ -127,7 +146,7 @@ export class DisplayAccumulator {
   markProp(): void { this.houseProps++; }
 
   addBulb(x: number, y: number, z: number, col: [number, number, number], size: number, pattern: LightPattern, speed: number, offset: number, index: number, bypassHouseCap = false): boolean {
-    if (!bypassHouseCap && this.houseBulbs >= HOUSE_BUDGET.maxBulbs) return false;
+    if (!bypassHouseCap && this.houseBulbs >= this.houseBulbCap) return false;
     if (this.totalBulbs >= this.bulbLimit) return false;
     this.bulbPos.push(x, y, z);
     this.bulbCol.push(col[0], col[1], col[2]);
@@ -137,8 +156,14 @@ export class DisplayAccumulator {
     return true;
   }
 
-  /** Wrap a yard prop emitter so its vertices can be shifted onto fine terrain once tiles finish loading. */
-  recordYardProp(x: number, z: number, baseY: number, emit: () => void): void {
+  /** Wrap a yard prop (or lazy building like Port Hood Depot) so its vertices shift onto fine terrain once tiles load. */
+  recordYardProp(
+    x: number,
+    z: number,
+    baseY: number,
+    emit: () => void,
+    opts?: { minLevel?: number; useMeshHeight?: boolean; latePool?: YardSeatRecord['latePool'] },
+  ): void {
     const solidStart = this.solidPos.length;
     const glowStart = this.glowPos.length;
     const bulbStart = this.bulbPos.length;
@@ -146,13 +171,18 @@ export class DisplayAccumulator {
     const solidEnd = this.solidPos.length;
     const glowEnd = this.glowPos.length;
     const bulbEnd = this.bulbPos.length;
-    if (solidEnd > solidStart || glowEnd > glowStart || bulbEnd > bulbStart) {
-      this.yardSeats.push({ x, z, baseY, seated: false, solidStart, solidEnd, glowStart, glowEnd, bulbStart, bulbEnd });
+    if (solidEnd > solidStart || glowEnd > glowStart || bulbEnd > bulbStart || opts?.latePool) {
+      this.yardSeats.push({
+        x, z, baseY, seated: false, solidStart, solidEnd, glowStart, glowEnd, bulbStart, bulbEnd,
+        minLevel: opts?.minLevel,
+        useMeshHeight: opts?.useMeshHeight,
+        latePool: opts?.latePool,
+      });
     }
   }
 
   addLightPool(x: number, y: number, z: number, hex: string, intensity: number, bypassHouseCap = false): boolean {
-    if (!bypassHouseCap && this.housePools >= HOUSE_BUDGET.maxLightPools) return false;
+    if (!bypassHouseCap && this.housePools >= this.housePoolCap) return false;
     const [r, g, b] = hexToLinear(hex);
     this.lightPools.push({ x, y, z, colour: [r, g, b], power: 14 * Math.max(0.3, Math.min(2.0, intensity)) });
     this.housePools++;
@@ -508,6 +538,7 @@ export class DisplayAccumulator {
         center: { x: pos.x + normal.x * 0.14, y: pos.y, z: pos.z + normal.z * 0.14 },
         right, width: w, height: h, text: spec.text.trim(), color: resolvePalette(spec.palette, 'warm-white')[0],
       });
+      this.houseTris += 2;
       // Corner bulbs framing the sign.
       for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) {
         this.addBulb(
@@ -543,8 +574,9 @@ export function compileHouseDisplay(
   anchors: BuildingAnchors,
   groundAt: (x: number, z: number) => number,
   custom: boolean,
+  caps?: HouseCaps,
 ): HouseMetrics {
-  acc.beginHouse();
+  acc.beginHouse(caps);
   const seed = (anchors.buildingId % 97) * 0.37;
   // Slightly wider spacing on phone to stay comfortably inside street & area budgets.
   const spacingScale = acc.low ? (custom ? 1.15 : 1.35) : 1.0;
@@ -847,11 +879,11 @@ void main() {
   vec2 c = gl_PointCoord * 2.0 - 1.0;
   float r = dot(c, c);
   if (r > 1.0) discard;
-  float core = smoothstep(0.42, 0.0, r);
+  float core = 1.0 - smoothstep(0.0, 0.42, r);
   float halo = exp(-r * 3.4);
   // By day: crisp saturated bulb; at dusk/night: glowing bright core + radiant halo.
   vec3 col = mix(vColor * (0.90 + 0.50 * core), (vColor * (halo * 1.9) + vec3(1.0) * (core * 0.85)), uNight);
-  float alpha = mix(smoothstep(0.88, 0.22, r), clamp(halo * 1.35, 0.0, 1.0), uNight) * clamp(vBright, 0.20, 1.45);
+  float alpha = mix(1.0 - smoothstep(0.22, 0.88, r), clamp(halo * 1.35, 0.0, 1.0), uNight) * clamp(vBright, 0.20, 1.45);
   gl_FragColor = vec4(col * max(0.45, vBright), alpha);
 }`;
 
@@ -944,8 +976,10 @@ export interface ChristmasBuildOptions {
   groundAt: (x: number, z: number) => number;
   /** Optional building ID to force decorated (for ?xmas=gallery&house=<id>). */
   galleryHouse?: number | null;
-  /** Optional extra emitter hook (used for Port Hood Mail Depot exterior). */
+  /** Optional extra emitter hook (used for Port Hood Mail Depot exterior, sharing the same area batch). */
   extraEmit?: (acc: DisplayAccumulator) => void;
+  /** Optional callback for late-grounded light pools (e.g. Port Hood Depot once fine terrain loads). */
+  onLatePools?: (pools: readonly ExtraNightLamp[]) => void;
   /** Optional custom modules map (for testing without Vite glob). */
   customModules?: Record<string, unknown>;
 }
@@ -967,17 +1001,50 @@ export class ChristmasDisplays {
   private readonly glowPosAttr: THREE.BufferAttribute | null = null;
   private readonly glowAnimAttr: THREE.BufferAttribute | null = null;
   private readonly yardSeats: YardSeatRecord[];
+  private readonly onLatePools?: (pools: readonly ExtraNightLamp[]) => void;
   private seatWait = 0;
   private readonly disposables: Array<{ dispose(): void }> = [];
 
   constructor(options: ChristmasBuildOptions) {
     this.group.name = 'christmas-displays';
+    this.onLatePools = options.onLatePools;
     const custom = loadAreaCustomDisplays(options.area, options.customModules);
     const acc = new DisplayAccumulator(options.low);
     const houseMetrics: HouseMetrics[] = [];
     const resolvedSpecs = new Map<number, HouseDisplaySpec>();
 
-    // Compile custom showcase houses first so they always receive full priority inside area budgets.
+    const streetBulbCap = options.low ? STREET_BUDGET.maxBulbsPhone : STREET_BUDGET.maxBulbsDesktop;
+    const streetPropCap = options.low ? STREET_BUDGET.maxPropsPhone : STREET_BUDGET.maxPropsDesktop;
+    const streetPoolCap = options.low ? STREET_BUDGET.maxActiveLightPoolsPhone : STREET_BUDGET.maxActiveLightPoolsDesktop;
+    const streetHeadroom = (x: number, z: number): HouseCaps => {
+      const r = STREET_BUDGET.windowMetres;
+      const sumNear = (cx: number, cz: number) => {
+        let bulbs = 0, props = 0, pools = 0;
+        for (let i = 0; i < houseMetrics.length; i++) {
+          const m = houseMetrics[i];
+          if (Math.hypot(m.x - cx, m.z - cz) <= r) {
+            bulbs += m.bulbs; props += m.props; pools += m.lightPools;
+          }
+        }
+        return { bulbs, props, pools };
+      };
+      const own = sumNear(x, z);
+      let maxBulbs = Math.max(0, streetBulbCap - own.bulbs);
+      let maxProps = Math.max(0, streetPropCap - own.props);
+      let maxLightPools = Math.max(0, streetPoolCap - own.pools);
+      for (let i = 0; i < houseMetrics.length; i++) {
+        const m = houseMetrics[i];
+        if (Math.hypot(m.x - x, m.z - z) <= r) {
+          const nb = sumNear(m.x, m.z);
+          maxBulbs = Math.min(maxBulbs, Math.max(0, streetBulbCap - nb.bulbs));
+          maxProps = Math.min(maxProps, Math.max(0, streetPropCap - nb.props));
+          maxLightPools = Math.min(maxLightPools, Math.max(0, streetPoolCap - nb.pools));
+        }
+      }
+      return { maxBulbs, maxProps, maxLightPools };
+    };
+
+    // Compile custom showcase houses first so they always receive full priority inside street & area budgets.
     const primaryHouses = options.buildings.filter(b =>
       b.kind === 'house' && b.shape === undefined && (b.buildingId ?? b.id) === b.id,
     );
@@ -996,13 +1063,17 @@ export class ChristmasDisplays {
       if (!spec) continue;
       const style = options.styles[String(id)];
       const anchors = buildingAnchors(b, style, options.village, options.exag, options.seaLevel);
+      const caps = streetHeadroom(anchors.cx, anchors.cz);
+      if ((caps.maxBulbs ?? 0) <= 0 && (caps.maxProps ?? 0) <= 0) continue;
       const gAt = (x: number, z: number) => {
         const g = options.groundAt(x, z);
         return Number.isFinite(g) ? g : anchors.base;
       };
-      const metrics = compileHouseDisplay(acc, spec, anchors, gAt, useCustom);
-      houseMetrics.push(metrics);
-      resolvedSpecs.set(id, spec);
+      const metrics = compileHouseDisplay(acc, spec, anchors, gAt, useCustom, caps);
+      if (metrics.bulbs > 0 || metrics.triangles > 0 || metrics.lightPools > 0) {
+        houseMetrics.push(metrics);
+        resolvedSpecs.set(id, spec);
+      }
     }
 
     if (options.extraEmit) options.extraEmit(acc);
@@ -1112,7 +1183,7 @@ export class ChristmasDisplays {
     timeSeconds: number,
     viewportHeight?: number,
     pixelRatio?: number,
-    terrain?: { heightAt(x: number, z: number): number | null; levelAt(x: number, z: number): number } | null,
+    terrain?: { heightAt(x: number, z: number): number | null; meshHeightAt?(x: number, z: number): number | null; levelAt(x: number, z: number): number } | null,
     view?: { x: number; z: number } | null,
   ): void {
     if (this.bulbMat) {
@@ -1126,6 +1197,7 @@ export class ChristmasDisplays {
     if (terrain && view && this.yardSeats.length && (++this.seatWait >= 12)) {
       this.seatWait = 0;
       let solidDirty = false, glowDirty = false, bulbDirty = false;
+      const latePools: ExtraNightLamp[] = [];
       const solidArr = this.solidPosAttr?.array as Float32Array | undefined;
       const glowArr = this.glowPosAttr?.array as Float32Array | undefined;
       const animArr = this.glowAnimAttr?.array as Float32Array | undefined;
@@ -1134,11 +1206,18 @@ export class ChristmasDisplays {
         const s = this.yardSeats[i];
         if (s.seated) continue;
         if (Math.hypot(s.x - view.x, s.z - view.z) > 450) continue;
-        if (terrain.levelAt(s.x, s.z) < 6) continue;
-        const g = terrain.heightAt(s.x, s.z);
+        if (terrain.levelAt(s.x, s.z) < (s.minLevel ?? 6)) continue;
+        const g = (s.useMeshHeight && terrain.meshHeightAt ? terrain.meshHeightAt(s.x, s.z) : terrain.heightAt(s.x, s.z));
         if (g === null || !Number.isFinite(g)) continue;
         const dy = g - s.baseY;
         s.seated = true;
+        if (s.latePool) {
+          const [r, gr, b] = hexToLinear(s.latePool.hex);
+          latePools.push({
+            x: s.latePool.x, y: g + s.latePool.yOffset, z: s.latePool.z,
+            colour: [r, gr, b], power: 14 * Math.max(0.3, Math.min(2.0, s.latePool.intensity)),
+          });
+        }
         if (Math.abs(dy) < 0.01) continue;
         if (solidArr && s.solidEnd > s.solidStart) {
           for (let k = s.solidStart + 1; k < s.solidEnd; k += 3) solidArr[k] += dy;
@@ -1163,6 +1242,7 @@ export class ChristmasDisplays {
         if (this.glowAnimAttr) this.glowAnimAttr.needsUpdate = true;
       }
       if (bulbDirty && this.bulbPosAttr) this.bulbPosAttr.needsUpdate = true;
+      if (latePools.length && this.onLatePools) this.onLatePools(latePools);
     }
   }
 

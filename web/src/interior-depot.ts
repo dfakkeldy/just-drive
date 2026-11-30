@@ -852,7 +852,7 @@ export function depotDoor(
   onOpenOffice?: () => void,
   touch = false,
   christmas = false,
-  carTopper: 'beacon' | 'hat' = 'beacon',
+  carTopper: 'beacon' | 'hat' | (() => 'beacon' | 'hat') = 'beacon',
 ): Door {
   return {
     id: 'depot',
@@ -862,6 +862,13 @@ export function depotDoor(
     prompt: 'Sorting bay and the Boss’s office. Step inside.',
     leave: touch ? 'STEP OUT' : 'STEP OUT · Esc',
     repeat: true,
-    create: day => new DepotLoadingInterior({ day: Math.max(1, day), look, touch, christmas, carTopper, onOpenOffice }),
+    create: day => new DepotLoadingInterior({
+      day: Math.max(1, day),
+      look,
+      touch,
+      christmas,
+      carTopper: typeof carTopper === 'function' ? carTopper() : carTopper,
+      onOpenOffice,
+    }),
   };
 }

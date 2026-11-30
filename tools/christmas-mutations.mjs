@@ -11,7 +11,7 @@ import { build } from '../web/node_modules/esbuild/lib/main.js';
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const checkPath = resolve(root, 'tools/christmas-check.mjs');
 
-async function runCheck(edits = {}) {
+async function runCheck(edits = {}, extraEnv = {}) {
   const result = await build({
     entryPoints: [checkPath],
     bundle: true,
@@ -27,7 +27,7 @@ async function runCheck(edits = {}) {
             path: pathToFileURL(resolve(root, 'web/node_modules/three/build/three.module.js')).href,
             external: true,
           }));
-          b.onLoad({ filter: /web\/src\/(christmas\/[^/]+|depot-rules|shift-rules|mail-flight)\.ts$/ }, args => {
+          b.onLoad({ filter: /web\/src\/(christmas\/[^/]+|depot-rules|shift-rules|mail-flight|night)\.ts$/ }, args => {
             const rel = args.path.slice(root.length + 1);
             if (!edits[rel]) return null;
             let text = readFileSync(args.path, 'utf8');
@@ -42,7 +42,12 @@ async function runCheck(edits = {}) {
     ],
   });
   const code = result.outputFiles[0].text;
-  return spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: root, encoding: 'utf8' });
+  return spawnSync(process.execPath, ['--input-type=module'], {
+    cwd: root,
+    input: code,
+    encoding: 'utf8',
+    env: { ...process.env, ...extraEnv },
+  });
 }
 
 const base = await runCheck();
@@ -62,8 +67,11 @@ const MUTANTS = {
   'beacon-stuck-red': { 'web/src/christmas/car.ts': [['const isRed = cycle < period;', 'const isRed = true;']] },
   'hat-drops-into-cabin': { 'web/src/christmas/car.ts': [['export const BEACON_ANCHOR = Object.freeze({ x: -0.39, y: 1.71, z: 1.15 });', 'export const BEACON_ANCHOR = Object.freeze({ x: -0.39, y: 0.90, z: 1.15 });']] },
   'allow-3-light-pools': { 'web/src/christmas/display-schema.ts': [['raw.lightPools.length > HOUSE_BUDGET.maxLightPools', 'raw.lightPools.length > HOUSE_BUDGET.maxLightPools + 1']] },
-  'allow-brand-sign': { 'web/src/christmas/display-schema.ts': [['|| FORBIDDEN_TEXT.test(tp.text)', '']] },
-  'drop-house-bulb-cap': { 'web/src/christmas/display-builder.ts': [['if (!bypassHouseCap && this.houseBulbs >= HOUSE_BUDGET.maxBulbs) return false;', 'if (false && !bypassHouseCap && this.houseBulbs >= HOUSE_BUDGET.maxBulbs) return false;']] },
+  'allow-brand-sign': { 'web/src/christmas/display-schema.ts': [['if (!ALLOWED_SIGN_SET.has(normalized)) {', 'if (false && !ALLOWED_SIGN_SET.has(normalized)) {']] },
+  'allow-proto-palette': { 'web/src/christmas/display-schema.ts': [['if (!Object.hasOwn(PALETTES, v))', 'if (!(v in PALETTES))']] },
+  'drop-house-bulb-cap': { 'web/src/christmas/display-builder.ts': [['if (!bypassHouseCap && this.houseBulbs >= this.houseBulbCap) return false;', 'if (false && !bypassHouseCap && this.houseBulbs >= this.houseBulbCap) return false;']] },
+  'drop-street-headroom': { 'web/src/christmas/display-builder.ts': [['const metrics = compileHouseDisplay(acc, spec, anchors, gAt, useCustom, caps);', 'const metrics = compileHouseDisplay(acc, spec, anchors, gAt, useCustom);']] },
+  'extra-lamps-in-ready': { 'web/src/night.ts': [['this.extraLamps.push({ x: e.x, z: e.z, y: e.y,', 'this.ready.push({ x: e.x, z: e.z, y: e.y,']] },
   'drop-christmas-bundles': { 'web/src/depot-rules.ts': [['const count = christmas', 'const count = false && christmas']] },
   'drop-christmas-route-stops': { 'web/src/shift-rules.ts': [['const chance = christmas', 'const chance = false && christmas']] },
   'flood-oversize-parcels': { 'web/src/mail-flight.ts': [['export const CHRISTMAS_MAIL_CYCLE = [2, 2, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];', 'export const CHRISTMAS_MAIL_CYCLE = [3, 3, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];']] },
@@ -74,6 +82,17 @@ for (const [name, edits] of Object.entries(MUTANTS)) {
   const r = await runCheck(edits);
   assert.notEqual(r.status, 0, `mutant survived: ${name}`);
   console.log(`KILLED ${name} (exit ${r.status})`);
+  killed++;
+}
+// Vite-path mutant: typeof import.meta.glob guard breaks production custom display loading
+{
+  const brokenPresets = readFileSync(resolve(root, 'web/src/christmas/presets.ts'), 'utf8').replace(
+    /const customModules: Record<string, unknown> = \(\(\) => \{[\s\S]*?\}\)\(\);/,
+    "const customModules: Record<string, unknown> = typeof import.meta.glob === 'function' ? import.meta.glob('./displays/*.json', { eager: true, import: 'default' }) : {};",
+  );
+  const r = await runCheck({}, { MMM_PRESETS_OVERRIDE: brokenPresets });
+  assert.notEqual(r.status, 0, 'mutant survived: typeof-glob-guard');
+  console.log(`KILLED typeof-glob-guard (exit ${r.status})`);
   killed++;
 }
 console.log(`PASS ${killed} christmas mutations killed.`);

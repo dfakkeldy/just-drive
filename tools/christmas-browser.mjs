@@ -35,12 +35,17 @@ async function measureFrame(page) {
 let page = null;
 const receipts = [];
 try {
-  // 1. Off-season zero-cost check (October default): zero Christmas objects or draw calls.
+  // 1. Off-season zero-cost check (October default): zero Christmas objects, draw calls, or display-kit module fetches (including Port Hood).
   page = await open(`${origin}/?hud=0&radio=0&hour=16.75&q=high`);
   await settle(page);
   const off = await page.read(`(()=>({active:mmm.christmas.settings.active,displays:mmm.christmas.displays===null,car:mmm.christmas.car===null,named:!!mmm.scene.getObjectByName('christmas-displays')}))()`);
   assert.deepEqual(off, { active: false, displays: true, car: true, named: false }, 'off-season builds zero Christmas objects');
-  console.log('OK off-season zero-cost verified');
+  // Port Hood off-season must never fetch display-builder, depot-decor, placement, or car topper modules.
+  await page.navigate(`${origin}/?area=porthood&xmas=0&hud=0&radio=0&hour=16.75&q=low&touch=1`);
+  await settle(page);
+  const phOffResources = await page.read(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/christmas\\/(display-builder|depot-decor|placement|presets|car|gallery)/.test(n))`);
+  assert.deepEqual(phOffResources, [], `Port Hood off-season must not fetch display kit modules: ${JSON.stringify(phOffResources)}`);
+  console.log('OK off-season zero-cost & Port Hood zero-fetch verified');
 
   // 2. Desktop & Phone: red/green beacon & Santa hat, day and dusk, chase and seat, plus night house gallery!
   const CASES = [
@@ -50,10 +55,11 @@ try {
     // Porch house #108 (village-festive: red & green chase eaves, wreath, garland) at dusk with Santa hat (chase + seat)
     { id: 'dusk-chase-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=108&view=chase&carTopper=hat&playerDate=2026-12-20&playerTime=16:50&hud=0&radio=0&q=high', expectNight: true, expectHat: true, expectGallery: 108 },
     { id: 'dusk-seat-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=108&view=seat&carTopper=hat&playerDate=2026-12-20&playerTime=16:50&hud=0&radio=0&q=high', expectNight: true, expectHat: true, expectGallery: 108 },
-    // Day chase & seat views with Santa hat and red/green beacon
+    // Day chase & seat views with Santa hat and red/green beacon (including forced code-car fallback seat clearance)
     { id: 'day-chase-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=104&view=chase&carTopper=hat&hour=14&hud=0&radio=0&q=high', expectNight: false, expectHat: true, expectGallery: 104 },
     { id: 'day-chase-beacon', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=104&view=chase&carTopper=beacon&hour=14&hud=0&radio=0&q=high', expectNight: false, expectHat: false, expectGallery: 104 },
     { id: 'day-seat-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=104&view=seat&carTopper=hat&hour=14&hud=0&radio=0&q=high', expectNight: false, expectHat: true, expectGallery: 104 },
+    { id: 'day-seat-hat-code-car', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=104&view=seat&car=code&carTopper=hat&hour=14&hud=0&radio=0&q=high', expectNight: false, expectHat: true, expectGallery: 104, skipShot: true },
     // Phone LOW preset night gallery (chase + seat)
     { id: 'phone-night-chase-hat', w: 844, h: 390, query: 'xmas=gallery&area=mabou&house=104&view=chase&carTopper=hat&hud=0&radio=0&q=low&touch=1&res=1', expectNight: true, expectHat: true, expectGallery: 104, phone: true },
     { id: 'phone-night-seat-beacon', w: 844, h: 390, query: 'xmas=gallery&area=mabou&house=104&view=seat&carTopper=beacon&hud=0&radio=0&q=low&touch=1&res=1', expectNight: true, expectHat: false, expectGallery: 104, phone: true },
@@ -92,34 +98,47 @@ try {
     if (c.expectGallery) assert.equal(state.gallery, c.expectGallery, `${c.id}: framed requested house ${c.expectGallery}`);
     assert.deepEqual(frame.broken, [], `${c.id}: all shaders compiled cleanly`);
     if (!c.expectHat && c.id === 'gallery-night-chase-beacon') {
-      // Confirm red/green alternation over 700 ms in live browser render.
-      const colA = state.beaconEmissive;
-      await sleep(700);
-      const colB = await page.read(`mmm.vehicle.car.beacon.material.emissive.getHex()`);
-      assert.notEqual(colA, colB, `beacon alternated colour (${colA?.toString(16)} -> ${colB?.toString(16)})`);
+      // Poll across a full cycle and require BOTH red and green states in the live browser render.
+      let sawRed = false, sawGreen = false;
+      for (let i = 0; i < 18 && !(sawRed && sawGreen); i++) {
+        const rgb = await page.read(`(()=>{const c=mmm.vehicle.car.beacon.material.emissive;return [c.r,c.g,c.b]})()`);
+        if (rgb[0] > rgb[1] + 0.25) sawRed = true;
+        if (rgb[1] > rgb[0] + 0.25) sawGreen = true;
+        if (!(sawRed && sawGreen)) await sleep(120);
+      }
+      assert.ok(sawRed && sawGreen, `beacon must alternate both red and green (sawRed=${sawRed}, sawGreen=${sawGreen})`);
     }
-    await shot(page, c.id);
+    if (!c.skipShot) await shot(page, c.id);
     receipts.push({ id: c.id, ...state, ...frame });
   }
 
-  // 2b. Paired phone frame budget check at village-start: Christmas ON vs OFF stays under PHONE_CAP and adds <= 5 draws!
+  // 2b. Paired phone frame budget check in Mabou village-start AND Port Hood (including decorated depot):
+  // Christmas ON vs OFF stays under PHONE_CAP and adds <= 5 draws!
   await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-  await page.navigate(`${origin}/?cam=624230,5103300,4,325,-8,58&camground=1&hour=16.75&exag=1.5&hud=1&shadows=1&res=1&q=low&touch=1&radio=0&xmas=0`);
-  await settle(page);
-  const phoneOff = await measureFrame(page);
-  await page.navigate(`${origin}/?cam=624230,5103300,4,325,-8,58&camground=1&hour=16.75&exag=1.5&hud=1&shadows=1&res=1&q=low&touch=1&radio=0&xmas=1&carTopper=hat`);
-  await settle(page);
-  const phoneOn = await measureFrame(page);
+  for (const spot of [
+    { id: 'phone-village-paired', q: 'cam=624230,5103300,4,325,-8,58&camground=1&hour=16.75&exag=1.5&hud=1&shadows=1&res=1&q=low&touch=1&radio=0' },
+    { id: 'phone-porthood-paired', q: 'area=porthood&at=613985,5096008,318&hour=16.75&exag=1.5&hud=1&shadows=1&res=1&q=low&touch=1&radio=0' },
+  ]) {
+    await page.navigate(`${origin}/?${spot.q}&xmas=0`);
+    await settle(page);
+    const phoneOff = await measureFrame(page);
+    await page.navigate(`${origin}/?${spot.q}&xmas=1&carTopper=hat`);
+    await settle(page);
+    const phoneOn = await measureFrame(page);
+    const disp = await page.read(`(()=>({draws:mmm.christmas.displays?.drawCalls??0,violations:mmm.christmas.displays?.violations??[]}))()`);
+    const deltaCalls = phoneOn.calls - phoneOff.calls;
+    const deltaTris = phoneOn.triangles - phoneOff.triangles;
+    assert.deepEqual(disp.violations, [], `${spot.id}: zero display budget violations`);
+    assert.ok(disp.draws <= 4, `${spot.id}: display draw calls ${disp.draws} <= 4`);
+    assert.ok(deltaCalls <= 5, `${spot.id}: phone Christmas draw delta ${deltaCalls} <= 5 (off=${phoneOff.calls}, on=${phoneOn.calls})`);
+    assert.ok(deltaTris <= 25000, `${spot.id}: phone Christmas triangle delta ${deltaTris} <= 25000`);
+    assert.ok(phoneOn.calls <= PHONE_CAP.calls, `${spot.id}: phone Christmas calls ${phoneOn.calls} <= ${PHONE_CAP.calls}`);
+    assert.ok(phoneOn.triangles <= PHONE_CAP.triangles, `${spot.id}: phone Christmas tris ${phoneOn.triangles} <= ${PHONE_CAP.triangles}`);
+    receipts.push({ id: spot.id, off: phoneOff, on: phoneOn, deltaCalls, deltaTris, disp });
+    console.log(`OK ${spot.id}: calls ${phoneOff.calls} -> ${phoneOn.calls} (+${deltaCalls}), tris +${deltaTris}, displayDraws=${disp.draws}`);
+  }
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-  const deltaCalls = phoneOn.calls - phoneOff.calls;
-  const deltaTris = phoneOn.triangles - phoneOff.triangles;
-  assert.ok(deltaCalls <= 5, `phone Christmas draw delta ${deltaCalls} <= 5 (off=${phoneOff.calls}, on=${phoneOn.calls})`);
-  assert.ok(deltaTris <= 25000, `phone Christmas triangle delta ${deltaTris} <= 25000`);
-  assert.ok(phoneOn.calls <= PHONE_CAP.calls, `village-start phone Christmas calls ${phoneOn.calls} <= ${PHONE_CAP.calls}`);
-  assert.ok(phoneOn.triangles <= PHONE_CAP.triangles, `village-start phone Christmas tris ${phoneOn.triangles} <= ${PHONE_CAP.triangles}`);
-  receipts.push({ id: 'phone-village-paired', off: phoneOff, on: phoneOn, deltaCalls, deltaTris });
-  console.log(`OK phone village paired budget: calls ${phoneOff.calls} -> ${phoneOn.calls} (+${deltaCalls}), tris +${deltaTris}`);
 
   // 3. Loading bay parcel rush & settings topper live switch
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });

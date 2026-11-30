@@ -147,17 +147,38 @@ export interface HouseDisplaySpec {
 }
 
 export const HEX_RE = /^#[0-9a-f]{6}$/i;
-/** Allowed generic sign greetings: ASCII letters, spaces, digits, &, !, -, ·, max 18 chars; blocks URLs/emails/civic numbers. */
-const SIGN_TEXT_RE = /^[A-Z0-9 &!'·\-]{1,18}$/i;
-const FORBIDDEN_TEXT = /\b(canada\s*post|postes\s*canada|coca[\s-]?cola|walmart|sobeys|tim\s*hortons|mcdonald|disney|grinch|snoopy|peanuts|pepsi|costco|amazon|fedex|ups|purolator)\b|@|https?:\/\/|\b\d{3,5}\s+[a-z]/i;
+/** Explicit allowlist of generic public holiday greetings for 3D signs (never real names, brands or civic numbers). */
+export const ALLOWED_SIGN_GREETINGS: readonly string[] = [
+  'MERRY CHRISTMAS',
+  'MERRY CHRISTMAS!',
+  'HAPPY HOLIDAYS',
+  'HAPPY HOLIDAYS!',
+  "SEASON'S GREETINGS",
+  'HAPPY NEW YEAR',
+  'HAPPY NEW YEAR!',
+  'JOY',
+  'JOY TO THE WORLD',
+  'PEACE',
+  'PEACE ON EARTH',
+  'NOEL',
+  'HO HO HO',
+  'WELCOME',
+  'WARM WISHES',
+  'LET IT SNOW',
+  'BELIEVE',
+  'WINTER WONDERLAND',
+];
+const ALLOWED_SIGN_SET = new Set(ALLOWED_SIGN_GREETINGS);
+const FORBIDDEN_TEXT = /\b(canada\s*post|postes\s*canada|coca[\s-]?cola|walmart|sobeys|tim\s*hortons|mcdonald|disney|grinch|snoopy|peanuts|pepsi|costco|amazon|fedex|ups|purolator)\b|@|https?:\/\/|\d/i;
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNum = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const isHex = (v: unknown): v is string => typeof v === 'string' && HEX_RE.test(v);
+const isOneOf = (v: unknown, allowed: readonly string[]): boolean => typeof v === 'string' && allowed.includes(v);
 
 export function resolvePalette(palette: PaletteName | readonly string[] | undefined, fallback: PaletteName = 'warm-white'): readonly string[] {
   if (!palette) return PALETTES[fallback];
-  if (typeof palette === 'string') return PALETTES[palette as PaletteName] ?? PALETTES[fallback];
+  if (typeof palette === 'string') return Object.hasOwn(PALETTES, palette) ? PALETTES[palette as PaletteName] : PALETTES[fallback];
   const valid = palette.filter(isHex);
   return valid.length ? valid : PALETTES[fallback];
 }
@@ -170,7 +191,7 @@ function checkUnknownKeys(obj: Record<string, unknown>, allowed: readonly string
 
 function validatePalette(v: unknown, path: string, errors: string[]): void {
   if (typeof v === 'string') {
-    if (!(v in PALETTES)) errors.push(`${path}: unknown palette "${v}"`);
+    if (!Object.hasOwn(PALETTES, v)) errors.push(`${path}: unknown palette "${v}"`);
     return;
   }
   if (Array.isArray(v)) {
@@ -185,7 +206,7 @@ function validatePalette(v: unknown, path: string, errors: string[]): void {
 function validateLightStyle(obj: Record<string, unknown>, path: string, errors: string[], extraKeys: readonly string[]): void {
   checkUnknownKeys(obj, ['palette', 'pattern', 'speed', 'spacing', 'size', 'droop', ...extraKeys], path, errors);
   validatePalette(obj.palette, `${path}.palette`, errors);
-  if (obj.pattern !== undefined && (typeof obj.pattern !== 'string' || !LIGHT_PATTERNS.includes(obj.pattern as LightPattern))) {
+  if (obj.pattern !== undefined && !isOneOf(obj.pattern, LIGHT_PATTERNS)) {
     errors.push(`${path}.pattern: invalid pattern "${String(obj.pattern)}"`);
   }
   if (obj.speed !== undefined && !isNum(obj.speed, 0.1, 4.0)) errors.push(`${path}.speed: must be in [0.1, 4.0]`);
@@ -205,7 +226,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
   ], 'root', errors);
 
   if (raw.version !== 1) errors.push('version: must be 1');
-  if (typeof raw.area !== 'string' || !DISPLAY_AREAS.includes(raw.area as DisplayArea)) {
+  if (!isOneOf(raw.area, DISPLAY_AREAS)) {
     errors.push(`area: must be one of ${DISPLAY_AREAS.join(', ')}`);
   }
   if (typeof raw.buildingId !== 'number' || !Number.isSafeInteger(raw.buildingId) || raw.buildingId < 0) {
@@ -231,7 +252,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
       errors.push('title: contains forbidden brand, personal, or address text');
     }
   }
-  if (raw.preset !== undefined && (typeof raw.preset !== 'string' || !PRESET_IDS.includes(raw.preset as PresetId))) {
+  if (raw.preset !== undefined && !isOneOf(raw.preset, PRESET_IDS)) {
     errors.push(`preset: unknown preset "${String(raw.preset)}"`);
   }
 
@@ -239,7 +260,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     if (!isRec(raw.eaves)) errors.push('eaves: must be an object');
     else {
       validateLightStyle(raw.eaves, 'eaves', errors, ['faces', 'icicles']);
-      if (raw.eaves.faces !== undefined && !['front', 'back', 'left', 'right', 'all', 'gables', 'eaves'].includes(String(raw.eaves.faces))) {
+      if (raw.eaves.faces !== undefined && !isOneOf(raw.eaves.faces, ['front', 'back', 'left', 'right', 'all', 'gables', 'eaves'])) {
         errors.push('eaves.faces: invalid face selector');
       }
       if (raw.eaves.icicles !== undefined && typeof raw.eaves.icicles !== 'boolean') errors.push('eaves.icicles: must be boolean');
@@ -251,15 +272,15 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
       validateLightStyle(raw.roofline, 'roofline', errors, ['ridge', 'rakes', 'faces']);
       if (raw.roofline.ridge !== undefined && typeof raw.roofline.ridge !== 'boolean') errors.push('roofline.ridge: must be boolean');
       if (raw.roofline.rakes !== undefined && typeof raw.roofline.rakes !== 'boolean') errors.push('roofline.rakes: must be boolean');
-      if (raw.roofline.faces !== undefined && !['front', 'all'].includes(String(raw.roofline.faces))) errors.push('roofline.faces: must be front or all');
+      if (raw.roofline.faces !== undefined && !isOneOf(raw.roofline.faces, ['front', 'all'])) errors.push('roofline.faces: must be front or all');
     }
   }
   if (raw.windows !== undefined) {
     if (!isRec(raw.windows)) errors.push('windows: must be an object');
     else {
       validateLightStyle(raw.windows, 'windows', errors, ['faces', 'storeys', 'candles']);
-      if (raw.windows.faces !== undefined && !['front', 'sides', 'all'].includes(String(raw.windows.faces))) errors.push('windows.faces: invalid');
-      if (raw.windows.storeys !== undefined && !['ground', 'upper', 'all'].includes(String(raw.windows.storeys))) errors.push('windows.storeys: invalid');
+      if (raw.windows.faces !== undefined && !isOneOf(raw.windows.faces, ['front', 'sides', 'all'])) errors.push('windows.faces: invalid');
+      if (raw.windows.storeys !== undefined && !isOneOf(raw.windows.storeys, ['ground', 'upper', 'all'])) errors.push('windows.storeys: invalid');
       if (raw.windows.candles !== undefined && typeof raw.windows.candles !== 'boolean') errors.push('windows.candles: must be boolean');
     }
   }
@@ -277,7 +298,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     else raw.wreaths.forEach((w, i) => {
       if (!isRec(w)) { errors.push(`wreaths[${i}]: must be an object`); return; }
       checkUnknownKeys(w, ['target', 'bow', 'lit', 'palette', 'size'], `wreaths[${i}]`, errors);
-      if (!['door', 'gable', 'windows', 'porch'].includes(String(w.target))) errors.push(`wreaths[${i}].target: invalid`);
+      if (!isOneOf(w.target, ['door', 'gable', 'windows', 'porch'])) errors.push(`wreaths[${i}].target: invalid`);
       if (w.bow !== undefined && !isHex(w.bow)) errors.push(`wreaths[${i}].bow: must be #rrggbb`);
       if (w.lit !== undefined && typeof w.lit !== 'boolean') errors.push(`wreaths[${i}].lit: must be boolean`);
       if (w.palette !== undefined) validatePalette(w.palette, `wreaths[${i}].palette`, errors);
@@ -289,11 +310,11 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     else raw.garlands.forEach((g, i) => {
       if (!isRec(g)) { errors.push(`garlands[${i}]: must be an object`); return; }
       checkUnknownKeys(g, ['target', 'lit', 'palette', 'pattern', 'bows'], `garlands[${i}]`, errors);
-      if (!['door', 'porch-rail', 'porch-eave', 'front-eave'].includes(String(g.target))) errors.push(`garlands[${i}].target: invalid`);
+      if (!isOneOf(g.target, ['door', 'porch-rail', 'porch-eave', 'front-eave'])) errors.push(`garlands[${i}].target: invalid`);
       if (g.lit !== undefined && typeof g.lit !== 'boolean') errors.push(`garlands[${i}].lit: must be boolean`);
       if (g.bows !== undefined && typeof g.bows !== 'boolean') errors.push(`garlands[${i}].bows: must be boolean`);
       if (g.palette !== undefined) validatePalette(g.palette, `garlands[${i}].palette`, errors);
-      if (g.pattern !== undefined && !LIGHT_PATTERNS.includes(g.pattern as LightPattern)) errors.push(`garlands[${i}].pattern: invalid`);
+      if (g.pattern !== undefined && !isOneOf(g.pattern, LIGHT_PATTERNS)) errors.push(`garlands[${i}].pattern: invalid`);
     });
   }
   if (raw.yardTrees !== undefined) {
@@ -301,7 +322,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     else raw.yardTrees.forEach((t, i) => {
       if (!isRec(t)) { errors.push(`yardTrees[${i}]: must be an object`); return; }
       validateLightStyle(t, `yardTrees[${i}]`, errors, ['placement', 'height', 'distance', 'star']);
-      if (!['front-left', 'front-right', 'flank-door', 'side-left', 'side-right'].includes(String(t.placement))) {
+      if (!isOneOf(t.placement, ['front-left', 'front-right', 'flank-door', 'side-left', 'side-right'])) {
         errors.push(`yardTrees[${i}].placement: invalid`);
       }
       if (t.height !== undefined && !isNum(t.height, 1.8, 4.5)) errors.push(`yardTrees[${i}].height: must be in [1.8, 4.5]`);
@@ -314,15 +335,15 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     else raw.figures.forEach((f, i) => {
       if (!isRec(f)) { errors.push(`figures[${i}]: must be an object`); return; }
       checkUnknownKeys(f, ['kind', 'placement', 'distance', 'scale', 'lit', 'palette', 'animate'], `figures[${i}]`, errors);
-      if (!FIGURE_KINDS.includes(f.kind as FigureKind)) errors.push(`figures[${i}].kind: invalid "${String(f.kind)}"`);
-      if (!['front-left', 'front-right', 'front-center', 'porch-left', 'porch-right', 'side-left', 'side-right'].includes(String(f.placement))) {
+      if (!isOneOf(f.kind, FIGURE_KINDS)) errors.push(`figures[${i}].kind: invalid "${String(f.kind)}"`);
+      if (!isOneOf(f.placement, ['front-left', 'front-right', 'front-center', 'porch-left', 'porch-right', 'side-left', 'side-right'])) {
         errors.push(`figures[${i}].placement: invalid`);
       }
       if (f.distance !== undefined && !isNum(f.distance, 0.8, 6.0)) errors.push(`figures[${i}].distance: must be in [0.8, 6.0]`);
       if (f.scale !== undefined && !isNum(f.scale, 0.6, 1.6)) errors.push(`figures[${i}].scale: must be in [0.6, 1.6]`);
       if (f.lit !== undefined && typeof f.lit !== 'boolean') errors.push(`figures[${i}].lit: must be boolean`);
       if (f.palette !== undefined) validatePalette(f.palette, `figures[${i}].palette`, errors);
-      if (f.animate !== undefined && !ANIMATION_KINDS.includes(f.animate as AnimationKind)) errors.push(`figures[${i}].animate: invalid`);
+      if (f.animate !== undefined && !isOneOf(f.animate, ANIMATION_KINDS)) errors.push(`figures[${i}].animate: invalid`);
     });
   }
   if (raw.toppers !== undefined) {
@@ -330,17 +351,18 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     else raw.toppers.forEach((tp, i) => {
       if (!isRec(tp)) { errors.push(`toppers[${i}]: must be an object`); return; }
       checkUnknownKeys(tp, ['kind', 'placement', 'text', 'palette', 'pattern', 'scale'], `toppers[${i}]`, errors);
-      if (!['star', 'snowflake', 'sign'].includes(String(tp.kind))) errors.push(`toppers[${i}].kind: invalid`);
-      if (!['gable-peak', 'front-roof', 'porch-peak', 'yard-front'].includes(String(tp.placement))) errors.push(`toppers[${i}].placement: invalid`);
+      if (!isOneOf(tp.kind, ['star', 'snowflake', 'sign'])) errors.push(`toppers[${i}].kind: invalid`);
+      if (!isOneOf(tp.placement, ['gable-peak', 'front-roof', 'porch-peak', 'yard-front'])) errors.push(`toppers[${i}].placement: invalid`);
       if (tp.kind === 'sign') {
-        if (typeof tp.text !== 'string' || !SIGN_TEXT_RE.test(tp.text.trim()) || FORBIDDEN_TEXT.test(tp.text)) {
-          errors.push(`toppers[${i}].text: sign needs generic greeting (1–18 chars, no brands/addresses)`);
+        const normalized = typeof tp.text === 'string' ? tp.text.trim().replace(/\s+/g, ' ').toUpperCase() : '';
+        if (!ALLOWED_SIGN_SET.has(normalized)) {
+          errors.push(`toppers[${i}].text: sign must use an approved generic holiday greeting`);
         }
       } else if (tp.text !== undefined) {
         errors.push(`toppers[${i}].text: only valid when kind is "sign"`);
       }
       if (tp.palette !== undefined) validatePalette(tp.palette, `toppers[${i}].palette`, errors);
-      if (tp.pattern !== undefined && !LIGHT_PATTERNS.includes(tp.pattern as LightPattern)) errors.push(`toppers[${i}].pattern: invalid`);
+      if (tp.pattern !== undefined && !isOneOf(tp.pattern, LIGHT_PATTERNS)) errors.push(`toppers[${i}].pattern: invalid`);
       if (tp.scale !== undefined && !isNum(tp.scale, 0.7, 1.6)) errors.push(`toppers[${i}].scale: must be in [0.7, 1.6]`);
     });
   }
@@ -348,9 +370,9 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     if (!isRec(raw.pathLights)) errors.push('pathLights: must be an object');
     else {
       validateLightStyle(raw.pathLights, 'pathLights', errors, ['side', 'length', 'stakeKind']);
-      if (raw.pathLights.side !== undefined && !['both', 'left', 'right'].includes(String(raw.pathLights.side))) errors.push('pathLights.side: invalid');
+      if (raw.pathLights.side !== undefined && !isOneOf(raw.pathLights.side, ['both', 'left', 'right'])) errors.push('pathLights.side: invalid');
       if (raw.pathLights.length !== undefined && !isNum(raw.pathLights.length, 2, 10)) errors.push('pathLights.length: must be in [2, 10]');
-      if (raw.pathLights.stakeKind !== undefined && !['orb', 'candy-cane', 'lantern'].includes(String(raw.pathLights.stakeKind))) errors.push('pathLights.stakeKind: invalid');
+      if (raw.pathLights.stakeKind !== undefined && !isOneOf(raw.pathLights.stakeKind, ['orb', 'candy-cane', 'lantern'])) errors.push('pathLights.stakeKind: invalid');
     }
   }
   if (raw.lightPools !== undefined) {
@@ -359,7 +381,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
     } else raw.lightPools.forEach((lp, i) => {
       if (!isRec(lp)) { errors.push(`lightPools[${i}]: must be an object`); return; }
       checkUnknownKeys(lp, ['placement', 'color', 'intensity'], `lightPools[${i}]`, errors);
-      if (!['front-wall', 'porch', 'yard-left', 'yard-right', 'roof'].includes(String(lp.placement))) errors.push(`lightPools[${i}].placement: invalid`);
+      if (!isOneOf(lp.placement, ['front-wall', 'porch', 'yard-left', 'yard-right', 'roof'])) errors.push(`lightPools[${i}].placement: invalid`);
       if (!isHex(lp.color)) errors.push(`lightPools[${i}].color: must be #rrggbb`);
       if (lp.intensity !== undefined && !isNum(lp.intensity, 0.3, 2.0)) errors.push(`lightPools[${i}].intensity: must be in [0.3, 2.0]`);
     });

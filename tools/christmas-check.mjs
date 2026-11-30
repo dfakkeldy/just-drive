@@ -2,8 +2,10 @@
 // Runs in clean-clone CI without data/; runs full baked-land area & street budget audits when data/baked exists.
 // Usage: node tools/run-node-check.mjs tools/christmas-check.mjs
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import {
   isChristmasDate,
@@ -31,6 +33,7 @@ import {
   DISPLAY_AREAS,
   PALETTES,
   PRESET_IDS,
+  resolvePalette,
   validateDisplaySpec,
 } from '../web/src/christmas/display-schema.ts';
 import {
@@ -52,6 +55,9 @@ import { applyPropertyLooks } from '../web/src/property-looks.ts';
 import { LoadingRun, dayBundles } from '../web/src/depot-rules.ts';
 import { makeDay } from '../web/src/shift-rules.ts';
 import { CHRISTMAS_MAIL_CYCLE, MAIL_CYCLE } from '../web/src/mail-flight.ts';
+import { Night, NightShading } from '../web/src/night.ts';
+import { nightPalette } from '../web/src/night-rules.ts';
+import { DepotSite } from '../web/src/depot-site.ts';
 
 const root = process.env.MMM_ROOT ?? process.cwd();
 
@@ -175,7 +181,13 @@ const memStore = () => {
   assert.ok(validateDisplaySpec({ ...validSpec, eaves: { palette: 'neon-party' } }).length > 0, 'unknown palette rejected');
   assert.ok(validateDisplaySpec({ ...validSpec, eaves: { palette: ['#123'] } }).length > 0, 'bad hex rejected');
   assert.ok(validateDisplaySpec({ ...validSpec, toppers: [{ kind: 'sign', placement: 'yard-front', text: 'Canada Post' }] }).length > 0, 'brand sign rejected');
+  assert.ok(validateDisplaySpec({ ...validSpec, toppers: [{ kind: 'sign', placement: 'yard-front', text: '12 Main Street' }] }).length > 0, 'civic address sign rejected');
+  assert.ok(validateDisplaySpec({ ...validSpec, toppers: [{ kind: 'sign', placement: 'yard-front', text: 'HELLO WORLD' }] }).length > 0, 'non-allowlisted sign rejected');
+  assert.ok(validateDisplaySpec({ ...validSpec, title: '12 Main Street' }).length > 0, 'short civic address in title rejected');
   assert.ok(validateDisplaySpec({ ...validSpec, title: '1234 Main Street' }).length > 0, 'civic address in title rejected');
+  assert.ok(validateDisplaySpec({ ...validSpec, eaves: { palette: 'constructor' } }).length > 0, 'Object.prototype palette rejected');
+  assert.ok(validateDisplaySpec({ ...validSpec, eaves: { palette: 'warm-white', faces: ['all'] } }).length > 0, 'array enum coercion rejected');
+  assert.deepEqual(resolvePalette('constructor'), PALETTES['warm-white'], 'resolvePalette ignores prototype keys');
 
   // Validate any committed JSON files in web/src/christmas/displays/
   const displaysDir = resolve(root, 'web/src/christmas/displays');
@@ -188,13 +200,28 @@ const memStore = () => {
     }
   }
 
-  // Privacy/mark guard on all christmas source files
+  // Privacy/mark guard + GLSL ascending smoothstep guard on all christmas source files
   const FORBIDDEN = /\b(canada\s*post|postes\s*canada|coca[\s-]?cola|walmart|sobeys|tim\s*hortons|purolator|fedex|ups)\b/i;
   for (const f of readdirSync(resolve(root, 'web/src/christmas'))) {
     if (!f.endsWith('.ts') || f === 'display-schema.ts') continue;
     const src = readFileSync(resolve(root, 'web/src/christmas', f), 'utf8');
     assert.doesNotMatch(src, FORBIDDEN, `${f} has no real business/postal names`);
+    for (const m of src.matchAll(/smoothstep\(\s*([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)\s*,/g)) {
+      const lo = Number(m[1]), hi = Number(m[2]);
+      assert.ok(lo < hi, `${f}: GLSL smoothstep edges must ascend (${lo} < ${hi})`);
+    }
   }
+
+  // Zero Christmas static dependency in depot.ts (off-season Port Hood must not download the display kit)
+  const depotSrc = readFileSync(resolve(root, 'web/src/depot.ts'), 'utf8');
+  assert.doesNotMatch(depotSrc, /christmas/i, 'depot.ts has zero Christmas imports');
+
+  // Today's Run (DAILY) locks Christmas rules to shared DAILY.date and preserves Daily start; depotDoor uses live topper getter
+  const mainSrc = readFileSync(resolve(root, 'web/src/main.ts'), 'utf8');
+  assert.match(mainSrc, /const christmasSettings = DAILY\s*\?\s*readChristmasSettings\(new URLSearchParams\(\), DAILY\.date, ERA\.modern, null\)/, 'DAILY locks Christmas rules to shared date');
+  assert.match(mainSrc, /if \(!DAILY && ERA\.modern && params\.get\('xmas'\)/, 'DAILY disables gallery clock override');
+  assert.match(mainSrc, /if \(!DAILY && christmasSettings\.gallery/, 'DAILY preserves seeded start pose');
+  assert.match(mainSrc, /depotRoom\.depotDoor\(depotSite,[^\n]*\(\) => christmasCar\?\.mode \?\? christmasSettings\.topper\)/, 'depotDoor reads live carTopper');
 
   // 4. Placement helpers, all presets, maxed-out display & budget enforcement
   const synthHouse = (id, roof = 'gable', entrance = 'front porch') => ({
@@ -248,10 +275,92 @@ const memStore = () => {
     assert.ok(dot > 0.75, `gallery ${v} aims toward house front (dot=${dot.toFixed(2)})`);
   }
 
-  // Depot exterior emitter
+  // Depot exterior emitter shares the area accumulator (total Port Hood draw calls <= 4)
   const depAcc = new DisplayAccumulator(false);
   emitDepotChristmas(depAcc, { village: [615000, 5096000], centre: { x: 0, z: 0 } }, 20, () => 20);
   assert.ok(depAcc.totalBulbs > 25 && depAcc.totalTriangles > 100 && depAcc.lightPools.length === 1, 'depot decor emits lights, props and dock pool');
+
+  // Dense 15-house showcase street enforces STREET_BUDGET caps DURING compilation (desktop & phone)
+  const denseBuildings = Array.from({ length: 15 }, (_, i) => ({
+    id: 500 + i, x: 624000 + i * 8, y: 5103000, ground: 20,
+    footprint: [[0, 0], [14, 0], [14, 10], [0, 10]],
+    axisDeg: 0, length: 14, width: 10, eave: 4.5, ridge: 7.2, roof: 'gable', kind: 'house', confidence: 0.9,
+  }));
+  const denseCustom = Object.fromEntries(denseBuildings.map(b => [
+    `./displays/mabou-${b.id}.json`,
+    { ...validSpec, area: 'mabou', buildingId: b.id, toppers: [{ kind: 'star', placement: 'gable-peak', palette: 'warm-white' }] },
+  ]));
+  for (const low of [false, true]) {
+    const dense = new ChristmasDisplays({
+      area: 'mabou', buildings: denseBuildings, styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+      low, nightLevel: 1, groundAt: () => 20, customModules: denseCustom,
+    });
+    assert.deepEqual(dense.violations, [], `15 packed specs (${low ? 'phone' : 'desktop'}) obey all street/area budgets: ${JSON.stringify(dense.violations)}`);
+    const streetCap = low ? STREET_BUDGET.maxBulbsPhone : STREET_BUDGET.maxBulbsDesktop;
+    assert.ok(dense.totalBulbs <= streetCap, `15 packed specs bulbs ${dense.totalBulbs} <= ${streetCap}`);
+    assert.ok(dense.drawCalls <= AREA_BUDGET.maxDisplayDrawCalls, `15 packed specs drawCalls ${dense.drawCalls} <= ${AREA_BUDGET.maxDisplayDrawCalls}`);
+    dense.dispose();
+  }
+
+  // Direct Night regression: addExtraLamps() must NEVER block ordinary street/yard lamps from finding ground
+  const pal = nightPalette(-18, true);
+  assert.ok(pal, 'night palette active at -18 deg');
+  const shading = new NightShading(pal, false);
+  const sky = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  const scene = new THREE.Scene();
+  const carRoot = new THREE.Group();
+  const night = new Night(shading, {
+    scene, sky, fog: new THREE.Color(0.05, 0.06, 0.09), sunDir: new THREE.Vector3(0, 0.01, -1),
+    car: { root: carRoot, brakeLights: [] },
+    heightAt: () => 27.82,
+    level: () => 6,
+    streets: [{ x: 10, z: 0, heading: 0 }],
+    yards: [],
+    village: { x: 0, z: 0 },
+    when: new Date('2026-12-20T23:30:00Z'),
+    lat: 46.07,
+    lon: -61.39,
+  });
+  night.addExtraLamps([{ x: 12, y: 31, z: 2, colour: [1, 0.8, 0.4], power: 14 }]);
+  const fakeRenderer = { getDrawingBufferSize: v => v.set(1400, 900), getPixelRatio: () => 1 };
+  const fakeCamera = new THREE.PerspectiveCamera();
+  fakeCamera.position.set(0, 29, 0);
+  for (let i = 0; i < 12; i++) night.update(fakeRenderer, fakeCamera);
+  assert.ok(night.lamps[0].y !== null && night.lamps[0].y > 27.82 && night.lamps[0].y < 40,
+    `ordinary lamp still grounds when extra festive pool is added (got y=${night.lamps[0].y})`);
+
+  // Real Vite build path test: import.meta.glob('./displays/*.json') loads custom JSON and overrides generic preset
+  const viteEntry = resolve(root, 'web/node_modules/vite/dist/node/index.js');
+  if (existsSync(viteEntry)) {
+    const { build: viteBuild } = await import(pathToFileURL(viteEntry).href);
+    const tmp = mkdtempSync(resolve(tmpdir(), 'mmm-xmas-vite-'));
+    try {
+      mkdirSync(resolve(tmp, 'displays'), { recursive: true });
+      const presetsSrc = process.env.MMM_PRESETS_OVERRIDE ?? readFileSync(resolve(root, 'web/src/christmas/presets.ts'), 'utf8');
+      writeFileSync(resolve(tmp, 'presets.ts'), presetsSrc);
+      writeFileSync(resolve(tmp, 'display-schema.ts'), readFileSync(resolve(root, 'web/src/christmas/display-schema.ts'), 'utf8'));
+      writeFileSync(resolve(tmp, 'budgets.ts'), readFileSync(resolve(root, 'web/src/christmas/budgets.ts'), 'utf8'));
+      writeFileSync(resolve(tmp, 'displays/mabou-92.json'), JSON.stringify({
+        version: 1, area: 'mabou', buildingId: 92, title: 'Fixture Custom Gable',
+        eaves: { palette: 'blue-white', faces: 'front', pattern: 'twinkle' },
+      }));
+      await viteBuild({
+        root: tmp,
+        logLevel: 'silent',
+        build: {
+          outDir: resolve(tmp, 'dist'),
+          lib: { entry: resolve(tmp, 'presets.ts'), formats: ['es'], fileName: () => 'presets.mjs' },
+          minify: false,
+        },
+      });
+      const builtMod = await import(pathToFileURL(resolve(tmp, 'dist/presets.mjs')).href);
+      const loaded = builtMod.loadAreaCustomDisplays('mabou');
+      assert.equal(loaded.size, 1, 'Vite production glob loads custom JSON display');
+      assert.equal(loaded.get(92)?.title, 'Fixture Custom Gable', 'Vite glob overrides generic preset for building 92');
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
 }
 
 // 5. Tons of packages: loading bay & route/shift rules
@@ -312,9 +421,11 @@ for (const [area, mPath, bPath] of AREAS) {
   const buildings = looked?.buildings ?? list;
   const styles = looked?.styles ?? {};
   for (const low of [false, true]) {
+    const depSite = area === 'porthood' ? new DepotSite(manifest.village) : null;
     const disp = new ChristmasDisplays({
       area, buildings, styles, village: manifest.village, exag: 1.5, seaLevel: manifest.seaLevel ?? 0,
       low, nightLevel: 1, groundAt: () => NaN, customModules: {},
+      extraEmit: depSite ? acc => emitDepotChristmas(acc, depSite, 20, () => 20) : undefined,
     });
     assert.deepEqual(disp.violations, [], `${area} (${low ? 'phone' : 'desktop'}) budget violations: ${JSON.stringify(disp.violations)}`);
     assert.ok(disp.houses.length >= 10, `${area} decorates houses (${disp.houses.length})`);

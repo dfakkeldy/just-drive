@@ -99,9 +99,11 @@ export function genericDisplayForHouse(
 }
 
 // Plug-and-play loader for per-house JSON files in web/src/christmas/displays/<area>-<buildingId>.json.
-const customModules: Record<string, unknown> = typeof import.meta.glob === 'function'
-  ? import.meta.glob('./displays/*.json', { eager: true, import: 'default' })
-  : {};
+// Direct call inside try/catch so Vite statically replaces import.meta.glob(...) in builds while Node checks fall back cleanly.
+const customModules: Record<string, unknown> = (() => {
+  try { return import.meta.glob('./displays/*.json', { eager: true, import: 'default' }); }
+  catch { return {}; }
+})();
 
 const MATCH_RADIUS_M = 4;
 
