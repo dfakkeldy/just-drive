@@ -5,8 +5,11 @@ import {resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {build} from '../web/node_modules/esbuild/lib/main.js';
 import {areas,areaBase,sha,unpack,selectLow,graphHashes,bakeLow,assertWorkRoot} from './sidewalks-low-bake.mjs';
+import {gzipSync} from 'node:zlib';
 const root=resolve(import.meta.dirname,'..'),at=process.argv.indexOf('--work-root'),temporary=at<0?mkdtempSync(resolve(tmpdir(),'mmm-sidewalk-quality-')):null,workRoot=temporary??resolve(process.argv[at+1]);
 const pins=JSON.parse(readFileSync(resolve(root,'tools/baseline/sidewalks-quality-hashes.json')));
+const clevelandPlan=JSON.parse(readFileSync(resolve(root,'tools/cleveland-delta/sidewalks/plan.json'),'utf8'));
+const primaryOf=a=>({file:a.file,bytes:a.bytes,sha256:a.sha256});
 function check(area,desktop,selected){
  const frozen=pins.areas[area];assert.equal(sha(desktop),frozen.desktopSha256,`${area}: desktop bytes changed`);
  const actual=graphHashes(selected);for(const key of ['geometry','jobs','masks','dependencies','graph'])assert.equal(actual[key],frozen.low[key],`${area}: LOW ${key} hash changed`);
@@ -24,12 +27,21 @@ try{
  assert.throws(()=>assertWorkRoot(root),/isolated work root/);assert.throws(()=>assertWorkRoot(resolve(root,'data/baked')),/baked\/site/);
  if(temporary)bakeLow(root,workRoot);
  const staged=readFileSync(workRoot+'/web/src/sidewalks-assets.ts','utf8'),committed=readFileSync(root+'/web/src/sidewalks-assets.ts','utf8');
- if(staged!==committed){
-  const s=descriptors(staged),c=descriptors(committed);assert.deepEqual(Object.keys(s),Object.keys(c),'descriptor areas');
-  for(const area of areas){
-   assert.deepEqual(s[area].desktop,c[area].desktop,`${area}: desktop descriptor matches reviewed staged data`);assert.equal(s[area].low.file,c[area].low.file);
-   assert.deepEqual(graphHashes(unpack(readFileSync(resolve(workRoot,`data/baked/${areaBase(area)}/sidewalks-low.json`)))),pins.areas[area].low,`${area}: regenerated LOW decodes to the pinned graph`);
-  }
+ const s=descriptors(staged),c=descriptors(committed);
+ assert.deepEqual(Object.keys(s),Object.keys(c),'descriptor areas');
+ for(const area of areas){
+  assert.deepEqual(s[area].desktop,c[area].desktop,`${area}: desktop descriptor matches reviewed staged data`);assert.equal(s[area].low.file,c[area].low.file);
+  assert.deepEqual(graphHashes(unpack(readFileSync(resolve(workRoot,`data/baked/${areaBase(area)}/sidewalks-low.json`)))),pins.areas[area].low,`${area}: regenerated LOW decodes to the pinned graph`);
+ }
+ const clevDesk=readFileSync(resolve(root,'tools/cleveland-delta/sidewalks/packed-pointtupper.json'));
+ assert.equal(clevDesk.length,clevelandPlan.desktop.bytes,'Cleveland after desktop bytes');
+ assert.equal(sha(clevDesk),clevelandPlan.desktop.sha256,'Cleveland after desktop sha256');
+ const clevLowSelected=selectLow(unpack(clevDesk));
+ assert.deepEqual(graphHashes(clevLowSelected),clevelandPlan.lowGraph,'Cleveland after LOW decodes to pinned graph');
+ const clevLowBytes=Buffer.from(JSON.stringify({version:3,quality:'low',payload:gzipSync(Buffer.from(JSON.stringify(clevLowSelected)),{level:9}).toString('base64')})+'\n');
+ assert.deepEqual(c.pointtupper.desktop.alt,[{bytes:clevelandPlan.desktop.bytes,sha256:clevelandPlan.desktop.sha256}],'Cleveland desktop alt descriptor');
+ assert.deepEqual(c.pointtupper.low.alt,[{bytes:clevelandPlan.low.bytes,sha256:clevelandPlan.low.sha256}],'Cleveland low alt descriptor');
+ if(areas.some(area=>s[area].low.bytes!==c[area].low.bytes||s[area].low.sha256!==c[area].low.sha256)){
   stagedDescriptor=staged;oldWarn('NOTE LOW gzip bytes differ from the pins on this platform (zlib); desktop descriptors exact, LOW graphs equal to the pins; loader tested with the staged descriptor');
  }
  globalThis.fetch=async url=>{

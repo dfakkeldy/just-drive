@@ -106,6 +106,27 @@ export async function loadAreaManifest<T extends AreaManifest>(selected: Area, b
   return manifest;
 }
 
+/** Read the served manifest.mid box for a known area ID without sending any location data. */
+export async function readAreaMid(id: string): Promise<readonly [number, number, number, number] | null | undefined> {
+  const selected = AREAS.find(a => a.id === id);
+  if (!selected) return null;
+  if (typeof fetch !== 'function') return undefined;
+  const root = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+  const base = `${root.endsWith('/') ? root : root + '/'}${selected.base}`;
+  try {
+    const response = await fetch(`${base}/manifest.json`);
+    if (!response.ok) return null;
+    const body = await response.text();
+    if (body.trimStart().startsWith('<')) return null;
+    const doc = JSON.parse(body) as { mid?: unknown };
+    return Array.isArray(doc.mid) && doc.mid.length === 4 && doc.mid.every(Number.isFinite)
+      ? (doc.mid as [number, number, number, number])
+      : null;
+  } catch {
+    return undefined;
+  }
+}
+
 /** NAD83(CSRS) / UTM zone 20N (EPSG:2961), inverse Transverse Mercator on GRS80.
  * The series is accurate well below a metre in Cape Breton; angles returned in degrees.
  */

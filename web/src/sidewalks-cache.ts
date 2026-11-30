@@ -25,10 +25,12 @@ export async function loadSidewalkData(area:string,base:string,low=false):Promis
   try {
     if(asset.file!==`sidewalks-${low?'low':'desktop'}.json`)throw new Error('Sidewalk asset quality mismatch');
     const blob=await readFile(base,asset.file,true);
-    if(blob.size!==asset.bytes)throw new Error('Sidewalk asset length mismatch');
+    const variants=[asset,...(asset.alt??[])];
+    const sized=variants.filter(v=>blob.size===v.bytes);
+    if(!sized.length)throw new Error('Sidewalk asset length mismatch');
     const bytes=await blob.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
     const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-    if(hash!==asset.sha256)throw new Error('Sidewalk asset hash mismatch');
+    if(!sized.some(v=>v.sha256===hash))throw new Error('Sidewalk asset hash mismatch');
     const data=await unpack(JSON.parse(new TextDecoder().decode(bytes)),low);
     if(data.id!==area)throw new Error('Sidewalk asset area mismatch');
     return data;

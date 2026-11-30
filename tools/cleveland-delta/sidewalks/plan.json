@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "area": "pointtupper",
+  "issue": 1476,
+  "desktop": {
+    "file": "sidewalks-desktop.json",
+    "bytes": 2105599,
+    "sha256": "9a5850119b1e301bd51e17a9e7aa66821fd2aba37c3c7775b933e0b1c5787d34"
+  },
+  "low": {
+    "file": "sidewalks-low.json",
+    "bytes": 673259,
+    "sha256": "40a57b374860396643a7d8bcfc4d82701337b38f701fd89c269240b6268fb899"
+  },
+  "lowGraph": {
+    "graph": "ee60033ee3013b38b9e3182417d48b2502e10d9d712fb8a13d781d792ea6ae0e",
+    "geometry": "746c6ced67cbd5337f77f61344d2825eea4a8c6fce84f05dfe54df31514b1829",
+    "jobs": "21702b0465492c55bff8f131d5acafbc151a18cf6fbd3c45e380fc399f033cc2",
+    "masks": "b285ce4982eb86254d6df96b2344b55a204139d8c06758ae21a4cda62c995a50",
+    "dependencies": "539c68d903fd0c3f4adcb311c07a10c1e54edf82b74d8546105c4de8afd683bd"
+  },
+  "inputs": {
+    "data/baked/areas/pointtupper/manifest.json": "cdc25c188098a0e896c29aa756e755780bf0275e03ce12d50036023aabc53e47",
+    "data/baked/areas/pointtupper/roads.json": "ff3f60e6cdead18629cb6b246def0f609cc5237b7aac2ebd2e560c8eaa8e3a5d",
+    "data/baked/areas/pointtupper/props.json": "a94679e01e58b21f0e5f7f356e919652f00ba56628e3d08b462716ebda8dd6d8",
+    "data/baked/areas/pointtupper/buildings.json": "c7d2438cf56f16e3e6c0bd88598feb38301f5fd0d896bb4e7d285ba4a3b72dc9"
+  },
+  "outputs": {
+    "tools/cleveland-delta/sidewalks/plan-pointtupper.json": "81ae2c5659b88bcdd4b8e374e7ae46b84423d8b6ec7634856728904b775775c5",
+    "tools/cleveland-delta/sidewalks/packed-pointtupper.json": "9a5850119b1e301bd51e17a9e7aa66821fd2aba37c3c7775b933e0b1c5787d34",
+    "data/baked/areas/pointtupper/sidewalks-desktop.json": "9a5850119b1e301bd51e17a9e7aa66821fd2aba37c3c7775b933e0b1c5787d34",
+    "data/baked/areas/pointtupper/sidewalks-low.json": "40a57b374860396643a7d8bcfc4d82701337b38f701fd89c269240b6268fb899"
+  }
+}

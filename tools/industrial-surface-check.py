@@ -152,6 +152,17 @@ def installed(delta, report):
         f'{delta["name"]}: installed road is kind {road["kind"]}, half width {road["halfWidth"]}, pavement {road.get("pavement")!r}')
 
 
+def _cleveland_installed(baked):
+    patch_py = CLEVELAND_RECEIPT.with_name('patch.py')
+    if not patch_py.is_file() or not CLEVELAND_RECEIPT.is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('cleveland_patch', patch_py)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.installed_receipt(baked, CLEVELAND_RECEIPT)
+
+
 def main():
     caught = 0
     for delta in DELTAS:
@@ -159,7 +170,7 @@ def main():
         prior = json.loads(delta['prior'].read_text()) if delta.get('prior') else None
         sound(report, prior)
         caught += mutants(report)
-        later = json.loads(CLEVELAND_RECEIPT.read_text()) if CLEVELAND_RECEIPT.is_file() else None
+        later = _cleveland_installed(delta['land'].parents[1])
         now = state({f['file']: sha(delta['land']/f['file']) for f in report['files']}, report['files'], later)
         problem = verdict(now, EXPECT)
         assert not problem, f'{delta["name"]}: {problem}'

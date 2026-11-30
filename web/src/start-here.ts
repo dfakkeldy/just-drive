@@ -58,10 +58,41 @@ export function latLonToUtm20(lat: number, lon: number): MapPoint {
   };
 }
 
-export function pickArea(point: MapPoint, loaded = ''): string | null {
-  const holds = ({ box: [w, s, e, n] }: typeof AREA_BOXES[number]) =>
-    point.e >= w && point.e <= e && point.n >= s && point.n <= n;
-  return (AREA_BOXES.find(a => a.id === loaded && holds(a)) ?? AREA_BOXES.find(holds))?.id ?? null;
+export type MidBox = readonly [number, number, number, number];
+function isMidBox(box: readonly number[] | null | undefined): box is MidBox {
+  return Array.isArray(box) && box.length === 4 && box.every(Number.isFinite);
+}
+function holdsBox(point: MapPoint, [w, s, e, n]: MidBox): boolean {
+  return point.e >= w && point.e <= e && point.n >= s && point.n <= n;
+}
+
+export function pickArea(point: MapPoint, loaded = '', boxes: readonly { id: string; box: MidBox }[] = AREA_BOXES): string | null {
+  const holds = ({ box }: { box: MidBox }) => holdsBox(point, box);
+  return (boxes.find(a => a.id === loaded && holds(a)) ?? boxes.find(holds))?.id ?? null;
+}
+
+export async function pickServedArea(
+  point: MapPoint,
+  loaded = '',
+  loadedMid?: MidBox | null,
+  readMid?: (area: string) => Promise<MidBox | null | undefined>,
+): Promise<string | null> {
+  if (loaded) {
+    if (isMidBox(loadedMid)) {
+      if (holdsBox(point, loadedMid)) return loaded;
+    } else {
+      const current = AREA_BOXES.find(a => a.id === loaded);
+      if (current && holdsBox(point, current.box)) return loaded;
+    }
+  }
+  for (const candidate of AREA_BOXES) {
+    if (candidate.id === loaded || !holdsBox(point, candidate.box)) continue;
+    if (!readMid) return candidate.id;
+    const mid = await readMid(candidate.id);
+    if (mid === undefined) return candidate.id;
+    if (isMidBox(mid) && holdsBox(point, mid)) return candidate.id;
+  }
+  return null;
 }
 
 /** One scan, with no radius limit. Only public highways, paved roads and gravel
@@ -161,7 +192,7 @@ export const START_HERE_KEY = 'mmm.start-here';
 type TabStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 interface PendingStart extends MapPoint { multiplayer: MultiplayerChoice }
 /** Delete before parsing or validating, including corrupt, stale or wrong-area data. */
-export function takePoint(store: TabStore | undefined, area: string, now = Date.now()): PendingStart | null {
+export function takePoint(store: TabStore | undefined, area: string, now = Date.now(), mid?: MidBox | null): PendingStart | null {
   try {
     const text = store?.getItem(START_HERE_KEY);
     store?.removeItem(START_HERE_KEY);
@@ -172,6 +203,7 @@ export function takePoint(store: TabStore | undefined, area: string, now = Date.
     const choice = value.multiplayer;
     if (!choice || typeof choice.on !== 'boolean' || !(choice.room === null || typeof choice.room === 'string' && /^[a-z]{4}$/.test(choice.room))) return null;
     const point = { e: value.e, n: value.n, multiplayer: { on: choice.on, room: choice.room } };
+    if (isMidBox(mid)) return holdsBox(point, mid) ? point : null;
     return pickArea(point, area) === area ? point : null;
   } catch { return null; }
 }
@@ -237,6 +269,8 @@ interface StartHereOptions {
   village: readonly [number, number]; roads: readonly PublicRoad[]; buildings: readonly (readonly number[])[];
   bounds: Bounds | null;
   boundsExtension?: Bounds | null;
+  mid?: MidBox | null;
+  readMid?: (area: string) => Promise<MidBox | null | undefined>;
   multiplayer?: { readonly choice: MultiplayerChoice; readonly storedChoice: MultiplayerChoice | null; restoreChoice(choice: MultiplayerChoice): void } | null;
   place: (start: RoadStart) => boolean;
 }
@@ -246,7 +280,7 @@ interface StartHereOptions {
 export function startHere(options: StartHereOptions): void {
   let store: TabStore | undefined;
   try { store = sessionStorage; } catch { /* blocked storage still allows a same-area start */ }
-  const pending = takePoint(store, options.area);
+  const pending = takePoint(store, options.area, Date.now(), options.mid);
   const start = document.querySelector<HTMLButtonElement>('#titleStart');
   if (options.mode !== 'explore' || options.era !== 'today' || new URLSearchParams(location.search).get('era') === '1884' || !start) return;
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
@@ -294,13 +328,22 @@ export function startHere(options: StartHereOptions): void {
       if ('message' in result) { say(result.message); start.click(); return; }
       const { e, n } = result.point, [ve, vn] = options.village;
       const local = options.boundsExtension && insidePlayable(e - ve, vn - n, options.bounds, options.boundsExtension);
-      const area = local ? options.area : pickArea(result.point, options.area);
-      if (!area) { say(OUTSIDE); start.click(); return; }
-      if (area === options.area) { begin(result.point); return; }
-      const multiplayer = options.multiplayer?.choice ?? { on: false, room: null };
-      if (!carryPoint(store, result.point, area, Date.now(), multiplayer)) { say('This tab cannot carry your location to another area.' + USUAL); start.click(); return; }
-      generation++;
-      location.assign(startHereAddress(options.site, area, new URL(location.href), multiplayer));
+      const loadedHolds = isMidBox(options.mid)
+        ? holdsBox(result.point, options.mid)
+        : pickArea(result.point, options.area) === options.area;
+      const finish = (area: string | null) => {
+        if (!area) { say(OUTSIDE); start.click(); return; }
+        if (area === options.area) { begin(result.point); return; }
+        const multiplayer = options.multiplayer?.choice ?? { on: false, room: null };
+        if (!carryPoint(store, result.point, area, Date.now(), multiplayer)) { say('This tab cannot carry your location to another area.' + USUAL); start.click(); return; }
+        generation++;
+        location.assign(startHereAddress(options.site, area, new URL(location.href), multiplayer));
+      };
+      if (local || loadedHolds) { finish(options.area); return; }
+      if (!options.readMid) { finish(pickArea(result.point, options.area)); return; }
+      void pickServedArea(result.point, options.area, options.mid, options.readMid).then(area => {
+        if (token === generation) finish(area);
+      });
     });
   });
   // Let main finish constructing the game and multiplayer mount its title controls first.

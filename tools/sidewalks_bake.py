@@ -337,10 +337,23 @@ NOV18=ROOT/'tools/mabou-dashcam-18nov/hashes.json'
 NOV19=ROOT/'tools/mabou-wharf/roads.json'
 COMM1347=ROOT/'tools/community-mailboxes/hashes.json'
 WIDTH1406=ROOT/'tools/industrial-surface/width-hashes.json'
-CLEVELAND_DELTA=ROOT/'tools/cleveland-delta/hashes.json'
+CLEVELAND_PATCH=ROOT/'tools/cleveland-delta/patch.py'
+CLEVELAND_SIDEWALKS_PLAN=ROOT/'tools/cleveland-delta/sidewalks/plan.json'
 FAR_VIEWS_DELTA=ROOT/'tools/far-views-delta.json'
 GUYSBOROUGH_DELTA=ROOT/'tools/guysborough-turbines-delta/hashes.json'
 CHECK_SOURCE=ROOT/'tools/sidewalks-check-source.json'
+
+def cleveland_sidewalk_plan(root=ROOT):
+    """Return the Cleveland after-land sidewalk plan dict when Cleveland is verified installed, else None (raises on mixed)."""
+    if not CLEVELAND_PATCH.is_file() or not CLEVELAND_SIDEWALKS_PLAN.is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('cleveland_patch', CLEVELAND_PATCH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    if mod.installed_receipt(root / 'data/baked') is None:
+        return None
+    return json.loads(CLEVELAND_SIDEWALKS_PLAN.read_text())
 
 def source_matches(check_source, file, digest, cached):
     if not cached or check_source is None:
@@ -380,13 +393,6 @@ def nov18_stands_for(file,digest,cached,root=ROOT,report=None,check_source=None,
     if guysborough_delta is None and report is None and GUYSBOROUGH_DELTA.exists():
         guysborough_delta = json.loads(GUYSBOROUGH_DELTA.read_text())
     matches = lambda h: h == cached or source_matches(check_source, file, h, cached)
-    cleveland = json.loads(CLEVELAND_DELTA.read_text()) if report is None and CLEVELAND_DELTA.exists() else None
-    if cleveland and file.startswith('data/baked/areas/pointtupper/') and not file.endswith('/manifest.json'):
-        before_cleveland = previous_digest(cleveland, file.removeprefix('data/baked/'), digest)
-        if before_cleveland is not None:
-            digest = before_cleveland
-            if matches(digest):
-                return True
     if report is None and file == 'data/baked/areas/pointtupper/roads.json' and WIDTH1406.exists():
         # Road 107 lies outside Port Hawkesbury's sidewalk runs; widening it leaves all Point Tupper sidewalk bytes identical.
         before_width = previous_digest(json.loads(WIDTH1406.read_text()), 'roads.json', digest)
@@ -399,20 +405,6 @@ def nov18_stands_for(file,digest,cached,root=ROOT,report=None,check_source=None,
             return True
         orig_manifest = json.loads(raw)
         manifest_candidates = [orig_manifest]
-        if cleveland and file == 'data/baked/areas/pointtupper/manifest.json':
-            after_m, before_m = cleveland.get('afterManifest', {}), cleveland.get('beforeManifest', {})
-            keys = cleveland.get('manifestKeys', ())
-            if keys and all((k in orig_manifest) == (k in after_m) and (k not in after_m or orig_manifest[k] == after_m[k]) for k in keys):
-                rewound_c = dict(orig_manifest)
-                for k in keys:
-                    if k in before_m:
-                        rewound_c[k] = before_m[k]
-                    else:
-                        rewound_c.pop(k, None)
-                rewound_c_bytes = (json.dumps(rewound_c,separators=(',',':'),allow_nan=False)+'\n').encode()
-                if matches(hashlib.sha256(rewound_c_bytes).hexdigest()) or matches(manifest_digest(rewound_c_bytes)):
-                    return True
-                manifest_candidates.append(rewound_c)
         pack = file.removeprefix('data/baked/').removesuffix('/manifest.json')
         prior_manifests = []
         if far_delta is not None:
@@ -535,10 +527,12 @@ if __name__=='__main__':
         plan=json.loads((ROOT/'web/src/sidewalks-plan.json').read_text());land=[f for f in plan['outputs'] if f.startswith('data/baked/')]
         source=Path(args.work_root).absolute() if args.work_root else ROOT
         have=all((source/f).exists() for f in land)
+        clev_plan=cleveland_sidewalk_plan(ROOT)
+        extra_files=[f for f in clev_plan['outputs'] if not f.startswith('data/baked/')] if clev_plan else []
         def case(name,files,mutate=None,ok=True):
             with tempfile.TemporaryDirectory() as tmp:
                 t=Path(tmp)
-                for f in ['web/src/sidewalks-plan.json','web/src/sidewalks-assets.ts',*[f for f in plan['outputs'] if f.startswith('web/src/sidewalks-p')]]:
+                for f in ['web/src/sidewalks-plan.json','web/src/sidewalks-assets.ts',*[f for f in plan['outputs'] if f.startswith('web/src/sidewalks-p')],*extra_files]:
                     (t/f).parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/f,t/f)
                 for f in files:(t/f).parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source/f,t/f)
                 if mutate:mutate(t)
@@ -557,21 +551,31 @@ if __name__=='__main__':
         cached=json.loads(OUTPUT.read_text());current=fingerprints(load_inputs()['sources'],work_root)
         # The receipt-only edit changes the script hash. Keep the plan's original bake provenance.
         check_source=json.loads(CHECK_SOURCE.read_text())
+        clev_plan=cleveland_sidewalk_plan(ROOT)
+        expected_inputs=dict(cached['inputs'])
+        outputs=dict(cached.get('outputs',{}))
+        if clev_plan:
+            expected_inputs.update(clev_plan['inputs'])
+            outputs.pop('web/src/sidewalks-plan-pointtupper.json', None)
+            outputs.pop('web/src/sidewalks-packed-pointtupper.json', None)
+            outputs.update(clev_plan['outputs'])
         for file,digest in current.items():
-            prior=cached['inputs'].get(file)
+            prior=expected_inputs.get(file)
             if not prior:
                 raise SystemExit(f'Missing sidewalk bake input fingerprint: {file}; run python3 tools/sidewalks_bake.py')
             if prior==digest or source_matches(check_source,file,digest,prior):
                 continue
             if not nov18_stands_for(file,digest,prior):
                 raise SystemExit(f'Stale sidewalk bake: {file}; run python3 tools/sidewalks_bake.py')
-        outputs=cached.get('outputs',{});land=[f for f in outputs if f.startswith('data/baked/')]
+        land=[f for f in outputs if f.startswith('data/baked/')]
         # The six companions arrive as a separate data install: all absent (before) or all present (after), never a mix.
         present=[f for f in land if (work_root/f).exists()]
         if present and len(present)!=len(land):raise SystemExit(f'Partial sidewalk data install: {len(present)} of {len(land)} companions present')
         for file,digest in outputs.items():
             if file in land and not present:continue
-            if hashlib.sha256((work_root/file).read_bytes()).hexdigest()!=digest:raise SystemExit(f'Changed generated sidewalk data: {file}; regenerate the bake')
+            actual=hashlib.sha256((work_root/file).read_bytes()).hexdigest()
+            if actual!=digest and not (file=='web/src/sidewalks-assets.ts' and source_matches(check_source,file,actual,digest)):
+                raise SystemExit(f'Changed generated sidewalk data: {file}; regenerate the bake')
         print('PASS sidewalk bake input and generated-data fingerprints;',f'all {len(land)} installed companions match' if present else f'{len(land)} companions not installed yet (land before the data delta)')
     else:
         if not args.work_root or work_root.resolve()==ROOT.resolve():raise SystemExit('Use an isolated --work-root; installation requires a separate data go')

@@ -10225,11 +10225,11 @@
     }
   },
   "counts": {
-    "replaced": 73,
+    "replaced": 75,
     "added": 3016,
     "removed": 0,
-    "totalFiles": 3089,
-    "totalBytes": 119008014
+    "totalFiles": 3091,
+    "totalBytes": 121786872
   },
   "files": [
     {
@@ -28753,6 +28753,18 @@
       "before": "db19b1f3d7e897afe9882d129f563aaca1a7db409c2cc714e162519d3996a3fb",
       "sha256": "ff3f60e6cdead18629cb6b246def0f609cc5237b7aac2ebd2e560c8eaa8e3a5d",
       "bytes": 3982360
+    },
+    {
+      "file": "areas/pointtupper/sidewalks-desktop.json",
+      "before": "6ee348699b50985946694651d0eb9922e6d08c0d8b0043c3528681f5f6cd9730",
+      "sha256": "9a5850119b1e301bd51e17a9e7aa66821fd2aba37c3c7775b933e0b1c5787d34",
+      "bytes": 2105599
+    },
+    {
+      "file": "areas/pointtupper/sidewalks-low.json",
+      "before": "450160c34c2515156907e864c4b3cd2ef4236b79f91e0c8d628c4c31b3f2a902",
+      "sha256": "40a57b374860396643a7d8bcfc4d82701337b38f701fd89c269240b6268fb899",
+      "bytes": 673259
     },
     {
       "file": "areas/pointtupper/streams.json",

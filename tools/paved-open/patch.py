@@ -114,6 +114,18 @@ def area_matches(baked, area):
             and all(sha((baked/name).read_bytes()) == digest for name, digest in files.items()))
 
 
+def cleveland_installed(baked):
+    """Return the verified Cleveland receipt when areas/pointtupper is all-after, None when all-before or absent, raise on mixed."""
+    patch_py = CLEVELAND.with_name('patch.py')
+    if not patch_py.is_file() or not CLEVELAND.is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('cleveland_patch', patch_py)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.installed_receipt(Path(baked), CLEVELAND)
+
+
 def refresh_installed(baked):
     """Recognize the full refreshed pavement, and check its current inputs."""
     report = json.loads(REFRESH.read_text())
@@ -123,12 +135,9 @@ def refresh_installed(baked):
             troy = json.loads(TROY_WESTBAY.read_text())
             if json.loads(cc_manifest_path.read_bytes()).get('mid') == troy.get('afterMid') and 'pavedArea' in troy:
                 report = dict(report, areas=[troy['pavedArea'] if a['area'] == 'cansocauseway' else a for a in report['areas']])
-    if CLEVELAND.is_file():
-        pt_manifest_path = baked/'areas/pointtupper/manifest.json'
-        if pt_manifest_path.is_file():
-            cleveland = json.loads(CLEVELAND.read_text())
-            if json.loads(pt_manifest_path.read_bytes()).get('mid') == cleveland.get('afterMid') and 'pavedArea' in cleveland:
-                report = dict(report, areas=[cleveland['pavedArea'] if a['area'] == 'pointtupper' else a for a in report['areas']])
+    cleveland = cleveland_installed(baked)
+    if cleveland is not None and 'pavedArea' in cleveland:
+        report = dict(report, areas=[cleveland['pavedArea'] if a['area'] == 'pointtupper' else a for a in report['areas']])
     for area in report['areas']:
         path = baked/area['folder']/'manifest.json'
         if not path.is_file():

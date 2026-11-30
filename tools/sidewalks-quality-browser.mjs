@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {cdp,cdpFetch,sleep} from './cdp.mjs';
 import {unpack} from './sidewalks-low-bake.mjs';
+import {sidewalkPackedPath} from './cleveland-delta/sidewalks/rev.mjs';
 export function assertPayloadRequest(path,{area,low,era=false}){
  if(!/\/sidewalks-[^/]+\.(?:json|js)$/.test(path)||path==='/src/sidewalks-data.json')return false;
  assert.equal(era,false,'1884 must request no sidewalk payload');
@@ -45,7 +46,7 @@ async function run(){
     const r=await c.send('Runtime.evaluate',{expression:'document.documentElement?.dataset.mmmReady===\"true\"',returnByValue:true});if(r.result.result.value===true){ready=true;break;}}
    assert.ok(ready,'real page settles');await sleep(100);if(violation)throw violation;assertPayloadComplete(requests,era);
    if(!publicBuild){const r=await c.send('Runtime.evaluate',{expression:'mmm.sidewalks?.audit??null',returnByValue:true}),audit=r.result.result.value;
-    if(era)assert.equal(audit,null);else{const full=unpack(readFileSync(resolve(root,`web/src/sidewalks-packed-${area}.json`))),compiled=full.compiled[low?1:0];const triangles=compiled.geometries.filter(Boolean).reduce((n,g)=>n+Buffer.from(g.positions,'base64').length/36,0);assert.equal(audit.triangles,triangles);assert.equal(audit.low,low);assert.equal(audit.disabled,false);}
+    if(era)assert.equal(audit,null);else{const packedFile=workRoot?resolve(root,`web/src/sidewalks-packed-${area}.json`):sidewalkPackedPath(root,area);const full=unpack(readFileSync(packedFile)),compiled=full.compiled[low?1:0];const triangles=compiled.geometries.filter(Boolean).reduce((n,g)=>n+Buffer.from(g.positions,'base64').length/36,0);assert.equal(audit.triangles,triangles);assert.equal(audit.low,low);assert.equal(audit.disabled,false);}
    }
    report.loads.push({...expected,requests});save();console.log('PASS per-request quality',area,low,era,JSON.stringify(requests));
   }finally{closed=true;c?.close();await cdpFetch(`http://127.0.0.1:${port}/json/close/${tab.id}`).catch(()=>{});}

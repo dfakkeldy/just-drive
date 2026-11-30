@@ -163,6 +163,30 @@ def check_install_and_refusals():
         bad_pack_rec['pack'] = 'areas/westbay'
         refused('Invalid receipt pack', patch.validate_receipt, bad_pack_rec)
 
+        # Finding 4: reject wrong version, out-of-scope manifestKeys, and mid mismatches.
+        bad_ver_rec = json.loads(patch.pretty_json(receipt))
+        bad_ver_rec['version'] = 99
+        refused('Invalid receipt version', patch.validate_receipt, bad_ver_rec)
+
+        bad_scope_rec = json.loads(patch.pretty_json(receipt))
+        bad_scope_rec['manifestKeys'].append('stockpiles')
+        refused('outside declared ownership', patch.validate_receipt, bad_scope_rec)
+
+        bad_bmid_rec = json.loads(patch.pretty_json(receipt))
+        bad_bmid_rec['beforeMid'] = [0, 0, 1, 1]
+        refused('does not match beforeManifest.mid', patch.validate_receipt, bad_bmid_rec)
+
+        bad_amid_rec = json.loads(patch.pretty_json(receipt))
+        bad_amid_rec['afterMid'] = [0, 0, 1, 1]
+        refused('does not match afterManifest.mid', patch.validate_receipt, bad_amid_rec)
+
+        # Finding 5: symlinked output parent refused by assert_safe_stage_output / make.
+        stage_parent_real = tmp / 'stage-parent-real'
+        stage_parent_real.mkdir()
+        stage_parent_link = tmp / 'stage-parent-link'
+        stage_parent_link.symlink_to(stage_parent_real)
+        refused('symlink', patch.assert_safe_stage_output, stage_parent_link / 'new-stage', baked)
+
         assert patch.land_state(baked, receipt) == ('before', [])
 
         # Tampered delta file refused.
@@ -185,11 +209,29 @@ def check_install_and_refusals():
         assert not (delta / 'before').exists(), 'failed install must not write backups'
         (pack_before / 'roads.json').write_bytes(orig_roads)
 
-        # Symlinked parent directory refusal (`wt/data -> data`).
+        # Symlinked parent directory refusal (`wt/data -> data`) on write, allowed on read-only land_state.
         wt_link = tmp / 'wt/data'
         wt_link.parent.mkdir(parents=True, exist_ok=True)
         wt_link.symlink_to(data)
+        assert patch.land_state(wt_link / 'baked', receipt) == ('before', [])
         refused('symlink', patch.install, delta, wt_link / 'baked', receipt_path=receipt_file)
+
+        # Finding 5: symlink inside resolved baked root refused even on read-only land_state.
+        sym_baked = tmp / 'sym-baked'
+        shutil.copytree(baked, sym_baked)
+        ext_manifest = tmp / 'ext-manifest.json'
+        ext_manifest.write_bytes((sym_baked / patch.PACK / 'manifest.json').read_bytes())
+        (sym_baked / patch.PACK / 'manifest.json').unlink()
+        (sym_baked / patch.PACK / 'manifest.json').symlink_to(ext_manifest)
+        refused('symlink inside baked', patch.land_state, sym_baked, receipt)
+
+        sym_tile_baked = tmp / 'sym-tile-baked'
+        shutil.copytree(baked, sym_tile_baked)
+        ext_tile = tmp / 'ext-tile.png'
+        ext_tile.write_bytes((sym_tile_baked / patch.PACK / '5/19_22.png').read_bytes())
+        (sym_tile_baked / patch.PACK / '5/19_22.png').unlink()
+        (sym_tile_baked / patch.PACK / '5/19_22.png').symlink_to(ext_tile)
+        refused('symlink inside baked', patch.land_state, sym_tile_baked, receipt)
 
         # Clean install preserves unrelated manifest keys and unchanged files.
         assert patch.install(delta, baked, receipt_path=receipt_file) == 'installed'
@@ -258,14 +300,43 @@ def check_install_and_refusals():
         assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         assert patch.land_state(baked, receipt) == ('before', [])
 
-        # Partial/orphaned pack without manifest.json must fail instead of skipping as NO LAND.
+        # Finding 6: multi-step later-receipt chain A -> B -> C -> D.
+        chain_c = tmp / 'chain-c'
+        shutil.copytree(after_src, chain_c)
+        (chain_c / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3]}\n')
+        cm = json.loads((chain_c / patch.PACK / 'manifest.json').read_text())
+        cm['buildings'] = {'file': 'buildings.json', 'count': 25}
+        (chain_c / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(cm))
+        rec_bc = patch.make(after_src, chain_c, tmp / 'delta-bc', verify=False, owned_manifest_keys=('buildings',), issue=None)
+
+        chain_d = tmp / 'chain-d'
+        shutil.copytree(chain_c, chain_d)
+        (chain_d / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3,4]}\n')
+        dm = json.loads((chain_d / patch.PACK / 'manifest.json').read_text())
+        dm['buildings'] = {'file': 'buildings.json', 'count': 30}
+        (chain_d / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(dm))
+        rec_cd = patch.make(chain_c, chain_d, tmp / 'delta-cd', verify=False, owned_manifest_keys=('buildings',), issue=None)
+
+        assert patch.land_state(chain_d, receipt, later=[rec_bc, rec_cd]) == ('after', [])
+        assert patch.land_state(chain_c, receipt, later=[rec_bc, rec_cd]) == ('after', [])
+        # Half-installed C -> D (manifest at D, roads still at C) must report mixed.
+        chain_mixed = tmp / 'chain-mixed'
+        shutil.copytree(chain_d, chain_mixed)
+        (chain_mixed / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3]}\n')
+        assert patch.land_state(chain_mixed, receipt, later=[rec_bc, rec_cd])[0] == 'mixed'
+
+        # Partial/orphaned pack without manifest.json and populated bake missing pointtupper must fail instead of skipping as NO LAND.
         partial_baked = tmp / 'partial-baked'
         (partial_baked / patch.PACK).mkdir(parents=True)
         (partial_baked / patch.PACK / 'roads.json').write_bytes(b'{}\n')
         refused('without manifest.json', check_real_land, partial_baked, receipt)
+        populated_no_pt = tmp / 'populated-no-pt'
+        (populated_no_pt / 'terrain').mkdir(parents=True)
+        (populated_no_pt / 'terrain/manifest.json').write_bytes(b'{}\n')
+        refused('Missing Point Tupper pack', check_real_land, populated_no_pt, receipt)
         check_real_land(tmp / 'no-baked', receipt)
         refused('Missing West Bay manifest', check_real_land, after_src, receipt)
-        print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, manifest preservation, and all refusals')
+        print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, multi-step later chain, manifest preservation, and all refusals')
 
 
 def check_receipt_schema() -> dict:
@@ -299,6 +370,8 @@ def check_receipt_schema() -> dict:
         'areas/pointtupper/cemeteries.json',
         'areas/pointtupper/tall.json',
         'areas/pointtupper/bridge-decks.bin',
+        'areas/pointtupper/sidewalks-desktop.json',
+        'areas/pointtupper/sidewalks-low.json',
         'areas/pointtupper/paved/index.json',
     ):
         assert must_have in seen, f'Missing expected file in receipt: {must_have}'
@@ -360,7 +433,9 @@ def check_real_land(baked: Path, receipt: dict):
     if not (pt / 'manifest.json').is_file():
         if pt.exists() or pt.is_symlink():
             raise AssertionError(f'Point Tupper land folder exists without manifest.json: {pt}')
-        print('NO LAND: no baked pointtupper land on this host; land state check skipped')
+        if baked.exists() and ((baked / 'terrain').exists() or (baked / 'areas').exists()):
+            raise AssertionError(f'Missing Point Tupper pack in populated baked land root: {baked}')
+        print('NO LAND: no baked land on this host; land state check skipped')
         return
     later = patch.load_later_receipts()
     state, details = patch.land_state(baked, receipt, later=later)
