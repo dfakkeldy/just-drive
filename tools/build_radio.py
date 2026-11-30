@@ -82,11 +82,20 @@ def listing(stations: list, start, catalogue_hash: str) -> str:
     if start and any(s["dial"] == start for s in stations):
         data["start"] = start
     # Keep the playable schema unchanged; the title credit lives in the generated module.
-    data["stations"] = [
-        {"dial": s["dial"], "name": s["name"],
-         "tracks": [{k: t[k] for k in ("file", "title", "seconds")} for t in s["tracks"]]}
-        for s in stations
-    ]
+    def track_entry(t: dict) -> dict:
+        entry = {k: t[k] for k in ("file", "title", "seconds")}
+        if t.get("season"):
+            entry["season"] = t["season"]
+        return entry
+
+    def station_entry(s: dict) -> dict:
+        entry = {"dial": s["dial"], "name": s["name"]}
+        if s.get("season"):
+            entry["season"] = s["season"]
+        entry["tracks"] = [track_entry(t) for t in s["tracks"]]
+        return entry
+
+    data["stations"] = [station_entry(s) for s in stations]
     return json.dumps(data, indent=1) + "\n"
 
 
@@ -192,7 +201,12 @@ def main() -> int:
         if track["source"] not in made:
             made[track["source"]] = build(track)
         got = made[track["source"]]
-        return {"file": got[0], "title": track["title"], "seconds": got[1]} if got else None
+        if not got:
+            return None
+        entry = {"file": got[0], "title": track["title"], "seconds": got[1]}
+        if track.get("season"):
+            entry["season"] = track["season"]
+        return entry
 
     def build(track: dict, speech: bool = False):
         found = sorted(p for p in SRC.glob(track["source"] + ".*") if p.is_file())
@@ -223,7 +237,10 @@ def main() -> int:
             for out, wants in ((every, lambda t: True), (public, lambda t: t.get("public") is True), (page, lambda t: t.get("page") is True)):
                 got = [e for e in (song(t) for t in tracks if wants(t)) if e]
                 if got:
-                    out.append({"dial": station["dial"], "name": station["name"], "tracks": got})
+                    entry = {"dial": station["dial"], "name": station["name"], "tracks": got}
+                    if station.get("season"):
+                        entry["season"] = station["season"]
+                    out.append(entry)
         return every, public, page
 
     stations, public, page = lists(wanted)

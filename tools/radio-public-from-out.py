@@ -71,10 +71,16 @@ def public_folder(out: pathlib.Path, where: pathlib.Path, catalogue_path=ROOT / 
     public = []
     for station in wanted:
         # build_radio.py leaves out a song with no source; such a song is missing from out/radio.json too.
-        tracks = [{'file': t['source'] + '.mp3', 'title': t['title'], 'seconds': seconds[t['source'] + '.mp3']}
-                  for t in station['tracks'] if t.get('public') is True and t['source'] + '.mp3' in seconds]
+        tracks = [
+            {**({'file': t['source'] + '.mp3', 'title': t['title'], 'seconds': seconds[t['source'] + '.mp3']}),
+             **({'season': t['season']} if t.get('season') else {})}
+            for t in station['tracks'] if t.get('public') is True and t['source'] + '.mp3' in seconds
+        ]
         if tracks:
-            public.append({'dial': station['dial'], 'name': station['name'], 'tracks': tracks})
+            entry = {'dial': station['dial'], 'name': station['name'], 'tracks': tracks}
+            if station.get('season'):
+                entry['season'] = station['season']
+            public.append(entry)
     for name in {t['file'] for s in public for t in s['tracks']}:
         if not (out / name).is_file():
             raise InputError(f'{out / name}: listed in radio.json but missing')

@@ -75,7 +75,17 @@
         "lake-ainslie-afterglow",
         "port-hood-sunset",
         "loose-gravel",
-        "northern-gulf"
+        "northern-gulf",
+        "dark-at-four-oclock",
+        "harbour-lights-in-december",
+        "salt-truck-ahead",
+        "december-on-the-ceilidh-trail",
+        "two-days-of-mail",
+        "frost-on-the-causeway",
+        "port-hood-winter-groove",
+        "glencoe-winter-road",
+        "midnight-plough",
+        "parcel-rush-beat"
       ],
       "requires": [
         "Claude",
@@ -86,7 +96,14 @@
     {
       "group": "ai-songs",
       "sources": [
-        "pothole-season"
+        "pothole-season",
+        "parcels-to-the-ceiling",
+        "snowbank-bounce",
+        "snow-on-the-porch",
+        "tinsel-on-the-dash",
+        "frozen-latch-anthem",
+        "boxing-day-overtime",
+        "red-and-green-on-the-roof"
       ],
       "requires": [
         "Claude",
@@ -101,7 +118,9 @@
         "air-for-cape-mabou",
         "sight-point-medley",
         "west-mabou-step-dance",
-        "brook-village-reels"
+        "brook-village-reels",
+        "kitchen-party-in-the-snow",
+        "winter-reel-at-west-mabou"
       ],
       "requires": [
         "ElevenLabs Music",

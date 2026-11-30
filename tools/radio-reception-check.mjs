@@ -16,6 +16,8 @@ const rulesSource = read('web/src/radio-reception.ts');
 
 const catalogue = JSON.parse(read('tools/radio_stations.json'));
 const dials = catalogue.stations.map(s => String(s.dial).trim().toLowerCase());
+const yearRoundDials = catalogue.stations.filter(s => !s.season).map(s => String(s.dial).trim().toLowerCase());
+const christmasDials = catalogue.stations.filter(s => s.season === 'christmas').map(s => String(s.dial).trim().toLowerCase());
 // The talk station (the public broadcaster that comes in everywhere) is the one whose tracks use the `talk` credit.
 const talk = String(catalogue.stations.find(s => s.tracks.some(t => t.credit === 'talk')).dial).trim().toLowerCase();
 // The starting station for new players in all modes (tools/RADIO.md).
@@ -37,8 +39,8 @@ const GLENCOE = { 'Glencoe Mills': [629755, 5092476], Glencoe: [629673, 5089747]
 
 /** The place itself, and eight more round it at each distance. */
 const around = ([e, n], ...distances) => [[e, n], ...distances.flatMap(d => Array.from({ length: 8 }, (_, k) => [e + d * Math.cos(k * Math.PI / 4), n + d * Math.sin(k * Math.PI / 4)]))];
-/** The music stations (every station but the talk one) that the dial stops at in a place. */
-const music = (api, [e, n]) => dials.filter(dial => dial !== talk && api.comesIn(api.signalAt(api.RECEPTION, dial, e, n)));
+/** The music stations (every station but the talk one) that the dial stops at in a place (year-round stations by default). */
+const music = (api, [e, n], list = yearRoundDials) => list.filter(dial => dial !== talk && api.comesIn(api.signalAt(api.RECEPTION, dial, e, n)));
 const clear = (api, dial, [e, n]) => api.bandOf(api.signalAt(api.RECEPTION, dial, e, n)) === 'clear';
 
 // The owner's words (17 Nov 2026): "the Mabou area gets only one station; Port Hood and Judique get two, except around
@@ -122,6 +124,29 @@ function blackstone(api) {
     assert.equal(sig, 1, `${start} is full signal at ${name} (got ${sig})`);
     assert.equal(api.bandOf(sig), 'clear', `${start} is clear at ${name}`);
     assert.deepEqual(api.mix(sig, 'clear'), { music: 1, hiss: 0 }, `${start} has full music and zero static at ${name}`);
+  }
+}
+
+// In Christmas season, 105.3 POSTMARK NORTH shares the WIDE transmitter: full clear at Mabou, /blackstone, Port Hood
+// and Judique, and completely shut out in the Glencoe hollow (which stays talk-only even in December).
+function christmasReception(api) {
+  if (!christmasDials.includes('105.3')) return;
+  assert.ok(Object.hasOwn(api.RECEPTION.transmitters, '105.3'), '105.3 has a transmitter in RECEPTION');
+  for (const [name, place] of [['Mabou village', village('mabou')], ['/blackstone start', blackstonePlace]]) {
+    const sig = api.signalAt(api.RECEPTION, '105.3', ...place);
+    assert.equal(sig, 1, `105.3 is full signal at ${name} (got ${sig})`);
+    assert.deepEqual(api.mix(sig, 'clear'), { music: 1, hiss: 0 }, `105.3 has full music and zero static at ${name}`);
+  }
+  assert.deepEqual(music(api, village('mabou'), dials), ['103.5', '105.3'], 'in-season Mabou gets 103.5 and 105.3');
+  for (const id of ['porthood', 'judique']) {
+    const got = music(api, village(id), dials);
+    assert.equal(got.length, 3, `in-season ${id} gets 3 music stations (103.5, 105.3, 107.3), not ${got}`);
+    assert.ok(got.includes('105.3') && clear(api, '105.3', village(id)), `105.3 is clear at ${id}`);
+  }
+  for (const [name, place] of Object.entries(GLENCOE)) {
+    for (const spot of around(place, 800)) {
+      assert.equal(api.bandOf(api.signalAt(api.RECEPTION, '105.3', ...spot)), 'lost', `105.3 is lost in Glencoe hollow near ${name}`);
+    }
   }
 }
 
@@ -244,7 +269,7 @@ function wiring(main = read('web/src/main.ts')) {
   // Only the mail shift has reception: just driving (explore mode) hears every station everywhere (the owner, 20 Nov 2026).
   // The lines must run in order inside loadRadio's own callback: radio = next -> useReception overrides -> setPlace -> expose -> start.
   const code = main.split('\n').filter(line => !line.trim().startsWith('//')).join('\n'), drop = EXPLORE_LINE.trim();
-  const callback = /loadRadio\(audioBase, siteRadio\(SITE\)\)\.then\(next => \{\n([\s\S]*?)\n\s*if \(fired && next\)/.exec(code)?.[1] ?? '';
+  const callback = /loadRadio\(audioBase, [^\n]+\)\.then\(next => \{\n([\s\S]*?)\n\s*if \(fired && next\)/.exec(code)?.[1] ?? '';
   const atMade = callback.indexOf('radio = next;'), atExplore = callback.indexOf(drop), atOff = callback.indexOf(RECEPTION_OFF_LINE);
   const atPlace = callback.indexOf(PLACE_LINE), atExpose = callback.indexOf('expose({ radio })'), atStart = callback.indexOf(START_LINE);
   assert.ok(atMade >= 0, 'main.ts makes the radio in a loadRadio callback; if that has moved, read it here in the new way');
@@ -258,7 +283,7 @@ function wiring(main = read('web/src/main.ts')) {
   assert.ok(radio.includes('protected override level(): number { return this.volume * this.wind * this.music; }'), 'a weak signal takes some of the music');
 }
 
-function all(api) { words(api); villages(api); canal(api); table(api); blackstone(api); shape(api); dial(api); sound(api); }
+function all(api) { words(api); villages(api); canal(api); table(api); blackstone(api); christmasReception(api); shape(api); dial(api); sound(api); }
 
 // Startup at /blackstone: fresh player gets 103.5 playing with zero static and no dial burst; a saved out-of-range
 // station falls back for this visit without overwriting localStorage (in either setPlace/start order); a saved clear
@@ -426,6 +451,10 @@ if (process.argv.includes('--mutations')) {
     ['R9 the canal station is not whole on its own land', "'90.3': { ...CANAL, clear: 3000, edge: 5000 }", "'90.3': { ...CANAL, clear: 1000, edge: 5000 }", canal],
     ['R10 the canal station has no weak ring before it is gone', "'90.3': { ...CANAL, clear: 3000, edge: 5000 }", "'90.3': { ...CANAL, clear: 3500, edge: 4500 }", canal],
     ['R11 103.5 has static at /blackstone', "'103.5': { ...WIDE, clear: 27000, edge: 35000 }", "'103.5': { ...WIDE, clear: 20000, edge: 35000 }", blackstone],
+    ...(christmasDials.includes('105.3') ? [
+      ['R12 105.3 has no transmitter (reaches Glencoe)', "    '105.3': { ...WIDE, clear: 27000, edge: 35000 },\n", '', christmasReception],
+      ['R13 105.3 has static at /blackstone', "'105.3': { ...WIDE, clear: 27000, edge: 35000 }", "'105.3': { ...WIDE, clear: 20000, edge: 35000 }", christmasReception],
+    ] : []),
     ['S1 hollows are ignored', 'signal *= ramp(h.deep, h.rim, Math.hypot(e - h.e, n - h.n));', 'signal *= 1;', shape],
     ['S2 a station with no transmitter is lost', 'return 1;\n  const tx', 'return 0;\n  const tx', shape],
     ['S3 signal rises with distance', 'let signal = 1 - ramp(', 'let signal = ramp(', shape],

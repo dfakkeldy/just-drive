@@ -75,6 +75,7 @@ import { coarseTurbines } from './far-turbines';
 import type { TallFile } from './tall-rules';
 import { tallPlaces } from './places';
 import { Radio, loadRadio } from './radio';
+import { readChristmasRadioSeason } from './radio-season';
 import { Mail } from './mail';
 import { Shift } from './shift';
 import { readMode } from './mode';
@@ -2510,10 +2511,11 @@ if (title) {
 }
 // The title card's rows and the body's padMode follow the device used last (gamepad.ts).
 gamepad.onDevice(device => { title?.setDevice(device === 'gamepad'); document.body.classList.toggle('padMode', device === 'gamepad'); });
+const radioSeason = readChristmasRadioSeason(params, weather.date, ERA.modern);
 if (!bare && params.get('radio') !== '0') {
   if (ERA.radio && ride.kind !== 'horse' && ride.kind !== 'drone') {
   const audioBase = `${import.meta.env.BASE_URL}audio`;
-  void loadRadio(audioBase, siteRadio(SITE)).then(next => {
+  void loadRadio(audioBase, { ...siteRadio(SITE), christmas: radioSeason.active, season: ERA.modern ? radioSeason : undefined }).then(next => {
     radio = next; if (SITE.brand === 'just') { title?.setRadio(!!radio); ride.setRadio(!!radio); }
     // Only the mail shift has reception: the places with no signal are its joke. Just driving (explore mode: every Just Drive
     // page, the mail game's "Just drive" mode, its other areas and 1884) hears every station everywhere (the owner, 20 Nov 2026).

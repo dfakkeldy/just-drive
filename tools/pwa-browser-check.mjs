@@ -1,4 +1,4 @@
-import { ALL_STATIONS, checkStations, JUST_START_DIAL, SAVED_DIAL, PUBLIC_STATIONS, musicCreditText } from './radio-expectations.mjs';
+import { ALL_OFF_SEASON_STATIONS, checkStations, JUST_START_DIAL, SAVED_DIAL, PUBLIC_STATIONS, OFF_SEASON_PUBLIC, musicCreditText } from './radio-expectations.mjs';
 // Against a built site only. Browser starts with tools/browser.sh; own server and contexts always close.
 // CDP_PORT=9429 node tools/pwa-browser-check.mjs data/work/pwa
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ try {
   for(const [area,era,vehicle] of [['mabou','today','car'],['westbay','today','car'],['mabou','1884','car'],['mabou','1884','bike'],['mabou','1884','horse']]) {
     await tab(true,read(out+'/site/just/'+area+'/index.html','utf8'));
     await active.send('Page.addScriptToEvaluateOnNewDocument',{source:`localStorage.setItem('mmm.radio',${JSON.stringify(SAVED_DIAL)});localStorage.setItem('mmm.radio.vol','.37');localStorage.setItem('mmm.radio.just','retired-dial');Object.defineProperty(navigator,'standalone',{value:true,configurable:true});`});
-    await active.send('Page.navigate',{url:`http://justdrive.localhost:${process.env.WEB_PORT??5230}/${area}?title=1&q=low&reception=0&era=${era}&vehicle=${vehicle}`});
+    await active.send('Page.navigate',{url:`http://justdrive.localhost:${process.env.WEB_PORT??5230}/${area}?title=1&q=low&reception=0&christmas=0&era=${era}&vehicle=${vehicle}`});
     if(vehicle==='horse'){
       await until(`!document.getElementById('boot')&&!!document.getElementById('titleStart')`,'1884 horse title');
       good(await value(`(()=>{const l=[...document.querySelectorAll('#title dl')],t=l.map(e=>e.textContent).join(' ');return !document.getElementById('radio')&&l.length>0&&/\\S/.test(t)&&!/radio|station|horn/i.test(t);})()`),'published 1884 horse has no radio or horn controls');
@@ -59,7 +59,7 @@ try {
     good(await value(`document.querySelector('#radio b').textContent.includes(${JSON.stringify(JUST_START_DIAL)})`),'unknown saved Just Drive dial uses its start');
     good(await value(`document.getElementById('titleMusic').textContent===${JSON.stringify(musicCreditText(PUBLIC_STATIONS))}`),'published Just Drive '+era+' credits every music tool');
     await click('titleStart');
-    for(const expected of [...ALL_STATIONS.slice(PUBLIC_STATIONS.findIndex(s=>s.dial===JUST_START_DIAL)),...ALL_STATIONS.slice(0,PUBLIC_STATIONS.findIndex(s=>s.dial===JUST_START_DIAL))]) {
+    for(const expected of [...ALL_OFF_SEASON_STATIONS.slice(OFF_SEASON_PUBLIC.findIndex(s=>s.dial===JUST_START_DIAL)),...ALL_OFF_SEASON_STATIONS.slice(0,OFF_SEASON_PUBLIC.findIndex(s=>s.dial===JUST_START_DIAL))]) {
       await until(`document.querySelector('#radio b')?.textContent.includes(${JSON.stringify(expected)})`,'published dial '+expected);
       await click('radio');
     }
