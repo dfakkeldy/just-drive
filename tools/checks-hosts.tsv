@@ -390,3 +390,7 @@ storm-days-mutations	portable	yes	Node mutation controls for Storm Days rules, l
 santa-rules	portable	yes	Node check for Christmas season, mode gating, runoff vs touch, FiredRun and sleigh-car draw budget; no land required
 santa-rules-mutations	portable	yes	Node mutation controls for Santa season, mode gating, wide-road surface check, runoff detection and FiredRun card; no land required
 storm-santa-browser	unproven	no	Hardware WebGL on Mabou land: Storm Days choice/carryover/reload and Get Fired Santa day/dusk seat/chase, touch vs runoff, absence checks and phone LOW fit
+tour-rules	portable	yes	Node check for Self-Driving Tour Mode routing, braking, stuck detection, camera choreography and recorder safety; baked-land checks skip cleanly on clean-clone CI without data/
+tour-rules-mutations	portable	yes	Node mutation controls (14 mutants) for stuck detection, loop pruning, braking, lights scoring, familiarity and camera pin; no land required
+tour-budget	unproven	no	Hardware WebGL on Mabou land: desktop HIGH and phone LOW day/night whole-frame budgets inside existing caps and PHONE_CAP
+tour-browser	unproven	no	Hardware WebGL on Mabou land: 3-minute night tour asserting distance, continuous progress, calm speed, camera changes, hidden HUD, clear radio, bounded memory, live-clock default and zero errors
