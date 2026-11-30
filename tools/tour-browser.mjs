@@ -133,6 +133,8 @@ let finalStats = null;
           road: m.tour.stats.roadName,
           recoveries: m.tour.stats.recoveries,
           turnarounds: m.tour.stats.turnarounds,
+          roadDist: +(m.tour.stats.roadDist ?? 0).toFixed(2),
+          roadHalfWidth: +(m.tour.stats.roadHalfWidth ?? 4).toFixed(2),
           geometries: r.info.memory.geometries,
           textures: r.info.memory.textures,
           programs: r.info.programs.length,
@@ -160,7 +162,13 @@ let finalStats = null;
     finalStats = await p.read('mmm.tour.stats');
     const minExpectedDist = Math.round((DRIVE_SECONDS / 180) * 900);
     assert.ok(finalStats.distanceMetres >= minExpectedDist, `covered ${finalStats.distanceMetres.toFixed(0)} m < expected ${minExpectedDist} m over ${DRIVE_SECONDS}s`);
+    assert.equal(finalStats.recoveries, 0, `expected zero stuck recoveries in normal tour drive, got ${finalStats.recoveries} (last: ${finalStats.lastRecoveryReason})`);
     assert.ok(maxSpeedKmh <= 65, `calm speed limit exceeded: max ${maxSpeedKmh} km/h > 65 km/h`);
+
+    // Verify lane keeping: every sample after warmup stays strictly on the road surface.
+    for (const s of samples.slice(2)) {
+      assert.ok(s.roadDist <= s.roadHalfWidth + 1.5, `car drifted off road at t=${s.t}s: roadDist=${s.roadDist}m > halfWidth=${s.roadHalfWidth}m + 1.5m`);
+    }
 
     // Check every 30-second window (6 samples) after initial 10 s warmup shows continuous progress (no stall).
     for (let i = 8; i < samples.length; i++) {

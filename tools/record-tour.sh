@@ -55,7 +55,7 @@ done
 if [[ -n "$SECONDS_ARG" ]]; then
   DURATION="$SECONDS_ARG"
 else
-  DURATION="$(python3 -c "print(max(5, int(round(float('$MINUTES') * 60))))")"
+  DURATION="$(python3 -c 'import sys; print(max(5, int(round(float(sys.argv[1]) * 60))))' "$MINUTES")"
 fi
 
 if [[ -z "$OUT_MP4" ]]; then
@@ -63,9 +63,9 @@ if [[ -z "$OUT_MP4" ]]; then
   OUT_MP4="$ROOT/data/work/tour-recordings/tour-${AREA}-${STAMP}.mp4"
 fi
 
-# Verify output path stays strictly under data/work/ (git-ignored) before starting browser.
-mkdir -p "$ROOT/data/work/tour-recordings"
-OUT_MP4="$(node -e "import('$ROOT/tools/record-tour.mjs').then(m => console.log(m.assertLocalWorkOutput(process.argv[1], process.argv[2])))" "$OUT_MP4" "$ROOT")"
+# Validate output path stays strictly under data/work/ (git-ignored) before creating any directories.
+OUT_MP4="$(node -e "import(process.argv[2]).then(m => console.log(m.assertLocalWorkOutput(process.argv[3], process.argv[4])))" validate "$ROOT/tools/record-tour.mjs" "$OUT_MP4" "$ROOT")"
+mkdir -p "$(dirname "$OUT_MP4")"
 
 browser_ports "${ORIG_ARGS[@]}"
 OUT="$(dirname "$OUT_MP4")"

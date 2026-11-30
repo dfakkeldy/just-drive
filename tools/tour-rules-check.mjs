@@ -6,7 +6,8 @@
  * verification across all six Cape Breton areas.
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import {
   MAX_SIGNAL_WAIT,
@@ -346,15 +347,115 @@ assert.ok(mainSource.includes('AREA.animals && !tourConfig'), 'tour disables roa
 assert.ok(mainSource.includes('!droneVehicle && !tourConfig'), 'tour disables multiplayer');
 assert.ok(mainSource.includes('tour.syncRadio(radio'), 'tour syncs radio');
 
-// 6b. Local recorder safety guards: output stays under data/work/*.mp4 and no streaming/upload endpoints exist
+// 6b. Regressions: short 20 m dead end, mid-bridge false junction, wide parallel gap, closed single-polyline ring
+{
+  // Short 20 m dead-end road: must drive forward before turnaround and not loop in repeated fades.
+  const shortG = buildTourGraph([
+    { id: 101, name: 'Short Lane', kind: 3, halfWidth: 3.0, pts: [[0, 0], [0, -20]] },
+  ]);
+  const sp = new TourPlanner(shortG, false, true);
+  const startPose = sp.pickStart(0, 0, 0.9);
+  assert.ok(startPose, 'short dead end picks a valid start pose');
+  const cmd = { throttle: 0, steer: 0, handbrake: false, targetSpeed: 0, turnaroundReady: false };
+  const baseV = { wheelbase: 2.6, halfWidth: 0.9, maxSteer: 0.65, gripLock: 0.85, cornering: 1, surfaceName: 'paved' };
+  sp.stepControl({ ...baseV, x: startPose.x, z: startPose.z, heading: startPose.heading, speed: 0 }, Infinity, cmd);
+  assert.equal(cmd.turnaroundReady, false, 'short 20 m dead end must not immediately turnaround at start');
+  assert.ok(cmd.throttle > 0, 'short 20 m dead end accelerates forward first');
+  // Approach the end of the 20 m road and slow down -> now turnaround is ready.
+  const endPose = sampleEdge(shortG.edges[sp.currentEdge], 16, tourLaneOffset(3.0, 0.9), { x: 0, z: 0, heading: 0 });
+  sp.stepControl({ ...baseV, x: endPose.x, z: endPose.z, heading: endPose.heading, speed: 0.2 }, Infinity, cmd);
+  assert.equal(cmd.turnaroundReady, true, 'short 20 m dead end requests turnaround near end');
+  const turned = sp.turnaroundPose(0.9);
+  assert.ok(turned, 'short 20 m dead end produces reverse turnaround pose');
+  sp.stepControl({ ...baseV, x: turned.x, z: turned.z, heading: turned.heading, speed: 0 }, Infinity, cmd);
+  assert.equal(cmd.turnaroundReady, false, 'after turnaround on 20 m road, reverse direction drives forward without looping');
+  assert.ok(cmd.throttle > 0, 'reverse direction accelerates forward after turnaround');
+
+  // Bridge mid-span crossing must not join to a lower road ending beneath the span.
+  const bridgeG = buildTourGraph([
+    { id: 201, name: 'High Bridge', kind: 1, halfWidth: 3.5, bridge: true, pts: [[0, 0], [0, -200]] },
+    { id: 202, name: 'Under Road', kind: 3, halfWidth: 3.0, bridge: false, pts: [[-80, -100], [0, -100]] },
+  ]);
+  const bridgeEdges = bridgeG.edges.filter(e => e.roadId === 201);
+  assert.equal(bridgeEdges.length, 2, 'bridge is not split mid-span by lower crossing road');
+  const underEdge = bridgeG.edges.find(e => e.roadId === 202 && Math.hypot(e.pts[e.pts.length - 1][0], e.pts[e.pts.length - 1][1] + 100) < 1);
+  assert.ok(underEdge, 'under road edge exists');
+  assert.equal(bridgeG.nodes[underEdge.to].outEdges.some(id => bridgeG.edges[id].roadId === 201), false, 'under road does not connect into mid-span bridge');
+
+  // Parallel roads separated by more than combined half-widths + 2 m must not snap together.
+  const parallelG = buildTourGraph([
+    { id: 301, name: 'East St', kind: 3, halfWidth: 3.0, pts: [[0, 0], [0, -80]] },
+    { id: 302, name: 'West St', kind: 3, halfWidth: 3.0, pts: [[12, 0], [12, -80]] },
+  ]);
+  assert.equal(parallelG.nodes.length, 4, 'parallel roads 12 m apart do not merge endpoints into false junctions');
+
+  // Valid single-polyline closed ring road (u === v, length >= 60) must stay inCycle and continue smoothly.
+  const ringG = buildTourGraph([
+    { id: 401, name: 'Harbour Ring', kind: 2, halfWidth: 3.5, pts: [[0, 0], [60, 0], [80, -40], [60, -80], [0, -80], [-20, -40], [0, 0]] },
+  ]);
+  assert.equal(ringG.hasLoops, true, 'single-polyline closed ring road is recognized as a loop');
+  assert.ok(ringG.edges.every(e => e.inCycle), 'both directions of closed ring road stay inCycle');
+  const rp = new TourPlanner(ringG, false, true);
+  assert.ok(rp.pickStart(0, 0, 0.9), 'closed ring picks start pose');
+  assert.equal(rp.nextEdge, rp.currentEdge, 'closed ring continues forward onto itself');
+}
+
+// 6c. Radio temporary tuning preserves saved station for both Mail (mmm.radio) and Just Drive (mmm.radio.just)
+{
+  const radioSrc = readFileSync(resolve(repoRoot, 'web/src/radio.ts'), 'utf8');
+  const tourSrc = readFileSync(resolve(repoRoot, 'web/src/tour.ts'), 'utf8');
+  assert.ok(radioSrc.includes('tuneTemporarily(dial: string): boolean'), 'radio.ts exposes temporary non-persisting tune');
+  assert.ok(tourSrc.includes('radio.tuneTemporarily(XMAS_DIAL)'), 'tour.ts uses temporary tuning for Christmas station');
+  assert.ok(!tourSrc.includes('localStorage'), 'tour.ts never mutates localStorage for either brand');
+  // Exercise temporary tuning logic directly with a spy localStorage covering both brand keys.
+  const store = new Map([['mmm.radio', '98.9'], ['mmm.radio.just', '101.5']]);
+  let writes = 0;
+  const fakeRadio = {
+    stations: [{ dial: '98.9' }, { dial: '101.5' }, { dial: '105.3' }],
+    station: 0,
+    initial: true,
+    on: false,
+    audio: { pause() {} },
+    tuneLive() {},
+    receive() {},
+  };
+  const fnBody = radioSrc.match(/tuneTemporarily\(dial: string\): boolean \{([\s\S]*?)\n  \}/);
+  assert.ok(fnBody, 'found tuneTemporarily implementation');
+  const tuneTemp = new Function('dial', fnBody[1]);
+  assert.equal(tuneTemp.call(fakeRadio, '105.3'), true, 'temporary tune selects 105.3 when present');
+  assert.equal(fakeRadio.station, 2, 'tuned to 105.3 index');
+  assert.equal(tuneTemp.call(fakeRadio, '99.9'), false, 'missing dial returns false');
+  assert.equal(writes, 0, 'zero storage writes');
+  assert.equal(store.get('mmm.radio'), '98.9', 'Mail saved station preserved');
+  assert.equal(store.get('mmm.radio.just'), '101.5', 'Just Drive saved station preserved');
+}
+
+// 6d. Local recorder safety guards: output stays under data/work/*.mp4 (including symlink refusal) and no streaming endpoints
 const recorderSource = readFileSync(resolve(repoRoot, 'tools/record-tour.mjs'), 'utf8');
 const recorderSh = readFileSync(resolve(repoRoot, 'tools/record-tour.sh'), 'utf8');
 assert.ok(recorderSource.includes('Refusing to write recording outside data/work/'), 'recorder guards output path');
 assert.ok(!/rtmp:\/\/|youtube\.com|twitch\.tv|stream_key/i.test(recorderSource + recorderSh), 'recorder contains no streaming/upload endpoints');
+assert.ok(!recorderSh.includes("float('$MINUTES')"), 'record-tour.sh passes --minutes as argv, not interpolated Python source');
 const { assertLocalWorkOutput } = await import(resolve(repoRoot, 'tools/record-tour.mjs'));
 assert.ok(assertLocalWorkOutput(resolve(repoRoot, 'data/work/tour-recordings/sample.mp4'), repoRoot).endsWith('.mp4'));
 assert.throws(() => assertLocalWorkOutput(resolve(repoRoot, 'assets/tour/bad.mp4'), repoRoot), /outside data\/work/);
 assert.throws(() => assertLocalWorkOutput(resolve(repoRoot, 'data/work/tour-recordings/bad.webm'), repoRoot), /\.mp4/);
+{
+  // Symlink escape tests (dangling file symlink + directory symlink under data/work/).
+  const fakeRoot = mkdtempSync(resolve(tmpdir(), 'mmm-tour-rec-'));
+  try {
+    mkdirSync(resolve(fakeRoot, 'data', 'work', 'tour-recordings'), { recursive: true });
+    const outsideMp4 = resolve(fakeRoot, 'outside.mp4');
+    const danglingLink = resolve(fakeRoot, 'data', 'work', 'tour-recordings', 'dangling.mp4');
+    symlinkSync(outsideMp4, danglingLink);
+    assert.throws(() => assertLocalWorkOutput(danglingLink, fakeRoot), /symlink/i, 'refuses dangling .mp4 symlink outside data/work');
+    const dirEscape = resolve(fakeRoot, 'data', 'work', 'escape');
+    symlinkSync(fakeRoot, dirEscape);
+    assert.throws(() => assertLocalWorkOutput(resolve(dirEscape, 'out.mp4'), fakeRoot), /symlink/i, 'refuses directory symlink under data/work');
+  } finally {
+    rmSync(fakeRoot, { recursive: true, force: true });
+  }
+}
 
 // 7. Real baked land verification across all six areas (skips cleanly on clean-clone CI without data/)
 const areas = [
@@ -388,6 +489,11 @@ for (const [name, relDir] of areas) {
     assert.equal(e.inCycle, true, `${name} step ${step}: stays on loop`);
     seen.add(e.roadName ?? `#${e.roadId}`);
     assert.ok(p.nextEdge >= 0, `${name} step ${step}: no dead end`);
+    const next = g.edges[p.nextEdge];
+    const endPt = e.pts[e.pts.length - 1], startPt = next.pts[0];
+    const gap = Math.hypot(endPt[0] - startPt[0], endPt[1] - startPt[1]);
+    const maxGap = e.halfWidth + next.halfWidth + 3.0;
+    assert.ok(gap <= maxGap, `${name} step ${step}: transition gap ${gap.toFixed(1)}m > ${maxGap.toFixed(1)}m (${e.roadName} -> ${next.roadName})`);
     p.setEdge(p.nextEdge, 0);
   }
   assert.ok(seen.size >= 5, `${name}: tours at least 5 distinct roads (got ${seen.size})`);

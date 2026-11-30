@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
@@ -30,13 +30,36 @@ function resolveWithExistingAncestor(targetPath) {
   return resolve(base, ...parts);
 }
 
+function assertNoSymlinkBelow(baseDir, targetPath) {
+  const rel = relative(baseDir, targetPath);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error(`Refusing to write recording outside data/work/: ${targetPath}`);
+  }
+  let cur = baseDir;
+  for (const part of rel.split(/[\\/]+/)) {
+    cur = resolve(cur, part);
+    try {
+      if (lstatSync(cur).isSymbolicLink()) {
+        throw new Error(`Refusing symlink inside data/work/: ${cur}`);
+      }
+    } catch (err) {
+      if (err?.code === 'ENOENT') break;
+      throw err;
+    }
+  }
+}
+
 export function assertLocalWorkOutput(outPath, repoRoot = ROOT) {
   const workDir = resolveWithExistingAncestor(resolve(repoRoot, 'data', 'work'));
-  const resolvedOut = resolveWithExistingAncestor(outPath);
-  const rel = relative(workDir, resolvedOut);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
-    throw new Error(`Refusing to write recording outside data/work/: ${resolvedOut}`);
+  const rawAbs = resolve(outPath);
+  // Check raw path first in case the leaf or a parent under data/work is a dangling symlink.
+  const rawDataWork = resolve(repoRoot, 'data', 'work');
+  const rawRel = relative(rawDataWork, rawAbs);
+  if (rawRel && !rawRel.startsWith('..') && !isAbsolute(rawRel)) {
+    assertNoSymlinkBelow(rawDataWork, rawAbs);
   }
+  const resolvedOut = resolveWithExistingAncestor(rawAbs);
+  assertNoSymlinkBelow(workDir, resolvedOut);
   if (!resolvedOut.toLowerCase().endsWith('.mp4')) {
     throw new Error(`Recording output must end with .mp4: ${resolvedOut}`);
   }
@@ -75,13 +98,14 @@ function parseArgs(argv) {
 
 async function run() {
   const opts = parseArgs(process.argv.slice(2));
-  mkdirSync(dirname(opts.out), { recursive: true });
-  const tempWebm = `${opts.out}.part.webm`;
-  rmSync(tempWebm, { force: true });
-
-  // Verify ffmpeg is available before spending minutes recording.
+  // Verify ffmpeg is available before creating directories or spending minutes recording.
   const ffCheck = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
   assert.equal(ffCheck.status, 0, 'ffmpeg is required on PATH to encode MP4');
+
+  mkdirSync(dirname(opts.out), { recursive: true });
+  const stageDir = mkdtempSync(resolve(dirname(opts.out), '.record-tour-'));
+  const tempWebm = resolve(stageDir, 'capture.webm');
+  const tempMp4 = resolve(stageDir, 'encoded.mp4');
 
   // Local 127.0.0.1 chunk sink: streams incoming WebM slices straight to disk (constant browser RAM).
   const outStream = createWriteStream(tempWebm);
@@ -89,6 +113,8 @@ async function run() {
   let receivedChunks = 0;
   let pendingWrites = 0;
   let resolveIdle = null;
+  const sinkErrors = [];
+  outStream.on('error', err => sinkErrors.push(`disk: ${err.message}`));
   const waitSinkIdle = () => new Promise(res => {
     if (pendingWrites === 0) res();
     else resolveIdle = res;
@@ -102,9 +128,19 @@ async function run() {
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
     if (req.method !== 'POST' || req.url !== '/chunk') { res.writeHead(404); res.end(); return; }
     pendingWrites++;
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      pendingWrites--;
+      if (pendingWrites === 0 && resolveIdle) { const fn = resolveIdle; resolveIdle = null; fn(); }
+    };
     const bufs = [];
     req.on('data', b => bufs.push(b));
+    req.on('aborted', () => { sinkErrors.push('chunk request aborted'); settle(); });
+    req.on('error', err => { sinkErrors.push(`req: ${err.message}`); settle(); });
     req.on('end', () => {
+      if (settled) return;
       const data = Buffer.concat(bufs);
       receivedBytes += data.length;
       receivedChunks++;
@@ -112,13 +148,13 @@ async function run() {
       const done = () => {
         res.writeHead(200);
         res.end('ok');
-        pendingWrites--;
-        if (pendingWrites === 0 && resolveIdle) { const fn = resolveIdle; resolveIdle = null; fn(); }
+        settle();
       };
       if (ok) done(); else outStream.once('drain', done);
     });
   });
 
+  try {
   await new Promise(res => sink.listen(0, '127.0.0.1', res));
   const sinkPort = sink.address().port;
   const sinkUrl = `http://127.0.0.1:${sinkPort}/chunk`;
@@ -137,8 +173,8 @@ async function run() {
     return r.result.result.value;
   };
 
+  let stopInfo = null;
   try {
-    await c.send('Runtime.enable');
     await c.send('Page.enable');
     await c.send('Emulation.setDeviceMetricsOverride', {
       width: opts.width,
@@ -198,11 +234,32 @@ async function run() {
         ...(hasAudio ? { audioBitsPerSecond: 192000 } : {}),
       });
       let uploadChain = Promise.resolve();
+      let sentChunks = 0;
+      let queuedChunks = 0;
+      let radioTicks = 0;
+      const uploadErrors = [];
       let stopped = false;
+      const radioEl = window.mmm?.radio?.audio;
+      const onTimeUpdate = () => { if (radioEl && !radioEl.paused && radioEl.currentTime > 0) radioTicks++; };
+      radioEl?.addEventListener('timeupdate', onTimeUpdate);
       rec.ondataavailable = ev => {
         if (!ev.data || !ev.data.size) return;
         const blob = ev.data;
-        uploadChain = uploadChain.then(() => fetch(${JSON.stringify(sinkUrl)}, { method: 'POST', body: blob })).catch(() => {});
+        if (queuedChunks >= 8) {
+          uploadErrors.push('chunk upload backlog exceeded 8 slices');
+          if (rec.state !== 'inactive') rec.stop();
+          return;
+        }
+        sentChunks++;
+        queuedChunks++;
+        uploadChain = uploadChain.then(async () => {
+          const resp = await fetch(${JSON.stringify(sinkUrl)}, { method: 'POST', body: blob });
+          if (!resp.ok) throw new Error('chunk HTTP ' + resp.status);
+        }).catch(err => {
+          uploadErrors.push(err?.message ?? String(err));
+        }).finally(() => {
+          queuedChunks--;
+        });
       };
       rec.onstop = () => { stopped = true; };
       rec.start(2000);
@@ -216,9 +273,10 @@ async function run() {
             while (!stopped) await new Promise(r => setTimeout(r, 100));
           }
           await uploadChain;
+          radioEl?.removeEventListener('timeupdate', onTimeUpdate);
           for (const t of stream.getTracks()) t.stop();
           await window.__tourAudioCtx?.close().catch(() => {});
-          return { mimeType, hasAudio };
+          return { mimeType, hasAudio, sentChunks, uploadErrors, radioTicks };
         },
       };
       return { mimeType, hasAudio, width: canvas.width, height: canvas.height };
@@ -248,11 +306,12 @@ async function run() {
         };
       })()`);
       assert.equal(st.lost, false, 'WebGL context lost during recording');
+      assert.deepEqual(sinkErrors, [], `chunk sink failed: ${sinkErrors.join('; ')}`);
       const wallElapsed = Math.round((Date.now() - t0) / 1000);
       console.log(`record-tour: ${wallElapsed}/${opts.seconds}s dist=${st.dist}m speed=${st.speed}km/h shot=${st.shot} road=${st.road ?? '-'} rec=${st.rec} geo=${st.geo} tex=${st.tex} heap=${st.heap ?? 'n/a'}MB chunks=${receivedChunks} (${(receivedBytes / 1048576).toFixed(1)} MB)`);
     }
 
-    await read('window.__tourRec.stop()');
+    stopInfo = await read('window.__tourRec.stop()');
     await waitSinkIdle();
   } finally {
     await c.send('Page.close').catch(() => {});
@@ -261,8 +320,11 @@ async function run() {
     await new Promise(res => sink.close(res));
   }
 
+  assert.deepEqual(sinkErrors, [], `chunk sink errors: ${sinkErrors.join('; ')}`);
+  assert.deepEqual(stopInfo?.uploadErrors ?? [], [], `chunk upload errors: ${(stopInfo?.uploadErrors ?? []).join('; ')}`);
+  assert.ok(receivedChunks > 0 && receivedChunks === stopInfo?.sentChunks, `chunk count mismatch: sent=${stopInfo?.sentChunks} received=${receivedChunks}`);
   assert.ok(receivedBytes > 10000, `recorded WebM too small (${receivedBytes} bytes)`);
-  console.log(`record-tour: captured ${(receivedBytes / 1048576).toFixed(1)} MB WebM (${receivedChunks} chunks); encoding MP4 with ffmpeg...`);
+  console.log(`record-tour: captured ${(receivedBytes / 1048576).toFixed(1)} MB WebM (${receivedChunks} chunks, radioTicks=${stopInfo?.radioTicks ?? 0}); encoding MP4 with ffmpeg...`);
 
   // Transcode to crisp, universally playable 1080p 30 fps H.264 yuv420p (+ AAC audio if present).
   const ffArgs = [
@@ -277,32 +339,42 @@ async function run() {
     '-c:a', 'aac',
     '-b:a', '192k',
     '-movflags', '+faststart',
-    opts.out,
+    tempMp4,
   ];
   const enc = spawnSync('ffmpeg', ffArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (enc.status !== 0) {
     throw new Error(`ffmpeg failed (exit ${enc.status}): ${enc.stderr.slice(-1000)}`);
   }
-  rmSync(tempWebm, { force: true });
 
-  // Verify output MP4 dimensions, fps and duration with ffprobe if present.
+  // Re-validate final path (no symlink race) before moving the encoded MP4 into place.
+  assertLocalWorkOutput(opts.out);
+  renameSync(tempMp4, opts.out);
+
+  // Verify output MP4 video and audio streams with ffprobe.
   const probe = spawnSync('ffprobe', [
     '-v', 'error',
-    '-select_streams', 'v:0',
-    '-show_entries', 'stream=width,height,r_frame_rate,codec_name:format=duration,size',
+    '-show_entries', 'stream=codec_type,width,height,r_frame_rate,codec_name,duration:format=duration,size',
     '-of', 'json',
     opts.out,
   ], { encoding: 'utf8' });
-  let meta = null;
-  if (probe.status === 0) {
-    meta = JSON.parse(probe.stdout);
-    const stream = meta.streams?.[0];
-    assert.equal(stream?.width, opts.width, 'MP4 width verified');
-    assert.equal(stream?.height, opts.height, 'MP4 height verified');
+  assert.equal(probe.status, 0, `ffprobe failed: ${probe.stderr}`);
+  const meta = JSON.parse(probe.stdout);
+  const vStream = meta.streams?.find(s => s.codec_type === 'video');
+  const aStream = meta.streams?.find(s => s.codec_type === 'audio');
+  assert.equal(vStream?.width, opts.width, 'MP4 width verified');
+  assert.equal(vStream?.height, opts.height, 'MP4 height verified');
+  assert.ok(Number(vStream?.duration ?? meta.format?.duration ?? 0) >= opts.seconds * 0.85, `MP4 video duration too short: ${vStream?.duration}`);
+  if (stopInfo?.hasAudio) {
+    assert.ok(aStream, 'MP4 audio stream missing despite radio capture');
+    assert.ok(Number(aStream.duration ?? 0) >= opts.seconds * 0.85, `MP4 audio duration too short: ${aStream.duration}`);
+    assert.ok((stopInfo?.radioTicks ?? 0) > 0, 'radio audio element did not advance during recording');
   }
   const sizeMB = (statSync(opts.out).size / 1048576).toFixed(1);
-  console.log(`PASS record-tour: ${opts.out} (${sizeMB} MB, ${meta ? `${meta.streams?.[0]?.width}x${meta.streams?.[0]?.height} ${meta.streams?.[0]?.r_frame_rate} ${Number(meta.format?.duration ?? 0).toFixed(1)}s` : 'encoded'})`);
+  console.log(`PASS record-tour: ${opts.out} (${sizeMB} MB, ${vStream.width}x${vStream.height} ${vStream.r_frame_rate} ${Number(meta.format?.duration ?? 0).toFixed(1)}s${aStream ? `, audio ${Number(aStream.duration ?? 0).toFixed(1)}s` : ''})`);
   if (errors.length) console.warn(`record-tour: ${errors.length} non-fatal page errors observed: ${errors.slice(0, 3).join('; ')}`);
+  } finally {
+    rmSync(stageDir, { recursive: true, force: true });
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

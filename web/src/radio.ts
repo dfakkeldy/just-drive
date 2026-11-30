@@ -215,6 +215,18 @@ export class Radio extends RadioPlayer {
   /** Another reception map, or none (every station comes in everywhere): just driving and ?reception=0 take none, and the checks give their own. */
   useReception(map: ReceptionMap | null): void { this.map = map; this.receive(true); }
 
+  /** Tune to a dial for this visit without overwriting the player's saved station or playing static. */
+  tuneTemporarily(dial: string): boolean {
+    const i = this.stations.findIndex(s => s.dial === dial);
+    if (i < 0) return false;
+    this.initial = false;
+    this.station = i;
+    if (this.on) this.audio.pause();
+    this.tuneLive();
+    this.receive(true);
+    return true;
+  }
+
   /** For the checks: what the car hears of its station now. `static` is the level of the static that sounds (0: none). */
   get reception(): { e: number; n: number; signal: number; band: Band; music: number; hiss: number; static: number; context: string } {
     return { e: this.e, n: this.n, signal: this.signal, band: this.band, music: this.music, hiss: this.crackle,

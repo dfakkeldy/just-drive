@@ -42,7 +42,7 @@ export class TourMode {
   private poll = 0; private rKey = ''; private toast = 0; private shown = false;
   private lx = NaN; private lz = NaN; private dist = 0; private sec = 0;
   private recs = 0; private turns = 0; private lastWhy: StuckReason | 'turnaround' | null = null;
-  private curV = 0;
+  private curV = 0; private rd = 0; private rw = 0;
 
   constructor(
     readonly config: TourConfig, private readonly roads: Roads, buildings: readonly TourBuilding[],
@@ -78,12 +78,7 @@ export class TourMode {
   syncRadio(radio: Radio | null, explicit: boolean): void {
     if (!radio || this.radio === radio) return;
     this.radio = radio; radio.useReception(null);
-    if (this.config.preferChristmas && !explicit && radio.stationNamed(XMAS_DIAL)) {
-      let saved: string | null = null;
-      try { saved = localStorage.getItem('mmm.radio'); } catch {}
-      for (let i = 0; i < 12 && radio.tunedDial !== XMAS_DIAL; i++) radio.next();
-      try { if (saved === null) localStorage.removeItem('mmm.radio'); else localStorage.setItem('mmm.radio', saved); } catch {}
-    }
+    if (this.config.preferChristmas && !explicit) radio.tuneTemporarily(XMAS_DIAL);
     radio.start();
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => radio.start(), { once: true, passive: true });
   }
@@ -121,6 +116,7 @@ export class TourMode {
     }, stop, this.cmd);
     if (cmd.turnaroundReady) { const p = pl.turnaroundPose(sp.halfWidth); if (p) this.startFade(p, 'turnaround'); return stopOut(); }
     const proj = pl.currentProjection(v.x, v.z), cur = pl.currentEdge >= 0 ? this.graph.edges[pl.currentEdge] : null;
+    if (proj && cur) { this.rd = proj.dist; this.rw = cur.halfWidth; }
     if (proj && cur && !this.fade) {
       const dec = this.stuck.tick(s, {
         x: v.x, z: v.z, heading: v.heading, speed: v.speed, roadDist: proj.dist, roadHalfWidth: cur.halfWidth,
@@ -158,7 +154,7 @@ export class TourMode {
       recoveries: this.recs, turnarounds: this.turns, lastRecoveryReason: this.lastWhy,
       cameraShot: this.camera.shot, edgeId: this.planner.currentEdge, roadName: e?.roadName ?? null,
       houseCount: e?.houseCount ?? 0, speedKmh: this.curV * 3.6, fadeAlpha: this.fade?.alpha ?? 0,
-      hasLoops: this.graph.hasLoops, radioTrack: this.rKey,
+      roadDist: this.rd, roadHalfWidth: this.rw, hasLoops: this.graph.hasLoops, radioTrack: this.rKey,
     };
   }
 }

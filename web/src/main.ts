@@ -1546,8 +1546,9 @@ const startPlacement = fleet ? {
 
 scene.add(shift.group);
 // Self-driving tour mode (?tour=lights): lazy-loaded so ordinary play downloads zero tour code.
-const tourMod = tourChunk ? await tourChunk.take().catch(partFailed) : null;
+const tourMod = tourConfig ? await tourChunk!.take().catch(partFailed) : null;
 const parsedTour = tourMod ? tourMod.readTour(params) : null;
+const tourRadioExplicit = params.has('radio');
 const tour: TourMode | null = tourMod && parsedTour ? new tourMod.TourMode(
   parsedTour,
   roads,
@@ -3258,7 +3259,7 @@ function frame(now: number) {
     animals?.update(dt, vehicle, camera);
     if (import.meta.env.DEV) frameLap('animals');
     savedFlyCamera = null;
-    if (tour) { tour.syncRadio(radio, params.has('radio')); tour.updateCamera(camera, dt, vehicle, car.driverEye, terrain); }
+    if (tour) { tour.syncRadio(radio, tourRadioExplicit); tour.updateCamera(camera, dt, vehicle, car.driverEye, terrain); }
     else chase(dt);
     if (import.meta.env.DEV) frameLap('chase');
   } else {

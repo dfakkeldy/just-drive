@@ -106,21 +106,25 @@ export function buildTourGraph(
   }
   const tmpP: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   for (let pi = 0; pi < pieces.length; pi++) for (const [ex, ez] of [pieces[pi].pts[0], pieces[pi].pts[pieces[pi].pts.length - 1]]) {
+    const pw = pieces[pi].road.halfWidth;
     for (let opi = 0; opi < pieces.length; opi++) {
-      if (opi === pi) continue;
-      const o = pieces[opi], [x0, x1, z0, z1] = o.box;
-      if (ex < x0 - JOIN_DIST || ex > x1 + JOIN_DIST || ez < z0 - JOIN_DIST || ez > z1 + JOIN_DIST) continue;
-      if (projectPts(o.pts, o.cum, ex, ez, tmpP).dist <= JOIN_DIST && tmpP.s > SPLIT_MERGE && tmpP.s < o.len - SPLIT_MERGE) o.splits.push(tmpP.s);
+      if (opi === pi || pieces[opi].road.bridge) continue;
+      const o = pieces[opi], snap = Math.min(JOIN_DIST, pw + o.road.halfWidth + 2), [x0, x1, z0, z1] = o.box;
+      if (ex < x0 - snap || ex > x1 + snap || ez < z0 - snap || ez > z1 + snap) continue;
+      if (projectPts(o.pts, o.cum, ex, ez, tmpP).dist <= snap && tmpP.s > SPLIT_MERGE && tmpP.s < o.len - SPLIT_MERGE) o.splits.push(tmpP.s);
     }
   }
 
-  const nodes: TourNode[] = [];
-  const nodeOf = (x: number, z: number): number => {
-    let best = -1, bestD = NODE_CLUSTER;
-    for (const n of nodes) { const d = Math.hypot(n.x - x, n.z - z); if (d < bestD) { bestD = d; best = n.id; } }
-    if (best >= 0) return best;
+  const nodes: TourNode[] = [], nodeW: number[] = [];
+  const nodeOf = (x: number, z: number, rw: number): number => {
+    let best = -1, bestD = Infinity;
+    for (const n of nodes) {
+      const d = Math.hypot(n.x - x, n.z - z), lim = Math.min(NODE_CLUSTER, rw + nodeW[n.id] + 2);
+      if (d <= lim && d < bestD) { bestD = d; best = n.id; }
+    }
+    if (best >= 0) { nodeW[best] = Math.max(nodeW[best], rw); return best; }
     const id = nodes.length;
-    nodes.push({ id, x, z, outEdges: [] });
+    nodes.push({ id, x, z, outEdges: [] }); nodeW.push(rw);
     return id;
   };
 
@@ -157,7 +161,7 @@ export function buildTourGraph(
       if (fPts.length < 2) continue;
       const fCum = cumLen(fPts), len = fCum[fCum.length - 1];
       if (len < MIN_EDGE_LEN) continue;
-      const u = nodeOf(fPts[0][0], fPts[0][1]), v = nodeOf(fPts[fPts.length - 1][0], fPts[fPts.length - 1][1]);
+      const u = nodeOf(fPts[0][0], fPts[0][1], p.road.halfWidth), v = nodeOf(fPts[fPts.length - 1][0], fPts[fPts.length - 1][1], p.road.halfWidth);
       if (u === v && len < 60) continue;
       const rPts = [...fPts].reverse(), rCum = cumLen(rPts), info = scoreArc(fPts, fCum, len);
       const id0 = edges.length, id1 = id0 + 1;
@@ -179,8 +183,8 @@ export function buildTourGraph(
     changed = false;
     for (let i = 0; i < edges.length; i++) {
       if (!alive[i]) continue;
-      const e = edges[i];
-      if (!nodes[e.to].outEdges.some(nid => alive[nid] && nid !== e.twin && nid !== i && Math.cos(wrapAngle(edges[nid].startHeading - e.endHeading)) >= FORWARD_TURN_COS)) {
+      const e = edges[i], selfLoop = e.from === e.to && e.length >= 60;
+      if (!nodes[e.to].outEdges.some(nid => alive[nid] && nid !== e.twin && (nid !== i || selfLoop) && Math.cos(wrapAngle(edges[nid].startHeading - e.endHeading)) >= FORWARD_TURN_COS)) {
         alive[i] = 0; changed = true;
       }
     }
@@ -222,6 +226,7 @@ export class TourPlanner {
   currentEdge = -1;
   nextEdge = -1;
   along = 0;
+  private edgeStart = 0;
   readonly familiarity: Float32Array;
   private readonly pr: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   private readonly pr2: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
@@ -276,7 +281,7 @@ export class TourPlanner {
   }
 
   setEdge(edgeId: number, along = 0): void {
-    this.currentEdge = edgeId; this.along = along;
+    this.currentEdge = edgeId; this.along = this.edgeStart = along;
     for (let i = 0; i < this.familiarity.length; i++) this.familiarity[i] *= 0.94;
     if (edgeId >= 0 && edgeId < this.familiarity.length) {
       this.familiarity[edgeId] = Math.min(20, this.familiarity[edgeId] + 1);
@@ -287,10 +292,10 @@ export class TourPlanner {
   }
 
   chooseNextEdge(edgeId: number, avoidEdgeId = -1): number {
-    const edge = this.graph.edges[edgeId], node = this.graph.nodes[edge.to];
+    const edge = this.graph.edges[edgeId], node = this.graph.nodes[edge.to], selfLoop = edge.from === edge.to && edge.length >= 60;
     let bestId = -1, bestScore = -Infinity;
     for (const candId of node.outEdges) {
-      if (candId === edge.twin || candId === edgeId || candId === avoidEdgeId) continue;
+      if (candId === edge.twin || (candId === edgeId && !selfLoop) || candId === avoidEdgeId) continue;
       const cand = this.graph.edges[candId];
       const turnCos = Math.cos(wrapAngle(cand.startHeading - edge.endHeading));
       if (turnCos < FORWARD_TURN_COS) continue;
@@ -321,7 +326,7 @@ export class TourPlanner {
   turnaroundPose(carW: number): Pose2D | null {
     if (this.currentEdge < 0) return null;
     const cur = this.graph.edges[this.currentEdge], twin = this.graph.edges[cur.twin];
-    return this.jump(cur.twin, clamp(cur.length - this.along, Math.min(12, twin.length * 0.2), Math.max(0, twin.length - 12)), carW);
+    return this.jump(cur.twin, clamp(cur.length - this.along, Math.min(6, twin.length * 0.15), Math.max(0, twin.length * 0.45)), carW);
   }
 
   private sampleChain(s: number, carW: number, out: Pose2D): Pose2D {
@@ -342,8 +347,9 @@ export class TourPlanner {
     this.along = p.s;
     if (this.nextEdge >= 0 && cur.length - p.s < 8) {
       const n = this.graph.edges[this.nextEdge], np = projectOnEdge(n, v.x, v.z, this.pr2);
-      if (cur.length - p.s < 3.5 || (np.dist + 1.2 < p.dist && np.s < n.length * 0.5)) {
-        this.setEdge(this.nextEdge, np.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
+      const wrap = this.nextEdge === this.currentEdge;
+      if (cur.length - p.s < 3.5 || (!wrap && np.dist + 1.2 < p.dist && np.s < n.length * 0.5)) {
+        this.setEdge(this.nextEdge, wrap ? 0 : np.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
       }
     }
     const remain = Math.max(0, cur.length - p.s), next = this.nextEdge >= 0 ? this.graph.edges[this.nextEdge] : null;
@@ -365,8 +371,9 @@ export class TourPlanner {
         target = Math.min(target, Math.sqrt(ts * ts + 2 * 1.6 * Math.max(0, remain - 6)));
       }
     } else {
-      target = Math.min(target, Math.sqrt(2 * 1.4 * Math.max(0, remain - 18)));
-      if (remain <= 26 && Math.abs(v.speed) < 0.7) { out.turnaroundReady = true; out.handbrake = true; return out; }
+      const stopM = Math.min(18, cur.length * 0.25), turnZ = Math.min(26, cur.length * 0.35), minP = Math.min(8, cur.length * 0.25);
+      target = Math.min(target, Math.sqrt(2 * 1.4 * Math.max(0, remain - stopM)));
+      if (remain <= turnZ && (p.s - this.edgeStart >= minP || p.s > cur.length * 0.5) && Math.abs(v.speed) < 0.7) { out.turnaroundReady = true; out.handbrake = true; return out; }
     }
     if (Number.isFinite(signalStopDist) && signalStopDist < 50) {
       const gap = Math.max(0, signalStopDist - 3.5);
