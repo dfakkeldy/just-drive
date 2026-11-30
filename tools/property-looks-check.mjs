@@ -595,8 +595,8 @@ if (fs.existsSync(`${pointTerrain}/manifest.json`) && fs.existsSync(`${pointTerr
   };
   const kindApplied = applyPropertyLookPack(kindPack, pointBuildings, pointBaked);
   const kindMesh = countMesh(kindApplied.buildings, { ...pointBaked, ...kindApplied.styles });
-  assert.ok(kindMesh.triangles > beforeNormal.triangles,
-    `kind change on 2197 must be counted: ${kindMesh.triangles} vs ${beforeNormal.triangles}`);
+  assert.ok(kindMesh.triangles > afterNormal.triangles,
+    `kind change on 2197 must be counted: ${kindMesh.triangles} vs ${afterNormal.triangles}`);
   kindMesh.mesh.geometry.dispose();
   kindMesh.mesh.material.dispose();
   const pointCams = [
