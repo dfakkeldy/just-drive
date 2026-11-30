@@ -51,11 +51,11 @@ function encodeRgbaPng(rgba, width, height) {
 }
 
 const GLYPHS = {
-  '0': [28, 38, 34, 34, 34, 34, 38, 28], '1': [48, 48, 16, 16, 16, 16, 16, 16],
-  '2': [28, 38, 34, 6, 8, 16, 48, 62], '3': [56, 12, 4, 12, 12, 4, 12, 56],
+  '0': [28, 38, 34, 34, 34, 34, 38, 28], '1': [24, 24, 8, 8, 8, 8, 8, 8],
+  '2': [28, 38, 34, 6, 8, 16, 48, 62], '3': [28, 6, 2, 6, 6, 2, 6, 28],
   '4': [4, 12, 12, 20, 36, 63, 4, 4], '5': [30, 48, 32, 60, 2, 2, 38, 28],
   '6': [12, 16, 32, 60, 34, 34, 54, 28], '7': [62, 2, 6, 4, 8, 8, 16, 16],
-  '8': [28, 38, 34, 38, 38, 34, 38, 28], '9': [56, 12, 4, 4, 60, 12, 8, 48],
+  '8': [28, 38, 34, 38, 38, 34, 38, 28], '9': [28, 6, 2, 2, 30, 6, 4, 24],
   'S': [30, 34, 32, 48, 2, 3, 35, 30], 'D': [60, 34, 33, 33, 33, 33, 34, 60],
 };
 
@@ -203,7 +203,7 @@ try {
   await waitReady(livePage);
   await sleep(400);
 
-  // Expire cached snow + failed refresh -> parent falls back to clear/dry while initialMood stays 'snow'.
+  // Expire cached snow + failed refresh -> parent falls back to clear while initialMood stays 'snow' (date-independent across winter/summer).
   const afterExpiry = await livePage.read(`(() => {
     const lw = window.mmm?.liveWeather;
     const before = lw?.forecast?.mood ?? null;
@@ -211,9 +211,11 @@ try {
       lw.applyReading({ ...lw.reading, fetchedAt: Date.now() - 20 * 60_000 });
       lw.applyReading(null);
     }
-    return { before, after: lw?.forecast?.mood ?? null, baseCondition: lw?.forecast?.baseCondition ?? null };
+    return { before, after: lw?.forecast?.mood ?? null, readingCleared: lw?.reading === null, winterCover: lw?.forecast?.winterCover ?? -1 };
   })()`);
-  assert.deepEqual(afterExpiry, { before: 'snow', after: 'clear', baseCondition: 'dry' }, JSON.stringify(afterExpiry));
+  assert.equal(afterExpiry.before, 'snow', JSON.stringify(afterExpiry));
+  assert.equal(afterExpiry.after, 'clear', JSON.stringify(afterExpiry));
+  assert.equal(afterExpiry.readingCleared, true, JSON.stringify(afterExpiry));
 
   const bootState = await livePage.read(`(() => {
     const details = document.getElementById('highwayCams');
@@ -288,7 +290,8 @@ try {
   })()`);
   assert.equal(toggled.count, 1);
   assert.ok(toggled.src.includes('cam=627011') && toggled.src.includes('q=low') && !toggled.src.includes('weather=live'), toggled.src);
-  assert.ok(toggled.src.includes('weather=clear'), `preview opened after cached snow expiry must use active clear forecast, not stale initialMood: ${toggled.src}`);
+  const expectedSeason = afterExpiry.winterCover >= 0.5 ? 'winter' : 'off';
+  assert.ok(toggled.src.includes('weather=clear') && toggled.src.includes(`season=${expectedSeason}`), `preview opened after cached snow expiry must use active forecast (weather=clear, season=${expectedSeason}), not stale initialMood/date snow: ${toggled.src}`);
   assert.equal(toggled.stillDisplay, 'none', 'hidden still must have display:none');
   assert.equal(toggled.stillHeight, 0, 'hidden still must occupy 0px height');
   assert.ok(toggled.frameRect && toggled.mediaRect && toggled.frameRect.height >= 80 && toggled.frameRect.width >= 100, JSON.stringify(toggled));

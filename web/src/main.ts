@@ -3058,7 +3058,7 @@ if (dynamicWeather) {
       playerTime: weatherClock(weather),
       weather: activeRoadForecast.mood,
       rain: activeRoadForecast.rain,
-      season: weather.season === 'date' && activeRoadForecast.winterCover >= 0.5 ? 'winter' : weather.season,
+      season: activeRoadForecast.winterCover >= 0.5 ? 'winter' : 'off',
     });
   };
   applyHighwayCameraInput = input => liveWeatherController.setCameraInput(input);

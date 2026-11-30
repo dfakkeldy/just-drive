@@ -357,6 +357,25 @@ function verifyAll(mod) {
   assert.equal(dryAt1110.source, 'weather');
   assert.equal(dryAt1110.baseCondition, 'dry');
 
+  // Partially erased digit regression: erasing columns 193-196 of the hour's '0' leaves 6 pixels at x=192 and must NEVER shift-match '1' as '11:00 AST'.
+  const partialZero = new Uint8ClampedArray(tenAmSnow);
+  for (let y = 6; y < 14; y++) {
+    for (let x = 193; x <= 196; x++) {
+      const i = (y * 320 + x) * 4;
+      partialZero[i] = 8; partialZero[i + 1] = 8; partialZero[i + 2] = 8;
+    }
+  }
+  assert.equal(mod.extractCameraCaptureTime(partialZero, 320, 265), null, 'partially erased 0 (cols 193-196) must not shift-match 1');
+  const partialRes = mod.classifyMabouCameraPixels(partialZero, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
+  assert.equal(partialRes.roadInput, null);
+  const dryAt1110Partial = mod.resolveRoadCondition(
+    mod.weatherInputFromFallback('clear', 'steady', false, 11),
+    partialRes.roadInput,
+    Date.UTC(2026, 10, 29, 15, 10, 0),
+  );
+  assert.equal(dryAt1110Partial.source, 'weather');
+  assert.equal(dryAt1110Partial.baseCondition, 'dry');
+
   // Ambiguous glyph (halfway between '0' and '8': one of the two middle pixels lit) and solid-white corrupted glyph must be rejected.
   const ambiguousZeroEight = new Uint8ClampedArray(tenAmSnow);
   {
@@ -595,6 +614,66 @@ function verifyAll(mod) {
     pendingPanelOnload();
     assert.equal(raceEvents.length, 2, 'stale panel image onload after offline transition must be ignored');
     assert.equal(hRace.lastClassification(), null);
+
+    // 5g. Going offline AFTER an accepted idle probe or panel load (nothing currently loading) MUST clear active reading & badge.
+    dom.idleQueue.length = 0;
+    dom.createdImages.length = 0;
+    dom.navigator.onLine = true;
+    const settledCard = document.createElement('div');
+    const settledEvents = [];
+    const hSettled = mod.mountHighwayCamerasPanel({
+      card: settledCard,
+      areaId: 'mabou',
+      site: { brand: 'mail' },
+      offline: false,
+      autoClassify: true,
+      onRoadCondition: input => { settledEvents.push(input); },
+    });
+    dom.idleQueue[0]();
+    dom.createdImages[0].onload?.();
+    assert.equal(settledEvents.length, 1);
+    assert.equal(settledEvents[0]?.road, 'snow');
+    assert.ok(hSettled.lastClassification() !== null);
+    dom.navigator.onLine = false;
+    dom.window.dispatch('offline');
+    assert.equal(settledEvents.length, 2, 'going offline after accepted idle probe emits null clear');
+    assert.equal(settledEvents[1], null);
+    assert.equal(hSettled.lastClassification(), null);
+    assert.equal(hSettled.element.querySelector('#hcRoadBadge')?.textContent, 'Offline');
+
+    // Same after an accepted panel load (nothing pending):
+    dom.navigator.onLine = true;
+    hSettled.loadLiveCameras(true);
+    hSettled.element.querySelectorAll('.hcLiveImg')[0].dispatch('load');
+    assert.equal(settledEvents.length, 3);
+    assert.equal(settledEvents[2]?.road, 'snow');
+    dom.navigator.onLine = false;
+    dom.window.dispatch('offline');
+    assert.equal(settledEvents.length, 4, 'going offline after accepted panel load emits null clear');
+    assert.equal(settledEvents[3], null);
+    assert.equal(hSettled.lastClassification(), null);
+
+    // 5h. Late stillImg load or error while Live 3D preview is mounted must NEVER unhide still or fallback; closing restores correct state.
+    const previewBtn = hSettled.element.querySelectorAll('.hcBtn').find(b => b.dataset.action === 'live-3d');
+    const stillImg = hSettled.element.querySelectorAll('img').find(i => !i.className.includes('hcLiveImg'));
+    const stillFallback = stillImg.parentElement.querySelector('.hcFallback');
+    previewBtn.dispatch('click');
+    assert.equal(stillImg.hidden, true);
+    assert.equal(stillFallback.hidden, true);
+    stillImg.dispatch('load');
+    assert.equal(stillImg.hidden, true, 'late still load must not unhide still over active iframe');
+    assert.equal(stillFallback.hidden, true);
+    stillImg.dispatch('error');
+    assert.equal(stillImg.hidden, true);
+    assert.equal(stillFallback.hidden, true, 'late still error must not unhide fallback over active iframe');
+    // Closing preview restores fallback because stillImg failed!
+    previewBtn.dispatch('click');
+    assert.equal(stillImg.hidden, true, 'closing preview after still error keeps broken still hidden');
+    assert.equal(stillFallback.hidden, false, 'closing preview after still error shows still fallback');
+    // Subsequent still load recovers still image.
+    stillImg.dispatch('load');
+    assert.equal(stillImg.hidden, false);
+    assert.equal(stillFallback.hidden, true);
   } finally {
     dom.restore();
   }
@@ -616,7 +695,10 @@ if (process.argv.includes('--mutations')) {
     ['cors-retry-keeps-stale-reading', { 'highway-cameras-panel.ts': panelSource.replace('if (isActiveMabou) clearClassification();', '') }],
     ['disclosure-close-leaks-iframe', { 'highway-cameras-panel.ts': panelSource.replace('else teardownLiveViews();', '') }],
     ['offline-fallback-hidden', { 'highway-cameras-panel.ts': panelSource.replaceAll('b.fallback.hidden = false;', 'b.fallback.hidden = true;') }],
-    ['blank-digit-accepted-as-1', { 'highway-camera-classifier.ts': clfSource.replace('const HEADER_MIN_GLYPH_IOU = 0.55;\nconst HEADER_MIN_GLYPH_MARGIN = 0.04;\nconst HEADER_MIN_GLYPH_INK = 6;', 'const HEADER_MIN_GLYPH_IOU = 0;\nconst HEADER_MIN_GLYPH_MARGIN = 0;\nconst HEADER_MIN_GLYPH_INK = 0;') }],
+    ['blank-digit-accepted-as-1', { 'highway-camera-classifier.ts': clfSource.replace('const HEADER_MIN_GLYPH_IOU = 0.62;\nconst HEADER_MIN_GLYPH_RECALL = 0.72;\nconst HEADER_MIN_GLYPH_MARGIN = 0.03;\nconst HEADER_MIN_GLYPH_INK = 8;', 'const HEADER_MIN_GLYPH_IOU = 0;\nconst HEADER_MIN_GLYPH_RECALL = 0;\nconst HEADER_MIN_GLYPH_MARGIN = 0;\nconst HEADER_MIN_GLYPH_INK = 0;') }],
+    ['partial-digit-displaced-as-1', { 'highway-camera-classifier.ts': clfSource.replace('const HEADER_MIN_GLYPH_IOU = 0.62;\nconst HEADER_MIN_GLYPH_RECALL = 0.72;\nconst HEADER_MIN_GLYPH_MARGIN = 0.03;\nconst HEADER_MIN_GLYPH_INK = 8;', 'const HEADER_MIN_GLYPH_IOU = 0.55;\nconst HEADER_MIN_GLYPH_RECALL = 0;\nconst HEADER_MIN_GLYPH_MARGIN = 0.03;\nconst HEADER_MIN_GLYPH_INK = 6;').replace('for (const dx of [0, -0.75, 0.75])', 'for (const dx of [-1.5, -0.75, 0, 0.75, 1.5])').replace("'1': [24, 24, 8, 8, 8, 8, 8, 8],", "'1': [48, 48, 16, 16, 16, 16, 16, 16],") }],
+    ['offline-keeps-accepted-reading', { 'highway-cameras-panel.ts': panelSource.replace("if (cameras.some(c => affectsActiveArea(c))) {\n        clearClassification('Offline');\n      }", '') }],
+    ['late-still-covers-iframe', { 'highway-cameras-panel.ts': panelSource.replace('if (b.iframe) {\n        b.stillImg.hidden = true;\n        b.stillFallback.hidden = true;\n      } else {', 'if (false) {') }],
     ['late-idle-probe-restores-after-offline', { 'highway-cameras-panel.ts': panelSource.replace('if (probeGen !== classificationGen || loadedOnce || isOffline()) return;', '') }],
     ['hidden-still-covers-iframe', { 'highway-cameras-panel.ts': panelSource.replace('#highwayCams .hcMedia img[hidden],#highwayCams .hcMedia iframe[hidden],', '') }],
   ];

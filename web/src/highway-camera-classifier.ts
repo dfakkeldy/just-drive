@@ -68,9 +68,11 @@ const VISIBILITY_HILL_FINE_MAX = 0.0036;
 const VISIBILITY_LENS_MOTTLE_MIN = 0.04;
 const VISIBILITY_LENS_HILL_FINE_MAX = 0.015;
 const HEADER_MAX_GLYPH_ERROR = 0.25;
-const HEADER_MIN_GLYPH_IOU = 0.55;
-const HEADER_MIN_GLYPH_MARGIN = 0.04;
-const HEADER_MIN_GLYPH_INK = 6;
+const HEADER_MIN_GLYPH_IOU = 0.62;
+const HEADER_MIN_GLYPH_RECALL = 0.72;
+const HEADER_MIN_GLYPH_MARGIN = 0.03;
+const HEADER_MIN_GLYPH_INK = 8;
+const HEADER_MAX_DX_DEVIATION = 0.75;
 
 const SURF_CLASSES: readonly CameraRoadState[] = ['bare', 'wet', 'slush', 'snow'];
 
@@ -123,15 +125,15 @@ const HEADER_REL_X: readonly number[] = [
 // Normalized 6x8 glyph bitmaps (6 bits per row, MSB left) verified 235/235 exact on the archive + live Nov 2026 header.
 export const HEADER_GLYPHS: Readonly<Record<string, readonly number[]>> = Object.freeze({
   '0': [28, 38, 34, 34, 34, 34, 38, 28],
-  '1': [48, 48, 16, 16, 16, 16, 16, 16],
+  '1': [24, 24, 8, 8, 8, 8, 8, 8],
   '2': [28, 38, 34, 6, 8, 16, 48, 62],
-  '3': [56, 12, 4, 12, 12, 4, 12, 56],
+  '3': [28, 6, 2, 6, 6, 2, 6, 28],
   '4': [4, 12, 12, 20, 36, 63, 4, 4],
   '5': [30, 48, 32, 60, 2, 2, 38, 28],
   '6': [12, 16, 32, 60, 34, 34, 54, 28],
   '7': [62, 2, 6, 4, 8, 8, 16, 16],
   '8': [28, 38, 34, 38, 38, 34, 38, 28],
-  '9': [56, 12, 4, 4, 60, 12, 8, 48],
+  '9': [28, 6, 2, 2, 30, 6, 4, 24],
   'S': [30, 34, 32, 48, 2, 3, 35, 30],
   'D': [60, 34, 33, 33, 33, 33, 34, 60],
 });
@@ -212,12 +214,14 @@ export function extractCameraCaptureTime(
   const dc = c2 - c1;
   const wBox = dc * 0.35;
   const chars: string[] = [];
+  const slotDxs: number[] = [];
   let worstErr = 0;
   for (let slot = 0; slot < HEADER_REL_X.length; slot++) {
     const cands = slot === 14 ? TZ_KEYS : DIGIT_KEYS;
-    let bestIoU = -1, bestErr = Infinity, bestCh = '', bestInk = 0;
+    let bestIoU = -1, bestErr = Infinity, bestCh = '', bestInk = 0, bestRecall = 0, bestDx = 0;
     let bestPatch: Uint8Array | null = null;
-    for (const dx of [-1.5, -0.75, 0, 0.75, 1.5]) {
+    // Prefer zero shift first; only allow ±0.75 px sub-pixel jitter (reject displaced partial-glyph matches).
+    for (const dx of [0, -0.75, 0.75]) {
       const xLeft = c1 + HEADER_REL_X[slot] * dc + dx;
       // Sample 6x8 binary patch
       const patch = new Uint8Array(48);
@@ -233,7 +237,7 @@ export function extractCameraCaptureTime(
       }
       for (const ch of cands) {
         const rows = HEADER_GLYPHS[ch];
-        let diff = 0, tp = 0, union = 0;
+        let diff = 0, tp = 0, union = 0, expectedBits = 0;
         for (let ry = 0; ry < 8; ry++) {
           const bits = rows[ry];
           for (let rx = 0; rx < 6; rx++) {
@@ -242,20 +246,30 @@ export function extractCameraCaptureTime(
             if (actual !== expected) diff++;
             if (actual && expected) tp++;
             if (actual || expected) union++;
+            if (expected) expectedBits++;
           }
         }
         const iou = union > 0 ? tp / union : 0;
         const err = diff / 48;
+        const recall = expectedBits > 0 ? tp / expectedBits : 0;
         if (iou > bestIoU || (iou === bestIoU && err < bestErr)) {
           bestIoU = iou;
           bestErr = err;
           bestCh = ch;
           bestInk = ink;
+          bestRecall = recall;
+          bestDx = dx;
           bestPatch = patch;
         }
       }
     }
-    if (!bestPatch || bestInk < HEADER_MIN_GLYPH_INK || bestIoU < HEADER_MIN_GLYPH_IOU || bestErr > HEADER_MAX_GLYPH_ERROR) {
+    if (
+      !bestPatch ||
+      bestInk < HEADER_MIN_GLYPH_INK ||
+      bestIoU < HEADER_MIN_GLYPH_IOU ||
+      bestRecall < HEADER_MIN_GLYPH_RECALL ||
+      bestErr > HEADER_MAX_GLYPH_ERROR
+    ) {
       return null;
     }
     let secondIoU = -1;
@@ -278,6 +292,12 @@ export function extractCameraCaptureTime(
     if (bestIoU - secondIoU < HEADER_MIN_GLYPH_MARGIN) return null;
     if (bestErr > worstErr) worstErr = bestErr;
     chars.push(bestCh);
+    slotDxs.push(bestDx);
+  }
+  const sortedDxs = [...slotDxs].sort((a, b) => a - b);
+  const medianDx = sortedDxs[Math.floor(sortedDxs.length / 2)];
+  for (const dx of slotDxs) {
+    if (Math.abs(dx - medianDx) > HEADER_MAX_DX_DEVIATION) return null;
   }
 
   const s = chars.join('');

@@ -154,6 +154,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
     liveBtn: HTMLButtonElement;
     iframe: HTMLIFrameElement | null;
     retriedWithoutCors: boolean;
+    stillFailed: boolean;
     loadGen: number;
     loading: boolean;
   }
@@ -243,14 +244,15 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
     stillFallback.className = 'hcFallback';
     stillFallback.hidden = true;
     stillFallback.innerHTML = '<span>Click “Live 3D view” to render this camera in the game.</span>';
-    stillImg.addEventListener('error', () => {
-      stillImg.hidden = true;
-      stillFallback.hidden = false;
-    });
-    stillImg.addEventListener('load', () => {
-      stillImg.hidden = false;
-      stillFallback.hidden = true;
-    });
+    const syncGamePane = (b: CardBinding) => {
+      if (b.iframe) {
+        b.stillImg.hidden = true;
+        b.stillFallback.hidden = true;
+      } else {
+        b.stillImg.hidden = b.stillFailed;
+        b.stillFallback.hidden = !b.stillFailed;
+      }
+    };
     gameBox.append(stillImg, stillFallback);
 
     const gameCap = document.createElement('figcaption');
@@ -284,15 +286,25 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
       liveBtn,
       iframe: null,
       retriedWithoutCors: false,
+      stillFailed: false,
       loadGen: 0,
       loading: false,
     };
+
+    stillImg.addEventListener('error', () => {
+      binding.stillFailed = true;
+      syncGamePane(binding);
+    });
+    stillImg.addEventListener('load', () => {
+      binding.stillFailed = false;
+      syncGamePane(binding);
+    });
 
     liveBtn.addEventListener('click', () => {
       if (binding.iframe) {
         binding.iframe.remove();
         binding.iframe = null;
-        binding.stillImg.hidden = false;
+        syncGamePane(binding);
         binding.liveBtn.textContent = 'Live 3D view';
         binding.liveBtn.setAttribute('aria-pressed', 'false');
         return;
@@ -310,10 +322,9 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
       frame.loading = 'lazy';
       frame.title = `Live 3D game view matching ${cam.name}`;
       frame.src = previewUrl;
-      binding.stillImg.hidden = true;
-      binding.stillFallback.hidden = true;
       binding.gameBox.appendChild(frame);
       binding.iframe = frame;
+      syncGamePane(binding);
       binding.liveBtn.textContent = 'Show picture';
       binding.liveBtn.setAttribute('aria-pressed', 'true');
     });
@@ -426,8 +437,10 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
           b.img.hidden = true;
           b.fallback.hidden = false;
           b.status.textContent = 'Offline';
-          if (affectsActiveArea(b.cam)) clearClassification('Offline');
         }
+      }
+      if (cameras.some(c => affectsActiveArea(c))) {
+        clearClassification('Offline');
       }
     });
   }
@@ -437,7 +450,8 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
       if (b.iframe) {
         b.iframe.remove();
         b.iframe = null;
-        b.stillImg.hidden = false;
+        b.stillImg.hidden = b.stillFailed;
+        b.stillFallback.hidden = !b.stillFailed;
         b.liveBtn.textContent = 'Live 3D view';
         b.liveBtn.setAttribute('aria-pressed', 'false');
       }
