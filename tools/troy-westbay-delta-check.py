@@ -66,7 +66,6 @@ def check_install_and_refusals():
             'size': 65536,
             'keepKey': {'v': 99},
             'buildingStyles': {'file': 'building-styles.json', 'count': 10},
-            'buildings': {'file': 'buildings.json', 'count': 10},
             'cemeteries': {'file': 'cemeteries.json', 'count': 1},
             'cover': {'file': 'cover.png', 'xmax': 626316},
             'height': {'scale': 0.01, 'offset': -100},
@@ -80,7 +79,6 @@ def check_install_and_refusals():
         }
         after_manifest = dict(
             base_manifest,
-            buildings={'file': 'buildings.json', 'count': 20},
             levels={'5': ['16_15', '17_15']},
             mid=[616076.0, 5054180.0, 628364.0, 5072612.0],
             paved={'file': 'paved/index.json', 'tiles': 2},

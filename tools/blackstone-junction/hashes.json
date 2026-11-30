@@ -8124,11 +8124,11 @@
     }
   },
   "counts": {
-    "replaced": 8,
+    "replaced": 9,
     "added": 17,
     "removed": 0,
-    "totalFiles": 25,
-    "totalBytes": 5098310
+    "totalFiles": 26,
+    "totalBytes": 5107722
   },
   "files": [
     {
@@ -8256,6 +8256,12 @@
       "before": "03861902b3c69286c29c2102992963776830cb9e4e7b33f2a07d9e22bb646636",
       "sha256": "fd04094ccb40687ee8cf8a7c3f0cdfd55ed1d7d8f8f739321f7c24b05acfe769",
       "bytes": 182440
+    },
+    {
+      "file": "terrain/building-foundations.json",
+      "before": "574ce364ed6dc1a61e6094c3f26f33a6280657c812b24b92f9ffe1757aa8bcd1",
+      "sha256": "22144da074e181c84f2a95d96f5449454b8503c1b80234ce76de2312f95792cc",
+      "bytes": 9412
     },
     {
       "file": "terrain/building-styles.json",
