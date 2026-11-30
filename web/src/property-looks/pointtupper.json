@@ -2073,8 +2073,7 @@
       ],
       "wall": "#2c3844",
       "roof": "#3a3e42",
-      "trim": "#ecebe6",
-      "entrance": "none"
+      "trim": "#ecebe6"
     },
     "820": {
       "group": "granville-street",
