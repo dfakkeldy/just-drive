@@ -325,6 +325,17 @@ async function runSuite(replacements = {}) {
   assert.equal(announcer.text, '', 'banner clears after duration');
   assert.equal(announcer.update(1.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads'), true);
   assert.equal(announcer.text, 'Black ice on bridge');
+  // Starting parked on ice suppresses the banner while stationary, then warns on first movement,
+  // and stopping + resuming on that same bridge never repeats the warning.
+  const spawnOnIce = new roadMod.RoadConditionAnnouncer();
+  spawnOnIce.reset('snow');
+  assert.equal(spawnOnIce.update(0.2, 'snow', 'black-ice', 'bridge', undefined, false), false, 'parked on icy bridge at spawn stays quiet');
+  assert.equal(spawnOnIce.update(0.2, 'snow', 'black-ice', 'bridge', undefined, true), true, 'first movement on icy bridge announces warning');
+  assert.equal(spawnOnIce.text, 'Black ice on bridge');
+  spawnOnIce.update(6.0, 'snow', 'black-ice', 'bridge', undefined, true);
+  assert.equal(spawnOnIce.update(20.0, 'snow', 'black-ice', 'bridge', undefined, false), false, 'stopping on same bridge stays quiet');
+  assert.equal(spawnOnIce.update(1.0, 'snow', 'black-ice', 'bridge', undefined, true), false, 'resuming on same bridge does not repeat');
+
   // Staying continuously on the same icy bridge for 25 s (> 18 s cooldown) — including stopping and resuming — must NOT repeat.
   announcer.update(6.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads', true);
   assert.equal(announcer.text, '');

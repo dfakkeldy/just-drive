@@ -2955,8 +2955,15 @@ if (dynamicWeather) {
     }
     weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false));
   };
+  let liveRefreshInFlight = false;
+  let liveRefreshSeq = 0;
   const triggerLiveRefresh = (forceRefresh: boolean) => {
-    void fetchLiveWeather({ forceRefresh }).then(reading => applyLiveReading(reading));
+    if (liveRefreshInFlight) return;
+    liveRefreshInFlight = true;
+    const seq = ++liveRefreshSeq;
+    void fetchLiveWeather({ forceRefresh })
+      .then(reading => { if (seq === liveRefreshSeq) applyLiveReading(reading); })
+      .finally(() => { if (seq === liveRefreshSeq) liveRefreshInFlight = false; });
   };
   const refreshIfStale = () => {
     if (document.hidden || page.stopped) return;
@@ -3002,6 +3009,8 @@ if (dynamicWeather) {
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
     applyReading(reading: LiveWeatherReading | null) {
+      liveRefreshSeq++;
+      liveRefreshInFlight = false;
       applyLiveReading(reading, true);
     },
     setShiftElapsed(seconds: number) {

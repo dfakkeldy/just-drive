@@ -584,7 +584,7 @@ export class RoadConditionAnnouncer {
   condition: RoadCondition = 'dry';
   private lastGlobalKey = '';
   private lastHazardAt = -Infinity;
-  private inLocalHazard = false;
+  private localHazardAnnounced = false;
   private clock = 0;
 
   reset(initialCondition: RoadCondition = 'dry', initialEventLabel = ''): void {
@@ -593,13 +593,14 @@ export class RoadConditionAnnouncer {
     this.condition = initialCondition;
     this.lastGlobalKey = `${initialCondition}|${initialEventLabel}`;
     this.lastHazardAt = -Infinity;
-    this.inLocalHazard = false;
+    this.localHazardAnnounced = false;
     this.clock = 0;
   }
 
   /** Advance timer and optionally announce a new global/local condition. Returns true when banner text changed.
-   * `allowLocalHazard` gates only new local-hazard alerts (e.g. while stopped at spawn), while still tracking
-   * hazard occupancy so stopping and resuming on the same icy bridge never repeats the warning. */
+   * `allowLocalHazard` gates only new local-hazard alerts (e.g. while stopped at spawn). Once a continuous icy
+   * stretch has been announced, stopping and resuming on it will not repeat the warning; starting parked on ice
+   * still warns as soon as the vehicle begins moving. */
   update(
     dt: number,
     baseCondition: RoadCondition,
@@ -617,6 +618,7 @@ export class RoadConditionAnnouncer {
     const globalKey = `${baseCondition}|${eventLabel ?? ''}`;
     const onLocalHazard = localCondition === 'black-ice'
       && (localReason === 'bridge' || localReason === 'shaded-hill');
+    if (!onLocalHazard) this.localHazardAnnounced = false;
     if (globalKey !== this.lastGlobalKey) {
       this.lastGlobalKey = globalKey;
       this.condition = baseCondition;
@@ -625,17 +627,17 @@ export class RoadConditionAnnouncer {
     } else if (
       allowLocalHazard
       && onLocalHazard
-      && !this.inLocalHazard
+      && !this.localHazardAnnounced
       && this.clock - this.lastHazardAt >= LOCAL_HAZARD_COOLDOWN_S
     ) {
       this.lastHazardAt = this.clock;
+      this.localHazardAnnounced = true;
       this.condition = localCondition;
       this.text = formatRoadConditionBanner(localCondition, localReason);
       this.remaining = BANNER_DURATION_S;
     } else {
       this.condition = localCondition;
     }
-    this.inLocalHazard = onLocalHazard;
     return this.text !== prevText;
   }
 }
