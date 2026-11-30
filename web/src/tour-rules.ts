@@ -354,11 +354,12 @@ export class TourPlanner {
     let cur = this.graph.edges[this.currentEdge], p = projectOnEdge(cur, v.x, v.z, this.pr);
     const prevAlong = this.along;
     this.along = p.s;
-    if (this.nextEdge >= 0 && cur.length - p.s < 8) {
+    if (this.nextEdge === this.currentEdge && prevAlong > cur.length * 0.75 && p.s < cur.length * 0.25) {
+      this.setEdge(this.nextEdge, p.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
+    } else if (this.nextEdge >= 0 && this.nextEdge !== this.currentEdge && cur.length - p.s < 8) {
       const n = this.graph.edges[this.nextEdge], np = projectOnEdge(n, v.x, v.z, this.pr2);
-      const wrap = this.nextEdge === this.currentEdge;
-      if (wrap ? (cur.length - p.s < 3.5 && prevAlong < cur.length - 3.5) : (cur.length - p.s < 3.5 || (np.dist + 1.2 < p.dist && np.s < n.length * 0.5))) {
-        this.setEdge(this.nextEdge, wrap ? p.s : np.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
+      if (cur.length - p.s < 3.5 || (np.dist + 1.2 < p.dist && np.s < n.length * 0.5)) {
+        this.setEdge(this.nextEdge, np.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
       }
     }
     const remain = Math.max(0, cur.length - p.s), next = this.nextEdge >= 0 ? this.graph.edges[this.nextEdge] : null;

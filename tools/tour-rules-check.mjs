@@ -390,24 +390,24 @@ assert.ok(mainSource.includes('tour.syncRadio(radio'), 'tour syncs radio');
   ]);
   assert.equal(parallelG.nodes.length, 4, 'parallel roads 12 m apart do not merge endpoints into false junctions');
 
-  // Transitive cluster-center 12 m gap: two 2.2 m roads at x=-6 and x=+6 near a third road at x=0 must never transition across the 12 m gap.
+  // Transitive cluster-center 12 m gap: Center Rd is a short dead-end stub at (0,0) sharing a node cluster with Left (-6,0) and Right (+6,0).
+  // Without endpoint-pair checking, Left -> Right -> Return forms a false loop across the 12 m gap; with canLink, cycle pruning and chooseNextEdge reject it.
   const clusterG = buildTourGraph([
-    { id: 311, name: 'Center Rd', kind: 2, halfWidth: 4.0, pts: [[0, 0], [0, -60]] },
+    { id: 311, name: 'Center Stub', kind: 3, halfWidth: 4.0, pts: [[0, 0], [30, 30]] },
     { id: 312, name: 'Left Lane', kind: 3, halfWidth: 2.2, pts: [[-6, 60], [-6, 0]] },
     { id: 313, name: 'Right Lane', kind: 3, halfWidth: 2.2, pts: [[6, 0], [6, -60]] },
-    { id: 314, name: 'Return Loop', kind: 2, halfWidth: 4.0, pts: [[6, -60], [-6, -60], [-6, 60]] },
+    { id: 314, name: 'Return Loop', kind: 2, halfWidth: 4.0, pts: [[6, -60], [-40, -60], [-40, 60], [-6, 60]] },
   ]);
   const leftIn = clusterG.edges.find(e => e.roadId === 312 && Math.hypot(e.pts[e.pts.length - 1][0] + 6, e.pts[e.pts.length - 1][1]) < 1);
-  assert.ok(leftIn, 'left lane inbound edge exists');
+  const rightOut = clusterG.edges.find(e => e.roadId === 313 && Math.hypot(e.pts[0][0] - 6, e.pts[0][1]) < 1);
+  assert.ok(leftIn && rightOut, 'left inbound and right outbound edges exist');
+  assert.equal(leftIn.to, rightOut.from, 'fixture forces both 2.2 m edges into the same cluster node via Center Stub');
+  assert.equal(clusterG.hasLoops, false, 'cycle pruning rejects the false 12 m transitive loop');
   const cp = new TourPlanner(clusterG, false, true);
   cp.setEdge(leftIn.id, 0);
-  if (cp.nextEdge >= 0) {
-    const nxt = clusterG.edges[cp.nextEdge];
-    const ep = leftIn.pts[leftIn.pts.length - 1], sp2 = nxt.pts[0];
-    assert.ok(Math.hypot(ep[0] - sp2[0], ep[1] - sp2[1]) <= leftIn.halfWidth + nxt.halfWidth + 2.5, 'planner never selects transitive 12 m gap');
-  }
+  assert.notEqual(cp.nextEdge, rightOut.id, 'chooseNextEdge refuses the 12 m gap onto Right Lane');
 
-  // Valid single-polyline closed ring road (u === v, length >= 60) must stay inCycle, continue smoothly, and not spike familiarity at seam.
+  // Valid single-polyline closed ring road (u === v, length >= 60) must stay inCycle, resist seam jitter, and count one lap on end-to-start wrap.
   const ringG = buildTourGraph([
     { id: 401, name: 'Harbour Ring', kind: 2, halfWidth: 3.5, pts: [[0, 0], [60, 0], [80, -40], [60, -80], [0, -80], [-20, -40], [0, 0]] },
   ]);
@@ -418,15 +418,18 @@ assert.ok(mainSource.includes('tour.syncRadio(radio'), 'tour syncs radio');
   assert.equal(rp.nextEdge, rp.currentEdge, 'closed ring continues forward onto itself');
   const ringEdge = ringG.edges[rp.currentEdge];
   const famBefore = rp.familiarity[rp.currentEdge];
-  const nearSeam = sampleEdge(ringEdge, ringEdge.length - 2, tourLaneOffset(3.5, 0.9), { x: 0, z: 0, heading: 0 });
+  const seamA = sampleEdge(ringEdge, ringEdge.length - 3.6, tourLaneOffset(3.5, 0.9), { x: 0, z: 0, heading: 0 });
+  const seamB = sampleEdge(ringEdge, ringEdge.length - 3.4, tourLaneOffset(3.5, 0.9), { x: 0, z: 0, heading: 0 });
   for (let tick = 0; tick < 30; tick++) {
-    rp.stepControl({ ...baseV, x: nearSeam.x, z: nearSeam.z, heading: nearSeam.heading, speed: 6 }, Infinity, cmd);
+    const pt = tick % 2 === 0 ? seamA : seamB;
+    rp.stepControl({ ...baseV, x: pt.x, z: pt.z, heading: pt.heading, speed: 6 }, Infinity, cmd);
   }
-  assert.ok(rp.familiarity[rp.currentEdge] <= famBefore + 1.1, `ring seam familiarity must transition once, got ${rp.familiarity[rp.currentEdge]}`);
+  assert.equal(rp.familiarity[rp.currentEdge], famBefore, 'jittering before the seam without completing a lap never spikes familiarity');
   const pastSeam = sampleEdge(ringEdge, 5, tourLaneOffset(3.5, 0.9), { x: 0, z: 0, heading: 0 });
   rp.stepControl({ ...baseV, x: pastSeam.x, z: pastSeam.z, heading: pastSeam.heading, speed: 6 }, Infinity, cmd);
   assert.equal(rp.currentEdge, ringEdge.id, 'crossing ring seam stays on closed ring');
   assert.ok(rp.along < 15, 'crossing ring seam advances into start of ring');
+  assert.ok(rp.familiarity[rp.currentEdge] > famBefore && rp.familiarity[rp.currentEdge] <= famBefore + 1.1, 'completing one lap increments familiarity once');
 }
 
 // 6c. Radio temporary tuning preserves saved station for both Mail (mmm.radio) and Just Drive (mmm.radio.just)
