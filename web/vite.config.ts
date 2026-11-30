@@ -1,10 +1,28 @@
 import { defineConfig, type Plugin } from 'vite';
 import { eraShaderBuild } from './era-shader-build';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mutationSources } from '../tools/mutation-source.mjs';
+
+// Serve static about/camera pictures during `vite serve`, matching tools/about-pages.mjs on the built site.
+function devAboutImages(): Plugin {
+  const dir = fileURLToPath(new URL('../assets/about', import.meta.url));
+  return {
+    name: 'mmm-dev-about-images', apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/about/img', (req, res, next) => {
+        const name = (req.url ?? '').split('?')[0].replace(/^\/+/, '');
+        if (!/^[a-z0-9-]+\.jpg$/.test(name)) return next();
+        const file = resolve(dir, name);
+        if (!existsSync(file)) return next();
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.end(readFileSync(file));
+      });
+    },
+  };
+}
 
 // Created only for `vite serve` with an explicit mutation document. No build hook.
 function servedMutation(file: string): Plugin {
@@ -53,7 +71,7 @@ function servedMutation(file: string): Plugin {
 export default defineConfig(({ command }) => {
   if (command === 'build' && process.env.MMM_MUTATION !== undefined) throw Error('MMM_MUTATION is dev-only: unset it before vite build');
   return ({
-  plugins: [eraShaderBuild(), ...(command === 'serve' && process.env.MMM_MUTATION
+  plugins: [eraShaderBuild(), devAboutImages(), ...(command === 'serve' && process.env.MMM_MUTATION
     ? [servedMutation(resolve(process.env.MMM_MUTATION))] : [])],
   base: './',
   define: { __PUBLIC_APP__: 'false' },

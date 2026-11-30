@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { AREAS } from '../web/src/area.ts';
 import { HISTORY_AREAS } from '../web/src/eras/history-areas.ts';
 import { MAIL_URL, MAP, places } from './just-home.mjs';
+import { HIGHWAY_CAMERAS, HIGHWAY_CAMERA_ATTRIBUTION, cameraLiveUrl } from '../web/src/highway-cameras.ts';
 process.on('uncaughtException', e => { console.error(e.name + ': ' + e.message); process.exit(1); });
 
 const out = mkdtempSync(join(tmpdir(), 'mmm-just-home-'));
@@ -100,8 +101,17 @@ try {
   const lead = html.match(/<p class="lead">([\s\S]*?)<\/p>/)[1].replace(/<[^>]*>/g,'');
   for (const tag of ['name="description"', 'property="og:description"']) assert.ok(html.includes(`<meta ${tag} content="${lead}">`));
   // Every same-site link is an address the Worker serves; nothing names a home, a civic number or a private path.
-  const known = new Set(['/changes/', '/about', '/help', '/listen/', '/manifest-just.webmanifest', ...areas.map(a => '/' + a.id), ...Object.values(HISTORY_AREAS).map(e => '/' + e.address)]);
+  const cameraLinks = HIGHWAY_CAMERAS.map(c => cameraLiveUrl(c, { brand: 'just' }, { pathMode: true }).replaceAll('&', '&amp;'));
+  const known = new Set(['/changes/', '/about', '/help', '/listen/', '/manifest-just.webmanifest', ...areas.map(a => '/' + a.id), ...Object.values(HISTORY_AREAS).map(e => '/' + e.address), ...cameraLinks]);
   for (const [, href] of html.matchAll(/href="(\/[^"]*)"/g)) assert.ok(known.has(href), 'unknown link ' + href);
+  assert.ok(html.includes('id="highway-cameras"'), 'highway cameras section');
+  assert.ok(html.includes(HIGHWAY_CAMERA_ATTRIBUTION), '511 Nova Scotia attribution');
+  for (const cam of HIGHWAY_CAMERAS) {
+    assert.ok(html.includes(`id="cam-${cam.id}"`), 'camera card ' + cam.id);
+    assert.ok(html.includes(`src="${cam.imageUrl}"`), 'live 511 URL ' + cam.id);
+    assert.ok(html.includes(`src="${cam.stillPath}"`), 'matched still ' + cam.id);
+    assert.ok(html.includes(`href="${cam.pageUrl}"`), '511 page link ' + cam.id);
+  }
   assert.doesNotMatch(html, /red roof|\/Users\/|\b\d{3,5} [A-Z][a-z]+ (Road|Rd|Street|St)\b/i);
   console.log(`PASS Just Drive front page: ${areas.length} areas with card, pin and Drive link; mail link on ${areas.filter(a => a.mail).map(a => a.id)}; 1884 links on ${Object.keys(HISTORY_AREAS)}; no script; known links only`);
 } finally { rmSync(out, { recursive: true, force: true }); }

@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AREAS } from '../web/src/area.ts';
 import { HISTORY_AREAS } from '../web/src/eras/history-areas.ts';
 import { justIcon } from './site-pages.mjs';
+import { HIGHWAY_CAMERAS, HIGHWAY_CAMERA_ATTRIBUTION, HIGHWAY_CAMERA_DISCLAIMER, HIGHWAY_CAMERA_TERMS_URL, cameraLiveUrl } from '../web/src/highway-cameras.ts';
 
 export const MAP = JSON.parse(readFileSync(new URL('../pipeline/just-map.json', import.meta.url), 'utf8'));
 export const MAIL_URL = 'https://mmm.fakkeldy.ca/';
@@ -58,6 +59,17 @@ function card(place) {
     + `<ul class="tags">${place.tags.map(t => `<li>${escape(t)}</li>`).join('')}</ul><div class="actions">${actions.join('')}</div></li>`;
 }
 
+function cameraCard(cam) {
+  const liveHref = cameraLiveUrl(cam, { brand: 'just' }, { pathMode: true });
+  const liveMedia = cam.termsAllowed
+    ? `<img class="camLive" src="${escape(cam.imageUrl)}" alt="Live 511 Nova Scotia highway camera: ${escape(cam.name)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="320" height="265">`
+    : `<span class="camUnavailable">Live image unavailable; view on 511 Nova Scotia.</span>`;
+  return `<article class="camCard" id="cam-${escape(cam.id)}"><h3>${escape(cam.name)}</h3><div class="camPair">`
+    + `<figure class="camPane"><div class="camFrame">${liveMedia}</div><figcaption>Live 511 camera (time on photo) · <a href="${escape(cam.pageUrl)}" target="_blank" rel="noopener noreferrer">511 page</a></figcaption></figure>`
+    + `<figure class="camPane"><div class="camFrame"><img class="camGame" src="${escape(cam.stillPath)}" alt="In-game view matching the ${escape(cam.name)} camera" loading="lazy" decoding="async" width="632" height="446"></div><figcaption>Same spot in the game · <a href="${escape(liveHref)}">Live 3D view</a></figcaption></figure>`
+    + `</div></article>`;
+}
+
 const CSS = `
 :root{color-scheme:dark;--bg:#0b1620;--sea:#0e1d29;--land:#1d3140;--shore:#3a5468;--panel:#122230;--line:#24384a;--ink:#eef2f6;--dim:#b9c3cc;--quiet:#8a99a6;--accent:#a7d9bc;--strong:#4f9b74;--maple:#d0632e}
 *{box-sizing:border-box}
@@ -102,6 +114,21 @@ h1{margin:.1em 0 .25em;font-size:clamp(44px,9vw,72px);line-height:1}
 .button.second{background:transparent;border:1px solid #e9d2ad;color:#e9d2ad}
 .button:hover{filter:brightness(1.08)}
 ${ORDER.map(id => `body:has(#place-${id}:is(:hover,:focus-within)) #pin-${id} .halo{opacity:.28}body:has(#pin-${id}:hover) #place-${id},body:has(#pin-${id}:focus-visible) #place-${id}{box-shadow:inset 3px 0 var(--accent)}`).join('\n')}
+.highwayCams{margin-top:36px;padding-top:24px;border-top:1px solid var(--line)}
+.highwayCams h2{margin:0 0 6px;font-size:28px;line-height:1.15}
+.highwayCams .camLead{margin:0 0 16px;color:var(--dim)}
+.camGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.camCard{padding:16px 18px;border-radius:12px;background:var(--panel)}
+.camCard h3{margin:0 0 10px;font:600 20px/1.2 "Iowan Old Style",Palatino,Georgia,serif}
+.camPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.camPane{margin:0}
+.camFrame{position:relative;aspect-ratio:320/265;border-radius:8px;overflow:hidden;background:#070d13;border:1px solid var(--line)}
+.camFrame img{display:block;width:100%;height:100%;object-fit:cover}
+.camFrame img.camLive{object-fit:contain;background:#000}
+.camPane figcaption{margin-top:6px;font-size:13px;color:var(--dim)}
+.camCredit{margin:14px 0 0;font-size:13px;color:var(--quiet)}
+@media(max-width:520px){.camPair{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:960px){.camGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .signoff{margin:32px 0 0;color:var(--dim);font:22px/1.4 "Iowan Old Style",Palatino,Georgia,serif}
 header>p:last-of-type{margin:25px 0}
 .roadPicture{margin:0;border-radius:8px;overflow:hidden}.roadPicture img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover;object-position:50% 70%}.roadPicture figcaption{font-size:13px;color:var(--dim);padding:6px 0}
@@ -154,6 +181,12 @@ export function justHome() {
 <figure class="map">${svg}<figcaption class="legend"><span><i></i>Choose a pin to drive</span><span><i class="mail"></i>Mail route too</span></figcaption></figure>
 <ul class="places" aria-label="Places">${list.map(card).join('')}</ul>
 </main>
+<section class="highwayCams" id="highway-cameras" aria-labelledby="highwayCamsTitle">
+<h2 id="highwayCamsTitle">Live highway cameras vs. the game</h2>
+<p class="camLead">Nova Scotia 511 highway cameras beside the same spot, direction and lens in the game.</p>
+<div class="camGrid">${HIGHWAY_CAMERAS.map(cameraCard).join('')}</div>
+<p class="camCredit">Camera photos ${escape(HIGHWAY_CAMERA_ATTRIBUTION)}. ${escape(HIGHWAY_CAMERA_DISCLAIMER)} <a href="${escape(HIGHWAY_CAMERA_TERMS_URL)}" target="_blank" rel="noopener noreferrer">511 terms</a>.</p>
+</section>
 <p class="signoff">I made these roads for a slow drive. Take your time.</p>
 <footer>
 <nav aria-label="More"><a href="/about">About</a><a href="/changes/">What's new</a><a href="/help">Help and controls</a><a href="/listen/">Just Listen (the radio)</a><a href="${MAIL_URL}">Mabou Mail Madness</a></nav>

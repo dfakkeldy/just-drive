@@ -381,3 +381,6 @@ brook-village-browser	apple	no	Hardware WebGL on Mabou land: Brook Village store
 troy-westbay-delta	portable	yes	Python synthetic make/install/rollback/refusal fixture (runs in CI without data/); checks Canso Causeway land state before/after and zero-gap West Bay road continuity when data/baked exists
 causeway-streams-dedupe	portable	yes	Python pipeline dedupe unit tests and synthetic delta lifecycle (runs in CI without data/ or GDAL); checks Canso Causeway streams dedupe state and zero-duplicate stream/culvert invariants when data/baked exists
 blackstone-junction-browser	unproven	no	Mac M1 Pro / Edge passed the seam crossing and two boundary cases
+highway-cameras	portable	yes	Node check for 511 camera config, Mabou road classifier and offline panel fallback; runs in CI without data/
+highway-cameras-mutations	portable	yes	Six in-memory mutants for highway camera config, classifier and offline panel; runs in CI without data/
+highway-cameras-browser	unproven	no	Hardware WebGL on Mabou and Canso Causeway land: title card camera panel offline fallback, phone fit, live 3D toggle/teardown, and day/dusk camera pictures

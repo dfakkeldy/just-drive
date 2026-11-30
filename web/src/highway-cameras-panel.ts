@@ -1,0 +1,414 @@
+import {
+  HIGHWAY_CAMERA_ATTRIBUTION,
+  HIGHWAY_CAMERA_DISCLAIMER,
+  HIGHWAY_CAMERA_TERMS_URL,
+  cameraLiveUrl,
+  camerasForArea,
+  formatAtlanticTimestamp,
+  type HighwayCamera,
+} from './highway-cameras';
+import {
+  classifyCameraImageElement,
+  roadConditionLabel,
+  type CameraClassification,
+  type CameraRoadInput,
+} from './highway-camera-classifier';
+import type { Site } from './site';
+
+export interface HighwayCamerasPanelOptions {
+  /** Element to mount before (typically `.titleFooter` inside `#titleCard`), or container to append to. */
+  card: HTMLElement;
+  areaId: string;
+  site: Pick<Site, 'brand'>;
+  params?: URLSearchParams;
+  /** Disable network loads (e.g. offline mode or explicit offline test). */
+  offline?: boolean;
+  /** Defer a single background fetch of Mabou #9 after boot to supply live road conditions (#1491). */
+  autoClassify?: boolean;
+  /** Called when the Mabou camera yields a fresh road-condition classification (or null for night/offline). */
+  onRoadCondition?: (input: CameraRoadInput | null, classification: CameraClassification | null) => void;
+  /** Optional URL resolver for tests (defaults to `cam.imageUrl`). */
+  resolveImageUrl?: (cam: HighwayCamera, cacheBust?: number) => string;
+  /** Optional still URL resolver (defaults to `cam.stillPath`). */
+  resolveStillUrl?: (cam: HighwayCamera) => string;
+  /** Optional clock for deterministic tests. */
+  now?: () => Date;
+}
+
+export interface HighwayCamerasPanelHandle {
+  readonly element: HTMLDetailsElement;
+  readonly lastClassification: () => CameraClassification | null;
+  loadLiveCameras(force?: boolean): void;
+  teardownLiveViews(): void;
+}
+
+const STYLE_ID = 'highwayCamsStyle';
+const PANEL_CSS = `
+#highwayCams{margin-top:14px;border:1px solid rgba(238,242,246,.16);border-radius:8px;background:rgba(15,25,35,.72);overflow:hidden}
+#highwayCams>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#eef2f6);list-style:none}
+#highwayCams>summary::-webkit-details-marker{display:none}
+#highwayCams>summary:focus-visible{outline:2px solid var(--title-accent,#d0632e);outline-offset:-2px}
+#highwayCams .hcSummaryMeta{display:inline-flex;align-items:center;gap:6px;font:600 11.5px/1.2 ui-monospace,Menlo,Consolas,monospace;color:var(--ink-dim,#b9c3cc)}
+#highwayCams .hcPill{display:inline-block;padding:2px 7px;border-radius:999px;background:rgba(238,242,246,.12);color:var(--ink,#eef2f6)}
+#highwayCams .hcCaret{transition:transform .15s ease;font-size:12px}
+#highwayCams[open] .hcCaret{transform:rotate(180deg)}
+#highwayCams .hcBody{padding:0 12px 12px;border-top:1px solid rgba(238,242,246,.12)}
+#highwayCams .hcIntro{margin:8px 0 10px;font:12.5px/1.45 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc)}
+#highwayCams .hcList{display:grid;gap:12px}
+#highwayCams .hcCard{border:1px solid rgba(238,242,246,.12);border-radius:7px;padding:10px;background:rgba(8,14,20,.62)}
+#highwayCams .hcHead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:8px}
+#highwayCams .hcHead h3{margin:0;font:700 13.5px/1.3 system-ui,sans-serif;color:var(--ink,#eef2f6)}
+#highwayCams .hcStatus{font:11.5px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--ink-dim,#b9c3cc)}
+#highwayCams .hcPairGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(max-width:460px){#highwayCams .hcPairGrid{grid-template-columns:minmax(0,1fr)}}
+#highwayCams .hcPane{margin:0;display:flex;flex-direction:column;gap:5px}
+#highwayCams .hcMedia{position:relative;aspect-ratio:320/265;width:100%;border-radius:5px;overflow:hidden;background:#070d13;border:1px solid rgba(238,242,246,.12)}
+#highwayCams .hcMedia img,#highwayCams .hcMedia iframe{display:block;width:100%;height:100%;object-fit:cover;border:0}
+#highwayCams .hcMedia img.hcLiveImg{object-fit:contain;background:#000}
+#highwayCams .hcFallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;text-align:center;font:12px/1.4 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc);background:#091119}
+#highwayCams .hcFallback[hidden]{display:none}
+#highwayCams .hcFallback a,#highwayCams .hcCap a,#highwayCams .hcLegal a{color:#9fd4b6;text-underline-offset:2px}
+#highwayCams .hcCap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;font:11.5px/1.35 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc)}
+#highwayCams .hcBtn{min-height:32px;padding:3px 9px;border:1px solid rgba(238,242,246,.28);border-radius:5px;background:rgba(238,242,246,.07);color:var(--ink,#eef2f6);font:600 11.5px/1.2 system-ui,sans-serif;cursor:pointer}
+#highwayCams .hcBtn:hover{background:rgba(238,242,246,.15)}
+#highwayCams .hcBtn:focus-visible{outline:2px solid var(--title-accent,#d0632e);outline-offset:2px}
+#highwayCams .hcLegal{margin:10px 0 0;font:11.5px/1.45 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc)}
+`;
+
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+
+function ensureStyles(): void {
+  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = PANEL_CSS;
+  document.head.appendChild(style);
+}
+
+/** Mount the lazy-loaded Highway Camera Pairs disclosure panel inside `#titleCard`.
+ * Keeps initial game boot fast: no external camera image or 3D preview loads until expanded
+ * (or after idle for the single lightweight Mabou road-condition check). */
+export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): HighwayCamerasPanelHandle {
+  ensureStyles();
+  const now = options.now ?? (() => new Date());
+  const cameras = camerasForArea(options.areaId);
+  const resolveImage = options.resolveImageUrl ?? ((cam, bust) => (bust ? `${cam.imageUrl}?t=${bust}` : cam.imageUrl));
+  const resolveStill = options.resolveStillUrl ?? (cam => cam.stillPath);
+  const isOffline = () => Boolean(options.offline || (typeof navigator !== 'undefined' && navigator.onLine === false));
+
+  const details = document.createElement('details');
+  details.id = 'highwayCams';
+  details.dataset.area = options.areaId;
+
+  const summary = document.createElement('summary');
+  summary.innerHTML =
+    '<span>Highway cameras vs. the game</span>' +
+    '<span class="hcSummaryMeta"><span class="hcPill" id="hcRoadBadge">Mabou &amp; Causeway</span><span class="hcCaret" aria-hidden="true">▾</span></span>';
+  details.appendChild(summary);
+
+  const body = document.createElement('div');
+  body.className = 'hcBody';
+  body.innerHTML =
+    '<p class="hcIntro">Live Nova Scotia 511 highway cameras beside the same spot, direction and lens in the game.</p>';
+
+  const list = document.createElement('div');
+  list.className = 'hcList';
+  body.appendChild(list);
+
+  const legal = document.createElement('p');
+  legal.className = 'hcLegal';
+  legal.innerHTML =
+    `${esc(HIGHWAY_CAMERA_ATTRIBUTION)}. ${esc(HIGHWAY_CAMERA_DISCLAIMER)} ` +
+    `<a href="${esc(HIGHWAY_CAMERA_TERMS_URL)}" target="_blank" rel="noopener noreferrer">511 terms</a> · ` +
+    '<a href="https://511.novascotia.ca/cctv" target="_blank" rel="noopener noreferrer">All 511 cameras</a>';
+  body.appendChild(legal);
+  details.appendChild(body);
+
+  const footer = options.card.querySelector('.titleFooter');
+  if (footer) footer.before(details);
+  else options.card.appendChild(details);
+
+  const badge = details.querySelector<HTMLElement>('#hcRoadBadge')!;
+  let lastClassification: CameraClassification | null = null;
+  let loadedOnce = false;
+  let lastFetchMs = 0;
+
+  interface CardBinding {
+    cam: HighwayCamera;
+    img: HTMLImageElement | null;
+    fallback: HTMLElement;
+    status: HTMLElement;
+    gameBox: HTMLElement;
+    stillImg: HTMLImageElement;
+    stillFallback: HTMLElement;
+    liveBtn: HTMLButtonElement;
+    iframe: HTMLIFrameElement | null;
+    retriedWithoutCors: boolean;
+  }
+
+  const bindings: CardBinding[] = [];
+  const usePathMode = () =>
+    options.site.brand === 'just' &&
+    typeof location !== 'undefined' &&
+    location.hostname !== 'localhost' &&
+    location.hostname !== '127.0.0.1';
+
+  for (const cam of cameras) {
+    const card = document.createElement('article');
+    card.className = 'hcCard';
+    card.dataset.cameraId = cam.id;
+
+    const head = document.createElement('div');
+    head.className = 'hcHead';
+    const title = document.createElement('h3');
+    title.textContent = cam.name;
+    const status = document.createElement('span');
+    status.className = 'hcStatus';
+    status.textContent = isOffline() ? 'Offline' : 'Open to load';
+    head.append(title, status);
+    card.appendChild(head);
+
+    const grid = document.createElement('div');
+    grid.className = 'hcPairGrid';
+
+    const livePane = document.createElement('figure');
+    livePane.className = 'hcPane';
+    const liveBox = document.createElement('div');
+    liveBox.className = 'hcMedia';
+    let liveImg: HTMLImageElement | null = null;
+    const liveFallback = document.createElement('div');
+    liveFallback.className = 'hcFallback';
+    liveFallback.innerHTML =
+      `<span>${cam.termsAllowed ? 'Live 511 image unavailable offline.' : 'Live embedding unavailable.'}</span>` +
+      `<a href="${esc(cam.pageUrl)}" target="_blank" rel="noopener noreferrer">Open on 511 Nova Scotia</a>`;
+
+    if (cam.termsAllowed) {
+      liveImg = document.createElement('img');
+      liveImg.className = 'hcLiveImg';
+      liveImg.alt = `Live 511 Nova Scotia highway camera: ${cam.name}`;
+      liveImg.width = 320;
+      liveImg.height = 265;
+      liveImg.loading = 'lazy';
+      liveImg.decoding = 'async';
+      liveImg.referrerPolicy = 'no-referrer';
+      liveImg.hidden = true;
+      liveFallback.hidden = !isOffline();
+      liveBox.append(liveImg, liveFallback);
+    } else {
+      liveFallback.hidden = false;
+      liveBox.appendChild(liveFallback);
+    }
+
+    const liveCap = document.createElement('figcaption');
+    liveCap.className = 'hcCap';
+    const liveLabel = document.createElement('span');
+    liveLabel.innerHTML = `511 live · <a href="${esc(cam.pageUrl)}" target="_blank" rel="noopener noreferrer">511 page</a>`;
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'hcBtn';
+    refreshBtn.textContent = 'Refresh';
+    refreshBtn.addEventListener('click', () => {
+      if (Date.now() - lastFetchMs < 5_000) return;
+      loadLiveCameras(true);
+    });
+    liveCap.append(liveLabel, refreshBtn);
+    livePane.append(liveBox, liveCap);
+
+    const gamePane = document.createElement('figure');
+    gamePane.className = 'hcPane';
+    const gameBox = document.createElement('div');
+    gameBox.className = 'hcMedia';
+
+    const stillImg = document.createElement('img');
+    stillImg.alt = `In-game view matching the ${cam.name} camera`;
+    stillImg.width = 632;
+    stillImg.height = 446;
+    stillImg.loading = 'lazy';
+    stillImg.decoding = 'async';
+    stillImg.src = resolveStill(cam);
+
+    const stillFallback = document.createElement('div');
+    stillFallback.className = 'hcFallback';
+    stillFallback.hidden = true;
+    stillFallback.innerHTML = '<span>Click “Live 3D view” to render this camera in the game.</span>';
+    stillImg.addEventListener('error', () => {
+      stillImg.hidden = true;
+      stillFallback.hidden = false;
+    });
+    stillImg.addEventListener('load', () => {
+      stillImg.hidden = false;
+      stillFallback.hidden = true;
+    });
+    gameBox.append(stillImg, stillFallback);
+
+    const gameCap = document.createElement('figcaption');
+    gameCap.className = 'hcCap';
+    const fullUrl = cameraLiveUrl(cam, options.site, { extra: options.params, pathMode: usePathMode() });
+    const gameLinks = document.createElement('span');
+    gameLinks.innerHTML = `In the game · <a href="${esc(fullUrl)}">Full view</a>`;
+
+    const liveBtn = document.createElement('button');
+    liveBtn.type = 'button';
+    liveBtn.className = 'hcBtn';
+    liveBtn.dataset.action = 'live-3d';
+    liveBtn.textContent = 'Live 3D view';
+    liveBtn.setAttribute('aria-pressed', 'false');
+    gameCap.append(gameLinks, liveBtn);
+    gamePane.append(gameBox, gameCap);
+
+    grid.append(livePane, gamePane);
+    card.appendChild(grid);
+    list.appendChild(card);
+
+    const binding: CardBinding = {
+      cam,
+      img: liveImg,
+      fallback: liveFallback,
+      status,
+      gameBox,
+      stillImg,
+      stillFallback,
+      liveBtn,
+      iframe: null,
+      retriedWithoutCors: false,
+    };
+
+    liveBtn.addEventListener('click', () => {
+      if (binding.iframe) {
+        binding.iframe.remove();
+        binding.iframe = null;
+        binding.stillImg.hidden = false;
+        binding.liveBtn.textContent = 'Live 3D view';
+        binding.liveBtn.setAttribute('aria-pressed', 'false');
+        return;
+      }
+      const previewUrl = cameraLiveUrl(cam, options.site, {
+        low: true,
+        still: true,
+        extra: options.params,
+        pathMode: usePathMode(),
+      });
+      const frame = document.createElement('iframe');
+      frame.loading = 'lazy';
+      frame.title = `Live 3D game view matching ${cam.name}`;
+      frame.src = previewUrl;
+      binding.stillImg.hidden = true;
+      binding.stillFallback.hidden = true;
+      binding.gameBox.appendChild(frame);
+      binding.iframe = frame;
+      binding.liveBtn.textContent = 'Show picture';
+      binding.liveBtn.setAttribute('aria-pressed', 'true');
+    });
+
+    if (liveImg) {
+      liveImg.addEventListener('load', () => {
+        liveImg!.hidden = false;
+        binding.fallback.hidden = true;
+        const stamp = formatAtlanticTimestamp(now());
+        if (cam.supportsClassifier && liveImg!.crossOrigin === 'anonymous') {
+          const classified = classifyCameraImageElement(liveImg!, {
+            source: cam.id,
+            observedAt: now().getTime(),
+          });
+          if (classified) {
+            lastClassification = classified;
+            const label = roadConditionLabel(classified.state);
+            binding.status.textContent = `${label} · ${stamp}`;
+            badge.textContent = label;
+            options.onRoadCondition?.(classified.roadInput, classified);
+            return;
+          }
+        }
+        binding.status.textContent = `Loaded ${stamp}`;
+      });
+      liveImg.addEventListener('error', () => {
+        if (liveImg!.crossOrigin === 'anonymous' && !binding.retriedWithoutCors && !isOffline()) {
+          binding.retriedWithoutCors = true;
+          liveImg!.removeAttribute('crossorigin');
+          liveImg!.src = resolveImage(cam);
+          return;
+        }
+        liveImg!.hidden = true;
+        binding.fallback.hidden = false;
+        binding.status.textContent = 'Offline / unavailable';
+        if (cam.supportsClassifier) {
+          options.onRoadCondition?.(null, null);
+        }
+      });
+    }
+
+    bindings.push(binding);
+  }
+
+  function loadLiveCameras(force = false): void {
+    if (loadedOnce && !force) return;
+    loadedOnce = true;
+    lastFetchMs = Date.now();
+    const offlineNow = isOffline();
+    const bust = force ? Math.floor(lastFetchMs / 1000) : undefined;
+    for (const b of bindings) {
+      if (!b.cam.termsAllowed || !b.img) continue;
+      if (offlineNow) {
+        b.img.hidden = true;
+        b.fallback.hidden = false;
+        b.status.textContent = 'Offline';
+        if (b.cam.supportsClassifier) badge.textContent = 'Offline';
+        continue;
+      }
+      b.retriedWithoutCors = false;
+      b.status.textContent = 'Loading…';
+      b.img.crossOrigin = 'anonymous';
+      b.img.src = resolveImage(b.cam, bust);
+    }
+  }
+
+  function teardownLiveViews(): void {
+    for (const b of bindings) {
+      if (b.iframe) {
+        b.iframe.remove();
+        b.iframe = null;
+        b.stillImg.hidden = false;
+        b.liveBtn.textContent = 'Live 3D view';
+        b.liveBtn.setAttribute('aria-pressed', 'false');
+      }
+    }
+  }
+
+  details.addEventListener('toggle', () => {
+    if (details.open) loadLiveCameras(false);
+  });
+
+  if (options.autoClassify && !isOffline()) {
+    const mabou = cameras.find(c => c.supportsClassifier);
+    if (mabou && typeof Image !== 'undefined') {
+      const schedule = typeof requestIdleCallback === 'function'
+        ? (fn: () => void) => requestIdleCallback(fn, { timeout: 2500 })
+        : (fn: () => void) => setTimeout(fn, 1200);
+      schedule(() => {
+        if (loadedOnce || isOffline()) return;
+        const probe = new Image();
+        probe.crossOrigin = 'anonymous';
+        probe.referrerPolicy = 'no-referrer';
+        probe.onload = () => {
+          const classified = classifyCameraImageElement(probe, {
+            source: mabou.id,
+            observedAt: now().getTime(),
+          });
+          if (!classified) return;
+          lastClassification = classified;
+          badge.textContent = roadConditionLabel(classified.state);
+          options.onRoadCondition?.(classified.roadInput, classified);
+        };
+        probe.onerror = () => { /* stay silent offline; weather stays authoritative */ };
+        probe.src = resolveImage(mabou);
+      });
+    }
+  }
+
+  return {
+    element: details,
+    lastClassification: () => lastClassification,
+    loadLiveCameras,
+    teardownLiveViews,
+  };
+}
