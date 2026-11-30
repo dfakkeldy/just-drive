@@ -532,6 +532,24 @@ async function servedMidSelection(m) {
     assert.equal(placed.length, 1, 'same-area start must not block on stalled remote area manifests');
     assert.equal(page.starts, 1, 'same-area start starts immediately');
   } finally { page.close(); }
+  // When loaded manifest has no mid and readAreaBoxes is provided, do NOT take the static-box fast path.
+  const pageNoMid = pageDom('http://localhost/?mode=explore&area=pointtupper', storage(), storage());
+  try {
+    pageNoMid.mountTitle();
+    const placed = [];
+    // Point near (636000, 5059500) in WGS84: 45.67668, -61.25352
+    navigator.geolocation = { getCurrentPosition(yes) { yes({ coords: { latitude: 45.67668, longitude: -61.25352, accuracy: 10 } }); } };
+    m.startHere({
+      mode: 'explore', era: 'today', area: 'pointtupper', site: { brand: 'mail', area: 'pointtupper' },
+      village: [628000, 5053000], roads: [{ kind: 2, pts: [[-100, 0], [100, 0]] }], buildings: [], bounds: null,
+      readAreaBoxes: async () => [{ id: 'westbay', box: wbMid }], place: s => { placed.push(s); return true; },
+    });
+    pageNoMid.document.getElementById('titleStartHere').click();
+    await pageNoMid.flush();
+    assert.equal(placed.length, 0, 'missing loaded mid must not start locally via static AREA_BOXES');
+    assert.equal(pageNoMid.navigations.length, 1, 'missing loaded mid must route using served boxes');
+    assert.equal(new URL(pageNoMid.navigations[0], 'http://localhost').searchParams.get('area'), 'westbay');
+  } finally { pageNoMid.close(); }
   const store = storage();
   for (const pt of [overlapPt, clevelandOnly]) {
     m.carryPoint(store, pt, 'pointtupper', 100);

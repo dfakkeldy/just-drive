@@ -307,7 +307,7 @@ export function startHere(options: StartHereOptions): void {
       const local = options.boundsExtension && insidePlayable(e - ve, vn - n, options.bounds, options.boundsExtension);
       const loadedHolds = isMidBox(options.mid)
         ? holdsBox(result.point, options.mid)
-        : pickArea(result.point, options.area) === options.area;
+        : !boxesReady && pickArea(result.point, options.area) === options.area;
       const finish = (area: string | null) => {
         if (!area) { say(OUTSIDE); start.click(); return; }
         if (area === options.area) { begin(result.point); return; }
