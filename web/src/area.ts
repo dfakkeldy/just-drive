@@ -106,25 +106,31 @@ export async function loadAreaManifest<T extends AreaManifest>(selected: Area, b
   return manifest;
 }
 
-/** Read the served manifest.mid box for a known area ID without sending any location data. */
-export async function readAreaMid(id: string): Promise<readonly [number, number, number, number] | null | undefined> {
-  const selected = AREAS.find(a => a.id === id);
-  if (!selected) return null;
-  if (typeof fetch !== 'function') return undefined;
+/** Read the served manifest.mid boxes for all known areas before any location read; failed or missing areas are omitted. */
+export async function readServedAreaBoxes(
+  loadedId: string,
+  loadedMid?: readonly number[] | null,
+): Promise<readonly { id: string; box: readonly [number, number, number, number] }[]> {
+  const isBox = (v: unknown): v is readonly [number, number, number, number] =>
+    Array.isArray(v) && v.length === 4 && v.every(Number.isFinite);
   const root = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
-  const base = `${root.endsWith('/') ? root : root + '/'}${selected.base}`;
-  try {
-    const response = await fetch(`${base}/manifest.json`);
-    if (!response.ok) return null;
-    const body = await response.text();
-    if (body.trimStart().startsWith('<')) return null;
-    const doc = JSON.parse(body) as { mid?: unknown };
-    return Array.isArray(doc.mid) && doc.mid.length === 4 && doc.mid.every(Number.isFinite)
-      ? (doc.mid as [number, number, number, number])
-      : null;
-  } catch {
-    return undefined;
-  }
+  const prefix = root.endsWith('/') ? root : root + '/';
+  const known = AREAS.filter(a => a.id !== 'fixture');
+  const results = await Promise.all(known.map(async selected => {
+    if (selected.id === loadedId && isBox(loadedMid)) return { id: selected.id, box: loadedMid };
+    if (typeof fetch !== 'function') return null;
+    try {
+      const response = await fetch(`${prefix}${selected.base}/manifest.json`);
+      if (!response.ok) return null;
+      const body = await response.text();
+      if (body.trimStart().startsWith('<')) return null;
+      const doc = JSON.parse(body) as { mid?: unknown };
+      return isBox(doc.mid) ? { id: selected.id, box: doc.mid } : null;
+    } catch {
+      return null;
+    }
+  }));
+  return results.filter((entry): entry is { id: string; box: readonly [number, number, number, number] } => entry !== null);
 }
 
 /** NAD83(CSRS) / UTM zone 20N (EPSG:2961), inverse Transverse Mercator on GRS80.

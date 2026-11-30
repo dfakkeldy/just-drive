@@ -2,6 +2,8 @@
   "version": 2,
   "area": "pointtupper",
   "issue": 1476,
+  "beforeMid": [620172, 5045988, 632460, 5058276],
+  "afterMid": [620172, 5045988, 640652, 5060324],
   "desktop": {
     "file": "sidewalks-desktop.json",
     "bytes": 2105599,

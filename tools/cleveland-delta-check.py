@@ -180,6 +180,22 @@ def check_install_and_refusals():
         bad_amid_rec['afterMid'] = [0, 0, 1, 1]
         refused('does not match afterManifest.mid', patch.validate_receipt, bad_amid_rec)
 
+        # Round 2 #3: receipt declaring mid change without owning mid in manifestKeys refused before any write.
+        bad_unowned_mid = json.loads(patch.pretty_json(receipt))
+        bad_unowned_mid['manifestKeys'] = [k for k in bad_unowned_mid['manifestKeys'] if k != 'mid']
+        bad_unowned_mid['beforeManifest'].pop('mid', None)
+        bad_unowned_mid['afterManifest'].pop('mid', None)
+        refused('without owning mid', patch.validate_receipt, bad_unowned_mid)
+        bad_mid_delta = tmp / 'bad-mid-delta'
+        shutil.copytree(delta, bad_mid_delta)
+        bad_mid_rec_file = tmp / 'bad-mid-hashes.json'
+        bad_mid_rec_file.write_bytes(patch.pretty_json(bad_unowned_mid))
+        (bad_mid_delta / 'hashes.json').write_bytes(patch.pretty_json(bad_unowned_mid))
+        (bad_mid_delta / patch.PACK / 'manifest-patch.json').write_bytes(patch.compact_json(bad_unowned_mid['afterManifest']))
+        orig_roads_before = (pack_before / 'roads.json').read_bytes()
+        refused('without owning mid', patch.install, bad_mid_delta, baked, receipt_path=bad_mid_rec_file)
+        assert (pack_before / 'roads.json').read_bytes() == orig_roads_before and not (bad_mid_delta / 'before').exists()
+
         # Finding 5: symlinked output parent refused by assert_safe_stage_output / make.
         stage_parent_real = tmp / 'stage-parent-real'
         stage_parent_real.mkdir()
@@ -300,7 +316,7 @@ def check_install_and_refusals():
         assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         assert patch.land_state(baked, receipt) == ('before', [])
 
-        # Finding 6: multi-step later-receipt chain A -> B -> C -> D.
+        # Round 2 #5: multi-step later-receipt chain A -> B -> C -> D (all 4 clean states, skipped disjoint C, half-installed, and files-only successor).
         chain_c = tmp / 'chain-c'
         shutil.copytree(after_src, chain_c)
         (chain_c / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3]}\n')
@@ -311,30 +327,50 @@ def check_install_and_refusals():
 
         chain_d = tmp / 'chain-d'
         shutil.copytree(chain_c, chain_d)
-        (chain_d / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3,4]}\n')
+        (chain_d / patch.PACK / '5/22_21.png').write_bytes(b'tile-22-step-d')
         dm = json.loads((chain_d / patch.PACK / 'manifest.json').read_text())
-        dm['buildings'] = {'file': 'buildings.json', 'count': 30}
+        dm['roads'] = {'file': 'roads.json', 'levels': {'5': ['19_22', '22_21'], '6': ['44_42']}}
         (chain_d / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(dm))
-        rec_cd = patch.make(chain_c, chain_d, tmp / 'delta-cd', verify=False, owned_manifest_keys=('buildings',), issue=None)
+        rec_cd = patch.make(chain_c, chain_d, tmp / 'delta-cd', verify=False, owned_manifest_keys=('roads',), issue=None)
 
-        assert patch.land_state(chain_d, receipt, later=[rec_bc, rec_cd]) == ('after', [])
+        # All four clean states A, B, C, D verified against the full [A->B, B->C, C->D] chain.
+        assert patch.land_state(baked, receipt, later=[rec_bc, rec_cd]) == ('before', [])
+        assert patch.land_state(after_src, receipt, later=[rec_bc, rec_cd]) == ('after', [])
         assert patch.land_state(chain_c, receipt, later=[rec_bc, rec_cd]) == ('after', [])
-        # Half-installed C -> D (manifest at D, roads still at C) must report mixed.
+        assert patch.land_state(chain_d, receipt, later=[rec_bc, rec_cd]) == ('after', [])
+        # Skipped disjoint C (D applied on top of B without C) must return mixed.
+        chain_skip_c = tmp / 'chain-skip-c'
+        shutil.copytree(after_src, chain_skip_c)
+        (chain_skip_c / patch.PACK / '5/22_21.png').write_bytes(b'tile-22-step-d')
+        sm = json.loads((chain_skip_c / patch.PACK / 'manifest.json').read_text())
+        sm['roads'] = dm['roads']
+        (chain_skip_c / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(sm))
+        assert patch.land_state(chain_skip_c, receipt, later=[rec_bc, rec_cd])[0] == 'mixed'
+        # Half-installed C -> D (manifest at D, tile still at C) must report mixed.
         chain_mixed = tmp / 'chain-mixed'
         shutil.copytree(chain_d, chain_mixed)
-        (chain_mixed / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3]}\n')
+        (chain_mixed / patch.PACK / '5/22_21.png').write_bytes(b'tile-22-added')
         assert patch.land_state(chain_mixed, receipt, later=[rec_bc, rec_cd])[0] == 'mixed'
+        # Files-only successor (manifest keys unchanged -> neutral) must pass as after.
+        chain_files_only = tmp / 'chain-files-only'
+        shutil.copytree(chain_d, chain_files_only)
+        (chain_files_only / patch.PACK / '5/19_22.png').write_bytes(b'tile-19-files-only')
+        rec_de = patch.make(chain_d, chain_files_only, tmp / 'delta-de', verify=False, owned_manifest_keys=('roads',), issue=None)
+        assert patch.land_state(chain_files_only, receipt, later=[rec_bc, rec_cd, rec_de]) == ('after', [])
 
         # Partial/orphaned pack without manifest.json and populated bake missing pointtupper must fail instead of skipping as NO LAND.
         partial_baked = tmp / 'partial-baked'
         (partial_baked / patch.PACK).mkdir(parents=True)
         (partial_baked / patch.PACK / 'roads.json').write_bytes(b'{}\n')
         refused('without manifest.json', check_real_land, partial_baked, receipt)
+        refused('without manifest.json', patch.installed_receipt, partial_baked, receipt_file, require_pack=True)
         populated_no_pt = tmp / 'populated-no-pt'
         (populated_no_pt / 'terrain').mkdir(parents=True)
         (populated_no_pt / 'terrain/manifest.json').write_bytes(b'{}\n')
         refused('Missing Point Tupper pack', check_real_land, populated_no_pt, receipt)
+        refused('Missing Point Tupper pack', patch.installed_receipt, populated_no_pt, receipt_file, require_pack=True)
         check_real_land(tmp / 'no-baked', receipt)
+        assert patch.installed_receipt(tmp / 'no-baked', receipt_file, require_pack=True) is None
         refused('Missing West Bay manifest', check_real_land, after_src, receipt)
         print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, multi-step later chain, manifest preservation, and all refusals')
 

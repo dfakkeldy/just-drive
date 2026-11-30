@@ -204,6 +204,11 @@ def validate_receipt(receipt: dict):
         if 'mid' in keys or 'mid' in snap:
             if snap.get('mid') != mv:
                 raise ValueError(f'Receipt {mid_field} {mv!r} does not match {snap_field}.mid {snap.get("mid")!r}')
+    if 'mid' not in keys and receipt['beforeMid'] != receipt['afterMid']:
+        raise ValueError(
+            f'Receipt declares mid change ({receipt["beforeMid"]!r} -> {receipt["afterMid"]!r}) '
+            'without owning mid in manifestKeys'
+        )
     extra_keys = (set(receipt['beforeManifest']) | set(receipt['afterManifest'])) - set(keys)
     if extra_keys:
         raise ValueError(f'Manifest keys outside manifestKeys: {sorted(extra_keys)}')
@@ -443,7 +448,7 @@ def _manifest_state(manifest: dict, receipt: dict) -> tuple[str, list[str]]:
             states.add('unknown')
             details.append(f'manifest.json[{k}]: unknown value')
     if not states:
-        return 'before', []
+        return 'neutral', []
     if states == {'before'}:
         return 'before', []
     if states == {'after'}:
@@ -451,10 +456,13 @@ def _manifest_state(manifest: dict, receipt: dict) -> tuple[str, list[str]]:
     return 'mixed', details or [f'manifest.json: mixed keys ({sorted(states)})']
 
 
+_ABSENT = object()
+
+
 def _virtual_receipt_state(v_manifest: dict, v_files: dict[str, str | None], receipt: dict) -> tuple[str, list[str]]:
     """Evaluate receipt ('before' | 'after' | 'mixed', details) against a virtual manifest + file-hash map."""
     m_state, m_details = _manifest_state(v_manifest, receipt)
-    seen = {m_state}
+    seen = set() if m_state == 'neutral' else {m_state}
     details = list(m_details)
 
     for entry in receipt['files']:
@@ -488,25 +496,65 @@ def _virtual_receipt_state(v_manifest: dict, v_files: dict[str, str | None], rec
     return 'mixed', details
 
 
-def _rewind_virtual_state(v_manifest: dict, v_files: dict[str, str | None], succ: dict):
-    """Rewind virtual state in-place from a verified-after successor receipt back to its exact before state."""
-    before_m = succ['beforeManifest']
-    for k in succ['manifestKeys']:
-        if k in before_m:
-            v_manifest[k] = before_m[k]
-        else:
-            v_manifest.pop(k, None)
-    for entry in succ['files']:
-        rel = entry['file']
-        v_files[rel] = entry['before']
+def _build_chain_prefixes(chain: list[dict]) -> list[tuple[dict, dict[str, str | None]]]:
+    """Compute exact expected (manifest_pins, file_pins) for every chronological prefix S_0..S_len(chain).
+
+    Every successor in `chain` must chain contiguously from the preceding state on all overlapping
+    manifest keys and files. Returns [(m_0, f_0), (m_1, f_1), ..., (m_n, f_n)].
+    """
+    # Seed S_0 from the earliest receipt in `chain` that mentions each file or manifest key.
+    s0_manifest: dict = {}
+    s0_files: dict[str, str | None] = {}
+    for rec in reversed(chain):
+        bm = rec['beforeManifest']
+        for k in rec['manifestKeys']:
+            s0_manifest[k] = bm[k] if k in bm else _ABSENT
+        if 'mid' not in rec['manifestKeys']:
+            s0_manifest['mid'] = rec['beforeMid']
+        for entry in rec['files']:
+            s0_files[entry['file']] = entry['before']
+
+    prefixes: list[tuple[dict, dict[str, str | None]]] = [(dict(s0_manifest), dict(s0_files))]
+    cur_m = dict(s0_manifest)
+    cur_f = dict(s0_files)
+    for idx, rec in enumerate(chain):
+        bm, am = rec['beforeManifest'], rec['afterManifest']
+        if 'mid' not in rec['manifestKeys']:
+            if cur_m.get('mid', _ABSENT) != rec['beforeMid']:
+                raise ValueError(f'Chain step {idx} mid before {rec["beforeMid"]!r} != expected {cur_m.get("mid")!r}')
+        for k in rec['manifestKeys']:
+            want_b = bm[k] if k in bm else _ABSENT
+            if cur_m.get(k, _ABSENT) != want_b:
+                raise ValueError(f'Chain step {idx} manifest[{k}] before mismatch')
+            cur_m[k] = am[k] if k in am else _ABSENT
+        for entry in rec['files']:
+            rel = entry['file']
+            if cur_f.get(rel) != entry['before']:
+                raise ValueError(f'Chain step {idx} file {rel} before mismatch')
+            cur_f[rel] = entry['sha256']
+        prefixes.append((dict(cur_m), dict(cur_f)))
+    return prefixes
+
+
+def _matches_prefix(disk_manifest: dict, disk_files: dict[str, str | None], exp_m: dict, exp_f: dict[str, str | None]) -> bool:
+    for k, want in exp_m.items():
+        if want is _ABSENT:
+            if k in disk_manifest:
+                return False
+        elif k not in disk_manifest or disk_manifest[k] != want:
+            return False
+    for rel, want_sha in exp_f.items():
+        if disk_files.get(rel) != want_sha:
+            return False
+    return True
 
 
 def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] = ()) -> tuple[str, list[str]]:
     """Return ('before' | 'after' | 'mixed', details) for areas/pointtupper in baked.
 
     Allows an outer symlinked data/ folder for read-only verification, refuses any symlink inside
-    the resolved baked root, and walks installed later receipts backward (newest to oldest) so
-    multi-step successor chains (A -> B -> C -> D) verify through every exact predecessor.
+    the resolved baked root, and checks exact chronological prefixes across [receipt, *later] so
+    clean A/B/C/D states pass while skipped steps or partial installs return mixed.
     """
     validate_receipt(receipt)
     for later_rec in later:
@@ -520,44 +568,47 @@ def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] 
     manifest_path = baked_root / manifest_rel
     if not manifest_path.is_file():
         return 'mixed', [f'missing {manifest_path}']
-    v_manifest = json.loads(manifest_path.read_bytes())
+    disk_manifest = json.loads(manifest_path.read_bytes())
 
-    all_rels = {e['file'] for e in receipt['files']}
-    for later_rec in later:
-        all_rels.update(e['file'] for e in later_rec['files'])
+    chain = [receipt, *later]
+    all_rels = {e['file'] for rec in chain for e in rec['files']}
 
-    v_files: dict[str, str | None] = {}
+    disk_files: dict[str, str | None] = {}
     for rel in sorted(all_rels):
         _assert_no_inner_symlinks(baked_root, rel)
         p = baked_root / rel
         if not p.exists():
-            v_files[rel] = None
+            disk_files[rel] = None
         elif not p.is_file():
             return 'mixed', [f'{rel}: not a regular file']
         else:
-            v_files[rel] = sha(p.read_bytes())
+            disk_files[rel] = sha(p.read_bytes())
 
-    for later_rec in reversed(later):
-        l_state, l_details = _virtual_receipt_state(v_manifest, v_files, later_rec)
-        if l_state == 'after':
-            _rewind_virtual_state(v_manifest, v_files, later_rec)
-        elif l_state == 'mixed':
-            return 'mixed', [f'later receipt mixed: {l_details[:4]}']
+    if not later:
+        return _virtual_receipt_state(disk_manifest, disk_files, receipt)
 
-    return _virtual_receipt_state(v_manifest, v_files, receipt)
+    prefixes = _build_chain_prefixes(chain)
+    for k, (exp_m, exp_f) in enumerate(prefixes):
+        if _matches_prefix(disk_manifest, disk_files, exp_m, exp_f):
+            return ('before', []) if k == 0 else ('after', [])
+    _, base_details = _virtual_receipt_state(disk_manifest, disk_files, receipt)
+    return 'mixed', base_details or ['land state does not match any valid chronological prefix in receipt chain']
 
 
-def installed_receipt(baked: Path, receipt_path: Path = RECEIPT) -> dict | None:
+def installed_receipt(baked: Path, receipt_path: Path = RECEIPT, *, require_pack: bool = False) -> dict | None:
     """Verify Cleveland delta state on baked.
 
     Returns the receipt dict if areas/pointtupper is verified all-after, None if all-before or
-    baked land is absent, and raises AssertionError if Cleveland is partially installed or mixed.
+    baked land is absent, and raises AssertionError if Cleveland is partially installed, mixed,
+    or missing from a populated bake (when require_pack=True).
     """
     baked = Path(baked)
     pack_dir = baked / PACK
     if not (pack_dir / 'manifest.json').is_file():
         if pack_dir.exists() or pack_dir.is_symlink():
             raise AssertionError(f'Point Tupper land folder exists without manifest.json: {pack_dir}')
+        if require_pack and baked.exists() and ((baked / 'terrain').exists() or (baked / 'areas').exists()):
+            raise AssertionError(f'Missing Point Tupper pack in populated baked land root: {baked}')
         return None
     if not receipt_path.is_file():
         return None
@@ -666,7 +717,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
         if entry['before'] is not None and live_states[rel] == 'after' and not backup_present[rel]:
             raise ValueError(f'Missing backup for already-installed file {rel}: {backup_root / rel}')
 
-    if m_state == 'after' and all(v == 'after' for v in live_states.values()):
+    if m_state in ('after', 'neutral') and all(v == 'after' for v in live_states.values()):
         print(f'already installed ({len(receipt["files"])} files match after receipt) in {baked}')
         return 'already-installed'
 
@@ -688,7 +739,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
                 if target.exists():
                     target.unlink()
 
-    if m_state != 'after':
+    if m_state not in ('after', 'neutral'):
         live_m = json.loads(manifest_path.read_bytes())
         for k in receipt['manifestKeys']:
             if k in receipt['afterManifest']:
@@ -759,12 +810,12 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
                 raise ValueError(f'Missing or mismatched backup for {rel}: {backup}')
             backup_bytes[rel] = raw
 
-    if m_state == 'before' and all(v == 'before' for v in live_states.values()):
+    if m_state in ('before', 'neutral') and all(v == 'before' for v in live_states.values()):
         print(f'already at before state in {baked}')
         return 'already-before'
 
     # Restore manifest keys first so readers never see missing tiles listed in manifest.json.
-    if m_state != 'before':
+    if m_state not in ('before', 'neutral'):
         live_m = json.loads(manifest_path.read_bytes())
         for k in receipt['manifestKeys']:
             if k in receipt['beforeManifest']:

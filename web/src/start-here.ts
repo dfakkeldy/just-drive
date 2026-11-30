@@ -71,30 +71,6 @@ export function pickArea(point: MapPoint, loaded = '', boxes: readonly { id: str
   return (boxes.find(a => a.id === loaded && holds(a)) ?? boxes.find(holds))?.id ?? null;
 }
 
-export async function pickServedArea(
-  point: MapPoint,
-  loaded = '',
-  loadedMid?: MidBox | null,
-  readMid?: (area: string) => Promise<MidBox | null | undefined>,
-): Promise<string | null> {
-  if (loaded) {
-    if (isMidBox(loadedMid)) {
-      if (holdsBox(point, loadedMid)) return loaded;
-    } else {
-      const current = AREA_BOXES.find(a => a.id === loaded);
-      if (current && holdsBox(point, current.box)) return loaded;
-    }
-  }
-  for (const candidate of AREA_BOXES) {
-    if (candidate.id === loaded || !holdsBox(point, candidate.box)) continue;
-    if (!readMid) return candidate.id;
-    const mid = await readMid(candidate.id);
-    if (mid === undefined) return candidate.id;
-    if (isMidBox(mid) && holdsBox(point, mid)) return candidate.id;
-  }
-  return null;
-}
-
 /** One scan, with no radius limit. Only public highways, paved roads and gravel
  * roads (kinds 1–3); tracks/driveways and rail trails never supply a start.
  * The centreline, rather than the person's lot, supplies both point and heading.
@@ -270,7 +246,7 @@ interface StartHereOptions {
   bounds: Bounds | null;
   boundsExtension?: Bounds | null;
   mid?: MidBox | null;
-  readMid?: (area: string) => Promise<MidBox | null | undefined>;
+  readAreaBoxes?: () => Promise<readonly { id: string; box: MidBox }[]>;
   multiplayer?: { readonly choice: MultiplayerChoice; readonly storedChoice: MultiplayerChoice | null; restoreChoice(choice: MultiplayerChoice): void } | null;
   place: (start: RoadStart) => boolean;
 }
@@ -323,14 +299,12 @@ export function startHere(options: StartHereOptions): void {
     const token = ++generation;
     button.disabled = true;
     say('Finding your location…');
+    const boxesReady = options.readAreaBoxes ? options.readAreaBoxes() : null;
     void requestPosition(navigator.geolocation).then(result => {
       if (token !== generation) return;
       if ('message' in result) { say(result.message); start.click(); return; }
       const { e, n } = result.point, [ve, vn] = options.village;
       const local = options.boundsExtension && insidePlayable(e - ve, vn - n, options.bounds, options.boundsExtension);
-      const loadedHolds = isMidBox(options.mid)
-        ? holdsBox(result.point, options.mid)
-        : pickArea(result.point, options.area) === options.area;
       const finish = (area: string | null) => {
         if (!area) { say(OUTSIDE); start.click(); return; }
         if (area === options.area) { begin(result.point); return; }
@@ -339,10 +313,16 @@ export function startHere(options: StartHereOptions): void {
         generation++;
         location.assign(startHereAddress(options.site, area, new URL(location.href), multiplayer));
       };
-      if (local || loadedHolds) { finish(options.area); return; }
-      if (!options.readMid) { finish(pickArea(result.point, options.area)); return; }
-      void pickServedArea(result.point, options.area, options.mid, options.readMid).then(area => {
-        if (token === generation) finish(area);
+      if (local) { finish(options.area); return; }
+      if (!boxesReady) {
+        const boxes = isMidBox(options.mid)
+          ? AREA_BOXES.map(a => a.id === options.area ? { id: a.id, box: options.mid! } : a)
+          : AREA_BOXES;
+        finish(pickArea(result.point, options.area, boxes));
+        return;
+      }
+      void boxesReady.then(boxes => {
+        if (token === generation) finish(pickArea(result.point, options.area, boxes));
       });
     });
   });

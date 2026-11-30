@@ -43,7 +43,7 @@ import { NovemberRoadDetails } from './november-road-details';
 import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
 import { Animals, CatTileUnread } from './animals';
-import { loadAreaManifest, readAreaMid, roadStart, utm20ToLatLon } from './area';
+import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
 import { areaScreen } from './area-screen';
 import { GARAGE, isDroneVehicle, readVehicle } from './garage';
 import { rideFeatures } from './ride-features';
@@ -251,16 +251,20 @@ if (ERA.title) page.setTitle(ERA.title, true);
 const base = `${import.meta.env.BASE_URL}${AREA.base}`;
 const localJust = SITE.brand === 'just' && location.hostname === 'localhost';
 const offlinePageKey = __PUBLIC_APP__ && !localJust ? bindOfflineVersion(AREA.id) : '';
-const sidewalkDataReady = ERA.modern && params.get('sidewalks') !== '0' ? loadSidewalkData(AREA.id, base, LOW) : Promise.resolve(null);
+let resolveSidewalkMid: ((mid: readonly number[] | undefined) => void) | undefined;
+const sidewalkMid = new Promise<readonly number[] | undefined>(r => { resolveSidewalkMid = r; });
+const sidewalkDataReady = ERA.modern && params.get('sidewalks') !== '0' ? loadSidewalkData(AREA.id, base, LOW, sidewalkMid) : Promise.resolve(null);
 const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridgeDecks(AREA.id, base, EXAG, SEA_LEVEL) : Promise.resolve(null);
 // The 1884 scene and the Canso canal have their own chunks. Only their era or area downloads them. They need no manifest,
 // so the download starts here, before the manifest read.
 const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene')])) : null;
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
+  resolveSidewalkMid?.(undefined);
   if (__PUBLIC_APP__ && error instanceof Error && error.name === 'GameUpdateRequired') return new Promise<never>(() => {});
   return areaScreen(error instanceof Error ? error.message : String(error));
 });
+resolveSidewalkMid?.(manifest.mid);
 if (__PUBLIC_APP__) offlinePlay(document.getElementById('settings'), document.getElementById('startOver'), offlinePageKey, AREA.id, SITE.brand === 'just', localJust);
 const getJson = async (name: string) => (await fetch(`${base}/${name}`)).json();
 await initStore(base);
@@ -2419,7 +2423,7 @@ const title = started ? null : createTitle(touchDevice, () => {
 if (__PUBLIC_APP__) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
-startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, mid: manifest.mid, readMid: readAreaMid, multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
+startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, mid: manifest.mid, readAreaBoxes: () => readServedAreaBoxes(AREA.id, manifest.mid), multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
 quarryFeature?.quarryCard();
 // Cemeteries stay drawn in the 3D scene and quiet for scoring, not in the Places list.
 const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)

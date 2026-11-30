@@ -198,8 +198,8 @@ function captureMain(text,vehicle,placeAtStart,multiplayer={choice:{on:false,roo
   // (compiled from TypeScript, with no fleet, as in an ordinary one-vehicle visit), not from a hand-written copy.
   const declaration=text.match(/^const startPlacement = [\s\S]*?^\}? ?: vehicle;$/m)?.[0];assert.ok(declaration,'main startPlacement declaration exists');
   const startPlacement=ts.transpileModule(declaration,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const run=new Function('startHere','placeAtStart','vehicle','multiplayer','readAreaMid',`const gameMode='explore',ERA={id:'today'},AREA={id:'mabou'},SITE={brand:'mail'},manifest={village:[624271,5103301],mid:[616076,5095140,632460,5111524]},roads={roads:[]},buildings=null,fleet=null,airportDrag=null,mountainHint=null;let waitingToDrive=false,camReady=true,mode='fly';${startPlacement}\n${call};return {state:()=>({waitingToDrive,camReady,mode}),setVehicle(next){vehicle=next;}};`);
-  const {state,setVehicle}=run(value=>options=value,placeAtStart,vehicle,multiplayer,async()=>undefined);return {options,state,setVehicle};
+  const run=new Function('startHere','placeAtStart','vehicle','multiplayer','readServedAreaBoxes',`const gameMode='explore',ERA={id:'today'},AREA={id:'mabou'},SITE={brand:'mail'},manifest={village:[624271,5103301],mid:[616076,5095140,632460,5111524]},roads={roads:[]},buildings=null,fleet=null,airportDrag=null,mountainHint=null;let waitingToDrive=false,camReady=true,mode='fly';${startPlacement}\n${call};return {state:()=>({waitingToDrive,camReady,mode}),setVehicle(next){vehicle=next;}};`);
+  const {state,setVehicle}=run(value=>options=value,placeAtStart,vehicle,multiplayer,async()=>[]);return {options,state,setVehicle};
 }
 function mainAdapter(text,m) {
   const bounds=[-50,-50,50,50],multiplayer={choice:{on:false,room:null}},calls=[];
@@ -465,22 +465,55 @@ async function viteBackReload(m,recorder=bfcacheRecorder) {
     assert.equal(reloads.length,1,'clean close does not reload');
   } finally {page.close();}
 }
+let areaModule;
+async function loadAreaMod() {
+  if (!areaModule) {
+    const bundle = await build({ entryPoints: [new URL('../web/src/area.ts', import.meta.url).pathname], bundle: true, platform: 'node', format: 'esm', write: false, define: { 'import.meta.env.DEV': 'false', 'import.meta.env.BASE_URL': '"/"' }, logLevel: 'silent' });
+    areaModule = import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+  }
+  return areaModule;
+}
 async function servedMidSelection(m) {
+  const { readServedAreaBoxes } = await loadAreaMod();
   const mabouMid = [616076, 5095140, 632460, 5111524];
   const ptBefore = [620172, 5045988, 632460, 5058276];
   const ptAfter = [620172, 5045988, 640652, 5060324];
   const wbMid = [628364, 5058276, 654988, 5078756];
   const overlapPt = { e: 636000, n: 5059500 }; // West Bay on BEFORE land; overlap on AFTER land
   const clevelandOnly = { e: 636000, n: 5055000 }; // Outside all packs on BEFORE land; Point Tupper on AFTER land
-  const beforeReader = async id => ({ mabou: mabouMid, pointtupper: ptBefore, westbay: wbMid }[id] ?? null);
-  const afterReader = async id => ({ mabou: mabouMid, pointtupper: ptAfter, westbay: wbMid }[id] ?? null);
-  assert.equal(await m.pickServedArea(overlapPt, 'mabou', mabouMid, beforeReader), 'westbay', 'BEFORE land routes (636000,5059500) to West Bay, not unexpanded Point Tupper');
-  assert.equal(await m.pickServedArea(clevelandOnly, 'mabou', mabouMid, beforeReader), null, 'BEFORE land rejects (636000,5055000) as outside available land');
-  assert.equal(await m.pickServedArea(overlapPt, 'pointtupper', ptBefore, beforeReader), 'westbay', 'loaded BEFORE Point Tupper hands (636000,5059500) to West Bay');
-  assert.equal(await m.pickServedArea(clevelandOnly, 'pointtupper', ptBefore, beforeReader), null, 'loaded BEFORE Point Tupper rejects (636000,5055000)');
-  assert.equal(await m.pickServedArea(overlapPt, 'mabou', mabouMid, afterReader), 'pointtupper', 'AFTER land selects expanded Point Tupper for (636000,5059500) from Mabou');
-  assert.equal(await m.pickServedArea(overlapPt, 'westbay', wbMid, afterReader), 'westbay', 'AFTER land keeps loaded West Bay in overlap');
-  assert.equal(await m.pickServedArea(clevelandOnly, 'mabou', mabouMid, afterReader), 'pointtupper', 'AFTER land selects Point Tupper for Cleveland point (636000,5055000)');
+  const origFetch = globalThis.fetch;
+  try {
+    const withManifests = async (table, loaded = 'mabou', loadedMid = mabouMid) => {
+      globalThis.fetch = async url => {
+        const key = String(url).replace(/^\/(?:areas\/)?/, '').replace(/\/manifest\.json$/, '');
+        const id = key === 'terrain' ? 'mabou' : key;
+        const entry = table[id];
+        if (entry === 'throw') throw new Error('network error');
+        if (!entry) return new Response('missing', { status: 404 });
+        return new Response(JSON.stringify({ mid: entry }), { status: 200 });
+      };
+      return readServedAreaBoxes(loaded, loadedMid);
+    };
+    const beforeBoxes = await withManifests({ pointtupper: ptBefore, westbay: wbMid });
+    assert.equal(m.pickArea(overlapPt, 'mabou', beforeBoxes), 'westbay', 'BEFORE land routes (636000,5059500) to West Bay, not unexpanded Point Tupper');
+    assert.equal(m.pickArea(clevelandOnly, 'mabou', beforeBoxes), null, 'BEFORE land rejects (636000,5055000) as outside available land');
+    const beforeFromPt = await withManifests({ mabou: mabouMid, westbay: wbMid }, 'pointtupper', ptBefore);
+    assert.equal(m.pickArea(overlapPt, 'pointtupper', beforeFromPt), 'westbay', 'loaded BEFORE Point Tupper hands (636000,5059500) to West Bay');
+    assert.equal(m.pickArea(clevelandOnly, 'pointtupper', beforeFromPt), null, 'loaded BEFORE Point Tupper rejects (636000,5055000)');
+    // Failed Point Tupper fetch with available West Bay manifest must omit Point Tupper (reject unverified candidate).
+    for (const failMode of ['throw', null]) {
+      const failedPtBoxes = await withManifests({ pointtupper: failMode, westbay: wbMid });
+      assert.equal(failedPtBoxes.some(b => b.id === 'pointtupper'), false, 'failed Point Tupper fetch must not remain a candidate');
+      assert.equal(m.pickArea(overlapPt, 'mabou', failedPtBoxes), 'westbay', 'failed Point Tupper fetch routes (636000,5059500) to verified West Bay');
+      assert.equal(m.pickArea(clevelandOnly, 'mabou', failedPtBoxes), null, 'failed Point Tupper fetch rejects (636000,5055000) as outside verified land');
+    }
+    const afterBoxes = await withManifests({ pointtupper: ptAfter, westbay: wbMid });
+    assert.equal(m.pickArea(overlapPt, 'mabou', afterBoxes), 'pointtupper', 'AFTER land selects expanded Point Tupper for (636000,5059500) from Mabou');
+    assert.equal(m.pickArea(overlapPt, 'westbay', afterBoxes), 'westbay', 'AFTER land keeps loaded West Bay in overlap');
+    assert.equal(m.pickArea(clevelandOnly, 'mabou', afterBoxes), 'pointtupper', 'AFTER land selects Point Tupper for Cleveland point (636000,5055000)');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
   const store = storage();
   for (const pt of [overlapPt, clevelandOnly]) {
     m.carryPoint(store, pt, 'pointtupper', 100);

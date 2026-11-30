@@ -8,7 +8,7 @@ export function clevelandState(root, baked = resolve(root, 'data/baked')) {
   const key = `${resolve(root)}\0${resolve(baked)}`;
   if (stateCache.has(key)) return stateCache.get(key);
   const patchPy = resolve(root, 'tools/cleveland-delta/patch.py');
-  if (!existsSync(patchPy) || !existsSync(resolve(baked, 'areas/pointtupper/manifest.json'))) {
+  if (!existsSync(patchPy) || !existsSync(baked)) {
     stateCache.set(key, 'before');
     return 'before';
   }
@@ -18,7 +18,7 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location('cleveland_patch', sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-print('after' if mod.installed_receipt(Path(sys.argv[2])) is not None else 'before')
+print('after' if mod.installed_receipt(Path(sys.argv[2]), require_pack=True) is not None else 'before')
 `;
   const state = execFileSync('python3', ['-c', code, patchPy, resolve(baked)], {
     cwd: root,

@@ -3,7 +3,7 @@ import {existsSync,readFileSync,readdirSync,writeFileSync,mkdirSync,mkdtempSync,
 import {resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {gzipSync} from 'node:zlib';
-import {areas,areaBase,sha} from './sidewalks-low-bake.mjs';
+import {areas,areaBase,sha,unpack,selectLow} from './sidewalks-low-bake.mjs';
 const root=resolve(import.meta.dirname,'..'),out=mkdtempSync(resolve(root,'data/work/checks/checks-sidewalk-size-')),baseRef=process.env.SIDEWALK_SIZE_BASE_REF??'origin/main';
 const limit=32768,gz=b=>gzipSync(b,{level:9}).length,run=(cmd,args,options={})=>execFileSync(cmd,args,{cwd:root,stdio:'pipe',maxBuffer:32*1024*1024,...options});
 // The published script is app.js and its chunks (web/area-chunks-build.ts); an older build has app.js alone. Count all of it.
@@ -17,6 +17,12 @@ try{
  }
  const main=scripts(out+'/main'),head=scripts(out+'/head'),payloads=[];
  for(const area of areas)for(const quality of ['desktop','low'])payloads.push(JSON.parse(readFileSync(resolve(process.env.SIDEWALK_ASSET_WORK_ROOT,`data/baked/${areaBase(area)}/sidewalks-${quality}.json`))).payload);
+ // Check both before and after Point Tupper payloads so neither revision can ever be inlined into app.js.
+ for(const extra of ['web/src/sidewalks-packed-pointtupper.json','tools/cleveland-delta/sidewalks/packed-pointtupper.json']){
+  const full=resolve(root,extra);if(!existsSync(full))continue;
+  const raw=readFileSync(full);payloads.push(JSON.parse(raw).payload);
+  payloads.push(gzipSync(Buffer.from(JSON.stringify(selectLow(unpack(raw)))),{level:9}).toString('base64'));
+ }
  function check(a,b){for(const p of payloads)assert.ok(!b.includes(p),'no inlined sidewalk payload');assert.ok(gz(b)-gz(a)<=limit,'SITE script (app.js and chunks) gzip delta exceeds fixed 32768B');}
  check(main,head);assert.throws(()=>check(main,Buffer.concat([head,Buffer.from(JSON.stringify(payloads[0]))])),/inlined/);
  let seed=9843;const bytes=Buffer.alloc(65536);for(let i=0;i<bytes.length;i++){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;bytes[i]=seed&255;}
