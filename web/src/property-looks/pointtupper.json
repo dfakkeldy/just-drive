@@ -163,6 +163,36 @@
       "roads": [
         "Rose Street"
       ]
+    },
+    "bourinot-drive": {
+      "label": "Bourinot Drive",
+      "roads": [
+        "Bourinot Drive"
+      ]
+    },
+    "church-street": {
+      "label": "Church Street",
+      "roads": [
+        "Church Street"
+      ]
+    },
+    "hilltop-drive": {
+      "label": "Hilltop Drive",
+      "roads": [
+        "Hilltop Drive"
+      ]
+    },
+    "macinnis-road": {
+      "label": "MacInnis Road",
+      "roads": [
+        "MacInnis Road"
+      ]
+    },
+    "white-birch-drive": {
+      "label": "White Birch Drive",
+      "roads": [
+        "White Birch Drive"
+      ]
     }
   },
   "overrides": {
@@ -2781,6 +2811,168 @@
       "roof": "#6e7276",
       "trim": "#f4f3ee",
       "door": "#a6a6a1"
+    },
+    "559": {
+      "group": "bourinot-drive",
+      "road": "Bourinot Drive",
+      "at": [
+        629131.49,
+        5052449.9
+      ],
+      "wall": "#dcdbd0",
+      "roof": "#3f4347",
+      "trim": "#f0efe8",
+      "door": "#a6a6a1"
+    },
+    "1880": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        624760.27,
+        5055870.36
+      ],
+      "wall": "#4c4846",
+      "roof": "#3e4145",
+      "trim": "#f0efe8"
+    },
+    "3000": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626437.61,
+        5054651.14
+      ],
+      "wall": "#bdb7ac",
+      "roof": "#6e6964",
+      "trim": "#eceae2"
+    },
+    "180": {
+      "group": "macinnis-road",
+      "road": "MacInnis Road",
+      "at": [
+        629827.8,
+        5052538.8
+      ],
+      "wall": "#dad8cc",
+      "roof": "#484b4e",
+      "trim": "#f0efe8",
+      "entrance": "none",
+      "dormer": false
+    },
+    "719": {
+      "group": "white-birch-drive",
+      "road": "White Birch Drive",
+      "at": [
+        627607.2,
+        5052604.3
+      ],
+      "wall": "#8f322c",
+      "roof": "#3e4044",
+      "trim": "#44474a"
+    },
+    "1592": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626359.37,
+        5054742.55
+      ],
+      "wall": "#4a5d6c",
+      "roof": "#484c50",
+      "trim": "#f0efe8",
+      "dormer": false
+    },
+    "1589": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626377.09,
+        5054700.71
+      ],
+      "wall": "#eeede8",
+      "roof": "#4e5256",
+      "trim": "#f4f3ee",
+      "door": "#6f7371"
+    },
+    "1588": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626424.9,
+        5054632.79
+      ],
+      "wall": "#8a827a",
+      "roof": "#585652",
+      "trim": "#eceae2"
+    },
+    "1421": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        627964.23,
+        5053077.17
+      ],
+      "wall": "#b2c2cc",
+      "roof": "#72787e",
+      "trim": "#f2f1ec"
+    },
+    "27": {
+      "group": "old-victoria-road",
+      "road": "Old Victoria Road",
+      "at": [
+        624463.81,
+        5056073.53
+      ],
+      "wall": "#f0efe8",
+      "roof": "#5c6066",
+      "trim": "#f4f3ee",
+      "door": "#6f7371"
+    },
+    "1304": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627709.86,
+        5053003.01
+      ],
+      "wall": "#8e4a44",
+      "roof": "#6c7074",
+      "trim": "#f2f1ec"
+    },
+    "52": {
+      "group": "railroad",
+      "road": "Railroad",
+      "at": [
+        627578.81,
+        5052465.33
+      ],
+      "wall": "#6c6862",
+      "roof": "#46494c",
+      "trim": "#e6dfb8",
+      "door": "#ecebe4"
+    },
+    "2165": {
+      "group": "railroad",
+      "road": "Railroad",
+      "at": [
+        628743.86,
+        5050373.41
+      ],
+      "wall": "#aba698",
+      "roof": "#62666a",
+      "trim": "#ecebe4"
+    },
+    "2337": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628295.01,
+        5052011.87
+      ],
+      "wall": "#eaeae4",
+      "roof": "#4a4d50",
+      "trim": "#f2f1ec",
+      "door": "#e8e8e4"
     }
   }
 }
