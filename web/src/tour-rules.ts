@@ -1,0 +1,484 @@
+/**
+ * Pure rules for Self-Driving Tour Mode (?tour=lights): road graph, loop detection, house/lights scoring,
+ * calm legal speed and braking profiles, lane steering, stuck detection and camera choreography.
+ * No DOM and no three.js, so Node checks and mutation suites can exercise every rule directly.
+ */
+import { followSpeed } from './boss-rules';
+import { insidePlayable, type Bounds } from './playable-bounds';
+
+const ONE_WAY = /\b(NB|SB|EB|WB)\b|Ramp|Rotary/;
+
+export type TourKind = 'lights' | 'scenic';
+export interface TourConfig {
+  readonly kind: TourKind;
+  readonly preferChristmas: boolean;
+  readonly preferHouses: boolean;
+  readonly pinnedView: 'chase' | 'seat' | null;
+}
+
+export function readTour(params: URLSearchParams): TourConfig | null {
+  const raw = params.get('tour');
+  if (raw === null) return null;
+  const v = raw.trim().toLowerCase();
+  if (!v || v === '0' || v === 'off' || v === 'false') return null;
+  const vw = params.get('view');
+  const lights = v === 'lights' || v === 'christmas' || v === 'xmas';
+  return { kind: lights ? 'lights' : 'scenic', preferChristmas: lights, preferHouses: true, pinnedView: vw === 'seat' || vw === 'chase' ? vw : null };
+}
+
+export interface TourRoad {
+  readonly id: number; readonly name: string | null; readonly kind: number; readonly halfWidth: number;
+  readonly bridge?: boolean; readonly washboard?: boolean; readonly pts: readonly (readonly [number, number])[];
+}
+export interface TourBuilding { readonly id: number; readonly x: number; readonly z: number; readonly kind: 'house' | 'barn' | 'shed' | 'large'; }
+export interface TourGraphOptions {
+  readonly minHalfWidth?: number; readonly boundsMargin?: number; readonly isNight?: boolean;
+  readonly decoratedIds?: ReadonlySet<number>; readonly preferLights?: boolean;
+}
+export interface TourNode { readonly id: number; readonly x: number; readonly z: number; readonly outEdges: number[]; }
+export interface TourEdge {
+  readonly id: number; twin: number; readonly from: number; readonly to: number;
+  readonly roadId: number; readonly roadName: string | null; readonly kind: number; readonly halfWidth: number;
+  readonly bridge: boolean; readonly washboard: boolean; readonly pts: readonly (readonly [number, number])[];
+  readonly cum: readonly number[]; readonly length: number; readonly startHeading: number; readonly endHeading: number;
+  readonly houseCount: number; readonly decoratedCount: number;
+  readonly houseSide: -1 | 0 | 1; readonly scenicScore: number; inCycle: boolean;
+}
+export interface TourGraph { readonly nodes: readonly TourNode[]; readonly edges: readonly TourEdge[]; readonly hasLoops: boolean; }
+export interface Pose2D { x: number; z: number; heading: number; }
+export interface EdgeProjection { s: number; dist: number; side: number; heading: number; x: number; z: number; }
+
+export const BOUNDS_MARGIN = 22, JOIN_DIST = 14, NODE_CLUSTER = 10, SPLIT_MERGE = 16, MIN_EDGE_LEN = 12, FORWARD_TURN_COS = -0.35, BUILDING_REACH = 48;
+
+export const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v: number, lo: number, hi: number): number => v < lo ? lo : v > hi ? hi : v;
+const hdg = (ax: number, az: number, bx: number, bz: number): number => Math.atan2(bx - ax, -(bz - az));
+const cumLen = (pts: readonly (readonly [number, number])[]): number[] => {
+  const c = [0];
+  for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return c;
+};
+const ptAt = (pts: readonly (readonly [number, number])[], cum: readonly number[], s: number): [number, number, number] => {
+  const c = clamp(s, 0, cum[cum.length - 1]);
+  let lo = 0, hi = pts.length - 2;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid + 1] < c) lo = mid + 1; else hi = mid; }
+  const a = pts[lo], b = pts[lo + 1], len = cum[lo + 1] - cum[lo], t = len > 1e-6 ? clamp((c - cum[lo]) / len, 0, 1) : 0;
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, hdg(a[0], a[1], b[0], b[1])];
+};
+function projectPts(pts: readonly (readonly [number, number])[], cum: readonly number[], x: number, z: number, out: EdgeProjection): EdgeProjection {
+  let bd = Infinity, bs = 0, bx = pts[0][0], bz = pts[0][1], bh = hdg(pts[0][0], pts[0][1], pts[1][0], pts[1][1]);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [cx, cz] = pts[i + 1], dx = cx - ax, dz = cz - az, l2 = dx * dx + dz * dz || 1;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+    if (d < bd) { bd = d; bs = cum[i] + (cum[i + 1] - cum[i]) * t; bx = px; bz = pz; bh = hdg(ax, az, cx, cz); }
+  }
+  out.s = bs; out.dist = bd; out.heading = bh; out.x = bx; out.z = bz;
+  out.side = (x - bx) * Math.cos(bh) + (z - bz) * Math.sin(bh);
+  return out;
+}
+const bbox = (pts: readonly (readonly [number, number])[]): [number, number, number, number] => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return [x0, x1, z0, z1];
+};
+
+export function buildTourGraph(
+  roads: readonly TourRoad[], buildings: readonly TourBuilding[] = [],
+  bounds: Bounds | null = null, boundsExtension: Bounds | null = null, options: TourGraphOptions = {},
+): TourGraph {
+  const minW = options.minHalfWidth ?? 2.2, margin = options.boundsMargin ?? BOUNDS_MARGIN;
+  const isNight = options.isNight ?? false, preferLights = options.preferLights ?? true, decIds = options.decoratedIds;
+  const pieces: { road: TourRoad; pts: [number, number][]; cum: number[]; len: number; box: [number, number, number, number]; splits: number[] }[] = [];
+  const pushRun = (road: TourRoad, pts: [number, number][]) => {
+    if (pts.length < 2) return;
+    const cum = cumLen(pts), len = cum[cum.length - 1];
+    if (len >= MIN_EDGE_LEN) pieces.push({ road, pts, cum, len, box: bbox(pts), splits: [0, len] });
+  };
+  for (const r of roads) {
+    if (r.kind < 1 || r.kind > 3 || r.halfWidth < minW || r.pts.length < 2 || ONE_WAY.test(r.name ?? '')) continue;
+    if (!bounds) { pushRun(r, r.pts.map(([x, z]) => [x, z])); continue; }
+    let cur: [number, number][] = [];
+    for (const [x, z] of r.pts) {
+      if (insidePlayable(x, z, bounds, boundsExtension, margin)) cur.push([x, z]);
+      else { pushRun(r, cur); cur = []; }
+    }
+    pushRun(r, cur);
+  }
+  const tmpP: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
+  for (let pi = 0; pi < pieces.length; pi++) for (const [ex, ez] of [pieces[pi].pts[0], pieces[pi].pts[pieces[pi].pts.length - 1]]) {
+    for (let opi = 0; opi < pieces.length; opi++) {
+      if (opi === pi) continue;
+      const o = pieces[opi], [x0, x1, z0, z1] = o.box;
+      if (ex < x0 - JOIN_DIST || ex > x1 + JOIN_DIST || ez < z0 - JOIN_DIST || ez > z1 + JOIN_DIST) continue;
+      if (projectPts(o.pts, o.cum, ex, ez, tmpP).dist <= JOIN_DIST && tmpP.s > SPLIT_MERGE && tmpP.s < o.len - SPLIT_MERGE) o.splits.push(tmpP.s);
+    }
+  }
+
+  const nodes: TourNode[] = [];
+  const nodeOf = (x: number, z: number): number => {
+    let best = -1, bestD = NODE_CLUSTER;
+    for (const n of nodes) { const d = Math.hypot(n.x - x, n.z - z); if (d < bestD) { bestD = d; best = n.id; } }
+    if (best >= 0) return best;
+    const id = nodes.length;
+    nodes.push({ id, x, z, outEdges: [] });
+    return id;
+  };
+
+  const scoreArc = (pts: readonly (readonly [number, number])[], cum: readonly number[], len: number) => {
+    const [x0, x1, z0, z1] = bbox(pts);
+    let houses = 0, buildingsNear = 0, decorated = 0, bal = 0;
+    for (const b of buildings) {
+      if (b.x < x0 - BUILDING_REACH || b.x > x1 + BUILDING_REACH || b.z < z0 - BUILDING_REACH || b.z > z1 + BUILDING_REACH) continue;
+      if (projectPts(pts, cum, b.x, b.z, tmpP).dist > BUILDING_REACH) continue;
+      buildingsNear++;
+      const isDeco = !!decIds?.has(b.id), isH = b.kind === 'house';
+      if (isH) houses++; if (isDeco) decorated++;
+      bal += (tmpP.side >= 0 ? 1 : -1) * (isDeco ? (isNight ? 8 : 3) : isH ? 2 : 0.5);
+    }
+    const decoWeight = preferLights ? (isNight ? 14 : 6) : 3;
+    const raw = houses * 2.5 + (buildingsNear - houses) * 0.6 + decorated * decoWeight;
+    return { houses, decorated, scenicScore: raw + (raw / Math.max(len / 100, 0.5)) * 2, houseSide: (bal > 1.5 ? 1 : bal < -1.5 ? -1 : 0) as -1 | 0 | 1 };
+  };
+
+  const edges: TourEdge[] = [];
+  for (const p of pieces) {
+    p.splits.sort((a, b) => a - b);
+    const cuts = [p.splits[0]];
+    for (let i = 1; i < p.splits.length; i++) {
+      if (p.splits[i] - cuts[cuts.length - 1] >= SPLIT_MERGE) cuts.push(p.splits[i]);
+      else if (i === p.splits.length - 1) cuts[cuts.length - 1] = p.splits[i];
+    }
+    for (let ci = 0; ci < cuts.length - 1; ci++) {
+      const s0 = cuts[ci], s1 = cuts[ci + 1], a = ptAt(p.pts, p.cum, s0), b = ptAt(p.pts, p.cum, s1);
+      const fPts: [number, number][] = [[a[0], a[1]]];
+      for (let i = 1; i < p.pts.length - 1; i++) if (p.cum[i] > s0 + 0.5 && p.cum[i] < s1 - 0.5) fPts.push([p.pts[i][0], p.pts[i][1]]);
+      const last = fPts[fPts.length - 1];
+      if (Math.hypot(b[0] - last[0], b[1] - last[1]) > 0.25) fPts.push([b[0], b[1]]);
+      if (fPts.length < 2) continue;
+      const fCum = cumLen(fPts), len = fCum[fCum.length - 1];
+      if (len < MIN_EDGE_LEN) continue;
+      const u = nodeOf(fPts[0][0], fPts[0][1]), v = nodeOf(fPts[fPts.length - 1][0], fPts[fPts.length - 1][1]);
+      if (u === v && len < 60) continue;
+      const rPts = [...fPts].reverse(), rCum = cumLen(rPts), info = scoreArc(fPts, fCum, len);
+      const id0 = edges.length, id1 = id0 + 1;
+      const mk = (id: number, twin: number, from: number, to: number, pts: [number, number][], cum: number[], hs: -1 | 0 | 1): TourEdge => ({
+        id, twin, from, to, roadId: p.road.id, roadName: p.road.name, kind: p.road.kind, halfWidth: p.road.halfWidth,
+        bridge: !!p.road.bridge, washboard: !!p.road.washboard, pts, cum, length: len,
+        startHeading: hdg(pts[0][0], pts[0][1], pts[1][0], pts[1][1]),
+        endHeading: hdg(pts[pts.length - 2][0], pts[pts.length - 2][1], pts[pts.length - 1][0], pts[pts.length - 1][1]),
+        houseCount: info.houses, decoratedCount: info.decorated,
+        houseSide: hs, scenicScore: info.scenicScore, inCycle: false,
+      });
+      edges.push(mk(id0, id1, u, v, fPts, fCum, info.houseSide), mk(id1, id0, v, u, rPts, rCum, (info.houseSide ? -info.houseSide : 0) as -1 | 0 | 1));
+      nodes[u].outEdges.push(id0); nodes[v].outEdges.push(id1);
+    }
+  }
+
+  const alive = new Uint8Array(edges.length).fill(1);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let i = 0; i < edges.length; i++) {
+      if (!alive[i]) continue;
+      const e = edges[i];
+      if (!nodes[e.to].outEdges.some(nid => alive[nid] && nid !== e.twin && nid !== i && Math.cos(wrapAngle(edges[nid].startHeading - e.endHeading)) >= FORWARD_TURN_COS)) {
+        alive[i] = 0; changed = true;
+      }
+    }
+  }
+  let hasLoops = false;
+  for (let i = 0; i < edges.length; i++) if ((edges[i].inCycle = alive[i] === 1)) hasLoops = true;
+  return { nodes, edges, hasLoops };
+}
+
+export function sampleEdge(edge: TourEdge, s: number, laneOffset: number, out: Pose2D): Pose2D {
+  const [x, z, h] = ptAt(edge.pts, edge.cum, s);
+  out.x = x + Math.cos(h) * laneOffset; out.z = z + Math.sin(h) * laneOffset; out.heading = h;
+  return out;
+}
+
+export const projectOnEdge = (edge: TourEdge, x: number, z: number, out: EdgeProjection): EdgeProjection =>
+  projectPts(edge.pts, edge.cum, x, z, out);
+
+export const tourLaneOffset = (roadHalfWidth: number, carHalfWidth: number): number =>
+  Math.min(Math.max(roadHalfWidth * 0.48, carHalfWidth + 0.12), Math.max(0.35, roadHalfWidth - carHalfWidth - 0.15));
+
+export function tourEdgeCruise(edge: TourEdge, isNight: boolean, preferLights: boolean): number {
+  let speed = edge.washboard ? 6.2 : edge.kind === 1 ? 14.5 : edge.kind === 2 ? 11.5 : 8.8;
+  const density = edge.houseCount / Math.max(edge.length / 100, 0.6);
+  if (density >= 3) speed = Math.min(speed, 8.2);
+  else if (density >= 1.2 || edge.houseCount >= 3) speed = Math.min(speed, 9.6);
+  if (preferLights && isNight && edge.decoratedCount > 0) speed = Math.max(6.8, Math.min(speed, 8));
+  return speed;
+}
+
+export interface TourVehicleState {
+  readonly x: number; readonly z: number; readonly heading: number; readonly speed: number;
+  readonly wheelbase: number; readonly halfWidth: number; readonly maxSteer: number;
+  readonly gripLock: number; readonly cornering: number; readonly surfaceName: string;
+}
+export interface TourDriveCommand { throttle: number; steer: number; handbrake: boolean; targetSpeed: number; turnaroundReady: boolean; }
+
+export class TourPlanner {
+  currentEdge = -1;
+  nextEdge = -1;
+  along = 0;
+  readonly familiarity: Float32Array;
+  private readonly pr: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
+  private readonly pr2: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
+  private readonly pA: Pose2D = { x: 0, z: 0, heading: 0 };
+  private readonly pB: Pose2D = { x: 0, z: 0, heading: 0 };
+  private readonly tgt: Pose2D = { x: 0, z: 0, heading: 0 };
+
+  constructor(readonly graph: TourGraph, private readonly night = false, private readonly lights = true) {
+    this.familiarity = new Float32Array(graph.edges.length);
+  }
+
+  private jump(id: number, s: number, carW: number): Pose2D {
+    this.setEdge(id, s);
+    const e = this.graph.edges[id];
+    return sampleEdge(e, s, tourLaneOffset(e.halfWidth, carW), { x: 0, z: 0, heading: 0 });
+  }
+
+  private bestLoopEdge(minLen: number, skip: number, nearX?: number, nearZ?: number): number {
+    const es = this.graph.edges;
+    let best = -1, score = -Infinity;
+    for (let i = 0; i < es.length; i++) {
+      if (i === skip) continue;
+      const e = es[i];
+      if ((this.graph.hasLoops && !e.inCycle) || e.length < minLen || e.bridge) continue;
+      const f = this.familiarity[i];
+      let s = e.scenicScore / (1 + f * 2.5) - f * 12 + (e.kind <= 2 ? 3 : 0) - (e.washboard ? 8 : 0);
+      if (nearX !== undefined && nearZ !== undefined) { const m = e.pts[e.pts.length >> 1]; s -= Math.hypot(m[0] - nearX, m[1] - nearZ) * 0.015; }
+      if (s > score) { score = s; best = i; }
+    }
+    return best;
+  }
+
+  pickStart(nearX?: number, nearZ?: number, carW = 0.9): Pose2D | null {
+    const es = this.graph.edges;
+    if (!es.length) return null;
+    let best = this.bestLoopEdge(40, -1, nearX, nearZ);
+    if (best < 0) best = Math.max(0, es.findIndex(e => (!this.graph.hasLoops || e.inCycle) && !e.bridge));
+    return this.jump(best, Math.min(20, es[best].length * 0.25), carW);
+  }
+
+  attach(x: number, z: number, heading: number): boolean {
+    let best = -1, cost = Infinity, s = 0;
+    for (let i = 0; i < this.graph.edges.length; i++) {
+      const e = this.graph.edges[i], p = projectOnEdge(e, x, z, this.pr);
+      if (p.dist > 55) continue;
+      const c = p.dist + (1 - Math.cos(wrapAngle(p.heading - heading))) * 18 + (this.graph.hasLoops && !e.inCycle ? 30 : 0);
+      if (c < cost) { cost = c; best = i; s = p.s; }
+    }
+    if (best < 0) return false;
+    this.setEdge(best, s);
+    return true;
+  }
+
+  setEdge(edgeId: number, along = 0): void {
+    this.currentEdge = edgeId; this.along = along;
+    for (let i = 0; i < this.familiarity.length; i++) this.familiarity[i] *= 0.94;
+    if (edgeId >= 0 && edgeId < this.familiarity.length) {
+      this.familiarity[edgeId] = Math.min(20, this.familiarity[edgeId] + 1);
+      const t = this.graph.edges[edgeId].twin;
+      this.familiarity[t] = Math.min(20, this.familiarity[t] + 0.5);
+    }
+    this.nextEdge = edgeId >= 0 ? this.chooseNextEdge(edgeId) : -1;
+  }
+
+  chooseNextEdge(edgeId: number, avoidEdgeId = -1): number {
+    const edge = this.graph.edges[edgeId], node = this.graph.nodes[edge.to];
+    let bestId = -1, bestScore = -Infinity;
+    for (const candId of node.outEdges) {
+      if (candId === edge.twin || candId === edgeId || candId === avoidEdgeId) continue;
+      const cand = this.graph.edges[candId];
+      const turnCos = Math.cos(wrapAngle(cand.startHeading - edge.endHeading));
+      if (turnCos < FORWARD_TURN_COS) continue;
+      if (this.graph.hasLoops && !cand.inCycle) continue;
+      const fam = this.familiarity[candId];
+      const freshScenic = cand.scenicScore / (1 + fam * 2.5);
+      const repeatPenalty = fam * 12;
+      const score = freshScenic + (cand.kind <= 2 ? 2.5 : 0) + turnCos * 2 - repeatPenalty - (cand.washboard ? 6 : 0);
+      if (score > bestScore) { bestScore = score; bestId = candId; }
+    }
+    return bestId < 0 && avoidEdgeId >= 0 ? this.chooseNextEdge(edgeId, -1) : bestId;
+  }
+
+  recoveryPose(carW: number, escalate: boolean): Pose2D | null {
+    const es = this.graph.edges;
+    if (!es.length) return null;
+    if (escalate || this.currentEdge < 0) {
+      let best = this.bestLoopEdge(25, this.currentEdge);
+      if (best < 0) best = this.currentEdge >= 0 ? es[this.currentEdge].twin : 0;
+      return this.jump(best, Math.min(18, es[best].length * 0.25), carW);
+    }
+    const cur = es[this.currentEdge], s = this.along + 18;
+    if (s < cur.length - 12 && !cur.bridge) { this.along = s; return sampleEdge(cur, s, tourLaneOffset(cur.halfWidth, carW), { x: 0, z: 0, heading: 0 }); }
+    const n = this.nextEdge >= 0 ? this.nextEdge : cur.twin;
+    return this.jump(n, Math.min(14, es[n].length * 0.25), carW);
+  }
+
+  turnaroundPose(carW: number): Pose2D | null {
+    if (this.currentEdge < 0) return null;
+    const cur = this.graph.edges[this.currentEdge], twin = this.graph.edges[cur.twin];
+    return this.jump(cur.twin, clamp(cur.length - this.along, Math.min(12, twin.length * 0.2), Math.max(0, twin.length - 12)), carW);
+  }
+
+  private sampleChain(s: number, carW: number, out: Pose2D): Pose2D {
+    const cur = this.graph.edges[this.currentEdge];
+    if (s <= cur.length || this.nextEdge < 0) return sampleEdge(cur, s, tourLaneOffset(cur.halfWidth, carW), out);
+    const n = this.graph.edges[this.nextEdge];
+    return sampleEdge(n, s - cur.length, tourLaneOffset(n.halfWidth, carW), out);
+  }
+
+  currentProjection(x: number, z: number): EdgeProjection | null {
+    return this.currentEdge < 0 ? null : projectOnEdge(this.graph.edges[this.currentEdge], x, z, this.pr);
+  }
+
+  stepControl(v: TourVehicleState, signalStopDist: number, out: TourDriveCommand): TourDriveCommand {
+    out.throttle = out.steer = out.targetSpeed = 0; out.handbrake = out.turnaroundReady = false;
+    if (this.currentEdge < 0) return out;
+    let cur = this.graph.edges[this.currentEdge], p = projectOnEdge(cur, v.x, v.z, this.pr);
+    this.along = p.s;
+    if (this.nextEdge >= 0 && cur.length - p.s < 8) {
+      const n = this.graph.edges[this.nextEdge], np = projectOnEdge(n, v.x, v.z, this.pr2);
+      if (cur.length - p.s < 3.5 || (np.dist + 1.2 < p.dist && np.s < n.length * 0.5)) {
+        this.setEdge(this.nextEdge, np.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
+      }
+    }
+    const remain = Math.max(0, cur.length - p.s), next = this.nextEdge >= 0 ? this.graph.edges[this.nextEdge] : null;
+    let target = tourEdgeCruise(cur, this.night, this.lights);
+    const maxLook = Math.min(70, next ? remain + next.length : remain);
+    for (let d = 10; d <= maxLook; d += 12) {
+      const a = this.sampleChain(p.s + d - 6, v.halfWidth, this.pA), b = this.sampleChain(p.s + d + 6, v.halfWidth, this.pB);
+      const turn = Math.abs(wrapAngle(b.heading - a.heading));
+      if (turn > 0.04) {
+        const cornerSpeed = Math.sqrt(2 / (turn / 12));
+        const approach = Math.sqrt(cornerSpeed * cornerSpeed + 2 * 1.6 * Math.max(0, d - 8));
+        if (approach < target) target = approach;
+      }
+    }
+    if (next) {
+      const jt = Math.abs(wrapAngle(next.startHeading - cur.endHeading));
+      if (jt > 0.35) {
+        const ts = clamp(9.2 - jt * 2.8, 4.6, 9.2);
+        target = Math.min(target, Math.sqrt(ts * ts + 2 * 1.6 * Math.max(0, remain - 6)));
+      }
+    } else {
+      target = Math.min(target, Math.sqrt(2 * 1.4 * Math.max(0, remain - 18)));
+      if (remain <= 26 && Math.abs(v.speed) < 0.7) { out.turnaroundReady = true; out.handbrake = true; return out; }
+    }
+    if (Number.isFinite(signalStopDist) && signalStopDist < 50) {
+      const gap = Math.max(0, signalStopDist - 3.5);
+      target = Math.min(target, followSpeed(gap, 0, target));
+      if (gap < 2.2) { out.throttle = v.speed > 0.15 ? -0.8 : 0; out.handbrake = true; return out; }
+    }
+    const goal = this.sampleChain(p.s + clamp(7 + Math.max(0, v.speed) * 0.65, 7, 17), v.halfWidth, this.tgt);
+    const dist = Math.max(1.5, Math.hypot(goal.x - v.x, goal.z - v.z));
+    const err = wrapAngle(hdg(v.x, v.z, goal.x, goal.z) - v.heading);
+    const mu = v.surfaceName === 'washboard' ? 0.6 : v.surfaceName === 'gravel' ? 0.72 : 1;
+    const lock = Math.min(v.maxSteer, Math.atan((v.wheelbase * v.gripLock * v.cornering * mu * 9.81) / Math.max(v.speed * v.speed, 4)));
+    target *= 1 - 0.45 * Math.min(1, Math.abs(err) * 1.4);
+    out.targetSpeed = target;
+    out.steer = clamp(Math.atan2(2 * v.wheelbase * Math.sin(err), dist) / Math.max(lock, 0.08), -1, 1);
+    out.throttle = clamp((target - v.speed) * 0.45, -0.85, 0.68);
+    if (target < 0.3 && Math.abs(v.speed) < 0.4) { out.throttle = 0; out.handbrake = true; }
+    return out;
+  }
+}
+
+export type StuckReason = 'no-progress' | 'off-road' | 'wrong-way' | 'airborne' | 'edge-wall' | 'oscillating';
+export const STUCK_PROGRESS_TIME = 8, STUCK_PROGRESS_MIN = 3, STUCK_OFFROAD_TIME = 2.5, STUCK_OFFROAD_MARGIN = 4.5;
+export const STUCK_WRONGWAY_TIME = 3.5, STUCK_WRONGWAY_COS = -0.35, STUCK_AIRBORNE_TIME = 2.5, STUCK_EDGE_TIME = 2;
+export const STUCK_TRAP_TIME = 18, STUCK_TRAP_MIN = 14, MAX_SIGNAL_WAIT = 45, RECOVERY_ESCALATE_WINDOW = 30;
+
+export interface StuckSample {
+  readonly x: number; readonly z: number; readonly heading: number; readonly speed: number;
+  readonly roadDist: number; readonly roadHalfWidth: number; readonly roadHeading: number;
+  readonly airborne: boolean; readonly vehicleStuck: boolean; readonly waitingAtSignal: boolean;
+  readonly atEdge: boolean; readonly edgeId: number;
+}
+export interface StuckDecision { readonly reason: StuckReason; readonly escalate: boolean; }
+
+export class StuckDetector {
+  private ax = NaN; private az = NaN; private progressTimer = 0;
+  private tx = NaN; private tz = NaN; private trapTimer = 0;
+  private offRoadTimer = 0; private wrongWayTimer = 0; private airborneTimer = 0;
+  private edgeTimer = 0; private signalTimer = 0; private clk = 0;
+  private lastAt = -Infinity; private lastEdge = -1; private sameEdgeRecoveries = 0;
+
+  reset(x?: number, z?: number): void {
+    this.ax = this.tx = x ?? NaN; this.az = this.tz = z ?? NaN;
+    this.progressTimer = this.trapTimer = this.offRoadTimer = this.wrongWayTimer = this.airborneTimer = this.edgeTimer = this.signalTimer = 0;
+  }
+
+  tick(dt: number, s: StuckSample): StuckDecision | null {
+    if (!(dt > 0) || !Number.isFinite(dt)) return null;
+    this.clk += dt;
+    if (!Number.isFinite(this.ax)) { this.ax = this.tx = s.x; this.az = this.tz = s.z; }
+    this.signalTimer = s.waitingAtSignal ? this.signalTimer + dt : 0;
+    const excusedWait = s.waitingAtSignal && this.signalTimer < MAX_SIGNAL_WAIT;
+    if (Math.hypot(s.x - this.ax, s.z - this.az) >= STUCK_PROGRESS_MIN) { this.ax = s.x; this.az = s.z; this.progressTimer = 0; }
+    else if (!excusedWait) this.progressTimer += dt;
+    if (Math.hypot(s.x - this.tx, s.z - this.tz) >= STUCK_TRAP_MIN) { this.tx = s.x; this.tz = s.z; this.trapTimer = 0; }
+    else if (!excusedWait) this.trapTimer += dt;
+    this.offRoadTimer = s.roadDist > s.roadHalfWidth + STUCK_OFFROAD_MARGIN ? this.offRoadTimer + dt : 0;
+    this.wrongWayTimer = Math.cos(wrapAngle(s.heading - s.roadHeading)) < STUCK_WRONGWAY_COS ? this.wrongWayTimer + dt : 0;
+    this.airborneTimer = s.airborne || s.vehicleStuck ? this.airborneTimer + dt : 0;
+    this.edgeTimer = s.atEdge ? this.edgeTimer + dt : 0;
+
+    let reason: StuckReason | null = null;
+    if (this.airborneTimer >= STUCK_AIRBORNE_TIME) reason = 'airborne';
+    else if (this.edgeTimer >= STUCK_EDGE_TIME) reason = 'edge-wall';
+    else if (this.offRoadTimer >= STUCK_OFFROAD_TIME) reason = 'off-road';
+    else if (this.wrongWayTimer >= STUCK_WRONGWAY_TIME) reason = 'wrong-way';
+    else if (this.progressTimer >= STUCK_PROGRESS_TIME) reason = 'no-progress';
+    else if (this.trapTimer >= STUCK_TRAP_TIME) reason = 'oscillating';
+    if (!reason) return null;
+
+    const rep = s.edgeId === this.lastEdge && this.clk - this.lastAt <= RECOVERY_ESCALATE_WINDOW;
+    this.sameEdgeRecoveries = rep ? this.sameEdgeRecoveries + 1 : 1;
+    this.lastAt = this.clk; this.lastEdge = s.edgeId;
+    const escalate = this.sameEdgeRecoveries >= 2 || reason === 'edge-wall' || reason === 'oscillating';
+    this.reset();
+    return { reason, escalate };
+  }
+}
+
+export type TourCameraShot = 'chase' | 'high' | 'side' | 'seat';
+export const TOUR_CHASE_HOLD = 30, TOUR_ALT_HOLD = 13, TOUR_BLEND_SECONDS = 2.4;
+
+export class TourCameraDirector {
+  shot: TourCameraShot = 'chase';
+  previous: TourCameraShot = 'chase';
+  blend = 1;
+  sideDir: -1 | 1 = 1;
+  private el = 0;
+  private idx = 0;
+
+  constructor(private readonly pinnedView: 'chase' | 'seat' | null = null) {
+    if (pinnedView) this.shot = this.previous = pinnedView;
+  }
+  reset(): void { this.shot = this.previous = this.pinnedView ?? 'chase'; this.blend = 1; this.el = 0; }
+
+  update(dt: number, houses: number, houseSide: -1 | 0 | 1): void {
+    if (this.pinnedView) {
+      this.shot = this.pinnedView;
+      this.previous = this.pinnedView;
+      this.blend = 1;
+      return;
+    }
+    if (!(dt > 0)) return;
+    if (this.blend < 1) this.blend = Math.min(1, this.blend + dt / TOUR_BLEND_SECONDS);
+    this.el += dt;
+    if (this.el < (this.shot === 'chase' ? TOUR_CHASE_HOLD : TOUR_ALT_HOLD)) return;
+    this.el = 0; this.previous = this.shot;
+    if (this.shot !== 'chase') this.shot = 'chase';
+    else {
+      const order: readonly TourCameraShot[] = houses >= 2 ? ['side', 'high', 'seat'] : ['high', 'seat'];
+      this.shot = order[this.idx++ % order.length];
+      if (this.shot === 'side') this.sideDir = houseSide === 0 ? (this.idx % 2 === 0 ? -1 : 1) : (-houseSide as -1 | 1);
+    }
+    this.blend = this.shot === 'seat' || this.previous === 'seat' ? 1 : 0;
+  }
+}

@@ -193,6 +193,7 @@ import { DEFAULT_HOOF_VOLUME } from './horse-sound';
 import { Drone, createDroneButton, createDroneRig, createDroneSticks, createTerrainReady, roofHeights, droneSpans, DRONE_HELP, DRONE_TOUCH_HELP, DRONE_FREE_HELP, DRONE_FREE_TOUCH_HELP } from './drone';
 import { DRONE, DRONE_LOAD, loadSpeedCap } from './drone-rules';
 import { deckCounts } from './bridge-contact';
+import type { TourMode } from './tour';
 
 // Mabou village, and the game's moment: the second week of October, late afternoon (Atlantic Daylight Time, UTC-3).
 const LAT = 46.0717, LON = -61.392;
@@ -209,21 +210,24 @@ treeLook.leafy = params.get('leaves') === '1';
 treeLook.oneSample = FINISH.oneSample;
 const ERA = readEra(params, baseArea.id, SITE.era);
 const AREA = areaInEra(baseArea, ERA);
+const tourRaw = params.get('tour')?.trim().toLowerCase() ?? '';
+const tourConfig = ERA.modern && !!tourRaw && tourRaw !== '0' && tourRaw !== 'off' && tourRaw !== 'false';
 // Today's run (?daily=1, daily-rules.ts): one seeded Get Fired run a day, the same for everybody. Only on the mail game's own
 // land today; Just Drive, 1884 and the areas without a route ignore it. The seed sets the player keys it fixes, in memory:
 // the address keeps ?daily=1, so a reload is still today's run.
-const DAILY = params.get('daily') === '1' && SITE.brand !== 'just' && ERA.modern && !ERA.explore && AREA.mail && dailyArea(AREA.id)
+const DAILY = !tourConfig && params.get('daily') === '1' && SITE.brand !== 'just' && ERA.modern && !ERA.explore && AREA.mail && dailyArea(AREA.id)
   ? dailyPlan(atlanticDate(new Date()), AREA.id) : null;
 if (DAILY) {
   params.set('mode', 'fired'); params.set('vehicle', DAILY.vehicle); params.set('weather', DAILY.mood); params.set('start', DAILY.start);
   for (const key of ['playerDate', 'playerTime', 'driveAt']) params.delete(key);
 }
-const gameMode = ERA.explore ? 'explore' : AREA.mail ? readMode(params, undefined, SITE) : 'explore', firedMode = gameMode === 'fired', mailMode = gameMode === 'mail' || firedMode;
-const droneVehicle = isDroneVehicle(params, !mailMode);
+const gameMode = tourConfig || ERA.explore ? 'explore' : AREA.mail ? readMode(params, undefined, SITE) : 'explore', firedMode = gameMode === 'fired', mailMode = gameMode === 'mail' || firedMode;
+const droneVehicle = !tourConfig && isDroneVehicle(params, !mailMode);
+const tourChunk = tourConfig ? early(import('./tour')) : null;
 if (!mailMode) prepareExplore();
 // A vehicle whose model is a file starts its download now, beside the land. The game waits for it once, just before
 // the vehicle is built (below); the entry's own time limit counts from that wait, not from here.
-if (!droneVehicle) readVehicle(params, !mailMode).preload?.(params, LOW);
+if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode)).preload?.(params, LOW);
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
 const lightStudy = readLightStudy(params, !mailMode);
@@ -331,7 +335,8 @@ const mabouMainChunk = ERA.modern && AREA.mabouMain && params.get('mabou') !== '
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const hud = document.getElementById('hud')!;
 const bare = params.get('hud') === '0';
-if (bare) for (const id of ['hud', 'credit', 'gear', 'touch', 'mailButton', 'mailScore', 'shiftHud', 'cameraButton', 'endShift', 'stopHint', 'photoTag', 'photoFlash']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
+const noHud = bare || !!tourConfig;
+if (noHud) for (const id of ['hud', 'credit', 'gear', 'touch', 'mailButton', 'mailScore', 'shiftHud', 'cameraButton', 'endShift', 'stopHint', 'photoTag', 'photoFlash']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
 
 if (touchDevice) noZoom();   // two quick taps on a button must not zoom the page (no-zoom.ts)
 // Phone mode trades detail for speed (first measured on an iPhone 12: 20 fps before this mode existed).
@@ -347,13 +352,13 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW && FINISH.can
 // A picture run (hud=0) is drawn at full sharpness, and ?res=<ratio> pins any value: so pictures and frame rate
 // measurements can be compared with each other.
 const askedRatio = Number(params.get('res'));
-const chosenPicture = (!LOW || touchDevice) && !bare && !(askedRatio > 0);
+const chosenPicture = (!LOW || touchDevice) && !noHud && !(askedRatio > 0);
 // A first-visit measurement that ends under 30 frames a second, at whatever choice, points the player at Low detail.
 const picture = chosenPicture ? pictureSetting(renderer, document.getElementById('settings'), document.getElementById('startOver'),
   (choice, rate) => { if (rate < 30) detail?.nudge(rate); }, touchDevice, touchDevice && LOW) : null;
-const detail = !bare ? detailSetting(renderer.getContext(), document.getElementById('settings'), document.getElementById('startOver'), LOW, undefined, touchDevice, quality.writable, quality.chosen) : null;
-if (!bare && FINISH.offered && !LOW && !touchDevice) finishSetting(document.getElementById('settings'), document.getElementById('startOver'), FINISH.mode !== null);
-if (!bare) quality.notice(document.getElementById('settings'));
+const detail = !noHud ? detailSetting(renderer.getContext(), document.getElementById('settings'), document.getElementById('startOver'), LOW, undefined, touchDevice, quality.writable, quality.chosen) : null;
+if (!noHud && FINISH.offered && !LOW && !touchDevice) finishSetting(document.getElementById('settings'), document.getElementById('startOver'), FINISH.mode !== null);
+if (!noHud) quality.notice(document.getElementById('settings'));
 if (!picture) renderer.setPixelRatio(askedRatio > 0 ? Math.min(askedRatio, 3) : Math.min(devicePixelRatio, LOW ? 1.35 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.55;
@@ -384,7 +389,7 @@ const { sunColor, skyColor, fogColor } = solarColors(low, nightLook);
 const baseSunColor = sunColor.clone(), baseSkyColor = skyColor.clone(), baseFogColor = fogColor.clone();
 const baseNightStars = nightLook?.stars ?? 0, baseNightWarm = nightLook?.warm ?? 0, baseNightPink = nightLook?.pink ?? 0;
 // Drive around: Apply keeps the player's place, as the light study does. A mail shift starts its day again.
-const weatherPanel = !bare && !lightStudy.active
+const weatherPanel = !noHud && !lightStudy.active
   ? weatherUI(weather, mailMode ? undefined : () => ({ e: vehicle.x + manifest.village[0], n: manifest.village[1] - vehicle.z, heading: THREE.MathUtils.radToDeg(vehicle.heading) }), weatherActive,
       dynamicWeather ? formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading) : '')
   : null;
@@ -609,7 +614,7 @@ if (portHoodGasSite) for (const box of portHoodGasSite.clear) terrain.addTreeCle
 // Modern land only: the 1884 era keeps today's cover handling, like other modern features.
 if (ERA.modern) await terrain.readGroundCover().catch(() => areaScreen('The land could not load. Retry this area.', true));
 if (airportSite) terrain.sites.push(airportSite);
-const dragModule = airportSite && !mailMode && !bare ? await import('./airport-drag').catch(partFailed) : null;
+const dragModule = airportSite && !mailMode && !noHud ? await import('./airport-drag').catch(partFailed) : null;
 const airport = airportModule && airportSite ? new airportModule.Airport(airportSite, terrain, !!nightLook, !!dragModule) : null;
 const airportDrag = dragModule ? new dragModule.AirportDrag(terrain, ({ x, z, heading }) => jumpToPlace(x, z, heading)) : null;
 if (airportDrag) {
@@ -896,7 +901,7 @@ const lotProps = lotPropList.length ? new LotProps(lotPropList, terrain, LOW, SE
 if (lotProps) scene.add(lotProps.group);
 // The standalone drone keeps the car entry underneath (a hidden, zero-mesh rig): a saved bike or horse ride cannot
 // drive an empty rig.
-let garageEntry = droneVehicle ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode), vehicleSpec = garageEntry.spec;
+let garageEntry = droneVehicle || tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode), vehicleSpec = garageEntry.spec;
 // A vehicle whose model is a file (the mail car): its download began at the top of this file. A load that fails must
 // never stop the game: the entry builds its fallback, and a rejection is swallowed here.
 if (!droneVehicle) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
@@ -961,7 +966,7 @@ if (quarry) quarry.attach(scene, waterReflections);
 // A build made with VITE_MP=0 has the code compiled out (web/vite.artifact.config.ts sets the default, which is on).
 // Off in a history era: rooms are per area, not per era, so two eras would meet in one room.
 // No rooms for the standalone drone: the room code sends a car on the ground, and races would let it fly over the course.
-const MULTIPLAYER = (import.meta.env.DEV || import.meta.env.VITE_MP === '1') && !droneVehicle && ERA.modern;
+const MULTIPLAYER = (import.meta.env.DEV || import.meta.env.VITE_MP === '1') && !droneVehicle && !tourConfig && ERA.modern;
 // Room games keep off the real places where nothing scores: church grounds, cemeteries and the school bus stop.
 let quietPlaces: { x: number; z: number; radius: number }[] | null = null;
 const roomQuiet = () => quietPlaces ??= [
@@ -1031,7 +1036,7 @@ if (roads.guardrails) registerRailContacts(fleetContacts, soloContacts, roads.gu
 fleetContacts.add({ resolve: () => {}, allows: body =>
   insidePlayable(body.x, body.z, vehicle.bounds, vehicle.boundsExtension, body.spec.envelope.reach) });
 // LOW (phones) builds the AI from the parked display models, without the car.
-const aiDriver = driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV) ? new PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW) : null;
+const aiDriver = !tourConfig && driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV) ? new PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW) : null;
 if (aiDriver) scene.add(aiDriver.group);
 // Get Fired's Boss (boss.ts), or in mail play the ride-along Boss (ride-along.ts), is built further down, with the run
 // it watches; the physics below already serve it.
@@ -1139,7 +1144,7 @@ mailButton?.addEventListener('pointerup', releaseMail);
 mailButton?.addEventListener('pointercancel', releaseMail);
 mailButton?.addEventListener('lostpointercapture', releaseMail);
 addEventListener('blur', () => { mailRequested = false; mailPointers.clear(); mailButton?.classList.remove('held'); });
-const animals = AREA.animals ? new Animals(roads, terrain, buildingList, manifest.village) : null;
+const animals = AREA.animals && !tourConfig ? new Animals(roads, terrain, buildingList, manifest.village) : null;
 // The cat's place is read from land tiles; a failed read is a land that could not load (area-screen.ts).
 // Any other fault in choosing the animals' places still stops the start with its own message (page-state.ts).
 await animals?.ready.catch((error: unknown) => {
@@ -1232,7 +1237,7 @@ resets[resetSlot.roadScene] = () => roadScene?.reset();
 if (roadScene) { scene.add(roadScene.group, roadScene.painter.group); vehicle.placementGuard = pose => roadScene.allowPlacement(pose, vehicleSpec); }
 // Players get traffic; the dev server and test visits only with trafficCheck=1, so existing checks keep their scenes.
 const trafficWanted = params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
-const ambientTraffic = ERA.modern && params.get('traffic') !== '0' && trafficWanted ? new AmbientTraffic(roads, terrain, LOW) : null;
+const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted ? new AmbientTraffic(roads, terrain, LOW) : null;
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
 // At Canso the traffic stops at the closed canal barrier and its queue, and holds the transit while it is on the span.
 if (canal && ambientTraffic) { ambientTraffic.others = canal.drivers; ambientTraffic.keepOut = canal.keepOut; canal.traffic = ambientTraffic.cars; }
@@ -1469,7 +1474,7 @@ if (depotRoom) {
 const hikeBox = playableBox(manifest), hikes = mailMode || !ERA.modern ? [] : hikesFor(AREA.id, roads.roads, manifest.village, hikeBox);
 const footpaths = !mailMode && hikes.length ? new Footpaths(hikes, terrain) : null;
 if (footpaths) scene.add(footpaths.mesh);
-const miniMap = bare ? null : new MiniMap(roads, !mailMode, worldHikeLines(hikes, manifest.village));
+const miniMap = noHud ? null : new MiniMap(roads, !mailMode, worldHikeLines(hikes, manifest.village));
 if (miniMap) miniMap.cartMap = ERA.cartRoads;
 const propertyLayer = propertyLines(miniMap, manifest.village, ERA.modern && params.get('era') !== '1884');
 if (propertyLayer && !LOW) propertyLayer.setGround(new PropertyGround(terrain));
@@ -1540,6 +1545,21 @@ const startPlacement = fleet ? {
 }
 
 scene.add(shift.group);
+// Self-driving tour mode (?tour=lights): lazy-loaded so ordinary play downloads zero tour code.
+const tourMod = tourChunk ? await tourChunk.take().catch(partFailed) : null;
+const parsedTour = tourMod ? tourMod.readTour(params) : null;
+const tour: TourMode | null = tourMod && parsedTour ? new tourMod.TourMode(
+  parsedTour,
+  roads,
+  properties.map(b => ({ id: b.buildingId ?? b.id, x: b.x - manifest.village[0], z: manifest.village[1] - b.y, kind: b.kind })),
+  vehicle.bounds,
+  vehicle.boundsExtension,
+  !!nightLook,
+) : null;
+if (tour) {
+  tour.placeStart(vehicle, params);
+  if (import.meta.env.DEV) expose({ tour }, false);
+}
 // Dust from the rear wheels and the small meter, only while the ride drifts (drift-rules.ts).
 const driftFeedback = new DriftFeedback(LOW, !bare);
 scene.add(driftFeedback.mesh);
@@ -1608,7 +1628,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
   jumpPlacement++;
   return { ok: true };
 }
-const mountainHint = ERA.modern && AREA.church && !bare && !droneVehicle ? new MountainHint(roads, manifest.village, switchToSideBySide) : null;
+const mountainHint = ERA.modern && AREA.church && !noHud && !droneVehicle ? new MountainHint(roads, manifest.village, switchToSideBySide) : null;
 if (import.meta.env.DEV) expose({ mountainHint }, false);
 animals?.registerEvidence(shift.evidence);
 document.getElementById('cameraButton')!.addEventListener('click', () => { if (live()) photoRequested = true; });
@@ -1704,7 +1724,7 @@ let flyTouch = 0, droneTurn = 0;   // droneTurn: how far a drag has turned the d
 // On a phone the visible pad and pedals own the driving input; with a mouse the old drag on the picture still works.
 const honk = () => { if (live() && !fleet?.busy && !document.hidden && !interiors.busy && mode === 'drive') { animals?.honk(vehicle); roadScene?.honk(vehicle); roadAnimals?.honk(vehicle); multiplayer?.horn(); ride.honk(); } };
 moveEndShiftToSettings();
-const pad = touchDevice && !bare ? createTouchControls({
+const pad = touchDevice && !noHud ? createTouchControls({
   reset: resetToRoad,
   view: () => { if (!fleet?.busy) view = view === 'chase' ? 'seat' : 'chase'; },
   horn: honk,
@@ -2403,7 +2423,7 @@ let shiftReady = false;
 let beaconMat = car.beacon?.material as THREE.MeshStandardMaterial | undefined;
 // The title card holds the game still until the player starts. Test links (any placement or demo parameter)
 // skip it; ?title=1 shows it in a test.
-let started = bare || (!plainVisit && !params.has('room') && params.get('title') !== '1');
+let started = noHud || (!plainVisit && !params.has('room') && params.get('title') !== '1');
 let hasStarted = started;
 let firstShiftStart = true;
 // Today's run shows its card, vehicle and weather on the title card.
@@ -2416,7 +2436,7 @@ const title = started ? null : createTitle(touchDevice, () => {
     if (!stormDay?.maybeOffer() && depotAutoLoad) void openDepotLoading();
   }
 }, gameMode, SITE.brand === 'just' || !AREA.mailTitle ? AREA.name : undefined, ride.choice, SITE.brand === 'just', SITE.brand !== 'just', ERA, !!terrain.paved, titleDaily);   // runs each time the card closes
-if (__PUBLIC_APP__) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
+if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
 startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
@@ -2458,7 +2478,7 @@ const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tal
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: jumpToPlace,
 }, hikes) : null;
-const bigMap = !mailMode && !bare && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip), hikes, hikeBox, {
+const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip), hikes, hikeBox, {
   canOpen: () => started && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: jumpToPlace,
@@ -2900,7 +2920,7 @@ let targetWinterCover = activeRoadForecast.winterCover;
 let targetRainWet = activeRoadForecast.rainWet;
 const roadAnnouncer = new RoadConditionAnnouncer();
 roadAnnouncer.reset(activeRoadForecast.baseCondition);
-const roadConditionHud = dynamicWeather && !bare ? new RoadConditionHud() : null;
+const roadConditionHud = dynamicWeather && !noHud ? new RoadConditionHud() : null;
 const lowTintScratch = new THREE.Color();
 
 function applyWeatherForecast(forecast: RoadForecast, immediate = false): void {
@@ -3214,13 +3234,13 @@ function frame(now: number) {
   if (airportDrag) airportDrag.sync(vehicle, garageEntry.id, jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
   if (mode === 'drive' && ride.kind !== 'drone') {
-    const input = pause.blocked ? driveInput() : devHooks.inputEnabled ? devHooks.demoInput(drove, vehicle, roads, props, lawnDemo, mailMode, driveInput) : driveInput();
-    const refusal = Math.abs(vehicle.speed) < 0.15 && input.throttle < 0 ? 0 : (animals?.influence(vehicle).brake ?? 0);
+    const input = pause.blocked ? driveInput() : tour ? tour.driveInput(dt, vehicle, trafficSignals, loaded) : devHooks.inputEnabled ? devHooks.demoInput(drove, vehicle, roads, props, lawnDemo, mailMode, driveInput) : driveInput();
+    const refusal = tour || (Math.abs(vehicle.speed) < 0.15 && input.throttle < 0) ? 0 : (animals?.influence(vehicle).brake ?? 0);
     if (refusal > 0) {
       input.throttle = Math.abs(vehicle.speed) > 0.15 ? -Math.sign(vehicle.speed) * refusal : 0;
       input.handbrake = true; input.held = true;   // a stop for an animal, not a drift
     }
-    if (input.throttle !== 0 && (!demo || loaded)) waitingToDrive = false;
+    if ((tour && loaded) || (input.throttle !== 0 && (!demo || loaded))) waitingToDrive = false;
     if (import.meta.env.DEV) frameClock = performance.now();
     // Keep the daily start parked while coarse terrain is replaced and until the driver uses a pedal.
     if (fleet) { const active = !fleet.busy; driveVehicle(dt, input); if (active && loaded && !animals?.waitingForTerrain) drove += dt; }
@@ -3238,7 +3258,8 @@ function frame(now: number) {
     animals?.update(dt, vehicle, camera);
     if (import.meta.env.DEV) frameLap('animals');
     savedFlyCamera = null;
-    chase(dt);
+    if (tour) { tour.syncRadio(radio, params.has('radio')); tour.updateCamera(camera, dt, vehicle, car.driverEye, terrain); }
+    else chase(dt);
     if (import.meta.env.DEV) frameLap('chase');
   } else {
     if (mode === 'drive' && ride.kind === 'drone') launchDrone();
@@ -3439,7 +3460,7 @@ async function syncSunPaths(on: boolean): Promise<void> {
     console.warn('Sky sun paths could not load.', error);
   }
 }
-if (!bare) {
+if (!noHud) {
   const sunPathsBox = toggle(SUN_PATHS_KEY, SUN_PATHS_LABEL, sunPathsOn, on => { void syncSunPaths(on); });
   if (sunPathsBox) sunPathsBox.id = 'sunPaths';
 }
