@@ -76,7 +76,7 @@ for (const [name, width, height, touch] of [['desktop', 1400, 950, false], ['des
     const closed = await read(`(${measure})()`);
     assert.deepEqual(closed.faults, [], `${name} closed: ${closed.faults.join('; ')}`);
     assert.deepEqual([closed.open, closed.drawn, closed.date, closed.time, closed.mood], [false, 1, '2026-10-10', '16:45', 'clear'], `${name} default values`);
-    assert.deepEqual(closed.moods, ['Clear', 'Overcast', 'Fog / haze', 'Rain', 'Snow']);
+    assert.deepEqual(closed.moods, ['Live (Mabou now)', 'Clear', 'Overcast', 'Fog / haze', 'Rain', 'Snow']);
     assert.equal(closed.season, 'date');
     assert.ok(await read('!mmm.precipitationMesh && !mmm.terrain.uniforms.winterCover'), 'ordinary start keeps weather effects off');
     await shot('closed');

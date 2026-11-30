@@ -430,6 +430,11 @@ export class Night {
     (this.shading.uniforms.nightLamp.value as THREE.Vector4).w = day ? 0 : this.beams.length;
   }
 
+  /** Update dusk bands when live weather cloud cover changes at night. */
+  syncMood(warm: number, pink: number): void {
+    (this.skyUniforms.nightBands.value as THREE.Vector2).set(warm, pink);
+  }
+
   /** Before every render: the land's copy of the beams follows the car, and the nearest lamps light their pools. */
   update(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
     this.cleanBeams();

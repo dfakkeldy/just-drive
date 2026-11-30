@@ -1,0 +1,485 @@
+// Node-only check for live Mabou clock, Open-Meteo mapping/cache/timeout/fallback,
+// changing road conditions, bridge/shaded-hill black ice, two-source camera input (#1495),
+// Vehicle/BikeRide grip response, HUD banner rules, and source mutations (--mutations).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Object3D } from '../web/node_modules/three/build/three.module.js';
+import { build } from '../web/node_modules/esbuild/lib/main.js';
+
+const root = process.cwd();
+const loadBundle = async (entry, replacements = {}) => {
+  const result = await build({
+    entryPoints: [entry],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    plugins: Object.keys(replacements).length ? [{
+      name: 'mutate',
+      setup(b) {
+        for (const [rel, text] of Object.entries(replacements)) {
+          const abs = resolve(root, rel);
+          b.onLoad({ filter: new RegExp('^' + abs.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }, () => ({ contents: text, loader: 'ts' }));
+        }
+      },
+    }] : [],
+  });
+  return import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
+};
+
+const forbiddenJustDrive = /\b(mail|post|route|shift|carrier|delivery)\b/i;
+
+function memoryStore(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return () => ({
+    getItem: k => map.has(k) ? map.get(k) : null,
+    setItem: (k, v) => { map.set(k, String(v)); },
+  });
+}
+
+async function runSuite(replacements = {}) {
+  const weatherMod = await loadBundle('web/src/weather.ts', replacements);
+  const liveMod = await loadBundle('web/src/live-weather.ts', replacements);
+  const roadMod = await loadBundle('web/src/road-conditions.ts', replacements);
+  const sunMod = await loadBundle('web/src/sun.ts');
+  const nightMod = await loadBundle('web/src/night-rules.ts');
+  const bikeMod = await loadBundle('web/src/bike-ride.ts', replacements);
+  // Share the same road-conditions module instance with bikeMod for WeakMap lookup!
+  const roadBikeMod = await loadBundle('web/src/bike-ride.ts', {
+    ...replacements,
+    'web/src/bike-ride.ts': readFileSync(resolve(root, 'web/src/bike-ride.ts'), 'utf8')
+      + '\nexport { setTerrainRoadGrip, roadSurfaceGrip } from "./road-conditions";\n',
+  });
+
+  // 1. Live Atlantic clock default vs tool/1884/daily fixed default.
+  const decDusk = new Date('2026-12-15T20:35:00.000Z'); // 16:35 AST (after sunset in Mabou)
+  const playerDec = weatherMod.weatherSettings(new URLSearchParams(), { now: decDusk });
+  assert.equal(playerDec.live, true, 'plain player visit defaults to live');
+  assert.equal(playerDec.chosen, true, 'live clock enables real night look');
+  assert.equal(playerDec.date, '2026-12-15');
+  assert.equal(playerDec.time, '16:35');
+  const decSun = sunMod.sunAngles(weatherMod.weatherMoment(playerDec), 46.08, -61.39);
+  assert.ok(decSun.el < -0.83, `Dec 15 16:35 AST sun is below horizon (el=${decSun.el.toFixed(2)})`);
+  assert.ok(nightMod.nightPalette(decSun.el, playerDec.chosen) !== null, 'December 4:35 pm live clock activates dusk/night look');
+
+  const summerNoon = new Date('2026-06-21T15:00:00.000Z'); // 12:00 ADT
+  const playerSummer = weatherMod.weatherSettings(new URLSearchParams('mode=explore'), { now: summerNoon });
+  assert.equal(playerSummer.live, true);
+  assert.equal(playerSummer.date, '2026-06-21');
+  assert.equal(playerSummer.time, '12:00');
+  const junSun = sunMod.sunAngles(weatherMod.weatherMoment(playerSummer), 46.08, -61.39);
+  assert.ok(junSun.el > 60 && nightMod.nightPalette(junSun.el, playerSummer.chosen) === null);
+
+  for (const toolQuery of ['test=1', 'hour=16.75', 'shot=1', 'hud=0', 'cam=1,2,3,0,0,50', 'name=shot&shadows=1']) {
+    const tool = weatherMod.weatherSettings(new URLSearchParams(toolQuery), { now: decDusk });
+    assert.equal(tool.live, false, `${toolQuery} keeps fixed tool default`);
+    assert.equal(tool.date, '2026-10-10');
+    assert.equal(tool.hour, 16.75);
+  }
+  const explicitToolLive = weatherMod.weatherSettings(new URLSearchParams('test=1&weather=live'), { now: decDusk });
+  assert.equal(explicitToolLive.live, true);
+  assert.equal(explicitToolLive.date, '2026-12-15');
+
+  assert.equal(weatherMod.weatherSettings(new URLSearchParams('era=1884'), { now: decDusk }).live, false, '1884 query stays fixed');
+  assert.equal(weatherMod.weatherSettings(new URLSearchParams(), { now: decDusk, modern: false }).live, false, '1884 path stays fixed');
+  assert.equal(weatherMod.weatherSettings(new URLSearchParams('daily=1'), { now: decDusk }).live, false, 'daily run stays fixed');
+
+  // Autumn DST fall-back instant preservation (2026-11-01T05:30Z is the second 01:30 in Halifax; must NOT jump back to 04:30Z).
+  const dstFallBack = new Date('2026-11-01T05:30:00.000Z');
+  const liveDst = weatherMod.weatherSettings(new URLSearchParams(), { now: dstFallBack });
+  assert.equal(liveDst.live, true);
+  assert.equal(weatherMod.weatherMoment(liveDst).toISOString(), '2026-11-01T05:30:00.000Z', 'live clock preserves exact instant across autumn DST fall-back');
+
+  // Explicit clock params beat weather=live, standalone time= disables live, and season=winter/off links keep fixed mode.
+  assert.equal(weatherMod.weatherSettings(new URLSearchParams('weather=live&playerDate=2026-12-21&playerTime=12:00'), { now: decDusk }).live, false, 'explicit player clock beats weather=live');
+  assert.equal(weatherMod.weatherSettings(new URLSearchParams('time=12:00'), { now: decDusk }).live, false, 'standalone time= disables live');
+  const seasonWinterJuly = weatherMod.weatherSettings(new URLSearchParams('season=winter'), { now: summerNoon });
+  assert.equal(seasonWinterJuly.live, false, 'season=winter link stays fixed');
+  assert.equal(seasonWinterJuly.season, 'winter', 'season=winter link keeps winter season');
+  assert.equal(weatherMod.winterCover(seasonWinterJuly), true, 'season=winter link enables snow cover in July');
+  const seasonOffDec = weatherMod.weatherSettings(new URLSearchParams('season=off'), { now: decDusk });
+  assert.equal(seasonOffDec.live, false, 'season=off link stays fixed');
+  assert.equal(seasonOffDec.season, 'off', 'season=off link keeps off season');
+
+  // 2. Fixed Mabou Open-Meteo source: no API keys, no geolocation, full WMO mapping.
+  assert.match(liveMod.OPEN_METEO_URL, /latitude=46\.08&longitude=-61\.39/);
+  assert.doesNotMatch(liveMod.OPEN_METEO_URL, /key=|apikey=|token=/i);
+  const liveSource = readFileSync(resolve(root, 'web/src/live-weather.ts'), 'utf8');
+  assert.doesNotMatch(liveSource, /geolocation/i, 'never reads player location');
+
+  const mkPayload = overrides => ({
+    current: {
+      time: '2026-12-15T16:30',
+      temperature_2m: -3.4,
+      precipitation: 0,
+      rain: 0,
+      snowfall: 0,
+      weather_code: 0,
+      cloud_cover: 15,
+      wind_speed_10m: 12,
+      wind_direction_10m: 270,
+      ...overrides,
+    },
+  });
+
+  const clearR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: 18 }), 1000);
+  assert.equal(clearR.mood, 'clear'); assert.equal(clearR.storm, false); assert.equal(clearR.precipAmount, 0);
+
+  const overcastR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 3, cloud_cover: 100, temperature_2m: 4 }), 1000);
+  assert.equal(overcastR.mood, 'overcast'); assert.equal(overcastR.storm, false);
+
+  const fogR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 45, temperature_2m: 6 }), 1000);
+  assert.equal(fogR.mood, 'fog');
+
+  const drizzleR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 51, rain: 0.2, precipitation: 0.2, temperature_2m: 8 }), 1000);
+  assert.equal(drizzleR.mood, 'rain'); assert.equal(drizzleR.rain, 'drizzle'); assert.equal(drizzleR.freezingRain, false);
+
+  const downpourR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 65, rain: 6.5, precipitation: 6.5, temperature_2m: 11, wind_speed_10m: 60 }), 1000);
+  assert.equal(downpourR.mood, 'rain'); assert.equal(downpourR.rain, 'downpour'); assert.equal(downpourR.storm, true);
+
+  const freezingR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 66, rain: 1.5, precipitation: 1.5, temperature_2m: -1.0 }), 1000);
+  assert.equal(freezingR.mood, 'rain'); assert.equal(freezingR.freezingRain, true); assert.equal(freezingR.storm, true);
+
+  const coldRainR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 61, rain: 1.0, temperature_2m: 0.2 }), 1000);
+  assert.equal(coldRainR.freezingRain, true, 'rain at <= 0.5 C counts as freezing rain');
+
+  const flurriesR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 71, snowfall: 0.1, temperature_2m: -5 }), 1000);
+  assert.equal(flurriesR.mood, 'snow'); assert.equal(flurriesR.snowfallIntensity, 'flurries'); assert.ok(flurriesR.precipAmount > 0 && flurriesR.precipAmount < 0.7);
+
+  const heavySnowR = liveMod.mapOpenMeteo(mkPayload({ weather_code: 75, snowfall: 2.4, temperature_2m: -6, wind_speed_10m: 48, wind_direction_10m: 315 }), 1000);
+  assert.equal(heavySnowR.mood, 'snow'); assert.equal(heavySnowR.snowfallIntensity, 'heavy'); assert.equal(heavySnowR.precipAmount, 1); assert.equal(heavySnowR.storm, true);
+
+  // Wind direction: from North (0 deg) blows South (+z); from West (270 deg) blows East (+x).
+  const northWind = liveMod.windVector(36, 0);
+  assert.ok(Math.abs(northWind.x) < 1e-6 && northWind.z > 9.9, 'north wind blows south (+z)');
+  const westWind = liveMod.windVector(36, 270);
+  assert.ok(westWind.x > 9.9 && Math.abs(westWind.z) < 1e-6, 'west wind blows east (+x)');
+
+  // Malformed payloads rejected cleanly.
+  for (const bad of [null, {}, { current: {} }, mkPayload({ temperature_2m: NaN }), mkPayload({ temperature_2m: 95 }), mkPayload({ wind_speed_10m: -5 })]) {
+    assert.equal(liveMod.mapOpenMeteo(bad, 1000), null, 'malformed payload returns null');
+  }
+  // Corrupt cached reading with out-of-range windDirDeg (1e308) rejected cleanly and never yields NaN wind.
+  const corruptCache = memoryStore({
+    [liveMod.LIVE_WEATHER_CACHE_KEY]: JSON.stringify({ ...clearR, fetchedAt: 1000, windDirDeg: 1e308 }),
+  });
+  assert.equal(liveMod.readCachedLiveWeather(1500, corruptCache), null, 'out-of-range cached windDirDeg rejected');
+  const extremeWind = liveMod.windVector(20, 1e308);
+  assert.ok(Number.isFinite(extremeWind.x) && Number.isFinite(extremeWind.z), 'windVector never returns NaN');
+
+  // Caching (15 min TTL), fast timeout, offline/error fallback, blocked storage.
+  const store = memoryStore();
+  let calls = 0;
+  const fakeFetch = async () => {
+    calls++;
+    return { ok: true, json: async () => mkPayload({ weather_code: 73, snowfall: 0.8, temperature_2m: -4 }) };
+  };
+  const t0 = 1_700_000_000_000;
+  const first = await liveMod.fetchLiveWeather({ nowMs: t0, fetchImpl: fakeFetch, storage: store });
+  assert.equal(first.mood, 'snow'); assert.equal(calls, 1);
+  const cached = await liveMod.fetchLiveWeather({ nowMs: t0 + 10 * 60_000, fetchImpl: fakeFetch, storage: store });
+  assert.equal(cached.mood, 'snow'); assert.equal(calls, 1, '10 min old cache skips network fetch');
+  const expired = await liveMod.fetchLiveWeather({ nowMs: t0 + 16 * 60_000, fetchImpl: fakeFetch, storage: store });
+  assert.equal(expired.mood, 'snow'); assert.equal(calls, 2, '16 min old cache refetches');
+
+  // Timeout aborts fetch cleanly and returns null.
+  let aborted = false;
+  const slowFetch = (_url, init) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); });
+  });
+  let watchdog;
+  const timedOut = await Promise.race([
+    liveMod.fetchLiveWeather({ nowMs: t0 + 40 * 60_000, timeoutMs: 25, fetchImpl: slowFetch, storage: memoryStore() }),
+    new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('timeout did not abort')), 150); }),
+  ]).finally(() => clearTimeout(watchdog));
+  assert.equal(timedOut, null, 'timeout returns null fallback');
+  assert.equal(aborted, true, 'timeout aborts fetch signal');
+
+  // Offline error and blocked storage never throw.
+  const blockedStore = () => ({ getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } });
+  assert.equal(await liveMod.fetchLiveWeather({ fetchImpl: async () => { throw Error('offline'); }, storage: blockedStore }), null);
+  assert.equal(await liveMod.fetchLiveWeather({ fetchImpl: async () => ({ ok: false, status: 503 }), storage: blockedStore }), null);
+
+  // Settings live summary never contains Just Drive forbidden mail words.
+  for (const r of [null, clearR, overcastR, fogR, drizzleR, downpourR, freezingR, flurriesR, heavySnowR]) {
+    const text = liveMod.formatLiveWeatherSummary(r, '16:35', false);
+    assert.doesNotMatch(text, forbiddenJustDrive, `summary clean for Just Drive: ${text}`);
+  }
+
+  // 3. Road conditions, grip monotonicity, phone touch margin, bridge & shaded hill black ice.
+  const order = ['dry', 'wet', 'slush', 'snow', 'black-ice'];
+  for (let i = 0; i < order.length; i++) {
+    const d = roadMod.roadSurfaceGrip(order[i], true, false);
+    const t = roadMod.roadSurfaceGrip(order[i], true, true);
+    assert.equal(roadMod.roadSurfaceGrip(order[i], false, false), 1, 'off-road grip stays 1');
+    if (i > 0) {
+      assert.ok(d < roadMod.roadSurfaceGrip(order[i - 1], true, false), `${order[i]} desktop grip < ${order[i - 1]}`);
+      assert.ok(t > d && t < 1, `${order[i]} touch grip (${t}) keeps margin above desktop (${d})`);
+      assert.ok(t >= 0.65, `${order[i]} stays driveable on touch`);
+    }
+  }
+
+  // Bridge and shaded hill black ice detection.
+  const wetCold = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 61, rain: 1.0, temperature_2m: 1.0 }), t0),
+    false,
+  ), null, t0);
+  assert.equal(wetCold.baseCondition, 'wet');
+  assert.equal(wetCold.blackIceRisk, true);
+  const flatSunny = { onRoad: true, onBridge: false, slopeF: 0, slopeR: 0, fx: 0, fz: -1, rx: 1, rz: 0, sunDir: { x: 0, y: 0.6, z: 0.8 } };
+  assert.deepEqual(roadMod.localRoadCondition(wetCold, flatSunny), { condition: 'wet', reason: 'base' });
+  assert.deepEqual(roadMod.localRoadCondition(wetCold, { ...flatSunny, onBridge: true }), { condition: 'black-ice', reason: 'bridge' });
+  // Hill sloping down toward the north (facing away from southern sunDir z = +0.8, y = 0.25): shaded hill!
+  const shadedHill = { onRoad: true, onBridge: false, slopeF: -0.18, slopeR: 0, fx: 0, fz: -1, rx: 1, rz: 0, sunDir: { x: 0, y: 0.22, z: 0.975 } };
+  assert.deepEqual(roadMod.localRoadCondition(wetCold, shadedHill), { condition: 'black-ice', reason: 'shaded-hill' });
+  // Warm rain: no black ice on bridge or hill.
+  const warmRain = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 63, rain: 2.0, temperature_2m: 14 }), t0),
+    false,
+  ), null, t0);
+  assert.equal(warmRain.blackIceRisk, false);
+  assert.equal(roadMod.localRoadCondition(warmRain, { ...flatSunny, onBridge: true }).condition, 'wet');
+
+  // 4. Two-source input merge (weather + #1495 511 highway camera).
+  const winterClear = roadMod.weatherInputFromFallback('clear', 'steady', true, 1);
+  const bareCam = roadMod.resolveRoadCondition(winterClear, { road: 'bare', confidence: 0.85, observedAt: t0 - 5 * 60_000, source: 'mabou-hwy19' }, t0);
+  assert.equal(bareCam.baseCondition, 'dry'); assert.equal(bareCam.ploughed, true); assert.equal(bareCam.source, 'weather+camera');
+  // Low-confidence camera ignored -> weather wins (snow).
+  const lowConfCam = roadMod.resolveRoadCondition(winterClear, { road: 'bare', confidence: 0.2, observedAt: t0 }, t0);
+  assert.equal(lowConfCam.baseCondition, 'snow'); assert.equal(lowConfCam.source, 'weather');
+  // Stale camera (> 45 min) ignored -> weather wins.
+  const staleCam = roadMod.resolveRoadCondition(winterClear, { road: 'bare', confidence: 0.95, observedAt: t0 - 60 * 60_000 }, t0);
+  assert.equal(staleCam.baseCondition, 'snow'); assert.equal(staleCam.source, 'weather');
+  // Freezing rain ALWAYS keeps black-ice even if camera reports bare/wet.
+  const freezeWeather = roadMod.weatherInputFromLive(freezingR, true);
+  const freezeWithBareCam = roadMod.resolveRoadCondition(freezeWeather, { road: 'bare', confidence: 0.95, observedAt: t0 }, t0);
+  assert.equal(freezeWithBareCam.baseCondition, 'black-ice', 'freezing rain keeps black-ice over bare camera');
+  // Poor visibility from camera raises poorVisibility.
+  const visCam = roadMod.resolveRoadCondition(winterClear, { road: 'poor-visibility', visibility: 'poor', confidence: 0.8, observedAt: t0 }, t0);
+  assert.equal(visCam.poorVisibility, true);
+
+  // 5. Shift weather timeline: deterministic, covers snow start, plough pass, freezing rain, expires back to live,
+  // separates warm December days from winter snow, and lets fresh camera readings take precedence over simulated events.
+  const warmDecClear = roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: 19 }), t0),
+    true, // December calendar flag
+  );
+  assert.equal(warmDecClear.winterGround, false, '19 C December day does not force snow road ground');
+  const warmDecForecast = roadMod.resolveRoadCondition(warmDecClear, null, t0);
+  assert.equal(warmDecForecast.baseCondition, 'dry');
+  assert.equal(warmDecForecast.winterCover, 0);
+  const warmDecPlan = roadMod.buildShiftWeatherPlan('2026-12-15', 1, warmDecClear);
+  assert.ok(warmDecPlan.every(e => e.kind !== 'snow-start' && e.kind !== 'freezing-rain'), '19 C December day never schedules snowfall or freezing rain');
+
+  // Warm live downpour gets at most a passing lull and returns to live downpour/wet after the spell expires.
+  const warmDownpour = roadMod.weatherInputFromLive(downpourR, false);
+  const rainPlan = roadMod.buildShiftWeatherPlan('2026-07-10', 1, warmDownpour);
+  assert.ok(rainPlan.length >= 1);
+  const afterRainSpell = roadMod.evaluateShiftWeather(warmDownpour, rainPlan, rainPlan.at(-1).atSeconds + rainPlan.at(-1).durationSeconds + 5, null, t0);
+  assert.equal(afterRainSpell.activeEvent, null, 'shift spell expires after durationSeconds');
+  assert.equal(afterRainSpell.forecast.mood, 'rain', 'expired spell returns to live rain');
+  assert.equal(afterRainSpell.forecast.baseCondition, 'wet', 'expired spell keeps wet road grip');
+
+  const winterPlan = roadMod.buildShiftWeatherPlan('2026-12-15', 1, winterClear);
+  assert.deepEqual(winterPlan, roadMod.buildShiftWeatherPlan('2026-12-15', 1, winterClear), 'deterministic plan');
+  assert.ok(winterPlan.some(e => e.kind === 'snow-start'));
+  assert.ok(winterPlan.some(e => e.kind === 'plough-pass'));
+  assert.ok(winterPlan.some(e => e.kind === 'freezing-rain'));
+  for (const e of winterPlan) assert.doesNotMatch(e.label, forbiddenJustDrive, `event label clean: ${e.label}`);
+  const atStart = roadMod.evaluateShiftWeather(winterClear, winterPlan, 0, null, t0);
+  const atFirst = roadMod.evaluateShiftWeather(winterClear, winterPlan, winterPlan[0].atSeconds + 1, null, t0);
+  const atSecond = roadMod.evaluateShiftWeather(winterClear, winterPlan, winterPlan[1].atSeconds + 1, null, t0);
+  const atThird = roadMod.evaluateShiftWeather(winterClear, winterPlan, winterPlan[2].atSeconds + 1, null, t0);
+  assert.equal(atStart.activeEvent, null);
+  assert.equal(atFirst.forecast.baseCondition, 'snow');
+  assert.equal(atSecond.forecast.baseCondition, 'slush');
+  assert.equal(atThird.forecast.baseCondition, 'black-ice');
+  // Fresh bare camera takes precedence over a simulated plough-pass slush spell, and HUD banner matches 'dry' (not slush)!
+  const camDuringPlough = roadMod.evaluateShiftWeather(
+    winterClear, winterPlan, winterPlan[1].atSeconds + 1,
+    { road: 'bare', confidence: 0.9, observedAt: t0, source: 'mabou-hwy19' }, t0,
+  );
+  assert.equal(camDuringPlough.forecast.baseCondition, 'dry', 'fresh bare camera overrides simulated slush event');
+  assert.equal(camDuringPlough.forecast.source, 'weather+camera');
+  assert.equal(roadMod.activeBannerLabel(camDuringPlough.forecast, camDuringPlough.activeEvent), undefined, 'mismatched event label is dropped when bare camera makes road dry');
+  assert.equal(roadMod.formatRoadConditionBanner(camDuringPlough.forecast.baseCondition, 'base', roadMod.activeBannerLabel(camDuringPlough.forecast, camDuringPlough.activeEvent)), 'Dry roads');
+  // Camera 'poor-visibility' has no surface observation: keeps slush from plough spell while setting poorVisibility!
+  const poorVisDuringPlough = roadMod.evaluateShiftWeather(
+    winterClear, winterPlan, winterPlan[1].atSeconds + 1,
+    { road: 'poor-visibility', visibility: 'poor', confidence: 0.9, observedAt: t0, source: 'mabou-hwy19' }, t0,
+  );
+  assert.equal(poorVisDuringPlough.forecast.baseCondition, 'slush', 'poor-visibility camera keeps plough-pass slush surface');
+  assert.equal(poorVisDuringPlough.forecast.poorVisibility, true, 'poor-visibility camera still flags poor visibility');
+  assert.equal(poorVisDuringPlough.forecast.source, 'weather+camera');
+
+  // 6. Announcer: no boot banner on unchanged state, shows briefly on change, expires, no spam while stationary on ice.
+  const announcer = new roadMod.RoadConditionAnnouncer();
+  announcer.reset('dry');
+  assert.equal(announcer.text, '');
+  assert.equal(announcer.update(0.1, 'dry', 'dry', 'base'), false, 'unchanged road produces no spurious boot banner');
+  assert.equal(announcer.text, '');
+  assert.equal(announcer.update(0.1, 'snow', 'snow', 'base', 'Snow starting · snow-covered roads'), true);
+  assert.equal(announcer.text, 'Snow starting · snow-covered roads');
+  announcer.update(6.0, 'snow', 'snow', 'base', 'Snow starting · snow-covered roads');
+  assert.equal(announcer.text, '', 'banner clears after duration');
+  assert.equal(announcer.update(1.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads'), true);
+  assert.equal(announcer.text, 'Black ice on bridge');
+  // Starting parked on ice suppresses the banner while stationary, then warns on first movement,
+  // and stopping + resuming on that same bridge never repeats the warning.
+  const spawnOnIce = new roadMod.RoadConditionAnnouncer();
+  spawnOnIce.reset('snow');
+  assert.equal(spawnOnIce.update(0.2, 'snow', 'black-ice', 'bridge', undefined, false), false, 'parked on icy bridge at spawn stays quiet');
+  assert.equal(spawnOnIce.update(0.2, 'snow', 'black-ice', 'bridge', undefined, true), true, 'first movement on icy bridge announces warning');
+  assert.equal(spawnOnIce.text, 'Black ice on bridge');
+  spawnOnIce.update(6.0, 'snow', 'black-ice', 'bridge', undefined, true);
+  assert.equal(spawnOnIce.update(20.0, 'snow', 'black-ice', 'bridge', undefined, false), false, 'stopping on same bridge stays quiet');
+  assert.equal(spawnOnIce.update(1.0, 'snow', 'black-ice', 'bridge', undefined, true), false, 'resuming on same bridge does not repeat');
+
+  // Staying continuously on the same icy bridge for 25 s (> 18 s cooldown) — including stopping and resuming — must NOT repeat.
+  announcer.update(6.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads', true);
+  assert.equal(announcer.text, '');
+  assert.equal(announcer.update(20.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads', false), false, 'stopped on icy bridge does not re-announce');
+  assert.equal(announcer.update(1.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads', true), false, 'resuming on the same icy bridge does not repeat warning');
+  assert.equal(announcer.text, '');
+  // Leaving the icy bridge and entering another one after cooldown announces again.
+  announcer.update(1.0, 'snow', 'snow', 'base', 'Snow starting · snow-covered roads');
+  assert.equal(announcer.update(1.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads'), true);
+  assert.equal(announcer.text, 'Black ice on bridge');
+  announcer.update(6.0, 'snow', 'snow', 'base', 'Snow starting · snow-covered roads');
+  // Entering a second bridge within 18 s cooldown does NOT spam.
+  assert.equal(announcer.update(5.0, 'snow', 'black-ice', 'bridge', 'Snow starting · snow-covered roads'), false);
+  assert.equal(announcer.text, '');
+  for (const cond of order) {
+    assert.doesNotMatch(roadMod.formatRoadConditionBanner(cond, 'base'), forbiddenJustDrive);
+  }
+
+  // 7. Real BikeRide braking responds to roadGrip across dry/wet/slush/snow/black-ice, touch margin,
+  // wharf vs bridge distinction, and cross-slope shaded-hill sampling matching the car.
+  function brakeSpeed(condition, touch) {
+    const surface = { kind: 2, ground: 10, canopy: 0, roadDist: 0, halfWidth: 4, bridge: false };
+    const terrain = {
+      heightAt: () => surface.ground,
+      surfaceAt: () => surface,
+      withContactHeight: (_bike, read) => read(),
+    };
+    roadBikeMod.setTerrainRoadGrip(terrain, (onRoad, _bridge, _sf, _sr, _fx, _fz, _rx, _rz, isTouch) =>
+      roadBikeMod.roadSurfaceGrip(condition, onRoad, isTouch));
+    const roads = { deckHeight: () => null, nearest: () => null };
+    const bike = new roadBikeMod.BikeRide({ root: new Object3D(), pose() {} }, terrain, roads, -0.2);
+    bike.place(0, 0, 0);
+    bike.vz = -13; bike.speed = 13;
+    for (let i = 0; i < 24; i++) bike.update(roadBikeMod.BIKE_STEP, { throttle: -1, steer: 0, handbrake: false, touch });
+    return bike.speed;
+  }
+  const speeds = order.map(c => brakeSpeed(c, false));
+  for (let i = 1; i < speeds.length; i++) {
+    assert.ok(speeds[i] > speeds[i - 1], `braking speed on ${order[i]} (${speeds[i].toFixed(3)}) > ${order[i - 1]} (${speeds[i - 1].toFixed(3)})`);
+  }
+  assert.ok(brakeSpeed('black-ice', true) < brakeSpeed('black-ice', false), 'touch keeps better black-ice braking');
+
+  // Bike on a wharf deck (deck: true, roadDeck: false) is NOT reported as a bridge; bike on a cross-slope hill passes non-zero slopeR.
+  let seenBridge = null, seenSlopeR = 0;
+  const wharfSurface = { kind: 2, ground: 10, canopy: 0, roadDist: 0, halfWidth: 4, deck: true, roadDeck: false, bridge: false };
+  const tiltedTerrain = {
+    heightAt: (x, _z) => 10 + x * 0.12, // 12% cross-slope along +x (right axis when heading 0)
+    surfaceAt: () => wharfSurface,
+    withContactHeight: (_bike, read) => read(),
+  };
+  roadBikeMod.setTerrainRoadGrip(tiltedTerrain, (_onRoad, onBridge, _sf, sr) => {
+    seenBridge = onBridge; seenSlopeR = sr; return 1;
+  });
+  const tiltedBike = new roadBikeMod.BikeRide({ root: new Object3D(), pose() {} }, tiltedTerrain, { deckHeight: () => null, nearest: () => null }, -0.2);
+  tiltedBike.place(0, 0, 0);
+  tiltedBike.update(roadBikeMod.BIKE_STEP, { throttle: 0, steer: 0, handbrake: false, touch: false });
+  assert.equal(seenBridge, false, 'wharf deck is not misclassified as a bridge');
+  assert.ok(Math.abs(seenSlopeR - Math.atan(0.12)) < 0.01, `bike passes cross-slope slopeR (got ${seenSlopeR.toFixed(3)})`);
+}
+
+await runSuite();
+console.log('PASS live-weather: live Atlantic clock, fixed tool/1884/daily defaults, Open-Meteo mapping/cache/timeout/fallback, road grip, bridge/shaded-hill black ice, #1495 camera merge, shift weather timeline and HUD announcer');
+
+if (process.argv.includes('--mutations')) {
+  const weatherSrc = readFileSync(resolve(root, 'web/src/weather.ts'), 'utf8');
+  const liveSrc = readFileSync(resolve(root, 'web/src/live-weather.ts'), 'utf8');
+  const roadSrc = readFileSync(resolve(root, 'web/src/road-conditions.ts'), 'utf8');
+
+  const mutants = [
+    ['M1 live default disabled for plain player', 'web/src/weather.ts', weatherSrc,
+      'const wantLive = explicitLive || (modern && !daily && !testVisit && !hasFixedChoice);',
+      'const wantLive = explicitLive;'],
+    ['M2 tool visit accidentally made live', 'web/src/weather.ts', weatherSrc,
+      'const testVisit = options?.testVisit ?? isTestVisit(params);',
+      'const testVisit = false;'],
+    ['M3 1884 accidentally made live', 'web/src/weather.ts', weatherSrc,
+      "const modern = (options?.modern ?? true) && params.get('era') !== '1884';",
+      'const modern = true;'],
+    ['M4 cache TTL skipped', 'web/src/live-weather.ts', liveSrc,
+      'const cached = readCachedLiveWeather(nowMs, storage, ttlMs);',
+      'const cached = null;'],
+    ['M5 fetch timeout abort removed', 'web/src/live-weather.ts', liveSrc,
+      'const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;',
+      'const timer = null;'],
+    ['M6 freezing rain loses black-ice', 'web/src/road-conditions.ts', roadSrc,
+      "if (freezingRain) {\n    baseCondition = 'black-ice';",
+      "if (false && freezingRain) {\n    baseCondition = 'black-ice';"],
+    ['M7 bridge black-ice removed', 'web/src/road-conditions.ts', roadSrc,
+      "if (sample.onBridge) return { condition: 'black-ice', reason: 'bridge' };",
+      ''],
+    ['M8 shaded hill black-ice removed', 'web/src/road-conditions.ts', roadSrc,
+      "if (isShadedHill(sample)) return { condition: 'black-ice', reason: 'shaded-hill' };",
+      ''],
+    ['M9 camera low-confidence guard removed', 'web/src/road-conditions.ts', roadSrc,
+      'if (camera.confidence !== undefined && (!Number.isFinite(camera.confidence) || camera.confidence < CAMERA_MIN_CONFIDENCE)) return false;',
+      ''],
+    ['M10 camera staleness guard removed', 'web/src/road-conditions.ts', roadSrc,
+      'if (age < -60_000 || age > CAMERA_MAX_AGE_MS) return false;',
+      ''],
+    ['M11 camera overrides freezing rain', 'web/src/road-conditions.ts', roadSrc,
+      'if (!freezingRain) {',
+      'if (true) {'],
+    ['M12 touch grip margin removed', 'web/src/road-conditions.ts', roadSrc,
+      'return touch ? entry.touch : entry.desktop;',
+      'return entry.desktop;'],
+    ['M13 local hazard cooldown removed', 'web/src/road-conditions.ts', roadSrc,
+      '&& this.clock - this.lastHazardAt >= LOCAL_HAZARD_COOLDOWN_S',
+      '&& true'],
+    ['M14 autumn DST fall-back instant dropped', 'web/src/weather.ts', weatherSrc,
+      'if (weather.live && weather.instant && Number.isFinite(+weather.instant)) return new Date(+weather.instant);',
+      ''],
+    ['M15 cached windDirDeg bounds check removed', 'web/src/live-weather.ts', liveSrc,
+      '&& finite(r.windDirDeg, 0, 360) !== null',
+      '&& typeof r.windDirDeg === "number"'],
+    ['M16 shift spell never expires back to live', 'web/src/road-conditions.ts', roadSrc,
+      'if (elapsedDrivingSeconds >= ev.atSeconds && elapsedDrivingSeconds < ev.atSeconds + ev.durationSeconds)',
+      'if (elapsedDrivingSeconds >= ev.atSeconds)'],
+    ['M17 camera precedence during shift event removed', 'web/src/road-conditions.ts', roadSrc,
+      "if (cameraHasSurface) {\n    return { forecast: resolved, activeEvent };\n  }",
+      ''],
+    ['M18 announcer reset key mismatch reintroduced', 'web/src/road-conditions.ts', roadSrc,
+      'this.lastGlobalKey = `${initialCondition}|${initialEventLabel}`;',
+      'this.lastGlobalKey = initialCondition;'],
+    ['M19 season=winter link overridden by live', 'web/src/weather.ts', weatherSrc,
+      "const hasFixedSeason = askedSeason === 'winter' || askedSeason === 'off';",
+      'const hasFixedSeason = false;'],
+    ['M20 poor-visibility camera clobbers shift road surface', 'web/src/road-conditions.ts', roadSrc,
+      "const cameraHasSurface = cameraActive && camera?.road !== 'poor-visibility';",
+      'const cameraHasSurface = cameraActive;'],
+    ['M21 mismatched shift label kept when camera changes condition', 'web/src/road-conditions.ts', roadSrc,
+      'if (activeEvent.patch.baseCondition && forecast.baseCondition !== activeEvent.patch.baseCondition) return undefined;',
+      ''],
+  ];
+
+  for (const [name, file, source, from, to] of mutants) {
+    assert.equal(source.split(from).length, 2, `${name}: unique anchor in ${file}`);
+    let killed = false;
+    try {
+      await runSuite({ [file]: source.replace(from, to) });
+    } catch {
+      killed = true;
+    }
+    assert.ok(killed, `${name} MUST be killed`);
+    console.log(`KILLED ${name}`);
+  }
+  console.log(`PASS all ${mutants.length} live-weather/road-condition mutants killed`);
+}

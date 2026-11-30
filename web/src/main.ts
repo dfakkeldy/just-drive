@@ -10,8 +10,16 @@ import { PointTupperDriver, driverEnabled, driverLive } from './point-tupper-dri
 import { KEYS, TOUCH, DRIVING_KEYS, DRIVING_TOUCH, padKeys } from './controls';
 import { PauseGate } from './pause';
 import { TrafficSignals } from './traffic-signals';
-import { precipitation } from './precipitation';
-import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
+import { precipitation, updatePrecipitation } from './precipitation';
+import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
+import { fetchLiveWeather, formatLiveWeatherSummary, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
+import {
+  activeBannerLabel, buildShiftWeatherPlan, evaluateShiftWeather, forecastsEqual, isCameraInputFresh, localRoadCondition, resolveRoadCondition,
+  RoadConditionAnnouncer, roadSurfaceGrip, setTerrainRoadGrip, weatherInputFromFallback, weatherInputFromLive,
+  type CameraRoadInput, type LocalConditionReason, type RoadCondition, type RoadForecast,
+  type ShiftWeatherEvent, type WeatherRoadInput,
+} from './road-conditions';
+import { RoadConditionHud } from './road-condition-hud';
 import { placeUrlPose } from './placement-pose';
 import { bootTripParams, tripId } from './quarry-trip';
 import {historyRoadName} from './eras/history-road-names';
@@ -216,7 +224,7 @@ if (!mailMode) prepareExplore();
 // the vehicle is built (below); the entry's own time limit counts from that wait, not from here.
 if (!droneVehicle) readVehicle(params, !mailMode).preload?.(params, LOW);
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
-const weather = weatherSettings(params);
+const weather = weatherSettings(params, { modern: ERA.modern });
 const lightStudy = readLightStudy(params, !mailMode);
 // Vertical exaggeration of the land. 1 is true scale; Dan prefers a stretched look (9 Nov 2026).
 // It is a game setting: the address bar wins, then the saved choice, then the default of 1.5.
@@ -296,9 +304,16 @@ const depotRoomChunk = ((depotChunk && SITE.brand !== 'just') || depotInteriorPa
 const airportChunk = ERA.modern && AREA.airport && params.get('airport') !== '0' ? early(import('./airport')) : null;
 const pavedChunk = pavedRead ? early(import('./paved')) : null;
 const weatherActive = ERA.modern && !lightStudy.active && !DAILY;
+const dynamicWeather = weatherActive && weather.live;
+let liveReading: LiveWeatherReading | null = dynamicWeather ? readCachedLiveWeather() : null;
+const initialMood = liveReading ? liveReading.mood : weather.mood;
+const initialRain = liveReading ? liveReading.rain : weather.rain;
 const winter = weatherActive && winterCover(weather);
-const falling = weatherActive && (weather.mood === 'rain' || weather.mood === 'snow') ? weather.mood : null;
-const wetness = falling === 'rain' ? rainAmount(weather.rain) : 0;
+const falling = weatherActive && (initialMood === 'rain' || initialMood === 'snow') ? initialMood : null;
+const initialPrecipAmount = liveReading
+  ? liveReading.precipAmount
+  : falling === 'rain' ? rainAmount(initialRain) : falling === 'snow' ? 1 : 0;
+const wetness = falling === 'rain' ? rainAmount(initialRain) : 0;
 const grassEnabled = !LOW && !winter;
 const grassChunk = grassEnabled ? early(import('./grass')) : null;
 const ptInfrastructureChunk = ERA.modern && AREA.ptInfrastructure && !LOW
@@ -365,11 +380,16 @@ const low = THREE.MathUtils.clamp(sun.el / 35, 0, 1);
 // The night of a chosen clock (night-rules.ts). On every other page this is null and none of the night is built.
 const nightLook = nightPalette(sun.el, chosenClock);
 const { sunColor, skyColor, fogColor } = solarColors(low, nightLook);
+const baseSunColor = sunColor.clone(), baseSkyColor = skyColor.clone(), baseFogColor = fogColor.clone();
+const baseNightStars = nightLook?.stars ?? 0, baseNightWarm = nightLook?.warm ?? 0, baseNightPink = nightLook?.pink ?? 0;
 // Drive around: Apply keeps the player's place, as the light study does. A mail shift starts its day again.
-if (!bare && !lightStudy.active) weatherUI(weather, mailMode ? undefined : () => ({ e: vehicle.x + manifest.village[0], n: manifest.village[1] - vehicle.z, heading: THREE.MathUtils.radToDeg(vehicle.heading) }), weatherActive);
+const weatherPanel = !bare && !lightStudy.active
+  ? weatherUI(weather, mailMode ? undefined : () => ({ e: vehicle.x + manifest.village[0], n: manifest.village[1] - vehicle.z, heading: THREE.MathUtils.radToDeg(vehicle.heading) }), weatherActive,
+      dynamicWeather ? formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading) : '')
+  : null;
 // A weather mood changes numbers the light already has. Clear gives null: nothing below runs and the frame is as before.
-const mood = lightStudy.active || (!weatherActive && (weather.mood === 'rain' || weather.mood === 'snow'))
-  ? null : moodLook(weather.mood, weather.rain);
+const mood = lightStudy.active || (!weatherActive && (initialMood === 'rain' || initialMood === 'snow'))
+  ? null : moodLook(initialMood, initialRain);
 if (mood) {
   // Thick haze takes the low sun's colour and dims with it; without this, far hills stand pale against a dusk sky.
   const dusk = mood.dusk * (1 - low) * (1 - (nightLook?.level ?? 0));
@@ -394,11 +414,20 @@ const shared: Record<string, THREE.IUniform> = {
   tallViewport: { value: new THREE.Vector2(1920,1080) },
   tallPixelRatio: { value: 1 },
 };
-if (winter) shared.winterCover = { value: 1 };
-if (wetness) shared.rainWet = { value: wetness };
-const precipitationMesh = falling ? precipitation(falling, wetness, LOW, shared.time, shared.skyColor) : null;
+if (dynamicWeather) {
+  shared.winterCover = { value: winter ? 1 : 0 };
+  shared.rainWet = { value: wetness };
+} else {
+  if (winter) shared.winterCover = { value: 1 };
+  if (wetness) shared.rainWet = { value: wetness };
+}
+let precipitationMesh = falling ? precipitation(falling, initialPrecipAmount, LOW, shared.time, shared.skyColor, dynamicWeather) : null;
+if (precipitationMesh && liveReading) {
+  const w = windVector(liveReading.windKmh, liveReading.windDirDeg);
+  updatePrecipitation(precipitationMesh, falling, initialPrecipAmount, LOW, w.x, w.z);
+}
 if (precipitationMesh) scene.add(precipitationMesh);
-if (import.meta.env.DEV) expose({ precipitationMesh }, false);
+if (import.meta.env.DEV) expose({ get precipitationMesh() { return precipitationMesh; } }, false);
 if (nightShading) Object.assign(shared, nightShading.uniforms);   // before the terrain: every land material spreads them
 
 const sky = new Sky();
@@ -1187,9 +1216,10 @@ if (edge) { const [bx0, bz0, bx1, bz1] = edge.bounds; Route.reachable = (x, z) =
 const resets: Array<() => void> = [];
 // Named slots preserve the old reset order, independent of feature construction order.
 const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 4, schoolBus: 5, stuntPark: 6, roadAnimals: 7 };
+let resetShiftWeather: (() => void) | null = null;
 const shift = mail instanceof Mail ? new Shift(props, mail, roads, terrain, properties, manifest.village, LOW, params, () => {
   multiplayer?.reset();
-  resets.forEach(reset => reset()); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
+  resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
   touch.steer = touch.throttle = 0; camReady = false; mode = 'drive'; drove = demo; devHooks.reset();
 }, AREA.route, firedMode, DAILY?.day ?? 0) : new FreeDrive(roads, manifest.village);
 if (shift instanceof Shift) shift.endsAtSix = !DAILY;
@@ -2671,6 +2701,7 @@ function closeSunSeeker(): void {
   sunSeeker = null;
   restoreSunViewLight?.();
   restoreSunViewLight = sunViewLight = null;
+  if (dynamicWeather) applyWeatherForecast(activeRoadForecast, false);
   terrain.setPreviewShadows(null);
   sunViewShadows?.disposePreview();
   sunViewShadows = null;
@@ -2791,6 +2822,7 @@ function drawSunSeeker(view: SunSeeker, now: number): void {
     car.root.visible = showCar; drone.group.visible = showDrone;
     if (precipitationMesh) precipitationMesh.visible = true;
   }
+  if (precipitationMesh && precipitationMesh.userData.active === false) precipitationMesh.visible = false;
   afterWorld();
   view.drawOverlay(renderer);
   // The renderer allocates the map on its first draw. The terrain can sample it on the next one.
@@ -2812,6 +2844,205 @@ function drawEnding(dt: number): void {
   updateWorld('ending-mirror', 0);
   try { drawWorld(); } finally { farVisibility?.settle(); waterReflections?.settle(); }
   afterWorld();
+}
+
+// Live weather, changing road conditions during a shift, and two-source input (Open-Meteo + #1495 camera).
+const monthNumber = +weather.date.slice(5, 7) || 10;
+let baseWeatherInput: WeatherRoadInput = liveReading
+  ? weatherInputFromLive(liveReading, winter)
+  : weatherInputFromFallback(initialMood, initialRain, winter, monthNumber);
+let cameraRoadInput: CameraRoadInput | null = null;
+let shiftWeatherElapsed = 0;
+let shiftEventOrigin = 0;
+let shiftWeatherPlan: ShiftWeatherEvent[] = dynamicWeather && mailMode
+  ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
+  : [];
+let activeShiftEvent: ShiftWeatherEvent | null = null;
+let activeRoadForecast: RoadForecast = resolveRoadCondition(baseWeatherInput, cameraRoadInput);
+let localRoadState: { condition: RoadCondition; reason: LocalConditionReason } = {
+  condition: activeRoadForecast.baseCondition, reason: 'base',
+};
+let targetWinterCover = activeRoadForecast.winterCover;
+let targetRainWet = activeRoadForecast.rainWet;
+const roadAnnouncer = new RoadConditionAnnouncer();
+roadAnnouncer.reset(activeRoadForecast.baseCondition);
+const roadConditionHud = dynamicWeather && !bare ? new RoadConditionHud() : null;
+const lowTintScratch = new THREE.Color();
+
+function applyWeatherForecast(forecast: RoadForecast, immediate = false): void {
+  activeRoadForecast = forecast;
+  targetWinterCover = forecast.winterCover;
+  targetRainWet = forecast.rainWet;
+  if (immediate && shared.winterCover) shared.winterCover.value = targetWinterCover;
+  if (immediate && shared.rainWet) shared.rainWet.value = targetRainWet;
+  if (!sunViewLight) {
+    sunColor.copy(baseSunColor);
+    skyColor.copy(baseSkyColor);
+    fogColor.copy(baseFogColor);
+    const nextMood = moodLook(forecast.mood, forecast.rain);
+    if (nextMood) {
+      const dusk = nextMood.dusk * (1 - low) * (1 - (nightLook?.level ?? 0));
+      lowTintScratch.setRGB(1.0, 0.62 + 0.3 * low, 0.36 + 0.5 * low).multiplyScalar(fogColor.r);
+      fogColor.lerp(lowTintScratch, 0.5 * dusk).multiplyScalar(1 - 0.38 * dusk);
+      sunColor.multiplyScalar(nextMood.sun);
+      skyColor.lerp(fogColor, nextMood.flat);
+      su.turbidity.value = nextMood.turbidity;
+      su.rayleigh.value = nextMood.rayleigh;
+      su.mieCoefficient.value = nextMood.mie;
+      su.mieDirectionalG.value = nextMood.glow;
+      shared.fogDensity.value = forecast.poorVisibility ? Math.max(nextMood.haze, 0.00026) : nextMood.haze;
+      if (nightLook) {
+        nightLook.stars = baseNightStars * nextMood.stars;
+        nightLook.warm = baseNightWarm * (1 - nextMood.flat);
+        nightLook.pink = baseNightPink * (1 - nextMood.flat);
+        night?.syncMood(nightLook.warm, nightLook.pink);
+      }
+    } else {
+      su.turbidity.value = 5.5; su.rayleigh.value = 1.7; su.mieCoefficient.value = 0.006; su.mieDirectionalG.value = 0.82;
+      shared.fogDensity.value = forecast.poorVisibility ? 0.00026 : CLEAR_HAZE;
+      if (nightLook) {
+        nightLook.stars = baseNightStars;
+        nightLook.warm = baseNightWarm;
+        nightLook.pink = baseNightPink;
+        night?.syncMood(nightLook.warm, nightLook.pink);
+      }
+    }
+    sunLight.color.copy(sunColor);
+    skyFill.color.copy(skyColor);
+    if (finish) finish.skip.clouds = !!nightLook || forecast.mood !== 'clear';
+  }
+  const kind: 'rain' | 'snow' | null = forecast.mood === 'rain' || forecast.mood === 'snow' ? forecast.mood : null;
+  if (kind && forecast.precipAmount > 0.01) {
+    if (!precipitationMesh) {
+      precipitationMesh = precipitation(kind, forecast.precipAmount, LOW, shared.time, shared.skyColor, true);
+      scene.add(precipitationMesh);
+    }
+    const wind = windVector(forecast.windKmh, forecast.windDirDeg);
+    updatePrecipitation(precipitationMesh, kind, forecast.precipAmount, LOW, wind.x, wind.z);
+  } else if (precipitationMesh) {
+    updatePrecipitation(precipitationMesh, null, 0, LOW, 0, 0);
+  }
+}
+
+function refreshDynamicWeather(immediate = false, nowMs = Date.now()): void {
+  if (!dynamicWeather) return;
+  if (mailMode) {
+    const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, Math.max(0, shiftWeatherElapsed - shiftEventOrigin), cameraRoadInput, nowMs);
+    activeShiftEvent = next.activeEvent;
+    applyWeatherForecast(next.forecast, immediate);
+  } else {
+    activeShiftEvent = null;
+    applyWeatherForecast(resolveRoadCondition(baseWeatherInput, cameraRoadInput, nowMs), immediate);
+  }
+}
+
+if (dynamicWeather) {
+  if (finish) finish.skip.clouds = !!nightLook || activeRoadForecast.mood !== 'clear';
+  applyWeatherForecast(activeRoadForecast, true);
+  setTerrainRoadGrip(terrain, (onRoad, onBridge, slopeF, slopeR, fx, fz, rx, rz, touch) => {
+    const result = localRoadCondition(activeRoadForecast, { onRoad, onBridge, slopeF, slopeR, fx, fz, rx, rz, sunDir });
+    localRoadState = result;
+    return roadSurfaceGrip(result.condition, onRoad, touch);
+  });
+  resetShiftWeather = () => {
+    shiftWeatherElapsed = 0;
+    shiftEventOrigin = 0;
+    activeShiftEvent = null;
+    shiftWeatherPlan = mailMode
+      ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
+      : [];
+    refreshDynamicWeather(true);
+    roadAnnouncer.reset(activeRoadForecast.baseCondition);
+  };
+  const applyLiveReading = (reading: LiveWeatherReading | null, immediate = false) => {
+    if (reading) {
+      liveReading = reading;
+      baseWeatherInput = weatherInputFromLive(reading, winterCover(weather));
+      // Anchor future simulated spells after this fresh live observation so live data takes effect immediately.
+      shiftEventOrigin = shiftWeatherElapsed;
+      shiftWeatherPlan = mailMode
+        ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
+        : [];
+      refreshDynamicWeather(immediate);
+    } else if (liveReading && Date.now() - liveReading.fetchedAt > LIVE_WEATHER_TTL_MS) {
+      // Failed refresh beyond TTL: clear stale weather back to the offline/default forecast.
+      liveReading = null;
+      baseWeatherInput = weatherInputFromFallback(weather.mood, weather.rain, winter, monthNumber);
+      shiftEventOrigin = shiftWeatherElapsed;
+      shiftWeatherPlan = mailMode
+        ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
+        : [];
+      refreshDynamicWeather(immediate);
+    }
+    weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false));
+  };
+  let liveRefreshInFlight = false;
+  let liveRefreshSeq = 0;
+  const triggerLiveRefresh = (forceRefresh: boolean) => {
+    if (liveRefreshInFlight) return;
+    liveRefreshInFlight = true;
+    const seq = ++liveRefreshSeq;
+    void fetchLiveWeather({ forceRefresh })
+      .then(reading => { if (seq === liveRefreshSeq) applyLiveReading(reading); })
+      .finally(() => { if (seq === liveRefreshSeq) liveRefreshInFlight = false; });
+  };
+  const refreshIfStale = () => {
+    if (document.hidden || page.stopped) return;
+    if (liveReading && Date.now() - liveReading.fetchedAt > LIVE_WEATHER_TTL_MS) {
+      applyLiveReading(null);
+      triggerLiveRefresh(true);
+    } else if (!liveReading) {
+      triggerLiveRefresh(true);
+    }
+  };
+  // Never block boot: fetch current Mabou conditions in the background and cache for 15 minutes.
+  if (!liveReading) triggerLiveRefresh(false);
+  let weatherRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  const startWeatherRefresh = () => {
+    if (weatherRefreshTimer !== null) return;
+    weatherRefreshTimer = setInterval(() => {
+      if (!document.hidden && !page.stopped) triggerLiveRefresh(true);
+    }, LIVE_WEATHER_TTL_MS);
+  };
+  const stopWeatherRefresh = () => {
+    if (weatherRefreshTimer !== null) { clearInterval(weatherRefreshTimer); weatherRefreshTimer = null; }
+  };
+  startWeatherRefresh();
+  addEventListener('pagehide', stopWeatherRefresh);
+  addEventListener('pageshow', event => {
+    startWeatherRefresh();
+    if (event.persisted) refreshIfStale();
+  });
+  document.addEventListener('visibilitychange', refreshIfStale);
+
+  const liveWeatherController = {
+    get live() { return weather.live; },
+    get reading() { return liveReading; },
+    get forecast() { return activeRoadForecast; },
+    get localCondition() { return localRoadState; },
+    get banner() { return roadAnnouncer.text; },
+    get shiftPlan() { return shiftWeatherPlan; },
+    get shiftElapsed() { return shiftWeatherElapsed; },
+    setCameraInput(input: CameraRoadInput | null) {
+      cameraRoadInput = input;
+      refreshDynamicWeather(true);
+      roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeBannerLabel(activeRoadForecast, activeShiftEvent), false);
+      roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
+    },
+    applyReading(reading: LiveWeatherReading | null) {
+      liveRefreshSeq++;
+      liveRefreshInFlight = false;
+      applyLiveReading(reading, true);
+    },
+    setShiftElapsed(seconds: number) {
+      shiftEventOrigin = 0;
+      shiftWeatherElapsed = Math.max(0, seconds);
+      refreshDynamicWeather(true);
+      roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeBannerLabel(activeRoadForecast, activeShiftEvent), false);
+      roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
+    },
+  };
+  if (import.meta.env.DEV) expose({ liveWeather: liveWeatherController }, false);
 }
 
 // Reuse this record: the HUD path allocates no per-frame state object.
@@ -3044,6 +3275,34 @@ function frame(now: number) {
   updateWorld('after-activities', dt, realDt, now);
   if (loaded) shiftReady = true;
   if (shiftReady) shift.update(clockRuns ? clockDt : 0, vehicle);
+  if (dynamicWeather) {
+    if (mailMode && playing && !interiors.busy && !shift.ended && dt > 0) {
+      const prevEvent = activeShiftEvent;
+      shiftWeatherElapsed += dt;
+      const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, Math.max(0, shiftWeatherElapsed - shiftEventOrigin), cameraRoadInput);
+      if (next.activeEvent !== prevEvent || !forecastsEqual(activeRoadForecast, next.forecast)) {
+        activeShiftEvent = next.activeEvent;
+        applyWeatherForecast(next.forecast, false);
+      }
+    } else if (cameraRoadInput && activeRoadForecast.source === 'weather+camera' && !isCameraInputFresh(cameraRoadInput)) {
+      refreshDynamicWeather(false);
+    }
+    if (dt > 0) {
+      const blend = Math.min(1, dt * 0.25);
+      if (shared.winterCover) shared.winterCover.value += (targetWinterCover - shared.winterCover.value) * blend;
+      if (shared.rainWet) shared.rainWet.value += (targetRainWet - shared.rainWet.value) * blend;
+    }
+    const movingForHazard = driving && !waitingToDrive && Math.abs(vehicle.speed) > 0.5;
+    roadAnnouncer.update(
+      dt,
+      activeRoadForecast.baseCondition,
+      localRoadState.condition,
+      localRoadState.reason,
+      activeBannerLabel(activeRoadForecast, activeShiftEvent),
+      movingForHazard,
+    );
+    roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, driving && started && !shift.ended && !interiors.busy);
+  }
   if (sunShadows) {
     if (import.meta.env.DEV) frameClock = performance.now();
     // The shadow box follows the car; with the free camera it sits a little ahead of the lens.

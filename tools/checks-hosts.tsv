@@ -384,3 +384,6 @@ blackstone-junction-browser	unproven	no	Mac M1 Pro / Edge passed the seam crossi
 highway-cameras	portable	yes	Node check for 511 camera config, Mabou road classifier and offline panel fallback; runs in CI without data/
 highway-cameras-mutations	portable	yes	Six in-memory mutants for highway camera config, classifier and offline panel; runs in CI without data/
 highway-cameras-browser	unproven	no	Hardware WebGL on Mabou and Canso Causeway land: title card camera panel offline fallback, phone fit, live 3D toggle/teardown, and day/dusk camera pictures
+live-weather	portable	yes	Node check for live Atlantic clock, Open-Meteo mapping/cache/timeout/fallback, road conditions, bridge/shaded-hill black ice and #1495 camera merge; no land required
+live-weather-mutations	portable	yes	Node mutation suite (13 mutants) for live weather, clock defaults and road conditions; no land required
+live-weather-browser	unproven	no	Hardware WebGL on Mabou land: offline fallback, live snowstorm cache, shift plough/slush HUD banner, #1495 camera merge, fixed tool isolation and phone Settings round-trip
