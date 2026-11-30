@@ -100,6 +100,7 @@ try{
   overrideBytes=afterBuf;assert.equal(await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,Promise.resolve(clevelandPlan.beforeMid)),null,`swapped beforeMid+afterPayload rejected (low=${low})`);
   overrideBytes=beforeBuf;assert.equal(await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,Promise.resolve(clevelandPlan.afterMid)),null,`swapped afterMid+beforePayload rejected (low=${low})`);
   overrideBytes=beforeBuf;assert.equal(await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,undefined),null,`missing mid rejected when alt revisions exist (low=${low})`);
+  overrideBytes=beforeBuf;assert.equal(await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,clevelandPlan.beforeMid.map(String)),null,`malformed string mid rejected (low=${low})`);
  }
  overrideBytes=null;
  oldWarn('PASS pointtupper sidewalk mid-binding: both valid pairs accepted and both swapped pairs + missing mid rejected in desktop and LOW');

@@ -20,7 +20,7 @@ export function restoreSelectedWalk(data:SelectedWalkArea):CachedArea {
 /** Start this while the regular manifest is loading. No graph search or obstacle tests in the page. */
 const unavailable=new Set<string>();
 const sameMid=(a?:readonly number[]|null,b?:readonly number[]|null)=>
-  Array.isArray(a)&&Array.isArray(b)&&a.length===4&&b.length===4&&a.every((v,i)=>Number(v)===Number(b[i]));
+  Array.isArray(a)&&Array.isArray(b)&&a.length===4&&b.length===4&&a.every((v,i)=>typeof v==='number'&&Number.isFinite(v)&&typeof b[i]==='number'&&v===b[i]);
 export async function loadSidewalkData(area:string,base:string,low=false,mid?:readonly number[]|Promise<readonly number[]|undefined>|null):Promise<CachedArea|null> {
   if(!Object.hasOwn(SIDEWALK_ASSETS,area))return null;
   const asset=SIDEWALK_ASSETS[area]![low?'low':'desktop'];

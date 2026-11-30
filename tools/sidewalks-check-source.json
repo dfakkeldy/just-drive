@@ -84,20 +84,20 @@
       "sha256": "663ddc141e7278aae58b9798283d932d299590e905a35a72fc6ce295da24a1b0"
     },
     {
-      "file": "web/src/sidewalks-cache.ts",
-      "before": "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79",
-      "previous": [
-        "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79"
-      ],
-      "sha256": "a6c0af4fc9cbf274950d4a056765e12b4738be64d880af97b0093fd60fa3dca7"
-    },
-    {
       "file": "tools/sidewalks-low-bake.mjs",
       "before": "d48951b229943dc251007c6daeea631521efcef50ab927f5ee625d0e76bebab8",
       "previous": [
         "d48951b229943dc251007c6daeea631521efcef50ab927f5ee625d0e76bebab8"
       ],
       "sha256": "2c5bc2e5b862c2fcbd7ad429ccabac4e473b2e6df5e7e72dc4429b5c61219403"
+    },
+    {
+      "file": "web/src/sidewalks-cache.ts",
+      "before": "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79",
+      "previous": [
+        "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79"
+      ],
+      "sha256": "364221c81ad59a4eb2f4c347c39bac86acfef9025a1624aa44b6aa07ab8f50d3"
     }
   ]
 }

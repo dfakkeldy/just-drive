@@ -305,6 +305,9 @@ export function startHere(options: StartHereOptions): void {
       if ('message' in result) { say(result.message); start.click(); return; }
       const { e, n } = result.point, [ve, vn] = options.village;
       const local = options.boundsExtension && insidePlayable(e - ve, vn - n, options.bounds, options.boundsExtension);
+      const loadedHolds = isMidBox(options.mid)
+        ? holdsBox(result.point, options.mid)
+        : pickArea(result.point, options.area) === options.area;
       const finish = (area: string | null) => {
         if (!area) { say(OUTSIDE); start.click(); return; }
         if (area === options.area) { begin(result.point); return; }
@@ -313,7 +316,7 @@ export function startHere(options: StartHereOptions): void {
         generation++;
         location.assign(startHereAddress(options.site, area, new URL(location.href), multiplayer));
       };
-      if (local) { finish(options.area); return; }
+      if (local || loadedHolds) { finish(options.area); return; }
       if (!boxesReady) {
         const boxes = isMidBox(options.mid)
           ? AREA_BOXES.map(a => a.id === options.area ? { id: a.id, box: options.mid! } : a)

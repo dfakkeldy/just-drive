@@ -106,28 +106,40 @@ export async function loadAreaManifest<T extends AreaManifest>(selected: Area, b
   return manifest;
 }
 
-/** Read the served manifest.mid boxes for all known areas before any location read; failed or missing areas are omitted. */
+/** Read the served manifest.mid boxes for all known areas before any location read; failed, stalled, or mismatched areas are omitted. */
 export async function readServedAreaBoxes(
   loadedId: string,
   loadedMid?: readonly number[] | null,
+  timeoutMs = 4000,
 ): Promise<readonly { id: string; box: readonly [number, number, number, number] }[]> {
   const isBox = (v: unknown): v is readonly [number, number, number, number] =>
-    Array.isArray(v) && v.length === 4 && v.every(Number.isFinite);
+    Array.isArray(v) && v.length === 4 && v.every(x => typeof x === 'number' && Number.isFinite(x));
   const root = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
   const prefix = root.endsWith('/') ? root : root + '/';
   const known = AREAS.filter(a => a.id !== 'fixture');
   const results = await Promise.all(known.map(async selected => {
     if (selected.id === loadedId && isBox(loadedMid)) return { id: selected.id, box: loadedMid };
     if (typeof fetch !== 'function') return null;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const response = await fetch(`${prefix}${selected.base}/manifest.json`);
+      const fetchPromise = fetch(`${prefix}${selected.base}/manifest.json`, controller ? { signal: controller.signal } : undefined);
+      const response = await Promise.race([
+        fetchPromise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => { controller?.abort(); reject(new Error('timeout')); }, timeoutMs);
+        }),
+      ]);
       if (!response.ok) return null;
       const body = await response.text();
       if (body.trimStart().startsWith('<')) return null;
-      const doc = JSON.parse(body) as { mid?: unknown };
+      const doc = JSON.parse(body) as AreaManifest & { mid?: unknown };
+      validateAreaManifest(selected, doc);
       return isBox(doc.mid) ? { id: selected.id, box: doc.mid } : null;
     } catch {
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }));
   return results.filter((entry): entry is { id: string; box: readonly [number, number, number, number] } => entry !== null);
