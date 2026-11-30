@@ -198,8 +198,8 @@ function captureMain(text,vehicle,placeAtStart,multiplayer={choice:{on:false,roo
   // (compiled from TypeScript, with no fleet, as in an ordinary one-vehicle visit), not from a hand-written copy.
   const declaration=text.match(/^const startPlacement = [\s\S]*?^\}? ?: vehicle;$/m)?.[0];assert.ok(declaration,'main startPlacement declaration exists');
   const startPlacement=ts.transpileModule(declaration,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const run=new Function('startHere','placeAtStart','vehicle','multiplayer',`const gameMode='explore',ERA={id:'today'},AREA={id:'mabou'},SITE={brand:'mail'},manifest={village:[624271,5103301]},roads={roads:[]},buildings=null,fleet=null,airportDrag=null,mountainHint=null;let waitingToDrive=false,camReady=true,mode='fly';${startPlacement}\n${call};return {state:()=>({waitingToDrive,camReady,mode}),setVehicle(next){vehicle=next;}};`);
-  const {state,setVehicle}=run(value=>options=value,placeAtStart,vehicle,multiplayer);return {options,state,setVehicle};
+  const run=new Function('startHere','placeAtStart','vehicle','multiplayer','readServedAreaBoxes',`const gameMode='explore',ERA={id:'today'},AREA={id:'mabou'},SITE={brand:'mail'},manifest={village:[624271,5103301],mid:[616076,5095140,632460,5111524]},roads={roads:[]},buildings=null,fleet=null,airportDrag=null,mountainHint=null;let waitingToDrive=false,camReady=true,mode='fly';${startPlacement}\n${call};return {state:()=>({waitingToDrive,camReady,mode}),setVehicle(next){vehicle=next;}};`);
+  const {state,setVehicle}=run(value=>options=value,placeAtStart,vehicle,multiplayer,async()=>[]);return {options,state,setVehicle};
 }
 function mainAdapter(text,m) {
   const bounds=[-50,-50,50,50],multiplayer={choice:{on:false,room:null}},calls=[];
@@ -465,7 +465,100 @@ async function viteBackReload(m,recorder=bfcacheRecorder) {
     assert.equal(reloads.length,1,'clean close does not reload');
   } finally {page.close();}
 }
-async function suite(m){rules(m);handoff(m);boundedRoads(m);await refusals(m);await ui(m);await multiplayerHandoff(m);await realPlacement(m);await requestLifecycle(m);}
+let areaModule;
+async function loadAreaMod() {
+  if (!areaModule) {
+    const bundle = await build({ entryPoints: [new URL('../web/src/area.ts', import.meta.url).pathname], bundle: true, platform: 'node', format: 'esm', write: false, define: { 'import.meta.env.DEV': 'false', 'import.meta.env.BASE_URL': '"/"' }, logLevel: 'silent' });
+    areaModule = import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+  }
+  return areaModule;
+}
+async function servedMidSelection(m) {
+  const { readServedAreaBoxes } = await loadAreaMod();
+  const mabouMid = [616076, 5095140, 632460, 5111524];
+  const ptBefore = [620172, 5045988, 632460, 5058276];
+  const ptAfter = [620172, 5045988, 640652, 5060324];
+  const wbMid = [628364, 5058276, 654988, 5078756];
+  const overlapPt = { e: 636000, n: 5059500 }; // West Bay on BEFORE land; overlap on AFTER land
+  const clevelandOnly = { e: 636000, n: 5055000 }; // Outside all packs on BEFORE land; Point Tupper on AFTER land
+  const origFetch = globalThis.fetch;
+  try {
+    const withManifests = async (table, loaded = 'mabou', loadedMid = mabouMid, timeoutMs = 4000) => {
+      globalThis.fetch = async (url, init) => {
+        const key = String(url).replace(/^\/(?:areas\/)?/, '').replace(/\/manifest\.json$/, '');
+        const id = key === 'terrain' ? 'mabou' : key;
+        const entry = table[id];
+        if (entry === 'throw') throw new Error('network error');
+        if (entry === 'stall') return new Promise((_, reject) => { init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))); });
+        if (!entry) return new Response('missing', { status: 404 });
+        const doc = Array.isArray(entry) ? { area: { id, name: id }, mid: entry } : entry;
+        return new Response(JSON.stringify(doc), { status: 200 });
+      };
+      return readServedAreaBoxes(loaded, loadedMid, timeoutMs);
+    };
+    const beforeBoxes = await withManifests({ pointtupper: ptBefore, westbay: wbMid });
+    assert.equal(m.pickArea(overlapPt, 'mabou', beforeBoxes), 'westbay', 'BEFORE land routes (636000,5059500) to West Bay, not unexpanded Point Tupper');
+    assert.equal(m.pickArea(clevelandOnly, 'mabou', beforeBoxes), null, 'BEFORE land rejects (636000,5055000) as outside available land');
+    const beforeFromPt = await withManifests({ mabou: mabouMid, westbay: wbMid }, 'pointtupper', ptBefore);
+    assert.equal(m.pickArea(overlapPt, 'pointtupper', beforeFromPt), 'westbay', 'loaded BEFORE Point Tupper hands (636000,5059500) to West Bay');
+    assert.equal(m.pickArea(clevelandOnly, 'pointtupper', beforeFromPt), null, 'loaded BEFORE Point Tupper rejects (636000,5055000)');
+    // Failed, stalled, or wrong-area-identity Point Tupper manifest must be omitted so valid West Bay wins.
+    for (const failMode of ['throw', null, 'stall', { area: { id: 'westbay', name: 'West Bay' }, mid: ptAfter }, { mid: ptAfter }]) {
+      const failedPtBoxes = await withManifests({ pointtupper: failMode, westbay: wbMid }, 'mabou', mabouMid, 25);
+      assert.equal(failedPtBoxes.some(b => b.id === 'pointtupper'), false, 'failed/stalled/mismatched Point Tupper manifest must not remain a candidate');
+      assert.equal(m.pickArea(overlapPt, 'mabou', failedPtBoxes), 'westbay', 'omitted Point Tupper routes (636000,5059500) to verified West Bay');
+      assert.equal(m.pickArea(clevelandOnly, 'mabou', failedPtBoxes), null, 'omitted Point Tupper rejects (636000,5055000) as outside verified land');
+    }
+    const afterBoxes = await withManifests({ pointtupper: ptAfter, westbay: wbMid });
+    assert.equal(m.pickArea(overlapPt, 'mabou', afterBoxes), 'pointtupper', 'AFTER land selects expanded Point Tupper for (636000,5059500) from Mabou');
+    assert.equal(m.pickArea(overlapPt, 'westbay', afterBoxes), 'westbay', 'AFTER land keeps loaded West Bay in overlap');
+    assert.equal(m.pickArea(clevelandOnly, 'mabou', afterBoxes), 'pointtupper', 'AFTER land selects Point Tupper for Cleveland point (636000,5055000)');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+  // Same-area start inside the loaded manifest must finish immediately even when remote area fetches never resolve.
+  const page = pageDom('http://localhost/?mode=explore', storage(), storage());
+  try {
+    page.mountTitle();
+    const placed = [];
+    navigator.geolocation = { getCurrentPosition(yes) { yes(good); } };
+    m.startHere({
+      mode: 'explore', era: 'today', area: 'mabou', site: { brand: 'mail', area: 'mabou' },
+      village: [624271, 5103301], roads: [{ kind: 2, pts: [[-100, 0], [100, 0]] }], buildings: [], bounds: null,
+      mid: mabouMid, readAreaBoxes: () => new Promise(() => {}), place: s => { placed.push(s); return true; },
+    });
+    page.document.getElementById('titleStartHere').click();
+    await page.flush();
+    assert.equal(placed.length, 1, 'same-area start must not block on stalled remote area manifests');
+    assert.equal(page.starts, 1, 'same-area start starts immediately');
+  } finally { page.close(); }
+  // When loaded manifest has no mid and readAreaBoxes is provided, do NOT take the static-box fast path.
+  const pageNoMid = pageDom('http://localhost/?mode=explore&area=pointtupper', storage(), storage());
+  try {
+    pageNoMid.mountTitle();
+    const placed = [];
+    // Point near (636000, 5059500) in WGS84: 45.67668, -61.25352
+    navigator.geolocation = { getCurrentPosition(yes) { yes({ coords: { latitude: 45.67668, longitude: -61.25352, accuracy: 10 } }); } };
+    m.startHere({
+      mode: 'explore', era: 'today', area: 'pointtupper', site: { brand: 'mail', area: 'pointtupper' },
+      village: [628000, 5053000], roads: [{ kind: 2, pts: [[-100, 0], [100, 0]] }], buildings: [], bounds: null,
+      readAreaBoxes: async () => [{ id: 'westbay', box: wbMid }], place: s => { placed.push(s); return true; },
+    });
+    pageNoMid.document.getElementById('titleStartHere').click();
+    await pageNoMid.flush();
+    assert.equal(placed.length, 0, 'missing loaded mid must not start locally via static AREA_BOXES');
+    assert.equal(pageNoMid.navigations.length, 1, 'missing loaded mid must route using served boxes');
+    assert.equal(new URL(pageNoMid.navigations[0], 'http://localhost').searchParams.get('area'), 'westbay');
+  } finally { pageNoMid.close(); }
+  const store = storage();
+  for (const pt of [overlapPt, clevelandOnly]) {
+    m.carryPoint(store, pt, 'pointtupper', 100);
+    assert.equal(m.takePoint(store, 'pointtupper', 101, ptBefore), null, 'takePoint refuses pending start outside BEFORE Point Tupper mid');
+    m.carryPoint(store, pt, 'pointtupper', 100);
+    assert.equal(m.takePoint(store, 'pointtupper', 101, ptAfter)?.e, pt.e, 'takePoint accepts pending start inside AFTER Point Tupper mid');
+  }
+}
+async function suite(m){rules(m);handoff(m);await servedMidSelection(m);boundedRoads(m);await refusals(m);await ui(m);await multiplayerHandoff(m);await realPlacement(m);await requestLifecycle(m);}
 
 const m=await compile(source);await suite(m);mainAdapter(main,m);backNavigationWait();await conditionPolling();await stableBack();await viteBackReload(m);console.log('PASS installed Vite HMR close/ping reload replay, actual game pageshow snapshot, guarded polling and one-second realm stability');
 assert.match(main,/import \{ startHere, placeAtStart \} from '\.\/start-here'/);

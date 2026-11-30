@@ -4,9 +4,10 @@
       "file": "tools/sidewalks_bake.py",
       "before": "6dec9aff7e6f3f90636948c7efa81a043b2d58f6073b9173d872d913404c5da4",
       "previous": [
-        "99b3991808e54ab793a3f97dab1e1d57a4b942be701f6f66beb36f5e05348397"
+        "99b3991808e54ab793a3f97dab1e1d57a4b942be701f6f66beb36f5e05348397",
+        "82d3ce6be80331b420c706a2b2c9fc9bcd539e0b035aba8d76dbf6a9401a0842"
       ],
-      "sha256": "82d3ce6be80331b420c706a2b2c9fc9bcd539e0b035aba8d76dbf6a9401a0842"
+      "sha256": "d2c51d04ccb378187333acc179209b096039f9b55ad1ec983ab13cc0a0c396c6"
     },
     {
       "file": "data/baked/terrain/manifest.json",
@@ -73,6 +74,30 @@
         "a6f8efa39a11120d1fc28ec200c48bdd2e462c534b83dfce430ec137078d3fb9"
       ],
       "sha256": "e13152a24fb1147778c2186b44a3efbf0f6717314b48b3365b72fa986782d8a4"
+    },
+    {
+      "file": "web/src/sidewalks-assets.ts",
+      "before": "9b0cc6725b807c6406655c121dba8f87d23a9d60d16338bdd04cd27e6f9d4388",
+      "previous": [
+        "9b0cc6725b807c6406655c121dba8f87d23a9d60d16338bdd04cd27e6f9d4388"
+      ],
+      "sha256": "663ddc141e7278aae58b9798283d932d299590e905a35a72fc6ce295da24a1b0"
+    },
+    {
+      "file": "tools/sidewalks-low-bake.mjs",
+      "before": "d48951b229943dc251007c6daeea631521efcef50ab927f5ee625d0e76bebab8",
+      "previous": [
+        "d48951b229943dc251007c6daeea631521efcef50ab927f5ee625d0e76bebab8"
+      ],
+      "sha256": "2c5bc2e5b862c2fcbd7ad429ccabac4e473b2e6df5e7e72dc4429b5c61219403"
+    },
+    {
+      "file": "web/src/sidewalks-cache.ts",
+      "before": "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79",
+      "previous": [
+        "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79"
+      ],
+      "sha256": "364221c81ad59a4eb2f4c347c39bac86acfef9025a1624aa44b6aa07ab8f50d3"
     }
   ]
 }

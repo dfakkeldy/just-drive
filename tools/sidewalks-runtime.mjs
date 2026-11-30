@@ -7,6 +7,8 @@ import {cdp,cdpFetch,sleep} from './cdp.mjs';
 import {replaySchedule,compareReplay,assertReplayTargets} from './sidewalks-timing.mjs';
 import {instrumentMain,installDetailedProbe,resolveMainResponse} from './sidewalks-probe.mjs';
 import {backgroundProcesses} from './sidewalks-settle.mjs';
+import {sidewalkPlanPath} from './cleveland-delta/sidewalks/rev.mjs';
+const rootDir=new URL('../',import.meta.url).pathname;
 const [out,origin]=process.argv.slice(2),port=process.env.CDP_PORT,base=process.env.BASE_URL,before=process.env.BEFORE_URL;
 const phase=process.env.SIDEWALK_RUNTIME_PHASE??'loads',reviewedBaseline=process.env.SIDEWALK_REVIEWED_BASELINE==='1';
 assert.ok(['loads','proof','frames'].includes(phase),'explicit diagnostic timing, clocked frames or live-proof row');
@@ -92,7 +94,7 @@ function checkFrameCosts(){
  for(const r of rows){assert.ok(r.draws<=2);assert.ok(r.triangles<=(r.low?6000:14000));assert.ok(r.frameMeasuredWorst<=2,`${r.area}/${r.low}: measured clocked sidewalk frame ${r.frameMeasuredWorst} ms > 2`);assert.ok(r.startupMax<=20);if(r.low){assert.ok(r.startupMedianDelta<=1);assert.ok(r.startupMaxDelta<=1);}}
  console.log('PASS separate clocked frame and startup metrics',JSON.stringify(rows));
 }
-function cached(area,low=false){return JSON.parse(readFileSync(new URL(`../web/src/sidewalks-plan-${area}.json`,import.meta.url),'utf8')).plans[low?1:0];}
+function cached(area,low=false){return JSON.parse(readFileSync(area==='pointtupper'&&typeof sidewalkPlanPath==='function'?sidewalkPlanPath(rootDir,area):new URL(`../web/src/sidewalks-plan-${area}.json`,import.meta.url),'utf8')).plans[low?1:0];}
 function pose(area,run,fraction=.4,low=false){const ps=cached(area,low).pieces.filter(p=>runNames[p[0]]===run),p=ps[Math.floor(ps.length*fraction)],dx=p[15]-p[4],dy=p[16]-p[5];return {e:p[4],n:p[5],heading:Math.atan2(dx,dy)*180/Math.PI,nx:p[6],ny:p[7],along:p[13],inner:Math.hypot(p[8]-p[4],p[9]-p[5])};}
 async function shot(name){const image=await c.send('Page.captureScreenshot',{format:'png'});writeFileSync(`${out}/${name}.png`,Buffer.from(image.result.data,'base64'));report.pictures.push(name);save();console.log('PICTURE',name);}
 function triangleHeight(x,z,a,b,d){const bx=b[0]-a[0],bz=b[2]-a[2],cx=d[0]-a[0],cz=d[2]-a[2],px=x-a[0],pz=z-a[2],den=bx*cz-bz*cx;if(Math.abs(den)<1e-10)return null;const v=(px*cz-pz*cx)/den,w=(bx*pz-bz*px)/den;if(v<-.0001||w<-.0001||1-v-w<-.0001)return null;return a[1]*(1-v-w)+b[1]*v+d[1]*w;}
