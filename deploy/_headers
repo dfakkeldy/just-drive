@@ -21,6 +21,8 @@
   Cache-Control: public, max-age=31536000, immutable
 /offline/icons/*
   Cache-Control: no-cache
+/offline/cameras/*
+  Cache-Control: no-cache
 /terrain/*
   Cache-Control: no-cache
 /audio/*

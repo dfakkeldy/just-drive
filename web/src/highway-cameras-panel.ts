@@ -20,16 +20,17 @@ export interface HighwayCamerasPanelOptions {
   card: HTMLElement;
   areaId: string;
   site: Pick<Site, 'brand'>;
-  params?: URLSearchParams;
   /** Disable network loads (e.g. offline mode or explicit offline test). */
   offline?: boolean;
-  /** Defer a single background fetch of Mabou #9 after boot to supply live road conditions (#1491). */
+  /** Defer a single background fetch of Mabou #9 after boot to supply live road conditions (#255). */
   autoClassify?: boolean;
-  /** Called when the Mabou camera yields a fresh road-condition classification (or null for night/offline). */
+  /** Called only when a camera belonging to `areaId` yields a verified road-condition update (or null to clear). */
   onRoadCondition?: (input: CameraRoadInput | null, classification: CameraClassification | null) => void;
+  /** Supplies the parent's current weather & clock query params so embedded Live 3D iframes share weather without a second Open-Meteo loop. */
+  getPreviewWeatherParams?: () => URLSearchParams | undefined;
   /** Optional URL resolver for tests (defaults to `cam.imageUrl`). */
   resolveImageUrl?: (cam: HighwayCamera, cacheBust?: number) => string;
-  /** Optional still URL resolver (defaults to `cam.stillPath`). */
+  /** Optional still URL resolver (defaults to `cam.offlineStillPath`). */
   resolveStillUrl?: (cam: HighwayCamera) => string;
   /** Optional clock for deterministic tests. */
   now?: () => Date;
@@ -75,6 +76,7 @@ const PANEL_CSS = `
 #highwayCams .hcLegal{margin:10px 0 0;font:11.5px/1.45 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc)}
 `;
 
+const DEFAULT_BADGE = 'Mabou & Causeway';
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
 function ensureStyles(): void {
@@ -93,7 +95,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
   const now = options.now ?? (() => new Date());
   const cameras = camerasForArea(options.areaId);
   const resolveImage = options.resolveImageUrl ?? ((cam, bust) => (bust ? `${cam.imageUrl}?t=${bust}` : cam.imageUrl));
-  const resolveStill = options.resolveStillUrl ?? (cam => cam.stillPath);
+  const resolveStill = options.resolveStillUrl ?? (cam => cam.offlineStillPath);
   const isOffline = () => Boolean(options.offline || (typeof navigator !== 'undefined' && navigator.onLine === false));
 
   const details = document.createElement('details');
@@ -103,7 +105,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
   const summary = document.createElement('summary');
   summary.innerHTML =
     '<span>Highway cameras vs. the game</span>' +
-    '<span class="hcSummaryMeta"><span class="hcPill" id="hcRoadBadge">Mabou &amp; Causeway</span><span class="hcCaret" aria-hidden="true">▾</span></span>';
+    `<span class="hcSummaryMeta"><span class="hcPill" id="hcRoadBadge">${DEFAULT_BADGE}</span><span class="hcCaret" aria-hidden="true">▾</span></span>`;
   details.appendChild(summary);
 
   const body = document.createElement('div');
@@ -132,6 +134,13 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
   let lastClassification: CameraClassification | null = null;
   let loadedOnce = false;
   let lastFetchMs = 0;
+
+  const affectsActiveArea = (cam: HighwayCamera) => cam.supportsClassifier && cam.area === options.areaId;
+  const clearClassification = (badgeText = DEFAULT_BADGE) => {
+    lastClassification = null;
+    badge.textContent = badgeText;
+    options.onRoadCondition?.(null, null);
+  };
 
   interface CardBinding {
     cam: HighwayCamera;
@@ -243,7 +252,8 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
 
     const gameCap = document.createElement('figcaption');
     gameCap.className = 'hcCap';
-    const fullUrl = cameraLiveUrl(cam, options.site, { extra: options.params, pathMode: usePathMode() });
+    // Player-facing Full view always opens with live weather and preserves localhost site=just.
+    const fullUrl = cameraLiveUrl(cam, options.site, { pathMode: usePathMode() });
     const gameLinks = document.createElement('span');
     gameLinks.innerHTML = `In the game · <a href="${esc(fullUrl)}">Full view</a>`;
 
@@ -282,10 +292,13 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
         binding.liveBtn.setAttribute('aria-pressed', 'false');
         return;
       }
+      // Embedded previews mirror the parent's active weather & clock via explicit params so they never start a second Open-Meteo loop.
+      const sharedWeather = options.getPreviewWeatherParams?.();
       const previewUrl = cameraLiveUrl(cam, options.site, {
         low: true,
         still: true,
-        extra: options.params,
+        liveWeather: !sharedWeather,
+        extra: sharedWeather,
         pathMode: usePathMode(),
       });
       const frame = document.createElement('iframe');
@@ -305,19 +318,25 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
         liveImg!.hidden = false;
         binding.fallback.hidden = true;
         const stamp = formatAtlanticTimestamp(now());
-        if (cam.supportsClassifier && liveImg!.crossOrigin === 'anonymous') {
-          const classified = classifyCameraImageElement(liveImg!, {
-            source: cam.id,
-            observedAt: now().getTime(),
-          });
-          if (classified) {
-            lastClassification = classified;
-            const label = roadConditionLabel(classified.state);
-            binding.status.textContent = `${label} · ${stamp}`;
-            badge.textContent = label;
-            options.onRoadCondition?.(classified.roadInput, classified);
-            return;
+        if (cam.supportsClassifier) {
+          if (liveImg!.crossOrigin === 'anonymous') {
+            const classified = classifyCameraImageElement(liveImg!, { source: cam.id });
+            if (classified) {
+              const label = roadConditionLabel(classified.state);
+              const timeSuffix = classified.captureTime ? `cam ${classified.captureTime.clockLabel}` : `loaded ${stamp}`;
+              binding.status.textContent = `${label} · ${timeSuffix}`;
+              if (affectsActiveArea(cam)) {
+                lastClassification = classified;
+                badge.textContent = label;
+                options.onRoadCondition?.(classified.roadInput, classified);
+              }
+              return;
+            }
           }
+          // Display-only CORS retry or unreadable canvas: clear any stale prior reading.
+          binding.status.textContent = `Loaded ${stamp}`;
+          if (affectsActiveArea(cam)) clearClassification();
+          return;
         }
         binding.status.textContent = `Loaded ${stamp}`;
       });
@@ -331,9 +350,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
         liveImg!.hidden = true;
         binding.fallback.hidden = false;
         binding.status.textContent = 'Offline / unavailable';
-        if (cam.supportsClassifier) {
-          options.onRoadCondition?.(null, null);
-        }
+        if (affectsActiveArea(cam)) clearClassification('Offline');
       });
     }
 
@@ -352,7 +369,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
         b.img.hidden = true;
         b.fallback.hidden = false;
         b.status.textContent = 'Offline';
-        if (b.cam.supportsClassifier) badge.textContent = 'Offline';
+        if (affectsActiveArea(b.cam)) clearClassification('Offline');
         continue;
       }
       b.retriedWithoutCors = false;
@@ -376,10 +393,11 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
 
   details.addEventListener('toggle', () => {
     if (details.open) loadLiveCameras(false);
+    else teardownLiveViews();
   });
 
   if (options.autoClassify && !isOffline()) {
-    const mabou = cameras.find(c => c.supportsClassifier);
+    const mabou = cameras.find(c => affectsActiveArea(c));
     if (mabou && typeof Image !== 'undefined') {
       const schedule = typeof requestIdleCallback === 'function'
         ? (fn: () => void) => requestIdleCallback(fn, { timeout: 2500 })
@@ -390,11 +408,11 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
         probe.crossOrigin = 'anonymous';
         probe.referrerPolicy = 'no-referrer';
         probe.onload = () => {
-          const classified = classifyCameraImageElement(probe, {
-            source: mabou.id,
-            observedAt: now().getTime(),
-          });
-          if (!classified) return;
+          const classified = classifyCameraImageElement(probe, { source: mabou.id });
+          if (!classified) {
+            clearClassification();
+            return;
+          }
           lastClassification = classified;
           badge.textContent = roadConditionLabel(classified.state);
           options.onRoadCondition?.(classified.roadInput, classified);

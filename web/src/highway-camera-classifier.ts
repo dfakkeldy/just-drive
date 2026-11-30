@@ -1,20 +1,31 @@
-// Two-stage road-condition classifier for the 511 Nova Scotia Mabou Highway 19 S camera.
+// Two-stage road-condition classifier + burned-in timestamp reader for the 511 Nova Scotia Mabou Highway 19 S camera.
 // Runs directly in the browser on the live 320x265 JPEG via an offscreen canvas (or in Node tests on raw RGBA),
 // with zero external libraries, zero proxying and zero stored camera pixels.
-// Emits the exact CameraRoadInput contract agreed with lane #1491 (web/src/road-conditions.ts).
-
-import { readCachedLiveWeather } from './live-weather';
-import { CAMERA_MIN_CONFIDENCE, type CameraRoadInput, type CameraRoadState } from './road-conditions';
+// Emits the exact CameraRoadInput contract from web/src/road-conditions.ts (#255).
+import { LIVE_WEATHER_TTL_MS, readCachedLiveWeather } from './live-weather';
+import type { CameraRoadInput, CameraRoadState } from './road-conditions';
 export { CAMERA_MIN_CONFIDENCE, type CameraRoadInput, type CameraRoadState } from './road-conditions';
+
 export type CameraClassificationState = CameraRoadState | 'night' | 'offline';
 
-/** Optional live weather context from #1491 (localStorage mmm.liveWeather.v1 or Open-Meteo). */
+/** Optional live weather context from #255 (localStorage mmm.liveWeather.v1). */
 export interface ClassifierWeatherContext {
   temperatureC: number;
-  /** Recent rainfall in mm (current hour or recent accumulation, clamped to [0, 15]). */
+  /** Recent rainfall in mm (clamped to [0, 15]). */
   rainMm?: number;
-  /** Recent snowfall in cm (current hour or recent accumulation, clamped to [0, 10]). */
+  /** Recent snowfall in cm (clamped to [0, 10]). */
   snowfallCm?: number;
+}
+
+export interface ParsedCameraTimestamp {
+  /** Verified epoch milliseconds parsed from the camera's burned-in AST/ADT header. */
+  readonly observedAt: number;
+  /** Short Atlantic clock string read from the frame (e.g. '09:38 AST'). */
+  readonly clockLabel: string;
+  /** Full parsed header timestamp (e.g. '2026-11-29 22:18:00 AST'). */
+  readonly text: string;
+  /** Worst per-glyph normalized bitmap error in [0, 1]. */
+  readonly maxError: number;
 }
 
 export interface MabouImageFeatures {
@@ -43,7 +54,10 @@ export interface CameraClassification {
   readonly confidence: number;
   readonly mode: 'gate' | 'visual' | 'fused';
   readonly features: MabouImageFeatures;
-  /** Non-null only for daytime live frames; night IR and offline placeholder frames return null so weather stays authoritative. */
+  /** Verified capture timestamp parsed from the image header, or null if unreadable. */
+  readonly captureTime: ParsedCameraTimestamp | null;
+  /** Non-null only for daytime live frames with a verified capture timestamp; frames of unknown age,
+   * night IR frames and offline placeholders return null so #255 weather stays authoritative. */
   readonly roadInput: CameraRoadInput | null;
 }
 
@@ -53,6 +67,7 @@ export const MABOU_CAM_HEIGHT = 265;
 const VISIBILITY_HILL_FINE_MAX = 0.0036;
 const VISIBILITY_LENS_MOTTLE_MIN = 0.04;
 const VISIBILITY_LENS_HILL_FINE_MAX = 0.015;
+const HEADER_MAX_GLYPH_ERROR = 0.26;
 
 const SURF_CLASSES: readonly CameraRoadState[] = ['bare', 'wet', 'slush', 'snow'];
 
@@ -90,6 +105,166 @@ const FUSED_MODEL: LogisticModel = {
   ],
   bias: [0.56703, 0.42433, -0.36195, -0.6294],
 };
+
+// Colon-anchored relative x-offsets (in units of spacing dc = c2 - c1) for YYYY-MM-DD HH:MM:SS A[S|D]T.
+const HEADER_REL_X: readonly number[] = [
+  -4.6867, -4.2687, -3.881, -3.463,
+  -2.8659, -2.4479,
+  -1.8507, -1.4327,
+  -0.8659, -0.4479,
+  0.1493, 0.537,
+  1.1341, 1.5521,
+  2.5967,
+];
+
+// Normalized 6x8 glyph bitmaps (6 bits per row, MSB left) verified 235/235 exact on the archive + live Nov 2026 header.
+export const HEADER_GLYPHS: Readonly<Record<string, readonly number[]>> = Object.freeze({
+  '0': [28, 38, 34, 34, 34, 34, 38, 28],
+  '1': [48, 48, 16, 16, 16, 16, 16, 16],
+  '2': [28, 38, 34, 6, 8, 16, 48, 62],
+  '3': [56, 12, 4, 12, 12, 4, 12, 56],
+  '4': [4, 12, 12, 20, 36, 63, 4, 4],
+  '5': [30, 48, 32, 60, 2, 2, 38, 28],
+  '6': [12, 16, 32, 60, 34, 34, 54, 28],
+  '7': [62, 2, 6, 4, 8, 8, 16, 16],
+  '8': [28, 38, 34, 38, 38, 34, 38, 28],
+  '9': [56, 12, 4, 4, 60, 12, 8, 48],
+  'S': [30, 34, 32, 48, 2, 3, 35, 30],
+  'D': [60, 34, 33, 33, 33, 33, 34, 60],
+});
+
+const DIGIT_KEYS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+const TZ_KEYS = ['S', 'D'] as const;
+
+function grayAt(rgba: Uint8ClampedArray | Uint8Array, width: number, x: number, y: number): number {
+  const i = (y * width + x) * 4;
+  return 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+}
+
+/** Read the burned-in Atlantic timestamp (`YYYY-MM-DD HH:MM:SS AST/ADT`) from the top black caption bar.
+ * Returns null if the header is missing, malformed, or does not match the fixed bitmap within HEADER_MAX_GLYPH_ERROR. */
+export function extractCameraCaptureTime(
+  rgba: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+): ParsedCameraTimestamp | null {
+  if (width !== MABOU_CAM_WIDTH || height !== MABOU_CAM_HEIGHT || rgba.length < width * height * 4) return null;
+  let y0 = -1, y1 = -1;
+  for (let y = 0; y < 24; y++) {
+    let bright = 0;
+    for (let x = 0; x < width; x++) {
+      if (grayAt(rgba, width, x, y) > 115) bright++;
+    }
+    if (bright >= 8) {
+      if (y0 < 0) y0 = y;
+      y1 = y + 1;
+    }
+  }
+  const bandH = y1 - y0;
+  if (y0 < 0 || bandH < 6 || bandH > 14) return null;
+
+  // Segment contiguous bright column runs in the text band and locate the two ':' colons of HH:MM:SS.
+  const runs: Array<[number, number]> = [];
+  let inRun = false, start = 0;
+  for (let x = 0; x < width; x++) {
+    let on = false;
+    for (let y = y0; y < y1; y++) {
+      if (grayAt(rgba, width, x, y) > 115) { on = true; break; }
+    }
+    if (on && !inRun) { start = x; inRun = true; }
+    else if (!on && inRun) { runs.push([start, x]); inRun = false; }
+  }
+  if (inRun) runs.push([start, width]);
+
+  const colons: number[] = [];
+  const half = Math.floor(bandH / 2);
+  for (const [rx0, rx1] of runs) {
+    if (rx1 - rx0 > 3) continue;
+    let topOn = false, botOn = false, midOn = false, rowsOn = 0;
+    for (let ry = 0; ry < bandH; ry++) {
+      let rowOn = false;
+      for (let x = rx0; x < rx1; x++) {
+        if (grayAt(rgba, width, x, y0 + ry) > 115) { rowOn = true; break; }
+      }
+      if (!rowOn) continue;
+      rowsOn++;
+      if (ry >= 1 && ry < half) topOn = true;
+      else if (ry === half) midOn = true;
+      else if (ry > half) botOn = true;
+    }
+    if (topOn && botOn && !midOn && rowsOn / bandH < 0.72) {
+      colons.push((rx0 + rx1) / 2);
+    }
+  }
+
+  let c1 = -1, c2 = -1;
+  for (let a = 0; a < colons.length; a++) {
+    for (let b = a + 1; b < colons.length; b++) {
+      const dc = colons[b] - colons[a];
+      if (dc >= 13 && dc <= 21) { c1 = colons[a]; c2 = colons[b]; }
+    }
+  }
+  if (c1 < 0) return null;
+
+  const dc = c2 - c1;
+  const wBox = dc * 0.35;
+  const chars: string[] = [];
+  let worstErr = 0;
+  for (let slot = 0; slot < HEADER_REL_X.length; slot++) {
+    const cands = slot === 14 ? TZ_KEYS : DIGIT_KEYS;
+    let bestErr = Infinity, bestCh = '';
+    for (const dx of [-1.5, -0.75, 0, 0.75, 1.5]) {
+      const xLeft = c1 + HEADER_REL_X[slot] * dc + dx;
+      // Sample 6x8 binary patch
+      const patch = new Uint8Array(48);
+      for (let ry = 0; ry < 8; ry++) {
+        const sy = y0 + Math.min(bandH - 1, Math.floor(((ry + 0.5) * bandH) / 8));
+        for (let rx = 0; rx < 6; rx++) {
+          const sx = Math.round(xLeft + ((rx + 0.5) * wBox) / 6);
+          patch[ry * 6 + rx] = sx >= 0 && sx < width && grayAt(rgba, width, sx, sy) > 110 ? 1 : 0;
+        }
+      }
+      for (const ch of cands) {
+        const rows = HEADER_GLYPHS[ch];
+        let diff = 0;
+        for (let ry = 0; ry < 8; ry++) {
+          const bits = rows[ry];
+          for (let rx = 0; rx < 6; rx++) {
+            const expected = (bits >> (5 - rx)) & 1;
+            if (patch[ry * 6 + rx] !== expected) diff++;
+          }
+        }
+        const err = diff / 48;
+        if (err < bestErr) { bestErr = err; bestCh = ch; }
+      }
+    }
+    if (bestErr > HEADER_MAX_GLYPH_ERROR) return null;
+    if (bestErr > worstErr) worstErr = bestErr;
+    chars.push(bestCh);
+  }
+
+  const s = chars.join('');
+  const year = Number(s.slice(0, 4));
+  const month = Number(s.slice(4, 6));
+  const day = Number(s.slice(6, 8));
+  const hour = Number(s.slice(8, 10));
+  const minute = Number(s.slice(10, 12));
+  const second = Number(s.slice(12, 14));
+  const tz = s[14] === 'D' ? 'ADT' : 'AST';
+  if (year < 2020 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+  const offsetHours = tz === 'ADT' ? 3 : 4;
+  const checkDate = new Date(Date.UTC(year, month - 1, day));
+  if (checkDate.getUTCFullYear() !== year || checkDate.getUTCMonth() !== month - 1 || checkDate.getUTCDate() !== day) {
+    return null;
+  }
+  const observedAt = Date.UTC(year, month - 1, day, hour + offsetHours, minute, second);
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const clockLabel = `${pad2(hour)}:${pad2(minute)} ${tz}`;
+  const text = `${year}-${pad2(month)}-${pad2(day)} ${pad2(hour)}:${pad2(minute)}:${pad2(second)} ${tz}`;
+  return { observedAt, clockLabel, text, maxError: worstErr };
+}
 
 function percentile(sorted: Float32Array, p: number): number {
   if (sorted.length === 0) return 0;
@@ -266,21 +441,36 @@ function runLogistic(model: LogisticModel, x: readonly number[]): { state: Camer
   return { state: SURF_CLASSES[bestIdx], confidence: probs[bestIdx] / sum };
 }
 
-/** Classify a Mabou Hwy 19 camera frame from raw RGBA pixels, optionally fused with live weather context. */
+function validWeatherContext(wx: ClassifierWeatherContext | null | undefined): wx is ClassifierWeatherContext {
+  if (!wx || !Number.isFinite(wx.temperatureC)) return false;
+  if (wx.rainMm !== undefined && (!Number.isFinite(wx.rainMm) || wx.rainMm < 0)) return false;
+  if (wx.snowfallCm !== undefined && (!Number.isFinite(wx.snowfallCm) || wx.snowfallCm < 0)) return false;
+  return true;
+}
+
+/** Classify a Mabou Hwy 19 camera frame from raw RGBA pixels, optionally fused with live weather context.
+ * Uses only a verified capture time (`options.observedAt` if explicitly supplied, otherwise parsed from the
+ * frame's burned-in AST/ADT header). Frames with unknown capture time return `roadInput: null` so stale
+ * frames never override #255's current weather. */
 export function classifyMabouCameraPixels(
   rgba: Uint8ClampedArray | Uint8Array,
   width: number,
   height: number,
-  options: { weather?: ClassifierWeatherContext | null; source?: string; observedAt?: number } = {},
+  options: { weather?: ClassifierWeatherContext | null; source?: string; observedAt?: number | null } = {},
 ): CameraClassification {
   const features = extractMabouFeatures(rgba, width, height);
   const source = options.source ?? 'mabou-hwy19';
-  const observedAt = options.observedAt ?? Date.now();
+  const captureTime = features.kind === 'offline' ? null : extractCameraCaptureTime(rgba, width, height);
+  const verifiedObservedAt =
+    options.observedAt !== undefined
+      ? (typeof options.observedAt === 'number' && Number.isFinite(options.observedAt) ? options.observedAt : null)
+      : (captureTime?.observedAt ?? null);
+
   if (features.kind === 'offline') {
-    return { state: 'offline', confidence: 1, mode: 'gate', features, roadInput: null };
+    return { state: 'offline', confidence: 1, mode: 'gate', features, captureTime: null, roadInput: null };
   }
   if (features.kind === 'night') {
-    return { state: 'night', confidence: 1, mode: 'gate', features, roadInput: null };
+    return { state: 'night', confidence: 1, mode: 'gate', features, captureTime, roadInput: null };
   }
   if (
     features.hillFine < VISIBILITY_HILL_FINE_MAX ||
@@ -292,7 +482,10 @@ export function classifyMabouCameraPixels(
       confidence,
       mode: 'gate',
       features,
-      roadInput: { road: 'poor-visibility', visibility: 'poor', confidence, observedAt, source },
+      captureTime,
+      roadInput: verifiedObservedAt === null
+        ? null
+        : { road: 'poor-visibility', visibility: 'poor', confidence, observedAt: verifiedObservedAt, source },
     };
   }
   const visVec = [
@@ -300,14 +493,13 @@ export function classifyMabouCameraPixels(
     features.snowFrac, features.darkFrac, features.roadToVerge, features.roadToSky,
     features.vergeSnow, features.vergeGreen, features.skyBlue,
   ];
-  const wx = options.weather;
-  const useFused = !!wx && Number.isFinite(wx.temperatureC);
+  const useFused = validWeatherContext(options.weather);
   const result = useFused
     ? runLogistic(FUSED_MODEL, [
         ...visVec,
-        Math.max(-1, Math.min(1, wx!.temperatureC / 15)),
-        Math.max(0, Math.min(1, (wx!.rainMm ?? 0) / 15)),
-        Math.max(0, Math.min(1, (wx!.snowfallCm ?? 0) / 10)),
+        Math.max(-1, Math.min(1, options.weather!.temperatureC / 15)),
+        Math.max(0, Math.min(1, (options.weather!.rainMm ?? 0) / 15)),
+        Math.max(0, Math.min(1, (options.weather!.snowfallCm ?? 0) / 10)),
       ])
     : runLogistic(VISUAL_MODEL, visVec);
   return {
@@ -315,20 +507,19 @@ export function classifyMabouCameraPixels(
     confidence: result.confidence,
     mode: useFused ? 'fused' : 'visual',
     features,
-    roadInput: {
-      road: result.state,
-      visibility: 'clear',
-      confidence: result.confidence,
-      observedAt,
-      source,
-    },
+    captureTime,
+    roadInput: verifiedObservedAt === null
+      ? null
+      : { road: result.state, visibility: 'clear', confidence: result.confidence, observedAt: verifiedObservedAt, source },
   };
 }
 
-/** Read cached live weather from lane #1491 (`web/src/live-weather.ts`) without adding a second weather fetch. */
-export function readSharedLiveWeatherContext(): ClassifierWeatherContext | null {
-  const reading = readCachedLiveWeather(Date.now(), undefined, 90 * 60_000);
+/** Read cached live weather from lane #255 (`web/src/live-weather.ts`) using its standard 15-minute TTL. */
+export function readSharedLiveWeatherContext(nowMs = Date.now()): ClassifierWeatherContext | null {
+  const reading = readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS);
   if (!reading || !Number.isFinite(reading.temperatureC)) return null;
+  if (!Number.isFinite(reading.rainMm) || reading.rainMm < 0) return null;
+  if (!Number.isFinite(reading.snowfallCm) || reading.snowfallCm < 0) return null;
   return {
     temperatureC: reading.temperatureC,
     rainMm: reading.rainMm,
@@ -337,10 +528,11 @@ export function readSharedLiveWeatherContext(): ClassifierWeatherContext | null 
 }
 
 /** Draw a loaded cross-origin-permitted camera image onto an offscreen canvas and classify it.
+ * Never fabricates `observedAt` from the browser clock; capture time comes solely from the burned-in header.
  * Returns null cleanly if the image failed to load or CORS blocks pixel access. */
 export function classifyCameraImageElement(
   img: HTMLImageElement,
-  options: { weather?: ClassifierWeatherContext | null; source?: string; observedAt?: number } = {},
+  options: { weather?: ClassifierWeatherContext | null; source?: string } = {},
 ): CameraClassification | null {
   if (!img.complete || !img.naturalWidth || !img.naturalHeight) return null;
   try {
@@ -354,7 +546,6 @@ export function classifyCameraImageElement(
     return classifyMabouCameraPixels(data.data, canvas.width, canvas.height, {
       weather: options.weather ?? readSharedLiveWeatherContext(),
       source: options.source,
-      observedAt: options.observedAt,
     });
   } catch {
     return null;
@@ -370,20 +561,5 @@ export function roadConditionLabel(state: CameraClassificationState): string {
     case 'poor-visibility': return 'Poor visibility';
     case 'night': return 'Night view (weather only)';
     case 'offline': return 'Camera offline';
-  }
-}
-
-/** Lightweight road-grip multiplier when driving with a fresh, confident camera reading before #1491 merges.
- * Phone touch keeps an extra steering margin, matching winterRoadGrip in weather-surfaces.ts. */
-export function cameraRoadGrip(input: CameraRoadInput | null | undefined, onRoad: boolean, touch?: boolean, nowMs = Date.now()): number {
-  if (!input || !onRoad) return 1;
-  if (input.confidence !== undefined && input.confidence < CAMERA_MIN_CONFIDENCE) return 1;
-  if (input.observedAt !== undefined && nowMs - input.observedAt > 45 * 60_000) return 1;
-  switch (input.road) {
-    case 'snow': return touch ? 0.88 : 0.78;
-    case 'slush': return touch ? 0.9 : 0.84;
-    case 'wet': return touch ? 0.96 : 0.92;
-    case 'poor-visibility': return touch ? 0.94 : 0.9;
-    case 'bare': return 1;
   }
 }

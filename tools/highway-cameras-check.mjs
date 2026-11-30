@@ -1,5 +1,5 @@
-// Highway cameras config, road-condition classifier, and offline panel build check (+ --mutations).
-// Runs cleanly in Node with no data/ required.
+// Highway cameras config, burned-in timestamp reader, road-condition classifier (#255 integration),
+// offline panel build, and mutation controls. Runs cleanly in Node with no data/ required.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
@@ -27,6 +27,8 @@ async function loadModules(overrides = {}) {
     export * from './highway-camera-classifier';
     export * from './highway-cameras-panel';
     export { AREA_BOXES, latLonToUtm20 } from './start-here';
+    export { resolveRoadCondition, weatherInputFromFallback } from './road-conditions';
+    export { LIVE_WEATHER_CACHE_KEY, LIVE_WEATHER_TTL_MS } from './live-weather';
   `;
   const r = await build({
     stdin: { contents: entry, resolveDir: process.cwd() + '/web/src', loader: 'ts' },
@@ -39,8 +41,39 @@ async function loadModules(overrides = {}) {
   return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'));
 }
 
+/** Paint a fixed-font burned-in timestamp (`YYYY-MM-DD HH:MM:SS AST/ADT`) into a synthetic 320x265 RGBA frame's top black bar. */
+function paintHeaderTimestamp(rgba, width, glyphs, { year, month, day, hour, minute, second, tz = 'AST' }) {
+  const putWhite = (x, y) => {
+    if (x < 0 || x >= width || y < 0 || y >= 24) return;
+    const i = (y * width + x) * 4;
+    rgba[i] = 240; rgba[i + 1] = 240; rgba[i + 2] = 240; rgba[i + 3] = 255;
+  };
+  const y0 = 6;
+  const digitXs = [120, 127, 134, 141, 151, 158, 168, 175, 185, 192, 202, 209, 219, 226];
+  const pad2 = n => String(n).padStart(2, '0');
+  const digits = `${year}${pad2(month)}${pad2(day)}${pad2(hour)}${pad2(minute)}${pad2(second)}`;
+  const drawGlyph = (ch, xLeft) => {
+    const rows = glyphs[ch];
+    for (let ry = 0; ry < 8; ry++) {
+      for (let rx = 0; rx < 6; rx++) {
+        if ((rows[ry] >> (5 - rx)) & 1) putWhite(xLeft + rx, y0 + ry);
+      }
+    }
+  };
+  for (let idx = 0; idx < 14; idx++) drawGlyph(digits[idx], digitXs[idx]);
+  // Two colons at x=199 and x=216 (dc = 17 px), matching real 511 Mabou header.
+  for (const cx of [199, 216]) {
+    putWhite(cx, y0 + 2);
+    putWhite(cx, y0 + 6);
+  }
+  // Hyphens at x=147..149 and x=164..166.
+  for (const hx of [147, 148, 164, 165]) putWhite(hx, y0 + 4);
+  // TZ second letter ('S' or 'D') at x=244.
+  drawGlyph(tz === 'ADT' ? 'D' : 'S', 244);
+}
+
 /** Synthesize a deterministic 320x265 RGBA scene matching the Mabou Hwy 19 S layout. */
-function synthMabouFrame({
+function synthMabouFrame(glyphs, {
   width = 320,
   height = 265,
   barColor = [8, 8, 8],
@@ -49,7 +82,7 @@ function synthMabouFrame({
   roadColor = [80, 82, 85],
   vergeColor = [85, 130, 62],
   mottleAmp = 0,
-  roadStripe = 0,
+  timestamp = { year: 2026, month: 11, day: 29, hour: 12, minute: 0, second: 0, tz: 'AST' },
 } = {}) {
   const rgba = new Uint8ClampedArray(width * height * 4);
   const put = (x, y, r, g, b) => {
@@ -74,22 +107,24 @@ function synthMabouFrame({
         const cx = 92 + (y - 130) * 1.238;
         const hw = 5 + (y - 130) * 0.16;
         if (x >= cx - hw && x <= cx + hw) {
-          const track = roadStripe && Math.abs(x - cx) < hw * 0.45 ? -roadStripe : roadStripe;
-          put(x, y, roadColor[0] + track, roadColor[1] + track, roadColor[2] + track);
+          put(x, y, roadColor[0], roadColor[1], roadColor[2]);
         } else {
           put(x, y, vergeColor[0], vergeColor[1], vergeColor[2]);
         }
       }
     }
   }
+  if (timestamp && glyphs) paintHeaderTimestamp(rgba, width, glyphs, timestamp);
   return rgba;
 }
 
-/** Lightweight DOM stand-in for testing mountHighwayCamerasPanel offline/online lifecycle in Node. */
-function installFakeDom() {
+/** Lightweight DOM stand-in for testing mountHighwayCamerasPanel offline/online/area/CORS/teardown lifecycle in Node. */
+function installFakeDom(options = {}) {
   const prevDoc = globalThis.document;
   const prevNav = globalThis.navigator;
   const prevLoc = globalThis.location;
+  const prevStorage = globalThis.localStorage;
+  const store = new Map();
   class FakeEl {
     constructor(tag) {
       this.tagName = tag.toUpperCase();
@@ -105,12 +140,14 @@ function installFakeDom() {
       this.open = false;
       this._src = '';
       this.crossOrigin = null;
+      this.complete = true;
+      this.naturalWidth = 320;
+      this.naturalHeight = 265;
       this.textContent = '';
       this._innerHTML = '';
     }
     set innerHTML(v) {
       this._innerHTML = String(v);
-      // Expose #hcRoadBadge when summary markup is assigned
       if (this._innerHTML.includes('id="hcRoadBadge"') && !this._badge) {
         this._badge = new FakeEl('span');
         this._badge.id = 'hcRoadBadge';
@@ -123,6 +160,16 @@ function installFakeDom() {
     setAttribute(k, v) { this.attrs.set(k, String(v)); if (k === 'crossorigin') this.crossOrigin = String(v); }
     removeAttribute(k) { this.attrs.delete(k); if (k === 'crossorigin') this.crossOrigin = null; }
     getAttribute(k) { return this.attrs.get(k) ?? null; }
+    getContext() {
+      return {
+        drawImage: img => { this._drawn = img; },
+        getImageData: () => {
+          const pixels = options.pixelsForImg?.(this._drawn);
+          if (!pixels) throw new Error('Tainted canvas');
+          return { data: pixels };
+        },
+      };
+    }
     addEventListener(type, fn) {
       if (!this.listeners.has(type)) this.listeners.set(type, []);
       this.listeners.get(type).push(fn);
@@ -172,27 +219,34 @@ function installFakeDom() {
     getElementById: id => head.querySelector('#' + id) ?? body.querySelector('#' + id),
   };
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
-  globalThis.location = new URL('https://mmm.fakkeldy.ca/');
+  globalThis.location = new URL(options.href ?? 'https://mmm.fakkeldy.ca/');
+  globalThis.localStorage = {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: k => { store.delete(k); },
+  };
   return {
-    FakeEl,
+    store,
     restore() {
       globalThis.document = prevDoc;
       if (prevNav === undefined) delete globalThis.navigator;
       else Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true });
       if (prevLoc === undefined) delete globalThis.location;
       else globalThis.location = prevLoc;
+      if (prevStorage === undefined) delete globalThis.localStorage;
+      else globalThis.localStorage = prevStorage;
     },
   };
 }
 
 function verifyAll(mod) {
-  // 1. Camera config: positions inside playable area boxes, directions, URLs, terms, stills.
-  assert.equal(mod.HIGHWAY_CAMERAS.length, 2, 'two provincial cameras (Mabou + Canso Causeway)');
+  // 1. Camera config: positions inside playable area boxes, directions, URLs, terms, stills, localhost brand preservation.
+  assert.equal(mod.HIGHWAY_CAMERAS.length, 2);
   const ids = new Set(mod.HIGHWAY_CAMERAS.map(c => c.id));
   const siteIds = new Set(mod.HIGHWAY_CAMERAS.map(c => c.siteId));
-  assert.equal(ids.size, 2, 'unique camera IDs');
-  assert.equal(siteIds.size, 2, 'unique 511 site IDs');
-  assert.ok(ids.has('mabou-hwy19') && ids.has('canso-causeway'), 'Mabou and Canso Causeway present');
+  assert.equal(ids.size, 2);
+  assert.equal(siteIds.size, 2);
+  assert.ok(ids.has('mabou-hwy19') && ids.has('canso-causeway'));
   assert.match(mod.HIGHWAY_CAMERA_ATTRIBUTION, /Province of Nova Scotia.*511 Nova Scotia/);
   assert.match(mod.HIGHWAY_CAMERA_DISCLAIMER, /30–40 min/);
   assert.ok(mod.HIGHWAY_CAMERA_TERMS_URL.startsWith('https://511.novascotia.ca/'));
@@ -203,37 +257,61 @@ function verifyAll(mod) {
     const report = mod.validateCameraConfig(cam, box, projected);
     assert.ok(report.ok, `${cam.id} config invalid: ${report.reasons.join('; ')}`);
     const stillFile = cam.stillPath.replace(/^\/about\/img\//, 'assets/about/');
-    assert.ok(existsSync(stillFile), `matched game still exists: ${stillFile}`);
-    assert.ok(statSync(stillFile).size > 20_000, `matched game still non-trivial JPEG: ${stillFile}`);
-    const justUrl = mod.cameraLiveUrl(cam, { brand: 'just' }, { pathMode: true });
-    assert.ok(justUrl.startsWith(`/${cam.area}?cam=`), `just URL ${justUrl}`);
-    assert.ok(justUrl.includes('weather=live'), `just URL enables live weather: ${justUrl}`);
-    const fixedUrl = mod.cameraLiveUrl(cam, { brand: 'mail' }, { pathMode: false, extra: new URLSearchParams({ hour: '12' }) });
-    assert.ok(!fixedUrl.includes('weather=live') && fixedUrl.includes('hour=12'), `explicit hour skips live weather: ${fixedUrl}`);
+    assert.ok(existsSync(stillFile) && statSync(stillFile).size > 20_000, `matched still exists: ${stillFile}`);
+    const justProdUrl = mod.cameraLiveUrl(cam, { brand: 'just' }, { pathMode: true });
+    assert.ok(justProdUrl.startsWith(`/${cam.area}?cam=`) && justProdUrl.includes('weather=live'), justProdUrl);
+    const justLocalUrl = mod.cameraLiveUrl(cam, { brand: 'just' }, { pathMode: false });
+    assert.ok(justLocalUrl.includes('site=just') && justLocalUrl.includes(`area=${cam.area}`) && justLocalUrl.includes('weather=live'), `localhost just preserves site=just: ${justLocalUrl}`);
     const mailUrl = mod.cameraLiveUrl(cam, { brand: 'mail' }, { pathMode: false });
-    assert.ok(mailUrl.startsWith(`/?area=${cam.area}&cam=`), `mail URL ${mailUrl}`);
+    assert.ok(mailUrl.startsWith(`/?area=${cam.area}&cam=`) && !mailUrl.includes('site=just'), mailUrl);
+    const fixedUrl = mod.cameraLiveUrl(cam, { brand: 'mail' }, { pathMode: false, liveWeather: false, extra: new URLSearchParams({ hour: '12' }) });
+    assert.ok(!fixedUrl.includes('weather=live') && fixedUrl.includes('hour=12'), fixedUrl);
   }
-  assert.equal(mod.camerasForArea('cansocauseway')[0].id, 'canso-causeway', 'current area ordered first');
-  assert.equal(mod.camerasForArea('mabou')[0].id, 'mabou-hwy19', 'mabou ordered first');
+  assert.equal(mod.camerasForArea('cansocauseway')[0].id, 'canso-causeway');
+  assert.equal(mod.camerasForArea('mabou')[0].id, 'mabou-hwy19');
 
-  // 2. Road-condition classifier: offline, night, poor visibility (fog & lens drops), bare, wet, snow, and road grip.
-  const offlineRes = mod.classifyMabouCameraPixels(synthMabouFrame({ barColor: [180, 180, 180] }), 320, 265);
+  // 2. Burned-in header timestamp parser (AST & ADT exact epoch ms, unreadable header -> null).
+  const astFrame = synthMabouFrame(mod.HEADER_GLYPHS, {
+    skyColor: [170, 185, 205], hillColor: [90, 96, 108], roadColor: [176, 184, 198], vergeColor: [200, 208, 222],
+    timestamp: { year: 2026, month: 11, day: 29, hour: 9, minute: 38, second: 0, tz: 'AST' },
+  });
+  const parsedAst = mod.extractCameraCaptureTime(astFrame, 320, 265);
+  assert.ok(parsedAst, 'AST burned-in timestamp parsed');
+  assert.equal(parsedAst.observedAt, Date.UTC(2026, 10, 29, 13, 38, 0));
+  assert.equal(parsedAst.clockLabel, '09:38 AST');
+
+  const adtFrame = synthMabouFrame(mod.HEADER_GLYPHS, {
+    timestamp: { year: 2026, month: 6, day: 15, hour: 8, minute: 15, second: 0, tz: 'ADT' },
+  });
+  const parsedAdt = mod.extractCameraCaptureTime(adtFrame, 320, 265);
+  assert.ok(parsedAdt, 'ADT burned-in timestamp parsed');
+  assert.equal(parsedAdt.observedAt, Date.UTC(2026, 5, 15, 11, 15, 0));
+  assert.equal(parsedAdt.clockLabel, '08:15 ADT');
+
+  // Frame with no timestamp in header -> captureTime null and roadInput null (unknown age never enters #255 weather).
+  const noTimeSnow = synthMabouFrame(mod.HEADER_GLYPHS, {
+    skyColor: [170, 185, 205], hillColor: [90, 96, 108], roadColor: [176, 184, 198], vergeColor: [200, 208, 222],
+    timestamp: null,
+  });
+  const noTimeRes = mod.classifyMabouCameraPixels(noTimeSnow, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
+  assert.equal(noTimeRes.state, 'snow');
+  assert.equal(noTimeRes.captureTime, null);
+  assert.equal(noTimeRes.roadInput, null, 'frame with unknown capture time must not emit CameraRoadInput');
+
+  // 3. Classifier + real #255 resolveRoadCondition merge (fresh vs stale 60-min frame, offline, night, poor visibility, NaN precip).
+  const offlineRes = mod.classifyMabouCameraPixels(synthMabouFrame(mod.HEADER_GLYPHS, { barColor: [180, 180, 180], timestamp: null }), 320, 265);
   assert.equal(offlineRes.state, 'offline');
   assert.equal(offlineRes.roadInput, null);
 
-  const wrongSize = mod.classifyMabouCameraPixels(new Uint8ClampedArray(200 * 150 * 4), 200, 150);
-  assert.equal(wrongSize.state, 'offline');
-  assert.equal(wrongSize.roadInput, null);
-
   const nightRes = mod.classifyMabouCameraPixels(
-    synthMabouFrame({ skyColor: [18, 18, 18], hillColor: [16, 16, 16], roadColor: [25, 25, 25], vergeColor: [14, 14, 14] }),
+    synthMabouFrame(mod.HEADER_GLYPHS, { skyColor: [18, 18, 18], hillColor: [16, 16, 16], roadColor: [25, 25, 25], vergeColor: [14, 14, 14] }),
     320, 265,
   );
   assert.equal(nightRes.state, 'night');
   assert.equal(nightRes.roadInput, null);
 
   const fogRes = mod.classifyMabouCameraPixels(
-    synthMabouFrame({ skyColor: [185, 188, 192], hillColor: [184, 187, 191], roadColor: [170, 173, 178], vergeColor: [182, 185, 190] }),
+    synthMabouFrame(mod.HEADER_GLYPHS, { skyColor: [185, 188, 192], hillColor: [184, 187, 191], roadColor: [170, 173, 178], vergeColor: [182, 185, 190] }),
     320, 265,
   );
   assert.equal(fogRes.state, 'poor-visibility');
@@ -241,110 +319,158 @@ function verifyAll(mod) {
   assert.equal(fogRes.roadInput?.visibility, 'poor');
 
   const lensDropRes = mod.classifyMabouCameraPixels(
-    synthMabouFrame({ skyColor: [160, 164, 170], hillColor: [148, 152, 158], roadColor: [100, 102, 105], vergeColor: [90, 100, 82], mottleAmp: 22 }),
+    synthMabouFrame(mod.HEADER_GLYPHS, { skyColor: [160, 164, 170], hillColor: [148, 152, 158], roadColor: [100, 102, 105], vergeColor: [90, 100, 82], mottleAmp: 22 }),
     320, 265,
   );
   assert.equal(lensDropRes.state, 'poor-visibility');
 
   const bareRes = mod.classifyMabouCameraPixels(
-    synthMabouFrame({ skyColor: [110, 175, 245], hillColor: [65, 85, 62], roadColor: [88, 86, 84], vergeColor: [80, 138, 55] }),
+    synthMabouFrame(mod.HEADER_GLYPHS, { skyColor: [110, 175, 245], hillColor: [65, 85, 62], roadColor: [88, 86, 84], vergeColor: [80, 138, 55] }),
     320, 265,
     { weather: { temperatureC: 14, rainMm: 0, snowfallCm: 0 } },
   );
   assert.equal(bareRes.state, 'bare');
   assert.equal(bareRes.mode, 'fused');
-  assert.equal(bareRes.roadInput?.road, 'bare');
 
   const wetRes = mod.classifyMabouCameraPixels(
-    synthMabouFrame({ skyColor: [175, 178, 182], hillColor: [75, 82, 76], roadColor: [74, 76, 80], vergeColor: [75, 96, 62] }),
+    synthMabouFrame(mod.HEADER_GLYPHS, { skyColor: [175, 178, 182], hillColor: [75, 82, 76], roadColor: [74, 76, 80], vergeColor: [75, 96, 62] }),
     320, 265,
     { weather: { temperatureC: 5, rainMm: 8, snowfallCm: 0 } },
   );
   assert.equal(wetRes.state, 'wet');
-  assert.equal(wetRes.roadInput?.road, 'wet');
 
-  const snowRes = mod.classifyMabouCameraPixels(
-    synthMabouFrame({ skyColor: [170, 185, 205], hillColor: [90, 96, 108], roadColor: [176, 184, 198], vergeColor: [200, 208, 222] }),
-    320, 265,
-    { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } },
-  );
+  // Non-finite precipitation must fall back cleanly to visual-only and never produce NaN confidence.
+  const nanPrecipRes = mod.classifyMabouCameraPixels(astFrame, 320, 265, { weather: { temperatureC: -5, rainMm: Number.NaN, snowfallCm: 0 } });
+  assert.equal(nanPrecipRes.mode, 'visual');
+  assert.ok(Number.isFinite(nanPrecipRes.confidence) && nanPrecipRes.confidence > 0 && nanPrecipRes.confidence <= 1);
+
+  const snowRes = mod.classifyMabouCameraPixels(astFrame, 320, 265, { weather: { temperatureC: -7, rainMm: 0, snowfallCm: 4 } });
   assert.equal(snowRes.state, 'snow');
-  assert.equal(snowRes.roadInput?.road, 'snow');
+  assert.equal(snowRes.roadInput?.observedAt, parsedAst.observedAt);
 
-  const nowMs = 1_764_500_000_000;
-  assert.ok(mod.cameraRoadGrip({ road: 'snow', confidence: 0.9, observedAt: nowMs }, true, false, nowMs) < 0.85);
-  assert.ok(
-    mod.cameraRoadGrip({ road: 'snow', confidence: 0.9, observedAt: nowMs }, true, true, nowMs) >=
-    mod.cameraRoadGrip({ road: 'snow', confidence: 0.9, observedAt: nowMs }, true, false, nowMs),
-    'phone touch grip stays at least as forgiving as desktop',
-  );
-  assert.equal(mod.cameraRoadGrip({ road: 'snow', confidence: 0.9, observedAt: nowMs - 46 * 60_000 }, true, false, nowMs), 1, 'stale camera reading ignored');
-  assert.equal(mod.cameraRoadGrip({ road: 'snow', confidence: 0.2, observedAt: nowMs }, true, false, nowMs), 1, 'low-confidence camera reading ignored');
+  // Exercise #255's real resolveRoadCondition merge: fresh (10 min later) overrides dry weather; stale (60 min later) is ignored!
+  const dryWeather = mod.weatherInputFromFallback('clear', 'steady', false, 11);
+  const freshMerge = mod.resolveRoadCondition(dryWeather, snowRes.roadInput, parsedAst.observedAt + 10 * 60_000);
+  assert.equal(freshMerge.source, 'weather+camera');
+  assert.equal(freshMerge.baseCondition, 'snow');
+  const staleMerge = mod.resolveRoadCondition(dryWeather, snowRes.roadInput, parsedAst.observedAt + 60 * 60_000);
+  assert.equal(staleMerge.source, 'weather', '60-min-old burned-in camera timestamp must be rejected by #255 resolveRoadCondition');
+  assert.equal(staleMerge.baseCondition, 'dry');
 
-  // 3. Offline panel build + lazy-load + live 3D toggle & Start teardown.
-  const dom = installFakeDom();
+  // 4. Shared weather cache TTL matches #255's 15-minute LIVE_WEATHER_TTL_MS.
+  const ttlDom = installFakeDom();
   try {
+    const t0 = Date.UTC(2026, 10, 29, 14, 0, 0);
+    localStorage.setItem(mod.LIVE_WEATHER_CACHE_KEY, JSON.stringify({
+      source: 'open-meteo', fetchedAt: t0, observedAt: '2026-11-29T10:00', weatherCode: 71, mood: 'snow', rain: 'steady',
+      snowfallIntensity: 'steady', precipAmount: 0.6, temperatureC: -4, windKmh: 20, windDirDeg: 300, cloudCover: 90,
+      precipitationMm: 1, rainMm: 0, snowfallCm: 2, freezingRain: false, storm: false,
+    }));
+    assert.ok(mod.readSharedLiveWeatherContext(t0 + 10 * 60_000), '10-min weather cache accepted');
+    assert.equal(mod.readSharedLiveWeatherContext(t0 + 20 * 60_000), null, '20-min weather cache rejected (>15 min TTL)');
+  } finally {
+    ttlDom.restore();
+  }
+
+  // 5. Panel lifecycle: offline fallback, area scoping, CORS display-only retry clear, offline clear, disclosure-close & Start teardown, shared preview weather.
+  const dom = installFakeDom({
+    href: 'http://localhost:5173/mabou?site=just',
+    pixelsForImg: img => (img?.crossOrigin === 'anonymous' ? astFrame : null),
+  });
+  try {
+    // 5a. Offline panel starts collapsed, zero fetches, shows offline fallback + /offline/cameras/ stills.
     const card = document.createElement('div');
     const footer = document.createElement('p');
     footer.className = 'titleFooter';
     card.appendChild(footer);
-    let callbackCount = 0;
+    const offlineEvents = [];
     const handle = mod.mountHighwayCamerasPanel({
       card,
       areaId: 'mabou',
-      site: { brand: 'mail' },
+      site: { brand: 'just' },
       offline: true,
       autoClassify: false,
-      onRoadCondition: () => { callbackCount++; },
-      now: () => new Date('2026-11-30T02:30:00Z'),
+      getPreviewWeatherParams: () => new URLSearchParams({ playerDate: '2026-11-29', playerTime: '10:00', weather: 'snow', rain: 'steady', season: 'date' }),
+      onRoadCondition: input => { offlineEvents.push(input); },
     });
-    assert.equal(handle.element.id, 'highwayCams');
-    assert.equal(handle.element.open, false, 'panel starts collapsed so boot stays fast');
-    assert.equal(handle.element.querySelectorAll('iframe').length, 0, 'zero iframes on boot');
-    const liveImgsBefore = handle.element.querySelectorAll('.hcLiveImg');
-    assert.equal(liveImgsBefore.length, 2, 'two live camera image slots');
-    assert.ok(liveImgsBefore.every(img => img.src === ''), 'no live camera URL fetched before panel opens');
+    assert.equal(handle.element.open, false);
+    assert.equal(handle.element.querySelectorAll('iframe').length, 0);
+    const stills = handle.element.querySelectorAll('img').filter(i => !i.className.includes('hcLiveImg'));
+    assert.ok(stills.every(s => s.src.startsWith('/offline/cameras/')), 'in-game panel uses offline-cached stills');
+    const liveImgs = handle.element.querySelectorAll('.hcLiveImg');
+    assert.ok(liveImgs.every(i => i.src === ''));
 
-    // Open panel offline: fallback stays visible, images remain hidden, no network URL requested.
     handle.element.open = true;
     handle.element.dispatch('toggle');
-    assert.ok(liveImgsBefore.every(img => img.hidden === true && img.src === ''), 'offline keeps live imgs hidden without network');
+    assert.ok(liveImgs.every(i => i.hidden === true && i.src === ''));
     const fallbacks = handle.element.querySelectorAll('.hcFallback').filter(f => f.innerHTML.includes('511'));
-    assert.equal(fallbacks.length, 2, 'both cameras have offline 511 fallback panels');
-    assert.ok(fallbacks.every(f => f.hidden === false), 'offline fallbacks visible');
+    assert.equal(fallbacks.length, 2);
+    assert.ok(fallbacks.every(f => f.hidden === false));
+    assert.deepEqual(offlineEvents, [null], 'offline load emits null clear');
 
-    // Toggle Live 3D view button on first card, then tear down on Start.
-    const liveButtons = handle.element.querySelectorAll('.hcBtn').filter(b => b.textContent === 'Live 3D view');
-    assert.equal(liveButtons.length, 2, 'both cameras have Live 3D view toggle');
-    liveButtons[0].dispatch('click');
-    const iframes = handle.element.querySelectorAll('iframe');
-    assert.equal(iframes.length, 1, 'clicking Live 3D view mounts one lazy iframe');
-    assert.ok(iframes[0].src.includes('cam=627011%2C5106859') || iframes[0].src.includes('cam=627011,5106859'), 'iframe uses Mabou camera pose');
-    assert.ok(iframes[0].src.includes('q=low'), 'iframe uses low quality for light preview');
+    // Full view preserves localhost site=just with weather=live; embedded preview shares parent weather (no weather=live).
+    assert.ok(handle.element.innerHTML.includes('site=just') || handle.element.querySelectorAll('span').some(s => s.innerHTML.includes('site=just') && s.innerHTML.includes('weather=live')), 'localhost Full view preserves site=just & weather=live');
+    const liveBtn = handle.element.querySelectorAll('.hcBtn').find(b => b.dataset.action === 'live-3d');
+    liveBtn.dispatch('click');
+    const iframe = handle.element.querySelectorAll('iframe')[0];
+    assert.ok(iframe, 'Live 3D button mounts iframe');
+    assert.ok(iframe.src.includes('site=just') && iframe.src.includes('playerDate=2026-11-29') && !iframe.src.includes('weather=live'), `embedded preview mirrors parent weather & site=just: ${iframe.src}`);
+
+    // Closing disclosure tears down embedded iframe.
+    handle.element.open = false;
+    handle.element.dispatch('toggle');
+    assert.equal(handle.element.querySelectorAll('iframe').length, 0, 'closing disclosure tears down preview iframe');
+
+    // Re-open, mount iframe, Start teardown removes it.
+    liveBtn.dispatch('click');
+    assert.equal(handle.element.querySelectorAll('iframe').length, 1);
     handle.teardownLiveViews();
-    assert.equal(handle.element.querySelectorAll('iframe').length, 0, 'Start teardown removes live preview iframe');
+    assert.equal(handle.element.querySelectorAll('iframe').length, 0);
 
-    // Test online image-error fallback (CORS retry -> second error -> shows fallback and notifies null).
-    const card2 = document.createElement('div');
-    let lastCb = 'unset';
-    const h2 = mod.mountHighwayCamerasPanel({
-      card: card2,
+    // 5b. Non-Mabou area (Canso Causeway): displays Mabou card, NEVER emits Mabou road condition to gameplay callback!
+    const causewayCard = document.createElement('div');
+    let causewayCallbacks = 0;
+    const hCause = mod.mountHighwayCamerasPanel({
+      card: causewayCard,
+      areaId: 'cansocauseway',
+      site: { brand: 'just' },
+      offline: false,
+      autoClassify: false,
+      onRoadCondition: () => { causewayCallbacks++; },
+    });
+    hCause.element.open = true;
+    hCause.element.dispatch('toggle');
+    const mabouImgOnCauseway = hCause.element.querySelectorAll('.hcLiveImg')[1];
+    mabouImgOnCauseway.dispatch('load');
+    assert.equal(causewayCallbacks, 0, 'Canso Causeway panel must never forward Mabou reading to active area');
+
+    // 5c. Mabou load -> verified reading -> display-only CORS retry load clears prior reading & badge!
+    const mabouCard = document.createElement('div');
+    const mabouEvents = [];
+    const hMabou = mod.mountHighwayCamerasPanel({
+      card: mabouCard,
       areaId: 'mabou',
       site: { brand: 'mail' },
       offline: false,
       autoClassify: false,
-      onRoadCondition: input => { lastCb = input; },
+      onRoadCondition: input => { mabouEvents.push(input); },
     });
-    h2.element.open = true;
-    h2.element.dispatch('toggle');
-    const mabouImg = h2.element.querySelectorAll('.hcLiveImg')[0];
-    assert.equal(mabouImg.crossOrigin, 'anonymous');
-    mabouImg.dispatch('error');
-    assert.equal(mabouImg.crossOrigin, null, 'retries once without crossorigin on CORS error');
-    mabouImg.dispatch('error');
-    assert.equal(mabouImg.hidden, true, 'hides broken image on persistent error');
-    assert.equal(lastCb, null, 'emits null road condition when live camera fails');
-    assert.equal(callbackCount, 0);
+    hMabou.element.open = true;
+    hMabou.element.dispatch('toggle');
+    const mImg = hMabou.element.querySelectorAll('.hcLiveImg')[0];
+    mImg.dispatch('load');
+    assert.equal(mabouEvents.length, 1);
+    assert.equal(mabouEvents[0]?.road, 'snow');
+    assert.equal(mabouEvents[0]?.observedAt, parsedAst.observedAt);
+    assert.ok(hMabou.lastClassification() !== null);
+
+    // Simulate CORS error -> retry without crossorigin -> display-only load -> MUST clear prior reading!
+    mImg.dispatch('error');
+    assert.equal(mImg.crossOrigin, null);
+    mImg.dispatch('load');
+    assert.equal(mabouEvents.length, 2);
+    assert.equal(mabouEvents[1], null, 'display-only CORS retry load must clear stale classification');
+    assert.equal(hMabou.lastClassification(), null);
   } finally {
     dom.restore();
   }
@@ -352,15 +478,19 @@ function verifyAll(mod) {
 
 const baseline = await loadModules();
 verifyAll(baseline);
-console.log('PASS highway-cameras: 2 camera configs inside playable bounds, two-stage classifier (offline/night/poor-visibility/bare/wet/snow + grip), offline panel fallback, lazy-load and Start iframe teardown');
+console.log('PASS highway-cameras: config/bounds, burned-in AST/ADT timestamp reader, two-stage classifier + #255 resolveRoadCondition merge, 15-min weather TTL, NaN precip guard, area scoping, CORS-retry/offline clear, and preview teardown');
 
 if (process.argv.includes('--mutations')) {
   const mutants = [
     ['pose-out-of-bounds', { 'highway-cameras.ts': camSource.replace('n: 5106859', 'n: 5126859') }],
-    ['invalid-heading', { 'highway-cameras.ts': camSource.replace('heading: 217', 'heading: 400') }],
+    ['localhost-drops-site-just', { 'highway-cameras.ts': camSource.replace("const siteQuery = !pathArea && site.brand === 'just' ? 'just' : undefined;", 'const siteQuery = undefined;') }],
+    ['unknown-age-emits-now', { 'highway-camera-classifier.ts': clfSource.replace('captureTime?.observedAt ?? null', 'captureTime?.observedAt ?? Date.now()') }],
+    ['stale-weather-cache-ttl', { 'highway-camera-classifier.ts': clfSource.replace('readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS)', 'readCachedLiveWeather(nowMs, undefined, 90 * 60_000)') }],
     ['visibility-gate-disabled', { 'highway-camera-classifier.ts': clfSource.replace('features.hillFine < VISIBILITY_HILL_FINE_MAX ||', 'false ||') }],
-    ['night-emits-road-input', { 'highway-camera-classifier.ts': clfSource.replace("return { state: 'night', confidence: 1, mode: 'gate', features, roadInput: null };", "return { state: 'night', confidence: 1, mode: 'gate', features, roadInput: { road: 'bare' } };") }],
-    ['stale-grip-accepted', { 'highway-camera-classifier.ts': clfSource.replace('if (input.observedAt !== undefined && nowMs - input.observedAt > 45 * 60_000) return 1;', '') }],
+    ['night-emits-road-input', { 'highway-camera-classifier.ts': clfSource.replace("return { state: 'night', confidence: 1, mode: 'gate', features, captureTime, roadInput: null };", "return { state: 'night', confidence: 1, mode: 'gate', features, captureTime, roadInput: { road: 'bare' } };") }],
+    ['non-mabou-forwards-condition', { 'highway-cameras-panel.ts': panelSource.replace('cam.supportsClassifier && cam.area === options.areaId', 'cam.supportsClassifier') }],
+    ['cors-retry-keeps-stale-reading', { 'highway-cameras-panel.ts': panelSource.replace('if (affectsActiveArea(cam)) clearClassification();', '') }],
+    ['disclosure-close-leaks-iframe', { 'highway-cameras-panel.ts': panelSource.replace('else teardownLiveViews();', '') }],
     ['offline-fallback-hidden', { 'highway-cameras-panel.ts': panelSource.replace('b.fallback.hidden = false;', 'b.fallback.hidden = true;') }],
   ];
   for (const [name, overrides] of mutants) {

@@ -2402,19 +2402,26 @@ if (__PUBLIC_APP__) watchGameVersion(SITE.brand === 'just', () => !hasStarted &&
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
 startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
 quarryFeature?.quarryCard();
+let getParentPreviewWeatherParams: (() => URLSearchParams) | null = null;
 const titleCardEl = title && ERA.modern ? document.getElementById('titleCard') : null;
 if (titleCardEl) {
   highwayCams = mountHighwayCamerasPanel({
     card: titleCardEl,
     areaId: AREA.id,
     site: SITE,
-    params,
     autoClassify: plainVisit && AREA.id === 'mabou' && !params.has('title'),
-    onRoadCondition(input) {
+    getPreviewWeatherParams: () => getParentPreviewWeatherParams?.() ?? new URLSearchParams({
+      playerDate: weather.date,
+      playerTime: weatherClock(weather),
+      weather: initialMood,
+      rain: initialRain,
+      season: weather.season,
+    }),
+    onRoadCondition: AREA.id === 'mabou' ? input => {
       pendingHighwayCameraInput = input;
       applyHighwayCameraInput?.(input);
       if (typeof CustomEvent === 'function') dispatchEvent(new CustomEvent('mmm:camera-road', { detail: input }));
-    },
+    } : undefined,
   });
 }
 if (import.meta.env.DEV) expose({ highwayCams }, false);
@@ -3042,6 +3049,13 @@ if (dynamicWeather) {
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
   };
+  getParentPreviewWeatherParams = () => new URLSearchParams({
+    playerDate: weather.date,
+    playerTime: weatherClock(weather),
+    weather: liveReading?.mood ?? initialMood,
+    rain: liveReading?.rain ?? initialRain,
+    season: weather.season,
+  });
   applyHighwayCameraInput = input => liveWeatherController.setCameraInput(input);
   if (pendingHighwayCameraInput !== undefined) liveWeatherController.setCameraInput(pendingHighwayCameraInput);
   if (import.meta.env.DEV) expose({ liveWeather: liveWeatherController }, false);

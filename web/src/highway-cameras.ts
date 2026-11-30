@@ -44,8 +44,10 @@ export interface HighwayCamera {
   readonly termsAllowed: boolean;
   /** Matched in-game camera pose showing the same road, direction and horizon. */
   readonly pose: HighwayCameraPose;
-  /** Fast static fallback game picture rendered from `pose` (shipped in about/img/). */
+  /** Static game still for the public front page (shipped in /about/img/). */
   readonly stillPath: string;
+  /** Same game still inside the PWA offline shell (shipped in /offline/cameras/). */
+  readonly offlineStillPath: string;
   /** Whether the Mabou Hwy 19 road-condition classifier is calibrated for this camera's ROI. */
   readonly supportsClassifier: boolean;
 }
@@ -81,6 +83,7 @@ export const HIGHWAY_CAMERAS: readonly HighwayCamera[] = Object.freeze([
     termsAllowed: true,
     pose: Object.freeze({ e: 627011, n: 5106859, eye: 10.5, heading: 217, pitch: -5.5, fov: 40, exag: 1 }),
     stillPath: '/about/img/cam-mabou.jpg',
+    offlineStillPath: '/offline/cameras/cam-mabou.jpg',
     supportsClassifier: true,
   }),
   Object.freeze({
@@ -100,6 +103,7 @@ export const HIGHWAY_CAMERAS: readonly HighwayCamera[] = Object.freeze([
     termsAllowed: true,
     pose: Object.freeze({ e: 623585.5, n: 5056073.4, eye: 12.5, heading: 237, pitch: -8, fov: 42, exag: 1 }),
     stillPath: '/about/img/cam-cansocauseway.jpg',
+    offlineStillPath: '/offline/cameras/cam-cansocauseway.jpg',
     supportsClassifier: false,
   }),
 ]);
@@ -117,9 +121,17 @@ export function camerasForArea(areaId: string): readonly HighwayCamera[] {
 /** Query string for rendering the game's live 3D view at a highway camera's exact pose. */
 export function cameraQuery(
   cam: HighwayCamera,
-  options: { includeArea?: boolean; low?: boolean; still?: boolean; liveWeather?: boolean; extra?: URLSearchParams } = {},
+  options: {
+    includeArea?: boolean;
+    low?: boolean;
+    still?: boolean;
+    liveWeather?: boolean;
+    siteQuery?: 'just';
+    extra?: URLSearchParams;
+  } = {},
 ): string {
   const q = new URLSearchParams();
+  if (options.siteQuery === 'just') q.set('site', 'just');
   if (options.includeArea !== false) q.set('area', cam.area);
   const { e, n, eye, heading, pitch, fov, exag } = cam.pose;
   q.set('cam', `${e},${n},${eye},${heading},${pitch},${fov}`);
@@ -142,18 +154,22 @@ export function cameraQuery(
   return q.toString();
 }
 
-/** Same-site URL that opens the game at this highway camera's matched pose. */
+/** Same-site URL that opens the game at this highway camera's matched pose.
+ * On the Just Drive host (`pathMode: true`), the path names the area (`/<area>?...`).
+ * On localhost Just Drive (`site.brand === 'just'`, `pathMode: false`), preserves `site=just` in the query. */
 export function cameraLiveUrl(
   cam: HighwayCamera,
   site: { readonly brand: 'mail' | 'just' } = { brand: 'just' },
   options: { low?: boolean; still?: boolean; liveWeather?: boolean; extra?: URLSearchParams; pathMode?: boolean } = {},
 ): string {
   const pathArea = options.pathMode ?? (site.brand === 'just');
+  const siteQuery = !pathArea && site.brand === 'just' ? 'just' : undefined;
   const query = cameraQuery(cam, {
     includeArea: !pathArea,
     low: options.low,
     still: options.still,
     liveWeather: options.liveWeather,
+    siteQuery,
     extra: options.extra,
   });
   return pathArea ? `/${cam.area}?${query}` : `/?${query}`;
@@ -203,6 +219,7 @@ export function validateCameraConfig(
   }
   if (!cam.imageUrl.startsWith('https://511.novascotia.ca/')) reasons.push('imageUrl must point directly to 511.novascotia.ca');
   if (!cam.pageUrl.startsWith('https://')) reasons.push('pageUrl must be HTTPS');
+  if (!cam.offlineStillPath.startsWith('/offline/cameras/')) reasons.push('offlineStillPath must live in /offline/cameras/');
   if (cam.refreshPollMs < 30_000) reasons.push('refreshPollMs must be at least 30 s');
   return { ok: reasons.length === 0, reasons, projectedE: projected.e, projectedN: projected.n, poseOffsetM };
 }

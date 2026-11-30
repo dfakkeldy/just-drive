@@ -12,14 +12,16 @@ function devAboutImages(): Plugin {
   return {
     name: 'mmm-dev-about-images', apply: 'serve',
     configureServer(server) {
-      server.middlewares.use('/about/img', (req, res, next) => {
+      const serveJpg = (req: { url?: string }, res: { setHeader(k: string, v: string): void; end(b: Buffer): void }, next: () => void) => {
         const name = (req.url ?? '').split('?')[0].replace(/^\/+/, '');
         if (!/^[a-z0-9-]+\.jpg$/.test(name)) return next();
         const file = resolve(dir, name);
         if (!existsSync(file)) return next();
         res.setHeader('Content-Type', 'image/jpeg');
         res.end(readFileSync(file));
-      });
+      };
+      server.middlewares.use('/about/img', serveJpg);
+      server.middlewares.use('/offline/cameras', serveJpg);
     },
   };
 }

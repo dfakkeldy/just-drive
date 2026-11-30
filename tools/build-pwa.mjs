@@ -55,13 +55,14 @@ let page = normalizedPage(just ? justPage(originalPage, AREAS[0]) : originalPage
 // The chunks app.js imports at its top start with it: the page names them, so they do not wait for app.js to arrive.
 page = page.replace('</head>', preloads.map(p => `<link rel="modulepreload" href="/offline/chunks/${p.name}">\n`).join('') + '</head>');
 // app.js names every chunk by its content hash, so the app's hash pins the chunks too.
-const pageKey = hash(JSON.stringify({ builtAt, page, dataRevision, app:hash(app), manifest, icons:shellIconHashes() }));
+const cameraStillUrls = existsSync(site + '/offline/cameras') ? readdirSync(site + '/offline/cameras').filter(name => /^cam-[a-z0-9-]+\.jpg$/.test(name)).sort().map(name => `/offline/cameras/${name}`) : [];
+const pageKey = hash(JSON.stringify({ builtAt, page, dataRevision, app:hash(app), manifest, icons:shellIconHashes(), cameras:cameraStillUrls.map(url => file(url).hash) }));
 function shellIconHashes() { return ['180','192','512'].map(n=>file(`/offline/icons/icon-${n}.png`).hash).concat(file('/offline/icons/maskable-512.png').hash); }
 page = page.replace('</head>', `<link rel="manifest" href="${manifestUrl}">\n<link rel="apple-touch-icon" sizes="180x180" href="/offline/icons/icon-180.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="${just ? 'Just Drive: Mabou' : 'Mabou Mail'}">\n<meta name="mmm-offline-bytes" content="${files.reduce((n,f)=>n+f.bytes,0)}">\n<meta name="mmm-page" content="${pageKey}">\n<meta name="mmm-built-at" content="${builtAt}">\n<meta name="mmm-build" content="${hash(app).slice(0,16)}">\n</head>`);
 // The preview includes the saved page, app, manifest and icons as well as terrain and radio.
 const dataBytes=files.reduce((n,f)=>n+f.bytes,0);
 const iconUrls=[...['180','192','512'].map(n=>`/offline/icons/icon-${n}.png`),'/offline/icons/maskable-512.png'];
-const fixedShellBytes=app.length+chunkUrls.reduce((n,url)=>n+file(url).bytes,0)+file(manifestUrl).bytes+iconUrls.reduce((n,url)=>n+file(url).bytes,0);
+const fixedShellBytes=app.length+chunkUrls.reduce((n,url)=>n+file(url).bytes,0)+file(manifestUrl).bytes+iconUrls.reduce((n,url)=>n+file(url).bytes,0)+cameraStillUrls.reduce((n,url)=>n+file(url).bytes,0);
 let previewBytes=0;
 for(let pass=0;pass<4;pass++) {
   const next=dataBytes+fixedShellBytes+Buffer.byteLength(page);if(next===previewBytes)break;
@@ -70,7 +71,7 @@ for(let pass=0;pass<4;pass++) {
 const pageUrl = `/offline/page.${hash(page)}.html`; write(site + pageUrl,page); if (!just) write(site + '/index.html',page.replace(`src="${appUrl}"`,`src="/app.js" integrity="sha256-${createHash('sha256').update(app).digest('base64')}"`).replace(/<link rel="modulepreload" href="\/offline\/chunks\/([\w-]+\.js)">/g,(_all,name)=>`<link rel="modulepreload" href="/chunks/${name}" integrity="${preloads.find(p=>p.name===name).integrity}">`));
 const connectionMeta = Object.fromEntries([...AREAS, null].map(area => [area?.id ?? 'unknown', { title: area ? `Just Drive: ${area.name}` : 'Just Drive', head: justPage('<html><head></head><body></body></html>', area).match(/<head>([\s\S]*?)<\/head>/)[1] }]));
 write(site+'/sw.js', `const JUST_AREAS = ${JSON.stringify(['sugar-camp-quarry', ...AREAS.map(area => area.id), ...Object.values(HISTORY_AREAS).map(a => a.address)])};\nconst JUST_ALIASES = ${JSON.stringify({...Object.fromEntries(Object.values(HISTORY_AREAS).map(a => [a.address, a.id])), 'sugar-camp-quarry':'westbay'})};\nconst JUST_META = ${JSON.stringify(connectionMeta)};\n` + read(new URL('../web/pwa/sw.js',import.meta.url), 'utf8'));
-const shell = [pageUrl,appUrl,...chunkUrls,manifestUrl,...['180','192','512'].map(s=>`/offline/icons/icon-${s}.png`),'/offline/icons/maskable-512.png'].map(file);
+const shell = [pageUrl,appUrl,...chunkUrls,manifestUrl,...['180','192','512'].map(s=>`/offline/icons/icon-${s}.png`),'/offline/icons/maskable-512.png',...cameraStillUrls].map(file);
 const inventory = { schema:1, offlineArea:'mabou', builtAt, pageKey, page:pageUrl, shell, files, totalBytes: [...shell,...files].reduce((n,f)=>n+f.bytes,0) };
 if(inventory.totalBytes!==previewBytes)throw Error('Offline size preview did not settle.');
 const encoded = JSON.stringify(inventory), revision = hash(encoded), indexUrl = `/offline/files.${revision}.json`;
