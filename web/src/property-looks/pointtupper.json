@@ -2063,6 +2063,202 @@
       "wall": "#dddcd0",
       "roof": "#53595b",
       "trim": "#f0ede2"
+    },
+    "3063": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623084.78,
+        5058011.71
+      ],
+      "wall": "#646e78",
+      "roof": "#44484c",
+      "trim": "#f0efe8"
+    },
+    "3062": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623102.5,
+        5058000.0
+      ],
+      "wall": "#5c646c",
+      "roof": "#46494c",
+      "trim": "#f0efe8",
+      "door": "#ecebe4"
+    },
+    "3014": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623223.71,
+        5057684.13
+      ],
+      "wall": "#f0efe8",
+      "roof": "#46494c",
+      "trim": "#f4f3ee",
+      "entrance": "none"
+    },
+    "3041": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623399.89,
+        5057423.27
+      ],
+      "wall": "#6c7a88",
+      "roof": "#464a4e",
+      "trim": "#ecebe4",
+      "door": "#ababa5"
+    },
+    "3004": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        624710.21,
+        5055868.45
+      ],
+      "wall": "#8c9aa4",
+      "roof": "#4c5054",
+      "trim": "#f0efe8"
+    },
+    "1650": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625243.42,
+        5055564.2
+      ],
+      "wall": "#eeede8",
+      "roof": "#45484c",
+      "trim": "#f4f3ee"
+    },
+    "92": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625457.4,
+        5055402.58
+      ],
+      "wall": "#a6a29a",
+      "roof": "#427368",
+      "trim": "#ecebe4",
+      "door": "#6f7371"
+    },
+    "15": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625495.77,
+        5055509.51
+      ],
+      "wall": "#dcd4bc",
+      "roof": "#3a78a8",
+      "trim": "#f2f1ec",
+      "door": "#adada7"
+    },
+    "126": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625673.94,
+        5055401.25
+      ],
+      "roof": "#44474a",
+      "trim": "#f0efe8"
+    },
+    "1644": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625933.0,
+        5055232.0
+      ],
+      "wall": "#aba69a",
+      "roof": "#58534c",
+      "trim": "#d8d5cc",
+      "door": "#a6a6a1"
+    },
+    "1983": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629282.48,
+        5052473.99
+      ],
+      "wall": "#cfc9b8",
+      "roof": "#5c5b56",
+      "trim": "#eae8e0",
+      "door": "#ababa5"
+    },
+    "2437": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629934.74,
+        5053165.25
+      ],
+      "wall": "#ecebe4",
+      "roof": "#484c50",
+      "trim": "#f2f1ec"
+    },
+    "117": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629977.2,
+        5053218.95
+      ],
+      "wall": "#cfd3d6",
+      "roof": "#8c9094",
+      "trim": "#f0efe8",
+      "door": "#e8e8e4"
+    },
+    "120": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        630631.93,
+        5054414.84
+      ],
+      "wall": "#a02c2e",
+      "roof": "#4c5054",
+      "trim": "#dcdcd6",
+      "door": "#6f7371"
+    },
+    "3003": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        631186.5,
+        5054724.5
+      ],
+      "wall": "#4c5258",
+      "roof": "#7e8286",
+      "trim": "#eeede8"
+    },
+    "2647": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        631394.21,
+        5054851.98
+      ],
+      "wall": "#822e2b",
+      "roof": "#44474a",
+      "trim": "#f0efe8"
+    },
+    "2619": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        632175.75,
+        5055497.25
+      ],
+      "wall": "#3f464e",
+      "roof": "#45484c",
+      "trim": "#f0efe8",
+      "door": "#a6a6a1"
     }
   }
 }
