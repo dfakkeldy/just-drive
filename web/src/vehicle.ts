@@ -776,8 +776,9 @@ export class Vehicle {
       : s.mineral ? SURFACES.gravel : s.lotAsphalt ? SURFACES.paved : s.canopy > 1.6 ? SURFACES.brush : SURFACES.grass;
     this.surfaceName = surf.name;
     const roadGripFn = getTerrainRoadGrip(this.terrain);
+    const onBridge = !!s.bridge || (onDeck && !helpOff);
     const snowGrip = roadGripFn
-      ? roadGripFn(onRoad, onDeck || !!s.bridge, slopeF, slopeR, fx, fz, rx, rz, input.touch)
+      ? roadGripFn(onRoad, onBridge, slopeF, slopeR, fx, fz, rx, rz, input.touch)
       : winterRoadGrip(this.terrain.uniforms?.winterCover, onRoad && !onDeck, input.touch);
 
     let vf = this.vx * fx + this.vz * fz, vl = this.vx * rx + this.vz * rz;

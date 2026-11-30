@@ -35,13 +35,13 @@ try {
       p.uniform3fv=function(location,v){if(names.get(location)==='sunDir')window.__lightStudySunY=v[1];return array.call(this,location,v);};
     }`});
   await size(1280,800);
-  const baselineStart=Date.now();await visit('site=just&mode=explore&radio=0&playerDate=2026-10-10&playerTime=16:45&weather=clear');
+  const baselineStart=Date.now();await visit('site=just&mode=explore&radio=0&weather=clear');
   const baselineMs=Date.now()-baselineStart;
   const normal=await read('({x:window.mmm.vehicle.x,z:window.mmm.vehicle.z,heading:window.mmm.vehicle.heading})');
   for(const key of ['driveAt','at']) {
     const start=Date.now();let timer;
     const limit=Math.max(30000,Math.min(90000,baselineMs*2+5000));
-    try {await Promise.race([visit(`site=just&mode=explore&radio=0&${key}=1e20,1e20,0`),new Promise((_,reject)=>{timer=setTimeout(()=>{c.close();reject(Error(key+' hostile pose did not boot within '+limit+' ms'));},limit);})]);}
+    try {await Promise.race([visit(`site=just&mode=explore&radio=0&weather=clear&${key}=1e20,1e20,0`),new Promise((_,reject)=>{timer=setTimeout(()=>{c.close();reject(Error(key+' hostile pose did not boot within '+limit+' ms'));},limit);})]);}
     finally{clearTimeout(timer);}
     const actual=await read('({x:window.mmm.vehicle.x,z:window.mmm.vehicle.z,heading:window.mmm.vehicle.heading})');
     for(const field of ['x','z','heading'])assert.ok(Math.abs(actual[field]-normal[field])<1e-6,`${key} huge pose falls back to normal start`);

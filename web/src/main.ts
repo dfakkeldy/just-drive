@@ -14,7 +14,7 @@ import { precipitation, updatePrecipitation } from './precipitation';
 import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
 import { fetchLiveWeather, formatLiveWeatherSummary, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
 import {
-  buildShiftWeatherPlan, evaluateShiftWeather, localRoadCondition, resolveRoadCondition,
+  buildShiftWeatherPlan, evaluateShiftWeather, forecastsEqual, isCameraInputFresh, localRoadCondition, resolveRoadCondition,
   RoadConditionAnnouncer, roadSurfaceGrip, setTerrainRoadGrip, weatherInputFromFallback, weatherInputFromLive,
   type CameraRoadInput, type LocalConditionReason, type RoadCondition, type RoadForecast,
   type ShiftWeatherEvent, type WeatherRoadInput,
@@ -306,7 +306,7 @@ const dynamicWeather = weatherActive && weather.live;
 let liveReading: LiveWeatherReading | null = dynamicWeather ? readCachedLiveWeather() : null;
 const initialMood = liveReading ? liveReading.mood : weather.mood;
 const initialRain = liveReading ? liveReading.rain : weather.rain;
-const winter = weatherActive && (winterCover(weather) || initialMood === 'snow');
+const winter = weatherActive && winterCover(weather);
 const falling = weatherActive && (initialMood === 'rain' || initialMood === 'snow') ? initialMood : null;
 const initialPrecipAmount = liveReading
   ? liveReading.precipAmount
@@ -2680,6 +2680,7 @@ function closeSunSeeker(): void {
   sunSeeker = null;
   restoreSunViewLight?.();
   restoreSunViewLight = sunViewLight = null;
+  if (dynamicWeather) applyWeatherForecast(activeRoadForecast, false);
   terrain.setPreviewShadows(null);
   sunViewShadows?.disposePreview();
   sunViewShadows = null;
@@ -2831,6 +2832,7 @@ let baseWeatherInput: WeatherRoadInput = liveReading
   : weatherInputFromFallback(initialMood, initialRain, winter, monthNumber);
 let cameraRoadInput: CameraRoadInput | null = null;
 let shiftWeatherElapsed = 0;
+let shiftEventOrigin = 0;
 let shiftWeatherPlan: ShiftWeatherEvent[] = dynamicWeather && mailMode
   ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
   : [];
@@ -2901,15 +2903,15 @@ function applyWeatherForecast(forecast: RoadForecast, immediate = false): void {
   }
 }
 
-function refreshDynamicWeather(immediate = false): void {
+function refreshDynamicWeather(immediate = false, nowMs = Date.now()): void {
   if (!dynamicWeather) return;
   if (mailMode) {
-    const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, shiftWeatherElapsed, cameraRoadInput);
+    const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, Math.max(0, shiftWeatherElapsed - shiftEventOrigin), cameraRoadInput, nowMs);
     activeShiftEvent = next.activeEvent;
     applyWeatherForecast(next.forecast, immediate);
   } else {
     activeShiftEvent = null;
-    applyWeatherForecast(resolveRoadCondition(baseWeatherInput, cameraRoadInput), immediate);
+    applyWeatherForecast(resolveRoadCondition(baseWeatherInput, cameraRoadInput, nowMs), immediate);
   }
 }
 
@@ -2923,6 +2925,7 @@ if (dynamicWeather) {
   });
   resetShiftWeather = () => {
     shiftWeatherElapsed = 0;
+    shiftEventOrigin = 0;
     activeShiftEvent = null;
     shiftWeatherPlan = mailMode
       ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
@@ -2933,7 +2936,18 @@ if (dynamicWeather) {
   const applyLiveReading = (reading: LiveWeatherReading | null, immediate = false) => {
     if (reading) {
       liveReading = reading;
-      baseWeatherInput = weatherInputFromLive(reading, winterCover(weather) || reading.mood === 'snow');
+      baseWeatherInput = weatherInputFromLive(reading, winterCover(weather));
+      // Anchor future simulated spells after this fresh live observation so live data takes effect immediately.
+      shiftEventOrigin = shiftWeatherElapsed;
+      shiftWeatherPlan = mailMode
+        ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
+        : [];
+      refreshDynamicWeather(immediate);
+    } else if (liveReading && Date.now() - liveReading.fetchedAt > LIVE_WEATHER_TTL_MS) {
+      // Failed refresh beyond TTL: clear stale weather back to the offline/default forecast.
+      liveReading = null;
+      baseWeatherInput = weatherInputFromFallback(weather.mood, weather.rain, winter, monthNumber);
+      shiftEventOrigin = shiftWeatherElapsed;
       shiftWeatherPlan = mailMode
         ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
         : [];
@@ -2941,16 +2955,29 @@ if (dynamicWeather) {
     }
     weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false));
   };
+  const triggerLiveRefresh = (forceRefresh: boolean) => {
+    void fetchLiveWeather({ forceRefresh }).then(reading => applyLiveReading(reading));
+  };
   // Never block boot: fetch current Mabou conditions in the background and cache for 15 minutes.
-  if (!liveReading) {
-    void fetchLiveWeather().then(reading => applyLiveReading(reading));
-  }
-  const weatherRefreshTimer = setInterval(() => {
-    if (!document.hidden && !page.stopped) {
-      void fetchLiveWeather({ forceRefresh: true }).then(reading => { if (reading) applyLiveReading(reading); });
+  if (!liveReading) triggerLiveRefresh(false);
+  let weatherRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  const startWeatherRefresh = () => {
+    if (weatherRefreshTimer !== null) return;
+    weatherRefreshTimer = setInterval(() => {
+      if (!document.hidden && !page.stopped) triggerLiveRefresh(true);
+    }, LIVE_WEATHER_TTL_MS);
+  };
+  const stopWeatherRefresh = () => {
+    if (weatherRefreshTimer !== null) { clearInterval(weatherRefreshTimer); weatherRefreshTimer = null; }
+  };
+  startWeatherRefresh();
+  addEventListener('pagehide', stopWeatherRefresh);
+  addEventListener('pageshow', event => {
+    startWeatherRefresh();
+    if (event.persisted && (!liveReading || Date.now() - liveReading.fetchedAt > LIVE_WEATHER_TTL_MS)) {
+      triggerLiveRefresh(true);
     }
-  }, LIVE_WEATHER_TTL_MS);
-  addEventListener('pagehide', () => clearInterval(weatherRefreshTimer), { once: true });
+  });
 
   const liveWeatherController = {
     get live() { return weather.live; },
@@ -2959,14 +2986,16 @@ if (dynamicWeather) {
     get localCondition() { return localRoadState; },
     get banner() { return roadAnnouncer.text; },
     get shiftPlan() { return shiftWeatherPlan; },
+    get shiftElapsed() { return shiftWeatherElapsed; },
     setCameraInput(input: CameraRoadInput | null) {
       cameraRoadInput = input;
       refreshDynamicWeather(true);
     },
-    applyReading(reading: LiveWeatherReading) {
+    applyReading(reading: LiveWeatherReading | null) {
       applyLiveReading(reading, true);
     },
     setShiftElapsed(seconds: number) {
+      shiftEventOrigin = 0;
       shiftWeatherElapsed = Math.max(0, seconds);
       refreshDynamicWeather(true);
       roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeShiftEvent?.label);
@@ -3210,18 +3239,27 @@ function frame(now: number) {
     if (mailMode && playing && !interiors.busy && !shift.ended && dt > 0) {
       const prevEvent = activeShiftEvent;
       shiftWeatherElapsed += dt;
-      const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, shiftWeatherElapsed, cameraRoadInput);
-      if (next.activeEvent !== prevEvent) {
+      const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, Math.max(0, shiftWeatherElapsed - shiftEventOrigin), cameraRoadInput);
+      if (next.activeEvent !== prevEvent || !forecastsEqual(activeRoadForecast, next.forecast)) {
         activeShiftEvent = next.activeEvent;
         applyWeatherForecast(next.forecast, false);
       }
+    } else if (cameraRoadInput && activeRoadForecast.source === 'weather+camera' && !isCameraInputFresh(cameraRoadInput)) {
+      refreshDynamicWeather(false);
     }
     if (dt > 0) {
       const blend = Math.min(1, dt * 0.25);
       if (shared.winterCover) shared.winterCover.value += (targetWinterCover - shared.winterCover.value) * blend;
       if (shared.rainWet) shared.rainWet.value += (targetRainWet - shared.rainWet.value) * blend;
     }
-    roadAnnouncer.update(dt, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeShiftEvent?.label);
+    const movingForHazard = driving && !waitingToDrive && Math.abs(vehicle.speed) > 0.5;
+    roadAnnouncer.update(
+      dt,
+      activeRoadForecast.baseCondition,
+      movingForHazard ? localRoadState.condition : activeRoadForecast.baseCondition,
+      movingForHazard ? localRoadState.reason : 'base',
+      activeShiftEvent?.label,
+    );
     roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, driving && started && !shift.ended && !interiors.busy);
   }
   if (sunShadows) {

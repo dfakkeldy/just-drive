@@ -71,8 +71,11 @@ export function windVector(windKmh: number, windDirDeg: number): { x: number; z:
   if (!Number.isFinite(windKmh) || windKmh <= 0 || !Number.isFinite(windDirDeg)) return { x: 0, z: 0 };
   const speedMs = Math.min(windKmh, 120) / 3.6;
   // Wind blowing FROM azimuth `deg` moves air TOWARD `deg + 180`.
-  const towardRad = ((windDirDeg + 180) * Math.PI) / 180;
-  return { x: Math.sin(towardRad) * speedMs, z: -Math.cos(towardRad) * speedMs };
+  const normalized = ((windDirDeg % 360) + 360) % 360;
+  const towardRad = ((normalized + 180) * Math.PI) / 180;
+  const x = Math.sin(towardRad) * speedMs;
+  const z = -Math.cos(towardRad) * speedMs;
+  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : { x: 0, z: 0 };
 }
 
 export function snowAmount(intensity: SnowIntensity): number {
@@ -198,17 +201,20 @@ function validReading(value: unknown): value is LiveWeatherReading {
   if (!value || typeof value !== 'object') return false;
   const r = value as Partial<LiveWeatherReading>;
   return r.source === 'open-meteo'
-    && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt)
-    && typeof r.observedAt === 'string'
-    && typeof r.weatherCode === 'number' && Number.isFinite(r.weatherCode)
+    && typeof r.fetchedAt === 'number' && Number.isFinite(r.fetchedAt) && r.fetchedAt > 0
+    && typeof r.observedAt === 'string' && r.observedAt.length <= 32
+    && finite(r.weatherCode, 0, 99) !== null
     && (r.mood === 'clear' || r.mood === 'overcast' || r.mood === 'fog' || r.mood === 'rain' || r.mood === 'snow')
     && (r.rain === 'drizzle' || r.rain === 'steady' || r.rain === 'downpour')
     && (r.snowfallIntensity === 'none' || r.snowfallIntensity === 'flurries' || r.snowfallIntensity === 'steady' || r.snowfallIntensity === 'heavy')
-    && typeof r.precipAmount === 'number' && Number.isFinite(r.precipAmount) && r.precipAmount >= 0 && r.precipAmount <= 1
-    && typeof r.temperatureC === 'number' && Number.isFinite(r.temperatureC)
-    && typeof r.windKmh === 'number' && Number.isFinite(r.windKmh) && r.windKmh >= 0
-    && typeof r.windDirDeg === 'number' && Number.isFinite(r.windDirDeg)
-    && typeof r.cloudCover === 'number' && Number.isFinite(r.cloudCover)
+    && finite(r.precipAmount, 0, 1) !== null
+    && finite(r.temperatureC, -60, 60) !== null
+    && finite(r.windKmh, 0, 300) !== null
+    && finite(r.windDirDeg, 0, 360) !== null
+    && finite(r.cloudCover, 0, 100) !== null
+    && finite(r.precipitationMm, 0, 500) !== null
+    && finite(r.rainMm, 0, 500) !== null
+    && finite(r.snowfallCm, 0, 200) !== null
     && typeof r.freezingRain === 'boolean'
     && typeof r.storm === 'boolean';
 }

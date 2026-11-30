@@ -539,11 +539,19 @@ export class BikeRide implements Ride {
       const t = input.throttle, speed = Math.abs(forward);
       const winter = this.terrain.uniforms?.winterCover;
       const bikeOnRoad = s.kind > 0 && s.roadDist <= s.halfWidth + 0.4;
-      const bikeOnDeck = !!s.deck || deckCounts(this.roads.deckHeight(this.x, this.z), this.y, this.terrain.cartRoads);
+      const roadDeckHit = deckCounts(this.roads.deckHeight(this.x, this.z), this.y, this.terrain.cartRoads);
+      const bikeOnDeck = !!s.deck || roadDeckHit;
+      const bikeOnBridge = !!s.bridge || !!s.roadDeck || roadDeckHit;
       const roadGripFn = getTerrainRoadGrip(this.terrain);
+      let bikeSlopeR = 0;
+      if (roadGripFn) {
+        const halfSpan = 0.75;
+        const gR = this.groundAt(this.x + rx * halfSpan, this.z + rz * halfSpan);
+        const gL = this.groundAt(this.x - rx * halfSpan, this.z - rz * halfSpan);
+        if (gR !== null && gL !== null) bikeSlopeR = Math.atan2(gR - gL, halfSpan * 2);
+      }
       const snowGrip = roadGripFn
-        ? roadGripFn(bikeOnRoad || bikeOnDeck, bikeOnDeck || !!s.bridge, slope, 0,
-            Math.sin(this.heading), -Math.cos(this.heading), Math.cos(this.heading), Math.sin(this.heading), input.touch)
+        ? roadGripFn(bikeOnRoad || bikeOnDeck, bikeOnBridge, slope, bikeSlopeR, fx, fz, rx, rz, input.touch)
         : winterRoadGrip(winter, !!winter?.value && bikeOnRoad && !bikeOnDeck, input.touch);
       let acceleration = t >= 0 ? t * surf.accel * Math.max(0, 1 - (speed / surf.top) ** 2) : forward > .1 ? t * 10 * snowGrip : forward > -5 ? t * 3 : 0;
       if (input.handbrake) { acceleration -= Math.sign(forward) * Math.min(5, speed / dt); sideways += input.steer * speed * dt * 1.4; }

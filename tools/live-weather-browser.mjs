@@ -85,7 +85,9 @@ await withTab(1280, 800, false, `
     calls: window.__meteoCalls,
     weatherVal: document.querySelector('#weatherSet [aria-label="Weather"]')?.value,
     liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
+    attributionHtml: document.querySelector('#weatherSet small')?.innerHTML,
     dateHidden: document.querySelector('#weatherSet [type=date]')?.closest('label')?.hidden,
+    bootBanner: mmm.liveWeather?.banner ?? '',
   })`);
   assert.equal(state.live, true, 'plain player visit boots in Live mode');
   assert.equal(state.reading, null, 'offline fallback leaves reading null');
@@ -93,8 +95,11 @@ await withTab(1280, 800, false, `
   assert.equal(state.weatherVal, 'live', 'Settings defaults to Live');
   assert.equal(state.dateHidden, true, 'Date/Time hidden while Live is selected');
   assert.match(state.liveNote, /offline fallback/, 'Settings politely notes offline fallback');
+  assert.match(state.attributionHtml, /open-meteo\.com\/en\/license.*CC BY 4\.0/i, 'Settings shows Open-Meteo CC BY 4.0 attribution link');
+  assert.match(state.attributionHtml, /adapted/i, 'Settings notes weather readings are adapted into game conditions');
+  assert.equal(state.bootBanner, '', 'no spurious boot HUD banner when road condition has not changed');
   assert.equal(c.logs.filter(l => /Uncaught|TypeError|ReferenceError/.test(l)).length, 0);
-  console.log('PASS 1: offline live weather fallback never blocks boot and shows Live in Settings');
+  console.log('PASS 1: offline live weather fallback never blocks boot, attribution link present, no boot banner');
 });
 
 // 2. Live snowstorm fetch -> caching -> wind precipitation -> shift weather evolution + HUD banner + #1495 camera merge.
@@ -139,6 +144,12 @@ await withTab(1280, 800, false, `
   await settle('!!mmm.liveWeather?.reading');
   assert.equal(await read('window.__meteoCalls'), 0, 'reload within 15 min uses cached weather');
 
+  // Normal driving progression naturally advances shiftWeatherElapsed!
+  const beforeDriveElapsed = await read('mmm.liveWeather.shiftElapsed');
+  await sleep(600);
+  const afterDriveElapsed = await read('mmm.liveWeather.shiftElapsed');
+  assert.ok(afterDriveElapsed > beforeDriveElapsed + 0.15, `normal drive advances shift weather clock (${beforeDriveElapsed} -> ${afterDriveElapsed})`);
+
   // Shift weather progression triggers plough pass -> slush + visible HUD banner!
   const plan = await read('mmm.liveWeather.shiftPlan');
   assert.ok(plan.length >= 2, 'shift has scheduled weather/road changes');
@@ -154,17 +165,42 @@ await withTab(1280, 800, false, `
   assert.equal(afterEvent.hudHidden, false, 'road condition HUD banner is visible on change');
   assert.equal(afterEvent.hudText, afterEvent.banner);
 
-  // Two-source #1495 camera merge in live page: bare camera observation clears non-freezing road.
-  await read(`mmm.liveWeather.setShiftElapsed(0); mmm.liveWeather.setCameraInput({ road: 'bare', confidence: 0.9, observedAt: Date.now(), source: 'mabou-hwy19' });`);
-  const camMerged = await read(`({
+  // Two-source #1495 camera merge DURING an active shift event: fresh bare camera wins over simulated slush!
+  await read(`mmm.liveWeather.setCameraInput({ road: 'bare', confidence: 0.9, observedAt: Date.now(), source: 'mabou-hwy19' });`);
+  const camDuringEvent = await read(`({
     cond: mmm.liveWeather.forecast.baseCondition,
     ploughed: mmm.liveWeather.forecast.ploughed,
     source: mmm.liveWeather.forecast.source,
   })`);
-  assert.equal(camMerged.cond, 'dry');
-  assert.equal(camMerged.ploughed, true);
-  assert.equal(camMerged.source, 'weather+camera');
-  console.log('PASS 2: live Open-Meteo fetch, 15-min cache hit, shift plough/slush HUD banner, and #1495 camera merge');
+  assert.equal(camDuringEvent.cond, 'dry', 'fresh bare camera overrides active plough-pass slush spell');
+  assert.equal(camDuringEvent.ploughed, true);
+  assert.equal(camDuringEvent.source, 'weather+camera');
+
+  // Camera expiry during the drive loop automatically restores shift/weather condition without event change!
+  await read(`mmm.liveWeather.setCameraInput({ road: 'bare', confidence: 0.9, observedAt: Date.now() - 44 * 60_000 - 59_500, source: 'mabou-hwy19' });`);
+  await sleep(800);
+  const afterCamExpiry = await read(`({
+    cond: mmm.liveWeather.forecast.baseCondition,
+    source: mmm.liveWeather.forecast.source,
+  })`);
+  assert.equal(afterCamExpiry.cond, 'slush', 'expired camera automatically falls back to active shift forecast in frame loop');
+  assert.equal(afterCamExpiry.source, 'shift-event');
+
+  // Clear camera and test real shift restart resets weather timer and suppresses spurious boot banner.
+  await read(`mmm.liveWeather.setCameraInput(null);`);
+  await read(`document.getElementById('gear').click(); document.getElementById('endShift').click();`);
+  await sleep(300);
+  await read(`document.getElementById('nextDay').click();`);
+  await sleep(300);
+  const afterRestart = await read(`({
+    elapsed: mmm.liveWeather.shiftElapsed,
+    cond: mmm.liveWeather.forecast.baseCondition,
+    banner: mmm.liveWeather.banner,
+  })`);
+  assert.ok(afterRestart.elapsed < 5, `shift restart resets weather timer (got ${afterRestart.elapsed})`);
+  assert.equal(afterRestart.cond, 'snow', 'shift restart returns to base live snow condition');
+  assert.equal(afterRestart.banner, '', 'shift restart produces no spurious banner');
+  console.log('PASS 2: live fetch, 15-min cache hit, normal drive clock, shift plough/slush HUD, #1495 camera precedence & expiry, and shift restart');
 });
 
 // 3. Fixed tool visit keeps exact 2026-10-10 16:45 clock and makes ZERO Open-Meteo requests.
@@ -188,7 +224,12 @@ await withTab(1280, 800, false, `
     winter: !!mmm.terrain.uniforms.winterCover,
   })`);
   assert.deepEqual(fixed, { calls: 0, hasLive: false, hasNight: false, winter: false }, 'fixed tool visit stays completely deterministic');
-  console.log('PASS 3: fixed tool visit keeps 2026-10-10 16:45 light with zero Open-Meteo requests');
+  // Fixed Snow + Autumn (season=off) must keep zero winter ground cover and no winter grip override.
+  await c.send('Page.navigate', { url: `${origin}/?test=1&hud=0&radio=0&q=low&weather=snow&season=off` });
+  await settle();
+  const snowAutumn = await read(`({ winter: !!mmm.terrain.uniforms.winterCover, precip: !!mmm.precipitationMesh?.visible })`);
+  assert.deepEqual(snowAutumn, { winter: false, precip: true }, 'fixed Snow + Autumn shows falling snow without ground winterCover');
+  console.log('PASS 3: fixed tool visit keeps 2026-10-10 16:45 light with zero Open-Meteo requests, and Snow+Autumn respects season=off');
 });
 
 // 4. Settings round-trip on phone: Live -> Fixed -> Live.
@@ -229,7 +270,23 @@ await withTab(393, 852, true, `
   })()`);
   await settle(`location.search.includes('weather=live')`);
   assert.equal(await read(`mmm.liveWeather?.live`), true, 'Settings Apply switches back to Live');
-  console.log('PASS 4: phone Settings Live -> Fixed -> Live round-trip');
+  // Phone touch braking on snowy live road: accelerate via touch GO, then brake via touch BRAKE cleanly.
+  const touchDrive = await read(`(async () => {
+    const go = document.getElementById('tcGo'), br = document.getElementById('tcBrake');
+    if (!go || !br) return { ok: false, reason: 'missing touch controls' };
+    const fire = (el, type) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'touch' }));
+    fire(go, 'pointerdown');
+    await new Promise(r => setTimeout(r, 900));
+    const peak = mmm.vehicle.speed;
+    fire(go, 'pointerup');
+    fire(br, 'pointerdown');
+    await new Promise(r => setTimeout(r, 1100));
+    const afterBrake = mmm.vehicle.speed;
+    fire(br, 'pointerup');
+    return { ok: peak > 2.5 && afterBrake < peak - 1.5, peak, afterBrake };
+  })()`);
+  assert.equal(touchDrive.ok, true, `phone touch GO/BRAKE stays driveable on snowy road: ${JSON.stringify(touchDrive)}`);
+  console.log('PASS 4: phone Settings Live -> Fixed -> Live round-trip and touch braking on snowy live road');
 });
 
 console.log('PASS all live-weather-browser checks');

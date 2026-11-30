@@ -49,7 +49,9 @@ async function page(host,path,width,height,verify,missingRadio=false) {
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__jdDoc=Math.random().toString(36);window.__drawnTexts=[];window.__textCalls=0;for(const key of ['fillText','strokeText']){const original=CanvasRenderingContext2D.prototype[key];CanvasRenderingContext2D.prototype[key]=function(text,...args){const value=String(text);window.__textCalls++;if(!window.__drawnTexts.includes(value))window.__drawnTexts.push(value);return original.call(this,text,...args);};}localStorage.clear();localStorage.setItem('mmm.mode','mail');window.__modeAccess=[];const get=Storage.prototype.getItem,set=Storage.prototype.setItem;Storage.prototype.getItem=function(k){if(k==='mmm.mode')__modeAccess.push('read');return get.call(this,k);};Storage.prototype.setItem=function(k,v){if(k==='mmm.mode')__modeAccess.push('write');return set.call(this,k,v);};`});
   if(process.env.RADIO_DROP_STATION === '1') await send('Page.addScriptToEvaluateOnNewDocument',{source:`const originalFetch=window.fetch;window.fetch=async function(...args){const response=await originalFetch.apply(this,args);if(String(args[0]).endsWith('/radio-just.json')&&response.ok){const data=await response.json();data.stations.pop();return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}});}return response;};`});
   if(missingRadio) await send('Network.setBlockedURLs',{urls:[missingRadio==='mail'?'*radio.json*':'*radio-just.json*']});
-  await send('Page.navigate',{url:`http://${host}:${web}${path}`});
+  const target=new URL(`http://${host}:${web}${path}`);
+  if(!target.searchParams.has('weather')&&target.searchParams.get('era')!=='1884')target.searchParams.set('weather','clear');
+  await send('Page.navigate',{url:target.href});
   await verify({read,until,send,requests,errors,clean,shot});
   assert.deepEqual(errors,[],'no uncaught errors');results.push({host,path,width,height,ok:true});console.log('PASS '+host+path+' '+width+'x'+height);
  } finally {await fetch(`http://127.0.0.1:${port}/json/close/${tab.id}`).catch(()=>{});ws.close();}

@@ -50,6 +50,8 @@ export interface Weather {
   /** The player's HH:mm (`playerTime`), or '' when the tool control `hour` (or nothing) sets the clock. */
   time: string;
   hour: number;
+  /** Exact instant captured when `live` is true (preserves the true UTC instant across autumn DST fall-back). */
+  instant?: Date;
   /** A valid player date/time or live Atlantic clock is active (enables real night look when sun is below horizon). */
   chosen: boolean;
   /** Live Atlantic clock and live Mabou weather (default for modern player visits). */
@@ -71,15 +73,17 @@ export function weatherSettings(params: URLSearchParams, options?: WeatherSettin
   const daily = params.get('daily') === '1';
   const testVisit = options?.testVisit ?? isTestVisit(params);
   const asked = params.get('weather');
-  const explicitLive = modern && !daily && asked === 'live';
-  const hasFixedChoice = params.has('playerDate') || params.has('playerTime') || params.has('date')
-    || (asked !== null && asked !== 'live');
+  const hasExplicitClock = params.has('playerDate') || params.has('playerTime')
+    || params.has('date') || params.has('time');
+  const hasFixedChoice = hasExplicitClock || (asked !== null && asked !== 'live');
+  const explicitLive = modern && !daily && asked === 'live' && !hasExplicitClock;
   const wantLive = explicitLive || (modern && !daily && !testVisit && !hasFixedChoice);
   if (wantLive) {
-    const now = atlanticNow(options?.now ?? new Date());
+    const moment = options?.now ?? new Date();
+    const now = atlanticNow(moment);
     if (now) {
       return {
-        date: now.date, time: now.time, hour: now.hour, chosen: true, live: true,
+        date: now.date, time: now.time, hour: now.hour, instant: new Date(+moment), chosen: true, live: true,
         mood: 'clear', season: 'date', rain: 'steady',
       };
     }
@@ -109,8 +113,10 @@ export function winterCover({ date, mood, season }: Weather): boolean {
 export const rainAmount = (rain: Rain): number => rain === 'drizzle' ? 0.35 : rain === 'downpour' ? 1 : 0.65;
 /** The clock shown in the settings: the player's own time, or the tool hour to the nearest minute. */
 export const weatherClock = (weather: Weather): string => weather.time || clock(Math.min(1439, Math.round(weather.hour * 60)));
-/** The instant the sun is computed for. Without time-zone data the game keeps its old fixed UTC-3 light. */
+/** The instant the sun is computed for. Live mode keeps its captured UTC instant (exact across DST fall-back).
+ * Without time-zone data the game keeps its old fixed UTC-3 light. */
 export function weatherMoment(weather: Weather): Date {
+  if (weather.live && weather.instant && Number.isFinite(+weather.instant)) return new Date(+weather.instant);
   try { return weather.time ? halifaxTime(weather.date, weather.time).when : atlanticMoment(weather.date, weather.hour); }
   catch { return new Date(Date.UTC(2026, 9, 10, 3) + weather.hour * 3600e3); }
 }
@@ -155,6 +161,7 @@ const CSS = `
 #settings #weatherSet :is(input,select){display:block;box-sizing:border-box;min-width:0;width:100%;max-width:100%;min-height:40px;padding:5px;color:inherit;background:var(--panel-solid);border:1px solid #89afa2;border-radius:4px;font:inherit;color-scheme:dark}
 #weatherSet button{flex:1 1 100%;font:700 13px var(--text);min-height:40px;padding:5px 14px;background:#20362e;border:1px solid #89afa2;border-radius:5px;color:inherit;cursor:pointer}
 #weatherSet small{display:block;flex-basis:100%;font-size:11px;line-height:1.4}
+#weatherSet small a{color:inherit}
 #weatherSet .weatherLive{margin:0;flex-basis:100%;font-size:12px;line-height:1.4;color:#cbe4db}
 #weatherSet .weatherLive[hidden],#weatherSet label[hidden]{display:none}
 body.tcOn #weatherSet{max-width:none}
@@ -221,11 +228,13 @@ export function weatherUI(weather: Weather, getPosition?: () => StudyPosition, e
     season.closest('label')!.hidden = !effects || isLive;
     rain.closest('label')!.hidden = !effects || isLive || select.value !== 'rain';
     liveNote.hidden = !isLive || !liveNote.textContent;
-    note.textContent = !effects
-      ? 'Atlantic time. Apply reloads the page.'
-      : isLive
-        ? 'Live Mabou weather (Open-Meteo) and Atlantic time. Choose another weather to set a fixed date and time. Apply reloads the page.'
-        : 'Atlantic time. Automatic season shows snow on the ground from December to March or when you choose Snow. Apply reloads the page.';
+    if (!effects) {
+      note.textContent = 'Atlantic time. Apply reloads the page.';
+    } else if (isLive) {
+      note.innerHTML = 'Live Mabou weather adapted into game conditions from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (<a href="https://open-meteo.com/en/license" target="_blank" rel="noopener">CC BY 4.0</a>) and Atlantic time. Choose another weather to set a fixed date and time. Apply reloads the page.';
+    } else {
+      note.textContent = 'Atlantic time. Automatic season shows snow on the ground from December to March or when you choose Snow. Apply reloads the page.';
+    }
   };
   select.addEventListener('change', syncFields);
   syncFields();
