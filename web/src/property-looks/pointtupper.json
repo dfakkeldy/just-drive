@@ -2064,6 +2064,482 @@
       "roof": "#53595b",
       "trim": "#f0ede2"
     },
+    "807": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627246.24,
+        5053055.41
+      ],
+      "wall": "#2c3844",
+      "roof": "#3a3e42",
+      "trim": "#ecebe6"
+    },
+    "820": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627281.26,
+        5052967.17
+      ],
+      "wall": "#dcdad2",
+      "roof": "#4b4d4f",
+      "trim": "#f0efe8"
+    },
+    "754": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627360.22,
+        5052874.72
+      ],
+      "wall": "#d4d6d2",
+      "roof": "#45484b",
+      "trim": "#f0efe8"
+    },
+    "755": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627385.81,
+        5052844.51
+      ],
+      "wall": "#9c988e",
+      "roof": "#4d433e",
+      "trim": "#eceae4"
+    },
+    "758": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627409.93,
+        5052830.33
+      ],
+      "wall": "#eaeae4",
+      "roof": "#44474a",
+      "trim": "#f2f1ec"
+    },
+    "759": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627423.0,
+        5052822.0
+      ],
+      "wall": "#9c9a92",
+      "roof": "#46494c",
+      "trim": "#ecebe4"
+    },
+    "763": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627510.27,
+        5052710.86
+      ],
+      "wall": "#e4e4dc",
+      "roof": "#44484b",
+      "trim": "#f2f1ec",
+      "entrance": "none"
+    },
+    "722": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627551.44,
+        5052687.49
+      ],
+      "wall": "#565d63",
+      "roof": "#42464a",
+      "trim": "#ecebe4"
+    },
+    "721": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627560.15,
+        5052670.91
+      ],
+      "wall": "#e4e2d8",
+      "roof": "#45484c",
+      "trim": "#f2f1ec"
+    },
+    "717": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627580.59,
+        5052555.83
+      ],
+      "wall": "#e0dfd8",
+      "roof": "#52565a",
+      "trim": "#f0efe8"
+    },
+    "716": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627606.54,
+        5052583.08
+      ],
+      "wall": "#d4d8d8",
+      "roof": "#42464a",
+      "trim": "#f0efe8"
+    },
+    "712": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627642.81,
+        5052551.85
+      ],
+      "wall": "#e2e2da",
+      "roof": "#4d5054",
+      "trim": "#f2f1ec",
+      "shutters": false
+    },
+    "713": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627619.84,
+        5052544.24
+      ],
+      "wall": "#cfd6dc",
+      "roof": "#44484d",
+      "trim": "#f2f1ec"
+    },
+    "666": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627654.85,
+        5052424.67
+      ],
+      "wall": "#e8e8e2",
+      "roof": "#3e4145",
+      "trim": "#f2f1ec",
+      "door": "#ababa5"
+    },
+    "2387": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627689.5,
+        5052441.52
+      ],
+      "wall": "#e2d692",
+      "roof": "#46494c",
+      "trim": "#f2f1ec"
+    },
+    "675": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627721.94,
+        5052409.44
+      ],
+      "wall": "#cbc4a8",
+      "roof": "#46484b",
+      "trim": "#eeece4"
+    },
+    "1175": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627830.32,
+        5052301.33
+      ],
+      "wall": "#8c3532",
+      "roof": "#45484b",
+      "trim": "#f0efe8",
+      "door": "#ecebe4"
+    },
+    "1172": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627891.31,
+        5052266.19
+      ],
+      "wall": "#b8ad94",
+      "roof": "#4c4a46",
+      "trim": "#eceae2"
+    },
+    "1162": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628074.54,
+        5052113.92
+      ],
+      "wall": "#7f5b52",
+      "roof": "#585552",
+      "trim": "#dedcd4",
+      "door": "#787a76"
+    },
+    "1136": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628247.62,
+        5052096.19
+      ],
+      "wall": "#6c5244",
+      "roof": "#45484c",
+      "trim": "#f0efe8"
+    },
+    "1135": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628266.25,
+        5052124.32
+      ],
+      "wall": "#e2dfd2",
+      "roof": "#4a4d50",
+      "trim": "#f2f1ec"
+    },
+    "1141": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628330.4,
+        5052094.51
+      ],
+      "wall": "#ecebe5",
+      "roof": "#46494c",
+      "trim": "#f4f3ee"
+    },
+    "1139": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628366.58,
+        5052093.68
+      ],
+      "wall": "#3a5042",
+      "roof": "#44474a",
+      "trim": "#ecebe4"
+    },
+    "246": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628589.43,
+        5051971.66
+      ],
+      "wall": "#4c5c66",
+      "roof": "#42464a",
+      "trim": "#ecebe6"
+    },
+    "333": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628650.0,
+        5051933.0
+      ],
+      "wall": "#883430",
+      "roof": "#44474a",
+      "trim": "#f2f1ec"
+    },
+    "3063": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623084.78,
+        5058011.71
+      ],
+      "wall": "#646e78",
+      "roof": "#44484c",
+      "trim": "#f0efe8"
+    },
+    "3062": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623102.5,
+        5058000.0
+      ],
+      "wall": "#5c646c",
+      "roof": "#46494c",
+      "trim": "#f0efe8",
+      "door": "#ecebe4"
+    },
+    "3014": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623223.71,
+        5057684.13
+      ],
+      "wall": "#f0efe8",
+      "roof": "#46494c",
+      "trim": "#f4f3ee",
+      "entrance": "none"
+    },
+    "3041": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623399.89,
+        5057423.27
+      ],
+      "wall": "#6c7a88",
+      "roof": "#464a4e",
+      "trim": "#ecebe4",
+      "door": "#ababa5"
+    },
+    "3004": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        624710.21,
+        5055868.45
+      ],
+      "wall": "#8c9aa4",
+      "roof": "#4c5054",
+      "trim": "#f0efe8"
+    },
+    "1650": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625243.42,
+        5055564.2
+      ],
+      "wall": "#eeede8",
+      "roof": "#45484c",
+      "trim": "#f4f3ee"
+    },
+    "92": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625457.4,
+        5055402.58
+      ],
+      "wall": "#a6a29a",
+      "roof": "#427368",
+      "trim": "#ecebe4",
+      "door": "#6f7371"
+    },
+    "15": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625495.77,
+        5055509.51
+      ],
+      "wall": "#dcd4bc",
+      "roof": "#3a78a8",
+      "trim": "#f2f1ec",
+      "door": "#adada7"
+    },
+    "126": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625673.94,
+        5055401.25
+      ],
+      "roof": "#44474a",
+      "trim": "#f0efe8"
+    },
+    "1644": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625933.0,
+        5055232.0
+      ],
+      "wall": "#aba69a",
+      "roof": "#58534c",
+      "trim": "#d8d5cc",
+      "door": "#a6a6a1"
+    },
+    "1983": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629282.48,
+        5052473.99
+      ],
+      "wall": "#cfc9b8",
+      "roof": "#5c5b56",
+      "trim": "#eae8e0",
+      "door": "#ababa5"
+    },
+    "2437": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629934.74,
+        5053165.25
+      ],
+      "wall": "#ecebe4",
+      "roof": "#484c50",
+      "trim": "#f2f1ec"
+    },
+    "117": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629977.2,
+        5053218.95
+      ],
+      "wall": "#cfd3d6",
+      "roof": "#8c9094",
+      "trim": "#f0efe8",
+      "door": "#e8e8e4"
+    },
+    "120": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        630631.93,
+        5054414.84
+      ],
+      "wall": "#a02c2e",
+      "roof": "#4c5054",
+      "trim": "#dcdcd6",
+      "door": "#6f7371"
+    },
+    "3003": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        631186.5,
+        5054724.5
+      ],
+      "wall": "#4c5258",
+      "roof": "#7e8286",
+      "trim": "#eeede8"
+    },
+    "2647": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        631394.21,
+        5054851.98
+      ],
+      "wall": "#822e2b",
+      "roof": "#44474a",
+      "trim": "#f0efe8"
+    },
+    "2619": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        632175.75,
+        5055497.25
+      ],
+      "wall": "#3f464e",
+      "roof": "#45484c",
+      "trim": "#f0efe8",
+      "door": "#a6a6a1"
+    },
     "63": {
       "group": "paint-street",
       "road": "Paint Street",
