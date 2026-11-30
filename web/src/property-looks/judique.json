@@ -1832,7 +1832,12 @@
       "wall": "#e2e4df",
       "roof": "#52565c",
       "trim": "#f0f0ea",
-      "chimney": true
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps"
     },
     "866": {
       "group": "highway-19-mid",
@@ -1845,9 +1850,9 @@
       "roof": "#3e4b47",
       "trim": "#f0f0ea",
       "chimney": true,
-      "entrance": "front porch",
+      "entrance": "small steps",
       "front": {
-        "end": false,
+        "end": true,
         "side": 1
       }
     },
@@ -1865,7 +1870,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "entrance": "small steps"
     },
     "810": {
       "group": "highway-19-south",
@@ -1913,7 +1919,8 @@
       ],
       "wall": "#d6dce0",
       "roof": "#52575e",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "entrance": "small steps"
     },
     "267": {
       "group": "judique-side-roads",
@@ -1924,7 +1931,12 @@
       ],
       "wall": "#dde0de",
       "roof": "#44484e",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps"
     },
     "251": {
       "group": "judique-side-roads",
@@ -1945,10 +1957,10 @@
         617056.5,
         5081333.5
       ],
-      "kind": "house",
       "wall": "#8a96a0",
       "roof": "#44484d",
-      "trim": "#eef0ec"
+      "trim": "#eef0ec",
+      "door": "#ecece8"
     },
     "1035": {
       "group": "judique-side-roads",
@@ -1961,11 +1973,7 @@
       "roof": "#464a4f",
       "trim": "#f0f0ea",
       "door": "#b82e32",
-      "entrance": "small steps",
-      "front": {
-        "end": true,
-        "side": 1
-      }
+      "entrance": "small steps"
     }
   }
 }
