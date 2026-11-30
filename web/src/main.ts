@@ -231,7 +231,6 @@ if (!mailMode) prepareExplore();
 if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode)).preload?.(params, LOW);
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
-const radioSeason = readChristmasRadioSeason(params, weather.date, ERA.modern);
 const lightStudy = readLightStudy(params, !mailMode);
 // Vertical exaggeration of the land. 1 is true scale; Dan prefers a stretched look (9 Nov 2026).
 // It is a game setting: the address bar wins, then the saved choice, then the default of 1.5.
@@ -2512,6 +2511,7 @@ if (title) {
 }
 // The title card's rows and the body's padMode follow the device used last (gamepad.ts).
 gamepad.onDevice(device => { title?.setDevice(device === 'gamepad'); document.body.classList.toggle('padMode', device === 'gamepad'); });
+const radioSeason = readChristmasRadioSeason(params, weather.date, ERA.modern);
 if (!bare && params.get('radio') !== '0') {
   if (ERA.radio && ride.kind !== 'horse' && ride.kind !== 'drone') {
   const audioBase = `${import.meta.env.BASE_URL}audio`;
