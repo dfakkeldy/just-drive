@@ -5,10 +5,10 @@ const [run,first]=process.argv.slice(2),out=run+'/evidence/sugar-camp-browser',o
 // Kept by check-all on a pass too: the six pictures and the poses, for a person to judge.
 mkdirSync(out,{recursive:true});writeFileSync(out+'/poses.txt','');const note=(label,value)=>{const line=label+' '+JSON.stringify(value);console.log(line);appendFileSync(out+'/poses.txt',line+'\n');};
 for(const phone of [false,true]) {
- const p=await open(`${origin}/?radio=0`);
+ const p=await open(`${origin}/?radio=0&weather=clear`);
  try {
  if(phone) await p.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
- await p.send('Page.navigate',{url:`${origin}/sugar-camp-quarry?site=just&radio=0&view=seat${phone?'&touch=1&q=low':''}`});
+ await p.send('Page.navigate',{url:`${origin}/sugar-camp-quarry?site=just&radio=0&view=seat&weather=clear${phone?'&touch=1&q=low':''}`});
  for(let i=0;i<1200;i++){await sleep(250);if(await p.read(`document.documentElement.dataset.mmmReady==='true' && location.pathname==='/westbay' && new URLSearchParams(location.search).get('poster')==='sugar-camp-quarry'`))break;if(i===1199)throw Error('Alias boot timeout');}
  await sleep(8000);
  const start=await p.read(`(()=>{const f=mmm.fleet,v=mmm.vehicle;return {x:v.x,z:v.z,y:v.y,heading:v.heading,era:mmm.era.id,attached:mmm.towing.attached,members:f.members.map(m=>({id:m.id,state:m.state})),queued:f.visitQueued}})()`);
@@ -24,9 +24,9 @@ for(const phone of [false,true]) {
 }
 // The plain West Bay link keeps its own start: no poster key, and nowhere near the Marble Mountain pose.
 {
- const p=await open(`${origin}/?radio=0`);
+ const p=await open(`${origin}/?radio=0&weather=clear`);
  try {
- await p.send('Page.navigate',{url:`${origin}/westbay?site=just&radio=0`});
+ await p.send('Page.navigate',{url:`${origin}/westbay?site=just&radio=0&weather=clear`});
  for(let i=0;i<1200;i++){await sleep(250);if(await p.read(`document.documentElement.dataset.mmmReady==='true' && location.pathname==='/westbay'`))break;if(i===1199)throw Error('West Bay boot timeout');}
  await sleep(4000);
  const plain=await p.read(`(()=>{const v=mmm.vehicle,q=new URLSearchParams(location.search);return {x:v.x,z:v.z,heading:v.heading,path:location.pathname,poster:q.get('poster'),start:q.get('start')}})()`);

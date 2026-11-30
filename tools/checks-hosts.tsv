@@ -381,6 +381,9 @@ brook-village-browser	apple	no	Hardware WebGL on Mabou land: Brook Village store
 troy-westbay-delta	portable	yes	Python synthetic make/install/rollback/refusal fixture (runs in CI without data/); checks Canso Causeway land state before/after and zero-gap West Bay road continuity when data/baked exists
 causeway-streams-dedupe	portable	yes	Python pipeline dedupe unit tests and synthetic delta lifecycle (runs in CI without data/ or GDAL); checks Canso Causeway streams dedupe state and zero-duplicate stream/culvert invariants when data/baked exists
 blackstone-junction-browser	unproven	no	Mac M1 Pro / Edge passed the seam crossing and two boundary cases
+live-weather	portable	yes	Node check for live Atlantic clock, Open-Meteo mapping/cache/timeout/fallback, road conditions, bridge/shaded-hill black ice and #1495 camera merge; no land required
+live-weather-mutations	portable	yes	Node mutation suite (13 mutants) for live weather, clock defaults and road conditions; no land required
+live-weather-browser	unproven	no	Hardware WebGL on Mabou land: offline fallback, live snowstorm cache, shift plough/slush HUD banner, #1495 camera merge, fixed tool isolation and phone Settings round-trip
 christmas	portable	yes	Node check for Christmas season, car topper, display kit schema/budgets, depot decor, gallery and parcel rush; baked-land area audits skip cleanly on clean-clone CI
-christmas-mutations	portable	yes	Node mutation controls (12 mutants) for Christmas season, car topper, display kit validation/budgets and parcel rush; runs with or without data/baked
-christmas-browser	unproven	no	Hardware WebGL on Mabou land: off-season zero cost, red/green beacon, Santa hat, night house gallery, phone PHONE_CAP budget, loading-bay parcel rush and review pictures
+christmas-mutations	portable	yes	Node mutation controls (16 mutants) for Christmas season, car topper, display kit validation/budgets, Vite glob loader, Night lamp grounding and parcel rush; runs with or without data/baked
+christmas-browser	unproven	no	Hardware WebGL on Mabou and Port Hood land: off-season zero cost and zero fetches, red/green beacon alternation, Santa hat, code-car fallback, night house gallery, phone PHONE_CAP budgets, loading-bay parcel rush and live Settings switch

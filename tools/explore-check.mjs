@@ -117,7 +117,8 @@ async function page(query, width=1600, height=1000, init='') {
  await send('Page.enable');await send('Runtime.enable');await send('Network.enable');await send('Network.setCacheDisabled',{cacheDisabled:true});
  await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<1000});
  await send('Page.addScriptToEvaluateOnNewDocument',{source:`try { if(!sessionStorage.exploreCheck){localStorage.clear();sessionStorage.exploreCheck='1';} } catch {}\n${init}`});
- await send('Page.navigate',{url:`${base}/?${query}`});await settle();
+ const pinned=/(?:^|&)weather=/.test(query)?query:(query?`${query}&weather=clear`:'weather=clear');
+ await send('Page.navigate',{url:`${base}/?${pinned}`});await settle();
  if(process.env.EXPLORE_EXPECT_MUTATION){
   let seen=false;
   for(let i=0;i<4;i++){

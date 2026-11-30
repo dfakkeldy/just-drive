@@ -25,11 +25,14 @@ assert.equal(readSunPaths(new URLSearchParams(`${SUN_PATHS_KEY}=1`), () => { thr
 assert.equal(readSunPaths(new URLSearchParams(`${SUN_PATHS_KEY}=0`), () => '1'), false, 'URL 0 overrides saved 1');
 assert.equal(SUN_PATHS_STORAGE, 'mmm.sunPaths');
 
-// 2. Game date selection: light study active wins, else weather date (including default 2026-10-10).
+// 2. Game date selection: light study active wins, else weather date (fixed 2026-10-10 on tool visits, live Atlantic date on player visits).
 {
-  const defWeather = weatherSettings(new URLSearchParams());
-  const defStudy = readLightStudy(new URLSearchParams(), true, () => {});
-  assert.equal(gameSunPathDate(defStudy, defWeather), '2026-10-10', 'default game date is 2026-10-10');
+  const defWeather = weatherSettings(new URLSearchParams('test=1'));
+  const defStudy = readLightStudy(new URLSearchParams('test=1'), true, () => {});
+  assert.equal(gameSunPathDate(defStudy, defWeather), '2026-10-10', 'tool default game date is 2026-10-10');
+
+  const liveWeather = weatherSettings(new URLSearchParams(), { now: new Date('2026-12-15T20:30:00Z') });
+  assert.equal(gameSunPathDate(readLightStudy(new URLSearchParams(), true, () => {}), liveWeather), '2026-12-15', 'live player visit uses current Atlantic date');
 
   const pWeather = new URLSearchParams('playerDate=2026-07-15&playerTime=09:00');
   assert.equal(gameSunPathDate(readLightStudy(pWeather, true, () => {}), weatherSettings(pWeather)), '2026-07-15', 'weather playerDate counts');

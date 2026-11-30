@@ -359,7 +359,7 @@ export class Trees {
   count = 0;
 
   constructor(tiles: string[], private base: string, private terrain: Terrain, private detail = true, private excludes?: (east: number, north: number) => boolean) {
-    const winter = !!terrain.uniforms?.winterCover;
+    const winter = Number(terrain.uniforms?.winterCover?.value) > 0;
     const shape = winter ? winterTreeGeometry : treeGeometry;
     this.shapes = Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
     this.nearShapes = terrain.low || !detail ? [] : Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true));
