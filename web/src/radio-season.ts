@@ -57,6 +57,10 @@ function parseChoice(raw: string | null): ChristmasChoice | null {
   return null;
 }
 
+function defaultStorage(): StorageLike | null {
+  try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+}
+
 function safeRead(storage: StorageLike | null | undefined, key: string): string | null {
   if (!storage) return null;
   try { return storage.getItem(key); } catch { return null; }
@@ -69,19 +73,19 @@ export function readChristmasRadioSeason(
   modern = true,
   storage?: StorageLike | null,
 ): ChristmasRadioSeason {
-  const store = storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : storage;
+  const store = storage === undefined ? defaultStorage() : storage;
   const urlChoice = parseChoice(params.get('xmas')) ?? parseChoice(params.get('christmas'));
   const rawTour = params.get('tour')?.trim().toLowerCase() ?? '';
   const tourLights = rawTour === 'lights' || rawTour === 'christmas' || rawTour === 'xmas';
   const storedChoice = parseChoice(safeRead(store, CHRISTMAS_STORAGE_KEY));
-  const choice: ChristmasChoice = urlChoice ?? (tourLights ? 'on' : storedChoice) ?? 'auto';
-  const fromUrl = urlChoice !== null || tourLights;
-  const active = modern && (choice === 'on' || (choice === 'auto' && isChristmasDate(gameDate)));
+  const choice: ChristmasChoice = urlChoice ?? storedChoice ?? (tourLights ? 'on' : 'auto');
+  const fromUrl = urlChoice !== null;
+  const active = modern && (choice === 'on' || (choice === 'auto' && (isChristmasDate(gameDate) || tourLights)));
   return { active, choice, fromUrl };
 }
 
 export function saveChristmasRadioChoice(choice: ChristmasChoice, storage?: StorageLike | null): boolean {
-  const store = storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : storage;
+  const store = storage === undefined ? defaultStorage() : storage;
   if (!store?.setItem) return false;
   try { store.setItem(CHRISTMAS_STORAGE_KEY, choice); return true; } catch { return false; }
 }

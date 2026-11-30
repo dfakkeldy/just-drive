@@ -69,10 +69,29 @@ function checkOverridesAndEra(api) {
   assert.equal(api.readChristmasRadioSeason(new URLSearchParams(), '2026-10-10', true, makeStorage({ 'mmm.christmas': 'on' })).active, true);
   assert.equal(api.readChristmasRadioSeason(new URLSearchParams(), '2026-12-25', true, makeStorage({ 'mmm.christmas': 'off' })).active, false);
 
-  // Blocked storage must not throw
+  // Blocked storage (both method errors and getter SecurityError) must not throw
   const broken = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } };
   assert.equal(api.readChristmasRadioSeason(new URLSearchParams(), '2026-12-20', true, broken).active, true);
   assert.equal(api.saveChristmasRadioChoice('on', broken), false);
+  const savedLocal = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() { throw new Error('SecurityError'); },
+    });
+    let gotUrl, gotDate, savedOk;
+    assert.doesNotThrow(() => {
+      gotUrl = api.readChristmasRadioSeason(new URLSearchParams('christmas=1'), '2026-10-10', true);
+      gotDate = api.readChristmasRadioSeason(new URLSearchParams(), '2026-12-20', true);
+      savedOk = api.saveChristmasRadioChoice('on');
+    }, 'getter SecurityError must be caught');
+    assert.equal(gotUrl.active, true, 'getter SecurityError still allows ?christmas=1');
+    assert.equal(gotDate.active, true, 'getter SecurityError still follows date');
+    assert.equal(savedOk, false, 'save catches getter SecurityError');
+  } finally {
+    if (savedLocal) Object.defineProperty(globalThis, 'localStorage', savedLocal);
+    else delete globalThis.localStorage;
+  }
 
   // Save + address builder
   const store = makeStorage();
@@ -82,8 +101,10 @@ function checkOverridesAndEra(api) {
   assert.equal(api.christmasRadioAddress('https://mmm.fakkeldy.ca/?xmas=1&area=mabou', 'on', false).search, '?area=mabou&christmas=1');
   assert.equal(api.christmasRadioAddress('https://mmm.fakkeldy.ca/?xmas=1', 'off', false).search, '?christmas=0');
 
-  // ?tour=lights enables Christmas radio off-season unless ?christmas=0 overrides it
+  // ?tour=lights enables Christmas radio off-season for auto/unset, but stored 'off' and ?christmas=0 win
   assert.equal(api.readChristmasRadioSeason(new URLSearchParams('tour=lights'), '2026-10-10', true, null).active, true);
+  assert.equal(api.readChristmasRadioSeason(new URLSearchParams('tour=lights'), '2026-10-10', true, makeStorage({ 'mmm.christmas': 'auto' })).active, true);
+  assert.equal(api.readChristmasRadioSeason(new URLSearchParams('tour=lights'), '2026-10-10', true, makeStorage({ 'mmm.christmas': 'off' })).active, false);
   assert.equal(api.readChristmasRadioSeason(new URLSearchParams('tour=lights&christmas=0'), '2026-10-10', true, null).active, false);
 
   // 1884 era (modern = false) never plays Christmas radio
@@ -156,17 +177,28 @@ function checkCatalogueAndWiring(mainSource = read('web/src/main.ts'), listenSou
   assert.ok(listenSource.includes("from './radio-season'"), 'listen.ts imports radio-season');
   assert.ok(listenSource.includes('fetchStations(base, \'radio.json\', christmas)'), 'listen.ts passes christmas state to fetchStations');
 
-  // Catalogue checks
+  // Catalogue checks: require 105.3 POSTMARK NORTH (7 public tracks) and 3 seasonal tracks on each of 103.5, 107.3, 92.5, 88.3.
   checkMusicContent(null, CATALOGUE.stations, CATALOGUE.credits);
   checkMusicCreditLength(MUSIC_CREDIT_TEXT, CATALOGUE.stations);
   const christmasStation = CATALOGUE.stations.find((s) => s.dial === '105.3');
-  if (christmasStation) {
-    assert.equal(christmasStation.season, 'christmas', '105.3 is marked season: christmas');
-    assert.equal(christmasStation.name, 'POSTMARK NORTH', '105.3 name is POSTMARK NORTH');
-    assert.ok(christmasStation.tracks.length >= 7, '105.3 has at least 7 songs');
-    assert.ok(christmasStation.tracks.every((t) => t.public === true), 'every 105.3 track is public');
-    const dials = CATALOGUE.stations.map((s) => s.dial);
-    assert.equal(dials.indexOf('105.3'), dials.indexOf('103.5') + 1, '105.3 sits immediately after 103.5 on the dial');
+  assert.ok(christmasStation, 'catalogue must include 105.3 POSTMARK NORTH');
+  assert.equal(christmasStation.season, 'christmas', '105.3 is marked season: christmas');
+  assert.equal(christmasStation.name, 'POSTMARK NORTH', '105.3 name is POSTMARK NORTH');
+  assert.equal(christmasStation.tracks.length, 7, '105.3 has 7 songs');
+  assert.ok(christmasStation.tracks.every((t) => t.public === true), 'every 105.3 track is public');
+  const dials = CATALOGUE.stations.map((s) => s.dial);
+  assert.equal(dials.indexOf('105.3'), dials.indexOf('103.5') + 1, '105.3 sits immediately after 103.5 on the dial');
+  for (const dial of ['103.5', '107.3', '92.5', '88.3']) {
+    const station = CATALOGUE.stations.find((s) => s.dial === dial);
+    assert.ok(station, `station ${dial} exists`);
+    const seasonal = station.tracks.filter((t) => t.season === 'christmas');
+    assert.equal(seasonal.length, 3, `${dial} has 3 December Christmas tracks`);
+    assert.ok(seasonal.every((t) => t.public === true), `every seasonal track on ${dial} is public`);
+  }
+  for (const dial of ['90.3', '94.9', '96.1', '96.7', '99.1']) {
+    const station = CATALOGUE.stations.find((s) => s.dial === dial);
+    assert.ok(station, `station ${dial} exists`);
+    assert.equal(station.tracks.filter((t) => t.season === 'christmas').length, 0, `${dial} has no seasonal tracks`);
   }
 }
 
@@ -214,10 +246,12 @@ if (process.argv.includes('--mutations')) {
     ['C2 excludes Jan 6', 'if (month === 1) return day >= 1 && day <= 6;', 'if (month === 1) return day >= 1 && day < 6;', checkDateBoundaries],
     ['C3 includes Jan 7', 'if (month === 1) return day >= 1 && day <= 6;', 'if (month === 1) return day >= 1 && day <= 7;', checkDateBoundaries],
     ['C4 allows Dec 32', 'if (month === 12) return day >= 1 && day <= 31;', 'if (month === 12) return day >= 1;', checkDateBoundaries],
-    ['C5 allows 1884 era', 'const active = modern && (choice === \'on\' || (choice === \'auto\' && isChristmasDate(gameDate)));', 'const active = choice === \'on\' || (choice === \'auto\' && isChristmasDate(gameDate));', checkOverridesAndEra],
+    ['C5 allows 1884 era', 'const active = modern && (choice === \'on\' || (choice === \'auto\' && (isChristmasDate(gameDate) || tourLights)));', 'const active = choice === \'on\' || (choice === \'auto\' && (isChristmasDate(gameDate) || tourLights));', checkOverridesAndEra],
     ['C6 ignores ?christmas=0', 'if (v === \'0\' || v === \'off\' || v === \'false\') return \'off\';', 'if (false) return \'off\';', checkOverridesAndEra],
     ['C7 ignores ?xmas=1', 'const urlChoice = parseChoice(params.get(\'xmas\')) ?? parseChoice(params.get(\'christmas\'));', 'const urlChoice = parseChoice(params.get(\'christmas\'));', checkOverridesAndEra],
-    ['C8 stored choice beats URL', 'const choice: ChristmasChoice = urlChoice ?? (tourLights ? \'on\' : storedChoice) ?? \'auto\';', 'const choice: ChristmasChoice = storedChoice ?? urlChoice ?? \'auto\';', checkOverridesAndEra],
+    ['C8 stored choice beats URL', 'const choice: ChristmasChoice = urlChoice ?? storedChoice ?? (tourLights ? \'on\' : \'auto\');', 'const choice: ChristmasChoice = storedChoice ?? urlChoice ?? (tourLights ? \'on\' : \'auto\');', checkOverridesAndEra],
+    ['C9 tour=lights beats stored off', 'const choice: ChristmasChoice = urlChoice ?? storedChoice ?? (tourLights ? \'on\' : \'auto\');', 'const choice: ChristmasChoice = urlChoice ?? (tourLights ? \'on\' : storedChoice) ?? \'auto\';', checkOverridesAndEra],
+    ['C10 unguarded localStorage getter', 'try { return typeof localStorage !== \'undefined\' ? localStorage : null; } catch { return null; }', 'return typeof localStorage !== \'undefined\' ? localStorage : null;', checkOverridesAndEra],
   ];
   for (const [name, from, to, test] of seasonMutants) {
     assert.equal(seasonSource.split(from).length, 2, `${name}: anchor`);
