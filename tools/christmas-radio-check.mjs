@@ -93,13 +93,18 @@ function checkOverridesAndEra(api) {
     else delete globalThis.localStorage;
   }
 
-  // Save + address builder
+  // Save + address builder (including read-only storage rejecting writes when switching back to Automatic)
   const store = makeStorage();
   assert.equal(api.saveChristmasRadioChoice('on', store), true);
   assert.equal(store.map.get('mmm.christmas'), 'on');
   assert.equal(api.christmasRadioAddress('https://mmm.fakkeldy.ca/?christmas=1&area=mabou', 'off', true).search, '?area=mabou');
   assert.equal(api.christmasRadioAddress('https://mmm.fakkeldy.ca/?xmas=1&area=mabou', 'on', false).search, '?area=mabou&christmas=1');
   assert.equal(api.christmasRadioAddress('https://mmm.fakkeldy.ca/?xmas=1', 'off', false).search, '?christmas=0');
+  const readOnlyOn = { getItem(k) { return k === 'mmm.christmas' ? 'on' : null; }, setItem() { throw new Error('QuotaExceededError'); } };
+  assert.equal(api.saveChristmasRadioChoice('auto', readOnlyOn), false);
+  const autoReload = api.christmasRadioAddress('https://mmm.fakkeldy.ca/?christmas=1', 'auto', false);
+  assert.equal(autoReload.search, '?christmas=auto', 'failed save of Automatic sets ?christmas=auto');
+  assert.equal(api.readChristmasRadioSeason(autoReload.searchParams, '2026-10-10', true, readOnlyOn).active, false, 'reloaded ?christmas=auto overrides read-only stored on');
 
   // ?tour=lights enables Christmas radio off-season for auto/unset, but stored 'off' and ?christmas=0 win
   assert.equal(api.readChristmasRadioSeason(new URLSearchParams('tour=lights'), '2026-10-10', true, null).active, true);
@@ -252,6 +257,7 @@ if (process.argv.includes('--mutations')) {
     ['C8 stored choice beats URL', 'const choice: ChristmasChoice = urlChoice ?? storedChoice ?? (tourLights ? \'on\' : \'auto\');', 'const choice: ChristmasChoice = storedChoice ?? urlChoice ?? (tourLights ? \'on\' : \'auto\');', checkOverridesAndEra],
     ['C9 tour=lights beats stored off', 'const choice: ChristmasChoice = urlChoice ?? storedChoice ?? (tourLights ? \'on\' : \'auto\');', 'const choice: ChristmasChoice = urlChoice ?? (tourLights ? \'on\' : storedChoice) ?? \'auto\';', checkOverridesAndEra],
     ['C10 unguarded localStorage getter', 'try { return typeof localStorage !== \'undefined\' ? localStorage : null; } catch { return null; }', 'return typeof localStorage !== \'undefined\' ? localStorage : null;', checkOverridesAndEra],
+    ['C11 failed save of auto omits URL override', "url.searchParams.set('christmas', choice === 'on' ? '1' : choice === 'off' ? '0' : 'auto');", "if (choice === 'on') url.searchParams.set('christmas', '1'); else if (choice === 'off') url.searchParams.set('christmas', '0');", checkOverridesAndEra],
   ];
   for (const [name, from, to, test] of seasonMutants) {
     assert.equal(seasonSource.split(from).length, 2, `${name}: anchor`);

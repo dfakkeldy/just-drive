@@ -96,8 +96,7 @@ export function christmasRadioAddress(href: string, choice: ChristmasChoice, sto
   url.searchParams.delete('xmas');
   url.searchParams.delete('christmas');
   if (!stored) {
-    if (choice === 'on') url.searchParams.set('christmas', '1');
-    else if (choice === 'off') url.searchParams.set('christmas', '0');
+    url.searchParams.set('christmas', choice === 'on' ? '1' : choice === 'off' ? '0' : 'auto');
   }
   return url;
 }
