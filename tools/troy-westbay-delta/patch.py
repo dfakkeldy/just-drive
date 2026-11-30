@@ -145,9 +145,103 @@ def _atomic_write(target: Path, data: bytes):
 
 
 _HEX64 = re.compile(r'^[0-9a-f]{64}$')
-
-
+_HEIGHT_TILE = re.compile(r'^\d+/-?\d+_-?\d+\.png$')
+_FOUNDATION_MANIFEST_KEYS = frozenset({'buildings', 'height', 'levels'})
 _RESERVED_PACK_FILES = frozenset({'manifest.json', 'manifest-patch.json'})
+_BUILDING_AUDIT = None
+
+
+def _is_height_tile(rel: str, pack: str) -> bool:
+    prefix = f'{pack}/'
+    return rel.startswith(prefix) and bool(_HEIGHT_TILE.fullmatch(rel[len(prefix):]))
+
+
+def receipt_affects_foundations(receipt: dict) -> bool:
+    """Return True when a delta touches buildings, foundations, or terrain mesh tiles/keys."""
+    pack = receipt['pack']
+    bm, am = receipt['beforeManifest'], receipt['afterManifest']
+    if any(bm.get(k) != am.get(k) for k in _FOUNDATION_MANIFEST_KEYS):
+        return True
+    b_rel = f'{pack}/buildings.json'
+    f_rel = f'{pack}/building-foundations.json'
+    for entry in receipt['files']:
+        rel = entry['file']
+        if rel in (b_rel, f_rel) or _is_height_tile(rel, pack):
+            return True
+    return False
+
+
+def _load_building_audit():
+    global _BUILDING_AUDIT
+    if _BUILDING_AUDIT is None:
+        spec = importlib.util.spec_from_file_location('building_terrain_audit', ROOT / 'tools/building-terrain-audit.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _BUILDING_AUDIT = mod
+    return _BUILDING_AUDIT
+
+
+def verify_pack_foundations(pack_dir: Path, *, area: str | None = None,
+                            overlay: dict[str, bytes] | None = None,
+                            removed: set[str] | None = None):
+    """Require pack_dir/building-foundations.json to match buildings.json and the terrain mesh."""
+    ov = overlay or {}
+    rm = removed or set()
+
+    def has_file(rel: str) -> bool:
+        if rel in ov:
+            return True
+        if rel in rm:
+            return False
+        return (pack_dir / rel).is_file()
+
+    def read_bytes(rel: str) -> bytes:
+        if rel in ov:
+            return ov[rel]
+        if rel in rm:
+            raise FileNotFoundError(rel)
+        return (pack_dir / rel).read_bytes()
+
+    if not has_file('buildings.json'):
+        return
+    _load_building_audit().audit_pack(
+        pack_dir,
+        area=area or AREA_ID,
+        verify=True,
+        read_bytes=read_bytes,
+        has_file=has_file,
+    )
+
+
+def verify_after_foundations(baked: Path, delta: Path, receipt: dict, *,
+                             delta_bytes: dict[str, bytes] | None = None):
+    """Verify after-state foundations against the after-state mesh without modifying baked."""
+    if not receipt_affects_foundations(receipt):
+        return
+    if delta_bytes is None:
+        delta_bytes = verify_delta(delta, receipt)
+    pack = receipt['pack']
+    pack_dir = baked / pack
+    manifest_path = pack_dir / 'manifest.json'
+    if not manifest_path.is_file():
+        raise ValueError(f'Missing live manifest: {manifest_path}')
+    live_m = json.loads(manifest_path.read_bytes())
+    for k in receipt['manifestKeys']:
+        if k in receipt['afterManifest']:
+            live_m[k] = receipt['afterManifest'][k]
+        else:
+            live_m.pop(k, None)
+    prefix = f'{pack}/'
+    overlay = {'manifest.json': compact_json(live_m)}
+    removed = set()
+    for entry in receipt['files']:
+        rel = entry['file']
+        sub = rel[len(prefix):]
+        if entry['sha256'] is not None:
+            overlay[sub] = delta_bytes[rel]
+        else:
+            removed.add(sub)
+    verify_pack_foundations(pack_dir, area=receipt['area'], overlay=overlay, removed=removed)
 
 
 def _validate_rel_path(rel: str, pack: str):
@@ -228,6 +322,13 @@ def validate_receipt(receipt: dict):
             else:
                 replaced += 1
 
+    by_file = {e['file']: e for e in files}
+    b_entry = by_file.get(f'{pack}/buildings.json')
+    if b_entry is not None and b_entry['sha256'] is not None:
+        f_entry = by_file.get(f'{pack}/building-foundations.json')
+        if f_entry is None or f_entry['sha256'] is None:
+            raise ValueError(f'Receipt changes {pack}/buildings.json without {pack}/building-foundations.json')
+
     counts = receipt.get('counts')
     expected_counts = dict(
         replaced=replaced,
@@ -301,6 +402,20 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     before_manifest = {k: bm[k] for k in owned_manifest_keys if k in bm}
     after_manifest = {k: am[k] for k in owned_manifest_keys if k in am}
 
+    if 'buildings.json' in after_files:
+        mesh_or_buildings_changed = any(
+            before_manifest.get(k) != after_manifest.get(k) for k in _FOUNDATION_MANIFEST_KEYS
+        )
+        if not mesh_or_buildings_changed:
+            for rel in (before_files.keys() | after_files.keys()) - {'manifest.json'}:
+                if rel in ('buildings.json', 'building-foundations.json') or _HEIGHT_TILE.fullmatch(rel):
+                    b_p, a_p = before_files.get(rel), after_files.get(rel)
+                    if (b_p is None) != (a_p is None) or (b_p is not None and b_p.read_bytes() != a_p.read_bytes()):
+                        mesh_or_buildings_changed = True
+                        break
+        if mesh_or_buildings_changed:
+            verify_pack_foundations(after_pack, area=AREA_ID)
+
     output.mkdir(parents=True)
     entries = []
     replaced_count = 0
@@ -366,6 +481,7 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
         report = {'version': 1, 'issue': issue, **{k: v for k, v in report.items() if k != 'version'}}
     if paved_work is not None:
         report['pavedArea'] = _record_paved_area(paved_work.resolve(), after_baked)
+    validate_receipt(report)
 
     (output / 'hashes.json').write_bytes(pretty_json(report))
 
@@ -624,6 +740,8 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
         if entry['before'] is not None and live_states[rel] == 'after' and not backup_present[rel]:
             raise ValueError(f'Missing backup for already-installed file {rel}: {backup_root / rel}')
 
+    verify_after_foundations(baked, delta, receipt, delta_bytes=delta_bytes)
+
     if m_state == 'after' and all(v == 'after' for v in live_states.values()):
         print(f'already installed ({len(receipt["files"])} files match after receipt) in {baked}')
         return 'already-installed'
@@ -784,6 +902,13 @@ def main():
             print(f'land state: {state}')
             if state == 'mixed':
                 raise SystemExit(f'FAIL mixed/unknown land: {details}')
+            if receipt_affects_foundations(receipt):
+                if state == 'before':
+                    verify_after_foundations(args.baked, args.delta, receipt)
+                    print('PASS after-state foundations match after mesh')
+                else:
+                    verify_pack_foundations(args.baked / receipt['pack'], area=receipt['area'])
+                    print('PASS installed foundations match current mesh')
     elif args.cmd == 'install':
         install(args.delta, args.baked)
     elif args.cmd == 'rollback':

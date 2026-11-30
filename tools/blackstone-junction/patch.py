@@ -19,6 +19,9 @@ _base.AREA_ID = "mabou"
 validate_receipt = _base.validate_receipt
 verify_delta = _base.verify_delta
 land_state = _base.land_state
+receipt_affects_foundations = _base.receipt_affects_foundations
+verify_pack_foundations = _base.verify_pack_foundations
+verify_after_foundations = _base.verify_after_foundations
 
 
 def make(before_baked: Path, after_baked: Path, output: Path, *,
@@ -79,6 +82,13 @@ def main():
             print(f'land state: {state}')
             if state == 'mixed':
                 raise SystemExit(f'FAIL mixed/unknown land: {details}')
+            if receipt_affects_foundations(receipt):
+                if state == 'before':
+                    verify_after_foundations(args.baked, args.delta, receipt)
+                    print('PASS after-state foundations match after mesh')
+                else:
+                    verify_pack_foundations(args.baked / receipt['pack'], area=receipt['area'])
+                    print('PASS installed foundations match current mesh')
     elif args.cmd == 'install':
         install(args.delta, args.baked)
     elif args.cmd == 'rollback':

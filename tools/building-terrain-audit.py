@@ -7,8 +7,9 @@ Run with Pillow installed and pass the baked land directory.
 import argparse
 import base64
 import hashlib
-from collections import Counter, defaultdict
+from collections import defaultdict
 from functools import lru_cache
+import io
 import json
 import math
 from pathlib import Path
@@ -17,8 +18,9 @@ import struct
 from PIL import Image
 
 
-def terrain_sampler(root):
-    manifest = json.loads((root / 'manifest.json').read_text())
+def terrain_sampler(root, read_bytes=None):
+    read = read_bytes or (lambda rel: (root / rel).read_bytes())
+    manifest = json.loads(read('manifest.json'))
     levels = sorted(((int(level), set(keys)) for level, keys in manifest['levels'].items()),
                     reverse=True)
     west, north = manifest['origin']
@@ -26,7 +28,7 @@ def terrain_sampler(root):
 
     @lru_cache(maxsize=64)
     def tile(level, key):
-        with Image.open(root / str(level) / f'{key}.png') as image:
+        with Image.open(io.BytesIO(read(f'{level}/{key}.png'))) as image:
             return image.convert('RGB').tobytes()
 
     def sample(x, y):
@@ -80,73 +82,87 @@ def mesh_extents(points, sample, lattice):
     return min(heights), max(heights)
 
 
+def audit_pack(root, *, area=None, output_dest=None, verify=False, read_bytes=None, has_file=None):
+    read = read_bytes or (lambda rel: (root / rel).read_bytes())
+    exists = has_file or (lambda rel: (root / rel).is_file())
+    if not exists('buildings.json'):
+        return [], 0
+    area = area or ('mabou' if root.name == 'terrain' else root.name)
+    sample, lattice = terrain_sampler(root, read_bytes=read)
+    companion = root / 'building-foundations.json'
+    installed = json.loads(read('building-foundations.json')) if exists('building-foundations.json') else {}
+    if not isinstance(installed, dict):
+        installed = {}
+    corrections = {}
+    source_bytes = read('buildings.json')
+    source_hash = hashlib.sha256(source_bytes).hexdigest()
+    buildings = json.loads(source_bytes)['buildings']
+    installed_floors = {}
+    if installed.get('source') == source_hash:
+        building_id = 0
+        for delta, raise_cm, depth_cm in struct.iter_unpack('<IHH', base64.b64decode(installed['rows'], validate=True)):
+            building_id += delta
+            installed_floors[building_id] = raise_cm
+    # Wings of a single ordinary building must retain one shared floor.
+    # Blocks and tanks represent separately measured structures.
+    def group(building):
+        return building['id'] if building.get('shape') else building.get('buildingId', building['id'])
+
+    corners = {b['id']: [sample(x, y) for x, y in b['footprint']] for b in buildings}
+    raised = set()
+    highs = defaultdict(lambda: -math.inf)
+    lows = defaultdict(lambda: math.inf)
+    for building in buildings:
+        low, high = mesh_extents(building['footprint'], sample, lattice)
+        key = group(building)
+        lows[key] = min(lows[key], low)
+        highs[key] = max(highs[key], high, building['ground'])
+        if high > building['ground'] + 0.15:
+            raised.add(key)
+    failures = []
+    for building in buildings:
+        heights = corners[building['id']]
+        key = group(building)
+        if key in raised:
+            floor_cm = math.ceil(highs[key] * 100)
+            low_cm = math.floor(lows[key] * 100)
+            corrections[building['id']] = (floor_cm - round(building['ground'] * 100), floor_cm - low_cm)
+        raise_cm = corrections.get(building['id'], (0, 0))[0] if output_dest else installed_floors.get(building['id'], 0)
+        floor = building['ground'] + raise_cm / 100
+        excess = max(heights) - floor
+        if excess > 0.5:
+            failures.append(dict(area=area, id=building['id'], ground=building['ground'],
+                                 heights=heights, excess=excess))
+    rows = bytearray()
+    prev_id = 0
+    for building_id, (raise_cm, depth_cm) in sorted(corrections.items()):
+        rows.extend(struct.pack('<IHH', building_id - prev_id, raise_cm, depth_cm))
+        prev_id = building_id
+    companion_data = dict(source=source_hash, rows=base64.b64encode(rows).decode('ascii'))
+    if verify and installed != companion_data:
+        raise ValueError(f'{area}: foundation data is missing or differs from the current mesh')
+    if verify and failures:
+        raise ValueError(f'{area}: {len(failures)} building(s) exceed foundation threshold')
+    if output_dest:
+        if output_dest.resolve() == companion.resolve():
+            raise ValueError('Output must be separate from the installed land')
+        output_dest.parent.mkdir(parents=True, exist_ok=True)
+        temporary = output_dest.with_suffix('.tmp')
+        temporary.write_text(json.dumps(companion_data, separators=(',', ':')) + '\n')
+        temporary.replace(output_dest)
+    return failures, len(buildings)
+
+
 def audit(baked, output=None, verify=False):
     failures = []
-    counts = Counter()
     for root in [baked / 'terrain', *sorted((baked / 'areas').iterdir())]:
         if not (root / 'buildings.json').is_file():
             continue
         area = 'mabou' if root.name == 'terrain' else root.name
-        sample, lattice = terrain_sampler(root)
-        companion = root / 'building-foundations.json'
-        installed = json.loads(companion.read_text()) if companion.is_file() else {}
-        corrections = {}
-        source_bytes = (root / 'buildings.json').read_bytes()
-        source_hash = hashlib.sha256(source_bytes).hexdigest()
-        buildings = json.loads(source_bytes)['buildings']
-        installed_floors = {}
-        if installed.get('source') == source_hash:
-            building_id = 0
-            for delta, raise_cm, depth_cm in struct.iter_unpack('<IHH', base64.b64decode(installed['rows'], validate=True)):
-                building_id += delta
-                installed_floors[building_id] = raise_cm
-        # Wings of a single ordinary building must retain one shared floor.
-        # Blocks and tanks represent separately measured structures.
-        def group(building):
-            return building['id'] if building.get('shape') else building.get('buildingId', building['id'])
-
-        corners = {b['id']: [sample(x, y) for x, y in b['footprint']] for b in buildings}
-        raised = set()
-        highs = defaultdict(lambda: -math.inf)
-        lows = defaultdict(lambda: math.inf)
-        for building in buildings:
-            low, high = mesh_extents(building['footprint'], sample, lattice)
-            key = group(building)
-            lows[key] = min(lows[key], low)
-            highs[key] = max(highs[key], high, building['ground'])
-            if high > building['ground'] + 0.15:
-                raised.add(key)
-        for building in buildings:
-            heights = corners[building['id']]
-            key = group(building)
-            if key in raised:
-                floor_cm = math.ceil(highs[key] * 100)
-                low_cm = math.floor(lows[key] * 100)
-                corrections[building['id']] = (floor_cm - round(building['ground'] * 100), floor_cm - low_cm)
-            raise_cm = corrections.get(building['id'], (0, 0))[0] if output else installed_floors.get(building['id'], 0)
-            floor = building['ground'] + raise_cm / 100
-            excess = max(heights) - floor
-            if excess > 0.5:
-                failures.append(dict(area=area, id=building['id'], ground=building['ground'],
-                                     heights=heights, excess=excess))
-                counts[area] += 1
-        rows = bytearray()
-        prev_id = 0
-        for building_id, (raise_cm, depth_cm) in sorted(corrections.items()):
-            rows.extend(struct.pack('<IHH', building_id - prev_id, raise_cm, depth_cm))
-            prev_id = building_id
-        companion_data = dict(source=source_hash, rows=base64.b64encode(rows).decode('ascii'))
-        if verify and installed != companion_data:
-            raise ValueError(f'{area}: foundation data is missing or differs from the current mesh')
-        if output:
-            dest = output / root.relative_to(baked) / companion.name
-            if dest.resolve() == companion.resolve():
-                raise ValueError('Output must be separate from the installed land')
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            temporary = dest.with_suffix('.tmp')
-            temporary.write_text(json.dumps(companion_data, separators=(',', ':')) + '\n')
-            temporary.replace(dest)
-        print(f'{area}: {counts[area]} of {len(buildings)}', flush=True)
+        output_dest = (output / root.relative_to(baked) / 'building-foundations.json') if output else None
+        pack_failures, count = audit_pack(root, area=area, output_dest=output_dest, verify=verify)
+        failures.extend(pack_failures)
+        print(f'{area}: {len(pack_failures)} of {count}', flush=True)
     return sorted(failures, key=lambda row: -row['excess'])
 
 
