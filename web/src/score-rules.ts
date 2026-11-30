@@ -1,6 +1,7 @@
 /** Pure rules for Get Fired: score-stream events in, points, combo and the discipline ladder out. No DOM, no three.js. */
 import type { ScoreEvent } from './score-events';
 import { looseSurface } from './drift-rules';
+import { SANTA_OFFENCE_KIND, SANTA_OFFENCE_LABEL, SANTA_POINTS } from './santa-rules';
 
 /** Base points. A kind with no row scores nothing; later tasks add rows (drift, airtime, nearMiss, broken props). */
 export const POINTS: Readonly<Record<string, number>> = Object.freeze({
@@ -20,6 +21,8 @@ export const POINTS: Readonly<Record<string, number>> = Object.freeze({
   // strike beside the prop's own kind: two kinds at once, a combo.
   'prop:fence': 30, 'prop:clothesline': 60, 'prop:ornament': 50, 'prop:woodpile': 50, 'prop:bale': 60, 'prop:bin': 25,
   'prop:baleStrike': 150,
+  // Running generic Santa off the road in Get Fired during the Christmas season (santa-rules.ts).
+  [SANTA_OFFENCE_KIND]: SANTA_POINTS,
 });
 /** A drift's points: its base row times its length, mean angle and speed against these marks (each clamped), more on a firm
  * surface (it needs the handbrake and more speed), at most `most` times the base, then the clean bonus when it ended on its
@@ -80,6 +83,7 @@ const LABELS: Readonly<Record<string, string>> = Object.freeze({
   drift: 'Sideways down the road', lostBoss: 'Lost the Boss',
   'prop:fence': 'Broke a fence section', 'prop:clothesline': 'Took down a clothesline', 'prop:ornament': 'Flattened a lawn ornament',
   'prop:woodpile': 'Scattered a woodpile', 'prop:bale': 'Sent a hay bale rolling', 'prop:bin': 'Knocked over a bin', 'prop:baleStrike': 'Bale strike',
+  [SANTA_OFFENCE_KIND]: SANTA_OFFENCE_LABEL,
 });
 export const offenceLabel = (kind: string): string => LABELS[kind] ?? kind;
 

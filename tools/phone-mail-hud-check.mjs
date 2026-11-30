@@ -46,6 +46,12 @@ for(const saved of [null,'0','1','invalid']) for(const phone of [false,true]) fo
   if(!phone) { assert.ok(!document.body.classList.contains('mailPhone')); assert.equal(document.getElementById('phoneLine'),null); continue; }
   assert.match(document.getElementById('phoneLine').textContent,/36 km\/h · D1 2\/80/);
   assert.match(document.getElementById('phoneLine').textContent,/10:00 → 18:00 · Hill Road/);
+  // Extended storm-carried shift closing at 20:30 shows 19:00 → 20:30 instead of capping at 18:00.
+  shift.endTime=20.5*3600; shift.duration=10.5*3600; shift.elapsed=9*3600;
+  ui.update(shift,v,true);
+  assert.match(document.getElementById('phoneLine').textContent,/19:00 → 20:30 · Hill Road/);
+  delete shift.endTime; delete shift.duration; shift.elapsed=0;
+  ui.update(shift,v,true);
   shift.endsAtSix=false;ui.update(shift,v,true);assert.ok(!document.getElementById('phoneLine').textContent.includes('→'));shift.endsAtSix=true;
   for(const limit of [90/3.6,0,100/3.6,0]) {
     v.activeTouchSpeedLimit=limit; ui.update(shift,v,true);
@@ -71,7 +77,7 @@ const roads={roads:[],nearest:()=>null,deckHeight:()=>null}, v=new Vehicle(rig,t
 v.strongHelp=true; v.place(0,0,0);
 let updates=0; const update=v.update; v.update=function(...args){updates++;return update.apply(this,args);};
 const ctx={started:true,mode:'drive',shift:{ended:false,elapsed:0,career:{day:1},done:0,stops:80,run:{short:'HILL LOOP'}},endings:{busy:false},interiors:{busy:false},document,
-  touch:{steer:0,throttle:1},keys:new Set(['KeyW']),roadScene:{setPaused(){}},title:{open(){}},terrain,vehicle:v,ride:{input:input=>input},resolveYardSolids:()=>{},fleet:null,towing:null,aiDriver:null,aiDriverOn:()=>false,boss:null,multiplayer:null,syncRoadScenePause:()=>{},pause:{blocked:false,resume(){}},syncPauseUI:()=>{},phoneMailHud:ui,
+  touch:{steer:0,throttle:1},keys:new Set(['KeyW']),roadScene:{setPaused(){}},title:{open(){}},terrain,vehicle:v,ride:{input:input=>input},resolveYardSolids:()=>{},fleet:null,towing:null,aiDriver:null,aiDriverOn:()=>false,boss:null,santa:null,multiplayer:null,syncRoadScenePause:()=>{},pause:{blocked:false,resume(){}},syncPauseUI:()=>{},phoneMailHud:ui,
   hudState:{mode:'drive',mailMode:true,touchDevice:true,fps:60,speed:90/3.6,roadName:'Paved street',surfaceName:'asphalt',airborne:false,jumpLine:'',atEdge:false,showRuts:false}};
 const body=(pattern,label)=>{const match=main.match(pattern);assert.ok(match,'production '+label+' found');return match[1];};
 const live=body(/function live\(\): boolean \{ ([^\n]+) \}/,'live predicate');
@@ -103,7 +109,8 @@ verify(awaitedPhone);
 console.log('PASS 16 storage/phone combinations, helper persistence, blocked storage, cue, 20 s hint, camera/gear dismissal and restart; desktop adapter placement intact; shared grid geometry belongs to browser rows');
 
 if(process.argv.includes('--mutations')) for(const [name,from,to] of [
-  ['end time missing',"${shift.endsAtSix ? ` → ${clock(END_TIME - START_TIME)}` : ''}",''],
+  ['end time missing',"${shift.endsAtSix ? ` → ${clock(duration, endTime)}` : ''}",''],
+  ['extended end time ignored','const endTime = shift.endTime ?? END_TIME;','const endTime = END_TIME;'],
   ['phone marker missing','driving ? v.activeTouchSpeedLimit : 0','0'],
   ['phone marker always shown','driving ? v.activeTouchSpeedLimit : 0','90/3.6'],
   ['phone marker outside driving','driving ? v.activeTouchSpeedLimit : 0','v.activeTouchSpeedLimit'],

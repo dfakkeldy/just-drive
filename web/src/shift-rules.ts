@@ -5,7 +5,13 @@ export const END_TIME = 18 * 3600;
 /** What the carrier is paid for a worked day, and for the use of their own car on it (the owner's figures). */
 export const DAILY_PAY = 210;
 export const VEHICLE_ALLOWANCE = 135;
-export interface Career { day: number; pay: number; warnings: number; double: boolean; suspended: boolean; carryover: number[]; mailCount?: number }
+export interface Career {
+  day: number; pay: number; warnings: number; double: boolean; suspended: boolean; carryover: number[]; mailCount?: number;
+  /** True when the carrier stayed home for a storm yesterday and today carries two days of mail. */
+  stormCarried?: boolean;
+  /** The day number whose mail was carried forward by staying home. */
+  stormFromDay?: number;
+}
 export const freshCareer = (): Career => ({ day: 1, pay: 0, warnings: 0, double: false, suspended: false, carryover: [] });
 /** Mabou rural mailbox removed when Little Mabou Hall became a community site (grok-bots#1347: 469+6 -> 468+7). */
 export const MABOU_REMOVED_RURAL_1347 = 217;
@@ -66,8 +72,8 @@ export function missedCustomers(day: number, remaining: readonly number[]): numb
   const missed = remaining.flatMap((n, i) => n > 0 ? [i] : []);
   return missed.sort((a, b) => draw(day, a, 31) - draw(day, b, 31)).slice(0, Math.min(3, Math.floor(missed.length / 4)));
 }
-export function clock(seconds: number): string {
-  const minute = Math.floor(Math.min(END_TIME, START_TIME + seconds) / 60);
+export function clock(seconds: number, endTime = END_TIME): string {
+  const minute = Math.floor(Math.min(endTime, START_TIME + seconds) / 60);
   return `${Math.floor(minute / 60).toString().padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}`;
 }
 /** Property damage (a broken yard or field prop) is avoidable: one property is a warning, two in a day a suspension. */
@@ -93,7 +99,9 @@ export function readCareer(): Career {
     if (c && Number.isSafeInteger(c.day) && c.day > 0 && Number.isFinite(c.pay) && c.pay >= 0 &&
       Number.isSafeInteger(c.warnings) && c.warnings >= 0 && typeof c.double === 'boolean' && typeof c.suspended === 'boolean' &&
       (c.carryover === undefined || Array.isArray(c.carryover) && c.carryover.every((n) => Number.isSafeInteger(n) && n >= 0)) &&
-      (c.mailCount === undefined || Number.isSafeInteger(c.mailCount) && c.mailCount >= 0))
+      (c.mailCount === undefined || Number.isSafeInteger(c.mailCount) && c.mailCount >= 0) &&
+      (c.stormCarried === undefined || typeof c.stormCarried === 'boolean') &&
+      (c.stormFromDay === undefined || Number.isSafeInteger(c.stormFromDay) && c.stormFromDay > 0))
       return { ...c, carryover: c.carryover ?? [] };
   } catch { /* A sandbox may refuse storage. */ }
   return freshCareer();

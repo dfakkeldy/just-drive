@@ -40,7 +40,9 @@ export class PhoneMailHud {
     this.elapsed += Math.max(0, shift.elapsed - this.lastElapsed) / CLOCK_FACTOR;
     this.lastElapsed = shift.elapsed;
     document.body.classList.toggle('introDone', this.dismissed || this.elapsed >= 20);
-    const text = `${speedReadout(v.speed, driving ? v.activeTouchSpeedLimit : 0)} · D${shift.career.day} ${shift.done}/${shift.stops} · ${clock(shift.elapsed)}${shift.endsAtSix ? ` → ${clock(END_TIME - START_TIME)}` : ''} · ${v.roadName ?? 'off road'}`;
+    const endTime = shift.endTime ?? END_TIME;
+    const duration = shift.duration ?? (END_TIME - START_TIME);
+    const text = `${speedReadout(v.speed, driving ? v.activeTouchSpeedLimit : 0)} · D${shift.career.day} ${shift.done}/${shift.stops} · ${clock(shift.elapsed, endTime)}${shift.endsAtSix ? ` → ${clock(duration, endTime)}` : ''} · ${v.roadName ?? 'off road'}`;
     setHud(this.line, text);
     this.line.title = `${shift.run.short} · Day ${shift.career.day} · ${shift.done}/${shift.stops} stops`;
   }

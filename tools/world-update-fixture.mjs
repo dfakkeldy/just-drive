@@ -49,7 +49,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     beaconMat: { set emissiveIntensity(v) { trace('beacon')(v); } },
     shared: { tallViewport: { value: { set(){} } }, tallPixelRatio: { value: 1 }, time: { set value(v) { trace('shared.time')(v); } } },
     sky: { position: { copy: trace('sky') } },
-    aiDriver: null, boss: null, horse: false, roadsidePlaying: false, engineSound: null, fleet: null, trafficSignals: null, updateFleetHud: null, ride: {}, car: {}, radio: { ...update('radio'), setWind: trace('radio.wind'), setPlace: trace('radio.place') }, partyLine: null /* Get Fired call-ins: absent in mail play */, manifest: { village: [1000, 2000] }, params: new URLSearchParams(),
+    aiDriver: null, boss: null, santa: null, horse: false, roadsidePlaying: false, engineSound: null, fleet: null, trafficSignals: null, updateFleetHud: null, ride: {}, car: {}, radio: { ...update('radio'), setWind: trace('radio.wind'), setPlace: trace('radio.place') }, partyLine: null /* Get Fired call-ins: absent in mail play */, manifest: { village: [1000, 2000] }, params: new URLSearchParams(),
     driveInput: () => ({ throttle: 0, steer: 0, handbrake: true }), driveVehicle: trace('driveVehicle'), chase: trace('chase'), fly: trace('fly'),
     animals: { ...update('animals'), influence: () => ({ brake: 0 }) },
     mail: { update: function (dt, car, requested, eye) { trace('mail')(dt, car, requested, eye); return 1; }, tally: '' },
@@ -288,6 +288,21 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
     checkGas(source);
     const line=source.split('\n').find(l=>l.includes("name: 'portHoodGas'"));
     assert.throws(()=>checkGas(source.replace(line,'')),/portHoodGas follows terrain/,'missing portHoodGas update must fail');
+  }
+  {
+    assert.ok(source.includes("name: 'santa'"), 'santa worldUpdates entry must exist in main.ts');
+    const checkSanta = code => {
+      const result=spy(code,false,true,false,(context,trace)=>{ context.santa={update:trace('santa'),onRoad:[]}; context.aiCars=[]; context.aiDriverOn=()=>false; });
+      const at=result.calls.indexOf('grass'), sIdx=result.calls.indexOf('santa');
+      assert.ok(at>=0&&sIdx>at,'santa runs in mirror segment after grass: '+JSON.stringify(result.calls));
+      assert.deepEqual(result.args.santa[0],[result.context.camera,.05,false,true,false],'santa receives camera, dt, multiplayer, clock and held flags');
+      const ending=spy(code,true,true,false,(context,trace)=>{ context.santa={update:trace('santa'),onRoad:[]}; context.aiCars=[]; context.aiDriverOn=()=>false; });
+      assert.ok(!ending.calls.includes('santa'),'santa stands still in an ending');
+    };
+    checkSanta(source);
+    const start=source.indexOf("...(santa ? [{ name: 'santa'");
+    const end=source.indexOf('}] : []),',start)+9;
+    assert.throws(()=>checkSanta(source.slice(0,start)+source.slice(end)),/santa runs in mirror segment/,'missing santa update must fail');
   }
   return { drive: drive().filter(x => !x.quiet).map(x => x.name), ending: ending().filter(x => !x.quiet).map(x => x.name), iteratorsPerFrame: 0, iteratorStepsPerFrame: 0 };
 }
