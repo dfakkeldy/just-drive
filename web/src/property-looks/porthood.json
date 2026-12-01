@@ -46,6 +46,12 @@
         "Mabou Road",
         "Reynolds Street"
       ]
+    },
+    "dunmore-road": {
+      "label": "Dunmore Road",
+      "roads": [
+        "Dunmore Road"
+      ]
     }
   },
   "overrides": {
@@ -142,6 +148,18 @@
       "wall": "#4c646c",
       "roof": "#888e94",
       "trim": "#eceee8"
+    },
+    "32": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616212.9,
+        5095217.8
+      ],
+      "wall": "#4b5352",
+      "roof": "#44484d",
+      "trim": "#e6e8e4",
+      "roofMaterial": "shingle"
     },
     "36": {
       "group": "highway-19",
@@ -845,6 +863,130 @@
       "trim": "#f2f1eb",
       "roofMaterial": "shingle"
     },
+    "163": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616324.8,
+        5094438.8
+      ],
+      "wall": "#4a3c3e",
+      "roof": "#9ea4aa",
+      "trim": "#eceee8",
+      "door": "#eaece8",
+      "roofShape": "gable",
+      "entrance": "front porch"
+    },
+    "164": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616229.7,
+        5094586.1
+      ],
+      "wall": "#723632",
+      "roof": "#42464a",
+      "trim": "#e8eae6",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "chimney": true,
+      "shutters": false
+    },
+    "165": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616221.4,
+        5094643.2
+      ],
+      "wall": "#6e322e",
+      "roof": "#42464a",
+      "trim": "#e8eae6",
+      "roofMaterial": "shingle"
+    },
+    "167": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616208.1,
+        5094786.8
+      ],
+      "wall": "#d2ccb8",
+      "roof": "#6c6258",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "dormer": false
+    },
+    "171": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615139.3,
+        5095991.7
+      ],
+      "wall": "#787e7c",
+      "roof": "#4c5054",
+      "trim": "#e6e8e4",
+      "door": "#e4e6e2",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "chimney": true,
+      "shutters": false
+    },
+    "172": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615214.3,
+        5095854.6
+      ],
+      "kind": "shed",
+      "eave": 3.4,
+      "ridge": 5.2,
+      "wall": "#44484d",
+      "roof": "#3e4246",
+      "trim": "#e8eae6",
+      "rollUpDoor": true
+    },
+    "174": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615192.9,
+        5095917.5
+      ],
+      "wall": "#6d3330",
+      "roof": "#3e4246",
+      "trim": "#eceee8",
+      "door": "#eaece8",
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "chimney": false
+    },
+    "175": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615173.8,
+        5095945.2
+      ],
+      "wall": "#3e464c",
+      "roof": "#3c4044",
+      "trim": "#eceee8",
+      "door": "#eaece8"
+    },
+    "176": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615970.3,
+        5095468.2
+      ],
+      "wall": "#d6d2be",
+      "roof": "#44484d",
+      "trim": "#ecece6"
+    },
     "180": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1505,6 +1647,20 @@
       "trim": "#efeee8",
       "roofMaterial": "shingle"
     },
+    "784": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        620064.9,
+        5091597.0
+      ],
+      "wall": "#e2e4e0",
+      "roof": "#44484d",
+      "trim": "#eceee8",
+      "roofMaterial": "shingle",
+      "chimney": false,
+      "satelliteDish": false
+    },
     "806": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1618,6 +1774,18 @@
       "roofMaterial": "shingle",
       "door": "#6f7371"
     },
+    "970": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615344.7,
+        5095748.9
+      ],
+      "wall": "#7b7770",
+      "roof": "#6c4838",
+      "trim": "#706b63",
+      "roofShape": "gable"
+    },
     "986": {
       "group": "main-street",
       "road": "Main Street",
@@ -1688,6 +1856,19 @@
       "roof": "#585c60",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
+    },
+    "1052": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616336.7,
+        5094427.8
+      ],
+      "wall": "#e2e4e0",
+      "roof": "#484c52",
+      "trim": "#eceee8",
+      "roofShape": "gambrel",
+      "rollUpDoor": true
     },
     "1056": {
       "group": "highway-19",
@@ -1926,6 +2107,19 @@
       "roof": "#585c60",
       "trim": "#f4f4f0"
     },
+    "1262": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615025.6,
+        5096072.7
+      ],
+      "kind": "barn",
+      "wall": "#96948a",
+      "roof": "#8c9194",
+      "trim": "#9c988d",
+      "roofShape": "gable"
+    },
     "1286": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -2059,6 +2253,20 @@
       "roof": "#4b5056",
       "trim": "#eeede8",
       "roofMaterial": "shingle"
+    },
+    "1435": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        617584.5,
+        5093503.7
+      ],
+      "wall": "#e4e6e0",
+      "roof": "#3e4246",
+      "trim": "#eceee8",
+      "dormer": true,
+      "chimney": true,
+      "satelliteDish": false
     },
     "1448": {
       "group": "main-street",
