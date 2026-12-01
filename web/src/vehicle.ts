@@ -241,6 +241,10 @@ export class Vehicle {
   #noDeckWait = false;
   /** True while waiting for an unbuilt modern bridge span's deck (holds main.ts from bypassing update()). */
   get waitingForDeck(): boolean { return this.#deckWaiting; }
+  /** True while the vehicle is still waiting on fine land or a bridge deck to settle its placement. */
+  get awaitingGround(): boolean { return this.stuck || this.#deckWaiting; }
+  /** Optional observer invoked with the pre-clamp substep motion before bounds clamping zeroes outward velocity. */
+  beforeClamp: ((prevX: number, prevZ: number, x: number, z: number, vx: number, vz: number, heading: number, speed: number) => void) | null = null;
   /** Set transiently by exact-pose candidate searches (placeAtStart) so an unbuilt span fails immediately and tries the next candidate. */
   skipDeckWait = false;
   /** m/s while Strong touch help holds the throttle near its cap; zero otherwise. */
@@ -955,9 +959,11 @@ export class Vehicle {
       vl -= THREE.MathUtils.clamp(vl, -lateralGrip, lateralGrip);
     }
     // Rebuild the world velocity along the new heading.
+    const stepPrevX = this.x, stepPrevZ = this.z;
     const nfx = Math.sin(this.heading), nfz = -Math.cos(this.heading), nrx = Math.cos(this.heading), nrz = Math.sin(this.heading);
     this.vx = nfx * vf + nrx * vl; this.vz = nfz * vf + nrz * vl;
     this.x += this.vx * dt; this.z += this.vz * dt;
+    this.beforeClamp?.(stepPrevX, stepPrevZ, this.x, this.z, this.vx, this.vz, this.heading, vf);
     // The edge of the map is a wall the car cannot pass: beyond it there is no road data to drive on.
     this.clampBounds();
     // A wide axle can straddle a bank while the chassis is still on its upper surface.
