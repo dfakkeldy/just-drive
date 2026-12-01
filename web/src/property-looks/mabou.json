@@ -8059,6 +8059,86 @@
       "roof": "#a7adaf",
       "trim": "#ecebe6",
       "door": "#787a76"
+    },
+    "82": {
+      "group": "mabou-village",
+      "road": "Highland Street",
+      "at": [
+        624431.05,
+        5103255.3
+      ],
+      "wall": "#6b7076",
+      "roof": "#4a4e52",
+      "trim": "#ecebe6",
+      "storeys": 2,
+      "eave": 4.8,
+      "ridge": 7.4,
+      "chimney": false,
+      "dormer": false,
+      "satelliteDish": false
+    },
+    "144": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        623930.68,
+        5102948.09
+      ],
+      "wall": "#e6e5de",
+      "roof": "#3e4245",
+      "trim": "#ecebe6",
+      "roofMaterial": "shingle",
+      "door": "#696d6d"
+    },
+    "154": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624098.59,
+        5102971.06
+      ],
+      "wall": "#6c695f",
+      "roof": "#4b4f52",
+      "trim": "#e5e4dc",
+      "roofShape": "hip"
+    },
+    "512": {
+      "group": "mabou-village",
+      "road": "Mabou Road",
+      "at": [
+        619376.27,
+        5096138.19
+      ],
+      "wall": "#c2c7c1",
+      "roof": "#4e5255",
+      "trim": "#ecebe6"
+    },
+    "1394": {
+      "group": "mabou-village",
+      "road": "Mabou Road",
+      "at": [
+        619627.11,
+        5095727.68
+      ],
+      "wall": "#b7bdb2",
+      "roof": "#9da2a4",
+      "trim": "#ecebe6",
+      "storeys": 2,
+      "eave": 4.8,
+      "ridge": 7.6
+    },
+    "1702": {
+      "group": "mabou-village",
+      "road": "Barra Lane",
+      "at": [
+        624577.5,
+        5103557.0
+      ],
+      "wall": "#9c8d7d",
+      "roof": "#5c534c",
+      "trim": "#d8cfc2",
+      "roofMaterial": "shingle",
+      "door": "#787a76"
     }
   }
 }
