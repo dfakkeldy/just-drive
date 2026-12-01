@@ -49,6 +49,8 @@ export interface ShowcaseHouseEntry {
   readonly axisDeg: number;
   /** True when the baked main structure carries `buildingId` (multi-part building), matching placement.ts roof selection. */
   readonly multiPart?: true;
+  /** Optional baked primary wing centre when it differs from the multi-part property site `at`. */
+  readonly bakedCenter?: readonly [number, number];
   /** Baked entrance kind from building-styles.json so clean-clone CI matches game porch/step anchors. */
   readonly bakedEntrance?: ShowcaseEntrance;
   /** Baked front-facade orientation from building-styles.json so clean-clone CI matches game face/window anchors. */
@@ -68,7 +70,7 @@ export const SHOWCASE_HOUSES: readonly ShowcaseHouseEntry[] = [
   { slug: 'judique-277', area: 'judique', buildingId: 277, at: [617052.09, 5081394.51], road: 'Keltic Drive', length: 12.68, width: 11.15, eave: 2.53, ridge: 5.55, roof: 'gable', axisDeg: 172, modelId: 'claude-opus-5-5', modelLabel: 'Opus 5.5', provider: 'claudeAgent', effort: 'high', blindIndex: 22 },
 
   // Fable 5.2
-  { slug: 'porthood-43', area: 'porthood', buildingId: 43, at: [613725.02, 5096926.73], road: 'Main Street', length: 15.14, width: 8.86, eave: 6.16, ridge: 8.63, roof: 'shed', axisDeg: 159, multiPart: true, bakedEntrance: 'none', bakedFront: { end: false, side: 1 }, modelId: 'claude-fable-5-2', modelLabel: 'Fable 5.2', provider: 'claudeAgent', effort: 'low', blindIndex: 9 },
+  { slug: 'porthood-43', area: 'porthood', buildingId: 43, at: [613725.02, 5096926.73], road: 'Main Street', length: 15.14, width: 8.86, eave: 6.16, ridge: 8.63, roof: 'shed', axisDeg: 159, multiPart: true, bakedCenter: [613721.36, 5096929.83], bakedEntrance: 'none', bakedFront: { end: false, side: 1 }, modelId: 'claude-fable-5-2', modelLabel: 'Fable 5.2', provider: 'claudeAgent', effort: 'low', blindIndex: 9 },
   { slug: 'judique-152', area: 'judique', buildingId: 152, at: [617847.82, 5084379.44], road: 'Highway 19', length: 13.07, width: 10.96, eave: 2.72, ridge: 6.46, roof: 'gable', axisDeg: 11, modelId: 'claude-fable-5-2', modelLabel: 'Fable 5.2', provider: 'claudeAgent', effort: 'medium', blindIndex: 26 },
   { slug: 'mabou-1618', area: 'mabou', buildingId: 1618, at: [622033.3, 5101298.43], road: 'Highway 19', length: 17.89, width: 10.85, eave: 5, ridge: 8, roof: 'gable', axisDeg: 122, bakedEntrance: 'none', bakedFront: { end: true, side: -1 }, modelId: 'claude-fable-5-2', modelLabel: 'Fable 5.2', provider: 'claudeAgent', effort: 'high', blindIndex: 5 },
 

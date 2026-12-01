@@ -982,11 +982,20 @@ for (const [area, mPath, bPath] of AREAS) {
   assert.match(html, /Reveal models &amp; stats/, 'comparison page has reveal control');
   assert.match(html, /9 × 3 Matrix/, 'comparison page has 9x3 matrix toggle');
 
+  const SHOWCASE_AREA_VILLAGE = {
+    mabou: [624271, 5103301],
+    porthood: [614206.015, 5096202.736],
+    judique: [617134.985, 5081420.851],
+  };
+
   const showcaseFixtureFor = (reg) => {
+    const cx = reg.bakedCenter ? reg.bakedCenter[0] : reg.at[0];
+    const cy = reg.bakedCenter ? reg.bakedCenter[1] : reg.at[1];
     const regB = {
       id: reg.buildingId,
       ...(reg.multiPart ? { buildingId: reg.buildingId } : {}),
-      x: reg.at[0], y: reg.at[1], ground: 20,
+      x: cx, y: cy, ground: 20,
+      ...(reg.bakedCenter ? { site: { x: reg.at[0], y: reg.at[1] } } : {}),
       footprint: [[0, 0], [reg.length, 0], [reg.length, reg.width], [0, reg.width]],
       axisDeg: reg.axisDeg, length: reg.length, width: reg.width, eave: reg.eave, ridge: reg.ridge,
       roof: reg.roof, kind: 'house', confidence: 0.9,
@@ -1099,18 +1108,34 @@ for (const [area, mPath, bPath] of AREAS) {
       assert.ok(Array.isArray(parsed.at) && parsed.at.length === 2, `showcase/${f} must include surveyed "at" anchor`);
       assert.ok(Math.hypot(parsed.at[0] - reg.at[0], parsed.at[1] - reg.at[1]) <= 4, `showcase/${f} "at" anchor must match registry`);
       const areaData = buildingByArea.get(m[1]);
-      let b = areaData?.byId.get(Number(m[2]));
-      let style = areaData?.styles[m[2]];
-      if (!b) {
-        const ciFix = showcaseFixtureFor(reg);
-        b = ciFix.building;
-        style = ciFix.style;
+      const ciFix = showcaseFixtureFor(reg);
+      const ciVillage = SHOWCASE_AREA_VILLAGE[m[1]];
+      const ciRes = auditShowcaseDisplay(parsed, f, ciFix.building, ciFix.style, ciVillage, 1.5, 0);
+      assert.deepEqual(ciRes.schemaErrors, [], `showcase/${f} CI audit schema: ${ciRes.schemaErrors.join('; ')}`);
+      assert.deepEqual(ciRes.violations, [], `showcase/${f} CI budget violations: ${JSON.stringify(ciRes.violations)}`);
+      let res = ciRes;
+      if (areaData) {
+        const bakedB = areaData.byId.get(Number(m[2]));
+        const bakedStyle = areaData.styles[m[2]];
+        assert.ok(bakedB, `showcase/${f} exists in baked ${m[1]}`);
+        assert.deepEqual(areaData.manifest.village, ciVillage, `${m[1]} CI village origin matches baked manifest`);
+        res = auditShowcaseDisplay(parsed, f, bakedB, bakedStyle, areaData.manifest.village, 1.5, areaData.manifest.seaLevel ?? 0);
+        assert.deepEqual(res.schemaErrors, [], `showcase/${f} baked audit schema: ${res.schemaErrors.join('; ')}`);
+        assert.deepEqual(res.violations, [], `showcase/${f} baked budget violations: ${JSON.stringify(res.violations)}`);
+        assert.equal(ciRes.desktopMetrics.bulbs, res.desktopMetrics.bulbs, `showcase/${f} CI desktop bulbs (${ciRes.desktopMetrics.bulbs}) match baked (${res.desktopMetrics.bulbs})`);
+        assert.equal(ciRes.desktopMetrics.triangles, res.desktopMetrics.triangles, `showcase/${f} CI desktop triangles (${ciRes.desktopMetrics.triangles}) match baked (${res.desktopMetrics.triangles})`);
+        assert.equal(ciRes.desktopMetrics.props, res.desktopMetrics.props, `showcase/${f} CI desktop props (${ciRes.desktopMetrics.props}) match baked (${res.desktopMetrics.props})`);
+        assert.equal(ciRes.phoneMetrics.bulbs, res.phoneMetrics.bulbs, `showcase/${f} CI phone bulbs (${ciRes.phoneMetrics.bulbs}) match baked (${res.phoneMetrics.bulbs})`);
+        assert.equal(ciRes.phoneMetrics.triangles, res.phoneMetrics.triangles, `showcase/${f} CI phone triangles (${ciRes.phoneMetrics.triangles}) match baked (${res.phoneMetrics.triangles})`);
+        assert.equal(ciRes.phoneMetrics.props, res.phoneMetrics.props, `showcase/${f} CI phone props (${ciRes.phoneMetrics.props}) match baked (${res.phoneMetrics.props})`);
       }
-      const village = areaData?.manifest.village ?? [reg.at[0], reg.at[1]];
-      const seaLevel = areaData?.manifest.seaLevel ?? 0;
-      const res = auditShowcaseDisplay(parsed, f, b, style, village, 1.5, seaLevel);
-      assert.deepEqual(res.schemaErrors, [], `showcase/${f} audit schema: ${res.schemaErrors.join('; ')}`);
-      assert.deepEqual(res.violations, [], `showcase/${f} budget violations: ${JSON.stringify(res.violations)}`);
+      const manEntry = manifestObj.entries.find(e => e.slug === slug);
+      if (manEntry && manEntry.status === 'passed') {
+        assert.equal(manEntry.bulbs, res.desktopMetrics.bulbs, `manifest ${slug} bulbs (${manEntry.bulbs}) match audit (${res.desktopMetrics.bulbs})`);
+        assert.equal(manEntry.triangles, res.desktopMetrics.triangles, `manifest ${slug} triangles (${manEntry.triangles}) match audit (${res.desktopMetrics.triangles})`);
+        assert.equal(manEntry.props, res.desktopMetrics.props, `manifest ${slug} props (${manEntry.props}) match audit (${res.desktopMetrics.props})`);
+        assert.equal(manEntry.drawCalls, res.drawCalls, `manifest ${slug} drawCalls (${manEntry.drawCalls}) match audit (${res.drawCalls})`);
+      }
     }
   }
 }
