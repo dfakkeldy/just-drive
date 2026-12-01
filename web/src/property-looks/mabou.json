@@ -7980,6 +7980,85 @@
       "roof": "#585c60",
       "trim": "#d8dad8",
       "door": "#a6a6a1"
+    },
+    "5": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623975.11,
+        5102868.04
+      ],
+      "wall": "#5d433b",
+      "roof": "#424548",
+      "trim": "#e8e7e0",
+      "door": "#6f7371"
+    },
+    "813": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        618593.26,
+        5103154.76
+      ],
+      "wall": "#b8b6af",
+      "roof": "#8f4941",
+      "trim": "#e5e5de",
+      "door": "#a29d88"
+    },
+    "1178": {
+      "group": "west-and-southwest-mabou",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618030.62,
+        5101483.29
+      ],
+      "wall": "#686259",
+      "roof": "#434648",
+      "trim": "#ecebe6",
+      "roofMaterial": "shingle",
+      "shutters": false,
+      "satelliteDish": false
+    },
+    "1192": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623929.2,
+        5102726.4
+      ],
+      "wall": "#e8e8e2",
+      "roof": "#9da2a5",
+      "trim": "#f0f0ea",
+      "roofShape": "gambrel",
+      "door": "#ecebe6",
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1342": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623985.46,
+        5100885.67
+      ],
+      "wall": "#788088",
+      "roof": "#585e62",
+      "trim": "#e6e6e0",
+      "chimney": true
+    },
+    "1658": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623930.5,
+        5102686.5
+      ],
+      "wall": "#d9dcd9",
+      "roof": "#a7adaf",
+      "trim": "#ecebe6",
+      "door": "#787a76"
     }
   }
 }
