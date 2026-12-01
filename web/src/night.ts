@@ -280,6 +280,8 @@ export class Night {
   private readonly near: number[] = [];
   private readonly nearDistance: number[] = [];
   private readonly ready: NightLamp[] = [];
+  private readonly extraLamps: NightLamp[] = [];
+  private readonly poolCandidates: NightLamp[] = [];
   private readonly town = { stars: 1, glow: 0 };
   /** Frames since the last try at placing lamps: the ground under a waiting lamp is looked up only every few frames. */
   private placeWait = 0;
@@ -346,6 +348,14 @@ export class Night {
     const skyMaterial = nightSkyMaterial(palette, parts.fog, parts.sunDir, parts.when, parts.lat, parts.lon);
     this.skyUniforms = skyMaterial.uniforms;
     parts.sky.material = skyMaterial;
+  }
+
+  /** Add ready-height festive light pools (e.g. Christmas house/depot displays) without interfering with ordinary lamp grounding. */
+  addExtraLamps(extra: readonly { x: number; y: number; z: number; colour: readonly [number, number, number]; power: number }[]): void {
+    for (const e of extra) {
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(e.z) || e.power <= 0) continue;
+      this.extraLamps.push({ x: e.x, z: e.z, y: e.y, glowY: null, glowLevel: 8, colour: e.colour, power: e.power, glow: 0, size: 0 });
+    }
   }
 
   /** Rebind the night beams when the player selects another rig. World lamps are unchanged. */
@@ -466,15 +476,21 @@ export class Night {
       }
     }
     const pools = u.nightPool.value as THREE.Vector4[], colours = u.nightPoolColour.value as THREE.Vector3[];
-    const ready = this.ready;
-    nearestLamps(ready, at.x, at.z, pools.length, LAMP_REACH, this.near, this.nearDistance);
+    let poolSource = this.ready;
+    if (this.extraLamps.length) {
+      this.poolCandidates.length = 0;
+      for (let i = 0; i < this.ready.length; i++) this.poolCandidates.push(this.ready[i]);
+      for (let i = 0; i < this.extraLamps.length; i++) this.poolCandidates.push(this.extraLamps[i]);
+      poolSource = this.poolCandidates;
+    }
+    nearestLamps(poolSource, at.x, at.z, pools.length, LAMP_REACH, this.near, this.nearDistance);
     for (let i = 0; i < pools.length; i++) {
-      const lamp = !this.dayPreview && i < this.near.length ? ready[this.near[i]] : null;
+      const lamp = !this.dayPreview && i < this.near.length ? poolSource[this.near[i]] : null;
       if (lamp) { pools[i].set(lamp.x, lamp.y!, lamp.z, lamp.power); colours[i].set(...lamp.colour); }
       else pools[i].w = 0;
     }
     for (let i = 0; i < this.lampLights.length; i++) {
-      const light = this.lampLights[i], lamp = !this.dayPreview && i < this.near.length ? ready[this.near[i]] : null;
+      const light = this.lampLights[i], lamp = !this.dayPreview && i < this.near.length ? poolSource[this.near[i]] : null;
       // three.js divides a diffuse surface's light by π; the land's own term does not.
       // The scene's matrices were updated before this hook, so the moved light updates its own.
       if (lamp) { light.position.set(lamp.x, lamp.y! - .3, lamp.z); light.updateMatrixWorld(); light.color.setRGB(...lamp.colour); light.intensity = lamp.power * Math.PI; }
