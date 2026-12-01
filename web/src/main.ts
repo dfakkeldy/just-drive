@@ -231,7 +231,9 @@ if (DAILY) {
   for (const key of ['playerDate', 'playerTime', 'driveAt', 'house']) params.delete(key);
 }
 // ?xmas=gallery defaults to a winter night so house review pictures show the lights lit unless a clock was asked for.
+let galleryDefaultClock = false;
 if (!DAILY && ERA.modern && params.get('xmas')?.toLowerCase() === 'gallery' && !tourConfig && !params.has('playerDate') && !params.has('playerTime') && !params.has('date') && !params.has('time') && !params.has('hour')) {
+  galleryDefaultClock = true;
   params.set('playerDate', GALLERY_DEFAULT_DATE);
   params.set('playerTime', GALLERY_DEFAULT_TIME);
 }
@@ -1725,6 +1727,8 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
     trailerPolicy: fleet ? 'drop' : mailMode ? 'empty' : 'keep',
     view,
     effectiveWeather: DAILY ? DAILY.mood : undefined,
+    effectivePlayerDate: galleryDefaultClock ? GALLERY_DEFAULT_DATE : undefined,
+    effectivePlayerTime: galleryDefaultClock ? GALLERY_DEFAULT_TIME : undefined,
     multiplayer: multiplayer ? (multiplayer.consented ? multiplayer.choice : { on: false, room: multiplayer.choice.room }) : undefined,
   }),
   radioDial: () => radio?.tunedDial ?? null,

@@ -417,17 +417,19 @@ export function discoverCrossings(areas) {
       const outward = traceOutward(gate);
       const candidates = [];
 
-      for (const other of areas) {
-        if (other.id === area.id) continue;
-        if (insidePlayableEN(gate.gateE, gate.gateN, other, 0)) {
-          const arr = traceDirectedArrival(other, gate.gateE, gate.gateN, gate.roadName, gate.heading, 'overlap', gate.halfWidth);
-          if (arr) candidates.push({ to: other.id, priority: 0, ...arr });
-        } else if (!outward.reentered) {
-          const last = outward.path[outward.path.length - 1];
-          const prev = outward.path[Math.max(0, outward.path.length - 2)];
-          const endH = normDeg(Math.atan2(last[0] - prev[0], last[1] - prev[1]) * 180 / Math.PI);
-          const arr = traceDirectedArrival(other, last[0], last[1], gate.roadName, endH, 'seam', gate.halfWidth);
-          if (arr) candidates.push({ to: other.id, priority: 1, ...arr });
+      if (!outward.reentered) {
+        for (const other of areas) {
+          if (other.id === area.id) continue;
+          if (insidePlayableEN(gate.gateE, gate.gateN, other, 0)) {
+            const arr = traceDirectedArrival(other, gate.gateE, gate.gateN, gate.roadName, gate.heading, 'overlap', gate.halfWidth);
+            if (arr) candidates.push({ to: other.id, priority: 0, ...arr });
+          } else {
+            const last = outward.path[outward.path.length - 1];
+            const prev = outward.path[Math.max(0, outward.path.length - 2)];
+            const endH = normDeg(Math.atan2(last[0] - prev[0], last[1] - prev[1]) * 180 / Math.PI);
+            const arr = traceDirectedArrival(other, last[0], last[1], gate.roadName, endH, 'seam', gate.halfWidth);
+            if (arr) candidates.push({ to: other.id, priority: 1, ...arr });
+          }
         }
       }
 
@@ -537,18 +539,18 @@ export function verifyCrossings(areas, crossings) {
     }
 
     // 4. Arrival must follow the actual directed road continuation from `srcMatch` into `dst`
-    //    (rejects swapped roads, disconnected parallel roads, and 180-degree reversed arrivals).
+    //    (rejects re-entering roads, swapped roads, disconnected parallel roads, and 180-degree reversed arrivals).
+    const outward = traceOutward(srcMatch);
     let expectedArr = null;
-    if (c.kind === 'overlap' && insidePlayableEN(srcMatch.gateE, srcMatch.gateN, dst, 0)) {
+    if (outward.reentered) {
+      errors.push(`${tag}: source gate re-enters ${c.from} and must stay barricaded`);
+    } else if (c.kind === 'overlap' && insidePlayableEN(srcMatch.gateE, srcMatch.gateN, dst, 0)) {
       expectedArr = traceDirectedArrival(dst, srcMatch.gateE, srcMatch.gateN, srcMatch.roadName, srcMatch.heading, 'overlap', srcMatch.halfWidth);
     } else if (c.kind === 'seam') {
-      const outward = traceOutward(srcMatch);
-      if (!outward.reentered) {
-        const last = outward.path[outward.path.length - 1];
-        const prev = outward.path[Math.max(0, outward.path.length - 2)];
-        const endH = normDeg(Math.atan2(last[0] - prev[0], last[1] - prev[1]) * 180 / Math.PI);
-        expectedArr = traceDirectedArrival(dst, last[0], last[1], srcMatch.roadName, endH, 'seam', srcMatch.halfWidth);
-      }
+      const last = outward.path[outward.path.length - 1];
+      const prev = outward.path[Math.max(0, outward.path.length - 2)];
+      const endH = normDeg(Math.atan2(last[0] - prev[0], last[1] - prev[1]) * 180 / Math.PI);
+      expectedArr = traceDirectedArrival(dst, last[0], last[1], srcMatch.roadName, endH, 'seam', srcMatch.halfWidth);
     }
     if (!expectedArr) {
       errors.push(`${tag}: no directed road continuation found into ${c.to}`);

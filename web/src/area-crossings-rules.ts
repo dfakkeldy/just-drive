@@ -193,7 +193,6 @@ export function evaluateCrossing(
         wallDot > 0.01
         && sameWallDist <= 2.5
         && Math.abs(wallAlong) <= maxWallSpan
-        && (!onRoadCorridor || onRoadCorridor(wallHitX, wallHitZ, c))
       ) {
         hitX = wallHitX;
         hitZ = wallHitZ;
@@ -204,8 +203,10 @@ export function evaluateCrossing(
 
     const hitLat = Math.abs((hitX - wx) * rx + (hitZ - wz) * rz);
 
-    // Strictly inside the road corridor (road half-width + modest paved shoulder margin).
+    // Strictly inside the road corridor (road half-width + modest paved shoulder margin)
+    // and verified against the actual curved road geometry when available.
     if (hitLat > c.halfWidth + 1.2) continue;
+    if (onRoadCorridor && !onRoadCorridor(hitX, hitZ, c)) continue;
 
     const score = hitLat + Math.abs((hitX - wx) * ux + (hitZ - wz) * uz) * 0.05;
     if (score < bestScore) {
@@ -287,8 +288,10 @@ export interface CrossingRuntimeState {
   readonly trailerPolicy?: 'keep' | 'empty' | 'drop';
   readonly view?: 'chase' | 'seat';
   readonly multiplayer?: MultiplayerChoice | null;
-  /** Effective boot-time choices (e.g. Daily mood/weather) that may exist in memory rather than location.search. */
+  /** Effective boot-time choices (e.g. Daily mood/weather, ?xmas=gallery winter night clock) that may exist in memory rather than location.search. */
   readonly effectiveWeather?: string;
+  readonly effectivePlayerDate?: string;
+  readonly effectivePlayerTime?: string;
 }
 
 const formatCoord = (value: number) => String(Math.round(value * 100) / 100);
@@ -308,7 +311,15 @@ export function buildCrossingUrl(
 ): string {
   const query = new URLSearchParams(currentParams);
   for (const key of STRIP_ON_CROSSING) query.delete(key);
-  if (query.get('xmas')?.trim().toLowerCase() === 'gallery') query.set('xmas', '1');
+  if (query.get('xmas')?.trim().toLowerCase() === 'gallery') {
+    query.set('xmas', '1');
+    if (runtime.effectivePlayerDate && !query.has('playerDate') && !query.has('date')) {
+      query.set('playerDate', runtime.effectivePlayerDate);
+    }
+    if (runtime.effectivePlayerTime && !query.has('playerTime') && !query.has('time') && !query.has('hour')) {
+      query.set('playerTime', runtime.effectivePlayerTime);
+    }
+  }
 
   // Always serialize the live vehicle ID (including 'car') so saved Explore storage ('sxs'/'drone') cannot override it.
   if (runtime.vehicleId && runtime.vehicleId !== 'drone') {
@@ -386,6 +397,12 @@ function readWindowNameCarrier(win?: WindowNameLike | null): string | null {
   return raw;
 }
 
+function clearWindowNameCarrier(win?: WindowNameLike | null): void {
+  const target = win === undefined ? (typeof window !== 'undefined' ? window : null) : win;
+  if (!target || typeof target.name !== 'string' || !target.name.startsWith(WINDOW_NAME_PREFIX)) return;
+  try { target.name = ''; } catch { /* ignore */ }
+}
+
 function writeWindowNameCarrier(raw: string, win?: WindowNameLike | null): void {
   const target = win === undefined ? (typeof window !== 'undefined' ? window : null) : win;
   if (!target) return;
@@ -423,32 +440,16 @@ export function writeCrossingHandoff(
       stored = store.getItem(CROSSING_HANDOFF_KEY) === serialized;
     } catch { /* blocked storage: fall back to tab-local window.name */ }
   }
-  if (!stored) writeWindowNameCarrier(serialized, win);
+  if (stored) clearWindowNameCarrier(win);
+  else writeWindowNameCarrier(serialized, win);
 }
 
-/**
- * Consume a fresh one-shot crossing handoff matching this area and its full `driveAt` pose
- * (easting, northing and heading). Falls back to tab-local `window.name` if sessionStorage is blocked.
- */
-export function readCrossingHandoff(
+function parseCrossingHandoff(
+  raw: string,
   areaId: string,
   params: URLSearchParams,
-  storage?: StorageLike | null,
-  now = Date.now(),
-  win?: WindowNameLike | null,
+  now: number,
 ): CrossingHandoff | null {
-  const store = storage === undefined ? (() => { try { return sessionStorage; } catch { return null; } })() : storage;
-  let raw: string | null = null;
-  if (store) {
-    try {
-      raw = store.getItem(CROSSING_HANDOFF_KEY);
-      if (raw !== null) store.removeItem(CROSSING_HANDOFF_KEY);
-    } catch {
-      raw = null;
-    }
-  }
-  if (!raw) raw = readWindowNameCarrier(win);
-  if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<CrossingHandoff>;
     if (parsed.to !== areaId || typeof parsed.from !== 'string') return null;
@@ -482,6 +483,35 @@ export function readCrossingHandoff(
   } catch {
     return null;
   }
+}
+
+/**
+ * Consume a fresh one-shot crossing handoff matching this area and its full `driveAt` pose
+ * (easting, northing and heading). Validates both sessionStorage and tab-local `window.name`
+ * carriers so a stale storage entry cannot mask a fresh fallback write.
+ */
+export function readCrossingHandoff(
+  areaId: string,
+  params: URLSearchParams,
+  storage?: StorageLike | null,
+  now = Date.now(),
+  win?: WindowNameLike | null,
+): CrossingHandoff | null {
+  const store = storage === undefined ? (() => { try { return sessionStorage; } catch { return null; } })() : storage;
+  let sessionRaw: string | null = null;
+  if (store) {
+    try {
+      sessionRaw = store.getItem(CROSSING_HANDOFF_KEY);
+      if (sessionRaw !== null) store.removeItem(CROSSING_HANDOFF_KEY);
+    } catch {
+      sessionRaw = null;
+    }
+  }
+  const winRaw = readWindowNameCarrier(win);
+  const fromSession = sessionRaw ? parseCrossingHandoff(sessionRaw, areaId, params, now) : null;
+  const fromWindow = winRaw ? parseCrossingHandoff(winRaw, areaId, params, now) : null;
+  if (fromSession && fromWindow) return fromWindow.ts >= fromSession.ts ? fromWindow : fromSession;
+  return fromSession ?? fromWindow;
 }
 
 export function headingToDeg(rad: number): number {

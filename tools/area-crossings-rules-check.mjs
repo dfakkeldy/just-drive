@@ -154,15 +154,36 @@ function verifySuite(mod) {
   );
   assert.equal(wallCross?.kind, 'cross', 'Pre-clamp substep crossing wall plane triggers cleanly');
 
-  // Shallow-angle right-lane crossing: Port Hood westbound Little Mabou Road (gateHeading 273.4 deg on north wall).
+  // Direct-plane curved-road off-road rejection: onRoadCorridor returning false rejects off-road direct-plane hits too.
+  const directCurvedOffRoad = evaluateCrossing(
+    {
+      prevX: wx - ux * 2.9, prevZ: wz - uz * 2.9,
+      x: wx - ux * 2.1, z: wz - uz * 2.1,
+      vx: ux * 20, vz: uz * 20,
+      heading: hRad, speed: 20,
+    },
+    judiqueVillage,
+    crossingsForArea('judique'),
+    'auto',
+    null,
+    null,
+    () => false,
+  );
+  assert.equal(directCurvedOffRoad, null, 'off-road direct-plane hit rejected by actual road corridor check');
+
+  // Shallow-angle right-lane crossing (synthetic 273.4 deg road on north wall):
   // A bike 1.3 m to the right hits the north playable bounds wall ~21.9 m before the perpendicular gate plane.
-  const littleMabouWest = crossingsForArea('porthood').find((c) => c.to === 'mabou' && c.road === 'Little Mabou Road' && c.gateHeading > 250);
-  assert.ok(littleMabouWest, 'Port Hood westbound Little Mabou Road crossing exists');
+  const shallowGate = {
+    from: 'porthood', to: 'mabou', road: 'Shallow Test Road', kind: 'overlap', halfWidth: 2.6,
+    gateE: 617424.65, gateN: 5103212, gateHeading: 273.4,
+    signE: 617439.6, signN: 5103210.74, signHeading: 275.3,
+    arriveE: 617418.28, arriveN: 5103212.28, arriveHeading: 272,
+  };
   const phVil = [615500, 5094000];
-  const lmwX = littleMabouWest.gateE - phVil[0];
-  const lmwZ = phVil[1] - littleMabouWest.gateN;
+  const lmwX = shallowGate.gateE - phVil[0];
+  const lmwZ = phVil[1] - shallowGate.gateN;
   const lmwBounds = [-5000, lmwZ, 10000, 10000]; // north wall exactly at lmwZ
-  const lmwH = littleMabouWest.gateHeading * Math.PI / 180;
+  const lmwH = shallowGate.gateHeading * Math.PI / 180;
   const lmwUx = Math.sin(lmwH), lmwUz = -Math.cos(lmwH);
   const lmwRx = Math.cos(lmwH), lmwRz = Math.sin(lmwH);
   // 1.3 m right of centreline where the lane hits the north wall (21.9 m before the perpendicular plane).
@@ -177,14 +198,14 @@ function verifySuite(mod) {
       heading: lmwH, speed: 16,
     },
     phVil,
-    crossingsForArea('porthood'),
+    [shallowGate],
     'auto',
     lmwBounds,
     null,
     () => true,
   );
   assert.equal(shallowRightLane?.kind, 'cross', 'shallow-angle right-lane vehicle crosses at the playable bounds wall');
-  assert.equal(shallowRightLane?.crossing, littleMabouWest);
+  assert.equal(shallowRightLane?.crossing, shallowGate);
 
   // Curved-road off-road rejection: even if on the straight gate tangent, onRoadCorridor returning false rejects off-road hits.
   const curvedOffRoad = evaluateCrossing(
@@ -195,7 +216,7 @@ function verifySuite(mod) {
       heading: lmwH, speed: 16,
     },
     phVil,
-    crossingsForArea('porthood'),
+    [shallowGate],
     'auto',
     lmwBounds,
     null,
@@ -203,7 +224,7 @@ function verifySuite(mod) {
   );
   assert.equal(curvedOffRoad, null, 'off-road curved wall hit rejected by actual road corridor check');
 
-  // Off-road 7 m right of Little Mabou Road hitting the same north wall must still be rejected.
+  // Off-road 7 m right of the shallow road hitting the same north wall must still be rejected.
   const offHitAlong = -7.0 * (lmwRz / lmwUz);
   const offHitX = lmwX + lmwUx * offHitAlong + lmwRx * 7.0;
   const offHitZ = lmwZ + lmwUz * offHitAlong + lmwRz * 7.0;
@@ -215,7 +236,7 @@ function verifySuite(mod) {
       heading: lmwH, speed: 16,
     },
     phVil,
-    crossingsForArea('porthood'),
+    [shallowGate],
     'auto',
     lmwBounds,
   );
@@ -378,6 +399,20 @@ function verifySuite(mod) {
     assert.equal(justUrl.searchParams.get(stripped), null, `strips ${stripped}`);
   }
 
+  // Leaving ?xmas=gallery disables gallery framing, drops ?house=, and preserves the effective winter night clock.
+  const galleryHref = buildCrossingUrl(
+    { brand: 'mail', area: null },
+    mabouToPortHood,
+    '/',
+    new URLSearchParams('area=mabou&mode=explore&xmas=gallery&house=104'),
+    { vehicleId: 'car', effectivePlayerDate: '2026-12-20', effectivePlayerTime: '20:30' },
+  );
+  const galleryUrl = new URL(galleryHref, 'https://mmm.fakkeldy.ca');
+  assert.equal(galleryUrl.searchParams.get('xmas'), '1', 'xmas=gallery normalizes to xmas=1');
+  assert.equal(galleryUrl.searchParams.get('house'), null, 'gallery crossing drops ?house=');
+  assert.equal(galleryUrl.searchParams.get('playerDate'), '2026-12-20', 'gallery crossing preserves effective winter date');
+  assert.equal(galleryUrl.searchParams.get('playerTime'), '20:30', 'gallery crossing preserves effective winter time');
+
   // Mail exit with ordinary Mail car (no ?vehicle= in URL) + Daily in-memory weather (overriding stale ?weather=rain) must serialize vehicle=car and snow.
   const mailExitHref = buildCrossingUrl(
     { brand: 'mail', area: null },
@@ -478,6 +513,22 @@ function verifySuite(mod) {
   assert.deepEqual(fromWin.multiplayer, { on: true, room: 'wxyz' });
   assert.equal(winFallback.name, '', 'window.name fallback cleared after one-shot read');
   assert.equal(readCrossingHandoff('porthood', arrivalParams, blocked, t0 + 600, winFallback), null, 'window.name fallback is one-shot');
+
+  // Stale sessionStorage entry must not mask a fresh window.name fallback when storage rejects the new write.
+  const staleStore = makeStorage();
+  writeCrossingHandoff(mabouToPortHood, 12, '98.9', staleStore, t0 - 300_000, null, winFallback);
+  const readOnlyStaleStore = {
+    getItem: (k) => staleStore.getItem(k),
+    setItem: () => { throw new Error('quota exceeded'); },
+    removeItem: (k) => staleStore.removeItem(k),
+  };
+  writeCrossingHandoff(judiqueToPortHood, 19.5, '103.5', readOnlyStaleStore, t0, { on: true, room: 'ijkl' }, winFallback);
+  const recovered = readCrossingHandoff('porthood', arrivalParams, readOnlyStaleStore, t0 + 500, winFallback);
+  assert.ok(recovered, 'fresh window.name handoff is not masked by stale sessionStorage record');
+  assert.equal(recovered.speed, 19.5);
+  assert.equal(recovered.radioDial, '103.5');
+  assert.equal(staleStore.getItem(CROSSING_HANDOFF_KEY), null, 'stale sessionStorage record cleaned up');
+  assert.equal(winFallback.name, '', 'window.name carrier cleaned up');
   assert.equal(typeof CROSSING_HANDOFF_KEY, 'string');
 
   // 6. Edge + CrossingSignFactory: open gate in Just Drive, railway exclusion, Fleet closed barricade, Mail mode, 1884 untouched, lean triangle budget.
@@ -583,16 +634,18 @@ if (process.argv.includes('--mutations')) {
     ['omit-car-vehicle-param', 'area-crossings-rules.ts', "if (runtime.vehicleId && runtime.vehicleId !== 'drone') {", "if (runtime.vehicleId && runtime.vehicleId !== 'car' && runtime.vehicleId !== 'drone') {"],
     ['stale-weather-beats-daily', 'area-crossings-rules.ts', 'if (runtime.effectiveWeather) {', "if (runtime.effectiveWeather && !query.has('weather')) {"],
     ['shallow-wall-ignored', 'area-crossings-rules.ts', '} else if (crossedWall) {', '} else if (false && crossedWall) {'],
-    ['curved-corridor-ignored', 'area-crossings-rules.ts', '&& (!onRoadCorridor || onRoadCorridor(wallHitX, wallHitZ, c))', ''],
+    ['curved-corridor-ignored', 'area-crossings-rules.ts', 'if (onRoadCorridor && !onRoadCorridor(hitX, hitZ, c)) continue;', ''],
+    ['gallery-clock-dropped', 'area-crossings-rules.ts', "query.set('playerDate', runtime.effectivePlayerDate);", ''],
     ['mp-off-re-enabled', 'area-crossings-rules.ts', 'if (!handoff || !handoff.on) return null;', 'if (!handoff) return null;'],
     ['fleet-keeps-trailer', 'area-crossings-rules.ts', "if (runtime.trailerPolicy === 'drop') {", "if (false && runtime.trailerPolicy === 'drop') {"],
     ['stale-room-survives-off', 'area-crossings-rules.ts', "query.delete('room');", ''],
     ['drop-mail-host-explore', 'area-crossings-rules.ts', "query.set('mode', 'explore');", ''],
     ['keep-stale-at', 'area-crossings-rules.ts', "'at', 'road',", "'road',"],
-    ['replay-handoff', 'area-crossings-rules.ts', 'if (raw !== null) store.removeItem(CROSSING_HANDOFF_KEY);', ''],
+    ['replay-handoff', 'area-crossings-rules.ts', 'if (sessionRaw !== null) store.removeItem(CROSSING_HANDOFF_KEY);', ''],
+    ['stale-session-masks-window-name', 'area-crossings-rules.ts', 'const winRaw = readWindowNameCarrier(win);', 'const winRaw = sessionRaw ? null : readWindowNameCarrier(win);'],
     ['ignore-handoff-heading', 'area-crossings-rules.ts', 'if (angleDiffDeg(driveAt[2], parsed.arriveHeading) > 5) return null;', ''],
     ['ignore-handoff-ttl', 'area-crossings-rules.ts', 'if (now < parsed.ts - 5000 || now - parsed.ts > HANDOFF_TTL_MS) return null;', ''],
-    ['drop-window-name-fallback', 'area-crossings-rules.ts', 'if (!stored) writeWindowNameCarrier(serialized, win);', ''],
+    ['drop-window-name-fallback', 'area-crossings-rules.ts', 'else writeWindowNameCarrier(serialized, win);', ''],
     ['railway-gate-attaches', 'edge.ts', 'if (gate.railway) continue;', ''],
     ['barricade-stays-closed', 'edge.ts', 'gate.open = !keepBarricades;', 'gate.open = false;'],
     ['era-1884-modern-sign', 'edge.ts', 'if (this.plainTimber || !crossings.length) return 0;', 'if (!crossings.length) return 0;'],
