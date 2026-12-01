@@ -115,7 +115,7 @@ export class Shift {
 
   constructor(private readonly props: Props | null, private readonly mail: Mail, private readonly roads: Roads,
     private readonly terrain: Terrain, buildings: Building[], village: [number, number], private readonly low: boolean,
-    params: URLSearchParams, private readonly restart: () => void, private readonly routeEnabled = true, readonly fired = false, fixedDay = 0) {
+    params: URLSearchParams, private readonly restart: () => void, private readonly routeEnabled = true, readonly fired = false, fixedDay = 0, private readonly christmas = false) {
     this.roadsideReport.hidden = this.bossReport.hidden = true;
     this.bossReport.id = 'reportBoss';
     document.getElementById('reportMissed')!.after(this.roadsideReport, this.bossReport);
@@ -237,9 +237,9 @@ export class Shift {
       const hasPrevCarry = prevRun.stops.some(s => (this.career.carryover[s.index] ?? 0) > 0);
       if (prevRun !== currRun && hasPrevCarry) {
         const currDraw = makeDay(this.career.day, total,
-          { ...currRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, false, this.career.carryover);
+          { ...currRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, false, this.career.carryover, this.christmas);
         const prevDraw = makeDay(fromDay, total,
-          { ...prevRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, false, []);
+          { ...prevRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, false, [], this.christmas);
         for (const s of prevRun.stops) {
           const carried = this.career.carryover[s.index] ?? 0;
           if (carried > 0) currDraw.pieces[s.index] = carried;
@@ -258,12 +258,12 @@ export class Shift {
         const hasCurrCarry = currRun.stops.some(s => (this.career.carryover[s.index] ?? 0) > 0);
         this.run = currRun;
         this.today = makeDay(this.career.day, total,
-          { ...currRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, !hasCurrCarry, this.career.carryover);
+          { ...currRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, !hasCurrCarry, this.career.carryover, this.christmas);
       }
     } else {
       this.run = currRun;
       this.today = makeDay(this.career.day, total,
-        { ...this.run, allRural: this.route.rural, downCandidates: this.route.downCandidates }, this.career.double, this.career.carryover);
+        { ...this.run, allRural: this.route.rural, downCandidates: this.route.downCandidates }, this.career.double, this.career.carryover, this.christmas);
     }
     this.boxSubjects.length = this.stuffedIndices.length = 0;
     this.remaining = this.today.pieces.slice(); this.stops = this.remaining.filter((n) => n > 0).length;
@@ -440,7 +440,8 @@ export class Shift {
     this.paper.instanceMatrix.needsUpdate = true;
   }
   private refreshUI(v?: Vehicle): void {
-    const type = !this.fired && this.career.stormCarried ? 'STORM CARRY · 2 DAYS' : this.career.double ? 'DOUBLE MAIL' : this.stormDriven ? 'STORM SHIFT' : dayType(this.career.day) === 'flyers' ? 'FLYER DAY' : dayType(this.career.day) === 'light' ? 'LIGHT MAIL' : 'DAILY MAIL';
+    const baseType = !this.fired && this.career.stormCarried ? 'STORM CARRY · 2 DAYS' : this.career.double ? 'DOUBLE MAIL' : this.stormDriven ? 'STORM SHIFT' : dayType(this.career.day) === 'flyers' ? 'FLYER DAY' : dayType(this.career.day) === 'light' ? 'LIGHT MAIL' : 'DAILY MAIL';
+    const type = this.christmas && !this.career.stormCarried && !this.stormDriven ? (this.career.double ? 'DOUBLE · CHRISTMAS RUSH' : 'CHRISTMAS RUSH') : baseType;
     this.hud.textContent = `DAY ${this.career.day} · ${this.done}/${this.stops} STOPS · ${clock(this.elapsed, this.endTime)}${this.endsAtSix ? ` · ENDS ${clock(this.duration, this.endTime)}` : ''}\n${this.run.short} · ${this.fired ? 'GET FIRED' : type}${this.roadsideScore && !this.fired ? ` · Roadside score ${this.roadsideScore}` : ''}`;
     this.endButton.hidden = this.ended;
     this.cameraButton.hidden = false;

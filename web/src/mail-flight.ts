@@ -4,6 +4,8 @@ export interface Launch {
   x: number; y: number; z: number; vx: number; vz: number; heading: number; kind: number; thrown: number; sideOffset?: number;
 }
 export const MAIL_CYCLE = [0, 1, 0, 2, 1, 0, 2, 0, 3, 1, 2, 0, 1];
+/** Holiday parcel rush: mostly safe small parcels (kind 2), keeping the same 1/13 oversize box rate so shifts stay fair. */
+export const CHRISTMAS_MAIL_CYCLE = [2, 2, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];
 export const MAIL_SIZES = [[.34, .065, .23], [.38, .035, .27], [.36, .26, .3], [.72, .55, .62]];
 export const FLIGHT_STEP = 1 / 60;
 export const PREVIEW_TICKS = 120;
