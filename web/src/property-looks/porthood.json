@@ -46,6 +46,15 @@
         "Mabou Road",
         "Reynolds Street"
       ]
+    },
+    "mabou-border-roads": {
+      "label": "Mabou border roads",
+      "roads": [
+        "Hunters Road",
+        "New Ferry Road",
+        "New Rocky Ridge Road",
+        "Upper Southwest Mabou Road"
+      ]
     }
   },
   "overrides": {
@@ -930,6 +939,44 @@
       "door": "#eff0ec",
       "roofMaterial": "shingle"
     },
+    "250": {
+      "group": "mabou-border-roads",
+      "road": "Upper Southwest Mabou Road",
+      "at": [
+        616934.9,
+        5096205.5
+      ],
+      "kind": "barn",
+      "wall": "#d8d7d1",
+      "roof": "#7f2e30",
+      "trim": "#eeede8",
+      "door": "#8f282a",
+      "roofShape": "gambrel"
+    },
+    "261": {
+      "group": "other-porthood-roads",
+      "road": "Justin Road",
+      "at": [
+        617124.0,
+        5096983.5
+      ],
+      "wall": "#9eb8c4",
+      "roof": "#42464a",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "entrance": "none"
+    },
+    "269": {
+      "group": "other-porthood-roads",
+      "road": "Justin Road",
+      "at": [
+        617130.4,
+        5097016.8
+      ],
+      "wall": "#cfd6d6",
+      "roof": "#6f3133",
+      "trim": "#eeede8"
+    },
     "275": {
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
@@ -1067,6 +1114,18 @@
       "trim": "#eeefea",
       "roofMaterial": "shingle",
       "door": "#696d6d"
+    },
+    "403": {
+      "group": "mabou-border-roads",
+      "road": "Hunters Road",
+      "at": [
+        618390.9,
+        5097123.8
+      ],
+      "wall": "#e2e0d6",
+      "roof": "#424549",
+      "trim": "#f0efe9",
+      "skirting": true
     },
     "425": {
       "group": "other-porthood-roads",
@@ -1361,6 +1420,18 @@
       "roof": "#26684c",
       "trim": "#f2f2ee"
     },
+    "699": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        613533.8,
+        5098832.6
+      ],
+      "wall": "#e2e4e0",
+      "roof": "#44484d",
+      "trim": "#eceee8",
+      "shutters": false
+    },
     "703": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1493,6 +1564,18 @@
       "roofMaterial": "shingle",
       "door": "#f0f0ec"
     },
+    "775": {
+      "group": "mabou-border-roads",
+      "road": "Hunters Road",
+      "at": [
+        619429.5,
+        5099886.4
+      ],
+      "wall": "#7e7b73",
+      "roof": "#8f9396",
+      "trim": "#928f87",
+      "door": "#a6a6a1"
+    },
     "780": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1568,6 +1651,30 @@
       "trim": "#f4f4f0",
       "roofMaterial": "shingle"
     },
+    "851": {
+      "group": "mabou-border-roads",
+      "road": "Hunters Road",
+      "at": [
+        619391.3,
+        5099891.6
+      ],
+      "wall": "#a8a59e",
+      "roof": "#a64546",
+      "trim": "#dcdad2",
+      "door": "#912c2f"
+    },
+    "854": {
+      "group": "mabou-border-roads",
+      "road": "Hunters Road",
+      "at": [
+        619407.6,
+        5099942.5
+      ],
+      "wall": "#9a9891",
+      "roof": "#a84645",
+      "trim": "#c8c5bc",
+      "door": "#9a2e30"
+    },
     "864": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1617,6 +1724,18 @@
       "trim": "#e6e5de",
       "roofMaterial": "shingle",
       "door": "#6f7371"
+    },
+    "966": {
+      "group": "mabou-border-roads",
+      "road": "Upper Southwest Mabou Road",
+      "at": [
+        617307.4,
+        5095724.6
+      ],
+      "wall": "#747c7e",
+      "roof": "#3f4347",
+      "trim": "#f0efe9",
+      "roofMaterial": "shingle"
     },
     "986": {
       "group": "main-street",
@@ -1845,6 +1964,19 @@
       "trim": "#f2f2ee",
       "door": "#f0f0ec"
     },
+    "1150": {
+      "group": "mabou-border-roads",
+      "road": "Hunters Road",
+      "at": [
+        619613.2,
+        5100293.1
+      ],
+      "wall": "#635c54",
+      "roof": "#4a4642",
+      "trim": "#8b847a",
+      "door": "#a29d88",
+      "roofMaterial": "shingle"
+    },
     "1157": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1951,6 +2083,53 @@
       "roofMaterial": "shingle",
       "door": "#a8a18d"
     },
+    "1318": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618113.0,
+        5101799.5
+      ],
+      "wall": "#4d5c4e",
+      "roof": "#3f4347",
+      "trim": "#eeede8",
+      "roofMaterial": "shingle",
+      "skirting": true
+    },
+    "1325": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619613.5,
+        5102922.5
+      ],
+      "wall": "#e2e2da",
+      "roof": "#74787a",
+      "trim": "#f0f0ec",
+      "skirting": true
+    },
+    "1330": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618252.1,
+        5101861.2
+      ],
+      "wall": "#6b574d",
+      "roof": "#8c9296",
+      "trim": "#888681"
+    },
+    "1337": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        618334.3,
+        5102949.4
+      ],
+      "wall": "#3a505d",
+      "roof": "#3a3f42",
+      "trim": "#e8e8e2"
+    },
     "1338": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -1963,6 +2142,30 @@
       "trim": "#f2f2ee",
       "roofMaterial": "metal",
       "door": "#a6a6a1"
+    },
+    "1342": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618842.6,
+        5102988.8
+      ],
+      "wall": "#b7b5ad",
+      "roof": "#b5373d",
+      "trim": "#f0efe9",
+      "door": "#5e2c2b"
+    },
+    "1345": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619537.1,
+        5103000.5
+      ],
+      "wall": "#8d908e",
+      "roof": "#adb2b6",
+      "trim": "#9a9c9a",
+      "door": "#4c4e4d"
     },
     "1354": {
       "group": "little-mabou-road",
@@ -1990,6 +2193,19 @@
       "roofMaterial": "shingle",
       "door": "#929695"
     },
+    "1359": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619509.3,
+        5103083.4
+      ],
+      "wall": "#474c50",
+      "roof": "#393d40",
+      "trim": "#f0f0ec",
+      "door": "#ecece6",
+      "roofMaterial": "shingle"
+    },
     "1361": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -2002,6 +2218,17 @@
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
     },
+    "1364": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619516.2,
+        5103096.7
+      ],
+      "wall": "#474c50",
+      "roof": "#393d40",
+      "trim": "#f0f0ec"
+    },
     "1365": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -2013,6 +2240,30 @@
       "roof": "#3e4246",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
+    },
+    "1377": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        616313.3,
+        5102274.2
+      ],
+      "wall": "#b7b5ae",
+      "roof": "#8f9395",
+      "trim": "#c8c6be",
+      "door": "#a6a6a1"
+    },
+    "1387": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619460.8,
+        5103263.3
+      ],
+      "wall": "#dedcc4",
+      "roof": "#424549",
+      "trim": "#f0f0ea",
+      "door": "#877860"
     },
     "1414": {
       "group": "little-mabou-road",
@@ -2059,6 +2310,17 @@
       "roof": "#4b5056",
       "trim": "#eeede8",
       "roofMaterial": "shingle"
+    },
+    "1441": {
+      "group": "mabou-border-roads",
+      "road": "Upper Southwest Mabou Road",
+      "at": [
+        616910.5,
+        5096224.0
+      ],
+      "wall": "#8b9296",
+      "roof": "#694e45",
+      "trim": "#ebeae4"
     },
     "1448": {
       "group": "main-street",
@@ -2134,6 +2396,18 @@
       "trim": "#f2f1eb",
       "door": "#f2f1eb",
       "roofMaterial": "shingle"
+    },
+    "1471": {
+      "group": "other-porthood-roads",
+      "road": "Justin Road",
+      "at": [
+        617126.5,
+        5097048.5
+      ],
+      "wall": "#883c3c",
+      "roof": "#858b90",
+      "trim": "#dcdad4",
+      "door": "#592e2e"
     },
     "1475": {
       "group": "main-street",
@@ -2329,6 +2603,17 @@
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
       "door": "#f0f0ec"
+    },
+    "1524": {
+      "group": "other-porthood-roads",
+      "road": "Justin Road",
+      "at": [
+        617090.9,
+        5097164.6
+      ],
+      "wall": "#823131",
+      "roof": "#585e5c",
+      "trim": "#eeede8"
     },
     "1526": {
       "group": "main-street",
@@ -2577,6 +2862,31 @@
       "trim": "#f4f4f0",
       "roofMaterial": "shingle"
     },
+    "1585": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        613300.8,
+        5098699.9
+      ],
+      "wall": "#d0ccb8",
+      "roof": "#464a50",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "1586": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        613208.2,
+        5098749.6
+      ],
+      "wall": "#9e463a",
+      "roof": "#44484d",
+      "trim": "#eceee8",
+      "dormer": false,
+      "shutters": false
+    },
     "1587": {
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
@@ -2752,6 +3062,18 @@
       "wall": "#e4e6e4",
       "roof": "#44484d",
       "trim": "#f0f0ec"
+    },
+    "1648": {
+      "group": "mabou-border-roads",
+      "road": "Hunters Road",
+      "at": [
+        619407.2,
+        5099910.9
+      ],
+      "wall": "#cfc9bc",
+      "roof": "#a8423f",
+      "trim": "#eeece6",
+      "door": "#7c2c2b"
     },
     "1653": {
       "group": "highway-19",
@@ -3086,6 +3408,21 @@
       "roof": "#3c4044",
       "trim": "#f2f2ee"
     },
+    "1789": {
+      "group": "other-porthood-roads",
+      "road": "Justin Road",
+      "at": [
+        617122.3,
+        5096945.6
+      ],
+      "wall": "#e6e6e0",
+      "roof": "#46494c",
+      "trim": "#f2f2ec",
+      "shutters": false,
+      "satelliteDish": false,
+      "eave": 4.8,
+      "ridge": 6.4
+    },
     "1791": {
       "group": "main-street",
       "road": "Main Street",
@@ -3182,6 +3519,88 @@
       "trim": "#c8c8c2",
       "roofMaterial": "shingle",
       "door": "#ababa5"
+    },
+    "1813": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619557.4,
+        5102961.1
+      ],
+      "wall": "#6f7679",
+      "roof": "#9ba2a6",
+      "trim": "#f0f0ec"
+    },
+    "1814": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618831.6,
+        5102967.7
+      ],
+      "wall": "#ccc8be",
+      "roof": "#5d3c3a",
+      "trim": "#eeece6",
+      "door": "#6f7371"
+    },
+    "1815": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618799.5,
+        5102987.5
+      ],
+      "wall": "#e2e4e0",
+      "roof": "#963432",
+      "trim": "#eceee8"
+    },
+    "1817": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618846.0,
+        5103007.5
+      ],
+      "wall": "#d4cfc3",
+      "roof": "#b05456",
+      "trim": "#eeede8",
+      "door": "#a8a18d"
+    },
+    "1823": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        617358.9,
+        5103170.6
+      ],
+      "wall": "#ebeae4",
+      "roof": "#43464a",
+      "trim": "#f2f2ee"
+    },
+    "1824": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619412.4,
+        5103185.4
+      ],
+      "wall": "#b2c2b2",
+      "roof": "#4a504e",
+      "trim": "#f0f0ec",
+      "roofShape": "hip",
+      "shutters": false
+    },
+    "1833": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619345.4,
+        5103306.6
+      ],
+      "wall": "#d6c87e",
+      "roof": "#6d453b",
+      "trim": "#f2f2ec",
+      "roofMaterial": "shingle"
     },
     "1839": {
       "group": "little-mabou-road",
