@@ -8204,6 +8204,32 @@
       "storeys": 2,
       "eave": 4.5,
       "ridge": 6.7
+    },
+    "221": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        628652.12,
+        5098212.8
+      ],
+      "wall": "#6c7682",
+      "roof": "#8f969a",
+      "trim": "#e8e8e2",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "shutters": false
+    },
+    "323": {
+      "group": "blackstone-and-mull-river",
+      "road": "Old Mull River Road",
+      "at": [
+        627662.13,
+        5095184.46
+      ],
+      "wall": "#a79f90",
+      "roof": "#4e4b47",
+      "trim": "#d0cabf",
+      "roofShape": "gable"
     }
   }
 }
