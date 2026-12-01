@@ -2202,7 +2202,6 @@
       "wall": "#44484e",
       "roof": "#484c52",
       "trim": "#eceee8",
-      "entrance": "none",
       "chimney": false,
       "shutters": false
     },
@@ -2720,8 +2719,7 @@
       "wall": "#e2e4e0",
       "roof": "#4c5056",
       "trim": "#eceee8",
-      "roofMaterial": "shingle",
-      "entrance": "none"
+      "roofMaterial": "shingle"
     },
     "1571": {
       "group": "main-street",
@@ -2734,7 +2732,6 @@
       "roof": "#686e74",
       "trim": "#eceee8",
       "roofMaterial": "shingle",
-      "entrance": "none",
       "chimney": false,
       "shutters": false
     },
