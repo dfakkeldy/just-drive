@@ -188,5 +188,255 @@ for bad in (['--every-m', '0'], ['--every-s', '-1'], ['--max-gap-s', '0'], ['--t
     except SystemExit as e:
         check('refuses ' + ' '.join(bad), e.code == 2)
 
+# ---- colour-correction wiring, cache validity, and symlink guards ----
+with tempfile.TemporaryDirectory() as tmp:
+    tdir = Path(tmp)
+    unfitted = tdir / 'unfitted.json'
+    unfitted.write_text('{"schema_version": 1, "fitted": false, "default_active": false, "profiles": {}}')
+    try:
+        d.main(['--camera', 'garmin', '--out', str(tdir / 'out'), '--stills', '--colour-correct',
+                '--colour-profile', str(unfitted), 'x.MP4'])
+        check('refuses --colour-correct when profile is unfitted', False)
+    except SystemExit as e:
+        check('refuses --colour-correct when profile is unfitted', e.code == 2)
+    res_off = d.apply_still_colour(tdir / 'missing.jpg', 'garmin', profile_path=unfitted, enabled=False)
+    res_auto = d.apply_still_colour(tdir / 'missing.jpg', 'garmin', profile_path=unfitted, enabled=None)
+    check('apply_still_colour no-ops when disabled or unfitted',
+          res_off['applied'] is False and res_off['reason'] == 'disabled'
+          and res_auto['applied'] is False and res_auto['reason'] == 'unfitted')
+
+    # Cache validity: raw still must miss cache when verified profile is active; corrected still must preserve metadata
+    # on a hit, and miss cache when switched back to --no-colour-correct or when profile fingerprint / lighting changes.
+    from PIL import Image
+    import json
+    spec_cc = importlib.util.spec_from_file_location('dashcam_colour', ROOT / 'tools' / 'dashcam_colour.py')
+    dc = importlib.util.module_from_spec(spec_cc)
+    spec_cc.loader.exec_module(dc)
+
+    prof_a = {
+        'schema_version': 1, 'fitted': True, 'default_active': True, 'mode': 'matrix',
+        'profiles': {'garmin': {'default_lighting': 'overcast', 'lighting': {
+            'overcast': {'mode': 'matrix', 'verified_reference': True, 'default_active': True,
+                         'tone_curve_knots': [i / 16.0 for i in range(17)], 'wb_gains': [1.0, 1.0, 1.0],
+                         'matrix_3x3': [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 'fingerprint': 'stale_fp'},
+            'sun': {'mode': 'matrix', 'verified_reference': True, 'default_active': True,
+                    'tone_curve_knots': [i / 16.0 for i in range(17)], 'wb_gains': [1.05, 1.0, 0.95],
+                    'matrix_3x3': [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 'fingerprint': 'stale_sun'},
+            'low-sun': {'mode': 'matrix', 'verified_reference': True, 'default_active': True,
+                        'tone_curve_knots': [i / 16.0 for i in range(17)], 'wb_gains': [0.92, 1.0, 1.12],
+                        'matrix_3x3': [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 'fingerprint': 'stale_low'},
+        }}},
+    }
+    # Edit wb_gains while deliberately leaving the stored 'fingerprint' string unchanged!
+    prof_b = json.loads(json.dumps(prof_a))
+    prof_b['profiles']['garmin']['lighting']['overcast']['wb_gains'] = [1.04, 1.0, 0.96]
+    # Nominal (default_active=False) sun profile paired with verified overcast
+    prof_nom_sun = json.loads(json.dumps(prof_a))
+    prof_nom_sun['profiles']['garmin']['lighting']['sun']['verified_reference'] = False
+    prof_nom_sun['profiles']['garmin']['lighting']['sun']['default_active'] = False
+    pa_path, pb_path, pns_path = tdir / 'prof_a.json', tdir / 'prof_b.json', tdir / 'prof_nom_sun.json'
+    pa_path.write_text(json.dumps(prof_a))
+    pb_path.write_text(json.dumps(prof_b))
+    pns_path.write_text(json.dumps(prof_nom_sun))
+
+    still_p = tdir / 'frame.jpg'
+    Image.new('RGB', (32, 32), (100, 120, 140)).save(still_p, format='JPEG')
+    # Pre-existing raw JPEG must NOT be returned as a cache hit when correction is enabled
+    miss_raw = d._check_still_cache(still_p, dict(camera='garmin', lighting='overcast', profile_path=pa_path, enabled=True))
+    check('pre-existing raw JPEG misses cache when colour correction is active', miss_raw is None)
+    # Apply correction -> stamps JPEG comment -> cache hit preserves applied=True and lighting='overcast'
+    dc.correct_still_file(still_p, still_p, camera='garmin', lighting='overcast', profile_path=pa_path, enabled=True)
+    hit_cc = d._check_still_cache(still_p, dict(camera='garmin', lighting='overcast', profile_path=pa_path, enabled=None))
+    check('corrected JPEG cache hit preserves applied=True and lighting metadata',
+          hit_cc is not None and hit_cc['applied'] is True and hit_cc['lighting'] == 'overcast', str(hit_cc))
+    # Switching to --no-colour-correct, another lighting override, or editing wb_gains (even with stale fingerprint string) must invalidate cache
+    miss_off = d._check_still_cache(still_p, dict(camera='garmin', lighting='overcast', profile_path=pa_path, enabled=False))
+    miss_light = d._check_still_cache(still_p, dict(camera='garmin', lighting='sun', profile_path=pa_path, enabled=None))
+    miss_fp = d._check_still_cache(still_p, dict(camera='garmin', lighting='overcast', profile_path=pb_path, enabled=None))
+    check('cache invalidates on --no-colour-correct, lighting change, and live coefficient edit',
+          miss_off is None and miss_light is None and miss_fp is None)
+
+    # Auto-lighting cache: hits on identical midday bright sun scene; misses on coefficient edit, timestamp shift to low-sun,
+    # and forced nominal sun JPEG checked under auto policy (enabled=None).
+    import numpy as np
+    sun_still = tdir / 'sun_auto.jpg'
+    sun_arr = np.vstack([np.full((32, 64, 3), 245, dtype=np.uint8), np.full((32, 64, 3), 28, dtype=np.uint8)])
+    Image.fromarray(sun_arr).save(sun_still, format='JPEG', quality=92)
+    res_auto_sun = dc.correct_still_file(
+        sun_still, sun_still, camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00',
+        profile_path=pa_path, enabled=None,
+    )
+    hit_auto_sun = d._check_still_cache(
+        sun_still, dict(camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00', profile_path=pa_path, enabled=None),
+    )
+    miss_auto_upd = d._check_still_cache(
+        sun_still, dict(camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00', profile_path=pb_path, enabled=None),
+    )
+    miss_auto_time = d._check_still_cache(
+        sun_still, dict(camera='garmin', lighting='auto', halifax='2026-12-01 07:50:00', profile_path=pa_path, enabled=None),
+    )
+    check('auto-lighting cache hits on identical bright sun scene and invalidates on coeff edit or low-sun time shift',
+          res_auto_sun['lighting'] == 'sun'
+          and hit_auto_sun is not None and hit_auto_sun['applied'] is True and hit_auto_sun['lighting'] == 'sun'
+          and miss_auto_upd is None and miss_auto_time is None,
+          str((res_auto_sun, hit_auto_sun, miss_auto_upd, miss_auto_time)))
+
+    nom_sun_still = tdir / 'nom_sun.jpg'
+    Image.fromarray(sun_arr).save(nom_sun_still, format='JPEG', quality=92)
+    res_forced_nom = dc.correct_still_file(
+        nom_sun_still, nom_sun_still, camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00',
+        profile_path=pns_path, enabled=True,
+    )
+    miss_nom_auto = d._check_still_cache(
+        nom_sun_still, dict(camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00', profile_path=pns_path, enabled=None),
+    )
+    check('forced nominal sun JPEG does not cache-hit a later auto (enabled=None) request',
+          res_forced_nom['applied'] is True and res_forced_nom['lighting'] == 'sun' and miss_nom_auto is None,
+          str((res_forced_nom, miss_nom_auto)))
+
+    # Mixed eligibility (verified overcast + nominal sun): sunny frame stays raw under auto, hits cache on rerun,
+    # and invalidates once sun becomes eligible (pa_path), forced (enabled=True), or timestamp shifts to low-sun!
+    auto_raw_sun = tdir / 'auto_raw_sun.jpg'
+    Image.fromarray(sun_arr).save(auto_raw_sun, format='JPEG', quality=92)
+    res_auto_nom = dc.correct_still_file(
+        auto_raw_sun, auto_raw_sun, camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00',
+        profile_path=pns_path, enabled=None,
+    )
+    dc.stamp_raw_still_cache_meta(auto_raw_sun, stream='0:v:0', auto_raw_info=res_auto_nom)
+    hit_auto_nom = d._check_still_cache(
+        auto_raw_sun, dict(camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00', profile_path=pns_path, enabled=None),
+    )
+    miss_now_verified = d._check_still_cache(
+        auto_raw_sun, dict(camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00', profile_path=pa_path, enabled=None),
+    )
+    miss_now_forced = d._check_still_cache(
+        auto_raw_sun, dict(camera='garmin', lighting='auto', halifax='2026-12-01 12:15:00', profile_path=pns_path, enabled=True),
+    )
+    miss_now_low = d._check_still_cache(
+        auto_raw_sun, dict(camera='garmin', lighting='auto', halifax='2026-12-01 07:50:00', profile_path=pns_path, enabled=None),
+    )
+    check('auto-mode raw sunny frame (nominal sun + verified overcast) caches on rerun and invalidates on eligibility/time change',
+          res_auto_nom['applied'] is False and res_auto_nom['lighting'] == 'sun'
+          and hit_auto_nom is not None and hit_auto_nom['applied'] is False and hit_auto_nom['cached'] is True
+          and miss_now_verified is None and miss_now_forced is None and miss_now_low is None,
+          str((res_auto_nom, hit_auto_nom, miss_now_verified, miss_now_forced, miss_now_low)))
+
+    # Unlabelled Piqo FL clip (no FH/FL in clip_name, resolved via 848px width): raw FL sun still caches while
+    # piqo-fl sun is nominal and invalidates as soon as piqo-fl sun becomes eligible (with or without explicit width).
+    prof_fl_nom = {
+        'schema_version': 1, 'fitted': True, 'default_active': True, 'mode': 'matrix',
+        'profiles': {'piqo-fl': json.loads(json.dumps(prof_nom_sun['profiles']['garmin']))},
+    }
+    prof_fl_ver = {
+        'schema_version': 1, 'fitted': True, 'default_active': True, 'mode': 'matrix',
+        'profiles': {'piqo-fl': json.loads(json.dumps(prof_a['profiles']['garmin']))},
+    }
+    fl_nom_p, fl_ver_p = tdir / 'fl_nom.json', tdir / 'fl_ver.json'
+    fl_nom_p.write_text(json.dumps(prof_fl_nom))
+    fl_ver_p.write_text(json.dumps(prof_fl_ver))
+    fl_still = tdir / 'unlabelled_fl.jpg'
+    fl_arr = np.vstack([np.full((32, 848, 3), 245, dtype=np.uint8), np.full((32, 848, 3), 28, dtype=np.uint8)])
+    Image.fromarray(fl_arr).save(fl_still, format='JPEG', quality=92)
+    res_fl = dc.correct_still_file(
+        fl_still, fl_still, camera='piqo-side', clip_name='clip001.mp4',
+        lighting='auto', halifax='2026-12-01 12:15:00', profile_path=fl_nom_p, enabled=None,
+    )
+    dc.stamp_raw_still_cache_meta(fl_still, stream='0:v:0', auto_raw_info=res_fl)
+    hit_fl_hdr = d._check_still_cache(
+        fl_still, dict(camera='piqo-side', clip_name='clip001.mp4', lighting='auto',
+                       halifax='2026-12-01 12:15:00', profile_path=fl_nom_p, enabled=None),
+    )
+    miss_fl_hdr = d._check_still_cache(
+        fl_still, dict(camera='piqo-side', clip_name='clip001.mp4', lighting='auto',
+                       halifax='2026-12-01 12:15:00', profile_path=fl_ver_p, enabled=None),
+    )
+    miss_fl_w = d._check_still_cache(
+        fl_still, dict(camera='piqo-side', clip_name='clip001.mp4', width=848, lighting='auto',
+                       halifax='2026-12-01 12:15:00', profile_path=fl_ver_p, enabled=None),
+    )
+    miss_fl_w0 = d._check_still_cache(
+        fl_still, dict(camera='piqo-side', clip_name='clip001.mp4', width=0, lighting='auto',
+                       halifax='2026-12-01 12:15:00', profile_path=fl_ver_p, enabled=None),
+    )
+    check('unlabelled Piqo FL still resolves width in cache lookup and invalidates when piqo-fl sun becomes eligible',
+          res_fl['camera'] == 'piqo-fl' and res_fl['applied'] is False
+          and hit_fl_hdr is not None and hit_fl_hdr['applied'] is False and hit_fl_hdr['cached'] is True
+          and miss_fl_hdr is None and miss_fl_w is None and miss_fl_w0 is None,
+          str((res_fl, hit_fl_hdr, miss_fl_hdr, miss_fl_w, miss_fl_w0)))
+
+    # Partial-profile rerun (Garmin fitted, Piqo unfitted): raw Piqo cache check must NEVER crash on None.get();
+    # untagged legacy raw misses once, and v2-stamped raw hits cleanly on rerun!
+    piqo_still = tdir / 'piqo_raw.jpg'
+    Image.new('RGB', (32, 32), (80, 90, 100)).save(piqo_still, format='JPEG', quality=90)
+    piqo_colour = dict(camera='piqo-side', clip_name='2026_1201_FH', lighting='auto', profile_path=pa_path, enabled=None)
+    miss_legacy_piqo = d._check_still_cache(piqo_still, piqo_colour)
+    dc.stamp_raw_still_cache_meta(piqo_still, stream='0:v:0')
+    hit_v2_piqo = d._check_still_cache(piqo_still, piqo_colour)
+    check('partial-profile Piqo rerun invalidates untagged legacy raw and hits v2 raw cache cleanly without crashing',
+          miss_legacy_piqo is None
+          and hit_v2_piqo is not None and hit_v2_piqo['applied'] is False and hit_v2_piqo['cached'] is True,
+          str((miss_legacy_piqo, hit_v2_piqo)))
+
+    # Multi-stream MP4 regression: save_still must refresh an untagged legacy blue JPEG from stream 0:v:0 (red),
+    # stamp it losslessly with v2 raw metadata, and cache-hit on rerun without re-decoding.
+    import shutil, subprocess
+    if shutil.which('ffmpeg'):
+        ms_mp4 = tdir / 'multi.mp4'
+        subprocess.run([
+            'ffmpeg', '-v', 'error', '-y',
+            '-f', 'lavfi', '-i', 'color=c=red:s=64x64:d=0.5:r=10',
+            '-f', 'lavfi', '-i', 'color=c=blue:s=128x128:d=0.5:r=10',
+            '-map', '0:v:0', '-map', '1:v:0',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+            '-disposition:v:0', '0', '-disposition:v:1', 'default',
+            str(ms_mp4),
+        ], check=True)
+        ms_out = tdir / 'ms_still.jpg'
+        # Pre-seed an untagged legacy blue JPEG (as if extracted before -map 0:v:0)
+        Image.new('RGB', (128, 128), (0, 0, 240)).save(ms_out, format='JPEG', quality=90)
+        r1 = d.save_still(ms_mp4, [0.0, 0.1], 0, 0.0, ms_out, colour=piqo_colour)
+        with Image.open(ms_out) as im_ms:
+            arr_ms = np.asarray(im_ms.convert('RGB'), dtype=np.float64)
+        r2 = d.save_still(ms_mp4, [0.0, 0.1], 0, 0.0, ms_out, colour=piqo_colour)
+        check('save_still refreshes untagged legacy still from 0:v:0 (red) and hits v2 raw cache on rerun',
+              arr_ms.shape[:2] == (64, 64) and float(arr_ms[..., 0].mean()) > 180 and float(arr_ms[..., 2].mean()) < 40
+              and not r1.get('cached') and bool(r2.get('cached')) and r2.get('applied') is False,
+              f'shape={arr_ms.shape} mean={arr_ms.mean(axis=(0, 1)).round(1).tolist()} r1={r1} r2={r2}')
+
+    # Symlink guard in save_still & write_json + linked worktree/main checkout root guard + misplaced data/ symlink
+    bad_dst = tdir / 'bad_still.jpg'
+    tracked_target = ROOT / 'tools' / '.should-never-exist-frames-test'
+    bad_dst.symlink_to(tracked_target)
+    sym_ok = True
+    for fn in (
+        lambda: d.save_still(tdir / 'x.mp4', [0.0], 0, 0.0, bad_dst),
+        lambda: d.write_json(bad_dst, {'x': 1}),
+    ):
+        try:
+            fn()
+            sym_ok = False
+        except ValueError:
+            pass
+    roots_ok = True
+    for ar in d._guarded_repo_roots():
+        for cand_bad in (ar / 'tools' / '.should-never-exist', ar / 'TOOLS' / '.should-never-exist'):
+            if cand_bad.parent.exists():
+                try:
+                    d._assert_private_path(cand_bad, 'test')
+                    roots_ok = False
+                except ValueError:
+                    pass
+    bad_data_repo = tdir / 'bad-data-repo'
+    (bad_data_repo / 'tools').mkdir(parents=True)
+    (bad_data_repo / 'data').symlink_to(bad_data_repo / 'tools')
+    for cand_bad in (bad_data_repo / 'tools' / 'evil.jpg', bad_data_repo / 'data' / 'evil.jpg'):
+        try:
+            d._assert_private_path(cand_bad, 'test', repo=bad_data_repo)
+            roots_ok = False
+        except ValueError:
+            pass
+    check('save_still, write_json, linked checkout guards, and misplaced data/ symlink reject tracked paths',
+          sym_ok and roots_ok and not tracked_target.exists())
+
 print(f'{len(FAILS)} failed' if FAILS else 'all passed')
 sys.exit(1 if FAILS else 0)
