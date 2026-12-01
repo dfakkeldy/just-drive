@@ -89,20 +89,31 @@ const BUNDLE_META: Record<BundleKind, { label: string; weight: number; colour: n
 
 const LOADING_SALT = 149;
 
-/** Deterministic daily load for the sorting bay: short and brisk (5 to 8 bundles). */
-export function dayBundles(day: number, double: boolean, stops = 0): MailBundle[] {
+/** Deterministic daily load for the sorting bay: short and brisk (5 to 8 bundles; 10 to 14 in Christmas rush). */
+export function dayBundles(day: number, double: boolean, stops = 0, christmas = false): MailBundle[] {
   const kind = dayType(day);
-  const count = double ? 8 : kind === 'flyers' ? 7 : kind === 'light' ? 5 : stops > 45 ? 7 : 6;
-  const pool: BundleKind[] = kind === 'flyers'
-    ? ['flyers', 'letters', 'flyers', 'parcel', 'flyers', 'registered', 'oversize', 'flyers']
-    : double
-      ? ['letters', 'parcel', 'flyers', 'oversize', 'letters', 'parcel', 'registered', 'oversize']
-      : ['letters', 'parcel', 'flyers', 'registered', 'parcel', 'oversize', 'letters', 'flyers'];
+  const count = christmas
+    ? (double ? 14 : kind === 'flyers' ? 12 : kind === 'light' ? 10 : stops > 45 ? 12 : 11)
+    : (double ? 8 : kind === 'flyers' ? 7 : kind === 'light' ? 5 : stops > 45 ? 7 : 6);
+  const pool: BundleKind[] = christmas
+    ? ['parcel', 'oversize', 'parcel', 'parcel', 'oversize', 'parcel', 'registered', 'parcel', 'oversize', 'letters']
+    : kind === 'flyers'
+      ? ['flyers', 'letters', 'flyers', 'parcel', 'flyers', 'registered', 'oversize', 'flyers']
+      : double
+        ? ['letters', 'parcel', 'flyers', 'oversize', 'letters', 'parcel', 'registered', 'oversize']
+        : ['letters', 'parcel', 'flyers', 'registered', 'parcel', 'oversize', 'letters', 'flyers'];
+  const holidayWraps = [0xa67a50, 0xa82e32, 0x2d6e41, 0xb88642];
   const out: MailBundle[] = [];
   for (let i = 0; i < count; i++) {
-    const pick = pool[(i + Math.floor(draw(day, i, LOADING_SALT) * pool.length)) % pool.length];
+    const r = draw(day, i, LOADING_SALT);
+    const pick: BundleKind = christmas && i % 3 !== 2
+      ? (r < 0.34 ? 'oversize' : 'parcel')
+      : pool[(i + Math.floor(r * pool.length)) % pool.length];
     const meta = BUNDLE_META[pick];
-    out.push({ index: i, kind: pick, label: meta.label, weight: meta.weight, colour: meta.colour });
+    const isHolidayParcel = christmas && (pick === 'parcel' || pick === 'oversize');
+    const colour = isHolidayParcel ? holidayWraps[(i + day) % holidayWraps.length] : meta.colour;
+    const label = isHolidayParcel ? (pick === 'oversize' ? 'Holiday oversize box' : 'Holiday parcel') : meta.label;
+    out.push({ index: i, kind: pick, label, weight: meta.weight, colour });
   }
   return out;
 }
@@ -144,13 +155,17 @@ export class LoadingRun {
   private needlePhase = 0;
   private closeTimer = 0;
 
-  constructor(readonly day: number, readonly double = false, stops = 0) {
-    this.bundles = dayBundles(Math.max(1, day), double, stops);
-    this.bossLine = double
-      ? 'Double mail today. Two days in one boot. Load up.'
-      : dayType(Math.max(1, day)) === 'flyers'
-        ? 'Flyer day. Every box wants them. Load up.'
-        : 'Day’s mail is on the bench. Load the boot and get out there.';
+  constructor(readonly day: number, readonly double = false, stops = 0, readonly christmas = false) {
+    this.bundles = dayBundles(Math.max(1, day), double, stops, christmas);
+    this.bossLine = christmas
+      ? (double
+        ? 'Double mail in December. Half the county ordered online. Load up.'
+        : 'Christmas parcel rush. Stacks to the ceiling. Load the boot and get out there.')
+      : double
+        ? 'Double mail today. Two days in one boot. Load up.'
+        : dayType(Math.max(1, day)) === 'flyers'
+          ? 'Flyer day. Every box wants them. Load up.'
+          : 'Day’s mail is on the bench. Load the boot and get out there.';
   }
 
   get total(): number { return this.bundles.length; }
