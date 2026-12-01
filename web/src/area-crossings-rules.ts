@@ -277,7 +277,7 @@ export function distanceToCrossingGate(
 
 const STRIP_ON_CROSSING = [
   'at', 'road', 'f', 'dir', 'start', 'trip', 'poster',
-  'demo', 'shot', 'cam', 'camground', 'daily', 'title',
+  'demo', 'shot', 'cam', 'camground', 'daily', 'title', 'house',
 ] as const;
 
 export interface CrossingRuntimeState {
@@ -308,6 +308,7 @@ export function buildCrossingUrl(
 ): string {
   const query = new URLSearchParams(currentParams);
   for (const key of STRIP_ON_CROSSING) query.delete(key);
+  if (query.get('xmas')?.trim().toLowerCase() === 'gallery') query.set('xmas', '1');
 
   // Always serialize the live vehicle ID (including 'car') so saved Explore storage ('sxs'/'drone') cannot override it.
   if (runtime.vehicleId && runtime.vehicleId !== 'drone') {

@@ -1609,7 +1609,6 @@ let crossingPosePlaced = false;
     }
   }
 }
-const activeCrossingArrival = crossingPosePlaced ? crossingArrival : null;
 
 scene.add(shift.group);
 let christmasGalleryPose: GalleryPose | null = null;
@@ -1625,6 +1624,7 @@ if (!DAILY && christmasSettings.gallery && !tourConfig && christmasModules && fi
     hookPlaced = true; jumpPlacement++;
   }
 }
+const activeCrossingArrival = crossingPosePlaced && !christmasGalleryPose ? crossingArrival : null;
 // Self-driving tour mode (?tour=lights): lazy-loaded so ordinary play downloads zero tour code.
 const tourMod = tourConfig ? await tourChunk!.take().catch(partFailed) : null;
 const parsedTour = tourMod ? tourMod.readTour(params) : null;
