@@ -8152,8 +8152,7 @@
       "trim": "#f0efe9",
       "roofShape": "gable",
       "dormer": true,
-      "dormers": 2,
-      "chimney": true
+      "dormers": 2
     },
     "1173": {
       "group": "mabou-harbour-and-mines",
