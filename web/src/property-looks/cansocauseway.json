@@ -41,6 +41,24 @@
         "Troy Drive",
         "Creignish Mountain Road"
       ]
+    },
+    "charles-maclean-road": {
+      "label": "Charles MacLean Road",
+      "roads": [
+        "Charles MacLean Road"
+      ]
+    },
+    "port-hastings-side-roads": {
+      "label": "Reeves Street, Railroad, Old Victoria Road, Newtown Road, Church Street, Lovers Lane & Hilltop Drive",
+      "roads": [
+        "Reeves Street",
+        "Railroad",
+        "Old Victoria Road",
+        "Newtown Road",
+        "Church Street",
+        "Lovers Lane",
+        "Hilltop Drive"
+      ]
     }
   },
   "overrides": {
@@ -1955,6 +1973,383 @@
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
       "chimney": false
+    },
+    "150": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        625892.5,
+        5055276.0
+      ],
+      "wall": "#2c4060",
+      "roof": "#6e767c",
+      "trim": "#f2f2ec",
+      "door": "#e8e7e0",
+      "roofMaterial": "shingle"
+    },
+    "149": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        625914.1,
+        5055265.6
+      ],
+      "wall": "#c43840",
+      "roof": "#3e4448",
+      "trim": "#f4f2ec",
+      "door": "#a2a5a0",
+      "roofMaterial": "shingle"
+    },
+    "24": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        625973.8,
+        5055210.8
+      ],
+      "wall": "#1f6cb0",
+      "roof": "#8a9298",
+      "trim": "#f4f6f8",
+      "door": "#8e9493",
+      "roofMaterial": "shingle"
+    },
+    "145": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626035.8,
+        5055162.8
+      ],
+      "wall": "#5b7894",
+      "roof": "#5a5e64",
+      "trim": "#e8eaec",
+      "door": "#d8dce0"
+    },
+    "144": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626039.8,
+        5055127.2
+      ],
+      "wall": "#a8b6c4",
+      "roof": "#3e444a",
+      "trim": "#f6f5f0"
+    },
+    "143": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626059.1,
+        5055110.8
+      ],
+      "wall": "#e8e6e2",
+      "roof": "#454b50",
+      "trim": "#f4f2ec"
+    },
+    "135": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626203.9,
+        5054969.3
+      ],
+      "wall": "#c6cac8",
+      "roof": "#3a4044",
+      "trim": "#f4f4f2",
+      "door": "#e8e7e0",
+      "roofMaterial": "shingle"
+    },
+    "134": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626266.4,
+        5054924.5
+      ],
+      "wall": "#2f7a74",
+      "roof": "#3a4044",
+      "trim": "#f2f4f2"
+    },
+    "133": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626293.0,
+        5054872.7
+      ],
+      "wall": "#2a3c56",
+      "roof": "#2e3438",
+      "trim": "#f0f2f4"
+    },
+    "1678": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626380.8,
+        5054792.0
+      ],
+      "wall": "#4c5b6a",
+      "roof": "#464b50",
+      "trim": "#eef0ec"
+    },
+    "1463": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626385.2,
+        5054771.9
+      ],
+      "wall": "#52616e",
+      "roof": "#4a4e54",
+      "trim": "#eef0ec",
+      "door": "#e6e8e4"
+    },
+    "1462": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626359.4,
+        5054742.5
+      ],
+      "wall": "#4a5d6c",
+      "roof": "#484c50",
+      "trim": "#f0efe8"
+    },
+    "1460": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626411.7,
+        5054703.7
+      ],
+      "wall": "#a4c4d8",
+      "roof": "#4a5056",
+      "trim": "#f4f2ec"
+    },
+    "1459": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626377.1,
+        5054700.7
+      ],
+      "wall": "#eeede8",
+      "roof": "#4e5256",
+      "trim": "#f4f3ee",
+      "door": "#6f7371"
+    },
+    "1458": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626424.9,
+        5054632.8
+      ],
+      "wall": "#8a827a",
+      "roof": "#585652",
+      "trim": "#eceae2"
+    },
+    "1376": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626521.4,
+        5054511.5
+      ],
+      "wall": "#dde0dc",
+      "roof": "#5a5e64",
+      "trim": "#f0f0ea"
+    },
+    "1378": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626496.1,
+        5054469.7
+      ],
+      "wall": "#8e8b84",
+      "roof": "#686660",
+      "trim": "#b8b5ae",
+      "door": "#7a7872"
+    },
+    "1402": {
+      "group": "port-hastings-side-roads",
+      "road": "Reeves Street",
+      "at": [
+        626542.8,
+        5054413.8
+      ],
+      "wall": "#e4e2dc",
+      "roof": "#6e7478",
+      "trim": "#f2f0ea",
+      "door": "#787a76",
+      "roofMaterial": "shingle"
+    },
+    "1401": {
+      "group": "port-hastings-side-roads",
+      "road": "Reeves Street",
+      "at": [
+        626552.2,
+        5054397.8
+      ],
+      "wall": "#e6e6e0",
+      "roof": "#7a8086",
+      "trim": "#f4f2ec",
+      "door": "#696d6d",
+      "roofMaterial": "shingle"
+    },
+    "1537": {
+      "group": "port-hastings-side-roads",
+      "road": "Reeves Street",
+      "at": [
+        626563.0,
+        5054380.0
+      ],
+      "wall": "#e5e4de",
+      "roof": "#766d66",
+      "trim": "#f2f0ea",
+      "door": "#707478",
+      "roofMaterial": "shingle"
+    },
+    "1400": {
+      "group": "port-hastings-side-roads",
+      "road": "Reeves Street",
+      "at": [
+        626612.3,
+        5054300.6
+      ],
+      "wall": "#5e7088",
+      "roof": "#3e4a56",
+      "trim": "#e8eef2",
+      "door": "#787a76",
+      "roofMaterial": "shingle"
+    },
+    "423": {
+      "group": "port-hastings-side-roads",
+      "road": "Railroad",
+      "at": [
+        626121.4,
+        5054937.5
+      ],
+      "wall": "#f7f6f2",
+      "roof": "#e4e2dc",
+      "trim": "#f4f2ec",
+      "door": "#a6a6a1",
+      "roofMaterial": "shingle"
+    },
+    "392": {
+      "group": "port-hastings-side-roads",
+      "road": "Railroad",
+      "at": [
+        626148.7,
+        5054912.8
+      ],
+      "wall": "#e4e2dc",
+      "roof": "#c8ccd0",
+      "trim": "#f4f2ec"
+    },
+    "16": {
+      "group": "port-hastings-side-roads",
+      "road": "Old Victoria Road",
+      "at": [
+        624393.9,
+        5056164.1
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#98534e",
+      "trim": "#f2f2ec",
+      "door": "#8e9493"
+    },
+    "6": {
+      "group": "port-hastings-side-roads",
+      "road": "Old Victoria Road",
+      "at": [
+        624463.8,
+        5056073.5
+      ],
+      "wall": "#f0efe8",
+      "roof": "#5c6066",
+      "trim": "#f4f3ee",
+      "door": "#6f7371"
+    },
+    "103": {
+      "group": "port-hastings-side-roads",
+      "road": "Newtown Road",
+      "at": [
+        623973.1,
+        5056410.8
+      ],
+      "wall": "#3d6da3",
+      "roof": "#6e757e",
+      "trim": "#f2f2ee"
+    },
+    "69": {
+      "group": "port-hastings-side-roads",
+      "road": "Newtown Road",
+      "at": [
+        623965.3,
+        5056402.6
+      ],
+      "wall": "#3d6da3",
+      "roof": "#6e757e",
+      "trim": "#f2f2ee"
+    },
+    "383": {
+      "group": "port-hastings-side-roads",
+      "road": "Church Street",
+      "at": [
+        624760.3,
+        5055870.4
+      ],
+      "wall": "#4c4846",
+      "roof": "#3e4145",
+      "trim": "#f0efe8"
+    },
+    "105": {
+      "group": "port-hastings-side-roads",
+      "road": "Lovers Lane",
+      "at": [
+        624605.2,
+        5055943.4
+      ],
+      "wall": "#7c8076",
+      "roof": "#54585c",
+      "trim": "#ecebe4"
+    },
+    "1673": {
+      "group": "port-hastings-side-roads",
+      "road": "Hilltop Drive",
+      "at": [
+        626437.6,
+        5054651.1
+      ],
+      "wall": "#bdb7ac",
+      "roof": "#6e6964",
+      "trim": "#eceae2"
+    },
+    "766": {
+      "group": "side-roads",
+      "road": "Troy Drive",
+      "at": [
+        622087.4,
+        5059625.8
+      ],
+      "wall": "#dde0de",
+      "roof": "#5c6066",
+      "trim": "#f0f0ea",
+      "door": "#e6e8e4"
+    },
+    "1045": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        624675.2,
+        5055901.3
+      ],
+      "wall": "#7c7872",
+      "roof": "#4c5056",
+      "trim": "#e8e9e4"
     },
     "850": {
       "group": "highway-19-north",

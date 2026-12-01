@@ -1809,6 +1809,175 @@
       "wall": "#c8ced2",
       "roof": "#72767c",
       "trim": "#f0f0ea"
+    },
+    "971": {
+      "group": "highway-19-north",
+      "road": "Highway 19",
+      "at": [
+        617179.5,
+        5082319.3
+      ],
+      "wall": "#485260",
+      "roof": "#42474e",
+      "trim": "#ecece6",
+      "door": "#ecece6"
+    },
+    "918": {
+      "group": "highway-19-north",
+      "road": "Highway 19",
+      "at": [
+        617098.2,
+        5081368.5
+      ],
+      "wall": "#e2e4df",
+      "roof": "#52565c",
+      "trim": "#f0f0ea",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "866": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        616913.1,
+        5080157.0
+      ],
+      "wall": "#d8ddd8",
+      "roof": "#3e4b47",
+      "trim": "#f0f0ea",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "936": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617157.5,
+        5078944.0
+      ],
+      "wall": "#e0e2de",
+      "roof": "#43464b",
+      "trim": "#f0f0ea",
+      "dormer": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "810": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618144.8,
+        5076301.5
+      ],
+      "wall": "#747b82",
+      "roof": "#4c5055",
+      "trim": "#ecece6",
+      "door": "#ecece6"
+    },
+    "665": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618179.1,
+        5074226.7
+      ],
+      "wall": "#dfe2de",
+      "roof": "#4c5056",
+      "trim": "#f0f0ea",
+      "door": "#ecece8"
+    },
+    "283": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617050.3,
+        5081430.8
+      ],
+      "wall": "#72808b",
+      "roof": "#44484d",
+      "trim": "#eef0ec",
+      "door": "#ecece8",
+      "entrance": "small steps"
+    },
+    "277": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617052.1,
+        5081394.5
+      ],
+      "wall": "#d6dce0",
+      "roof": "#52575e",
+      "trim": "#f0f0ec",
+      "entrance": "small steps"
+    },
+    "267": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617053.7,
+        5081372.0
+      ],
+      "wall": "#dde0de",
+      "roof": "#44484e",
+      "trim": "#f0f0ec",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "251": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617056.0,
+        5081352.5
+      ],
+      "wall": "#d4d8da",
+      "roof": "#464a50",
+      "trim": "#f0f0ec",
+      "entrance": "small steps"
+    },
+    "246": {
+      "group": "judique-side-roads",
+      "road": "Keltic Drive",
+      "at": [
+        617056.5,
+        5081333.5
+      ],
+      "wall": "#8a96a0",
+      "roof": "#44484d",
+      "trim": "#eef0ec",
+      "door": "#ecece8"
+    },
+    "1035": {
+      "group": "judique-side-roads",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        618140.8,
+        5074169.8
+      ],
+      "wall": "#6c6966",
+      "roof": "#464a4f",
+      "trim": "#f0f0ea",
+      "door": "#b82e32",
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     }
   }
 }
