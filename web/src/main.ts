@@ -316,7 +316,7 @@ const airportChunk = ERA.modern && AREA.airport && params.get('airport') !== '0'
 const pavedChunk = pavedRead ? early(import('./paved')) : null;
 const weatherActive = ERA.modern && !lightStudy.active && !DAILY;
 const dynamicWeather = weatherActive && weather.live;
-let liveReading: LiveWeatherReading | null = dynamicWeather ? readCachedLiveWeather() : null;
+let liveReading: LiveWeatherReading | null = dynamicWeather ? readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, AREA.id) : null;
 const initialMood = liveReading ? liveReading.mood : weather.mood;
 const initialRain = liveReading ? liveReading.rain : weather.rain;
 const winter = weatherActive && winterCover(weather);
@@ -397,7 +397,7 @@ const baseNightStars = nightLook?.stars ?? 0, baseNightWarm = nightLook?.warm ??
 // Drive around: Apply keeps the player's place, as the light study does. A mail shift starts its day again.
 const weatherPanel = !noHud && !lightStudy.active
   ? weatherUI(weather, mailMode ? undefined : () => ({ e: vehicle.x + manifest.village[0], n: manifest.village[1] - vehicle.z, heading: THREE.MathUtils.radToDeg(vehicle.heading) }), weatherActive,
-      dynamicWeather ? formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading) : '')
+      dynamicWeather ? formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading, AREA.name) : '', AREA.name)
   : null;
 // A weather mood changes numbers the light already has. Clear gives null: nothing below runs and the frame is as before.
 const mood = lightStudy.active || (!weatherActive && (initialMood === 'rain' || initialMood === 'snow'))
@@ -3043,6 +3043,12 @@ if (dynamicWeather) {
     refreshDynamicWeather(true);
     roadAnnouncer.reset(activeRoadForecast.baseCondition);
   };
+  let liveAreaId = AREA.id;
+  let liveAreaName = AREA.name;
+  let liveAreaBounds: readonly [number, number, number, number] | null =
+    Array.isArray(manifest.mid) && manifest.mid.length === 4
+      ? manifest.mid as readonly [number, number, number, number]
+      : null;
   const applyLiveReading = (reading: LiveWeatherReading | null, immediate = false) => {
     if (reading) {
       liveReading = reading;
@@ -3063,7 +3069,7 @@ if (dynamicWeather) {
         : [];
       refreshDynamicWeather(immediate);
     }
-    weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false));
+    weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false, liveAreaName));
     if (stormDay && started && !endings.busy && !interiors.busy && shift instanceof Shift && !shift.ended && shift.done === 0 && shift.complaints.all.length === 0 && waitingToDrive) {
       stormDay.maybeOffer(() => {});
     }
@@ -3074,7 +3080,7 @@ if (dynamicWeather) {
     if (liveRefreshInFlight) return;
     liveRefreshInFlight = true;
     const seq = ++liveRefreshSeq;
-    void fetchLiveWeather({ forceRefresh })
+    void fetchLiveWeather({ areaId: liveAreaId, bounds: liveAreaBounds, forceRefresh })
       .then(reading => { if (seq === liveRefreshSeq) applyLiveReading(reading); })
       .finally(() => { if (seq === liveRefreshSeq) liveRefreshInFlight = false; });
   };
@@ -3087,7 +3093,7 @@ if (dynamicWeather) {
       triggerLiveRefresh(true);
     }
   };
-  // Never block boot: fetch current Mabou conditions in the background and cache for 15 minutes.
+  // Never block boot: fetch current area conditions in the background and cache for 15 minutes.
   if (!liveReading) triggerLiveRefresh(false);
   let weatherRefreshTimer: ReturnType<typeof setInterval> | null = null;
   const startWeatherRefresh = () => {
@@ -3107,14 +3113,51 @@ if (dynamicWeather) {
   });
   document.addEventListener('visibilitychange', refreshIfStale);
 
+  /** Area-crossing hook (#1505 / just-drive#276): navigation crossings automatically boot on the destination AREA.id,
+   * while an in-page area switch calls `setArea` to switch cache key, fetch point, weather menu label and summary. */
+  const setLiveWeatherArea = (
+    nextArea: { readonly id: string; readonly name: string },
+    bounds?: readonly [number, number, number, number] | null,
+  ) => {
+    const sameArea = nextArea.id === liveAreaId;
+    liveAreaId = nextArea.id;
+    liveAreaName = nextArea.name;
+    liveAreaBounds = bounds ?? null;
+    weatherPanel?.setAreaName(liveAreaName);
+    if (sameArea) {
+      weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading && liveRefreshInFlight, liveAreaName));
+      return;
+    }
+    liveRefreshSeq++;
+    liveRefreshInFlight = false;
+    cameraRoadInput = null;
+    const cached = readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, liveAreaId);
+    if (cached) {
+      applyLiveReading(cached, true);
+    } else {
+      liveReading = null;
+      baseWeatherInput = weatherInputFromFallback(weather.mood, weather.rain, winter, monthNumber);
+      shiftEventOrigin = shiftWeatherElapsed;
+      shiftWeatherPlan = mailMode
+        ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
+        : [];
+      refreshDynamicWeather(true);
+      weatherPanel?.setLiveStatus(formatLiveWeatherSummary(null, weatherClock(weather), true, liveAreaName));
+      triggerLiveRefresh(false);
+    }
+  };
+
   const liveWeatherController = {
     get live() { return weather.live; },
+    get areaId() { return liveAreaId; },
+    get areaName() { return liveAreaName; },
     get reading() { return liveReading; },
     get forecast() { return activeRoadForecast; },
     get localCondition() { return localRoadState; },
     get banner() { return roadAnnouncer.text; },
     get shiftPlan() { return shiftWeatherPlan; },
     get shiftElapsed() { return shiftWeatherElapsed; },
+    setArea: setLiveWeatherArea,
     setCameraInput(input: CameraRoadInput | null) {
       cameraRoadInput = input;
       refreshDynamicWeather(true);

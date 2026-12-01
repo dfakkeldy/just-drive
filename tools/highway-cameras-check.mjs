@@ -28,7 +28,7 @@ async function loadModules(overrides = {}) {
     export * from './highway-cameras-panel';
     export { AREA_BOXES, latLonToUtm20 } from './start-here';
     export { resolveRoadCondition, weatherInputFromFallback } from './road-conditions';
-    export { LIVE_WEATHER_CACHE_KEY, LIVE_WEATHER_TTL_MS } from './live-weather';
+    export { LIVE_WEATHER_CACHE_KEY, LIVE_WEATHER_TTL_MS, liveWeatherCacheKey } from './live-weather';
   `;
   const r = await build({
     stdin: { contents: entry, resolveDir: process.cwd() + '/web/src', loader: 'ts' },
@@ -578,7 +578,7 @@ function verifyAll(mod) {
   assert.equal(staleMerge.source, 'weather', '60-min-old burned-in camera timestamp must be rejected by #255 resolveRoadCondition');
   assert.equal(staleMerge.baseCondition, 'dry');
 
-  // 4. Shared weather cache TTL matches #255's 15-minute LIVE_WEATHER_TTL_MS.
+  // 4. Shared weather cache TTL matches #255's 15-minute LIVE_WEATHER_TTL_MS and isolates per-area caches.
   const ttlDom = installFakeDom();
   try {
     const t0 = Date.UTC(2026, 10, 29, 14, 0, 0);
@@ -589,6 +589,16 @@ function verifyAll(mod) {
     }));
     assert.ok(mod.readSharedLiveWeatherContext(t0 + 10 * 60_000), '10-min weather cache accepted');
     assert.equal(mod.readSharedLiveWeatherContext(t0 + 20 * 60_000), null, '20-min weather cache rejected (>15 min TTL)');
+    assert.equal(mod.readSharedLiveWeatherContext(t0 + 10 * 60_000, 'cansocauseway'), null, 'Canso Causeway does not read Mabou weather cache');
+    localStorage.setItem(mod.liveWeatherCacheKey('cansocauseway'), JSON.stringify({
+      source: 'open-meteo', fetchedAt: t0, observedAt: '2026-11-29T10:00', weatherCode: 61, mood: 'rain', rain: 'steady',
+      snowfallIntensity: 'none', precipAmount: 0.65, temperatureC: 7, windKmh: 15, windDirDeg: 200, cloudCover: 95,
+      precipitationMm: 1.2, rainMm: 1.2, snowfallCm: 0, freezingRain: false, storm: false,
+    }));
+    const causewayCtx = mod.readSharedLiveWeatherContext(t0 + 10 * 60_000, 'cansocauseway');
+    assert.equal(causewayCtx?.temperatureC, 7, 'Canso Causeway reads its own cached temperature');
+    const mabouCtx = mod.readSharedLiveWeatherContext(t0 + 10 * 60_000, 'mabou');
+    assert.equal(mabouCtx?.temperatureC, -4, 'Mabou keeps its own cached temperature');
   } finally {
     ttlDom.restore();
   }
@@ -814,7 +824,8 @@ if (process.argv.includes('--mutations')) {
     ['pose-out-of-bounds', { 'highway-cameras.ts': camSource.replace('n: 5106859', 'n: 5126859') }],
     ['localhost-drops-site-just', { 'highway-cameras.ts': camSource.replace("const siteQuery = !pathArea && site.brand === 'just' ? 'just' : undefined;", 'const siteQuery = undefined;') }],
     ['unknown-age-emits-now', { 'highway-camera-classifier.ts': clfSource.replace('captureTime?.observedAt ?? null', 'captureTime?.observedAt ?? Date.now()') }],
-    ['stale-weather-cache-ttl', { 'highway-camera-classifier.ts': clfSource.replace('readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS)', 'readCachedLiveWeather(nowMs, undefined, 90 * 60_000)') }],
+    ['stale-weather-cache-ttl', { 'highway-camera-classifier.ts': clfSource.replace('readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS, areaId)', 'readCachedLiveWeather(nowMs, undefined, 90 * 60_000, areaId)') }],
+    ['wrong-area-weather-cache', { 'highway-camera-classifier.ts': clfSource.replace('readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS, areaId)', 'readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS)') }],
     ['visibility-gate-disabled', { 'highway-camera-classifier.ts': clfSource.replace('features.hillFine < VISIBILITY_HILL_FINE_MAX ||', 'false ||') }],
     ['night-emits-road-input', { 'highway-camera-classifier.ts': clfSource.replace("return { state: 'night', confidence: 1, mode: 'gate', features, captureTime, roadInput: null };", "return { state: 'night', confidence: 1, mode: 'gate', features, captureTime, roadInput: { road: 'bare' } };") }],
     ['non-mabou-forwards-condition', { 'highway-cameras-panel.ts': panelSource.replace('cam.supportsClassifier && cam.area === options.areaId', 'cam.supportsClassifier') }],
