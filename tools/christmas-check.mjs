@@ -1054,7 +1054,8 @@ for (const [area, mPath, bPath] of AREAS) {
       assert.ok(Math.abs(segLenSum(ciAnchors.eaves) - segLenSum(bakedAnchors.eaves)) < 0.05, `${entry.slug} CI fixture eave length (${segLenSum(ciAnchors.eaves).toFixed(3)}) matches baked (${segLenSum(bakedAnchors.eaves).toFixed(3)})`);
       assert.ok(Math.abs(segLenSum(ciAnchors.rakes) - segLenSum(bakedAnchors.rakes)) < 0.05, `${entry.slug} CI fixture rake length (${segLenSum(ciAnchors.rakes).toFixed(3)}) matches baked (${segLenSum(bakedAnchors.rakes).toFixed(3)})`);
       assert.ok(Math.abs(segLenSum(ciAnchors.porch.railSegments) - segLenSum(bakedAnchors.porch.railSegments)) < 0.05, `${entry.slug} CI fixture porch rail length matches baked land`);
-      // Audit a full semantic showcase spec against both CI fixture and baked building to prove exact bulb/triangle/prop parity
+      // Audit a full semantic showcase spec against both CI fixture and baked building in the same coordinate frame
+      // to prove exact desktop & phone bulb/triangle/prop parity.
       const paritySpec = {
         version: 1, tier: 'showcase', area: entry.area, buildingId: entry.buildingId, at: [...entry.at],
         eaves: { palette: 'warm-white', faces: 'all', icicles: true, spacing: 0.25 },
@@ -1064,11 +1065,20 @@ for (const [area, mPath, bPath] of AREAS) {
         wreaths: [{ target: 'door', lit: true }, { target: 'porch', lit: true }],
         garlands: [{ target: 'door', lit: true }, { target: 'porch-rail', lit: true }, { target: 'porch-eave', lit: true }],
       };
-      const ciAudit = auditShowcaseDisplay(paritySpec, `${entry.slug}.json`, ciFix.building, ciFix.style, [entry.at[0], entry.at[1]], 1.5, 0);
+      const ciAligned = { ...ciFix.building, x: b.x, y: b.y, ground: b.floorGround ?? b.ground };
+      const ciAudit = auditShowcaseDisplay(paritySpec, `${entry.slug}.json`, ciAligned, ciFix.style, manifest.village, 1.5, manifest.seaLevel ?? 0);
       const bakedAudit = auditShowcaseDisplay(paritySpec, `${entry.slug}.json`, b, bakedStyle, manifest.village, 1.5, manifest.seaLevel ?? 0);
-      assert.equal(ciAudit.bulbs, bakedAudit.bulbs, `${entry.slug} CI fixture bulbs (${ciAudit.bulbs}) match baked (${bakedAudit.bulbs})`);
-      assert.equal(ciAudit.triangles, bakedAudit.triangles, `${entry.slug} CI fixture triangles (${ciAudit.triangles}) match baked (${bakedAudit.triangles})`);
-      assert.equal(ciAudit.props, bakedAudit.props, `${entry.slug} CI fixture props (${ciAudit.props}) match baked (${bakedAudit.props})`);
+      assert.deepEqual(ciAudit.schemaErrors, [], `${entry.slug} CI parity audit schema valid`);
+      assert.deepEqual(bakedAudit.schemaErrors, [], `${entry.slug} baked parity audit schema valid`);
+      assert.ok(ciAudit.desktopMetrics && bakedAudit.desktopMetrics, `${entry.slug} desktop metrics present`);
+      assert.ok(ciAudit.phoneMetrics && bakedAudit.phoneMetrics, `${entry.slug} phone metrics present`);
+      assert.ok(bakedAudit.desktopMetrics.bulbs > 0 && bakedAudit.phoneMetrics.bulbs > 0, `${entry.slug} parity audit emitted bulbs`);
+      assert.equal(ciAudit.desktopMetrics.bulbs, bakedAudit.desktopMetrics.bulbs, `${entry.slug} CI desktop bulbs (${ciAudit.desktopMetrics.bulbs}) match baked (${bakedAudit.desktopMetrics.bulbs})`);
+      assert.equal(ciAudit.desktopMetrics.triangles, bakedAudit.desktopMetrics.triangles, `${entry.slug} CI desktop triangles (${ciAudit.desktopMetrics.triangles}) match baked (${bakedAudit.desktopMetrics.triangles})`);
+      assert.equal(ciAudit.desktopMetrics.props, bakedAudit.desktopMetrics.props, `${entry.slug} CI desktop props (${ciAudit.desktopMetrics.props}) match baked (${bakedAudit.desktopMetrics.props})`);
+      assert.equal(ciAudit.phoneMetrics.bulbs, bakedAudit.phoneMetrics.bulbs, `${entry.slug} CI phone bulbs (${ciAudit.phoneMetrics.bulbs}) match baked (${bakedAudit.phoneMetrics.bulbs})`);
+      assert.equal(ciAudit.phoneMetrics.triangles, bakedAudit.phoneMetrics.triangles, `${entry.slug} CI phone triangles (${ciAudit.phoneMetrics.triangles}) match baked (${bakedAudit.phoneMetrics.triangles})`);
+      assert.equal(ciAudit.phoneMetrics.props, bakedAudit.phoneMetrics.props, `${entry.slug} CI phone props (${ciAudit.phoneMetrics.props}) match baked (${bakedAudit.phoneMetrics.props})`);
       coords.push({ buildingId: entry.buildingId, x: b.x - manifest.village[0], z: manifest.village[1] - b.y });
     }
     assert.deepEqual(auditShowcaseSpacing(coords), [], `${area} showcase houses are all >= 250 m apart`);
