@@ -131,6 +131,7 @@ import { initStore, readFile } from './store';
 import { early } from './boot-tasks';
 import { Edge } from './edge';
 import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer } from './area-crossings';
+import { railwayRoad } from './railway-road';
 import { directionFromAngles, sunAngles } from './sun';
 import { readLightStudy, studyScale, studyLightingElevation, lightStudyUI, readDrivePosition } from './light-study';
 import { readChristmasSettings, GALLERY_DEFAULT_DATE, GALLERY_DEFAULT_TIME } from './christmas/season';
@@ -1729,6 +1730,10 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
   radioDial: () => radio?.tunedDial ?? null,
   bounds: () => vehicle.bounds,
   boundsExtension: () => vehicle.boundsExtension,
+  onRoadCorridor: (x, z, c) => {
+    const hit = roads.nearest(x, z, c.halfWidth + 2.5, r => r.kind <= 3 && !railwayRoad(r) && (!c.road || !r.name || r.name.toLowerCase() === c.road.toLowerCase()));
+    return !!hit && hit.dist <= hit.road.halfWidth + 1.2;
+  },
 }) : null;
 const onCrossingStep = (prevX: number, prevZ: number, x: number, z: number, vx: number, vz: number, heading: number, speed: number) => {
   areaCrossings?.recordStep(prevX, prevZ, x, z, vx, vz, heading, speed);

@@ -83,6 +83,8 @@ export type CrossingEvent =
   | { readonly kind: 'cross'; readonly crossing: AreaCrossing }
   | { readonly kind: 'prompt'; readonly reason: CrossingPromptReason; readonly crossing: AreaCrossing };
 
+export type RoadCorridorCheck = (x: number, z: number, crossing: AreaCrossing) => boolean;
+
 /**
  * Evaluate whether the driven vehicle crossed an area gate plane (or the actual playable boundary
  * along a shallow-angle crossing road) outward on the road corridor (`policy === 'auto'`), or is
@@ -96,6 +98,7 @@ export function evaluateCrossing(
   policy: CrossingPolicy,
   bounds: Bounds | null = null,
   boundsExtension: Bounds | null = null,
+  onRoadCorridor: RoadCorridorCheck | null = null,
 ): CrossingEvent | null {
   const [ve, vn] = village;
   let best: CrossingEvent | null = null;
@@ -181,11 +184,17 @@ export function evaluateCrossing(
       matched = true;
     } else if (crossedWall) {
       // 2. Shallow-angle playable-wall crossing: right/left lane hits the bounds wall before the perpendicular plane.
+      // Verify against the actual curved road geometry when available so a straight gate tangent cannot match off-road hits.
       const wallDot = ux * wallNx + uz * wallNz;
       const sameWallDist = Math.abs((wallHitX - wx) * wallNx + (wallHitZ - wz) * wallNz);
       const wallAlong = (wallHitX - wx) * ux + (wallHitZ - wz) * uz;
       const maxWallSpan = wallDot > 0.01 ? Math.min(80, (c.halfWidth + 1.5) / wallDot + 3.0) : 0;
-      if (wallDot > 0.01 && sameWallDist <= 2.5 && Math.abs(wallAlong) <= maxWallSpan) {
+      if (
+        wallDot > 0.01
+        && sameWallDist <= 2.5
+        && Math.abs(wallAlong) <= maxWallSpan
+        && (!onRoadCorridor || onRoadCorridor(wallHitX, wallHitZ, c))
+      ) {
         hitX = wallHitX;
         hitZ = wallHitZ;
         matched = true;

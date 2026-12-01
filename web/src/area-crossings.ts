@@ -11,6 +11,7 @@ import {
   type CrossingPolicy,
   type CrossingPromptReason,
   type CrossingRuntimeState,
+  type RoadCorridorCheck,
 } from './area-crossings-rules';
 import type { Bounds } from './playable-bounds';
 import type { Site } from './site';
@@ -96,6 +97,7 @@ export interface CrossingHost {
   readonly radioDial: () => string | null;
   readonly bounds?: () => Bounds | null;
   readonly boundsExtension?: () => Bounds | null;
+  readonly onRoadCorridor?: RoadCorridorCheck;
   readonly navigate?: (url: string) => void;
 }
 
@@ -276,6 +278,7 @@ export class AreaCrossings {
       'auto',
       this.host.bounds?.() ?? null,
       this.host.boundsExtension?.() ?? null,
+      this.host.onRoadCorridor ?? null,
     );
     if (ev?.kind === 'cross') {
       this.pendingCross = ev.crossing;

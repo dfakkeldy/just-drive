@@ -86,9 +86,20 @@ export function loadBakedAreas(root = ROOT) {
       : null;
     const obstacles = [];
     if (propsDoc) {
-      for (const p of propsDoc.poles ?? []) if (Array.isArray(p) ? p.length >= 2 : Number.isFinite(p?.x)) obstacles.push(Array.isArray(p) ? [p[0], p[1]] : [p.x, p.y]);
-      for (const m of propsDoc.mailboxes ?? []) if (Number.isFinite(m?.x) && Number.isFinite(m?.y)) obstacles.push([m.x, m.y]);
-      for (const cb of propsDoc.communityBoxes ?? []) if (Number.isFinite(cb?.x) && Number.isFinite(cb?.y)) obstacles.push([cb.x, cb.y]);
+      for (const p of propsDoc.poles ?? []) {
+        if (Array.isArray(p) ? p.length >= 2 : Number.isFinite(p?.x)) {
+          obstacles.push({ e: Array.isArray(p) ? p[0] : p.x, n: Array.isArray(p) ? p[1] : p.y, radius: 0 });
+        }
+      }
+      for (const m of propsDoc.mailboxes ?? []) {
+        if (Number.isFinite(m?.x) && Number.isFinite(m?.y)) obstacles.push({ e: m.x, n: m.y, radius: 0 });
+      }
+      for (const cb of propsDoc.communityBoxes ?? []) {
+        if (Number.isFinite(cb?.x) && Number.isFinite(cb?.y)) {
+          const padLen = (cb.modules ?? 1) * 0.86 + 0.35;
+          obstacles.push({ e: cb.x, n: cb.y, radius: Math.hypot(padLen / 2, 0.55) });
+        }
+      }
     }
     const playable = [
       manifest.mid[0] + EDGE_INSET,
@@ -304,6 +315,8 @@ export function traceDirectedArrival(target, startE, startN, sourceRoadName, hea
   let idx = curDir > 0 ? hit.segIdx + 1 : hit.segIdx;
   let prev = [hit.e, hit.n];
   let insideDist = insidePlayableEN(prev[0], prev[1], target, 0) ? 0 : -1;
+  let entryRoad = null;
+  let entrySegIdx = -1;
   let entryGateE = null;
   let entryGateN = null;
   let entryHeading = null;
@@ -314,6 +327,7 @@ export function traceDirectedArrival(target, startE, startN, sourceRoadName, hea
     visited.add(curRoad);
     while (idx >= 0 && idx < curRoad.pts.length) {
       const pt = curRoad.pts[idx];
+      const segIdx = curDir > 0 ? idx - 1 : idx;
       const segLen = Math.hypot(pt[0] - prev[0], pt[1] - prev[1]);
       if (segLen > 1e-4) {
         const segH = normDeg(Math.atan2(pt[0] - prev[0], pt[1] - prev[1]) * 180 / Math.PI);
@@ -330,8 +344,20 @@ export function traceDirectedArrival(target, startE, startN, sourceRoadName, hea
         if (insidePlayableEN(ce, cn, target, 0)) {
           if (insideDist < 0) {
             insideDist = 0;
-            entryGateE = ce;
-            entryGateN = cn;
+            // Bisect the exact boundary crossing on prev -> pt so the traced entry matches findEdgeGates.
+            const prevStepFrac = (s - 1) / steps;
+            const outE = prev[0] + (pt[0] - prev[0]) * prevStepFrac;
+            const outN = prev[1] + (pt[1] - prev[1]) * prevStepFrac;
+            let lo = 0, hi = 1;
+            for (let b = 0; b < 24; b++) {
+              const mid = (lo + hi) / 2;
+              if (insidePlayableEN(outE + (ce - outE) * mid, outN + (cn - outN) * mid, target, 0)) hi = mid;
+              else lo = mid;
+            }
+            entryRoad = curRoad;
+            entrySegIdx = segIdx;
+            entryGateE = outE + (ce - outE) * hi;
+            entryGateN = outN + (cn - outN) * hi;
             entryHeading = prevHeading;
           }
           insideDist += stepLen;
@@ -344,6 +370,8 @@ export function traceDirectedArrival(target, startE, startN, sourceRoadName, hea
               arriveHeading: h,
               targetRoad: curRoad.name ?? '',
               targetHalfWidth: curRoad.halfWidth,
+              entryRoad,
+              entrySegIdx,
               entryGateE,
               entryGateN,
               entryHeading,
@@ -556,20 +584,22 @@ export function verifyCrossings(areas, crossings) {
       }
     }
     if (c.kind === 'seam') {
-      const matchedEntryGate = expectedArr && expectedArr.entryGateE !== null
+      const matchedEntryGate = expectedArr && expectedArr.entryRoad && expectedArr.entryGateE !== null
         ? dstGates.find((g) => !g.railway
-          && Math.hypot(g.gateE - expectedArr.entryGateE, g.gateN - expectedArr.entryGateN) <= 2.5
-          && angleDiffDeg(g.heading, normDeg(expectedArr.entryHeading + 180)) <= 25)
+          && g.road === expectedArr.entryRoad
+          && g.segIdx === expectedArr.entrySegIdx
+          && Math.hypot(g.gateE - expectedArr.entryGateE, g.gateN - expectedArr.entryGateN) <= 1.0
+          && angleDiffDeg(g.heading, normDeg(expectedArr.entryHeading + 180)) <= 20)
         : null;
       const entryGateOpen = matchedEntryGate
-        ? dstOpenCrossings.some((x) => Math.hypot(x.gateE - matchedEntryGate.gateE, x.gateN - matchedEntryGate.gateN) <= 1.5 && angleDiffDeg(x.gateHeading, matchedEntryGate.heading) <= 10)
+        ? dstOpenCrossings.some((x) => Math.hypot(x.gateE - matchedEntryGate.gateE, x.gateN - matchedEntryGate.gateN) <= 0.5 && angleDiffDeg(x.gateHeading, matchedEntryGate.heading) <= 5)
         : false;
       if (!matchedEntryGate || !entryGateOpen) {
         errors.push(`${tag}: seam arrival does not match an open destination gate on the traced road in ${c.to}`);
       }
     }
 
-    // 6. Vehicle envelope clearance: clear of surveyed building footprints (>= 3.2 m) and roadside poles/mailboxes (>= 2.2 m).
+    // 6. Vehicle envelope clearance: clear of surveyed building footprints (>= 3.2 m) and roadside props/community boxes (>= 2.2 m).
     for (const b of dst.buildings) {
       if (!Array.isArray(b.footprint) || b.footprint.length < 3) continue;
       if (Math.abs(b.x - c.arriveE) > 60 || Math.abs(b.y - c.arriveN) > 60) continue;
@@ -578,8 +608,8 @@ export function verifyCrossings(areas, crossings) {
         errors.push(`${tag}: arrival is within ${d.toFixed(2)} m of building ${b.id} in ${c.to}`);
       }
     }
-    for (const [oe, on] of dst.obstacles) {
-      const d = Math.hypot(oe - c.arriveE, on - c.arriveN);
+    for (const ob of dst.obstacles) {
+      const d = Math.hypot(ob.e - c.arriveE, ob.n - c.arriveN) - ob.radius;
       if (d < 2.2) {
         errors.push(`${tag}: arrival is within ${d.toFixed(2)} m of roadside prop in ${c.to}`);
       }

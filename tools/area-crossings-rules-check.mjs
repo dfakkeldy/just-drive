@@ -180,9 +180,28 @@ function verifySuite(mod) {
     crossingsForArea('porthood'),
     'auto',
     lmwBounds,
+    null,
+    () => true,
   );
   assert.equal(shallowRightLane?.kind, 'cross', 'shallow-angle right-lane vehicle crosses at the playable bounds wall');
   assert.equal(shallowRightLane?.crossing, littleMabouWest);
+
+  // Curved-road off-road rejection: even if on the straight gate tangent, onRoadCorridor returning false rejects off-road hits.
+  const curvedOffRoad = evaluateCrossing(
+    {
+      prevX: rightHitX - lmwUx * 0.15, prevZ: rightHitZ - lmwUz * 0.15,
+      x: rightHitX + lmwUx * 0.15, z: rightHitZ + lmwUz * 0.15,
+      vx: lmwUx * 16, vz: lmwUz * 16,
+      heading: lmwH, speed: 16,
+    },
+    phVil,
+    crossingsForArea('porthood'),
+    'auto',
+    lmwBounds,
+    null,
+    () => false,
+  );
+  assert.equal(curvedOffRoad, null, 'off-road curved wall hit rejected by actual road corridor check');
 
   // Off-road 7 m right of Little Mabou Road hitting the same north wall must still be rejected.
   const offHitAlong = -7.0 * (lmwRz / lmwUz);
@@ -563,6 +582,7 @@ if (process.argv.includes('--mutations')) {
     ['omit-car-vehicle-param', 'area-crossings-rules.ts', "if (runtime.vehicleId && runtime.vehicleId !== 'drone') {", "if (runtime.vehicleId && runtime.vehicleId !== 'car' && runtime.vehicleId !== 'drone') {"],
     ['stale-weather-beats-daily', 'area-crossings-rules.ts', 'if (runtime.effectiveWeather) {', "if (runtime.effectiveWeather && !query.has('weather')) {"],
     ['shallow-wall-ignored', 'area-crossings-rules.ts', '} else if (crossedWall) {', '} else if (false && crossedWall) {'],
+    ['curved-corridor-ignored', 'area-crossings-rules.ts', '&& (!onRoadCorridor || onRoadCorridor(wallHitX, wallHitZ, c))', ''],
     ['mp-off-re-enabled', 'area-crossings-rules.ts', 'if (!handoff || !handoff.on) return null;', 'if (!handoff) return null;'],
     ['fleet-keeps-trailer', 'area-crossings-rules.ts', "if (runtime.trailerPolicy === 'drop') {", "if (false && runtime.trailerPolicy === 'drop') {"],
     ['stale-room-survives-off', 'area-crossings-rules.ts', "query.delete('room');", ''],
