@@ -4,11 +4,13 @@ import {
   crossingsForArea,
   distanceToCrossingGate,
   evaluateCrossing,
+  matchesArrivalPose,
   writeCrossingHandoff,
   type AreaCrossing,
   type CrossingHandoff,
+  type CrossingPolicy,
+  type CrossingPromptReason,
   type CrossingRuntimeState,
-  type CrossingVehicleState,
 } from './area-crossings-rules';
 import type { Site } from './site';
 
@@ -20,11 +22,15 @@ export {
   buildCrossingUrl,
   crossingsForArea,
   evaluateCrossing,
+  hasActiveRoomEvent,
   matchGateCrossing,
+  matchesArrivalPose,
   readCrossingHandoff,
   writeCrossingHandoff,
   type AreaCrossing,
   type CrossingHandoff,
+  type CrossingPolicy,
+  type CrossingPromptReason,
 } from './area-crossings-rules';
 
 const CSS = `
@@ -54,25 +60,47 @@ const CSS = `
 body:has(#settings.open) #crossingPrompt,body:has(#pauseScreen:not([hidden])) #crossingPrompt,
 body:has(#bigMap:not([hidden])) #crossingPrompt,body:has(#placesPanel:not([hidden])) #crossingPrompt,
 body:has(#shiftReport:not([hidden])) #crossingPrompt,body.indoorOn #crossingPrompt,body.replaying #crossingPrompt{display:none!important}
+body:not(.tcOn):has(#fleetPrompt:not([hidden])) #crossingPrompt{bottom:108px}
 body.tcOn #crossingPrompt{position:static;transform:none;width:100%;max-width:100%;margin:0;padding:8px 10px;font-size:12px;line-height:1.35}
 body.tcOn #phoneHint:has(#crossingPrompt:not([hidden])){display:flex;flex-direction:column;align-items:stretch;gap:6px}
+body.tcOn #crossingPrompt .crossingPromptTitle{margin:0 0 4px}
+body.tcOn #crossingPrompt .crossingPromptNote{margin:0 0 6px;font-size:11px}
 body.tcOn #crossingPrompt button{min-height:44px;padding:6px 8px;font-size:11px}
+body.tcOn #phoneHint:has(#crossingPrompt:not([hidden])) #placeArrival{display:none}
+/* Keep the right-edge 56 px column (+ 8 px gap) clear for Drone and Save picture in both orientations. */
+body.tcOn.compactPhone #phoneHud #phoneHint:has(#crossingPrompt:not([hidden])){overflow:visible;width:min(360px,calc(100% - 64px))}
+@media(orientation:landscape){
+  body.tcOn #phoneHint:has(#crossingPrompt:not([hidden])){display:flex;flex-direction:column;align-items:stretch;gap:6px}
+  body.tcOn #crossingPrompt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 8px}
+  body.tcOn #crossingPrompt .crossingPromptTitle{margin:0;flex:1 1 160px;min-width:0}
+  body.tcOn #crossingPrompt .crossingPromptNote{margin:0;flex:1 0 100%;font-size:11px}
+  body.tcOn #crossingPrompt .crossingPromptActions{flex:1 1 100%;min-width:0;max-width:100%}
+  body.tcOn #crossingPrompt .crossingContinue{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+  /* Center lane between the left controls (#tcSteer/#tcBrake) and right controls (#tcGo/#savePictureButton). */
+  body.tcOn.compactPhone #phoneHud #phoneHint:has(#crossingPrompt:not([hidden])){margin-left:var(--phone-lane-left,84px);width:min(520px,calc(100% - var(--phone-lane-left,84px) - var(--phone-lane-right,84px)))}
+  body.tcOn.compactPhone:has(#crossingPrompt:not([hidden])) #phoneHud{grid-template-rows:56px auto minmax(0,1fr) 72px var(--mail-pedal-height)}
+}
+@media(orientation:landscape) and (max-height:319px){
+  body.tcOn.compactPhone:has(#crossingPrompt:not([hidden])) #phoneHud{grid-template-rows:56px auto minmax(0,1fr) 64px 60px}
+}
 `;
 
 export interface CrossingHost {
   readonly areaId: string;
   readonly site: Site;
   readonly village: readonly [number, number];
-  readonly mailMode: boolean;
   readonly arrival: CrossingHandoff | null;
   readonly runtimeState: () => CrossingRuntimeState;
   readonly radioDial: () => string | null;
   readonly navigate?: (url: string) => void;
 }
 
-export interface CrossingVehicleTarget extends CrossingVehicleState {
+export interface CrossingVehicleTarget {
+  x: number;
+  z: number;
   vx: number;
   vz: number;
+  heading: number;
   speed: number;
 }
 
@@ -87,6 +115,7 @@ export class AreaCrossings {
   private readonly bannerTitle: HTMLParagraphElement;
   private readonly bannerSub: HTMLParagraphElement;
   private readonly promptTitle: HTMLParagraphElement;
+  private readonly promptNote: HTMLParagraphElement;
   private readonly continueButton: HTMLButtonElement;
   private readonly stayButton: HTMLButtonElement;
   private readonly navigate: (url: string) => void;
@@ -95,8 +124,13 @@ export class AreaCrossings {
   private arrivalTimer = 0;
   private arrivalFadePending = false;
   private activePromptCrossing: AreaCrossing | null = null;
+  private activePromptReason: CrossingPromptReason | null = null;
   private dismissedCrossing: AreaCrossing | null = null;
   private navTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingCross: AreaCrossing | null = null;
+  private pendingCrossSpeed = 0;
+  private readonly stepProbe = { prevX: 0, prevZ: 0, x: 0, z: 0, vx: 0, vz: 0, heading: 0, speed: 0 };
+  private readonly onPageShow = (ev: PageTransitionEvent) => { if (ev.persisted) this.resetTransition(); };
 
   constructor(private readonly host: CrossingHost) {
     this.crossings = crossingsForArea(host.areaId);
@@ -125,19 +159,17 @@ export class AreaCrossings {
     this.prompt.id = 'crossingPrompt';
     this.prompt.hidden = true;
     this.prompt.setAttribute('role', 'dialog');
-    this.prompt.setAttribute('aria-label', 'Route ends here');
+    this.prompt.setAttribute('aria-label', 'Road continues ahead');
     this.promptTitle = document.createElement('p');
     this.promptTitle.className = 'crossingPromptTitle';
-    const note = document.createElement('p');
-    note.className = 'crossingPromptNote';
-    note.textContent = 'Mail delivery is only in Mabou. Continuing in Just Drive leaves your shift.';
+    this.promptNote = document.createElement('p');
+    this.promptNote.className = 'crossingPromptNote';
     const actions = document.createElement('div');
     actions.className = 'crossingPromptActions';
     this.continueButton = document.createElement('button');
     this.continueButton.id = 'crossingContinueButton';
     this.continueButton.className = 'crossingContinue';
     this.continueButton.type = 'button';
-    this.continueButton.textContent = 'Continue in Just Drive';
     this.continueButton.addEventListener('click', () => {
       if (this.activePromptCrossing) this.beginCrossing(this.activePromptCrossing, 0);
       this.continueButton.blur();
@@ -146,14 +178,13 @@ export class AreaCrossings {
     this.stayButton.id = 'crossingStayButton';
     this.stayButton.className = 'crossingStay';
     this.stayButton.type = 'button';
-    this.stayButton.textContent = 'Stay on route';
     this.stayButton.addEventListener('click', () => {
       this.dismissedCrossing = this.activePromptCrossing;
       this.hidePrompt();
       this.stayButton.blur();
     });
     actions.append(this.continueButton, this.stayButton);
-    this.prompt.append(this.promptTitle, note, actions);
+    this.prompt.append(this.promptTitle, this.promptNote, actions);
     for (const name of ['pointerdown', 'pointerup', 'pointermove', 'dblclick']) {
       this.prompt.addEventListener(name, (ev) => {
         ev.stopPropagation();
@@ -161,6 +192,7 @@ export class AreaCrossings {
       });
     }
     this.attachPrompt();
+    window.addEventListener('pageshow', this.onPageShow);
 
     if (host.arrival) {
       this.pendingCarrySpeed = host.arrival.speed;
@@ -191,28 +223,72 @@ export class AreaCrossings {
 
   private hidePrompt(): void {
     this.activePromptCrossing = null;
+    this.activePromptReason = null;
     this.prompt.hidden = true;
+  }
+
+  /** Reset in-flight crossing UI when the page returns from browser back-forward cache. */
+  resetTransition(): void {
+    if (this.navTimer !== null) {
+      clearTimeout(this.navTimer);
+      this.navTimer = null;
+    }
+    this.navigating = false;
+    this.pendingCross = null;
+    this.pendingCrossSpeed = 0;
+    this.arrivalFadePending = false;
+    this.hideBanner();
+    this.hidePrompt();
   }
 
   get busy(): boolean { return this.navigating; }
   get promptVisible(): boolean { return !this.prompt.hidden && this.activePromptCrossing !== null; }
+  get promptReason(): CrossingPromptReason | null { return this.promptVisible ? this.activePromptReason : null; }
   get bannerVisible(): boolean { return !this.banner.hidden; }
   get carriedSpeedPending(): number { return this.pendingCarrySpeed; }
 
-  /** Trigger a crossing into the neighbour area (used by Just Drive line-crossing and Mail mode button). */
+  /**
+   * Observe each physics substep BEFORE bounds clamping zeroes outward velocity.
+   * Latches an outward road-corridor crossing so fast vehicles cannot lose their crossing to the wall clamp.
+   */
+  recordStep(
+    prevX: number,
+    prevZ: number,
+    x: number,
+    z: number,
+    vx: number,
+    vz: number,
+    heading: number,
+    speed: number,
+  ): void {
+    if (this.navigating || !this.crossings.length) return;
+    const p = this.stepProbe;
+    p.prevX = prevX; p.prevZ = prevZ; p.x = x; p.z = z;
+    p.vx = vx; p.vz = vz; p.heading = heading; p.speed = speed;
+    const ev = evaluateCrossing(p, this.host.village, this.crossings, 'auto');
+    if (ev?.kind === 'cross') {
+      this.pendingCross = ev.crossing;
+      this.pendingCrossSpeed = Math.max(0, speed);
+    }
+  }
+
+  /** Trigger a crossing into the neighbour area (used by Just Drive line-crossing and confirmation prompts). */
   beginCrossing(crossing: AreaCrossing, speed: number): void {
     if (this.navigating) return;
     this.navigating = true;
+    this.pendingCross = null;
+    this.pendingCrossSpeed = 0;
     this.hidePrompt();
     const label = areaSignLabel(crossing.to);
     this.showBanner(`Entering ${label.displayName}`, crossing.road);
-    writeCrossingHandoff(crossing, speed, this.host.radioDial());
+    const runtime = this.host.runtimeState();
+    writeCrossingHandoff(crossing, speed, this.host.radioDial(), undefined, Date.now(), runtime.multiplayer ?? null);
     const url = buildCrossingUrl(
       this.host.site,
       crossing,
       location.pathname,
       new URLSearchParams(location.search),
-      this.host.runtimeState(),
+      runtime,
     );
     this.navTimer = setTimeout(() => {
       this.navTimer = null;
@@ -220,14 +296,48 @@ export class AreaCrossings {
     }, NAVIGATE_DELAY_MS);
   }
 
-  /** Called once per drive frame. Applies carried speed once ground loads, fades arrival card, and checks gates. */
-  update(dt: number, vehicle: CrossingVehicleTarget, active: boolean, groundReady: boolean, canCarrySpeed = true): void {
+  private applyPromptCopy(reason: CrossingPromptReason, dest: string): void {
+    if (reason === 'mail') {
+      this.prompt.setAttribute('aria-label', 'Route ends here');
+      this.promptTitle.textContent = `Route ends here — ${dest} is ahead.`;
+      this.promptNote.textContent = 'Mail delivery is only in Mabou. Continuing in Just Drive leaves your shift.';
+      this.continueButton.textContent = 'Continue in Just Drive';
+      this.stayButton.textContent = 'Stay on route';
+    } else if (reason === 'fleet') {
+      this.prompt.setAttribute('aria-label', `Road continues to ${dest}`);
+      this.promptTitle.textContent = `Road continues to ${dest}.`;
+      this.promptNote.textContent = `Only the vehicle you are driving crosses into ${dest}. Your parked fleet stays behind.`;
+      this.continueButton.textContent = 'Continue alone';
+      this.stayButton.textContent = 'Keep fleet here';
+    } else {
+      this.prompt.setAttribute('aria-label', `Road continues to ${dest}`);
+      this.promptTitle.textContent = `Road continues to ${dest}.`;
+      this.promptNote.textContent = `A room race or game is running here. Crossing into ${dest} leaves this event.`;
+      this.continueButton.textContent = `Cross to ${dest}`;
+      this.stayButton.textContent = 'Stay here';
+    }
+  }
+
+  /** Called once per drive frame. Applies carried speed once settled at arrival pose, fades banner, and checks gates. */
+  update(
+    dt: number,
+    vehicle: CrossingVehicleTarget,
+    active: boolean,
+    policy: CrossingPolicy,
+    groundReady: boolean,
+    canCarrySpeed = true,
+  ): void {
+    const crossed = this.pendingCross;
+    const crossedSpeed = this.pendingCrossSpeed;
+    this.pendingCross = null;
+    this.pendingCrossSpeed = 0;
+
     if (this.navigating) return;
 
     if (this.pendingCarrySpeed > 0 && groundReady) {
       const carry = this.pendingCarrySpeed;
       this.pendingCarrySpeed = 0;
-      if (canCarrySpeed && carry > 0.2) {
+      if (canCarrySpeed && carry > 0.2 && matchesArrivalPose(vehicle, this.host.village, this.host.arrival)) {
         vehicle.vx = Math.sin(vehicle.heading) * carry;
         vehicle.vz = -Math.cos(vehicle.heading) * carry;
         vehicle.speed = carry;
@@ -251,29 +361,34 @@ export class AreaCrossings {
       this.dismissedCrossing = null;
     }
 
-    const event = evaluateCrossing(vehicle, this.host.village, this.crossings, this.host.mailMode);
-    if (!event) {
+    if (policy === 'auto') {
+      if (this.activePromptCrossing) this.hidePrompt();
+      if (crossed) this.beginCrossing(crossed, crossedSpeed);
+      return;
+    }
+
+    // Confirmation-required policies (Mail mode, active Fleet, or active multiplayer race/game).
+    const p = this.stepProbe;
+    p.prevX = vehicle.x; p.prevZ = vehicle.z; p.x = vehicle.x; p.z = vehicle.z;
+    p.vx = vehicle.vx; p.vz = vehicle.vz; p.heading = vehicle.heading; p.speed = vehicle.speed;
+    const event = evaluateCrossing(p, this.host.village, this.crossings, policy);
+    if (!event || event.kind !== 'prompt') {
       if (this.activePromptCrossing) this.hidePrompt();
       return;
     }
 
-    if (event.kind === 'cross') {
-      this.beginCrossing(event.crossing, Math.max(0, vehicle.speed));
-      return;
-    }
-
-    // Mail mode: show explicit prompt, never break the shift silently.
     if (this.dismissedCrossing === event.crossing) return;
     this.attachPrompt();
-    if (this.activePromptCrossing !== event.crossing || this.prompt.hidden) {
+    if (this.activePromptCrossing !== event.crossing || this.activePromptReason !== event.reason || this.prompt.hidden) {
       this.activePromptCrossing = event.crossing;
-      const dest = areaSignLabel(event.crossing.to).displayName;
-      this.promptTitle.textContent = `Route ends here — ${dest} is ahead.`;
+      this.activePromptReason = event.reason;
+      this.applyPromptCopy(event.reason, areaSignLabel(event.crossing.to).displayName);
       this.prompt.hidden = false;
     }
   }
 
   dispose(): void {
+    window.removeEventListener('pageshow', this.onPageShow);
     if (this.navTimer !== null) { clearTimeout(this.navTimer); this.navTimer = null; }
     this.banner.remove();
     this.prompt.remove();

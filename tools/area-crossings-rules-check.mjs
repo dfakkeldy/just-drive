@@ -1,6 +1,7 @@
 // Pure Node checks (+ in-memory mutations) for seamless area crossings:
-// data integrity, gate matching, crossing/mail-prompt triggers, URL/settings preservation,
-// one-shot session handoff, Edge open/closed gates, sign canvas text and triangle budget.
+// data integrity, railway exclusion, gate matching, swept outward crossing triggers,
+// mail/fleet/room-event prompts, URL/settings/vehicle/multiplayer preservation,
+// one-shot session + window.name handoff, Edge open/closed gates, sign canvas text and triangle budget.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -77,6 +78,8 @@ function verifySuite(mod) {
     crossingsForArea,
     matchGateCrossing,
     evaluateCrossing,
+    hasActiveRoomEvent,
+    matchesArrivalPose,
     buildCrossingUrl,
     writeCrossingHandoff,
     readCrossingHandoff,
@@ -85,7 +88,7 @@ function verifySuite(mod) {
     THREE,
   } = mod;
 
-  // 1. Committed data table integrity and public place-name checks.
+  // 1. Committed data table integrity, railway exclusion and public place-name checks.
   assert.ok(AREA_CROSSINGS.length >= 40, `expected >=40 crossings, got ${AREA_CROSSINGS.length}`);
   const mailWords = /\b(mail|post|route|shift|carrier|delivery)\b/i;
   for (const [id, label] of Object.entries(AREA_SIGN_LABELS)) {
@@ -98,6 +101,7 @@ function verifySuite(mod) {
   for (const c of AREA_CROSSINGS) {
     assert.ok(c.from in AREA_SIGN_LABELS && c.to in AREA_SIGN_LABELS && c.from !== c.to, `valid pair ${c.from}->${c.to}`);
     assert.ok(c.road.length > 0, `road name present on ${c.from}->${c.to}`);
+    assert.doesNotMatch(c.road, /\b(railroad|railway)\b/i, `no railway crossings in table: ${c.from}->${c.to} ${c.road}`);
     for (const n of [c.halfWidth, c.gateE, c.gateN, c.gateHeading, c.signE, c.signN, c.signHeading, c.arriveE, c.arriveN, c.arriveHeading]) {
       assert.ok(Number.isFinite(n), `finite numeric fields on ${c.from}->${c.to}`);
     }
@@ -116,63 +120,169 @@ function verifySuite(mod) {
   assert.equal(matchGateCrossing(wx, wz, hRad + Math.PI, judiqueVillage, crossingsForArea('judique')), null, 'rejects opposite heading');
   assert.equal(matchGateCrossing(wx + 20, wz, hRad, judiqueVillage, crossingsForArea('judique')), null, 'rejects distant gate');
 
-  // 3. Crossing trigger & mail-mode isolation.
+  // 3. Swept outward crossing triggers & prompt policies.
   const ux = Math.sin(hRad), uz = -Math.cos(hRad);
+  const rx = Math.cos(hRad), rz = Math.sin(hRad);
+
+  // Outward drive crossing the -2.5 m trigger plane on the road corridor.
   const justCross = evaluateCrossing(
-    { x: wx - ux * 2.0, z: wz - uz * 2.0, heading: hRad, speed: 15 },
+    {
+      prevX: wx - ux * 2.8, prevZ: wz - uz * 2.8,
+      x: wx - ux * 2.2, z: wz - uz * 2.2,
+      vx: ux * 18, vz: uz * 18,
+      heading: hRad, speed: 18,
+    },
     judiqueVillage,
     crossingsForArea('judique'),
-    false,
+    'auto',
   );
-  assert.equal(justCross?.kind, 'cross', 'Just Drive triggers crossing near the line');
+  assert.equal(justCross?.kind, 'cross', 'Just Drive triggers crossing when crossing trigger plane outward');
   assert.equal(justCross?.crossing, judiqueToPortHood);
 
+  // Pre-clamp substep crossing the exact 0.0 m border wall outward.
+  const wallCross = evaluateCrossing(
+    {
+      prevX: wx - ux * 0.1, prevZ: wz - uz * 0.1,
+      x: wx + ux * 0.15, z: wz + uz * 0.15,
+      vx: ux * 25, vz: uz * 25,
+      heading: hRad, speed: 25,
+    },
+    judiqueVillage,
+    crossingsForArea('judique'),
+    'auto',
+  );
+  assert.equal(wallCross?.kind, 'cross', 'Pre-clamp substep crossing wall plane triggers cleanly');
+
+  // Stopped 1 m before gate must NOT trigger.
+  const stopped = evaluateCrossing(
+    {
+      prevX: wx - ux * 1.0, prevZ: wz - uz * 1.0,
+      x: wx - ux * 1.0, z: wz - uz * 1.0,
+      vx: 0, vz: 0,
+      heading: hRad, speed: 0,
+    },
+    judiqueVillage,
+    crossingsForArea('judique'),
+    'auto',
+  );
+  assert.equal(stopped, null, 'stopped car 1 m before gate does not cross');
+
+  // Barely creeping across -2.5 m (below 0.5 m/s outward threshold) must NOT trigger.
+  const creeping = evaluateCrossing(
+    {
+      prevX: wx - ux * 2.52, prevZ: wz - uz * 2.52,
+      x: wx - ux * 2.48, z: wz - uz * 2.48,
+      vx: ux * 0.2, vz: uz * 0.2,
+      heading: hRad, speed: 0.2,
+    },
+    judiqueVillage,
+    crossingsForArea('judique'),
+    'auto',
+  );
+  assert.equal(creeping, null, 'creeping below 0.5 m/s does not cross');
+
+  // Reversing from 1 m before gate must NOT trigger.
+  const reversing = evaluateCrossing(
+    {
+      prevX: wx - ux * 1.0, prevZ: wz - uz * 1.0,
+      x: wx - ux * 1.4, z: wz - uz * 1.4,
+      vx: -ux * 6, vz: -uz * 6,
+      heading: hRad, speed: -6,
+    },
+    judiqueVillage,
+    crossingsForArea('judique'),
+    'auto',
+  );
+  assert.equal(reversing, null, 'reversing car does not cross');
+
+  // 7 m off Highway 19 centreline must NOT trigger.
+  const offRoad7m = evaluateCrossing(
+    {
+      prevX: wx - ux * 2.8 + rx * 7.0, prevZ: wz - uz * 2.8 + rz * 7.0,
+      x: wx - ux * 2.2 + rx * 7.0, z: wz - uz * 2.2 + rz * 7.0,
+      vx: ux * 18, vz: uz * 18,
+      heading: hRad, speed: 18,
+    },
+    judiqueVillage,
+    crossingsForArea('judique'),
+    'auto',
+  );
+  assert.equal(offRoad7m, null, 'driving 7 m off Highway 19 centreline does not cross');
+
+  // 20 m early does not trigger.
   const tooFar = evaluateCrossing(
-    { x: wx - ux * 20, z: wz - uz * 20, heading: hRad, speed: 20 },
+    {
+      prevX: wx - ux * 21, prevZ: wz - uz * 21,
+      x: wx - ux * 20, z: wz - uz * 20,
+      vx: ux * 20, vz: uz * 20,
+      heading: hRad, speed: 20,
+    },
     judiqueVillage,
     crossingsForArea('judique'),
-    false,
+    'auto',
   );
-  assert.equal(tooFar, null, 'Just Drive does not trigger 20 m early');
+  assert.equal(tooFar, null, 'does not trigger 20 m early');
 
+  // Facing back into the area does not trigger.
   const wrongWay = evaluateCrossing(
-    { x: wx - ux * 1.5, z: wz - uz * 1.5, heading: hRad + Math.PI, speed: 15 },
+    {
+      prevX: wx - ux * 2.8, prevZ: wz - uz * 2.8,
+      x: wx - ux * 2.2, z: wz - uz * 2.2,
+      vx: ux * 12, vz: uz * 12,
+      heading: hRad + Math.PI, speed: 12,
+    },
     judiqueVillage,
     crossingsForArea('judique'),
-    false,
+    'auto',
   );
-  assert.equal(wrongWay, null, 'Just Drive does not trigger when facing back into the area');
+  assert.equal(wrongWay, null, 'does not trigger when facing back into the area');
 
-  const offRoad = evaluateCrossing(
-    { x: wx - ux * 1.5 + Math.cos(hRad) * 14, z: wz - uz * 1.5 + Math.sin(hRad) * 14, heading: hRad, speed: 15 },
-    judiqueVillage,
-    crossingsForArea('judique'),
-    false,
-  );
-  assert.equal(offRoad, null, 'Just Drive does not trigger off-road');
-
+  // Mail, Fleet and active room-event policies offer confirmation prompts and never auto-cross.
   const mabouVillage = [624271, 5103301];
   const mwx = mabouToPortHood.gateE - mabouVillage[0];
   const mwz = mabouVillage[1] - mabouToPortHood.gateN;
   const mh = mabouToPortHood.gateHeading * Math.PI / 180;
   const mux = Math.sin(mh), muz = -Math.cos(mh);
-  const mailApproach = evaluateCrossing(
-    { x: mwx - mux * 2.0, z: mwz - muz * 2.0, heading: mh, speed: 12 },
-    mabouVillage,
-    crossingsForArea('mabou'),
-    true,
-  );
-  assert.equal(mailApproach?.kind, 'mail-prompt', 'Mail mode offers prompt and never auto-crosses');
-  assert.equal(mailApproach?.crossing, mabouToPortHood);
+  for (const reason of ['mail', 'fleet', 'room-event']) {
+    const ev = evaluateCrossing(
+      {
+        prevX: mwx - mux * 3.0, prevZ: mwz - muz * 3.0,
+        x: mwx - mux * 2.0, z: mwz - muz * 2.0,
+        vx: mux * 12, vz: muz * 12,
+        heading: mh, speed: 12,
+      },
+      mabouVillage,
+      crossingsForArea('mabou'),
+      reason,
+    );
+    assert.equal(ev?.kind, 'prompt', `${reason} policy offers prompt instead of auto-crossing`);
+    assert.equal(ev?.reason, reason);
+    assert.equal(ev?.crossing, mabouToPortHood);
+  }
 
-  // 4. URL building preserves vehicle, time/weather, radio and settings; strips stale placement params.
-  const srcQuery = new URLSearchParams('area=judique&vehicle=sxs&weather=rain&rain=steady&playerDate=2026-10-12&playerTime=18:15&exag=2&q=low&touch=1&radio=103.5&at=1,2,3&start=highway-19&demo=5&title=1');
+  // Active room event helper and arrival pose matcher.
+  assert.equal(hasActiveRoomEvent(null), false);
+  assert.equal(hasActiveRoomEvent({ race: { startAt: 1000, racers: [{ out: false, time: null }] }, game: null }), true);
+  assert.equal(hasActiveRoomEvent({ race: { startAt: 1000, racers: [{ out: false, time: 12.3 }] }, game: null }), false);
+  assert.equal(hasActiveRoomEvent({ race: null, game: { kind: 1, phase: 2 } }), true);
+  assert.equal(hasActiveRoomEvent({ race: null, game: { kind: 1, phase: 3 } }), false);
+
+  const phVillage = [615500, 5094000];
+  const arriveX = judiqueToPortHood.arriveE - phVillage[0];
+  const arriveZ = phVillage[1] - judiqueToPortHood.arriveN;
+  const arriveHRad = judiqueToPortHood.arriveHeading * Math.PI / 180;
+  assert.equal(matchesArrivalPose({ x: arriveX, z: arriveZ, heading: arriveHRad }, phVillage, judiqueToPortHood), true);
+  assert.equal(matchesArrivalPose({ x: arriveX + 50, z: arriveZ, heading: arriveHRad }, phVillage, judiqueToPortHood), false);
+  assert.equal(matchesArrivalPose({ x: arriveX, z: arriveZ, heading: arriveHRad + Math.PI }, phVillage, judiqueToPortHood), false);
+
+  // 4. URL building preserves live vehicle (including 'car'), Daily weather, trailer policy, multiplayer choice and settings.
+  const srcQuery = new URLSearchParams('area=judique&vehicle=sxs&weather=rain&rain=steady&playerDate=2026-10-12&playerTime=18:15&exag=2&q=low&touch=1&radio=103.5&at=1,2,3&start=highway-19&demo=5&title=1&room=abcd');
   const justHref = buildCrossingUrl(
     { brand: 'just', area: 'judique' },
     judiqueToPortHood,
     '/judique',
     srcQuery,
-    { vehicleId: 'sxs', view: 'seat', trailerAttached: false },
+    { vehicleId: 'sxs', view: 'seat', trailerAttached: false, multiplayer: { on: true, room: 'efgh' } },
   );
   const justUrl = new URL(justHref, 'https://justdrive.fakkeldy.ca');
   assert.equal(justUrl.pathname, '/porthood', 'Just Drive navigates to clean /porthood path');
@@ -187,80 +297,140 @@ function verifySuite(mod) {
   assert.equal(justUrl.searchParams.get('touch'), '1');
   assert.equal(justUrl.searchParams.get('radio'), '103.5');
   assert.equal(justUrl.searchParams.get('view'), 'seat');
+  assert.equal(justUrl.searchParams.get('room'), 'efgh', 'live room replaces stale query room');
+  assert.equal(justUrl.searchParams.get('mp'), null);
   for (const stripped of ['at', 'start', 'demo', 'title']) {
     assert.equal(justUrl.searchParams.get(stripped), null, `strips ${stripped}`);
   }
 
-  // Mail host entering Mabou from Port Hood must set mode=explore so driveAt is honoured and mail shift is not started.
+  // Mail exit with ordinary Mail car (no ?vehicle= in URL) + Daily in-memory weather must serialize vehicle=car and weather.
+  const mailExitHref = buildCrossingUrl(
+    { brand: 'mail', area: null },
+    mabouToPortHood,
+    '/',
+    new URLSearchParams('mode=mail&daily=1&car=car&room=abcd'),
+    { vehicleId: 'car', effectiveWeather: 'snow', multiplayer: { on: false, room: 'abcd' } },
+  );
+  const mailExitUrl = new URL(mailExitHref, 'https://mmm.fakkeldy.ca');
+  assert.equal(mailExitUrl.searchParams.get('vehicle'), 'car', 'Mail exit always serializes vehicle=car so saved sxs/drone cannot hijack');
+  assert.equal(mailExitUrl.searchParams.get('car'), null, 'strips legacy car param');
+  assert.equal(mailExitUrl.searchParams.get('weather'), 'snow', 'preserves Daily effective weather');
+  assert.equal(mailExitUrl.searchParams.get('daily'), null, 'strips daily');
+  assert.equal(mailExitUrl.searchParams.get('room'), null, 'Off choice strips stale ?room=');
+  assert.equal(mailExitUrl.searchParams.get('mp'), '0', 'Off choice sets mp=0');
+
+  // Mail pickup with loaded trailer=1 must downgrade to trailer=empty in Explore (never acquire an unexpected Fleet).
+  const mailTrailerHref = buildCrossingUrl(
+    { brand: 'mail', area: null },
+    mabouToPortHood,
+    '/',
+    new URLSearchParams('mode=mail&vehicle=truck&trailer=1'),
+    { vehicleId: 'truck', trailerAttached: true, trailerPolicy: 'empty' },
+  );
+  const mailTrailerUrl = new URL(mailTrailerHref, 'https://mmm.fakkeldy.ca');
+  assert.equal(mailTrailerUrl.searchParams.get('mode'), 'explore');
+  assert.equal(mailTrailerUrl.searchParams.get('trailer'), 'empty', 'Mail loaded trailer downgrades to empty in Explore');
+
+  // Fleet exit ('drop') strips trailer cleanly and keeps currently driven member.
+  const fleetExitHref = buildCrossingUrl(
+    { brand: 'mail', area: null },
+    judiqueToPortHood,
+    '/',
+    new URLSearchParams('area=judique&mode=explore&vehicle=truck&trailer=1'),
+    { vehicleId: 'sxs', trailerAttached: true, trailerPolicy: 'drop' },
+  );
+  const fleetExitUrl = new URL(fleetExitHref, 'https://mmm.fakkeldy.ca');
+  assert.equal(fleetExitUrl.searchParams.get('vehicle'), 'sxs');
+  assert.equal(fleetExitUrl.searchParams.get('trailer'), null, 'Fleet continue-alone drops trailer');
+
+  // Mail host entering Mabou from Port Hood keeps mode=explore and solo empty trailer.
   const portHoodToMabou = crossingsForArea('porthood').find((c) => c.to === 'mabou' && c.road === 'Highway 19');
   assert.ok(portHoodToMabou);
   const mailHostHref = buildCrossingUrl(
     { brand: 'mail', area: null },
     portHoodToMabou,
     '/',
-    new URLSearchParams('area=porthood&weather=fog'),
-    { vehicleId: 'truck', trailerAttached: true, view: 'chase' },
+    new URLSearchParams('area=porthood&weather=fog&trailer=empty'),
+    { vehicleId: 'truck', trailerAttached: true, trailerPolicy: 'keep', view: 'chase' },
   );
   const mailHostUrl = new URL(mailHostHref, 'https://mmm.fakkeldy.ca');
   assert.equal(mailHostUrl.pathname, '/');
   assert.equal(mailHostUrl.searchParams.get('area'), 'mabou');
   assert.equal(mailHostUrl.searchParams.get('mode'), 'explore');
   assert.equal(mailHostUrl.searchParams.get('vehicle'), 'truck');
-  assert.equal(mailHostUrl.searchParams.get('trailer'), '1');
+  assert.equal(mailHostUrl.searchParams.get('trailer'), 'empty');
   assert.equal(mailHostUrl.searchParams.get('weather'), 'fog');
   assert.equal(mailHostUrl.searchParams.get('view'), null);
 
-  // 5. One-shot session handoff (speed + radio dial + TTL + blocked storage).
+  // 5. One-shot session handoff + heading check + TTL + window.name fallback when storage is blocked.
   const store = makeStorage();
+  const win = { name: '' };
   const t0 = 1_700_000_000_000;
-  writeCrossingHandoff(judiqueToPortHood, 21.5, '92.5', store, t0);
+  writeCrossingHandoff(judiqueToPortHood, 21.5, '92.5', store, t0, { on: true, room: 'abcd' }, win);
   const arrivalParams = new URLSearchParams(`driveAt=${judiqueToPortHood.arriveE},${judiqueToPortHood.arriveN},${judiqueToPortHood.arriveHeading}`);
-  const got = readCrossingHandoff('porthood', arrivalParams, store, t0 + 1500);
-  assert.ok(got, 'reads fresh matching handoff');
+  const got = readCrossingHandoff('porthood', arrivalParams, store, t0 + 60_000, win);
+  assert.ok(got, 'reads fresh matching handoff even after a 60 s slow boot');
   assert.equal(got.speed, 21.5);
   assert.equal(got.radioDial, '92.5');
-  assert.equal(readCrossingHandoff('porthood', arrivalParams, store, t0 + 2000), null, 'handoff is one-shot (consumed on read)');
+  assert.deepEqual(got.multiplayer, { on: true, room: 'abcd' });
+  assert.equal(readCrossingHandoff('porthood', arrivalParams, store, t0 + 61_000, win), null, 'handoff is one-shot (consumed on read)');
 
-  writeCrossingHandoff(judiqueToPortHood, 18, null, store, t0);
-  assert.equal(readCrossingHandoff('porthood', arrivalParams, store, t0 + 60_000), null, 'expired handoff rejected');
+  writeCrossingHandoff(judiqueToPortHood, 18, null, store, t0, null, win);
+  assert.equal(readCrossingHandoff('porthood', arrivalParams, store, t0 + 130_000, win), null, 'expired handoff (>120 s) rejected');
 
-  writeCrossingHandoff(judiqueToPortHood, 18, null, store, t0);
-  assert.equal(readCrossingHandoff('mabou', arrivalParams, store, t0 + 500), null, 'wrong area rejected');
+  writeCrossingHandoff(judiqueToPortHood, 18, null, store, t0, null, win);
+  assert.equal(readCrossingHandoff('mabou', arrivalParams, store, t0 + 500, win), null, 'wrong area rejected');
 
-  writeCrossingHandoff(judiqueToPortHood, 18, null, store, t0);
-  assert.equal(readCrossingHandoff('porthood', new URLSearchParams('driveAt=614000,5096000,0'), store, t0 + 500), null, 'mismatched driveAt rejected');
+  writeCrossingHandoff(judiqueToPortHood, 18, null, store, t0, null, win);
+  assert.equal(readCrossingHandoff('porthood', new URLSearchParams('driveAt=614000,5096000,0'), store, t0 + 500, win), null, 'mismatched driveAt position rejected');
 
+  writeCrossingHandoff(judiqueToPortHood, 18, null, store, t0, null, win);
+  const rotatedHeading = (judiqueToPortHood.arriveHeading + 180) % 360;
+  assert.equal(
+    readCrossingHandoff('porthood', new URLSearchParams(`driveAt=${judiqueToPortHood.arriveE},${judiqueToPortHood.arriveN},${rotatedHeading}`), store, t0 + 500, win),
+    null,
+    'mismatched driveAt heading rejected',
+  );
+
+  // Blocked storage falls back to one-shot window.name carrier.
   const blocked = makeStorage(true);
-  writeCrossingHandoff(judiqueToPortHood, 18, '92.5', blocked, t0);
-  assert.equal(readCrossingHandoff('porthood', arrivalParams, blocked, t0 + 500), null, 'blocked storage handled safely');
+  const winFallback = { name: '' };
+  writeCrossingHandoff(judiqueToPortHood, 18, '92.5', blocked, t0, { on: true, room: 'wxyz' }, winFallback);
+  assert.ok(winFallback.name.length > 0, 'window.name carrier populated when storage is blocked');
+  const fromWin = readCrossingHandoff('porthood', arrivalParams, blocked, t0 + 500, winFallback);
+  assert.ok(fromWin, 'reads handoff from window.name fallback');
+  assert.equal(fromWin.radioDial, '92.5');
+  assert.deepEqual(fromWin.multiplayer, { on: true, room: 'wxyz' });
+  assert.equal(winFallback.name, '', 'window.name fallback cleared after one-shot read');
+  assert.equal(readCrossingHandoff('porthood', arrivalParams, blocked, t0 + 600, winFallback), null, 'window.name fallback is one-shot');
   assert.equal(typeof CROSSING_HANDOFF_KEY, 'string');
 
-  // 6. Edge + CrossingSignFactory: open gate in Just Drive, route-end sign + barricade in Mail mode, 1884 untouched, lean triangle budget.
+  // 6. Edge + CrossingSignFactory: open gate in Just Drive, railway exclusion, Fleet closed barricade, Mail mode, 1884 untouched, lean triangle budget.
   const prevDocument = globalThis.document;
   try {
     const { doc, drawn } = makeCanvasDoc();
     globalThis.document = doc;
     const village = [617134.985, 5081420.851];
     const bounds = [-2987, -5407, 15205, 10737];
-    // Synthetic two-road fixture: one road crossing at Judique's Highway 19 gate, one heading to unbaked east land.
-    const gateZ = bounds[1]; // north edge
+    const gateZ = bounds[1];
     const gateX = judiqueToPortHood.gateE - village[0];
     const roadH = judiqueToPortHood.gateHeading * Math.PI / 180;
     const dx = Math.sin(roadH) * 80, dz = -Math.cos(roadH) * 80;
     const roads = {
       roads: [
         { kind: 1, name: 'Highway 19', halfWidth: 3.6, pts: [[gateX - dx, gateZ - dz], [gateX + dx, gateZ + dz]] },
+        { kind: 3, name: 'Railroad', halfWidth: 2.2, pts: [[gateX - dx, gateZ - dz], [gateX + dx, gateZ + dz]] },
         { kind: 3, name: 'Unbaked Lane', halfWidth: 2.6, pts: [[bounds[2] - 50, 0], [bounds[2] + 50, 0]] },
       ],
     };
     const terrain = { heightAt: () => 25, meshHeightAt: () => 25 };
 
-    // Just Drive: crossing gate opens (no barricade) + large green overhead sign with NO mail/route words.
+    // Just Drive: crossing gate opens (no barricade), railway gate stays closed, no mail/route words.
     const justEdge = new Edge(roads, terrain, bounds, false, 3.2, false, null);
     drawn.length = 0;
     const attached = justEdge.attachCrossings(crossingsForArea('judique'), village, false);
-    assert.equal(attached, 1, 'exactly one crossing gate matched');
-    assert.equal(justEdge.gateCount, 2);
+    assert.equal(attached, 1, 'exactly one non-railway crossing gate matched (Railroad excluded)');
+    assert.equal(justEdge.gateCount, 3);
     assert.equal(justEdge.crossingCount, 1);
     assert.equal(justEdge.openGateCount, 1);
     justEdge.update(new THREE.Vector3(gateX, 25, gateZ));
@@ -273,8 +443,18 @@ function verifySuite(mod) {
 
     // Unbaked gate stays closed with barricade when camera approaches it.
     justEdge.update(new THREE.Vector3(bounds[2], 25, 0));
-    const closedGate = justEdge.gateSummary().find((g) => g.to === null);
+    const closedGate = justEdge.gateSummary().find((g) => g.to === null && Math.abs(g.wallX - bounds[2]) < 1);
     assert.ok(closedGate && !closedGate.open && !closedGate.signBuilt && closedGate.barricadeBuilt, 'unbaked gate keeps barricade');
+
+    // Fleet mode (keepBarricades=true, mailMode=false): green guide sign with no mail words, barricade stays closed.
+    const fleetEdge = new Edge(roads, terrain, bounds, false, 3.2, false, null);
+    drawn.length = 0;
+    assert.equal(fleetEdge.attachCrossings(crossingsForArea('judique'), village, false, true), 1);
+    assert.equal(fleetEdge.openGateCount, 0, 'Fleet keeps crossing barricade closed');
+    fleetEdge.update(new THREE.Vector3(gateX, 25, gateZ));
+    const fleetGate = fleetEdge.gateSummary().find((g) => g.to === 'porthood');
+    assert.ok(fleetGate && !fleetGate.open && fleetGate.signBuilt && fleetGate.barricadeBuilt, 'Fleet keeps barricade behind guide sign');
+    for (const line of drawn) assert.doesNotMatch(line, mailWords, `Fleet sign must contain no mail/route words: ${line}`);
 
     // Sign geometry draw/triangle budget check.
     const factory = new CrossingSignFactory();
@@ -313,7 +493,7 @@ function verifySuite(mod) {
 
 const baseMod = await bundleModules();
 verifySuite(baseMod);
-console.log('PASS area-crossings-rules: data, matching, triggers, mail safety, URL/settings preservation, one-shot handoff, Edge gates and sign budget');
+console.log('PASS area-crossings-rules: data, railway exclusion, swept triggers, prompts, vehicle/weather/multiplayer URL, handoff + fallback, Edge gates and sign budget');
 
 if (process.argv.includes('--mutations')) {
   const rulesSrc = readFileSync(resolve(SRC, 'area-crossings-rules.ts'), 'utf8');
@@ -321,14 +501,22 @@ if (process.argv.includes('--mutations')) {
   const signSrc = readFileSync(resolve(SRC, 'area-crossing-sign.ts'), 'utf8');
 
   const mutants = [
-    ['mail-auto-cross', 'area-crossings-rules.ts', "best = { kind: 'mail-prompt', crossing: c };", "best = { kind: 'cross', crossing: c };"],
+    ['prompt-policy-auto-cross', 'area-crossings-rules.ts', "best = { kind: 'prompt', reason: policy, crossing: c };", "best = { kind: 'cross', crossing: c };"],
+    ['stopped-vehicle-crosses', 'area-crossings-rules.ts', 'if (outwardVel <= 0.5 || vehicle.speed <= 0.5) continue;', 'if (false && outwardVel <= 0.5) continue;'],
+    ['offroad-corridor-wide', 'area-crossings-rules.ts', 'if (hitLat > c.halfWidth + 1.2) continue;', 'if (hitLat > c.halfWidth + 8.0) continue;'],
     ['wrong-way-trigger', 'area-crossings-rules.ts', 'if (headingCos <= 0.35) continue;', 'if (false && headingCos <= 0.35) continue;'],
-    ['early-trigger', 'area-crossings-rules.ts', 'if (along < -3.5 || along > 12) continue;', 'if (along < -35 || along > 12) continue;'],
+    ['omit-car-vehicle-param', 'area-crossings-rules.ts', "if (runtime.vehicleId && runtime.vehicleId !== 'drone') {", "if (runtime.vehicleId && runtime.vehicleId !== 'car' && runtime.vehicleId !== 'drone') {"],
+    ['drop-daily-weather', 'area-crossings-rules.ts', "if (runtime.effectiveWeather && !query.has('weather')) {", 'if (false && runtime.effectiveWeather) {'],
+    ['fleet-keeps-trailer', 'area-crossings-rules.ts', "if (runtime.trailerPolicy === 'drop') {", "if (false && runtime.trailerPolicy === 'drop') {"],
+    ['stale-room-survives-off', 'area-crossings-rules.ts', "query.delete('room');", ''],
     ['drop-mail-host-explore', 'area-crossings-rules.ts', "query.set('mode', 'explore');", ''],
     ['keep-stale-at', 'area-crossings-rules.ts', "'at', 'road',", "'road',"],
     ['replay-handoff', 'area-crossings-rules.ts', 'if (raw !== null) store.removeItem(CROSSING_HANDOFF_KEY);', ''],
+    ['ignore-handoff-heading', 'area-crossings-rules.ts', 'if (angleDiffDeg(driveAt[2], parsed.arriveHeading) > 5) return null;', ''],
     ['ignore-handoff-ttl', 'area-crossings-rules.ts', 'if (now < parsed.ts - 5000 || now - parsed.ts > HANDOFF_TTL_MS) return null;', ''],
-    ['barricade-stays-closed', 'edge.ts', 'gate.open = !mailMode;', 'gate.open = false;'],
+    ['drop-window-name-fallback', 'area-crossings-rules.ts', 'if (!stored) writeWindowNameCarrier(serialized, win);', ''],
+    ['railway-gate-attaches', 'edge.ts', 'if (gate.railway) continue;', ''],
+    ['barricade-stays-closed', 'edge.ts', 'gate.open = !keepBarricades;', 'gate.open = false;'],
     ['era-1884-modern-sign', 'edge.ts', 'if (this.plainTimber || !crossings.length) return 0;', 'if (!crossings.length) return 0;'],
     ['just-sign-mail-words', 'area-crossing-sign.ts', "const subtitle = mailMode ? 'Continue in Just Drive' : 'Drive on to continue';", "const subtitle = 'Route continues ahead';"],
   ];

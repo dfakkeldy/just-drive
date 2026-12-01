@@ -1,5 +1,6 @@
 import { AREA_CROSSINGS, type AreaCrossing } from './area-crossings-data';
 import type { Site } from './site';
+import type { MultiplayerChoice } from './mp/switch';
 
 export type { AreaCrossing } from './area-crossings-data';
 export { AREA_CROSSINGS } from './area-crossings-data';
@@ -29,9 +30,14 @@ export function crossingsForArea(areaId: string): readonly AreaCrossing[] {
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
+const TRIGGER_ALONG = -2.5;
 
 export function wrapAngleDiffRad(a: number, b: number): number {
   return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+}
+
+export function angleDiffDeg(a: number, b: number): number {
+  return Math.abs(((a - b + 540) % 360) - 180);
 }
 
 /** Match an Edge gate (at the exact playable wall in world metres) to its baked area crossing. */
@@ -59,25 +65,33 @@ export function matchGateCrossing(
 }
 
 export interface CrossingVehicleState {
+  readonly prevX: number;
+  readonly prevZ: number;
   readonly x: number;
   readonly z: number;
+  readonly vx: number;
+  readonly vz: number;
   readonly heading: number;
   readonly speed: number;
 }
 
+export type CrossingPromptReason = 'mail' | 'fleet' | 'room-event';
+export type CrossingPolicy = 'auto' | CrossingPromptReason;
+
 export type CrossingEvent =
   | { readonly kind: 'cross'; readonly crossing: AreaCrossing }
-  | { readonly kind: 'mail-prompt'; readonly crossing: AreaCrossing };
+  | { readonly kind: 'prompt'; readonly reason: CrossingPromptReason; readonly crossing: AreaCrossing };
 
 /**
- * Evaluate whether the driven vehicle is crossing an area line (Just Drive)
- * or approaching a route-end crossing (Mail mode).
+ * Evaluate whether the driven vehicle crossed an area gate plane outward on the road corridor
+ * (`policy === 'auto'`), or is approaching a crossing that requires explicit confirmation
+ * (Mail mode, active Fleet, or active multiplayer race/game).
  */
 export function evaluateCrossing(
   vehicle: CrossingVehicleState,
   village: readonly [number, number],
   crossings: readonly AreaCrossing[],
-  mailMode: boolean,
+  policy: CrossingPolicy,
 ): CrossingEvent | null {
   const [ve, vn] = village;
   let best: CrossingEvent | null = null;
@@ -92,35 +106,93 @@ export function evaluateCrossing(
     const uz = -Math.cos(h);
     const rx = Math.cos(h);
     const rz = Math.sin(h);
+
     const dx = vehicle.x - wx;
     const dz = vehicle.z - wz;
-    const along = dx * ux + dz * uz;
-    const lateral = Math.abs(dx * rx + dz * rz);
+    const curAlong = dx * ux + dz * uz;
+    const curLat = Math.abs(dx * rx + dz * rz);
     const headingCos = Math.cos(vehicle.heading - h);
 
-    if (mailMode) {
-      if (lateral <= c.halfWidth + 6.5 && along >= -30 && along <= 8 && headingCos > 0.2) {
-        const score = Math.abs(along) + lateral;
+    if (policy !== 'auto') {
+      if (curLat <= c.halfWidth + 4.5 && curAlong >= -30 && curAlong <= 8 && headingCos > 0.2) {
+        const score = Math.abs(curAlong) + curLat;
         if (score < bestScore) {
           bestScore = score;
-          best = { kind: 'mail-prompt', crossing: c };
+          best = { kind: 'prompt', reason: policy, crossing: c };
         }
       }
       continue;
     }
 
-    // Just Drive: trigger just before Vehicle.clampBounds() slows the car at along = 0.
-    if (lateral > c.halfWidth + 4.5) continue;
+    // Auto crossing requires genuine outward motion on the road corridor across the gate plane.
+    const prevDx = vehicle.prevX - wx;
+    const prevDz = vehicle.prevZ - wz;
+    const prevAlong = prevDx * ux + prevDz * uz;
+    const outwardVel = vehicle.vx * ux + vehicle.vz * uz;
+
+    if (outwardVel <= 0.5 || vehicle.speed <= 0.5) continue;
+    if (curAlong <= prevAlong + 1e-4) continue;
     if (headingCos <= 0.35) continue;
-    if (along < -3.5 || along > 12) continue;
-    if (vehicle.speed < 0.35 && along < -1.8) continue;
-    const score = Math.abs(along) + lateral;
+
+    // Require crossing either the pre-wall trigger plane (-2.5 m) or the exact border wall (0.0 m) outward.
+    let frac: number;
+    const span = curAlong - prevAlong;
+    if (prevAlong < TRIGGER_ALONG && curAlong >= TRIGGER_ALONG) {
+      frac = Math.max(0, Math.min(1, (TRIGGER_ALONG - prevAlong) / span));
+    } else if (prevAlong >= TRIGGER_ALONG && prevAlong <= 0.05 && curAlong > 0) {
+      const plane = Math.max(0, prevAlong);
+      frac = Math.max(0, Math.min(1, (plane - prevAlong) / span));
+    } else {
+      continue;
+    }
+
+    const hitX = vehicle.prevX + (vehicle.x - vehicle.prevX) * frac;
+    const hitZ = vehicle.prevZ + (vehicle.z - vehicle.prevZ) * frac;
+    const hitLat = Math.abs((hitX - wx) * rx + (hitZ - wz) * rz);
+
+    // Strictly inside the road corridor (road half-width + modest paved shoulder margin).
+    if (hitLat > c.halfWidth + 1.2) continue;
+
+    const score = Math.abs(curAlong - TRIGGER_ALONG) + hitLat;
     if (score < bestScore) {
       bestScore = score;
       best = { kind: 'cross', crossing: c };
     }
   }
   return best;
+}
+
+export interface RoomEventNetLike {
+  readonly race?: { readonly startAt: number; readonly racers: readonly { readonly out: boolean; readonly time: number | null }[] } | null;
+  readonly game?: { readonly kind: number; readonly phase: number } | null;
+}
+
+/** True when a multiplayer room race or room game (countdown or play) is currently active. */
+export function hasActiveRoomEvent(net: RoomEventNetLike | null | undefined): boolean {
+  if (!net) return false;
+  const race = net.race;
+  if (race && race.startAt > 0) {
+    for (let i = 0; i < race.racers.length; i++) {
+      const r = race.racers[i];
+      if (!r.out && r.time === null) return true;
+    }
+  }
+  const game = net.game;
+  if (game && game.kind > 0 && (game.phase === 1 || game.phase === 2)) return true;
+  return false;
+}
+
+/** Confirm the vehicle settled at the requested crossing arrival pose (not a fallback start or respawn). */
+export function matchesArrivalPose(
+  vehicle: { readonly x: number; readonly z: number; readonly heading: number },
+  village: readonly [number, number],
+  arrival: Pick<CrossingHandoff, 'arriveE' | 'arriveN' | 'arriveHeading'> | null,
+): boolean {
+  if (!arrival) return false;
+  const e = vehicle.x + village[0];
+  const n = village[1] - vehicle.z;
+  if (Math.hypot(e - arrival.arriveE, n - arrival.arriveN) > 3.5) return false;
+  return angleDiffDeg(headingToDeg(vehicle.heading), arrival.arriveHeading) <= 20;
 }
 
 /** Distance from vehicle to a crossing gate in metres. */
@@ -140,9 +212,14 @@ const STRIP_ON_CROSSING = [
 ] as const;
 
 export interface CrossingRuntimeState {
-  readonly vehicleId?: string;
+  readonly vehicleId: string;
   readonly trailerAttached?: boolean;
+  /** 'drop' removes any trailer; 'empty' avoids turning a Mail loaded trailer into an Explore Fleet. */
+  readonly trailerPolicy?: 'keep' | 'empty' | 'drop';
   readonly view?: 'chase' | 'seat';
+  readonly multiplayer?: MultiplayerChoice | null;
+  /** Effective boot-time choices (e.g. Daily mood/weather) that may exist in memory rather than location.search. */
+  readonly effectiveWeather?: string;
 }
 
 const formatCoord = (value: number) => String(Math.round(value * 100) / 100);
@@ -150,32 +227,49 @@ const formatHeading = (deg: number) => String(Math.round(((deg % 360) + 360) % 3
 
 /**
  * Build the destination address for crossing into `crossing.to`.
- * Preserves car choice, time of day, weather, radio and settings while moving `driveAt`
- * to the neighbour's arrival spot and ensuring explore / Just Drive mode on arrival.
+ * Preserves live vehicle (including `car` so saved Explore rides/drone never hijack),
+ * weather/time, radio, multiplayer preference and settings while updating `driveAt`.
  */
 export function buildCrossingUrl(
   site: Site,
   crossing: AreaCrossing,
   pathname: string,
   currentParams: URLSearchParams,
-  runtime: CrossingRuntimeState = {},
+  runtime: CrossingRuntimeState,
 ): string {
   const query = new URLSearchParams(currentParams);
   for (const key of STRIP_ON_CROSSING) query.delete(key);
 
+  // Always serialize the live vehicle ID (including 'car') so saved Explore storage ('sxs'/'drone') cannot override it.
   if (runtime.vehicleId && runtime.vehicleId !== 'drone') {
-    if (runtime.vehicleId !== 'car' || query.has('vehicle') || query.has('car')) {
-      query.delete('car');
-      query.set('vehicle', runtime.vehicleId);
-    }
+    query.delete('car');
+    query.set('vehicle', runtime.vehicleId);
   }
-  if (runtime.vehicleId === 'truck' && runtime.trailerAttached) {
-    if (!query.has('trailer')) query.set('trailer', '1');
+
+  if (runtime.trailerPolicy === 'drop') {
+    query.delete('trailer');
+  } else if (runtime.vehicleId === 'truck' && runtime.trailerAttached) {
+    if (runtime.trailerPolicy === 'empty' || !query.has('trailer')) query.set('trailer', 'empty');
   } else if (runtime.trailerAttached === false) {
     query.delete('trailer');
   }
+
+  if (runtime.effectiveWeather && !query.has('weather')) {
+    query.set('weather', runtime.effectiveWeather);
+  }
+
   if (runtime.view === 'seat') query.set('view', 'seat');
   else if (runtime.view === 'chase') query.delete('view');
+
+  // Carry the live multiplayer choice using the same precedence as start-here.ts (stale ?room= / ?mp= cannot win).
+  if (runtime.multiplayer !== undefined) {
+    query.delete('room');
+    query.delete('mp');
+    if (runtime.multiplayer) {
+      if (!runtime.multiplayer.on) query.set('mp', '0');
+      else if (runtime.multiplayer.room) query.set('room', runtime.multiplayer.room);
+    }
+  }
 
   query.set(
     'driveAt',
@@ -194,7 +288,8 @@ export function buildCrossingUrl(
 }
 
 export const CROSSING_HANDOFF_KEY = 'mmm.crossing.handoff';
-export const HANDOFF_TTL_MS = 45_000;
+export const WINDOW_NAME_PREFIX = '__mmm_crossing__:';
+export const HANDOFF_TTL_MS = 120_000;
 export const MAX_CARRY_SPEED = 35;
 
 export interface CrossingHandoff {
@@ -206,10 +301,26 @@ export interface CrossingHandoff {
   readonly arriveHeading: number;
   readonly speed: number;
   readonly radioDial: string | null;
+  readonly multiplayer: MultiplayerChoice | null;
   readonly ts: number;
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type WindowNameLike = { name: string };
+
+function readWindowNameCarrier(win?: WindowNameLike | null): string | null {
+  const target = win === undefined ? (typeof window !== 'undefined' ? window : null) : win;
+  if (!target || typeof target.name !== 'string' || !target.name.startsWith(WINDOW_NAME_PREFIX)) return null;
+  const raw = target.name.slice(WINDOW_NAME_PREFIX.length);
+  try { target.name = ''; } catch { /* ignore */ }
+  return raw;
+}
+
+function writeWindowNameCarrier(raw: string, win?: WindowNameLike | null): void {
+  const target = win === undefined ? (typeof window !== 'undefined' ? window : null) : win;
+  if (!target) return;
+  try { target.name = WINDOW_NAME_PREFIX + raw; } catch { /* ignore */ }
+}
 
 export function writeCrossingHandoff(
   crossing: AreaCrossing,
@@ -217,9 +328,9 @@ export function writeCrossingHandoff(
   radioDial: string | null,
   storage?: StorageLike | null,
   now = Date.now(),
+  multiplayer: MultiplayerChoice | null = null,
+  win?: WindowNameLike | null,
 ): void {
-  const store = storage === undefined ? (() => { try { return sessionStorage; } catch { return null; } })() : storage;
-  if (!store) return;
   const clamped = Number.isFinite(speed) && speed > 0 ? Math.min(speed, MAX_CARRY_SPEED) : 0;
   const payload: CrossingHandoff = {
     from: crossing.from,
@@ -230,30 +341,43 @@ export function writeCrossingHandoff(
     arriveHeading: crossing.arriveHeading,
     speed: Math.round(clamped * 100) / 100,
     radioDial,
+    multiplayer,
     ts: now,
   };
-  try { store.setItem(CROSSING_HANDOFF_KEY, JSON.stringify(payload)); } catch { /* private mode */ }
+  const serialized = JSON.stringify(payload);
+  const store = storage === undefined ? (() => { try { return sessionStorage; } catch { return null; } })() : storage;
+  let stored = false;
+  if (store) {
+    try {
+      store.setItem(CROSSING_HANDOFF_KEY, serialized);
+      stored = store.getItem(CROSSING_HANDOFF_KEY) === serialized;
+    } catch { /* blocked storage: fall back to tab-local window.name */ }
+  }
+  if (!stored) writeWindowNameCarrier(serialized, win);
 }
 
 /**
- * Consume a fresh one-shot crossing handoff matching this area and its `driveAt` pose.
- * Returns null for ordinary visits, reloads, stale entries or mismatched URLs.
+ * Consume a fresh one-shot crossing handoff matching this area and its full `driveAt` pose
+ * (easting, northing and heading). Falls back to tab-local `window.name` if sessionStorage is blocked.
  */
 export function readCrossingHandoff(
   areaId: string,
   params: URLSearchParams,
   storage?: StorageLike | null,
   now = Date.now(),
+  win?: WindowNameLike | null,
 ): CrossingHandoff | null {
   const store = storage === undefined ? (() => { try { return sessionStorage; } catch { return null; } })() : storage;
-  if (!store) return null;
   let raw: string | null = null;
-  try {
-    raw = store.getItem(CROSSING_HANDOFF_KEY);
-    if (raw !== null) store.removeItem(CROSSING_HANDOFF_KEY);
-  } catch {
-    return null;
+  if (store) {
+    try {
+      raw = store.getItem(CROSSING_HANDOFF_KEY);
+      if (raw !== null) store.removeItem(CROSSING_HANDOFF_KEY);
+    } catch {
+      raw = null;
+    }
   }
+  if (!raw) raw = readWindowNameCarrier(win);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<CrossingHandoff>;
@@ -265,9 +389,14 @@ export function readCrossingHandoff(
     const driveAt = params.get('driveAt')?.split(',').map(Number);
     if (!driveAt || driveAt.length !== 3 || !driveAt.every(Number.isFinite)) return null;
     if (Math.hypot(driveAt[0] - parsed.arriveE, driveAt[1] - parsed.arriveN) > 2.5) return null;
+    if (angleDiffDeg(driveAt[2], parsed.arriveHeading) > 5) return null;
     const speed = typeof parsed.speed === 'number' && Number.isFinite(parsed.speed) && parsed.speed > 0
       ? Math.min(parsed.speed, MAX_CARRY_SPEED) : 0;
     const radioDial = typeof parsed.radioDial === 'string' && parsed.radioDial.length > 0 ? parsed.radioDial : null;
+    const mpRaw = parsed.multiplayer;
+    const multiplayer: MultiplayerChoice | null = mpRaw && typeof mpRaw.on === 'boolean'
+      && (mpRaw.room === null || (typeof mpRaw.room === 'string' && /^[a-z]{4}$/i.test(mpRaw.room)))
+      ? { on: mpRaw.on, room: mpRaw.room ? mpRaw.room.toLowerCase() : null } : null;
     return {
       from: parsed.from,
       to: parsed.to,
@@ -277,6 +406,7 @@ export function readCrossingHandoff(
       arriveHeading: parsed.arriveHeading,
       speed,
       radioDial,
+      multiplayer,
       ts: parsed.ts,
     };
   } catch {

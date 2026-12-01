@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
 import { insidePlayable, type Bounds } from './playable-bounds';
+import { railwayRoad } from './railway-road';
 import { matchGateCrossing, type AreaCrossing } from './area-crossings-rules';
 import { CrossingSignFactory } from './area-crossing-sign';
 
@@ -12,6 +13,7 @@ interface Gate {
   wallZ: number;
   heading: number;
   half: number;
+  railway: boolean;
   node: THREE.Object3D | null;
   crossing: AreaCrossing | null;
   open: boolean;
@@ -58,7 +60,7 @@ export class Edge {
           this.gates.push({
             x: p[0] + dx * back, z: p[1] + dz * back,
             wallX: p[0] + dx * lo, wallZ: p[1] + dz * lo,
-            heading: Math.atan2(dx, -dz), half: road.halfWidth, node: null,
+            heading: Math.atan2(dx, -dz), half: road.halfWidth, railway: railwayRoad(road), node: null,
             crossing: null, open: false, signX: 0, signZ: 0, signHeading: 0, signNode: null,
           });
           continue;
@@ -75,7 +77,7 @@ export class Edge {
         this.gates.push({
           x: p[0] + dx * back, z: p[1] + dz * back,
           wallX: p[0] + dx * t, wallZ: p[1] + dz * t,
-          heading: Math.atan2(dx, -dz), half: road.halfWidth, node: null,
+          heading: Math.atan2(dx, -dz), half: road.halfWidth, railway: railwayRoad(road), node: null,
           crossing: null, open: false, signX: 0, signZ: 0, signHeading: 0, signNode: null,
         });
       }
@@ -106,19 +108,20 @@ export class Edge {
   }
 
   /**
-   * Bind baked area crossings to matching Edge gates.
+   * Bind baked area crossings to matching non-railway Edge gates.
    * Crossing gates in Just Drive open their barricade and stand a large green overhead guide sign;
-   * in Mail mode the barricade stays at the route end behind the guide sign.
+   * in Mail mode (or when keepBarricades is true, e.g. Fleet) the barricade stays at the line behind the guide sign.
    */
-  attachCrossings(crossings: readonly AreaCrossing[], village: readonly [number, number], mailMode: boolean): number {
+  attachCrossings(crossings: readonly AreaCrossing[], village: readonly [number, number], mailMode: boolean, keepBarricades = mailMode): number {
     if (this.plainTimber || !crossings.length) return 0;
     this.crossingMailMode = mailMode;
     let matched = 0;
     for (const gate of this.gates) {
+      if (gate.railway) continue;
       const crossing = matchGateCrossing(gate.wallX, gate.wallZ, gate.heading, village, crossings);
       if (!crossing) continue;
       gate.crossing = crossing;
-      gate.open = !mailMode;
+      gate.open = !keepBarricades;
       gate.signX = crossing.signE - village[0];
       gate.signZ = village[1] - crossing.signN;
       gate.signHeading = crossing.signHeading * Math.PI / 180;

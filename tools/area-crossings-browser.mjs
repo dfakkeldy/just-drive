@@ -1,15 +1,16 @@
 // Real-browser verification of seamless area crossings and Nova Scotia highway guide signs:
-// 1. Drives across Highway 19 from Judique into Port Hood and asserts the new area loads at the
-//    matching arrival point and heading with preserved vehicle/weather/time, open arrival gate and no title card.
-// 2. Drives to Mabou's Highway 19 crossing in Mail mode and asserts the active mail shift is never
-//    broken silently and offers "Continue in Just Drive".
-// 3. Captures evidence pictures of 3 distinct crossing signs (desktop HIGH + phone LOW) and the
-//    before/after crossing pair.
-// Usage:
-//   RUN=area-crossings-browser.mjs VIEWS="cross|area=judique&mode=explore&at=618335.9,5086783.3,21.2" tools/yard-shots.sh 1280 720
+// 1. Drives across Highway 19 from Judique into Port Hood and captures the first settled arrival
+//    pose, carried speed, live weather/clock, radio station, vehicle, open arrival gate and no title card.
+// 2. Verifies the Just Drive host path (/judique?site=just -> /porthood with no area= query).
+// 3. Drives to Mabou's Highway 19 crossing in Mail mode on desktop, phone portrait (390x844) and
+//    phone landscape (844x390), verifying unclipped buttons, shift safety, vehicle=car preservation
+//    over saved localStorage SxS, and real button click-through into Port Hood.
+// 4. Captures evidence pictures of 3 named crossing signs (desktop HIGH + phone LOW) and asserts
+//    each named sign is built and within PHONE_CAP draw calls and triangles.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
+import { PHONE_CAP } from './frame-budget-policy.mjs';
 
 const [, , out, firstUrl] = process.argv;
 const origin = new URL(firstUrl).origin;
@@ -25,11 +26,12 @@ async function openTab(width = 1280, height = 720, mobile = false) {
   const c = await cdp(tab.webSocketDebuggerUrl, { deadline: 180_000 });
   const { send } = c;
   await send('Page.enable');
-  if (mobile) {
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
-  } else {
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-  }
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: mobile ? 2 : 1,
+    mobile,
+  });
   const readSafe = async (expression) => {
     try {
       const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
@@ -47,7 +49,7 @@ async function openTab(width = 1280, height = 720, mobile = false) {
         pending: window.mmm?.terrain?.pending ?? -1,
       }))()`);
       if (st?.ready && (!expectedArea || st.area === expectedArea)) return st;
-      await sleep(250);
+      await sleep(200);
     }
     throw new Error(`Timed out waiting for ${expectedArea ?? 'page'} to settle`);
   };
@@ -62,7 +64,7 @@ async function openTab(width = 1280, height = 720, mobile = false) {
   return { send, readSafe, waitReady, shot, close, c };
 }
 
-// 1. Live crossing drive: Judique -> Port Hood on Highway 19 (preserving vehicle=sxs, weather=overcast, time=15:30).
+// 1. Live crossing drive: Judique -> Port Hood on Highway 19 (preserving vehicle=sxs, weather=overcast, time=15:30, radio & carried speed).
 {
   const tab = await openTab(1280, 720, false);
   try {
@@ -70,8 +72,17 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     await tab.send('Page.navigate', { url: startUrl });
     await tab.waitReady('judique');
 
+    // Wait briefly for radio manifest to finish loading if present, then tune to a distinct station to verify carry-over.
+    await sleep(500);
     const before = await tab.readSafe(`(() => {
-      const { edge, vehicle, terrain, area, vehicleId } = window.mmm;
+      const { edge, vehicle, terrain, area, vehicleId, radio } = window.mmm;
+      let tunedBefore = null;
+      if (radio) {
+        const dials = (radio.stations ?? []).map(s => s.dial).filter(Boolean);
+        const pick = dials.find(d => d !== radio.tunedDial) ?? radio.tunedDial ?? null;
+        if (pick && pick !== radio.tunedDial) radio.tuneTemporarily(pick);
+        tunedBefore = radio.tunedDial ?? null;
+      }
       const [ve, vn] = terrain.manifest.village;
       const gates = edge.gateSummary();
       const h19 = gates.find(g => g.to === 'porthood' && Math.hypot((g.wallX + ve) - 618353.3, (vn - g.wallZ) - 5086828.0) < 5);
@@ -81,6 +92,7 @@ async function openTab(width = 1280, height = 720, mobile = false) {
         crossingCount: edge.crossingCount,
         openGateCount: edge.openGateCount,
         h19,
+        radioDial: tunedBefore,
         e: vehicle.x + ve,
         n: vn - vehicle.z,
       };
@@ -101,7 +113,7 @@ async function openTab(width = 1280, height = 720, mobile = false) {
         crossedHref = href;
         break;
       }
-      await sleep(150);
+      await sleep(100);
     }
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 }).catch(() => {});
     assert.ok(crossedHref, 'driving across Judique Highway 19 must navigate into Port Hood');
@@ -118,62 +130,143 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     assert.ok(Math.hypot(driveAt[0] - 618419.3, driveAt[1] - 5087090.0) < 3, `driveAt matches Port Hood H19 arrival: ${driveAt}`);
     assert.ok(angleDiffDeg(driveAt[2], 3.0) < 5, `driveAt heading matches Port Hood H19: ${driveAt[2]}`);
 
-    await tab.waitReady('porthood');
-    await sleep(600);
-    const after = await tab.readSafe(`(() => {
-      const { edge, vehicle, terrain, area, vehicleId } = window.mmm;
-      const [ve, vn] = terrain.manifest.village;
-      const e = vehicle.x + ve, n = vn - vehicle.z;
-      const headingDeg = ((vehicle.heading * 180 / Math.PI) % 360 + 360) % 360;
-      const h19South = edge.gateSummary().find(g => g.to === 'judique' && Math.hypot((g.wallX + ve) - 618418.2, (vn - g.wallZ) - 5087068.0) < 5);
-      return {
-        area: area.id,
-        vehicleId,
-        e, n,
-        headingDeg,
-        roadName: vehicle.roadName,
-        atEdge: vehicle.atEdge,
-        hasTitleCard: Boolean(document.getElementById('title')),
-        h19South,
-      };
-    })()`);
-    assert.equal(after.area, 'porthood', 'Port Hood loaded');
-    assert.equal(after.vehicleId, 'sxs', 'SxS preserved after arrival');
-    assert.equal(after.hasTitleCard, false, 'seamless crossing skips title card');
-    assert.equal(after.roadName, 'Highway 19', `arrived on Highway 19 (got ${after.roadName})`);
-    assert.equal(after.atEdge, false, 'arrival is inside playable bounds, not pinned at edge');
-    // Allow forward roll from carried momentum while terrain settled, northward along Highway 19.
-    assert.ok(Math.hypot(after.e - 618419.3, after.n - 5087090.0) < 120, `arrived near Port Hood H19 crossing: (${after.e.toFixed(1)}, ${after.n.toFixed(1)})`);
-    assert.ok(after.n >= 5087085, `car stays north of Port Hood southern edge: N=${after.n.toFixed(1)}`);
-    assert.ok(angleDiffDeg(after.headingDeg, 3.0) < 25, `heading aligned with Highway 19 north: ${after.headingDeg.toFixed(1)}°`);
-    assert.ok(after.h19South?.open && !after.h19South?.barricadeBuilt, `Port Hood arrival gate is open: ${JSON.stringify(after.h19South)}`);
+    // Capture the FIRST settled vehicle pose and carried speed right as Port Hood ground becomes ready.
+    let firstSettled = null;
+    let peakCarrySpeed = 0;
+    const settleDeadline = Date.now() + 90_000;
+    while (Date.now() < settleDeadline) {
+      const snap = await tab.readSafe(`(() => {
+        const m = window.mmm;
+        if (!m || m.area?.id !== 'porthood' || !m.vehicle || !m.terrain?.manifest) return null;
+        const { edge, vehicle, terrain, area, vehicleId, areaCrossings } = m;
+        const [ve, vn] = terrain.manifest.village;
+        const groundReady = terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround;
+        const e = vehicle.x + ve, n = vn - vehicle.z;
+        const headingDeg = ((vehicle.heading * 180 / Math.PI) % 360 + 360) % 360;
+        const weatherSel = document.querySelector('#weatherSet select[aria-label="Weather"]');
+        const dateInp = document.querySelector('#weatherSet input[type="date"]');
+        const timeInp = document.querySelector('#weatherSet input[type="time"]');
+        const h19South = edge.gateSummary().find(g => g.to === 'judique' && Math.hypot((g.wallX + ve) - 618418.2, (vn - g.wallZ) - 5087068.0) < 5);
+        return {
+          groundReady,
+          carryPending: areaCrossings?.carriedSpeedPending ?? 0,
+          speed: vehicle.speed,
+          area: area.id,
+          vehicleId,
+          e, n,
+          headingDeg,
+          roadName: vehicle.roadName,
+          atEdge: vehicle.atEdge,
+          hasTitleCard: Boolean(document.getElementById('title')),
+          liveWeather: weatherSel?.value ?? null,
+          liveDate: dateInp?.value ?? null,
+          liveTime: timeInp?.value?.slice(0, 5) ?? null,
+          h19South,
+        };
+      })()`);
+      if (snap) {
+        if (snap.carryPending > peakCarrySpeed) peakCarrySpeed = snap.carryPending;
+        if (snap.groundReady && snap.carryPending === 0) {
+          if (snap.speed > peakCarrySpeed) peakCarrySpeed = snap.speed;
+          firstSettled = snap;
+          break;
+        }
+      }
+      await sleep(40);
+    }
+    assert.ok(firstSettled, 'Port Hood arrival ground settled');
+    assert.equal(firstSettled.area, 'porthood', 'Port Hood loaded');
+    assert.equal(firstSettled.vehicleId, 'sxs', 'SxS preserved after arrival');
+    assert.equal(firstSettled.hasTitleCard, false, 'seamless crossing skips title card');
+    assert.equal(firstSettled.atEdge, false, 'arrival is inside playable bounds, not pinned at edge');
+    assert.equal(firstSettled.liveWeather, 'overcast', `live weather UI reflects overcast (got ${firstSettled.liveWeather})`);
+    assert.equal(firstSettled.liveDate, '2026-10-10', `live date UI reflects 2026-10-10 (got ${firstSettled.liveDate})`);
+    assert.equal(firstSettled.liveTime, '15:30', `live time UI reflects 15:30 (got ${firstSettled.liveTime})`);
+    assert.ok(peakCarrySpeed > 2.0, `carried forward speed preserved on arrival (peak=${peakCarrySpeed.toFixed(1)} m/s, settled=${firstSettled.speed.toFixed(1)} m/s)`);
+    assert.ok(Math.hypot(firstSettled.e - 618419.3, firstSettled.n - 5087090.0) < 18, `first settled pose within 18 m of Port Hood H19 arrival: (${firstSettled.e.toFixed(1)}, ${firstSettled.n.toFixed(1)})`);
+    assert.ok(firstSettled.n >= 5087085, `car stays north of Port Hood southern edge: N=${firstSettled.n.toFixed(1)}`);
+    assert.ok(angleDiffDeg(firstSettled.headingDeg, 3.0) < 12, `first settled heading aligned with Highway 19 north: ${firstSettled.headingDeg.toFixed(1)}°`);
+    assert.ok(firstSettled.h19South?.open && !firstSettled.h19South?.barricadeBuilt, `Port Hood arrival gate is open: ${JSON.stringify(firstSettled.h19South)}`);
 
+    await tab.waitReady('porthood');
+    // Verify live road name and radio dial preservation once settled.
+    const afterFull = await tab.readSafe(`(() => ({
+      roadName: window.mmm?.vehicle?.roadName ?? null,
+      radioDial: window.mmm?.radio?.tunedDial ?? null,
+    }))()`);
+    assert.equal(afterFull.roadName, 'Highway 19', `arrived on Highway 19 (got ${afterFull.roadName})`);
+    if (before.radioDial) {
+      assert.equal(afterFull.radioDial, before.radioDial, `radio station preserved (${before.radioDial} -> ${afterFull.radioDial})`);
+    }
     await tab.shot('crossing-after.png');
-    console.log(`PASS live crossing Judique -> Port Hood: arrived at (${after.e.toFixed(1)}, ${after.n.toFixed(1)}) hdg=${after.headingDeg.toFixed(1)}° road=${after.roadName} vehicle=${after.vehicleId}`);
+    console.log(`PASS live crossing Judique -> Port Hood: firstSettled=(${firstSettled.e.toFixed(1)}, ${firstSettled.n.toFixed(1)}) hdg=${firstSettled.headingDeg.toFixed(1)}° speed=${firstSettled.speed.toFixed(1)}m/s weather=${firstSettled.liveWeather} time=${firstSettled.liveTime} radio=${afterFull.radioDial ?? 'off'}`);
   } finally {
     await tab.close();
   }
 }
 
-// 2. Mail mode safety: Mabou Highway 19 -> Port Hood never breaks an active mail shift silently.
+// 2. Just Drive host path (/judique?site=just -> /porthood with no area= or mode= query).
 {
   const tab = await openTab(1280, 720, false);
   try {
-    const mailUrl = `${origin}/?mode=mail&at=616232.8,5096533.6,234.1`;
+    const justOrigin = origin.replace('://127.0.0.1:', '://localhost:');
+    const startUrl = `${justOrigin}/judique?site=just&at=618335.9,5086783.3,21.2`;
+    await tab.send('Page.navigate', { url: startUrl });
+    await tab.waitReady('judique');
+    await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 });
+    let justHref = null;
+    const deadline = Date.now() + 25_000;
+    while (Date.now() < deadline) {
+      const href = await tab.readSafe('location.href');
+      if (typeof href === 'string' && new URL(href).pathname === '/porthood') {
+        justHref = href;
+        break;
+      }
+      await sleep(120);
+    }
+    await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 }).catch(() => {});
+    assert.ok(justHref, 'Just Drive host crosses from /judique to /porthood');
+    const u = new URL(justHref);
+    assert.equal(u.pathname, '/porthood');
+    assert.equal(u.searchParams.get('area'), null, 'Just Drive omits ?area=');
+    assert.equal(u.searchParams.get('mode'), null, 'Just Drive omits ?mode=');
+    assert.ok(u.searchParams.get('driveAt'), 'Just Drive sets driveAt');
+    await tab.waitReady('porthood');
+    console.log(`PASS Just Drive host crossing: /judique -> ${u.pathname}?${u.searchParams}`);
+  } finally {
+    await tab.close();
+  }
+}
+
+// 3. Mail mode safety + explicit Continue in Just Drive click-through (desktop + phone portrait + phone landscape).
+async function checkMailModePrompt(label, width, height, mobile, clickThrough) {
+  const tab = await openTab(width, height, mobile);
+  try {
+    // Seed a saved Explore ride ('sxs') in localStorage to prove Mail exit keeps vehicle=car instead of switching to SxS.
+    const mailUrl = `${origin}/?mode=mail&at=616232.8,5096533.6,234.1${mobile ? '&q=low&touch=1' : ''}`;
     await tab.send('Page.navigate', { url: mailUrl });
     await tab.waitReady('mabou');
+    await tab.readSafe(`(() => { try { localStorage.setItem('mmm.vehicle', 'sxs'); } catch {} return true; })()`);
 
+    // Drive up to the Mabou Highway 19 border barricade.
     await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 });
     await sleep(2200);
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 });
-    await sleep(500);
+    await sleep(450);
 
-    const mailState = await tab.readSafe(`(() => {
+    const state = await tab.readSafe(`(() => {
       const { edge, area, gameMode, terrain } = window.mmm;
       const [ve, vn] = terrain.manifest.village;
       const h19 = edge.gateSummary().find(g => g.to === 'porthood' && Math.hypot((g.wallX + ve) - 616196.0, (vn - g.wallZ) - 5096506.6) < 5);
       const prompt = document.getElementById('crossingPrompt');
       const btn = document.getElementById('crossingContinueButton');
+      const hint = document.getElementById('phoneHint');
+      const rect = btn?.getBoundingClientRect();
+      const hintRect = hint?.getBoundingClientRect();
+      const hintOverflow = hint ? getComputedStyle(hint).overflowY : null;
+      const cx = rect ? rect.left + rect.width / 2 : -1;
+      const cy = rect ? rect.top + rect.height / 2 : -1;
+      const topEl = rect && rect.width > 0 && rect.height > 0 ? document.elementFromPoint(cx, cy) : null;
       return {
         area: area.id,
         gameMode,
@@ -181,49 +274,109 @@ async function openTab(width = 1280, height = 720, mobile = false) {
         promptVisible: Boolean(prompt && !prompt.hidden),
         promptText: prompt?.textContent ?? '',
         buttonText: btn?.textContent ?? '',
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        rect: rect ? { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height } : null,
+        hintRect: hintRect ? { top: hintRect.top, bottom: hintRect.bottom } : null,
+        hintOverflow,
+        hitSelf: Boolean(topEl && (topEl === btn || btn?.contains(topEl))),
       };
     })()`);
-    assert.equal(mailState.area, 'mabou', 'Mail mode stayed in Mabou (did not break shift silently)');
-    assert.equal(mailState.gameMode, 'mail');
-    assert.ok(mailState.h19 && !mailState.h19.open && mailState.h19.signBuilt && mailState.h19.barricadeBuilt, `Mail mode keeps barricade behind guide sign: ${JSON.stringify(mailState.h19)}`);
-    assert.equal(mailState.promptVisible, true, 'Mail mode offers crossing prompt');
-    assert.match(mailState.promptText, /Route ends here/i);
-    assert.equal(mailState.buttonText, 'Continue in Just Drive');
-    await tab.shot('mail-mode-sign.png');
-    console.log('PASS Mail mode route-end sign and explicit Continue in Just Drive prompt');
+
+    assert.equal(state.area, 'mabou', `${label}: Mail mode stayed in Mabou`);
+    assert.equal(state.gameMode, 'mail');
+    assert.ok(state.h19 && !state.h19.open && state.h19.signBuilt && state.h19.barricadeBuilt, `${label}: barricade stays closed behind guide sign`);
+    assert.equal(state.promptVisible, true, `${label}: crossing prompt visible`);
+    assert.match(state.promptText, /Route ends here/i);
+    assert.equal(state.buttonText, 'Continue in Just Drive');
+    assert.ok(state.rect, `${label}: Continue button has layout rect`);
+    assert.ok(state.rect.height >= 40, `${label}: Continue button height ${state.rect.height} >= 40`);
+    assert.ok(
+      state.rect.top >= 0 && state.rect.left >= 0 && state.rect.bottom <= state.innerHeight && state.rect.right <= state.innerWidth,
+      `${label}: Continue button inside viewport (${JSON.stringify(state.rect)} vs ${state.innerWidth}x${state.innerHeight})`,
+    );
+    if (mobile && state.hintOverflow === 'hidden' && state.hintRect) {
+      assert.ok(state.rect.bottom <= state.hintRect.bottom + 1, `${label}: Continue button not clipped by #phoneHint`);
+    }
+    assert.equal(state.hitSelf, true, `${label}: Continue button unobstructed at its centre`);
+
+    if (label === 'desktop') await tab.shot('mail-mode-sign.png');
+
+    if (clickThrough) {
+      const cx = state.rect.left + state.rect.width / 2;
+      const cy = state.rect.top + state.rect.height / 2;
+      await tab.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
+      await tab.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
+      let nextHref = null;
+      const deadline = Date.now() + 20_000;
+      while (Date.now() < deadline) {
+        const href = await tab.readSafe('location.href');
+        if (typeof href === 'string' && href.includes('area=porthood')) {
+          nextHref = href;
+          break;
+        }
+        await sleep(120);
+      }
+      assert.ok(nextHref, `${label}: clicking Continue in Just Drive navigates to Port Hood`);
+      const u = new URL(nextHref);
+      assert.equal(u.searchParams.get('area'), 'porthood');
+      assert.equal(u.searchParams.get('mode'), 'explore');
+      assert.equal(u.searchParams.get('vehicle'), 'car', `${label}: Mail exit keeps vehicle=car despite saved SxS`);
+      await tab.waitReady('porthood');
+      const arrived = await tab.readSafe('({ area: window.mmm?.area?.id, vehicleId: window.mmm?.vehicleId, hasTitle: Boolean(document.getElementById("title")) })');
+      assert.equal(arrived.area, 'porthood');
+      assert.equal(arrived.vehicleId, 'car', `${label}: Port Hood booted with Mail car, not saved SxS`);
+      assert.equal(arrived.hasTitle, false, `${label}: Continue in Just Drive skips title card`);
+    }
+    console.log(`PASS Mail mode prompt (${label} ${width}x${height}): unclipped button height=${state.rect.height.toFixed(0)}px${clickThrough ? ', clicked through -> Port Hood (vehicle=car)' : ''}`);
   } finally {
     await tab.close();
   }
 }
 
-// 3. Evidence pictures of 3 crossing signs on desktop HIGH and phone LOW (390x844, q=low&touch=1).
+await checkMailModePrompt('desktop', 1280, 720, false, true);
+await checkMailModePrompt('phone-portrait', 390, 844, true, false);
+await checkMailModePrompt('phone-landscape', 844, 390, true, true);
+
+// 4. Evidence pictures of 3 named crossing signs on desktop HIGH and phone LOW (390x844, q=low&touch=1) + PHONE_CAP draw/triangle verification.
 const signViews = [
   {
     id: 'sign-1-judique-porthood',
     area: 'judique',
+    to: 'porthood',
+    gateE: 618353.3,
+    gateN: 5086828.0,
     query: 'area=judique&mode=explore&at=618335.9,5086783.3,21.2',
   },
   {
     id: 'sign-2-porthood-mabou',
     area: 'porthood',
+    to: 'mabou',
+    gateE: 620052.1,
+    gateN: 5098187.0,
     query: 'area=porthood&mode=explore&at=620013.4,5098162.0,57.3',
   },
   {
     id: 'sign-3-pointtupper-canso',
     area: 'pointtupper',
+    to: 'cansocauseway',
+    gateE: 621633.9,
+    gateN: 5060208.1,
     query: 'area=pointtupper&mode=explore&at=621657.8,5060161.2,332.5',
   },
 ];
 
-// Capture all 3 signs in clear daylight on Desktop HIGH (1280x720) and Phone LOW (390x844, q=low&touch=1).
 {
   const desk = await openTab(1280, 720, false);
   try {
     for (const v of signViews) {
       await desk.send('Page.navigate', { url: `${origin}/?${v.query}` });
       await desk.waitReady(v.area);
-      const built = await desk.readSafe('window.mmm.edge.gateSummary().filter(g => g.signBuilt).length');
-      assert.ok(built >= 1, `${v.id} desktop: guide sign built`);
+      const gate = await desk.readSafe(`(() => {
+        const [ve, vn] = window.mmm.terrain.manifest.village;
+        return window.mmm.edge.gateSummary().find(g => g.to === ${JSON.stringify(v.to)} && Math.hypot((g.wallX + ve) - ${v.gateE}, (vn - g.wallZ) - ${v.gateN}) < 10) ?? null;
+      })()`);
+      assert.ok(gate?.signBuilt && gate?.open && !gate?.barricadeBuilt, `${v.id} desktop: named guide sign built & open (${JSON.stringify(gate)})`);
       await desk.shot(`${v.id}-desktop.png`);
     }
   } finally {
@@ -236,14 +389,27 @@ const signViews = [
     for (const v of signViews) {
       await phone.send('Page.navigate', { url: `${origin}/?${v.query}&q=low&touch=1` });
       await phone.waitReady(v.area);
-      const st = await phone.readSafe('({ low: window.mmm.low, built: window.mmm.edge.gateSummary().filter(g => g.signBuilt).length })');
+      const st = await phone.readSafe(`(() => {
+        const [ve, vn] = window.mmm.terrain.manifest.village;
+        const gate = window.mmm.edge.gateSummary().find(g => g.to === ${JSON.stringify(v.to)} && Math.hypot((g.wallX + ve) - ${v.gateE}, (vn - g.wallZ) - ${v.gateN}) < 10) ?? null;
+        const info = window.mmm.renderer?.info?.render;
+        return {
+          low: window.mmm.low,
+          gate,
+          calls: info?.calls ?? -1,
+          triangles: info?.triangles ?? -1,
+        };
+      })()`);
       assert.equal(st.low, true, `${v.id} phone: LOW quality active`);
-      assert.ok(st.built >= 1, `${v.id} phone LOW: guide sign built`);
+      assert.ok(st.gate?.signBuilt && st.gate?.open && !st.gate?.barricadeBuilt, `${v.id} phone LOW: named guide sign built & open`);
+      assert.ok(st.calls > 0 && st.calls <= PHONE_CAP.calls, `${v.id} phone LOW calls=${st.calls} <= ${PHONE_CAP.calls}`);
+      assert.ok(st.triangles > 0 && st.triangles <= PHONE_CAP.triangles, `${v.id} phone LOW triangles=${st.triangles} <= ${PHONE_CAP.triangles}`);
       await phone.shot(`${v.id}-phone-low.png`);
+      console.log(`PASS ${v.id} phone LOW: signBuilt=true calls=${st.calls}/${PHONE_CAP.calls} triangles=${st.triangles}/${PHONE_CAP.triangles}`);
     }
   } finally {
     await phone.close();
   }
 }
 
-console.log('PASS area-crossings-browser: live crossing, Mail mode safety, and 3 signs (desktop HIGH + phone LOW)');
+console.log('PASS area-crossings-browser: live crossing, Just Drive host, Mail desktop/phone portrait+landscape click-through, and 3 named signs within PHONE_CAP');

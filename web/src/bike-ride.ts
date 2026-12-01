@@ -95,6 +95,8 @@ export class BikeRide implements Ride {
   #noDeckWait = false;
   /** True while waiting for an unbuilt modern bridge span's deck (holds main.ts from bypassing update()). */
   get waitingForDeck(): boolean { return this.#deckWaiting; }
+  get awaitingGround(): boolean { return !this.ready || this.#deckWaiting; }
+  beforeClamp: ((prevX: number, prevZ: number, x: number, z: number, vx: number, vz: number, heading: number, speed: number) => void) | null = null;
   /** Set transiently by exact-pose candidate searches (placeAtStart) so an unbuilt span fails immediately and tries the next candidate. */
   skipDeckWait = false;
 
@@ -601,7 +603,10 @@ export class BikeRide implements Ride {
       this.vx *= MAX_HORIZONTAL_SPEED / horizontal;
       this.vz *= MAX_HORIZONTAL_SPEED / horizontal;
     }
-    this.x += this.vx * dt; this.z += this.vz * dt; this.wall();
+    const stepPrevX = this.x, stepPrevZ = this.z;
+    this.x += this.vx * dt; this.z += this.vz * dt;
+    this.beforeClamp?.(stepPrevX, stepPrevZ, this.x, this.z, this.vx, this.vz, this.heading, this.vx * Math.sin(this.heading) - this.vz * Math.cos(this.heading));
+    this.wall();
     this.speed = this.vx * Math.sin(this.heading) - this.vz * Math.cos(this.heading);
     this.roads.guardrails?.block(this, dt);
     this.spin += this.speed * dt / this.spec.wheelRadius;

@@ -31,6 +31,13 @@ const round1 = (v) => Math.round(v * 10) / 10;
 const normDeg = (deg) => ((deg % 360) + 360) % 360;
 const angleDiffDeg = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
+/** Exact match of web/src/railway-road.ts railwayRoad(). */
+export function isRailwayRoad(road) {
+  const tag = road.railway ?? road.tags?.railway;
+  if (tag !== undefined) return tag === true || (typeof tag === 'string' && !['no', 'false', '0', ''].includes(tag));
+  return road.name === 'Railroad';
+}
+
 function insideBox(e, n, box, margin = 0) {
   return e >= box[0] + margin && e <= box[2] - margin && n >= box[1] + margin && n <= box[3] - margin;
 }
@@ -74,6 +81,14 @@ export function loadBakedAreas(root = ROOT) {
     const buildings = manifest.buildings
       ? JSON.parse(readFileSync(resolve(dir, manifest.buildings.file), 'utf8')).buildings
       : [];
+    const propsDoc = manifest.props && existsSync(resolve(dir, manifest.props.file))
+      ? JSON.parse(readFileSync(resolve(dir, manifest.props.file), 'utf8'))
+      : null;
+    const obstacles = [];
+    if (propsDoc) {
+      for (const p of propsDoc.poles ?? []) if (Array.isArray(p) ? p.length >= 2 : Number.isFinite(p?.x)) obstacles.push(Array.isArray(p) ? [p[0], p[1]] : [p.x, p.y]);
+      for (const m of propsDoc.mailboxes ?? []) if (Number.isFinite(m?.x) && Number.isFinite(m?.y)) obstacles.push([m.x, m.y]);
+    }
     const playable = [
       manifest.mid[0] + EDGE_INSET,
       manifest.mid[1] + EDGE_INSET,
@@ -81,8 +96,9 @@ export function loadBakedAreas(root = ROOT) {
       manifest.mid[3] - EDGE_INSET,
     ];
     const ext = manifest.playableExtension ?? null;
-    const publicRoads = roadsDoc.roads.filter((r) => r.kind <= 3 && Array.isArray(r.pts) && r.pts.length >= 2);
-    loaded.push({ ...spec, manifest, playable, ext, roads: publicRoads, buildings });
+    const allPublicRoads = roadsDoc.roads.filter((r) => r.kind <= 3 && Array.isArray(r.pts) && r.pts.length >= 2);
+    const drivableRoads = allPublicRoads.filter((r) => !isRailwayRoad(r));
+    loaded.push({ ...spec, manifest, playable, ext, allPublicRoads, roads: drivableRoads, buildings, obstacles });
   }
   return loaded;
 }
@@ -94,8 +110,7 @@ export function findEdgeGates(area) {
   const inside = (pt) => area.ext
     ? insidePlayableEN(pt[0], pt[1], area, 0)
     : (pt[0] > e0 && pt[0] < e1 && pt[1] > n0 && pt[1] < n1);
-  for (let roadIndex = 0; roadIndex < area.roads.length; roadIndex++) {
-    const road = area.roads[roadIndex];
+  for (const road of area.allPublicRoads) {
     for (let segIdx = 0; segIdx < road.pts.length - 1; segIdx++) {
       const a = road.pts[segIdx], b = road.pts[segIdx + 1];
       const aIn = inside(a), bIn = inside(b);
@@ -115,6 +130,7 @@ export function findEdgeGates(area) {
         area,
         road,
         roadName: road.name ?? '',
+        railway: isRailwayRoad(road),
         kind: road.kind,
         halfWidth: road.halfWidth,
         segIdx,
@@ -130,10 +146,12 @@ export function findEdgeGates(area) {
   return gates;
 }
 
-function nearestPublicRoad(area, e, n, maxDist = 20, preferName = null, headingDeg = null) {
+/** Find a directed continuation on a drivable road matching geometry and heading. */
+function findDirectedRoadMatch(area, e, n, headingDeg, { maxDist, maxAngleDeg, requireName = null }) {
   let best = null;
-  const headingRad = headingDeg !== null ? headingDeg * Math.PI / 180 : null;
   for (const road of area.roads) {
+    const sameName = Boolean(requireName && road.name && road.name.toLowerCase() === requireName.toLowerCase());
+    if (requireName && road.name && !sameName) continue;
     for (let i = 0; i < road.pts.length - 1; i++) {
       const [ae, an] = road.pts[i], [be, bn] = road.pts[i + 1];
       const de = be - ae, dn = bn - an, l2 = de * de + dn * dn;
@@ -142,20 +160,17 @@ function nearestPublicRoad(area, e, n, maxDist = 20, preferName = null, headingD
       const pe = ae + t * de, pn = an + t * dn;
       const dist = Math.hypot(e - pe, n - pn);
       if (dist > maxDist) continue;
-      let segH = normDeg(Math.atan2(de, dn) * 180 / Math.PI);
-      let alignedDir = 1;
-      if (headingRad !== null) {
-        const hRad = segH * Math.PI / 180;
-        const diff = Math.abs(Math.atan2(Math.sin(hRad - headingRad), Math.cos(hRad - headingRad)));
-        if (diff > Math.PI / 2) {
-          segH = normDeg(segH + 180);
-          alignedDir = -1;
-        }
-      }
-      const sameName = Boolean(preferName && road.name && road.name.toLowerCase() === preferName.toLowerCase());
-      const score = dist - (sameName ? 0.5 : 0);
+      const fwdH = normDeg(Math.atan2(de, dn) * 180 / Math.PI);
+      const revH = normDeg(fwdH + 180);
+      const fwdDiff = angleDiffDeg(fwdH, headingDeg);
+      const revDiff = angleDiffDeg(revH, headingDeg);
+      const alignedDir = fwdDiff <= revDiff ? 1 : -1;
+      const dirHeading = alignedDir > 0 ? fwdH : revH;
+      const angleDiff = Math.min(fwdDiff, revDiff);
+      if (angleDiff > maxAngleDeg) continue;
+      const score = dist + angleDiff * 0.02 - (sameName ? 0.25 : 0);
       if (!best || score < best.score) {
-        best = { road, segIdx: i, t, e: pe, n: pn, dist, heading: segH, alignedDir, score };
+        best = { road, segIdx: i, t, e: pe, n: pn, dist, heading: dirHeading, alignedDir, angleDiff, score };
       }
     }
   }
@@ -191,7 +206,6 @@ function walkBackwardForSign(gate, distance = SIGN_BEFORE) {
   const { area, road, segIdx, fromA, gateE, gateN, heading } = gate;
   const visited = new Set();
   let curRoad = road;
-  // Outward was fromA ? +1 : -1, so inward (toward the approaching driver) is opposite.
   let curDir = fromA ? -1 : 1;
   let idx = fromA ? segIdx : segIdx + 1;
   let prev = [gateE, gateN];
@@ -204,7 +218,6 @@ function walkBackwardForSign(gate, distance = SIGN_BEFORE) {
       const pt = curRoad.pts[idx];
       const segLen = Math.hypot(pt[0] - prev[0], pt[1] - prev[1]);
       if (segLen > 1e-4) {
-        // Heading facing toward the gate (the direction of travel of an approaching driver).
         const approachH = normDeg(Math.atan2(prev[0] - pt[0], prev[1] - pt[1]) * 180 / Math.PI);
         if (walked + segLen >= distance) {
           const remain = distance - walked;
@@ -253,7 +266,9 @@ function traceOutward(gate) {
       idx += curDir;
     }
     const end = path[path.length - 1];
-    const next = nextConnectedSegment(area, curRoad, end, visited);
+    const prev = path[Math.max(0, path.length - 2)];
+    const travelH = normDeg(Math.atan2(end[0] - prev[0], end[1] - prev[1]) * 180 / Math.PI);
+    const next = nextConnectedSegment(area, curRoad, end, visited, travelH);
     if (!next) break;
     curRoad = next.road;
     curDir = next.dir;
@@ -262,66 +277,75 @@ function traceOutward(gate) {
   return { path, reentered, end: path[path.length - 1] };
 }
 
-/** Walk forward along the matching public road in `target` to compute a clean arrival pose. */
-function traceArrivalInTarget(target, startE, startN, preferName, headingDeg, mode) {
-  const hit = nearestPublicRoad(target, startE, startN, mode === 'overlap' ? 10 : 4, preferName, headingDeg);
+/**
+ * Walk strictly forward along the directed road continuation in `target` to compute the arrival pose.
+ * Requires shared geometry (within 2.5 m for overlap, 1.5 m for seam) and aligned forward direction
+ * — never jumps to a nearby disconnected parallel road or reverses direction.
+ */
+export function traceDirectedArrival(target, startE, startN, sourceRoadName, headingDeg, mode, sourceHalfWidth = 3) {
+  // Same-named continuation may shift slightly across independent road-bed bakes (within road width, <= 4.5 m);
+  // unnamed or name-changing continuations require exact shared geometry (<= 0.8 m).
+  const sameNameMaxDist = mode === 'overlap' ? Math.min(4.5, Math.max(3.0, sourceHalfWidth + 0.9)) : 1.5;
+  const maxAngleDeg = mode === 'overlap' ? 25 : 35;
+  let hit = sourceRoadName
+    ? findDirectedRoadMatch(target, startE, startN, headingDeg, { maxDist: sameNameMaxDist, maxAngleDeg, requireName: sourceRoadName })
+    : null;
+  if (!hit) {
+    hit = findDirectedRoadMatch(target, startE, startN, headingDeg, { maxDist: 0.8, maxAngleDeg });
+  }
   if (!hit) return null;
-  // Require reasonable road alignment unless on a seam where the road bends slightly at the border.
-  if (angleDiffDeg(hit.heading, headingDeg) > 65) return null;
 
   const targetWalk = mode === 'overlap' ? OVERLAP_ADVANCE : SEAM_ARRIVE_INSET;
-  const tryDirs = [hit.alignedDir, -hit.alignedDir];
-  for (const dir0 of tryDirs) {
-    const visited = new Set();
-    let curRoad = hit.road;
-    let curDir = dir0;
-    let idx = dir0 > 0 ? hit.segIdx + 1 : hit.segIdx;
-    let prev = [hit.e, hit.n];
-    let insideDist = insidePlayableEN(prev[0], prev[1], target, 0) ? 0 : -1;
-    let walked = 0;
+  const visited = new Set();
+  let curRoad = hit.road;
+  let curDir = hit.alignedDir;
+  let idx = curDir > 0 ? hit.segIdx + 1 : hit.segIdx;
+  let prev = [hit.e, hit.n];
+  let insideDist = insidePlayableEN(prev[0], prev[1], target, 0) ? 0 : -1;
+  let walked = 0;
+  let prevHeading = hit.heading;
 
-    let prevHeading = hit.heading;
-    for (let hops = 0; hops < 20; hops++) {
-      visited.add(curRoad);
-      while (idx >= 0 && idx < curRoad.pts.length) {
-        const pt = curRoad.pts[idx];
-        const segLen = Math.hypot(pt[0] - prev[0], pt[1] - prev[1]);
-        if (segLen > 1e-4) prevHeading = normDeg(Math.atan2(pt[0] - prev[0], pt[1] - prev[1]) * 180 / Math.PI);
-        const steps = Math.max(1, Math.ceil(segLen));
-        for (let s = 1; s <= steps; s++) {
-          const frac = s / steps;
-          const ce = prev[0] + (pt[0] - prev[0]) * frac;
-          const cn = prev[1] + (pt[1] - prev[1]) * frac;
-          const stepLen = segLen / steps;
-          walked += stepLen;
-          if (insidePlayableEN(ce, cn, target, 0)) {
-            if (insideDist < 0) insideDist = 0;
-            insideDist += stepLen;
-            if (insideDist >= targetWalk && insidePlayableEN(ce, cn, target, MIN_ARRIVE_MARGIN)) {
-              const h = normDeg(Math.atan2(pt[0] - prev[0], pt[1] - prev[1]) * 180 / Math.PI);
-              if (mode === 'overlap' && angleDiffDeg(h, headingDeg) > 55) return null;
-              return {
-                arriveE: ce,
-                arriveN: cn,
-                arriveHeading: h,
-                targetRoad: curRoad.name ?? '',
-                kind: mode,
-                clearance: edgeClearanceEN(ce, cn, target),
-              };
-            }
+  for (let hops = 0; hops < 20; hops++) {
+    visited.add(curRoad);
+    while (idx >= 0 && idx < curRoad.pts.length) {
+      const pt = curRoad.pts[idx];
+      const segLen = Math.hypot(pt[0] - prev[0], pt[1] - prev[1]);
+      if (segLen > 1e-4) prevHeading = normDeg(Math.atan2(pt[0] - prev[0], pt[1] - prev[1]) * 180 / Math.PI);
+      const steps = Math.max(1, Math.ceil(segLen));
+      for (let s = 1; s <= steps; s++) {
+        const frac = s / steps;
+        const ce = prev[0] + (pt[0] - prev[0]) * frac;
+        const cn = prev[1] + (pt[1] - prev[1]) * frac;
+        const stepLen = segLen / steps;
+        walked += stepLen;
+        if (insidePlayableEN(ce, cn, target, 0)) {
+          if (insideDist < 0) insideDist = 0;
+          insideDist += stepLen;
+          if (insideDist >= targetWalk && insidePlayableEN(ce, cn, target, MIN_ARRIVE_MARGIN) && !curRoad.bridge) {
+            const h = normDeg(Math.atan2(pt[0] - prev[0], pt[1] - prev[1]) * 180 / Math.PI);
+            if (mode === 'overlap' && angleDiffDeg(h, headingDeg) > 45) return null;
+            return {
+              arriveE: ce,
+              arriveN: cn,
+              arriveHeading: h,
+              targetRoad: curRoad.name ?? '',
+              targetHalfWidth: curRoad.halfWidth,
+              kind: mode,
+              clearance: edgeClearanceEN(ce, cn, target),
+            };
           }
         }
-        prev = pt;
-        idx += curDir;
-        if (walked > 900) break;
       }
+      prev = pt;
+      idx += curDir;
       if (walked > 900) break;
-      const next = nextConnectedSegment(target, curRoad, prev, visited, prevHeading);
-      if (!next) break;
-      curRoad = next.road;
-      curDir = next.dir;
-      idx = next.idx;
     }
+    if (walked > 900) break;
+    const next = nextConnectedSegment(target, curRoad, prev, visited, prevHeading);
+    if (!next) break;
+    curRoad = next.road;
+    curDir = next.dir;
+    idx = next.idx;
   }
   return null;
 }
@@ -333,19 +357,31 @@ export function discoverCrossings(areas) {
   for (const area of areas) {
     const gates = findEdgeGates(area);
     for (const gate of gates) {
+      if (gate.railway) {
+        stopped.push({
+          from: area.id,
+          road: gate.roadName,
+          gateE: round2(gate.gateE),
+          gateN: round2(gate.gateN),
+          heading: round1(gate.heading),
+          reason: 'railway',
+        });
+        continue;
+      }
+
       const outward = traceOutward(gate);
       const candidates = [];
 
       for (const other of areas) {
         if (other.id === area.id) continue;
         if (insidePlayableEN(gate.gateE, gate.gateN, other, 0)) {
-          const arr = traceArrivalInTarget(other, gate.gateE, gate.gateN, gate.roadName, gate.heading, 'overlap');
+          const arr = traceDirectedArrival(other, gate.gateE, gate.gateN, gate.roadName, gate.heading, 'overlap', gate.halfWidth);
           if (arr) candidates.push({ to: other.id, priority: 0, ...arr });
         } else if (!outward.reentered) {
           const last = outward.path[outward.path.length - 1];
           const prev = outward.path[Math.max(0, outward.path.length - 2)];
           const endH = normDeg(Math.atan2(last[0] - prev[0], last[1] - prev[1]) * 180 / Math.PI);
-          const arr = traceArrivalInTarget(other, last[0], last[1], gate.roadName, endH, 'seam');
+          const arr = traceDirectedArrival(other, last[0], last[1], gate.roadName, endH, 'seam', gate.halfWidth);
           if (arr) candidates.push({ to: other.id, priority: 1, ...arr });
         }
       }
@@ -357,7 +393,7 @@ export function discoverCrossings(areas) {
           gateE: round2(gate.gateE),
           gateN: round2(gate.gateN),
           heading: round1(gate.heading),
-          reentered: outward.reentered,
+          reason: outward.reentered ? 'reenters-self' : 'unbaked',
         });
         continue;
       }
@@ -429,18 +465,25 @@ export function verifyCrossings(areas, crossings) {
     const dst = byId.get(c.to);
     if (!src || !dst) { errors.push(`${tag}: unknown area`); continue; }
 
-    // 1. Source gate must match an actual Edge gate in `from`.
+    // 1. Source gate must match an actual non-railway Edge gate in `from`.
     const srcGates = gatesByArea.get(c.from);
     const srcMatch = srcGates.find((g) => Math.hypot(g.gateE - c.gateE, g.gateN - c.gateN) <= 1.5 && angleDiffDeg(g.heading, c.gateHeading) <= 5);
-    if (!srcMatch) errors.push(`${tag}: source gate does not match any Edge gate in ${c.from}`);
+    if (!srcMatch) {
+      errors.push(`${tag}: source gate does not match any Edge gate in ${c.from}`);
+      continue;
+    }
+    if (srcMatch.railway) {
+      errors.push(`${tag}: railway track must not be registered as a driving crossing`);
+      continue;
+    }
 
-    // 2. Sign must lie inside `from` playable bounds and on the road.
+    // 2. Sign must lie inside `from` playable bounds and on the drivable road aligned with approach.
     if (!insidePlayableEN(c.signE, c.signN, src, 0.25)) {
       errors.push(`${tag}: sign (${c.signE},${c.signN}) is outside ${c.from} playable bounds`);
     }
-    const signRoad = nearestPublicRoad(src, c.signE, c.signN, 5, c.road, c.signHeading);
-    if (!signRoad || signRoad.dist > 1.5) {
-      errors.push(`${tag}: sign is off-road (${signRoad ? signRoad.dist.toFixed(2) + ' m' : 'no road'})`);
+    const signRoad = findDirectedRoadMatch(src, c.signE, c.signN, c.signHeading, { maxDist: 1.5, maxAngleDeg: 25 });
+    if (!signRoad) {
+      errors.push(`${tag}: sign (${c.signE},${c.signN}) is off-road or misaligned in ${c.from}`);
     }
 
     // 3. Arrival must be strictly inside `to` playable bounds with safety margin.
@@ -448,34 +491,68 @@ export function verifyCrossings(areas, crossings) {
       errors.push(`${tag}: arrival (${c.arriveE},${c.arriveN}) is outside ${c.to} playable bounds (clearance ${edgeClearanceEN(c.arriveE, c.arriveN, dst).toFixed(1)} m)`);
     }
 
-    // 4. Arrival must lie on a public road in `to` with aligned heading.
-    const arrRoad = nearestPublicRoad(dst, c.arriveE, c.arriveN, 10, null, c.arriveHeading);
-    if (!arrRoad || arrRoad.dist > 1.5) {
-      errors.push(`${tag}: arrival is off-road in ${c.to} (${arrRoad ? arrRoad.dist.toFixed(2) + ' m' : 'no road'})`);
-    } else if (angleDiffDeg(arrRoad.heading, c.arriveHeading) > 25) {
-      errors.push(`${tag}: arrival heading ${c.arriveHeading}° misaligned with road ${arrRoad.heading.toFixed(1)}°`);
+    // 4. Arrival must follow the actual directed road continuation from `srcMatch` into `dst`
+    //    (rejects swapped roads, disconnected parallel roads, and 180-degree reversed arrivals).
+    let expectedArr = null;
+    if (c.kind === 'overlap' && insidePlayableEN(srcMatch.gateE, srcMatch.gateN, dst, 0)) {
+      expectedArr = traceDirectedArrival(dst, srcMatch.gateE, srcMatch.gateN, srcMatch.roadName, srcMatch.heading, 'overlap', srcMatch.halfWidth);
+    } else if (c.kind === 'seam') {
+      const outward = traceOutward(srcMatch);
+      if (!outward.reentered) {
+        const last = outward.path[outward.path.length - 1];
+        const prev = outward.path[Math.max(0, outward.path.length - 2)];
+        const endH = normDeg(Math.atan2(last[0] - prev[0], last[1] - prev[1]) * 180 / Math.PI);
+        expectedArr = traceDirectedArrival(dst, last[0], last[1], srcMatch.roadName, endH, 'seam', srcMatch.halfWidth);
+      }
     }
-
-    // 5. Arrival must not be blocked by any closed barricade gate in `to`.
-    const dstGates = gatesByArea.get(c.to);
-    const dstOpenCrossings = crossings.filter((x) => x.from === c.to);
-    for (const g of dstGates) {
-      const dist = Math.hypot(g.gateE - c.arriveE, g.gateN - c.arriveN);
-      if (dist <= 30) {
-        const isOpen = dstOpenCrossings.some((x) => Math.hypot(x.gateE - g.gateE, x.gateN - g.gateN) <= 1.5);
-        if (!isOpen) {
-          errors.push(`${tag}: arrival is within ${dist.toFixed(1)} m of a closed barricade gate in ${c.to} (${g.roadName} at ${g.gateE.toFixed(1)},${g.gateN.toFixed(1)})`);
-        }
+    if (!expectedArr) {
+      errors.push(`${tag}: no directed road continuation found into ${c.to}`);
+    } else {
+      const posErr = Math.hypot(c.arriveE - expectedArr.arriveE, c.arriveN - expectedArr.arriveN);
+      const dirErr = angleDiffDeg(c.arriveHeading, expectedArr.arriveHeading);
+      if (posErr > 1.5) {
+        errors.push(`${tag}: arrival (${c.arriveE},${c.arriveN}) deviates ${posErr.toFixed(2)} m from directed continuation (${expectedArr.arriveE.toFixed(1)},${expectedArr.arriveN.toFixed(1)})`);
+      }
+      if (dirErr > 15) {
+        errors.push(`${tag}: arrival heading ${c.arriveHeading}° deviates ${dirErr.toFixed(1)}° from directed continuation ${expectedArr.arriveHeading.toFixed(1)}°`);
+      }
+      if (expectedArr.targetHalfWidth < 1.5) {
+        errors.push(`${tag}: destination road halfWidth ${expectedArr.targetHalfWidth} m too narrow for vehicle envelope`);
       }
     }
 
-    // 6. Arrival must not be blocked by any surveyed building footprint in `to`.
+    // 5. Arrival must not be blocked by any closed barricade gate in `to`, and seam arrivals must have an open matching gate.
+    const dstGates = gatesByArea.get(c.to);
+    const dstOpenCrossings = crossings.filter((x) => x.from === c.to);
+    let sawMatchingDstGate = false;
+    for (const g of dstGates) {
+      const dist = Math.hypot(g.gateE - c.arriveE, g.gateN - c.arriveN);
+      if (dist <= 40) {
+        const isOpen = dstOpenCrossings.some((x) => Math.hypot(x.gateE - g.gateE, x.gateN - g.gateN) <= 1.5);
+        if (!isOpen) {
+          errors.push(`${tag}: arrival is within ${dist.toFixed(1)} m of a closed barricade gate in ${c.to} (${g.roadName} at ${g.gateE.toFixed(1)},${g.gateN.toFixed(1)})`);
+        } else {
+          sawMatchingDstGate = true;
+        }
+      }
+    }
+    if (c.kind === 'seam' && !sawMatchingDstGate) {
+      errors.push(`${tag}: seam arrival has no matching open gate in ${c.to}`);
+    }
+
+    // 6. Vehicle envelope clearance: clear of surveyed building footprints (>= 3.2 m) and roadside poles/mailboxes (>= 2.2 m).
     for (const b of dst.buildings) {
       if (!Array.isArray(b.footprint) || b.footprint.length < 3) continue;
       if (Math.abs(b.x - c.arriveE) > 60 || Math.abs(b.y - c.arriveN) > 60) continue;
       const d = distanceToPolygon(c.arriveE, c.arriveN, b.footprint);
-      if (d < 2.2) {
+      if (d < 3.2) {
         errors.push(`${tag}: arrival is within ${d.toFixed(2)} m of building ${b.id} in ${c.to}`);
+      }
+    }
+    for (const [oe, on] of dst.obstacles) {
+      const d = Math.hypot(oe - c.arriveE, on - c.arriveN);
+      if (d < 2.2) {
+        errors.push(`${tag}: arrival is within ${d.toFixed(2)} m of roadside prop in ${c.to}`);
       }
     }
   }
@@ -541,7 +618,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     assert.equal(errors.length, 0, `Crossing verification failed:\n${errors.join('\n')}`);
     const content = renderDataModule(crossings);
     writeFileSync(OUT_FILE, content, 'utf8');
-    console.log(`Wrote ${crossings.length} crossings (${stopped.length} unbaked/re-entering gates kept as barricades) to web/src/area-crossings-data.ts`);
+    console.log(`Wrote ${crossings.length} crossings (${stopped.length} unbaked/railway/re-entering gates kept as barricades) to web/src/area-crossings-data.ts`);
   } else if (args.has('--check')) {
     const errors = verifyCrossings(areas, crossings);
     assert.equal(errors.length, 0, `Crossing verification failed:\n${errors.join('\n')}`);
@@ -554,6 +631,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(JSON.stringify({ crossings, stopped }, null, 2));
   } else {
     console.log(formatTable(crossings));
-    console.log(`\nUnbaked / re-entering gates keeping barricades: ${stopped.length}`);
+    console.log(`\nUnbaked / railway / re-entering gates keeping barricades: ${stopped.length}`);
   }
 }
