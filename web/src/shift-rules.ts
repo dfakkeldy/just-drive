@@ -41,19 +41,27 @@ export function draw(seed: number, id: number, salt = 0): number {
 export function dayType(day: number): 'flyers' | 'light' | 'ordinary' {
   const n = draw(day, 0, 77); return n < .2 ? 'flyers' : n < .35 ? 'light' : 'ordinary';
 }
-function pieces(day: number, id: number): number {
-  const type = dayType(day), chance = type === 'flyers' ? .97 : type === 'light' ? .28 : .6;
-  return draw(day, id) < chance ? 1 + Math.floor(draw(day, id, 1) * 3) : 0;
+function pieces(day: number, id: number, christmas = false): number {
+  const type = dayType(day);
+  const chance = christmas
+    ? (type === 'flyers' ? .98 : type === 'light' ? .65 : .85)
+    : (type === 'flyers' ? .97 : type === 'light' ? .28 : .6);
+  if (draw(day, id) >= chance) return 0;
+  const base = 1 + Math.floor(draw(day, id, 1) * 3);
+  return christmas ? base + (draw(day, id, 11) < .65 ? 1 : 0) : base;
 }
 export interface DayDraw { pieces: number[]; stuffed: boolean[]; down: boolean[]; flags: boolean[] }
 export interface DayRoute { rural: readonly number[]; sites: readonly number[]; allRural: readonly number[]; downCandidates: readonly number[] }
-export function makeDay(day: number, total: number, route: DayRoute, double = false, carryover: readonly number[] = []): DayDraw {
+export function makeDay(day: number, total: number, route: DayRoute, double = false, carryover: readonly number[] = [], christmas = false): DayDraw {
   const result: DayDraw = { pieces: Array(total).fill(0), stuffed: Array(total).fill(false),
     down: Array(total).fill(false), flags: Array(total).fill(false) };
+  const siteBase = christmas ? 5 : 3;
   for (const i of [...route.rural, ...route.sites]) {
     const rural = route.rural.includes(i);
-    const a = rural ? pieces(day, i) : 3, b = double ? (rural ? pieces(day - 1, i) : 3) : 0;
-    result.pieces[i] = (double ? 2 * Math.max(a, b) : a) + (carryover[i] ?? 0);
+    const a = rural ? pieces(day, i, christmas) : siteBase;
+    const b = double ? (rural ? pieces(day - 1, i, christmas) : siteBase) : 0;
+    const combined = double ? (christmas ? Math.min(6, Math.round(1.5 * Math.max(a, b))) : 2 * Math.max(a, b)) : a;
+    result.pieces[i] = combined + (carryover[i] ?? 0);
   }
   const ranked = (ids: readonly number[], seed: number, salt: number, count: number) => [...ids]
     .sort((a, b) => draw(seed, a, salt) - draw(seed, b, salt)).slice(0, count);
