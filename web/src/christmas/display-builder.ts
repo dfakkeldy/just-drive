@@ -1512,6 +1512,7 @@ export class ChristmasDisplays {
   private glowMat: THREE.ShaderMaterial | null = null;
   private bulbPosAttr: THREE.BufferAttribute | null = null;
   private solidPosAttr: THREE.BufferAttribute | null = null;
+  private solidNormAttr: THREE.BufferAttribute | null = null;
   private glowPosAttr: THREE.BufferAttribute | null = null;
   private glowAnimAttr: THREE.BufferAttribute | null = null;
   private signPosAttr: THREE.BufferAttribute | null = null;
@@ -1526,6 +1527,7 @@ export class ChristmasDisplays {
   private activeShowcaseKey = '';
   private lastSyncX = NaN;
   private lastSyncZ = NaN;
+  private lastRetryCheckMs = 0;
   private lastView: { readonly x: number; readonly z: number } | null = null;
   private lastTerrain: { heightAt(x: number, z: number): number | null } | null = null;
   private disposed = false;
@@ -1807,6 +1809,7 @@ export class ChristmasDisplays {
     this.glowMat = null;
     this.bulbPosAttr = null;
     this.solidPosAttr = null;
+    this.solidNormAttr = null;
     this.glowPosAttr = null;
     this.glowAnimAttr = null;
     this.signPosAttr = null;
@@ -1885,6 +1888,7 @@ export class ChristmasDisplays {
       this.solidPosAttr = posAttr;
       geo.setAttribute('color', new THREE.BufferAttribute(concat(base.solidCol, scAcc.solidCol), 3));
       geo.computeVertexNormals();
+      this.solidNormAttr = geo.getAttribute('normal') as THREE.BufferAttribute;
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
       mat.name = 'christmas-props-solid';
       const mesh = new THREE.Mesh(geo, mat);
@@ -2000,9 +2004,26 @@ export class ChristmasDisplays {
     if (viewportHeight && viewportHeight > 0) this.lastViewportHeight = viewportHeight;
     if (pixelRatio && pixelRatio > 0) this.lastPixelRatio = pixelRatio;
 
-    // Distance-load / unload showcase displays whenever the player moves > 15 m.
+    // Distance-load / unload showcase displays whenever the player moves > 15 m, or when a parked retry backoff expires.
     if (view && this.showcaseEntries.length) {
-      if (!Number.isFinite(this.lastSyncX) || Math.hypot(view.x - this.lastSyncX, view.z - this.lastSyncZ) >= 15) {
+      const moved = !Number.isFinite(this.lastSyncX) || Math.hypot(view.x - this.lastSyncX, view.z - this.lastSyncZ) >= 15;
+      let retryDue = false;
+      if (!moved) {
+        const nowMs = Date.now();
+        if (this.lastRetryCheckMs === 0 || nowMs - this.lastRetryCheckMs >= 1000) {
+          this.lastRetryCheckMs = nowMs;
+          const loadR = this.low ? SHOWCASE_BUDGET.phoneLoadDistanceMetres : SHOWCASE_BUDGET.loadDistanceMetres;
+          retryDue = this.showcaseEntries.some(
+            e =>
+              e.fetchState === 'idle' &&
+              e.retryAfterMs > 0 &&
+              e.retryAfterMs <= nowMs &&
+              ((this.galleryHouse !== null && e.buildingId === this.galleryHouse) ||
+                Math.hypot(e.anchors.cx - view.x, e.anchors.cz - view.z) <= loadR),
+          );
+        }
+      }
+      if (moved || retryDue) {
         this.lastSyncX = view.x;
         this.lastSyncZ = view.z;
         this.syncShowcase(view, terrain ?? null);
@@ -2019,9 +2040,10 @@ export class ChristmasDisplays {
     }
     if (terrain && view && this.yardSeats.length && (++this.seatWait >= 12)) {
       this.seatWait = 0;
-      let solidDirty = false, glowDirty = false, bulbDirty = false, signDirty = false;
+      let solidDirty = false, solidNormDirty = false, glowDirty = false, bulbDirty = false, signDirty = false;
       const latePools: ExtraNightLamp[] = [];
       const solidArr = this.solidPosAttr?.array as Float32Array | undefined;
+      const solidNormArr = this.solidNormAttr?.array as Float32Array | undefined;
       const glowArr = this.glowPosAttr?.array as Float32Array | undefined;
       const animArr = this.glowAnimAttr?.array as Float32Array | undefined;
       const bulbArr = this.bulbPosAttr?.array as Float32Array | undefined;
@@ -2049,6 +2071,22 @@ export class ChristmasDisplays {
               const dy = dFrom + (dTo - dFrom) * (a.solidT[vi] ?? 0.5);
               solidArr[k] += dy;
               if (isBase) base.solidPos[k] += dy;
+            }
+            if (solidNormArr && Math.abs(dTo - dFrom) >= 1e-4) {
+              for (let k = s.solidStart; k + 8 < s.solidEnd; k += 9) {
+                const ax = solidArr[k], ay = solidArr[k + 1], az = solidArr[k + 2];
+                const e1x = solidArr[k + 3] - ax, e1y = solidArr[k + 4] - ay, e1z = solidArr[k + 5] - az;
+                const e2x = solidArr[k + 6] - ax, e2y = solidArr[k + 7] - ay, e2z = solidArr[k + 8] - az;
+                let nx = e1y * e2z - e1z * e2y;
+                let ny = e1z * e2x - e1x * e2z;
+                let nz = e1x * e2y - e1y * e2x;
+                const len = Math.hypot(nx, ny, nz) || 1;
+                nx /= len; ny /= len; nz /= len;
+                solidNormArr[k] = solidNormArr[k + 3] = solidNormArr[k + 6] = nx;
+                solidNormArr[k + 1] = solidNormArr[k + 4] = solidNormArr[k + 7] = ny;
+                solidNormArr[k + 2] = solidNormArr[k + 5] = solidNormArr[k + 8] = nz;
+              }
+              solidNormDirty = true;
             }
             solidDirty = true;
           }
@@ -2141,6 +2179,7 @@ export class ChristmasDisplays {
         }
       }
       if (solidDirty && this.solidPosAttr) this.solidPosAttr.needsUpdate = true;
+      if (solidNormDirty && this.solidNormAttr) this.solidNormAttr.needsUpdate = true;
       if (glowDirty && this.glowPosAttr) {
         this.glowPosAttr.needsUpdate = true;
         if (this.glowAnimAttr) this.glowAnimAttr.needsUpdate = true;

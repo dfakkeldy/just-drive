@@ -822,10 +822,10 @@ for (const [area, mPath, bPath] of AREAS) {
   assert.deepEqual(sc300.violations, [], `300 m pair never breaks STREET_BUDGET: ${JSON.stringify(sc300.violations)}`);
   sc300.dispose();
 
-  // Sloped arch endpoint seating: refining terrain from flat 20 m to sloped [20 m, 22 m] seats endpoints independently
+  // Sloped arch endpoint seating: refining terrain from flat 20 m to sloped [20 m, 22 m] seats endpoints independently and refreshes solid normals
   const archOnlySpec = {
     version: 1, tier: 'showcase', area: 'mabou', buildingId: 965, at: [624000, 5103000],
-    lightArches: [{ from: [-4, 4], to: [4, 4], height: 3.0, palette: 'warm-white', spacing: 0.5, frame: true }],
+    lightArches: [{ from: [-4, 4], to: [4, 4], height: 3.0, palette: 'warm-white', spacing: 0.5, frame: true, glowFrame: false }],
   };
   const archDisp = new ChristmasDisplays({
     area: 'mabou', buildings: [scA], styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
@@ -844,6 +844,17 @@ for (const [area, mPath, bPath] of AREAS) {
   for (let i = 0; i < 15; i++) archDisp.update(i * 0.1, 900, 1, slopedTerrain, { x: 0, z: 0 });
   assert.ok(Math.abs(archBulbs.getY(0) - 20) < 0.05, `arch start stays grounded at 20 m (got ${archBulbs.getY(0)})`);
   assert.ok(Math.abs(archBulbs.getY(lastIdx) - 22) < 0.05, `arch end rises to 22 m (got ${archBulbs.getY(lastIdx)})`);
+  const solidMesh = archDisp.group.getObjectByName('christmas-props-solid');
+  assert.ok(solidMesh, 'solid arch frame renders into christmas-props-solid');
+  const actualNorm = solidMesh.geometry.getAttribute('normal').array;
+  const refGeo = new THREE.BufferGeometry();
+  refGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(solidMesh.geometry.getAttribute('position').array), 3));
+  refGeo.computeVertexNormals();
+  const refNorm = refGeo.getAttribute('normal').array;
+  let maxNormDiff = 0;
+  for (let i = 0; i < actualNorm.length; i++) maxNormDiff = Math.max(maxNormDiff, Math.abs(actualNorm[i] - refNorm[i]));
+  refGeo.dispose();
+  assert.ok(maxNormDiff < 1e-4, `solid arch normals refreshed after sloped seating (maxDiff=${maxNormDiff})`);
   archDisp.dispose();
 
   // Mocked fetch lifecycle: bad `at: [0,0]` is rejected, and a nearer 404 does NOT evict an available phone showcase display
@@ -900,19 +911,39 @@ for (const [area, mPath, bPath] of AREAS) {
     assert.deepEqual([...evDisp.loadedShowcaseIds], [1197], 'nearer 404 does not evict available phone showcase display');
     evDisp.dispose();
 
-    // Transient HTTP 503 must back off instead of spinning continuous requests
+    // Transient HTTP 503 backs off instead of spinning, AND retries automatically for a parked (stationary) camera once backoff expires
     let calls503 = 0;
-    globalThis.fetch = async () => { calls503++; return { ok: false, status: 503 }; };
-    const backoffDisp = new ChristmasDisplays({
-      area: 'mabou', buildings: [bNear], styles: {}, village: [regA.at[0], regA.at[1]], exag: 1.5, seaLevel: 0,
-      low: false, nightLevel: 1, groundAt: () => 20, customModules: {},
-    });
-    backoffDisp.syncShowcase({ x: 0, z: 0 });
-    for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 10));
-    backoffDisp.syncShowcase({ x: 10, z: 0 });
-    for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 10));
-    assert.equal(calls503, 1, `transient 503 backs off after 1 request (got ${calls503})`);
-    backoffDisp.dispose();
+    const realDateNow = Date.now;
+    let fakeNow = realDateNow();
+    Date.now = () => fakeNow;
+    try {
+      globalThis.fetch = async () => {
+        calls503++;
+        if (calls503 === 1) return { ok: false, status: 503 };
+        return { ok: true, status: 200, json: async () => ({ ...validShowcase, buildingId: 965, at: [...regA.at] }) };
+      };
+      const backoffDisp = new ChristmasDisplays({
+        area: 'mabou', buildings: [bNear], styles: {}, village: [regA.at[0], regA.at[1]], exag: 1.5, seaLevel: 0,
+        low: false, nightLevel: 1, groundAt: () => 20, customModules: {},
+      });
+      backoffDisp.update(0.1, 900, 1, null, { x: 0, z: 0 });
+      for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 10));
+      // Still within 5 s backoff window, stationary camera does not spin
+      fakeNow += 2000;
+      backoffDisp.update(2.1, 900, 1, null, { x: 0, z: 0 });
+      for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 10));
+      assert.equal(calls503, 1, `transient 503 backs off during 5 s window (got ${calls503})`);
+      assert.equal(backoffDisp.loadedShowcaseIds.has(965), false, 'house not yet loaded before backoff expires');
+      // Advance clock past 5 s backoff without moving camera: parked player retries and loads
+      fakeNow += 4000;
+      backoffDisp.update(6.1, 900, 1, null, { x: 0, z: 0 });
+      for (let i = 0; i < 10 && backoffDisp.pendingShowcase > 0; i++) await new Promise(r => setTimeout(r, 10));
+      assert.equal(calls503, 2, `parked player retries once backoff expires (got ${calls503})`);
+      assert.equal(backoffDisp.loadedShowcaseIds.has(965), true, 'stationary camera loads display after transient 503 recovery');
+      backoffDisp.dispose();
+    } finally {
+      Date.now = realDateNow;
+    }
   } finally {
     globalThis.fetch = prevFetch;
   }
@@ -950,6 +981,23 @@ for (const [area, mPath, bPath] of AREAS) {
   assert.match(html, /Reveal models &amp; stats/, 'comparison page has reveal control');
   assert.match(html, /9 × 3 Matrix/, 'comparison page has 9x3 matrix toggle');
 
+  const showcaseFixtureFor = (reg) => {
+    const regB = {
+      id: reg.buildingId,
+      ...(reg.multiPart ? { buildingId: reg.buildingId } : {}),
+      x: reg.at[0], y: reg.at[1], ground: 20,
+      footprint: [[0, 0], [reg.length, 0], [reg.length, reg.width], [0, reg.width]],
+      axisDeg: reg.axisDeg, length: reg.length, width: reg.width, eave: reg.eave, ridge: reg.ridge,
+      roof: reg.roof, kind: 'house', confidence: 0.9,
+    };
+    const looked = applyPropertyLooks(reg.area, [regB]);
+    return {
+      building: looked?.buildings?.[0] ?? regB,
+      style: looked?.styles?.[String(reg.buildingId)],
+    };
+  };
+  const segLenSum = (segs) => segs.reduce((acc, s) => acc + Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y, s.b.z - s.a.z), 0);
+
   const buildingByArea = new Map();
   for (const [area, mPath, bPath] of SHOWCASE_AREAS) {
     const fullM = resolve(root, mPath), fullB = resolve(root, bPath);
@@ -974,6 +1022,19 @@ for (const [area, mPath, bPath] of AREAS) {
       assert.ok(drift <= 4, `${entry.slug} anchor matches baked centre (drift=${drift.toFixed(2)} m)`);
       assert.ok(Math.abs(b.length - entry.length) <= 0.1 && Math.abs(b.width - entry.width) <= 0.1, `${entry.slug} registry dimensions match baked building`);
       assert.ok(Math.abs(b.eave - entry.eave) <= 0.1 && Math.abs(b.ridge - entry.ridge) <= 0.1, `${entry.slug} registry heights match baked building`);
+      assert.equal(b.buildingId !== undefined, Boolean(entry.multiPart), `${entry.slug} multiPart matches baked buildingId presence`);
+      // Verify clean-clone CI fixture produces identical effective placement anchors to baked land
+      const bakedAnchors = buildingAnchors(b, styles[String(entry.buildingId)], manifest.village, 1.5, manifest.seaLevel ?? 0);
+      const ciFix = showcaseFixtureFor(entry);
+      const ciAnchors = buildingAnchors(ciFix.building, ciFix.style, [entry.at[0], entry.at[1]], 1.5, 0);
+      assert.equal(ciAnchors.roofShape, bakedAnchors.roofShape, `${entry.slug} CI fixture roofShape (${ciAnchors.roofShape}) matches baked (${bakedAnchors.roofShape})`);
+      assert.equal(ciAnchors.eaves.length, bakedAnchors.eaves.length, `${entry.slug} CI fixture eave count matches baked land`);
+      assert.equal(ciAnchors.rakes.length, bakedAnchors.rakes.length, `${entry.slug} CI fixture rake count matches baked land`);
+      assert.equal(ciAnchors.ridges.length, bakedAnchors.ridges.length, `${entry.slug} CI fixture ridge count matches baked land`);
+      assert.equal(ciAnchors.windows.length, bakedAnchors.windows.length, `${entry.slug} CI fixture window count matches baked land`);
+      assert.equal(ciAnchors.porch.kind, bakedAnchors.porch.kind, `${entry.slug} CI fixture porch kind (${ciAnchors.porch.kind}) matches baked (${bakedAnchors.porch.kind})`);
+      assert.ok(Math.abs(segLenSum(ciAnchors.eaves) - segLenSum(bakedAnchors.eaves)) < 0.05, `${entry.slug} CI fixture eave length (${segLenSum(ciAnchors.eaves).toFixed(3)}) matches baked (${segLenSum(bakedAnchors.eaves).toFixed(3)})`);
+      assert.ok(Math.abs(segLenSum(ciAnchors.rakes) - segLenSum(bakedAnchors.rakes)) < 0.05, `${entry.slug} CI fixture rake length (${segLenSum(ciAnchors.rakes).toFixed(3)}) matches baked (${segLenSum(bakedAnchors.rakes).toFixed(3)})`);
       coords.push({ buildingId: entry.buildingId, x: b.x - manifest.village[0], z: manifest.village[1] - b.y });
     }
     assert.deepEqual(auditShowcaseSpacing(coords), [], `${area} showcase houses are all >= 250 m apart`);
@@ -997,15 +1058,9 @@ for (const [area, mPath, bPath] of AREAS) {
       let b = areaData?.byId.get(Number(m[2]));
       let style = areaData?.styles[m[2]];
       if (!b) {
-        const regB = {
-          id: reg.buildingId, x: reg.at[0], y: reg.at[1], ground: 20,
-          footprint: [[0, 0], [reg.length, 0], [reg.length, reg.width], [0, reg.width]],
-          axisDeg: reg.axisDeg, length: reg.length, width: reg.width, eave: reg.eave, ridge: reg.ridge,
-          roof: reg.roof, kind: 'house', confidence: 0.9,
-        };
-        const looked = applyPropertyLooks(m[1], [regB]);
-        b = looked?.buildings?.[0] ?? regB;
-        style = looked?.styles?.[String(reg.buildingId)];
+        const ciFix = showcaseFixtureFor(reg);
+        b = ciFix.building;
+        style = ciFix.style;
       }
       const village = areaData?.manifest.village ?? [reg.at[0], reg.at[1]];
       const seaLevel = areaData?.manifest.seaLevel ?? 0;
