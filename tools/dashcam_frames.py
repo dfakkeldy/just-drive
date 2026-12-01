@@ -45,6 +45,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -326,13 +327,75 @@ def best_lag(video_t, video_slide, rates, min_speed=6.0, span=3.0, step=0.05, mi
 
 # ---------- footage I/O ----------
 
+def _guarded_repo_roots(repo=None):
+    """Return filesystem-resolved repository roots to guard (active checkout plus linked worktree main root)."""
+    base = (Path(repo) if repo else Path(__file__).resolve().parent.parent).resolve()
+    roots = [base]
+    dot_git = base / '.git'
+    if dot_git.is_file():
+        try:
+            for line in dot_git.read_text(encoding='utf-8', errors='replace').splitlines():
+                if line.lower().startswith('gitdir:'):
+                    gd = Path(line.split(':', 1)[1].strip())
+                    gd = gd.resolve() if gd.is_absolute() else (base / gd).resolve()
+                    cand = None
+                    commondir = gd / 'commondir'
+                    if commondir.is_file():
+                        rel = commondir.read_text(encoding='utf-8', errors='replace').strip()
+                        c = (gd / rel).resolve()
+                        if c.name == '.git' and c.parent.is_dir():
+                            cand = c.parent.resolve()
+                    elif gd.parent.name == 'worktrees' and gd.parent.parent.name == '.git':
+                        cand = gd.parent.parent.parent.resolve()
+                    if cand is not None and cand.exists():
+                        if not any(r.exists() and os.path.samefile(r, cand) for r in roots):
+                            roots.append(cand)
+                    break
+        except OSError:
+            pass
+    return roots
+
+
+def _is_safe_data_dir(data_dir, roots):
+    """True only when data_dir does not resolve into a tracked path of any guarded repository root."""
+    d = Path(data_dir)
+    if not d.exists() and not d.is_symlink():
+        return True
+    d_res = d.resolve()
+    for r in roots:
+        if inside(d_res, r):
+            real_data = r / 'data'
+            if real_data.exists() and not real_data.is_symlink() and inside(d_res, real_data):
+                continue
+            return False
+    return True
+
+
+def _assert_private_path(path, label='output', repo=None):
+    """Refuse writing private GPS caches or stills into tracked repository paths (including worktree/main aliases)."""
+    p = Path(path)
+    targets = [p]
+    if p.is_symlink():
+        targets.append(p.resolve())
+    roots = _guarded_repo_roots(repo)
+    for root in roots:
+        data_dir = root / 'data'
+        data_ok = _is_safe_data_dir(data_dir, roots)
+        for cand in targets:
+            if inside(cand, root) and not (data_ok and inside(cand, data_dir)):
+                raise ValueError(f'{label} inside the repository must be under data/ (footage results are private)')
+
+
 def read_gps(paths, cache, names):
     """{path: fixes} with exiftool, run in batches; cached per clip by size and modification time."""
+    _assert_private_path(cache, 'gps-cache')
     cache.mkdir(parents=True, exist_ok=True)
+    _assert_private_path(cache, 'gps-cache')
     out, todo = {}, []
     for p in paths:
         st = p.stat()
         cf = cache / f'{names[p]}.json'
+        _assert_private_path(cf, 'gps-cache entry')
         try:
             c = json.loads(cf.read_text()) if cf.exists() else {}
         except ValueError:
@@ -359,7 +422,9 @@ def read_gps(paths, cache, names):
                 continue
             fixes = fixes_from_exif(docs[p.resolve()])
             st = p.stat()
-            write_json(cache / f'{names[p]}.json', dict(v=CACHE_VERSION, size=st.st_size, mtime=int(st.st_mtime), fixes=fixes))
+            cf = cache / f'{names[p]}.json'
+            _assert_private_path(cf, 'gps-cache entry')
+            write_json(cf, dict(v=CACHE_VERSION, size=st.st_size, mtime=int(st.st_mtime), fixes=fixes))
             out[p] = fixes
         print(f'GPS read: {min(i + 20, len(todo))}/{len(todo)} clips', file=sys.stderr, flush=True)
     return out
@@ -400,23 +465,142 @@ def read_frames(path):
     return [round(p - start, 6) for p in pts], int(stream.get('width') or 0), offset
 
 
-def save_still(path, pts, idx, offset, dst):
+def _profile_is_fitted(profile_path=None, *, require_default_active=False):
+    """Lightweight check (stdlib only) for whether a colour profile JSON is fitted (and optionally default-active)."""
+    p = Path(profile_path) if profile_path else Path(__file__).resolve().parent / 'dashcam-colour-profiles.json'
+    if not p.is_file():
+        return False
+    try:
+        doc = json.loads(p.read_text())
+        if not doc.get('fitted'):
+            return False
+        if require_default_active and not doc.get('default_active', False):
+            return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _import_dashcam_colour():
+    tools_dir = str(Path(__file__).resolve().parent)
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import dashcam_colour as dc
+    return dc
+
+
+def apply_still_colour(dst, camera, *, lighting='auto', halifax=None, clip_name=None,
+                       width=None, profile_path=None, enabled=None):
+    """Apply fitted per-camera colour correction to a saved still (no-op when disabled or unfitted)."""
+    _assert_private_path(dst, 'still output')
+    if enabled is False:
+        return dict(applied=False, camera=camera, lighting=None, reason='disabled')
+    if enabled is None and not _profile_is_fitted(profile_path, require_default_active=True):
+        return dict(applied=False, camera=camera, lighting=None, reason='unfitted')
+    dc = _import_dashcam_colour()
+    return dc.correct_still_file(
+        dst, dst, camera=camera, lighting=lighting, halifax=halifax,
+        clip_name=clip_name, profile_path=profile_path, enabled=enabled,
+    )
+
+
+def _check_still_cache(dst, colour):
+    """Return cached metadata dict if dst is valid for the requested colour settings, else None.
+
+    Requires v2 metadata (stream=='0:v:0' for raw stills) so untagged legacy stills extracted before
+    explicit -map 0:v:0 are refreshed once, and handles raw cache hits cleanly without dereferencing None.
+    """
+    if not dst.exists():
+        return None
+    if colour is None:
+        try:
+            dc = _import_dashcam_colour()
+            existing = dc.read_still_cache_meta(dst)
+        except ImportError:
+            return None
+        if existing and existing.get('v') == 2 and existing.get('mode') == 'raw' and existing.get('stream') == '0:v:0':
+            return dict(applied=False, lighting=None, cached=True, reason='cached-raw')
+        return None
+    enabled = colour.get('enabled')
+    profile_path = colour.get('profile_path')
+    camera = colour.get('camera')
+    lighting = colour.get('lighting', 'auto')
+    if enabled is False or (enabled is None and not _profile_is_fitted(profile_path, require_default_active=True)):
+        try:
+            dc = _import_dashcam_colour()
+            existing = dc.read_still_cache_meta(dst)
+        except ImportError:
+            return None
+        if existing and existing.get('v') == 2 and existing.get('mode') == 'raw' and existing.get('stream') == '0:v:0':
+            return dict(applied=False, camera=camera, lighting=None, cached=True, reason='cached-raw')
+        return None
+    dc = _import_dashcam_colour()
+    width = colour.get('width') or dc.read_still_width(dst)
+    expected = dc.still_cache_tag(
+        camera,
+        lighting=lighting,
+        halifax=colour.get('halifax'),
+        clip_name=colour.get('clip_name'),
+        width=width,
+        profile_path=profile_path,
+        enabled=enabled,
+    )
+    existing = dc.read_still_cache_meta(dst)
+    if dc.cache_meta_matches(existing, expected):
+        if expected.get('mode') == 'raw' or not existing or existing.get('mode') == 'raw':
+            return dict(applied=False, camera=camera, lighting=None, cached=True, reason='cached-raw')
+        return dict(
+            applied=bool(existing.get('applied')),
+            camera=existing.get('camera'),
+            lighting=existing.get('lighting'),
+            cached=True,
+            reason='cached',
+        )
+    return None
+
+
+def save_still(path, pts, idx, offset, dst, *, colour=None):
     """Decode exactly frame idx: an accurate seek to halfway after the previous frame returns the first frame at or
-    after that time, which is frame idx whatever the frame spacing."""
-    if dst.exists():
-        return
+    after that time, which is frame idx whatever the frame spacing.
+
+    Validates dst before invoking ffmpeg, uses an exclusive temporary directory to prevent symlink redirection,
+    and checks embedded JPEG colour-cache metadata so raw/corrected/profile changes never serve stale stills."""
+    dst = Path(dst)
+    _assert_private_path(dst, 'still output')
+    _assert_private_path(dst.parent, 'still output')
+    hit = _check_still_cache(dst, colour)
+    if hit is not None:
+        return hit
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    _assert_private_path(dst.parent, 'still output')
     seek = offset + (pts[idx] if idx == 0 else (pts[idx - 1] + pts[idx]) / 2)
-    tmp = dst.with_suffix('.tmp.jpg')
-    subprocess.run(['nice', '-n', '15', 'ffmpeg', '-v', 'error', '-y', '-ss', f'{max(0.0, seek):.6f}', '-i',
-                    str(path), '-frames:v', '1', '-q:v', '2', str(tmp)], check=True)
-    os.replace(tmp, dst)
+    tmp_dir = Path(tempfile.mkdtemp(dir=str(dst.parent), prefix='.still-'))
+    tmp = tmp_dir / 'frame.jpg'
+    try:
+        _assert_private_path(tmp, 'still output')
+        subprocess.run(['nice', '-n', '15', 'ffmpeg', '-v', 'error', '-y', '-ss', f'{max(0.0, seek):.6f}', '-i',
+                        str(path), '-map', '0:v:0', '-frames:v', '1', '-q:v', '2', str(tmp)], check=True)
+        res = dict(applied=False, lighting=None, reason='raw')
+        if colour is not None:
+            res = apply_still_colour(tmp, **colour)
+        if not res.get('applied'):
+            try:
+                dc = _import_dashcam_colour()
+                dc.stamp_raw_still_cache_meta(tmp, stream='0:v:0', auto_raw_info=res)
+            except ImportError:
+                pass
+        os.replace(tmp, dst)
+        return res
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def video_slide(path, fps=10):
     """Sideways slide of the scene between frames (pixels at 320 px wide), from phase correlation of the band just
     above the horizon, with the clip times of the slides. Needs numpy."""
     import numpy as np
-    raw = subprocess.run(['nice', '-n', '15', 'ffmpeg', '-v', 'error', '-i', str(path), '-vf',
+    raw = subprocess.run(['nice', '-n', '15', 'ffmpeg', '-v', 'error', '-i', str(path), '-map', '0:v:0', '-vf',
                           f'fps={fps},scale=320:180,format=gray', '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout
     raw = raw[:len(raw) - len(raw) % (180 * 320)]
     fr = np.frombuffer(raw, np.uint8).reshape(-1, 180, 320)[:, 45:90, :].astype(np.float32) * np.hanning(320)
@@ -480,9 +664,20 @@ def clip_names(paths):
 
 
 def write_json(path, obj):
-    tmp = path.with_suffix(path.suffix + '.tmp')
-    tmp.write_text(json.dumps(obj, indent=1))
-    os.replace(tmp, path)
+    p = Path(path)
+    _assert_private_path(p, 'json output')
+    _assert_private_path(p.parent, 'json output')
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(p.parent), prefix=f'.{p.name}.', suffix='.tmp')
+    tmp = Path(tmp_name)
+    try:
+        _assert_private_path(tmp, 'json output')
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(json.dumps(obj, indent=1))
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def measure_lag(clips, gps, out):
@@ -520,6 +715,15 @@ def main(argv=None):
     ap.add_argument('--max-gap-s', type=float, default=1.5,
                     help='longest time between two GPS fixes that is still driven through (default 1.5 s)')
     ap.add_argument('--stills', action='store_true', help='also write the chosen frames as JPEGs')
+    cc = ap.add_mutually_exclusive_group()
+    cc.add_argument('--colour-correct', dest='colour_correct', action='store_true', default=None,
+                    help='force per-camera colour correction on extracted stills (defaults on once fitted)')
+    cc.add_argument('--no-colour-correct', dest='colour_correct', action='store_false',
+                    help='disable per-camera colour correction on extracted stills')
+    ap.add_argument('--colour-profile', type=Path, default=None,
+                    help='colour profile JSON (defaults to tools/dashcam-colour-profiles.json)')
+    ap.add_argument('--lighting', default='auto', choices=('auto', 'overcast', 'sun', 'low-sun'),
+                    help='lighting group for colour correction (default auto)')
     ap.add_argument('--measure-lag', action='store_true', help='only measure the video-to-GPS lag from turns')
     a = ap.parse_args(argv)
     for flag, value in (('--every-m', a.every_m), ('--every-s', a.every_s), ('--max-gap-s', a.max_gap_s)):
@@ -527,12 +731,15 @@ def main(argv=None):
             ap.error(f'{flag} must be more than 0')
     if a.tolerance_ms < 0:
         ap.error('--tolerance-ms must not be negative')
+    if a.stills and a.colour_correct is True and not _profile_is_fitted(a.colour_profile):
+        ap.error('--colour-correct requested, but colour profile is not fitted yet')
     cam = CAMERAS[a.camera]
     mount = cam['mount'] if a.mount_deg is None else a.mount_deg
     shift = cam['shift'] if a.shift_s is None else a.shift_s
-    repo = Path(__file__).resolve().parent.parent
-    if inside(a.out, repo) and not inside(a.out, repo / 'data'):
-        ap.error('--out inside the repository must be under data/ (footage results are private)')
+    try:
+        _assert_private_path(a.out, '--out')
+    except ValueError as exc:
+        ap.error(str(exc))
     need = ['exiftool', 'ffprobe'] + (['ffmpeg'] if a.stills or a.measure_lag else [])
     missing = [t for t in need if not shutil.which(t)]
     if missing:
@@ -578,6 +785,7 @@ def main(argv=None):
     if a.stills:
         (a.out / 'stills').mkdir(exist_ok=True)
     feats = []
+    colour_corrected_count = 0
     for i, fr in enumerate(frames, 1):
         travel = travel_heading(track, fr['utc'], max_gap=a.max_gap_s)
         speed = speed_kmh(track, fr['utc'], max_gap=a.max_gap_s)
@@ -596,8 +804,17 @@ def main(argv=None):
         if a.stills:
             name = f"{fr['clip']}-f{fr['frame']:05d}.jpg"
             c = by_name[fr['clip']]
-            save_still(c['path'], c['pts'], fr['frame'], c['offset'], a.out / 'stills' / name)
+            cc_res = save_still(
+                c['path'], c['pts'], fr['frame'], c['offset'], a.out / 'stills' / name,
+                colour=dict(camera=a.camera, lighting=a.lighting, halifax=props['halifax'],
+                            clip_name=fr['clip'], width=c['width'],
+                            profile_path=a.colour_profile, enabled=a.colour_correct),
+            )
             props['still'] = f'stills/{name}'
+            props['colour_corrected'] = bool(cc_res.get('applied'))
+            if cc_res.get('applied'):
+                colour_corrected_count += 1
+                props['colour_lighting'] = cc_res.get('lighting')
             if i % 50 == 0:
                 print(f'stills: {i}/{len(frames)}', file=sys.stderr, flush=True)
         feats.append(dict(type='Feature', geometry=dict(type='Point', coordinates=[round(fr['lon'], 7), round(fr['lat'], 7)]),
@@ -607,11 +824,13 @@ def main(argv=None):
         dict(type='Feature', properties=dict(start=s[0][0], end=s[-1][0]),
              geometry=dict(type='LineString', coordinates=[[round(o, 7), round(la, 7)] for _, la, o in s]))
         for s in segments(track)]))
+    cc_mode = 'off' if a.colour_correct is False else ('on' if a.colour_correct is True else 'auto')
     report = dict(camera=a.camera, mount_deg=mount, shift_s=shift, timing_accuracy_s=cam['accuracy'],
                   clips=len(clips_in), clips_with_gps=len(clips), clips_without_gps=no_gps, clips_without_video=no_video, gps_fixes=len(track),
                   rule=f'every {a.every_s:g} s' if a.every_s else f'every {a.every_m:g} m',
                   tolerance_ms=a.tolerance_ms, max_gap_s=a.max_gap_s, targets=len(targets), frames=len(frames),
-                  skipped=skipped, grid='EPSG:2961' if to_grid else None)
+                  skipped=skipped, grid='EPSG:2961' if to_grid else None,
+                  colour_correct=cc_mode, colour_corrected_stills=colour_corrected_count)
     write_json(a.out / 'report.json', report)
     print(json.dumps(report, indent=1))
 
