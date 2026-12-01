@@ -684,6 +684,42 @@ if shutil.which('ffmpeg') and shutil.which('ffprobe'):
               zeroed_mdat and rc_zmdat == 1 and not (scan_zmdat / 'observations.json').exists(),
               str((zeroed_mdat, rc_zmdat)))
 
+        # Late-packet corruption: metadata probe stays clean, frame probe exits 0 with stderr diagnostic, scan exits 1
+        pkt_info = json.loads(subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pos,size', '-of', 'json', str(mp4)],
+            capture_output=True, text=True, check=True,
+        ).stdout)['packets']
+        last_pkt = pkt_info[-1]
+        late_bytes = bytearray(mp4.read_bytes())
+        lp0, lsz = int(last_pkt['pos']), int(last_pkt['size'])
+        late_bytes[lp0:lp0 + lsz] = b'\x00' * lsz
+        mp4_late = tdir / 'late_corrupt.mp4'
+        mp4_late.write_bytes(late_bytes)
+        pr_late_meta = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+             '-show_entries', 'stream=width,height,start_time:format=start_time', '-of', 'json', str(mp4_late)],
+            capture_output=True, text=True,
+        )
+        pr_late_frames = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+             '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'csv=p=0', str(mp4_late)],
+            capture_output=True, text=True,
+        )
+        scan_late = tdir / 'scan_late'
+        import contextlib, io
+        err_buf = io.StringIO()
+        with contextlib.redirect_stderr(err_buf):
+            rc_late = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_late), str(mp4_late)])
+        late_err_text = err_buf.getvalue()
+        fr_diag_first = (pr_late_frames.stderr or '').strip().splitlines()[0] if (pr_late_frames.stderr or '').strip() else ''
+        fr_diag_msg = fr_diag_first.split('] ', 1)[-1] if '] ' in fr_diag_first else fr_diag_first
+        check('video regression: late-packet corruption keeps metadata probe clean and surfaces frame-probe error',
+              pr_late_meta.returncode == 0 and not (pr_late_meta.stderr or '').strip()
+              and pr_late_frames.returncode == 0 and bool(fr_diag_msg)
+              and rc_late == 1 and not (scan_late / 'observations.json').exists()
+              and 'ffprobe frame probe failed' in late_err_text and fr_diag_msg in late_err_text,
+              str((pr_late_meta.returncode, pr_late_meta.stderr.strip(), pr_late_frames.returncode, fr_diag_msg, rc_late, late_err_text[:200])))
+
         # Non-monotonic timestamps in a stop window (frame 3 blank at 0.5s, frame 4 card at 0.4s):
         # full-res extraction must use decoded index rather than -ss (which would return frame 3)
         nm_dir = tdir / 'nm_frames'
