@@ -20,7 +20,10 @@ const cases = [
   ['pending-off-cross','just',45.878,-61.492,844,390],
   ['mp-open-layout','just',46.0719861794,-61.3930087328,844,390],
   ['bfcache-return','just',45.878,-61.492,844,390],
-  ['inside-bounds','mail',46.14355285129771,-61.286561756751624,1280,900],
+  // Highway 252 east edge lies inside Mabou's mid box but outside playable bounds (including the Blackstone extension).
+  ['inside-bounds','mail',46.05012867823848,-61.28907757777366,1280,900],
+  // Former Blackstone edge point now lies inside the Blackstone playable extension join strip.
+  ['blackstone-extension','mail',46.14355285129771,-61.286561756751624,1280,900],
   ['mail-hidden','mail',0,0,1280,900],
   ['1884-hidden','just',0,0,844,390],
 ];
@@ -91,8 +94,12 @@ for(const [name,brand,latitude,longitude,width,height] of cases) {
     const departingDocument=await read('window.__startHereDocument');
     const before=await read(`({x:mmm.vehicle.x,z:mmm.vehicle.z,heading:mmm.vehicle.heading})`);
     if(name==='inside-bounds'){
-      const outside=await read(`(async()=>{const m=await import('/src/start-here.ts');const p=m.latLonToUtm20(${latitude},${longitude});const manifest=await(await fetch('/terrain/manifest.json')).json();const x=p.e-manifest.village[0],z=manifest.village[1]-p.n,b=mmm.vehicle.bounds;return x<b[0]||x>b[2]||z<b[1]||z>b[3];})()`);
-      assert.equal(outside,true,'Blackstone GPS fixture begins outside playable bounds');
+      const outside=await read(`(async()=>{const m=await import('/src/start-here.ts'),pb=await import('/src/playable-bounds.ts');const p=m.latLonToUtm20(${latitude},${longitude});const manifest=await(await fetch('/terrain/manifest.json')).json();const x=p.e-manifest.village[0],z=manifest.village[1]-p.n,v=mmm.vehicle;return !pb.insidePlayable(x,z,v.bounds,v.boundsExtension);})()`);
+      assert.equal(outside,true,'Highway 252 GPS fixture begins outside playable bounds');
+    }
+    if(name==='blackstone-extension'){
+      const inJoin=await read(`(async()=>{const m=await import('/src/start-here.ts'),pb=await import('/src/playable-bounds.ts');const p=m.latLonToUtm20(${latitude},${longitude});const manifest=await(await fetch('/terrain/manifest.json')).json();const x=p.e-manifest.village[0],z=manifest.village[1]-p.n,v=mmm.vehicle;return !!v.boundsExtension&&!pb.insideBounds(x,z,v.bounds)&&pb.insidePlayable(x,z,v.bounds,v.boundsExtension);})()`);
+      assert.equal(inJoin,true,'Blackstone GPS fixture lies outside base bounds and inside playable extension');
     }
     if(name==='pending-off-cross'){
       // Same task: position callbacks run later, so Off is selected while the location is pending.
@@ -122,11 +129,11 @@ for(const [name,brand,latitude,longitude,width,height] of cases) {
       assert.match(await read(`document.getElementById('startHereStatus').textContent`),name==='outside'?/outside the game's land/:/refused/);
     } else {
       // Check integration with the real loaded road set, not just stand-in roads.
-      const distance=await read(`(async()=>{const m=await import('/src/start-here.ts');const area=(brand=>brand==='just'?location.pathname.slice(1):new URLSearchParams(location.search).get('area')??'mabou')(${JSON.stringify(brand)});const base=area==='mabou'?'terrain':'areas/'+area;const manifest=await(await fetch('/'+base+'/manifest.json')).json();const data=await(await fetch('/'+base+'/roads.json')).json();const roads=data.roads.map(r=>({...r,pts:r.pts.map(([e,n])=>[e-manifest.village[0],manifest.village[1]-n])}));const p=m.snapToRoad(m.latLonToUtm20(${latitude},${longitude}),manifest.village,roads,mmm.buildings?.clear??[],mmm.vehicle.bounds);return {distance:Math.hypot(mmm.vehicle.x-p.x,mmm.vehicle.z-p.z),heading:Math.abs(Math.sin(mmm.vehicle.heading-p.heading))};})()`);
+      const distance=await read(`(async()=>{const m=await import('/src/start-here.ts');const area=(brand=>brand==='just'?location.pathname.slice(1):new URLSearchParams(location.search).get('area')??'mabou')(${JSON.stringify(brand)});const base=area==='mabou'?'terrain':'areas/'+area;const manifest=await(await fetch('/'+base+'/manifest.json')).json();const data=await(await fetch('/'+base+'/roads.json')).json();const roads=data.roads.map(r=>({...r,pts:r.pts.map(([e,n])=>[e-manifest.village[0],manifest.village[1]-n])}));const p=m.snapToRoad(m.latLonToUtm20(${latitude},${longitude}),manifest.village,roads,mmm.buildings?.clear??[],mmm.vehicle.bounds,mmm.vehicle.boundsExtension);return {distance:Math.hypot(mmm.vehicle.x-p.x,mmm.vehicle.z-p.z),heading:Math.abs(Math.sin(mmm.vehicle.heading-p.heading))};})()`);
       assert.ok(distance.distance<.5,JSON.stringify(distance));assert.ok(Math.abs(distance.heading)<.01,JSON.stringify(distance));
     }
-    const bounded=await read(`(()=>{const v=mmm.vehicle,b=v.bounds;return {x:v.x,z:v.z,bounds:b};})()`);
-    if(bounded.bounds){const [w,s,e,n]=bounded.bounds;assert.ok(bounded.x>w&&bounded.x<e&&bounded.z>s&&bounded.z<n,'start inside playable vehicle bounds: '+JSON.stringify(bounded));}
+    const bounded=await read(`(async()=>{const pb=await import('/src/playable-bounds.ts'),v=mmm.vehicle;return {x:v.x,z:v.z,bounds:v.bounds,boundsExtension:v.boundsExtension,inside:v.bounds?pb.insidePlayable(v.x,v.z,v.bounds,v.boundsExtension,1e-6):true};})()`);
+    if(bounded.bounds){assert.equal(bounded.inside,true,'start inside playable vehicle bounds: '+JSON.stringify(bounded));}
     assert.equal(await read(`sessionStorage.getItem('mmm.start-here')`),null,'no position remains after start');
     const address=await read('location.href');assert.equal(new URL(address).hash,'');assert.equal(new URL(address).searchParams.has('at'),false);
     for(const request of requests) for(const value of [String(latitude),String(longitude)]) {
