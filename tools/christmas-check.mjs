@@ -65,6 +65,7 @@ import { readChristmasRadioSeason } from '../web/src/radio-season.ts';
 import { emitDepotChristmas, depotTerrainReady } from '../web/src/christmas/depot-decor.ts';
 import { galleryPoseForHouse } from '../web/src/christmas/gallery.ts';
 import { createCar } from '../web/src/car.ts';
+import { readBuildingStyles } from '../web/src/buildings.ts';
 import { applyPropertyLooks } from '../web/src/property-looks.ts';
 import { LoadingRun, dayBundles } from '../web/src/depot-rules.ts';
 import { makeDay } from '../web/src/shift-rules.ts';
@@ -966,9 +967,9 @@ for (const [area, mPath, bPath] of AREAS) {
 
   // Validate real baked-land showcase registry + any committed JSON files in assets/christmas/showcase/
   const SHOWCASE_AREAS = [
-    ['mabou', 'data/baked/terrain/manifest.json', 'data/baked/terrain/buildings.json'],
-    ['porthood', 'data/baked/areas/porthood/manifest.json', 'data/baked/areas/porthood/buildings.json'],
-    ['judique', 'data/baked/areas/judique/manifest.json', 'data/baked/areas/judique/buildings.json'],
+    ['mabou', 'data/baked/terrain/manifest.json', 'data/baked/terrain/buildings.json', 'data/baked/terrain/building-styles.json'],
+    ['porthood', 'data/baked/areas/porthood/manifest.json', 'data/baked/areas/porthood/buildings.json', 'data/baked/areas/porthood/building-styles.json'],
+    ['judique', 'data/baked/areas/judique/manifest.json', 'data/baked/areas/judique/buildings.json', 'data/baked/areas/judique/building-styles.json'],
   ];
   const showcaseDir = resolve(root, 'assets/christmas/showcase');
   assert.ok(existsSync(resolve(showcaseDir, 'prompt.md')), 'showcase prompt.md committed');
@@ -990,24 +991,36 @@ for (const [area, mPath, bPath] of AREAS) {
       axisDeg: reg.axisDeg, length: reg.length, width: reg.width, eave: reg.eave, ridge: reg.ridge,
       roof: reg.roof, kind: 'house', confidence: 0.9,
     };
-    const looked = applyPropertyLooks(reg.area, [regB]);
+    const baseStyles = reg.bakedEntrance !== undefined || reg.bakedFront !== undefined
+      ? {
+        [String(reg.buildingId)]: {
+          wall: '#d9d6cc', roof: '#474a4d', trim: '#eceae2', roofMaterial: 'shingle',
+          entrance: reg.bakedEntrance ?? 'none',
+          ...(reg.bakedFront ? { front: reg.bakedFront } : {}),
+          chimney: false, dormer: false, shutters: false, satelliteDish: false, skirting: false, silo: false,
+        },
+      }
+      : undefined;
+    const looked = applyPropertyLooks(reg.area, [regB], baseStyles);
+    const mergedStyles = { ...baseStyles, ...looked?.styles };
     return {
       building: looked?.buildings?.[0] ?? regB,
-      style: looked?.styles?.[String(reg.buildingId)],
+      style: mergedStyles[String(reg.buildingId)],
     };
   };
   const segLenSum = (segs) => segs.reduce((acc, s) => acc + Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y, s.b.z - s.a.z), 0);
 
   const buildingByArea = new Map();
-  for (const [area, mPath, bPath] of SHOWCASE_AREAS) {
-    const fullM = resolve(root, mPath), fullB = resolve(root, bPath);
+  for (const [area, mPath, bPath, sPath] of SHOWCASE_AREAS) {
+    const fullM = resolve(root, mPath), fullB = resolve(root, bPath), fullS = resolve(root, sPath);
     if (!existsSync(fullM) || !existsSync(fullB)) continue;
     const manifest = JSON.parse(readFileSync(fullM, 'utf8'));
     const rawBuildings = JSON.parse(readFileSync(fullB, 'utf8'));
     const list = Array.isArray(rawBuildings) ? rawBuildings : rawBuildings.buildings;
-    const looked = applyPropertyLooks(area, list);
+    const bakedStyles = existsSync(fullS) ? readBuildingStyles(JSON.parse(readFileSync(fullS, 'utf8'))) : undefined;
+    const looked = applyPropertyLooks(area, list, bakedStyles);
     const buildings = looked?.buildings ?? list;
-    const styles = looked?.styles ?? {};
+    const styles = { ...bakedStyles, ...looked?.styles };
     const byId = new Map(buildings.filter(b => (b.buildingId ?? b.id) === b.id).map(b => [b.id, b]));
     buildingByArea.set(area, { manifest, buildings, styles, byId });
 
@@ -1023,18 +1036,39 @@ for (const [area, mPath, bPath] of AREAS) {
       assert.ok(Math.abs(b.length - entry.length) <= 0.1 && Math.abs(b.width - entry.width) <= 0.1, `${entry.slug} registry dimensions match baked building`);
       assert.ok(Math.abs(b.eave - entry.eave) <= 0.1 && Math.abs(b.ridge - entry.ridge) <= 0.1, `${entry.slug} registry heights match baked building`);
       assert.equal(b.buildingId !== undefined, Boolean(entry.multiPart), `${entry.slug} multiPart matches baked buildingId presence`);
-      // Verify clean-clone CI fixture produces identical effective placement anchors to baked land
-      const bakedAnchors = buildingAnchors(b, styles[String(entry.buildingId)], manifest.village, 1.5, manifest.seaLevel ?? 0);
+      // Verify clean-clone CI fixture produces identical effective placement anchors and semantic audit counts to baked land (with game style resolution)
+      const bakedStyle = styles[String(entry.buildingId)];
+      const bakedAnchors = buildingAnchors(b, bakedStyle, manifest.village, 1.5, manifest.seaLevel ?? 0);
       const ciFix = showcaseFixtureFor(entry);
       const ciAnchors = buildingAnchors(ciFix.building, ciFix.style, [entry.at[0], entry.at[1]], 1.5, 0);
       assert.equal(ciAnchors.roofShape, bakedAnchors.roofShape, `${entry.slug} CI fixture roofShape (${ciAnchors.roofShape}) matches baked (${bakedAnchors.roofShape})`);
+      assert.ok(Math.hypot(ciAnchors.frontNormal.x - bakedAnchors.frontNormal.x, ciAnchors.frontNormal.z - bakedAnchors.frontNormal.z) < 0.01, `${entry.slug} CI fixture frontNormal matches baked land`);
       assert.equal(ciAnchors.eaves.length, bakedAnchors.eaves.length, `${entry.slug} CI fixture eave count matches baked land`);
       assert.equal(ciAnchors.rakes.length, bakedAnchors.rakes.length, `${entry.slug} CI fixture rake count matches baked land`);
       assert.equal(ciAnchors.ridges.length, bakedAnchors.ridges.length, `${entry.slug} CI fixture ridge count matches baked land`);
       assert.equal(ciAnchors.windows.length, bakedAnchors.windows.length, `${entry.slug} CI fixture window count matches baked land`);
       assert.equal(ciAnchors.porch.kind, bakedAnchors.porch.kind, `${entry.slug} CI fixture porch kind (${ciAnchors.porch.kind}) matches baked (${bakedAnchors.porch.kind})`);
+      assert.equal(ciAnchors.porch.posts.length, bakedAnchors.porch.posts.length, `${entry.slug} CI fixture porch posts match baked land`);
+      assert.equal(ciAnchors.porch.railSegments.length, bakedAnchors.porch.railSegments.length, `${entry.slug} CI fixture porch rail count matches baked land`);
+      assert.equal(Boolean(ciAnchors.porch.eaveSegment), Boolean(bakedAnchors.porch.eaveSegment), `${entry.slug} CI fixture porch eave matches baked land`);
       assert.ok(Math.abs(segLenSum(ciAnchors.eaves) - segLenSum(bakedAnchors.eaves)) < 0.05, `${entry.slug} CI fixture eave length (${segLenSum(ciAnchors.eaves).toFixed(3)}) matches baked (${segLenSum(bakedAnchors.eaves).toFixed(3)})`);
       assert.ok(Math.abs(segLenSum(ciAnchors.rakes) - segLenSum(bakedAnchors.rakes)) < 0.05, `${entry.slug} CI fixture rake length (${segLenSum(ciAnchors.rakes).toFixed(3)}) matches baked (${segLenSum(bakedAnchors.rakes).toFixed(3)})`);
+      assert.ok(Math.abs(segLenSum(ciAnchors.porch.railSegments) - segLenSum(bakedAnchors.porch.railSegments)) < 0.05, `${entry.slug} CI fixture porch rail length matches baked land`);
+      // Audit a full semantic showcase spec against both CI fixture and baked building to prove exact bulb/triangle/prop parity
+      const paritySpec = {
+        version: 1, tier: 'showcase', area: entry.area, buildingId: entry.buildingId, at: [...entry.at],
+        eaves: { palette: 'warm-white', faces: 'all', icicles: true, spacing: 0.25 },
+        roofline: { palette: 'gold-red', ridge: true, rakes: true, faces: 'all', spacing: 0.3 },
+        windows: { palette: 'cool-white', faces: 'all', storeys: 'all', candles: true, spacing: 0.35 },
+        porch: { palette: 'red-green', rail: true, posts: true, eave: true, spacing: 0.3 },
+        wreaths: [{ target: 'door', lit: true }, { target: 'porch', lit: true }],
+        garlands: [{ target: 'door', lit: true }, { target: 'porch-rail', lit: true }, { target: 'porch-eave', lit: true }],
+      };
+      const ciAudit = auditShowcaseDisplay(paritySpec, `${entry.slug}.json`, ciFix.building, ciFix.style, [entry.at[0], entry.at[1]], 1.5, 0);
+      const bakedAudit = auditShowcaseDisplay(paritySpec, `${entry.slug}.json`, b, bakedStyle, manifest.village, 1.5, manifest.seaLevel ?? 0);
+      assert.equal(ciAudit.bulbs, bakedAudit.bulbs, `${entry.slug} CI fixture bulbs (${ciAudit.bulbs}) match baked (${bakedAudit.bulbs})`);
+      assert.equal(ciAudit.triangles, bakedAudit.triangles, `${entry.slug} CI fixture triangles (${ciAudit.triangles}) match baked (${bakedAudit.triangles})`);
+      assert.equal(ciAudit.props, bakedAudit.props, `${entry.slug} CI fixture props (${ciAudit.props}) match baked (${bakedAudit.props})`);
       coords.push({ buildingId: entry.buildingId, x: b.x - manifest.village[0], z: manifest.village[1] - b.y });
     }
     assert.deepEqual(auditShowcaseSpacing(coords), [], `${area} showcase houses are all >= 250 m apart`);
