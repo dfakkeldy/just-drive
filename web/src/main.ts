@@ -140,6 +140,7 @@ import { Night, NightShading, nightSkyMaterial } from './night';
 import { HarbourLights } from './harbour-lights';
 import { Terrain, placeBoxes, type Manifest } from './terrain';
 import { createTitle } from './title';
+import { cameraById } from './highway-cameras';
 import { mountHighwayCamerasPanel, type HighwayCamerasPanelHandle } from './highway-cameras-panel';
 import { Endings } from './ending';
 import { YardJob } from './yard-job';
@@ -316,6 +317,7 @@ const airportChunk = ERA.modern && AREA.airport && params.get('airport') !== '0'
 const pavedChunk = pavedRead ? early(import('./paved')) : null;
 const weatherActive = ERA.modern && !lightStudy.active && !DAILY;
 const dynamicWeather = weatherActive && weather.live;
+let activeWeatherAreaId = AREA.id;
 let liveReading: LiveWeatherReading | null = dynamicWeather ? readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, AREA.id) : null;
 const initialMood = liveReading ? liveReading.mood : weather.mood;
 const initialRain = liveReading ? liveReading.rain : weather.rain;
@@ -2468,6 +2470,11 @@ if (titleCardEl) {
       season: weather.season,
     }),
     onRoadCondition: AREA.id === 'mabou' ? input => {
+      if (activeWeatherAreaId !== 'mabou') return;
+      if (input?.source) {
+        const cam = cameraById(input.source);
+        if (cam && cam.area !== activeWeatherAreaId) return;
+      }
       pendingHighwayCameraInput = input;
       applyHighwayCameraInput?.(input);
       if (typeof CustomEvent === 'function') dispatchEvent(new CustomEvent('mmm:camera-road', { detail: input }));
@@ -3043,7 +3050,6 @@ if (dynamicWeather) {
     refreshDynamicWeather(true);
     roadAnnouncer.reset(activeRoadForecast.baseCondition);
   };
-  let liveAreaId = AREA.id;
   let liveAreaName = AREA.name;
   let liveAreaBounds: readonly [number, number, number, number] | null =
     Array.isArray(manifest.mid) && manifest.mid.length === 4
@@ -3076,13 +3082,27 @@ if (dynamicWeather) {
   };
   let liveRefreshInFlight = false;
   let liveRefreshSeq = 0;
+  let liveRefreshController: AbortController | null = null;
+  const cancelLiveRefresh = () => {
+    liveRefreshSeq++;
+    liveRefreshInFlight = false;
+    liveRefreshController?.abort();
+    liveRefreshController = null;
+  };
   const triggerLiveRefresh = (forceRefresh: boolean) => {
     if (liveRefreshInFlight) return;
     liveRefreshInFlight = true;
     const seq = ++liveRefreshSeq;
-    void fetchLiveWeather({ areaId: liveAreaId, bounds: liveAreaBounds, forceRefresh })
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    liveRefreshController = controller;
+    void fetchLiveWeather({ areaId: activeWeatherAreaId, bounds: liveAreaBounds, forceRefresh, signal: controller?.signal })
       .then(reading => { if (seq === liveRefreshSeq) applyLiveReading(reading); })
-      .finally(() => { if (seq === liveRefreshSeq) liveRefreshInFlight = false; });
+      .finally(() => {
+        if (seq === liveRefreshSeq) {
+          liveRefreshInFlight = false;
+          liveRefreshController = null;
+        }
+      });
   };
   const refreshIfStale = () => {
     if (document.hidden || page.stopped) return;
@@ -3119,8 +3139,8 @@ if (dynamicWeather) {
     nextArea: { readonly id: string; readonly name: string },
     bounds?: readonly [number, number, number, number] | null,
   ) => {
-    const sameArea = nextArea.id === liveAreaId;
-    liveAreaId = nextArea.id;
+    const sameArea = nextArea.id === activeWeatherAreaId;
+    activeWeatherAreaId = nextArea.id;
     liveAreaName = nextArea.name;
     liveAreaBounds = bounds ?? null;
     weatherPanel?.setAreaName(liveAreaName);
@@ -3128,10 +3148,10 @@ if (dynamicWeather) {
       weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading && liveRefreshInFlight, liveAreaName));
       return;
     }
-    liveRefreshSeq++;
-    liveRefreshInFlight = false;
+    cancelLiveRefresh();
+    pendingHighwayCameraInput = undefined;
     cameraRoadInput = null;
-    const cached = readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, liveAreaId);
+    const cached = readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, activeWeatherAreaId);
     if (cached) {
       applyLiveReading(cached, true);
     } else {
@@ -3149,7 +3169,7 @@ if (dynamicWeather) {
 
   const liveWeatherController = {
     get live() { return weather.live; },
-    get areaId() { return liveAreaId; },
+    get areaId() { return activeWeatherAreaId; },
     get areaName() { return liveAreaName; },
     get reading() { return liveReading; },
     get forecast() { return activeRoadForecast; },
@@ -3159,14 +3179,17 @@ if (dynamicWeather) {
     get shiftElapsed() { return shiftWeatherElapsed; },
     setArea: setLiveWeatherArea,
     setCameraInput(input: CameraRoadInput | null) {
+      if (input?.source) {
+        const cam = cameraById(input.source);
+        if (cam && cam.area !== activeWeatherAreaId) return;
+      }
       cameraRoadInput = input;
       refreshDynamicWeather(true);
       roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeBannerLabel(activeRoadForecast, activeShiftEvent), false);
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
     applyReading(reading: LiveWeatherReading | null) {
-      liveRefreshSeq++;
-      liveRefreshInFlight = false;
+      cancelLiveRefresh();
       applyLiveReading(reading, true);
     },
     setShiftElapsed(seconds: number) {

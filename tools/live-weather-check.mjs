@@ -248,7 +248,8 @@ async function runSuite(replacements = {}) {
   const portHoodCached = await liveMod.fetchLiveWeather({ areaId: 'porthood', nowMs: t0 + 12 * 60_000, fetchImpl: fakeFetch, storage: store });
   assert.equal(portHoodCached.mood, 'rain'); assert.equal(calls, 2, 'Port Hood cache reused within 15 min');
   assert.equal(liveMod.readCachedLiveWeather(t0 + 12 * 60_000, store, liveMod.LIVE_WEATHER_TTL_MS, 'mabou')?.mood, 'snow', 'Mabou cache intact');
-  // Explicit lat/lon override and EPSG:2961 bounds fallback both hit their requested point.
+  // Explicit lat/lon override with an explicit areaId caches under that area's key;
+  // coordinate-only requests without an explicit valid areaId bypass the cache so Mabou's legacy key is never contaminated.
   const ptFetch = await liveMod.fetchLiveWeather({ areaId: 'pointtupper', nowMs: t0 + 12 * 60_000, fetchImpl: fakeFetch, storage: store });
   assert.equal(ptFetch.mood, 'clear'); assert.equal(calls, 3);
   assert.match(fetchedUrls[2], /latitude=45\.62&longitude=-61\.36/);
@@ -263,6 +264,68 @@ async function runSuite(replacements = {}) {
   });
   assert.match(explicitUrls[0], /latitude=45\.77&longitude=-61\.22/);
   assert.equal(liveMod.readCachedLiveWeather(t0 + 60_000, store, liveMod.LIVE_WEATHER_TTL_MS, 'customarea')?.temperatureC, 9);
+  const coordStore = memoryStore();
+  let coordCalls = 0;
+  const coordReading = await liveMod.fetchLiveWeather({
+    lat: 46.01,
+    lon: -61.52,
+    nowMs: t0,
+    fetchImpl: async url => {
+      coordCalls++;
+      assert.match(String(url), /latitude=46\.01&longitude=-61\.52/);
+      return { ok: true, json: async () => mkPayload({ weather_code: 63, rain: 2.0, temperature_2m: 7 }) };
+    },
+    storage: coordStore,
+  });
+  assert.equal(coordReading?.mood, 'rain');
+  assert.equal(coordCalls, 1);
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 1000, coordStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou'), null, 'coordinate-only request must not contaminate Mabou cache');
+  // Out-of-order completion: a superseded request (aborted via signal OR completing with an older fetchedAt) must never overwrite a fresher cache entry.
+  const raceStore = memoryStore();
+  let resolveSlow;
+  const slowController = new AbortController();
+  const slowReq = liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0,
+    signal: slowController.signal,
+    fetchImpl: () => new Promise(resolve => {
+      resolveSlow = () => resolve({ ok: true, json: async () => mkPayload({ weather_code: 75, snowfall: 2.0, temperature_2m: -4 }) });
+    }),
+    storage: raceStore,
+  });
+  slowController.abort();
+  const fastReq = await liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0 + 1000,
+    fetchImpl: async () => ({ ok: true, json: async () => mkPayload({ weather_code: 0, temperature_2m: 15 }) }),
+    storage: raceStore,
+  });
+  assert.equal(fastReq?.temperatureC, 15);
+  resolveSlow();
+  assert.equal(await slowReq, null, 'aborted superseded request returns null');
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 2000, raceStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou')?.temperatureC, 15, 'aborted superseded request must not overwrite newer cache');
+  // Even without an AbortSignal, an out-of-order older response must not overwrite a fresher cached reading.
+  const oooStore = memoryStore();
+  let resolveOlder;
+  const olderReq = liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0,
+    forceRefresh: true,
+    fetchImpl: () => new Promise(resolve => {
+      resolveOlder = () => resolve({ ok: true, json: async () => mkPayload({ weather_code: 75, snowfall: 2.0, temperature_2m: -4 }) });
+    }),
+    storage: oooStore,
+  });
+  await liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0 + 5000,
+    forceRefresh: true,
+    fetchImpl: async () => ({ ok: true, json: async () => mkPayload({ weather_code: 0, temperature_2m: 14 }) }),
+    storage: oooStore,
+  });
+  resolveOlder();
+  await olderReq;
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 6000, oooStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou')?.temperatureC, 14, 'older out-of-order response must not overwrite fresher cache');
   // Offline fallback for an uncached area returns null and never falls back to Mabou's cached reading.
   assert.equal(
     await liveMod.fetchLiveWeather({ areaId: 'westbay', nowMs: t0 + 12 * 60_000, fetchImpl: async () => { throw Error('offline'); }, storage: store }),
@@ -575,6 +638,15 @@ if (process.argv.includes('--mutations')) {
     ['M25 weather menu label hardcodes Mabou', 'web/src/weather.ts', weatherSrc,
       'return `Live (${place} now)`;',
       "return 'Live (Mabou now)';"],
+    ['M26 coordinate-only request contaminates Mabou cache', 'web/src/live-weather.ts', liveSrc,
+      'const bypassCache =\n    !validExplicitArea &&\n    hasExplicitCoords &&\n    (point.lat !== MABOU_WEATHER_LAT || point.lon !== MABOU_WEATHER_LON);',
+      'const bypassCache = false;'],
+    ['M27 aborted superseded request still writes cache', 'web/src/live-weather.ts', liveSrc,
+      'if (options.signal?.aborted || !response.ok) return null;\n    const data: unknown = await response.json();\n    if (options.signal?.aborted) return null;',
+      'if (!response.ok) return null;\n    const data: unknown = await response.json();'],
+    ['M28 out-of-order older response overwrites fresher cache', 'web/src/live-weather.ts', liveSrc,
+      'if (!existing || existing.fetchedAt <= reading.fetchedAt || existing.fetchedAt - reading.fetchedAt > ttlMs) {',
+      'if (true) {'],
   ];
 
   for (const [name, file, source, from, to] of mutants) {

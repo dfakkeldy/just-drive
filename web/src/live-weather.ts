@@ -286,6 +286,20 @@ function validReading(value: unknown): value is LiveWeatherReading {
     && typeof r.storm === 'boolean';
 }
 
+function readStoredLiveWeather(
+  storage: () => Store,
+  areaId: string,
+): LiveWeatherReading | null {
+  try {
+    const raw = storage().getItem(liveWeatherCacheKey(areaId));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return validReading(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Read a fresh cached weather reading for `areaId` (within `ttlMs`). Never throws. */
 export function readCachedLiveWeather(
   nowMs = Date.now(),
@@ -293,17 +307,11 @@ export function readCachedLiveWeather(
   ttlMs = LIVE_WEATHER_TTL_MS,
   areaId = 'mabou',
 ): LiveWeatherReading | null {
-  try {
-    const raw = storage().getItem(liveWeatherCacheKey(areaId));
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (!validReading(parsed)) return null;
-    const age = nowMs - parsed.fetchedAt;
-    if (age < 0 || age > ttlMs) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+  const parsed = readStoredLiveWeather(storage, areaId);
+  if (!parsed) return null;
+  const age = nowMs - parsed.fetchedAt;
+  if (age < 0 || age > ttlMs) return null;
+  return parsed;
 }
 
 export function writeCachedLiveWeather(
@@ -325,6 +333,7 @@ export interface FetchLiveWeatherOptions {
   timeoutMs?: number;
   ttlMs?: number;
   forceRefresh?: boolean;
+  signal?: AbortSignal;
   url?: string;
   fetchImpl?: typeof fetch;
   storage?: () => Store;
@@ -332,16 +341,31 @@ export interface FetchLiveWeatherOptions {
 
 /**
  * Fetch current weather for an area (or explicit lat/lon) with 15-minute per-area caching and a fast timeout.
- * Returns null on offline, timeout, network error or bad payload; never throws.
+ * Coordinate-only requests without an explicit valid `areaId` bypass the cache so they never contaminate Mabou's entry.
+ * Returns null on offline, abort, timeout, network error or bad payload; never throws.
  */
 export async function fetchLiveWeather(options: FetchLiveWeatherOptions = {}): Promise<LiveWeatherReading | null> {
-  const areaId = normalizeWeatherAreaId(options.areaId);
+  if (options.signal?.aborted) return null;
+  const rawArea = typeof options.areaId === 'string' ? options.areaId.trim().toLowerCase() : '';
+  const validExplicitArea = rawArea.length > 0 && /^[a-z0-9_-]+$/.test(rawArea);
+  const areaId = validExplicitArea ? rawArea : 'mabou';
   const nowMs = options.nowMs ?? Date.now();
   const ttlMs = options.ttlMs ?? LIVE_WEATHER_TTL_MS;
   const timeoutMs = options.timeoutMs ?? LIVE_WEATHER_TIMEOUT_MS;
   const storage = options.storage ?? (() => localStorage);
 
-  if (!options.forceRefresh) {
+  const explicitLat = options.lat !== undefined ? finite(options.lat, -90, 90) : null;
+  const explicitLon = options.lon !== undefined ? finite(options.lon, -180, 180) : null;
+  const hasExplicitCoords = explicitLat !== null && explicitLon !== null;
+  const point = hasExplicitCoords
+    ? { lat: explicitLat, lon: explicitLon }
+    : areaWeatherPoint(areaId, options.bounds);
+  const bypassCache =
+    !validExplicitArea &&
+    hasExplicitCoords &&
+    (point.lat !== MABOU_WEATHER_LAT || point.lon !== MABOU_WEATHER_LON);
+
+  if (!options.forceRefresh && !bypassCache) {
     const cached = readCachedLiveWeather(nowMs, storage, ttlMs, areaId);
     if (cached) return cached;
   }
@@ -349,30 +373,38 @@ export async function fetchLiveWeather(options: FetchLiveWeatherOptions = {}): P
   const fetchFn = options.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
   if (!fetchFn) return null;
 
-  const explicitLat = options.lat !== undefined ? finite(options.lat, -90, 90) : null;
-  const explicitLon = options.lon !== undefined ? finite(options.lon, -180, 180) : null;
-  const point = explicitLat !== null && explicitLon !== null
-    ? { lat: explicitLat, lon: explicitLon }
-    : areaWeatherPoint(areaId, options.bounds);
   const requestUrl = options.url ?? openMeteoUrl(point.lat, point.lon);
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const onCallerAbort = () => controller?.abort();
+  if (controller && options.signal) {
+    if (options.signal.aborted) return null;
+    options.signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const response = await fetchFn(requestUrl, {
       signal: controller?.signal,
       headers: { Accept: 'application/json' },
     });
-    if (!response.ok) return null;
+    if (options.signal?.aborted || !response.ok) return null;
     const data: unknown = await response.json();
+    if (options.signal?.aborted) return null;
     const reading = mapOpenMeteo(data, nowMs);
     if (!reading) return null;
-    writeCachedLiveWeather(reading, storage, areaId);
+    if (!bypassCache) {
+      // Do not let an out-of-order response overwrite a fresher cached reading for the same area.
+      const existing = readStoredLiveWeather(storage, areaId);
+      if (!existing || existing.fetchedAt <= reading.fetchedAt || existing.fetchedAt - reading.fetchedAt > ttlMs) {
+        writeCachedLiveWeather(reading, storage, areaId);
+      }
+    }
     return reading;
   } catch {
     return null;
   } finally {
     if (timer !== null) clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onCallerAbort);
   }
 }
 
