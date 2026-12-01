@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "fitted": false,
+  "default_active": false,
+  "mode": "matrix",
+  "tone_curve_enabled": true,
+  "fitted_at_halifax": null,
+  "note": "Waiting for colour-card footage (1 Dec 2026 onward). Once fitted with a verified reference via tools/dashcam_colour.py fit, still extraction applies per-camera profiles by default.",
+  "profiles": {}
+}

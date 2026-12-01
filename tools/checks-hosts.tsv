@@ -398,3 +398,4 @@ tour-rules-mutations	portable	yes	Node mutation controls (14 mutants) for stuck 
 tour-budget	unproven	no	Hardware WebGL on Mabou land: desktop HIGH and phone LOW day/night whole-frame budgets inside existing caps and PHONE_CAP
 tour-browser	unproven	no	Hardware WebGL on Mabou land: 3-minute night tour asserting distance, continuous progress, calm speed, camera changes, hidden HUD, clear radio, bounded memory, live-clock default and zero errors
 christmas-radio-browser	unproven	no	Christmas radio browser proof (off-season Oct 10, ?christmas=1, Dec 20 date, ?christmas=0, 105.3 playback); needs data/baked and data/audio/out
+dashcam-colour	portable	no	Synthetic-fixture Python check (numpy + Pillow only, no private footage, no ffmpeg, no land data); runs in clean-clone CI
