@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { autopilot, type Input, type Vehicle } from './vehicle';
-import { signalGap } from './point-tupper-driver';
+import { signalGap, type SignalHook } from './traffic-signal-rules';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
 import type { Radio } from './radio';
@@ -23,7 +23,6 @@ const FADE_SEC = 0.45, TOAST_SEC = 5.5, POLL_SEC = 0.5, XMAS_DIAL = '105.3';
 const CSS = 'body.tourMode>:not(#c):not(#tourFade):not(#tourRadio):not(#gameError){display:none!important}#tourFade{position:fixed;inset:0;z-index:25;background:#04080e;opacity:0;pointer-events:none}#tourRadio{position:fixed;z-index:12;left:18px;bottom:18px;max-width:340px;padding:6px 10px;border-radius:6px;background:#080e14a3;color:#eef2f6;font:12px system-ui;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .6s}#tourRadio.show{opacity:1}#tourRadio b{color:#e9b65c;margin-right:6px}';
 const dtStep = (dt: number) => dt > 0 && Number.isFinite(dt) ? Math.min(dt, 0.1) : 0;
 
-type SignalHook = { stopDistance(x: number, z: number, fx: number, fz: number): number };
 type FadeJob = { out: boolean; alpha: number; target: Pose2D | null };
 
 export class TourMode {

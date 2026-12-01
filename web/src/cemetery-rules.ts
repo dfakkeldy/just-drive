@@ -129,17 +129,42 @@ export function drawnSolids(c: Cemetery, origin: Point, area: string, step = 3):
       halfWidth: kind === 'hedge' ? HEDGE_THICK / 2 : 0.15, heading: Math.atan2(b[0] - a[0], b[1] - a[1]) }];
   });
 }
+const COMPASS_WORDS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'] as const;
 export function cemeteryPlaces(cemeteries: Cemetery[], area: Place['area']): Place[] {
-  return cemeteries.filter(c => c.road).map(c => {
-    const road = c.road!, peers = cemeteries.filter(p => p.road?.name === road.name);
-    let suffix = '';
-    if (peers.length > 1) {
-      const center: Point = [peers.reduce((n, p) => n + p.gate.point[0], 0) / peers.length, peers.reduce((n, p) => n + p.gate.point[1], 0) / peers.length];
-      const dx = c.gate.point[0] - center[0], dy = c.gate.point[1] - center[1];
-      const heading = Math.atan2(dx, dy), words = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
-      suffix = ` (${words[(Math.round(heading / (Math.PI / 4)) + 8) % 8]})`;
+  const withRoad = cemeteries.filter(c => c.road);
+  const byRoad = new Map<string, Cemetery[]>();
+  for (const c of withRoad) {
+    const list = byRoad.get(c.road!.name) ?? [];
+    list.push(c);
+    byRoad.set(c.road!.name, list);
+  }
+  const suffixes = new Map<string, string>();
+  for (const peers of byRoad.values()) {
+    if (peers.length <= 1) continue;
+    const center: Point = [
+      peers.reduce((n, p) => n + p.gate.point[0], 0) / peers.length,
+      peers.reduce((n, p) => n + p.gate.point[1], 0) / peers.length,
+    ];
+    const byWord = new Map<string, Cemetery[]>();
+    for (const p of peers) {
+      const heading = Math.atan2(p.gate.point[0] - center[0], p.gate.point[1] - center[1]);
+      const word = COMPASS_WORDS[(Math.round(heading / (Math.PI / 4)) + 8) % 8];
+      const bucket = byWord.get(word) ?? [];
+      bucket.push(p);
+      byWord.set(word, bucket);
     }
-    return { id: c.id, area, name: `Cemetery, ${road.name}${suffix}`, kind: 'site', rank: 3, e: c.gate.point[0], n: c.gate.point[1],
+    for (const [word, bucket] of byWord) {
+      if (bucket.length === 1) {
+        suffixes.set(bucket[0].id, ` (${word})`);
+      } else {
+        bucket.sort((a, b) => a.gate.point[0] - b.gate.point[0] || a.gate.point[1] - b.gate.point[1] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        bucket.forEach((p, i) => suffixes.set(p.id, ` (${word} ${i + 1})`));
+      }
+    }
+  }
+  return withRoad.map(c => {
+    const road = c.road!;
+    return { id: c.id, area, name: `Cemetery, ${road.name}${suffixes.get(c.id) ?? ''}`, kind: 'site', rank: 3, e: c.gate.point[0], n: c.gate.point[1],
       note: `A cemetery near ${road.name}.`, sources: [`terrain/cemeteries.json#${c.id}`] };
   });
 }

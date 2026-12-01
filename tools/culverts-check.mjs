@@ -215,22 +215,35 @@ try {
  assert.ok(rows[0].crossings>0 && rows.some(r=>r.area==='areas/judique'&&r.crossings>0));
  console.log('left out under modern spans',JSON.stringify(underSpans),'now',JSON.stringify(rows.map(r=>({area:r.area,count:r.crossings}))));
  const evidence=JSON.parse(readFileSync(join(root,'assets/culverts/checks.json'),'utf8'));
- // Match Canso Causeway's pinned crossing count to the verified streams.json revision (pre-Troy 74, Troy pre-dedupe 113, deduped 92).
+ // Match Canso Causeway and Point Tupper pinned crossing counts to verified streams.json revisions
+ // (Canso: pre-Troy 74, Troy pre-dedupe 113, deduped 92; Point Tupper: pre-Cleveland 82, Cleveland 154).
  const expectedPlacements=evidence.placements.map(entry=>{
-  if(entry.area!=='areas/cansocauseway')return entry;
-  const streamsPath=join(root,'data/baked/areas/cansocauseway/streams.json');
-  const dedupePath=join(root,'tools/causeway-streams-dedupe/hashes.json');
-  const troyPath=join(root,'tools/troy-westbay-delta/hashes.json');
-  if(!existsSync(streamsPath)||!existsSync(dedupePath)||!existsSync(troyPath))return entry;
-  const digest=createHash('sha256').update(readFileSync(streamsPath)).digest('hex');
-  const dedupeEntry=JSON.parse(readFileSync(dedupePath,'utf8')).files.find(f=>f.file==='areas/cansocauseway/streams.json');
-  const troyEntry=JSON.parse(readFileSync(troyPath,'utf8')).files.find(f=>f.file==='areas/cansocauseway/streams.json');
-  if(dedupeEntry&&digest===dedupeEntry.sha256)return {...entry,count:92};
-  if(dedupeEntry&&digest===dedupeEntry.before)return {...entry,count:113};
-  if(troyEntry&&digest===troyEntry.before)return {...entry,count:74};
+  if(entry.area==='areas/cansocauseway'){
+   const streamsPath=join(root,'data/baked/areas/cansocauseway/streams.json');
+   const dedupePath=join(root,'tools/causeway-streams-dedupe/hashes.json');
+   const troyPath=join(root,'tools/troy-westbay-delta/hashes.json');
+   if(!existsSync(streamsPath)||!existsSync(dedupePath)||!existsSync(troyPath))return entry;
+   const digest=createHash('sha256').update(readFileSync(streamsPath)).digest('hex');
+   const dedupeEntry=JSON.parse(readFileSync(dedupePath,'utf8')).files.find(f=>f.file==='areas/cansocauseway/streams.json');
+   const troyEntry=JSON.parse(readFileSync(troyPath,'utf8')).files.find(f=>f.file==='areas/cansocauseway/streams.json');
+   if(dedupeEntry&&digest===dedupeEntry.sha256)return {...entry,count:92};
+   if(dedupeEntry&&digest===dedupeEntry.before)return {...entry,count:113};
+   if(troyEntry&&digest===troyEntry.before)return {...entry,count:74};
+   return entry;
+  }
+  if(entry.area==='areas/pointtupper'){
+   const streamsPath=join(root,'data/baked/areas/pointtupper/streams.json');
+   const clevelandPath=join(root,'tools/cleveland-delta/hashes.json');
+   if(!existsSync(streamsPath)||!existsSync(clevelandPath))return entry;
+   const digest=createHash('sha256').update(readFileSync(streamsPath)).digest('hex');
+   const clevelandEntry=JSON.parse(readFileSync(clevelandPath,'utf8')).files.find(f=>f.file==='areas/pointtupper/streams.json');
+   if(clevelandEntry&&digest===clevelandEntry.sha256)return {...entry,count:154};
+   if(clevelandEntry&&digest===clevelandEntry.before)return {...entry,count:82};
+   return entry;
+  }
   return entry;
  });
- assert.deepEqual(expectedPlacements,rows.map(r=>({area:r.area,count:r.crossings})),'saved evidence counts match shipped data');
+ assert.deepEqual(rows.map(r=>({area:r.area,count:r.crossings})),expectedPlacements,'saved evidence counts match shipped data');
  for(const area of ['mabou','judique'])for(const [view,w,h] of [['desktop',1280,720],['phone',390,844],['upstream-desktop',1280,720]]){
   const png=readFileSync(join(root,`assets/culverts/culvert-${area}-${view}.png`));
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a','real PNG evidence');
