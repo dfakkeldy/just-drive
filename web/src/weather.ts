@@ -54,7 +54,7 @@ export interface Weather {
   instant?: Date;
   /** A valid player date/time or live Atlantic clock is active (enables real night look when sun is below horizon). */
   chosen: boolean;
-  /** Live Atlantic clock and live Mabou weather (default for modern player visits). */
+  /** Live Atlantic clock and live area weather (default for modern player visits). */
   live: boolean;
   mood: Mood;
   season: Season;
@@ -67,7 +67,7 @@ export interface WeatherSettingsOptions {
 }
 /** `playerDate`, `playerTime` and `weather` are player choices. `hour` stays a tool control (visit.ts): it sets the
  * clock only when no valid `playerTime` is given. Modern player visits with no fixed date/time/weather default to the
- * live Atlantic clock and live Mabou weather; tool/check visits, 1884, daily runs and light studies keep the fixed default. */
+ * live Atlantic clock and live area weather; tool/check visits, 1884, daily runs and light studies keep the fixed default. */
 export function weatherSettings(params: URLSearchParams, options?: WeatherSettingsOptions): Weather {
   const modern = (options?.modern ?? true) && params.get('era') !== '1884';
   const daily = params.get('daily') === '1';
@@ -186,13 +186,27 @@ export function weatherAddress(href: string, date: string, time: string, mood: s
   if (pose && [pose.e, pose.n, pose.heading].every(Number.isFinite)) url.searchParams.set('driveAt', [pose.e, pose.n, pose.heading].join(','));
   return url;
 }
+const escHtml = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+/** Menu label for live weather in the Settings weather selector. */
+export function liveWeatherOptionLabel(areaName = 'Mabou'): string {
+  const place = areaName.trim() || 'Mabou';
+  return `Live (${place} now)`;
+}
 export interface WeatherUIHandle {
   setLiveStatus(text: string): void;
+  setAreaName(areaName: string): void;
 }
 /** A closed section in the settings panel, like the light study. The panel owns opening, closing and pointer isolation. */
-export function weatherUI(weather: Weather, getPosition?: () => StudyPosition, effects = true, initialLiveStatus = ''): WeatherUIHandle | null {
+export function weatherUI(
+  weather: Weather,
+  getPosition?: () => StudyPosition,
+  effects = true,
+  initialLiveStatus = '',
+  areaName = 'Mabou',
+): WeatherUIHandle | null {
   const panel = document.getElementById('settings');
   if (!panel) return null;
+  let currentAreaName = areaName.trim() || 'Mabou';
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
   const control = document.createElement('details'); control.id = 'weatherSet';
   control.innerHTML = `<summary>Date, time and weather</summary><form>
@@ -211,8 +225,14 @@ export function weatherUI(weather: Weather, getPosition?: () => StudyPosition, e
   const liveNote = control.querySelector<HTMLParagraphElement>('.weatherLive')!;
   const note = control.querySelector<HTMLElement>('small')!;
   day.value = weather.date; time.value = weatherClock(weather);
+  let liveOption: HTMLOptionElement | null = null;
   if (effects) {
-    select.add(Object.assign(document.createElement('option'), { value: 'live', text: 'Live (Mabou now)', selected: weather.live }));
+    liveOption = Object.assign(document.createElement('option'), {
+      value: 'live',
+      text: liveWeatherOptionLabel(currentAreaName),
+      selected: weather.live,
+    });
+    select.add(liveOption);
   }
   for (const [value, text] of MOODS) {
     if (!effects && (value === 'rain' || value === 'snow')) continue;
@@ -233,7 +253,7 @@ export function weatherUI(weather: Weather, getPosition?: () => StudyPosition, e
     if (!effects) {
       note.textContent = 'Atlantic time. Apply reloads the page.';
     } else if (isLive) {
-      note.innerHTML = 'Live Mabou weather adapted into game conditions from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (<a href="https://open-meteo.com/en/license" target="_blank" rel="noopener">CC BY 4.0</a>) and Atlantic time. Choose another weather to set a fixed date and time. Apply reloads the page.';
+      note.innerHTML = `Live ${escHtml(currentAreaName)} weather adapted into game conditions from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (<a href="https://open-meteo.com/en/license" target="_blank" rel="noopener">CC BY 4.0</a>) and Atlantic time. Choose another weather to set a fixed date and time. Apply reloads the page.`;
     } else {
       note.textContent = 'Atlantic time. Automatic season shows snow on the ground from December to March or when you choose Snow. Apply reloads the page.';
     }
@@ -257,6 +277,11 @@ export function weatherUI(weather: Weather, getPosition?: () => StudyPosition, e
     setLiveStatus(text: string) {
       liveNote.textContent = text;
       liveNote.hidden = !(effects && select.value === 'live') || !text;
+    },
+    setAreaName(nextAreaName: string) {
+      currentAreaName = nextAreaName.trim() || 'Mabou';
+      if (liveOption) liveOption.text = liveWeatherOptionLabel(currentAreaName);
+      syncFields();
     },
   };
 }

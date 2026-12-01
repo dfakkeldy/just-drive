@@ -28,7 +28,7 @@ async function loadModules(overrides = {}) {
     export * from './highway-cameras-panel';
     export { AREA_BOXES, latLonToUtm20 } from './start-here';
     export { resolveRoadCondition, weatherInputFromFallback } from './road-conditions';
-    export { LIVE_WEATHER_CACHE_KEY, LIVE_WEATHER_TTL_MS } from './live-weather';
+    export { LIVE_WEATHER_CACHE_KEY, LIVE_WEATHER_TTL_MS, liveWeatherCacheKey } from './live-weather';
   `;
   const r = await build({
     stdin: { contents: entry, resolveDir: process.cwd() + '/web/src', loader: 'ts' },
@@ -275,7 +275,7 @@ function installFakeDom(options = {}) {
   };
 }
 
-function verifyAll(mod) {
+async function verifyAll(mod, overrides = {}) {
   // 1. Camera config: positions inside playable area boxes, directions, URLs, terms, stills, localhost brand preservation.
   assert.equal(mod.HIGHWAY_CAMERAS.length, 2);
   const ids = new Set(mod.HIGHWAY_CAMERAS.map(c => c.id));
@@ -578,7 +578,7 @@ function verifyAll(mod) {
   assert.equal(staleMerge.source, 'weather', '60-min-old burned-in camera timestamp must be rejected by #255 resolveRoadCondition');
   assert.equal(staleMerge.baseCondition, 'dry');
 
-  // 4. Shared weather cache TTL matches #255's 15-minute LIVE_WEATHER_TTL_MS.
+  // 4. Shared weather cache TTL matches #255's 15-minute LIVE_WEATHER_TTL_MS and isolates per-area caches.
   const ttlDom = installFakeDom();
   try {
     const t0 = Date.UTC(2026, 10, 29, 14, 0, 0);
@@ -589,6 +589,16 @@ function verifyAll(mod) {
     }));
     assert.ok(mod.readSharedLiveWeatherContext(t0 + 10 * 60_000), '10-min weather cache accepted');
     assert.equal(mod.readSharedLiveWeatherContext(t0 + 20 * 60_000), null, '20-min weather cache rejected (>15 min TTL)');
+    assert.equal(mod.readSharedLiveWeatherContext(t0 + 10 * 60_000, 'cansocauseway'), null, 'Canso Causeway does not read Mabou weather cache');
+    localStorage.setItem(mod.liveWeatherCacheKey('cansocauseway'), JSON.stringify({
+      source: 'open-meteo', fetchedAt: t0, observedAt: '2026-11-29T10:00', weatherCode: 61, mood: 'rain', rain: 'steady',
+      snowfallIntensity: 'none', precipAmount: 0.65, temperatureC: 7, windKmh: 15, windDirDeg: 200, cloudCover: 95,
+      precipitationMm: 1.2, rainMm: 1.2, snowfallCm: 0, freezingRain: false, storm: false,
+    }));
+    const causewayCtx = mod.readSharedLiveWeatherContext(t0 + 10 * 60_000, 'cansocauseway');
+    assert.equal(causewayCtx?.temperatureC, 7, 'Canso Causeway reads its own cached temperature');
+    const mabouCtx = mod.readSharedLiveWeatherContext(t0 + 10 * 60_000, 'mabou');
+    assert.equal(mabouCtx?.temperatureC, -4, 'Mabou keeps its own cached temperature');
   } finally {
     ttlDom.restore();
   }
@@ -803,10 +813,68 @@ function verifyAll(mod) {
   } finally {
     dom.restore();
   }
+
+  // 6. Full camera classifier + panel areaId call path on a non-Mabou classifiable camera (Canso Causeway cache only).
+  const synthMod = await loadModules({
+    ...overrides,
+    'highway-cameras.ts': (overrides['highway-cameras.ts'] ?? camSource).replace('supportsClassifier: false', 'supportsClassifier: true'),
+  });
+  const synthDom = installFakeDom({
+    href: 'http://localhost:5173/cansocauseway?site=just',
+    pixelsForImg: img => (img?.crossOrigin === 'anonymous' ? astFrame : null),
+  });
+  try {
+    const nowMs = Date.now();
+    // Populate ONLY cansocauseway's cache (leave Mabou's cache empty) to prove areaId flows through classifier & panel.
+    localStorage.setItem(synthMod.liveWeatherCacheKey('cansocauseway'), JSON.stringify({
+      source: 'open-meteo', fetchedAt: nowMs, observedAt: '2026-11-29T10:00', weatherCode: 73, mood: 'snow', rain: 'steady',
+      snowfallIntensity: 'steady', precipAmount: 0.7, temperatureC: -6, windKmh: 20, windDirDeg: 300, cloudCover: 95,
+      precipitationMm: 1.5, rainMm: 0, snowfallCm: 3.0, freezingRain: false, storm: false,
+    }));
+    const directImg = new Image();
+    directImg.crossOrigin = 'anonymous';
+    const directRes = synthMod.classifyCameraImageElement(directImg, { source: 'canso-causeway', areaId: 'cansocauseway' });
+    assert.equal(directRes?.mode, 'fused', 'classifyCameraImageElement must pass options.areaId to readSharedLiveWeatherContext');
+
+    // Panel open load for Canso Causeway must fuse with cansocauseway cache.
+    const synthCard = document.createElement('div');
+    let panelClass = null;
+    const hSynth = synthMod.mountHighwayCamerasPanel({
+      card: synthCard,
+      areaId: 'cansocauseway',
+      site: { brand: 'just' },
+      offline: false,
+      autoClassify: false,
+      onRoadCondition: (_input, cls) => { panelClass = cls; },
+    });
+    hSynth.element.open = true;
+    hSynth.element.dispatch('toggle');
+    hSynth.element.querySelectorAll('.hcLiveImg')[0].dispatch('load');
+    assert.equal(panelClass?.mode, 'fused', 'panel live load must pass cam.area to classifyCameraImageElement');
+
+    // Idle autoClassify probe for Canso Causeway must also fuse with cansocauseway cache.
+    synthDom.idleQueue.length = 0;
+    synthDom.createdImages.length = 0;
+    let probeClass = null;
+    synthMod.mountHighwayCamerasPanel({
+      card: document.createElement('div'),
+      areaId: 'cansocauseway',
+      site: { brand: 'just' },
+      offline: false,
+      autoClassify: true,
+      onRoadCondition: (_input, cls) => { probeClass = cls; },
+    });
+    assert.equal(synthDom.idleQueue.length, 1);
+    synthDom.idleQueue[0]();
+    synthDom.createdImages[0].onload?.();
+    assert.equal(probeClass?.mode, 'fused', 'panel idle probe must pass cam.area to classifyCameraImageElement');
+  } finally {
+    synthDom.restore();
+  }
 }
 
 const baseline = await loadModules();
-verifyAll(baseline);
+await verifyAll(baseline);
 console.log('PASS highway-cameras: config/bounds, burned-in AST/ADT timestamp reader, two-stage classifier + #255 resolveRoadCondition merge, 15-min weather TTL, NaN precip guard, area scoping, CORS-retry/offline clear, and preview teardown');
 
 if (process.argv.includes('--mutations')) {
@@ -814,7 +882,11 @@ if (process.argv.includes('--mutations')) {
     ['pose-out-of-bounds', { 'highway-cameras.ts': camSource.replace('n: 5106859', 'n: 5126859') }],
     ['localhost-drops-site-just', { 'highway-cameras.ts': camSource.replace("const siteQuery = !pathArea && site.brand === 'just' ? 'just' : undefined;", 'const siteQuery = undefined;') }],
     ['unknown-age-emits-now', { 'highway-camera-classifier.ts': clfSource.replace('captureTime?.observedAt ?? null', 'captureTime?.observedAt ?? Date.now()') }],
-    ['stale-weather-cache-ttl', { 'highway-camera-classifier.ts': clfSource.replace('readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS)', 'readCachedLiveWeather(nowMs, undefined, 90 * 60_000)') }],
+    ['stale-weather-cache-ttl', { 'highway-camera-classifier.ts': clfSource.replace('readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS, areaId)', 'readCachedLiveWeather(nowMs, undefined, 90 * 60_000, areaId)') }],
+    ['wrong-area-weather-cache', { 'highway-camera-classifier.ts': clfSource.replace('readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS, areaId)', 'readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS)') }],
+    ['classifier-drops-area-id', { 'highway-camera-classifier.ts': clfSource.replace("readSharedLiveWeatherContext(Date.now(), options.areaId ?? 'mabou')", 'readSharedLiveWeatherContext()') }],
+    ['panel-load-drops-area-id', { 'highway-cameras-panel.ts': panelSource.replace('{ source: b.cam.id, areaId: b.cam.area }', '{ source: b.cam.id }') }],
+    ['panel-probe-drops-area-id', { 'highway-cameras-panel.ts': panelSource.replace('{ source: mabou.id, areaId: mabou.area }', '{ source: mabou.id }') }],
     ['visibility-gate-disabled', { 'highway-camera-classifier.ts': clfSource.replace('features.hillFine < VISIBILITY_HILL_FINE_MAX ||', 'false ||') }],
     ['night-emits-road-input', { 'highway-camera-classifier.ts': clfSource.replace("return { state: 'night', confidence: 1, mode: 'gate', features, captureTime, roadInput: null };", "return { state: 'night', confidence: 1, mode: 'gate', features, captureTime, roadInput: { road: 'bare' } };") }],
     ['non-mabou-forwards-condition', { 'highway-cameras-panel.ts': panelSource.replace('cam.supportsClassifier && cam.area === options.areaId', 'cam.supportsClassifier') }],
@@ -837,7 +909,7 @@ if (process.argv.includes('--mutations')) {
     }
     const mutated = await loadModules(overrides);
     let killed = false;
-    try { verifyAll(mutated); } catch { killed = true; }
+    try { await verifyAll(mutated, overrides); } catch { killed = true; }
     assert.ok(killed, `mutant survived: ${name}`);
     console.log(`KILLED ${name}`);
   }

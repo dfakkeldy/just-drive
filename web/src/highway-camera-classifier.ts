@@ -8,7 +8,7 @@ export { CAMERA_MIN_CONFIDENCE, type CameraRoadInput, type CameraRoadState } fro
 
 export type CameraClassificationState = CameraRoadState | 'night' | 'offline';
 
-/** Optional live weather context from #255 (localStorage mmm.liveWeather.v1). */
+/** Optional live weather context from #255 (per-area cache in `live-weather.ts`). */
 export interface ClassifierWeatherContext {
   temperatureC: number;
   /** Recent rainfall in mm (clamped to [0, 15]). */
@@ -581,9 +581,9 @@ export function classifyMabouCameraPixels(
   };
 }
 
-/** Read cached live weather from lane #255 (`web/src/live-weather.ts`) using its standard 15-minute TTL. */
-export function readSharedLiveWeatherContext(nowMs = Date.now()): ClassifierWeatherContext | null {
-  const reading = readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS);
+/** Read cached live weather for `areaId` from lane #255 (`web/src/live-weather.ts`) using its standard 15-minute TTL. */
+export function readSharedLiveWeatherContext(nowMs = Date.now(), areaId = 'mabou'): ClassifierWeatherContext | null {
+  const reading = readCachedLiveWeather(nowMs, undefined, LIVE_WEATHER_TTL_MS, areaId);
   if (!reading || !Number.isFinite(reading.temperatureC)) return null;
   if (!Number.isFinite(reading.rainMm) || reading.rainMm < 0) return null;
   if (!Number.isFinite(reading.snowfallCm) || reading.snowfallCm < 0) return null;
@@ -599,7 +599,7 @@ export function readSharedLiveWeatherContext(nowMs = Date.now()): ClassifierWeat
  * Returns null cleanly if the image failed to load or CORS blocks pixel access. */
 export function classifyCameraImageElement(
   img: HTMLImageElement,
-  options: { weather?: ClassifierWeatherContext | null; source?: string } = {},
+  options: { weather?: ClassifierWeatherContext | null; source?: string; areaId?: string } = {},
 ): CameraClassification | null {
   if (!img.complete || !img.naturalWidth || !img.naturalHeight) return null;
   try {
@@ -611,7 +611,7 @@ export function classifyCameraImageElement(
     ctx.drawImage(img, 0, 0);
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
     return classifyMabouCameraPixels(data.data, canvas.width, canvas.height, {
-      weather: options.weather ?? readSharedLiveWeatherContext(),
+      weather: options.weather ?? readSharedLiveWeatherContext(Date.now(), options.areaId ?? 'mabou'),
       source: options.source,
     });
   } catch {

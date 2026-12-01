@@ -359,7 +359,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
       const stamp = formatAtlanticTimestamp(now());
       if (b.cam.supportsClassifier) {
         if (img.crossOrigin === 'anonymous') {
-          const classified = classifyCameraImageElement(img, { source: b.cam.id });
+          const classified = classifyCameraImageElement(img, { source: b.cam.id, areaId: b.cam.area });
           if (classified) {
             const label = roadConditionLabel(classified.state);
             const timeSuffix = classified.captureTime ? `cam ${classified.captureTime.clockLabel}` : `loaded ${stamp}`;
@@ -478,7 +478,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
         probe.referrerPolicy = 'no-referrer';
         probe.onload = () => {
           if (probeGen !== classificationGen || loadedOnce || isOffline()) return;
-          const classified = classifyCameraImageElement(probe, { source: mabou.id });
+          const classified = classifyCameraImageElement(probe, { source: mabou.id, areaId: mabou.area });
           if (!classified) {
             clearClassification();
             return;

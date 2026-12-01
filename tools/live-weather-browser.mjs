@@ -291,4 +291,164 @@ await withTab(393, 852, true, `
   console.log('PASS 4: phone Settings Live -> Fixed -> Live round-trip and touch braking on snowy live road');
 });
 
+// 5. Per-area live weather: Port Hood uses its own coordinates, isolated cache key, menu label and panel summary;
+//    area-crossing hook switches active area, coordinates, cache key, menu label and summary cleanly.
+const CLEAR_WARM_PAYLOAD = {
+  current: {
+    time: '2026-12-15T16:35',
+    temperature_2m: 9.2,
+    precipitation: 0,
+    rain: 0,
+    snowfall: 0,
+    weather_code: 0,
+    cloud_cover: 10,
+    wind_speed_10m: 12,
+    wind_direction_10m: 225,
+  },
+};
+const RAIN_JUDIQUE_PAYLOAD = {
+  current: {
+    time: '2026-12-15T16:35',
+    temperature_2m: 5.4,
+    precipitation: 2.0,
+    rain: 2.0,
+    snowfall: 0,
+    weather_code: 63,
+    cloud_cover: 95,
+    wind_speed_10m: 24,
+    wind_direction_10m: 180,
+  },
+};
+await withTab(1280, 800, false, `
+  localStorage.clear();
+  // Seed a Mabou snowstorm cache to prove Port Hood never reads Mabou's cached weather.
+  localStorage.setItem('mmm.liveWeather.v1', JSON.stringify({
+    source: 'open-meteo', fetchedAt: Date.now(), observedAt: '2026-12-15T16:35',
+    weatherCode: 75, mood: 'snow', rain: 'steady', snowfallIntensity: 'heavy', precipAmount: 1,
+    temperatureC: -4.2, windKmh: 38, windDirDeg: 315, cloudCover: 100,
+    precipitationMm: 2.1, rainMm: 0, snowfallCm: 2.1, freezingRain: false, storm: true,
+  }));
+  window.__meteoUrls = [];
+  const origFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const u = typeof input === 'string' ? input : input.url;
+    if (u.includes('open-meteo.com')) {
+      window.__meteoUrls.push(u);
+      const body = u.includes('latitude=45.88&longitude=-61.49')
+        ? ${JSON.stringify(JSON.stringify(RAIN_JUDIQUE_PAYLOAD))}
+        : ${JSON.stringify(JSON.stringify(CLEAR_WARM_PAYLOAD))};
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    return origFetch(input, init);
+  };
+`, async ({ c, read, settle }) => {
+  await c.send('Page.navigate', { url: `${origin}/?area=porthood&test=1&hud=1&radio=0&q=low&weather=live` });
+  await settle('!!mmm.liveWeather?.reading');
+  const ph = await read(`({
+    urls: window.__meteoUrls,
+    areaId: mmm.liveWeather.areaId,
+    areaName: mmm.liveWeather.areaName,
+    mood: mmm.liveWeather.reading.mood,
+    temp: Math.round(mmm.liveWeather.reading.temperatureC),
+    optionText: document.querySelector('#weatherSet [aria-label="Weather"] option[value="live"]')?.textContent,
+    liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
+    attribution: document.querySelector('#weatherSet small')?.textContent,
+    phCached: !!localStorage.getItem('mmm.liveWeather.v1.porthood'),
+    mabouCached: JSON.parse(localStorage.getItem('mmm.liveWeather.v1') || 'null')?.mood ?? null,
+  })`);
+  assert.equal(ph.urls.length, 1, 'Port Hood fetches its own live weather once');
+  assert.match(ph.urls[0], /latitude=46\.01&longitude=-61\.52/, `Port Hood URL uses Port Hood point: ${ph.urls[0]}`);
+  assert.equal(ph.areaId, 'porthood');
+  assert.equal(ph.areaName, 'Port Hood');
+  assert.equal(ph.mood, 'clear', 'Port Hood uses its own clear reading, not Mabou cached snow');
+  assert.equal(ph.temp, 9);
+  assert.equal(ph.optionText, 'Live (Port Hood now)');
+  assert.match(ph.liveNote, /^Port Hood now · .*Clear · 9 °C/);
+  assert.match(ph.attribution, /^Live Port Hood weather /);
+  assert.equal(ph.phCached, true, 'Port Hood writes mmm.liveWeather.v1.porthood');
+  assert.equal(ph.mabouCached, 'snow', 'Mabou cache stays isolated and intact');
+
+  // Exercise the area-crossing hook (setArea -> Judique): switches coordinates, cache key, menu label and panel summary.
+  await read(`mmm.liveWeather.setArea({ id: 'judique', name: 'Judique' })`);
+  await settle(`mmm.liveWeather?.reading?.mood === 'rain' && mmm.liveWeather?.areaId === 'judique'`);
+  const jud = await read(`({
+    urls: window.__meteoUrls,
+    areaId: mmm.liveWeather.areaId,
+    mood: mmm.liveWeather.reading.mood,
+    optionText: document.querySelector('#weatherSet [aria-label="Weather"] option[value="live"]')?.textContent,
+    liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
+    attribution: document.querySelector('#weatherSet small')?.textContent,
+    judCached: !!localStorage.getItem('mmm.liveWeather.v1.judique'),
+  })`);
+  assert.equal(jud.urls.length, 2);
+  assert.match(jud.urls[1], /latitude=45\.88&longitude=-61\.49/, `Judique URL uses Judique point: ${jud.urls[1]}`);
+  assert.equal(jud.areaId, 'judique');
+  assert.equal(jud.mood, 'rain');
+  assert.equal(jud.optionText, 'Live (Judique now)');
+  assert.match(jud.liveNote, /^Judique now · .*Rain · 5 °C/);
+  assert.match(jud.attribution, /^Live Judique weather /);
+  assert.equal(jud.judCached, true, 'Judique writes mmm.liveWeather.v1.judique');
+
+  // Late Mabou camera input arriving after switching to Judique must be ignored.
+  await read(`mmm.liveWeather.setCameraInput({ road: 'bare', confidence: 0.95, observedAt: Date.now(), source: 'mabou-hwy19' })`);
+  const afterWrongCam = await read(`({ source: mmm.liveWeather.forecast.source, cond: mmm.liveWeather.forecast.baseCondition })`);
+  assert.equal(afterWrongCam.source, 'weather', 'Mabou camera must not override Judique road conditions');
+  assert.equal(afterWrongCam.cond, 'wet', 'Judique wet rain condition stays intact after Mabou camera callback');
+
+  // Rapid Mabou -> Judique -> Mabou switch with delayed first Mabou response: superseded request is aborted and never overwrites the newer Mabou cache.
+  const raceResult = await read(`(async () => {
+    localStorage.removeItem('mmm.liveWeather.v1');
+    let mabouCall = 0;
+    let firstAborted = false;
+    let releaseFirst;
+    const prevFetch = window.fetch;
+    window.fetch = (input, init) => {
+      const u = typeof input === 'string' ? input : input.url;
+      if (u.includes('open-meteo.com') && u.includes('latitude=46.08&longitude=-61.39')) {
+        mabouCall++;
+        if (mabouCall === 1) {
+          init?.signal?.addEventListener('abort', () => { firstAborted = true; });
+          return new Promise(resolve => {
+            releaseFirst = () => resolve(new Response(JSON.stringify({
+              current: {
+                time: '2026-12-15T16:35', temperature_2m: -4.0, precipitation: 2.0, rain: 0, snowfall: 2.0,
+                weather_code: 75, cloud_cover: 100, wind_speed_10m: 35, wind_direction_10m: 315,
+              },
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          });
+        }
+        return Promise.resolve(new Response(JSON.stringify({
+          current: {
+            time: '2026-12-15T16:36', temperature_2m: 15.0, precipitation: 0, rain: 0, snowfall: 0,
+            weather_code: 0, cloud_cover: 5, wind_speed_10m: 8, wind_direction_10m: 200,
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return prevFetch(input, init);
+    };
+    try {
+      mmm.liveWeather.setArea({ id: 'mabou', name: 'Mabou' });
+      mmm.liveWeather.setArea({ id: 'judique', name: 'Judique' });
+      mmm.liveWeather.setArea({ id: 'mabou', name: 'Mabou' });
+      for (let i = 0; i < 40 && mmm.liveWeather.reading?.temperatureC !== 15; i++) {
+        await new Promise(r => setTimeout(r, 25));
+      }
+      releaseFirst?.();
+      await new Promise(r => setTimeout(r, 60));
+      const cached = JSON.parse(localStorage.getItem('mmm.liveWeather.v1') || 'null');
+      return {
+        firstAborted,
+        displayTemp: mmm.liveWeather.reading?.temperatureC ?? null,
+        cachedTemp: cached?.temperatureC ?? null,
+      };
+    } finally {
+      window.fetch = prevFetch;
+    }
+  })()`);
+  assert.equal(raceResult.firstAborted, true, `superseded Mabou fetch aborted: ${JSON.stringify(raceResult)}`);
+  assert.equal(raceResult.displayTemp, 15, `newer Mabou reading displayed: ${JSON.stringify(raceResult)}`);
+  assert.equal(raceResult.cachedTemp, 15, `newer Mabou reading preserved in cache: ${JSON.stringify(raceResult)}`);
+  console.log('PASS 5: per-area live weather (Port Hood point/cache/label, Judique area-crossing hook, wrong-area camera guard, and superseded-request race)');
+});
+
 console.log('PASS all live-weather-browser checks');

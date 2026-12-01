@@ -41,6 +41,8 @@ function memoryStore(initial = {}) {
 async function runSuite(replacements = {}) {
   const weatherMod = await loadBundle('web/src/weather.ts', replacements);
   const liveMod = await loadBundle('web/src/live-weather.ts', replacements);
+  const areaMod = await loadBundle('web/src/area.ts');
+  const startHereMod = await loadBundle('web/src/start-here.ts');
   const roadMod = await loadBundle('web/src/road-conditions.ts', replacements);
   const sunMod = await loadBundle('web/src/sun.ts');
   const nightMod = await loadBundle('web/src/night-rules.ts');
@@ -102,9 +104,53 @@ async function runSuite(replacements = {}) {
   assert.equal(seasonOffDec.live, false, 'season=off link stays fixed');
   assert.equal(seasonOffDec.season, 'off', 'season=off link keeps off season');
 
-  // 2. Fixed Mabou Open-Meteo source: no API keys, no geolocation, full WMO mapping.
+  // 2. Per-area Open-Meteo source: Mabou keeps 46.08, -61.39; every baked area has its own point inside its playable box;
+  // EPSG:2961 bounds fallback works for new areas; no API keys, no geolocation, full WMO mapping.
   assert.match(liveMod.OPEN_METEO_URL, /latitude=46\.08&longitude=-61\.39/);
   assert.doesNotMatch(liveMod.OPEN_METEO_URL, /key=|apikey=|token=/i);
+  assert.equal(liveMod.openMeteoUrl(46.08, -61.39), liveMod.OPEN_METEO_URL);
+  assert.match(liveMod.openMeteoUrl(46.01, -61.52), /latitude=46\.01&longitude=-61\.52/);
+  assert.doesNotMatch(liveMod.openMeteoUrl(46.01, -61.52), /key=|apikey=|token=/i);
+  for (const [badLat, badLon] of [[Number.NaN, -61.52], [95, -61.52], [46.01, -200], [46.01, Number.POSITIVE_INFINITY]]) {
+    assert.equal(liveMod.openMeteoUrl(badLat, badLon), liveMod.OPEN_METEO_URL, `bad coords (${badLat}, ${badLon}) fall back to Mabou`);
+  }
+  const bakedAreas = areaMod.AREAS.filter(a => a.id !== 'fixture');
+  assert.equal(bakedAreas.length, 6, 'all six baked areas present');
+  const seenPoints = new Set();
+  const seenKeys = new Set();
+  for (const area of bakedAreas) {
+    const pt = liveMod.areaWeatherPoint(area.id);
+    assert.ok(Number.isFinite(pt.lat) && Number.isFinite(pt.lon), `${area.id} point finite`);
+    const tag = `${pt.lat},${pt.lon}`;
+    assert.equal(seenPoints.has(tag), false, `${area.id} has distinct weather point (${tag})`);
+    seenPoints.add(tag);
+    const box = startHereMod.AREA_BOXES.find(b => b.id === area.id)?.box;
+    assert.ok(box, `${area.id} has playable box`);
+    const utm = startHereMod.latLonToUtm20(pt.lat, pt.lon);
+    assert.ok(
+      utm.e >= box[0] && utm.e <= box[2] && utm.n >= box[1] && utm.n <= box[3],
+      `${area.id} weather point (${pt.lat}, ${pt.lon}) lies inside playable box`,
+    );
+    const areaUrl = liveMod.areaOpenMeteoUrl(area.id);
+    assert.match(areaUrl, new RegExp(`latitude=${pt.lat}&longitude=${pt.lon}`));
+    assert.doesNotMatch(areaUrl, /key=|apikey=|token=/i);
+    const key = liveMod.liveWeatherCacheKey(area.id);
+    assert.equal(seenKeys.has(key), false, `${area.id} has distinct cache key (${key})`);
+    seenKeys.add(key);
+    assert.equal(weatherMod.liveWeatherOptionLabel(area.name), `Live (${area.name} now)`);
+  }
+  assert.deepEqual(liveMod.areaWeatherPoint('mabou'), { lat: 46.08, lon: -61.39 });
+  assert.equal(liveMod.liveWeatherCacheKey('mabou'), 'mmm.liveWeather.v1');
+  assert.equal(liveMod.liveWeatherCacheKey('porthood'), 'mmm.liveWeather.v1.porthood');
+  assert.equal(liveMod.liveWeatherCacheKey('PortHood'), 'mmm.liveWeather.v1.porthood');
+  assert.equal(liveMod.liveWeatherCacheKey(''), 'mmm.liveWeather.v1');
+  assert.equal(liveMod.liveWeatherCacheKey('../bad'), 'mmm.liveWeather.v1');
+  // Unknown area converts its EPSG:2961 playable-bounds centre; without valid bounds it falls back to Mabou.
+  const boundsPoint = liveMod.areaWeatherPoint('newarea', [620000, 5060000, 630000, 5070000]);
+  assert.ok(boundsPoint.lat > 45.65 && boundsPoint.lat < 45.78 && boundsPoint.lon < -61.3 && boundsPoint.lon > -61.5);
+  assert.deepEqual(liveMod.areaWeatherPoint('newarea'), { lat: 46.08, lon: -61.39 });
+  assert.deepEqual(liveMod.areaWeatherPoint('__proto__'), { lat: 46.08, lon: -61.39 });
+  assert.deepEqual(liveMod.areaWeatherPoint('newarea', [630000, 5070000, 620000, 5060000]), { lat: 46.08, lon: -61.39 });
   const liveSource = readFileSync(resolve(root, 'web/src/live-weather.ts'), 'utf8');
   assert.doesNotMatch(liveSource, /geolocation/i, 'never reads player location');
 
@@ -168,20 +214,127 @@ async function runSuite(replacements = {}) {
   const extremeWind = liveMod.windVector(20, 1e308);
   assert.ok(Number.isFinite(extremeWind.x) && Number.isFinite(extremeWind.z), 'windVector never returns NaN');
 
-  // Caching (15 min TTL), fast timeout, offline/error fallback, blocked storage.
+  // Caching (15 min TTL), per-area URL and cache isolation, fast timeout, offline/error fallback, blocked storage.
   const store = memoryStore();
   let calls = 0;
-  const fakeFetch = async () => {
+  const fetchedUrls = [];
+  const fakeFetch = async url => {
     calls++;
-    return { ok: true, json: async () => mkPayload({ weather_code: 73, snowfall: 0.8, temperature_2m: -4 }) };
+    fetchedUrls.push(String(url));
+    const isPortHood = String(url).includes('latitude=46.01&longitude=-61.52');
+    const isPointTupper = String(url).includes('latitude=45.62&longitude=-61.36');
+    return {
+      ok: true,
+      json: async () => isPortHood
+        ? mkPayload({ weather_code: 63, rain: 2.2, precipitation: 2.2, temperature_2m: 6 })
+        : isPointTupper
+          ? mkPayload({ weather_code: 0, temperature_2m: 11 })
+          : mkPayload({ weather_code: 73, snowfall: 0.8, temperature_2m: -4 }),
+    };
   };
   const t0 = 1_700_000_000_000;
   const first = await liveMod.fetchLiveWeather({ nowMs: t0, fetchImpl: fakeFetch, storage: store });
   assert.equal(first.mood, 'snow'); assert.equal(calls, 1);
+  assert.equal(fetchedUrls[0], liveMod.OPEN_METEO_URL);
   const cached = await liveMod.fetchLiveWeather({ nowMs: t0 + 10 * 60_000, fetchImpl: fakeFetch, storage: store });
   assert.equal(cached.mood, 'snow'); assert.equal(calls, 1, '10 min old cache skips network fetch');
+  // Another area does NOT reuse Mabou's cache; it fetches its own lat/lon and caches under its own key.
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 10 * 60_000, store, liveMod.LIVE_WEATHER_TTL_MS, 'porthood'), null, 'Port Hood cache isolated from Mabou');
+  const portHood = await liveMod.fetchLiveWeather({ areaId: 'porthood', nowMs: t0 + 10 * 60_000, fetchImpl: fakeFetch, storage: store });
+  assert.equal(portHood.mood, 'rain', 'Port Hood fetches its own rain reading');
+  assert.equal(calls, 2);
+  assert.match(fetchedUrls[1], /latitude=46\.01&longitude=-61\.52/);
+  // Re-reading Port Hood within TTL hits Port Hood cache without disturbing Mabou's snow cache.
+  const portHoodCached = await liveMod.fetchLiveWeather({ areaId: 'porthood', nowMs: t0 + 12 * 60_000, fetchImpl: fakeFetch, storage: store });
+  assert.equal(portHoodCached.mood, 'rain'); assert.equal(calls, 2, 'Port Hood cache reused within 15 min');
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 12 * 60_000, store, liveMod.LIVE_WEATHER_TTL_MS, 'mabou')?.mood, 'snow', 'Mabou cache intact');
+  // Explicit lat/lon override with an explicit areaId caches under that area's key;
+  // coordinate-only requests without an explicit valid areaId bypass the cache so Mabou's legacy key is never contaminated.
+  const ptFetch = await liveMod.fetchLiveWeather({ areaId: 'pointtupper', nowMs: t0 + 12 * 60_000, fetchImpl: fakeFetch, storage: store });
+  assert.equal(ptFetch.mood, 'clear'); assert.equal(calls, 3);
+  assert.match(fetchedUrls[2], /latitude=45\.62&longitude=-61\.36/);
+  const explicitUrls = [];
+  await liveMod.fetchLiveWeather({
+    areaId: 'customarea',
+    lat: 45.77,
+    lon: -61.22,
+    nowMs: t0,
+    fetchImpl: async url => { explicitUrls.push(String(url)); return { ok: true, json: async () => mkPayload({ weather_code: 0, temperature_2m: 9 }) }; },
+    storage: store,
+  });
+  assert.match(explicitUrls[0], /latitude=45\.77&longitude=-61\.22/);
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 60_000, store, liveMod.LIVE_WEATHER_TTL_MS, 'customarea')?.temperatureC, 9);
+  const coordStore = memoryStore();
+  let coordCalls = 0;
+  const coordReading = await liveMod.fetchLiveWeather({
+    lat: 46.01,
+    lon: -61.52,
+    nowMs: t0,
+    fetchImpl: async url => {
+      coordCalls++;
+      assert.match(String(url), /latitude=46\.01&longitude=-61\.52/);
+      return { ok: true, json: async () => mkPayload({ weather_code: 63, rain: 2.0, temperature_2m: 7 }) };
+    },
+    storage: coordStore,
+  });
+  assert.equal(coordReading?.mood, 'rain');
+  assert.equal(coordCalls, 1);
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 1000, coordStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou'), null, 'coordinate-only request must not contaminate Mabou cache');
+  // Out-of-order completion: a superseded request (aborted via signal OR completing with an older fetchedAt) must never overwrite a fresher cache entry.
+  const raceStore = memoryStore();
+  let resolveSlow;
+  const slowController = new AbortController();
+  const slowReq = liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0,
+    signal: slowController.signal,
+    fetchImpl: () => new Promise(resolve => {
+      resolveSlow = () => resolve({ ok: true, json: async () => mkPayload({ weather_code: 75, snowfall: 2.0, temperature_2m: -4 }) });
+    }),
+    storage: raceStore,
+  });
+  slowController.abort();
+  const fastReq = await liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0 + 1000,
+    fetchImpl: async () => ({ ok: true, json: async () => mkPayload({ weather_code: 0, temperature_2m: 15 }) }),
+    storage: raceStore,
+  });
+  assert.equal(fastReq?.temperatureC, 15);
+  resolveSlow();
+  assert.equal(await slowReq, null, 'aborted superseded request returns null');
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 2000, raceStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou')?.temperatureC, 15, 'aborted superseded request must not overwrite newer cache');
+  // Even without an AbortSignal, an out-of-order older response must not overwrite a fresher cached reading.
+  const oooStore = memoryStore();
+  let resolveOlder;
+  const olderReq = liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0,
+    forceRefresh: true,
+    fetchImpl: () => new Promise(resolve => {
+      resolveOlder = () => resolve({ ok: true, json: async () => mkPayload({ weather_code: 75, snowfall: 2.0, temperature_2m: -4 }) });
+    }),
+    storage: oooStore,
+  });
+  await liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0 + 5000,
+    forceRefresh: true,
+    fetchImpl: async () => ({ ok: true, json: async () => mkPayload({ weather_code: 0, temperature_2m: 14 }) }),
+    storage: oooStore,
+  });
+  resolveOlder();
+  await olderReq;
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 6000, oooStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou')?.temperatureC, 14, 'older out-of-order response must not overwrite fresher cache');
+  // Offline fallback for an uncached area returns null and never falls back to Mabou's cached reading.
+  assert.equal(
+    await liveMod.fetchLiveWeather({ areaId: 'westbay', nowMs: t0 + 12 * 60_000, fetchImpl: async () => { throw Error('offline'); }, storage: store }),
+    null,
+    'offline uncached area returns null rather than another area cache',
+  );
   const expired = await liveMod.fetchLiveWeather({ nowMs: t0 + 16 * 60_000, fetchImpl: fakeFetch, storage: store });
-  assert.equal(expired.mood, 'snow'); assert.equal(calls, 2, '16 min old cache refetches');
+  assert.equal(expired.mood, 'snow'); assert.equal(calls, 4, '16 min old Mabou cache refetches');
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 16 * 60_000, store, liveMod.LIVE_WEATHER_TTL_MS, 'porthood')?.mood, 'rain', 'Port Hood 6-min cache stays valid when Mabou expires');
 
   // Timeout aborts fetch cleanly and returns null.
   let aborted = false;
@@ -190,7 +343,7 @@ async function runSuite(replacements = {}) {
   });
   let watchdog;
   const timedOut = await Promise.race([
-    liveMod.fetchLiveWeather({ nowMs: t0 + 40 * 60_000, timeoutMs: 25, fetchImpl: slowFetch, storage: memoryStore() }),
+    liveMod.fetchLiveWeather({ areaId: 'judique', nowMs: t0 + 40 * 60_000, timeoutMs: 25, fetchImpl: slowFetch, storage: memoryStore() }),
     new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('timeout did not abort')), 150); }),
   ]).finally(() => clearTimeout(watchdog));
   assert.equal(timedOut, null, 'timeout returns null fallback');
@@ -198,13 +351,18 @@ async function runSuite(replacements = {}) {
 
   // Offline error and blocked storage never throw.
   const blockedStore = () => ({ getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } });
-  assert.equal(await liveMod.fetchLiveWeather({ fetchImpl: async () => { throw Error('offline'); }, storage: blockedStore }), null);
-  assert.equal(await liveMod.fetchLiveWeather({ fetchImpl: async () => ({ ok: false, status: 503 }), storage: blockedStore }), null);
+  assert.equal(await liveMod.fetchLiveWeather({ areaId: 'cansocauseway', fetchImpl: async () => { throw Error('offline'); }, storage: blockedStore }), null);
+  assert.equal(await liveMod.fetchLiveWeather({ areaId: 'cansocauseway', fetchImpl: async () => ({ ok: false, status: 503 }), storage: blockedStore }), null);
 
-  // Settings live summary never contains Just Drive forbidden mail words.
-  for (const r of [null, clearR, overcastR, fogR, drizzleR, downpourR, freezingR, flurriesR, heavySnowR]) {
-    const text = liveMod.formatLiveWeatherSummary(r, '16:35', false);
-    assert.doesNotMatch(text, forbiddenJustDrive, `summary clean for Just Drive: ${text}`);
+  // Settings live summary names each area and never contains Just Drive forbidden mail words.
+  for (const area of bakedAreas) {
+    assert.equal(liveMod.formatLiveWeatherSummary(null, '16:35', true, area.name), `${area.name} now · 16:35 Atlantic · Checking weather…`);
+    assert.equal(liveMod.formatLiveWeatherSummary(null, '16:35', false, area.name), `${area.name} now · 16:35 Atlantic · Clear (offline fallback)`);
+    for (const r of [null, clearR, overcastR, fogR, drizzleR, downpourR, freezingR, flurriesR, heavySnowR]) {
+      const text = liveMod.formatLiveWeatherSummary(r, '16:35', false, area.name);
+      assert.ok(text.startsWith(`${area.name} now · 16:35 Atlantic · `), `summary names ${area.name}: ${text}`);
+      assert.doesNotMatch(text, forbiddenJustDrive, `summary clean for Just Drive: ${text}`);
+    }
   }
 
   // 3. Road conditions, grip monotonicity, phone touch margin, bridge & shaded hill black ice.
@@ -415,7 +573,7 @@ if (process.argv.includes('--mutations')) {
       "const modern = (options?.modern ?? true) && params.get('era') !== '1884';",
       'const modern = true;'],
     ['M4 cache TTL skipped', 'web/src/live-weather.ts', liveSrc,
-      'const cached = readCachedLiveWeather(nowMs, storage, ttlMs);',
+      'const cached = readCachedLiveWeather(nowMs, storage, ttlMs, areaId);',
       'const cached = null;'],
     ['M5 fetch timeout abort removed', 'web/src/live-weather.ts', liveSrc,
       'const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;',
@@ -468,6 +626,27 @@ if (process.argv.includes('--mutations')) {
     ['M21 mismatched shift label kept when camera changes condition', 'web/src/road-conditions.ts', roadSrc,
       'if (activeEvent.patch.baseCondition && forecast.baseCondition !== activeEvent.patch.baseCondition) return undefined;',
       ''],
+    ['M22 per-area cache key collapses to Mabou', 'web/src/live-weather.ts', liveSrc,
+      "return id === 'mabou' ? LIVE_WEATHER_CACHE_KEY : `${LIVE_WEATHER_CACHE_KEY}.${id}`;",
+      'return LIVE_WEATHER_CACHE_KEY;'],
+    ['M23 per-area fetch ignores area point', 'web/src/live-weather.ts', liveSrc,
+      'const requestUrl = options.url ?? openMeteoUrl(point.lat, point.lon);',
+      'const requestUrl = options.url ?? OPEN_METEO_URL;'],
+    ['M24 summary hardcodes Mabou name', 'web/src/live-weather.ts', liveSrc,
+      "const place = areaName.trim() || 'Mabou';",
+      "const place = 'Mabou';"],
+    ['M25 weather menu label hardcodes Mabou', 'web/src/weather.ts', weatherSrc,
+      'return `Live (${place} now)`;',
+      "return 'Live (Mabou now)';"],
+    ['M26 coordinate-only request contaminates Mabou cache', 'web/src/live-weather.ts', liveSrc,
+      'const bypassCache =\n    !validExplicitArea &&\n    hasExplicitCoords &&\n    (point.lat !== MABOU_WEATHER_LAT || point.lon !== MABOU_WEATHER_LON);',
+      'const bypassCache = false;'],
+    ['M27 aborted superseded request still writes cache', 'web/src/live-weather.ts', liveSrc,
+      'if (options.signal?.aborted || !response.ok) return null;\n    const data: unknown = await response.json();\n    if (options.signal?.aborted) return null;',
+      'if (!response.ok) return null;\n    const data: unknown = await response.json();'],
+    ['M28 out-of-order older response overwrites fresher cache', 'web/src/live-weather.ts', liveSrc,
+      'if (!existing || existing.fetchedAt <= reading.fetchedAt || existing.fetchedAt - reading.fetchedAt > ttlMs) {',
+      'if (true) {'],
   ];
 
   for (const [name, file, source, from, to] of mutants) {

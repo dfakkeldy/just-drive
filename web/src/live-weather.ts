@@ -1,5 +1,6 @@
-// Live weather for Mabou from Open-Meteo (free, keyless, CORS-enabled, fixed coordinates only).
+// Live weather per game area from Open-Meteo (free, keyless, CORS-enabled, fixed area coordinates only).
 // Pure TypeScript with no three.js so Node checks can test mapping, caching, timeouts and fallbacks.
+import { utm20ToLatLon } from './area';
 import type { Mood, Rain } from './weather';
 
 export const MABOU_WEATHER_LAT = 46.08;
@@ -8,10 +9,79 @@ export const LIVE_WEATHER_CACHE_KEY = 'mmm.liveWeather.v1';
 export const LIVE_WEATHER_TTL_MS = 15 * 60 * 1000;
 export const LIVE_WEATHER_TIMEOUT_MS = 4000;
 
-export const OPEN_METEO_URL =
-  `https://api.open-meteo.com/v1/forecast?latitude=${MABOU_WEATHER_LAT}&longitude=${MABOU_WEATHER_LON}` +
-  '&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m' +
-  '&timezone=America%2FHalifax';
+export interface WeatherPoint {
+  readonly lat: number;
+  readonly lon: number;
+}
+
+/** Named town weather points per baked area (all inside their EPSG:2961 playable bounds). Mabou keeps 46.08, -61.39. */
+export const AREA_WEATHER_POINTS: Readonly<Record<string, WeatherPoint>> = Object.freeze({
+  mabou: Object.freeze({ lat: MABOU_WEATHER_LAT, lon: MABOU_WEATHER_LON }),
+  judique: Object.freeze({ lat: 45.88, lon: -61.49 }),
+  porthood: Object.freeze({ lat: 46.01, lon: -61.52 }),
+  pointtupper: Object.freeze({ lat: 45.62, lon: -61.36 }),
+  westbay: Object.freeze({ lat: 45.71, lon: -61.17 }),
+  cansocauseway: Object.freeze({ lat: 45.65, lon: -61.41 }),
+});
+
+const finite = (value: unknown, min: number, max: number): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : null;
+
+export function normalizeWeatherAreaId(areaId = 'mabou'): string {
+  const clean = typeof areaId === 'string' ? areaId.trim().toLowerCase() : '';
+  return clean && /^[a-z0-9_-]+$/.test(clean) ? clean : 'mabou';
+}
+
+/** Per-area localStorage cache key. Mabou keeps `mmm.liveWeather.v1`; other areas use `mmm.liveWeather.v1.<area>`. */
+export function liveWeatherCacheKey(areaId = 'mabou'): string {
+  const id = normalizeWeatherAreaId(areaId);
+  return id === 'mabou' ? LIVE_WEATHER_CACHE_KEY : `${LIVE_WEATHER_CACHE_KEY}.${id}`;
+}
+
+/** Resolve the Open-Meteo lat/lon point for an area: named town point, or EPSG:2961 playable-bounds centre, else Mabou. */
+export function areaWeatherPoint(
+  areaId = 'mabou',
+  bounds?: readonly [number, number, number, number] | null,
+): WeatherPoint {
+  const id = normalizeWeatherAreaId(areaId);
+  if (Object.hasOwn(AREA_WEATHER_POINTS, id)) return AREA_WEATHER_POINTS[id];
+  if (
+    Array.isArray(bounds) &&
+    bounds.length === 4 &&
+    bounds.every(n => typeof n === 'number' && Number.isFinite(n)) &&
+    bounds[0] <= bounds[2] &&
+    bounds[1] <= bounds[3]
+  ) {
+    const projected = utm20ToLatLon((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2);
+    const lat = finite(Math.round(projected.lat * 10000) / 10000, -90, 90);
+    const lon = finite(Math.round(projected.lon * 10000) / 10000, -180, 180);
+    if (lat !== null && lon !== null) return { lat, lon };
+  }
+  return AREA_WEATHER_POINTS.mabou;
+}
+
+/** Build the Open-Meteo current-weather URL for a lat/lon point (defaults to Mabou on missing or invalid coordinates). */
+export function openMeteoUrl(lat = MABOU_WEATHER_LAT, lon = MABOU_WEATHER_LON): string {
+  const validLat = finite(lat, -90, 90);
+  const validLon = finite(lon, -180, 180);
+  const useLat = validLat !== null && validLon !== null ? validLat : MABOU_WEATHER_LAT;
+  const useLon = validLat !== null && validLon !== null ? validLon : MABOU_WEATHER_LON;
+  return (
+    `https://api.open-meteo.com/v1/forecast?latitude=${useLat}&longitude=${useLon}` +
+    '&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m' +
+    '&timezone=America%2FHalifax'
+  );
+}
+
+export function areaOpenMeteoUrl(
+  areaId = 'mabou',
+  bounds?: readonly [number, number, number, number] | null,
+): string {
+  const point = areaWeatherPoint(areaId, bounds);
+  return openMeteoUrl(point.lat, point.lon);
+}
+
+export const OPEN_METEO_URL = openMeteoUrl(MABOU_WEATHER_LAT, MABOU_WEATHER_LON);
 
 export type SnowIntensity = 'none' | 'flurries' | 'steady' | 'heavy';
 
@@ -84,9 +154,6 @@ export function snowAmount(intensity: SnowIntensity): number {
   if (intensity === 'heavy') return 1;
   return 0;
 }
-
-const finite = (value: unknown, min: number, max: number): number | null =>
-  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : null;
 
 /** Map an Open-Meteo `current` JSON payload to game weather state. Returns null on malformed input. */
 export function mapOpenMeteo(payload: unknown, fetchedAt = Date.now()): LiveWeatherReading | null {
@@ -219,85 +286,140 @@ function validReading(value: unknown): value is LiveWeatherReading {
     && typeof r.storm === 'boolean';
 }
 
-/** Read a fresh cached Mabou weather reading (within `ttlMs`). Never throws. */
-export function readCachedLiveWeather(
-  nowMs = Date.now(),
-  storage: () => Store = () => localStorage,
-  ttlMs = LIVE_WEATHER_TTL_MS,
+function readStoredLiveWeather(
+  storage: () => Store,
+  areaId: string,
 ): LiveWeatherReading | null {
   try {
-    const raw = storage().getItem(LIVE_WEATHER_CACHE_KEY);
+    const raw = storage().getItem(liveWeatherCacheKey(areaId));
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    if (!validReading(parsed)) return null;
-    const age = nowMs - parsed.fetchedAt;
-    if (age < 0 || age > ttlMs) return null;
-    return parsed;
+    return validReading(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
-export function writeCachedLiveWeather(reading: LiveWeatherReading, storage: () => Store = () => localStorage): void {
+/** Read a fresh cached weather reading for `areaId` (within `ttlMs`). Never throws. */
+export function readCachedLiveWeather(
+  nowMs = Date.now(),
+  storage: () => Store = () => localStorage,
+  ttlMs = LIVE_WEATHER_TTL_MS,
+  areaId = 'mabou',
+): LiveWeatherReading | null {
+  const parsed = readStoredLiveWeather(storage, areaId);
+  if (!parsed) return null;
+  const age = nowMs - parsed.fetchedAt;
+  if (age < 0 || age > ttlMs) return null;
+  return parsed;
+}
+
+export function writeCachedLiveWeather(
+  reading: LiveWeatherReading,
+  storage: () => Store = () => localStorage,
+  areaId = 'mabou',
+): void {
   try {
-    storage().setItem(LIVE_WEATHER_CACHE_KEY, JSON.stringify(reading));
+    storage().setItem(liveWeatherCacheKey(areaId), JSON.stringify(reading));
   } catch { /* private mode or quota full */ }
 }
 
 export interface FetchLiveWeatherOptions {
+  areaId?: string;
+  lat?: number;
+  lon?: number;
+  bounds?: readonly [number, number, number, number] | null;
   nowMs?: number;
   timeoutMs?: number;
   ttlMs?: number;
   forceRefresh?: boolean;
+  signal?: AbortSignal;
   url?: string;
   fetchImpl?: typeof fetch;
   storage?: () => Store;
 }
 
 /**
- * Fetch current Mabou weather with 15-minute caching and a fast timeout.
- * Returns null on offline, timeout, network error or bad payload; never throws.
+ * Fetch current weather for an area (or explicit lat/lon) with 15-minute per-area caching and a fast timeout.
+ * Coordinate-only requests without an explicit valid `areaId` bypass the cache so they never contaminate Mabou's entry.
+ * Returns null on offline, abort, timeout, network error or bad payload; never throws.
  */
 export async function fetchLiveWeather(options: FetchLiveWeatherOptions = {}): Promise<LiveWeatherReading | null> {
+  if (options.signal?.aborted) return null;
+  const rawArea = typeof options.areaId === 'string' ? options.areaId.trim().toLowerCase() : '';
+  const validExplicitArea = rawArea.length > 0 && /^[a-z0-9_-]+$/.test(rawArea);
+  const areaId = validExplicitArea ? rawArea : 'mabou';
   const nowMs = options.nowMs ?? Date.now();
   const ttlMs = options.ttlMs ?? LIVE_WEATHER_TTL_MS;
   const timeoutMs = options.timeoutMs ?? LIVE_WEATHER_TIMEOUT_MS;
   const storage = options.storage ?? (() => localStorage);
 
-  if (!options.forceRefresh) {
-    const cached = readCachedLiveWeather(nowMs, storage, ttlMs);
+  const explicitLat = options.lat !== undefined ? finite(options.lat, -90, 90) : null;
+  const explicitLon = options.lon !== undefined ? finite(options.lon, -180, 180) : null;
+  const hasExplicitCoords = explicitLat !== null && explicitLon !== null;
+  const point = hasExplicitCoords
+    ? { lat: explicitLat, lon: explicitLon }
+    : areaWeatherPoint(areaId, options.bounds);
+  const bypassCache =
+    !validExplicitArea &&
+    hasExplicitCoords &&
+    (point.lat !== MABOU_WEATHER_LAT || point.lon !== MABOU_WEATHER_LON);
+
+  if (!options.forceRefresh && !bypassCache) {
+    const cached = readCachedLiveWeather(nowMs, storage, ttlMs, areaId);
     if (cached) return cached;
   }
 
   const fetchFn = options.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
   if (!fetchFn) return null;
 
+  const requestUrl = options.url ?? openMeteoUrl(point.lat, point.lon);
+
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const onCallerAbort = () => controller?.abort();
+  if (controller && options.signal) {
+    if (options.signal.aborted) return null;
+    options.signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    const response = await fetchFn(options.url ?? OPEN_METEO_URL, {
+    const response = await fetchFn(requestUrl, {
       signal: controller?.signal,
       headers: { Accept: 'application/json' },
     });
-    if (!response.ok) return null;
+    if (options.signal?.aborted || !response.ok) return null;
     const data: unknown = await response.json();
+    if (options.signal?.aborted) return null;
     const reading = mapOpenMeteo(data, nowMs);
     if (!reading) return null;
-    writeCachedLiveWeather(reading, storage);
+    if (!bypassCache) {
+      // Do not let an out-of-order response overwrite a fresher cached reading for the same area.
+      const existing = readStoredLiveWeather(storage, areaId);
+      if (!existing || existing.fetchedAt <= reading.fetchedAt || existing.fetchedAt - reading.fetchedAt > ttlMs) {
+        writeCachedLiveWeather(reading, storage, areaId);
+      }
+    }
     return reading;
   } catch {
     return null;
   } finally {
     if (timer !== null) clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onCallerAbort);
   }
 }
 
 /** Short plain-English weather summary for Settings (contains no mail-specific words). */
-export function formatLiveWeatherSummary(reading: LiveWeatherReading | null, clockText: string, loading = false): string {
+export function formatLiveWeatherSummary(
+  reading: LiveWeatherReading | null,
+  clockText: string,
+  loading = false,
+  areaName = 'Mabou',
+): string {
+  const place = areaName.trim() || 'Mabou';
   if (!reading) {
     return loading
-      ? `Mabou now · ${clockText} Atlantic · Checking weather…`
-      : `Mabou now · ${clockText} Atlantic · Clear (offline fallback)`;
+      ? `${place} now · ${clockText} Atlantic · Checking weather…`
+      : `${place} now · ${clockText} Atlantic · Clear (offline fallback)`;
   }
   const moodLabel = reading.freezingRain
     ? 'Freezing rain'
@@ -312,5 +434,5 @@ export function formatLiveWeatherSummary(reading: LiveWeatherReading | null, clo
             : 'Clear';
   const temp = `${Math.round(reading.temperatureC)} °C`;
   const wind = reading.windKmh >= 3 ? ` · Wind ${Math.round(reading.windKmh)} km/h ${windCompass(reading.windDirDeg)}` : '';
-  return `Mabou now · ${clockText} Atlantic · ${moodLabel} · ${temp}${wind}`;
+  return `${place} now · ${clockText} Atlantic · ${moodLabel} · ${temp}${wind}`;
 }

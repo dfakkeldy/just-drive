@@ -6,7 +6,9 @@ const load = async entry => {
   const result = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node' });
   return import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 };
-const { atlanticNow, atlanticMoment, weatherSettings, weatherMoment, weatherClock, weatherAddress, moodLook, MOODS, CLEAR_HAZE, winterCover, rainAmount } = await load('web/src/weather.ts');
+const { atlanticNow, atlanticMoment, weatherSettings, weatherMoment, weatherClock, weatherAddress, moodLook, MOODS, CLEAR_HAZE, winterCover, rainAmount, liveWeatherOptionLabel } = await load('web/src/weather.ts');
+const { AREAS } = await load('web/src/area.ts');
+const { areaOpenMeteoUrl, areaWeatherPoint, liveWeatherCacheKey, formatLiveWeatherSummary, openMeteoUrl, OPEN_METEO_URL } = await load('web/src/live-weather.ts');
 const { winterRoadGrip, weatherTerrainFragment } = await load('web/src/weather-surfaces.ts');
 const { TERRAIN_FRAG } = await load('web/src/shaders.ts');
 const { isTestVisit } = await load('web/src/visit.ts');
@@ -56,13 +58,30 @@ assert.equal(read('hour=22').chosen, false, 'a tool hour alone is not a player c
   assert.equal(toolLive.live, true);
   assert.equal(toolLive.date, '2026-12-15');
   assert.equal(toolLive.time, '16:35');
-  // 1884 era and Today's run stay untouched (fixed default).
+  // 1884 era and Today's run stay untouched (fixed default), including on other areas.
   assert.equal(read('era=1884', { now: decDusk }).live, false);
   assert.equal(read('era=1884', { now: decDusk }).date, '2026-10-10');
+  assert.equal(read('area=judique&era=1884', { now: decDusk }).live, false);
   assert.equal(read('', { now: decDusk, modern: false }).live, false);
   assert.equal(read('daily=1', { now: decDusk }).live, false);
   assert.equal(read('daily=1', { now: decDusk }).date, '2026-10-10');
+  assert.equal(read('area=porthood&daily=1', { now: decDusk }).live, false);
+  assert.equal(read('area=pointtupper&test=1', { now: decDusk }).live, false);
+  assert.equal(read('area=westbay&weather=rain', { now: decDusk }).live, false);
+  assert.equal(read('area=cansocauseway', { now: decDusk }).live, true);
   assert.equal(atlanticNow(new Date(NaN)), null);
+
+  // Per-area live weather labels, URLs, points and cache keys.
+  assert.equal(liveWeatherOptionLabel(), 'Live (Mabou now)');
+  assert.equal(liveWeatherOptionLabel('  '), 'Live (Mabou now)');
+  assert.equal(openMeteoUrl(46.08, -61.39), OPEN_METEO_URL);
+  for (const area of AREAS.filter(a => a.id !== 'fixture')) {
+    assert.equal(liveWeatherOptionLabel(area.name), `Live (${area.name} now)`);
+    assert.ok(formatLiveWeatherSummary(null, '16:35', false, area.name).startsWith(`${area.name} now · 16:35 Atlantic · Clear (offline fallback)`));
+    const pt = areaWeatherPoint(area.id);
+    assert.match(areaOpenMeteoUrl(area.id), new RegExp(`latitude=${pt.lat}&longitude=${pt.lon}`));
+    assert.equal(liveWeatherCacheKey(area.id), area.id === 'mabou' ? 'mmm.liveWeather.v1' : `mmm.liveWeather.v1.${area.id}`);
+  }
 }
 
 // Address values: every bad value falls back; nothing throws.

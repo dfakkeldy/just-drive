@@ -144,6 +144,7 @@ import { Night, NightShading, nightSkyMaterial } from './night';
 import { HarbourLights } from './harbour-lights';
 import { Terrain, placeBoxes, type Manifest } from './terrain';
 import { createTitle } from './title';
+import { cameraById } from './highway-cameras';
 import { mountHighwayCamerasPanel, type HighwayCamerasPanelHandle } from './highway-cameras-panel';
 import { Endings } from './ending';
 import { YardJob } from './yard-job';
@@ -331,7 +332,8 @@ const christmasChunk = christmasSettings.active && ERA.modern
   ? early(Promise.all([import('./christmas/car'), import('./christmas/display-builder'), import('./christmas/gallery'), import('./christmas/depot-decor')])) : null;
 const weatherActive = ERA.modern && !lightStudy.active && !DAILY;
 const dynamicWeather = weatherActive && weather.live;
-let liveReading: LiveWeatherReading | null = dynamicWeather ? readCachedLiveWeather() : null;
+let activeWeatherAreaId = AREA.id;
+let liveReading: LiveWeatherReading | null = dynamicWeather ? readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, AREA.id) : null;
 const initialMood = liveReading ? liveReading.mood : weather.mood;
 const initialRain = liveReading ? liveReading.rain : weather.rain;
 const winter = weatherActive && winterCover(weather);
@@ -412,7 +414,7 @@ const baseNightStars = nightLook?.stars ?? 0, baseNightWarm = nightLook?.warm ??
 // Drive around: Apply keeps the player's place, as the light study does. A mail shift starts its day again.
 const weatherPanel = !noHud && !lightStudy.active
   ? weatherUI(weather, mailMode ? undefined : () => ({ e: vehicle.x + manifest.village[0], n: manifest.village[1] - vehicle.z, heading: THREE.MathUtils.radToDeg(vehicle.heading) }), weatherActive,
-      dynamicWeather ? formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading) : '')
+      dynamicWeather ? formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading, AREA.name) : '', AREA.name)
   : null;
 // A weather mood changes numbers the light already has. Clear gives null: nothing below runs and the frame is as before.
 const mood = lightStudy.active || (!weatherActive && (initialMood === 'rain' || initialMood === 'snow'))
@@ -2538,6 +2540,11 @@ if (titleCardEl) {
       season: weather.season,
     }),
     onRoadCondition: AREA.id === 'mabou' ? input => {
+      if (activeWeatherAreaId !== 'mabou') return;
+      if (input?.source) {
+        const cam = cameraById(input.source);
+        if (cam && cam.area !== activeWeatherAreaId) return;
+      }
       pendingHighwayCameraInput = input;
       applyHighwayCameraInput?.(input);
       if (typeof CustomEvent === 'function') dispatchEvent(new CustomEvent('mmm:camera-road', { detail: input }));
@@ -3114,6 +3121,11 @@ if (dynamicWeather) {
     refreshDynamicWeather(true);
     roadAnnouncer.reset(activeRoadForecast.baseCondition);
   };
+  let liveAreaName = AREA.name;
+  let liveAreaBounds: readonly [number, number, number, number] | null =
+    Array.isArray(manifest.mid) && manifest.mid.length === 4
+      ? manifest.mid as readonly [number, number, number, number]
+      : null;
   const applyLiveReading = (reading: LiveWeatherReading | null, immediate = false) => {
     if (reading) {
       liveReading = reading;
@@ -3134,20 +3146,34 @@ if (dynamicWeather) {
         : [];
       refreshDynamicWeather(immediate);
     }
-    weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false));
+    weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false, liveAreaName));
     if (stormDay && started && !endings.busy && !interiors.busy && shift instanceof Shift && !shift.ended && shift.done === 0 && shift.complaints.all.length === 0 && waitingToDrive) {
       stormDay.maybeOffer(() => {});
     }
   };
   let liveRefreshInFlight = false;
   let liveRefreshSeq = 0;
+  let liveRefreshController: AbortController | null = null;
+  const cancelLiveRefresh = () => {
+    liveRefreshSeq++;
+    liveRefreshInFlight = false;
+    liveRefreshController?.abort();
+    liveRefreshController = null;
+  };
   const triggerLiveRefresh = (forceRefresh: boolean) => {
     if (liveRefreshInFlight) return;
     liveRefreshInFlight = true;
     const seq = ++liveRefreshSeq;
-    void fetchLiveWeather({ forceRefresh })
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    liveRefreshController = controller;
+    void fetchLiveWeather({ areaId: activeWeatherAreaId, bounds: liveAreaBounds, forceRefresh, signal: controller?.signal })
       .then(reading => { if (seq === liveRefreshSeq) applyLiveReading(reading); })
-      .finally(() => { if (seq === liveRefreshSeq) liveRefreshInFlight = false; });
+      .finally(() => {
+        if (seq === liveRefreshSeq) {
+          liveRefreshInFlight = false;
+          liveRefreshController = null;
+        }
+      });
   };
   const refreshIfStale = () => {
     if (document.hidden || page.stopped) return;
@@ -3158,7 +3184,7 @@ if (dynamicWeather) {
       triggerLiveRefresh(true);
     }
   };
-  // Never block boot: fetch current Mabou conditions in the background and cache for 15 minutes.
+  // Never block boot: fetch current area conditions in the background and cache for 15 minutes.
   if (!liveReading) triggerLiveRefresh(false);
   let weatherRefreshTimer: ReturnType<typeof setInterval> | null = null;
   const startWeatherRefresh = () => {
@@ -3178,23 +3204,63 @@ if (dynamicWeather) {
   });
   document.addEventListener('visibilitychange', refreshIfStale);
 
+  /** Area-crossing hook (#1505 / just-drive#276): navigation crossings automatically boot on the destination AREA.id,
+   * while an in-page area switch calls `setArea` to switch cache key, fetch point, weather menu label and summary. */
+  const setLiveWeatherArea = (
+    nextArea: { readonly id: string; readonly name: string },
+    bounds?: readonly [number, number, number, number] | null,
+  ) => {
+    const sameArea = nextArea.id === activeWeatherAreaId;
+    activeWeatherAreaId = nextArea.id;
+    liveAreaName = nextArea.name;
+    liveAreaBounds = bounds ?? null;
+    weatherPanel?.setAreaName(liveAreaName);
+    if (sameArea) {
+      weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading && liveRefreshInFlight, liveAreaName));
+      return;
+    }
+    cancelLiveRefresh();
+    pendingHighwayCameraInput = undefined;
+    cameraRoadInput = null;
+    const cached = readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, activeWeatherAreaId);
+    if (cached) {
+      applyLiveReading(cached, true);
+    } else {
+      liveReading = null;
+      baseWeatherInput = weatherInputFromFallback(weather.mood, weather.rain, winter, monthNumber);
+      shiftEventOrigin = shiftWeatherElapsed;
+      shiftWeatherPlan = mailMode
+        ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
+        : [];
+      refreshDynamicWeather(true);
+      weatherPanel?.setLiveStatus(formatLiveWeatherSummary(null, weatherClock(weather), true, liveAreaName));
+      triggerLiveRefresh(false);
+    }
+  };
+
   const liveWeatherController = {
     get live() { return weather.live; },
+    get areaId() { return activeWeatherAreaId; },
+    get areaName() { return liveAreaName; },
     get reading() { return liveReading; },
     get forecast() { return activeRoadForecast; },
     get localCondition() { return localRoadState; },
     get banner() { return roadAnnouncer.text; },
     get shiftPlan() { return shiftWeatherPlan; },
     get shiftElapsed() { return shiftWeatherElapsed; },
+    setArea: setLiveWeatherArea,
     setCameraInput(input: CameraRoadInput | null) {
+      if (input?.source) {
+        const cam = cameraById(input.source);
+        if (cam && cam.area !== activeWeatherAreaId) return;
+      }
       cameraRoadInput = input;
       refreshDynamicWeather(true);
       roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeBannerLabel(activeRoadForecast, activeShiftEvent), false);
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
     },
     applyReading(reading: LiveWeatherReading | null) {
-      liveRefreshSeq++;
-      liveRefreshInFlight = false;
+      cancelLiveRefresh();
       applyLiveReading(reading, true);
     },
     setShiftElapsed(seconds: number) {
