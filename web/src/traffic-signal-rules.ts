@@ -57,3 +57,9 @@ export function signalStopDistance(stops: readonly SignalStop[], seconds: number
   }
   return nearest;
 }
+export type SignalHook = { stopDistance(x: number, z: number, forwardX: number, forwardZ: number): number };
+/** Metres to a red or amber stop line ahead, or Infinity when it is green, too far, or too close to stop for at 8 m/s². */
+export function signalGap(signals: SignalHook | null, x: number, z: number, heading: number, speed: number): number {
+  const stop = signals ? signals.stopDistance(x, z, Math.sin(heading), -Math.cos(heading)) : Infinity;
+  return stop >= speed * speed / 16 ? stop : Infinity;
+}

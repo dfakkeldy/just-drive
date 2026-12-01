@@ -124,7 +124,7 @@ for(const area of (process.env.MMM_CEMETERY_FIXTURES_ONLY==='1'?[]:areas)){
   count++;stoneCount+=high.length;roadSamples+=near.reduce((n,r)=>n+Math.ceil(distance(r.a,r.b)/.5)+1,0);
  }
  mailboxCheck(data.cemeteries,read(dir+'/props.json'),area);
- const places=cemeteryPlaces(data.cemeteries,area);for(const p of places){const c=data.cemeteries.find(c=>c.id===p.id);assert.ok(p.name.startsWith(`Cemetery, ${c.road.name}`));const suffix=p.name.slice(`Cemetery, ${c.road.name}`.length);assert.ok(!suffix||/^ \((north|northeast|east|southeast|south|southwest|west|northwest)\)$/.test(suffix));assert.equal(p.kind,'site');assert.equal(p.note,`A cemetery near ${c.road.name}.`);assert.deepEqual(p.sources,[`terrain/cemeteries.json#${c.id}`]);}assert.equal(new Set(places.map(p=>p.name)).size,places.length);
+ const places=cemeteryPlaces(data.cemeteries,area);for(const p of places){const c=data.cemeteries.find(c=>c.id===p.id);assert.ok(p.name.startsWith(`Cemetery, ${c.road.name}`));const suffix=p.name.slice(`Cemetery, ${c.road.name}`.length);assert.ok(!suffix||/^ \((north|northeast|east|southeast|south|southwest|west|northwest)(?: [1-9]\d*)?\)$/.test(suffix));assert.equal(p.kind,'site');assert.equal(p.note,`A cemetery near ${c.road.name}.`);assert.deepEqual(p.sources,[`terrain/cemeteries.json#${c.id}`]);}assert.equal(new Set(places.map(p=>p.name)).size,places.length);
  console.log(`PASS cemeteries ${area}: ${data.cemeteries.length} mapped polygons; road-aware walls, safe stones, no baked mailbox inside`);
 }
 const source=readFileSync('web/src/cemeteries.ts','utf8');stoneSourceCheck(source);const main=readFileSync('web/src/main.ts','utf8');assert.match(main,/const cemeteries = ERA\.modern \? await Cemeteries\.load/);assert.match(main,/\['cemeteries', cemeteries && \{ resolve: body => cemeteries\.resolveSolids\(body\) \}\]/);assert.match(main,/for \(const \[, row\] of \[\.\.\.siteContacts\.filter\(\(\[name\]\) => name !== 'tall'\)/);assert.match(main,/cemeteries\?\.update\(camera.position, vehicle\)/);assert.ok(/\.Grass\(terrain, params.get\('grass'\), cemeteries\?\.excludes\)/.test(main)||(/\.Grass\(terrain, params.get\('grass'\), grassExcludes\)/.test(main)&&/const grassExcludes = stockpiles \? [^\n]*\|\| !!cemeteries\?\.excludes\(east, north\) : cemeteries\?\.excludes;/.test(main)),'the grass leaves the graveyards out (alone, or together with the Point Tupper stockpiles)');assert.match(main,/terrain, cemeteries\?\.excludes(?:, sidewalks && !sidewalks\.audit\.disabled \? sidewalkData\?\.plans\[LOW\?1:0\]\.poleMoves : undefined(?:, splitRoadLines\(roadData\))?)?\)/);
@@ -133,6 +133,23 @@ assert.match(main,/if \(fleet \|\| quarry\) fleetContacts\.resolve\(vehicle\);\n
 const ring=[[0,0],[40,0],[40,40],[0,40],[0,0]];
 const square={id:'fixture',ring,wall:[[[21.91,0],[40,0],[40,40],[0,40],[0,0],[18.09,0]]],interior:[{outer:ring,holes:[]}],stoneArea:[{outer:[[3,3],[37,3],[37,37],[3,37],[3,3]],holes:[]}],groundArea:1600,area:1600,road:null,gate:{point:[20,0],heading:Math.PI},openings:[{point:[20,0],heading:Math.PI,width:3.52,boundaryLength:3.82,laneHalfWidth:2.6,kind:'gate',path:[[18.09,0],[21.91,0]],lane:[[20,-1.3],[20,1.3]],bodyRadius:1}]};
 ringCheck(square,[-1,-1,41,41]);wallCheck(square,[]);stonesCheck(square,stoneLayout(square),220);
+{
+ const mk=(id,roadName,x,y)=>({...square,id,road:{id:1,name:roadName,point:[x,y],distance:0},gate:{point:[x,y],heading:0}});
+ const trio=[mk('c-east','Church Street',11500,500),mk('c-west-b','Church Street',60,10),mk('c-west-a','Church Street',0,0)];
+ const pair=[mk('s-e','Sydney Road',100,0),mk('s-w','Sydney Road',0,0)];
+ const solo=[mk('m-1','Mill Street',50,50)];
+ const got=cemeteryPlaces([...trio,...pair,...solo],'pointtupper');
+ const byId=new Map(got.map(p=>[p.id,p.name]));
+ assert.equal(byId.get('c-east'),'Cemetery, Church Street (east)');
+ assert.equal(byId.get('c-west-a'),'Cemetery, Church Street (west 1)');
+ assert.equal(byId.get('c-west-b'),'Cemetery, Church Street (west 2)');
+ assert.equal(byId.get('s-e'),'Cemetery, Sydney Road (east)');
+ assert.equal(byId.get('s-w'),'Cemetery, Sydney Road (west)');
+ assert.equal(byId.get('m-1'),'Cemetery, Mill Street');
+ assert.equal(new Set(got.map(p=>p.name)).size,got.length);
+ const reversed=new Map(cemeteryPlaces([...trio].reverse(),'pointtupper').map(p=>[p.id,p.name]));
+ for(const c of trio)assert.equal(reversed.get(c.id),byId.get(c.id),'cemetery place names are order-invariant');
+}
 let ground=10,level=5;const terrain={surfaceAt:()=>({ground,level}),meshHeightAt:()=>ground+.25,manifest:{origin:[-100,100],size:65536,levels:{8:['0_0'],6:['0_0']}}};
 const scenery=new Cemeteries([square],[0,0],terrain,false,'mabou');scenery.update({x:20,z:-20});const mesh=scenery.group.children[0].children[0];assert.ok(mesh.isInstancedMesh);assert.ok(mesh.instanceMatrix.array.every(n=>n===0||n===1));level=6;scenery.next=0;scenery.update({x:20,z:-20});assert.ok(Math.abs(mesh.instanceMatrix.array[13]-10.7)<1e-5);ground=15;level=8;scenery.next=0;scenery.update({x:20,z:-20});assert.ok(mesh.instanceMatrix.array.some(n=>n>15));
 const coarse=new Cemeteries([square],[0,0],{...terrain,manifest:{...terrain.manifest,levels:{6:['0_0']}}},true,'mabou');level=6;coarse.update({x:20,z:-20});assert.ok(coarse.group.children[0].children[0].instanceMatrix.array.some(n=>n>15));assert.equal(coarse.group.children[0].children.length,3);

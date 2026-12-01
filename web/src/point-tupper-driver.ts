@@ -9,9 +9,12 @@ import { bendOffset } from './ambient-traffic';
 import { bodyGap, pushOutBodies, type ContactBody } from './parked';
 import { deckCounts } from './bridge-contact';
 import { bearing, branchGain, turnRound, type Spot } from './boss-rules';
+import { signalGap, type SignalHook } from './traffic-signal-rules';
 import type { Road, Roads } from './roads';
 import type { Terrain } from './terrain';
 import type { AreaContacts } from './world-contacts';
+
+export { signalGap };
 
 /** Whether the page builds the AI at all: Point Tupper today, a player visit (or `aiDriverCheck=1`), not `aiDriver=0`.
  * LOW (phones) builds it from the parked display models (see PointTupperDriver.low). */
@@ -29,7 +32,6 @@ export function chooseDriver(playerId: string, random = Math.random, low = false
 type Entry = (typeof GARAGE)[number];
 type TrafficCar = { readonly active: boolean; readonly side: number;
   readonly solid: { readonly x: number; readonly z: number; readonly heading: number } };
-type SignalHook = { stopDistance(x: number, z: number, forwardX: number, forwardZ: number): number };
 /** Metres to the nearest traffic car ahead in the AI's way, bumper to bumper (a traffic car is 4.5 m by 1.8 m), within
  * 40 m. Going the same way (within 60°): in the AI's line, measured round the bend. Coming the other way: only one that
  * has pulled out to pass (its line less than 0.85 m right of the centre line) and stands in the AI's line. Crossing
@@ -63,11 +65,6 @@ export function bodyInWay(v: ContactBody, b: ContactBody): number {
     ? Math.abs(bendOffset(dx, dz, v.heading, b.heading + (along < 0 ? Math.PI : 0))) < v.spec.halfWidth + b.spec.halfWidth + .6
     : ahead < 20 && Math.abs(dx * Math.cos(v.heading) + dz * Math.sin(v.heading)) < v.spec.halfWidth + b.spec.halfLength + .6;
   return inLine ? gap : Infinity;
-}
-/** Metres to a red or amber stop line ahead, or Infinity when it is green, too far, or too close to stop for at 8 m/s². */
-export function signalGap(signals: SignalHook | null, x: number, z: number, heading: number, speed: number): number {
-  const stop = signals ? signals.stopDistance(x, z, Math.sin(heading), -Math.cos(heading)) : Infinity;
-  return stop >= speed * speed / 16 ? stop : Infinity;
 }
 export type DriverRig = { rig: { root: THREE.Object3D }, vehicle: Vehicle };
 /**
