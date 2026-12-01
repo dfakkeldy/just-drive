@@ -15,12 +15,13 @@ const IMG_DIR = resolve(SHOWCASE_DIR, 'img');
 const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b1620'/%3E%3Cpath d='M32 10l5.5 14.5L52 30l-14.5 5.5L32 50l-5.5-14.5L12 30l14.5-5.5z' fill='%23ffd27f'/%3E%3C/svg%3E";
 const SAFE_IMAGE_RE = /^img\/[a-z0-9-]+\.(?:jpg|jpeg|png|webp)$/i;
 
-/** Build a brand-aware URL for an area: Just Drive puts the area in the path (/porthood?...), Mail puts it in ?area=... */
+/** Build a brand-aware URL for an area, matching web/src/site.ts: Just Drive puts the area in the path (/porthood?...), Mail puts it in ?area=... */
 export function showcaseAreaUrl(area, query, hostname = '', search = '') {
   const safeArea = /^(mabou|porthood|judique|pointtupper|westbay|cansocauseway)$/.test(area) ? area : 'mabou';
+  const host = hostname.toLowerCase();
   const params = new URLSearchParams(search);
-  const siteJust = params.get('site') === 'just';
-  const isJust = /(^|\.)justdrive\./i.test(hostname) || siteJust;
+  const siteJust = host === 'localhost' && params.get('site') === 'just';
+  const isJust = host.split('.')[0] === 'justdrive' || siteJust;
   const suffix = siteJust ? `${query}&site=just` : query;
   return isJust ? `/${safeArea}?${suffix}` : `/?area=${encodeURIComponent(safeArea)}&${suffix}`;
 }
@@ -201,9 +202,10 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
     return node;
   };
 
+  const host = location.hostname.toLowerCase();
   const urlParams = new URLSearchParams(location.search);
-  const siteJust = urlParams.get('site') === 'just';
-  const isJustHost = /(^|\\.)justdrive\\./i.test(location.hostname) || siteJust;
+  const siteJust = host === 'localhost' && urlParams.get('site') === 'just';
+  const isJustHost = host.split('.')[0] === 'justdrive' || siteJust;
   const areaUrl = (area, query) => {
     const a = SAFE_AREA.test(area) ? area : 'mabou';
     const q = siteJust ? query + '&site=just' : query;

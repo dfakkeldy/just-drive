@@ -217,10 +217,22 @@ try {
   assert.equal(scState.matrixRows, 9, '9x3 matrix shows all 9 models');
   receipts.push({ id: 'showcase-page', ...scState });
 
-  // 5b. Slashless /showcase?site=just redirects to /showcase/?site=just and emits Just Drive path links
-  await page.send('Page.navigate', { url: `${origin}/showcase?site=just` });
+  // 5b. On 127.0.0.1, ?site=just stays Mail brand (matching web/src/site.ts); on localhost, /showcase?site=just
+  // redirects to /showcase/?site=just, emits Just Drive path links, and following the Port Hood link opens Port Hood.
+  await page.send('Page.navigate', { url: `${origin}/showcase/?site=just` });
   for (let i = 0; i < 40; i++) {
-    const ready = await page.read(`document.readyState === 'complete' && location.pathname === '/showcase/' && document.querySelectorAll('#stage .card').length === 27`).catch(() => false);
+    const ready = await page.read(`document.readyState === 'complete' && location.pathname === '/showcase/' && location.search === '?site=just' && document.querySelectorAll('#stage .card').length === 27`).catch(() => false);
+    if (ready) break;
+    await sleep(150);
+  }
+  const loopbackPhTour = await page.read(`document.querySelector('[data-tour-area="porthood"]')?.getAttribute('href') ?? ''`);
+  assert.match(loopbackPhTour, /^\/\?area=porthood&.*tour=showcase/, `127.0.0.1 ?site=just stays Mail brand (${loopbackPhTour})`);
+
+  const localPort = new URL(origin).port;
+  const localhostOrigin = `http://localhost:${localPort}`;
+  await page.send('Page.navigate', { url: `${localhostOrigin}/showcase?site=just` });
+  for (let i = 0; i < 40; i++) {
+    const ready = await page.read(`document.readyState === 'complete' && location.hostname === 'localhost' && location.pathname === '/showcase/' && document.querySelectorAll('#stage .card').length === 27`).catch(() => false);
     if (ready) break;
     await sleep(150);
   }
@@ -234,7 +246,31 @@ try {
   assert.match(justLinks.phTour, /^\/porthood\?.*tour=showcase.*site=just/, `Just Drive Port Hood tour uses path (${justLinks.phTour})`);
   assert.match(justLinks.judTour, /^\/judique\?.*tour=showcase.*site=just/, `Just Drive Judique tour uses path (${justLinks.judTour})`);
   assert.match(justLinks.cardDrive, /^\/porthood\?.*xmas=gallery.*house=\d+.*site=just/, `Just Drive card link uses path (${justLinks.cardDrive})`);
-  receipts.push({ id: 'showcase-just-links', ...justLinks });
+  // Follow the Port Hood card gallery link on localhost ?site=just and confirm Just Drive loads Port Hood and frames that house.
+  // Just Drive keeps its brand title rather than setting document.title='settled', so wait on dataset.mmmReady.
+  const targetHouse = Number(new URLSearchParams(justLinks.cardDrive.split('?')[1]).get('house'));
+  await page.send('Page.navigate', { url: `${localhostOrigin}${justLinks.cardDrive}&radio=0&q=low` });
+  for (let i = 0; i < 160; i++) {
+    const ready = await page.read(`location.hostname === 'localhost' && location.pathname === '/porthood' && document.documentElement.dataset.mmmReady === 'true' && !!window.mmm && mmm.terrain?.pending === 0`).catch(() => false);
+    if (ready) break;
+    await sleep(250);
+  }
+  await sleep(600);
+  const followed = await page.read(`(()=>({
+    ready: document.documentElement.dataset.mmmReady === 'true',
+    pathname: location.pathname,
+    title: document.title,
+    active: mmm.christmas?.settings?.active ?? false,
+    gallery: mmm.christmas?.gallery?.buildingId ?? null,
+    showcaseCount: mmm.christmas?.displays?.showcaseCount ?? 0,
+  }))()`);
+  assert.equal(followed.ready, true, 'followed Just Drive link reached mmmReady');
+  assert.equal(followed.pathname, '/porthood', 'followed Just Drive link stays on /porthood');
+  assert.match(followed.title, /Just Drive/i, `followed Just Drive link runs Just Drive (${followed.title})`);
+  assert.equal(followed.active, true, 'followed Just Drive link activates Christmas');
+  assert.equal(followed.gallery, targetHouse, `followed Just Drive link frames Port Hood house ${targetHouse}`);
+  assert.equal(followed.showcaseCount, 10, 'Port Hood showcase houses registered');
+  receipts.push({ id: 'showcase-just-links', loopbackPhTour, ...justLinks, followed });
 
   writeFileSync(join(out, 'receipts.json'), JSON.stringify(receipts, null, 2));
   console.log(`PASS christmas-browser: ${receipts.length} scenes verified, all within phone and desktop budgets.`);

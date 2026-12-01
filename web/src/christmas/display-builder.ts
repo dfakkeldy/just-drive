@@ -87,6 +87,21 @@ export interface YardSeatRecord {
   fallbackCenter?: { readonly x: number; readonly z: number };
   /** Optional light pool emitted only after the prop/building finds its real ground. */
   latePool?: { x: number; yOffset: number; z: number; hex: string; intensity: number };
+  /** Optional two-endpoint arch seating data so sloped arches re-seat each endpoint independently. */
+  archSeat?: {
+    fromX: number;
+    fromZ: number;
+    toX: number;
+    toZ: number;
+    fromBaseY: number;
+    toBaseY: number;
+    /** Normalized [0..1] arch parameter per emitted solid vertex (one entry per 3 floats). */
+    solidT: number[];
+    /** Normalized [0..1] arch parameter per emitted glow vertex (one entry per 3 floats). */
+    glowT: number[];
+    /** Normalized [0..1] arch parameter per emitted bulb (one entry per 3 floats). */
+    bulbT: number[];
+  };
 }
 
 export interface HouseCaps {
@@ -208,6 +223,7 @@ export class DisplayAccumulator {
       useMeshHeight?: boolean;
       fallbackCenter?: { readonly x: number; readonly z: number };
       latePool?: YardSeatRecord['latePool'];
+      archSeat?: YardSeatRecord['archSeat'];
     },
   ): void {
     const solidStart = this.solidPos.length;
@@ -227,6 +243,7 @@ export class DisplayAccumulator {
         useMeshHeight: opts?.useMeshHeight,
         fallbackCenter: opts?.fallbackCenter,
         latePool: opts?.latePool,
+        archSeat: opts?.archSeat,
       });
     }
   }
@@ -924,6 +941,7 @@ export function compileHouseDisplay(
       pivotY: number,
       phase: number,
       amp: number,
+      paramTOut?: number[],
     ) => {
       if (worldPts.length < 2) return;
       const rings: Vec3[][] = [];
@@ -948,13 +966,19 @@ export function compileHouseDisplay(
         }
         rings.push(ring);
       }
+      const maxRing = Math.max(1, rings.length - 1);
       for (let i = 0; i < rings.length - 1; i++) {
         const r0 = rings[i], r1 = rings[i + 1];
+        const t0 = i / maxRing, t1 = (i + 1) / maxRing;
         for (let s = 0; s < segs; s++) {
           const sn = (s + 1) % segs;
           const sh = 0.85 + 0.15 * Math.cos((s / segs) * Math.PI * 2);
+          const before = glow ? acc.glowPos.length : acc.solidPos.length;
           emitShowcaseTri(r0[s], r0[sn], r1[sn], col, glow, anim, pivotY, phase, amp, sh);
+          if (paramTOut && (glow ? acc.glowPos.length : acc.solidPos.length) > before) paramTOut.push(t0, t0, t1);
+          const before2 = glow ? acc.glowPos.length : acc.solidPos.length;
           emitShowcaseTri(r0[s], r1[sn], r1[s], col, glow, anim, pivotY, phase, amp, sh);
+          if (paramTOut && (glow ? acc.glowPos.length : acc.solidPos.length) > before2) paramTOut.push(t0, t1, t1);
         }
       }
     };
@@ -988,6 +1012,7 @@ export function compileHouseDisplay(
         const gTo = groundForLocal(la.to[0], la.to[1]);
         const midU = (la.from[0] + la.to[0]) * 0.5, midV = (la.from[1] + la.to[1]) * 0.5;
         const gMid = groundForLocal(midU, midV);
+        const solidT: number[] = [], glowT: number[] = [], bulbT: number[] = [];
         const emit = () => {
           const steps = phoneSimplified ? 10 : 18;
           const pts: Vec3[] = [];
@@ -1003,7 +1028,8 @@ export function compileHouseDisplay(
             acc.markProp();
             const fCol = hexToLinear(la.frameColor ?? '#ffffff');
             const fSegs = phoneSimplified ? 4 : 6;
-            emitTubePts(pts, la.frameRadius ?? 0.04, fSegs, fCol, la.glowFrame !== false, 'none', gMid.g, seed + ai, 0);
+            const glowFrame = la.glowFrame !== false;
+            emitTubePts(pts, la.frameRadius ?? 0.04, fSegs, fCol, glowFrame, 'none', gMid.g, seed + ai, 0, glowFrame ? glowT : solidT);
           }
           // Emit bulbs evenly along the full arch arc
           const cols = resolvePalette(la.palette).map(hexToLinear);
@@ -1028,9 +1054,15 @@ export function compileHouseDisplay(
             const py = pts[k].y + (pts[k + 1].y - pts[k].y) * f;
             const pz = pts[k].z + (pts[k + 1].z - pts[k].z) * f;
             if (!acc.addBulb(px, py, pz, cols[i % cols.length], sz, pat, spd, seed + 40 + ai * 1.3 + f, i)) break;
+            bulbT.push((k + f) / steps);
           }
         };
-        acc.recordYardProp(gMid.x, gMid.z, gMid.g, emit);
+        acc.recordYardProp(gMid.x, gMid.z, gMid.g, emit, {
+          archSeat: {
+            fromX: gFrom.x, fromZ: gFrom.z, toX: gTo.x, toZ: gTo.z,
+            fromBaseY: gFrom.g, toBaseY: gTo.g, solidT, glowT, bulbT,
+          },
+        });
       });
     }
 
@@ -1446,6 +1478,8 @@ interface ShowcaseEntry {
   readonly anchors: BuildingAnchors;
   spec: HouseDisplaySpec | null;
   fetchState: 'idle' | 'loading' | 'loaded' | 'missing';
+  retryAfterMs: number;
+  retryCount: number;
 }
 
 /** Batched scene object holding all Christmas house + depot displays for an area, with distance-loaded showcase houses. */
@@ -1525,7 +1559,7 @@ export class ChristmasDisplays {
         if (!scSpec || !displayMatchesBuilding(scSpec, b)) continue;
         const style = options.styles[String(id)];
         const anchors = buildingAnchors(b, style, options.village, options.exag, options.seaLevel);
-        showcaseEntries.push({ slug: `${options.area}-${id}`, buildingId: id, building: b, anchors, spec: scSpec, fetchState: 'loaded' });
+        showcaseEntries.push({ slug: `${options.area}-${id}`, buildingId: id, building: b, anchors, spec: scSpec, fetchState: 'loaded', retryAfterMs: 0, retryCount: 0 });
         showcaseIdSet.add(id);
         resolvedSpecs.set(id, scSpec);
       }
@@ -1539,7 +1573,7 @@ export class ChristmasDisplays {
         if (Math.hypot(site.x - reg.at[0], site.y - reg.at[1]) > 4) continue;
         const style = options.styles[String(id)];
         const anchors = buildingAnchors(b, style, options.village, options.exag, options.seaLevel);
-        showcaseEntries.push({ slug: reg.slug, buildingId: id, building: b, anchors, spec: null, fetchState: 'idle' });
+        showcaseEntries.push({ slug: reg.slug, buildingId: id, building: b, anchors, spec: null, fetchState: 'idle', retryAfterMs: 0, retryCount: 0 });
         showcaseIdSet.add(id);
       }
     }
@@ -1700,6 +1734,7 @@ export class ChristmasDisplays {
     scored.sort((a, b) => (a.forced !== b.forced ? (a.forced ? -1 : 1) : a.dist - b.dist));
     const maxLoaded = this.low ? 1 : 2;
     const minCoLoadSep = STREET_BUDGET.windowMetres * 2 + 1; // Guarantee at most one loaded showcase house per 250 m street window
+    const nowMs = Date.now();
     const selected: ShowcaseEntry[] = [];
     let fetchSlots = maxLoaded;
     for (const { entry } of scored) {
@@ -1710,7 +1745,7 @@ export class ChristmasDisplays {
       if (sharesWindow) continue;
       if (entry.spec) {
         selected.push(entry);
-      } else if (entry.fetchState === 'idle' && fetchSlots > 0 && typeof fetch === 'function') {
+      } else if (entry.fetchState === 'idle' && entry.retryAfterMs <= nowMs && fetchSlots > 0 && typeof fetch === 'function') {
         fetchSlots--;
         this.fetchShowcaseEntry(entry);
       }
@@ -1723,6 +1758,11 @@ export class ChristmasDisplays {
     this.pendingShowcase++;
     const fileName = `${entry.slug}.json`;
     type FetchOutcome = { kind: 'missing' } | { kind: 'retry' } | { kind: 'json'; raw: unknown };
+    const scheduleRetry = () => {
+      entry.retryCount++;
+      entry.retryAfterMs = Date.now() + Math.min(60_000, 5_000 * 2 ** (entry.retryCount - 1));
+      entry.fetchState = 'idle';
+    };
     fetch(`${this.showcaseBaseUrl}${fileName}`)
       .then((res): FetchOutcome | Promise<FetchOutcome> => {
         if (res.status === 404) return { kind: 'missing' };
@@ -1732,7 +1772,7 @@ export class ChristmasDisplays {
       .then(outcome => {
         if (this.disposed) return;
         if (outcome.kind === 'retry') {
-          entry.fetchState = 'idle';
+          scheduleRetry();
           return;
         }
         if (outcome.kind === 'missing') {
@@ -1743,13 +1783,15 @@ export class ChristmasDisplays {
         if (spec && displayMatchesBuilding(spec, entry.building)) {
           entry.spec = spec;
           entry.fetchState = 'loaded';
+          entry.retryAfterMs = 0;
+          entry.retryCount = 0;
           (this.specs as Map<number, HouseDisplaySpec>).set(entry.buildingId, spec);
         } else {
           entry.fetchState = 'missing';
         }
       })
       .catch(() => {
-        if (!this.disposed) entry.fetchState = 'idle';
+        if (!this.disposed) scheduleRetry();
       })
       .finally(() => {
         this.pendingShowcase = Math.max(0, this.pendingShowcase - 1);
@@ -1989,6 +2031,53 @@ export class ChristmasDisplays {
         const s = this.yardSeats[i];
         if (s.seated) continue;
         if (Math.hypot(s.x - view.x, s.z - view.z) > 450) continue;
+        if (s.archSeat) {
+          const a = s.archSeat;
+          const minL = s.minLevel ?? 6;
+          if (terrain.levelAt(a.fromX, a.fromZ) < minL || terrain.levelAt(a.toX, a.toZ) < minL) continue;
+          const gFrom = terrain.heightAt(a.fromX, a.fromZ);
+          const gTo = terrain.heightAt(a.toX, a.toZ);
+          if (gFrom === null || !Number.isFinite(gFrom) || gTo === null || !Number.isFinite(gTo)) continue;
+          const dFrom = gFrom - a.fromBaseY, dTo = gTo - a.toBaseY;
+          s.seated = true;
+          a.fromBaseY = gFrom;
+          a.toBaseY = gTo;
+          if (Math.abs(dFrom) < 0.01 && Math.abs(dTo) < 0.01) continue;
+          const isBase = i < this.baseSeatCount;
+          if (solidArr && s.solidEnd > s.solidStart) {
+            for (let k = s.solidStart + 1, vi = 0; k < s.solidEnd; k += 3, vi++) {
+              const dy = dFrom + (dTo - dFrom) * (a.solidT[vi] ?? 0.5);
+              solidArr[k] += dy;
+              if (isBase) base.solidPos[k] += dy;
+            }
+            solidDirty = true;
+          }
+          if (glowArr && s.glowEnd > s.glowStart) {
+            for (let k = s.glowStart + 1, vi = 0; k < s.glowEnd; k += 3, vi++) {
+              const dy = dFrom + (dTo - dFrom) * (a.glowT[vi] ?? 0.5);
+              glowArr[k] += dy;
+              if (isBase) base.glowPos[k] += dy;
+            }
+            if (animArr) {
+              const a0 = (s.glowStart / 3) * 4, a1 = (s.glowEnd / 3) * 4;
+              for (let k = a0 + 1, vi = 0; k < a1; k += 4, vi++) {
+                const dy = dFrom + (dTo - dFrom) * (a.glowT[vi] ?? 0.5);
+                animArr[k] += dy;
+                if (isBase) base.glowAnim[k] += dy;
+              }
+            }
+            glowDirty = true;
+          }
+          if (bulbArr && s.bulbEnd > s.bulbStart) {
+            for (let k = s.bulbStart + 1, vi = 0; k < s.bulbEnd; k += 3, vi++) {
+              const dy = dFrom + (dTo - dFrom) * (a.bulbT[vi] ?? 0.5);
+              bulbArr[k] += dy;
+              if (isBase) base.bulbPos[k] += dy;
+            }
+            bulbDirty = true;
+          }
+          continue;
+        }
         if (s.probes) {
           if (s.probes.some(([px, pz]) => terrain.levelAt(px, pz) < (terrain.hasFinest?.(px, pz) ? 8 : 7))) continue;
         } else if (terrain.levelAt(s.x, s.z) < (s.minLevel ?? 6)) {

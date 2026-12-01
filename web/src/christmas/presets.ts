@@ -127,6 +127,10 @@ export function parseShowcaseSpec(mod: unknown, fileName: string, expectedArea: 
     console.warn(`christmas showcase ${fileName} skipped: tier must be "showcase"`);
     return null;
   }
+  if (!Array.isArray(raw.at) || raw.at.length !== 2) {
+    console.warn(`christmas showcase ${fileName} skipped: missing required "at" anchor`);
+    return null;
+  }
   const spec = resolveDisplaySpec(raw);
   return spec.area === expectedArea ? spec : null;
 }
