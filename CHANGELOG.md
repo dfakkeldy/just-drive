@@ -4,6 +4,7 @@ Changes on main, by Atlantic day. Rebuild with `python3 tools/changelog.py`.
 
 ## 2026-11-30
 
+- Add dash-cam colour-card calibration tool and still-extraction wiring (#277)
 - Canso Causeway Highway 19 remaining property looks \(\+5\) (#275)
 - Add Charles MacLean Road and Port Hastings side-road looks in Canso Causeway \(32 overrides\) (#274)
 - Extend Judique property looks across Highway 19, Keltic Drive and Chisholm-MacLean Road \(12 overrides\) (#271)
