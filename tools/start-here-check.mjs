@@ -300,6 +300,12 @@ function boundedRoads(m, realOnly=false) {
     assert.ok(hit&&hit.x>=-48&&hit.x<=48&&hit.z>=-48&&hit.z<=48,'clip crossings, including both ends outside');
   }
   assert.equal(m.snapToRoad({e:village[0],n:village[1]},village,[road([[51,-100],[51,100]])],[],bounds),null,'wholly outside public road rejected');
+  // Extension and join strip supply starts when boundsExtension is provided.
+  const extBounds=[-10,-250,60,-150];
+  const joinHit=m.snapToRoad({e:village[0]+20,n:village[1]+100},village,[road([[20,-240],[20,0]])],[],bounds,extBounds);
+  assert.ok(joinHit&&Math.abs(joinHit.x-20)<1e-6&&Math.abs(joinHit.z+100)<1e-6,'snapToRoad uses joinBounds between base and extension');
+  const extHit=m.snapToRoad({e:village[0]+20,n:village[1]+200},village,[road([[20,-240],[20,0]])],[],bounds,extBounds);
+  assert.ok(extHit&&Math.abs(extHit.x-20)<1e-6&&Math.abs(extHit.z+200)<1e-6,'snapToRoad uses boundsExtension');
   }
   const paths=['terrain','areas/judique','areas/porthood','areas/pointtupper','areas/westbay','areas/cansocauseway'];
   for(const path of paths) {

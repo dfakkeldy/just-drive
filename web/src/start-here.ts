@@ -141,8 +141,17 @@ export function roadStarts(point: MapPoint, village: readonly [number, number], 
   }
   return starts;
 }
-export function snapToRoad(point: MapPoint, village: readonly [number, number], roads: readonly PublicRoad[], buildings: readonly (readonly number[])[] = [], bounds?: readonly number[] | null): RoadStart | null {
-  return roadStarts(point, village, roads, buildings, bounds, 1)[0] ?? null;
+export function snapToRoad(point: MapPoint, village: readonly [number, number], roads: readonly PublicRoad[], buildings: readonly (readonly number[])[] = [], bounds?: readonly number[] | null, boundsExtension?: Bounds | null): RoadStart | null {
+  const candidates = roadStarts(point, village, roads, buildings, bounds, 1);
+  if (boundsExtension) {
+    candidates.push(...roadStarts(point, village, roads, buildings, boundsExtension, 1));
+    if (bounds && bounds.length === 4) {
+      candidates.push(...roadStarts(point, village, roads, buildings,
+        joinBounds(bounds as Bounds, boundsExtension), 1));
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+  }
+  return candidates[0] ?? null;
 }
 
 const USUAL = ' Starting at the usual place.';
