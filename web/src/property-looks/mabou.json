@@ -7928,7 +7928,6 @@
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
       "roofShape": "hip",
-      "entrance": "small steps",
       "chimney": true,
       "front": {
         "end": false,
