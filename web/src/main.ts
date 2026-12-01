@@ -130,6 +130,8 @@ import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
 import { early } from './boot-tasks';
 import { Edge } from './edge';
+import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer } from './area-crossings';
+import { railwayRoad } from './railway-road';
 import { directionFromAngles, sunAngles } from './sun';
 import { readLightStudy, studyScale, studyLightingElevation, lightStudyUI, readDrivePosition } from './light-study';
 import { readChristmasSettings, GALLERY_DEFAULT_DATE, GALLERY_DEFAULT_TIME } from './christmas/season';
@@ -229,7 +231,9 @@ if (DAILY) {
   for (const key of ['playerDate', 'playerTime', 'driveAt', 'house']) params.delete(key);
 }
 // ?xmas=gallery defaults to a winter night so house review pictures show the lights lit unless a clock was asked for.
+let galleryDefaultClock = false;
 if (!DAILY && ERA.modern && params.get('xmas')?.toLowerCase() === 'gallery' && !tourConfig && !params.has('playerDate') && !params.has('playerTime') && !params.has('date') && !params.has('time') && !params.has('hour')) {
+  galleryDefaultClock = true;
   params.set('playerDate', GALLERY_DEFAULT_DATE);
   params.set('playerTime', GALLERY_DEFAULT_TIME);
 }
@@ -951,6 +955,7 @@ if (junction) {
 }
 const edge = manifest.mid ? new Edge(roads, terrain, [manifest.mid[0] - VE + EDGE, VN - manifest.mid[3] + EDGE, manifest.mid[2] - VE - EDGE, VN - manifest.mid[1] - EDGE], SITE.brand === 'just' ? false : AREA.route, vehicleSpec.envelope.nose, !ERA.modern, vehicle.boundsExtension) : null;
 if (edge) { vehicle.bounds = edge.bounds; scene.add(edge.group); }
+const crossingArrival = ERA.modern && !mailMode && !tourConfig && !droneVehicle ? readCrossingHandoff(AREA.id, params) : null;
 const yardDog = yardDogSite ? new YardDog(yardDogSite, terrain) : null;
 if (yardDog) scene.add(yardDog.group);
 // Night lamps: the town street lamps the props already draw, and invented yard lamps far from every house and box.
@@ -1389,6 +1394,7 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
 } else if (!ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.get('trailer') ?? '')) {
   console.warn('Trailers are not available in 1884; driving without a trailer.');
 }
+if (edge && ERA.modern && !tourConfig) edge.attachCrossings(crossingsForArea(AREA.id), manifest.village, mailMode, mailMode || !!fleet);
 // The animals keep clear of a hitched trailer as well as the truck.
 if (roadAnimals && towing) roadAnimals.towed = towing;
 if (touchDevice && !bare && !horse && !droneVehicle && ride.drivingHelp) drivingHelpSetting(document.getElementById('settings'), document.getElementById('startOver'), strong => { vehicle.strongHelp = strong; if (fleet) for (const m of fleet.members) m.vehicle.strongHelp = strong; });
@@ -1574,6 +1580,7 @@ const startPlacement = fleet ? {
   restart(x: number, z: number, heading: number) { const guard = vehicle.placementGuard; fleet!.startVisit(x, z, heading, pose => guard?.(pose) !== false); },
 } : vehicle;
 // The daily run supplies the start unless the address bar supplies: ?at=east,north,heading
+let crossingPosePlaced = false;
 {
   const at = params.get('at')?.split(',').map(Number);
   const driveAt = !mailMode && !params.has('at') ? readDrivePosition(params, manifest.village, vehicle.bounds, vehicle.boundsExtension) : undefined;
@@ -1592,7 +1599,9 @@ const startPlacement = fleet ? {
     placeVisit(ax, az, Math.atan2(bx - ax, -(bz - az)) + flip);
   } else {
     const pose = at && at.length >= 2 ? at : driveAt;
-    if (!pose || !placeUrlPose(urlPlacement, manifest.village, pose)) {
+    const placedUrlPose = !!(pose && placeUrlPose(urlPlacement, manifest.village, pose));
+    if (placedUrlPose && !at && driveAt) crossingPosePlaced = true;
+    if (!placedUrlPose) {
       if (journey) journey.place(placeVisit);
       else {
         // ?start=mabou-harbour-road is a player's link: the title card stays, and only this first place changes.
@@ -1619,6 +1628,7 @@ if (!DAILY && christmasSettings.gallery && !tourConfig && christmasModules && fi
     hookPlaced = true; jumpPlacement++;
   }
 }
+const activeCrossingArrival = crossingPosePlaced && !christmasGalleryPose ? crossingArrival : null;
 // Self-driving tour mode (?tour=lights): lazy-loaded so ordinary play downloads zero tour code.
 const tourMod = tourConfig ? await tourChunk!.take().catch(partFailed) : null;
 const parsedTour = tourMod ? tourMod.readTour(params) : null;
@@ -1713,6 +1723,37 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
 }
 const mountainHint = ERA.modern && AREA.church && !noHud && !droneVehicle ? new MountainHint(roads, manifest.village, switchToSideBySide) : null;
 if (import.meta.env.DEV) expose({ mountainHint }, false);
+const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCrossings({
+  areaId: AREA.id, site: SITE, village: manifest.village, arrival: activeCrossingArrival,
+  runtimeState: () => ({
+    vehicleId: garageEntry.id,
+    trailerAttached: !!towing?.attached,
+    trailerPolicy: fleet ? 'drop' : mailMode ? 'empty' : 'keep',
+    view,
+    effectiveWeather: DAILY ? DAILY.mood : undefined,
+    effectivePlayerDate: galleryDefaultClock ? GALLERY_DEFAULT_DATE : undefined,
+    effectivePlayerTime: galleryDefaultClock ? GALLERY_DEFAULT_TIME : undefined,
+    multiplayer: multiplayer ? (multiplayer.consented ? multiplayer.choice : { on: false, room: multiplayer.choice.room }) : undefined,
+  }),
+  radioDial: () => radio?.tunedDial ?? null,
+  bounds: () => vehicle.bounds,
+  boundsExtension: () => vehicle.boundsExtension,
+  onRoadCorridor: (x, z, c) => {
+    const hit = roads.nearest(x, z, c.halfWidth + 2.5, r => r.kind <= 3 && !railwayRoad(r) && (!c.road || !r.name || r.name.toLowerCase() === c.road.toLowerCase()));
+    return !!hit && hit.dist <= hit.road.halfWidth + 1.2;
+  },
+}) : null;
+const onCrossingStep = (prevX: number, prevZ: number, x: number, z: number, vx: number, vz: number, heading: number, speed: number) => {
+  areaCrossings?.recordStep(prevX, prevZ, x, z, vx, vz, heading, speed);
+};
+let boundCrossingVehicle: Vehicle | null = null;
+const bindCrossingStep = () => {
+  if (boundCrossingVehicle && boundCrossingVehicle !== vehicle) boundCrossingVehicle.beforeClamp = null;
+  boundCrossingVehicle = areaCrossings ? vehicle : null;
+  if (boundCrossingVehicle) boundCrossingVehicle.beforeClamp = onCrossingStep;
+};
+bindCrossingStep();
+if (import.meta.env.DEV) expose({ areaCrossings }, false);
 animals?.registerEvidence(shift.evidence);
 document.getElementById('cameraButton')!.addEventListener('click', () => { if (live()) photoRequested = true; });
 for (const id of ['cameraButton', 'endShift', 'shiftReport', 'settings']) {
@@ -2085,7 +2126,7 @@ function fly(dt: number) {
 // The chase camera trails the car's direction of travel and never dips under the ground.
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camAim = new THREE.Vector3(), camTarget = new THREE.Vector3();
 let camHeading = 0, camReady = false;
-drivenChanged = () => { ride.resetInput(); animals?.resetVehicleHistory(); mail.reset(); camReady = false; waitingToDrive = false; keys.clear(); pointers.clear(); mailPointers.clear(); pad?.release(); touch.steer = touch.throttle = 0; };
+drivenChanged = () => { ride.resetInput(); animals?.resetVehicleHistory(); mail.reset(); bindCrossingStep(); camReady = false; waitingToDrive = false; keys.clear(); pointers.clear(); mailPointers.clear(); pad?.release(); touch.steer = touch.throttle = 0; };
 if (fleet) fleet.releaseInput = drivenChanged;
 if (fleet) fleet.capturePresentation = () => {
   const restoreRideCamera = ride.checkpointCamera();
@@ -2505,8 +2546,9 @@ let fps = 60, quiet = 0, drove = 0, beaconT = 0;
 let shiftReady = false;
 let beaconMat = car.beacon?.material as THREE.MeshStandardMaterial | undefined;
 // The title card holds the game still until the player starts. Test links (any placement or demo parameter)
-// skip it; ?title=1 shows it in a test.
-let started = noHud || (!plainVisit && !params.has('room') && params.get('title') !== '1');
+// skip it; ?title=1 shows it in a test. Live area crossings also resume driving without reopening the card.
+let started = noHud || !!activeCrossingArrival || (!plainVisit && !params.has('room') && params.get('title') !== '1');
+if (activeCrossingArrival) waitingToDrive = false;
 let hasStarted = started;
 let firstShiftStart = true;
 // Today's run shows its card, vehicle and weather on the title card.
@@ -2523,6 +2565,10 @@ const title = started ? null : createTitle(touchDevice, () => {
     if (!stormDay?.maybeOffer() && depotAutoLoad) void openDepotLoading();
   }
 }, gameMode, SITE.brand === 'just' || !AREA.mailTitle ? AREA.name : undefined, ride.choice, SITE.brand === 'just', SITE.brand !== 'just', ERA, !!terrain.paved, titleDaily);   // runs each time the card closes
+const restoredCrossingMp = activeCrossingArrival && multiplayer
+  ? resolveCrossingMultiplayer(activeCrossingArrival.multiplayer, multiplayer.storedChoice)
+  : null;
+if (restoredCrossingMp && multiplayer) multiplayer.restoreChoice(restoredCrossingMp);
 if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
@@ -2630,6 +2676,7 @@ if (!bare && params.get('radio') !== '0') {
     // page, the mail game's "Just drive" mode, its other areas and 1884) hears every station everywhere (the owner, 20 Nov 2026).
     if (gameMode === 'explore') radio?.useReception(null);
     if (params.get('reception') === '0') radio?.useReception(null);   // every station everywhere, as on the Just Listen page
+    if (activeCrossingArrival?.radioDial && radio && radio.tunedDial !== activeCrossingArrival.radioDial) radio.tuneTemporarily(activeCrossingArrival.radioDial);
     radio?.setPlace(vehicle.x + manifest.village[0], manifest.village[1] - vehicle.z);
     if (import.meta.env.DEV) expose({ radio });   // for tools/radio-check.mjs
     if (started) radio?.start();
@@ -3474,6 +3521,14 @@ function frame(now: number) {
   if (endings.busy) { drawEnding(0); requestAnimationFrame(frame); return; }
   airportDrag?.draw(vehicle, gamepad.device);
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
+  areaCrossings?.update(
+    dt,
+    vehicle,
+    driving && !scenePaused() && !shift.ended && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !demo && ride.kind !== 'drone',
+    mailMode ? 'mail' : fleet ? 'fleet' : hasActiveRoomEvent(multiplayer?.current?.net) ? 'room-event' : 'auto',
+    terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
+    !fleet && !towing?.attached,
+  );
   const impactSpeed = Math.hypot(vehicle.vx, vehicle.vz);
   if (import.meta.env.DEV) frameClock = performance.now();
   const impact = shift.ended || ride.kind === 'drone' ? 1 : mail.update(dt, vehicle,

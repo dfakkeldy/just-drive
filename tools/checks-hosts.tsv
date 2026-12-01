@@ -402,3 +402,7 @@ tour-budget	unproven	no	Hardware WebGL on Mabou land: desktop HIGH and phone LOW
 tour-browser	unproven	no	Hardware WebGL on Mabou land: 3-minute night tour asserting distance, continuous progress, calm speed, camera changes, hidden HUD, clear radio, bounded memory, live-clock default and zero errors
 christmas-radio-browser	unproven	no	Christmas radio browser proof (off-season Oct 10, ?christmas=1, Dec 20 date, ?christmas=0, 105.3 playback); needs data/baked and data/audio/out
 dashcam-colour	portable	no	Synthetic-fixture Python check (numpy + Pillow only, no private footage, no ffmpeg, no land data); runs in clean-clone CI
+area-crossings-rules	portable	yes	Pure Node rules, URL/handoff and Edge/sign geometry check; no land data needed
+area-crossings-rules-mutations	portable	yes	Twenty-three in-memory mutants for seamless area crossings; no land data needed
+area-crossings-land	portable	yes	Node check over all six baked areas verifying all 52 crossing arrival poses and committed data table
+area-crossings-browser	unproven	no	Hardware WebGL browser proof: live Highway 19 Judique -> Port Hood drive, Mail mode route-end safety, and 3 guide signs on desktop HIGH + phone LOW

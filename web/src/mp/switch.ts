@@ -210,6 +210,8 @@ export function multiplayerSwitch(host: Host) {
     /** Read the live controls when leaving. Arrival prefers fresh saved settings,
      * falling back to this tab's handoff only when storage is unavailable. */
     get choice(): MultiplayerChoice { return { on, room: code || null }; },
+    /** True once the player explicitly authorized multiplayer on this page (start button, settings toggle, or prior yes). */
+    get consented(): boolean { return consent; },
     /** Re-read preferences at arrival: an Off saved during navigation beats an invitation. */
     get storedChoice(): MultiplayerChoice | null {
       try {

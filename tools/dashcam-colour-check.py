@@ -499,6 +499,25 @@ sel_idx = dc.select_sample_frame_indices(pts_10fps, fps=2.0, windows=[(0.35, 1.1
 check('select_sample_frame_indices picks exact frame indices inside stop window',
       sel_idx == [(4, 0.4), (9, 0.9)], str(sel_idx))
 
+# Verify ffmpeg passthrough flag selection works across FFmpeg 4.x (-vsync 0) and 5.1+/9.x (-fps_mode passthrough)
+with tempfile.TemporaryDirectory() as tmp:
+    tdir = Path(tmp)
+    ff_new = tdir / 'ffmpeg_new'
+    ff_old = tdir / 'ffmpeg_old'
+    ff_new.write_text(
+        '#!/bin/sh\nprintf "  -fps_mode[:<stream_spec>]  set framerate mode for matching video streams\\n"\n',
+        encoding='utf-8',
+    )
+    ff_old.write_text(
+        '#!/bin/sh\nprintf "  -vsync              video sync method\\n"\n',
+        encoding='utf-8',
+    )
+    os.chmod(ff_new, 0o755)
+    os.chmod(ff_old, 0o755)
+    check('ffmpeg passthrough selector picks -fps_mode passthrough for FFmpeg 5.1+/9.x and -vsync 0 for 4.x',
+          dc._ffmpeg_passthrough_args(str(ff_new)) == ['-fps_mode', 'passthrough']
+          and dc._ffmpeg_passthrough_args(str(ff_old)) == ['-vsync', '0'])
+
 # If ffmpeg and ffprobe are present, verify video scan on a real 10 fps MP4 with one short card flash at frame 4
 if shutil.which('ffmpeg') and shutil.which('ffprobe'):
     with tempfile.TemporaryDirectory() as tmp:
@@ -523,8 +542,10 @@ if shutil.which('ffmpeg') and shutil.which('ffprobe'):
         rc_v = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_v), str(mp4)])
         vdoc = json.loads((scan_v / 'observations.json').read_text(encoding='utf-8'))
         check('video regression: brief 1-frame card flash at frame 4 decodes same frame at full res',
-              rc_v == 0 and vdoc['detected_frames'] == 1 and vdoc['observations'][0]['card_id'] == 'spydercheckr-24',
-              str(vdoc.get('detected_frames')))
+              rc_v == 0 and vdoc['detected_frames'] == 1
+              and vdoc['observations'][0]['card_id'] == 'spydercheckr-24'
+              and vdoc['observations'][0]['frame_index'] == 4,
+              str((vdoc.get('detected_frames'), vdoc.get('observations') and vdoc['observations'][0].get('frame_index'))))
 
         # Finding #3: multi-stream MP4 (card on v:0, higher-res blue blank on v:1) & 90 deg display rotation
         blue_blank = np.full((720, 960, 3), (20, 40, 220), dtype=np.uint8)
@@ -545,16 +566,191 @@ if shutil.which('ffmpeg') and shutil.which('ffprobe'):
               str(mdoc.get('detected_frames')))
 
         mp4_rot = tdir / 'rot90.mp4'
-        subprocess.run(
-            ['ffmpeg', '-v', 'error', '-y', '-i', str(mp4), '-c', 'copy', '-metadata:s:v:0', 'rotate=90', str(mp4_rot)],
-            check=True,
+        if '-display_rotation' in dc._ffmpeg_supported_options():
+            rot_cmd = ['ffmpeg', '-v', 'error', '-y', '-display_rotation:v:0', '90', '-i', str(mp4), '-c', 'copy', str(mp4_rot)]
+        else:
+            rot_cmd = ['ffmpeg', '-v', 'error', '-y', '-i', str(mp4), '-c', 'copy', '-metadata:s:v:0', 'rotate=90', str(mp4_rot)]
+        subprocess.run(rot_cmd, check=True)
+        pr_rot = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', str(mp4_rot)],
+            capture_output=True, text=True, check=True,
         )
+        rot_streams = (json.loads(pr_rot.stdout or '{}')).get('streams') or []
+        rot_side = rot_streams[0].get('side_data_list') or [] if rot_streams else []
+        has_rot90 = any(abs(int(round(float(sd.get('rotation', 0))))) == 90 for sd in rot_side if 'rotation' in sd)
         scan_r = tdir / 'scan_r'
         rc_r = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_r), str(mp4_rot)])
         rdoc = json.loads((scan_r / 'observations.json').read_text(encoding='utf-8'))
         check('video regression: 90-deg display-rotated MP4 decodes coded dimensions consistently',
-              rc_r == 0 and rdoc['detected_frames'] == 1 and rdoc['full_res_decode_failures'] == 0,
-              str(rdoc.get('detected_frames')))
+              has_rot90 and rc_r == 0 and rdoc['detected_frames'] == 1 and rdoc['full_res_decode_failures'] == 0,
+              str((has_rot90, rdoc.get('detected_frames'))))
+
+        # Failing ffmpeg subprocess during sampling must raise RuntimeError, not silently return 0 frames
+        bad_bin = tdir / 'bad_bin'
+        bad_bin.mkdir()
+        bad_ff = bad_bin / 'ffmpeg'
+        bad_ff.write_text('#!/bin/sh\necho "Unrecognized option" >&2\nexit 8\n', encoding='utf-8')
+        os.chmod(bad_ff, 0o755)
+        old_path = os.environ.get('PATH', '')
+        os.environ['PATH'] = f'{bad_bin}:{old_path}'
+        sampling_failed_loudly = False
+        try:
+            list(dc._sample_clip_exact_frames(mp4, fps=2.5))
+        except RuntimeError as exc:
+            sampling_failed_loudly = 'Unrecognized option' in str(exc)
+        finally:
+            os.environ['PATH'] = old_path
+        check('video regression: non-zero ffmpeg exit during sampling raises RuntimeError', sampling_failed_loudly)
+
+        # Truncated/short stdout from ffmpeg (exit 0) must raise RuntimeError rather than silently dropping frames
+        short_bin = tdir / 'short_bin'
+        short_bin.mkdir()
+        short_ff = short_bin / 'ffmpeg'
+        short_ff.write_text(
+            '#!/bin/sh\nif [ "$1" = "-hide_banner" ]; then printf "  -fps_mode\\n"; exit 0; fi\nprintf "short"\n',
+            encoding='utf-8',
+        )
+        os.chmod(short_ff, 0o755)
+        os.environ['PATH'] = f'{short_bin}:{old_path}'
+        short_failed_loudly = False
+        try:
+            list(dc._sample_clip_exact_frames(mp4, fps=2.5))
+        except RuntimeError as exc:
+            short_failed_loudly = 'byte mismatch' in str(exc)
+        finally:
+            os.environ['PATH'] = old_path
+        check('video regression: unexpected byte count from ffmpeg raises RuntimeError', short_failed_loudly)
+
+        # Stream-copy trimmed MP4 (-ss 0.35 -c copy): edit list drops pre-roll packets; decoded-frame timestamps align
+        mp4_trim = tdir / 'trim.mp4'
+        subprocess.run(
+            ['ffmpeg', '-v', 'error', '-y', '-ss', '0.35', '-i', str(mp4), '-c', 'copy', str(mp4_trim)],
+            check=True,
+        )
+        scan_t = tdir / 'scan_t'
+        rc_t = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_t), str(mp4_trim)])
+        tdoc = json.loads((scan_t / 'observations.json').read_text(encoding='utf-8')) if (scan_t / 'observations.json').exists() else {}
+        check('video regression: stream-copy trimmed MP4 uses decoded-frame timestamps and finds card',
+              rc_t == 0 and tdoc.get('detected_frames') == 1
+              and tdoc['observations'][0]['card_id'] == 'spydercheckr-24'
+              and tdoc['observations'][0]['frame_index'] == 0
+              and tdoc['observations'][0]['clip_pts_s'] == 0.0
+              and tdoc.get('full_res_decode_failures') == 0,
+              str((rc_t, tdoc.get('detected_frames'), tdoc.get('observations'))))
+
+        # Corrupt MP4 probe error must fail scan (exit 1), while valid audio-only MP4 (no video stream) exits 0
+        mp4_bad = tdir / 'corrupt.mp4'
+        mp4_bad.write_bytes(b'not a valid mp4 container')
+        scan_bad = tdir / 'scan_bad'
+        rc_bad = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_bad), str(mp4_bad)])
+        mp4_audio = tdir / 'audio_only.mp4'
+        subprocess.run(
+            ['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-t', '0.5', '-c:a', 'aac', str(mp4_audio)],
+            check=True,
+        )
+        scan_aud = tdir / 'scan_aud'
+        rc_aud = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_aud), str(mp4_audio)])
+        aud_doc = json.loads((scan_aud / 'observations.json').read_text(encoding='utf-8')) if (scan_aud / 'observations.json').exists() else {}
+        check('video regression: corrupt MP4 fails probe (exit 1) while audio-only MP4 exits 0 with 0 detections',
+              rc_bad == 1 and not (scan_bad / 'observations.json').exists()
+              and rc_aud == 0 and aud_doc.get('detected_frames') == 0,
+              str((rc_bad, rc_aud, aud_doc.get('detected_frames'))))
+
+        # Intact MP4 headers with zeroed mdat payload: ffprobe exits 0 with NAL errors on stderr -> must fail scan (exit 1)
+        mp4_zmdat = tdir / 'zero_mdat.mp4'
+        zdata = bytearray(mp4.read_bytes())
+        pos = 0
+        zeroed_mdat = False
+        while pos + 8 <= len(zdata):
+            box_size = int.from_bytes(zdata[pos:pos + 4], 'big')
+            box_type = zdata[pos + 4:pos + 8]
+            hdr = 8
+            if box_size == 1 and pos + 16 <= len(zdata):
+                box_size = int.from_bytes(zdata[pos + 8:pos + 16], 'big')
+                hdr = 16
+            elif box_size == 0:
+                box_size = len(zdata) - pos
+            if box_size < hdr:
+                break
+            if box_type == b'mdat':
+                zdata[pos + hdr:pos + box_size] = b'\x00' * (box_size - hdr)
+                zeroed_mdat = True
+                break
+            pos += box_size
+        mp4_zmdat.write_bytes(zdata)
+        scan_zmdat = tdir / 'scan_zmdat'
+        rc_zmdat = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_zmdat), str(mp4_zmdat)])
+        check('video regression: corrupt video payload (zeroed mdat) surfaces ffprobe error and exits 1',
+              zeroed_mdat and rc_zmdat == 1 and not (scan_zmdat / 'observations.json').exists(),
+              str((zeroed_mdat, rc_zmdat)))
+
+        # Late-packet corruption: metadata probe stays clean, frame probe exits 0 with stderr diagnostic, scan exits 1
+        pkt_info = json.loads(subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pos,size', '-of', 'json', str(mp4)],
+            capture_output=True, text=True, check=True,
+        ).stdout)['packets']
+        last_pkt = pkt_info[-1]
+        late_bytes = bytearray(mp4.read_bytes())
+        lp0, lsz = int(last_pkt['pos']), int(last_pkt['size'])
+        late_bytes[lp0:lp0 + lsz] = b'\x00' * lsz
+        mp4_late = tdir / 'late_corrupt.mp4'
+        mp4_late.write_bytes(late_bytes)
+        pr_late_meta = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+             '-show_entries', 'stream=width,height,start_time:format=start_time', '-of', 'json', str(mp4_late)],
+            capture_output=True, text=True,
+        )
+        pr_late_frames = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+             '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'csv=p=0', str(mp4_late)],
+            capture_output=True, text=True,
+        )
+        scan_late = tdir / 'scan_late'
+        import contextlib, io
+        err_buf = io.StringIO()
+        with contextlib.redirect_stderr(err_buf):
+            rc_late = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_late), str(mp4_late)])
+        late_err_text = err_buf.getvalue()
+        fr_diag_first = (pr_late_frames.stderr or '').strip().splitlines()[0] if (pr_late_frames.stderr or '').strip() else ''
+        fr_diag_msg = fr_diag_first.split('] ', 1)[-1] if '] ' in fr_diag_first else fr_diag_first
+        check('video regression: late-packet corruption keeps metadata probe clean and surfaces frame-probe error',
+              pr_late_meta.returncode == 0 and not (pr_late_meta.stderr or '').strip()
+              and pr_late_frames.returncode == 0 and bool(fr_diag_msg)
+              and rc_late == 1 and not (scan_late / 'observations.json').exists()
+              and 'ffprobe frame probe failed' in late_err_text and fr_diag_msg in late_err_text,
+              str((pr_late_meta.returncode, pr_late_meta.stderr.strip(), pr_late_frames.returncode, fr_diag_msg, rc_late, late_err_text[:200])))
+
+        # Non-monotonic timestamps in a stop window (frame 3 blank at 0.5s, frame 4 card at 0.4s):
+        # full-res extraction must use decoded index rather than -ss (which would return frame 3)
+        nm_dir = tdir / 'nm_frames'
+        nm_dir.mkdir()
+        blank_card_size = np.full_like(card_frame, 120)
+        for fi in range(6):
+            Image.fromarray(card_frame if fi == 4 else blank_card_size).save(nm_dir / f'f{fi:02d}.png')
+        mov_nm = tdir / 'nonmono.mov'
+        sync_args = dc._ffmpeg_passthrough_args()
+        subprocess.run(
+            ['ffmpeg', '-v', 'error', '-y', '-framerate', '10', '-i', str(nm_dir / 'f%02d.png'),
+             '-vf', "setpts='if(eq(N,3),0.50/TB,if(eq(N,4),0.40/TB,N*0.1/TB))'",
+             *sync_args, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '14',
+             '-video_track_timescale', '1000', str(mov_nm)],
+            check=True,
+        )
+        sampled_nm = list(dc._sample_clip_exact_frames(mov_nm, fps=2.5, windows=[(0.35, 0.45)]))
+        nm_ok = False
+        if len(sampled_nm) == 1:
+            nm_idx, nm_t, nm_low, nm_w, nm_h, nm_pts, nm_off = sampled_nm[0]
+            nm_full = dc._decode_exact_frame(mov_nm, nm_pts, nm_idx, nm_off, nm_w, nm_h)
+            nm_det_low = dc.detect_card(nm_low)
+            nm_det_full = dc.detect_card(nm_full) if nm_full is not None else None
+            nm_ok = (
+                nm_idx == 4 and near(nm_t, 0.4, 1e-3)
+                and not dc._timestamps_strictly_monotonic(nm_pts)
+                and nm_det_low is not None and nm_det_low['card_id'] == 'spydercheckr-24'
+                and nm_det_full is not None and nm_det_full['card_id'] == 'spydercheckr-24'
+            )
+        check('video regression: non-monotonic MOV in stop window decodes exact frame 4 via decoded index',
+              nm_ok, str([(s[0], s[1], s[5]) for s in sampled_nm]))
 
 
 # ---------- 6. Finding #4 & #7: Per-observation validation & invalid parameter rejection ----------

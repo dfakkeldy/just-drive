@@ -2848,18 +2848,102 @@ def _stopped_windows_for_clip(gps_fixes: list, max_speed_kmh: float = 5.0) -> li
     return [(w[0], w[1]) for w in windows]
 
 
+_FFMPEG_OPTION_CACHE: dict[tuple[str, int, int], frozenset[str]] = {}
+
+
+def _ffmpeg_supported_options(ffmpeg_bin: str | None = None) -> frozenset[str]:
+    """Probe the resolved ffmpeg binary for top-level CLI options (e.g. -fps_mode, -vsync, -display_rotation)."""
+    exe = ffmpeg_bin or shutil.which('ffmpeg') or 'ffmpeg'
+    try:
+        resolved = str(Path(exe).resolve())
+        st = os.stat(resolved)
+        cache_key = (resolved, st.st_mtime_ns, st.st_size)
+    except OSError:
+        cache_key = (exe, 0, 0)
+    cached = _FFMPEG_OPTION_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    opts: set[str] = set()
+    ok = False
+    for flag in ('long', 'full'):
+        try:
+            probe = subprocess.run(
+                [exe, '-hide_banner', '-h', flag],
+                capture_output=True, text=True, timeout=15,
+            )
+        except (OSError, subprocess.SubprocessError):
+            break
+        help_text = (probe.stdout or '') + '\n' + (probe.stderr or '')
+        if probe.returncode == 0 and help_text.strip():
+            ok = True
+            for line in help_text.splitlines():
+                tok = line.lstrip()
+                if tok.startswith('-'):
+                    name = tok.split()[0].split('[', 1)[0].split(':', 1)[0]
+                    if len(name) > 1 and name[1].isalpha():
+                        opts.add(name)
+            if '-fps_mode' in opts or '-vsync' in opts:
+                break
+    found = frozenset(opts)
+    if ok:
+        _FFMPEG_OPTION_CACHE[cache_key] = found
+    return found
+
+
+def _ffmpeg_passthrough_args(ffmpeg_bin: str | None = None) -> list[str]:
+    """Return passthrough frame-sync flags: -fps_mode passthrough on FFmpeg 5.1+, -vsync 0 on 4.x."""
+    opts = _ffmpeg_supported_options(ffmpeg_bin)
+    if '-fps_mode' in opts:
+        return ['-fps_mode', 'passthrough']
+    return ['-vsync', '0']
+
+
+def _timestamps_strictly_monotonic(pts: list[float], min_step_s: float = 1e-4) -> bool:
+    """True when decoded timestamps are strictly increasing with enough spacing for -ss midpoint seeks."""
+    return bool(pts) and all((b - a) >= min_step_s for a, b in zip(pts, pts[1:]))
+
+
 def _decode_exact_frame(clip_path: Path, pts: list[float], idx: int, offset: float, width: int, height: int) -> np.ndarray | None:
-    """Decode exact source frame idx from stream 0:v:0 at full coded resolution (noautorotate matches ffprobe)."""
-    seek = offset + (pts[idx] if idx == 0 else (pts[idx - 1] + pts[idx]) / 2.0)
-    r = subprocess.run(
-        ['nice', '-n', '15', 'ffmpeg', '-v', 'error', '-noautorotate', '-ss', f'{max(0.0, seek):.6f}',
-         '-i', str(clip_path), '-map', '0:v:0', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
-        capture_output=True,
-    )
+    """Decode exact source frame idx from stream 0:v:0 at full coded resolution (noautorotate matches ffprobe).
+
+    Uses fast -ss timestamp seek only when decoded timestamps are strictly increasing and non-negative;
+    otherwise selects by decoded frame index (`select=eq(n,idx)`) so non-monotonic or tied timestamps
+    never decode a neighbouring frame.
+    """
+    if not (0 <= idx < len(pts)):
+        return None
+    ffmpeg_bin = shutil.which('ffmpeg') or 'ffmpeg'
     need = width * height * 3
+    seek = offset + (max(0.0, pts[0] - 1e-3) if idx == 0 else (pts[idx - 1] + pts[idx]) / 2.0)
+    can_seek = (
+        _timestamps_strictly_monotonic(pts)
+        and (offset + pts[0]) >= -1e-6
+        and seek >= -1e-6
+    )
+    if can_seek:
+        cmd = [
+            'nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-ss', f'{max(0.0, seek):.6f}',
+            '-i', str(clip_path), '-map', '0:v:0', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-',
+        ]
+    else:
+        sync_args = _ffmpeg_passthrough_args(ffmpeg_bin)
+        cmd = [
+            'nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-i', str(clip_path),
+            '-map', '0:v:0', '-vf', f"select='eq(n\\,{idx})'", *sync_args, '-frames:v', '1',
+            '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-',
+        ]
+    r = subprocess.run(cmd, capture_output=True)
     if r.returncode != 0 or len(r.stdout) != need:
         return None
     return np.frombuffer(r.stdout, dtype=np.uint8).reshape(height, width, 3).copy()
+
+
+def _parse_optional_float(value: object, default: float) -> float:
+    try:
+        v = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    return v if math.isfinite(v) else default
 
 
 def _sample_clip_exact_frames(
@@ -2868,29 +2952,71 @@ def _sample_clip_exact_frames(
     windows: list[tuple[float, float]] | None = None,
     max_w: int = 640,
 ):
-    """Yield (frame_idx, frame_pts_s, lowres_rgb, full_w, full_h, pts_list, offset) from stream 0:v:0."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import dashcam_frames as df
+    """Yield (frame_idx, frame_pts_s, lowres_rgb, full_w, full_h, pts_list, offset) from stream 0:v:0.
+
+    Uses decoded-frame timestamps from ffprobe so frame indices match ffmpeg's `select=eq(n,idx)` filter
+    even on edit-list / stream-copy trimmed MP4s where raw packet counts exceed decoded frame counts.
+    """
+    ffprobe_bin = shutil.which('ffprobe') or 'ffprobe'
+    ffmpeg_bin = shutil.which('ffmpeg') or 'ffmpeg'
 
     pr = subprocess.run(
-        ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
-         '-show_entries', 'stream=width,height', '-of', 'json', str(clip_path)],
+        [ffprobe_bin, '-v', 'error', '-select_streams', 'v:0',
+         '-show_entries', 'stream=width,height,start_time:format=start_time',
+         '-of', 'json', str(clip_path)],
         capture_output=True, text=True,
     )
-    if pr.returncode != 0:
-        return
-    streams = (json.loads(pr.stdout or '{}')).get('streams') or []
+    pr_err = (pr.stderr or '').strip()
+    if pr.returncode != 0 or pr_err:
+        raise RuntimeError(
+            f'ffprobe failed for {clip_path.name} (exit {pr.returncode}): {pr_err or "unknown error"}'
+        )
+    try:
+        info = json.loads(pr.stdout or '{}')
+    except ValueError as exc:
+        raise RuntimeError(f'ffprobe returned invalid JSON for {clip_path.name}') from exc
+    streams = info.get('streams') or []
     if not streams:
-        return
-    src_w = int(streams[0].get('width') or 0)
-    src_h = int(streams[0].get('height') or 0)
+        return  # valid container with no video stream
+    stream = streams[0]
+    src_w = int(stream.get('width') or 0)
+    src_h = int(stream.get('height') or 0)
     if src_w <= 0 or src_h <= 0:
+        raise RuntimeError(f'ffprobe reported invalid video dimensions ({src_w}x{src_h}) for {clip_path.name}')
+
+    fr_pr = subprocess.run(
+        [ffprobe_bin, '-v', 'error', '-select_streams', 'v:0',
+         '-show_entries', 'frame=best_effort_timestamp_time',
+         '-of', 'csv=p=0', str(clip_path)],
+        capture_output=True, text=True,
+    )
+    fr_err = (fr_pr.stderr or '').strip()
+    if fr_pr.returncode != 0 or fr_err:
+        raise RuntimeError(
+            f'ffprobe frame probe failed for {clip_path.name} (exit {fr_pr.returncode}): {fr_err or "unknown error"}'
+        )
+    raw_pts: list[float] = []
+    for line in (fr_pr.stdout or '').splitlines():
+        tok = line.strip().strip(',')
+        if not tok:
+            continue
+        try:
+            val = float(tok)
+        except ValueError as exc:
+            raise RuntimeError(
+                f'ffprobe reported non-numeric frame timestamp {tok!r} for {clip_path.name}'
+            ) from exc
+        if not math.isfinite(val):
+            raise RuntimeError(f'ffprobe reported non-finite frame timestamp for {clip_path.name}')
+        raw_pts.append(val)
+    if not raw_pts:
         return
 
-    fr_info = df.read_frames(clip_path)
-    if fr_info is None:
-        return
-    pts, _, offset = fr_info
+    start = _parse_optional_float(stream.get('start_time'), raw_pts[0])
+    fmt_start = _parse_optional_float((info.get('format') or {}).get('start_time'), start)
+    offset = start - fmt_start
+    pts = [round(t - start, 6) for t in raw_pts]
+
     selected = select_sample_frame_indices(pts, fps=fps, windows=windows)
     if not selected:
         return
@@ -2899,19 +3025,30 @@ def _sample_clip_exact_frames(
     out_w = max(2, int(round(src_w * scale)) // 2 * 2)
     out_h = max(2, int(round(src_h * scale)) // 2 * 2)
     frame_bytes = out_w * out_h * 3
+    sync_args = _ffmpeg_passthrough_args(ffmpeg_bin)
 
     for b0 in range(0, len(selected), 120):
         batch = selected[b0:b0 + 120]
         expr = '+'.join(f'eq(n\\,{idx})' for idx, _ in batch)
         cmd = [
-            'nice', '-n', '15', 'ffmpeg', '-v', 'error', '-noautorotate', '-i', str(clip_path),
-            '-map', '0:v:0', '-vf', f"select='{expr}',scale={out_w}:{out_h}", '-vsync', '0',
+            'nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-i', str(clip_path),
+            '-map', '0:v:0', '-vf', f"select='{expr}',scale={out_w}:{out_h}", *sync_args,
             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-',
         ]
-        raw = subprocess.run(cmd, capture_output=True).stdout
-        count = min(len(batch), len(raw) // frame_bytes)
-        for k in range(count):
-            idx, t_s = batch[k]
+        res = subprocess.run(cmd, capture_output=True)
+        if res.returncode != 0:
+            err = (res.stderr or b'').decode('utf-8', errors='replace').strip()
+            raise RuntimeError(
+                f'ffmpeg frame sampling failed for {clip_path.name} (exit {res.returncode}): {err or "unknown error"}'
+            )
+        raw = res.stdout
+        expected_bytes = len(batch) * frame_bytes
+        if len(raw) != expected_bytes:
+            raise RuntimeError(
+                f'ffmpeg frame sampling byte mismatch for {clip_path.name}: '
+                f'got {len(raw)} bytes, expected {expected_bytes} ({len(batch)} frames)'
+            )
+        for k, (idx, t_s) in enumerate(batch):
             chunk = raw[k * frame_bytes:(k + 1) * frame_bytes]
             frame = np.frombuffer(chunk, dtype=np.uint8).reshape(out_h, out_w, 3).copy()
             yield idx, t_s, frame, src_w, src_h, pts, offset
@@ -3239,6 +3376,9 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         ap.error(str(exc))
         return 2
+    except RuntimeError as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':
