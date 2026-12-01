@@ -2350,6 +2350,66 @@
       "wall": "#7c7872",
       "roof": "#4c5056",
       "trim": "#e8e9e4"
+    },
+    "850": {
+      "group": "highway-19-north",
+      "road": "Highway 19",
+      "at": [
+        618877.5,
+        5069484.0
+      ],
+      "wall": "#4d666b",
+      "roof": "#4a433f",
+      "trim": "#e2e4de"
+    },
+    "1202": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620145.8,
+        5064198.7
+      ],
+      "wall": "#8e5749",
+      "roof": "#54585e",
+      "trim": "#ecece6",
+      "door": "#e6e8e4"
+    },
+    "1127": {
+      "group": "highway-19-troy-north",
+      "road": "Highway 19",
+      "at": [
+        621581.4,
+        5060750.5
+      ],
+      "wall": "#b8bec2",
+      "roof": "#5a5f66",
+      "trim": "#f0f0ea"
+    },
+    "1116": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        621859.5,
+        5059783.9
+      ],
+      "wall": "#e6e8e4",
+      "roof": "#3e4248",
+      "trim": "#f2f2ec",
+      "door": "#e8eae6",
+      "roofMaterial": "shingle"
+    },
+    "1086": {
+      "group": "highway-19-troy-south",
+      "road": "Highway 19",
+      "at": [
+        623080.9,
+        5058107.0
+      ],
+      "wall": "#884945",
+      "roof": "#484c52",
+      "trim": "#ecece6",
+      "door": "#e6e6e0",
+      "roofMaterial": "shingle"
     }
   }
 }
