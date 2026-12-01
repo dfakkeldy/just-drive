@@ -14,6 +14,14 @@ function devShowcasePage(): Plugin {
     name: 'mmm-dev-showcase-page', apply: 'serve',
     configureServer(server) {
       server.middlewares.use('/showcase', (req, res, next) => {
+        const orig = (req as { originalUrl?: string }).originalUrl ?? req.url ?? '/';
+        const [origPath, origQuery] = orig.split('?');
+        if (origPath === '/showcase') {
+          res.statusCode = 308;
+          res.setHeader('Location', '/showcase/' + (origQuery ? `?${origQuery}` : ''));
+          res.end();
+          return;
+        }
         const clean = (req.url ?? '/').split('?')[0];
         if (clean === '' || clean === '/' || clean === '/index.html') {
           res.setHeader('Content-Type', 'text/html; charset=utf-8');

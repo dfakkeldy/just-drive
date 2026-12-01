@@ -578,7 +578,7 @@ for (const [name, relDir] of areas) {
   assert.ok(seen.size >= 5, `${name}: tours at least 5 distinct roads (got ${seen.size})`);
   assert.ok(p.familiarity.every(v => Number.isFinite(v) && v >= 0 && v <= 20), `${name}: familiarity bounded`);
 
-  // Showcase tour route: visits EVERY showcase house in Mabou (10), Port Hood (10) and Judique (7) with 0 dead ends
+  // Showcase tour route: visits EVERY showcase house in Mabou (10), Port Hood (10) and Judique (7) with 0 dead ends and verified geometric proximity
   const scIds = showcaseIdsForArea(name);
   if (scIds.size > 0) {
     const scGraph = buildTourGraph(roads, buildings, bounds, null, { isNight: true, preferLights: true, showcaseIds: scIds });
@@ -586,15 +586,28 @@ for (const [name, relDir] of areas) {
     assert.equal(scPlanner.totalShowcaseIds.size, scIds.size, `${name}: all ${scIds.size} showcase houses lie on tour loop edges`);
     const scStart = scPlanner.pickStart(0, 0, 0.9);
     assert.ok(scStart && Number.isFinite(scStart.x), `${name}: showcase tour picks valid start`);
+    const scCoords = new Map(buildings.filter(b => scIds.has(b.id)).map(b => [b.id, b]));
+    const drivenNear = new Set();
+    const recordProximity = (edge) => {
+      for (const [id, b] of scCoords) {
+        if (drivenNear.has(id)) continue;
+        for (const [px, pz] of edge.pts) {
+          if (Math.hypot(px - b.x, pz - b.z) <= 55) { drivenNear.add(id); break; }
+        }
+      }
+    };
     const visitedAll = new Set(scPlanner.visitedShowcaseIds);
-    for (let step = 0; step < 300 && visitedAll.size < scIds.size; step++) {
+    recordProximity(scGraph.edges[scPlanner.currentEdge]);
+    for (let step = 0; step < 300 && (visitedAll.size < scIds.size || drivenNear.size < scIds.size); step++) {
       const e = scGraph.edges[scPlanner.currentEdge];
       assert.equal(e.inCycle, true, `${name} showcase step ${step}: stays on loop`);
       assert.ok(scPlanner.nextEdge >= 0, `${name} showcase step ${step}: no dead end`);
       scPlanner.setEdge(scPlanner.nextEdge, 0);
+      recordProximity(scGraph.edges[scPlanner.currentEdge]);
       for (const id of scPlanner.visitedShowcaseIds) visitedAll.add(id);
     }
     assert.equal(visitedAll.size, scIds.size, `${name}: showcase tour visits all ${scIds.size} showcase houses (got ${visitedAll.size})`);
+    assert.equal(drivenNear.size, scIds.size, `${name}: showcase tour drives within 55 m of all ${scIds.size} showcase houses (got ${drivenNear.size})`);
   }
   checkedAreas++;
 }

@@ -396,7 +396,7 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
   if (raw.title !== undefined) {
     if (typeof raw.title !== 'string' || raw.title.trim().length === 0 || raw.title.length > 64) {
       errors.push('title: must be a non-empty string up to 64 characters');
-    } else if (FORBIDDEN_TEXT.test(raw.title)) {
+    } else if (FORBIDDEN_TEXT.test(raw.title.normalize('NFKC'))) {
       errors.push('title: contains forbidden brand, personal, or address text');
     }
   }
@@ -585,16 +585,16 @@ export function validateDisplaySpec(raw: unknown, fileName?: string): string[] {
       if (typeof ln.rows !== 'number' || !Number.isInteger(ln.rows) || ln.rows < 2 || ln.rows > 32) errors.push(`lightNets[${i}].rows: integer in [2, 32]`);
       if (ln.groundRelative !== undefined && typeof ln.groundRelative !== 'boolean') errors.push(`lightNets[${i}].groundRelative: must be boolean`);
       if (ln.mask !== undefined) {
-        if (!Array.isArray(ln.mask) || ln.mask.length !== ln.rows || !ln.mask.every(r => typeof r === 'string' && r.length === ln.cols)) {
-          errors.push(`lightNets[${i}].mask: must be ${ln.rows} strings each of length ${ln.cols}`);
+        if (!Array.isArray(ln.mask) || ln.mask.length !== ln.rows || !ln.mask.every(r => typeof r === 'string' && r.length === ln.cols && /^[. #1-6]+$/.test(r))) {
+          errors.push(`lightNets[${i}].mask: must be ${ln.rows} strings of length ${ln.cols} using only ".", " ", "#", or "1"-"6"`);
         }
       }
     });
   }
 
   if (showcase && raw.primitives !== undefined) {
-    if (!Array.isArray(raw.primitives) || raw.primitives.length > 360) {
-      errors.push('primitives: array of at most 360 items');
+    if (!Array.isArray(raw.primitives) || raw.primitives.length > 300) {
+      errors.push('primitives: array of at most 300 items');
     } else raw.primitives.forEach((pr, i) => {
       const p = `primitives[${i}]`;
       if (!isRec(pr)) { errors.push(`${p}: must be an object`); return; }

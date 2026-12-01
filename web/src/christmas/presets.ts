@@ -147,7 +147,12 @@ export function loadAreaCustomDisplays(area: DisplayArea, rawModules: Record<str
       console.warn(`christmas display ${fileName} skipped:`, errors.join('; '));
       continue;
     }
-    const spec = resolveDisplaySpec(mod as HouseDisplaySpec);
+    const rawSpec = mod as HouseDisplaySpec;
+    if (rawSpec.tier === 'showcase') {
+      console.warn(`christmas display ${fileName} skipped: showcase specs must load from assets/christmas/showcase/`);
+      continue;
+    }
+    const spec = resolveDisplaySpec(rawSpec);
     if (spec.area !== area) continue;
     byId.set(spec.buildingId, spec);
   }

@@ -17,7 +17,7 @@ Go all out within the showcase budget. Make this house unforgettable from the ro
    - `tier`: must be `"showcase"`
    - **Triangles**: at most **15,000** (solid + glowing prop geometry + sign quads)
    - **Bulbs**: at most **2,500** glowing `Points` vertices
-   - **Props / primitives**: at most **400** total logical prop + primitive instances
+   - **Props / primitives**: at most **320** total logical prop + primitive instances
    - **Night light pools**: at most **4**
    - **Draw calls**: batched automatically into at most **4** shared draws (`christmas-bulbs`, `christmas-props-solid`, `christmas-props-glow`, optional `christmas-signs`)
 5. **Validate your JSON before finishing**:
@@ -73,7 +73,7 @@ Local house coordinates `[u, v, y]` in metres:
 3. `lightNets` (0..16): 2D light curtains, roof grids, or pixel-art light matrices
    `{ origin: [u,v,y], right: [du,dv,dy], up: [du,dv,dy], cols: [2..40], rows: [2..32], palette, pattern?, speed?, size?: [0.5..2.2], groundRelative?: boolean, mask?: ["..#..", ...] }`
    - In `mask`, each row string has length `cols`. `"."` or `" "` skips the bulb; `"#"` uses sequential palette color; `"1"`..`"6"` picks that 1-based color from `palette`.
-4. `primitives` (0..360): custom 3D sculpted props (compiled into shared solid or glowing batched meshes — 0 extra draw calls!)
+4. `primitives` (0..300): custom 3D sculpted props (compiled into shared solid or glowing batched meshes — 0 extra draw calls!)
    - `{ kind: "box", at: [u,v,y], size: [sx,sy,sz], rot?: [rx,ry,rz], color: "#rrggbb", glow?: boolean, animate?, phase?, groundRelative? }` (12 tris)
    - `{ kind: "cylinder", at: [u,v,y], rBottom: [0.02..5], rTop: [0..5], height: [0.05..12], segs?: [3..20], rot?: [rx,ry,rz], color: "#rrggbb", glow?: boolean, animate?, phase?, groundRelative? }` (~2–4 × `segs` tris)
    - `{ kind: "sphere", at: [u,v,y], radius: number | [rx,ry,rz], segs?: [6..16], color: "#rrggbb", glow?: boolean, animate?, phase?, groundRelative? }` (~`segs * segs` tris)

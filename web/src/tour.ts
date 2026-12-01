@@ -50,7 +50,9 @@ export class TourMode {
     bounds: Bounds | null, boundsExtension: Bounds | null, isNight: boolean, decoratedIds?: ReadonlySet<number>,
     areaOrShowcase?: DisplayArea | ReadonlySet<number>,
   ) {
-    const scSet = typeof areaOrShowcase === 'string' ? showcaseIdsForArea(areaOrShowcase) : areaOrShowcase;
+    const scSet = config.kind === 'showcase'
+      ? (typeof areaOrShowcase === 'string' ? showcaseIdsForArea(areaOrShowcase) : areaOrShowcase)
+      : undefined;
     const showcaseIds = scSet && scSet.size ? scSet : undefined;
     this.graph = buildTourGraph(roads.roads, buildings, bounds, boundsExtension, { isNight, decoratedIds, showcaseIds, preferLights: config.preferChristmas });
     this.planner = new TourPlanner(this.graph, isNight, config.preferChristmas, config.kind === 'showcase');

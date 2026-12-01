@@ -217,6 +217,25 @@ try {
   assert.equal(scState.matrixRows, 9, '9x3 matrix shows all 9 models');
   receipts.push({ id: 'showcase-page', ...scState });
 
+  // 5b. Slashless /showcase?site=just redirects to /showcase/?site=just and emits Just Drive path links
+  await page.send('Page.navigate', { url: `${origin}/showcase?site=just` });
+  for (let i = 0; i < 40; i++) {
+    const ready = await page.read(`document.readyState === 'complete' && location.pathname === '/showcase/' && document.querySelectorAll('#stage .card').length === 27`).catch(() => false);
+    if (ready) break;
+    await sleep(150);
+  }
+  const justLinks = await page.read(`(()=>({
+    pathname: location.pathname,
+    phTour: document.querySelector('[data-tour-area="porthood"]')?.getAttribute('href') ?? '',
+    judTour: document.querySelector('[data-tour-area="judique"]')?.getAttribute('href') ?? '',
+    cardDrive: document.querySelector('#stage .card[data-slug^="porthood-"] .actions a')?.getAttribute('href') ?? '',
+  }))()`);
+  assert.equal(justLinks.pathname, '/showcase/', 'slashless /showcase redirects to /showcase/');
+  assert.match(justLinks.phTour, /^\/porthood\?.*tour=showcase.*site=just/, `Just Drive Port Hood tour uses path (${justLinks.phTour})`);
+  assert.match(justLinks.judTour, /^\/judique\?.*tour=showcase.*site=just/, `Just Drive Judique tour uses path (${justLinks.judTour})`);
+  assert.match(justLinks.cardDrive, /^\/porthood\?.*xmas=gallery.*house=\d+.*site=just/, `Just Drive card link uses path (${justLinks.cardDrive})`);
+  receipts.push({ id: 'showcase-just-links', ...justLinks });
+
   writeFileSync(join(out, 'receipts.json'), JSON.stringify(receipts, null, 2));
   console.log(`PASS christmas-browser: ${receipts.length} scenes verified, all within phone and desktop budgets.`);
 } finally {

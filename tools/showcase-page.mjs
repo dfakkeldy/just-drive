@@ -1,6 +1,6 @@
 // Christmas Lights Showcase comparison page: /showcase/ on both hosts.
 // Usage: node tools/showcase-page.mjs <site folder>.
-// Writes showcase/index.html, showcase/manifest.json and copies assets/christmas/showcase/img/* into showcase/img/.
+// Writes showcase/index.html, showcase/manifest.json, showcase/displays/*.json and copies assets/christmas/showcase/img/* into showcase/img/.
 // Shows all 27 houses at winter night from the same camera, blind first (model/effort/stats hidden), then reveals
 // model, effort, wall time, triangles, bulbs, draw calls, first-try pass/retry status, plus a 9x3 model x effort matrix.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -13,6 +13,23 @@ const MANIFEST_PATH = resolve(SHOWCASE_DIR, 'manifest.json');
 const IMG_DIR = resolve(SHOWCASE_DIR, 'img');
 
 const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b1620'/%3E%3Cpath d='M32 10l5.5 14.5L52 30l-14.5 5.5L32 50l-5.5-14.5L12 30l14.5-5.5z' fill='%23ffd27f'/%3E%3C/svg%3E";
+const SAFE_IMAGE_RE = /^img\/[a-z0-9-]+\.(?:jpg|jpeg|png|webp)$/i;
+
+/** Build a brand-aware URL for an area: Just Drive puts the area in the path (/porthood?...), Mail puts it in ?area=... */
+export function showcaseAreaUrl(area, query, hostname = '', search = '') {
+  const safeArea = /^(mabou|porthood|judique|pointtupper|westbay|cansocauseway)$/.test(area) ? area : 'mabou';
+  const params = new URLSearchParams(search);
+  const siteJust = params.get('site') === 'just';
+  const isJust = /(^|\.)justdrive\./i.test(hostname) || siteJust;
+  const suffix = siteJust ? `${query}&site=just` : query;
+  return isJust ? `/${safeArea}?${suffix}` : `/?area=${encodeURIComponent(safeArea)}&${suffix}`;
+}
+
+export function safeShowcaseImagePath(image) {
+  if (typeof image !== 'string') return '';
+  const clean = image.replace(/^\.\//, '');
+  return SAFE_IMAGE_RE.test(clean) ? `/showcase/${clean}` : '';
+}
 
 const CSS = `
 :root{color-scheme:dark;--bg:#08111a;--panel:#101e2b;--panel2:#152636;--line:#23384b;--ink:#eef3f8;--dim:#b5c2ce;--quiet:#8193a3;--gold:#ffd27f;--accent:#edb486;--ok:#62d99a;--warn:#f5b95b;--bad:#f2777a;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
@@ -53,13 +70,13 @@ select{min-height:38px;padding:0 10px;border:1px solid var(--line);border-radius
 .card.starred{border-color:var(--gold)}
 .thumb{position:relative;aspect-ratio:16/10;background:#060c13;overflow:hidden;cursor:pointer}
 .thumb img{display:block;width:100%;height:100%;object-fit:cover}
-.thumb .placeholder{display:grid;place-items:center;width:100%;height:100%;padding:16px;text-align:center;color:var(--quiet);font:600 13px/1.4 var(--mono)}
+.thumb .placeholder{display:grid;place-items:center;width:100%;height:100%;padding:16px;text-align:center;color:var(--quiet);font:600 13px/1.4 var(--mono);white-space:pre-line}
 .thumb .badge{position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:6px;background:rgba(8,17,26,.82);border:1px solid rgba(255,255,255,.12);font:700 12px/1.2 var(--mono);color:var(--ink)}
 .thumb .star{position:absolute;top:8px;right:8px;min-width:34px;min-height:34px;border-radius:99px;border:1px solid rgba(255,255,255,.2);background:rgba(8,17,26,.82);color:var(--dim);font-size:16px;cursor:pointer}
 .thumb .star[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
 .body{display:flex;flex-direction:column;gap:8px;padding:12px 14px;flex:1}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.title{margin:0;font-size:15px;font-weight:700}
+.title{margin:0;font-size:15px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .sub{font-size:13px;color:var(--dim)}
 .meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;border-radius:8px;background:var(--panel2);font:500 12px/1.3 var(--mono)}
 .meta div b{display:block;font-size:13px;color:var(--ink)}
@@ -106,9 +123,9 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
     <h1>Christmas Lights Showcase</h1>
     <p class="lead">27 detached houses across Mabou, Port Hood and Judique — 9 models × 3 effort levels, all given the exact same prompt and a 15,000-triangle, 2,500-bulb showcase budget. Browse blind first, star your favorites, then reveal the models and numbers.</p>
     <div class="tours">
-      <a class="tour-btn" href="/?tour=showcase&amp;area=mabou&amp;playerDate=2026-12-20&amp;playerTime=20:30">Showcase Tour: Mabou (10) →</a>
-      <a class="tour-btn" href="/?tour=showcase&amp;area=porthood&amp;playerDate=2026-12-20&amp;playerTime=20:30">Showcase Tour: Port Hood (10) →</a>
-      <a class="tour-btn" href="/?tour=showcase&amp;area=judique&amp;playerDate=2026-12-20&amp;playerTime=20:30">Showcase Tour: Judique (7) →</a>
+      <a class="tour-btn" data-tour-area="mabou" href="/?area=mabou&amp;tour=showcase&amp;playerDate=2026-12-20&amp;playerTime=20:30">Showcase Tour: Mabou (10) →</a>
+      <a class="tour-btn" data-tour-area="porthood" href="/?area=porthood&amp;tour=showcase&amp;playerDate=2026-12-20&amp;playerTime=20:30">Showcase Tour: Port Hood (10) →</a>
+      <a class="tour-btn" data-tour-area="judique" href="/?area=judique&amp;tour=showcase&amp;playerDate=2026-12-20&amp;playerTime=20:30">Showcase Tour: Judique (7) →</a>
     </div>
   </header>
 
@@ -148,7 +165,7 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
 
   <footer>
     <span>Mabou Mail Madness · Just Drive</span>
-    <a href="/">Play</a>
+    <a id="playLink" href="/">Play</a>
     <a href="/about">About</a>
     <a href="/listen/">Just Listen</a>
   </footer>
@@ -171,9 +188,39 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
 (() => {
   const AREA_NAME = { mabou: 'Mabou', porthood: 'Port Hood', judique: 'Judique' };
   const EFFORT_RANK = { low: 0, medium: 1, high: 2 };
+  const SAFE_IMAGE = /^img\\/[a-z0-9-]+\\.(?:jpg|jpeg|png|webp)$/i;
+  const SAFE_AREA = /^(mabou|porthood|judique|pointtupper|westbay|cansocauseway)$/;
   const STAR_KEY = 'mmm.showcaseStars';
   const data = JSON.parse(document.getElementById('showcase-data').textContent || '{}');
   const entries = Array.isArray(data.entries) ? data.entries : [];
+
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  const urlParams = new URLSearchParams(location.search);
+  const siteJust = urlParams.get('site') === 'just';
+  const isJustHost = /(^|\\.)justdrive\\./i.test(location.hostname) || siteJust;
+  const areaUrl = (area, query) => {
+    const a = SAFE_AREA.test(area) ? area : 'mabou';
+    const q = siteJust ? query + '&site=just' : query;
+    return isJustHost ? '/' + a + '?' + q : '/?area=' + encodeURIComponent(a) + '&' + q;
+  };
+  const safeImgSrc = image => {
+    if (typeof image !== 'string') return '';
+    const clean = image.replace(/^\\.\\//, '');
+    return SAFE_IMAGE.test(clean) ? '/showcase/' + clean : '';
+  };
+
+  // Update brand-aware tour & play links
+  for (const a of document.querySelectorAll('[data-tour-area]')) {
+    a.href = areaUrl(a.dataset.tourArea || 'mabou', 'tour=showcase&playerDate=2026-12-20&playerTime=20:30');
+  }
+  const $playLink = document.getElementById('playLink');
+  if ($playLink && isJustHost) $playLink.href = siteJust ? '/mabou?site=just' : '/mabou';
 
   let revealedAll = false;
   let viewMode = 'grid';
@@ -192,7 +239,7 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
     const s = Math.round(sec);
     return s >= 60 ? Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's' : s + 's';
   };
-  const galleryUrl = e => '/?xmas=gallery&area=' + encodeURIComponent(e.area) + '&house=' + encodeURIComponent(e.buildingId) + '&view=chase&playerDate=2026-12-20&playerTime=20:30';
+  const galleryUrl = e => areaUrl(e.area, 'xmas=gallery&house=' + encodeURIComponent(String(e.buildingId)) + '&view=chase&playerDate=2026-12-20&playerTime=20:30');
   const isShown = e => revealedAll || revealedCards.has(e.slug);
 
   const $revealAll = document.getElementById('revealAll');
@@ -211,27 +258,27 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
   const $lbMeta = document.getElementById('lbMeta');
   const $lbDrive = document.getElementById('lbDrive');
 
-  // Populate model filter
-  const modelNames = [...new Set(entries.map(e => e.modelLabel))];
+  const modelNames = [...new Set(entries.map(e => String(e.modelLabel || '')))];
   for (const m of modelNames) {
     const opt = document.createElement('option');
     opt.value = m; opt.textContent = m;
     $filterModel.appendChild(opt);
   }
 
-  function statusPill(e) {
+  function makeStatusPill(e) {
     if (e.status === 'passed') {
       return e.firstTryPass !== false
-        ? '<span class="pill pass">1st try</span>'
-        : '<span class="pill retry">Retry (' + (e.retries || 1) + ')</span>';
+        ? el('span', 'pill pass', '1st try')
+        : el('span', 'pill retry', 'Retry (' + (e.retries || 1) + ')');
     }
-    if (e.status === 'failed') return '<span class="pill fail">Failed</span>';
-    return '<span class="pill pending">Pending</span>';
+    if (e.status === 'failed') return el('span', 'pill fail', 'Failed');
+    return el('span', 'pill pending', 'Pending');
   }
 
   function renderSummary() {
     if (!revealedAll) { $summary.hidden = true; return; }
     $summary.hidden = false;
+    $summary.replaceChildren();
     const passed = entries.filter(e => e.status === 'passed');
     const firstTry = passed.filter(e => e.firstTryPass !== false).length;
     const failed = entries.filter(e => e.status === 'failed').length;
@@ -239,85 +286,118 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
     const avgBulbs = passed.length ? Math.round(passed.reduce((s, e) => s + (e.bulbs || 0), 0) / passed.length) : null;
     const timed = entries.filter(e => typeof e.wallTimeSec === 'number');
     const avgTime = timed.length ? timed.reduce((s, e) => s + e.wallTimeSec, 0) / timed.length : null;
-    $summary.innerHTML = [
+    const items = [
       ['Passed', passed.length + ' / ' + entries.length],
       ['First-try pass', passed.length ? firstTry + ' / ' + passed.length : '—'],
       ['Failed', String(failed)],
       ['Avg triangles', avgTris !== null ? fmtNum(avgTris) : '—'],
       ['Avg bulbs', avgBulbs !== null ? fmtNum(avgBulbs) : '—'],
       ['Avg wall time', avgTime !== null ? fmtTime(avgTime) : '—'],
-    ].map(([label, val]) => '<div class="stat"><b>' + val + '</b><span>' + label + '</span></div>').join('');
+    ];
+    for (const [label, val] of items) {
+      const box = el('div', 'stat');
+      box.append(el('b', '', val), el('span', '', label));
+      $summary.appendChild(box);
+    }
   }
 
   function buildCard(e) {
     const shown = isShown(e);
     const starred = stars.has(e.slug);
-    const card = document.createElement('article');
-    card.className = 'card' + (starred ? ' starred' : '');
-    card.dataset.slug = e.slug;
-    const areaText = AREA_NAME[e.area] || e.area;
-    const imgSrc = e.image ? './' + e.image.replace(/^\\.\\//, '') : '';
-    const thumbHtml = imgSrc
-      ? '<img src="' + imgSrc + '" alt="Winter night gallery view of blind entry #' + e.blindIndex + '" loading="lazy">'
-      : '<div class="placeholder">Entry #' + e.blindIndex + '<br>' + areaText + ' · ' + e.road + '<br>(' + (e.status || 'pending') + ')</div>';
+    const card = el('article', 'card' + (starred ? ' starred' : ''));
+    card.dataset.slug = String(e.slug || '');
+    const areaText = AREA_NAME[e.area] || String(e.area || '');
+    const roadText = String(e.road || '');
+    const imgSrc = safeImgSrc(e.image);
 
-    const titleLine = shown
-      ? e.modelLabel + ' <span class="pill ' + e.effort + '">' + e.effort + '</span> ' + statusPill(e)
-      : 'House #' + e.blindIndex;
-    const subLine = shown
-      ? (e.title ? e.title + ' · ' : '') + areaText + ' · ' + e.road + ' (#' + e.buildingId + ')'
-      : areaText + ' · ' + e.road;
-
-    const metaHtml = shown
-      ? '<div class="meta">'
-        + '<div><b>' + fmtNum(e.triangles) + '</b><span>Triangles</span></div>'
-        + '<div><b>' + fmtNum(e.bulbs) + '</b><span>Bulbs</span></div>'
-        + '<div><b>' + (e.drawCalls ?? '—') + '</b><span>Draw calls</span></div>'
-        + '<div><b>' + fmtTime(e.wallTimeSec) + '</b><span>Wall time</span></div>'
-        + '<div><b>' + (e.props ?? '—') + '</b><span>Props</span></div>'
-        + '<div><b>' + (e.firstTryPass === true ? 'Yes' : e.firstTryPass === false ? 'No (' + (e.retries ?? 1) + ')' : '—') + '</b><span>1st try</span></div>'
-        + '</div>'
-      : '';
-
-    card.innerHTML =
-      '<div class="thumb">'
-      + thumbHtml
-      + '<span class="badge">#' + e.blindIndex + '</span>'
-      + '<button class="star" type="button" aria-label="Favorite entry #' + e.blindIndex + '" aria-pressed="' + starred + '">' + (starred ? '★' : '☆') + '</button>'
-      + '</div>'
-      + '<div class="body">'
-      + '<div class="row"><h3 class="title">' + titleLine + '</h3></div>'
-      + '<div class="sub">' + subLine + '</div>'
-      + metaHtml
-      + '<div class="actions">'
-      + '<a href="' + galleryUrl(e) + '">Drive up →</a>'
-      + (!revealedAll ? '<button class="btn revealOne" type="button">' + (shown ? 'Hide' : 'Reveal') + '</button>' : '')
-      + '</div></div>';
-
-    card.querySelector('.star').addEventListener('click', ev => {
+    const thumb = el('div', 'thumb');
+    if (imgSrc) {
+      const img = el('img');
+      img.src = imgSrc;
+      img.alt = 'Winter night gallery view of blind entry #' + e.blindIndex;
+      img.loading = 'lazy';
+      thumb.appendChild(img);
+    } else {
+      thumb.appendChild(el('div', 'placeholder', 'Entry #' + e.blindIndex + '\\n' + areaText + ' · ' + roadText + '\\n(' + (e.status || 'pending') + ')'));
+    }
+    thumb.appendChild(el('span', 'badge', '#' + e.blindIndex));
+    const starBtn = el('button', 'star', starred ? '★' : '☆');
+    starBtn.type = 'button';
+    starBtn.setAttribute('aria-label', 'Favorite entry #' + e.blindIndex);
+    starBtn.setAttribute('aria-pressed', String(starred));
+    starBtn.addEventListener('click', ev => {
       ev.stopPropagation();
       if (stars.has(e.slug)) stars.delete(e.slug); else stars.add(e.slug);
       saveStars();
       render();
     });
-    const revBtn = card.querySelector('.revealOne');
-    if (revBtn) {
-      revBtn.addEventListener('click', () => {
-        if (revealedCards.has(e.slug)) revealedCards.delete(e.slug); else revealedCards.add(e.slug);
-        render();
-      });
-    }
-    card.querySelector('.thumb').addEventListener('click', () => {
+    thumb.appendChild(starBtn);
+    thumb.addEventListener('click', () => {
       if (!imgSrc) return;
-      $lbTitle.textContent = shown ? (e.modelLabel + ' (' + e.effort + ') · #' + e.blindIndex) : ('Blind Entry #' + e.blindIndex);
+      $lbTitle.textContent = shown ? (String(e.modelLabel || '') + ' (' + String(e.effort || '') + ') · #' + e.blindIndex) : ('Blind Entry #' + e.blindIndex);
       $lbImg.src = imgSrc;
       $lbImg.alt = 'House #' + e.blindIndex + ' winter night view';
       $lbMeta.textContent = shown
         ? (fmtNum(e.triangles) + ' tris · ' + fmtNum(e.bulbs) + ' bulbs · ' + (e.drawCalls ?? '—') + ' draws · ' + fmtTime(e.wallTimeSec))
-        : (areaText + ' · ' + e.road + ' (labels hidden in blind mode)');
+        : (areaText + ' · ' + roadText + ' (labels hidden in blind mode)');
       $lbDrive.href = galleryUrl(e);
       $lb.showModal();
     });
+
+    const body = el('div', 'body');
+    const row = el('div', 'row');
+    const title = el('h3', 'title');
+    if (shown) {
+      const effClass = e.effort === 'low' || e.effort === 'medium' || e.effort === 'high' ? e.effort : '';
+      title.append(
+        document.createTextNode(String(e.modelLabel || '')),
+        el('span', 'pill ' + effClass, String(e.effort || '')),
+        makeStatusPill(e),
+      );
+    } else {
+      title.textContent = 'House #' + e.blindIndex;
+    }
+    row.appendChild(title);
+    body.appendChild(row);
+
+    const subText = shown
+      ? (e.title ? String(e.title) + ' · ' : '') + areaText + ' · ' + roadText + ' (#' + e.buildingId + ')'
+      : areaText + ' · ' + roadText;
+    body.appendChild(el('div', 'sub', subText));
+
+    if (shown) {
+      const meta = el('div', 'meta');
+      const cells = [
+        [fmtNum(e.triangles), 'Triangles'],
+        [fmtNum(e.bulbs), 'Bulbs'],
+        [String(e.drawCalls ?? '—'), 'Draw calls'],
+        [fmtTime(e.wallTimeSec), 'Wall time'],
+        [String(e.props ?? '—'), 'Props'],
+        [e.firstTryPass === true ? 'Yes' : e.firstTryPass === false ? 'No (' + (e.retries ?? 1) + ')' : '—', '1st try'],
+      ];
+      for (const [val, lbl] of cells) {
+        const cell = el('div');
+        cell.append(el('b', '', val), el('span', '', lbl));
+        meta.appendChild(cell);
+      }
+      body.appendChild(meta);
+    }
+
+    const actions = el('div', 'actions');
+    const driveLink = el('a', '', 'Drive up →');
+    driveLink.href = galleryUrl(e);
+    actions.appendChild(driveLink);
+    if (!revealedAll) {
+      const revBtn = el('button', 'btn revealOne', shown ? 'Hide' : 'Reveal');
+      revBtn.type = 'button';
+      revBtn.addEventListener('click', () => {
+        if (revealedCards.has(e.slug)) revealedCards.delete(e.slug); else revealedCards.add(e.slug);
+        render();
+      });
+      actions.appendChild(revBtn);
+    }
+    body.appendChild(actions);
+    card.append(thumb, body);
     return card;
   }
 
@@ -325,7 +405,7 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
     const area = $filterArea.value;
     const model = revealedAll ? $filterModel.value : 'all';
     const effort = revealedAll ? $filterEffort.value : 'all';
-    let list = entries.filter(e =>
+    const list = entries.filter(e =>
       (area === 'all' || e.area === area)
       && (model === 'all' || e.modelLabel === model)
       && (effort === 'all' || e.effort === effort)
@@ -333,7 +413,7 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
     const sort = $sortBy.value;
     list.sort((a, b) => {
       if (sort === 'stars') return (stars.has(b.slug) ? 1 : 0) - (stars.has(a.slug) ? 1 : 0) || a.blindIndex - b.blindIndex;
-      if (sort === 'model' && revealedAll) return a.modelLabel.localeCompare(b.modelLabel) || EFFORT_RANK[a.effort] - EFFORT_RANK[b.effort];
+      if (sort === 'model' && revealedAll) return String(a.modelLabel || '').localeCompare(String(b.modelLabel || '')) || (EFFORT_RANK[a.effort] ?? 9) - (EFFORT_RANK[b.effort] ?? 9);
       if (sort === 'triangles' && revealedAll) return (b.triangles || -1) - (a.triangles || -1);
       if (sort === 'bulbs' && revealedAll) return (b.bulbs || -1) - (a.bulbs || -1);
       if (sort === 'time' && revealedAll) return (a.wallTimeSec ?? 1e9) - (b.wallTimeSec ?? 1e9);
@@ -359,25 +439,26 @@ export function showcasePageHtml(manifest = readShowcaseManifest()) {
     renderSummary();
 
     const list = filteredEntries();
-    $stage.innerHTML = '';
+    $stage.replaceChildren();
     if (viewMode === 'matrix' && revealedAll) {
       $stage.className = 'matrix';
-      const models = [...new Set(list.map(e => e.modelLabel))];
+      const models = [...new Set(list.map(e => String(e.modelLabel || '')))];
       for (const m of models) {
-        const row = document.createElement('section');
-        row.className = 'mrow';
-        row.innerHTML = '<h2>' + m + '</h2><div class="mcols"></div>';
-        const cols = row.querySelector('.mcols');
+        const row = el('section', 'mrow');
+        row.appendChild(el('h2', '', m));
+        const cols = el('div', 'mcols');
         for (const eff of ['low', 'medium', 'high']) {
           const item = list.find(e => e.modelLabel === m && e.effort === eff);
           if (item) cols.appendChild(buildCard(item));
           else {
-            const empty = document.createElement('div');
-            empty.className = 'card';
-            empty.innerHTML = '<div class="body"><span class="sub">No ' + eff + ' entry in current filter</span></div>';
+            const empty = el('div', 'card');
+            const eb = el('div', 'body');
+            eb.appendChild(el('span', 'sub', 'No ' + eff + ' entry in current filter'));
+            empty.appendChild(eb);
             cols.appendChild(empty);
           }
         }
+        row.appendChild(cols);
         $stage.appendChild(row);
       }
     } else {

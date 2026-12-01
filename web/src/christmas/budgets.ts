@@ -19,8 +19,8 @@ export const HOUSE_BUDGET = Object.freeze({
 export const SHOWCASE_BUDGET = Object.freeze({
   /** Maximum glowing bulbs (Points vertices) emitted by a single showcase house display (desktop). */
   maxBulbs: 2500,
-  /** Maximum logical prop + primitive instances on one showcase house (desktop). */
-  maxProps: 400,
+  /** Maximum logical prop + primitive instances on one showcase house (desktop; <= STREET_BUDGET.maxPropsDesktop). */
+  maxProps: 320,
   /** Maximum real night light pools contributed by one showcase house (desktop). */
   maxLightPools: 4,
   /** Maximum triangles emitted by one showcase house's solid + glowing prop geometry (desktop). */

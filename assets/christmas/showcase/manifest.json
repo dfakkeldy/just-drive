@@ -4,7 +4,7 @@
   "budget": {
     "maxTriangles": 15000,
     "maxBulbs": 2500,
-    "maxProps": 400,
+    "maxProps": 320,
     "maxLightPools": 4,
     "maxDrawCalls": 4
   },

@@ -36,7 +36,7 @@ import {
   type StarOrSignSpec,
 } from './display-schema';
 import { buildingAnchors, type BuildingAnchors, type Vec3 } from './placement';
-import { displayMatchesBuilding, genericDisplayForHouse, loadAreaCustomDisplays, loadAreaShowcaseDisplays, parseShowcaseSpec } from './presets';
+import { displayMatchesBuilding, genericDisplayForHouse, loadAreaCustomDisplays, loadAreaShowcaseDisplays, parseShowcaseSpec, resolveDisplaySpec } from './presets';
 import { showcaseHousesForArea } from './showcase-registry';
 
 export interface ExtraNightLamp {
@@ -367,8 +367,9 @@ export class DisplayAccumulator {
     const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
     if (len < 0.15) return;
     const minSpacing = this.houseIsShowcase ? 0.12 : 0.25;
-    const maxSegBulbs = this.houseIsShowcase ? 240 : 60;
-    const count = Math.max(2, Math.min(maxSegBulbs, Math.floor(len / Math.max(minSpacing, baseSpacing)) + 1));
+    const rawCount = Math.floor(len / Math.max(minSpacing, baseSpacing)) + 1;
+    const maxSegBulbs = this.strictAudit ? rawCount : (this.houseIsShowcase ? 240 : 60);
+    const count = Math.max(2, Math.min(maxSegBulbs, rawCount));
     for (let i = 0; i < count; i++) {
       const t = count === 1 ? 0.5 : i / (count - 1);
       const sag = Math.sin(t * Math.PI) * droop;
@@ -980,9 +981,11 @@ export function compileHouseDisplay(
       });
     }
 
-    // 13. Glowing yard/walkway arches
+    // 13. Glowing yard/walkway arches (grounded across endpoints on sloped terrain)
     if (spec.lightArches) {
       spec.lightArches.forEach((la, ai) => {
+        const gFrom = groundForLocal(la.from[0], la.from[1]);
+        const gTo = groundForLocal(la.to[0], la.to[1]);
         const midU = (la.from[0] + la.to[0]) * 0.5, midV = (la.from[1] + la.to[1]) * 0.5;
         const gMid = groundForLocal(midU, midV);
         const emit = () => {
@@ -992,8 +995,9 @@ export function compileHouseDisplay(
             const t = i / steps;
             const u = la.from[0] + (la.to[0] - la.from[0]) * t;
             const v = la.from[1] + (la.to[1] - la.from[1]) * t;
+            const baseG = gFrom.g + (gTo.g - gFrom.g) * t;
             const y = Math.sin(t * Math.PI) * la.height;
-            pts.push(localToWorld([u, v, y], gMid.g));
+            pts.push(localToWorld([u, v, y], baseG));
           }
           if (la.frame && acc.canAddProp(steps * 12)) {
             acc.markProp();
@@ -1012,7 +1016,8 @@ export function compileHouseDisplay(
           }
           const totalLen = cum[cum.length - 1];
           const stepM = Math.max(0.12, (la.spacing ?? 0.30) * spacingScale);
-          const nBulbs = Math.max(4, Math.min(180, Math.floor(totalLen / stepM) + 1));
+          const rawBulbs = Math.floor(totalLen / stepM) + 1;
+          const nBulbs = caps?.strictAudit ? Math.max(4, rawBulbs) : Math.max(4, Math.min(180, rawBulbs));
           for (let i = 0; i < nBulbs; i++) {
             const d = (i / Math.max(1, nBulbs - 1)) * totalLen;
             let k = 0;
@@ -1236,13 +1241,16 @@ export function auditShowcaseDisplay(
   if (schemaErrors.length) {
     return { schemaErrors, desktopMetrics: null, phoneMetrics: null, violations: [], drawCalls: 0 };
   }
-  const spec = raw as HouseDisplaySpec;
-  if (spec.tier !== 'showcase') {
+  const rawSpec = raw as HouseDisplaySpec;
+  if (rawSpec.tier !== 'showcase') {
     return { schemaErrors: ['tier: showcase file must set tier to "showcase"'], desktopMetrics: null, phoneMetrics: null, violations: [], drawCalls: 0 };
   }
+  const spec = resolveDisplaySpec(rawSpec);
   const anchors = buildingAnchors(building, style, village, exag, seaLevel);
+  // Desktop audit compiles the resolved spec unclamped so design-rule violations cannot be hidden by runtime caps.
   const deskAcc = new DisplayAccumulator(false, { maxBulbs: 1e9, maxTriangles: 1e9 });
   const desktopMetrics = compileHouseDisplay(deskAcc, spec, anchors, () => anchors.base, true, { showcase: true, strictAudit: true });
+  // Phone simplified tier is a runtime downsampler (spacing x1.65, reduced segments, capped to phoneMax*); verify it fits.
   const phoneAcc = new DisplayAccumulator(true);
   const phoneMetrics = compileHouseDisplay(phoneAcc, spec, anchors, () => anchors.base, true, { showcase: true });
   const drawCalls = (deskAcc.bulbPos.length > 0 ? 1 : 0)
@@ -1434,6 +1442,7 @@ export interface ChristmasBuildOptions {
 interface ShowcaseEntry {
   readonly slug: string;
   readonly buildingId: number;
+  readonly building: Building;
   readonly anchors: BuildingAnchors;
   spec: HouseDisplaySpec | null;
   fetchState: 'idle' | 'loading' | 'loaded' | 'missing';
@@ -1516,7 +1525,7 @@ export class ChristmasDisplays {
         if (!scSpec || !displayMatchesBuilding(scSpec, b)) continue;
         const style = options.styles[String(id)];
         const anchors = buildingAnchors(b, style, options.village, options.exag, options.seaLevel);
-        showcaseEntries.push({ slug: `${options.area}-${id}`, buildingId: id, anchors, spec: scSpec, fetchState: 'loaded' });
+        showcaseEntries.push({ slug: `${options.area}-${id}`, buildingId: id, building: b, anchors, spec: scSpec, fetchState: 'loaded' });
         showcaseIdSet.add(id);
         resolvedSpecs.set(id, scSpec);
       }
@@ -1530,7 +1539,7 @@ export class ChristmasDisplays {
         if (Math.hypot(site.x - reg.at[0], site.y - reg.at[1]) > 4) continue;
         const style = options.styles[String(id)];
         const anchors = buildingAnchors(b, style, options.village, options.exag, options.seaLevel);
-        showcaseEntries.push({ slug: reg.slug, buildingId: id, anchors, spec: null, fetchState: 'idle' });
+        showcaseEntries.push({ slug: reg.slug, buildingId: id, building: b, anchors, spec: null, fetchState: 'idle' });
         showcaseIdSet.add(id);
       }
     }
@@ -1674,11 +1683,12 @@ export class ChristmasDisplays {
 
   /** Determine which showcase house IDs should currently be loaded for `view` (with load/unload hysteresis), fetching JSON on demand. */
   private selectShowcaseIds(view: { readonly x: number; readonly z: number } | null): number[] {
-    if (!this.showcaseEntries.length) return [];
+    if (!this.showcaseEntries.length || this.disposed) return [];
     const loadR = this.low ? SHOWCASE_BUDGET.phoneLoadDistanceMetres : SHOWCASE_BUDGET.loadDistanceMetres;
     const unloadR = this.low ? SHOWCASE_BUDGET.phoneUnloadDistanceMetres : SHOWCASE_BUDGET.unloadDistanceMetres;
     const scored: Array<{ entry: ShowcaseEntry; dist: number; forced: boolean }> = [];
     for (const e of this.showcaseEntries) {
+      if (e.fetchState === 'missing') continue;
       const forced = this.galleryHouse !== null && e.buildingId === this.galleryHouse;
       const dist = view ? Math.hypot(e.anchors.cx - view.x, e.anchors.cz - view.z) : Infinity;
       const wasLoaded = this.loadedShowcaseIds.has(e.buildingId);
@@ -1689,38 +1699,62 @@ export class ChristmasDisplays {
     }
     scored.sort((a, b) => (a.forced !== b.forced ? (a.forced ? -1 : 1) : a.dist - b.dist));
     const maxLoaded = this.low ? 1 : 2;
-    const chosen = scored.slice(0, maxLoaded);
-    const readyIds: number[] = [];
-    for (const { entry } of chosen) {
+    const minCoLoadSep = STREET_BUDGET.windowMetres * 2 + 1; // Guarantee at most one loaded showcase house per 250 m street window
+    const selected: ShowcaseEntry[] = [];
+    let fetchSlots = maxLoaded;
+    for (const { entry } of scored) {
+      if (selected.length >= maxLoaded) break;
+      const sharesWindow = selected.some(
+        s => Math.hypot(s.anchors.cx - entry.anchors.cx, s.anchors.cz - entry.anchors.cz) < minCoLoadSep,
+      );
+      if (sharesWindow) continue;
       if (entry.spec) {
-        readyIds.push(entry.buildingId);
-      } else if (entry.fetchState === 'idle' && typeof fetch === 'function') {
+        selected.push(entry);
+      } else if (entry.fetchState === 'idle' && fetchSlots > 0 && typeof fetch === 'function') {
+        fetchSlots--;
         this.fetchShowcaseEntry(entry);
       }
     }
-    return readyIds.sort((a, b) => a - b);
+    return selected.map(e => e.buildingId).sort((a, b) => a - b);
   }
 
   private fetchShowcaseEntry(entry: ShowcaseEntry): void {
     entry.fetchState = 'loading';
     this.pendingShowcase++;
     const fileName = `${entry.slug}.json`;
+    type FetchOutcome = { kind: 'missing' } | { kind: 'retry' } | { kind: 'json'; raw: unknown };
     fetch(`${this.showcaseBaseUrl}${fileName}`)
-      .then(res => (res.ok ? res.json() : null))
-      .then(raw => {
+      .then((res): FetchOutcome | Promise<FetchOutcome> => {
+        if (res.status === 404) return { kind: 'missing' };
+        if (!res.ok) return { kind: 'retry' };
+        return res.json().then((raw): FetchOutcome => ({ kind: 'json', raw }), (): FetchOutcome => ({ kind: 'missing' }));
+      })
+      .then(outcome => {
         if (this.disposed) return;
-        const spec = raw ? parseShowcaseSpec(raw, fileName, this.area) : null;
-        if (spec) {
+        if (outcome.kind === 'retry') {
+          entry.fetchState = 'idle';
+          return;
+        }
+        if (outcome.kind === 'missing') {
+          entry.fetchState = 'missing';
+          return;
+        }
+        const spec = parseShowcaseSpec(outcome.raw, fileName, this.area);
+        if (spec && displayMatchesBuilding(spec, entry.building)) {
           entry.spec = spec;
           entry.fetchState = 'loaded';
           (this.specs as Map<number, HouseDisplaySpec>).set(entry.buildingId, spec);
-          this.syncShowcase(this.lastView, this.lastTerrain);
         } else {
           entry.fetchState = 'missing';
         }
       })
-      .catch(() => { entry.fetchState = 'missing'; })
-      .finally(() => { this.pendingShowcase = Math.max(0, this.pendingShowcase - 1); });
+      .catch(() => {
+        if (!this.disposed) entry.fetchState = 'idle';
+      })
+      .finally(() => {
+        this.pendingShowcase = Math.max(0, this.pendingShowcase - 1);
+        if (!this.disposed) this.syncShowcase(this.lastView, this.lastTerrain);
+      });
   }
 
   private clearMeshes(): void {
@@ -1896,6 +1930,7 @@ export class ChristmasDisplays {
     view: { readonly x: number; readonly z: number } | null,
     terrain?: { heightAt(x: number, z: number): number | null } | null,
   ): boolean {
+    if (this.disposed) return false;
     this.lastView = view;
     this.lastTerrain = terrain ?? null;
     if (!this.showcaseEntries.length) return false;
@@ -1918,6 +1953,7 @@ export class ChristmasDisplays {
     } | null,
     view?: { x: number; z: number } | null,
   ): void {
+    if (this.disposed) return;
     this.lastTime = timeSeconds;
     if (viewportHeight && viewportHeight > 0) this.lastViewportHeight = viewportHeight;
     if (pixelRatio && pixelRatio > 0) this.lastPixelRatio = pixelRatio;
@@ -2029,5 +2065,9 @@ export class ChristmasDisplays {
   dispose(): void {
     this.disposed = true;
     this.clearMeshes();
+    this.loadedShowcaseIds = new Set();
+    this.activeShowcaseKey = '';
+    this.showcaseLightPools = [];
+    this.onShowcasePools?.([]);
   }
 }
