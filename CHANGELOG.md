@@ -2,8 +2,41 @@
 
 Changes on main, by Atlantic day. Rebuild with `python3 tools/changelog.py`.
 
+## 2026-11-30
+
+- Add dash-cam colour-card calibration tool and still-extraction wiring (#277)
+- Canso Causeway Highway 19 remaining property looks \(\+5\) (#275)
+- Add Charles MacLean Road and Port Hastings side-road looks in Canso Causeway \(32 overrides\) (#274)
+- Extend Judique property looks across Highway 19, Keltic Drive and Chisholm-MacLean Road \(12 overrides\) (#271)
+- Add Point Tupper highway recovery property looks (#273)
+- Add Point Tupper unaudited road and side-road property looks \(7 overrides across 5 roads\) (#267)
+- Extend New Ferry Road, Dunmore Road and Blackstone Junction property looks \(16 overrides\) (#272)
+- Extend Mabou village and Highway 19 property looks from 30 Nov daylight footage \(7 overrides\) (#270)
+- Extend Granville Street and Prince Street property looks in Point Tupper \(7 recoveries\) (#269)
+- Extend West and Southwest Mabou property looks from 30 Nov daylight footage \(24 overrides\) (#268)
+- Add Mabou road classifier and Nova Scotia 511 camera pairs (#258)
+- Add seasonal Christmas radio \(105\.3 POSTMARK NORTH and December tracks\) (#266)
+- Add Self-Driving Tour Mode \(?tour=lights\) and local MP4 recorder (#265)
+- Add remaining Point Tupper road property looks \(14 overrides across 11 roads\) (#264)
+- Extend Prince Street, Reeves Street and Paint Street property looks in Point Tupper \(21 overrides\) (#263)
+- Extend Point Tupper and Port Hawkesbury land to Cleveland \(\#1476\) (#260)
+- Extend highway property looks in Point Tupper (#262)
+- Extend Granville Street property looks in Point Tupper \(25 overrides\) (#261)
+- Include Mabou building foundations in Blackstone junction delta (#259)
+- Add Storm Days shift choice and Get Fired seasonal Santa (#257)
+
+## 2026-11-29
+
+- Live Mabou weather, Atlantic clock and changing road conditions (#255)
+- Extend Blackstone Road to West Lake Ainslie Road (#254)
+- Unwrap far-curve scene hook in night-browser check (#253)
+- Dedupe Canso Causeway streams and guard stream bake (#252)
+
 ## 2026-11-28
 
+- Extend Mabou Highway 19 and village side-road looks from 23-27 Nov daylight footage (#250)
+- Extend Mabou rural road building looks from daylight footage \(23-27 Nov\) (#249)
+- Fix changelog notes, Troy-to-West Bay delta receipts, and night N6 check (#251)
 - Polish building looks around the Canso Causeway rotary (#248)
 - Add remaining Judique side-road property looks (#247)
 - Port Hood: Other filmed roads property looks (#246)

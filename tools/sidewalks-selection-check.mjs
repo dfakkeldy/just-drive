@@ -4,11 +4,12 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {resolve} from 'node:path';
 import {build} from '../web/node_modules/esbuild/lib/main.js';
+import {sidewalkPackedPath} from './cleveland-delta/sidewalks/rev.mjs';
 const root=process.cwd(),json=p=>JSON.parse(readFileSync(resolve(root,p),'utf8'));
 async function module(replacements={}){const built=await build({stdin:{contents:"export {Sidewalks,slabProbes} from './web/src/sidewalks.ts';export {Terrain} from './web/src/terrain.ts';export * from './web/src/sidewalks-worker.ts';",resolveDir:root},bundle:true,write:false,format:'esm',platform:'node',logLevel:'silent',alias:{three:resolve(root,'web/node_modules/three/build/three.module.js')},plugins:[{name:'selection-mutant',setup(b){for(const [file,contents]of Object.entries(replacements))b.onLoad({filter:new RegExp(file.replaceAll('.','\\.')+'$')},()=>({contents,loader:'ts'}));}}]});return import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));}
 const M=await module();
 const areas={};
-for(const area of ['mabou','porthood','pointtupper'])areas[area]={data:JSON.parse(gunzipSync(Buffer.from(json(`web/src/sidewalks-packed-${area}.json`).payload,'base64'))),manifest:json(`data/baked/${area==='mabou'?'terrain':`areas/${area}`}/manifest.json`)};
+for(const area of ['mabou','porthood','pointtupper'])areas[area]={data:JSON.parse(gunzipSync(Buffer.from(json(sidewalkPackedPath(root,area)).payload,'base64'))),manifest:json(`data/baked/${area==='mabou'?'terrain':`areas/${area}`}/manifest.json`)};
 function tile(manifest,key,height=30){
  const [l,xy]=key.split('/'),[i,j]=xy.split('_').map(Number),level=+l,size=manifest.size/2**level,x0=manifest.origin[0]+i*size-manifest.village[0],z0=manifest.village[1]-manifest.origin[1]+j*size,seg=level>=7?128:64,n=seg+3,positions=new Float32Array(n*n*3);
  for(let b=-1;b<=seg+1;b++)for(let a=-1;a<=seg+1;a++){const k=((b+1)*n+a+1)*3;positions[k]=x0+a*size/seg;positions[k+1]=height;positions[k+2]=z0+b*size/seg;}

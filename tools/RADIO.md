@@ -122,6 +122,15 @@ The songs with credit `ai-mabou` have words by the radio thread and music from E
 - The maker is in the main checkout, like the place songs: `data/audio/make/songs_eyes.py` holds the words and styles, and `gen_eyes.py` makes them with `gen.py`. Each song's record (with its song id) is in `data/audio/make/eyes/`.
 - A speech-to-text pass on 19 Nov 2026 found some lines left out: the spoken joke in the talking blues, the end of verse 1 and of verse 3 in the electro, the last four rap lines in the hip-hop, and part of the middle eight in the beat group. The owner chose all seven with this known.
 
+## Christmas radio
+
+`105.3 POSTMARK NORTH` is a seasonal Christmas station (`"season": "christmas"`), sitting right after `103.5` on the dial. Individual tracks on `103.5`, `107.3`, `92.5` and `88.3` also carry `"season": "christmas"`. All 19 Christmas songs are original lyrics and melodies made with ElevenLabs Music (`music_v2_5`, Creator plan); their scripts and records live in `data/audio/make/christmas/`.
+
+- **When it plays (`web/src/radio-season.ts`):** from 1 Dec to 6 Jan inclusive by the game date (modern era only; `1884` stays off), or when turned on by `?christmas=1` / `?xmas=1`, `?tour=lights`, or the Settings toggle (`mmm.christmas`). `?christmas=0` / `?xmas=0` turns it off even in December.
+- **Off-season:** `readRadio()` filters out every station and track marked `"season": "christmas"`. A saved `105.3` dial falls back cleanly to `103.5` without overwriting `localStorage`.
+- **Reception:** `105.3` shares the `WIDE` transmitter in `web/src/radio-reception.ts`, so it comes in clear at Mabou, `/blackstone`, Port Hood and Judique during the season while the Glencoe hollow stays talk-only (`94.9`).
+- **Checks:** `christmas-radio`, `christmas-radio-mutations` and `christmas-radio-browser` cover the date boundaries, overrides, filtering, fallback, Settings toggle and playback.
+
 ## Just Listen
 
 `/listen/` on both hosts is the radio alone: one light page with no land and no game (`tools/listen-page.mjs` builds it from `web/src/listen.ts`; `tools/build_site.sh` calls it). It needs no radio edit of its own.

@@ -37,7 +37,7 @@ async function drive(f,c){
  return{peak,maxVy,recovered};
 }
 function checkCulvertPin(f,c,culverts){
- const idx=c.preTroyIndex!==undefined&&f.manifest.mid?.[2]===626316?c.preTroyIndex:c.index;
+ const idx=c.preTroyIndex!==undefined&&f.manifest.mid?.[2]===626316?c.preTroyIndex:c.preClevelandIndex!==undefined&&f.manifest.mid?.[2]===632460?c.preClevelandIndex:c.index;
  const pipe=culverts[idx];assert.ok(pipe,'culvert fixture has a mapped pipe');
  const x=(pipe.a[0]+pipe.b[0])/2-f.manifest.village[0],z=f.manifest.village[1]-(pipe.a[1]+pipe.b[1])/2,hit=f.roads.nearest(x,z,30,r=>r.id===c.id);
  assert.ok(hit&&Math.hypot(hit.x-c.x,hit.z-c.z)<.01,`${c.area} culvert fixture ${idx} matches its physical pipe and road`);

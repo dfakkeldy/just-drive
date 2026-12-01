@@ -19,16 +19,26 @@ export function restoreSelectedWalk(data:SelectedWalkArea):CachedArea {
 }
 /** Start this while the regular manifest is loading. No graph search or obstacle tests in the page. */
 const unavailable=new Set<string>();
-export async function loadSidewalkData(area:string,base:string,low=false):Promise<CachedArea|null> {
+const sameMid=(a?:readonly number[]|null,b?:readonly number[]|null)=>
+  Array.isArray(a)&&Array.isArray(b)&&a.length===4&&b.length===4&&a.every((v,i)=>typeof v==='number'&&Number.isFinite(v)&&typeof b[i]==='number'&&v===b[i]);
+export async function loadSidewalkData(area:string,base:string,low=false,mid?:readonly number[]|Promise<readonly number[]|undefined>|null):Promise<CachedArea|null> {
   if(!Object.hasOwn(SIDEWALK_ASSETS,area))return null;
   const asset=SIDEWALK_ASSETS[area]![low?'low':'desktop'];
   try {
     if(asset.file!==`sidewalks-${low?'low':'desktop'}.json`)throw new Error('Sidewalk asset quality mismatch');
     const blob=await readFile(base,asset.file,true);
-    if(blob.size!==asset.bytes)throw new Error('Sidewalk asset length mismatch');
+    let expected:{readonly bytes:number;readonly sha256:string}=asset;
+    if(asset.alt?.length) {
+      const resolvedMid=await mid;
+      const variants=[asset,...asset.alt];
+      const match=variants.find(v=>sameMid(v.mid,resolvedMid));
+      if(!match)throw new Error('Sidewalk asset revision mismatch');
+      expected=match;
+    }
+    if(blob.size!==expected.bytes)throw new Error('Sidewalk asset length mismatch');
     const bytes=await blob.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
     const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-    if(hash!==asset.sha256)throw new Error('Sidewalk asset hash mismatch');
+    if(hash!==expected.sha256)throw new Error('Sidewalk asset hash mismatch');
     const data=await unpack(JSON.parse(new TextDecoder().decode(bytes)),low);
     if(data.id!==area)throw new Error('Sidewalk asset area mismatch');
     return data;

@@ -5,6 +5,7 @@
 // and its previous and next buttons move the dial down and up.
 
 import { RadioPlayer, clockAt, fetchStations, type RadioStation, type RadioTrack } from './radio-player';
+import { atlanticToday, readChristmasRadioSeason } from './radio-season';
 
 /** What the page shows at a moment. */
 interface Shown { station: number; track: number; at: number; wanted: boolean; sound: boolean; onClock: boolean }
@@ -226,7 +227,8 @@ function page(radio: ListenRadio): () => void {
 async function begin(): Promise<void> {
   // The songs are beside the game's: the same folder, the same list (audio/radio.json, on both hosts), the same files.
   const base = new URL('../audio', location.href).pathname.replace(/\/$/, '');
-  const got = await fetchStations(base);
+  const christmas = readChristmasRadioSeason(new URLSearchParams(location.search), atlanticToday()).active;
+  const got = await fetchStations(base, 'radio.json', christmas);
   if (!got) {
     el('state').textContent = 'NO SIGNAL';
     el('title').textContent = 'The radio is not here now. Try again in a while.';

@@ -60,6 +60,14 @@ with tempfile.TemporaryDirectory(prefix='mmm-radio-catalogue-') as folder:
         assert {p.name for p in (root / 'audio' / kind).glob('*.mp3')} == expected
         assert mail.get('start') == next((s['dial'] for s in plan['stations'] if s.get('start') is True and any(t['source']+'.mp3' in expected for t in s['tracks'])), None)
         assert just.get('start') == next((s['dial'] for s in plan['stations'] if s['dial']==plan['just_start'] and any(t['source']+'.mp3' in expected for t in s['tracks'])), None)
+        for s_in in plan['stations']:
+            s_out = next((s for s in mail['stations'] if s['dial'] == s_in['dial']), None)
+            if s_out:
+                assert s_out.get('season') == s_in.get('season'), f'{kind}: station season mismatch on {s_in["dial"]}'
+                by_file = {t['file']: t for t in s_out['tracks']}
+                for t_in in s_in['tracks']:
+                    if t_in['source'] + '.mp3' in by_file:
+                        assert by_file[t_in['source'] + '.mp3'].get('season') == t_in.get('season'), f'{kind}: track season mismatch on {t_in["source"]}'
     # A host with only audio/out remakes the public folder for checks; it must equal the generator's, byte for byte.
     spec = importlib.util.spec_from_file_location('radio_public_from_out', ROOT / 'tools/radio-public-from-out.py')
     derive = importlib.util.module_from_spec(spec)

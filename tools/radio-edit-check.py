@@ -172,6 +172,10 @@ for label, mutate, message in [
     ('station geography', lambda p: p['stations'][0].update(name='ON THIS MAP FM'), 'station name'),
     ('track geography', lambda p: p['stations'][0]['tracks'][0].update(title='On This Map'), 'track title'),
     ('unsafe source', lambda p: p['stations'][0]['tracks'][0].update(source='../song'), 'file stem'),
+    ('bad station season', lambda p: p['stations'][1].update(season='winter'), 'season must be one of'),
+    ('bad track season', lambda p: p['stations'][0]['tracks'][0].update(season=True), 'season must be one of'),
+    ('seasonal start station', lambda p: p['stations'][0].update(start=True, season='christmas'), 'seasonal station cannot be marked start'),
+    ('seasonal just_start', lambda p: p['stations'][0].update(season='christmas'), 'just_start must not name a seasonal station'),
 ]:
     bad = copy.deepcopy(fixture); mutate(bad)
     try:

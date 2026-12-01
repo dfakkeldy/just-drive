@@ -4,11 +4,12 @@ import {readFileSync, readdirSync, statSync, mkdirSync, mkdtempSync, writeFileSy
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {SIDEWALK_ASSETS} from '../web/src/sidewalks-assets.ts';
+import {sidewalkExpectedAsset} from './cleveland-delta/sidewalks/rev.mjs';
 
-const site=resolve(process.argv[2]), baked=resolve('data/baked');
+const root=resolve(import.meta.dirname,'..'), site=resolve(process.argv[2]), baked=resolve('data/baked');
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const files=root=>readdirSync(root,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(root+'/'+e.name).map(p=>e.name+'/'+p):[e.name]).sort();
-const companions=Object.entries(SIDEWALK_ASSETS).flatMap(([area,qualities])=>Object.values(qualities).map(asset=>({url:`/${area==='mabou'?'terrain':'areas/'+area}/${asset.file}`,...asset})));
+const companions=Object.entries(SIDEWALK_ASSETS).flatMap(([area,qualities])=>Object.entries(qualities).map(([quality,asset])=>{const expected=sidewalkExpectedAsset(root,area,quality,asset,baked);return {url:`/${area==='mabou'?'terrain':'areas/'+area}/${expected.file}`,...expected};}));
 const report={siteFiles:files(site).length, companions, inventories:[]};
 function check(read) {
   for(const asset of companions) {

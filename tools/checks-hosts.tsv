@@ -379,8 +379,12 @@ guysborough-turbines-delta	portable	yes	Python synthetic build/install/rollback/
 brook-village	portable	yes	Node check for Brook Village store (69) and church (1570) on baked Mabou land (skips cleanly on clean-clone CI without data/)
 brook-village-browser	apple	no	Hardware WebGL on Mabou land: Brook Village store and church desktop/LOW triangles, hidden boxes 69 and 1570, live driveVehicle contacts and open lanes; pictures
 troy-westbay-delta	portable	yes	Python synthetic make/install/rollback/refusal fixture (runs in CI without data/); checks Canso Causeway land state before/after and zero-gap West Bay road continuity when data/baked exists
+cleveland-delta	portable	yes	Python synthetic make/install/rollback/refusal fixture (runs in CI without data/); checks Point Tupper land state before/after, neighbour shared seams, linking roads, road 107 and zero Port Hawkesbury mailboxes when data/baked exists
 causeway-streams-dedupe	portable	yes	Python pipeline dedupe unit tests and synthetic delta lifecycle (runs in CI without data/ or GDAL); checks Canso Causeway streams dedupe state and zero-duplicate stream/culvert invariants when data/baked exists
 blackstone-junction-browser	unproven	no	Mac M1 Pro / Edge passed the seam crossing and two boundary cases
+highway-cameras	portable	yes	Node check for 511 camera config, Mabou road classifier and offline panel fallback; runs in CI without data/
+highway-cameras-mutations	portable	yes	Six in-memory mutants for highway camera config, classifier and offline panel; runs in CI without data/
+highway-cameras-browser	unproven	no	Hardware WebGL on Mabou and Canso Causeway land: title card camera panel offline fallback, phone fit, live 3D toggle/teardown, and day/dusk camera pictures
 live-weather	portable	yes	Node check for live Atlantic clock, Open-Meteo mapping/cache/timeout/fallback, road conditions, bridge/shaded-hill black ice and #1495 camera merge; no land required
 live-weather-mutations	portable	yes	Node mutation suite (13 mutants) for live weather, clock defaults and road conditions; no land required
 live-weather-browser	unproven	no	Hardware WebGL on Mabou land: offline fallback, live snowstorm cache, shift plough/slush HUD banner, #1495 camera merge, fixed tool isolation and phone Settings round-trip
@@ -392,3 +396,9 @@ storm-santa-browser	unproven	no	Hardware WebGL on Mabou land: Storm Days choice/
 christmas	portable	yes	Node check for Christmas season, car topper, display kit schema/budgets, depot decor, gallery and parcel rush; baked-land area audits skip cleanly on clean-clone CI
 christmas-mutations	portable	yes	Node mutation controls (19 mutants) for Christmas season, car topper, display kit validation/budgets, midpoint street windows, depot level-8 & yard-sign grounding, Vite glob loader, Night lamp grounding and parcel rush; runs with or without data/baked
 christmas-browser	unproven	no	Hardware WebGL on Mabou and Port Hood land: off-season zero cost and zero fetches, red/green beacon alternation, Santa hat, code-car fallback, night house gallery, phone PHONE_CAP budgets, loading-bay parcel rush and live Settings switch
+tour-rules	portable	yes	Node check for Self-Driving Tour Mode routing, braking, stuck detection, camera choreography and recorder safety; baked-land checks skip cleanly on clean-clone CI without data/
+tour-rules-mutations	portable	yes	Node mutation controls (14 mutants) for stuck detection, loop pruning, braking, lights scoring, familiarity and camera pin; no land required
+tour-budget	unproven	no	Hardware WebGL on Mabou land: desktop HIGH and phone LOW day/night whole-frame budgets inside existing caps and PHONE_CAP
+tour-browser	unproven	no	Hardware WebGL on Mabou land: 3-minute night tour asserting distance, continuous progress, calm speed, camera changes, hidden HUD, clear radio, bounded memory, live-clock default and zero errors
+christmas-radio-browser	unproven	no	Christmas radio browser proof (off-season Oct 10, ?christmas=1, Dec 20 date, ?christmas=0, 105.3 playback); needs data/baked and data/audio/out
+dashcam-colour	portable	no	Synthetic-fixture Python check (numpy + Pillow only, no private footage, no ffmpeg, no land data); runs in clean-clone CI

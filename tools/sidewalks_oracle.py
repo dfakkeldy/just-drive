@@ -12,7 +12,8 @@ def source(area):
     return {name:json.loads((base/f'{name}.json').read_text()) for name in ['manifest','roads','buildings','props']}
 
 def decode(area,low=False):
-    data=json.loads((ROOT/f'web/src/sidewalks-plan-{area}.json').read_text());plan=dict(data['plans'][int(low)]);runs=json.loads((ROOT/'web/src/sidewalks-data.json').read_text())['runs']
+    plan_file=ROOT/'tools/cleveland-delta/sidewalks/plan-pointtupper.json' if area=='pointtupper' and recipe.cleveland_sidewalk_plan(ROOT) else ROOT/f'web/src/sidewalks-plan-{area}.json'
+    data=json.loads(plan_file.read_text());plan=dict(data['plans'][int(low)]);runs=json.loads((ROOT/'web/src/sidewalks-data.json').read_text())['runs']
     def section(row,o):return dict(road=row[o],centre=row[o+1:o+3],normal=row[o+3:o+5],inner=row[o+5:o+7],outer=row[o+7:o+9],lift=row[o+9],along=row[o+10])
     plan['pieces']=[dict(run=runs[r[0]]['id'],a=section(r,3),b=section(r,14),material='concrete' if r[1] else 'asphalt',buffer=bool(r[2])) for r in plan['pieces']]
     return plan

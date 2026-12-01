@@ -16,6 +16,8 @@ const GUYSBOROUGH_RECEIPT=join(ROOT,'tools/guysborough-turbines-delta/hashes.jso
 export const GUYSBOROUGH=existsSync(GUYSBOROUGH_RECEIPT)?JSON.parse(readFileSync(GUYSBOROUGH_RECEIPT,'utf8')):null;
 const TROY_RECEIPT=join(ROOT,'tools/troy-westbay-delta/hashes.json');
 export const TROY=existsSync(TROY_RECEIPT)?JSON.parse(readFileSync(TROY_RECEIPT,'utf8')):null;
+const CLEVELAND_RECEIPT=join(ROOT,'tools/cleveland-delta/hashes.json');
+export const CLEVELAND=existsSync(CLEVELAND_RECEIPT)?JSON.parse(readFileSync(CLEVELAND_RECEIPT,'utf8')):null;
 const sha=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
 const json=path=>JSON.parse(readFileSync(path,'utf8'));
 
@@ -40,6 +42,20 @@ export function withGuysboroughDelta(base=LIST,delta=GUYSBOROUGH,side='after'){
 export function withTroyWestbayDelta(base,delta=TROY,side='after'){
  if(!base||!delta)return null;
  const pack=delta.pack??'areas/cansocauseway';
+ const entry=base.packs[pack];if(!entry)return null;
+ const tall=delta.files?.find(f=>f.file===pack+'/tall.json');
+ if(side==='before'){
+  if(!Array.isArray(delta.beforeMid))return null;
+  return {...base,packs:{...base.packs,[pack]:{...entry,manifest:{...entry.manifest,mid:delta.beforeMid}}}};
+ }
+ if(!tall?.sha256||!Array.isArray(delta.afterMid))return null;
+ return {...base,packs:{...base.packs,[pack]:{...entry,files:{...entry.files,'tall.json':{sha256:tall.sha256,bytes:tall.bytes}},manifest:{...entry.manifest,mid:delta.afterMid}}}};
+}
+
+/** Build an alternate LIST binding pointtupper tall.json to its expected manifest.mid ('before' or 'after'). */
+export function withClevelandDelta(base,delta=CLEVELAND,side='after'){
+ if(!base||!delta)return null;
+ const pack=delta.pack??'areas/pointtupper';
  const entry=base.packs[pack];if(!entry)return null;
  const tall=delta.files?.find(f=>f.file===pack+'/tall.json');
  if(side==='before'){
@@ -82,13 +98,21 @@ function landStateFor(baked,list){
 export function landState(baked,list=LIST,alts=list===LIST?(()=>{
  const gBefore=withGuysboroughDelta(list,GUYSBOROUGH,'before');
  const gAfter=withGuysboroughDelta(list,GUYSBOROUGH,'after');
- const base=TROY?withTroyWestbayDelta(list,TROY,'before'):list;
- const gB=TROY?withTroyWestbayDelta(gBefore,TROY,'before'):gBefore;
- const gA=TROY?withTroyWestbayDelta(gAfter,TROY,'before'):gAfter;
- const troyAfter=withTroyWestbayDelta(gAfter,TROY,'after');
- return [base,gB,gA,troyAfter].filter(Boolean);
+ const bindBefore=x=>{
+  let y=x;
+  if(TROY)y=withTroyWestbayDelta(y,TROY,'before');
+  if(CLEVELAND)y=withClevelandDelta(y,CLEVELAND,'before');
+  return y;
+ };
+ const base=bindBefore(list);
+ const gB=bindBefore(gBefore);
+ const gA=bindBefore(gAfter);
+ const troyAfter=TROY?withClevelandDelta(withTroyWestbayDelta(gAfter,TROY,'after'),CLEVELAND,'before')??withTroyWestbayDelta(gAfter,TROY,'after'):null;
+ const clevelandOnly=CLEVELAND?withTroyWestbayDelta(withClevelandDelta(gAfter,CLEVELAND,'after'),TROY,'before')??withClevelandDelta(gAfter,CLEVELAND,'after'):null;
+ const bothAfter=TROY&&CLEVELAND?withClevelandDelta(withTroyWestbayDelta(gAfter,TROY,'after'),CLEVELAND,'after'):null;
+ return [base,gB,gA,troyAfter,clevelandOnly,bothAfter].filter(Boolean);
 })():[]){
- const candidates=list===LIST&&TROY?alts:[list,...alts];
+ const candidates=list===LIST&&(TROY||CLEVELAND)?alts:[list,...alts];
  let firstError=null;
  for(const candidate of candidates){
   try{return landStateFor(baked,candidate);}
@@ -181,7 +205,27 @@ function mutations(){
   assert.throws(()=>landState(beforeTallAfterMid,troyBeforeList,[troyAfterList]),undefined,'mutant accepted: before-tall-with-after-mid');
   writeFileSync(tp,JSON.stringify({version:2,pack:second,mid:[0,0,1,1]}));
   assert.throws(()=>landState(troyAfterDir,troyBeforeList,[troyAfterList]),undefined,'mutant accepted: tampered-troy-tall');
-  console.log('PASS before, after and alt-after accepted; 11 mutants rejected (changed file, missing file, missing key, changed count, mixed areas, v2 tall without pack, far count without pack, mixed revisions, after-tall+before-mid, before-tall+after-mid, tampered troy tall)');
+  // Cleveland pointtupper mid-bound revision: matching mid accepted, cross-mismatches and tamper rejected.
+  const clevBeforeMid=[620172,5045988,632460,5058276],clevAfterMid=[620172.0,5045988.0,640652.0,5060324.0];
+  const clevBeforeDir=join(tmp,'clev-before'),clevAfterDir=join(tmp,'clev-after');
+  cpSync(afterAlt,clevBeforeDir,{recursive:true});cpSync(afterAlt,clevAfterDir,{recursive:true});
+  setMid(clevBeforeDir,clevBeforeMid);setMid(clevAfterDir,clevAfterMid);
+  const cText=JSON.stringify({version:2,pack:second,mid:clevAfterMid});
+  const cpPath=write(clevAfterDir,second,'tall.json',cText);
+  const clevDelta={pack:second,beforeMid:clevBeforeMid,afterMid:clevAfterMid,files:[{file:second+'/tall.json',sha256:sha(cpPath),bytes:cText.length}]};
+  const clevBeforeList=withClevelandDelta(alts[1],clevDelta,'before');
+  const clevAfterList=withClevelandDelta(alts[1],clevDelta,'after');
+  assert.equal(landState(clevBeforeDir,clevBeforeList,[clevAfterList]),'after');
+  assert.equal(landState(clevAfterDir,clevBeforeList,[clevAfterList]),'after');
+  const clevAfterTallBeforeMid=join(tmp,'clev-after-tall-before-mid');cpSync(clevAfterDir,clevAfterTallBeforeMid,{recursive:true});
+  setMid(clevAfterTallBeforeMid,clevBeforeMid);
+  assert.throws(()=>landState(clevAfterTallBeforeMid,clevBeforeList,[clevAfterList]),undefined,'mutant accepted: clev-after-tall-with-before-mid');
+  const clevBeforeTallAfterMid=join(tmp,'clev-before-tall-after-mid');cpSync(clevBeforeDir,clevBeforeTallAfterMid,{recursive:true});
+  setMid(clevBeforeTallAfterMid,clevAfterMid);
+  assert.throws(()=>landState(clevBeforeTallAfterMid,clevBeforeList,[clevAfterList]),undefined,'mutant accepted: clev-before-tall-with-after-mid');
+  writeFileSync(cpPath,JSON.stringify({version:2,pack:second,mid:[0,0,2,2]}));
+  assert.throws(()=>landState(clevAfterDir,clevBeforeList,[clevAfterList]),undefined,'mutant accepted: tampered-clev-tall');
+  console.log('PASS before, after and alt-after accepted; 14 mutants rejected (changed file, missing file, missing key, changed count, mixed areas, v2 tall without pack, far count without pack, mixed revisions, troy/cleveland mid cross-mismatches and tampered tall)');
  }finally{rmSync(tmp,{recursive:true,force:true});}
 }
 

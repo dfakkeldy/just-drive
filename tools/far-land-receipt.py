@@ -26,6 +26,8 @@ GUYSBOROUGH_RECEIPT = ROOT / 'tools/guysborough-turbines-delta/hashes.json'
 GUYSBOROUGH = json.loads(GUYSBOROUGH_RECEIPT.read_text()) if GUYSBOROUGH_RECEIPT.is_file() else None
 TROY_RECEIPT = ROOT / 'tools/troy-westbay-delta/hashes.json'
 TROY = json.loads(TROY_RECEIPT.read_text()) if TROY_RECEIPT.is_file() else None
+CLEVELAND_RECEIPT = ROOT / 'tools/cleveland-delta/hashes.json'
+CLEVELAND = json.loads(CLEVELAND_RECEIPT.read_text()) if CLEVELAND_RECEIPT.is_file() else None
 
 
 def with_guysborough_delta(base=LIST, delta=GUYSBOROUGH, side='after'):
@@ -55,6 +57,30 @@ def with_troy_westbay_delta(base, delta=TROY, side='after'):
     if not base or not delta:
         return None
     pack = delta.get('pack', 'areas/cansocauseway')
+    entry = base['packs'].get(pack)
+    if not entry:
+        return None
+    files = dict(entry['files'])
+    manifest = dict(entry['manifest'])
+    if side == 'before':
+        if not isinstance(delta.get('beforeMid'), list):
+            return None
+        manifest['mid'] = delta['beforeMid']
+    else:
+        tall = next((f for f in delta.get('files', []) if f['file'] == f'{pack}/tall.json'), None)
+        if not tall or not tall.get('sha256') or not isinstance(delta.get('afterMid'), list):
+            return None
+        files['tall.json'] = {'sha256': tall['sha256'], 'bytes': tall['bytes']}
+        manifest['mid'] = delta['afterMid']
+    packs = dict(base['packs'])
+    packs[pack] = {'files': files, 'manifest': manifest}
+    return {**base, 'packs': packs}
+
+
+def with_cleveland_delta(base, delta=CLEVELAND, side='after'):
+    if not base or not delta:
+        return None
+    pack = delta.get('pack', 'areas/pointtupper')
     entry = base['packs'].get(pack)
     if not entry:
         return None
@@ -122,12 +148,30 @@ def land_state(baked, listing=LIST, alts=None):
         if listing is LIST:
             g_before = with_guysborough_delta(listing, GUYSBOROUGH, 'before')
             g_after = with_guysborough_delta(listing, GUYSBOROUGH, 'after')
-            if TROY:
+
+            def bind_before(x):
+                y = x
+                if TROY:
+                    y = with_troy_westbay_delta(y, TROY, 'before')
+                if CLEVELAND:
+                    y = with_cleveland_delta(y, CLEVELAND, 'before')
+                return y
+
+            if TROY or CLEVELAND:
+                troy_after = with_troy_westbay_delta(g_after, TROY, 'after') if TROY else None
+                if troy_after and CLEVELAND:
+                    troy_after = with_cleveland_delta(troy_after, CLEVELAND, 'before')
+                cleveland_only = with_cleveland_delta(g_after, CLEVELAND, 'after') if CLEVELAND else None
+                if cleveland_only and TROY:
+                    cleveland_only = with_troy_westbay_delta(cleveland_only, TROY, 'before')
+                both_after = with_cleveland_delta(with_troy_westbay_delta(g_after, TROY, 'after'), CLEVELAND, 'after') if (TROY and CLEVELAND) else None
                 candidates = [x for x in (
-                    with_troy_westbay_delta(listing, TROY, 'before'),
-                    with_troy_westbay_delta(g_before, TROY, 'before'),
-                    with_troy_westbay_delta(g_after, TROY, 'before'),
-                    with_troy_westbay_delta(g_after, TROY, 'after'),
+                    bind_before(listing),
+                    bind_before(g_before),
+                    bind_before(g_after),
+                    troy_after,
+                    cleveland_only,
+                    both_after,
                 ) if x]
             else:
                 candidates = [x for x in (listing, g_before, g_after) if x]
@@ -295,9 +339,40 @@ def mutations():
                 raise SystemExit('SURVIVED ' + label)
             except Refused:
                 print('KILLED', label)
+
+        # Cleveland pointtupper mid-bound revision: matching mid accepted, cross-mismatches and tamper refused.
+        clev_before_mid, clev_after_mid = [620172, 5045988, 632460, 5058276], [620172.0, 5045988.0, 640652.0, 5060324.0]
+        clev_before_dir, clev_after_dir = tmp / 'clev-before', tmp / 'clev-after'
+        shutil.copytree(after_alt, clev_before_dir)
+        shutil.copytree(after_alt, clev_after_dir)
+        set_mid(clev_before_dir, clev_before_mid)
+        set_mid(clev_after_dir, clev_after_mid)
+        c_text = json.dumps({'version': 2, 'pack': 'areas/a', 'mid': clev_after_mid})
+        (clev_after_dir / 'areas/a/tall.json').write_text(c_text)
+        clev_delta = {
+            'pack': 'areas/a', 'beforeMid': clev_before_mid, 'afterMid': clev_after_mid,
+            'files': [{'file': 'areas/a/tall.json', 'sha256': sha(clev_after_dir / 'areas/a/tall.json'), 'bytes': len(c_text)}],
+        }
+        clev_before_listing = with_cleveland_delta(alt_listings[1], clev_delta, 'before')
+        clev_after_listing = with_cleveland_delta(alt_listings[1], clev_delta, 'after')
+        assert land_state(clev_before_dir, clev_before_listing, [clev_after_listing]) == 'after'
+        assert land_state(clev_after_dir, clev_before_listing, [clev_after_listing]) == 'after'
+        for label, src_dir, mutate in (
+            ('clev after-tall with before-mid', clev_after_dir, lambda d: set_mid(d, clev_before_mid)),
+            ('clev before-tall with after-mid', clev_before_dir, lambda d: set_mid(d, clev_after_mid)),
+            ('tampered clev tall', clev_after_dir, lambda d: (d / 'areas/a/tall.json').write_text(json.dumps({'version': 2, 'mid': [0, 0, 2, 2]}))),
+        ):
+            case_dir = tmp / ('clev-m-' + label.replace(' ', '-'))
+            shutil.copytree(src_dir, case_dir)
+            mutate(case_dir)
+            try:
+                land_state(case_dir, clev_before_listing, [clev_after_listing])
+                raise SystemExit('SURVIVED ' + label)
+            except Refused:
+                print('KILLED', label)
     finally:
         shutil.rmtree(tmp)
-    print('PASS far land receipt mutations: before, after and alt-after accepted; 11 mutants refused')
+    print('PASS far land receipt mutations: before, after and alt-after accepted; 14 mutants refused')
 
 
 def main():

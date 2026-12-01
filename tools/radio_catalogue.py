@@ -11,8 +11,9 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CREDIT = ('by', 'licence', 'source', 'date', 'text')
 TOP_KEYS = ('note', 'credits', 'stations', 'just_start')
-STATION_KEYS = ('dial', 'name', 'tracks', 'start')
-TRACK_KEYS = ('source', 'title', 'credit', 'credit_overrides', 'public', 'page')
+STATION_KEYS = ('dial', 'name', 'tracks', 'start', 'season')
+TRACK_KEYS = ('source', 'title', 'credit', 'credit_overrides', 'public', 'page', 'season')
+SEASONS = ('christmas',)
 RULES = json.loads(pathlib.Path(__file__).with_name('radio-attribution-rules.json').read_text())
 # The title card's credits, About and Just Listen show the music credit. It must not grow with every song (#232 named
 # songs and doubled it): credit by source and dial, never by song. tools/radio-expectations.mjs holds the same number.
@@ -77,6 +78,13 @@ def boolean_fields(value, fields, label):
             raise ValueError(f'{label}: {key} must be true or false (JSON booleans)')
 
 
+def season_field(value, label):
+    if 'season' in value:
+        season = value['season']
+        if not isinstance(season, str) or season not in SEASONS:
+            raise ValueError(f'{label}: season must be one of: {", ".join(SEASONS)}')
+
+
 def dial_value(value):
     return value.strip().lower()
 
@@ -113,6 +121,9 @@ def validate(plan):
         if not text(station.get('dial')) or not text(station.get('name')) or not isinstance(station.get('tracks'), list):
             raise ValueError(f'{label}: supply dial, name and tracks')
         boolean_fields(station, ('start',), label)
+        season_field(station, label)
+        if station.get('start') is True and station.get('season'):
+            raise ValueError(f'{label}: seasonal station cannot be marked start: true')
         if 'on this map' in normalized(station['name']):
             raise ValueError(f'{label}: station name must not say "on this map"; name the actual place')
         dial = dial_value(station['dial'])
@@ -130,6 +141,7 @@ def validate(plan):
             if not text(track.get('title')) or not isinstance(track.get('source'), str) or not re.fullmatch(r'[\w-]+', track['source']):
                 raise ValueError(f'{dial}: each song needs title and source (file stem: letters, digits, - or _)')
             boolean_fields(track, ('public', 'page'), label)
+            season_field(track, label)
             if 'on this map' in normalized(track['title']):
                 raise ValueError(f'{label}: track title must not say "on this map"; name the actual place')
             if not text(track.get('credit')):
@@ -152,6 +164,9 @@ def validate(plan):
         plan['just_start'] = dial_value(plan['just_start'])
         if plan['just_start'] not in seen:
             raise ValueError('just_start must name an existing station dial; change it when removing or changing that dial')
+        just_station = next(s for s in plan['stations'] if s['dial'] == plan['just_start'])
+        if just_station.get('season'):
+            raise ValueError('just_start must not name a seasonal station; off-season players need a year-round starting dial')
     return plan
 
 

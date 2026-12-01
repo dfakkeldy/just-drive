@@ -15,6 +15,7 @@ const { AREAS, ABOUT_URL, HELP_URL, LISTEN_URL, LISTEN_TEXT, keyCaps, KEYS, TOUC
 
 const mailIcon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b1620'/%3E%3Cpath d='M12 22h40v24H12z' fill='%23eef2f6'/%3E%3Cpath d='M12 22l20 15 20-15' fill='none' stroke='%23d0632e' stroke-width='4'/%3E%3C/svg%3E";
 const PICTURES = ['mail.jpg', 'road.jpg', 'village.jpg'];
+const CAMERA_PICTURES = ['cam-mabou.jpg', 'cam-cansocauseway.jpg'];
 
 const CSS = `
 :root{color-scheme:dark;--bg:#0b1620;--panel:#122230;--line:#24384a;--ink:#eef2f6;--dim:#b9c3cc;--quiet:#8a99a6;--accent:#edb486;--strong:#d0632e}
@@ -366,7 +367,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   if (!process.argv[2]) { console.error('usage: node tools/about-pages.mjs <site folder>'); process.exit(2); }
   mkdirSync(`${site}/about/img`, { recursive: true });
   copyFileSync(new URL('./page-links.js', import.meta.url), `${site}/about/page-links.js`);
-  for (const name of PICTURES) copyFileSync(new URL(`../assets/about/${name}`, import.meta.url), `${site}/about/img/${name}`);
+  for (const name of [...PICTURES, ...CAMERA_PICTURES]) copyFileSync(new URL(`../assets/about/${name}`, import.meta.url), `${site}/about/img/${name}`);
   for (const brand of ['mail', 'just']) {
     mkdirSync(`${site}/about/${brand}`, { recursive: true });
     writeFileSync(`${site}/about/${brand}/index.html`, aboutPage(brand));
