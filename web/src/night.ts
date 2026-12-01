@@ -281,6 +281,7 @@ export class Night {
   private readonly nearDistance: number[] = [];
   private readonly ready: NightLamp[] = [];
   private readonly extraLamps: NightLamp[] = [];
+  private readonly showcaseLamps: NightLamp[] = [];
   private readonly poolCandidates: NightLamp[] = [];
   private readonly town = { stars: 1, glow: 0 };
   /** Frames since the last try at placing lamps: the ground under a waiting lamp is looked up only every few frames. */
@@ -355,6 +356,15 @@ export class Night {
     for (const e of extra) {
       if (!Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(e.z) || e.power <= 0) continue;
       this.extraLamps.push({ x: e.x, z: e.z, y: e.y, glowY: null, glowLevel: 8, colour: e.colour, power: e.power, glow: 0, size: 0 });
+    }
+  }
+
+  /** Replace light pools contributed by distance-loaded showcase displays as they stream in and out. */
+  setShowcaseLamps(extra: readonly { x: number; y: number; z: number; colour: readonly [number, number, number]; power: number }[]): void {
+    this.showcaseLamps.length = 0;
+    for (const e of extra) {
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(e.z) || e.power <= 0) continue;
+      this.showcaseLamps.push({ x: e.x, z: e.z, y: e.y, glowY: null, glowLevel: 8, colour: e.colour, power: e.power, glow: 0, size: 0 });
     }
   }
 
@@ -477,10 +487,11 @@ export class Night {
     }
     const pools = u.nightPool.value as THREE.Vector4[], colours = u.nightPoolColour.value as THREE.Vector3[];
     let poolSource = this.ready;
-    if (this.extraLamps.length) {
+    if (this.extraLamps.length || this.showcaseLamps.length) {
       this.poolCandidates.length = 0;
       for (let i = 0; i < this.ready.length; i++) this.poolCandidates.push(this.ready[i]);
       for (let i = 0; i < this.extraLamps.length; i++) this.poolCandidates.push(this.extraLamps[i]);
+      for (let i = 0; i < this.showcaseLamps.length; i++) this.poolCandidates.push(this.showcaseLamps[i]);
       poolSource = this.poolCandidates;
     }
     nearestLamps(poolSource, at.x, at.z, pools.length, LAMP_REACH, this.near, this.nearDistance);

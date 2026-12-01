@@ -5,6 +5,50 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mutationSources } from '../tools/mutation-source.mjs';
+import { showcasePageHtml } from '../tools/showcase-page.mjs';
+
+// Serve /showcase/ during `vite serve`, matching tools/showcase-page.mjs on the built site.
+function devShowcasePage(): Plugin {
+  const dir = fileURLToPath(new URL('../assets/christmas/showcase', import.meta.url));
+  return {
+    name: 'mmm-dev-showcase-page', apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/showcase', (req, res, next) => {
+        const clean = (req.url ?? '/').split('?')[0];
+        if (clean === '' || clean === '/' || clean === '/index.html') {
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.end(showcasePageHtml());
+          return;
+        }
+        if (clean === '/manifest.json') {
+          const f = resolve(dir, 'manifest.json');
+          if (!existsSync(f)) return next();
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(readFileSync(f));
+          return;
+        }
+        const dm = /^\/displays\/([a-z]+-\d+\.json)$/.exec(clean);
+        if (dm) {
+          const f = resolve(dir, dm[1]);
+          if (!existsSync(f)) return next();
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(readFileSync(f));
+          return;
+        }
+        const m = /^\/img\/([a-z0-9-]+\.(?:jpg|jpeg|png|webp))$/i.exec(clean);
+        if (m) {
+          const f = resolve(dir, 'img', m[1]);
+          if (!existsSync(f)) return next();
+          const ext = m[1].split('.').pop()?.toLowerCase();
+          res.setHeader('Content-Type', ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+          res.end(readFileSync(f));
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
 
 // Serve static about/camera pictures during `vite serve`, matching tools/about-pages.mjs on the built site.
 function devAboutImages(): Plugin {
@@ -73,7 +117,7 @@ function servedMutation(file: string): Plugin {
 export default defineConfig(({ command }) => {
   if (command === 'build' && process.env.MMM_MUTATION !== undefined) throw Error('MMM_MUTATION is dev-only: unset it before vite build');
   return ({
-  plugins: [eraShaderBuild(), devAboutImages(), ...(command === 'serve' && process.env.MMM_MUTATION
+  plugins: [eraShaderBuild(), devAboutImages(), devShowcasePage(), ...(command === 'serve' && process.env.MMM_MUTATION
     ? [servedMutation(resolve(process.env.MMM_MUTATION))] : [])],
   base: './',
   define: { __PUBLIC_APP__: 'false' },

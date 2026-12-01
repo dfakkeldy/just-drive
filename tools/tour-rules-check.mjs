@@ -34,6 +34,7 @@ import {
   tourLaneOffset,
   wrapAngle,
 } from '../web/src/tour-rules.ts';
+import { showcaseIdsForArea } from '../web/src/christmas/showcase-registry.ts';
 
 // 1. URL parsing
 assert.equal(readTour(new URLSearchParams()), null, 'absent tour key is off');
@@ -55,6 +56,12 @@ const chaseCfg = readTour(new URLSearchParams('tour=scenic&view=chase'));
 assert.equal(chaseCfg?.kind, 'scenic');
 assert.equal(chaseCfg?.preferChristmas, false);
 assert.equal(chaseCfg?.pinnedView, 'chase');
+
+const showcaseCfg = readTour(new URLSearchParams('tour=showcase'));
+assert.ok(showcaseCfg, 'tour=showcase enables showcase tour');
+assert.equal(showcaseCfg.kind, 'showcase');
+assert.equal(showcaseCfg.preferChristmas, true);
+assert.equal(showcaseCfg.preferHouses, true);
 
 // 2. Synthetic road graph: square loop + dead-end spur + one-way ramp + out-of-bounds road
 const squareAndSpur = [
@@ -570,6 +577,25 @@ for (const [name, relDir] of areas) {
   }
   assert.ok(seen.size >= 5, `${name}: tours at least 5 distinct roads (got ${seen.size})`);
   assert.ok(p.familiarity.every(v => Number.isFinite(v) && v >= 0 && v <= 20), `${name}: familiarity bounded`);
+
+  // Showcase tour route: visits EVERY showcase house in Mabou (10), Port Hood (10) and Judique (7) with 0 dead ends
+  const scIds = showcaseIdsForArea(name);
+  if (scIds.size > 0) {
+    const scGraph = buildTourGraph(roads, buildings, bounds, null, { isNight: true, preferLights: true, showcaseIds: scIds });
+    const scPlanner = new TourPlanner(scGraph, true, true, true);
+    assert.equal(scPlanner.totalShowcaseIds.size, scIds.size, `${name}: all ${scIds.size} showcase houses lie on tour loop edges`);
+    const scStart = scPlanner.pickStart(0, 0, 0.9);
+    assert.ok(scStart && Number.isFinite(scStart.x), `${name}: showcase tour picks valid start`);
+    const visitedAll = new Set(scPlanner.visitedShowcaseIds);
+    for (let step = 0; step < 300 && visitedAll.size < scIds.size; step++) {
+      const e = scGraph.edges[scPlanner.currentEdge];
+      assert.equal(e.inCycle, true, `${name} showcase step ${step}: stays on loop`);
+      assert.ok(scPlanner.nextEdge >= 0, `${name} showcase step ${step}: no dead end`);
+      scPlanner.setEdge(scPlanner.nextEdge, 0);
+      for (const id of scPlanner.visitedShowcaseIds) visitedAll.add(id);
+    }
+    assert.equal(visitedAll.size, scIds.size, `${name}: showcase tour visits all ${scIds.size} showcase houses (got ${visitedAll.size})`);
+  }
   checkedAreas++;
 }
 

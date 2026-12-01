@@ -82,7 +82,8 @@ export function readChristmasSettings(
   const rawXmas = params.get('xmas');
   const rawChristmas = params.get('christmas');
   const gallery = modern && rawXmas?.trim().toLowerCase() === 'gallery';
-  const urlChoice = parseChoice(rawXmas) ?? parseChoice(rawChristmas);
+  const showcaseTour = modern && params.get('tour')?.trim().toLowerCase() === 'showcase';
+  const urlChoice = parseChoice(rawXmas) ?? parseChoice(rawChristmas) ?? (showcaseTour ? 'on' : null);
   const storedChoice = parseChoice(safeRead(store, CHRISTMAS_STORAGE_KEY));
   const choice: ChristmasChoice = gallery ? 'on' : (urlChoice ?? storedChoice ?? 'auto');
   const fromUrl = gallery || urlChoice !== null;

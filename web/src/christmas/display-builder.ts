@@ -12,8 +12,11 @@ import type { Building, BuildingStyle } from '../buildings';
 import {
   AREA_BUDGET,
   HOUSE_BUDGET,
+  SHOWCASE_BUDGET,
   STREET_BUDGET,
   auditAreaBudget,
+  auditShowcaseHouseBudget,
+  auditShowcaseSpacing,
   streetWindowCenters,
   type BudgetViolation,
   type HouseMetrics,
@@ -21,16 +24,20 @@ import {
 import {
   PATTERN_ID,
   resolvePalette,
+  validateDisplaySpec,
   type AnimationKind,
   type DisplayArea,
   type FigureSpec,
   type HouseDisplaySpec,
   type LightPattern,
   type LightStyle,
+  type LocalPoint3,
+  type ShowcasePrimitiveSpec,
   type StarOrSignSpec,
 } from './display-schema';
 import { buildingAnchors, type BuildingAnchors, type Vec3 } from './placement';
-import { displayMatchesBuilding, genericDisplayForHouse, loadAreaCustomDisplays } from './presets';
+import { displayMatchesBuilding, genericDisplayForHouse, loadAreaCustomDisplays, loadAreaShowcaseDisplays, parseShowcaseSpec } from './presets';
+import { showcaseHousesForArea } from './showcase-registry';
 
 export interface ExtraNightLamp {
   x: number;
@@ -86,6 +93,10 @@ export interface HouseCaps {
   maxBulbs?: number;
   maxProps?: number;
   maxLightPools?: number;
+  maxTriangles?: number;
+  showcase?: boolean;
+  /** When true, emit without clamping so budget audits report exact requested metrics. */
+  strictAudit?: boolean;
 }
 
 /** Shared geometry & bulb accumulator used by both house displays and the Port Hood Depot exterior. */
@@ -113,12 +124,15 @@ export class DisplayAccumulator {
   private houseBulbCap: number = HOUSE_BUDGET.maxBulbs;
   private housePropCap: number = HOUSE_BUDGET.maxProps;
   private housePoolCap: number = HOUSE_BUDGET.maxLightPools;
+  private houseTriCap: number = HOUSE_BUDGET.maxTriangles;
+  private houseIsShowcase = false;
+  private strictAudit = false;
   private bulbLimit: number;
   private triLimit: number;
 
-  constructor(readonly low: boolean) {
-    this.bulbLimit = low ? AREA_BUDGET.maxBulbsPhone : AREA_BUDGET.maxBulbsDesktop;
-    this.triLimit = low ? AREA_BUDGET.maxTrianglesPhone : AREA_BUDGET.maxTrianglesDesktop;
+  constructor(readonly low: boolean, areaLimits?: { maxBulbs?: number; maxTriangles?: number }) {
+    this.bulbLimit = areaLimits?.maxBulbs ?? (low ? AREA_BUDGET.maxBulbsPhone : AREA_BUDGET.maxBulbsDesktop);
+    this.triLimit = areaLimits?.maxTriangles ?? (low ? AREA_BUDGET.maxTrianglesPhone : AREA_BUDGET.maxTrianglesDesktop);
   }
 
   beginHouse(caps?: HouseCaps): void {
@@ -126,14 +140,30 @@ export class DisplayAccumulator {
     this.houseProps = 0;
     this.houseTris = 0;
     this.housePools = 0;
-    this.houseBulbCap = Math.min(HOUSE_BUDGET.maxBulbs, Math.max(0, caps?.maxBulbs ?? HOUSE_BUDGET.maxBulbs));
-    this.housePropCap = Math.min(HOUSE_BUDGET.maxProps, Math.max(0, caps?.maxProps ?? HOUSE_BUDGET.maxProps));
-    this.housePoolCap = Math.min(HOUSE_BUDGET.maxLightPools, Math.max(0, caps?.maxLightPools ?? HOUSE_BUDGET.maxLightPools));
+    this.houseIsShowcase = !!caps?.showcase;
+    this.strictAudit = !!caps?.strictAudit;
+    const defBulbs = this.houseIsShowcase
+      ? (this.low && !this.strictAudit ? SHOWCASE_BUDGET.phoneMaxBulbs : SHOWCASE_BUDGET.maxBulbs)
+      : HOUSE_BUDGET.maxBulbs;
+    const defProps = this.houseIsShowcase
+      ? (this.low && !this.strictAudit ? SHOWCASE_BUDGET.phoneMaxProps : SHOWCASE_BUDGET.maxProps)
+      : HOUSE_BUDGET.maxProps;
+    const defPools = this.houseIsShowcase
+      ? (this.low && !this.strictAudit ? SHOWCASE_BUDGET.phoneMaxLightPools : SHOWCASE_BUDGET.maxLightPools)
+      : HOUSE_BUDGET.maxLightPools;
+    const defTris = this.houseIsShowcase
+      ? (this.low && !this.strictAudit ? SHOWCASE_BUDGET.phoneMaxTriangles : SHOWCASE_BUDGET.maxTriangles)
+      : HOUSE_BUDGET.maxTriangles;
+    this.houseBulbCap = Math.min(defBulbs, Math.max(0, caps?.maxBulbs ?? defBulbs));
+    this.housePropCap = Math.min(defProps, Math.max(0, caps?.maxProps ?? defProps));
+    this.housePoolCap = Math.min(defPools, Math.max(0, caps?.maxLightPools ?? defPools));
+    this.houseTriCap = Math.min(defTris, Math.max(0, caps?.maxTriangles ?? defTris));
   }
 
   finishHouse(buildingId: number, x: number, z: number, custom: boolean): HouseMetrics {
     return {
       buildingId, x, z, custom,
+      ...(this.houseIsShowcase ? { showcase: true } : {}),
       bulbs: this.houseBulbs,
       props: this.houseProps,
       lightPools: this.housePools,
@@ -145,16 +175,19 @@ export class DisplayAccumulator {
   get totalTriangles(): number { return (this.solidPos.length + this.glowPos.length) / 9 + this.signs.length * 2; }
 
   canAddProp(estTris = 16): boolean {
+    if (this.strictAudit) return true;
     return this.houseProps < this.housePropCap
-      && this.houseTris + estTris <= HOUSE_BUDGET.maxTriangles
+      && this.houseTris + estTris <= this.houseTriCap
       && this.totalTriangles + estTris <= this.triLimit;
   }
 
   markProp(): void { this.houseProps++; }
 
   addBulb(x: number, y: number, z: number, col: [number, number, number], size: number, pattern: LightPattern, speed: number, offset: number, index: number, bypassHouseCap = false): boolean {
-    if (!bypassHouseCap && this.houseBulbs >= this.houseBulbCap) return false;
-    if (this.totalBulbs >= this.bulbLimit) return false;
+    if (!this.strictAudit) {
+      if (!bypassHouseCap && this.houseBulbs >= this.houseBulbCap) return false;
+      if (this.totalBulbs >= this.bulbLimit) return false;
+    }
     this.bulbPos.push(x, y, z);
     this.bulbCol.push(col[0], col[1], col[2]);
     this.bulbSize.push(size);
@@ -199,7 +232,7 @@ export class DisplayAccumulator {
   }
 
   addLightPool(x: number, y: number, z: number, hex: string, intensity: number, bypassHouseCap = false): boolean {
-    if (!bypassHouseCap && this.housePools >= this.housePoolCap) return false;
+    if (!this.strictAudit && !bypassHouseCap && this.housePools >= this.housePoolCap) return false;
     const [r, g, b] = hexToLinear(hex);
     this.lightPools.push({ x, y, z, colour: [r, g, b], power: 14 * Math.max(0.3, Math.min(2.0, intensity)) });
     this.housePools++;
@@ -214,8 +247,10 @@ export class DisplayAccumulator {
     shade = 1,
     bypassHouseCap = false,
   ): void {
-    if (!bypassHouseCap && this.houseTris >= HOUSE_BUDGET.maxTriangles) return;
-    if (this.totalTriangles >= this.triLimit) return;
+    if (!this.strictAudit) {
+      if (!bypassHouseCap && this.houseTris >= this.houseTriCap) return;
+      if (this.totalTriangles >= this.triLimit) return;
+    }
     this.solidPos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
     const r = col[0] * shade, g = col[1] * shade, b = col[2] * shade;
     this.solidCol.push(r, g, b, r, g, b, r, g, b);
@@ -233,8 +268,10 @@ export class DisplayAccumulator {
     amp: number,
     bypassHouseCap = false,
   ): void {
-    if (!bypassHouseCap && this.houseTris >= HOUSE_BUDGET.maxTriangles) return;
-    if (this.totalTriangles >= this.triLimit) return;
+    if (!this.strictAudit) {
+      if (!bypassHouseCap && this.houseTris >= this.houseTriCap) return;
+      if (this.totalTriangles >= this.triLimit) return;
+    }
     this.glowPos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
     this.glowCol.push(col[0], col[1], col[2], col[0], col[1], col[2], col[0], col[1], col[2]);
     const id = ANIM_ID[animKind];
@@ -329,7 +366,9 @@ export class DisplayAccumulator {
     const droop = style.droop ?? 0.04;
     const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
     if (len < 0.15) return;
-    const count = Math.max(2, Math.min(60, Math.floor(len / Math.max(0.25, baseSpacing)) + 1));
+    const minSpacing = this.houseIsShowcase ? 0.12 : 0.25;
+    const maxSegBulbs = this.houseIsShowcase ? 240 : 60;
+    const count = Math.max(2, Math.min(maxSegBulbs, Math.floor(len / Math.max(minSpacing, baseSpacing)) + 1));
     for (let i = 0; i < count; i++) {
       const t = count === 1 ? 0.5 : i / (count - 1);
       const sag = Math.sin(t * Math.PI) * droop;
@@ -593,10 +632,12 @@ export function compileHouseDisplay(
   custom: boolean,
   caps?: HouseCaps,
 ): HouseMetrics {
-  acc.beginHouse(caps);
+  const isShowcase = spec.tier === 'showcase' || !!caps?.showcase;
+  acc.beginHouse({ ...caps, showcase: isShowcase });
   const seed = (anchors.buildingId % 97) * 0.37;
+  const phoneSimplified = acc.low && isShowcase && !caps?.strictAudit;
   // Slightly wider spacing on phone to stay comfortably inside street & area budgets.
-  const spacingScale = acc.low ? (custom ? 1.15 : 1.35) : 1.0;
+  const spacingScale = phoneSimplified ? 1.65 : acc.low ? (custom ? 1.15 : 1.35) : 1.0;
 
   // 1. Eave strings
   if (spec.eaves) {
@@ -837,7 +878,385 @@ export function compileHouseDisplay(
     }
   }
 
+  // ---- Showcase-only custom light strings, arches, light nets & 3D primitives ----------------
+  if (isShowcase) {
+    const localToWorld = (pt: LocalPoint3, baseOverrideY?: number): Vec3 => {
+      const p = anchors.frontPoint(pt[0], pt[1], pt[2]);
+      return baseOverrideY !== undefined ? { x: p.x, y: baseOverrideY + pt[2], z: p.z } : p;
+    };
+    const groundForLocal = (u: number, v: number): { x: number; z: number; g: number } => {
+      const p = anchors.frontPoint(u, v, 0);
+      return { x: p.x, z: p.z, g: groundAt(p.x, p.z) };
+    };
+    const emitShowcaseTri = (
+      a: Vec3, b: Vec3, c: Vec3,
+      col: [number, number, number],
+      glow: boolean,
+      anim: AnimationKind,
+      pivotY: number,
+      phase: number,
+      amp: number,
+      shade = 1.0,
+    ) => {
+      if (glow) acc.addGlowTri(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, col, anim, pivotY, phase, amp);
+      else acc.addSolidTri(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, col, shade);
+    };
+    const rotateEuler = (lx: number, ly: number, lz: number, rot?: readonly [number, number, number]): [number, number, number] => {
+      if (!rot || (rot[0] === 0 && rot[1] === 0 && rot[2] === 0)) return [lx, ly, lz];
+      const rx = (rot[0] * Math.PI) / 180, ry = (rot[1] * Math.PI) / 180, rz = (rot[2] * Math.PI) / 180;
+      const cx = Math.cos(rx), sx = Math.sin(rx);
+      const cy = Math.cos(ry), sy = Math.sin(ry);
+      const cz = Math.cos(rz), sz = Math.sin(rz);
+      // X then Y then Z
+      const y1 = ly * cx - lz * sx, z1 = ly * sx + lz * cx;
+      const x2 = lx * cy + z1 * sy, z2 = -lx * sy + z1 * cy;
+      const x3 = x2 * cz - y1 * sz, y3 = x2 * sz + y1 * cz;
+      return [x3, y3, z2];
+    };
+    const emitTubePts = (
+      worldPts: readonly Vec3[],
+      radius: number,
+      segs: number,
+      col: [number, number, number],
+      glow: boolean,
+      anim: AnimationKind,
+      pivotY: number,
+      phase: number,
+      amp: number,
+    ) => {
+      if (worldPts.length < 2) return;
+      const rings: Vec3[][] = [];
+      for (let i = 0; i < worldPts.length; i++) {
+        const prev = worldPts[Math.max(0, i - 1)];
+        const next = worldPts[Math.min(worldPts.length - 1, i + 1)];
+        let tx = next.x - prev.x, ty = next.y - prev.y, tz = next.z - prev.z;
+        const tl = Math.hypot(tx, ty, tz) || 1;
+        tx /= tl; ty /= tl; tz /= tl;
+        // Stable orthonormal frame around tangent
+        const upX = Math.abs(ty) < 0.9 ? 0 : 1, upY = Math.abs(ty) < 0.9 ? 1 : 0, upZ = 0;
+        let bx = ty * upZ - tz * upY, by = tz * upX - tx * upZ, bz = tx * upY - ty * upX;
+        const bl = Math.hypot(bx, by, bz) || 1;
+        bx /= bl; by /= bl; bz /= bl;
+        const nx = by * tz - bz * ty, ny = bz * tx - bx * tz, nz = bx * ty - by * tx;
+        const ring: Vec3[] = [];
+        const p = worldPts[i];
+        for (let s = 0; s < segs; s++) {
+          const a = (s / segs) * Math.PI * 2;
+          const ca = Math.cos(a) * radius, sa = Math.sin(a) * radius;
+          ring.push({ x: p.x + bx * ca + nx * sa, y: p.y + by * ca + ny * sa, z: p.z + bz * ca + nz * sa });
+        }
+        rings.push(ring);
+      }
+      for (let i = 0; i < rings.length - 1; i++) {
+        const r0 = rings[i], r1 = rings[i + 1];
+        for (let s = 0; s < segs; s++) {
+          const sn = (s + 1) % segs;
+          const sh = 0.85 + 0.15 * Math.cos((s / segs) * Math.PI * 2);
+          emitShowcaseTri(r0[s], r0[sn], r1[sn], col, glow, anim, pivotY, phase, amp, sh);
+          emitShowcaseTri(r0[s], r1[sn], r1[s], col, glow, anim, pivotY, phase, amp, sh);
+        }
+      }
+    };
+
+    // 12. Custom 3D light strings
+    if (spec.lightStrings) {
+      spec.lightStrings.forEach((ls, li) => {
+        if (ls.points.length < 2) return;
+        const midPt = ls.points[ls.points.length >> 1];
+        const emit = () => {
+          for (let i = 0; i < ls.points.length - 1; i++) {
+            const pa = ls.points[i], pb = ls.points[i + 1];
+            const wa = ls.groundRelative ? localToWorld(pa, groundForLocal(pa[0], pa[1]).g) : localToWorld(pa);
+            const wb = ls.groundRelative ? localToWorld(pb, groundForLocal(pb[0], pb[1]).g) : localToWorld(pb);
+            acc.emitString(wa, wb, ls, seed + 20 + li * 1.7 + i * 0.3, !!ls.icicles, spacingScale);
+          }
+        };
+        if (ls.groundRelative) {
+          const g0 = groundForLocal(midPt[0], midPt[1]);
+          acc.recordYardProp(g0.x, g0.z, g0.g, emit);
+        } else {
+          emit();
+        }
+      });
+    }
+
+    // 13. Glowing yard/walkway arches
+    if (spec.lightArches) {
+      spec.lightArches.forEach((la, ai) => {
+        const midU = (la.from[0] + la.to[0]) * 0.5, midV = (la.from[1] + la.to[1]) * 0.5;
+        const gMid = groundForLocal(midU, midV);
+        const emit = () => {
+          const steps = phoneSimplified ? 10 : 18;
+          const pts: Vec3[] = [];
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const u = la.from[0] + (la.to[0] - la.from[0]) * t;
+            const v = la.from[1] + (la.to[1] - la.from[1]) * t;
+            const y = Math.sin(t * Math.PI) * la.height;
+            pts.push(localToWorld([u, v, y], gMid.g));
+          }
+          if (la.frame && acc.canAddProp(steps * 12)) {
+            acc.markProp();
+            const fCol = hexToLinear(la.frameColor ?? '#ffffff');
+            const fSegs = phoneSimplified ? 4 : 6;
+            emitTubePts(pts, la.frameRadius ?? 0.04, fSegs, fCol, la.glowFrame !== false, 'none', gMid.g, seed + ai, 0);
+          }
+          // Emit bulbs evenly along the full arch arc
+          const cols = resolvePalette(la.palette).map(hexToLinear);
+          const pat = la.pattern ?? 'chase';
+          const spd = la.speed ?? 1.0;
+          const sz = (la.size ?? 1.0) * 0.24;
+          const cum: number[] = [0];
+          for (let i = 1; i < pts.length; i++) {
+            cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z));
+          }
+          const totalLen = cum[cum.length - 1];
+          const stepM = Math.max(0.12, (la.spacing ?? 0.30) * spacingScale);
+          const nBulbs = Math.max(4, Math.min(180, Math.floor(totalLen / stepM) + 1));
+          for (let i = 0; i < nBulbs; i++) {
+            const d = (i / Math.max(1, nBulbs - 1)) * totalLen;
+            let k = 0;
+            while (k < cum.length - 2 && cum[k + 1] < d) k++;
+            const segLen = Math.max(1e-5, cum[k + 1] - cum[k]);
+            const f = (d - cum[k]) / segLen;
+            const px = pts[k].x + (pts[k + 1].x - pts[k].x) * f;
+            const py = pts[k].y + (pts[k + 1].y - pts[k].y) * f;
+            const pz = pts[k].z + (pts[k + 1].z - pts[k].z) * f;
+            if (!acc.addBulb(px, py, pz, cols[i % cols.length], sz, pat, spd, seed + 40 + ai * 1.3 + f, i)) break;
+          }
+        };
+        acc.recordYardProp(gMid.x, gMid.z, gMid.g, emit);
+      });
+    }
+
+    // 14. 2D light nets / curtains / pixel-art matrices
+    if (spec.lightNets) {
+      spec.lightNets.forEach((ln, ni) => {
+        const cols = resolvePalette(ln.palette).map(hexToLinear);
+        const pat = ln.pattern ?? 'twinkle';
+        const spd = ln.speed ?? 1.0;
+        const sz = (ln.size ?? 1.0) * 0.22;
+        const stepC = phoneSimplified && !ln.mask ? 2 : 1;
+        const stepR = phoneSimplified && !ln.mask ? 2 : 1;
+        const baseG = ln.groundRelative ? groundForLocal(ln.origin[0], ln.origin[1]) : null;
+        const emit = () => {
+          let idx = 0;
+          for (let r = 0; r < ln.rows; r += stepR) {
+            const vr = ln.rows === 1 ? 0 : r / (ln.rows - 1);
+            const maskRow = ln.mask?.[ln.rows - 1 - r];
+            for (let c = 0; c < ln.cols; c += stepC) {
+              let colIdx = idx % cols.length;
+              if (maskRow !== undefined) {
+                const ch = maskRow[c];
+                if (ch === '.' || ch === ' ') continue;
+                const digit = Number(ch);
+                if (digit >= 1 && digit <= 6) colIdx = (digit - 1) % cols.length;
+              }
+              const uc = ln.cols === 1 ? 0 : c / (ln.cols - 1);
+              const u = ln.origin[0] + ln.right[0] * uc + ln.up[0] * vr;
+              const v = ln.origin[1] + ln.right[1] * uc + ln.up[1] * vr;
+              const y = ln.origin[2] + ln.right[2] * uc + ln.up[2] * vr;
+              const w = baseG ? localToWorld([u, v, y], baseG.g) : localToWorld([u, v, y]);
+              if (!acc.addBulb(w.x, w.y, w.z, cols[colIdx], sz, pat, spd, seed + 60 + ni + uc * 3 + vr * 2, idx++)) return;
+            }
+          }
+        };
+        if (baseG) acc.recordYardProp(baseG.x, baseG.z, baseG.g, emit);
+        else emit();
+      });
+    }
+
+    // 15. Sculpted 3D primitives (box, cylinder, sphere, torus, star, tube)
+    if (spec.primitives) {
+      const segScale = (n: number, minVal: number) => (phoneSimplified ? Math.max(minVal, Math.round(n * 0.55)) : n);
+      spec.primitives.forEach((pr: ShowcasePrimitiveSpec, pi: number) => {
+        const col = hexToLinear(pr.color);
+        const glow = !!pr.glow;
+        const anim: AnimationKind = pr.animate ?? 'none';
+        const amp = anim === 'sway' ? 0.05 : anim === 'bob' ? 0.05 : anim === 'nod' ? 0.04 : 0;
+        const phase = pr.phase ?? (seed + pi * 0.9);
+        const anchorPt: LocalPoint3 = pr.kind === 'tube' ? pr.points[0] : pr.at;
+        const gInfo = pr.groundRelative ? groundForLocal(anchorPt[0], anchorPt[1]) : null;
+        const baseY = gInfo ? gInfo.g : anchors.base;
+        const pivotY = baseY + anchorPt[2];
+
+        const estTris = (() => {
+          if (pr.kind === 'box') return 12;
+          if (pr.kind === 'cylinder') return segScale(pr.segs ?? 10, 4) * 4;
+          if (pr.kind === 'sphere') { const s = segScale(pr.segs ?? 10, 6); return s * s; }
+          if (pr.kind === 'torus') return 2 * segScale(pr.segs ?? 14, 6) * segScale(pr.tubeSegs ?? 6, 4);
+          if (pr.kind === 'star') return 8 * (pr.points ?? 5);
+          return 2 * Math.max(1, pr.points.length - 1) * segScale(pr.segs ?? 6, 4);
+        })();
+
+        const emit = () => {
+          if (!acc.canAddProp(estTris)) return;
+          acc.markProp();
+          const ptOf = (lx: number, ly: number, lz: number, rot?: readonly [number, number, number]): Vec3 => {
+            const [rx, ry, rz] = rotateEuler(lx, ly, lz, rot);
+            return localToWorld([anchorPt[0] + rx, anchorPt[1] + rz, anchorPt[2] + ry], gInfo ? gInfo.g : undefined);
+          };
+
+          if (pr.kind === 'box') {
+            const [sx, sy, sz] = pr.size;
+            const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+            const v000 = ptOf(-hx, -hy, -hz, pr.rot), v100 = ptOf(hx, -hy, -hz, pr.rot);
+            const v110 = ptOf(hx, hy, -hz, pr.rot), v010 = ptOf(-hx, hy, -hz, pr.rot);
+            const v001 = ptOf(-hx, -hy, hz, pr.rot), v101 = ptOf(hx, -hy, hz, pr.rot);
+            const v111 = ptOf(hx, hy, hz, pr.rot), v011 = ptOf(-hx, hy, hz, pr.rot);
+            const quad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, sh: number) => {
+              emitShowcaseTri(a, b, c, col, glow, anim, pivotY, phase, amp, sh);
+              emitShowcaseTri(a, c, d, col, glow, anim, pivotY, phase, amp, sh);
+            };
+            quad(v001, v101, v111, v011, 1.0);
+            quad(v100, v000, v010, v110, 0.88);
+            quad(v101, v100, v110, v111, 0.92);
+            quad(v000, v001, v011, v010, 0.92);
+            quad(v011, v111, v110, v010, 1.05);
+            quad(v000, v100, v101, v001, 0.78);
+          } else if (pr.kind === 'cylinder') {
+            const segs = segScale(pr.segs ?? 10, 4);
+            const rb = pr.rBottom, rt = pr.rTop, h = pr.height;
+            const botCenter = ptOf(0, 0, 0, pr.rot), topCenter = ptOf(0, h, 0, pr.rot);
+            for (let i = 0; i < segs; i++) {
+              const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+              const b0 = ptOf(Math.cos(a0) * rb, 0, Math.sin(a0) * rb, pr.rot);
+              const b1 = ptOf(Math.cos(a1) * rb, 0, Math.sin(a1) * rb, pr.rot);
+              const sh = 0.85 + 0.15 * Math.cos(a0);
+              if (rt <= 0.005) {
+                emitShowcaseTri(b0, b1, topCenter, col, glow, anim, pivotY, phase, amp, sh);
+              } else {
+                const t0 = ptOf(Math.cos(a0) * rt, h, Math.sin(a0) * rt, pr.rot);
+                const t1 = ptOf(Math.cos(a1) * rt, h, Math.sin(a1) * rt, pr.rot);
+                emitShowcaseTri(b0, b1, t1, col, glow, anim, pivotY, phase, amp, sh);
+                emitShowcaseTri(b0, t1, t0, col, glow, anim, pivotY, phase, amp, sh);
+                emitShowcaseTri(topCenter, t0, t1, col, glow, anim, pivotY, phase, amp, 1.05);
+              }
+              emitShowcaseTri(botCenter, b1, b0, col, glow, anim, pivotY, phase, amp, 0.78);
+            }
+          } else if (pr.kind === 'sphere') {
+            const segs = segScale(pr.segs ?? 10, 6);
+            const rings = Math.max(4, Math.round(segs * 0.65));
+            const [rx, ry, rz] = typeof pr.radius === 'number' ? [pr.radius, pr.radius, pr.radius] : pr.radius;
+            for (let r = 0; r < rings; r++) {
+              const phi0 = (r / rings) * Math.PI, phi1 = ((r + 1) / rings) * Math.PI;
+              const sp0 = Math.sin(phi0), cp0 = Math.cos(phi0);
+              const sp1 = Math.sin(phi1), cp1 = Math.cos(phi1);
+              for (let s = 0; s < segs; s++) {
+                const th0 = (s / segs) * Math.PI * 2, th1 = ((s + 1) / segs) * Math.PI * 2;
+                const p00 = ptOf(rx * sp0 * Math.cos(th0), ry * cp0, rz * sp0 * Math.sin(th0));
+                const p10 = ptOf(rx * sp0 * Math.cos(th1), ry * cp0, rz * sp0 * Math.sin(th1));
+                const p01 = ptOf(rx * sp1 * Math.cos(th0), ry * cp1, rz * sp1 * Math.sin(th0));
+                const p11 = ptOf(rx * sp1 * Math.cos(th1), ry * cp1, rz * sp1 * Math.sin(th1));
+                const sh = 0.85 + 0.15 * cp0;
+                if (r > 0) emitShowcaseTri(p00, p10, p11, col, glow, anim, pivotY, phase, amp, sh);
+                if (r < rings - 1) emitShowcaseTri(p00, p11, p01, col, glow, anim, pivotY, phase, amp, sh);
+              }
+            }
+          } else if (pr.kind === 'torus') {
+            const segs = segScale(pr.segs ?? 14, 6);
+            const tSegs = segScale(pr.tubeSegs ?? 6, 4);
+            const arcRad = ((pr.arc ?? 360) * Math.PI) / 180;
+            const closed = (pr.arc ?? 360) >= 359.5;
+            const ringCount = closed ? segs : segs + 1;
+            const grid: Vec3[][] = [];
+            for (let i = 0; i < ringCount; i++) {
+              const a = closed ? (i / segs) * Math.PI * 2 : (i / segs) * arcRad;
+              const ca = Math.cos(a), sa = Math.sin(a);
+              const ring: Vec3[] = [];
+              for (let j = 0; j < tSegs; j++) {
+                const b = (j / tSegs) * Math.PI * 2;
+                const rCur = pr.radius + Math.cos(b) * pr.tube;
+                const lz = Math.sin(b) * pr.tube;
+                ring.push(ptOf(ca * rCur, sa * rCur, lz, pr.rot));
+              }
+              grid.push(ring);
+            }
+            for (let i = 0; i < segs; i++) {
+              const r0 = grid[i], r1 = grid[closed ? (i + 1) % segs : i + 1];
+              for (let j = 0; j < tSegs; j++) {
+                const jn = (j + 1) % tSegs;
+                const sh = 0.86 + 0.14 * Math.sin((j / tSegs) * Math.PI * 2);
+                emitShowcaseTri(r0[j], r1[j], r1[jn], col, glow, anim, pivotY, phase, amp, sh);
+                emitShowcaseTri(r0[j], r1[jn], r0[jn], col, glow, anim, pivotY, phase, amp, sh);
+              }
+            }
+          } else if (pr.kind === 'star') {
+            const arms = pr.points ?? 5;
+            const hd = (pr.depth ?? 0.16) * 0.5;
+            const frontTip = ptOf(0, 0, hd, pr.rot);
+            const backTip = ptOf(0, 0, -hd, pr.rot);
+            const ring: Vec3[] = [];
+            const totalVerts = arms * 2;
+            for (let i = 0; i < totalVerts; i++) {
+              const a = (i / totalVerts) * Math.PI * 2 + Math.PI * 0.5;
+              const r = i % 2 === 0 ? pr.rOuter : pr.rInner;
+              ring.push(ptOf(Math.cos(a) * r, Math.sin(a) * r, 0, pr.rot));
+            }
+            for (let i = 0; i < totalVerts; i++) {
+              const next = (i + 1) % totalVerts;
+              emitShowcaseTri(frontTip, ring[i], ring[next], col, glow, anim, pivotY, phase, amp, 1.0);
+              emitShowcaseTri(backTip, ring[next], ring[i], col, glow, anim, pivotY, phase, amp, 0.85);
+            }
+          } else {
+            const segs = segScale(pr.segs ?? 6, 4);
+            const wPts = pr.points.map(pt => localToWorld(pt, gInfo ? groundForLocal(pt[0], pt[1]).g : undefined));
+            emitTubePts(wPts, pr.radius, segs, col, glow, anim, pivotY, phase, amp);
+          }
+        };
+
+        if (gInfo) acc.recordYardProp(gInfo.x, gInfo.z, gInfo.g, emit);
+        else emit();
+      });
+    }
+  }
+
   return acc.finishHouse(anchors.buildingId, anchors.cx, anchors.cz, custom);
+}
+
+export interface ShowcaseAuditResult {
+  readonly schemaErrors: readonly string[];
+  readonly desktopMetrics: HouseMetrics | null;
+  readonly phoneMetrics: HouseMetrics | null;
+  readonly violations: readonly BudgetViolation[];
+  readonly drawCalls: number;
+}
+
+/** Strict unclamped schema + SHOWCASE_BUDGET audit for one showcase house spec (desktop + simplified phone). */
+export function auditShowcaseDisplay(
+  raw: unknown,
+  fileName: string,
+  building: Building,
+  style: BuildingStyle | undefined,
+  village: readonly [number, number],
+  exag: number,
+  seaLevel: number,
+): ShowcaseAuditResult {
+  const schemaErrors = validateDisplaySpec(raw, fileName);
+  if (schemaErrors.length) {
+    return { schemaErrors, desktopMetrics: null, phoneMetrics: null, violations: [], drawCalls: 0 };
+  }
+  const spec = raw as HouseDisplaySpec;
+  if (spec.tier !== 'showcase') {
+    return { schemaErrors: ['tier: showcase file must set tier to "showcase"'], desktopMetrics: null, phoneMetrics: null, violations: [], drawCalls: 0 };
+  }
+  const anchors = buildingAnchors(building, style, village, exag, seaLevel);
+  const deskAcc = new DisplayAccumulator(false, { maxBulbs: 1e9, maxTriangles: 1e9 });
+  const desktopMetrics = compileHouseDisplay(deskAcc, spec, anchors, () => anchors.base, true, { showcase: true, strictAudit: true });
+  const phoneAcc = new DisplayAccumulator(true);
+  const phoneMetrics = compileHouseDisplay(phoneAcc, spec, anchors, () => anchors.base, true, { showcase: true });
+  const drawCalls = (deskAcc.bulbPos.length > 0 ? 1 : 0)
+    + (deskAcc.solidPos.length > 0 ? 1 : 0)
+    + (deskAcc.glowPos.length > 0 ? 1 : 0)
+    + (deskAcc.signs.length > 0 ? 1 : 0);
+  const violations: BudgetViolation[] = [
+    ...auditShowcaseHouseBudget(desktopMetrics, false),
+    ...auditShowcaseHouseBudget(phoneMetrics, true),
+  ];
+  if (drawCalls > SHOWCASE_BUDGET.maxDrawCalls) {
+    violations.push({ scope: 'house', subject: `showcase:${spec.buildingId}`, metric: 'drawCalls', actual: drawCalls, limit: SHOWCASE_BUDGET.maxDrawCalls });
+  }
+  return { schemaErrors: [], desktopMetrics, phoneMetrics, violations, drawCalls };
 }
 
 // ---- GPU shaders ---------------------------------------------------------------------------
@@ -994,47 +1413,164 @@ export interface ChristmasBuildOptions {
   groundAt: (x: number, z: number) => number;
   /** Optional building ID to force decorated (for ?xmas=gallery&house=<id>). */
   galleryHouse?: number | null;
+  /** Optional initial camera/player position for immediate distance-loaded showcase builds. */
+  initialView?: { readonly x: number; readonly z: number } | null;
   /** Optional extra emitter hook (used for Port Hood Mail Depot exterior, sharing the same area batch). */
   extraEmit?: (acc: DisplayAccumulator) => void;
   /** World-space origin of the extraEmit landmark so its bulbs/props/pools count in the street window budget. */
   extraOrigin?: { readonly x: number; readonly z: number };
   /** Optional callback for late-grounded light pools (e.g. Port Hood Depot once fine terrain loads). */
   onLatePools?: (pools: readonly ExtraNightLamp[]) => void;
+  /** Optional callback whenever distance-loaded showcase light pools change. */
+  onShowcasePools?: (pools: readonly ExtraNightLamp[]) => void;
   /** Optional custom modules map (for testing without Vite glob). */
   customModules?: Record<string, unknown>;
+  /** Optional synchronous showcase modules map (for testing without network fetches). */
+  showcaseModules?: Record<string, unknown>;
+  /** Optional base URL for on-demand showcase JSON fetches (default: './showcase/displays/'). */
+  showcaseBaseUrl?: string;
 }
 
-/** Batched scene object holding all Christmas house + depot displays for an area. */
+interface ShowcaseEntry {
+  readonly slug: string;
+  readonly buildingId: number;
+  readonly anchors: BuildingAnchors;
+  spec: HouseDisplaySpec | null;
+  fetchState: 'idle' | 'loading' | 'loaded' | 'missing';
+}
+
+/** Batched scene object holding all Christmas house + depot displays for an area, with distance-loaded showcase houses. */
 export class ChristmasDisplays {
   readonly group = new THREE.Group();
-  readonly houses: readonly HouseMetrics[];
+  houses: readonly HouseMetrics[] = [];
   readonly specs: ReadonlyMap<number, HouseDisplaySpec>;
   readonly lightPools: readonly ExtraNightLamp[];
-  readonly violations: readonly BudgetViolation[];
-  readonly drawCalls: number;
-  readonly totalBulbs: number;
-  readonly totalTriangles: number;
-  private readonly bulbMat: THREE.ShaderMaterial | null = null;
-  private readonly glowMat: THREE.ShaderMaterial | null = null;
-  private readonly bulbPosAttr: THREE.BufferAttribute | null = null;
-  private readonly solidPosAttr: THREE.BufferAttribute | null = null;
-  private readonly glowPosAttr: THREE.BufferAttribute | null = null;
-  private readonly glowAnimAttr: THREE.BufferAttribute | null = null;
-  private readonly signPosAttr: THREE.BufferAttribute | null = null;
-  private readonly yardSeats: YardSeatRecord[];
+  showcaseLightPools: readonly ExtraNightLamp[] = [];
+  violations: readonly BudgetViolation[] = [];
+  drawCalls = 0;
+  totalBulbs = 0;
+  totalTriangles = 0;
+  loadedShowcaseIds: ReadonlySet<number> = new Set();
+  readonly showcaseCount: number;
+  pendingShowcase = 0;
+
+  private readonly area: DisplayArea;
+  private readonly low: boolean;
+  private readonly nightMix: number;
+  private readonly groundAt: (x: number, z: number) => number;
+  private readonly galleryHouse: number | null;
+  private readonly showcaseBaseUrl: string;
+  private readonly baseAcc: DisplayAccumulator;
+  private readonly baseHouses: HouseMetrics[];
+  private readonly extraStreetItems: HouseMetrics[];
+  private readonly showcaseEntries: ShowcaseEntry[];
+  private readonly spacingViolations: BudgetViolation[];
+  private bulbMat: THREE.ShaderMaterial | null = null;
+  private glowMat: THREE.ShaderMaterial | null = null;
+  private bulbPosAttr: THREE.BufferAttribute | null = null;
+  private solidPosAttr: THREE.BufferAttribute | null = null;
+  private glowPosAttr: THREE.BufferAttribute | null = null;
+  private glowAnimAttr: THREE.BufferAttribute | null = null;
+  private signPosAttr: THREE.BufferAttribute | null = null;
+  private yardSeats: YardSeatRecord[] = [];
+  private baseSeatCount = 0;
   private readonly onLatePools?: (pools: readonly ExtraNightLamp[]) => void;
+  private readonly onShowcasePools?: (pools: readonly ExtraNightLamp[]) => void;
   private seatWait = 0;
+  private lastViewportHeight = 900;
+  private lastPixelRatio = 1;
+  private lastTime = 0;
+  private activeShowcaseKey = '';
+  private lastSyncX = NaN;
+  private lastSyncZ = NaN;
+  private lastView: { readonly x: number; readonly z: number } | null = null;
+  private lastTerrain: { heightAt(x: number, z: number): number | null } | null = null;
+  private disposed = false;
   private readonly disposables: Array<{ dispose(): void }> = [];
 
   constructor(options: ChristmasBuildOptions) {
     this.group.name = 'christmas-displays';
+    this.area = options.area;
+    this.low = options.low;
+    this.nightMix = Math.max(0, Math.min(1, options.nightLevel));
+    this.groundAt = options.groundAt;
+    this.galleryHouse = options.galleryHouse ?? null;
+    this.showcaseBaseUrl = options.showcaseBaseUrl ?? './showcase/displays/';
     this.onLatePools = options.onLatePools;
+    this.onShowcasePools = options.onShowcasePools;
+
     const custom = loadAreaCustomDisplays(options.area, options.customModules);
-    const acc = new DisplayAccumulator(options.low);
+    const primaryHouses = options.buildings.filter(b =>
+      b.kind === 'house' && b.shape === undefined && (b.buildingId ?? b.id) === b.id,
+    );
+
+    // Prepare distance-loaded showcase entries first so spacing & street/area headroom are reserved upfront.
+    const showcaseEntries: ShowcaseEntry[] = [];
+    const showcaseIdSet = new Set<number>();
+    const resolvedSpecs = new Map<number, HouseDisplaySpec>();
+    if (options.showcaseModules !== undefined) {
+      const showcase = loadAreaShowcaseDisplays(options.area, options.showcaseModules);
+      for (const b of primaryHouses) {
+        const id = b.buildingId ?? b.id;
+        const scSpec = showcase.get(id);
+        if (!scSpec || !displayMatchesBuilding(scSpec, b)) continue;
+        const style = options.styles[String(id)];
+        const anchors = buildingAnchors(b, style, options.village, options.exag, options.seaLevel);
+        showcaseEntries.push({ slug: `${options.area}-${id}`, buildingId: id, anchors, spec: scSpec, fetchState: 'loaded' });
+        showcaseIdSet.add(id);
+        resolvedSpecs.set(id, scSpec);
+      }
+    } else {
+      const regById = new Map(showcaseHousesForArea(options.area).map(h => [h.buildingId, h]));
+      for (const b of primaryHouses) {
+        const id = b.buildingId ?? b.id;
+        const reg = regById.get(id);
+        if (!reg) continue;
+        const site = b.site ?? b;
+        if (Math.hypot(site.x - reg.at[0], site.y - reg.at[1]) > 4) continue;
+        const style = options.styles[String(id)];
+        const anchors = buildingAnchors(b, style, options.village, options.exag, options.seaLevel);
+        showcaseEntries.push({ slug: reg.slug, buildingId: id, anchors, spec: null, fetchState: 'idle' });
+        showcaseIdSet.add(id);
+      }
+    }
+    this.showcaseEntries = showcaseEntries;
+    this.showcaseCount = showcaseEntries.length;
+    this.spacingViolations = auditShowcaseSpacing(
+      showcaseEntries.map(e => ({ buildingId: e.buildingId, x: e.anchors.cx, z: e.anchors.cz })),
+    );
+
+    // Reserve area bulb headroom for distance-loaded showcase displays when this area has showcase houses.
+    const areaMaxBulbs = options.low ? AREA_BUDGET.maxBulbsPhone : AREA_BUDGET.maxBulbsDesktop;
+    const areaMaxTris = options.low ? AREA_BUDGET.maxTrianglesPhone : AREA_BUDGET.maxTrianglesDesktop;
+    const reservedShowcaseBulbs = showcaseEntries.length > 0
+      ? (options.low ? SHOWCASE_BUDGET.phoneMaxBulbs : Math.min(2, showcaseEntries.length) * SHOWCASE_BUDGET.maxBulbs)
+      : 0;
+    const reservedShowcaseTris = showcaseEntries.length > 0
+      ? (options.low ? SHOWCASE_BUDGET.phoneMaxTriangles : Math.min(2, showcaseEntries.length) * SHOWCASE_BUDGET.maxTriangles)
+      : 0;
+    const acc = new DisplayAccumulator(options.low, {
+      maxBulbs: Math.max(0, areaMaxBulbs - reservedShowcaseBulbs),
+      maxTriangles: Math.max(0, areaMaxTris - reservedShowcaseTris),
+    });
     const houseMetrics: HouseMetrics[] = [];
     const extraStreetItems: HouseMetrics[] = [];
     const streetItems: HouseMetrics[] = [];
-    const resolvedSpecs = new Map<number, HouseDisplaySpec>();
+
+    // Reserve street window headroom at each showcase house so nearby generic houses never crowd a showcase window.
+    for (const sc of showcaseEntries) {
+      streetItems.push({
+        buildingId: sc.buildingId,
+        x: sc.anchors.cx,
+        z: sc.anchors.cz,
+        custom: true,
+        showcase: true,
+        bulbs: options.low ? SHOWCASE_BUDGET.phoneMaxBulbs : SHOWCASE_BUDGET.maxBulbs,
+        props: options.low ? SHOWCASE_BUDGET.phoneMaxProps : SHOWCASE_BUDGET.maxProps,
+        lightPools: options.low ? SHOWCASE_BUDGET.phoneMaxLightPools : SHOWCASE_BUDGET.maxLightPools,
+        triangles: options.low ? SHOWCASE_BUDGET.phoneMaxTriangles : SHOWCASE_BUDGET.maxTriangles,
+      });
+    }
 
     // Emit any landmark extra (e.g. Port Hood Mail Depot) FIRST so houses share the same 250 m street budget with it.
     if (options.extraEmit) {
@@ -1093,13 +1629,11 @@ export class ChristmasDisplays {
       return { maxBulbs, maxProps, maxLightPools };
     };
 
-    // Compile custom showcase houses first so they always receive full priority inside street & area budgets.
-    const primaryHouses = options.buildings.filter(b =>
-      b.kind === 'house' && b.shape === undefined && (b.buildingId ?? b.id) === b.id,
-    );
+    // Compile custom standard houses first, skipping showcase houses (which distance-load dynamically).
+    const nonShowcase = primaryHouses.filter(b => !showcaseIdSet.has(b.buildingId ?? b.id));
     const ordered = [
-      ...primaryHouses.filter(b => custom.has(b.buildingId ?? b.id) || (b.buildingId ?? b.id) === options.galleryHouse),
-      ...primaryHouses.filter(b => !custom.has(b.buildingId ?? b.id) && (b.buildingId ?? b.id) !== options.galleryHouse),
+      ...nonShowcase.filter(b => custom.has(b.buildingId ?? b.id) || (b.buildingId ?? b.id) === options.galleryHouse),
+      ...nonShowcase.filter(b => !custom.has(b.buildingId ?? b.id) && (b.buildingId ?? b.id) !== options.galleryHouse),
     ];
 
     for (const b of ordered) {
@@ -1126,31 +1660,137 @@ export class ChristmasDisplays {
       }
     }
 
-    let draws = 0;
-    const nightMix = Math.max(0, Math.min(1, options.nightLevel));
+    this.baseAcc = acc;
+    this.baseHouses = houseMetrics;
+    this.extraStreetItems = extraStreetItems;
+    this.baseSeatCount = acc.yardSeats.length;
+    this.specs = resolvedSpecs;
+    this.lightPools = acc.lightPools;
 
-    if (acc.bulbPos.length > 0) {
+    // Initial mesh build (including any showcase house matching galleryHouse or initialView).
+    const initialIds = this.selectShowcaseIds(options.initialView ?? null);
+    this.rebuildBatches(initialIds, null);
+  }
+
+  /** Determine which showcase house IDs should currently be loaded for `view` (with load/unload hysteresis), fetching JSON on demand. */
+  private selectShowcaseIds(view: { readonly x: number; readonly z: number } | null): number[] {
+    if (!this.showcaseEntries.length) return [];
+    const loadR = this.low ? SHOWCASE_BUDGET.phoneLoadDistanceMetres : SHOWCASE_BUDGET.loadDistanceMetres;
+    const unloadR = this.low ? SHOWCASE_BUDGET.phoneUnloadDistanceMetres : SHOWCASE_BUDGET.unloadDistanceMetres;
+    const scored: Array<{ entry: ShowcaseEntry; dist: number; forced: boolean }> = [];
+    for (const e of this.showcaseEntries) {
+      const forced = this.galleryHouse !== null && e.buildingId === this.galleryHouse;
+      const dist = view ? Math.hypot(e.anchors.cx - view.x, e.anchors.cz - view.z) : Infinity;
+      const wasLoaded = this.loadedShowcaseIds.has(e.buildingId);
+      const limit = wasLoaded ? unloadR : loadR;
+      if (forced || dist <= limit) {
+        scored.push({ entry: e, dist, forced });
+      }
+    }
+    scored.sort((a, b) => (a.forced !== b.forced ? (a.forced ? -1 : 1) : a.dist - b.dist));
+    const maxLoaded = this.low ? 1 : 2;
+    const chosen = scored.slice(0, maxLoaded);
+    const readyIds: number[] = [];
+    for (const { entry } of chosen) {
+      if (entry.spec) {
+        readyIds.push(entry.buildingId);
+      } else if (entry.fetchState === 'idle' && typeof fetch === 'function') {
+        this.fetchShowcaseEntry(entry);
+      }
+    }
+    return readyIds.sort((a, b) => a - b);
+  }
+
+  private fetchShowcaseEntry(entry: ShowcaseEntry): void {
+    entry.fetchState = 'loading';
+    this.pendingShowcase++;
+    const fileName = `${entry.slug}.json`;
+    fetch(`${this.showcaseBaseUrl}${fileName}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(raw => {
+        if (this.disposed) return;
+        const spec = raw ? parseShowcaseSpec(raw, fileName, this.area) : null;
+        if (spec) {
+          entry.spec = spec;
+          entry.fetchState = 'loaded';
+          (this.specs as Map<number, HouseDisplaySpec>).set(entry.buildingId, spec);
+          this.syncShowcase(this.lastView, this.lastTerrain);
+        } else {
+          entry.fetchState = 'missing';
+        }
+      })
+      .catch(() => { entry.fetchState = 'missing'; })
+      .finally(() => { this.pendingShowcase = Math.max(0, this.pendingShowcase - 1); });
+  }
+
+  private clearMeshes(): void {
+    for (const d of this.disposables) d.dispose();
+    this.disposables.length = 0;
+    this.group.clear();
+    this.bulbMat = null;
+    this.glowMat = null;
+    this.bulbPosAttr = null;
+    this.solidPosAttr = null;
+    this.glowPosAttr = null;
+    this.glowAnimAttr = null;
+    this.signPosAttr = null;
+  }
+
+  private rebuildBatches(
+    showcaseIds: readonly number[],
+    terrain: { heightAt(x: number, z: number): number | null } | null,
+  ): void {
+    this.clearMeshes();
+    const base = this.baseAcc;
+    const scAcc = new DisplayAccumulator(this.low, {
+      maxBulbs: Math.max(0, (this.low ? AREA_BUDGET.maxBulbsPhone : AREA_BUDGET.maxBulbsDesktop) - base.totalBulbs),
+      maxTriangles: Math.max(0, (this.low ? AREA_BUDGET.maxTrianglesPhone : AREA_BUDGET.maxTrianglesDesktop) - base.totalTriangles),
+    });
+    const activeMetrics: HouseMetrics[] = [];
+    for (const id of showcaseIds) {
+      const entry = this.showcaseEntries.find(e => e.buildingId === id);
+      if (!entry?.spec) continue;
+      const gAt = (x: number, z: number) => {
+        const tg = terrain?.heightAt(x, z);
+        if (tg !== null && tg !== undefined && Number.isFinite(tg)) return tg;
+        const g = this.groundAt(x, z);
+        return Number.isFinite(g) ? g : entry.anchors.base;
+      };
+      const m = compileHouseDisplay(scAcc, entry.spec, entry.anchors, gAt, true, { showcase: true });
+      if (m.bulbs > 0 || m.triangles > 0 || m.lightPools > 0) activeMetrics.push(m);
+    }
+
+    const concat = (a: readonly number[], b: readonly number[]): Float32Array => {
+      const out = new Float32Array(a.length + b.length);
+      out.set(a, 0);
+      out.set(b, a.length);
+      return out;
+    };
+
+    let draws = 0;
+    const totalBulbLen = base.bulbPos.length + scAcc.bulbPos.length;
+    if (totalBulbLen > 0) {
       const geo = new THREE.BufferGeometry();
-      const posAttr = new THREE.Float32BufferAttribute(acc.bulbPos, 3);
+      const posAttr = new THREE.BufferAttribute(concat(base.bulbPos, scAcc.bulbPos), 3);
       geo.setAttribute('position', posAttr);
       this.bulbPosAttr = posAttr;
-      geo.setAttribute('bulbColor', new THREE.Float32BufferAttribute(acc.bulbCol, 3));
-      geo.setAttribute('bulbSize', new THREE.Float32BufferAttribute(acc.bulbSize, 1));
-      geo.setAttribute('bulbPhase', new THREE.Float32BufferAttribute(acc.bulbPhase, 4));
+      geo.setAttribute('bulbColor', new THREE.BufferAttribute(concat(base.bulbCol, scAcc.bulbCol), 3));
+      geo.setAttribute('bulbSize', new THREE.BufferAttribute(concat(base.bulbSize, scAcc.bulbSize), 1));
+      geo.setAttribute('bulbPhase', new THREE.BufferAttribute(concat(base.bulbPhase, scAcc.bulbPhase), 4));
       const mat = new THREE.ShaderMaterial({
         name: 'christmas-bulbs',
         vertexShader: BULB_VERT,
         fragmentShader: BULB_FRAG,
         uniforms: {
-          uTime: { value: 0 },
-          uNight: { value: nightMix },
-          uViewport: { value: 900 },
-          uPixel: { value: 1 },
-          uMaxDist: { value: options.low ? 320 : 550 },
+          uTime: { value: this.lastTime },
+          uNight: { value: this.nightMix },
+          uViewport: { value: this.lastViewportHeight },
+          uPixel: { value: this.lastPixelRatio },
+          uMaxDist: { value: this.low ? 320 : 550 },
         },
         transparent: true,
         depthWrite: false,
-        blending: nightMix > 0.25 ? THREE.AdditiveBlending : THREE.NormalBlending,
+        blending: this.nightMix > 0.25 ? THREE.AdditiveBlending : THREE.NormalBlending,
       });
       const pts = new THREE.Points(geo, mat);
       pts.name = 'christmas-bulbs';
@@ -1161,12 +1801,13 @@ export class ChristmasDisplays {
       draws++;
     }
 
-    if (acc.solidPos.length > 0) {
+    const totalSolidLen = base.solidPos.length + scAcc.solidPos.length;
+    if (totalSolidLen > 0) {
       const geo = new THREE.BufferGeometry();
-      const posAttr = new THREE.Float32BufferAttribute(acc.solidPos, 3);
+      const posAttr = new THREE.BufferAttribute(concat(base.solidPos, scAcc.solidPos), 3);
       geo.setAttribute('position', posAttr);
       this.solidPosAttr = posAttr;
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(acc.solidCol, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(concat(base.solidCol, scAcc.solidCol), 3));
       geo.computeVertexNormals();
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
       mat.name = 'christmas-props-solid';
@@ -1178,12 +1819,13 @@ export class ChristmasDisplays {
       draws++;
     }
 
-    if (acc.glowPos.length > 0) {
+    const totalGlowLen = base.glowPos.length + scAcc.glowPos.length;
+    if (totalGlowLen > 0) {
       const geo = new THREE.BufferGeometry();
-      const posAttr = new THREE.Float32BufferAttribute(acc.glowPos, 3);
-      const animAttr = new THREE.Float32BufferAttribute(acc.glowAnim, 4);
+      const posAttr = new THREE.BufferAttribute(concat(base.glowPos, scAcc.glowPos), 3);
+      const animAttr = new THREE.BufferAttribute(concat(base.glowAnim, scAcc.glowAnim), 4);
       geo.setAttribute('position', posAttr);
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(acc.glowCol, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(concat(base.glowCol, scAcc.glowCol), 3));
       geo.setAttribute('aAnim', animAttr);
       this.glowPosAttr = posAttr;
       this.glowAnimAttr = animAttr;
@@ -1192,8 +1834,8 @@ export class ChristmasDisplays {
         vertexShader: GLOW_PROP_VERT,
         fragmentShader: GLOW_PROP_FRAG,
         uniforms: {
-          uTime: { value: 0 },
-          uNight: { value: nightMix },
+          uTime: { value: this.lastTime },
+          uNight: { value: this.nightMix },
         },
         side: THREE.DoubleSide,
       });
@@ -1206,7 +1848,8 @@ export class ChristmasDisplays {
       draws++;
     }
 
-    const builtSigns = buildSignsMesh(acc.signs);
+    const allSigns = scAcc.signs.length ? [...base.signs, ...scAcc.signs] : base.signs;
+    const builtSigns = buildSignsMesh(allSigns);
     if (builtSigns) {
       this.group.add(builtSigns.mesh);
       this.signPosAttr = builtSigns.posAttr;
@@ -1214,19 +1857,53 @@ export class ChristmasDisplays {
       draws++;
     }
 
-    this.houses = houseMetrics;
-    this.specs = resolvedSpecs;
-    this.lightPools = acc.lightPools;
-    this.yardSeats = acc.yardSeats;
+    // Offset showcase yardSeat ranges by base buffer lengths so terrain seating shifts showcase props accurately.
+    const shiftedScSeats: YardSeatRecord[] = scAcc.yardSeats.map(s => ({
+      ...s,
+      solidStart: s.solidStart + base.solidPos.length,
+      solidEnd: s.solidEnd + base.solidPos.length,
+      glowStart: s.glowStart + base.glowPos.length,
+      glowEnd: s.glowEnd + base.glowPos.length,
+      bulbStart: s.bulbStart + base.bulbPos.length,
+      bulbEnd: s.bulbEnd + base.bulbPos.length,
+      signStart: s.signStart + base.signs.length * 18,
+      signEnd: s.signEnd + base.signs.length * 18,
+    }));
+    this.yardSeats = [...base.yardSeats, ...shiftedScSeats];
+
+    const allHouses = [...this.baseHouses, ...activeMetrics];
+    this.houses = allHouses;
+    this.loadedShowcaseIds = new Set(showcaseIds);
+    this.activeShowcaseKey = showcaseIds.join(',');
     this.drawCalls = draws;
-    this.totalBulbs = acc.totalBulbs;
-    this.totalTriangles = acc.totalTriangles;
-    this.violations = auditAreaBudget(
-      houseMetrics,
-      { drawCalls: draws, triangles: this.totalTriangles, bulbs: this.totalBulbs },
-      options.low,
-      extraStreetItems,
-    );
+    this.totalBulbs = base.totalBulbs + scAcc.totalBulbs;
+    this.totalTriangles = base.totalTriangles + scAcc.totalTriangles;
+    this.showcaseLightPools = scAcc.lightPools;
+    this.violations = [
+      ...this.spacingViolations,
+      ...auditAreaBudget(
+        allHouses,
+        { drawCalls: draws, triangles: this.totalTriangles, bulbs: this.totalBulbs },
+        this.low,
+        this.extraStreetItems,
+      ),
+    ];
+    this.onShowcasePools?.(scAcc.lightPools);
+  }
+
+  /** Sync distance-loaded showcase displays around `view`. Returns true if the loaded showcase set changed. */
+  syncShowcase(
+    view: { readonly x: number; readonly z: number } | null,
+    terrain?: { heightAt(x: number, z: number): number | null } | null,
+  ): boolean {
+    this.lastView = view;
+    this.lastTerrain = terrain ?? null;
+    if (!this.showcaseEntries.length) return false;
+    const nextIds = this.selectShowcaseIds(view);
+    const nextKey = nextIds.join(',');
+    if (nextKey === this.activeShowcaseKey) return false;
+    this.rebuildBatches(nextIds, terrain ?? null);
+    return true;
   }
 
   update(
@@ -1241,10 +1918,23 @@ export class ChristmasDisplays {
     } | null,
     view?: { x: number; z: number } | null,
   ): void {
+    this.lastTime = timeSeconds;
+    if (viewportHeight && viewportHeight > 0) this.lastViewportHeight = viewportHeight;
+    if (pixelRatio && pixelRatio > 0) this.lastPixelRatio = pixelRatio;
+
+    // Distance-load / unload showcase displays whenever the player moves > 15 m.
+    if (view && this.showcaseEntries.length) {
+      if (!Number.isFinite(this.lastSyncX) || Math.hypot(view.x - this.lastSyncX, view.z - this.lastSyncZ) >= 15) {
+        this.lastSyncX = view.x;
+        this.lastSyncZ = view.z;
+        this.syncShowcase(view, terrain ?? null);
+      }
+    }
+
     if (this.bulbMat) {
       this.bulbMat.uniforms.uTime.value = timeSeconds;
-      if (viewportHeight && viewportHeight > 0) this.bulbMat.uniforms.uViewport.value = viewportHeight;
-      if (pixelRatio && pixelRatio > 0) this.bulbMat.uniforms.uPixel.value = pixelRatio;
+      this.bulbMat.uniforms.uViewport.value = this.lastViewportHeight;
+      this.bulbMat.uniforms.uPixel.value = this.lastPixelRatio;
     }
     if (this.glowMat) {
       this.glowMat.uniforms.uTime.value = timeSeconds;
@@ -1258,6 +1948,7 @@ export class ChristmasDisplays {
       const animArr = this.glowAnimAttr?.array as Float32Array | undefined;
       const bulbArr = this.bulbPosAttr?.array as Float32Array | undefined;
       const signArr = this.signPosAttr?.array as Float32Array | undefined;
+      const base = this.baseAcc;
       for (let i = 0; i < this.yardSeats.length; i++) {
         const s = this.yardSeats[i];
         if (s.seated) continue;
@@ -1274,6 +1965,7 @@ export class ChristmasDisplays {
         if (g === null || !Number.isFinite(g)) continue;
         const dy = g - s.baseY;
         s.seated = true;
+        s.baseY = g;
         if (s.latePool) {
           const [r, gr, b] = hexToLinear(s.latePool.hex);
           latePools.push({
@@ -1282,24 +1974,44 @@ export class ChristmasDisplays {
           });
         }
         if (Math.abs(dy) < 0.01) continue;
+        const isBase = i < this.baseSeatCount;
         if (solidArr && s.solidEnd > s.solidStart) {
-          for (let k = s.solidStart + 1; k < s.solidEnd; k += 3) solidArr[k] += dy;
+          for (let k = s.solidStart + 1; k < s.solidEnd; k += 3) {
+            solidArr[k] += dy;
+            if (isBase) base.solidPos[k] += dy;
+          }
           solidDirty = true;
         }
         if (glowArr && s.glowEnd > s.glowStart) {
-          for (let k = s.glowStart + 1; k < s.glowEnd; k += 3) glowArr[k] += dy;
+          for (let k = s.glowStart + 1; k < s.glowEnd; k += 3) {
+            glowArr[k] += dy;
+            if (isBase) base.glowPos[k] += dy;
+          }
           if (animArr) {
             const a0 = (s.glowStart / 3) * 4, a1 = (s.glowEnd / 3) * 4;
-            for (let k = a0 + 1; k < a1; k += 4) animArr[k] += dy;
+            for (let k = a0 + 1; k < a1; k += 4) {
+              animArr[k] += dy;
+              if (isBase) base.glowAnim[k] += dy;
+            }
           }
           glowDirty = true;
         }
         if (bulbArr && s.bulbEnd > s.bulbStart) {
-          for (let k = s.bulbStart + 1; k < s.bulbEnd; k += 3) bulbArr[k] += dy;
+          for (let k = s.bulbStart + 1; k < s.bulbEnd; k += 3) {
+            bulbArr[k] += dy;
+            if (isBase) base.bulbPos[k] += dy;
+          }
           bulbDirty = true;
         }
         if (signArr && s.signEnd > s.signStart) {
           for (let k = s.signStart + 1; k < s.signEnd; k += 3) signArr[k] += dy;
+          if (isBase) {
+            const q0 = s.signStart / 18, q1 = s.signEnd / 18;
+            for (let q = q0; q < q1; q++) {
+              const sq = base.signs[q];
+              if (sq) base.signs[q] = { ...sq, center: { ...sq.center, y: sq.center.y + dy } };
+            }
+          }
           signDirty = true;
         }
       }
@@ -1315,8 +2027,7 @@ export class ChristmasDisplays {
   }
 
   dispose(): void {
-    for (const d of this.disposables) d.dispose();
-    this.disposables.length = 0;
-    this.group.clear();
+    this.disposed = true;
+    this.clearMeshes();
   }
 }

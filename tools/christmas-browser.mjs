@@ -168,6 +168,55 @@ try {
   })()`);
   assert.deepEqual(toggled, { hatOn: true, hatOff: false }, 'Settings roof topper switches live');
 
+  // 4. Showcase tour (?tour=showcase) in WebGL: mounts showcase tour with all 10 Mabou showcase houses registered
+  await page.navigate(`${origin}/?tour=showcase&area=mabou&playerDate=2026-12-20&playerTime=20:30&radio=0&q=high`);
+  await settle(page, false);
+  const scTour = await page.read(`(()=>({
+    kind: mmm.tour?.stats?.kind ?? null,
+    showcaseTotal: mmm.tour?.stats?.showcaseTotal ?? 0,
+    xmasActive: mmm.christmas?.settings?.active ?? false,
+    showcaseCount: mmm.christmas?.displays?.showcaseCount ?? 0,
+    drawCalls: mmm.christmas?.displays?.drawCalls ?? 0,
+    violations: mmm.christmas?.displays?.violations ?? [],
+  }))()`);
+  assert.equal(scTour.kind, 'showcase', 'showcase tour active');
+  assert.equal(scTour.showcaseTotal, 10, 'Mabou showcase tour tracks all 10 showcase houses');
+  assert.equal(scTour.xmasActive, true, 'showcase tour enables Christmas');
+  assert.equal(scTour.showcaseCount, 10, 'Mabou ChristmasDisplays tracks all 10 showcase houses');
+  assert.ok(scTour.drawCalls <= 4, `showcase tour display draws ${scTour.drawCalls} <= 4`);
+  assert.deepEqual(scTour.violations, [], `showcase tour zero budget violations: ${JSON.stringify(scTour.violations)}`);
+  receipts.push({ id: 'showcase-tour', ...scTour });
+
+  // 5. Showcase comparison page (/showcase/): static HTML page, starts blind, then reveals 27 cards and 9x3 matrix
+  await page.send('Page.navigate', { url: `${origin}/showcase/` });
+  for (let i = 0; i < 40; i++) {
+    const ready = await page.read(`document.readyState === 'complete' && document.querySelectorAll('#stage .card').length === 27`).catch(() => false);
+    if (ready) break;
+    await sleep(150);
+  }
+  const scState = await page.read(`(()=>{
+    const cards=document.querySelectorAll('#stage .card').length;
+    const modeBefore=document.getElementById('modePill')?.textContent?.trim();
+    const matrixDisabledBefore=document.getElementById('viewMatrix')?.disabled;
+    const firstTitleBlind=document.querySelector('#stage .card .title')?.textContent?.trim();
+    document.getElementById('revealAll')?.click();
+    const modeAfter=document.getElementById('modePill')?.textContent?.trim();
+    const matrixDisabledAfter=document.getElementById('viewMatrix')?.disabled;
+    const firstTitleRevealed=document.querySelector('#stage .card .title')?.textContent?.trim();
+    document.getElementById('viewMatrix')?.click();
+    const matrixRows=document.querySelectorAll('#stage .mrow').length;
+    return { cards, modeBefore, matrixDisabledBefore, firstTitleBlind, modeAfter, matrixDisabledAfter, firstTitleRevealed, matrixRows };
+  })()`);
+  assert.equal(scState.cards, 27, 'comparison page renders all 27 houses');
+  assert.equal(scState.modeBefore, 'Blind mode', 'comparison page starts in blind mode');
+  assert.equal(scState.matrixDisabledBefore, true, 'matrix locked while blind');
+  assert.match(scState.firstTitleBlind, /^House #1$/, `blind card hides model (${scState.firstTitleBlind})`);
+  assert.equal(scState.modeAfter, 'Revealed', 'reveal button switches to Revealed');
+  assert.equal(scState.matrixDisabledAfter, false, 'matrix unlocked after reveal');
+  assert.notEqual(scState.firstTitleRevealed, scState.firstTitleBlind, 'revealed card uncovers model & effort');
+  assert.equal(scState.matrixRows, 9, '9x3 matrix shows all 9 models');
+  receipts.push({ id: 'showcase-page', ...scState });
+
   writeFileSync(join(out, 'receipts.json'), JSON.stringify(receipts, null, 2));
   console.log(`PASS christmas-browser: ${receipts.length} scenes verified, all within phone and desktop budgets.`);
 } finally {

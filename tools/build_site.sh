@@ -100,6 +100,9 @@ node "$ROOT/tools/just-home.mjs" "$SITE"
 # offline download (build-pwa.mjs has already made its list of files).
 node "$ROOT/tools/listen-page.mjs" "$SITE"
 [ -s "$SITE/listen/index.html" ] || { echo 'listen: page missing' >&2; exit 1; }
+# Christmas Lights Showcase: blind-first 27-house model & effort comparison page at /showcase/ on both hosts.
+node "$ROOT/tools/showcase-page.mjs" "$SITE"
+[ -s "$SITE/showcase/index.html" ] || { echo 'showcase: page missing' >&2; exit 1; }
 rm -r "$BUNDLE"
 # The count is done in node: GNU and BSD find, du and stat do not share the options for it.
 node -e '

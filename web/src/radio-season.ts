@@ -76,7 +76,7 @@ export function readChristmasRadioSeason(
   const store = storage === undefined ? defaultStorage() : storage;
   const urlChoice = parseChoice(params.get('xmas')) ?? parseChoice(params.get('christmas'));
   const rawTour = params.get('tour')?.trim().toLowerCase() ?? '';
-  const tourLights = rawTour === 'lights' || rawTour === 'christmas' || rawTour === 'xmas';
+  const tourLights = rawTour === 'lights' || rawTour === 'christmas' || rawTour === 'xmas' || rawTour === 'showcase';
   const storedChoice = parseChoice(safeRead(store, CHRISTMAS_STORAGE_KEY));
   const choice: ChristmasChoice = urlChoice ?? storedChoice ?? (tourLights ? 'on' : 'auto');
   const fromUrl = urlChoice !== null;

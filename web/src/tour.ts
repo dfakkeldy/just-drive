@@ -12,6 +12,8 @@ import type { Terrain } from './terrain';
 import type { Radio } from './radio';
 import type { Bounds } from './playable-bounds';
 import { TourCamera } from './tour-camera';
+import type { DisplayArea } from './christmas/display-schema';
+import { showcaseIdsForArea } from './christmas/showcase-registry';
 import {
   StuckDetector, TourPlanner, buildTourGraph,
   type Pose2D, type StuckReason, type TourBuilding, type TourConfig, type TourDriveCommand, type TourGraph,
@@ -46,9 +48,12 @@ export class TourMode {
   constructor(
     readonly config: TourConfig, private readonly roads: Roads, buildings: readonly TourBuilding[],
     bounds: Bounds | null, boundsExtension: Bounds | null, isNight: boolean, decoratedIds?: ReadonlySet<number>,
+    areaOrShowcase?: DisplayArea | ReadonlySet<number>,
   ) {
-    this.graph = buildTourGraph(roads.roads, buildings, bounds, boundsExtension, { isNight, decoratedIds, preferLights: config.preferChristmas });
-    this.planner = new TourPlanner(this.graph, isNight, config.preferChristmas);
+    const scSet = typeof areaOrShowcase === 'string' ? showcaseIdsForArea(areaOrShowcase) : areaOrShowcase;
+    const showcaseIds = scSet && scSet.size ? scSet : undefined;
+    this.graph = buildTourGraph(roads.roads, buildings, bounds, boundsExtension, { isNight, decoratedIds, showcaseIds, preferLights: config.preferChristmas });
+    this.planner = new TourPlanner(this.graph, isNight, config.preferChristmas, config.kind === 'showcase');
     this.camera = new TourCamera(config.pinnedView);
     const mk = <K extends keyof HTMLElementTagNameMap>(t: K, id?: string) => Object.assign(document.createElement(t), id ? { id } : {});
     document.body.classList.add('tourMode');
@@ -154,6 +159,7 @@ export class TourMode {
       cameraShot: this.camera.shot, edgeId: this.planner.currentEdge, roadName: e?.roadName ?? null,
       houseCount: e?.houseCount ?? 0, speedKmh: this.curV * 3.6, fadeAlpha: this.fade?.alpha ?? 0,
       roadDist: this.rd, roadHalfWidth: this.rw, hasLoops: this.graph.hasLoops, radioTrack: this.rKey,
+      showcaseVisited: this.planner.visitedShowcaseIds.size, showcaseTotal: this.planner.totalShowcaseIds.size,
     };
   }
 }
