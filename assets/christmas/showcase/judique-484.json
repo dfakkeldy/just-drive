@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "tier": "showcase",
+  "area": "judique",
+  "buildingId": 484,
+  "at": [617267, 5082960.5],
+  "title": "Gold Star Lane",
+  "preset": "classic-warm",
+  "eaves": { "palette": "warm-white", "pattern": "twinkle", "faces": "all", "icicles": true, "spacing": 0.25, "size": 1.1, "droop": 0.3 },
+  "roofline": { "palette": "gold-red", "pattern": "chase", "speed": 1.2, "ridge": true, "rakes": true, "faces": "all", "spacing": 0.3 },
+  "windows": { "palette": "warm-white", "faces": "all", "storeys": "all", "candles": true },
+  "porch": { "palette": "gold-red", "pattern": "fade", "rail": true, "posts": true, "eave": true },
+  "wreaths": [
+    { "target": "door", "bow": "#c8102e", "lit": true, "palette": "warm-white", "size": 1.3 },
+    { "target": "gable", "bow": "#c8102e", "lit": true, "palette": "gold-red", "size": 1.5 },
+    { "target": "windows", "bow": "#b00020", "lit": true, "palette": "warm-white", "size": 0.9 }
+  ],
+  "garlands": [
+    { "target": "door", "lit": true, "palette": "warm-white", "bows": true },
+    { "target": "porch-rail", "lit": true, "palette": "gold-red", "pattern": "twinkle", "bows": true }
+  ],
+  "yardTrees": [
+    { "placement": "front-left", "palette": "multicolour", "pattern": "twinkle", "height": 4.2, "distance": 4.5, "star": true },
+    { "placement": "front-right", "palette": "multicolour", "pattern": "twinkle", "height": 4.2, "distance": 4.5, "star": true },
+    { "placement": "flank-door", "palette": "warm-white", "height": 2.0, "distance": 1.4, "star": true }
+  ],
+  "figures": [
+    { "kind": "snowman", "placement": "front-left", "distance": 2.5, "scale": 1.3, "lit": true, "palette": "cool-white", "animate": "nod" },
+    { "kind": "deer-pair", "placement": "front-right", "distance": 3.0, "scale": 1.2, "lit": true, "palette": "warm-white", "animate": "nod" },
+    { "kind": "present-stack", "placement": "porch-left", "lit": true, "palette": "gold-red" },
+    { "kind": "present-stack", "placement": "porch-right", "lit": true, "palette": "candy-cane" }
+  ],
+  "toppers": [
+    { "kind": "star", "placement": "gable-peak", "palette": "gold-red", "pattern": "sparkle", "scale": 1.6 },
+    { "kind": "sign", "placement": "yard-front", "text": "MERRY CHRISTMAS!", "palette": "gold-red", "pattern": "chase", "scale": 1.3 }
+  ],
+  "pathLights": { "palette": "candy-cane", "side": "both", "length": 8, "stakeKind": "candy-cane", "pattern": "wave" },
+  "lightPools": [
+    { "placement": "front-wall", "color": "#ffc870", "intensity": 1.4 },
+    { "placement": "porch", "color": "#ff5040", "intensity": 1.0 },
+    { "placement": "yard-left", "color": "#ffd890", "intensity": 1.0 },
+    { "placement": "yard-right", "color": "#ffd890", "intensity": 1.0 }
+  ],
+  "lightArches": [
+    { "from": [-1.4, 4], "to": [1.4, 4], "height": 3.0, "palette": "gold-red", "pattern": "chase", "spacing": 0.25, "frame": true, "frameColor": "#d4a020", "glowFrame": true },
+    { "from": [-1.4, 6.5], "to": [1.4, 6.5], "height": 3.0, "palette": "gold-red", "pattern": "chase", "spacing": 0.25, "frame": true, "frameColor": "#d4a020", "glowFrame": true },
+    { "from": [-1.4, 9], "to": [1.4, 9], "height": 3.0, "palette": "gold-red", "pattern": "chase", "spacing": 0.25, "frame": true, "frameColor": "#d4a020", "glowFrame": true }
+  ],
+  "lightNets": [
+    { "origin": [-9, 3, 0.1], "right": [5, 0, 0], "up": [0, 0, 2.4], "cols": 16, "rows": 8, "palette": ["#ffd060", "#ff3030"], "pattern": "sparkle", "groundRelative": true },
+    { "origin": [4, 3, 0.1], "right": [5, 0, 0], "up": [0, 0, 2.4], "cols": 16, "rows": 8, "palette": ["#ffd060", "#ff3030"], "pattern": "sparkle", "groundRelative": true }
+  ],
+  "lightStrings": [
+    { "points": [[-11, 11, 0.6], [-4, 11.5, 0.6], [4, 11.5, 0.6], [11, 11, 0.6]], "palette": "gold-red", "pattern": "chase", "spacing": 0.3, "droop": 0.3, "groundRelative": true }
+  ],
+  "primitives": [
+    { "kind": "star", "at": [0, 10.5, 4.2], "points": 5, "rOuter": 1.1, "rInner": 0.45, "depth": 0.25, "color": "#ffd24a", "glow": true, "animate": "bob", "groundRelative": true },
+    { "kind": "cylinder", "at": [0, 10.5, 0], "rBottom": 0.06, "rTop": 0.05, "height": 3.2, "segs": 8, "color": "#d4a020", "glow": true, "groundRelative": true },
+    { "kind": "cylinder", "at": [-7, 8, 0], "rBottom": 1.0, "rTop": 0, "height": 3.0, "segs": 12, "color": "#1d5a2c", "groundRelative": true },
+    { "kind": "star", "at": [-7, 8, 3.2], "points": 5, "rOuter": 0.35, "rInner": 0.15, "color": "#ffd24a", "glow": true, "groundRelative": true },
+    { "kind": "cylinder", "at": [7, 8, 0], "rBottom": 1.0, "rTop": 0, "height": 3.0, "segs": 12, "color": "#1d5a2c", "groundRelative": true },
+    { "kind": "star", "at": [7, 8, 3.2], "points": 5, "rOuter": 0.35, "rInner": 0.15, "color": "#ffd24a", "glow": true, "groundRelative": true },
+    { "kind": "box", "at": [-3, 7.5, 0.3], "size": [0.6, 0.6, 0.6], "rot": [0, 20, 0], "color": "#c8102e", "glow": true, "groundRelative": true },
+    { "kind": "box", "at": [3, 7.5, 0.3], "size": [0.6, 0.6, 0.6], "rot": [0, -15, 0], "color": "#ffd24a", "glow": true, "groundRelative": true },
+    { "kind": "torus", "at": [-3, 7.5, 0.62], "radius": 0.15, "tube": 0.04, "color": "#ffd24a", "glow": true, "groundRelative": true },
+    { "kind": "torus", "at": [3, 7.5, 0.62], "radius": 0.15, "tube": 0.04, "color": "#c8102e", "glow": true, "groundRelative": true }
+  ]
+}

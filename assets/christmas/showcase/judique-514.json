@@ -1,0 +1,295 @@
+{
+  "version": 1,
+  "tier": "showcase",
+  "area": "judique",
+  "buildingId": 514,
+  "at": [617823.67, 5083202.47],
+  "title": "Northern Aurora Gable",
+  "eaves": {
+    "palette": ["#7fe3ff", "#ffffff", "#b49cff"],
+    "faces": "all",
+    "icicles": true,
+    "pattern": "twinkle",
+    "speed": 0.9,
+    "spacing": 0.5,
+    "droop": 0.25
+  },
+  "roofline": {
+    "palette": ["#ffffff", "#7fe3ff"],
+    "ridge": true,
+    "rakes": true,
+    "faces": "all",
+    "pattern": "chase",
+    "speed": 1.6,
+    "spacing": 0.45
+  },
+  "windows": {
+    "palette": "warm-white",
+    "faces": "all",
+    "storeys": "all",
+    "candles": true,
+    "pattern": "steady",
+    "spacing": 0.5,
+    "size": 1.0
+  },
+  "porch": {
+    "palette": "red-green",
+    "rail": true,
+    "posts": true,
+    "eave": true,
+    "pattern": "chase",
+    "speed": 1.3,
+    "spacing": 0.35
+  },
+  "wreaths": [
+    { "target": "door", "lit": true, "bow": "#c8102e", "size": 1.3, "palette": "red-green" },
+    { "target": "gable", "lit": true, "bow": "#ffd45c", "size": 1.4, "palette": "gold-red" }
+  ],
+  "garlands": [
+    { "target": "porch-rail", "lit": true, "bows": true, "palette": "red-green", "pattern": "chase" },
+    { "target": "front-eave", "lit": true, "bows": false, "palette": ["#ffffff", "#7fe3ff"], "pattern": "twinkle" }
+  ],
+  "yardTrees": [
+    { "placement": "side-right", "palette": "multicolour", "height": 4.0, "distance": 3.0, "star": true, "pattern": "sparkle", "speed": 1.6, "spacing": 0.3 },
+    { "placement": "side-left", "palette": ["#7fe3ff", "#ffffff", "#b49cff"], "height": 3.4, "distance": 3.0, "star": false, "pattern": "twinkle", "spacing": 0.35 }
+  ],
+  "figures": [
+    { "kind": "reindeer", "placement": "front-right", "distance": 2.6, "scale": 1.2, "lit": true, "palette": "warm-white", "animate": "nod" },
+    { "kind": "snowman", "placement": "front-left", "distance": 2.4, "scale": 1.2, "lit": true, "palette": "cool-white", "animate": "sway" },
+    { "kind": "present-stack", "placement": "porch-right", "scale": 1.0, "lit": true, "palette": "red-green" },
+    { "kind": "candy-canes", "placement": "porch-left", "scale": 1.0, "lit": true, "palette": "candy-cane" },
+    { "kind": "snow-globe", "placement": "front-center", "distance": 6.0, "scale": 1.3, "lit": true, "palette": "blue-white", "animate": "bob" }
+  ],
+  "toppers": [
+    { "kind": "star", "placement": "gable-peak", "palette": "gold-red", "pattern": "sparkle", "scale": 1.4 },
+    { "kind": "snowflake", "placement": "front-roof", "palette": "blue-white", "pattern": "twinkle", "scale": 1.1 },
+    { "kind": "sign", "placement": "yard-front", "text": "PEACE ON EARTH", "palette": "gold-red", "pattern": "chase", "scale": 1.2 }
+  ],
+  "pathLights": {
+    "palette": "warm-white",
+    "stakeKind": "lantern",
+    "side": "both",
+    "length": 9,
+    "pattern": "steady",
+    "spacing": 1.0,
+    "size": 1.0
+  },
+  "lightPools": [
+    { "placement": "front-wall", "color": "#ffd9a0", "intensity": 1.1 },
+    { "placement": "porch", "color": "#ff5566", "intensity": 0.9 },
+    { "placement": "yard-left", "color": "#7fe3ff", "intensity": 0.8 },
+    { "placement": "roof", "color": "#b49cff", "intensity": 0.6 }
+  ],
+  "lightStrings": [
+    {
+      "points": [[-12, 9, 1.2], [-7, 10.5, 2.6], [0, 11, 3.0], [7, 10.5, 2.6], [12, 9, 1.2]],
+      "palette": ["#7fe3ff", "#b49cff", "#ffffff"],
+      "pattern": "wave",
+      "speed": 1.2,
+      "spacing": 0.45,
+      "droop": 0.2,
+      "groundRelative": true
+    },
+    {
+      "points": [[-7, 0.1, 2.6], [-3.5, 0.2, 4.0], [0, 0.2, 4.8], [3.5, 0.2, 4.0], [7, 0.1, 2.6]],
+      "palette": "gold-red",
+      "pattern": "chase",
+      "speed": 1.5,
+      "spacing": 0.4
+    },
+    {
+      "points": [[-14, 1.5, 0.4], [-10, 4.0, 0.6], [-6, 7.0, 0.6], [-3.4, 9.5, 0.5]],
+      "palette": "cool-white",
+      "pattern": "sparkle",
+      "spacing": 0.3,
+      "groundRelative": true
+    },
+    {
+      "points": [[14, 1.5, 0.4], [10, 4.0, 0.6], [6, 7.0, 0.6], [3.4, 9.5, 0.5]],
+      "palette": "warm-white",
+      "pattern": "sparkle",
+      "spacing": 0.3,
+      "groundRelative": true
+    }
+  ],
+  "lightArches": [
+    {
+      "from": [-1.6, 3.5],
+      "to": [1.6, 3.5],
+      "height": 2.8,
+      "palette": ["#ff3b4f", "#ffffff"],
+      "pattern": "chase",
+      "speed": 1.4,
+      "spacing": 0.3,
+      "size": 0.9,
+      "frame": true,
+      "frameColor": "#ffffff",
+      "frameRadius": 0.05,
+      "glowFrame": true
+    },
+    {
+      "from": [-1.6, 6.5],
+      "to": [1.6, 6.5],
+      "height": 2.8,
+      "palette": ["#ffd45c", "#ff3b4f"],
+      "pattern": "chase",
+      "speed": 1.4,
+      "spacing": 0.3,
+      "size": 0.9,
+      "frame": true,
+      "frameColor": "#ffffff",
+      "frameRadius": 0.05,
+      "glowFrame": true
+    },
+    {
+      "from": [-1.6, 9.5],
+      "to": [1.6, 9.5],
+      "height": 2.8,
+      "palette": ["#7fe3ff", "#ffffff"],
+      "pattern": "chase",
+      "speed": 1.4,
+      "spacing": 0.3,
+      "size": 0.9,
+      "frame": true,
+      "frameColor": "#ffffff",
+      "frameRadius": 0.05,
+      "glowFrame": true
+    }
+  ],
+  "lightNets": [
+    {
+      "origin": [-8.4, 5.0, 0.0],
+      "right": [4.4, 0, 0],
+      "up": [0, 0, 5.0],
+      "cols": 17,
+      "rows": 16,
+      "palette": ["#ffd45c", "#2ec46a", "#ff3b4f", "#ffffff"],
+      "pattern": "twinkle",
+      "speed": 1.1,
+      "size": 1.2,
+      "groundRelative": true,
+      "mask": [
+        "........1........",
+        ".......243.......",
+        "......24322......",
+        ".....2432223.....",
+        "....243222322....",
+        "......24322......",
+        ".....2432223.....",
+        "....243222322....",
+        "...24322232223...",
+        ".....2432223.....",
+        "....243222322....",
+        "...24322232223...",
+        "..2432223222342..",
+        ".243222322234223.",
+        "34343434343434343",
+        ".......222......."
+      ]
+    },
+    {
+      "origin": [5.2, 5.0, 0.0],
+      "right": [3.6, 0, 0],
+      "up": [0, 0, 3.6],
+      "cols": 13,
+      "rows": 13,
+      "palette": ["#7fe3ff", "#ffffff"],
+      "pattern": "sparkle",
+      "speed": 1.0,
+      "size": 1.1,
+      "groundRelative": true,
+      "mask": [
+        ".............",
+        ".....121.....",
+        "..1..121..1..",
+        "...1..2..1...",
+        "....1.2.1....",
+        ".11..121..11.",
+        ".22222122222.",
+        ".11..121..12.",
+        "....1.2.1....",
+        "...1..2..1...",
+        "..1..121..1..",
+        ".....122.....",
+        "............."
+      ]
+    }
+  ],
+  "primitives": [
+    { "kind": "sphere", "at": [-13, 3.0, 0], "radius": [2.2, 0.5, 1.5], "segs": 10, "color": "#f2f8ff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-12.5, 9.0, 0], "radius": [1.8, 0.45, 1.3], "segs": 10, "color": "#f2f8ff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [12.5, 2.8, 0], "radius": [2.0, 0.5, 1.4], "segs": 10, "color": "#f2f8ff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [13.0, 8.8, 0], "radius": [1.8, 0.45, 1.3], "segs": 10, "color": "#f2f8ff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-5.5, 10.4, 0], "radius": [1.6, 0.4, 1.1], "segs": 10, "color": "#f2f8ff", "glow": false, "groundRelative": true },
+
+    { "kind": "box", "at": [8.2, 1.6, 0.45], "size": [1.2, 0.9, 1.0], "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "box", "at": [8.2, 1.6, 0.45], "size": [0.16, 1.04, 1.04], "color": "#ffd45c", "glow": false, "groundRelative": true },
+    { "kind": "box", "at": [8.2, 1.6, 1.25], "size": [0.8, 0.7, 0.8], "color": "#ffd45c", "glow": false, "groundRelative": true },
+    { "kind": "box", "at": [8.2, 1.6, 1.25], "size": [0.1, 0.8, 0.82], "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "box", "at": [9.8, 1.4, 0.3], "size": [0.9, 0.6, 0.8], "color": "#1f7a3a", "glow": false, "groundRelative": true },
+    { "kind": "box", "at": [9.8, 1.4, 0.3], "size": [0.12, 0.68, 0.84], "color": "#ffffff", "glow": false, "groundRelative": true },
+
+    { "kind": "sphere", "at": [-1.2, 2.0, 1.1], "radius": 0.22, "segs": 6, "color": "#ff3b4f", "glow": true, "animate": "bob", "phase": 0.0, "groundRelative": true },
+    { "kind": "sphere", "at": [1.2, 2.0, 1.1], "radius": 0.22, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 0.5, "groundRelative": true },
+    { "kind": "sphere", "at": [-1.2, 5.0, 1.1], "radius": 0.22, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 1.0, "groundRelative": true },
+    { "kind": "sphere", "at": [1.2, 5.0, 1.1], "radius": 0.22, "segs": 6, "color": "#ff3b4f", "glow": true, "animate": "bob", "phase": 1.5, "groundRelative": true },
+    { "kind": "sphere", "at": [-1.2, 8.0, 1.1], "radius": 0.22, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 2.0, "groundRelative": true },
+    { "kind": "sphere", "at": [1.2, 8.0, 1.1], "radius": 0.22, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 2.5, "groundRelative": true },
+
+    { "kind": "star", "at": [-2.6, 6.0, 1.5], "points": 6, "rOuter": 0.5, "rInner": 0.22, "depth": 0.1, "color": "#ffd45c", "glow": true, "animate": "sway", "phase": 0.3, "groundRelative": true },
+    { "kind": "star", "at": [2.6, 6.0, 1.5], "points": 6, "rOuter": 0.5, "rInner": 0.22, "depth": 0.1, "color": "#ffd45c", "glow": true, "animate": "sway", "phase": 1.3, "groundRelative": true },
+    { "kind": "star", "at": [-2.6, 10.5, 1.5], "points": 6, "rOuter": 0.5, "rInner": 0.22, "depth": 0.1, "color": "#7fe3ff", "glow": true, "animate": "sway", "phase": 2.3, "groundRelative": true },
+    { "kind": "star", "at": [2.6, 10.5, 1.5], "points": 6, "rOuter": 0.5, "rInner": 0.22, "depth": 0.1, "color": "#7fe3ff", "glow": true, "animate": "sway", "phase": 3.3, "groundRelative": true },
+
+    { "kind": "cylinder", "at": [-15, 5.5, 0], "rBottom": 0.22, "rTop": 0.18, "height": 1.4, "segs": 8, "color": "#5a3b22", "glow": false, "groundRelative": true },
+    { "kind": "cylinder", "at": [-15, 5.5, 1.2], "rBottom": 1.9, "rTop": 0, "height": 1.8, "segs": 14, "color": "#1d5c3a", "glow": false, "groundRelative": true },
+    { "kind": "cylinder", "at": [-15, 5.5, 2.4], "rBottom": 1.5, "rTop": 0, "height": 1.6, "segs": 14, "color": "#1f6b43", "glow": false, "groundRelative": true },
+    { "kind": "cylinder", "at": [-15, 5.5, 3.3], "rBottom": 1.1, "rTop": 0, "height": 1.4, "segs": 14, "color": "#237a4c", "glow": false, "groundRelative": true },
+    { "kind": "cylinder", "at": [-15, 5.5, 4.1], "rBottom": 0.6, "rTop": 0, "height": 1.2, "segs": 14, "color": "#2a8a57", "glow": false, "groundRelative": true },
+    { "kind": "star", "at": [-15, 5.5, 5.2], "points": 6, "rOuter": 0.42, "rInner": 0.18, "depth": 0.12, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 0.7, "groundRelative": true },
+    { "kind": "sphere", "at": [-16.1, 5.5, 2.3], "radius": 0.12, "segs": 6, "color": "#ff3b4f", "glow": true, "animate": "bob", "phase": 0.2, "groundRelative": true },
+    { "kind": "sphere", "at": [-13.9, 5.2, 2.9], "radius": 0.12, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 1.1, "groundRelative": true },
+    { "kind": "sphere", "at": [-15.2, 4.4, 3.4], "radius": 0.12, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 2.1, "groundRelative": true },
+
+    { "kind": "cylinder", "at": [15, 5.5, 0], "rBottom": 0.22, "rTop": 0.18, "height": 1.4, "segs": 8, "color": "#5a3b22", "glow": false, "groundRelative": true },
+    { "kind": "cylinder", "at": [15, 5.5, 1.2], "rBottom": 1.9, "rTop": 0, "height": 1.8, "segs": 14, "color": "#1d5c3a", "glow": false, "groundRelative": true },
+    { "kind": "cylinder", "at": [15, 5.5, 2.4], "rBottom": 1.5, "rTop": 0, "height": 1.6, "segs": 14, "color": "#1f6b43", "glow": false, "groundRelative": true },
+    { "kind": "cylinder", "at": [15, 5.5, 3.3], "rBottom": 1.1, "rTop": 0, "height": 1.4, "segs": 14, "color": "#237a4c", "glow": false, "groundRelative": true },
+    { "kind": "cylinder", "at": [15, 5.5, 4.1], "rBottom": 0.6, "rTop": 0, "height": 1.2, "segs": 14, "color": "#2a8a57", "glow": false, "groundRelative": true },
+    { "kind": "star", "at": [15, 5.5, 5.2], "points": 6, "rOuter": 0.42, "rInner": 0.18, "depth": 0.12, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 1.7, "groundRelative": true },
+    { "kind": "sphere", "at": [16.1, 5.5, 2.3], "radius": 0.12, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 0.9, "groundRelative": true },
+    { "kind": "sphere", "at": [13.9, 5.2, 2.9], "radius": 0.12, "segs": 6, "color": "#ff3b4f", "glow": true, "animate": "bob", "phase": 1.9, "groundRelative": true },
+    { "kind": "sphere", "at": [15.2, 4.4, 3.4], "radius": 0.12, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 2.8, "groundRelative": true },
+
+    { "kind": "cylinder", "at": [-14, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-14, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 0.1, "groundRelative": true },
+    { "kind": "cylinder", "at": [-12, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#ffffff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-12, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 0.6, "groundRelative": true },
+    { "kind": "cylinder", "at": [-10, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-10, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 1.1, "groundRelative": true },
+    { "kind": "cylinder", "at": [-8, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#ffffff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-8, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 1.6, "groundRelative": true },
+    { "kind": "cylinder", "at": [-6, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-6, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 2.1, "groundRelative": true },
+    { "kind": "cylinder", "at": [-4, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#ffffff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-4, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 2.6, "groundRelative": true },
+    { "kind": "cylinder", "at": [-2, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [-2, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 3.0, "groundRelative": true },
+    { "kind": "cylinder", "at": [0, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#ffffff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [0, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 3.4, "groundRelative": true },
+    { "kind": "cylinder", "at": [2, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [2, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 3.8, "groundRelative": true },
+    { "kind": "cylinder", "at": [4, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#ffffff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [4, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 4.2, "groundRelative": true },
+    { "kind": "cylinder", "at": [6, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [6, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 4.6, "groundRelative": true },
+    { "kind": "cylinder", "at": [8, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#ffffff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [8, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 5.0, "groundRelative": true },
+    { "kind": "cylinder", "at": [10, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [10, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 5.4, "groundRelative": true },
+    { "kind": "cylinder", "at": [12, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#ffffff", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [12, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#7fe3ff", "glow": true, "animate": "bob", "phase": 5.8, "groundRelative": true },
+    { "kind": "cylinder", "at": [14, 11.5, 0], "rBottom": 0.07, "rTop": 0.07, "height": 0.8, "segs": 6, "color": "#c8102e", "glow": false, "groundRelative": true },
+    { "kind": "sphere", "at": [14, 11.5, 0.9], "radius": 0.14, "segs": 6, "color": "#ffd45c", "glow": true, "animate": "bob", "phase": 6.2, "groundRelative": true }
+  ]
+}
