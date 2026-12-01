@@ -656,6 +656,66 @@ if shutil.which('ffmpeg') and shutil.which('ffprobe'):
               and rc_aud == 0 and aud_doc.get('detected_frames') == 0,
               str((rc_bad, rc_aud, aud_doc.get('detected_frames'))))
 
+        # Intact MP4 headers with zeroed mdat payload: ffprobe exits 0 with NAL errors on stderr -> must fail scan (exit 1)
+        mp4_zmdat = tdir / 'zero_mdat.mp4'
+        zdata = bytearray(mp4.read_bytes())
+        pos = 0
+        zeroed_mdat = False
+        while pos + 8 <= len(zdata):
+            box_size = int.from_bytes(zdata[pos:pos + 4], 'big')
+            box_type = zdata[pos + 4:pos + 8]
+            hdr = 8
+            if box_size == 1 and pos + 16 <= len(zdata):
+                box_size = int.from_bytes(zdata[pos + 8:pos + 16], 'big')
+                hdr = 16
+            elif box_size == 0:
+                box_size = len(zdata) - pos
+            if box_size < hdr:
+                break
+            if box_type == b'mdat':
+                zdata[pos + hdr:pos + box_size] = b'\x00' * (box_size - hdr)
+                zeroed_mdat = True
+                break
+            pos += box_size
+        mp4_zmdat.write_bytes(zdata)
+        scan_zmdat = tdir / 'scan_zmdat'
+        rc_zmdat = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_zmdat), str(mp4_zmdat)])
+        check('video regression: corrupt video payload (zeroed mdat) surfaces ffprobe error and exits 1',
+              zeroed_mdat and rc_zmdat == 1 and not (scan_zmdat / 'observations.json').exists(),
+              str((zeroed_mdat, rc_zmdat)))
+
+        # Non-monotonic timestamps in a stop window (frame 3 blank at 0.5s, frame 4 card at 0.4s):
+        # full-res extraction must use decoded index rather than -ss (which would return frame 3)
+        nm_dir = tdir / 'nm_frames'
+        nm_dir.mkdir()
+        blank_card_size = np.full_like(card_frame, 120)
+        for fi in range(6):
+            Image.fromarray(card_frame if fi == 4 else blank_card_size).save(nm_dir / f'f{fi:02d}.png')
+        mov_nm = tdir / 'nonmono.mov'
+        sync_args = dc._ffmpeg_passthrough_args()
+        subprocess.run(
+            ['ffmpeg', '-v', 'error', '-y', '-framerate', '10', '-i', str(nm_dir / 'f%02d.png'),
+             '-vf', "setpts='if(eq(N,3),0.50/TB,if(eq(N,4),0.40/TB,N*0.1/TB))'",
+             *sync_args, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '14',
+             '-video_track_timescale', '1000', str(mov_nm)],
+            check=True,
+        )
+        sampled_nm = list(dc._sample_clip_exact_frames(mov_nm, fps=2.5, windows=[(0.35, 0.45)]))
+        nm_ok = False
+        if len(sampled_nm) == 1:
+            nm_idx, nm_t, nm_low, nm_w, nm_h, nm_pts, nm_off = sampled_nm[0]
+            nm_full = dc._decode_exact_frame(mov_nm, nm_pts, nm_idx, nm_off, nm_w, nm_h)
+            nm_det_low = dc.detect_card(nm_low)
+            nm_det_full = dc.detect_card(nm_full) if nm_full is not None else None
+            nm_ok = (
+                nm_idx == 4 and near(nm_t, 0.4, 1e-3)
+                and not dc._timestamps_strictly_monotonic(nm_pts)
+                and nm_det_low is not None and nm_det_low['card_id'] == 'spydercheckr-24'
+                and nm_det_full is not None and nm_det_full['card_id'] == 'spydercheckr-24'
+            )
+        check('video regression: non-monotonic MOV in stop window decodes exact frame 4 via decoded index',
+              nm_ok, str([(s[0], s[1], s[5]) for s in sampled_nm]))
+
 
 # ---------- 6. Finding #4 & #7: Per-observation validation & invalid parameter rejection ----------
 

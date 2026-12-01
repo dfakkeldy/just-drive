@@ -2898,16 +2898,41 @@ def _ffmpeg_passthrough_args(ffmpeg_bin: str | None = None) -> list[str]:
     return ['-vsync', '0']
 
 
+def _timestamps_strictly_monotonic(pts: list[float], min_step_s: float = 1e-4) -> bool:
+    """True when decoded timestamps are strictly increasing with enough spacing for -ss midpoint seeks."""
+    return bool(pts) and all((b - a) >= min_step_s for a, b in zip(pts, pts[1:]))
+
+
 def _decode_exact_frame(clip_path: Path, pts: list[float], idx: int, offset: float, width: int, height: int) -> np.ndarray | None:
-    """Decode exact source frame idx from stream 0:v:0 at full coded resolution (noautorotate matches ffprobe)."""
+    """Decode exact source frame idx from stream 0:v:0 at full coded resolution (noautorotate matches ffprobe).
+
+    Uses fast -ss timestamp seek only when decoded timestamps are strictly increasing and non-negative;
+    otherwise selects by decoded frame index (`select=eq(n,idx)`) so non-monotonic or tied timestamps
+    never decode a neighbouring frame.
+    """
+    if not (0 <= idx < len(pts)):
+        return None
     ffmpeg_bin = shutil.which('ffmpeg') or 'ffmpeg'
-    seek = offset + (pts[idx] if idx == 0 else (pts[idx - 1] + pts[idx]) / 2.0)
-    r = subprocess.run(
-        ['nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-ss', f'{max(0.0, seek):.6f}',
-         '-i', str(clip_path), '-map', '0:v:0', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
-        capture_output=True,
-    )
     need = width * height * 3
+    seek = offset + (max(0.0, pts[0] - 1e-3) if idx == 0 else (pts[idx - 1] + pts[idx]) / 2.0)
+    can_seek = (
+        _timestamps_strictly_monotonic(pts)
+        and (offset + pts[0]) >= -1e-6
+        and seek >= -1e-6
+    )
+    if can_seek:
+        cmd = [
+            'nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-ss', f'{max(0.0, seek):.6f}',
+            '-i', str(clip_path), '-map', '0:v:0', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-',
+        ]
+    else:
+        sync_args = _ffmpeg_passthrough_args(ffmpeg_bin)
+        cmd = [
+            'nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-i', str(clip_path),
+            '-map', '0:v:0', '-vf', f"select='eq(n\\,{idx})'", *sync_args, '-frames:v', '1',
+            '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-',
+        ]
+    r = subprocess.run(cmd, capture_output=True)
     if r.returncode != 0 or len(r.stdout) != need:
         return None
     return np.frombuffer(r.stdout, dtype=np.uint8).reshape(height, width, 3).copy()
@@ -2941,10 +2966,10 @@ def _sample_clip_exact_frames(
          '-of', 'json', str(clip_path)],
         capture_output=True, text=True,
     )
-    if pr.returncode != 0:
-        err = (pr.stderr or '').strip()
+    pr_err = (pr.stderr or '').strip()
+    if pr.returncode != 0 or pr_err:
         raise RuntimeError(
-            f'ffprobe failed for {clip_path.name} (exit {pr.returncode}): {err or "unknown error"}'
+            f'ffprobe failed for {clip_path.name} (exit {pr.returncode}): {pr_err or "unknown error"}'
         )
     try:
         info = json.loads(pr.stdout or '{}')
@@ -2965,10 +2990,10 @@ def _sample_clip_exact_frames(
          '-of', 'csv=p=0', str(clip_path)],
         capture_output=True, text=True,
     )
-    if fr_pr.returncode != 0:
-        err = (fr_pr.stderr or '').strip()
+    fr_err = (fr_pr.stderr or '').strip()
+    if fr_pr.returncode != 0 or fr_err:
         raise RuntimeError(
-            f'ffprobe frame probe failed for {clip_path.name} (exit {fr_pr.returncode}): {err or "unknown error"}'
+            f'ffprobe frame probe failed for {clip_path.name} (exit {fr_pr.returncode}): {fr_err or "unknown error"}'
         )
     raw_pts: list[float] = []
     for line in (fr_pr.stdout or '').splitlines():
