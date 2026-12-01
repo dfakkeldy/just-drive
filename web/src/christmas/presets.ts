@@ -106,6 +106,34 @@ const customModules: Record<string, unknown> = (() => {
 })();
 
 const MATCH_RADIUS_M = 4;
+const DISPLAY_FILE_RE = /^([a-z]+)-(\d+)\.json$/;
+
+/** Validate and resolve one showcase-tier JSON payload (loaded on demand from /showcase/displays/<area>-<id>.json). */
+export function parseShowcaseSpec(mod: unknown, fileName: string, expectedArea: DisplayArea): HouseDisplaySpec | null {
+  if (!DISPLAY_FILE_RE.test(fileName)) return null;
+  let errors: string[];
+  try {
+    errors = validateDisplaySpec(mod, fileName);
+  } catch {
+    console.warn(`christmas showcase ${fileName} skipped: malformed spec`);
+    return null;
+  }
+  if (errors.length) {
+    console.warn(`christmas showcase ${fileName} skipped:`, errors.join('; '));
+    return null;
+  }
+  const raw = mod as HouseDisplaySpec;
+  if (raw.tier !== 'showcase') {
+    console.warn(`christmas showcase ${fileName} skipped: tier must be "showcase"`);
+    return null;
+  }
+  if (!Array.isArray(raw.at) || raw.at.length !== 2) {
+    console.warn(`christmas showcase ${fileName} skipped: missing required "at" anchor`);
+    return null;
+  }
+  const spec = resolveDisplaySpec(raw);
+  return spec.area === expectedArea ? spec : null;
+}
 
 /** Load and validate all custom per-house display specs for one area. */
 export function loadAreaCustomDisplays(area: DisplayArea, rawModules: Record<string, unknown> = customModules): Map<number, HouseDisplaySpec> {
@@ -123,9 +151,25 @@ export function loadAreaCustomDisplays(area: DisplayArea, rawModules: Record<str
       console.warn(`christmas display ${fileName} skipped:`, errors.join('; '));
       continue;
     }
-    const spec = resolveDisplaySpec(mod as HouseDisplaySpec);
+    const rawSpec = mod as HouseDisplaySpec;
+    if (rawSpec.tier === 'showcase') {
+      console.warn(`christmas display ${fileName} skipped: showcase specs must load from assets/christmas/showcase/`);
+      continue;
+    }
+    const spec = resolveDisplaySpec(rawSpec);
     if (spec.area !== area) continue;
     byId.set(spec.buildingId, spec);
+  }
+  return byId;
+}
+
+/** Validate a synchronous map of showcase-tier display specs for one area (used by checks and tests). */
+export function loadAreaShowcaseDisplays(area: DisplayArea, rawModules: Record<string, unknown> = {}): Map<number, HouseDisplaySpec> {
+  const byId = new Map<number, HouseDisplaySpec>();
+  for (const [path, mod] of Object.entries(rawModules)) {
+    const fileName = path.split('/').pop() ?? path;
+    const spec = parseShowcaseSpec(mod, fileName, area);
+    if (spec) byId.set(spec.buildingId, spec);
   }
   return byId;
 }

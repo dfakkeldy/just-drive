@@ -24,9 +24,12 @@ import {
 import {
   AREA_BUDGET,
   HOUSE_BUDGET,
+  SHOWCASE_BUDGET,
   STREET_BUDGET,
   auditAreaBudget,
   auditHouseBudget,
+  auditShowcaseHouseBudget,
+  auditShowcaseSpacing,
   auditStreetBudget,
 } from '../web/src/christmas/budgets.ts';
 import {
@@ -40,17 +43,29 @@ import {
   DISPLAY_PRESETS,
   genericDisplayForHouse,
   loadAreaCustomDisplays,
+  loadAreaShowcaseDisplays,
   resolveDisplaySpec,
 } from '../web/src/christmas/presets.ts';
+import {
+  SHOWCASE_EFFORTS,
+  SHOWCASE_HOUSES,
+  SHOWCASE_MODELS,
+  showcaseHouseBySlug,
+  showcaseHousesForArea,
+} from '../web/src/christmas/showcase-registry.ts';
 import { buildingAnchors } from '../web/src/christmas/placement.ts';
 import {
   ChristmasDisplays,
   DisplayAccumulator,
+  auditShowcaseDisplay,
   compileHouseDisplay,
 } from '../web/src/christmas/display-builder.ts';
+import { safeShowcaseImagePath, showcaseAreaUrl, showcasePageHtml } from './showcase-page.mjs';
+import { readChristmasRadioSeason } from '../web/src/radio-season.ts';
 import { emitDepotChristmas, depotTerrainReady } from '../web/src/christmas/depot-decor.ts';
 import { galleryPoseForHouse } from '../web/src/christmas/gallery.ts';
 import { createCar } from '../web/src/car.ts';
+import { readBuildingStyles } from '../web/src/buildings.ts';
 import { applyPropertyLooks } from '../web/src/property-looks.ts';
 import { LoadingRun, dayBundles } from '../web/src/depot-rules.ts';
 import { makeDay } from '../web/src/shift-rules.ts';
@@ -615,4 +630,489 @@ for (const [area, mPath, bPath] of AREAS) {
   auditedAreas++;
 }
 
-console.log(`PASS christmas rules, car topper, display kit, schema, presets, depot decor, parcel rush (${auditedAreas} baked areas audited).`);
+// 7. Showcase tier: SHOWCASE_BUDGET (15k tris / 2,500 bulbs), 27-house registry, strict audit, 400 m distance loading, phone simplified cap & comparison page
+{
+  assert.equal(SHOWCASE_BUDGET.maxTriangles, 15000, 'SHOWCASE_BUDGET maxTriangles is 15,000');
+  assert.equal(SHOWCASE_BUDGET.maxBulbs, 2500, 'SHOWCASE_BUDGET maxBulbs is 2,500');
+  assert.equal(SHOWCASE_BUDGET.minSpacingMetres, 250, 'SHOWCASE_BUDGET minSpacingMetres is 250 m');
+  assert.equal(SHOWCASE_BUDGET.loadDistanceMetres, 400, 'SHOWCASE_BUDGET loadDistanceMetres is 400 m');
+
+  // Registry integrity: 27 unique houses = 9 models x 3 efforts, unique blind indices 1..27, no civic numbers
+  assert.equal(SHOWCASE_MODELS.length, 9, '9 showcase models');
+  assert.equal(SHOWCASE_EFFORTS.length, 3, '3 showcase efforts');
+  assert.equal(SHOWCASE_HOUSES.length, 27, '27 showcase houses');
+  const slugs = new Set(SHOWCASE_HOUSES.map(h => h.slug));
+  assert.equal(slugs.size, 27, '27 unique showcase house slugs');
+  const blindIndices = new Set(SHOWCASE_HOUSES.map(h => h.blindIndex));
+  assert.equal(blindIndices.size, 27, '27 unique blind indices');
+  for (let i = 1; i <= 27; i++) assert.ok(blindIndices.has(i), `blindIndex ${i} present`);
+  const combos = new Set(SHOWCASE_HOUSES.map(h => `${h.modelId}:${h.effort}`));
+  assert.equal(combos.size, 27, 'every model x effort combination appears exactly once');
+  for (const h of SHOWCASE_HOUSES) {
+    assert.doesNotMatch(h.road, /^\d+\s/, `no civic number in road "${h.road}"`);
+  }
+
+  // tour=showcase turns Christmas season on off-season unless explicitly christmas=0 or stored off (matching radio-season precedence)
+  assert.equal(readChristmasSettings(new URLSearchParams('tour=showcase'), '2026-10-10', true, memStore()).active, true, 'tour=showcase enables Christmas off-season');
+  assert.equal(readChristmasSettings(new URLSearchParams('tour=showcase&christmas=0'), '2026-10-10', true, memStore()).active, false, 'christmas=0 overrides tour=showcase');
+  const offStore = memStore();
+  saveChristmasChoice('off', offStore);
+  assert.equal(readChristmasSettings(new URLSearchParams('tour=showcase'), '2026-10-10', true, offStore).active, false, 'stored off beats tour=showcase in display season');
+  assert.equal(readChristmasRadioSeason(new URLSearchParams('tour=showcase'), '2026-10-10', true, offStore).active, false, 'stored off beats tour=showcase in radio season');
+
+  // Standard loader refuses tier="showcase" so showcase houses cannot bypass distance loading
+  const stdReject = loadAreaCustomDisplays('mabou', {
+    './displays/mabou-965.json': { version: 1, tier: 'showcase', area: 'mabou', buildingId: 965, title: 'Wrong Folder' },
+  });
+  assert.equal(stdReject.size, 0, 'standard custom loader rejects showcase-tier files');
+
+  // Brand-aware comparison URLs & image path sanitization (matches web/src/site.ts exactly)
+  assert.equal(showcaseAreaUrl('porthood', 'tour=showcase', 'justdrive.fakkeldy.ca', ''), '/porthood?tour=showcase', 'Just Drive puts area in path');
+  assert.equal(showcaseAreaUrl('judique', 'xmas=gallery&house=277', 'mmm.fakkeldy.ca', ''), '/?area=judique&xmas=gallery&house=277', 'Mail puts area in query');
+  assert.equal(showcaseAreaUrl('porthood', 'tour=showcase', 'localhost', '?site=just'), '/porthood?tour=showcase&site=just', 'localhost ?site=just preserves brand');
+  assert.equal(showcaseAreaUrl('porthood', 'tour=showcase', '127.0.0.1', '?site=just'), '/?area=porthood&tour=showcase', '127.0.0.1 stays Mail brand matching site.ts');
+  assert.equal(safeShowcaseImagePath('img/mabou-965.jpg'), '/showcase/img/mabou-965.jpg');
+  assert.equal(safeShowcaseImagePath('../evil.png'), '', 'traversal image path rejected');
+  assert.equal(safeShowcaseImagePath('javascript:alert(1)'), '', 'script URI image path rejected');
+
+  // Showcase schema accepts primitives, lightStrings, lightArches, lightNets; standard tier rejects them
+  const showcaseSynth = {
+    id: 965, x: 624400, y: 5103300, ground: 20,
+    footprint: [[0, 0], [16, 0], [16, 10], [0, 10]],
+    axisDeg: 0, length: 16, width: 10, eave: 4.0, ridge: 6.8, roof: 'gable', kind: 'house', confidence: 0.9,
+  };
+  const validShowcase = {
+    version: 1, tier: 'showcase', area: 'mabou', buildingId: 965, at: [624400, 5103300], title: 'Harbour Aurora Archway',
+    eaves: { palette: 'warm-white', faces: 'all', icicles: true, spacing: 0.25, pattern: 'twinkle' },
+    roofline: { palette: 'gold-red', ridge: true, rakes: true, spacing: 0.30, pattern: 'chase' },
+    lightStrings: [{ points: [[-6, 3, 2.5], [0, 3.5, 3.2], [6, 3, 2.5]], palette: 'multicolour', spacing: 0.2, groundRelative: true }],
+    lightArches: [
+      { from: [-2.2, 2.5], to: [2.2, 2.5], height: 3.1, palette: 'candy-cane', spacing: 0.2, frame: true, frameColor: '#ffffff', glowFrame: true },
+      { from: [-2.2, 5.0], to: [2.2, 5.0], height: 3.1, palette: 'gold-red', spacing: 0.2, frame: true, frameColor: '#ffd27f', glowFrame: true },
+    ],
+    lightNets: [{ origin: [-3, 0.2, 1.0], right: [6, 0, 0], up: [0, 0, 2.2], cols: 12, rows: 6, palette: 'blue-white', pattern: 'wave', mask: ['....####....', '..########..', '.##########.', '.##########.', '..########..', '....####....'] }],
+    primitives: [
+      { kind: 'box', at: [-4, 4, 0.5], size: [1, 1, 1], rot: [0, 15, 0], color: '#c81d25', glow: true, groundRelative: true },
+      { kind: 'cylinder', at: [4, 4, 0], rBottom: 0.9, rTop: 0, height: 3.2, segs: 12, color: '#0f5c2e', groundRelative: true },
+      { kind: 'sphere', at: [4, 4, 3.4], radius: 0.3, segs: 10, color: '#ffd27f', glow: true, groundRelative: true },
+      { kind: 'torus', at: [0, 0.2, 4.5], radius: 0.7, tube: 0.12, segs: 16, tubeSegs: 8, color: '#1b6e34', glow: false },
+      { kind: 'star', at: [0, 0.3, 6.2], points: 5, rOuter: 0.9, rInner: 0.4, depth: 0.2, color: '#ffe588', glow: true },
+      { kind: 'tube', points: [[-3, 6, 0], [-3, 6, 1.8], [-2.5, 6, 2.1]], radius: 0.08, segs: 8, color: '#ff2630', glow: true, groundRelative: true },
+    ],
+    lightPools: [
+      { placement: 'front-wall', color: '#ffd27f', intensity: 1.2 },
+      { placement: 'yard-left', color: '#8ac8ff', intensity: 1.0 },
+      { placement: 'yard-right', color: '#ff6060', intensity: 1.0 },
+    ],
+  };
+  assert.deepEqual(validateDisplaySpec(validShowcase, 'mabou-965.json'), [], 'full showcase spec passes schema');
+  assert.ok(validateDisplaySpec({ ...validShowcase, tier: 'standard' }, 'mabou-965.json').length > 0, 'standard tier rejects showcase-only keys');
+  assert.ok(validateDisplaySpec({ ...validShowcase, primitives: [{ kind: 'box', at: [0, 25, 1], size: [1, 1, 1], color: '#ffffff' }] }).length > 0, 'out-of-bounds yard primitive rejected');
+  assert.ok(validateDisplaySpec({ ...validShowcase, lightNets: [{ origin: [0, 1, 1], right: [2, 0, 0], up: [0, 0, 2], cols: 2, rows: 2, palette: 'warm-white', mask: ['XX', '..'] }] }).length > 0, 'invalid mask char rejected');
+  assert.ok(validateDisplaySpec({ ...validShowcase, title: '１２ Main Street' }).length > 0, 'full-width civic digit in title rejected');
+
+  const okAudit = auditShowcaseDisplay(validShowcase, 'mabou-965.json', showcaseSynth, undefined, [624400, 5103300], 1.5, 0);
+  assert.deepEqual(okAudit.schemaErrors, [], 'valid showcase has 0 schema errors');
+  assert.deepEqual(okAudit.violations, [], `valid showcase passes desktop+phone budget: ${JSON.stringify(okAudit.violations)}`);
+  assert.ok(okAudit.desktopMetrics.triangles > 300 && okAudit.desktopMetrics.triangles <= 15000);
+  assert.ok(okAudit.desktopMetrics.bulbs > 100 && okAudit.desktopMetrics.bulbs <= 2500);
+  assert.ok(okAudit.phoneMetrics.triangles < okAudit.desktopMetrics.triangles, 'phone simplified showcase uses fewer triangles than desktop');
+  assert.ok(okAudit.drawCalls <= SHOWCASE_BUDGET.maxDrawCalls);
+
+  // Strict unclamped audit MUST catch designs exceeding 15,000 triangles or 2,500 bulbs
+  const overTrisSpec = {
+    ...validShowcase,
+    primitives: Array.from({ length: 80 }, (_, i) => ({
+      kind: 'sphere', at: [(i % 8) - 4, 2 + Math.floor(i / 8), 1], radius: 0.25, segs: 16, color: '#ffd27f', glow: true,
+    })),
+  };
+  const overTrisAudit = auditShowcaseDisplay(overTrisSpec, 'mabou-965.json', showcaseSynth, undefined, [624400, 5103300], 1.5, 0);
+  assert.ok(overTrisAudit.desktopMetrics.triangles > SHOWCASE_BUDGET.maxTriangles, `unclamped triangles ${overTrisAudit.desktopMetrics.triangles} > 15000`);
+  assert.ok(overTrisAudit.violations.some(v => v.metric === 'triangles'), 'strict audit flags triangle overflow');
+
+  const overBulbsSpec = {
+    ...validShowcase,
+    lightNets: Array.from({ length: 4 }, (_, i) => ({
+      origin: [-4, 1 + i, 1], right: [8, 0, 0], up: [0, 0, 4], cols: 30, rows: 25, palette: 'warm-white',
+    })),
+  };
+  const overBulbsAudit = auditShowcaseDisplay(overBulbsSpec, 'mabou-965.json', showcaseSynth, undefined, [624400, 5103300], 1.5, 0);
+  assert.ok(overBulbsAudit.desktopMetrics.bulbs > SHOWCASE_BUDGET.maxBulbs, `unclamped bulbs ${overBulbsAudit.desktopMetrics.bulbs} > 2500`);
+  assert.ok(overBulbsAudit.violations.some(v => v.metric === 'bulbs'), 'strict audit flags bulb overflow');
+
+  // Strict audit resolves presets before counting AND does not hide bulbs behind 240-bulb string/180-bulb arch clamps
+  const presetOverSpec = {
+    version: 1, tier: 'showcase', area: 'mabou', buildingId: 965, preset: 'village-festive',
+    lightNets: [
+      { origin: [-4, 1, 1], right: [8, 0, 0], up: [0, 0, 4], cols: 40, rows: 31, palette: 'warm-white' },
+      { origin: [-4, 2, 1], right: [8, 0, 0], up: [0, 0, 4], cols: 40, rows: 31, palette: 'cool-white' },
+    ],
+  };
+  const presetOverAudit = auditShowcaseDisplay(presetOverSpec, 'mabou-965.json', showcaseSynth, undefined, [624400, 5103300], 1.5, 0);
+  assert.ok(presetOverAudit.desktopMetrics.bulbs > 2480, `preset bulbs included in strict audit (got ${presetOverAudit.desktopMetrics.bulbs})`);
+  assert.ok(presetOverAudit.violations.some(v => v.metric === 'bulbs'), 'preset + nets overflow caught by strict audit');
+
+  const denseStringSpec = {
+    version: 1, tier: 'showcase', area: 'mabou', buildingId: 965,
+    lightStrings: Array.from({ length: 10 }, (_, i) => ({
+      points: [[-20, 1 + i, 1], [20, 1 + i, 1]], palette: 'warm-white', spacing: 0.12,
+    })),
+  };
+  const denseStringAudit = auditShowcaseDisplay(denseStringSpec, 'mabou-965.json', showcaseSynth, undefined, [624400, 5103300], 1.5, 0);
+  assert.ok(denseStringAudit.desktopMetrics.bulbs > 3000, `unclamped string segment bulbs ${denseStringAudit.desktopMetrics.bulbs} > 3000`);
+  assert.ok(denseStringAudit.violations.some(v => v.metric === 'bulbs'), 'strict audit rejects >2500 bulbs across long strings');
+
+  // Showcase spacing audit catches pairs closer than 250 m
+  assert.ok(auditShowcaseSpacing([{ buildingId: 1, x: 0, z: 0 }, { buildingId: 2, x: 200, z: 0 }]).length > 0, 'spacing audit catches < 250 m pair');
+  assert.deepEqual(auditShowcaseSpacing([{ buildingId: 1, x: 0, z: 0 }, { buildingId: 2, x: 260, z: 0 }]), [], 'spacing audit accepts >= 250 m pair');
+
+  // Distance loading (400 m load / 450 m unload desktop; single nearest <= 320 m phone) + shared <= 4 draw calls + pool swap
+  const scA = { ...showcaseSynth, id: 965, x: 624000, y: 5103000 };
+  const scB = { ...showcaseSynth, id: 1618, x: 624600, y: 5103000 }; // 600 m away
+  const scMods = {
+    './mabou-965.json': { ...validShowcase, buildingId: 965, at: [624000, 5103000] },
+    './mabou-1618.json': { ...validShowcase, buildingId: 1618, at: [624600, 5103000] },
+    './manifest.json': { version: 1, entries: [] },
+  };
+  assert.equal(loadAreaShowcaseDisplays('mabou', scMods).size, 2, 'showcase loader ignores manifest.json and loads both specs');
+  assert.equal(loadAreaShowcaseDisplays('mabou', { './mabou-965.json': { ...validShowcase, at: undefined } }).size, 0, 'showcase loader rejects missing at anchor');
+  let latestPools = [];
+  const scDisp = new ChristmasDisplays({
+    area: 'mabou', buildings: [scA, scB], styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+    low: false, nightLevel: 1, groundAt: () => 20, customModules: {}, showcaseModules: scMods,
+    onShowcasePools: pools => { latestPools = [...pools]; },
+  });
+  assert.equal(scDisp.loadedShowcaseIds.size, 0, 'far showcase houses stay unloaded before player approaches');
+  assert.equal(scDisp.totalTriangles, 0, 'unloaded showcase houses emit 0 triangles');
+  // Move within 400 m of scA (at x=100, dist to scA=100 m, dist to scB=500 m)
+  assert.equal(scDisp.syncShowcase({ x: 100, z: 0 }), true, 'scA loads within 400 m');
+  assert.deepEqual([...scDisp.loadedShowcaseIds], [965]);
+  assert.ok(scDisp.drawCalls <= SHOWCASE_BUDGET.maxDrawCalls, `merged drawCalls ${scDisp.drawCalls} <= 4`);
+  assert.ok(latestPools.length === 3, 'showcase light pools load with scA');
+  assert.deepEqual(scDisp.violations, [], `loaded scA passes area+street+showcase budgets: ${JSON.stringify(scDisp.violations)}`);
+  // Hysteresis: at x=425 (dist to scA=425 m <= 450 m, dist to scB=175 m <= 400 m), both stay loaded
+  scDisp.syncShowcase({ x: 425, z: 0 });
+  assert.deepEqual([...scDisp.loadedShowcaseIds], [965, 1618], 'hysteresis keeps scA loaded at 425 m while loading scB at 175 m');
+  // Move to x=500 (dist to scA=500 m > 450 m): scA unloads cleanly!
+  scDisp.syncShowcase({ x: 500, z: 0 });
+  assert.deepEqual([...scDisp.loadedShowcaseIds], [1618], 'scA unloads cleanly beyond 450 m');
+  // Move far away (x=2000): both unload cleanly and pools clear
+  scDisp.syncShowcase({ x: 2000, z: 0 });
+  assert.equal(scDisp.loadedShowcaseIds.size, 0, 'all showcase houses unload beyond 450 m');
+  assert.equal(latestPools.length, 0, 'showcase light pools clear on unload');
+  // Reload then dispose: dispose clears showcase pools and rejects subsequent syncShowcase calls
+  scDisp.syncShowcase({ x: 100, z: 0 });
+  assert.equal(latestPools.length, 3);
+  scDisp.dispose();
+  assert.equal(latestPools.length, 0, 'dispose clears active showcase light pools');
+  assert.equal(scDisp.syncShowcase({ x: 100, z: 0 }), false, 'syncShowcase after dispose is a no-op');
+  assert.equal(scDisp.group.children.length, 0, 'disposed showcase group stays empty');
+
+  // Two valid showcase houses 300 m apart never co-load into the same 250 m street window (zero street violations)
+  const sc300B = { ...showcaseSynth, id: 1618, x: 624300, y: 5103000 };
+  const sc300 = new ChristmasDisplays({
+    area: 'mabou', buildings: [scA, sc300B], styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+    low: false, nightLevel: 1, groundAt: () => 20, customModules: {},
+    showcaseModules: {
+      './mabou-965.json': { ...validShowcase, buildingId: 965, at: [624000, 5103000] },
+      './mabou-1618.json': { ...validShowcase, buildingId: 1618, at: [624300, 5103000] },
+    },
+  });
+  sc300.syncShowcase({ x: 150, z: 0 }); // 150 m from both
+  assert.equal(sc300.loadedShowcaseIds.size, 1, 'at most one showcase house loads per 250 m street window');
+  assert.deepEqual(sc300.violations, [], `300 m pair never breaks STREET_BUDGET: ${JSON.stringify(sc300.violations)}`);
+  sc300.dispose();
+
+  // Sloped arch endpoint seating: refining terrain from flat 20 m to sloped [20 m, 22 m] seats endpoints independently and refreshes solid normals
+  const archOnlySpec = {
+    version: 1, tier: 'showcase', area: 'mabou', buildingId: 965, at: [624000, 5103000],
+    lightArches: [{ from: [-4, 4], to: [4, 4], height: 3.0, palette: 'warm-white', spacing: 0.5, frame: true, glowFrame: false }],
+  };
+  const archDisp = new ChristmasDisplays({
+    area: 'mabou', buildings: [scA], styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+    low: false, nightLevel: 1, groundAt: () => 20, customModules: {},
+    showcaseModules: { './mabou-965.json': archOnlySpec },
+    initialView: { x: 0, z: 0 },
+  });
+  const archBulbs = archDisp.group.getObjectByName('christmas-bulbs').geometry.getAttribute('position');
+  const firstX = archBulbs.getX(0), firstZ = archBulbs.getZ(0);
+  const lastIdx = archBulbs.count - 1;
+  const lastX = archBulbs.getX(lastIdx), lastZ = archBulbs.getZ(lastIdx);
+  const slopedTerrain = {
+    levelAt: () => 6,
+    heightAt: (x, z) => (Math.hypot(x - firstX, z - firstZ) < Math.hypot(x - lastX, z - lastZ) ? 20 : 22),
+  };
+  for (let i = 0; i < 15; i++) archDisp.update(i * 0.1, 900, 1, slopedTerrain, { x: 0, z: 0 });
+  assert.ok(Math.abs(archBulbs.getY(0) - 20) < 0.05, `arch start stays grounded at 20 m (got ${archBulbs.getY(0)})`);
+  assert.ok(Math.abs(archBulbs.getY(lastIdx) - 22) < 0.05, `arch end rises to 22 m (got ${archBulbs.getY(lastIdx)})`);
+  const solidMesh = archDisp.group.getObjectByName('christmas-props-solid');
+  assert.ok(solidMesh, 'solid arch frame renders into christmas-props-solid');
+  const actualNorm = solidMesh.geometry.getAttribute('normal').array;
+  const refGeo = new THREE.BufferGeometry();
+  refGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(solidMesh.geometry.getAttribute('position').array), 3));
+  refGeo.computeVertexNormals();
+  const refNorm = refGeo.getAttribute('normal').array;
+  let maxNormDiff = 0;
+  for (let i = 0; i < actualNorm.length; i++) maxNormDiff = Math.max(maxNormDiff, Math.abs(actualNorm[i] - refNorm[i]));
+  refGeo.dispose();
+  assert.ok(maxNormDiff < 1e-4, `solid arch normals refreshed after sloped seating (maxDiff=${maxNormDiff})`);
+  archDisp.dispose();
+
+  // Mocked fetch lifecycle: bad `at: [0,0]` is rejected, and a nearer 404 does NOT evict an available phone showcase display
+  const prevFetch = globalThis.fetch;
+  try {
+    const regA = SHOWCASE_HOUSES.find(h => h.slug === 'mabou-965');
+    const regB = SHOWCASE_HOUSES.find(h => h.slug === 'mabou-1197');
+    const bA = { ...showcaseSynth, id: regA.buildingId, x: regA.at[0], y: regA.at[1] };
+    const bB = { ...showcaseSynth, id: regB.buildingId, x: regB.at[0], y: regB.at[1] };
+    // Place them 280 m apart in local space via synthetic village so both sit within 320 m on phone
+    const bA2 = { ...bA, x: regA.at[0], y: regA.at[1] };
+    const bB2 = { ...bB, x: regB.at[0], y: regB.at[1] };
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('mabou-965.json')) {
+        return { ok: true, status: 200, json: async () => ({ ...validShowcase, buildingId: 965, at: [0, 0] }) };
+      }
+      if (String(url).includes('mabou-1197.json')) {
+        return { ok: true, status: 200, json: async () => ({ ...validShowcase, buildingId: 1197, at: [...regB.at] }) };
+      }
+      return { ok: false, status: 404 };
+    };
+    const fetchDisp = new ChristmasDisplays({
+      area: 'mabou', buildings: [bA2, bB2], styles: {}, village: [regA.at[0], regA.at[1]], exag: 1.5, seaLevel: 0,
+      low: true, nightLevel: 1, groundAt: () => 20, customModules: {},
+    });
+    // View near bA (whose fetched spec has bad at:[0,0]): rejected and marked missing, never loads
+    fetchDisp.syncShowcase({ x: 0, z: 0 });
+    for (let i = 0; i < 10 && fetchDisp.pendingShowcase > 0; i++) await new Promise(r => setTimeout(r, 10));
+    assert.equal(fetchDisp.loadedShowcaseIds.has(965), false, 'fetched showcase with mismatched at:[0,0] rejected');
+    // View near bB: loads cleanly
+    const bx = regB.at[0] - regA.at[0], bz = regA.at[1] - regB.at[1];
+    fetchDisp.syncShowcase({ x: bx, z: bz });
+    for (let i = 0; i < 10 && fetchDisp.pendingShowcase > 0; i++) await new Promise(r => setTimeout(r, 10));
+    assert.deepEqual([...fetchDisp.loadedShowcaseIds], [1197], 'valid fetched showcase loads when nearer bad/missing house is skipped');
+    fetchDisp.dispose();
+
+    // Nearer 404 on phone must NOT evict an available loaded display within 320 m
+    const bNear = { ...showcaseSynth, id: regA.buildingId, x: regA.at[0], y: regA.at[1] };
+    const bAvail = { ...showcaseSynth, id: regB.buildingId, x: regA.at[0] + 270, y: regA.at[1], site: { x: regB.at[0], y: regB.at[1] } };
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('mabou-965.json')) return { ok: false, status: 404 };
+      if (String(url).includes('mabou-1197.json')) return { ok: true, status: 200, json: async () => ({ ...validShowcase, buildingId: 1197, at: [...regB.at] }) };
+      return { ok: false, status: 404 };
+    };
+    const evDisp = new ChristmasDisplays({
+      area: 'mabou', buildings: [bNear, bAvail], styles: {}, village: [regA.at[0], regA.at[1]], exag: 1.5, seaLevel: 0,
+      low: true, nightLevel: 1, groundAt: () => 20, customModules: {},
+    });
+    evDisp.syncShowcase({ x: 250, z: 0 }); // near bAvail first
+    for (let i = 0; i < 10 && evDisp.pendingShowcase > 0; i++) await new Promise(r => setTimeout(r, 10));
+    assert.deepEqual([...evDisp.loadedShowcaseIds], [1197], 'bAvail loads initially on phone');
+    evDisp.syncShowcase({ x: 10, z: 0 }); // move closer to 404 bNear while bAvail is 260 m away (<= 320 m)
+    for (let i = 0; i < 10 && evDisp.pendingShowcase > 0; i++) await new Promise(r => setTimeout(r, 10));
+    assert.deepEqual([...evDisp.loadedShowcaseIds], [1197], 'nearer 404 does not evict available phone showcase display');
+    evDisp.dispose();
+
+    // Transient HTTP 503 backs off instead of spinning, AND retries automatically for a parked (stationary) camera once backoff expires
+    let calls503 = 0;
+    const realDateNow = Date.now;
+    let fakeNow = realDateNow();
+    Date.now = () => fakeNow;
+    try {
+      globalThis.fetch = async () => {
+        calls503++;
+        if (calls503 === 1) return { ok: false, status: 503 };
+        return { ok: true, status: 200, json: async () => ({ ...validShowcase, buildingId: 965, at: [...regA.at] }) };
+      };
+      const backoffDisp = new ChristmasDisplays({
+        area: 'mabou', buildings: [bNear], styles: {}, village: [regA.at[0], regA.at[1]], exag: 1.5, seaLevel: 0,
+        low: false, nightLevel: 1, groundAt: () => 20, customModules: {},
+      });
+      backoffDisp.update(0.1, 900, 1, null, { x: 0, z: 0 });
+      for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 10));
+      // Still within 5 s backoff window, stationary camera does not spin
+      fakeNow += 2000;
+      backoffDisp.update(2.1, 900, 1, null, { x: 0, z: 0 });
+      for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 10));
+      assert.equal(calls503, 1, `transient 503 backs off during 5 s window (got ${calls503})`);
+      assert.equal(backoffDisp.loadedShowcaseIds.has(965), false, 'house not yet loaded before backoff expires');
+      // Advance clock past 5 s backoff without moving camera: parked player retries and loads
+      fakeNow += 4000;
+      backoffDisp.update(6.1, 900, 1, null, { x: 0, z: 0 });
+      for (let i = 0; i < 10 && backoffDisp.pendingShowcase > 0; i++) await new Promise(r => setTimeout(r, 10));
+      assert.equal(calls503, 2, `parked player retries once backoff expires (got ${calls503})`);
+      assert.equal(backoffDisp.loadedShowcaseIds.has(965), true, 'stationary camera loads display after transient 503 recovery');
+      backoffDisp.dispose();
+    } finally {
+      Date.now = realDateNow;
+    }
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+
+  // Phone mode loads ONLY the single nearest showcase house even when 2 well-spaced (>500 m) houses are both within 320 m
+  const scPhone = new ChristmasDisplays({
+    area: 'mabou', buildings: [scA, { ...scB, x: 624520 }], styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+    low: true, nightLevel: 1, groundAt: () => 20, customModules: {},
+    showcaseModules: {
+      './mabou-965.json': { ...validShowcase, buildingId: 965, at: [624000, 5103000] },
+      './mabou-1618.json': { ...validShowcase, buildingId: 1618, at: [624520, 5103000] },
+    },
+  });
+  scPhone.syncShowcase({ x: 250, z: 0 }); // 250 m from scA, 270 m from scB (both <= 320 m and 520 m apart)
+  assert.deepEqual([...scPhone.loadedShowcaseIds], [965], 'phone loads ONLY the single nearest showcase house');
+  assert.ok(scPhone.totalTriangles <= SHOWCASE_BUDGET.phoneMaxTriangles, 'phone showcase obeys phone triangle cap');
+  assert.ok(scPhone.totalBulbs <= SHOWCASE_BUDGET.phoneMaxBulbs, 'phone showcase obeys phone bulb cap');
+  assert.ok(scPhone.drawCalls <= SHOWCASE_BUDGET.maxDrawCalls, 'phone showcase obeys <= 4 draw calls');
+  scPhone.dispose();
+
+  // Validate real baked-land showcase registry + any committed JSON files in assets/christmas/showcase/
+  const SHOWCASE_AREAS = [
+    ['mabou', 'data/baked/terrain/manifest.json', 'data/baked/terrain/buildings.json', 'data/baked/terrain/building-styles.json'],
+    ['porthood', 'data/baked/areas/porthood/manifest.json', 'data/baked/areas/porthood/buildings.json', 'data/baked/areas/porthood/building-styles.json'],
+    ['judique', 'data/baked/areas/judique/manifest.json', 'data/baked/areas/judique/buildings.json', 'data/baked/areas/judique/building-styles.json'],
+  ];
+  const showcaseDir = resolve(root, 'assets/christmas/showcase');
+  assert.ok(existsSync(resolve(showcaseDir, 'prompt.md')), 'showcase prompt.md committed');
+  const manifestFile = resolve(showcaseDir, 'manifest.json');
+  assert.ok(existsSync(manifestFile), 'showcase manifest.json committed');
+  const manifestObj = JSON.parse(readFileSync(manifestFile, 'utf8'));
+  assert.equal(manifestObj.entries.length, 27, 'showcase manifest lists 27 entries');
+  const html = showcasePageHtml(manifestObj);
+  assert.match(html, /Blind mode/, 'comparison page starts in blind mode');
+  assert.match(html, /Reveal models &amp; stats/, 'comparison page has reveal control');
+  assert.match(html, /9 × 3 Matrix/, 'comparison page has 9x3 matrix toggle');
+
+  const showcaseFixtureFor = (reg) => {
+    const regB = {
+      id: reg.buildingId,
+      ...(reg.multiPart ? { buildingId: reg.buildingId } : {}),
+      x: reg.at[0], y: reg.at[1], ground: 20,
+      footprint: [[0, 0], [reg.length, 0], [reg.length, reg.width], [0, reg.width]],
+      axisDeg: reg.axisDeg, length: reg.length, width: reg.width, eave: reg.eave, ridge: reg.ridge,
+      roof: reg.roof, kind: 'house', confidence: 0.9,
+    };
+    const baseStyles = reg.bakedEntrance !== undefined || reg.bakedFront !== undefined
+      ? {
+        [String(reg.buildingId)]: {
+          wall: '#d9d6cc', roof: '#474a4d', trim: '#eceae2', roofMaterial: 'shingle',
+          entrance: reg.bakedEntrance ?? 'none',
+          ...(reg.bakedFront ? { front: reg.bakedFront } : {}),
+          chimney: false, dormer: false, shutters: false, satelliteDish: false, skirting: false, silo: false,
+        },
+      }
+      : undefined;
+    const looked = applyPropertyLooks(reg.area, [regB], baseStyles);
+    const mergedStyles = { ...baseStyles, ...looked?.styles };
+    return {
+      building: looked?.buildings?.[0] ?? regB,
+      style: mergedStyles[String(reg.buildingId)],
+    };
+  };
+  const segLenSum = (segs) => segs.reduce((acc, s) => acc + Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y, s.b.z - s.a.z), 0);
+
+  const buildingByArea = new Map();
+  for (const [area, mPath, bPath, sPath] of SHOWCASE_AREAS) {
+    const fullM = resolve(root, mPath), fullB = resolve(root, bPath), fullS = resolve(root, sPath);
+    if (!existsSync(fullM) || !existsSync(fullB)) continue;
+    const manifest = JSON.parse(readFileSync(fullM, 'utf8'));
+    const rawBuildings = JSON.parse(readFileSync(fullB, 'utf8'));
+    const list = Array.isArray(rawBuildings) ? rawBuildings : rawBuildings.buildings;
+    const bakedStyles = existsSync(fullS) ? readBuildingStyles(JSON.parse(readFileSync(fullS, 'utf8'))) : undefined;
+    const looked = applyPropertyLooks(area, list, bakedStyles);
+    const buildings = looked?.buildings ?? list;
+    const styles = { ...bakedStyles, ...looked?.styles };
+    const byId = new Map(buildings.filter(b => (b.buildingId ?? b.id) === b.id).map(b => [b.id, b]));
+    buildingByArea.set(area, { manifest, buildings, styles, byId });
+
+    const regHouses = showcaseHousesForArea(area);
+    const coords = [];
+    for (const entry of regHouses) {
+      const b = byId.get(entry.buildingId);
+      assert.ok(b, `registry showcase house ${entry.slug} exists in baked ${area}`);
+      assert.equal(b.kind, 'house', `${entry.slug} is a house`);
+      const site = b.site ?? b;
+      const drift = Math.hypot(site.x - entry.at[0], site.y - entry.at[1]);
+      assert.ok(drift <= 4, `${entry.slug} anchor matches baked centre (drift=${drift.toFixed(2)} m)`);
+      assert.ok(Math.abs(b.length - entry.length) <= 0.1 && Math.abs(b.width - entry.width) <= 0.1, `${entry.slug} registry dimensions match baked building`);
+      assert.ok(Math.abs(b.eave - entry.eave) <= 0.1 && Math.abs(b.ridge - entry.ridge) <= 0.1, `${entry.slug} registry heights match baked building`);
+      assert.equal(b.buildingId !== undefined, Boolean(entry.multiPart), `${entry.slug} multiPart matches baked buildingId presence`);
+      // Verify clean-clone CI fixture produces identical effective placement anchors and semantic audit counts to baked land (with game style resolution)
+      const bakedStyle = styles[String(entry.buildingId)];
+      const bakedAnchors = buildingAnchors(b, bakedStyle, manifest.village, 1.5, manifest.seaLevel ?? 0);
+      const ciFix = showcaseFixtureFor(entry);
+      const ciAnchors = buildingAnchors(ciFix.building, ciFix.style, [entry.at[0], entry.at[1]], 1.5, 0);
+      assert.equal(ciAnchors.roofShape, bakedAnchors.roofShape, `${entry.slug} CI fixture roofShape (${ciAnchors.roofShape}) matches baked (${bakedAnchors.roofShape})`);
+      assert.ok(Math.hypot(ciAnchors.frontNormal.x - bakedAnchors.frontNormal.x, ciAnchors.frontNormal.z - bakedAnchors.frontNormal.z) < 0.01, `${entry.slug} CI fixture frontNormal matches baked land`);
+      assert.equal(ciAnchors.eaves.length, bakedAnchors.eaves.length, `${entry.slug} CI fixture eave count matches baked land`);
+      assert.equal(ciAnchors.rakes.length, bakedAnchors.rakes.length, `${entry.slug} CI fixture rake count matches baked land`);
+      assert.equal(ciAnchors.ridges.length, bakedAnchors.ridges.length, `${entry.slug} CI fixture ridge count matches baked land`);
+      assert.equal(ciAnchors.windows.length, bakedAnchors.windows.length, `${entry.slug} CI fixture window count matches baked land`);
+      assert.equal(ciAnchors.porch.kind, bakedAnchors.porch.kind, `${entry.slug} CI fixture porch kind (${ciAnchors.porch.kind}) matches baked (${bakedAnchors.porch.kind})`);
+      assert.equal(ciAnchors.porch.posts.length, bakedAnchors.porch.posts.length, `${entry.slug} CI fixture porch posts match baked land`);
+      assert.equal(ciAnchors.porch.railSegments.length, bakedAnchors.porch.railSegments.length, `${entry.slug} CI fixture porch rail count matches baked land`);
+      assert.equal(Boolean(ciAnchors.porch.eaveSegment), Boolean(bakedAnchors.porch.eaveSegment), `${entry.slug} CI fixture porch eave matches baked land`);
+      assert.ok(Math.abs(segLenSum(ciAnchors.eaves) - segLenSum(bakedAnchors.eaves)) < 0.05, `${entry.slug} CI fixture eave length (${segLenSum(ciAnchors.eaves).toFixed(3)}) matches baked (${segLenSum(bakedAnchors.eaves).toFixed(3)})`);
+      assert.ok(Math.abs(segLenSum(ciAnchors.rakes) - segLenSum(bakedAnchors.rakes)) < 0.05, `${entry.slug} CI fixture rake length (${segLenSum(ciAnchors.rakes).toFixed(3)}) matches baked (${segLenSum(bakedAnchors.rakes).toFixed(3)})`);
+      assert.ok(Math.abs(segLenSum(ciAnchors.porch.railSegments) - segLenSum(bakedAnchors.porch.railSegments)) < 0.05, `${entry.slug} CI fixture porch rail length matches baked land`);
+      // Audit a full semantic showcase spec against both CI fixture and baked building in the same coordinate frame
+      // to prove exact desktop & phone bulb/triangle/prop parity.
+      const paritySpec = {
+        version: 1, tier: 'showcase', area: entry.area, buildingId: entry.buildingId, at: [...entry.at],
+        eaves: { palette: 'warm-white', faces: 'all', icicles: true, spacing: 0.25 },
+        roofline: { palette: 'gold-red', ridge: true, rakes: true, faces: 'all', spacing: 0.3 },
+        windows: { palette: 'cool-white', faces: 'all', storeys: 'all', candles: true, spacing: 0.35 },
+        porch: { palette: 'red-green', rail: true, posts: true, eave: true, spacing: 0.3 },
+        wreaths: [{ target: 'door', lit: true }, { target: 'porch', lit: true }],
+        garlands: [{ target: 'door', lit: true }, { target: 'porch-rail', lit: true }, { target: 'porch-eave', lit: true }],
+      };
+      const ciAligned = { ...ciFix.building, x: b.x, y: b.y, ground: b.floorGround ?? b.ground };
+      const ciAudit = auditShowcaseDisplay(paritySpec, `${entry.slug}.json`, ciAligned, ciFix.style, manifest.village, 1.5, manifest.seaLevel ?? 0);
+      const bakedAudit = auditShowcaseDisplay(paritySpec, `${entry.slug}.json`, b, bakedStyle, manifest.village, 1.5, manifest.seaLevel ?? 0);
+      assert.deepEqual(ciAudit.schemaErrors, [], `${entry.slug} CI parity audit schema valid`);
+      assert.deepEqual(bakedAudit.schemaErrors, [], `${entry.slug} baked parity audit schema valid`);
+      assert.ok(ciAudit.desktopMetrics && bakedAudit.desktopMetrics, `${entry.slug} desktop metrics present`);
+      assert.ok(ciAudit.phoneMetrics && bakedAudit.phoneMetrics, `${entry.slug} phone metrics present`);
+      assert.ok(bakedAudit.desktopMetrics.bulbs > 0 && bakedAudit.phoneMetrics.bulbs > 0, `${entry.slug} parity audit emitted bulbs`);
+      assert.equal(ciAudit.desktopMetrics.bulbs, bakedAudit.desktopMetrics.bulbs, `${entry.slug} CI desktop bulbs (${ciAudit.desktopMetrics.bulbs}) match baked (${bakedAudit.desktopMetrics.bulbs})`);
+      assert.equal(ciAudit.desktopMetrics.triangles, bakedAudit.desktopMetrics.triangles, `${entry.slug} CI desktop triangles (${ciAudit.desktopMetrics.triangles}) match baked (${bakedAudit.desktopMetrics.triangles})`);
+      assert.equal(ciAudit.desktopMetrics.props, bakedAudit.desktopMetrics.props, `${entry.slug} CI desktop props (${ciAudit.desktopMetrics.props}) match baked (${bakedAudit.desktopMetrics.props})`);
+      assert.equal(ciAudit.phoneMetrics.bulbs, bakedAudit.phoneMetrics.bulbs, `${entry.slug} CI phone bulbs (${ciAudit.phoneMetrics.bulbs}) match baked (${bakedAudit.phoneMetrics.bulbs})`);
+      assert.equal(ciAudit.phoneMetrics.triangles, bakedAudit.phoneMetrics.triangles, `${entry.slug} CI phone triangles (${ciAudit.phoneMetrics.triangles}) match baked (${bakedAudit.phoneMetrics.triangles})`);
+      assert.equal(ciAudit.phoneMetrics.props, bakedAudit.phoneMetrics.props, `${entry.slug} CI phone props (${ciAudit.phoneMetrics.props}) match baked (${bakedAudit.phoneMetrics.props})`);
+      coords.push({ buildingId: entry.buildingId, x: b.x - manifest.village[0], z: manifest.village[1] - b.y });
+    }
+    assert.deepEqual(auditShowcaseSpacing(coords), [], `${area} showcase houses are all >= 250 m apart`);
+  }
+
+  // Validate & budget-audit every committed showcase JSON in assets/christmas/showcase/ (using exact registered geometry + property looks even in clean-clone CI)
+  if (existsSync(showcaseDir)) {
+    for (const f of readdirSync(showcaseDir)) {
+      const m = /^([a-z]+)-(\d+)\.json$/.exec(f);
+      if (!m) continue;
+      const slug = `${m[1]}-${m[2]}`;
+      const reg = showcaseHouseBySlug(slug);
+      assert.ok(reg, `showcase/${f} must belong to the 27-house showcase registry`);
+      const parsed = JSON.parse(readFileSync(resolve(showcaseDir, f), 'utf8'));
+      const errs = validateDisplaySpec(parsed, f);
+      assert.deepEqual(errs, [], `showcase/${f} schema invalid: ${errs.join('; ')}`);
+      assert.equal(parsed.tier, 'showcase', `showcase/${f} must have tier="showcase"`);
+      assert.ok(Array.isArray(parsed.at) && parsed.at.length === 2, `showcase/${f} must include surveyed "at" anchor`);
+      assert.ok(Math.hypot(parsed.at[0] - reg.at[0], parsed.at[1] - reg.at[1]) <= 4, `showcase/${f} "at" anchor must match registry`);
+      const areaData = buildingByArea.get(m[1]);
+      let b = areaData?.byId.get(Number(m[2]));
+      let style = areaData?.styles[m[2]];
+      if (!b) {
+        const ciFix = showcaseFixtureFor(reg);
+        b = ciFix.building;
+        style = ciFix.style;
+      }
+      const village = areaData?.manifest.village ?? [reg.at[0], reg.at[1]];
+      const seaLevel = areaData?.manifest.seaLevel ?? 0;
+      const res = auditShowcaseDisplay(parsed, f, b, style, village, 1.5, seaLevel);
+      assert.deepEqual(res.schemaErrors, [], `showcase/${f} audit schema: ${res.schemaErrors.join('; ')}`);
+      assert.deepEqual(res.violations, [], `showcase/${f} budget violations: ${JSON.stringify(res.violations)}`);
+    }
+  }
+}
+
+console.log(`PASS christmas rules, car topper, display kit, schema, presets, depot decor, parcel rush, showcase tier (${auditedAreas} baked areas audited).`);

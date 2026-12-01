@@ -8,7 +8,7 @@ import { insidePlayable, type Bounds } from './playable-bounds';
 
 const ONE_WAY = /\b(NB|SB|EB|WB)\b|Ramp|Rotary/;
 
-export type TourKind = 'lights' | 'scenic';
+export type TourKind = 'lights' | 'scenic' | 'showcase';
 export interface TourConfig {
   readonly kind: TourKind;
   readonly preferChristmas: boolean;
@@ -22,8 +22,14 @@ export function readTour(params: URLSearchParams): TourConfig | null {
   const v = raw.trim().toLowerCase();
   if (!v || v === '0' || v === 'off' || v === 'false') return null;
   const vw = params.get('view');
-  const lights = v === 'lights' || v === 'christmas' || v === 'xmas';
-  return { kind: lights ? 'lights' : 'scenic', preferChristmas: lights, preferHouses: true, pinnedView: vw === 'seat' || vw === 'chase' ? vw : null };
+  const showcase = v === 'showcase';
+  const lights = showcase || v === 'lights' || v === 'christmas' || v === 'xmas';
+  return {
+    kind: showcase ? 'showcase' : lights ? 'lights' : 'scenic',
+    preferChristmas: lights,
+    preferHouses: true,
+    pinnedView: vw === 'seat' || vw === 'chase' ? vw : null,
+  };
 }
 
 export interface TourRoad {
@@ -33,7 +39,7 @@ export interface TourRoad {
 export interface TourBuilding { readonly id: number; readonly x: number; readonly z: number; readonly kind: 'house' | 'barn' | 'shed' | 'large'; }
 export interface TourGraphOptions {
   readonly minHalfWidth?: number; readonly boundsMargin?: number; readonly isNight?: boolean;
-  readonly decoratedIds?: ReadonlySet<number>; readonly preferLights?: boolean;
+  readonly decoratedIds?: ReadonlySet<number>; readonly showcaseIds?: ReadonlySet<number>; readonly preferLights?: boolean;
 }
 export interface TourNode { readonly id: number; readonly x: number; readonly z: number; readonly outEdges: number[]; }
 export interface TourEdge {
@@ -42,6 +48,8 @@ export interface TourEdge {
   readonly bridge: boolean; readonly washboard: boolean; readonly pts: readonly (readonly [number, number])[];
   readonly cum: readonly number[]; readonly length: number; readonly startHeading: number; readonly endHeading: number;
   readonly houseCount: number; readonly decoratedCount: number;
+  readonly showcaseCount: number; readonly showcaseIds: readonly number[];
+  readonly showcaseStops: readonly { readonly id: number; readonly s: number }[];
   readonly houseSide: -1 | 0 | 1; readonly scenicScore: number; inCycle: boolean;
 }
 export interface TourGraph { readonly nodes: readonly TourNode[]; readonly edges: readonly TourEdge[]; readonly hasLoops: boolean; }
@@ -87,7 +95,7 @@ export function buildTourGraph(
   bounds: Bounds | null = null, boundsExtension: Bounds | null = null, options: TourGraphOptions = {},
 ): TourGraph {
   const minW = options.minHalfWidth ?? 2.2, margin = options.boundsMargin ?? BOUNDS_MARGIN;
-  const isNight = options.isNight ?? false, preferLights = options.preferLights ?? true, decIds = options.decoratedIds;
+  const isNight = options.isNight ?? false, preferLights = options.preferLights ?? true, decIds = options.decoratedIds, scIds = options.showcaseIds;
   const pieces: { road: TourRoad; pts: [number, number][]; cum: number[]; len: number; box: [number, number, number, number]; splits: number[] }[] = [];
   const pushRun = (road: TourRoad, pts: [number, number][]) => {
     if (pts.length < 2) return;
@@ -131,17 +139,19 @@ export function buildTourGraph(
   const scoreArc = (pts: readonly (readonly [number, number])[], cum: readonly number[], len: number) => {
     const [x0, x1, z0, z1] = bbox(pts);
     let houses = 0, buildingsNear = 0, decorated = 0, bal = 0;
+    const showcaseHit: number[] = [];
+    const showcaseStops: { id: number; s: number }[] = [];
     for (const b of buildings) {
       if (b.x < x0 - BUILDING_REACH || b.x > x1 + BUILDING_REACH || b.z < z0 - BUILDING_REACH || b.z > z1 + BUILDING_REACH) continue;
       if (projectPts(pts, cum, b.x, b.z, tmpP).dist > BUILDING_REACH) continue;
       buildingsNear++;
-      const isDeco = !!decIds?.has(b.id), isH = b.kind === 'house';
-      if (isH) houses++; if (isDeco) decorated++;
-      bal += (tmpP.side >= 0 ? 1 : -1) * (isDeco ? (isNight ? 8 : 3) : isH ? 2 : 0.5);
+      const isSc = !!scIds?.has(b.id), isDeco = !!decIds?.has(b.id) || isSc, isH = b.kind === 'house';
+      if (isH) houses++; if (isDeco) decorated++; if (isSc) { showcaseHit.push(b.id); showcaseStops.push({ id: b.id, s: tmpP.s }); }
+      bal += (tmpP.side >= 0 ? 1 : -1) * (isSc ? 24 : isDeco ? (isNight ? 8 : 3) : isH ? 2 : 0.5);
     }
     const decoWeight = preferLights ? (isNight ? 14 : 6) : 3;
     const raw = houses * 2.5 + (buildingsNear - houses) * 0.6 + decorated * decoWeight;
-    return { houses, decorated, scenicScore: raw + (raw / Math.max(len / 100, 0.5)) * 2, houseSide: (bal > 1.5 ? 1 : bal < -1.5 ? -1 : 0) as -1 | 0 | 1 };
+    return { houses, decorated, showcaseIds: showcaseHit, showcaseStops, scenicScore: raw + (raw / Math.max(len / 100, 0.5)) * 2, houseSide: (bal > 1.5 ? 1 : bal < -1.5 ? -1 : 0) as -1 | 0 | 1 };
   };
 
   const edges: TourEdge[] = [];
@@ -165,15 +175,17 @@ export function buildTourGraph(
       if (u === v && len < 60) continue;
       const rPts = [...fPts].reverse(), rCum = cumLen(rPts), info = scoreArc(fPts, fCum, len);
       const id0 = edges.length, id1 = id0 + 1;
-      const mk = (id: number, twin: number, from: number, to: number, pts: [number, number][], cum: number[], hs: -1 | 0 | 1): TourEdge => ({
+      const mk = (id: number, twin: number, from: number, to: number, pts: [number, number][], cum: number[], hs: -1 | 0 | 1, rev: boolean): TourEdge => ({
         id, twin, from, to, roadId: p.road.id, roadName: p.road.name, kind: p.road.kind, halfWidth: p.road.halfWidth,
         bridge: !!p.road.bridge, washboard: !!p.road.washboard, pts, cum, length: len,
         startHeading: hdg(pts[0][0], pts[0][1], pts[1][0], pts[1][1]),
         endHeading: hdg(pts[pts.length - 2][0], pts[pts.length - 2][1], pts[pts.length - 1][0], pts[pts.length - 1][1]),
         houseCount: info.houses, decoratedCount: info.decorated,
+        showcaseCount: info.showcaseIds.length, showcaseIds: info.showcaseIds,
+        showcaseStops: rev ? info.showcaseStops.map(st => ({ id: st.id, s: Math.max(0, len - st.s) })) : info.showcaseStops,
         houseSide: hs, scenicScore: info.scenicScore, inCycle: false,
       });
-      edges.push(mk(id0, id1, u, v, fPts, fCum, info.houseSide), mk(id1, id0, v, u, rPts, rCum, (info.houseSide ? -info.houseSide : 0) as -1 | 0 | 1));
+      edges.push(mk(id0, id1, u, v, fPts, fCum, info.houseSide, false), mk(id1, id0, v, u, rPts, rCum, (info.houseSide ? -info.houseSide : 0) as -1 | 0 | 1, true));
       nodes[u].outEdges.push(id0); nodes[v].outEdges.push(id1);
     }
   }
@@ -218,6 +230,7 @@ export function tourEdgeCruise(edge: TourEdge, isNight: boolean, preferLights: b
   if (density >= 3) speed = Math.min(speed, 8.2);
   else if (density >= 1.2 || edge.houseCount >= 3) speed = Math.min(speed, 9.6);
   if (preferLights && isNight && edge.decoratedCount > 0) speed = Math.max(6.8, Math.min(speed, 8));
+  if (preferLights && edge.showcaseCount > 0) speed = Math.min(speed, 6.8);
   return speed;
 }
 
@@ -234,14 +247,74 @@ export class TourPlanner {
   along = 0;
   private edgeStart = 0;
   readonly familiarity: Float32Array;
+  readonly visitedShowcaseIds = new Set<number>();
+  readonly totalShowcaseIds: ReadonlySet<number>;
+  private plannedRoute: number[] = [];
   private readonly pr: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   private readonly pr2: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   private readonly pA: Pose2D = { x: 0, z: 0, heading: 0 };
   private readonly pB: Pose2D = { x: 0, z: 0, heading: 0 };
   private readonly tgt: Pose2D = { x: 0, z: 0, heading: 0 };
 
-  constructor(readonly graph: TourGraph, private readonly night = false, private readonly lights = true) {
+  constructor(
+    readonly graph: TourGraph,
+    private readonly night = false,
+    private readonly lights = true,
+    private readonly showcaseMode = false,
+  ) {
     this.familiarity = new Float32Array(graph.edges.length);
+    const scSet = new Set<number>();
+    for (const e of graph.edges) {
+      if (graph.hasLoops && !e.inCycle) continue;
+      for (const id of e.showcaseIds) scSet.add(id);
+    }
+    this.totalShowcaseIds = scSet;
+  }
+
+  private isValidTransition(a: TourEdge, b: TourEdge, avoidEdgeId: number): boolean {
+    const selfLoop = a.from === a.to && a.length >= 60;
+    if (b.id === a.twin || (b.id === a.id && !selfLoop) || b.id === avoidEdgeId) return false;
+    if (this.graph.hasLoops && !b.inCycle) return false;
+    const ae = a.pts[a.pts.length - 1], bs = b.pts[0];
+    if (Math.hypot(ae[0] - bs[0], ae[1] - bs[1]) > a.halfWidth + b.halfWidth + 2.5) return false;
+    return Math.cos(wrapAngle(b.startHeading - a.endHeading)) >= FORWARD_TURN_COS;
+  }
+
+  private planToNextShowcase(fromEdgeId: number, avoidEdgeId: number): number[] {
+    if (!this.totalShowcaseIds.size) return [];
+    if (this.visitedShowcaseIds.size >= this.totalShowcaseIds.size) this.visitedShowcaseIds.clear();
+    const es = this.graph.edges;
+    const n = es.length;
+    const dist = new Float64Array(n).fill(Infinity);
+    const prev = new Int32Array(n).fill(-1);
+    const done = new Uint8Array(n);
+    dist[fromEdgeId] = 0;
+    let target = -1;
+
+    for (let iter = 0; iter < n; iter++) {
+      let u = -1, bestD = Infinity;
+      for (let i = 0; i < n; i++) {
+        if (!done[i] && dist[i] < bestD) { bestD = dist[i]; u = i; }
+      }
+      if (u < 0) break;
+      done[u] = 1;
+      if (u !== fromEdgeId && es[u].showcaseIds.some(id => !this.visitedShowcaseIds.has(id))) {
+        target = u;
+        break;
+      }
+      const edge = es[u], node = this.graph.nodes[edge.to];
+      for (const v of node.outEdges) {
+        if (done[v]) continue;
+        if (!this.isValidTransition(edge, es[v], u === fromEdgeId ? avoidEdgeId : -1)) continue;
+        const alt = bestD + es[v].length + (es[v].washboard ? 40 : 0);
+        if (alt < dist[v]) { dist[v] = alt; prev[v] = u; }
+      }
+    }
+    if (target < 0) return [];
+    const path: number[] = [];
+    for (let cur = target; cur !== fromEdgeId && cur >= 0; cur = prev[cur]) path.push(cur);
+    path.reverse();
+    return path;
   }
 
   private jump(id: number, s: number, carW: number): Pose2D {
@@ -268,6 +341,17 @@ export class TourPlanner {
   pickStart(nearX?: number, nearZ?: number, carW = 0.9): Pose2D | null {
     const es = this.graph.edges;
     if (!es.length) return null;
+    if (this.showcaseMode && this.totalShowcaseIds.size > 0) {
+      let best = -1, bestD = Infinity;
+      for (let i = 0; i < es.length; i++) {
+        const e = es[i];
+        if ((this.graph.hasLoops && !e.inCycle) || e.bridge || e.showcaseCount === 0) continue;
+        const m = e.pts[e.pts.length >> 1];
+        const d = nearX !== undefined && nearZ !== undefined ? Math.hypot(m[0] - nearX, m[1] - nearZ) : i;
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      if (best >= 0) return this.jump(best, Math.min(20, es[best].length * 0.25), carW);
+    }
     let best = this.bestLoopEdge(40, -1, nearX, nearZ);
     if (best < 0) best = Math.max(0, es.findIndex(e => (!this.graph.hasLoops || e.inCycle) && !e.bridge));
     return this.jump(best, Math.min(20, es[best].length * 0.25), carW);
@@ -293,12 +377,32 @@ export class TourPlanner {
       this.familiarity[edgeId] = Math.min(20, this.familiarity[edgeId] + 1);
       const t = this.graph.edges[edgeId].twin;
       this.familiarity[t] = Math.min(20, this.familiarity[t] + 0.5);
+      if (this.showcaseMode) {
+        // Full-edge entry (along <= 0.01) credits houses on this edge; mid-edge attach credits only houses near/ahead as stepControl passes them.
+        if (along <= 0.01) {
+          for (const id of this.graph.edges[edgeId].showcaseIds) this.visitedShowcaseIds.add(id);
+        } else {
+          for (const st of this.graph.edges[edgeId].showcaseStops) {
+            if (Math.abs(st.s - along) <= 18) this.visitedShowcaseIds.add(st.id);
+          }
+        }
+        if (this.plannedRoute[0] === edgeId) this.plannedRoute.shift();
+        else this.plannedRoute = [];
+      }
     }
     this.nextEdge = edgeId >= 0 ? this.chooseNextEdge(edgeId) : -1;
   }
 
   chooseNextEdge(edgeId: number, avoidEdgeId = -1): number {
     const edge = this.graph.edges[edgeId], node = this.graph.nodes[edge.to], selfLoop = edge.from === edge.to && edge.length >= 60;
+    if (this.showcaseMode && this.totalShowcaseIds.size > 0) {
+      const candNext = this.plannedRoute[0];
+      if (candNext !== undefined && this.isValidTransition(edge, this.graph.edges[candNext], avoidEdgeId)) {
+        return candNext;
+      }
+      this.plannedRoute = this.planToNextShowcase(edgeId, avoidEdgeId);
+      if (this.plannedRoute.length > 0) return this.plannedRoute[0];
+    }
     const ae = edge.pts[edge.pts.length - 1];
     let bestId = -1, bestScore = -Infinity;
     for (const candId of node.outEdges) {
@@ -354,6 +458,12 @@ export class TourPlanner {
     let cur = this.graph.edges[this.currentEdge], p = projectOnEdge(cur, v.x, v.z, this.pr);
     const prevAlong = this.along;
     this.along = p.s;
+    if (this.showcaseMode && cur.showcaseStops.length) {
+      const lo = Math.min(prevAlong, p.s) - 12, hi = Math.max(prevAlong, p.s) + 12;
+      for (const st of cur.showcaseStops) {
+        if (st.s >= lo && st.s <= hi) this.visitedShowcaseIds.add(st.id);
+      }
+    }
     if (this.nextEdge === this.currentEdge && prevAlong > cur.length * 0.75 && p.s < cur.length * 0.25) {
       this.setEdge(this.nextEdge, p.s); cur = this.graph.edges[this.currentEdge]; p = projectOnEdge(cur, v.x, v.z, this.pr); this.along = p.s;
     } else if (this.nextEdge >= 0 && this.nextEdge !== this.currentEdge && cur.length - p.s < 8) {

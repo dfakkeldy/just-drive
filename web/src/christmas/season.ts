@@ -82,6 +82,7 @@ export function readChristmasSettings(
   const rawXmas = params.get('xmas');
   const rawChristmas = params.get('christmas');
   const gallery = modern && rawXmas?.trim().toLowerCase() === 'gallery';
+  const showcaseTour = modern && params.get('tour')?.trim().toLowerCase() === 'showcase';
   const urlChoice = parseChoice(rawXmas) ?? parseChoice(rawChristmas);
   const storedChoice = parseChoice(safeRead(store, CHRISTMAS_STORAGE_KEY));
   const choice: ChristmasChoice = gallery ? 'on' : (urlChoice ?? storedChoice ?? 'auto');
@@ -95,7 +96,7 @@ export function readChristmasSettings(
   const houseNum = rawHouse !== null && /^\d+$/.test(rawHouse.trim()) ? Number(rawHouse.trim()) : null;
   const galleryHouse = gallery && houseNum !== null && Number.isSafeInteger(houseNum) && houseNum >= 0 ? houseNum : null;
 
-  const active = modern && (choice === 'on' || (choice === 'auto' && isChristmasDate(gameDate)));
+  const active = modern && (choice === 'on' || (choice === 'auto' && (isChristmasDate(gameDate) || showcaseTour)));
   return { active, choice, fromUrl, topper, gallery, galleryHouse };
 }
 

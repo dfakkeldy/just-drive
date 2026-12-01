@@ -995,10 +995,12 @@ const christmasDisplays = christmasModules && finalBuildings
       : undefined,
     extraOrigin: depotSite?.centre,
     onLatePools: pools => night?.addExtraLamps(pools),
+    onShowcasePools: pools => night?.setShowcaseLamps(pools),
   }) : null;
 if (christmasDisplays) {
   scene.add(christmasDisplays.group);
   if (night && christmasDisplays.lightPools.length) night.addExtraLamps(christmasDisplays.lightPools);
+  if (night && christmasDisplays.showcaseLightPools.length) night.setShowcaseLamps(christmasDisplays.showcaseLightPools);
 }
 const yard = yardSite ? new Yard(yardSite, terrain, LOW) : null;
 if (yard) scene.add(yard.group);
@@ -1642,9 +1644,11 @@ const tour: TourMode | null = tourMod && parsedTour ? new tourMod.TourMode(
   vehicle.boundsExtension,
   !!nightLook,
   decoratedIds,
+  AREA.id as DisplayArea,
 ) : null;
 if (tour) {
   tour.placeStart(vehicle, params);
+  christmasDisplays?.syncShowcase({ x: vehicle.x, z: vehicle.z }, terrain);
   if (import.meta.env.DEV) expose({ tour }, false);
 }
 // Dust from the rear wheels and the small meter, only while the ride drifts (drift-rules.ts).

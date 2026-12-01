@@ -16,6 +16,33 @@ export const HOUSE_BUDGET = Object.freeze({
   maxExtraDrawCallsPerHouse: 0,
 });
 
+export const SHOWCASE_BUDGET = Object.freeze({
+  /** Maximum glowing bulbs (Points vertices) emitted by a single showcase house display (desktop). */
+  maxBulbs: 2500,
+  /** Maximum logical prop + primitive instances on one showcase house (desktop; <= STREET_BUDGET.maxPropsDesktop). */
+  maxProps: 320,
+  /** Maximum real night light pools contributed by one showcase house (desktop). */
+  maxLightPools: 4,
+  /** Maximum triangles emitted by one showcase house's solid + glowing prop geometry (desktop). */
+  maxTriangles: 15000,
+  /** Maximum batched draw calls shared across base + loaded showcase displays. */
+  maxDrawCalls: 4,
+  /** Extra draw calls per showcase house: 0 because loaded showcase displays merge into the shared batch. */
+  maxExtraDrawCallsPerHouse: 0,
+  /** Minimum horizontal spacing between any two showcase houses in the same area (metres). */
+  minSpacingMetres: 250,
+  /** Desktop distance-loading radius (metres): build within 400 m, unload beyond 450 m. */
+  loadDistanceMetres: 400,
+  unloadDistanceMetres: 450,
+  /** Phone simplified showcase tier: nearest single showcase display only, within 320 m (unload 380 m). */
+  phoneMaxBulbs: 1200,
+  phoneMaxProps: 140,
+  phoneMaxLightPools: 2,
+  phoneMaxTriangles: 5000,
+  phoneLoadDistanceMetres: 320,
+  phoneUnloadDistanceMetres: 380,
+});
+
 export const STREET_BUDGET = Object.freeze({
   /** Showcase-street sliding window radius (metres). */
   windowMetres: 250,
@@ -52,6 +79,7 @@ export interface HouseMetrics {
   lightPools: number;
   triangles: number;
   custom: boolean;
+  showcase?: boolean;
 }
 
 export interface BudgetViolation {
@@ -62,13 +90,51 @@ export interface BudgetViolation {
   limit: number;
 }
 
-export function auditHouseBudget(m: HouseMetrics): BudgetViolation[] {
+export function auditShowcaseHouseBudget(m: HouseMetrics, low = false): BudgetViolation[] {
+  const out: BudgetViolation[] = [];
+  const sub = `showcase:${m.buildingId}`;
+  const maxBulbs = low ? SHOWCASE_BUDGET.phoneMaxBulbs : SHOWCASE_BUDGET.maxBulbs;
+  const maxProps = low ? SHOWCASE_BUDGET.phoneMaxProps : SHOWCASE_BUDGET.maxProps;
+  const maxPools = low ? SHOWCASE_BUDGET.phoneMaxLightPools : SHOWCASE_BUDGET.maxLightPools;
+  const maxTris = low ? SHOWCASE_BUDGET.phoneMaxTriangles : SHOWCASE_BUDGET.maxTriangles;
+  if (m.bulbs > maxBulbs) out.push({ scope: 'house', subject: sub, metric: 'bulbs', actual: m.bulbs, limit: maxBulbs });
+  if (m.props > maxProps) out.push({ scope: 'house', subject: sub, metric: 'props', actual: m.props, limit: maxProps });
+  if (m.lightPools > maxPools) out.push({ scope: 'house', subject: sub, metric: 'lightPools', actual: m.lightPools, limit: maxPools });
+  if (m.triangles > maxTris) out.push({ scope: 'house', subject: sub, metric: 'triangles', actual: m.triangles, limit: maxTris });
+  return out;
+}
+
+export function auditHouseBudget(m: HouseMetrics, low = false): BudgetViolation[] {
+  if (m.showcase) return auditShowcaseHouseBudget(m, low);
   const out: BudgetViolation[] = [];
   const sub = `house:${m.buildingId}`;
   if (m.bulbs > HOUSE_BUDGET.maxBulbs) out.push({ scope: 'house', subject: sub, metric: 'bulbs', actual: m.bulbs, limit: HOUSE_BUDGET.maxBulbs });
   if (m.props > HOUSE_BUDGET.maxProps) out.push({ scope: 'house', subject: sub, metric: 'props', actual: m.props, limit: HOUSE_BUDGET.maxProps });
   if (m.lightPools > HOUSE_BUDGET.maxLightPools) out.push({ scope: 'house', subject: sub, metric: 'lightPools', actual: m.lightPools, limit: HOUSE_BUDGET.maxLightPools });
   if (m.triangles > HOUSE_BUDGET.maxTriangles) out.push({ scope: 'house', subject: sub, metric: 'triangles', actual: m.triangles, limit: HOUSE_BUDGET.maxTriangles });
+  return out;
+}
+
+/** Verify every pair of showcase houses in the same area sits at least SHOWCASE_BUDGET.minSpacingMetres apart. */
+export function auditShowcaseSpacing(
+  houses: readonly { buildingId: number; x: number; z: number }[],
+  minSpacing = SHOWCASE_BUDGET.minSpacingMetres,
+): BudgetViolation[] {
+  const out: BudgetViolation[] = [];
+  for (let i = 0; i < houses.length; i++) {
+    for (let j = i + 1; j < houses.length; j++) {
+      const d = Math.hypot(houses[i].x - houses[j].x, houses[i].z - houses[j].z);
+      if (d < minSpacing - 1e-3) {
+        out.push({
+          scope: 'street',
+          subject: `showcase-pair:${houses[i].buildingId}-${houses[j].buildingId}`,
+          metric: 'showcaseSpacing',
+          actual: Math.round(d * 10) / 10,
+          limit: minSpacing,
+        });
+      }
+    }
+  }
   return out;
 }
 
@@ -144,7 +210,8 @@ export function auditAreaBudget(
   extraStreetItems: readonly HouseMetrics[] = [],
 ): BudgetViolation[] {
   const out: BudgetViolation[] = [];
-  for (const h of houses) out.push(...auditHouseBudget(h));
+  for (const h of houses) out.push(...auditHouseBudget(h, low));
+  out.push(...auditShowcaseSpacing(houses.filter(h => h.showcase)));
   out.push(...auditStreetBudget(extraStreetItems.length ? [...houses, ...extraStreetItems] : houses, low));
   const maxTris = low ? AREA_BUDGET.maxTrianglesPhone : AREA_BUDGET.maxTrianglesDesktop;
   const maxBulbs = low ? AREA_BUDGET.maxBulbsPhone : AREA_BUDGET.maxBulbsDesktop;
