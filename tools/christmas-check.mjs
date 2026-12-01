@@ -217,6 +217,20 @@ const memStore = () => {
   assert.equal(isTestVisit(leftGallery.searchParams), false, 'leaving gallery restores player visit');
   assert.equal(weatherSettings(leftGallery.searchParams, { modern: true, now: dec15 }).date, '2026-12-15', 'leaving gallery restores live Atlantic date');
 
+  // Read-only storage: preserve explicit URL values independently for each failed save so saved On/hat cannot override Auto/beacon
+  const roStorage = { getItem: (k) => (k === 'mmm.christmas' ? 'on' : k === 'mmm.christmasTopper' ? 'hat' : null) };
+  const autoFailed = christmasAddress('https://example.test/?christmas=1&carTopper=hat', 'auto', 'beacon', false, true);
+  assert.equal(autoFailed.searchParams.get('christmas'), 'auto', 'failed season save preserves explicit christmas=auto');
+  assert.equal(autoFailed.searchParams.has('carTopper'), false, 'successful topper save drops carTopper from URL');
+  assert.equal(readChristmasSettings(autoFailed.searchParams, '2026-10-10', true, roStorage).active, false, 'christmas=auto overrides read-only saved On in October');
+  const topperFailed = christmasAddress('https://example.test/?christmas=1&carTopper=hat', 'auto', 'beacon', true, false);
+  assert.equal(topperFailed.searchParams.has('christmas'), false, 'successful season save drops christmas from URL');
+  assert.equal(topperFailed.searchParams.get('carTopper'), 'beacon', 'failed topper save preserves explicit carTopper=beacon');
+  assert.equal(readChristmasSettings(topperFailed.searchParams, '2026-12-20', true, roStorage).topper, 'beacon', 'carTopper=beacon overrides read-only saved hat');
+  const bothFailed = christmasAddress('https://example.test/?xmas=1', 'auto', 'beacon', false, false);
+  assert.equal(bothFailed.searchParams.get('christmas'), 'auto', 'both failed preserves christmas=auto');
+  assert.equal(bothFailed.searchParams.get('carTopper'), 'beacon', 'both failed preserves carTopper=beacon');
+
   // Blocked localStorage getter (SecurityError) must never abort startup or Settings saves
   const prevDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {
@@ -261,13 +275,15 @@ const memStore = () => {
   const depotSrc = readFileSync(resolve(root, 'web/src/depot.ts'), 'utf8');
   assert.doesNotMatch(depotSrc, /christmas/i, 'depot.ts has zero Christmas imports');
 
-  // Today's Run (DAILY) locks Christmas rules to shared DAILY.date and preserves Daily start; depotDoor uses live topper getter
+  // Today's Run (DAILY) locks Christmas look/parcel rules to shared DAILY.date while keeping radio overrides intact; depotDoor uses live topper getter; tour scores rendered decorated houses
   const mainSrc = readFileSync(resolve(root, 'web/src/main.ts'), 'utf8');
-  assert.match(mainSrc, /for \(const key of \['playerDate', 'playerTime', 'driveAt', 'xmas', 'christmas', 'house'\]\) params\.delete\(key\);/, 'DAILY strips xmas/christmas/house');
+  assert.match(mainSrc, /for \(const key of \['playerDate', 'playerTime', 'driveAt', 'house'\]\) params\.delete\(key\);/, 'DAILY strips house while preserving radio season overrides');
   assert.match(mainSrc, /const christmasSettings = DAILY\s*\?\s*readChristmasSettings\(new URLSearchParams\(\), DAILY\.date, ERA\.modern, null\)/, 'DAILY locks Christmas rules to shared date');
+  assert.match(mainSrc, /const radioSeason = readChristmasRadioSeason\(params, weather\.date, ERA\.modern\);/, 'radioSeason keeps access to URL overrides');
   assert.match(mainSrc, /if \(!DAILY && ERA\.modern && params\.get\('xmas'\)/, 'DAILY disables gallery clock override');
   assert.match(mainSrc, /if \(!DAILY && christmasSettings\.gallery/, 'DAILY preserves seeded start pose');
   assert.match(mainSrc, /depotRoom\.depotDoor\(depotSite,[^\n]*\(\) => christmasCar\?\.mode \?\? christmasSettings\.topper\)/, 'depotDoor reads live carTopper');
+  assert.match(mainSrc, /new Set\(christmasDisplays\.houses\.map\(h => h\.buildingId\)\)/, 'TourMode receives rendered decorated house IDs');
 
   // 4. Placement helpers, all presets, maxed-out display & budget enforcement
   const synthHouse = (id, roof = 'gable', entrance = 'front porch') => ({

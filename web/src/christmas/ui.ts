@@ -23,18 +23,23 @@ body.tcOn #settings #christmasSet select{min-height:56px;font-size:16px}
 body.tcOn #christmasSet button{min-height:48px}
 `;
 
-export function christmasAddress(href: string, choice: ChristmasChoice, topper?: CarTopper, stored = true): URL {
+export function christmasAddress(
+  href: string,
+  choice: ChristmasChoice,
+  topper?: CarTopper,
+  stored = true,
+  topperStored = stored,
+): URL {
   const url = new URL(href);
   url.searchParams.delete('xmas');
   url.searchParams.delete('christmas');
   url.searchParams.delete('house');
   if (!stored) {
-    if (choice === 'on') url.searchParams.set('christmas', '1');
-    else if (choice === 'off') url.searchParams.set('christmas', '0');
+    url.searchParams.set('christmas', choice === 'on' ? '1' : choice === 'off' ? '0' : 'auto');
   }
   if (topper) {
     url.searchParams.delete('carTopper');
-    if (!stored && topper === 'hat') url.searchParams.set('carTopper', 'hat');
+    if (!topperStored) url.searchParams.set('carTopper', topper);
   }
   return url;
 }
@@ -83,7 +88,7 @@ export function christmasUI(
     const next = seasonSel.value as ChristmasChoice;
     const stored = saveChristmasChoice(next);
     const topperStored = saveCarTopper(topperSel.value as CarTopper);
-    const url = christmasAddress(location.href, next, topperSel.value as CarTopper, stored && topperStored);
+    const url = christmasAddress(location.href, next, topperSel.value as CarTopper, stored, topperStored);
     go(url.href);
   });
   control.addEventListener('keydown', ev => ev.stopPropagation());

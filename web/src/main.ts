@@ -225,10 +225,10 @@ const DAILY = !tourConfig && params.get('daily') === '1' && SITE.brand !== 'just
   ? dailyPlan(atlanticDate(new Date()), AREA.id) : null;
 if (DAILY) {
   params.set('mode', 'fired'); params.set('vehicle', DAILY.vehicle); params.set('weather', DAILY.mood); params.set('start', DAILY.start);
-  for (const key of ['playerDate', 'playerTime', 'driveAt', 'xmas', 'christmas', 'house']) params.delete(key);
+  for (const key of ['playerDate', 'playerTime', 'driveAt', 'house']) params.delete(key);
 }
 // ?xmas=gallery defaults to a winter night so house review pictures show the lights lit unless a clock was asked for.
-if (!DAILY && ERA.modern && params.get('xmas')?.toLowerCase() === 'gallery' && !params.has('playerDate') && !params.has('playerTime') && !params.has('date') && !params.has('time') && !params.has('hour')) {
+if (!DAILY && ERA.modern && params.get('xmas')?.toLowerCase() === 'gallery' && !tourConfig && !params.has('playerDate') && !params.has('playerTime') && !params.has('date') && !params.has('time') && !params.has('hour')) {
   params.set('playerDate', GALLERY_DEFAULT_DATE);
   params.set('playerTime', GALLERY_DEFAULT_TIME);
 }
@@ -1619,6 +1619,9 @@ if (!DAILY && christmasSettings.gallery && !tourConfig && christmasModules && fi
 const tourMod = tourConfig ? await tourChunk!.take().catch(partFailed) : null;
 const parsedTour = tourMod ? tourMod.readTour(params) : null;
 const tourRadioExplicit = params.has('radio');
+const decoratedIds = christmasDisplays?.houses.length
+  ? new Set(christmasDisplays.houses.map(h => h.buildingId))
+  : undefined;
 const tour: TourMode | null = tourMod && parsedTour ? new tourMod.TourMode(
   parsedTour,
   roads,
@@ -1626,6 +1629,7 @@ const tour: TourMode | null = tourMod && parsedTour ? new tourMod.TourMode(
   vehicle.bounds,
   vehicle.boundsExtension,
   !!nightLook,
+  decoratedIds,
 ) : null;
 if (tour) {
   tour.placeStart(vehicle, params);
