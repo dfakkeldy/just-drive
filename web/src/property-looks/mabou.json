@@ -7823,6 +7823,44 @@
         "end": true,
         "side": -1
       }
+    },
+    "497": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        617051.97,
+        5096890.38
+      ],
+      "wall": "#d6d9da",
+      "roof": "#4e5356",
+      "trim": "#ecebe6",
+      "door": "#787a76"
+    },
+    "504": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621351.52,
+        5100321.77
+      ],
+      "kind": "shed",
+      "wall": "#c2c6c7",
+      "roof": "#484c4f",
+      "trim": "#ecebe6",
+      "roofShape": "gable",
+      "door": "#dfe2e0"
+    },
+    "1404": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621169.76,
+        5100165.01
+      ],
+      "wall": "#78736c",
+      "roof": "#585654",
+      "trim": "#d8d5ce",
+      "door": "#696d6d"
     }
   }
 }
