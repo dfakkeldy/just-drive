@@ -7861,6 +7861,126 @@
       "roof": "#585654",
       "trim": "#d8d5ce",
       "door": "#696d6d"
+    },
+    "290": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        625874.0,
+        5098420.5
+      ],
+      "kind": "shed",
+      "wall": "#c6cac8",
+      "roof": "#9ea4a7",
+      "trim": "#ecebe6",
+      "roofMaterial": "metal",
+      "door": "#e5e5de"
+    },
+    "349": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        629350.47,
+        5100743.44
+      ],
+      "wall": "#787c7e",
+      "roof": "#464a4d",
+      "trim": "#8d9192",
+      "door": "#685948"
+    },
+    "520": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        629762.21,
+        5100440.21
+      ],
+      "wall": "#bdb39b",
+      "roof": "#494d50",
+      "trim": "#ecebe6",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false
+    },
+    "900": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        631357.5,
+        5101013.25
+      ],
+      "wall": "#ecebe6",
+      "roof": "#585c60",
+      "trim": "#f2f1ec",
+      "dormer": false,
+      "chimney": true
+    },
+    "1293": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        628196.49,
+        5102833.8
+      ],
+      "kind": "house",
+      "wall": "#ecebe6",
+      "roof": "#4e5356",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "entrance": "small steps",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1491": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        629072.84,
+        5102059.8
+      ],
+      "wall": "#838586",
+      "roof": "#9da2a5",
+      "trim": "#c8cac9"
+    },
+    "1587": {
+      "group": "highway-252-and-glendyer",
+      "road": "Glenora Falls Road",
+      "at": [
+        626609.51,
+        5107613.91
+      ],
+      "wall": "#8e8c86",
+      "roof": "#964f47",
+      "trim": "#c8c5be",
+      "door": "#636e66"
+    },
+    "1598": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        628781.87,
+        5102540.87
+      ],
+      "wall": "#c2a14d",
+      "roof": "#43474a",
+      "trim": "#ecebe6",
+      "roofMaterial": "shingle"
+    },
+    "1661": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        628396.06,
+        5102699.41
+      ],
+      "wall": "#6c7178",
+      "roof": "#585c60",
+      "trim": "#d8dad8",
+      "door": "#a6a6a1"
     }
   }
 }
