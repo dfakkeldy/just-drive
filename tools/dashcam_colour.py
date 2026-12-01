@@ -2913,35 +2913,85 @@ def _decode_exact_frame(clip_path: Path, pts: list[float], idx: int, offset: flo
     return np.frombuffer(r.stdout, dtype=np.uint8).reshape(height, width, 3).copy()
 
 
+def _parse_optional_float(value: object, default: float) -> float:
+    try:
+        v = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    return v if math.isfinite(v) else default
+
+
 def _sample_clip_exact_frames(
     clip_path: Path,
     fps: float = 1.0,
     windows: list[tuple[float, float]] | None = None,
     max_w: int = 640,
 ):
-    """Yield (frame_idx, frame_pts_s, lowres_rgb, full_w, full_h, pts_list, offset) from stream 0:v:0."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import dashcam_frames as df
+    """Yield (frame_idx, frame_pts_s, lowres_rgb, full_w, full_h, pts_list, offset) from stream 0:v:0.
+
+    Uses decoded-frame timestamps from ffprobe so frame indices match ffmpeg's `select=eq(n,idx)` filter
+    even on edit-list / stream-copy trimmed MP4s where raw packet counts exceed decoded frame counts.
+    """
+    ffprobe_bin = shutil.which('ffprobe') or 'ffprobe'
+    ffmpeg_bin = shutil.which('ffmpeg') or 'ffmpeg'
 
     pr = subprocess.run(
-        ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
-         '-show_entries', 'stream=width,height', '-of', 'json', str(clip_path)],
+        [ffprobe_bin, '-v', 'error', '-select_streams', 'v:0',
+         '-show_entries', 'stream=width,height,start_time:format=start_time',
+         '-of', 'json', str(clip_path)],
         capture_output=True, text=True,
     )
     if pr.returncode != 0:
-        return
-    streams = (json.loads(pr.stdout or '{}')).get('streams') or []
+        err = (pr.stderr or '').strip()
+        raise RuntimeError(
+            f'ffprobe failed for {clip_path.name} (exit {pr.returncode}): {err or "unknown error"}'
+        )
+    try:
+        info = json.loads(pr.stdout or '{}')
+    except ValueError as exc:
+        raise RuntimeError(f'ffprobe returned invalid JSON for {clip_path.name}') from exc
+    streams = info.get('streams') or []
     if not streams:
-        return
-    src_w = int(streams[0].get('width') or 0)
-    src_h = int(streams[0].get('height') or 0)
+        return  # valid container with no video stream
+    stream = streams[0]
+    src_w = int(stream.get('width') or 0)
+    src_h = int(stream.get('height') or 0)
     if src_w <= 0 or src_h <= 0:
+        raise RuntimeError(f'ffprobe reported invalid video dimensions ({src_w}x{src_h}) for {clip_path.name}')
+
+    fr_pr = subprocess.run(
+        [ffprobe_bin, '-v', 'error', '-select_streams', 'v:0',
+         '-show_entries', 'frame=best_effort_timestamp_time',
+         '-of', 'csv=p=0', str(clip_path)],
+        capture_output=True, text=True,
+    )
+    if fr_pr.returncode != 0:
+        err = (fr_pr.stderr or '').strip()
+        raise RuntimeError(
+            f'ffprobe frame probe failed for {clip_path.name} (exit {fr_pr.returncode}): {err or "unknown error"}'
+        )
+    raw_pts: list[float] = []
+    for line in (fr_pr.stdout or '').splitlines():
+        tok = line.strip().strip(',')
+        if not tok:
+            continue
+        try:
+            val = float(tok)
+        except ValueError as exc:
+            raise RuntimeError(
+                f'ffprobe reported non-numeric frame timestamp {tok!r} for {clip_path.name}'
+            ) from exc
+        if not math.isfinite(val):
+            raise RuntimeError(f'ffprobe reported non-finite frame timestamp for {clip_path.name}')
+        raw_pts.append(val)
+    if not raw_pts:
         return
 
-    fr_info = df.read_frames(clip_path)
-    if fr_info is None:
-        return
-    pts, _, offset = fr_info
+    start = _parse_optional_float(stream.get('start_time'), raw_pts[0])
+    fmt_start = _parse_optional_float((info.get('format') or {}).get('start_time'), start)
+    offset = start - fmt_start
+    pts = [round(t - start, 6) for t in raw_pts]
+
     selected = select_sample_frame_indices(pts, fps=fps, windows=windows)
     if not selected:
         return
@@ -2950,7 +3000,6 @@ def _sample_clip_exact_frames(
     out_w = max(2, int(round(src_w * scale)) // 2 * 2)
     out_h = max(2, int(round(src_h * scale)) // 2 * 2)
     frame_bytes = out_w * out_h * 3
-    ffmpeg_bin = shutil.which('ffmpeg') or 'ffmpeg'
     sync_args = _ffmpeg_passthrough_args(ffmpeg_bin)
 
     for b0 in range(0, len(selected), 120):
@@ -2968,9 +3017,13 @@ def _sample_clip_exact_frames(
                 f'ffmpeg frame sampling failed for {clip_path.name} (exit {res.returncode}): {err or "unknown error"}'
             )
         raw = res.stdout
-        count = min(len(batch), len(raw) // frame_bytes)
-        for k in range(count):
-            idx, t_s = batch[k]
+        expected_bytes = len(batch) * frame_bytes
+        if len(raw) != expected_bytes:
+            raise RuntimeError(
+                f'ffmpeg frame sampling byte mismatch for {clip_path.name}: '
+                f'got {len(raw)} bytes, expected {expected_bytes} ({len(batch)} frames)'
+            )
+        for k, (idx, t_s) in enumerate(batch):
             chunk = raw[k * frame_bytes:(k + 1) * frame_bytes]
             frame = np.frombuffer(chunk, dtype=np.uint8).reshape(out_h, out_w, 3).copy()
             yield idx, t_s, frame, src_w, src_h, pts, offset
@@ -3298,6 +3351,9 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         ap.error(str(exc))
         return 2
+    except RuntimeError as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':

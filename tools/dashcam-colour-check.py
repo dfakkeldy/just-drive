@@ -602,6 +602,60 @@ if shutil.which('ffmpeg') and shutil.which('ffprobe'):
             os.environ['PATH'] = old_path
         check('video regression: non-zero ffmpeg exit during sampling raises RuntimeError', sampling_failed_loudly)
 
+        # Truncated/short stdout from ffmpeg (exit 0) must raise RuntimeError rather than silently dropping frames
+        short_bin = tdir / 'short_bin'
+        short_bin.mkdir()
+        short_ff = short_bin / 'ffmpeg'
+        short_ff.write_text(
+            '#!/bin/sh\nif [ "$1" = "-hide_banner" ]; then printf "  -fps_mode\\n"; exit 0; fi\nprintf "short"\n',
+            encoding='utf-8',
+        )
+        os.chmod(short_ff, 0o755)
+        os.environ['PATH'] = f'{short_bin}:{old_path}'
+        short_failed_loudly = False
+        try:
+            list(dc._sample_clip_exact_frames(mp4, fps=2.5))
+        except RuntimeError as exc:
+            short_failed_loudly = 'byte mismatch' in str(exc)
+        finally:
+            os.environ['PATH'] = old_path
+        check('video regression: unexpected byte count from ffmpeg raises RuntimeError', short_failed_loudly)
+
+        # Stream-copy trimmed MP4 (-ss 0.35 -c copy): edit list drops pre-roll packets; decoded-frame timestamps align
+        mp4_trim = tdir / 'trim.mp4'
+        subprocess.run(
+            ['ffmpeg', '-v', 'error', '-y', '-ss', '0.35', '-i', str(mp4), '-c', 'copy', str(mp4_trim)],
+            check=True,
+        )
+        scan_t = tdir / 'scan_t'
+        rc_t = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_t), str(mp4_trim)])
+        tdoc = json.loads((scan_t / 'observations.json').read_text(encoding='utf-8')) if (scan_t / 'observations.json').exists() else {}
+        check('video regression: stream-copy trimmed MP4 uses decoded-frame timestamps and finds card',
+              rc_t == 0 and tdoc.get('detected_frames') == 1
+              and tdoc['observations'][0]['card_id'] == 'spydercheckr-24'
+              and tdoc['observations'][0]['frame_index'] == 0
+              and tdoc['observations'][0]['clip_pts_s'] == 0.0
+              and tdoc.get('full_res_decode_failures') == 0,
+              str((rc_t, tdoc.get('detected_frames'), tdoc.get('observations'))))
+
+        # Corrupt MP4 probe error must fail scan (exit 1), while valid audio-only MP4 (no video stream) exits 0
+        mp4_bad = tdir / 'corrupt.mp4'
+        mp4_bad.write_bytes(b'not a valid mp4 container')
+        scan_bad = tdir / 'scan_bad'
+        rc_bad = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_bad), str(mp4_bad)])
+        mp4_audio = tdir / 'audio_only.mp4'
+        subprocess.run(
+            ['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-t', '0.5', '-c:a', 'aac', str(mp4_audio)],
+            check=True,
+        )
+        scan_aud = tdir / 'scan_aud'
+        rc_aud = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_aud), str(mp4_audio)])
+        aud_doc = json.loads((scan_aud / 'observations.json').read_text(encoding='utf-8')) if (scan_aud / 'observations.json').exists() else {}
+        check('video regression: corrupt MP4 fails probe (exit 1) while audio-only MP4 exits 0 with 0 detections',
+              rc_bad == 1 and not (scan_bad / 'observations.json').exists()
+              and rc_aud == 0 and aud_doc.get('detected_frames') == 0,
+              str((rc_bad, rc_aud, aud_doc.get('detected_frames'))))
+
 
 # ---------- 6. Finding #4 & #7: Per-observation validation & invalid parameter rejection ----------
 
