@@ -8139,6 +8139,71 @@
       "trim": "#d8cfc2",
       "roofMaterial": "shingle",
       "door": "#787a76"
+    },
+    "199": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        623493.7,
+        5104087.91
+      ],
+      "wall": "#ecebe6",
+      "roof": "#414548",
+      "trim": "#f0efe9",
+      "roofShape": "gable",
+      "dormer": true,
+      "dormers": 2
+    },
+    "1173": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619398.15,
+        5108993.0
+      ],
+      "wall": "#a7adb0",
+      "roof": "#878d91",
+      "trim": "#e5e5de",
+      "roofShape": "gable",
+      "door": "#cfd3d5"
+    },
+    "1433": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        620462.15,
+        5105190.95
+      ],
+      "wall": "#565d63",
+      "roof": "#8c9296",
+      "trim": "#e8e8e2",
+      "door": "#a6a6a1"
+    },
+    "1561": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        621965.09,
+        5104904.4
+      ],
+      "wall": "#6d5248",
+      "roof": "#7e8282",
+      "trim": "#8b7b6e",
+      "door": "#ababa5"
+    },
+    "1584": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619196.79,
+        5104953.58
+      ],
+      "wall": "#b5ada0",
+      "roof": "#4a4e52",
+      "trim": "#dcd8ce",
+      "storeys": 2,
+      "eave": 4.5,
+      "ridge": 6.7
     }
   }
 }
