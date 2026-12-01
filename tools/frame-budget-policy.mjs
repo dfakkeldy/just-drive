@@ -38,6 +38,20 @@ export const scenes = [
   // pointtupper-start (L5 18_25, L6 36_50, 654 m away). Programs rise by +1 on phone (18 -> 19) and +2 on desktop
   // (45 -> 47 base, 50 -> 52 with far land: main and mirror terrain shaders). Calls, triangles, geometries, textures,
   // readyTiles and requests stay at or below their existing pins (24 Nov 2026).
+  // Cleveland land extension delta (#260 / grok-bots#1476, +34 L5 tiles east/north, +659 buildings 2,753 -> 3,412,
+  // Reeves St +3 desktop / +2 LOW sidewalk pieces, extended tall.json mid) plus Point Tupper property looks (#261-#273,
+  // -547 building triangles): five-run --raise on M1 Pro / Edge 158 (1 Dec 2026).
+  // Phone: measured triangles rose +99,301 from Publish 22 (1,158,007 -> 1,257,308: +90,577 buildings, +8,712 from L5
+  // tiles 5/20_25 and 5/21_25 splitting 4/10_12, +12 sidewalks), raising the pin by +90,129 (1,167,179 -> 1,257,308
+  // after 9,172 prior headroom; 218,084 below PHONE_CAP), textures 58 -> 61 (+3), readyTiles 88 -> 90 (+2), requests
+  // 208 -> 212 (+4), and locking in calls 206 -> 181 and geometries 123 -> 109.
+  // Desktop: measured triangles rose +307,627 from Publish 22 (4,531,070 -> 4,838,697): +259,735 non-far (+90,577 main
+  // + 90,577 shadow buildings, +52,272 from 9 L5 tiles splitting 3 L4 parents, +26,136 water-mask, +121 measured grass
+  // increase after the Cleveland cover/sidewalks update, +52 sidewalks) plus +47,892 far-pack tall (+143 transmission
+  // towers and +5 communication masts in Cleveland mid). After 14,082 prior headroom, the non-far pin rises by +245,653
+  // (4,108,216 -> 4,353,869), far delta triangles rise by +47,892 (436,936 -> 484,828; effective pin +293,545,
+  // 4,545,152 -> 4,838,697), textures 159 -> 173 (+14), readyTiles 355 -> 371 (+16), requests 660 -> 691 (+31; 694
+  // with far), locking in calls 926 -> 845 and geometries 230 -> 218 (859 and 232 with far).
   {id:'pointtupper-start',area:'pointtupper',exploreOnly:true,chase:true},
 ];
 // Breakable yard and field props (mail play and Get Fired; yard-props.ts: three instanced meshes, one shared Lambert material)
