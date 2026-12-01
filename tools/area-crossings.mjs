@@ -88,6 +88,7 @@ export function loadBakedAreas(root = ROOT) {
     if (propsDoc) {
       for (const p of propsDoc.poles ?? []) if (Array.isArray(p) ? p.length >= 2 : Number.isFinite(p?.x)) obstacles.push(Array.isArray(p) ? [p[0], p[1]] : [p.x, p.y]);
       for (const m of propsDoc.mailboxes ?? []) if (Number.isFinite(m?.x) && Number.isFinite(m?.y)) obstacles.push([m.x, m.y]);
+      for (const cb of propsDoc.communityBoxes ?? []) if (Number.isFinite(cb?.x) && Number.isFinite(cb?.y)) obstacles.push([cb.x, cb.y]);
     }
     const playable = [
       manifest.mid[0] + EDGE_INSET,
@@ -151,7 +152,7 @@ function findDirectedRoadMatch(area, e, n, headingDeg, { maxDist, maxAngleDeg, r
   let best = null;
   for (const road of area.roads) {
     const sameName = Boolean(requireName && road.name && road.name.toLowerCase() === requireName.toLowerCase());
-    if (requireName && road.name && !sameName) continue;
+    if (requireName && !sameName) continue;
     for (let i = 0; i < road.pts.length - 1; i++) {
       const [ae, an] = road.pts[i], [be, bn] = road.pts[i + 1];
       const de = be - ae, dn = bn - an, l2 = de * de + dn * dn;
@@ -192,7 +193,8 @@ function nextConnectedSegment(area, curRoad, endPt, visited, travelHeadingDeg = 
     const b = candidate.pts[idx];
     const candH = normDeg(Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI);
     const turn = travelHeadingDeg !== null ? angleDiffDeg(candH, travelHeadingDeg) : 0;
-    if (!sameName && (travelHeadingDeg === null || turn > 45)) continue;
+    if (travelHeadingDeg !== null && turn > (sameName ? 100 : 45)) continue;
+    if (!sameName && travelHeadingDeg === null) continue;
     const score = (sameName ? 0 : 100) + bestD + turn * 0.1;
     if (!best || score < best.score) {
       best = { road: candidate, dir, idx, dist: bestD, score };
@@ -302,6 +304,9 @@ export function traceDirectedArrival(target, startE, startN, sourceRoadName, hea
   let idx = curDir > 0 ? hit.segIdx + 1 : hit.segIdx;
   let prev = [hit.e, hit.n];
   let insideDist = insidePlayableEN(prev[0], prev[1], target, 0) ? 0 : -1;
+  let entryGateE = null;
+  let entryGateN = null;
+  let entryHeading = null;
   let walked = 0;
   let prevHeading = hit.heading;
 
@@ -310,7 +315,11 @@ export function traceDirectedArrival(target, startE, startN, sourceRoadName, hea
     while (idx >= 0 && idx < curRoad.pts.length) {
       const pt = curRoad.pts[idx];
       const segLen = Math.hypot(pt[0] - prev[0], pt[1] - prev[1]);
-      if (segLen > 1e-4) prevHeading = normDeg(Math.atan2(pt[0] - prev[0], pt[1] - prev[1]) * 180 / Math.PI);
+      if (segLen > 1e-4) {
+        const segH = normDeg(Math.atan2(pt[0] - prev[0], pt[1] - prev[1]) * 180 / Math.PI);
+        if (angleDiffDeg(segH, prevHeading) > 120) return null;
+        prevHeading = segH;
+      }
       const steps = Math.max(1, Math.ceil(segLen));
       for (let s = 1; s <= steps; s++) {
         const frac = s / steps;
@@ -319,7 +328,12 @@ export function traceDirectedArrival(target, startE, startN, sourceRoadName, hea
         const stepLen = segLen / steps;
         walked += stepLen;
         if (insidePlayableEN(ce, cn, target, 0)) {
-          if (insideDist < 0) insideDist = 0;
+          if (insideDist < 0) {
+            insideDist = 0;
+            entryGateE = ce;
+            entryGateN = cn;
+            entryHeading = prevHeading;
+          }
           insideDist += stepLen;
           if (insideDist >= targetWalk && insidePlayableEN(ce, cn, target, MIN_ARRIVE_MARGIN) && !curRoad.bridge) {
             const h = normDeg(Math.atan2(pt[0] - prev[0], pt[1] - prev[1]) * 180 / Math.PI);
@@ -330,6 +344,9 @@ export function traceDirectedArrival(target, startE, startN, sourceRoadName, hea
               arriveHeading: h,
               targetRoad: curRoad.name ?? '',
               targetHalfWidth: curRoad.halfWidth,
+              entryGateE,
+              entryGateN,
+              entryHeading,
               kind: mode,
               clearance: edgeClearanceEN(ce, cn, target),
             };
@@ -521,23 +538,35 @@ export function verifyCrossings(areas, crossings) {
       }
     }
 
-    // 5. Arrival must not be blocked by any closed barricade gate in `to`, and seam arrivals must have an open matching gate.
+    // 5. Arrival must lie on a non-bridge drivable road, not be blocked by any closed barricade gate in `to`,
+    //    and seam arrivals must match the exact open destination gate of the traced continuation.
+    const arriveRoad = findDirectedRoadMatch(dst, c.arriveE, c.arriveN, c.arriveHeading, { maxDist: 1.5, maxAngleDeg: 15 });
+    if (!arriveRoad || arriveRoad.road.bridge) {
+      errors.push(`${tag}: arrival (${c.arriveE},${c.arriveN}) is not on a drivable non-bridge road in ${c.to}`);
+    }
     const dstGates = gatesByArea.get(c.to);
     const dstOpenCrossings = crossings.filter((x) => x.from === c.to);
-    let sawMatchingDstGate = false;
     for (const g of dstGates) {
       const dist = Math.hypot(g.gateE - c.arriveE, g.gateN - c.arriveN);
       if (dist <= 40) {
-        const isOpen = dstOpenCrossings.some((x) => Math.hypot(x.gateE - g.gateE, x.gateN - g.gateN) <= 1.5);
+        const isOpen = dstOpenCrossings.some((x) => Math.hypot(x.gateE - g.gateE, x.gateN - g.gateN) <= 1.5 && angleDiffDeg(x.gateHeading, g.heading) <= 10);
         if (!isOpen) {
           errors.push(`${tag}: arrival is within ${dist.toFixed(1)} m of a closed barricade gate in ${c.to} (${g.roadName} at ${g.gateE.toFixed(1)},${g.gateN.toFixed(1)})`);
-        } else {
-          sawMatchingDstGate = true;
         }
       }
     }
-    if (c.kind === 'seam' && !sawMatchingDstGate) {
-      errors.push(`${tag}: seam arrival has no matching open gate in ${c.to}`);
+    if (c.kind === 'seam') {
+      const matchedEntryGate = expectedArr && expectedArr.entryGateE !== null
+        ? dstGates.find((g) => !g.railway
+          && Math.hypot(g.gateE - expectedArr.entryGateE, g.gateN - expectedArr.entryGateN) <= 2.5
+          && angleDiffDeg(g.heading, normDeg(expectedArr.entryHeading + 180)) <= 25)
+        : null;
+      const entryGateOpen = matchedEntryGate
+        ? dstOpenCrossings.some((x) => Math.hypot(x.gateE - matchedEntryGate.gateE, x.gateN - matchedEntryGate.gateN) <= 1.5 && angleDiffDeg(x.gateHeading, matchedEntryGate.heading) <= 10)
+        : false;
+      if (!matchedEntryGate || !entryGateOpen) {
+        errors.push(`${tag}: seam arrival does not match an open destination gate on the traced road in ${c.to}`);
+      }
     }
 
     // 6. Vehicle envelope clearance: clear of surveyed building footprints (>= 3.2 m) and roadside poles/mailboxes (>= 2.2 m).

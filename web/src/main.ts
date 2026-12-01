@@ -130,7 +130,7 @@ import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
 import { early } from './boot-tasks';
 import { Edge } from './edge';
-import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff } from './area-crossings';
+import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer } from './area-crossings';
 import { directionFromAngles, sunAngles } from './sun';
 import { readLightStudy, studyScale, studyLightingElevation, lightStudyUI, readDrivePosition } from './light-study';
 import { readChristmasSettings, GALLERY_DEFAULT_DATE, GALLERY_DEFAULT_TIME } from './christmas/season';
@@ -1727,6 +1727,8 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
     multiplayer: multiplayer ? (multiplayer.consented ? multiplayer.choice : { on: false, room: multiplayer.choice.room }) : undefined,
   }),
   radioDial: () => radio?.tunedDial ?? null,
+  bounds: () => vehicle.bounds,
+  boundsExtension: () => vehicle.boundsExtension,
 }) : null;
 const onCrossingStep = (prevX: number, prevZ: number, x: number, z: number, vx: number, vz: number, heading: number, speed: number) => {
   areaCrossings?.recordStep(prevX, prevZ, x, z, vx, vz, heading, speed);
@@ -2550,7 +2552,10 @@ const title = started ? null : createTitle(touchDevice, () => {
     if (!stormDay?.maybeOffer() && depotAutoLoad) void openDepotLoading();
   }
 }, gameMode, SITE.brand === 'just' || !AREA.mailTitle ? AREA.name : undefined, ride.choice, SITE.brand === 'just', SITE.brand !== 'just', ERA, !!terrain.paved, titleDaily);   // runs each time the card closes
-if (activeCrossingArrival?.multiplayer && multiplayer) multiplayer.restoreChoice(multiplayer.storedChoice ?? activeCrossingArrival.multiplayer);
+const restoredCrossingMp = activeCrossingArrival && multiplayer
+  ? resolveCrossingMultiplayer(activeCrossingArrival.multiplayer, multiplayer.storedChoice)
+  : null;
+if (restoredCrossingMp && multiplayer) multiplayer.restoreChoice(restoredCrossingMp);
 if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));

@@ -132,7 +132,6 @@ async function openTab(width = 1280, height = 720, mobile = false) {
 
     // Capture the FIRST settled vehicle pose and carried speed right as Port Hood ground becomes ready.
     let firstSettled = null;
-    let peakCarrySpeed = 0;
     const settleDeadline = Date.now() + 90_000;
     while (Date.now() < settleDeadline) {
       const snap = await tab.readSafe(`(() => {
@@ -164,13 +163,9 @@ async function openTab(width = 1280, height = 720, mobile = false) {
           h19South,
         };
       })()`);
-      if (snap) {
-        if (snap.carryPending > peakCarrySpeed) peakCarrySpeed = snap.carryPending;
-        if (snap.groundReady && snap.carryPending === 0) {
-          if (snap.speed > peakCarrySpeed) peakCarrySpeed = snap.speed;
-          firstSettled = snap;
-          break;
-        }
+      if (snap && snap.groundReady && snap.carryPending === 0) {
+        firstSettled = snap;
+        break;
       }
       await sleep(40);
     }
@@ -182,7 +177,7 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     assert.equal(firstSettled.liveWeather, 'overcast', `live weather UI reflects overcast (got ${firstSettled.liveWeather})`);
     assert.equal(firstSettled.liveDate, '2026-10-10', `live date UI reflects 2026-10-10 (got ${firstSettled.liveDate})`);
     assert.equal(firstSettled.liveTime, '15:30', `live time UI reflects 15:30 (got ${firstSettled.liveTime})`);
-    assert.ok(peakCarrySpeed > 2.0, `carried forward speed preserved on arrival (peak=${peakCarrySpeed.toFixed(1)} m/s, settled=${firstSettled.speed.toFixed(1)} m/s)`);
+    assert.ok(firstSettled.speed > 2.0, `carried forward speed preserved on settled vehicle (settled=${firstSettled.speed.toFixed(1)} m/s)`);
     assert.ok(Math.hypot(firstSettled.e - 618419.3, firstSettled.n - 5087090.0) < 18, `first settled pose within 18 m of Port Hood H19 arrival: (${firstSettled.e.toFixed(1)}, ${firstSettled.n.toFixed(1)})`);
     assert.ok(firstSettled.n >= 5087085, `car stays north of Port Hood southern edge: N=${firstSettled.n.toFixed(1)}`);
     assert.ok(angleDiffDeg(firstSettled.headingDeg, 3.0) < 12, `first settled heading aligned with Highway 19 north: ${firstSettled.headingDeg.toFixed(1)}°`);
@@ -335,7 +330,7 @@ async function checkMailModePrompt(label, width, height, mobile, clickThrough) {
 }
 
 await checkMailModePrompt('desktop', 1280, 720, false, true);
-await checkMailModePrompt('phone-portrait', 390, 844, true, false);
+await checkMailModePrompt('phone-portrait', 390, 844, true, true);
 await checkMailModePrompt('phone-landscape', 844, 390, true, true);
 
 // 4. Evidence pictures of 3 named crossing signs on desktop HIGH and phone LOW (390x844, q=low&touch=1) + PHONE_CAP draw/triangle verification.

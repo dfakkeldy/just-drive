@@ -12,6 +12,7 @@ import {
   type CrossingPromptReason,
   type CrossingRuntimeState,
 } from './area-crossings-rules';
+import type { Bounds } from './playable-bounds';
 import type { Site } from './site';
 
 export {
@@ -26,6 +27,7 @@ export {
   matchGateCrossing,
   matchesArrivalPose,
   readCrossingHandoff,
+  resolveCrossingMultiplayer,
   writeCrossingHandoff,
   type AreaCrossing,
   type CrossingHandoff,
@@ -92,6 +94,8 @@ export interface CrossingHost {
   readonly arrival: CrossingHandoff | null;
   readonly runtimeState: () => CrossingRuntimeState;
   readonly radioDial: () => string | null;
+  readonly bounds?: () => Bounds | null;
+  readonly boundsExtension?: () => Bounds | null;
   readonly navigate?: (url: string) => void;
 }
 
@@ -265,7 +269,14 @@ export class AreaCrossings {
     const p = this.stepProbe;
     p.prevX = prevX; p.prevZ = prevZ; p.x = x; p.z = z;
     p.vx = vx; p.vz = vz; p.heading = heading; p.speed = speed;
-    const ev = evaluateCrossing(p, this.host.village, this.crossings, 'auto');
+    const ev = evaluateCrossing(
+      p,
+      this.host.village,
+      this.crossings,
+      'auto',
+      this.host.bounds?.() ?? null,
+      this.host.boundsExtension?.() ?? null,
+    );
     if (ev?.kind === 'cross') {
       this.pendingCross = ev.crossing;
       this.pendingCrossSpeed = Math.max(0, speed);

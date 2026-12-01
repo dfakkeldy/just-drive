@@ -1,4 +1,5 @@
 import { AREA_CROSSINGS, type AreaCrossing } from './area-crossings-data';
+import { insidePlayable, nearestBounds, type Bounds } from './playable-bounds';
 import type { Site } from './site';
 import type { MultiplayerChoice } from './mp/switch';
 
@@ -83,19 +84,49 @@ export type CrossingEvent =
   | { readonly kind: 'prompt'; readonly reason: CrossingPromptReason; readonly crossing: AreaCrossing };
 
 /**
- * Evaluate whether the driven vehicle crossed an area gate plane outward on the road corridor
- * (`policy === 'auto'`), or is approaching a crossing that requires explicit confirmation
- * (Mail mode, active Fleet, or active multiplayer race/game).
+ * Evaluate whether the driven vehicle crossed an area gate plane (or the actual playable boundary
+ * along a shallow-angle crossing road) outward on the road corridor (`policy === 'auto'`), or is
+ * approaching a crossing that requires explicit confirmation (Mail mode, active Fleet, or active
+ * multiplayer race/game).
  */
 export function evaluateCrossing(
   vehicle: CrossingVehicleState,
   village: readonly [number, number],
   crossings: readonly AreaCrossing[],
   policy: CrossingPolicy,
+  bounds: Bounds | null = null,
+  boundsExtension: Bounds | null = null,
 ): CrossingEvent | null {
   const [ve, vn] = village;
   let best: CrossingEvent | null = null;
   let bestScore = Infinity;
+
+  // Detect whether the pre-clamp substep crossed the actual playable boundary (handles shallow-angle lanes
+  // that hit the bounds wall metres before the perpendicular gate plane).
+  let wallHitX = 0, wallHitZ = 0, wallNx = 0, wallNz = 0;
+  let crossedWall = false;
+  if (policy === 'auto' && bounds && !insidePlayable(vehicle.x, vehicle.z, bounds, boundsExtension, 0)) {
+    const b = boundsExtension ? nearestBounds(vehicle.x, vehicle.z, bounds, boundsExtension) : bounds;
+    let bestT = Infinity;
+    const dStepX = vehicle.x - vehicle.prevX;
+    const dStepZ = vehicle.z - vehicle.prevZ;
+    const tryFace = (out: boolean, nx: number, nz: number, coord: number, prev: number, delta: number) => {
+      if (!out) return;
+      const t = Math.abs(delta) > 1e-6 ? Math.max(0, Math.min(1, (coord - prev) / delta)) : 1;
+      if (t < bestT) {
+        bestT = t;
+        wallNx = nx;
+        wallNz = nz;
+        wallHitX = vehicle.prevX + dStepX * t;
+        wallHitZ = vehicle.prevZ + dStepZ * t;
+        crossedWall = true;
+      }
+    };
+    tryFace(vehicle.x < b[0], -1, 0, b[0], vehicle.prevX, dStepX);
+    tryFace(vehicle.x > b[2], 1, 0, b[2], vehicle.prevX, dStepX);
+    tryFace(vehicle.z < b[1], 0, -1, b[1], vehicle.prevZ, dStepZ);
+    tryFace(vehicle.z > b[3], 0, 1, b[3], vehicle.prevZ, dStepZ);
+  }
 
   for (const c of crossings) {
     const wx = c.gateE - ve;
@@ -124,7 +155,7 @@ export function evaluateCrossing(
       continue;
     }
 
-    // Auto crossing requires genuine outward motion on the road corridor across the gate plane.
+    // Auto crossing requires genuine outward motion on the road corridor across the gate plane or bounds wall.
     const prevDx = vehicle.prevX - wx;
     const prevDz = vehicle.prevZ - wz;
     const prevAlong = prevDx * ux + prevDz * uz;
@@ -134,32 +165,61 @@ export function evaluateCrossing(
     if (curAlong <= prevAlong + 1e-4) continue;
     if (headingCos <= 0.35) continue;
 
-    // Require crossing either the pre-wall trigger plane (-2.5 m) or the exact border wall (0.0 m) outward.
-    let frac: number;
+    // 1. Direct perpendicular plane crossing (-2.5 m trigger or 0.0 m gate wall).
+    let hitX = 0, hitZ = 0, matched = false;
     const span = curAlong - prevAlong;
     if (prevAlong < TRIGGER_ALONG && curAlong >= TRIGGER_ALONG) {
-      frac = Math.max(0, Math.min(1, (TRIGGER_ALONG - prevAlong) / span));
+      const frac = Math.max(0, Math.min(1, (TRIGGER_ALONG - prevAlong) / span));
+      hitX = vehicle.prevX + (vehicle.x - vehicle.prevX) * frac;
+      hitZ = vehicle.prevZ + (vehicle.z - vehicle.prevZ) * frac;
+      matched = true;
     } else if (prevAlong >= TRIGGER_ALONG && prevAlong <= 0.05 && curAlong > 0) {
       const plane = Math.max(0, prevAlong);
-      frac = Math.max(0, Math.min(1, (plane - prevAlong) / span));
-    } else {
-      continue;
+      const frac = Math.max(0, Math.min(1, (plane - prevAlong) / span));
+      hitX = vehicle.prevX + (vehicle.x - vehicle.prevX) * frac;
+      hitZ = vehicle.prevZ + (vehicle.z - vehicle.prevZ) * frac;
+      matched = true;
+    } else if (crossedWall) {
+      // 2. Shallow-angle playable-wall crossing: right/left lane hits the bounds wall before the perpendicular plane.
+      const wallDot = ux * wallNx + uz * wallNz;
+      const sameWallDist = Math.abs((wallHitX - wx) * wallNx + (wallHitZ - wz) * wallNz);
+      const wallAlong = (wallHitX - wx) * ux + (wallHitZ - wz) * uz;
+      const maxWallSpan = wallDot > 0.01 ? Math.min(80, (c.halfWidth + 1.5) / wallDot + 3.0) : 0;
+      if (wallDot > 0.01 && sameWallDist <= 2.5 && Math.abs(wallAlong) <= maxWallSpan) {
+        hitX = wallHitX;
+        hitZ = wallHitZ;
+        matched = true;
+      }
     }
+    if (!matched) continue;
 
-    const hitX = vehicle.prevX + (vehicle.x - vehicle.prevX) * frac;
-    const hitZ = vehicle.prevZ + (vehicle.z - vehicle.prevZ) * frac;
     const hitLat = Math.abs((hitX - wx) * rx + (hitZ - wz) * rz);
 
     // Strictly inside the road corridor (road half-width + modest paved shoulder margin).
     if (hitLat > c.halfWidth + 1.2) continue;
 
-    const score = Math.abs(curAlong - TRIGGER_ALONG) + hitLat;
+    const score = hitLat + Math.abs((hitX - wx) * ux + (hitZ - wz) * uz) * 0.05;
     if (score < bestScore) {
       bestScore = score;
       best = { kind: 'cross', crossing: c };
     }
   }
   return best;
+}
+
+/**
+ * Resolve which multiplayer choice to restore on arrival after an explicit crossing.
+ * An explicit Off on the source page (e.g. ?mp=0, Settings Off, or unconsented invite) must NEVER
+ * be turned back On by an older saved localStorage value. Conversely, an Off saved in storage
+ * during navigation still overrides an On handoff.
+ */
+export function resolveCrossingMultiplayer(
+  handoff: MultiplayerChoice | null,
+  stored: MultiplayerChoice | null,
+): MultiplayerChoice | null {
+  if (!handoff || !handoff.on) return null;
+  if (stored && !stored.on) return stored;
+  return stored ?? handoff;
 }
 
 export interface RoomEventNetLike {
@@ -254,7 +314,7 @@ export function buildCrossingUrl(
     query.delete('trailer');
   }
 
-  if (runtime.effectiveWeather && !query.has('weather')) {
+  if (runtime.effectiveWeather) {
     query.set('weather', runtime.effectiveWeather);
   }
 

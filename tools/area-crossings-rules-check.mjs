@@ -80,6 +80,7 @@ function verifySuite(mod) {
     evaluateCrossing,
     hasActiveRoomEvent,
     matchesArrivalPose,
+    resolveCrossingMultiplayer,
     buildCrossingUrl,
     writeCrossingHandoff,
     readCrossingHandoff,
@@ -152,6 +153,54 @@ function verifySuite(mod) {
     'auto',
   );
   assert.equal(wallCross?.kind, 'cross', 'Pre-clamp substep crossing wall plane triggers cleanly');
+
+  // Shallow-angle right-lane crossing: Port Hood westbound Little Mabou Road (gateHeading 273.4 deg on north wall).
+  // A bike 1.3 m to the right hits the north playable bounds wall ~21.9 m before the perpendicular gate plane.
+  const littleMabouWest = crossingsForArea('porthood').find((c) => c.to === 'mabou' && c.road === 'Little Mabou Road' && c.gateHeading > 250);
+  assert.ok(littleMabouWest, 'Port Hood westbound Little Mabou Road crossing exists');
+  const phVil = [615500, 5094000];
+  const lmwX = littleMabouWest.gateE - phVil[0];
+  const lmwZ = phVil[1] - littleMabouWest.gateN;
+  const lmwBounds = [-5000, lmwZ, 10000, 10000]; // north wall exactly at lmwZ
+  const lmwH = littleMabouWest.gateHeading * Math.PI / 180;
+  const lmwUx = Math.sin(lmwH), lmwUz = -Math.cos(lmwH);
+  const lmwRx = Math.cos(lmwH), lmwRz = Math.sin(lmwH);
+  // 1.3 m right of centreline where the lane hits the north wall (21.9 m before the perpendicular plane).
+  const rightHitAlong = -1.3 * (lmwRz / lmwUz);
+  const rightHitX = lmwX + lmwUx * rightHitAlong + lmwRx * 1.3;
+  const rightHitZ = lmwZ + lmwUz * rightHitAlong + lmwRz * 1.3;
+  const shallowRightLane = evaluateCrossing(
+    {
+      prevX: rightHitX - lmwUx * 0.15, prevZ: rightHitZ - lmwUz * 0.15,
+      x: rightHitX + lmwUx * 0.15, z: rightHitZ + lmwUz * 0.15,
+      vx: lmwUx * 16, vz: lmwUz * 16,
+      heading: lmwH, speed: 16,
+    },
+    phVil,
+    crossingsForArea('porthood'),
+    'auto',
+    lmwBounds,
+  );
+  assert.equal(shallowRightLane?.kind, 'cross', 'shallow-angle right-lane vehicle crosses at the playable bounds wall');
+  assert.equal(shallowRightLane?.crossing, littleMabouWest);
+
+  // Off-road 7 m right of Little Mabou Road hitting the same north wall must still be rejected.
+  const offHitAlong = -7.0 * (lmwRz / lmwUz);
+  const offHitX = lmwX + lmwUx * offHitAlong + lmwRx * 7.0;
+  const offHitZ = lmwZ + lmwUz * offHitAlong + lmwRz * 7.0;
+  const shallowOffRoad = evaluateCrossing(
+    {
+      prevX: offHitX - lmwUx * 0.15, prevZ: offHitZ - lmwUz * 0.15,
+      x: offHitX + lmwUx * 0.15, z: offHitZ + lmwUz * 0.15,
+      vx: lmwUx * 16, vz: lmwUz * 16,
+      heading: lmwH, speed: 16,
+    },
+    phVil,
+    crossingsForArea('porthood'),
+    'auto',
+    lmwBounds,
+  );
+  assert.equal(shallowOffRoad, null, 'off-road shallow-angle wall hit is rejected');
 
   // Stopped 1 m before gate must NOT trigger.
   const stopped = evaluateCrossing(
@@ -275,7 +324,13 @@ function verifySuite(mod) {
   assert.equal(matchesArrivalPose({ x: arriveX + 50, z: arriveZ, heading: arriveHRad }, phVillage, judiqueToPortHood), false);
   assert.equal(matchesArrivalPose({ x: arriveX, z: arriveZ, heading: arriveHRad + Math.PI }, phVillage, judiqueToPortHood), false);
 
-  // 4. URL building preserves live vehicle (including 'car'), Daily weather, trailer policy, multiplayer choice and settings.
+  // Multiplayer arrival restoration precedence: explicit Off (?mp=0) must never be turned back On by saved storage.
+  assert.equal(resolveCrossingMultiplayer({ on: false, room: 'abcd' }, { on: true, room: 'abcd' }), null, 'explicit Off handoff is never overridden by saved On');
+  assert.deepEqual(resolveCrossingMultiplayer({ on: true, room: 'abcd' }, { on: false, room: 'abcd' }), { on: false, room: 'abcd' }, 'stored Off during navigation overrides On handoff');
+  assert.deepEqual(resolveCrossingMultiplayer({ on: true, room: 'abcd' }, null), { on: true, room: 'abcd' }, 'consented On handoff restores when storage is unavailable');
+  assert.deepEqual(resolveCrossingMultiplayer({ on: true, room: 'abcd' }, { on: true, room: 'efgh' }), { on: true, room: 'efgh' }, 'fresh stored room choice wins when both On');
+
+  // 4. URL building preserves live vehicle (including 'car'), Daily weather (even over stale ?weather=), trailer policy, multiplayer choice and settings.
   const srcQuery = new URLSearchParams('area=judique&vehicle=sxs&weather=rain&rain=steady&playerDate=2026-10-12&playerTime=18:15&exag=2&q=low&touch=1&radio=103.5&at=1,2,3&start=highway-19&demo=5&title=1&room=abcd');
   const justHref = buildCrossingUrl(
     { brand: 'just', area: 'judique' },
@@ -303,12 +358,12 @@ function verifySuite(mod) {
     assert.equal(justUrl.searchParams.get(stripped), null, `strips ${stripped}`);
   }
 
-  // Mail exit with ordinary Mail car (no ?vehicle= in URL) + Daily in-memory weather must serialize vehicle=car and weather.
+  // Mail exit with ordinary Mail car (no ?vehicle= in URL) + Daily in-memory weather (overriding stale ?weather=rain) must serialize vehicle=car and snow.
   const mailExitHref = buildCrossingUrl(
     { brand: 'mail', area: null },
     mabouToPortHood,
     '/',
-    new URLSearchParams('mode=mail&daily=1&car=car&room=abcd'),
+    new URLSearchParams('mode=mail&daily=1&weather=rain&car=car&room=abcd'),
     { vehicleId: 'car', effectiveWeather: 'snow', multiplayer: { on: false, room: 'abcd' } },
   );
   const mailExitUrl = new URL(mailExitHref, 'https://mmm.fakkeldy.ca');
@@ -506,7 +561,9 @@ if (process.argv.includes('--mutations')) {
     ['offroad-corridor-wide', 'area-crossings-rules.ts', 'if (hitLat > c.halfWidth + 1.2) continue;', 'if (hitLat > c.halfWidth + 8.0) continue;'],
     ['wrong-way-trigger', 'area-crossings-rules.ts', 'if (headingCos <= 0.35) continue;', 'if (false && headingCos <= 0.35) continue;'],
     ['omit-car-vehicle-param', 'area-crossings-rules.ts', "if (runtime.vehicleId && runtime.vehicleId !== 'drone') {", "if (runtime.vehicleId && runtime.vehicleId !== 'car' && runtime.vehicleId !== 'drone') {"],
-    ['drop-daily-weather', 'area-crossings-rules.ts', "if (runtime.effectiveWeather && !query.has('weather')) {", 'if (false && runtime.effectiveWeather) {'],
+    ['stale-weather-beats-daily', 'area-crossings-rules.ts', 'if (runtime.effectiveWeather) {', "if (runtime.effectiveWeather && !query.has('weather')) {"],
+    ['shallow-wall-ignored', 'area-crossings-rules.ts', '} else if (crossedWall) {', '} else if (false && crossedWall) {'],
+    ['mp-off-re-enabled', 'area-crossings-rules.ts', 'if (!handoff || !handoff.on) return null;', 'if (!handoff) return null;'],
     ['fleet-keeps-trailer', 'area-crossings-rules.ts', "if (runtime.trailerPolicy === 'drop') {", "if (false && runtime.trailerPolicy === 'drop') {"],
     ['stale-room-survives-off', 'area-crossings-rules.ts', "query.delete('room');", ''],
     ['drop-mail-host-explore', 'area-crossings-rules.ts', "query.set('mode', 'explore');", ''],
