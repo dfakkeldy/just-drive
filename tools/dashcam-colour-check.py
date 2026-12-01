@@ -499,6 +499,25 @@ sel_idx = dc.select_sample_frame_indices(pts_10fps, fps=2.0, windows=[(0.35, 1.1
 check('select_sample_frame_indices picks exact frame indices inside stop window',
       sel_idx == [(4, 0.4), (9, 0.9)], str(sel_idx))
 
+# Verify ffmpeg passthrough flag selection works across FFmpeg 4.x (-vsync 0) and 5.1+/9.x (-fps_mode passthrough)
+with tempfile.TemporaryDirectory() as tmp:
+    tdir = Path(tmp)
+    ff_new = tdir / 'ffmpeg_new'
+    ff_old = tdir / 'ffmpeg_old'
+    ff_new.write_text(
+        '#!/bin/sh\nprintf "  -fps_mode[:<stream_spec>]  set framerate mode for matching video streams\\n"\n',
+        encoding='utf-8',
+    )
+    ff_old.write_text(
+        '#!/bin/sh\nprintf "  -vsync              video sync method\\n"\n',
+        encoding='utf-8',
+    )
+    os.chmod(ff_new, 0o755)
+    os.chmod(ff_old, 0o755)
+    check('ffmpeg passthrough selector picks -fps_mode passthrough for FFmpeg 5.1+/9.x and -vsync 0 for 4.x',
+          dc._ffmpeg_passthrough_args(str(ff_new)) == ['-fps_mode', 'passthrough']
+          and dc._ffmpeg_passthrough_args(str(ff_old)) == ['-vsync', '0'])
+
 # If ffmpeg and ffprobe are present, verify video scan on a real 10 fps MP4 with one short card flash at frame 4
 if shutil.which('ffmpeg') and shutil.which('ffprobe'):
     with tempfile.TemporaryDirectory() as tmp:
@@ -523,8 +542,10 @@ if shutil.which('ffmpeg') and shutil.which('ffprobe'):
         rc_v = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_v), str(mp4)])
         vdoc = json.loads((scan_v / 'observations.json').read_text(encoding='utf-8'))
         check('video regression: brief 1-frame card flash at frame 4 decodes same frame at full res',
-              rc_v == 0 and vdoc['detected_frames'] == 1 and vdoc['observations'][0]['card_id'] == 'spydercheckr-24',
-              str(vdoc.get('detected_frames')))
+              rc_v == 0 and vdoc['detected_frames'] == 1
+              and vdoc['observations'][0]['card_id'] == 'spydercheckr-24'
+              and vdoc['observations'][0]['frame_index'] == 4,
+              str((vdoc.get('detected_frames'), vdoc.get('observations') and vdoc['observations'][0].get('frame_index'))))
 
         # Finding #3: multi-stream MP4 (card on v:0, higher-res blue blank on v:1) & 90 deg display rotation
         blue_blank = np.full((720, 960, 3), (20, 40, 220), dtype=np.uint8)
@@ -545,16 +566,41 @@ if shutil.which('ffmpeg') and shutil.which('ffprobe'):
               str(mdoc.get('detected_frames')))
 
         mp4_rot = tdir / 'rot90.mp4'
-        subprocess.run(
-            ['ffmpeg', '-v', 'error', '-y', '-i', str(mp4), '-c', 'copy', '-metadata:s:v:0', 'rotate=90', str(mp4_rot)],
-            check=True,
+        if '-display_rotation' in dc._ffmpeg_supported_options():
+            rot_cmd = ['ffmpeg', '-v', 'error', '-y', '-display_rotation:v:0', '90', '-i', str(mp4), '-c', 'copy', str(mp4_rot)]
+        else:
+            rot_cmd = ['ffmpeg', '-v', 'error', '-y', '-i', str(mp4), '-c', 'copy', '-metadata:s:v:0', 'rotate=90', str(mp4_rot)]
+        subprocess.run(rot_cmd, check=True)
+        pr_rot = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', str(mp4_rot)],
+            capture_output=True, text=True, check=True,
         )
+        rot_streams = (json.loads(pr_rot.stdout or '{}')).get('streams') or []
+        rot_side = rot_streams[0].get('side_data_list') or [] if rot_streams else []
+        has_rot90 = any(abs(int(round(float(sd.get('rotation', 0))))) == 90 for sd in rot_side if 'rotation' in sd)
         scan_r = tdir / 'scan_r'
         rc_r = dc.main(['scan', '--camera', 'garmin', '--all-frames', '--fps', '2.5', '--out', str(scan_r), str(mp4_rot)])
         rdoc = json.loads((scan_r / 'observations.json').read_text(encoding='utf-8'))
         check('video regression: 90-deg display-rotated MP4 decodes coded dimensions consistently',
-              rc_r == 0 and rdoc['detected_frames'] == 1 and rdoc['full_res_decode_failures'] == 0,
-              str(rdoc.get('detected_frames')))
+              has_rot90 and rc_r == 0 and rdoc['detected_frames'] == 1 and rdoc['full_res_decode_failures'] == 0,
+              str((has_rot90, rdoc.get('detected_frames'))))
+
+        # Failing ffmpeg subprocess during sampling must raise RuntimeError, not silently return 0 frames
+        bad_bin = tdir / 'bad_bin'
+        bad_bin.mkdir()
+        bad_ff = bad_bin / 'ffmpeg'
+        bad_ff.write_text('#!/bin/sh\necho "Unrecognized option" >&2\nexit 8\n', encoding='utf-8')
+        os.chmod(bad_ff, 0o755)
+        old_path = os.environ.get('PATH', '')
+        os.environ['PATH'] = f'{bad_bin}:{old_path}'
+        sampling_failed_loudly = False
+        try:
+            list(dc._sample_clip_exact_frames(mp4, fps=2.5))
+        except RuntimeError as exc:
+            sampling_failed_loudly = 'Unrecognized option' in str(exc)
+        finally:
+            os.environ['PATH'] = old_path
+        check('video regression: non-zero ffmpeg exit during sampling raises RuntimeError', sampling_failed_loudly)
 
 
 # ---------- 6. Finding #4 & #7: Per-observation validation & invalid parameter rejection ----------

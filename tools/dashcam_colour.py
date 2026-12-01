@@ -2848,11 +2848,62 @@ def _stopped_windows_for_clip(gps_fixes: list, max_speed_kmh: float = 5.0) -> li
     return [(w[0], w[1]) for w in windows]
 
 
+_FFMPEG_OPTION_CACHE: dict[tuple[str, int, int], frozenset[str]] = {}
+
+
+def _ffmpeg_supported_options(ffmpeg_bin: str | None = None) -> frozenset[str]:
+    """Probe the resolved ffmpeg binary for top-level CLI options (e.g. -fps_mode, -vsync, -display_rotation)."""
+    exe = ffmpeg_bin or shutil.which('ffmpeg') or 'ffmpeg'
+    try:
+        resolved = str(Path(exe).resolve())
+        st = os.stat(resolved)
+        cache_key = (resolved, st.st_mtime_ns, st.st_size)
+    except OSError:
+        cache_key = (exe, 0, 0)
+    cached = _FFMPEG_OPTION_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    opts: set[str] = set()
+    ok = False
+    for flag in ('long', 'full'):
+        try:
+            probe = subprocess.run(
+                [exe, '-hide_banner', '-h', flag],
+                capture_output=True, text=True, timeout=15,
+            )
+        except (OSError, subprocess.SubprocessError):
+            break
+        help_text = (probe.stdout or '') + '\n' + (probe.stderr or '')
+        if probe.returncode == 0 and help_text.strip():
+            ok = True
+            for line in help_text.splitlines():
+                tok = line.lstrip()
+                if tok.startswith('-'):
+                    name = tok.split()[0].split('[', 1)[0].split(':', 1)[0]
+                    if len(name) > 1 and name[1].isalpha():
+                        opts.add(name)
+            if '-fps_mode' in opts or '-vsync' in opts:
+                break
+    found = frozenset(opts)
+    if ok:
+        _FFMPEG_OPTION_CACHE[cache_key] = found
+    return found
+
+
+def _ffmpeg_passthrough_args(ffmpeg_bin: str | None = None) -> list[str]:
+    """Return passthrough frame-sync flags: -fps_mode passthrough on FFmpeg 5.1+, -vsync 0 on 4.x."""
+    opts = _ffmpeg_supported_options(ffmpeg_bin)
+    if '-fps_mode' in opts:
+        return ['-fps_mode', 'passthrough']
+    return ['-vsync', '0']
+
+
 def _decode_exact_frame(clip_path: Path, pts: list[float], idx: int, offset: float, width: int, height: int) -> np.ndarray | None:
     """Decode exact source frame idx from stream 0:v:0 at full coded resolution (noautorotate matches ffprobe)."""
+    ffmpeg_bin = shutil.which('ffmpeg') or 'ffmpeg'
     seek = offset + (pts[idx] if idx == 0 else (pts[idx - 1] + pts[idx]) / 2.0)
     r = subprocess.run(
-        ['nice', '-n', '15', 'ffmpeg', '-v', 'error', '-noautorotate', '-ss', f'{max(0.0, seek):.6f}',
+        ['nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-ss', f'{max(0.0, seek):.6f}',
          '-i', str(clip_path), '-map', '0:v:0', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
         capture_output=True,
     )
@@ -2899,16 +2950,24 @@ def _sample_clip_exact_frames(
     out_w = max(2, int(round(src_w * scale)) // 2 * 2)
     out_h = max(2, int(round(src_h * scale)) // 2 * 2)
     frame_bytes = out_w * out_h * 3
+    ffmpeg_bin = shutil.which('ffmpeg') or 'ffmpeg'
+    sync_args = _ffmpeg_passthrough_args(ffmpeg_bin)
 
     for b0 in range(0, len(selected), 120):
         batch = selected[b0:b0 + 120]
         expr = '+'.join(f'eq(n\\,{idx})' for idx, _ in batch)
         cmd = [
-            'nice', '-n', '15', 'ffmpeg', '-v', 'error', '-noautorotate', '-i', str(clip_path),
-            '-map', '0:v:0', '-vf', f"select='{expr}',scale={out_w}:{out_h}", '-vsync', '0',
+            'nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-i', str(clip_path),
+            '-map', '0:v:0', '-vf', f"select='{expr}',scale={out_w}:{out_h}", *sync_args,
             '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-',
         ]
-        raw = subprocess.run(cmd, capture_output=True).stdout
+        res = subprocess.run(cmd, capture_output=True)
+        if res.returncode != 0:
+            err = (res.stderr or b'').decode('utf-8', errors='replace').strip()
+            raise RuntimeError(
+                f'ffmpeg frame sampling failed for {clip_path.name} (exit {res.returncode}): {err or "unknown error"}'
+            )
+        raw = res.stdout
         count = min(len(batch), len(raw) // frame_bytes)
         for k in range(count):
             idx, t_s = batch[k]
