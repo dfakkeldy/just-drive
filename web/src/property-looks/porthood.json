@@ -151,6 +151,18 @@
       "roof": "#7e868c",
       "trim": "#f2f2ee"
     },
+    "20": {
+      "group": "other-porthood-roads",
+      "road": "East Street",
+      "at": [
+        615092.6,
+        5096670.9
+      ],
+      "wall": "#2f3438",
+      "roof": "#6e7377",
+      "trim": "#464b4f",
+      "door": "#2c3033"
+    },
     "25": {
       "group": "main-street",
       "road": "Main Street",
@@ -369,6 +381,23 @@
       "wall": "#eaebe8",
       "roof": "#3e4246",
       "trim": "#f4f4f0"
+    },
+    "54": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613773.6,
+        5096864.7
+      ],
+      "wall": "#e6e8ea",
+      "roof": "#3f464d",
+      "trim": "#f0f0ec",
+      "door": "#8b2632",
+      "eave": 5.2,
+      "storeys": 2,
+      "dormer": false,
+      "chimney": false,
+      "shutters": false
     },
     "55": {
       "group": "high-road",
@@ -1014,6 +1043,33 @@
       "trim": "#8a8278",
       "roofMaterial": "shingle"
     },
+    "144": {
+      "group": "other-porthood-roads",
+      "road": "East Street",
+      "at": [
+        614943.3,
+        5096592.4
+      ],
+      "kind": "barn",
+      "wall": "#8f2b2a",
+      "roof": "#31363b",
+      "trim": "#f0f0ec",
+      "door": "#ecece8"
+    },
+    "145": {
+      "group": "other-porthood-roads",
+      "road": "East Street",
+      "at": [
+        614953.9,
+        5096594.8
+      ],
+      "kind": "shed",
+      "roofShape": "gable",
+      "wall": "#8f2b2a",
+      "roof": "#31363b",
+      "trim": "#f0f0ec",
+      "door": "#ecece8"
+    },
     "147": {
       "group": "high-road",
       "road": "High Road",
@@ -1036,6 +1092,20 @@
       "roof": "#6b4038",
       "trim": "#f2f1eb",
       "roofMaterial": "shingle"
+    },
+    "160": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616415.9,
+        5094439.8
+      ],
+      "roofShape": "gable",
+      "wall": "#4e534b",
+      "roof": "#585c5e",
+      "trim": "#eeede8",
+      "chimney": false,
+      "shutters": false
     },
     "163": {
       "group": "dunmore-road",
@@ -1267,6 +1337,18 @@
       "trim": "#eff0ec",
       "door": "#eff0ec",
       "roofMaterial": "shingle"
+    },
+    "249": {
+      "group": "other-porthood-roads",
+      "road": "Company Road Extension",
+      "at": [
+        615223.6,
+        5096144.8
+      ],
+      "wall": "#838079",
+      "roof": "#434649",
+      "trim": "#b8b6ae",
+      "dormer": false
     },
     "250": {
       "group": "mabou-border-roads",
@@ -2005,6 +2087,21 @@
       "wall": "#dbd6c2",
       "roof": "#58504c",
       "trim": "#f0f0ec"
+    },
+    "749": {
+      "group": "other-porthood-roads",
+      "road": "Court Street",
+      "at": [
+        613271.4,
+        5097546.4
+      ],
+      "kind": "shed",
+      "roofShape": "gable",
+      "wall": "#94423b",
+      "roof": "#8f9498",
+      "trim": "#f0f0ec",
+      "door": "#eaeae5",
+      "rollUpDoor": true
     },
     "757": {
       "group": "main-street",
@@ -3077,6 +3174,18 @@
       "wall": "#d2d4c2",
       "roof": "#6a6e72",
       "trim": "#f0f0ec"
+    },
+    "1449": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613737.9,
+        5097029.9
+      ],
+      "wall": "#91aeb6",
+      "roof": "#484d52",
+      "trim": "#eef0ec",
+      "door": "#e8eae6"
     },
     "1459": {
       "group": "highway-19",
@@ -4249,6 +4358,19 @@
       "roof": "#3e4246",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
+    },
+    "1739": {
+      "group": "other-porthood-roads",
+      "road": "Company Road",
+      "at": [
+        614239.4,
+        5095920.4
+      ],
+      "roofShape": "hip",
+      "wall": "#9e5045",
+      "roof": "#68473d",
+      "trim": "#f0eee8",
+      "door": "#5e362e"
     },
     "1741": {
       "group": "other-porthood-roads",
