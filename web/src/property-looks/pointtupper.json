@@ -3300,7 +3300,7 @@
       "roof": "#54585c",
       "trim": "#ecece8",
       "chimney": false,
-      "entrance": "none"
+      "entrance": "deck"
     },
     "3406": {
       "group": "lower-river-road",
