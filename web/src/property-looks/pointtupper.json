@@ -4216,6 +4216,53 @@
       "roof": "#70747a",
       "trim": "#f0f0ea",
       "chimney": false
+    },
+    "437": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626521.4,
+        5054511.47
+      ],
+      "wall": "#dde0dc",
+      "roof": "#5a5e64",
+      "trim": "#f0f0ea"
+    },
+    "439": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626496.11,
+        5054469.73
+      ],
+      "wall": "#8e8b84",
+      "roof": "#686660",
+      "trim": "#b8b5ae",
+      "door": "#7a7872"
+    },
+    "1593": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626385.17,
+        5054771.89
+      ],
+      "wall": "#52616e",
+      "roof": "#4a4e54",
+      "trim": "#eef0ec",
+      "door": "#e6e8e4"
+    },
+    "1641": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626035.83,
+        5055162.78
+      ],
+      "wall": "#5b7894",
+      "roof": "#5a5e64",
+      "trim": "#e8eaec",
+      "door": "#d8dce0"
     }
   }
 }
