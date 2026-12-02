@@ -140,6 +140,18 @@
       "roofMaterial": "metal",
       "door": "#7d372e"
     },
+    "13": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619600.0,
+        5097457.7
+      ],
+      "wall": "#9da09d",
+      "roof": "#2f3338",
+      "trim": "#34383d",
+      "door": "#2e3236"
+    },
     "15": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -1972,6 +1984,18 @@
       "roof": "#5a6268",
       "trim": "#eceee8"
     },
+    "682": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619679.3,
+        5097423.6
+      ],
+      "wall": "#96856b",
+      "roof": "#324938",
+      "trim": "#6b5e4c",
+      "door": "#83725a"
+    },
     "683": {
       "group": "main-street",
       "road": "Main Street",
@@ -2454,6 +2478,19 @@
       "trim": "#d8d4ca",
       "roofMaterial": "metal",
       "roofShape": "gable"
+    },
+    "922": {
+      "group": "mabou-border-roads",
+      "road": "Hunters Road",
+      "at": [
+        619460.5,
+        5099984.5
+      ],
+      "wall": "#d9dad0",
+      "roof": "#444241",
+      "trim": "#f0f0ea",
+      "chimney": false,
+      "door": "#e8e8e2"
     },
     "963": {
       "group": "highway-19",
