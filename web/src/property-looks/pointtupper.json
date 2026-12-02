@@ -3797,7 +3797,7 @@
       "roof": "#4b4f56",
       "trim": "#f2f2ee",
       "dormer": false,
-      "entrance": "none"
+      "entrance": "small steps"
     },
     "3320": {
       "group": "highway-4",
