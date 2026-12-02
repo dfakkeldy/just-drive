@@ -2357,7 +2357,8 @@
       ],
       "wall": "#d9dad0",
       "roof": "#444241",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "chimney": false
     },
     "963": {
       "group": "highway-19",
