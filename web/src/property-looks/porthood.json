@@ -2119,17 +2119,11 @@
         613271.4,
         5097546.4
       ],
-      "kind": "shed",
       "roofShape": "gable",
       "wall": "#94423b",
       "roof": "#8f9498",
       "trim": "#f0f0ec",
-      "door": "#eaeae5",
-      "rollUpDoor": true,
-      "front": {
-        "end": true,
-        "side": 1
-      }
+      "door": "#eaeae5"
     },
     "757": {
       "group": "main-street",
