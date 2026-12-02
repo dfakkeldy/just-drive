@@ -3262,8 +3262,7 @@
       ],
       "wall": "#dedcd2",
       "roof": "#4c5054",
-      "trim": "#f0efea",
-      "chimney": true
+      "trim": "#f0efea"
     },
     "3403": {
       "group": "lower-river-road",
@@ -3299,8 +3298,7 @@
       "wall": "#a6aaa2",
       "roof": "#54585c",
       "trim": "#ecece8",
-      "chimney": false,
-      "entrance": "deck"
+      "chimney": false
     },
     "3406": {
       "group": "lower-river-road",
