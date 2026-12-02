@@ -223,6 +223,12 @@
       "roads": [
         "Old Barberton Road"
       ]
+    },
+    "troy-drive": {
+      "label": "Troy Drive",
+      "roads": [
+        "Troy Drive"
+      ]
     }
   },
   "overrides": {
@@ -3895,6 +3901,321 @@
       "wall": "#8c3c3c",
       "roof": "#4c5056",
       "trim": "#ecece8"
+    },
+    "475": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623976.47,
+        5056371.92
+      ],
+      "wall": "#dfd6b4",
+      "roof": "#6e7278",
+      "trim": "#f0f0ea",
+      "door": "#e6e2d2"
+    },
+    "493": {
+      "group": "newtown-road",
+      "road": "Newtown Road",
+      "at": [
+        623973.1,
+        5056410.8
+      ],
+      "wall": "#3d6da3",
+      "roof": "#6e757e",
+      "trim": "#f2f2ee",
+      "chimney": false,
+      "shutters": false
+    },
+    "1866": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623921.66,
+        5056331.18
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#f0f0ea",
+      "door": "#e4e5e0"
+    },
+    "1868": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623882.6,
+        5056496.4
+      ],
+      "wall": "#2c4050",
+      "roof": "#3a3e42",
+      "trim": "#f4f2ec",
+      "chimney": false
+    },
+    "2709": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623413.18,
+        5057365.45
+      ],
+      "wall": "#d4d8dc",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea",
+      "chimney": false
+    },
+    "3013": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623115.2,
+        5057685.55
+      ],
+      "wall": "#8c5c50",
+      "roof": "#6e7276",
+      "trim": "#f0f0ea"
+    },
+    "3053": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        623080.93,
+        5058106.95
+      ],
+      "wall": "#884945",
+      "roof": "#484c52",
+      "trim": "#ecece6",
+      "door": "#e6e6e0"
+    },
+    "3590": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        622459.92,
+        5059001.06
+      ],
+      "wall": "#968c84",
+      "roof": "#72767b",
+      "trim": "#f0f0ea",
+      "door": "#a42c30",
+      "chimney": false
+    },
+    "3618": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        622067.73,
+        5059619.7
+      ],
+      "wall": "#dce0de",
+      "roof": "#6e625a",
+      "trim": "#f0f0ea",
+      "door": "#e0e2e0"
+    },
+    "3619": {
+      "group": "troy-drive",
+      "road": "Troy Drive",
+      "at": [
+        622087.39,
+        5059625.78
+      ],
+      "wall": "#dde0de",
+      "roof": "#5c6066",
+      "trim": "#f0f0ea",
+      "door": "#e6e8e4"
+    },
+    "3620": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        622016.8,
+        5059651.27
+      ],
+      "wall": "#e6e7e2",
+      "roof": "#b8bec2",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal",
+      "dormer": false
+    },
+    "3700": {
+      "group": "troy-drive",
+      "road": "Troy Drive",
+      "at": [
+        622058.57,
+        5059665.81
+      ],
+      "wall": "#e4e6e6",
+      "roof": "#686c70",
+      "trim": "#f0f0ec",
+      "door": "#e0e2e2"
+    },
+    "3701": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        622030.13,
+        5059671.11
+      ],
+      "wall": "#c8ccd0",
+      "roof": "#969a9e",
+      "trim": "#ecece6",
+      "door": "#d8dce0"
+    },
+    "3702": {
+      "group": "troy-drive",
+      "road": "Troy Drive",
+      "at": [
+        622043.5,
+        5059682.5
+      ],
+      "wall": "#ced2d6",
+      "roof": "#6c7076",
+      "trim": "#f0f0ea",
+      "door": "#dce0e4"
+    },
+    "3706": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621871.74,
+        5059713.01
+      ],
+      "wall": "#6c767c",
+      "roof": "#4e5258",
+      "trim": "#f0f0ea"
+    },
+    "3723": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621828.05,
+        5059940.21
+      ],
+      "kind": "shed",
+      "wall": "#e4e5e0",
+      "roof": "#8c9094",
+      "trim": "#f0f0ea",
+      "door": "#e6e8e4"
+    },
+    "3729": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621678.48,
+        5060054.17
+      ],
+      "wall": "#d4c49c",
+      "roof": "#b8bcc0",
+      "trim": "#9e3438",
+      "door": "#9e3438"
+    },
+    "3736": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621726.52,
+        5060138.82
+      ],
+      "wall": "#7ea8a2",
+      "roof": "#5c6268",
+      "trim": "#f0f0ea",
+      "door": "#e6e8e4"
+    },
+    "3738": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621712.61,
+        5060156.8
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#f0f0ea",
+      "dormer": true
+    },
+    "3834": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        622071.98,
+        5059482.77
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#8a9096",
+      "trim": "#f0f0ea",
+      "skirting": false
+    },
+    "3908": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621871.76,
+        5059759.26
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#c6cac8",
+      "trim": "#f0f0ea",
+      "chimney": true
+    },
+    "3909": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621859.48,
+        5059783.92
+      ],
+      "wall": "#e6e8e4",
+      "roof": "#3e4248",
+      "trim": "#f2f2ec",
+      "door": "#e8eae6"
+    },
+    "3914": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621894.32,
+        5059874.41
+      ],
+      "wall": "#e2e3de",
+      "roof": "#6e7276",
+      "trim": "#f0f0ea",
+      "door": "#e0e2de"
+    },
+    "3915": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621796.49,
+        5060000.49
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#72767c",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "rollUpDoor": true
+    },
+    "3916": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        621784.13,
+        5060006.33
+      ],
+      "wall": "#e4e5e0",
+      "roof": "#72767c",
+      "trim": "#f0f0ea",
+      "chimney": true
+    },
+    "3930": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        622743.76,
+        5058754.62
+      ],
+      "wall": "#788692",
+      "roof": "#70747a",
+      "trim": "#f0f0ea",
+      "chimney": false
     }
   }
 }
