@@ -211,6 +211,12 @@
       "roads": [
         "Newtown Road"
       ]
+    },
+    "lower-river-road": {
+      "label": "Lower River Road",
+      "roads": [
+        "Lower River Road"
+      ]
     }
   },
   "overrides": {
@@ -3234,6 +3240,371 @@
       "roof": "#464a4f",
       "trim": "#f4f3ef",
       "roofShape": "gable"
+    },
+    "3400": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636949.12,
+        5056216.77
+      ],
+      "wall": "#d4d8dc",
+      "roof": "#52565a",
+      "trim": "#ecece8",
+      "shutters": true
+    },
+    "3402": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636901.75,
+        5056174.25
+      ],
+      "wall": "#dedcd2",
+      "roof": "#4c5054",
+      "trim": "#f0efea"
+    },
+    "3403": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636881.74,
+        5056173.48
+      ],
+      "wall": "#e8e8e4",
+      "roof": "#4a4e52",
+      "trim": "#f0f0ec",
+      "door": "#e6e6e2"
+    },
+    "3404": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636941.72,
+        5056132.72
+      ],
+      "wall": "#a6a9a2",
+      "roof": "#585c60",
+      "trim": "#ecece8",
+      "chimney": false
+    },
+    "3405": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636919.75,
+        5056125.75
+      ],
+      "wall": "#a6aaa2",
+      "roof": "#54585c",
+      "trim": "#ecece8",
+      "chimney": false
+    },
+    "3406": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636950.0,
+        5056097.5
+      ],
+      "kind": "shed",
+      "wall": "#6c4440",
+      "roof": "#42464b",
+      "trim": "#f0efea",
+      "roofShape": "gable",
+      "door": "#e6e6e2"
+    },
+    "3407": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636974.48,
+        5056091.98
+      ],
+      "wall": "#8c333c",
+      "roof": "#464a4f",
+      "trim": "#f2f2ee",
+      "dormer": false,
+      "chimney": false
+    },
+    "3408": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637039.16,
+        5056121.55
+      ],
+      "wall": "#d2d6da",
+      "roof": "#464a50",
+      "trim": "#f2f2ee",
+      "shutters": false
+    },
+    "3409": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637060.48,
+        5056098.65
+      ],
+      "wall": "#6f7b84",
+      "roof": "#484d52",
+      "trim": "#ecece8"
+    },
+    "3410": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637081.62,
+        5056079.38
+      ],
+      "wall": "#7e9692",
+      "roof": "#4a4e52",
+      "trim": "#f0f0ec"
+    },
+    "3411": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637098.77,
+        5056052.7
+      ],
+      "wall": "#8aa0b2",
+      "roof": "#4c5056",
+      "trim": "#f0f0ec"
+    },
+    "3412": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637124.92,
+        5056040.9
+      ],
+      "wall": "#e2e4e4",
+      "roof": "#505458",
+      "trim": "#f0f0ec",
+      "roofShape": "gable",
+      "door": "#e0e2e2"
+    },
+    "3413": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637145.72,
+        5056008.58
+      ],
+      "wall": "#e4e6e4",
+      "roof": "#505458",
+      "trim": "#f0f0ec",
+      "door": "#dce0e0"
+    },
+    "3415": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637187.0,
+        5055963.0
+      ],
+      "wall": "#d4d8dc",
+      "roof": "#4c5056",
+      "trim": "#f2f2ee",
+      "storeys": 2,
+      "chimney": false
+    },
+    "3416": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637189.78,
+        5055918.73
+      ],
+      "kind": "shed",
+      "wall": "#d8dce0",
+      "roof": "#4c5056",
+      "trim": "#f0f0ec",
+      "door": "#e4e6e8"
+    },
+    "3417": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637220.92,
+        5055904.58
+      ],
+      "wall": "#b2a898",
+      "roof": "#4e5257",
+      "trim": "#f0f0ec"
+    },
+    "3421": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637284.47,
+        5055839.91
+      ],
+      "wall": "#788fa4",
+      "roof": "#4a4f54",
+      "trim": "#f0f0ec",
+      "shutters": false
+    },
+    "3422": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637294.11,
+        5055847.74
+      ],
+      "wall": "#e4e6e6",
+      "roof": "#4c5056",
+      "trim": "#f0f0ec",
+      "door": "#e0e2e2"
+    },
+    "3586": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637413.74,
+        5058298.8
+      ],
+      "wall": "#d2d6d8",
+      "roof": "#4c5055",
+      "trim": "#f0f0ec",
+      "door": "#d8dcd8"
+    },
+    "3595": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637080.07,
+        5056747.35
+      ],
+      "wall": "#d4d8dc",
+      "roof": "#4b5056",
+      "trim": "#f0f0ec",
+      "shutters": false
+    },
+    "3648": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636885.11,
+        5056547.0
+      ],
+      "wall": "#dfd8b8",
+      "roof": "#6e7072",
+      "trim": "#f0f0ec",
+      "shutters": true
+    },
+    "3649": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636947.09,
+        5056544.5
+      ],
+      "wall": "#dce0e4",
+      "roof": "#4b5056",
+      "trim": "#f0f0ec",
+      "roofShape": "gable",
+      "door": "#dfe2e4"
+    },
+    "3651": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637408.5,
+        5058212.0
+      ],
+      "kind": "shed",
+      "wall": "#cad0d4",
+      "roof": "#686662",
+      "trim": "#f0f0ec",
+      "roofShape": "gambrel",
+      "door": "#e6e8ea"
+    },
+    "3652": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637396.03,
+        5058225.4
+      ],
+      "wall": "#c8ced4",
+      "roof": "#484d52",
+      "trim": "#f0f0ec",
+      "chimney": true
+    },
+    "3659": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636898.34,
+        5056598.35
+      ],
+      "wall": "#e6e8ea",
+      "roof": "#3d4248",
+      "trim": "#f2f2ee",
+      "door": "#e4e6e8"
+    },
+    "3660": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636920.64,
+        5056599.16
+      ],
+      "wall": "#e8eaec",
+      "roof": "#3e434a",
+      "trim": "#f4f4f2",
+      "chimney": true
+    },
+    "3668": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636950.54,
+        5056632.86
+      ],
+      "wall": "#e8eaec",
+      "roof": "#484d52",
+      "trim": "#f2f2ee",
+      "roofShape": "gable",
+      "door": "#e4e6e8"
+    },
+    "3818": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637047.05,
+        5056717.85
+      ],
+      "wall": "#6e5a4b",
+      "roof": "#44484d",
+      "trim": "#c8c2b4",
+      "shutters": false
+    },
+    "3867": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636996.75,
+        5056566.75
+      ],
+      "wall": "#e2decb",
+      "roof": "#4b4f54",
+      "trim": "#f0efe8",
+      "dormer": false
+    },
+    "3886": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        636969.94,
+        5056630.32
+      ],
+      "wall": "#e6e8ea",
+      "roof": "#44484e",
+      "trim": "#f2f2ee",
+      "door": "#e2e4e6"
     }
   }
 }
