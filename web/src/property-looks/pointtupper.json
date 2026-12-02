@@ -217,6 +217,12 @@
       "roads": [
         "Lower River Road"
       ]
+    },
+    "old-barberton-road": {
+      "label": "Old Barberton Road",
+      "roads": [
+        "Old Barberton Road"
+      ]
     }
   },
   "overrides": {
@@ -3605,6 +3611,290 @@
       "roof": "#44484e",
       "trim": "#f2f2ee",
       "door": "#e2e4e6"
+    },
+    "1649": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625270.79,
+        5055545.58
+      ],
+      "wall": "#f0f0ea",
+      "roof": "#686c72",
+      "trim": "#f6f5f0",
+      "storeys": 2,
+      "dormer": false
+    },
+    "2997": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        624675.25,
+        5055901.33
+      ],
+      "wall": "#7c7872",
+      "roof": "#4c5056",
+      "trim": "#e8e9e4",
+      "shutters": false
+    },
+    "3296": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        634500.0,
+        5056281.78
+      ],
+      "wall": "#969086",
+      "roof": "#4a4e54",
+      "trim": "#f0f0ec",
+      "roofShape": "gable"
+    },
+    "3297": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        634265.56,
+        5056300.68
+      ],
+      "wall": "#e4e6e8",
+      "roof": "#585c60",
+      "trim": "#f0f0ec",
+      "door": "#d8dce0"
+    },
+    "3298": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        633887.59,
+        5056395.47
+      ],
+      "wall": "#e4e6e6",
+      "roof": "#565a5e",
+      "trim": "#f0f0ec",
+      "door": "#e0e2e2"
+    },
+    "3299": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        633859.0,
+        5056380.5
+      ],
+      "wall": "#e4e6e6",
+      "roof": "#54585c",
+      "trim": "#f0f0ec",
+      "door": "#e0e2e2"
+    },
+    "3301": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        633903.5,
+        5056375.5
+      ],
+      "kind": "shed",
+      "wall": "#c4ccc6",
+      "roof": "#4e5358",
+      "trim": "#f0f0ec",
+      "roofShape": "gambrel",
+      "door": "#e6e8e4"
+    },
+    "3308": {
+      "group": "old-barberton-road",
+      "road": "Old Barberton Road",
+      "at": [
+        633181.09,
+        5056068.6
+      ],
+      "wall": "#e6e8ea",
+      "roof": "#44484e",
+      "trim": "#f2f2ee",
+      "chimney": false
+    },
+    "3311": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        634745.0,
+        5056498.5
+      ],
+      "wall": "#7898b0",
+      "roof": "#484d52",
+      "trim": "#f0f0ec",
+      "door": "#e0e4e8"
+    },
+    "3312": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        634922.07,
+        5057342.62
+      ],
+      "wall": "#e4e6e8",
+      "roof": "#54585c",
+      "trim": "#f2f2ee",
+      "door": "#e8eae8"
+    },
+    "3313": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        634946.61,
+        5057341.07
+      ],
+      "wall": "#bec6ce",
+      "roof": "#4a4f55",
+      "trim": "#f2f2ee",
+      "door": "#dfe2e6"
+    },
+    "3314": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        635055.83,
+        5057552.67
+      ],
+      "wall": "#965846",
+      "roof": "#3f444a",
+      "trim": "#f2f2ee",
+      "dormers": 3,
+      "chimney": false
+    },
+    "3315": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        635038.17,
+        5057551.45
+      ],
+      "kind": "shed",
+      "wall": "#8c5c48",
+      "roof": "#464a50",
+      "trim": "#f0f0ec",
+      "roofShape": "gable",
+      "door": "#e8e8e4"
+    },
+    "3316": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        635097.93,
+        5057600.46
+      ],
+      "wall": "#4d3a34",
+      "roof": "#4a4e54",
+      "trim": "#ecece8",
+      "dormer": false
+    },
+    "3318": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        635190.01,
+        5057721.09
+      ],
+      "wall": "#4e4c64",
+      "roof": "#4b4f56",
+      "trim": "#f2f2ee",
+      "dormer": false,
+      "entrance": "none"
+    },
+    "3320": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        635672.75,
+        5058200.75
+      ],
+      "wall": "#e4e6e8",
+      "roof": "#4b4f54",
+      "trim": "#f2f2ee",
+      "door": "#dce0e4"
+    },
+    "3631": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        634347.5,
+        5056266.0
+      ],
+      "wall": "#d4d8dc",
+      "roof": "#565a5e",
+      "trim": "#ecece8",
+      "door": "#d8dce0"
+    },
+    "3683": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        632645.5,
+        5055716.5
+      ],
+      "wall": "#d4d8da",
+      "roof": "#4e5358",
+      "trim": "#f0f0ec",
+      "roofShape": "gable"
+    },
+    "3692": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        632953.07,
+        5055871.8
+      ],
+      "wall": "#cfc3b2",
+      "roof": "#9a363a",
+      "roofMaterial": "metal",
+      "trim": "#f0f0ec",
+      "door": "#e8eae8"
+    },
+    "3695": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        632935.52,
+        5055899.05
+      ],
+      "wall": "#5b626c",
+      "roof": "#9e3438",
+      "roofMaterial": "metal",
+      "trim": "#f0f0ec",
+      "door": "#d8dce0"
+    },
+    "3853": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        634335.91,
+        5056275.45
+      ],
+      "wall": "#e6e8ea",
+      "roof": "#464a4f",
+      "trim": "#f0f0ec",
+      "door": "#dce0e2"
+    },
+    "3888": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        632575.84,
+        5055667.38
+      ],
+      "wall": "#e6e8ea",
+      "roof": "#4a4e54",
+      "trim": "#f2f2ee",
+      "chimney": true
+    },
+    "3902": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        632529.72,
+        5055637.38
+      ],
+      "wall": "#8c3c3c",
+      "roof": "#4c5056",
+      "trim": "#ecece8"
     }
   }
 }
