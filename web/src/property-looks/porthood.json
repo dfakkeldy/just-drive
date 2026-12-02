@@ -2116,6 +2116,18 @@
       "chimney": false,
       "satelliteDish": false
     },
+    "793": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614082.1,
+        5092885.0
+      ],
+      "wall": "#9b988e",
+      "roof": "#474c4f",
+      "trim": "#f0f0ec",
+      "door": "#eaeae5"
+    },
     "801": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -2765,6 +2777,18 @@
       "roof": "#3e4246",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle"
+    },
+    "1311": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614208.0,
+        5093341.0
+      ],
+      "wall": "#424a56",
+      "roof": "#3a3e44",
+      "trim": "#f0f0ec",
+      "door": "#ebebe6"
     },
     "1315": {
       "group": "little-mabou-road",
@@ -4417,6 +4441,18 @@
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
     },
+    "1780": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614222.5,
+        5093289.9
+      ],
+      "wall": "#9e8260",
+      "roof": "#6b6862",
+      "trim": "#8a7254",
+      "door": "#7f6a52"
+    },
     "1782": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -4512,6 +4548,18 @@
       "roof": "#3b3f44",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle"
+    },
+    "1804": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614243.2,
+        5093347.4
+      ],
+      "wall": "#424a56",
+      "roof": "#3a3e44",
+      "trim": "#f0f0ec",
+      "door": "#363d47"
     },
     "1805": {
       "group": "little-mabou-road",
