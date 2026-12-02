@@ -2101,7 +2101,11 @@
       "roof": "#8f9498",
       "trim": "#f0f0ec",
       "door": "#eaeae5",
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "757": {
       "group": "main-street",
