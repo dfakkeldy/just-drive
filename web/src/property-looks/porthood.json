@@ -140,6 +140,18 @@
       "roofMaterial": "metal",
       "door": "#7d372e"
     },
+    "15": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        619652.6,
+        5097499.8
+      ],
+      "wall": "#2d6d47",
+      "roof": "#9da2a6",
+      "trim": "#e6e8e4",
+      "door": "#2e3336"
+    },
     "19": {
       "group": "other-porthood-roads",
       "road": "Mabou Road",
@@ -1158,6 +1170,18 @@
       "wall": "#d6d2be",
       "roof": "#44484d",
       "trim": "#ecece6"
+    },
+    "179": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614009.7,
+        5094473.5
+      ],
+      "wall": "#eaeae6",
+      "roof": "#3a3d40",
+      "trim": "#f2f2ee",
+      "door": "#e8e8e2"
     },
     "180": {
       "group": "highway-19",
@@ -3322,6 +3346,18 @@
       "roofMaterial": "shingle",
       "door": "#a29d88"
     },
+    "1511": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614069.8,
+        5095092.2
+      ],
+      "wall": "#594a3f",
+      "roof": "#6e5540",
+      "trim": "#ebe9e2",
+      "roofMaterial": "shingle"
+    },
     "1512": {
       "group": "highway-19",
       "road": "Highway 19",
@@ -3882,6 +3918,19 @@
       "roof": "#3e4246",
       "trim": "#f0efea",
       "roofMaterial": "shingle"
+    },
+    "1619": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        619622.4,
+        5097559.1
+      ],
+      "wall": "#99a192",
+      "roof": "#7c8285",
+      "trim": "#eef0eb",
+      "roofMaterial": "shingle",
+      "chimney": false
     },
     "1621": {
       "group": "highway-19",
