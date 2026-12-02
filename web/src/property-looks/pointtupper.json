@@ -4115,11 +4115,10 @@
         621726.52,
         5060138.82
       ],
-      "kind": "house",
       "wall": "#7ea8a2",
       "roof": "#5c6268",
       "trim": "#f0f0ea",
-      "dormer": true
+      "door": "#e6e8e4"
     },
     "3738": {
       "group": "highway-19",
@@ -4192,11 +4191,7 @@
       "roof": "#72767c",
       "trim": "#f0f0ea",
       "door": "#ecece6",
-      "rollUpDoor": true,
-      "front": {
-        "end": false,
-        "side": 1
-      }
+      "rollUpDoor": true
     },
     "3916": {
       "group": "highway-19",
