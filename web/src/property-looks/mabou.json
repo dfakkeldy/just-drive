@@ -8241,7 +8241,8 @@
       "wall": "#9da09d",
       "roof": "#2f3338",
       "trim": "#34383d",
-      "door": "#2e3236"
+      "door": "#2e3236",
+      "roofMaterial": "shingle"
     },
     "24": {
       "group": "highway-19",
@@ -8253,7 +8254,8 @@
       "wall": "#2d6d47",
       "roof": "#9da2a6",
       "trim": "#e6e8e4",
-      "door": "#2e3336"
+      "door": "#2e3336",
+      "roofMaterial": "shingle"
     },
     "381": {
       "group": "mabou-village",
@@ -8265,7 +8267,11 @@
       "wall": "#96856b",
       "roof": "#324938",
       "trim": "#6b5e4c",
-      "door": "#83725a"
+      "door": "#83725a",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "425": {
       "group": "west-and-southwest-mabou",
@@ -8276,7 +8282,8 @@
       ],
       "wall": "#d9dad0",
       "roof": "#444241",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "entrance": "none"
     },
     "1382": {
       "group": "highway-19",
