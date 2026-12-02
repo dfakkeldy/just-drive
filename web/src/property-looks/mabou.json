@@ -8283,7 +8283,8 @@
       "wall": "#d9dad0",
       "roof": "#444241",
       "trim": "#f0f0ea",
-      "entrance": "none"
+      "entrance": "none",
+      "door": "#e8e8e2"
     },
     "1382": {
       "group": "highway-19",
