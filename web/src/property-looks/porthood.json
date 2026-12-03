@@ -2944,7 +2944,7 @@
       "wall": "#c2c7c1",
       "roof": "#4e5255",
       "trim": "#ecebe6",
-      "entrance": "none",
+      "entrance": "small steps",
       "satelliteDish": false
     },
     "1286": {
