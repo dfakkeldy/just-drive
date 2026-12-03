@@ -2864,6 +2864,18 @@
       "trim": "#f0f0ec",
       "door": "#f0f0ec"
     },
+    "1192": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        617052.0,
+        5096890.4
+      ],
+      "wall": "#d6d9da",
+      "roof": "#4e5356",
+      "trim": "#ecebe6",
+      "door": "#787a76"
+    },
     "1208": {
       "group": "main-street",
       "road": "Main Street",
@@ -2921,6 +2933,19 @@
       "roof": "#8c9194",
       "trim": "#9c988d",
       "roofShape": "gable"
+    },
+    "1265": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619376.3,
+        5096138.2
+      ],
+      "wall": "#c2c7c1",
+      "roof": "#4e5255",
+      "trim": "#ecebe6",
+      "entrance": "none",
+      "satelliteDish": false
     },
     "1286": {
       "group": "little-mabou-road",
@@ -3117,6 +3142,18 @@
       "trim": "#f2f2ee",
       "roofMaterial": "shingle"
     },
+    "1369": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        618593.3,
+        5103154.8
+      ],
+      "wall": "#b8b6af",
+      "roof": "#8f4941",
+      "trim": "#e5e5de",
+      "door": "#a29d88"
+    },
     "1377": {
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
@@ -3140,6 +3177,19 @@
       "roof": "#424549",
       "trim": "#f0f0ea",
       "door": "#877860"
+    },
+    "1406": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        618030.6,
+        5101483.3
+      ],
+      "wall": "#686259",
+      "roof": "#434648",
+      "trim": "#ecebe6",
+      "roofMaterial": "shingle",
+      "chimney": false
     },
     "1414": {
       "group": "little-mabou-road",
@@ -4297,6 +4347,22 @@
       "roof": "#3e4246",
       "trim": "#eeede8",
       "roofMaterial": "shingle"
+    },
+    "1688": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619627.1,
+        5095727.7
+      ],
+      "wall": "#b7bdb2",
+      "roof": "#9da2a4",
+      "trim": "#ecebe6",
+      "chimney": false,
+      "satelliteDish": false,
+      "storeys": 2,
+      "eave": 4.8,
+      "ridge": 7.6
     },
     "1690": {
       "group": "highway-19",
