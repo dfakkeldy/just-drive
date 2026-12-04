@@ -7,11 +7,14 @@ areas/judique/building-styles.json and the buildingStyles key in areas/judique/m
 all other files and manifest keys stay untouched. Never writes inside data/baked during make.
 """
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import sys
 import tempfile
@@ -21,8 +24,15 @@ ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 AREA_ID = 'judique'
 PACK = 'areas/judique'
+STYLES_REL = f'{PACK}/building-styles.json'
 OBSERVED_REL = 'pipeline/observed_styles_judique.json'
+EXPECTED_INPUT_KEYS = frozenset({
+    f'{PACK}/buildings.json',
+    f'{PACK}/roads.json',
+    OBSERVED_REL,
+})
 STEP30_PATH = ROOT / 'pipeline/30_bake_building_styles.py'
+_HEX64 = re.compile(r'^[0-9a-f]{64}$')
 _DARWIN_SYSTEM_SYMLINKS = {Path('/tmp'), Path('/var'), Path('/etc')}
 
 
@@ -36,6 +46,59 @@ def compact_json(value) -> bytes:
 
 def pretty_json(value) -> bytes:
     return (json.dumps(value, indent=2, allow_nan=False) + '\n').encode('utf-8')
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_hex64(value) -> bool:
+    return isinstance(value, str) and bool(_HEX64.fullmatch(value))
+
+
+def validate_receipt(receipt: dict):
+    """Validate receipt schema, exact Judique paths, hashes, and style count invariants."""
+    if not isinstance(receipt, dict):
+        raise ValueError('Receipt must be a JSON object')
+    if receipt.get('version') != 1 or receipt.get('area') != AREA_ID or receipt.get('pack') != PACK:
+        raise ValueError(f'Receipt must target {AREA_ID} ({PACK}) v1, got {receipt.get("area")!r} / {receipt.get("pack")!r}')
+    inputs = receipt.get('inputs')
+    if not isinstance(inputs, dict) or set(inputs.keys()) != EXPECTED_INPUT_KEYS:
+        raise ValueError(f'Receipt inputs must be exactly {sorted(EXPECTED_INPUT_KEYS)}, got {sorted(inputs) if isinstance(inputs, dict) else inputs!r}')
+    for key, digest in inputs.items():
+        if not _is_hex64(digest):
+            raise ValueError(f'Invalid input sha256 for {key}: {digest!r}')
+
+    for field in ('beforeManifestBuildingStyles', 'afterManifestBuildingStyles'):
+        mkey = receipt.get(field)
+        if not isinstance(mkey, dict) or set(mkey.keys()) != {'file', 'count'}:
+            raise ValueError(f'Invalid {field}: {mkey!r}')
+        if mkey['file'] != 'building-styles.json' or not _is_int(mkey['count']) or mkey['count'] < 0:
+            raise ValueError(f'Invalid {field} values: {mkey!r}')
+    if receipt['beforeManifestBuildingStyles']['count'] == receipt['afterManifestBuildingStyles']['count']:
+        raise ValueError('Receipt before and after manifest buildingStyles counts must differ')
+
+    files = receipt.get('files')
+    if not isinstance(files, list) or len(files) != 1 or not isinstance(files[0], dict):
+        raise ValueError('Receipt files must contain exactly one entry')
+    entry = files[0]
+    if entry.get('file') != STYLES_REL:
+        raise ValueError(f'Receipt file must be {STYLES_REL!r}, got {entry.get("file")!r}')
+    if not _is_hex64(entry.get('before')) or not _is_hex64(entry.get('sha256')):
+        raise ValueError(f'Invalid file hash in receipt: {entry!r}')
+    if entry['before'] == entry['sha256']:
+        raise ValueError('Receipt before and after file hashes must differ')
+    if not _is_int(entry.get('beforeBytes')) or entry['beforeBytes'] <= 0:
+        raise ValueError(f'Invalid beforeBytes in receipt: {entry.get("beforeBytes")!r}')
+    if not _is_int(entry.get('bytes')) or entry['bytes'] <= 0:
+        raise ValueError(f'Invalid bytes in receipt: {entry.get("bytes")!r}')
+    if not _is_int(entry.get('styleCount')) or entry['styleCount'] != receipt['afterManifestBuildingStyles']['count']:
+        raise ValueError(
+            f'Receipt styleCount {entry.get("styleCount")!r} disagrees with afterManifestBuildingStyles.count '
+            f'{receipt["afterManifestBuildingStyles"]["count"]!r}'
+        )
+    if not _is_int(entry.get('houseCount')) or not (0 <= entry['houseCount'] <= entry['styleCount']):
+        raise ValueError(f'Invalid houseCount in receipt: {entry.get("houseCount")!r}')
 
 
 def _is_system_symlink(path: Path) -> bool:
@@ -112,6 +175,21 @@ def assert_safe_stage_output(output: Path, source: Path):
                 raise ValueError(f'Stage output must stay outside data/{forbidden_name}: {output}')
 
 
+@contextlib.contextmanager
+def _pack_lock(pack_dir: Path):
+    """Acquire an exclusive advisory lock on pack_dir without creating stray files in data/baked."""
+    _assert_no_symlink_path(pack_dir)
+    fd = os.open(str(pack_dir), os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def _atomic_write(target: Path, data: bytes):
     _assert_no_symlink_path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -127,6 +205,21 @@ def _atomic_write(target: Path, data: bytes):
         if tmp.exists():
             tmp.unlink()
         raise
+
+
+def _update_manifest_key(manifest_target: Path, expected_before_key: dict, new_key: dict):
+    """Re-read manifest.json immediately before write, verify owned key, and preserve all unrelated keys."""
+    _assert_no_symlink_path(manifest_target)
+    fresh = json.loads(manifest_target.read_text())
+    current_key = fresh.get('buildingStyles')
+    if current_key != expected_before_key:
+        raise ValueError(
+            f'Manifest buildingStyles changed concurrently before update: '
+            f'expected {expected_before_key!r}, found {current_key!r}'
+        )
+    updated = dict(fresh)
+    updated['buildingStyles'] = new_key
+    _atomic_write(manifest_target, compact_json(updated))
 
 
 def _load_step30():
@@ -166,7 +259,7 @@ def make(source: Path, output: Path, *, verify: bool = True,
     """Bake Judique building styles from source baked land into a NEW staging folder."""
     assert_safe_stage_output(output, source)
     src_r = source.resolve()
-    for rel in (f'{PACK}/manifest.json', f'{PACK}/buildings.json', f'{PACK}/roads.json', f'{PACK}/building-styles.json'):
+    for rel in (f'{PACK}/manifest.json', f'{PACK}/buildings.json', f'{PACK}/roads.json', STYLES_REL):
         _assert_no_inner_symlinks(src_r, rel)
     area_dir = src_r / PACK
     manifest_path = area_dir / 'manifest.json'
@@ -213,7 +306,7 @@ def make(source: Path, output: Path, *, verify: bool = True,
         'afterManifestBuildingStyles': after_key,
         'files': [
             {
-                'file': f'{PACK}/building-styles.json',
+                'file': STYLES_REL,
                 'before': sha(before_bytes),
                 'beforeBytes': len(before_bytes),
                 'sha256': sha(after_bytes),
@@ -223,15 +316,17 @@ def make(source: Path, output: Path, *, verify: bool = True,
             },
         ],
     }
+    validate_receipt(report)
     if verify:
         committed = json.loads(receipt_path.read_text())
+        validate_receipt(committed)
         if report != committed:
             raise ValueError('STALE RECEIPT: generated delta differs from committed hashes.json; do not install')
 
     patch_bytes = compact_json({'buildingStyles': after_key})
     report_bytes = pretty_json(report)
     sums_bytes = _format_sha256sums([
-        (f'{PACK}/building-styles.json', after_bytes),
+        (STYLES_REL, after_bytes),
         (f'{PACK}/manifest-patch.json', patch_bytes),
         ('hashes.json', report_bytes),
     ])
@@ -250,7 +345,7 @@ def make(source: Path, output: Path, *, verify: bool = True,
 
 def _check_inputs(baked_resolved: Path, receipt: dict, *, observed_path: Path | None = None) -> list[str]:
     problems = []
-    inputs = receipt.get('inputs', {})
+    inputs = receipt['inputs']
     for rel, expected in sorted(inputs.items()):
         if rel == OBSERVED_REL:
             path = observed_path if observed_path is not None else (ROOT / OBSERVED_REL)
@@ -268,16 +363,17 @@ def _check_inputs(baked_resolved: Path, receipt: dict, *, observed_path: Path | 
 
 def land_state(baked: Path, receipt: dict, *, observed_path: Path | None = None) -> tuple[str, list[str]]:
     """Return ('before' | 'after' | 'mixed', details) for areas/judique in baked."""
+    validate_receipt(receipt)
     baked_r = baked.resolve()
     entry = receipt['files'][0]
     rel = entry['file']
-    manifest_rel = f'{receipt["pack"]}/manifest.json'
+    manifest_rel = f'{PACK}/manifest.json'
     _assert_no_inner_symlinks(baked_r, rel)
     _assert_no_inner_symlinks(baked_r, manifest_rel)
     styles_path = baked_r / rel
     manifest_path = baked_r / manifest_rel
     if not styles_path.is_file() or not manifest_path.is_file():
-        return 'mixed', [f'{receipt["pack"]}: missing building-styles.json or manifest.json']
+        return 'mixed', [f'{PACK}: missing building-styles.json or manifest.json']
 
     stale = _check_inputs(baked_r, receipt, observed_path=observed_path)
     if stale:
@@ -294,7 +390,8 @@ def land_state(baked: Path, receipt: dict, *, observed_path: Path | None = None)
 
 
 def verify_delta(delta: Path, receipt: dict) -> bytes:
-    """Verify staged hashes.json, building-styles.json, manifest-patch.json, and SHA256SUMS."""
+    """Verify staged hashes.json, building-styles.json payload/count, manifest-patch.json, and SHA256SUMS."""
+    validate_receipt(receipt)
     _assert_no_symlink_path(delta)
     staged_path = delta / 'hashes.json'
     _assert_no_symlink_path(staged_path)
@@ -314,14 +411,24 @@ def verify_delta(delta: Path, receipt: dict) -> bytes:
     if sha(styles_bytes) != entry['sha256'] or len(styles_bytes) != entry['bytes']:
         raise ValueError(f'Tampered delta file {rel}: sha256 {sha(styles_bytes)} bytes {len(styles_bytes)}')
 
-    patch_path = delta / receipt['pack'] / 'manifest-patch.json'
+    styles_obj = json.loads(styles_bytes)
+    if not isinstance(styles_obj, dict) or not isinstance(styles_obj.get('styles'), dict):
+        raise ValueError(f'Malformed building-styles.json payload in delta: {rel}')
+    actual_count = len(styles_obj['styles'])
+    if actual_count != entry['styleCount'] or actual_count != receipt['afterManifestBuildingStyles']['count']:
+        raise ValueError(
+            f'Payload style count ({actual_count}) disagrees with receipt ({entry["styleCount"]}) '
+            f'or manifest key ({receipt["afterManifestBuildingStyles"]["count"]})'
+        )
+
+    patch_path = delta / PACK / 'manifest-patch.json'
     _assert_no_symlink_path(patch_path)
     if not patch_path.is_file():
         raise ValueError(f'Missing manifest-patch.json: {patch_path}')
     patch_bytes = patch_path.read_bytes()
     patch_obj = json.loads(patch_bytes)
     if patch_obj != {'buildingStyles': receipt['afterManifestBuildingStyles']}:
-        raise ValueError(f'manifest-patch.json mismatch in {receipt["pack"]}')
+        raise ValueError(f'manifest-patch.json mismatch in {PACK}')
 
     sums_path = delta / 'SHA256SUMS'
     _assert_no_symlink_path(sums_path)
@@ -329,7 +436,7 @@ def verify_delta(delta: Path, receipt: dict) -> bytes:
         raise ValueError(f'Missing SHA256SUMS in delta folder: {delta}')
     expected_sums = _format_sha256sums([
         (rel, styles_bytes),
-        (f'{receipt["pack"]}/manifest-patch.json', patch_bytes),
+        (f'{PACK}/manifest-patch.json', patch_bytes),
         ('hashes.json', staged_bytes),
     ])
     if sums_path.read_bytes() != expected_sums:
@@ -345,65 +452,68 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
     receipt = json.loads(receipt_path.read_text())
     after_bytes = verify_delta(delta, receipt)
     entry = receipt['files'][0]
-    pack = receipt['pack']
     rel = entry['file']
+    pack_dir = baked / PACK
     styles_target = baked / rel
-    manifest_target = baked / pack / 'manifest.json'
+    manifest_target = pack_dir / 'manifest.json'
     backup_root = delta / 'before'
     backup = backup_root / rel
-    for p in (styles_target, manifest_target, backup):
+    for p in (pack_dir, styles_target, manifest_target, backup):
         _assert_no_symlink_path(p)
-    if not styles_target.is_file() or not manifest_target.is_file():
-        raise ValueError(f'Missing live file in {pack}')
+    if not pack_dir.is_dir() or not styles_target.is_file() or not manifest_target.is_file():
+        raise ValueError(f'Missing live file in {PACK}')
 
-    stale = _check_inputs(baked.resolve(), receipt, observed_path=observed_path)
-    if stale:
-        raise ValueError(f'STALE LAND: {", ".join(stale)}')
+    with _pack_lock(pack_dir):
+        stale = _check_inputs(baked.resolve(), receipt, observed_path=observed_path)
+        if stale:
+            raise ValueError(f'STALE LAND: {", ".join(stale)}')
 
-    live_bytes = styles_target.read_bytes()
-    digest = sha(live_bytes)
-    manifest = json.loads(manifest_target.read_text())
-    m_key = manifest.get('buildingStyles')
+        live_bytes = styles_target.read_bytes()
+        digest = sha(live_bytes)
+        manifest = json.loads(manifest_target.read_text())
+        m_key = manifest.get('buildingStyles')
 
-    if digest == entry['before'] and m_key == receipt['beforeManifestBuildingStyles']:
-        state = 'before'
-    elif digest == entry['sha256'] and m_key == receipt['afterManifestBuildingStyles']:
-        state = 'after'
-    elif digest == entry['sha256'] and m_key == receipt['beforeManifestBuildingStyles']:
-        state = 'half-install'
-    elif digest == entry['before'] and m_key == receipt['afterManifestBuildingStyles']:
-        state = 'half-rollback'
-    else:
-        raise ValueError(f'Unknown live bytes in {pack}: building-styles={digest} manifest.buildingStyles={m_key}')
+        if digest == entry['before'] and m_key == receipt['beforeManifestBuildingStyles']:
+            state = 'before'
+        elif digest == entry['sha256'] and m_key == receipt['afterManifestBuildingStyles']:
+            state = 'after'
+        elif digest == entry['sha256'] and m_key == receipt['beforeManifestBuildingStyles']:
+            state = 'half-install'
+        elif digest == entry['before'] and m_key == receipt['afterManifestBuildingStyles']:
+            state = 'half-rollback'
+        else:
+            raise ValueError(f'Unknown live bytes in {PACK}: building-styles={digest} manifest.buildingStyles={m_key}')
 
-    backup_present = False
-    if backup.exists():
-        if not backup.is_file() or sha(backup.read_bytes()) != entry['before']:
-            raise ValueError(f'Existing backup has wrong hash: {backup}')
-        backup_present = True
+        backup_present = False
+        if backup.exists():
+            if not backup.is_file() or sha(backup.read_bytes()) != entry['before']:
+                raise ValueError(f'Existing backup has wrong hash: {backup}')
+            backup_present = True
 
-    if state in ('after', 'half-install') and not backup_present:
-        raise ValueError(f'Missing backup for already-installed {pack}: {backup}')
+        if state in ('after', 'half-install') and not backup_present:
+            raise ValueError(f'Missing backup for already-installed {PACK}: {backup}')
 
-    if state == 'after':
-        print(f'already installed ({entry["styleCount"]} styles match after receipt) in {baked}')
-        return 'already-installed'
+        if state == 'after':
+            print(f'already installed ({entry["styleCount"]} styles match after receipt) in {baked}')
+            return 'already-installed'
 
-    if state in ('before', 'half-rollback') and not backup_present:
-        _atomic_write(backup, live_bytes)
+        if state in ('before', 'half-rollback') and not backup_present:
+            _atomic_write(backup, live_bytes)
 
-    if state in ('before', 'half-rollback'):
-        _atomic_write(styles_target, after_bytes)
-    if state in ('before', 'half-install'):
-        updated_manifest = dict(manifest)
-        updated_manifest['buildingStyles'] = receipt['afterManifestBuildingStyles']
-        _atomic_write(manifest_target, compact_json(updated_manifest))
+        if state in ('before', 'half-rollback'):
+            _atomic_write(styles_target, after_bytes)
+        if state in ('before', 'half-install'):
+            _update_manifest_key(
+                manifest_target,
+                receipt['beforeManifestBuildingStyles'],
+                receipt['afterManifestBuildingStyles'],
+            )
 
-    final_state, details = land_state(baked, receipt, observed_path=observed_path)
-    if final_state != 'after':
-        raise ValueError(f'Post-install verification failed ({final_state}): {details}')
-    print(f'installed Judique building styles ({entry["styleCount"]} styles) into {baked}; backup in {backup_root}')
-    return 'installed'
+        final_state, details = land_state(baked, receipt, observed_path=observed_path)
+        if final_state != 'after':
+            raise ValueError(f'Post-install verification failed ({final_state}): {details}')
+        print(f'installed Judique building styles ({entry["styleCount"]} styles) into {baked}; backup in {backup_root}')
+        return 'installed'
 
 
 def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
@@ -412,57 +522,61 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
     _assert_no_symlink_path(delta)
     _assert_no_symlink_path(baked)
     receipt = json.loads(receipt_path.read_text())
+    validate_receipt(receipt)
     entry = receipt['files'][0]
-    pack = receipt['pack']
     rel = entry['file']
+    pack_dir = baked / PACK
     styles_target = baked / rel
-    manifest_target = baked / pack / 'manifest.json'
+    manifest_target = pack_dir / 'manifest.json'
     backup = delta / 'before' / rel
-    for p in (styles_target, manifest_target, backup):
+    for p in (pack_dir, styles_target, manifest_target, backup):
         _assert_no_symlink_path(p)
-    if not styles_target.is_file() or not manifest_target.is_file():
-        raise ValueError(f'Missing live file in {pack}')
+    if not pack_dir.is_dir() or not styles_target.is_file() or not manifest_target.is_file():
+        raise ValueError(f'Missing live file in {PACK}')
 
-    stale = _check_inputs(baked.resolve(), receipt, observed_path=observed_path)
-    if stale:
-        raise ValueError(f'STALE LAND: {", ".join(stale)}')
+    with _pack_lock(pack_dir):
+        stale = _check_inputs(baked.resolve(), receipt, observed_path=observed_path)
+        if stale:
+            raise ValueError(f'STALE LAND: {", ".join(stale)}')
 
-    digest = sha(styles_target.read_bytes())
-    manifest = json.loads(manifest_target.read_text())
-    m_key = manifest.get('buildingStyles')
+        digest = sha(styles_target.read_bytes())
+        manifest = json.loads(manifest_target.read_text())
+        m_key = manifest.get('buildingStyles')
 
-    if digest == entry['before'] and m_key == receipt['beforeManifestBuildingStyles']:
-        print(f'already at before state in {baked}')
-        return 'already-before'
-    elif digest == entry['sha256'] and m_key == receipt['afterManifestBuildingStyles']:
-        state = 'after'
-    elif digest == entry['sha256'] and m_key == receipt['beforeManifestBuildingStyles']:
-        state = 'half-install'
-    elif digest == entry['before'] and m_key == receipt['afterManifestBuildingStyles']:
-        state = 'half-rollback'
-    else:
-        raise ValueError(f'Refusing rollback over unknown live bytes in {pack}: {digest}')
+        if digest == entry['before'] and m_key == receipt['beforeManifestBuildingStyles']:
+            print(f'already at before state in {baked}')
+            return 'already-before'
+        elif digest == entry['sha256'] and m_key == receipt['afterManifestBuildingStyles']:
+            state = 'after'
+        elif digest == entry['sha256'] and m_key == receipt['beforeManifestBuildingStyles']:
+            state = 'half-install'
+        elif digest == entry['before'] and m_key == receipt['afterManifestBuildingStyles']:
+            state = 'half-rollback'
+        else:
+            raise ValueError(f'Refusing rollback over unknown live bytes in {PACK}: {digest}')
 
-    backup_bytes = None
-    if state in ('after', 'half-install'):
-        if not backup.is_file():
-            raise ValueError(f'Missing or mismatched backup for {rel}: {backup}')
-        backup_bytes = backup.read_bytes()
-        if sha(backup_bytes) != entry['before']:
-            raise ValueError(f'Missing or mismatched backup for {rel}: {backup}')
+        backup_bytes = None
+        if state in ('after', 'half-install'):
+            if not backup.is_file():
+                raise ValueError(f'Missing or mismatched backup for {rel}: {backup}')
+            backup_bytes = backup.read_bytes()
+            if sha(backup_bytes) != entry['before']:
+                raise ValueError(f'Missing or mismatched backup for {rel}: {backup}')
 
-    if state in ('after', 'half-install'):
-        _atomic_write(styles_target, backup_bytes)
-    if state in ('after', 'half-rollback'):
-        restored_manifest = dict(manifest)
-        restored_manifest['buildingStyles'] = receipt['beforeManifestBuildingStyles']
-        _atomic_write(manifest_target, compact_json(restored_manifest))
+        if state in ('after', 'half-install'):
+            _atomic_write(styles_target, backup_bytes)
+        if state in ('after', 'half-rollback'):
+            _update_manifest_key(
+                manifest_target,
+                receipt['afterManifestBuildingStyles'],
+                receipt['beforeManifestBuildingStyles'],
+            )
 
-    final_state, details = land_state(baked, receipt, observed_path=observed_path)
-    if final_state != 'before':
-        raise ValueError(f'Post-rollback verification failed ({final_state}): {details}')
-    print(f'rolled back Judique building styles in {baked}')
-    return 'rolled-back'
+        final_state, details = land_state(baked, receipt, observed_path=observed_path)
+        if final_state != 'before':
+            raise ValueError(f'Post-rollback verification failed ({final_state}): {details}')
+        print(f'rolled back Judique building styles in {baked}')
+        return 'rolled-back'
 
 
 def main():

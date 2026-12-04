@@ -1026,7 +1026,14 @@ for (const [area, mPath, bPath] of AREAS) {
     const manifest = JSON.parse(readFileSync(fullM, 'utf8'));
     const rawBuildings = JSON.parse(readFileSync(fullB, 'utf8'));
     const list = Array.isArray(rawBuildings) ? rawBuildings : rawBuildings.buildings;
-    const bakedStyles = existsSync(fullS) ? readBuildingStyles(JSON.parse(readFileSync(fullS, 'utf8'))) : undefined;
+    const rawStylesJson = existsSync(fullS) ? JSON.parse(readFileSync(fullS, 'utf8')) : null;
+    const bakedStyles = rawStylesJson ? readBuildingStyles(rawStylesJson) : undefined;
+    const bakedStyleCount = Object.keys(bakedStyles ?? {}).length;
+    if (manifest.buildingStyles) {
+      assert.ok(rawStylesJson, `${area} manifest declares buildingStyles but ${sPath} is missing`);
+      assert.equal(manifest.buildingStyles.count, bakedStyleCount,
+        `${area} manifest.buildingStyles.count (${manifest.buildingStyles.count}) matches ${sPath} (${bakedStyleCount})`);
+    }
     const looked = applyPropertyLooks(area, list, bakedStyles);
     const buildings = looked?.buildings ?? list;
     const styles = { ...bakedStyles, ...looked?.styles };
@@ -1049,7 +1056,7 @@ for (const [area, mPath, bPath] of AREAS) {
       // Before the Judique building-styles delta installs, areas/judique/building-styles.json has 0 styles; once installed (or in Mabou/Port Hood), require full baked style parity.
       const bakedStyle = styles[String(entry.buildingId)];
       const bakedAnchors = buildingAnchors(b, bakedStyle, manifest.village, 1.5, manifest.seaLevel ?? 0);
-      const useBakedStyle = area !== 'judique' || Object.keys(bakedStyles ?? {}).length > 0;
+      const useBakedStyle = area !== 'judique' || bakedStyleCount > 0;
       const ciFix = showcaseFixtureFor(entry, useBakedStyle);
       const ciAnchors = buildingAnchors(ciFix.building, ciFix.style, [entry.at[0], entry.at[1]], 1.5, 0);
       assert.equal(ciAnchors.roofShape, bakedAnchors.roofShape, `${entry.slug} CI fixture roofShape (${ciAnchors.roofShape}) matches baked (${bakedAnchors.roofShape})`);

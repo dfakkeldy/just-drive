@@ -118,7 +118,10 @@ def check_synthetic_lifecycle():
         delta2 = tmp / 'stage2'
         patch.make(baked, delta2, verify=True, receipt_path=receipt_file, observed_path=obs_path)
         bad_rec = tmp / 'bad-receipt.json'
-        bad_rec.write_bytes(patch.pretty_json({**report, 'afterManifestBuildingStyles': {'file': 'building-styles.json', 'count': 99}}))
+        stale_rec = json.loads(patch.pretty_json(report))
+        stale_rec['afterManifestBuildingStyles']['count'] = 99
+        stale_rec['files'][0]['styleCount'] = 99
+        bad_rec.write_bytes(patch.pretty_json(stale_rec))
         refused('STALE RECEIPT', patch.make, baked, tmp / 'stage-bad', verify=True, receipt_path=bad_rec, observed_path=obs_path)
 
         # Tampered delta / manifest-patch / SHA256SUMS / foreign receipt refusals.
@@ -245,7 +248,90 @@ def check_synthetic_lifecycle():
             patch._atomic_write = real_write
         assert patch.install(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'installed'
         assert patch.land_state(baked, report, observed_path=obs_path) == ('after', [])
-        print('PASS synthetic Judique styles delta lifecycle: make, guards, verify, install, rollback, interrupted-write recovery, and all refusals')
+
+        # Mismatched payload vs receipt style count (even when stage hashes.json and committed receipt agree!) must be refused.
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'rolled-back'
+        bad_count_rec = json.loads(patch.pretty_json(report))
+        bad_count_rec['afterManifestBuildingStyles']['count'] = 99
+        bad_count_rec['files'][0]['styleCount'] = 99
+        bad_count_stage = tmp / 'bad-count-stage'
+        shutil.copytree(delta, bad_count_stage)
+        bad_count_rec_bytes = patch.pretty_json(bad_count_rec)
+        bad_count_patch_bytes = patch.compact_json({'buildingStyles': bad_count_rec['afterManifestBuildingStyles']})
+        bad_count_styles_bytes = (bad_count_stage / patch.STYLES_REL).read_bytes()
+        (bad_count_stage / 'hashes.json').write_bytes(bad_count_rec_bytes)
+        (bad_count_stage / 'areas/judique/manifest-patch.json').write_bytes(bad_count_patch_bytes)
+        (bad_count_stage / 'SHA256SUMS').write_bytes(patch._format_sha256sums([
+            (patch.STYLES_REL, bad_count_styles_bytes),
+            ('areas/judique/manifest-patch.json', bad_count_patch_bytes),
+            ('hashes.json', bad_count_rec_bytes),
+        ]))
+        bad_count_file = tmp / 'bad-count-receipt.json'
+        bad_count_file.write_bytes(bad_count_rec_bytes)
+        refused('Payload style count', patch.verify_delta, bad_count_stage, bad_count_rec)
+        refused('Payload style count', patch.install, bad_count_stage, baked, receipt_path=bad_count_file, observed_path=obs_path)
+
+        # Foreign file or input paths in a receipt must be refused by validate_receipt / land_state / rollback.
+        foreign_file_rec = json.loads(patch.pretty_json(report))
+        foreign_file_rec['files'][0]['file'] = 'areas/porthood/building-styles.json'
+        refused('Receipt file must be', patch.validate_receipt, foreign_file_rec)
+        refused('Receipt file must be', patch.land_state, baked, foreign_file_rec, observed_path=obs_path)
+        foreign_in_rec = json.loads(patch.pretty_json(report))
+        foreign_in_rec['inputs']['areas/porthood/roads.json'] = '0' * 64
+        refused('Receipt inputs must be exactly', patch.validate_receipt, foreign_in_rec)
+
+        # Concurrent unrelated manifest update between styles write and manifest write must survive install and rollback.
+        shutil.rmtree(delta / 'before', ignore_errors=True)
+        def inject_unrelated_after_styles(target: Path, payload: bytes):
+            real_write(target, payload)
+            if target.name == 'building-styles.json' and target.parent == area:
+                m_live = json.loads((area / 'manifest.json').read_text())
+                m_live['concurrentKey'] = {'from': 'other-writer'}
+                real_write(area / 'manifest.json', patch.compact_json(m_live))
+
+        patch._atomic_write = inject_unrelated_after_styles
+        try:
+            assert patch.install(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'installed'
+        finally:
+            patch._atomic_write = real_write
+        assert json.loads((area / 'manifest.json').read_text()).get('concurrentKey') == {'from': 'other-writer'}
+
+        def inject_unrelated_on_rollback(target: Path, payload: bytes):
+            real_write(target, payload)
+            if target.name == 'building-styles.json' and target.parent == area:
+                m_live = json.loads((area / 'manifest.json').read_text())
+                m_live['concurrentRollbackKey'] = 123
+                real_write(area / 'manifest.json', patch.compact_json(m_live))
+
+        patch._atomic_write = inject_unrelated_on_rollback
+        try:
+            assert patch.rollback(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'rolled-back'
+        finally:
+            patch._atomic_write = real_write
+        m_post_rb = json.loads((area / 'manifest.json').read_text())
+        assert m_post_rb.get('concurrentKey') == {'from': 'other-writer'} and m_post_rb.get('concurrentRollbackKey') == 123
+
+        # Concurrent mutation of the owned buildingStyles key between styles write and manifest write must be refused.
+        def clobber_owned_key(target: Path, payload: bytes):
+            real_write(target, payload)
+            if target.name == 'building-styles.json' and target.parent == area:
+                m_live = json.loads((area / 'manifest.json').read_text())
+                m_live['buildingStyles'] = {'file': 'building-styles.json', 'count': 777}
+                real_write(area / 'manifest.json', patch.compact_json(m_live))
+
+        patch._atomic_write = clobber_owned_key
+        try:
+            refused('changed concurrently', patch.install, delta, baked, receipt_path=receipt_file, observed_path=obs_path)
+        finally:
+            patch._atomic_write = real_write
+
+        # Incomplete Judique pack (populated folder with manifest.json missing) must fail check_real_land, not skip as NO LAND.
+        incomplete_baked = tmp / 'incomplete-baked'
+        inc_area = incomplete_baked / 'areas/judique'
+        inc_area.mkdir(parents=True)
+        (inc_area / 'buildings.json').write_bytes((area / 'buildings.json').read_bytes())
+        refused('missing building-styles.json or manifest.json', check_real_land, incomplete_baked, report, do_remake=False)
+        print('PASS synthetic Judique styles delta lifecycle: make, guards, verify, install, rollback, concurrent manifest preservation, interrupted-write recovery, and all refusals')
 
 
 def check_receipt_schema() -> dict:
@@ -298,7 +384,8 @@ def check_hand_built_invariants(baked: Path):
 
 
 def check_real_land(baked: Path, receipt: dict, *, do_remake: bool):
-    if not (baked / 'areas/judique/manifest.json').is_file():
+    judique_dir = baked / 'areas/judique'
+    if not baked.exists() or not judique_dir.exists() or not any(judique_dir.iterdir()):
         print('NO LAND: no baked Judique land on this host; land state and remake skipped')
         return
     state, details = patch.land_state(baked, receipt)
