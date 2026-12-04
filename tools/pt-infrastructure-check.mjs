@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { PointInfrastructure, INFRASTRUCTURE_COLORS, infrastructureParts, infrastructureRoadClear, infrastructureGround, infrastructureCapClear } from '../web/src/pt-infrastructure.ts';
 import {PT_FEATURES,PT_BOUNDS} from '../web/src/pt-infrastructure-source.ts';
@@ -77,9 +78,24 @@ function check(parts){
 assert.equal(byId.size,223);
 // Normal construction is 60-260 ms (the higher on a loaded shared host); the slow pre-grid build took 11 s.
 assert.ok(kit.group.userData.buildMs<2000,'scene construction exceeds 2 s on the check host');
-for(const f of PT_FEATURES){
- for(const p of f.points){inside(p[0],p[1]);const y=land.ground(p[0]-land.village[0],land.village[1]-p[1],true);assert.ok(y!==null&&Math.abs(y-p[2])<.06,'baked ground mismatch '+f.id);}
+const corridorReceipt=JSON.parse(readFileSync('tools/pointtupper-corridor-delta/hashes.json','utf8'));
+const promotedL8=new Set(corridorReceipt.files.filter(f=>f.before===null&&/^areas\/pointtupper\/8\/\d+_\d+\.png$/.test(f.file)).map(f=>f.file.slice('areas/pointtupper/8/'.length,-4)));
+function checkBakedGround(features){
+ for(const f of features){
+  for(const p of f.points){
+   inside(p[0],p[1]);
+   if(f.existing)continue;
+   const x=p[0]-land.village[0],z=land.village[1]-p[1],s=land.sample(x,z,true);
+   assert.ok(s!==null,'missing baked ground '+f.id);
+   // Drawn features keep their ground inside keep_roads. Only tiles newly promoted from L7 to L8 by the
+   // Point Tupper corridor bake may fall back to their actual L7 parent sample (within 0.06 m) and L8 < 0.20 m.
+   const s7=s.level===8&&promotedL8.has(s.key)?land.sample(x,z,true,7):null;
+   const ok=Math.abs(s.height-p[2])<.06||(s7!==null&&s7.level===7&&Math.abs(s7.height-p[2])<.06&&Math.abs(s.height-p[2])<.2);
+   assert.ok(ok,'baked ground mismatch '+f.id);
+  }
+ }
 }
+checkBakedGround(PT_FEATURES);
 check(kit.parts);
 assert.deepEqual(kit.group.children.map(m=>m.name),['boxes','pipe','dam caps'],'three batches, one draw each');
 assert.deepEqual(Object.fromEntries([...new Set(PT_FEATURES.map(f=>f.kind))].map(k=>[k,PT_FEATURES.filter(f=>f.kind===k&&expectedIds.has(f.id)).length])),{conveyor:44,fence:19,gate:2,dam:10,culvert:51,pier:6,pipeline:2},'pinned placed kinds');
@@ -145,6 +161,13 @@ if(process.argv.includes('--mutations')){
  const tri=THREE.ShapeUtils.triangulateShape(contour,[]).find(t=>!infrastructureCapClear(land.roads,land.village,t.map(i=>points[i])));
  cap.geometry.setAttribute('position',new THREE.Float32BufferAttribute(tri.flatMap(i=>{const p=points[i];return [p[0]-land.village[0],(p[2]>-.2?-.2+(p[2]+.2)*3:p[2])+.25,land.village[1]-p[1]];}),3));assert.throws(()=>checkMatrices(capped,3,-.2),undefined,'road cap survived');console.log('killed road cap');
  assert.throws(()=>checkSourceSpans(kit.parts.filter((p,i)=>p.role!=='gallery'||i%2===0)),undefined,'alternate spans survived');console.log('killed alternate spans');
+ const existingL8Gap=(p)=>{const x=p[0]-land.village[0],z=land.village[1]-p[1],s=land.sample(x,z,true),s7=land.sample(x,z,true,7);if(!s||s.level!==8||promotedL8.has(s.key)||!s7||s7.level!==7)return null;const gap=Math.abs(s.height-s7.height);return gap>=0.065&&gap<=0.195?s7.height:null;};
+ const existingL8=PT_FEATURES.find(f=>!f.existing&&f.points.some(p=>existingL8Gap(p)!==null));
+ assert.ok(existingL8,'need a drawn feature on an existing L8 tile whose L7 parent differs by 0.065..0.195 m');
+ const shiftedL8=structuredClone(existingL8);
+ const shiftedIdx=shiftedL8.points.findIndex(p=>existingL8Gap(p)!==null);
+ shiftedL8.points[shiftedIdx][2]=existingL8Gap(shiftedL8.points[shiftedIdx]);
+ assert.throws(()=>checkBakedGround([shiftedL8]),undefined,'existing L8 fallback drift survived');console.log('killed existing L8 ground drift');
 
  const mutations={
   invented:p=>{p[0].id='invented';},

@@ -1,4 +1,6 @@
 // Read site reservations in EPSG:2961 without loading land or reference media.
+import { readFileSync } from 'node:fs';
+import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { AirportSite } from '../web/src/airport-site.ts';
 import { Canal } from '../web/src/canal.ts';
 import { CANAL_ROUTE } from '../web/src/canal-route.ts';
@@ -8,6 +10,8 @@ import { MaryvilleStoreSite } from '../web/src/maryville-store-site.ts';
 import { NovemberBuildings } from '../web/src/november-buildings.ts';
 import { groupPoints } from '../web/src/port-hawkesbury.ts';
 import { PH_GROUPS, PortHawkesburySite } from '../web/src/port-hawkesbury-site.ts';
+import { COAL_MOUNDS } from '../web/src/pt-industry-data.ts';
+import { planPointTupperIndustry } from '../web/src/pt-industry.ts';
 import { infrastructureParts } from '../web/src/pt-infrastructure.ts';
 import { PT_FEATURES } from '../web/src/pt-infrastructure-source.ts';
 import { Roads } from '../web/src/roads.ts';
@@ -34,6 +38,11 @@ for (const [i, box] of new PortHawkesburySite(origin).clear.entries()) {
   add('pointtupper', 'Port Hawkesbury clearing ' + (i + 1), fromWorld(box));
 }
 add('pointtupper', 'airport', fromWorld(new AirportSite(origin).box));
+const princeSource = readFileSync(new URL('../web/src/prince-site.ts', import.meta.url), 'utf8');
+const princeRef = princeSource.match(/STREET_REF\s*:\s*P\s*=\s*\[\s*([\d.]+)\s*,\s*([\d.]+)\s*\]/);
+const princeReach = princeSource.match(/STREET_REACH\s*=\s*([\d.]+)/);
+if (!princeRef || !princeReach) throw new Error('prince-site.ts: STREET_REF/STREET_REACH not found');
+add('pointtupper', 'Prince Street house site', bounds([[+princeRef[1], +princeRef[2]]], +princeReach[1]));
 add('porthood', 'Maryville tractor dealership', fromWorld(new MaryvilleStoreSite(origin).box));
 add('porthood', 'Dunmore shop', union(new NovemberBuildings('porthood', [], origin, 1, 0, true).clear.map(fromWorld)));
 
@@ -68,6 +77,44 @@ for (const part of infrastructureParts(PT_FEATURES)) {
 for (const feature of PT_FEATURES.filter(f => !f.existing)) {
   add('pointtupper', 'infrastructure ' + feature.kind + ' ' + feature.id,
     union([bounds(feature.outline), ...partBoxes.get(feature.id)]));
+}
+
+// Point Tupper industrial sites (full rendered footprints from planPointTupperIndustry plus all coal mound cells).
+function moundBounds(m) {
+  let e0 = Infinity, n0 = Infinity, e1 = -Infinity, n1 = -Infinity;
+  for (const sp of m.spans) {
+    const r = sp[0], c0 = sp[1], c1 = c0 + sp.length - 3;
+    e0 = Math.min(e0, m.e0 + c0 * m.step);
+    e1 = Math.max(e1, m.e0 + c1 * m.step);
+    n0 = Math.min(n0, m.n0 + r * m.step);
+    n1 = Math.max(n1, m.n0 + r * m.step);
+  }
+  return [e0, n0, e1, n1];
+}
+const industryBoxes = new Map();
+for (const piece of planPointTupperIndustry(origin, 1, -0.2, false, false).pieces) {
+  let e0 = Infinity, n0 = Infinity, e1 = -Infinity, n1 = -Infinity;
+  for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+    const v = new THREE.Vector3(x, y, z).applyMatrix4(piece.matrix);
+    e0 = Math.min(e0, v.x); n0 = Math.min(n0, -v.z);
+    e1 = Math.max(e1, v.x); n1 = Math.max(n1, -v.z);
+  }
+  const box = [e0, n0, e1, n1];
+  let group = piece.site;
+  if (piece.site === 'coal') {
+    group = box[3] > 5049330 ? (box[0] < 629010 ? 'coal-boiler-feed' : 'coal-north-conv') : 'coal-yard';
+  } else if (piece.site === 'oil-pier') {
+    group = box[2] > 629340 ? 'oil-onshore' : 'oil-offshore';
+  }
+  const list = industryBoxes.get(group) ?? [];
+  list.push(box);
+  industryBoxes.set(group, list);
+}
+for (const [group, boxes] of industryBoxes) {
+  add('pointtupper', 'industry ' + group, union(boxes));
+}
+for (const m of COAL_MOUNDS) {
+  add('pointtupper', 'industry coal mound ' + m.id, moundBounds(m));
 }
 
 // Both packs use the same surveyed movable span. The endpoints are from step

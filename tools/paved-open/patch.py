@@ -39,6 +39,7 @@ RECEIPT = ROOT/'tools/paved-open/hashes.json'
 REFRESH = ROOT/'tools/paved-open/hashes-refresh.json'
 TROY_WESTBAY = ROOT/'tools/troy-westbay-delta/hashes.json'
 CLEVELAND = ROOT/'tools/cleveland-delta/hashes.json'
+POINTTUPPER_CORRIDOR = ROOT/'tools/pointtupper-corridor-delta/hashes.json'
 BLACKSTONE = ROOT/'tools/blackstone-junction/hashes.json'
 # Verified Point Tupper road 107 width delta: re-baking all 117 Point Tupper paved tiles on its roads.json
 # produces byte-for-byte identical .r8 tiles (only provenanceSha256 in index.json depends on the roads.json hash).
@@ -124,6 +125,18 @@ def cleveland_installed(baked):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.installed_receipt(Path(baked), CLEVELAND)
+
+
+def pointtupper_corridor_installed(baked):
+    """Return the verified Point Tupper corridor receipt when areas/pointtupper is all-after, None when all-before or absent, raise on mixed."""
+    patch_py = POINTTUPPER_CORRIDOR.with_name('patch.py')
+    if not patch_py.is_file() or not POINTTUPPER_CORRIDOR.is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('pointtupper_corridor_patch', patch_py)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.installed_receipt(Path(baked), POINTTUPPER_CORRIDOR)
 
 
 def refresh_installed(baked):

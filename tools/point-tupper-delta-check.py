@@ -232,6 +232,9 @@ def land(baked):
     cleveland = patch.paved_patch.cleveland_installed(baked)
     if cleveland is not None:
         later.append(cleveland)
+    corridor = patch.paved_patch.pointtupper_corridor_installed(baked)
+    if corridor is not None:
+        later.append(corridor)
     mode = patch.state(baked, report, later)
     if EXPECT is not None and mode != EXPECT: raise AssertionError(f'land is {mode}, expected {EXPECT}')
     corr = Path(baked).parent/patch.MIRROR[len('data/'):]
