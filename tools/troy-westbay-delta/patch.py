@@ -25,11 +25,19 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 # Later deltas that replace files/manifest keys of this one; used only by read-only verification.
-LATER_RECEIPTS = (ROOT / 'tools/causeway-streams-dedupe/hashes.json',)
+LATER_RECEIPTS = (
+    ROOT / 'tools/causeway-streams-dedupe/hashes.json',
+    ROOT / 'tools/cansocauseway-corridor-delta/hashes.json',
+)
 
 
-def load_later_receipts() -> list[dict]:
-    return [json.loads(p.read_text()) for p in LATER_RECEIPTS if p.is_file()]
+def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
+    out = []
+    for p in paths:
+        if not p.is_file():
+            raise ValueError(f'Missing configured later receipt: {p}')
+        out.append(json.loads(p.read_text()))
+    return out
 
 AREA_ID = 'cansocauseway'
 PACK = 'areas/cansocauseway'
@@ -149,7 +157,9 @@ _HEIGHT_TILE = re.compile(r'^\d+/-?\d+_-?\d+\.png$')
 _HEIGHT_TILE_CI = re.compile(r'^\d+/-?\d+_-?\d+\.png$', re.IGNORECASE)
 _FOUNDATION_FILES = frozenset({'buildings.json', 'building-foundations.json'})
 _FOUNDATION_MANIFEST_KEYS = frozenset({'buildings', 'height', 'levels', 'origin', 'size'})
-_RESERVED_PACK_FILES = frozenset({'manifest.json', 'manifest-patch.json'})
+_CORRIDOR_MARKER = '.corridor-delta-in-progress.json'
+_RESERVED_PACK_FILES = frozenset({'manifest.json', 'manifest-patch.json', _CORRIDOR_MARKER})
+_ABSENT = object()
 _BUILDING_AUDIT = None
 
 
@@ -625,21 +635,185 @@ def _compose_later(receipt: dict, later_receipt: dict) -> dict | None:
     )
 
 
+def _build_chain_prefixes(chain: list[dict]) -> list[tuple[dict, dict[str, str | None]]]:
+    """Build chronological (manifest_map, file_map) snapshots [S0, S1, ..., Sm] for chaining steps."""
+    s0_m: dict = {}
+    s0_f: dict[str, str | None] = {}
+    r0 = chain[0]
+    for k in r0['manifestKeys']:
+        s0_m[k] = r0['beforeManifest'][k] if k in r0['beforeManifest'] else _ABSENT
+    if 'mid' not in r0['manifestKeys'] and r0.get('beforeMid') is not None:
+        s0_m['mid'] = r0['beforeMid']
+    for entry in r0['files']:
+        s0_f[entry['file']] = entry['before']
+
+    s1_m = dict(s0_m)
+    s1_f = dict(s0_f)
+    for k in r0['manifestKeys']:
+        s1_m[k] = r0['afterManifest'][k] if k in r0['afterManifest'] else _ABSENT
+    if 'mid' not in r0['manifestKeys'] and r0.get('afterMid') is not None:
+        s1_m['mid'] = r0['afterMid']
+    for entry in r0['files']:
+        s1_f[entry['file']] = entry['sha256']
+
+    prefixes: list[tuple[dict, dict[str, str | None]]] = [(s0_m, s0_f), (s1_m, s1_f)]
+    for step_idx, later_rec in enumerate(chain[1:], start=1):
+        if later_rec.get('pack') != r0['pack']:
+            raise ValueError(f'Incompatible receipt chain at step {step_idx}: pack {later_rec.get("pack")!r} != {r0["pack"]!r}')
+        prev_m, prev_f = prefixes[-1]
+        if 'mid' not in later_rec['manifestKeys'] and later_rec.get('beforeMid') is not None:
+            if 'mid' in prev_m and prev_m['mid'] != later_rec['beforeMid']:
+                raise ValueError(f'Incompatible receipt chain at step {step_idx}: mid mismatch')
+        for k in later_rec['manifestKeys']:
+            want_b = later_rec['beforeManifest'][k] if k in later_rec['beforeManifest'] else _ABSENT
+            if k in prev_m and prev_m[k] != want_b:
+                raise ValueError(f'Incompatible receipt chain at step {step_idx}: manifest[{k}] before mismatch')
+        for entry in later_rec['files']:
+            rel = entry['file']
+            if rel in prev_f and prev_f[rel] != entry['before']:
+                raise ValueError(f'Incompatible receipt chain at step {step_idx}: file {rel} before mismatch')
+        # Back-fill newly introduced files/keys into all earlier prefixes at their pre-step state.
+        if 'mid' not in later_rec['manifestKeys'] and later_rec.get('beforeMid') is not None:
+            for pm, _ in prefixes:
+                pm.setdefault('mid', later_rec['beforeMid'])
+        for k in later_rec['manifestKeys']:
+            want_b = later_rec['beforeManifest'][k] if k in later_rec['beforeManifest'] else _ABSENT
+            for pm, _ in prefixes:
+                if k not in pm:
+                    pm[k] = want_b
+        for entry in later_rec['files']:
+            rel = entry['file']
+            for _, pf in prefixes:
+                if rel not in pf:
+                    pf[rel] = entry['before']
+        next_m = dict(prefixes[-1][0])
+        next_f = dict(prefixes[-1][1])
+        if 'mid' not in later_rec['manifestKeys'] and later_rec.get('afterMid') is not None:
+            next_m['mid'] = later_rec['afterMid']
+        for k in later_rec['manifestKeys']:
+            next_m[k] = later_rec['afterManifest'][k] if k in later_rec['afterManifest'] else _ABSENT
+        for entry in later_rec['files']:
+            next_f[entry['file']] = entry['sha256']
+        prefixes.append((next_m, next_f))
+    return prefixes
+
+
+def _matches_prefix(disk_manifest: dict, disk_files: dict[str, str | None], exp_m: dict, exp_f: dict[str, str | None]) -> bool:
+    for k, want in exp_m.items():
+        if want is _ABSENT:
+            if k in disk_manifest:
+                return False
+        elif k not in disk_manifest or disk_manifest[k] != want:
+            return False
+    for rel, want_sha in exp_f.items():
+        if disk_files.get(rel) != want_sha:
+            return False
+    return True
+
+
+def _check_corridor_marker(baked: Path, pack: str) -> str | None:
+    marker = baked / pack / _CORRIDOR_MARKER
+    if marker.is_symlink() or marker.exists():
+        return f'{pack}/{_CORRIDOR_MARKER}: interrupted delta operation in progress'
+    return None
+
+
+def _assert_no_later_active(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict], op: str):
+    marker_err = _check_corridor_marker(baked, receipt['pack'])
+    if marker_err:
+        raise ValueError(f'Refusing {op} while a later delta operation is in progress ({marker_err}); finish or roll back that delta first')
+    if not later:
+        return
+    for later_rec in later:
+        validate_receipt(later_rec)
+    manifest_path = baked / receipt['pack'] / 'manifest.json'
+    if not manifest_path.is_file():
+        return
+    disk_manifest = json.loads(manifest_path.read_bytes())
+    chain = [receipt, *later]
+    prefixes = _build_chain_prefixes(chain)
+    all_rels = {rel for _, pf in prefixes for rel in pf}
+    disk_files: dict[str, str | None] = {}
+    for rel in sorted(all_rels):
+        p = baked / rel
+        if not p.exists():
+            disk_files[rel] = None
+        elif p.is_file():
+            disk_files[rel] = sha(p.read_bytes())
+        else:
+            raise ValueError(f'Refusing {op}: {rel} is not a regular file')
+    for k, (exp_m, exp_f) in enumerate(prefixes):
+        if _matches_prefix(disk_manifest, disk_files, exp_m, exp_f):
+            if k >= 2:
+                raise ValueError(f'Refusing {op} while a later delta is installed; roll back later deltas first')
+            return
+    s0_m, s0_f = prefixes[0]
+    s1_m, s1_f = prefixes[1]
+    own_files = {e['file'] for e in receipt['files']}
+    own_keys = set(receipt['manifestKeys'])
+    for step_idx in range(1, len(prefixes) - 1):
+        later_rec = chain[step_idx]
+        prev_m, prev_f = prefixes[step_idx]
+        next_m, next_f = prefixes[step_idx + 1]
+        for entry in later_rec['files']:
+            rel = entry['file']
+            cur_val = disk_files.get(rel)
+            if rel not in own_files:
+                if cur_val != s1_f.get(rel):
+                    raise ValueError(f'Refusing {op} while a later delta file {rel} is modified; roll back later deltas first')
+            else:
+                if cur_val not in (s0_f.get(rel), s1_f.get(rel)):
+                    raise ValueError(f'Refusing {op} while a later delta file {rel} is modified; roll back later deltas first')
+                if cur_val != s1_f.get(rel) and cur_val == next_f.get(rel) and next_f.get(rel) != prev_f.get(rel):
+                    raise ValueError(f'Refusing {op} while a later delta is partially installed or ambiguous on {rel}; roll back later deltas first')
+        for k in later_rec['manifestKeys']:
+            cur_m = disk_manifest.get(k, _ABSENT)
+            if k not in own_keys:
+                if cur_m != s1_m.get(k, _ABSENT):
+                    raise ValueError(f'Refusing {op} while a later delta manifest key {k} is modified; roll back later deltas first')
+            else:
+                if cur_m not in (s0_m.get(k, _ABSENT), s1_m.get(k, _ABSENT)):
+                    raise ValueError(f'Refusing {op} while a later delta manifest key {k} is modified; roll back later deltas first')
+                if cur_m != s1_m.get(k, _ABSENT) and cur_m == next_m.get(k, _ABSENT) and next_m.get(k, _ABSENT) != prev_m.get(k, _ABSENT):
+                    raise ValueError(f'Refusing {op} while a later delta is partially installed or ambiguous on manifest[{k}]; roll back later deltas first')
+
+
 def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] = ()) -> tuple[str, list[str]]:
     """Return ('before' | 'after' | 'mixed', details) for areas/cansocauseway in baked."""
     validate_receipt(receipt)
-    effective = receipt
+    marker_err = _check_corridor_marker(baked, receipt['pack'])
+    if marker_err:
+        return 'mixed', [marker_err]
     for later_rec in later:
-        l_state, _ = land_state(baked, later_rec)
-        if l_state == 'after':
-            composed = _compose_later(effective, later_rec)
-            if composed is not None:
-                effective = composed
-    manifest_path = baked / effective['pack'] / 'manifest.json'
+        validate_receipt(later_rec)
+    manifest_path = baked / receipt['pack'] / 'manifest.json'
     if not manifest_path.is_file():
         return 'mixed', [f'missing {manifest_path}']
     manifest = json.loads(manifest_path.read_bytes())
-    m_state, m_details = _manifest_state(manifest, effective)
+
+    if later:
+        chain = [receipt, *later]
+        try:
+            prefixes = _build_chain_prefixes(chain)
+        except ValueError as err:
+            return 'mixed', [str(err)]
+        all_rels = {rel for _, pf in prefixes for rel in pf}
+        disk_files: dict[str, str | None] = {}
+        for rel in sorted(all_rels):
+            p = baked / rel
+            if not p.exists():
+                disk_files[rel] = None
+            elif not p.is_file():
+                return 'mixed', [f'{rel}: not a regular file']
+            else:
+                disk_files[rel] = sha(p.read_bytes())
+        for k, (exp_m, exp_f) in enumerate(prefixes):
+            if _matches_prefix(manifest, disk_files, exp_m, exp_f):
+                return ('before', []) if k == 0 else ('after', [])
+        _, base_details = land_state(baked, receipt, later=())
+        return 'mixed', base_details or ['land state does not match any valid chronological prefix in receipt chain']
+
+    m_state, m_details = _manifest_state(manifest, receipt)
 
     seen = set()
     details = list(m_details)
@@ -648,7 +822,7 @@ def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] 
     elif m_state != 'both':
         seen.add(m_state)
 
-    for entry in effective['files']:
+    for entry in receipt['files']:
         rel = entry['file']
         p = baked / rel
         b_sha = entry['before']
@@ -719,13 +893,16 @@ def verify_delta(delta: Path, receipt: dict) -> dict[str, bytes]:
     return delta_bytes
 
 
-def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+            later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Install verified Troy-to-West Bay delta into baked, backing up replaced files in <delta>/before/."""
     receipt = json.loads(receipt_path.read_text())
     delta_bytes = verify_delta(delta, receipt)
     backup_root = delta / 'before'
     _assert_no_symlink_path(baked)
     _assert_no_symlink_path(backup_root)
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    _assert_no_later_active(baked, receipt, later_recs, 'install')
 
     manifest_path = baked / receipt['pack'] / 'manifest.json'
     _assert_no_symlink_path(manifest_path)
@@ -823,7 +1000,8 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     return 'installed'
 
 
-def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+             later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Restore before-files from <delta>/before/, remove added files, and restore owned manifest keys."""
     _assert_no_symlink_path(delta)
     _assert_no_symlink_path(baked)
@@ -831,6 +1009,8 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     validate_receipt(receipt)
     backup_root = delta / 'before'
     _assert_no_symlink_path(backup_root)
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    _assert_no_later_active(baked, receipt, later_recs, 'rollback')
 
     manifest_path = baked / receipt['pack'] / 'manifest.json'
     _assert_no_symlink_path(manifest_path)

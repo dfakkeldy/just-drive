@@ -16,9 +16,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
+LATER_RECEIPTS = (ROOT / 'tools/cansocauseway-corridor-delta/hashes.json',)
 AREA_ID = 'cansocauseway'
 PACK = 'areas/cansocauseway'
 OWNED_MANIFEST_KEYS = ('streams',)
+
+
+def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
+    out = []
+    for p in paths:
+        if not p.is_file():
+            raise ValueError(f'Missing configured later receipt: {p}')
+        out.append(json.loads(p.read_text()))
+    return out
 
 _spec = importlib.util.spec_from_file_location('troy_westbay_patch_base', ROOT / 'tools/troy-westbay-delta/patch.py')
 _base = importlib.util.module_from_spec(_spec)
@@ -47,14 +57,18 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     )
 
 
-def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+            later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Install verified Canso Causeway streams dedupe delta into baked, backing up replaced files."""
-    return _base.install(delta, baked, receipt_path=receipt_path)
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    return _base.install(delta, baked, receipt_path=receipt_path, later=later_recs)
 
 
-def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+             later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Restore backed-up before files and restore the `streams` manifest key."""
-    return _base.rollback(delta, baked, receipt_path=receipt_path)
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    return _base.rollback(delta, baked, receipt_path=receipt_path, later=later_recs)
 
 
 def main():
@@ -87,7 +101,7 @@ def main():
         verify_delta(args.delta, receipt)
         print(f'PASS delta verified: {args.delta}')
         if args.baked is not None:
-            state, details = land_state(args.baked, receipt)
+            state, details = land_state(args.baked, receipt, later=load_later_receipts())
             print(f'land state: {state}')
             if state == 'mixed':
                 raise SystemExit(f'FAIL mixed/unknown land: {details}')

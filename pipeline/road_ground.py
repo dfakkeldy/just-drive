@@ -93,6 +93,46 @@ def kept(x, y, boxes, ramp=None):
     return smoothstep(0.0, KEEP_RAMP if ramp is None else ramp, np.minimum(_away(x, y, boxes), KEEP_RAMP if ramp is None else ramp))
 
 
+def seam_keep_boxes(area, registry=None, margin=2.0):
+    """Narrow keep strips along shared neighbour terrain seams so L7/L8 edge pixels stay byte-identical across packs.
+
+    Covers every outer boundary segment of `area` and every outer boundary segment of an aligned-grid neighbour
+    (same 2048 m L5 lattice) where the two areas touch or overlap.
+    """
+    if registry is None:
+        from areas import AREAS
+        registry = AREAS
+    ax0, ay0, ax1, ay1 = area.mid
+    boxes = []
+    for other in registry.values():
+        if other.id == area.id:
+            continue
+        if (other.origin[0] - area.origin[0]) % 2048 != 0 or (other.origin[1] - area.origin[1]) % 2048 != 0:
+            continue
+        bx0, by0, bx1, by1 = other.mid
+        for x in (ax0, ax1):
+            if bx0 <= x <= bx1:
+                y0, y1 = max(ay0, by0), min(ay1, by1)
+                if y0 < y1:
+                    boxes.append((x - margin, y0 - margin, x + margin, y1 + margin))
+        for y in (ay0, ay1):
+            if by0 <= y <= by1:
+                x0, x1 = max(ax0, bx0), min(ax1, bx1)
+                if x0 < x1:
+                    boxes.append((x0 - margin, y - margin, x1 + margin, y + margin))
+        for x in (bx0, bx1):
+            if ax0 < x < ax1:
+                y0, y1 = max(ay0, by0), min(ay1, by1)
+                if y0 < y1:
+                    boxes.append((x - margin, y0 - margin, x + margin, y1 + margin))
+        for y in (by0, by1):
+            if ay0 < y < ay1:
+                x0, x1 = max(ax0, bx0), min(ax1, bx1)
+                if x0 < x1:
+                    boxes.append((x0 - margin, y - margin, x1 + margin, y + margin))
+    return tuple(dict.fromkeys(boxes))
+
+
 def smoothstep(a, b, x):
     t = np.clip((np.asarray(x, dtype=np.float64) - a) / (b - a), 0.0, 1.0)
     return t * t * (3 - 2 * t)
