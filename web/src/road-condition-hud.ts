@@ -16,15 +16,15 @@ body:not(.gameStarted) #roadCondition,body:has(#settings.open) #roadCondition,
 body:has(#pauseScreen:not([hidden])) #roadCondition,body:has(#bigMap:not([hidden])) #roadCondition,
 body:has(#placesPanel:not([hidden])) #roadCondition,body.indoorOn #roadCondition,
 body.replaying #roadCondition,body.hasEnding #roadCondition{display:none!important}
-/* On phones the chip lives inside #phoneHint flow below #stopHint so it never overlaps the hint, DRONE or top tiles. */
+/* On phones the chip lives inside #phoneHint flow below #stopHint and wraps instead of truncating hazard text. */
 body.tcOn #roadCondition{position:static;left:auto;top:auto;transform:none;z-index:auto;box-sizing:border-box;
-  width:fit-content;max-width:100%;margin:0;padding:2px 6px;border-radius:4px;font-size:10px;line-height:14px;
-  box-shadow:none;order:1}
+  width:fit-content;max-width:100%;margin:0;padding:2px 6px;border-radius:4px;font-size:10px;line-height:13px;
+  white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;box-shadow:none;order:1}
 @media(orientation:portrait) and (max-width:379px){
-  body.tcOn #roadCondition{font-size:9px;line-height:13px;padding:2px 5px}
+  body.tcOn #roadCondition{font-size:9px;line-height:11px;padding:1px 5px}
 }
 @media(orientation:landscape){
-  body.tcOn #roadCondition{font-size:9.5px;line-height:13px;padding:1px 5px}
+  body.tcOn #roadCondition{font-size:9px;line-height:11px;padding:1px 5px}
 }
 `;
 

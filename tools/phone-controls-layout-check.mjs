@@ -18,8 +18,10 @@ const browser=readFileSync('tools/phone-hud-browser.mjs','utf8');
 assert.match(carrier,/<meta name="apple-mobile-web-app-capable" content="yes">/,'dev carrier declares Home Screen web app capability');
 assert.match(carrier,/<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/,'dev carrier declares translucent iOS status bar');
 assert.match(carrier,/--safe-top: calc\(max\(var\(--safe-top-raw\), 60px\) \+ 26px\)/,'tall portrait Home Screen enforces blur-band clearance even when safe-area-inset-top is 0');
+assert.match(carrier,/#pauseScreen section\{[^}]*max-height:min\(90dvh,100%\)/,'pause dialog section caps its scroll height inside safe-area padding');
 assert.match(roadHud,/document\.getElementById\('phoneHint'\) \?\? document\.body/,'road-condition chip mounts inside #phoneHint on phones');
 assert.match(roadHud,/body\.tcOn #roadCondition\{[^}]*position:static/,'road-condition chip participates in #phoneHint flow on phones');
+assert.match(roadHud,/body\.tcOn #roadCondition\{[^}]*white-space:normal;overflow:visible;text-overflow:clip/,'road-condition chip wraps on phones instead of truncating hazard text');
 assert.match(css,/body\.tcOn #phoneHint\{[^}]*display:flex;flex-direction:column/,'phone hint stacks #stopHint and #roadCondition without overlap');
 // The built site puts the carrier's <style> after the module CSS, so the landscape strip rule must outrank
 // the carrier's body.tcOn.compactPhone #placeArrival min-width by specificity, not by order.
@@ -44,6 +46,7 @@ const mutations=process.argv.includes('--mutations') ? [
  ['ignore-safe-bottom','const bottom = v.height - v.bottom - 8','const bottom = v.height - 8'],
  ['mail-right-top-limit-removed','const rightTopLimit = (v.top ?? 6) + (v.mail ? 56 : 3 * 56 + 2 * gap);','const rightTopLimit = (v.top ?? 6) + (v.mail ? -999 : 3 * 56 + 2 * gap);'],
  ['landscape-stacking-removed','sideDrive || rightSpace < 142','false'],
+ ['landscape-moved-hint-oscillation','else if (hint.parentElement === panel && !stopHidden)','else if (false)'],
  ['native-safe-area-unobserved','resize.observe(root);','/* native padding changes not observed */'],
  ['readout-overflow-ignored','return start + height + 6 > Math.min(...stops);','return false;'],
  ['writer-not-positioned',": 'absolute',",": 'static',"],
@@ -158,14 +161,19 @@ async function verify(text, styles=css) {
  assert.ok(!phoneReadoutsInSettings({width:844,height:390,left:0,right:0,bottom:0,mail:true,pull:false}));
  // Native safe-area CSS changes need no window resize or DOM-style mutation.
  const all=[],resizeHooks=[],mutationHooks=[];
- let customHintHeight=null;
+ let customHintHeight=null,customStopHeight=null,customRoadHeight=17;
  class Element {
   id='';children=[];parentElement=null;hidden=false;style={removeProperty(k){delete this[k];}};classes=new Set(['tcOn']);
   classList={contains:k=>this.classes.has(k),add:k=>this.classes.add(k),remove:k=>this.classes.delete(k),toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k)};
   constructor(id=''){this.id=id;all.push(this);}
   appendChild(e){if(e.parentElement)e.parentElement.children=e.parentElement.children.filter(x=>x!==e);e.parentElement=this;this.children.push(e);return e;}
   insertBefore(e,b){this.appendChild(e);this.children.pop();this.children.splice(this.children.indexOf(b),0,e);}
-  getBoundingClientRect(){return {height:this.id==='phoneHint'&&customHintHeight!==null?customHintHeight:innerWidth>innerHeight?14:36};}
+  getBoundingClientRect(){
+   if(this.id==='phoneHint'&&customHintHeight!==null)return {height:customHintHeight};
+   if(this.id==='stopHint'&&customStopHeight!==null)return {height:customStopHeight};
+   if(this.id==='roadCondition')return {height:this.hidden?0:customRoadHeight};
+   return {height:innerWidth>innerHeight?14:36};
+  }
  }
  let safe={top:0,bottom:0};
  const root=new Element('phoneHud'),middle=new Element('phoneMiddle'),readout=new Element('phoneReadouts'),settings=new Element('settings');
@@ -227,6 +235,33 @@ async function verify(text, styles=css) {
  settings.classList.remove('open');
  fireMutation(settings);
  assert.equal(readout.parentElement,middle,'closing Settings with no hint returns readouts to the HUD');
+ // Landscape road-condition + stopHint oscillation regression (874x402 standalone, 47 px sides, 21 px bottom):
+ // moving #stopHint into Settings shrinks #phoneHint from 56 px to 36 px while #roadCondition stays visible;
+ // the layout must settle in Settings without alternating, then return once #roadCondition hides.
+ document.body.classList.remove('exploreMode');
+ const phoneHint=document.getElementById('phoneHint'),stopHint=document.getElementById('stopHint');
+ const roadCondition=new Element('roadCondition');roadCondition.hidden=false;
+ phoneHint.appendChild(stopHint);phoneHint.appendChild(roadCondition);
+ stopHint.textContent='CAMERA: photo · gear: end shift';
+ globalThis.innerWidth=874;globalThis.innerHeight=402;safe={top:18,bottom:21,left:47,right:47};
+ customStopHeight=36;customRoadHeight=17;customHintHeight=56;
+ fireResize(root);fireResize(phoneHint);
+ assert.equal(readout.parentElement.id,'phoneReadoutsPanel','874x402 with 56px hint+road moves readouts to Settings');
+ assert.equal(stopHint.parentElement.id,'phoneReadoutsPanel','874x402 moves stopHint to Settings');
+ // Simulate #phoneHint shrinking to min-height 36px after #stopHint moves out while #roadCondition remains visible.
+ customHintHeight=36;
+ for(let pass=0;pass<4;pass++){
+  fireResize(phoneHint);
+  assert.equal(readout.parentElement.id,'phoneReadoutsPanel','landscape road alert settles in Settings without oscillating (pass '+pass+')');
+  assert.equal(stopHint.parentElement.id,'phoneReadoutsPanel','landscape stopHint stays settled in Settings (pass '+pass+')');
+ }
+ // Once the 5.5s road alert hides, readouts and stopHint return cleanly to the HUD and stay settled.
+ roadCondition.hidden=true;
+ fireMutation(phoneHint);
+ assert.equal(readout.parentElement,middle,'hiding road alert restores readouts to the HUD');
+ assert.equal(stopHint.parentElement,phoneHint,'hiding road alert restores stopHint to #phoneHint');
+ fireResize(phoneHint);
+ assert.equal(readout.parentElement,middle,'restored HUD stays settled');
  return cases;
 }
 console.log('PASS '+await verify(source)+' production size/hint-grid layouts using browser geometry rules, native safe-area lifecycle, PULL and menu restoration');

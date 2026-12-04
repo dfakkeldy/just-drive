@@ -28,10 +28,11 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
     assert.ok(!r.error,JSON.stringify(r.error)); return r.result.result.value;
   };
   const until=async expression=>{for(let k=0;k<180;k++){if(await read(expression))return;await sleep(500);}throw Error('timeout: '+expression);};
+  const settle=()=>read(`new Promise(r=>{const t=setTimeout(r,120);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(t);r();}));})`);
   const shot=async suffix=>writeFileSync(`${out}/${name}-${width}x${height}${safeLandscape?'-safe':''}${suffix}.png`,Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).result.data,'base64'));
   const boxes=async()=>read(`(() => {
     const visible=e=>e && e.getClientRects().length && !e.closest('[hidden]') && getComputedStyle(e).visibility!=='hidden' && getComputedStyle(e).display!=='none';
-    return ${JSON.stringify([...new Set([...ids,...controls])])}.flatMap(id=>{const e=document.getElementById(id);if(!visible(e))return [];const b=e.getBoundingClientRect();return [{id,left:b.left,top:b.top,right:b.right,bottom:b.bottom,width:b.width,height:b.height}];});
+    return ${JSON.stringify([...new Set([...ids,...controls])])}.flatMap(id=>{const e=document.getElementById(id);if(!visible(e))return [];const b=e.getBoundingClientRect();const at=document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2);return [{id,left:b.left,top:b.top,right:b.right,bottom:b.bottom,width:b.width,height:b.height,hit:at===e||e.contains(at)}];});
   })()`);
   const inspect=async state=>{
     assert.equal(await read(`(()=>{const style=id=>getComputedStyle(document.getElementById(id)),base=style('tcReset');return ['placesButton','pauseButton'].every(id=>{const e=document.getElementById(id);if(!e||!e.getClientRects().length)return true;const s=style(id);return s.fontWeight==='700'&&s.fontSize==='12px'&&s.letterSpacing===base.letterSpacing&&s.borderTopColor===base.borderTopColor&&s.borderRadius==='10px';})&&base.fontWeight==='700'&&base.fontSize==='12px'&&base.borderRadius==='10px'&&style('gear').fontSize==='20px';})()`),true,'word tiles share touch type and rims; gear keeps its glyph size');
@@ -41,7 +42,7 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
     for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)assert.ok(!overlaps(list[i],list[j]),`${list[i].id} overlaps ${list[j].id}`);
     for(const id of ['tcTrack','tcBrake','tcGo','gear','pauseButton','droneButton','tcReset','tcView','tcHorn'])assert.ok(list.some(b=>b.id===id),'missing '+id);
     for(const b of buttons){const minimum=b.id==='mailButton'?64:56;assert.ok(b.width>=minimum&&b.height>=minimum,`${b.id} too small`);}
-    assert.deepEqual(await read(`(${JSON.stringify(buttons.map(b=>b.id))}).filter(id=>{const e=document.getElementById(id),b=e.getBoundingClientRect(),at=document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2);return !(at===e||e.contains(at));})`),[],'control centres receive touches');
+    assert.deepEqual(buttons.filter(b=>!b.hit).map(b=>b.id),[],'control centres receive touches');
     if(name==='mail') {
       assert.ok(!list.some(b=>b.id==='savePictureButton'),'mail keeps its own camera');
       const m=list.find(b=>b.id==='mailButton'), c=list.find(b=>b.id==='cameraButton'), go=list.find(b=>b.id==='tcGo');
@@ -134,6 +135,7 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
     await inspect('initial');await shot('');
     // Show #roadCondition (real RoadConditionHud) with the longest label both alongside any active hint (#stopHint / #placeArrival) and alone.
     {
+      if(name!=='mail') await until(`!!document.getElementById('placeArrival') && !document.getElementById('placeArrival').hidden && document.getElementById('phoneHint').getBoundingClientRect().height>0`);
       await read(`(async()=>{
         let hud=window.__testRoadHud;
         if(!hud&&!document.getElementById('roadCondition')){
@@ -143,20 +145,21 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
         if(hud)hud.show(${JSON.stringify(LONGEST_ROAD_LABEL)},'slush',true);
         else{const e=document.getElementById('roadCondition');e.textContent=${JSON.stringify(LONGEST_ROAD_LABEL)};e.dataset.condition='slush';e.hidden=false;}
       })()`);
-      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      await settle();
       const withHint=await boxes();
       assert.ok(withHint.some(b=>b.id==='roadCondition'),'road-condition chip is visible on phone');
+      assert.equal(await read(`(()=>{const e=document.getElementById('roadCondition');return !!e&&e.textContent===${JSON.stringify(LONGEST_ROAD_LABEL)}&&e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1;})()`),true,'full road-condition hazard text fits without clipping or ellipsis');
       assert.equal(await read(`(()=>{const c=document.getElementById('roadCondition'),p=document.getElementById('placeArrival');if(!c||!p||p.hidden||!p.getClientRects().length||getComputedStyle(p).display==='none')return true;const a=c.getBoundingClientRect(),b=p.getBoundingClientRect();return !(Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1);})()`),true,'road-condition chip clears placeArrival');
       await inspect('road-condition with hint');
       if((width===393&&height===852)||(width===844&&height===390)) await shot('-road-condition');
       if(name==='mail') {
         const savedHint=await read(`(()=>{const h=document.getElementById('stopHint'),t=h?.textContent??'';if(h)h.textContent='';return t;})()`);
-        await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+        await settle();
         await inspect('road-condition without hint');
         await read(`(()=>{const h=document.getElementById('stopHint');if(h)h.textContent=${JSON.stringify(savedHint)};})()`);
       }
       await read(`(()=>{if(window.__testRoadHud)window.__testRoadHud.show('','dry',false);else{const e=document.getElementById('roadCondition');if(e){e.hidden=true;e.textContent='';}}})()`);
-      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      await settle();
     }
     assert.equal(await read('mmm.vehicle.touchSpeedLimit'),name==='mail','production mode sets cap for this ride');
     assert.equal(await read(`document.getElementById('phoneLine')?.textContent.includes('LIMIT') ?? false`),false,'resting status has no limiter marker');
@@ -195,14 +198,14 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
     }
     if(width===320&&height===460) {
       if(name!=='mail') await until(`!!document.getElementById('placeArrival') && !document.getElementById('placeArrival').hidden && document.getElementById('phoneHint').getBoundingClientRect().height>0`);
-      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      await settle();
     }
     const menu=await read(`document.body.classList.contains('phoneReadoutsMenu')`);
     if(width===320&&height===460) assert.equal(menu,true,'320x460 starts with readouts in settings');
     if(menu) {
       await read(`document.getElementById('gear').click()`);
       // Let ResizeObserver and layout settle after opening Settings hides #placeArrival, so readouts cannot vanish on the next frame.
-      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      await settle();
       assert.deepEqual(await read(`['miniMapHead','radio',...(mmm.gameMode==='mail'?['relief']:[])].filter(id=>{const e=document.getElementById(id);if(!e||!e.closest('#settings'))return true;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),at=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.width<56||r.height<56||!(at===e||e.contains(at));})`),[],'narrow readouts remain reachable in settings');
       await read(`document.getElementById('miniMapHead').scrollIntoView({block:'center'});document.getElementById('miniMapHead').click()`);await shot('-readouts');
       await read(`document.getElementById('gear').click()`);
@@ -264,17 +267,29 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
       for(const [inset,label] of [[0,'0'],[47,'47'],[59,'59']]) {
         await read(`document.documentElement.style.setProperty('--test-safe-top','${inset}px')`);
         safe.top=inset;
-        await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+        await settle();
         const top=await read(`document.getElementById('phoneTop').getBoundingClientRect().top`);
         const want=expected(inset);
         assert.ok(Math.abs(top-want)<.1,`standalone ${width}x${height} inset ${inset}px: got ${top}, want ${want}`);
         if(tall) assert.ok(top>=86,`tall portrait standalone ${width}x${height} inset ${inset}px clears 85 pt blur band (got ${top})`);
         if(inset===0||inset===59) {
           await read(`(()=>{if(window.__testRoadHud)window.__testRoadHud.show(${JSON.stringify(LONGEST_ROAD_LABEL)},'slush',true);else{const e=document.getElementById('roadCondition');if(e){e.textContent=${JSON.stringify(LONGEST_ROAD_LABEL)};e.dataset.condition='slush';e.hidden=false;}}})()`);
-          await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+          await settle();
+          assert.equal(await read(`(()=>{const e=document.getElementById('roadCondition');return !!e&&e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1;})()`),true,'standalone road-condition hazard text fits without clipping');
           await inspect(`standalone-${label}-road-condition`);
           if(width===393&&height===852) await shot(`-standalone-${label}`);
           await read(`(()=>{if(window.__testRoadHud)window.__testRoadHud.show('','dry',false);else{const e=document.getElementById('roadCondition');if(e){e.hidden=true;e.textContent='';}}})()`);
+          if(inset===0) {
+            // Expanded Pause dialog (Keys open) must stay inside the standalone safe-area padding.
+            await read(`document.getElementById('pauseButton').click()`);
+            await read(`(()=>{const k=document.getElementById('pauseKeys');if(k)k.open=true;})()`);
+            await settle();
+            const pauseFit=await read(`(()=>{const s=document.querySelector('#pauseScreen section');if(!s)return null;const r=s.getBoundingClientRect();return {top:r.top,bottom:r.bottom};})()`);
+            const safeTopFloor=tall?86:56;
+            assert.ok(pauseFit&&pauseFit.top>=safeTopFloor-1&&pauseFit.bottom<=height-34+1,`expanded pause dialog stays inside standalone safe area (${JSON.stringify({width,height,pauseFit,safeTopFloor})})`);
+            await read(`(()=>{const k=document.getElementById('pauseKeys');if(k)k.open=false;document.getElementById('resumeGame').click();})()`);
+            await settle();
+          }
         } else {
           await inspect('standalone notch');await shot('-standalone');
         }
@@ -285,7 +300,7 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
       await read(`Object.defineProperty(navigator,'standalone',{value:true,configurable:true});dispatchEvent(new Event('pageshow'))`);await sleep(100);
       for(const inset of [0,59]) {
         await read(`document.documentElement.style.setProperty('--test-safe-top','${inset}px')`);
-        await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+        await settle();
         assert.ok(Math.abs(await read(`document.getElementById('phoneTop').getBoundingClientRect().top`)-expected(inset))<.1,`navigator.standalone fallback inset ${inset}px`);
       }
       await read(`document.documentElement.style.setProperty('--test-safe-top','47px');Object.defineProperty(navigator,'standalone',{value:false,configurable:true});dispatchEvent(new Event('pageshow'))`);await sleep(100);
@@ -298,14 +313,14 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
       assert.ok(!emulation.error,JSON.stringify(emulation.error));
       const native=await read(`matchMedia('(display-mode: standalone)').matches`);
       if(!native) await read(`Object.defineProperty(navigator,'standalone',{value:true,configurable:true});dispatchEvent(new Event('pageshow'))`);
-      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      await settle();
       const top=await read(`document.getElementById('phoneTop').getBoundingClientRect().top`);
       const want=Math.min(24,Math.max(0,0.22*height-56));
       assert.ok(Math.abs(top-want)<.5,`standalone landscape ${width}x${height}: got ${top}, want ${want}`);
       await inspect('standalone landscape');
       await send('Emulation.setEmulatedMedia',{features:[]});
       await read(`Object.defineProperty(navigator,'standalone',{value:false,configurable:true});dispatchEvent(new Event('pageshow'))`);
-      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      await settle();
       assert.ok(Math.abs(await read(`document.getElementById('phoneTop').getBoundingClientRect().top`)-browserTop)<.1,'landscape Safari spacing unchanged');
     }
     if(name.endsWith('bike')) {
@@ -345,7 +360,7 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
         await read(`Object.defineProperty(navigator,'standalone',{value:true,configurable:true});dispatchEvent(new Event('pageshow'))`);
         for(const inset of [0,59]) {
           await read(`document.documentElement.style.setProperty('--test-safe-top','${inset}px');document.documentElement.style.setProperty('--test-safe-bottom','34px')`);
-          await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+          await settle();
           const tops=await read(`['hud','gear','pauseButton'].map(id=>({id,top:document.getElementById(id).getBoundingClientRect().top}))`);
           for(const item of tops) assert.ok(item.top>=95,`drone standalone ${width}x${height} inset ${inset}px ${item.id} clears blur band (got ${item.top})`);
           if(width===393&&height===852) await shot(`-drone-standalone-${inset}`);
