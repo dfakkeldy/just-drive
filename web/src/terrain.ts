@@ -14,7 +14,7 @@ import { updateCoastView } from './coast-view';
 import { coastRecessUniforms, quarryGypsumFill, QUARRY_GRAVEL_FILL, RECESSES, type RockSite } from './coast-site';
 import { BROOK_SAMPLE, brookBlend, brookDistance, brookField, Streams } from './streams';
 import { GroundCover, type GroundMeta, clearsGroundTrees } from './ground-cover';
-import { WATER_COVER_CLASS } from './water-bounds';
+import { WATER_COVER_CLASS, isSeaHeight } from './water-bounds';
 import type { GroundRay } from './sun-seeker-rules';
 
 export interface Manifest {
@@ -1440,9 +1440,8 @@ export class Terrain {
     if (waterLevel!==null) {out.water=true;out.waterLimit=Math.max(waterLevel,out.ground)+.25;}
     if(!this.cartRoads&&!out.deck&&!out.water){
       const quarry=this.coast?.quarry&&this.coast.contains(x,z);
-      const coverClass=quarry?0:this.groundClassAt(x,z);
-      if(quarry ? this.quarryMineral(t,x,z,out,lerp) : coverClass===6)out.mineral=true;
-      const lotClass=this.paved&&(quarry?this.groundClassAt(x,z):coverClass)!==WATER_COVER_CLASS?(this.paved.lotClassAt?.(x,z)??0):0;
+      if(quarry ? this.quarryMineral(t,x,z,out,lerp) : this.groundClassAt(x,z)===6)out.mineral=true;
+      const lotClass=this.paved&&!isSeaHeight(out.ground,this.seaLevel)&&this.coverAt(x,z)!==WATER_COVER_CLASS?(this.paved.lotClassAt?.(x,z)??0):0;
       if(lotClass>0){
         // Mapped paved and gravel lots clear trees (trees.ts) and zero canopy in the shader (paved-shader.ts).
         out.canopy=0;

@@ -237,6 +237,9 @@ export class YardProps {
   private fieldAt(l: Live): number {
     const s = this.terrain.surfaceAt(l.p.x, l.p.z);
     if (!s || s.level < 6) return -1;
+    const lot = this.terrain.paved?.lotClassAt?.(l.p.x, l.p.z) ?? 0;
+    if (lot < 0) return -1;
+    if (lot > 0 || s.lotAsphalt || s.lotGravel) return 0;
     const h = (dx: number, dz: number) => this.terrain.heightAt(l.p.x + dx, l.p.z + dz);
     const e = h(3, 0), w = h(-3, 0), n = h(0, -3), so = h(0, 3);
     if (e === null || w === null || n === null || so === null) return -1;

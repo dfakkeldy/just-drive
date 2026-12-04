@@ -32,17 +32,21 @@ const changes={
  M5:['paved.ts','this.index.origin[1]-this.vy+z','this.index.origin[1]-this.vy-z','tile name'],
  LOTASPHALT:['terrain.ts','if(lotClass===1)out.lotAsphalt=true;','if(false)out.lotAsphalt=true;','paved lot asphalt contact'],
  LOTGRAVEL:['terrain.ts','else if(lotClass===2)out.lotGravel=true;','else if(false)out.lotGravel=true;','paved lot gravel contact'],
+ LOTGRAVEL_CAR:['vehicle.ts',': s.lotGravel ? SURFACES.gravel',': false ? SURFACES.gravel','car gravel lot contact'],
  LOTCANOPY:['terrain.ts','out.canopy=0;','','paved lot canopy clear'],
- LOTWATER:['terrain.ts','!==WATER_COVER_CLASS','!==-1','paved lot water guard'],
+ LOTWATER:['terrain.ts','this.coverAt(x,z)!==WATER_COVER_CLASS','true','paved lot water guard'],
+ LOTSEA:['terrain.ts','!isSeaHeight(out.ground,this.seaLevel)&&','','paved lot sea guard'],
+ YARD_LOT:['yard-props.ts','if (lot > 0 || s.lotAsphalt || s.lotGravel) return 0;','','yard prop lot reject'],
+ YARD_PENDING:['yard-props.ts','if (lot < 0) return -1;','','yard prop pending defer'],
  OPTIN:['main.ts','','','default-on gate'],
  NOOFF:['main.ts','','','default-on gate'],
  NODATA:['main.ts','','','default-on gate'],
 };
-const bundle=await build({stdin:{contents:"export {Paved,classTile,loadPaved} from './web/src/paved';export {pavedGroundShader,PAVED_SAMPLE,pavedGrassShader} from './web/src/paved-shader';export {pavedWeight,pavedTreeCell} from './web/src/paved-weight';export {createTitle} from './web/src/title';export {TERRAIN_FRAG} from './web/src/shaders';export {Terrain} from './web/src/terrain';export {Vehicle} from './web/src/vehicle';export {CAR_SPEC} from './web/src/vehicle-spec';export {BikeRide} from './web/src/bike-ride';",resolveDir:root,loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',logLevel:'silent',plugins:[{name:'actual-paved-source',setup(b){
+const bundle=await build({stdin:{contents:"export {Paved,classTile,loadPaved} from './web/src/paved';export {pavedGroundShader,PAVED_SAMPLE,pavedGrassShader} from './web/src/paved-shader';export {pavedWeight,pavedTreeCell} from './web/src/paved-weight';export {createTitle} from './web/src/title';export {TERRAIN_FRAG} from './web/src/shaders';export {Terrain} from './web/src/terrain';export {GroundCover} from './web/src/ground-cover';export {Vehicle} from './web/src/vehicle';export {CAR_SPEC} from './web/src/vehicle-spec';export {BikeRide} from './web/src/bike-ride';export {YardProps} from './web/src/yard-props';",resolveDir:root,loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',logLevel:'silent',plugins:[{name:'actual-paved-source',setup(b){
  b.onResolve({filter:/^three$/},()=>({path:pathToFileURL(root+'/web/node_modules/three/build/three.module.js').href,external:true}));
- b.onLoad({filter:/\/(?:paved(?:-shader|-weight)?|title|terrain|vehicle|bike-ride)\.ts$/},a=>{let s=readFileSync(a.path,'utf8');if(mutation&&a.path.endsWith('/'+changes[mutation][0])){const [,from,to]=changes[mutation];assert.equal(s.split(from).length,2);s=s.replace(from,to);}return {contents:s,loader:'ts'};});
+ b.onLoad({filter:/\/(?:paved(?:-shader|-weight)?|title|terrain|vehicle|bike-ride|yard-props)\.ts$/},a=>{let s=readFileSync(a.path,'utf8');if(mutation&&a.path.endsWith('/'+changes[mutation][0])){const [,from,to]=changes[mutation];assert.equal(s.split(from).length,2);s=s.replace(from,to);}return {contents:s,loader:'ts'};});
 }}]});
-const {Paved,classTile,loadPaved,pavedGroundShader,pavedGrassShader,PAVED_SAMPLE,pavedWeight,pavedTreeCell,createTitle,TERRAIN_FRAG,Terrain,Vehicle,CAR_SPEC,BikeRide}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const {Paved,classTile,loadPaved,pavedGroundShader,pavedGrassShader,PAVED_SAMPLE,pavedWeight,pavedTreeCell,createTitle,TERRAIN_FRAG,Terrain,GroundCover,Vehicle,CAR_SPEC,BikeRide,YardProps}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 // main.ts states the gate twice: where the boot starts the index read early, and where it waits. A gate mutant changes both.
 let main=readFileSync(root+'/web/src/main.ts','utf8');
 if(mutation==='OPTIN')main=main.replaceAll("params.get('paved') !== '0' && (!!manifest.paved || params.get('paved') === '1')","params.get('paved') === '1'");
@@ -231,7 +235,8 @@ try{
  assert.equal(layer.lotClassAt(629644+3*2+1-628151.016,5052750.5-(5051364-7*2-1)),1,'lotClassAt recovers class 1 after retry');
 }finally{globalThis.fetch=oldFetch;console.warn=oldWarn;layer.texture.dispose();}
 // Mapped paved (class 1) and gravel (class 2) lots supply surface contact and clear residual canopy across all areas,
-// while preserving water cover class 4, mineral class 6, native road surfaces, and 1884 era isolation.
+// while preserving real cover class 4 water, sea-height water, mineral class 6, native roads, 1884 era isolation,
+// and rejecting/deferring hay bales on mapped lots.
 {
  const THREE=await import(pathToFileURL(root+'/web/node_modules/three/build/three.module.js').href);
  const oldTexLoad=THREE.TextureLoader.prototype.load;
@@ -244,23 +249,49 @@ try{
   if(!lotTiles.has(key))lotTiles.set(key,new Uint8Array(16384));
   lotTiles.get(key)[(row%128)*128+col%128]=value;
  };
- // Fill a 24 m patch around Mabou Hall lot (624432, 5103330) with class 1 asphalt, plus gravel, water, mineral, road cells.
+ // Fill a 24 m patch around Mabou Hall lot (624432, 5103330) with class 1 asphalt, plus gravel, water, sea, mineral, road, and flat bale cells.
  for(let e=624420;e<=624444;e+=2)for(let n=5103318;n<=5103344;n+=2)setCell(e,n,1);
- setCell(624450,5103330,2); // gravel lot
- setCell(624454,5103330,1); // water cover guard cell
- setCell(624458,5103330,1); // mineral priority cell
+ for(let e=624448;e<=624452;e+=2)for(let n=5103326;n<=5103334;n+=2)setCell(e,n,2); // gravel lot
+ setCell(624454,5103330,1); // real cover class 4 water guard cell
+ setCell(624456,5103330,1); // sea-height water guard cell (phone LOW path without coverPixels)
+ setCell(624458,5103330,1); // real GroundCover mineral class 6 priority cell
  setCell(624462,5103330,1); // native road priority cell
+ for(let e=624470;e<=624486;e+=2)for(let n=5103322;n<=5103338;n+=2)setCell(e,n,1); // flat paved lot for hay bale rejection
  const mabouIndex={version:1,source:'nstdb-designated-open-v1',area:'mabou',epsg:2961,origin,tileMetres:256,resolution:2,side:128,classes:{0:'unknown',1:'hard paved',2:'gravel lot'},tiles:[...lotTiles.keys()]};
  const lotLayer=new Paved(mabouIndex,'mabou-lot-check',village);
- const manifest={origin,village,size:65536,tile:256,height:{scale:0.01,offset:-100},canopy:{scale:0.2},seaFloor:-4,levels:{8:['128_128']},cover:{file:'none',xmin:0,ymin:0,xmax:256,ymax:256,res:1},roads:{file:'none',levels:{},encoding:{distance:0.1,halfWidth:0.05,signed:true,zero:128}}};
+ const x0=624400-village[0], z0=village[1]-5103400, size=256, S=257;
+ const manifest={origin,village,size:65536,tile:256,height:{scale:0.01,offset:-100},canopy:{scale:0.2},seaFloor:-4,levels:{8:['128_128']},
+  cover:{file:'none',xmin:624400,ymin:5103144,xmax:624656,ymax:5103400,res:1},
+  roads:{file:'none',levels:{},encoding:{distance:0.1,halfWidth:0.05,signed:true,zero:128}}};
  const terrain=new Terrain(manifest,'mabou-lot-check',{},1.5,-0.2);
  terrain.paved=lotLayer;
- // Tile 8/128_128 covers E 624268..624524, N 5103076..5103332 — shift tile origin cleanly around our test points.
- const x0=624400-village[0], z0=village[1]-5103400, size=256, S=257;
+ // Real GroundCover binary (1 run of mineral class 6 at (624458, 5103330)); never returns class 4.
+ {
+  const cw=256, ch=256, buf=new ArrayBuffer(24), dv=new DataView(buf);
+  const col=Math.floor(624458-624400), row=Math.floor(5103400-5103330);
+  dv.setUint32(0,0x31304347,true); dv.setUint32(4,cw,true); dv.setUint32(8,ch,true); dv.setUint32(12,1,true);
+  dv.setUint32(16,row*cw+col,true); dv.setUint16(20,1,true); dv.setUint8(22,6); dv.setUint8(23,0);
+  terrain.groundCover=new GroundCover(buf,cw,ch);
+ }
+ // Real coverPixels ImageData with cover class 4 (WATER_COVER_CLASS) at (624454, 5103330), read through real terrain.coverAt().
+ const coverData=new Uint8ClampedArray(256*256*4);
+ {
+  const col=Math.floor(624454-624400), row=Math.floor(5103400-5103330);
+  coverData[(row*256+col)*4+2]=4;
+ }
+ const coverImage={width:256,height:256,data:coverData};
+ terrain.coverPixels=coverImage;
  const ground=new Float32Array(S*S), canopy=new Float32Array(S*S).fill(10.2), road=new Uint8Array(S*S*4);
- // 15 deg uphill northward slope (-z direction) matching the Mabou Hall lot ramp toward Highway 19.
+ // 15 deg uphill northward slope (-z direction) on the west half (Hall lot), flat 25 m on the east half (bale tests).
  const slope=Math.tan(15*Math.PI/180);
- for(let b=0;b<S;b++)for(let a=0;a<S;a++)ground[b*S+a]=25+(256-b)*slope;
+ for(let b=0;b<S;b++)for(let a=0;a<S;a++)ground[b*S+a]=a<66?25+(256-b)*slope:25;
+ // Flat open grass patch at (624510, 5103330) with canopy 0 for positive bale control.
+ for(let b=55;b<=85;b++)for(let a=95;a<=125;a++)canopy[b*S+a]=0;
+ // Sea-height dip at (624456, 5103330) below seaLevel + SEA_SURFACE_MARGIN (-0.18 m).
+ {
+  const a=Math.round(624456-624400), b=Math.round(5103400-5103330);
+  for(let db=-1;db<=1;db++)for(let da=-1;da<=1;da++)ground[(b+db)*S+(a+da)]=-0.25;
+ }
  // Mark (624462, 5103330) as a gravel road (kind 3, roadDist 0, halfWidth 3).
  {
   const a=Math.round((624462-village[0]-x0)/size*256), b=Math.round((village[1]-5103330-z0)/size*256);
@@ -268,33 +299,57 @@ try{
  }
  const fine={level:8,i:0,j:0,x0,z0,size,ground,canopy,road,brook:null};
  terrain.find=()=>fine;
- let coverClass=0;
- terrain.groundClassAt=(x,z)=>{
-  const e=x+village[0], n=village[1]-z;
-  if(Math.abs(e-624454)<1&&Math.abs(n-5103330)<1)return 4;
-  if(Math.abs(e-624458)<1&&Math.abs(n-5103330)<1)return 6;
-  return coverClass;
- };
  globalThis.fetch=async url=>new Response(lotTiles.get(String(url).split('/').pop()));
  try{
   const ax=624432-village[0], az=village[1]-5103330;
+  const gx=624450-village[0];
+  const bx=624478-village[0], openX=624510-village[0];
+  // Real YardProps: while mapped paved tile is pending (-1), bale verdict must defer (not cache 0 or 1).
+  const bales=new YardProps([
+   {id:1,kind:'bale',x:bx,z:az,yaw:0,house:0,tone:0.5,field:true},
+   {id:2,kind:'bale',x:openX,z:az,yaw:0,house:0,tone:0.5,field:true},
+  ],terrain,true);
+  // Give flat paved cell raw canopy 0 briefly before paved tile loads: without pending defer, it would wrongly cache field=1!
+  const baleA=Math.round(624478-624400), baleB=Math.round(5103400-5103330);
+  const savedBaleCanopy=canopy[baleB*S+baleA];
+  canopy[baleB*S+baleA]=0;
+  const cam=new THREE.PerspectiveCamera(); cam.position.set(bx,25,az); cam.updateMatrixWorld();
+  bales.update(cam,0.1);
+  assert.equal(bales.live[0].field,-1,'yard prop pending defer');
+  assert.equal(bales.live[1].field,-1,'open field bale also defers while its mapped tile is pending');
+  canopy[baleB*S+baleA]=savedBaleCanopy;
   // Before paved tile loads: raw canopy remains and lotAsphalt is unset.
   const pre=terrain.surfaceAt(ax,az);
   assert.equal(pre.lotAsphalt,undefined,'unloaded paved tile leaves lotAsphalt unset');
   assert.ok(pre.canopy>9,'unloaded paved tile leaves canopy intact');
   lotLayer.update(ax,az);
   await flush();
+  // After paved tile loads: mapped lot clears canopy to 0, yet YardProps must reject the hay bale on the lot.
+  bales.update(cam,0.6);
+  assert.equal(bales.live[0].field,0,'yard prop lot reject');
+  assert.equal(bales.live[1].field,1,'open field bale is accepted once tile loads');
+  assert.equal(bales.active.some(l=>l.p.id===1),false,'yard prop lot reject: no bale active on paved lot');
+  assert.equal(bales.active.some(l=>l.p.id===2),true,'open field bale remains active');
   const sAsphalt=terrain.surfaceAt(ax,az);
   assert.equal(sAsphalt.lotAsphalt,true,'paved lot asphalt contact');
   assert.equal(sAsphalt.lotGravel,undefined,'asphalt cell is not gravel');
   assert.equal(sAsphalt.canopy,0,'paved lot canopy clear');
-  const sGravel=terrain.surfaceAt(624450-village[0],az);
+  const sGravel=terrain.surfaceAt(gx,az);
   assert.equal(sGravel.lotGravel,true,'paved lot gravel contact');
   assert.equal(sGravel.lotAsphalt,undefined,'gravel cell is not asphalt');
   assert.equal(sGravel.canopy,0,'paved lot canopy clear');
+  // Real coverAt class-4 water check (desktop path): groundClassAt is 0, coverAt is 4 -> lot must NOT apply or clear canopy.
+  assert.equal(terrain.groundClassAt(624454-village[0],az),0,'real groundClassAt never returns class 4');
+  assert.equal(terrain.coverAt(624454-village[0],az),4,'real coverAt returns class 4 water');
   const sWater=terrain.surfaceAt(624454-village[0],az);
   assert.equal(sWater.lotAsphalt,undefined,'paved lot water guard');
   assert.ok(sWater.canopy>9,'paved lot water guard');
+  // Sea-height water guard on phone/touch path (coverPixels = null, coverAt returns 0).
+  terrain.coverPixels=null;
+  const sSea=terrain.surfaceAt(624456-village[0],az);
+  assert.equal(sSea.lotAsphalt,undefined,'paved lot sea guard');
+  assert.ok(sSea.canopy>9,'paved lot sea guard');
+  terrain.coverPixels=coverImage;
   const sMineral=terrain.surfaceAt(624458-village[0],az);
   assert.equal(sMineral.mineral,true,'mineral priority preserved');
   assert.equal(sMineral.lotAsphalt,undefined,'mineral takes priority over lotAsphalt');
@@ -315,6 +370,10 @@ try{
   assert.equal(v.surfaceName,'pavement','paved lot asphalt contact');
   assert.ok(Math.hypot(v.x-ax,v.z-az)>3,'paved lot asphalt contact: car drives uphill cleanly');
   assert.ok(v.speed*3.6>12,'paved lot asphalt contact: car accelerates uphill cleanly');
+  // Real Vehicle on class-2 gravel lot resolves to gravel, not grass or brush.
+  v.place(gx,az,0);
+  v.update(1/60,{throttle:1,steer:0,handbrake:false,touch:true});
+  assert.equal(v.surfaceName,'gravel','car gravel lot contact');
   // BikeRide also resolves asphalt and gravel lots cleanly.
   const bikeCtx={terrain:{cartRoads:false},roads:{deckHeight:()=>null},x:ax,z:az,y:25};
   assert.equal(BikeRide.prototype.surface.call(bikeCtx,sAsphalt).name,'pavement','paved lot asphalt contact');
