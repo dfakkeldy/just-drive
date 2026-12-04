@@ -988,7 +988,7 @@ for (const [area, mPath, bPath] of AREAS) {
     judique: [617134.985, 5081420.851],
   };
 
-  const showcaseFixtureFor = (reg) => {
+  const showcaseFixtureFor = (reg, includeBakedStyle = true) => {
     const cx = reg.bakedCenter ? reg.bakedCenter[0] : reg.at[0];
     const cy = reg.bakedCenter ? reg.bakedCenter[1] : reg.at[1];
     const regB = {
@@ -1000,7 +1000,7 @@ for (const [area, mPath, bPath] of AREAS) {
       axisDeg: reg.axisDeg, length: reg.length, width: reg.width, eave: reg.eave, ridge: reg.ridge,
       roof: reg.roof, kind: 'house', confidence: 0.9,
     };
-    const baseStyles = reg.bakedEntrance !== undefined || reg.bakedFront !== undefined
+    const baseStyles = includeBakedStyle && (reg.bakedEntrance !== undefined || reg.bakedFront !== undefined)
       ? {
         [String(reg.buildingId)]: {
           wall: '#d9d6cc', roof: '#474a4d', trim: '#eceae2', roofMaterial: 'shingle',
@@ -1045,10 +1045,12 @@ for (const [area, mPath, bPath] of AREAS) {
       assert.ok(Math.abs(b.length - entry.length) <= 0.1 && Math.abs(b.width - entry.width) <= 0.1, `${entry.slug} registry dimensions match baked building`);
       assert.ok(Math.abs(b.eave - entry.eave) <= 0.1 && Math.abs(b.ridge - entry.ridge) <= 0.1, `${entry.slug} registry heights match baked building`);
       assert.equal(b.buildingId !== undefined, Boolean(entry.multiPart), `${entry.slug} multiPart matches baked buildingId presence`);
-      // Verify clean-clone CI fixture produces identical effective placement anchors and semantic audit counts to baked land (with game style resolution)
+      // Verify clean-clone CI fixture produces identical effective placement anchors and semantic audit counts to baked land (with game style resolution).
+      // Before the Judique building-styles delta installs, areas/judique/building-styles.json has 0 styles; once installed (or in Mabou/Port Hood), require full baked style parity.
       const bakedStyle = styles[String(entry.buildingId)];
       const bakedAnchors = buildingAnchors(b, bakedStyle, manifest.village, 1.5, manifest.seaLevel ?? 0);
-      const ciFix = showcaseFixtureFor(entry);
+      const useBakedStyle = area !== 'judique' || Object.keys(bakedStyles ?? {}).length > 0;
+      const ciFix = showcaseFixtureFor(entry, useBakedStyle);
       const ciAnchors = buildingAnchors(ciFix.building, ciFix.style, [entry.at[0], entry.at[1]], 1.5, 0);
       assert.equal(ciAnchors.roofShape, bakedAnchors.roofShape, `${entry.slug} CI fixture roofShape (${ciAnchors.roofShape}) matches baked (${bakedAnchors.roofShape})`);
       assert.ok(Math.hypot(ciAnchors.frontNormal.x - bakedAnchors.frontNormal.x, ciAnchors.frontNormal.z - bakedAnchors.frontNormal.z) < 0.01, `${entry.slug} CI fixture frontNormal matches baked land`);

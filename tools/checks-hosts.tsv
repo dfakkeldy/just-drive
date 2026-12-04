@@ -406,3 +406,4 @@ area-crossings-rules	portable	yes	Pure Node rules, URL/handoff and Edge/sign geo
 area-crossings-rules-mutations	portable	yes	Twenty-three in-memory mutants for seamless area crossings; no land data needed
 area-crossings-land	portable	yes	Node check over all six baked areas verifying all 52 crossing arrival poses and committed data table
 area-crossings-browser	unproven	no	Hardware WebGL browser proof: live Highway 19 Judique -> Port Hood drive, Mail mode route-end safety, and 3 guide signs on desktop HIGH + phone LOW
+judique-styles-delta	portable	yes	Python synthetic make/verify/install/rollback/refusal fixture (runs in CI without data/); checks Judique building styles state, hand-built site invariants and byte-for-byte step-30 remake when data/baked exists

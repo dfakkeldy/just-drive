@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "area": "judique",
+  "pack": "areas/judique",
+  "inputs": {
+    "areas/judique/buildings.json": "bb51fbe87cf55d636db3d284826d42e2d52d9dbc5fbb1452235f0c5a842c0f86",
+    "areas/judique/roads.json": "ca15b47b7d71407f4950944bc16344eb3d9c45addeac917382382cfe67a1eaa4",
+    "pipeline/observed_styles_judique.json": "d1bc66194025c689717a0df3a0036747024154259ca1cfa90193f7d3b601bf4d"
+  },
+  "beforeManifestBuildingStyles": {
+    "file": "building-styles.json",
+    "count": 0
+  },
+  "afterManifestBuildingStyles": {
+    "file": "building-styles.json",
+    "count": 668
+  },
+  "files": [
+    {
+      "file": "areas/judique/building-styles.json",
+      "before": "52d80b7746a8a7cb9477d0a9cf7e4e1aa9454860329fbc08aaeadfaca43fbe6d",
+      "beforeBytes": 94,
+      "sha256": "ce80b51c3e90fc07ea6c653752f4abcf3ad873e1e37e4ad674f4022aa59a2522",
+      "bytes": 174194,
+      "styleCount": 668,
+      "houseCount": 360
+    }
+  ]
+}
