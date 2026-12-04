@@ -63,21 +63,6 @@ export class Paved {
     const cached=this.entries.get(name)?.data;if(cached)return cached;
     return classTile(await (await readFile(this.base,`paved/${name}`)).arrayBuffer());
   }
-  /** The inn uses the same mapped cells for tire contact and visible pavement. */
-  maritimeInnAsphaltAt(x: number, z: number): boolean {
-    if (this.index.area !== 'pointtupper') return false;
-    const east = x + this.vx, north = this.vy - z;
-    // Bounds around the mapped inn lots, in EPSG:2961 metres. Clip at the
-    // surveyed Reeves Street and Sydney Road centrelines to exclude lots across them.
-    if (east < 628535 || east > 628672 || north < 5052420 || north > 5052565) return false;
-    const reevesNorth = 5052560 - (east - 628540.74) * 63.11 / 134.26;
-    const sydneyEast = 628605.42 + (north - 5052420) * 67.09 / 77.44;
-    if (north >= reevesNorth || east >= sydneyEast) return false;
-    const col = Math.floor((east - this.index.origin[0]) / this.index.resolution);
-    const row = Math.floor((this.index.origin[1] - north) / this.index.resolution);
-    const tile = this.entries.get(`${Math.floor(col / SIDE)}_${Math.floor(row / SIDE)}.r8`);
-    return tile?.data?.[(row % SIDE) * SIDE + col % SIDE] === 1;
-  }
   /** Mapped lot class at world metres: -1 mapped tile not yet loaded, 0 empty, 1 hard paved (asphalt), 2 gravel lot. */
   lotClassAt(x: number, z: number): number {
     if (!Number.isNaN(this.left)) {

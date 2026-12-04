@@ -21,10 +21,11 @@
     },
     {
       "file": "web/src/terrain.ts",
-      "before": "216d82b5cba794924fd734e756197c17436cdca50a0ab0927ea972fb7d99f794",
-      "sha256": "2cbde261d81edd0099d111ac3eda69eb7acfa9fa426e5edcdb3c0baa21b0c400",
+      "before": "2cbde261d81edd0099d111ac3eda69eb7acfa9fa426e5edcdb3c0baa21b0c400",
+      "sha256": "ca5cadc6cc729fe2dd7d6877cb721048da10c6ab3b71ed00607fb98ff509a472",
       "previous": [
-        "216d82b5cba794924fd734e756197c17436cdca50a0ab0927ea972fb7d99f794"
+        "216d82b5cba794924fd734e756197c17436cdca50a0ab0927ea972fb7d99f794",
+        "2cbde261d81edd0099d111ac3eda69eb7acfa9fa426e5edcdb3c0baa21b0c400"
       ]
     },
     {

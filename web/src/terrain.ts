@@ -14,6 +14,7 @@ import { updateCoastView } from './coast-view';
 import { coastRecessUniforms, quarryGypsumFill, QUARRY_GRAVEL_FILL, RECESSES, type RockSite } from './coast-site';
 import { BROOK_SAMPLE, brookBlend, brookDistance, brookField, Streams } from './streams';
 import { GroundCover, type GroundMeta, clearsGroundTrees } from './ground-cover';
+import { WATER_COVER_CLASS, isSeaHeight } from './water-bounds';
 import type { GroundRay } from './sun-seeker-rules';
 
 export interface Manifest {
@@ -64,6 +65,7 @@ export interface Surface {
   water?: boolean;     // mapped inland water; its LiDAR return is the surface, not a measured bed
   waterLimit?: number; // drawn water/return height plus contact tolerance; airborne bodies above it stay dry
   lotAsphalt?: boolean; // off-road paved lot contact
+  lotGravel?: boolean;  // off-road mapped gravel lot contact
   mineral?: boolean;  // confirmed class 6 or authored quarry paint; never a road, grading or collision
   level: number;        // detail level the answer came from
 }
@@ -1439,8 +1441,15 @@ export class Terrain {
     if(!this.cartRoads&&!out.deck&&!out.water){
       const quarry=this.coast?.quarry&&this.coast.contains(x,z);
       if(quarry ? this.quarryMineral(t,x,z,out,lerp) : this.groundClassAt(x,z)===6)out.mineral=true;
-      if (!out.mineral && (out.kind === 0 || out.roadDist > out.halfWidth + .4)
-        && this.paved?.maritimeInnAsphaltAt(x, z)) out.lotAsphalt = true;
+      const lotClass=this.paved&&!isSeaHeight(out.ground,this.seaLevel)&&this.coverAt(x,z)!==WATER_COVER_CLASS?(this.paved.lotClassAt?.(x,z)??0):0;
+      if(lotClass>0){
+        // Mapped paved and gravel lots clear trees (trees.ts) and zero canopy in the shader (paved-shader.ts).
+        out.canopy=0;
+        if(!out.mineral&&(out.kind===0||out.roadDist>out.halfWidth+.4)){
+          if(lotClass===1)out.lotAsphalt=true;
+          else if(lotClass===2)out.lotGravel=true;
+        }
+      }
     }
     return out;
   }
