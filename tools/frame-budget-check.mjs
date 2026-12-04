@@ -10,7 +10,7 @@ const [, first] = process.argv.slice(2);
 const origin = first ? new URL(first).origin : null, port = process.env.CDP_PORT ?? '9538';
 const baselinePath = process.env.FRAME_BUDGET_BASELINE ?? fileURLToPath(new URL('./baseline/frame-budget.json', import.meta.url));
 import { metrics, scenes, modes, allKeys, selectedRows, parseArgs, coverage, assetClass, compare, updateRow, serialize, PHONE_CAP } from './frame-budget-policy.mjs';
-import { farLand, effective, stored } from './frame-budget-far.mjs';
+import { farLand, effective, stored, phoneOffFarDrawn } from './frame-budget-far.mjs';
 const FAR_STATE = farLand(); // throws on a half-installed far pack
 // Phone detail's "Far views on phone" choice (web/src/far-choice.ts). Unset: the game's default, Off, which the pins
 // mean; coarse or full sample the far scene on phone rows (they are measured, not pinned: Settings > Advanced).
@@ -401,11 +401,13 @@ export async function measure(scene, mode, mutation, options = {}) {
     const device=await page.read(`(() => {const gl=mmm.renderer.getContext(),e=gl.getExtension('WEBGL_debug_renderer_info');return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)})()`);
     assert.ok(!/swiftshader|llvmpipe|software/i.test(device),'hardware GPU required: '+device);
     if (!mode.phone && scene.id==='harbour-water') assert.ok(result.passes.some(p=>p.label==='mirror' && p.calls>0),'harbour must include a real water mirror pass');
-    // Phone Off (after land): the far views pack stays out of the frame entirely, so the phone pins keep their
-    // meaning. Checked at the end of the measurement, against every request the page made.
+    // Phone Off (after land): the far views pack stays out of the frame, so the phone pins keep their meaning.
+    // Only a standalone Canso Causeway corridor instance on an active Causeway site may exist with no far-pack fetch (PR #318).
+    // Checked at the end of the measurement, against every request the page made.
     if(FAR_STATE==='after'&&options.farWait!==false&&!farOn(mode)) {
       assert.deepEqual(page.farPaths,[],`${scene.id}/${mode.id}: far views requested on a phone with Far views on phone Off`);
-      assert.ok(!await page.read('!!(mmm.farLand||mmm.tall||mmm.farTurbines)'),`${scene.id}/${mode.id}: far views drawn on a phone with Far views on phone Off`);
+      const farState=await page.read(`(()=>{const t=mmm.tall;return {farLand:!!mmm.farLand,farTurbines:!!mmm.farTurbines,causewaySite:!!mmm.causewaySite,tall:t?{causewayLinesOnly:t.causewayLinesOnly,coarse:t.coarse,turbineCount:t.turbineCount,lineSources:[...(t.lineSources??[])],wireCount:t.wireCount,wireMeshes:t.group.children.filter(c=>c.isLineSegments).length,extraMeshes:t.group.children.some(c=>!c.isInstancedMesh&&!c.isLineSegments)||t.group.children.filter(c=>c.isInstancedMesh&&c.name!=='tall-beacons').length>1||!!t.group.getObjectByName('tall-rotors')||!!t.group.getObjectByName('tall-turbine-beacons')}:null};})()`);
+      assert.ok(!phoneOffFarDrawn(farState),`${scene.id}/${mode.id}: far views drawn on a phone with Far views on phone Off`);
     }
     return {...result, seconds:(Date.now()-started)/1000, url:page.url.replace(options.origin??origin,''), viewport:mode.phone ? [390,844] : [1400,950]};
   } finally { await page.close(); }

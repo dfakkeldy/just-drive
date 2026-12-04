@@ -30,3 +30,12 @@ const shift=(baseline,sign,state,deltas)=>{
 export const effective=(baseline,state=farLand(),deltas=FAR_DELTAS)=>shift(baseline,1,state,deltas);
 /** What --update/--raise writes: always the land without the far pack. */
 export const stored=(next,state=farLand(),deltas=FAR_DELTAS)=>shift(next,-1,state,deltas);
+export const CAUSEWAY_CORRIDORS=Object.freeze(['osm:w185892766','osm:w271063033']);
+/** Phone Off must draw no far pack; only a standalone causeway-corridor TallLandmarks on a Causeway site is allowed. */
+export function phoneOffFarDrawn(state){
+ if(state.farLand||state.farTurbines)return true;
+ if(!state.tall)return false;
+ const t=state.tall,sources=Array.isArray(t.lineSources)?t.lineSources:[];
+ const onlyCausewayCorridors=sources.length===CAUSEWAY_CORRIDORS.length&&new Set(sources).size===CAUSEWAY_CORRIDORS.length&&sources.every(s=>CAUSEWAY_CORRIDORS.includes(s));
+ return !(state.causewaySite&&t.causewayLinesOnly===true&&t.coarse===false&&t.turbineCount===0&&onlyCausewayCorridors&&Number.isInteger(t.wireCount)&&t.wireCount>0&&t.wireMeshes===t.wireCount&&t.extraMeshes!==true);
+}

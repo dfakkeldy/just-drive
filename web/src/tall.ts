@@ -138,21 +138,30 @@ export class TallLandmarks {
   private readonly wires: { mesh: THREE.LineSegments; x: number; z: number; radius: number }[] = [];
   private nextSeat = 0;
   readonly turbineCount: number;
+  readonly coarse: boolean;
+  readonly causewayLinesOnly: boolean;
+  readonly lineSources: readonly string[];
+  readonly wireCount: number;
 
   /** `coarse` (the phone's Coarse far views): no draws unless `causewayLinesOnly` keeps the two causeway circuits.
    *  The turbines' solids stay; FarTurbines draws them. */
   constructor(rawData: TallFile, private terrain: Terrain, low: boolean, shared: Record<string, THREE.IUniform>, dark: boolean, showFar = FAR_TURBINES, coarse = false, causewayLinesOnly = false) {
-    const data = coarse
-      ? (causewayLinesOnly ? { ...rawData, turbines: [], far: [], towers: [], lines: causewayTransmissionLines(rawData.mid) } : rawData)
-      : (causewayLinesOnly ? rawData : mergeStraitTall(rawData));
+    this.coarse = coarse;
+    this.causewayLinesOnly = causewayLinesOnly;
+    const data = causewayLinesOnly
+      ? { ...rawData, turbines: [], far: [], towers: [], lines: causewayTransmissionLines(rawData.mid) }
+      : (coarse ? rawData : mergeStraitTall(rawData));
     const village = terrain.manifest.village;
     // Unknown far ground is retained as null in data; do not float a turbine on a guessed sea-level base.
-    const turbines = [...rawData.turbines, ...(showFar ? rawData.far : [])].filter(p => p.ground !== null);
+    const turbineSource = coarse ? rawData : data;
+    const turbines = [...turbineSource.turbines, ...(showFar ? turbineSource.far : [])].filter(p => p.ground !== null);
     this.turbineCount = turbines.length;
     if (coarse) {
       // FarTurbines' shaft scales with the rotor diameter: the solid is as wide as the drawn base.
       for (const p of turbines) { const radius = Math.max(p.hub, p.diameter) * .023; this.solids.push({ x: p.e - village[0], z: village[1] - p.n, half: radius, halfWidth: radius, heading: 0 }); }
       if (!causewayLinesOnly) {
+        this.lineSources = Object.freeze([]);
+        this.wireCount = 0;
         this.low = low;
         return;
       }
@@ -394,6 +403,8 @@ export class TallLandmarks {
         this.wires.push({ mesh, x: c.x, z: c.z, radius: g.boundingSphere!.radius });
       }
     }
+    this.lineSources = Object.freeze(data.lines.map(l => l.source ?? ''));
+    this.wireCount = this.wires.length;
     this.low = low;
     this.update(new THREE.PerspectiveCamera(), 0);
   }
