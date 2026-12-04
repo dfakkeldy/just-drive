@@ -175,6 +175,69 @@ export function cameraLiveUrl(
   return pathArea ? `/${cam.area}?${query}` : `/?${query}`;
 }
 
+/** Match a `?cam=e,n,eye,heading,pitch,fov` query against the known highway cameras. */
+export function cameraForQuery(params: URLSearchParams): HighwayCamera | null {
+  const raw = params.get('cam');
+  if (!raw) return null;
+  const parts = raw.split(',').map(Number);
+  if (parts.length < 6 || parts.some(n => !Number.isFinite(n))) return null;
+  const [e, n, eye, heading, pitch, fov] = parts;
+  for (const cam of HIGHWAY_CAMERAS) {
+    const p = cam.pose;
+    if (
+      Math.abs(e - p.e) <= 1e-3 &&
+      Math.abs(n - p.n) <= 1e-3 &&
+      Math.abs(eye - p.eye) <= 1e-3 &&
+      Math.abs(heading - p.heading) <= 1e-3 &&
+      Math.abs(pitch - p.pitch) <= 1e-3 &&
+      Math.abs(fov - p.fov) <= 1e-3
+    ) {
+      return cam;
+    }
+  }
+  return null;
+}
+
+/** Return the matched highway camera when a full camera view page should show a Back control.
+ * Embedded iframe previews (`still=1` or running inside an iframe) stay free of that button;
+ * phone detail recovery (`q=low&detailRecovery=...`) keeps it. */
+export function shouldShowCameraBack(params: URLSearchParams, isEmbedded = false): HighwayCamera | null {
+  if (isEmbedded) return null;
+  if (params.get('hud') !== '0' || params.get('camground') !== '1') return null;
+  if (params.get('still') === '1') return null;
+  return cameraForQuery(params);
+}
+
+/** True when `history.back()` will stay on the same origin and leave the current camera URL.
+ * Rejects camera-view referrers too (e.g. after phone detail recovery's `location.replace`),
+ * where the previous history entry may still belong to another site. */
+export function canUseCameraHistoryBack(historyLength: number, referrer: string, currentHref: string): boolean {
+  if (historyLength <= 1 || !referrer) return false;
+  try {
+    const ref = new URL(referrer);
+    const cur = new URL(currentHref);
+    if (ref.origin !== cur.origin || ref.href === cur.href) return false;
+    if (cameraForQuery(ref.searchParams) !== null) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Fallback start URL (title card) with the same area when there is no same-site history to return to. */
+export function cameraBackUrl(
+  site: { readonly brand: 'mail' | 'just' },
+  areaId: string,
+  params?: URLSearchParams,
+): string {
+  const safeArea = areaId || 'mabou';
+  if (site.brand === 'just') {
+    const keepSite = params?.get('site') === 'just';
+    return keepSite ? `/${encodeURIComponent(safeArea)}?site=just` : `/${encodeURIComponent(safeArea)}`;
+  }
+  return safeArea === 'mabou' ? '/' : `/?area=${encodeURIComponent(safeArea)}`;
+}
+
 export interface CameraBoundsReport {
   ok: boolean;
   reasons: string[];
