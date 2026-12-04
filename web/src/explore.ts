@@ -98,7 +98,7 @@ export function prepareExplore(): void {
     }
     #savePictureButton:active{background:var(--maple)}
     #savePictureButton[hidden],body:not(.tcOn,.droneOn) #savePictureButton{display:none}
-    #savePictureStatus{position:fixed;z-index:7;left:50%;top:calc(72px + env(safe-area-inset-top,0px));transform:translateX(-50%);
+    #savePictureStatus{position:fixed;z-index:7;left:50%;top:calc(72px + var(--safe-top,env(safe-area-inset-top,0px)));transform:translateX(-50%);
       padding:8px 12px;border-radius:6px;background:var(--panel-solid);color:var(--ink);font:13px var(--mono);pointer-events:none}
     body.droneOn.droneSticks #savePictureStatus{top:auto;bottom:calc(78px + var(--safe-bottom,env(safe-area-inset-bottom,0px)));
       padding:6px 8px;font-size:10px;white-space:nowrap}
@@ -108,7 +108,7 @@ export function prepareExplore(): void {
     }
     @media(orientation:landscape) and (min-width:421px) and (max-height:319px){
       body.droneOn.droneSticks #savePictureStatus{left:auto;right:calc(22px + var(--drone-stick-size) + env(safe-area-inset-right,0px));
-        top:calc(134px + env(safe-area-inset-top,0px));bottom:auto;transform:none;box-sizing:border-box;max-width:56px;padding:4px;font-size:9px;white-space:normal;overflow-wrap:break-word;text-align:center}
+        top:calc(134px + var(--safe-top,env(safe-area-inset-top,0px)));bottom:auto;transform:none;box-sizing:border-box;max-width:56px;padding:4px;font-size:9px;white-space:normal;overflow-wrap:break-word;text-align:center}
     }
     @media(orientation:landscape) and (max-width:420px) and (max-height:319px){
       body.droneOn.droneSticks #savePictureStatus{left:calc(50% + (env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)) / 2);right:auto;top:auto;bottom:calc(14px + var(--safe-bottom,env(safe-area-inset-bottom,0px)));
@@ -120,7 +120,7 @@ export function prepareExplore(): void {
 
 export function watchPictureStatus(status: HTMLElement): void {
   const probe = Object.assign(document.createElement('span'), { ariaHidden: 'true' });
-  probe.style.cssText = 'position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);pointer-events:none;visibility:hidden';
+  probe.style.cssText = 'position:fixed;inset:var(--safe-top,env(safe-area-inset-top,0px)) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);pointer-events:none;visibility:hidden';
   document.body.append(probe);
   const props = ['left', 'right', 'top', 'bottom', 'transform', 'maxWidth', 'whiteSpace', 'fontSize', 'lineHeight', 'padding', 'boxSizing', 'textAlign'] as const;
   const reset = () => { for (const p of props) status.style[p] = ''; };

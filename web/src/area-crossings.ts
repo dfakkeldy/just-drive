@@ -37,7 +37,7 @@ export {
 } from './area-crossings-rules';
 
 const CSS = `
-#crossingBanner{position:fixed;left:50%;top:max(22%,calc(68px + env(safe-area-inset-top,0px)));transform:translateX(-50%);z-index:26;
+#crossingBanner{position:fixed;left:50%;top:max(22%,calc(68px + var(--safe-top,env(safe-area-inset-top,0px))));transform:translateX(-50%);z-index:26;
   min-width:min(300px,calc(100vw - 32px));max-width:calc(100vw - 32px);box-sizing:border-box;
   padding:14px 22px;border-radius:10px;background:rgba(0,82,49,.94);border:2.5px solid #f4f7f2;
   color:#ffffff;text-align:center;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;

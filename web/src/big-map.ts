@@ -11,7 +11,7 @@ const CSS = `
 #bigMapButton{position:fixed;cursor:pointer}
 body.droneOn.droneSticks #bigMapButton{position:fixed;top:calc(76px + var(--drone-safe-top,env(safe-area-inset-top,0px)));right:calc(104px + var(--drone-safe-right,env(safe-area-inset-right,0px)));width:70px;height:56px;box-sizing:border-box;z-index:6;pointer-events:auto;margin:0;padding:0 8px;border:1px solid rgba(238,242,246,.3);border-radius:10px;background:var(--panel);color:var(--ink);font:700 12px var(--mono)}
 body.tcOn #bigMapButton{position:static;min-width:56px;min-height:56px;flex:none;pointer-events:auto;margin:0}
-#bigMap{position:fixed;inset:0;z-index:23;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#17323c;color:#f2f1e4;font:14px/1.4 system-ui,sans-serif;box-sizing:border-box;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#bigMap{position:fixed;inset:0;z-index:23;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#17323c;color:#f2f1e4;font:14px/1.4 system-ui,sans-serif;box-sizing:border-box;padding:var(--safe-top,env(safe-area-inset-top,0px)) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 #bigMap[hidden],#bigMapButton[hidden],#mapCard[hidden],#mapIndex[hidden]{display:none}
 #bigMap header{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#10242b;border-bottom:1px solid #668085}
 #bigMap h2{margin:0 auto 0 0;font:600 20px/1.15 "Iowan Old Style",Palatino,Georgia,serif}#bigMap button{min-height:44px;min-width:44px;cursor:pointer;background:#24414a;border:1px solid #779398;border-radius:6px;color:inherit;padding:8px 12px;font:inherit}

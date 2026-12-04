@@ -33,7 +33,7 @@ const CSS = `
 #doorPrompt strong,#interiorHud strong{display:block;color:#efbb68;letter-spacing:.08em;font-size:12px}
 #doorPrompt button,#interiorHud button{font:700 13px ui-monospace,monospace;color:#fff3d6;border:1px solid #b58b50;background:#684326;padding:12px 18px;border-radius:3px;min-height:44px;cursor:pointer}
 #doorPrompt button{margin:8px 0 0}#doorPrompt button:disabled{opacity:.55;cursor:default}
-#interiorHud{top:max(16px,env(safe-area-inset-top));left:16px;right:16px;max-width:680px;white-space:pre-line;display:grid;grid-template-columns:1fr auto;column-gap:12px}
+#interiorHud{top:max(16px,var(--safe-top,env(safe-area-inset-top,0px)));left:16px;right:16px;max-width:680px;white-space:pre-line;display:grid;grid-template-columns:1fr auto;column-gap:12px}
 #interiorHud button{grid-column:2;grid-row:1;margin:0;background:#292e2c}#interiorHud>strong{grid-column:1;grid-row:1;align-self:center}#interiorReadout{grid-column:1/-1;margin-top:8px}
 #doorPrompt[hidden],#interiorHud[hidden]{display:none}
 #interiorFade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:30}

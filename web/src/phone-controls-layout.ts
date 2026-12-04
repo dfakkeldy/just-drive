@@ -26,11 +26,17 @@ export function portraitControls(v: PhoneControlView): Record<string, ControlRec
       put('mailButton', right - 64, rowBottom - 64, 64, 64); rowBottom -= 70;
       put('cameraButton', right - 64, rowBottom - 64, 64, 64); rowBottom -= 70;
     }
-    const pictureBottom = (v.top ?? 6) + 3 * 56 + 2 * gap;
+    const rightTopLimit = (v.top ?? 6) + (v.mail ? 56 : 3 * 56 + 2 * gap);
+    let leftBottom = bottom - pedal - gap;
     for (const id of ['tcHorn', 'tcView', 'tcReset']) {
       const top = rowBottom - 56;
-      put(id, !v.mail && top < pictureBottom + gap ? left : right - 56, top, 56, 56);
-      rowBottom -= 62;
+      if (top < rightTopLimit + gap) {
+        put(id, left, leftBottom - 56, 56, 56);
+        leftBottom -= 62;
+      } else {
+        put(id, right - 56, top, 56, 56);
+        rowBottom -= 62;
+      }
     }
   } else {
     if (v.mail) { put('mailButton', right - 72, rowBottom - 72, 72, 72); put('cameraButton', right - 142, rowBottom - 64, 64, 64); }

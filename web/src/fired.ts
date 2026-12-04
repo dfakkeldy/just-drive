@@ -15,7 +15,7 @@ const CSS = `
 #firedLadder{display:grid;grid-template-columns:repeat(${LADDER.length},1fr);gap:3px;margin:5px 0 3px}
 #firedLadder i{display:block;height:7px;background:#ffffff26;border-radius:2px;overflow:hidden}
 #firedLadder i b{display:block;height:100%;background:var(--maple)}
-#firedNote{position:fixed;z-index:6;left:50%;top:calc(22% + env(safe-area-inset-top,0px));transform:translateX(-50%);
+#firedNote{position:fixed;z-index:6;left:50%;top:calc(22% + var(--safe-top,env(safe-area-inset-top,0px)));transform:translateX(-50%);
  box-sizing:border-box;width:max-content;max-width:min(520px,calc(100% - 24px));padding:10px 14px;background:rgba(12,20,28,.94);
  border:1px solid #69747c;border-top:3px solid var(--maple);border-radius:8px;font:14px/1.45 system-ui,sans-serif;text-align:center;pointer-events:none}
 #firedNote b{display:block;font-size:17px;letter-spacing:.02em}
@@ -25,7 +25,7 @@ body.tcOn #firedHud,body.indoorOn #firedHud,body.indoorOn #firedNote{display:non
 #firedLine{display:none}
 body.tcOn #firedLine{display:block;font-size:10px;line-height:18px;padding:2px 5px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
  background:linear-gradient(90deg,#d0632e99 var(--fill,0%),var(--panel) var(--fill,0%))}
-body.tcOn #firedNote{font-size:12px;top:calc(30% + env(safe-area-inset-top,0px))}
+body.tcOn #firedNote{font-size:12px;top:calc(30% + var(--safe-top,env(safe-area-inset-top,0px)))}
 body.tcOn #firedNote b{font-size:14px}
 `;
 const NOTE_SECONDS = 5, LAST_SECONDS = 3;

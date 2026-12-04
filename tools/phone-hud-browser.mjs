@@ -8,12 +8,13 @@ import { cdp, cdpFetch } from './cdp.mjs';
 import { mpLayoutScript } from './mp-layout-fixture.mjs';
 const [out,first]=process.argv.slice(2), base=new URL(first).origin, port=process.env.CDP_PORT??'9568';
 mkdirSync(out,{recursive:true});
-const defaultSizes=[[320,568],[844,390],[932,430],[1000,462],[390,844],[430,932],[375,553],[375,667],[390,664],[553,375],[667,375,true],[568,320],[640,360],[320,460],[280,653]];
+const defaultSizes=[[320,568],[844,390],[932,430],[1000,462],[390,844],[393,852],[430,932],[375,553],[375,667],[390,664],[553,375],[667,375,true],[568,320],[640,360],[320,460],[280,653]];
 const wanted=(process.env.SIZES??'').trim().split(/\s+/).filter(Boolean);
 const sizeKey=([w,h,safe])=>`${w}x${h}${safe?'-safe':''}`;
 for(const name of wanted)assert.ok(defaultSizes.some(s=>sizeKey(s)===name),'unknown phone size '+name);
 const sizes=defaultSizes.filter(s=>!wanted.length||wanted.includes(sizeKey(s)));
-const ids=['phoneLine','hud','shiftHud','stopHint','miniMap','relief','radio','photoTag','gear','pauseButton','droneButton','tcReset','tcView','tcHorn','tcTrack','tcBrake','tcGo','tcPull','cameraButton','mailButton','placesButton','bikeJump','savePictureButton'];
+const ids=['phoneLine','hud','shiftHud','stopHint','roadCondition','miniMap','relief','radio','photoTag','gear','pauseButton','droneButton','tcReset','tcView','tcHorn','tcTrack','tcBrake','tcGo','tcPull','cameraButton','mailButton','placesButton','bikeJump','savePictureButton'];
+const LONGEST_ROAD_LABEL='Temperature dropping · slushy roads, icy bridges';
 const controls=['gear','pauseButton','droneButton','tcReset','tcView','tcHorn','tcSteer','tcBrake','tcGo','tcPull','cameraButton','mailButton','miniMapHead','relief','radio','placesButton','savePictureButton'];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const overlaps=(a,b,epsilon=1)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+epsilon && Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+epsilon;
@@ -131,6 +132,32 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
       await read(`mmm.radio.turnTo(${station});mmm.radio.useReception(savedPhoneReception);delete window.savedPhoneReception`);
     }
     await inspect('initial');await shot('');
+    // Show #roadCondition (real RoadConditionHud) with the longest label both alongside any active hint (#stopHint / #placeArrival) and alone.
+    {
+      await read(`(async()=>{
+        let hud=window.__testRoadHud;
+        if(!hud&&!document.getElementById('roadCondition')){
+          const {RoadConditionHud}=await import('/src/road-condition-hud.ts');
+          hud=window.__testRoadHud=new RoadConditionHud();
+        }
+        if(hud)hud.show(${JSON.stringify(LONGEST_ROAD_LABEL)},'slush',true);
+        else{const e=document.getElementById('roadCondition');e.textContent=${JSON.stringify(LONGEST_ROAD_LABEL)};e.dataset.condition='slush';e.hidden=false;}
+      })()`);
+      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      const withHint=await boxes();
+      assert.ok(withHint.some(b=>b.id==='roadCondition'),'road-condition chip is visible on phone');
+      assert.equal(await read(`(()=>{const c=document.getElementById('roadCondition'),p=document.getElementById('placeArrival');if(!c||!p||p.hidden||!p.getClientRects().length||getComputedStyle(p).display==='none')return true;const a=c.getBoundingClientRect(),b=p.getBoundingClientRect();return !(Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1);})()`),true,'road-condition chip clears placeArrival');
+      await inspect('road-condition with hint');
+      if((width===393&&height===852)||(width===844&&height===390)) await shot('-road-condition');
+      if(name==='mail') {
+        const savedHint=await read(`(()=>{const h=document.getElementById('stopHint'),t=h?.textContent??'';if(h)h.textContent='';return t;})()`);
+        await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+        await inspect('road-condition without hint');
+        await read(`(()=>{const h=document.getElementById('stopHint');if(h)h.textContent=${JSON.stringify(savedHint)};})()`);
+      }
+      await read(`(()=>{if(window.__testRoadHud)window.__testRoadHud.show('','dry',false);else{const e=document.getElementById('roadCondition');if(e){e.hidden=true;e.textContent='';}}})()`);
+      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+    }
     assert.equal(await read('mmm.vehicle.touchSpeedLimit'),name==='mail','production mode sets cap for this ride');
     assert.equal(await read(`document.getElementById('phoneLine')?.textContent.includes('LIMIT') ?? false`),false,'resting status has no limiter marker');
     if(name==='mail') {
@@ -220,6 +247,10 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
     }
     // The 320x460 case represents a short browser viewport without a notch.
     if(width<height&&height>460) {
+      const tall=height>=740;
+      const expected=(inset)=>tall?Math.max(inset,60)+26+6:Math.max(inset,56)+6;
+      const browserZero=await read(`document.getElementById('phoneTop').getBoundingClientRect().top`);
+      assert.ok(Math.abs(browserZero-6)<.1,'browser with 0 inset stays at 6 px');
       await read(`document.documentElement.style.setProperty('--test-safe-top','47px');document.documentElement.style.setProperty('--test-safe-bottom','34px')`);
       safe.top=47; safe.bottom=34;
       const browserTop=await read(`document.getElementById('phoneTop').getBoundingClientRect().top`);
@@ -229,18 +260,53 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
       const native=await read(`matchMedia('(display-mode: standalone)').matches`);
       if(!native) await read(`Object.defineProperty(navigator,'standalone',{value:true,configurable:true});dispatchEvent(new Event('pageshow'))`);
       await sleep(100);
-      const top=await read(`document.getElementById('phoneTop').getBoundingClientRect().top`);
-      assert.ok(Math.abs(top-63)<.1,'standalone row is safe top plus 16 px');
-      await inspect('standalone notch');await shot('-standalone');
-      console.log(`${name} ${width}x${height} standalone: native media ${native}, top ${top}`);
-      // Also exercise the iOS navigator.standalone fallback, including a return to Safari.
+      // Verify 0 px inset (WebKit iOS 26 bug), 47 px notch inset, and 59 px Dynamic Island inset all clear the blur band.
+      for(const [inset,label] of [[0,'0'],[47,'47'],[59,'59']]) {
+        await read(`document.documentElement.style.setProperty('--test-safe-top','${inset}px')`);
+        safe.top=inset;
+        await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+        const top=await read(`document.getElementById('phoneTop').getBoundingClientRect().top`);
+        const want=expected(inset);
+        assert.ok(Math.abs(top-want)<.1,`standalone ${width}x${height} inset ${inset}px: got ${top}, want ${want}`);
+        if(tall) assert.ok(top>=86,`tall portrait standalone ${width}x${height} inset ${inset}px clears 85 pt blur band (got ${top})`);
+        if(inset===0||inset===59) {
+          await read(`(()=>{if(window.__testRoadHud)window.__testRoadHud.show(${JSON.stringify(LONGEST_ROAD_LABEL)},'slush',true);else{const e=document.getElementById('roadCondition');if(e){e.textContent=${JSON.stringify(LONGEST_ROAD_LABEL)};e.dataset.condition='slush';e.hidden=false;}}})()`);
+          await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+          await inspect(`standalone-${label}-road-condition`);
+          if(width===393&&height===852) await shot(`-standalone-${label}`);
+          await read(`(()=>{if(window.__testRoadHud)window.__testRoadHud.show('','dry',false);else{const e=document.getElementById('roadCondition');if(e){e.hidden=true;e.textContent='';}}})()`);
+        } else {
+          await inspect('standalone notch');await shot('-standalone');
+        }
+        console.log(`${name} ${width}x${height} standalone inset=${inset}: native media ${native}, top ${top}`);
+      }
+      // Also exercise the iOS navigator.standalone fallback (0 px and 59 px), including a return to Safari.
       await send('Emulation.setEmulatedMedia',{features:[]});
       await read(`Object.defineProperty(navigator,'standalone',{value:true,configurable:true});dispatchEvent(new Event('pageshow'))`);await sleep(100);
-      assert.ok(Math.abs(await read(`document.getElementById('phoneTop').getBoundingClientRect().top`)-63)<.1,'navigator.standalone fallback');
-      await read(`Object.defineProperty(navigator,'standalone',{value:false,configurable:true});dispatchEvent(new Event('pageshow'))`);await sleep(100);
+      for(const inset of [0,59]) {
+        await read(`document.documentElement.style.setProperty('--test-safe-top','${inset}px')`);
+        await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+        assert.ok(Math.abs(await read(`document.getElementById('phoneTop').getBoundingClientRect().top`)-expected(inset))<.1,`navigator.standalone fallback inset ${inset}px`);
+      }
+      await read(`document.documentElement.style.setProperty('--test-safe-top','47px');Object.defineProperty(navigator,'standalone',{value:false,configurable:true});dispatchEvent(new Event('pageshow'))`);await sleep(100);
       assert.equal(await read(`document.getElementById('phoneTop').getBoundingClientRect().top`),browserTop,'Safari spacing unchanged');
       await read(`document.documentElement.style.removeProperty('--test-safe-top');document.documentElement.style.removeProperty('--test-safe-bottom')`);
       safe.top=0;safe.bottom=0;
+    } else if(width>height) {
+      const browserTop=await read(`document.getElementById('phoneTop').getBoundingClientRect().top`);
+      const emulation=await send('Emulation.setEmulatedMedia',{features:[{name:'display-mode',value:'standalone'}]});
+      assert.ok(!emulation.error,JSON.stringify(emulation.error));
+      const native=await read(`matchMedia('(display-mode: standalone)').matches`);
+      if(!native) await read(`Object.defineProperty(navigator,'standalone',{value:true,configurable:true});dispatchEvent(new Event('pageshow'))`);
+      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      const top=await read(`document.getElementById('phoneTop').getBoundingClientRect().top`);
+      const want=Math.min(24,Math.max(0,0.22*height-56));
+      assert.ok(Math.abs(top-want)<.5,`standalone landscape ${width}x${height}: got ${top}, want ${want}`);
+      await inspect('standalone landscape');
+      await send('Emulation.setEmulatedMedia',{features:[]});
+      await read(`Object.defineProperty(navigator,'standalone',{value:false,configurable:true});dispatchEvent(new Event('pageshow'))`);
+      await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+      assert.ok(Math.abs(await read(`document.getElementById('phoneTop').getBoundingClientRect().top`)-browserTop)<.1,'landscape Safari spacing unchanged');
     }
     if(name.endsWith('bike')) {
       const pull=(await boxes()).find(b=>b.id==='tcPull');assert.ok(pull,'PULL visible');
@@ -273,6 +339,20 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
       for(let i=0;i<droneBoxes.length;i++)for(let j=i+1;j<droneBoxes.length;j++)
         assert.ok(!overlaps(droneBoxes[i],droneBoxes[j]),`drone ${droneBoxes[i].id} overlaps ${droneBoxes[j].id}`);
       assert.deepEqual(await read(`['gear','pauseButton','savePictureButton','droneReturn'].filter(id=>{const e=document.getElementById(id),b=e.getBoundingClientRect(),at=document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2);return !(at===e||e.contains(at));})`),[],'drone HUD button centres receive touches');
+      if(width<height&&height>=740) {
+        const emulation=await send('Emulation.setEmulatedMedia',{features:[{name:'display-mode',value:'standalone'}]});
+        assert.ok(!emulation.error,JSON.stringify(emulation.error));
+        await read(`Object.defineProperty(navigator,'standalone',{value:true,configurable:true});dispatchEvent(new Event('pageshow'))`);
+        for(const inset of [0,59]) {
+          await read(`document.documentElement.style.setProperty('--test-safe-top','${inset}px');document.documentElement.style.setProperty('--test-safe-bottom','34px')`);
+          await read(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+          const tops=await read(`['hud','gear','pauseButton'].map(id=>({id,top:document.getElementById(id).getBoundingClientRect().top}))`);
+          for(const item of tops) assert.ok(item.top>=95,`drone standalone ${width}x${height} inset ${inset}px ${item.id} clears blur band (got ${item.top})`);
+          if(width===393&&height===852) await shot(`-drone-standalone-${inset}`);
+        }
+        await send('Emulation.setEmulatedMedia',{features:[]});
+        await read(`Object.defineProperty(navigator,'standalone',{value:false,configurable:true});dispatchEvent(new Event('pageshow'));document.documentElement.style.removeProperty('--test-safe-top');document.documentElement.style.removeProperty('--test-safe-bottom')`);
+      }
       await read(`document.getElementById('droneReturn').click();document.getElementById('droneReturn').click()`);
       await until(`!mmm.drone?.active && document.body.classList.contains('tcOn')`);
     }

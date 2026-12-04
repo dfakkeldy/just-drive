@@ -42,7 +42,7 @@ body.replaying #replayPanel{visibility:visible!important}
  padding:28px max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
  background:linear-gradient(transparent,rgba(8,14,20,.86) 34%);touch-action:none;user-select:none;-webkit-user-select:none}
 #replayPanel[hidden]{display:none}
-#replayPanel .replayTag{position:fixed;top:max(12px,env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));margin:0;
+#replayPanel .replayTag{position:fixed;top:max(12px,var(--safe-top,env(safe-area-inset-top,0px)));left:max(16px,env(safe-area-inset-left,0px));margin:0;
  font:700 12px ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.15em;background:#0c141cd9;border:1px solid #69747c;border-radius:5px;padding:7px 10px}
 #replayPanel .replayRow{display:flex;gap:10px;align-items:center;max-width:920px;margin:0 auto}
 #replayPanel .replayRow+.replayRow{margin-top:10px}

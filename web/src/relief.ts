@@ -7,7 +7,7 @@ import type { Terrain } from './terrain';
 export interface ReliefOutcome { seen: boolean; forced: boolean; trail: boolean; house: number; x: number; z: number }
 
 const CSS = `
-#relief{position:fixed;z-index:3;left:max(10px,env(safe-area-inset-left,0px));top:calc(390px + env(safe-area-inset-top,0px));
+#relief{position:fixed;z-index:3;left:max(10px,env(safe-area-inset-left,0px));top:calc(390px + var(--safe-top,env(safe-area-inset-top,0px)));
   display:flex;align-items:center;gap:8px;min-height:26px;padding:0 8px;border:1px solid rgba(238,242,246,.22);border-radius:6px;
   background:var(--panel,rgba(8,14,20,.72));color:var(--ink,#eef2f6);font:700 10.5px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;
   user-select:none;-webkit-user-select:none;cursor:default}

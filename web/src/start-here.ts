@@ -220,14 +220,14 @@ const CSS = `
 #startHere button:focus-visible{outline:3px solid white;outline-offset:2px}
 #startHere button:disabled{opacity:.6;cursor:wait}
 #startHere small{display:block;flex:1 1 220px;margin-top:0;font:13px/1.4 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc)}
-#startHereStatus{position:fixed;z-index:30;top:max(12px,env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);margin:0;padding:8px 12px;border-radius:6px;background:#0c141c;color:#eef2f6;font:13px/1.4 system-ui,sans-serif;pointer-events:none}
+#startHereStatus{position:fixed;z-index:30;top:max(12px,var(--safe-top,env(safe-area-inset-top,0px)));left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);margin:0;padding:8px 12px;border-radius:6px;background:#0c141c;color:#eef2f6;font:13px/1.4 system-ui,sans-serif;pointer-events:none}
 #startHereStatus:empty{display:none}
 /* Phones. At 390x844 the card reached 847px once the two-line DRONE row came (#219): spacing is tight upright, and in both
    orientations the card scrolls inside itself rather than run off the screen when it still grows. Buttons keep 44px. */
 @media(max-width:649px){
- /* Clear the top tile row (62 px plus the phone top gap: 6 px in a tab, 16 px from the home screen). */
- #title.justDrive:has(#startHere){padding:calc(62px + var(--phone-top-gap,6px) + env(safe-area-inset-top,0px)) 10px max(10px,env(safe-area-inset-bottom,0px));align-items:safe center}
- #title.justDrive #titleCard:has(>#startHere){padding:14px 16px 12px;max-width:100%;max-height:calc(100dvh - 62px - var(--phone-top-gap,6px) - env(safe-area-inset-top,0px) - max(10px,env(safe-area-inset-bottom,0px)));height:auto;overflow-y:auto;overscroll-behavior:contain}
+ /* Clear the top tile row (62 px plus the phone top gap and effective safe top). */
+ #title.justDrive:has(#startHere){padding:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,env(safe-area-inset-top,0px))) 10px max(10px,env(safe-area-inset-bottom,0px));align-items:safe center}
+ #title.justDrive #titleCard:has(>#startHere){padding:14px 16px 12px;max-width:100%;max-height:calc(100dvh - 62px - var(--phone-top-gap,6px) - var(--safe-top,env(safe-area-inset-top,0px)) - max(10px,env(safe-area-inset-bottom,0px)));height:auto;overflow-y:auto;overscroll-behavior:contain}
  /* No empty foot under the card: a stuck Start rises 26 px instead, so it still clears the More below band. */
  body:has(#phoneTop) #title.justDrive #titleCard:has(>#startHere){padding-bottom:12px!important}
  body:has(#phoneTop) #title.justDrive:has(#startHere) #titleStart{bottom:32px}

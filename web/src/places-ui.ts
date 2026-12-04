@@ -18,7 +18,7 @@ body.droneOn.droneSticks #placesButton{position:fixed;top:calc(76px + var(--dron
 body:has(#settings.open) #placeArrival,body:has(#pauseScreen:not([hidden])) #placeArrival,body:has(#bigMap:not([hidden])) #placeArrival{display:none}
 #placesList .youAreHere{font:700 12px var(--text);color:#c1ead0}
 #placeArrival strong{display:block;color:#c1ead0;margin-bottom:4px}#placeArrival p{margin:0;color:var(--ink-dim)}
-#placesPanel{position:fixed;inset:0;z-index:21;display:grid;place-items:center;padding:16px;box-sizing:border-box;background:#071016ad;color:var(--ink);font:15px/1.5 var(--text);touch-action:pan-y}
+#placesPanel{position:fixed;inset:0;z-index:21;display:grid;place-items:center;padding:max(16px,var(--safe-top,env(safe-area-inset-top,0px))) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;background:#071016ad;color:var(--ink);font:15px/1.5 var(--text);touch-action:pan-y}
 #placesCard{box-sizing:border-box;width:min(100%,560px);max-height:100%;overflow:hidden;display:flex;flex-direction:column;border:1px solid #89afa2;border-radius:10px;background:var(--panel-solid);padding:22px}
 #placesHeader{flex:none}#placesBody{overflow:auto;min-height:0;overscroll-behavior:contain}
 #placesCard h2{margin:0;font:600 28px/1.15 "Iowan Old Style",Palatino,Georgia,serif}#placesCard p{color:var(--ink-dim);margin:6px 0 16px}#placesList{display:grid;gap:10px;list-style:none;margin:0;padding:0}#placesList button{width:100%}
@@ -31,7 +31,7 @@ body:has(#settings.open) #placeArrival,body:has(#pauseScreen:not([hidden])) #pla
 #placesList button:focus-visible{outline-offset:-3px}
 #placesPanel[hidden],#placeArrival[hidden],#placesButton[hidden]{display:none}
 body.tcOn #placesButton{position:static;min-height:56px;flex:none;pointer-events:auto;margin:0}
-body.tcOn #placeArrival{position:static;width:100%;max-width:360px;margin:0;font-size:11px;padding:6px 8px;pointer-events:none}
+body.tcOn #placeArrival{position:static;width:100%;max-width:360px;margin:0;font-size:11px;padding:6px 8px;pointer-events:none;order:2}
 body.tcOn #phoneHint:has(#placeArrival){min-height:0}
 @media(max-height:440px){#placesCard{padding:12px 16px}#placesCard h2{font-size:22px}#placesCard p{margin:4px 0 10px}#placesList{gap:6px}}
 `;

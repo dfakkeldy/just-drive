@@ -36,11 +36,11 @@ const HONK_EVERY = 3.2;
 const CARD_SECONDS = 7;
 /** It goes back to its post only when the player is this far from it and nobody sees the spot. */
 const AWAY = 100;
-const NOTE_CSS = `#bossNote{position:fixed;z-index:6;left:50%;top:calc(22% + env(safe-area-inset-top,0px));transform:translateX(-50%);
+const NOTE_CSS = `#bossNote{position:fixed;z-index:6;left:50%;top:calc(22% + var(--safe-top,env(safe-area-inset-top,0px)));transform:translateX(-50%);
  box-sizing:border-box;width:min(440px,calc(100% - 24px));padding:10px 14px;background:rgba(12,20,28,.94);color:#eef2f6;
  border:1px solid #69747c;border-top:3px solid #ffa526;border-radius:8px;font:14px/1.45 system-ui,sans-serif;pointer-events:none}
 #bossNote[hidden]{display:none}#bossNote b{display:block;font-size:17px;letter-spacing:.02em}#bossNote p{margin:4px 0 0}
-body.tcOn #bossNote{font-size:12px;top:calc(30% + env(safe-area-inset-top,0px))}body.tcOn #bossNote b{font-size:14px}
+body.tcOn #bossNote{font-size:12px;top:calc(30% + var(--safe-top,env(safe-area-inset-top,0px)))}body.tcOn #bossNote b{font-size:14px}
 body.indoorOn #bossNote{display:none}`;
 
 /** `edge`: its lane's right edge (side metres from the road's centre line); `side`: where it parks, which on a highway is

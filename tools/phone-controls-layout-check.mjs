@@ -13,7 +13,14 @@ await checkTouchControlsMount();
 const source=readFileSync('web/src/phone-controls-layout.ts','utf8');
 const css=readFileSync('web/src/phone-layout.ts','utf8');
 const carrier=readFileSync('web/index.html','utf8');
+const roadHud=readFileSync('web/src/road-condition-hud.ts','utf8');
 const browser=readFileSync('tools/phone-hud-browser.mjs','utf8');
+assert.match(carrier,/<meta name="apple-mobile-web-app-capable" content="yes">/,'dev carrier declares Home Screen web app capability');
+assert.match(carrier,/<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/,'dev carrier declares translucent iOS status bar');
+assert.match(carrier,/--safe-top: calc\(max\(var\(--safe-top-raw\), 60px\) \+ 26px\)/,'tall portrait Home Screen enforces blur-band clearance even when safe-area-inset-top is 0');
+assert.match(roadHud,/document\.getElementById\('phoneHint'\) \?\? document\.body/,'road-condition chip mounts inside #phoneHint on phones');
+assert.match(roadHud,/body\.tcOn #roadCondition\{[^}]*position:static/,'road-condition chip participates in #phoneHint flow on phones');
+assert.match(css,/body\.tcOn #phoneHint\{[^}]*display:flex;flex-direction:column/,'phone hint stacks #stopHint and #roadCondition without overlap');
 // The built site puts the carrier's <style> after the module CSS, so the landscape strip rule must outrank
 // the carrier's body.tcOn.compactPhone #placeArrival min-width by specificity, not by order.
 assert.ok(/body\.tcOn\.compactPhone #placeArrival\{[^}]*min-width:min\(220px,100%\)/.test(carrier),'carrier keeps its arrival min-width');
@@ -35,6 +42,7 @@ const mutations=process.argv.includes('--mutations') ? [
  ['grown-status-ignored','Math.max(56, v.statusHeight ?? 56)','56'],
  ['fixed-portrait-pedals','Math.min(100, available)','100'],
  ['ignore-safe-bottom','const bottom = v.height - v.bottom - 8','const bottom = v.height - 8'],
+ ['mail-right-top-limit-removed','const rightTopLimit = (v.top ?? 6) + (v.mail ? 56 : 3 * 56 + 2 * gap);','const rightTopLimit = (v.top ?? 6) + (v.mail ? -999 : 3 * 56 + 2 * gap);'],
  ['landscape-stacking-removed','sideDrive || rightSpace < 142','false'],
  ['native-safe-area-unobserved','resize.observe(root);','/* native padding changes not observed */'],
  ['readout-overflow-ignored','return start + height + 6 > Math.min(...stops);','return false;'],
@@ -46,11 +54,16 @@ async function verify(text, styles=css) {
  let cases=0;
  const views=[];
  for(let width=320;width<=480;width+=20)for(let height=460;height<=1000;height+=20)if(height>=width)
-  for(const [bottom,top] of [[0,6],...(height>=553?[[34,63]]:[])])views.push({width,height,left:0,right:0,bottom,top,safeTop:top===63?47:0});
+  for(const [bottom,top,safeTop] of [[0,6,0],...(height>=553?[[34,height>=740?92:69,47]]:[]),...(height>=740?[[34,92,0],[34,92,59]]:[])])views.push({width,height,left:0,right:0,bottom,top,safeTop});
  for(let width=500;width<=1100;width+=25)for(let height=265;height<=500;height+=15)if(width>height)
-  for(const inset of [false,true])for(const standalone of [false,true])views.push({width,height,left:inset?47:0,right:inset?47:0,bottom:inset?21:0,top:Math.min(standalone?16:6,Math.max(0,.22*height-56)),safeTop:0});
- for(const [width,height,inset] of [[320,568,false],[320,640,false],[360,740,false],[280,653,false],[344,1000,false],[600,400,false],[568,280,false],[320,460,false],[553,375,false],[667,375,true],[568,320,false],[640,360,false],[375,553,false],[375,667,false],[390,664,false],[390,844,false],[430,932,false]])
+  for(const inset of [false,true])for(const standalone of [false,true])views.push({width,height,left:inset?47:0,right:inset?47:0,bottom:inset?21:0,top:Math.min(standalone?24:6,Math.max(0,.22*height-56)),safeTop:0});
+ for(const [width,height,inset] of [[320,568,false],[320,640,false],[360,740,false],[280,653,false],[344,1000,false],[600,400,false],[568,280,false],[320,460,false],[553,375,false],[667,375,true],[568,320,false],[640,360,false],[375,553,false],[375,667,false],[390,664,false],[390,844,false],[393,852,false],[430,932,false]])
   views.push({width,height,left:inset?47:0,right:inset?47:0,bottom:inset?21:0,top:width>height?Math.min(6,Math.max(0,.22*height-56)):6});
+ // Standalone short portrait (375x553 with 47/59px top and 34px bottom -> top 69/81): tcReset must clear #gear.
+ views.push({width:375,height:553,left:0,right:0,bottom:34,top:69,safeTop:47});
+ views.push({width:375,height:553,left:0,right:0,bottom:34,top:81,safeTop:59});
+ views.push({width:393,height:852,left:0,right:0,bottom:34,top:92,safeTop:0});
+ views.push({width:393,height:852,left:0,right:0,bottom:34,top:92,safeTop:59});
  const inventory=legacy.match(/const SIZES = \(process\.env\.SIZES \?\? '([^']+)'/);assert.ok(inventory,'browser size inventory');
  for(const token of inventory[1].split(/\s+/)){
   const [w,h]=token.replace('-plain','').split('x').map(Number);

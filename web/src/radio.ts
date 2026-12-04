@@ -110,7 +110,7 @@ const STATIC_SECONDS = 2;   // the length of the static that goes round and roun
 const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'] as const;
 
 const CSS = `
-#radio{position:fixed;z-index:3;left:max(10px,env(safe-area-inset-left,0px));top:calc(424px + env(safe-area-inset-top,0px));
+#radio{position:fixed;z-index:3;left:max(10px,env(safe-area-inset-left,0px));top:calc(424px + var(--safe-top,env(safe-area-inset-top,0px)));
   display:flex;align-items:center;gap:8px;min-height:26px;max-width:min(300px,calc(100% - 20px));padding:0 8px;border:1px solid rgba(238,242,246,.22);border-radius:6px;
   background:var(--panel,rgba(8,14,20,.72));color:var(--ink,#eef2f6);font:700 10.5px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;
   user-select:none;-webkit-user-select:none;cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden}

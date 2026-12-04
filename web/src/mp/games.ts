@@ -61,7 +61,7 @@ export class GameView {
     this.results = host.bare ? null : document.body.appendChild(Object.assign(document.createElement('div'), { id: 'gameResults', hidden: true }));
     if (this.results) {
       this.results.setAttribute('role', 'status');
-      this.results.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translateX(-50%);z-index:6;pointer-events:none;'
+      this.results.style.cssText = 'position:fixed;left:50%;top:calc(var(--safe-top,env(safe-area-inset-top,0px)) + 58px);transform:translateX(-50%);z-index:6;pointer-events:none;'
         + 'background:var(--panel-solid);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:13px/1.45 system-ui;max-width:min(320px,70vw);box-sizing:border-box';
     }
     if (!this.panel) return;
