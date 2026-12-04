@@ -311,11 +311,14 @@ const excuse = (log, s) => {
   return { stall, late, allow, since: s.t - rawSorted[k][0] };
 };
 const clean = (log, s) => !stallBefore(s.t) && !excuse(log, s).allow;
+/** Effective wait budget: extends past `ms` up to `maxMs` only when stalls occurred during the wait and recent stalls subsided or clean frames arrived. */
+const measureLimit = (elapsed, ms, maxMs, totalStalled, recentStalled, recentClean) =>
+  elapsed >= ms && totalStalled > 0 && (recentClean > 0 || recentStalled < 5000) ? maxMs : ms;
 /**
  * Waits until `o` has drawn `d` in `n` frames since `since`, `free` of them (and at least `share` of all frames) with
- * nothing excused, counted once every stall before them is known. When the last 20 s had at least one clean frame or
- * under 5 s of measured stalls, the wait may extend from `ms` up to `maxMs`; heavier continuous stalling still fails
- * at `ms`. Returns the end of that time.
+ * nothing excused, counted once every stall before them is known. When stalls occurred during the wait and the last
+ * 20 s had at least one clean frame or under 5 s of measured stalls, the wait may extend from `ms` up to `maxMs`; a
+ * quiet machine or heavier continuous stalling still fails at `ms`. Returns the end of that time.
  */
 const measure = async (o, d, since, n, free, what, ms = 60000, { share = 0, maxMs = ms } = {}) => {
   const t0 = now();
@@ -336,7 +339,7 @@ const measure = async (o, d, since, n, free, what, ms = 60000, { share = 0, maxM
     let end = now(), c = counts(end);
     while (!c.ok) {
       const elapsed = end - t0;
-      const limit = elapsed >= ms && (c.recentClean > 0 || stalled(end - 20000, end) < 5000) ? maxMs : ms;
+      const limit = measureLimit(elapsed, ms, maxMs, stalled(since, end), stalled(end - 20000, end), c.recentClean);
       if (elapsed > limit) {
         throw new assert.AssertionError({ message: `waited ${(elapsed / 1000).toFixed(0)} s for ${what}` });
       }
@@ -623,6 +626,12 @@ const reports = (frames) => { let n = 0, last = -Infinity; for (const t of frame
   assert.equal(new Set(seats.map((s) => s.name)).size, ROOM_CAP);
   assert.equal(takeSeat(seats), null);
   assert.ok(seats.every((s) => /^[A-Z][A-Za-z ]+ \d+$/.test(s.name)));
+  // Wait-extension rules: a quiet machine never gets extra time; a busy one extends only when stalls subsided or clean frames arrived.
+  assert.equal(measureLimit(60000, 60000, 120000, 0, 0, 0), 60000, 'zero stalls and no frames fails at 60 s');
+  assert.equal(measureLimit(60000, 60000, 120000, 0, 0, 10), 60000, 'zero stalls with stalled progress still fails at 60 s');
+  assert.equal(measureLimit(60000, 60000, 120000, 25000, 8000, 0), 60000, 'heavy continuous stalling still fails at 60 s');
+  assert.equal(measureLimit(60000, 60000, 120000, 4000, 1200, 0), 120000, 'measured stalls that subsided extend up to 120 s');
+  assert.equal(measureLimit(60000, 60000, 120000, 10000, 6000, 5), 120000, 'measured stalls with recent clean frames extend up to 120 s');
   pass('room rules', 'sizes, version, flags, map edge, speed, clock order, flood, seats and call signs');
 }
 
