@@ -292,7 +292,7 @@ assert.equal(synth.surface(offLaneSE[0], offLaneSE[1]), null, 'CPU surface() lea
     spans: [{ sag: 4, ground: [40, 40], clearance: [40, 40] }],
     circuits: 1, ref: 'EXTRA', source: 'test:extra',
   };
-  const withExtraLineOnly = { ...file, lines: [...file.lines, extraLine] };
+  const withExtraLineOnly = { ...file, mid: [600000, 5100000, 610000, 5110000], lines: [...file.lines, extraLine] };
   const withExtraLandmarks = {
     ...withTurbine,
     far: [{ e: 626000, n: 5056000, ground: 60, hub: 100, diameter: 120 }],
@@ -344,7 +344,14 @@ assert.equal(synth.surface(offLaneSE[0], offLaneSE[1]), null, 'CPU surface() lea
   extraWireOnly.geometry.dispose();
   extraWireOnly.material.dispose();
   const extraLineOnlyTall = new TallLandmarks(withExtraLineOnly, fakeTerrain, true, {}, false, false, false, false);
-  assert.equal(phoneOffFarDrawn({ farLand: false, farTurbines: false, causewaySite: true, tall: { ...summarizeTall(extraLineOnlyTall), causewayLinesOnly: true } }), true, 'phone-Off predicate rejects a flagged instance with only an extra transmission line');
+  const extraLineOnlySummary = summarizeTall(extraLineOnlyTall);
+  assert.equal(extraLineOnlyTall.group.children.filter(c => c.isInstancedMesh).length, 1, 'extra-line-only fixture shares one tower batch');
+  assert.equal(extraLineOnlySummary.extraMeshes, false, 'extra-line-only fixture has no extra meshes');
+  assert.equal(extraLineOnlySummary.wireMeshes, extraLineOnlySummary.wireCount, 'extra-line-only fixture wire count matches built buckets');
+  assert.equal(extraLineOnlySummary.turbineCount, 0, 'extra-line-only fixture has zero turbines');
+  assert.equal(extraLineOnlySummary.lineSources.length, 3, 'extra-line-only fixture has the two Causeway corridors plus one extra corridor');
+  assert.equal(phoneOffFarDrawn({ farLand: false, farTurbines: false, causewaySite: true, tall: { ...extraLineOnlySummary, causewayLinesOnly: true } }), true, 'phone-Off predicate rejects a flagged instance with only an extra transmission line');
+  assert.equal(phoneOffFarDrawn({ farLand: false, farTurbines: false, causewaySite: true, tall: { ...extraLineOnlySummary, causewayLinesOnly: true, lineSources: [...CAUSEWAY_CORRIDORS] } }), false, 'only the corridor guard rejects the extra-line-only fixture');
   const fullExtraTall = new TallLandmarks(withExtraLandmarks, fakeTerrain, true, {}, false, false, false, false);
   assert.equal(phoneOffFarDrawn({ farLand: false, farTurbines: false, causewaySite: true, tall: { ...summarizeTall(fullExtraTall), causewayLinesOnly: true } }), true, 'phone-Off predicate rejects a flagged instance with extra landmarks');
 
