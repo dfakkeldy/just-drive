@@ -2,7 +2,7 @@
 // Prepare/verify are read-only on live data. Apply merges manifests only, after
 // the owner copies the exact approved assets. Never copies a folder/snapshot.
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync,existsSync,lstatSync,mkdirSync,renameSync,rmdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,lstatSync,mkdirSync,realpathSync,renameSync,rmdirSync} from 'node:fs';
 import {resolve,dirname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -55,7 +55,7 @@ export function verifyPlan(plan,assetsReady=false){
  return true;
 }
 function withLandInstallLock(liveBaked,fn){
- const work=resolve(dirname(liveBaked),'work');
+ const realLive=realpathSync(liveBaked),work=resolve(dirname(realLive),'work');
  if(existsSync(work)&&lstatSync(work).isSymbolicLink())throw Error('Refusing symlink work dir: '+work);
  mkdirSync(work,{recursive:true});
  const locks=[resolve(work,'land-install.lock'),resolve(work,'install.lock')],taken=[];

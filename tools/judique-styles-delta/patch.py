@@ -236,6 +236,11 @@ def _atomic_write(target: Path, data: bytes):
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp, target)
+        dir_fd = os.open(str(target.parent), os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     except Exception:
         if tmp.exists():
             tmp.unlink()

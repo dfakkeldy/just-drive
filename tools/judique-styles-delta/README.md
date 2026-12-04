@@ -38,7 +38,7 @@ python3 tools/judique-styles-delta/patch.py rollback /path/to/new-stage /path/to
 
 ## Hard-stop recovery
 
-A killed process or power loss between replacing `building-styles.json` and updating `manifest.json` leaves the lock folders behind. Both `install` and `rollback` stop on the lock until cleared:
+A killed process between replacing `building-styles.json` and updating `manifest.json` leaves the lock folders behind. Both `install` and `rollback` stop on the lock until cleared:
 
 1. Confirm no land install is running, then remove `data/work/land-install.lock` and `data/work/install.lock`.
 2. Re-run `install` with the same stage folder to finish the update, or run `rollback` with the same stage folder to restore the prior state.

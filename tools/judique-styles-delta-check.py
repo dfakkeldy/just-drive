@@ -375,11 +375,12 @@ def check_synthetic_lifecycle():
                 refused('Another land install holds lock', judique_lots_mod.install, delta, baked, receipt=receipt_file)
                 refused('Another land install holds lock', guysb_mod.install, delta, baked, receipt_path=receipt_file)
                 refused('Another land install holds lock', guysb_mod.rollback, delta, baked, receipt_path=receipt_file)
-                far_res = subprocess.run(
-                    ['node', '-e', f'import({json.dumps(str(ROOT / "tools/far-promote.mjs"))}).then(m=>m.applyPlan({{live:{json.dumps(str(baked))}}}))'],
-                    capture_output=True, text=True,
-                )
-                assert far_res.returncode != 0 and 'Another land install holds lock' in (far_res.stderr + far_res.stdout), far_res.stderr
+                for far_target in (baked, wt_link / 'baked'):
+                    far_res = subprocess.run(
+                        ['node', '-e', f'import({json.dumps(str(ROOT / "tools/far-promote.mjs"))}).then(m=>m.applyPlan({{live:{json.dumps(str(far_target))}}}))'],
+                        capture_output=True, text=True,
+                    )
+                    assert far_res.returncode != 0 and 'Another land install holds lock' in (far_res.stderr + far_res.stdout), far_res.stderr
             finally:
                 lock_dir.rmdir()
         assert patch.land_state(baked, report, observed_path=obs_path) == ('before', [])
