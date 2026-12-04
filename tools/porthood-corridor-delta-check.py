@@ -254,6 +254,21 @@ def check_install_and_refusals():
         (baked / patch.PACK / '8/80_152.png').unlink()
         assert patch.rollback(delta, baked, receipt_path=receipt_file, later=[later_rec]) == 'rolled-back'
 
+        # Interrupted successor on shared files (successor restores one shared file back to S0 bytes, fails before second):
+        # both predecessor install and rollback must refuse the ambiguous state without mutating disk.
+        shared_after = tmp / 'shared-later-after'
+        shutil.copytree(after_src, shared_after)
+        (shared_after / patch.PACK / '8/80_150.png').write_bytes(b'tile-before')
+        (shared_after / patch.PACK / 'bridge-decks.bin').write_bytes(b'DECK_STEP_2')
+        shared_rec = patch.make(after_src, shared_after, tmp / 'shared-later-delta', verify=False, issue=None)
+        assert patch.install(delta, baked, receipt_path=receipt_file, later=[shared_rec]) == 'installed'
+        (baked / patch.PACK / '8/80_150.png').write_bytes(b'tile-before')
+        refused('partially installed or ambiguous', patch.rollback, delta, baked, receipt_path=receipt_file, later=[shared_rec])
+        refused('partially installed or ambiguous', patch.install, delta, baked, receipt_path=receipt_file, later=[shared_rec])
+        assert (baked / patch.PACK / 'bridge-decks.bin').read_bytes() == b'DECK_AFTER_', 'refused mutation must not write disk'
+        (baked / patch.PACK / '8/80_150.png').write_bytes(b'tile-after')
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, later=[shared_rec]) == 'rolled-back'
+
         # Missing pack skips cleanly on CI without data/; partial pack fails
         partial_baked = tmp / 'partial-baked'
         (partial_baked / patch.PACK).mkdir(parents=True)

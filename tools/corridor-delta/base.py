@@ -637,23 +637,36 @@ def _assert_no_installed_later(baked: Path, receipt: dict, *, area_id: str, pack
             if k >= 2:
                 raise ValueError(f'Refusing {op} while a later delta is installed; roll back later deltas first')
             return
-    # If any later-only file or key is already at a non-before state, refuse out-of-order mutation.
-    s1_m, s1_f = prefixes[1]
-    for later_rec in later:
-        later_state, _ = _virtual_receipt_state(disk_manifest, disk_files, later_rec)
-        if later_state != 'before':
-            # Allow clean before/mid-install of this delta when later shares files/keys with this delta at S0/S1.
-            s0_m, s0_f = prefixes[0]
-            later_only_changed = any(
-                e['file'] not in {x['file'] for x in receipt['files']} and disk_files.get(e['file']) != s0_f.get(e['file'])
-                for e in later_rec['files']
-            )
-            later_only_manifest = any(
-                k not in receipt['manifestKeys'] and disk_manifest.get(k, _ABSENT) != s0_m.get(k, _ABSENT)
-                for k in later_rec['manifestKeys']
-            )
-            if later_only_changed or later_only_manifest:
-                raise ValueError(f'Refusing {op} while a later delta is partially or fully installed; roll back later deltas first')
+    # Disk is not at clean S0 or S1. Refuse if any successor step has a file or manifest key already
+    # at its post-step state (including shared files restored to S0 bytes, which are ambiguous with an
+    # interrupted successor), or if any successor-only file or key differs from S0.
+    s0_m, s0_f = prefixes[0]
+    for step_idx, later_rec in enumerate(later, start=1):
+        prev_m, prev_f = prefixes[step_idx]
+        next_m, next_f = prefixes[step_idx + 1]
+        for entry in later_rec['files']:
+            rel = entry['file']
+            cur_val = disk_files.get(rel)
+            if cur_val == next_f.get(rel) and next_f.get(rel) != prev_f.get(rel):
+                raise ValueError(
+                    f'Refusing {op} while a later delta is partially installed or ambiguous on {rel}; '
+                    'roll back later deltas first'
+                )
+            if rel not in {x['file'] for x in receipt['files']} and cur_val != s0_f.get(rel):
+                raise ValueError(
+                    f'Refusing {op} while a later delta file {rel} is modified; roll back later deltas first'
+                )
+        for k in later_rec['manifestKeys']:
+            cur_m = disk_manifest.get(k, _ABSENT)
+            if cur_m == next_m.get(k, _ABSENT) and next_m.get(k, _ABSENT) != prev_m.get(k, _ABSENT):
+                raise ValueError(
+                    f'Refusing {op} while a later delta is partially installed or ambiguous on manifest[{k}]; '
+                    'roll back later deltas first'
+                )
+            if k not in receipt['manifestKeys'] and cur_m != s0_m.get(k, _ABSENT):
+                raise ValueError(
+                    f'Refusing {op} while a later delta manifest key {k} is modified; roll back later deltas first'
+                )
 
 
 def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack: str,
