@@ -118,6 +118,16 @@
           }
         },
         {
+          "source": "same-point-different-hum",
+          "title": "Same Point, Different Hum",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id RLO1VIQBy2NU4WXuRuZX",
+            "date": "2026-12-04"
+          }
+        },
+        {
           "source": "midnight-plough",
           "title": "Midnight Plough",
           "public": true,
@@ -296,6 +306,16 @@
           "credit": "author-ai",
           "credit_overrides": {
             "source": "ElevenLabs Music API, model music_v2_5, song id kZzeya59sUirjhBCi76C"
+          }
+        },
+        {
+          "source": "les-suetes",
+          "title": "Les Suêtes",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id Ohr1wlIbNhxFG2m6ifMS",
+            "date": "2026-12-04"
           }
         },
         {
@@ -1632,6 +1652,26 @@
           }
         },
         {
+          "source": "the-sandbar-and-the-stone",
+          "title": "The Sandbar and the Stone",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id pIiztPnwcFDZtEMe3EdN",
+            "date": "2026-12-04"
+          }
+        },
+        {
+          "source": "white-stone-on-the-bras-dor",
+          "title": "White Stone on the Bras d'Or",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id Ti32djJW2i4rUwjTJ7zU",
+            "date": "2026-12-04"
+          }
+        },
+        {
           "source": "december-on-the-ceilidh-trail",
           "title": "December on the Ceilidh Trail",
           "public": true,
@@ -1862,6 +1902,16 @@
           "credit_overrides": {
             "source": "ElevenLabs Music API, model music_v2_5, song id 5YsfGF5EP7q5ijpVEQQn",
             "date": "2026-11-16"
+          }
+        },
+        {
+          "source": "a-hundred-pipers-on-the-strait",
+          "title": "A Hundred Pipers on the Strait",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id hOJl1YsXFOhUNsvWvqBA",
+            "date": "2026-12-04"
           }
         },
         {
