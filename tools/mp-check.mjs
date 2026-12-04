@@ -217,22 +217,56 @@ let lagAfterStall = AFTER_STALL_MS;   // the stalls of this long before a frame 
 // silence, the delay moves for reasons of its own, and there it is not allowed for.
 let riseAllowed = false;
 const stalls = [], slow = [], probes = new Set();
+let stallIdxAt = 0, rawSorted = [], rawMaxB = [], merged = [], chainIdx = [];
+/** Rebuilds raw stall indexes, merged clusters, and cached cluster starts only when a new stall is recorded. */
+const syncStalls = () => {
+  if (stallIdxAt === stalls.length) return;
+  stallIdxAt = stalls.length;
+  rawSorted = stalls.slice().sort((p, q) => p[0] - q[0]);
+  rawMaxB = new Array(rawSorted.length);
+  merged = [];
+  let maxB = -Infinity;
+  for (let i = 0; i < rawSorted.length; i++) {
+    const [a, b] = rawSorted[i];
+    if (b > maxB) maxB = b;
+    rawMaxB[i] = maxB;
+    const prev = merged.at(-1);
+    if (prev && a <= prev[1]) prev[1] = Math.max(prev[1], b);
+    else merged.push([a, b]);
+  }
+  chainIdx = new Array(merged.length);
+  for (let j = 0; j < merged.length; j++) {
+    if (j === 0) { chainIdx[0] = 0; continue; }
+    const t = merged[j][0], prevEnd = merged[j - 1][1];
+    chainIdx[j] = t - prevEnd <= 20000 && 2 * stalled(t - 20000, t) - 50 * (t - prevEnd) / 1000 > 0 ? chainIdx[j - 1] : j;
+  }
+};
+/** Index of the last sorted interval starting strictly before `t`, or -1. */
+const lastBefore = (list, t) => {
+  let lo = 0, hi = list.length - 1, found = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (list[mid][0] < t) { found = mid; lo = mid + 1; } else hi = mid - 1; }
+  return found;
+};
 let ticked = now();   // when the 10 ms timer last ran: a stall of this process is known once it has run after it
 {
   // Shorter delays of this timer are kept too: within() counts them, for limits of a few hundred ms.
   let last = now();
   setInterval(() => { const t = ticked = now(); if (t - last > STALL_MS) stalls.push([last, t, 'process']); else if (t - last > 20) slow.push([last, t]); last = t; }, 10).unref();
 }
-/** How long the machine stalled within [from, to]: the union of the measured stalls that touch it. */
+/** How long the machine stalled within [from, to]: the union of the raw measured stalls that touch it. */
 const stalled = (from, to) => {
-  const touch = stalls.filter(([a, b]) => a < to && b > from).sort((p, q) => p[0] - q[0]);
+  syncStalls();
+  let lo = 0, hi = rawMaxB.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (rawMaxB[mid] <= from) lo = mid + 1; else hi = mid; }
   let total = 0, end = -Infinity;
-  for (const [a, b] of touch) { if (b > end) { total += b - Math.max(a, end); end = b; } }
+  for (let i = lo; i < rawSorted.length && rawSorted[i][0] < to; i++) {
+    const [a, b] = rawSorted[i];
+    if (b <= from) continue;
+    if (b > end) { total += b - Math.max(a, end); end = b; }
+  }
   return total;
 };
 const stallBefore = (t) => stalled(t - AFTER_STALL_MS, t);
-/** The start of the last stall before t, or -Infinity. */
-const lastStall = (t) => stalls.reduce((m, [a]) => (a < t && a > m ? a : m), -Infinity);
 /**
  * Waits for an event the game must bring about within `ms`, and checks that it did, allowing for the stalls of this
  * machine while it waited.
@@ -246,37 +280,75 @@ const within = async (ms, ready, what, t0 = now()) => {
 const atOrBefore = (log, t) => { let lo = 0, hi = log.length - 1, found; while (lo <= hi) { const mid = (lo + hi) >> 1; if (log[mid].t <= t) { found = log[mid]; lo = mid + 1; } else hi = mid - 1; } return found; };
 /**
  * What a frame `s` from an observer's log of one car may be excused: the stall in the second before it, and the
- * rise of the game's delay for that car above its value before the last stall. The rise is allowed only as far as
- * the stalls explain it. A stall delays messages by no more than its length, so the jitter estimate cannot rise by
- * more, and the delay (DELAY_MIN plus twice the jitter) by no more than twice the stalls of the last 20 s; once they
- * are over, the game lowers its delay by 50 ms a second, and so does the allowance.
+ * rise of the game's delay for that car above its value before the current stall cluster. The rise is allowed only as
+ * far as the stalls explain it. A stall delays messages by no more than its length, so the jitter estimate cannot rise
+ * by more, and the delay (DELAY_MIN plus twice the jitter) by no more than twice the stalls of the last 20 s; once
+ * they are over, the game lowers its delay by 50 ms a second, and so does the allowance.
  */
 const excuse = (log, s) => {
-  const stall = stallBefore(s.t), start = lastStall(s.t);
-  const late = Math.max(stall, stalled(s.t - lagAfterStall, s.t));
-  if (start === -Infinity) return { stall, late, allow: 0, since: Infinity };
-  const end = Math.min(s.t, stalls.reduce((m, [a, b]) => (a < s.t && b > m ? b : m), -Infinity));
+  syncStalls();
+  const stall = stallBefore(s.t);
+  const late = lagAfterStall === AFTER_STALL_MS ? stall : Math.max(stall, stalled(s.t - lagAfterStall, s.t));
+  const k = lastBefore(rawSorted, s.t);
+  if (k < 0) return { stall, late, allow: 0, since: Infinity };
+  if (!riseAllowed) return { stall, late, allow: 0, since: s.t - rawSorted[k][0] };
+  const end = Math.min(s.t, rawMaxB[k]);
   const cap = Math.max(0, 2 * stalled(s.t - 20000, s.t) - 50 * (s.t - end) / 1000);
-  const rise = s.delay - (atOrBefore(log, start)?.delay ?? s.delay);
-  const allow = riseAllowed && rise > 50 ? Math.min(rise, cap) : 0;
+  // Look up the cached start of the active stall cluster, clamped to stalls that overlap or follow `log[0].t`,
+  // so a later stall during delay drain does not reset the baseline to the already-elevated delay.
+  const i = lastBefore(merged, s.t);
+  const firstT = log.length ? log[0].t : Infinity;
+  let j = chainIdx[i];
+  if (merged[j][1] < firstT) {
+    let lo = j, hi = i;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (merged[mid][1] < firstT) lo = mid + 1; else hi = mid; }
+    j = lo;
+  }
+  const base = atOrBefore(log, merged[j][0]) ?? log[0];
+  const rise = s.delay - (base?.delay ?? s.delay);
+  const allow = rise > 50 ? Math.min(rise, cap) : 0;
   if (allow && !allowed.has(s)) { allowed.add(s); allowedFrames++; }
-  return { stall, late, allow, since: s.t - start };
+  return { stall, late, allow, since: s.t - rawSorted[k][0] };
 };
-const clean = (log, s) => { const e = excuse(log, s); return !e.stall && !e.allow; };
+const clean = (log, s) => !stallBefore(s.t) && !excuse(log, s).allow;
+/** Effective wait budget: extends past `ms` up to `maxMs` only when stalls occurred during the wait and recent stalls subsided or clean frames arrived. */
+const measureLimit = (elapsed, ms, maxMs, totalStalled, recentStalled, recentClean) =>
+  elapsed >= ms && totalStalled > 0 && (recentClean > 0 || recentStalled < 5000) ? maxMs : ms;
 /**
- * Waits until `o` has drawn `d` in `n` frames since `since`, `free` of them with nothing excused, counted once every
- * stall before them is known. Returns the end of that time.
+ * Waits until `o` has drawn `d` in `n` frames since `since`, `free` of them (and at least `share` of all frames) with
+ * nothing excused, counted once every stall before them is known. When stalls occurred during the wait and the last
+ * 20 s had at least one clean frame or under 5 s of measured stalls, the wait may extend from `ms` up to `maxMs`; a
+ * quiet machine or heavier continuous stalling still fails at `ms`. Returns the end of that time.
  */
-const measure = async (o, d, since, n, free, what, ms = 60000) => {
-  const t0 = now(); let end = 0;
-  const enough = (to) => {
-    const log = o.seen.get(d.net.me.id) ?? [], seen = o.drawn(d, since).filter((s) => s.t <= to);
-    return seen.length >= n && seen.filter((s) => clean(log, s)).length >= free;
+const measure = async (o, d, since, n, free, what, ms = 60000, { share = 0, maxMs = ms } = {}) => {
+  const t0 = now();
+  const counts = (to) => {
+    assert.ok(d.net.me, `${d.name} is in the room (${d.net.status})`);
+    const log = o.seen.get(d.net.me.id) ?? [];
+    let lo = 0, hi = log.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (log[mid].t < since) lo = mid + 1; else hi = mid; }
+    let seen = 0, cleanN = 0, recentClean = 0;
+    const recentFrom = to - 20000;
+    for (let i = lo; i < log.length && log[i].t <= to; i++) {
+      seen++;
+      if (clean(log, log[i])) { cleanN++; if (log[i].t >= recentFrom) recentClean++; }
+    }
+    return { seen, cleanN, recentClean, ok: seen >= n && cleanN >= free && cleanN >= share * seen };
   };
   for (;;) {
-    await until(() => enough(end = now()), what, Math.max(1, ms - (now() - t0)));
+    let end = now(), c = counts(end);
+    while (!c.ok) {
+      const elapsed = end - t0;
+      const limit = measureLimit(elapsed, ms, maxMs, stalled(since, end), stalled(end - 20000, end), c.recentClean);
+      if (elapsed > limit) {
+        throw new assert.AssertionError({ message: `waited ${(elapsed / 1000).toFixed(0)} s for ${what}` });
+      }
+      await sleep(100);
+      end = now();
+      c = counts(end);
+    }
     await settle(end);
-    if (enough(end)) return end;
+    if (counts(end).ok) return end;
   }
 };
 let judgedLate = 0, allowedFrames = 0;
@@ -432,12 +504,26 @@ class Bot {
 /** For each frame `observer` drew of `driver`: how far from the path the driver's game drove, how far in the past, how fast it stepped. */
 function follow(observer, driver, since, to = Infinity) {
   const all = observer.seen.get(driver.net.me.id) ?? [], log = all.filter((s) => s.t >= since && s.t <= to);
+  const ts = driver.times, cs = driver.clocks, legs = driver.legs;
+  const singleLeg = legs.length === 1 ? legs[0] : null;
+  let tip = 0;
   return log.map((s, i) => {
-    let err = Infinity, lag = 0;
+    while (tip + 1 < ts.length && ts[tip + 1] <= s.t) tip++;
+    let lo = tip, bestD2 = Infinity, lag = 0;
     for (let l = 0; l <= 4000; l += 10) {
-      const p = driver.truth(s.t - l), e = Math.hypot(p.x - s.x, p.z - s.z);
-      if (e < err) { err = e; lag = l; }
+      const at = s.t - l;
+      let c;
+      if (at <= ts[0]) c = cs[0];
+      else if (at >= ts[ts.length - 1]) c = cs[cs.length - 1];
+      else {
+        while (lo > 0 && ts[lo] > at) lo--;
+        c = ts[lo] === at ? cs[lo] : cs[lo] + (cs[lo + 1] - cs[lo]) * (at - ts[lo]) / (ts[lo + 1] - ts[lo]);
+      }
+      const p = singleLeg ? singleLeg.path(c - singleLeg.at) : driver.state(c);
+      const dx = p.x - s.x, dz = p.z - s.z, d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) { bestD2 = d2; lag = l; }
     }
+    const err = Math.sqrt(bestD2);
     const p = log[i - 1], step = p ? Math.hypot(s.x - p.x, s.z - p.z) / Math.max(1, s.t - p.t) * 1000 : 0;
     return { t: s.t, err, lag, step, ...excuse(all, s) };
   });
@@ -540,6 +626,12 @@ const reports = (frames) => { let n = 0, last = -Infinity; for (const t of frame
   assert.equal(new Set(seats.map((s) => s.name)).size, ROOM_CAP);
   assert.equal(takeSeat(seats), null);
   assert.ok(seats.every((s) => /^[A-Z][A-Za-z ]+ \d+$/.test(s.name)));
+  // Wait-extension rules: a quiet machine never gets extra time; a busy one extends only when stalls subsided or clean frames arrived.
+  assert.equal(measureLimit(60000, 60000, 120000, 0, 0, 0), 60000, 'zero stalls and no frames fails at 60 s');
+  assert.equal(measureLimit(60000, 60000, 120000, 0, 0, 10), 60000, 'zero stalls with stalled progress still fails at 60 s');
+  assert.equal(measureLimit(60000, 60000, 120000, 25000, 8000, 0), 60000, 'heavy continuous stalling still fails at 60 s');
+  assert.equal(measureLimit(60000, 60000, 120000, 4000, 1200, 0), 120000, 'measured stalls that subsided extend up to 120 s');
+  assert.equal(measureLimit(60000, 60000, 120000, 10000, 6000, 5), 120000, 'measured stalls with recent clean frames extend up to 120 s');
   pass('room rules', 'sizes, version, flags, map edge, speed, clock order, flood, seats and call signs');
 }
 
@@ -576,7 +668,11 @@ for (const [label, trouble, limit] of [
   await sleep(3500);
   // Then at least 300 frames free of stalls of this machine for each pair (5 s on a quiet machine).
   const since = now(), ends = new Map(), start = now();
-  for (const [o, d] of pairs) ends.set(o.name + d.name, await measure(o, d, since, 300, 300, `300 frames free of stalls (${label})`, Math.max(1, 60000 - (now() - start))));
+  for (const [o, d] of pairs) {
+    const spent = now() - start;
+    ends.set(o.name + d.name, await measure(o, d, since, 300, 300, `300 frames free of stalls (${label})`,
+      Math.max(1, 60000 - spent), { share: 0.1, maxMs: Math.max(1, 120000 - spent) }));
+  }
   const end = Math.max(...ends.values());
   const lines = [];
   for (const [o, d] of pairs) {
@@ -591,6 +687,7 @@ for (const [label, trouble, limit] of [
     const faded = o.drawn(d, since).filter((s) => s.t <= end && s.alpha !== 1 && (s.t - s.heard <= 1500 || (!trouble.delay && !stallBefore(s.t))));
     assert.ok(!faded.length, `${d.name} never fades for ${o.name} while it is heard (${faded.length} frames faded, the first ${faded[0] ? (faded[0].t - faded[0].heard).toFixed(0) : 0} ms after the last report)`);
     lines.push(`${o.name} sees ${d.name}: ${f.p95.toFixed(2)} m (95%), ${f.max.toFixed(2)} m worst, ${f.lag} ms behind (worst ${f.lagMax}), fastest step ${f.jump.toFixed(1)} m/s${f.late ? `, ${f.late} of ${f.n} frames after a stall` : ''}`);
+    await sleep(0);
   }
   // What it costs: a moving car sends five a second, at the first frame it may; a parked car one message and then nothing.
   const secs = (now() - bots[0].times[0]) / 1000, due = reports(bots[0].on);
