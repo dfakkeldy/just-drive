@@ -1,8 +1,9 @@
-// Roadside woods (canopy > 1.6) slow motor vehicles to ~1 km/h instead of stopping them dead.
-// Players can crawl forward or reverse back out without resetting; solid obstacles still block.
+// Roadside woods (canopy > 1.6) slow motor vehicles to ~5 km/h instead of stopping them dead.
+// Players can crawl forward or reverse back out on real roadside bank slopes up to 150% without resetting;
+// solid obstacles still block, and horse and dirt bike stay unchanged.
 import assert from 'node:assert/strict';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
-import { BRUSH_CRAWL_SPEED, Vehicle } from '../web/src/vehicle.ts';
+import { BRUSH_CRAWL_MAX_GRADE, BRUSH_CRAWL_SPEED, Vehicle } from '../web/src/vehicle.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
 import { SXS_SPEC } from '../web/src/sxs.ts';
 import { SXS_UTILITY_SPEC, SXS_CREW_SPEC, SXS_CABIN_SPEC } from '../web/src/sxs-variants.ts';
@@ -21,14 +22,15 @@ const roads = { nearest: () => null, deckHeight: () => null, roads: [] };
 const node = () => new THREE.Object3D();
 
 function makeTerrain({ canopy = () => 8, height = () => 0, roadDist = () => 20 } = {}) {
-  return {
+  const terrain = {
     seaLevel: -100,
-    heightAt: height,
-    meshHeightAt: height,
+    heightFn: height,
+    heightAt: (x, z) => terrain.heightFn(x, z),
+    meshHeightAt: (x, z) => terrain.heightFn(x, z),
     withContactHeight: (_, read) => read(),
     withGroundContact: (_, read) => read(),
     surfaceAt: (x, z) => ({
-      ground: height(x, z),
+      ground: terrain.heightFn(x, z),
       kind: 0,
       roadDist: roadDist(x, z),
       halfWidth: 3.5,
@@ -38,6 +40,7 @@ function makeTerrain({ canopy = () => 8, height = () => 0, roadDist = () => 20 }
       washboard: false,
     }),
   };
+  return terrain;
 }
 
 function makeVehicle(spec, terrain, { x = 0, z = 0, heading = Math.PI / 2, trailer = false } = {}) {
@@ -51,9 +54,19 @@ function makeVehicle(spec, terrain, { x = 0, z = 0, heading = Math.PI / 2, trail
     wheels: { fl: node(), fr: node(), rl: node(), rr: node() },
   };
   const v = new Vehicle(rig, terrain, roads, -100, spec);
+  const savedHeight = terrain.heightFn;
+  if (trailer && savedHeight) terrain.heightFn = () => 0;
   assert.ok(v.place(x, z, heading), 'vehicle placement must succeed');
   const tow = trailer ? new Towing(v, terrain, roads) : null;
   if (tow) assert.ok(tow.attached, 'trailer must attach');
+  if (trailer && savedHeight) {
+    terrain.heightFn = savedHeight;
+    // Settle onto the bank with zero speed (as after driving an already-attached rig onto a roadside bank).
+    v.y = savedHeight(v.x, v.z);
+    v.update(dt, { throttle: 0, steer: 0, handbrake: false }, () => tow?.step(dt));
+    v.vx = v.vz = v.vy = v.speed = 0;
+    if (tow) { tow.vx = tow.vz = tow.vy = tow.speed = 0; }
+  }
   v.assist = 0;
   return { v, tow };
 }
@@ -68,9 +81,11 @@ function step(v, tow, seconds, input, after) {
   }
 }
 
-assert.ok(Math.abs(BRUSH_CRAWL_SPEED * KMH - 1) < 1e-9, 'BRUSH_CRAWL_SPEED must be 1 km/h');
+assert.ok(Math.abs(BRUSH_CRAWL_SPEED * KMH - 5) < 1e-9, 'BRUSH_CRAWL_SPEED must be 5 km/h');
+assert.ok(Math.abs(BRUSH_CRAWL_MAX_GRADE - 1.5) < 1e-9, 'BRUSH_CRAWL_MAX_GRADE must be 150%');
 
-// 1. Every motor vehicle pushed into woods at 50 km/h slows down and keeps moving at ~1 km/h (never stops dead).
+// 1. Every motor vehicle pushed into woods at 50 km/h slows down and keeps moving at ~5 km/h (never stops dead),
+//    and climbs/reverses real roadside bank slopes up to 150% grade without stalling.
 const motors = [
   ['car', CAR_SPEC, false],
   ['side-by-side', SXS_SPEC, false],
@@ -92,50 +107,80 @@ for (const [name, spec, trailer] of motors) {
   });
   const entryKmh = entry.v.speed * KMH;
   assert.equal(entry.v.surfaceName, 'brush', `${name}: woods must resolve to brush`);
-  assert.ok(minSpeedAfterEntry * KMH >= 0.85, `${name}: must not stop dead after fast entry (min ${(minSpeedAfterEntry * KMH).toFixed(2)} km/h)`);
-  assert.ok(entryKmh >= 0.9 && entryKmh <= 1.05, `${name}: steady woods crawl must be ~1 km/h (got ${entryKmh.toFixed(3)} km/h)`);
+  assert.ok(minSpeedAfterEntry * KMH >= 4.5, `${name}: must not stop dead after fast entry (min ${(minSpeedAfterEntry * KMH).toFixed(2)} km/h)`);
+  assert.ok(entryKmh >= 4.8 && entryKmh <= 5.1, `${name}: steady woods crawl must be ~5 km/h (got ${entryKmh.toFixed(3)} km/h)`);
 
   // From rest in woods: forward throttle, reverse throttle, and clean stop when released.
   const rest = makeVehicle(spec, makeTerrain(), { trailer });
   const x0 = rest.v.x;
   step(rest.v, rest.tow, 3, { throttle: 1, steer: 0, handbrake: false });
   const fwdKmh = rest.v.speed * KMH;
-  assert.ok(fwdKmh >= 0.9 && fwdKmh <= 1.05, `${name}: forward from rest must crawl at ~1 km/h (got ${fwdKmh.toFixed(3)} km/h)`);
-  assert.ok(rest.v.x - x0 > 0.6, `${name}: forward crawl must cover ground (${(rest.v.x - x0).toFixed(2)} m)`);
+  assert.ok(fwdKmh >= 4.8 && fwdKmh <= 5.1, `${name}: forward from rest must crawl at ~5 km/h (got ${fwdKmh.toFixed(3)} km/h)`);
+  assert.ok(rest.v.x - x0 > 3.2, `${name}: forward crawl must cover ground (${(rest.v.x - x0).toFixed(2)} m)`);
 
   const xPeak = rest.v.x;
   step(rest.v, rest.tow, 3, { throttle: -1, steer: 0, handbrake: false });
   const revKmh = rest.v.speed * KMH;
-  assert.ok(revKmh <= -0.9 && revKmh >= -1.05, `${name}: reverse from woods must crawl at ~-1 km/h (got ${revKmh.toFixed(3)} km/h)`);
-  assert.ok(xPeak - rest.v.x > 0.6, `${name}: reverse crawl must back out (${(xPeak - rest.v.x).toFixed(2)} m)`);
+  assert.ok(revKmh <= -4.8 && revKmh >= -5.1, `${name}: reverse from woods must crawl at ~-5 km/h (got ${revKmh.toFixed(3)} km/h)`);
+  assert.ok(xPeak - rest.v.x > 2.0, `${name}: reverse crawl must back out (${(xPeak - rest.v.x).toFixed(2)} m)`);
 
   step(rest.v, rest.tow, 2, { throttle: 0, steer: 0, handbrake: false });
   assert.equal(rest.v.speed, 0, `${name}: releasing throttle in woods must come to a clean stop`);
 
-  // 10% uphill bank in woods: still able to crawl forward and reverse up.
-  const uphill = makeVehicle(spec, makeTerrain({ height: x => x * 0.1 }), { trailer });
-  step(uphill.v, uphill.tow, 3, { throttle: 1, steer: 0, handbrake: false });
-  const upKmh = uphill.v.speed * KMH;
-  assert.ok(upKmh >= 0.85 && upKmh <= 1.05, `${name}: 10% uphill crawl must hold ~1 km/h (got ${upKmh.toFixed(3)} km/h)`);
+  // Roadside uphill banks (10%, 35%, 75%, 100%, 150%): forward and reverse both crawl uphill without stalling.
+  let up150 = 0, revUp150 = 0;
+  for (const grade of [0.1, 0.35, 0.75, 1.0, 1.5]) {
+    const pct = Math.round(grade * 100);
+    const uphill = makeVehicle(spec, makeTerrain({ height: x => x * grade }), { trailer });
+    const ux0 = uphill.v.x;
+    step(uphill.v, uphill.tow, 3, { throttle: 1, steer: 0, handbrake: false });
+    const upKmh = uphill.v.speed * KMH;
+    assert.ok(upKmh >= 4.75 && upKmh <= 5.1, `${name}: ${pct}% uphill crawl must hold ~5 km/h (got ${upKmh.toFixed(3)} km/h)`);
+    assert.ok(uphill.v.x - ux0 > 3.0, `${name}: ${pct}% uphill crawl must climb (${(uphill.v.x - ux0).toFixed(2)} m)`);
 
-  // 10% uphill in reverse (car faces downhill, backs up the slope).
-  const revUphill = makeVehicle(spec, makeTerrain({ height: x => -x * 0.1 }), { trailer });
-  step(revUphill.v, revUphill.tow, 3, { throttle: -1, steer: 0, handbrake: false });
-  const revUpKmh = revUphill.v.speed * KMH;
-  assert.ok(revUpKmh <= -0.85 && revUpKmh >= -1.05, `${name}: 10% uphill reverse must hold ~-1 km/h (got ${revUpKmh.toFixed(3)} km/h)`);
+    const revUphill = makeVehicle(spec, makeTerrain({ height: x => -x * grade }), { trailer });
+    const rx0 = revUphill.v.x;
+    step(revUphill.v, revUphill.tow, 3, { throttle: -1, steer: 0, handbrake: false });
+    const revUpKmh = revUphill.v.speed * KMH;
+    assert.ok(revUpKmh <= -4.75 && revUpKmh >= -5.1, `${name}: ${pct}% uphill reverse must hold ~-5 km/h (got ${revUpKmh.toFixed(3)} km/h)`);
+    assert.ok(rx0 - revUphill.v.x > 3.0, `${name}: ${pct}% uphill reverse must climb (${(rx0 - revUphill.v.x).toFixed(2)} m)`);
+    if (grade === 1.5) { up150 = upKmh; revUp150 = revUpKmh; }
+  }
 
-  // 20% downhill bank in woods: throttle holds ~1 km/h, and releasing throttle stops cleanly at 0.
-  const downhill = makeVehicle(spec, makeTerrain({ height: x => -x * 0.2 }), { trailer });
-  step(downhill.v, downhill.tow, 3, { throttle: 1, steer: 0, handbrake: false });
-  const downKmh = downhill.v.speed * KMH;
-  assert.ok(downKmh >= 0.9 && downKmh <= 1.15, `${name}: 20% downhill crawl must stay near ~1 km/h (got ${downKmh.toFixed(3)} km/h)`);
-  step(downhill.v, downhill.tow, 2, { throttle: 0, steer: 0, handbrake: false });
-  assert.equal(downhill.v.speed, 0, `${name}: releasing throttle on a 20% downhill in woods must stop cleanly at 0`);
+  // Steep downhill banks (20%, 60%, 100%): throttle holds ~5 km/h even from fast 50 km/h entry,
+  // opposite pedal brakes to zero and reverses back uphill, and releasing throttle stops cleanly at 0.
+  let down100 = 0;
+  for (const grade of [0.2, 0.6, 1.0]) {
+    const pct = Math.round(grade * 100);
+    const downhill = makeVehicle(spec, makeTerrain({ height: x => -x * grade }), { trailer });
+    downhill.v.vx = downhill.v.speed = 50 / KMH;
+    if (downhill.tow) { downhill.tow.vx = 50 / KMH; downhill.tow.speed = 50 / KMH; }
+    step(downhill.v, downhill.tow, 4, { throttle: 1, steer: 0, handbrake: false });
+    const downKmh = downhill.v.speed * KMH;
+    assert.ok(downKmh >= 4.8 && downKmh <= 5.15, `${name}: ${pct}% downhill fast-entry crawl must hold ~5 km/h (got ${downKmh.toFixed(3)} km/h)`);
+    if (grade === 1.0) down100 = downKmh;
 
-  console.log('PASS', name, `entry=${entryKmh.toFixed(2)} fwd=${fwdKmh.toFixed(2)} rev=${revKmh.toFixed(2)} up=${upKmh.toFixed(2)} revUp=${revUpKmh.toFixed(2)} down=${downKmh.toFixed(2)} km/h`);
+    // From +5 km/h downhill crawl, pressing reverse/brake must stop and climb back uphill at ~-5 km/h.
+    const xDown = downhill.v.x;
+    step(downhill.v, downhill.tow, 4, { throttle: -1, steer: 0, handbrake: false });
+    const backUpKmh = downhill.v.speed * KMH;
+    assert.ok(backUpKmh <= -4.75 && backUpKmh >= -5.1, `${name}: ${pct}% downhill must brake and reverse uphill at ~-5 km/h (got ${backUpKmh.toFixed(3)} km/h)`);
+    assert.ok(xDown - downhill.v.x > 3.0, `${name}: ${pct}% downhill reverse must climb back up (${(xDown - downhill.v.x).toFixed(2)} m)`);
+
+    step(downhill.v, downhill.tow, 2, { throttle: 0, steer: 0, handbrake: false });
+    assert.equal(downhill.v.speed, 0, `${name}: releasing throttle on a ${pct}% bank in woods must stop cleanly at 0`);
+  }
+
+  // Sheer cliff (250% grade, ~68 deg) still refuses crawl ascent.
+  const cliff = makeVehicle(spec, makeTerrain({ height: x => x * 2.5 }), { trailer });
+  const cx0 = cliff.v.x;
+  step(cliff.v, cliff.tow, 2, { throttle: 1, steer: 0, handbrake: false });
+  assert.ok(cliff.v.x - cx0 < 0.1 && cliff.v.speed * KMH <= 0.1, `${name}: 250% sheer cliff must not be climbed (dx=${(cliff.v.x - cx0).toFixed(2)} m, v=${(cliff.v.speed * KMH).toFixed(2)} km/h)`);
+
+  console.log('PASS', name, `entry=${entryKmh.toFixed(2)} fwd=${fwdKmh.toFixed(2)} rev=${revKmh.toFixed(2)} up150=${up150.toFixed(2)} revUp150=${revUp150.toFixed(2)} down100=${down100.toFixed(2)} km/h`);
 }
 
-// 2. Input-only exits from roadside woods (no pose/speed edits): both continuous steering forward and straight reverse, plus touch mode.
+// 2. Input-only exits from roadside woods (no pose/speed edits): continuous steering forward, steep touch embankment reverse, and 10 s distance.
 {
   const strip = makeTerrain({ canopy: x => (x > 2 ? 8 : 0) });
 
@@ -144,10 +189,10 @@ for (const [name, spec, trailer] of motors) {
   steerOut.v.vx = steerOut.v.speed = 40 / KMH;
   step(steerOut.v, null, 3, { throttle: 1, steer: 0, handbrake: false });
   assert.ok(steerOut.v.x > 4 && steerOut.v.surfaceName === 'brush', `car must enter woods (x=${steerOut.v.x.toFixed(2)}, surf=${steerOut.v.surfaceName})`);
-  assert.ok(steerOut.v.speed * KMH >= 0.9 && steerOut.v.speed * KMH <= 1.05, `car must crawl in woods (${(steerOut.v.speed * KMH).toFixed(2)} km/h)`);
+  assert.ok(steerOut.v.speed * KMH >= 4.8 && steerOut.v.speed * KMH <= 5.1, `car must crawl in woods (${(steerOut.v.speed * KMH).toFixed(2)} km/h)`);
 
   let steeredOut = false;
-  for (let halfSec = 0; halfSec < 240; halfSec++) {
+  for (let halfSec = 0; halfSec < 120; halfSec++) {
     const faceWest = Math.sin(steerOut.v.heading) < -0.95;
     step(steerOut.v, null, 0.5, { throttle: 1, steer: faceWest ? 0 : -1, handbrake: false });
     if (steerOut.v.x < 1.5 && steerOut.v.surfaceName === 'grass') { steeredOut = true; break; }
@@ -156,24 +201,38 @@ for (const [name, spec, trailer] of motors) {
   step(steerOut.v, null, 3, { throttle: 1, steer: 0, handbrake: false });
   assert.ok(steerOut.v.speed * KMH > 20, `car must regain normal speed after steering out (got ${(steerOut.v.speed * KMH).toFixed(1)} km/h)`);
 
-  // 2b. Reverse exit (input-only) with touch limiter enabled.
-  const touchOut = makeVehicle(CAR_SPEC, strip, { x: 0, z: 0, heading: Math.PI / 2 });
+  // 2b. Touch controls (strongHelp + touchSpeedLimit + steering) on a 60% roadside embankment: drop into woods, then reverse back up onto the shoulder.
+  const bankStrip = makeTerrain({
+    canopy: x => (x > 2 ? 8 : 0),
+    height: x => (x > 2 ? -(x - 2) * 0.6 : 0),
+  });
+  const touchOut = makeVehicle(CAR_SPEC, bankStrip, { x: 0, z: 0, heading: Math.PI / 2 });
   touchOut.v.strongHelp = true;
   touchOut.v.touchSpeedLimit = true;
   touchOut.v.vx = touchOut.v.speed = 40 / KMH;
-  step(touchOut.v, null, 3, { throttle: 1, steer: 0, handbrake: false, touch: true });
-  assert.ok(touchOut.v.x > 4 && touchOut.v.surfaceName === 'brush', 'touch car must enter woods');
-  assert.ok(touchOut.v.speed * KMH >= 0.9 && touchOut.v.speed * KMH <= 1.05, `touch woods crawl must hold ~1 km/h (got ${(touchOut.v.speed * KMH).toFixed(2)} km/h)`);
+  step(touchOut.v, null, 3, { throttle: 1, steer: 0.25, handbrake: false, touch: true });
+  assert.ok(touchOut.v.x > 6 && touchOut.v.surfaceName === 'brush', 'touch car must enter sloped roadside woods');
+  assert.ok(touchOut.v.speed * KMH >= 4.8 && touchOut.v.speed * KMH <= 5.15, `touch woods crawl on 60% bank must hold ~5 km/h (got ${(touchOut.v.speed * KMH).toFixed(2)} km/h)`);
+  assert.equal(touchOut.v.activeTouchSpeedLimit, 0, 'touch speed limiter must not trigger during brush crawl');
   let reversedOut = false;
-  for (let sec = 0; sec < 60; sec++) {
+  for (let sec = 0; sec < 30; sec++) {
     step(touchOut.v, null, 1, { throttle: -1, steer: 0, handbrake: false, touch: true });
     if (touchOut.v.x < 1.5 && touchOut.v.surfaceName === 'grass') { reversedOut = true; break; }
   }
-  assert.ok(reversedOut, `touch car must reverse out of woods without reset (ended at x=${touchOut.v.x.toFixed(2)}, surf=${touchOut.v.surfaceName})`);
-  console.log('PASS exit-woods', `steeredOut x=${steerOut.v.x.toFixed(2)} speed=${(steerOut.v.speed * KMH).toFixed(1)} km/h, touchRevOut x=${touchOut.v.x.toFixed(2)}`);
+  assert.ok(reversedOut, `touch car must reverse up 60% roadside bank out of woods without reset (ended at x=${touchOut.v.x.toFixed(2)}, surf=${touchOut.v.surfaceName})`);
+
+  // 2c. 10-second steady woods crawl distance (5 km/h => ~13.9 m per 10 s).
+  const distCar = makeVehicle(CAR_SPEC, makeTerrain(), { x: 0, z: 0, heading: Math.PI / 2 });
+  step(distCar.v, null, 2, { throttle: 1, steer: 0, handbrake: false });
+  const d0 = distCar.v.x;
+  step(distCar.v, null, 10, { throttle: 1, steer: 0, handbrake: false });
+  const dist10s = distCar.v.x - d0;
+  assert.ok(dist10s >= 13.7 && dist10s <= 14.1, `10 s steady woods crawl must cover ~13.89 m (got ${dist10s.toFixed(2)} m)`);
+
+  console.log('PASS exit-woods', `steeredOut x=${steerOut.v.x.toFixed(2)} speed=${(steerOut.v.speed * KMH).toFixed(1)} km/h, touchBankRevOut x=${touchOut.v.x.toFixed(2)}, dist10s=${dist10s.toFixed(2)}m`);
 }
 
-// 2b. Braking during high-speed woods entry still brakes harder than coasting, and drifting into woods settles to crawl.
+// 2d. Braking during high-speed woods entry still brakes harder than throttle, and drifting into woods (flat & 60% downhill) settles to ~5 km/h.
 {
   const coastCar = makeVehicle(CAR_SPEC, makeTerrain());
   const brakeCar = makeVehicle(CAR_SPEC, makeTerrain());
@@ -183,47 +242,70 @@ for (const [name, spec, trailer] of motors) {
   step(brakeCar.v, null, 0.5, { throttle: -1, steer: 0, handbrake: false });
   assert.ok(brakeCar.v.speed < coastCar.v.speed - 1, `braking at high speed in woods must decelerate faster than throttle (${brakeCar.v.speed.toFixed(2)} vs ${coastCar.v.speed.toFixed(2)} m/s)`);
 
-  // Drift off gravel into dense woods: drift finishes and settles smoothly to ~1 km/h crawl.
-  const gravelToWoods = makeTerrain({ canopy: x => (x > 12 ? 8 : 0), roadDist: x => (x > 12 ? 20 : 0) });
-  gravelToWoods.surfaceAt = (x, z) => ({
-    ground: 0,
-    kind: x > 12 ? 0 : 3,
-    roadDist: x > 12 ? 20 : 0,
-    halfWidth: 5,
-    canopy: x > 12 ? 8 : 0,
-    level: 8,
-    bridge: false,
-    washboard: false,
-    gravel: x <= 12,
-  });
-  const { v: drifter } = makeVehicle(CAR_SPEC, gravelToWoods, { x: 0, z: 0, heading: Math.PI / 2 });
-  drifter.vx = drifter.speed = 45 / KMH;
-  step(drifter, null, 0.35, { throttle: 1, steer: 1, handbrake: true });
-  assert.ok(drifter.drift.active, 'setup must enter a real gravel drift before hitting woods');
-  let minDriftExitKmh = Infinity;
-  step(drifter, null, 5, { throttle: 1, steer: 0, handbrake: false }, () => {
-    if (drifter.surfaceName === 'brush') minDriftExitKmh = Math.min(minDriftExitKmh, drifter.speed * KMH);
-  });
-  assert.equal(drifter.surfaceName, 'brush', 'drifter must reach woods');
-  assert.ok(!drifter.drift.active, 'woods must end the drift');
-  assert.ok(minDriftExitKmh >= 0.85, `drifting into woods must not stop dead (min ${minDriftExitKmh.toFixed(2)} km/h)`);
-  assert.ok(drifter.speed * KMH >= 0.9 && drifter.speed * KMH <= 1.05, `post-drift woods crawl must hold ~1 km/h (got ${(drifter.speed * KMH).toFixed(2)} km/h)`);
-  console.log('PASS brake-and-drift', `brake=${(brakeCar.v.speed * KMH).toFixed(1)} vs coast=${(coastCar.v.speed * KMH).toFixed(1)} km/h, driftExit=${(drifter.speed * KMH).toFixed(2)} km/h`);
+  for (const [label, bankGrade] of [['flat', 0], ['60% downhill', 0.6]]) {
+    const gravelToWoods = makeTerrain({
+      canopy: x => (x > 12 ? 8 : 0),
+      roadDist: x => (x > 12 ? 20 : 0),
+      height: x => (x > 12 ? -(x - 12) * bankGrade : 0),
+    });
+    gravelToWoods.surfaceAt = (x, _z) => ({
+      ground: x > 12 ? -(x - 12) * bankGrade : 0,
+      kind: x > 12 ? 0 : 3,
+      roadDist: x > 12 ? 20 : 0,
+      halfWidth: 5,
+      canopy: x > 12 ? 8 : 0,
+      level: 8,
+      bridge: false,
+      washboard: false,
+      gravel: x <= 12,
+    });
+    const { v: drifter } = makeVehicle(CAR_SPEC, gravelToWoods, { x: 0, z: 0, heading: Math.PI / 2 });
+    drifter.vx = drifter.speed = 45 / KMH;
+    step(drifter, null, 0.35, { throttle: 1, steer: 1, handbrake: true, touch: true });
+    assert.ok(drifter.drift.active, `${label}: setup must enter a real gravel drift before hitting woods`);
+    let minDriftExitKmh = Infinity;
+    step(drifter, null, 5, { throttle: 1, steer: 0, handbrake: false, touch: true }, () => {
+      if (drifter.surfaceName === 'brush') minDriftExitKmh = Math.min(minDriftExitKmh, drifter.speed * KMH);
+    });
+    assert.equal(drifter.surfaceName, 'brush', `${label}: drifter must reach woods`);
+    assert.ok(!drifter.drift.active, `${label}: woods must end the drift`);
+    assert.ok(minDriftExitKmh >= 4.5, `${label}: drifting into woods must not stop dead (min ${minDriftExitKmh.toFixed(2)} km/h)`);
+    assert.ok(drifter.speed * KMH >= 4.8 && drifter.speed * KMH <= 5.15, `${label}: post-drift woods crawl must hold ~5 km/h (got ${(drifter.speed * KMH).toFixed(2)} km/h)`);
+  }
+  console.log('PASS brake-and-drift', `brake=${(brakeCar.v.speed * KMH).toFixed(1)} vs coast=${(coastCar.v.speed * KMH).toFixed(1)} km/h`);
 }
 
-// 3. Solid obstacles (buildings, poles, parked cars, etc.) inside or beside woods stay solid.
+// 3. Solid obstacles (tree trunks, poles, buildings, parked cars) inside or beside woods stay solid,
+//    with $0 damage at 5 km/h crawl (<5 m/s) and $22 bumper damage on a fast impact (>=5 m/s).
 {
   const { v } = makeVehicle(CAR_SPEC, makeTerrain(), { x: 0, z: 0, heading: Math.PI / 2 });
-  const wall = [{ x: 4, z: 0, half: 0.5, halfWidth: 3, heading: Math.PI / 2 }];
+  const trunk = [{ x: 5, z: 0, half: 0.3, halfWidth: 0.3, heading: Math.PI / 2 }];
+  const crawlDmg = new Damage();
+  v.damageActive = true;
+  v.damage = crawlDmg;
   let impacts = 0;
-  v.onSolidImpact = () => { impacts++; };
-  step(v, null, 10, { throttle: 1, steer: 0, handbrake: false }, () => {
-    pushOut(v, wall);
+  const origImpact = v.onSolidImpact.bind(v);
+  v.onSolidImpact = (spd) => { impacts++; origImpact(spd); };
+  step(v, null, 8, { throttle: 1, steer: 0, handbrake: false }, () => {
+    pushOut(v, trunk);
   });
   const noseX = v.x + Math.max(...CAR_SPEC.envelope.circles) + CAR_SPEC.envelope.radius;
-  assert.ok(noseX <= 3.55, `solid obstacle must stop car in woods (nose x=${noseX.toFixed(2)} vs wall x=3.5)`);
-  assert.ok(impacts > 0, 'solid obstacle must register contact');
-  console.log('PASS solid-in-woods', `nose=${noseX.toFixed(2)} impacts=${impacts}`);
+  assert.ok(noseX <= 4.75, `solid trunk must stop 5 km/h crawl in woods (nose x=${noseX.toFixed(2)} vs trunk face x=4.7)`);
+  assert.ok(impacts > 0, 'solid trunk must register contact');
+  assert.equal(crawlDmg.total, 0, `5 km/h trunk bump (<5 m/s) must cost $0 per damage rules (got $${crawlDmg.total})`);
+
+  const { v: fast } = makeVehicle(CAR_SPEC, makeTerrain(), { x: 0, z: 0, heading: Math.PI / 2 });
+  const fastDmg = new Damage();
+  fast.damageActive = true;
+  fast.damage = fastDmg;
+  fast.vx = fast.speed = 35 / KMH;
+  step(fast, null, 1, { throttle: 1, steer: 0, handbrake: false }, () => {
+    pushOut(fast, trunk);
+  });
+  const fastNose = fast.x + Math.max(...CAR_SPEC.envelope.circles) + CAR_SPEC.envelope.radius;
+  assert.ok(fastNose <= 4.75, `solid trunk must stop fast woods entry (nose x=${fastNose.toFixed(2)})`);
+  assert.equal(fastDmg.total, 22, `fast trunk hit (>=5 m/s) must trigger $22 bumper clip repair (got $${fastDmg.total})`);
+  console.log('PASS solid-in-woods', `crawlNose=${noseX.toFixed(2)} crawlDmg=$${crawlDmg.total} fastDmg=$${fastDmg.total}`);
 }
 
 // 4. Crawling in roadside woods (including a deep 1.2 m roadside ditch beside a house) causes zero repair damage and zero lawn ruts/complaints.
@@ -259,10 +341,10 @@ for (const [name, spec, trailer] of motors) {
     if (i % 2 === 0) ruts.update(v, i * dt);
   });
   assert.equal(v.surfaceName, 'brush', 'ditch fixture must stay in brush');
-  assert.equal(dmg.total, 0, `woods crawl in a deep roadside ditch must incur $0 repair damage (got $${dmg.total})`);
+  assert.equal(dmg.total, 0, `5 km/h woods crawl in a deep roadside ditch must incur $0 repair damage (got $${dmg.total})`);
   assert.equal(ruts.count, 0, `woods crawl must leave 0 lawn ruts (got ${ruts.count})`);
   assert.equal(lawnCalls, 0, `woods crawl must trigger 0 lawn complaints (got ${lawnCalls})`);
-  console.log('PASS woods-scoring', 'ditchDepth=1.2m damage=$0 ruts=0 complaints=0');
+  console.log('PASS woods-scoring', 'ditchDepth=1.2m speed=5km/h damage=$0 ruts=0 complaints=0');
 }
 
 // 5. Horse (pace + steep-slope park threshold) and dirt bike keep their own brush behavior untouched.

@@ -27,8 +27,12 @@ export interface Input { throttle: number; steer: number; handbrake: boolean; to
 export const PUDDLE_DRAG = 0.7;
 /** Yaw per metre of water on one side more than the other, per m/s: the wet side holds the car back and turns it in. */
 export const PUDDLE_PULL = 0.12;
-/** Driven crawl cap through dense roadside woods (canopy > 1.6), in m/s (1 km/h). */
-export const BRUSH_CRAWL_SPEED = 1 / 3.6;
+/** Driven crawl cap through dense roadside woods (canopy > 1.6), in m/s (5 km/h; owner 4 Dec 2026: "Maybe we should make it 5km/hour"). */
+export const BRUSH_CRAWL_SPEED = 5 / 3.6;
+/** Steepest roadside bank grade (150%, ~56.3°) that brush crawl overcomes in forward and reverse (>99% of Mabou paved roadside woods at default Hill x1.5). */
+export const BRUSH_CRAWL_MAX_GRADE = 1.5;
+const BRUSH_CRAWL_MAX_SIN = BRUSH_CRAWL_MAX_GRADE / Math.hypot(1, BRUSH_CRAWL_MAX_GRADE);
+const BRUSH_CRAWL_CLIFF_SIN = 2 / Math.hypot(1, 2);   // 200% grade: sheer cliff where brush crawl fades out
 const STEP = 1 / 120;
 // Cornering grip, as a multiple of what real tyres give. At 1 the car was calm but could not take a bend at
 // speed (the owner's second drive, 10 Nov 2026); this is a game, so the tyres hold harder than life.
@@ -871,25 +875,37 @@ export class Vehicle {
         const braking = t !== 0 && t * vf < 0 || input.handbrake;
         a *= braking ? (this.spec.mass + load.mass * load.brakeShare) / total : this.spec.mass / (this.spec.mass + load.mass * load.driveMassShare);
       }
+      const absSlopeSin = Math.abs(Math.sin(slopeF));
+      const brushSlopeFade = brushCrawl ? THREE.MathUtils.clamp((BRUSH_CRAWL_CLIFF_SIN - absSlopeSin) / (BRUSH_CRAWL_CLIFF_SIN - BRUSH_CRAWL_MAX_SIN), 0, 1) : 0;
+      if (brushDrive && !input.handbrake && Math.abs(vf) <= BRUSH_CRAWL_SPEED && brushSlopeFade > 0) {
+        const uphillSin = Math.sign(t) * Math.sin(slopeF);
+        if (uphillSin > 0) {
+          // Low-range crawl grip overcomes roadside bank slopes up to BRUSH_CRAWL_MAX_GRADE (150%), fading out by 200%.
+          const climb = Math.abs(t) * (G * Math.min(uphillSin, BRUSH_CRAWL_MAX_SIN) + 0.06 * G + 1.8 * brushSlopeFade) * brushSlopeFade;
+          if (Math.sign(t) * a < climb) a = Math.sign(t) * climb;
+        }
+      }
       // Hoof pacing on a deck counters its exaggerated grade; timber has no washboard ruts.
       // Off the deck, the original horse grade caps and effort still apply.
       a -= horse && onDeck ? 0 : G * Math.sin(slopeF);
       const hard = Math.abs(input.steer);
       if (hard > 0.6 && Math.abs(vf) > 13) a -= Math.sign(vf) * this.spec.hardSteerDrag * ((hard - 0.6) / 0.4) * Math.min(1, (Math.abs(vf) - 13) / 10);
       const brushExcess = brushDrive ? Math.max(0, Math.abs(vf) - BRUSH_CRAWL_SPEED) : 0;
-      const drag = (horse ? .022 : brushDrive ? 0.06 : surf.roll) * G + (this.towLoad && this.spec.mass ? this.spec.aeroDrag * vf * vf * (1 + this.towLoad.dragShare * this.towLoad.mass / this.spec.mass) : this.spec.aeroDrag * vf * vf)
-        + (!horse && surf === SURFACES.brush ? (brushDrive ? (brushExcess > 0 ? Math.min(4.3, brushExcess * 40) + 0.9 * Math.abs(vf) : 0) : 0.9 * Math.abs(vf)) : 0)
+      const brushHoldRoll = brushCrawl && !brushDrive ? Math.max(surf.roll, (Math.min(BRUSH_CRAWL_MAX_SIN, absSlopeSin) + 0.15) * brushSlopeFade) : surf.roll;
+      const brushDownhillDrag = brushDrive && brushExcess > 0 ? Math.min(G * BRUSH_CRAWL_MAX_SIN, Math.max(0, -Math.sign(vf) * G * Math.sin(slopeF))) * brushSlopeFade : 0;
+      const drag = (horse ? .022 : brushDrive ? 0.06 : brushHoldRoll) * G + (this.towLoad && this.spec.mass ? this.spec.aeroDrag * vf * vf * (1 + this.towLoad.dragShare * this.towLoad.mass / this.spec.mass) : this.spec.aeroDrag * vf * vf)
+        + (!horse && surf === SURFACES.brush ? (brushDrive ? (brushExcess > 0 ? Math.min(4.3, brushExcess * 40) + 0.9 * Math.abs(vf) + brushDownhillDrag : 0) : 0.9 * Math.abs(vf)) : 0)
         + deepest * 45 * Math.min(1, Math.abs(vf) / 3)   // a wheel in a pothole drags hard
         + wet * PUDDLE_DRAG * Math.abs(vf);              // and water holds the wheels back
       // Resistance cannot reverse the car: it only brings it to rest.
-      if (Math.abs(vf) > 0.05 || Math.abs(a) > drag || (brushCrawl && Math.abs(vf) > 0)) a -= Math.sign(vf || a) * Math.min(drag, Math.abs(vf) / dt + Math.abs(a));
+      if (Math.abs(vf) > 0.05 || Math.abs(a) > drag || brushCrawl) a -= Math.sign(vf || a) * Math.min(drag, Math.abs(vf) / dt + Math.abs(a));
       vf += a * dt;
       if (brushCrawl && Math.abs(vf) > BRUSH_CRAWL_SPEED) {
         const cap = Math.max(BRUSH_CRAWL_SPEED, Math.abs(vfBefore));
         if (Math.abs(vf) > cap) vf = Math.sign(vf) * cap;
       }
       if (horse) vf = THREE.MathUtils.clamp(vf, -this.spec.reverseSpeed, horseSpeedLimit(onDeck ? 'gravel' : surf.name, onDeck ? 0 : slopeF));
-      if (Math.abs(vf) < 0.03 && t === 0 && Math.abs(G * Math.sin(slopeF)) < surf.roll * G + 0.6) vf = 0;   // parked
+      if (Math.abs(vf) < 0.03 && t === 0 && Math.abs(G * Math.sin(slopeF)) < brushHoldRoll * G + 0.6) vf = 0;   // parked
 
       // Tyres take sideways speed away, up to their grip. A cross slope pulls the car downhill.
       vl -= G * Math.sin(slopeR) * dt * 0.35;
