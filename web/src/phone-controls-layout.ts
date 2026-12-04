@@ -197,8 +197,7 @@ export function installPhoneControls(root: HTMLElement): void {
           if (h > 0) lastMovedHintHeight.set(el.id, h);
         } else if (el.parentElement === panel && !hidden) {
           const cached = lastMovedHintHeight.get(el.id) ?? 0;
-          const fallback = el.id === 'placeArrival' ? 32 : 14;
-          restoredHeight += cached > 0 ? cached : Math.max(fallback, el.getBoundingClientRect?.().height ?? fallback);
+          restoredHeight += cached > 0 ? cached : Math.max(14, el.getBoundingClientRect?.().height ?? 14);
           restoredCount++;
         }
       }

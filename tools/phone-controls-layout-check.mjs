@@ -48,6 +48,7 @@ const mutations=process.argv.includes('--mutations') ? [
  ['landscape-stacking-removed','sideDrive || rightSpace < 142','false'],
  ['landscape-moved-hint-oscillation','else if (el.parentElement === panel && !hidden)','else if (false)'],
  ['landscape-moved-arrival-oscillation','if (arrival) {','if (false && arrival) {'],
+ ['unmeasured-arrival-fallback-too-tall','Math.max(14, el.getBoundingClientRect?.().height ?? 14)','Math.max(32, el.getBoundingClientRect?.().height ?? 32)'],
  ['native-safe-area-unobserved','resize.observe(root);','/* native padding changes not observed */'],
  ['readout-overflow-ignored','return start + height + 6 > Math.min(...stops);','return false;'],
  ['writer-not-positioned',": 'absolute',",": 'static',"],
@@ -291,6 +292,53 @@ async function verify(text, styles=css) {
  fireMutation(readoutPanel);syncPlacesPhone();
  assert.equal(readout.parentElement,middle,'hiding #placeArrival inside Settings restores explore readouts to the HUD');
  assert.equal(placeArrival.parentElement,phoneHint,'restored explore HUD returns #placeArrival home');
+ // First-arrival sequence at 812x375 standalone (47 px sides, 21 px bottom):
+ // a two-line road alert moves readouts to Settings before #placeArrival has ever been measured;
+ // entering an arrival zone while in Settings must not trap readouts there once the road alert clears.
+ {
+  const coldAll=[],coldResize=[],coldMut=[];
+  let coldHintH=30,coldRoadH=30;
+  class ColdEl {
+   id='';children=[];parentElement=null;hidden=false;textContent='';style={removeProperty(k){delete this[k];},setProperty(k,v){this[k]=v;}};classes=new Set(['tcOn','exploreMode']);
+   classList={contains:k=>this.classes.has(k),add:k=>this.classes.add(k),remove:k=>this.classes.delete(k),toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k)};
+   constructor(id=''){this.id=id;coldAll.push(this);}
+   appendChild(e){if(e.parentElement)e.parentElement.children=e.parentElement.children.filter(x=>x!==e);e.parentElement=this;this.children.push(e);return e;}
+   insertBefore(e,b){this.appendChild(e);this.children.pop();this.children.splice(this.children.indexOf(b),0,e);}
+   getBoundingClientRect(){
+    if(this.id==='phoneHint')return {height:coldHintH};
+    if(this.id==='roadCondition')return {height:this.hidden?0:coldRoadH};
+    if(this.id==='placeArrival')return {height:0};
+    return {height:this.id==='phoneTop'?56:14};
+   }
+  }
+  const cRoot=new ColdEl('phoneHud'),cMid=new ColdEl('phoneMiddle'),cRead=new ColdEl('phoneReadouts'),cSet=new ColdEl('settings');
+  cSet.classes.clear();cMid.appendChild(cRead);cSet.appendChild(new ColdEl('startOver'));
+  const cHint=new ColdEl('phoneHint'),cRoad=new ColdEl('roadCondition'),cArr=new ColdEl('placeArrival');
+  cArr.hidden=true;cArr.textContent='Mabou Village — General Store';
+  cHint.appendChild(cRoad);cHint.appendChild(cArr);
+  for(const id of ['phoneTop','phoneDrive','stopHint','tcSteer','tcBrake','tcGo','tcReset','tcView','tcHorn'])new ColdEl(id);
+  const cBody=new ColdEl('body');cBody.classes.add('homeScreen');
+  const prevDoc=globalThis.document,prevMO=globalThis.MutationObserver,prevRO=globalThis.ResizeObserver;
+  globalThis.document={body:cBody,documentElement:new ColdEl('html'),createElement:()=>new ColdEl(),getElementById:id=>coldAll.find(e=>e.id===id)??null};
+  globalThis.MutationObserver=class{constructor(cb){this.cb=cb;}observe(target){coldMut.push({target,cb:this.cb});}};
+  globalThis.ResizeObserver=class{constructor(cb){this.cb=cb;}observe(target){coldResize.push({target,cb:this.cb});}};
+  globalThis.innerWidth=812;globalThis.innerHeight=375;safe={top:18,bottom:21,left:47,right:47};
+  try {
+   installPhoneControls(cRoot);
+   const cPanel=globalThis.document.getElementById('phoneReadoutsPanel');
+   assert.equal(cRead.parentElement,cPanel,'812x375 standalone two-line road alert moves readouts to Settings before any arrival');
+   // Enter an arrival zone while readouts are already in Settings: PlacesUI places #placeArrival directly into Settings (height 0 while hidden).
+   cArr.hidden=false;cPanel.appendChild(cArr);
+   for(const h of coldMut)if(h.target===cPanel)h.cb([]);
+   assert.equal(cRead.parentElement,cPanel,'unmeasured arrival stays in Settings while road alert is still visible');
+   // Road alert clears: 14 px landscape arrival strip fits on the HUD, so readouts must return.
+   cRoad.hidden=true;coldHintH=0;
+   for(const h of coldMut)if(h.target===cHint)h.cb([]);
+   assert.equal(cRead.parentElement,cMid,'clearing road alert restores readouts even with an unmeasured first arrival in Settings');
+  } finally {
+   globalThis.document=prevDoc;globalThis.MutationObserver=prevMO;globalThis.ResizeObserver=prevRO;
+  }
+ }
  return cases;
 }
 console.log('PASS '+await verify(source)+' production size/hint-grid layouts using browser geometry rules, native safe-area lifecycle, PULL and menu restoration');
