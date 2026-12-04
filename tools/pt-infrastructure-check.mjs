@@ -161,12 +161,13 @@ if(process.argv.includes('--mutations')){
  const tri=THREE.ShapeUtils.triangulateShape(contour,[]).find(t=>!infrastructureCapClear(land.roads,land.village,t.map(i=>points[i])));
  cap.geometry.setAttribute('position',new THREE.Float32BufferAttribute(tri.flatMap(i=>{const p=points[i];return [p[0]-land.village[0],(p[2]>-.2?-.2+(p[2]+.2)*3:p[2])+.25,land.village[1]-p[1]];}),3));assert.throws(()=>checkMatrices(capped,3,-.2),undefined,'road cap survived');console.log('killed road cap');
  assert.throws(()=>checkSourceSpans(kit.parts.filter((p,i)=>p.role!=='gallery'||i%2===0)),undefined,'alternate spans survived');console.log('killed alternate spans');
- const existingL8=PT_FEATURES.find(f=>!f.existing&&f.points.some(p=>{const s=land.sample(p[0]-land.village[0],land.village[1]-p[1],true);return s&&s.level===8&&!promotedL8.has(s.key);}));
- assert.ok(existingL8,'need a drawn feature on an existing L8 tile');
+ const existingL8Gap=(p)=>{const x=p[0]-land.village[0],z=land.village[1]-p[1],s=land.sample(x,z,true),s7=land.sample(x,z,true,7);if(!s||s.level!==8||promotedL8.has(s.key)||!s7||s7.level!==7)return null;const gap=Math.abs(s.height-s7.height);return gap>=0.065&&gap<=0.195?s7.height:null;};
+ const existingL8=PT_FEATURES.find(f=>!f.existing&&f.points.some(p=>existingL8Gap(p)!==null));
+ assert.ok(existingL8,'need a drawn feature on an existing L8 tile whose L7 parent differs by 0.065..0.195 m');
  const shiftedL8=structuredClone(existingL8);
- const shiftedIdx=shiftedL8.points.findIndex(p=>{const s=land.sample(p[0]-land.village[0],land.village[1]-p[1],true);return s&&s.level===8&&!promotedL8.has(s.key);});
- shiftedL8.points[shiftedIdx][2]+=0.12;
- assert.throws(()=>checkBakedGround([shiftedL8]),undefined,'existing L8 12 cm error survived');console.log('killed existing L8 ground drift');
+ const shiftedIdx=shiftedL8.points.findIndex(p=>existingL8Gap(p)!==null);
+ shiftedL8.points[shiftedIdx][2]=existingL8Gap(shiftedL8.points[shiftedIdx]);
+ assert.throws(()=>checkBakedGround([shiftedL8]),undefined,'existing L8 fallback drift survived');console.log('killed existing L8 ground drift');
 
  const mutations={
   invented:p=>{p[0].id='invented';},
