@@ -212,14 +212,23 @@ export function placePhoneReadout(el: HTMLElement): void {
   (document.getElementById('phoneReadouts') ?? document.body).appendChild(el);
 }
 
-export function createPhoneLayout(): void {
-  document.body.classList.add('compactPhone');
+let homeScreenTracked = false;
+
+/** Keep `body.homeScreen` synced with Home Screen standalone mode, including the iOS `navigator.standalone` fallback. */
+export function trackHomeScreen(): void {
+  if (homeScreenTracked) return;
+  homeScreenTracked = true;
   const standalone = matchMedia('(display-mode: standalone)');
   const syncHomeScreen = () => document.body.classList.toggle('homeScreen', standalone.matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true);
   syncHomeScreen();
   standalone.addEventListener('change', syncHomeScreen);
   addEventListener('pageshow', syncHomeScreen);
+}
+
+export function createPhoneLayout(): void {
+  document.body.classList.add('compactPhone');
+  trackHomeScreen();
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
   const root = document.createElement('div');
   root.id = 'phoneHud';

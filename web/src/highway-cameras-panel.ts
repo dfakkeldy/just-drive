@@ -527,7 +527,7 @@ export interface HighwayCameraBackHandle {
 
 const BACK_STYLE_ID = 'highwayCamBackStyle';
 const BACK_CSS = `
-#cameraBackButton{position:fixed;z-index:30;top:calc(12px + var(--test-safe-top,env(safe-area-inset-top,0px)));left:calc(12px + var(--test-safe-left,env(safe-area-inset-left,0px)));box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:88px;min-height:44px;padding:0 16px;border:1px solid rgba(238,242,246,.42);border-radius:999px;background:rgba(8,14,20,.84);color:#eef2f6;font:600 15px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.01em;box-shadow:0 2px 10px rgba(0,0,0,.42);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#cameraBackButton{position:fixed;z-index:30;top:calc(12px + var(--safe-top,var(--test-safe-top,env(safe-area-inset-top,0px))));left:calc(12px + var(--test-safe-left,env(safe-area-inset-left,0px)));box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:88px;min-height:44px;padding:0 16px;border:1px solid rgba(238,242,246,.42);border-radius:999px;background:rgba(8,14,20,.84);color:#eef2f6;font:600 15px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.01em;box-shadow:0 2px 10px rgba(0,0,0,.42);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 #cameraBackButton:hover{background:rgba(16,28,40,.94);border-color:rgba(238,242,246,.68)}
 #cameraBackButton:active{transform:scale(.97);background:rgba(24,40,56,.96)}
 #cameraBackButton:focus-visible{outline:3px solid #fff;outline-offset:2px}
