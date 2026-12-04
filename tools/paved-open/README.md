@@ -166,7 +166,7 @@ within the recorded 7 m snap tolerance. Nothing in the handoff is applied here.
 
 The input and loader rows have no private worktree default. With the standard
 links, pipeline/paved_work.py builds a missing cache below the real project's
-data/work/bakes/paved-open-checks/<recipe-and-baked-content hash>. A completed but incomplete cache
+data/work/paved-open-checks/<recipe-and-baked-content hash>. A completed but incomplete cache
 fails. An explicit missing PAVED_WORK fails. Inputs are still validated against
 the running checkout, so a cache cannot hide stale recipe or data hashes.
 
