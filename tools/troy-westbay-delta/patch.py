@@ -25,7 +25,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 # Later deltas that replace files/manifest keys of this one; used only by read-only verification.
-LATER_RECEIPTS = (ROOT / 'tools/causeway-streams-dedupe/hashes.json',)
+LATER_RECEIPTS = (
+    ROOT / 'tools/causeway-streams-dedupe/hashes.json',
+    ROOT / 'tools/cansocauseway-corridor-delta/hashes.json',
+)
 
 
 def load_later_receipts() -> list[dict]:
@@ -629,8 +632,9 @@ def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] 
     """Return ('before' | 'after' | 'mixed', details) for areas/cansocauseway in baked."""
     validate_receipt(receipt)
     effective = receipt
-    for later_rec in later:
-        l_state, _ = land_state(baked, later_rec)
+    later_list = list(later)
+    for idx, later_rec in enumerate(later_list):
+        l_state, _ = land_state(baked, later_rec, later=later_list[idx + 1:])
         if l_state == 'after':
             composed = _compose_later(effective, later_rec)
             if composed is not None:

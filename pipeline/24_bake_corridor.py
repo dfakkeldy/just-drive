@@ -113,7 +113,8 @@ def main():
         from bridge_spans import bridge_keep_boxes, runtime_crossings
         saved_bridges = road_data.get('bridgeSpans')
         bridge_keep = bridge_keep_boxes(saved_bridges if saved_bridges is not None else runtime_crossings(AREA.id))
-        shaping = dict(profiles=profiles, streams=streams, blocks=[], keep=(*AREA.keep_roads, *bridge_keep))
+        seam_keep = road_ground.seam_keep_boxes(AREA)
+        shaping = dict(profiles=profiles, streams=streams, blocks=[], keep=(*AREA.keep_roads, *bridge_keep, *seam_keep))
         print(f'Road ground: {len(profiles)} roads get a height line; {len(flagged)} stretches held at the {road_ground.LIMIT} m limit', flush=True)
     # <<< road-ground trial
     for n, ((bi,bj),tiles) in enumerate(sorted(blocks.items()),1):

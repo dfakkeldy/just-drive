@@ -368,7 +368,8 @@ def check_real_land(baked: Path, receipt: dict, *, troy_receipt: dict | None = N
             raise AssertionError(f'Canso Causeway land folder exists without manifest.json: {cc}')
         print('NO LAND: no baked cansocauseway land on this host; land state check skipped')
         return
-    state, details = patch.land_state(baked, receipt)
+    later = patch.load_later_receipts()
+    state, details = patch.land_state(baked, receipt, later=later)
     if state == 'mixed' and EXPECT is None:
         if troy_receipt is None:
             troy_path = ROOT / 'tools/troy-westbay-delta/hashes.json'

@@ -278,6 +278,19 @@ def check_install_and_refusals():
         bad_later = json.loads(patch.pretty_json(later_rec))
         bad_later['files'][0]['before'] = '0' * 64
         assert patch.land_state(later_after, receipt, later=(bad_later,))[0] == 'mixed'
+        # Two-step later chain touching the same file (like streams-dedupe -> corridor-delta on bridge-decks.bin):
+        # clean 2-step chain passes; half-installed 2nd step stays mixed.
+        later2_after = tmp / 'later2-after'
+        shutil.copytree(later_after, later2_after)
+        (later2_after / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3,4]}\n')
+        (later2_after / patch.PACK / '5/16_15.png').write_bytes(b'tile-16-step2')
+        later2_rec = patch.make(later_after, later2_after, tmp / 'later2-delta', verify=False,
+                                owned_manifest_keys=('height',), issue=None)
+        assert patch.land_state(later2_after, receipt, later=(later_rec, later2_rec)) == ('after', [])
+        half_later2 = tmp / 'half-later2'
+        shutil.copytree(later_after, half_later2)
+        (half_later2 / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3,4]}\n')
+        assert patch.land_state(half_later2, receipt, later=(later_rec, later2_rec))[0] == 'mixed'
         print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, manifest preservation, later composition, and all refusals')
 
 

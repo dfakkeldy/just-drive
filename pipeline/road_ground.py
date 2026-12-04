@@ -93,6 +93,39 @@ def kept(x, y, boxes, ramp=None):
     return smoothstep(0.0, KEEP_RAMP if ramp is None else ramp, np.minimum(_away(x, y, boxes), KEEP_RAMP if ramp is None else ramp))
 
 
+def seam_keep_boxes(area, registry=None, margin=2.0):
+    """Narrow keep strips along shared neighbour terrain seams so L7/L8 edge pixels stay byte-identical across packs.
+
+    Covers every outer edge of `area` that touches or crosses a same-origin neighbour (e.g. Canso Causeway E=628364
+    vs West Bay, Point Tupper N=5060324 vs Canso Causeway/West Bay, Point Tupper E=640652 vs West Bay), plus Point
+    Tupper's north seam N=5060324 inside overlapping Strait neighbours where row j=20 abuts Point Tupper row j=21.
+    """
+    if registry is None:
+        from areas import AREAS
+        registry = AREAS
+    ax0, ay0, ax1, ay1 = area.mid
+    boxes = []
+    for other in registry.values():
+        if other.id == area.id or other.origin != area.origin:
+            continue
+        bx0, by0, bx1, by1 = other.mid
+        for x in (ax0, ax1):
+            if bx0 <= x <= bx1:
+                y0, y1 = max(ay0, by0), min(ay1, by1)
+                if y0 < y1:
+                    boxes.append((x - margin, y0 - margin, x + margin, y1 + margin))
+        for y in (ay0, ay1):
+            if by0 <= y <= by1:
+                x0, x1 = max(ax0, bx0), min(ax1, bx1)
+                if x0 < x1:
+                    boxes.append((x0 - margin, y - margin, x1 + margin, y + margin))
+        if other.id == 'pointtupper' and ay0 < by1 < ay1:
+            x0, x1 = max(ax0, bx0), min(ax1, bx1)
+            if x0 < x1:
+                boxes.append((x0 - margin, by1 - margin, x1 + margin, by1 + margin))
+    return tuple(dict.fromkeys(boxes))
+
+
 def smoothstep(a, b, x):
     t = np.clip((np.asarray(x, dtype=np.float64) - a) / (b - a), 0.0, 1.0)
     return t * t * (3 - 2 * t)

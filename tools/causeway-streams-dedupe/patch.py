@@ -16,9 +16,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
+LATER_RECEIPTS = (ROOT / 'tools/cansocauseway-corridor-delta/hashes.json',)
 AREA_ID = 'cansocauseway'
 PACK = 'areas/cansocauseway'
 OWNED_MANIFEST_KEYS = ('streams',)
+
+
+def load_later_receipts() -> list[dict]:
+    return [json.loads(p.read_text()) for p in LATER_RECEIPTS if p.is_file()]
 
 _spec = importlib.util.spec_from_file_location('troy_westbay_patch_base', ROOT / 'tools/troy-westbay-delta/patch.py')
 _base = importlib.util.module_from_spec(_spec)
@@ -87,7 +92,7 @@ def main():
         verify_delta(args.delta, receipt)
         print(f'PASS delta verified: {args.delta}')
         if args.baked is not None:
-            state, details = land_state(args.baked, receipt)
+            state, details = land_state(args.baked, receipt, later=load_later_receipts())
             print(f'land state: {state}')
             if state == 'mixed':
                 raise SystemExit(f'FAIL mixed/unknown land: {details}')
