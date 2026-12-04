@@ -853,14 +853,14 @@ export class Vehicle {
       const horse = this.spec.locomotion === 'horse';
       const mu = surf.mu * skip * snowGrip, t = input.throttle;
       const brushCrawl = !horse && surf === SURFACES.brush;
-      const brushDrive = brushCrawl && t !== 0;
+      const brushDrive = brushCrawl && t !== 0 && !input.handbrake;
       const vfBefore = vf;
       const hoofGrip = horse ? .9 : mu;
       let a = 0;
       if (t > 0 && vf > -0.5) a += t * Math.min(this.spec.engineAcceleration, this.spec.enginePower / (Math.abs(vf) + 1), hoofGrip * G * this.spec.tractionShare);       // power, then traction
       else if (t < 0 && vf < 0.5) a += t * (vf > -this.spec.reverseSpeed ? this.spec.reverseAcceleration : 0);                                      // reverse
       else if (t !== 0) a -= Math.sign(vf) * Math.abs(t) * this.spec.brake * hoofGrip;                                 // brake
-      if (brushCrawl && ((t > 0 && vf > BRUSH_CRAWL_SPEED) || (t < 0 && vf < -BRUSH_CRAWL_SPEED))) a = 0;
+      if (brushCrawl && (input.handbrake || (t > 0 && vf > BRUSH_CRAWL_SPEED) || (t < 0 && vf < -BRUSH_CRAWL_SPEED))) a = 0;
       if (input.touch && this.strongHelp && this.touchSpeedLimit && t > 0 && vf > 0) {
         const limit = touchLimit;
         // Leave ALL engine power below the band, including on hills. Above it the limiter eases the engine off.
@@ -877,11 +877,12 @@ export class Vehicle {
       }
       const absSlopeSin = Math.abs(Math.sin(slopeF));
       const brushSlopeFade = brushCrawl ? THREE.MathUtils.clamp((BRUSH_CRAWL_CLIFF_SIN - absSlopeSin) / (BRUSH_CRAWL_CLIFF_SIN - BRUSH_CRAWL_MAX_SIN), 0, 1) : 0;
-      if (brushDrive && !input.handbrake && Math.abs(vf) <= BRUSH_CRAWL_SPEED && brushSlopeFade > 0) {
+      if (brushDrive && Math.abs(vf) <= BRUSH_CRAWL_SPEED && brushSlopeFade > 0) {
         const uphillSin = Math.sign(t) * Math.sin(slopeF);
         if (uphillSin > 0) {
-          // Low-range crawl grip overcomes roadside bank slopes up to BRUSH_CRAWL_MAX_GRADE (150%), fading out by 200%.
-          const climb = Math.abs(t) * (G * Math.min(uphillSin, BRUSH_CRAWL_MAX_SIN) + 0.06 * G + 1.8 * brushSlopeFade) * brushSlopeFade;
+          // Low-range crawl grip holds against gravity and rolling drag up to BRUSH_CRAWL_MAX_GRADE (150%),
+          // scaling only the net climb margin with pedal input so partial throttle never rolls downhill.
+          const climb = (G * Math.min(uphillSin, BRUSH_CRAWL_MAX_SIN) + 0.06 * G + 1.8 * Math.abs(t) * brushSlopeFade) * brushSlopeFade;
           if (Math.sign(t) * a < climb) a = Math.sign(t) * climb;
         }
       }
@@ -905,7 +906,7 @@ export class Vehicle {
         if (Math.abs(vf) > cap) vf = Math.sign(vf) * cap;
       }
       if (horse) vf = THREE.MathUtils.clamp(vf, -this.spec.reverseSpeed, horseSpeedLimit(onDeck ? 'gravel' : surf.name, onDeck ? 0 : slopeF));
-      if (Math.abs(vf) < 0.03 && t === 0 && Math.abs(G * Math.sin(slopeF)) < brushHoldRoll * G + 0.6) vf = 0;   // parked
+      if (Math.abs(vf) < 0.03 && (t === 0 || (brushCrawl && input.handbrake)) && Math.abs(G * Math.sin(slopeF)) < brushHoldRoll * G + 0.6) vf = 0;   // parked
 
       // Tyres take sideways speed away, up to their grip. A cross slope pulls the car downhill.
       vl -= G * Math.sin(slopeR) * dt * 0.35;
