@@ -17,7 +17,7 @@ export function railLand(area='terrain'){
   const h=(xx,zz)=>{const k=(zz*257+xx)*4;return (px[k]*256+px[k+1])*manifest.height.scale+manifest.height.offset;};
   const c=(xx,zz)=>px[(zz*257+xx)*4+2]*manifest.canopy.scale;
   const mix=f=>(f(a,b)*(1-u+a)+f(a+1,b)*(u-a))*(1-w+b)+(f(a,b+1)*(1-u+a)+f(a+1,b+1)*(u-a))*(w-b);
-  return {height:mix(h),canopy:mix(c),level};
+  return {height:mix(h),canopy:mix(c),level,key:`${i}_${j}`};
  };
  const ground=(x,z,coarse=false)=>sample(x,z,coarse)?.height??null;
  const props=JSON.parse(readFileSync(`${base}/${manifest.props.file}`));

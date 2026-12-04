@@ -1,5 +1,6 @@
 // Read site reservations in EPSG:2961 without loading land or reference media.
 import { readFileSync } from 'node:fs';
+import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { AirportSite } from '../web/src/airport-site.ts';
 import { Canal } from '../web/src/canal.ts';
 import { CANAL_ROUTE } from '../web/src/canal-route.ts';
@@ -9,9 +10,8 @@ import { MaryvilleStoreSite } from '../web/src/maryville-store-site.ts';
 import { NovemberBuildings } from '../web/src/november-buildings.ts';
 import { groupPoints } from '../web/src/port-hawkesbury.ts';
 import { PH_GROUPS, PortHawkesburySite } from '../web/src/port-hawkesbury-site.ts';
-import {
-  COAL_CONVEYORS, COAL_MOUNDS, COAL_YARD, NORTH_BULK_PIER, OIL_TERMINAL, PAPER_WHARF, POWER_PLANT,
-} from '../web/src/pt-industry-data.ts';
+import { COAL_MOUNDS } from '../web/src/pt-industry-data.ts';
+import { planPointTupperIndustry } from '../web/src/pt-industry.ts';
 import { infrastructureParts } from '../web/src/pt-infrastructure.ts';
 import { PT_FEATURES } from '../web/src/pt-infrastructure-source.ts';
 import { Roads } from '../web/src/roads.ts';
@@ -79,8 +79,7 @@ for (const feature of PT_FEATURES.filter(f => !f.existing)) {
     union([bounds(feature.outline), ...partBoxes.get(feature.id)]));
 }
 
-// Point Tupper industrial sites (power plant, coal yard/mounds/conveyors, oil
-// terminal, paper wharf, north bulk pier) sample baked ground directly.
+// Point Tupper industrial sites (full rendered footprints from planPointTupperIndustry plus all coal mound cells).
 function moundBounds(m) {
   let e0 = Infinity, n0 = Infinity, e1 = -Infinity, n1 = -Infinity;
   for (const sp of m.spans) {
@@ -92,34 +91,31 @@ function moundBounds(m) {
   }
   return [e0, n0, e1, n1];
 }
-add('pointtupper', 'industry power plant', bounds([
-  POWER_PLANT.stack, POWER_PLANT.esp, POWER_PLANT.ashSilo, POWER_PLANT.crusher,
-  POWER_PLANT.transferNorth, POWER_PLANT.intake, ...POWER_PLANT.transformers,
-  ...COAL_CONVEYORS.filter(c => c.id === 'coal-boiler-feed').flatMap(c => c.points),
-].map(p => [p.e, p.n])));
-add('pointtupper', 'industry coal yard', bounds([
-  COAL_YARD.shoreTower, COAL_YARD.northStacker, COAL_YARD.southStacker, ...COAL_YARD.lightMasts,
-].map(p => [p.e, p.n])));
-for (const c of COAL_CONVEYORS.filter(c => c.id === 'coal-yard-north' || c.id === 'coal-yard-south')) {
-  add('pointtupper', 'industry ' + c.id, bounds(c.points.map(p => [p.e, p.n])));
+const industryBoxes = new Map();
+for (const piece of planPointTupperIndustry(origin, 1, -0.2, false, false).pieces) {
+  let e0 = Infinity, n0 = Infinity, e1 = -Infinity, n1 = -Infinity;
+  for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+    const v = new THREE.Vector3(x, y, z).applyMatrix4(piece.matrix);
+    e0 = Math.min(e0, v.x); n0 = Math.min(n0, -v.z);
+    e1 = Math.max(e1, v.x); n1 = Math.max(n1, -v.z);
+  }
+  const box = [e0, n0, e1, n1];
+  let group = piece.site;
+  if (piece.site === 'coal') {
+    group = box[3] > 5049330 ? (box[0] < 629010 ? 'coal-boiler-feed' : 'coal-north-conv') : 'coal-yard';
+  } else if (piece.site === 'oil-pier') {
+    group = box[2] > 629340 ? 'oil-onshore' : 'oil-offshore';
+  }
+  const list = industryBoxes.get(group) ?? [];
+  list.push(box);
+  industryBoxes.set(group, list);
+}
+for (const [group, boxes] of industryBoxes) {
+  add('pointtupper', 'industry ' + group, union(boxes));
 }
 for (const m of COAL_MOUNDS) {
   add('pointtupper', 'industry coal mound ' + m.id, moundBounds(m));
 }
-add('pointtupper', 'industry coal pier conveyors', bounds(
-  COAL_CONVEYORS.filter(c => c.id === 'coal-pier-head' || c.id === 'coal-pier-trestle')
-    .flatMap(c => c.points).map(p => [p.e, p.n]),
-));
-add('pointtupper', 'industry oil terminal onshore', bounds(
-  [OIL_TERMINAL.shoreAbutment, ...OIL_TERMINAL.onshorePipe].map(p => [p.e, p.n])
-    .concat([OIL_TERMINAL.approachStart, OIL_TERMINAL.approachEnd]),
-));
-add('pointtupper', 'industry paper wharf and conveyor', bounds(
-  [PAPER_WHARF.start, PAPER_WHARF.end, ...PAPER_WHARF.conveyor.points.map(p => [p.e, p.n])],
-));
-add('pointtupper', 'industry north bulk pier and conveyor', bounds(
-  [NORTH_BULK_PIER.berthStart, NORTH_BULK_PIER.berthEnd, ...NORTH_BULK_PIER.conveyor.points.map(p => [p.e, p.n])],
-));
 
 // Both packs use the same surveyed movable span. The endpoints are from step
 // 23. tools/bridge-source-check.py checks only that one Highway 104 span of

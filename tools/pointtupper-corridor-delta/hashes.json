@@ -10168,7 +10168,7 @@
     "added": 9,
     "removed": 0,
     "totalFiles": 1312,
-    "totalBytes": 103312816
+    "totalBytes": 103312832
   },
   "files": [
     {
@@ -11200,14 +11200,14 @@
     {
       "file": "areas/pointtupper/7/73_104.png",
       "before": "f0d69af8ad83b5b485910a36b962b49b32be2d8f4a02398c4635d56a6bb67f44",
-      "sha256": "9c19cc8e2af6b1882c0e78330996286f4e33f79da6fe46a408fae487a4775f18",
-      "bytes": 85538
+      "sha256": "9c1f3d835748b47bf7ae977c7aeab6defdc50d5f16f0c249a44fe3064fa21859",
+      "bytes": 85542
     },
     {
       "file": "areas/pointtupper/7/73_105.png",
       "before": "528ce06ad2c787220a6d330b665dbbca355e9c1751729aac1e7eb121621daa49",
-      "sha256": "af9f8e91c1ba8da51343543d619c2eac8df6b739e64e58399d808647b0f1550b",
-      "bytes": 89713
+      "sha256": "9cfc62685dd5fbe2191d0eb4da8ecb353ff2a9e492c574700d75daa81dd3fc32",
+      "bytes": 89717
     },
     {
       "file": "areas/pointtupper/7/73_106.png",
@@ -15124,14 +15124,14 @@
     {
       "file": "areas/pointtupper/8/146_209.png",
       "before": "e9801ab702d85e795f0b1c77c659bb224bf89fa0805474b059ddcc2f7f886a6e",
-      "sha256": "ceea78b29652ae7e73ec3a9473cd25a134e778023ad6c9349ad4c06435d0d24a",
-      "bytes": 66997
+      "sha256": "0fd333b6d4c1f8345ddcc11b21a48e167d5fcca0b09fc30ab9efe5cde3592012",
+      "bytes": 66984
     },
     {
       "file": "areas/pointtupper/8/146_210.png",
       "before": "9db3860b8532192e5ea8958d0009c3f08329eebd21e0ed599807041209beee76",
-      "sha256": "ca4c24c259ff007d8ea06bcf5163f89912096b126986877462afd3ab5b553173",
-      "bytes": 68627
+      "sha256": "1ad5e96c2c699aad5fff0876df3dd2ad1e5332da3e3a96dc5b034cd4d3fa88f1",
+      "bytes": 68650
     },
     {
       "file": "areas/pointtupper/8/146_221.png",
@@ -15250,8 +15250,8 @@
     {
       "file": "areas/pointtupper/8/147_210.png",
       "before": "3dfd1313a1f280d6ba607b3e396f7fe83f420fc68e0c40162fa741ca77d1fadc",
-      "sha256": "7aac4a4f017e5da07cb2031bffe6003e3d720ce057aadff2961454c807cf2417",
-      "bytes": 70777
+      "sha256": "7dcc61232b1f68b7215235f6311e19a3bd34f8d857c3685bee66090dc0e11436",
+      "bytes": 70775
     },
     {
       "file": "areas/pointtupper/8/147_211.png",
