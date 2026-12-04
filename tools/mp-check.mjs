@@ -217,24 +217,34 @@ let lagAfterStall = AFTER_STALL_MS;   // the stalls of this long before a frame 
 // silence, the delay moves for reasons of its own, and there it is not allowed for.
 let riseAllowed = false;
 const stalls = [], slow = [], probes = new Set();
-let merged = [], mergedAt = 0;
-/** Disjoint sorted union of measured stall intervals, rebuilt only when a new stall is recorded. */
-const mergedStalls = () => {
-  if (mergedAt === stalls.length) return merged;
-  mergedAt = stalls.length;
-  const sorted = stalls.slice().sort((p, q) => p[0] - q[0]);
-  const out = [];
-  for (const [a, b] of sorted) {
-    const prev = out.at(-1);
+let stallIdxAt = 0, rawSorted = [], rawMaxB = [], merged = [], chainIdx = [];
+/** Rebuilds raw stall indexes, merged clusters, and cached cluster starts only when a new stall is recorded. */
+const syncStalls = () => {
+  if (stallIdxAt === stalls.length) return;
+  stallIdxAt = stalls.length;
+  rawSorted = stalls.slice().sort((p, q) => p[0] - q[0]);
+  rawMaxB = new Array(rawSorted.length);
+  merged = [];
+  let maxB = -Infinity;
+  for (let i = 0; i < rawSorted.length; i++) {
+    const [a, b] = rawSorted[i];
+    if (b > maxB) maxB = b;
+    rawMaxB[i] = maxB;
+    const prev = merged.at(-1);
     if (prev && a <= prev[1]) prev[1] = Math.max(prev[1], b);
-    else out.push([a, b]);
+    else merged.push([a, b]);
   }
-  return (merged = out);
+  chainIdx = new Array(merged.length);
+  for (let j = 0; j < merged.length; j++) {
+    if (j === 0) { chainIdx[0] = 0; continue; }
+    const t = merged[j][0], prevEnd = merged[j - 1][1];
+    chainIdx[j] = t - prevEnd <= 20000 && 2 * stalled(t - 20000, t) - 50 * (t - prevEnd) / 1000 > 0 ? chainIdx[j - 1] : j;
+  }
 };
-/** Index of the last merged stall starting strictly before `t`, or -1. */
-const lastMergedBefore = (m, t) => {
-  let lo = 0, hi = m.length - 1, found = -1;
-  while (lo <= hi) { const mid = (lo + hi) >> 1; if (m[mid][0] < t) { found = mid; lo = mid + 1; } else hi = mid - 1; }
+/** Index of the last sorted interval starting strictly before `t`, or -1. */
+const lastBefore = (list, t) => {
+  let lo = 0, hi = list.length - 1, found = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (list[mid][0] < t) { found = mid; lo = mid + 1; } else hi = mid - 1; }
   return found;
 };
 let ticked = now();   // when the 10 ms timer last ran: a stall of this process is known once it has run after it
@@ -243,13 +253,17 @@ let ticked = now();   // when the 10 ms timer last ran: a stall of this process 
   let last = now();
   setInterval(() => { const t = ticked = now(); if (t - last > STALL_MS) stalls.push([last, t, 'process']); else if (t - last > 20) slow.push([last, t]); last = t; }, 10).unref();
 }
-/** How long the machine stalled within [from, to]: the union of the measured stalls that touch it. */
+/** How long the machine stalled within [from, to]: the union of the raw measured stalls that touch it. */
 const stalled = (from, to) => {
-  const m = mergedStalls();
-  let lo = 0, hi = m.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (m[mid][1] <= from) lo = mid + 1; else hi = mid; }
-  let total = 0;
-  for (let i = lo; i < m.length && m[i][0] < to; i++) total += m[i][1] - m[i][0];
+  syncStalls();
+  let lo = 0, hi = rawMaxB.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (rawMaxB[mid] <= from) lo = mid + 1; else hi = mid; }
+  let total = 0, end = -Infinity;
+  for (let i = lo; i < rawSorted.length && rawSorted[i][0] < to; i++) {
+    const [a, b] = rawSorted[i];
+    if (b <= from) continue;
+    if (b > end) { total += b - Math.max(a, end); end = b; }
+  }
   return total;
 };
 const stallBefore = (t) => stalled(t - AFTER_STALL_MS, t);
@@ -272,35 +286,36 @@ const atOrBefore = (log, t) => { let lo = 0, hi = log.length - 1, found; while (
  * they are over, the game lowers its delay by 50 ms a second, and so does the allowance.
  */
 const excuse = (log, s) => {
-  const m = mergedStalls();
+  syncStalls();
   const stall = stallBefore(s.t);
   const late = lagAfterStall === AFTER_STALL_MS ? stall : Math.max(stall, stalled(s.t - lagAfterStall, s.t));
-  const i = lastMergedBefore(m, s.t);
-  if (i < 0) return { stall, late, allow: 0, since: Infinity };
-  if (!riseAllowed) return { stall, late, allow: 0, since: s.t - m[i][0] };
-  const end = Math.min(s.t, m[i][1]);
+  const k = lastBefore(rawSorted, s.t);
+  if (k < 0) return { stall, late, allow: 0, since: Infinity };
+  if (!riseAllowed) return { stall, late, allow: 0, since: s.t - rawSorted[k][0] };
+  const end = Math.min(s.t, rawMaxB[k]);
   const cap = Math.max(0, 2 * stalled(s.t - 20000, s.t) - 50 * (s.t - end) / 1000);
-  // Walk back while earlier stalls could still keep net.ts's delay elevated when the next stall began, so a later
-  // stall during delay drain does not reset the baseline to the already-elevated delay.
+  // Look up the cached start of the active stall cluster, clamped to stalls that overlap or follow `log[0].t`,
+  // so a later stall during delay drain does not reset the baseline to the already-elevated delay.
+  const i = lastBefore(merged, s.t);
   const firstT = log.length ? log[0].t : Infinity;
-  let j = i;
-  while (j > 0 && m[j - 1][1] >= firstT) {
-    const t = m[j][0], prevEnd = m[j - 1][1];
-    if (t - prevEnd <= 20000 && 2 * stalled(t - 20000, t) - 50 * (t - prevEnd) / 1000 > 0) j--;
-    else break;
+  let j = chainIdx[i];
+  if (merged[j][1] < firstT) {
+    let lo = j, hi = i;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (merged[mid][1] < firstT) lo = mid + 1; else hi = mid; }
+    j = lo;
   }
-  const base = atOrBefore(log, m[j][0]) ?? log[0];
+  const base = atOrBefore(log, merged[j][0]) ?? log[0];
   const rise = s.delay - (base?.delay ?? s.delay);
   const allow = rise > 50 ? Math.min(rise, cap) : 0;
   if (allow && !allowed.has(s)) { allowed.add(s); allowedFrames++; }
-  return { stall, late, allow, since: s.t - m[i][0] };
+  return { stall, late, allow, since: s.t - rawSorted[k][0] };
 };
-const clean = (log, s) => { const e = excuse(log, s); return !e.stall && !e.allow; };
+const clean = (log, s) => !stallBefore(s.t) && !excuse(log, s).allow;
 /**
  * Waits until `o` has drawn `d` in `n` frames since `since`, `free` of them (and at least `share` of all frames) with
- * nothing excused, counted once every stall before them is known. On a busy machine that still produces clean frames
- * or is not continuously stalling, the wait may extend up to `maxMs`; a continuously stalling machine still fails at
- * `ms`. Returns the end of that time.
+ * nothing excused, counted once every stall before them is known. When the last 20 s had at least one clean frame or
+ * under 5 s of measured stalls, the wait may extend from `ms` up to `maxMs`; heavier continuous stalling still fails
+ * at `ms`. Returns the end of that time.
  */
 const measure = async (o, d, since, n, free, what, ms = 60000, { share = 0, maxMs = ms } = {}) => {
   const t0 = now();
@@ -309,18 +324,19 @@ const measure = async (o, d, since, n, free, what, ms = 60000, { share = 0, maxM
     const log = o.seen.get(d.net.me.id) ?? [];
     let lo = 0, hi = log.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (log[mid].t < since) lo = mid + 1; else hi = mid; }
-    let seen = 0, cleanN = 0;
+    let seen = 0, cleanN = 0, recentClean = 0;
+    const recentFrom = to - 20000;
     for (let i = lo; i < log.length && log[i].t <= to; i++) {
       seen++;
-      if (clean(log, log[i])) cleanN++;
+      if (clean(log, log[i])) { cleanN++; if (log[i].t >= recentFrom) recentClean++; }
     }
-    return { seen, cleanN, ok: seen >= n && cleanN >= free && cleanN >= share * seen };
+    return { seen, cleanN, recentClean, ok: seen >= n && cleanN >= free && cleanN >= share * seen };
   };
   for (;;) {
     let end = now(), c = counts(end);
     while (!c.ok) {
       const elapsed = end - t0;
-      const limit = elapsed >= ms && (c.cleanN > 0 || stalled(end - 20000, end) < 5000) ? maxMs : ms;
+      const limit = elapsed >= ms && (c.recentClean > 0 || stalled(end - 20000, end) < 5000) ? maxMs : ms;
       if (elapsed > limit) {
         throw new assert.AssertionError({ message: `waited ${(elapsed / 1000).toFixed(0)} s for ${what}` });
       }

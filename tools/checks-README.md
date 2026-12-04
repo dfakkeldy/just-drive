@@ -71,7 +71,7 @@ shared runner that code can wait longer than the runtime). A room that holds bac
 once. A frame with a stall over 100 ms in the second before it is judged by the bad-connection
 limits (on the simulated bad connection its lag may count stalls 2.3 s further back, twice the link's longest delay), and its lag may include that stall, plus (on the clean connection, except a drive-off) any rise in the game's own delay since the start of the active stall cluster, but no more
 than twice the stalls of the last 20 s, less 50 ms for each second since (the most a stall can add in `net.ts`);
-300 frames for each pair, and a tenth of all, must have neither. On a busy machine that still produces clean frames or is not continuously stalling, the clean-frame wait may extend from 60 s up to 120 s; a machine that stalls without pause still fails at 60 s. A room whose own code hogs the runtime delays the pings too,
+300 frames for each pair, and a tenth of all, must have neither. On a busy machine, the clean-frame wait may extend from 60 s up to 120 s when the last 20 s had at least one clean frame or under 5 s of measured stalls; heavier continuous stalling still fails at 60 s. A room whose own code hogs the runtime delays the pings too,
 so it is excused while it lasts; only a constant one fails. Steps that must happen promptly (a newcomer sees a
 parked car, a reset arrives, a lost car is dropped) keep their old limits, plus the stalls measured meanwhile. The
 bots advance their cars by at most 0.1 s a frame, as the game does, so a stalled bot does not jump
