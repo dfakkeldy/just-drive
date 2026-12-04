@@ -283,15 +283,23 @@ for (const [name, spec, trailer] of motors) {
   console.log('PASS exit-woods', `steeredOut x=${steerOut.v.x.toFixed(2)} speed=${(steerOut.v.speed * KMH).toFixed(1)} km/h, touchBankRevOut x=${touchOut.v.x.toFixed(2)} help=${sawActiveHelp}, dist10s=${dist10s.toFixed(2)}m`);
 }
 
-// 2d. Braking during high-speed woods entry still brakes harder than throttle, and drifting into woods (flat & 60% downhill) settles to ~5 km/h.
+// 2d. Braking during high-speed woods entry (with or without handbrake, flat & 75% downhill) brakes harder than throttle,
+//     and drifting into woods (flat & 60% downhill) settles to ~5 km/h.
 {
-  const coastCar = makeVehicle(CAR_SPEC, makeTerrain());
-  const brakeCar = makeVehicle(CAR_SPEC, makeTerrain());
-  coastCar.v.vx = coastCar.v.speed = 50 / KMH;
-  brakeCar.v.vx = brakeCar.v.speed = 50 / KMH;
-  step(coastCar.v, null, 0.5, { throttle: 1, steer: 0, handbrake: false });
-  step(brakeCar.v, null, 0.5, { throttle: -1, steer: 0, handbrake: false });
-  assert.ok(brakeCar.v.speed < coastCar.v.speed - 1, `braking at high speed in woods must decelerate faster than throttle (${brakeCar.v.speed.toFixed(2)} vs ${coastCar.v.speed.toFixed(2)} m/s)`);
+  for (const [label, grade] of [['flat', 0], ['75% downhill', 0.75]]) {
+    const t = makeTerrain({ height: x => -x * grade });
+    const coastCar = makeVehicle(CAR_SPEC, t);
+    const brakeCar = makeVehicle(CAR_SPEC, t);
+    const bothCar = makeVehicle(CAR_SPEC, t);
+    coastCar.v.vx = coastCar.v.speed = 50 / KMH;
+    brakeCar.v.vx = brakeCar.v.speed = 50 / KMH;
+    bothCar.v.vx = bothCar.v.speed = 50 / KMH;
+    step(coastCar.v, null, 0.5, { throttle: 1, steer: 0, handbrake: false });
+    step(brakeCar.v, null, 0.5, { throttle: -1, steer: 0, handbrake: false });
+    step(bothCar.v, null, 0.5, { throttle: -1, steer: 0, handbrake: true });
+    assert.ok(brakeCar.v.speed < coastCar.v.speed - 1, `${label}: braking at high speed in woods must decelerate faster than throttle (${brakeCar.v.speed.toFixed(2)} vs ${coastCar.v.speed.toFixed(2)} m/s)`);
+    assert.ok(bothCar.v.speed < brakeCar.v.speed - 0.5, `${label}: adding handbrake must strengthen fast-entry braking (${(bothCar.v.speed * KMH).toFixed(2)} vs ${(brakeCar.v.speed * KMH).toFixed(2)} km/h)`);
+  }
 
   for (const [label, bankGrade] of [['flat', 0], ['60% downhill', 0.6]]) {
     const gravelToWoods = makeTerrain({
@@ -323,7 +331,7 @@ for (const [name, spec, trailer] of motors) {
     assert.ok(minDriftExitKmh >= 4.5, `${label}: drifting into woods must not stop dead (min ${minDriftExitKmh.toFixed(2)} km/h)`);
     assert.ok(drifter.speed * KMH >= 4.8 && drifter.speed * KMH <= 5.15, `${label}: post-drift woods crawl must hold ~5 km/h (got ${(drifter.speed * KMH).toFixed(2)} km/h)`);
   }
-  console.log('PASS brake-and-drift', `brake=${(brakeCar.v.speed * KMH).toFixed(1)} vs coast=${(coastCar.v.speed * KMH).toFixed(1)} km/h`);
+  console.log('PASS brake-and-drift', 'flat + 75% downhill brake/handbrake + gravel-to-woods drift');
 }
 
 // 3. Solid obstacles (tree trunk and wider building wall) inside woods stay solid,
@@ -385,13 +393,15 @@ for (const [name, spec, trailer] of motors) {
     deckHeight: () => null,
     roads: [],
   };
-  const { v } = makeVehicle(CAR_SPEC, ditchTerrain, { x: 3.6, z: 0, heading: Math.PI / 2, roads: ditchRoads });
+  const { v } = makeVehicle(CAR_SPEC, ditchTerrain, { x: 3.4, z: 0, heading: Math.PI / 2, roads: ditchRoads });
   const dmg = new Damage();
   v.damageActive = true;
   v.damage = dmg;
   let lawnCalls = 0;
   const ruts = new Ruts(ditchTerrain, [{ id: 1, kind: 'house', x: 10, y: 0 }], [0, 0], false, () => { lawnCalls++; });
-  // Crawl down the 60% bank into the 1.2 m deep wooded ditch, continue along bottom, then reverse back up onto pavement.
+  // Start on pavement, crawl off onto the 60% wooded bank into the 1.2 m deep ditch, then reverse back onto pavement.
+  step(v, null, dt, { throttle: 0, steer: 0, handbrake: false });
+  assert.equal(v.surfaceName, 'pavement', 'ditch fixture must start on pavement');
   step(v, null, 5, { throttle: 1, steer: 0, handbrake: false }, i => {
     if (i % 2 === 0) ruts.update(v, i * dt);
   });

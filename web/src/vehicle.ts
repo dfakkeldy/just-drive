@@ -860,7 +860,7 @@ export class Vehicle {
       if (t > 0 && vf > -0.5) a += t * Math.min(this.spec.engineAcceleration, this.spec.enginePower / (Math.abs(vf) + 1), hoofGrip * G * this.spec.tractionShare);       // power, then traction
       else if (t < 0 && vf < 0.5) a += t * (vf > -this.spec.reverseSpeed ? this.spec.reverseAcceleration : 0);                                      // reverse
       else if (t !== 0) a -= Math.sign(vf) * Math.abs(t) * this.spec.brake * hoofGrip;                                 // brake
-      if (brushCrawl && (input.handbrake || (t > 0 && vf > BRUSH_CRAWL_SPEED) || (t < 0 && vf < -BRUSH_CRAWL_SPEED))) a = 0;
+      if (brushCrawl && ((input.handbrake && (Math.abs(vf) < 0.5 || t * vf >= 0)) || (t > 0 && vf > BRUSH_CRAWL_SPEED) || (t < 0 && vf < -BRUSH_CRAWL_SPEED))) a = 0;
       if (input.touch && this.strongHelp && this.touchSpeedLimit && t > 0 && vf > 0) {
         const limit = touchLimit;
         // Leave ALL engine power below the band, including on hills. Above it the limiter eases the engine off.
@@ -892,7 +892,7 @@ export class Vehicle {
       const hard = Math.abs(input.steer);
       if (hard > 0.6 && Math.abs(vf) > 13) a -= Math.sign(vf) * this.spec.hardSteerDrag * ((hard - 0.6) / 0.4) * Math.min(1, (Math.abs(vf) - 13) / 10);
       const brushExcess = brushDrive ? Math.max(0, Math.abs(vf) - BRUSH_CRAWL_SPEED) : 0;
-      const brushHoldRoll = brushCrawl && !brushDrive ? Math.max(surf.roll, (Math.min(BRUSH_CRAWL_MAX_SIN, absSlopeSin) + 0.15) * brushSlopeFade) : surf.roll;
+      const brushHoldRoll = brushCrawl && !brushDrive ? surf.roll + Math.min(BRUSH_CRAWL_MAX_SIN, absSlopeSin) * brushSlopeFade : surf.roll;
       const brushDownhillDrag = brushDrive && brushExcess > 0 ? Math.min(G * BRUSH_CRAWL_MAX_SIN, Math.max(0, -Math.sign(vf) * G * Math.sin(slopeF))) * brushSlopeFade : 0;
       const drag = (horse ? .022 : brushDrive ? 0.06 : brushHoldRoll) * G + (this.towLoad && this.spec.mass ? this.spec.aeroDrag * vf * vf * (1 + this.towLoad.dragShare * this.towLoad.mass / this.spec.mass) : this.spec.aeroDrag * vf * vf)
         + (!horse && surf === SURFACES.brush ? (brushDrive ? (brushExcess > 0 ? Math.min(4.3, brushExcess * 40) + 0.9 * Math.abs(vf) + brushDownhillDrag : 0) : 0.9 * Math.abs(vf)) : 0)
