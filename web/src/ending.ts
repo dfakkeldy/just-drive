@@ -10,7 +10,7 @@ export interface EndingSpec { key: string; title: string; lines: readonly string
 interface Choice { label: string; action: () => void }
 const CSS = `
 #endingFrame{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;box-sizing:border-box;
- padding:max(12px,env(safe-area-inset-top,0px),var(--test-safe-top,0px)) max(12px,env(safe-area-inset-right,0px),var(--test-safe-right,0px)) max(12px,env(safe-area-inset-bottom,0px),var(--test-safe-bottom,0px)) max(12px,env(safe-area-inset-left,0px),var(--test-safe-left,0px));
+ padding:max(12px,var(--safe-top,env(safe-area-inset-top,0px)),var(--test-safe-top,0px)) max(12px,env(safe-area-inset-right,0px),var(--test-safe-right,0px)) max(12px,env(safe-area-inset-bottom,0px),var(--test-safe-bottom,0px)) max(12px,env(safe-area-inset-left,0px),var(--test-safe-left,0px));
  background:linear-gradient(transparent,rgba(8,14,20,.72));color:#eef2f6;font:16px/1.5 system-ui,sans-serif;touch-action:none;overscroll-behavior:contain}
 body.hasEnding> :not(canvas):not(#endingFrame):not(style):not(script){visibility:hidden}
 #endingFrame[data-ending="true"]{place-items:end end}

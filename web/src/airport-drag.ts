@@ -12,7 +12,7 @@ const CSS = `
 #airportDrag {
   position: fixed;
   z-index: 5;
-  top: calc(16px + env(safe-area-inset-top, 0px));
+  top: calc(16px + var(--safe-top, env(safe-area-inset-top, 0px)));
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -56,9 +56,9 @@ const CSS = `
   font: bold 12px var(--mono);
 }
 #airportDrag button:disabled { opacity: .55; cursor: default; }
-body.tcOn #airportDrag { top: calc(62px + env(safe-area-inset-top, 0px)); }
+body.tcOn #airportDrag { top: calc(62px + var(--phone-top-gap, 6px) + var(--safe-top, env(safe-area-inset-top, 0px))); }
 @media (max-height: 460px) {
-  body.tcOn #airportDrag { top: calc(62px + env(safe-area-inset-top, 0px)); padding: 6px 10px; }
+  body.tcOn #airportDrag { top: calc(62px + var(--phone-top-gap, 6px) + var(--safe-top, env(safe-area-inset-top, 0px))); padding: 6px 10px; }
 }
 `;
 

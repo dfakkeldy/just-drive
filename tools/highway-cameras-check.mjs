@@ -954,10 +954,11 @@ async function verifyAll(mod, overrides = {}) {
     const backStyle = document.getElementById('highwayCamBackStyle');
     assert.ok(
       backStyle &&
+        backStyle.textContent.includes('var(--safe-top,') &&
         backStyle.textContent.includes('env(safe-area-inset-top,0px)') &&
         backStyle.textContent.includes('env(safe-area-inset-left,0px)') &&
         backStyle.textContent.includes('min-height:44px'),
-      'Back control CSS must include safe-area insets and >=44px touch target',
+      'Back control CSS must include Home Screen --safe-top clearance, safe-area insets and >=44px touch target',
     );
     // Same-site history -> history.back(), guarded against rapid double-tap; normal pagehide cancels rearm timer.
     handle.button.dispatch('click');
@@ -1067,6 +1068,7 @@ if (process.argv.includes('--mutations')) {
     ['popstate-leaves-back-stuck', { 'highway-cameras-panel.ts': panelSource.replace("if (state === 'history-pending' || state === 'fallback-ready') fallbackNow();", '') }],
     ['fallback-uses-assign-instead-of-replace', { 'highway-cameras-panel.ts': panelSource.replace('location.replace(url)', 'location.assign(url)') }],
     ['back-css-drops-safe-area', { 'highway-cameras-panel.ts': panelSource.replace('env(safe-area-inset-top,0px)', '0px') }],
+    ['back-css-drops-home-screen-clearance', { 'highway-cameras-panel.ts': panelSource.replace('var(--safe-top,var(--test-safe-top,env(safe-area-inset-top,0px)))', 'var(--test-safe-top,env(safe-area-inset-top,0px))') }],
   ];
   for (const [name, overrides] of mutants) {
     for (const [file, text] of Object.entries(overrides)) {

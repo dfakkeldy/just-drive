@@ -15,7 +15,7 @@ export interface MapBounds { x0: number; z0: number; x1: number; z1: number; ran
 export interface MapUnderlay { draw(g: CanvasRenderingContext2D, bounds: MapBounds): void; idle(): void }
 
 const CSS = `
-#miniMap{position:fixed;z-index:3;left:max(10px,env(safe-area-inset-left,0px));top:calc(182px + env(safe-area-inset-top,0px));
+#miniMap{position:fixed;z-index:3;left:max(10px,env(safe-area-inset-left,0px));top:calc(182px + var(--safe-top,env(safe-area-inset-top,0px)));
   background:var(--panel,rgba(8,14,20,.72));border:1px solid rgba(238,242,246,.22);border-radius:6px;overflow:hidden;
   font:700 10.5px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;color:var(--ink,#eef2f6);user-select:none;-webkit-user-select:none}
 #miniMapHead{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;min-height:26px;padding:0 8px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
@@ -23,7 +23,7 @@ const CSS = `
 .miniMapBar{display:flex}#miniMapLarge{border:0;background:none;color:inherit;cursor:pointer;padding:4px 8px;font-size:15px}
 body.tcOn #miniMapLarge{min-width:56px;min-height:56px}
 body.tcOn #miniMap:not(.enlarged) #miniMapLarge{display:none}
-body.tcOn #miniMap.enlarged,#miniMap.enlarged{position:fixed;z-index:7;left:50%;top:max(8px,var(--test-safe-top,env(safe-area-inset-top,0px)));transform:translateX(-50%);max-width:calc(100vw - 16px)}
+body.tcOn #miniMap.enlarged,#miniMap.enlarged{position:fixed;z-index:7;left:50%;top:max(8px,var(--safe-top,var(--test-safe-top,env(safe-area-inset-top,0px))));transform:translateX(-50%);max-width:calc(100vw - 16px)}
 body.tcOn #miniMap.enlarged #miniMapCanvas{max-height:none}
 #miniMap.folded #miniMapLarge{display:none}
 #miniMapCanvas{display:block;touch-action:none;cursor:pointer}

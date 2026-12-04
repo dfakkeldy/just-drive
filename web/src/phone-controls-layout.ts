@@ -26,11 +26,17 @@ export function portraitControls(v: PhoneControlView): Record<string, ControlRec
       put('mailButton', right - 64, rowBottom - 64, 64, 64); rowBottom -= 70;
       put('cameraButton', right - 64, rowBottom - 64, 64, 64); rowBottom -= 70;
     }
-    const pictureBottom = (v.top ?? 6) + 3 * 56 + 2 * gap;
+    const rightTopLimit = (v.top ?? 6) + (v.mail ? 56 : 3 * 56 + 2 * gap);
+    let leftBottom = bottom - pedal - gap;
     for (const id of ['tcHorn', 'tcView', 'tcReset']) {
       const top = rowBottom - 56;
-      put(id, !v.mail && top < pictureBottom + gap ? left : right - 56, top, 56, 56);
-      rowBottom -= 62;
+      if (top < rightTopLimit + gap) {
+        put(id, left, leftBottom - 56, 56, 56);
+        leftBottom -= 62;
+      } else {
+        put(id, right - 56, top, 56, 56);
+        rowBottom -= 62;
+      }
     }
   } else {
     if (v.mail) { put('mailButton', right - 72, rowBottom - 72, 72, 72); put('cameraButton', right - 142, rowBottom - 64, 64, 64); }
@@ -130,6 +136,7 @@ export function placePhoneControls(layout: Record<string, ControlRect> | null, f
 
 export function installPhoneControls(root: HTMLElement): void {
   let key = '', modeKey = '';
+  const lastMovedHintHeight = new Map<string, number>();
   const readouts = document.getElementById('phoneReadouts'), home = readouts?.parentElement ?? null;
   const settings = document.getElementById('settings'), hintHome = document.getElementById('phoneHint');
   const panel = settings ? document.createElement('section') : null;
@@ -154,15 +161,59 @@ export function installPhoneControls(root: HTMLElement): void {
     return !!s?.classList.contains('open') || !!p && !p.hidden || !!m && !m.hidden || !!pl && !pl.hidden;
   };
   const currentModeKey = (modal: boolean) => [document.body.classList.contains('tcOn'), document.body.classList.contains('homeScreen'),
-    document.body.classList.contains('exploreMode'), !!document.getElementById('tcPull'), modal].join(':');
+    document.body.classList.contains('exploreMode'), !!document.getElementById('tcPull'), modal,
+    !(document.getElementById('roadCondition')?.hidden ?? true),
+    !(document.getElementById('placeArrival')?.hidden ?? true)].join(':');
   const layout = () => {
     const on = document.body.classList.contains('tcOn');
     const pull = !!document.getElementById('tcPull'), mail = !document.body.classList.contains('exploreMode');
     const style = getComputedStyle(root);
     const modal = modalOpen();
     modeKey = currentModeKey(modal);
+    const hint = document.getElementById('stopHint');
+    const arrival = document.getElementById('placeArrival');
+    let hintHeight = hintHome?.getBoundingClientRect().height ?? 0;
+    if (hintHome && panel && innerWidth > innerHeight) {
+      // Keep the landscape menu decision stable after #stopHint or #placeArrival moves into Settings
+      // by accounting for the height #phoneHint would need if they returned beside visible siblings.
+      const relocated: { el: HTMLElement; hidden: boolean }[] = [];
+      if (hint) {
+        const stopHidden = hint.hidden || (typeof hint.textContent === 'string' && !hint.textContent.trim())
+          || document.body.classList.contains('mailPhone') && document.body.classList.contains('introDone') && hint.classList.contains('intro');
+        relocated.push({ el: hint, hidden: stopHidden });
+      }
+      if (arrival) {
+        const suppressed = ['mountainRideHint', 'crossingPrompt', 'fleetPrompt'].some(id => {
+          const p = document.getElementById(id);
+          return !!p && !p.hidden && p.parentElement === hintHome;
+        });
+        const arrivalHidden = arrival.hidden || suppressed || (typeof arrival.textContent === 'string' && !arrival.textContent.trim());
+        relocated.push({ el: arrival, hidden: arrivalHidden });
+      }
+      let restoredHeight = 0, restoredCount = 0;
+      for (const { el, hidden } of relocated) {
+        if (el.parentElement === hintHome) {
+          const h = hidden ? 0 : el.getBoundingClientRect?.().height ?? 0;
+          if (h > 0) lastMovedHintHeight.set(el.id, h);
+        } else if (el.parentElement === panel && !hidden) {
+          const cached = lastMovedHintHeight.get(el.id) ?? 0;
+          restoredHeight += cached > 0 ? cached : Math.max(14, el.getBoundingClientRect?.().height ?? 14);
+          restoredCount++;
+        }
+      }
+      if (restoredCount > 0) {
+        let siblingHeight = 0, visibleSiblings = 0;
+        for (const child of Array.from(hintHome.children ?? [])) {
+          const c = child as HTMLElement;
+          if (c.hidden) continue;
+          const ch = c.getBoundingClientRect?.().height ?? 0;
+          if (ch > 0) { siblingHeight += ch; visibleSiblings++; }
+        }
+        hintHeight = Math.max(hintHeight, siblingHeight + restoredHeight + Math.max(0, visibleSiblings + restoredCount - 1) * 3);
+      }
+    }
     const view = { width: innerWidth, height: innerHeight, left: Math.max(0, (parseFloat(style.paddingLeft) || 8) - 8),
-      right: Math.max(0, (parseFloat(style.paddingRight) || 8) - 8), bottom: Math.max(0, (parseFloat(style.paddingBottom) || 8) - 8), top: parseFloat(style.paddingTop) || 0, hintHeight: hintHome?.getBoundingClientRect().height ?? 0, statusHeight: document.getElementById('phoneTop')?.getBoundingClientRect().height ?? 56, mail, pull };
+      right: Math.max(0, (parseFloat(style.paddingRight) || 8) - 8), bottom: Math.max(0, (parseFloat(style.paddingBottom) || 8) - 8), top: parseFloat(style.paddingTop) || 0, hintHeight, statusHeight: document.getElementById('phoneTop')?.getBoundingClientRect().height ?? 56, mail, pull };
     const next = JSON.stringify([on, modal, view]); if (next === key) return; key = next;
     // Modals hide #placeArrival and #mountainRideHint with display:none, which collapses #phoneHint.
     // Keep readouts already in Settings there while a modal is open, even across viewport or safe-area changes.
@@ -170,7 +221,6 @@ export function installPhoneControls(root: HTMLElement): void {
     const menu = on && !!panel && !!readouts && !!home && (phoneReadoutsInSettings(view) || modal && wasMenu);
     if (readouts && home && panel) movePhoneReadouts(menu, readouts, home, panel);
     document.body.classList.toggle('phoneReadoutsMenu', menu);
-    const hint = document.getElementById('stopHint');
     const hintParent = menu && view.width > view.height ? panel : hintHome;
     if (hint && hintParent && hint.parentElement !== hintParent) hintParent.appendChild(hint);
     const boxes = on ? phoneControls(view) : null;
@@ -201,6 +251,8 @@ export function installPhoneControls(root: HTMLElement): void {
   modes.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   const drive = document.getElementById('phoneDrive');
   if (drive) modes.observe(drive, { childList: true });
+  if (hintHome) modes.observe(hintHome, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  if (panel) modes.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   new MutationObserver(layout).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
   const resize = new ResizeObserver(layout);
   resize.observe(root); const top = document.getElementById('phoneTop'); if (top) resize.observe(top); if (hintHome) resize.observe(hintHome);

@@ -3,9 +3,9 @@ import { installPhoneControls } from './phone-controls-layout';
 // Built here so the dev page and the published page use the same layout.
 const CSS = `
 #phoneHud{position:fixed;z-index:5;inset:0;box-sizing:border-box;pointer-events:none;display:none;
-  --safe-top:var(--test-safe-top,env(safe-area-inset-top,0px));--safe-right:var(--test-safe-right,env(safe-area-inset-right,0px));
+  --safe-right:var(--test-safe-right,env(safe-area-inset-right,0px));
   --safe-bottom:var(--test-safe-bottom,env(safe-area-inset-bottom,0px));--safe-left:var(--test-safe-left,env(safe-area-inset-left,0px));
-  padding:calc(var(--phone-top-gap,6px) + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
+  padding:calc(var(--phone-top-gap,6px) + var(--safe-top,var(--test-safe-top,env(safe-area-inset-top,0px)))) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
   grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:6px}
 body.tcOn{--phone-top-gap:6px;color:var(--ink);font:13px/1.4 var(--mono)}
 body.tcOn #phoneHud{display:grid}
@@ -17,6 +17,7 @@ body.tcOn #phoneStatus>*{max-width:100%}
 body.tcOn #firedLine{align-self:stretch}
 #phoneTop #gear{margin-left:auto}
 #phoneHint{grid-area:2/1/3/3}
+body.tcOn #phoneHint{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 #phoneMiddle{grid-area:3/1/4/3;display:flex;justify-content:space-between;gap:6px}
 #phoneReadouts{display:grid;grid-template-columns:minmax(58px,.85fr) minmax(0,1fr);grid-template-rows:auto auto auto;
   align-content:start;align-items:start;gap:4px;flex:1;max-width:360px;container-type:size;overflow:hidden}
@@ -63,7 +64,7 @@ body.tcOn #tcGo,body.tcOn #tcBrake{width:76px;height:84px}
 body.tcOn #tcGo{height:100px}
 #settings{z-index:8;box-sizing:border-box;
   overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
-body.tcOn #settings{top:calc(62px + var(--phone-top-gap,6px) + var(--test-safe-top,env(safe-area-inset-top,0px)));
+body.tcOn #settings{top:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,var(--test-safe-top,env(safe-area-inset-top,0px))));
   right:calc(8px + var(--test-safe-right,env(safe-area-inset-right,0px)));min-width:0;width:min(300px,calc(100% - 16px - var(--test-safe-left,env(safe-area-inset-left,0px)) - var(--test-safe-right,env(safe-area-inset-right,0px))));
 }
 /* The credits button has an inline desktop height. The phone keeps a full touch target. */
@@ -186,13 +187,14 @@ body.tcOn.compactPhone #cameraButton{width:64px;height:64px}
 @media(orientation:portrait) and (max-height:700px){
   body.tcOn.compactPhone #photoCaption{-webkit-line-clamp:1}
 }
-/* iOS Home Screen content gets extra clearance below the status-bar blur band. */
-@media(display-mode:standalone){body.tcOn{--phone-top-gap:16px}}
-body.tcOn.homeScreen{--phone-top-gap:16px}
-/* Very short landscape headers stay above the protected band. */
+/* Standalone top clearance lives in --safe-top (web/index.html); keep very short landscape headers above the protected band. */
 @media(orientation:landscape){body.tcOn{--phone-top-gap:min(6px,max(0px,calc(22vh - 56px)))}}
-@media(orientation:landscape) and (display-mode:standalone){body.tcOn{--phone-top-gap:min(16px,max(0px,calc(22vh - 56px)))}}
-@media(orientation:landscape){body.tcOn.homeScreen{--phone-top-gap:min(16px,max(0px,calc(22vh - 56px)))}}
+body:is(.homeScreen,.tcOn):has(#phoneTop) #title:not(:has(#startHere)){padding-top:calc(76px + var(--safe-top,env(safe-area-inset-top,0px)))}
+body:is(.homeScreen,.tcOn):has(#phoneTop) #title:not(:has(#startHere)) #titleCard{max-height:calc(100dvh - 92px - var(--safe-top,env(safe-area-inset-top,0px)))}
+@media(min-width:650px){
+  body:is(.homeScreen,.tcOn):has(#phoneTop) #title{padding-top:calc(76px + var(--safe-top,env(safe-area-inset-top,0px)))}
+  body:is(.homeScreen,.tcOn):has(#phoneTop) #title #titleCard{max-height:calc(100dvh - 92px - var(--safe-top,env(safe-area-inset-top,0px)))}
+}
 body.tcOn #settings #phoneReadouts{container-type:normal;display:flex;flex-direction:column;width:100%;max-width:none;height:auto;max-height:none;overflow:visible;gap:8px;padding:8px 0}
 body.tcOn #settings #miniMap{width:min(225px,100%)}
 body.tcOn #settings #miniMapCanvas{touch-action:pan-y}
@@ -210,14 +212,23 @@ export function placePhoneReadout(el: HTMLElement): void {
   (document.getElementById('phoneReadouts') ?? document.body).appendChild(el);
 }
 
-export function createPhoneLayout(): void {
-  document.body.classList.add('compactPhone');
+let homeScreenTracked = false;
+
+/** Keep `body.homeScreen` synced with Home Screen standalone mode, including the iOS `navigator.standalone` fallback. */
+export function trackHomeScreen(): void {
+  if (homeScreenTracked) return;
+  homeScreenTracked = true;
   const standalone = matchMedia('(display-mode: standalone)');
   const syncHomeScreen = () => document.body.classList.toggle('homeScreen', standalone.matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true);
   syncHomeScreen();
   standalone.addEventListener('change', syncHomeScreen);
   addEventListener('pageshow', syncHomeScreen);
+}
+
+export function createPhoneLayout(): void {
+  document.body.classList.add('compactPhone');
+  trackHomeScreen();
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
   const root = document.createElement('div');
   root.id = 'phoneHud';
@@ -228,7 +239,7 @@ export function createPhoneLayout(): void {
     <div id="phoneAux" class="phoneFlow"></div><div id="phoneDrive" class="phoneFlow"></div>`;
   document.body.appendChild(root);
   const groups: Record<string, string[]> = {
-    phoneStatus: ['hud', 'shiftHud'], phoneTop: ['gear'], phoneHint: ['stopHint'],
+    phoneStatus: ['hud', 'shiftHud'], phoneTop: ['gear'], phoneHint: ['stopHint', 'roadCondition'],
     phoneReadouts: ['miniMap', 'relief', 'radio', 'photoTag'], phoneActions: ['cameraButton', 'mailButton'],
     phoneAux: ['tcReset', 'tcView', 'tcHorn'], phoneDrive: ['tcSteer', 'tcBrake', 'tcGo'],
   };
