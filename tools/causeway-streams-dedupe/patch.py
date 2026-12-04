@@ -22,8 +22,13 @@ PACK = 'areas/cansocauseway'
 OWNED_MANIFEST_KEYS = ('streams',)
 
 
-def load_later_receipts() -> list[dict]:
-    return [json.loads(p.read_text()) for p in LATER_RECEIPTS if p.is_file()]
+def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
+    out = []
+    for p in paths:
+        if not p.is_file():
+            raise ValueError(f'Missing configured later receipt: {p}')
+        out.append(json.loads(p.read_text()))
+    return out
 
 _spec = importlib.util.spec_from_file_location('troy_westbay_patch_base', ROOT / 'tools/troy-westbay-delta/patch.py')
 _base = importlib.util.module_from_spec(_spec)

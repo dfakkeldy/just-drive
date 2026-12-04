@@ -247,16 +247,16 @@ def check_install_and_refusals():
         assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         assert patch.land_state(baked, receipt) == ('before', [])
         if EXPECT is not None:
-            refused(f'expected {EXPECT}', check_real_land, baked, receipt)
+            refused(f'expected {EXPECT}', check_real_land, baked, receipt, later=())
         # Partial/orphaned Canso pack without manifest.json must fail instead of skipping as NO LAND.
         partial_baked = tmp / 'partial-baked'
         (partial_baked / patch.PACK).mkdir(parents=True)
         (partial_baked / patch.PACK / 'roads.json').write_bytes(b'{}\n')
-        refused('without manifest.json', check_real_land, partial_baked, receipt)
+        refused('without manifest.json', check_real_land, partial_baked, receipt, later=())
         # Missing pack still skips cleanly on clean-clone CI without data/.
-        check_real_land(tmp / 'no-baked', receipt)
+        check_real_land(tmp / 'no-baked', receipt, later=())
         # AFTER land check must refuse when West Bay manifest is missing (never silently skip seam checks).
-        refused('Missing West Bay manifest', check_real_land, after_src, receipt)
+        refused('Missing West Bay manifest', check_real_land, after_src, receipt, later=())
 
         # Later-delta composition: cleanly installed later receipt accepted; half-installed or non-chaining refused.
         later_after = tmp / 'later-after'
@@ -303,8 +303,19 @@ def check_install_and_refusals():
         (part_disjoint / patch.PACK / '5/18_15.png').write_bytes(b'tile-disjoint-after')
         assert patch.land_state(part_disjoint, receipt, later=(later_rec, disjoint_rec))[0] == 'mixed'
         assert patch.land_state(part_disjoint, later_rec, later=(disjoint_rec,))[0] == 'mixed'
-        # Interrupted corridor operation marker blocks older install, rollback, and land_state.
+        # Incompatible successor receipt (stale before hash on an overlapping file) must return mixed in land_state
+        # and refuse install/rollback instead of silently ignoring the successor.
+        stale_succ = json.loads(patch.pretty_json(disjoint_rec))
+        stale_succ['files'].append({'file': f'{patch.PACK}/roads.json', 'before': '0' * 64, 'sha256': '1' * 64, 'bytes': 10})
+        stale_succ['counts']['replaced'] += 1
+        stale_succ['counts']['totalFiles'] += 1
+        stale_succ['counts']['totalBytes'] += 10
+        assert patch.land_state(part_disjoint, receipt, later=(later_rec, stale_succ))[0] == 'mixed'
         assert patch.install(delta, baked, receipt_path=receipt_file) == 'installed'
+        refused('Incompatible receipt chain', patch.rollback, delta, baked, receipt_path=receipt_file, later=(bad_later,))
+        refused('Incompatible receipt chain', patch.install, delta, baked, receipt_path=receipt_file, later=(bad_later,))
+        refused('Missing configured later receipt', patch.load_later_receipts, (tmp / 'no-such-later.json',))
+        # Interrupted corridor operation marker blocks older install, rollback, and land_state.
         marker = baked / patch.PACK / patch._CORRIDOR_MARKER
         marker.write_bytes(b'{"op":"install","receiptSha":"deadbeef"}\n')
         assert patch.land_state(baked, receipt)[0] == 'mixed'
@@ -373,14 +384,14 @@ def _check_westbay_shared_edges(cc: Path, wb: Path):
     print(f'PASS West Bay shared edges at E=628364: {height_edges} terrain PNG edges and {road_edges} road-field edges byte-identical across L5-L8')
 
 
-def check_real_land(baked: Path, receipt: dict):
+def check_real_land(baked: Path, receipt: dict, *, later=None):
     cc = baked / patch.PACK
     if not (cc / 'manifest.json').is_file():
         if cc.exists() or cc.is_symlink():
             raise AssertionError(f'Canso Causeway land folder exists without manifest.json: {cc}')
         print('NO LAND: no baked cansocauseway land on this host; land state check skipped')
         return
-    later = patch.load_later_receipts()
+    later = patch.load_later_receipts() if later is None else later
     state, details = patch.land_state(baked, receipt, later=later)
     assert state in ('before', 'after'), f'Troy-to-West Bay land state is {state}: {details[:8]}'
     if EXPECT is not None:

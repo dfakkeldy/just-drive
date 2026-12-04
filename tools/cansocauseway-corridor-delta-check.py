@@ -168,6 +168,8 @@ def check_install_and_refusals():
                 receipt_path=receipt_file, predecessors=[pred_rec])
         (pack_before / 'manifest.json').write_bytes(patch.compact_json(m_saved))
         assert patch.rollback(delta, baked, receipt_path=receipt_file, predecessors=[pred_rec]) == 'rolled-back'
+        # Missing configured predecessor receipt must fail loudly rather than silently skipping checks.
+        refused('Missing required predecessor receipt', patch.load_predecessor_receipts, (tmp / 'no-such-pred.json',))
 
         # Partial/orphaned pack fails; missing pack skips cleanly
         partial_baked = tmp / 'partial-baked'

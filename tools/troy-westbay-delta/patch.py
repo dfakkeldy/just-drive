@@ -31,8 +31,13 @@ LATER_RECEIPTS = (
 )
 
 
-def load_later_receipts() -> list[dict]:
-    return [json.loads(p.read_text()) for p in LATER_RECEIPTS if p.is_file()]
+def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
+    out = []
+    for p in paths:
+        if not p.is_file():
+            raise ValueError(f'Missing configured later receipt: {p}')
+        out.append(json.loads(p.read_text()))
+    return out
 
 AREA_ID = 'cansocauseway'
 PACK = 'areas/cansocauseway'
@@ -652,28 +657,21 @@ def _build_chain_prefixes(chain: list[dict]) -> list[tuple[dict, dict[str, str |
         s1_f[entry['file']] = entry['sha256']
 
     prefixes: list[tuple[dict, dict[str, str | None]]] = [(s0_m, s0_f), (s1_m, s1_f)]
-    for later_rec in chain[1:]:
+    for step_idx, later_rec in enumerate(chain[1:], start=1):
         if later_rec.get('pack') != r0['pack']:
-            break
+            raise ValueError(f'Incompatible receipt chain at step {step_idx}: pack {later_rec.get("pack")!r} != {r0["pack"]!r}')
         prev_m, prev_f = prefixes[-1]
-        # Verify every overlapping key/file chains cleanly before extending prefixes.
-        chained = True
         if 'mid' not in later_rec['manifestKeys'] and later_rec.get('beforeMid') is not None:
             if 'mid' in prev_m and prev_m['mid'] != later_rec['beforeMid']:
-                chained = False
+                raise ValueError(f'Incompatible receipt chain at step {step_idx}: mid mismatch')
         for k in later_rec['manifestKeys']:
             want_b = later_rec['beforeManifest'][k] if k in later_rec['beforeManifest'] else _ABSENT
             if k in prev_m and prev_m[k] != want_b:
-                chained = False
-                break
-        if chained:
-            for entry in later_rec['files']:
-                rel = entry['file']
-                if rel in prev_f and prev_f[rel] != entry['before']:
-                    chained = False
-                    break
-        if not chained:
-            break
+                raise ValueError(f'Incompatible receipt chain at step {step_idx}: manifest[{k}] before mismatch')
+        for entry in later_rec['files']:
+            rel = entry['file']
+            if rel in prev_f and prev_f[rel] != entry['before']:
+                raise ValueError(f'Incompatible receipt chain at step {step_idx}: file {rel} before mismatch')
         # Back-fill newly introduced files/keys into all earlier prefixes at their pre-step state.
         if 'mid' not in later_rec['manifestKeys'] and later_rec.get('beforeMid') is not None:
             for pm, _ in prefixes:
@@ -795,7 +793,10 @@ def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] 
 
     if later:
         chain = [receipt, *later]
-        prefixes = _build_chain_prefixes(chain)
+        try:
+            prefixes = _build_chain_prefixes(chain)
+        except ValueError as err:
+            return 'mixed', [str(err)]
         all_rels = {rel for _, pf in prefixes for rel in pf}
         disk_files: dict[str, str | None] = {}
         for rel in sorted(all_rels):

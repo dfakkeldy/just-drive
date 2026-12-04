@@ -30,14 +30,24 @@ pretty_json = _base.pretty_json
 assert_safe_stage_output = _base.assert_safe_stage_output
 
 
-def load_predecessor_receipts() -> list[dict]:
+def load_predecessor_receipts(paths: tuple[Path, ...] = PREDECESSOR_RECEIPTS) -> list[dict]:
     import json
-    return [json.loads(p.read_text()) for p in PREDECESSOR_RECEIPTS if p.is_file()]
+    out = []
+    for p in paths:
+        if not p.is_file():
+            raise ValueError(f'Missing required predecessor receipt: {p}')
+        out.append(json.loads(p.read_text()))
+    return out
 
 
-def load_later_receipts() -> list[dict]:
+def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
     import json
-    return [json.loads(p.read_text()) for p in LATER_RECEIPTS if p.is_file()]
+    out = []
+    for p in paths:
+        if not p.is_file():
+            raise ValueError(f'Missing configured later receipt: {p}')
+        out.append(json.loads(p.read_text()))
+    return out
 
 
 def validate_receipt(receipt: dict):
