@@ -157,7 +157,7 @@ const PAGES = {
 <ul role="list" class="features">
 <li><b>Complaints and a camera</b><span>Customers phone in. A photo you took first is your defence.</span></li>
 <li><b>A bladder gauge</b><span>There is no washroom on the route. Look for houses first.</span></li>
-<li><b>A car radio</b><span>Dan’s own songs, Bach on piano, and songs about the places. <a id="listen" href="${LISTEN_URL.mail}">${LISTEN_TEXT}</a>.</span></li>
+<li><b>A car radio</b><span>Several stations, from talk radio and Bach on piano to songs about the places. <a id="listen" href="${LISTEN_URL.mail}">${LISTEN_TEXT}</a>.</span></li>
 <li><b>Ways out</b><span>A few hidden ways to quit the route for a different job. Find them.</span></li>
 </ul>
 <p class="note" style="margin-top:20px">A work of satire. The land, the roads and the mapped buildings are real. The mine site and the interiors are fictional. The customers, the complaints, the animals’ opinions and the boss are invented. Not affiliated with any postal service.</p>
