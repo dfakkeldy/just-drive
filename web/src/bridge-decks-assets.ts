@@ -20,7 +20,13 @@ export const BRIDGE_DECK_ASSETS:Readonly<Record<string,BridgeDeckAsset|undefined
   "porthood": {
     "file": "bridge-decks.bin",
     "bytes": 73480,
-    "sha256": "9dd73f0adad9a3a6cba511838dab56884a738c038fe24edb37be1c47c8dbaa08"
+    "sha256": "9dd73f0adad9a3a6cba511838dab56884a738c038fe24edb37be1c47c8dbaa08",
+    "alt": [
+      {
+        "bytes": 73264,
+        "sha256": "f12cc2d38f3bca93ceea704c086367966f5f6d9382e0e9476046ec8fd0820fab"
+      }
+    ]
   },
   "westbay": {
     "file": "bridge-decks.bin",

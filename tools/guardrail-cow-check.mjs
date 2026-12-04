@@ -129,8 +129,8 @@ if(!proof)for(const pitch of [-.55,0,.55])for(const roll of [-.55,0,.55])for(con
 }
 console.log('PASS production home, old-home control, nearest fallback and real cow envelope');
 const report=[];
-// Six-area baseline on current baked land (2,085 omissions; Mabou rose from 14 Nov's 577 to 608 after the Nov Mabou road/rail updates; the other five areas are unchanged). Allow five per area, fifteen total.
-const omissionBaseline={mabou:608,judique:311,porthood:45,pointtupper:33,westbay:607,cansocauseway:481};
+// Six-area baseline on current baked land (2,091 omissions; Mabou rose from 14 Nov's 577 to 608 after the Nov Mabou road/rail updates; Port Hood rose from 45 to 51 with corridor-shaped road ground in #1556). Allow five per area, fifteen total.
+const omissionBaseline={mabou:608,judique:311,porthood:51,pointtupper:33,westbay:607,cansocauseway:481};
 // Independent polygon/segment oracle, measured against the actual road polyline.
 function bodyRoadGap(body,road){
  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([w,l])=>({x:body.x+w*body.halfWidth*Math.cos(body.heading)+l*body.halfLength*Math.sin(body.heading),z:body.z+w*body.halfWidth*Math.sin(body.heading)-l*body.halfLength*Math.cos(body.heading)}));
@@ -222,6 +222,6 @@ for(const area of AREAS){
  assert.ok(omitted<=omittedLimit,`${area.id}: omitted homes ${omitted} exceed frozen baseline + 5 (${omittedLimit})`);
  report.push({area:area.id,sites:placed,omitted,omittedLimit,minimumBodyToRail:minimum,minimumBodyToRoad:minimumRoad});console.log('PASS cow clearance',JSON.stringify(report.at(-1)));
 }
-assert.ok(report.reduce((n,r)=>n+r.omitted,0)<=2085+15,'total omitted homes exceed frozen baseline + 15');
+assert.ok(report.reduce((n,r)=>n+r.omitted,0)<=2091+15,'total omitted homes exceed frozen baseline + 15');
 const out=process.env.COW_RAIL_REPORT??'data/work/threads/guardrails-r2/cow-clearance.json';mkdirSync(dirname(out),{recursive:true});writeFileSync(out,JSON.stringify(report,null,2));
 if(process.argv.includes('--mutations')){const r=spawnSync(process.execPath,['tools/guardrail-fix-mutations.mjs','--r2'],{stdio:'inherit'});assert.equal(r.status,0);}

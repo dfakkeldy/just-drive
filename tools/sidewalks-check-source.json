@@ -98,6 +98,14 @@
         "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79"
       ],
       "sha256": "364221c81ad59a4eb2f4c347c39bac86acfef9025a1624aa44b6aa07ab8f50d3"
+    },
+    {
+      "file": "data/baked/areas/porthood/manifest.json",
+      "before": "d9d25964b4af81bfaf26a550b5203942d4341f34f425e57ec4d35e6c2033aacb",
+      "previous": [
+        "599a8a47525619d98f25276dbf21596ff17b82dfed3807005e51f0eb42313cd9"
+      ],
+      "sha256": "7fb25310d06ed5f006e1768e809245bd488e6133b40b09b82bfd7cb3390c0976"
     }
   ]
 }
