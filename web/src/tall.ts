@@ -140,6 +140,8 @@ export class TallLandmarks {
   readonly turbineCount: number;
   readonly coarse: boolean;
   readonly causewayLinesOnly: boolean;
+  readonly lineSources: readonly string[];
+  readonly wireCount: number;
 
   /** `coarse` (the phone's Coarse far views): no draws unless `causewayLinesOnly` keeps the two causeway circuits.
    *  The turbines' solids stay; FarTurbines draws them. */
@@ -158,6 +160,8 @@ export class TallLandmarks {
       // FarTurbines' shaft scales with the rotor diameter: the solid is as wide as the drawn base.
       for (const p of turbines) { const radius = Math.max(p.hub, p.diameter) * .023; this.solids.push({ x: p.e - village[0], z: village[1] - p.n, half: radius, halfWidth: radius, heading: 0 }); }
       if (!causewayLinesOnly) {
+        this.lineSources = Object.freeze([]);
+        this.wireCount = 0;
         this.low = low;
         return;
       }
@@ -399,6 +403,8 @@ export class TallLandmarks {
         this.wires.push({ mesh, x: c.x, z: c.z, radius: g.boundingSphere!.radius });
       }
     }
+    this.lineSources = Object.freeze(data.lines.map(l => l.source ?? ''));
+    this.wireCount = this.wires.length;
     this.low = low;
     this.update(new THREE.PerspectiveCamera(), 0);
   }

@@ -406,7 +406,7 @@ export async function measure(scene, mode, mutation, options = {}) {
     // Checked at the end of the measurement, against every request the page made.
     if(FAR_STATE==='after'&&options.farWait!==false&&!farOn(mode)) {
       assert.deepEqual(page.farPaths,[],`${scene.id}/${mode.id}: far views requested on a phone with Far views on phone Off`);
-      const farState=await page.read(`(()=>{const t=mmm.tall;return {farLand:!!mmm.farLand,farTurbines:!!mmm.farTurbines,causewaySite:!!mmm.causewaySite,tall:t?{causewayLinesOnly:t.causewayLinesOnly,coarse:t.coarse,turbineCount:t.turbineCount,extraMeshes:t.group.children.filter(c=>c.isInstancedMesh&&c.name!=='tall-beacons').length>1||!!t.group.getObjectByName('tall-rotors')||!!t.group.getObjectByName('tall-turbine-beacons')}:null};})()`);
+      const farState=await page.read(`(()=>{const t=mmm.tall;return {farLand:!!mmm.farLand,farTurbines:!!mmm.farTurbines,causewaySite:!!mmm.causewaySite,tall:t?{causewayLinesOnly:t.causewayLinesOnly,coarse:t.coarse,turbineCount:t.turbineCount,lineSources:[...(t.lineSources??[])],wireCount:t.wireCount,wireMeshes:t.group.children.filter(c=>c.isLineSegments).length,extraMeshes:t.group.children.some(c=>!c.isInstancedMesh&&!c.isLineSegments)||t.group.children.filter(c=>c.isInstancedMesh&&c.name!=='tall-beacons').length>1||!!t.group.getObjectByName('tall-rotors')||!!t.group.getObjectByName('tall-turbine-beacons')}:null};})()`);
       assert.ok(!phoneOffFarDrawn(farState),`${scene.id}/${mode.id}: far views drawn on a phone with Far views on phone Off`);
     }
     return {...result, seconds:(Date.now()-started)/1000, url:page.url.replace(options.origin??origin,''), viewport:mode.phone ? [390,844] : [1400,950]};

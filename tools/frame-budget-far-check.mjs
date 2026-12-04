@@ -2,7 +2,7 @@
 // The far views budget deltas (tools/baseline/frame-budget-far.json) and how the budget check applies them.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {FAR_DELTAS,validDeltas,effective,stored,farLand,phoneOffFarDrawn} from './frame-budget-far.mjs';
+import {FAR_DELTAS,validDeltas,effective,stored,farLand,CAUSEWAY_CORRIDORS,phoneOffFarDrawn} from './frame-budget-far.mjs';
 import {metrics,allKeys,coverage} from './frame-budget-policy.mjs';
 validDeltas();
 const pins=JSON.parse(readFileSync(new URL('./baseline/frame-budget.json',import.meta.url),'utf8'));
@@ -20,12 +20,14 @@ assert.match(sources[0],/serialize\(stored\(next,land\)\)/,'updates store pins w
 assert.match(sources[0],/v\.update=\(\)=>\{\};.*for\(const r of v\.records\)r\.mesh\.visible=true;/,'after land: far cost is the worst case, not a probe phase');
 assert.match(sources[0],/mmm\.farVisibility&&mmm\.farLand&&mmm\.tall&&mmm\.farTurbines/,'after land: wait for every far part');
 assert.match(sources[0],/!phoneOffFarDrawn\(farState\)/,'phone Off uses shared phoneOffFarDrawn predicate');
-const standalone={causewayLinesOnly:true,coarse:false,turbineCount:0,extraMeshes:false};
+const standalone={causewayLinesOnly:true,coarse:false,turbineCount:0,lineSources:[...CAUSEWAY_CORRIDORS],wireCount:4,wireMeshes:4,extraMeshes:false};
 assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:false,tall:null}),false,'phone Off without far parts passes');
 assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:true,tall:standalone}),false,'phone Off allows standalone causeway corridors on a Causeway site');
 assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:false,tall:standalone}),true,'phone Off rejects causeway-flagged tall outside a Causeway scene');
 assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:true,tall:{...standalone,turbineCount:1}}),true,'phone Off rejects flagged tall with turbines');
 assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:true,tall:{...standalone,extraMeshes:true}}),true,'phone Off rejects flagged tall with extra landmark meshes');
+assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:true,tall:{...standalone,lineSources:[...CAUSEWAY_CORRIDORS,'test:extra']}}),true,'phone Off rejects flagged tall with an extra transmission corridor');
+assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:true,tall:{...standalone,wireMeshes:5}}),true,'phone Off rejects flagged tall with an extra wire mesh');
 assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:true,tall:{...standalone,coarse:true}}),true,'phone Off rejects coarse tall instance');
 assert.equal(phoneOffFarDrawn({farLand:false,farTurbines:false,causewaySite:true,tall:{...standalone,causewayLinesOnly:false}}),true,'phone Off rejects unflagged tall');
 assert.equal(phoneOffFarDrawn({farLand:true,farTurbines:false,causewaySite:true,tall:standalone}),true,'phone Off rejects farLand');
