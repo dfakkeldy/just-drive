@@ -36,4 +36,12 @@ node tools/run-node-check.mjs tools/christmas-check.mjs
 python3 tools/judique-styles-delta/patch.py rollback /path/to/new-stage /path/to/data/baked
 ```
 
+## Hard-stop recovery
+
+A killed process or power loss between replacing `building-styles.json` and updating `manifest.json` leaves the lock folders behind. Both `install` and `rollback` stop on the lock until cleared:
+
+1. Confirm no land install is running, then remove `data/work/land-install.lock` and `data/work/install.lock`.
+2. Re-run `install` with the same stage folder to finish the update, or run `rollback` with the same stage folder to restore the prior state.
+3. Run `python3 tools/judique-styles-delta-check.py --land` to confirm a clean `before` or `after` state.
+
 `EXPECT` in `tools/judique-styles-delta-check.py` is `None` (accepts before or after, never mixed) until the main thread installs the delta and flips it to `'after'`. `era-density` (`MANIFEST_UNREAD` in `tools/era-density-inputs.mjs`) ignores `manifest.buildingStyles`, and `web/src/christmas/showcase-registry.ts` pins the seven Judique showcase houses' baked entrance and front fields.

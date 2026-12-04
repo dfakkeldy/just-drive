@@ -2,7 +2,7 @@
 // Prepare/verify are read-only on live data. Apply merges manifests only, after
 // the owner copies the exact approved assets. Never copies a folder/snapshot.
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync,existsSync,mkdirSync,renameSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,lstatSync,mkdirSync,renameSync,rmdirSync} from 'node:fs';
 import {resolve,dirname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -54,22 +54,38 @@ export function verifyPlan(plan,assetsReady=false){
  for(const m of plan.manifests){assert.equal(digest(m.target),m.before,'live manifest changed: '+m.target);assert.equal(digest(m.patch),m.patchHash,'patch changed: '+m.patch);const live=read(m.target);checkRoot(live,m.expected);assert.equal(hash(manifestBytes(mergeFarManifest(live,read(m.patch)))),m.after,'merged bytes changed');}
  return true;
 }
-export function applyPlan(plan){
- const written=[];
+function withLandInstallLock(liveBaked,fn){
+ const work=resolve(dirname(liveBaked),'work');
+ if(existsSync(work)&&lstatSync(work).isSymbolicLink())throw Error('Refusing symlink work dir: '+work);
+ mkdirSync(work,{recursive:true});
+ const locks=[resolve(work,'land-install.lock'),resolve(work,'install.lock')],taken=[];
  try{
-  verifyPlan(plan,true); // All targets must already contain the approved assets.
-  for(const m of plan.manifests){
-   verifyInputsAndAssets(plan,true);assert.equal(digest(m.patch),m.patchHash,'patch changed during apply');
-   assert.equal(digest(m.target),m.before,'live manifest changed during apply');
-   const live=read(m.target);checkRoot(live,m.expected);const bytes=manifestBytes(mergeFarManifest(live,read(m.patch)));assert.equal(hash(bytes),m.after);
-   const tmp=m.target+'.far-merge.tmp';writeFileSync(tmp,bytes,{flag:'wx'});renameSync(tmp,m.target);written.push(m.target);
+  for(const lp of locks){
+   if(existsSync(lp)&&lstatSync(lp).isSymbolicLink())throw Error('Refusing symlink lock path: '+lp);
+   try{mkdirSync(lp);}catch(e){if(e?.code==='EEXIST')throw Error('Another land install holds lock: '+lp);throw e;}
+   taken.push(lp);
   }
-  return written;
- }catch(error){
-  error.writtenManifests=written;
-  console.error('Manifest apply stopped; written manifests: '+JSON.stringify(written));
-  throw error;
- }
+  return fn();
+ }finally{for(const lp of taken.reverse())rmdirSync(lp);}
+}
+export function applyPlan(plan){
+ return withLandInstallLock(plan.live,()=>{
+  const written=[];
+  try{
+   verifyPlan(plan,true); // All targets must already contain the approved assets.
+   for(const m of plan.manifests){
+    verifyInputsAndAssets(plan,true);assert.equal(digest(m.patch),m.patchHash,'patch changed during apply');
+    assert.equal(digest(m.target),m.before,'live manifest changed during apply');
+    const live=read(m.target);checkRoot(live,m.expected);const bytes=manifestBytes(mergeFarManifest(live,read(m.patch)));assert.equal(hash(bytes),m.after);
+    const tmp=m.target+'.far-merge.tmp';writeFileSync(tmp,bytes,{flag:'wx'});renameSync(tmp,m.target);written.push(m.target);
+   }
+   return written;
+  }catch(error){
+   error.writtenManifests=written;
+   console.error('Manifest apply stopped; written manifests: '+JSON.stringify(written));
+   throw error;
+  }
+ });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const args=Object.fromEntries(process.argv.slice(3).reduce((out,v,i,a)=>i%2?out:[...out,[v,a[i+1]]],[])),mode=process.argv[2];

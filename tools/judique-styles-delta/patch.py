@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -191,7 +192,11 @@ def _land_install_lock(baked: Path, pack_dir: Path):
             try:
                 lp.mkdir()
             except FileExistsError:
-                raise ValueError(f'Another land install holds lock: {lp}') from None
+                raise ValueError(
+                    f'Another land install holds lock: {lp} '
+                    f'(if a prior run died hard, confirm no install is running and remove '
+                    f'{work / "land-install.lock"} and {work / "install.lock"} before re-running install or rollback)'
+                ) from None
             taken.append(lp)
         fd = os.open(str(pack_dir), os.O_RDONLY)
         try:
@@ -220,10 +225,12 @@ def _payload_style_count(raw: bytes, label: str) -> int:
 
 def _atomic_write(target: Path, data: bytes):
     _assert_no_symlink_path(target)
+    mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o644
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f'.{target.name}.tmp-', dir=str(target.parent))
     tmp = Path(tmp_name)
     try:
+        os.fchmod(fd, mode)
         with os.fdopen(fd, 'wb') as handle:
             handle.write(data)
             handle.flush()

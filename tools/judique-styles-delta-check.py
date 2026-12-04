@@ -11,6 +11,8 @@ import math
 import os
 from pathlib import Path
 import shutil
+import stat
+import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,8 +163,12 @@ def check_synthetic_lifecycle():
         assert patch.land_state(wt_link / 'baked', report, observed_path=obs_path) == ('before', [])
         refused('symlink', patch.install, delta, wt_link / 'baked', receipt_path=receipt_file, observed_path=obs_path)
 
-        # Clean install preserves unrelated manifest keys and is idempotent.
+        # Clean install preserves unrelated manifest keys, preserves file permissions (0644), and is idempotent.
+        os.chmod(area / 'building-styles.json', 0o644)
+        os.chmod(area / 'manifest.json', 0o644)
         assert patch.install(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'installed'
+        assert stat.S_IMODE((area / 'building-styles.json').stat().st_mode) == 0o644, 'install must preserve 0644 mode'
+        assert stat.S_IMODE((area / 'manifest.json').stat().st_mode) == 0o644, 'install must preserve manifest 0644 mode'
         assert patch.land_state(baked, report, observed_path=obs_path) == ('after', [])
         m_after = json.loads((area / 'manifest.json').read_text())
         assert m_after['buildingStyles'] == {'file': 'building-styles.json', 'count': 3}
@@ -175,11 +181,13 @@ def check_synthetic_lifecycle():
         refused('Missing backup', patch.install, delta, baked, receipt_path=receipt_file, observed_path=obs_path)
         (delta / 'before/areas/judique/building-styles.json').write_bytes(saved_bk)
 
-        # Rollback refuses symlinked root, preserves later unrelated manifest keys, and is idempotent.
+        # Rollback refuses symlinked root, preserves later unrelated manifest keys and 0644 mode, and is idempotent.
         refused('symlink', patch.rollback, delta, wt_link / 'baked', receipt_path=receipt_file, observed_path=obs_path)
         m_after['laterKey'] = 42
         (area / 'manifest.json').write_bytes(patch.compact_json(m_after))
         assert patch.rollback(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'rolled-back'
+        assert stat.S_IMODE((area / 'building-styles.json').stat().st_mode) == 0o644, 'rollback must preserve 0644 mode'
+        assert stat.S_IMODE((area / 'manifest.json').stat().st_mode) == 0o644, 'rollback must preserve manifest 0644 mode'
         assert patch.land_state(baked, report, observed_path=obs_path) == ('before', [])
         m_restored = json.loads((area / 'manifest.json').read_text())
         assert m_restored['buildingStyles'] == {'file': 'building-styles.json', 'count': 0}
@@ -349,12 +357,15 @@ def check_synthetic_lifecycle():
         (area / 'manifest.json').write_bytes(patch.compact_json(m_bad_b))
         shutil.rmtree(delta / 'before', ignore_errors=True)
 
-        # Shared repo land-install lock (land-install.lock and install.lock) serializes install, rollback, and judique_lots.install.
+        # Shared repo land-install lock (land-install.lock and install.lock) serializes install, rollback, judique_lots, guysborough, and far-promote.
         work_dir = data / 'work'
         work_dir.mkdir(exist_ok=True)
         judique_lots_spec = importlib.util.spec_from_file_location('judique_lots_lock_test', ROOT / 'tools/paved-open/judique_lots.py')
         judique_lots_mod = importlib.util.module_from_spec(judique_lots_spec)
         judique_lots_spec.loader.exec_module(judique_lots_mod)
+        guysb_spec = importlib.util.spec_from_file_location('guysborough_lock_test', ROOT / 'tools/guysborough-turbines-delta/patch.py')
+        guysb_mod = importlib.util.module_from_spec(guysb_spec)
+        guysb_spec.loader.exec_module(guysb_mod)
         for lock_name in ('land-install.lock', 'install.lock'):
             lock_dir = work_dir / lock_name
             lock_dir.mkdir()
@@ -362,9 +373,31 @@ def check_synthetic_lifecycle():
                 refused('Another land install holds lock', patch.install, delta, baked, receipt_path=receipt_file, observed_path=obs_path)
                 refused('Another land install holds lock', patch.rollback, delta, baked, receipt_path=receipt_file, observed_path=obs_path)
                 refused('Another land install holds lock', judique_lots_mod.install, delta, baked, receipt=receipt_file)
+                refused('Another land install holds lock', guysb_mod.install, delta, baked, receipt_path=receipt_file)
+                refused('Another land install holds lock', guysb_mod.rollback, delta, baked, receipt_path=receipt_file)
+                far_res = subprocess.run(
+                    ['node', '-e', f'import({json.dumps(str(ROOT / "tools/far-promote.mjs"))}).then(m=>m.applyPlan({{live:{json.dumps(str(baked))}}}))'],
+                    capture_output=True, text=True,
+                )
+                assert far_res.returncode != 0 and 'Another land install holds lock' in (far_res.stderr + far_res.stdout), far_res.stderr
             finally:
                 lock_dir.rmdir()
         assert patch.land_state(baked, report, observed_path=obs_path) == ('before', [])
+
+        # Hard-stop stale-lock recovery: half-install with surviving lock dirs blocks until cleared, then install recovers cleanly.
+        shutil.rmtree(delta / 'before', ignore_errors=True)
+        (delta / 'before/areas/judique').mkdir(parents=True, exist_ok=True)
+        (delta / 'before/areas/judique/building-styles.json').write_bytes(before_styles)
+        (area / 'building-styles.json').write_bytes((delta / patch.STYLES_REL).read_bytes())
+        (work_dir / 'land-install.lock').mkdir()
+        (work_dir / 'install.lock').mkdir()
+        refused('Another land install holds lock', patch.install, delta, baked, receipt_path=receipt_file, observed_path=obs_path)
+        refused('Another land install holds lock', patch.rollback, delta, baked, receipt_path=receipt_file, observed_path=obs_path)
+        (work_dir / 'install.lock').rmdir()
+        (work_dir / 'land-install.lock').rmdir()
+        assert patch.install(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'installed'
+        assert patch.land_state(baked, report, observed_path=obs_path) == ('after', [])
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'rolled-back'
 
         # Incomplete Judique pack (populated folder with manifest.json missing) must fail check_real_land, not skip as NO LAND.
         incomplete_baked = tmp / 'incomplete-baked'

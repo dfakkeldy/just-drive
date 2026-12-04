@@ -8,6 +8,7 @@ tall.json packs. Updates tall.json and the manifest.json tall counts; preserves 
 manifest keys and all far-land*.bin meshes untouched. Never writes inside data/baked during make.
 """
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -387,8 +388,37 @@ def verify_delta(delta: Path, receipt: dict) -> dict[str, bytes]:
     return delta_bytes
 
 
+@contextlib.contextmanager
+def _land_install_lock(baked: Path):
+    """Hold the shared repo land-install locks (land-install.lock + install.lock) beside baked."""
+    work = baked.parent / 'work'
+    _assert_no_symlink_path(work)
+    work.mkdir(exist_ok=True)
+    locks = (work / 'land-install.lock', work / 'install.lock')
+    taken = []
+    try:
+        for lp in locks:
+            if lp.is_symlink():
+                raise ValueError(f'Refusing symlink lock path: {lp}')
+            try:
+                lp.mkdir()
+            except FileExistsError:
+                raise ValueError(f'Another land install holds lock: {lp}') from None
+            taken.append(lp)
+        yield
+    finally:
+        for lp in reversed(taken):
+            lp.rmdir()
+
+
 def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     """Install verified delta into baked, backing up before tall.json files into <delta>/before/."""
+    _assert_no_symlink_path(baked)
+    with _land_install_lock(baked):
+        return _install_locked(delta, baked, receipt_path=receipt_path)
+
+
+def _install_locked(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     receipt = json.loads(receipt_path.read_text())
     delta_bytes = verify_delta(delta, receipt)
     backup_root = delta / 'before'
@@ -476,6 +506,12 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
 def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     """Restore before tall.json files and before manifest tall keys in baked."""
     _assert_no_symlink_path(delta)
+    _assert_no_symlink_path(baked)
+    with _land_install_lock(baked):
+        return _rollback_locked(delta, baked, receipt_path=receipt_path)
+
+
+def _rollback_locked(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     receipt = json.loads(receipt_path.read_text())
     backup_root = delta / 'before'
 
