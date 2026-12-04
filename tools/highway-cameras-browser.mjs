@@ -298,6 +298,11 @@ try {
   assert.ok(Math.abs(toggled.frameRect.top - toggled.mediaRect.top) <= 2 && Math.abs(toggled.frameRect.height - toggled.mediaRect.height) <= 2, JSON.stringify(toggled));
   assert.equal(toggled.hitIsIframe, true, 'Live 3D iframe must be visible and uncovered at the center of the media box: ' + JSON.stringify(toggled));
   assert.equal(frameReady, true, 'live 3D preview iframe settled with non-zero canvas');
+  const iframeHasBack = await livePage.read(`(() => {
+    const f = document.querySelector('#highwayCams iframe');
+    return Boolean(f?.contentDocument?.getElementById('cameraBackButton'));
+  })()`);
+  assert.equal(iframeHasBack, false, 'embedded Live 3D preview iframe must stay free of the Back button');
   assert.equal(requestsOpenMeteo.length, openMeteoBefore, 'embedded preview iframe must not trigger Open-Meteo requests');
 
   // Closing disclosure tears down iframe.
@@ -326,7 +331,7 @@ try {
   await shotPage.send('Runtime.enable');
   await shotPage.send('Page.enable');
   await shotPage.send('Network.enable');
-  await shotPage.send('Network.setBlockedURLs', { urls: ['*511.novascotia.ca*'] });
+  await shotPage.send('Network.setBlockedURLs', { urls: ['*511.novascotia.ca*', '*api.open-meteo.com*'] });
   await shotPage.send('Page.navigate', { url: `${base}/?title=1&hour=16.75` });
   await waitReady(shotPage);
   await shotPage.read(`document.querySelector('#highwayCams > summary').click()`);
@@ -377,24 +382,163 @@ try {
   assert.ok(phoneFit.cardOverflow <= 2 && phoneFit.hcOverflow <= 2 && phoneFit.pageOverflow <= 2, 'phone overflow: ' + JSON.stringify(phoneFit));
   await shotPage.shot(`${out}/title-cameras-offline-phone.png`);
   console.log('PASS fixed-light offline desktop & phone title screenshots');
+
+  // Phone embedded Live 3D preview stays inside the card with Show picture and no Back button.
+  await shotPage.read(`(() => {
+    const card = document.querySelector('#highwayCams .hcCard[data-camera-id="canso-causeway"]');
+    card.scrollIntoView({ block: 'center' });
+    card.querySelector('[data-action="live-3d"]').click();
+  })()`);
+  let phoneFrameReady = false;
+  for (let i = 0; i < 120; i++) {
+    phoneFrameReady = await shotPage.read(`(() => {
+      const f = document.querySelector('#highwayCams .hcCard[data-camera-id="canso-causeway"] iframe');
+      try {
+        const doc = f?.contentDocument;
+        const c = doc?.getElementById('c');
+        return Boolean(doc?.documentElement?.dataset?.mmmReady === 'true' && c && c.width > 0 && c.height > 0);
+      } catch { return false; }
+    })()`);
+    if (phoneFrameReady) break;
+    await sleep(250);
+  }
+  assert.equal(phoneFrameReady, true, 'phone Live 3D preview iframe settled');
+  const phoneIframeState = await shotPage.read(`(() => {
+    const card = document.querySelector('#highwayCams .hcCard[data-camera-id="canso-causeway"]');
+    const f = card?.querySelector('iframe');
+    const btn = card?.querySelector('[data-action="live-3d"]');
+    return {
+      hasBackButton: Boolean(f?.contentDocument?.getElementById('cameraBackButton')),
+      toggleText: btn?.textContent ?? '',
+    };
+  })()`);
+  assert.deepEqual(phoneIframeState, { hasBackButton: false, toggleText: 'Show picture' }, JSON.stringify(phoneIframeState));
+  await shotPage.read(`document.querySelector('#highwayCams .hcCard[data-camera-id="canso-causeway"] [data-action="live-3d"]').click()`);
+  await sleep(150);
+
+  // Full view from the title card on a 390x844 phone (simulates Home Screen web app with no browser bar):
+  // enable coarse touch before opening Full view so the page boots the real touch path and >=48px touch button.
+  await shotPage.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const startHref = await shotPage.read('location.href');
+  await shotPage.read(`document.querySelector('#highwayCams .hcCard[data-camera-id="canso-causeway"] .hcCap a[href*="cam="]').click()`);
+  let landedFullView = false;
+  for (let i = 0; i < 120; i++) {
+    landedFullView = await shotPage.read(`location.search.includes('cam=623585.5') && document.documentElement.dataset.mmmReady === 'true'`).catch(() => false);
+    if (landedFullView) break;
+    await sleep(250);
+  }
+  assert.equal(landedFullView, true, 'Full view link navigated to Canso Causeway camera view and settled');
+  await sleep(800);
+
+  const backCheck = await shotPage.read(`(() => {
+    const btn = document.getElementById('cameraBackButton');
+    if (!btn) return { present: false };
+    const r = btn.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    document.documentElement.style.setProperty('--test-safe-top', '59px');
+    document.documentElement.style.setProperty('--test-safe-left', '20px');
+    const rSafe = btn.getBoundingClientRect();
+    document.documentElement.style.removeProperty('--test-safe-top');
+    document.documentElement.style.removeProperty('--test-safe-left');
+    return {
+      present: true,
+      coarsePointer: matchMedia('(pointer: coarse)').matches,
+      text: btn.textContent?.trim() ?? '',
+      width: r.width,
+      height: r.height,
+      top: r.top,
+      left: r.left,
+      safeTop: rSafe.top,
+      safeLeft: rSafe.left,
+      hitOk: hit === btn || btn.contains(hit),
+      inViewport: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight,
+    };
+  })()`);
+  assert.ok(
+    backCheck.present && backCheck.coarsePointer && backCheck.width >= 48 && backCheck.height >= 48 && backCheck.hitOk && backCheck.inViewport && backCheck.safeTop >= 67 && backCheck.safeLeft >= 28,
+    'Full view on phone must boot coarse-pointer path and show a clear, thumb-sized, safe-area-aware Back control: ' + JSON.stringify(backCheck),
+  );
+  await shotPage.shot(`${out}/canso-causeway-fullview-back-phone.png`);
+
+  // Tap Back with real touch input at the measured button center -> returns to the title card we came from.
+  const tapX = Math.round(backCheck.left + backCheck.width / 2);
+  const tapY = Math.round(backCheck.top + backCheck.height / 2);
+  await shotPage.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tapX, y: tapY, id: 1 }] });
+  await shotPage.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  let returnedTitle = false;
+  for (let i = 0; i < 120; i++) {
+    returnedTitle = await shotPage.read(`location.href === ${JSON.stringify(startHref)} && document.documentElement.dataset.mmmReady === 'true' && document.getElementById('title') && !document.getElementById('title').hidden && Boolean(document.getElementById('titleStart')?.getClientRects().length)`).catch(() => false);
+    if (returnedTitle) break;
+    await sleep(250);
+  }
+  assert.equal(returnedTitle, true, 'Touch tap on Back button from Full view must return to the title card');
+  console.log('PASS phone Full view Back control & touch return to title card:', JSON.stringify(backCheck));
 } finally {
   await shotPage.close();
 }
 
-// Part 2: Matched in-game camera views (Mabou #9 and Canso Causeway #4) by day and dusk (fixed hours).
+// Part 1c: Direct Full view with no same-site history (fresh tab) + Desktop Escape returns to site start URL with the same area.
+{
+  const cansoCam = HIGHWAY_CAMERAS.find(c => c.id === 'canso-causeway');
+  const directUrl = `${base}/?${cameraQuery(cansoCam, { includeArea: true, liveWeather: false, extra: new URLSearchParams({ hour: '12' }) })}`;
+  const directPage = await openRawTab();
+  try {
+    await directPage.send('Runtime.enable');
+    await directPage.send('Page.enable');
+    await directPage.send('Network.enable');
+    await directPage.send('Network.setBlockedURLs', { urls: ['*511.novascotia.ca*', '*api.open-meteo.com*'] });
+    await directPage.send('Page.navigate', { url: directUrl });
+    await waitReady(directPage);
+    await sleep(400);
+    const directState = await directPage.read(`(() => {
+      const btn = document.getElementById('cameraBackButton');
+      const r = btn?.getBoundingClientRect();
+      return {
+        present: Boolean(btn),
+        referrer: document.referrer,
+        historyLength: history.length,
+        width: r?.width ?? 0,
+        height: r?.height ?? 0,
+      };
+    })()`);
+    assert.ok(directState.present && directState.width >= 44 && directState.height >= 44 && directState.referrer === '', JSON.stringify(directState));
+
+    // Press Escape on desktop -> returns to the same area's start URL (title card) via location.replace(), never opens Pause.
+    for (const type of ['keyDown', 'keyUp']) {
+      await directPage.send('Input.dispatchKeyEvent', { type, code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27 });
+    }
+    let fallbackLanded = false;
+    for (let i = 0; i < 120; i++) {
+      fallbackLanded = await directPage.read(`location.pathname === '/' && location.search === '?area=cansocauseway' && history.length === ${directState.historyLength} && document.documentElement.dataset.mmmReady === 'true' && document.getElementById('title') && !document.getElementById('title').hidden`).catch(() => false);
+      if (fallbackLanded) break;
+      await sleep(250);
+    }
+    assert.equal(fallbackLanded, true, 'Escape on direct camera view must replace into the same area title card (?area=cansocauseway)');
+    console.log('PASS direct camera view fallback via Escape -> ?area=cansocauseway title card (replaced history)');
+  } finally {
+    await directPage.close();
+  }
+}
+
+// Part 2: Matched in-game camera views (Mabou #9 and Canso Causeway #4) by day and dusk (fixed hours, clean still captures).
 for (const cam of HIGHWAY_CAMERAS) {
   for (const [label, hour] of [['day', '12'], ['dusk', '16.75']]) {
     const extra = new URLSearchParams({ hour });
-    const url = `${base}/?${cameraQuery(cam, { includeArea: true, liveWeather: false, extra })}`;
+    const url = `${base}/?${cameraQuery(cam, { includeArea: true, still: true, liveWeather: false, extra })}`;
     const viewPage = await open(url);
     try {
       await waitReady(viewPage);
       await sleep(1500);
       const settled = await viewPage.read(`(() => {
         const c = document.getElementById('c');
-        return { w: c?.width ?? 0, h: c?.height ?? 0, titleHidden: !document.getElementById('title') || document.getElementById('title').hidden };
+        return {
+          w: c?.width ?? 0,
+          h: c?.height ?? 0,
+          titleHidden: !document.getElementById('title') || document.getElementById('title').hidden,
+          hasBackButton: Boolean(document.getElementById('cameraBackButton')),
+        };
       })()`);
-      assert.ok(settled.w > 0 && settled.h > 0 && settled.titleHidden, `${cam.id} ${label}: ${JSON.stringify(settled)}`);
+      assert.ok(settled.w > 0 && settled.h > 0 && settled.titleHidden && !settled.hasBackButton, `${cam.id} ${label}: ${JSON.stringify(settled)}`);
       await viewPage.shot(`${out}/${cam.id}-${label}.png`);
       console.log(`PASS picture ${cam.id}-${label}.png`);
     } finally {

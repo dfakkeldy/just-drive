@@ -237,8 +237,16 @@ function installFakeDom(options = {}) {
       if (!winListeners.has(type)) winListeners.set(type, []);
       winListeners.get(type).push(fn);
     },
-    dispatch(type) {
-      for (const fn of winListeners.get(type) ?? []) fn({ type });
+    removeEventListener(type, fn) {
+      const list = winListeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
+    dispatch(type, event = {}) {
+      const ev = { type, ...event };
+      for (const fn of [...(winListeners.get(type) ?? [])]) fn(ev);
+      return ev;
     },
   };
   globalThis.Image = class FakeImage extends FakeEl {
@@ -871,6 +879,154 @@ async function verifyAll(mod, overrides = {}) {
   } finally {
     synthDom.restore();
   }
+
+  // 7. Full-view Back control gating, history vs. fallback URL, safe-area CSS, and desktop Escape.
+  const cansoCam = mod.HIGHWAY_CAMERAS.find(c => c.id === 'canso-causeway');
+  const mabouCam = mod.HIGHWAY_CAMERAS.find(c => c.id === 'mabou-hwy19');
+  const fullParams = new URLSearchParams(mod.cameraQuery(cansoCam));
+  assert.equal(mod.cameraForQuery(fullParams)?.id, 'canso-causeway');
+  assert.equal(mod.shouldShowCameraBack(fullParams, false)?.id, 'canso-causeway', 'standalone full view shows Back control');
+  const recoveredParams = new URLSearchParams(fullParams);
+  recoveredParams.set('q', 'low');
+  recoveredParams.set('detailRecovery', 'device');
+  assert.equal(mod.shouldShowCameraBack(recoveredParams, false)?.id, 'canso-causeway', 'phone detail recovery (q=low&detailRecovery=device) keeps Back control');
+  assert.equal(mod.shouldShowCameraBack(fullParams, true), null, 'embedded iframe must stay free of Back control');
+  assert.equal(mod.shouldShowCameraBack(new URLSearchParams(mod.cameraQuery(cansoCam, { low: true, still: true })), false), null, 'embedded preview flags (low/still) stay free of Back control');
+  assert.equal(mod.shouldShowCameraBack(new URLSearchParams(mod.cameraQuery(cansoCam, { still: true })), false), null, 'still=1 stays free of Back control');
+  assert.equal(mod.shouldShowCameraBack(new URLSearchParams('cam=624000,5103000,12,0,-10,50&camground=1&hud=0'), false), null, 'arbitrary tool cam= stays free of Back control');
+  const hudOnParams = new URLSearchParams(fullParams); hudOnParams.set('hud', '1');
+  assert.equal(mod.shouldShowCameraBack(hudOnParams, false), null, 'non-bare hud=1 does not mount camera Back control');
+  const noGroundParams = new URLSearchParams(fullParams); noGroundParams.delete('camground');
+  assert.equal(mod.shouldShowCameraBack(noGroundParams, false), null, 'missing camground=1 does not mount camera Back control');
+
+  assert.equal(mod.canUseCameraHistoryBack(2, 'https://justdrive.fakkeldy.ca/mabou', 'https://justdrive.fakkeldy.ca/cansocauseway?cam=1'), true);
+  assert.equal(mod.canUseCameraHistoryBack(1, 'https://justdrive.fakkeldy.ca/mabou', 'https://justdrive.fakkeldy.ca/cansocauseway?cam=1'), false, 'history length 1 cannot go back');
+  assert.equal(mod.canUseCameraHistoryBack(3, '', 'https://justdrive.fakkeldy.ca/cansocauseway?cam=1'), false, 'empty referrer uses fallback URL');
+  assert.equal(mod.canUseCameraHistoryBack(3, 'https://example.com/', 'https://justdrive.fakkeldy.ca/cansocauseway?cam=1'), false, 'cross-origin referrer must not call history.back()');
+  assert.equal(mod.canUseCameraHistoryBack(3, 'https://justdrive.fakkeldy.ca/cansocauseway?cam=1', 'https://justdrive.fakkeldy.ca/cansocauseway?cam=1'), false, 'same-URL reload referrer must not loop');
+  const origCamUrl = `https://justdrive.fakkeldy.ca${mod.cameraLiveUrl(cansoCam, { brand: 'just' }, { pathMode: true })}`;
+  assert.equal(mod.canUseCameraHistoryBack(2, origCamUrl, `${origCamUrl}&q=low&detailRecovery=device`), false, 'post-recovery camera referrer must use same-area fallback rather than leaving site');
+
+  assert.equal(mod.cameraBackUrl({ brand: 'just' }, 'cansocauseway', new URLSearchParams()), '/cansocauseway');
+  assert.equal(mod.cameraBackUrl({ brand: 'just' }, 'cansocauseway', new URLSearchParams('site=just')), '/cansocauseway?site=just');
+  assert.equal(mod.cameraBackUrl({ brand: 'mail' }, 'cansocauseway', new URLSearchParams()), '/?area=cansocauseway');
+  assert.equal(mod.cameraBackUrl({ brand: 'mail' }, 'mabou', new URLSearchParams()), '/');
+
+  const backDom = installFakeDom({ href: 'https://justdrive.fakkeldy.ca/cansocauseway?cam=623585.5' });
+  try {
+    // Default fallback navigation uses location.replace() so browser Back does not bounce back into the camera view.
+    const replacedUrls = [];
+    globalThis.location.replace = url => { replacedUrls.push(url); };
+    const defaultFallbackHandle = mod.mountHighwayCameraBackControl({
+      camera: cansoCam,
+      site: { brand: 'just' },
+      areaId: cansoCam.area,
+      params: fullParams,
+      getHistoryLength: () => 1,
+      getReferrer: () => '',
+      getCurrentHref: () => 'https://justdrive.fakkeldy.ca/cansocauseway?cam=623585.5',
+    });
+    defaultFallbackHandle.button.dispatch('click');
+    assert.deepEqual(replacedUrls, ['/cansocauseway'], 'default fallback must use location.replace()');
+    defaultFallbackHandle.dispose();
+
+    let historyCalls = 0;
+    const navCalls = [];
+    let fakeHistLen = 2;
+    let fakeRef = 'https://justdrive.fakkeldy.ca/mabou';
+    let nextTimerId = 1;
+    const pendingTimers = new Map();
+    const handle = mod.mountHighwayCameraBackControl({
+      camera: cansoCam,
+      site: { brand: 'just' },
+      areaId: cansoCam.area,
+      params: fullParams,
+      historyBack: () => { historyCalls++; },
+      navigate: u => { navCalls.push(u); },
+      getHistoryLength: () => fakeHistLen,
+      getReferrer: () => fakeRef,
+      getCurrentHref: () => 'https://justdrive.fakkeldy.ca/cansocauseway?cam=623585.5',
+      scheduleRearm: fn => { const id = nextTimerId++; pendingTimers.set(id, fn); return id; },
+      cancelRearm: id => { pendingTimers.delete(id); },
+    });
+    assert.equal(handle.button.id, 'cameraBackButton');
+    assert.equal(handle.fallbackUrl, '/cansocauseway');
+    const backStyle = document.getElementById('highwayCamBackStyle');
+    assert.ok(
+      backStyle &&
+        backStyle.textContent.includes('env(safe-area-inset-top,0px)') &&
+        backStyle.textContent.includes('env(safe-area-inset-left,0px)') &&
+        backStyle.textContent.includes('min-height:44px'),
+      'Back control CSS must include safe-area insets and >=44px touch target',
+    );
+    // Same-site history -> history.back(), guarded against rapid double-tap; normal pagehide cancels rearm timer.
+    handle.button.dispatch('click');
+    handle.button.dispatch('click');
+    assert.equal(historyCalls, 1);
+    assert.equal(navCalls.length, 0);
+    assert.equal(pendingTimers.size, 1);
+    backDom.window.dispatch('pagehide');
+    assert.equal(pendingTimers.size, 0, 'normal pagehide cancels rearm timer');
+
+    // Same-document fragment pop (#view): popstate fires on same document -> falls back to start URL immediately.
+    backDom.window.dispatch('pageshow');
+    handle.button.dispatch('click');
+    assert.equal(historyCalls, 2);
+    assert.equal(pendingTimers.size, 1);
+    backDom.window.dispatch('popstate');
+    assert.equal(pendingTimers.size, 0);
+    assert.deepEqual(navCalls, ['/cansocauseway'], 'same-document popstate falls back to start URL');
+
+    // Slow cold history.back(): rearm timer does NOT interrupt the in-flight navigation on its own,
+    // but arms a second tap to fall back to the start URL if the page is still active.
+    backDom.window.dispatch('pageshow');
+    handle.button.dispatch('click');
+    assert.equal(historyCalls, 3);
+    assert.equal(pendingTimers.size, 1);
+    const [rearmFn] = [...pendingTimers.values()];
+    rearmFn();
+    assert.equal(navCalls.length, 1, 'rearm timer alone must never interrupt a slow history.back()');
+    handle.button.dispatch('click');
+    assert.deepEqual(navCalls, ['/cansocauseway', '/cansocauseway'], 'second tap after rearm falls back to start URL');
+
+    // After pageshow, cross-origin referrer -> fallback start URL via Escape.
+    backDom.window.dispatch('pageshow');
+    fakeRef = 'https://other.example/';
+    let prevented = false, stopped = false;
+    backDom.window.dispatch('keydown', {
+      code: 'Escape',
+      repeat: true,
+      preventDefault: () => { prevented = true; },
+      stopImmediatePropagation: () => { stopped = true; },
+    });
+    assert.equal(navCalls.length, 2, 'repeat Escape is ignored');
+    backDom.window.dispatch('keydown', {
+      code: 'Escape',
+      repeat: false,
+      target: { closest: () => ({}) },
+      preventDefault: () => { prevented = true; },
+      stopImmediatePropagation: () => { stopped = true; },
+    });
+    assert.equal(navCalls.length, 2, 'Escape inside an input is ignored');
+    backDom.window.dispatch('keydown', {
+      code: 'Escape',
+      repeat: false,
+      preventDefault: () => { prevented = true; },
+      stopImmediatePropagation: () => { stopped = true; },
+    });
+    assert.equal(prevented, true);
+    assert.equal(stopped, true);
+    assert.equal(navCalls.length, 3);
+
+    handle.dispose();
+    assert.equal(document.getElementById('cameraBackButton'), null);
+    backDom.window.dispatch('pageshow');
+    backDom.window.dispatch('keydown', { code: 'Escape', repeat: false, preventDefault: () => {}, stopImmediatePropagation: () => {} });
+    assert.equal(navCalls.length, 3, 'disposed Back control removes Escape listener');
+  } finally {
+    backDom.restore();
+  }
+  assert.ok(mabouCam);
 }
 
 const baseline = await loadModules();
@@ -901,6 +1057,16 @@ if (process.argv.includes('--mutations')) {
     ['hidden-still-covers-iframe', { 'highway-cameras-panel.ts': panelSource.replace('#highwayCams .hcMedia img[hidden],#highwayCams .hcMedia iframe[hidden],', '') }],
     ['contradiction-check-disabled', { 'highway-camera-classifier.ts': clfSource.replace('bestContradictions > 0 ||\n        zeroContradictionCount !== 1 ||', 'false ||') }],
     ['multi-fit-glyph-accepted', { 'highway-camera-classifier.ts': clfSource.replace('zeroContradictionCount !== 1 ||', 'false ||') }],
+    ['embedded-shows-back', { 'highway-cameras.ts': camSource.replace('if (isEmbedded) return null;', '') }],
+    ['still-shows-back', { 'highway-cameras.ts': camSource.replace("if (params.get('still') === '1') return null;", '') }],
+    ['recovery-q-low-hides-back', { 'highway-cameras.ts': camSource.replace("if (params.get('still') === '1') return null;", "if (params.get('still') === '1' || params.get('q') === 'low') return null;") }],
+    ['cross-origin-uses-history-back', { 'highway-cameras.ts': camSource.replace('if (ref.origin !== cur.origin || ref.href === cur.href) return false;', 'if (ref.href === cur.href) return false;') }],
+    ['recovery-referrer-uses-history-back', { 'highway-cameras.ts': camSource.replace('if (cameraForQuery(ref.searchParams) !== null) return false;', '') }],
+    ['back-fallback-drops-area', { 'highway-cameras.ts': camSource.replace("return safeArea === 'mabou' ? '/' : `/?area=${encodeURIComponent(safeArea)}`;", "return '/';") }],
+    ['escape-drops-back', { 'highway-cameras-panel.ts': panelSource.replace("if (ev.code !== 'Escape' || ev.repeat) return;", 'return;') }],
+    ['popstate-leaves-back-stuck', { 'highway-cameras-panel.ts': panelSource.replace("if (state === 'history-pending' || state === 'fallback-ready') fallbackNow();", '') }],
+    ['fallback-uses-assign-instead-of-replace', { 'highway-cameras-panel.ts': panelSource.replace('location.replace(url)', 'location.assign(url)') }],
+    ['back-css-drops-safe-area', { 'highway-cameras-panel.ts': panelSource.replace('env(safe-area-inset-top,0px)', '0px') }],
   ];
   for (const [name, overrides] of mutants) {
     for (const [file, text] of Object.entries(overrides)) {

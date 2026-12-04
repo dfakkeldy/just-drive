@@ -2,8 +2,10 @@ import {
   HIGHWAY_CAMERA_ATTRIBUTION,
   HIGHWAY_CAMERA_DISCLAIMER,
   HIGHWAY_CAMERA_TERMS_URL,
+  cameraBackUrl,
   cameraLiveUrl,
   camerasForArea,
+  canUseCameraHistoryBack,
   formatAtlanticTimestamp,
   type HighwayCamera,
 } from './highway-cameras';
@@ -498,5 +500,141 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
     lastClassification: () => lastClassification,
     loadLiveCameras,
     teardownLiveViews,
+  };
+}
+
+export interface HighwayCameraBackOptions {
+  camera: HighwayCamera;
+  site: Pick<Site, 'brand'>;
+  areaId: string;
+  params?: URLSearchParams;
+  historyBack?: () => void;
+  navigate?: (url: string) => void;
+  getHistoryLength?: () => number;
+  getReferrer?: () => string;
+  getCurrentHref?: () => string;
+  scheduleRearm?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  cancelRearm?: (id: ReturnType<typeof setTimeout>) => void;
+  rearmDelayMs?: number;
+}
+
+export interface HighwayCameraBackHandle {
+  readonly button: HTMLButtonElement;
+  readonly fallbackUrl: string;
+  goBack(): void;
+  dispose(): void;
+}
+
+const BACK_STYLE_ID = 'highwayCamBackStyle';
+const BACK_CSS = `
+#cameraBackButton{position:fixed;z-index:30;top:calc(12px + var(--test-safe-top,env(safe-area-inset-top,0px)));left:calc(12px + var(--test-safe-left,env(safe-area-inset-left,0px)));box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:88px;min-height:44px;padding:0 16px;border:1px solid rgba(238,242,246,.42);border-radius:999px;background:rgba(8,14,20,.84);color:#eef2f6;font:600 15px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.01em;box-shadow:0 2px 10px rgba(0,0,0,.42);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#cameraBackButton:hover{background:rgba(16,28,40,.94);border-color:rgba(238,242,246,.68)}
+#cameraBackButton:active{transform:scale(.97);background:rgba(24,40,56,.96)}
+#cameraBackButton:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media(pointer:coarse){#cameraBackButton{min-width:96px;min-height:48px;padding:0 18px;font-size:16px}}
+`;
+
+function ensureBackStyles(): void {
+  if (typeof document === 'undefined' || document.getElementById(BACK_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = BACK_STYLE_ID;
+  style.textContent = BACK_CSS;
+  document.head.appendChild(style);
+}
+
+/** Mount a thumb-sized, safe-area-aware Back button (and desktop Escape shortcut) on a full highway camera view page. */
+export function mountHighwayCameraBackControl(options: HighwayCameraBackOptions): HighwayCameraBackHandle {
+  ensureBackStyles();
+  const fallbackUrl = cameraBackUrl(options.site, options.areaId, options.params);
+  const getHistoryLength = options.getHistoryLength ?? (() => (typeof history !== 'undefined' ? history.length : 0));
+  const getReferrer = options.getReferrer ?? (() => (typeof document !== 'undefined' ? document.referrer ?? '' : ''));
+  const getCurrentHref = options.getCurrentHref ?? (() => (typeof location !== 'undefined' ? location.href : ''));
+  const historyBack = options.historyBack ?? (() => { if (typeof history !== 'undefined') history.back(); });
+  const navigate = options.navigate ?? (url => { if (typeof location !== 'undefined') location.replace(url); });
+  const scheduleRearm = options.scheduleRearm ?? ((fn, ms) => setTimeout(fn, ms));
+  const cancelRearm = options.cancelRearm ?? (id => { clearTimeout(id); });
+  const rearmDelayMs = options.rearmDelayMs ?? 500;
+
+  // 'idle' -> first tap tries history.back() (when safe) and enters 'history-pending'.
+  // After rearmDelayMs without unloading, 'fallback-ready' lets a second tap fall back to fallbackUrl
+  // without interrupting a slow in-flight history traversal. A same-document popstate falls back at once.
+  let state: 'idle' | 'history-pending' | 'fallback-ready' | 'navigating' = 'idle';
+  let rearmTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearTimer = (): void => {
+    if (rearmTimer !== null) {
+      cancelRearm(rearmTimer);
+      rearmTimer = null;
+    }
+  };
+  const fallbackNow = (): void => {
+    clearTimer();
+    if (state === 'navigating') return;
+    state = 'navigating';
+    navigate(fallbackUrl);
+  };
+  const goBack = (): void => {
+    if (state === 'history-pending' || state === 'navigating') return;
+    if (state === 'fallback-ready') {
+      fallbackNow();
+      return;
+    }
+    if (canUseCameraHistoryBack(getHistoryLength(), getReferrer(), getCurrentHref())) {
+      state = 'history-pending';
+      rearmTimer = scheduleRearm(() => {
+        rearmTimer = null;
+        if (state === 'history-pending') state = 'fallback-ready';
+      }, rearmDelayMs);
+      historyBack();
+    } else {
+      fallbackNow();
+    }
+  };
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'cameraBackButton';
+  button.setAttribute('aria-label', `Back from ${options.camera.name} view`);
+  button.title = 'Back to title card (Esc)';
+  button.textContent = '← Back';
+
+  const stopPointer = (ev: Event) => { ev.stopPropagation(); };
+  for (const type of ['pointerdown', 'pointerup', 'pointermove']) button.addEventListener(type, stopPointer);
+  button.addEventListener('click', goBack);
+  document.body.appendChild(button);
+
+  const onKeyDown = (ev: KeyboardEvent): void => {
+    if (ev.code !== 'Escape' || ev.repeat) return;
+    const target = ev.target as { closest?: (sel: string) => unknown } | null;
+    if (target && typeof target.closest === 'function' && target.closest('input,select,textarea')) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation?.();
+    goBack();
+  };
+  const onPageHide = (): void => { clearTimer(); };
+  const onPageShow = (): void => { clearTimer(); state = 'idle'; };
+  const onPopState = (): void => {
+    if (state === 'history-pending' || state === 'fallback-ready') fallbackNow();
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('popstate', onPopState);
+  }
+
+  return {
+    button,
+    fallbackUrl,
+    goBack,
+    dispose(): void {
+      clearTimer();
+      button.remove();
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('keydown', onKeyDown, { capture: true });
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
+        window.removeEventListener('popstate', onPopState);
+      }
+    },
   };
 }

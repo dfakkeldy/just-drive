@@ -146,8 +146,8 @@ import { Night, NightShading, nightSkyMaterial } from './night';
 import { HarbourLights } from './harbour-lights';
 import { Terrain, placeBoxes, type Manifest } from './terrain';
 import { createTitle } from './title';
-import { cameraById } from './highway-cameras';
-import { mountHighwayCamerasPanel, type HighwayCamerasPanelHandle } from './highway-cameras-panel';
+import { cameraById, shouldShowCameraBack } from './highway-cameras';
+import { mountHighwayCameraBackControl, mountHighwayCamerasPanel, type HighwayCamerasPanelHandle } from './highway-cameras-panel';
 import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
@@ -271,6 +271,14 @@ const christmasSettings = DAILY
 
 const page = pageState(params, import.meta.env.DEV, SITE.brand === 'just' ? document.title : undefined);
 if (ERA.title) page.setTitle(ERA.title, true);
+const isEmbeddedFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
+const backCamera = shouldShowCameraBack(params, isEmbeddedFrame);
+const cameraBack = backCamera ? mountHighwayCameraBackControl({ camera: backCamera, site: SITE, areaId: backCamera.area, params }) : null;
+const showAreaScreen = (message: string, retry = false): Promise<never> => {
+  const stalled = areaScreen(message, retry);
+  if (cameraBack && !cameraBack.button.isConnected) document.body.appendChild(cameraBack.button);
+  return stalled;
+};
 
 const base = `${import.meta.env.BASE_URL}${AREA.base}`;
 const localJust = SITE.brand === 'just' && location.hostname === 'localhost';
@@ -286,7 +294,7 @@ const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
   if (__PUBLIC_APP__ && error instanceof Error && error.name === 'GameUpdateRequired') return new Promise<never>(() => {});
-  return areaScreen(error instanceof Error ? error.message : String(error));
+  return showAreaScreen(error instanceof Error ? error.message : String(error));
 });
 resolveSidewalkMid?.(manifest.mid);
 if (__PUBLIC_APP__) offlinePlay(document.getElementById('settings'), document.getElementById('startOver'), offlinePageKey, AREA.id, SITE.brand === 'just', localJust);
@@ -502,9 +510,9 @@ const clear = landmarkList.map((lm: { footprint: [number, number][] }) => {
 const yardSite = AREA.worksYard ? new YardSite(manifest.village, yardMode(params)) : null;
 // the Red Roof by the Brook house on Old Chisholm Mill Road (Judique): newer than the land survey, so it is modelled by hand.
 const homeSite = AREA.home && params.get('home') !== '0' ? new HomeSite(manifest.village) : null;
-const quarryFeature = AREA.quarry ? await quarryChunk!.take().then(feature => feature.load()).catch(() => areaScreen('The park could not load. Retry or choose another area.', true)) : null;
+const quarryFeature = AREA.quarry ? await quarryChunk!.take().then(feature => feature.load()).catch(() => showAreaScreen('The park could not load. Retry or choose another area.', true)) : null;
 // In the published build each import() is a file of its own. A deploy during a start can remove the old file: show Retry.
-const partFailed = (error: unknown) => { console.warn('Area part unavailable', error); return areaScreen('Part of this area could not load. Retry or choose another area.', true); };
+const partFailed = (error: unknown) => { console.warn('Area part unavailable', error); return showAreaScreen('Part of this area could not load. Retry or choose another area.', true); };
 const quarrySite = quarryFeature && params.get('quarry') !== '0' ? new quarryFeature.QuarrySite(manifest.village) : null;
 const churchSite = ERA.modern && AREA.church && params.get('church') !== '0' ? new ChurchSite(manifest.village) : null;
 // The heart of Judique on Highway 19 (stone church, music centre, community centre, store, garage): built by hand from
@@ -642,7 +650,7 @@ if (brookVillageSite) for (const box of brookVillageSite.clear) terrain.addTreeC
 if (portHoodGasSite) for (const box of portHoodGasSite.clear) terrain.addTreeClear(box as [number, number, number, number]);
 // Complete the approved CPU class mask before any terrain canopy or individual tree is built.
 // Modern land only: the 1884 era keeps today's cover handling, like other modern features.
-if (ERA.modern) await terrain.readGroundCover().catch(() => areaScreen('The land could not load. Retry this area.', true));
+if (ERA.modern) await terrain.readGroundCover().catch(() => showAreaScreen('The land could not load. Retry this area.', true));
 if (airportSite) terrain.sites.push(airportSite);
 const dragModule = airportSite && !mailMode && !noHud ? await import('./airport-drag').catch(partFailed) : null;
 const airport = airportModule && airportSite ? new airportModule.Airport(airportSite, terrain, !!nightLook, !!dragModule) : null;
@@ -1214,7 +1222,7 @@ const animals = AREA.animals && !tourConfig ? new Animals(roads, terrain, buildi
 await animals?.ready.catch((error: unknown) => {
   if (!(error instanceof CatTileUnread)) throw error;
   console.error(error);
-  return areaScreen('The land could not load. Retry this area.', true);
+  return showAreaScreen('The land could not load. Retry this area.', true);
 });
 if (animals) scene.add(animals.group);
 
