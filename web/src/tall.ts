@@ -138,10 +138,12 @@ export class TallLandmarks {
   private readonly wires: { mesh: THREE.LineSegments; x: number; z: number; radius: number }[] = [];
   private nextSeat = 0;
   readonly turbineCount: number;
+  readonly causewayLinesOnly: boolean;
 
   /** `coarse` (the phone's Coarse far views): no draws unless `causewayLinesOnly` keeps the two causeway circuits.
    *  The turbines' solids stay; FarTurbines draws them. */
   constructor(rawData: TallFile, private terrain: Terrain, low: boolean, shared: Record<string, THREE.IUniform>, dark: boolean, showFar = FAR_TURBINES, coarse = false, causewayLinesOnly = false) {
+    this.causewayLinesOnly = causewayLinesOnly;
     const data = coarse
       ? (causewayLinesOnly ? { ...rawData, turbines: [], far: [], towers: [], lines: causewayTransmissionLines(rawData.mid) } : rawData)
       : (causewayLinesOnly ? rawData : mergeStraitTall(rawData));

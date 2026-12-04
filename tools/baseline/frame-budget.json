@@ -41,7 +41,7 @@
 
   "pointtupper-start/desktop-explore-truck":{"calls":845,"triangles":4353869,"geometries":218,"textures":173,"programs":47,"readyTiles":371,"requests":691},
 
-  "pointtupper-start/phone-explore-truck":{"calls":181,"triangles":1257308,"geometries":109,"textures":61,"programs":19,"readyTiles":90,"requests":212},
+  "pointtupper-start/phone-explore-truck":{"calls":182,"triangles":1256802,"geometries":110,"textures":61,"programs":20,"readyTiles":90,"requests":212},
 
   "quarry-air/desktop-explore-truck":{"calls":845,"triangles":4157223,"geometries":169,"textures":169,"programs":32,"readyTiles":344,"requests":604},
 

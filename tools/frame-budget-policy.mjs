@@ -52,6 +52,10 @@ export const scenes = [
   // (4,108,216 -> 4,353,869), far delta triangles rise by +47,892 (436,936 -> 484,828; effective pin +293,545,
   // 4,545,152 -> 4,838,697), textures 159 -> 173 (+14), readyTiles 355 -> 371 (+16), requests 660 -> 691 (+31; 694
   // with far), locking in calls 926 -> 845 and geometries 230 -> 218 (859 and 232 with far).
+  // Canso Causeway transmission lines on phone LOW with Far views Off (#318, causewayLinesOnly, zero network fetches):
+  // five-run --raise on M1 Pro / Edge 158 (4 Dec 2026). The instanced causeway tower mesh adds +1 call (181 -> 182,
+  // 45 below PHONE_CAP), +1 geometry (109 -> 110), +1 shader program (19 -> 20) and +496 tall triangles; net triangles
+  // drop 1,257,308 -> 1,256,802 (-506), and textures (61), readyTiles (90) and requests (212) stay unchanged.
   {id:'pointtupper-start',area:'pointtupper',exploreOnly:true,chase:true},
 ];
 // Breakable yard and field props (mail play and Get Fired; yard-props.ts: three instanced meshes, one shared Lambert material)

@@ -278,6 +278,7 @@ assert.equal(synth.surface(offLaneSE[0], offLaneSE[1]), null, 'CPU surface() lea
   const fakeTerrain = { manifest: synthManifest, seaLevel: 0, exag: 1.5, heightAt: () => null };
   const file = causewayTransmissionFile(synthManifest);
   const phoneOffTall = new TallLandmarks(file, fakeTerrain, true, {}, false, false, false, true);
+  assert.equal(phoneOffTall.causewayLinesOnly, true, 'phone Off causeway lines sets causewayLinesOnly');
   assert.equal(phoneOffTall.turbineCount, 0, 'phone Off causeway lines add zero turbines');
   assert.ok(phoneOffTall.group.children.some(c => c.isInstancedMesh) && phoneOffTall.group.children.some(c => c.isLineSegments), 'phone Off draws both causeway tower and wire meshes');
   assert.ok(phoneOffTall.solids.length >= 10, 'phone Off keeps causeway tower solids');
@@ -285,11 +286,13 @@ assert.equal(synth.surface(offLaneSE[0], offLaneSE[1]), null, 'CPU surface() lea
 
   const withTurbine = { ...file, turbines: [{ e: 625000, n: 5055000, ground: 50, hub: 100, diameter: 120 }] };
   const phoneCoarseCauseway = new TallLandmarks(withTurbine, fakeTerrain, true, {}, false, false, true, true);
+  assert.equal(phoneCoarseCauseway.causewayLinesOnly, true, 'phone Coarse causeway lines sets causewayLinesOnly');
   assert.equal(phoneCoarseCauseway.turbineCount, 1, 'phone Coarse keeps turbineCount');
   assert.ok(phoneCoarseCauseway.group.children.some(c => c.isInstancedMesh) && phoneCoarseCauseway.group.children.some(c => c.isLineSegments), 'phone Coarse with causewayLinesOnly draws towers and wires');
   assert.ok(phoneCoarseCauseway.solids.length > 1, 'phone Coarse keeps both turbine and causeway tower solids');
 
   const phoneCoarseDefault = new TallLandmarks(withTurbine, fakeTerrain, true, {}, false, false, true, false);
+  assert.equal(phoneCoarseDefault.causewayLinesOnly, false, 'phone Coarse default sets causewayLinesOnly=false');
   assert.equal(phoneCoarseDefault.group.children.length, 0, 'phone Coarse outside causeway draws nothing');
   mustFail('phone Coarse drops causeway transmission meshes when causewayLinesOnly=false', () => {
     assert.ok(phoneCoarseDefault.group.children.some(c => c.isInstancedMesh) && phoneCoarseDefault.group.children.some(c => c.isLineSegments));

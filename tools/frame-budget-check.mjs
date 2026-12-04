@@ -401,11 +401,12 @@ export async function measure(scene, mode, mutation, options = {}) {
     const device=await page.read(`(() => {const gl=mmm.renderer.getContext(),e=gl.getExtension('WEBGL_debug_renderer_info');return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)})()`);
     assert.ok(!/swiftshader|llvmpipe|software/i.test(device),'hardware GPU required: '+device);
     if (!mode.phone && scene.id==='harbour-water') assert.ok(result.passes.some(p=>p.label==='mirror' && p.calls>0),'harbour must include a real water mirror pass');
-    // Phone Off (after land): the far views pack stays out of the frame entirely, so the phone pins keep their
-    // meaning. Checked at the end of the measurement, against every request the page made.
+    // Phone Off (after land): the far views pack stays out of the frame, so the phone pins keep their meaning.
+    // Causeway transmission corridors (causewayLinesOnly) stay drawn on phone LOW with no far-pack fetch (PR #318).
+    // Checked at the end of the measurement, against every request the page made.
     if(FAR_STATE==='after'&&options.farWait!==false&&!farOn(mode)) {
       assert.deepEqual(page.farPaths,[],`${scene.id}/${mode.id}: far views requested on a phone with Far views on phone Off`);
-      assert.ok(!await page.read('!!(mmm.farLand||mmm.tall||mmm.farTurbines)'),`${scene.id}/${mode.id}: far views drawn on a phone with Far views on phone Off`);
+      assert.ok(!await page.read('!!(mmm.farLand||mmm.farTurbines||(mmm.tall&&mmm.tall.causewayLinesOnly!==true))'),`${scene.id}/${mode.id}: far views drawn on a phone with Far views on phone Off`);
     }
     return {...result, seconds:(Date.now()-started)/1000, url:page.url.replace(options.origin??origin,''), viewport:mode.phone ? [390,844] : [1400,950]};
   } finally { await page.close(); }
