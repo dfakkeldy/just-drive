@@ -147,12 +147,11 @@ export class TallLandmarks {
       : (causewayLinesOnly ? rawData : mergeStraitTall(rawData));
     const village = terrain.manifest.village;
     // Unknown far ground is retained as null in data; do not float a turbine on a guessed sea-level base.
-    const rawTurbines = [...rawData.turbines, ...(showFar ? rawData.far : [])].filter(p => p.ground !== null);
-    const turbines = coarse ? [] : rawTurbines;
-    this.turbineCount = rawTurbines.length;
+    const turbines = [...rawData.turbines, ...(showFar ? rawData.far : [])].filter(p => p.ground !== null);
+    this.turbineCount = turbines.length;
     if (coarse) {
       // FarTurbines' shaft scales with the rotor diameter: the solid is as wide as the drawn base.
-      for (const p of rawTurbines) { const radius = Math.max(p.hub, p.diameter) * .023; this.solids.push({ x: p.e - village[0], z: village[1] - p.n, half: radius, halfWidth: radius, heading: 0 }); }
+      for (const p of turbines) { const radius = Math.max(p.hub, p.diameter) * .023; this.solids.push({ x: p.e - village[0], z: village[1] - p.n, half: radius, halfWidth: radius, heading: 0 }); }
       if (!causewayLinesOnly) {
         this.low = low;
         return;
@@ -189,7 +188,7 @@ export class TallLandmarks {
       g.setAttribute('beaconColor', new THREE.InstancedBufferAttribute(colours, 3));
       return g;
     };
-    if (turbines.length) {
+    if (!coarse && turbines.length) {
       // Bright painted white surfaces with 3D sun+sky shading (matches far-turbines.ts across the root edge).
       const white = material(new THREE.Color().setRGB(0.95, 0.96, 0.97), {}, [0.42, 0.42], 0.62);
       const shafts = make(new THREE.CylinderGeometry(.012, .023, 1, low ? 5 : 8, 1, true).translate(0, .5, 0), white, turbines.length);
