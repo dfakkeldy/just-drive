@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {dirname} from 'node:path';
 import {Group,Box3} from '../web/node_modules/three/build/three.module.js';
@@ -128,9 +128,21 @@ if(!proof)for(const pitch of [-.55,0,.55])for(const roll of [-.55,0,.55])for(con
  assert.ok(Math.max(Math.abs(b.min.x),Math.abs(b.max.x))<=w,'envelope contains tilted/tracking whole cow width');assert.ok(Math.max(Math.abs(b.min.z),Math.abs(b.max.z))<=l,'envelope contains whole cow length');
 }
 console.log('PASS production home, old-home control, nearest fallback and real cow envelope');
+function corridorReceiptInstalled(patchPath,baked='data/baked'){
+ if(!existsSync(patchPath))return false;
+ const py='import importlib.util,pathlib,sys;spec=importlib.util.spec_from_file_location("p",sys.argv[1]);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);print("after" if m.installed_receipt(pathlib.Path(sys.argv[2]),require_pack=True) is not None else "before")';
+ const res=spawnSync('python3',['-c',py,patchPath,baked],{encoding:'utf8'});
+ if(res.status!==0)throw new Error(`${patchPath}: ${(res.stderr||res.stdout||'failed').trim()}`);
+ const state=res.stdout.trim();
+ assert.ok(state==='before'||state==='after',`${patchPath}: unexpected state ${state}`);
+ return state==='after';
+}
 const report=[];
-// Six-area baseline on current baked land (2,085 omissions; Mabou rose from 14 Nov's 577 to 608 after the Nov Mabou road/rail updates; the other five areas are unchanged). Allow five per area, fifteen total.
-const omissionBaseline={mabou:608,judique:311,porthood:45,pointtupper:33,westbay:607,cansocauseway:481};
+const porthoodCorridorAfter=corridorReceiptInstalled('tools/porthood-corridor-delta/patch.py');
+// Six-area baseline on current baked land (2,085 omissions; Mabou rose from 14 Nov's 577 to 608 after the Nov Mabou road/rail updates).
+// Port Hood rises from 45 to 51 (+6) only when its corridor-shaping delta (#1556) verifies as after. Allow five per area, fifteen total.
+const omissionBaseline={mabou:608,judique:311,porthood:porthoodCorridorAfter?51:45,pointtupper:33,westbay:607,cansocauseway:481};
+const totalOmissionBaseline=Object.values(omissionBaseline).reduce((a,b)=>a+b,0);
 // Independent polygon/segment oracle, measured against the actual road polyline.
 function bodyRoadGap(body,road){
  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([w,l])=>({x:body.x+w*body.halfWidth*Math.cos(body.heading)+l*body.halfLength*Math.sin(body.heading),z:body.z+w*body.halfWidth*Math.sin(body.heading)-l*body.halfLength*Math.cos(body.heading)}));
@@ -222,6 +234,6 @@ for(const area of AREAS){
  assert.ok(omitted<=omittedLimit,`${area.id}: omitted homes ${omitted} exceed frozen baseline + 5 (${omittedLimit})`);
  report.push({area:area.id,sites:placed,omitted,omittedLimit,minimumBodyToRail:minimum,minimumBodyToRoad:minimumRoad});console.log('PASS cow clearance',JSON.stringify(report.at(-1)));
 }
-assert.ok(report.reduce((n,r)=>n+r.omitted,0)<=2085+15,'total omitted homes exceed frozen baseline + 15');
+assert.ok(report.reduce((n,r)=>n+r.omitted,0)<=totalOmissionBaseline+15,`total omitted homes exceed frozen baseline + 15 (${totalOmissionBaseline+15})`);
 const out=process.env.COW_RAIL_REPORT??'data/work/threads/guardrails-r2/cow-clearance.json';mkdirSync(dirname(out),{recursive:true});writeFileSync(out,JSON.stringify(report,null,2));
 if(process.argv.includes('--mutations')){const r=spawnSync(process.execPath,['tools/guardrail-fix-mutations.mjs','--r2'],{stdio:'inherit'});assert.equal(r.status,0);}
