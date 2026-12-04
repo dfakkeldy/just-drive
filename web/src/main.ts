@@ -64,6 +64,7 @@ import { startKey } from './start-key';
 import { startTouchQuality } from './touch-quality';
 import { Props, splitRoadLines } from './props';
 import { TallLandmarks } from './tall';
+import { causewayTransmissionFile } from './tall-strait';
 import { FarLand, farSeaVertex, farSeaFragment } from './far-land';
 import { FarTurbines } from './far-turbines';
 import { curveSceneMaterials } from './far-materials';
@@ -163,6 +164,7 @@ import { createGamepad } from './gamepad';
 import { drivingHelpSetting } from './driving-help';
 import { Trees, crownTest, treeLook } from './trees';
 import { CoastSite } from './coast-site';
+import { CausewaySite } from './causeway-riprap';
 import { Coast } from './coast';
 import { Vehicle, type Input } from './vehicle';
 import { DevHooks } from './dev-hooks';
@@ -716,6 +718,15 @@ if (novemberRoads) {
 const rough = ERA.modern ? roughRoads(roadData.roads, AREA.id, manifest.village,
   [{ x: CHURCH_START.e - manifest.village[0], z: manifest.village[1] - CHURCH_START.n, r: 40 }]) : null;
 if (rough) { terrain.sites.push(...rough.sites); setPuddleField(rough.field); }
+const causewaySite = ERA.modern ? CausewaySite.forArea(AREA.id, roadData.roads, manifest.village, manifest.roads?.encoding) : null;
+if (causewaySite) {
+  terrain.sites.push(causewaySite);
+  terrain.coast = causewaySite;
+  const prevCanopyExcludes = terrain.canopyExcludes;
+  terrain.canopyExcludes = prevCanopyExcludes
+    ? (e, n) => prevCanopyExcludes(e, n) || causewaySite.excludesCanopy(e, n)
+    : causewaySite.excludesCanopy;
+}
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
   ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
 if (waterTowers) {
@@ -726,8 +737,8 @@ if (waterTowers) {
     : waterTowers.excludesCanopy;
   if (import.meta.env.DEV) expose({ waterTowers }, false);
 }
-const treeExcludes = (novemberRoads || stockpiles || waterTowers)
-  ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n)
+const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite)
+  ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n)
   : undefined;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, params.get('trees') !== 'far', treeExcludes) : null;
 if (trees) scene.add(trees.group);
@@ -842,7 +853,7 @@ const props = await (async () => {
     const mabouAimed = mabouSite && Array.isArray(withBrookVillage.serviceDrops) ? { ...withBrookVillage, serviceDrops: aimMabouDrops(withBrookVillage.serviceDrops) } : withBrookVillage;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
     const data = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
-    return new Props(yardSite ? Yard.props(data, yardSite, manifest.village) : data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData)); }
+    return new Props(yardSite ? Yard.props(data, yardSite, manifest.village) : data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole); }
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
@@ -858,6 +869,11 @@ const farKey = farUse ? farPack : undefined;
 // names a file the game never draws, so before install nothing is fetched and no Places UI appears.
 const tallKey = farUse ? ((t?: { file: string; far?: number }) => (t && Number.isInteger(t.far) ? t : undefined))((manifest as Manifest & { tall?: { file: string; far?: number } }).tall) : undefined;
 let farLand: FarLand | null = null, tall: TallLandmarks | null = null, farTurbines: FarTurbines | null = null;
+// Keep the two real Canso Causeway transmission corridors drawn even on phone LOW with Far Views Off (no network fetch).
+if (ERA.modern && causewaySite && !tallKey) {
+  tall = new TallLandmarks(causewayTransmissionFile(manifest), terrain, LOW, shared, sun.el < 0, false, false, true);
+  scene.add(tall.group);
+}
 let farVisibility: FarVisibility | null = null, farLoading = false;
 async function loadFarViews(): Promise<void> {
   const [landResult,tallResult] = await Promise.allSettled([
@@ -873,7 +889,7 @@ async function loadFarViews(): Promise<void> {
       if(!(ERA.modern && tallKey))return null;
       const data:TallFile=await getJson(tallKey.file);
       if(data.version!==2||!sameRoot(data.root))return null;
-      return {data,near:new TallLandmarks(data,terrain,LOW,shared,sun.el<0,false,farUse!.coarse)};
+      return {data,near:new TallLandmarks(data,terrain,LOW,shared,sun.el<0,false,farUse!.coarse,farUse!.coarse && !!causewaySite)};
     })(),
   ]);
   if(landResult.status==='rejected')console.warn('optional far land',landResult.reason);
@@ -903,6 +919,7 @@ async function loadFarViews(): Promise<void> {
   }
   // Coarse without its far draw (far land or turbines failed): no turbine is drawn, so none may be solid.
   if(farUse!.coarse&&!farTurbines)near=null;
+  if(!near && !tall && ERA.modern && causewaySite) near = new TallLandmarks(causewayTransmissionFile(manifest), terrain, LOW, shared, sun.el < 0, false, false, true);
   if(near){tall=near;scene.add(near.group);}
   const queryMeshes:THREE.Mesh[]=[];
   if(farLand){farLand.land.renderOrder=3;queryMeshes.push(farLand.land);}
@@ -1078,6 +1095,7 @@ const siteContacts: [string, ContactSite | null][] = [
   ['church', placeContact(places.church)],
   // The optional pack arrives after boot; the registry must see its new solids.
   ['tall', tallKey ? { revision: () => tall?.solids.length ?? 0, resolve: body => tall?.resolveSolids(body) } : null],
+  ['causewayTall', !tallKey && tall ? { revision: () => tall?.solids.length ?? 0, resolve: body => tall?.resolveSolids(body) } : null],
   ['village', placeContact(places.village)],
   ['hawkesbury', placeContact(places.hawkesbury)],
   ['postOffice', postOffice && { resolve: body => postOffice.resolveSolids(body) }],

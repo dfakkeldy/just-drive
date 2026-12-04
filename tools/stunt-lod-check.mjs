@@ -29,6 +29,7 @@ const compiled=(material,defines=material.defines)=>{
   let source=reviewedMirrorCrown(material.fragmentShader);
   if(!defines?.AIRPORT)source=withoutFlag(source,'AIRPORT');
   if(!defines?.ROAD_PAVEMENT)source=withoutFlag(source,'ROAD_PAVEMENT');
+  if(!defines?.CAUSEWAY_RIPRAP)source=withoutFlag(source,'CAUSEWAY_RIPRAP');
   return source;
 };
 // The gravel driveways' program fix: on the main this compares with, a tile whose only paint bits were a gravel
