@@ -46,7 +46,8 @@ const mutations=process.argv.includes('--mutations') ? [
  ['ignore-safe-bottom','const bottom = v.height - v.bottom - 8','const bottom = v.height - 8'],
  ['mail-right-top-limit-removed','const rightTopLimit = (v.top ?? 6) + (v.mail ? 56 : 3 * 56 + 2 * gap);','const rightTopLimit = (v.top ?? 6) + (v.mail ? -999 : 3 * 56 + 2 * gap);'],
  ['landscape-stacking-removed','sideDrive || rightSpace < 142','false'],
- ['landscape-moved-hint-oscillation','else if (hint.parentElement === panel && !stopHidden)','else if (false)'],
+ ['landscape-moved-hint-oscillation','else if (el.parentElement === panel && !hidden)','else if (false)'],
+ ['landscape-moved-arrival-oscillation','if (arrival) {','if (false && arrival) {'],
  ['native-safe-area-unobserved','resize.observe(root);','/* native padding changes not observed */'],
  ['readout-overflow-ignored','return start + height + 6 > Math.min(...stops);','return false;'],
  ['writer-not-positioned',": 'absolute',",": 'static',"],
@@ -161,7 +162,7 @@ async function verify(text, styles=css) {
  assert.ok(!phoneReadoutsInSettings({width:844,height:390,left:0,right:0,bottom:0,mail:true,pull:false}));
  // Native safe-area CSS changes need no window resize or DOM-style mutation.
  const all=[],resizeHooks=[],mutationHooks=[];
- let customHintHeight=null,customStopHeight=null,customRoadHeight=17;
+ let customHintHeight=null,customStopHeight=null,customArrivalHeight=null,customRoadHeight=17;
  class Element {
   id='';children=[];parentElement=null;hidden=false;style={removeProperty(k){delete this[k];}};classes=new Set(['tcOn']);
   classList={contains:k=>this.classes.has(k),add:k=>this.classes.add(k),remove:k=>this.classes.delete(k),toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k)};
@@ -171,6 +172,7 @@ async function verify(text, styles=css) {
   getBoundingClientRect(){
    if(this.id==='phoneHint'&&customHintHeight!==null)return {height:customHintHeight};
    if(this.id==='stopHint'&&customStopHeight!==null)return {height:customStopHeight};
+   if(this.id==='placeArrival'&&customArrivalHeight!==null)return {height:this.hidden?0:customArrivalHeight};
    if(this.id==='roadCondition')return {height:this.hidden?0:customRoadHeight};
    return {height:innerWidth>innerHeight?14:36};
   }
@@ -262,6 +264,33 @@ async function verify(text, styles=css) {
  assert.equal(stopHint.parentElement,phoneHint,'hiding road alert restores stopHint to #phoneHint');
  fireResize(phoneHint);
  assert.equal(readout.parentElement,middle,'restored HUD stays settled');
+ // Explore-mode landscape oscillation regression (844x390 standalone, 47 px sides, 21 px bottom):
+ // #placeArrival + #roadCondition move readouts to Settings, then PlacesUI moves #placeArrival to #phoneReadoutsPanel,
+ // shrinking #phoneHint to just #roadCondition. The planner must stay settled without alternating, then restore once hidden.
+ document.body.classList.add('exploreMode');
+ stopHint.hidden=true;
+ const placeArrival=new Element('placeArrival');placeArrival.hidden=false;placeArrival.textContent='Mabou Village — General Store';
+ const readoutPanel=document.getElementById('phoneReadoutsPanel');
+ phoneHint.appendChild(placeArrival);
+ roadCondition.hidden=false;
+ globalThis.innerWidth=844;globalThis.innerHeight=390;safe={top:18,bottom:21,left:47,right:47};
+ customArrivalHeight=40;customRoadHeight=30;customHintHeight=73;
+ const syncPlacesPhone=()=>{const target=document.body.classList.contains('phoneReadoutsMenu')&&innerWidth>innerHeight?readoutPanel:phoneHint;if(placeArrival.parentElement!==target)target.appendChild(placeArrival);};
+ fireResize(root);fireResize(phoneHint);syncPlacesPhone();
+ assert.equal(readout.parentElement,readoutPanel,'844x390 explore with arrival+road moves readouts to Settings');
+ assert.equal(placeArrival.parentElement,readoutPanel,'PlacesUI moves #placeArrival into Settings panel');
+ // #phoneHint now holds only #roadCondition (30 px); six alternating passes must remain settled in Settings.
+ customHintHeight=30;
+ for(let pass=0;pass<6;pass++){
+  fireResize(phoneHint);syncPlacesPhone();
+  assert.equal(readout.parentElement,readoutPanel,'explore landscape arrival+road settles in Settings without oscillating (pass '+pass+')');
+  assert.equal(placeArrival.parentElement,readoutPanel,'explore #placeArrival stays settled in Settings (pass '+pass+')');
+ }
+ // Leaving the arrival zone hides #placeArrival inside Settings; layout must restore readouts cleanly.
+ placeArrival.hidden=true;
+ fireMutation(readoutPanel);syncPlacesPhone();
+ assert.equal(readout.parentElement,middle,'hiding #placeArrival inside Settings restores explore readouts to the HUD');
+ assert.equal(placeArrival.parentElement,phoneHint,'restored explore HUD returns #placeArrival home');
  return cases;
 }
 console.log('PASS '+await verify(source)+' production size/hint-grid layouts using browser geometry rules, native safe-area lifecycle, PULL and menu restoration');

@@ -135,7 +135,8 @@ export function placePhoneControls(layout: Record<string, ControlRect> | null, f
 }
 
 export function installPhoneControls(root: HTMLElement): void {
-  let key = '', modeKey = '', lastStopHintHeight = 0;
+  let key = '', modeKey = '';
+  const lastMovedHintHeight = new Map<string, number>();
   const readouts = document.getElementById('phoneReadouts'), home = readouts?.parentElement ?? null;
   const settings = document.getElementById('settings'), hintHome = document.getElementById('phoneHint');
   const panel = settings ? document.createElement('section') : null;
@@ -161,7 +162,8 @@ export function installPhoneControls(root: HTMLElement): void {
   };
   const currentModeKey = (modal: boolean) => [document.body.classList.contains('tcOn'), document.body.classList.contains('homeScreen'),
     document.body.classList.contains('exploreMode'), !!document.getElementById('tcPull'), modal,
-    !(document.getElementById('roadCondition')?.hidden ?? true)].join(':');
+    !(document.getElementById('roadCondition')?.hidden ?? true),
+    !(document.getElementById('placeArrival')?.hidden ?? true)].join(':');
   const layout = () => {
     const on = document.body.classList.contains('tcOn');
     const pull = !!document.getElementById('tcPull'), mail = !document.body.classList.contains('exploreMode');
@@ -169,16 +171,38 @@ export function installPhoneControls(root: HTMLElement): void {
     const modal = modalOpen();
     modeKey = currentModeKey(modal);
     const hint = document.getElementById('stopHint');
+    const arrival = document.getElementById('placeArrival');
     let hintHeight = hintHome?.getBoundingClientRect().height ?? 0;
-    if (hint && hintHome && panel && innerWidth > innerHeight) {
-      const stopHidden = hint.hidden || (typeof hint.textContent === 'string' && !hint.textContent.trim())
-        || document.body.classList.contains('mailPhone') && document.body.classList.contains('introDone') && hint.classList.contains('intro');
-      if (hint.parentElement === hintHome) {
-        const h = stopHidden ? 0 : hint.getBoundingClientRect?.().height ?? 0;
-        if (h > 0) lastStopHintHeight = h;
-      } else if (hint.parentElement === panel && !stopHidden) {
-        // Keep the landscape menu decision stable after #stopHint moves into Settings by accounting for
-        // the height #phoneHint would need if #stopHint returned beside visible siblings (e.g. #roadCondition).
+    if (hintHome && panel && innerWidth > innerHeight) {
+      // Keep the landscape menu decision stable after #stopHint or #placeArrival moves into Settings
+      // by accounting for the height #phoneHint would need if they returned beside visible siblings.
+      const relocated: { el: HTMLElement; hidden: boolean }[] = [];
+      if (hint) {
+        const stopHidden = hint.hidden || (typeof hint.textContent === 'string' && !hint.textContent.trim())
+          || document.body.classList.contains('mailPhone') && document.body.classList.contains('introDone') && hint.classList.contains('intro');
+        relocated.push({ el: hint, hidden: stopHidden });
+      }
+      if (arrival) {
+        const suppressed = ['mountainRideHint', 'crossingPrompt', 'fleetPrompt'].some(id => {
+          const p = document.getElementById(id);
+          return !!p && !p.hidden && p.parentElement === hintHome;
+        });
+        const arrivalHidden = arrival.hidden || suppressed || (typeof arrival.textContent === 'string' && !arrival.textContent.trim());
+        relocated.push({ el: arrival, hidden: arrivalHidden });
+      }
+      let restoredHeight = 0, restoredCount = 0;
+      for (const { el, hidden } of relocated) {
+        if (el.parentElement === hintHome) {
+          const h = hidden ? 0 : el.getBoundingClientRect?.().height ?? 0;
+          if (h > 0) lastMovedHintHeight.set(el.id, h);
+        } else if (el.parentElement === panel && !hidden) {
+          const cached = lastMovedHintHeight.get(el.id) ?? 0;
+          const fallback = el.id === 'placeArrival' ? 32 : 14;
+          restoredHeight += cached > 0 ? cached : Math.max(fallback, el.getBoundingClientRect?.().height ?? fallback);
+          restoredCount++;
+        }
+      }
+      if (restoredCount > 0) {
         let siblingHeight = 0, visibleSiblings = 0;
         for (const child of Array.from(hintHome.children ?? [])) {
           const c = child as HTMLElement;
@@ -186,8 +210,7 @@ export function installPhoneControls(root: HTMLElement): void {
           const ch = c.getBoundingClientRect?.().height ?? 0;
           if (ch > 0) { siblingHeight += ch; visibleSiblings++; }
         }
-        const stopH = lastStopHintHeight > 0 ? lastStopHintHeight : Math.max(14, hint.getBoundingClientRect?.().height ?? 14);
-        hintHeight = Math.max(hintHeight, stopH + (visibleSiblings > 0 ? siblingHeight + visibleSiblings * 3 : 0));
+        hintHeight = Math.max(hintHeight, siblingHeight + restoredHeight + Math.max(0, visibleSiblings + restoredCount - 1) * 3);
       }
     }
     const view = { width: innerWidth, height: innerHeight, left: Math.max(0, (parseFloat(style.paddingLeft) || 8) - 8),
@@ -230,6 +253,7 @@ export function installPhoneControls(root: HTMLElement): void {
   const drive = document.getElementById('phoneDrive');
   if (drive) modes.observe(drive, { childList: true });
   if (hintHome) modes.observe(hintHome, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  if (panel) modes.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   new MutationObserver(layout).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
   const resize = new ResizeObserver(layout);
   resize.observe(root); const top = document.getElementById('phoneTop'); if (top) resize.observe(top); if (hintHome) resize.observe(hintHome);
