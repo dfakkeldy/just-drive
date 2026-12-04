@@ -1,0 +1,704 @@
+#!/usr/bin/env node
+// Node-first contracts for Canso Causeway rock armour slopes, transmission lines, wooden pole removal and road edge repair.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as THREE from '../web/node_modules/three/build/three.module.js';
+import { CausewaySite, CAUSEWAY_SPAN } from '../web/src/causeway-riprap.ts';
+import { Terrain } from '../web/src/terrain.ts';
+import { Props } from '../web/src/props.ts';
+import { TallLandmarks } from '../web/src/tall.ts';
+import { causewayTransmissionFile, causewayTransmissionLines, mergeStraitTall } from '../web/src/tall-strait.ts';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const require = createRequire(new URL('../web/package.json', import.meta.url));
+const { transformSync } = require('esbuild');
+const ts = require('typescript');
+const read = p => JSON.parse(readFileSync(p, 'utf8'));
+const readText = p => readFileSync(root + p, 'utf8');
+
+function mustFail(label, fn) {
+  let threw = false;
+  try { fn(); } catch { threw = true; }
+  assert.ok(threw, `mutant survived: ${label}`);
+}
+
+async function mustFailAsync(label, fn) {
+  let threw = false;
+  try { await fn(); } catch { threw = true; }
+  assert.ok(threw, `mutant survived: ${label}`);
+}
+
+// Minimal PNG decoder and Node tile-loading shims matching terrain-lifecycle-check.mjs.
+function decodePng(bytes) {
+  const chunks = [];
+  let w = 0, h = 0, channels = 0;
+  for (let o = 8; o < bytes.length;) {
+    const n = bytes.readUInt32BE(o);
+    const type = bytes.toString('ascii', o + 4, o + 8);
+    const p = bytes.subarray(o + 8, o + 8 + n);
+    o += 12 + n;
+    if (type === 'IHDR') {
+      w = p.readUInt32BE(0); h = p.readUInt32BE(4);
+      assert.equal(p[8], 8);
+      channels = p[9] === 2 ? 3 : p[9] === 6 ? 4 : 0;
+      assert.ok(channels > 0);
+      assert.equal(p[12], 0);
+    }
+    if (type === 'IDAT') chunks.push(p);
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const stride = w * channels;
+  const decoded = new Uint8Array(stride * h);
+  const pixels = new Uint8ClampedArray(w * h * 4);
+  const paeth = (a, b, c) => {
+    const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const k = y * stride + x;
+      const a = x >= channels ? decoded[k - channels] : 0;
+      const b = y ? decoded[k - stride] : 0;
+      const c = y && x >= channels ? decoded[k - stride - channels] : 0;
+      decoded[k] = (raw[y * (stride + 1) + x + 1] + [0, a, b, Math.floor((a + b) / 2), paeth(a, b, c)][f]) & 255;
+    }
+  }
+  for (let i = 0; i < w * h; i++) {
+    pixels[i * 4] = decoded[i * channels];
+    pixels[i * 4 + 1] = decoded[i * channels + 1];
+    pixels[i * 4 + 2] = decoded[i * channels + 2];
+    pixels[i * 4 + 3] = channels === 4 ? decoded[i * channels + 3] : 255;
+  }
+  return { pixels, width: w, height: h, close() {} };
+}
+
+THREE.TextureLoader.prototype.load = () => new THREE.Texture();
+globalThis.fetch = async path => new Response(readFileSync(String(path)));
+globalThis.createImageBitmap = async blob => decodePng(Buffer.from(await blob.arrayBuffer()));
+globalThis.OffscreenCanvas = class {
+  getContext() {
+    let bitmap;
+    return {
+      clearRect() {},
+      drawImage(b) { bitmap = b; },
+      getImageData() { return { data: bitmap.pixels }; },
+    };
+  }
+};
+
+// Parse the production GLSL alpha-channel road decoder directly from web/src/shaders.ts:
+// bind each hw[a-d] variable to its exact q[a-d].a corner and capture complete GLSL numeric literals
+// (including scientific notation) terminated by `,` or `;`, so decoder-only GLSL regressions fail.
+const rawShaders = readText('web/src/shaders.ts');
+const GLSL_NUM = '([0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)';
+function parseShaderDecoder(src) {
+  const scales = {};
+  for (const c of ['a', 'b', 'c', 'd']) {
+    const re = new RegExp(`\\bhw${c}\\s*=\\s*\\(q${c}\\.a\\s*-\\s*roadZero\\)\\s*\\*\\s*${GLSL_NUM}\\s*[,;]`);
+    const m = src.match(re);
+    assert.ok(m, `TERRAIN_FRAG decodes hw${c} from q${c}.a with a complete numeric literal`);
+    scales[c] = Number(m[1]);
+    assert.ok(Number.isFinite(scales[c]) && scales[c] > 0, `finite positive alpha scale for hw${c}`);
+  }
+  assert.ok(scales.b === scales.a && scales.c === scales.a && scales.d === scales.a, 'all four tRoad.a corners share one scale');
+  const cut = src.match(new RegExp(`if\\s*\\(\\s*hwDist\\s*<=\\s*${GLSL_NUM}\\s*\\)`));
+  assert.ok(cut, 'TERRAIN_FRAG defines hwDist cutoff with a complete numeric literal');
+  return { alphaScale: scales.a, hwCutoff: Number(cut[1]) };
+}
+const { alphaScale: SHADER_ALPHA_SCALE, hwCutoff: SHADER_HW_CUTOFF } = parseShaderDecoder(rawShaders);
+// Verify parser catches both scientific-notation scale changes and mismatched corner bindings using fixed GLSL fixtures.
+const PARSER_FIXTURE = 'float hwa = (qa.a - roadZero) * 38.25e-1, hwb = (qb.a - roadZero) * 38.25e-1;\nfloat hwc = (qc.a - roadZero) * 38.25e-1, hwd = (qd.a - roadZero) * 38.25e-1;\nif (hwDist <= 3.70)';
+assert.equal(parseShaderDecoder(PARSER_FIXTURE).alphaScale, 3.825, 'parser reads scientific-notation GLSL literals accurately');
+mustFail('mismatched hwd = (qc.a ...) corner rejected by parser', () => {
+  parseShaderDecoder(PARSER_FIXTURE.replace('hwd = (qd.a - roadZero)', 'hwd = (qc.a - roadZero)'));
+});
+
+// Exact GLSL bilinear road-field lookup matching web/src/shaders.ts lines 1065-1105 (including CAUSEWAY_RIPRAP tRoad.a).
+function sampleShaderRoad(bytes, x0, z0, tileSize, wx, wz, mpp, zero = 128, causewayRiprap = false, alphaScale = SHADER_ALPHA_SCALE) {
+  const u = (wx - x0) / tileSize, v = (wz - z0) / tileSize;
+  const rfx = u * 256, rfy = v * 256;
+  const r0x = Math.min(Math.floor(rfx), 255), r0y = Math.min(Math.floor(rfy), 255);
+  const rwx = rfx - r0x, rwy = rfy - r0y;
+  const fetch = (ix, iy) => {
+    const k = (iy * 257 + ix) * 4;
+    return [bytes[k] / 255, bytes[k + 1] / 255, bytes[k + 2] / 255, bytes[k + 3] / 255];
+  };
+  const qa = fetch(r0x, r0y), qb = fetch(r0x + 1, r0y), qc = fetch(r0x, r0y + 1), qd = fetch(r0x + 1, r0y + 1);
+  const roadZero = zero / 255;
+  const sa = qa[2] > 0 ? (qa[0] - roadZero) * 25.5 : 13.0;
+  const sb = qb[2] > 0 ? (qb[0] - roadZero) * 25.5 : 13.0;
+  const sc = qc[2] > 0 ? (qc[0] - roadZero) * 25.5 : 13.0;
+  const sd = qd[2] > 0 ? (qd[0] - roadZero) * 25.5 : 13.0;
+  let oneRoad = qa[2] > 0 && qa[2] === qb[2] && qa[2] === qc[2] && qa[2] === qd[2]
+    && qa[1] === qb[1] && qa[1] === qc[1] && qa[1] === qd[1]
+    && Math.max(Math.max(Math.abs(sa - sb), Math.abs(sa - sc)), Math.max(Math.abs(sd - sb), Math.abs(sd - sc))) < 1.6 * mpp + 0.2;
+  const mix = (a, b, t) => a + (b - a) * t;
+  const rsigned = mix(mix(sa, sb, rwx), mix(sc, sd, rwx), rwy);
+  let rdist = oneRoad ? Math.abs(rsigned) : mix(mix(Math.abs(sa), Math.abs(sb), rwx), mix(Math.abs(sc), Math.abs(sd), rwx), rwy);
+  const rk = rwx < 0.5 ? (rwy < 0.5 ? qa : qc) : (rwy < 0.5 ? qb : qd);
+  let rhalf = rk[1] * 12.75;
+  let rflags = Math.floor(rk[2] * 255 + 0.5);
+  let rkind = rflags % 16;
+  if (causewayRiprap && qa[3] > 0 && qb[3] > 0 && qc[3] > 0 && qd[3] > 0 && (Math.floor(rflags / 16) % 2) < 0.5 && (rkind < 1.5 || (rkind > 2.5 && rkind < 4.5))) {
+    const hwa = (qa[3] - roadZero) * alphaScale, hwb = (qb[3] - roadZero) * alphaScale;
+    const hwc = (qc[3] - roadZero) * alphaScale, hwd = (qd[3] - roadZero) * alphaScale;
+    const hwDist = Math.abs(mix(mix(hwa, hwb, rwx), mix(hwc, hwd, rwx), rwy));
+    if (hwDist <= SHADER_HW_CUTOFF) {
+      rkind = 1.0;
+      rflags = 1.0;
+      rhalf = 3.6;
+      rdist = hwDist;
+      oneRoad = true;
+    } else if (rkind > 0.5 && rkind < 1.5) {
+      rdist = Math.max(rdist, hwDist);
+    }
+  }
+  return { rdist, rhalf, rkind, rflags, oneRoad };
+}
+
+function pointPolylineDist(pts, e, n) {
+  let best = Infinity, bestSigned = Infinity, bestE = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    if (l2 < 1e-12) continue;
+    const t = Math.max(0, Math.min(1, ((e - ax) * dx + (n - ay) * dy) / l2));
+    const px = ax + t * dx, py = ay + t * dy;
+    const d = Math.hypot(e - px, n - py);
+    if (d < best) {
+      best = d;
+      const cross = dx * (n - ay) - dy * (e - ax);
+      bestSigned = cross > 0 ? -d : d;
+      bestE = px;
+    }
+  }
+  return { dist: best, signed: bestSigned, eAt: bestE };
+}
+
+function triangleCount(group) {
+  let tris = 0;
+  for (const child of group.children) {
+    if (!child.isMesh) continue;
+    const count = child.isInstancedMesh ? child.count : 1;
+    const verts = child.geometry.index ? child.geometry.index.count : child.geometry.getAttribute('position').count;
+    tris += count * verts / 3;
+  }
+  return tris;
+}
+
+// 1. Pure unit contracts (run everywhere, including clean-clone CI without data/).
+const synthHw = {
+  id: 33, name: 'Highway 104', kind: 1, halfWidth: 3.6, bridge: false,
+  pts: [[622280, 5055560], [622600, 5055389], [622760, 5055409], [623100, 5055680], [623560, 5056056], [623624, 5056078]],
+};
+const synthBridge = {
+  id: 35, name: 'Highway 104', kind: 1, halfWidth: 3.6, bridge: true,
+  pts: [[623624, 5056078], [623711, 5056108]],
+};
+const synthVillage = [623862.811, 5056466.743];
+
+for (const other of ['mabou', 'judique', 'porthood', 'westbay']) {
+  assert.equal(CausewaySite.forArea(other, [synthHw, synthBridge], synthVillage), null, `${other} gets no causeway site`);
+}
+const synth = CausewaySite.forArea('cansocauseway', [synthHw, synthBridge], synthVillage);
+assert.ok(synth && synth.riprap === true && synth.roadPaint === true, 'cansocauseway builds riprap site');
+assert.equal(synth.roadField, false, 'causeway site never allocates blank road fields on road-free tiles');
+assert.equal(synth.samplesTerrain, false, 'causeway site never modifies terrain height or CPU road bytes');
+assert.ok(CausewaySite.forArea('pointtupper', [synthHw, synthBridge], synthVillage), 'pointtupper builds riprap site');
+assert.equal(synth.height(0, 0, 4.47), 4.47, 'surveyed ground height unchanged');
+
+const [ve, vn] = synthVillage;
+const toW = (e, n) => [e - ve, vn - n];
+const nwSlope = toW(623100 - 12 * 0.707, 5055680 + 12 * 0.707);
+const seSlope = toW(623100 + 14 * 0.707, 5055680 - 14 * 0.707);
+assert.ok(synth.weights(nwSlope[0], nwSlope[1], 2.5, 0.3)[3] > 0.95, 'NW causeway slope gets riprap armour');
+assert.ok(synth.weights(seSlope[0], seSlope[1], 2.5, 0.3)[3] > 0.95, 'SE causeway slope gets riprap armour');
+assert.equal(synth.treeAllowed(nwSlope[0], nwSlope[1], 2.5, 0.3), false, 'NW causeway slope clears wire canopy and trees');
+assert.equal(synth.treeAllowed(seSlope[0], seSlope[1], 2.5, 0.3), false, 'SE causeway slope clears wire canopy and trees');
+assert.equal(synth.excludesCanopy(623100 - 12 * 0.707, 5055680 + 12 * 0.707), true, 'excludesCanopy clears causeway slope');
+assert.equal(synth.weights(nwSlope[0], nwSlope[1], 8.0, 0.3)[3], 0, 'elevated hillside above causeway crest stays natural');
+assert.equal(synth.treeAllowed(nwSlope[0], nwSlope[1], 8.0, 0.3), true, 'elevated hillside keeps trees');
+const canalNorth = toW(623595, 5056105);
+assert.ok(synth.weights(canalNorth[0], canalNorth[1], 4.0, 0.1)[3] < 0.05, 'Canso Canal north bank stays natural');
+const auldsSouth = toW(622650, 5055365);
+assert.ok(synth.weights(auldsSouth[0], auldsSouth[1], 3.0, 0.2)[3] < 0.05, 'Aulds Cove south shore stays natural');
+
+// Wooden pole exclusion.
+assert.equal(synth.excludesPole(623100 - 6 * 0.707, 5055680 + 6 * 0.707), true, 'NW Highway 104 pole on causeway excluded');
+assert.equal(synth.excludesPole(623100 + 14 * 0.707, 5055680 - 14 * 0.707), true, 'SE Railroad pole on causeway excluded');
+assert.equal(synth.excludesPole(623674, 5056083), true, 'Railroad pole on swing bridge excluded');
+assert.equal(synth.excludesPole(622568, 5055399), false, 'Aulds Cove shore pole kept');
+assert.equal(synth.excludesPole(623721, 5056118), false, 'Port Hastings shore pole kept');
+assert.equal(synth.excludesPole(622657, 5055360), false, 'Lower Quarry Road E pole (23 m off highway) kept');
+
+// CPU surface() returns null; GPU repairRoadBytes leaves RGB untouched and writes signed Highway 104 distance into alpha.
+const inLaneSE = toW(623100 + 3.2 * 0.707, 5055680 - 3.2 * 0.707);
+const offLaneSE = toW(623100 + 4.2 * 0.707, 5055680 - 4.2 * 0.707);
+assert.equal(synth.surface(inLaneSE[0], inLaneSE[1]), null, 'CPU surface() leaves in-lane road bytes untouched');
+assert.equal(synth.surface(offLaneSE[0], offLaneSE[1]), null, 'CPU surface() leaves off-highway Railroad contact untouched');
+{
+  const [wx, wz] = inLaneSE;
+  const src = new Uint8Array(257 * 257 * 4);
+  for (let i = 0; i < 257 * 257; i++) { src[i * 4] = 138; src[i * 4 + 1] = 52; src[i * 4 + 2] = 3; src[i * 4 + 3] = 255; }
+  const snap = src.slice();
+  const out = synth.repairRoadBytes(src, wx, wz, 1, 257);
+  assert.notEqual(out, src, 'repairRoadBytes returns a copy');
+  assert.deepEqual(src, snap, 'repairRoadBytes never mutates CPU road bytes');
+  assert.deepEqual([out[0], out[1], out[2]], [138, 52, 3], 'RGB road bytes (Railroad distance, width, kind) stay untouched');
+  assert.ok(out[3] > 128 + 16 && out[3] < 128 + 26, 'alpha encodes positive signed Highway 104 distance at 0.15 m/step');
+  assert.equal(out[(256 * 257 + 256) * 4 + 3], 0, 'alpha cleared to 0 outside Highway 104 repair span');
+  // Reversed Highway 104 vertex order flips signed alpha distance.
+  const revSite = CausewaySite.forArea('cansocauseway', [{ ...synthHw, pts: [...synthHw.pts].reverse() }, synthBridge], synthVillage);
+  assert.ok(revSite);
+  const outRev = revSite.repairRoadBytes(src, wx, wz, 1, 257);
+  assert.ok(Math.abs((out[3] - 128) + (outRev[3] - 128)) <= 1, 'reversed Highway 104 pts flip signed alpha distance');
+}
+
+// Standalone causeway transmission lines (phone LOW Off & Coarse, zero network fetches — runs even without data/).
+{
+  const synthManifest = {
+    origin: [591000, 5089000], size: 65536,
+    mid: [618000, 5050000, 630000, 5062000],
+    village: synthVillage,
+  };
+  const cwLines = causewayTransmissionLines(synthManifest.mid);
+  const dbl = cwLines.find(l => l.ref === 'L7004;L7003');
+  const sgl = cwLines.find(l => l.ref === 'L6515');
+  assert.ok(dbl && dbl.circuits === 2, 'causewayTransmissionLines includes double-circuit L7004;L7003');
+  assert.ok(sgl && sgl.circuits === 1, 'causewayTransmissionLines includes single-circuit L6515');
+  const dblCauseway = dbl.towers.filter(t => t.e >= 622900 && t.e <= 623600);
+  const sglCauseway = sgl.towers.filter(t => t.e >= 622900 && t.e <= 623600);
+  assert.ok(dblCauseway.length >= 3 && dblCauseway.every(t => t.height === 48 && t.kind === 'double'), 'L7004;L7003 causeway towers configured at 48 m double-circuit');
+  assert.ok(sglCauseway.length >= 3 && sglCauseway.every(t => t.height === 40), 'L6515 causeway towers configured at 40 m');
+
+  const fakeTerrain = { manifest: synthManifest, seaLevel: 0, exag: 1.5, heightAt: () => null };
+  const file = causewayTransmissionFile(synthManifest);
+  const phoneOffTall = new TallLandmarks(file, fakeTerrain, true, {}, false, false, false, true);
+  assert.equal(phoneOffTall.turbineCount, 0, 'phone Off causeway lines add zero turbines');
+  assert.ok(phoneOffTall.group.children.some(c => c.isInstancedMesh) && phoneOffTall.group.children.some(c => c.isLineSegments), 'phone Off draws both causeway tower and wire meshes');
+  assert.ok(phoneOffTall.solids.length >= 10, 'phone Off keeps causeway tower solids');
+  assert.ok(triangleCount(phoneOffTall.group) < 1000, 'phone Off LOW causeway towers stay under 1000 triangles');
+
+  const withTurbine = { ...file, turbines: [{ e: 625000, n: 5055000, ground: 50, hub: 100, diameter: 120 }] };
+  const phoneCoarseCauseway = new TallLandmarks(withTurbine, fakeTerrain, true, {}, false, false, true, true);
+  assert.equal(phoneCoarseCauseway.turbineCount, 1, 'phone Coarse keeps turbineCount');
+  assert.ok(phoneCoarseCauseway.group.children.some(c => c.isInstancedMesh) && phoneCoarseCauseway.group.children.some(c => c.isLineSegments), 'phone Coarse with causewayLinesOnly draws towers and wires');
+  assert.ok(phoneCoarseCauseway.solids.length > 1, 'phone Coarse keeps both turbine and causeway tower solids');
+
+  const phoneCoarseDefault = new TallLandmarks(withTurbine, fakeTerrain, true, {}, false, false, true, false);
+  assert.equal(phoneCoarseDefault.group.children.length, 0, 'phone Coarse outside causeway draws nothing');
+  mustFail('phone Coarse drops causeway transmission meshes when causewayLinesOnly=false', () => {
+    assert.ok(phoneCoarseDefault.group.children.some(c => c.isInstancedMesh) && phoneCoarseDefault.group.children.some(c => c.isLineSegments));
+  });
+  for (const t of [phoneOffTall, phoneCoarseCauseway, phoneCoarseDefault]) {
+    for (const m of t.group.children) { m.geometry?.dispose(); m.material?.dispose(); }
+  }
+}
+
+// 2. Real main.ts loader contract: manifest with farLand but no tall pack must attach fallback towers ONCE (never twice).
+const mainText = readText('web/src/main.ts');
+async function checkNoDuplicateFallback(sourceText) {
+  const ast = ts.createSourceFile('main.ts', sourceText, ts.ScriptTarget.Latest, true);
+  const fnNode = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'loadFarViews');
+  assert.ok(fnNode, 'loadFarViews found in main.ts');
+  const code = transformSync(fnNode.getText(ast), { loader: 'ts', define: { 'import.meta.env.DEV': 'false' } }).code;
+  for (const plan of [{ level: 'desktop', coarse: false }, { level: 'coarse', coarse: true }, { level: 'low', coarse: false }]) {
+    const scene = new THREE.Scene();
+    class FakeTall {
+      constructor() { this.group = new THREE.Group(); this.group.name = 'causeway-tall-group'; this.solids = []; this.turbineCount = 0; }
+    }
+    const bootTall = new FakeTall();
+    scene.add(bootTall.group);
+    const rootBox = [591000, 5023464, 656536, 5089000];
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.ShaderMaterial({ vertexShader: 'v', fragmentShader: 'f' }));
+    const state = {
+      scene, sea, seaColour: sea.material, shared: { farCurveOn: { value: 0 } }, farUse: plan,
+      coarseTurbines: () => [], terrain: { seaLevel: 0, exag: 1.5, heightAt: () => null },
+      farKey: { file: 'far-land.json' }, tallKey: undefined, ERA: { modern: true },
+      manifest: { origin: [591000, 5089000], size: 65536, mid: [618000, 5050000, 630000, 5062000], village: synthVillage },
+      sameRoot: () => true, base: 'fixture', LOW: plan.level !== 'desktop', sun: { el: 1 }, history: null,
+      causewaySite: synth, AREA: { id: 'cansocauseway' }, placesUI: { addPlaces() {} }, tallPlaces: () => [],
+      renderer: {}, farLand: null, tall: bootTall, farTurbines: null, farVisibility: null, console: { warn() {} },
+      SEA_VERT: 'v', SEA_FRAG: 'f', farSeaVertex: s => s, farSeaFragment: s => s,
+      getJson: async () => ({ root: rootBox, origin: synthVillage }),
+      FarLand: { load: async () => ({ land: new THREE.Mesh(), group: new THREE.Group(), seaGeometry: new THREE.BufferGeometry() }) },
+      TallLandmarks: FakeTall, FarTurbines: class {}, FarVisibility: class {},
+      causewayTransmissionFile, waterReflections: null,
+    };
+    const loadFarViews = new Function('state', `with(state){${code};return loadFarViews;}`)(state);
+    await loadFarViews();
+    const attached = scene.children.filter(c => c.name === 'causeway-tall-group');
+    assert.equal(attached.length, 1, `plan ${plan.level}: fallback towers attach exactly once when farLand exists without tall pack`);
+    assert.equal(state.tall, bootTall, `plan ${plan.level}: boot tall reference preserved`);
+  }
+}
+await checkNoDuplicateFallback(mainText);
+await mustFailAsync('removing !tall guard duplicates fallback towers when farLand exists without tall pack', async () => {
+  const mutant = mainText.replace('if(!near && !tall && ERA.modern && causewaySite)', 'if(!near && ERA.modern && causewaySite)');
+  assert.notEqual(mutant, mainText, 'guard string present in main.ts');
+  await checkNoDuplicateFallback(mutant);
+});
+
+// 3. Shader & wiring contracts (verified via coast-programs AST/preprocessor).
+const { preprocess, program } = await import(pathToFileURL(root + 'tools/coast-programs.mjs').href);
+const desktopRip = preprocess(program(rawShaders, 'COAST_SURFACE'), ['COAST_SHORE', 'CAUSEWAY_RIPRAP']);
+const lowRip = preprocess(program(rawShaders, 'COAST_SURFACE'), ['COAST_SHORE', 'CAUSEWAY_RIPRAP', 'LOW']);
+const fragRip = preprocess(program(rawShaders, 'TERRAIN_FRAG'), ['COAST_SHORE', 'CAUSEWAY_RIPRAP']);
+assert.ok(desktopRip.includes('bigGap') && desktopRip.includes('wetBand'), 'desktop CAUSEWAY_RIPRAP draws angular stone armour with wet tide band');
+assert.ok(!/for\s*\(|sampler|texture|vnoise|fwidth|dFdx|dFdy/.test(lowRip), 'LOW CAUSEWAY_RIPRAP uses no loops, samplers, extra noise or derivatives');
+assert.ok(fragRip.includes('hwDist <= 3.70') && fragRip.includes('qa.a > 0.0'), 'TERRAIN_FRAG repairs Highway 104 edge from tRoad.a without modifying Railroad RGB');
+assert.ok(readText('web/src/terrain.ts').includes('CAUSEWAY_RIPRAP: 1'), 'terrain.ts enables CAUSEWAY_RIPRAP on causeway tiles');
+assert.ok(mainText.includes('CausewaySite.forArea') && mainText.includes('causewaySite?.excludesPole'), 'main.ts wires CausewaySite and pole exclusion');
+assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wires standalone causeway transmission lines on phone LOW');
+
+// 4. Real production Terrain, Props, and TallLandmarks audit on cansocauseway and pointtupper (when data/baked exists).
+function assertPoleAudit(area, site, propsJson, hw, bridge, village) {
+  const dummyTerrain = { heightAt: () => 5, surfaceAt: () => ({ level: 8, kind: 1, roadDist: 0, halfWidth: 3.6 }) };
+  const rawProps = new Props(propsJson, village, dummyTerrain);
+  const filteredProps = new Props(propsJson, village, dummyTerrain, undefined, [], new Map(), site.excludesPole);
+
+  const hwPts = hw.pts.filter(([e]) => e >= CAUSEWAY_SPAN.poleMinE - 30 && e <= CAUSEWAY_SPAN.poleMaxE + 30);
+  const orderedHw = hwPts[0][0] > hwPts[hwPts.length - 1][0] ? [...hwPts].reverse() : hwPts;
+  const brPts = bridge ? (bridge.pts[0][0] <= bridge.pts[bridge.pts.length - 1][0] ? bridge.pts : [...bridge.pts].reverse()) : [];
+  const corridor = [...orderedHw, ...brPts];
+  const onCausewayCorridor = (wx, wz) => {
+    const e = wx + village[0], n = village[1] - wz;
+    const hit = pointPolylineDist(corridor, e, n);
+    return hit.eAt >= CAUSEWAY_SPAN.poleMinE && hit.eAt <= CAUSEWAY_SPAN.poleMaxE
+      && hit.signed >= -CAUSEWAY_SPAN.poleNwMax && hit.signed <= CAUSEWAY_SPAN.poleSeMax;
+  };
+
+  const rawCausewayPoles = rawProps.poleSites.filter(p => onCausewayCorridor(p.x, p.z));
+  assert.ok(rawCausewayPoles.length >= 40, `${area}: production Props without exclusion has ${rawCausewayPoles.length} causeway poles`);
+  const filteredCausewayPoles = filteredProps.poleSites.filter(p => onCausewayCorridor(p.x, p.z));
+  assert.equal(filteredCausewayPoles.length, 0, `${area}: production Props removes all causeway poles from poleSites`);
+  const filteredRailCauseway = filteredProps.railObstacles.filter(p => onCausewayCorridor(p.x, p.z));
+  assert.equal(filteredRailCauseway.length, 0, `${area}: production Props removes all causeway poles from railObstacles`);
+  assert.equal(filteredProps.mail.length, rawProps.mail.length, `${area}: all mailboxes preserved`);
+  assert.equal(filteredProps.sites.length, rawProps.sites.length, `${area}: all community boxes preserved`);
+  assert.ok(filteredProps.poleSites.some(p => { const e = p.x + village[0], n = village[1] - p.z; return e < CAUSEWAY_SPAN.poleMinE && e > 622500 && n > 5055350 && n < 5055450; }), `${area}: Aulds Cove shore poles kept`);
+  assert.ok(filteredProps.poleSites.some(p => { const e = p.x + village[0], n = village[1] - p.z; return e > CAUSEWAY_SPAN.poleMaxE && e < 623800 && n > 5056050 && n < 5056160; }), `${area}: Port Hastings shore poles kept`);
+  const keptPoleKeys = new Set(propsJson.poles.filter(p => !site.excludesPole(p.x, p.y)).map(p => `${p.road}:${p.n}`));
+  assert.equal(propsJson.serviceDrops.filter(d => !keptPoleKeys.has(`${d.road}:${d.n}`) && propsJson.poles.some(p => p.road === d.road && p.n === d.n)).length, 0, `${area}: zero service drops orphaned`);
+  return { rawCount: rawCausewayPoles.length, rawProps, onCausewayCorridor };
+}
+
+async function loadAreaTiles(dir, manifest, site, levels, withCanopyClears = true, withRoadRepair = true) {
+  const terrain = new Terrain(manifest, dir, {}, 1.5, 0);
+  if (site) {
+    const activeSite = withRoadRepair ? site : Object.assign(Object.create(Object.getPrototypeOf(site)), site, {
+      prepareMesh: () => {},
+    });
+    const finalSite = withCanopyClears ? activeSite : Object.assign(Object.create(Object.getPrototypeOf(activeSite)), activeSite, {
+      clearCanopy: () => false,
+      treeAllowed: () => true,
+      excludesCanopy: () => false,
+    });
+    terrain.sites.push(finalSite);
+    terrain.coast = finalSite;
+    if (withCanopyClears) terrain.canopyExcludes = finalSite.excludesCanopy;
+  }
+  const [vx, vy] = manifest.village;
+  const loaded = new Map();
+  for (const level of levels) {
+    const tileSize = manifest.size / (1 << level);
+    const list = manifest.levels?.[String(level)] ?? [];
+    const keys = [];
+    for (const k of list) {
+      const [i, j] = k.split('_').map(Number);
+      const x0 = manifest.origin[0] + i * tileSize - vx;
+      const z0 = vy - (manifest.origin[1] - j * tileSize);
+      if (x0 + tileSize < 622250 - vx || x0 > 623660 - vx || z0 + tileSize < vy - 5056150 || z0 > vy - 5055320) continue;
+      await terrain.loadNow(level, i, j);
+      keys.push([level, i, j]);
+    }
+    loaded.set(level, keys);
+  }
+  return { terrain, loaded };
+}
+
+function stripeCheck(terrain, manifest, hw, level, causewayRiprap, alphaScale = SHADER_ALPHA_SCALE) {
+  const [vx, vy] = manifest.village;
+  const tileSize = manifest.size / (1 << level);
+  const mpp = tileSize / 256;
+  const zero = manifest.roads?.encoding?.zero ?? 128;
+  const ordered = hw.pts[0][0] > hw.pts[hw.pts.length - 1][0] ? [...hw.pts].reverse() : hw.pts;
+  let checked = 0, misses = 0, ghostStripes = 0;
+  for (let i = 1; i + 1 < ordered.length; i++) {
+    const [e, n] = ordered[i];
+    if (e < CAUSEWAY_SPAN.roadRepairMinE || e > CAUSEWAY_SPAN.roadRepairMaxE) continue;
+    const de = ordered[i + 1][0] - ordered[i - 1][0], dn = ordered[i + 1][1] - ordered[i - 1][1];
+    const len = Math.hypot(de, dn);
+    const rx = dn / len, ry = -de / len;
+    for (const side of [-1, 1]) {
+      const target = 3.33;
+      const se = e + side * target * rx, sn = n + side * target * ry;
+      const wx = se - vx, wz = vy - sn;
+      const ti = Math.floor((se - manifest.origin[0]) / tileSize);
+      const tj = Math.floor((manifest.origin[1] - sn) / tileSize);
+      const tile = terrain.tiles.get(`${level}/${ti}_${tj}`);
+      if (!tile?.mesh || tile.mesh.material.uniforms.tRoad.value.image.width !== 257) continue;
+      const bytes = tile.mesh.material.uniforms.tRoad.value.image.data;
+      const sample = sampleShaderRoad(bytes, tile.x0, tile.z0, tile.size, wx, wz, mpp, zero, causewayRiprap, alphaScale);
+      checked++;
+      if (sample.rkind !== 1 || Math.abs(sample.rhalf - hw.halfWidth) > 0.1 || Math.abs(sample.rdist - target) > 0.2) misses++;
+    }
+    for (const off of [4.4, 5.1, 5.8, 6.5, 7.5, 8.5, 9.5, 10.5]) {
+      const se = e + off * rx, sn = n + off * ry;
+      const wx = se - vx, wz = vy - sn;
+      const ti = Math.floor((se - manifest.origin[0]) / tileSize);
+      const tj = Math.floor((manifest.origin[1] - sn) / tileSize);
+      const tile = terrain.tiles.get(`${level}/${ti}_${tj}`);
+      if (!tile?.mesh || tile.mesh.material.uniforms.tRoad.value.image.width !== 257) continue;
+      const bytes = tile.mesh.material.uniforms.tRoad.value.image.data;
+      const sample = sampleShaderRoad(bytes, tile.x0, tile.z0, tile.size, wx, wz, mpp, zero, causewayRiprap, alphaScale);
+      if (sample.rkind === 1 && sample.rdist >= 3.22 && sample.rdist <= 3.44) ghostStripes++;
+    }
+  }
+  return { checked, misses, ghostStripes };
+}
+
+function canopyAudit(terrain, manifest, hw) {
+  const [vx, vy] = manifest.village;
+  const tileSize = manifest.size / 256;
+  const ordered = hw.pts[0][0] > hw.pts[hw.pts.length - 1][0] ? [...hw.pts].reverse() : hw.pts;
+  let maxCanopy = 0, maxMeshHull = 0, spikesOver5m = 0;
+  for (let i = 1; i + 1 < ordered.length; i += 2) {
+    const [e, n] = ordered[i];
+    if (e < 622800 || e > 623530 || n < 5055410 || n > 5056040) continue;
+    const de = ordered[i + 1][0] - ordered[i - 1][0], dn = ordered[i + 1][1] - ordered[i - 1][1];
+    const len = Math.hypot(de, dn);
+    const rx = dn / len, ry = -de / len;
+    for (const off of [-14, -10, 14, 18]) {
+      const se = e + off * rx, sn = n + off * ry;
+      const ti = Math.floor((se - manifest.origin[0]) / tileSize);
+      const tj = Math.floor((manifest.origin[1] - sn) / tileSize);
+      const tile = terrain.tiles.get(`8/${ti}_${tj}`);
+      if (!tile?.canopy || !tile.mesh) continue;
+      const a = Math.max(0, Math.min(256, Math.round(se - vx - tile.x0)));
+      const b = Math.max(0, Math.min(256, Math.round(vy - sn - tile.z0)));
+      const c = tile.canopy[b * 257 + a];
+      if (c > maxCanopy) maxCanopy = c;
+      if (c > 5) spikesOver5m++;
+      const posAttr = tile.mesh.geometry.getAttribute('position');
+      const gndAttr = tile.mesh.geometry.getAttribute('ground');
+      const nGrid = Math.round(Math.sqrt(posAttr.count));
+      const seg = nGrid - 3;
+      const step = 256 / seg;
+      const ga = Math.min(seg, Math.round(a / step)) + 1;
+      const gb = Math.min(seg, Math.round(b / step)) + 1;
+      const vIdx = gb * nGrid + ga;
+      const hull = posAttr.getY(vIdx) - gndAttr.getX(vIdx);
+      if (hull > maxMeshHull) maxMeshHull = hull;
+    }
+  }
+  return { maxCanopy, maxMeshHull, spikesOver5m };
+}
+
+let bakedChecked = 0;
+for (const area of ['cansocauseway', 'pointtupper']) {
+  const dir = `${root}data/baked/areas/${area}`;
+  if (!existsSync(`${dir}/manifest.json`)) continue;
+  bakedChecked++;
+  const manifest = read(`${dir}/manifest.json`);
+  const roads = read(`${dir}/roads.json`).roads;
+  const propsJson = read(`${dir}/props.json`);
+  const tallJson = read(`${dir}/tall.json`);
+  const site = CausewaySite.forArea(area, roads, manifest.village, manifest.roads?.encoding);
+  assert.ok(site, `${area}: CausewaySite constructed from real baked roads`);
+
+  const hw = roads.find(r => r.name === 'Highway 104' && !r.bridge && r.pts.some(([e, n]) => e >= 622800 && e <= 623500 && n >= 5055400 && n <= 5056050));
+  const rr = roads.find(r => r.name === 'Railroad' && r.pts.some(([e, n]) => e >= 622800 && e <= 623500 && n >= 5055400 && n <= 5056050));
+  const bridge = roads.find(r => r.name === 'Highway 104' && r.bridge && r.pts.some(([e, n]) => e >= 623620 && e <= 623720 && n >= 5056070 && n <= 5056120));
+  assert.ok(hw && rr, `${area}: Highway 104 and Railroad present`);
+
+  // A. Real Props audit + real mutant (unfiltered Props fails).
+  const { rawCount, rawProps, onCausewayCorridor } = assertPoleAudit(area, site, propsJson, hw, bridge, manifest.village);
+  mustFail(`${area}: unfiltered Props leaves causeway poles`, () => {
+    assert.equal(rawProps.poleSites.filter(p => onCausewayCorridor(p.x, p.z)).length, 0);
+  });
+
+  // B. Real TallLandmarks audit: desktop merged + phone LOW Off + phone LOW Coarse + exact configured heights (48 m / 40 m).
+  const merged = mergeStraitTall(tallJson);
+  const dbl = merged.lines.find(l => l.ref === 'L7004;L7003');
+  const sgl = merged.lines.find(l => l.ref === 'L6515');
+  assert.ok(dbl && dbl.circuits === 2, `${area}: L7004;L7003 double-circuit present`);
+  assert.ok(sgl && sgl.circuits === 1, `${area}: L6515 single-circuit present`);
+  const dblCauseway = dbl.towers.filter(t => t.e >= 622900 && t.e <= 623600);
+  const sglCauseway = sgl.towers.filter(t => t.e >= 622900 && t.e <= 623600);
+  assert.ok(dblCauseway.length >= 3 && dblCauseway.every(t => t.height === 48 && t.kind === 'double'), `${area}: L7004;L7003 causeway towers are 48 m double-circuit`);
+  assert.ok(sglCauseway.length >= 3 && sglCauseway.every(t => t.height === 40), `${area}: L6515 causeway towers are 40 m`);
+
+  const tallStubTerrain = { manifest, seaLevel: 0, exag: 1.5, heightAt: () => null };
+  const lowOffTall = new TallLandmarks(causewayTransmissionFile(manifest), tallStubTerrain, true, {}, false, false, false, true);
+  assert.ok(lowOffTall.group.children.some(c => c.isInstancedMesh) && lowOffTall.group.children.some(c => c.isLineSegments), `${area}: phone LOW Off renders causeway towers and wires`);
+  assert.ok(triangleCount(lowOffTall.group) < 1000, `${area}: phone LOW Off causeway triangles < 1000`);
+  const lowCoarseTall = new TallLandmarks(tallJson, tallStubTerrain, true, {}, false, false, true, true);
+  assert.ok(lowCoarseTall.group.children.some(c => c.isInstancedMesh) && lowCoarseTall.group.children.some(c => c.isLineSegments), `${area}: phone LOW Coarse renders causeway towers and wires`);
+  assert.equal(lowCoarseTall.turbineCount, tallJson.turbines.filter(p => p.ground !== null).length, `${area}: phone LOW Coarse keeps turbineCount`);
+  for (const t of [lowOffTall, lowCoarseTall]) for (const m of t.group.children) { m.geometry?.dispose(); m.material?.dispose(); }
+
+  // C. Real production Terrain audit across L8, L7, L6, L5, AND L4 (tile without baked road data!).
+  const { terrain: baseT } = await loadAreaTiles(dir, manifest, null, [8, 7, 6, 5, 4]);
+  const { terrain: fixedT, loaded: fixedLoaded } = await loadAreaTiles(dir, manifest, site, [8, 7, 6, 5, 4]);
+  const [vx, vy] = manifest.village;
+
+  // C0. Road-free L4 tile keeps t.road === null and untouched shared empty noRoad texture (no 264 KB allocation or synthetic texels).
+  const l4Keys = fixedLoaded.get(4) ?? [];
+  assert.ok(l4Keys.length >= 1, `${area}: loaded L4 tile overlapping causeway without baked road data`);
+  for (const [lvl, ti, tj] of l4Keys) {
+    const k = `${lvl}/${ti}_${tj}`;
+    const bTile = baseT.tiles.get(k), fTile = fixedT.tiles.get(k);
+    assert.equal(bTile.road, null, `${area} ${k}: baseline L4 tile has no road field`);
+    assert.equal(fTile.road, null, `${area} ${k}: CausewaySite keeps road-free L4 tile t.road === null`);
+    const texData = fTile.mesh.material.uniforms.tRoad.value.image.data;
+    assert.ok(texData.every(v => v === 0), `${area} ${k}: road-free L4 tile keeps shared empty road texture untouched`);
+  }
+
+  // C1. Exact surveyed ground heights preserved & riprap weights applied on slopes (flat on asphalt).
+  let slopeSamples = 0;
+  const orderedHw = hw.pts[0][0] > hw.pts[hw.pts.length - 1][0] ? [...hw.pts].reverse() : hw.pts;
+  for (let i = 1; i + 1 < orderedHw.length; i += 8) {
+    const [e, n] = orderedHw[i];
+    if (e < 622800 || e > 623520 || n < 5055400 || n > 5056050) continue;
+    const de = orderedHw[i + 1][0] - orderedHw[i - 1][0], dn = orderedHw[i + 1][1] - orderedHw[i - 1][1];
+    const len = Math.hypot(de, dn);
+    const rx = dn / len, ry = -de / len;
+    const hx = e - vx, hz = vy - n;
+    assert.equal(fixedT.heightAt(hx, hz), baseT.heightAt(hx, hz), `${area}: Highway 104 height preserved`);
+    assert.equal(site.weights(hx, hz, 4.5, 0.02)[3], 0, `${area}: Highway 104 asphalt stays flat (no riprap normal bleed)`);
+    for (const off of [-14, 18]) {
+      const pe = e + off * rx, pn = n + off * ry;
+      const wx = pe - vx, wz = vy - pn;
+      assert.equal(fixedT.heightAt(wx, wz), baseT.heightAt(wx, wz), `${area}: slope height preserved`);
+      const w = site.weights(wx, wz, 2.5, 0.3)[3];
+      assert.ok(w > 0.9, `${area}: causeway slope (${pe.toFixed(0)}, ${pn.toFixed(0)}) has riprap weight ${w.toFixed(2)}`);
+      slopeSamples++;
+    }
+  }
+  assert.ok(slopeSamples >= 40, `${area}: checked ${slopeSamples} causeway slope points`);
+
+  // C2. CPU t.road bytes AND GPU tRoad RGB channels AND surfaceAt are 100% preserved everywhere.
+  for (const level of [8, 7, 6, 5]) {
+    for (const [lvl, ti, tj] of fixedLoaded.get(level) ?? []) {
+      const k = `${lvl}/${ti}_${tj}`;
+      const bTile = baseT.tiles.get(k), fTile = fixedT.tiles.get(k);
+      if (!bTile?.road) { assert.equal(fTile?.road, null, `${area} ${k}: null road preserved`); continue; }
+      assert.equal(Buffer.compare(Buffer.from(bTile.road), Buffer.from(fTile.road)), 0, `${area} ${k}: CPU t.road bit-identical to baseline`);
+      const bGpu = bTile.mesh.material.uniforms.tRoad.value.image.data;
+      const fGpu = fTile.mesh.material.uniforms.tRoad.value.image.data;
+      for (let p = 0; p < bGpu.length; p += 4) {
+        assert.equal(fGpu[p], bGpu[p], `${area} ${k}: GPU tRoad.r preserved`);
+        assert.equal(fGpu[p + 1], bGpu[p + 1], `${area} ${k}: GPU tRoad.g preserved`);
+        assert.equal(fGpu[p + 2], bGpu[p + 2], `${area} ${k}: GPU tRoad.b preserved`);
+      }
+    }
+  }
+  for (const [label, pe, pn] of [
+    ['beside Railroad E623243 N5055812', 623243, 5055812],
+    ['outside Highway 104 lane E622316.891 N5055520.787', 622316.891, 5055520.787],
+  ]) {
+    const baseSurf = baseT.surfaceAt(pe - vx, vy - pn);
+    const fixedSurf = fixedT.surfaceAt(pe - vx, vy - pn);
+    assert.ok(baseSurf && fixedSurf, `${area}: surfaceAt available at ${label}`);
+    assert.equal(fixedSurf.kind, baseSurf.kind, `${area}: surfaceAt kind preserved at ${label}`);
+    assert.ok(Math.abs(fixedSurf.roadDist - baseSurf.roadDist) < 1e-6, `${area}: surfaceAt roadDist preserved at ${label}`);
+    assert.ok(Math.abs(fixedSurf.halfWidth - baseSurf.halfWidth) < 1e-6, `${area}: surfaceAt halfWidth preserved at ${label}`);
+  }
+
+  // C3. Rendered Railroad center & edge paint outside Highway 104 stays 100% unmodified at L8!
+  {
+    const tileSize = manifest.size / 256, zero = manifest.roads?.encoding?.zero ?? 128;
+    const probePoints = [
+      ['Railroad center E622307.45 N5055524.49', 622307.45, 5055524.49],
+      ['Railroad shoulder E622385.46 N5055462.48', 622385.46, 5055462.48],
+    ];
+    for (const [label, pe, pn] of probePoints) {
+      const ti = Math.floor((pe - manifest.origin[0]) / tileSize), tj = Math.floor((manifest.origin[1] - pn) / tileSize);
+      const bTile = baseT.tiles.get(`8/${ti}_${tj}`), fTile = fixedT.tiles.get(`8/${ti}_${tj}`);
+      const bs = sampleShaderRoad(bTile.mesh.material.uniforms.tRoad.value.image.data, bTile.x0, bTile.z0, bTile.size, pe - vx, vy - pn, 1, zero, false);
+      const fs = sampleShaderRoad(fTile.mesh.material.uniforms.tRoad.value.image.data, fTile.x0, fTile.z0, fTile.size, pe - vx, vy - pn, 1, zero, true);
+      assert.equal(fs.rkind, bs.rkind, `${area}: ${label} rkind preserved (${fs.rkind} vs ${bs.rkind})`);
+      assert.ok(Math.abs(fs.rdist - bs.rdist) < 1e-6, `${area}: ${label} rdist preserved (${fs.rdist} vs ${bs.rdist})`);
+      assert.ok(Math.abs(fs.rhalf - bs.rhalf) < 1e-6, `${area}: ${label} rhalf preserved (${fs.rhalf} vs ${bs.rhalf})`);
+    }
+    // Also verify sampled Railroad center and 2.2 m edge points along the entire causeway outside Highway 104 (> 4.0 m).
+    let railChecked = 0;
+    for (let i = 1; i + 1 < rr.pts.length; i += 3) {
+      const [e, n] = rr.pts[i];
+      if (e < CAUSEWAY_SPAN.roadRepairMinE || e > CAUSEWAY_SPAN.roadRepairMaxE) continue;
+      const de = rr.pts[i + 1][0] - rr.pts[i - 1][0], dn = rr.pts[i + 1][1] - rr.pts[i - 1][1], len = Math.hypot(de, dn);
+      const rx = dn / len, ry = -de / len;
+      for (const off of [0, 2.2]) {
+        const pe = e + off * rx, pn = n + off * ry;
+        if (pointPolylineDist(orderedHw, pe, pn).dist <= 4.0) continue;
+        const ti = Math.floor((pe - manifest.origin[0]) / tileSize), tj = Math.floor((manifest.origin[1] - pn) / tileSize);
+        const bTile = baseT.tiles.get(`8/${ti}_${tj}`), fTile = fixedT.tiles.get(`8/${ti}_${tj}`);
+        if (!bTile?.mesh || !fTile?.mesh) continue;
+        const bs = sampleShaderRoad(bTile.mesh.material.uniforms.tRoad.value.image.data, bTile.x0, bTile.z0, bTile.size, pe - vx, vy - pn, 1, zero, false);
+        const fs = sampleShaderRoad(fTile.mesh.material.uniforms.tRoad.value.image.data, fTile.x0, fTile.z0, fTile.size, pe - vx, vy - pn, 1, zero, true);
+        assert.equal(fs.rkind, bs.rkind, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rkind preserved`);
+        assert.ok(Math.abs(fs.rdist - bs.rdist) < 1e-6, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rdist preserved`);
+        assert.ok(Math.abs(fs.rhalf - bs.rhalf) < 1e-6, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rhalf preserved`);
+        railChecked++;
+      }
+    }
+    assert.ok(railChecked >= 40, `${area}: verified ${railChecked} Railroad center and edge shader samples preserved`);
+  }
+
+  // C4. Real baked 8/*.png canopy clearing (with exact 128-segment L8 mesh stride) + real in-memory mutant.
+  const baseCanopy = canopyAudit(baseT, manifest, hw);
+  assert.ok(baseCanopy.spikesOver5m >= 5 && baseCanopy.maxMeshHull > 4, `${area}: baked 8/*.png has overhead-wire DSM canopy spikes before fix (max ${baseCanopy.maxCanopy.toFixed(1)} m, hull ${baseCanopy.maxMeshHull.toFixed(1)} m)`);
+  const fixedCanopy = canopyAudit(fixedT, manifest, hw);
+  assert.equal(fixedCanopy.maxCanopy, 0, `${area}: production Terrain clears all causeway slope canopy`);
+  assert.equal(fixedCanopy.maxMeshHull, 0, `${area}: production Terrain flattens all causeway wire-hull mounds`);
+  const { terrain: noCanopyClearT } = await loadAreaTiles(dir, manifest, site, [8], false, true);
+  mustFail(`${area}: disabling clearCanopy/treeAllowed/excludesCanopy lets DSM canopy mounds return`, () => {
+    const res = canopyAudit(noCanopyClearT, manifest, hw);
+    assert.equal(res.maxCanopy, 0);
+    assert.equal(res.maxMeshHull, 0);
+  });
+
+  // C5. Exact shader bilinear white-edge stripe interpolation across the FULL repair span and gravel seam at L8, L7, L6, AND L5.
+  for (const level of [8, 7, 6, 5]) {
+    const before = stripeCheck(baseT, manifest, hw, level, false);
+    const after = stripeCheck(fixedT, manifest, hw, level, true);
+    assert.ok(before.checked >= 200, `${area} L${level}: sampled ${before.checked} full-span stripe positions`);
+    assert.ok(before.misses >= 20, `${area} L${level}: pre-fix baked road field has ${before.misses} stripe misses (proves regression)`);
+    assert.equal(after.misses, 0, `${area} L${level}: post-fix full-span interpolated white stripe matches within 0.2 m (${after.misses}/${after.checked} misses)`);
+    assert.equal(after.ghostStripes, 0, `${area} L${level}: zero ghost white stripes on gravel/track seam`);
+  }
+  const { terrain: noRoadRepairT } = await loadAreaTiles(dir, manifest, site, [8, 5], true, false);
+  mustFail(`${area}: disabling road repair fails L5/L8 interpolated stripe check`, () => {
+    assert.equal(stripeCheck(noRoadRepairT, manifest, hw, 5, true).misses, 0);
+  });
+  mustFail(`${area}: mismatched shader alpha decoder scale (25.5 vs ${SHADER_ALPHA_SCALE}) fails stripe check`, () => {
+    assert.equal(stripeCheck(fixedT, manifest, hw, 5, true, 25.5).misses, 0);
+  });
+
+  // Height-regression mutant: raising ground by 0.5 m with real exag = 1.5 must fail the height-preservation assertion.
+  {
+    const raisedSite = Object.assign(Object.create(Object.getPrototypeOf(site)), site, {
+      samplesTerrain: undefined,
+      height: (_x, _z, surveyed) => surveyed + 0.5,
+    });
+    const { terrain: raisedT } = await loadAreaTiles(dir, manifest, raisedSite, [8], true, true);
+    const [sampleE, sampleN] = orderedHw.find(([e]) => e >= 623000 && e <= 623200);
+    mustFail(`${area}: 0.5 m ground shift fails height-preservation check at exag=1.5`, () => {
+      assert.equal(raisedT.heightAt(sampleE - vx, vy - sampleN), baseT.heightAt(sampleE - vx, vy - sampleN));
+    });
+  }
+
+  mustFail(`${area}: disabling riprapWeight fails slope armour check`, () => {
+    const muted = Object.assign(Object.create(Object.getPrototypeOf(site)), site, { riprapWeight: () => 0 });
+    assert.ok(muted.weights(623100 - 12 * 0.707 - vx, vy - (5055680 + 12 * 0.707), 2.5, 0.3)[3] > 0.9);
+  });
+
+  console.log(`PASS ${area}: ${rawCount} causeway poles removed, ${slopeSamples} riprap slopes, DSM canopy cleared (${baseCanopy.maxCanopy.toFixed(1)}m->0m), full-span L8/L7/L6/L5 stripes 0 misses/0 ghosts, Railroad center/edge & CPU t.road & road-free L4 preserved, L7004;L7003 (48m) + L6515 (40m) verified`);
+}
+
+console.log(`PASS causeway-site-check (unit, shader, no-duplicate fallback, TallLandmarks LOW/Coarse, ${bakedChecked} baked areas with real Terrain/Props/mutants)`);

@@ -8,7 +8,7 @@ import {
   FAR_TURBINES, TURBINE_FLASH_DUTY, TURBINE_FLASH_RATE, WIND_HEADING, mastLightClass, obstructionLights, rotorPhase, rotorRate,
   towerWidthScale, turbineOperating, wireWorldHeight, type Mast, type TallFile, type TallPoint,
 } from './tall-rules';
-import { mergeStraitTall } from './tall-strait';
+import { causewayTransmissionLines, mergeStraitTall } from './tall-strait';
 
 const VERT = /* glsl */ `
 #include <common>
@@ -139,18 +139,24 @@ export class TallLandmarks {
   private nextSeat = 0;
   readonly turbineCount: number;
 
-  /** `coarse` (the phone's Coarse far views): no draws at all. The turbines' solids stay; FarTurbines draws them. */
-  constructor(rawData: TallFile, private terrain: Terrain, low: boolean, shared: Record<string, THREE.IUniform>, dark: boolean, showFar = FAR_TURBINES, coarse = false) {
-    const data = coarse ? rawData : mergeStraitTall(rawData);
+  /** `coarse` (the phone's Coarse far views): no draws unless `causewayLinesOnly` keeps the two causeway circuits.
+   *  The turbines' solids stay; FarTurbines draws them. */
+  constructor(rawData: TallFile, private terrain: Terrain, low: boolean, shared: Record<string, THREE.IUniform>, dark: boolean, showFar = FAR_TURBINES, coarse = false, causewayLinesOnly = false) {
+    const data = coarse
+      ? (causewayLinesOnly ? { ...rawData, turbines: [], far: [], towers: [], lines: causewayTransmissionLines(rawData.mid) } : rawData)
+      : (causewayLinesOnly ? rawData : mergeStraitTall(rawData));
     const village = terrain.manifest.village;
     // Unknown far ground is retained as null in data; do not float a turbine on a guessed sea-level base.
-    const turbines = [...data.turbines, ...(showFar ? data.far : [])].filter(p => p.ground !== null);
-    this.turbineCount = turbines.length;
+    const rawTurbines = [...rawData.turbines, ...(showFar ? rawData.far : [])].filter(p => p.ground !== null);
+    const turbines = coarse ? [] : rawTurbines;
+    this.turbineCount = rawTurbines.length;
     if (coarse) {
       // FarTurbines' shaft scales with the rotor diameter: the solid is as wide as the drawn base.
-      for (const p of turbines) { const radius = Math.max(p.hub, p.diameter) * .023; this.solids.push({ x: p.e - village[0], z: village[1] - p.n, half: radius, halfWidth: radius, heading: 0 }); }
-      this.low = low;
-      return;
+      for (const p of rawTurbines) { const radius = Math.max(p.hub, p.diameter) * .023; this.solids.push({ x: p.e - village[0], z: village[1] - p.n, half: radius, halfWidth: radius, heading: 0 }); }
+      if (!causewayLinesOnly) {
+        this.low = low;
+        return;
+      }
     }
     const material = (colour: number | THREE.Color, defines: Record<string, number> = {}, light: readonly [number, number] = [0.65, 0.24], fog = 1) => new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, defines,

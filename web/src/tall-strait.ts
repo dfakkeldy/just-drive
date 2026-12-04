@@ -112,3 +112,75 @@ export function mergeStraitTall(data: TallFile): TallFile {
     lines: [...keptLines, ...extraLines],
   };
 }
+
+/** OSM sources for the two transmission corridors that cross the Canso Causeway (L7004;L7003 and L6515). */
+export const CAUSEWAY_TRANSMISSION_SOURCES = new Set(['osm:w185892766', 'osm:w271063033']);
+
+/** Build only the two verified Canso Causeway transmission corridors clipped to an area's mid box. */
+export function causewayTransmissionLines(mid: readonly [number, number, number, number]): PowerLine[] {
+  const lines: PowerLine[] = [];
+  for (const raw of STRAIT_LINES) {
+    if (!CAUSEWAY_TRANSMISSION_SOURCES.has(raw.src)) continue;
+    let runStart = -1;
+    const flush = (end: number) => {
+      if (runStart < 0 || end - runStart < 2) { runStart = -1; return; }
+      const towers: Mast[] = [];
+      const pts: [number, number][] = [];
+      const spans: PowerLine['spans'] = [];
+      let station = 0;
+      for (let i = runStart; i < end; i++) {
+        const [e, n, ground, height, kindCode, lightCode, osmId] = raw.t[i];
+        if (i > runStart) {
+          const prev = raw.t[i - 1];
+          station += Math.hypot(e - prev[0], n - prev[1]);
+          const sp = raw.s[i - 1];
+          const g = sp.slice(1);
+          spans.push({ sag: sp[0], ground: g, clearance: g });
+        }
+        towers.push({
+          e, n, ground, height, station: Math.round(station * 100) / 100,
+          kind: KINDS[kindCode],
+          ...(lightCode ? { light: LIGHTS[lightCode] } : {}),
+          ...(osmId ? { source: `osm:n${osmId}` } : { source: raw.src }),
+        });
+        pts.push([e, n]);
+      }
+      lines.push({ pts, towers, spans, circuits: raw.c, ref: raw.ref, source: raw.src });
+      runStart = -1;
+    };
+    for (let i = 0; i < raw.t.length; i++) {
+      const inside = inBox({ e: raw.t[i][0], n: raw.t[i][1], ground: raw.t[i][2] }, mid);
+      if (inside) { if (runStart < 0) runStart = i; }
+      else flush(i);
+    }
+    flush(raw.t.length);
+  }
+  return lines;
+}
+
+/** Minimal TallFile holding only the two Canso Causeway transmission circuits, for phone LOW without far views. */
+export function causewayTransmissionFile(manifest: {
+  readonly origin: readonly [number, number];
+  readonly size: number;
+  readonly mid?: readonly [number, number, number, number];
+  readonly village: readonly [number, number];
+}): TallFile {
+  const root: [number, number, number, number] = [
+    manifest.origin[0], manifest.origin[1] - manifest.size,
+    manifest.origin[0] + manifest.size, manifest.origin[1],
+  ];
+  const mid: [number, number, number, number] = manifest.mid
+    ? [manifest.mid[0], manifest.mid[1], manifest.mid[2], manifest.mid[3]]
+    : [...root];
+  return {
+    version: 2,
+    crs: 'EPSG:2961',
+    root,
+    mid,
+    anchor: [manifest.village[0], manifest.village[1]],
+    turbines: [],
+    far: [],
+    towers: [],
+    lines: causewayTransmissionLines(mid),
+  };
+}

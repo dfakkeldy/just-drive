@@ -395,6 +395,67 @@ float coastLowSeam(float strata, float level, float halfBed, float span, float a
 }
 #endif
 void coastSurface(vec2 p, float drawnHeight, float fine, float distance, inout vec3 albedo, inout vec3 normal) {
+#ifdef CAUSEWAY_RIPRAP
+  float rip = vCoast.w * coastOn;
+  if (rip < 0.001) return;
+  float ripH = seaLevel + (drawnHeight - seaLevel) / coastExag;
+  float wetBand = mix(0.45, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, ripH));
+#ifdef LOW
+  vec3 stone = mix(vec3(0.085, 0.088, 0.092), vec3(0.185, 0.182, 0.175), fine) * wetBand;
+  albedo = mix(albedo, stone, rip);
+#else
+  // Rough angular grey granite/quartzite riprap armour stone (blasted quarry rock, mixed boulder sizes).
+  vec2 warp = vec2(fbm(p * 0.42), fbm(p * 0.42 + vec2(19.3, 7.1))) - 0.5;
+  vec2 bp = p * 0.56 + warp * 0.85;
+  vec2 bi = floor(bp), bf = fract(bp);
+  float d1 = 8.0, d2 = 8.0;
+  vec2 nearestOff = vec2(0.0);
+  float cellSeed = 0.5;
+  for (int oy = -1; oy <= 1; oy++) {
+    for (int ox = -1; ox <= 1; ox++) {
+      vec2 g = vec2(float(ox), float(oy));
+      vec2 cell = bi + g;
+      vec2 jitter = vec2(hash(cell + vec2(1.7, 9.2)), hash(cell + vec2(8.3, 2.8)));
+      vec2 diff = g + 0.12 + 0.76 * jitter - bf;
+      float d = dot(diff, diff);
+      if (d < d1) { d2 = d1; d1 = d; nearestOff = diff; cellSeed = hash(cell + vec2(4.1, 6.7)); }
+      else if (d < d2) { d2 = d; }
+    }
+  }
+  // Secondary broken rock facets so blocks look fractured and craggy rather than uniform cobbles.
+  vec2 sp = p * 1.45 + warp * 0.65;
+  vec2 si = floor(sp), sf = fract(sp);
+  float sd1 = 8.0, sd2 = 8.0;
+  float subSeed = 0.5;
+  for (int oy = -1; oy <= 1; oy++) {
+    for (int ox = -1; ox <= 1; ox++) {
+      vec2 g = vec2(float(ox), float(oy));
+      vec2 cell = si + g;
+      vec2 jitter = vec2(hash(cell + vec2(5.3, 2.1)), hash(cell + vec2(3.7, 8.9)));
+      vec2 diff = g + 0.15 + 0.70 * jitter - sf;
+      float d = dot(diff, diff);
+      if (d < sd1) { sd2 = sd1; sd1 = d; subSeed = hash(cell + vec2(9.1, 1.4)); }
+      else if (d < sd2) { sd2 = d; }
+    }
+  }
+  float bigGap = smoothstep(0.02, 0.16, sqrt(d2) - sqrt(d1));
+  float subGap = smoothstep(0.02, 0.14, sqrt(sd2) - sqrt(sd1));
+  float crag = fbm(p * 1.9), micro = vnoise(p * 7.5);
+  // Dark-to-medium weathered granite/quartzite linear RGB (Porcupine Mountain quarry stone).
+  vec3 darkSlate = vec3(0.068, 0.072, 0.078);
+  vec3 medGranite = vec3(0.138, 0.138, 0.135);
+  vec3 lightQuartz = vec3(0.215, 0.205, 0.190);
+  float tone = clamp(cellSeed * 0.72 + subSeed * 0.28, 0.0, 1.0);
+  vec3 blockCol = tone < 0.55 ? mix(darkSlate, medGranite, tone / 0.55) : mix(medGranite, lightQuartz, (tone - 0.55) / 0.45);
+  blockCol *= 0.76 + 0.34 * crag + 0.14 * micro;
+  float detailFade = 1.0 - smoothstep(140.0, 420.0, distance);
+  float shade = mix(0.28, 1.04, mix(0.76, bigGap * (0.62 + 0.38 * subGap), detailFade));
+  vec3 stone = blockCol * shade * wetBand;
+  albedo = mix(albedo, stone, rip);
+  vec2 facet = clamp(nearestOff * 1.1 + (vec2(crag, micro) - 0.5) * 0.45, -0.35, 0.35);
+  normal = normalize(normal + vec3(facet.x, 0.0, facet.y) * (0.28 * rip * detailFade));
+#endif
+#else
 #ifdef QUARRY
   // Interpolated coarse vertices must not leak mineral paint beyond the workings' exact boundary.
   if(p.x<quarryBox.x||p.x>quarryBox.z||p.y<quarryBox.y||p.y>quarryBox.w||p.y+coastOrigin.y>47000.0)return;
@@ -553,6 +614,7 @@ void coastSurface(vec2 p, float drawnHeight, float fine, float distance, inout v
     }
     albedo = mix(albedo,rock,coastOn);
   }
+#endif
 }
 #endif
 `;
@@ -1021,6 +1083,26 @@ void main() {
   float rhalf = rk.g * 12.75;
   float rflags = floor(rk.b * 255.0 + 0.5);
   float rkind = mod(rflags, 16.0);
+#ifdef CAUSEWAY_RIPRAP
+#ifndef SITE_GRAVEL
+  // Highway 104 exact signed distance in tRoad.a (1..255, zero at 128, 0.15 m/step covering L8..L5; 0 outside repair span),
+  // leaving tRoad.rgb (including parallel Railroad distance and half-width) untouched.
+  if (qa.a > 0.0 && qb.a > 0.0 && qc.a > 0.0 && qd.a > 0.0 && mod(floor(rflags / 16.0), 2.0) < 0.5 && (rkind < 1.5 || (rkind > 2.5 && rkind < 4.5))) {
+    float hwa = (qa.a - roadZero) * 38.25, hwb = (qb.a - roadZero) * 38.25;
+    float hwc = (qc.a - roadZero) * 38.25, hwd = (qd.a - roadZero) * 38.25;
+    float hwDist = abs(mix(mix(hwa, hwb, rw.x), mix(hwc, hwd, rw.x), rw.y));
+    if (hwDist <= 3.70) {
+      rkind = 1.0;
+      rflags = 1.0;
+      rhalf = 3.6;
+      rdist = hwDist;
+      oneRoad = true;
+    } else if (rkind > 0.5 && rkind < 1.5) {
+      rdist = max(rdist, hwDist);
+    }
+  }
+#endif
+#endif
 #ifdef AIRPORT
   // Inside the runway rectangle the field is exact: sampled paint would stair-step its 0.9 degree
   // edges. rdist reaches rhalf at the true edge, so the road edge and its stripe follow the line.
