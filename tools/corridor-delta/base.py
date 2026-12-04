@@ -18,8 +18,30 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 _DARWIN_SYSTEM_SYMLINKS = {Path('/tmp'), Path('/var'), Path('/etc')}
 _HEX64 = re.compile(r'^[0-9a-f]{64}$')
-_RESERVED_PACK_FILES = frozenset({'manifest.json', 'manifest-patch.json'})
+MARKER_NAME = '.corridor-delta-in-progress.json'
+_RESERVED_PACK_FILES = frozenset({'manifest.json', 'manifest-patch.json', MARKER_NAME})
 _ABSENT = object()
+
+
+def _receipt_id(receipt: dict) -> str:
+    return sha(json.dumps(receipt, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8'))
+
+
+def _read_marker(baked_root: Path, pack: str) -> tuple[bool, dict | None]:
+    rel = f'{pack}/{MARKER_NAME}'
+    _assert_no_inner_symlinks(baked_root, rel)
+    p = baked_root / rel
+    if not p.exists():
+        return False, None
+    if not p.is_file():
+        return True, None
+    try:
+        data = json.loads(p.read_bytes())
+    except Exception:
+        return True, None
+    if not isinstance(data, dict) or not isinstance(data.get('receiptSha'), str):
+        return True, None
+    return True, data
 
 
 def sha(data: bytes) -> str:
@@ -240,6 +262,9 @@ def _walk_pack(pack_dir: Path) -> dict[str, Path]:
     _assert_no_symlink_path(pack_dir)
     if not pack_dir.is_dir():
         raise ValueError(f'Missing area folder: {pack_dir}')
+    marker = pack_dir / MARKER_NAME
+    if marker.exists() or marker.is_symlink():
+        raise ValueError(f'Refusing source pack with interrupted delta marker: {marker}')
     out = {}
     for root_str, dirs, files in os.walk(pack_dir, followlinks=False):
         root_p = Path(root_str)
@@ -515,6 +540,9 @@ def land_state(baked: Path, receipt: dict, *, area_id: str, pack: str,
     manifest_path = baked_root / manifest_rel
     if not manifest_path.is_file():
         return 'mixed', [f'missing {manifest_path}']
+    has_marker, _ = _read_marker(baked_root, receipt['pack'])
+    if has_marker:
+        return 'mixed', [f"{receipt['pack']}/{MARKER_NAME}: interrupted delta operation in progress"]
     disk_manifest = json.loads(manifest_path.read_bytes())
 
     chain = [receipt, *later]
@@ -604,7 +632,19 @@ def verify_delta(delta: Path, receipt: dict, *, area_id: str, pack: str,
 def _assert_no_installed_later(baked: Path, receipt: dict, *, area_id: str, pack: str,
                                allowed_manifest_keys: tuple[str, ...],
                                later: tuple[dict, ...] | list[dict], op: str):
-    """Refuse install/rollback when any configured successor delta is already installed or partially installed."""
+    """Refuse install/rollback when another delta is in progress or any successor delta is installed/partial."""
+    baked_root = baked.resolve()
+    pack_dir = baked_root / receipt['pack']
+    own_interrupted = False
+    if pack_dir.is_dir():
+        has_marker, marker_data = _read_marker(baked_root, receipt['pack'])
+        if has_marker:
+            if marker_data is None or marker_data.get('receiptSha') != _receipt_id(receipt):
+                raise ValueError(
+                    f'Refusing {op} while another delta operation is in progress ({receipt["pack"]}/{MARKER_NAME}); '
+                    'finish or roll back that delta first'
+                )
+            own_interrupted = True
     if not later:
         return
     chain = [receipt, *later]
@@ -612,7 +652,6 @@ def _assert_no_installed_later(baked: Path, receipt: dict, *, area_id: str, pack
         if later_rec.get('pack') != receipt['pack']:
             raise ValueError(f'Later receipt pack mismatch: {later_rec.get("pack")!r} != {receipt["pack"]!r}')
         validate_receipt(later_rec, area_id=area_id, pack=pack, allowed_manifest_keys=tuple(later_rec.get('manifestKeys', ())))
-    baked_root = baked.resolve()
     manifest_rel = f"{receipt['pack']}/manifest.json"
     _assert_no_inner_symlinks(baked_root, manifest_rel)
     manifest_path = baked_root / manifest_rel
@@ -632,41 +671,58 @@ def _assert_no_installed_later(baked: Path, receipt: dict, *, area_id: str, pack
             raise ValueError(f'Refusing {op}: {rel} is not a regular file')
     prefixes = _build_chain_prefixes(chain)
     # Prefix 0 is clean before, prefix 1 is clean after this delta with no successor applied.
-    for k, (exp_m, exp_f) in enumerate(prefixes):
-        if _matches_prefix(disk_manifest, disk_files, exp_m, exp_f):
-            if k >= 2:
-                raise ValueError(f'Refusing {op} while a later delta is installed; roll back later deltas first')
-            return
-    # Disk is not at clean S0 or S1. Refuse if any successor step has a file or manifest key already
-    # at its post-step state (including shared files restored to S0 bytes, which are ambiguous with an
-    # interrupted successor), or if any successor-only file or key differs from S0.
+    if not own_interrupted:
+        for k, (exp_m, exp_f) in enumerate(prefixes):
+            if _matches_prefix(disk_manifest, disk_files, exp_m, exp_f):
+                if k >= 2:
+                    raise ValueError(f'Refusing {op} while a later delta is installed; roll back later deltas first')
+                return
+    # Disk is not at clean S0 or S1 (or this delta's own marker is present).
+    # Files/keys not owned by this delta must still equal S1 (== S0); files/keys owned by this delta
+    # must lie in {S0, S1}, and if no marker proves this delta was interrupted, any shared file/key
+    # matching a successor's post-step value (other than S1) is refused as ambiguous.
     s0_m, s0_f = prefixes[0]
+    s1_m, s1_f = prefixes[1]
+    own_files = {x['file'] for x in receipt['files']}
+    own_keys = set(receipt['manifestKeys'])
     for step_idx, later_rec in enumerate(later, start=1):
         prev_m, prev_f = prefixes[step_idx]
         next_m, next_f = prefixes[step_idx + 1]
         for entry in later_rec['files']:
             rel = entry['file']
             cur_val = disk_files.get(rel)
-            if cur_val == next_f.get(rel) and next_f.get(rel) != prev_f.get(rel):
-                raise ValueError(
-                    f'Refusing {op} while a later delta is partially installed or ambiguous on {rel}; '
-                    'roll back later deltas first'
-                )
-            if rel not in {x['file'] for x in receipt['files']} and cur_val != s0_f.get(rel):
-                raise ValueError(
-                    f'Refusing {op} while a later delta file {rel} is modified; roll back later deltas first'
-                )
+            if rel not in own_files:
+                if cur_val != s1_f.get(rel):
+                    raise ValueError(
+                        f'Refusing {op} while a later delta file {rel} is modified; roll back later deltas first'
+                    )
+            else:
+                if cur_val not in (s0_f.get(rel), s1_f.get(rel)):
+                    raise ValueError(
+                        f'Refusing {op} while a later delta file {rel} is modified; roll back later deltas first'
+                    )
+                if not own_interrupted and cur_val != s1_f.get(rel) and cur_val == next_f.get(rel) and next_f.get(rel) != prev_f.get(rel):
+                    raise ValueError(
+                        f'Refusing {op} while a later delta is partially installed or ambiguous on {rel}; '
+                        'roll back later deltas first'
+                    )
         for k in later_rec['manifestKeys']:
             cur_m = disk_manifest.get(k, _ABSENT)
-            if cur_m == next_m.get(k, _ABSENT) and next_m.get(k, _ABSENT) != prev_m.get(k, _ABSENT):
-                raise ValueError(
-                    f'Refusing {op} while a later delta is partially installed or ambiguous on manifest[{k}]; '
-                    'roll back later deltas first'
-                )
-            if k not in receipt['manifestKeys'] and cur_m != s0_m.get(k, _ABSENT):
-                raise ValueError(
-                    f'Refusing {op} while a later delta manifest key {k} is modified; roll back later deltas first'
-                )
+            if k not in own_keys:
+                if cur_m != s1_m.get(k, _ABSENT):
+                    raise ValueError(
+                        f'Refusing {op} while a later delta manifest key {k} is modified; roll back later deltas first'
+                    )
+            else:
+                if cur_m not in (s0_m.get(k, _ABSENT), s1_m.get(k, _ABSENT)):
+                    raise ValueError(
+                        f'Refusing {op} while a later delta manifest key {k} is modified; roll back later deltas first'
+                    )
+                if not own_interrupted and cur_m != s1_m.get(k, _ABSENT) and cur_m == next_m.get(k, _ABSENT) and next_m.get(k, _ABSENT) != prev_m.get(k, _ABSENT):
+                    raise ValueError(
+                        f'Refusing {op} while a later delta is partially installed or ambiguous on manifest[{k}]; '
+                        'roll back later deltas first'
+                    )
 
 
 def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack: str,
@@ -736,7 +792,11 @@ def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack:
         if entry['before'] is not None and live_states[rel] == 'after' and not backup_present[rel]:
             raise ValueError(f'Missing backup for already-installed file {rel}: {backup_root / rel}')
 
+    marker_path = baked / receipt['pack'] / MARKER_NAME
+    _assert_no_symlink_path(marker_path)
     if m_state in ('after', 'neutral') and all(v == 'after' for v in live_states.values()):
+        if marker_path.exists():
+            marker_path.unlink()
         print(f'already installed ({len(receipt["files"])} files match after receipt) in {baked}')
         return 'already-installed'
 
@@ -744,6 +804,8 @@ def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack:
         rel = entry['file']
         if entry['before'] is not None and live_states[rel] == 'before' and not backup_present[rel]:
             _atomic_write(backup_root / rel, live_before_bytes[rel])
+
+    _atomic_write(marker_path, compact_json({'op': 'install', 'receiptSha': _receipt_id(receipt)}))
 
     for entry in receipt['files']:
         rel = entry['file']
@@ -764,6 +826,9 @@ def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack:
             else:
                 live_m.pop(k, None)
         _atomic_write(manifest_path, compact_json(live_m))
+
+    if marker_path.exists():
+        marker_path.unlink()
 
     state, details = land_state(
         baked, receipt, area_id=area_id, pack=pack,
@@ -835,9 +900,15 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack
                 raise ValueError(f'Missing or mismatched backup for {rel}: {backup}')
             backup_bytes[rel] = raw
 
+    marker_path = baked / receipt['pack'] / MARKER_NAME
+    _assert_no_symlink_path(marker_path)
     if m_state in ('before', 'neutral') and all(v == 'before' for v in live_states.values()):
+        if marker_path.exists():
+            marker_path.unlink()
         print(f'already at before state in {baked}')
         return 'already-before'
+
+    _atomic_write(marker_path, compact_json({'op': 'rollback', 'receiptSha': _receipt_id(receipt)}))
 
     if m_state not in ('before', 'neutral'):
         live_m = json.loads(manifest_path.read_bytes())
@@ -858,6 +929,9 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack
                 _assert_no_symlink_path(target)
                 if target.exists():
                     target.unlink()
+
+    if marker_path.exists():
+        marker_path.unlink()
 
     state, details = land_state(
         baked, receipt, area_id=area_id, pack=pack,

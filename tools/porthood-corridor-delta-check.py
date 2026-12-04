@@ -269,6 +269,84 @@ def check_install_and_refusals():
         (baked / patch.PACK / '8/80_150.png').write_bytes(b'tile-after')
         assert patch.rollback(delta, baked, receipt_path=receipt_file, later=[shared_rec]) == 'rolled-back'
 
+        # Interrupted 3rd delta whose partial writes happen to match clean S1 (or S0):
+        # the in-progress marker must block predecessor rollback/install until the 3rd delta finishes or rolls back.
+        s2_dir = tmp / 'chain3-s2'
+        shutil.copytree(after_src, s2_dir)
+        (s2_dir / patch.PACK / '8/80_150.png').write_bytes(b'tile-step-2')
+        d2_dir = tmp / 'chain3-d2'
+        d2_rec = patch.make(after_src, s2_dir, d2_dir, verify=False, issue=None)
+        d2_rec_file = tmp / 'chain3-d2.json'
+        d2_rec_file.write_bytes(patch.pretty_json(d2_rec))
+        s3_dir = tmp / 'chain3-s3'
+        shutil.copytree(s2_dir, s3_dir)
+        (s3_dir / patch.PACK / '8/80_150.png').write_bytes(b'tile-after')
+        (s3_dir / patch.PACK / '8/80_153.png').write_bytes(b'tile-step-3')
+        d3_dir = tmp / 'chain3-d3'
+        d3_rec = patch.make(s2_dir, s3_dir, d3_dir, verify=False, issue=None)
+        d3_rec_file = tmp / 'chain3-d3.json'
+        d3_rec_file.write_bytes(patch.pretty_json(d3_rec))
+        assert patch.install(delta, baked, receipt_path=receipt_file, later=[d2_rec, d3_rec]) == 'installed'
+        assert patch.install(d2_dir, baked, receipt_path=d2_rec_file, later=[d3_rec]) == 'installed'
+        def fail_on_153(path: Path, data: bytes):
+            if path.name == '80_153.png':
+                raise OSError('simulated crash before adding 8/80_153.png')
+            return real_write(path, data)
+        patch._base._atomic_write = fail_on_153
+        try:
+            try:
+                patch.install(d3_dir, baked, receipt_path=d3_rec_file)
+                raise AssertionError('expected simulated crash in d3 install')
+            except OSError:
+                pass
+        finally:
+            patch._base._atomic_write = real_write
+        # All tracked files now match clean S1, yet D3 was interrupted: D1 must refuse both rollback and install.
+        assert patch.land_state(baked, receipt, later=[d2_rec, d3_rec])[0] == 'mixed'
+        refused('another delta operation is in progress', patch.rollback, delta, baked, receipt_path=receipt_file, later=[d2_rec, d3_rec])
+        refused('another delta operation is in progress', patch.install, delta, baked, receipt_path=receipt_file, later=[d2_rec, d3_rec])
+        assert (baked / patch.PACK / '8/80_150.png').read_bytes() == b'tile-after'
+        assert patch.rollback(d3_dir, baked, receipt_path=d3_rec_file) == 'rolled-back'
+        assert patch.rollback(d2_dir, baked, receipt_path=d2_rec_file, later=[d3_rec]) == 'rolled-back'
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, later=[d2_rec, d3_rec]) == 'rolled-back'
+
+        # Interrupted D1 recovery when D2 adds a file and D3 removes that same file (file is still absent):
+        # D1 retry and D1 rollback must both succeed.
+        add_s2 = tmp / 'addrem-s2'
+        shutil.copytree(after_src, add_s2)
+        (add_s2 / patch.PACK / '8/80_154.png').write_bytes(b'ephemeral')
+        add_d2_rec = patch.make(after_src, add_s2, tmp / 'addrem-d2', verify=False, issue=None)
+        rem_s3 = tmp / 'addrem-s3'
+        shutil.copytree(add_s2, rem_s3)
+        (rem_s3 / patch.PACK / '8/80_154.png').unlink()
+        rem_d3_rec = patch.make(add_s2, rem_s3, tmp / 'addrem-d3', verify=False, issue=None)
+        def fail_on_deck(path: Path, data: bytes):
+            if path.name == 'bridge-decks.bin' and path.is_relative_to(baked):
+                raise OSError('simulated crash mid-D1 install')
+            return real_write(path, data)
+        patch._base._atomic_write = fail_on_deck
+        try:
+            try:
+                patch.install(delta, baked, receipt_path=receipt_file, later=[add_d2_rec, rem_d3_rec])
+                raise AssertionError('expected simulated crash in D1 install')
+            except OSError:
+                pass
+        finally:
+            patch._base._atomic_write = real_write
+        # Both retry (install) and recovery (rollback) of interrupted D1 must succeed.
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, later=[add_d2_rec, rem_d3_rec]) == 'rolled-back'
+        patch._base._atomic_write = fail_on_deck
+        try:
+            try:
+                patch.install(delta, baked, receipt_path=receipt_file, later=[add_d2_rec, rem_d3_rec])
+                raise AssertionError('expected simulated crash in D1 install')
+            except OSError:
+                pass
+        finally:
+            patch._base._atomic_write = real_write
+        assert patch.install(delta, baked, receipt_path=receipt_file, later=[add_d2_rec, rem_d3_rec]) == 'installed'
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, later=[add_d2_rec, rem_d3_rec]) == 'rolled-back'
+
         # Missing pack skips cleanly on CI without data/; partial pack fails
         partial_baked = tmp / 'partial-baked'
         (partial_baked / patch.PACK).mkdir(parents=True)
