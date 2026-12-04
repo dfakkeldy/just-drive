@@ -106,6 +106,22 @@
         "599a8a47525619d98f25276dbf21596ff17b82dfed3807005e51f0eb42313cd9"
       ],
       "sha256": "7fb25310d06ed5f006e1768e809245bd488e6133b40b09b82bfd7cb3390c0976"
+    },
+    {
+      "file": "data/baked/areas/pointtupper/manifest.json",
+      "before": "cdc25c188098a0e896c29aa756e755780bf0275e03ce12d50036023aabc53e47",
+      "previous": [
+        "cdc25c188098a0e896c29aa756e755780bf0275e03ce12d50036023aabc53e47"
+      ],
+      "sha256": "00e1cd9450b61f67712321763ff2ba827d6451551dbcb6a6fdbc89e2f0c9cf18"
+    },
+    {
+      "file": "data/baked/areas/pointtupper/props.json",
+      "before": "a94679e01e58b21f0e5f7f356e919652f00ba56628e3d08b462716ebda8dd6d8",
+      "previous": [
+        "a94679e01e58b21f0e5f7f356e919652f00ba56628e3d08b462716ebda8dd6d8"
+      ],
+      "sha256": "28a7d164ec55340a53efcfcd833293731094342eef7375ff71d309d6d2b179d2"
     }
   ]
 }

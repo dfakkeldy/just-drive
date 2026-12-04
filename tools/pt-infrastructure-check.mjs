@@ -78,7 +78,16 @@ assert.equal(byId.size,223);
 // Normal construction is 60-260 ms (the higher on a loaded shared host); the slow pre-grid build took 11 s.
 assert.ok(kit.group.userData.buildMs<2000,'scene construction exceeds 2 s on the check host');
 for(const f of PT_FEATURES){
- for(const p of f.points){inside(p[0],p[1]);const y=land.ground(p[0]-land.village[0],land.village[1]-p[1],true);assert.ok(y!==null&&Math.abs(y-p[2])<.06,'baked ground mismatch '+f.id);}
+ for(const p of f.points){
+  inside(p[0],p[1]);
+  if(f.existing)continue;
+  const x=p[0]-land.village[0],z=land.village[1]-p[1],s=land.sample(x,z,true);
+  assert.ok(s!==null,'missing baked ground '+f.id);
+  // Drawn features keep their ground inside keep_roads. When a later corridor bake promotes an L7 tile to L8,
+  // its L7 parent still matches the L7-sampled p[2] within 0.06 m and L8 stays within 0.20 m.
+  const ok=Math.abs(s.height-p[2])<.06||(s.level===8&&Math.abs((land.sample(x,z,true,7)?.height??Infinity)-p[2])<.06&&Math.abs(s.height-p[2])<.2);
+  assert.ok(ok,'baked ground mismatch '+f.id);
+ }
 }
 check(kit.parts);
 assert.deepEqual(kit.group.children.map(m=>m.name),['boxes','pipe','dam caps'],'three batches, one draw each');

@@ -293,6 +293,7 @@ POINTTUPPER = Area(
         (629802, 5052877, 630146, 5053089),   # Port Hawkesbury north dealer and gas bar (web/src/port-hawkesbury-site.ts)
         (629750, 5052697, 630134, 5052971),   # Port Hawkesbury south dealer (web/src/port-hawkesbury-site.ts)
         (628167, 5052120, 628242, 5052199),   # Port Hawkesbury garage (web/src/port-hawkesbury-site.ts)
+        (627597, 5052954, 627707, 5053064),   # Prince Street house site (web/src/prince-site.ts)
         (626270, 5057110, 627930, 5057450),   # the airport (web/src/airport-site.ts)
         (628103, 5052706, 628194, 5052796),   # reeves-pitt signals (web/src/traffic-signals.ts, web/src/traffic-signal-rules.ts)
         (628456, 5052528, 628553, 5052626),   # reeves-reynolds signals (web/src/traffic-signals.ts, web/src/traffic-signal-rules.ts)
@@ -402,6 +403,14 @@ POINTTUPPER = Area(
         (631728, 5046386, 631759, 5046420),   # culvert (web/src/pt-infrastructure-source.ts)
         (631832, 5046408, 631923, 5046509),   # culvert, dam (web/src/pt-infrastructure-source.ts)
         (632374, 5047538, 632409, 5047561),   # culvert (web/src/pt-infrastructure-source.ts)
+        (628679, 5049313, 629051, 5049567),   # power plant and boiler conveyor (web/src/pt-industry-data.ts)
+        (628995, 5048900, 629160, 5049325),   # coal yard, north mound and south yard conveyor (web/src/pt-industry-data.ts)
+        (629018, 5049010, 629051, 5049372),   # coal-yard-north conveyor (web/src/pt-industry-data.ts)
+        (629082, 5048882, 629194, 5049032),   # coal-south mound (web/src/pt-industry-data.ts)
+        (628465, 5048826, 629046, 5049030),   # coal pier conveyors (web/src/pt-industry-data.ts)
+        (629214, 5048006, 629495, 5048178),   # oil terminal onshore pipe and ramp (web/src/pt-industry-data.ts)
+        (627637, 5050340, 627815, 5050525),   # paper wharf and conveyor (web/src/pt-industry-data.ts)
+        (626864, 5051348, 627093, 5051522),   # north bulk pier and conveyor (web/src/pt-industry-data.ts)
     ),
 )
 
