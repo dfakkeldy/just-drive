@@ -362,16 +362,26 @@ def check_install_and_refusals():
         partial_baked = tmp / 'partial-baked'
         (partial_baked / patch.PACK).mkdir(parents=True)
         (partial_baked / patch.PACK / 'roads.json').write_bytes(b'{}\n')
-        refused('without manifest.json', check_real_land, partial_baked, receipt)
+        refused('without manifest.json', check_real_land, partial_baked, receipt, later=())
         refused('without manifest.json', patch.installed_receipt, partial_baked, receipt_file, require_pack=True)
         populated_no_pt = tmp / 'populated-no-pt'
         (populated_no_pt / 'terrain').mkdir(parents=True)
         (populated_no_pt / 'terrain/manifest.json').write_bytes(b'{}\n')
-        refused('Missing Point Tupper pack', check_real_land, populated_no_pt, receipt)
+        refused('Missing Point Tupper pack', check_real_land, populated_no_pt, receipt, later=())
         refused('Missing Point Tupper pack', patch.installed_receipt, populated_no_pt, receipt_file, require_pack=True)
-        check_real_land(tmp / 'no-baked', receipt)
+        check_real_land(tmp / 'no-baked', receipt, later=())
         assert patch.installed_receipt(tmp / 'no-baked', receipt_file, require_pack=True) is None
-        refused('Missing West Bay manifest', check_real_land, after_src, receipt)
+        refused('Missing West Bay manifest', check_real_land, after_src, receipt, later=())
+        # Marker and later-chain mutation guards on install/rollback + missing receipt refusal.
+        assert patch.install(delta, baked, receipt_path=receipt_file) == 'installed'
+        marker = baked / patch.PACK / patch._CORRIDOR_MARKER
+        marker.write_bytes(b'{"op":"install","receiptSha":"deadbeef"}\n')
+        assert patch.land_state(baked, receipt)[0] == 'mixed'
+        refused('later delta operation is in progress', patch.rollback, delta, baked, receipt_path=receipt_file)
+        refused('later delta operation is in progress', patch.install, delta, baked, receipt_path=receipt_file)
+        marker.unlink()
+        refused('Missing configured later receipt', patch.load_later_receipts, (tmp / 'no-such-later.json',))
+        assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, multi-step later chain, manifest preservation, and all refusals')
 
 
@@ -464,7 +474,7 @@ def _check_neighbour_shared_edges(pt: Path, wb: Path, cc: Path):
     print(f'PASS neighbour shared edges (N=5060324 WB/CC, E=640652 WB): {height_edges} terrain PNG edges and {road_edges} road-field edges byte-identical across L5-L8')
 
 
-def check_real_land(baked: Path, receipt: dict):
+def check_real_land(baked: Path, receipt: dict, *, later=None):
     pt = baked / patch.PACK
     if not (pt / 'manifest.json').is_file():
         if pt.exists() or pt.is_symlink():
@@ -473,7 +483,7 @@ def check_real_land(baked: Path, receipt: dict):
             raise AssertionError(f'Missing Point Tupper pack in populated baked land root: {baked}')
         print('NO LAND: no baked land on this host; land state check skipped')
         return
-    later = patch.load_later_receipts()
+    later = patch.load_later_receipts() if later is None else later
     state, details = patch.land_state(baked, receipt, later=later)
     assert state in ('before', 'after'), f'Cleveland land state is {state}: {details[:8]}'
     if EXPECT is not None:

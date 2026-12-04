@@ -9,15 +9,15 @@ export function railLand(area='terrain'){
  const base=`data/baked/${area}`,manifest=JSON.parse(readFileSync(`${base}/manifest.json`)),v=manifest.village;
  const roads=new Roads(JSON.parse(readFileSync(`${base}/roads.json`)),v,{manifest,cartRoads:false});
  const cache=new Map(),exists=Object.fromEntries(Object.entries(manifest.levels).map(([k,v])=>[k,new Set(v)]));let reads=0;
- const sample=(x,z,coarse=false)=>{
-  const east=x+v[0]-manifest.origin[0],south=z-v[1]+manifest.origin[1];let level=8,size=manifest.size/256,i=Math.floor(east/size),j=Math.floor(south/size);
+ const sample=(x,z,coarse=false,maxLevel=8)=>{
+  const east=x+v[0]-manifest.origin[0],south=z-v[1]+manifest.origin[1];let level=maxLevel,size=manifest.size/2**level,i=Math.floor(east/size),j=Math.floor(south/size);
   while(!exists[level]?.has(`${i}_${j}`)){if(!coarse||level===0)return null;level--;size=manifest.size/2**level;i=Math.floor(east/size);j=Math.floor(south/size);}
   const key=`${level}/${i}_${j}`;let px=cache.get(key);if(!px){px=png(readFileSync(`${base}/${key}.png`)).pixels;cache.set(key,px);reads++;if(cache.size>128)cache.delete(cache.keys().next().value);}
   const u=(east/size-i)*256,w=(south/size-j)*256,a=Math.min(255,Math.floor(u)),b=Math.min(255,Math.floor(w));
   const h=(xx,zz)=>{const k=(zz*257+xx)*4;return (px[k]*256+px[k+1])*manifest.height.scale+manifest.height.offset;};
   const c=(xx,zz)=>px[(zz*257+xx)*4+2]*manifest.canopy.scale;
   const mix=f=>(f(a,b)*(1-u+a)+f(a+1,b)*(u-a))*(1-w+b)+(f(a,b+1)*(1-u+a)+f(a+1,b+1)*(u-a))*(w-b);
-  return {height:mix(h),canopy:mix(c),level};
+  return {height:mix(h),canopy:mix(c),level,key:`${i}_${j}`};
  };
  const ground=(x,z,coarse=false)=>sample(x,z,coarse)?.height??null;
  const props=JSON.parse(readFileSync(`${base}/${manifest.props.file}`));
