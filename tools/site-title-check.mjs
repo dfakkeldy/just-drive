@@ -256,6 +256,7 @@ if(process.argv.includes('--mutations')){
  // Regenerate from an edited catalogue, so a self-consistent but incomplete display template cannot escape.
  for(const [label,match,from,to]of [
   ['missing Suno',/Suno/i,'Suno','a tool'],
+  ['missing AI writing help',/Suno/i,'AI writing help','no help'],
   ['missing ElevenLabs',/ElevenLabs/i,'ElevenLabs Music','a tool'],
   ['missing performer',/Ishizaka/i,'played by Kimiko Ishizaka','performed on piano'],
   ['missing CC0',/Ishizaka/i,'CC0','a dedication'],

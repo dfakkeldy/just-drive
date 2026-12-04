@@ -16,6 +16,8 @@
         "when-the-bridge-wont-turn"
       ],
       "requires": [
+        "the author",
+        "AI writing help",
         "Suno"
       ]
     },
