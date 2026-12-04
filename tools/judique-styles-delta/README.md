@@ -24,7 +24,7 @@ Only the main thread installs into live `data/baked`. Pass real filesystem paths
 python3 tools/judique-styles-delta/patch.py make /path/to/data/baked /path/to/new-stage
 python3 tools/judique-styles-delta/patch.py verify /path/to/new-stage /path/to/data/baked
 
-# Main thread install (atomic replace; backs up before file into /path/to/new-stage/before/)
+# Main thread install (holds data/work/land-install.lock and install.lock; backs up before file into /path/to/new-stage/before/)
 python3 tools/judique-styles-delta/patch.py install /path/to/new-stage /path/to/data/baked
 
 # Verify after install

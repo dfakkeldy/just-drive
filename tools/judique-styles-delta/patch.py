@@ -176,18 +176,46 @@ def assert_safe_stage_output(output: Path, source: Path):
 
 
 @contextlib.contextmanager
-def _pack_lock(pack_dir: Path):
-    """Acquire an exclusive advisory lock on pack_dir without creating stray files in data/baked."""
+def _land_install_lock(baked: Path, pack_dir: Path):
+    """Serialize land writers via the shared repo lock protocol (land-install.lock + install.lock) and pack flock."""
+    work = baked.parent / 'work'
+    _assert_no_symlink_path(work)
     _assert_no_symlink_path(pack_dir)
-    fd = os.open(str(pack_dir), os.O_RDONLY)
+    work.mkdir(exist_ok=True)
+    lock_paths = (work / 'land-install.lock', work / 'install.lock')
+    taken = []
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        for lp in lock_paths:
+            if lp.is_symlink():
+                raise ValueError(f'Refusing symlink lock path: {lp}')
+            try:
+                lp.mkdir()
+            except FileExistsError:
+                raise ValueError(f'Another land install holds lock: {lp}') from None
+            taken.append(lp)
+        fd = os.open(str(pack_dir), os.O_RDONLY)
         try:
-            yield
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
     finally:
-        os.close(fd)
+        for lp in reversed(taken):
+            lp.rmdir()
+
+
+def _payload_style_count(raw: bytes, label: str) -> int:
+    """Parse building-styles.json payload bytes and return the number of styles."""
+    try:
+        obj = json.loads(raw)
+    except Exception as exc:
+        raise ValueError(f'Malformed JSON in {label}: {exc}') from None
+    if not isinstance(obj, dict) or not isinstance(obj.get('styles'), dict):
+        raise ValueError(f'Malformed building-styles.json payload in {label}')
+    return len(obj['styles'])
 
 
 def _atomic_write(target: Path, data: bytes):
@@ -288,6 +316,11 @@ def make(source: Path, output: Path, *, verify: bool = True,
         raise ValueError('No building-styles.json changes relative to source land; is source already at after state?')
 
     before_key = manifest['buildingStyles']
+    before_count = _payload_style_count(before_bytes, STYLES_REL)
+    if not isinstance(before_key, dict) or before_key.get('file') != 'building-styles.json' or before_key.get('count') != before_count:
+        raise ValueError(
+            f'Source manifest.buildingStyles ({before_key!r}) disagrees with {STYLES_REL} count ({before_count})'
+        )
     after_key = {'file': 'building-styles.json', 'count': len(data['styles'])}
     houses = [b.get('site', b) for b in buildings
               if b.get('source') != 'hand' and b.get('buildingId', b['id']) == b['id']
@@ -379,14 +412,21 @@ def land_state(baked: Path, receipt: dict, *, observed_path: Path | None = None)
     if stale:
         return 'mixed', stale
 
-    digest = sha(styles_path.read_bytes())
+    raw_styles = styles_path.read_bytes()
+    digest = sha(raw_styles)
+    try:
+        actual_count = _payload_style_count(raw_styles, rel)
+    except ValueError as exc:
+        return 'mixed', [str(exc)]
     manifest = json.loads(manifest_path.read_text())
     m_key = manifest.get('buildingStyles')
-    if digest == entry['before'] and m_key == receipt['beforeManifestBuildingStyles']:
+    before_key = receipt['beforeManifestBuildingStyles']
+    after_key = receipt['afterManifestBuildingStyles']
+    if digest == entry['before'] and m_key == before_key and actual_count == before_key['count']:
         return 'before', []
-    if digest == entry['sha256'] and m_key == receipt['afterManifestBuildingStyles']:
+    if digest == entry['sha256'] and m_key == after_key and actual_count == after_key['count']:
         return 'after', []
-    return 'mixed', [f'{rel}={digest[:12]} manifest.buildingStyles={m_key}']
+    return 'mixed', [f'{rel}={digest[:12]} count={actual_count} manifest.buildingStyles={m_key}']
 
 
 def verify_delta(delta: Path, receipt: dict) -> bytes:
@@ -411,10 +451,7 @@ def verify_delta(delta: Path, receipt: dict) -> bytes:
     if sha(styles_bytes) != entry['sha256'] or len(styles_bytes) != entry['bytes']:
         raise ValueError(f'Tampered delta file {rel}: sha256 {sha(styles_bytes)} bytes {len(styles_bytes)}')
 
-    styles_obj = json.loads(styles_bytes)
-    if not isinstance(styles_obj, dict) or not isinstance(styles_obj.get('styles'), dict):
-        raise ValueError(f'Malformed building-styles.json payload in delta: {rel}')
-    actual_count = len(styles_obj['styles'])
+    actual_count = _payload_style_count(styles_bytes, rel)
     if actual_count != entry['styleCount'] or actual_count != receipt['afterManifestBuildingStyles']['count']:
         raise ValueError(
             f'Payload style count ({actual_count}) disagrees with receipt ({entry["styleCount"]}) '
@@ -463,31 +500,39 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
     if not pack_dir.is_dir() or not styles_target.is_file() or not manifest_target.is_file():
         raise ValueError(f'Missing live file in {PACK}')
 
-    with _pack_lock(pack_dir):
+    with _land_install_lock(baked, pack_dir):
         stale = _check_inputs(baked.resolve(), receipt, observed_path=observed_path)
         if stale:
             raise ValueError(f'STALE LAND: {", ".join(stale)}')
 
         live_bytes = styles_target.read_bytes()
         digest = sha(live_bytes)
+        live_count = _payload_style_count(live_bytes, rel)
         manifest = json.loads(manifest_target.read_text())
         m_key = manifest.get('buildingStyles')
+        before_key = receipt['beforeManifestBuildingStyles']
+        after_key = receipt['afterManifestBuildingStyles']
 
-        if digest == entry['before'] and m_key == receipt['beforeManifestBuildingStyles']:
+        if digest == entry['before'] and m_key == before_key and live_count == before_key['count']:
             state = 'before'
-        elif digest == entry['sha256'] and m_key == receipt['afterManifestBuildingStyles']:
+        elif digest == entry['sha256'] and m_key == after_key and live_count == after_key['count']:
             state = 'after'
-        elif digest == entry['sha256'] and m_key == receipt['beforeManifestBuildingStyles']:
+        elif digest == entry['sha256'] and m_key == before_key and live_count == after_key['count']:
             state = 'half-install'
-        elif digest == entry['before'] and m_key == receipt['afterManifestBuildingStyles']:
+        elif digest == entry['before'] and m_key == after_key and live_count == before_key['count']:
             state = 'half-rollback'
         else:
-            raise ValueError(f'Unknown live bytes in {PACK}: building-styles={digest} manifest.buildingStyles={m_key}')
+            raise ValueError(
+                f'Unknown live bytes in {PACK}: building-styles={digest} count={live_count} manifest.buildingStyles={m_key}'
+            )
 
         backup_present = False
         if backup.exists():
-            if not backup.is_file() or sha(backup.read_bytes()) != entry['before']:
+            if not backup.is_file():
                 raise ValueError(f'Existing backup has wrong hash: {backup}')
+            bk_bytes = backup.read_bytes()
+            if sha(bk_bytes) != entry['before'] or _payload_style_count(bk_bytes, str(backup)) != before_key['count']:
+                raise ValueError(f'Existing backup has wrong hash or style count: {backup}')
             backup_present = True
 
         if state in ('after', 'half-install') and not backup_present:
@@ -534,26 +579,30 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
     if not pack_dir.is_dir() or not styles_target.is_file() or not manifest_target.is_file():
         raise ValueError(f'Missing live file in {PACK}')
 
-    with _pack_lock(pack_dir):
+    with _land_install_lock(baked, pack_dir):
         stale = _check_inputs(baked.resolve(), receipt, observed_path=observed_path)
         if stale:
             raise ValueError(f'STALE LAND: {", ".join(stale)}')
 
-        digest = sha(styles_target.read_bytes())
+        live_bytes = styles_target.read_bytes()
+        digest = sha(live_bytes)
+        live_count = _payload_style_count(live_bytes, rel)
         manifest = json.loads(manifest_target.read_text())
         m_key = manifest.get('buildingStyles')
+        before_key = receipt['beforeManifestBuildingStyles']
+        after_key = receipt['afterManifestBuildingStyles']
 
-        if digest == entry['before'] and m_key == receipt['beforeManifestBuildingStyles']:
+        if digest == entry['before'] and m_key == before_key and live_count == before_key['count']:
             print(f'already at before state in {baked}')
             return 'already-before'
-        elif digest == entry['sha256'] and m_key == receipt['afterManifestBuildingStyles']:
+        elif digest == entry['sha256'] and m_key == after_key and live_count == after_key['count']:
             state = 'after'
-        elif digest == entry['sha256'] and m_key == receipt['beforeManifestBuildingStyles']:
+        elif digest == entry['sha256'] and m_key == before_key and live_count == after_key['count']:
             state = 'half-install'
-        elif digest == entry['before'] and m_key == receipt['afterManifestBuildingStyles']:
+        elif digest == entry['before'] and m_key == after_key and live_count == before_key['count']:
             state = 'half-rollback'
         else:
-            raise ValueError(f'Refusing rollback over unknown live bytes in {PACK}: {digest}')
+            raise ValueError(f'Refusing rollback over unknown live bytes in {PACK}: {digest} count={live_count}')
 
         backup_bytes = None
         if state in ('after', 'half-install'):
@@ -562,6 +611,11 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
             backup_bytes = backup.read_bytes()
             if sha(backup_bytes) != entry['before']:
                 raise ValueError(f'Missing or mismatched backup for {rel}: {backup}')
+            bk_count = _payload_style_count(backup_bytes, str(backup))
+            if bk_count != before_key['count']:
+                raise ValueError(
+                    f'Backup payload style count ({bk_count}) disagrees with receipt beforeManifestBuildingStyles.count ({before_key["count"]})'
+                )
 
         if state in ('after', 'half-install'):
             _atomic_write(styles_target, backup_bytes)

@@ -325,6 +325,47 @@ def check_synthetic_lifecycle():
         finally:
             patch._atomic_write = real_write
 
+        # Forged beforeManifestBuildingStyles.count (99 vs genuine 0-style backup) must be refused by rollback and land_state.
+        (area / 'building-styles.json').write_bytes(before_styles)
+        m_reset = json.loads((area / 'manifest.json').read_text())
+        m_reset['buildingStyles'] = report['beforeManifestBuildingStyles']
+        (area / 'manifest.json').write_bytes(patch.compact_json(m_reset))
+        shutil.rmtree(delta / 'before', ignore_errors=True)
+        assert patch.install(delta, baked, receipt_path=receipt_file, observed_path=obs_path) == 'installed'
+        bad_before_rec = json.loads(patch.pretty_json(report))
+        bad_before_rec['beforeManifestBuildingStyles']['count'] = 99
+        bad_before_file = tmp / 'bad-before-receipt.json'
+        bad_before_file.write_bytes(patch.pretty_json(bad_before_rec))
+        refused('Backup payload style count', patch.rollback, delta, baked, receipt_path=bad_before_file, observed_path=obs_path)
+        assert patch.land_state(baked, report, observed_path=obs_path) == ('after', []), 'refused rollback must leave land untouched'
+        # Even if manifest were already forced to count=99 with 0-style file, land_state rejects the mismatch.
+        (area / 'building-styles.json').write_bytes(before_styles)
+        m_bad_b = json.loads((area / 'manifest.json').read_text())
+        m_bad_b['buildingStyles'] = {'file': 'building-styles.json', 'count': 99}
+        (area / 'manifest.json').write_bytes(patch.compact_json(m_bad_b))
+        assert patch.land_state(baked, bad_before_rec, observed_path=obs_path)[0] == 'mixed'
+        # Restore clean before state for lock tests.
+        m_bad_b['buildingStyles'] = report['beforeManifestBuildingStyles']
+        (area / 'manifest.json').write_bytes(patch.compact_json(m_bad_b))
+        shutil.rmtree(delta / 'before', ignore_errors=True)
+
+        # Shared repo land-install lock (land-install.lock and install.lock) serializes install, rollback, and judique_lots.install.
+        work_dir = data / 'work'
+        work_dir.mkdir(exist_ok=True)
+        judique_lots_spec = importlib.util.spec_from_file_location('judique_lots_lock_test', ROOT / 'tools/paved-open/judique_lots.py')
+        judique_lots_mod = importlib.util.module_from_spec(judique_lots_spec)
+        judique_lots_spec.loader.exec_module(judique_lots_mod)
+        for lock_name in ('land-install.lock', 'install.lock'):
+            lock_dir = work_dir / lock_name
+            lock_dir.mkdir()
+            try:
+                refused('Another land install holds lock', patch.install, delta, baked, receipt_path=receipt_file, observed_path=obs_path)
+                refused('Another land install holds lock', patch.rollback, delta, baked, receipt_path=receipt_file, observed_path=obs_path)
+                refused('Another land install holds lock', judique_lots_mod.install, delta, baked, receipt=receipt_file)
+            finally:
+                lock_dir.rmdir()
+        assert patch.land_state(baked, report, observed_path=obs_path) == ('before', [])
+
         # Incomplete Judique pack (populated folder with manifest.json missing) must fail check_real_land, not skip as NO LAND.
         incomplete_baked = tmp / 'incomplete-baked'
         inc_area = incomplete_baked / 'areas/judique'

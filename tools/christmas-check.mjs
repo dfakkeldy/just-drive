@@ -1029,11 +1029,11 @@ for (const [area, mPath, bPath] of AREAS) {
     const rawStylesJson = existsSync(fullS) ? JSON.parse(readFileSync(fullS, 'utf8')) : null;
     const bakedStyles = rawStylesJson ? readBuildingStyles(rawStylesJson) : undefined;
     const bakedStyleCount = Object.keys(bakedStyles ?? {}).length;
-    if (manifest.buildingStyles) {
-      assert.ok(rawStylesJson, `${area} manifest declares buildingStyles but ${sPath} is missing`);
-      assert.equal(manifest.buildingStyles.count, bakedStyleCount,
-        `${area} manifest.buildingStyles.count (${manifest.buildingStyles.count}) matches ${sPath} (${bakedStyleCount})`);
-    }
+    assert.ok(manifest.buildingStyles && manifest.buildingStyles.file === 'building-styles.json',
+      `${area} manifest.buildingStyles must declare building-styles.json`);
+    assert.ok(rawStylesJson, `${area} manifest declares buildingStyles but ${sPath} is missing`);
+    assert.equal(manifest.buildingStyles.count, bakedStyleCount,
+      `${area} manifest.buildingStyles.count (${manifest.buildingStyles.count}) matches ${sPath} (${bakedStyleCount})`);
     const looked = applyPropertyLooks(area, list, bakedStyles);
     const buildings = looked?.buildings ?? list;
     const styles = { ...bakedStyles, ...looked?.styles };

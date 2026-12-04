@@ -24,6 +24,7 @@ data/work/paved-before-1219/, rewrites only the manifest `paved` key (temporary 
 corrections mirror (old file kept as corrections.json.before-1219). Run again: it does nothing (idempotent).
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -175,12 +176,36 @@ def matches_mirror(before, after, report, receipt):
     return Path(receipt).resolve() == ARCHIVED_RECEIPT.resolve() or compose(before) == after
 
 
+@contextmanager
+def _install_lock(baked):
+    """Hold the shared land-install locks (land-install.lock + install.lock) beside baked."""
+    work = Path(baked).parent/'work'
+    if work.is_symlink(): raise ValueError(f'{work} is a link; install writes real folders only')
+    work.mkdir(exist_ok=True)
+    locks = (work/'land-install.lock', work/'install.lock')
+    taken = []
+    try:
+        for lp in locks:
+            if lp.is_symlink(): raise ValueError(f'{lp} is a link; refusing')
+            try: lp.mkdir()
+            except FileExistsError: raise ValueError(f'Another land install holds lock: {lp}') from None
+            taken.append(lp)
+        yield
+    finally:
+        for lp in reversed(taken): lp.rmdir()
+
+
 def install(delta, baked, receipt=None):
     receipt = receipt or RECEIPT
     given = Path(baked).absolute()
     # A worktree's data/baked is a link into the live land: only the checkout that owns the land installs.
     if given.is_symlink() or given.parent.is_symlink(): raise ValueError(f'{given} (or its data folder) is a link; install into the real land only')
     delta, baked = Path(delta).resolve(), Path(baked).resolve()
+    with _install_lock(baked):
+        _install_locked(delta, baked, receipt)
+
+
+def _install_locked(delta, baked, receipt):
     report = json.loads((delta/'hashes.json').read_text())
     expected = json.loads(Path(receipt).read_text())
     if not patch.matches_receipt(report, expected):
