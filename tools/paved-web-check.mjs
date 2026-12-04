@@ -30,18 +30,19 @@ const changes={
  W5:['paved-shader.ts',"  return replace(out,'    albedo *=","  out=replace(out,'    albedo = mix(albedo, surface, onRoad * roadPaint);','    albedo = mix(albedo,vec3(.1),onRoad);');\n  return replace(out,'    albedo *=",'native lane paint'],
  W6:['paved-shader.ts',"  return replace(out,'    albedo *=","  out=replace(out,'    albedo = mix(albedo, surface, onRoad * roadPaint);','    albedo = mix(albedo,vec3(.1),pavedCarFade(p));');\n  return replace(out,'    albedo *=",'native lane paint'],
  M5:['paved.ts','this.index.origin[1]-this.vy+z','this.index.origin[1]-this.vy-z','tile name'],
- INNSOUTH:['paved.ts','north < 5052420','north < 5052436','inn asphalt at 628575'],
- INNREEVES:['paved.ts','north >= reevesNorth || ','','inn asphalt at 628630'],
- INNSYDNEY:['paved.ts',' || east >= sydneyEast','','inn asphalt at 628640'],
+ LOTASPHALT:['terrain.ts','if(lotClass===1)out.lotAsphalt=true;','if(false)out.lotAsphalt=true;','paved lot asphalt contact'],
+ LOTGRAVEL:['terrain.ts','else if(lotClass===2)out.lotGravel=true;','else if(false)out.lotGravel=true;','paved lot gravel contact'],
+ LOTCANOPY:['terrain.ts','out.canopy=0;','','paved lot canopy clear'],
+ LOTWATER:['terrain.ts','!==WATER_COVER_CLASS','!==-1','paved lot water guard'],
  OPTIN:['main.ts','','','default-on gate'],
  NOOFF:['main.ts','','','default-on gate'],
  NODATA:['main.ts','','','default-on gate'],
 };
-const bundle=await build({stdin:{contents:"export {Paved,classTile,loadPaved} from './web/src/paved';export {pavedGroundShader,PAVED_SAMPLE,pavedGrassShader} from './web/src/paved-shader';export {pavedWeight,pavedTreeCell} from './web/src/paved-weight';export {createTitle} from './web/src/title';export {TERRAIN_FRAG} from './web/src/shaders';",resolveDir:root,loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',logLevel:'silent',plugins:[{name:'actual-paved-source',setup(b){
+const bundle=await build({stdin:{contents:"export {Paved,classTile,loadPaved} from './web/src/paved';export {pavedGroundShader,PAVED_SAMPLE,pavedGrassShader} from './web/src/paved-shader';export {pavedWeight,pavedTreeCell} from './web/src/paved-weight';export {createTitle} from './web/src/title';export {TERRAIN_FRAG} from './web/src/shaders';export {Terrain} from './web/src/terrain';export {Vehicle} from './web/src/vehicle';export {CAR_SPEC} from './web/src/vehicle-spec';export {BikeRide} from './web/src/bike-ride';",resolveDir:root,loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',logLevel:'silent',plugins:[{name:'actual-paved-source',setup(b){
  b.onResolve({filter:/^three$/},()=>({path:pathToFileURL(root+'/web/node_modules/three/build/three.module.js').href,external:true}));
- b.onLoad({filter:/\/(?:paved(?:-shader|-weight)?|title)\.ts$/},a=>{let s=readFileSync(a.path,'utf8');if(mutation&&a.path.endsWith('/'+changes[mutation][0])){const [,from,to]=changes[mutation];assert.equal(s.split(from).length,2);s=s.replace(from,to);}return {contents:s,loader:'ts'};});
+ b.onLoad({filter:/\/(?:paved(?:-shader|-weight)?|title|terrain|vehicle|bike-ride)\.ts$/},a=>{let s=readFileSync(a.path,'utf8');if(mutation&&a.path.endsWith('/'+changes[mutation][0])){const [,from,to]=changes[mutation];assert.equal(s.split(from).length,2);s=s.replace(from,to);}return {contents:s,loader:'ts'};});
 }}]});
-const {Paved,classTile,loadPaved,pavedGroundShader,pavedGrassShader,PAVED_SAMPLE,pavedWeight,pavedTreeCell,createTitle,TERRAIN_FRAG}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const {Paved,classTile,loadPaved,pavedGroundShader,pavedGrassShader,PAVED_SAMPLE,pavedWeight,pavedTreeCell,createTitle,TERRAIN_FRAG,Terrain,Vehicle,CAR_SPEC,BikeRide}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 // main.ts states the gate twice: where the boot starts the index read early, and where it waits. A gate mutant changes both.
 let main=readFileSync(root+'/web/src/main.ts','utf8');
 if(mutation==='OPTIN')main=main.replaceAll("params.get('paved') !== '0' && (!!manifest.paved || params.get('paved') === '1')","params.get('paved') === '1'");
@@ -229,39 +230,100 @@ try{
  time=1001;layer.update(1621,1515);await flush();assert.equal(requests.length,before+1,'retry resumes in same tile');assert.equal(layer.pending,0);assert.equal(layer.entries.values().next().value.failed,false);
  assert.equal(layer.lotClassAt(629644+3*2+1-628151.016,5052750.5-(5051364-7*2-1)),1,'lotClassAt recovers class 1 after retry');
 }finally{globalThis.fetch=oldFetch;console.warn=oldWarn;layer.texture.dispose();}
-// Put asphalt on both sides of the scope boundary so a loose clip cannot pass.
+// Mapped paved (class 1) and gravel (class 2) lots supply surface contact and clear residual canopy across all areas,
+// while preserving water cover class 4, mineral class 6, native road surfaces, and 1884 era isolation.
 {
- const village=[628151.016,5052750.5], tiles=new Map();
- const samples=[
-  [628596,5052453,1,true], // rear lot
-  [628575,5052430,1,true], // south end of the rear lot
-  [628630,5052536,1,false], // across Reeves Street
-  [628640,5052444,1,false], // across Sydney Road
-  [628590,5052463,0,false],
-  [628592,5052463,2,false],
- ];
- for(const [east,north,value] of samples){
-  const col=Math.floor((east-index.origin[0])/2), row=Math.floor((index.origin[1]-north)/2);
+ const THREE=await import(pathToFileURL(root+'/web/node_modules/three/build/three.module.js').href);
+ const oldTexLoad=THREE.TextureLoader.prototype.load;
+ THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
+ const village=[624271,5103301], origin=[591500,5136100];
+ const lotTiles=new Map();
+ const setCell=(east,north,value)=>{
+  const col=Math.floor((east-origin[0])/2), row=Math.floor((origin[1]-north)/2);
   const key=`${Math.floor(col/128)}_${Math.floor(row/128)}.r8`;
-  if(!tiles.has(key))tiles.set(key,new Uint8Array(16384));
-  tiles.get(key)[(row%128)*128+col%128]=value;
+  if(!lotTiles.has(key))lotTiles.set(key,new Uint8Array(16384));
+  lotTiles.get(key)[(row%128)*128+col%128]=value;
+ };
+ // Fill a 24 m patch around Mabou Hall lot (624432, 5103330) with class 1 asphalt, plus gravel, water, mineral, road cells.
+ for(let e=624420;e<=624444;e+=2)for(let n=5103318;n<=5103344;n+=2)setCell(e,n,1);
+ setCell(624450,5103330,2); // gravel lot
+ setCell(624454,5103330,1); // water cover guard cell
+ setCell(624458,5103330,1); // mineral priority cell
+ setCell(624462,5103330,1); // native road priority cell
+ const mabouIndex={version:1,source:'nstdb-designated-open-v1',area:'mabou',epsg:2961,origin,tileMetres:256,resolution:2,side:128,classes:{0:'unknown',1:'hard paved',2:'gravel lot'},tiles:[...lotTiles.keys()]};
+ const lotLayer=new Paved(mabouIndex,'mabou-lot-check',village);
+ const manifest={origin,village,size:65536,tile:256,height:{scale:0.01,offset:-100},canopy:{scale:0.2},seaFloor:-4,levels:{8:['128_128']},cover:{file:'none',xmin:0,ymin:0,xmax:256,ymax:256,res:1},roads:{file:'none',levels:{},encoding:{distance:0.1,halfWidth:0.05,signed:true,zero:128}}};
+ const terrain=new Terrain(manifest,'mabou-lot-check',{},1.5,-0.2);
+ terrain.paved=lotLayer;
+ // Tile 8/128_128 covers E 624268..624524, N 5103076..5103332 — shift tile origin cleanly around our test points.
+ const x0=624400-village[0], z0=village[1]-5103400, size=256, S=257;
+ const ground=new Float32Array(S*S), canopy=new Float32Array(S*S).fill(10.2), road=new Uint8Array(S*S*4);
+ // 15 deg uphill northward slope (-z direction) matching the Mabou Hall lot ramp toward Highway 19.
+ const slope=Math.tan(15*Math.PI/180);
+ for(let b=0;b<S;b++)for(let a=0;a<S;a++)ground[b*S+a]=25+(256-b)*slope;
+ // Mark (624462, 5103330) as a gravel road (kind 3, roadDist 0, halfWidth 3).
+ {
+  const a=Math.round((624462-village[0]-x0)/size*256), b=Math.round((village[1]-5103330-z0)/size*256);
+  for(let db=-1;db<=1;db++)for(let da=-1;da<=1;da++){const k=((b+db)*S+(a+da))*4;road[k]=128;road[k+1]=60;road[k+2]=3;}
  }
- const innIndex={...index,tiles:[...tiles.keys()]};
- const inn=new Paved(innIndex,'inn-check',village);
- const other=new Paved({...innIndex,area:'porthood'},'inn-other',village);
- const at=(layer,east,north)=>layer.maritimeInnAsphaltAt(east-village[0],village[1]-north);
- globalThis.fetch=async url=>new Response(tiles.get(String(url).split('/').pop()));
+ const fine={level:8,i:0,j:0,x0,z0,size,ground,canopy,road,brook:null};
+ terrain.find=()=>fine;
+ let coverClass=0;
+ terrain.groundClassAt=(x,z)=>{
+  const e=x+village[0], n=village[1]-z;
+  if(Math.abs(e-624454)<1&&Math.abs(n-5103330)<1)return 4;
+  if(Math.abs(e-624458)<1&&Math.abs(n-5103330)<1)return 6;
+  return coverClass;
+ };
+ globalThis.fetch=async url=>new Response(lotTiles.get(String(url).split('/').pop()));
  try{
-  assert.equal(at(inn,628596,5052453),false,'unloaded inn tile');
-  for(const layer of [inn,other])layer.update(628596-village[0],village[1]-5052453);
+  const ax=624432-village[0], az=village[1]-5103330;
+  // Before paved tile loads: raw canopy remains and lotAsphalt is unset.
+  const pre=terrain.surfaceAt(ax,az);
+  assert.equal(pre.lotAsphalt,undefined,'unloaded paved tile leaves lotAsphalt unset');
+  assert.ok(pre.canopy>9,'unloaded paved tile leaves canopy intact');
+  lotLayer.update(ax,az);
   await flush();
-  for(const [east,north,,expected] of samples)
-   assert.equal(at(inn,east,north),expected,`inn asphalt at ${east}, ${north}`);
-  assert.equal(at(other,628596,5052453),false,'other area');
-  inn.update(30000,30000);
-  assert.equal(at(inn,628596,5052453),false,'evicted inn tile');
+  const sAsphalt=terrain.surfaceAt(ax,az);
+  assert.equal(sAsphalt.lotAsphalt,true,'paved lot asphalt contact');
+  assert.equal(sAsphalt.lotGravel,undefined,'asphalt cell is not gravel');
+  assert.equal(sAsphalt.canopy,0,'paved lot canopy clear');
+  const sGravel=terrain.surfaceAt(624450-village[0],az);
+  assert.equal(sGravel.lotGravel,true,'paved lot gravel contact');
+  assert.equal(sGravel.lotAsphalt,undefined,'gravel cell is not asphalt');
+  assert.equal(sGravel.canopy,0,'paved lot canopy clear');
+  const sWater=terrain.surfaceAt(624454-village[0],az);
+  assert.equal(sWater.lotAsphalt,undefined,'paved lot water guard');
+  assert.ok(sWater.canopy>9,'paved lot water guard');
+  const sMineral=terrain.surfaceAt(624458-village[0],az);
+  assert.equal(sMineral.mineral,true,'mineral priority preserved');
+  assert.equal(sMineral.lotAsphalt,undefined,'mineral takes priority over lotAsphalt');
+  const sRoad=terrain.surfaceAt(624462-village[0],az);
+  assert.equal(sRoad.lotAsphalt,undefined,'native road keeps its own surface');
+  terrain.cartRoads=true;
+  const sEra=terrain.surfaceAt(ax,az);
+  assert.equal(sEra.lotAsphalt,undefined,'1884 era ignores modern paved lots');
+  assert.ok(sEra.canopy>9,'1884 era keeps raw canopy');
+  terrain.cartRoads=false;
+  // Real Vehicle with touch controls drives uphill off the 15 deg asphalt lot (was 0.00 m / brush before fix).
+  const rig={root:new THREE.Group(),body:new THREE.Group(),wheels:{fl:new THREE.Group(),fr:new THREE.Group(),rl:new THREE.Group(),rr:new THREE.Group()},steer:{fl:new THREE.Group(),fr:new THREE.Group()},driverEye:new THREE.Object3D(),brakeLights:[]};
+  const fakeRoads={roads:[],nearest:()=>null,deckHeight:()=>null,nameAt:()=>null};
+  const v=new Vehicle(rig,terrain,fakeRoads,-0.2,CAR_SPEC);
+  v.strongHelp=true; v.touchSpeedLimit=true;
+  v.place(ax,az,0);
+  for(let f=0;f<120;f++)v.update(1/60,{throttle:1,steer:0,handbrake:false,touch:true});
+  assert.equal(v.surfaceName,'pavement','paved lot asphalt contact');
+  assert.ok(Math.hypot(v.x-ax,v.z-az)>3,'paved lot asphalt contact: car drives uphill cleanly');
+  assert.ok(v.speed*3.6>12,'paved lot asphalt contact: car accelerates uphill cleanly');
+  // BikeRide also resolves asphalt and gravel lots cleanly.
+  const bikeCtx={terrain:{cartRoads:false},roads:{deckHeight:()=>null},x:ax,z:az,y:25};
+  assert.equal(BikeRide.prototype.surface.call(bikeCtx,sAsphalt).name,'pavement','paved lot asphalt contact');
+  assert.equal(BikeRide.prototype.surface.call(bikeCtx,sGravel).name,'gravel','paved lot gravel contact');
+  // Evicted tile clears lotAsphalt cleanly.
+  lotLayer.update(30000,30000);
+  assert.equal(terrain.surfaceAt(ax,az).lotAsphalt,undefined,'evicted paved tile clears lotAsphalt');
  }finally{
-  globalThis.fetch=oldFetch;inn.texture.dispose();other.texture.dispose();
+  globalThis.fetch=oldFetch;THREE.TextureLoader.prototype.load=oldTexLoad;lotLayer.texture.dispose();
  }
 }
 // Keep failing through enough attempts to prove the cap, not just the first retry.

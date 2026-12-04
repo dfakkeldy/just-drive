@@ -3,9 +3,16 @@
 // MABOU_MAIN_REPORT=1 prints every clearance (for placing things), then runs the asserts.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {inflateSync} from 'node:zlib';
+import * as THREE from '../web/node_modules/three/build/three.module.js';
 import {MabouMainSite, MAIN_PLACES, MAIN_ITEMS, STREET_LAMPS, FESTOONS, GAS_ISLANDS, GAS_ISLAND_Z, SIDEWALK, aimDrops, toMap} from '../web/src/mabou-main-site.ts';
 import {CORNER_SLACK} from '../web/src/site-solids.ts';
 import {pushOut} from '../web/src/parked.ts';
+import {Terrain} from '../web/src/terrain.ts';
+import {Roads} from '../web/src/roads.ts';
+import {Paved} from '../web/src/paved.ts';
+import {Vehicle} from '../web/src/vehicle.ts';
+import {CAR_SPEC} from '../web/src/vehicle-spec.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const report=process.env.MABOU_MAIN_REPORT==='1';
 let failed=0;
@@ -124,4 +131,58 @@ for(const s of site.solids){
 }
 // The sidewalk runs between the carriageway edge and the lamps.
 check(SIDEWALK.inner>=3.6&&SIDEWALK.outer<5.9-0.25&&SIDEWALK.outer-SIDEWALK.inner>=1.4);
+
+// 6. Mabou Hall paved parking lot (624432, 5103330): mapped asphalt clears residual canopy and drives off cleanly on touch GO.
+{
+ function png(bytes){
+  const chunks=[]; let w,h,ch;
+  for(let o=8;o<bytes.length;){const n=bytes.readUInt32BE(o),type=bytes.toString('ascii',o+4,o+8),p=bytes.subarray(o+8,o+8+n);o+=12+n;
+   if(type==='IHDR'){w=p.readUInt32BE(0);h=p.readUInt32BE(4);ch=p[9]===2?3:p[9]===6?4:0;}
+   if(type==='IDAT')chunks.push(p);}
+  const raw=inflateSync(Buffer.concat(chunks)),stride=w*ch,dec=new Uint8Array(stride*h),pixels=new Uint8ClampedArray(w*h*4);
+  const paeth=(a,b,c)=>{const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return pa<=pb&&pa<=pc?a:pb<=pc?b:c;};
+  for(let y=0;y<h;y++)for(let x=0;x<stride;x++){
+   const k=y*stride+x,a=x>=ch?dec[k-ch]:0,b=y?dec[k-stride]:0,c=y&&x>=ch?dec[k-stride-ch]:0,f=raw[y*(stride+1)];
+   dec[k]=(raw[y*(stride+1)+x+1]+[0,a,b,Math.floor((a+b)/2),paeth(a,b,c)][f])&255;}
+  for(let i=0;i<w*h;i++){pixels[i*4]=dec[i*ch];pixels[i*4+1]=dec[i*ch+1];pixels[i*4+2]=dec[i*ch+2];pixels[i*4+3]=ch===4?dec[i*ch+3]:255;}
+  return {pixels,width:w,height:h,close(){}};
+ }
+ const oldFetch=globalThis.fetch,oldBmp=globalThis.createImageBitmap,oldCanvas=globalThis.OffscreenCanvas,oldTex=THREE.TextureLoader.prototype.load;
+ globalThis.fetch=async path=>new Response(readFileSync(String(path)));
+ globalThis.createImageBitmap=async blob=>png(Buffer.from(await blob.arrayBuffer()));
+ globalThis.OffscreenCanvas=class{getContext(){let bmp;return {drawImage(b){bmp=b;},getImageData(){return {data:bmp.pixels};}};}};
+ THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
+ const tBase=`${baked}/terrain`, pavedIdx=read(`${tBase}/paved/index.json`);
+ const terrain=new Terrain(manifest,tBase,{},1.5,-0.2,site.clear);
+ terrain.low=true;
+ const paved=new Paved(pavedIdx,tBase,manifest.village);
+ terrain.paved=paved;
+ try{
+  const roadNet=new Roads(read(`${tBase}/roads.json`),manifest.village,terrain);
+  const size8=manifest.size/256, e0=624432, n0=5103330;
+  const i8=Math.floor((e0-manifest.origin[0])/size8), j8=Math.floor((manifest.origin[1]-n0)/size8);
+  // (624432, 5103330) sits 2 m south of the 8/128_127..128_128 boundary; load both tiles along the drive-off path.
+  await terrain.loadNow(8,i8,j8);
+  await terrain.loadNow(8,i8,j8-1);
+  const x0=e0-manifest.village[0], z0=manifest.village[1]-n0;
+  paved.update(x0,z0);
+  for(let k=0;k<30&&paved.pending>0;k++)await new Promise(r=>setImmediate(r));
+  assert.equal(paved.lotClassAt(x0,z0),1,'Hall lot is mapped hard paved');
+  const s0=terrain.surfaceAt(x0,z0);
+  assert.equal(s0?.lotAsphalt,true,'Hall lot reports lotAsphalt contact');
+  assert.equal(s0?.canopy,0,'Hall lot clears residual canopy on mapped asphalt');
+  const rig={root:new THREE.Group(),body:new THREE.Group(),wheels:{fl:new THREE.Group(),fr:new THREE.Group(),rl:new THREE.Group(),rr:new THREE.Group()},steer:{fl:new THREE.Group(),fr:new THREE.Group()},driverEye:new THREE.Object3D(),brakeLights:[]};
+  const v=new Vehicle(rig,terrain,roadNet,-0.2,CAR_SPEC);
+  v.strongHelp=true; v.touchSpeedLimit=true;
+  v.place(x0,z0,20*Math.PI/180);
+  for(let f=0;f<120;f++)v.update(1/60,{throttle:1,steer:0,handbrake:false,touch:true},()=>pushOut(v,site.solids));
+  const moved=Math.hypot(v.x-x0,v.z-z0);
+  assert.equal(v.surfaceName,'pavement','Hall lot drives on pavement, not brush');
+  assert.ok(moved>=3.0,`Hall lot touch GO must move off the lot (moved ${moved.toFixed(2)} m)`);
+  assert.ok(v.speed*3.6>=12,`Hall lot touch GO must accelerate cleanly (${(v.speed*3.6).toFixed(1)} km/h)`);
+ }finally{
+  paved.texture.dispose();
+  globalThis.fetch=oldFetch;globalThis.createImageBitmap=oldBmp;globalThis.OffscreenCanvas=oldCanvas;THREE.TextureLoader.prototype.load=oldTex;
+ }
+}
 console.log(`PASS mabou-main: ${groups.size} places replaced in the drawing (${gone.length} records), ${site.solids.length} solids (worst road gap ${worst.toFixed(2)} m), ${STREET_LAMPS.length} lamps, ${FESTOONS.length} festoons`);
