@@ -62,10 +62,21 @@ def ensure(repo=None):
     data=(repo/'data/baked').resolve().parent.parent
     if not (data/'data/baked/terrain/manifest.json').exists():raise RuntimeError('Standard data/baked link is required; no bake was checked')
     key=cache_key(repo,data)
-    parent=data/'data/work/bakes/paved-open-checks';parent.mkdir(parents=True,exist_ok=True)
-    work=parent/key[:20]
-    with (parent/'.lock').open('w') as lock:
+    work_root=(data/'data/work').resolve()
+    cache_dir=data/'data/work/paved-open-checks'
+    parent=cache_dir.resolve()
+    if cache_dir.is_symlink() or parent==work_root or not parent.is_relative_to(work_root):
+        raise ValueError('Output must be under data/work')
+    parent.mkdir(parents=True,exist_ok=True)
+    lock_path=parent/'.lock'
+    if lock_path.is_symlink():
+        raise ValueError('Output must be under data/work')
+    with lock_path.open('w') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
+        work_entry=parent/key[:20]
+        work=work_entry.resolve()
+        if work_entry.is_symlink() or work==parent or not work.is_relative_to(parent):
+            raise ValueError('Output must be under data/work')
         if (work/'complete.json').exists() and not complete(work):raise RuntimeError('Incomplete work bake; no data was checked')
         if not (work/'complete.json').exists():
             from areas import AREAS as area_configs
