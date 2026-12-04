@@ -90,7 +90,7 @@ export class Multiplayer {
       for (const e of [this.badge, this.unreadDot]) { e.setAttribute('aria-hidden', 'true'); this.gear.append(e); }
     }
     if (this.chip) {
-      this.chip.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);z-index:5;'
+      this.chip.style.cssText = 'position:fixed;left:50%;top:calc(var(--safe-top,env(safe-area-inset-top,0px)) + 6px);transform:translateX(-50%);z-index:5;'
         + 'padding:3px 10px;border-radius:10px;background:rgba(11,22,32,.72);color:#eef2f6;font:12px/1.4 system-ui,sans-serif;'
         + 'pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis';
       this.chip.setAttribute('role', 'status');
@@ -163,7 +163,7 @@ export class Multiplayer {
   private fitChip(): void {
     if (!this.chip) return;
     this.chip.style.maxWidth = 'min(440px,92vw)';
-    this.chip.style.top = 'calc(env(safe-area-inset-top,0px) + 6px)';
+    this.chip.style.top = 'calc(var(--safe-top,env(safe-area-inset-top,0px)) + 6px)';
     const box = this.chip.getBoundingClientRect();
     let top = box.top;
     const readouts = ['hud', 'gear', 'shiftHud', 'stopHint', 'miniMap', 'radio', 'photoTag', 'pauseButton', 'placesButton', 'bigMapButton', 'endShift', 'gameResults'];

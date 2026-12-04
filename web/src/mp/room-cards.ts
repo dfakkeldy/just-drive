@@ -30,7 +30,7 @@ body.tcOn #phoneTop #gear{position:relative}
 #mpChatButton{width:100%;text-align:left}
 #mpChatButton::after{content:'';float:right;width:12px;height:12px;margin-top:.25em;background:currentColor;clip-path:polygon(25% 8%,85% 50%,25% 92%);transition:transform .15s}
 #mpChatButton[aria-expanded="true"]::after{transform:rotate(90deg)}
-.roomCountdown{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:7;pointer-events:none;color:#ffca64;text-shadow:2px 0 #0b1620,-2px 0 #0b1620,0 2px #0b1620,0 -2px #0b1620;font:800 96px/1 var(--mono);font-variant-numeric:tabular-nums}
+.roomCountdown{position:fixed;left:50%;top:calc(72px + var(--safe-top,env(safe-area-inset-top,0px)));transform:translateX(-50%);z-index:7;pointer-events:none;color:#ffca64;text-shadow:2px 0 #0b1620,-2px 0 #0b1620,0 2px #0b1620,0 -2px #0b1620;font:800 96px/1 var(--mono);font-variant-numeric:tabular-nums}
 .roomCountdown[hidden]{display:none}
 body.tcOn .roomCountdown{font-size:72px}
 .roomCountdownSay{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -72,7 +72,7 @@ export function removeRoomCard(card: HTMLElement | null): void {
 export function fitRoomCards(): void {
   const result = document.getElementById('gameResults');
   if (result && !result.hidden) {
-    result.style.maxWidth = 'min(320px,70vw)'; result.style.top = 'calc(env(safe-area-inset-top,0px) + 58px)';
+    result.style.maxWidth = 'min(320px,70vw)'; result.style.top = 'calc(var(--safe-top,env(safe-area-inset-top,0px)) + 58px)';
     const center = innerWidth / 2;
     for (const id of ['pauseButton','placesButton','gear','endShift']) {
       const b = document.getElementById(id)?.getBoundingClientRect(), r = result.getBoundingClientRect();

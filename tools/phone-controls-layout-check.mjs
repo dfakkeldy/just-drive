@@ -13,7 +13,16 @@ await checkTouchControlsMount();
 const source=readFileSync('web/src/phone-controls-layout.ts','utf8');
 const css=readFileSync('web/src/phone-layout.ts','utf8');
 const carrier=readFileSync('web/index.html','utf8');
+const roadHud=readFileSync('web/src/road-condition-hud.ts','utf8');
 const browser=readFileSync('tools/phone-hud-browser.mjs','utf8');
+assert.match(carrier,/<meta name="apple-mobile-web-app-capable" content="yes">/,'dev carrier declares Home Screen web app capability');
+assert.match(carrier,/<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/,'dev carrier declares translucent iOS status bar');
+assert.match(carrier,/--safe-top: calc\(max\(var\(--safe-top-raw\), 60px\) \+ 26px\)/,'tall portrait Home Screen enforces blur-band clearance even when safe-area-inset-top is 0');
+assert.match(carrier,/#pauseScreen section\{[^}]*max-height:min\(90dvh,100%\)/,'pause dialog section caps its scroll height inside safe-area padding');
+assert.match(roadHud,/document\.getElementById\('phoneHint'\) \?\? document\.body/,'road-condition chip mounts inside #phoneHint on phones');
+assert.match(roadHud,/body\.tcOn #roadCondition\{[^}]*position:static/,'road-condition chip participates in #phoneHint flow on phones');
+assert.match(roadHud,/body\.tcOn #roadCondition\{[^}]*white-space:normal;overflow:visible;text-overflow:clip/,'road-condition chip wraps on phones instead of truncating hazard text');
+assert.match(css,/body\.tcOn #phoneHint\{[^}]*display:flex;flex-direction:column/,'phone hint stacks #stopHint and #roadCondition without overlap');
 // The built site puts the carrier's <style> after the module CSS, so the landscape strip rule must outrank
 // the carrier's body.tcOn.compactPhone #placeArrival min-width by specificity, not by order.
 assert.ok(/body\.tcOn\.compactPhone #placeArrival\{[^}]*min-width:min\(220px,100%\)/.test(carrier),'carrier keeps its arrival min-width');
@@ -35,7 +44,11 @@ const mutations=process.argv.includes('--mutations') ? [
  ['grown-status-ignored','Math.max(56, v.statusHeight ?? 56)','56'],
  ['fixed-portrait-pedals','Math.min(100, available)','100'],
  ['ignore-safe-bottom','const bottom = v.height - v.bottom - 8','const bottom = v.height - 8'],
+ ['mail-right-top-limit-removed','const rightTopLimit = (v.top ?? 6) + (v.mail ? 56 : 3 * 56 + 2 * gap);','const rightTopLimit = (v.top ?? 6) + (v.mail ? -999 : 3 * 56 + 2 * gap);'],
  ['landscape-stacking-removed','sideDrive || rightSpace < 142','false'],
+ ['landscape-moved-hint-oscillation','else if (el.parentElement === panel && !hidden)','else if (false)'],
+ ['landscape-moved-arrival-oscillation','if (arrival) {','if (false && arrival) {'],
+ ['unmeasured-arrival-fallback-too-tall','Math.max(14, el.getBoundingClientRect?.().height ?? 14)','Math.max(32, el.getBoundingClientRect?.().height ?? 32)'],
  ['native-safe-area-unobserved','resize.observe(root);','/* native padding changes not observed */'],
  ['readout-overflow-ignored','return start + height + 6 > Math.min(...stops);','return false;'],
  ['writer-not-positioned',": 'absolute',",": 'static',"],
@@ -46,11 +59,16 @@ async function verify(text, styles=css) {
  let cases=0;
  const views=[];
  for(let width=320;width<=480;width+=20)for(let height=460;height<=1000;height+=20)if(height>=width)
-  for(const [bottom,top] of [[0,6],...(height>=553?[[34,63]]:[])])views.push({width,height,left:0,right:0,bottom,top,safeTop:top===63?47:0});
+  for(const [bottom,top,safeTop] of [[0,6,0],...(height>=553?[[34,height>=740?92:69,47]]:[]),...(height>=740?[[34,92,0],[34,92,59]]:[])])views.push({width,height,left:0,right:0,bottom,top,safeTop});
  for(let width=500;width<=1100;width+=25)for(let height=265;height<=500;height+=15)if(width>height)
-  for(const inset of [false,true])for(const standalone of [false,true])views.push({width,height,left:inset?47:0,right:inset?47:0,bottom:inset?21:0,top:Math.min(standalone?16:6,Math.max(0,.22*height-56)),safeTop:0});
- for(const [width,height,inset] of [[320,568,false],[320,640,false],[360,740,false],[280,653,false],[344,1000,false],[600,400,false],[568,280,false],[320,460,false],[553,375,false],[667,375,true],[568,320,false],[640,360,false],[375,553,false],[375,667,false],[390,664,false],[390,844,false],[430,932,false]])
+  for(const inset of [false,true])for(const standalone of [false,true])views.push({width,height,left:inset?47:0,right:inset?47:0,bottom:inset?21:0,top:Math.min(standalone?24:6,Math.max(0,.22*height-56)),safeTop:0});
+ for(const [width,height,inset] of [[320,568,false],[320,640,false],[360,740,false],[280,653,false],[344,1000,false],[600,400,false],[568,280,false],[320,460,false],[553,375,false],[667,375,true],[568,320,false],[640,360,false],[375,553,false],[375,667,false],[390,664,false],[390,844,false],[393,852,false],[430,932,false]])
   views.push({width,height,left:inset?47:0,right:inset?47:0,bottom:inset?21:0,top:width>height?Math.min(6,Math.max(0,.22*height-56)):6});
+ // Standalone short portrait (375x553 with 47/59px top and 34px bottom -> top 69/81): tcReset must clear #gear.
+ views.push({width:375,height:553,left:0,right:0,bottom:34,top:69,safeTop:47});
+ views.push({width:375,height:553,left:0,right:0,bottom:34,top:81,safeTop:59});
+ views.push({width:393,height:852,left:0,right:0,bottom:34,top:92,safeTop:0});
+ views.push({width:393,height:852,left:0,right:0,bottom:34,top:92,safeTop:59});
  const inventory=legacy.match(/const SIZES = \(process\.env\.SIZES \?\? '([^']+)'/);assert.ok(inventory,'browser size inventory');
  for(const token of inventory[1].split(/\s+/)){
   const [w,h]=token.replace('-plain','').split('x').map(Number);
@@ -145,14 +163,20 @@ async function verify(text, styles=css) {
  assert.ok(!phoneReadoutsInSettings({width:844,height:390,left:0,right:0,bottom:0,mail:true,pull:false}));
  // Native safe-area CSS changes need no window resize or DOM-style mutation.
  const all=[],resizeHooks=[],mutationHooks=[];
- let customHintHeight=null;
+ let customHintHeight=null,customStopHeight=null,customArrivalHeight=null,customRoadHeight=17;
  class Element {
   id='';children=[];parentElement=null;hidden=false;style={removeProperty(k){delete this[k];}};classes=new Set(['tcOn']);
   classList={contains:k=>this.classes.has(k),add:k=>this.classes.add(k),remove:k=>this.classes.delete(k),toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k)};
   constructor(id=''){this.id=id;all.push(this);}
   appendChild(e){if(e.parentElement)e.parentElement.children=e.parentElement.children.filter(x=>x!==e);e.parentElement=this;this.children.push(e);return e;}
   insertBefore(e,b){this.appendChild(e);this.children.pop();this.children.splice(this.children.indexOf(b),0,e);}
-  getBoundingClientRect(){return {height:this.id==='phoneHint'&&customHintHeight!==null?customHintHeight:innerWidth>innerHeight?14:36};}
+  getBoundingClientRect(){
+   if(this.id==='phoneHint'&&customHintHeight!==null)return {height:customHintHeight};
+   if(this.id==='stopHint'&&customStopHeight!==null)return {height:customStopHeight};
+   if(this.id==='placeArrival'&&customArrivalHeight!==null)return {height:this.hidden?0:customArrivalHeight};
+   if(this.id==='roadCondition')return {height:this.hidden?0:customRoadHeight};
+   return {height:innerWidth>innerHeight?14:36};
+  }
  }
  let safe={top:0,bottom:0};
  const root=new Element('phoneHud'),middle=new Element('phoneMiddle'),readout=new Element('phoneReadouts'),settings=new Element('settings');
@@ -214,6 +238,107 @@ async function verify(text, styles=css) {
  settings.classList.remove('open');
  fireMutation(settings);
  assert.equal(readout.parentElement,middle,'closing Settings with no hint returns readouts to the HUD');
+ // Landscape road-condition + stopHint oscillation regression (874x402 standalone, 47 px sides, 21 px bottom):
+ // moving #stopHint into Settings shrinks #phoneHint from 56 px to 36 px while #roadCondition stays visible;
+ // the layout must settle in Settings without alternating, then return once #roadCondition hides.
+ document.body.classList.remove('exploreMode');
+ const phoneHint=document.getElementById('phoneHint'),stopHint=document.getElementById('stopHint');
+ const roadCondition=new Element('roadCondition');roadCondition.hidden=false;
+ phoneHint.appendChild(stopHint);phoneHint.appendChild(roadCondition);
+ stopHint.textContent='CAMERA: photo · gear: end shift';
+ globalThis.innerWidth=874;globalThis.innerHeight=402;safe={top:18,bottom:21,left:47,right:47};
+ customStopHeight=36;customRoadHeight=17;customHintHeight=56;
+ fireResize(root);fireResize(phoneHint);
+ assert.equal(readout.parentElement.id,'phoneReadoutsPanel','874x402 with 56px hint+road moves readouts to Settings');
+ assert.equal(stopHint.parentElement.id,'phoneReadoutsPanel','874x402 moves stopHint to Settings');
+ // Simulate #phoneHint shrinking to min-height 36px after #stopHint moves out while #roadCondition remains visible.
+ customHintHeight=36;
+ for(let pass=0;pass<4;pass++){
+  fireResize(phoneHint);
+  assert.equal(readout.parentElement.id,'phoneReadoutsPanel','landscape road alert settles in Settings without oscillating (pass '+pass+')');
+  assert.equal(stopHint.parentElement.id,'phoneReadoutsPanel','landscape stopHint stays settled in Settings (pass '+pass+')');
+ }
+ // Once the 5.5s road alert hides, readouts and stopHint return cleanly to the HUD and stay settled.
+ roadCondition.hidden=true;
+ fireMutation(phoneHint);
+ assert.equal(readout.parentElement,middle,'hiding road alert restores readouts to the HUD');
+ assert.equal(stopHint.parentElement,phoneHint,'hiding road alert restores stopHint to #phoneHint');
+ fireResize(phoneHint);
+ assert.equal(readout.parentElement,middle,'restored HUD stays settled');
+ // Explore-mode landscape oscillation regression (844x390 standalone, 47 px sides, 21 px bottom):
+ // #placeArrival + #roadCondition move readouts to Settings, then PlacesUI moves #placeArrival to #phoneReadoutsPanel,
+ // shrinking #phoneHint to just #roadCondition. The planner must stay settled without alternating, then restore once hidden.
+ document.body.classList.add('exploreMode');
+ stopHint.hidden=true;
+ const placeArrival=new Element('placeArrival');placeArrival.hidden=false;placeArrival.textContent='Mabou Village — General Store';
+ const readoutPanel=document.getElementById('phoneReadoutsPanel');
+ phoneHint.appendChild(placeArrival);
+ roadCondition.hidden=false;
+ globalThis.innerWidth=844;globalThis.innerHeight=390;safe={top:18,bottom:21,left:47,right:47};
+ customArrivalHeight=40;customRoadHeight=30;customHintHeight=73;
+ const syncPlacesPhone=()=>{const target=document.body.classList.contains('phoneReadoutsMenu')&&innerWidth>innerHeight?readoutPanel:phoneHint;if(placeArrival.parentElement!==target)target.appendChild(placeArrival);};
+ fireResize(root);fireResize(phoneHint);syncPlacesPhone();
+ assert.equal(readout.parentElement,readoutPanel,'844x390 explore with arrival+road moves readouts to Settings');
+ assert.equal(placeArrival.parentElement,readoutPanel,'PlacesUI moves #placeArrival into Settings panel');
+ // #phoneHint now holds only #roadCondition (30 px); six alternating passes must remain settled in Settings.
+ customHintHeight=30;
+ for(let pass=0;pass<6;pass++){
+  fireResize(phoneHint);syncPlacesPhone();
+  assert.equal(readout.parentElement,readoutPanel,'explore landscape arrival+road settles in Settings without oscillating (pass '+pass+')');
+  assert.equal(placeArrival.parentElement,readoutPanel,'explore #placeArrival stays settled in Settings (pass '+pass+')');
+ }
+ // Leaving the arrival zone hides #placeArrival inside Settings; layout must restore readouts cleanly.
+ placeArrival.hidden=true;
+ fireMutation(readoutPanel);syncPlacesPhone();
+ assert.equal(readout.parentElement,middle,'hiding #placeArrival inside Settings restores explore readouts to the HUD');
+ assert.equal(placeArrival.parentElement,phoneHint,'restored explore HUD returns #placeArrival home');
+ // First-arrival sequence at 812x375 standalone (47 px sides, 21 px bottom):
+ // a two-line road alert moves readouts to Settings before #placeArrival has ever been measured;
+ // entering an arrival zone while in Settings must not trap readouts there once the road alert clears.
+ {
+  const coldAll=[],coldResize=[],coldMut=[];
+  let coldHintH=30,coldRoadH=30;
+  class ColdEl {
+   id='';children=[];parentElement=null;hidden=false;textContent='';style={removeProperty(k){delete this[k];},setProperty(k,v){this[k]=v;}};classes=new Set(['tcOn','exploreMode']);
+   classList={contains:k=>this.classes.has(k),add:k=>this.classes.add(k),remove:k=>this.classes.delete(k),toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k)};
+   constructor(id=''){this.id=id;coldAll.push(this);}
+   appendChild(e){if(e.parentElement)e.parentElement.children=e.parentElement.children.filter(x=>x!==e);e.parentElement=this;this.children.push(e);return e;}
+   insertBefore(e,b){this.appendChild(e);this.children.pop();this.children.splice(this.children.indexOf(b),0,e);}
+   getBoundingClientRect(){
+    if(this.id==='phoneHint')return {height:coldHintH};
+    if(this.id==='roadCondition')return {height:this.hidden?0:coldRoadH};
+    if(this.id==='placeArrival')return {height:0};
+    return {height:this.id==='phoneTop'?56:14};
+   }
+  }
+  const cRoot=new ColdEl('phoneHud'),cMid=new ColdEl('phoneMiddle'),cRead=new ColdEl('phoneReadouts'),cSet=new ColdEl('settings');
+  cSet.classes.clear();cMid.appendChild(cRead);cSet.appendChild(new ColdEl('startOver'));
+  const cHint=new ColdEl('phoneHint'),cRoad=new ColdEl('roadCondition'),cArr=new ColdEl('placeArrival');
+  cArr.hidden=true;cArr.textContent='Mabou Village — General Store';
+  cHint.appendChild(cRoad);cHint.appendChild(cArr);
+  for(const id of ['phoneTop','phoneDrive','stopHint','tcSteer','tcBrake','tcGo','tcReset','tcView','tcHorn'])new ColdEl(id);
+  const cBody=new ColdEl('body');cBody.classes.add('homeScreen');
+  const prevDoc=globalThis.document,prevMO=globalThis.MutationObserver,prevRO=globalThis.ResizeObserver;
+  globalThis.document={body:cBody,documentElement:new ColdEl('html'),createElement:()=>new ColdEl(),getElementById:id=>coldAll.find(e=>e.id===id)??null};
+  globalThis.MutationObserver=class{constructor(cb){this.cb=cb;}observe(target){coldMut.push({target,cb:this.cb});}};
+  globalThis.ResizeObserver=class{constructor(cb){this.cb=cb;}observe(target){coldResize.push({target,cb:this.cb});}};
+  globalThis.innerWidth=812;globalThis.innerHeight=375;safe={top:18,bottom:21,left:47,right:47};
+  try {
+   installPhoneControls(cRoot);
+   const cPanel=globalThis.document.getElementById('phoneReadoutsPanel');
+   assert.equal(cRead.parentElement,cPanel,'812x375 standalone two-line road alert moves readouts to Settings before any arrival');
+   // Enter an arrival zone while readouts are already in Settings: PlacesUI places #placeArrival directly into Settings (height 0 while hidden).
+   cArr.hidden=false;cPanel.appendChild(cArr);
+   for(const h of coldMut)if(h.target===cPanel)h.cb([]);
+   assert.equal(cRead.parentElement,cPanel,'unmeasured arrival stays in Settings while road alert is still visible');
+   // Road alert clears: 14 px landscape arrival strip fits on the HUD, so readouts must return.
+   cRoad.hidden=true;coldHintH=0;
+   for(const h of coldMut)if(h.target===cHint)h.cb([]);
+   assert.equal(cRead.parentElement,cMid,'clearing road alert restores readouts even with an unmeasured first arrival in Settings');
+  } finally {
+   globalThis.document=prevDoc;globalThis.MutationObserver=prevMO;globalThis.ResizeObserver=prevRO;
+  }
+ }
  return cases;
 }
 console.log('PASS '+await verify(source)+' production size/hint-grid layouts using browser geometry rules, native safe-area lifecycle, PULL and menu restoration');

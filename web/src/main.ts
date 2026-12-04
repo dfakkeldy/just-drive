@@ -157,6 +157,7 @@ import { Fishing } from './fishing';
 import { Deckhand } from './deckhand';
 import { PublicWharves, hasWharves } from './wharves';
 import { createTouchControls, moveEndShiftToSettings } from './touch';
+import { trackHomeScreen } from './phone-layout';
 import { scrollMore } from './scroll-more';
 import { createGamepad } from './gamepad';
 import { drivingHelpSetting } from './driving-help';
@@ -271,6 +272,7 @@ const christmasSettings = DAILY
 
 const page = pageState(params, import.meta.env.DEV, SITE.brand === 'just' ? document.title : undefined);
 if (ERA.title) page.setTitle(ERA.title, true);
+trackHomeScreen();
 const isEmbeddedFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const backCamera = shouldShowCameraBack(params, isEmbeddedFrame);
 const cameraBack = backCamera ? mountHighwayCameraBackControl({ camera: backCamera, site: SITE, areaId: backCamera.area, params }) : null;

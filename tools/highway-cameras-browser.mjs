@@ -458,6 +458,44 @@ try {
     backCheck.present && backCheck.coarsePointer && backCheck.width >= 48 && backCheck.height >= 48 && backCheck.hitOk && backCheck.inViewport && backCheck.safeTop >= 67 && backCheck.safeLeft >= 28,
     'Full view on phone must boot coarse-pointer path and show a clear, thumb-sized, safe-area-aware Back control: ' + JSON.stringify(backCheck),
   );
+  // Home Screen (standalone) must keep #cameraBackButton below the ~85 pt iOS status-bar blur band at 0 px and 59 px insets,
+  // via display-mode: standalone (when supported by the browser) and via the iOS navigator.standalone fallback.
+  await shotPage.send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: 'standalone' }] });
+  const nativeStandalone = await shotPage.read(`matchMedia('(display-mode: standalone)').matches`);
+  if (!nativeStandalone) {
+    await shotPage.read(`Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); dispatchEvent(new Event('pageshow'));`);
+  }
+  const standaloneBack = await shotPage.read(`(() => {
+    const btn = document.getElementById('cameraBackButton');
+    const measure = inset => {
+      document.documentElement.style.setProperty('--test-safe-top', inset + 'px');
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { top: r.top, bottom: r.bottom, hitOk: hit === btn || btn.contains(hit), inViewport: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight };
+    };
+    const m0 = measure(0), m59 = measure(59);
+    document.documentElement.style.removeProperty('--test-safe-top');
+    return { m0, m59 };
+  })()`);
+  await shotPage.send('Emulation.setEmulatedMedia', { features: [] });
+  const navStandaloneBack = await shotPage.read(`(() => {
+    const btn = document.getElementById('cameraBackButton');
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+    dispatchEvent(new Event('pageshow'));
+    document.documentElement.style.setProperty('--test-safe-top', '0px');
+    const r0 = btn.getBoundingClientRect();
+    Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
+    dispatchEvent(new Event('pageshow'));
+    document.documentElement.style.removeProperty('--test-safe-top');
+    const rBrowser = btn.getBoundingClientRect();
+    return { homeScreenTop: r0.top, browserTop: rBrowser.top };
+  })()`);
+  assert.ok(
+    standaloneBack.m0.top >= 97 && standaloneBack.m0.hitOk && standaloneBack.m0.inViewport &&
+    standaloneBack.m59.top >= 97 && standaloneBack.m59.hitOk && standaloneBack.m59.inViewport &&
+    navStandaloneBack.homeScreenTop >= 97 && Math.abs(navStandaloneBack.browserTop - backCheck.top) < 1,
+    'Home Screen standalone Full view must clear the 85 pt iOS blur band for #cameraBackButton: ' + JSON.stringify({ nativeStandalone, standaloneBack, navStandaloneBack, browserTop: backCheck.top }),
+  );
   await shotPage.shot(`${out}/canso-causeway-fullview-back-phone.png`);
 
   // Tap Back with real touch input at the measured button center -> returns to the title card we came from.
