@@ -138,18 +138,21 @@ export class TallLandmarks {
   private readonly wires: { mesh: THREE.LineSegments; x: number; z: number; radius: number }[] = [];
   private nextSeat = 0;
   readonly turbineCount: number;
+  readonly coarse: boolean;
   readonly causewayLinesOnly: boolean;
 
   /** `coarse` (the phone's Coarse far views): no draws unless `causewayLinesOnly` keeps the two causeway circuits.
    *  The turbines' solids stay; FarTurbines draws them. */
   constructor(rawData: TallFile, private terrain: Terrain, low: boolean, shared: Record<string, THREE.IUniform>, dark: boolean, showFar = FAR_TURBINES, coarse = false, causewayLinesOnly = false) {
+    this.coarse = coarse;
     this.causewayLinesOnly = causewayLinesOnly;
-    const data = coarse
-      ? (causewayLinesOnly ? { ...rawData, turbines: [], far: [], towers: [], lines: causewayTransmissionLines(rawData.mid) } : rawData)
-      : (causewayLinesOnly ? rawData : mergeStraitTall(rawData));
+    const data = causewayLinesOnly
+      ? { ...rawData, turbines: [], far: [], towers: [], lines: causewayTransmissionLines(rawData.mid) }
+      : (coarse ? rawData : mergeStraitTall(rawData));
     const village = terrain.manifest.village;
     // Unknown far ground is retained as null in data; do not float a turbine on a guessed sea-level base.
-    const turbines = [...rawData.turbines, ...(showFar ? rawData.far : [])].filter(p => p.ground !== null);
+    const turbineSource = coarse ? rawData : data;
+    const turbines = [...turbineSource.turbines, ...(showFar ? turbineSource.far : [])].filter(p => p.ground !== null);
     this.turbineCount = turbines.length;
     if (coarse) {
       // FarTurbines' shaft scales with the rotor diameter: the solid is as wide as the drawn base.

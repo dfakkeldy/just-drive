@@ -30,3 +30,9 @@ const shift=(baseline,sign,state,deltas)=>{
 export const effective=(baseline,state=farLand(),deltas=FAR_DELTAS)=>shift(baseline,1,state,deltas);
 /** What --update/--raise writes: always the land without the far pack. */
 export const stored=(next,state=farLand(),deltas=FAR_DELTAS)=>shift(next,-1,state,deltas);
+/** Phone Off must draw no far pack; only a standalone causeway-corridor TallLandmarks on a Causeway site is allowed. */
+export function phoneOffFarDrawn(state){
+ if(state.farLand||state.farTurbines)return true;
+ if(!state.tall)return false;
+ return !(state.causewaySite&&state.tall.causewayLinesOnly===true&&state.tall.coarse===false&&state.tall.turbineCount===0&&state.tall.extraMeshes!==true);
+}

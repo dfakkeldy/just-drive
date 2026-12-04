@@ -727,6 +727,7 @@ if (causewaySite) {
     ? (e, n) => prevCanopyExcludes(e, n) || causewaySite.excludesCanopy(e, n)
     : causewaySite.excludesCanopy;
 }
+if (import.meta.env.DEV) expose({ causewaySite }, false);
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
   ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
 if (waterTowers) {

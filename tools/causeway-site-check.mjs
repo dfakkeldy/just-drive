@@ -279,14 +279,36 @@ assert.equal(synth.surface(offLaneSE[0], offLaneSE[1]), null, 'CPU surface() lea
   const file = causewayTransmissionFile(synthManifest);
   const phoneOffTall = new TallLandmarks(file, fakeTerrain, true, {}, false, false, false, true);
   assert.equal(phoneOffTall.causewayLinesOnly, true, 'phone Off causeway lines sets causewayLinesOnly');
+  assert.equal(phoneOffTall.coarse, false, 'phone Off causeway lines sets coarse=false');
   assert.equal(phoneOffTall.turbineCount, 0, 'phone Off causeway lines add zero turbines');
   assert.ok(phoneOffTall.group.children.some(c => c.isInstancedMesh) && phoneOffTall.group.children.some(c => c.isLineSegments), 'phone Off draws both causeway tower and wire meshes');
   assert.ok(phoneOffTall.solids.length >= 10, 'phone Off keeps causeway tower solids');
   assert.ok(triangleCount(phoneOffTall.group) < 1000, 'phone Off LOW causeway towers stay under 1000 triangles');
 
   const withTurbine = { ...file, turbines: [{ e: 625000, n: 5055000, ground: 50, hub: 100, diameter: 120 }] };
+  const withExtraLandmarks = {
+    ...withTurbine,
+    far: [{ e: 626000, n: 5056000, ground: 60, hub: 100, diameter: 120 }],
+    towers: [{ e: 624000, n: 5055500, ground: 40, height: 60 }],
+    lines: [...file.lines, {
+      pts: [[624100, 5055000], [624500, 5055000]],
+      towers: [{ e: 624100, n: 5055000, ground: 40, height: 30, station: 0, kind: 'standard' }, { e: 624500, n: 5055000, ground: 40, height: 30, station: 400, kind: 'standard' }],
+      spans: [{ sag: 4, ground: [40, 40], clearance: [40, 40] }],
+      circuits: 1, ref: 'EXTRA', source: 'test:extra',
+    }],
+  };
+  const standaloneStripped = new TallLandmarks(withExtraLandmarks, fakeTerrain, true, {}, false, true, false, true);
+  assert.equal(standaloneStripped.causewayLinesOnly, true, 'standalone causewayLinesOnly keeps flag');
+  assert.equal(standaloneStripped.coarse, false, 'standalone causewayLinesOnly sets coarse=false');
+  assert.equal(standaloneStripped.turbineCount, 0, 'standalone causewayLinesOnly strips turbines even when rawData has them');
+  assert.equal(standaloneStripped.group.getObjectByName('tall-rotors'), undefined, 'standalone causewayLinesOnly builds no turbine rotors');
+  assert.equal(standaloneStripped.group.children.filter(c => c.isInstancedMesh).length, 1, 'standalone causewayLinesOnly builds only the causeway tower batch');
+  assert.equal(standaloneStripped.solids.length, phoneOffTall.solids.length, 'standalone causewayLinesOnly strips turbine, mast and extra-line solids');
+  assert.equal(triangleCount(standaloneStripped.group), triangleCount(phoneOffTall.group), 'standalone causewayLinesOnly matches pure causeway triangle count');
+
   const phoneCoarseCauseway = new TallLandmarks(withTurbine, fakeTerrain, true, {}, false, false, true, true);
   assert.equal(phoneCoarseCauseway.causewayLinesOnly, true, 'phone Coarse causeway lines sets causewayLinesOnly');
+  assert.equal(phoneCoarseCauseway.coarse, true, 'phone Coarse causeway lines sets coarse=true');
   assert.equal(phoneCoarseCauseway.turbineCount, 1, 'phone Coarse keeps turbineCount');
   assert.ok(phoneCoarseCauseway.group.children.some(c => c.isInstancedMesh) && phoneCoarseCauseway.group.children.some(c => c.isLineSegments), 'phone Coarse with causewayLinesOnly draws towers and wires');
   assert.ok(phoneCoarseCauseway.solids.length > 1, 'phone Coarse keeps both turbine and causeway tower solids');
@@ -297,7 +319,22 @@ assert.equal(synth.surface(offLaneSE[0], offLaneSE[1]), null, 'CPU surface() lea
   mustFail('phone Coarse drops causeway transmission meshes when causewayLinesOnly=false', () => {
     assert.ok(phoneCoarseDefault.group.children.some(c => c.isInstancedMesh) && phoneCoarseDefault.group.children.some(c => c.isLineSegments));
   });
-  for (const t of [phoneOffTall, phoneCoarseCauseway, phoneCoarseDefault]) {
+
+  // Phone-Off budget predicate against real TallLandmarks instances: accept only standalone corridors on an active Causeway site.
+  const { phoneOffFarDrawn } = await import(pathToFileURL(root + 'tools/frame-budget-far.mjs').href);
+  const summarizeTall = t => ({
+    causewayLinesOnly: t.causewayLinesOnly,
+    coarse: t.coarse,
+    turbineCount: t.turbineCount,
+    extraMeshes: t.group.children.filter(c => c.isInstancedMesh && c.name !== 'tall-beacons').length > 1 || !!t.group.getObjectByName('tall-rotors') || !!t.group.getObjectByName('tall-turbine-beacons'),
+  });
+  assert.equal(phoneOffFarDrawn({ farLand: false, farTurbines: false, causewaySite: true, tall: summarizeTall(phoneOffTall) }), false, 'phone-Off predicate accepts standalone causeway corridors on a Causeway site');
+  assert.equal(phoneOffFarDrawn({ farLand: false, farTurbines: false, causewaySite: false, tall: summarizeTall(phoneOffTall) }), true, 'phone-Off predicate rejects flagged causeway corridors outside a Causeway scene');
+  assert.equal(phoneOffFarDrawn({ farLand: false, farTurbines: false, causewaySite: true, tall: summarizeTall(phoneCoarseCauseway) }), true, 'phone-Off predicate rejects coarse causeway-flagged tall instance');
+  const fullExtraTall = new TallLandmarks(withExtraLandmarks, fakeTerrain, true, {}, false, false, false, false);
+  assert.equal(phoneOffFarDrawn({ farLand: false, farTurbines: false, causewaySite: true, tall: { ...summarizeTall(fullExtraTall), causewayLinesOnly: true } }), true, 'phone-Off predicate rejects a flagged instance with extra landmarks');
+
+  for (const t of [phoneOffTall, standaloneStripped, phoneCoarseCauseway, phoneCoarseDefault, fullExtraTall]) {
     for (const m of t.group.children) { m.geometry?.dispose(); m.material?.dispose(); }
   }
 }
