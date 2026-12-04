@@ -399,61 +399,81 @@ void coastSurface(vec2 p, float drawnHeight, float fine, float distance, inout v
   float rip = vCoast.w * coastOn;
   if (rip < 0.001) return;
   float ripH = seaLevel + (drawnHeight - seaLevel) / coastExag;
-  float wetBand = mix(0.45, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, ripH));
+  vec3 coolDark = vec3(0.048, 0.052, 0.058), coolMid = vec3(0.122, 0.125, 0.128);
+  vec3 warmGrey = vec3(0.156, 0.140, 0.120), ochreRust = vec3(0.184, 0.146, 0.106), paleGran = vec3(0.224, 0.215, 0.198);
 #ifdef LOW
-  vec3 stone = mix(vec3(0.085, 0.088, 0.092), vec3(0.185, 0.182, 0.175), fine) * wetBand;
-  albedo = mix(albedo, stone, rip);
+  vec3 quarryBed = mix(vec3(0.088, 0.086, 0.082), vec3(0.160, 0.152, 0.140), fine);
+  albedo = mix(albedo, quarryBed * mix(0.42, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, ripH + (fine - 0.5) * 0.25)), smoothstep(0.01, 0.28, rip));
+  float grain = 0.5 + 0.5 * sin(p.x * 6.3 + p.y * 4.9 + fine * 4.5) * cos(p.x * 4.7 - p.y * 6.9);
+  vec2 jag = vec2(sin(p.y * 1.55 + fine * 3.8), cos(p.x * 1.48 - fine * 3.5)) * 0.40;
+  vec2 q1 = p * 1.12 + jag; q1.x += floor(q1.y) * 0.43;
+  vec2 c1 = floor(q1), f1 = fract(q1) - 0.5;
+  float s1 = hash(c1 + vec2(1.7, 9.2)), s1b = hash(c1 + vec2(8.3, 2.8));
+  vec2 d1v = f1 + (vec2(s1, s1b) - 0.5) * 0.22;
+  float d1 = clamp((0.52 - max(abs(d1v.x), max(abs(d1v.y), abs(d1v.x * 0.72 + d1v.y * 0.69)))) * 2.4, 0.0, 1.0) * (0.44 + 0.66 * s1);
+  vec2 p2 = vec2(p.x * 0.788 - p.y * 0.616, p.x * 0.616 + p.y * 0.788);
+  vec2 q2 = p2 * 2.18 - jag.yx * 0.58; q2.x += floor(q2.y) * 0.37;
+  vec2 c2 = floor(q2), f2 = fract(q2) - 0.5;
+  float s2 = hash(c2 + vec2(5.3, 2.1)), s2b = hash(c2 + vec2(3.7, 8.9));
+  vec2 d2v = f2 + (vec2(s2, s2b) - 0.5) * 0.22;
+  float d2 = clamp((0.52 - max(abs(d2v.x), max(abs(d2v.y), abs(d2v.x * 0.69 - d2v.y * 0.72)))) * 2.4, 0.0, 1.0) * (0.42 + 0.64 * s2);
+  float win1 = smoothstep(-0.07, 0.07, d1 - d2), rockH = max(d1, d2);
+  float rSeed = mix(s2, s1, win1), wSeed = mix(s2b, s1b, win1), bSeed = hash(mix(c2, c1, win1) + vec2(14.3, 5.1));
+  vec2 rOff = mix(d2v, d1v, win1), cAxis = vec2(cos(rSeed * 6.2831853), sin(rSeed * 6.2831853));
+  float facetSide = smoothstep(-0.06, 0.06, dot(rOff, cAxis) + (fine - 0.5) * 0.22) * 2.0 - 1.0;
+  float ripEdge = smoothstep(0.08, 0.72, rip + (fine - 0.5) * 0.42 + (rockH - 0.42) * 0.22);
+  float wetBand = mix(0.42, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, ripH + (rockH - 0.42) * 0.35));
+  vec3 baseCol = rSeed < 0.34 ? mix(coolDark, coolMid, rSeed / 0.34) : rSeed < 0.72 ? mix(coolMid, warmGrey, (rSeed - 0.34) / 0.38) : rSeed < 0.88 ? mix(warmGrey, ochreRust, (rSeed - 0.72) / 0.16) : mix(ochreRust, paleGran, (rSeed - 0.88) / 0.12);
+  baseCol = mix(baseCol, mix(coolMid, warmGrey, wSeed), 0.28) * (0.74 + 0.46 * bSeed) * (0.74 + 0.30 * fine + 0.20 * grain);
+  float lowFade = 1.0 - smoothstep(95.0, 270.0, distance);
+  float shade = mix(0.22, 1.06, mix(0.74, smoothstep(0.05, 0.36, rockH + (grain - 0.5) * 0.10), lowFade));
+  albedo = mix(albedo, baseCol * shade * wetBand, ripEdge);
+  vec2 tilt = (vec2(wSeed, bSeed) - 0.5) * 1.10 + cAxis * (facetSide * 0.55) + vec2(grain - 0.5, fine - 0.5) * 0.55;
+  normal = normalize(normal + vec3(tilt.x, 0.0, tilt.y) * (0.64 * ripEdge * lowFade));
 #else
-  // Rough angular grey granite/quartzite riprap armour stone (blasted quarry rock, mixed boulder sizes).
-  vec2 warp = vec2(fbm(p * 0.42), fbm(p * 0.42 + vec2(19.3, 7.1))) - 0.5;
-  vec2 bp = p * 0.56 + warp * 0.85;
-  vec2 bi = floor(bp), bf = fract(bp);
+  float crag = fbm(p * 2.4), micro = vnoise(p * 9.5), grain = vnoise(p * 22.0);
+  vec3 quarryBed = mix(vec3(0.085, 0.082, 0.078), vec3(0.162, 0.154, 0.142), crag) * (0.84 + 0.32 * grain);
+  albedo = mix(albedo, quarryBed * mix(0.40, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, ripH + (crag - 0.5) * 0.25)), smoothstep(0.01, 0.28, rip));
+  vec2 warp = vec2(fbm(p * 0.75), fbm(p * 0.75 + vec2(19.3, 7.1))) - 0.5;
+  vec2 bp = p * 0.88 + warp * 0.52, bi = floor(bp), bf = fract(bp), bigOff = vec2(0.0), bigCell = bi;
   float d1 = 8.0, d2 = 8.0;
-  vec2 nearestOff = vec2(0.0);
-  float cellSeed = 0.5;
-  for (int oy = -1; oy <= 1; oy++) {
-    for (int ox = -1; ox <= 1; ox++) {
-      vec2 g = vec2(float(ox), float(oy));
-      vec2 cell = bi + g;
-      vec2 jitter = vec2(hash(cell + vec2(1.7, 9.2)), hash(cell + vec2(8.3, 2.8)));
-      vec2 diff = g + 0.12 + 0.76 * jitter - bf;
-      float d = dot(diff, diff);
-      if (d < d1) { d2 = d1; d1 = d; nearestOff = diff; cellSeed = hash(cell + vec2(4.1, 6.7)); }
-      else if (d < d2) { d2 = d; }
-    }
+  for (int oy = -1; oy <= 1; oy++) for (int ox = -1; ox <= 1; ox++) {
+    vec2 g = vec2(float(ox), float(oy)), cell = bi + g;
+    vec2 diff = g + 0.05 + 0.90 * vec2(hash(cell + vec2(1.7, 9.2)), hash(cell + vec2(8.3, 2.8))) - bf;
+    float d = dot(diff, diff) * (0.66 + 0.76 * hash(cell + vec2(13.1, 4.7)));
+    if (d < d1) { d2 = d1; d1 = d; bigOff = diff; bigCell = cell; } else if (d < d2) d2 = d;
   }
-  // Secondary broken rock facets so blocks look fractured and craggy rather than uniform cobbles.
-  vec2 sp = p * 1.45 + warp * 0.65;
-  vec2 si = floor(sp), sf = fract(sp);
+  float bigEdge = sqrt(d2) - sqrt(d1), domeA = clamp(bigEdge * 2.35, 0.0, 1.0) * (0.24 + 0.86 * hash(bigCell + vec2(4.1, 6.7)));
+  vec2 rp = vec2(p.x * 0.777 - p.y * 0.629, p.x * 0.629 + p.y * 0.777);
+  vec2 sp = rp * 1.85 + warp.yx * 0.40, si = floor(sp), sf = fract(sp), subOff = vec2(0.0), subCell = si;
   float sd1 = 8.0, sd2 = 8.0;
-  float subSeed = 0.5;
-  for (int oy = -1; oy <= 1; oy++) {
-    for (int ox = -1; ox <= 1; ox++) {
-      vec2 g = vec2(float(ox), float(oy));
-      vec2 cell = si + g;
-      vec2 jitter = vec2(hash(cell + vec2(5.3, 2.1)), hash(cell + vec2(3.7, 8.9)));
-      vec2 diff = g + 0.15 + 0.70 * jitter - sf;
-      float d = dot(diff, diff);
-      if (d < sd1) { sd2 = sd1; sd1 = d; subSeed = hash(cell + vec2(9.1, 1.4)); }
-      else if (d < sd2) { sd2 = d; }
-    }
+  for (int oy = -1; oy <= 1; oy++) for (int ox = -1; ox <= 1; ox++) {
+    vec2 g = vec2(float(ox), float(oy)), cell = si + g;
+    vec2 diff = g + 0.06 + 0.88 * vec2(hash(cell + vec2(5.3, 2.1)), hash(cell + vec2(3.7, 8.9))) - sf;
+    float d = dot(diff, diff) * (0.68 + 0.70 * hash(cell + vec2(11.3, 2.9)));
+    if (d < sd1) { sd2 = sd1; sd1 = d; subOff = diff; subCell = cell; } else if (d < sd2) sd2 = d;
   }
-  float bigGap = smoothstep(0.02, 0.16, sqrt(d2) - sqrt(d1));
-  float subGap = smoothstep(0.02, 0.14, sqrt(sd2) - sqrt(sd1));
-  float crag = fbm(p * 1.9), micro = vnoise(p * 7.5);
-  // Dark-to-medium weathered granite/quartzite linear RGB (Porcupine Mountain quarry stone).
-  vec3 darkSlate = vec3(0.068, 0.072, 0.078);
-  vec3 medGranite = vec3(0.138, 0.138, 0.135);
-  vec3 lightQuartz = vec3(0.215, 0.205, 0.190);
-  float tone = clamp(cellSeed * 0.72 + subSeed * 0.28, 0.0, 1.0);
-  vec3 blockCol = tone < 0.55 ? mix(darkSlate, medGranite, tone / 0.55) : mix(medGranite, lightQuartz, (tone - 0.55) / 0.45);
-  blockCol *= 0.76 + 0.34 * crag + 0.14 * micro;
+  float subEdge = sqrt(sd2) - sqrt(sd1), domeB = clamp(subEdge * 2.35, 0.0, 1.0) * (0.30 + 0.74 * hash(subCell + vec2(9.1, 1.4)));
+  float hA = domeA * (0.68 + 0.46 * crag) + (micro - 0.5) * 0.10, hB = domeB * (0.68 + 0.44 * micro) + (crag - 0.5) * 0.10;
+  float winA = smoothstep(-0.075, 0.075, hA - hB), rockH = max(hA, hB), winEdge = mix(subEdge, bigEdge, winA), overlapSeam = abs(hA - hB);
+  vec2 winCell = mix(subCell + vec2(41.0, 17.0), bigCell, winA);
+  vec2 winOff = mix(vec2(subOff.x * 0.777 + subOff.y * 0.629, -subOff.x * 0.629 + subOff.y * 0.777), bigOff, winA);
+  float rockSeed = hash(winCell + vec2(2.3, 11.7)), warmSeed = hash(winCell + vec2(17.9, 3.1)), brightSeed = hash(winCell + vec2(7.1, 23.5));
+  float ripEdge = smoothstep(0.06, 0.72, rip + (crag - 0.5) * 0.44 + (rockH - 0.42) * 0.26);
+  float wetBand = mix(0.40, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, ripH + (rockH - 0.42) * 0.46 + (crag - 0.5) * 0.28));
+  vec3 blockCol = rockSeed < 0.34 ? mix(coolDark, coolMid, rockSeed / 0.34) : rockSeed < 0.72 ? mix(coolMid, warmGrey, (rockSeed - 0.34) / 0.38) : rockSeed < 0.88 ? mix(warmGrey, ochreRust, (rockSeed - 0.72) / 0.16) : mix(ochreRust, paleGran, (rockSeed - 0.88) / 0.12);
+  blockCol = mix(blockCol, mix(coolDark, warmGrey, warmSeed), 0.26) * (0.72 + 0.52 * brightSeed) * (0.70 + 0.40 * crag + 0.20 * micro + 0.14 * (grain - 0.5));
   float detailFade = 1.0 - smoothstep(140.0, 420.0, distance);
-  float shade = mix(0.28, 1.04, mix(0.76, bigGap * (0.62 + 0.38 * subGap), detailFade));
-  vec3 stone = blockCol * shade * wetBand;
-  albedo = mix(albedo, stone, rip);
-  vec2 facet = clamp(nearestOff * 1.1 + (vec2(crag, micro) - 0.5) * 0.45, -0.35, 0.35);
-  normal = normalize(normal + vec3(facet.x, 0.0, facet.y) * (0.28 * rip * detailFade));
+  float bigGap = smoothstep(0.06, 0.40, rockH) * smoothstep(0.0, 0.16, winEdge + (crag - 0.5) * 0.05) * smoothstep(0.0, 0.08, overlapSeam + 0.035);
+  float sunPocket = 1.0 - 0.26 * (1.0 - bigGap) * clamp(dot(normalize(-winOff + 1e-4), normalize(sunDir.xz + 1e-4)), 0.0, 1.0) * detailFade;
+  albedo = mix(albedo, blockCol * mix(0.16, 1.05, mix(0.72, bigGap, detailFade)) * sunPocket * wetBand, ripEdge);
+  float cleavageAng = rockSeed * 6.2831853;
+  vec2 cDir = vec2(cos(cleavageAng), sin(cleavageAng));
+  float cSplit = smoothstep(-0.08, 0.08, dot(winOff, cDir) + (crag - 0.5) * 0.30) * 2.0 - 1.0;
+  vec2 flank = -normalize(winOff + 1e-4) * (1.0 - smoothstep(0.04, 0.28, winEdge)) * 0.58;
+  vec2 microBump = vec2(vnoise(p * 6.5) - 0.5, vnoise(p * 6.5 + vec2(17.3, 9.1)) - 0.5) * 0.70 + (vec2(crag, micro) - 0.5) * 0.55;
+  vec2 facet = clamp((vec2(warmSeed, brightSeed) - 0.5) * 1.05 + cDir * (cSplit * 0.54) + flank + microBump, -1.35, 1.35);
+  normal = normalize(normal + vec3(facet.x, 0.0, facet.y) * (0.72 * ripEdge * detailFade));
 #endif
 #else
 #ifdef QUARRY
@@ -1147,6 +1167,20 @@ void main() {
     float shoulder = (1.0 - smoothstep(rhalf + mix(0.5, 1.3, paved), rhalf + mix(1.1, 1.9, paved) + aa, rdist)) * (1.0 - onRoad);
     float grit = vnoise(p * 3.1), speck = vnoise(p * 23.0);
     vec3 gravel = mix(vec3(0.200, 0.180, 0.150), vec3(0.300, 0.270, 0.230), grit) * (0.8 + 0.4 * speck);
+#ifdef CAUSEWAY_RIPRAP
+    if (vCoast.w * coastOn > 0.02 && (rkind < 1.5 || (rkind > 2.5 && rkind < 3.5))) {
+      // Roughen the causeway shoulder-to-rock border and tone down the pale gravel strip toward crushed quarry stone.
+#ifdef LOW
+      float edgeJag = (fine - 0.5) * 0.85 + sin(p.x * 1.3 + p.y * 1.7) * 0.22;
+#else
+      float edgeJag = (vnoise(p * 0.85) - 0.5) * 0.90 + (vnoise(p * 2.3) - 0.5) * 0.38;
+#endif
+      float outerLo = rkind < 1.5 ? 0.45 : 0.20;
+      float outerHi = rkind < 1.5 ? 1.05 : 0.80;
+      shoulder = (1.0 - smoothstep(rhalf + outerLo + edgeJag, rhalf + outerHi + edgeJag + aa, rdist)) * (1.0 - onRoad);
+      gravel *= mix(vec3(1.0), vec3(0.75, 0.74, 0.72), smoothstep(0.02, 0.55, vCoast.w * coastOn));
+    }
+#endif
     vec3 asphalt = mix(vec3(0.045, 0.046, 0.050), vec3(0.070, 0.070, 0.072), fbm(p * 0.35)) * (0.85 + 0.3 * speck);
     asphalt = mix(asphalt, vec3(0.030, 0.030, 0.033), step(0.72, vnoise(p * 0.11)) * 0.6);   // patches
     vec3 surface = asphalt;

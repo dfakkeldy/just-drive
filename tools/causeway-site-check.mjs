@@ -6,7 +6,8 @@ import { inflateSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
-import { CausewaySite, CAUSEWAY_SPAN } from '../web/src/causeway-riprap.ts';
+import { CausewaySite, CausewayBoulders, CAUSEWAY_SPAN, CAUSEWAY_TOWER_CENTRES, buildQuarryBoulderGeometry } from '../web/src/causeway-riprap.ts';
+import { NIGHT_ANCHORS } from '../web/src/night.ts';
 import { Terrain } from '../web/src/terrain.ts';
 import { Props } from '../web/src/props.ts';
 import { TallLandmarks } from '../web/src/tall.ts';
@@ -409,12 +410,63 @@ const { preprocess, program } = await import(pathToFileURL(root + 'tools/coast-p
 const desktopRip = preprocess(program(rawShaders, 'COAST_SURFACE'), ['COAST_SHORE', 'CAUSEWAY_RIPRAP']);
 const lowRip = preprocess(program(rawShaders, 'COAST_SURFACE'), ['COAST_SHORE', 'CAUSEWAY_RIPRAP', 'LOW']);
 const fragRip = preprocess(program(rawShaders, 'TERRAIN_FRAG'), ['COAST_SHORE', 'CAUSEWAY_RIPRAP']);
-assert.ok(desktopRip.includes('bigGap') && desktopRip.includes('wetBand'), 'desktop CAUSEWAY_RIPRAP draws angular stone armour with wet tide band');
+const fragRipLow = preprocess(program(rawShaders, 'TERRAIN_FRAG'), ['COAST_SHORE', 'CAUSEWAY_RIPRAP', 'LOW']);
+assert.ok(desktopRip.includes('bigGap') && desktopRip.includes('wetBand') && desktopRip.includes('quarryBed') && desktopRip.includes('cleavageAng') && desktopRip.includes('microBump'), 'desktop CAUSEWAY_RIPRAP draws multi-scale angular quarry stone with crevices, cleavage facets and wet tide band');
+assert.ok(lowRip.includes('quarryBed') && lowRip.includes('facetSide') && lowRip.includes('wetBand'), 'LOW CAUSEWAY_RIPRAP draws multi-scale angular stone with quarry bed and wet tide band');
 assert.ok(!/for\s*\(|sampler|texture|vnoise|fwidth|dFdx|dFdy/.test(lowRip), 'LOW CAUSEWAY_RIPRAP uses no loops, samplers, extra noise or derivatives');
+assert.ok(fragRip.includes('edgeJag') && fragRipLow.includes('edgeJag'), 'TERRAIN_FRAG roughens the causeway shoulder edge in desktop and LOW modes');
 assert.ok(fragRip.includes('hwDist <= 3.70') && fragRip.includes('qa.a > 0.0'), 'TERRAIN_FRAG repairs Highway 104 edge from tRoad.a without modifying Railroad RGB');
 assert.ok(readText('web/src/terrain.ts').includes('CAUSEWAY_RIPRAP: 1'), 'terrain.ts enables CAUSEWAY_RIPRAP on causeway tiles');
 assert.ok(mainText.includes('CausewaySite.forArea') && mainText.includes('causewaySite?.excludesPole'), 'main.ts wires CausewaySite and pole exclusion');
+assert.ok(mainText.includes('new CausewayBoulders(causewaySite, terrain, LOW)') && mainText.includes('waterReflections?.include(causewayBoulders.group)') && mainText.includes('causewayBoulders.update(camera.position)'), 'main.ts wires CausewayBoulders into scene, water reflections and frame update');
 assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wires standalone causeway transmission lines on phone LOW');
+
+// 3b. Pure unit contracts for CausewayBoulders geometry, clearance, night anchor, and distance culling.
+{
+  const geo = buildQuarryBoulderGeometry();
+  const pos = geo.getAttribute('position');
+  const norm = geo.getAttribute('normal');
+  assert.equal(geo.index, null, 'quarry boulder uses non-indexed flat-shaded faces');
+  assert.equal(pos.count, 60, 'quarry boulder has 20 triangles (60 vertices)');
+  let minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    minY = Math.min(minY, pos.getY(i));
+    maxY = Math.max(maxY, pos.getY(i));
+    assert.ok(Number.isFinite(norm.getX(i)) && Number.isFinite(norm.getY(i)) && Number.isFinite(norm.getZ(i)), 'boulder normal is finite');
+  }
+  assert.ok(minY < -0.5 && maxY <= 0.75, `quarry boulder has embedded skirt (${minY.toFixed(2)}) and angular top (${maxY.toFixed(2)})`);
+  geo.dispose();
+
+  for (const low of [false, true]) {
+    const fakeT = {
+      low, seaLevel: 0, exag: 1.5, drawnRevision: '1', uniforms: {},
+      meshHeightAt: () => 3.5,
+    };
+    const boulders = new CausewayBoulders(synth, fakeT, low);
+    assert.ok(boulders.mesh.material.fragmentShader.includes(NIGHT_ANCHORS.coast[0]), `boulder shader (${low ? 'LOW' : 'desktop'}) retains NIGHT_ANCHORS.coast`);
+    assert.equal(boulders.mesh.castShadow, false, 'boulders never add a shadow-map draw');
+    assert.equal(boulders.mesh.userData.shadowSet, true, 'boulders opt out of shared shadow scanner');
+    assert.ok(boulders.candidates.length >= (low ? 300 : 1000), `generated ${boulders.candidates.length} boulder candidates (${low ? 'LOW' : 'desktop'})`);
+    for (const c of boulders.candidates) {
+      const maxR = Math.max(c.sx, c.sz) * 0.95;
+      assert.ok(synth.highwayDistance(c.e, c.n) - maxR >= synth.hwHalfWidth + 1.14, 'boulder clears Highway 104 asphalt and shoulder');
+      for (const [te, tn] of CAUSEWAY_TOWER_CENTRES) {
+        assert.ok(Math.hypot(c.e - te, c.n - tn) >= 4.79 + maxR, 'boulder clears transmission tower footing');
+      }
+    }
+    // Distant camera (pointtupper-start, >5 km away) culls boulders with 0 draws/uploads.
+    boulders.update(new THREE.Vector3(628151 - synthVillage[0], 10, synthVillage[1] - 5052750));
+    assert.equal(boulders.group.visible, false, `boulders culled at pointtupper-start (${low ? 'LOW' : 'desktop'})`);
+    assert.equal(boulders.placed, 0, 'culled boulders place 0 instances');
+    // Near camera on causeway activates and seats boulders within capacity & triangle budget.
+    boulders.update(new THREE.Vector3(623100 - synthVillage[0], 10, synthVillage[1] - 5055680));
+    assert.equal(boulders.group.visible, true, `boulders visible on causeway (${low ? 'LOW' : 'desktop'})`);
+    assert.ok(boulders.placed > 0 && boulders.placed <= boulders.capacity, `seated ${boulders.placed} boulders within capacity ${boulders.capacity}`);
+    if (low) assert.ok(triangleCount(boulders.group) <= 24000, `phone LOW boulder triangles (${triangleCount(boulders.group)}) stay <= 24000`);
+    boulders.mesh.geometry.dispose();
+    boulders.mesh.material.dispose();
+  }
+}
 
 // 4. Real production Terrain, Props, and TallLandmarks audit on cansocauseway and pointtupper (when data/baked exists).
 function assertPoleAudit(area, site, propsJson, hw, bridge, village) {
@@ -754,12 +806,40 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     });
   }
 
+  // C6. Real baked terrain grounding for CausewayBoulders (desktop & phone LOW) + clearance + pointtupper-start cull.
+  {
+    for (const tile of fixedT.tiles.values()) if (tile.mesh) {
+      tile.mesh.visible = true;
+      tile.mesh.material.uniforms.hideQuad.value.set(0, 0, 0, 0);
+    }
+    const camNear = new THREE.Vector3(623100 - vx, 10, vy - 5055680);
+    const camPtStart = new THREE.Vector3(628151 - vx, 10, vy - 5052750);
+    const desktopB = new CausewayBoulders(site, fixedT, false);
+    const lowB = new CausewayBoulders(site, fixedT, true);
+    desktopB.update(camPtStart);
+    lowB.update(camPtStart);
+    assert.equal(desktopB.group.visible, false, `${area}: desktop boulders culled at pointtupper-start`);
+    assert.equal(lowB.group.visible, false, `${area}: phone LOW boulders culled at pointtupper-start`);
+    desktopB.update(camNear);
+    lowB.update(camNear);
+    assert.ok(desktopB.placed >= 1000 && desktopB.placed <= desktopB.capacity, `${area}: desktop placed ${desktopB.placed} boulders on baked L8 slopes`);
+    assert.ok(lowB.placed >= 400 && lowB.placed <= lowB.capacity, `${area}: phone LOW placed ${lowB.placed} boulders on baked L8 slopes`);
+    assert.ok(triangleCount(lowB.group) <= 24000, `${area}: phone LOW boulders <= 24000 triangles (${triangleCount(lowB.group)})`);
+    for (const c of desktopB.candidates) {
+      const maxR = Math.max(c.sx, c.sz) * 0.95;
+      assert.ok(site.highwayDistance(c.e, c.n) - maxR >= site.hwHalfWidth + 1.14, `${area}: boulder clears Highway 104`);
+      assert.ok(site.railDistance(c.e, c.n) - maxR >= 2.99, `${area}: boulder clears Railroad bed`);
+    }
+    desktopB.mesh.geometry.dispose(); desktopB.mesh.material.dispose();
+    lowB.mesh.geometry.dispose(); lowB.mesh.material.dispose();
+  }
+
   mustFail(`${area}: disabling riprapWeight fails slope armour check`, () => {
     const muted = Object.assign(Object.create(Object.getPrototypeOf(site)), site, { riprapWeight: () => 0 });
     assert.ok(muted.weights(623100 - 12 * 0.707 - vx, vy - (5055680 + 12 * 0.707), 2.5, 0.3)[3] > 0.9);
   });
 
-  console.log(`PASS ${area}: ${rawCount} causeway poles removed, ${slopeSamples} riprap slopes, DSM canopy cleared (${baseCanopy.maxCanopy.toFixed(1)}m->0m), full-span L8/L7/L6/L5 stripes 0 misses/0 ghosts, Railroad center/edge & CPU t.road & road-free L4 preserved, L7004;L7003 (48m) + L6515 (40m) verified`);
+  console.log(`PASS ${area}: ${rawCount} causeway poles removed, ${slopeSamples} riprap slopes, boulders grounded (desktop+LOW) & culled at pointtupper-start, DSM canopy cleared (${baseCanopy.maxCanopy.toFixed(1)}m->0m), full-span L8/L7/L6/L5 stripes 0 misses/0 ghosts, Railroad center/edge & CPU t.road & road-free L4 preserved, L7004;L7003 (48m) + L6515 (40m) verified`);
 }
 
 console.log(`PASS causeway-site-check (unit, shader, no-duplicate fallback, TallLandmarks LOW/Coarse, ${bakedChecked} baked areas with real Terrain/Props/mutants)`);

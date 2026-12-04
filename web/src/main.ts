@@ -164,7 +164,7 @@ import { createGamepad } from './gamepad';
 import { drivingHelpSetting } from './driving-help';
 import { Trees, crownTest, treeLook } from './trees';
 import { CoastSite } from './coast-site';
-import { CausewaySite } from './causeway-riprap';
+import { CausewaySite, CausewayBoulders } from './causeway-riprap';
 import { Coast } from './coast';
 import { Vehicle, type Input } from './vehicle';
 import { DevHooks } from './dev-hooks';
@@ -719,6 +719,7 @@ const rough = ERA.modern ? roughRoads(roadData.roads, AREA.id, manifest.village,
   [{ x: CHURCH_START.e - manifest.village[0], z: manifest.village[1] - CHURCH_START.n, r: 40 }]) : null;
 if (rough) { terrain.sites.push(...rough.sites); setPuddleField(rough.field); }
 const causewaySite = ERA.modern ? CausewaySite.forArea(AREA.id, roadData.roads, manifest.village, manifest.roads?.encoding) : null;
+const causewayBoulders = causewaySite ? new CausewayBoulders(causewaySite, terrain, LOW) : null;
 if (causewaySite) {
   terrain.sites.push(causewaySite);
   terrain.coast = causewaySite;
@@ -727,7 +728,8 @@ if (causewaySite) {
     ? (e, n) => prevCanopyExcludes(e, n) || causewaySite.excludesCanopy(e, n)
     : causewaySite.excludesCanopy;
 }
-if (import.meta.env.DEV) expose({ causewaySite }, false);
+if (causewayBoulders) scene.add(causewayBoulders.group);
+if (import.meta.env.DEV) expose({ causewaySite, causewayBoulders }, false);
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
   ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
 if (waterTowers) {
@@ -772,6 +774,7 @@ const waterReflections = LOW ? null : new WaterReflections(renderer, scene, sea,
   new Set([terrain.group, ...(landmarks ? [landmarks.group] : []), ...(buildings ? [buildings.mesh] : []), ...(trees ? [trees.group] : [])]),
   terrain, trees?.group ?? null, params.get('reflections'));
 if (coast) waterReflections?.include(coast.group);
+if (causewayBoulders) waterReflections?.include(causewayBoulders.group);
 if (waterReflections) {
   Object.assign(shared, waterReflections.uniforms);
   Object.assign(terrain.uniforms, waterReflections.uniforms);
@@ -2768,6 +2771,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'portHoodGas', segment: 'landscape', ending: true, update: (dt, _realDt, now) => places.portHoodGas.place?.update(camera.position, now, vehicle, dt) },
   ...(fleet ? [{ name: 'fleet', segment: 'landscape' as const, ending: true, update: (dt: number) => { fleet!.refresh(dt); fleet!.draw(camera.position); updateFleetHud?.(); } }] : []),
   { name: 'coast', segment: 'landscape', ending: true, update: () => coast?.update(camera.position) },
+  ...(causewayBoulders ? [{ name: 'causewayBoulders', segment: 'landscape' as const, ending: true, update: () => causewayBoulders.update(camera.position) }] : []),
   { name: 'lotProps', segment: 'landscape', ending: true, update: () => lotProps?.update(camera, vehicle) },
   { name: 'airport', segment: 'landscape', ending: true, update: () => airport?.update(camera.position) },
   { name: 'quarry', segment: 'landscape', ending: true, update: () => quarry?.update(camera.position, vehicle) },
