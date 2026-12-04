@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {dirname} from 'node:path';
 import {Group,Box3} from '../web/node_modules/three/build/three.module.js';
@@ -128,9 +129,39 @@ if(!proof)for(const pitch of [-.55,0,.55])for(const roll of [-.55,0,.55])for(con
  assert.ok(Math.max(Math.abs(b.min.x),Math.abs(b.max.x))<=w,'envelope contains tilted/tracking whole cow width');assert.ok(Math.max(Math.abs(b.min.z),Math.abs(b.max.z))<=l,'envelope contains whole cow length');
 }
 console.log('PASS production home, old-home control, nearest fallback and real cow envelope');
+function corridorReceiptInstalled(receiptPath){
+ if(!existsSync(receiptPath))return false;
+ const rec=JSON.parse(readFileSync(receiptPath,'utf8'));
+ const mPath=`data/baked/${rec.pack}/manifest.json`;
+ if(!existsSync(mPath))return false;
+ const manifest=JSON.parse(readFileSync(mPath,'utf8'));
+ if(JSON.stringify(manifest.mid)!==JSON.stringify(rec.afterMid))return false;
+ const mAfter=rec.manifestKeys.every(k=>JSON.stringify(manifest[k])===JSON.stringify(rec.afterManifest[k]));
+ const mBefore=rec.manifestKeys.every(k=>JSON.stringify(manifest[k])===JSON.stringify(rec.beforeManifest[k]));
+ if(!mAfter&&!mBefore)throw new Error(`${receiptPath}: mixed/unknown manifest keys`);
+ const seen=new Set(mAfter&&mBefore?[]:[mAfter?'after':'before']);
+ for(const entry of rec.files){
+  const p=`data/baked/${entry.file}`;
+  if(!existsSync(p)){
+   if(entry.before===null)seen.add('before');
+   else if(entry.sha256===null)seen.add('after');
+   else throw new Error(`${receiptPath}: missing ${entry.file}`);
+   continue;
+  }
+  const h=createHash('sha256').update(readFileSync(p)).digest('hex');
+  if(h===entry.before)seen.add('before');
+  else if(h===entry.sha256)seen.add('after');
+  else throw new Error(`${receiptPath}: unknown sha256 for ${entry.file}`);
+ }
+ if(seen.size!==1)throw new Error(`${receiptPath}: mixed land state (${[...seen].join(',')})`);
+ return seen.has('after');
+}
 const report=[];
-// Six-area baseline on current baked land (2,091 omissions; Mabou rose from 14 Nov's 577 to 608 after the Nov Mabou road/rail updates; Port Hood rose from 45 to 51 with corridor-shaped road ground in #1556). Allow five per area, fifteen total.
-const omissionBaseline={mabou:608,judique:311,porthood:51,pointtupper:33,westbay:607,cansocauseway:481};
+const porthoodCorridorAfter=corridorReceiptInstalled('tools/porthood-corridor-delta/hashes.json');
+// Six-area baseline on current baked land (2,085 omissions; Mabou rose from 14 Nov's 577 to 608 after the Nov Mabou road/rail updates).
+// Port Hood rises from 45 to 51 (+6) only when its corridor-shaping delta (#1556) verifies as after. Allow five per area, fifteen total.
+const omissionBaseline={mabou:608,judique:311,porthood:porthoodCorridorAfter?51:45,pointtupper:33,westbay:607,cansocauseway:481};
+const totalOmissionBaseline=Object.values(omissionBaseline).reduce((a,b)=>a+b,0);
 // Independent polygon/segment oracle, measured against the actual road polyline.
 function bodyRoadGap(body,road){
  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([w,l])=>({x:body.x+w*body.halfWidth*Math.cos(body.heading)+l*body.halfLength*Math.sin(body.heading),z:body.z+w*body.halfWidth*Math.sin(body.heading)-l*body.halfLength*Math.cos(body.heading)}));
@@ -222,6 +253,6 @@ for(const area of AREAS){
  assert.ok(omitted<=omittedLimit,`${area.id}: omitted homes ${omitted} exceed frozen baseline + 5 (${omittedLimit})`);
  report.push({area:area.id,sites:placed,omitted,omittedLimit,minimumBodyToRail:minimum,minimumBodyToRoad:minimumRoad});console.log('PASS cow clearance',JSON.stringify(report.at(-1)));
 }
-assert.ok(report.reduce((n,r)=>n+r.omitted,0)<=2091+15,'total omitted homes exceed frozen baseline + 15');
+assert.ok(report.reduce((n,r)=>n+r.omitted,0)<=totalOmissionBaseline+15,`total omitted homes exceed frozen baseline + 15 (${totalOmissionBaseline+15})`);
 const out=process.env.COW_RAIL_REPORT??'data/work/threads/guardrails-r2/cow-clearance.json';mkdirSync(dirname(out),{recursive:true});writeFileSync(out,JSON.stringify(report,null,2));
 if(process.argv.includes('--mutations')){const r=spawnSync(process.execPath,['tools/guardrail-fix-mutations.mjs','--r2'],{stdio:'inherit'});assert.equal(r.status,0);}

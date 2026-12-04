@@ -39,7 +39,9 @@ def _is_system_symlink(path: Path) -> bool:
 
 
 def _assert_no_symlink_path(path: Path):
-    """Refuse if path or any ancestor directory is a symlink."""
+    """Refuse if path contains '..' or if path or any ancestor directory is a symlink."""
+    if '..' in path.parts:
+        raise ValueError(f'Refusing parent-directory component in path: {path}')
     base = Path(os.path.abspath(os.getcwd())) if not path.is_absolute() else Path(path.anchor)
     parts = list(base.parts[1:]) + [p for p in path.parts if p not in ('', path.anchor, '.')]
     cur = Path(base.anchor)
@@ -194,8 +196,10 @@ def validate_receipt(receipt: dict, *, area_id: str, pack: str, allowed_manifest
         if key_lower in seen_lower:
             raise ValueError(f'Duplicate or case-colliding receipt path: {rel!r}')
         seen_lower.add(key_lower)
-        b_sha = entry.get('before')
-        a_sha = entry.get('sha256')
+        if 'before' not in entry or 'sha256' not in entry:
+            raise ValueError(f'Receipt entry must explicitly include before and sha256 keys: {rel}')
+        b_sha = entry['before']
+        a_sha = entry['sha256']
         nbytes = entry.get('bytes')
         if b_sha is None and a_sha is None:
             raise ValueError(f'Receipt entry has neither before nor sha256: {rel}')
@@ -597,13 +601,73 @@ def verify_delta(delta: Path, receipt: dict, *, area_id: str, pack: str,
     return delta_bytes
 
 
+def _assert_no_installed_later(baked: Path, receipt: dict, *, area_id: str, pack: str,
+                               allowed_manifest_keys: tuple[str, ...],
+                               later: tuple[dict, ...] | list[dict], op: str):
+    """Refuse install/rollback when any configured successor delta is already installed or partially installed."""
+    if not later:
+        return
+    chain = [receipt, *later]
+    for later_rec in later:
+        if later_rec.get('pack') != receipt['pack']:
+            raise ValueError(f'Later receipt pack mismatch: {later_rec.get("pack")!r} != {receipt["pack"]!r}')
+        validate_receipt(later_rec, area_id=area_id, pack=pack, allowed_manifest_keys=tuple(later_rec.get('manifestKeys', ())))
+    baked_root = baked.resolve()
+    manifest_rel = f"{receipt['pack']}/manifest.json"
+    _assert_no_inner_symlinks(baked_root, manifest_rel)
+    manifest_path = baked_root / manifest_rel
+    if not manifest_path.is_file():
+        return
+    disk_manifest = json.loads(manifest_path.read_bytes())
+    all_rels = {e['file'] for rec in chain for e in rec['files']}
+    disk_files: dict[str, str | None] = {}
+    for rel in sorted(all_rels):
+        _assert_no_inner_symlinks(baked_root, rel)
+        p = baked_root / rel
+        if not p.exists():
+            disk_files[rel] = None
+        elif p.is_file():
+            disk_files[rel] = sha(p.read_bytes())
+        else:
+            raise ValueError(f'Refusing {op}: {rel} is not a regular file')
+    prefixes = _build_chain_prefixes(chain)
+    # Prefix 0 is clean before, prefix 1 is clean after this delta with no successor applied.
+    for k, (exp_m, exp_f) in enumerate(prefixes):
+        if _matches_prefix(disk_manifest, disk_files, exp_m, exp_f):
+            if k >= 2:
+                raise ValueError(f'Refusing {op} while a later delta is installed; roll back later deltas first')
+            return
+    # If any later-only file or key is already at a non-before state, refuse out-of-order mutation.
+    s1_m, s1_f = prefixes[1]
+    for later_rec in later:
+        later_state, _ = _virtual_receipt_state(disk_manifest, disk_files, later_rec)
+        if later_state != 'before':
+            # Allow clean before/mid-install of this delta when later shares files/keys with this delta at S0/S1.
+            s0_m, s0_f = prefixes[0]
+            later_only_changed = any(
+                e['file'] not in {x['file'] for x in receipt['files']} and disk_files.get(e['file']) != s0_f.get(e['file'])
+                for e in later_rec['files']
+            )
+            later_only_manifest = any(
+                k not in receipt['manifestKeys'] and disk_manifest.get(k, _ABSENT) != s0_m.get(k, _ABSENT)
+                for k in later_rec['manifestKeys']
+            )
+            if later_only_changed or later_only_manifest:
+                raise ValueError(f'Refusing {op} while a later delta is partially or fully installed; roll back later deltas first')
+
+
 def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack: str,
-            allowed_manifest_keys: tuple[str, ...]) -> str:
+            allowed_manifest_keys: tuple[str, ...],
+            later: tuple[dict, ...] | list[dict] = ()) -> str:
     receipt = json.loads(receipt_path.read_text())
     delta_bytes = verify_delta(delta, receipt, area_id=area_id, pack=pack, allowed_manifest_keys=allowed_manifest_keys)
     backup_root = delta / 'before'
     _assert_no_symlink_path(baked)
     _assert_no_symlink_path(backup_root)
+    _assert_no_installed_later(
+        baked, receipt, area_id=area_id, pack=pack,
+        allowed_manifest_keys=allowed_manifest_keys, later=later, op='install',
+    )
 
     manifest_path = baked / receipt['pack'] / 'manifest.json'
     _assert_no_symlink_path(manifest_path)
@@ -699,13 +763,18 @@ def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack:
 
 
 def rollback(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack: str,
-             allowed_manifest_keys: tuple[str, ...]) -> str:
+             allowed_manifest_keys: tuple[str, ...],
+             later: tuple[dict, ...] | list[dict] = ()) -> str:
     _assert_no_symlink_path(delta)
     _assert_no_symlink_path(baked)
     receipt = json.loads(receipt_path.read_text())
     validate_receipt(receipt, area_id=area_id, pack=pack, allowed_manifest_keys=allowed_manifest_keys)
     backup_root = delta / 'before'
     _assert_no_symlink_path(backup_root)
+    _assert_no_installed_later(
+        baked, receipt, area_id=area_id, pack=pack,
+        allowed_manifest_keys=allowed_manifest_keys, later=later, op='rollback',
+    )
 
     manifest_path = baked / receipt['pack'] / 'manifest.json'
     _assert_no_symlink_path(manifest_path)
@@ -833,9 +902,11 @@ def run_cli(*, doc: str, area_id: str, pack: str, owned_manifest_keys: tuple[str
         install(
             args.delta, args.baked, receipt_path=receipt_path,
             area_id=area_id, pack=pack, allowed_manifest_keys=owned_manifest_keys,
+            later=load_later_receipts(),
         )
     elif args.cmd == 'rollback':
         rollback(
             args.delta, args.baked, receipt_path=receipt_path,
             area_id=area_id, pack=pack, allowed_manifest_keys=owned_manifest_keys,
+            later=load_later_receipts(),
         )

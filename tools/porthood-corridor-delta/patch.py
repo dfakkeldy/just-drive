@@ -68,17 +68,21 @@ def verify_delta(delta: Path, receipt: dict) -> dict[str, bytes]:
     )
 
 
-def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+            later: tuple[dict, ...] | list[dict] | None = None) -> str:
     return _base.install(
         delta, baked, receipt_path=receipt_path,
         area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
+        later=load_later_receipts() if later is None else later,
     )
 
 
-def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+             later: tuple[dict, ...] | list[dict] | None = None) -> str:
     return _base.rollback(
         delta, baked, receipt_path=receipt_path,
         area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
+        later=load_later_receipts() if later is None else later,
     )
 
 

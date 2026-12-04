@@ -86,6 +86,7 @@ def check_install_and_refusals():
         refused('separate from source', patch.assert_safe_stage_output, baked / 'new-out', baked)
         refused('outside data/baked', patch.assert_safe_stage_output, data / 'baked/sub', tmp / 'other-src')
         refused('outside data/site', patch.assert_safe_stage_output, data / 'site/sub', tmp / 'other-src')
+        refused('parent-directory component', patch.assert_safe_stage_output, data / 'baked/new/../../stage', baked)
 
         stage_parent_real = tmp / 'stage-parent-real'
         stage_parent_real.mkdir()
@@ -136,6 +137,10 @@ def check_install_and_refusals():
         bad_mid_rec = json.loads(patch.pretty_json(receipt))
         bad_mid_rec['afterMid'] = [0, 0, 1, 1]
         refused('without owning mid', patch.validate_receipt, bad_mid_rec)
+
+        missing_before_rec = json.loads(patch.pretty_json(receipt))
+        del missing_before_rec['files'][0]['before']
+        refused('explicitly include before and sha256', patch.validate_receipt, missing_before_rec)
 
         assert patch.land_state(baked, receipt) == ('before', [])
 
@@ -234,13 +239,20 @@ def check_install_and_refusals():
         assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         assert patch.land_state(baked, receipt) == ('before', [])
 
-        # Later-delta chaining: clean successor passes, half-installed fails
+        # Later-delta chaining: clean successor passes verification; out-of-order install/rollback refused while successor is installed
         later_after = tmp / 'later-after'
         shutil.copytree(after_src, later_after)
-        (later_after / patch.PACK / '8/80_150.png').write_bytes(b'tile-step-2')
+        (later_after / patch.PACK / '8/80_152.png').write_bytes(b'tile-step-2')
         later_rec = patch.make(after_src, later_after, tmp / 'later-delta', verify=False, issue=None)
         assert patch.land_state(after_src, receipt, later=[later_rec]) == ('after', [])
         assert patch.land_state(later_after, receipt, later=[later_rec]) == ('after', [])
+        # Install delta into baked, then apply disjoint successor tile on disk: rollback/install must refuse out-of-order mutation
+        assert patch.install(delta, baked, receipt_path=receipt_file, later=[later_rec]) == 'installed'
+        (baked / patch.PACK / '8/80_152.png').write_bytes(b'tile-step-2')
+        refused('later delta is installed', patch.rollback, delta, baked, receipt_path=receipt_file, later=[later_rec])
+        refused('later delta is installed', patch.install, delta, baked, receipt_path=receipt_file, later=[later_rec])
+        (baked / patch.PACK / '8/80_152.png').unlink()
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, later=[later_rec]) == 'rolled-back'
 
         # Missing pack skips cleanly on CI without data/; partial pack fails
         partial_baked = tmp / 'partial-baked'
