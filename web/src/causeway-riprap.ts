@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { smooth, type RockSite } from './coast-site';
 import { LAND_LIGHT, SUN_SHADOW } from './shaders';
+import { towerWidthScale } from './tall-rules';
+import { causewayTransmissionLines } from './tall-strait';
 import type { Site, SiteSurface, Terrain } from './terrain';
 
 /** Minimal baked road shape needed to locate Highway 104 across the Canso Causeway (EPSG:2961). */
@@ -283,8 +285,8 @@ export class CausewaySite implements Site, RockSite {
     const emb = this.embankmentWeight(east, north, rawHeight);
     if (emb <= 0.001) return 0;
     // Stay clear of Highway 104 asphalt (3.6 m) so rock normals never bleed onto the road,
-    // while meeting the roughened gravel shoulder cleanly with no grass strip between them.
-    const hwClear = smooth(this.halfWidth + 0.35, this.halfWidth + 1.15, this.lastHit.absDist);
+    // while meeting the roughened gravel shoulder cleanly with no olive grass seam between them.
+    const hwClear = smooth(this.halfWidth + 0.25, this.halfWidth + 1.05, this.lastHit.absDist);
     if (hwClear <= 0.001) return 0;
     // Also stay clear of the gravel Railroad bed running along the SE side of the causeway.
     let railClear = 1;
@@ -399,15 +401,27 @@ export class CausewaySite implements Site, RockSite {
   };
 }
 
-/** Real OSM transmission tower footings along the Canso Causeway rockfill span (EPSG:2961). */
-export const CAUSEWAY_TOWER_CENTRES: readonly (readonly [number, number])[] = [
-  [622968.54, 5055573.38],
-  [623204.61, 5055802.71],
-  [623554.34, 5056144.79],
-  [622978.85, 5055540.17],
-  [623225.89, 5055780.04],
-  [623577.55, 5056121.38],
-];
+/** Causeway transmission tower base footprints derived from the same line data and width scale used by `TallLandmarks`. */
+export interface CausewayTowerFootprint {
+  readonly e: number;
+  readonly n: number;
+  readonly half: number;
+}
+
+const CAUSEWAY_TOWER_BOX: readonly [number, number, number, number] = [622500, 5055200, 623800, 5056300];
+let cachedTowerFootprints: readonly CausewayTowerFootprint[] | null = null;
+export function causewayTowerFootprints(): readonly CausewayTowerFootprint[] {
+  if (!cachedTowerFootprints) {
+    const out: CausewayTowerFootprint[] = [];
+    for (const line of causewayTransmissionLines(CAUSEWAY_TOWER_BOX)) {
+      for (const t of line.towers) {
+        out.push({ e: t.e, n: t.n, half: towerWidthScale(t.height, t.kind) * 0.13 });
+      }
+    }
+    cachedTowerFootprints = out;
+  }
+  return cachedTowerFootprints;
+}
 
 const CAUSEWAY_BOULDER_VERT = /* glsl */ `
 #include <common>
@@ -480,12 +494,17 @@ export interface CausewayBoulderCandidate {
   readonly yaw: number;
   readonly pitch: number;
   readonly roll: number;
+  readonly footR: number;
+  readonly minLocalY: number;
+  readonly maxLocalY: number;
   readonly tone: number;
   readonly warmth: number;
   readonly bright: number;
 }
 
-/** Build a watertight, flat-shaded 20-triangle angular quarry armour stone with an embedded skirt. */
+let cachedQuarryVerts: readonly (readonly [number, number, number])[] | null = null;
+
+/** Build a watertight, flat-shaded 20-triangle angular quarried riprap stone with an embedded skirt. */
 export function buildQuarryBoulderGeometry(): THREE.BufferGeometry {
   const geo = new THREE.IcosahedronGeometry(1, 0);
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -495,37 +514,33 @@ export function buildQuarryBoulderGeometry(): THREE.BufferGeometry {
     const key = `${Math.round(ox * 1000)},${Math.round(oy * 1000)},${Math.round(oz * 1000)}`;
     let v = cache.get(key);
     if (!v) {
-      // Deterministic fracture offsets per unique corner so adjacent triangles remain watertight.
       const h1 = Math.sin(ox * 12.9898 + oy * 78.233 + oz * 37.719) * 43758.5453;
       const h2 = Math.sin(ox * 39.346 + oy * 11.135 + oz * 83.155) * 24634.6345;
       const h3 = Math.sin(ox * 73.156 + oy * 52.235 + oz * 19.742) * 19283.7465;
       const r1 = (h1 - Math.floor(h1)) - 0.5;
       const r2 = (h2 - Math.floor(h2)) - 0.5;
       const r3 = (h3 - Math.floor(h3)) - 0.5;
-      let vx = ox * (1.04 + 0.34 * r1);
-      let vz = oz * (0.94 + 0.34 * r2);
-      // Clip angular faces unevenly so the block reads as blasted rock, not a regular icosahedron.
-      vx = Math.max(-0.88, Math.min(0.95, vx));
-      vz = Math.max(-0.90, Math.min(0.84, vz));
-      let vy: number;
-      if (oy < -0.15) {
-        // Extend the base skirt downward so boulders never float on steep embankment slopes.
-        vy = -0.68 + 0.14 * r3;
-      } else {
-        vy = Math.min(0.74, oy * (0.68 + 0.26 * r3) + 0.06 * r1);
-      }
+      const vx = Math.max(-0.88, Math.min(0.95, ox * (1.04 + 0.34 * r1)));
+      const vz = Math.max(-0.90, Math.min(0.84, oz * (0.94 + 0.34 * r2)));
+      const vy = oy < -0.15 ? -0.68 + 0.14 * r3 : Math.min(0.74, oy * (0.68 + 0.26 * r3) + 0.06 * r1);
       v = [vx, vy, vz];
       cache.set(key, v);
     }
     pos.setXYZ(i, v[0], v[1], v[2]);
   }
+  if (!cachedQuarryVerts) cachedQuarryVerts = [...cache.values()];
   geo.computeVertexNormals();
   return geo;
 }
 
+function quarryUniqueVertices(): readonly (readonly [number, number, number])[] {
+  if (!cachedQuarryVerts) { const g = buildQuarryBoulderGeometry(); g.dispose(); }
+  return cachedQuarryVerts!;
+}
+
 /**
- * Single-draw instanced angular quarry armour boulders seated onto the drawn Canso Causeway embankment mesh.
- * Culled outside 1400 m so distant views (including `pointtupper-start`) pay zero draws, triangles or GPU uploads.
+ * Single-draw instanced angular quarried riprap stones seated onto the drawn Canso Causeway embankment mesh.
+ * Tracks local causeway tile coverage via `terrain.drawnOver` and culls outside 1400 m (0 rock draws at `pointtupper-start`).
  */
 export class CausewayBoulders {
   readonly group = new THREE.Group();
@@ -545,8 +560,8 @@ export class CausewayBoulders {
 
   constructor(readonly site: CausewaySite, private readonly terrain: Terrain, low = terrain.low) {
     this.low = low;
-    this.group.name = 'Causeway armour boulders';
-    this.capacity = low ? 1150 : 2800;
+    this.group.name = 'Causeway riprap armour';
+    this.capacity = low ? 1250 : 3200;
     this.candidates = CausewayBoulders.generateCandidates(site, low);
     const geo = buildQuarryBoulderGeometry();
     geo.setAttribute('aRock', new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 4), 4));
@@ -580,31 +595,41 @@ export class CausewayBoulders {
     const pts = site.hwPts;
     if (pts.length < 2) return [];
     const [ve, vn] = site.village;
+    const towers = causewayTowerFootprints();
+    const verts = quarryUniqueVertices();
+    const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
+    const tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpV = new THREE.Vector3();
     const out: CausewayBoulderCandidate[] = [];
     let seed = 19550813;
     const rand = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    const step = low ? 3.2 : 1.95;
+    const step = low ? 2.45 : 1.65;
     const tryAdd = (e: number, n: number, sx: number, sy: number, sz: number) => {
-      const maxR = Math.max(sx, sz) * 0.95;
-      // Keep every boulder's physical edge clear of Highway 104 asphalt/shoulder and the Railroad gravel bed.
-      if (site.highwayDistance(e, n) - maxR < site.hwHalfWidth + 1.15) return;
-      if (site.railDistance(e, n) - maxR < 3.0) return;
-      for (const [te, tn] of CAUSEWAY_TOWER_CENTRES) {
-        if (Math.hypot(e - te, n - tn) < 4.8 + maxR) return;
+      const yaw = rand() * Math.PI * 2;
+      const pitch = (rand() - 0.5) * 0.55;
+      const roll = (rand() - 0.5) * 0.55;
+      const tone = rand(), warmth = rand(), bright = 0.72 + 0.56 * rand();
+      // Measure the exact rotated rock footprint so no transformed vertex can breach road, rail or tower clearance.
+      tmpE.set(pitch, yaw, roll);
+      tmpQ.setFromEuler(tmpE);
+      tmpS.set(sx, sy, sz);
+      tmpM.compose(tmpP, tmpQ, tmpS);
+      let footR = 0, minLocalY = Infinity, maxLocalY = -Infinity;
+      for (const [vx, vy, vz] of verts) {
+        tmpV.set(vx, vy, vz).applyMatrix4(tmpM);
+        const hr = Math.hypot(tmpV.x, tmpV.z);
+        if (hr > footR) footR = hr;
+        if (tmpV.y < minLocalY) minLocalY = tmpV.y;
+        if (tmpV.y > maxLocalY) maxLocalY = tmpV.y;
       }
-      out.push({
-        e, n, x: e - ve, z: vn - n,
-        sx, sy, sz,
-        yaw: rand() * Math.PI * 2,
-        pitch: (rand() - 0.5) * 0.55,
-        roll: (rand() - 0.5) * 0.55,
-        tone: rand(),
-        warmth: rand(),
-        bright: 0.72 + 0.56 * rand(),
-      });
+      if (site.highwayDistance(e, n) - footR < site.hwHalfWidth + 1.15) return;
+      if (site.railDistance(e, n) - footR < 3.05) return;
+      for (const t of towers) {
+        if (Math.hypot(e - t.e, n - t.n) < t.half * Math.SQRT2 + footR + 0.15) return;
+      }
+      out.push({ e, n, x: e - ve, z: vn - n, sx, sy, sz, yaw, pitch, roll, footR, minLocalY, maxLocalY, tone, warmth, bright });
     };
 
     let carry = 0;
@@ -621,54 +646,55 @@ export class CausewayBoulders {
       while (d < segLen) {
         const ce = x0 + tx * d, cn = y0 + ty * d;
         if (ce >= CAUSEWAY_SPAN.nwMinE + 4 && ce <= CAUSEWAY_SPAN.seMaxE - 4) {
-          // 1. NW upper berm & uneven top edge: smaller stones near the shoulder, larger clustered armour along the crest.
+          // True 0.5-2.0 m angular quarried riprap (radius 0.26-0.98 m -> diameter ~0.5-1.95 m).
           if (ce <= CAUSEWAY_SPAN.nwMaxE - 5) {
-            const along1 = (rand() - 0.5) * 1.3;
-            const lat1 = -(6.8 + rand() * 4.8);
+            // 1. NW foreground berm & shoulder edge (smaller angular stones right beside the shoulder on both desktop & LOW).
+            const along1 = (rand() - 0.5) * 1.2;
+            const lat1 = -(5.4 + rand() * 5.2);
             const nearEdge = lat1 > -7.8;
-            const s1 = nearEdge ? (0.40 + rand() * 0.34) : (0.58 + rand() * 0.58);
+            const s1 = nearEdge ? (0.28 + rand() * 0.24) : (0.42 + rand() * 0.36);
             tryAdd(ce + tx * along1 + rx * lat1, cn + ty * along1 + ry * lat1,
-              s1 * (0.85 + 0.35 * rand()), s1 * (0.50 + 0.30 * rand()), s1 * (0.80 + 0.35 * rand()));
-            if (!low && stationIdx % 2 === 0) {
-              // Tucked companion rock beside the berm crest so stones read as a loose pile instead of isolated props.
-              const alongC = along1 + (rand() - 0.5) * 1.4;
-              const latC = -(5.9 + rand() * 4.4);
-              const sC = 0.34 + rand() * 0.34;
-              tryAdd(ce + tx * alongC + rx * latC, cn + ty * alongC + ry * latC,
-                sC * (0.85 + 0.35 * rand()), sC * (0.46 + 0.28 * rand()), sC * (0.80 + 0.35 * rand()));
-            }
-
-            // 2. NW mid-slope & waterline toe (heavy armour boulders breaking the straight shoreline).
-            const along2 = (rand() - 0.5) * 1.6;
-            const isToe = low ? (stationIdx % 2 === 0) : false;
-            const lat2 = isToe ? -(16.5 + rand() * 6.0) : -(11.2 + rand() * 6.4);
-            const s2 = 0.80 + rand() * 0.85;
-            tryAdd(ce + tx * along2 + rx * lat2, cn + ty * along2 + ry * lat2,
-              s2 * (0.85 + 0.35 * rand()), s2 * (0.62 + 0.32 * rand()), s2 * (0.82 + 0.35 * rand()));
+              s1 * (0.85 + 0.30 * rand()), s1 * (0.55 + 0.30 * rand()), s1 * (0.82 + 0.30 * rand()));
 
             if (!low) {
-              // 3. Dedicated NW waterline breakwater toe boulders on desktop.
-              const along3 = (rand() - 0.5) * 1.6;
+              // Second foreground berm stone so the NW shelf reads as a tight pile of angular quarry blocks.
+              const alongC = (rand() - 0.5) * 1.3;
+              const latC = -(5.5 + rand() * 5.6);
+              const sC = latC > -7.5 ? (0.26 + rand() * 0.22) : (0.38 + rand() * 0.36);
+              tryAdd(ce + tx * alongC + rx * latC, cn + ty * alongC + ry * latC,
+                sC * (0.85 + 0.30 * rand()), sC * (0.52 + 0.28 * rand()), sC * (0.82 + 0.30 * rand()));
+            }
+
+            // 2. NW mid-slope & waterline toe (1.0-1.95 m quarried armour blocks).
+            const along2 = (rand() - 0.5) * 1.4;
+            const isToe = low ? (stationIdx % 2 === 0) : false;
+            const lat2 = isToe ? -(16.5 + rand() * 6.0) : -(11.0 + rand() * 6.4);
+            const s2 = 0.52 + rand() * 0.42;
+            tryAdd(ce + tx * along2 + rx * lat2, cn + ty * along2 + ry * lat2,
+              s2 * (0.86 + 0.26 * rand()), s2 * (0.64 + 0.28 * rand()), s2 * (0.84 + 0.26 * rand()));
+
+            if (!low) {
+              const along3 = (rand() - 0.5) * 1.4;
               const lat3 = -(17.0 + rand() * 5.6);
-              const s3 = 0.90 + rand() * 0.88;
+              const s3 = 0.56 + rand() * 0.42;
               tryAdd(ce + tx * along3 + rx * lat3, cn + ty * along3 + ry * lat3,
-                s3 * (0.85 + 0.35 * rand()), s3 * (0.65 + 0.32 * rand()), s3 * (0.82 + 0.35 * rand()));
+                s3 * (0.86 + 0.24 * rand()), s3 * (0.66 + 0.28 * rand()), s3 * (0.84 + 0.24 * rand()));
             }
           }
-          // 4. SE upper crest, mid-slope & waterline toe (strictly outside the Railroad bed).
+          // 3. SE upper crest, mid-slope & waterline toe (strictly outside the 3 m Railroad buffer).
           if (ce >= CAUSEWAY_SPAN.seMinE + 4 && ce <= CAUSEWAY_SPAN.seMaxE - 5) {
-            const along4 = (rand() - 0.5) * 1.5;
-            const lat4 = low ? (11.8 + rand() * 12.5) : (11.5 + rand() * 5.8);
-            const s4 = 0.65 + rand() * 0.78;
+            const along4 = (rand() - 0.5) * 1.4;
+            const lat4 = low ? (11.5 + rand() * 12.5) : (11.4 + rand() * 6.0);
+            const s4 = 0.44 + rand() * 0.44;
             tryAdd(ce + tx * along4 + rx * lat4, cn + ty * along4 + ry * lat4,
-              s4 * (0.85 + 0.35 * rand()), s4 * (0.62 + 0.32 * rand()), s4 * (0.82 + 0.35 * rand()));
+              s4 * (0.86 + 0.26 * rand()), s4 * (0.62 + 0.28 * rand()), s4 * (0.84 + 0.26 * rand()));
 
             if (!low && stationIdx % 2 === 0) {
-              const along5 = (rand() - 0.5) * 1.7;
-              const lat5 = 17.5 + rand() * 8.0;
-              const s5 = 0.90 + rand() * 0.88;
+              const along5 = (rand() - 0.5) * 1.5;
+              const lat5 = 17.4 + rand() * 8.0;
+              const s5 = 0.56 + rand() * 0.42;
               tryAdd(ce + tx * along5 + rx * lat5, cn + ty * along5 + ry * lat5,
-                s5 * (0.85 + 0.35 * rand()), s5 * (0.65 + 0.32 * rand()), s5 * (0.82 + 0.35 * rand()));
+                s5 * (0.86 + 0.24 * rand()), s5 * (0.66 + 0.28 * rand()), s5 * (0.84 + 0.24 * rand()));
             }
           }
         }
@@ -691,8 +717,9 @@ export class CausewayBoulders {
     const dz = Math.max(b[1] - camera.z, 0, camera.z - b[3]);
     this.group.visible = this.enabled && Math.hypot(dx, dz) < 1400;
     if (!this.group.visible) return;
-    const stamp = this.terrain.drawnRevision;
-    if (stamp === this.stamp) return;
+    // Track only the drawn tiles intersecting the causeway box so distant tile loads/evictions trigger zero refits.
+    const stamp = this.terrain.drawnOver(b[0], b[1], b[2], b[3]);
+    if (!stamp || stamp === this.stamp) return;
     this.stamp = stamp;
     const rockAttr = this.mesh.geometry.getAttribute('aRock') as THREE.InstancedBufferAttribute;
     let count = 0;
@@ -704,7 +731,7 @@ export class CausewayBoulders {
       const rawC = sea + (yc - sea) / exag;
       if (rawC < -0.50 || rawC > CAUSEWAY_SPAN.maxRawHeight - 0.25) continue;
       if (this.site.riprapWeight(c.e, c.n, rawC) < 0.42) continue;
-      const r = Math.max(c.sx, c.sz) * 0.60;
+      const r = c.footR;
       const y1 = this.terrain.meshHeightAt(c.x + r, c.z, true);
       const y2 = this.terrain.meshHeightAt(c.x - r, c.z, true);
       const y3 = this.terrain.meshHeightAt(c.x, c.z + r, true);
@@ -712,9 +739,10 @@ export class CausewayBoulders {
       if (y1 === null || y2 === null || y3 === null || y4 === null) continue;
       const yMin = Math.min(yc, y1, y2, y3, y4);
       const yMax = Math.max(yc, y1, y2, y3, y4);
-      if (yMax - yMin > Math.max(2.2, c.sy * 2.8)) continue;
-      // Seat deeply into the lowest footprint corner so boulders never float on steep slopes.
-      const seatY = yMin + (yc - yMin) * 0.35 + c.sy * 0.06;
+      if (yMax - yMin > Math.max(2.0, c.sy * 2.8)) continue;
+      // Embed the lowest transformed vertex strictly below yMin while keeping the top protruding above yc.
+      const seatY = Math.min(yMin - c.minLocalY - 0.06, yMin + (yc - yMin) * 0.45 - c.minLocalY * 0.35);
+      if (seatY + c.maxLocalY < yc + 0.12) continue;
       this.pos.set(c.x, seatY, c.z);
       this.euler.set(c.pitch, c.yaw, c.roll);
       this.quat.setFromEuler(this.euler);
