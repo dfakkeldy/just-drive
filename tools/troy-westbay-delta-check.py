@@ -291,6 +291,27 @@ def check_install_and_refusals():
         shutil.copytree(later_after, half_later2)
         (half_later2 / patch.PACK / 'roads.json').write_bytes(b'{"roads":[1,2,3,4]}\n')
         assert patch.land_state(half_later2, receipt, later=(later_rec, later2_rec))[0] == 'mixed'
+        # Successor-only file replaced on its own (neither troy nor dedupe owns it): both verifiers must report mixed.
+        disjoint_after = tmp / 'disjoint-after'
+        shutil.copytree(later_after, disjoint_after)
+        (disjoint_after / patch.PACK / '5/18_15.png').write_bytes(b'tile-disjoint-after')
+        (disjoint_after / patch.PACK / '5/19_15.png').write_bytes(b'tile-disjoint-after-2')
+        disjoint_rec = patch.make(later_after, disjoint_after, tmp / 'disjoint-delta', verify=False,
+                                  owned_manifest_keys=('height',), issue=None)
+        part_disjoint = tmp / 'part-disjoint'
+        shutil.copytree(later_after, part_disjoint)
+        (part_disjoint / patch.PACK / '5/18_15.png').write_bytes(b'tile-disjoint-after')
+        assert patch.land_state(part_disjoint, receipt, later=(later_rec, disjoint_rec))[0] == 'mixed'
+        assert patch.land_state(part_disjoint, later_rec, later=(disjoint_rec,))[0] == 'mixed'
+        # Interrupted corridor operation marker blocks older install, rollback, and land_state.
+        assert patch.install(delta, baked, receipt_path=receipt_file) == 'installed'
+        marker = baked / patch.PACK / patch._CORRIDOR_MARKER
+        marker.write_bytes(b'{"op":"install","receiptSha":"deadbeef"}\n')
+        assert patch.land_state(baked, receipt)[0] == 'mixed'
+        refused('later delta operation is in progress', patch.rollback, delta, baked, receipt_path=receipt_file)
+        refused('later delta operation is in progress', patch.install, delta, baked, receipt_path=receipt_file)
+        marker.unlink()
+        assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
         print('PASS synthetic make/install/rollback lifecycle, interrupted-write recovery, manifest preservation, later composition, and all refusals')
 
 

@@ -39,7 +39,7 @@
     "added": 0,
     "removed": 0,
     "totalFiles": 769,
-    "totalBytes": 61038132
+    "totalBytes": 61038541
   },
   "files": [
     {
@@ -129,7 +129,7 @@
     {
       "file": "areas/cansocauseway/7/51_60.png",
       "before": "32c8788440151fbee3a9b2fdf9b2fd322b74dfc2b0d1e28641f02e8801615518",
-      "sha256": "d63b40951608a545e24c0aa9cbe3d9b735b72b2bbcf949b81e9c08914fee3b65",
+      "sha256": "1a0b6d3f14461b72216f775eab68d9d80270132a531b073db869cb4170287c6e",
       "bytes": 77858
     },
     {
@@ -189,14 +189,14 @@
     {
       "file": "areas/cansocauseway/7/52_63.png",
       "before": "734ce54367dd6724bf98c43b4ff25665788e7620223964360b5837d82340015d",
-      "sha256": "eceaadf4536ef0c7e52852dfbbe9ee50fcc15546f8f233c48221f529f4cbe2e8",
-      "bytes": 73788
+      "sha256": "6ef367a548427a012442672ba80d233ef5777fb01cdbc46162fe5b951aabf227",
+      "bytes": 73791
     },
     {
       "file": "areas/cansocauseway/7/52_64.png",
       "before": "0e3943173acf49b96639ed6f18e56f5718002bd99cc2478d4827ee8f16334edd",
-      "sha256": "8101ffa15fd450b8cae058bf7df6aac1c363a98ca158fb9e6feaa1fa7c85c461",
-      "bytes": 61199
+      "sha256": "f626895c2806afa18d010f8c3a50d03394264ede58b95e3b781976d1993044f3",
+      "bytes": 61178
     },
     {
       "file": "areas/cansocauseway/7/52_83.png",
@@ -405,14 +405,14 @@
     {
       "file": "areas/cansocauseway/7/55_87.png",
       "before": "febedda6c2a10d7523e7baf0c5b8072ba6a371d3f449f6dc6bbfa9c664e469c6",
-      "sha256": "55726d97d42356b50e515b82ccd6cc34502b572d9be03962801130d322163f15",
-      "bytes": 108991
+      "sha256": "8bd667e4d55117c06e49bf5d68e3c6b8adde615b759a1e16ea8d678b6d2e934f",
+      "bytes": 109004
     },
     {
       "file": "areas/cansocauseway/7/55_88.png",
       "before": "dc1c698e21e83765b86e645b7508eed5219296e25c6f23a8dbca041abee44f54",
-      "sha256": "b1b8e1a172d434bdf832ac10008b049e000816a46a0e9dd092991b695c59bafb",
-      "bytes": 109310
+      "sha256": "b0a33d1a4b469110b1543f18de206813033da521ac09152ab2aab5302bb018ad",
+      "bytes": 109305
     },
     {
       "file": "areas/cansocauseway/7/56_73.png",
@@ -465,14 +465,14 @@
     {
       "file": "areas/cansocauseway/7/56_87.png",
       "before": "3856125b7a5bae13ac1d13c3a89f6095092dbaca0d53c997852841a686032253",
-      "sha256": "367fd84a2a2876580580a687abf697be75f9d95cf902f66265b8960ad070d42d",
-      "bytes": 32529
+      "sha256": "7918f2f661fc556f855d8fd7812029bee54c5e5f97a7dcf9c267385414595839",
+      "bytes": 32539
     },
     {
       "file": "areas/cansocauseway/7/56_88.png",
       "before": "663f689cda85006df285973e1b255eec70e4ba7636d4e48e2c6f734c4470101f",
-      "sha256": "84dd1db2e7236508344617c9603b3c53cc174fff93cc31c939c25d03b71a1720",
-      "bytes": 93147
+      "sha256": "fa03734959ed97ee8785d5991d469ef49c8555fda576879c6b795bbe33ef4f1e",
+      "bytes": 93152
     },
     {
       "file": "areas/cansocauseway/7/56_89.png",
@@ -489,14 +489,14 @@
     {
       "file": "areas/cansocauseway/7/57_63.png",
       "before": "a0d1a404730036b102073093069527ed558b51b3dc16ef4bcf5f428362118cf4",
-      "sha256": "6a445da16c6a5f09cec24573d5ce5b6676ad56570eb6c33a2e49cc9855e1d4fe",
-      "bytes": 94264
+      "sha256": "c93e050723383ed3698b0aa70bc93dcc5025d1d7172d8ecee5c50f70813b65ca",
+      "bytes": 94263
     },
     {
       "file": "areas/cansocauseway/7/57_64.png",
       "before": "498ef0634efb47ad9524e3e646a5dcfcc5007522e094aa70553bd3f472c4d842",
-      "sha256": "7d4c634df80507a7a69e0928e54a3dc7d8e1258581a5b356c800cd2b0f5f8423",
-      "bytes": 85135
+      "sha256": "38f175d316c19c5091741ceffd5d3268e726c28343e8e89eed255d05acb7a781",
+      "bytes": 85139
     },
     {
       "file": "areas/cansocauseway/7/57_65.png",
@@ -1491,8 +1491,8 @@
     {
       "file": "areas/cansocauseway/8/102_120.png",
       "before": "5d476dfd9c8febc493a5250dea3c58afe23cf6f12a5b7639e7995797847e76ff",
-      "sha256": "bc483aca0ce7569cdfeb715596f098ca06cbcd41329fcaf5113e7d180139e168",
-      "bytes": 66511
+      "sha256": "8da04599b49ff737c7e104046d16bf15ee457418e22d272573a4d02f82db93c7",
+      "bytes": 66533
     },
     {
       "file": "areas/cansocauseway/8/102_121.png",
@@ -1659,14 +1659,14 @@
     {
       "file": "areas/cansocauseway/8/105_127.png",
       "before": "f9e011742b9ddfbde2352ffe646741bd44ed0ff0ef57e560b043f442ef9399c3",
-      "sha256": "bf8006f59f27f2b4f5ed579dfeb9cce7ac31ed1d6b115862682c270fd9c216ec",
-      "bytes": 82371
+      "sha256": "1ba72e76cd84e377d75477803ac91b5b10bb83c18cefc84dc032870a0713d753",
+      "bytes": 82392
     },
     {
       "file": "areas/cansocauseway/8/105_128.png",
       "before": "4a60bbe8fb46d7a8417db1f469bc9a2cc929101ce0a92b5ebb0cd9c5666872fe",
-      "sha256": "cf06a4fac3855a338b766aee3d7f7bfea585ff0659a925e9d38c20c33f1966ed",
-      "bytes": 66791
+      "sha256": "d83d4a487eb1aada8adadbaa23d36ec94bf2218908357197e53e24def5445d40",
+      "bytes": 66796
     },
     {
       "file": "areas/cansocauseway/8/105_129.png",
@@ -2145,20 +2145,20 @@
     {
       "file": "areas/cansocauseway/8/111_175.png",
       "before": "7f418026094b64b71af6d18d5dc79e09c75f410e6d5ae1a3590de1b352e2e4d3",
-      "sha256": "47c47806991b592dd844f53cc3c7ca656d80c74fed7715226cd7f10a5f5371d2",
-      "bytes": 92436
+      "sha256": "b3339d67ec7550430191ca1d132a562af0a1c984da1210678bf7f25fae4ad229",
+      "bytes": 92515
     },
     {
       "file": "areas/cansocauseway/8/111_176.png",
       "before": "1e26bef91a9aadc8f8c7047178c6b11aad8a511f2afe4fffcb32e64a0549d535",
-      "sha256": "f0e6b6b5f3f9a9fc8da38ba7187d6483ebf2d7d5230ad0f72b8b4fca542b2796",
-      "bytes": 85251
+      "sha256": "ea0d4ef941f4e387816ed42c739c5277e850d12c94cc5227bd500e524c72189c",
+      "bytes": 85279
     },
     {
       "file": "areas/cansocauseway/8/111_177.png",
       "before": "9038b924fe8328edd78d980f692ccf8e4b014851eb21f5bfbd5c14d9862c61e2",
-      "sha256": "ccbcf021f409b206795102e8e78f81d1de221183b8af731706bfa985d2bc2780",
-      "bytes": 84827
+      "sha256": "69ca74bfed4c42f4bf34f6cbc44430593acf6f74fee74443b569a7fac296371d",
+      "bytes": 84839
     },
     {
       "file": "areas/cansocauseway/8/112_148.png",
@@ -2205,20 +2205,20 @@
     {
       "file": "areas/cansocauseway/8/112_175.png",
       "before": "c60d806c90e24b6a86093a9afae7ad87df5407a464dfdcd59ed516613a6e0100",
-      "sha256": "9e23a3514c87d510d9033de060df996112c907396ea652d7958b98140195ea72",
-      "bytes": 44201
+      "sha256": "79f861009dd742ee3098a681d0499685d1cb213af584a88f87984ecfc2eecdf6",
+      "bytes": 44276
     },
     {
       "file": "areas/cansocauseway/8/112_176.png",
       "before": "83f03a566db164a07f763f6186a717ffef5fb368353ce1ae5834678d1778a72e",
-      "sha256": "3f6843976ac46d8d926ae9384c59484add9a072453eafb315b793ce39df63a1d",
-      "bytes": 83642
+      "sha256": "87b15ba7610ac5624f9336dc48febe97969488e69ca1d1879ac0225798f9e216",
+      "bytes": 83715
     },
     {
       "file": "areas/cansocauseway/8/112_177.png",
       "before": "338656e34c53b6db96da976a47d376c6a6dfa24bbc6d87a9a189b4010e645df2",
-      "sha256": "3806c34103819daf24cbb4c844b9572c37e39972f4bc56bf6a7f7781ae3a1377",
-      "bytes": 87511
+      "sha256": "39de0cdb7637e0488b8840fdbd9db9a6fc689649499ee40672e70062fb217ae9",
+      "bytes": 87537
     },
     {
       "file": "areas/cansocauseway/8/112_178.png",
@@ -2409,14 +2409,14 @@
     {
       "file": "areas/cansocauseway/8/115_127.png",
       "before": "9eb01d972ed110f306e3180616a3a2254c57b738cbe06de04e5884e1974537d4",
-      "sha256": "204f9f75e0330739981fbad4dd9576afae69b0e8d59b5d47521fc94d0ad973ab",
-      "bytes": 78887
+      "sha256": "bc4a16904cb54d1682411c39547490347f5361f22f0c0629d6dfaf0c16da259c",
+      "bytes": 78929
     },
     {
       "file": "areas/cansocauseway/8/115_128.png",
       "before": "172fbfed628956d473bc21f1e7f0c9202e2c81ce8d62ecc38896fb6b20a06693",
-      "sha256": "52ededab48cd7b423c8d9491a1c6dfbf9fb71c748e654c15fedc5108ad0bc8f9",
-      "bytes": 70128
+      "sha256": "2c542387c8f3872cc64d419218a17d3443085779cc3bb82e3a76a913219d409f",
+      "bytes": 70146
     },
     {
       "file": "areas/cansocauseway/8/115_132.png",

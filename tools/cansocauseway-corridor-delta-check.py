@@ -35,7 +35,7 @@ def refused(words: str, fn, *args, **kwargs):
 
 
 def check_seam_keep_boxes():
-    """Verify seam_keep_boxes protects Canso Causeway's E=628364 and N=5060324 seams without touching interior roads."""
+    """Verify seam_keep_boxes protects Canso Causeway's West Bay, Point Tupper, and Judique seams."""
     sys.path.insert(0, str(ROOT / 'pipeline'))
     import areas
     import road_ground
@@ -43,14 +43,23 @@ def check_seam_keep_boxes():
     assert any(x0 < 628364 < x1 and y0 <= 5058276 and y1 >= 5072612 for x0, y0, x1, y1 in cc_boxes), \
         f'Missing E=628364 West Bay seam keep box: {cc_boxes}'
     assert any(y0 < 5060324 < y1 and x0 <= 620172 and x1 >= 628364 for x0, y0, x1, y1 in cc_boxes), \
-        f'Missing N=5060324 Point Tupper seam keep box: {cc_boxes}'
+        f'Missing N=5060324 Point Tupper north seam keep box: {cc_boxes}'
+    assert any(x0 < 620172 < x1 and y0 <= 5054180 and y1 >= 5060324 for x0, y0, x1, y1 in cc_boxes), \
+        f'Missing E=620172 Point Tupper west seam keep box: {cc_boxes}'
+    assert any(y0 < 5070564 < y1 and x0 <= 616076 and x1 >= 628364 for x0, y0, x1, y1 in cc_boxes), \
+        f'Missing N=5070564 Judique south seam keep box: {cc_boxes}'
+    assert any(y0 < 5072612 < y1 and x0 <= 616076 and x1 >= 628364 for x0, y0, x1, y1 in cc_boxes), \
+        f'Missing N=5072612 Judique north overlap seam keep box: {cc_boxes}'
     # Inside seam box (on seam and 1 m inside for L7 halve) -> kept == 0; far interior -> kept == 1.
-    assert float(road_ground.kept(628364.0, 5065000.0, cc_boxes)) == 0.0
-    assert float(road_ground.kept(628363.0, 5065000.0, cc_boxes)) == 0.0
-    assert float(road_ground.kept(624000.0, 5060324.0, cc_boxes)) == 0.0
-    assert float(road_ground.kept(624000.0, 5060325.0, cc_boxes)) == 0.0
+    for e, n in (
+        (628364.0, 5065000.0), (628363.0, 5065000.0),
+        (624000.0, 5060324.0), (624000.0, 5060325.0),
+        (620172.0, 5057000.0), (620173.0, 5057000.0),
+        (622000.0, 5070564.0), (622000.0, 5072612.0),
+    ):
+        assert float(road_ground.kept(e, n, cc_boxes)) == 0.0, f'Expected kept==0 at seam ({e}, {n})'
     assert float(road_ground.kept(623500.0, 5065000.0, cc_boxes)) == 1.0
-    print(f'PASS seam_keep_boxes protects E=628364 and N=5060324 ({len(cc_boxes)} strips)')
+    print(f'PASS seam_keep_boxes protects West Bay, Point Tupper (N & W), and Judique seams ({len(cc_boxes)} strips)')
 
 
 def check_install_and_refusals():
@@ -114,15 +123,51 @@ def check_install_and_refusals():
         refused('outside owned keys', patch.make, baked, bad_after, tmp / 'bad-out', verify=False)
 
         # Install, idempotence, rollback, idempotence; unrelated manifest key survives
-        assert patch.land_state(baked, receipt) == ('before', [])
-        assert patch.install(delta, baked, receipt_path=receipt_file) == 'installed'
-        assert patch.land_state(baked, receipt) == ('after', [])
+        assert patch.land_state(baked, receipt, predecessors=()) == ('before', [])
+        assert patch.install(delta, baked, receipt_path=receipt_file, predecessors=()) == 'installed'
+        assert patch.land_state(baked, receipt, predecessors=()) == ('after', [])
         assert json.loads((pack_before / 'manifest.json').read_text())['keepKey'] == {'v': 99}
-        assert patch.install(delta, baked, receipt_path=receipt_file) == 'already-installed'
-        assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'rolled-back'
-        assert patch.land_state(baked, receipt) == ('before', [])
+        assert patch.install(delta, baked, receipt_path=receipt_file, predecessors=()) == 'already-installed'
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, predecessors=()) == 'rolled-back'
+        assert patch.land_state(baked, receipt, predecessors=()) == ('before', [])
         assert json.loads((pack_before / 'manifest.json').read_text())['keepKey'] == {'v': 99}
-        assert patch.rollback(delta, baked, receipt_path=receipt_file) == 'already-before'
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, predecessors=()) == 'already-before'
+
+        # Predecessor enforcement (e.g. causeway-streams-dedupe): out-of-order streams.json or manifest['streams']
+        # must report mixed and refuse install/rollback without mutating disk.
+        pred_before = tmp / 'pred-before'
+        shutil.copytree(baked, pred_before)
+        (pred_before / patch.PACK / 'streams.json').write_bytes(b'{"streams":[1,2]}\n')
+        (pred_before / patch.PACK / 'bridge-decks.bin').write_bytes(b'DECK_PRE_DD')
+        pm = json.loads((pred_before / patch.PACK / 'manifest.json').read_text())
+        pm['streams'] = {'file': 'streams.json', 'count': 318}
+        (pred_before / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(pm))
+        (pack_before / 'streams.json').write_bytes(b'{"streams":[1]}\n')
+        (pack_after / 'streams.json').write_bytes(b'{"streams":[1]}\n')
+        pred_rec = patch.make(pred_before, baked, tmp / 'pred-delta', verify=False,
+                              owned_manifest_keys=('streams',), issue=None)
+        assert patch.land_state(baked, receipt, predecessors=[pred_rec]) == ('before', [])
+        assert patch.install(delta, baked, receipt_path=receipt_file, predecessors=[pred_rec]) == 'installed'
+        assert patch.land_state(baked, receipt, predecessors=[pred_rec]) == ('after', [])
+        # Corrupting predecessor streams.json back to pre-dedupe bytes must yield mixed and refuse rollback/install.
+        (pack_before / 'streams.json').write_bytes(b'{"streams":[1,2]}\n')
+        assert patch.land_state(baked, receipt, predecessors=[pred_rec])[0] == 'mixed'
+        refused('required predecessor delta is not cleanly installed', patch.rollback, delta, baked,
+                receipt_path=receipt_file, predecessors=[pred_rec])
+        refused('required predecessor delta is not cleanly installed', patch.install, delta, baked,
+                receipt_path=receipt_file, predecessors=[pred_rec])
+        assert (pack_before / '8/130_170.png').read_bytes() == b'tile-after'
+        # Restore deduped streams.json, then corrupt manifest['streams'] -> must also yield mixed and refuse.
+        (pack_before / 'streams.json').write_bytes(b'{"streams":[1]}\n')
+        m_cur = json.loads((pack_before / 'manifest.json').read_text())
+        m_saved = dict(m_cur)
+        m_cur['streams'] = {'file': 'streams.json', 'count': 318}
+        (pack_before / 'manifest.json').write_bytes(patch.compact_json(m_cur))
+        assert patch.land_state(baked, receipt, predecessors=[pred_rec])[0] == 'mixed'
+        refused('required predecessor delta is not cleanly installed', patch.rollback, delta, baked,
+                receipt_path=receipt_file, predecessors=[pred_rec])
+        (pack_before / 'manifest.json').write_bytes(patch.compact_json(m_saved))
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, predecessors=[pred_rec]) == 'rolled-back'
 
         # Partial/orphaned pack fails; missing pack skips cleanly
         partial_baked = tmp / 'partial-baked'

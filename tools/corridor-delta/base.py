@@ -523,9 +523,58 @@ def _matches_prefix(disk_manifest: dict, disk_files: dict[str, str | None], exp_
     return True
 
 
+def _check_predecessors(baked_root: Path, disk_manifest: dict, receipt: dict, *,
+                        area_id: str, pack: str,
+                        later: tuple[dict, ...] | list[dict],
+                        predecessors: tuple[dict, ...] | list[dict]) -> list[str]:
+    """Verify required predecessor deltas are cleanly installed on disk (files and manifest keys)."""
+    if not predecessors:
+        return []
+    chain = [receipt, *later]
+    chain_files = {e['file'] for rec in chain for e in rec['files']}
+    chain_keys = {k for rec in chain for k in rec['manifestKeys']}
+    own_by_file = {e['file']: e for e in receipt['files']}
+    errors = []
+    for pred in predecessors:
+        if pred.get('pack') != receipt['pack']:
+            raise ValueError(f'Predecessor receipt pack mismatch: {pred.get("pack")!r} != {receipt["pack"]!r}')
+        pred_keys = tuple(pred.get('manifestKeys', ()))
+        validate_receipt(pred, area_id=area_id, pack=pack, allowed_manifest_keys=pred_keys)
+        pred_after_m = pred['afterManifest']
+        for pk in pred_keys:
+            want_m = pred_after_m[pk] if pk in pred_after_m else _ABSENT
+            if pk in receipt['manifestKeys']:
+                rec_b = receipt['beforeManifest'][pk] if pk in receipt['beforeManifest'] else _ABSENT
+                if rec_b != want_m:
+                    errors.append(f'predecessor manifest[{pk}] does not chain to receipt beforeManifest')
+            if pk not in chain_keys:
+                cur_m = disk_manifest[pk] if pk in disk_manifest else _ABSENT
+                if cur_m != want_m:
+                    errors.append(f'predecessor manifest[{pk}] mismatch on disk')
+        for pe in pred['files']:
+            rel = pe['file']
+            want_sha = pe['sha256']
+            if rel in own_by_file and own_by_file[rel]['before'] != want_sha:
+                errors.append(f'predecessor {rel} does not chain to receipt before sha256')
+            if rel not in chain_files:
+                _assert_no_inner_symlinks(baked_root, rel)
+                p = baked_root / rel
+                if not p.exists():
+                    cur_sha = None
+                elif not p.is_file():
+                    errors.append(f'predecessor {rel}: not a regular file')
+                    continue
+                else:
+                    cur_sha = sha(p.read_bytes())
+                if cur_sha != want_sha:
+                    errors.append(f'predecessor {rel} sha256 mismatch on disk: got {cur_sha}, expected {want_sha}')
+    return errors
+
+
 def land_state(baked: Path, receipt: dict, *, area_id: str, pack: str,
                allowed_manifest_keys: tuple[str, ...],
-               later: tuple[dict, ...] | list[dict] = ()) -> tuple[str, list[str]]:
+               later: tuple[dict, ...] | list[dict] = (),
+               predecessors: tuple[dict, ...] | list[dict] = ()) -> tuple[str, list[str]]:
     """Return ('before' | 'after' | 'mixed', details) for pack in baked."""
     validate_receipt(receipt, area_id=area_id, pack=pack, allowed_manifest_keys=allowed_manifest_keys)
     for later_rec in later:
@@ -544,6 +593,13 @@ def land_state(baked: Path, receipt: dict, *, area_id: str, pack: str,
     if has_marker:
         return 'mixed', [f"{receipt['pack']}/{MARKER_NAME}: interrupted delta operation in progress"]
     disk_manifest = json.loads(manifest_path.read_bytes())
+
+    pred_errors = _check_predecessors(
+        baked_root, disk_manifest, receipt,
+        area_id=area_id, pack=pack, later=later, predecessors=predecessors,
+    )
+    if pred_errors:
+        return 'mixed', pred_errors
 
     chain = [receipt, *later]
     all_rels = {e['file'] for rec in chain for e in rec['files']}
@@ -573,6 +629,7 @@ def land_state(baked: Path, receipt: dict, *, area_id: str, pack: str,
 def installed_receipt(baked: Path, receipt_path: Path, *, area_id: str, pack: str,
                       allowed_manifest_keys: tuple[str, ...],
                       later: tuple[dict, ...] | list[dict] = (),
+                      predecessors: tuple[dict, ...] | list[dict] = (),
                       require_pack: bool = False) -> dict | None:
     baked = Path(baked)
     pack_dir = baked / pack
@@ -587,7 +644,7 @@ def installed_receipt(baked: Path, receipt_path: Path, *, area_id: str, pack: st
     receipt = json.loads(receipt_path.read_text())
     state, details = land_state(
         baked, receipt, area_id=area_id, pack=pack,
-        allowed_manifest_keys=allowed_manifest_keys, later=later,
+        allowed_manifest_keys=allowed_manifest_keys, later=later, predecessors=predecessors,
     )
     if state == 'before':
         return None
@@ -727,7 +784,8 @@ def _assert_no_installed_later(baked: Path, receipt: dict, *, area_id: str, pack
 
 def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack: str,
             allowed_manifest_keys: tuple[str, ...],
-            later: tuple[dict, ...] | list[dict] = ()) -> str:
+            later: tuple[dict, ...] | list[dict] = (),
+            predecessors: tuple[dict, ...] | list[dict] = ()) -> str:
     receipt = json.loads(receipt_path.read_text())
     delta_bytes = verify_delta(delta, receipt, area_id=area_id, pack=pack, allowed_manifest_keys=allowed_manifest_keys)
     backup_root = delta / 'before'
@@ -743,6 +801,12 @@ def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack:
     if not manifest_path.is_file():
         raise ValueError(f'Missing live manifest: {manifest_path}')
     manifest = json.loads(manifest_path.read_bytes())
+    pred_errors = _check_predecessors(
+        baked.resolve(), manifest, receipt,
+        area_id=area_id, pack=pack, later=later, predecessors=predecessors,
+    )
+    if pred_errors:
+        raise ValueError(f'Refusing install: required predecessor delta is not cleanly installed ({pred_errors[:4]})')
     m_state, m_details = _manifest_state(manifest, receipt)
     if m_state == 'mixed':
         raise ValueError(f'Unknown or mixed live manifest keys: {m_details}')
@@ -832,7 +896,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack:
 
     state, details = land_state(
         baked, receipt, area_id=area_id, pack=pack,
-        allowed_manifest_keys=allowed_manifest_keys,
+        allowed_manifest_keys=allowed_manifest_keys, predecessors=predecessors,
     )
     if state != 'after':
         raise ValueError(f'Post-install verification failed ({state}): {details}')
@@ -842,7 +906,8 @@ def install(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack:
 
 def rollback(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack: str,
              allowed_manifest_keys: tuple[str, ...],
-             later: tuple[dict, ...] | list[dict] = ()) -> str:
+             later: tuple[dict, ...] | list[dict] = (),
+             predecessors: tuple[dict, ...] | list[dict] = ()) -> str:
     _assert_no_symlink_path(delta)
     _assert_no_symlink_path(baked)
     receipt = json.loads(receipt_path.read_text())
@@ -859,6 +924,12 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack
     if not manifest_path.is_file():
         raise ValueError(f'Missing live manifest: {manifest_path}')
     manifest = json.loads(manifest_path.read_bytes())
+    pred_errors = _check_predecessors(
+        baked.resolve(), manifest, receipt,
+        area_id=area_id, pack=pack, later=later, predecessors=predecessors,
+    )
+    if pred_errors:
+        raise ValueError(f'Refusing rollback: required predecessor delta is not cleanly installed ({pred_errors[:4]})')
     m_state, m_details = _manifest_state(manifest, receipt)
     if m_state == 'mixed':
         raise ValueError(f'Refusing rollback over unknown or mixed manifest keys: {m_details}')
@@ -935,7 +1006,7 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack
 
     state, details = land_state(
         baked, receipt, area_id=area_id, pack=pack,
-        allowed_manifest_keys=allowed_manifest_keys,
+        allowed_manifest_keys=allowed_manifest_keys, predecessors=predecessors,
     )
     if state != 'before':
         raise ValueError(f'Post-rollback verification failed ({state}): {details}')
@@ -944,7 +1015,8 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path, area_id: str, pack
 
 
 def run_cli(*, doc: str, area_id: str, pack: str, owned_manifest_keys: tuple[str, ...],
-            receipt_path: Path, load_later_receipts, issue: int | None = 1556):
+            receipt_path: Path, load_later_receipts, load_predecessor_receipts=None,
+            issue: int | None = 1556):
     parser = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='cmd', required=True)
 
@@ -966,6 +1038,7 @@ def run_cli(*, doc: str, area_id: str, pack: str, owned_manifest_keys: tuple[str
     p_rollback.add_argument('delta', type=Path)
     p_rollback.add_argument('baked', type=Path)
 
+    preds = load_predecessor_receipts() if load_predecessor_receipts is not None else ()
     args = parser.parse_args()
     if args.cmd == 'make':
         make(
@@ -981,6 +1054,7 @@ def run_cli(*, doc: str, area_id: str, pack: str, owned_manifest_keys: tuple[str
             state, details = land_state(
                 args.baked, receipt, area_id=area_id, pack=pack,
                 allowed_manifest_keys=owned_manifest_keys, later=load_later_receipts(),
+                predecessors=preds,
             )
             print(f'land state: {state}')
             if state == 'mixed':
@@ -989,11 +1063,11 @@ def run_cli(*, doc: str, area_id: str, pack: str, owned_manifest_keys: tuple[str
         install(
             args.delta, args.baked, receipt_path=receipt_path,
             area_id=area_id, pack=pack, allowed_manifest_keys=owned_manifest_keys,
-            later=load_later_receipts(),
+            later=load_later_receipts(), predecessors=preds,
         )
     elif args.cmd == 'rollback':
         rollback(
             args.delta, args.baked, receipt_path=receipt_path,
             area_id=area_id, pack=pack, allowed_manifest_keys=owned_manifest_keys,
-            later=load_later_receipts(),
+            later=load_later_receipts(), predecessors=preds,
         )

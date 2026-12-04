@@ -96,9 +96,8 @@ def kept(x, y, boxes, ramp=None):
 def seam_keep_boxes(area, registry=None, margin=2.0):
     """Narrow keep strips along shared neighbour terrain seams so L7/L8 edge pixels stay byte-identical across packs.
 
-    Covers every outer edge of `area` that touches or crosses a same-origin neighbour (e.g. Canso Causeway E=628364
-    vs West Bay, Point Tupper N=5060324 vs Canso Causeway/West Bay, Point Tupper E=640652 vs West Bay), plus Point
-    Tupper's north seam N=5060324 inside overlapping Strait neighbours where row j=20 abuts Point Tupper row j=21.
+    Covers every outer boundary segment of `area` and every outer boundary segment of an aligned-grid neighbour
+    (same 2048 m L5 lattice) where the two areas touch or overlap.
     """
     if registry is None:
         from areas import AREAS
@@ -106,7 +105,9 @@ def seam_keep_boxes(area, registry=None, margin=2.0):
     ax0, ay0, ax1, ay1 = area.mid
     boxes = []
     for other in registry.values():
-        if other.id == area.id or other.origin != area.origin:
+        if other.id == area.id:
+            continue
+        if (other.origin[0] - area.origin[0]) % 2048 != 0 or (other.origin[1] - area.origin[1]) % 2048 != 0:
             continue
         bx0, by0, bx1, by1 = other.mid
         for x in (ax0, ax1):
@@ -119,10 +120,16 @@ def seam_keep_boxes(area, registry=None, margin=2.0):
                 x0, x1 = max(ax0, bx0), min(ax1, bx1)
                 if x0 < x1:
                     boxes.append((x0 - margin, y - margin, x1 + margin, y + margin))
-        if other.id == 'pointtupper' and ay0 < by1 < ay1:
-            x0, x1 = max(ax0, bx0), min(ax1, bx1)
-            if x0 < x1:
-                boxes.append((x0 - margin, by1 - margin, x1 + margin, by1 + margin))
+        for x in (bx0, bx1):
+            if ax0 < x < ax1:
+                y0, y1 = max(ay0, by0), min(ay1, by1)
+                if y0 < y1:
+                    boxes.append((x - margin, y0 - margin, x + margin, y1 + margin))
+        for y in (by0, by1):
+            if ay0 < y < ay1:
+                x0, x1 = max(ax0, bx0), min(ax1, bx1)
+                if x0 < x1:
+                    boxes.append((x0 - margin, y - margin, x1 + margin, y + margin))
     return tuple(dict.fromkeys(boxes))
 
 

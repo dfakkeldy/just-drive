@@ -52,14 +52,18 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     )
 
 
-def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+            later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Install verified Canso Causeway streams dedupe delta into baked, backing up replaced files."""
-    return _base.install(delta, baked, receipt_path=receipt_path)
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    return _base.install(delta, baked, receipt_path=receipt_path, later=later_recs)
 
 
-def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+             later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Restore backed-up before files and restore the `streams` manifest key."""
-    return _base.rollback(delta, baked, receipt_path=receipt_path)
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    return _base.rollback(delta, baked, receipt_path=receipt_path, later=later_recs)
 
 
 def main():

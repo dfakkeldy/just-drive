@@ -13,6 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
+PREDECESSOR_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/causeway-streams-dedupe/hashes.json',)
 LATER_RECEIPTS: tuple[Path, ...] = ()
 
 AREA_ID = 'cansocauseway'
@@ -27,6 +28,11 @@ sha = _base.sha
 compact_json = _base.compact_json
 pretty_json = _base.pretty_json
 assert_safe_stage_output = _base.assert_safe_stage_output
+
+
+def load_predecessor_receipts() -> list[dict]:
+    import json
+    return [json.loads(p.read_text()) for p in PREDECESSOR_RECEIPTS if p.is_file()]
 
 
 def load_later_receipts() -> list[dict]:
@@ -48,10 +54,12 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     )
 
 
-def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] = ()) -> tuple[str, list[str]]:
+def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] = (),
+               predecessors: tuple[dict, ...] | list[dict] | None = None) -> tuple[str, list[str]]:
     return _base.land_state(
         baked, receipt, area_id=AREA_ID, pack=PACK,
         allowed_manifest_keys=OWNED_MANIFEST_KEYS, later=later,
+        predecessors=load_predecessor_receipts() if predecessors is None else predecessors,
     )
 
 
@@ -59,7 +67,7 @@ def installed_receipt(baked: Path, receipt_path: Path = RECEIPT, *, require_pack
     return _base.installed_receipt(
         baked, receipt_path, area_id=AREA_ID, pack=PACK,
         allowed_manifest_keys=OWNED_MANIFEST_KEYS, later=load_later_receipts(),
-        require_pack=require_pack,
+        predecessors=load_predecessor_receipts(), require_pack=require_pack,
     )
 
 
@@ -70,20 +78,24 @@ def verify_delta(delta: Path, receipt: dict) -> dict[str, bytes]:
 
 
 def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
-            later: tuple[dict, ...] | list[dict] | None = None) -> str:
+            later: tuple[dict, ...] | list[dict] | None = None,
+            predecessors: tuple[dict, ...] | list[dict] | None = None) -> str:
     return _base.install(
         delta, baked, receipt_path=receipt_path,
         area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
         later=load_later_receipts() if later is None else later,
+        predecessors=load_predecessor_receipts() if predecessors is None else predecessors,
     )
 
 
 def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
-             later: tuple[dict, ...] | list[dict] | None = None) -> str:
+             later: tuple[dict, ...] | list[dict] | None = None,
+             predecessors: tuple[dict, ...] | list[dict] | None = None) -> str:
     return _base.rollback(
         delta, baked, receipt_path=receipt_path,
         area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
         later=load_later_receipts() if later is None else later,
+        predecessors=load_predecessor_receipts() if predecessors is None else predecessors,
     )
 
 
@@ -95,6 +107,7 @@ def main():
         owned_manifest_keys=OWNED_MANIFEST_KEYS,
         receipt_path=RECEIPT,
         load_later_receipts=load_later_receipts,
+        load_predecessor_receipts=load_predecessor_receipts,
         issue=1556,
     )
 
