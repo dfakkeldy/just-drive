@@ -26,6 +26,7 @@ const TRIP_IDS=['hud','tripHud','miniMap','radio','gear','placesButton','tcReset
 const IDS = TRIP_LAYOUT?TRIP_IDS:['phoneLine', 'hud', 'shiftHud', 'stopHint', 'miniMap', 'relief', 'radio', 'gear', 'photoTag', 'endShift', 'tcReset', 'tcView', 'tcHorn',
   'tcTrack', 'tcBrake', 'tcGo', 'cameraButton', 'mailButton', 'droneButton'];
 const NEEDED = TRIP_LAYOUT?TRIP_IDS:['miniMap', 'radio', 'phoneLine', 'relief', 'gear', 'tcReset', 'tcView', 'tcHorn', 'tcTrack', 'tcBrake', 'tcGo', 'cameraButton', 'mailButton'];
+const BUTTONS = ['gear', 'tcReset', 'tcView', 'tcHorn', 'tcBrake', 'tcGo', 'cameraButton', 'mailButton', 'miniMapHead', 'radio', 'relief'];
 
 async function open(w, h, query) {
   const tab = await (await cdpFetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -77,8 +78,38 @@ async function open(w, h, query) {
     await send('Page.bringToFront');
     const result = await send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression:
       `new Promise(done => {
-        const give = (via) => { try { done(JSON.stringify({ via, menu: document.body.classList.contains('phoneReadoutsMenu'), boxes: ${boxesExpression} })); }
-          catch (error) { done(JSON.stringify({ error: String(error?.stack ?? error) })); } };
+        const give = (via) => { try {
+          const targets = ${JSON.stringify(BUTTONS)}.flatMap(id => {
+            const e = document.getElementById(id);
+            if (!e || e.hidden || !e.getClientRects().length) return [];
+            const b = e.getBoundingClientRect();
+            return [[id, b.left, b.top, b.right, b.bottom]];
+          });
+          const mapState = (() => {
+            const m = document.getElementById('miniMap'), h = document.getElementById('miniMapHead'), c = document.getElementById('miniMapCanvas');
+            if (!m || m.hidden || !m.getClientRects().length || !m.closest('#phoneHud')) return null;
+            const mb = m.getBoundingClientRect(), hb = h.getBoundingClientRect(), cb = c.getBoundingClientRect();
+            const open = !m.classList.contains('folded') && !m.classList.contains('enlarged');
+            const hitAt = (el, x, y) => { const at = document.elementFromPoint(x, y); return at === el || el.contains(at); };
+            const exposed = el => {
+              const r = el.getBoundingClientRect();
+              let left = Math.max(0, r.left), top = Math.max(0, r.top), right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom);
+              for (let p = el.parentElement; p; p = p.parentElement) {
+                const s = getComputedStyle(p), pb = p.getBoundingClientRect();
+                const cl = pb.left + (parseFloat(s.borderLeftWidth) || 0), ct = pb.top + (parseFloat(s.borderTopWidth) || 0);
+                if (/hidden|clip|auto|scroll/.test(s.overflowX)) { left = Math.max(left, cl); right = Math.min(right, cl + p.clientWidth); }
+                if (/hidden|clip|auto|scroll/.test(s.overflowY)) { top = Math.max(top, ct); bottom = Math.min(bottom, ct + p.clientHeight); }
+              }
+              const w = Math.max(0, right - left), ht = Math.max(0, bottom - top), x = (left + right) / 2, y = (top + bottom) / 2;
+              return { w, h: ht, x, y, hit: w > 0 && ht > 0 && hitAt(el, x, y) };
+            };
+            const hx = (hb.left + hb.right) / 2, hy = (hb.top + hb.bottom) / 2;
+            const ce = open ? exposed(c) : { w: 0, h: 0, x: 0, y: 0, hit: false };
+            return { open, headText: h.textContent ?? '', mapW: mb.width, mapH: mb.height, headW: hb.width, headH: hb.height, headX: hx, headY: hy, headHit: hitAt(h, hx, hy),
+              canvasW: cb.width, canvasH: cb.height, canvasExposedW: ce.w, canvasExposedH: ce.h, canvasX: ce.x, canvasY: ce.y, canvasHit: ce.hit };
+          })();
+          done(JSON.stringify({ via, menu: document.body.classList.contains('phoneReadoutsMenu'), boxes: ${boxesExpression}, targets, mapState }));
+        } catch (error) { done(JSON.stringify({ error: String(error?.stack ?? error) })); } };
         setTimeout(() => give('timer'), 1000); requestAnimationFrame(() => requestAnimationFrame(() => give('frame')));   // a throttled tab still answers
       })` });
     if (result.result?.exceptionDetails) throw new Error(JSON.stringify(result.result.exceptionDetails));
@@ -142,7 +173,6 @@ const openSections = `(selector) => {
   return out;
 }`;
 
-const BUTTONS = ['gear', 'tcReset', 'tcView', 'tcHorn', 'tcBrake', 'tcGo', 'cameraButton', 'mailButton', 'miniMapHead', 'radio', 'relief'];
 async function panelCheck(p, name) {
   await p.read(`document.getElementById('gear').click()`);
   const result = await p.read(`(() => {
@@ -262,11 +292,19 @@ for (const [w, h, plain] of SIZES) {
         }
         if (!settledLayout) found.push(`${kind}${safe ? ' safe' : ''} ${state}: layout did not settle (16 readings)`);
         found.push(...faults(now.boxes, w, h, now.menu, insets).map((f) => `${kind}${safe ? ' safe' : ''} ${state}: ${f}`));
-        const targets = await p.read(`JSON.stringify(${JSON.stringify(BUTTONS)}.flatMap(id => {
-          const e=document.getElementById(id);if(!e||e.hidden||!e.getClientRects().length)return [];
-          const b=e.getBoundingClientRect();return [[id,b.left,b.top,b.right,b.bottom]];
-        }))`);
-        found.push(...targetFaults(JSON.parse(targets),BUTTONS).map(f=>`${state}: ${f}`));
+        const mapState = now.mapState;
+        const checkedButtons = mapState?.open ? BUTTONS.filter(id => id !== 'miniMapHead') : BUTTONS;
+        found.push(...targetFaults(now.targets,checkedButtons).map(f=>`${state}: ${f}`));
+        if (mapState?.open) {
+          if (mapState.mapW < 55.99 || mapState.mapH < 55.99) found.push(`${state}: SMALL TARGET miniMap`);
+          if (mapState.canvasW < 55.5 || mapState.canvasH < 55.5 || Math.abs(mapState.canvasW - mapState.canvasH) > 1) found.push(`${state}: BAD OPEN MAP CANVAS ${Math.round(mapState.canvasW)}x${Math.round(mapState.canvasH)}`);
+          if (mapState.canvasExposedW < 55.5 || mapState.canvasExposedH < 55.5 || mapState.canvasExposedW < mapState.canvasW - 1 || mapState.canvasExposedH < mapState.canvasH - 1) found.push(`${state}: CLIPPED OPEN MAP CANVAS ${Math.round(mapState.canvasExposedW)}x${Math.round(mapState.canvasExposedH)} of ${Math.round(mapState.canvasW)}x${Math.round(mapState.canvasH)}`);
+          if (!mapState.canvasHit) found.push(`${state}: UNREACHABLE OPEN MAP CANVAS`);
+          if (!mapState.headHit) found.push(`${state}: UNREACHABLE OPEN MAP HEAD`);
+          if (mapState.headW < 55.5 || mapState.headH < 16 || mapState.headH > 36) found.push(`${state}: BAD OPEN MAP HEAD ${Math.round(mapState.headW)}x${Math.round(mapState.headH)}`);
+          if (mapState.mapH - mapState.canvasH > 38) found.push(`${state}: TALL OPEN MAP CARD ${Math.round(mapState.mapH)} vs ${Math.round(mapState.canvasH)}`);
+        }
+        return now;
       };
       await inspect('initial');
       await p.shot(name);
@@ -284,8 +322,48 @@ for (const [w, h, plain] of SIZES) {
       if (!hint.inMenu && hint.height !== 36) found.push(`long two-line hint did not appear (height ${hint.height})`);
       if (hint.inMenu && !hint.retained) found.push('full hint not retained in the narrow-view menu');
       for (const folded of [false, true]) {
-        await p.read(`(() => { const m = document.getElementById('miniMap'); if (m.classList.contains('folded') !== ${folded}) document.getElementById('miniMapHead').click(); })()`);
-        await inspect(folded ? 'folded again + long hint' : 'map open + long hint');
+        const pre = await p.layoutState();
+        if (!pre.menu && pre.mapState && pre.mapState.open === folded) {
+          if (!pre.mapState.headHit) {
+            found.push(`${kind}${safe ? ' safe' : ''} ${folded ? 'folded again' : 'map open'} + long hint: map header not reachable before tap`);
+          } else {
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pre.mapState.headX, y: pre.mapState.headY, button: 'left', clickCount: 1 });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pre.mapState.headX, y: pre.mapState.headY, button: 'left', clickCount: 1 });
+            await sleep(100);
+          }
+        } else if (pre.menu) {
+          await p.read(`(() => { const m = document.getElementById('miniMap'); if (m.classList.contains('folded') !== ${folded}) document.getElementById('miniMapHead').click(); })()`);
+        }
+        const snap = await inspect(folded ? 'folded again + long hint' : 'map open + long hint');
+        if (!snap.menu) {
+          if (!folded && !snap.mapState?.open) found.push(`${kind}${safe ? ' safe' : ''} map open + long hint: HUD map did not open`);
+          if (folded && (!snap.mapState || snap.mapState.open)) found.push(`${kind}${safe ? ' safe' : ''} folded again + long hint: HUD map did not fold`);
+        }
+        if (!folded && !snap.menu && snap.mapState?.open) {
+          let tapSnap = snap;
+          for (let k = 0; k < 20 && !tapSnap.menu && tapSnap.mapState?.open && tapSnap.mapState.headText.length <= 3; k++) {
+            await sleep(100);
+            tapSnap = await p.layoutState();
+          }
+          if (!tapSnap.menu) {
+            if (!tapSnap.mapState?.open || !tapSnap.mapState.canvasHit || tapSnap.mapState.headText.length <= 3) {
+              found.push(`${kind}${safe ? ' safe' : ''} map open + long hint: open map canvas not ready for range tap`);
+            } else {
+              const beforeRange = tapSnap.mapState.headText;
+              await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: tapSnap.mapState.canvasX, y: tapSnap.mapState.canvasY, button: 'left', clickCount: 1 });
+              await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tapSnap.mapState.canvasX, y: tapSnap.mapState.canvasY, button: 'left', clickCount: 1 });
+              let afterSnap = tapSnap;
+              for (let k = 0; k < 20; k++) {
+                await sleep(100);
+                afterSnap = await p.layoutState();
+                if (!afterSnap.menu && afterSnap.mapState?.open && afterSnap.mapState.headText !== beforeRange) break;
+              }
+              if (afterSnap.menu || !afterSnap.mapState?.open || afterSnap.mapState.headText === beforeRange) {
+                found.push(`${kind}${safe ? ' safe' : ''} map open + long hint: canvas tap did not cycle range (${beforeRange} -> ${afterSnap.mapState?.headText}, open=${afterSnap.mapState?.open}, menu=${afterSnap.menu})`);
+              }
+            }
+          }
+        }
         await p.shot(`${name}-${folded ? 'folded' : 'map'}`);
       }
       for (const help of ['strong', 'light']) {

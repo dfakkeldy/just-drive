@@ -30,18 +30,59 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
   const until=async expression=>{for(let k=0;k<180;k++){if(await read(expression))return;await sleep(500);}throw Error('timeout: '+expression);};
   const settle=()=>read(`new Promise(r=>{const t=setTimeout(r,120);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(t);r();}));})`);
   const shot=async suffix=>writeFileSync(`${out}/${name}-${width}x${height}${safeLandscape?'-safe':''}${suffix}.png`,Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).result.data,'base64'));
-  const boxes=async()=>read(`(() => {
+  const snapshot=async()=>read(`(() => {
     const visible=e=>e && e.getClientRects().length && !e.closest('[hidden]') && getComputedStyle(e).visibility!=='hidden' && getComputedStyle(e).display!=='none';
-    return ${JSON.stringify([...new Set([...ids,...controls])])}.flatMap(id=>{const e=document.getElementById(id);if(!visible(e))return [];const b=e.getBoundingClientRect();const at=document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2);return [{id,left:b.left,top:b.top,right:b.right,bottom:b.bottom,width:b.width,height:b.height,hit:at===e||e.contains(at)}];});
+    const exposed=e=>{
+      const r=e.getBoundingClientRect();
+      let left=Math.max(0,r.left), top=Math.max(0,r.top), right=Math.min(innerWidth,r.right), bottom=Math.min(innerHeight,r.bottom);
+      for(let p=e.parentElement;p;p=p.parentElement){
+        const s=getComputedStyle(p), pb=p.getBoundingClientRect();
+        const cl=pb.left+(parseFloat(s.borderLeftWidth)||0), ct=pb.top+(parseFloat(s.borderTopWidth)||0);
+        if(/hidden|clip|auto|scroll/.test(s.overflowX)){left=Math.max(left,cl);right=Math.min(right,cl+p.clientWidth);}
+        if(/hidden|clip|auto|scroll/.test(s.overflowY)){top=Math.max(top,ct);bottom=Math.min(bottom,ct+p.clientHeight);}
+      }
+      const width=Math.max(0,right-left), height=Math.max(0,bottom-top);
+      const at=width>0&&height>0?document.elementFromPoint((left+right)/2,(top+bottom)/2):null;
+      return {left,top,right,bottom,width,height,hit:at===e||e.contains(at)};
+    };
+    const measure=id=>{const e=document.getElementById(id);if(!visible(e))return null;const b=e.getBoundingClientRect();const at=document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2);return {id,left:b.left,top:b.top,right:b.right,bottom:b.bottom,width:b.width,height:b.height,hit:at===e||e.contains(at)};};
+    const items=${JSON.stringify([...new Set([...ids,...controls])])}.map(measure).filter(Boolean);
+    const m=document.getElementById('miniMap'), c=document.getElementById('miniMapCanvas');
+    const mapOpen=!!m && visible(m) && !!m.closest('#phoneHud') && !m.classList.contains('folded') && !m.classList.contains('enlarged');
+    const mapFolded=!!m && visible(m) && !!m.closest('#phoneHud') && m.classList.contains('folded') && !m.classList.contains('enlarged');
+    const canvas=mapOpen && visible(c) ? { ...measure('miniMapCanvas'), exposed: exposed(c) } : null;
+    return { items, inMenu: document.body.classList.contains('phoneReadoutsMenu'), mapOpen, mapFolded, canvas, placeArrival: measure('placeArrival'), headText: document.getElementById('miniMapHead')?.textContent ?? '' };
   })()`);
+  const tap=async(box,id)=>{
+    const x=(box.left+box.right)/2, y=(box.top+box.bottom)/2;
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id}]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  const boxes=async()=>(await snapshot()).items;
   const inspect=async state=>{
     assert.equal(await read(`(()=>{const style=id=>getComputedStyle(document.getElementById(id)),base=style('tcReset');return ['placesButton','pauseButton'].every(id=>{const e=document.getElementById(id);if(!e||!e.getClientRects().length)return true;const s=style(id);return s.fontWeight==='700'&&s.fontSize==='12px'&&s.letterSpacing===base.letterSpacing&&s.borderTopColor===base.borderTopColor&&s.borderRadius==='10px';})&&base.fontWeight==='700'&&base.fontSize==='12px'&&base.borderRadius==='10px'&&style('gear').fontSize==='20px';})()`),true,'word tiles share touch type and rims; gear keeps its glyph size');
     assert.equal(await read(`(()=>['tcReset','tcView','tcHorn'].every(id=>{const e=document.getElementById(id),s=getComputedStyle(e),b=e.getBoundingClientRect(),r=document.createRange();r.selectNodeContents(e);const text=r.getBoundingClientRect();return text.left>=b.left+parseFloat(s.borderLeftWidth)&&text.right<=b.right-parseFloat(s.borderRightWidth)&&text.top>=b.top&&text.bottom<=b.bottom;}))()`),true,'RESET, VIEW and HORN labels fit their tiles at the shared type size');
-    const all=await boxes(), list=all.filter(b=>ids.includes(b.id)), buttons=all.filter(b=>controls.includes(b.id));
+    const { items: all, inMenu, mapOpen, canvas, placeArrival } = await snapshot();
+    const list=all.filter(b=>ids.includes(b.id)), buttons=all.filter(b=>controls.includes(b.id));
     for(const b of list) assert.ok(b.left>=safe.left-1&&b.top>=safe.top-1&&b.right<=width-safe.right+1&&b.bottom<=height-safe.bottom+1,`${b.id} outside viewport`);
     for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)assert.ok(!overlaps(list[i],list[j]),`${list[i].id} overlaps ${list[j].id}`);
     for(const id of ['tcTrack','tcBrake','tcGo','gear','pauseButton','droneButton','tcReset','tcView','tcHorn'])assert.ok(list.some(b=>b.id===id),'missing '+id);
-    for(const b of buttons){const minimum=b.id==='mailButton'?64:56;assert.ok(b.width>=minimum&&b.height>=minimum,`${b.id} too small`);}
+    for(const b of buttons){
+      if(b.id==='miniMapHead'&&mapOpen){
+        assert.ok(b.width>=55.5&&b.height>=16&&b.height<=36,`open miniMapHead compact bounds (${b.width}x${b.height})`);
+        continue;
+      }
+      const minimum=b.id==='mailButton'?64:56;assert.ok(b.width>=minimum&&b.height>=minimum,`${b.id} too small`);
+    }
+    if(mapOpen){
+      const map=list.find(b=>b.id==='miniMap'), head=buttons.find(b=>b.id==='miniMapHead');
+      assert.ok(map&&map.width>=56&&map.height>=56,'open miniMap card keeps full touch size');
+      assert.ok(canvas&&canvas.width>=55.5&&canvas.height>=55.5&&Math.abs(canvas.width-canvas.height)<=1,`open miniMapCanvas is square and full touch size (${canvas?.width}x${canvas?.height})`);
+      assert.ok(canvas.exposed.width>=55.5&&canvas.exposed.height>=55.5&&canvas.exposed.width>=canvas.width-1&&canvas.exposed.height>=canvas.height-1,`open miniMapCanvas is unclipped (${canvas.exposed.width}x${canvas.exposed.height} of ${canvas.width}x${canvas.height})`);
+      assert.ok(canvas.hit&&canvas.exposed.hit,'open miniMapCanvas exposed centre receives touches');
+      assert.ok(map.height-canvas.height<=38,`open miniMap card stays tight to its circle (${map.height} vs ${canvas.height})`);
+      if(map.width>=72) assert.ok(head&&head.height<=24,`open miniMapHead stays one compact row (${head?.height})`);
+    }
     assert.deepEqual(buttons.filter(b=>!b.hit).map(b=>b.id),[],'control centres receive touches');
     if(name==='mail') {
       assert.ok(!list.some(b=>b.id==='savePictureButton'),'mail keeps its own camera');
@@ -69,6 +110,7 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
     // Chrome rounds rendered positions to 1/64 px. Allow that rounding at the band edge.
     for(const b of list)assert.ok(!overlaps(b,clearBand,1/64),`${b.id} enters ${width>height?'landscape':'portrait'} clear band`);
     evidence.push({name,width,height,insets:safe,state,multiplayer:true,rectangles:all});
+    return { list, buttons, inMenu, mapOpen, canvas, placeArrival };
   };
   try {
     await send('Page.enable');await send('Runtime.enable');
@@ -150,8 +192,33 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
       assert.ok(withHint.some(b=>b.id==='roadCondition'),'road-condition chip is visible on phone');
       assert.equal(await read(`(()=>{const e=document.getElementById('roadCondition');return !!e&&e.textContent===${JSON.stringify(LONGEST_ROAD_LABEL)}&&e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1;})()`),true,'full road-condition hazard text fits without clipping or ellipsis');
       assert.equal(await read(`(()=>{const c=document.getElementById('roadCondition'),p=document.getElementById('placeArrival');if(!c||!p||p.hidden||!p.getClientRects().length||getComputedStyle(p).display==='none')return true;const a=c.getBoundingClientRect(),b=p.getBoundingClientRect();return !(Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1);})()`),true,'road-condition chip clears placeArrival');
-      await inspect('road-condition with hint');
+      const roadSnap=await inspect('road-condition with hint');
       if((width===393&&height===852)||(width===844&&height===390)) await shot('-road-condition');
+      if(!roadSnap.inMenu&&!roadSnap.mapOpen) {
+        const hadStopHint=roadSnap.list.some(b=>b.id==='stopHint'), hadArrival=!!roadSnap.placeArrival;
+        const roadHead=roadSnap.buttons.find(b=>b.id==='miniMapHead');
+        assert.ok(roadHead&&roadHead.hit,'folded miniMapHead reachable with road-condition chip visible');
+        await tap(roadHead,6);
+        await until(`!document.getElementById('miniMap').classList.contains('folded')`);
+        await settle();
+        const openRoad=await inspect('road-condition with open map');
+        assert.ok(!openRoad.inMenu&&openRoad.mapOpen,'map stays open in HUD with road-condition chip visible');
+        assert.ok(openRoad.list.some(b=>b.id==='roadCondition'),'road-condition chip stays visible with open map');
+        if(hadStopHint) assert.ok(openRoad.list.some(b=>b.id==='stopHint'),'stopHint stays visible with open map');
+        if(hadArrival) {
+          assert.ok(openRoad.placeArrival,'placeArrival stays visible with open map');
+          const openMap=openRoad.list.find(b=>b.id==='miniMap'), openChip=openRoad.list.find(b=>b.id==='roadCondition');
+          assert.ok(!overlaps(openRoad.placeArrival,openMap),'placeArrival clears open miniMap');
+          assert.ok(!overlaps(openRoad.placeArrival,openChip),'placeArrival clears road-condition chip with open map');
+        }
+        const openHead=openRoad.buttons.find(b=>b.id==='miniMapHead');
+        assert.ok(openHead&&openHead.hit,'open miniMapHead reachable with road-condition chip visible');
+        await tap(openHead,7);
+        await until(`document.getElementById('miniMap').classList.contains('folded')`);
+        await settle();
+        const refold=await snapshot();
+        assert.ok(!refold.inMenu&&refold.mapFolded&&refold.items.some(b=>b.id==='roadCondition'),'open map refolds cleanly in HUD alongside road-condition chip');
+      }
       if(name==='mail') {
         const savedHint=await read(`(()=>{const h=document.getElementById('stopHint'),t=h?.textContent??'';if(h)h.textContent='';return t;})()`);
         await settle();
@@ -209,7 +276,30 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
       assert.deepEqual(await read(`['miniMapHead','radio',...(mmm.gameMode==='mail'?['relief']:[])].filter(id=>{const e=document.getElementById(id);if(!e||!e.closest('#settings'))return true;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),at=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.width<56||r.height<56||!(at===e||e.contains(at));})`),[],'narrow readouts remain reachable in settings');
       await read(`document.getElementById('miniMapHead').scrollIntoView({block:'center'});document.getElementById('miniMapHead').click()`);await shot('-readouts');
       await read(`document.getElementById('gear').click()`);
-    } else await read(`document.getElementById('miniMapHead').click()`);
+    } else {
+      const beforeFold=await read(`document.getElementById('miniMap').classList.contains('folded')`);
+      if(!beforeFold) {
+        await until(`document.getElementById('miniMapHead').textContent.length>3`);
+        const snap=await snapshot();
+        assert.ok(snap.mapOpen&&snap.canvas?.exposed.hit,'open miniMapCanvas ready for touch tap');
+        await tap(snap.canvas.exposed,3);
+        await until(`document.getElementById('miniMapHead').textContent!==${JSON.stringify(snap.headText)}`);
+        assert.equal(await read(`document.getElementById('miniMap').classList.contains('folded')`),false,'canvas tap changes range without folding');
+      }
+      const headBox=(await snapshot()).items.find(b=>b.id==='miniMapHead');
+      assert.ok(headBox&&headBox.hit,'miniMapHead ready for touch tap');
+      await tap(headBox,4);
+      await until(`document.getElementById('miniMap').classList.contains('folded')===${!beforeFold}`);
+      if(beforeFold) {
+        await settle();
+        await until(`document.getElementById('miniMapHead').textContent.length>3`);
+        const snap=await snapshot();
+        assert.ok(snap.mapOpen&&snap.canvas?.exposed.hit,'unfolded miniMapCanvas ready for touch tap');
+        await tap(snap.canvas.exposed,5);
+        await until(`document.getElementById('miniMapHead').textContent!==${JSON.stringify(snap.headText)}`);
+        assert.equal(await read(`document.getElementById('miniMap').classList.contains('folded')`),false,'unfolded canvas tap changes range without folding');
+      }
+    }
     await sleep(200);await inspect('map toggled');await shot('-map');
     if(name==='mail'&&width===844) {
       await read(`document.getElementById('radio').click()`);await sleep(100);

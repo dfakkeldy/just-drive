@@ -38,10 +38,11 @@ body.tcOn #stopHint{font-size:11px;line-height:15px;padding:3px 6px;white-space:
 body.tcOn #stopHint:empty{display:none}
 /* Full credits stay in the title/settings card; the bottom edge belongs to thumbs. */
 body.tcOn #mailScore,body.tcOn #credit{display:none}
-body.tcOn #miniMap{grid-area:1/1/4/2;justify-self:start;width:min(124px,100%,max(58px,calc(100cqh - 58px)))}
+body.tcOn #miniMap{grid-area:1/1/4/2;justify-self:start;width:min(124px,100%,max(58px,calc(100cqh - 22px)))}
 body.tcOn #miniMapHead{min-height:56px;padding:0 5px;gap:3px;flex-wrap:wrap;text-align:left}
+body.tcOn #phoneHud #miniMap:not(.folded):not(.enlarged) #miniMapHead{min-height:20px;padding:2px 5px;gap:2px 3px;line-height:14px}
 body.tcOn #miniMapHead span{font-size:9px;letter-spacing:0}
-body.tcOn #miniMapCanvas{width:100%!important;height:auto!important;aspect-ratio:1;max-height:max(0px,calc(100cqh - 58px));object-fit:contain}
+body.tcOn #miniMapCanvas{width:100%!important;height:auto!important;aspect-ratio:1;max-height:max(0px,calc(100cqh - 22px));object-fit:contain}
 body.tcOn #miniMap.folded{width:58px}
 body.tcOn #relief{grid-area:1/2;min-width:0;min-height:56px;gap:4px;padding:0 5px;flex-wrap:wrap;align-content:center;letter-spacing:0}
 body.tcOn #relief i{width:40px;flex:0 1 40px}
@@ -77,7 +78,7 @@ body.tcOn #settings{top:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,va
   #phoneDrive{grid-area:4/1/5/3}
   #phoneReadouts{max-width:500px;grid-template-columns:minmax(58px,.7fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto}
   #phoneActions{flex-direction:row;align-items:start}
-  body.tcOn #miniMap{grid-area:1/1/3/2;width:min(96px,100%,max(58px,calc(100cqh - 58px)))}
+  body.tcOn #miniMap{grid-area:1/1/3/2;width:min(96px,100%,max(58px,calc(100cqh - 22px)))}
   body.tcOn #miniMap.folded{width:58px}
   body.tcOn #relief{grid-area:1/2}body.tcOn #radio{grid-area:1/3}
   body.tcOn #radio:not(.lost):not(.weak):not(.call) span{display:none!important}
