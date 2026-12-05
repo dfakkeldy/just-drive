@@ -1,10 +1,1484 @@
 {
   "schema_version": 1,
-  "fitted": false,
+  "fitted": true,
   "default_active": false,
   "mode": "matrix",
   "tone_curve_enabled": true,
-  "fitted_at_halifax": null,
-  "note": "Waiting for colour-card footage (1 Dec 2026 onward). Once fitted with a verified reference via tools/dashcam_colour.py fit, still extraction applies per-camera profiles by default.",
-  "profiles": {}
+  "fitted_at_halifax": "2026-12-05 16:04:44 AST",
+  "profiles": {
+    "garmin": {
+      "default_lighting": "overcast",
+      "lighting": {
+        "overcast": {
+          "mode": "matrix",
+          "card_id": "passport-video-2019",
+          "reference_source": "custom-json:sha256:3bc1c1fa7ea1",
+          "verified_reference": true,
+          "tone_curve_knots": [
+            -0.031903,
+            0.044697,
+            0.12306,
+            0.202454,
+            0.335788,
+            0.441297,
+            0.510374,
+            0.573165,
+            0.661573,
+            0.778721,
+            0.884675,
+            0.90831,
+            0.93532,
+            0.970159,
+            1.01164,
+            1.057136,
+            1.104521
+          ],
+          "wb_gains": [
+            0.992232,
+            0.997622,
+            1.017568
+          ],
+          "matrix_3x3": [
+            [
+              1.415594,
+              -0.438729,
+              0.106074
+            ],
+            [
+              0.13795,
+              0.81659,
+              0.045621
+            ],
+            [
+              -0.033405,
+              -0.315558,
+              1.309853
+            ]
+          ],
+          "frames_total": 6,
+          "presentations_total": 2,
+          "default_active": false,
+          "default_active_reason": "disabled_by_flag",
+          "holdout_status": "shot",
+          "train_error_de2000": {
+            "frames": 6,
+            "before": {
+              "mean": 13.45,
+              "median": 14.815,
+              "p95": 21.403,
+              "max": 24.2
+            },
+            "after": {
+              "mean": 6.033,
+              "median": 5.653,
+              "p95": 10.963,
+              "max": 15.798
+            },
+            "after_in_gamut": {
+              "mean": 6.033,
+              "median": 5.653,
+              "p95": 10.963,
+              "max": 15.798
+            },
+            "per_patch": [
+              {
+                "id": "V01",
+                "name": "Green",
+                "neutral": false,
+                "before_mean": 15.791,
+                "after_mean": 5.61,
+                "after_in_gamut_mean": 5.61
+              },
+              {
+                "id": "V02",
+                "name": "Skin Lightest",
+                "neutral": false,
+                "before_mean": 18.825,
+                "after_mean": 7.579,
+                "after_in_gamut_mean": 7.579
+              },
+              {
+                "id": "V03",
+                "name": "Mid Grey 70%",
+                "neutral": true,
+                "before_mean": 15.338,
+                "after_mean": 5.908,
+                "after_in_gamut_mean": 5.908
+              },
+              {
+                "id": "V04",
+                "name": "Highlight White",
+                "neutral": true,
+                "before_mean": 19.075,
+                "after_mean": 4.416,
+                "after_in_gamut_mean": 4.416
+              },
+              {
+                "id": "V05",
+                "name": "Cyan",
+                "neutral": false,
+                "before_mean": 13.612,
+                "after_mean": 3.528,
+                "after_in_gamut_mean": 3.528
+              },
+              {
+                "id": "V06",
+                "name": "Skin Light",
+                "neutral": false,
+                "before_mean": 16.699,
+                "after_mean": 4.189,
+                "after_in_gamut_mean": 4.189
+              },
+              {
+                "id": "V07",
+                "name": "Mid Grey 61%",
+                "neutral": true,
+                "before_mean": 13.779,
+                "after_mean": 8.702,
+                "after_in_gamut_mean": 8.702
+              },
+              {
+                "id": "V08",
+                "name": "Highlight Grey 1",
+                "neutral": true,
+                "before_mean": 16.853,
+                "after_mean": 2.249,
+                "after_in_gamut_mean": 2.249
+              },
+              {
+                "id": "V09",
+                "name": "Blue",
+                "neutral": false,
+                "before_mean": 12.86,
+                "after_mean": 6.75,
+                "after_in_gamut_mean": 6.75
+              },
+              {
+                "id": "V10",
+                "name": "Skin Med-Light",
+                "neutral": false,
+                "before_mean": 21.577,
+                "after_mean": 9.868,
+                "after_in_gamut_mean": 9.868
+              },
+              {
+                "id": "V11",
+                "name": "Mid Grey 52%",
+                "neutral": true,
+                "before_mean": 14.201,
+                "after_mean": 6.436,
+                "after_in_gamut_mean": 6.436
+              },
+              {
+                "id": "V12",
+                "name": "Highlight Grey 2",
+                "neutral": true,
+                "before_mean": 15.635,
+                "after_mean": 3.153,
+                "after_in_gamut_mean": 3.153
+              },
+              {
+                "id": "V13",
+                "name": "Magenta",
+                "neutral": false,
+                "before_mean": 17.948,
+                "after_mean": 9.277,
+                "after_in_gamut_mean": 9.277
+              },
+              {
+                "id": "V14",
+                "name": "Skin Med-Dark",
+                "neutral": false,
+                "before_mean": 19.009,
+                "after_mean": 6.35,
+                "after_in_gamut_mean": 6.35
+              },
+              {
+                "id": "V15",
+                "name": "Mid Grey 43%",
+                "neutral": true,
+                "before_mean": 10.405,
+                "after_mean": 6.718,
+                "after_in_gamut_mean": 6.718
+              },
+              {
+                "id": "V16",
+                "name": "Shadow Grey 1",
+                "neutral": true,
+                "before_mean": 6.084,
+                "after_mean": 6.277,
+                "after_in_gamut_mean": 6.277
+              },
+              {
+                "id": "V17",
+                "name": "Red",
+                "neutral": false,
+                "before_mean": 17.687,
+                "after_mean": 6.552,
+                "after_in_gamut_mean": 6.552
+              },
+              {
+                "id": "V18",
+                "name": "Skin Dark",
+                "neutral": false,
+                "before_mean": 15.316,
+                "after_mean": 6.39,
+                "after_in_gamut_mean": 6.39
+              },
+              {
+                "id": "V19",
+                "name": "Mid Grey 34%",
+                "neutral": true,
+                "before_mean": 6.354,
+                "after_mean": 7.942,
+                "after_in_gamut_mean": 7.942
+              },
+              {
+                "id": "V20",
+                "name": "Shadow Grey 2",
+                "neutral": true,
+                "before_mean": 2.672,
+                "after_mean": 3.988,
+                "after_in_gamut_mean": 3.988
+              },
+              {
+                "id": "V21",
+                "name": "Yellow",
+                "neutral": false,
+                "before_mean": 16.303,
+                "after_mean": 5.674,
+                "after_in_gamut_mean": 5.674
+              },
+              {
+                "id": "V22",
+                "name": "Skin Deepest",
+                "neutral": false,
+                "before_mean": 10.566,
+                "after_mean": 9.543,
+                "after_in_gamut_mean": 9.543
+              },
+              {
+                "id": "V23",
+                "name": "Mid Grey 25%",
+                "neutral": true,
+                "before_mean": 3.301,
+                "after_mean": 3.992,
+                "after_in_gamut_mean": 3.992
+              },
+              {
+                "id": "V24",
+                "name": "High Gloss Black",
+                "neutral": true,
+                "before_mean": 2.912,
+                "after_mean": 3.695,
+                "after_in_gamut_mean": 3.695
+              }
+            ]
+          },
+          "holdout_error_de2000": {
+            "frames": 5,
+            "before": {
+              "mean": 14.157,
+              "median": 15.641,
+              "p95": 21.454,
+              "max": 24.2
+            },
+            "after": {
+              "mean": 9.716,
+              "median": 9.978,
+              "p95": 15.709,
+              "max": 18.799
+            },
+            "after_in_gamut": {
+              "mean": 9.716,
+              "median": 9.978,
+              "p95": 15.709,
+              "max": 18.799
+            },
+            "per_patch": [
+              {
+                "id": "V01",
+                "name": "Green",
+                "neutral": false,
+                "before_mean": 17.12,
+                "after_mean": 9.767,
+                "after_in_gamut_mean": 9.767
+              },
+              {
+                "id": "V02",
+                "name": "Skin Lightest",
+                "neutral": false,
+                "before_mean": 19.997,
+                "after_mean": 12.211,
+                "after_in_gamut_mean": 12.211
+              },
+              {
+                "id": "V03",
+                "name": "Mid Grey 70%",
+                "neutral": true,
+                "before_mean": 16.537,
+                "after_mean": 8.012,
+                "after_in_gamut_mean": 8.012
+              },
+              {
+                "id": "V04",
+                "name": "Highlight White",
+                "neutral": true,
+                "before_mean": 20.053,
+                "after_mean": 8.849,
+                "after_in_gamut_mean": 8.849
+              },
+              {
+                "id": "V05",
+                "name": "Cyan",
+                "neutral": false,
+                "before_mean": 14.606,
+                "after_mean": 7.575,
+                "after_in_gamut_mean": 7.575
+              },
+              {
+                "id": "V06",
+                "name": "Skin Light",
+                "neutral": false,
+                "before_mean": 17.225,
+                "after_mean": 8.49,
+                "after_in_gamut_mean": 8.49
+              },
+              {
+                "id": "V07",
+                "name": "Mid Grey 61%",
+                "neutral": true,
+                "before_mean": 14.649,
+                "after_mean": 11.32,
+                "after_in_gamut_mean": 11.32
+              },
+              {
+                "id": "V08",
+                "name": "Highlight Grey 1",
+                "neutral": true,
+                "before_mean": 17.662,
+                "after_mean": 6.288,
+                "after_in_gamut_mean": 6.288
+              },
+              {
+                "id": "V09",
+                "name": "Blue",
+                "neutral": false,
+                "before_mean": 13.808,
+                "after_mean": 11.491,
+                "after_in_gamut_mean": 11.491
+              },
+              {
+                "id": "V10",
+                "name": "Skin Med-Light",
+                "neutral": false,
+                "before_mean": 22.718,
+                "after_mean": 16.935,
+                "after_in_gamut_mean": 16.935
+              },
+              {
+                "id": "V11",
+                "name": "Mid Grey 52%",
+                "neutral": true,
+                "before_mean": 16.112,
+                "after_mean": 12.286,
+                "after_in_gamut_mean": 12.286
+              },
+              {
+                "id": "V12",
+                "name": "Highlight Grey 2",
+                "neutral": true,
+                "before_mean": 16.014,
+                "after_mean": 5.552,
+                "after_in_gamut_mean": 5.552
+              },
+              {
+                "id": "V13",
+                "name": "Magenta",
+                "neutral": false,
+                "before_mean": 18.857,
+                "after_mean": 12.285,
+                "after_in_gamut_mean": 12.285
+              },
+              {
+                "id": "V14",
+                "name": "Skin Med-Dark",
+                "neutral": false,
+                "before_mean": 20.244,
+                "after_mean": 12.796,
+                "after_in_gamut_mean": 12.796
+              },
+              {
+                "id": "V15",
+                "name": "Mid Grey 43%",
+                "neutral": true,
+                "before_mean": 11.443,
+                "after_mean": 10.354,
+                "after_in_gamut_mean": 10.354
+              },
+              {
+                "id": "V16",
+                "name": "Shadow Grey 1",
+                "neutral": true,
+                "before_mean": 5.51,
+                "after_mean": 1.677,
+                "after_in_gamut_mean": 1.677
+              },
+              {
+                "id": "V17",
+                "name": "Red",
+                "neutral": false,
+                "before_mean": 18.644,
+                "after_mean": 12.642,
+                "after_in_gamut_mean": 12.642
+              },
+              {
+                "id": "V18",
+                "name": "Skin Dark",
+                "neutral": false,
+                "before_mean": 15.783,
+                "after_mean": 11.054,
+                "after_in_gamut_mean": 11.054
+              },
+              {
+                "id": "V19",
+                "name": "Mid Grey 34%",
+                "neutral": true,
+                "before_mean": 7.093,
+                "after_mean": 12.286,
+                "after_in_gamut_mean": 12.286
+              },
+              {
+                "id": "V20",
+                "name": "Shadow Grey 2",
+                "neutral": true,
+                "before_mean": 1.734,
+                "after_mean": 5.745,
+                "after_in_gamut_mean": 5.745
+              },
+              {
+                "id": "V21",
+                "name": "Yellow",
+                "neutral": false,
+                "before_mean": 16.759,
+                "after_mean": 6.597,
+                "after_in_gamut_mean": 6.597
+              },
+              {
+                "id": "V22",
+                "name": "Skin Deepest",
+                "neutral": false,
+                "before_mean": 11.462,
+                "after_mean": 14.475,
+                "after_in_gamut_mean": 14.475
+              },
+              {
+                "id": "V23",
+                "name": "Mid Grey 25%",
+                "neutral": true,
+                "before_mean": 3.451,
+                "after_mean": 8.558,
+                "after_in_gamut_mean": 8.558
+              },
+              {
+                "id": "V24",
+                "name": "High Gloss Black",
+                "neutral": true,
+                "before_mean": 2.284,
+                "after_mean": 5.933,
+                "after_in_gamut_mean": 5.933
+              }
+            ],
+            "split_level": "shot",
+            "train_frames": 1
+          },
+          "fingerprint": "261fa3e83778"
+        }
+      },
+      "frames_total": 6
+    },
+    "piqo-fh": {
+      "default_lighting": "overcast",
+      "lighting": {
+        "overcast": {
+          "mode": "matrix",
+          "card_id": "passport-video-2019",
+          "reference_source": "custom-json:sha256:3bc1c1fa7ea1",
+          "verified_reference": true,
+          "tone_curve_knots": [
+            -0.003409,
+            0.05172,
+            0.104958,
+            0.12454,
+            0.12804,
+            0.152504,
+            0.215589,
+            0.300351,
+            0.406337,
+            0.540506,
+            0.688528,
+            0.770793,
+            0.773918,
+            0.777043,
+            0.827824,
+            0.911205,
+            0.992266
+          ],
+          "wb_gains": [
+            1.419351,
+            1.271997,
+            0.935811
+          ],
+          "matrix_3x3": [
+            [
+              0.637538,
+              0.304163,
+              0.053582
+            ],
+            [
+              0.139924,
+              0.781776,
+              0.065697
+            ],
+            [
+              0.110285,
+              0.183123,
+              0.702236
+            ]
+          ],
+          "frames_total": 5,
+          "presentations_total": 2,
+          "default_active": false,
+          "default_active_reason": "holdout_did_not_improve",
+          "holdout_status": "shot",
+          "train_error_de2000": {
+            "frames": 5,
+            "before": {
+              "mean": 10.783,
+              "median": 9.991,
+              "p95": 18.226,
+              "max": 32.748
+            },
+            "after": {
+              "mean": 7.843,
+              "median": 7.652,
+              "p95": 13.746,
+              "max": 23.751
+            },
+            "after_in_gamut": {
+              "mean": 7.843,
+              "median": 7.652,
+              "p95": 13.746,
+              "max": 23.751
+            },
+            "per_patch": [
+              {
+                "id": "V01",
+                "name": "Green",
+                "neutral": false,
+                "before_mean": 8.142,
+                "after_mean": 5.244,
+                "after_in_gamut_mean": 5.244
+              },
+              {
+                "id": "V02",
+                "name": "Skin Lightest",
+                "neutral": false,
+                "before_mean": 10.564,
+                "after_mean": 10.128,
+                "after_in_gamut_mean": 10.128
+              },
+              {
+                "id": "V03",
+                "name": "Mid Grey 70%",
+                "neutral": true,
+                "before_mean": 13.348,
+                "after_mean": 5.634,
+                "after_in_gamut_mean": 5.634
+              },
+              {
+                "id": "V04",
+                "name": "Highlight White",
+                "neutral": true,
+                "before_mean": 14.495,
+                "after_mean": 5.429,
+                "after_in_gamut_mean": 5.429
+              },
+              {
+                "id": "V05",
+                "name": "Cyan",
+                "neutral": false,
+                "before_mean": 10.231,
+                "after_mean": 6.256,
+                "after_in_gamut_mean": 6.256
+              },
+              {
+                "id": "V06",
+                "name": "Skin Light",
+                "neutral": false,
+                "before_mean": 9.439,
+                "after_mean": 9.639,
+                "after_in_gamut_mean": 9.639
+              },
+              {
+                "id": "V07",
+                "name": "Mid Grey 61%",
+                "neutral": true,
+                "before_mean": 10.832,
+                "after_mean": 10.065,
+                "after_in_gamut_mean": 10.065
+              },
+              {
+                "id": "V08",
+                "name": "Highlight Grey 1",
+                "neutral": true,
+                "before_mean": 14.228,
+                "after_mean": 4.865,
+                "after_in_gamut_mean": 4.865
+              },
+              {
+                "id": "V09",
+                "name": "Blue",
+                "neutral": false,
+                "before_mean": 6.12,
+                "after_mean": 3.896,
+                "after_in_gamut_mean": 3.896
+              },
+              {
+                "id": "V10",
+                "name": "Skin Med-Light",
+                "neutral": false,
+                "before_mean": 6.991,
+                "after_mean": 9.772,
+                "after_in_gamut_mean": 9.772
+              },
+              {
+                "id": "V11",
+                "name": "Mid Grey 52%",
+                "neutral": true,
+                "before_mean": 10.512,
+                "after_mean": 14.566,
+                "after_in_gamut_mean": 14.566
+              },
+              {
+                "id": "V12",
+                "name": "Highlight Grey 2",
+                "neutral": true,
+                "before_mean": 13.825,
+                "after_mean": 4.107,
+                "after_in_gamut_mean": 4.107
+              },
+              {
+                "id": "V13",
+                "name": "Magenta",
+                "neutral": false,
+                "before_mean": 5.831,
+                "after_mean": 8.208,
+                "after_in_gamut_mean": 8.208
+              },
+              {
+                "id": "V14",
+                "name": "Skin Med-Dark",
+                "neutral": false,
+                "before_mean": 7.447,
+                "after_mean": 10.171,
+                "after_in_gamut_mean": 10.171
+              },
+              {
+                "id": "V15",
+                "name": "Mid Grey 43%",
+                "neutral": true,
+                "before_mean": 10.098,
+                "after_mean": 13.092,
+                "after_in_gamut_mean": 13.092
+              },
+              {
+                "id": "V16",
+                "name": "Shadow Grey 1",
+                "neutral": true,
+                "before_mean": 16.573,
+                "after_mean": 9.435,
+                "after_in_gamut_mean": 9.435
+              },
+              {
+                "id": "V17",
+                "name": "Red",
+                "neutral": false,
+                "before_mean": 8.588,
+                "after_mean": 7.174,
+                "after_in_gamut_mean": 7.174
+              },
+              {
+                "id": "V18",
+                "name": "Skin Dark",
+                "neutral": false,
+                "before_mean": 7.663,
+                "after_mean": 9.163,
+                "after_in_gamut_mean": 9.163
+              },
+              {
+                "id": "V19",
+                "name": "Mid Grey 34%",
+                "neutral": true,
+                "before_mean": 12.433,
+                "after_mean": 8.041,
+                "after_in_gamut_mean": 8.041
+              },
+              {
+                "id": "V20",
+                "name": "Shadow Grey 2",
+                "neutral": true,
+                "before_mean": 13.214,
+                "after_mean": 5.273,
+                "after_in_gamut_mean": 5.273
+              },
+              {
+                "id": "V21",
+                "name": "Yellow",
+                "neutral": false,
+                "before_mean": 9.426,
+                "after_mean": 8.351,
+                "after_in_gamut_mean": 8.351
+              },
+              {
+                "id": "V22",
+                "name": "Skin Deepest",
+                "neutral": false,
+                "before_mean": 12.457,
+                "after_mean": 9.081,
+                "after_in_gamut_mean": 9.081
+              },
+              {
+                "id": "V23",
+                "name": "Mid Grey 25%",
+                "neutral": true,
+                "before_mean": 13.009,
+                "after_mean": 5.637,
+                "after_in_gamut_mean": 5.637
+              },
+              {
+                "id": "V24",
+                "name": "High Gloss Black",
+                "neutral": true,
+                "before_mean": 13.318,
+                "after_mean": 5.006,
+                "after_in_gamut_mean": 5.006
+              }
+            ]
+          },
+          "holdout_error_de2000": {
+            "frames": 3,
+            "before": {
+              "mean": 9.76,
+              "median": 9.592,
+              "p95": 15.764,
+              "max": 17.71
+            },
+            "after": {
+              "mean": 15.387,
+              "median": 16.177,
+              "p95": 24.606,
+              "max": 27.556
+            },
+            "after_in_gamut": {
+              "mean": 15.387,
+              "median": 16.177,
+              "p95": 24.606,
+              "max": 27.556
+            },
+            "per_patch": [
+              {
+                "id": "V01",
+                "name": "Green",
+                "neutral": false,
+                "before_mean": 9.081,
+                "after_mean": 15.38,
+                "after_in_gamut_mean": 15.38
+              },
+              {
+                "id": "V02",
+                "name": "Skin Lightest",
+                "neutral": false,
+                "before_mean": 11.229,
+                "after_mean": 20.355,
+                "after_in_gamut_mean": 20.355
+              },
+              {
+                "id": "V03",
+                "name": "Mid Grey 70%",
+                "neutral": true,
+                "before_mean": 14.133,
+                "after_mean": 18.619,
+                "after_in_gamut_mean": 18.619
+              },
+              {
+                "id": "V04",
+                "name": "Highlight White",
+                "neutral": true,
+                "before_mean": 15.685,
+                "after_mean": 17.022,
+                "after_in_gamut_mean": 17.022
+              },
+              {
+                "id": "V05",
+                "name": "Cyan",
+                "neutral": false,
+                "before_mean": 11.022,
+                "after_mean": 17.191,
+                "after_in_gamut_mean": 17.191
+              },
+              {
+                "id": "V06",
+                "name": "Skin Light",
+                "neutral": false,
+                "before_mean": 9.89,
+                "after_mean": 20.189,
+                "after_in_gamut_mean": 20.189
+              },
+              {
+                "id": "V07",
+                "name": "Mid Grey 61%",
+                "neutral": true,
+                "before_mean": 10.018,
+                "after_mean": 20.609,
+                "after_in_gamut_mean": 20.609
+              },
+              {
+                "id": "V08",
+                "name": "Highlight Grey 1",
+                "neutral": true,
+                "before_mean": 15.169,
+                "after_mean": 17.229,
+                "after_in_gamut_mean": 17.229
+              },
+              {
+                "id": "V09",
+                "name": "Blue",
+                "neutral": false,
+                "before_mean": 3.099,
+                "after_mean": 9.73,
+                "after_in_gamut_mean": 9.73
+              },
+              {
+                "id": "V10",
+                "name": "Skin Med-Light",
+                "neutral": false,
+                "before_mean": 7.594,
+                "after_mean": 21.1,
+                "after_in_gamut_mean": 21.1
+              },
+              {
+                "id": "V11",
+                "name": "Mid Grey 52%",
+                "neutral": true,
+                "before_mean": 8.682,
+                "after_mean": 24.024,
+                "after_in_gamut_mean": 24.024
+              },
+              {
+                "id": "V12",
+                "name": "Highlight Grey 2",
+                "neutral": true,
+                "before_mean": 14.821,
+                "after_mean": 16.98,
+                "after_in_gamut_mean": 16.98
+              },
+              {
+                "id": "V13",
+                "name": "Magenta",
+                "neutral": false,
+                "before_mean": 4.714,
+                "after_mean": 13.647,
+                "after_in_gamut_mean": 13.647
+              },
+              {
+                "id": "V14",
+                "name": "Skin Med-Dark",
+                "neutral": false,
+                "before_mean": 8.917,
+                "after_mean": 22.472,
+                "after_in_gamut_mean": 22.472
+              },
+              {
+                "id": "V15",
+                "name": "Mid Grey 43%",
+                "neutral": true,
+                "before_mean": 6.391,
+                "after_mean": 19.704,
+                "after_in_gamut_mean": 19.704
+              },
+              {
+                "id": "V16",
+                "name": "Shadow Grey 1",
+                "neutral": true,
+                "before_mean": 9.706,
+                "after_mean": 2.635,
+                "after_in_gamut_mean": 2.635
+              },
+              {
+                "id": "V17",
+                "name": "Red",
+                "neutral": false,
+                "before_mean": 9.56,
+                "after_mean": 4.663,
+                "after_in_gamut_mean": 4.663
+              },
+              {
+                "id": "V18",
+                "name": "Skin Dark",
+                "neutral": false,
+                "before_mean": 6.047,
+                "after_mean": 15.263,
+                "after_in_gamut_mean": 15.263
+              },
+              {
+                "id": "V19",
+                "name": "Mid Grey 34%",
+                "neutral": true,
+                "before_mean": 9.21,
+                "after_mean": 12.773,
+                "after_in_gamut_mean": 12.773
+              },
+              {
+                "id": "V20",
+                "name": "Shadow Grey 2",
+                "neutral": true,
+                "before_mean": 9.476,
+                "after_mean": 7.69,
+                "after_in_gamut_mean": 7.69
+              },
+              {
+                "id": "V21",
+                "name": "Yellow",
+                "neutral": false,
+                "before_mean": 11.26,
+                "after_mean": 18.855,
+                "after_in_gamut_mean": 18.855
+              },
+              {
+                "id": "V22",
+                "name": "Skin Deepest",
+                "neutral": false,
+                "before_mean": 9.276,
+                "after_mean": 14.051,
+                "after_in_gamut_mean": 14.051
+              },
+              {
+                "id": "V23",
+                "name": "Mid Grey 25%",
+                "neutral": true,
+                "before_mean": 9.454,
+                "after_mean": 10.493,
+                "after_in_gamut_mean": 10.493
+              },
+              {
+                "id": "V24",
+                "name": "High Gloss Black",
+                "neutral": true,
+                "before_mean": 9.815,
+                "after_mean": 8.625,
+                "after_in_gamut_mean": 8.625
+              }
+            ],
+            "split_level": "shot",
+            "train_frames": 2
+          },
+          "fingerprint": "5d9ad4ddb769"
+        }
+      },
+      "frames_total": 5
+    },
+    "piqo-fl": {
+      "default_lighting": "overcast",
+      "lighting": {
+        "overcast": {
+          "mode": "matrix",
+          "card_id": "passport-video-2019",
+          "reference_source": "custom-json:sha256:3bc1c1fa7ea1",
+          "verified_reference": true,
+          "tone_curve_knots": [
+            -0.006355,
+            0.049646,
+            0.102675,
+            0.123181,
+            0.126306,
+            0.136247,
+            0.184882,
+            0.257836,
+            0.361054,
+            0.496341,
+            0.630367,
+            0.734834,
+            0.750014,
+            0.753139,
+            0.788805,
+            0.872141,
+            0.96703
+          ],
+          "wb_gains": [
+            1.508845,
+            1.313724,
+            0.93134
+          ],
+          "matrix_3x3": [
+            [
+              0.664683,
+              0.30625,
+              0.060284
+            ],
+            [
+              0.14326,
+              0.800184,
+              0.076585
+            ],
+            [
+              0.109059,
+              0.169441,
+              0.73762
+            ]
+          ],
+          "frames_total": 6,
+          "presentations_total": 2,
+          "default_active": false,
+          "default_active_reason": "holdout_did_not_improve",
+          "holdout_status": "shot",
+          "train_error_de2000": {
+            "frames": 6,
+            "before": {
+              "mean": 11.538,
+              "median": 10.779,
+              "p95": 18.706,
+              "max": 34.891
+            },
+            "after": {
+              "mean": 8.542,
+              "median": 7.881,
+              "p95": 16.808,
+              "max": 24.153
+            },
+            "after_in_gamut": {
+              "mean": 8.542,
+              "median": 7.881,
+              "p95": 16.808,
+              "max": 24.153
+            },
+            "per_patch": [
+              {
+                "id": "V01",
+                "name": "Green",
+                "neutral": false,
+                "before_mean": 8.344,
+                "after_mean": 6.002,
+                "after_in_gamut_mean": 6.002
+              },
+              {
+                "id": "V02",
+                "name": "Skin Lightest",
+                "neutral": false,
+                "before_mean": 11.489,
+                "after_mean": 11.962,
+                "after_in_gamut_mean": 11.962
+              },
+              {
+                "id": "V03",
+                "name": "Mid Grey 70%",
+                "neutral": true,
+                "before_mean": 13.9,
+                "after_mean": 7.124,
+                "after_in_gamut_mean": 7.124
+              },
+              {
+                "id": "V04",
+                "name": "Highlight White",
+                "neutral": true,
+                "before_mean": 14.715,
+                "after_mean": 5.429,
+                "after_in_gamut_mean": 5.429
+              },
+              {
+                "id": "V05",
+                "name": "Cyan",
+                "neutral": false,
+                "before_mean": 9.842,
+                "after_mean": 7.103,
+                "after_in_gamut_mean": 7.103
+              },
+              {
+                "id": "V06",
+                "name": "Skin Light",
+                "neutral": false,
+                "before_mean": 9.993,
+                "after_mean": 10.781,
+                "after_in_gamut_mean": 10.781
+              },
+              {
+                "id": "V07",
+                "name": "Mid Grey 61%",
+                "neutral": true,
+                "before_mean": 11.874,
+                "after_mean": 12.3,
+                "after_in_gamut_mean": 12.3
+              },
+              {
+                "id": "V08",
+                "name": "Highlight Grey 1",
+                "neutral": true,
+                "before_mean": 14.11,
+                "after_mean": 4.996,
+                "after_in_gamut_mean": 4.996
+              },
+              {
+                "id": "V09",
+                "name": "Blue",
+                "neutral": false,
+                "before_mean": 7.564,
+                "after_mean": 4.327,
+                "after_in_gamut_mean": 4.327
+              },
+              {
+                "id": "V10",
+                "name": "Skin Med-Light",
+                "neutral": false,
+                "before_mean": 8.696,
+                "after_mean": 11.337,
+                "after_in_gamut_mean": 11.337
+              },
+              {
+                "id": "V11",
+                "name": "Mid Grey 52%",
+                "neutral": true,
+                "before_mean": 11.548,
+                "after_mean": 15.638,
+                "after_in_gamut_mean": 15.638
+              },
+              {
+                "id": "V12",
+                "name": "Highlight Grey 2",
+                "neutral": true,
+                "before_mean": 13.891,
+                "after_mean": 4.711,
+                "after_in_gamut_mean": 4.711
+              },
+              {
+                "id": "V13",
+                "name": "Magenta",
+                "neutral": false,
+                "before_mean": 6.63,
+                "after_mean": 9.174,
+                "after_in_gamut_mean": 9.174
+              },
+              {
+                "id": "V14",
+                "name": "Skin Med-Dark",
+                "neutral": false,
+                "before_mean": 9.101,
+                "after_mean": 11.034,
+                "after_in_gamut_mean": 11.034
+              },
+              {
+                "id": "V15",
+                "name": "Mid Grey 43%",
+                "neutral": true,
+                "before_mean": 11.645,
+                "after_mean": 13.855,
+                "after_in_gamut_mean": 13.855
+              },
+              {
+                "id": "V16",
+                "name": "Shadow Grey 1",
+                "neutral": true,
+                "before_mean": 18.945,
+                "after_mean": 11.018,
+                "after_in_gamut_mean": 11.018
+              },
+              {
+                "id": "V17",
+                "name": "Red",
+                "neutral": false,
+                "before_mean": 8.273,
+                "after_mean": 7.525,
+                "after_in_gamut_mean": 7.525
+              },
+              {
+                "id": "V18",
+                "name": "Skin Dark",
+                "neutral": false,
+                "before_mean": 9.339,
+                "after_mean": 9.355,
+                "after_in_gamut_mean": 9.355
+              },
+              {
+                "id": "V19",
+                "name": "Mid Grey 34%",
+                "neutral": true,
+                "before_mean": 12.579,
+                "after_mean": 7.502,
+                "after_in_gamut_mean": 7.502
+              },
+              {
+                "id": "V20",
+                "name": "Shadow Grey 2",
+                "neutral": true,
+                "before_mean": 13.802,
+                "after_mean": 4.312,
+                "after_in_gamut_mean": 4.312
+              },
+              {
+                "id": "V21",
+                "name": "Yellow",
+                "neutral": false,
+                "before_mean": 8.74,
+                "after_mean": 9.511,
+                "after_in_gamut_mean": 9.511
+              },
+              {
+                "id": "V22",
+                "name": "Skin Deepest",
+                "neutral": false,
+                "before_mean": 13.876,
+                "after_mean": 9.56,
+                "after_in_gamut_mean": 9.56
+              },
+              {
+                "id": "V23",
+                "name": "Mid Grey 25%",
+                "neutral": true,
+                "before_mean": 13.768,
+                "after_mean": 5.502,
+                "after_in_gamut_mean": 5.502
+              },
+              {
+                "id": "V24",
+                "name": "High Gloss Black",
+                "neutral": true,
+                "before_mean": 14.247,
+                "after_mean": 4.955,
+                "after_in_gamut_mean": 4.955
+              }
+            ]
+          },
+          "holdout_error_de2000": {
+            "frames": 3,
+            "before": {
+              "mean": 10.04,
+              "median": 9.395,
+              "p95": 16.495,
+              "max": 18.677
+            },
+            "after": {
+              "mean": 16.338,
+              "median": 17.436,
+              "p95": 25.764,
+              "max": 28.979
+            },
+            "after_in_gamut": {
+              "mean": 16.338,
+              "median": 17.436,
+              "p95": 25.764,
+              "max": 28.979
+            },
+            "per_patch": [
+              {
+                "id": "V01",
+                "name": "Green",
+                "neutral": false,
+                "before_mean": 9.247,
+                "after_mean": 17.863,
+                "after_in_gamut_mean": 17.863
+              },
+              {
+                "id": "V02",
+                "name": "Skin Lightest",
+                "neutral": false,
+                "before_mean": 11.676,
+                "after_mean": 22.183,
+                "after_in_gamut_mean": 22.183
+              },
+              {
+                "id": "V03",
+                "name": "Mid Grey 70%",
+                "neutral": true,
+                "before_mean": 15.525,
+                "after_mean": 20.138,
+                "after_in_gamut_mean": 20.138
+              },
+              {
+                "id": "V04",
+                "name": "Highlight White",
+                "neutral": true,
+                "before_mean": 17.238,
+                "after_mean": 17.357,
+                "after_in_gamut_mean": 17.357
+              },
+              {
+                "id": "V05",
+                "name": "Cyan",
+                "neutral": false,
+                "before_mean": 11.014,
+                "after_mean": 18.189,
+                "after_in_gamut_mean": 18.189
+              },
+              {
+                "id": "V06",
+                "name": "Skin Light",
+                "neutral": false,
+                "before_mean": 10.203,
+                "after_mean": 22.117,
+                "after_in_gamut_mean": 22.117
+              },
+              {
+                "id": "V07",
+                "name": "Mid Grey 61%",
+                "neutral": true,
+                "before_mean": 11.162,
+                "after_mean": 22.81,
+                "after_in_gamut_mean": 22.81
+              },
+              {
+                "id": "V08",
+                "name": "Highlight Grey 1",
+                "neutral": true,
+                "before_mean": 16.083,
+                "after_mean": 16.942,
+                "after_in_gamut_mean": 16.942
+              },
+              {
+                "id": "V09",
+                "name": "Blue",
+                "neutral": false,
+                "before_mean": 3.114,
+                "after_mean": 10.624,
+                "after_in_gamut_mean": 10.624
+              },
+              {
+                "id": "V10",
+                "name": "Skin Med-Light",
+                "neutral": false,
+                "before_mean": 7.888,
+                "after_mean": 22.653,
+                "after_in_gamut_mean": 22.653
+              },
+              {
+                "id": "V11",
+                "name": "Mid Grey 52%",
+                "neutral": true,
+                "before_mean": 9.197,
+                "after_mean": 24.927,
+                "after_in_gamut_mean": 24.927
+              },
+              {
+                "id": "V12",
+                "name": "Highlight Grey 2",
+                "neutral": true,
+                "before_mean": 15.619,
+                "after_mean": 18.087,
+                "after_in_gamut_mean": 18.087
+              },
+              {
+                "id": "V13",
+                "name": "Magenta",
+                "neutral": false,
+                "before_mean": 4.903,
+                "after_mean": 14.332,
+                "after_in_gamut_mean": 14.332
+              },
+              {
+                "id": "V14",
+                "name": "Skin Med-Dark",
+                "neutral": false,
+                "before_mean": 8.828,
+                "after_mean": 23.029,
+                "after_in_gamut_mean": 23.029
+              },
+              {
+                "id": "V15",
+                "name": "Mid Grey 43%",
+                "neutral": true,
+                "before_mean": 6.738,
+                "after_mean": 19.77,
+                "after_in_gamut_mean": 19.77
+              },
+              {
+                "id": "V16",
+                "name": "Shadow Grey 1",
+                "neutral": true,
+                "before_mean": 9.367,
+                "after_mean": 2.825,
+                "after_in_gamut_mean": 2.825
+              },
+              {
+                "id": "V17",
+                "name": "Red",
+                "neutral": false,
+                "before_mean": 8.877,
+                "after_mean": 6.197,
+                "after_in_gamut_mean": 6.197
+              },
+              {
+                "id": "V18",
+                "name": "Skin Dark",
+                "neutral": false,
+                "before_mean": 7.243,
+                "after_mean": 16.716,
+                "after_in_gamut_mean": 16.716
+              },
+              {
+                "id": "V19",
+                "name": "Mid Grey 34%",
+                "neutral": true,
+                "before_mean": 8.056,
+                "after_mean": 12.943,
+                "after_in_gamut_mean": 12.943
+              },
+              {
+                "id": "V20",
+                "name": "Shadow Grey 2",
+                "neutral": true,
+                "before_mean": 9.32,
+                "after_mean": 7.662,
+                "after_in_gamut_mean": 7.662
+              },
+              {
+                "id": "V21",
+                "name": "Yellow",
+                "neutral": false,
+                "before_mean": 11.674,
+                "after_mean": 22.25,
+                "after_in_gamut_mean": 22.25
+              },
+              {
+                "id": "V22",
+                "name": "Skin Deepest",
+                "neutral": false,
+                "before_mean": 9.521,
+                "after_mean": 13.65,
+                "after_in_gamut_mean": 13.65
+              },
+              {
+                "id": "V23",
+                "name": "Mid Grey 25%",
+                "neutral": true,
+                "before_mean": 8.962,
+                "after_mean": 10.406,
+                "after_in_gamut_mean": 10.406
+              },
+              {
+                "id": "V24",
+                "name": "High Gloss Black",
+                "neutral": true,
+                "before_mean": 9.495,
+                "after_mean": 8.433,
+                "after_in_gamut_mean": 8.433
+              }
+            ],
+            "split_level": "shot",
+            "train_frames": 3
+          },
+          "fingerprint": "6653808ea8a0"
+        }
+      },
+      "frames_total": 6
+    }
+  },
+  "note": "Fitted from 5 Dec 2026 overcast ColorChecker Passport Video (2019) shots (2 presentations per camera) using ProRAW transfer-measured reference (SpyderCheckr 24 LOO DE00 2.25 mean / 1.93 median, photo spread 1.32 mean). Kept default_active=false: only 2 overcast presentations exist so far; Piqo AWB swung between stops (hold-out DE00 regressed 9.76->15.39 on piqo-fh and 10.04->16.34 on piqo-fl, tinting neutral skies warm) and Garmin card underexposure (~1 stop vs sky) washed out overcast clouds (178->240). Collect more card presentations across varied scenes and sunny/low-sun lighting before activating by default."
 }

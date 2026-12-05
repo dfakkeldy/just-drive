@@ -1087,5 +1087,92 @@ for bad_argv in (
     except SystemExit as e:
         check('privacy guard refuses repo path outside data/: ' + bad_argv[0], e.code == 2)
 
+# ---------- 11. Real-footage regressions: balanced select, small pocket card, holdout guard, measured ref ----------
+
+# 11a) Balanced select expression keeps nesting shallow for 150+ frames (prevents FFmpeg av_expr_parse exit 244)
+expr_150 = dc._balanced_select_expr(list(range(150)))
+max_depth, cur_depth = 0, 0
+for ch in expr_150:
+    if ch == '(':
+        cur_depth += 1
+        if cur_depth > max_depth:
+            max_depth = cur_depth
+    elif ch == ')':
+        cur_depth -= 1
+check('balanced select expression keeps nesting depth shallow (<= 9 for 150 frames)',
+      cur_depth == 0 and max_depth <= 9 and 'eq(n\\,149)' in expr_150)
+
+if shutil.which('ffmpeg') and shutil.which('ffprobe'):
+    with tempfile.TemporaryDirectory() as tmp_b:
+        big_mp4 = Path(tmp_b) / 'many_frames.mp4'
+        subprocess.run([
+            'ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=64x48:r=30:d=4.4',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(big_mp4),
+        ], check=True)
+        sampled_many = list(dc._sample_clip_exact_frames(big_mp4, fps=30.0))
+        check('video regression: sampling >= 125 frames succeeds without ffmpeg expression-depth failure',
+              len(sampled_many) >= 125)
+
+# 11b) Small pocket Passport Video card (~96x64 px in 1280x720 frame, dark glossy corner) via Path 2b + min_area_rect
+meas_ref_path = ROOT / 'tools/colour-references/passport-video-2019-measured.json'
+meas_card = dc.load_reference_file(meas_ref_path, base_card='passport-video-2019')
+meas_text = meas_ref_path.read_text(encoding='utf-8')
+meas_neutrals = meas_card['lab_d50'][meas_card['neutral_indices']]
+meas_neu_c = float(np.mean(np.hypot(meas_neutrals[:, 1], meas_neutrals[:, 2])))
+check('committed ProRAW-measured Passport Video reference loads cleanly with neutral greys and zero private paths',
+      meas_card['verified_reference'] is True
+      and meas_card['lab_d50'].shape == (24, 3)
+      and bool(np.all(np.isfinite(meas_card['lab_d50'])))
+      and meas_neu_c < 2.0
+      and not any(tok in meas_text for tok in ('/Users/', '/Volumes/', '.DNG', '.HEIC', '.MP4', 'IMG_')))
+
+committed_text = dc.DEFAULT_PROFILE_PATH.read_text(encoding='utf-8')
+check('committed tools/dashcam-colour-profiles.json has zero private paths or clip names',
+      not any(tok in committed_text for tok in ('/Users/', '/Volumes/', 'GRMN', 'NEXTBASE', '.MP4', 'IMG_')))
+
+# Render a small ~108x72 landscape Passport Video card on a textured 1280x720 scene (Path 2b native ROI + min_area_rect)
+small_scene = np.full((720, 1280, 3), 0.42, dtype=np.float64)
+small_scene[:280, :] = 0.72  # overcast sky
+small_scene[280:, :] = np.array([0.28, 0.32, 0.24])  # dark grass/trees
+card_small_l = np.full((84, 120, 3), 0.06, dtype=np.float64)
+lab_grid = meas_card['srgb'].reshape(6, 4, 3)
+land_grid = np.rot90(lab_grid, k=-1)  # 4x6 landscape (matches rot270 physical card)
+for r in range(4):
+    for c in range(6):
+        y0 = 10 + r * 16
+        x0 = 12 + c * 16
+        card_small_l[y0:y0 + 13, x0:x0 + 13] = land_grid[r, c]
+small_scene[380:380 + 84, 540:540 + 120] = card_small_l
+small_u8 = np.clip(np.round(small_scene * 255.0), 0, 255).astype(np.uint8)
+det_small = dc.detect_card(small_u8, cards={'passport-video-2019': meas_card}, expected_card='passport-video-2019')
+check('detects small pocket Passport Video card (~108x72 px in 1280x720) with dark corner via Path 2b + min_area_rect',
+      det_small is not None and det_small['card_id'] == 'passport-video-2019' and det_small['confidence'] >= 0.75)
+
+# 11c) Hold-out regression guard disables default_active when held-out presentation worsens; --no-default-active flag works
+ref_l = meas_card['linear_srgb']
+# Shot 1 has strong blue cast (needing high R gain), Shot 2 has opposite strong orange cast -> hold-out worsens!
+bad_obs = [
+    {'camera': 'piqo-fh', 'lighting': 'overcast', 'card_id': 'passport-video-2019', 'shot_id': 'p1',
+     'patches_linear': np.clip(ref_l * np.array([0.55, 0.85, 1.35]), 0.0, 1.0).tolist()},
+    {'camera': 'piqo-fh', 'lighting': 'overcast', 'card_id': 'passport-video-2019', 'shot_id': 'p2',
+     'patches_linear': np.clip(ref_l * np.array([1.25, 0.95, 0.65]), 0.0, 1.0).tolist()},
+]
+reg_prof = dc.fit_group(bad_obs, cards={'passport-video-2019': meas_card})
+check('hold-out regression guard keeps default_active=False when held-out DE00 worsens',
+      reg_prof['holdout_error_de2000'] is not None
+      and reg_prof['holdout_error_de2000']['after']['mean'] >= reg_prof['holdout_error_de2000']['before']['mean']
+      and reg_prof['default_active'] is False
+      and reg_prof.get('default_active_reason') == 'holdout_did_not_improve')
+
+good_obs = [
+    {'camera': 'garmin', 'lighting': 'overcast', 'card_id': 'passport-video-2019', 'shot_id': 'g1',
+     'patches_linear': np.clip(ref_l * np.array([0.75, 0.95, 1.10]), 0.0, 1.0).tolist()},
+    {'camera': 'garmin', 'lighting': 'overcast', 'card_id': 'passport-video-2019', 'shot_id': 'g2',
+     'patches_linear': np.clip(ref_l * np.array([0.76, 0.94, 1.09]), 0.0, 1.0).tolist()},
+]
+flag_off = dc.fit_group(good_obs, cards={'passport-video-2019': meas_card}, allow_default_active=False)
+check('allow_default_active=False (--no-default-active) saves fit with default_active=False',
+      flag_off['default_active'] is False and flag_off.get('default_active_reason') == 'disabled_by_flag')
+
 print(f'{len(FAILS)} failed' if FAILS else 'all passed')
 sys.exit(1 if FAILS else 0)
