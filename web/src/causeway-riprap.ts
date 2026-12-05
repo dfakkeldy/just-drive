@@ -1,6 +1,9 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { smooth, type RockSite } from './coast-site';
-import type { Site, SiteSurface } from './terrain';
+import { LAND_LIGHT, SUN_SHADOW } from './shaders';
+import { towerWidthScale } from './tall-rules';
+import { causewayTransmissionLines } from './tall-strait';
+import type { Site, SiteSurface, Terrain } from './terrain';
 
 /** Minimal baked road shape needed to locate Highway 104 across the Canso Causeway (EPSG:2961). */
 export interface CausewayRoadInput {
@@ -143,6 +146,8 @@ export class CausewaySite implements Site, RockSite {
   readonly samplesTerrain = false as const;
   readonly box: [number, number, number, number];
   readonly riprapBox: [number, number, number, number];
+  readonly hwPts: readonly (readonly [number, number])[];
+  readonly hwHalfWidth: number;
   private readonly roadIndex: PolyIndex;
   private readonly railIndex: PolyIndex | null;
   private readonly poleIndex: PolyIndex;
@@ -201,6 +206,8 @@ export class CausewaySite implements Site, RockSite {
     railPts: readonly (readonly [number, number])[] | null = null,
     roadEncoding: RoadEncoding = DEFAULT_ROAD_ENCODING,
   ) {
+    this.hwPts = hwPts;
+    this.hwHalfWidth = halfWidth;
     this.roadIndex = buildIndex(hwPts);
     this.railIndex = railPts ? buildIndex(railPts) : null;
     this.poleIndex = buildIndex(polePts);
@@ -277,17 +284,32 @@ export class CausewaySite implements Site, RockSite {
   riprapWeight(east: number, north: number, rawHeight: number): number {
     const emb = this.embankmentWeight(east, north, rawHeight);
     if (emb <= 0.001) return 0;
-    // Stay clear of Highway 104 asphalt (3.6 m) so rock normals never bleed onto the road,
-    // while meeting the gravel shoulder (3.6..5.5 m) cleanly with no grass strip between them.
+    // Stay clear of Highway 104 asphalt (3.6 m) so rock normals never bleed onto the road or white edge stripe,
+    // while meeting the roughened gravel shoulder cleanly with no olive grass seam between them.
     const hwClear = smooth(this.halfWidth + 0.5, this.halfWidth + 1.5, this.lastHit.absDist);
     if (hwClear <= 0.001) return 0;
     // Also stay clear of the gravel Railroad bed running along the SE side of the causeway.
     let railClear = 1;
     if (this.lastHit.signed > 0 && this.railIndex && queryIndex(this.railIndex, east, north, this.railHit)) {
-      railClear = smooth(2.2, 3.3, this.railHit.absDist);
+      railClear = smooth(2.15, 2.85, this.railHit.absDist);
       if (railClear <= 0.001) return 0;
     }
     return emb * hwClear * railClear;
+  }
+
+  /** Unsigned horizontal distance (metres) to the parallel Railroad centreline, or Infinity when absent. */
+  railDistance(east: number, north: number): number {
+    if (!this.railIndex || !queryIndex(this.railIndex, east, north, this.railHit)) return Infinity;
+    return this.railHit.absDist;
+  }
+
+  /** Nearest Highway 104 distance (metres) for boulder clearance checks. */
+  highwayDistance(east: number, north: number): number {
+    if (!queryIndex(this.roadIndex, east, north, this.lastHit)) return Infinity;
+    this.lastX = east - this.village[0];
+    this.lastZ = this.village[1] - north;
+    this.lastValid = true;
+    return this.lastHit.absDist;
   }
 
   weights(x: number, z: number, rawHeight: number, _slope: number): [number, number, number, number] {
@@ -377,4 +399,374 @@ export class CausewaySite implements Site, RockSite {
     return eAt >= CAUSEWAY_SPAN.poleMinE && eAt <= CAUSEWAY_SPAN.poleMaxE
       && signed >= -CAUSEWAY_SPAN.poleNwMax && signed <= CAUSEWAY_SPAN.poleSeMax;
   };
+}
+
+/** Causeway transmission tower base footprints derived from the same line data and width scale used by `TallLandmarks`. */
+export interface CausewayTowerFootprint {
+  readonly e: number;
+  readonly n: number;
+  readonly half: number;
+}
+
+const CAUSEWAY_TOWER_BOX: readonly [number, number, number, number] = [622500, 5055200, 623800, 5056300];
+let cachedTowerFootprints: readonly CausewayTowerFootprint[] | null = null;
+export function causewayTowerFootprints(): readonly CausewayTowerFootprint[] {
+  if (!cachedTowerFootprints) {
+    const out: CausewayTowerFootprint[] = [];
+    for (const line of causewayTransmissionLines(CAUSEWAY_TOWER_BOX)) {
+      for (const t of line.towers) {
+        out.push({ e: t.e, n: t.n, half: towerWidthScale(t.height, t.kind) * 0.13 });
+      }
+    }
+    cachedTowerFootprints = out;
+  }
+  return cachedTowerFootprints;
+}
+
+const CAUSEWAY_BOULDER_VERT = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_vertex>
+#include <clipping_planes_pars_vertex>
+attribute vec4 aRock;
+varying vec3 vWorld, vNormal, vLocal, vBase;
+varying vec4 vRock;
+void main() {
+  mat4 world = modelMatrix * instanceMatrix;
+  vec4 w = world * vec4(position, 1.0);
+  mat3 basis = mat3(world);
+  vNormal = normalize(basis * (normal / vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]))));
+  vLocal = position; vWorld = w.xyz; vBase = world[3].xyz; vRock = aRock;
+  vec4 mvPosition = viewMatrix * w;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <logdepthbuf_vertex>
+  #include <clipping_planes_vertex>
+}
+`;
+
+const CAUSEWAY_BOULDER_FRAG = /* glsl */ `
+#include <common>
+#include <packing>
+#include <logdepthbuf_pars_fragment>
+#include <clipping_planes_pars_fragment>
+${LAND_LIGHT}
+${SUN_SHADOW}
+uniform float coastExag;
+varying vec3 vWorld, vNormal, vLocal, vBase;
+varying vec4 vRock;
+void main() {
+  #include <clipping_planes_fragment>
+  #include <logdepthbuf_fragment>
+  vec3 n = normalize(vNormal);
+  float faceHash = hash(floor(vBase.xz * 0.5) + floor(n * 3.5).xz + floor(n.y * 3.5));
+  vec3 cD = vec3(0.048, 0.052, 0.058), cM = vec3(0.122, 0.125, 0.128), wG = vec3(0.156, 0.140, 0.120), oR = vec3(0.184, 0.146, 0.106), pG = vec3(0.224, 0.215, 0.198);
+  float t = vRock.x;
+  vec3 mineral = t < 0.34 ? mix(cD, cM, t / 0.34) : t < 0.72 ? mix(cM, wG, (t - 0.34) / 0.38) : t < 0.88 ? mix(wG, oR, (t - 0.72) / 0.16) : mix(oR, pG, (t - 0.88) / 0.12);
+  mineral = mix(mineral, mix(cD, wG, vRock.y), 0.26) * vRock.z * (0.86 + 0.26 * faceHash);
+#ifdef LOW
+  mineral *= 0.82 + 0.32 * (0.5 + 0.5 * sin(vWorld.x * 6.7 + vWorld.y * 5.3) * cos(vWorld.z * 7.1 - vWorld.y * 4.9));
+#else
+  float gMed = vnoise(vWorld.xz * 3.8 + vWorld.y * 3.1);
+  mineral *= 0.70 + 0.38 * gMed + 0.24 * vnoise(vWorld.xz * 14.0 - vWorld.y * 11.0);
+  vec2 bp = vWorld.xz * 5.6 + vec2(vWorld.y * 4.1, -vWorld.y * 3.3);
+  n = normalize(n + vec3(vnoise(bp + vec2(0.18, 0.0)) - vnoise(bp - vec2(0.18, 0.0)), (gMed - 0.5) * 0.32, vnoise(bp + vec2(0.0, 0.18)) - vnoise(bp - vec2(0.0, 0.18))) * 0.85);
+#endif
+  mineral *= mix(0.38, 1.0, smoothstep(-0.35, 0.28, vLocal.y)) * mix(0.40, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, seaLevel + (vWorld.y - seaLevel) / coastExag));
+  float diff = max(dot(n, sunDir), 0.0);
+#ifdef SHADOWS
+  diff *= sunShadow(vWorld);
+#endif
+  vec3 light = sunColor * diff + skyColor * (0.65 + 0.55 * n.y) + sunColor * vec3(0.060, 0.050, 0.035);
+  vec3 col=applyFog(mineral*light,vWorld,cameraPosition);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+export interface CausewayBoulderCandidate {
+  readonly e: number;
+  readonly n: number;
+  readonly x: number;
+  readonly z: number;
+  readonly sx: number;
+  readonly sy: number;
+  readonly sz: number;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly roll: number;
+  readonly footR: number;
+  readonly minLocalY: number;
+  readonly maxLocalY: number;
+  readonly tone: number;
+  readonly warmth: number;
+  readonly bright: number;
+}
+
+let cachedQuarryVerts: readonly (readonly [number, number, number])[] | null = null;
+
+/** Build a watertight, flat-shaded 20-triangle angular quarried riprap stone with an embedded skirt. */
+export function buildQuarryBoulderGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(1, 0);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const cache = new Map<string, [number, number, number]>();
+  for (let i = 0; i < pos.count; i++) {
+    const ox = pos.getX(i), oy = pos.getY(i), oz = pos.getZ(i);
+    const key = `${Math.round(ox * 1000)},${Math.round(oy * 1000)},${Math.round(oz * 1000)}`;
+    let v = cache.get(key);
+    if (!v) {
+      const h1 = Math.sin(ox * 12.9898 + oy * 78.233 + oz * 37.719) * 43758.5453;
+      const h2 = Math.sin(ox * 39.346 + oy * 11.135 + oz * 83.155) * 24634.6345;
+      const h3 = Math.sin(ox * 73.156 + oy * 52.235 + oz * 19.742) * 19283.7465;
+      const r1 = (h1 - Math.floor(h1)) - 0.5;
+      const r2 = (h2 - Math.floor(h2)) - 0.5;
+      const r3 = (h3 - Math.floor(h3)) - 0.5;
+      const vx = Math.max(-0.88, Math.min(0.95, ox * (1.04 + 0.34 * r1)));
+      const vz = Math.max(-0.90, Math.min(0.84, oz * (0.94 + 0.34 * r2)));
+      const vy = oy < -0.15 ? -0.68 + 0.14 * r3 : Math.min(0.74, oy * (0.68 + 0.26 * r3) + 0.06 * r1);
+      v = [vx, vy, vz];
+      cache.set(key, v);
+    }
+    pos.setXYZ(i, v[0], v[1], v[2]);
+  }
+  if (!cachedQuarryVerts) cachedQuarryVerts = [...cache.values()];
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function quarryUniqueVertices(): readonly (readonly [number, number, number])[] {
+  if (!cachedQuarryVerts) { const g = buildQuarryBoulderGeometry(); g.dispose(); }
+  return cachedQuarryVerts!;
+}
+
+/**
+ * Single-draw instanced angular quarried riprap stones seated onto the drawn Canso Causeway embankment mesh.
+ * Tracks local causeway tile coverage via `terrain.drawnOver` and culls outside 1400 m (0 rock draws at `pointtupper-start`).
+ */
+export class CausewayBoulders {
+  readonly group = new THREE.Group();
+  readonly mesh: THREE.InstancedMesh;
+  readonly candidates: readonly CausewayBoulderCandidate[];
+  readonly capacity: number;
+  readonly low: boolean;
+  placed = 0;
+  enabled = true;
+  private readonly matrix = new THREE.Matrix4();
+  private readonly quat = new THREE.Quaternion();
+  private readonly euler = new THREE.Euler();
+  private readonly pos = new THREE.Vector3();
+  private readonly scl = new THREE.Vector3();
+  private stamp = '';
+  private shadowBound = false;
+
+  constructor(readonly site: CausewaySite, private readonly terrain: Terrain, low = terrain.low) {
+    this.low = low;
+    this.group.name = 'Causeway riprap armour';
+    this.capacity = low ? 1250 : 3200;
+    this.candidates = CausewayBoulders.generateCandidates(site, low);
+    const geo = buildQuarryBoulderGeometry();
+    geo.setAttribute('aRock', new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 4), 4));
+    const mat = new THREE.ShaderMaterial({
+      clipping: true,
+      vertexShader: CAUSEWAY_BOULDER_VERT,
+      fragmentShader: CAUSEWAY_BOULDER_FRAG,
+      defines: low ? { LOW: 1 } : { SHADOWS: 1 },
+      uniforms: {
+        ...terrain.uniforms,
+        coastExag: { value: terrain.exag },
+        tShadow: { value: null },
+        shadowOn: { value: 0 },
+        shadowMatrix: { value: new THREE.Matrix4() },
+        shadowTexel: { value: new THREE.Vector2(1, 1) },
+      },
+    });
+    terrain.night?.applyCoast(mat);
+    this.mesh = new THREE.InstancedMesh(geo, mat, this.capacity);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = true;
+    // Main view and desktop planar mirror only; never add an extra shadow-map draw.
+    this.mesh.userData.shadowSet = true;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = true;
+    this.group.add(this.mesh);
+    this.group.visible = false;
+  }
+
+  static generateCandidates(site: CausewaySite, low: boolean): CausewayBoulderCandidate[] {
+    const pts = site.hwPts;
+    if (pts.length < 2) return [];
+    const [ve, vn] = site.village;
+    const towers = causewayTowerFootprints();
+    const verts = quarryUniqueVertices();
+    const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
+    const tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpV = new THREE.Vector3();
+    const out: CausewayBoulderCandidate[] = [];
+    let seed = 19550813;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const step = low ? 2.45 : 1.65;
+    const tryAdd = (e: number, n: number, sx: number, sy: number, sz: number) => {
+      const yaw = rand() * Math.PI * 2;
+      const pitch = (rand() - 0.5) * 0.55;
+      const roll = (rand() - 0.5) * 0.55;
+      const tone = rand(), warmth = rand(), bright = 0.72 + 0.56 * rand();
+      // Measure exact rotated footprint radius, vertical bounds, and max horizontal span (enforcing 0.5-2.0 m riprap).
+      tmpE.set(pitch, yaw, roll);
+      tmpQ.setFromEuler(tmpE);
+      tmpS.set(sx, sy, sz);
+      tmpM.compose(tmpP, tmpQ, tmpS);
+      let footR = 0, minLocalY = Infinity, maxLocalY = -Infinity;
+      const rxz: [number, number][] = [];
+      for (const [vx, vy, vz] of verts) {
+        tmpV.set(vx, vy, vz).applyMatrix4(tmpM);
+        rxz.push([tmpV.x, tmpV.z]);
+        const hr = Math.hypot(tmpV.x, tmpV.z);
+        if (hr > footR) footR = hr;
+        if (tmpV.y < minLocalY) minLocalY = tmpV.y;
+        if (tmpV.y > maxLocalY) maxLocalY = tmpV.y;
+      }
+      let maxSpan2 = 0;
+      for (let a = 0; a < rxz.length; a++) {
+        for (let b = a + 1; b < rxz.length; b++) {
+          const d2 = (rxz[a][0] - rxz[b][0]) ** 2 + (rxz[a][1] - rxz[b][1]) ** 2;
+          if (d2 > maxSpan2) maxSpan2 = d2;
+        }
+      }
+      const maxSpan = Math.sqrt(maxSpan2);
+      if (maxSpan < 0.50 || maxSpan > 2.00) return;
+      if (site.highwayDistance(e, n) - footR < site.hwHalfWidth + 1.15) return;
+      if (site.railDistance(e, n) - footR < 3.05) return;
+      for (const t of towers) {
+        if (Math.hypot(e - t.e, n - t.n) < t.half * Math.SQRT2 + footR + 0.15) return;
+      }
+      out.push({ e, n, x: e - ve, z: vn - n, sx, sy, sz, yaw, pitch, roll, footR, minLocalY, maxLocalY, tone, warmth, bright });
+    };
+
+    let carry = 0;
+    let stationIdx = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+      const dx = x1 - x0, dy = y1 - y0;
+      const segLen = Math.hypot(dx, dy);
+      if (segLen < 1e-4) continue;
+      const tx = dx / segLen, ty = dy / segLen;
+      // Right-hand (SE) unit normal matching positive signed distance in CausewaySite.
+      const rx = ty, ry = -tx;
+      let d = carry;
+      while (d < segLen) {
+        const ce = x0 + tx * d, cn = y0 + ty * d;
+        if (ce >= CAUSEWAY_SPAN.nwMinE + 4 && ce <= CAUSEWAY_SPAN.seMaxE - 4) {
+          // True 0.5-2.0 m angular quarried riprap (radius 0.26-0.98 m -> diameter ~0.5-1.95 m).
+          if (ce <= CAUSEWAY_SPAN.nwMaxE - 5) {
+            // 1. NW foreground berm & shoulder edge (smaller angular stones right beside the shoulder on both desktop & LOW).
+            const along1 = (rand() - 0.5) * 1.2;
+            const lat1 = -(5.4 + rand() * 5.2);
+            const nearEdge = lat1 > -7.8;
+            const s1 = nearEdge ? (0.28 + rand() * 0.24) : (0.42 + rand() * 0.36);
+            tryAdd(ce + tx * along1 + rx * lat1, cn + ty * along1 + ry * lat1,
+              s1 * (0.85 + 0.30 * rand()), s1 * (0.55 + 0.30 * rand()), s1 * (0.82 + 0.30 * rand()));
+
+            if (!low) {
+              // Second foreground berm stone so the NW shelf reads as a tight pile of angular quarry blocks.
+              const alongC = (rand() - 0.5) * 1.3;
+              const latC = -(5.5 + rand() * 5.6);
+              const sC = latC > -7.5 ? (0.26 + rand() * 0.22) : (0.38 + rand() * 0.36);
+              tryAdd(ce + tx * alongC + rx * latC, cn + ty * alongC + ry * latC,
+                sC * (0.85 + 0.30 * rand()), sC * (0.52 + 0.28 * rand()), sC * (0.82 + 0.30 * rand()));
+            }
+
+            // 2. NW mid-slope & waterline toe (1.0-1.95 m quarried armour blocks).
+            const along2 = (rand() - 0.5) * 1.4;
+            const isToe = low ? (stationIdx % 2 === 0) : false;
+            const lat2 = isToe ? -(16.5 + rand() * 6.0) : -(11.0 + rand() * 6.4);
+            const s2 = 0.52 + rand() * 0.42;
+            tryAdd(ce + tx * along2 + rx * lat2, cn + ty * along2 + ry * lat2,
+              s2 * (0.86 + 0.26 * rand()), s2 * (0.64 + 0.28 * rand()), s2 * (0.84 + 0.26 * rand()));
+
+            if (!low) {
+              const along3 = (rand() - 0.5) * 1.4;
+              const lat3 = -(17.0 + rand() * 5.6);
+              const s3 = 0.56 + rand() * 0.42;
+              tryAdd(ce + tx * along3 + rx * lat3, cn + ty * along3 + ry * lat3,
+                s3 * (0.86 + 0.24 * rand()), s3 * (0.66 + 0.28 * rand()), s3 * (0.84 + 0.24 * rand()));
+            }
+          }
+          // 3. SE upper crest, mid-slope & waterline toe (strictly outside the 3 m Railroad buffer).
+          if (ce >= CAUSEWAY_SPAN.seMinE + 4 && ce <= CAUSEWAY_SPAN.seMaxE - 5) {
+            const along4 = (rand() - 0.5) * 1.4;
+            const lat4 = low ? (11.5 + rand() * 12.5) : (11.4 + rand() * 6.0);
+            const s4 = 0.44 + rand() * 0.44;
+            tryAdd(ce + tx * along4 + rx * lat4, cn + ty * along4 + ry * lat4,
+              s4 * (0.86 + 0.26 * rand()), s4 * (0.62 + 0.28 * rand()), s4 * (0.84 + 0.26 * rand()));
+
+            if (!low && stationIdx % 2 === 0) {
+              const along5 = (rand() - 0.5) * 1.5;
+              const lat5 = 17.4 + rand() * 8.0;
+              const s5 = 0.56 + rand() * 0.42;
+              tryAdd(ce + tx * along5 + rx * lat5, cn + ty * along5 + ry * lat5,
+                s5 * (0.86 + 0.24 * rand()), s5 * (0.66 + 0.28 * rand()), s5 * (0.84 + 0.24 * rand()));
+            }
+          }
+        }
+        stationIdx++;
+        d += step;
+      }
+      carry = d - segLen;
+    }
+    return out;
+  }
+
+  update(camera: THREE.Vector3): void {
+    if (!this.low && !this.shadowBound && this.terrain.uniforms?.tShadow) {
+      const u = (this.mesh.material as THREE.ShaderMaterial).uniforms;
+      for (const key of ['tShadow', 'shadowOn', 'shadowMatrix', 'shadowTexel']) u[key] = this.terrain.uniforms[key];
+      this.shadowBound = true;
+    }
+    const b = this.site.riprapBox;
+    const dx = Math.max(b[0] - camera.x, 0, camera.x - b[2]);
+    const dz = Math.max(b[1] - camera.z, 0, camera.z - b[3]);
+    this.group.visible = this.enabled && Math.hypot(dx, dz) < 1400;
+    if (!this.group.visible) return;
+    // Track only the drawn tiles intersecting the causeway box so distant tile loads/evictions trigger zero refits.
+    const stamp = this.terrain.drawnOver(b[0], b[1], b[2], b[3]);
+    if (!stamp || stamp === this.stamp) return;
+    this.stamp = stamp;
+    const rockAttr = this.mesh.geometry.getAttribute('aRock') as THREE.InstancedBufferAttribute;
+    let count = 0;
+    const sea = this.terrain.seaLevel, exag = this.terrain.exag;
+    for (const c of this.candidates) {
+      if (count >= this.capacity) break;
+      const yc = this.terrain.meshHeightAt(c.x, c.z, true);
+      if (yc === null) continue;
+      const rawC = sea + (yc - sea) / exag;
+      if (rawC < -0.50 || rawC > CAUSEWAY_SPAN.maxRawHeight - 0.25) continue;
+      if (this.site.riprapWeight(c.e, c.n, rawC) < 0.42) continue;
+      const r = c.footR;
+      const y1 = this.terrain.meshHeightAt(c.x + r, c.z, true);
+      const y2 = this.terrain.meshHeightAt(c.x - r, c.z, true);
+      const y3 = this.terrain.meshHeightAt(c.x, c.z + r, true);
+      const y4 = this.terrain.meshHeightAt(c.x, c.z - r, true);
+      if (y1 === null || y2 === null || y3 === null || y4 === null) continue;
+      const yMin = Math.min(yc, y1, y2, y3, y4);
+      const yMax = Math.max(yc, y1, y2, y3, y4);
+      if (yMax - yMin > Math.max(2.0, c.sy * 2.8)) continue;
+      // Embed the lowest transformed vertex strictly below yMin while keeping the top protruding above yc.
+      const seatY = Math.min(yMin - c.minLocalY - 0.06, yMin + (yc - yMin) * 0.45 - c.minLocalY * 0.35);
+      if (seatY + c.maxLocalY < yc + 0.12) continue;
+      this.pos.set(c.x, seatY, c.z);
+      this.euler.set(c.pitch, c.yaw, c.roll);
+      this.quat.setFromEuler(this.euler);
+      this.scl.set(c.sx, c.sy, c.sz);
+      this.matrix.compose(this.pos, this.quat, this.scl);
+      this.mesh.setMatrixAt(count, this.matrix);
+      rockAttr.setXYZW(count, c.tone, c.warmth, c.bright, rawC);
+      count++;
+    }
+    this.placed = count;
+    this.mesh.count = count;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    rockAttr.needsUpdate = true;
+    if (count > 0) this.mesh.computeBoundingSphere();
+  }
 }
