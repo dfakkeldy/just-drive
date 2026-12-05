@@ -1231,6 +1231,25 @@ _tile_dt = time.perf_counter() - _t0
 check(f'candidate generation stays fast on textured 1920x1080 8x8 tile frame ({_tile_dt:.2f}s < 4.0s)',
       _tile_dt < 4.0)
 
+# Textured grey-tile background chained onto a Passport Video card (>300 blobs on both passes) still detects via chromatic core
+tex_scene = np.full((540, 920, 3), 0.12, dtype=np.float64)
+for gy_i in range(15):
+    for gx_i in range(20):
+        ty0 = 40 + gy_i * 28
+        tx0 = 260 + gx_i * 28
+        tex_scene[ty0:ty0 + 20, tx0:tx0 + 20] = 0.65
+tex_card = np.full((140, 200, 3), 0.06, dtype=np.float64)
+for r in range(4):
+    for c in range(6):
+        ty0 = 14 + r * 28
+        tx0 = 16 + c * 28
+        tex_card[ty0:ty0 + 20, tx0:tx0 + 20] = land_grid[r, c]
+tex_scene[140:280, 64:264] = tex_card
+tex_u8 = np.clip(np.round(tex_scene * 255.0), 0, 255).astype(np.uint8)
+det_tex = dc.detect_card(tex_u8, cards={'passport-video-2019': meas_card}, expected_card='passport-video-2019')
+check('Passport Video card chained onto >300 grey background tiles still detects via chromatic-seeded core',
+      det_tex is not None and det_tex['card_id'] == 'passport-video-2019' and det_tex['confidence'] >= 0.85)
+
 # 11c) Hold-out regression guard disables default_active when held-out presentation worsens; --no-default-active flag works
 ref_l = meas_card['linear_srgb']
 # Shot 1 has strong blue cast (needing high R gain), Shot 2 has opposite strong orange cast -> hold-out worsens!

@@ -1283,14 +1283,15 @@ def _propose_card_quads(img_rgb: np.ndarray, *, _allow_roi: bool = True) -> list
         if len(blobs) < 8:
             continue
         for cluster in _cluster_blobs(blobs, link_mult=link_mult, size_ratio=size_ratio):
-            if 10 <= len(cluster) <= 250:
+            if len(cluster) >= 10:
                 chrom_blobs = [b for b in cluster if b['chr'] > 0.10]
                 if len(chrom_blobs) < 2:
                     continue
-                _emit_cluster_quads(cluster)
-                # If a background object (fence gaps, twigs, hinge bars) chained onto the card,
-                # also propose the chromatic-seeded core around matching-size patch blobs.
-                if len(cluster) > 16 and len(chrom_blobs) >= 4:
+                if len(cluster) <= 250:
+                    _emit_cluster_quads(cluster)
+                # If a background object (fence gaps, twigs, hinge bars, textured walls) chained onto
+                # the card, also propose the chromatic-seeded core around matching-size patch blobs.
+                if len(cluster) > 16 and 4 <= len(chrom_blobs) <= 250:
                     cx0 = float(np.median([b['cx'] for b in chrom_blobs]))
                     cy0 = float(np.median([b['cy'] for b in chrom_blobs]))
                     med_d = float(np.median([b['diag'] for b in chrom_blobs]))
@@ -1300,7 +1301,7 @@ def _propose_card_quads(img_rgb: np.ndarray, *, _allow_roi: bool = True) -> list
                             if math.hypot(b['cx'] - cx0, b['cy'] - cy0) <= rad_mult * med_d
                             and max(b['diag'], med_d) / max(1.0, min(b['diag'], med_d)) <= 1.65
                         ]
-                        if 10 <= len(core) < len(cluster):
+                        if 10 <= len(core) < len(cluster) and len(core) <= 250:
                             _emit_cluster_quads(core)
 
     # Path 2b: Small-card native-resolution refinement around compact clusters of >=4 saturated
