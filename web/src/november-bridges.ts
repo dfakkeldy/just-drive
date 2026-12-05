@@ -237,8 +237,8 @@ export function registerRailContacts(
   const allowsAll = allows(p => rails.block(p));
   fleetContacts.add({
     revision: () => rails.audit.planned + rails.audit.samples,
-    resolve: body => { if (!isDriven(body)) rails.block(body); else rails.blockBridge(body, 0); },
-    allows: body => rails.allowsBridge(body) && allowsAll(body),
+    resolve: body => { if (!isDriven(body)) rails.block(body); else { rails.blockBridge(body, 0); rails.blockCable(body, 0); } },
+    allows: body => rails.allowsBridge(body) && rails.allowsCable(body) && allowsAll(body),
   });
   fleetContacts.add({
     revision: () => rails.bridgeRevision,
@@ -247,8 +247,11 @@ export function registerRailContacts(
   });
   soloContacts.add({
     revision: () => rails.bridgeRevision,
-    resolve: body => rails.blockBridge(body, isDriven(body) ? 0 : 1 / 120),
-    allows: body => rails.allowsBridge(body),
+    resolve: body => {
+      rails.blockBridge(body, isDriven(body) ? 0 : 1 / 120);
+      rails.blockCable(body, isDriven(body) ? 0 : 1 / 120);
+    },
+    allows: body => rails.allowsBridge(body) && rails.allowsCable(body),
   });
 }
 

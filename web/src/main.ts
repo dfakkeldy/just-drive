@@ -783,6 +783,10 @@ if (waterReflections) {
 const roadLines = mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id);
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
+if (causewaySite && roads.guardrails) {
+  roads.guardrails.setCausewayCable(causewaySite);
+  if (import.meta.env.DEV) expose({ causewayCable: roads.guardrails.cableRail }, false);
+}
 const culvertMouths = ERA.modern && terrain.streams
   ? new StreamCulverts(terrain.streams, roads.roads, (x, z) => { const s = terrain.surfaceAt(x, z); return s && s.level >= 8 ? s.ground : null; }, LOW,
     // A modern bridge build moves the ground through its road cuts without a dataRevision change (both only grow).
