@@ -241,8 +241,8 @@ def _ire_to_lab_l(ire_pct: float) -> float:
 #   Col 0 (X-Rite Row 1): 6 chromatic video primaries/secondaries (Green, Cyan, Blue, Magenta, Red, Yellow)
 #   Col 1 (X-Rite Row 2): 6 skin tones (lightest at top beside Green/White down to darkest beside Yellow/Black)
 #   Col 2 (X-Rite Row 3): 6-step middle grey scale ramp from 70% down to 25% IRE (70, 61, 52, 43, 34, 25%)
-#   Col 3 (X-Rite Row 4): Highlight & shadow evaluation — White + 2 equally-spaced light greys (95, 86, 78% IRE),
-#                         then 2 equally-spaced dark greys + High-Gloss Black (20, 12, 5% IRE).
+#   Col 3 (X-Rite Row 4): Highlight & shadow evaluation — White + 2 light greys (95, 86, 78% IRE),
+#                         then High-Gloss Black + 2 dark shadow greys (5, 12, 20% IRE) as printed on the physical 2019 card.
 # Note: X-Rite does not publish factory CGATS CIE Lab tables for the Video target, so verified_reference=False
 # here. Supply --reference-file with spectrophotometer measurements before activating default Passport fits.
 _PASSPORT_VIDEO_2019_PATCHES = [
@@ -261,21 +261,21 @@ _PASSPORT_VIDEO_2019_PATCHES = [
     ('V10', 'Skin Med-Light',    (59.2,  15.6,  23.2), False),
     ('V11', 'Mid Grey 52%',      (_ire_to_lab_l(52.0), 0.0, 0.0), True),
     ('V12', 'Highlight Grey 2',  (_ire_to_lab_l(78.0), 0.0, 0.0), True),
-    # Row 3 (Magenta / Med-Dark Skin / Mid-Grey 43% / Shadow Grey 1)
+    # Row 3 (Magenta / Med-Dark Skin / Mid-Grey 43% / High-Gloss Black)
     ('V13', 'Magenta',           (50.8,  51.3, -14.1), False),
     ('V14', 'Skin Med-Dark',     (49.5,  16.8,  22.5), False),
     ('V15', 'Mid Grey 43%',      (_ire_to_lab_l(43.0), 0.0, 0.0), True),
-    ('V16', 'Shadow Grey 1',     (_ire_to_lab_l(20.0), 0.0, 0.0), True),
-    # Row 4 (Red / Dark Skin / Mid-Grey 34% / Shadow Grey 2)
+    ('V16', 'High Gloss Black',  (_ire_to_lab_l( 5.0), 0.0, 0.0), True),
+    # Row 4 (Red / Dark Skin / Mid-Grey 34% / Shadow Grey 1)
     ('V17', 'Red',               (42.1,  53.4,  28.2), False),
     ('V18', 'Skin Dark',         (39.8,  15.4,  18.6), False),
     ('V19', 'Mid Grey 34%',      (_ire_to_lab_l(34.0), 0.0, 0.0), True),
-    ('V20', 'Shadow Grey 2',     (_ire_to_lab_l(12.0), 0.0, 0.0), True),
-    # Row 5 (Yellow / Deepest Skin / Mid-Grey 25% / High-Gloss Black)
+    ('V20', 'Shadow Grey 1',     (_ire_to_lab_l(12.0), 0.0, 0.0), True),
+    # Row 5 (Yellow / Deepest Skin / Mid-Grey 25% / Shadow Grey 2)
     ('V21', 'Yellow',            (81.8,   2.7,  80.4), False),
     ('V22', 'Skin Deepest',      (30.5,  12.2,  13.5), False),
     ('V23', 'Mid Grey 25%',      (_ire_to_lab_l(25.0), 0.0, 0.0), True),
-    ('V24', 'High Gloss Black',  (_ire_to_lab_l( 5.0), 0.0, 0.0), True),
+    ('V24', 'Shadow Grey 2',     (_ire_to_lab_l(20.0), 0.0, 0.0), True),
 ]
 
 # 2) Datacolor SpyderCheckr 24 — exact published CIE Lab (D50, 2 deg) transcribed directly from
@@ -1068,6 +1068,105 @@ def _box_mean(arr: np.ndarray, radius: int) -> np.ndarray:
     return out / (k * k)
 
 
+def _cluster_blobs(blobs: list[dict], *, link_mult: float, size_ratio: float) -> list[list[dict]]:
+    """Connected-component clustering of patch blobs via a scale-bucketed spatial grid."""
+    n = len(blobs)
+    if n == 0:
+        return []
+    scale_bins = [int(math.floor(math.log2(max(1.0, b['diag'])))) for b in blobs]
+    diags = [b['diag'] for b in blobs]
+    cxs = [b['cx'] for b in blobs]
+    cys = [b['cy'] for b in blobs]
+    cell_sizes: dict[int, float] = {}
+    grids: dict[int, dict[tuple[int, int], list[int]]] = {}
+    for idx in range(n):
+        s = scale_bins[idx]
+        cell = cell_sizes.get(s)
+        if cell is None:
+            cell = max(4.0, link_mult * float(2 ** (s + 1)))
+            cell_sizes[s] = cell
+            grids[s] = {}
+        gx = int(cxs[idx] // cell)
+        gy = int(cys[idx] // cell)
+        grid_s = grids[s]
+        key = (gx, gy)
+        bucket = grid_s.get(key)
+        if bucket is None:
+            grid_s[key] = [idx]
+        else:
+            bucket.append(idx)
+
+    s_span = int(math.ceil(math.log2(max(1.0001, size_ratio)))) + 1
+    active_scales = sorted(grids.keys())
+    scale_nbrs: dict[int, list[tuple[dict[tuple[int, int], list[int]], float, float, float, float]]] = {}
+    for s in active_scales:
+        nbrs = []
+        for s2 in active_scales:
+            if abs(s2 - s) <= s_span:
+                cell = cell_sizes[s2]
+                nbrs.append((grids[s2], cell, 1.0 / cell, float(2 ** s2) if s2 >= 0 else 0.0, float(2 ** (s2 + 1))))
+        scale_nbrs[s] = nbrs
+
+    inv_sr = 1.0 / size_ratio
+    used = [False] * n
+    clusters: list[list[dict]] = []
+    for i in range(n):
+        if used[i]:
+            continue
+        used[i] = True
+        queue = [i]
+        cluster = [blobs[i]]
+        while queue:
+            ci = queue.pop()
+            cur_d = diags[ci]
+            cur_x = cxs[ci]
+            cur_y = cys[ci]
+            min_d = cur_d * inv_sr
+            max_d = cur_d * size_ratio
+            for grid_s2, cell, inv_cell, bin_lo, bin_hi in scale_nbrs[scale_bins[ci]]:
+                if not grid_s2 or bin_hi <= min_d or bin_lo > max_d:
+                    continue
+                hi_d = cur_d if cur_d >= bin_hi else bin_hi
+                if hi_d > max_d:
+                    hi_d = max_d
+                max_reach = link_mult * hi_d
+                gx0 = max(0, int((cur_x - max_reach) * inv_cell))
+                gx1 = int((cur_x + max_reach) * inv_cell)
+                gy0 = max(0, int((cur_y - max_reach) * inv_cell))
+                gy1 = int((cur_y + max_reach) * inv_cell)
+                for gx in range(gx0, gx1 + 1):
+                    for gy in range(gy0, gy1 + 1):
+                        key = (gx, gy)
+                        bucket = grid_s2.get(key)
+                        if bucket is None:
+                            continue
+                        rem: list[int] = []
+                        for j in bucket:
+                            if used[j]:
+                                continue
+                            cd = diags[j]
+                            lo = cur_d if cur_d <= cd else cd
+                            hi = cd if cur_d <= cd else cur_d
+                            if hi > size_ratio * (lo if lo >= 1.0 else 1.0):
+                                rem.append(j)
+                                continue
+                            lim = link_mult * hi
+                            dx = cur_x - cxs[j]
+                            dy = cur_y - cys[j]
+                            if dx * dx + dy * dy <= lim * lim:
+                                used[j] = True
+                                queue.append(j)
+                                cluster.append(blobs[j])
+                            else:
+                                rem.append(j)
+                        if rem:
+                            grid_s2[key] = rem
+                        else:
+                            del grid_s2[key]
+        clusters.append(cluster)
+    return clusters
+
+
 def _propose_card_quads(img_rgb: np.ndarray, *, _allow_roi: bool = True) -> list[np.ndarray]:
     """Propose candidate 4-corner card quadrilaterals in pixel coordinates of img_rgb."""
     h, w = img_rgb.shape[:2]
@@ -1183,27 +1282,8 @@ def _propose_card_quads(img_rgb: np.ndarray, *, _allow_roi: bool = True) -> list
             blobs.append(c)
         if len(blobs) < 8:
             continue
-        used = [False] * len(blobs)
-        for i in range(len(blobs)):
-            if used[i]:
-                continue
-            queue = [i]
-            used[i] = True
-            cluster = [blobs[i]]
-            while queue:
-                cur = blobs[queue.pop()]
-                for j, cand in enumerate(blobs):
-                    if used[j]:
-                        continue
-                    ratio = max(cur['diag'], cand['diag']) / max(1.0, min(cur['diag'], cand['diag']))
-                    if ratio > size_ratio:
-                        continue
-                    dist = math.hypot(cur['cx'] - cand['cx'], cur['cy'] - cand['cy'])
-                    if dist <= link_mult * max(cur['diag'], cand['diag']):
-                        used[j] = True
-                        queue.append(j)
-                        cluster.append(cand)
-            if len(cluster) >= 10:
+        for cluster in _cluster_blobs(blobs, link_mult=link_mult, size_ratio=size_ratio):
+            if 10 <= len(cluster) <= 250:
                 chrom_blobs = [b for b in cluster if b['chr'] > 0.10]
                 if len(chrom_blobs) < 2:
                     continue
@@ -1239,25 +1319,8 @@ def _propose_card_quads(img_rgb: np.ndarray, *, _allow_roi: bool = True) -> list
                 continue
             c['diag'] = math.hypot(bw, bh)
             c_blobs.append(c)
-        c_used = [False] * len(c_blobs)
         roi_cands: list[tuple[int, tuple[int, int, int, int]]] = []
-        for i in range(len(c_blobs)):
-            if c_used[i]:
-                continue
-            q_i = [i]
-            c_used[i] = True
-            cl = [c_blobs[i]]
-            while q_i:
-                cur = c_blobs[q_i.pop()]
-                for j, cand in enumerate(c_blobs):
-                    if c_used[j]:
-                        continue
-                    if max(cur['diag'], cand['diag']) / max(1.0, min(cur['diag'], cand['diag'])) > 2.2:
-                        continue
-                    if math.hypot(cur['cx'] - cand['cx'], cur['cy'] - cand['cy']) <= 3.2 * max(cur['diag'], cand['diag']):
-                        c_used[j] = True
-                        q_i.append(j)
-                        cl.append(cand)
+        for cl in _cluster_blobs(c_blobs, link_mult=3.2, size_ratio=2.2):
             if 4 <= len(cl) <= 24:
                 xs = [b['cx'] / p2_scale for b in cl]
                 ys = [b['cy'] / p2_scale for b in cl]

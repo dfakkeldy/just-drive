@@ -217,7 +217,7 @@
     },
     {
       "id": "V16",
-      "name": "Shadow Grey 1",
+      "name": "High Gloss Black",
       "neutral": true,
       "lab_d50": [
         2.53,
@@ -269,7 +269,7 @@
     },
     {
       "id": "V20",
-      "name": "Shadow Grey 2",
+      "name": "Shadow Grey 1",
       "neutral": true,
       "lab_d50": [
         12.66,
@@ -321,7 +321,7 @@
     },
     {
       "id": "V24",
-      "name": "High Gloss Black",
+      "name": "Shadow Grey 2",
       "neutral": true,
       "lab_d50": [
         13.78,

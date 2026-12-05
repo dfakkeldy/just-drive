@@ -4,7 +4,7 @@
   "default_active": false,
   "mode": "matrix",
   "tone_curve_enabled": true,
-  "fitted_at_halifax": "2026-12-05 16:04:44 AST",
+  "fitted_at_halifax": "2026-12-05 16:18:51 AST",
   "profiles": {
     "garmin": {
       "default_lighting": "overcast",
@@ -203,7 +203,7 @@
               },
               {
                 "id": "V16",
-                "name": "Shadow Grey 1",
+                "name": "High Gloss Black",
                 "neutral": true,
                 "before_mean": 6.084,
                 "after_mean": 6.277,
@@ -235,7 +235,7 @@
               },
               {
                 "id": "V20",
-                "name": "Shadow Grey 2",
+                "name": "Shadow Grey 1",
                 "neutral": true,
                 "before_mean": 2.672,
                 "after_mean": 3.988,
@@ -267,7 +267,7 @@
               },
               {
                 "id": "V24",
-                "name": "High Gloss Black",
+                "name": "Shadow Grey 2",
                 "neutral": true,
                 "before_mean": 2.912,
                 "after_mean": 3.695,
@@ -418,7 +418,7 @@
               },
               {
                 "id": "V16",
-                "name": "Shadow Grey 1",
+                "name": "High Gloss Black",
                 "neutral": true,
                 "before_mean": 5.51,
                 "after_mean": 1.677,
@@ -450,7 +450,7 @@
               },
               {
                 "id": "V20",
-                "name": "Shadow Grey 2",
+                "name": "Shadow Grey 1",
                 "neutral": true,
                 "before_mean": 1.734,
                 "after_mean": 5.745,
@@ -482,7 +482,7 @@
               },
               {
                 "id": "V24",
-                "name": "High Gloss Black",
+                "name": "Shadow Grey 2",
                 "neutral": true,
                 "before_mean": 2.284,
                 "after_mean": 5.933,
@@ -694,7 +694,7 @@
               },
               {
                 "id": "V16",
-                "name": "Shadow Grey 1",
+                "name": "High Gloss Black",
                 "neutral": true,
                 "before_mean": 16.573,
                 "after_mean": 9.435,
@@ -726,7 +726,7 @@
               },
               {
                 "id": "V20",
-                "name": "Shadow Grey 2",
+                "name": "Shadow Grey 1",
                 "neutral": true,
                 "before_mean": 13.214,
                 "after_mean": 5.273,
@@ -758,7 +758,7 @@
               },
               {
                 "id": "V24",
-                "name": "High Gloss Black",
+                "name": "Shadow Grey 2",
                 "neutral": true,
                 "before_mean": 13.318,
                 "after_mean": 5.006,
@@ -909,7 +909,7 @@
               },
               {
                 "id": "V16",
-                "name": "Shadow Grey 1",
+                "name": "High Gloss Black",
                 "neutral": true,
                 "before_mean": 9.706,
                 "after_mean": 2.635,
@@ -941,7 +941,7 @@
               },
               {
                 "id": "V20",
-                "name": "Shadow Grey 2",
+                "name": "Shadow Grey 1",
                 "neutral": true,
                 "before_mean": 9.476,
                 "after_mean": 7.69,
@@ -973,7 +973,7 @@
               },
               {
                 "id": "V24",
-                "name": "High Gloss Black",
+                "name": "Shadow Grey 2",
                 "neutral": true,
                 "before_mean": 9.815,
                 "after_mean": 8.625,
@@ -1185,7 +1185,7 @@
               },
               {
                 "id": "V16",
-                "name": "Shadow Grey 1",
+                "name": "High Gloss Black",
                 "neutral": true,
                 "before_mean": 18.945,
                 "after_mean": 11.018,
@@ -1217,7 +1217,7 @@
               },
               {
                 "id": "V20",
-                "name": "Shadow Grey 2",
+                "name": "Shadow Grey 1",
                 "neutral": true,
                 "before_mean": 13.802,
                 "after_mean": 4.312,
@@ -1249,7 +1249,7 @@
               },
               {
                 "id": "V24",
-                "name": "High Gloss Black",
+                "name": "Shadow Grey 2",
                 "neutral": true,
                 "before_mean": 14.247,
                 "after_mean": 4.955,
@@ -1400,7 +1400,7 @@
               },
               {
                 "id": "V16",
-                "name": "Shadow Grey 1",
+                "name": "High Gloss Black",
                 "neutral": true,
                 "before_mean": 9.367,
                 "after_mean": 2.825,
@@ -1432,7 +1432,7 @@
               },
               {
                 "id": "V20",
-                "name": "Shadow Grey 2",
+                "name": "Shadow Grey 1",
                 "neutral": true,
                 "before_mean": 9.32,
                 "after_mean": 7.662,
@@ -1464,7 +1464,7 @@
               },
               {
                 "id": "V24",
-                "name": "High Gloss Black",
+                "name": "Shadow Grey 2",
                 "neutral": true,
                 "before_mean": 9.495,
                 "after_mean": 8.433,
