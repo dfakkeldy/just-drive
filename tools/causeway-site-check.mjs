@@ -612,8 +612,9 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
     assert.equal(cable.group.visible, false, 'diagonal camera >1400 m from actual runs culls cable rail');
     assert.equal(reads, readsBeforeDiag, 'diagonal cull performs zero height reads');
 
-    // Measure actual rendered strand heights on mid-run RAIL_CABLE vertices (must match 0.42, 0.58, 0.74 m above 6.5 m road).
+    // Measure actual rendered strand heights on mid-run RAIL_CABLE vertices against fixed standard TL-3 heights (0.42, 0.58, 0.74 m).
     rails.update(new THREE.Vector3(623100 - synthVillage[0], 10, synthVillage[1] - 5055680));
+    const EXPECTED_STRANDS = [0.42, 0.58, 0.74];
     const cPos = cable.cablesMesh.geometry.getAttribute('position');
     const midRelY = [];
     for (let i = 0; i < cPos.count; i++) {
@@ -622,27 +623,30 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
       if (e > 622900 && e < 623300) midRelY.push(cPos.getY(i) - 6.5);
     }
     const rTol = (low ? CABLE_RAIL.cableRadiusLow : CABLE_RAIL.cableRadius) + 0.015;
-    for (const targetH of CABLE_RAIL.cableHeights) {
+    for (const targetH of EXPECTED_STRANDS) {
       const hits = midRelY.filter(h => Math.abs(h - targetH) <= rTol).length;
       assert.ok(hits >= 60, `rendered ${low ? 'LOW' : 'desktop'} wire strand at ${targetH} m has ${hits} mid-run vertices`);
     }
-    assert.ok(midRelY.every(h => h >= CABLE_RAIL.cableHeights[0] - rTol && h <= CABLE_RAIL.cableHeights[2] + rTol),
-      'all mid-run wire vertices lie within the three standard strand height bands');
+    assert.ok(midRelY.every(h => EXPECTED_STRANDS.some(t => Math.abs(h - t) <= rTol)),
+      'every mid-run wire vertex sits on one of the three exact strand bands (0.42 / 0.58 / 0.74 m)');
 
-    // End-on collision & impact damage on concrete terminal anchor blocks (west and east ends).
+    // End-on collision & impact damage strictly within the outer concrete anchor overhang (beyond the cable segment!).
+    const carNose = Math.max(...CAR_SPEC.envelope.circles) + CAR_SPEC.envelope.radius;
     for (const run of cable.runs) {
       for (const endIdx of [0, run.stations.length - 1]) {
         const a = run.stations[endIdx];
         const dir = endIdx === 0 ? 1 : -1; // driving inward from outside the run end into the anchor block
+        // Place the car nose at 0.30 m outside station[endIdx]: inside the [-0.525, 0] anchor overhang, 0.27 m short of the cable segment (-0.03).
+        const noseAt = 0.30;
         const overlapProbe = {
-          x: a.x - a.ux * dir * (CABLE_RAIL.anchorLength * 0.5 + 0.1),
-          z: a.z - a.uz * dir * (CABLE_RAIL.anchorLength * 0.5 + 0.1),
+          x: a.x - a.ux * dir * (carNose + noseAt),
+          z: a.z - a.uz * dir * (carNose + noseAt),
           heading: Math.atan2(a.ux * dir, -a.uz * dir),
           spec: CAR_SPEC,
         };
-        assert.equal(rails.allowsCable(overlapProbe), false, `anchor block ${run.side}:${endIdx} rejects overlapping pose`);
+        assert.equal(rails.allowsCable(overlapProbe), false, `outer concrete anchor overhang ${run.side}:${endIdx} rejects overlapping pose`);
         let impact = 0;
-        const startDist = CABLE_RAIL.anchorLength * 0.5 + Math.max(...CAR_SPEC.envelope.circles.map(Math.abs)) + CAR_SPEC.envelope.radius + 0.5;
+        const startDist = CABLE_RAIL.anchorLength * 0.5 + carNose + 0.5;
         const carEnd = {
           x: a.x - a.ux * dir * startDist, z: a.z - a.uz * dir * startDist,
           heading: Math.atan2(a.ux * dir, -a.uz * dir),
@@ -654,8 +658,8 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
           rails.block(carEnd, 1 / 120);
         }
         assert.ok(impact > 4, `end-on concrete anchor block ${run.side}:${endIdx} triggers impact damage (${impact.toFixed(1)} m/s)`);
-        const alongInto = (carEnd.x - a.x) * (a.ux * dir) + (carEnd.z - a.z) * (a.uz * dir);
-        assert.ok(alongInto < -(CABLE_RAIL.anchorLength * 0.5 + 0.5), `car stops outside concrete anchor ${run.side}:${endIdx}`);
+        const noseInto = (carEnd.x - a.x) * (a.ux * dir) + (carEnd.z - a.z) * (a.uz * dir) + carNose;
+        assert.ok(noseInto <= -(CABLE_RAIL.anchorLength * 0.5 - 0.02), `car nose stops outside concrete anchor face ${run.side}:${endIdx} (noseInto=${noseInto.toFixed(3)} m)`);
       }
     }
 
@@ -679,30 +683,58 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
       }
     }
 
-    // Partial terrain (west-only loaded east of 623000 returns null): zero unsupported posts or bridged cables!
+    // Partial terrain: (a) edge ending 2 cm west of a post centre must omit that post; (b) interior gap must not bridge wires!
     {
-      const partialT = {
+      const probeStation = cable.runs[1].stations[Math.floor(cable.runs[1].stations.length / 2)];
+      const edgeCutE = probeStation.e - 0.02;
+      const edgeT = {
         dataRevision: 1, cartRoads: false, low, exag: 1.5, seaLevel: 0,
-        drawnOver: () => 'partial-1',
-        surfaceAt: (x, z) => (x + synthVillage[0] <= 623000 ? { level: 8, ground: 6.5 } : null),
-        heightAt: (x, z) => (x + synthVillage[0] <= 623000 ? 6.5 : null),
-        meshHeightAt: (x, z) => (x + synthVillage[0] <= 623000 ? 6.5 : null),
+        drawnOver: () => 'edge-1',
+        surfaceAt: (x) => (x + synthVillage[0] <= edgeCutE ? { level: 8, ground: 6.5 } : null),
+        heightAt: (x) => (x + synthVillage[0] <= edgeCutE ? 6.5 : null),
+        meshHeightAt: (x) => (x + synthVillage[0] <= edgeCutE ? 6.5 : null),
       };
-      const partialRails = new Guardrails({ roads: [], nearest: () => null }, partialT);
-      partialRails.setCausewayCable(synth);
-      partialRails.update(new THREE.Vector3(622800 - synthVillage[0], 10, synthVillage[1] - 5055450));
-      const pCable = partialRails.cableRail;
-      assert.ok(pCable.placedPosts > 50 && pCable.placedPosts < 400, `partial terrain places only supported posts (${pCable.placedPosts})`);
-      const pm = new THREE.Matrix4();
-      for (let i = 0; i < pCable.placedPosts; i++) {
-        pCable.postsMesh.getMatrixAt(i, pm);
-        assert.ok(pm.elements[12] + synthVillage[0] <= 623000.5, `partial terrain post ${i} never placed on unloaded east terrain`);
+      const edgeRails = new Guardrails({ roads: [], nearest: () => null }, edgeT);
+      edgeRails.setCausewayCable(synth);
+      edgeRails.update(new THREE.Vector3(probeStation.x, 10, probeStation.z));
+      const eCable = edgeRails.cableRail;
+      const em = new THREE.Matrix4();
+      for (let i = 0; i < eCable.placedPosts; i++) {
+        eCable.postsMesh.getMatrixAt(i, em);
+        assert.ok(em.elements[12] + synthVillage[0] <= edgeCutE, `post ${i} with unsupported centre (2 cm past edge) omitted`);
       }
-      const pPos = pCable.cablesMesh.geometry.getAttribute('position');
-      for (let i = 0; i < pPos.count; i++) {
-        assert.ok(pPos.getX(i) + synthVillage[0] <= 623001.5, `partial terrain cable/anchor vertex ${i} never placed on unloaded east terrain`);
+      edgeRails.setCausewayCable(null);
+
+      // Interior gap [623000, 623120] unloaded while both west and east sides are loaded: zero posts in gap and zero triangles bridging gap!
+      const gapLo = 623000, gapHi = 623120;
+      const supported = (x) => { const e = x + synthVillage[0]; return e <= gapLo || e >= gapHi; };
+      const gapT = {
+        dataRevision: 1, cartRoads: false, low, exag: 1.5, seaLevel: 0,
+        drawnOver: () => 'gap-1',
+        surfaceAt: (x) => (supported(x) ? { level: 8, ground: 6.5 } : null),
+        heightAt: (x) => (supported(x) ? 6.5 : null),
+        meshHeightAt: (x) => (supported(x) ? 6.5 : null),
+      };
+      const gapRails = new Guardrails({ roads: [], nearest: () => null }, gapT);
+      gapRails.setCausewayCable(synth);
+      gapRails.update(new THREE.Vector3(623060 - synthVillage[0], 10, synthVillage[1] - 5055650));
+      const gCable = gapRails.cableRail;
+      let westPosts = 0, eastPosts = 0;
+      for (let i = 0; i < gCable.placedPosts; i++) {
+        gCable.postsMesh.getMatrixAt(i, em);
+        const pe = em.elements[12] + synthVillage[0];
+        assert.ok(pe <= gapLo || pe >= gapHi, `interior gap post ${i} (${pe.toFixed(1)}) never placed inside unloaded gap`);
+        if (pe <= gapLo) westPosts++; else eastPosts++;
       }
-      partialRails.setCausewayCable(null);
+      assert.ok(westPosts >= 50 && eastPosts >= 50, `interior gap keeps supported posts on both sides (${westPosts}/${eastPosts})`);
+      const gPos = gCable.cablesMesh.geometry.getAttribute('position');
+      const gIdx = gCable.cablesMesh.geometry.getIndex();
+      for (let t = 0; t < gIdx.count; t += 3) {
+        const es = [gPos.getX(gIdx.getX(t)), gPos.getX(gIdx.getX(t + 1)), gPos.getX(gIdx.getX(t + 2))].map(x => x + synthVillage[0]);
+        assert.ok(Math.max(...es) <= gapLo + 1.0 || Math.min(...es) >= gapHi - 1.0,
+          `interior gap triangle never bridges across unloaded gap (${es.map(v => v.toFixed(1)).join(',')})`);
+      }
+      gapRails.setCausewayCable(null);
     }
 
     // cowClearance agrees with animalPassage on cable rail.
@@ -1343,21 +1375,46 @@ for (const area of ['cansocauseway', 'pointtupper']) {
 
         const cabPosA = cable.cablesMesh.geometry.getAttribute('position');
         const cabRailA = cable.cablesMesh.geometry.getAttribute('rail');
+        // Measure each mid-causeway wire ring's vertical centre relative to its local road edge height,
+        // and independently assert all three fixed TL-3 strand heights (0.42, 0.58, 0.74 m).
+        const EXPECTED_STRANDS = [0.42, 0.58, 0.74];
+        const stationLookup = [];
+        for (const run of cable.runs) for (const s of run.stations) stationLookup.push(s);
         const strandRel = [];
         for (let vi = 0; vi < cabPosA.count; vi++) {
           const cx = cabPosA.getX(vi), cy = cabPosA.getY(vi), cz = cabPosA.getZ(vi);
           const ve = cx + vx, vn = vy - cz;
           assert.ok(site.highwayDistance(ve, vn) >= site.hwHalfWidth, `${label}: cable/anchor vertex ${vi} clears Highway 104 asphalt`);
           assert.ok(site.railDistance(ve, vn) >= halfGauge, `${label}: cable/anchor vertex ${vi} clears 0.7175 m Railroad half-gauge`);
-          if (cabRailA.getZ(vi) === RAIL_CABLE && ve > 622950 && ve < 623350) {
-            const yg = origMeshHeightAt(cx, cz, true);
-            if (yg !== null) strandRel.push(cy - yg);
-          }
         }
-        assert.ok(strandRel.length > 500, `${label}: sampled ${strandRel.length} mid-causeway rendered wire vertices`);
-        const minStrand = Math.min(...strandRel), maxStrand = Math.max(...strandRel);
-        assert.ok(minStrand >= 0.30 && minStrand <= 0.55 && maxStrand >= 0.68 && maxStrand <= 0.95,
-          `${label}: rendered mid-causeway wire strands span realistic heights (${minStrand.toFixed(2)}..${maxStrand.toFixed(2)} m)`);
+        // Group consecutive triplets of RAIL_CABLE vertices (each 3-vertex ring) to get exact strand centreline Y.
+        for (let vi = 0; vi + 2 < cabPosA.count; ) {
+          if (cabRailA.getZ(vi) !== RAIL_CABLE) { vi++; continue; }
+          const cx = (cabPosA.getX(vi) + cabPosA.getX(vi + 1) + cabPosA.getX(vi + 2)) / 3;
+          const cy = (cabPosA.getY(vi) + cabPosA.getY(vi + 1) + cabPosA.getY(vi + 2)) / 3;
+          const cz = (cabPosA.getZ(vi) + cabPosA.getZ(vi + 1) + cabPosA.getZ(vi + 2)) / 3;
+          vi += 3;
+          const ve = cx + vx;
+          if (ve <= 622950 || ve >= 623350) continue;
+          // Nearest station's road-edge drawn height (smooth road crest along flat causeway).
+          let bestS = null, bestD2 = Infinity;
+          for (let si = 0; si < stationLookup.length; si++) {
+            const st = stationLookup[si], d2 = (st.x - cx) ** 2 + (st.z - cz) ** 2;
+            if (d2 < bestD2) { bestD2 = d2; bestS = st; }
+          }
+          const yRoad = bestS ? origMeshHeightAt(bestS.roadX, bestS.roadZ, true) : null;
+          if (yRoad !== null) strandRel.push(cy - yRoad);
+        }
+        assert.ok(strandRel.length > 200, `${label}: sampled ${strandRel.length} mid-causeway rendered wire ring centres`);
+        const bandTol = 0.045;
+        for (const targetH of EXPECTED_STRANDS) {
+          const band = strandRel.filter(h => Math.abs(h - targetH) <= bandTol);
+          assert.ok(band.length >= 60, `${label}: strand at ${targetH} m has ${band.length} rings within +/-${bandTol} m`);
+          const mean = band.reduce((a, b) => a + b, 0) / band.length;
+          assert.ok(Math.abs(mean - targetH) <= 0.025, `${label}: strand mean ${mean.toFixed(3)} m matches fixed target ${targetH} m`);
+        }
+        const outsideBands = strandRel.filter(h => !EXPECTED_STRANDS.some(t => Math.abs(h - t) <= bandTol + 0.03)).length;
+        assert.equal(outsideBands, 0, `${label}: zero mid-causeway wire rings stray outside 0.42/0.58/0.74 m bands`);
       };
 
       // Culled at pointtupper-start (0 draws, 0 height reads).
@@ -1471,16 +1528,36 @@ for (const area of ['cansocauseway', 'pointtupper']) {
           const mod = await import(dataUrl);
           await mustFailAsync(`production mutant rejected: ${label}`, () => checkFn(mod));
         };
-        await evalMutant('lowered wire strand heights (0.05/0.10/0.15 m)', 'cableHeights: [0.42, 0.58, 0.74]', 'cableHeights: [0.05, 0.10, 0.15]', async mod => {
+        await evalMutant('middle wire strand shifted (0.58 -> 0.52 m)', 'cableHeights: [0.42, 0.58, 0.74]', 'cableHeights: [0.42, 0.52, 0.74]', async mod => {
           const c = new mod.CausewayCableRail(site, fixedT);
           c.update(camNear);
           const pa = c.cablesMesh.geometry.getAttribute('position'), ra = c.cablesMesh.geometry.getAttribute('rail');
+          const stations = c.runs.flatMap(r => r.stations);
           const rel = [];
-          for (let i = 0; i < pa.count; i++) if (ra.getZ(i) === RAIL_CABLE && pa.getX(i) + vx > 622950 && pa.getX(i) + vx < 623350) {
-            const yg = origMeshHeightAt(pa.getX(i), pa.getZ(i), true); if (yg !== null) rel.push(pa.getY(i) - yg);
+          for (let i = 0; i + 2 < pa.count; ) {
+            if (ra.getZ(i) !== RAIL_CABLE) { i++; continue; }
+            const cx = (pa.getX(i) + pa.getX(i + 1) + pa.getX(i + 2)) / 3;
+            const cy = (pa.getY(i) + pa.getY(i + 1) + pa.getY(i + 2)) / 3;
+            const cz = (pa.getZ(i) + pa.getZ(i + 1) + pa.getZ(i + 2)) / 3;
+            i += 3;
+            if (cx + vx <= 622950 || cx + vx >= 623350) continue;
+            let best = stations[0], bestD = Infinity;
+            for (const st of stations) { const d = (st.x - cx) ** 2 + (st.z - cz) ** 2; if (d < bestD) { bestD = d; best = st; } }
+            const yr = origMeshHeightAt(best.roadX, best.roadZ, true);
+            if (yr !== null) rel.push(cy - yr);
           }
           c.dispose();
-          assert.ok(Math.min(...rel) >= 0.30 && Math.max(...rel) >= 0.68);
+          const midBand = rel.filter(h => Math.abs(h - 0.58) <= 0.045);
+          assert.ok(midBand.length >= 60 && Math.abs(midBand.reduce((a, b) => a + b, 0) / midBand.length - 0.58) <= 0.025);
+        });
+        await evalMutant('removed concrete terminal anchor solids', 'half: CABLE_RAIL.anchorLength * 0.5,\n            halfWidth: CABLE_RAIL.anchorWidth * 0.5,', 'half: 0,\n            halfWidth: 0,', async mod => {
+          const c = new mod.CausewayCableRail(site, fixedT);
+          const a = c.runs[0].stations[0];
+          const carNose = Math.max(...CAR_SPEC.envelope.circles) + CAR_SPEC.envelope.radius;
+          const probe = { x: a.x - a.ux * (carNose + 0.30), z: a.z - a.uz * (carNose + 0.30), heading: Math.atan2(a.ux, -a.uz), spec: CAR_SPEC };
+          const allowed = c.allowsBody(probe);
+          c.dispose();
+          assert.equal(allowed, false);
         });
         await evalMutant('dropped SE side run', 'for (const side of [-1, 1] as const)', 'for (const side of [-1] as const)', async mod => {
           assert.equal(mod.buildCausewayCableRuns(site).length, 2);

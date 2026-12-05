@@ -417,27 +417,33 @@ export class CausewayCableRail {
   }
 
   private postSoil(s: CableStation): number | null {
+    const centre = this.sampleGround(s.x, s.z);
+    if (centre === null) return null;
     const ha = CABLE_RAIL.postAlong * 0.5, ho = CABLE_RAIL.postAcross * 0.5;
-    let soil = Infinity;
+    let soil = centre;
     for (let u = -1; u <= 1; u += 2) {
       for (let v = -1; v <= 1; v += 2) {
         const h = this.sampleGround(s.x + s.ux * u * ha + s.ox * v * ho, s.z + s.uz * u * ha + s.oz * v * ho);
-        if (h !== null && h < soil) soil = h;
+        if (h === null) return null;
+        if (h < soil) soil = h;
       }
     }
-    return soil < Infinity ? soil : null;
+    return soil;
   }
 
   private anchorSoil(s: CableStation): number | null {
+    const centre = this.sampleGround(s.x, s.z);
+    if (centre === null) return null;
     const ha = CABLE_RAIL.anchorLength * 0.5, ho = CABLE_RAIL.anchorWidth * 0.5;
-    let soil = Infinity;
+    let soil = centre;
     for (let u = -1; u <= 1; u += 2) {
       for (let v = -1; v <= 1; v += 2) {
         const h = this.sampleGround(s.x + s.ux * u * ha + s.ox * v * ho, s.z + s.uz * u * ha + s.oz * v * ho);
-        if (h !== null && h < soil) soil = h;
+        if (h === null) return null;
+        if (h < soil) soil = h;
       }
     }
-    return soil < Infinity ? soil : null;
+    return soil;
   }
 
   /** Fast AABB pre-check followed by exact minimum distance to the actual diagonal cable runs. */
@@ -490,9 +496,8 @@ export class CausewayCableRail {
         const roadH = this.sampleGround(s.roadX, s.roadZ);
         const postH = this.sampleGround(s.x, s.z);
         const soil = s.kind === 'anchor' ? this.anchorSoil(s) : this.postSoil(s);
-        const h = roadH === null ? postH : postH === null ? roadH : Math.max(roadH, postH - 0.25);
-        if (h !== null && soil !== null) {
-          rawY[i] = h;
+        if (postH !== null && soil !== null) {
+          rawY[i] = roadH === null ? postH : Math.max(roadH, postH - 0.25);
           soils[i] = soil;
           rawValid[i] = 1;
           anyValid = true;
