@@ -32,9 +32,12 @@ export class Mail {
   throwHelp = true;
   christmas = false;
   cue = false;
+  cueReady = false;
   cueIndex = -1;
-  private readonly cueMarker = new THREE.Mesh(new THREE.RingGeometry(.22, .32, 16),
-    new THREE.MeshBasicMaterial({ color: 0xffdf70, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+  cueReadyIndex = -1;
+  private cuePulse = 0;
+  private readonly cueMaterial = new THREE.MeshBasicMaterial({ color: 0xffdf70, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
+  private readonly cueMarker = new THREE.Mesh(new THREE.RingGeometry(.28, .44, 24), this.cueMaterial);
   thrown = 0;
   delivered = 0;
   lawn = 0;
@@ -44,7 +47,9 @@ export class Mail {
   status = 'Mail service. More or less.';
   private previewScene: number[] = [];
   private previewRevision = 0;
-  private previewCache: { key: number[]; flight: Flight; cue: number; height: Terrain['heightAt'] } | null = null;
+  private readonly dueCandidates: number[] = [];
+  private readonly dueScores: number[] = [];
+  private previewCache: { key: number[]; flight: Flight; cue: number; ready: number; height: Terrain['heightAt'] } | null = null;
   private statusTime = 2;
   private cooldown = 0;
   private cursor = 0;
@@ -118,12 +123,16 @@ export class Mail {
 
   get down(): number { return this.props?.downCount ?? 0; }
   get total(): number { return this.props?.totalCustomers ?? 0; }
+  get nextKind(): number {
+    const cycle = this.christmas ? CHRISTMAS_MAIL_CYCLE : MAIL_CYCLE;
+    return cycle[this.thrown % cycle.length];
+  }
   get tally(): string {
     return `Delivered ${this.delivered} · Lawn ${this.lawn} · Ditch ${this.ditch}\nBoxes down ${this.down} · Customers ${this.customers}/${this.total}\n${this.status || ' '}`;
   }
 
   reset(): void {
-    this.cue = false; this.cueIndex = -1; this.cueMarker.visible = false; this.previewCache = null;
+    this.cue = false; this.cueReady = false; this.cueIndex = -1; this.cueReadyIndex = -1; this.cueMarker.visible = false; this.previewCache = null;
     this.thrown = this.delivered = this.lawn = this.ditch = this.customers = this.activeCount = 0;
     this.oldX = this.oldZ = NaN; this.cooldown = this.groundTimer = this.cursor = 0;
     for (const p of this.pieces) p.state = 'unused';
@@ -152,32 +161,52 @@ export class Mail {
     this.thrown++; this.cursor = (i + 1) % this.capacity;
   }
 
-  /** Due openings and authorised pre-existing ground drops ahead on the window side attract help. */
+  /** Due openings, authorised pre-existing ground drops, and community boxes near the window side attract help. */
   private nextDue(v: Vehicle): number {
+    this.dueCandidates.length = 0;
+    this.dueScores.length = 0;
     if (!this.props || !this.service) return -1;
-    let best = Infinity, index = -1;
     let changed = this.previewScene.length !== (this.props.mail.length + this.props.sites.length) * 3;
     const rx = Math.cos(v.heading), rz = Math.sin(v.heading);
+    const minAhead = -3.5, idealAhead = Math.max(0, v.speed * .35);
+    const push = (idx: number, score: number) => {
+      if (this.dueCandidates.length >= 3 && score >= this.dueScores[2]) return;
+      let at = this.dueCandidates.length;
+      while (at > 0 && score < this.dueScores[at - 1]) at--;
+      this.dueCandidates.splice(at, 0, idx);
+      this.dueScores.splice(at, 0, score);
+      if (this.dueCandidates.length > 3) { this.dueCandidates.length = 3; this.dueScores.length = 3; }
+    };
     for (let i = 0; i < this.props.mail.length; i++) {
       const p = this.props.mail[i], dx = p.x - v.x, dz = p.z - v.z;
       const at = i * 3, down = Number(p.motion.down);
       if (this.previewScene[at] !== p.x || this.previewScene[at + 1] !== p.z || this.previewScene[at + 2] !== down) changed = true;
       this.previewScene[at] = p.x; this.previewScene[at + 1] = p.z; this.previewScene[at + 2] = down;
       const ahead = dx * rz - dz * rx, right = dx * rx + dz * rz;
-      if (ahead < 0 || ahead > 35 || right < .5 || right > 9 || ahead >= best) continue;
+      const score = Math.abs(ahead - idealAhead);
+      if (ahead < minAhead || ahead > 35 || right < .35 || right > 9) continue;
+      if (this.dueCandidates.length >= 3 && score >= this.dueScores[2]) continue;
       const condition = this.service.condition(i);
       if (condition !== 'ready' && !(p.motion.down && condition === 'preExisting')) continue;
       if (p.motion.down && condition !== 'preExisting') continue;
-      best = ahead; index = i;
+      push(i, score);
     }
     for (let i = 0; i < this.props.sites.length; i++) {
       const p = this.props.sites[i], at = (this.props.mail.length + i) * 3;
       if (this.previewScene[at] !== p.x || this.previewScene[at + 1] !== p.z || this.previewScene[at + 2] !== p.heading) changed = true;
       this.previewScene[at] = p.x; this.previewScene[at + 1] = p.z; this.previewScene[at + 2] = p.heading;
+      const dx = p.x - v.x, dz = p.z - v.z;
+      const ahead = dx * rz - dz * rx, right = dx * rx + dz * rz;
+      const score = Math.abs(ahead - idealAhead);
+      const siteIndex = this.props.mail.length + i;
+      if (ahead < minAhead || ahead > 35 || right < .35 || right > 11) continue;
+      if (this.dueCandidates.length >= 3 && score >= this.dueScores[2]) continue;
+      if (this.service.condition(siteIndex) !== 'ready') continue;
+      push(siteIndex, score);
     }
     this.previewScene.length = (this.props.mail.length + this.props.sites.length) * 3;
     if (changed) this.previewRevision++;
-    return index;
+    return this.dueCandidates[0] ?? -1;
   }
 
   private prepareThrow(v: Vehicle, kind: number): Flight {
@@ -185,28 +214,59 @@ export class Mail {
     const handOrigin = v.car.mailOrigin ?? v.car.driverEye;
     handOrigin.updateWorldMatrix(true, false);
     handOrigin.getWorldPosition(this.window);
-    const start = launchMail({ x: this.window.x, y: this.window.y, z: this.window.z,
-      vx: v.vx, vz: v.vz, heading: v.heading, kind, thrown: this.thrown, sideOffset: v.car.mailOrigin ? .16 : .48 });
-    this.cue = false; this.cueIndex = -1;
+    const baseOffset = v.car.mailOrigin ? .16 : .48;
+    let start = launchMail({ x: this.window.x, y: this.window.y, z: this.window.z,
+      vx: v.vx, vz: v.vz, heading: v.heading, kind, thrown: this.thrown, sideOffset: baseOffset });
+    this.cue = false; this.cueReady = false; this.cueIndex = -1; this.cueReadyIndex = -1;
     if (!this.throwHelp) return start;
-    const index = this.nextDue(v), groundDrop = index >= 0 && this.props!.mail[index].motion.down;
-    const target = index < 0 ? null : this.props!.mailAim(index, groundDrop);
-    if (!target || (kind === 3 && !groundDrop && (v.x - target.x) ** 2 + (v.z - target.z) ** 2 < 12 ** 2)) return start;
-    const key = [start.x, start.y, start.z, start.vx, start.vy, start.vz, v.heading, v.x, v.z, kind, this.thrown, index,
+    if (this.nextDue(v) < 0) return start;
+    const baseStart = start;
+    const key = [baseStart.x, baseStart.y, baseStart.z, baseStart.vx, baseStart.vy, baseStart.vz, v.heading, v.x, v.z, v.speed, kind, this.thrown,
+      this.dueCandidates[0] ?? -1, this.dueCandidates[1] ?? -1, this.dueCandidates[2] ?? -1,
       this.previewRevision, this.terrain.dataRevision ?? -1, this.terrain.contactRevision ?? -1, this.terrain.sites?.length ?? 0,
-      this.props!.mailRevision, target.x, target.y, target.z];
+      this.props!.mailRevision];
     const cached = this.previewCache;
     if (cached && cached.height === this.terrain.heightAt && key.every((value, i) => Object.is(value, cached.key[i]))) {
-      this.cueIndex = cached.cue; this.cue = cached.cue >= 0; return cached.flight;
+      this.cueIndex = cached.cue; this.cue = cached.cue >= 0; this.cueReadyIndex = cached.ready; this.cueReady = cached.ready >= 0; return cached.flight;
     }
-    const candidates = this.props!.mailCandidates(previewBounds(start, v.heading));
+    const rx = Math.cos(v.heading), rz = Math.sin(v.heading);
+    const lead = Math.min(35, Math.max(12, Math.max(0, v.speed) * 2.5 + 6));
     const origin = { kind, originX: v.x, originZ: v.z, rejected: false };
-    const plan = planMail(start, kind, v.heading, target, (x, z, y) => this.terrain.heightAt(x, z,y),
-      (a, b, landed) => this.props!.mailHit(a.x, a.y, a.z, b.x, b.y, b.z, landed, candidates, this.contact),
-      index => ['ready', 'preExisting'].includes(this.reception(origin, index)), index);
-    this.cue = plan.hit; this.cueIndex = plan.hit ? index : -1;
-    this.previewCache = { key, flight: plan.flight, cue: this.cueIndex, height: this.terrain.heightAt };
-    return plan.flight;
+    let chosenFlight = baseStart, readyIndex = -1;
+    for (const index of this.dueCandidates) {
+      const isSite = index >= this.props!.mail.length;
+      const groundDrop = isSite || this.props!.mail[index].motion.down;
+      const target = this.props!.mailAim(index, groundDrop);
+      if (!target || (kind === 3 && !groundDrop && (v.x - target.x) ** 2 + (v.z - target.z) ** 2 < 12 ** 2)) continue;
+      start = baseStart;
+      const candidates = this.props!.mailCandidates(previewBounds(start, v.heading));
+      let plan = planMail(start, kind, v.heading, target, (x, z, y) => this.terrain.heightAt(x, z,y),
+        (a, b, landed) => this.props!.mailHit(a.x, a.y, a.z, b.x, b.y, b.z, landed, candidates, this.contact),
+        hitIndex => ['ready', 'preExisting'].includes(this.reception(origin, hitIndex)), index);
+      if (!plan.hit && !groundDrop) {
+        const eyeRight = (target.x - this.window.x) * rx + (target.z - this.window.z) * rz;
+        if (eyeRight > .12 && eyeRight - baseOffset < .2) {
+          const closeStart = launchMail({ x: this.window.x, y: this.window.y, z: this.window.z,
+            vx: v.vx, vz: v.vz, heading: v.heading, kind, thrown: this.thrown, sideOffset: Math.max(.05, eyeRight - .2) });
+          const closeCandidates = this.props!.mailCandidates(previewBounds(closeStart, v.heading));
+          plan = planMail(closeStart, kind, v.heading, target, (x, z, y) => this.terrain.heightAt(x, z,y),
+            (a, b, landed) => this.props!.mailHit(a.x, a.y, a.z, b.x, b.y, b.z, landed, closeCandidates, this.contact),
+            hitIndex => ['ready', 'preExisting'].includes(this.reception(origin, hitIndex)), index);
+        }
+      }
+      if (plan.hit) {
+        this.cue = true; this.cueIndex = index; chosenFlight = plan.flight; readyIndex = -1;
+        break;
+      }
+      if (readyIndex < 0 && (kind !== 3 || groundDrop)) {
+        const facesRoad = groundDrop || target.nx * rx + target.nz * rz < -.15;
+        const ahead = (target.x - v.x) * Math.sin(v.heading) - (target.z - v.z) * Math.cos(v.heading);
+        if (facesRoad && ahead >= -1 && ahead <= lead) readyIndex = index;
+      }
+    }
+    if (!this.cue && readyIndex >= 0) { this.cueReady = true; this.cueReadyIndex = readyIndex; }
+    this.previewCache = { key, flight: chosenFlight, cue: this.cueIndex, ready: this.cueReadyIndex, height: this.terrain.heightAt };
+    return chosenFlight;
   }
 
   private writePiece(i: number, p: Piece): void {
@@ -295,11 +355,16 @@ export class Mail {
     if (this.down > downBefore) this.say('That was a mailbox.');
     const cycle = this.christmas ? CHRISTMAS_MAIL_CYCLE : MAIL_CYCLE;
     if (this.throwHelp) this.prepareThrow(v, cycle[this.thrown % cycle.length]);
-    else { this.cue = false; this.cueIndex = -1; }
-    this.cueMarker.visible = this.cue;
-    if (this.cue && this.props) {
-      const box = this.props.mail[this.cueIndex];
-      this.cueMarker.position.set(box.x, (this.terrain.heightAt(box.x, box.z) ?? 0) + 2, box.z);
+    else { this.cue = false; this.cueReady = false; this.cueIndex = -1; this.cueReadyIndex = -1; }
+    const markerIndex = this.cue ? this.cueIndex : this.cueReady ? this.cueReadyIndex : -1;
+    this.cueMarker.visible = markerIndex >= 0;
+    this.cuePulse += dt;
+    if (markerIndex >= 0 && this.props) {
+      const isSite = markerIndex >= this.props.mail.length;
+      const box = isSite ? this.props.sites[markerIndex - this.props.mail.length] : this.props.mail[markerIndex];
+      this.cueMarker.position.set(box.x, (this.terrain.heightAt(box.x, box.z) ?? 0) + (isSite ? 2.25 : 1.9), box.z);
+      this.cueMaterial.color.setHex(this.cue ? 0xffdf70 : 0xfff3c4);
+      this.cueMarker.scale.setScalar(this.cue ? 1 + Math.sin(this.cuePulse * 7) * .12 : .72);
       if (camera) this.cueMarker.quaternion.copy(camera.quaternion);
     }
     this.cooldown = held ? Math.max(-.25, this.cooldown - dt) : Math.max(0, this.cooldown - dt);

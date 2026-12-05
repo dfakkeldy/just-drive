@@ -118,7 +118,7 @@ export class Props {
   private readonly inverse = new THREE.Matrix4();
   private readonly entry = new THREE.Vector3();
   private readonly exit = new THREE.Vector3();
-  private readonly aim = { x: 0, y: 0, z: 0, ground: false };
+  private readonly aim = { x: 0, y: 0, z: 0, ground: false, nx: 0, ny: 0, nz: 0 };
   private readonly dent = new THREE.Matrix4().makeTranslation(0, 1.05, 0)
     .multiply(new THREE.Matrix4().makeScale(1.12, .65, .9)).multiply(new THREE.Matrix4().makeTranslation(0, -1.05, 0));
   private nextUpdate = 0;
@@ -266,16 +266,26 @@ export class Props {
 
   /** The preview aims at the same transformed opening that accepts the real piece. */
   mailAim(index: number, groundDrop = false): typeof this.aim | null {
+    if (index >= this.mail.length) {
+      const s = this.sites[index - this.mail.length];
+      if (!s) return null;
+      const ground = this.terrain.heightAt(s.x, s.z);
+      if (ground === null) return null;
+      this.aim.x = s.x; this.aim.y = ground + .08; this.aim.z = s.z; this.aim.ground = true; this.aim.nx = 0; this.aim.ny = 0; this.aim.nz = 0;
+      return this.aim;
+    }
     const p = this.mail[index], ground = this.terrain.heightAt(p.x, p.z);
     if (ground === null) return null;
     if (groundDrop) {
-      this.aim.x = p.x; this.aim.y = ground + .08; this.aim.z = p.z; this.aim.ground = true;
+      this.aim.x = p.x; this.aim.y = ground + .08; this.aim.z = p.z; this.aim.ground = true; this.aim.nx = 0; this.aim.ny = 0; this.aim.nz = 0;
       return this.aim;
     }
     const { height, depth } = mailboxShape(this.data.mailboxes[index].style);
     this.mailboxMatrix(index, ground);
     this.entry.set(0, 1.05 + height / 2, depth / 2 + .02).applyMatrix4(this.dummy.matrix);
-    this.aim.x = this.entry.x; this.aim.y = this.entry.y; this.aim.z = this.entry.z; this.aim.ground = false;
+    const e = this.dummy.matrix.elements, nLen = Math.hypot(e[8], e[9], e[10]) || 1;
+    this.aim.x = this.entry.x; this.aim.y = this.entry.y; this.aim.z = this.entry.z;
+    this.aim.ground = false; this.aim.nx = e[8] / nLen; this.aim.ny = e[9] / nLen; this.aim.nz = e[10] / nLen;
     return this.aim;
   }
 

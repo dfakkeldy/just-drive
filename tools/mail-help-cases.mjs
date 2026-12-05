@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Mail } from '../web/src/mail.ts';
 import { Props } from '../web/src/props.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
-import { planMail, advanceMail } from '../web/src/mail-flight.ts';
+import { planMail, advanceMail, SIDE_MIN, SIDE_DOWN_LIMIT, SIDE_UP_LIMIT, FORWARD_MIN_LIMIT, FORWARD_BACK_LIMIT, FORWARD_RATE_LIMIT, LIFT_DOWN_LIMIT, LIFT_UP_LIMIT } from '../web/src/mail-flight.ts';
 const legacy = process.env.MAIL_LEGACY === '1';
 const terrain = { heightAt: () => 0, surfaceAt: () => ({ level: 8, roadDist: 20, halfWidth: 3 }) };
 const box = { x: 4, y: 0, heading: 0, style: 0, tilt: 0, group: null, parcelBox: false };
@@ -98,11 +98,15 @@ for(const speed of [20/3.6,40/3.6,60/3.6])for(const heading of [0,.4,Math.PI/2,2
   f.place(ahead,speed);
   const on=f.m.prepareThrow(f.car,0);f.m.throwHelp=false;const off=f.m.prepareThrow(f.car,0);
   if(on.vx!==off.vx||on.vz!==off.vz)bends++;
-  for(const [x,z] of [[Math.cos(heading),Math.sin(heading)],[Math.sin(heading),-Math.cos(heading)]]){
-    const a=off.vx*x+off.vz*z,b=on.vx*x+on.vz*z;
-    assert.ok(Math.abs(b-a)<=Math.abs(a)*.35+1e-12,'bounded side/forward correction');
-  }
-  assert.ok(Math.abs(on.vy-off.vy)<=3+1e-12,'lift correction is bounded to 3 m/s');
+  const rx = Math.cos(heading), rz = Math.sin(heading), fx = Math.sin(heading), fz = -Math.cos(heading);
+  const offSide = off.vx * rx + off.vz * rz, onSide = on.vx * rx + on.vz * rz;
+  const offFwd = off.vx * fx + off.vz * fz, onFwd = on.vx * fx + on.vz * fz;
+  const sMin = Math.min(offSide, Math.max(SIDE_MIN, offSide - SIDE_DOWN_LIMIT)), sMax = Math.max(offSide, offSide + SIDE_UP_LIMIT);
+  const fUp = Math.max(FORWARD_MIN_LIMIT, Math.abs(offFwd) * FORWARD_RATE_LIMIT);
+  const fDown = Math.max(FORWARD_BACK_LIMIT, Math.abs(offFwd) * FORWARD_RATE_LIMIT);
+  assert.ok(onSide >= sMin - 1e-12 && onSide <= sMax + 1e-12, 'bounded side correction');
+  assert.ok(onFwd >= offFwd - fDown - 1e-12 && onFwd <= offFwd + fUp + 1e-12, 'bounded forward correction');
+  assert.ok(on.vy >= off.vy - LIFT_DOWN_LIMIT - 1e-12 && on.vy <= off.vy + LIFT_UP_LIMIT + 1e-12, 'bounded lift correction');
   for(const state of ['none','stuffed','preExisting']){
     f.setState(state);f.m.throwHelp=true;
     assert.deepEqual(f.m.prepareThrow(f.car,0),off,state+' never attracts help');assert.equal(f.m.cue,false);
@@ -156,4 +160,204 @@ for(const hz of [30,60,120,144])for(const first of ['ready','none','stuffed','do
     (a,b,landed)=>pair.mailHit(a.x,a.y,a.z,b.x,b.y,b.z,landed),i=>i===1,1);
   assert.equal(plan.hit,false,'preview must not skip an earlier non-due opening');
 }
-console.log('PASS raw-launch digest, '+laneCases+' lane-centre flights, '+cases+' rotated/sloped opening cues at four frame rates, bounded help, due-only selection and ordered acceptance');
+// Stopped beside box (typical right offsets 1.5..4.5 m, ahead -1.0..+1.5 m): throw help lands >=95%, off stays a skill throw.
+{
+  let total = 0, onHits = 0, offHits = 0;
+  for (const offset of [1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5]) for (const ahead of [-1.0, -0.5, 0, 0.5, 1.0, 1.5]) for (const seq of [0, 1, 2, 3, 5]) {
+    const f = fixture(0, 0, offset, seq, 0);
+    f.place(ahead, 0); f.m.update(1 / 60, f.car, false);
+    const cue = f.m.cue;
+    f.m.update(1 / 60, f.car, true);
+    for (let n = 0; n < 240 && f.m.pieces[0].state === 'flying'; n++) f.m.update(1 / 60, f.car, false);
+    assert.equal(f.m.delivered > 0, cue, 'stopped cue matches delivery');
+    if (f.m.delivered > 0) onHits++;
+    const g = fixture(0, 0, offset, seq, 0); g.m.throwHelp = false;
+    g.place(ahead, 0); g.m.update(1 / 60, g.car, true);
+    for (let n = 0; n < 240 && g.m.pieces[0].state === 'flying'; n++) g.m.update(1 / 60, g.car, false);
+    if (g.m.delivered > 0) offHits++;
+    total++;
+  }
+  assert.ok(onHits / total >= 0.95, `stopped help-on hit rate ${onHits}/${total} must be >= 95%`);
+  assert.ok(offHits / total < 0.05, `stopped help-off hit rate ${offHits}/${total} must stay a skill throw`);
+}
+// Early get-ready cue and continuous human touch reaction window (300-500 ms) at 5, 10 and 20 km/h.
+for (const [kmh, offset, seq, style] of [[5, 3.1, 0, 0], [10, 3.1, 0, 0], [20, 3.1, 0, 0], [10, 1.5, 4, 7], [10, 1.5, 9, 7]]) {
+  const speed = kmh / 3.6, dt = 1 / 60;
+  const f = fixture(0, 0, offset, seq, style);
+  let firstReady = null, firstCue = null, lastCue = null, gaps = 0, prevCue = false, sawCue = false;
+  for (let ahead = 25; ahead >= -4; ahead -= speed * dt) {
+    f.place(ahead, speed); f.m.update(dt, f.car, false);
+    if (f.m.cueReady && firstReady === null) firstReady = ahead;
+    if (f.m.cue) {
+      if (firstCue === null) firstCue = ahead;
+      if (sawCue && !prevCue) gaps++;
+      sawCue = true; lastCue = ahead;
+    }
+    prevCue = f.m.cue;
+  }
+  const tag = `${kmh} km/h off=${offset} style=${style} seq=${seq}`;
+  assert.notEqual(firstReady, null, tag + ' shows early get-ready cue');
+  assert.notEqual(firstCue, null, tag + ' shows throw-now cue');
+  assert.ok(firstReady > firstCue, tag + ' get-ready appears before throw-now');
+  assert.equal(gaps, 0, tag + ' throw-now window must be continuous with zero flicker gaps');
+  assert.ok((firstCue - lastCue) / speed >= 0.6, tag + ' continuous hit window allows >=0.6 s human touch reaction');
+  for (const rt of [0, 0.3, 0.5]) {
+    const g = fixture(0, 0, offset, seq, style);
+    g.place(firstCue - speed * rt, speed); g.m.update(dt, g.car, true);
+    for (let n = 1; n < 240 && g.m.pieces[0].state === 'flying'; n++) {
+      g.place(firstCue - speed * (rt + n * dt), speed); g.m.update(dt, g.car, false);
+    }
+    assert.equal(g.m.delivered, 1, tag + ' delivers at reaction time ' + (rt * 1000) + ' ms');
+  }
+}
+// Angled approaches (+45 deg and -45 deg from square) at 20 km/h across 2.5 m and 3.1 m setbacks keep a continuous >=0.5 s window and land at 500 ms RT.
+for (const boxHeading of [225, 315]) for (const offset of [2.5, 3.1]) {
+  const speed = 20 / 3.6, dt = 1 / 60;
+  const p = new Props({ crs: 'EPSG:2961', mailboxes: [{ ...box, x: offset, y: 0, heading: boxHeading, style: 0 }], communityBoxes: [], poles: [] }, [0, 0], terrain);
+  const m = new Mail(terrain, p, [], [0, 0], true); m.thrown = 1;
+  m.service = { condition: () => 'ready', deliver: () => true, ground() {} };
+  const e = new THREE.Object3D();
+  const c = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, speed: 0, car: { driverEye: e }, spec: CAR_SPEC };
+  let firstCue = null, lastCue = null, gaps = 0, prevCue = false, sawCue = false;
+  for (let ahead = 22; ahead >= -4; ahead -= speed * dt) {
+    c.z = ahead; c.vz = -speed; c.speed = speed;
+    e.position.set(0.43, 1.36, ahead - 0.08); e.updateMatrixWorld();
+    m.update(dt, c, false);
+    if (m.cue) { if (firstCue === null) firstCue = ahead; if (sawCue && !prevCue) gaps++; sawCue = true; lastCue = ahead; }
+    prevCue = m.cue;
+  }
+  assert.notEqual(firstCue, null, `angled box heading ${boxHeading} off=${offset} shows throw-now cue`);
+  assert.equal(gaps, 0, `angled box heading ${boxHeading} off=${offset} has zero cue flicker gaps`);
+  assert.ok((firstCue - lastCue) / speed >= 0.5, `angled box heading ${boxHeading} off=${offset} window >= 0.5 s`);
+  const gProps = new Props({ crs: 'EPSG:2961', mailboxes: [{ ...box, x: offset, y: 0, heading: boxHeading, style: 0 }], communityBoxes: [], poles: [] }, [0, 0], terrain);
+  const gm = new Mail(terrain, gProps, [], [0, 0], true); gm.thrown = 1;
+  gm.service = { condition: () => 'ready', deliver: () => true, ground() {} };
+  c.z = firstCue - speed * 0.5; c.vz = -speed; c.speed = speed;
+  e.position.set(0.43, 1.36, c.z - 0.08); e.updateMatrixWorld();
+  gm.update(dt, c, true);
+  for (let n = 1; n < 240 && gm.pieces[0].state === 'flying'; n++) {
+    c.z = firstCue - speed * (0.5 + n * dt); e.position.set(0.43, 1.36, c.z - 0.08); e.updateMatrixWorld();
+    gm.update(dt, c, false);
+  }
+  assert.equal(gm.delivered, 1, `angled box heading ${boxHeading} off=${offset} delivers at 500 ms reaction time`);
+}
+// Dented/tilted box uses full 3D opening plane and allows arcs that curve outside before crossing inward.
+{
+  const p = new Props({ crs: 'EPSG:2961', mailboxes: [{ ...box, x: 3.1, y: 0, heading: 270, style: 0 }], communityBoxes: [], poles: [] }, [0, 0], terrain);
+  p.mail[0].motion.damage = 2; p.mail[0].motion.angle = 0.30; p.mail[0].motion.dx = 1; p.mail[0].motion.dz = 0;
+  const aim = p.mailAim(0, false);
+  const start = { x: aim.x + 0.01, y: aim.y + 0.04, z: aim.z, vx: 7, vy: 0, vz: 0 };
+  const hit = (a, b, landed) => p.mailHit(a.x, a.y, a.z, b.x, b.y, b.z, landed);
+  const raw = advanceMail(start, 0, 1 / 60, terrain.heightAt, hit);
+  assert.equal(raw.hit, 0, 'dented box fixture enters real opening on first tick');
+  const plan = planMail(start, 0, 0, aim, terrain.heightAt, hit, () => true, 0);
+  assert.equal(plan.hit, true, 'planMail preserves valid hit on tilted/dented opening plane');
+  // 20 km/h flyer 2.87 m before a dented 315-deg box curves into the front half-space then crosses inward.
+  const p2 = new Props({ crs: 'EPSG:2961', mailboxes: [{ ...box, x: 3.1, y: 0, heading: 315, style: 0 }], communityBoxes: [], poles: [] }, [0, 0], terrain);
+  p2.mail[0].motion.damage = 2; p2.mail[0].motion.angle = 0.30; p2.mail[0].motion.dx = 1; p2.mail[0].motion.dz = 0;
+  const m2 = new Mail(terrain, p2, [], [0, 0], true); m2.thrown = 1;
+  m2.service = { condition: () => 'ready', deliver: () => true, ground() {} };
+  const e2 = new THREE.Object3D(); e2.position.set(0.43, 1.36, 2.87 - 0.08); e2.updateMatrixWorld();
+  const c2 = { x: 0, z: 2.87, heading: 0, vx: 0, vz: -20 / 3.6, speed: 20 / 3.6, car: { driverEye: e2 }, spec: CAR_SPEC };
+  m2.update(1 / 60, c2, false);
+  assert.equal(m2.cue, true, 'dented 315-deg box at 20 km/h retains throw-now cue');
+  m2.update(1 / 60, c2, true);
+  for (let n = 1; n < 240 && m2.pieces[0].state === 'flying'; n++) m2.update(1 / 60, c2, false);
+  assert.equal(m2.delivered, 1, 'dented 315-deg box delivers cleanly');
+  // Unmodified launch is checked before close-launch retraction (40 km/h close 225-deg box where eyeRight - 0.48 < 0.2).
+  const p3 = new Props({ crs: 'EPSG:2961', mailboxes: [{ ...box, x: 1.25, y: 0, heading: 225, style: 7 }], communityBoxes: [], poles: [] }, [0, 0], terrain);
+  const m3 = new Mail(terrain, p3, [], [0, 0], true); m3.thrown = 1;
+  m3.service = { condition: () => 'ready', deliver: () => true, ground() {} };
+  const e3 = new THREE.Object3D(); e3.position.set(0.43, 1.36, 0.24 - 0.08); e3.updateMatrixWorld();
+  const c3 = { x: 0, z: 0.24, heading: 0, vx: 0, vz: -40 / 3.6, speed: 40 / 3.6, car: { driverEye: e3 }, spec: CAR_SPEC };
+  m3.update(1 / 60, c3, false);
+  assert.equal(m3.cue, true, 'close-launch retraction never hides a valid unmodified-launch hit');
+  m3.update(1 / 60, c3, true);
+  for (let n = 1; n < 240 && m3.pieces[0].state === 'flying'; n++) m3.update(1 / 60, c3, false);
+  assert.equal(m3.delivered, 1, 'unmodified close-launch hit delivers cleanly');
+}
+// A box facing directly away must never show a false get-ready or throw-now cue.
+{
+  const speed = 10 / 3.6, dt = 1 / 60;
+  const p = new Props({ crs: 'EPSG:2961', mailboxes: [{ ...box, x: 3.1, y: 0, heading: 90, style: 0 }], communityBoxes: [], poles: [] }, [0, 0], terrain);
+  const m = new Mail(terrain, p, [], [0, 0], true);
+  m.service = { condition: () => 'ready', deliver: () => true, ground() {} };
+  const e = new THREE.Object3D();
+  const c = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, speed: 0, car: { driverEye: e }, spec: CAR_SPEC };
+  for (let ahead = 20; ahead >= -4; ahead -= speed * dt) {
+    c.z = ahead; c.vz = -speed; c.speed = speed;
+    e.position.set(0.43, 1.36, ahead - 0.08); e.updateMatrixWorld();
+    m.update(dt, c, false);
+    assert.equal(m.cue, false, 'away-facing box never shows throw-now');
+    assert.equal(m.cueReady, false, 'away-facing box never shows get-ready');
+  }
+}
+// A closer due box facing away must not hide a second reachable due box behind/beside it.
+{
+  const p = new Props({
+    crs: 'EPSG:2961',
+    mailboxes: [
+      { ...box, x: 3.1, y: 0, heading: 90 },   // closer box facing away (+x)
+      { ...box, x: 3.1, y: 1.0, heading: 270 }, // second due box facing road (-x)
+    ],
+    communityBoxes: [], poles: [],
+  }, [0, 0], terrain);
+  const m = new Mail(terrain, p, [], [0, 0], true);
+  m.service = { condition: () => 'ready', deliver: () => true, ground() {} };
+  const e = new THREE.Object3D(); e.position.set(0.43, 1.36, -0.08); e.updateMatrixWorld();
+  const c = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, speed: 0, car: { driverEye: e }, spec: CAR_SPEC };
+  m.update(1 / 60, c, false);
+  assert.equal(m.cue, true, 'reachable second due box still gets gold cue');
+  assert.equal(m.cueIndex, 1, 'gold cue selects the reachable second box');
+  m.update(1 / 60, c, true);
+  for (let n = 0; n < 240 && m.pieces[0].state === 'flying'; n++) m.update(1 / 60, c, false);
+  assert.equal(m.delivered, 1, 'fallback candidate delivers cleanly');
+}
+// Community site attracts cue and delivers when stopped beside it.
+{
+  const p = new Props({ crs: 'EPSG:2961', mailboxes: [], communityBoxes: [{ x: 3.5, y: 0, heading: 0, modules: 2 }], poles: [] }, [0, 0], terrain);
+  const m = new Mail(terrain, p, [], [0, 0], true);
+  m.service = { condition: () => 'ready', deliver: () => true, ground() {} };
+  const e = new THREE.Object3D(); e.position.set(0.43, 1.36, -0.08); e.updateMatrixWorld();
+  const c = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, speed: 0, car: { driverEye: e }, spec: CAR_SPEC };
+  m.update(1 / 60, c, false);
+  assert.equal(m.cue, true, 'community site lights throw-now cue');
+  m.update(1 / 60, c, true);
+  for (let n = 0; n < 240 && m.pieces[0].state === 'flying'; n++) m.update(1 / 60, c, false);
+  assert.equal(m.delivered, 1, 'community site delivers with throw help');
+}
+// Oversize parcel: no false get-ready at 5-20 km/h, no cue inside 12 m, knocks box down inside 12 m, legal delivery from >=12 m.
+{
+  for (const kmh of [5, 10, 20]) {
+    const ov = fixture(0, 0, 3.1, 8, 0), sp = kmh / 3.6;
+    for (let ahead = 20; ahead >= 0; ahead -= 0.5) {
+      ov.place(ahead, sp); ov.m.update(1 / 60, ov.car, false);
+      assert.equal(ov.m.cueReady, false, `oversize parcel must not show get-ready at ${kmh} km/h (${ahead} m)`);
+      if (Math.hypot(3.1, ahead) < 12) assert.equal(ov.m.cue, false, `oversize parcel has no cue inside 12 m (${ahead} m)`);
+    }
+  }
+  for (const help of [false, true]) {
+    const knock = fixture(0, 0, 3.8, 8, 0); knock.place(0.15, 0);
+    knock.m.throwHelp = help; knock.m.update(1 / 60, knock.car, true);
+    for (let n = 0; n < 240 && knock.m.pieces[0].state === 'flying'; n++) knock.m.update(1 / 60, knock.car, false);
+    assert.equal(knock.m.delivered, 0, `oversize parcel inside 12 m cannot deliver (help=${help})`);
+    assert.equal(knock.p.downCount, 1, `oversize parcel inside 12 m knocks box down (help=${help})`);
+  }
+  const far = fixture(0, 0, 3.1, 8, 0), fast = 60 / 3.6;
+  let farCue = null;
+  for (let ahead = 20; ahead >= 11.7; ahead -= 0.1) {
+    far.place(ahead, fast); far.m.update(1 / 60, far.car, false);
+    if (far.m.cue) { farCue = ahead; break; }
+  }
+  assert.notEqual(farCue, null, 'oversize parcel can still cue legally from >=12 m at speed');
+  far.place(farCue, fast); far.m.update(1 / 60, far.car, true);
+  for (let n = 1; n < 240 && far.m.pieces[0].state === 'flying'; n++) {
+    far.place(farCue - fast * n / 60, fast); far.m.update(1 / 60, far.car, false);
+  }
+  assert.equal(far.m.delivered, 1, 'legal oversize parcel from >=12 m delivers without knockdown');
+  assert.equal(far.p.downCount, 0, 'legal oversize delivery keeps box upright');
+  const left = fixture(0, 0, -3.1, 0, 0); left.place(0, 0); left.m.update(1 / 60, left.car, false);
+  assert.equal(left.m.cue, false, 'left-side box has no throw-now cue');
+  assert.equal(left.m.cueReady, false, 'left-side box has no get-ready cue');
+}
+console.log('PASS raw-launch digest, '+laneCases+' lane-centre flights, '+cases+' rotated/sloped opening cues at four frame rates, bounded help, stopped/rolling touch windows, early get-ready cue, community box, due-only selection and ordered acceptance');

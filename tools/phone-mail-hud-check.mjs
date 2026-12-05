@@ -41,8 +41,10 @@ for(const saved of [null,'0','1','invalid']) for(const phone of [false,true]) fo
   box.checked=true; box.listeners.change(); assert.equal(mail.throwHelp,true);
   const shift={endsAtSix:true,elapsed:0,career:{day:1},done:2,stops:80,run:{short:'HILL LOOP'}};
   const v={speed:10,activeTouchSpeedLimit:0,roadName:'Hill Road'};
-  ui.update(shift,v,true); assert.ok(document.getElementById('mailButton').classList.contains('throwNow'));
-  ui.update(shift,v,false); assert.ok(!document.getElementById('mailButton').classList.contains('throwNow'));
+  ui.update(shift,v,true); assert.ok(document.getElementById('mailButton').classList.contains('throwNow')); assert.ok(!document.getElementById('mailButton').classList.contains('throwSoon'));
+  mail.cue=false; mail.cueReady=true; ui.update(shift,v,true); assert.ok(!document.getElementById('mailButton').classList.contains('throwNow')); assert.ok(document.getElementById('mailButton').classList.contains('throwSoon'));
+  ui.update(shift,v,false); assert.ok(!document.getElementById('mailButton').classList.contains('throwNow')); assert.ok(!document.getElementById('mailButton').classList.contains('throwSoon'));
+  mail.cue=true; mail.cueReady=false;
   if(!phone) { assert.ok(!document.body.classList.contains('mailPhone')); assert.equal(document.getElementById('phoneLine'),null); continue; }
   assert.match(document.getElementById('phoneLine').textContent,/36 km\/h · D1 2\/80/);
   assert.match(document.getElementById('phoneLine').textContent,/10:00 → 18:00 · Hill Road/);

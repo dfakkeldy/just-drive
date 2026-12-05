@@ -17,7 +17,8 @@ export class PhoneMailHud {
     try { mail.throwHelp = localStorage.getItem('mmm.throwHelp') !== '0'; } catch { /* default on */ }
     if (!bare) toggle('throwHelp', 'Throw help', mail.throwHelp, on => { mail.throwHelp = on; });
     document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
-      #mailButton.throwNow{box-shadow:0 0 0 5px #ffdf70,0 0 22px #ffdf7099;border-color:#fff4b7}
+      #mailButton.throwSoon,body:not(.tcOn):not(.droneSticks) #mailButton.throwSoon{box-shadow:0 0 0 3px #ffdf7099,0 0 12px #ffdf7055;border-color:#ffe89a}
+      #mailButton.throwNow,body:not(.tcOn):not(.droneSticks) #mailButton.throwNow{background:#f5c842;color:#1a1204;box-shadow:0 0 0 5px #ffdf70,0 0 24px #ffdf70cc;border-color:#fff8cc}
     ` }));
     if (!phone) return;
     document.body.classList.add('mailPhone');
@@ -26,7 +27,9 @@ export class PhoneMailHud {
     });
   }
   update(shift: DriveSession, v: Vehicle, driving: boolean): void {
-    this.button?.classList.toggle('throwNow', driving && this.mail.throwHelp && this.mail.cue);
+    const now = driving && this.mail.throwHelp && this.mail.cue;
+    this.button?.classList.toggle('throwNow', now);
+    this.button?.classList.toggle('throwSoon', driving && this.mail.throwHelp && !now && !!this.mail.cueReady);
     if (!this.phone) return;
     if (!this.line) {
       const status = document.getElementById('phoneStatus');

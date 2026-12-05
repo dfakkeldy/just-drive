@@ -21,6 +21,8 @@ const mutations=[
   ['pre-existing-drop-removed','mail.ts',"? 'ground' : 'skip' : 'opening';","? 'skip' : 'skip' : 'opening';"],
   ['lift-correction-removed','mail-flight.ts','vy: bestLift','vy: start.vy'],
   ['ordered-hit-ignored','mail-flight.ts','const index = contact.hit;', 'const index = contact.hit >= 0 ? targetIndex : -1;'],
+  ['stopped-forward-locked','mail-flight.ts','export const FORWARD_MIN_LIMIT = 4.5;','export const FORWARD_MIN_LIMIT = 0;'],
+  ['early-ready-removed','mail.ts','this.cueReady = true; this.cueReadyIndex = readyIndex;','this.cueReady = false; this.cueReadyIndex = -1;'],
 ];
 try {
   for(const mutant of [null,...(process.argv.includes('--mutations')?mutations:[])]) {
