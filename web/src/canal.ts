@@ -147,17 +147,24 @@ export class Canal {
       const geometry = mergeGeometries(parts)!; parts.forEach(g => g.dispose());
       const boat = new THREE.Mesh(geometry, paint); this.boats.push(boat); this.group.add(boat);
     }
-    const red = new THREE.MeshLambertMaterial({ color: 0xe65838 });
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(.22, .24, 8.8), red);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(.55, 2, .55), new THREE.MeshLambertMaterial({ color: 0xe0d6ae }));
-      const along = side * (this.halfLength + ARM);
-      const p = this.point(along, -4.4);
-      post.position.set(p.x, 0, p.y); post.userData.along = along;
-      arm.userData.along = along;
-      arm.rotation.order = 'YXZ';
-      arm.rotation.y = Math.atan2(-this.along.y, this.along.x);
-      this.arms.push(arm); this.group.add(arm, post);
+    // Red-and-white striped dual barrier gate arms at both ends (one on each side of Highway 104, 5 Dec 2026 footage).
+    const armParts: THREE.BufferGeometry[] = [];
+    const stripes = 8, armLen = 4.5, segLen = armLen / stripes;
+    for (let k = 0; k < stripes; k++) {
+      const z = -armLen * 0.5 + (k + 0.5) * segLen;
+      armParts.push(colour(new THREE.BoxGeometry(.18, .20, segLen), k % 2 === 0 ? 0xd82820 : 0xf0eee8).translate(0, 0, z));
+    }
+    const armGeo = mergeGeometries(armParts)!; armParts.forEach(g => g.dispose());
+    for (const acrossSide of [-1, 1]) {
+      for (const side of [-1, 1]) {
+        const along = side * (this.halfLength + ARM);
+        const arm = new THREE.Mesh(armGeo, paint);
+        arm.userData.along = along;
+        arm.userData.acrossSide = acrossSide;
+        arm.rotation.order = 'YXZ';
+        arm.rotation.y = Math.atan2(-this.along.y, this.along.x) + (acrossSide < 0 ? Math.PI : 0);
+        this.arms.push(arm); this.group.add(arm);
+      }
     }
     // Six waiting cars share geometry and material, including dark windows and wheels.
     const parts = [new THREE.BoxGeometry(1.8, .8, 4.2).translate(0, .65, 0), new THREE.BoxGeometry(1.5, .6, 2.1).translate(0, 1.3, -.2)];
@@ -287,9 +294,16 @@ export class Canal {
     }
     for (const arm of this.arms) {
       const down = s.closed && !this.armHeld(Math.sign(arm.userData.along));
-      const p = this.point(arm.userData.along, down ? 0 : -4.4, this.tempPoint);
-      const ground = this.terrain.heightAt(p.x, p.y) ?? this.deck;
-      arm.position.set(p.x, ground + (down ? 1.2 : 5.2), p.y);
+      const side = (arm.userData.acrossSide as number | undefined) ?? -1;
+      // Sample terrain once at the shared gate hinge (across = side * 4.40) so lowered and raised poses pivot from one point.
+      const hinge = this.point(arm.userData.along, side * 4.40, this.tempPoint);
+      const ground = this.terrain.heightAt(hinge.x, hinge.y) ?? this.deck;
+      if (down) {
+        const p = this.point(arm.userData.along, side * 2.15, this.tempPoint);
+        arm.position.set(p.x, ground + 1.2, p.y);
+      } else {
+        arm.position.set(hinge.x, ground + 3.45, hinge.y);
+      }
       arm.rotation.x = down ? 0 : Math.PI / 2;
     }
     for (const node of this.group.children) if (node.userData.along !== undefined && !this.arms.includes(node as THREE.Mesh)) node.position.y = (this.terrain.heightAt(node.position.x, node.position.z) ?? this.deck) + 1;

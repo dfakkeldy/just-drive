@@ -77,7 +77,7 @@ export function littleMabouPonyTruss(road: Road): Road {
 
 /** Apply modern Mabou road overrides (marsh guardrail and Little Mabou pony-truss bridges). */
 export function mabouRoadOverrides(roads: readonly Road[], modern: boolean, areaId: string): Road[] {
-  if (!modern || areaId !== 'mabou') return roads as Road[];
+  if (!modern || areaId !== 'mabou') return [...roads];
   return roads.map(littleMabouMarshRail).map(littleMabouPonyTruss);
 }
 

@@ -53,7 +53,7 @@ export function areaPlaces(area: string): Place[] {
     case 'cansocauseway': return [
       place('cansocauseway', 'port-hastings', 'Port Hastings', 'village', 623862.811, 5056466.743, 'Port Hastings is where the coastal rail trail begins, just across the Canso Causeway on Cape Breton Island.', ['areas/cansocauseway/manifest.json#village', GEO + 'CBELK', TRAIL_ABOUT]),
       place('cansocauseway', 'visitor-centre', 'Port Hastings visitor information centre', 'site', 624263.3, 5056017.8, 'The provincial visitor information centre in Port Hastings.', [TRAIL_ABOUT, OSM + 'way/290780626']),
-      place('cansocauseway', 'troy-station', 'Troy Station trailhead', 'trail', 621276, 5060816, 'A trailhead of the coastal rail trail, with a rest stop and a view over St. Georges Bay.', [TRAIL, TRAIL_ABOUT, OSM + 'node/5230860521', GEO + 'CBMKP'], 290),
+      place('cansocauseway', 'troy-station', 'Troy Station trailhead', 'trail', 621308, 5060890, 'A trailhead of the coastal rail trail, with a rest stop and a view over St. Georges Bay.', [TRAIL, TRAIL_ABOUT, OSM + 'node/5230860521', GEO + 'CBMKP'], 260),
       // On Highway 19, 150 m clear of the cemetery place to the north.
       place('cansocauseway', 'creignish', 'Creignish', 'village', 619833.0, 5065478.0, 'One of the communities the coastal rail trail passes between Port Hastings and Long Point.', [GEO + 'CAIJX', TRAIL_ABOUT]),
       place('cansocauseway', 'aulds-cove', 'Aulds Cove', 'village', 621666.5, 5056176.4, 'A community and a cove on the mainland, across the strait from Port Hastings.', [GEO + 'CABBG', GEO + 'CABBH']),

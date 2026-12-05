@@ -13,10 +13,15 @@ import { CAR_SPEC } from './vehicle-spec';
  * descending over two terminal bays into poured-concrete anchor blocks at both ends.
  */
 export const CABLE_RAIL = Object.freeze({
-  /** West shore start easting (matches CAUSEWAY_SPAN.nwMinE and pole exclusion start). */
-  minE: 622600,
+  /** Overall west-to-east cable guardrail envelope (SE begins at Auld's Cove approach; NW begins east of pullout). */
+  minE: 622290,
   /** East approach end easting, well clear of the canal lock turnoff (623604), signal portal (623615) and swing bridge (623625). */
   maxE: 623585,
+  /** Per-side start/end eastings observed in 5 Dec 2026 drive footage: NW stays clear of the Auld's Cove pullout and canal turnoff; SE parallels the Railroad along the Auld's Cove approach. */
+  nwMinE: 622612,
+  nwMaxE: 623558,
+  seMinE: 622290,
+  seMaxE: 623585,
   /** Nominal shoulder offset outside Highway 104 asphalt edge (3.60 + 0.60 = 4.20 m; clears riprap >= 4.75 m). */
   shoulder: 0.60,
   /** Minimum SE shoulder offset outside asphalt edge where the parallel Railroad pinches close to Highway 104 (3.60 + 0.06 = 3.66 m). */
@@ -27,16 +32,16 @@ export const CABLE_RAIL = Object.freeze({
   postSpacing: 3.2,
   /** Terminal transition length at each end (two post bays descending into the concrete anchor). */
   terminalLength: 6.4,
-  /** Three galvanized steel wire rope heights above the smoothed road edge. */
-  cableHeights: [0.42, 0.58, 0.74] as readonly [number, number, number],
+  /** Three galvanized steel wire rope heights above the smoothed road edge (5 Dec 2026 side-camera frames). */
+  cableHeights: [0.46, 0.64, 0.82] as readonly [number, number, number],
   /** Wire rope attachment heights on the terminal anchor head above the smoothed road edge. */
   anchorCableHeights: [0.27, 0.31, 0.35] as readonly [number, number, number],
   /** Thin galvanized steel post section (width along road, depth across road) and top height. */
   postAlong: 0.068,
   postAcross: 0.088,
-  postTop: 0.82,
+  postTop: 0.94,
   /** Shorter terminal transition post height midway down the anchor slope. */
-  terminalPostTop: 0.57,
+  terminalPostTop: 0.64,
   /** Minimum post embedment below drawn terrain so no post floats on any LOD. */
   postBury: 0.14,
   /** Visual cable tube radius (desktop / phone LOW; slightly fuller than 19 mm so wires do not drop out on 390px screens). */
@@ -98,20 +103,20 @@ interface PolySample {
 }
 
 /** Sample Highway 104 across [minE, maxE] at uniform arc-length intervals. */
-function sampleCausewayLine(site: CausewaySite): PolySample[] {
+function sampleCausewayLine(site: CausewaySite, minE: number, maxE: number): PolySample[] {
   const pts = site.hwPts;
   if (pts.length < 2) return [];
   const clipped: [number, number][] = [];
   for (let i = 0; i + 1 < pts.length; i++) {
     const [e0, n0] = pts[i], [e1, n1] = pts[i + 1];
-    if (Math.max(e0, e1) < CABLE_RAIL.minE || Math.min(e0, e1) > CABLE_RAIL.maxE) continue;
+    if (Math.max(e0, e1) < minE || Math.min(e0, e1) > maxE) continue;
     let a0 = e0, b0 = n0, a1 = e1, b1 = n1;
     const de = e1 - e0;
     if (Math.abs(de) > 1e-9) {
-      if (a0 < CABLE_RAIL.minE) { const t = (CABLE_RAIL.minE - e0) / de; a0 = CABLE_RAIL.minE; b0 = n0 + (n1 - n0) * t; }
-      if (a1 < CABLE_RAIL.minE) { const t = (CABLE_RAIL.minE - e0) / de; a1 = CABLE_RAIL.minE; b1 = n0 + (n1 - n0) * t; }
-      if (a0 > CABLE_RAIL.maxE) { const t = (CABLE_RAIL.maxE - e0) / de; a0 = CABLE_RAIL.maxE; b0 = n0 + (n1 - n0) * t; }
-      if (a1 > CABLE_RAIL.maxE) { const t = (CABLE_RAIL.maxE - e0) / de; a1 = CABLE_RAIL.maxE; b1 = n0 + (n1 - n0) * t; }
+      if (a0 < minE) { const t = (minE - e0) / de; a0 = minE; b0 = n0 + (n1 - n0) * t; }
+      if (a1 < minE) { const t = (minE - e0) / de; a1 = minE; b1 = n0 + (n1 - n0) * t; }
+      if (a0 > maxE) { const t = (maxE - e0) / de; a0 = maxE; b0 = n0 + (n1 - n0) * t; }
+      if (a1 > maxE) { const t = (maxE - e0) / de; a1 = maxE; b1 = n0 + (n1 - n0) * t; }
     }
     if (!clipped.length || Math.hypot(a0 - clipped[clipped.length - 1][0], b0 - clipped[clipped.length - 1][1]) > 1e-4) {
       clipped.push([a0, b0]);
@@ -160,8 +165,6 @@ function solveSeOffset(site: CausewaySite, s: PolySample, nominal: number, minSe
 
 /** Build the two deterministic cable-barrier runs (NW and SE sides of Highway 104 across the causeway). */
 export function buildCausewayCableRuns(site: CausewaySite): readonly CableRun[] {
-  const samples = sampleCausewayLine(site);
-  if (samples.length < 5) return [];
   const [ve, vn] = site.village;
   const hw = site.hwHalfWidth;
   const nominal = hw + CABLE_RAIL.shoulder;
@@ -169,6 +172,10 @@ export function buildCausewayCableRuns(site: CausewaySite): readonly CableRun[] 
   const runs: CableRun[] = [];
 
   for (const side of [-1, 1] as const) {
+    const minE = side < 0 ? CABLE_RAIL.nwMinE : CABLE_RAIL.seMinE;
+    const maxE = side < 0 ? CABLE_RAIL.nwMaxE : CABLE_RAIL.seMaxE;
+    const samples = sampleCausewayLine(site, minE, maxE);
+    if (samples.length < 5) continue;
     const rawOffsets = new Float64Array(samples.length);
     for (let i = 0; i < samples.length; i++) {
       rawOffsets[i] = side > 0 ? solveSeOffset(site, samples[i], nominal, minSe) : nominal;
@@ -304,6 +311,7 @@ export class CausewayCableRail {
   readonly postsMesh: THREE.InstancedMesh;
   readonly cablesMesh: THREE.Mesh;
   readonly postCapacity: number;
+  readonly box: readonly [number, number, number, number];
   placedPosts = 0;
   private readonly bins: readonly (readonly Solid[])[];
   private readonly binMinX: number;
@@ -376,6 +384,7 @@ export class CausewayCableRail {
     this.solids = solids;
     this.cullPoints = new Float64Array(cullCoords);
     this.minX = minX; this.maxX = maxX; this.minZ = minZ; this.maxZ = maxZ;
+    this.box = [minX, minZ, maxX, maxZ];
     this.binMinX = Number.isFinite(minX) ? Math.floor(minX / SOLID_BIN_SIZE) * SOLID_BIN_SIZE : 0;
     const binCount = Number.isFinite(minX) ? Math.max(1, Math.floor((maxX - this.binMinX) / SOLID_BIN_SIZE) + 1) : 1;
     const bins: Solid[][] = Array.from({ length: binCount }, () => []);
@@ -465,9 +474,8 @@ export class CausewayCableRail {
     this.group.visible = this.withinCullDistance(camera);
     if (!this.group.visible) return;
 
-    const b = this.site.riprapBox;
     const low = this.terrain.low;
-    const stamp = this.terrain.drawnOver?.(b[0], b[1], b[2], b[3]) ?? String(this.terrain.dataRevision ?? 0);
+    const stamp = this.terrain.drawnOver?.(this.minX, this.minZ, this.maxX, this.maxZ) ?? String(this.terrain.dataRevision ?? 0);
     if (stamp === this.stamp && low === this.builtLow) return;
     this.stamp = stamp;
     this.builtLow = low;
