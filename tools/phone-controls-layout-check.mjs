@@ -122,9 +122,14 @@ async function verify(text, styles=css) {
   add(mail?'phoneLine':'hud',x0,top,statusWidth,statusHeight);
   if(hintHeight&&!(landscape&&menu))add(mail?'stopHint':'placeArrival',x0,top+statusHeight+6,landscape||height<600?strip:x1-x0-62,landscape?(mail?36:14):hintHeight);
   const start=top+statusHeight+12+(landscape?(mail?36:14):hintHeight);
+  assert.match(styles,/body\.tcOn #miniMapHead\{[^}]*min-height:56px/,'folded and settings phone map header keeps 56 px touch target');
+  const openMapHead=styles.match(/body\.tcOn #phoneHud #miniMap:not\(\.folded\):not\(\.enlarged\) #miniMapHead\{([^}]+)\}/)?.[1];
+  assert.ok(openMapHead,'open phone map header has a compact rule');
+  const openMapHeadMin=Number(openMapHead.match(/min-height:(\d+)px/)?.[1]);
+  assert.ok(Number.isFinite(openMapHeadMin)&&openMapHeadMin>=16&&openMapHeadMin<=24,'open phone map header stays compact (16-24 px)');
   if(!menu) for(const folded of [false,true])for(const photo of [false,true]) {
    const rows=[...info], push=(...b)=>rows.push(b), mapWidth=folded?58:Math.min(landscape?78:86,landscape?Math.max(58,(strip-gap)*.8/1.8):strip);
-   const mapHeight=folded?58:mapWidth+56;
+   const mapHeight=folded?58:mapWidth+(mapWidth<68?32:openMapHeadMin);
    push('miniMap',x0,start,x0+mapWidth,start+mapHeight);
    if(landscape){
     const col=Math.max(58,(strip-gap)*.8/1.8), row=56+Math.max(0,mapHeight-116)/2;
@@ -346,5 +351,8 @@ if(process.argv.includes('--mutations')) {
  assert.ok(css.includes('box-sizing:border-box;width:fit-content;max-width:100%'),'speed bar mutation anchor');
  await assert.rejects(()=>verify(source,css.replace('box-sizing:border-box;width:fit-content;max-width:100%','width:fit-content;max-width:100%')),{name:'AssertionError'},'content-box speed bar must fail the same gap assertion');
  console.log('KILLED padded-speed-bar-overflow (assertion failure)');
+ assert.ok(css.includes('body.tcOn #phoneHud #miniMap:not(.folded):not(.enlarged) #miniMapHead{min-height:20px;'),'compact map header mutation anchor');
+ await assert.rejects(()=>verify(source,css.replace('body.tcOn #phoneHud #miniMap:not(.folded):not(.enlarged) #miniMapHead{min-height:20px;','body.tcOn #phoneHud #miniMap:not(.folded):not(.enlarged) #miniMapHead{min-height:56px;')),{name:'AssertionError'},'bloated 56 px open phone map header must fail');
+ console.log('KILLED bloated-open-phone-map-head (assertion failure)');
 }
 for(const [name,from,to] of mutations){assert.equal(source.split(from).length,2,name+' anchor');await assert.rejects(()=>verify(source.replace(from,to)),{name:'AssertionError'});console.log('KILLED '+name+' (assertion failure)');}
