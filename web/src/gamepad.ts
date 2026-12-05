@@ -29,6 +29,12 @@ export interface GamepadControls {
 const MENUS = ['dialog[open]', '#replayPanel', '#endingFrame', '#title', '#placesPanel', '#bigMap', '#pauseScreen', '#settings.open', '#shiftReport'];
 const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, summary, [tabindex]:not([tabindex="-1"])';
 const shown = (el: Element) => !(el as HTMLElement).hidden && el.getClientRects().length > 0;
+const inClosedDetails = (el: HTMLElement): boolean => {
+  for (let d = el.parentElement?.closest('details'); d; d = d.parentElement?.closest('details')) {
+    if (!d.open && !(el.tagName === 'SUMMARY' && el.parentElement === d)) return true;
+  }
+  return false;
+};
 
 /** `driving` is false in the fly camera, behind a modal and whenever the game is not live: then only Start acts. */
 export function createGamepad(actions: PadActions, touchDevice: boolean, driving: () => boolean): GamepadControls {
@@ -73,7 +79,7 @@ export function createGamepad(actions: PadActions, touchDevice: boolean, driving
   let marked: HTMLElement | null = null;
   const mark = (el: HTMLElement | null) => { marked?.classList.remove('padFocus'); marked = el; el?.classList.add('padFocus'); };
   const move = (menu: HTMLElement, step: 'previous' | 'next') => {
-    const list = [...menu.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el => shown(el) && !(el as HTMLButtonElement).disabled && !el.closest('[hidden]'));
+    const list = [...menu.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el => shown(el) && !(el as HTMLButtonElement).disabled && !el.closest('[hidden]') && !inClosedDetails(el));
     const next = list[focusStep(list.indexOf(document.activeElement as HTMLElement), list.length, step)];
     if (next) { next.focus(); mark(next); }
   };

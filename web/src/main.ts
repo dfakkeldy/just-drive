@@ -147,6 +147,7 @@ import { Night, NightShading, nightSkyMaterial } from './night';
 import { HarbourLights } from './harbour-lights';
 import { Terrain, placeBoxes, type Manifest } from './terrain';
 import { createTitle } from './title';
+import { mountPauseModeSwitch, mountPlacesAreaSwitch, mountReportModeSwitch, mountSettingsModeSwitch, mountTitleModeSwitch } from './mode-switch';
 import { cameraById, shouldShowCameraBack } from './highway-cameras';
 import { mountHighwayCameraBackControl, mountHighwayCamerasPanel, type HighwayCamerasPanelHandle } from './highway-cameras-panel';
 import { Endings } from './ending';
@@ -2251,7 +2252,7 @@ const quietGround = (x: number, z: number): boolean => !!cemeteries?.near(x + VE
 /** Opens the replay over the paused game: from the R-free key I, the pause screen, the day's report or an end card. */
 function openReplay(): boolean {
   if (replay.active) return true;
-  if (!started || interiors.busy || placesUI?.busy || multiplayer?.choice.on || settingsPanel.classList.contains('open') || !replay.available) return false;
+  if (!started || !!tour || interiors.busy || placesUI?.busy || multiplayer?.choice.on || settingsPanel.classList.contains('open') || !replay.available) return false;
   const wasBlocked = pause.blocked;
   if (!wasBlocked) pause.toggle();
   replayOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -2276,8 +2277,15 @@ pauseScreen.innerHTML = '<section role="dialog" aria-modal="true" aria-labelledb
 if (SITE.brand === 'just') pauseScreen.querySelector('section')!.insertAdjacentHTML('beforeend', `<a id="pauseHome" href="${new URL(ABOUT_URL.just).origin}/">All places (front page)</a>`);
 const sunButton = Object.assign(document.createElement('button'), { id: 'pauseSun', type: 'button', textContent: 'Sun Seeker' });
 if (!mailMode) pauseScreen.querySelector('#pauseSettings')!.after(sunButton);
+const modeSwitchCtx = { site: SITE, areaId: AREA.id, mailMode };
+if (!bare) mountPauseModeSwitch(pauseScreen, modeSwitchCtx);
 document.body.append(pauseScreen);
 (document.getElementById('phoneTop') ?? document.body).append(pauseButton);
+if (tour && touchDevice && !bare) {
+  const tourPause = Object.assign(document.createElement('button'), { id: 'tourPause', type: 'button', textContent: 'Pause', ariaLabel: 'Pause tour' });
+  tourPause.addEventListener('click', () => { if (pauseAllowed()) { pause.toggle(); syncPauseUI(); } });
+  document.body.append(tourPause);
+}
 const settingsPanel = document.getElementById('settings')!;
 let settingsOpen = settingsPanel.classList.contains('open');
 scrollMore(settingsPanel, () => settingsPanel.classList.contains('open'), 'settingsMore', document.body);
@@ -2298,8 +2306,9 @@ function syncPauseUI(): void {
   if (!pauseScreen.hidden) {
     // Rooms do not pause, so they have no replay; a fresh start has nothing to show yet.
     const watch = document.getElementById('pauseReplay') as HTMLButtonElement;
-    watch.hidden = room; watch.disabled = !replay.available;
-    sunButton.hidden = room || interiors.busy;
+    watch.hidden = room || !!tour; watch.disabled = !replay.available;
+    document.getElementById('pauseSettings')!.hidden = !!tour;
+    sunButton.hidden = room || interiors.busy || !!tour;
     const station = radio?.tunedDial;
     document.getElementById('pauseTitle')!.textContent = mode === 'drive' && !room && !interiors.busy && ride.kind === 'car'
       ? `Pulled over${vehicle.roadName ? ' on ' + vehicle.roadName : ''}` : 'Paused';
@@ -2348,7 +2357,7 @@ addEventListener('keydown', ev => {
     }
   } else if (ev.code === 'Tab' && !pauseScreen.hidden) {
     ev.preventDefault();
-    const list = [...pauseScreen.querySelectorAll<HTMLElement>('button:not([disabled]):not([hidden]), a[href], summary')];
+    const list = [...pauseScreen.querySelectorAll<HTMLElement>('button:not([disabled]):not([hidden]), a[href], summary')].filter(el => el.tagName === 'SUMMARY' || !el.closest?.('details:not([open])'));
     const at = list.indexOf(document.activeElement as HTMLElement);
     list[(at + (ev.shiftKey ? list.length - 1 : 1) + list.length) % list.length]?.focus();
   }
@@ -2401,6 +2410,7 @@ sunButton.addEventListener('click', async () => {
   }
 });
 for (const element of [pauseScreen, pauseButton]) for (const event of ['pointerdown', 'pointerup', 'pointermove']) element.addEventListener(event, ev => ev.stopPropagation());
+if (!bare) mountSettingsModeSwitch(settingsPanel, modeSwitchCtx);
 
 // ---- settings -----------------------------------------------------------------------------
 installSettings();
@@ -2572,6 +2582,7 @@ onDepotExit = doorId => {
     }
     const watch = replayButton('reportReplay');
     footer.append(watch);
+    if (!bare) mountReportModeSwitch(footer, modeSwitchCtx);
     const refresh = () => { watch.hidden = !replay.available || !!multiplayer?.choice.on; };
     new MutationObserver(refresh).observe(report, { attributes: true, attributeFilter: ['hidden'] });
     refresh();
@@ -2608,6 +2619,7 @@ if (restoredCrossingMp && multiplayer) multiplayer.restoreChoice(restoredCrossin
 if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
+if (title && !bare) mountTitleModeSwitch(document.getElementById('titleCard'), modeSwitchCtx);
 startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, mid: manifest.mid, readAreaBoxes: () => readServedAreaBoxes(AREA.id, manifest.mid), multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
 quarryFeature?.quarryCard();
 let getParentPreviewWeatherParams: (() => URLSearchParams) | null = null;
@@ -2681,6 +2693,7 @@ const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, pl
   jump: jumpToPlace,
 }) : null;
 if (bigMap && placesUI) { bigMap.phoneTop = false; placesUI.mapButton(() => bigMap.open(null)); }
+if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
 if (import.meta.env.DEV) {
   expose({ gameMode, get vehicleId() { return droneVehicle ? 'drone' : garageEntry.id; }, quarry, journey, places: placesUI, miniMap, cemeteries, stockpiles, bigMap, hikes, footpaths });
   // Internal diagnostics preserve the established enumerable dev API.
