@@ -171,7 +171,7 @@ function buildAreaLinks(ctx: ModeSwitchContext, list: HTMLUListElement): void {
     name.textContent = area.name;
     const badge = document.createElement('span');
     if (ctx.site.brand === 'just') badge.textContent = isCurrent ? 'Current' : '';
-    else if (isCurrent && ctx.mailMode) badge.textContent = 'Current · Just Drive';
+    else if (isCurrent && ctx.mailMode) badge.textContent = 'Mail here now · tap for Just Drive';
     else if (isCurrent) badge.textContent = 'Current';
     else badge.textContent = 'Just Drive';
     link.append(name, badge);
@@ -316,8 +316,9 @@ export function mountSettingsModeSwitch(settingsPanel: HTMLElement | null, ctx: 
   }
   const areas = buildAreaDetails(ctx, 'settingsAreas', 'settingsAreasToggle');
   box.append(modeBtn, areas);
-  const exagLabel = settingsPanel.querySelector('label[for="exag"]');
-  if (exagLabel) exagLabel.before(box);
+  // Stand above the weather and light-study sections: they sit directly above Hill height.
+  const anchor = settingsPanel.querySelector('#weatherSet') ?? settingsPanel.querySelector('#lightStudy') ?? settingsPanel.querySelector('label[for="exag"]');
+  if (anchor) anchor.before(box);
   else settingsPanel.insertBefore(box, settingsPanel.querySelector('#startOver'));
 }
 

@@ -188,6 +188,13 @@ function verify(m) {
     assert.equal(settings.children[0].id, 'settingsHeader', 'settingsHeader stays first');
     assert.equal(settings.children[1].id, 'settingsSwitch', 'settingsSwitch precedes exag');
     assert.equal(settings.querySelectorAll('select').length, 0, 'Settings area picker uses controller-friendly links, not <select>');
+    // With the weather section mounted first (it sits directly above Hill height), the switch goes above it.
+    const settings2 = dom.document.createElement('div');
+    const weather2 = dom.document.createElement('details'); weather2.id = 'weatherSet';
+    const exag2 = dom.document.createElement('label'); exag2.htmlFor = 'exag';
+    settings2.append(weather2, exag2);
+    m.mountSettingsModeSwitch(settings2, { site: mailSite, areaId: 'mabou', mailMode: true, navigate: u => navs.push(u) });
+    assert.deepEqual(settings2.children.map(c => c.id || c.tagName), ['settingsSwitch', 'weatherSet', 'LABEL'], 'settingsSwitch stands above the weather section, which stays directly above Hill height');
     const settingsWestBay = settings.querySelectorAll('.msAreaLink').find(a => a.dataset.area === 'westbay');
     assert.ok(settingsWestBay, 'Settings area picker includes West Bay');
     settingsWestBay.click();
