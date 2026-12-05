@@ -45,6 +45,8 @@ function verify(actual,old) {
  assert.equal(actual.dataHash,pin.dataHash,'benchmark inputs changed: explicitly regenerate the 5d678ed baseline');
  assert.equal(actual.digest,pin.stage2Digest,'Stage 2 opening preview decisions/flights changed, including invalidation cases');
  assert.ok(actual.profiles.moving.boxes.mean<old.profiles.moving.boxes.mean*.1,'moving collision tests must fall by at least 90%');
+ assert.ok(actual.profiles.moving.ticks.mean<=70,'moving preview ticks stay below origin/main corridor budget');
+ assert.ok(actual.profiles.moving.boxes.mean<=78,'moving collision box tests stay below origin/main corridor budget');
  assert.equal(actual.profiles['unchanged-warm'].ticks.max,0,'unchanged inputs reuse exact predictions');
  assert.ok(actual.profiles['same-frame-repeat'].hits.mean>.8,'same-frame throw preparation reuses nontrivial previews');
  assert.equal(actual.profiles['same-frame-repeat'].ticks.mean,actual.profiles.moving.ticks.mean,'the second same-frame preparation adds no physics ticks');

@@ -97,7 +97,7 @@ export class Shift {
   private readonly passed = new Set<number>();
   private readonly boxSubjects: Subject[] = [];
   private readonly stuffedIndices: number[] = [];
-  private cleanIndex = -1; private cleanTime = 0;
+  private cleanIndex = -1; private cleanTime = 0; private lastCueIndex = -1;
   private uiTimer = 0; private paperTimer = 0; private flashTimer = 0; private photoCooldown = 0;
   private readonly paper: THREE.InstancedMesh;
   private readonly dummy = new THREE.Object3D();
@@ -214,7 +214,7 @@ export class Shift {
 
   private start(): void {
     this.elapsed = this.done = this.indoorParcels = this.indoorBonus = 0; this.indoorHint = ''; this.indoorHintTime = 0; this.indoorVisits.clear(); this.ended = false; this.stormDriven = false; this.lastDelivery = null;
-    this.cleanIndex = -1; this.cleanTime = this.uiTimer = this.paperTimer = this.flashTimer = this.photoCooldown = 0;
+    this.cleanIndex = -1; this.cleanTime = this.uiTimer = this.paperTimer = this.flashTimer = this.photoCooldown = 0; this.lastCueIndex = -1;
     this.damage.reset();
     // A box that was down before the shift is not the player's offence.
     this.complaints = new Complaints(c => {
@@ -397,8 +397,8 @@ export class Shift {
     if (drift) this.reportDrift(drift);
     if (!vehicle.drift?.active) this.driftPlace = '';
     for (const s of this.boxSubjects) if ((s.x - vehicle.x) ** 2 + (s.z - vehicle.z) ** 2 <= 60 ** 2) this.passed.add(s.target!);
-    let nearby = -1, distance = 2.5 * 2.5;
-    if (this.props && Math.hypot(vehicle.vx, vehicle.vz) < .15) for (const i of this.stuffedIndices) {
+    let nearby = -1, distance = 3.5 * 3.5;
+    if (this.props && Math.hypot(vehicle.vx, vehicle.vz) < .5) for (const i of this.stuffedIndices) {
       if (!this.today.stuffed[i]) continue;
       const p = this.props.mail[i], d = (p.x - vehicle.x) ** 2 + (p.z - vehicle.z) ** 2;
       if (d <= distance) { nearby = i; distance = d; }
@@ -414,8 +414,13 @@ export class Shift {
     }
     this.paperTimer -= dt;
     if (this.paperTimer <= 0) { this.paintFlyers(); this.paperTimer = .4; }
+    const cueKey = !this.mail.throwHelp ? -1 : this.mail.cue ? this.mail.cueIndex : this.mail.cueReady ? -(this.mail.cueReadyIndex + 2) : -1;
     this.uiTimer -= dt;
-    if (this.uiTimer <= 0) { this.refreshUI(vehicle); this.uiTimer = .2; }
+    if (this.uiTimer <= 0 || cueKey !== this.lastCueIndex) {
+      this.lastCueIndex = cueKey;
+      this.refreshUI(vehicle);
+      this.uiTimer = .2;
+    }
     this.onUpdate?.(dt);
     if (this.elapsed >= this.duration) this.end();
   }
@@ -451,8 +456,38 @@ export class Shift {
     else if (this.indoorHintTime > 0) this.progress.textContent = this.indoorHint;
     else if (this.cleanIndex >= 0) this.progress.textContent = `Clearing old flyers: ${Math.min(100, this.cleanTime / 4 * 100).toFixed(0)}% · stay stopped`;
     else if (v) {
-      const p = this.props?.nearestMailbox(v.x, v.z, 35);
-      this.progress.textContent = p ? (this.today.down[p.index] ? 'Box already down: photograph it; leave mail beside the post' : this.today.stuffed[p.index] ? 'Old flyers: stop within 2.5 m for 4 seconds' : this.remaining[p.index] > 0 ? `Nearest stop: ${this.remaining[p.index]} pieces still due` : 'Nearest stop: nothing else due today') : this.idleHint;
+      if (this.mail.throwHelp && this.mail.cue && this.mail.cueIndex >= 0 && this.remaining[this.mail.cueIndex] > 0) {
+        this.progress.textContent = this.today.down[this.mail.cueIndex]
+          ? 'Box down: photo first · press MAIL to drop'
+          : `Press MAIL now · ${this.remaining[this.mail.cueIndex]} due`;
+      } else if (this.mail.throwHelp && this.mail.cueReady && this.mail.cueReadyIndex >= 0 && this.remaining[this.mail.cueReadyIndex] > 0 && this.props) {
+        const idx = this.mail.cueReadyIndex;
+        const pos = idx < this.props.mail.length ? this.props.mail[idx] : this.props.sites[idx - this.props.mail.length];
+        const dist = Math.round(Math.hypot(pos.x - v.x, pos.z - v.z));
+        this.progress.textContent = Math.hypot(v.vx, v.vz) < .5
+          ? `Pull closer (${dist} m) · ${this.remaining[idx]} due`
+          : `Get ready (${dist} m) · ${this.remaining[idx]} due`;
+      } else {
+        const rural = this.props?.nearestMailbox(v.x, v.z, 35) ?? null;
+        let stop: { x: number; z: number; index: number; site: boolean } | null = rural ? { ...rural, site: false } : null;
+        let best = stop ? Math.hypot(stop.x - v.x, stop.z - v.z) : 35;
+        for (let i = 0; this.props && i < this.props.sites.length; i++) {
+          const s = this.props.sites[i], d = Math.hypot(s.x - v.x, s.z - v.z);
+          if (d <= best) { best = d; stop = { x: s.x, z: s.z, index: this.props.mail.length + i, site: true }; }
+        }
+        if (!stop) this.progress.textContent = this.idleHint;
+        else if (!stop.site && this.today.down[stop.index]) this.progress.textContent = 'Box already down: photograph it; leave mail beside the post';
+        else if (!stop.site && this.today.stuffed[stop.index]) {
+          this.progress.textContent = best <= 3.5
+            ? 'Old flyers: stop here for 4 seconds'
+            : `Old flyers (${Math.round(best)} m): stop within 3.5 m for 4 s`;
+        } else if (this.remaining[stop.index] > 0) {
+          const right = (stop.x - v.x) * Math.cos(v.heading) + (stop.z - v.z) * Math.sin(v.heading);
+          if (!stop.site && this.mail.nextKind === 3 && best < 12) this.progress.textContent = 'Large parcel next · stay 12 m back or skip';
+          else if (right < -.5 && best <= 20) this.progress.textContent = `Stop on your left · pass on right (${this.remaining[stop.index]} due)`;
+          else this.progress.textContent = `Nearest stop: ${this.remaining[stop.index]} pieces still due`;
+        } else this.progress.textContent = 'Nearest stop: nothing else due today';
+      }
     } else this.progress.textContent = this.idleHint;
     if (this.progress.textContent === this.idleHint) this.progress.classList.add('intro');
     else this.progress.classList.remove('intro');

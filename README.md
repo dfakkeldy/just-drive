@@ -252,7 +252,7 @@ The square turbine solid can extend about 1.1 m beyond a circular base at its
 corners; the 2 m road clearance accounts for it. These are disclosed limits.
 
 Mail throws use M or E and the phone mail button. The throw follows the right window and inherits the car's speed.
-An upright rural delivery must enter the road-facing opening. Throw help can lower or raise launch speed by at most 3 m/s to reach it from the lane centre. A missed throw stays on the ground and counts in the shift report. A box marked as down before the shift accepts a ground drop within 1 m of its post, as the stop hint requests. Player-knocked boxes do not accept that drop.
+An upright rural delivery must enter the road-facing opening. Throw help adjusts side, forward and vertical launch speed within natural wrist-aim bounds so stopped and slow passes reach the opening, and shows an early get-ready rim before the gold throw-now cue. With throw help off, launch physics stay unchanged. A missed throw stays on the ground and counts in the shift report. A box marked as down before the shift accepts a ground drop within 1 m of its post, as the stop hint requests. Player-knocked boxes do not accept that drop. Stuffed boxes clear when you stop within 3.5 m for four seconds.
 Car impacts at 2, 8 and 20 km/h leave a lean, dent or fall. A slower touch only rocks the box.
 All damage lasts until the next shift and uses the existing instance batches. Mailbox sites stay fixed.
 
