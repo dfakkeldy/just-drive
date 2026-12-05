@@ -867,6 +867,71 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
     assert.equal(visibleCount(), total - 10, 'exactly the 10 causeway towers are zero-scaled when custom towers active');
     tl.setCausewayCustomTowers(false);
     assert.equal(visibleCount(), total, 'all generic towers restored when leaving causeway');
+
+    // Verify Port Hastings L7004;L7003 transition continuity: all 6 incoming & 6 outgoing wire ends meet at the exact
+    // same 6 points on tower 4 (matching custom crossarms within 0.35 m) and at tower 5 (6-to-6, <= 0.01 m gap).
+    {
+      const wireLine = tl.group.children.find(c => c.isLineSegments);
+      assert.ok(wireLine, 'TallLandmarks builds wire LineSegments');
+      const wPos = wireLine.geometry.getAttribute('position');
+      const fxT2 = { dataRevision: 1, low: false, exag: 1.5, seaLevel: 0, drawnOver: () => 'fx-2', heightAt: () => 6.5, meshHeightAt: () => 6.5 };
+      const fx2 = new CausewayFixtures(synth, fxT2, false);
+      fx2.update(new THREE.Vector3(623677 - synthVillage[0], 10, synthVillage[1] - 5056272));
+      const fPos = fx2.mesh.geometry.getAttribute('position');
+      const fxTris = [];
+      for (let i = 0; i < fPos.count; i += 3) {
+        const ax = fPos.getX(i), ay = fPos.getY(i), az = fPos.getZ(i);
+        if (Math.hypot(ax - (623677.1 - synthVillage[0]), az - (synthVillage[1] - 5056271.79)) > 12) continue;
+        fxTris.push(new THREE.Triangle(
+          new THREE.Vector3(ax, ay, az),
+          new THREE.Vector3(fPos.getX(i + 1), fPos.getY(i + 1), fPos.getZ(i + 1)),
+          new THREE.Vector3(fPos.getX(i + 2), fPos.getY(i + 2), fPos.getZ(i + 2)),
+        ));
+      }
+      const collectAt = (te, tn) => {
+        const tx = te - synthVillage[0], tz = synthVillage[1] - tn;
+        const inc = [], out = [];
+        for (let i = 0; i < wPos.count; i += 2) {
+          const ax = wPos.getX(i), ay = wPos.getY(i), az = wPos.getZ(i);
+          const bx = wPos.getX(i + 1), by = wPos.getY(i + 1), bz = wPos.getZ(i + 1);
+          const da = Math.hypot(ax - tx, az - tz), db = Math.hypot(bx - tx, bz - tz);
+          if (da < 7.0 && db > 10.0) out.push([ax, ay, az]);
+          else if (db < 7.0 && da > 10.0) inc.push([bx, by, bz]);
+        }
+        return { inc, out };
+      };
+      // Tower 4 (last custom 48 m causeway tower at 623677.1, 5056271.79): 6 incoming + 6 outgoing meet 1-to-1 and touch crossarms.
+      const t4 = collectAt(623677.1, 5056271.79);
+      assert.equal(t4.inc.length, 6, `tower 4 has 6 incoming wire endpoints (${t4.inc.length})`);
+      assert.equal(t4.out.length, 6, `tower 4 has 6 outgoing wire endpoints (${t4.out.length})`);
+      const probeV = new THREE.Vector3(), closestV = new THREE.Vector3();
+      for (const pt of [...t4.inc, ...t4.out]) {
+        probeV.set(pt[0], pt[1], pt[2]);
+        let minMesh = Infinity;
+        for (const tri of fxTris) {
+          tri.closestPointToPoint(probeV, closestV);
+          minMesh = Math.min(minMesh, probeV.distanceTo(closestV));
+        }
+        assert.ok(minMesh <= 0.15, `tower 4 wire endpoint lands on custom crossarm triangle (dist=${minMesh.toFixed(4)} m)`);
+      }
+      for (const p of t4.inc) {
+        const best = Math.min(...t4.out.map(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])));
+        assert.ok(best <= 0.01, `tower 4 incoming/outgoing wire pair meets cleanly (gap=${best.toFixed(4)} m)`);
+      }
+      // Tower 5 (first generic 36 m inland tower at 623725.52, 5056461.13): 6 incoming match all 6 outgoing 1-to-1.
+      const t5 = collectAt(623725.52, 5056461.13);
+      assert.equal(t5.inc.length, 6, `tower 5 has 6 incoming wire endpoints (${t5.inc.length})`);
+      assert.equal(t5.out.length, 6, `tower 5 has 6 outgoing wire endpoints (${t5.out.length})`);
+      for (const p of t5.inc) {
+        const best = Math.min(...t5.out.map(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])));
+        assert.ok(best <= 0.01, `tower 5 incoming/outgoing wire pair meets cleanly (gap=${best.toFixed(4)} m)`);
+      }
+      for (const q of t5.out) {
+        const best = Math.min(...t5.inc.map(p => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])));
+        assert.ok(best <= 0.01, `every tower 5 outgoing wire has a matching incoming wire (gap=${best.toFixed(4)} m)`);
+      }
+      fx2.dispose();
+    }
   }
 
   // TroyTrailheadSite & TroyTrailhead: cansocauseway-only, gravel overlays, tree/grass exclusions, 1 draw call, solids.
@@ -1830,26 +1895,79 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     lowB.mesh.geometry.dispose(); lowB.mesh.material.dispose();
   }
 
-  // Verify real baked Troy Station tiles in cansocauseway: Hwy 19 preserved, flat lot pad, grounded mesh, and Places jump landing at the lot.
+  // Verify real baked Troy Station tiles in cansocauseway: Hwy 19 west stripe preserved on L8 & L7, flat lot pad, grounded mesh, and Places jump landing at the lot.
   if (area === 'cansocauseway') {
     const troySite = TroyTrailheadSite.forArea('cansocauseway', manifest.village);
     assert.ok(troySite, 'cansocauseway builds TroyTrailheadSite');
-    const troyTerrain = new Terrain(manifest, dir, {}, 1.0, 0);
-    troyTerrain.sites.push(...troySite.sites);
-    const tileSize8 = manifest.size / 256, tileSize7 = manifest.size / 128;
-    for (const [lv, ts] of [[8, tileSize8], [7, tileSize7]]) {
-      for (const k of manifest.levels?.[String(lv)] ?? []) {
-        const [i, j] = k.split('_').map(Number);
-        const e0 = manifest.origin[0] + i * ts, n1 = manifest.origin[1] - j * ts;
-        if (e0 + ts < 621200 || e0 > 621560 || n1 < 5060800 || n1 - ts > 5061020) continue;
-        await troyTerrain.loadNow(lv, i, j);
+    const loadTroyTerrain = async (withSite, levels) => {
+      const t = new Terrain(manifest, dir, {}, 1.0, 0);
+      if (withSite) t.sites.push(...troySite.sites);
+      for (const lv of levels) {
+        const ts = manifest.size / (1 << lv);
+        for (const k of manifest.levels?.[String(lv)] ?? []) {
+          const [i, j] = k.split('_').map(Number);
+          const e0 = manifest.origin[0] + i * ts, n1 = manifest.origin[1] - j * ts;
+          if (e0 + ts < 621200 || e0 > 621560 || n1 < 5060800 || n1 - ts > 5061020) continue;
+          await t.loadNow(lv, i, j);
+        }
+      }
+      return t;
+    };
+    const shaderRoadSample = (terrain, lv, e, n) => {
+      const ts = manifest.size / (1 << lv);
+      const i = Math.floor((e - manifest.origin[0]) / ts), j = Math.floor((manifest.origin[1] - n) / ts);
+      const tile = terrain.tiles.get(`${lv}/${i}_${j}`);
+      assert.ok(tile?.road, `baked Troy L${lv} tile ${i}_${j} has road texture`);
+      const wx = e - vx, wz = vy - n;
+      const rfX = ((wx - tile.x0) / tile.size) * 256, rfY = ((wz - tile.z0) / tile.size) * 256;
+      const r0X = Math.max(0, Math.min(255, Math.floor(rfX))), r0Y = Math.max(0, Math.min(255, Math.floor(rfY)));
+      const rwX = rfX - r0X, rwY = rfY - r0Y;
+      const fetch = (gx, gy) => {
+        const o = (gy * 257 + gx) * 4;
+        const r = tile.road[o], g = tile.road[o + 1], b = tile.road[o + 2];
+        const s = b > 0 ? (r - 128) * 0.15 : 13.0;
+        return { r, g, b, s };
+      };
+      const qa = fetch(r0X, r0Y), qb = fetch(r0X + 1, r0Y), qc = fetch(r0X, r0Y + 1), qd = fetch(r0X + 1, r0Y + 1);
+      const texel = tile.size / 256;
+      const oneRoad = qa.b > 0 && qa.b === qb.b && qa.b === qc.b && qa.b === qd.b
+        && qa.g === qb.g && qa.g === qc.g && qa.g === qd.g
+        && Math.max(Math.abs(qa.s - qb.s), Math.abs(qa.s - qc.s), Math.abs(qd.s - qb.s), Math.abs(qd.s - qc.s)) < 1.6 * texel + 0.2;
+      const rsigned = (qa.s * (1 - rwX) + qb.s * rwX) * (1 - rwY) + (qc.s * (1 - rwX) + qd.s * rwX) * rwY;
+      const runsigned = (Math.abs(qa.s) * (1 - rwX) + Math.abs(qb.s) * rwX) * (1 - rwY) + (Math.abs(qc.s) * (1 - rwX) + Math.abs(qd.s) * rwX) * rwY;
+      const rk = rwX < 0.5 ? (rwY < 0.5 ? qa : qc) : (rwY < 0.5 ? qb : qd);
+      return { dist: oneRoad ? Math.abs(rsigned) : runsigned, kind: rk.b % 16 };
+    };
+    // Verify Highway 19 west white edge stripe 4-texel shader lookup is bit-for-bit unchanged at BOTH L8 and L7,
+    // and zero ghost asphalt pixels appear in the west shoulder seam (westOfHwy = 4.6..7.5 m)!
+    const stripeProbes = [
+      [621505.65, 5060968.30],
+      [621506.30, 5060964.30],
+      [621505.00, 5060972.25],
+      [621507.00, 5060960.35],
+    ];
+    for (const lv of [8, 7]) {
+      const baseT = await loadTroyTerrain(false, [lv]);
+      const withT = await loadTroyTerrain(true, [lv]);
+      for (const [e, n] of stripeProbes) {
+        const dBase = shaderRoadSample(baseT, lv, e, n).dist;
+        const dAfter = shaderRoadSample(withT, lv, e, n).dist;
+        assert.ok(Math.abs(dAfter - dBase) < 1e-6, `baked Troy L${lv} Highway 19 west stripe at (${e},${n}) unchanged (${dBase.toFixed(3)} -> ${dAfter.toFixed(3)} m)`);
+      }
+      for (let w = 4.6; w <= 7.5; w += 0.25) {
+        for (let along = -6; along <= 6; along += 1.0) {
+          const pe = 621509.01 - 0.986 * w - 0.165 * along;
+          const pn = 5060968.63 - 0.165 * w + 0.986 * along;
+          const s = shaderRoadSample(withT, lv, pe, pn);
+          assert.ok(!(s.kind === 1 && s.dist <= 3.7), `baked Troy L${lv} west shoulder seam (${pe.toFixed(1)},${pn.toFixed(1)}) has no ghost Hwy 19 asphalt (kind=${s.kind}, dist=${s.dist.toFixed(2)} m)`);
+        }
+      }
+      for (const [e, n, desc] of [[621513, 5060968, 'Highway 19 east shoulder'], [621509, 5060968, 'Highway 19 centreline']]) {
+        const s = withT.surfaceAt(e - vx, vy - n);
+        assert.ok(s && s.kind === 1, `baked Troy L${lv}: ${desc} stays Highway 19 asphalt (kind=${s?.kind})`);
       }
     }
-    // Highway 19 asphalt and east shoulder at E621513 N5060968 and centreline E621509 N5060968 must stay Highway 19 (kind 1), never gravel!
-    for (const [e, n, desc] of [[621513, 5060968, 'Highway 19 east shoulder'], [621509, 5060968, 'Highway 19 centreline']]) {
-      const s = troyTerrain.surfaceAt(e - vx, vy - n);
-      assert.ok(s && s.kind === 1, `baked Troy tiles: ${desc} stays Highway 19 asphalt (kind=${s?.kind})`);
-    }
+    const troyTerrain = await loadTroyTerrain(true, [8, 7]);
     // Gravel lot interior must be leveled flat (< 0.15 m range at Hill scale 1.0, down from 2.21 m).
     const lotHeights = [];
     for (const [e, n] of [[621308, 5060890], [621300, 5060900], [621315, 5060880], [621295, 5060910], [621308, 5060914], [621312, 5060870]]) {
@@ -1861,12 +1979,32 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     }
     const lotSpan = Math.max(...lotHeights) - Math.min(...lotHeights);
     assert.ok(lotSpan <= 0.15, `baked Troy lot leveled flat at Hill 1.0 (span=${lotSpan.toFixed(3)} m <= 0.15 m)`);
-    // Build TroyTrailhead on real baked tiles (desktop + LOW).
+    // Build TroyTrailhead on real baked tiles (desktop + LOW) and verify every structure is grounded in drawn terrain.
     for (const low of [false, true]) {
       const troyMesh = new TroyTrailhead(troySite, troyTerrain, manifest.village, low);
       troyMesh.update(new THREE.Vector3(TROY_TRAILHEAD.lotCenter[0] - vx, 10, vy - TROY_TRAILHEAD.lotCenter[1]));
       assert.equal(troyMesh.group.visible, true, `baked TroyTrailhead visible (${low ? 'LOW' : 'desktop'})`);
       assert.equal(troyMesh.mesh.visible, true, `baked TroyTrailhead mesh built (${low ? 'LOW' : 'desktop'})`);
+      const posA = troyMesh.mesh.geometry.getAttribute('position');
+      for (const [label, fe, fn, rad] of [
+        ['hwySign', TROY_TRAILHEAD.hwySign.e, TROY_TRAILHEAD.hwySign.n, 1.8],
+        ['infoBoard', TROY_TRAILHEAD.infoBoard.e, TROY_TRAILHEAD.infoBoard.n, 1.2],
+        ['shelter', TROY_TRAILHEAD.shelter.e, TROY_TRAILHEAD.shelter.n, 2.5],
+        ['kiosk', TROY_TRAILHEAD.kiosk.e, TROY_TRAILHEAD.kiosk.n, 1.8],
+        ['bollard0', TROY_TRAILHEAD.bollards[0][0], TROY_TRAILHEAD.bollards[0][1], 0.5],
+        ['markerPost', TROY_TRAILHEAD.markerPost[0], TROY_TRAILHEAD.markerPost[1], 0.5],
+      ]) {
+        const fx = fe - vx, fz = vy - fn;
+        const yg = troyTerrain.meshHeightAt(fx, fz, true) ?? troyTerrain.heightAt(fx, fz);
+        assert.ok(yg !== null, `baked Troy ${label} has terrain height`);
+        let minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < posA.count; i++) {
+          const px = posA.getX(i), py = posA.getY(i), pz = posA.getZ(i);
+          if (Math.hypot(px - fx, pz - fz) <= rad) { minY = Math.min(minY, py); maxY = Math.max(maxY, py); }
+        }
+        assert.ok(minY <= yg - 0.05 && maxY >= yg + 1.0,
+          `baked Troy ${low ? 'LOW' : 'desktop'} ${label} grounded in drawn terrain (minY=${minY.toFixed(2)}, maxY=${maxY.toFixed(2)}, ground=${yg.toFixed(2)})`);
+      }
       troyMesh.dispose();
     }
     // Places jump to troy-station with Troy Station Road added lands right at the parking lot (< 15 m from lotCenter).

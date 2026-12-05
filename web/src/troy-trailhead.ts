@@ -114,12 +114,14 @@ export class TroyTrailheadSite {
         box: aBox, maxTexel: 2, height: flat,
         surface: (x, z): SiteSurface | null => {
           if (edgeDepth(lot, x, z) >= -0.5) return null;
-          // Keep Highway 19 asphalt and west white edge stripe completely intact.
+          // Keep Highway 19 asphalt and west white edge stripe intact across L8 and L7 (2 m/texel bilinear stencil).
           const westOfHwy = (x + ve - HWY_E) * HWY_WX + (vn - z - HWY_N) * HWY_WN;
-          if (westOfHwy < 4.1) return null;
+          if (westOfHwy < 5.8) return null;
           const dist = polyDist(this.accessSegs, x, z), md = Math.hypot(x - this.mouth[0], z - this.mouth[1]);
           const half = md < 12 ? 2.8 + (1 - md / 12) * 2.2 : 2.8;
-          return dist <= half + 1.4 ? { dist, half, kind: 4, gravelDrive: true } : null;
+          // Shift dist and half together near the Highway 19 shoulder seam so bilinear blending with Highway 19 never drops below 3.6 m.
+          const bias = westOfHwy < 12 ? (1 - (westOfHwy - 5.8) / 6.2) * 3.9 : 0;
+          return dist <= half + 1.4 ? { dist: dist + bias, half: half + bias, kind: 4, gravelDrive: true } : null;
         },
         clearCanopy: (x, z) => inBox(x, z, aBox) && polyDist(this.accessSegs, x, z) <= 5.5,
       },

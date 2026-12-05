@@ -366,16 +366,17 @@ export class TallLandmarks {
     // LOW hides wires past 1800 m, so it keeps 2.5 km buckets it can switch off.
     const wireBuckets = new Map<string, number[]>();
     const inCausewayTowerBox = (p: TallPoint) => p.e >= 622600 && p.e <= 623850 && p.n >= 5055200 && p.n <= 5056400;
+    const towerYaw = (lineTowers: readonly Mast[], idx: number): number => {
+      const a = lineTowers[Math.max(0, idx - 1)], b = lineTowers[Math.min(lineTowers.length - 1, idx + 1)];
+      return Math.atan2(a.e - b.e, b.n - a.n);
+    };
     for (const line of data.lines) {
       const isCausewayDouble = line.source === 'osm:w185892766';
+      const isCausewayLine = isCausewayDouble || line.source === 'osm:w271063033';
       for (let k = 0; k < line.spans.length; k++) {
         const a = line.towers[k], b = line.towers[k + 1], span = line.spans[k];
         const aCustom = isCausewayDouble && inCausewayTowerBox(a);
         const bCustom = isCausewayDouble && inCausewayTowerBox(b);
-        const spanThreeTier = aCustom || bCustom;
-        const tiersA = spanThreeTier ? (aCustom ? [0.66, 0.79, 0.92] : [0.82, 0.82, 1.0]) : line.circuits === 2 ? [0.82, 1.0] : [1.0];
-        const tiersB = spanThreeTier ? (bCustom ? [0.66, 0.79, 0.92] : [0.82, 0.82, 1.0]) : tiersA;
-        const sides = spanThreeTier ? [-1, 1] : [-1, 0, 1];
         const steps=(span.ground.length-1)*(low?1:2);
         const dx = b.e - a.e, dn = b.n - a.n, len = Math.hypot(dx, dn); if (!len) continue;
         const spreadA = a.kind === 'crossing' ? 11 : line.circuits === 2 ? 5.5 : 4;
@@ -386,18 +387,32 @@ export class TallLandmarks {
         if (!positions) { positions = []; wireBuckets.set(bucketKey, positions); }
         // A shared junction support is drawn once at the tallest height; every line's wires end at that drawn top.
         const hA = powerByPos.get(posKey(a))?.height ?? a.height, hB = powerByPos.get(posKey(b))?.height ?? b.height;
-        for (let ti = 0; ti < tiersA.length; ti++) {
-          const attachA = a.kind === 'crossing' ? hA * 0.82 : hA * tiersA[ti];
-          const attachB = b.kind === 'crossing' ? hB * 0.82 : hB * tiersB[ti];
-          for (const side of sides) for (let j = 0; j < steps; j++) for (const t of [j / steps, (j + 1) / steps]) {
+        // Pair the 6 conductors explicitly so causeway 3-tier towers match their crossarms and transition 1-to-1 onto all 6 inland points.
+        const pairs: readonly (readonly [number, number, number, number])[] =
+          aCustom && bCustom
+            ? [[0.66, -1, 0.66, -1], [0.79, -1, 0.79, -1], [0.92, -1, 0.92, -1], [0.66, 1, 0.66, 1], [0.79, 1, 0.79, 1], [0.92, 1, 0.92, 1]]
+            : aCustom && !bCustom
+              ? [[0.66, -1, 0.82, -1], [0.79, -1, 1.0, -1], [0.92, -1, 0.82, 0], [0.66, 1, 0.82, 1], [0.79, 1, 1.0, 1], [0.92, 1, 1.0, 0]]
+              : !aCustom && bCustom
+                ? [[0.82, -1, 0.66, -1], [1.0, -1, 0.79, -1], [0.82, 0, 0.92, -1], [0.82, 1, 0.66, 1], [1.0, 1, 0.79, 1], [1.0, 0, 0.92, 1]]
+                : (line.circuits === 2 ? [0.82, 1.0] : [1.0]).flatMap(tier => [-1, 0, 1].map(side => [tier, side, tier, side] as const));
+        const yawA = isCausewayLine ? (powerByPos.get(posKey(a))?.yaw ?? towerYaw(line.towers, k)) : 0;
+        const yawB = isCausewayLine ? (powerByPos.get(posKey(b))?.yaw ?? towerYaw(line.towers, k + 1)) : 0;
+        const axX = isCausewayLine ? Math.cos(yawA) : dn / len, axZ = isCausewayLine ? -Math.sin(yawA) : dx / len;
+        const bxX = isCausewayLine ? Math.cos(yawB) : dn / len, bxZ = isCausewayLine ? -Math.sin(yawB) : dx / len;
+        for (const [tierA, sideA, tierB, sideB] of pairs) {
+          const attachA = a.kind === 'crossing' ? hA * 0.82 : hA * tierA;
+          const attachB = b.kind === 'crossing' ? hB * 0.82 : hB * tierB;
+          const x0 = a.e - village[0] + axX * sideA * spreadA, z0 = village[1] - a.n + axZ * sideA * spreadA;
+          const x1 = b.e - village[0] + bxX * sideB * spreadB, z1 = village[1] - b.n + bxZ * sideB * spreadB;
+          for (let j = 0; j < steps; j++) for (const t of [j / steps, (j + 1) / steps]) {
             // Stretch ground only; keep structure sizes and sag in real metres.
             const index = t * (span.ground.length - 1), idx = Math.min(span.ground.length - 2, Math.floor(index));
             const ground = THREE.MathUtils.lerp(span.ground[idx], span.ground[idx + 1], index - idx);
-            const spread = THREE.MathUtils.lerp(spreadA, spreadB, t);
             positions.push(
-              a.e + dx * t - village[0] + dn / len * side * spread,
+              THREE.MathUtils.lerp(x0, x1, t),
               wireWorldHeight(a.ground! + attachA, b.ground! + attachB, span.sag, t, ground, terrain.exag, terrain.seaLevel),
-              village[1] - a.n - dn * t + dx / len * side * spread,
+              THREE.MathUtils.lerp(z0, z1, t),
             );
           }
         }

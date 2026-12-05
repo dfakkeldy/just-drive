@@ -27,6 +27,7 @@ export const CAUSEWAY_FIXTURES = Object.freeze({
 });
 
 const TOWER_BOX: readonly [number, number, number, number] = [622600, 5055200, 623850, 5056400];
+const TOWER_NEIGHBOR_BOX: readonly [number, number, number, number] = [621500, 5054500, 625000, 5057500];
 const POLE: RGB = [0.46, 0.48, 0.49], DARK: RGB = [0.24, 0.25, 0.26], HEAD: RGB = [0.36, 0.38, 0.40],
   LENS: RGB = [0.76, 0.78, 0.80], PED: RGB = [0.45, 0.44, 0.40], WBM: RGB = [0.44, 0.45, 0.44],
   WPOST: RGB = [0.30, 0.31, 0.31], STEEL: RGB = [0.33, 0.36, 0.38], RAIL: RGB = [0.28, 0.22, 0.17],
@@ -78,8 +79,10 @@ function bar3(m: Mesher, parent: THREE.Matrix4, ax: number, ay: number, az: numb
 
 export function causewayCustomTowers(): TowerPlacement[] {
   const out: TowerPlacement[] = [];
-  for (const line of causewayTransmissionLines(TOWER_BOX)) {
+  // Read unclipped neighbours so boundary towers (e.g. Port Hastings transition tower) get their true bisector yaw.
+  for (const line of causewayTransmissionLines(TOWER_NEIGHBOR_BOX)) {
     line.towers.forEach((t, i) => {
+      if (t.e < TOWER_BOX[0] || t.e > TOWER_BOX[2] || t.n < TOWER_BOX[1] || t.n > TOWER_BOX[3]) return;
       const a = line.towers[Math.max(0, i - 1)], b = line.towers[Math.min(line.towers.length - 1, i + 1)];
       out.push({
         e: t.e, n: t.n, ground: t.ground ?? 0, height: t.height,
