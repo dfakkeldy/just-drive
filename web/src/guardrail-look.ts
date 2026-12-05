@@ -186,7 +186,7 @@ if (railTimber > 0.5) {
 } else if (vRail.z < -1.5) {
   // Galvanized 3x7 steel wire rope: bright silver-zinc with a subtle braided glint.
   float twist = 0.94 + 0.12 * sin(vRail.x * 75.0 + vRail.y * 18.0);
-  diffuseColor.rgb = vec3(0.47, 0.48, 0.47) * twist;
+  diffuseColor.rgb = vec3(0.56, 0.57, 0.56) * twist;
   railShine = 0.95;
 } else if (vRail.z < -0.5) {
   diffuseColor.rgb = vec3(0.29, 0.30, 0.29);

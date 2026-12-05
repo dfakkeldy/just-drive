@@ -363,6 +363,10 @@ export class Guardrails {
         }
       }
     }
+    if (this.causewayCable) {
+      const cg = this.causewayCable.cowClearance(body);
+      if (cg < minimum) minimum = cg;
+    }
     return minimum;
   }
   /** Distinguish unfinished plans from actual rails, so accepted animals survive unrelated tile arrivals.
@@ -602,6 +606,18 @@ export class Guardrails {
     car.heading = limitedYaw === 0 ? heading : heading + limitedYaw;
     // pushOut already projects speed; an aggregate seam clamp changes that frame again.
     if (yaw !== limitedYaw) car.speed = car.vx * Math.sin(car.heading) - car.vz * Math.cos(car.heading);
+  }
+  /** Pure, side-effect-free clearance check against the causeway cable guardrail (always true off the causeway). */
+  allowsCable(body: { x: number; z: number; heading: number; spec?: Pushable['spec'] }): boolean {
+    return this.causewayCable ? this.causewayCable.allowsBody(body) : true;
+  }
+  /** Push a body out of only the causeway cable guardrail (used by soloContacts for solo trailers). */
+  blockCable(car: Pushable, dt = 1 / 120): void {
+    if (!this.causewayCable) return;
+    const heading = car.heading;
+    if (this.causewayCable.block(car, dt)) this.lastRoadMoved = true;
+    this.clampRailYaw(car, heading, dt);
+    if (dt === 0) car.heading = heading;
   }
   /** Push a body out of only the pony-truss bridge rails (used by soloContacts for solo trailers). */
   blockBridge(car: Pushable, dt = 1 / 120): void {
