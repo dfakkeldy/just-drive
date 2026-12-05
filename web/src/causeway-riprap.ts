@@ -284,9 +284,9 @@ export class CausewaySite implements Site, RockSite {
   riprapWeight(east: number, north: number, rawHeight: number): number {
     const emb = this.embankmentWeight(east, north, rawHeight);
     if (emb <= 0.001) return 0;
-    // Stay clear of Highway 104 asphalt (3.6 m) so rock normals never bleed onto the road,
+    // Stay clear of Highway 104 asphalt (3.6 m) so rock normals never bleed onto the road or white edge stripe,
     // while meeting the roughened gravel shoulder cleanly with no olive grass seam between them.
-    const hwClear = smooth(this.halfWidth + 0.25, this.halfWidth + 1.05, this.lastHit.absDist);
+    const hwClear = smooth(this.halfWidth + 0.5, this.halfWidth + 1.5, this.lastHit.absDist);
     if (hwClear <= 0.001) return 0;
     // Also stay clear of the gravel Railroad bed running along the SE side of the causeway.
     let railClear = 1;
@@ -611,19 +611,30 @@ export class CausewayBoulders {
       const pitch = (rand() - 0.5) * 0.55;
       const roll = (rand() - 0.5) * 0.55;
       const tone = rand(), warmth = rand(), bright = 0.72 + 0.56 * rand();
-      // Measure the exact rotated rock footprint so no transformed vertex can breach road, rail or tower clearance.
+      // Measure exact rotated footprint radius, vertical bounds, and max horizontal span (enforcing 0.5-2.0 m riprap).
       tmpE.set(pitch, yaw, roll);
       tmpQ.setFromEuler(tmpE);
       tmpS.set(sx, sy, sz);
       tmpM.compose(tmpP, tmpQ, tmpS);
       let footR = 0, minLocalY = Infinity, maxLocalY = -Infinity;
+      const rxz: [number, number][] = [];
       for (const [vx, vy, vz] of verts) {
         tmpV.set(vx, vy, vz).applyMatrix4(tmpM);
+        rxz.push([tmpV.x, tmpV.z]);
         const hr = Math.hypot(tmpV.x, tmpV.z);
         if (hr > footR) footR = hr;
         if (tmpV.y < minLocalY) minLocalY = tmpV.y;
         if (tmpV.y > maxLocalY) maxLocalY = tmpV.y;
       }
+      let maxSpan2 = 0;
+      for (let a = 0; a < rxz.length; a++) {
+        for (let b = a + 1; b < rxz.length; b++) {
+          const d2 = (rxz[a][0] - rxz[b][0]) ** 2 + (rxz[a][1] - rxz[b][1]) ** 2;
+          if (d2 > maxSpan2) maxSpan2 = d2;
+        }
+      }
+      const maxSpan = Math.sqrt(maxSpan2);
+      if (maxSpan < 0.50 || maxSpan > 2.00) return;
       if (site.highwayDistance(e, n) - footR < site.hwHalfWidth + 1.15) return;
       if (site.railDistance(e, n) - footR < 3.05) return;
       for (const t of towers) {

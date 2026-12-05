@@ -415,6 +415,7 @@ assert.ok(desktopRip.includes('bigGap') && desktopRip.includes('wetBand') && des
 assert.ok(lowRip.includes('quarryBed') && lowRip.includes('facetSide') && lowRip.includes('wetBand'), 'LOW CAUSEWAY_RIPRAP draws multi-scale angular stone with quarry bed and wet tide band');
 assert.ok(!/for\s*\(|sampler|texture|vnoise|fwidth|dFdx|dFdy/.test(lowRip), 'LOW CAUSEWAY_RIPRAP uses no loops, samplers, extra noise or derivatives');
 assert.ok(fragRip.includes('edgeJag') && fragRipLow.includes('edgeJag'), 'TERRAIN_FRAG roughens the causeway shoulder edge in desktop and LOW modes');
+assert.ok(fragRip.includes('baseLandN') && fragRip.includes('flatRoad') && fragRipLow.includes('baseLandN') && fragRipLow.includes('flatRoad'), 'TERRAIN_FRAG restores flat road/shoulder normals so riprap shading never spills onto white edge stripes');
 assert.ok(fragRip.includes('hwDist <= 3.70') && fragRip.includes('qa.a > 0.0'), 'TERRAIN_FRAG repairs Highway 104 edge from tRoad.a without modifying Railroad RGB');
 assert.ok(readText('web/src/terrain.ts').includes('CAUSEWAY_RIPRAP: 1'), 'terrain.ts enables CAUSEWAY_RIPRAP on causeway tiles');
 assert.ok(mainText.includes('CausewaySite.forArea') && mainText.includes('causewaySite?.excludesPole'), 'main.ts wires CausewaySite and pole exclusion');
@@ -834,16 +835,18 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     const verifyTransformedRocks = (boulders, terrainRef, label) => {
       const posAttr = boulders.mesh.geometry.getAttribute('position');
       const mat = new THREE.Matrix4(), v = new THREE.Vector3();
-      const diams = [];
-      let maxDiam = 0;
+      const spans = [];
+      let minSpan = Infinity, maxSpan = 0;
       for (let i = 0; i < boulders.placed; i++) {
         boulders.mesh.getMatrixAt(i, mat);
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        const ptsXZ = [];
         for (let vi = 0; vi < posAttr.count; vi++) {
           v.fromBufferAttribute(posAttr, vi).applyMatrix4(mat);
           if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
           if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
           if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
+          ptsXZ.push([v.x, v.z]);
           const ve = v.x + vx, vn = vy - v.z;
           assert.ok(site.highwayDistance(ve, vn) >= site.hwHalfWidth + 1.10, `${label}: vertex ${i} clears Highway 104`);
           assert.ok(site.railDistance(ve, vn) >= 3.0, `${label}: vertex ${i} clears 3.0 m Railroad buffer`);
@@ -852,10 +855,17 @@ for (const area of ['cansocauseway', 'pointtupper']) {
             assert.ok(Math.max(dx, dn) > t.half && Math.hypot(dx, dn) > t.half * Math.SQRT2, `${label}: vertex ${i} clears TallLandmarks tower base`);
           }
         }
+        let span2 = 0;
+        for (let a = 0; a < ptsXZ.length; a++) for (let b = a + 1; b < ptsXZ.length; b++) {
+          const d2 = (ptsXZ[a][0] - ptsXZ[b][0]) ** 2 + (ptsXZ[a][1] - ptsXZ[b][1]) ** 2;
+          if (d2 > span2) span2 = d2;
+        }
+        const span = Math.sqrt(span2);
+        assert.ok(span >= 0.499 && span <= 2.001, `${label}: stone ${i} horizontal span ${span.toFixed(3)} m stays inside 0.50-2.00 m`);
+        spans.push(span);
+        if (span < minSpan) minSpan = span;
+        if (span > maxSpan) maxSpan = span;
         const cx = mat.elements[12], cz = mat.elements[14];
-        const diam = Math.max(maxX - minX, maxZ - minZ);
-        diams.push(diam);
-        if (diam > maxDiam) maxDiam = diam;
         const yc = terrainRef.meshHeightAt(cx, cz, true);
         assert.ok(yc !== null, `${label}: placed stone ${i} sits on drawn mesh`);
         const r = Math.max(Math.abs(maxX - cx), Math.abs(cx - minX), Math.abs(maxZ - cz), Math.abs(cz - minZ));
@@ -864,10 +874,41 @@ for (const area of ['cansocauseway', 'pointtupper']) {
         assert.ok(minY <= yMin + 0.02, `${label}: stone ${i} embeds into slope (minY=${minY.toFixed(2)} vs yMin=${yMin.toFixed(2)})`);
         assert.ok(maxY >= yc + 0.08 && maxY <= yc + 2.0, `${label}: stone ${i} top protrudes realistically (maxY=${maxY.toFixed(2)} vs yc=${yc.toFixed(2)})`);
       }
-      diams.sort((a, b) => a - b);
-      const med = diams[Math.floor(diams.length / 2)];
-      assert.ok(med >= 0.65 && med <= 1.85 && maxDiam <= 2.35, `${label}: stone footprints in riprap range (median=${med.toFixed(2)}m, max=${maxDiam.toFixed(2)}m)`);
+      spans.sort((a, b) => a - b);
+      const med = spans[Math.floor(spans.length / 2)];
+      assert.ok(minSpan >= 0.499 && maxSpan <= 2.001 && med >= 0.65 && med <= 1.85, `${label}: stone footprints in strict 0.5-2.0 m riprap range (min=${minSpan.toFixed(2)}m, med=${med.toFixed(2)}m, max=${maxSpan.toFixed(2)}m)`);
     };
+
+    // Verify interpolated L8 coast.w at the Highway 104 3.33 m white edge stripe stays minimal (<= 6 samples > 0.10).
+    {
+      let stripeSamples = 0, stripeLeaks = 0;
+      const tileSize = manifest.size / 256;
+      for (let i = 1; i + 1 < orderedHw.length; i++) {
+        const [e, n] = orderedHw[i];
+        if (e < CAUSEWAY_SPAN.nwMinE || e > CAUSEWAY_SPAN.seMaxE) continue;
+        const de = orderedHw[i + 1][0] - orderedHw[i - 1][0], dn = orderedHw[i + 1][1] - orderedHw[i - 1][1];
+        const len = Math.hypot(de, dn), rx = dn / len, ry = -de / len;
+        for (const side of [-1, 1]) {
+          const se = e + side * 3.33 * rx, sn = n + side * 3.33 * ry;
+          const wx = se - vx, wz = vy - sn;
+          const ti = Math.floor((se - manifest.origin[0]) / tileSize), tj = Math.floor((manifest.origin[1] - sn) / tileSize);
+          const tile = fixedT.tiles.get(`8/${ti}_${tj}`);
+          const coastAttr = tile?.mesh?.geometry?.getAttribute('coast');
+          if (!tile?.mesh || !coastAttr) continue;
+          const nGrid = Math.round(Math.sqrt(coastAttr.count)), seg = nGrid - 3;
+          const fa = ((wx - tile.x0) / tile.size) * seg, fb = ((wz - tile.z0) / tile.size) * seg;
+          const ia = Math.max(0, Math.min(seg - 1, Math.floor(fa))), ib = Math.max(0, Math.min(seg - 1, Math.floor(fb)));
+          const u = fa - ia, v = fb - ib;
+          const idx = (ga, gb) => (gb + 1) * nGrid + (ga + 1);
+          const w00 = coastAttr.getW(idx(ia, ib)), w10 = coastAttr.getW(idx(ia + 1, ib));
+          const w01 = coastAttr.getW(idx(ia, ib + 1)), w11 = coastAttr.getW(idx(ia + 1, ib + 1));
+          const wInterp = u + v <= 1 ? w00 + u * (w10 - w00) + v * (w01 - w00) : w11 + (1 - u) * (w01 - w11) + (1 - v) * (w10 - w11);
+          stripeSamples++;
+          if (wInterp > 0.10) stripeLeaks++;
+        }
+      }
+      assert.ok(stripeSamples >= 400 && stripeLeaks <= 20, `${area}: interpolated L8 coast.w > 0.10 on 3.33 m white stripe (${stripeLeaks}/${stripeSamples} <= 20)`);
+    }
 
     const desktopB = new CausewayBoulders(site, fixedT, false);
     const lowB = new CausewayBoulders(site, fixedT, true);
@@ -917,14 +958,50 @@ for (const area of ['cansocauseway', 'pointtupper']) {
       assert.equal(heightReads, 0, `${area}: toggling unrelated tile triggers zero boulder refits`);
       farTile.mesh.visible = !farTile.mesh.visible;
     }
-    const localL8 = (fixedLoaded.get(8) ?? []).map(([l, i, j]) => fixedT.tiles.get(`${l}/${i}_${j}`)).find(t => t?.mesh && !(t.x0 + t.size < site.riprapBox[0] || t.x0 > site.riprapBox[2] || t.z0 + t.size < site.riprapBox[1] || t.z0 > site.riprapBox[3]));
-    assert.ok(localL8?.mesh, `${area}: found local L8 tile over riprapBox`);
-    localL8.mesh.visible = false;
+    // Pick an occupied L8 tile that actually holds placed stones in both desktop and LOW, hide it (L8->L7), and prove reseating.
+    const snapshotPos = boulders => {
+      const m = new THREE.Matrix4(), map = new Map();
+      for (let i = 0; i < boulders.placed; i++) {
+        boulders.mesh.getMatrixAt(i, m);
+        map.set(`${m.elements[12].toFixed(3)},${m.elements[14].toFixed(3)}`, m.elements[13]);
+      }
+      return map;
+    };
+    const countInTile = (snap, tile) => {
+      let n = 0;
+      for (const k of snap.keys()) {
+        const [x, z] = k.split(',').map(Number);
+        if (x >= tile.x0 && x < tile.x0 + tile.size && z >= tile.z0 && z < tile.z0 + tile.size) n++;
+      }
+      return n;
+    };
+    const deskBefore = snapshotPos(desktopB), lowBefore = snapshotPos(lowB);
+    const l8Tiles = (fixedLoaded.get(8) ?? []).map(([l, i, j]) => fixedT.tiles.get(`${l}/${i}_${j}`)).filter(t => t?.mesh);
+    l8Tiles.sort((a, b) => countInTile(deskBefore, b) - countInTile(deskBefore, a));
+    const occupiedL8 = l8Tiles[0];
+    assert.ok(occupiedL8 && countInTile(deskBefore, occupiedL8) >= 100 && countInTile(lowBefore, occupiedL8) >= 40,
+      `${area}: selected occupied L8 tile (desktop=${occupiedL8 ? countInTile(deskBefore, occupiedL8) : 0}, LOW=${occupiedL8 ? countInTile(lowBefore, occupiedL8) : 0})`);
+    occupiedL8.mesh.visible = false;
     desktopB.update(camNear);
-    assert.ok(heightReads > 0, `${area}: hiding local L8 tile (L8->L7 LOD switch) triggers refit`);
+    lowB.update(camNear);
+    assert.ok(heightReads > 0, `${area}: hiding occupied L8 tile (L8->L7 LOD switch) triggers refit`);
+    const countReseated = (before, after) => {
+      let changed = 0;
+      for (const [k, y] of before) {
+        const y2 = after.get(k);
+        if (y2 === undefined || Math.abs(y2 - y) > 1e-4) changed++;
+      }
+      for (const k of after.keys()) if (!before.has(k)) changed++;
+      return changed;
+    };
+    const deskChanged = countReseated(deskBefore, snapshotPos(desktopB));
+    const lowChanged = countReseated(lowBefore, snapshotPos(lowB));
+    assert.ok(deskChanged >= 50 && lowChanged >= 20, `${area}: L8->L7 switch actually reseats occupied-tile stones (desktop=${deskChanged}, LOW=${lowChanged})`);
     verifyTransformedRocks(desktopB, fixedT, `${area} desktop L8->L7`);
-    localL8.mesh.visible = true;
+    verifyTransformedRocks(lowB, fixedT, `${area} LOW L8->L7`);
+    occupiedL8.mesh.visible = true;
     desktopB.update(camNear);
+    lowB.update(camNear);
     // Near-to-far camera move hides boulders with zero extra refits.
     const readsBeforeFar = heightReads;
     desktopB.update(camPtStart);

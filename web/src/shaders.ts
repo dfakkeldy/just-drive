@@ -1070,6 +1070,9 @@ void main() {
   albedo *= 1.0 - wet * 0.42;
 #endif
 
+#ifdef CAUSEWAY_RIPRAP
+  vec3 baseLandN = n;
+#endif
 #ifdef COAST_SHORE
   coastSurface(p, vGround, fine, dist, albedo, n);
 #endif
@@ -1174,7 +1177,7 @@ void main() {
 #else
       float edgeJag = (vnoise(p * 0.85) - 0.5) * 0.75 + (vnoise(p * 2.3) - 0.5) * 0.32;
 #endif
-      float outerLo = max(0.35, (rkind < 1.5 ? 0.55 : 0.25) + edgeJag * 0.75);
+      float outerLo = max(0.55, (rkind < 1.5 ? 0.75 : 0.35) + edgeJag * 0.65);
       shoulder = (1.0 - smoothstep(rhalf + outerLo, rhalf + outerLo + 0.55 + aa, rdist)) * (1.0 - onRoad);
       gravel *= mix(vec3(1.0), vec3(0.72, 0.71, 0.69), smoothstep(0.005, 0.35, vCoast.w * coastOn));
     }
@@ -1292,6 +1295,11 @@ void main() {
     }
 #endif
     albedo = mix(albedo, surface, onRoad * roadPaint);
+#ifdef CAUSEWAY_RIPRAP
+    // Keep Highway 104 asphalt (and white edge lines) plus shoulder flat even where mesh triangles interpolate vCoast.w.
+    float flatRoad = clamp(onRoad + shoulder * 0.85, 0.0, 1.0) * roadPaint;
+    if (flatRoad > 0.001) n = normalize(mix(n, baseLandN, flatRoad));
+#endif
     canopy *= 1.0 - max(onRoad, shoulder);
   }
 
