@@ -399,10 +399,10 @@ void coastSurface(vec2 p, float drawnHeight, float fine, float distance, inout v
   float rip = vCoast.w * coastOn;
   if (rip < 0.001) return;
   float ripH = seaLevel + (drawnHeight - seaLevel) / coastExag;
-  vec3 coolDark = vec3(0.046, 0.050, 0.056), coolMid = vec3(0.120, 0.123, 0.126);
-  vec3 warmGrey = vec3(0.156, 0.140, 0.120), ochreRust = vec3(0.184, 0.146, 0.106), paleGran = vec3(0.222, 0.214, 0.198);
+  vec3 coolDark = vec3(0.088, 0.094, 0.098), coolMid = vec3(0.186, 0.195, 0.188);
+  vec3 warmGrey = vec3(0.242, 0.232, 0.214), ochreRust = vec3(0.270, 0.198, 0.156), paleGran = vec3(0.325, 0.320, 0.298);
 #ifdef LOW
-  vec3 quarryBed = mix(vec3(0.086, 0.084, 0.080), vec3(0.158, 0.150, 0.138), fine);
+  vec3 quarryBed = mix(vec3(0.135, 0.138, 0.134), vec3(0.245, 0.240, 0.225), fine);
   albedo = mix(albedo, quarryBed * mix(0.42, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, ripH + (fine - 0.5) * 0.25)), smoothstep(0.002, 0.08, rip));
   float gA = 0.5 + 0.5 * sin(p.x * 7.1 + p.y * 5.3 + fine * 4.7) * cos(p.x * 4.9 - p.y * 7.7);
   float gB = 0.5 + 0.5 * sin(p.x * 13.7 - p.y * 11.3) * cos(p.x * 9.3 + p.y * 14.1);
@@ -432,7 +432,7 @@ void coastSurface(vec2 p, float drawnHeight, float fine, float distance, inout v
   normal = normalize(normal + vec3(tilt.x, 0.0, tilt.y) * (0.72 * ripEdge * lowFade));
 #else
   float crag = fbm(p * 2.8), micro = vnoise(p * 11.0), grain = vnoise(p * 26.0);
-  vec3 quarryBed = mix(vec3(0.082, 0.080, 0.076), vec3(0.158, 0.150, 0.138), crag) * (0.84 + 0.32 * grain);
+  vec3 quarryBed = mix(vec3(0.130, 0.132, 0.128), vec3(0.242, 0.236, 0.222), crag) * (0.84 + 0.32 * grain);
   albedo = mix(albedo, quarryBed * mix(0.40, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, ripH + (crag - 0.5) * 0.25)), smoothstep(0.002, 0.08, rip));
   vec2 warp = vec2(fbm(p * 0.95), fbm(p * 0.95 + vec2(19.3, 7.1))) - 0.5;
   vec2 bp = p * 1.15 + warp * 0.56, bi = floor(bp), bf = fract(bp), bigOff = vec2(0.0), bigCell = bi;

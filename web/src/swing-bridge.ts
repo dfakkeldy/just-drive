@@ -95,7 +95,12 @@ const STRIPE_YELLOW: RGB = [0.55, 0.40, 0.04];
 const STRIPE_WHITE: RGB = [0.55, 0.55, 0.52];
 const GUARDRAIL: RGB = [0.42, 0.43, 0.42];
 const CONCRETE: RGB = [0.36, 0.37, 0.34];
+const CONCRETE_WARM: RGB = [0.43, 0.40, 0.34];
 const CONCRETE_DARK: RGB = [0.25, 0.26, 0.24];
+const GATE_STEEL: RGB = [0.32, 0.33, 0.33];
+const CABIN_GLASS: RGB = [0.06, 0.09, 0.11];
+const HAZARD_YELLOW: RGB = [0.78, 0.56, 0.02];
+const HAZARD_BLACK: RGB = [0.05, 0.05, 0.05];
 const RAIL_BED: RGB = [0.20, 0.19, 0.18];
 const RAIL_TIE: RGB = [0.15, 0.11, 0.08];
 const RAIL_STEEL: RGB = [0.28, 0.23, 0.19];
@@ -200,13 +205,34 @@ function buildSpanGeometry(halfLength: number, low: boolean, rail: RailProfile):
   // Concrete curbs along north roadway edge and highway-rail divider.
   m.box(0, 0.13, hwyZ - D.highwayHalfWidth - 0.24, fullLen, 0.26, 0.48, CONCRETE, false);
   m.box(0, 0.15, divZ, fullLen, 0.30, 0.46, CONCRETE, false);
-  // Galvanized highway guardrails (triple-rail on desktop, single-rail on LOW).
+  // Galvanized highway guardrails on green steel posts (triple-rail on desktop, single-rail on LOW).
   const railHeights = low ? [0.68] : [0.45, 0.72, 0.99];
   for (const rz of [hwyZ - D.highwayHalfWidth - 0.18, divZ - 0.16]) {
     for (const ry of railHeights) m.box(0, ry, rz, fullLen, 0.14, 0.09, GUARDRAIL, false);
     if (!low) {
       const postStep = fullLen / 16;
-      for (let i = 0; i <= 16; i++) m.box(-halfLength + i * postStep, 0.55, rz, 0.12, 0.95, 0.12, GUARDRAIL, true);
+      for (let i = 0; i <= 16; i++) m.box(-halfLength + i * postStep, 0.55, rz, 0.12, 0.95, 0.12, GREEN_CHORD, true);
+    }
+  }
+  // North pedestrian sidewalk outside the north highway guardrail, with green picket railing (desktop).
+  const walkZ = hwyZ - D.highwayHalfWidth - 0.75;
+  m.box(0, 0.08, walkZ, fullLen, 0.18, 0.95, CONCRETE, false);
+  const railEdgeZ = -halfW + 0.12;
+  m.box(0, 1.08, railEdgeZ, fullLen, 0.08, 0.08, GREEN_CHORD, false);
+  m.box(0, 0.26, railEdgeZ, fullLen, 0.06, 0.06, GREEN_CHORD, false);
+  if (!low) {
+    const pickets = 44;
+    for (let i = 0; i <= pickets; i++) {
+      const px = -halfLength + 0.8 + (fullLen - 1.6) * (i / pickets);
+      const thick = i % 4 === 0 ? 0.09 : 0.04;
+      m.box(px, 0.67, railEdgeZ, thick, 0.82, thick, GREEN_WEB, true);
+    }
+    // Yellow-and-black hazard markers facing oncoming traffic at each bridge entrance divider post.
+    for (const sgn of [-1, 1]) {
+      const mx = sgn * (halfLength - 1.2);
+      const mz = sgn < 0 ? divZ - 0.12 : hwyZ - D.highwayHalfWidth - 0.18;
+      m.box(mx, 1.35, mz, 0.08, 0.92, 0.34, HAZARD_YELLOW, false);
+      for (const dy of [-0.26, 0, 0.26]) m.box(mx + sgn * 0.03, 1.35 + dy, mz, 0.04, 0.12, 0.32, HAZARD_BLACK, false);
     }
   }
 
@@ -335,6 +361,16 @@ function buildSpanGeometry(halfLength: number, low: boolean, rail: RailProfile):
     flatBar(m, -cHalf, -halfW, cHalf, halfW, D.peakHeight - 0.14, 0.20, 0.22, GREEN_WEB);
     flatBar(m, -cHalf, halfW, cHalf, -halfW, D.peakHeight - 0.14, 0.20, 0.22, GREEN_WEB);
   }
+  // 6. Overhead bridge operator control house suspended in the central pivot tower bay (5 Dec 2026 footage).
+  m.at(0, 0, 0);
+  const cabY = D.portalClearance + 2.05;
+  m.box(0, cabY, 0.3, 4.6, 2.35, 5.4, GREEN_CHORD, false);
+  m.box(0, cabY - 1.26, 0.3, 4.9, 0.22, 5.7, GREEN_DARK, false);
+  m.box(0, cabY + 1.24, 0.3, 4.9, 0.18, 5.7, GREEN_DARK, false);
+  if (!low) {
+    for (const sx of [-2.32, 2.32]) m.box(sx, cabY + 0.15, 0.3, 0.06, 0.85, 3.8, CABIN_GLASS, false);
+    for (const sz of [-2.42, 3.02]) m.box(0, cabY + 0.15, sz, 3.2, 0.85, 0.06, CABIN_GLASS, false);
+  }
 
   return m.geometry();
 }
@@ -412,7 +448,7 @@ function buildBaseGeometry(halfLength: number, openDeltaYaw: number, low: boolea
     }
   }
 
-  // 4. Iconic green curved-corner highway signal portal arches at both approaches (clear of the 9 m barrier arm).
+  // 4. Iconic green curved-corner highway signal portal arches on tapered concrete pedestals, plus steel barrier gate frames.
   for (const sgn of [-1, 1]) {
     const px = sgn * (halfLength + D.portalOffset);
     const legW = 0.56, legD = 0.58;
@@ -423,8 +459,17 @@ function buildBaseGeometry(halfLength: number, openDeltaYaw: number, low: boolea
       crossBar(m, px, hClear - 0.85, hwyZ + side * halfSpan, hClear + 0.15, hwyZ + side * (halfSpan - 1.0), legD * 0.95, 0.46, GREEN_PORTAL);
       m.at(px, 0, hwyZ);
       const lz = side * (halfSpan + legW * 0.5);
-      m.box(0, (hTop - 1.0) * 0.5, lz, legD, hTop + 1.0, legW, GREEN_PORTAL, true);
-      m.box(0, 0.35, lz, legD * 1.45, 1.7, legW * 1.65, GREEN_PORTAL, true);
+      // Tapered beige concrete pedestal (2.15 m above deck, buried below deck so slopes stay grounded) + flared green column base.
+      m.box(0, 0.15, lz, 1.45, 2.75, 1.38, CONCRETE_WARM, true);
+      m.box(0, 1.80, lz, 1.15, 0.72, 1.06, CONCRETE_WARM, true);
+      m.box(0, 2.55, lz, 0.82, 0.85, 0.82, GREEN_PORTAL, true);
+      m.box(0, 2.15 + (hTop - 2.15) * 0.5, lz, legD, hTop - 2.15, legW, GREEN_PORTAL, true);
+      // Yellow-and-black diagonal hazard plaque on the oncoming-traffic face of each concrete pedestal.
+      const hx = sgn * 0.74;
+      m.box(hx, 1.18, lz, 0.05, 0.88, 0.34, HAZARD_YELLOW, false);
+      if (!low) {
+        for (const dy of [-0.26, 0, 0.26]) m.box(hx + sgn * 0.025, 1.18 + dy, lz, 0.03, 0.12, 0.32, HAZARD_BLACK, false);
+      }
       const sigZ = side * (halfSpan + legW + 0.34);
       const sigY = 4.25;
       m.box(sgn * 0.12, sigY, sigZ, 0.38, 1.18, 0.38, SIGNAL_YELLOW, false);
@@ -440,6 +485,19 @@ function buildBaseGeometry(halfLength: number, openDeltaYaw: number, low: boolea
     m.at(px, 0, hwyZ);
     m.box(0, hClear + beamH * 0.5, 0, legD, beamH, (halfSpan + legW) * 2, GREEN_PORTAL, false);
     m.box(sgn * (legD * 0.5 + 0.03), hClear + beamH * 0.5, 0, 0.06, beamH * 0.68, halfSpan * 1.75, GREEN_SIGN, false);
+
+    // Grey steel barrier-gate pivot frames flanking both sides of Highway 104 at ±(halfLength + 9.0) m (outside swing sweep).
+    const gx = sgn * (halfLength + 9.0);
+    m.at(gx, 0, hwyZ);
+    for (const side of [-1, 1]) {
+      const gz = side * 4.45;
+      m.box(0, 0.45, gz, 0.68, 2.35, 0.58, CONCRETE, true);
+      m.box(0, 2.05, gz, 0.22, 1.65, 0.72, GATE_STEEL, false);
+      if (!low) {
+        m.box(0, 2.86, gz, 0.92, 0.18, 0.34, GATE_STEEL, false);
+        for (const dx of [-0.38, 0.38]) m.box(dx, 2.05, gz, 0.14, 1.62, 0.18, GATE_STEEL, true);
+      }
+    }
   }
 
   return m.geometry();

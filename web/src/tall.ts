@@ -133,10 +133,11 @@ export class TallLandmarks {
   readonly group = new THREE.Group();
   readonly solids: Solid[] = [];
   readonly time = { value: 0 };
-  private readonly seating: { p: TallPoint; base: TallPoint; mesh: THREE.InstancedMesh; index: number; offset: number; height: number; scale: [number, number, number]; yaw: number }[] = [];
+  private readonly seating: { p: TallPoint; base: TallPoint; mesh: THREE.InstancedMesh; index: number; offset: number; height: number; scale: [number, number, number]; yaw: number; causewayPower?: boolean }[] = [];
   private readonly dummy = new THREE.Object3D();
   private readonly wires: { mesh: THREE.LineSegments; x: number; z: number; radius: number }[] = [];
   private nextSeat = 0;
+  private hideCausewayPower = false;
   readonly turbineCount: number;
   readonly coarse: boolean;
   readonly causewayLinesOnly: boolean;
@@ -187,8 +188,8 @@ export class TallLandmarks {
       // Whole root square: never use a roadside draw-distance cutoff. Camera far plane and LAND_LIGHT fog apply.
       mesh.frustumCulled = false; mesh.name = 'tall'; this.group.add(mesh); return mesh;
     };
-    const seat = (mesh: THREE.InstancedMesh, index: number, p: TallPoint, offset: number, scale: [number, number, number], yaw = 0, base = p) => {
-      this.seating.push({ p, base, mesh, index, offset, height: NaN, scale, yaw });
+    const seat = (mesh: THREE.InstancedMesh, index: number, p: TallPoint, offset: number, scale: [number, number, number], yaw = 0, base = p, causewayPower = false) => {
+      this.seating.push({ p, base, mesh, index, offset, height: NaN, scale, yaw, causewayPower });
     };
     const makeBeaconGeometry = (phases: Float32Array, specs: Float32Array, colours: Float32Array) => {
       const g = new THREE.PlaneGeometry(1, 1);
@@ -321,7 +322,8 @@ export class TallLandmarks {
       const mesh = make(mastGeometry(isPower), metal, list.length);
       list.forEach((p, i) => {
         const wScale = isPower ? towerWidthScale(p.height, p.kind) : p.height;
-        seat(mesh, i, p, 0, [wScale, p.height, wScale], 'yaw' in p ? Number(p.yaw) : 0);
+        const isCausewayTower = isPower && p.e >= 622600 && p.e <= 623850 && p.n >= 5055200 && p.n <= 5056400;
+        seat(mesh, i, p, 0, [wScale, p.height, wScale], 'yaw' in p ? Number(p.yaw) : 0, p, isCausewayTower);
         const half = wScale * (isPower ? .13 : .035);
         this.solids.push({ x: p.e - village[0], z: village[1] - p.n, half, halfWidth: half, heading: 0 });
         if (dark) {
@@ -364,7 +366,10 @@ export class TallLandmarks {
     // LOW hides wires past 1800 m, so it keeps 2.5 km buckets it can switch off.
     const wireBuckets = new Map<string, number[]>();
     for (const line of data.lines) {
-      const tiers = line.circuits === 2 ? [0.82, 1.0] : [1.0];
+      // Canso Causeway double-circuit line L7004;L7003 has 3 vertical crossarms x 2 sides = 6 conductors (5 Dec 2026 footage).
+      const isCausewayDouble = line.source === 'osm:w185892766';
+      const tiers = isCausewayDouble ? [0.66, 0.79, 0.92] : line.circuits === 2 ? [0.82, 1.0] : [1.0];
+      const sides = isCausewayDouble ? [-1, 1] : [-1, 0, 1];
       for (let k = 0; k < line.spans.length; k++) {
         const a = line.towers[k], b = line.towers[k + 1], span = line.spans[k];
         const steps=(span.ground.length-1)*(low?1:2);
@@ -380,7 +385,7 @@ export class TallLandmarks {
         for (const tier of tiers) {
           const attachA = a.kind === 'crossing' ? hA * 0.82 : hA * tier;
           const attachB = b.kind === 'crossing' ? hB * 0.82 : hB * tier;
-          for (const side of [-1, 0, 1]) for (let j = 0; j < steps; j++) for (const t of [j / steps, (j + 1) / steps]) {
+          for (const side of sides) for (let j = 0; j < steps; j++) for (const t of [j / steps, (j + 1) / steps]) {
             // Stretch ground only; keep structure sizes and sag in real metres.
             const index = t * (span.ground.length - 1), idx = Math.min(span.ground.length - 2, Math.floor(index));
             const ground = THREE.MathUtils.lerp(span.ground[idx], span.ground[idx + 1], index - idx);
@@ -410,6 +415,24 @@ export class TallLandmarks {
   }
   private readonly low: boolean;
   private bakedHeight(h: number): number { return h > this.terrain.seaLevel ? this.terrain.seaLevel + (h - this.terrain.seaLevel) * this.terrain.exag : h; }
+  /** Hide generic causeway tower instances while close-up CausewayFixtures draws the real 3-crossarm & Y-top towers. */
+  setCausewayCustomTowers(active: boolean): void {
+    if (active === this.hideCausewayPower) return;
+    this.hideCausewayPower = active;
+    for (const s of this.seating) {
+      if (!s.causewayPower) continue;
+      const x = s.p.e - this.terrain.manifest.village[0], z = this.terrain.manifest.village[1] - s.p.n;
+      const height = this.bakedHeight(s.base.ground ?? 0);
+      s.height = height;
+      this.dummy.position.set(x, height + s.offset, z);
+      this.dummy.rotation.set(0, s.yaw, 0);
+      if (active) this.dummy.scale.set(0, 0, 0);
+      else this.dummy.scale.set(...s.scale);
+      this.dummy.updateMatrix();
+      s.mesh.setMatrixAt(s.index, this.dummy.matrix);
+      s.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
   update(camera: THREE.Camera, seconds: number): void {
     this.time.value = seconds;
     // A bounded seating pass twice a second, no allocations and no per-rotor CPU transform per frame.
@@ -420,7 +443,10 @@ export class TallLandmarks {
         const bx = s.base.e - this.terrain.manifest.village[0], bz = this.terrain.manifest.village[1] - s.base.n;
         const height = 'hub' in s.base ? this.terrain.heightAt(bx, bz) ?? this.bakedHeight(s.base.ground ?? 0) : this.bakedHeight(s.base.ground ?? 0);
         if (height === s.height) continue; s.height = height;
-        this.dummy.position.set(x, height + s.offset, z); this.dummy.rotation.set(0, s.yaw, 0); this.dummy.scale.set(...s.scale); this.dummy.updateMatrix();
+        this.dummy.position.set(x, height + s.offset, z); this.dummy.rotation.set(0, s.yaw, 0);
+        if (this.hideCausewayPower && s.causewayPower) this.dummy.scale.set(0, 0, 0);
+        else this.dummy.scale.set(...s.scale);
+        this.dummy.updateMatrix();
         s.mesh.setMatrixAt(s.index, this.dummy.matrix); s.mesh.instanceMatrix.needsUpdate = true;
       }
     }

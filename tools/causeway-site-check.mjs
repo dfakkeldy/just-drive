@@ -7,6 +7,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { CausewaySite, CausewayBoulders, CAUSEWAY_SPAN, causewayTowerFootprints, buildQuarryBoulderGeometry } from '../web/src/causeway-riprap.ts';
+import { CausewayFixtures, CAUSEWAY_FIXTURES, causewayCustomTowers } from '../web/src/causeway-fixtures.ts';
+import { TroyTrailheadSite, TroyTrailhead, TROY_TRAILHEAD } from '../web/src/troy-trailhead.ts';
 import { CausewayCableRail, CABLE_RAIL, buildCausewayCableRuns } from '../web/src/guardrail-cable.ts';
 import { RAIL_ANCHOR, RAIL_CABLE, RAIL_METAL_POST } from '../web/src/guardrail-look.ts';
 import { Guardrails } from '../web/src/guardrails.ts';
@@ -208,12 +210,20 @@ const synthBridge = {
   id: 35, name: 'Highway 104', kind: 1, halfWidth: 3.6, bridge: true,
   pts: [[623624, 5056078], [623711, 5056108]],
 };
+const synthEastHw = {
+  id: 36, name: 'Highway 104', kind: 1, halfWidth: 3.6, bridge: false,
+  pts: [[623711, 5056108], [623840, 5056134], [623980, 5056158]],
+};
+const synthRail = {
+  id: 80, name: 'Railroad', kind: 3, halfWidth: 2.6, bridge: false,
+  pts: [[622280, 5055548], [622600, 5055377], [622760, 5055397], [623100, 5055668], [623560, 5056044], [623624, 5056066]],
+};
 const synthVillage = [623862.811, 5056466.743];
 
 for (const other of ['mabou', 'judique', 'porthood', 'westbay']) {
-  assert.equal(CausewaySite.forArea(other, [synthHw, synthBridge], synthVillage), null, `${other} gets no causeway site`);
+  assert.equal(CausewaySite.forArea(other, [synthHw, synthBridge, synthEastHw, synthRail], synthVillage), null, `${other} gets no causeway site`);
 }
-const synth = CausewaySite.forArea('cansocauseway', [synthHw, synthBridge], synthVillage);
+const synth = CausewaySite.forArea('cansocauseway', [synthHw, synthBridge, synthEastHw, synthRail], synthVillage);
 assert.ok(synth && synth.riprap === true && synth.roadPaint === true, 'cansocauseway builds riprap site');
 assert.equal(synth.roadField, false, 'causeway site never allocates blank road fields on road-free tiles');
 assert.equal(synth.samplesTerrain, false, 'causeway site never modifies terrain height or CPU road bytes');
@@ -241,7 +251,8 @@ assert.equal(synth.excludesPole(623100 - 6 * 0.707, 5055680 + 6 * 0.707), true, 
 assert.equal(synth.excludesPole(623100 + 14 * 0.707, 5055680 - 14 * 0.707), true, 'SE Railroad pole on causeway excluded');
 assert.equal(synth.excludesPole(623674, 5056083), true, 'Railroad pole on swing bridge excluded');
 assert.equal(synth.excludesPole(622568, 5055399), false, 'Aulds Cove shore pole kept');
-assert.equal(synth.excludesPole(623721, 5056118), false, 'Port Hastings shore pole kept');
+assert.equal(synth.excludesPole(623721, 5056118), true, 'Port Hastings east-approach wooden pole replaced by streetlights');
+assert.equal(synth.excludesPole(623960, 5056150), false, 'pole east of Port Hastings streetlight run kept');
 assert.equal(synth.excludesPole(622657, 5055360), false, 'Lower Quarry Road E pole (23 m off highway) kept');
 
 // CPU surface() returns null; GPU repairRoadBytes leaves RGB untouched and writes signed Highway 104 distance into alpha.
@@ -600,7 +611,7 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
     assert.equal(reads, readsBefore, 'unrelated drawnRevision change triggers zero cable rail refits');
 
     // Diagonal camera (>1400 m from nearest cable station even though within 1400 m of riprapBox corner) must cull!
-    const diagCam = new THREE.Vector3(621750 - synthVillage[0], 10, synthVillage[1] - 5056700);
+    const diagCam = new THREE.Vector3(621850 - synthVillage[0], 10, synthVillage[1] - 5057050);
     const dxBox = Math.max(synth.riprapBox[0] - diagCam.x, 0, diagCam.x - synth.riprapBox[2]);
     const dzBox = Math.max(synth.riprapBox[1] - diagCam.z, 0, diagCam.z - synth.riprapBox[3]);
     assert.ok(Math.hypot(dxBox, dzBox) < CABLE_RAIL.cullDistance, 'diagonal camera lies within 1400 m of riprapBox');
@@ -612,9 +623,9 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
     assert.equal(cable.group.visible, false, 'diagonal camera >1400 m from actual runs culls cable rail');
     assert.equal(reads, readsBeforeDiag, 'diagonal cull performs zero height reads');
 
-    // Measure actual rendered strand heights on mid-run RAIL_CABLE vertices against fixed standard TL-3 heights (0.42, 0.58, 0.74 m).
+    // Measure actual rendered strand heights on mid-run RAIL_CABLE vertices against 5 Dec 2026 heights (0.46, 0.64, 0.82 m).
     rails.update(new THREE.Vector3(623100 - synthVillage[0], 10, synthVillage[1] - 5055680));
-    const EXPECTED_STRANDS = [0.42, 0.58, 0.74];
+    const EXPECTED_STRANDS = [0.46, 0.64, 0.82];
     const cPos = cable.cablesMesh.geometry.getAttribute('position');
     const midRelY = [];
     for (let i = 0; i < cPos.count; i++) {
@@ -628,7 +639,7 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
       assert.ok(hits >= 60, `rendered ${low ? 'LOW' : 'desktop'} wire strand at ${targetH} m has ${hits} mid-run vertices`);
     }
     assert.ok(midRelY.every(h => EXPECTED_STRANDS.some(t => Math.abs(h - t) <= rTol)),
-      'every mid-run wire vertex sits on one of the three exact strand bands (0.42 / 0.58 / 0.74 m)');
+      'every mid-run wire vertex sits on one of the three exact strand bands (0.46 / 0.64 / 0.82 m)');
 
     // End-on collision & impact damage strictly within the outer concrete anchor overhang (beyond the cable segment!).
     const carNose = Math.max(...CAR_SPEC.envelope.circles) + CAR_SPEC.envelope.radius;
@@ -750,6 +761,118 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
   }
 }
 
+// 3b. CausewayFixtures & TroyTrailhead unit tests (run even without data/baked in CI).
+{
+  // CausewayFixtures: 1 draw call, zero textures, culled at pointtupper-start, custom towers + streetlights + solids.
+  const customTowers = causewayCustomTowers();
+  assert.equal(customTowers.length, 10, '10 causeway custom-silhouette transmission towers');
+  assert.equal(customTowers.filter(t => t.doubleCircuit).length, 5, '5 double-circuit 3-crossarm L7004;L7003 towers');
+  assert.equal(customTowers.filter(t => !t.doubleCircuit).length, 5, '5 single-circuit Y-top L6515 towers');
+
+  for (const low of [false, true]) {
+    let reads = 0;
+    const fxT = {
+      dataRevision: 1, low, exag: 1.5, seaLevel: 0,
+      drawnOver: () => 'fx-1',
+      heightAt: () => { reads++; return 6.5; },
+      meshHeightAt: () => { reads++; return 6.5; },
+    };
+    const fx = new CausewayFixtures(synth, fxT, low);
+    assert.equal(fx.group.children.length, 1, `CausewayFixtures uses 1 draw (${low ? 'LOW' : 'desktop'})`);
+    assert.equal(fx.mesh.castShadow, false, 'CausewayFixtures opts out of shadow map');
+    assert.equal(fx.mesh.material.map, null, 'CausewayFixtures uses zero textures');
+    assert.ok(fx.nwLights.length >= 15, `NW causeway streetlight run has ${fx.nwLights.length} poles`);
+    assert.ok(fx.solids.length >= fx.nwLights.length + 1, 'CausewayFixtures exposes streetlight and lock-building solids');
+    const nearFar = fx.update(new THREE.Vector3(628151 - synthVillage[0], 10, synthVillage[1] - 5052750));
+    assert.equal(nearFar, false, 'CausewayFixtures culled at pointtupper-start');
+    assert.equal(fx.group.visible, false, 'CausewayFixtures group hidden when culled');
+    assert.equal(reads, 0, 'culled CausewayFixtures performs zero height reads');
+    const nearHere = fx.update(new THREE.Vector3(623100 - synthVillage[0], 10, synthVillage[1] - 5055680));
+    assert.equal(nearHere, true, 'CausewayFixtures visible on causeway');
+    assert.equal(fx.group.visible, true, 'CausewayFixtures group shown on causeway');
+    assert.equal(fx.mesh.visible, true, 'CausewayFixtures mesh populated');
+    const tris = triangleCount(fx.group);
+    assert.ok(tris > 1500 && tris < (low ? 15000 : 30000), `CausewayFixtures ${low ? 'LOW' : 'desktop'} triangles bounded (${tris})`);
+    // Lock building solid pushes a car out.
+    const lockCar = { x: CAUSEWAY_FIXTURES.lockHouseE - synthVillage[0], z: synthVillage[1] - CAUSEWAY_FIXTURES.lockHouseN, vx: 0, vz: 0, speed: 0, heading: 0, spec: CAR_SPEC };
+    const lx = lockCar.x, lz = lockCar.z;
+    fx.resolveSolids(lockCar);
+    assert.ok(Math.hypot(lockCar.x - lx, lockCar.z - lz) > 1.0, 'CausewayFixtures lock-building solid pushes out overlapping car');
+    fx.dispose();
+  }
+
+  // TallLandmarks.setCausewayCustomTowers hides/restores only causeway towers with zero draw-call change.
+  {
+    const tm = { origin: [591000, 5089000], size: 65536, mid: [618000, 5050000, 630000, 5062000], village: synthVillage };
+    const tf = causewayTransmissionFile(tm);
+    const tallT = { manifest: tm, exag: 1.5, seaLevel: 0, heightAt: () => null };
+    const tl = new TallLandmarks(tf, tallT, false, {}, false, false, false, true);
+    const cam = new THREE.PerspectiveCamera(60, 16 / 9, 1, 20000);
+    cam.position.set(623100 - synthVillage[0], 10, synthVillage[1] - 5055680);
+    tl.update(cam, 0);
+    const powerMesh = tl.group.children.find(c => c.isInstancedMesh && c.count >= 10);
+    assert.ok(powerMesh, 'TallLandmarks builds instanced causeway power towers');
+    const m = new THREE.Matrix4();
+    const visibleCount = () => {
+      let n = 0;
+      for (let i = 0; i < powerMesh.count; i++) { powerMesh.getMatrixAt(i, m); if (Math.abs(m.elements[5]) > 10) n++; }
+      return n;
+    };
+    const total = powerMesh.count;
+    assert.equal(visibleCount(), total, 'all generic towers visible when custom towers off');
+    tl.setCausewayCustomTowers(true);
+    assert.equal(visibleCount(), total - 10, 'exactly the 10 causeway towers are zero-scaled when custom towers active');
+    tl.setCausewayCustomTowers(false);
+    assert.equal(visibleCount(), total, 'all generic towers restored when leaving causeway');
+  }
+
+  // TroyTrailheadSite & TroyTrailhead: cansocauseway-only, gravel overlays, tree/grass exclusions, 1 draw call, solids.
+  assert.equal(TroyTrailheadSite.forArea('pointtupper', synthVillage), null, 'TroyTrailheadSite absent in pointtupper');
+  assert.equal(TroyTrailheadSite.forArea('mabou', synthVillage), null, 'TroyTrailheadSite absent in mabou');
+  const troySite = TroyTrailheadSite.forArea('cansocauseway', synthVillage);
+  assert.ok(troySite, 'TroyTrailheadSite active in cansocauseway');
+  assert.equal(troySite.sites.length, 3, 'TroyTrailheadSite provides parking lot, access road and trail connector overlays');
+  assert.equal(troySite.added.length, 1, 'TroyTrailheadSite registers Troy Station Road gravel access road');
+  assert.equal(troySite.added[0].kind, 4, 'Troy Station access road is gravel (kind 4)');
+  const [lotE, lotN] = TROY_TRAILHEAD.lotCenter;
+  const lotSurf = troySite.sites[0].surface(lotE - synthVillage[0], synthVillage[1] - lotN);
+  assert.ok(lotSurf && lotSurf.kind === 8, 'Troy parking lot centre gets yard gravel surface');
+  const accessSurf = troySite.sites[1].surface(621452 - synthVillage[0], synthVillage[1] - 5060920);
+  assert.ok(accessSurf && accessSurf.kind === 4 && accessSurf.gravelDrive === true, 'Troy access road gets gravel drive surface');
+  assert.equal(troySite.excludesTree(lotE, lotN), true, 'Troy parking lot excludes trees');
+  assert.equal(troySite.excludesGrass(lotE, lotN), true, 'Troy parking lot excludes grass');
+  assert.equal(troySite.excludesTree(621600, 5061050), false, 'nearby hillside outside Troy trailhead keeps trees');
+
+  for (const low of [false, true]) {
+    let reads = 0;
+    const tT = {
+      dataRevision: 1, low, exag: 1.5, seaLevel: 0,
+      drawnOver: () => 'troy-1',
+      heightAt: () => { reads++; return 8.0; },
+      meshHeightAt: () => { reads++; return 8.0; },
+    };
+    const troy = new TroyTrailhead(troySite, tT, synthVillage, low);
+    assert.equal(troy.group.children.length, 1, `TroyTrailhead uses 1 draw (${low ? 'LOW' : 'desktop'})`);
+    assert.equal(troy.mesh.castShadow, false, 'TroyTrailhead opts out of shadow map');
+    assert.equal(troy.mesh.material.map, null, 'TroyTrailhead uses zero textures');
+    assert.ok(troy.solids.length >= 12, 'TroyTrailhead registers fence, bollard, sign, kiosk and shelter solids');
+    troy.update(new THREE.Vector3(623100 - synthVillage[0], 10, synthVillage[1] - 5055680));
+    assert.equal(troy.group.visible, false, 'TroyTrailhead culled from Canso Causeway (>900 m)');
+    assert.equal(reads, 0, 'culled TroyTrailhead performs zero height reads');
+    troy.update(new THREE.Vector3(lotE - synthVillage[0], 10, synthVillage[1] - lotN));
+    assert.equal(troy.group.visible, true, 'TroyTrailhead visible at parking lot');
+    assert.equal(troy.mesh.visible, true, 'TroyTrailhead mesh built');
+    const tris = triangleCount(troy.group);
+    assert.ok(tris > 500 && tris < 8000, `TroyTrailhead ${low ? 'LOW' : 'desktop'} triangles bounded (${tris})`);
+    // Shelter solid pushes an overlapping car out.
+    const shCar = { x: TROY_TRAILHEAD.shelter.e - synthVillage[0], z: synthVillage[1] - TROY_TRAILHEAD.shelter.n, vx: 0, vz: 0, speed: 0, heading: 0, spec: CAR_SPEC };
+    const sx = shCar.x, sz = shCar.z;
+    troy.resolveSolids(shCar);
+    assert.ok(Math.hypot(shCar.x - sx, shCar.z - sz) > 1.0, 'TroyTrailhead picnic shelter solid pushes out overlapping car');
+    troy.dispose();
+  }
+}
+
 // 4. Real production Terrain, Props, and TallLandmarks audit on cansocauseway and pointtupper (when data/baked exists).
 function assertPoleAudit(area, site, propsJson, hw, bridge, village) {
   const dummyTerrain = { heightAt: () => 5, surfaceAt: () => ({ level: 8, kind: 1, roadDist: 0, halfWidth: 3.6 }) };
@@ -776,7 +899,7 @@ function assertPoleAudit(area, site, propsJson, hw, bridge, village) {
   assert.equal(filteredProps.mail.length, rawProps.mail.length, `${area}: all mailboxes preserved`);
   assert.equal(filteredProps.sites.length, rawProps.sites.length, `${area}: all community boxes preserved`);
   assert.ok(filteredProps.poleSites.some(p => { const e = p.x + village[0], n = village[1] - p.z; return e < CAUSEWAY_SPAN.poleMinE && e > 622500 && n > 5055350 && n < 5055450; }), `${area}: Aulds Cove shore poles kept`);
-  assert.ok(filteredProps.poleSites.some(p => { const e = p.x + village[0], n = village[1] - p.z; return e > CAUSEWAY_SPAN.poleMaxE && e < 623800 && n > 5056050 && n < 5056160; }), `${area}: Port Hastings shore poles kept`);
+  assert.ok(filteredProps.poleSites.some(p => { const e = p.x + village[0], n = village[1] - p.z; return e > CAUSEWAY_SPAN.poleMaxE && e < 624150 && n > 5056050 && n < 5056350; }), `${area}: Port Hastings shore poles east of streetlight run kept`);
   const keptPoleKeys = new Set(propsJson.poles.filter(p => !site.excludesPole(p.x, p.y)).map(p => `${p.road}:${p.n}`));
   assert.equal(propsJson.serviceDrops.filter(d => !keptPoleKeys.has(`${d.road}:${d.n}`) && propsJson.poles.some(p => p.road === d.road && p.n === d.n)).length, 0, `${area}: zero service drops orphaned`);
   return { rawCount: rawCausewayPoles.length, rawProps, onCausewayCorridor };
@@ -1376,8 +1499,8 @@ for (const area of ['cansocauseway', 'pointtupper']) {
         const cabPosA = cable.cablesMesh.geometry.getAttribute('position');
         const cabRailA = cable.cablesMesh.geometry.getAttribute('rail');
         // Measure each mid-causeway wire ring's vertical centre relative to its local road edge height,
-        // and independently assert all three fixed TL-3 strand heights (0.42, 0.58, 0.74 m).
-        const EXPECTED_STRANDS = [0.42, 0.58, 0.74];
+        // and independently assert all three fixed strand heights (0.46, 0.64, 0.82 m).
+        const EXPECTED_STRANDS = [0.46, 0.64, 0.82];
         const stationLookup = [];
         for (const run of cable.runs) for (const s of run.stations) stationLookup.push(s);
         const strandRel = [];
@@ -1414,7 +1537,7 @@ for (const area of ['cansocauseway', 'pointtupper']) {
           assert.ok(Math.abs(mean - targetH) <= 0.025, `${label}: strand mean ${mean.toFixed(3)} m matches fixed target ${targetH} m`);
         }
         const outsideBands = strandRel.filter(h => !EXPECTED_STRANDS.some(t => Math.abs(h - t) <= bandTol + 0.03)).length;
-        assert.equal(outsideBands, 0, `${label}: zero mid-causeway wire rings stray outside 0.42/0.58/0.74 m bands`);
+        assert.equal(outsideBands, 0, `${label}: zero mid-causeway wire rings stray outside 0.46/0.64/0.82 m bands`);
       };
 
       // Culled at pointtupper-start (0 draws, 0 height reads).
@@ -1458,11 +1581,12 @@ for (const area of ['cansocauseway', 'pointtupper']) {
       };
       const cableBeforeL7 = snapshotCableInTile(occupiedL8);
       const readsBeforeToggle = heightReads;
-      if (farTile?.mesh) {
-        farTile.mesh.visible = !farTile.mesh.visible;
+      const farCableTile = [...fixedT.tiles.values()].find(t => t.mesh && (t.x0 + t.size < cable.box[0] || t.x0 > cable.box[2] || t.z0 + t.size < cable.box[1] || t.z0 > cable.box[3]));
+      if (farCableTile?.mesh) {
+        farCableTile.mesh.visible = !farCableTile.mesh.visible;
         cableRails.update(camNear);
         assert.equal(heightReads, readsBeforeToggle, `${area}: unrelated tile toggle triggers zero cable rail refits`);
-        farTile.mesh.visible = !farTile.mesh.visible;
+        farCableTile.mesh.visible = !farCableTile.mesh.visible;
       }
       occupiedL8.mesh.visible = false;
       cableRails.update(camNear);
@@ -1528,7 +1652,7 @@ for (const area of ['cansocauseway', 'pointtupper']) {
           const mod = await import(dataUrl);
           await mustFailAsync(`production mutant rejected: ${label}`, () => checkFn(mod));
         };
-        await evalMutant('middle wire strand shifted (0.58 -> 0.52 m)', 'cableHeights: [0.42, 0.58, 0.74]', 'cableHeights: [0.42, 0.52, 0.74]', async mod => {
+        await evalMutant('middle wire strand shifted (0.64 -> 0.58 m)', 'cableHeights: [0.46, 0.64, 0.82]', 'cableHeights: [0.46, 0.58, 0.82]', async mod => {
           const c = new mod.CausewayCableRail(site, fixedT);
           c.update(camNear);
           const pa = c.cablesMesh.geometry.getAttribute('position'), ra = c.cablesMesh.geometry.getAttribute('rail');
@@ -1547,8 +1671,8 @@ for (const area of ['cansocauseway', 'pointtupper']) {
             if (yr !== null) rel.push(cy - yr);
           }
           c.dispose();
-          const midBand = rel.filter(h => Math.abs(h - 0.58) <= 0.045);
-          assert.ok(midBand.length >= 60 && Math.abs(midBand.reduce((a, b) => a + b, 0) / midBand.length - 0.58) <= 0.025);
+          const midBand = rel.filter(h => Math.abs(h - 0.64) <= 0.045);
+          assert.ok(midBand.length >= 60 && Math.abs(midBand.reduce((a, b) => a + b, 0) / midBand.length - 0.64) <= 0.025);
         });
         await evalMutant('removed concrete terminal anchor solids', 'half: CABLE_RAIL.anchorLength * 0.5,\n            halfWidth: CABLE_RAIL.anchorWidth * 0.5,', 'half: 0,\n            halfWidth: 0,', async mod => {
           const c = new mod.CausewayCableRail(site, fixedT);
