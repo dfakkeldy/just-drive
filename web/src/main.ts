@@ -2410,10 +2410,10 @@ sunButton.addEventListener('click', async () => {
   }
 });
 for (const element of [pauseScreen, pauseButton]) for (const event of ['pointerdown', 'pointerup', 'pointermove']) element.addEventListener(event, ev => ev.stopPropagation());
+if (!bare) mountSettingsModeSwitch(settingsPanel, modeSwitchCtx);
 
 // ---- settings -----------------------------------------------------------------------------
 installSettings();
-if (!bare) mountSettingsModeSwitch(settingsPanel, modeSwitchCtx);
 // Reserve the credit chip's full height, including when it wraps beside property lines.
 const creditChip = document.getElementById('credit');
 if (creditChip) new ResizeObserver(() => {
