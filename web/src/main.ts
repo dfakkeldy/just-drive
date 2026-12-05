@@ -369,6 +369,7 @@ const churchChunk = ERA.modern && AREA.church && params.get('church') !== '0' ? 
 const churchRoomChunk = churchChunk ? early(import('./interior-church')) : null;
 const villageChunk = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? early(import('./judique-village')) : null;
 const hawkesburyChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? early(import('./port-hawkesbury')) : null;
+const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
 const postOfficeChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' && params.get('postOffice') !== '0' ? early(import('./ph-post-office')) : null;
 const mabouMainChunk = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? early(import('./mabou-main')) : null;
 
@@ -1046,6 +1047,7 @@ for (const [name, row] of Object.entries(placeRows) as [string, PlaceRow<unknown
   (builtPlaces as Record<string, object | null>)[name] = row.site ? row.build(row.site, row.load && await row.load()) : null;
 }
 const { hawkesbury, mabouMain, brookVillage, portHoodGas } = builtPlaces;
+const updateWaterfrontPark = parkChunk ? (await parkChunk.take().catch(partFailed)).waterfrontPark(scene, manifest.village, terrain, LOW) : null;
 const postOffice = postOfficeChunk ? new (await postOfficeChunk!.take().catch(partFailed)).PortHawkesburyPostOffice(manifest.village, terrain, LOW) : null;
 if (postOffice) {
   scene.add(postOffice.group);
@@ -2773,6 +2775,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'yard', segment: 'before-camera', ending: false, update: dt => yard?.update(dt, vehicle, camera.position) },
   { name: 'yardDog', segment: 'before-camera', ending: false, update: dt => yardDog?.update(dt, vehicle) },
   ...Object.entries(places).filter(([name]) => name !== 'prince' && name !== 'blackstone' && name !== 'brookVillage' && name !== 'portHoodGas').map(([name, { place }]) => ({ name, segment: 'before-camera' as const, ending: false, update: (dt: number, _realDt: number, now: number) => place?.update(camera.position, now, vehicle, dt) })),
+  ...(updateWaterfrontPark ? [{ name: 'waterfrontPark', segment: 'before-camera' as const, ending: false, update: () => updateWaterfrontPark(camera.position) }] : []),
   ...(postOffice ? [{ name: 'postOffice', segment: 'before-camera' as const, ending: false, update: (_dt: number, _realDt: number, now: number) => postOffice.update(camera.position, now) }] : []),
   { name: 'stockpiles', segment: 'before-camera', ending: false, update: () => stockpiles?.update(camera.position) },
   { name: 'cemeteries', segment: 'before-camera', ending: false, update: () => cemeteries?.update(camera.position, vehicle) },
