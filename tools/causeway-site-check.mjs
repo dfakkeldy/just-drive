@@ -1914,31 +1914,30 @@ for (const area of ['cansocauseway', 'pointtupper']) {
       return t;
     };
     const shaderRoadSample = (terrain, lv, e, n) => {
-      const ts = manifest.size / (1 << lv);
+      const ts = manifest.size / (1 << lv), mpp = ts / 256;
       const i = Math.floor((e - manifest.origin[0]) / ts), j = Math.floor((manifest.origin[1] - n) / ts);
       const tile = terrain.tiles.get(`${lv}/${i}_${j}`);
-      assert.ok(tile?.road, `baked Troy L${lv} tile ${i}_${j} has road texture`);
-      const wx = e - vx, wz = vy - n;
-      const rfX = ((wx - tile.x0) / tile.size) * 256, rfY = ((wz - tile.z0) / tile.size) * 256;
-      const r0X = Math.max(0, Math.min(255, Math.floor(rfX))), r0Y = Math.max(0, Math.min(255, Math.floor(rfY)));
-      const rwX = rfX - r0X, rwY = rfY - r0Y;
-      const fetch = (gx, gy) => {
-        const o = (gy * 257 + gx) * 4;
-        const r = tile.road[o], g = tile.road[o + 1], b = tile.road[o + 2];
-        const s = b > 0 ? (r - 128) * 0.15 : 13.0;
-        return { r, g, b, s };
-      };
-      const qa = fetch(r0X, r0Y), qb = fetch(r0X + 1, r0Y), qc = fetch(r0X, r0Y + 1), qd = fetch(r0X + 1, r0Y + 1);
-      const texel = tile.size / 256;
-      const oneRoad = qa.b > 0 && qa.b === qb.b && qa.b === qc.b && qa.b === qd.b
-        && qa.g === qb.g && qa.g === qc.g && qa.g === qd.g
-        && Math.max(Math.abs(qa.s - qb.s), Math.abs(qa.s - qc.s), Math.abs(qd.s - qb.s), Math.abs(qd.s - qc.s)) < 1.6 * texel + 0.2;
-      const rsigned = (qa.s * (1 - rwX) + qb.s * rwX) * (1 - rwY) + (qc.s * (1 - rwX) + qd.s * rwX) * rwY;
-      const runsigned = (Math.abs(qa.s) * (1 - rwX) + Math.abs(qb.s) * rwX) * (1 - rwY) + (Math.abs(qc.s) * (1 - rwX) + Math.abs(qd.s) * rwX) * rwY;
-      const rk = rwX < 0.5 ? (rwY < 0.5 ? qa : qc) : (rwY < 0.5 ? qb : qd);
-      return { dist: oneRoad ? Math.abs(rsigned) : runsigned, kind: rk.b % 16 };
+      assert.ok(tile?.mesh?.material?.uniforms?.tRoad?.value?.image?.data, `baked Troy L${lv} tile ${i}_${j} has GPU tRoad texture`);
+      const bytes = tile.mesh.material.uniforms.tRoad.value.image.data;
+      return sampleShaderRoad(bytes, tile.x0, tile.z0, tile.size, e - vx, vy - n, mpp, manifest.roads?.encoding?.zero ?? 128, false);
     };
-    // Verify Highway 19 west white edge stripe 4-texel shader lookup is bit-for-bit unchanged at BOTH L8 and L7,
+    const assertTroyHwySeam = (withT, baseT, lv) => {
+      for (const [e, n] of stripeProbes) {
+        const b = shaderRoadSample(baseT, lv, e, n);
+        const a = shaderRoadSample(withT, lv, e, n);
+        assert.equal(a.rkind, b.rkind, `baked Troy L${lv} Highway 19 west stripe kind at (${e},${n}) unchanged`);
+        assert.ok(Math.abs(a.rdist - b.rdist) < 1e-6, `baked Troy L${lv} Highway 19 west stripe at (${e},${n}) unchanged (${b.rdist.toFixed(3)} -> ${a.rdist.toFixed(3)} m)`);
+      }
+      for (let w = 4.6; w <= 7.5; w += 0.25) {
+        for (let along = -6; along <= 6; along += 0.5) {
+          const pe = 621509.01 - 0.986 * w - 0.165 * along;
+          const pn = 5060968.63 - 0.165 * w + 0.986 * along;
+          const s = shaderRoadSample(withT, lv, pe, pn);
+          assert.ok(!(s.rkind === 1 && s.rdist <= s.rhalf + 0.1), `baked Troy L${lv} west shoulder seam (${pe.toFixed(1)},${pn.toFixed(1)}) has no ghost Hwy 19 asphalt (kind=${s.rkind}, dist=${s.rdist.toFixed(2)} m, half=${s.rhalf.toFixed(2)} m)`);
+        }
+      }
+    };
+    // Verify Highway 19 west white edge stripe GPU tRoad lookup is bit-for-bit unchanged at BOTH L8 and L7,
     // and zero ghost asphalt pixels appear in the west shoulder seam (westOfHwy = 4.6..7.5 m)!
     const stripeProbes = [
       [621505.65, 5060968.30],
@@ -1949,22 +1948,38 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     for (const lv of [8, 7]) {
       const baseT = await loadTroyTerrain(false, [lv]);
       const withT = await loadTroyTerrain(true, [lv]);
-      for (const [e, n] of stripeProbes) {
-        const dBase = shaderRoadSample(baseT, lv, e, n).dist;
-        const dAfter = shaderRoadSample(withT, lv, e, n).dist;
-        assert.ok(Math.abs(dAfter - dBase) < 1e-6, `baked Troy L${lv} Highway 19 west stripe at (${e},${n}) unchanged (${dBase.toFixed(3)} -> ${dAfter.toFixed(3)} m)`);
-      }
-      for (let w = 4.6; w <= 7.5; w += 0.25) {
-        for (let along = -6; along <= 6; along += 1.0) {
-          const pe = 621509.01 - 0.986 * w - 0.165 * along;
-          const pn = 5060968.63 - 0.165 * w + 0.986 * along;
-          const s = shaderRoadSample(withT, lv, pe, pn);
-          assert.ok(!(s.kind === 1 && s.dist <= 3.7), `baked Troy L${lv} west shoulder seam (${pe.toFixed(1)},${pn.toFixed(1)}) has no ghost Hwy 19 asphalt (kind=${s.kind}, dist=${s.dist.toFixed(2)} m)`);
-        }
-      }
+      assertTroyHwySeam(withT, baseT, lv);
       for (const [e, n, desc] of [[621513, 5060968, 'Highway 19 east shoulder'], [621509, 5060968, 'Highway 19 centreline']]) {
         const s = withT.surfaceAt(e - vx, vy - n);
         assert.ok(s && s.kind === 1, `baked Troy L${lv}: ${desc} stays Highway 19 asphalt (kind=${s?.kind})`);
+      }
+      if (lv === 8) {
+        // Mutant: removing the shoulder-seam bias must fail the GPU tRoad ghost-asphalt check at L8!
+        const troySrc = readText('web/src/troy-trailhead.ts');
+        const biasNeedle = 'const bias = westOfHwy < 12 ? (1 - (westOfHwy - 5.8) / 6.2) * 3.9 : 0;';
+        assert.equal(troySrc.split(biasNeedle).length, 2, 'unique anchor for Troy seam bias mutant');
+        const { build } = require('esbuild');
+        const res = await build({
+          stdin: { contents: troySrc.replace(biasNeedle, 'const bias = 0;'), resolveDir: `${root}web/src`, loader: 'ts' },
+          bundle: true, format: 'esm', platform: 'node', write: false, external: ['three', 'three/*'],
+        });
+        const threeUrl = JSON.stringify(pathToFileURL(`${root}web/node_modules/three/build/three.module.js`).href);
+        const bguUrl = JSON.stringify(pathToFileURL(`${root}web/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js`).href);
+        const mutCode = res.outputFiles[0].text
+          .replaceAll('"three"', threeUrl)
+          .replaceAll('"three/examples/jsm/utils/BufferGeometryUtils.js"', bguUrl);
+        const mod = await import(`data:text/javascript;base64,${Buffer.from(mutCode).toString('base64')}`);
+        const mutSite = mod.TroyTrailheadSite.forArea('cansocauseway', manifest.village);
+        const mutT = new Terrain(manifest, dir, {}, 1.0, 0);
+        mutT.sites.push(...mutSite.sites);
+        const ts8 = manifest.size / 256;
+        for (const k of manifest.levels?.['8'] ?? []) {
+          const [i, j] = k.split('_').map(Number);
+          const e0 = manifest.origin[0] + i * ts8, n1 = manifest.origin[1] - j * ts8;
+          if (e0 + ts8 < 621200 || e0 > 621560 || n1 < 5060800 || n1 - ts8 > 5061020) continue;
+          await mutT.loadNow(8, i, j);
+        }
+        mustFail('Troy seam bias removed fails GPU tRoad ghost-asphalt check at L8', () => assertTroyHwySeam(mutT, baseT, 8));
       }
     }
     const troyTerrain = await loadTroyTerrain(true, [8, 7]);
