@@ -1047,7 +1047,9 @@ for (const [name, row] of Object.entries(placeRows) as [string, PlaceRow<unknown
   (builtPlaces as Record<string, object | null>)[name] = row.site ? row.build(row.site, row.load && await row.load()) : null;
 }
 const { hawkesbury, mabouMain, brookVillage, portHoodGas } = builtPlaces;
-const updateWaterfrontPark = parkChunk ? (await parkChunk.take().catch(partFailed)).waterfrontPark(scene, manifest.village, terrain, LOW) : null;
+const updateWaterfrontPark = parkChunk
+  ? await parkChunk!.take().catch(partFailed).then(module => module.waterfrontPark(scene, manifest.village, terrain, LOW))
+  : null;
 const postOffice = postOfficeChunk ? new (await postOfficeChunk!.take().catch(partFailed)).PortHawkesburyPostOffice(manifest.village, terrain, LOW) : null;
 if (postOffice) {
   scene.add(postOffice.group);
