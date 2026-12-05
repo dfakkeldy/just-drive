@@ -2,11 +2,13 @@
 """Synthetic-fixture checks for tools/dashcam_colour.py. No private footage, no network."""
 import importlib.util
 import json
+import math
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
@@ -177,13 +179,16 @@ for cid in ('passport-video-2019', 'spydercheckr-24', 'colorchecker-classic-2014
     check(f'card {cid}: 24 finite patches', c['lab_d50'].shape == (24, 3) and bool(np.all(np.isfinite(c['lab_d50']))))
 
 pv = dc.CARDS['passport-video-2019']
-check('passport-video-2019 layout matches X-Rite Quick Start Guide (nominal, verified_reference=False)',
+check('passport-video-2019 layout matches physical 2019 card (nominal, verified_reference=False)',
       pv['patch_names'][0] == 'Green' and pv['patch_names'][20] == 'Yellow'
+      and pv['patch_names'][15] == 'High Gloss Black'
+      and pv['patch_names'][19] == 'Shadow Grey 1'
+      and pv['patch_names'][23] == 'Shadow Grey 2'
       and pv['verified_reference'] is False
       and len(pv['neutral_indices']) == 12
       and 70.0 < pv['lab_d50'][2, 0] < 76.0   # Row 3 70% IRE mid-grey top
       and 24.0 < pv['lab_d50'][22, 0] < 32.0  # Row 3 25% IRE mid-grey bottom
-      and pv['lab_d50'][3, 0] > 94.0 and pv['lab_d50'][23, 0] < 6.0)
+      and pv['lab_d50'][3, 0] > 94.0 and pv['lab_d50'][15, 0] < 6.0)
 
 sc = dc.CARDS['spydercheckr-24']
 sc_by_id = {pid: tuple(lab.tolist()) for pid, lab in zip(sc['patch_ids'], sc['lab_d50'])}
@@ -1086,6 +1091,190 @@ for bad_argv in (
         check('privacy guard refuses repo path outside data/: ' + bad_argv[0], False)
     except SystemExit as e:
         check('privacy guard refuses repo path outside data/: ' + bad_argv[0], e.code == 2)
+
+# ---------- 11. Real-footage regressions: balanced select, small pocket card, holdout guard, measured ref ----------
+
+# 11a) Balanced select expression keeps nesting shallow for 150+ frames (prevents FFmpeg av_expr_parse exit 244)
+expr_150 = dc._balanced_select_expr(list(range(150)))
+max_depth, cur_depth = 0, 0
+for ch in expr_150:
+    if ch == '(':
+        cur_depth += 1
+        if cur_depth > max_depth:
+            max_depth = cur_depth
+    elif ch == ')':
+        cur_depth -= 1
+check('balanced select expression keeps nesting depth shallow (<= 9 for 150 frames)',
+      cur_depth == 0 and max_depth <= 9 and 'eq(n\\,149)' in expr_150)
+
+if shutil.which('ffmpeg') and shutil.which('ffprobe'):
+    with tempfile.TemporaryDirectory() as tmp_b:
+        big_mp4 = Path(tmp_b) / 'many_frames.mp4'
+        subprocess.run([
+            'ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=64x48:r=30:d=4.4',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(big_mp4),
+        ], check=True)
+        sampled_many = list(dc._sample_clip_exact_frames(big_mp4, fps=30.0))
+        check('video regression: sampling >= 125 frames succeeds without ffmpeg expression-depth failure',
+              len(sampled_many) >= 125)
+
+# 11b) Small pocket Passport Video card + measured reference & profiles label consistency
+meas_ref_path = ROOT / 'tools/colour-references/passport-video-2019-measured.json'
+meas_card = dc.load_reference_file(meas_ref_path, base_card='passport-video-2019')
+meas_text = meas_ref_path.read_text(encoding='utf-8')
+meas_doc = json.loads(meas_text)
+meas_neutrals = meas_card['lab_d50'][meas_card['neutral_indices']]
+meas_neu_c = float(np.mean(np.hypot(meas_neutrals[:, 1], meas_neutrals[:, 2])))
+check('committed ProRAW-measured Passport Video reference loads cleanly with neutral greys and zero private paths',
+      meas_card['verified_reference'] is True
+      and meas_card['lab_d50'].shape == (24, 3)
+      and bool(np.all(np.isfinite(meas_card['lab_d50'])))
+      and meas_neu_c < 2.0
+      and not any(tok in meas_text for tok in ('/Users/', '/Volumes/', '.DNG', '.HEIC', '.MP4', 'IMG_')))
+
+committed_text = dc.DEFAULT_PROFILE_PATH.read_text(encoding='utf-8')
+committed_doc = json.loads(committed_text)
+check('committed tools/dashcam-colour-profiles.json has zero private paths or clip names',
+      not any(tok in committed_text for tok in ('/Users/', '/Volumes/', 'GRMN', 'NEXTBASE', '.MP4', 'IMG_')))
+
+# Verify V16 High Gloss Black / V20 Shadow Grey 1 / V24 Shadow Grey 2 match across JSON, loader, and all profile reports
+meas_json_names = [p['name'] for p in meas_doc['patches']]
+profiles_labels_ok = True
+for cam_doc in committed_doc.get('profiles', {}).values():
+    for grp in cam_doc.get('lighting', {}).values():
+        for err_key in ('train_error_de2000', 'holdout_error_de2000'):
+            err = grp.get(err_key)
+            if err and 'per_patch' in err:
+                by_id = {pp['id']: pp['name'] for pp in err['per_patch']}
+                if (by_id.get('V16') != 'High Gloss Black'
+                        or by_id.get('V20') != 'Shadow Grey 1'
+                        or by_id.get('V24') != 'Shadow Grey 2'):
+                    profiles_labels_ok = False
+check('High Gloss Black (V16) and Shadow Greys (V20, V24) agree across measured JSON, loader, and all profiles',
+      meas_json_names == meas_card['patch_names']
+      and meas_card['patch_names'][15] == 'High Gloss Black'
+      and meas_card['lab_d50'][15, 0] < 5.0
+      and meas_card['patch_names'][19] == 'Shadow Grey 1'
+      and meas_card['patch_names'][23] == 'Shadow Grey 2'
+      and profiles_labels_ok)
+
+# Render a small 66x44 px patch grid (9x9 px patches, 2 px gutters) in 1280x720 to specifically verify Path 2b ROI refinement
+small_scene = np.full((720, 1280, 3), 0.42, dtype=np.float64)
+gw, gh, border_px, pitch_px, patch_px = 66, 44, 5, 11, 9
+card_small_l = np.full((gh + 2 * border_px, gw + 2 * border_px, 3), 0.06, dtype=np.float64)
+lab_grid = meas_card['srgb'].reshape(6, 4, 3)
+land_grid = np.rot90(lab_grid, k=-1)  # 4x6 landscape (matches rot270 physical card)
+for r in range(4):
+    for c in range(6):
+        y0 = border_px + r * pitch_px + 1
+        x0 = border_px + c * pitch_px + 1
+        card_small_l[y0:y0 + patch_px, x0:x0 + patch_px] = land_grid[r, c]
+small_scene[380:380 + card_small_l.shape[0], 540:540 + card_small_l.shape[1]] = card_small_l
+small_u8 = np.clip(np.round(small_scene * 255.0), 0, 255).astype(np.uint8)
+det_small_on = dc.detect_card(small_u8, cards={'passport-video-2019': meas_card}, expected_card='passport-video-2019')
+_orig_propose = dc._propose_card_quads
+dc._propose_card_quads = lambda im, _allow_roi=True: _orig_propose(im, _allow_roi=False)
+try:
+    det_small_off = dc.detect_card(small_u8, cards={'passport-video-2019': meas_card}, expected_card='passport-video-2019')
+finally:
+    dc._propose_card_quads = _orig_propose
+check('Path 2b ROI refinement detects 66x44 px pocket Passport Video card (2 px gutters) that fails without ROI',
+      det_small_on is not None
+      and det_small_on['card_id'] == 'passport-video-2019'
+      and det_small_on['confidence'] >= 0.85
+      and det_small_off is None)
+
+# 11b2) Spatial-grid blob clustering matches brute-force BFS and stays fast on textured 1920x1080 8x8 tiles
+rng_cl = np.random.default_rng(7)
+synth_blobs = [
+    {'id': k, 'cx': float(rng_cl.uniform(0.0, 320.0)), 'cy': float(rng_cl.uniform(0.0, 240.0)),
+     'diag': float(rng_cl.uniform(3.0, 36.0))}
+    for k in range(120)
+]
+def _brute_cluster(bl: list[dict], lm: float, sr: float) -> list[list[int]]:
+    u = [False] * len(bl)
+    res: list[list[int]] = []
+    for ii in range(len(bl)):
+        if u[ii]:
+            continue
+        u[ii] = True
+        qq = [ii]
+        cc = [bl[ii]['id']]
+        while qq:
+            cur = bl[qq.pop()]
+            for jj, cand in enumerate(bl):
+                if u[jj]:
+                    continue
+                if max(cur['diag'], cand['diag']) / max(1.0, min(cur['diag'], cand['diag'])) > sr:
+                    continue
+                if math.hypot(cur['cx'] - cand['cx'], cur['cy'] - cand['cy']) <= lm * max(cur['diag'], cand['diag']):
+                    u[jj] = True
+                    qq.append(jj)
+                    cc.append(cand['id'])
+        res.append(sorted(cc))
+    return sorted(res)
+
+grid_exact = True
+for lm_t, sr_t in ((1.85, 1.55), (2.35, 1.80), (3.2, 2.2)):
+    got_cl = sorted(sorted(b['id'] for b in cl) for cl in dc._cluster_blobs(synth_blobs, link_mult=lm_t, size_ratio=sr_t))
+    if got_cl != _brute_cluster(synth_blobs, lm_t, sr_t):
+        grid_exact = False
+check('spatial-grid _cluster_blobs matches brute-force BFS across all Path 2 and Path 2b parameters', grid_exact)
+
+tile_rgb = rng_cl.uniform(0.05, 0.95, size=(1080 // 8, 1920 // 8, 3))
+tile_frame = np.repeat(np.repeat(tile_rgb, 8, axis=0), 8, axis=1)
+tile_frame[::8, :, :] = 0.05
+tile_frame[:, ::8, :] = 0.05
+_t0 = time.perf_counter()
+_ = dc._propose_card_quads(tile_frame)
+_tile_dt = time.perf_counter() - _t0
+check(f'candidate generation stays fast on textured 1920x1080 8x8 tile frame ({_tile_dt:.2f}s < 4.0s)',
+      _tile_dt < 4.0)
+
+# Textured grey-tile background chained onto a Passport Video card (>300 blobs on both passes) still detects via chromatic core
+tex_scene = np.full((540, 920, 3), 0.12, dtype=np.float64)
+for gy_i in range(15):
+    for gx_i in range(20):
+        ty0 = 40 + gy_i * 28
+        tx0 = 260 + gx_i * 28
+        tex_scene[ty0:ty0 + 20, tx0:tx0 + 20] = 0.65
+tex_card = np.full((140, 200, 3), 0.06, dtype=np.float64)
+for r in range(4):
+    for c in range(6):
+        ty0 = 14 + r * 28
+        tx0 = 16 + c * 28
+        tex_card[ty0:ty0 + 20, tx0:tx0 + 20] = land_grid[r, c]
+tex_scene[140:280, 64:264] = tex_card
+tex_u8 = np.clip(np.round(tex_scene * 255.0), 0, 255).astype(np.uint8)
+det_tex = dc.detect_card(tex_u8, cards={'passport-video-2019': meas_card}, expected_card='passport-video-2019')
+check('Passport Video card chained onto >300 grey background tiles still detects via chromatic-seeded core',
+      det_tex is not None and det_tex['card_id'] == 'passport-video-2019' and det_tex['confidence'] >= 0.85)
+
+# 11c) Hold-out regression guard disables default_active when held-out presentation worsens; --no-default-active flag works
+ref_l = meas_card['linear_srgb']
+# Shot 1 has strong blue cast (needing high R gain), Shot 2 has opposite strong orange cast -> hold-out worsens!
+bad_obs = [
+    {'camera': 'piqo-fh', 'lighting': 'overcast', 'card_id': 'passport-video-2019', 'shot_id': 'p1',
+     'patches_linear': np.clip(ref_l * np.array([0.55, 0.85, 1.35]), 0.0, 1.0).tolist()},
+    {'camera': 'piqo-fh', 'lighting': 'overcast', 'card_id': 'passport-video-2019', 'shot_id': 'p2',
+     'patches_linear': np.clip(ref_l * np.array([1.25, 0.95, 0.65]), 0.0, 1.0).tolist()},
+]
+reg_prof = dc.fit_group(bad_obs, cards={'passport-video-2019': meas_card})
+check('hold-out regression guard keeps default_active=False when held-out DE00 worsens',
+      reg_prof['holdout_error_de2000'] is not None
+      and reg_prof['holdout_error_de2000']['after']['mean'] >= reg_prof['holdout_error_de2000']['before']['mean']
+      and reg_prof['default_active'] is False
+      and reg_prof.get('default_active_reason') == 'holdout_did_not_improve')
+
+good_obs = [
+    {'camera': 'garmin', 'lighting': 'overcast', 'card_id': 'passport-video-2019', 'shot_id': 'g1',
+     'patches_linear': np.clip(ref_l * np.array([0.75, 0.95, 1.10]), 0.0, 1.0).tolist()},
+    {'camera': 'garmin', 'lighting': 'overcast', 'card_id': 'passport-video-2019', 'shot_id': 'g2',
+     'patches_linear': np.clip(ref_l * np.array([0.76, 0.94, 1.09]), 0.0, 1.0).tolist()},
+]
+flag_off = dc.fit_group(good_obs, cards={'passport-video-2019': meas_card}, allow_default_active=False)
+check('allow_default_active=False (--no-default-active) saves fit with default_active=False',
+      flag_off['default_active'] is False and flag_off.get('default_active_reason') == 'disabled_by_flag')
 
 print(f'{len(FAILS)} failed' if FAILS else 'all passed')
 sys.exit(1 if FAILS else 0)
