@@ -365,13 +365,17 @@ export class TallLandmarks {
     // Static sag curves: merged LineSegments sharing one wire shader material. Desktop draws every wire, so one draw;
     // LOW hides wires past 1800 m, so it keeps 2.5 km buckets it can switch off.
     const wireBuckets = new Map<string, number[]>();
+    const inCausewayTowerBox = (p: TallPoint) => p.e >= 622600 && p.e <= 623850 && p.n >= 5055200 && p.n <= 5056400;
     for (const line of data.lines) {
-      // Canso Causeway double-circuit line L7004;L7003 has 3 vertical crossarms x 2 sides = 6 conductors (5 Dec 2026 footage).
       const isCausewayDouble = line.source === 'osm:w185892766';
-      const tiers = isCausewayDouble ? [0.66, 0.79, 0.92] : line.circuits === 2 ? [0.82, 1.0] : [1.0];
-      const sides = isCausewayDouble ? [-1, 1] : [-1, 0, 1];
       for (let k = 0; k < line.spans.length; k++) {
         const a = line.towers[k], b = line.towers[k + 1], span = line.spans[k];
+        const aCustom = isCausewayDouble && inCausewayTowerBox(a);
+        const bCustom = isCausewayDouble && inCausewayTowerBox(b);
+        const spanThreeTier = aCustom || bCustom;
+        const tiersA = spanThreeTier ? (aCustom ? [0.66, 0.79, 0.92] : [0.82, 0.82, 1.0]) : line.circuits === 2 ? [0.82, 1.0] : [1.0];
+        const tiersB = spanThreeTier ? (bCustom ? [0.66, 0.79, 0.92] : [0.82, 0.82, 1.0]) : tiersA;
+        const sides = spanThreeTier ? [-1, 1] : [-1, 0, 1];
         const steps=(span.ground.length-1)*(low?1:2);
         const dx = b.e - a.e, dn = b.n - a.n, len = Math.hypot(dx, dn); if (!len) continue;
         const spreadA = a.kind === 'crossing' ? 11 : line.circuits === 2 ? 5.5 : 4;
@@ -382,9 +386,9 @@ export class TallLandmarks {
         if (!positions) { positions = []; wireBuckets.set(bucketKey, positions); }
         // A shared junction support is drawn once at the tallest height; every line's wires end at that drawn top.
         const hA = powerByPos.get(posKey(a))?.height ?? a.height, hB = powerByPos.get(posKey(b))?.height ?? b.height;
-        for (const tier of tiers) {
-          const attachA = a.kind === 'crossing' ? hA * 0.82 : hA * tier;
-          const attachB = b.kind === 'crossing' ? hB * 0.82 : hB * tier;
+        for (let ti = 0; ti < tiersA.length; ti++) {
+          const attachA = a.kind === 'crossing' ? hA * 0.82 : hA * tiersA[ti];
+          const attachB = b.kind === 'crossing' ? hB * 0.82 : hB * tiersB[ti];
           for (const side of sides) for (let j = 0; j < steps; j++) for (const t of [j / steps, (j + 1) / steps]) {
             // Stretch ground only; keep structure sizes and sag in real metres.
             const index = t * (span.ground.length - 1), idx = Math.min(span.ground.length - 2, Math.floor(index));

@@ -162,7 +162,7 @@ export class Canal {
         arm.userData.along = along;
         arm.userData.acrossSide = acrossSide;
         arm.rotation.order = 'YXZ';
-        arm.rotation.y = Math.atan2(-this.along.y, this.along.x);
+        arm.rotation.y = Math.atan2(-this.along.y, this.along.x) + (acrossSide < 0 ? Math.PI : 0);
         this.arms.push(arm); this.group.add(arm);
       }
     }
@@ -295,9 +295,15 @@ export class Canal {
     for (const arm of this.arms) {
       const down = s.closed && !this.armHeld(Math.sign(arm.userData.along));
       const side = (arm.userData.acrossSide as number | undefined) ?? -1;
-      const p = this.point(arm.userData.along, down ? side * 2.15 : side * 4.45, this.tempPoint);
-      const ground = this.terrain.heightAt(p.x, p.y) ?? this.deck;
-      arm.position.set(p.x, ground + (down ? 1.2 : 4.2), p.y);
+      // Sample terrain once at the shared gate hinge (across = side * 4.40) so lowered and raised poses pivot from one point.
+      const hinge = this.point(arm.userData.along, side * 4.40, this.tempPoint);
+      const ground = this.terrain.heightAt(hinge.x, hinge.y) ?? this.deck;
+      if (down) {
+        const p = this.point(arm.userData.along, side * 2.15, this.tempPoint);
+        arm.position.set(p.x, ground + 1.2, p.y);
+      } else {
+        arm.position.set(hinge.x, ground + 3.45, hinge.y);
+      }
       arm.rotation.x = down ? 0 : Math.PI / 2;
     }
     for (const node of this.group.children) if (node.userData.along !== undefined && !this.arms.includes(node as THREE.Mesh)) node.position.y = (this.terrain.heightAt(node.position.x, node.position.z) ?? this.deck) + 1;

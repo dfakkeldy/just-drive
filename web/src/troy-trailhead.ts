@@ -8,10 +8,13 @@ type Pt = readonly [number, number];
 const O: Pt = [621300, 5060900];
 const pt = (de: number, dn: number): Pt => [O[0] + de, O[1] + dn];
 const pts = (arr: readonly Pt[]): readonly Pt[] => arr.map(([e, n]) => pt(e, n));
+// Highway 19 centreline near Troy turnoff (621509.01, 5060968.63) with west unit normal (-0.986, -0.165).
+const HWY_E = 621509.01, HWY_N = 5060968.63, HWY_WX = -0.986, HWY_WN = -0.165;
+const PAD_GROUND = 5.65;
 
 export const TROY_TRAILHEAD = Object.freeze({
   lotCenter: pt(8, -10),
-  accessRoad: pts([[210, 70], [204, 63], [190, 52], [152, 20], [106, -19], [75, -44], [57, -50], [37, -45], [22, -36]]),
+  accessRoad: pts([[206, 67], [202, 62], [190, 52], [152, 20], [106, -19], [75, -44], [57, -50], [37, -45], [22, -36], [8, -10]]),
   parkingLot: pts([[26, -37], [27, -29], [18, -5], [8, 19], [-1, 22], [-14, 17], [-8, -6], [3, -32], [14, -40]]),
   trailConnector: pts([[-5, 18], [-12, 24], [-24, 30], [-42, 30], [-64, 28]]),
   hwySign: { e: O[0] + 196, n: O[1] + 50, az: 52 },
@@ -26,6 +29,7 @@ export const TROY_TRAILHEAD = Object.freeze({
   ] as readonly (readonly Pt[])[],
   bollards: pts([[-7.4, 18.8], [-3.6, 19.8]]),
   markerPost: pt(-2.2, 22.2),
+  padGround: PAD_GROUND,
   cullDistance: 900,
 });
 
@@ -85,16 +89,24 @@ export class TroyTrailheadSite {
   }
 
   constructor(readonly village: readonly [number, number]) {
-    const toW = ([e, n]: Pt): [number, number] => [e - village[0], village[1] - n];
+    const [ve, vn] = village;
+    const toW = ([e, n]: Pt): [number, number] => [e - ve, vn - n];
     const acc = TROY_TRAILHEAD.accessRoad.map(toW), lot = TROY_TRAILHEAD.parkingLot.map(toW), con = TROY_TRAILHEAD.trailConnector.map(toW);
     this.lotPoly = lot; this.accessSegs = makeSegs(acc); this.connSegs = makeSegs(con);
     this.mouth = acc[0]; this.pad = toW(pt(-19, 30));
     this.box = boxOf([...acc, ...lot, ...con], 12);
-    const lBox = boxOf(lot, 4), aBox = boxOf(acc, 7), cBox = boxOf(con, 4);
+    const lBox = boxOf(lot, 6), aBox = boxOf(acc, 7), cBox = boxOf(con, 4);
     const flat = (_x: number, _z: number, g: number) => g;
     this.sites.push(
       {
-        box: lBox, maxTexel: 2, height: flat,
+        box: lBox, maxTexel: 2,
+        height: (x, z, g) => {
+          const d = edgeDepth(lot, x, z);
+          if (d >= 0) return PAD_GROUND;
+          if (d <= -5) return g;
+          const t = (d + 5) / 5;
+          return g + (PAD_GROUND - g) * (t * t * (3 - 2 * t));
+        },
         surface: (x, z): SiteSurface | null => { const d = edgeDepth(lot, x, z); return d >= -2 ? { dist: Math.max(6.5, 10 - d), half: 10, kind: 8 } : null; },
         clearCanopy: (x, z) => inBox(x, z, lBox) && edgeDepth(lot, x, z) >= -3.5,
       },
@@ -102,8 +114,11 @@ export class TroyTrailheadSite {
         box: aBox, maxTexel: 2, height: flat,
         surface: (x, z): SiteSurface | null => {
           if (edgeDepth(lot, x, z) >= -0.5) return null;
+          // Keep Highway 19 asphalt and west white edge stripe completely intact.
+          const westOfHwy = (x + ve - HWY_E) * HWY_WX + (vn - z - HWY_N) * HWY_WN;
+          if (westOfHwy < 4.1) return null;
           const dist = polyDist(this.accessSegs, x, z), md = Math.hypot(x - this.mouth[0], z - this.mouth[1]);
-          const half = md < 12 ? 2.8 + (1 - md / 12) * 2.4 : 2.8;
+          const half = md < 12 ? 2.8 + (1 - md / 12) * 2.2 : 2.8;
           return dist <= half + 1.4 ? { dist, half, kind: 4, gravelDrive: true } : null;
         },
         clearCanopy: (x, z) => inBox(x, z, aBox) && polyDist(this.accessSegs, x, z) <= 5.5,
@@ -118,7 +133,8 @@ export class TroyTrailheadSite {
         clearCanopy: (x, z) => inBox(x, z, cBox) && (polyDist(this.connSegs, x, z) <= 4.5 || Math.hypot(x - this.pad[0], z - this.pad[1]) <= 10),
       },
     );
-    this.added.push({ id: 910100, name: 'Troy Station Road', kind: 4, bridge: false, halfWidth: 2.8, pts: TROY_TRAILHEAD.accessRoad.map(([e, n]) => [e, n]) });
+    // Registered as kind 3 (drivable gravel road) so Places jumps to troy-station land directly at the parking lot.
+    this.added.push({ id: 910100, name: 'Troy Station Road', kind: 3, bridge: false, halfWidth: 2.8, pts: TROY_TRAILHEAD.accessRoad.map(([e, n]) => [e, n]) });
   }
 
   private covers(e: number, n: number, pad: number): boolean {
@@ -145,8 +161,8 @@ export class TroyTrailhead {
     this.group.name = 'Troy Station trailhead';
     this.cx = TROY_TRAILHEAD.lotCenter[0] - village[0];
     this.cz = village[1] - TROY_TRAILHEAD.lotCenter[1];
-    const addS = (e: number, n: number, az: number, l: number, w: number) =>
-      this.solids.push({ x: e - village[0], z: village[1] - n, half: l * 0.5, halfWidth: w * 0.5, heading: THREE.MathUtils.degToRad(az) });
+    const addS = (e: number, n: number, az: number, depthAlongAz: number, widthAcrossAz: number) =>
+      this.solids.push({ x: e - village[0], z: village[1] - n, half: depthAlongAz * 0.5, halfWidth: widthAcrossAz * 0.5, heading: THREE.MathUtils.degToRad(az) });
     for (const run of TROY_TRAILHEAD.fences) {
       for (let i = 1; i < run.length; i++) {
         const [ae, an] = run[i - 1], [be, bn] = run[i];
@@ -156,10 +172,11 @@ export class TroyTrailhead {
     for (const [e, n] of TROY_TRAILHEAD.bollards) addS(e, n, 0, 0.24, 0.24);
     const T = TROY_TRAILHEAD;
     addS(T.markerPost[0], T.markerPost[1], 0, 0.20, 0.20);
-    addS(T.hwySign.e, T.hwySign.n, T.hwySign.az, 2.3, 0.35);
-    addS(T.infoBoard.e, T.infoBoard.n, T.infoBoard.az, 1.35, 0.30);
-    addS(T.kiosk.e, T.kiosk.n, T.kiosk.az, 2.3, 0.45);
-    addS(T.shelter.e, T.shelter.n, T.shelter.az, 3.2, 2.6);
+    // Placed structures face `az` along local +z (depth) and span left/right across `az` along local x (width).
+    addS(T.hwySign.e, T.hwySign.n, T.hwySign.az, 0.35, 2.3);
+    addS(T.infoBoard.e, T.infoBoard.n, T.infoBoard.az, 0.30, 1.35);
+    addS(T.kiosk.e, T.kiosk.n, T.kiosk.az, 0.45, 2.3);
+    addS(T.shelter.e, T.shelter.n, T.shelter.az, 2.6, 3.2);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
     this.mesh.name = 'Troy Station trailhead mesh';
     this.mesh.userData.shadowSet = true;
@@ -251,10 +268,11 @@ export class TroyTrailhead {
       for (const x of [-1.45, 1.45]) for (const z of [-1.2, 1.2]) m.box(x, 0.85, z, 0.16, 3.1, 0.16, GREY, true);
       m.box(0, 2.35, 0, 3.3, 0.14, 2.8, FASCIA, false);
       const L = 1.9, W = 1.65, ev = 2.42, tp = 3.25;
-      m.quad([[-L, ev, -W], [L, ev, -W], [0.55, tp, 0], [-0.55, tp, 0]], TEAL);
-      m.quad([[-0.55, tp, 0], [0.55, tp, 0], [L, ev, W], [-L, ev, W]], TEAL);
-      m.tri(-L, ev, -W, -0.55, tp, 0, -L, ev, W, TEAL);
-      m.tri(L, ev, W, 0.55, tp, 0, L, ev, -W, TEAL);
+      // All hip roof exterior faces wound CCW from above (upward normals).
+      m.quad([[-L, ev, -W], [-0.55, tp, 0], [0.55, tp, 0], [L, ev, -W]], TEAL);
+      m.quad([[-0.55, tp, 0], [-L, ev, W], [L, ev, W], [0.55, tp, 0]], TEAL);
+      m.tri(-L, ev, -W, -L, ev, W, -0.55, tp, 0, TEAL);
+      m.tri(L, ev, W, L, ev, -W, 0.55, tp, 0, TEAL);
       m.box(0, 0.76, 0, 1.9, 0.08, 0.78, WOOD, false);
       for (const z of [-0.66, 0.66]) m.box(0, 0.46, z, 1.9, 0.07, 0.28, WOOD, false);
       for (const x of [-0.70, 0.70]) m.box(x, 0.38, 0, 0.10, 0.76, 1.48, WOOD, true);
@@ -266,8 +284,9 @@ export class TroyTrailhead {
       if (!this.low) for (const x of [-0.58, 0.14, 0.72]) m.box(x, 1.64, 0.075, 0.48, 0.78, 0.015, x > 0.5 ? YEL : CREAM, false);
       m.box(0, 0.58, 0.06, 2.05, 0.46, 0.02, WHITE, false);
       m.box(0, 2.40, 0, 2.55, 0.12, 0.88, FASCIA, false);
-      m.quad([[-1.42, 2.46, -0.60], [1.42, 2.46, -0.60], [1.42, 2.82, 0], [-1.42, 2.82, 0]], TEAL);
-      m.quad([[-1.42, 2.82, 0], [1.42, 2.82, 0], [1.42, 2.46, 0.60], [-1.42, 2.46, 0.60]], TEAL);
+      // Both pitched kiosk roof slopes wound CCW from above (upward normals).
+      m.quad([[-1.42, 2.46, -0.60], [-1.42, 2.82, 0], [1.42, 2.82, 0], [1.42, 2.46, -0.60]], TEAL);
+      m.quad([[-1.42, 2.82, 0], [-1.42, 2.46, 0.60], [1.42, 2.46, 0.60], [1.42, 2.82, 0]], TEAL);
     }
 
     const old = this.mesh.geometry, next = m.geometry();

@@ -388,6 +388,17 @@ async function productionCheck(source) {
   car.x = 0; canal.resolve(car, 100, 0); assert.equal(car.x, 0, 'open road releases player');
   const time = canal.seconds; canal.update(0, car); assert.equal(canal.seconds, time, 'paused dt freezes timer');
   const arm = canal.arms[0], { Vector3 } = await import('../web/node_modules/three/build/three.module.js');
+  // Verify lowered outer end and raised bottom end share one hinge point on every arm.
+  for (const a of canal.arms) {
+    const armHalf = 2.25;
+    canal.seconds = 30; canal.update(0, car);
+    a.updateMatrix();
+    const downHinge = new Vector3(0, 0, armHalf).applyMatrix4(a.matrix);
+    canal.seconds = 0; canal.update(0, car);
+    a.updateMatrix();
+    const upHinge = new Vector3(0, 0, armHalf).applyMatrix4(a.matrix);
+    assert.ok(downHinge.distanceTo(upHinge) < 1e-6, `gate arm lowered/raised poses share one hinge (gap=${downHinge.distanceTo(upHinge).toFixed(4)} m)`);
+  }
   // Use a sloped road axis to expose Euler ordering; local arm Z must rise vertically.
   arm.rotation.y = .3; arm.updateMatrix();
   const axis = new Vector3(0,0,1).transformDirection(arm.matrix); assert.ok(Math.abs(axis.y) > .9999, 'raised arm vertical');

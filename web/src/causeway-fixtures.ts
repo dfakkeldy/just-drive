@@ -114,7 +114,7 @@ function addTower(m: Mesher, t: TowerPlacement, low: boolean): void {
       bar3(m, fr, md[0], md[1], md[2], tp[0], tp[1], tp[2], legT * 0.85, STEEL);
     }
     brace(cn, low ? 4 : 7, 0.94);
-    for (const [f, sp] of [[0.66, 5.7], [0.79, 6.2], [0.92, 5.3]]) {
+    for (const [f, sp] of [[0.66, 5.8], [0.79, 6.2], [0.92, 5.8]]) {
       const y = f * H, w = hw(f);
       bar3(m, fr, -sp, y, 0, sp, y, 0, armT, STEEL);
       for (const sd of [-1, 1]) {
@@ -125,7 +125,7 @@ function addTower(m: Mesher, t: TowerPlacement, low: boolean): void {
     bar3(m, fr, -1.2, H, 0, 1.2, H, 0, brT * 1.1, STEEL);
     return;
   }
-  const wF = 0.74, wW = bw * 0.30, topSp = 4.6, yW = wF * H, yT = 0.98 * H;
+  const wF = 0.74, wW = bw * 0.30, topSp = 4.6, yW = wF * H, yT = H;
   const cn = (s: number, f: number): [number, number, number] => { const w = bw + (wW - bw) * (f / wF); return [s & 1 ? w : -w, f * H, s & 2 ? w : -w]; };
   for (let s = 0; s < 4; s++) { const a = cn(s, 0), b = cn(s, wF); bar3(m, fr, a[0], a[1] - 0.6, a[2], b[0], b[1], b[2], legT, STEEL); }
   brace(cn, low ? 3 : 5, wF);
@@ -173,6 +173,29 @@ export class CausewayFixtures {
     };
     addLights(this.nwLights, F.nwLightOffset, 0.30);
     addLights(this.eastLights, F.eastLightOffset, 0.25);
+    // Weather/camera lattice mast solid.
+    const ms = sampleSpan(site.hwPts, F.weatherMastE - 2, F.weatherMastE + 2, 4);
+    if (ms.length) {
+      const s = ms[0], e = s.e + s.re * F.weatherMastOffset, n = s.n + s.rn * F.weatherMastOffset;
+      tr(e, n);
+      this.solids.push({ x: e - ve, z: vn - n, half: 0.45, halfWidth: 0.45, heading: Math.atan2(s.te, s.tn) });
+    }
+    // Approach W-beam guardrail solids at both ends of the swing bridge.
+    for (const [pts, lo, hi, lat] of [
+      [site.hwPts, 623588, 623618, 4.15],
+      [site.hwPts, 623562, 623610, -4.25],
+      [site.eastHwPts, 623716, 623812, 4.20],
+      [site.eastHwPts, 623716, 623812, -4.20],
+    ] as const) {
+      const sp = sampleSpan(pts, lo, hi, 3.8);
+      for (let i = 0; i + 1 < sp.length; i++) {
+        const a = sp[i], b = sp[i + 1];
+        const ae = a.e + a.re * lat, an = a.n + a.rn * lat, be = b.e + b.re * lat, bn = b.n + b.rn * lat;
+        const sl = Math.hypot(be - ae, bn - an);
+        tr((ae + be) * 0.5, (an + bn) * 0.5);
+        this.solids.push({ x: (ae + be) * 0.5 - ve, z: vn - (an + bn) * 0.5, half: sl * 0.5 + 0.1, halfWidth: 0.22, heading: Math.atan2(be - ae, bn - an) });
+      }
+    }
     for (const t of this.towers) tr(t.e, t.n);
     tr(F.lockHouseE, F.lockHouseN);
     this.solids.push({ x: F.lockHouseE - ve, z: vn - F.lockHouseN, half: 3.0, halfWidth: 2.3, heading: THREE.MathUtils.degToRad(F.lockHouseAz) });
@@ -315,6 +338,6 @@ export class CausewayFixtures {
     return true;
   }
 
-  resolveSolids(body: Pushable): void { pushOut(body, this.solids); }
+  resolveSolids(body: Pushable): void { pushOut(body, this.solids, true); }
   dispose(): void { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }
