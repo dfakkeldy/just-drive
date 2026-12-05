@@ -8,6 +8,8 @@ import { surveyedRailDamage, damageShape, DENT } from './guardrail-damage';
 import { railAccess } from './guardrail-access';
 import { planRailSteps, railPoint, roadLength, nearCoast, railPosts, railMetres, RAIL, type RailSpan } from './guardrail-rules';
 import { LOOK, RailMesher, railMaterial } from './guardrail-look';
+import { CausewayCableRail } from './guardrail-cable';
+import type { CausewaySite } from './causeway-riprap';
 import { forEachPonyTrussSteelClip, PONY_TRUSS, ponyTrussSpan, type PonyTrussSpan } from './november-bridges';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { CAR_SPEC } from './vehicle-spec';
@@ -77,6 +79,7 @@ export class Guardrails {
   };
   private readonly cells = new Map<number, Chunk[]>();
   private readonly materials: (THREE.MeshLambertMaterial | undefined)[] = [];
+  private causewayCable: CausewayCableRail | null = null;
   readonly audit = { planned: 0, pending: 0, samples: 0, queries: 0 };
   private work: { chunk: Chunk; revision: number; steps: Generator<void, RailSpan[], void> } | null = null;
   // Roads.bridgeRevision counts deck builds and starts at 0. Before the first build there is no deck to clear around,
@@ -107,6 +110,18 @@ export class Guardrails {
   }
   private readonly planning: ReturnType<Guardrails['makePlanning']>;
   private access: ReturnType<typeof railAccess>;
+  setCausewayCable(site: CausewaySite | null): void {
+    if (this.causewayCable) {
+      this.group.remove(this.causewayCable.group);
+      this.causewayCable.dispose();
+      this.causewayCable = null;
+    }
+    if (!site || this.terrain.cartRoads) return;
+    this.causewayCable = new CausewayCableRail(site, this.terrain, this.materials);
+    this.group.add(this.causewayCable.group);
+    if (!this.group.parent) this.roads.group?.add(this.group);
+  }
+  get cableRail(): CausewayCableRail | null { return this.causewayCable; }
   setObstacles(points: readonly { x: number; z: number; radius?: number }[]): void {
     this.cowFailures = new WeakMap();
     this.work = null;
@@ -143,6 +158,7 @@ export class Guardrails {
     if(dropWork)this.work=null;
   }
   update(camera: THREE.Vector3): void {
+    if (this.causewayCable) this.causewayCable.update(camera);
     const bridge=this.roads.bridgeRevision??0,rev=this.terrain.dataRevision;
     if(bridge!==this.lastBridge)this.bridgeBuilt(bridge);
 
@@ -352,6 +368,7 @@ export class Guardrails {
   /** Distinguish unfinished plans from actual rails, so accepted animals survive unrelated tile arrivals.
    * Uses the same retained spans as drawing and collision, including terminals. */
   animalPassage(x: number, z: number, radius: number): AnimalPassage {
+    if (this.causewayCable?.blocksCircle(x, z, radius)) return 'blocked';
     let pending = false;
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
     for (let j = cz - 1; j <= cz + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
@@ -610,6 +627,7 @@ export class Guardrails {
         const hit = pushOut(car, c.solids, false, dt);
         if (hit > 0 || car.x !== cx || car.z !== cz || car.vx !== cvx || car.vz !== cvz) roadMoved = true;
       }
+    if (this.causewayCable && this.causewayCable.block(car, dt)) roadMoved = true;
     const bx = car.x, bz = car.z;
     const touched = this.bridgeSpans.length ? this.pushBridge(car, dt) : false;
     this.clampRailYaw(car, heading, dt);

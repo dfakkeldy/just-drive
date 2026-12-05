@@ -22,8 +22,8 @@ export const LOOK = {
  *  Two crowns stand toward the road; the valley between them and both edges lie back against the post. */
 const W_FULL: readonly (readonly [number, number])[] = [[.156, 0], [.108, .078], [.066, .078], [.03, .012], [-.03, .012], [-.066, .078], [-.108, .078], [-.156, 0]];
 const W_LOW: readonly (readonly [number, number])[] = [[.156, 0], [.087, .074], [0, .012], [-.087, .074], [-.156, 0]];
-/** Timber kinds in the `rail` attribute. Steel carries its crush there (0 to 0.95). */
-export const RAIL_POST = 1, RAIL_BLOCK = 2, RAIL_METAL_POST = -1;
+/** Timber kinds in the `rail` attribute. Steel carries its crush there (0 to 0.95). Negative values are metal/cable/anchor parts. */
+export const RAIL_POST = 1, RAIL_BLOCK = 2, RAIL_METAL_POST = -1, RAIL_CABLE = -2, RAIL_ANCHOR = -3;
 
 export interface BeamSpan {
   ax: number; az: number; bx: number; bz: number;   // the rail line: the back of the beam
@@ -178,6 +178,16 @@ if (railTimber > 0.5) {
   vec3 wood = mix(vec3(0.175, 0.140, 0.104), vec3(0.400, 0.345, 0.275), grain * 0.55 + blotch * 0.45);
   wood *= 1.0 - 0.4 * smoothstep(0.72, 0.9, railNoise(vec2(vRail.y * 40.0 + 5.0, vRail.x * 0.7)));
   diffuseColor.rgb = wood;
+} else if (vRail.z < -2.5) {
+  // Poured concrete cable-barrier anchor block: matte weathered grey concrete.
+  float grain = railNoise(vec2(vRail.x * 14.0, vRail.y * 14.0));
+  diffuseColor.rgb = vec3(0.36, 0.355, 0.335) * (0.90 + 0.18 * grain);
+  railShine = 0.0;
+} else if (vRail.z < -1.5) {
+  // Galvanized 3x7 steel wire rope: bright silver-zinc with a subtle braided glint.
+  float twist = 0.94 + 0.12 * sin(vRail.x * 75.0 + vRail.y * 18.0);
+  diffuseColor.rgb = vec3(0.47, 0.48, 0.47) * twist;
+  railShine = 0.95;
 } else if (vRail.z < -0.5) {
   diffuseColor.rgb = vec3(0.29, 0.30, 0.29);
   railShine = 0.7;

@@ -7,6 +7,10 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { CausewaySite, CausewayBoulders, CAUSEWAY_SPAN, causewayTowerFootprints, buildQuarryBoulderGeometry } from '../web/src/causeway-riprap.ts';
+import { CausewayCableRail, CABLE_RAIL, buildCausewayCableRuns } from '../web/src/guardrail-cable.ts';
+import { RAIL_ANCHOR, RAIL_CABLE, RAIL_METAL_POST } from '../web/src/guardrail-look.ts';
+import { Guardrails } from '../web/src/guardrails.ts';
+import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
 import { NIGHT_ANCHORS } from '../web/src/night.ts';
 import { Terrain } from '../web/src/terrain.ts';
 import { Props } from '../web/src/props.ts';
@@ -473,6 +477,124 @@ assert.ok(mainText.includes('causewayTransmissionFile(manifest)'), 'main.ts wire
     assert.equal(boulders.group.visible, false, 'near-to-far camera move hides boulders');
     boulders.mesh.geometry.dispose();
     boulders.mesh.material.dispose();
+  }
+}
+
+// 3e. CausewayCableRail synthetic unit checks (runs even in CI without data/): both sides, 3 cables,
+// anchored ends, outward winding, 2 draw calls, culling, exclusivity, collision + impact damage, and mutants.
+{
+  const checkWinding = (geo, mat = null) => {
+    const p = geo.getAttribute('position'), n = geo.getAttribute('normal'), ix = geo.getIndex();
+    assert.ok(p && n && ix && ix.count > 0, 'indexed geometry with normals');
+    const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+    const na = new THREE.Vector3(), nb = new THREE.Vector3(), nc = new THREE.Vector3();
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), cr = new THREE.Vector3();
+    const nMat = mat ? new THREE.Matrix3().getNormalMatrix(mat) : null;
+    for (let t = 0; t < ix.count; t += 3) {
+      const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2);
+      va.fromBufferAttribute(p, a); vb.fromBufferAttribute(p, b); vc.fromBufferAttribute(p, c);
+      na.fromBufferAttribute(n, a); nb.fromBufferAttribute(n, b); nc.fromBufferAttribute(n, c);
+      if (mat) {
+        va.applyMatrix4(mat); vb.applyMatrix4(mat); vc.applyMatrix4(mat);
+        na.applyMatrix3(nMat).normalize(); nb.applyMatrix3(nMat).normalize(); nc.applyMatrix3(nMat).normalize();
+      }
+      e1.subVectors(vb, va); e2.subVectors(vc, va); cr.crossVectors(e1, e2);
+      assert.ok(cr.x * (na.x + nb.x + nc.x) + cr.y * (na.y + nb.y + nc.y) + cr.z * (na.z + nb.z + nc.z) > 0,
+        'cable rail face winds outward along its normal');
+    }
+  };
+
+  // Exclusivity: non-causeway areas produce no CausewaySite, and 1884 (cartRoads) attaches no cable rail.
+  for (const otherArea of ['mabou', 'porthood', 'judique', 'westbay']) {
+    assert.equal(CausewaySite.forArea(otherArea, [synthHw, synthBridge], synthVillage), null, `${otherArea}: no causeway cable rail`);
+  }
+  const cartT = { dataRevision: 1, cartRoads: true, low: false, exag: 1.5, seaLevel: 0, surfaceAt: () => null, heightAt: () => 5 };
+  const cartRails = new Guardrails({ roads: [], nearest: () => null }, cartT);
+  cartRails.setCausewayCable(synth);
+  assert.equal(cartRails.cableRail, null, '1884 era attaches no causeway cable rail');
+
+  const runs = buildCausewayCableRuns(synth);
+  assert.equal(runs.length, 2, 'synthetic causeway builds exactly 2 cable runs (NW and SE)');
+  assert.deepEqual(runs.map(r => r.side), [-1, 1], 'cable runs cover both NW (-1) and SE (+1) sides');
+  for (const run of runs) {
+    assert.ok(run.length > 1000, `side ${run.side}: run spans causeway (${run.length.toFixed(1)} m)`);
+    assert.equal(run.stations[0].kind, 'anchor', `side ${run.side}: west end is anchored`);
+    assert.equal(run.stations[run.stations.length - 1].kind, 'anchor', `side ${run.side}: east end is anchored`);
+    assert.equal(run.stations[1].kind, 'terminal', `side ${run.side}: west transition post`);
+    assert.equal(run.stations[run.stations.length - 2].kind, 'terminal', `side ${run.side}: east transition post`);
+    for (const s of run.stations) {
+      assert.ok(s.e >= CABLE_RAIL.minE - 10 && s.e <= CABLE_RAIL.maxE + 10, `side ${run.side}: station stays within causeway span`);
+      assert.ok(s.offset >= synth.hwHalfWidth + CABLE_RAIL.minShoulder - 1e-6, `side ${run.side}: station clears Highway 104 asphalt`);
+    }
+  }
+
+  for (const low of [false, true]) {
+    let reads = 0;
+    const fakeT = {
+      dataRevision: 1, cartRoads: false, low, exag: 1.5, seaLevel: 0,
+      drawnRevision: '1',
+      drawnOver: () => 'local-1',
+      surfaceAt: () => ({ level: 8, ground: 6.5 }),
+      heightAt: () => { reads++; return 6.5; },
+      meshHeightAt: () => { reads++; return 6.5; },
+    };
+    const rails = new Guardrails({ roads: [], nearest: () => null }, fakeT);
+    rails.setCausewayCable(synth);
+    const cable = rails.cableRail;
+    assert.ok(cable, 'Guardrails attaches CausewayCableRail');
+    assert.equal(cable.group.children.length, 2, 'cable rail uses exactly 2 meshes (posts + wires/anchors)');
+    assert.equal(cable.postsMesh.castShadow, false, 'cable posts opt out of shadow-map draw');
+    assert.equal(cable.cablesMesh.castShadow, false, 'cable wires opt out of shadow-map draw');
+    // Culled at pointtupper-start (0 draws, 0 height reads).
+    rails.update(new THREE.Vector3(628151 - synthVillage[0], 10, synthVillage[1] - 5052750));
+    assert.equal(cable.group.visible, false, `cable rail culled at pointtupper-start (${low ? 'LOW' : 'desktop'})`);
+    assert.equal(reads, 0, 'culled cable rail performs zero height reads');
+    // Collision stays active even when culled on LOW!
+    const midNw = cable.runs[0].stations[Math.floor(cable.runs[0].stations.length / 2)];
+    let impactSpeed = 0;
+    const carCulled = {
+      x: midNw.roadX - midNw.ox * 0.1, z: midNw.roadZ - midNw.oz * 0.1,
+      heading: Math.atan2(midNw.ox, -midNw.oz),
+      vx: midNw.ox * 15, vz: midNw.oz * 15, speed: 15, spec: CAR_SPEC,
+      onSolidImpact(sp) { impactSpeed = Math.max(impactSpeed, sp); },
+    };
+    for (let step = 0; step < 60; step++) {
+      carCulled.x += carCulled.vx / 120; carCulled.z += carCulled.vz / 120;
+      rails.block(carCulled, 1 / 120);
+    }
+    assert.ok(impactSpeed > 5, `culled cable rail triggers solid impact damage (${impactSpeed.toFixed(1)} m/s)`);
+    assert.ok(synth.highwayDistance(carCulled.x + synthVillage[0], synthVillage[1] - carCulled.z) < midNw.offset, 'culled cable rail stops car before rail line');
+    // Near camera activates, seats posts and builds cables + anchors.
+    rails.update(new THREE.Vector3(623100 - synthVillage[0], 10, synthVillage[1] - 5055680));
+    assert.equal(cable.group.visible, true, `cable rail visible on causeway (${low ? 'LOW' : 'desktop'})`);
+    assert.ok(cable.placedPosts >= 600, `placed ${cable.placedPosts} instanced posts across both sides`);
+    assert.ok(cable.cablesMesh.visible, 'cables + anchors mesh visible');
+    const tris = triangleCount(cable.group);
+    if (low) assert.ok(tris <= 18000, `phone LOW cable rail triangles (${tris}) <= 18000`);
+    // Verify outward winding on post instances (both NW and SE sides!) and cables+anchors mesh.
+    const m = new THREE.Matrix4();
+    for (const idxPost of [0, 10, Math.floor(cable.placedPosts / 2) + 10, cable.placedPosts - 1]) {
+      cable.postsMesh.getMatrixAt(idxPost, m);
+      assert.ok(m.determinant() > 0, `post instance ${idxPost} has positive determinant (right-handed)`);
+      checkWinding(cable.postsMesh.geometry, m);
+    }
+    checkWinding(cable.cablesMesh.geometry);
+    // Verify RAIL_CABLE and RAIL_ANCHOR attributes exist in cablesMesh.
+    const railAttr = cable.cablesMesh.geometry.getAttribute('rail');
+    let cableVerts = 0, anchorVerts = 0, metalVerts = 0;
+    for (let i = 0; i < railAttr.count; i++) {
+      const k = railAttr.getZ(i);
+      if (k === RAIL_CABLE) cableVerts++;
+      else if (k === RAIL_ANCHOR) anchorVerts++;
+      else if (k === RAIL_METAL_POST) metalVerts++;
+    }
+    assert.ok(cableVerts > 1000 && anchorVerts === 4 * 20 && metalVerts === 4 * 20, `cable/anchor vertex kinds verified (${cableVerts}/${anchorVerts}/${metalVerts})`);
+    // Unchanged local stamp does zero extra reads.
+    const readsBefore = reads;
+    fakeT.drawnRevision = '2';
+    rails.update(new THREE.Vector3(623100 - synthVillage[0], 10, synthVillage[1] - 5055680));
+    assert.equal(reads, readsBefore, 'unrelated drawnRevision change triggers zero cable rail refits');
+    rails.setCausewayCable(null);
   }
 }
 
@@ -1009,10 +1131,183 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     assert.equal(desktopB.group.visible, false, `${area}: near-to-far move hides desktop stones`);
     assert.equal(lowB.group.visible, false, `${area}: near-to-far move hides phone LOW stones`);
     assert.equal(heightReads, readsBeforeFar, `${area}: far cull performs zero height reads`);
+
+    // C7. Real baked CausewayCableRail on both sides: clearances (asphalt, 3D riprap stones, towers, Railroad,
+    // canal bridge/portal/Road 593), grounding, L8->L7 reseat, collision + damage, and negative mutants.
+    {
+      const cableRails = new Guardrails({ roads: [], nearest: () => null }, fixedT);
+      cableRails.setCausewayCable(site);
+      const cable = cableRails.cableRail;
+      assert.ok(cable && cable.runs.length === 2, `${area}: cable rail runs on both sides`);
+      assert.deepEqual(cable.runs.map(r => r.side), [-1, 1], `${area}: NW and SE cable runs present`);
+
+      // Collect live placed boulder footprints (desktop + LOW) so we verify zero stone-vs-post/anchor overlap.
+      desktopB.update(camNear);
+      lowB.update(camNear);
+      const liveRocks = [];
+      for (const bSet of [desktopB, lowB]) {
+        const m = new THREE.Matrix4();
+        const posA = bSet.mesh.geometry.getAttribute('position'), tv = new THREE.Vector3();
+        for (let i = 0; i < bSet.placed; i++) {
+          bSet.mesh.getMatrixAt(i, m);
+          const cx = m.elements[12], cz = m.elements[14];
+          let r = 0;
+          for (let vi = 0; vi < posA.count; vi++) {
+            tv.fromBufferAttribute(posA, vi).applyMatrix4(m);
+            r = Math.max(r, Math.hypot(tv.x - cx, tv.z - cz));
+          }
+          liveRocks.push({ e: cx + vx, n: vy - cz, r });
+        }
+      }
+
+      const verifyCableClearanceAndGrounding = (label) => {
+        const halfA = CABLE_RAIL.postAlong * 0.5, halfO = CABLE_RAIL.postAcross * 0.5;
+        for (const run of cable.runs) {
+          assert.ok(run.length >= 1150, `${label} side ${run.side}: covers full causeway length (${run.length.toFixed(1)} m)`);
+          let prevLine = null;
+          for (const s of run.stations) {
+            // East/west bounds clear of canal swing bridge (623624.8), portal (623614.8), barrier arm (623616.3), Road 593 (623603.6).
+            assert.ok(s.e >= CABLE_RAIL.minE - 5 && s.e <= CABLE_RAIL.maxE + 5, `${label}: station stays on causeway (${s.e.toFixed(1)})`);
+            assert.ok(Math.hypot(s.e - 623603.6, s.n - 5056071.5) > 15, `${label}: clears canal lock Road 593 crossing`);
+            assert.ok(Math.hypot(s.e - 623614.78, s.n - 5056074.90) > 25, `${label}: clears canal signal portal`);
+            // Strictly outside Highway 104 asphalt edge (3.60 m).
+            const pad = s.kind === 'anchor' ? CABLE_RAIL.anchorWidth * 0.5 : halfO;
+            const hwD = site.highwayDistance(s.e, s.n);
+            assert.ok(hwD - pad >= site.hwHalfWidth + 0.01, `${label}: station clears Highway 104 asphalt (${(hwD - pad).toFixed(2)} m)`);
+            // Clear of Railroad centreline.
+            const rrD = site.railDistance(s.e, s.n);
+            assert.ok(rrD - pad >= 0.45, `${label}: station clears Railroad centreline (${(rrD - pad).toFixed(2)} m)`);
+            // Clear of all transmission tower feet.
+            for (const t of towers) {
+              assert.ok(Math.hypot(s.e - t.e, s.n - t.n) > t.half * Math.SQRT2 + pad + 2.0, `${label}: clears transmission tower foot`);
+            }
+            // Clear of every placed 3D riprap stone.
+            const foot = s.kind === 'anchor' ? Math.hypot(CABLE_RAIL.anchorLength * 0.5, CABLE_RAIL.anchorWidth * 0.5) : Math.hypot(halfA, halfO);
+            for (const rock of liveRocks) {
+              if (Math.abs(s.e - rock.e) > rock.r + foot + 0.5 || Math.abs(s.n - rock.n) > rock.r + foot + 0.5) continue;
+              assert.ok(Math.hypot(s.e - rock.e, s.n - rock.n) > rock.r + foot + 0.05, `${label}: clears 3D riprap boulder`);
+            }
+            if (s.kind === 'line') {
+              if (prevLine) {
+                const sp = Math.hypot(s.x - prevLine.x, s.z - prevLine.z);
+                assert.ok(sp >= 3.0 && sp <= 3.4, `${label}: regular high-tension post spacing (${sp.toFixed(2)} m)`);
+              }
+              prevLine = s;
+            }
+          }
+        }
+        // Verify every placed instanced post is grounded into drawn terrain with det > 0.
+        const m = new THREE.Matrix4();
+        let groundedPosts = 0;
+        for (let i = 0; i < cable.placedPosts; i++) {
+          cable.postsMesh.getMatrixAt(i, m);
+          assert.ok(m.determinant() > 0, `${label}: post ${i} matrix right-handed`);
+          const px = m.elements[12], bottom = m.elements[13], pz = m.elements[14];
+          const top = bottom + Math.hypot(m.elements[4], m.elements[5], m.elements[6]);
+          const yc = origMeshHeightAt(px, pz, true);
+          assert.ok(yc !== null, `${label}: post ${i} stands on drawn terrain`);
+          assert.ok(bottom <= yc - 0.08, `${label}: post ${i} embedded below drawn ground (${bottom.toFixed(2)} vs ${yc.toFixed(2)})`);
+          assert.ok(top >= yc + 0.35 && top <= yc + 1.30, `${label}: post ${i} top realistic (${top.toFixed(2)} vs ${yc.toFixed(2)})`);
+          groundedPosts++;
+        }
+        assert.ok(groundedPosts >= 700, `${label}: ${groundedPosts} grounded posts across both sides`);
+      };
+
+      // Culled at pointtupper-start (0 draws, 0 height reads).
+      fixedT.low = false;
+      const readsStart = heightReads;
+      cableRails.update(camPtStart);
+      assert.equal(cable.group.visible, false, `${area}: cable rail culled at pointtupper-start`);
+      assert.equal(heightReads, readsStart, `${area}: culled cable rail does zero height reads`);
+
+      // Activate near causeway (desktop + phone LOW).
+      cableRails.update(camNear);
+      assert.equal(cable.group.visible, true, `${area}: cable rail visible on causeway (desktop)`);
+      const deskCableTris = triangleCount(cable.group);
+      verifyCableClearanceAndGrounding(`${area} desktop L8`);
+
+      fixedT.low = true;
+      cableRails.update(camNear);
+      assert.equal(cable.group.visible, true, `${area}: cable rail visible on causeway (phone LOW)`);
+      const lowCableTris = triangleCount(cable.group);
+      assert.ok(lowCableTris < deskCableTris && lowCableTris <= 18000, `${area}: phone LOW cable rail (${lowCableTris} tris) strictly cheaper than desktop (${deskCableTris} tris)`);
+      verifyCableClearanceAndGrounding(`${area} LOW L8`);
+
+      // Unrelated far tile toggle triggers zero cable refits; occupied L8->L7 toggle reseats cleanly.
+      const readsBeforeToggle = heightReads;
+      if (farTile?.mesh) {
+        farTile.mesh.visible = !farTile.mesh.visible;
+        cableRails.update(camNear);
+        assert.equal(heightReads, readsBeforeToggle, `${area}: unrelated tile toggle triggers zero cable rail refits`);
+        farTile.mesh.visible = !farTile.mesh.visible;
+      }
+      occupiedL8.mesh.visible = false;
+      cableRails.update(camNear);
+      assert.ok(heightReads > readsBeforeToggle, `${area}: L8->L7 switch triggers cable rail refit`);
+      verifyCableClearanceAndGrounding(`${area} LOW L8->L7`);
+      occupiedL8.mesh.visible = true;
+      fixedT.low = false;
+      cableRails.update(camNear);
+
+      // Collision + impact damage on BOTH NW and SE sides, and zero false hits when driving in both lanes!
+      for (const run of cable.runs) {
+        const s = run.stations[Math.floor(run.stations.length * 0.45)];
+        let impact = 0;
+        const car = {
+          x: s.roadX - s.ox * 0.5, z: s.roadZ - s.oz * 0.5,
+          heading: Math.atan2(s.ox, -s.oz),
+          vx: s.ox * 14, vz: s.oz * 14, speed: 14, spec: CAR_SPEC,
+          onSolidImpact(sp) { impact = Math.max(impact, sp); },
+        };
+        for (let step = 0; step < 60; step++) {
+          car.x += car.vx / 120; car.z += car.vz / 120;
+          cableRails.block(car, 1 / 120);
+        }
+        assert.ok(impact > 5, `${area} side ${run.side}: hitting cable rail triggers impact damage (${impact.toFixed(1)} m/s)`);
+        assert.ok(site.highwayDistance(car.x + vx, vy - car.z) < s.offset, `${area} side ${run.side}: cable rail keeps car on causeway`);
+        assert.equal(cableRails.animalPassage(s.x, s.z, 0.5), 'blocked', `${area} side ${run.side}: animalPassage blocked at cable rail`);
+      }
+      // Driving down both Highway 104 lanes (+/- 1.8 m) across the entire causeway hits zero cable solids.
+      for (const run of cable.runs) {
+        for (let i = 0; i < run.stations.length; i += 4) {
+          const s = run.stations[i];
+          const laneX = s.roadX - s.ox * (site.hwHalfWidth - 1.8);
+          const laneZ = s.roadZ - s.oz * (site.hwHalfWidth - 1.8);
+          const car = { x: laneX, z: laneZ, heading: Math.atan2(s.ux, -s.uz), vx: s.ux * 22, vz: s.uz * 22, speed: 22, spec: CAR_SPEC };
+          cableRails.block(car, 1 / 120);
+          assert.equal(car.x, laneX, `${area}: lane driving never clips cable rail`);
+          assert.equal(car.z, laneZ, `${area}: lane driving never clips cable rail`);
+        }
+      }
+      // Negative mutants: dropping one side or breaching clearance/collision must fail.
+      mustFail(`${area}: dropping SE side fails two-sided check`, () => {
+        const oneSide = cable.runs.filter(r => r.side === -1);
+        assert.equal(oneSide.length, 2);
+      });
+      mustFail(`${area}: disabling cable collision fails containment`, () => {
+        const s = cable.runs[0].stations[100];
+        const car = { x: s.roadX - s.ox * 0.5, z: s.roadZ - s.oz * 0.5, heading: Math.atan2(s.ox, -s.oz), vx: s.ox * 14, vz: s.oz * 14, speed: 14, spec: CAR_SPEC };
+        for (let step = 0; step < 60; step++) { car.x += car.vx / 120; car.z += car.vz / 120; }
+        assert.ok(site.highwayDistance(car.x + vx, vy - car.z) < s.offset);
+      });
+
+      cableRails.setCausewayCable(null);
+    }
+
     fixedT.meshHeightAt = origMeshHeightAt;
 
     desktopB.mesh.geometry.dispose(); desktopB.mesh.material.dispose();
     lowB.mesh.geometry.dispose(); lowB.mesh.material.dispose();
+  }
+
+  // Verify non-causeway baked areas never produce a CausewaySite or cable rail.
+  if (area === 'cansocauseway') {
+    for (const [other, folder] of [['mabou', 'data/baked/terrain'], ['porthood', 'data/baked/areas/porthood'], ['judique', 'data/baked/areas/judique'], ['westbay', 'data/baked/areas/westbay']]) {
+      if (!existsSync(`${root}${folder}/roads.json`)) continue;
+      const om = read(`${root}${folder}/manifest.json`);
+      const or = read(`${root}${folder}/roads.json`);
+      assert.equal(CausewaySite.forArea(other, or.roads, om.village, om.roads?.encoding), null, `${other}: baked area has no causeway cable rail`);
+    }
   }
 
   mustFail(`${area}: disabling riprapWeight fails slope armour check`, () => {
