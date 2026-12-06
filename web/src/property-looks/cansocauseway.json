@@ -2430,6 +2430,7 @@
       "roof": "#4a4e52",
       "trim": "#cfd3d6",
       "door": "#3d4146",
+      "roofMaterial": "shingle",
       "roofShape": "flat"
     },
     "305": {
@@ -2441,7 +2442,10 @@
       ],
       "wall": "#dad5c4",
       "roof": "#8b6352",
-      "trim": "#f0eee8"
+      "trim": "#f0eee8",
+      "door": "#5e473c",
+      "chimney": true,
+      "satelliteDish": false
     },
     "307": {
       "group": "aulds-cove",
@@ -2480,6 +2484,8 @@
       "wall": "#e6e8e6",
       "roof": "#4a9056",
       "trim": "#f0f1ee",
+      "door": "#dfe2df",
+      "roofMaterial": "shingle",
       "skirting": false
     },
     "18": {
@@ -2492,7 +2498,8 @@
       "wall": "#e6e8e6",
       "roof": "#3d7853",
       "trim": "#f0f1ee",
-      "door": "#dde0de"
+      "door": "#dde0de",
+      "roofMaterial": "shingle"
     },
     "292": {
       "group": "aulds-cove",
@@ -2503,7 +2510,8 @@
       ],
       "wall": "#8c847c",
       "roof": "#4d5054",
-      "trim": "#e6e6e0"
+      "trim": "#e6e6e0",
+      "door": "#5c3a36"
     },
     "66": {
       "group": "aulds-cove",
@@ -2514,7 +2522,8 @@
       ],
       "wall": "#e6e8e5",
       "roof": "#64696e",
-      "trim": "#f0f1ee"
+      "trim": "#f0f1ee",
+      "door": "#3d4642"
     },
     "303": {
       "group": "aulds-cove",
@@ -2540,6 +2549,7 @@
       "wall": "#eaebe8",
       "roof": "#363a40",
       "trim": "#f2f3f0",
+      "door": "#3c4045",
       "roofMaterial": "shingle",
       "storeys": 2,
       "eave": 4.8,
@@ -2555,7 +2565,8 @@
       "wall": "#e6e8e6",
       "roof": "#2f5b46",
       "trim": "#f0f1ee",
-      "door": "#e4e6e4"
+      "door": "#e4e6e4",
+      "roofMaterial": "shingle"
     },
     "291": {
       "group": "aulds-cove",
@@ -2568,7 +2579,11 @@
       "roof": "#484d52",
       "trim": "#f0f1ee",
       "door": "#3d4248",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      }
     },
     "127": {
       "group": "aulds-cove",
@@ -2580,9 +2595,11 @@
       "wall": "#d6dad9",
       "roof": "#3d4147",
       "trim": "#f0f1ee",
+      "door": "#42484e",
       "roofShape": "hip",
       "storeys": 2,
       "chimney": false,
+      "satelliteDish": false,
       "eave": 4.5,
       "ridge": 6.4
     },
@@ -2596,9 +2613,11 @@
       "wall": "#2e9e86",
       "roof": "#383d42",
       "trim": "#f0f2ef",
+      "door": "#e8ece9",
       "roofShape": "hip",
       "entrance": "none",
-      "storeys": 2
+      "storeys": 2,
+      "satelliteDish": false
     },
     "290": {
       "group": "aulds-cove",
@@ -2609,7 +2628,9 @@
       ],
       "wall": "#959da4",
       "roof": "#4e5359",
-      "trim": "#eceee9"
+      "trim": "#eceee9",
+      "door": "#4a5056",
+      "satelliteDish": false
     },
     "288": {
       "group": "aulds-cove",
@@ -2620,7 +2641,8 @@
       ],
       "wall": "#e6e8e6",
       "roof": "#3c4045",
-      "trim": "#9e2e34"
+      "trim": "#9e2e34",
+      "door": "#8e2c32"
     },
     "313": {
       "group": "aulds-cove",
@@ -2657,7 +2679,9 @@
       ],
       "wall": "#e6e4d8",
       "roof": "#665b52",
-      "trim": "#f0efe8"
+      "trim": "#f0efe8",
+      "door": "#524c44",
+      "satelliteDish": false
     },
     "286": {
       "group": "aulds-cove",
@@ -2668,7 +2692,8 @@
       ],
       "wall": "#aba092",
       "roof": "#625c56",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "door": "#5c4a3e"
     },
     "20": {
       "group": "aulds-cove",
@@ -2680,7 +2705,8 @@
       "wall": "#d4ccbc",
       "roof": "#6a7076",
       "trim": "#eae8e0",
-      "door": "#3c4e66"
+      "door": "#3c4e66",
+      "roofMaterial": "shingle"
     },
     "57": {
       "group": "aulds-cove",
@@ -2692,8 +2718,10 @@
       "wall": "#8e282a",
       "roof": "#393d42",
       "trim": "#f2f2ee",
+      "door": "#eceee9",
       "chimney": false,
-      "shutters": false
+      "shutters": false,
+      "satelliteDish": false
     },
     "54": {
       "group": "aulds-cove",
@@ -2706,6 +2734,7 @@
       "roof": "#544e48",
       "trim": "#8b3634",
       "door": "#6a727a",
+      "roofMaterial": "shingle",
       "roofShape": "flat"
     },
     "53": {
@@ -2745,7 +2774,8 @@
       "wall": "#9ca8b0",
       "roof": "#6e767e",
       "trim": "#a82c2e",
-      "door": "#a82c2e"
+      "door": "#a82c2e",
+      "roofMaterial": "shingle"
     },
     "285": {
       "group": "aulds-cove",
@@ -2758,7 +2788,8 @@
       "roof": "#52565c",
       "trim": "#f0f1ee",
       "door": "#5e3434",
-      "dormer": false
+      "dormer": false,
+      "satelliteDish": false
     },
     "1055": {
       "group": "aulds-cove",
@@ -2770,9 +2801,8 @@
       "wall": "#dcdfd9",
       "roof": "#52565c",
       "trim": "#f0f1ee",
-      "chimney": false,
-      "eave": 2.8,
-      "ridge": 4.4
+      "door": "#e4e6e3",
+      "chimney": false
     },
     "80": {
       "group": "aulds-cove",
@@ -2785,6 +2815,7 @@
       "roof": "#54585e",
       "trim": "#e6e8e6",
       "door": "#d8dad6",
+      "roofMaterial": "shingle",
       "roofShape": "shed"
     },
     "279": {
@@ -2796,7 +2827,8 @@
       ],
       "wall": "#dcdcd6",
       "roof": "#54585e",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "door": "#4c5056"
     },
     "282": {
       "group": "aulds-cove",
@@ -2821,6 +2853,7 @@
       "wall": "#e2e0d6",
       "roof": "#7a5e54",
       "trim": "#f2f2ec",
+      "door": "#6e3432",
       "dormer": false
     },
     "278": {
@@ -2833,6 +2866,7 @@
       "wall": "#e4e6e3",
       "roof": "#43474d",
       "trim": "#f2f2ee",
+      "door": "#42464c",
       "storeys": 2,
       "eave": 4.6
     },
@@ -2859,6 +2893,8 @@
       "wall": "#c2cbd2",
       "roof": "#4a4f55",
       "trim": "#f0f1ee",
+      "door": "#48525c",
+      "entrance": "none",
       "chimney": false
     },
     "99": {
@@ -2870,7 +2906,8 @@
       ],
       "wall": "#a8b6c2",
       "roof": "#525860",
-      "trim": "#f0f1ee"
+      "trim": "#f0f1ee",
+      "door": "#3c4a58"
     },
     "82": {
       "group": "aulds-cove",
@@ -2909,6 +2946,7 @@
       "wall": "#c4bdb0",
       "roof": "#464a50",
       "trim": "#f0efe9",
+      "door": "#4e4842",
       "shutters": false
     },
     "1073": {
@@ -2921,6 +2959,7 @@
       "wall": "#e2e4e0",
       "roof": "#54585e",
       "trim": "#f0f1ee",
+      "door": "#6e3236",
       "chimney": false,
       "skirting": false
     },
@@ -2934,7 +2973,9 @@
       "wall": "#e4e6e3",
       "roof": "#50555b",
       "trim": "#f0f1ee",
-      "dormer": false
+      "door": "#6e3236",
+      "dormer": false,
+      "satelliteDish": false
     },
     "276": {
       "group": "aulds-cove",
@@ -2947,8 +2988,7 @@
       "wall": "#8f3b40",
       "roof": "#484d52",
       "trim": "#f0f1ee",
-      "door": "#e6e8e6",
-      "ridge": 3.9
+      "door": "#e6e8e6"
     },
     "274": {
       "group": "aulds-cove",
@@ -2959,7 +2999,9 @@
       ],
       "wall": "#e4e6e2",
       "roof": "#52575d",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "door": "#3e444c",
+      "satelliteDish": false
     },
     "264": {
       "group": "aulds-cove",
@@ -2970,7 +3012,8 @@
       ],
       "wall": "#d8dad2",
       "roof": "#666b70",
-      "trim": "#f0f1ee"
+      "trim": "#f0f1ee",
+      "door": "#4e5256"
     },
     "263": {
       "group": "aulds-cove",
@@ -2981,7 +3024,8 @@
       ],
       "wall": "#c8ced2",
       "roof": "#b2383a",
-      "trim": "#f0f1ee"
+      "trim": "#f0f1ee",
+      "door": "#6e3234"
     }
   }
 }
