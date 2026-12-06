@@ -1046,7 +1046,7 @@ const christmasDisplays = christmasModules && finalBuildings
         christmasModules[3].emitDepotChristmas(acc, depotSite, baseY, ready ? (x, z) => terrain.meshHeightAt(x, z) ?? baseY : undefined);
       }
       : bullGuardrailExtra
-        ? acc => { christmasModules[4].emitBullGuardrailChristmas(acc, roads, manifest.village, terrain); }
+        ? acc => { christmasModules[4].emitBullGuardrailChristmas(acc, roads, manifest.village, terrain, roads.guardrails); }
         : undefined,
     extraOrigin: depotSite?.centre ?? (bullGuardrailExtra ? christmasModules[4].bullWorldOrigin(manifest.village) : undefined),
     onLatePools: pools => night?.addExtraLamps(pools),

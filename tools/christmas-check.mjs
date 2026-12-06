@@ -64,10 +64,13 @@ import { safeShowcaseImagePath, showcaseAreaUrl, showcasePageHtml } from './show
 import { readChristmasRadioSeason } from '../web/src/radio-season.ts';
 import { emitDepotChristmas, depotTerrainReady } from '../web/src/christmas/depot-decor.ts';
 import {
+  BULL_FALLBACK_HAT_ANCHOR,
   BULL_HAT_ANCHOR,
   BULL_HAT_NAME,
+  BULL_RAIL_DROOP,
   BULL_RAIL_LIGHT_Y,
   BULL_RAIL_POOLS,
+  BULL_RAIL_POST_OFFSET,
   BULL_RAIL_SPANS,
   ChristmasBullHat,
   bullWorldOrigin,
@@ -375,9 +378,10 @@ const memStore = () => {
   emitDepotChristmas(depAcc, { village: [615000, 5096000], centre: { x: 0, z: 0 } }, 20, () => 20);
   assert.ok(depAcc.totalBulbs > 25 && depAcc.totalTriangles > 100 && depAcc.lightPools.length === 1, 'depot decor emits lights, props and dock pool');
 
-  // 4b. Highland bull Santa hat (GLB + fallback, between horns, follows head) & guardrail Christmas lights
+  // 4b. Highland bull Santa hat (fallback -> GLB swap, between horns, follows head) & guardrail Christmas lights
   assert.notEqual(BULL_HAT_NAME, 'Christmas Santa hat', 'bull hat name stays distinct from mail car hat');
   assert.ok(BULL_RAIL_POOLS <= HOUSE_BUDGET.maxLightPools, 'bull guardrail light pools obey HOUSE_BUDGET');
+  assert.ok(BULL_HAT_ANCHOR.y > 0 && BULL_FALLBACK_HAT_ANCHOR.y > 0, 'bull hat anchors positive');
   for (const variant of ['highland-bull.glb', 'highland-bull-low.glb']) {
     const buf = readFileSync(resolve(root, 'web/public/models', variant));
     const gltf = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
@@ -396,19 +400,59 @@ const memStore = () => {
       if (Math.abs(v.x) < 0.08 && v.z > -0.20 && v.z < 0.10) crownMaxY = Math.max(crownMaxY, v.y);
       hornSpanX = Math.max(hornSpanX, Math.abs(v.x));
     }
+
+    // Exercise fallback rig FIRST (matching runtime startup order), checking crown and horn clearance on fallback.
+    const fallbackRig = createHighlandBull(false);
+    fallbackRig.root.updateMatrixWorld(true);
+    const fbInv = new THREE.Matrix4().copy(fallbackRig.head.matrixWorld).invert();
+    const fbMat = new THREE.Matrix4();
+    let fbCrownMaxY = -Infinity;
+    let fbHornSpanX = 0;
+    fallbackRig.head.traverse(o => {
+      if (!o.isMesh) return;
+      fbMat.multiplyMatrices(fbInv, o.matrixWorld);
+      const p = o.geometry.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(fbMat);
+        if (Math.abs(v.x) < 0.12 && v.z > -0.25 && v.z < 0.15) fbCrownMaxY = Math.max(fbCrownMaxY, v.y);
+        fbHornSpanX = Math.max(fbHornSpanX, Math.abs(v.x));
+      }
+    });
+    const bullHat = new ChristmasBullHat(true);
+    bullHat.attach(fallbackRig, false);
+    assert.ok(bullHat.mesh && bullHat.mesh.parent === fallbackRig.head, `${variant}: fallback hat hangs from fallback head`);
+    fallbackRig.root.updateMatrixWorld(true);
+    const fbHatBox = new THREE.Box3();
+    const fbHatInv = new THREE.Matrix4().copy(fallbackRig.head.matrixWorld).invert();
+    const fbHatMat = new THREE.Matrix4().multiplyMatrices(fbHatInv, bullHat.mesh.matrixWorld);
+    const hatPosAttr = bullHat.mesh.geometry.getAttribute('position');
+    for (let i = 0; i < hatPosAttr.count; i++) {
+      fbHatBox.expandByPoint(v.fromBufferAttribute(hatPosAttr, i).applyMatrix4(fbHatMat));
+    }
+    const fbMaxLocalX = Math.max(Math.abs(fbHatBox.min.x), Math.abs(fbHatBox.max.x));
+    assert.ok(fbHatBox.min.y >= 0.10 && fbHatBox.min.y <= fbCrownMaxY + 0.02, `${variant}: fallback hat cuff (${fbHatBox.min.y.toFixed(3)}) sits on fallback crown (${fbCrownMaxY.toFixed(3)}) without floating`);
+    assert.ok(fbHatBox.max.y > fbCrownMaxY + 0.15, `${variant}: fallback hat cone rises above fallback crown (${fbHatBox.max.y.toFixed(3)})`);
+    assert.ok(fbMaxLocalX < fbHornSpanX * 0.45, `${variant}: fallback hat sits between fallback horns (|x|<=${fbMaxLocalX.toFixed(3)} vs ${fbHornSpanX.toFixed(3)})`);
+    const sharedGeo = bullHat.mesh.geometry;
+    const sharedMat = bullHat.mesh.material;
+
+    // Swap from fallback rig -> GLB rig (same order as animals.ts: attach to GLB BEFORE disposing fallback)
     const bullRoot = new THREE.Group();
     const bullBody = new THREE.Group();
     const bullHead = new THREE.Group();
     bullHead.position.copy(headNode.getWorldPosition(new THREE.Vector3()));
     bullRoot.add(bullBody);
     bullBody.add(bullHead);
-    const bullHat = new ChristmasBullHat(true);
     bullHat.attach({ root: bullRoot, body: bullBody, head: bullHead }, true);
-    assert.ok(bullHat.mesh && bullHat.mesh.parent === bullHead, `${variant}: hat hangs directly from bull head`);
+    assert.equal(fallbackRig.head.getObjectByName(BULL_HAT_NAME), undefined, `${variant}: fallback head loses hat after GLB swap`);
+    fallbackRig.root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    assert.ok(bullHat.mesh && bullHat.mesh.parent === bullHead, `${variant}: hat hangs directly from GLB bull head`);
+    assert.equal(bullHat.mesh.geometry, sharedGeo, `${variant}: GLB swap retains hat geometry`);
+    assert.equal(bullHat.mesh.material, sharedMat, `${variant}: GLB swap retains hat material`);
     assert.equal(bullHat.mesh.name, BULL_HAT_NAME, `${variant}: hat has bull name`);
     assert.ok(bullHat.hatTriangles >= 80 && bullHat.hatTriangles <= 320, `${variant}: hat tris ${bullHat.hatTriangles} low-poly`);
     assert.equal(bullHat.mesh.material.map, null, `${variant}: hat has zero textures`);
-    // Compute hat local bounds inside bullHead
+    // Compute hat local bounds inside GLB bullHead
     bullRoot.updateMatrixWorld(true);
     const hatBox = new THREE.Box3().setFromObject(bullHat.mesh);
     const headOrigin = bullHead.getWorldPosition(new THREE.Vector3());
@@ -426,16 +470,11 @@ const memStore = () => {
     bullRoot.updateMatrixWorld(true);
     const pRight = bullHat.mesh.getWorldPosition(new THREE.Vector3());
     assert.ok(pLeft.distanceTo(pRight) > 0.1, `${variant}: hat follows bull head rotation (delta=${pLeft.distanceTo(pRight).toFixed(3)} m)`);
-    // Detach and reattach onto built-in fallback rig (simulating fallback->GLB swap without losing geometry)
-    const fallbackRig = createHighlandBull(false);
-    bullHat.attach(fallbackRig, false);
-    assert.ok(bullHat.mesh && bullHat.mesh.parent === fallbackRig.head, `${variant}: hat attaches cleanly to fallback bull head`);
     bullHat.dispose();
     assert.equal(bullHat.mesh, null, `${variant}: dispose removes bull hat`);
-    fallbackRig.root.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   }
 
-  // Synthetic road near HIGHLAND_BULL_POSITION: guardrail lights obey HOUSE_BUDGET, 0 extra draws, wait for level 8, seat onto sloped road
+  // Synthetic road near HIGHLAND_BULL_POSITION: unique post bulbs, planned-rail seating, level-8 gate & HOUSE_BUDGET
   const synthVillage = [624271, 5103301];
   const bullOrigin = bullWorldOrigin(synthVillage);
   const synthRoad = {
@@ -466,12 +505,28 @@ const memStore = () => {
     assert.ok(res.bulbs >= 40 && res.bulbs <= HOUSE_BUDGET.maxBulbs, `bull guardrail bulbs ${res.bulbs} inside HOUSE_BUDGET`);
     assert.equal(res.pools, BULL_RAIL_POOLS, `bull guardrail emits ${BULL_RAIL_POOLS} night pools`);
     assert.equal(railAcc.totalTriangles, 0, 'bull guardrail light string adds 0 triangles');
+    // Zero duplicate bulbs at interior posts
+    const uniquePos = new Set();
+    for (let i = 0; i < railAcc.bulbPos.length; i += 3) {
+      uniquePos.add(`${railAcc.bulbPos[i].toFixed(3)},${railAcc.bulbPos[i + 1].toFixed(3)},${railAcc.bulbPos[i + 2].toFixed(3)}`);
+    }
+    assert.equal(uniquePos.size, res.bulbs, `bull guardrail (${low ? 'phone' : 'desktop'}) has zero duplicate post bulbs (${uniquePos.size} === ${res.bulbs})`);
   }
   const bullLatePools = [];
+  let plannerReady = false;
+  const mockGuardrails = {
+    railReady: () => plannerReady,
+    railTopAt: (_road, _side, along) => {
+      // Simulate a rail run covering the main bull stretch; leave final 3 m unplanned to verify non-rail stations stay hidden.
+      if (along > 128) return null;
+      const z = bullOrigin.z + 100 - along;
+      return { x: bullOrigin.x + 1.5, y: 80.71 + (z - bullOrigin.z) * 0.05, z };
+    },
+  };
   const lazyBullDisp = new ChristmasDisplays({
     area: 'mabou', buildings: [], styles: {}, village: synthVillage, exag: 1.5, seaLevel: 0,
     low: false, nightLevel: 1, groundAt: () => NaN, customModules: {},
-    extraEmit: acc => { emitBullGuardrailChristmas(acc, synthRoads, synthVillage, null); },
+    extraEmit: acc => { emitBullGuardrailChristmas(acc, synthRoads, synthVillage, null, mockGuardrails); },
     extraOrigin: bullOrigin,
     onLatePools: pools => bullLatePools.push(...pools),
   });
@@ -482,19 +537,33 @@ const memStore = () => {
     levelAt: () => bullLevel,
     heightAt: (_x, z) => 80 + (z - bullOrigin.z) * 0.05,
   };
+  // At level 7 even if planner claims ready, wait for level 8
+  plannerReady = true;
   for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
   assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait for level 8 before seating');
   const railPts = lazyBullDisp.group.getObjectByName('christmas-bulbs');
   assert.ok(railPts.geometry.getAttribute('position').getY(0) < -400, 'bull guardrail bulbs stay below ground before level 8');
+  // At level 8 while rail planner is NOT ready yet, still wait
   bullLevel = 8;
+  plannerReady = false;
   for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
-  assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 'both bull guardrail night pools fire once level 8 arrives');
+  assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait for Guardrails planner readiness');
+  assert.ok(railPts.geometry.getAttribute('position').getY(0) < -400, 'bull guardrail bulbs wait for Guardrails planner readiness');
+  // Once level 8 AND planner ready: planned stations snap to exact planned top, unplanned stations remain hidden
+  plannerReady = true;
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 'both bull guardrail night pools fire once planned rail is ready');
   const seatedPos = railPts.geometry.getAttribute('position');
+  let seatedCount = 0, hiddenCount = 0;
   for (let i = 0; i < seatedPos.count; i++) {
     const y = seatedPos.getY(i), z = seatedPos.getZ(i);
-    const expected = bullTerrain.heightAt(0, z) + BULL_RAIL_LIGHT_Y;
-    assert.ok(y <= expected + 0.02 && y >= expected - 0.35, `seated guardrail bulb ${i} hugs rail (${y.toFixed(2)} vs ${expected.toFixed(2)})`);
+    if (y < -400) { hiddenCount++; continue; }
+    seatedCount++;
+    const expectedTop = 80.71 + (z - bullOrigin.z) * 0.05 + BULL_RAIL_POST_OFFSET;
+    assert.ok(y <= expectedTop + 0.005 && y >= expectedTop - BULL_RAIL_DROOP - 0.005, `seated guardrail bulb ${i} matches planned rail top (${y.toFixed(3)} vs ${expectedTop.toFixed(3)})`);
   }
+  assert.ok(seatedCount >= 80 && hiddenCount >= 1, `planned stations seated (${seatedCount}) and unplanned tail stayed hidden (${hiddenCount})`);
+  assert.ok(BULL_RAIL_LIGHT_Y > 0.7, 'BULL_RAIL_LIGHT_Y above beam');
   lazyBullDisp.dispose();
 
   // Dense 15-house showcase street enforces STREET_BUDGET caps DURING compilation (desktop & phone)

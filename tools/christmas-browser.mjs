@@ -143,8 +143,9 @@ try {
   // 2c. Highland bull Santa hat + guardrail Christmas lights on Mabou Mines Road:
   // off-season zero cost, 1884 off, dusk ON (desktop 1400x900 + phone 390x844 paired budget), head tracking & seated lights.
   const bullSpot = 'area=mabou&at=618986.8,5109246.2,339&view=chase&playerDate=2026-12-20&playerTime=16:50&exag=1.5&hud=0&shadows=1&radio=0';
-  const settleBull = async (expectActive) => {
+  const settleBull = async (expectActive, label = 'bull') => {
     await settle(page);
+    let settled = false;
     for (let i = 0; i < 120; i++) {
       const ok = await page.read(`(()=>{
         mmm.roads?.guardrails?.update(mmm.camera.position);
@@ -159,20 +160,65 @@ try {
         const bx = bull.home.x, bz = bull.home.z;
         let nearSeated = 0;
         for (let k = 0; k < pos.count; k++) {
-          if (Math.hypot(pos.getX(k) - bx, pos.getZ(k) - bz) < 35 && pos.getY(k) > 40) nearSeated++;
+          if (Math.hypot(pos.getX(k) - bx, pos.getZ(k) - bz) < 40 && pos.getY(k) > 40) nearSeated++;
         }
-        return nearSeated >= 40 && !!mmm.scene.getObjectByName('Christmas bull Santa hat');
+        return nearSeated >= 55 && !!mmm.scene.getObjectByName('Christmas bull Santa hat');
       })()`).catch(() => false);
-      if (ok) break;
+      if (ok) { settled = true; break; }
       await sleep(250);
     }
+    assert.ok(settled, `${label}: timed out waiting for Blender bull GLB, planned guardrails and seated lights`);
     await sleep(600);
   };
+
+  const inspectBullRail = async () => page.read(`(()=>{
+    const r = mmm.animals.residents.find(a => a.kind === 'bull');
+    const hat = mmm.scene.getObjectByName('Christmas bull Santa hat');
+    const g = mmm.roads.guardrails;
+    const pts = mmm.scene.getObjectByName('christmas-bulbs');
+    const pos = pts?.geometry?.getAttribute('position');
+    const seen = new Set();
+    let nearSeated = 0, duplicates = 0, maxVertErr = 0, maxHorizErr = 0, missingRail = 0;
+    if (pos && r && g) {
+      for (let k = 0; k < pos.count; k++) {
+        const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+        if (Math.hypot(x - r.home.x, z - r.home.z) >= 40 || y <= 40) continue;
+        nearSeated++;
+        const key = x.toFixed(3) + ',' + y.toFixed(3) + ',' + z.toFixed(3);
+        if (seen.has(key)) duplicates++; else seen.add(key);
+        const hit = mmm.roads.nearest(x, z, 20, rd => rd === r.spot.road);
+        if (!hit) { missingRail++; continue; }
+        let along = 0;
+        for (let i = 0; i < hit.seg; i++) along += Math.hypot(hit.road.pts[i+1][0] - hit.road.pts[i][0], hit.road.pts[i+1][1] - hit.road.pts[i][1]);
+        along += Math.hypot(hit.x - hit.road.pts[hit.seg][0], hit.z - hit.road.pts[hit.seg][1]);
+        const top = g.railTopAt(r.spot.road, r.side, along);
+        if (!top) { missingRail++; continue; }
+        const dy = y - top.y;
+        const vertErr = dy > 0.06 ? dy - 0.06 : dy < -0.15 ? -0.15 - dy : 0;
+        const horizErr = Math.hypot(x - top.x, z - top.z);
+        if (vertErr > maxVertErr) maxVertErr = vertErr;
+        if (horizErr > maxHorizErr) maxHorizErr = horizErr;
+      }
+    }
+    return {
+      active: mmm.christmas.settings.active,
+      blenderBull: r?.rig?.shoulder === 1.12,
+      hatVisible: !!hat?.visible,
+      hatOnHead: !!r?.rig && hat?.parent === r.rig.head,
+      nearSeated,
+      duplicates,
+      missingRail,
+      maxVertErr,
+      maxHorizErr,
+      draws: mmm.christmas.displays?.drawCalls ?? 0,
+      violations: mmm.christmas.displays?.violations ?? [],
+    };
+  })()`);
 
   // Desktop before (off-season via christmas=0) & after (christmas=1)
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   await page.navigate(`${origin}/?${bullSpot}&christmas=0&q=high`);
-  await settleBull(false);
+  await settleBull(false, 'bull-dusk-desktop-before');
   const bullOff = await page.read(`(()=>({
     active: mmm.christmas.settings.active,
     bullNull: mmm.christmas.bull === null,
@@ -184,19 +230,11 @@ try {
   await shot(page, 'bull-dusk-desktop-before');
 
   await page.navigate(`${origin}/?${bullSpot}&christmas=1&q=high`);
-  await settleBull(true);
-  const bullOnDesktop = await page.read(`(()=>{
+  await settleBull(true, 'bull-dusk-desktop-after');
+  const bullOnDesktop = await inspectBullRail();
+  const bullTrack = await page.read(`(()=>{
     const r = mmm.animals.residents.find(a => a.kind === 'bull');
     const hat = mmm.scene.getObjectByName('Christmas bull Santa hat');
-    const pts = mmm.scene.getObjectByName('christmas-bulbs');
-    const pos = pts?.geometry?.getAttribute('position');
-    let nearSeated = 0;
-    if (pos) {
-      for (let k = 0; k < pos.count; k++) {
-        if (Math.hypot(pos.getX(k) - r.home.x, pos.getZ(k) - r.home.z) < 35 && pos.getY(k) > 40) nearSeated++;
-      }
-    }
-    // Verify hat tracks bull head when vehicle passes from south to north
     const v = mmm.vehicle, c = mmm.camera, fx = Math.sin(r.spot.heading), fz = -Math.cos(r.spot.heading);
     const save = { x: v.x, z: v.z };
     v.x = r.spot.x - fx * 14; v.z = r.spot.z - fz * 14;
@@ -212,30 +250,26 @@ try {
     v.x = save.x; v.z = save.z;
     for (let i = 0; i < 80; i++) mmm.animals.update(0.05, v, c);
     r.rig.root.updateMatrixWorld(true);
-    return {
-      active: mmm.christmas.settings.active,
-      hatVisible: !!hat?.visible,
-      hatOnHead: hat?.parent === r.rig.head,
-      nearSeated,
-      draws: mmm.christmas.displays?.drawCalls ?? 0,
-      violations: mmm.christmas.displays?.violations ?? [],
-      headTurn: Math.abs(ry2 - ry1),
-      hatMove: Math.hypot(h2[0] - h1[0], h2[1] - h1[1], h2[2] - h1[2]),
-    };
+    return { headTurn: Math.abs(ry2 - ry1), hatMove: Math.hypot(h2[0] - h1[0], h2[1] - h1[1], h2[2] - h1[2]) };
   })()`);
   const bullFrameDesktop = await measureFrame(page);
   assert.equal(bullOnDesktop.active, true, 'bull dusk desktop Christmas active');
+  assert.equal(bullOnDesktop.blenderBull, true, 'bull dusk desktop Blender GLB loaded');
   assert.equal(bullOnDesktop.hatVisible, true, 'bull Santa hat visible');
   assert.equal(bullOnDesktop.hatOnHead, true, 'bull Santa hat attached to bull head');
-  assert.ok(bullOnDesktop.nearSeated >= 40, `bull guardrail lights seated (${bullOnDesktop.nearSeated})`);
-  assert.ok(bullOnDesktop.headTurn > 0.8 && bullOnDesktop.hatMove > 0.08, `bull Santa hat tracks head (turn=${bullOnDesktop.headTurn.toFixed(2)}, move=${bullOnDesktop.hatMove.toFixed(3)})`);
+  assert.ok(bullOnDesktop.nearSeated >= 80, `desktop bull guardrail lights seated (${bullOnDesktop.nearSeated})`);
+  assert.equal(bullOnDesktop.duplicates, 0, 'desktop bull guardrail has zero duplicate post bulbs');
+  assert.equal(bullOnDesktop.missingRail, 0, 'desktop bull guardrail lights sit strictly on planned rail');
+  assert.equal(bullOnDesktop.maxVertErr, 0, `desktop bull guardrail lights hug rail top vertically (err=${bullOnDesktop.maxVertErr})`);
+  assert.ok(bullOnDesktop.maxHorizErr <= 0.12, `desktop bull guardrail lights hug rail horizontally (err=${bullOnDesktop.maxHorizErr.toFixed(3)})`);
+  assert.ok(bullTrack.headTurn > 0.8 && bullTrack.hatMove > 0.08, `bull Santa hat tracks head (turn=${bullTrack.headTurn.toFixed(2)}, move=${bullTrack.hatMove.toFixed(3)})`);
   assert.deepEqual(bullOnDesktop.violations, [], 'bull dusk desktop zero budget violations');
   assert.ok(bullOnDesktop.draws <= 4, `bull dusk desktop display draws ${bullOnDesktop.draws} <= 4`);
   assert.deepEqual(bullFrameDesktop.broken, [], 'bull dusk desktop all shaders compile');
   await shot(page, 'bull-dusk-desktop-after');
-  receipts.push({ id: 'bull-dusk-desktop', ...bullOnDesktop, ...bullFrameDesktop });
+  receipts.push({ id: 'bull-dusk-desktop', ...bullOnDesktop, ...bullTrack, ...bullFrameDesktop });
 
-  // 1884 era: Christmas bull hat and guardrail lights must stay off even with ?christmas=1
+  // 1884 era: Christmas bull hat and guardrail lights must stay off with zero Christmas kit fetches even with ?christmas=1
   await page.navigate(`${origin}/?area=mabou&era=1884&christmas=1&hud=0&radio=0&q=low`);
   await settle(page);
   const bull1884 = await page.read(`(()=>({
@@ -243,29 +277,33 @@ try {
     bullNull: mmm.christmas.bull === null,
     dispNull: mmm.christmas.displays === null,
     hat: !!mmm.scene.getObjectByName('Christmas bull Santa hat'),
+    fetched: performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/christmas\\/(display-builder|depot-decor|placement|presets|car|gallery|bull)/.test(n)),
   }))()`);
-  assert.deepEqual(bull1884, { active: false, bullNull: true, dispNull: true, hat: false }, '1884 disables Christmas bull hat and lights');
+  assert.deepEqual(bull1884, { active: false, bullNull: true, dispNull: true, hat: false, fetched: [] }, '1884 disables Christmas bull hat, lights and kit fetches');
   receipts.push({ id: 'bull-1884-off', ...bull1884 });
 
   // Phone 390x844 paired budget & before/after shots at Mabou Mines bull
   await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await page.navigate(`${origin}/?${bullSpot}&christmas=0&q=low&touch=1&res=1`);
-  await settleBull(false);
+  await settleBull(false, 'bull-dusk-phone-before');
   const bullPhoneOff = await measureFrame(page);
   await shot(page, 'bull-dusk-phone-before');
 
   await page.navigate(`${origin}/?${bullSpot}&christmas=1&q=low&touch=1&res=1`);
-  await settleBull(true);
+  await settleBull(true, 'bull-dusk-phone-after');
   const bullPhoneOn = await measureFrame(page);
-  const bullPhoneDisp = await page.read(`(()=>({
-    draws: mmm.christmas.displays?.drawCalls ?? 0,
-    violations: mmm.christmas.displays?.violations ?? [],
-    hatVisible: !!mmm.scene.getObjectByName('Christmas bull Santa hat')?.visible,
-  }))()`);
+  const bullPhoneDisp = await inspectBullRail();
   const bullPhoneDeltaCalls = bullPhoneOn.calls - bullPhoneOff.calls;
   const bullPhoneDeltaTris = bullPhoneOn.triangles - bullPhoneOff.triangles;
+  assert.equal(bullPhoneDisp.blenderBull, true, 'phone bull Blender GLB loaded');
   assert.equal(bullPhoneDisp.hatVisible, true, 'phone bull Santa hat visible');
+  assert.equal(bullPhoneDisp.hatOnHead, true, 'phone bull Santa hat attached to bull head');
+  assert.ok(bullPhoneDisp.nearSeated >= 55, `phone bull guardrail lights seated (${bullPhoneDisp.nearSeated})`);
+  assert.equal(bullPhoneDisp.duplicates, 0, 'phone bull guardrail has zero duplicate post bulbs');
+  assert.equal(bullPhoneDisp.missingRail, 0, 'phone bull guardrail lights sit strictly on planned rail');
+  assert.equal(bullPhoneDisp.maxVertErr, 0, `phone bull guardrail lights hug rail top vertically (err=${bullPhoneDisp.maxVertErr})`);
+  assert.ok(bullPhoneDisp.maxHorizErr <= 0.12, `phone bull guardrail lights hug rail horizontally (err=${bullPhoneDisp.maxHorizErr.toFixed(3)})`);
   assert.deepEqual(bullPhoneDisp.violations, [], 'phone bull zero display budget violations');
   assert.ok(bullPhoneDisp.draws <= 4, `phone bull display draws ${bullPhoneDisp.draws} <= 4`);
   assert.ok(bullPhoneDeltaCalls <= 5, `phone bull Christmas draw delta ${bullPhoneDeltaCalls} <= 5 (off=${bullPhoneOff.calls}, on=${bullPhoneOn.calls})`);

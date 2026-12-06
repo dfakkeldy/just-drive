@@ -84,8 +84,11 @@ const MUTANTS = {
   'flood-oversize-parcels': { 'web/src/mail-flight.ts': [['export const CHRISTMAS_MAIL_CYCLE = [2, 2, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];', 'export const CHRISTMAS_MAIL_CYCLE = [3, 3, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];']] },
   'bull-hat-not-on-head': { 'web/src/christmas/bull.ts': [['rig.head.add(hat);', 'rig.body.add(hat);']] },
   'bull-hat-floats-high': { 'web/src/christmas/bull.ts': [['y: 0.145,', 'y: 0.45,']] },
+  'bull-fallback-hat-floats': { 'web/src/christmas/bull.ts': [['y: 0.205,', 'y: 0.75,']] },
   'bull-hat-collides-car-name': { 'web/src/christmas/bull.ts': [["export const BULL_HAT_NAME = 'Christmas bull Santa hat';", "export const BULL_HAT_NAME = 'Christmas Santa hat';"]] },
-  'bull-rail-seats-at-level7': { 'web/src/christmas/bull.ts': [['minLevel: 8,\n          archSeat:', 'minLevel: 7,\n          archSeat:']] },
+  'bull-rail-seats-at-level7': { 'web/src/christmas/bull.ts': [['if (t.levelAt(ep.x, ep.z) < 8) return false;', 'if (t.levelAt(ep.x, ep.z) < 7) return false;']] },
+  'bull-rail-duplicate-post-bulbs': { 'web/src/christmas/bull.ts': [['const endIdx = k === maxSpans - 1 ? spanCount : spanCount - 1;', 'const endIdx = spanCount;']] },
+  'bull-rail-ignores-unready-planner': { 'web/src/christmas/bull.ts': [['return guardrails ? guardrails.railReady(road, firstPost, lastPost) : true;', 'return true;']] },
 };
 
 let killed = 0;

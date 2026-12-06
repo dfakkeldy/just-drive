@@ -655,4 +655,48 @@ export class Guardrails {
       else { this.lastBridgeCar = car; this.lastBridgeDx = car.x - bx; this.lastBridgeDz = car.z - bz; }
     }
   }
+  /** True when every guardrail chunk covering `[start, end]` on `road` is planned on the current terrain revision. */
+  railReady(road: Road, start: number, end: number): boolean {
+    let found = false;
+    for (const c of this.chunks) {
+      if (c.road !== road || c.end < start - 1e-6 || c.start > end + 1e-6) continue;
+      found = true;
+      if (c.revision !== this.terrain.dataRevision) return false;
+    }
+    return found;
+  }
+  /** Exact top-of-beam world point at `along` on `(road, side)` from the planned rail & smoothed profile, or null if no planned span covers it. */
+  railTopAt(road: Road, side: number, along: number): { x: number; y: number; z: number } | null {
+    const rev = this.terrain.dataRevision;
+    if (this.planning.revision !== rev) { this.planning.clear(); this.planning.revision = rev; }
+    const { profile, turnDown, damage } = this.planning;
+    for (const c of this.chunks) {
+      if (c.road !== road || c.revision !== rev || along < c.start - 1e-6 || along > c.end + 1e-6) continue;
+      for (const s of c.spans) {
+        if (s.side !== side || along < s.a.along - 1e-6 || along > s.b.along + 1e-6) continue;
+        const a = s.a, b = s.b, i = Math.round(a.along / RAIL.pitch);
+        const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+        if (len < 1e-6) return null;
+        const spanLen = b.along - a.along;
+        const t = spanLen > 1e-6 ? Math.max(0, Math.min(1, (along - a.along) / spanLen)) : 0;
+        const ya = profile(road, side, i) ?? this.terrain.heightAt(a.x, a.z);
+        const yb = profile(road, side, i + 1) ?? this.terrain.heightAt(b.x, b.z);
+        if (ya === null || yb === null) return null;
+        const first = a.along - s.runStart < RAIL.postPitch, last = s.runEnd - b.along < RAIL.postPitch;
+        const startFall = first ? turnDown(road, side, s.runStart) : 0;
+        const endFall = last ? turnDown(road, side, s.runEnd) : 0;
+        const drop = startFall * Math.max(0, 1 - (along - s.runStart) / RAIL.postPitch)
+          + endFall * Math.max(0, 1 - (s.runEnd - along) / RAIL.postPitch);
+        const dent = damage?.road === road && a.along < damage.tear + DENT.reach && b.along > damage.tear - DENT.reach ? damage : null;
+        const d = damageShape(along, dent);
+        const ox = -dz / len * side, oz = dx / len * side;
+        return {
+          x: a.x + dx * t + ox * d.bend,
+          y: ya + (yb - ya) * t + LOOK.top - drop - d.sag + d.lip,
+          z: a.z + dz * t + oz * d.bend,
+        };
+      }
+    }
+    return null;
+  }
 }

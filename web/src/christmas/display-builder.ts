@@ -102,6 +102,13 @@ export interface YardSeatRecord {
     /** Normalized [0..1] arch parameter per emitted bulb (one entry per 3 floats). */
     bulbT: number[];
   };
+  /** Optional custom terrain-seating callback (e.g. planned guardrail light profile). */
+  customSeat?: (terrain: {
+    heightAt(x: number, z: number): number | null;
+    meshHeightAt?(x: number, z: number): number | null;
+    levelAt(x: number, z: number): number;
+    hasFinest?(x: number, z: number): boolean;
+  }) => { bulbPositions?: readonly number[]; poolY?: number } | null;
 }
 
 export interface HouseCaps {
@@ -224,6 +231,7 @@ export class DisplayAccumulator {
       fallbackCenter?: { readonly x: number; readonly z: number };
       latePool?: YardSeatRecord['latePool'];
       archSeat?: YardSeatRecord['archSeat'];
+      customSeat?: YardSeatRecord['customSeat'];
     },
   ): void {
     const solidStart = this.solidPos.length;
@@ -244,6 +252,7 @@ export class DisplayAccumulator {
         fallbackCenter: opts?.fallbackCenter,
         latePool: opts?.latePool,
         archSeat: opts?.archSeat,
+        customSeat: opts?.customSeat,
       });
     }
   }
@@ -2076,6 +2085,29 @@ if (vGlow > 0.5) {
         const s = this.yardSeats[i];
         if (s.seated) continue;
         if (Math.hypot(s.x - view.x, s.z - view.z) > 450) continue;
+        if (s.customSeat) {
+          const res = s.customSeat(terrain);
+          if (!res) continue;
+          s.seated = true;
+          const isBase = i < this.baseSeatCount;
+          if (res.bulbPositions && bulbArr && s.bulbEnd > s.bulbStart) {
+            const count = Math.min(s.bulbEnd - s.bulbStart, res.bulbPositions.length);
+            for (let k = 0; k < count; k++) {
+              const v = res.bulbPositions[k];
+              bulbArr[s.bulbStart + k] = v;
+              if (isBase) base.bulbPos[s.bulbStart + k] = v;
+            }
+            bulbDirty = true;
+          }
+          if (s.latePool && res.poolY !== undefined && Number.isFinite(res.poolY)) {
+            const [r, gr, b] = hexToLinear(s.latePool.hex);
+            latePools.push({
+              x: s.latePool.x, y: res.poolY + s.latePool.yOffset, z: s.latePool.z,
+              colour: [r, gr, b], power: 14 * Math.max(0.3, Math.min(2.0, s.latePool.intensity)),
+            });
+          }
+          continue;
+        }
         if (s.archSeat) {
           const a = s.archSeat;
           const minL = s.minLevel ?? 6;
