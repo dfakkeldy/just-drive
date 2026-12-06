@@ -162,7 +162,8 @@ try {
         for (let k = 0; k < pos.count; k++) {
           if (Math.hypot(pos.getX(k) - bx, pos.getZ(k) - bz) < 40 && pos.getY(k) > 40) nearSeated++;
         }
-        return nearSeated >= 55 && !!mmm.scene.getObjectByName('Christmas bull Santa hat');
+        const hatOk = !!mmm.scene.getObjectByName('Christmas bull Santa hat') || !!(mmm.christmas?.bull?.attached && mmm.christmas?.bull?.mergedIntoHead);
+        return nearSeated >= 55 && hatOk;
       })()`).catch(() => false);
       if (ok) { settled = true; break; }
       await sleep(250);
@@ -227,11 +228,16 @@ try {
         if (bestH > maxHorizErr) maxHorizErr = bestH;
       }
     }
+    let bullDraws = 0;
+    r?.rig?.root.traverse(n => { if (n.isMesh && n.visible) bullDraws++; });
+    const mergedHat = !!(mmm.christmas?.bull?.attached && mmm.christmas?.bull?.mergedIntoHead);
     return {
       active: mmm.christmas.settings.active,
       blenderBull: r?.rig?.shoulder === 1.12,
-      hatVisible: !!hat?.visible,
-      hatOnHead: !!r?.rig && hat?.parent === r.rig.head,
+      hatVisible: !!hat?.visible || mergedHat,
+      hatOnHead: (!!r?.rig && hat?.parent === r.rig.head) || mergedHat,
+      hatMergedIntoHead: mergedHat,
+      bullDraws,
       topSegCount: topSegs.length,
       nearSeated,
       duplicates,
@@ -327,6 +333,8 @@ try {
   assert.equal(bullPhoneDisp.blenderBull, true, 'phone bull Blender GLB loaded');
   assert.equal(bullPhoneDisp.hatVisible, true, 'phone bull Santa hat visible');
   assert.equal(bullPhoneDisp.hatOnHead, true, 'phone bull Santa hat attached to bull head');
+  assert.equal(bullPhoneDisp.hatMergedIntoHead, true, 'phone LOW merges bull Santa hat directly into head_mesh (+0 draw calls)');
+  assert.equal(bullPhoneDisp.bullDraws, 2, `phone LOW bull stays 2 draws with Santa hat merged (got ${bullPhoneDisp.bullDraws})`);
   assert.ok(bullPhoneDisp.nearSeated >= 55, `phone bull guardrail lights seated (${bullPhoneDisp.nearSeated})`);
   assert.equal(bullPhoneDisp.duplicates, 0, 'phone bull guardrail has zero duplicate post bulbs');
   assert.equal(bullPhoneDisp.missingRail, 0, 'phone bull guardrail lights sit strictly on planned rail');
@@ -334,7 +342,7 @@ try {
   assert.ok(bullPhoneDisp.maxHorizErr <= 0.12, `phone bull guardrail lights hug rail horizontally (err=${bullPhoneDisp.maxHorizErr.toFixed(3)})`);
   assert.deepEqual(bullPhoneDisp.violations, [], 'phone bull zero display budget violations');
   assert.ok(bullPhoneDisp.draws <= 4, `phone bull display draws ${bullPhoneDisp.draws} <= 4`);
-  assert.ok(bullPhoneDeltaCalls <= 5, `phone bull Christmas draw delta ${bullPhoneDeltaCalls} <= 5 (off=${bullPhoneOff.calls}, on=${bullPhoneOn.calls})`);
+  assert.ok(bullPhoneDeltaCalls <= 4, `phone bull Christmas draw delta ${bullPhoneDeltaCalls} <= 4 (off=${bullPhoneOff.calls}, on=${bullPhoneOn.calls})`);
   assert.ok(bullPhoneDeltaTris <= 25000, `phone bull Christmas triangle delta ${bullPhoneDeltaTris} <= 25000`);
   assert.ok(bullPhoneOn.calls <= PHONE_CAP.calls, `phone bull calls ${bullPhoneOn.calls} <= ${PHONE_CAP.calls}`);
   assert.ok(bullPhoneOn.triangles <= PHONE_CAP.triangles, `phone bull tris ${bullPhoneOn.triangles} <= ${PHONE_CAP.triangles}`);

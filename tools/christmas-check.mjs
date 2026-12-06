@@ -474,6 +474,55 @@ const memStore = () => {
     assert.ok(pLeft.distanceTo(pRight) > 0.1, `${variant}: hat follows bull head rotation (delta=${pLeft.distanceTo(pRight).toFixed(3)} m)`);
     bullHat.dispose();
     assert.equal(bullHat.mesh, null, `${variant}: dispose removes bull hat`);
+
+    // Phone LOW: Santa hat merges directly into rig.head's existing vertex-coloured Lambert mesh (strictly +0 draw calls)
+    const lowFallback = createHighlandBull(false);
+    const lowFbDrawsBefore = (() => { let n = 0; lowFallback.root.traverse(o => { if (o.isMesh) n++; }); return n; })();
+    const lowHat = new ChristmasBullHat(true, true);
+    lowHat.attach(lowFallback, false);
+    const lowFbDrawsAfter = (() => { let n = 0; lowFallback.root.traverse(o => { if (o.isMesh) n++; }); return n; })();
+    assert.equal(lowHat.mergedIntoHead, true, `${variant}: phone LOW merges hat into fallback head mesh`);
+    assert.equal(lowHat.mesh, null, `${variant}: phone LOW creates zero separate hat mesh on fallback`);
+    assert.equal(lowFbDrawsAfter, lowFbDrawsBefore, `${variant}: phone LOW adds strictly 0 draw calls on fallback`);
+
+    // Swap fallback -> GLB on phone LOW (must restore fallback geometry before fallback disposal and merge into GLB head_mesh with +0 draws)
+    const lowRoot = new THREE.Group();
+    const lowBody = new THREE.Group();
+    const lowHead = new THREE.Group();
+    lowHead.position.copy(headNode.getWorldPosition(new THREE.Vector3()));
+    const glbHeadGeo = headMesh.geometry.clone();
+    if (!glbHeadGeo.getAttribute('color')) {
+      const c = new Float32Array(glbHeadGeo.getAttribute('position').count * 3).fill(0.4);
+      glbHeadGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    }
+    const glbHeadMesh = new THREE.Mesh(glbHeadGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    glbHeadMesh.name = 'head_mesh';
+    glbHeadMesh.applyMatrix4(mat);
+    lowHead.add(glbHeadMesh);
+    lowRoot.add(lowBody);
+    lowBody.add(lowHead);
+    const baseTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
+    lowHat.attach({ root: lowRoot, body: lowBody, head: lowHead }, true);
+    lowFallback.root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    let lowGlbDraws = 0;
+    lowRoot.traverse(o => { if (o.isMesh) lowGlbDraws++; });
+    assert.equal(lowHat.mergedIntoHead, true, `${variant}: phone LOW merges hat into GLB head_mesh`);
+    assert.equal(lowHat.mesh, null, `${variant}: phone LOW adds no separate mesh to GLB head`);
+    assert.equal(lowGlbDraws, 1, `${variant}: phone LOW GLB head stays 1 draw (+0 draw calls)`);
+    const mergedTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
+    assert.equal(mergedTris, baseTris + lowHat.hatTriangles, `${variant}: phone LOW merged geometry includes exact hat triangles`);
+    const lowHatBounds = lowHat.hatWorldBounds;
+    assert.ok(lowHatBounds && !lowHatBounds.isEmpty(), `${variant}: phone LOW merged hat exposes world bounds`);
+    const lowHeadOrigin = lowHead.getWorldPosition(new THREE.Vector3());
+    const lowMinY = lowHatBounds.min.y - lowHeadOrigin.y;
+    const lowMaxY = lowHatBounds.max.y - lowHeadOrigin.y;
+    assert.ok(lowMinY >= 0.08 && lowMinY <= crownMaxY + 0.01, `${variant}: phone LOW merged hat cuff sits on crown (${lowMinY.toFixed(3)})`);
+    assert.ok(lowMaxY > crownMaxY + 0.12, `${variant}: phone LOW merged hat cone rises cleanly above crown (${lowMaxY.toFixed(3)})`);
+    lowHat.dispose();
+    const restoredTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
+    assert.equal(restoredTris, baseTris, `${variant}: phone LOW dispose restores original GLB head geometry`);
+    glbHeadGeo.dispose();
+    glbHeadMesh.material.dispose();
   }
 
   // Synthetic road near HIGHLAND_BULL_POSITION: unique post bulbs, planned-rail seating, level-8 gate & HOUSE_BUDGET

@@ -98,6 +98,7 @@ const MUTANTS = {
     ['guardrails.railTopAt(road, side, st.along, true)', 'guardrails.railTopAt(road, side, st.along, false)'],
   ] },
   'bull-rail-omits-dent-roll': { 'web/src/guardrail-look.ts': [['const out = d.bend + v * sn;', 'const out = d.bend;']] },
+  'low-bull-hat-adds-draw-call': { 'web/src/christmas/bull.ts': [['if (this.low) {', 'if (false && this.low) {']] },
 };
 
 let killed = 0;

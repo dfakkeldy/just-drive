@@ -1023,7 +1023,7 @@ const night = nightShading ? new Night(nightShading, {
 if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);
 const christmasModules = christmasSettings.active && ERA.modern ? await christmasChunk!.take().catch(partFailed) : null;
 const christmasCar = christmasModules ? new christmasModules[0].ChristmasCarTopper(christmasSettings.topper, mailMode, !!nightLook) : null;
-const christmasBull = christmasModules && AREA.animals && HIGHLAND_BULL_ENABLED ? new christmasModules[4].ChristmasBullHat(!!nightLook) : null;
+const christmasBull = christmasModules && AREA.animals && HIGHLAND_BULL_ENABLED ? new christmasModules[4].ChristmasBullHat(!!nightLook, LOW) : null;
 if (christmasCar && !droneVehicle && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
 if (ERA.modern && !bare && !DAILY) christmasUI(christmasSettings, next => { christmasCar?.setTopper(next); });
 const bullGuardrailExtra = !depotSite && AREA.animals && HIGHLAND_BULL_ENABLED && christmasModules;

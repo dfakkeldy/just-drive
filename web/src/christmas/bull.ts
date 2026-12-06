@@ -67,34 +67,173 @@ function hexToLinear(hex: string): [number, number, number] {
   return [_c.r, _c.g, _c.b];
 }
 
+function mergeHatIntoHeadGeometry(
+  headMesh: THREE.Mesh,
+  hatGeo: THREE.BufferGeometry,
+  anchor: { readonly x: number; readonly y: number; readonly z: number; readonly scale: number; readonly tiltX: number },
+): { merged: THREE.BufferGeometry; localBounds: THREE.Box3 } | null {
+  const mat = headMesh.material;
+  if (Array.isArray(mat) || !(mat as { vertexColors?: boolean }).vertexColors) return null;
+  const base = headMesh.geometry;
+  const bp = base.getAttribute('position');
+  const bn = base.getAttribute('normal');
+  const bc = base.getAttribute('color');
+  const hp = hatGeo.getAttribute('position');
+  const hn = hatGeo.getAttribute('normal');
+  const hc = hatGeo.getAttribute('color');
+  if (!bp || !bn || !bc || !hp || !hn || !hc) return null;
+  if (bc.itemSize !== 3 && bc.itemSize !== 4) return null;
+
+  const hatMatrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(anchor.x, anchor.y, anchor.z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(anchor.tiltX, 0, 0)),
+    new THREE.Vector3(anchor.scale, anchor.scale, anchor.scale),
+  );
+  headMesh.updateMatrix();
+  const toMesh = headMesh.matrix.clone().invert().multiply(hatMatrix);
+  const normalMatrix = new THREE.Matrix3().getNormalMatrix(toMesh);
+
+  const baseCount = bp.count;
+  const hatCount = hp.count;
+  const totalVerts = baseCount + hatCount;
+  const colStride = bc.itemSize;
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const colors = new Float32Array(totalVerts * colStride);
+
+  for (let i = 0; i < baseCount; i++) {
+    positions[i * 3] = bp.getX(i);
+    positions[i * 3 + 1] = bp.getY(i);
+    positions[i * 3 + 2] = bp.getZ(i);
+    normals[i * 3] = bn.getX(i);
+    normals[i * 3 + 1] = bn.getY(i);
+    normals[i * 3 + 2] = bn.getZ(i);
+    colors[i * colStride] = bc.getX(i);
+    colors[i * colStride + 1] = bc.getY(i);
+    colors[i * colStride + 2] = bc.getZ(i);
+    if (colStride === 4) colors[i * colStride + 3] = bc.getW(i);
+  }
+
+  const v = new THREE.Vector3();
+  const localV = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const localBounds = new THREE.Box3();
+  for (let i = 0; i < hatCount; i++) {
+    const out = baseCount + i;
+    v.fromBufferAttribute(hp, i).applyMatrix4(toMesh);
+    positions[out * 3] = v.x;
+    positions[out * 3 + 1] = v.y;
+    positions[out * 3 + 2] = v.z;
+    localV.fromBufferAttribute(hp, i).applyMatrix4(hatMatrix);
+    localBounds.expandByPoint(localV);
+    n.fromBufferAttribute(hn, i).applyMatrix3(normalMatrix).normalize();
+    normals[out * 3] = n.x;
+    normals[out * 3 + 1] = n.y;
+    normals[out * 3 + 2] = n.z;
+    colors[out * colStride] = hc.getX(i);
+    colors[out * colStride + 1] = hc.getY(i);
+    colors[out * colStride + 2] = hc.getZ(i);
+    if (colStride === 4) colors[out * colStride + 3] = 1;
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('color', new THREE.BufferAttribute(colors, colStride));
+
+  const baseIndex = base.getIndex();
+  if (baseIndex) {
+    const hatIndex = hatGeo.getIndex();
+    const hatIndexCount = hatIndex ? hatIndex.count : hatCount;
+    const IndexArray = totalVerts > 65535 ? Uint32Array : Uint16Array;
+    const indices = new IndexArray(baseIndex.count + hatIndexCount);
+    for (let i = 0; i < baseIndex.count; i++) indices[i] = baseIndex.getX(i);
+    if (hatIndex) {
+      for (let i = 0; i < hatIndexCount; i++) indices[baseIndex.count + i] = baseCount + hatIndex.getX(i);
+    } else {
+      for (let i = 0; i < hatCount; i++) indices[baseIndex.count + i] = baseCount + i;
+    }
+    merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  }
+
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return { merged, localBounds };
+}
+
 export class ChristmasBullHat {
   private hatMesh: THREE.Mesh | null = null;
   private hatGeo: THREE.BufferGeometry | null = null;
   private hatMat: THREE.MeshLambertMaterial | null = null;
+  private mergedHeadMesh: THREE.Mesh | null = null;
+  private mergedHeadGroup: THREE.Group | null = null;
+  private mergedOriginalGeo: THREE.BufferGeometry | null = null;
+  private mergedGeo: THREE.BufferGeometry | null = null;
+  private mergedLocalBounds: THREE.Box3 | null = null;
   private readonly night: boolean;
+  private readonly low: boolean;
 
-  constructor(night: boolean) {
+  constructor(night: boolean, low = false) {
     this.night = night;
+    this.low = low;
   }
 
   get hatTriangles(): number {
-    return this.hatGeo ? this.hatGeo.getAttribute('position').count / 3 : 0;
+    if (!this.hatGeo) return 0;
+    const idx = this.hatGeo.getIndex();
+    return (idx ? idx.count : this.hatGeo.getAttribute('position').count) / 3;
   }
 
   get mesh(): THREE.Mesh | null {
     return this.hatMesh;
   }
 
+  get attached(): boolean {
+    return !!this.hatMesh || !!this.mergedHeadMesh;
+  }
+
+  get mergedIntoHead(): boolean {
+    return !!this.mergedHeadMesh;
+  }
+
   get hatWorldBounds(): THREE.Box3 | null {
-    if (!this.hatMesh || !this.hatMesh.visible) return null;
-    this.hatMesh.updateMatrixWorld(true);
-    return new THREE.Box3().setFromObject(this.hatMesh);
+    if (this.hatMesh && this.hatMesh.visible) {
+      this.hatMesh.updateMatrixWorld(true);
+      return new THREE.Box3().setFromObject(this.hatMesh);
+    }
+    if (this.mergedHeadGroup && this.mergedHeadMesh?.visible && this.mergedLocalBounds) {
+      this.mergedHeadGroup.updateMatrixWorld(true);
+      return this.mergedLocalBounds.clone().applyMatrix4(this.mergedHeadGroup.matrixWorld);
+    }
+    return null;
   }
 
   attach(rig: Rig, blender = true): void {
     this.detach();
     const anchor = blender ? BULL_HAT_ANCHOR : BULL_FALLBACK_HAT_ANCHOR;
     if (!this.hatGeo) this.hatGeo = buildSantaHatGeometry();
+
+    // On phone LOW, merge the Santa hat directly into rig.head's existing vertex-coloured Lambert mesh
+    // so the hat adds strictly 0 draw calls (both main and shadow passes) at every camera distance.
+    if (this.low) {
+      const headMesh = rig.head.children.find(
+        (o): o is THREE.Mesh => (o as THREE.Mesh).isMesh === true && o.name !== BULL_HAT_NAME,
+      );
+      if (headMesh) {
+        const res = mergeHatIntoHeadGeometry(headMesh, this.hatGeo, anchor);
+        if (res) {
+          this.mergedHeadMesh = headMesh;
+          this.mergedHeadGroup = rig.head;
+          this.mergedOriginalGeo = headMesh.geometry;
+          this.mergedGeo = res.merged;
+          this.mergedLocalBounds = res.localBounds;
+          headMesh.geometry = res.merged;
+          return;
+        }
+      }
+    }
+
     if (!this.hatMat) {
       this.hatMat = new THREE.MeshLambertMaterial({
         vertexColors: true,
@@ -118,6 +257,17 @@ export class ChristmasBullHat {
       this.hatMesh.removeFromParent();
       this.hatMesh = null;
     }
+    if (this.mergedHeadMesh && this.mergedOriginalGeo) {
+      this.mergedHeadMesh.geometry = this.mergedOriginalGeo;
+    }
+    if (this.mergedGeo) {
+      this.mergedGeo.dispose();
+    }
+    this.mergedHeadMesh = null;
+    this.mergedHeadGroup = null;
+    this.mergedOriginalGeo = null;
+    this.mergedGeo = null;
+    this.mergedLocalBounds = null;
   }
 
   dispose(): void {
@@ -395,10 +545,11 @@ export function emitBullGuardrailChristmas(
     );
   }
 
-  // Two warm festive night light pools so the guardrail, snow and bull glow softly at dusk/night.
+  // Two warm festive night light pools flanking the bull so the guardrail, snow and bull glow softly
+  // at dusk/night without placing a close point light directly in front of the bull's face/hat.
   const poolSpecs: readonly { along: number; hex: string; intensity: number }[] = [
-    { along: bullAlong, hex: '#ffc878', intensity: 1.15 },
-    { along: Math.max(firstPost + 2, bullAlong - 11), hex: '#ff9668', intensity: 0.95 },
+    { along: Math.min(lastPost - 2, bullAlong + 4.5), hex: '#ffc878', intensity: 0.95 },
+    { along: Math.max(firstPost + 2, bullAlong - 11), hex: '#ff9668', intensity: 0.90 },
   ];
   for (const ps of poolSpecs) {
     const pos = railPoint(road, ps.along, side * (road.halfWidth + RAIL.shoulder + 0.52));
