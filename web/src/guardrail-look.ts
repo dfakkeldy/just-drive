@@ -149,6 +149,12 @@ const PITCH = RAIL.postPitch.toFixed(3);
 /** Noise without a texture. Cell numbers wrap, so that a rail seven kilometres along a road keeps full precision. */
 const RAIL_PARS = /* glsl */`
 varying vec3 vRail;
+// Headlights use 1 / max(d^2, 0.01) falloff, which washes a close guardrail to white beside the car.
+// Replacing that near-field spike with 1 / (d^2 + 144.0) keeps close steel readable while preserving far reach.
+float railSpotSoften(vec3 lVector) {
+  float d2 = dot(lVector, lVector);
+  return max(d2, 0.01) / (d2 + 144.0);
+}
 float railHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float railNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -237,6 +243,7 @@ if (railTimber > 0.5) {
 }
 `;
 const RAIL_LIGHT_ANCHOR = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';
+const RAIL_SPOT_ANCHOR = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
 /** In place of the Lambert sum. The sky fill is strongly blue: a grey rail lit only by it would read as blue paint.
  *  Zinc mirrors the whole scene, grey-brown road included, so it keeps little of that blue; old wood keeps more. */
 const RAIL_LIGHT = /* glsl */`
@@ -256,12 +263,13 @@ if (railShine > 0.0) {
   railSheen += directionalLights[0].color * railGlint * 0.07;
   #endif
   #if NUM_SPOT_LIGHTS > 0
-  // Lamps (headlights, when a scene has them): the same wide glint from each lamp. A face turned toward the
-  // car answers brightly; a rail that runs alongside stays a dull grey band, as rough zinc does.
+  // Lamps (headlights, when a scene has them): the same wide glint from each lamp, softened at close range so
+  // a rail right beside the car keeps its W-beam shading instead of washing to white.
   IncidentLight railLamp;
   for (int i = 0; i < NUM_SPOT_LIGHTS; i++) {
     getSpotLightInfo(spotLights[i], -vViewPosition, railLamp);
-    railSheen += railLamp.color * pow(max(dot(normal, normalize(railLamp.direction + railEye)), 0.0), 18.0) * max(dot(normal, railLamp.direction), 0.0) * 0.07;
+    railLamp.color *= railSpotSoften(spotLights[i].position + vViewPosition);
+    railSheen += railLamp.color * pow(max(dot(normal, normalize(railLamp.direction + railEye)), 0.0), 18.0) * max(dot(normal, railLamp.direction), 0.0) * 0.04;
   }
   #endif
   outgoingLight += railSheen * railShine;
@@ -275,9 +283,17 @@ export function railMaterial(low: boolean): THREE.MeshLambertMaterial {
   material.onBeforeCompile = shader => {
     // A three.js upgrade that rewords the Lambert shader must not pass silently: the rail would turn blue again.
     if (!shader.fragmentShader.includes(RAIL_LIGHT_ANCHOR)) console.warn('[guardrails] the Lambert light sum has moved: the rail loses its neutral fill and its sheen');
+    const spotChunk = THREE.ShaderChunk.lights_fragment_begin;
+    if (!spotChunk.includes(RAIL_SPOT_ANCHOR)) console.warn('[guardrails] the Lambert spot light hook has moved: close headlights may wash the rail out');
+    const railLightsBegin = spotChunk.replace(
+      RAIL_SPOT_ANCHOR,
+      `${RAIL_SPOT_ANCHOR}\n\t\tdirectLight.color *= railSpotSoften( spotLight.position - geometryPosition );`,
+    );
     shader.vertexShader = 'attribute vec3 rail;\nvarying vec3 vRail;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRail = rail;');
     shader.fragmentShader = (low ? '#define RAIL_LOW\n' : '') + RAIL_PARS + shader.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + RAIL_ALBEDO).replace(RAIL_LIGHT_ANCHOR, RAIL_LIGHT);
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + RAIL_ALBEDO)
+      .replace('#include <lights_fragment_begin>', railLightsBegin)
+      .replace(RAIL_LIGHT_ANCHOR, RAIL_LIGHT);
   };
   material.customProgramCacheKey = () => `mmm-rail-${low ? 'low' : 'full'}`;
   return material;

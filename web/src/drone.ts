@@ -382,6 +382,9 @@ body.droneOn #hud :is(.dk,.dq){font:12px/16px var(--mono);color:var(--ink-dim)}
 body.droneOn #hud .dsep{display:none}
 body.droneOn #hud .dst{font:12px/16px var(--mono);color:#f2b766}
 body.droneOn.droneSticks #hud{left:max(10px,var(--drone-safe-left,0px));top:calc(10px + var(--drone-safe-top,0px));width:var(--droneCol);max-width:none;box-sizing:border-box;white-space:pre-wrap;font-size:12px;line-height:16px;padding:8px;overflow-wrap:anywhere}
+body.droneOn.droneSticks #shiftHud{position:fixed;z-index:3;left:max(10px,var(--drone-safe-left,0px));top:calc(20px + var(--drone-safe-top,0px) + var(--droneHudH,154px));width:fit-content;max-width:var(--droneShiftMaxW,calc(100vw - max(10px,var(--drone-safe-left,0px)) - max(10px,var(--drone-safe-right,0px))));box-sizing:border-box;padding:5px 8px;font-size:10px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(orientation:landscape) and (max-height:450px){body.droneOn.droneSticks:not(.droneStack) #shiftHud{top:calc(10px + var(--drone-safe-top,0px));left:var(--droneShiftLeft,calc(max(10px,var(--drone-safe-left,0px)) + var(--droneCol) + 174px))}}
+body.droneOn.droneSticks.droneShiftHide #shiftHud{display:none}
 body.droneOn #hud .dst{display:block}
 body.droneOn.droneSticks #gear{right:calc(10px + var(--drone-safe-right,0px));top:calc(10px + var(--drone-safe-top,0px))}
 body.droneOn.droneSticks #pauseButton{right:calc(76px + var(--drone-safe-right,0px));top:calc(10px + var(--drone-safe-top,0px));pointer-events:auto}
@@ -412,7 +415,7 @@ body.droneSticks{--drone-safe-top:var(--safe-top,var(--test-safe-top,env(safe-ar
 body:not(.tcOn) #droneButton{display:none}
 /* While the drone flies there is no photo or stop to show; on a phone the sticks need the bottom corners. */
 body.droneOn :is(#cameraButton,#stopHint){display:none!important}
-body.droneOn.droneSticks :is(#mailScore,#credit,#placeArrival){display:none!important}
+body.droneOn.droneSticks :is(#mailScore,#credit,#placeArrival,#firedHud){display:none!important}
 #phoneTop #droneButton{margin-left:auto}#phoneTop #droneButton~#gear{margin-left:0}
 /* Upright, the phone planner (phone-controls-layout.ts) places DRONE; the gear then keeps the row's right end. */
 #phoneTop #droneButton[style*="absolute"]~#gear{margin-left:auto}

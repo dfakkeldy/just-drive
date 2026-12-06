@@ -9,10 +9,11 @@ const {Vehicle,Object3D,hudLine}=await import('data:text/javascript;base64,'+Buf
 async function load(from, to) {
   const source=readFileSync(new URL('../web/src/phone-mail-hud.ts',import.meta.url),'utf8');
   if(from) assert.equal(source.split(from).length,2,'unique adapter mutation site');
-  const {outputFiles}=await build({stdin:{contents:"export { PhoneMailHud } from './web/src/phone-mail-hud.ts';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent',plugins:[{name:'adapter-fault',setup(b){b.onLoad({filter:/phone-mail-hud\.ts$/},()=>({contents:from?source.replace(from,to):source,loader:'ts'}));}}]});
-  return (await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'))).PhoneMailHud;
+  const {outputFiles}=await build({stdin:{contents:"export { PhoneMailHud, phoneLineSpans } from './web/src/phone-mail-hud.ts';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent',plugins:[{name:'adapter-fault',setup(b){b.onLoad({filter:/phone-mail-hud\.ts$/},()=>({contents:from?source.replace(from,to):source,loader:'ts'}));}}]});
+  return await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 }
-function verify(PhoneMailHud, main=mainSource) {
+function verify(mod, main=mainSource) {
+const { PhoneMailHud, phoneLineSpans } = mod;
 function fixture(saved,blocked=false) {
   const all=[], store=new Map(saved===null?[]:[['mmm.throwHelp',saved]]);
   class Element {
@@ -25,7 +26,7 @@ function fixture(saved,blocked=false) {
     addEventListener(event,fn){ this.listeners[event]=fn; }
     click(){ this.listeners.click?.(); }
   }
-  globalThis.document={head:new Element(),body:new Element(),createElement:()=>new Element(),getElementById:id=>all.find(e=>e.id===id)??null};
+  globalThis.document={head:new Element(),body:new Element(),createElement:()=>new Element(),createTextNode:text=>({nodeType:3,textContent:text}),getElementById:id=>all.find(e=>e.id===id)??null};
   const make=id=>{const e=new Element();e.id=id;return e;};
   for(const id of ['mailButton','cameraButton','gear','settings','startOver','phoneHud','phoneStatus','phoneActions']) make(id);
   document.getElementById('settings').appendChild(document.getElementById('startOver'));
@@ -105,6 +106,14 @@ for(const [target,key] of [[ctx.shift,'ended'],[ctx.endings,'busy'],[document,'h
 console.log('PASS real Vehicle cap plus production credits/pause/drive/phone and legacy HUD expressions; resume clears released GO');
 fixture(null);new PhoneMailHud({throwHelp:true},false,true);
 assert.equal(document.getElementById('settings').children.length,1,'bare page adds no toggle');
+const splitNodes=phoneLineSpans('76 km/h · D3 0/38 · 10:28 → 18:00 · Rankinville Road');
+assert.equal(splitNodes.length,3,'phoneLineSpans splits telemetry, separator and road');
+assert.equal(splitNodes[0].textContent,'76 km/h · D3 0/38 · 10:28 → 18:00');
+assert.equal(splitNodes[1].className,'plSep');
+assert.equal(splitNodes[2].className,'plRoad');
+assert.equal(splitNodes[2].textContent,'Rankinville Road');
+assert.equal(splitNodes.map(n=>n.textContent).join(''),'76 km/h · D3 0/38 · 10:28 → 18:00 · Rankinville Road');
+assert.equal(phoneLineSpans('plain').length,1,'plain text stays a single text node');
 }
 const awaitedPhone=await load();
 verify(awaitedPhone);
