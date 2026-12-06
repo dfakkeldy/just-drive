@@ -296,12 +296,23 @@ export function emitBullGuardrailChristmas(
   };
 
   const sampleBulbPositions = (t: BullRailTerrainLike): number[] | null => {
+    if (!guardrails && !terrainReady(t)) return null;
     if (guardrails) {
       const key = guardrails.railStateKey(road, firstPost, lastPost);
-      if (key === 'culled') return hiddenPositions();
-      if (!key || !terrainReady(t)) return null;
-    } else if (!terrainReady(t)) {
-      return null;
+      if (!key) return null;
+      if (!level8Ready(t)) return hiddenPositions();
+      const ready = guardrails.railReady(road, firstPost, lastPost);
+      const out: number[] = [];
+      for (const st of stations) {
+        const top = ready ? topAt(st.along, t) : (guardrails.railTopAt(road, side, st.along, true));
+        if (top && ready) {
+          out.push(top.x - st.ox * 0.03, top.y + BULL_RAIL_POST_OFFSET - st.sag, top.z - st.oz * 0.03);
+        } else {
+          const rp = railPoint(road, st.along, side * (road.halfWidth + RAIL.shoulder));
+          out.push(rp.x, -500, rp.z);
+        }
+      }
+      return out;
     }
     const out: number[] = [];
     for (const st of stations) {
@@ -320,7 +331,9 @@ export function emitBullGuardrailChristmas(
   const startPools = acc.lightPools.length;
   const startSeats = acc.yardSeats.length;
   const initialPositions = terrain ? sampleBulbPositions(terrain) : null;
-  let lastRailKey = initialPositions && guardrails ? guardrails.railStateKey(road, firstPost, lastPost) : '';
+  let lastRailKey = initialPositions && guardrails
+    ? `${level8Ready(terrain) ? 1 : 0}:${guardrails.railReady(road, firstPost, lastPost) ? 1 : 0}:${guardrails.railStateKey(road, firstPost, lastPost)}`
+    : '';
 
   const emitBulbs = (positions: readonly number[] | null) => {
     for (let i = 0; i < stations.length; i++) {
@@ -353,11 +366,11 @@ export function emitBullGuardrailChristmas(
       {
         minLevel: 8,
         customSeat: t => {
-          const nextKey = guardrails.railStateKey(road, firstPost, lastPost);
-          if (!nextKey) return null;
-          if (nextKey !== 'culled' && !terrainReady(t)) return null;
+          const rawKey = guardrails.railStateKey(road, firstPost, lastPost);
+          if (!rawKey) return null;
+          const nextKey = `${level8Ready(t) ? 1 : 0}:${guardrails.railReady(road, firstPost, lastPost) ? 1 : 0}:${rawKey}`;
           if (nextKey === lastRailKey) return null;
-          const bulbPositions = nextKey === 'culled' ? hiddenPositions() : sampleBulbPositions(t);
+          const bulbPositions = sampleBulbPositions(t);
           if (!bulbPositions) return null;
           lastRailKey = nextKey;
           return { bulbPositions, keepWatching: true };

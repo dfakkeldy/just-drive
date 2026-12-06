@@ -89,15 +89,13 @@ const MUTANTS = {
   'bull-rail-seats-at-level7': { 'web/src/christmas/bull.ts': [['if (t.levelAt(ep.x, ep.z) < 8) return false;', 'if (t.levelAt(ep.x, ep.z) < 7) return false;']] },
   'bull-rail-duplicate-post-bulbs': { 'web/src/christmas/bull.ts': [['const endIdx = k === maxSpans - 1 ? spanCount : spanCount - 1;', 'const endIdx = spanCount;']] },
   'bull-rail-ignores-unready-planner': { 'web/src/christmas/bull.ts': [
+    ['const ready = guardrails.railReady(road, firstPost, lastPost);', 'const ready = true;'],
     ['level8Ready(t) && (guardrails ? guardrails.railReady(road, firstPost, lastPost) : true);', 'level8Ready(t);'],
-    ['if (!nextKey) return null;', 'if (false && !nextKey) return null;'],
-    ['if (!key || !terrainReady(t)) return null;', 'if (!terrainReady(t)) return null;'],
   ] },
   'bull-rail-stops-watching-plan': { 'web/src/christmas/bull.ts': [['return { bulbPositions, keepWatching: true };', 'return { bulbPositions };']] },
   'bull-rail-ignores-cull-visibility': { 'web/src/christmas/bull.ts': [
-    ['const bulbPositions = nextKey === \'culled\' ? hiddenPositions() : sampleBulbPositions(t);', 'const bulbPositions = sampleBulbPositions(t);'],
-    ['if (key === \'culled\') return hiddenPositions();', 'if (false && key === \'culled\') return hiddenPositions();'],
     ['guardrails ? guardrails.railTopAt(road, side, along, true)', 'guardrails ? guardrails.railTopAt(road, side, along, false)'],
+    ['guardrails.railTopAt(road, side, st.along, true)', 'guardrails.railTopAt(road, side, st.along, false)'],
   ] },
   'bull-rail-omits-dent-roll': { 'web/src/guardrail-look.ts': [['const out = d.bend + v * sn;', 'const out = d.bend;']] },
 };

@@ -667,19 +667,12 @@ export class Guardrails {
   }
   /** State key covering revision, mesh visibility, span count and shape of every chunk intersecting `[start, end]`. */
   railStateKey(road: Road, start: number, end: number): string {
-    const rev = this.terrain.dataRevision;
     let key = '';
-    let anyVisible = false;
-    let allCurrent = true;
     for (const c of this.chunks) {
       if (c.road !== road || c.end < start - 1e-6 || c.start > end + 1e-6) continue;
-      if (c.mesh?.visible) anyVisible = true;
-      if (c.revision !== rev) allCurrent = false;
       key += `${c.start}:${c.revision}:${c.mesh?.visible ? 1 : 0}:${c.low ? 1 : 0}:${c.spans.length}:${c.shape ?? ''}|`;
     }
-    if (!key) return '';
-    if (!anyVisible) return allCurrent ? key : 'culled';
-    return allCurrent ? key : '';
+    return key;
   }
   /** Exact rendered W-beam top-edge point at `along` on `(road, side)`, or null if unplanned or culled. */
   railTopAt(road: Road, side: number, along: number, requireVisible = true): { x: number; y: number; z: number } | null {
@@ -687,8 +680,9 @@ export class Guardrails {
     if (this.planning.revision !== rev) { this.planning.clear(); this.planning.revision = rev; }
     const { profile, turnDown, damage } = this.planning;
     for (const c of this.chunks) {
-      if (c.road !== road || c.revision !== rev || along < c.start - 1e-6 || along > c.end + 1e-6) continue;
+      if (c.road !== road || along < c.start - 1e-6 || along > c.end + 1e-6) continue;
       if (requireVisible && !c.mesh?.visible) return null;
+      if (c.revision !== rev && !c.mesh?.visible) return null;
       const low = c.low ?? this.terrain.low;
       for (const s of c.spans) {
         if (s.side !== side || along < s.a.along - 1e-6 || along > s.b.along + 1e-6) continue;

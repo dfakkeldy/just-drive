@@ -346,7 +346,7 @@ try {
     const r = mmm.animals.residents.find(a => a.kind === 'bull');
     const farCam = mmm.camera.position.clone().set(r.home.x + 280, mmm.camera.position.y, r.home.z);
     mmm.roads.guardrails.update(farCam);
-    for (let i = 0; i < 15; i++) mmm.christmas.displays.update(i * 0.1, 844, 1, mmm.terrain, farCam);
+    mmm.christmas.displays.update(0.1, 844, 1, mmm.terrain, farCam);
     const visibleRailChunks = mmm.roads.guardrails.chunks.filter(c => c.mesh?.visible && Math.hypot(c.x - r.home.x, c.z - r.home.z) < 200).length;
     const pos = mmm.scene.getObjectByName('christmas-bulbs')?.geometry?.getAttribute('position');
     let visibleBulbs = 0;

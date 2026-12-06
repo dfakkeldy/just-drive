@@ -2069,45 +2069,49 @@ if (vGlow > 0.5) {
     if (this.propUniforms) {
       this.propUniforms.uTime.value = timeSeconds;
     }
-    if (terrain && view && this.yardSeats.length && (++this.seatWait >= 12)) {
-      this.seatWait = 0;
+    if (terrain && view && this.yardSeats.length) {
       let solidDirty = false, solidNormDirty = false, glowDirty = false, bulbDirty = false, signDirty = false;
       const latePools: ExtraNightLamp[] = [];
+      const bulbArr = this.bulbPosAttr?.array as Float32Array | undefined;
+      const base = this.baseAcc;
+      // Custom seats (e.g. guardrail light visibility/re-seating) run every frame with O(1) key short-circuit so bulbs
+      // never lag behind culled rail chunks by up to 11 frames.
+      for (let i = 0; i < this.yardSeats.length; i++) {
+        const s = this.yardSeats[i];
+        if (s.seated || !s.customSeat) continue;
+        const res = s.customSeat(terrain);
+        if (!res) continue;
+        if (!res.keepWatching) s.seated = true;
+        const isBase = i < this.baseSeatCount;
+        if (res.bulbPositions && bulbArr && s.bulbEnd > s.bulbStart) {
+          const count = Math.min(s.bulbEnd - s.bulbStart, res.bulbPositions.length);
+          for (let k = 0; k < count; k++) {
+            const v = res.bulbPositions[k];
+            bulbArr[s.bulbStart + k] = v;
+            if (isBase) base.bulbPos[s.bulbStart + k] = v;
+          }
+          bulbDirty = true;
+        }
+        if (s.latePool && res.poolY !== undefined && Number.isFinite(res.poolY)) {
+          const [r, gr, b] = hexToLinear(s.latePool.hex);
+          latePools.push({
+            x: s.latePool.x, y: res.poolY + s.latePool.yOffset, z: s.latePool.z,
+            colour: [r, gr, b], power: 14 * Math.max(0.3, Math.min(2.0, s.latePool.intensity)),
+          });
+          s.latePool = undefined;
+        }
+      }
+      if (++this.seatWait >= 12) {
+      this.seatWait = 0;
       const solidArr = this.solidPosAttr?.array as Float32Array | undefined;
       const solidNormArr = this.solidNormAttr?.array as Float32Array | undefined;
       const animArr = this.glowAnimAttr?.array as Float32Array | undefined;
-      const bulbArr = this.bulbPosAttr?.array as Float32Array | undefined;
       const signArr = this.signPosAttr?.array as Float32Array | undefined;
       const glowPosOff = this.glowPosOffset;
       const glowAnimOff = this.glowAnimOffset;
-      const base = this.baseAcc;
       for (let i = 0; i < this.yardSeats.length; i++) {
         const s = this.yardSeats[i];
-        if (s.seated) continue;
-        if (s.customSeat) {
-          const res = s.customSeat(terrain);
-          if (!res) continue;
-          if (!res.keepWatching) s.seated = true;
-          const isBase = i < this.baseSeatCount;
-          if (res.bulbPositions && bulbArr && s.bulbEnd > s.bulbStart) {
-            const count = Math.min(s.bulbEnd - s.bulbStart, res.bulbPositions.length);
-            for (let k = 0; k < count; k++) {
-              const v = res.bulbPositions[k];
-              bulbArr[s.bulbStart + k] = v;
-              if (isBase) base.bulbPos[s.bulbStart + k] = v;
-            }
-            bulbDirty = true;
-          }
-          if (s.latePool && res.poolY !== undefined && Number.isFinite(res.poolY)) {
-            const [r, gr, b] = hexToLinear(s.latePool.hex);
-            latePools.push({
-              x: s.latePool.x, y: res.poolY + s.latePool.yOffset, z: s.latePool.z,
-              colour: [r, gr, b], power: 14 * Math.max(0.3, Math.min(2.0, s.latePool.intensity)),
-            });
-            s.latePool = undefined;
-          }
-          continue;
-        }
+        if (s.seated || s.customSeat) continue;
         if (Math.hypot(s.x - view.x, s.z - view.z) > 450) continue;
         if (s.archSeat) {
           const a = s.archSeat;
@@ -2233,6 +2237,7 @@ if (vGlow > 0.5) {
           }
           signDirty = true;
         }
+      }
       }
       if ((solidDirty || glowDirty) && this.solidPosAttr) this.solidPosAttr.needsUpdate = true;
       if (solidNormDirty && this.solidNormAttr) this.solidNormAttr.needsUpdate = true;

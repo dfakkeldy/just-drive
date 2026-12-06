@@ -522,9 +522,8 @@ const memStore = () => {
   const mockGuardrails = {
     railReady: () => plannerReady,
     railStateKey: () => {
-      if (!plannerReady) return '';
-      if (!railVisible) return railHasSpans ? 'culled' : `${railRev}:0:0`;
-      return `${railRev}:1:${railHasSpans ? 12 : 0}`;
+      if (!railVisible) return railHasSpans ? `culled:${plannerReady ? 1 : 0}` : `${railRev}:0:0`;
+      return `${railRev}:1:${railHasSpans ? 12 : 0}:${plannerReady ? 1 : 0}`;
     },
     railTopAt: (_road, _side, along, requireVisible = true) => {
       if (!railHasSpans) return null;
@@ -584,14 +583,21 @@ const memStore = () => {
     assert.ok(y <= expectedTop + 0.005 && y >= expectedTop - BULL_RAIL_DROOP - 0.005, `seated guardrail bulb ${i} matches planned rail top (${y.toFixed(3)} vs ${expectedTop.toFixed(3)})`);
   }
   assert.ok(afterBuild.seated >= 75 && afterBuild.hidden >= 1, `planned stations seated (${afterBuild.seated}) and unplanned tail stayed hidden (${afterBuild.hidden})`);
-  // 4) LOW rail chunk culling: when rail mesh culls while camera moves away (even >450 m), bulbs hide immediately and reappear on return without duplicating pools
+  // 4) LOW rail chunk culling: hides immediately on the VERY FIRST update (0-frame lag) and restores on return without duplicating pools
   railVisible = false;
   const farView = { x: bullOrigin.x + 600, z: bullOrigin.z };
-  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, farView);
-  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'culled rail chunk hides all guardrail bulbs');
-  railVisible = true;
-  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
-  assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible rail chunk restores all guardrail bulbs');
+  lazyBullDisp.update(0.1, 900, 1, bullTerrain, farView);
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'culled rail chunk hides all guardrail bulbs on the very next update (0-frame lag)');
+  // 5) Two-chunk boundary: one chunk culls while the neighbouring chunk is still replanning (railReady=false, stateKey non-empty)
+  railVisible = true; plannerReady = true;
+  lazyBullDisp.update(0.2, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible rail chunk restores all guardrail bulbs on first update');
+  railVisible = false; plannerReady = false;
+  lazyBullDisp.update(0.3, 900, 1, bullTerrain, farView);
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'culled chunk hides immediately even while a neighbour chunk is replanning');
+  railVisible = true; plannerReady = true;
+  lazyBullDisp.update(0.4, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible rail chunk restores all guardrail bulbs after replan');
   assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 're-showing culled rail does not duplicate night pools');
   assert.ok(BULL_RAIL_LIGHT_Y > 0.7, 'BULL_RAIL_LIGHT_Y above beam');
   lazyBullDisp.dispose();
