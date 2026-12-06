@@ -241,8 +241,8 @@ def _ire_to_lab_l(ire_pct: float) -> float:
 #   Col 0 (X-Rite Row 1): 6 chromatic video primaries/secondaries (Green, Cyan, Blue, Magenta, Red, Yellow)
 #   Col 1 (X-Rite Row 2): 6 skin tones (lightest at top beside Green/White down to darkest beside Yellow/Black)
 #   Col 2 (X-Rite Row 3): 6-step middle grey scale ramp from 70% down to 25% IRE (70, 61, 52, 43, 34, 25%)
-#   Col 3 (X-Rite Row 4): Highlight & shadow evaluation — White + 2 equally-spaced light greys (95, 86, 78% IRE),
-#                         then 2 equally-spaced dark greys + High-Gloss Black (20, 12, 5% IRE).
+#   Col 3 (X-Rite Row 4): Highlight & shadow evaluation — White + 2 light greys (95, 86, 78% IRE),
+#                         then High-Gloss Black + 2 dark shadow greys (5, 12, 20% IRE) as printed on the physical 2019 card.
 # Note: X-Rite does not publish factory CGATS CIE Lab tables for the Video target, so verified_reference=False
 # here. Supply --reference-file with spectrophotometer measurements before activating default Passport fits.
 _PASSPORT_VIDEO_2019_PATCHES = [
@@ -261,21 +261,21 @@ _PASSPORT_VIDEO_2019_PATCHES = [
     ('V10', 'Skin Med-Light',    (59.2,  15.6,  23.2), False),
     ('V11', 'Mid Grey 52%',      (_ire_to_lab_l(52.0), 0.0, 0.0), True),
     ('V12', 'Highlight Grey 2',  (_ire_to_lab_l(78.0), 0.0, 0.0), True),
-    # Row 3 (Magenta / Med-Dark Skin / Mid-Grey 43% / Shadow Grey 1)
+    # Row 3 (Magenta / Med-Dark Skin / Mid-Grey 43% / High-Gloss Black)
     ('V13', 'Magenta',           (50.8,  51.3, -14.1), False),
     ('V14', 'Skin Med-Dark',     (49.5,  16.8,  22.5), False),
     ('V15', 'Mid Grey 43%',      (_ire_to_lab_l(43.0), 0.0, 0.0), True),
-    ('V16', 'Shadow Grey 1',     (_ire_to_lab_l(20.0), 0.0, 0.0), True),
-    # Row 4 (Red / Dark Skin / Mid-Grey 34% / Shadow Grey 2)
+    ('V16', 'High Gloss Black',  (_ire_to_lab_l( 5.0), 0.0, 0.0), True),
+    # Row 4 (Red / Dark Skin / Mid-Grey 34% / Shadow Grey 1)
     ('V17', 'Red',               (42.1,  53.4,  28.2), False),
     ('V18', 'Skin Dark',         (39.8,  15.4,  18.6), False),
     ('V19', 'Mid Grey 34%',      (_ire_to_lab_l(34.0), 0.0, 0.0), True),
-    ('V20', 'Shadow Grey 2',     (_ire_to_lab_l(12.0), 0.0, 0.0), True),
-    # Row 5 (Yellow / Deepest Skin / Mid-Grey 25% / High-Gloss Black)
+    ('V20', 'Shadow Grey 1',     (_ire_to_lab_l(12.0), 0.0, 0.0), True),
+    # Row 5 (Yellow / Deepest Skin / Mid-Grey 25% / Shadow Grey 2)
     ('V21', 'Yellow',            (81.8,   2.7,  80.4), False),
     ('V22', 'Skin Deepest',      (30.5,  12.2,  13.5), False),
     ('V23', 'Mid Grey 25%',      (_ire_to_lab_l(25.0), 0.0, 0.0), True),
-    ('V24', 'High Gloss Black',  (_ire_to_lab_l( 5.0), 0.0, 0.0), True),
+    ('V24', 'Shadow Grey 2',     (_ire_to_lab_l(20.0), 0.0, 0.0), True),
 ]
 
 # 2) Datacolor SpyderCheckr 24 — exact published CIE Lab (D50, 2 deg) transcribed directly from
@@ -871,6 +871,38 @@ def _hull_to_quad(hull: np.ndarray) -> np.ndarray | None:
     return _order_quad_cw(np.array(pts, dtype=np.float64))
 
 
+def _min_area_rect(hull: np.ndarray) -> np.ndarray | None:
+    """Oriented minimum-area bounding rectangle of a 2D convex hull (reconstructs missing dark corners)."""
+    pts = np.asarray(hull, dtype=np.float64)
+    n = len(pts)
+    if n < 3:
+        return None
+    best_area = float('inf')
+    best_quad = None
+    for i in range(n):
+        e = pts[(i + 1) % n] - pts[i]
+        length = float(np.hypot(e[0], e[1]))
+        if length < 1e-6:
+            continue
+        ux, uy = e[0] / length, e[1] / length
+        vx, vy = -uy, ux
+        pu = pts[:, 0] * ux + pts[:, 1] * uy
+        pv = pts[:, 0] * vx + pts[:, 1] * vy
+        u0, u1 = float(pu.min()), float(pu.max())
+        v0, v1 = float(pv.min()), float(pv.max())
+        area = (u1 - u0) * (v1 - v0)
+        if area < best_area:
+            best_area = area
+            corners = np.array([
+                [u0 * ux + v0 * vx, u0 * uy + v0 * vy],
+                [u1 * ux + v0 * vx, u1 * uy + v0 * vy],
+                [u1 * ux + v1 * vx, u1 * uy + v1 * vy],
+                [u0 * ux + v1 * vx, u0 * uy + v1 * vy],
+            ], dtype=np.float64)
+            best_quad = _order_quad_cw(corners)
+    return best_quad
+
+
 def _quad_area(q: np.ndarray) -> float:
     x, y = q[:, 0], q[:, 1]
     return 0.5 * float(abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
@@ -1036,15 +1068,115 @@ def _box_mean(arr: np.ndarray, radius: int) -> np.ndarray:
     return out / (k * k)
 
 
-def _propose_card_quads(img_rgb: np.ndarray) -> list[np.ndarray]:
+def _cluster_blobs(blobs: list[dict], *, link_mult: float, size_ratio: float) -> list[list[dict]]:
+    """Connected-component clustering of patch blobs via a scale-bucketed spatial grid."""
+    n = len(blobs)
+    if n == 0:
+        return []
+    scale_bins = [int(math.floor(math.log2(max(1.0, b['diag'])))) for b in blobs]
+    diags = [b['diag'] for b in blobs]
+    cxs = [b['cx'] for b in blobs]
+    cys = [b['cy'] for b in blobs]
+    cell_sizes: dict[int, float] = {}
+    grids: dict[int, dict[tuple[int, int], list[int]]] = {}
+    for idx in range(n):
+        s = scale_bins[idx]
+        cell = cell_sizes.get(s)
+        if cell is None:
+            cell = max(4.0, link_mult * float(2 ** (s + 1)))
+            cell_sizes[s] = cell
+            grids[s] = {}
+        gx = int(cxs[idx] // cell)
+        gy = int(cys[idx] // cell)
+        grid_s = grids[s]
+        key = (gx, gy)
+        bucket = grid_s.get(key)
+        if bucket is None:
+            grid_s[key] = [idx]
+        else:
+            bucket.append(idx)
+
+    s_span = int(math.ceil(math.log2(max(1.0001, size_ratio)))) + 1
+    active_scales = sorted(grids.keys())
+    scale_nbrs: dict[int, list[tuple[dict[tuple[int, int], list[int]], float, float, float, float]]] = {}
+    for s in active_scales:
+        nbrs = []
+        for s2 in active_scales:
+            if abs(s2 - s) <= s_span:
+                cell = cell_sizes[s2]
+                nbrs.append((grids[s2], cell, 1.0 / cell, float(2 ** s2) if s2 >= 0 else 0.0, float(2 ** (s2 + 1))))
+        scale_nbrs[s] = nbrs
+
+    inv_sr = 1.0 / size_ratio
+    used = [False] * n
+    clusters: list[list[dict]] = []
+    for i in range(n):
+        if used[i]:
+            continue
+        used[i] = True
+        queue = [i]
+        cluster = [blobs[i]]
+        while queue:
+            ci = queue.pop()
+            cur_d = diags[ci]
+            cur_x = cxs[ci]
+            cur_y = cys[ci]
+            min_d = cur_d * inv_sr
+            max_d = cur_d * size_ratio
+            for grid_s2, cell, inv_cell, bin_lo, bin_hi in scale_nbrs[scale_bins[ci]]:
+                if not grid_s2 or bin_hi <= min_d or bin_lo > max_d:
+                    continue
+                hi_d = cur_d if cur_d >= bin_hi else bin_hi
+                if hi_d > max_d:
+                    hi_d = max_d
+                max_reach = link_mult * hi_d
+                gx0 = max(0, int((cur_x - max_reach) * inv_cell))
+                gx1 = int((cur_x + max_reach) * inv_cell)
+                gy0 = max(0, int((cur_y - max_reach) * inv_cell))
+                gy1 = int((cur_y + max_reach) * inv_cell)
+                for gx in range(gx0, gx1 + 1):
+                    for gy in range(gy0, gy1 + 1):
+                        key = (gx, gy)
+                        bucket = grid_s2.get(key)
+                        if bucket is None:
+                            continue
+                        rem: list[int] = []
+                        for j in bucket:
+                            if used[j]:
+                                continue
+                            cd = diags[j]
+                            lo = cur_d if cur_d <= cd else cd
+                            hi = cd if cur_d <= cd else cur_d
+                            if hi > size_ratio * (lo if lo >= 1.0 else 1.0):
+                                rem.append(j)
+                                continue
+                            lim = link_mult * hi
+                            dx = cur_x - cxs[j]
+                            dy = cur_y - cys[j]
+                            if dx * dx + dy * dy <= lim * lim:
+                                used[j] = True
+                                queue.append(j)
+                                cluster.append(blobs[j])
+                            else:
+                                rem.append(j)
+                        if rem:
+                            grid_s2[key] = rem
+                        else:
+                            del grid_s2[key]
+        clusters.append(cluster)
+    return clusters
+
+
+def _propose_card_quads(img_rgb: np.ndarray, *, _allow_roi: bool = True) -> list[np.ndarray]:
     """Propose candidate 4-corner card quadrilaterals in pixel coordinates of img_rgb."""
     h, w = img_rgb.shape[:2]
     max_side = 360.0
     scale = min(1.0, max_side / max(h, w))
     sw, sh = max(32, int(round(w * scale))), max(32, int(round(h * scale)))
+    pil_src = None
     if scale < 1.0:
-        pil = Image.fromarray(np.clip(img_rgb * 255.0 + 0.5, 0, 255).astype(np.uint8))
-        small = np.asarray(pil.resize((sw, sh), Image.Resampling.BILINEAR), dtype=np.float64) / 255.0
+        pil_src = Image.fromarray(np.clip(img_rgb * 255.0 + 0.5, 0, 255).astype(np.uint8))
+        small = np.asarray(pil_src.resize((sw, sh), Image.Resampling.BILINEAR), dtype=np.float64) / 255.0
     else:
         small = img_rgb.astype(np.float64)
 
@@ -1052,21 +1184,29 @@ def _propose_card_quads(img_rgb: np.ndarray) -> list[np.ndarray]:
     img_area = float(sw * sh)
     quads: list[np.ndarray] = []
 
-    def add_quad(q_small: np.ndarray | None) -> None:
-        if q_small is None:
+    def add_quad(
+        q_scaled: np.ndarray | None,
+        *,
+        q_scale: float = scale,
+        q_img_area: float = img_area,
+        min_area_frac: float = 0.012,
+        min_edge: float = 18.0,
+    ) -> None:
+        if q_scaled is None:
             return
-        area = _quad_area(q_small)
-        if area < 0.012 * img_area or area > 0.92 * img_area:
+        area = _quad_area(q_scaled)
+        if area < min_area_frac * q_img_area or area > 0.92 * q_img_area:
             return
-        edges = [float(np.hypot(*(q_small[(i + 1) % 4] - q_small[i]))) for i in range(4)]
-        if min(edges) < 18.0:
+        edges = [float(np.hypot(*(q_scaled[(i + 1) % 4] - q_scaled[i]))) for i in range(4)]
+        if min(edges) < min_edge:
             return
         asp = max(edges) / max(min(edges), 1.0)
         if asp > 3.2:
             return
-        q_full = q_small / scale
+        q_full = q_scaled / q_scale
+        dedup_tol = max(0.010 * max(w, h), 0.12 * min(edges) / q_scale)
         for prev in quads:
-            if float(np.mean(np.hypot(*(q_full - prev).T))) < 0.025 * max(w, h):
+            if float(np.mean(np.hypot(*(q_full - prev).T))) < dedup_tol:
                 return
         quads.append(q_full)
 
@@ -1086,58 +1226,119 @@ def _propose_card_quads(img_rgb: np.ndarray) -> list[np.ndarray]:
             hull = _convex_hull(c['boundary'])
             add_quad(_hull_to_quad(hull))
 
-    # Path 2: Interior uniform patch blobs clustered into a 4x6 grid (works even on a black dashboard).
-    gy = np.abs(np.diff(luma, axis=0, prepend=luma[:1, :]))
-    gx = np.abs(np.diff(luma, axis=1, prepend=luma[:, :1]))
+    # Path 2: Interior uniform patch blobs clustered into a 4x6 grid (works on black dashboards,
+    # hinged booklets, and pocket cards held outside the windshield; uses both convex-hull quad
+    # and oriented min-area rect so dark corners like Passport Video's High-Gloss Black stay intact).
+    p2_scale = min(1.0, 960.0 / max(h, w))
+    p2_w, p2_h = max(32, int(round(w * p2_scale))), max(32, int(round(h * p2_scale)))
+    if p2_scale == scale:
+        p2_img = small
+    elif p2_scale < 1.0:
+        if pil_src is None:
+            pil_src = Image.fromarray(np.clip(img_rgb * 255.0 + 0.5, 0, 255).astype(np.uint8))
+        p2_img = np.asarray(pil_src.resize((p2_w, p2_h), Image.Resampling.BILINEAR), dtype=np.float64) / 255.0
+    else:
+        p2_img = img_rgb.astype(np.float64)
+
+    p2_area = float(p2_w * p2_h)
+    p2_luma = 0.2126 * p2_img[..., 0] + 0.7152 * p2_img[..., 1] + 0.0722 * p2_img[..., 2]
+    gy = np.abs(np.diff(p2_luma, axis=0, prepend=p2_luma[:1, :]))
+    gx = np.abs(np.diff(p2_luma, axis=1, prepend=p2_luma[:, :1]))
     grad = gx + gy
-    local_mean = _box_mean(luma, max(6, min(14, min(sw, sh) // 20)))
-    chroma = np.max(small, axis=-1) - np.min(small, axis=-1)
-    for delta in (0.04, 0.08):
-        patch_mask = (((luma > local_mean + delta) | (chroma > 0.14)) & (grad < 0.14))
+    local_mean = _box_mean(p2_luma, max(6, min(14, min(p2_w, p2_h) // 26)))
+    chroma = np.max(p2_img, axis=-1) - np.min(p2_img, axis=-1)
+
+    def _emit_cluster_quads(cluster_blobs: list[dict]) -> None:
+        pts = np.vstack([b['boundary'] for b in cluster_blobs])
+        hull = _convex_hull(pts)
+        for q in (_hull_to_quad(hull), _min_area_rect(hull)):
+            if q is not None:
+                add_quad(q, q_scale=p2_scale, q_img_area=p2_area, min_area_frac=0.0007, min_edge=12.0)
+                center = q.mean(axis=0)
+                add_quad(
+                    center + 1.12 * (q - center),
+                    q_scale=p2_scale, q_img_area=p2_area, min_area_frac=0.0007, min_edge=12.0,
+                )
+
+    for delta, grad_max, link_mult, size_ratio in (
+        (0.04, 0.10, 1.85, 1.55),
+        (0.08, 0.15, 2.35, 1.80),
+    ):
+        patch_mask = (((p2_luma > local_mean + delta) | (chroma > 0.15)) & (grad < grad_max))
         blobs = []
-        min_blob = max(12, int(0.0003 * img_area))
-        max_blob = int(0.045 * img_area)
+        min_blob = max(4, int(0.000012 * p2_area))
+        max_blob = int(0.045 * p2_area)
         for c in _rle_components(patch_mask, min_area=min_blob):
             if c['area'] > max_blob:
                 continue
             bw = c['xmax'] - c['xmin'] + 1
             bh = c['ymax'] - c['ymin'] + 1
-            if max(bw, bh) / max(1, min(bw, bh)) > 2.8:
+            if max(bw, bh) / max(1, min(bw, bh)) > 2.4:
                 continue
-            if c['area'] / float(bw * bh) < 0.45:
+            if c['area'] / float(bw * bh) < 0.42:
                 continue
             c['diag'] = math.hypot(bw, bh)
+            c['chr'] = float(chroma[min(p2_h - 1, int(c['cy'])), min(p2_w - 1, int(c['cx']))])
             blobs.append(c)
-        if len(blobs) < 10:
+        if len(blobs) < 8:
             continue
-        used = [False] * len(blobs)
-        for i in range(len(blobs)):
-            if used[i]:
-                continue
-            queue = [i]
-            used[i] = True
-            cluster = [blobs[i]]
-            while queue:
-                cur = blobs[queue.pop()]
-                for j, cand in enumerate(blobs):
-                    if used[j]:
-                        continue
-                    ratio = max(cur['diag'], cand['diag']) / max(1.0, min(cur['diag'], cand['diag']))
-                    if ratio > 1.85:
-                        continue
-                    dist = math.hypot(cur['cx'] - cand['cx'], cur['cy'] - cand['cy'])
-                    if dist <= 2.4 * max(cur['diag'], cand['diag']):
-                        used[j] = True
-                        queue.append(j)
-                        cluster.append(cand)
+        for cluster in _cluster_blobs(blobs, link_mult=link_mult, size_ratio=size_ratio):
             if len(cluster) >= 10:
-                pts = np.vstack([b['boundary'] for b in cluster])
-                hull = _convex_hull(pts)
-                q = _hull_to_quad(hull)
-                if q is not None:
-                    add_quad(q)
-                    center = q.mean(axis=0)
-                    add_quad(center + 1.12 * (q - center))
+                chrom_blobs = [b for b in cluster if b['chr'] > 0.10]
+                if len(chrom_blobs) < 2:
+                    continue
+                if len(cluster) <= 250:
+                    _emit_cluster_quads(cluster)
+                # If a background object (fence gaps, twigs, hinge bars, textured walls) chained onto
+                # the card, also propose the chromatic-seeded core around matching-size patch blobs.
+                if len(cluster) > 16 and 4 <= len(chrom_blobs) <= 250:
+                    cx0 = float(np.median([b['cx'] for b in chrom_blobs]))
+                    cy0 = float(np.median([b['cy'] for b in chrom_blobs]))
+                    med_d = float(np.median([b['diag'] for b in chrom_blobs]))
+                    for rad_mult in (5.2, 4.2):
+                        core = [
+                            b for b in cluster
+                            if math.hypot(b['cx'] - cx0, b['cy'] - cy0) <= rad_mult * med_d
+                            and max(b['diag'], med_d) / max(1.0, min(b['diag'], med_d)) <= 1.65
+                        ]
+                        if 10 <= len(core) < len(cluster) and len(core) <= 250:
+                            _emit_cluster_quads(core)
+
+    # Path 2b: Small-card native-resolution refinement around compact clusters of >=4 saturated
+    # uniform patches (catches pocket cards ~60-100 px wide whose 1-2 px gutters blur when downscaled).
+    if _allow_roi and p2_scale < 0.99:
+        c_mask = (chroma > 0.16) & (grad < 0.22)
+        c_blobs = []
+        min_cb = max(3, int(0.000008 * p2_area))
+        max_cb = int(0.015 * p2_area)
+        for c in _rle_components(c_mask, min_area=min_cb):
+            if c['area'] > max_cb:
+                continue
+            bw = c['xmax'] - c['xmin'] + 1
+            bh = c['ymax'] - c['ymin'] + 1
+            if max(bw, bh) / max(1, min(bw, bh)) > 2.4 or c['area'] / float(bw * bh) < 0.40:
+                continue
+            c['diag'] = math.hypot(bw, bh)
+            c_blobs.append(c)
+        roi_cands: list[tuple[int, tuple[int, int, int, int]]] = []
+        for cl in _cluster_blobs(c_blobs, link_mult=3.2, size_ratio=2.2):
+            if 4 <= len(cl) <= 24:
+                xs = [b['cx'] / p2_scale for b in cl]
+                ys = [b['cy'] / p2_scale for b in cl]
+                span = max(max(xs) - min(xs), max(ys) - min(ys), float(np.median([b['diag'] for b in cl])) / p2_scale * 4.0)
+                pad_px = int(round(max(90.0, span * 1.5)))
+                rx0 = max(0, int(round(min(xs))) - pad_px)
+                ry0 = max(0, int(round(min(ys))) - pad_px)
+                rx1 = min(w, int(round(max(xs))) + pad_px)
+                ry1 = min(h, int(round(max(ys))) + pad_px)
+                if 60 <= (rx1 - rx0) <= 680 and 60 <= (ry1 - ry0) <= 680:
+                    roi_cands.append((len(cl), (rx0, ry0, rx1, ry1)))
+        roi_cands.sort(key=lambda t: t[0], reverse=True)
+        for _, (rx0, ry0, rx1, ry1) in roi_cands[:4]:
+            sub_quads = _propose_card_quads(img_rgb[ry0:ry1, rx0:rx1], _allow_roi=False)
+            offset = np.array([float(rx0), float(ry0)], dtype=np.float64)
+            for sq in sub_quads:
+                add_quad(sq + offset, q_scale=1.0, q_img_area=float(h * w), min_area_frac=0.0007, min_edge=22.0)
 
     return quads
 
@@ -2060,6 +2261,7 @@ def fit_group(
     lut_size: int = 17,
     holdout_frac: float = 0.25,
     allow_nominal_default: bool = False,
+    allow_default_active: bool = True,
 ) -> dict:
     """Fit one (camera, lighting) correction profile with presentation-grouped hold-out validation.
 
@@ -2113,7 +2315,19 @@ def fit_group(
     b_all, a_all, g_all = _eval_model(all_lin, card, final_model)
     final_model['frames_total'] = int(len(observations))
     final_model['presentations_total'] = int(len({str(o.get('shot_id') or o.get('clip') or 'single_shot') for o in observations}))
-    final_model['default_active'] = bool(final_model['verified_reference'] or allow_nominal_default)
+    holdout_improved = (
+        holdout_metrics is None
+        or float(holdout_metrics['after']['mean']) < float(holdout_metrics['before']['mean'])
+    )
+    ref_ok = bool(final_model['verified_reference'] or allow_nominal_default)
+    final_model['default_active'] = bool(allow_default_active and ref_ok and holdout_improved)
+    if not final_model['default_active']:
+        if not ref_ok:
+            final_model['default_active_reason'] = 'unverified_nominal_reference'
+        elif not holdout_improved:
+            final_model['default_active_reason'] = 'holdout_did_not_improve'
+        else:
+            final_model['default_active_reason'] = 'disabled_by_flag'
     final_model['holdout_status'] = hold_level
     final_model['train_error_de2000'] = _summarize_de(b_all, a_all, g_all, card)
     final_model['holdout_error_de2000'] = holdout_metrics
@@ -2143,6 +2357,8 @@ def fit_profiles(
     lut_size: int = 17,
     holdout_frac: float = 0.25,
     allow_nominal_default: bool = False,
+    allow_default_active: bool = True,
+    note: str | None = None,
 ) -> dict:
     """Fit per-camera and per-lighting profiles from detected card observations.
 
@@ -2169,6 +2385,7 @@ def fit_profiles(
                 obs_list, cards=cards, mode=mode, fit_tone=fit_tone,
                 lut_size=lut_size, holdout_frac=holdout_frac,
                 allow_nominal_default=allow_nominal_default,
+                allow_default_active=allow_default_active,
             )
             prof['fingerprint'] = profile_fingerprint(prof)
             if prof.get('default_active'):
@@ -2184,7 +2401,7 @@ def fit_profiles(
             'frames_total': len(all_cam_obs),
         }
 
-    return {
+    out = {
         'schema_version': PROFILE_SCHEMA_VERSION,
         'fitted': bool(profiles),
         'default_active': any_default_active,
@@ -2193,6 +2410,9 @@ def fit_profiles(
         'fitted_at_halifax': dt.datetime.now(HALIFAX).strftime('%Y-%m-%d %H:%M:%S %Z'),
         'profiles': profiles,
     }
+    if note:
+        out['note'] = note
+    return out
 
 
 # ---------- Profile loading & still-extraction integration helpers ----------
@@ -2946,11 +3166,27 @@ def _parse_optional_float(value: object, default: float) -> float:
     return v if math.isfinite(v) else default
 
 
+def _balanced_select_expr(indices: list[int]) -> str:
+    """Build a balanced binary '+' tree of eq(n,idx) terms so ffmpeg's av_expr_parse stays shallow."""
+    terms = [f'eq(n\\,{idx})' for idx in indices]
+    if not terms:
+        return '0'
+    while len(terms) > 1:
+        nxt: list[str] = []
+        for i in range(0, len(terms), 2):
+            if i + 1 < len(terms):
+                nxt.append(f'({terms[i]}+{terms[i + 1]})')
+            else:
+                nxt.append(terms[i])
+        terms = nxt
+    return terms[0]
+
+
 def _sample_clip_exact_frames(
     clip_path: Path,
     fps: float = 1.0,
     windows: list[tuple[float, float]] | None = None,
-    max_w: int = 640,
+    max_w: int = 1920,
 ):
     """Yield (frame_idx, frame_pts_s, lowres_rgb, full_w, full_h, pts_list, offset) from stream 0:v:0.
 
@@ -3027,9 +3263,9 @@ def _sample_clip_exact_frames(
     frame_bytes = out_w * out_h * 3
     sync_args = _ffmpeg_passthrough_args(ffmpeg_bin)
 
-    for b0 in range(0, len(selected), 120):
-        batch = selected[b0:b0 + 120]
-        expr = '+'.join(f'eq(n\\,{idx})' for idx, _ in batch)
+    for b0 in range(0, len(selected), 40):
+        batch = selected[b0:b0 + 40]
+        expr = _balanced_select_expr([idx for idx, _ in batch])
         cmd = [
             'nice', '-n', '15', ffmpeg_bin, '-v', 'error', '-noautorotate', '-i', str(clip_path),
             '-map', '0:v:0', '-vf', f"select='{expr}',scale={out_w}:{out_h}", *sync_args,
@@ -3221,6 +3457,8 @@ def _cmd_fit(a: argparse.Namespace) -> int:
         lut_size=a.lut_size,
         holdout_frac=a.holdout_frac,
         allow_nominal_default=a.allow_nominal_default,
+        allow_default_active=not a.no_default_active,
+        note=a.note,
     )
     write_json(a.out, store)
 
@@ -3348,6 +3586,9 @@ def main(argv: list[str] | None = None) -> int:
     fp.add_argument('--reference-file', type=Path, help='custom JSON or CGATS Lab reference file')
     fp.add_argument('--allow-nominal-default', action='store_true',
                     help='allow unverified nominal reference tables to activate auto-default correction')
+    fp.add_argument('--no-default-active', action='store_true',
+                    help='save fitted profiles with default_active=false (diagnostic fit only)')
+    fp.add_argument('--note', help='optional plain-language public note stored in the profile JSON')
     fp.add_argument('--export-cube-dir', type=Path, help='optional private folder to write .cube 3D LUTs')
     fp.set_defaults(func=_cmd_fit)
 

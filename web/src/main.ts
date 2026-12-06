@@ -166,6 +166,8 @@ import { drivingHelpSetting } from './driving-help';
 import { Trees, crownTest, treeLook } from './trees';
 import { CoastSite } from './coast-site';
 import { CausewaySite, CausewayBoulders } from './causeway-riprap';
+import { CausewayFixtures } from './causeway-fixtures';
+import { TroyTrailheadSite, TroyTrailhead } from './troy-trailhead';
 import { Coast } from './coast';
 import { Vehicle, type Input } from './vehicle';
 import { DevHooks } from './dev-hooks';
@@ -722,6 +724,7 @@ const rough = ERA.modern ? roughRoads(roadData.roads, AREA.id, manifest.village,
 if (rough) { terrain.sites.push(...rough.sites); setPuddleField(rough.field); }
 const causewaySite = ERA.modern ? CausewaySite.forArea(AREA.id, roadData.roads, manifest.village, manifest.roads?.encoding) : null;
 const causewayBoulders = causewaySite ? new CausewayBoulders(causewaySite, terrain, LOW) : null;
+const causewayFixtures = causewaySite ? new CausewayFixtures(causewaySite, terrain, LOW) : null;
 if (causewaySite) {
   terrain.sites.push(causewaySite);
   terrain.coast = causewaySite;
@@ -731,7 +734,18 @@ if (causewaySite) {
     : causewaySite.excludesCanopy;
 }
 if (causewayBoulders) scene.add(causewayBoulders.group);
-if (import.meta.env.DEV) expose({ causewaySite, causewayBoulders }, false);
+if (causewayFixtures) scene.add(causewayFixtures.group);
+const troyTrailheadSite = ERA.modern ? TroyTrailheadSite.forArea(AREA.id, manifest.village) : null;
+const troyTrailhead = troyTrailheadSite ? new TroyTrailhead(troyTrailheadSite, terrain, manifest.village, LOW) : null;
+if (troyTrailheadSite) {
+  terrain.sites.push(...troyTrailheadSite.sites);
+  const prevCanopyExcludes = terrain.canopyExcludes;
+  terrain.canopyExcludes = prevCanopyExcludes
+    ? (e, n) => prevCanopyExcludes(e, n) || troyTrailheadSite.excludesTree(e, n)
+    : troyTrailheadSite.excludesTree;
+}
+if (troyTrailhead) scene.add(troyTrailhead.group);
+if (import.meta.env.DEV) expose({ causewaySite, causewayBoulders, causewayFixtures, troyTrailheadSite, troyTrailhead }, false);
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
   ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
 if (waterTowers) {
@@ -742,8 +756,8 @@ if (waterTowers) {
     : waterTowers.excludesCanopy;
   if (import.meta.env.DEV) expose({ waterTowers }, false);
 }
-const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite)
-  ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n)
+const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || troyTrailheadSite)
+  ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n)
   : undefined;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, params.get('trees') !== 'far', treeExcludes) : null;
 if (trees) scene.add(trees.group);
@@ -783,6 +797,7 @@ if (waterReflections) {
 }
 
 const roadLines = mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id);
+if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
 if (causewaySite && roads.guardrails) {
@@ -1123,6 +1138,8 @@ const siteContacts: [string, ContactSite | null][] = [
   ['novemberBuildings', novemberBuildings && { resolve: body => novemberBuildings.resolveSolids(body) }],
   ['cemeteries', cemeteries && { resolve: body => cemeteries.resolveSolids(body) }],
   ['waterTowers', waterTowers && { resolve: body => waterTowers.resolveSolids(body) }],
+  ['causewayFixtures', causewayFixtures && { resolve: body => causewayFixtures.resolveSolids(body) }],
+  ['troyTrailhead', troyTrailhead && { resolve: body => troyTrailhead.resolveSolids(body) }],
 ];
 // A place without a row would compile and boot, and the car would drive through it. Stop at boot instead.
 for (const name of Object.keys(places)) if (!siteContacts.some(([row]) => row === name)) throw new Error(`hand-built place '${name}' has no contact row`);
@@ -2794,6 +2811,8 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   ...(fleet ? [{ name: 'fleet', segment: 'landscape' as const, ending: true, update: (dt: number) => { fleet!.refresh(dt); fleet!.draw(camera.position); updateFleetHud?.(); } }] : []),
   { name: 'coast', segment: 'landscape', ending: true, update: () => coast?.update(camera.position) },
   ...(causewayBoulders ? [{ name: 'causewayBoulders', segment: 'landscape' as const, ending: true, update: () => causewayBoulders.update(camera.position) }] : []),
+  ...(causewayFixtures ? [{ name: 'causewayFixtures', segment: 'landscape' as const, ending: true, update: () => { const near = causewayFixtures.update(camera.position); tall?.setCausewayCustomTowers(near); } }] : []),
+  ...(troyTrailhead ? [{ name: 'troyTrailhead', segment: 'landscape' as const, ending: true, update: () => troyTrailhead.update(camera.position) }] : []),
   { name: 'lotProps', segment: 'landscape', ending: true, update: () => lotProps?.update(camera, vehicle) },
   { name: 'airport', segment: 'landscape', ending: true, update: () => airport?.update(camera.position) },
   { name: 'quarry', segment: 'landscape', ending: true, update: () => quarry?.update(camera.position, vehicle) },

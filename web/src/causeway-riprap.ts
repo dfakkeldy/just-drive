@@ -23,12 +23,12 @@ export interface RoadEncoding {
 const DEFAULT_ROAD_ENCODING: RoadEncoding = { distance: 0.1, halfWidth: 0.05, zero: 128 };
 const NOOP = () => {};
 
-/** Public-data Canso Causeway bounds (EPSG:2961), measured from the baked NRCan DTM and NS/OSM Highway 104 line. */
+/** Public-data Canso Causeway bounds (EPSG:2961), measured from the baked NRCan DTM, NS/OSM Highway 104 line and 5 Dec 2026 drive footage. */
 export const CAUSEWAY_SPAN = {
-  /** West shore where the NW rockfill slope meets the Strait of Canso (Auld's Cove). */
-  nwMinE: 622600,
-  /** East limit of the NW rockfill slope before the grassy Canso Canal lock island. */
-  nwMaxE: 623565,
+  /** West shore where the NW rockfill berm meets the Strait of Canso east of the Auld's Cove pullout. */
+  nwMinE: 622612,
+  /** East limit of the NW rockfill berm west of the canal access turnoff and weather mast. */
+  nwMaxE: 623558,
   /** West shore where the SE rockfill slope leaves Auld's Cove mainland into the Strait. */
   seMinE: 622755,
   /** East limit of the SE rockfill slope at the Canso Canal south seawall. */
@@ -41,9 +41,9 @@ export const CAUSEWAY_SPAN = {
   /** West-to-east span where parallel Railroad steals Highway 104 road-field texels (Auld's Cove approach + causeway). */
   roadRepairMinE: 622290,
   roadRepairMaxE: 623622,
-  /** Wooden distribution pole exclusion span across the causeway and swing bridge; real shore poles stay. */
-  poleMinE: 622600,
-  poleMaxE: 623715,
+  /** Wooden distribution pole exclusion span across the causeway, swing bridge and Port Hastings approach; real shore poles stay. */
+  poleMinE: 622595,
+  poleMaxE: 623930,
   poleNwMax: 12,
   poleSeMax: 20,
 } as const;
@@ -147,6 +147,8 @@ export class CausewaySite implements Site, RockSite {
   readonly box: [number, number, number, number];
   readonly riprapBox: [number, number, number, number];
   readonly hwPts: readonly (readonly [number, number])[];
+  readonly eastHwPts: readonly (readonly [number, number])[];
+  readonly railPts: readonly (readonly [number, number])[];
   readonly hwHalfWidth: number;
   private readonly roadIndex: PolyIndex;
   private readonly railIndex: PolyIndex | null;
@@ -173,6 +175,8 @@ export class CausewaySite implements Site, RockSite {
     if (!hw) return null;
     const bridge = roads.find(r => r.name === 'Highway 104' && r.bridge &&
       r.pts.some(([e, n]) => e >= 623620 && e <= 623720 && n >= 5056070 && n <= 5056120));
+    const eastHw = roads.find(r => r.name === 'Highway 104' && !r.bridge &&
+      r.pts.some(([e, n]) => e >= 623710 && e <= 623960 && n >= 5056080 && n <= 5056200));
     const rail = roads.find(r => r.name === 'Railroad' &&
       r.pts.some(([e, n]) => e >= 622800 && e <= 623500 && n >= 5055400 && n <= 5056050));
     const hwPts = hw.pts.filter(([e, n]) => e >= CAUSEWAY_SPAN.roadRepairMinE - 40 && e <= CAUSEWAY_SPAN.roadRepairMaxE + 40 && n >= 5055320 && n <= 5056140);
@@ -180,21 +184,27 @@ export class CausewaySite implements Site, RockSite {
     // Keep west-to-east vertex order so positive signed distance is consistently the SE (Strait/rail) side.
     const reversed = hwPts[0][0] > hwPts[hwPts.length - 1][0];
     const ordered = reversed ? [...hwPts].reverse() : hwPts;
-    const railPts = rail?.pts.filter(([e, n]) => e >= CAUSEWAY_SPAN.nwMinE - 40 && e <= CAUSEWAY_SPAN.seMaxE + 40 && n >= 5055320 && n <= 5056140) ?? [];
+    const rawEast = eastHw?.pts.filter(([e, n]) => e >= 623705 && e <= 623980 && n >= 5056080 && n <= 5056200) ?? [];
+    const eastOrdered = rawEast.length >= 2 && rawEast[0][0] > rawEast[rawEast.length - 1][0] ? [...rawEast].reverse() : rawEast;
+    const rawRail = rail?.pts.filter(([e, n]) => e >= CAUSEWAY_SPAN.roadRepairMinE - 40 && e <= CAUSEWAY_SPAN.roadRepairMaxE + 40 && n >= 5055320 && n <= 5056140) ?? [];
+    const railPts = rawRail.length >= 2 && rawRail[0][0] > rawRail[rawRail.length - 1][0] ? [...rawRail].reverse() : rawRail;
     const polePts: (readonly [number, number])[] = [...ordered];
-    if (bridge && bridge.pts.length >= 2) {
-      const bOrdered = bridge.pts[0][0] <= bridge.pts[bridge.pts.length - 1][0] ? bridge.pts : [...bridge.pts].reverse();
-      for (const p of bOrdered) {
+    const appendOrdered = (pts: readonly (readonly [number, number])[]) => {
+      if (pts.length < 2) return;
+      const ord = pts[0][0] <= pts[pts.length - 1][0] ? pts : [...pts].reverse();
+      for (const p of ord) {
         const prev = polePts[polePts.length - 1];
         if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 0.1) polePts.push(p);
       }
-    }
+    };
+    if (bridge) appendOrdered(bridge.pts);
+    if (eastOrdered.length >= 2) appendOrdered(eastOrdered);
     const encoding: RoadEncoding = {
       distance: roadEncoding?.distance ?? DEFAULT_ROAD_ENCODING.distance,
       halfWidth: roadEncoding?.halfWidth ?? DEFAULT_ROAD_ENCODING.halfWidth,
       zero: roadEncoding?.zero ?? DEFAULT_ROAD_ENCODING.zero,
     };
-    return new CausewaySite(ordered, polePts, hw.halfWidth, village, reversed ? -1 : 1, railPts.length >= 2 ? railPts : null, encoding);
+    return new CausewaySite(ordered, polePts, hw.halfWidth, village, reversed ? -1 : 1, railPts.length >= 2 ? railPts : null, encoding, eastOrdered);
   }
 
   constructor(
@@ -205,8 +215,11 @@ export class CausewaySite implements Site, RockSite {
     roadSign: 1 | -1 = 1,
     railPts: readonly (readonly [number, number])[] | null = null,
     roadEncoding: RoadEncoding = DEFAULT_ROAD_ENCODING,
+    eastHwPts: readonly (readonly [number, number])[] = [],
   ) {
     this.hwPts = hwPts;
+    this.eastHwPts = eastHwPts;
+    this.railPts = railPts ?? [];
     this.hwHalfWidth = halfWidth;
     this.roadIndex = buildIndex(hwPts);
     this.railIndex = railPts ? buildIndex(railPts) : null;
@@ -458,10 +471,10 @@ void main() {
   #include <logdepthbuf_fragment>
   vec3 n = normalize(vNormal);
   float faceHash = hash(floor(vBase.xz * 0.5) + floor(n * 3.5).xz + floor(n.y * 3.5));
-  vec3 cD = vec3(0.048, 0.052, 0.058), cM = vec3(0.122, 0.125, 0.128), wG = vec3(0.156, 0.140, 0.120), oR = vec3(0.184, 0.146, 0.106), pG = vec3(0.224, 0.215, 0.198);
+  vec3 cD = vec3(0.088, 0.094, 0.098), cM = vec3(0.186, 0.195, 0.188), wG = vec3(0.242, 0.232, 0.214), oR = vec3(0.270, 0.198, 0.156), pG = vec3(0.325, 0.320, 0.298);
   float t = vRock.x;
   vec3 mineral = t < 0.34 ? mix(cD, cM, t / 0.34) : t < 0.72 ? mix(cM, wG, (t - 0.34) / 0.38) : t < 0.88 ? mix(wG, oR, (t - 0.72) / 0.16) : mix(oR, pG, (t - 0.88) / 0.12);
-  mineral = mix(mineral, mix(cD, wG, vRock.y), 0.26) * vRock.z * (0.86 + 0.26 * faceHash);
+  mineral = mix(mineral, mix(cD, wG, vRock.y), 0.24) * vRock.z * (0.86 + 0.26 * faceHash);
 #ifdef LOW
   mineral *= 0.82 + 0.32 * (0.5 + 0.5 * sin(vWorld.x * 6.7 + vWorld.y * 5.3) * cos(vWorld.z * 7.1 - vWorld.y * 4.9));
 #else
@@ -470,7 +483,7 @@ void main() {
   vec2 bp = vWorld.xz * 5.6 + vec2(vWorld.y * 4.1, -vWorld.y * 3.3);
   n = normalize(n + vec3(vnoise(bp + vec2(0.18, 0.0)) - vnoise(bp - vec2(0.18, 0.0)), (gMed - 0.5) * 0.32, vnoise(bp + vec2(0.0, 0.18)) - vnoise(bp - vec2(0.0, 0.18))) * 0.85);
 #endif
-  mineral *= mix(0.38, 1.0, smoothstep(-0.35, 0.28, vLocal.y)) * mix(0.40, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, seaLevel + (vWorld.y - seaLevel) / coastExag));
+  mineral *= mix(0.44, 1.0, smoothstep(-0.35, 0.28, vLocal.y)) * mix(0.36, 1.0, smoothstep(seaLevel + 0.08, seaLevel + 1.15, seaLevel + (vWorld.y - seaLevel) / coastExag));
   float diff = max(dot(n, sunDir), 0.0);
 #ifdef SHADOWS
   diff *= sunShadow(vWorld);
@@ -658,38 +671,38 @@ export class CausewayBoulders {
         const ce = x0 + tx * d, cn = y0 + ty * d;
         if (ce >= CAUSEWAY_SPAN.nwMinE + 4 && ce <= CAUSEWAY_SPAN.seMaxE - 4) {
           // True 0.5-2.0 m angular quarried riprap (radius 0.26-0.98 m -> diameter ~0.5-1.95 m).
-          if (ce <= CAUSEWAY_SPAN.nwMaxE - 5) {
-            // 1. NW foreground berm & shoulder edge (smaller angular stones right beside the shoulder on both desktop & LOW).
+          if (ce <= CAUSEWAY_SPAN.nwMaxE - 3) {
+            // 1. NW wave-defence boulder berm right behind the cable guardrail: large pale/pink granite blocks rising above shoulder level.
             const along1 = (rand() - 0.5) * 1.2;
-            const lat1 = -(5.4 + rand() * 5.2);
-            const nearEdge = lat1 > -7.8;
-            const s1 = nearEdge ? (0.28 + rand() * 0.24) : (0.42 + rand() * 0.36);
+            const lat1 = -(5.8 + rand() * 4.8);
+            const nearEdge = lat1 > -7.6;
+            const s1 = nearEdge ? (0.48 + rand() * 0.36) : (0.62 + rand() * 0.38);
             tryAdd(ce + tx * along1 + rx * lat1, cn + ty * along1 + ry * lat1,
-              s1 * (0.85 + 0.30 * rand()), s1 * (0.55 + 0.30 * rand()), s1 * (0.82 + 0.30 * rand()));
+              s1 * (0.88 + 0.26 * rand()), s1 * (0.78 + 0.38 * rand()), s1 * (0.84 + 0.26 * rand()));
 
             if (!low) {
-              // Second foreground berm stone so the NW shelf reads as a tight pile of angular quarry blocks.
+              // Second foreground berm stone so the NW wave wall reads as a dense, stacked granite berm.
               const alongC = (rand() - 0.5) * 1.3;
-              const latC = -(5.5 + rand() * 5.6);
-              const sC = latC > -7.5 ? (0.26 + rand() * 0.22) : (0.38 + rand() * 0.36);
+              const latC = -(5.9 + rand() * 5.2);
+              const sC = latC > -7.8 ? (0.46 + rand() * 0.36) : (0.58 + rand() * 0.38);
               tryAdd(ce + tx * alongC + rx * latC, cn + ty * alongC + ry * latC,
-                sC * (0.85 + 0.30 * rand()), sC * (0.52 + 0.28 * rand()), sC * (0.82 + 0.30 * rand()));
+                sC * (0.86 + 0.28 * rand()), sC * (0.76 + 0.38 * rand()), sC * (0.84 + 0.28 * rand()));
             }
 
             // 2. NW mid-slope & waterline toe (1.0-1.95 m quarried armour blocks).
             const along2 = (rand() - 0.5) * 1.4;
             const isToe = low ? (stationIdx % 2 === 0) : false;
             const lat2 = isToe ? -(16.5 + rand() * 6.0) : -(11.0 + rand() * 6.4);
-            const s2 = 0.52 + rand() * 0.42;
+            const s2 = 0.56 + rand() * 0.42;
             tryAdd(ce + tx * along2 + rx * lat2, cn + ty * along2 + ry * lat2,
-              s2 * (0.86 + 0.26 * rand()), s2 * (0.64 + 0.28 * rand()), s2 * (0.84 + 0.26 * rand()));
+              s2 * (0.86 + 0.26 * rand()), s2 * (0.68 + 0.30 * rand()), s2 * (0.84 + 0.26 * rand()));
 
             if (!low) {
               const along3 = (rand() - 0.5) * 1.4;
               const lat3 = -(17.0 + rand() * 5.6);
-              const s3 = 0.56 + rand() * 0.42;
+              const s3 = 0.58 + rand() * 0.40;
               tryAdd(ce + tx * along3 + rx * lat3, cn + ty * along3 + ry * lat3,
-                s3 * (0.86 + 0.24 * rand()), s3 * (0.66 + 0.28 * rand()), s3 * (0.84 + 0.24 * rand()));
+                s3 * (0.86 + 0.24 * rand()), s3 * (0.68 + 0.28 * rand()), s3 * (0.84 + 0.24 * rand()));
             }
           }
           // 3. SE upper crest, mid-slope & waterline toe (strictly outside the 3 m Railroad buffer).
@@ -752,7 +765,8 @@ export class CausewayBoulders {
       const yMax = Math.max(yc, y1, y2, y3, y4);
       if (yMax - yMin > Math.max(2.0, c.sy * 2.8)) continue;
       // Embed the lowest transformed vertex strictly below yMin while keeping the top protruding above yc.
-      const seatY = Math.min(yMin - c.minLocalY - 0.06, yMin + (yc - yMin) * 0.45 - c.minLocalY * 0.35);
+      // On the NW upper berm crest, seat boulders proud (still embedded below yMin) to match the stacked wave wall.
+      const seatY = Math.min(yMin - c.minLocalY - 0.05, yMin + (yc - yMin) * 0.55 - c.minLocalY * 0.60);
       if (seatY + c.maxLocalY < yc + 0.12) continue;
       this.pos.set(c.x, seatY, c.z);
       this.euler.set(c.pitch, c.yaw, c.roll);

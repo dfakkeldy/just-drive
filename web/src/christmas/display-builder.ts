@@ -1,10 +1,10 @@
 /**
  * Batched compiler and renderer for the Christmas display kit.
- * Emits ALL decorated houses + Port Hood Depot into at most 3–4 draw calls total:
+ * Emits ALL decorated houses + Port Hood Depot into at most 2–3 draw calls total:
  *  1. `christmas-bulbs` (THREE.Points, GPU-animated shader: steady/twinkle/chase/fade/wave/sparkle)
- *  2. `christmas-props-solid` (MeshLambertMaterial vertex-coloured evergreen wreaths, garlands, spruces, stakes)
- *  3. `christmas-props-glow` (GPU-sway glowing shader: snowmen, reindeer, nutcrackers, gifts, stars, snowflakes)
- *  4. `christmas-signs` (optional 1-draw shared canvas atlas, only created if a display has a text sign)
+ *  2. `christmas-props-solid` (single MeshLambertMaterial batch combining vertex-coloured solid wreaths/garlands/spruces/stakes
+ *     with GPU-sway glowing snowmen/reindeer/nutcrackers/gifts/stars/snowflakes)
+ *  3. `christmas-signs` (optional 1-draw frustum-culled shared canvas atlas, only created if a display has a text sign)
  * Plus up to 2 real night light pools per house fed into Night.addExtraLamps().
  */
 import * as THREE from 'three';
@@ -1286,8 +1286,7 @@ export function auditShowcaseDisplay(
   const phoneAcc = new DisplayAccumulator(true);
   const phoneMetrics = compileHouseDisplay(phoneAcc, spec, anchors, () => anchors.base, true, { showcase: true });
   const drawCalls = (deskAcc.bulbPos.length > 0 ? 1 : 0)
-    + (deskAcc.solidPos.length > 0 ? 1 : 0)
-    + (deskAcc.glowPos.length > 0 ? 1 : 0)
+    + (deskAcc.solidPos.length + deskAcc.glowPos.length > 0 ? 1 : 0)
     + (deskAcc.signs.length > 0 ? 1 : 0);
   const violations: BudgetViolation[] = [
     ...auditShowcaseHouseBudget(desktopMetrics, false),
@@ -1363,38 +1362,6 @@ void main() {
   gl_FragColor = vec4(col * max(0.45, vBright), alpha);
 }`;
 
-const GLOW_PROP_VERT = /* glsl */ `
-#include <common>
-#include <logdepthbuf_pars_vertex>
-attribute vec3 color;
-attribute vec4 aAnim; // x=kind (0 none, 1 sway, 2 bob, 3 nod), y=pivotY, z=phase, w=amp
-uniform float uTime;
-varying vec3 vColor;
-void main() {
-  vec3 p = position;
-  float h = max(0.0, p.y - aAnim.y);
-  if (aAnim.x > 0.5 && aAnim.x < 1.5) {
-    p.x += sin(uTime * 1.9 + aAnim.z) * aAnim.w * h;
-  } else if (aAnim.x >= 1.5 && aAnim.x < 2.5) {
-    p.y += sin(uTime * 2.6 + aAnim.z) * aAnim.w;
-  } else if (aAnim.x >= 2.5) {
-    p.z += sin(uTime * 2.2 + aAnim.z) * aAnim.w * h;
-  }
-  vColor = color;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-  #include <logdepthbuf_vertex>
-}`;
-
-const GLOW_PROP_FRAG = /* glsl */ `
-#include <logdepthbuf_pars_fragment>
-uniform float uNight;
-varying vec3 vColor;
-void main() {
-  #include <logdepthbuf_fragment>
-  float boost = mix(0.92, 1.35, uNight);
-  gl_FragColor = vec4(vColor * boost, 1.0);
-}`;
-
 function buildSignsMesh(signs: readonly SignQuad[]): { mesh: THREE.Mesh; texture: THREE.CanvasTexture; posAttr: THREE.BufferAttribute } | null {
   if (!signs.length || typeof document === 'undefined') return null;
   const rows = signs.length;
@@ -1434,10 +1401,11 @@ function buildSignsMesh(signs: readonly SignQuad[]): { mesh: THREE.Mesh; texture
   const posAttr = new THREE.Float32BufferAttribute(pos, 3);
   geo.setAttribute('position', posAttr);
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeBoundingSphere();
   const mat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'christmas-signs';
-  mesh.frustumCulled = false;
+  mesh.frustumCulled = true;
   return { mesh, texture, posAttr };
 }
 
@@ -1509,13 +1477,15 @@ export class ChristmasDisplays {
   private readonly showcaseEntries: ShowcaseEntry[];
   private readonly spacingViolations: BudgetViolation[];
   private bulbMat: THREE.ShaderMaterial | null = null;
-  private glowMat: THREE.ShaderMaterial | null = null;
+  private propUniforms: { uTime: { value: number }; uNight: { value: number } } | null = null;
   private bulbPosAttr: THREE.BufferAttribute | null = null;
   private solidPosAttr: THREE.BufferAttribute | null = null;
   private solidNormAttr: THREE.BufferAttribute | null = null;
-  private glowPosAttr: THREE.BufferAttribute | null = null;
   private glowAnimAttr: THREE.BufferAttribute | null = null;
+  private glowPosOffset = 0;
+  private glowAnimOffset = 0;
   private signPosAttr: THREE.BufferAttribute | null = null;
+  private signGeo: THREE.BufferGeometry | null = null;
   private yardSeats: YardSeatRecord[] = [];
   private baseSeatCount = 0;
   private readonly onLatePools?: (pools: readonly ExtraNightLamp[]) => void;
@@ -1806,13 +1776,15 @@ export class ChristmasDisplays {
     this.disposables.length = 0;
     this.group.clear();
     this.bulbMat = null;
-    this.glowMat = null;
+    this.propUniforms = null;
     this.bulbPosAttr = null;
     this.solidPosAttr = null;
     this.solidNormAttr = null;
-    this.glowPosAttr = null;
     this.glowAnimAttr = null;
+    this.glowPosOffset = 0;
+    this.glowAnimOffset = 0;
     this.signPosAttr = null;
+    this.signGeo = null;
   }
 
   private rebuildBatches(
@@ -1881,49 +1853,98 @@ export class ChristmasDisplays {
     }
 
     const totalSolidLen = base.solidPos.length + scAcc.solidPos.length;
-    if (totalSolidLen > 0) {
+    const totalGlowLen = base.glowPos.length + scAcc.glowPos.length;
+    if (totalSolidLen + totalGlowLen > 0) {
       const geo = new THREE.BufferGeometry();
-      const posAttr = new THREE.BufferAttribute(concat(base.solidPos, scAcc.solidPos), 3);
+      const posArr = new Float32Array(totalSolidLen + totalGlowLen);
+      posArr.set(base.solidPos, 0);
+      posArr.set(scAcc.solidPos, base.solidPos.length);
+      posArr.set(base.glowPos, totalSolidLen);
+      posArr.set(scAcc.glowPos, totalSolidLen + base.glowPos.length);
+      const colArr = new Float32Array(totalSolidLen + totalGlowLen);
+      colArr.set(base.solidCol, 0);
+      colArr.set(scAcc.solidCol, base.solidCol.length);
+      colArr.set(base.glowCol, totalSolidLen);
+      colArr.set(scAcc.glowCol, totalSolidLen + base.glowCol.length);
+      const solidVerts = totalSolidLen / 3;
+      const glowVerts = totalGlowLen / 3;
+      const animArr = new Float32Array((solidVerts + glowVerts) * 4);
+      const glowAnimOffset = solidVerts * 4;
+      animArr.set(base.glowAnim, glowAnimOffset);
+      animArr.set(scAcc.glowAnim, glowAnimOffset + base.glowAnim.length);
+      const glowMask = new Float32Array(solidVerts + glowVerts);
+      glowMask.fill(1, solidVerts);
+
+      const posAttr = new THREE.BufferAttribute(posArr, 3);
+      const animAttr = new THREE.BufferAttribute(animArr, 4);
       geo.setAttribute('position', posAttr);
-      this.solidPosAttr = posAttr;
-      geo.setAttribute('color', new THREE.BufferAttribute(concat(base.solidCol, scAcc.solidCol), 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+      geo.setAttribute('aAnim', animAttr);
+      geo.setAttribute('aGlow', new THREE.BufferAttribute(glowMask, 1));
       geo.computeVertexNormals();
+      this.solidPosAttr = posAttr;
       this.solidNormAttr = geo.getAttribute('normal') as THREE.BufferAttribute;
+      this.glowAnimAttr = animAttr;
+      this.glowPosOffset = totalSolidLen;
+      this.glowAnimOffset = glowAnimOffset;
+
+      const uniforms = {
+        uTime: { value: this.lastTime },
+        uNight: { value: this.nightMix },
+      };
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
       mat.name = 'christmas-props-solid';
+      mat.customProgramCacheKey = () => 'christmas-props';
+      mat.onBeforeCompile = shader => {
+        shader.uniforms.uTime = uniforms.uTime;
+        shader.uniforms.uNight = uniforms.uNight;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', `#include <common>
+attribute vec4 aAnim;
+attribute float aGlow;
+uniform float uTime;
+varying float vGlow;
+varying vec3 vGlowCol;`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+vGlow = aGlow;
+vGlowCol = color;
+if (aGlow > 0.5) {
+  float xmasH = max(0.0, transformed.y - aAnim.y);
+  if (aAnim.x > 0.5 && aAnim.x < 1.5) {
+    transformed.x += sin(uTime * 1.9 + aAnim.z) * aAnim.w * xmasH;
+  } else if (aAnim.x >= 1.5 && aAnim.x < 2.5) {
+    transformed.y += sin(uTime * 2.6 + aAnim.z) * aAnim.w;
+  } else if (aAnim.x >= 2.5) {
+    transformed.z += sin(uTime * 2.2 + aAnim.z) * aAnim.w * xmasH;
+  }
+}`);
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>
+uniform float uNight;
+varying float vGlow;
+varying vec3 vGlowCol;`)
+          .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+if (vGlow > 0.5) {
+  gl_FragColor = vec4(vGlowCol * mix(0.92, 1.35, uNight), 1.0);
+}`);
+      };
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = 'christmas-props-solid';
       mesh.frustumCulled = false;
+      if (glowVerts > 0) {
+        if (solidVerts === 0) {
+          // Glow-only batch never casts or receives shadows (matches pre-merge ShaderMaterial).
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          mesh.userData.shadowSet = true;
+        } else {
+          // Restrict the shadow pass to solid vertices [0..solidVerts) so animated glowing props cast no static shadow.
+          mesh.onBeforeShadow = () => { geo.setDrawRange(0, solidVerts); };
+          mesh.onAfterShadow = () => { geo.setDrawRange(0, Infinity); };
+        }
+      }
       this.group.add(mesh);
-      this.disposables.push(geo, mat);
-      draws++;
-    }
-
-    const totalGlowLen = base.glowPos.length + scAcc.glowPos.length;
-    if (totalGlowLen > 0) {
-      const geo = new THREE.BufferGeometry();
-      const posAttr = new THREE.BufferAttribute(concat(base.glowPos, scAcc.glowPos), 3);
-      const animAttr = new THREE.BufferAttribute(concat(base.glowAnim, scAcc.glowAnim), 4);
-      geo.setAttribute('position', posAttr);
-      geo.setAttribute('color', new THREE.BufferAttribute(concat(base.glowCol, scAcc.glowCol), 3));
-      geo.setAttribute('aAnim', animAttr);
-      this.glowPosAttr = posAttr;
-      this.glowAnimAttr = animAttr;
-      const mat = new THREE.ShaderMaterial({
-        name: 'christmas-props-glow',
-        vertexShader: GLOW_PROP_VERT,
-        fragmentShader: GLOW_PROP_FRAG,
-        uniforms: {
-          uTime: { value: this.lastTime },
-          uNight: { value: this.nightMix },
-        },
-        side: THREE.DoubleSide,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.name = 'christmas-props-glow';
-      mesh.frustumCulled = false;
-      this.group.add(mesh);
-      this.glowMat = mat;
+      this.propUniforms = uniforms;
       this.disposables.push(geo, mat);
       draws++;
     }
@@ -1933,6 +1954,7 @@ export class ChristmasDisplays {
     if (builtSigns) {
       this.group.add(builtSigns.mesh);
       this.signPosAttr = builtSigns.posAttr;
+      this.signGeo = builtSigns.mesh.geometry;
       this.disposables.push(builtSigns.mesh.geometry, builtSigns.mesh.material as THREE.Material, builtSigns.texture);
       draws++;
     }
@@ -2035,8 +2057,8 @@ export class ChristmasDisplays {
       this.bulbMat.uniforms.uViewport.value = this.lastViewportHeight;
       this.bulbMat.uniforms.uPixel.value = this.lastPixelRatio;
     }
-    if (this.glowMat) {
-      this.glowMat.uniforms.uTime.value = timeSeconds;
+    if (this.propUniforms) {
+      this.propUniforms.uTime.value = timeSeconds;
     }
     if (terrain && view && this.yardSeats.length && (++this.seatWait >= 12)) {
       this.seatWait = 0;
@@ -2044,10 +2066,11 @@ export class ChristmasDisplays {
       const latePools: ExtraNightLamp[] = [];
       const solidArr = this.solidPosAttr?.array as Float32Array | undefined;
       const solidNormArr = this.solidNormAttr?.array as Float32Array | undefined;
-      const glowArr = this.glowPosAttr?.array as Float32Array | undefined;
       const animArr = this.glowAnimAttr?.array as Float32Array | undefined;
       const bulbArr = this.bulbPosAttr?.array as Float32Array | undefined;
       const signArr = this.signPosAttr?.array as Float32Array | undefined;
+      const glowPosOff = this.glowPosOffset;
+      const glowAnimOff = this.glowAnimOffset;
       const base = this.baseAcc;
       for (let i = 0; i < this.yardSeats.length; i++) {
         const s = this.yardSeats[i];
@@ -2090,17 +2113,17 @@ export class ChristmasDisplays {
             }
             solidDirty = true;
           }
-          if (glowArr && s.glowEnd > s.glowStart) {
+          if (solidArr && s.glowEnd > s.glowStart) {
             for (let k = s.glowStart + 1, vi = 0; k < s.glowEnd; k += 3, vi++) {
               const dy = dFrom + (dTo - dFrom) * (a.glowT[vi] ?? 0.5);
-              glowArr[k] += dy;
+              solidArr[glowPosOff + k] += dy;
               if (isBase) base.glowPos[k] += dy;
             }
             if (animArr) {
               const a0 = (s.glowStart / 3) * 4, a1 = (s.glowEnd / 3) * 4;
               for (let k = a0 + 1, vi = 0; k < a1; k += 4, vi++) {
                 const dy = dFrom + (dTo - dFrom) * (a.glowT[vi] ?? 0.5);
-                animArr[k] += dy;
+                animArr[glowAnimOff + k] += dy;
                 if (isBase) base.glowAnim[k] += dy;
               }
             }
@@ -2145,15 +2168,15 @@ export class ChristmasDisplays {
           }
           solidDirty = true;
         }
-        if (glowArr && s.glowEnd > s.glowStart) {
+        if (solidArr && s.glowEnd > s.glowStart) {
           for (let k = s.glowStart + 1; k < s.glowEnd; k += 3) {
-            glowArr[k] += dy;
+            solidArr[glowPosOff + k] += dy;
             if (isBase) base.glowPos[k] += dy;
           }
           if (animArr) {
             const a0 = (s.glowStart / 3) * 4, a1 = (s.glowEnd / 3) * 4;
             for (let k = a0 + 1; k < a1; k += 4) {
-              animArr[k] += dy;
+              animArr[glowAnimOff + k] += dy;
               if (isBase) base.glowAnim[k] += dy;
             }
           }
@@ -2178,14 +2201,14 @@ export class ChristmasDisplays {
           signDirty = true;
         }
       }
-      if (solidDirty && this.solidPosAttr) this.solidPosAttr.needsUpdate = true;
+      if ((solidDirty || glowDirty) && this.solidPosAttr) this.solidPosAttr.needsUpdate = true;
       if (solidNormDirty && this.solidNormAttr) this.solidNormAttr.needsUpdate = true;
-      if (glowDirty && this.glowPosAttr) {
-        this.glowPosAttr.needsUpdate = true;
-        if (this.glowAnimAttr) this.glowAnimAttr.needsUpdate = true;
-      }
+      if (glowDirty && this.glowAnimAttr) this.glowAnimAttr.needsUpdate = true;
       if (bulbDirty && this.bulbPosAttr) this.bulbPosAttr.needsUpdate = true;
-      if (signDirty && this.signPosAttr) this.signPosAttr.needsUpdate = true;
+      if (signDirty && this.signPosAttr) {
+        this.signPosAttr.needsUpdate = true;
+        this.signGeo?.computeBoundingSphere();
+      }
       if (latePools.length && this.onLatePools) this.onLatePools(latePools);
     }
   }

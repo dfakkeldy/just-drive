@@ -18,7 +18,7 @@ interface ServiceDrop { building: number; road: number; n: number; x: number; y:
   ground: number | null; groundX: number; groundY: number }
 interface PropsData { mailboxes: Mailbox[]; communityBoxes: Community[]; poles: Pole[]; serviceDrops: ServiceDrop[] }
 interface WorldPosition { x: number; z: number; heading: number }
-interface Part { key: string; matrix: THREE.Matrix4 }
+interface Part { key: string; matrix: THREE.Matrix4; color?: number }
 interface Slot { mesh: THREE.InstancedMesh; index: number; local: THREE.Matrix4; idle: THREE.Matrix4; dent: boolean }
 interface Motion { x: number; z: number; angle: number; down: boolean; damage: MailboxDamage; dx: number; dz: number; rock: number; contact: number; dirty: boolean }
 interface MailTarget extends WorldPosition { flagUp?: boolean; served: boolean; motion: Motion }
@@ -480,6 +480,14 @@ export class Props {
     parts.push({ key, matrix: m });
   }
 
+  private coloredPart(parts: Part[], key: string, color: number, x: number, y: number, z: number,
+    sx: number, sy: number, sz: number, geometry?: THREE.BufferGeometry, rz = 0): void {
+    this.template(key, 0xffffff, geometry);
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rz), new THREE.Vector3(sx, sy, sz));
+    parts.push({ key, matrix: m, color });
+  }
+
   private arch(key: string): THREE.BufferGeometry | undefined {
     if (this.templates.has(key)) return undefined;
     const s = new THREE.Shape();
@@ -552,21 +560,22 @@ export class Props {
 
   private community(i: number): Part[] {
     const parts: Part[] = [], n = this.data.communityBoxes[i].modules;
-    this.part(parts, 'pad', 0x929084, 0, .07, 0, n * .86 + .35, .18, 1.10);
+    // All community cabinet boxes share one instanced batch with per-instance colours (1 draw call per cell).
+    this.coloredPart(parts, 'cabinet', 0x929084, 0, .07, 0, n * .86 + .35, .18, 1.10);
     for (let j = 0; j < n; j++) {
       const x = (j - (n - 1) / 2) * .86;
-      this.part(parts, 'cabinet', 0x746f61, x, 1.02, 0, .8, 1.7, .5);
-      this.part(parts, 'cap', 0x5b5b55, x, 1.88, 0, .84, .055, .55);
+      this.coloredPart(parts, 'cabinet', 0x746f61, x, 1.02, 0, .8, 1.7, .5);
+      this.coloredPart(parts, 'cabinet', 0x5b5b55, x, 1.88, 0, .84, .055, .55);
       // Physical seams, muted door faces and lock plates. No text or branding.
       for (let row = 0; row < 5; row++) for (let col = 0; col < 3; col++) {
         const xx = x + (col - 1) * .25, yy = .79 + row * .212;
-        this.part(parts, 'small-door', 0x99968a, xx, yy, .258, .234, .194, .018);
-        this.part(parts, 'lock', 0x454846, xx + .073, yy, .271, .022, .022, .014);
+        this.coloredPart(parts, 'cabinet', 0x99968a, xx, yy, .258, .234, .194, .018);
+        this.coloredPart(parts, 'cabinet', 0x454846, xx + .073, yy, .271, .022, .022, .014);
       }
       for (let col = 0; col < 2; col++) {
         const xx = x + (col - .5) * .375;
-        this.part(parts, 'parcel-door', 0x8c887b, xx, .46, .258, .35, .40, .018);
-        this.part(parts, 'lock', 0x454846, xx + .11, .46, .271, .025, .04, .014);
+        this.coloredPart(parts, 'cabinet', 0x8c887b, xx, .46, .258, .35, .40, .018);
+        this.coloredPart(parts, 'cabinet', 0x454846, xx + .11, .46, .271, .025, .04, .014);
       }
     }
     return parts;
@@ -581,14 +590,13 @@ export class Props {
     this.part(parts, 'crossarm', 0x89714d, .23, 6.5, 0, .5, .09, .11);
     this.part(parts, 'insulator', 0xaaa99b, .38, 6.64, 0, .08, .14, .08);
     if (p.transformer) {
-      this.part(parts, 'transformer', 0x989d96, .33, 7.3, 0, .42, .75, .42,
+      this.coloredPart(parts, 'transformer', 0x989d96, .33, 7.3, 0, .42, .75, .42,
         !this.templates.has('transformer') ? new THREE.CylinderGeometry(.5, .5, 1, 12) : undefined);
-      this.part(parts, 'can-lid', 0x686f6c, .33, 7.69, 0, .46, .055, .46,
-        !this.templates.has('can-lid') ? new THREE.CylinderGeometry(.5, .5, 1, 12) : undefined);
+      this.coloredPart(parts, 'transformer', 0x686f6c, .33, 7.69, 0, .46, .055, .46);
     }
     if (p.light) {
-      this.part(parts, 'lamp-arm', 0x797d77, 0, 7.9, .75, .07, .07, 1.5);
-      this.part(parts, 'lamp', 0xc6bd97, 0, 7.82, 1.5, .25, .13, .40);
+      this.coloredPart(parts, 'lamp', 0x797d77, 0, 7.9, .75, .07, .07, 1.5);
+      this.coloredPart(parts, 'lamp', 0xc6bd97, 0, 7.82, 1.5, .25, .13, .40);
     }
     return parts;
   }
@@ -632,6 +640,7 @@ export class Props {
     }
     for (const i of c.sites) add(this.sites[i], 0, this.community(i));
     for (const i of c.poles) add(this.poles[i], 0, this.pole(i));
+    let colorScratch: THREE.Color | null = null;
     for (const [key, batch] of batches) {
       const t = this.templates.get(key)!;
       const mesh = new THREE.InstancedMesh(t.geometry, t.material, batch.length);
@@ -639,6 +648,10 @@ export class Props {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       batch.forEach(({ item, part }, index) => {
         mesh.setMatrixAt(index, this.zero);
+        if (part.color !== undefined) {
+          colorScratch ??= new THREE.Color();
+          mesh.setColorAt(index, colorScratch.setHex(part.color));
+        }
         let idle = part.matrix;
         if (key === 'flag') {
           const hinge = new THREE.Matrix4().makeTranslation(0, 1.16, .01);
