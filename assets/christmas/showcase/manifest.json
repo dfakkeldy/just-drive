@@ -26,7 +26,7 @@
       "triangles": 2096,
       "bulbs": 1162,
       "props": 44,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/mabou-965.jpg"
     },
     {
@@ -46,7 +46,7 @@
       "triangles": 4978,
       "bulbs": 1646,
       "props": 136,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-683.jpg"
     },
     {
@@ -66,7 +66,7 @@
       "triangles": 5718,
       "bulbs": 1358,
       "props": 116,
-      "drawCalls": 3,
+      "drawCalls": 2,
       "image": "img/judique-277.jpg"
     },
     {
@@ -86,7 +86,7 @@
       "triangles": 6090,
       "bulbs": 1403,
       "props": 143,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-43.jpg"
     },
     {
@@ -106,7 +106,7 @@
       "triangles": 8148,
       "bulbs": 2148,
       "props": 198,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/judique-152.jpg"
     },
     {
@@ -126,7 +126,7 @@
       "triangles": 11850,
       "bulbs": 2246,
       "props": 302,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/mabou-1618.jpg"
     },
     {
@@ -146,7 +146,7 @@
       "triangles": 1946,
       "bulbs": 1096,
       "props": 46,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/judique-484.jpg"
     },
     {
@@ -166,7 +166,7 @@
       "triangles": 4154,
       "bulbs": 1186,
       "props": 92,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/mabou-124.jpg"
     },
     {
@@ -186,7 +186,7 @@
       "triangles": 6180,
       "bulbs": 1735,
       "props": 114,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-131.jpg"
     },
     {
@@ -206,7 +206,7 @@
       "triangles": 1360,
       "bulbs": 464,
       "props": 37,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/mabou-1197.jpg"
     },
     {
@@ -226,7 +226,7 @@
       "triangles": 2120,
       "bulbs": 631,
       "props": 53,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-1708.jpg"
     },
     {
@@ -246,7 +246,7 @@
       "triangles": 3744,
       "bulbs": 903,
       "props": 102,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/judique-514.jpg"
     },
     {
@@ -266,7 +266,7 @@
       "triangles": 1594,
       "bulbs": 1229,
       "props": 52,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-1098.jpg"
     },
     {
@@ -286,7 +286,7 @@
       "triangles": 4254,
       "bulbs": 1714,
       "props": 78,
-      "drawCalls": 3,
+      "drawCalls": 2,
       "image": "img/judique-259.jpg"
     },
     {
@@ -306,7 +306,7 @@
       "triangles": 5232,
       "bulbs": 949,
       "props": 142,
-      "drawCalls": 3,
+      "drawCalls": 2,
       "image": "img/mabou-175.jpg"
     },
     {
@@ -326,7 +326,7 @@
       "triangles": 1826,
       "bulbs": 293,
       "props": 23,
-      "drawCalls": 3,
+      "drawCalls": 2,
       "image": "img/judique-426.jpg"
     },
     {
@@ -346,7 +346,7 @@
       "triangles": 1148,
       "bulbs": 924,
       "props": 24,
-      "drawCalls": 3,
+      "drawCalls": 2,
       "image": "img/mabou-1066.jpg"
     },
     {
@@ -366,7 +366,7 @@
       "triangles": 5700,
       "bulbs": 492,
       "props": 92,
-      "drawCalls": 3,
+      "drawCalls": 2,
       "image": "img/porthood-720.jpg"
     },
     {
@@ -386,7 +386,7 @@
       "triangles": 4282,
       "bulbs": 1277,
       "props": 82,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/mabou-1668.jpg"
     },
     {
@@ -406,7 +406,7 @@
       "triangles": 6530,
       "bulbs": 1495,
       "props": 158,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-464.jpg"
     },
     {
@@ -426,7 +426,7 @@
       "triangles": 10718,
       "bulbs": 1937,
       "props": 240,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/judique-151.jpg"
     },
     {
@@ -446,7 +446,7 @@
       "triangles": 8277,
       "bulbs": 2270,
       "props": 120,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-1518.jpg"
     },
     {
@@ -466,7 +466,7 @@
       "triangles": 11400,
       "bulbs": 2433,
       "props": 257,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/mabou-1411.jpg"
     },
     {
@@ -486,7 +486,7 @@
       "triangles": 11498,
       "bulbs": 2338,
       "props": 253,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-1823.jpg"
     },
     {
@@ -506,7 +506,7 @@
       "triangles": 3637,
       "bulbs": 1233,
       "props": 81,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/mabou-207.jpg"
     },
     {
@@ -526,7 +526,7 @@
       "triangles": 4815,
       "bulbs": 2242,
       "props": 124,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/porthood-1810.jpg"
     },
     {
@@ -546,7 +546,7 @@
       "triangles": 5167,
       "bulbs": 1612,
       "props": 140,
-      "drawCalls": 4,
+      "drawCalls": 3,
       "image": "img/mabou-118.jpg"
     }
   ],
