@@ -82,6 +82,10 @@ const MUTANTS = {
   'drop-christmas-bundles': { 'web/src/depot-rules.ts': [['const count = christmas', 'const count = false && christmas']] },
   'drop-christmas-route-stops': { 'web/src/shift-rules.ts': [['const chance = christmas', 'const chance = false && christmas']] },
   'flood-oversize-parcels': { 'web/src/mail-flight.ts': [['export const CHRISTMAS_MAIL_CYCLE = [2, 2, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];', 'export const CHRISTMAS_MAIL_CYCLE = [3, 3, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];']] },
+  'bull-hat-not-on-head': { 'web/src/christmas/bull.ts': [['rig.head.add(hat);', 'rig.body.add(hat);']] },
+  'bull-hat-floats-high': { 'web/src/christmas/bull.ts': [['y: 0.145,', 'y: 0.45,']] },
+  'bull-hat-collides-car-name': { 'web/src/christmas/bull.ts': [["export const BULL_HAT_NAME = 'Christmas bull Santa hat';", "export const BULL_HAT_NAME = 'Christmas Santa hat';"]] },
+  'bull-rail-seats-at-level7': { 'web/src/christmas/bull.ts': [['minLevel: 8,\n          archSeat:', 'minLevel: 7,\n          archSeat:']] },
 };
 
 let killed = 0;

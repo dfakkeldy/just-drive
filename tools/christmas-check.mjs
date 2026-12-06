@@ -63,6 +63,19 @@ import {
 import { safeShowcaseImagePath, showcaseAreaUrl, showcasePageHtml } from './showcase-page.mjs';
 import { readChristmasRadioSeason } from '../web/src/radio-season.ts';
 import { emitDepotChristmas, depotTerrainReady } from '../web/src/christmas/depot-decor.ts';
+import {
+  BULL_HAT_ANCHOR,
+  BULL_HAT_NAME,
+  BULL_RAIL_LIGHT_Y,
+  BULL_RAIL_POOLS,
+  BULL_RAIL_SPANS,
+  ChristmasBullHat,
+  bullWorldOrigin,
+  emitBullGuardrailChristmas,
+} from '../web/src/christmas/bull.ts';
+import { createHighlandBull, HIGHLAND_BULL_POSITION } from '../web/src/animals.ts';
+import { Roads } from '../web/src/roads.ts';
+import { GLTFLoader } from '../web/node_modules/three/examples/jsm/loaders/GLTFLoader.js';
 import { galleryPoseForHouse } from '../web/src/christmas/gallery.ts';
 import { createCar } from '../web/src/car.ts';
 import { readBuildingStyles } from '../web/src/buildings.ts';
@@ -286,12 +299,17 @@ const memStore = () => {
     }
   }
 
-  // Zero Christmas static dependency in depot.ts (off-season Port Hood must not download the display kit)
+  // Zero Christmas static dependency in depot.ts and animals.ts (off-season must not download the display kit)
   const depotSrc = readFileSync(resolve(root, 'web/src/depot.ts'), 'utf8');
   assert.doesNotMatch(depotSrc, /christmas/i, 'depot.ts has zero Christmas imports');
+  const animalsSrc = readFileSync(resolve(root, 'web/src/animals.ts'), 'utf8');
+  assert.doesNotMatch(animalsSrc, /christmas/i, 'animals.ts has zero Christmas imports');
 
   // Today's Run (DAILY) locks Christmas look/parcel rules to shared DAILY.date while keeping radio overrides intact; depotDoor uses live topper getter; tour scores rendered decorated houses
   const mainSrc = readFileSync(resolve(root, 'web/src/main.ts'), 'utf8');
+  assert.match(mainSrc, /import\('\.\/christmas\/bull'\)/, 'main.ts lazy-loads christmas/bull inside christmasChunk');
+  assert.match(mainSrc, /new christmasModules\[4\]\.ChristmasBullHat\(/, 'main.ts gates ChristmasBullHat on christmasModules');
+  assert.match(mainSrc, /emitBullGuardrailChristmas\(/, 'main.ts wires emitBullGuardrailChristmas');
   assert.match(mainSrc, /for \(const key of \['playerDate', 'playerTime', 'driveAt', 'house'\]\) params\.delete\(key\);/, 'DAILY strips house while preserving radio season overrides');
   assert.match(mainSrc, /const christmasSettings = DAILY\s*\?\s*readChristmasSettings\(new URLSearchParams\(\), DAILY\.date, ERA\.modern, null\)/, 'DAILY locks Christmas rules to shared date');
   assert.match(mainSrc, /const radioSeason = readChristmasRadioSeason\(params, weather\.date, ERA\.modern\);/, 'radioSeason keeps access to URL overrides');
@@ -356,6 +374,128 @@ const memStore = () => {
   const depAcc = new DisplayAccumulator(false);
   emitDepotChristmas(depAcc, { village: [615000, 5096000], centre: { x: 0, z: 0 } }, 20, () => 20);
   assert.ok(depAcc.totalBulbs > 25 && depAcc.totalTriangles > 100 && depAcc.lightPools.length === 1, 'depot decor emits lights, props and dock pool');
+
+  // 4b. Highland bull Santa hat (GLB + fallback, between horns, follows head) & guardrail Christmas lights
+  assert.notEqual(BULL_HAT_NAME, 'Christmas Santa hat', 'bull hat name stays distinct from mail car hat');
+  assert.ok(BULL_RAIL_POOLS <= HOUSE_BUDGET.maxLightPools, 'bull guardrail light pools obey HOUSE_BUDGET');
+  for (const variant of ['highland-bull.glb', 'highland-bull-low.glb']) {
+    const buf = readFileSync(resolve(root, 'web/public/models', variant));
+    const gltf = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+    gltf.scene.updateMatrixWorld(true);
+    const headNode = gltf.scene.getObjectByName('head');
+    const headMesh = gltf.scene.getObjectByName('head_mesh');
+    assert.ok(headNode && headMesh, `${variant}: head and head_mesh exist`);
+    const inv = new THREE.Matrix4().copy(headNode.matrixWorld).invert();
+    const mat = new THREE.Matrix4().multiplyMatrices(inv, headMesh.matrixWorld);
+    const posAttr = headMesh.geometry.attributes.position;
+    const v = new THREE.Vector3();
+    let crownMaxY = -Infinity;
+    let hornSpanX = 0;
+    for (let i = 0; i < posAttr.count; i++) {
+      v.fromBufferAttribute(posAttr, i).applyMatrix4(mat);
+      if (Math.abs(v.x) < 0.08 && v.z > -0.20 && v.z < 0.10) crownMaxY = Math.max(crownMaxY, v.y);
+      hornSpanX = Math.max(hornSpanX, Math.abs(v.x));
+    }
+    const bullRoot = new THREE.Group();
+    const bullBody = new THREE.Group();
+    const bullHead = new THREE.Group();
+    bullHead.position.copy(headNode.getWorldPosition(new THREE.Vector3()));
+    bullRoot.add(bullBody);
+    bullBody.add(bullHead);
+    const bullHat = new ChristmasBullHat(true);
+    bullHat.attach({ root: bullRoot, body: bullBody, head: bullHead }, true);
+    assert.ok(bullHat.mesh && bullHat.mesh.parent === bullHead, `${variant}: hat hangs directly from bull head`);
+    assert.equal(bullHat.mesh.name, BULL_HAT_NAME, `${variant}: hat has bull name`);
+    assert.ok(bullHat.hatTriangles >= 80 && bullHat.hatTriangles <= 320, `${variant}: hat tris ${bullHat.hatTriangles} low-poly`);
+    assert.equal(bullHat.mesh.material.map, null, `${variant}: hat has zero textures`);
+    // Compute hat local bounds inside bullHead
+    bullRoot.updateMatrixWorld(true);
+    const hatBox = new THREE.Box3().setFromObject(bullHat.mesh);
+    const headOrigin = bullHead.getWorldPosition(new THREE.Vector3());
+    const minLocalY = hatBox.min.y - headOrigin.y;
+    const maxLocalY = hatBox.max.y - headOrigin.y;
+    const maxLocalX = Math.max(Math.abs(hatBox.min.x - headOrigin.x), Math.abs(hatBox.max.x - headOrigin.x));
+    assert.ok(minLocalY >= 0.08 && minLocalY <= crownMaxY + 0.01, `${variant}: hat cuff (${minLocalY.toFixed(3)}) sits on crown (${crownMaxY.toFixed(3)}) without floating`);
+    assert.ok(maxLocalY > crownMaxY + 0.12, `${variant}: hat cone rises cleanly above crown (${maxLocalY.toFixed(3)})`);
+    assert.ok(maxLocalX < hornSpanX * 0.65, `${variant}: hat sits between horns (|x|<=${maxLocalX.toFixed(3)} vs horn ${hornSpanX.toFixed(3)})`);
+    // Verify hat follows head rotation
+    bullHead.rotation.y = -0.8;
+    bullRoot.updateMatrixWorld(true);
+    const pLeft = bullHat.mesh.getWorldPosition(new THREE.Vector3());
+    bullHead.rotation.y = 0.8;
+    bullRoot.updateMatrixWorld(true);
+    const pRight = bullHat.mesh.getWorldPosition(new THREE.Vector3());
+    assert.ok(pLeft.distanceTo(pRight) > 0.1, `${variant}: hat follows bull head rotation (delta=${pLeft.distanceTo(pRight).toFixed(3)} m)`);
+    // Detach and reattach onto built-in fallback rig (simulating fallback->GLB swap without losing geometry)
+    const fallbackRig = createHighlandBull(false);
+    bullHat.attach(fallbackRig, false);
+    assert.ok(bullHat.mesh && bullHat.mesh.parent === fallbackRig.head, `${variant}: hat attaches cleanly to fallback bull head`);
+    bullHat.dispose();
+    assert.equal(bullHat.mesh, null, `${variant}: dispose removes bull hat`);
+    fallbackRig.root.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+  }
+
+  // Synthetic road near HIGHLAND_BULL_POSITION: guardrail lights obey HOUSE_BUDGET, 0 extra draws, wait for level 8, seat onto sloped road
+  const synthVillage = [624271, 5103301];
+  const bullOrigin = bullWorldOrigin(synthVillage);
+  const synthRoad = {
+    id: 55, kind: 3, bridge: false, halfWidth: 2.6, name: 'Mabou Mines Road',
+    pts: Array.from({ length: 40 }, (_, i) => [bullOrigin.x + 5.3, bullOrigin.z + 100 - i * 5]),
+  };
+  const synthRoads = {
+    nearest: (x, z, maxDist, filter) => {
+      if (filter && !filter(synthRoad)) return null;
+      let best = null;
+      for (let i = 0; i < synthRoad.pts.length - 1; i++) {
+        const [ax, az] = synthRoad.pts[i], [bx, bz] = synthRoad.pts[i + 1];
+        const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (len * len)));
+        const px = ax + dx * t, pz = az + dz * t, dist = Math.hypot(x - px, z - pz);
+        if (dist <= maxDist && (!best || dist < best.dist)) {
+          best = { road: synthRoad, x: px, z: pz, heading: Math.atan2(dx, -dz), seg: i, t, dist };
+        }
+      }
+      return best;
+    },
+  };
+  for (const low of [false, true]) {
+    const railAcc = new DisplayAccumulator(low);
+    railAcc.beginHouse({ maxBulbs: HOUSE_BUDGET.maxBulbs, maxProps: HOUSE_BUDGET.maxProps, maxLightPools: HOUSE_BUDGET.maxLightPools });
+    const res = emitBullGuardrailChristmas(railAcc, synthRoads, synthVillage, { levelAt: () => 8, heightAt: () => 80 });
+    assert.equal(res.spans, BULL_RAIL_SPANS, `bull guardrail (${low ? 'phone' : 'desktop'}) emits ${BULL_RAIL_SPANS} spans`);
+    assert.ok(res.bulbs >= 40 && res.bulbs <= HOUSE_BUDGET.maxBulbs, `bull guardrail bulbs ${res.bulbs} inside HOUSE_BUDGET`);
+    assert.equal(res.pools, BULL_RAIL_POOLS, `bull guardrail emits ${BULL_RAIL_POOLS} night pools`);
+    assert.equal(railAcc.totalTriangles, 0, 'bull guardrail light string adds 0 triangles');
+  }
+  const bullLatePools = [];
+  const lazyBullDisp = new ChristmasDisplays({
+    area: 'mabou', buildings: [], styles: {}, village: synthVillage, exag: 1.5, seaLevel: 0,
+    low: false, nightLevel: 1, groundAt: () => NaN, customModules: {},
+    extraEmit: acc => { emitBullGuardrailChristmas(acc, synthRoads, synthVillage, null); },
+    extraOrigin: bullOrigin,
+    onLatePools: pools => bullLatePools.push(...pools),
+  });
+  assert.deepEqual(lazyBullDisp.violations, [], `bull guardrail display obeys budget: ${JSON.stringify(lazyBullDisp.violations)}`);
+  assert.equal(lazyBullDisp.drawCalls, 1, 'bull guardrail lights render in 1 shared Points draw call');
+  let bullLevel = 7;
+  const bullTerrain = {
+    levelAt: () => bullLevel,
+    heightAt: (_x, z) => 80 + (z - bullOrigin.z) * 0.05,
+  };
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait for level 8 before seating');
+  const railPts = lazyBullDisp.group.getObjectByName('christmas-bulbs');
+  assert.ok(railPts.geometry.getAttribute('position').getY(0) < -400, 'bull guardrail bulbs stay below ground before level 8');
+  bullLevel = 8;
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 'both bull guardrail night pools fire once level 8 arrives');
+  const seatedPos = railPts.geometry.getAttribute('position');
+  for (let i = 0; i < seatedPos.count; i++) {
+    const y = seatedPos.getY(i), z = seatedPos.getZ(i);
+    const expected = bullTerrain.heightAt(0, z) + BULL_RAIL_LIGHT_Y;
+    assert.ok(y <= expected + 0.02 && y >= expected - 0.35, `seated guardrail bulb ${i} hugs rail (${y.toFixed(2)} vs ${expected.toFixed(2)})`);
+  }
+  lazyBullDisp.dispose();
 
   // Dense 15-house showcase street enforces STREET_BUDGET caps DURING compilation (desktop & phone)
   const denseBuildings = Array.from({ length: 15 }, (_, i) => ({
@@ -673,13 +813,19 @@ for (const [area, mPath, bPath] of AREAS) {
   const looked = applyPropertyLooks(area, list);
   const buildings = looked?.buildings ?? list;
   const styles = looked?.styles ?? {};
+  const rawRoadsPath = area === 'mabou' ? resolve(root, 'data/baked/terrain/roads.json') : null;
+  const mabouRoads = rawRoadsPath && existsSync(rawRoadsPath) ? new Roads(JSON.parse(readFileSync(rawRoadsPath, 'utf8')), manifest.village, { cartRoads: false, low: false }) : null;
   for (const low of [false, true]) {
     const depSite = area === 'porthood' ? new DepotSite(manifest.village) : null;
     const disp = new ChristmasDisplays({
       area, buildings, styles, village: manifest.village, exag: 1.5, seaLevel: manifest.seaLevel ?? 0,
       low, nightLevel: 1, groundAt: () => NaN, customModules: {},
-      extraEmit: depSite ? acc => emitDepotChristmas(acc, depSite, 20, () => 20) : undefined,
-      extraOrigin: depSite?.centre,
+      extraEmit: depSite
+        ? acc => emitDepotChristmas(acc, depSite, 20, () => 20)
+        : mabouRoads
+          ? acc => { emitBullGuardrailChristmas(acc, mabouRoads, manifest.village, { levelAt: () => 8, heightAt: () => 80 }); }
+          : undefined,
+      extraOrigin: depSite?.centre ?? (mabouRoads ? bullWorldOrigin(manifest.village) : undefined),
     });
     assert.deepEqual(disp.violations, [], `${area} (${low ? 'phone' : 'desktop'}) budget violations: ${JSON.stringify(disp.violations)}`);
     assert.ok(disp.houses.length >= 10, `${area} decorates houses (${disp.houses.length})`);

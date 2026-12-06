@@ -42,7 +42,7 @@ import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, Nov
 import { NovemberRoadDetails } from './november-road-details';
 import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
-import { Animals, CatTileUnread } from './animals';
+import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
 import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
 import { areaScreen } from './area-screen';
 import { GARAGE, isDroneVehicle, readVehicle } from './garage';
@@ -348,7 +348,7 @@ const depotRoomChunk = ((depotChunk && SITE.brand !== 'just') || depotInteriorPa
 const airportChunk = ERA.modern && AREA.airport && params.get('airport') !== '0' ? early(import('./airport')) : null;
 const pavedChunk = pavedRead ? early(import('./paved')) : null;
 const christmasChunk = christmasSettings.active && ERA.modern
-  ? early(Promise.all([import('./christmas/car'), import('./christmas/display-builder'), import('./christmas/gallery'), import('./christmas/depot-decor')])) : null;
+  ? early(Promise.all([import('./christmas/car'), import('./christmas/display-builder'), import('./christmas/gallery'), import('./christmas/depot-decor'), import('./christmas/bull')])) : null;
 const weatherActive = ERA.modern && !lightStudy.active && !DAILY;
 const dynamicWeather = weatherActive && weather.live;
 let activeWeatherAreaId = AREA.id;
@@ -1023,8 +1023,10 @@ const night = nightShading ? new Night(nightShading, {
 if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);
 const christmasModules = christmasSettings.active && ERA.modern ? await christmasChunk!.take().catch(partFailed) : null;
 const christmasCar = christmasModules ? new christmasModules[0].ChristmasCarTopper(christmasSettings.topper, mailMode, !!nightLook) : null;
+const christmasBull = christmasModules && AREA.animals && HIGHLAND_BULL_ENABLED ? new christmasModules[4].ChristmasBullHat(!!nightLook) : null;
 if (christmasCar && !droneVehicle && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
 if (ERA.modern && !bare && !DAILY) christmasUI(christmasSettings, next => { christmasCar?.setTopper(next); });
+const bullGuardrailExtra = !depotSite && AREA.animals && HIGHLAND_BULL_ENABLED && christmasModules;
 const christmasDisplays = christmasModules && finalBuildings
   ? new christmasModules[1].ChristmasDisplays({
     area: AREA.id as DisplayArea,
@@ -1043,8 +1045,10 @@ const christmasDisplays = christmasModules && finalBuildings
         const baseY = ready ? terrain.meshHeightAt(depotSite.centre.x, depotSite.centre.z) : null;
         christmasModules[3].emitDepotChristmas(acc, depotSite, baseY, ready ? (x, z) => terrain.meshHeightAt(x, z) ?? baseY : undefined);
       }
-      : undefined,
-    extraOrigin: depotSite?.centre,
+      : bullGuardrailExtra
+        ? acc => { christmasModules[4].emitBullGuardrailChristmas(acc, roads, manifest.village, terrain); }
+        : undefined,
+    extraOrigin: depotSite?.centre ?? (bullGuardrailExtra ? christmasModules[4].bullWorldOrigin(manifest.village) : undefined),
     onLatePools: pools => night?.addExtraLamps(pools),
     onShowcasePools: pools => night?.setShowcaseLamps(pools),
   }) : null;
@@ -1270,7 +1274,10 @@ await animals?.ready.catch((error: unknown) => {
   console.error(error);
   return showAreaScreen('The land could not load. Retry this area.', true);
 });
-if (animals) scene.add(animals.group);
+if (animals) {
+  scene.add(animals.group);
+  if (christmasBull) animals.setBullAccessory((rig, blender) => christmasBull.attach(rig, blender));
+}
 
 // ---- modes --------------------------------------------------------------------------------
 // drive: behind the car. fly: the camera drone (F, drone.active), or a free camera for the fixed views and ?cam.
@@ -1714,7 +1721,7 @@ const puddles = rough ? new Puddles(rough.field, terrain, LOW) : null;
 if (puddles) scene.add(puddles.group);
 // Not enumerable: tools/ui-check.mjs pins the listed dev keys. tools/rough-road-check.mjs and the browser probes read them.
 if (import.meta.env.DEV) expose({ puddles, roughRoads: rough }, false);
-if (import.meta.env.DEV) expose({ christmas: { settings: christmasSettings, displays: christmasDisplays, car: christmasCar, gallery: christmasGalleryPose } }, false);
+if (import.meta.env.DEV) expose({ christmas: { settings: christmasSettings, displays: christmasDisplays, car: christmasCar, bull: christmasBull, gallery: christmasGalleryPose } }, false);
 function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void): { ok: boolean; pending?: boolean; reason?: string } {
   const targetId = defaultSideBySideId(GARAGE);
   const nextEntry = targetId ? GARAGE.find(e => e.id === targetId) : undefined;
