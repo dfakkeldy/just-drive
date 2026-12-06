@@ -7,7 +7,7 @@ import type { AnimalPassage } from './road-animal-rules';
 import { surveyedRailDamage, damageShape, DENT } from './guardrail-damage';
 import { railAccess } from './guardrail-access';
 import { planRailSteps, railPoint, roadLength, nearCoast, railPosts, railMetres, RAIL, type RailSpan } from './guardrail-rules';
-import { LOOK, RailMesher, railMaterial } from './guardrail-look';
+import { LOOK, RailMesher, railMaterial, beamTopEdgePoint } from './guardrail-look';
 import { CausewayCableRail } from './guardrail-cable';
 import type { CausewaySite } from './causeway-riprap';
 import { forEachPonyTrussSteelClip, PONY_TRUSS, ponyTrussSpan, type PonyTrussSpan } from './november-bridges';
@@ -665,36 +665,52 @@ export class Guardrails {
     }
     return found;
   }
-  /** Exact top-of-beam world point at `along` on `(road, side)` from the planned rail & smoothed profile, or null if no planned span covers it. */
-  railTopAt(road: Road, side: number, along: number): { x: number; y: number; z: number } | null {
+  /** State key covering revision, mesh visibility, span count and shape of every chunk intersecting `[start, end]`. */
+  railStateKey(road: Road, start: number, end: number): string {
+    const rev = this.terrain.dataRevision;
+    let key = '';
+    let anyVisible = false;
+    let allCurrent = true;
+    for (const c of this.chunks) {
+      if (c.road !== road || c.end < start - 1e-6 || c.start > end + 1e-6) continue;
+      if (c.mesh?.visible) anyVisible = true;
+      if (c.revision !== rev) allCurrent = false;
+      key += `${c.start}:${c.revision}:${c.mesh?.visible ? 1 : 0}:${c.low ? 1 : 0}:${c.spans.length}:${c.shape ?? ''}|`;
+    }
+    if (!key) return '';
+    if (!anyVisible) return allCurrent ? key : 'culled';
+    return allCurrent ? key : '';
+  }
+  /** Exact rendered W-beam top-edge point at `along` on `(road, side)`, or null if unplanned or culled. */
+  railTopAt(road: Road, side: number, along: number, requireVisible = true): { x: number; y: number; z: number } | null {
     const rev = this.terrain.dataRevision;
     if (this.planning.revision !== rev) { this.planning.clear(); this.planning.revision = rev; }
     const { profile, turnDown, damage } = this.planning;
     for (const c of this.chunks) {
       if (c.road !== road || c.revision !== rev || along < c.start - 1e-6 || along > c.end + 1e-6) continue;
+      if (requireVisible && !c.mesh?.visible) return null;
+      const low = c.low ?? this.terrain.low;
       for (const s of c.spans) {
         if (s.side !== side || along < s.a.along - 1e-6 || along > s.b.along + 1e-6) continue;
         const a = s.a, b = s.b, i = Math.round(a.along / RAIL.pitch);
-        const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
-        if (len < 1e-6) return null;
+        if (Math.hypot(b.x - a.x, b.z - a.z) < 1e-6) return null;
         const spanLen = b.along - a.along;
         const t = spanLen > 1e-6 ? Math.max(0, Math.min(1, (along - a.along) / spanLen)) : 0;
         const ya = profile(road, side, i) ?? this.terrain.heightAt(a.x, a.z);
         const yb = profile(road, side, i + 1) ?? this.terrain.heightAt(b.x, b.z);
         if (ya === null || yb === null) return null;
+        const dent = damage?.road === road && a.along < damage.tear + DENT.reach && b.along > damage.tear - DENT.reach ? damage : null;
+        const alongAt = (u: number) => a.along + (b.along - a.along) * u;
         const first = a.along - s.runStart < RAIL.postPitch, last = s.runEnd - b.along < RAIL.postPitch;
         const startFall = first ? turnDown(road, side, s.runStart) : 0;
         const endFall = last ? turnDown(road, side, s.runEnd) : 0;
-        const drop = startFall * Math.max(0, 1 - (along - s.runStart) / RAIL.postPitch)
-          + endFall * Math.max(0, 1 - (s.runEnd - along) / RAIL.postPitch);
-        const dent = damage?.road === road && a.along < damage.tear + DENT.reach && b.along > damage.tear - DENT.reach ? damage : null;
-        const d = damageShape(along, dent);
-        const ox = -dz / len * side, oz = dx / len * side;
-        return {
-          x: a.x + dx * t + ox * d.bend,
-          y: ya + (yb - ya) * t + LOOK.top - drop - d.sag + d.lip,
-          z: a.z + dz * t + oz * d.bend,
-        };
+        const drop = (u: number) => startFall * Math.max(0, 1 - (alongAt(u) - s.runStart) / RAIL.postPitch)
+          + endFall * Math.max(0, 1 - (s.runEnd - alongAt(u)) / RAIL.postPitch);
+        const shape = (u: number) => damageShape(alongAt(u), dent);
+        return beamTopEdgePoint({
+          ax: a.x, az: a.z, bx: b.x, bz: b.z, ya, yb, ua: 0, ub: 0, side: s.side,
+          pieces: dent ? (low ? 2 : 4) : 1, shape, drop,
+        }, t);
       }
     }
     return null;

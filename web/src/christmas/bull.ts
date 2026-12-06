@@ -4,13 +4,13 @@
  *    seated squarely between the bull's horns on rig.head so it follows head tracking.
  *  - A string of coloured bulbs draped along the nearby steel guardrail posts & beam, emitted into
  *    the shared ChristmasDisplays batch (0 extra draw calls, 0 textures) using the planned rail
- *    spans and smoothed height profile from Guardrails, plus dusk/night glow pools.
+ *    spans, shared W-beam top-edge geometry, and chunk visibility from Guardrails, plus dusk/night glow pools.
  */
 import * as THREE from 'three';
 import type { Rig } from '../animals';
 import { HIGHLAND_BULL_POSITION } from '../animals';
 import { damageShape, surveyedRailDamage } from '../guardrail-damage';
-import { LOOK } from '../guardrail-look';
+import { LOOK, beamTopEdgePoint } from '../guardrail-look';
 import { RAIL, railPoint, railStation, roadLength } from '../guardrail-rules';
 import type { Road, Roads } from '../roads';
 import { buildSantaHatGeometry } from './car';
@@ -140,7 +140,8 @@ export interface BullRailTerrainLike {
 
 export interface BullGuardrailsLike {
   railReady(road: Road, start: number, end: number): boolean;
-  railTopAt(road: Road, side: number, along: number): { x: number; y: number; z: number } | null;
+  railStateKey(road: Road, start: number, end: number): string;
+  railTopAt(road: Road, side: number, along: number, requireVisible?: boolean): { x: number; y: number; z: number } | null;
 }
 
 /** World-space origin of the Highland bull for ChristmasDisplays street-budget accounting. */
@@ -152,8 +153,8 @@ export function bullWorldOrigin(village: readonly [number, number]): { x: number
 }
 
 /**
- * Fallback smoothed road-edge profile matching Guardrails.makePlanning() (binomial filter over ±LOOK.smooth
- * samples of max(roadEdge, postGround - LOOK.berm)) used only when a live Guardrails planner is not supplied.
+ * Fallback smoothed road-edge profile matching Guardrails.makePlanning() and beamTopEdgePoint()
+ * used only when a live Guardrails planner is not supplied.
  */
 function smoothedRailTop(
   road: Road,
@@ -161,6 +162,7 @@ function smoothedRailTop(
   along: number,
   terrain: BullRailTerrainLike,
   damage: ReturnType<typeof surveyedRailDamage>,
+  low: boolean,
 ): { x: number; y: number; z: number } | null {
   const totalLen = roadLength(road);
   const edgeSample = (idx: number): number | null => {
@@ -186,17 +188,20 @@ function smoothedRailTop(
     return weight ? sum / weight : null;
   };
   const idx = Math.floor(along / RAIL.pitch);
-  const frac = Math.max(0, Math.min(1, (along - idx * RAIL.pitch) / RAIL.pitch));
-  const ya = profileAt(idx);
-  const yb = profileAt(idx + 1);
+  const sA = idx * RAIL.pitch, sB = Math.min(totalLen, (idx + 1) * RAIL.pitch);
+  const ya = profileAt(idx), yb = profileAt(idx + 1);
   if (ya === null || yb === null) return null;
-  const d = damageShape(along, damage);
-  const pt = railPoint(road, along, side * (road.halfWidth + RAIL.shoulder) + side * d.bend);
-  return {
-    x: pt.x,
-    y: ya + (yb - ya) * frac + LOOK.top - d.sag + d.lip,
-    z: pt.z,
-  };
+  const off = side * (road.halfWidth + RAIL.shoulder);
+  const a = railPoint(road, sA, off), b = railPoint(road, sB, off);
+  const t = sB > sA + 1e-6 ? Math.max(0, Math.min(1, (along - sA) / (sB - sA))) : 0;
+  const alongAt = (u: number) => sA + (sB - sA) * u;
+  const dent = damage?.road === road ? damage : null;
+  return beamTopEdgePoint({
+    ax: a.x, az: a.z, bx: b.x, bz: b.z, ya, yb, ua: 0, ub: 0, side,
+    pieces: dent ? (low ? 2 : 4) : 1,
+    shape: u => damageShape(alongAt(u), dent),
+    drop: () => 0,
+  }, t);
 }
 
 interface BulbStation {
@@ -211,7 +216,8 @@ interface BulbStation {
 /**
  * Emit a multicolour string of Christmas lights draped along the steel guardrail beside the Highland bull,
  * directly into the shared DisplayAccumulator (0 extra draw calls, zero duplicate interior post bulbs).
- * Uses the planned Guardrails spans and smoothed beam profile for both initial and late level-8 seating.
+ * Continuously tracks Guardrails plan revisions and chunk visibility so staged tile loads reveal lights
+ * as soon as the rail appears and LOW chunk culling hides lights whenever their supporting rail culls.
  */
 export function emitBullGuardrailChristmas(
   acc: DisplayAccumulator,
@@ -268,18 +274,35 @@ export function emitBullGuardrailChristmas(
   const edgeProbes = Array.from({ length: maxSpans + 1 }, (_, k) =>
     railPoint(road, firstPost + k * RAIL.postPitch, side * road.halfWidth),
   );
-  const terrainReady = (t: BullRailTerrainLike | null | undefined): boolean => {
+  const level8Ready = (t: BullRailTerrainLike | null | undefined): boolean => {
     if (!t) return false;
     for (const ep of edgeProbes) {
       if (t.levelAt(ep.x, ep.z) < 8) return false;
     }
-    return guardrails ? guardrails.railReady(road, firstPost, lastPost) : true;
+    return true;
   };
+  const terrainReady = (t: BullRailTerrainLike | null | undefined): boolean =>
+    level8Ready(t) && (guardrails ? guardrails.railReady(road, firstPost, lastPost) : true);
   const topAt = (along: number, t: BullRailTerrainLike): { x: number; y: number; z: number } | null =>
-    guardrails ? guardrails.railTopAt(road, side, along) : smoothedRailTop(road, side, along, t, damage);
+    guardrails ? guardrails.railTopAt(road, side, along, true) : smoothedRailTop(road, side, along, t, damage, acc.low);
+
+  const hiddenPositions = (): number[] => {
+    const out: number[] = [];
+    for (const st of stations) {
+      const rp = railPoint(road, st.along, side * (road.halfWidth + RAIL.shoulder));
+      out.push(rp.x, -500, rp.z);
+    }
+    return out;
+  };
 
   const sampleBulbPositions = (t: BullRailTerrainLike): number[] | null => {
-    if (!terrainReady(t)) return null;
+    if (guardrails) {
+      const key = guardrails.railStateKey(road, firstPost, lastPost);
+      if (key === 'culled') return hiddenPositions();
+      if (!key || !terrainReady(t)) return null;
+    } else if (!terrainReady(t)) {
+      return null;
+    }
     const out: number[] = [];
     for (const st of stations) {
       const top = topAt(st.along, t);
@@ -297,6 +320,7 @@ export function emitBullGuardrailChristmas(
   const startPools = acc.lightPools.length;
   const startSeats = acc.yardSeats.length;
   const initialPositions = terrain ? sampleBulbPositions(terrain) : null;
+  let lastRailKey = initialPositions && guardrails ? guardrails.railStateKey(road, firstPost, lastPost) : '';
 
   const emitBulbs = (positions: readonly number[] | null) => {
     for (let i = 0; i < stations.length; i++) {
@@ -317,10 +341,32 @@ export function emitBullGuardrailChristmas(
     }
   };
 
-  if (initialPositions) {
+  const midEdge = railPoint(road, (firstPost + lastPost) * 0.5, side * road.halfWidth);
+  if (guardrails) {
+    // Always keep watching Guardrails plan revisions and chunk visibility so staged loads reveal
+    // lights when the rail appears and LOW chunk culling hides lights whenever the rail culls.
+    acc.recordYardProp(
+      midEdge.x,
+      midEdge.z,
+      -500,
+      () => emitBulbs(initialPositions),
+      {
+        minLevel: 8,
+        customSeat: t => {
+          const nextKey = guardrails.railStateKey(road, firstPost, lastPost);
+          if (!nextKey) return null;
+          if (nextKey !== 'culled' && !terrainReady(t)) return null;
+          if (nextKey === lastRailKey) return null;
+          const bulbPositions = nextKey === 'culled' ? hiddenPositions() : sampleBulbPositions(t);
+          if (!bulbPositions) return null;
+          lastRailKey = nextKey;
+          return { bulbPositions, keepWatching: true };
+        },
+      },
+    );
+  } else if (initialPositions) {
     emitBulbs(initialPositions);
   } else {
-    const midEdge = railPoint(road, (firstPost + lastPost) * 0.5, side * road.halfWidth);
     acc.recordYardProp(
       midEdge.x,
       midEdge.z,
@@ -343,9 +389,9 @@ export function emitBullGuardrailChristmas(
   ];
   for (const ps of poolSpecs) {
     const pos = railPoint(road, ps.along, side * (road.halfWidth + RAIL.shoulder + 0.52));
-    if (initialPositions && terrain) {
-      const top = topAt(ps.along, terrain);
-      if (top) acc.addLightPool(pos.x, top.y + 0.95, pos.z, ps.hex, ps.intensity, false);
+    const initialTop = initialPositions && terrain ? topAt(ps.along, terrain) : null;
+    if (initialTop) {
+      acc.addLightPool(pos.x, initialTop.y + 0.95, pos.z, ps.hex, ps.intensity, false);
     } else {
       const edge = railPoint(road, ps.along, side * road.halfWidth);
       acc.recordYardProp(edge.x, edge.z, -500, () => {}, {
@@ -354,7 +400,8 @@ export function emitBullGuardrailChristmas(
         customSeat: t => {
           if (!terrainReady(t)) return null;
           const top = topAt(ps.along, t);
-          return top ? { poolY: top.y } : {};
+          // Stay unseated until a planned visible rail actually appears here (handles staged tile loads).
+          return top ? { poolY: top.y } : null;
         },
       });
     }

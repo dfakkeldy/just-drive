@@ -108,7 +108,7 @@ export interface YardSeatRecord {
     meshHeightAt?(x: number, z: number): number | null;
     levelAt(x: number, z: number): number;
     hasFinest?(x: number, z: number): boolean;
-  }) => { bulbPositions?: readonly number[]; poolY?: number } | null;
+  }) => { bulbPositions?: readonly number[]; poolY?: number; keepWatching?: boolean } | null;
 }
 
 export interface HouseCaps {
@@ -2084,11 +2084,10 @@ if (vGlow > 0.5) {
       for (let i = 0; i < this.yardSeats.length; i++) {
         const s = this.yardSeats[i];
         if (s.seated) continue;
-        if (Math.hypot(s.x - view.x, s.z - view.z) > 450) continue;
         if (s.customSeat) {
           const res = s.customSeat(terrain);
           if (!res) continue;
-          s.seated = true;
+          if (!res.keepWatching) s.seated = true;
           const isBase = i < this.baseSeatCount;
           if (res.bulbPositions && bulbArr && s.bulbEnd > s.bulbStart) {
             const count = Math.min(s.bulbEnd - s.bulbStart, res.bulbPositions.length);
@@ -2105,9 +2104,11 @@ if (vGlow > 0.5) {
               x: s.latePool.x, y: res.poolY + s.latePool.yOffset, z: s.latePool.z,
               colour: [r, gr, b], power: 14 * Math.max(0.3, Math.min(2.0, s.latePool.intensity)),
             });
+            s.latePool = undefined;
           }
           continue;
         }
+        if (Math.hypot(s.x - view.x, s.z - view.z) > 450) continue;
         if (s.archSeat) {
           const a = s.archSeat;
           const minL = s.minLevel ?? 6;

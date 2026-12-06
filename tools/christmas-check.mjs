@@ -77,6 +77,8 @@ import {
   emitBullGuardrailChristmas,
 } from '../web/src/christmas/bull.ts';
 import { createHighlandBull, HIGHLAND_BULL_POSITION } from '../web/src/animals.ts';
+import { damageShape } from '../web/src/guardrail-damage.ts';
+import { LOOK, RailMesher, beamTopEdgePoint } from '../web/src/guardrail-look.ts';
 import { Roads } from '../web/src/roads.ts';
 import { GLTFLoader } from '../web/node_modules/three/examples/jsm/loaders/GLTFLoader.js';
 import { galleryPoseForHouse } from '../web/src/christmas/gallery.ts';
@@ -514,9 +516,19 @@ const memStore = () => {
   }
   const bullLatePools = [];
   let plannerReady = false;
+  let railRev = 1;
+  let railHasSpans = false;
+  let railVisible = false;
   const mockGuardrails = {
     railReady: () => plannerReady,
-    railTopAt: (_road, _side, along) => {
+    railStateKey: () => {
+      if (!plannerReady) return '';
+      if (!railVisible) return railHasSpans ? 'culled' : `${railRev}:0:0`;
+      return `${railRev}:1:${railHasSpans ? 12 : 0}`;
+    },
+    railTopAt: (_road, _side, along, requireVisible = true) => {
+      if (!railHasSpans) return null;
+      if (requireVisible && !railVisible) return null;
       // Simulate a rail run covering the main bull stretch; leave final 3 m unplanned to verify non-rail stations stay hidden.
       if (along > 128) return null;
       const z = bullOrigin.z + 100 - along;
@@ -537,34 +549,93 @@ const memStore = () => {
     levelAt: () => bullLevel,
     heightAt: (_x, z) => 80 + (z - bullOrigin.z) * 0.05,
   };
-  // At level 7 even if planner claims ready, wait for level 8
-  plannerReady = true;
+  const countSeatedBulbs = (attr) => {
+    let seated = 0, hidden = 0;
+    for (let i = 0; i < attr.count; i++) {
+      if (attr.getY(i) < -400) hidden++; else seated++;
+    }
+    return { seated, hidden };
+  };
+  const railPts = lazyBullDisp.group.getObjectByName('christmas-bulbs');
+  const seatedPos = railPts.geometry.getAttribute('position');
+  // 1) At level 7 even if planner claims ready with visible spans, wait for level 8
+  plannerReady = true; railHasSpans = true; railVisible = true;
   for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
   assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait for level 8 before seating');
-  const railPts = lazyBullDisp.group.getObjectByName('christmas-bulbs');
-  assert.ok(railPts.geometry.getAttribute('position').getY(0) < -400, 'bull guardrail bulbs stay below ground before level 8');
-  // At level 8 while rail planner is NOT ready yet, still wait
-  bullLevel = 8;
-  plannerReady = false;
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'bull guardrail bulbs stay hidden before level 8');
+  // 2) At level 8 while rail planner is NOT ready yet, still wait
+  bullLevel = 8; plannerReady = false;
   for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
   assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait for Guardrails planner readiness');
-  assert.ok(railPts.geometry.getAttribute('position').getY(0) < -400, 'bull guardrail bulbs wait for Guardrails planner readiness');
-  // Once level 8 AND planner ready: planned stations snap to exact planned top, unplanned stations remain hidden
-  plannerReady = true;
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'bull guardrail bulbs wait for Guardrails planner readiness');
+  // 3) Staged tile load: planner is current at rev 1 with empty spans -> bulbs stay hidden, then rev 2 builds spans -> bulbs appear!
+  plannerReady = true; railRev = 1; railHasSpans = false; railVisible = false;
   for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
-  assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 'both bull guardrail night pools fire once planned rail is ready');
-  const seatedPos = railPts.geometry.getAttribute('position');
-  let seatedCount = 0, hiddenCount = 0;
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'empty staged rail plan keeps bulbs hidden');
+  assert.equal(bullLatePools.length, 0, 'empty staged rail plan holds back night pools');
+  railRev = 2; railHasSpans = true; railVisible = true;
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 'both bull guardrail night pools fire once staged rail appears');
+  const afterBuild = countSeatedBulbs(seatedPos);
   for (let i = 0; i < seatedPos.count; i++) {
     const y = seatedPos.getY(i), z = seatedPos.getZ(i);
-    if (y < -400) { hiddenCount++; continue; }
-    seatedCount++;
+    if (y < -400) continue;
     const expectedTop = 80.71 + (z - bullOrigin.z) * 0.05 + BULL_RAIL_POST_OFFSET;
     assert.ok(y <= expectedTop + 0.005 && y >= expectedTop - BULL_RAIL_DROOP - 0.005, `seated guardrail bulb ${i} matches planned rail top (${y.toFixed(3)} vs ${expectedTop.toFixed(3)})`);
   }
-  assert.ok(seatedCount >= 80 && hiddenCount >= 1, `planned stations seated (${seatedCount}) and unplanned tail stayed hidden (${hiddenCount})`);
+  assert.ok(afterBuild.seated >= 75 && afterBuild.hidden >= 1, `planned stations seated (${afterBuild.seated}) and unplanned tail stayed hidden (${afterBuild.hidden})`);
+  // 4) LOW rail chunk culling: when rail mesh culls while camera moves away (even >450 m), bulbs hide immediately and reappear on return without duplicating pools
+  railVisible = false;
+  const farView = { x: bullOrigin.x + 600, z: bullOrigin.z };
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, farView);
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'culled rail chunk hides all guardrail bulbs');
+  railVisible = true;
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible rail chunk restores all guardrail bulbs');
+  assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 're-showing culled rail does not duplicate night pools');
   assert.ok(BULL_RAIL_LIGHT_Y > 0.7, 'BULL_RAIL_LIGHT_Y above beam');
   lazyBullDisp.dispose();
+
+  // Direct RailMesher geometry check across a rolled Mabou dent (both desktop & LOW section counts)
+  const dentDamage = { road: synthRoad, start: 0, end: 20, tear: 10 };
+  for (const low of [false, true]) {
+    const pieces = low ? 2 : 4;
+    const span = {
+      ax: 0, az: 0, bx: 0, bz: -3.8, ya: 80, yb: 80.4, ua: 0, ub: 3.8, side: -1, pieces,
+      shape: t => damageShape(8.1 + t * 3.8, dentDamage),
+      drop: () => 0,
+    };
+    const mesher = new RailMesher(low);
+    mesher.beam(span);
+    const geo = mesher.geometry();
+    const pos = geo.getAttribute('position');
+    const railAttr = geo.getAttribute('rail');
+    const topVerts = [];
+    for (let i = 0; i < pos.count; i++) {
+      if (railAttr.getZ(i) >= 0 && railAttr.getZ(i) < 1 && Math.abs(railAttr.getY(i) - 0.156) < 1e-4) {
+        topVerts.push({ x: pos.getX(i), y: pos.getY(i), z: pos.getZ(i) });
+      }
+    }
+    assert.equal(topVerts.length, pieces + 1, `RailMesher (${low ? 'low' : 'high'}) emitted ${pieces + 1} top-edge vertices`);
+    for (let j = 0; j <= pieces; j++) {
+      const t = j / pieces;
+      const got = beamTopEdgePoint(span, t);
+      const tv = topVerts[j];
+      const err = Math.hypot(got.x - tv.x, got.y - tv.y, got.z - tv.z);
+      assert.ok(err < 1e-5, `beamTopEdgePoint agrees with RailMesher geometry at j=${j} (err=${err})`);
+      // Independent roll check at the tear peak (t=0.5 -> along=10.0, roll=0.42 rad, ox=-1)
+      if (Math.abs(t - 0.5) < 1e-6) {
+        const d = span.shape(t);
+        const vTop = 0.156 + d.lip;
+        const expectedOut = d.bend + vTop * Math.sin(d.roll);
+        const expectedX = -expectedOut;
+        const expectedY = 80.2 + (LOOK.top - LOOK.depth / 2) - d.sag + vTop * Math.cos(d.roll);
+        assert.ok(Math.abs(got.x - expectedX) < 1e-5 && Math.abs(got.y - expectedY) < 1e-5,
+          `beamTopEdgePoint includes dent roll (${got.x.toFixed(4)} vs ${expectedX.toFixed(4)})`);
+      }
+    }
+    geo.dispose();
+  }
 
   // Dense 15-house showcase street enforces STREET_BUDGET caps DURING compilation (desktop & phone)
   const denseBuildings = Array.from({ length: 15 }, (_, i) => ({

@@ -177,27 +177,54 @@ try {
     const g = mmm.roads.guardrails;
     const pts = mmm.scene.getObjectByName('christmas-bulbs');
     const pos = pts?.geometry?.getAttribute('position');
+    // Extract actual rendered W-beam top-edge segments directly from visible Guardrails BufferGeometry (rail.y===0.156, 0<=rail.z<1).
+    const topSegs = [];
+    if (g) {
+      for (const c of g.chunks) {
+        if (!c.mesh?.visible || Math.hypot(c.x - r.home.x, c.z - r.home.z) > 250) continue;
+        const geo = c.mesh.geometry;
+        const gp = geo.getAttribute('position');
+        const gr = geo.getAttribute('rail');
+        const idx = geo.getIndex();
+        if (!gp || !gr || !idx) continue;
+        const isTop = i => gr.getZ(i) >= 0 && gr.getZ(i) < 1 && Math.abs(gr.getY(i) - 0.156) < 1e-4;
+        const added = new Set();
+        for (let t = 0; t < idx.count; t += 3) {
+          const tri = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+          for (let e = 0; e < 3; e++) {
+            const a = tri[e], b = tri[(e + 1) % 3];
+            if (!isTop(a) || !isTop(b)) continue;
+            const lo = Math.min(a, b), hi = Math.max(a, b), ek = lo + ':' + hi;
+            if (added.has(ek)) continue;
+            added.add(ek);
+            topSegs.push([gp.getX(a), gp.getY(a), gp.getZ(a), gp.getX(b), gp.getY(b), gp.getZ(b)]);
+          }
+        }
+      }
+    }
     const seen = new Set();
     let nearSeated = 0, duplicates = 0, maxVertErr = 0, maxHorizErr = 0, missingRail = 0;
-    if (pos && r && g) {
+    if (pos && r) {
       for (let k = 0; k < pos.count; k++) {
         const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
         if (Math.hypot(x - r.home.x, z - r.home.z) >= 40 || y <= 40) continue;
         nearSeated++;
         const key = x.toFixed(3) + ',' + y.toFixed(3) + ',' + z.toFixed(3);
         if (seen.has(key)) duplicates++; else seen.add(key);
-        const hit = mmm.roads.nearest(x, z, 20, rd => rd === r.spot.road);
-        if (!hit) { missingRail++; continue; }
-        let along = 0;
-        for (let i = 0; i < hit.seg; i++) along += Math.hypot(hit.road.pts[i+1][0] - hit.road.pts[i][0], hit.road.pts[i+1][1] - hit.road.pts[i][1]);
-        along += Math.hypot(hit.x - hit.road.pts[hit.seg][0], hit.z - hit.road.pts[hit.seg][1]);
-        const top = g.railTopAt(r.spot.road, r.side, along);
-        if (!top) { missingRail++; continue; }
-        const dy = y - top.y;
+        let bestH = Infinity, bestTopY = NaN;
+        for (let s = 0; s < topSegs.length; s++) {
+          const seg = topSegs[s];
+          const dx = seg[3] - seg[0], dz = seg[5] - seg[2], len2 = dx * dx + dz * dz;
+          const u = len2 > 1e-9 ? Math.max(0, Math.min(1, ((x - seg[0]) * dx + (z - seg[2]) * dz) / len2)) : 0;
+          const sx = seg[0] + dx * u, sy = seg[1] + (seg[4] - seg[1]) * u, sz = seg[2] + dz * u;
+          const hDist = Math.hypot(x - sx, z - sz);
+          if (hDist < bestH) { bestH = hDist; bestTopY = sy; }
+        }
+        if (!Number.isFinite(bestTopY) || bestH > 1.0) { missingRail++; continue; }
+        const dy = y - bestTopY;
         const vertErr = dy > 0.06 ? dy - 0.06 : dy < -0.15 ? -0.15 - dy : 0;
-        const horizErr = Math.hypot(x - top.x, z - top.z);
         if (vertErr > maxVertErr) maxVertErr = vertErr;
-        if (horizErr > maxHorizErr) maxHorizErr = horizErr;
+        if (bestH > maxHorizErr) maxHorizErr = bestH;
       }
     }
     return {
@@ -205,6 +232,7 @@ try {
       blenderBull: r?.rig?.shoulder === 1.12,
       hatVisible: !!hat?.visible,
       hatOnHead: !!r?.rig && hat?.parent === r.rig.head,
+      topSegCount: topSegs.length,
       nearSeated,
       duplicates,
       missingRail,
@@ -312,7 +340,25 @@ try {
   assert.ok(bullPhoneOn.triangles <= PHONE_CAP.triangles, `phone bull tris ${bullPhoneOn.triangles} <= ${PHONE_CAP.triangles}`);
   assert.deepEqual(bullPhoneOn.broken, [], 'phone bull shaders compile');
   await shot(page, 'bull-dusk-phone-after');
-  receipts.push({ id: 'bull-dusk-phone-paired', off: bullPhoneOff, on: bullPhoneOn, deltaCalls: bullPhoneDeltaCalls, deltaTris: bullPhoneDeltaTris, disp: bullPhoneDisp });
+  // Verify on phone LOW that when the camera moves beyond LOW rail draw distance (~260 m, still < 320 m bulb shader range),
+  // the rail mesh culls AND the guardrail Christmas lights hide so they never float without a rail.
+  const phoneCull = await page.read(`(()=>{
+    const r = mmm.animals.residents.find(a => a.kind === 'bull');
+    const farCam = mmm.camera.position.clone().set(r.home.x + 280, mmm.camera.position.y, r.home.z);
+    mmm.roads.guardrails.update(farCam);
+    for (let i = 0; i < 15; i++) mmm.christmas.displays.update(i * 0.1, 844, 1, mmm.terrain, farCam);
+    const visibleRailChunks = mmm.roads.guardrails.chunks.filter(c => c.mesh?.visible && Math.hypot(c.x - r.home.x, c.z - r.home.z) < 200).length;
+    const pos = mmm.scene.getObjectByName('christmas-bulbs')?.geometry?.getAttribute('position');
+    let visibleBulbs = 0;
+    if (pos) {
+      for (let k = 0; k < pos.count; k++) {
+        if (Math.hypot(pos.getX(k) - r.home.x, pos.getZ(k) - r.home.z) < 40 && pos.getY(k) > 40) visibleBulbs++;
+      }
+    }
+    return { visibleRailChunks, visibleBulbs };
+  })()`);
+  assert.deepEqual(phoneCull, { visibleRailChunks: 0, visibleBulbs: 0 }, 'phone LOW hides guardrail bulbs when supporting rail chunk culls');
+  receipts.push({ id: 'bull-dusk-phone-paired', off: bullPhoneOff, on: bullPhoneOn, deltaCalls: bullPhoneDeltaCalls, deltaTris: bullPhoneDeltaTris, disp: bullPhoneDisp, phoneCull });
   console.log(`OK bull-dusk-phone-paired: calls ${bullPhoneOff.calls} -> ${bullPhoneOn.calls} (+${bullPhoneDeltaCalls}), tris +${bullPhoneDeltaTris}, displayDraws=${bullPhoneDisp.draws}`);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 
