@@ -655,21 +655,55 @@ export class Guardrails {
       else { this.lastBridgeCar = car; this.lastBridgeDx = car.x - bx; this.lastBridgeDz = car.z - bz; }
     }
   }
+  private roadChunksCache = new WeakMap<Road, Chunk[]>();
+  private rangeChunksCache = new WeakMap<Road, Map<string, Chunk[]>>();
+  private roadChunksCount = -1;
+
+  private chunksForRoad(road: Road): Chunk[] {
+    if (this.roadChunksCount !== this.chunks.length) {
+      this.roadChunksCount = this.chunks.length;
+      this.roadChunksCache = new WeakMap();
+      this.rangeChunksCache = new WeakMap();
+    }
+    let list = this.roadChunksCache.get(road);
+    if (!list) {
+      list = this.chunks.filter(c => c.road === road);
+      this.roadChunksCache.set(road, list);
+    }
+    return list;
+  }
+
+  private chunksInRange(road: Road, start: number, end: number): Chunk[] {
+    const roadList = this.chunksForRoad(road);
+    let byRange = this.rangeChunksCache.get(road);
+    if (!byRange) {
+      byRange = new Map();
+      this.rangeChunksCache.set(road, byRange);
+    }
+    const rangeKey = `${start}:${end}`;
+    let subset = byRange.get(rangeKey);
+    if (!subset) {
+      subset = roadList.filter(c => c.end >= start - 1e-6 && c.start <= end + 1e-6);
+      byRange.set(rangeKey, subset);
+    }
+    return subset;
+  }
+
   /** True when every guardrail chunk covering `[start, end]` on `road` is planned on the current terrain revision. */
   railReady(road: Road, start: number, end: number): boolean {
-    let found = false;
-    for (const c of this.chunks) {
-      if (c.road !== road || c.end < start - 1e-6 || c.start > end + 1e-6) continue;
-      found = true;
-      if (c.revision !== this.terrain.dataRevision) return false;
+    const subset = this.chunksInRange(road, start, end);
+    if (!subset.length) return false;
+    for (let i = 0; i < subset.length; i++) {
+      if (subset[i].revision !== this.terrain.dataRevision) return false;
     }
-    return found;
+    return true;
   }
   /** State key covering revision, mesh visibility, span count and shape of every chunk intersecting `[start, end]`. */
   railStateKey(road: Road, start: number, end: number): string {
+    const subset = this.chunksInRange(road, start, end);
     let key = '';
-    for (const c of this.chunks) {
-      if (c.road !== road || c.end < start - 1e-6 || c.start > end + 1e-6) continue;
+    for (let i = 0; i < subset.length; i++) {
+      const c = subset[i];
       key += `${c.start}:${c.revision}:${c.mesh?.visible ? 1 : 0}:${c.low ? 1 : 0}:${c.spans.length}:${c.shape ?? ''}|`;
     }
     return key;
@@ -679,8 +713,10 @@ export class Guardrails {
     const rev = this.terrain.dataRevision;
     if (this.planning.revision !== rev) { this.planning.clear(); this.planning.revision = rev; }
     const { profile, turnDown, damage } = this.planning;
-    for (const c of this.chunks) {
-      if (c.road !== road || along < c.start - 1e-6 || along > c.end + 1e-6) continue;
+    const roadList = this.chunksForRoad(road);
+    for (let ci = 0; ci < roadList.length; ci++) {
+      const c = roadList[ci];
+      if (along < c.start - 1e-6 || along > c.end + 1e-6) continue;
       if (requireVisible && !c.mesh?.visible) return null;
       if (c.revision !== rev && !c.mesh?.visible) return null;
       const low = c.low ?? this.terrain.low;

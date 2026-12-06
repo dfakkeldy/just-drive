@@ -431,8 +431,6 @@ export function emitBullGuardrailChristmas(
     }
     return true;
   };
-  const terrainReady = (t: BullRailTerrainLike | null | undefined): boolean =>
-    level8Ready(t) && (guardrails ? guardrails.railReady(road, firstPost, lastPost) : true);
   const topAt = (along: number, t: BullRailTerrainLike): { x: number; y: number; z: number } | null =>
     guardrails ? guardrails.railTopAt(road, side, along, true) : smoothedRailTop(road, side, along, t, damage, acc.low);
 
@@ -446,16 +444,17 @@ export function emitBullGuardrailChristmas(
   };
 
   const sampleBulbPositions = (t: BullRailTerrainLike): number[] | null => {
-    if (!guardrails && !terrainReady(t)) return null;
+    if (!guardrails && !level8Ready(t)) return null;
     if (guardrails) {
       const key = guardrails.railStateKey(road, firstPost, lastPost);
       if (!key) return null;
       if (!level8Ready(t)) return hiddenPositions();
-      const ready = guardrails.railReady(road, firstPost, lastPost);
+      // Query each station against its own visible built chunk so a terrain revision bump or a
+      // culled stale neighbour chunk never hides bulbs on an already-visible built rail chunk.
       const out: number[] = [];
       for (const st of stations) {
-        const top = ready ? topAt(st.along, t) : (guardrails.railTopAt(road, side, st.along, true));
-        if (top && ready) {
+        const top = guardrails.railTopAt(road, side, st.along, true);
+        if (top) {
           out.push(top.x - st.ox * 0.03, top.y + BULL_RAIL_POST_OFFSET - st.sag, top.z - st.oz * 0.03);
         } else {
           const rp = railPoint(road, st.along, side * (road.halfWidth + RAIL.shoulder));
@@ -482,7 +481,7 @@ export function emitBullGuardrailChristmas(
   const startSeats = acc.yardSeats.length;
   const initialPositions = terrain ? sampleBulbPositions(terrain) : null;
   let lastRailKey = initialPositions && guardrails
-    ? `${level8Ready(terrain) ? 1 : 0}:${guardrails.railReady(road, firstPost, lastPost) ? 1 : 0}:${guardrails.railStateKey(road, firstPost, lastPost)}`
+    ? `${level8Ready(terrain) ? 1 : 0}:${guardrails.railStateKey(road, firstPost, lastPost)}`
     : '';
 
   const emitBulbs = (positions: readonly number[] | null) => {
@@ -506,8 +505,8 @@ export function emitBullGuardrailChristmas(
 
   const midEdge = railPoint(road, (firstPost + lastPost) * 0.5, side * road.halfWidth);
   if (guardrails) {
-    // Always keep watching Guardrails plan revisions and chunk visibility so staged loads reveal
-    // lights when the rail appears and LOW chunk culling hides lights whenever the rail culls.
+    // Always keep watching Guardrails chunk revisions and visibility so staged loads reveal lights
+    // as soon as each chunk builds and LOW culling hides only culled chunks with zero frame lag.
     acc.recordYardProp(
       midEdge.x,
       midEdge.z,
@@ -518,7 +517,7 @@ export function emitBullGuardrailChristmas(
         customSeat: t => {
           const rawKey = guardrails.railStateKey(road, firstPost, lastPost);
           if (!rawKey) return null;
-          const nextKey = `${level8Ready(t) ? 1 : 0}:${guardrails.railReady(road, firstPost, lastPost) ? 1 : 0}:${rawKey}`;
+          const nextKey = `${level8Ready(t) ? 1 : 0}:${rawKey}`;
           if (nextKey === lastRailKey) return null;
           const bulbPositions = sampleBulbPositions(t);
           if (!bulbPositions) return null;
@@ -562,9 +561,9 @@ export function emitBullGuardrailChristmas(
         minLevel: 8,
         latePool: { x: pos.x, yOffset: 0.95, z: pos.z, hex: ps.hex, intensity: ps.intensity },
         customSeat: t => {
-          if (!terrainReady(t)) return null;
+          if (!level8Ready(t)) return null;
           const top = topAt(ps.along, t);
-          // Stay unseated until a planned visible rail actually appears here (handles staged tile loads).
+          // Stay unseated until a built visible rail actually appears here (handles staged tile loads).
           return top ? { poolY: top.y } : null;
         },
       });

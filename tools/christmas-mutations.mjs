@@ -88,9 +88,8 @@ const MUTANTS = {
   'bull-hat-collides-car-name': { 'web/src/christmas/bull.ts': [["export const BULL_HAT_NAME = 'Christmas bull Santa hat';", "export const BULL_HAT_NAME = 'Christmas Santa hat';"]] },
   'bull-rail-seats-at-level7': { 'web/src/christmas/bull.ts': [['if (t.levelAt(ep.x, ep.z) < 8) return false;', 'if (t.levelAt(ep.x, ep.z) < 7) return false;']] },
   'bull-rail-duplicate-post-bulbs': { 'web/src/christmas/bull.ts': [['const endIdx = k === maxSpans - 1 ? spanCount : spanCount - 1;', 'const endIdx = spanCount;']] },
-  'bull-rail-ignores-unready-planner': { 'web/src/christmas/bull.ts': [
-    ['const ready = guardrails.railReady(road, firstPost, lastPost);', 'const ready = true;'],
-    ['level8Ready(t) && (guardrails ? guardrails.railReady(road, firstPost, lastPost) : true);', 'level8Ready(t);'],
+  'bull-rail-range-ready-wipes-visible': { 'web/src/christmas/bull.ts': [
+    ['const top = guardrails.railTopAt(road, side, st.along, true);', 'const top = guardrails.railReady(road, firstPost, lastPost) ? guardrails.railTopAt(road, side, st.along, true) : null;'],
   ] },
   'bull-rail-stops-watching-plan': { 'web/src/christmas/bull.ts': [['return { bulbPositions, keepWatching: true };', 'return { bulbPositions };']] },
   'bull-rail-ignores-cull-visibility': { 'web/src/christmas/bull.ts': [

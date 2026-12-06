@@ -611,11 +611,11 @@ const memStore = () => {
   for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
   assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait for level 8 before seating');
   assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'bull guardrail bulbs stay hidden before level 8');
-  // 2) At level 8 while rail planner is NOT ready yet, still wait
-  bullLevel = 8; plannerReady = false;
+  // 2) At level 8 while rail has not built yet (no visible mesh / spans), wait
+  bullLevel = 8; plannerReady = false; railHasSpans = false; railVisible = false;
   for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
-  assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait for Guardrails planner readiness');
-  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'bull guardrail bulbs wait for Guardrails planner readiness');
+  assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait until rail chunk is built and visible');
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'bull guardrail bulbs stay hidden before rail chunk builds');
   // 3) Staged tile load: planner is current at rev 1 with empty spans -> bulbs stay hidden, then rev 2 builds spans -> bulbs appear!
   plannerReady = true; railRev = 1; railHasSpans = false; railVisible = false;
   for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
@@ -632,12 +632,17 @@ const memStore = () => {
     assert.ok(y <= expectedTop + 0.005 && y >= expectedTop - BULL_RAIL_DROOP - 0.005, `seated guardrail bulb ${i} matches planned rail top (${y.toFixed(3)} vs ${expectedTop.toFixed(3)})`);
   }
   assert.ok(afterBuild.seated >= 75 && afterBuild.hidden >= 1, `planned stations seated (${afterBuild.seated}) and unplanned tail stayed hidden (${afterBuild.hidden})`);
+  // 3b) Terrain revision bump while built rail mesh stays visible: bulbs MUST stay visible (zero flicker)
+  plannerReady = false;
+  for (let i = 0; i < 12; i++) lazyBullDisp.update(0.05 + i * 0.02, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible built rail keeps bulbs lit while waiting to replan after a terrain revision bump');
+  plannerReady = true;
   // 4) LOW rail chunk culling: hides immediately on the VERY FIRST update (0-frame lag) and restores on return without duplicating pools
   railVisible = false;
   const farView = { x: bullOrigin.x + 600, z: bullOrigin.z };
   lazyBullDisp.update(0.1, 900, 1, bullTerrain, farView);
   assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'culled rail chunk hides all guardrail bulbs on the very next update (0-frame lag)');
-  // 5) Two-chunk boundary: one chunk culls while the neighbouring chunk is still replanning (railReady=false, stateKey non-empty)
+  // 5) Two-chunk boundary: one chunk culls and goes stale while its neighbour stays visible -> only culled chunk's bulbs hide!
   railVisible = true; plannerReady = true;
   lazyBullDisp.update(0.2, 900, 1, bullTerrain, bullOrigin);
   assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible rail chunk restores all guardrail bulbs on first update');
@@ -650,6 +655,36 @@ const memStore = () => {
   assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 're-showing culled rail does not duplicate night pools');
   assert.ok(BULL_RAIL_LIGHT_Y > 0.7, 'BULL_RAIL_LIGHT_Y above beam');
   lazyBullDisp.dispose();
+
+  // 5b) Real two-chunk boundary probe: chunk A (along <= 105) culls and becomes stale while chunk B (along > 105) stays visible
+  let chunkAVisible = true, chunkARev = 2, chunkBVisible = true;
+  const splitGuardrails = {
+    railReady: () => chunkARev === 2,
+    railStateKey: () => `A:${chunkARev}:${chunkAVisible ? 1 : 0}|B:2:${chunkBVisible ? 1 : 0}|`,
+    railTopAt: (_road, _side, along, requireVisible = true) => {
+      if (along <= 105) {
+        if (requireVisible && !chunkAVisible) return null;
+      } else if (requireVisible && !chunkBVisible) {
+        return null;
+      }
+      const z = bullOrigin.z + 100 - along;
+      return { x: bullOrigin.x + 1.5, y: 80.71 + (z - bullOrigin.z) * 0.05, z };
+    },
+  };
+  const splitDisp = new ChristmasDisplays({
+    area: 'mabou', buildings: [], styles: {}, village: synthVillage, exag: 1.5, seaLevel: 0,
+    low: true, nightLevel: 1, groundAt: () => NaN, customModules: {},
+    extraEmit: acc => { emitBullGuardrailChristmas(acc, synthRoads, synthVillage, bullTerrain, splitGuardrails); },
+    extraOrigin: bullOrigin,
+  });
+  const splitPos = splitDisp.group.getObjectByName('christmas-bulbs').geometry.getAttribute('position');
+  const splitFull = countSeatedBulbs(splitPos).seated;
+  assert.ok(splitFull >= 55, `two-chunk fixture starts with all ${splitFull} bulbs visible`);
+  chunkAVisible = false; chunkARev = 1; // chunk A culled and stale; chunk B still visible!
+  splitDisp.update(0.1, 844, 1, bullTerrain, bullOrigin);
+  const splitPartial = countSeatedBulbs(splitPos);
+  assert.ok(splitPartial.hidden > 0 && splitPartial.seated > 0, `culled stale chunk A hides (${splitPartial.hidden}) while visible neighbour chunk B keeps its bulbs (${splitPartial.seated})`);
+  splitDisp.dispose();
 
   // Direct RailMesher geometry check across a rolled Mabou dent (both desktop & LOW section counts)
   const dentDamage = { road: synthRoad, start: 0, end: 20, tear: 10 };
