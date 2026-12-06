@@ -378,6 +378,16 @@ export class Animals {
   private spawnReady = new URLSearchParams(location.search).has('at');
   private testResident: Resident | null = null;
   private testStart: RoadHit | null = null;
+  private bullAccessory: ((rig: Rig, blender: boolean) => void) | null = null;
+  private bullIsBlender = false;
+
+  /** Attach an optional accessory (e.g. seasonal hat) to the Highland bull's rig, now and after GLB load. */
+  setBullAccessory(attach: ((rig: Rig, blender: boolean) => void) | null): void {
+    this.bullAccessory = attach;
+    if (!attach) return;
+    const bull = this.residents.find(r => r.kind === 'bull');
+    if (bull?.rig) attach(bull.rig, this.bullIsBlender);
+  }
 
   constructor(private readonly roads: Roads, private readonly terrain: Terrain, buildings: Building[] | null, village: [number, number]) {
     this.group.name = 'The animals win';
@@ -570,6 +580,8 @@ export class Animals {
         a.rig.root.rotation.y = -angle(a.home, vehicle); this.group.add(a.rig.root);
         if (a.kind === 'bull') {
           const fallback = a.rig;
+          this.bullIsBlender = false;
+          this.bullAccessory?.(fallback, false);
           void loadHighlandBull({ low: this.terrain.low, legs: true }).then(loaded => {
             if (a.rig !== fallback || fallback.root.parent !== this.group) {
               loaded.root.traverse(node => { if (node instanceof THREE.Mesh) node.geometry.dispose(); });
@@ -582,6 +594,8 @@ export class Animals {
             loaded.tail.rotation.z = fallback.tail.rotation.z;
             loaded.root.updateMatrixWorld(true);
             const rig: Rig = { ...loaded, hoofSoles: loaded.hooves.map((hoof, i) => loaded.legs[i].worldToLocal(loaded.root.localToWorld(hoof.clone()))), legRestY: loaded.legs.map(leg => leg.position.y) };
+            this.bullIsBlender = true;
+            this.bullAccessory?.(rig, true);
             this.group.remove(fallback.root);
             fallback.root.traverse(node => { if (node instanceof THREE.Mesh) node.geometry.dispose(); });
             this.group.add(rig.root); a.rig = rig;

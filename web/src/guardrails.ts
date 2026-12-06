@@ -7,14 +7,19 @@ import type { AnimalPassage } from './road-animal-rules';
 import { surveyedRailDamage, damageShape, DENT } from './guardrail-damage';
 import { railAccess } from './guardrail-access';
 import { planRailSteps, railPoint, roadLength, nearCoast, railPosts, railMetres, RAIL, type RailSpan } from './guardrail-rules';
-import { LOOK, RailMesher, railMaterial } from './guardrail-look';
+import { LOOK, RailMesher, railMaterial, beamTopEdgePoint } from './guardrail-look';
 import { CausewayCableRail } from './guardrail-cable';
 import type { CausewaySite } from './causeway-riprap';
 import { forEachPonyTrussSteelClip, PONY_TRUSS, ponyTrussSpan, type PonyTrussSpan } from './november-bridges';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { CAR_SPEC } from './vehicle-spec';
 
-interface Chunk { road: Road; start: number; end: number; x: number; z: number; revision: number; mesh: THREE.Mesh | null; spans: RailSpan[]; solids: Solid[]; shape?: string; low?: boolean }
+interface BuiltBeam {
+  side: number; aAlong: number; bAlong: number; runStart: number; runEnd: number;
+  ax: number; az: number; bx: number; bz: number; ya: number; yb: number;
+  startFall: number; endFall: number; pieces: number; dent: ReturnType<typeof surveyedRailDamage>;
+}
+interface Chunk { road: Road; start: number; end: number; x: number; z: number; revision: number; mesh: THREE.Mesh | null; spans: RailSpan[]; built?: BuiltBeam[]; solids: Solid[]; shape?: string; low?: boolean }
 const CHUNK = RAIL.chunk;
 // A span build changes the land up to MAX_APPROACH (96 m, modern-bridges.ts) past each deck end; the corridor that
 // bridgeArea tests already reaches APPROACH (16 m) past it. A chunk's road piece lies within CHUNK/2 of its midpoint
@@ -153,7 +158,7 @@ export class Guardrails {
         continue;
       }
       if(c.mesh){this.group.remove(c.mesh);c.mesh.geometry.dispose();c.mesh=null;}
-      c.solids.length=0;c.spans=[];c.shape=undefined;c.revision=-1;if(c===working)dropWork=true;
+      c.solids.length=0;c.spans=[];c.built=undefined;c.shape=undefined;c.revision=-1;if(c===working)dropWork=true;
     }
     if(dropWork)this.work=null;
   }
@@ -212,10 +217,11 @@ export class Guardrails {
       // Rebuild only if placement, ground profile or detail changes; camera movement cannot churn GPU buffers.
       if (c.shape === shapeKey && c.low === low) continue;
       c.shape = shapeKey; c.low = low;
-      c.spans = spans; c.solids.length = 0;
+      c.spans = spans; c.solids.length = 0; c.built = undefined;
       if (c.mesh) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; }
       if (!spans.length) continue;
       const m = new RailMesher(low);
+      const built: BuiltBeam[] = [];
       for (const s of spans) {
         const a = s.a, b = s.b, i = Math.round(a.along / RAIL.pitch);
         const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len, ox = -uz * s.side, oz = ux * s.side;
@@ -229,7 +235,9 @@ export class Guardrails {
         const drop = (t: number) => startFall * Math.max(0, 1 - (along(t) - s.runStart) / RAIL.postPitch)
           + endFall * Math.max(0, 1 - (s.runEnd - along(t)) / RAIL.postPitch);
         const shape = (t: number) => damageShape(along(t), dent);
-        m.beam({ ax: a.x, az: a.z, bx: b.x, bz: b.z, ya, yb, ua, ub, side: s.side, pieces: dent ? low ? 2 : 4 : 1, shape, drop, capStart: a.along === s.runStart, capEnd: b.along === s.runEnd });
+        const pieces = dent ? low ? 2 : 4 : 1;
+        m.beam({ ax: a.x, az: a.z, bx: b.x, bz: b.z, ya, yb, ua, ub, side: s.side, pieces, shape, drop, capStart: a.along === s.runStart, capEnd: b.along === s.runEnd });
+        built.push({ side: s.side, aAlong: a.along, bAlong: b.along, runStart: s.runStart, runEnd: s.runEnd, ax: a.x, az: a.z, bx: b.x, bz: b.z, ya, yb, startFall, endFall, pieces, dent });
         for (const t of railPosts(s)) {
           // Posts stand behind the beam, square to it. A post in the dent leans back with the beam it holds.
           const d = shape(t), top = ya + (yb - ya) * t + LOOK.top - drop(t) - d.sag, back = low ? 0 : LOOK.block;
@@ -246,6 +254,7 @@ export class Guardrails {
         }
         c.solids.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, heading: Math.atan2(dx, -dz), half: len / 2 + .03, halfWidth: .15 });
       }
+      c.built = built;
       if (!this.group.parent) this.roads.group?.add(this.group);
       const material = this.materials[Number(low)] ??= railMaterial(low);
       c.mesh = new THREE.Mesh(m.geometry(), material); c.mesh.name = 'W-beam and timber posts'; this.group.add(c.mesh);
@@ -654,5 +663,85 @@ export class Guardrails {
       if (this.lastBridgeCar === car) { this.lastBridgeDx += car.x - bx; this.lastBridgeDz += car.z - bz; }
       else { this.lastBridgeCar = car; this.lastBridgeDx = car.x - bx; this.lastBridgeDz = car.z - bz; }
     }
+  }
+  private roadChunksCache = new WeakMap<Road, Chunk[]>();
+  private rangeChunksCache = new WeakMap<Road, Map<string, Chunk[]>>();
+  private roadChunksCount = -1;
+
+  private chunksForRoad(road: Road): Chunk[] {
+    if (this.roadChunksCount !== this.chunks.length) {
+      this.roadChunksCount = this.chunks.length;
+      this.roadChunksCache = new WeakMap();
+      this.rangeChunksCache = new WeakMap();
+    }
+    let list = this.roadChunksCache.get(road);
+    if (!list) {
+      list = this.chunks.filter(c => c.road === road);
+      this.roadChunksCache.set(road, list);
+    }
+    return list;
+  }
+
+  private chunksInRange(road: Road, start: number, end: number): Chunk[] {
+    const roadList = this.chunksForRoad(road);
+    let byRange = this.rangeChunksCache.get(road);
+    if (!byRange) {
+      byRange = new Map();
+      this.rangeChunksCache.set(road, byRange);
+    }
+    const rangeKey = `${start}:${end}`;
+    let subset = byRange.get(rangeKey);
+    if (!subset) {
+      subset = roadList.filter(c => c.end >= start - 1e-6 && c.start <= end + 1e-6);
+      byRange.set(rangeKey, subset);
+    }
+    return subset;
+  }
+
+  /** True when every guardrail chunk covering `[start, end]` on `road` is planned on the current terrain revision. */
+  railReady(road: Road, start: number, end: number): boolean {
+    const subset = this.chunksInRange(road, start, end);
+    if (!subset.length) return false;
+    for (let i = 0; i < subset.length; i++) {
+      if (subset[i].revision !== this.terrain.dataRevision) return false;
+    }
+    return true;
+  }
+  /** State key covering revision, mesh visibility, span count and shape of every chunk intersecting `[start, end]`. */
+  railStateKey(road: Road, start: number, end: number): string {
+    const subset = this.chunksInRange(road, start, end);
+    let key = '';
+    for (let i = 0; i < subset.length; i++) {
+      const c = subset[i];
+      key += `${c.start}:${c.revision}:${c.mesh?.visible ? 1 : 0}:${c.low ? 1 : 0}:${c.spans.length}:${c.shape ?? ''}|`;
+    }
+    return key;
+  }
+  /** Exact rendered W-beam top-edge point at `along` on `(road, side)` from the saved mesh inputs, or null if unbuilt or culled. */
+  railTopAt(road: Road, side: number, along: number, requireVisible = true): { x: number; y: number; z: number } | null {
+    const roadList = this.chunksForRoad(road);
+    for (let ci = 0; ci < roadList.length; ci++) {
+      const c = roadList[ci];
+      if (along < c.start - 1e-6 || along > c.end + 1e-6) continue;
+      if (!c.mesh || (requireVisible && !c.mesh.visible)) continue;
+      const built = c.built;
+      if (!built || !built.length) continue;
+      for (let bi = 0; bi < built.length; bi++) {
+        const b = built[bi];
+        if (b.side !== side || along < b.aAlong - 1e-6 || along > b.bAlong + 1e-6) continue;
+        if (Math.hypot(b.bx - b.ax, b.bz - b.az) < 1e-6) continue;
+        const spanLen = b.bAlong - b.aAlong;
+        const t = spanLen > 1e-6 ? Math.max(0, Math.min(1, (along - b.aAlong) / spanLen)) : 0;
+        const alongAt = (u: number) => b.aAlong + (b.bAlong - b.aAlong) * u;
+        const drop = (u: number) => b.startFall * Math.max(0, 1 - (alongAt(u) - b.runStart) / RAIL.postPitch)
+          + b.endFall * Math.max(0, 1 - (b.runEnd - alongAt(u)) / RAIL.postPitch);
+        const shape = (u: number) => damageShape(alongAt(u), b.dent);
+        return beamTopEdgePoint({
+          ax: b.ax, az: b.az, bx: b.bx, bz: b.bz, ya: b.ya, yb: b.yb, ua: 0, ub: 0, side: b.side,
+          pieces: b.pieces, shape, drop,
+        }, t);
+      }
+    }
+    return null;
   }
 }

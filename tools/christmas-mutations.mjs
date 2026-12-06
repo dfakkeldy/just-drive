@@ -27,7 +27,7 @@ async function runCheck(edits = {}, extraEnv = {}) {
             path: pathToFileURL(resolve(root, 'web/node_modules/three/build/three.module.js')).href,
             external: true,
           }));
-          b.onLoad({ filter: /web\/src\/(christmas\/[^/]+|depot-rules|shift-rules|mail-flight|night)\.ts$/ }, args => {
+          b.onLoad({ filter: /web\/src\/(christmas\/[^/]+|depot-rules|shift-rules|mail-flight|night|guardrail-look)\.ts$/ }, args => {
             const rel = args.path.slice(root.length + 1);
             if (!edits[rel]) return null;
             let text = readFileSync(args.path, 'utf8');
@@ -82,6 +82,22 @@ const MUTANTS = {
   'drop-christmas-bundles': { 'web/src/depot-rules.ts': [['const count = christmas', 'const count = false && christmas']] },
   'drop-christmas-route-stops': { 'web/src/shift-rules.ts': [['const chance = christmas', 'const chance = false && christmas']] },
   'flood-oversize-parcels': { 'web/src/mail-flight.ts': [['export const CHRISTMAS_MAIL_CYCLE = [2, 2, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];', 'export const CHRISTMAS_MAIL_CYCLE = [3, 3, 0, 2, 2, 1, 2, 3, 2, 0, 2, 2, 1];']] },
+  'bull-hat-not-on-head': { 'web/src/christmas/bull.ts': [['rig.head.add(hat);', 'rig.body.add(hat);']] },
+  'bull-hat-floats-high': { 'web/src/christmas/bull.ts': [['y: 0.145,', 'y: 0.45,']] },
+  'bull-fallback-hat-floats': { 'web/src/christmas/bull.ts': [['y: 0.205,', 'y: 0.75,']] },
+  'bull-hat-collides-car-name': { 'web/src/christmas/bull.ts': [["export const BULL_HAT_NAME = 'Christmas bull Santa hat';", "export const BULL_HAT_NAME = 'Christmas Santa hat';"]] },
+  'bull-rail-seats-at-level7': { 'web/src/christmas/bull.ts': [['if (t.levelAt(ep.x, ep.z) < 8) return false;', 'if (t.levelAt(ep.x, ep.z) < 7) return false;']] },
+  'bull-rail-duplicate-post-bulbs': { 'web/src/christmas/bull.ts': [['const endIdx = k === maxSpans - 1 ? spanCount : spanCount - 1;', 'const endIdx = spanCount;']] },
+  'bull-rail-range-ready-wipes-visible': { 'web/src/christmas/bull.ts': [
+    ['const top = guardrails.railTopAt(road, side, st.along, true);', 'const top = guardrails.railReady(road, firstPost, lastPost) ? guardrails.railTopAt(road, side, st.along, true) : null;'],
+  ] },
+  'bull-rail-stops-watching-plan': { 'web/src/christmas/bull.ts': [['return { bulbPositions, keepWatching: true };', 'return { bulbPositions };']] },
+  'bull-rail-ignores-cull-visibility': { 'web/src/christmas/bull.ts': [
+    ['guardrails ? guardrails.railTopAt(road, side, along, true)', 'guardrails ? guardrails.railTopAt(road, side, along, false)'],
+    ['guardrails.railTopAt(road, side, st.along, true)', 'guardrails.railTopAt(road, side, st.along, false)'],
+  ] },
+  'bull-rail-omits-dent-roll': { 'web/src/guardrail-look.ts': [['const out = d.bend + v * sn;', 'const out = d.bend;']] },
+  'low-bull-hat-adds-draw-call': { 'web/src/christmas/bull.ts': [['if (this.low) {', 'if (false && this.low) {']] },
 };
 
 let killed = 0;

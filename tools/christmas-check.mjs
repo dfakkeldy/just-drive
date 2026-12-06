@@ -63,6 +63,24 @@ import {
 import { safeShowcaseImagePath, showcaseAreaUrl, showcasePageHtml } from './showcase-page.mjs';
 import { readChristmasRadioSeason } from '../web/src/radio-season.ts';
 import { emitDepotChristmas, depotTerrainReady } from '../web/src/christmas/depot-decor.ts';
+import {
+  BULL_FALLBACK_HAT_ANCHOR,
+  BULL_HAT_ANCHOR,
+  BULL_HAT_NAME,
+  BULL_RAIL_DROOP,
+  BULL_RAIL_LIGHT_Y,
+  BULL_RAIL_POOLS,
+  BULL_RAIL_POST_OFFSET,
+  BULL_RAIL_SPANS,
+  ChristmasBullHat,
+  bullWorldOrigin,
+  emitBullGuardrailChristmas,
+} from '../web/src/christmas/bull.ts';
+import { createHighlandBull, HIGHLAND_BULL_POSITION } from '../web/src/animals.ts';
+import { damageShape } from '../web/src/guardrail-damage.ts';
+import { LOOK, RailMesher, beamTopEdgePoint } from '../web/src/guardrail-look.ts';
+import { Roads } from '../web/src/roads.ts';
+import { GLTFLoader } from '../web/node_modules/three/examples/jsm/loaders/GLTFLoader.js';
 import { galleryPoseForHouse } from '../web/src/christmas/gallery.ts';
 import { createCar } from '../web/src/car.ts';
 import { readBuildingStyles } from '../web/src/buildings.ts';
@@ -286,12 +304,17 @@ const memStore = () => {
     }
   }
 
-  // Zero Christmas static dependency in depot.ts (off-season Port Hood must not download the display kit)
+  // Zero Christmas static dependency in depot.ts and animals.ts (off-season must not download the display kit)
   const depotSrc = readFileSync(resolve(root, 'web/src/depot.ts'), 'utf8');
   assert.doesNotMatch(depotSrc, /christmas/i, 'depot.ts has zero Christmas imports');
+  const animalsSrc = readFileSync(resolve(root, 'web/src/animals.ts'), 'utf8');
+  assert.doesNotMatch(animalsSrc, /christmas/i, 'animals.ts has zero Christmas imports');
 
   // Today's Run (DAILY) locks Christmas look/parcel rules to shared DAILY.date while keeping radio overrides intact; depotDoor uses live topper getter; tour scores rendered decorated houses
   const mainSrc = readFileSync(resolve(root, 'web/src/main.ts'), 'utf8');
+  assert.match(mainSrc, /import\('\.\/christmas\/bull'\)/, 'main.ts lazy-loads christmas/bull inside christmasChunk');
+  assert.match(mainSrc, /new christmasModules\[4\]\.ChristmasBullHat\(/, 'main.ts gates ChristmasBullHat on christmasModules');
+  assert.match(mainSrc, /emitBullGuardrailChristmas\(/, 'main.ts wires emitBullGuardrailChristmas');
   assert.match(mainSrc, /for \(const key of \['playerDate', 'playerTime', 'driveAt', 'house'\]\) params\.delete\(key\);/, 'DAILY strips house while preserving radio season overrides');
   assert.match(mainSrc, /const christmasSettings = DAILY\s*\?\s*readChristmasSettings\(new URLSearchParams\(\), DAILY\.date, ERA\.modern, null\)/, 'DAILY locks Christmas rules to shared date');
   assert.match(mainSrc, /const radioSeason = readChristmasRadioSeason\(params, weather\.date, ERA\.modern\);/, 'radioSeason keeps access to URL overrides');
@@ -356,6 +379,353 @@ const memStore = () => {
   const depAcc = new DisplayAccumulator(false);
   emitDepotChristmas(depAcc, { village: [615000, 5096000], centre: { x: 0, z: 0 } }, 20, () => 20);
   assert.ok(depAcc.totalBulbs > 25 && depAcc.totalTriangles > 100 && depAcc.lightPools.length === 1, 'depot decor emits lights, props and dock pool');
+
+  // 4b. Highland bull Santa hat (fallback -> GLB swap, between horns, follows head) & guardrail Christmas lights
+  assert.notEqual(BULL_HAT_NAME, 'Christmas Santa hat', 'bull hat name stays distinct from mail car hat');
+  assert.ok(BULL_RAIL_POOLS <= HOUSE_BUDGET.maxLightPools, 'bull guardrail light pools obey HOUSE_BUDGET');
+  assert.ok(BULL_HAT_ANCHOR.y > 0 && BULL_FALLBACK_HAT_ANCHOR.y > 0, 'bull hat anchors positive');
+  for (const variant of ['highland-bull.glb', 'highland-bull-low.glb']) {
+    const buf = readFileSync(resolve(root, 'web/public/models', variant));
+    const gltf = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+    gltf.scene.updateMatrixWorld(true);
+    const headNode = gltf.scene.getObjectByName('head');
+    const headMesh = gltf.scene.getObjectByName('head_mesh');
+    assert.ok(headNode && headMesh, `${variant}: head and head_mesh exist`);
+    const inv = new THREE.Matrix4().copy(headNode.matrixWorld).invert();
+    const mat = new THREE.Matrix4().multiplyMatrices(inv, headMesh.matrixWorld);
+    const posAttr = headMesh.geometry.attributes.position;
+    const v = new THREE.Vector3();
+    let crownMaxY = -Infinity;
+    let hornSpanX = 0;
+    for (let i = 0; i < posAttr.count; i++) {
+      v.fromBufferAttribute(posAttr, i).applyMatrix4(mat);
+      if (Math.abs(v.x) < 0.08 && v.z > -0.20 && v.z < 0.10) crownMaxY = Math.max(crownMaxY, v.y);
+      hornSpanX = Math.max(hornSpanX, Math.abs(v.x));
+    }
+
+    // Exercise fallback rig FIRST (matching runtime startup order), checking crown and horn clearance on fallback.
+    const fallbackRig = createHighlandBull(false);
+    fallbackRig.root.updateMatrixWorld(true);
+    const fbInv = new THREE.Matrix4().copy(fallbackRig.head.matrixWorld).invert();
+    const fbMat = new THREE.Matrix4();
+    let fbCrownMaxY = -Infinity;
+    let fbHornSpanX = 0;
+    fallbackRig.head.traverse(o => {
+      if (!o.isMesh) return;
+      fbMat.multiplyMatrices(fbInv, o.matrixWorld);
+      const p = o.geometry.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(fbMat);
+        if (Math.abs(v.x) < 0.12 && v.z > -0.25 && v.z < 0.15) fbCrownMaxY = Math.max(fbCrownMaxY, v.y);
+        fbHornSpanX = Math.max(fbHornSpanX, Math.abs(v.x));
+      }
+    });
+    const bullHat = new ChristmasBullHat(true);
+    bullHat.attach(fallbackRig, false);
+    assert.ok(bullHat.mesh && bullHat.mesh.parent === fallbackRig.head, `${variant}: fallback hat hangs from fallback head`);
+    fallbackRig.root.updateMatrixWorld(true);
+    const fbHatBox = new THREE.Box3();
+    const fbHatInv = new THREE.Matrix4().copy(fallbackRig.head.matrixWorld).invert();
+    const fbHatMat = new THREE.Matrix4().multiplyMatrices(fbHatInv, bullHat.mesh.matrixWorld);
+    const hatPosAttr = bullHat.mesh.geometry.getAttribute('position');
+    for (let i = 0; i < hatPosAttr.count; i++) {
+      fbHatBox.expandByPoint(v.fromBufferAttribute(hatPosAttr, i).applyMatrix4(fbHatMat));
+    }
+    const fbMaxLocalX = Math.max(Math.abs(fbHatBox.min.x), Math.abs(fbHatBox.max.x));
+    assert.ok(fbHatBox.min.y >= 0.10 && fbHatBox.min.y <= fbCrownMaxY + 0.02, `${variant}: fallback hat cuff (${fbHatBox.min.y.toFixed(3)}) sits on fallback crown (${fbCrownMaxY.toFixed(3)}) without floating`);
+    assert.ok(fbHatBox.max.y > fbCrownMaxY + 0.15, `${variant}: fallback hat cone rises above fallback crown (${fbHatBox.max.y.toFixed(3)})`);
+    assert.ok(fbMaxLocalX < fbHornSpanX * 0.45, `${variant}: fallback hat sits between fallback horns (|x|<=${fbMaxLocalX.toFixed(3)} vs ${fbHornSpanX.toFixed(3)})`);
+    const sharedGeo = bullHat.mesh.geometry;
+    const sharedMat = bullHat.mesh.material;
+
+    // Swap from fallback rig -> GLB rig (same order as animals.ts: attach to GLB BEFORE disposing fallback)
+    const bullRoot = new THREE.Group();
+    const bullBody = new THREE.Group();
+    const bullHead = new THREE.Group();
+    bullHead.position.copy(headNode.getWorldPosition(new THREE.Vector3()));
+    bullRoot.add(bullBody);
+    bullBody.add(bullHead);
+    bullHat.attach({ root: bullRoot, body: bullBody, head: bullHead }, true);
+    assert.equal(fallbackRig.head.getObjectByName(BULL_HAT_NAME), undefined, `${variant}: fallback head loses hat after GLB swap`);
+    fallbackRig.root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    assert.ok(bullHat.mesh && bullHat.mesh.parent === bullHead, `${variant}: hat hangs directly from GLB bull head`);
+    assert.equal(bullHat.mesh.geometry, sharedGeo, `${variant}: GLB swap retains hat geometry`);
+    assert.equal(bullHat.mesh.material, sharedMat, `${variant}: GLB swap retains hat material`);
+    assert.equal(bullHat.mesh.name, BULL_HAT_NAME, `${variant}: hat has bull name`);
+    assert.ok(bullHat.hatTriangles >= 80 && bullHat.hatTriangles <= 320, `${variant}: hat tris ${bullHat.hatTriangles} low-poly`);
+    assert.equal(bullHat.mesh.material.map, null, `${variant}: hat has zero textures`);
+    // Compute hat local bounds inside GLB bullHead
+    bullRoot.updateMatrixWorld(true);
+    const hatBox = new THREE.Box3().setFromObject(bullHat.mesh);
+    const headOrigin = bullHead.getWorldPosition(new THREE.Vector3());
+    const minLocalY = hatBox.min.y - headOrigin.y;
+    const maxLocalY = hatBox.max.y - headOrigin.y;
+    const maxLocalX = Math.max(Math.abs(hatBox.min.x - headOrigin.x), Math.abs(hatBox.max.x - headOrigin.x));
+    assert.ok(minLocalY >= 0.08 && minLocalY <= crownMaxY + 0.01, `${variant}: hat cuff (${minLocalY.toFixed(3)}) sits on crown (${crownMaxY.toFixed(3)}) without floating`);
+    assert.ok(maxLocalY > crownMaxY + 0.12, `${variant}: hat cone rises cleanly above crown (${maxLocalY.toFixed(3)})`);
+    assert.ok(maxLocalX < hornSpanX * 0.65, `${variant}: hat sits between horns (|x|<=${maxLocalX.toFixed(3)} vs horn ${hornSpanX.toFixed(3)})`);
+    // Verify hat follows head rotation
+    bullHead.rotation.y = -0.8;
+    bullRoot.updateMatrixWorld(true);
+    const pLeft = bullHat.mesh.getWorldPosition(new THREE.Vector3());
+    bullHead.rotation.y = 0.8;
+    bullRoot.updateMatrixWorld(true);
+    const pRight = bullHat.mesh.getWorldPosition(new THREE.Vector3());
+    assert.ok(pLeft.distanceTo(pRight) > 0.1, `${variant}: hat follows bull head rotation (delta=${pLeft.distanceTo(pRight).toFixed(3)} m)`);
+    bullHat.dispose();
+    assert.equal(bullHat.mesh, null, `${variant}: dispose removes bull hat`);
+
+    // Phone LOW: Santa hat merges directly into rig.head's existing vertex-coloured Lambert mesh (strictly +0 draw calls)
+    const lowFallback = createHighlandBull(false);
+    const lowFbDrawsBefore = (() => { let n = 0; lowFallback.root.traverse(o => { if (o.isMesh) n++; }); return n; })();
+    const lowHat = new ChristmasBullHat(true, true);
+    lowHat.attach(lowFallback, false);
+    const lowFbDrawsAfter = (() => { let n = 0; lowFallback.root.traverse(o => { if (o.isMesh) n++; }); return n; })();
+    assert.equal(lowHat.mergedIntoHead, true, `${variant}: phone LOW merges hat into fallback head mesh`);
+    assert.equal(lowHat.mesh, null, `${variant}: phone LOW creates zero separate hat mesh on fallback`);
+    assert.equal(lowFbDrawsAfter, lowFbDrawsBefore, `${variant}: phone LOW adds strictly 0 draw calls on fallback`);
+
+    // Swap fallback -> GLB on phone LOW (must restore fallback geometry before fallback disposal and merge into GLB head_mesh with +0 draws)
+    const lowRoot = new THREE.Group();
+    const lowBody = new THREE.Group();
+    const lowHead = new THREE.Group();
+    lowHead.position.copy(headNode.getWorldPosition(new THREE.Vector3()));
+    const glbHeadGeo = headMesh.geometry.clone();
+    if (!glbHeadGeo.getAttribute('color')) {
+      const c = new Float32Array(glbHeadGeo.getAttribute('position').count * 3).fill(0.4);
+      glbHeadGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    }
+    const glbHeadMesh = new THREE.Mesh(glbHeadGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    glbHeadMesh.name = 'head_mesh';
+    glbHeadMesh.applyMatrix4(mat);
+    lowHead.add(glbHeadMesh);
+    lowRoot.add(lowBody);
+    lowBody.add(lowHead);
+    const baseTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
+    lowHat.attach({ root: lowRoot, body: lowBody, head: lowHead }, true);
+    lowFallback.root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    let lowGlbDraws = 0;
+    lowRoot.traverse(o => { if (o.isMesh) lowGlbDraws++; });
+    assert.equal(lowHat.mergedIntoHead, true, `${variant}: phone LOW merges hat into GLB head_mesh`);
+    assert.equal(lowHat.mesh, null, `${variant}: phone LOW adds no separate mesh to GLB head`);
+    assert.equal(lowGlbDraws, 1, `${variant}: phone LOW GLB head stays 1 draw (+0 draw calls)`);
+    const mergedTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
+    assert.equal(mergedTris, baseTris + lowHat.hatTriangles, `${variant}: phone LOW merged geometry includes exact hat triangles`);
+    const lowHatBounds = lowHat.hatWorldBounds;
+    assert.ok(lowHatBounds && !lowHatBounds.isEmpty(), `${variant}: phone LOW merged hat exposes world bounds`);
+    const lowHeadOrigin = lowHead.getWorldPosition(new THREE.Vector3());
+    const lowMinY = lowHatBounds.min.y - lowHeadOrigin.y;
+    const lowMaxY = lowHatBounds.max.y - lowHeadOrigin.y;
+    assert.ok(lowMinY >= 0.08 && lowMinY <= crownMaxY + 0.01, `${variant}: phone LOW merged hat cuff sits on crown (${lowMinY.toFixed(3)})`);
+    assert.ok(lowMaxY > crownMaxY + 0.12, `${variant}: phone LOW merged hat cone rises cleanly above crown (${lowMaxY.toFixed(3)})`);
+    lowHat.dispose();
+    const restoredTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
+    assert.equal(restoredTris, baseTris, `${variant}: phone LOW dispose restores original GLB head geometry`);
+    glbHeadGeo.dispose();
+    glbHeadMesh.material.dispose();
+  }
+
+  // Synthetic road near HIGHLAND_BULL_POSITION: unique post bulbs, planned-rail seating, level-8 gate & HOUSE_BUDGET
+  const synthVillage = [624271, 5103301];
+  const bullOrigin = bullWorldOrigin(synthVillage);
+  const synthRoad = {
+    id: 55, kind: 3, bridge: false, halfWidth: 2.6, name: 'Mabou Mines Road',
+    pts: Array.from({ length: 40 }, (_, i) => [bullOrigin.x + 5.3, bullOrigin.z + 100 - i * 5]),
+  };
+  const synthRoads = {
+    nearest: (x, z, maxDist, filter) => {
+      if (filter && !filter(synthRoad)) return null;
+      let best = null;
+      for (let i = 0; i < synthRoad.pts.length - 1; i++) {
+        const [ax, az] = synthRoad.pts[i], [bx, bz] = synthRoad.pts[i + 1];
+        const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (len * len)));
+        const px = ax + dx * t, pz = az + dz * t, dist = Math.hypot(x - px, z - pz);
+        if (dist <= maxDist && (!best || dist < best.dist)) {
+          best = { road: synthRoad, x: px, z: pz, heading: Math.atan2(dx, -dz), seg: i, t, dist };
+        }
+      }
+      return best;
+    },
+  };
+  for (const low of [false, true]) {
+    const railAcc = new DisplayAccumulator(low);
+    railAcc.beginHouse({ maxBulbs: HOUSE_BUDGET.maxBulbs, maxProps: HOUSE_BUDGET.maxProps, maxLightPools: HOUSE_BUDGET.maxLightPools });
+    const res = emitBullGuardrailChristmas(railAcc, synthRoads, synthVillage, { levelAt: () => 8, heightAt: () => 80 });
+    assert.equal(res.spans, BULL_RAIL_SPANS, `bull guardrail (${low ? 'phone' : 'desktop'}) emits ${BULL_RAIL_SPANS} spans`);
+    assert.ok(res.bulbs >= 40 && res.bulbs <= HOUSE_BUDGET.maxBulbs, `bull guardrail bulbs ${res.bulbs} inside HOUSE_BUDGET`);
+    assert.equal(res.pools, BULL_RAIL_POOLS, `bull guardrail emits ${BULL_RAIL_POOLS} night pools`);
+    assert.equal(railAcc.totalTriangles, 0, 'bull guardrail light string adds 0 triangles');
+    // Zero duplicate bulbs at interior posts
+    const uniquePos = new Set();
+    for (let i = 0; i < railAcc.bulbPos.length; i += 3) {
+      uniquePos.add(`${railAcc.bulbPos[i].toFixed(3)},${railAcc.bulbPos[i + 1].toFixed(3)},${railAcc.bulbPos[i + 2].toFixed(3)}`);
+    }
+    assert.equal(uniquePos.size, res.bulbs, `bull guardrail (${low ? 'phone' : 'desktop'}) has zero duplicate post bulbs (${uniquePos.size} === ${res.bulbs})`);
+  }
+  const bullLatePools = [];
+  let plannerReady = false;
+  let railRev = 1;
+  let railHasSpans = false;
+  let railVisible = false;
+  const mockGuardrails = {
+    railReady: () => plannerReady,
+    railStateKey: () => {
+      if (!railVisible) return railHasSpans ? `culled:${plannerReady ? 1 : 0}` : `${railRev}:0:0`;
+      return `${railRev}:1:${railHasSpans ? 12 : 0}:${plannerReady ? 1 : 0}`;
+    },
+    railTopAt: (_road, _side, along, requireVisible = true) => {
+      if (!railHasSpans) return null;
+      if (requireVisible && !railVisible) return null;
+      // Simulate a rail run covering the main bull stretch; leave final 3 m unplanned to verify non-rail stations stay hidden.
+      if (along > 128) return null;
+      const z = bullOrigin.z + 100 - along;
+      return { x: bullOrigin.x + 1.5, y: 80.71 + (z - bullOrigin.z) * 0.05, z };
+    },
+  };
+  const lazyBullDisp = new ChristmasDisplays({
+    area: 'mabou', buildings: [], styles: {}, village: synthVillage, exag: 1.5, seaLevel: 0,
+    low: false, nightLevel: 1, groundAt: () => NaN, customModules: {},
+    extraEmit: acc => { emitBullGuardrailChristmas(acc, synthRoads, synthVillage, null, mockGuardrails); },
+    extraOrigin: bullOrigin,
+    onLatePools: pools => bullLatePools.push(...pools),
+  });
+  assert.deepEqual(lazyBullDisp.violations, [], `bull guardrail display obeys budget: ${JSON.stringify(lazyBullDisp.violations)}`);
+  assert.equal(lazyBullDisp.drawCalls, 1, 'bull guardrail lights render in 1 shared Points draw call');
+  let bullLevel = 7;
+  const bullTerrain = {
+    levelAt: () => bullLevel,
+    heightAt: (_x, z) => 80 + (z - bullOrigin.z) * 0.05,
+  };
+  const countSeatedBulbs = (attr) => {
+    let seated = 0, hidden = 0;
+    for (let i = 0; i < attr.count; i++) {
+      if (attr.getY(i) < -400) hidden++; else seated++;
+    }
+    return { seated, hidden };
+  };
+  const railPts = lazyBullDisp.group.getObjectByName('christmas-bulbs');
+  const seatedPos = railPts.geometry.getAttribute('position');
+  // 1) At level 7 even if planner claims ready with visible spans, wait for level 8
+  plannerReady = true; railHasSpans = true; railVisible = true;
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait for level 8 before seating');
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'bull guardrail bulbs stay hidden before level 8');
+  // 2) At level 8 while rail has not built yet (no visible mesh / spans), wait
+  bullLevel = 8; plannerReady = false; railHasSpans = false; railVisible = false;
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(bullLatePools.length, 0, 'bull guardrail lights wait until rail chunk is built and visible');
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'bull guardrail bulbs stay hidden before rail chunk builds');
+  // 3) Staged tile load: planner is current at rev 1 with empty spans -> bulbs stay hidden, then rev 2 builds spans -> bulbs appear!
+  plannerReady = true; railRev = 1; railHasSpans = false; railVisible = false;
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'empty staged rail plan keeps bulbs hidden');
+  assert.equal(bullLatePools.length, 0, 'empty staged rail plan holds back night pools');
+  railRev = 2; railHasSpans = true; railVisible = true;
+  for (let i = 0; i < 15; i++) lazyBullDisp.update(i * 0.1, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 'both bull guardrail night pools fire once staged rail appears');
+  const afterBuild = countSeatedBulbs(seatedPos);
+  for (let i = 0; i < seatedPos.count; i++) {
+    const y = seatedPos.getY(i), z = seatedPos.getZ(i);
+    if (y < -400) continue;
+    const expectedTop = 80.71 + (z - bullOrigin.z) * 0.05 + BULL_RAIL_POST_OFFSET;
+    assert.ok(y <= expectedTop + 0.005 && y >= expectedTop - BULL_RAIL_DROOP - 0.005, `seated guardrail bulb ${i} matches planned rail top (${y.toFixed(3)} vs ${expectedTop.toFixed(3)})`);
+  }
+  assert.ok(afterBuild.seated >= 75 && afterBuild.hidden >= 1, `planned stations seated (${afterBuild.seated}) and unplanned tail stayed hidden (${afterBuild.hidden})`);
+  // 3b) Terrain revision bump while built rail mesh stays visible: bulbs MUST stay visible (zero flicker)
+  plannerReady = false;
+  for (let i = 0; i < 12; i++) lazyBullDisp.update(0.05 + i * 0.02, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible built rail keeps bulbs lit while waiting to replan after a terrain revision bump');
+  plannerReady = true;
+  // 4) LOW rail chunk culling: hides immediately on the VERY FIRST update (0-frame lag) and restores on return without duplicating pools
+  railVisible = false;
+  const farView = { x: bullOrigin.x + 600, z: bullOrigin.z };
+  lazyBullDisp.update(0.1, 900, 1, bullTerrain, farView);
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'culled rail chunk hides all guardrail bulbs on the very next update (0-frame lag)');
+  // 5) Two-chunk boundary: one chunk culls and goes stale while its neighbour stays visible -> only culled chunk's bulbs hide!
+  railVisible = true; plannerReady = true;
+  lazyBullDisp.update(0.2, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible rail chunk restores all guardrail bulbs on first update');
+  railVisible = false; plannerReady = false;
+  lazyBullDisp.update(0.3, 900, 1, bullTerrain, farView);
+  assert.equal(countSeatedBulbs(seatedPos).seated, 0, 'culled chunk hides immediately even while a neighbour chunk is replanning');
+  railVisible = true; plannerReady = true;
+  lazyBullDisp.update(0.4, 900, 1, bullTerrain, bullOrigin);
+  assert.equal(countSeatedBulbs(seatedPos).seated, afterBuild.seated, 'visible rail chunk restores all guardrail bulbs after replan');
+  assert.equal(bullLatePools.length, BULL_RAIL_POOLS, 're-showing culled rail does not duplicate night pools');
+  assert.ok(BULL_RAIL_LIGHT_Y > 0.7, 'BULL_RAIL_LIGHT_Y above beam');
+  lazyBullDisp.dispose();
+
+  // 5b) Real two-chunk boundary probe: chunk A (along <= 105) culls and becomes stale while chunk B (along > 105) stays visible
+  let chunkAVisible = true, chunkARev = 2, chunkBVisible = true;
+  const splitGuardrails = {
+    railReady: () => chunkARev === 2,
+    railStateKey: () => `A:${chunkARev}:${chunkAVisible ? 1 : 0}|B:2:${chunkBVisible ? 1 : 0}|`,
+    railTopAt: (_road, _side, along, requireVisible = true) => {
+      if (along <= 105) {
+        if (requireVisible && !chunkAVisible) return null;
+      } else if (requireVisible && !chunkBVisible) {
+        return null;
+      }
+      const z = bullOrigin.z + 100 - along;
+      return { x: bullOrigin.x + 1.5, y: 80.71 + (z - bullOrigin.z) * 0.05, z };
+    },
+  };
+  const splitDisp = new ChristmasDisplays({
+    area: 'mabou', buildings: [], styles: {}, village: synthVillage, exag: 1.5, seaLevel: 0,
+    low: true, nightLevel: 1, groundAt: () => NaN, customModules: {},
+    extraEmit: acc => { emitBullGuardrailChristmas(acc, synthRoads, synthVillage, bullTerrain, splitGuardrails); },
+    extraOrigin: bullOrigin,
+  });
+  const splitPos = splitDisp.group.getObjectByName('christmas-bulbs').geometry.getAttribute('position');
+  const splitFull = countSeatedBulbs(splitPos).seated;
+  assert.ok(splitFull >= 55, `two-chunk fixture starts with all ${splitFull} bulbs visible`);
+  chunkAVisible = false; chunkARev = 1; // chunk A culled and stale; chunk B still visible!
+  splitDisp.update(0.1, 844, 1, bullTerrain, bullOrigin);
+  const splitPartial = countSeatedBulbs(splitPos);
+  assert.ok(splitPartial.hidden > 0 && splitPartial.seated > 0, `culled stale chunk A hides (${splitPartial.hidden}) while visible neighbour chunk B keeps its bulbs (${splitPartial.seated})`);
+  splitDisp.dispose();
+
+  // Direct RailMesher geometry check across a rolled Mabou dent (both desktop & LOW section counts)
+  const dentDamage = { road: synthRoad, start: 0, end: 20, tear: 10 };
+  for (const low of [false, true]) {
+    const pieces = low ? 2 : 4;
+    const span = {
+      ax: 0, az: 0, bx: 0, bz: -3.8, ya: 80, yb: 80.4, ua: 0, ub: 3.8, side: -1, pieces,
+      shape: t => damageShape(8.1 + t * 3.8, dentDamage),
+      drop: () => 0,
+    };
+    const mesher = new RailMesher(low);
+    mesher.beam(span);
+    const geo = mesher.geometry();
+    const pos = geo.getAttribute('position');
+    const railAttr = geo.getAttribute('rail');
+    const topVerts = [];
+    for (let i = 0; i < pos.count; i++) {
+      if (railAttr.getZ(i) >= 0 && railAttr.getZ(i) < 1 && Math.abs(railAttr.getY(i) - 0.156) < 1e-4) {
+        topVerts.push({ x: pos.getX(i), y: pos.getY(i), z: pos.getZ(i) });
+      }
+    }
+    assert.equal(topVerts.length, pieces + 1, `RailMesher (${low ? 'low' : 'high'}) emitted ${pieces + 1} top-edge vertices`);
+    for (let j = 0; j <= pieces; j++) {
+      const t = j / pieces;
+      const got = beamTopEdgePoint(span, t);
+      const tv = topVerts[j];
+      const err = Math.hypot(got.x - tv.x, got.y - tv.y, got.z - tv.z);
+      assert.ok(err < 1e-5, `beamTopEdgePoint agrees with RailMesher geometry at j=${j} (err=${err})`);
+      // Independent roll check at the tear peak (t=0.5 -> along=10.0, roll=0.42 rad, ox=-1)
+      if (Math.abs(t - 0.5) < 1e-6) {
+        const d = span.shape(t);
+        const vTop = 0.156 + d.lip;
+        const expectedOut = d.bend + vTop * Math.sin(d.roll);
+        const expectedX = -expectedOut;
+        const expectedY = 80.2 + (LOOK.top - LOOK.depth / 2) - d.sag + vTop * Math.cos(d.roll);
+        assert.ok(Math.abs(got.x - expectedX) < 1e-5 && Math.abs(got.y - expectedY) < 1e-5,
+          `beamTopEdgePoint includes dent roll (${got.x.toFixed(4)} vs ${expectedX.toFixed(4)})`);
+      }
+    }
+    geo.dispose();
+  }
 
   // Dense 15-house showcase street enforces STREET_BUDGET caps DURING compilation (desktop & phone)
   const denseBuildings = Array.from({ length: 15 }, (_, i) => ({
@@ -673,13 +1043,19 @@ for (const [area, mPath, bPath] of AREAS) {
   const looked = applyPropertyLooks(area, list);
   const buildings = looked?.buildings ?? list;
   const styles = looked?.styles ?? {};
+  const rawRoadsPath = area === 'mabou' ? resolve(root, 'data/baked/terrain/roads.json') : null;
+  const mabouRoads = rawRoadsPath && existsSync(rawRoadsPath) ? new Roads(JSON.parse(readFileSync(rawRoadsPath, 'utf8')), manifest.village, { cartRoads: false, low: false }) : null;
   for (const low of [false, true]) {
     const depSite = area === 'porthood' ? new DepotSite(manifest.village) : null;
     const disp = new ChristmasDisplays({
       area, buildings, styles, village: manifest.village, exag: 1.5, seaLevel: manifest.seaLevel ?? 0,
       low, nightLevel: 1, groundAt: () => NaN, customModules: {},
-      extraEmit: depSite ? acc => emitDepotChristmas(acc, depSite, 20, () => 20) : undefined,
-      extraOrigin: depSite?.centre,
+      extraEmit: depSite
+        ? acc => emitDepotChristmas(acc, depSite, 20, () => 20)
+        : mabouRoads
+          ? acc => { emitBullGuardrailChristmas(acc, mabouRoads, manifest.village, { levelAt: () => 8, heightAt: () => 80 }); }
+          : undefined,
+      extraOrigin: depSite?.centre ?? (mabouRoads ? bullWorldOrigin(manifest.village) : undefined),
     });
     assert.deepEqual(disp.violations, [], `${area} (${low ? 'phone' : 'desktop'}) budget violations: ${JSON.stringify(disp.violations)}`);
     assert.ok(disp.houses.length >= 10, `${area} decorates houses (${disp.houses.length})`);

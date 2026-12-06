@@ -43,7 +43,7 @@ try {
   // Port Hood off-season must never fetch display-builder, depot-decor, placement, or car topper modules.
   await page.navigate(`${origin}/?area=porthood&xmas=0&hud=0&radio=0&hour=16.75&q=low&touch=1`);
   await settle(page);
-  const phOffResources = await page.read(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/christmas\\/(display-builder|depot-decor|placement|presets|car|gallery)/.test(n))`);
+  const phOffResources = await page.read(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/christmas\\/(display-builder|depot-decor|placement|presets|car|gallery|bull)/.test(n))`);
   assert.deepEqual(phOffResources, [], `Port Hood off-season must not fetch display kit modules: ${JSON.stringify(phOffResources)}`);
   console.log('OK off-season zero-cost & Port Hood zero-fetch verified');
 
@@ -138,6 +138,236 @@ try {
     receipts.push({ id: spot.id, off: phoneOff, on: phoneOn, deltaCalls, deltaTris, disp });
     console.log(`OK ${spot.id}: calls ${phoneOff.calls} -> ${phoneOn.calls} (+${deltaCalls}), tris +${deltaTris}, displayDraws=${disp.draws}`);
   }
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+
+  // 2c. Highland bull Santa hat + guardrail Christmas lights on Mabou Mines Road:
+  // off-season zero cost, 1884 off, dusk ON (desktop 1400x900 + phone 390x844 paired budget), head tracking & seated lights.
+  const bullSpot = 'area=mabou&at=618986.8,5109246.2,339&view=chase&playerDate=2026-12-20&playerTime=16:50&exag=1.5&hud=0&shadows=1&radio=0';
+  const settleBull = async (expectActive, label = 'bull') => {
+    await settle(page);
+    let settled = false;
+    for (let i = 0; i < 120; i++) {
+      const ok = await page.read(`(()=>{
+        mmm.roads?.guardrails?.update(mmm.camera.position);
+        const bull = mmm.animals?.residents?.find(r => r.kind === 'bull');
+        const hasBull = !!bull?.rig && bull.rig.shoulder === 1.12;
+        const railsDone = !mmm.roads?.guardrails?.audit?.pending;
+        if (!hasBull || !railsDone) return false;
+        if (!${expectActive}) return true;
+        const pts = mmm.scene.getObjectByName('christmas-bulbs');
+        if (!pts) return false;
+        const pos = pts.geometry.getAttribute('position');
+        const bx = bull.home.x, bz = bull.home.z;
+        let nearSeated = 0;
+        for (let k = 0; k < pos.count; k++) {
+          if (Math.hypot(pos.getX(k) - bx, pos.getZ(k) - bz) < 40 && pos.getY(k) > 40) nearSeated++;
+        }
+        const hatOk = !!mmm.scene.getObjectByName('Christmas bull Santa hat') || !!(mmm.christmas?.bull?.attached && mmm.christmas?.bull?.mergedIntoHead);
+        return nearSeated >= 55 && hatOk;
+      })()`).catch(() => false);
+      if (ok) { settled = true; break; }
+      await sleep(250);
+    }
+    assert.ok(settled, `${label}: timed out waiting for Blender bull GLB, planned guardrails and seated lights`);
+    await sleep(600);
+  };
+
+  const inspectBullRail = async () => page.read(`(()=>{
+    const r = mmm.animals.residents.find(a => a.kind === 'bull');
+    const hat = mmm.scene.getObjectByName('Christmas bull Santa hat');
+    const g = mmm.roads.guardrails;
+    const pts = mmm.scene.getObjectByName('christmas-bulbs');
+    const pos = pts?.geometry?.getAttribute('position');
+    // Extract actual rendered W-beam top-edge segments directly from visible Guardrails BufferGeometry (rail.y===0.156, 0<=rail.z<1).
+    const topSegs = [];
+    if (g) {
+      for (const c of g.chunks) {
+        if (!c.mesh?.visible || Math.hypot(c.x - r.home.x, c.z - r.home.z) > 250) continue;
+        const geo = c.mesh.geometry;
+        const gp = geo.getAttribute('position');
+        const gr = geo.getAttribute('rail');
+        const idx = geo.getIndex();
+        if (!gp || !gr || !idx) continue;
+        const isTop = i => gr.getZ(i) >= 0 && gr.getZ(i) < 1 && Math.abs(gr.getY(i) - 0.156) < 1e-4;
+        const added = new Set();
+        for (let t = 0; t < idx.count; t += 3) {
+          const tri = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+          for (let e = 0; e < 3; e++) {
+            const a = tri[e], b = tri[(e + 1) % 3];
+            if (!isTop(a) || !isTop(b)) continue;
+            const lo = Math.min(a, b), hi = Math.max(a, b), ek = lo + ':' + hi;
+            if (added.has(ek)) continue;
+            added.add(ek);
+            topSegs.push([gp.getX(a), gp.getY(a), gp.getZ(a), gp.getX(b), gp.getY(b), gp.getZ(b)]);
+          }
+        }
+      }
+    }
+    const seen = new Set();
+    let nearSeated = 0, duplicates = 0, maxVertErr = 0, maxHorizErr = 0, missingRail = 0;
+    if (pos && r) {
+      for (let k = 0; k < pos.count; k++) {
+        const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+        if (Math.hypot(x - r.home.x, z - r.home.z) >= 40 || y <= 40) continue;
+        nearSeated++;
+        const key = x.toFixed(3) + ',' + y.toFixed(3) + ',' + z.toFixed(3);
+        if (seen.has(key)) duplicates++; else seen.add(key);
+        let bestH = Infinity, bestTopY = NaN;
+        for (let s = 0; s < topSegs.length; s++) {
+          const seg = topSegs[s];
+          const dx = seg[3] - seg[0], dz = seg[5] - seg[2], len2 = dx * dx + dz * dz;
+          const u = len2 > 1e-9 ? Math.max(0, Math.min(1, ((x - seg[0]) * dx + (z - seg[2]) * dz) / len2)) : 0;
+          const sx = seg[0] + dx * u, sy = seg[1] + (seg[4] - seg[1]) * u, sz = seg[2] + dz * u;
+          const hDist = Math.hypot(x - sx, z - sz);
+          if (hDist < bestH) { bestH = hDist; bestTopY = sy; }
+        }
+        if (!Number.isFinite(bestTopY) || bestH > 1.0) { missingRail++; continue; }
+        const dy = y - bestTopY;
+        const vertErr = dy > 0.06 ? dy - 0.06 : dy < -0.15 ? -0.15 - dy : 0;
+        if (vertErr > maxVertErr) maxVertErr = vertErr;
+        if (bestH > maxHorizErr) maxHorizErr = bestH;
+      }
+    }
+    let bullDraws = 0;
+    r?.rig?.root.traverse(n => { if (n.isMesh && n.visible) bullDraws++; });
+    const mergedHat = !!(mmm.christmas?.bull?.attached && mmm.christmas?.bull?.mergedIntoHead);
+    return {
+      active: mmm.christmas.settings.active,
+      blenderBull: r?.rig?.shoulder === 1.12,
+      hatVisible: !!hat?.visible || mergedHat,
+      hatOnHead: (!!r?.rig && hat?.parent === r.rig.head) || mergedHat,
+      hatMergedIntoHead: mergedHat,
+      bullDraws,
+      topSegCount: topSegs.length,
+      nearSeated,
+      duplicates,
+      missingRail,
+      maxVertErr,
+      maxHorizErr,
+      draws: mmm.christmas.displays?.drawCalls ?? 0,
+      violations: mmm.christmas.displays?.violations ?? [],
+    };
+  })()`);
+
+  // Desktop before (off-season via christmas=0) & after (christmas=1)
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+  await page.navigate(`${origin}/?${bullSpot}&christmas=0&q=high`);
+  await settleBull(false, 'bull-dusk-desktop-before');
+  const bullOff = await page.read(`(()=>({
+    active: mmm.christmas.settings.active,
+    bullNull: mmm.christmas.bull === null,
+    dispNull: mmm.christmas.displays === null,
+    hat: !!mmm.scene.getObjectByName('Christmas bull Santa hat'),
+    fetched: performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/christmas\\/(display-builder|depot-decor|placement|presets|car|gallery|bull)/.test(n)),
+  }))()`);
+  assert.deepEqual(bullOff, { active: false, bullNull: true, dispNull: true, hat: false, fetched: [] }, 'bull off-season has zero hat, lights or fetches');
+  await shot(page, 'bull-dusk-desktop-before');
+
+  await page.navigate(`${origin}/?${bullSpot}&christmas=1&q=high`);
+  await settleBull(true, 'bull-dusk-desktop-after');
+  const bullOnDesktop = await inspectBullRail();
+  const bullTrack = await page.read(`(()=>{
+    const r = mmm.animals.residents.find(a => a.kind === 'bull');
+    const hat = mmm.scene.getObjectByName('Christmas bull Santa hat');
+    const v = mmm.vehicle, c = mmm.camera, fx = Math.sin(r.spot.heading), fz = -Math.cos(r.spot.heading);
+    const save = { x: v.x, z: v.z };
+    v.x = r.spot.x - fx * 14; v.z = r.spot.z - fz * 14;
+    for (let i = 0; i < 80; i++) mmm.animals.update(0.05, v, c);
+    r.rig.root.updateMatrixWorld(true);
+    const h1 = hat.getWorldPosition(r.rig.root.position.clone()).toArray();
+    const ry1 = r.rig.head.rotation.y;
+    v.x = r.spot.x + fx * 14; v.z = r.spot.z + fz * 14;
+    for (let i = 0; i < 80; i++) mmm.animals.update(0.05, v, c);
+    r.rig.root.updateMatrixWorld(true);
+    const h2 = hat.getWorldPosition(r.rig.root.position.clone()).toArray();
+    const ry2 = r.rig.head.rotation.y;
+    v.x = save.x; v.z = save.z;
+    for (let i = 0; i < 80; i++) mmm.animals.update(0.05, v, c);
+    r.rig.root.updateMatrixWorld(true);
+    return { headTurn: Math.abs(ry2 - ry1), hatMove: Math.hypot(h2[0] - h1[0], h2[1] - h1[1], h2[2] - h1[2]) };
+  })()`);
+  const bullFrameDesktop = await measureFrame(page);
+  assert.equal(bullOnDesktop.active, true, 'bull dusk desktop Christmas active');
+  assert.equal(bullOnDesktop.blenderBull, true, 'bull dusk desktop Blender GLB loaded');
+  assert.equal(bullOnDesktop.hatVisible, true, 'bull Santa hat visible');
+  assert.equal(bullOnDesktop.hatOnHead, true, 'bull Santa hat attached to bull head');
+  assert.ok(bullOnDesktop.nearSeated >= 80, `desktop bull guardrail lights seated (${bullOnDesktop.nearSeated})`);
+  assert.equal(bullOnDesktop.duplicates, 0, 'desktop bull guardrail has zero duplicate post bulbs');
+  assert.equal(bullOnDesktop.missingRail, 0, 'desktop bull guardrail lights sit strictly on planned rail');
+  assert.equal(bullOnDesktop.maxVertErr, 0, `desktop bull guardrail lights hug rail top vertically (err=${bullOnDesktop.maxVertErr})`);
+  assert.ok(bullOnDesktop.maxHorizErr <= 0.12, `desktop bull guardrail lights hug rail horizontally (err=${bullOnDesktop.maxHorizErr.toFixed(3)})`);
+  assert.ok(bullTrack.headTurn > 0.8 && bullTrack.hatMove > 0.08, `bull Santa hat tracks head (turn=${bullTrack.headTurn.toFixed(2)}, move=${bullTrack.hatMove.toFixed(3)})`);
+  assert.deepEqual(bullOnDesktop.violations, [], 'bull dusk desktop zero budget violations');
+  assert.ok(bullOnDesktop.draws <= 4, `bull dusk desktop display draws ${bullOnDesktop.draws} <= 4`);
+  assert.deepEqual(bullFrameDesktop.broken, [], 'bull dusk desktop all shaders compile');
+  await shot(page, 'bull-dusk-desktop-after');
+  receipts.push({ id: 'bull-dusk-desktop', ...bullOnDesktop, ...bullTrack, ...bullFrameDesktop });
+
+  // 1884 era: Christmas bull hat and guardrail lights must stay off with zero Christmas kit fetches even with ?christmas=1
+  await page.navigate(`${origin}/?area=mabou&era=1884&christmas=1&hud=0&radio=0&q=low`);
+  await settle(page);
+  const bull1884 = await page.read(`(()=>({
+    active: mmm.christmas.settings.active,
+    bullNull: mmm.christmas.bull === null,
+    dispNull: mmm.christmas.displays === null,
+    hat: !!mmm.scene.getObjectByName('Christmas bull Santa hat'),
+    fetched: performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/christmas\\/(display-builder|depot-decor|placement|presets|car|gallery|bull)/.test(n)),
+  }))()`);
+  assert.deepEqual(bull1884, { active: false, bullNull: true, dispNull: true, hat: false, fetched: [] }, '1884 disables Christmas bull hat, lights and kit fetches');
+  receipts.push({ id: 'bull-1884-off', ...bull1884 });
+
+  // Phone 390x844 paired budget & before/after shots at Mabou Mines bull
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await page.navigate(`${origin}/?${bullSpot}&christmas=0&q=low&touch=1&res=1`);
+  await settleBull(false, 'bull-dusk-phone-before');
+  const bullPhoneOff = await measureFrame(page);
+  await shot(page, 'bull-dusk-phone-before');
+
+  await page.navigate(`${origin}/?${bullSpot}&christmas=1&q=low&touch=1&res=1`);
+  await settleBull(true, 'bull-dusk-phone-after');
+  const bullPhoneOn = await measureFrame(page);
+  const bullPhoneDisp = await inspectBullRail();
+  const bullPhoneDeltaCalls = bullPhoneOn.calls - bullPhoneOff.calls;
+  const bullPhoneDeltaTris = bullPhoneOn.triangles - bullPhoneOff.triangles;
+  assert.equal(bullPhoneDisp.blenderBull, true, 'phone bull Blender GLB loaded');
+  assert.equal(bullPhoneDisp.hatVisible, true, 'phone bull Santa hat visible');
+  assert.equal(bullPhoneDisp.hatOnHead, true, 'phone bull Santa hat attached to bull head');
+  assert.equal(bullPhoneDisp.hatMergedIntoHead, true, 'phone LOW merges bull Santa hat directly into head_mesh (+0 draw calls)');
+  assert.equal(bullPhoneDisp.bullDraws, 2, `phone LOW bull stays 2 draws with Santa hat merged (got ${bullPhoneDisp.bullDraws})`);
+  assert.ok(bullPhoneDisp.nearSeated >= 55, `phone bull guardrail lights seated (${bullPhoneDisp.nearSeated})`);
+  assert.equal(bullPhoneDisp.duplicates, 0, 'phone bull guardrail has zero duplicate post bulbs');
+  assert.equal(bullPhoneDisp.missingRail, 0, 'phone bull guardrail lights sit strictly on planned rail');
+  assert.equal(bullPhoneDisp.maxVertErr, 0, `phone bull guardrail lights hug rail top vertically (err=${bullPhoneDisp.maxVertErr})`);
+  assert.ok(bullPhoneDisp.maxHorizErr <= 0.12, `phone bull guardrail lights hug rail horizontally (err=${bullPhoneDisp.maxHorizErr.toFixed(3)})`);
+  assert.deepEqual(bullPhoneDisp.violations, [], 'phone bull zero display budget violations');
+  assert.ok(bullPhoneDisp.draws <= 4, `phone bull display draws ${bullPhoneDisp.draws} <= 4`);
+  assert.ok(bullPhoneDeltaCalls <= 4, `phone bull Christmas draw delta ${bullPhoneDeltaCalls} <= 4 (off=${bullPhoneOff.calls}, on=${bullPhoneOn.calls})`);
+  assert.ok(bullPhoneDeltaTris <= 25000, `phone bull Christmas triangle delta ${bullPhoneDeltaTris} <= 25000`);
+  assert.ok(bullPhoneOn.calls <= PHONE_CAP.calls, `phone bull calls ${bullPhoneOn.calls} <= ${PHONE_CAP.calls}`);
+  assert.ok(bullPhoneOn.triangles <= PHONE_CAP.triangles, `phone bull tris ${bullPhoneOn.triangles} <= ${PHONE_CAP.triangles}`);
+  assert.deepEqual(bullPhoneOn.broken, [], 'phone bull shaders compile');
+  await shot(page, 'bull-dusk-phone-after');
+  // Verify on phone LOW that when the camera moves beyond LOW rail draw distance (~260 m, still < 320 m bulb shader range),
+  // the rail mesh culls AND the guardrail Christmas lights hide so they never float without a rail.
+  const phoneCull = await page.read(`(()=>{
+    const r = mmm.animals.residents.find(a => a.kind === 'bull');
+    const farCam = mmm.camera.position.clone().set(r.home.x + 280, mmm.camera.position.y, r.home.z);
+    mmm.roads.guardrails.update(farCam);
+    mmm.christmas.displays.update(0.1, 844, 1, mmm.terrain, farCam);
+    const visibleRailChunks = mmm.roads.guardrails.chunks.filter(c => c.mesh?.visible && Math.hypot(c.x - r.home.x, c.z - r.home.z) < 200).length;
+    const pos = mmm.scene.getObjectByName('christmas-bulbs')?.geometry?.getAttribute('position');
+    let visibleBulbs = 0;
+    if (pos) {
+      for (let k = 0; k < pos.count; k++) {
+        if (Math.hypot(pos.getX(k) - r.home.x, pos.getZ(k) - r.home.z) < 40 && pos.getY(k) > 40) visibleBulbs++;
+      }
+    }
+    return { visibleRailChunks, visibleBulbs };
+  })()`);
+  assert.deepEqual(phoneCull, { visibleRailChunks: 0, visibleBulbs: 0 }, 'phone LOW hides guardrail bulbs when supporting rail chunk culls');
+  receipts.push({ id: 'bull-dusk-phone-paired', off: bullPhoneOff, on: bullPhoneOn, deltaCalls: bullPhoneDeltaCalls, deltaTris: bullPhoneDeltaTris, disp: bullPhoneDisp, phoneCull });
+  console.log(`OK bull-dusk-phone-paired: calls ${bullPhoneOff.calls} -> ${bullPhoneOn.calls} (+${bullPhoneDeltaCalls}), tris +${bullPhoneDeltaTris}, displayDraws=${bullPhoneDisp.draws}`);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 
   // 3. Loading bay parcel rush & settings topper live switch

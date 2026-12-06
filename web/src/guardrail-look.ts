@@ -36,6 +36,37 @@ export interface BeamSpan {
   drop: (t: number) => number;                      // metres a run end is turned down
 }
 
+/** Top-edge section vertex at span parameter `t` (exact `k === 0` vertex used by `RailMesher.beam`). */
+export function beamTopVertex(s: BeamSpan, t: number): { x: number; y: number; z: number } {
+  const dx = s.bx - s.ax, dz = s.bz - s.az, len = Math.hypot(dx, dz) || 1;
+  const ox = -dz / len * s.side, oz = dx / len * s.side;
+  const mid = LOOK.top - LOOK.depth / 2;
+  const d = s.shape(t), c = Math.cos(d.roll), sn = Math.sin(d.roll);
+  const v = W_FULL[0][0] + d.lip;
+  const out = d.bend + v * sn;
+  return {
+    x: s.ax + dx * t + ox * out,
+    y: s.ya + (s.yb - s.ya) * t + mid - s.drop(t) - d.sag + v * c,
+    z: s.az + dz * t + oz * out,
+  };
+}
+
+/** Exact piecewise-linear point on the rendered W-beam top edge at `t` in [0, 1] across `s.pieces` sections. */
+export function beamTopEdgePoint(s: BeamSpan, t: number): { x: number; y: number; z: number } {
+  const n = Math.max(1, s.pieces);
+  const u = Math.max(0, Math.min(1, t)) * n;
+  const j0 = Math.min(n - 1, Math.floor(u));
+  const f = u - j0;
+  const a = beamTopVertex(s, j0 / n);
+  if (f <= 1e-9) return a;
+  const b = beamTopVertex(s, (j0 + 1) / n);
+  return {
+    x: a.x + (b.x - a.x) * f,
+    y: a.y + (b.y - a.y) * f,
+    z: a.z + (b.z - a.z) * f,
+  };
+}
+
 /** One indexed mesh for a whole chunk of rail: smooth normals across the rolled section, flat faces on the timber. */
 export class RailMesher {
   private readonly pos: number[] = [];
@@ -60,9 +91,14 @@ export class RailMesher {
       for (let k = 0; k < P; k++) {
         // A hit folds the top edge down and presses the crowns flat; a leaning post rolls the whole face back.
         // The fold dies out down the upper crown, so that the section never turns inside out.
-        const v = W[k][0] + d.lip * (k === 0 ? 1 : k === 1 ? .55 : k === 2 && !this.low ? .2 : 0), o = W[k][1] * (1 - .8 * d.crush);
-        const out = d.bend - (o * c - v * sn);
-        sec.push(x + ox * out, y + v * c + o * sn, z + oz * out);
+        if (k === 0) {
+          const top = beamTopVertex(s, t);
+          sec.push(top.x, top.y, top.z);
+        } else {
+          const v = W[k][0] + d.lip * (k === 1 ? .55 : k === 2 && !this.low ? .2 : 0), o = W[k][1] * (1 - .8 * d.crush);
+          const out = d.bend - (o * c - v * sn);
+          sec.push(x + ox * out, y + v * c + o * sn, z + oz * out);
+        }
       }
     }
     const base = this.pos.length / 3, at = (j: number, k: number) => ((j + 1) * P + k) * 3;
