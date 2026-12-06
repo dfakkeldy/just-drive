@@ -482,6 +482,9 @@ const memStore = () => {
     const signMesh = signDisp.group.getObjectByName('christmas-signs');
     const bulbMesh = signDisp.group.getObjectByName('christmas-bulbs');
     assert.ok(signMesh && bulbMesh, 'yard-front sign and corner bulbs built');
+    assert.equal(signMesh.frustumCulled, true, 'christmas-signs enables frustum culling');
+    assert.ok(signMesh.geometry.boundingSphere, 'christmas-signs has initial bounding sphere');
+    const signSphereY0 = signMesh.geometry.boundingSphere.center.y;
     const signY0 = signMesh.geometry.getAttribute('position').getY(0);
     const bulbY0 = bulbMesh.geometry.getAttribute('position').getY(0);
     const riseTerrain = { levelAt: () => 6, heightAt: () => 24 };
@@ -490,8 +493,64 @@ const memStore = () => {
     const signY1 = signMesh.geometry.getAttribute('position').getY(0);
     const bulbY1 = bulbMesh.geometry.getAttribute('position').getY(0);
     assert.ok(Math.abs((signY1 - signY0) - 4) < 0.01, `yard sign rises +4 m with fine terrain (delta=${signY1 - signY0})`);
+    assert.ok(Math.abs((signMesh.geometry.boundingSphere.center.y - signSphereY0) - 4) < 0.01, 'yard sign bounding sphere updates after terrain seating');
     assert.ok(Math.abs((bulbY1 - bulbY0) - 4) < 0.01, `yard sign corner bulbs rise +4 m too (delta=${bulbY1 - bulbY0})`);
     signDisp.dispose();
+
+    // Solid + glow props merge into one christmas-props-solid draw call and seat both segments together
+    const mergedSpec = {
+      version: 1, area: 'mabou', buildingId: 801, title: 'Merged Solid Glow Test',
+      eaves: { palette: 'warm-white', faces: 'front', pattern: 'steady' },
+      figures: [{ kind: 'snowman', placement: 'front-left', lit: true, animate: 'sway' }],
+    };
+    const mergedDisp = new ChristmasDisplays({
+      area: 'mabou', buildings: [signHouse], styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+      low: true, nightLevel: 1, groundAt: () => 20,
+      customModules: { './displays/mabou-801.json': mergedSpec },
+    });
+    assert.equal(mergedDisp.drawCalls, 2, 'bulbs + merged solid/glow props use 2 draw calls');
+    const mergedMesh = mergedDisp.group.getObjectByName('christmas-props-solid');
+    assert.ok(mergedMesh, 'merged christmas-props-solid mesh exists');
+    assert.equal(mergedDisp.group.getObjectByName('christmas-props-glow'), undefined, 'no separate christmas-props-glow draw');
+    const glowMask = mergedMesh.geometry.getAttribute('aGlow');
+    const animAttr = mergedMesh.geometry.getAttribute('aAnim');
+    const posAttr = mergedMesh.geometry.getAttribute('position');
+    let solidIdx = -1, glowIdx = -1;
+    for (let i = 0; i < glowMask.count; i++) {
+      if (solidIdx < 0 && glowMask.getX(i) === 0) solidIdx = i;
+      if (glowIdx < 0 && glowMask.getX(i) === 1) glowIdx = i;
+    }
+    assert.ok(solidIdx >= 0 && glowIdx > solidIdx, 'merged prop mesh contains both solid and glow vertices');
+    const sY0 = posAttr.getY(solidIdx), gY0 = posAttr.getY(glowIdx), pY0 = animAttr.getY(glowIdx);
+    for (let i = 0; i < 15; i++) mergedDisp.update(i * 0.1, 900, 1, riseTerrain, viewAt);
+    assert.ok(Math.abs((posAttr.getY(solidIdx) - sY0) - 4) < 0.01, 'solid yard vertices seat +4 m in merged buffer');
+    assert.ok(Math.abs((posAttr.getY(glowIdx) - gY0) - 4) < 0.01, 'glow yard vertices seat +4 m in merged buffer');
+    assert.ok(Math.abs((animAttr.getY(glowIdx) - pY0) - 4) < 0.01, 'glow animation pivot seats +4 m in merged buffer');
+    // Shadow pass excludes glow vertices via drawRange [0..solidVerts) and restores full drawRange afterwards
+    assert.equal(mergedMesh.geometry.drawRange.count, Infinity, 'main pass draws full merged geometry');
+    mergedMesh.onBeforeShadow();
+    assert.equal(mergedMesh.geometry.drawRange.start, 0, 'shadow pass starts at solid vertex 0');
+    assert.equal(mergedMesh.geometry.drawRange.count, glowIdx, 'shadow pass draws only solid vertices (excludes glow)');
+    mergedMesh.onAfterShadow();
+    assert.equal(mergedMesh.geometry.drawRange.count, Infinity, 'onAfterShadow restores full merged drawRange');
+    mergedDisp.dispose();
+
+    // Glow-only display opts out of shadow casting/receiving (shadowSet=true, castShadow=false)
+    const glowOnlySpec = {
+      version: 1, area: 'mabou', buildingId: 801, title: 'Glow Only Shadow Test',
+      toppers: [{ kind: 'star', placement: 'gable-peak', palette: 'warm-white' }],
+    };
+    const glowOnlyDisp = new ChristmasDisplays({
+      area: 'mabou', buildings: [signHouse], styles: {}, village: [624000, 5103000], exag: 1.5, seaLevel: 0,
+      low: false, nightLevel: 1, groundAt: () => 20,
+      customModules: { './displays/mabou-801.json': glowOnlySpec },
+    });
+    const glowOnlyMesh = glowOnlyDisp.group.getObjectByName('christmas-props-solid');
+    assert.ok(glowOnlyMesh, 'glow-only props still emit christmas-props-solid');
+    assert.equal(glowOnlyMesh.castShadow, false, 'glow-only props do not cast shadows');
+    assert.equal(glowOnlyMesh.receiveShadow, false, 'glow-only props do not receive shadows');
+    assert.equal(glowOnlyMesh.userData.shadowSet, true, 'glow-only props mark shadowSet so shadows.ts skips them');
+    glowOnlyDisp.dispose();
   } finally {
     delete globalThis.document;
   }
@@ -788,6 +847,7 @@ for (const [area, mPath, bPath] of AREAS) {
   assert.equal(scDisp.syncShowcase({ x: 100, z: 0 }), true, 'scA loads within 400 m');
   assert.deepEqual([...scDisp.loadedShowcaseIds], [965]);
   assert.ok(scDisp.drawCalls <= SHOWCASE_BUDGET.maxDrawCalls, `merged drawCalls ${scDisp.drawCalls} <= 4`);
+  assert.equal(scDisp.drawCalls, okAudit.drawCalls, `runtime showcase drawCalls (${scDisp.drawCalls}) matches audit (${okAudit.drawCalls})`);
   assert.ok(latestPools.length === 3, 'showcase light pools load with scA');
   assert.deepEqual(scDisp.violations, [], `loaded scA passes area+street+showcase budgets: ${JSON.stringify(scDisp.violations)}`);
   // Hysteresis: at x=425 (dist to scA=425 m <= 450 m, dist to scB=175 m <= 400 m), both stay loaded
