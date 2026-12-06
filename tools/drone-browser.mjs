@@ -193,7 +193,7 @@ async function flightMap(p, phone) {
 }
 
 // ---- phone, touch only ------------------------------------------------------------------------------
-for (const [w, h, name, mode, safeLeft = 0, safeTop = 0, safeBottom = 0] of [[390, 844, 'portrait', 'mail'], [390, 844, 'portrait-safe', 'mail', 0, 59, 34], [375, 667, 'portrait-375-safe', 'mail', 0, 47, 34], [844, 390, 'landscape', 'mail'], [390, 844, 'portrait-places', 'explore'], [844, 390, 'landscape-places', 'explore'], [667,375,'small-landscape','mail'], [320,568,'small-portrait','mail'], [667,375,'small-landscape-places','explore'], [320,568,'small-portrait-places','explore'], [844,390,'landscape-left-safe','mail',47]]) {
+for (const [w, h, name, mode, safeLeft = 0, safeTop = 0, safeBottom = 0] of [[390, 844, 'portrait', 'mail'], [390, 844, 'portrait-safe', 'mail', 0, 59, 34], [375, 667, 'portrait-375-safe', 'mail', 0, 47, 34], [844, 390, 'landscape', 'mail'], [390, 844, 'portrait-places', 'explore'], [844, 390, 'landscape-places', 'explore'], [667,375,'small-landscape','mail'], [320,568,'small-portrait','mail'], [320,568,'small-portrait-safe','mail',0,47,34], [667,375,'small-landscape-places','explore'], [320,568,'small-portrait-places','explore'], [844,390,'landscape-left-safe','mail',47]]) {
   const p = await page(w, h, true);
   await p.load({ q: 'low', touch: '1', mode });
   if (safeLeft || safeTop || safeBottom) {
@@ -255,6 +255,16 @@ for (const [w, h, name, mode, safeLeft = 0, safeTop = 0, safeBottom = 0] of [[39
   const ret = await p.centre('droneReturn');
   const sticksClear = await p.read(`(()=>{const ids=['hud','shiftHud','droneLeft','droneRight','droneReturn','gear','pauseButton','miniMap','placesButton','bigMapButton','savePictureButton','placeArrival'].filter(id=>{const e=document.getElementById(id);return e&&!e.hidden&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden';});const r=ids.map(i=>document.getElementById(i).getBoundingClientRect());const out=[];for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++)if(r[i].left<r[j].right&&r[i].right>r[j].left&&r[i].top<r[j].bottom&&r[i].bottom>r[j].top)out.push(ids[i]+'/'+ids[j]);const chips=[document.querySelector('#droneLeft span'),document.querySelector('#droneRight span')].map(e=>{const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect();});for(const chip of chips)for(const id of ['droneReturn','miniMap','shiftHud','gear','pauseButton','placesButton','savePictureButton']){const e=document.getElementById(id);if(!e||e.hidden||!e.getClientRects().length||getComputedStyle(e).display==='none')continue;const b=e.getBoundingClientRect();if(chip.left<b.right&&chip.right>b.left&&chip.top<b.bottom&&chip.bottom>b.top)out.push('label/'+id);}for(const x of [...r,...chips])if(x.left<0||x.top<0||x.right>innerWidth||x.bottom>innerHeight)out.push('off screen');if(ids.includes('placeArrival'))out.push('placeArrival shown under sticks');return out})()`);
   check(sticksClear.length === 0, `${name}: sticks, RETURN, gear, Pause, PLACES and Save picture do not overlap and stay on screen ${JSON.stringify(sticksClear)}`);
+  if (name === 'small-portrait-safe') {
+    await p.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 460, deviceScaleFactor: 1, mobile: true });
+    await p.read(`document.documentElement.style.setProperty('--test-safe-top','20px');document.documentElement.style.setProperty('--test-safe-bottom','34px')`);
+    await sleep(250);
+    const cramped320 = await p.read(`(()=>{const ids=['hud','shiftHud','miniMap','droneLeft','droneRight','droneReturn','gear','pauseButton'].filter(id=>{const e=document.getElementById(id);return e&&!e.hidden&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden';});const r=ids.map(i=>document.getElementById(i).getBoundingClientRect());const out=[];for(let i=0;i<r.length;i++)for(let j=i+1;j<r.length;j++)if(r[i].left<r[j].right&&r[i].right>r[j].left&&r[i].top<r[j].bottom&&r[i].bottom>r[j].top)out.push(ids[i]+'/'+ids[j]);return {folded:document.getElementById('miniMap').classList.contains('folded'),overlaps:out};})()`);
+    check(cramped320.folded && cramped320.overlaps.length === 0, `320x460 safe folds map cleanly without overlapping Return: ${JSON.stringify(cramped320)}`);
+    await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+    await p.read(`document.documentElement.style.setProperty('--test-safe-top','${safeTop}px');document.documentElement.style.setProperty('--test-safe-bottom','${safeBottom}px')`);
+    await sleep(250);
+  }
   await p.touchAt('touchStart', [ret]); await p.touchAt('touchEnd', []);
   check(await p.until('mmm.drone.returning'), `${name}: RETURN flies it home`);
   // The sticks relabel on the next frame (main.ts flyDrone), so wait for it rather than read at once.

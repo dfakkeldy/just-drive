@@ -34,6 +34,8 @@ body.tcOn #miniMap.enlarged #miniMapCanvas{max-height:none}
 body.indoorOn #miniMap{display:none}
 /* Mirror #hud's 10px top plus the safe inset (web/index.html, and the touch-flight #hud rule in drone.ts); leave a 10px gap. */
 body.droneOn.droneSticks #miniMap:not(.enlarged){left:max(10px,var(--drone-safe-left,var(--test-safe-left,env(safe-area-inset-left,0px))));top:calc(20px + var(--drone-safe-top,env(safe-area-inset-top,0px)) + var(--droneHudH,154px) + var(--droneShiftH,0px));pointer-events:auto}
+body.droneOn.droneSticks #miniMap:not(.folded):not(.enlarged) #miniMapHead{gap:4px;padding:0 5px}
+body.droneOn.droneSticks #miniMap:not(.folded):not(.enlarged) #miniMapLarge{padding:2px 5px}
 @media(orientation:landscape) and (max-height:450px){body.droneOn.droneSticks:not(.droneStack) #miniMap:not(.enlarged){top:calc(10px + var(--drone-safe-top,env(safe-area-inset-top,0px)));left:calc(max(10px, var(--drone-safe-left, var(--test-safe-left, env(safe-area-inset-left, 0px)))) + var(--droneCol) + 8px)}}
 `;
 
@@ -323,7 +325,10 @@ export class MiniMap {
           if (maxSideHudCol >= 72) hudCol = Math.min(hudCol, maxSideHudCol);
         }
         const stackW = hudCol - 2;
-        const tryWidth = (w: number) => w >= 56 ? Math.min(w, Math.floor(belowLimit(leftEdge, leftEdge + w + 2) - stackTop - 28)) : -1;
+        // Open flight map header ("MAP" + range + enlarge glyph) keeps a minimum rendered card width of ~103–112 px;
+        // budget against the actual rendered card width so a narrow canvas never lets the header cross RETURN TO CAR.
+        const openCardW = (w: number) => Math.max(w + 2, 112);
+        const tryWidth = (w: number) => w >= 56 ? Math.min(w, Math.floor(belowLimit(leftEdge, leftEdge + openCardW(w)) - stackTop - 28)) : -1;
         const bestStack = Math.max(tryWidth(stackW), tryWidth(Math.min(stackW, clearReturnW)));
         if (bestStack >= 56) {
           flightSize = bestStack;
@@ -342,7 +347,7 @@ export class MiniMap {
         }
       }
       if (landscape && !stacked && shiftActive && shiftEl) {
-        const mapW = tight || this.folded ? 58 : flightSize + 2;
+        const mapW = tight || this.folded ? 58 : Math.max(flightSize + 2, 112);
         const shiftLeft = leftEdge + hudCol + 8 + mapW + 8;
         const sideShiftMaxW = Math.floor(rightLimit - 8 - shiftLeft);
         if (sideShiftMaxW >= 110) {

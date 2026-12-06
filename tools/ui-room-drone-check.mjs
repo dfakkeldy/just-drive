@@ -334,6 +334,22 @@ assert.equal(body.classList.contains('droneStack'),false);
   assert.equal(root.classList.contains('folded'),false,'375x667 keeps flight map open');
   const stick375=Math.min(132,375*.34,667*.42),retTop375=667-14-34-stick375-24-56;
   assert.ok(20+47+106+47+28+parseFloat(document.getElementById('miniMapCanvas').style.width)<=retTop375-8,'375x667 stacked map clears Return');
+  // 320x568 and 320x460 narrow portrait with safe areas: open map header width (~112 px) crosses Return's left edge (104 px),
+  // so 320x568 shrinks above Return and 320x460 folds to the 58 px tab instead of overlapping Return.
+  lt.rect={left:0,top:0,right:1,bottom:48,width:1,height:48};
+  rb.rect={left:0,top:0,right:1,bottom:35,width:1,height:35};
+  hud.rect={left:10,right:160,top:57,bottom:163,width:150,height:106};
+  shiftHud.rect={left:10,right:310,top:173,bottom:223,width:300,height:50};
+  pause.rect={left:173,right:244,top:57,bottom:113,width:71,height:56};
+  innerWidth=320;innerHeight=568;resize();
+  const stick320=Math.min(132,320*.34,568*.42),retTop320=568-14-34-stick320-24-56;
+  assert.equal(root.classList.contains('folded'),false,'320x568 safe keeps open map above Return');
+  assert.ok(20+47+106+60+28+parseFloat(document.getElementById('miniMapCanvas').style.width)<=retTop320-8,'320x568 safe open map clears Return');
+  lt.rect={left:0,top:0,right:1,bottom:21,width:1,height:21};
+  hud.rect={left:10,right:160,top:30,bottom:136,width:150,height:106};
+  shiftHud.rect={left:10,right:310,top:146,bottom:196,width:300,height:50};
+  innerWidth=320;innerHeight=460;resize();
+  assert.equal(root.classList.contains('folded'),true,'320x460 safe folds map to clear Return');
   // 844x390 landscape places shift strip beside the open map, clear of Pause.
   lt.rect={left:0,top:0,right:1,bottom:1,width:1,height:1};
   rb.rect={left:0,top:0,right:1,bottom:1,width:1,height:1};
