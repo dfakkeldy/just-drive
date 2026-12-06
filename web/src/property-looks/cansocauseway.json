@@ -59,6 +59,14 @@
         "Lovers Lane",
         "Hilltop Drive"
       ]
+    },
+    "aulds-cove": {
+      "label": "Auld's Cove (Highway 104, Highway 344 & Railroad)",
+      "roads": [
+        "Highway 104",
+        "Highway 344",
+        "Railroad"
+      ]
     }
   },
   "overrides": {
@@ -2410,6 +2418,614 @@
       "trim": "#ecece6",
       "door": "#e6e6e0",
       "roofMaterial": "shingle"
+    },
+    "31": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        623610.8,
+        5056110.8
+      ],
+      "wall": "#7f858b",
+      "roof": "#4a4e52",
+      "trim": "#cfd3d6",
+      "door": "#3d4146",
+      "roofMaterial": "shingle",
+      "roofShape": "flat"
+    },
+    "305": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621925.6,
+        5056010.2
+      ],
+      "wall": "#dad5c4",
+      "roof": "#8b6352",
+      "trim": "#f0eee8",
+      "door": "#5e473c",
+      "chimney": true,
+      "satelliteDish": false
+    },
+    "307": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621895.5,
+        5056042.1
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#3b7350",
+      "trim": "#f0f1ee",
+      "door": "#2e5b42",
+      "skirting": false
+    },
+    "308": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621884.5,
+        5056057.3
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#386c4c",
+      "trim": "#f0f1ee",
+      "door": "#dfe2df",
+      "chimney": false,
+      "shutters": false
+    },
+    "309": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621877.0,
+        5056070.5
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#4a9056",
+      "trim": "#f0f1ee",
+      "door": "#dfe2df",
+      "roofMaterial": "shingle",
+      "skirting": false
+    },
+    "18": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621896.9,
+        5056092.9
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#3d7853",
+      "trim": "#f0f1ee",
+      "door": "#dde0de",
+      "roofMaterial": "shingle"
+    },
+    "292": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621847.8,
+        5056002.8
+      ],
+      "wall": "#8c847c",
+      "roof": "#4d5054",
+      "trim": "#e6e6e0",
+      "door": "#5c3a36"
+    },
+    "66": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621822.0,
+        5056021.0
+      ],
+      "wall": "#e6e8e5",
+      "roof": "#64696e",
+      "trim": "#f0f1ee",
+      "door": "#3d4642"
+    },
+    "303": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621810.5,
+        5056151.0
+      ],
+      "kind": "shed",
+      "wall": "#e8eae7",
+      "roof": "#3c4045",
+      "trim": "#f0f1ee",
+      "door": "#3c4045",
+      "roofMaterial": "shingle"
+    },
+    "302": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621807.7,
+        5056133.5
+      ],
+      "wall": "#eaebe8",
+      "roof": "#363a40",
+      "trim": "#f2f3f0",
+      "door": "#3c4045",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.8,
+      "ridge": 7.2
+    },
+    "112": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        621792.5,
+        5056008.7
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#2f5b46",
+      "trim": "#f0f1ee",
+      "door": "#e4e6e4",
+      "roofMaterial": "shingle"
+    },
+    "291": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621803.9,
+        5056040.2
+      ],
+      "wall": "#60676e",
+      "roof": "#484d52",
+      "trim": "#f0f1ee",
+      "door": "#3d4248",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "127": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621781.4,
+        5056153.0
+      ],
+      "wall": "#d6dad9",
+      "roof": "#3d4147",
+      "trim": "#f0f1ee",
+      "door": "#42484e",
+      "roofShape": "hip",
+      "storeys": 2,
+      "chimney": false,
+      "satelliteDish": false,
+      "eave": 4.5,
+      "ridge": 6.4
+    },
+    "289": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621776.8,
+        5056067.2
+      ],
+      "wall": "#2e9e86",
+      "roof": "#383d42",
+      "trim": "#f0f2ef",
+      "door": "#e8ece9",
+      "roofShape": "hip",
+      "entrance": "none",
+      "storeys": 2,
+      "satelliteDish": false
+    },
+    "290": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        621753.8,
+        5056049.7
+      ],
+      "wall": "#959da4",
+      "roof": "#4e5359",
+      "trim": "#eceee9",
+      "door": "#4a5056",
+      "satelliteDish": false
+    },
+    "288": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621731.7,
+        5056101.2
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#3c4045",
+      "trim": "#9e2e34",
+      "door": "#8e2c32"
+    },
+    "313": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621682.8,
+        5056228.4
+      ],
+      "wall": "#7ea9cc",
+      "roof": "#525860",
+      "trim": "#eef0ee",
+      "door": "#364454",
+      "chimney": false
+    },
+    "315": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621694.8,
+        5056236.3
+      ],
+      "wall": "#7ea9cc",
+      "roof": "#525860",
+      "trim": "#eef0ee",
+      "door": "#364454",
+      "entrance": "none"
+    },
+    "287": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        621692.0,
+        5056116.8
+      ],
+      "wall": "#e6e4d8",
+      "roof": "#665b52",
+      "trim": "#f0efe8",
+      "door": "#524c44",
+      "satelliteDish": false
+    },
+    "286": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        621666.5,
+        5056134.0
+      ],
+      "wall": "#aba092",
+      "roof": "#625c56",
+      "trim": "#f0f0ea",
+      "door": "#5c4a3e"
+    },
+    "20": {
+      "group": "aulds-cove",
+      "road": "Highway 344",
+      "at": [
+        621619.8,
+        5056258.1
+      ],
+      "wall": "#d4ccbc",
+      "roof": "#6a7076",
+      "trim": "#eae8e0",
+      "door": "#3c4e66",
+      "roofMaterial": "shingle"
+    },
+    "57": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621297.2,
+        5056582.0
+      ],
+      "wall": "#8e282a",
+      "roof": "#393d42",
+      "trim": "#f2f2ee",
+      "door": "#eceee9",
+      "chimney": false,
+      "shutters": false,
+      "satelliteDish": false
+    },
+    "54": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621204.8,
+        5056715.7
+      ],
+      "wall": "#c8bca8",
+      "roof": "#544e48",
+      "trim": "#8b3634",
+      "door": "#6a727a",
+      "roofMaterial": "shingle",
+      "roofShape": "flat"
+    },
+    "53": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621191.2,
+        5056698.0
+      ],
+      "kind": "shed",
+      "wall": "#eceee9",
+      "roof": "#c62e30",
+      "trim": "#c62e30",
+      "door": "#dde0de",
+      "roofShape": "flat"
+    },
+    "1": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        621188.4,
+        5056577.4
+      ],
+      "wall": "#5b534d",
+      "roof": "#464a50",
+      "trim": "#e6e6e0",
+      "door": "#3d4248",
+      "roofMaterial": "shingle"
+    },
+    "56": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        621143.1,
+        5056633.2
+      ],
+      "wall": "#9ca8b0",
+      "roof": "#6e767e",
+      "trim": "#a82c2e",
+      "door": "#a82c2e",
+      "roofMaterial": "shingle"
+    },
+    "285": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        621099.4,
+        5056699.6
+      ],
+      "wall": "#d8dcd9",
+      "roof": "#52565c",
+      "trim": "#f0f1ee",
+      "door": "#5e3434",
+      "dormer": false,
+      "satelliteDish": false
+    },
+    "1055": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        621080.9,
+        5056704.3
+      ],
+      "wall": "#dcdfd9",
+      "roof": "#52565c",
+      "trim": "#f0f1ee",
+      "door": "#e4e6e3",
+      "chimney": false
+    },
+    "80": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620979.4,
+        5056787.7
+      ],
+      "wall": "#cfd7dc",
+      "roof": "#54585e",
+      "trim": "#e6e8e6",
+      "door": "#d8dad6",
+      "roofMaterial": "shingle",
+      "roofShape": "shed"
+    },
+    "279": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        620922.9,
+        5056937.6
+      ],
+      "wall": "#dcdcd6",
+      "roof": "#54585e",
+      "trim": "#f0f0ea",
+      "door": "#4c5056"
+    },
+    "282": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        620943.5,
+        5056934.6
+      ],
+      "kind": "shed",
+      "wall": "#e6e8e6",
+      "roof": "#54585e",
+      "trim": "#f2f2ee",
+      "door": "#e8eae7"
+    },
+    "281": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        620941.6,
+        5056917.4
+      ],
+      "wall": "#e2e0d6",
+      "roof": "#7a5e54",
+      "trim": "#f2f2ec",
+      "door": "#6e3432",
+      "dormer": false
+    },
+    "278": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620881.2,
+        5056980.2
+      ],
+      "wall": "#e4e6e3",
+      "roof": "#43474d",
+      "trim": "#f2f2ee",
+      "door": "#42464c",
+      "storeys": 2,
+      "eave": 4.6
+    },
+    "1077": {
+      "group": "aulds-cove",
+      "road": "Railroad",
+      "at": [
+        620890.0,
+        5057010.5
+      ],
+      "kind": "shed",
+      "wall": "#e6e8e6",
+      "roof": "#5c6066",
+      "trim": "#f2f2ee",
+      "door": "#e6e8e6"
+    },
+    "277": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620863.6,
+        5057004.2
+      ],
+      "wall": "#c2cbd2",
+      "roof": "#4a4f55",
+      "trim": "#f0f1ee",
+      "door": "#48525c",
+      "entrance": "none",
+      "chimney": false
+    },
+    "99": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620800.9,
+        5056944.1
+      ],
+      "wall": "#a8b6c2",
+      "roof": "#525860",
+      "trim": "#f0f1ee",
+      "door": "#3c4a58"
+    },
+    "82": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620787.4,
+        5056949.7
+      ],
+      "wall": "#a8b6c2",
+      "roof": "#525860",
+      "trim": "#f0f1ee",
+      "door": "#e6e8e6",
+      "roofMaterial": "shingle"
+    },
+    "283": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620780.3,
+        5057103.4
+      ],
+      "wall": "#e6e8e6",
+      "roof": "#52565c",
+      "trim": "#f0f1ee",
+      "door": "#e6e8e6",
+      "roofMaterial": "shingle",
+      "roofShape": "gambrel"
+    },
+    "52": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620760.5,
+        5057152.8
+      ],
+      "wall": "#c4bdb0",
+      "roof": "#464a50",
+      "trim": "#f0efe9",
+      "door": "#4e4842",
+      "shutters": false
+    },
+    "1073": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620750.2,
+        5056961.3
+      ],
+      "wall": "#e2e4e0",
+      "roof": "#54585e",
+      "trim": "#f0f1ee",
+      "door": "#6e3236",
+      "chimney": false,
+      "skirting": false
+    },
+    "275": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620740.5,
+        5056993.5
+      ],
+      "wall": "#e4e6e3",
+      "roof": "#50555b",
+      "trim": "#f0f1ee",
+      "door": "#6e3236",
+      "dormer": false,
+      "satelliteDish": false
+    },
+    "276": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620717.9,
+        5057023.7
+      ],
+      "kind": "shed",
+      "wall": "#8f3b40",
+      "roof": "#484d52",
+      "trim": "#f0f1ee",
+      "door": "#e6e8e6"
+    },
+    "274": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620712.7,
+        5057037.3
+      ],
+      "wall": "#e4e6e2",
+      "roof": "#52575d",
+      "trim": "#f2f2ee",
+      "door": "#3e444c",
+      "satelliteDish": false
+    },
+    "264": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620196.3,
+        5058061.9
+      ],
+      "wall": "#d8dad2",
+      "roof": "#666b70",
+      "trim": "#f0f1ee",
+      "door": "#4e5256"
+    },
+    "263": {
+      "group": "aulds-cove",
+      "road": "Highway 104",
+      "at": [
+        620197.9,
+        5058028.6
+      ],
+      "wall": "#c8ced2",
+      "roof": "#b2383a",
+      "trim": "#f0f1ee",
+      "door": "#6e3234"
     }
   }
 }
