@@ -5,6 +5,15 @@ import { toggle } from './settings';
 import { setHud, speedReadout } from './hud-text';
 import { clock, CLOCK_FACTOR, END_TIME, START_TIME } from './shift-rules';
 
+/** Keep telemetry on the first line and place the current road name on its own compact second line. */
+export function phoneLineSpans(text: string): Node[] {
+  const split = text.lastIndexOf(' · ');
+  if (split < 0) return [document.createTextNode(text)];
+  const sep = Object.assign(document.createElement('span'), { className: 'plSep', textContent: ' · ' });
+  const road = Object.assign(document.createElement('span'), { className: 'plRoad', textContent: text.slice(split + 3) });
+  return [document.createTextNode(text.slice(0, split)), sep, road];
+}
+
 /** Settings work for every input; the compact dashboard exists only on touch mail runs. */
 export class PhoneMailHud {
   private readonly button = document.getElementById('mailButton');
@@ -46,7 +55,7 @@ export class PhoneMailHud {
     const endTime = shift.endTime ?? END_TIME;
     const duration = shift.duration ?? (END_TIME - START_TIME);
     const text = `${speedReadout(v.speed, driving ? v.activeTouchSpeedLimit : 0)} · D${shift.career.day} ${shift.done}/${shift.stops} · ${clock(shift.elapsed, endTime)}${shift.endsAtSix ? ` → ${clock(duration, endTime)}` : ''} · ${v.roadName ?? 'off road'}`;
-    setHud(this.line, text);
+    setHud(this.line, text, phoneLineSpans);
     this.line.title = `${shift.run.short} · Day ${shift.career.day} · ${shift.done}/${shift.stops} stops`;
   }
 }

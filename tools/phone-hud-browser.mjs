@@ -231,6 +231,14 @@ for(const [name,query] of [['mail','mode=mail'],['drive','mode=explore'],['just-
     assert.equal(await read('mmm.vehicle.touchSpeedLimit'),name==='mail','production mode sets cap for this ride');
     assert.equal(await read(`document.getElementById('phoneLine')?.textContent.includes('LIMIT') ?? false`),false,'resting status has no limiter marker');
     if(name==='mail') {
+      // A realistic Cape Breton road name stays readable on its own compact line at 390x844 and 375x667 portrait.
+      if((width===390&&height===844)||(width===375&&height===667)) {
+        await read(`(()=>{const v=mmm.vehicle,saved=Object.getOwnPropertyDescriptor(v,'roadName');window.restoreRealRoad=()=>{if(saved)Object.defineProperty(v,'roadName',saved);else delete v.roadName;};Object.defineProperty(v,'roadName',{get:()=>'Rankinville Road',set(){},configurable:true});})()`);
+        await until(`document.getElementById('phoneLine')?.querySelector('.plRoad')?.textContent==='Rankinville Road'`);
+        const roadFit=await read(`(()=>{const line=document.getElementById('phoneLine'),road=line?.querySelector('.plRoad');if(!line||!road)return null;const lb=line.getBoundingClientRect(),rb=road.getBoundingClientRect();return {lineH:lb.height,roadW:rb.width,roadSW:road.scrollWidth,roadTop:rb.top,lineTop:lb.top};})()`);
+        assert.ok(roadFit&&roadFit.lineH<=56&&roadFit.roadSW<=roadFit.roadW+1&&roadFit.roadTop>roadFit.lineTop+10,`road name fits clearly on its own compact line (${JSON.stringify(roadFit)})`);
+        await read('restoreRealRoad();delete window.restoreRealRoad');
+      }
       // Keep the bar at its cap for both readings. Short text is content-sized; the LIMIT marker must not move that cap.
       await read(`(()=>{const v=mmm.vehicle,saved=Object.getOwnPropertyDescriptor(v,'roadName');window.restoreStatusRoad=()=>{if(saved)Object.defineProperty(v,'roadName',saved);else delete v.roadName;};Object.defineProperty(v,'roadName',{get:()=> 'Long road name '.repeat(12),set(){},configurable:true});})()`);
       await until(`document.getElementById('phoneLine').textContent.includes('Long road name')`);

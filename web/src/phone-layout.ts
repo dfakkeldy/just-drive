@@ -109,8 +109,10 @@ body.tcOn #settings{top:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,va
   box-sizing:border-box;font-size:10px;line-height:18px;padding:2px 5px;
   background:var(--panel);border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.tcOn :is(#raceReadout,#gameReadout):not([hidden]){display:block}
-body.tcOn.compactPhone #phoneLine{display:block;box-sizing:border-box;width:fit-content;max-width:100%;font-size:10px;line-height:18px;padding:2px 5px;
+body.tcOn.compactPhone #phoneLine{display:block;box-sizing:border-box;width:fit-content;max-width:100%;font-size:10px;line-height:15px;padding:2px 5px;
   background:var(--panel);border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.tcOn.compactPhone #phoneLine .plSep{display:none}
+body.tcOn.compactPhone #phoneLine .plRoad{display:block;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 body.tcOn.mailPhone :is(#hud,#shiftHud){display:none}
 body.tcOn.mailPhone.introDone #stopHint.intro{display:none}
 body.tcOn.compactPhone #phoneHud{grid-template-rows:auto auto minmax(0,1fr) auto auto}
@@ -118,6 +120,9 @@ body.tcOn.compactPhone #phoneActions{grid-area:4/1/5/3;flex-direction:row;justif
 body.tcOn.compactPhone #phoneDrive{grid-area:5/1/6/3}
 body.tcOn.compactPhone #phoneAux{width:fit-content;align-self:end}
 body.tcOn.compactPhone #phoneStatus{max-height:56px;overflow:hidden}
+body.tcOn.compactPhone #phoneStatus:has(:is(#firedLine,#raceReadout,#gameReadout):not([hidden])){gap:2px}
+body.tcOn.compactPhone #phoneStatus:has(:is(#firedLine,#raceReadout,#gameReadout):not([hidden]))>#phoneLine{line-height:13px;padding:1px 5px}
+body.tcOn.compactPhone #phoneStatus:is(:has(#firedLine):has(:is(#raceReadout,#gameReadout):not([hidden])),:has(#raceReadout:not([hidden])):has(#gameReadout:not([hidden]))) #phoneLine :is(.plSep,.plRoad){display:inline}
 body.tcOn.compactPhone #phoneStatus:has(#firedLine):has(:is(#raceReadout,#gameReadout):not([hidden])){gap:1px}
 body.tcOn.compactPhone #phoneStatus:has(#firedLine):has(:is(#raceReadout,#gameReadout):not([hidden]))>:is(#phoneLine,#firedLine,#raceReadout,#gameReadout){line-height:15px;padding:1px 5px}
 body.tcOn.compactPhone #phoneStatus:has(#firedLine):has(#raceReadout:not([hidden])):has(#gameReadout:not([hidden]))>:is(#phoneLine,#firedLine,#raceReadout,#gameReadout){font-size:9px;line-height:13px;padding:0 4px}

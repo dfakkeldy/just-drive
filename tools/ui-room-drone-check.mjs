@@ -306,6 +306,51 @@ assert.equal(body.classList.contains('droneStack'),false);
   rb.rect={left:1100,right:1430,top:300,bottom:820,width:330,height:520};
   saveBtn.remove();
  }
+ // Mail-mode shift status strip stacks between #hud and #miniMap in portrait (390x844 and 375x667 with safe areas),
+ // sits beside #miniMap in wide landscape (844x390), and hides in cramped landscape (440x320) instead of overlapping.
+ {
+  const lt=body.children.find(n=>n.dataset.safeProbe==='left-top');
+  const rb=body.children.find(n=>n.dataset.safeProbe==='right-bottom');
+  const shiftHud=Object.assign(new Element(),{id:'shiftHud',textContent:'DAY 3 · 0/38 STOPS · 10:18 · ENDS 18:00\nRANKINVILLE / MULL RIVER · DOUBLE · CHRISTMAS RUSH',rect:{left:10,right:264,top:185,bottom:222,width:254,height:37}});
+  body.append(shiftHud);
+  hud.rect={left:10,right:168,top:69,bottom:175,width:158,height:106};
+  // 390x844 portrait with Dynamic Island safe areas (top 59, bottom 34).
+  lt.rect={left:0,top:0,right:1,bottom:60,width:1,height:60};
+  rb.rect={left:0,top:0,right:1,bottom:35,width:1,height:35};
+  pause.rect={left:243,right:314,top:69,bottom:125,width:71,height:56};
+  innerWidth=390;innerHeight=844;resize();
+  assert.equal(body.classList.contains('droneShiftHide'),false,'390x844 portrait keeps shift strip visible');
+  assert.equal(body.style['--droneShiftH'],'47px','390x844 reserves shift strip height plus 10px gap');
+  assert.equal(root.classList.contains('folded'),false,'390x844 keeps flight map open');
+  assert.ok(20+59+106+47+28+parseFloat(document.getElementById('miniMapCanvas').style.width)<=844-14-34-132-24-56-8,'390x844 stacked map clears Return');
+  // 375x667 portrait with safe areas (top 47, bottom 34).
+  lt.rect={left:0,top:0,right:1,bottom:48,width:1,height:48};
+  rb.rect={left:0,top:0,right:1,bottom:35,width:1,height:35};
+  hud.rect={left:10,right:168,top:57,bottom:163,width:158,height:106};
+  pause.rect={left:228,right:299,top:57,bottom:113,width:71,height:56};
+  innerWidth=375;innerHeight=667;resize();
+  assert.equal(body.classList.contains('droneShiftHide'),false,'375x667 portrait keeps shift strip visible');
+  assert.equal(body.style['--droneShiftH'],'47px','375x667 reserves shift strip height plus 10px gap');
+  assert.equal(root.classList.contains('folded'),false,'375x667 keeps flight map open');
+  const stick375=Math.min(132,375*.34,667*.42),retTop375=667-14-34-stick375-24-56;
+  assert.ok(20+47+106+47+28+parseFloat(document.getElementById('miniMapCanvas').style.width)<=retTop375-8,'375x667 stacked map clears Return');
+  // 844x390 landscape places shift strip beside the open map, clear of Pause.
+  lt.rect={left:0,top:0,right:1,bottom:1,width:1,height:1};
+  rb.rect={left:0,top:0,right:1,bottom:1,width:1,height:1};
+  pause.rect={left:688,right:768,top:10,bottom:66,width:80,height:56};
+  innerWidth=844;innerHeight=390;resize();
+  assert.equal(body.classList.contains('droneShiftHide'),false,'844x390 landscape keeps shift strip visible');
+  assert.equal(body.style['--droneShiftH'],'0px','844x390 landscape uses side column, not vertical reserve');
+  assert.ok(parseFloat(body.style['--droneShiftLeft'])>=10+158+8+158+8,'844x390 shift strip starts right of map');
+  assert.ok(parseFloat(body.style['--droneShiftLeft'])+parseFloat(body.style['--droneShiftMaxW'])<=688-8,'844x390 shift strip clears Pause');
+  // 440x320 cramped landscape hides shift strip instead of colliding with Pause.
+  pause.rect={left:308,right:364,top:10,bottom:66,width:56,height:56};
+  innerWidth=440;innerHeight=320;resize();
+  assert.equal(body.classList.contains('droneShiftHide'),true,'440x320 hides shift strip when no clear side strip exists');
+  lt.rect={left:1100,right:1430,top:300,bottom:820,width:330,height:520};
+  rb.rect={left:1100,right:1430,top:300,bottom:820,width:330,height:520};
+  shiftHud.remove();
+ }
  pause.remove();hud.remove();innerWidth=844;innerHeight=390;resize();
  assert.equal(body.classList.contains('droneStack'),false);
  assert.equal(root.classList.contains('folded'),false);

@@ -4,7 +4,7 @@ import {planRails,railRuns,RAIL} from '../web/src/guardrail-rules.ts';
 import {Guardrails} from '../web/src/guardrails.ts';
 import {Roads} from '../web/src/roads.ts';
 import {surveyedRailDamage,damageShape,DENT} from '../web/src/guardrail-damage.ts';
-import {LOOK,RAIL_POST,RAIL_BLOCK} from '../web/src/guardrail-look.ts';
+import {LOOK,RAIL_POST,RAIL_BLOCK,railMaterial} from '../web/src/guardrail-look.ts';
 import {readFileSync} from 'node:fs';
 import {CAR_SPEC} from '../web/src/vehicle-spec.ts';
 const settle=(g,c)=>{for(let i=0;i<2000;i++){g.update(c);if(!g.audit.pending)return;}assert.fail('rail queue did not drain');};
@@ -158,3 +158,12 @@ for(const points of timbers(reloaded.group.children[0].geometry,RAIL_POST)){
  for(const p of points)if(Math.abs(p[1]-foot)<1e-5)assert.ok(p[1]<revised.meshHeightAt(p[0],p[2])-.07,'rebuilt foot follows changed bank');
 }
 console.log('PASS changed bank beneath middle posts rebuilds grounded feet');
+for(const low of [false,true]){
+ const mat=railMaterial(low),shader={vertexShader:THREE.ShaderLib.lambert.vertexShader,fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
+ mat.onBeforeCompile(shader);
+ assert.ok(shader.fragmentShader.includes('float railSpotSoften(vec3 lVector)'),'rail shader defines near-field spot softening');
+ assert.ok(shader.fragmentShader.includes('directLight.color *= railSpotSoften( spotLight.position - geometryPosition );'),'Lambert spot loop softens close headlights');
+ assert.ok(shader.fragmentShader.includes('railLamp.color *= railSpotSoften(spotLights[i].position + vViewPosition);'),'sheen spot loop softens close headlights');
+ assert.ok(shader.fragmentShader.includes('railSheen += directionalLights[0].color * railGlint * 0.07;'),'daytime directional sun glint unchanged');
+}
+console.log('PASS rail material softens night headlight hot spots while leaving daytime sun lighting intact');

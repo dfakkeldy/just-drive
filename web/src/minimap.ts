@@ -33,7 +33,7 @@ body.tcOn #miniMap.enlarged #miniMapCanvas{max-height:none}
 #miniMap[hidden]{display:none}
 body.indoorOn #miniMap{display:none}
 /* Mirror #hud's 10px top plus the safe inset (web/index.html, and the touch-flight #hud rule in drone.ts); leave a 10px gap. */
-body.droneOn.droneSticks #miniMap:not(.enlarged){left:max(10px,var(--drone-safe-left,var(--test-safe-left,env(safe-area-inset-left,0px))));top:calc(20px + var(--drone-safe-top,env(safe-area-inset-top,0px)) + var(--droneHudH,154px));pointer-events:auto}
+body.droneOn.droneSticks #miniMap:not(.enlarged){left:max(10px,var(--drone-safe-left,var(--test-safe-left,env(safe-area-inset-left,0px))));top:calc(20px + var(--drone-safe-top,env(safe-area-inset-top,0px)) + var(--droneHudH,154px) + var(--droneShiftH,0px));pointer-events:auto}
 @media(orientation:landscape) and (max-height:450px){body.droneOn.droneSticks:not(.droneStack) #miniMap:not(.enlarged){top:calc(10px + var(--drone-safe-top,env(safe-area-inset-top,0px)));left:calc(max(10px, var(--drone-safe-left, var(--test-safe-left, env(safe-area-inset-left, 0px)))) + var(--droneCol) + 8px)}}
 `;
 
@@ -137,6 +137,7 @@ export class MiniMap {
       this.folded = !this.folded;
       if (this.flight) this.flightFolded = this.folded;
       this.syncFold();
+      if (this.flight) this.fit();
       try { localStorage.setItem('mmm.map', this.folded ? 'folded' : 'open'); } catch { /* the choice lasts for this visit */ }
       this.since = 1;
     });
@@ -173,9 +174,11 @@ export class MiniMap {
       const rb = makeProbe('right', 'bottom');
       this.flightSafeProbes = [lt, rb];
       const hud = document.getElementById('hud');
+      const shiftHud = document.getElementById('shiftHud');
       if (typeof ResizeObserver === 'function') {
         this.hudObserver = new ResizeObserver(() => { if (this.flight) this.fit(); });
         if (hud) this.hudObserver.observe(hud);
+        if (shiftHud) this.hudObserver.observe(shiftHud);
         // Defer safe-area refits to the next frame so updating --droneCol (which resizes #hud at the same DOM depth)
         // never triggers a ResizeObserver loop error.
         this.safeObserver = new ResizeObserver(() => {
@@ -195,6 +198,10 @@ export class MiniMap {
       this.safeObserver?.disconnect(); this.safeObserver = null;
       if (this.safeFitFrame) { cancelAnimationFrame(this.safeFitFrame); this.safeFitFrame = 0; }
       if (this.flightSafeProbes) { for (const p of this.flightSafeProbes) p.remove(); this.flightSafeProbes = null; }
+      document.body.classList.remove('droneShiftHide');
+      document.body.style.removeProperty('--droneShiftH');
+      document.body.style.removeProperty('--droneShiftLeft');
+      document.body.style.removeProperty('--droneShiftMaxW');
       this.folded = this.flightFolded; this.flightHome?.replaceWith(this.root); this.flightHome = null;
     }
     this.fit();
@@ -234,10 +241,10 @@ export class MiniMap {
       const safeRight = hasProbes ? Math.max(0, rb.width - 1) : safe('right');
       const safeBottom = hasProbes ? Math.max(0, rb.height - 1) : safe('bottom');
       const leftEdge = Math.max(10, safeLeft);
-      let rightLimit = innerWidth - 10 - safeRight;
+      let rightLimit = innerWidth - 10 - safeRight, topButtonsBottom = 10 + safeTop;
       for (const id of ['bigMapButton', 'pauseButton', 'placesButton', 'savePictureButton', 'gear']) {
         const e = document.getElementById(id), r = e && !e.hidden ? e.getBoundingClientRect() : null;
-        if (r?.width) rightLimit = Math.min(rightLimit, r.left);
+        if (r?.width) { rightLimit = Math.min(rightLimit, r.left); topButtonsBottom = Math.max(topButtonsBottom, r.bottom); }
       }
       const shortNarrowLandscape = innerWidth > innerHeight && innerWidth <= 420 && innerHeight <= 319;
       const stick = shortNarrowLandscape
@@ -268,12 +275,22 @@ export class MiniMap {
       };
       const hudEl = document.getElementById('hud'), hudRect = hudEl && !hudEl.hidden ? hudEl.getBoundingClientRect() : null;
       const hudH = hudRect?.height || hudEl?.offsetHeight || parseFloat(getComputedStyle(document.body).getPropertyValue('--droneHudH')) || 154;
-      const sideTop = 10 + safeTop, stackTop = 20 + safeTop + hudH;
+      document.body.style.setProperty('--droneHudH', `${Math.ceil(hudH)}px`);
+      document.body.classList.remove('droneShiftHide');
+      const shiftEl = document.getElementById('shiftHud');
+      const shiftStyle = shiftEl ? getComputedStyle(shiftEl) : null;
+      const shiftActive = !!shiftEl && !shiftEl.hidden && !!shiftEl.textContent?.trim()
+        && !document.body.classList.contains('exploreMode')
+        && !document.body.classList.contains('justDrive')
+        && shiftStyle?.display !== 'none' && shiftStyle?.visibility !== 'hidden';
+      const sideTop = 10 + safeTop, hudBottom = 10 + safeTop + hudH;
+      const shiftStackTop = hudBottom + 10;
+      const stackShiftMaxW = Math.max(72, Math.floor((shiftStackTop < topButtonsBottom + 8 ? rightLimit - 8 : innerWidth - Math.max(10, safeRight)) - leftEdge));
       const landscape = typeof matchMedia === 'function'
         ? matchMedia('(orientation: landscape) and (max-height: 450px)').matches
         : innerWidth > innerHeight && innerHeight <= 450;
       const singleW = Math.min(156, Math.floor(rightLimit - leftEdge - 10));
-      let placed = false, hudCol = 158;
+      let placed = false, hudCol = 158, shiftReserve = 0, hideShift = false;
       if (landscape) {
         const pairedW = Math.min(156, Math.floor((rightLimit - leftEdge - 16) / 2) - 2);
         if (pairedW >= 96) {
@@ -284,6 +301,19 @@ export class MiniMap {
       }
       if (!placed) {
         stacked = landscape;
+        if (shiftActive && shiftEl) {
+          document.body.style.setProperty('--droneShiftMaxW', `${stackShiftMaxW}px`);
+          const shiftRect = shiftEl.getBoundingClientRect();
+          const shiftH = shiftRect?.height || shiftEl.offsetHeight || 0;
+          if (shiftH > 0) {
+            if (shiftStackTop + shiftH <= belowLimit(leftEdge, leftEdge + Math.min(stackShiftMaxW, shiftRect?.width || stackShiftMaxW))) {
+              shiftReserve = Math.ceil(shiftH) + 10;
+            } else {
+              hideShift = true;
+            }
+          }
+        }
+        const stackTop = 20 + safeTop + hudH + shiftReserve;
         const clearReturnW = Math.min(singleW, Math.floor(returnLeft - 8 - leftEdge - 2));
         // Keep the HUD column width independent of measured HUD height so height-driven refits cannot oscillate,
         // while leaving room for the 58 px folded map header beside it in landscape.
@@ -305,11 +335,30 @@ export class MiniMap {
           if (landscape && sideSpace >= 56 && headerBottom > belowLimit(leftEdge, leftEdge + headerW + 2)) {
             stacked = false;
             flightSize = Math.min(headerW, sideSpace);
+            shiftReserve = 0;
           } else {
             flightSize = headerW;
           }
         }
       }
+      if (landscape && !stacked && shiftActive && shiftEl) {
+        const mapW = tight || this.folded ? 58 : flightSize + 2;
+        const shiftLeft = leftEdge + hudCol + 8 + mapW + 8;
+        const sideShiftMaxW = Math.floor(rightLimit - 8 - shiftLeft);
+        if (sideShiftMaxW >= 110) {
+          document.body.style.setProperty('--droneShiftLeft', `${shiftLeft}px`);
+          document.body.style.setProperty('--droneShiftMaxW', `${sideShiftMaxW}px`);
+          const shiftH = shiftEl.getBoundingClientRect()?.height || shiftEl.offsetHeight || 0;
+          if (sideTop + shiftH > belowLimit(shiftLeft, shiftLeft + sideShiftMaxW)) hideShift = true;
+        } else {
+          hideShift = true;
+        }
+      } else {
+        document.body.style.removeProperty('--droneShiftLeft');
+        if (!shiftActive || hideShift) document.body.style.removeProperty('--droneShiftMaxW');
+      }
+      document.body.classList.toggle('droneShiftHide', hideShift);
+      document.body.style.setProperty('--droneShiftH', `${hideShift ? 0 : shiftReserve}px`);
       document.body.style.setProperty('--droneCol', `${hudCol}px`);
     }
     this.tight = tight;
