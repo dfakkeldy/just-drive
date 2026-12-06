@@ -158,7 +158,7 @@ export class Guardrails {
         continue;
       }
       if(c.mesh){this.group.remove(c.mesh);c.mesh.geometry.dispose();c.mesh=null;}
-      c.solids.length=0;c.spans=[];c.shape=undefined;c.revision=-1;if(c===working)dropWork=true;
+      c.solids.length=0;c.spans=[];c.built=undefined;c.shape=undefined;c.revision=-1;if(c===working)dropWork=true;
     }
     if(dropWork)this.work=null;
   }
@@ -723,7 +723,7 @@ export class Guardrails {
     for (let ci = 0; ci < roadList.length; ci++) {
       const c = roadList[ci];
       if (along < c.start - 1e-6 || along > c.end + 1e-6) continue;
-      if (requireVisible && !c.mesh?.visible) continue;
+      if (!c.mesh || (requireVisible && !c.mesh.visible)) continue;
       const built = c.built;
       if (!built || !built.length) continue;
       for (let bi = 0; bi < built.length; bi++) {
