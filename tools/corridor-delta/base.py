@@ -291,7 +291,7 @@ def _walk_pack(pack_dir: Path) -> dict[str, Path]:
 def make(before_baked: Path, after_baked: Path, output: Path, *,
          area_id: str, pack: str, owned_manifest_keys: tuple[str, ...],
          verify: bool = True, receipt_path: Path | None = None,
-         issue: int | None = 1556) -> dict:
+         issue: int | None = 1556, validate=None) -> dict:
     """Stage changed/added/removed files under pack into a NEW folder outside data/baked and data/site."""
     before_baked, after_baked = before_baked.resolve(), after_baked.resolve()
     assert_safe_stage_output(output, before_baked, after_baked)
@@ -370,6 +370,8 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
         report = {'version': 1, 'issue': issue, **{k: v for k, v in report.items() if k != 'version'}}
 
     validate_receipt(report, area_id=area_id, pack=pack, allowed_manifest_keys=owned_manifest_keys)
+    if validate is not None:
+        validate(report)
 
     output.mkdir(parents=True)
     for full_rel, a_bytes in staged_payloads:
