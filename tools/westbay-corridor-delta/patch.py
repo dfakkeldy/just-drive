@@ -24,6 +24,10 @@ LATER_RECEIPTS: tuple[Path, ...] = ()
 AREA_ID = 'westbay'
 PACK = 'areas/westbay'
 OWNED_MANIFEST_KEYS = ('height',)
+TRACK263_FILES: tuple[str, ...] = (
+    'areas/westbay/7/78_76.png',
+    'areas/westbay/8/156_152.png',
+)
 _HEX64 = re.compile(r'^[0-9a-f]{64}$')
 _BUILDING_AUDIT = None
 
@@ -55,28 +59,41 @@ def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
     return out
 
 
-def load_track263_receipt(path: Path = TRACK263_RECEIPT) -> dict:
-    if not path.is_file():
-        raise ValueError(f'Missing required track 263 receipt: {path}')
-    rec = json.loads(path.read_text())
-    if not isinstance(rec, dict) or rec.get('version') != 1 or rec.get('area') != AREA_ID:
-        raise ValueError(f'Invalid track 263 receipt schema: {path}')
+def validate_track263_receipt(rec: dict, label: str = 'track 263 receipt') -> dict:
+    if not isinstance(rec, dict) or rec.get('version') != 1 or isinstance(rec.get('version'), bool) or rec.get('area') != AREA_ID:
+        raise ValueError(f'Invalid track 263 receipt schema: {label}')
     files = rec.get('files')
     if not isinstance(files, list) or not files:
-        raise ValueError(f'Track 263 receipt has no files: {path}')
+        raise ValueError(f'Track 263 receipt has no files: {label}')
+    seen = []
     for entry in files:
-        rel = entry.get('file') if isinstance(entry, dict) else None
-        digest = entry.get('sha256') if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            raise ValueError(f'Invalid track 263 file entry: {label}')
+        rel = entry.get('file')
+        digest = entry.get('sha256')
         _base._validate_rel_path(rel, PACK)
         if not isinstance(digest, str) or not _HEX64.fullmatch(digest):
             raise ValueError(f'Invalid track 263 sha256 in {rel}: {digest!r}')
+        seen.append(rel)
+    if len(seen) != len(set(seen)) or tuple(sorted(seen)) != tuple(sorted(TRACK263_FILES)):
+        raise ValueError(
+            f'Incomplete or unexpected track 263 receipt files ({seen!r}); expected exactly {list(TRACK263_FILES)!r}'
+        )
     return rec
+
+
+def load_track263_receipt(path: Path = TRACK263_RECEIPT) -> dict:
+    if not path.is_file():
+        raise ValueError(f'Missing required track 263 receipt: {path}')
+    return validate_track263_receipt(json.loads(path.read_text()), str(path))
 
 
 def _check_track263(baked: Path, track263: dict | None) -> list[str]:
     """Verify both installed westbay-track263-delta tiles match their committed after hashes."""
     if track263 is None:
         track263 = load_track263_receipt()
+    else:
+        validate_track263_receipt(track263)
     baked_root = baked.resolve()
     errors = []
     for entry in track263['files']:
@@ -153,13 +170,14 @@ def verify_after_foundations(baked: Path, delta: Path, receipt: dict, *,
         _base._assert_no_inner_symlinks(baked_root, f'{pack}/{sub}')
         return (pack_dir / sub).read_bytes()
 
+    ships_foundations = 'building-foundations.json' in overlay
     b_decl = live_m.get('buildings')
     if b_decl is not None:
         if not isinstance(b_decl, dict) or b_decl.get('file') != 'buildings.json':
             raise ValueError(f'{AREA_ID}: manifest.buildings.file must be buildings.json, got {b_decl!r}')
     if not has_file('buildings.json'):
-        if b_decl:
-            raise ValueError(f'{AREA_ID}: manifest declares buildings but buildings.json is missing')
+        if b_decl or ships_foundations:
+            raise ValueError(f'{AREA_ID}: missing live buildings.json required to verify building-foundations.json')
         return
     _load_building_audit().audit_pack(
         pack_dir,

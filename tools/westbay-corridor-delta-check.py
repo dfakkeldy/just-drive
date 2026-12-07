@@ -208,8 +208,19 @@ def check_install_and_refusals():
         assert (pack_before / '8/190_140.png').read_bytes() == tile_before
         (pack_before / '8/156_152.png').write_bytes(t263_l8)
 
-        # Missing track 263 receipt file must fail loudly.
+        # Missing or incomplete track 263 receipt must fail loudly before any write.
         refused('Missing required track 263 receipt', patch.load_track263_receipt, tmp / 'no-such-t263.json')
+        partial_t263 = dict(t263_rec, files=[t263_rec['files'][0]])
+        partial_t263_file = tmp / 'partial-t263.json'
+        partial_t263_file.write_bytes(patch.pretty_json(partial_t263))
+        refused('Incomplete or unexpected track 263 receipt files', patch.load_track263_receipt, partial_t263_file)
+        refused('Incomplete or unexpected track 263 receipt files', patch.land_state, baked, receipt,
+                predecessors=(), track263=partial_t263)
+        refused('Incomplete or unexpected track 263 receipt files', patch.install, delta, baked,
+                receipt_path=receipt_file, predecessors=(), track263=partial_t263)
+        assert not (delta / 'before').exists(), 'refused incomplete-track263 install must not write backups'
+        refused('Incomplete or unexpected track 263 receipt files', patch.rollback, delta, baked,
+                receipt_path=receipt_file, predecessors=(), track263=partial_t263)
 
         # Finding 2: stale buildings.json bytes must refuse verify_after_foundations and install BEFORE any backup write.
         (pack_before / 'buildings.json').write_bytes(buildings_payload + b' ')
@@ -220,6 +231,18 @@ def check_install_and_refusals():
         assert (pack_before / '8/190_140.png').read_bytes() == tile_before
         assert json.loads((pack_before / 'manifest.json').read_text())['height'] == {'scale': 0.01, 'offset': -100}
         (pack_before / 'buildings.json').write_bytes(buildings_payload)
+
+        # Missing buildings.json AND missing manifest['buildings'] must still refuse when delta ships building-foundations.json.
+        (pack_before / 'buildings.json').unlink()
+        m_no_b = dict(base_manifest)
+        m_no_b.pop('buildings', None)
+        (pack_before / 'manifest.json').write_bytes(patch.compact_json(m_no_b))
+        refused('missing live buildings.json', patch.verify_after_foundations, baked, delta, receipt)
+        refused('missing live buildings.json', patch.install, delta, baked,
+                receipt_path=receipt_file, predecessors=(), track263=t263_rec)
+        assert not (delta / 'before').exists(), 'refused missing-buildings install must not write backups'
+        (pack_before / 'buildings.json').write_bytes(buildings_payload)
+        (pack_before / 'manifest.json').write_bytes(patch.compact_json(base_manifest))
 
         # Stale companion (matching source hash, wrong terrain elevation in staged mesh) must also refuse before any write.
         stale_after = tmp / 'stale-mesh-after'
