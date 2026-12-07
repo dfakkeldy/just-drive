@@ -191,13 +191,31 @@ def check_install_and_refusals():
         refused('outside data/baked', patch.assert_safe_stage_output, data / 'baked/sub', tmp / 'other-src')
         refused('outside data/site', patch.assert_safe_stage_output, data / 'site/sub', tmp / 'other-src')
 
-        # Unowned manifest change refused by make()
+        # Unowned manifest change refused by make() before creating output directory
         bad_after = tmp / 'bad-after'
         shutil.copytree(after_src, bad_after)
         bm = json.loads((bad_after / patch.PACK / 'manifest.json').read_text())
         bm['tall'] = {'file': 'tall.json', 'turbines': 99}
         (bad_after / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(bm))
-        refused('outside owned keys', patch.make, baked, bad_after, tmp / 'bad-out', verify=False)
+        bad_out = tmp / 'bad-out'
+        refused('outside owned keys', patch.make, baked, bad_after, bad_out, verify=False)
+        assert not bad_out.exists(), 'refused make() must not create output directory'
+
+        # Disallowed or alternate-cased file in make() must fail BEFORE creating output directory.
+        bad_make_case = tmp / 'bad-make-case-after'
+        shutil.copytree(after_src, bad_make_case)
+        (bad_make_case / patch.PACK / 'building-foundations.json').unlink()
+        (bad_make_case / patch.PACK / 'Building-Foundations.json').write_bytes((tmp / 'bf-after.json').read_bytes())
+        bad_make_case_out = tmp / 'bad-make-case-out'
+        refused('Disallowed or non-canonical', patch.make, baked, bad_make_case, bad_make_case_out, verify=False)
+        assert not bad_make_case_out.exists(), 'refused non-canonical make() must not create output directory'
+
+        bad_make_t263 = tmp / 'bad-make-t263-after'
+        shutil.copytree(after_src, bad_make_t263)
+        (bad_make_t263 / patch.PACK / '8/156_152.png').write_bytes(b'modified-track263')
+        bad_make_t263_out = tmp / 'bad-make-t263-out'
+        refused('must not touch track 263 tile', patch.make, baked, bad_make_t263, bad_make_t263_out, verify=False)
+        assert not bad_make_t263_out.exists(), 'refused track263 make() must not create output directory'
 
         # Finding 1: corrupted/uninstalled track 263 tile must report mixed and fail install BEFORE any backup write.
         (pack_before / '8/156_152.png').write_bytes(b'corrupted-track263-l8')

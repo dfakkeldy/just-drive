@@ -201,21 +201,36 @@ def verify_after_foundations(baked: Path, delta: Path, receipt: dict, *,
     )
 
 
+def _validate_westbay_path(rel: str):
+    prefix = f'{PACK}/'
+    if not rel.startswith(prefix):
+        raise ValueError(f'Receipt path outside {PACK}: {rel!r}')
+    sub = rel[len(prefix):]
+    if rel.lower() in _TRACK263_LOWER:
+        raise ValueError(f'Corridor receipt must not touch track 263 tile: {rel!r}')
+    if sub not in _ALLOWED_COMPANIONS and not _HEIGHT_TILE_RE.fullmatch(sub):
+        raise ValueError(f'Disallowed or non-canonical West Bay corridor path: {rel!r}')
+
+
 def validate_receipt(receipt: dict):
     _base.validate_receipt(receipt, area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS)
-    prefix = f'{PACK}/'
     for entry in receipt['files']:
-        rel = entry['file']
-        sub = rel[len(prefix):]
-        if rel.lower() in _TRACK263_LOWER:
-            raise ValueError(f'Corridor receipt must not touch track 263 tile: {rel!r}')
-        if sub not in _ALLOWED_COMPANIONS and not _HEIGHT_TILE_RE.fullmatch(sub):
-            raise ValueError(f'Disallowed or non-canonical West Bay corridor path: {rel!r}')
+        _validate_westbay_path(entry['file'])
 
 
 def make(before_baked: Path, after_baked: Path, output: Path, *,
          verify: bool = True, receipt_path: Path = RECEIPT,
          owned_manifest_keys: tuple[str, ...] = OWNED_MANIFEST_KEYS, issue: int | None = 1104) -> dict:
+    before_r, after_r = before_baked.resolve(), after_baked.resolve()
+    assert_safe_stage_output(output, before_r, after_r)
+    before_files = _base._walk_pack(before_r / PACK)
+    after_files = _base._walk_pack(after_r / PACK)
+    for sub in sorted((before_files.keys() | after_files.keys()) - {'manifest.json'}):
+        bp, ap = before_files.get(sub), after_files.get(sub)
+        b_bytes = bp.read_bytes() if bp is not None else None
+        a_bytes = ap.read_bytes() if ap is not None else None
+        if b_bytes != a_bytes:
+            _validate_westbay_path(f'{PACK}/{sub}')
     report = _base.make(
         before_baked, after_baked, output,
         area_id=AREA_ID, pack=PACK, owned_manifest_keys=owned_manifest_keys,
