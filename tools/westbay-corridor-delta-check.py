@@ -207,8 +207,15 @@ def check_install_and_refusals():
         (bad_make_case / patch.PACK / 'building-foundations.json').unlink()
         (bad_make_case / patch.PACK / 'Building-Foundations.json').write_bytes((tmp / 'bf-after.json').read_bytes())
         bad_make_case_out = tmp / 'bad-make-case-out'
-        refused('Disallowed or non-canonical', patch.make, baked, bad_make_case, bad_make_case_out, verify=False)
-        assert not bad_make_case_out.exists(), 'refused non-canonical make() must not create output directory'
+        refused('Duplicate or case-colliding receipt path', patch.make, baked, bad_make_case, bad_make_case_out, verify=False)
+        assert not bad_make_case_out.exists(), 'refused case-colliding make() must not create output directory'
+
+        bad_make_disallowed = tmp / 'bad-make-disallowed-after'
+        shutil.copytree(after_src, bad_make_disallowed)
+        (bad_make_disallowed / patch.PACK / 'Extra-File.json').write_bytes(b'{}\n')
+        bad_make_disallowed_out = tmp / 'bad-make-disallowed-out'
+        refused('Disallowed or non-canonical', patch.make, baked, bad_make_disallowed, bad_make_disallowed_out, verify=False)
+        assert not bad_make_disallowed_out.exists(), 'refused disallowed make() must not create output directory'
 
         bad_make_t263 = tmp / 'bad-make-t263-after'
         shutil.copytree(after_src, bad_make_t263)
