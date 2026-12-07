@@ -238,7 +238,15 @@ export class Towing {
     const v = this.vehicle;
     if (!this.placementTrial) this.placementTrial = new Towing(Object.create(v) as Vehicle, this.terrain, this.roads, this.loaded, this.touch, this.world, false);
     const trial = this.placementTrial, body = trial.vehicle;
-    const deck = this.roads.deckHeight(pose.x, pose.z),land = this.terrain.heightAt(pose.x, pose.z,pose.y);
+    const deck = this.roads.deckHeight(pose.x, pose.z);
+    let land: number | null;
+    if (this.terrain.withGroundContact) {
+      const ref = this.groundPoint ?? { y: 0 };
+      ref.y = pose.y ?? v.y;
+      land = this.terrain.withGroundContact(ref, () => this.terrain.heightAt(pose.x, pose.z, pose.y), true);
+    } else {
+      land = this.terrain.heightAt(pose.x, pose.z, pose.y);
+    }
     body.x = pose.x; body.z = pose.z; body.heading = pose.heading; body.y = land === null ? v.y : deckCounts(deck,pose.y??land,this.terrain.cartRoads) ? Math.max(land,deck) : land;
     body.pitch = v.pitch; body.roll = v.roll; body.vx = body.vz = body.vy = body.speed = 0;
     const waitingRoad = land === null && this.roads.nearest(pose.x, pose.z, 30) !== null;

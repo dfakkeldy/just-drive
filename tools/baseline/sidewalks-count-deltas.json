@@ -144,9 +144,9 @@
     "requests": 1
   },
   "new-player-start/desktop-explore-truck": {
-    "calls": -2,
-    "triangles": 9726,
-    "geometries": 1,
+    "calls": -6,
+    "triangles": 5513,
+    "geometries": -3,
     "textures": 0,
     "programs": 0,
     "readyTiles": 0,
@@ -288,17 +288,17 @@
     "requests": 1
   },
   "pointtupper-start/desktop-explore-truck": {
-    "calls": -7,
-    "triangles": -23117,
-    "geometries": -7,
+    "calls": -10,
+    "triangles": -16127,
+    "geometries": -9,
     "textures": 0,
     "programs": 0,
     "readyTiles": 0,
     "requests": 1
   },
   "pointtupper-start/phone-explore-truck": {
-    "calls": -1,
-    "triangles": 1290,
+    "calls": 0,
+    "triangles": 2514,
     "geometries": 1,
     "textures": 0,
     "programs": 0,
