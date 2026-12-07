@@ -90,7 +90,9 @@ for (const [name, spec] of fleet) {
     assert.ok(!run.trailerAir && run.trailerRise === 0, `${profile}: trailer stays down with no upward impulse`);
   }
   assert.equal(drive(name, spec, profiles.flat, 25, { refine: true }).takeoff, null, `${name}: a tile rebase stays grounded`);
-  assert.equal(drive(name, spec, (_x, z) => z > .75 ? 1.4 : 0, 25, { push: true }).takeoff, null, `${name}: side push stays grounded`);
+  const pushRun = drive(name, spec, (_x, z) => z > .75 ? 1.4 : 0, 25, { push: true });
+  assert.equal(pushRun.takeoff, null, `${name}: side push stays grounded`);
+  assert.ok(!pushRun.trailerAir && pushRun.trailerRise === 0, `${name}: side push keeps trailer grounded`);
 
   const slow = drive(name, spec, profiles.crest, 16);
   const fast = drive(name, spec, profiles.crest, 25);
@@ -205,12 +207,45 @@ for (const profile of ['flat', 'rising', 'seam', 'raisedSeam', 'loweredSeam', 'l
   const run = driveBuiltDeck({ kind: 10, deckDriving: false, speed: 20, profile: profiles[profile] });
   assert.ok(run.air === 0 && run.maxRise === 0, `yard ${profile}: trailer must stay grounded: ${JSON.stringify(run)}`);
 }
-// A 29 cm dip, 16 cm wide, on a 10% incline must stay grounded on yard surfaces and modern road bridges alike.
-const narrowInclineDip = x => .1 * x - (x >= 0 && x < .16 ? .29 : 0);
-for (const [label, opts] of [
-  ['yard surface narrow dip', { kind: 10, deckDriving: false, roadDeck: false }],
-  ['modern road bridge narrow dip', { kind: 9, deckDriving: false, roadDeck: true }],
-]) {
-  const run = driveBuiltDeck({ ...opts, speed: 10, profile: narrowInclineDip });
-  assert.ok(run.air === 0 && run.maxRise === 0, `${label}: trailer must stay grounded: ${JSON.stringify(run)}`);
+// A narrow dip (29 cm or 51 cm deep, 16 cm wide) on a 10% incline must stay grounded on yard, bridge, and road surfaces.
+for (const depth of [.29, .51]) {
+  const narrowInclineDip = x => .1 * x - (x >= 0 && x < .16 ? depth : 0);
+  for (const [label, opts] of [
+    [`yard surface ${Math.round(depth * 100)} cm narrow dip`, { kind: 10, deckDriving: false, roadDeck: false }],
+    [`modern road bridge ${Math.round(depth * 100)} cm narrow dip`, { kind: 9, deckDriving: false, roadDeck: true }],
+    [`normal road ${Math.round(depth * 100)} cm narrow dip`, { kind: 2, deckDriving: false, roadDeck: false }],
+  ]) {
+    const run = driveBuiltDeck({ ...opts, speed: 10, profile: narrowInclineDip });
+    assert.ok(run.air === 0 && run.maxRise === 0, `${label}: trailer must stay grounded: ${JSON.stringify(run)}`);
+  }
+}
+// A 40 cm sideways position correction across a shoulder drop must not launch a slow coupled trailer.
+{
+  const shoulder = (_x, z) => z > 1.2 ? -1 : .1 * z;
+  const terrain = {
+    seaLevel: -100, heightAt: shoulder, withContactHeight: (_, read) => read(),
+    withGroundContact: (_, read) => read(),
+    surfaceAt: (x, z) => ({
+      ground: shoulder(x, z), kind: 2, roadDist: 0, halfWidth: 10,
+      canopy: 0, level: 8, bridge: false, washboard: false,
+    }),
+  };
+  const node = () => new THREE.Object3D();
+  const root = new THREE.Group();
+  const v = new Vehicle({ root, body: node(), brakeLights: [], steer: { fl: node(), fr: node() },
+    wheels: { fl: node(), fr: node(), rl: node(), rr: node() } }, terrain, roads, -100, TRUCK_SPEC);
+  assert.ok(v.place(0, 0, Math.PI / 2));
+  const tow = new Towing(v, terrain, roads);
+  assert.ok(tow.attached);
+  v.assist = 0; v.vx = v.speed = 2; v.vz = 0;
+  let air = 0, maxRise = 0;
+  for (let i = 0; i < 120; i++) {
+    v.update(dt, { throttle: Math.max(-1, Math.min(1, (2 - v.speed) * 2)), steer: 0, handbrake: false }, () => {
+      if (i === 20) v.z += .4;
+      tow.step(dt);
+      if (tow.airborne) air++;
+      maxRise = Math.max(maxRise, tow.vy);
+    });
+  }
+  assert.ok(air === 0 && maxRise === 0, `slow sideways push across shoulder must keep trailer grounded: ${JSON.stringify({ air, maxRise })}`);
 }

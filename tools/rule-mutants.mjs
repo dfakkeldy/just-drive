@@ -75,7 +75,11 @@ const suites = {
       ['no drop threshold', 'peak - support > LANDING_DROP', 'peak - support > 0'],
       ['slow roll-off launches upward', 'if (ledge) return speed <= 3 ? 0 : velocity;', 'if (ledge) return velocity;'],
       ['no trailer built-ramp probe', 'if (this.samplesReady) {', 'if (false && this.samplesReady) {', 'towing.ts'],
-      ['trailer leading probe skips sustained check', 'this.ground(prev.x, prev.z, prev.height), prev.height, false, grade', 'this.ground(prev.x, prev.z, prev.height), prev.height, true, grade', 'towing.ts'],
+      ['trailer leading probe skips sustained check', 'if (between !== null && prev.height - between > LIP_DROP && ahead !== null && prev.height - ahead > LIP_DROP) {', 'if (true) {', 'towing.ts'],
+      ['trailer leading probe uses step displacement velocity',
+        'if (along <= 0 || across > Math.max(along * .5, .02) || Math.hypot(dispX, dispZ) > vSpeed * dt * 1.5 + .03) continue;\n          const grade = this.slopeX * tx + this.slopeZ * tz;\n          const probeDt = Math.max(dt, along / vSpeed);\n          const candidate = crestVelocity(this.launchGround, prev.x, prev.z, vx, vz, probeDt, this.ground(prev.x, prev.z, prev.height), prev.height, false, grade);\n          if (candidate === null) continue;\n          const nearDist = Math.max(.5, along + .25), farDist = Math.max(1.5, along + 1.25);\n          const between = this.ground(prev.x + tx * nearDist, prev.z + tz * nearDist, prev.height + grade * nearDist);\n          const ahead = this.ground(prev.x + tx * farDist, prev.z + tz * farDist, prev.height + grade * farDist);',
+        'const wVx = dispX / dt, wVz = dispZ / dt, wSpeed = Math.hypot(wVx, wVz);\n          if (wSpeed <= .05) continue;\n          const wx = wVx / wSpeed, wz = wVz / wSpeed, grade = this.slopeX * wx + this.slopeZ * wz;\n          const candidate = crestVelocity(this.launchGround, prev.x, prev.z, wVx, wVz, dt, this.ground(prev.x, prev.z, prev.height), prev.height, false, grade);\n          if (candidate === null) continue;\n          const between = this.ground(prev.x + wx * .5, prev.z + wz * .5, prev.height + grade * .5);\n          const ahead = this.ground(prev.x + wx * 1.5, prev.z + wz * 1.5, prev.height + grade * 1.5);',
+        'towing.ts'],
     ],
   },
   mine: {
