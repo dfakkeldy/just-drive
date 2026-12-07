@@ -249,6 +249,9 @@ function numericState({ v, rig, terrain, roads }) {
     if (path === 'vehicle.placeReference') { assert.ok(o === undefined || Number.isFinite(o), 'retry reference height is finite'); return; }
     // So is the point a height-free placement keeps asking for its deck at (placeAt).
     if (path === 'vehicle.inferX' || path === 'vehicle.inferZ') { assert.ok(Number.isFinite(o), 'placement inference point is finite'); return; }
+    // #336 added two scratch fields for a towed truck's drawn-ground contact: the dt handed to update() and the
+    // reference height for placement. They hold no physical state; omit them so every pinned value stays exact.
+    if (path === 'vehicle.updateDt' || path === 'vehicle.placeContact.y') { assert.ok(Number.isFinite(o), `${path} is finite`); return; }
     if (typeof o === 'number') { assert.ok(Number.isFinite(o), `non-finite ${path}`); fields.push(path); values.push(o); }
     else if (o && typeof o === 'object' && !seen.has(o)) {
       seen.add(o);
