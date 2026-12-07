@@ -1,6 +1,6 @@
 import { insidePlayable, nearestBounds } from './playable-bounds';
 import { DECK_CONTACT_BAND, deckCounts } from './bridge-contact';
-import {crestVelocity, GRAVITY as G, LEDGE_DROP} from './ground-motion';
+import {crestVelocity, GRAVITY as G, LEDGE_DROP, LIP_DROP} from './ground-motion';
 import * as THREE from 'three';
 import { TRAILER_SPEC as S, createTrailer, type Trailer } from './trailer';
 import { carriedDeckHeight, levelMatchedRoad, type Input, type Vehicle, type VehiclePlacement } from './vehicle';
@@ -411,21 +411,47 @@ export class Towing {
       this.y += this.hitch().y - this.hitchY; this.vy = this.vehicle.vy;
       this.solveCoupler(); return;
     }
+    const { vx, vz } = this.vehicle;
+    const vSpeed = Math.hypot(vx, vz);
+    let launch: number | null = null;
+    if (!placing && this.grounded && known && !this.supportMissing && !this.airborne && vSpeed > .05) {
+      if (this.samplesReady) {
+        // A leading tyre can leave a raised deck before the axle centre reaches the lip,
+        // dropping total support below Terrain.withDeck's 0.25 m underside gate on the next step.
+        // Qualify the step against physical velocity and require sustained lower support ahead so
+        // sideways push-outs and narrow dips stay grounded.
+        const tx = vx / vSpeed, tz = vz / vSpeed;
+        const i0 = vx * Math.sin(this.heading) - vz * Math.cos(this.heading) >= 0 ? 0 : 2;
+        for (let k = 0; k < 2 && launch === null; k++) {
+          const prev = this.groundSamples[i0 + k], cur = this.contacts[i0 + k];
+          if (prev.height - cur.ground <= LIP_DROP) continue;
+          const dispX = cur.x - prev.x, dispZ = cur.z - prev.z;
+          const along = dispX * tx + dispZ * tz, across = Math.abs(dispX * tz - dispZ * tx);
+          if (along <= 0 || across > Math.max(along * .5, .02) || Math.hypot(dispX, dispZ) > vSpeed * dt * 1.5 + .03) continue;
+          const grade = this.slopeX * tx + this.slopeZ * tz;
+          const probeDt = Math.max(dt, along / vSpeed);
+          const candidate = crestVelocity(this.launchGround, prev.x, prev.z, vx, vz, probeDt, this.ground(prev.x, prev.z, prev.height), prev.height, false, grade);
+          if (candidate === null) continue;
+          const nearDist = Math.max(.5, along + .25), farDist = Math.max(1.5, along + 1.25);
+          const nearY = prev.height + grade * nearDist, farY = prev.height + grade * farDist;
+          const between = this.ground(prev.x + tx * nearDist, prev.z + tz * nearDist, nearY);
+          const ahead = this.ground(prev.x + tx * farDist, prev.z + tz * farDist, farY);
+          if (between !== null && nearY - between > LIP_DROP && ahead !== null && farY - ahead > LIP_DROP) {
+            launch = candidate;
+            this.y = Math.max(this.y, total);
+          }
+        }
+      }
+      if (launch === null && (Math.abs(total - this.previousGround) > .015 || this.y - total >= LEDGE_DROP / 2)) {
+        const centre = this.ground(this.x, this.z);
+        launch = crestVelocity(this.launchGround, this.x, this.z, vx, vz, dt, centre, this.y);
+        if (launch !== null) this.y = Math.max(this.y, total, centre ?? total);
+      }
+      if (launch !== null) this.vy = launch;
+    }
     if (known) {
       for (let i = 0; i < 4; i++) { const p = this.groundSamples[i], contact = this.contacts[i]; p.x = contact.x; p.z = contact.z; p.plane = contact.plane; p.height = contact.height!; }
       this.samplesReady = true;
-    }
-    const { vx, vz } = this.vehicle;
-    let launch: number | null = null;
-    if (!placing && this.grounded && known && !this.supportMissing && !this.airborne
-      && vx * vx + vz * vz > .05 ** 2
-      && (Math.abs(total - this.previousGround) > .015 || this.y - total >= LEDGE_DROP / 2)) {
-      const centre = this.ground(this.x, this.z);
-      launch = crestVelocity(this.launchGround, this.x, this.z, vx, vz, dt, centre, this.y);
-      if (launch !== null) {
-        this.y = Math.max(this.y, total, centre ?? total);
-        this.vy = launch;
-      }
     }
     this.supportMissing = false; this.previousGround = total;
     const free = this.y + this.vy * dt - .5 * G * dt * dt;

@@ -73,6 +73,14 @@ const suites = {
       ['gentle lips use the smooth-ground margin', 'if (!lip || clearance <= 0 || height - ahead <= LIP_DROP) return null;', 'return null;'],
       ['two grooves count as a sustained lip', 'if (between === null || height - between <= LIP_DROP) return null;', ''],
       ['no drop threshold', 'peak - support > LANDING_DROP', 'peak - support > 0'],
+      ['slow roll-off launches upward', 'if (ledge) return speed <= 3 ? 0 : velocity;', 'if (ledge) return velocity;'],
+      ['no trailer built-ramp probe', 'if (this.samplesReady) {', 'if (false && this.samplesReady) {', 'towing.ts'],
+      ['trailer leading probe skips sustained check', 'if (between !== null && nearY - between > LIP_DROP && ahead !== null && farY - ahead > LIP_DROP) {', 'if (true) {', 'towing.ts'],
+      ['trailer leading probe ignores downhill slope', 'if (between !== null && nearY - between > LIP_DROP && ahead !== null && farY - ahead > LIP_DROP) {', 'if (between !== null && prev.height - between > LIP_DROP && ahead !== null && prev.height - ahead > LIP_DROP) {', 'towing.ts'],
+      ['trailer leading probe uses step displacement velocity',
+        'if (along <= 0 || across > Math.max(along * .5, .02) || Math.hypot(dispX, dispZ) > vSpeed * dt * 1.5 + .03) continue;\n          const grade = this.slopeX * tx + this.slopeZ * tz;\n          const probeDt = Math.max(dt, along / vSpeed);\n          const candidate = crestVelocity(this.launchGround, prev.x, prev.z, vx, vz, probeDt, this.ground(prev.x, prev.z, prev.height), prev.height, false, grade);\n          if (candidate === null) continue;\n          const nearDist = Math.max(.5, along + .25), farDist = Math.max(1.5, along + 1.25);\n          const nearY = prev.height + grade * nearDist, farY = prev.height + grade * farDist;\n          const between = this.ground(prev.x + tx * nearDist, prev.z + tz * nearDist, nearY);\n          const ahead = this.ground(prev.x + tx * farDist, prev.z + tz * farDist, farY);',
+        'const wVx = dispX / dt, wVz = dispZ / dt, wSpeed = Math.hypot(wVx, wVz);\n          if (wSpeed <= .05) continue;\n          const wx = wVx / wSpeed, wz = wVz / wSpeed, grade = this.slopeX * wx + this.slopeZ * wz;\n          const candidate = crestVelocity(this.launchGround, prev.x, prev.z, wVx, wVz, dt, this.ground(prev.x, prev.z, prev.height), prev.height, false, grade);\n          if (candidate === null) continue;\n          const nearY = prev.height + grade * .5, farY = prev.height + grade * 1.5;\n          const between = this.ground(prev.x + wx * .5, prev.z + wz * .5, nearY);\n          const ahead = this.ground(prev.x + wx * 1.5, prev.z + wz * 1.5, farY);',
+        'towing.ts'],
     ],
   },
   mine: {
@@ -99,7 +107,7 @@ const name = process.argv[2], suite = suites[name];
 assert.ok(suite, 'usage: node tools/rule-mutants.mjs <suite> [--base]');
 assert.ok(process.argv.slice(3).every(arg => arg === '--base'), 'unknown argument');
 const root = resolve(import.meta.dirname, '..');
-const cases = suite.mutants.map(([name, from, to]) => ({ name, edits: [{ file: `web/src/${suite.file ?? `${process.argv[2]}-rules.ts`}`, from, to }] }));
+const cases = suite.mutants.map(([name, from, to, file]) => ({ name, edits: [{ file: `web/src/${file ?? suite.file ?? `${process.argv[2]}-rules.ts`}`, from, to }] }));
 // Validate all anchors before running anything, including in --base mode.
 for (const test of cases) mutationSources(root, test);
 const scratch = mkdtempSync(join(tmpdir(), 'mmm-rule-mutants-'));

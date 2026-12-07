@@ -2,7 +2,7 @@ export const GRAVITY = 9.81;
 const LANDING_DROP = 1.25; // metres below the top of the flight
 const MAX_LAUNCH_SPEED = Math.sqrt(2 * GRAVITY * 3); // limit the rise above takeoff to three metres
 const APPROACH = .5;
-const LIP_DROP = .15;
+export const LIP_DROP = .15;
 export const LEDGE_DROP = .5;
 
 /** Compare the incoming tangent with the support the ride is about to reach. */
