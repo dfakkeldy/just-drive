@@ -410,6 +410,7 @@ judique-styles-delta	portable	yes	Python synthetic make/verify/install/rollback/
 porthood-corridor-delta	portable	yes	Python synthetic make/install/rollback/refusal fixture (runs in CI without data/); checks Port Hood corridor-shaping land state before/after and building-foundations alignment when data/baked exists
 cansocauseway-corridor-delta	portable	yes	Python seam-keep-box and synthetic make/install/rollback/refusal fixture (runs in CI without data/); checks Canso Causeway corridor-shaping land state before/after and building-foundations alignment when data/baked exists
 pointtupper-corridor-delta	portable	yes	Python seam-keep-box and synthetic make/install/rollback/refusal fixture (runs in CI without data/); checks Point Tupper corridor-shaping land state before/after, building-foundations alignment, and Road 107 pole clearance when data/baked exists
+westbay-corridor-delta	portable	yes	Python seam/quarry keep-box and synthetic make/install/rollback/refusal fixture (runs in CI without data/); checks West Bay corridor-shaping land state before/after, building-foundations alignment, and track 263 preservation when data/baked exists
 mode-switch	portable	yes	Pure Node check for same-origin mode and area switching; no land data needed
 mode-switch-mutations	portable	yes	Twelve in-memory mutants for mode-switch.ts; no land data needed
 mode-switch-browser	unproven	no	Hardware WebGL phone standalone 390x844 and desktop 1280x800 mode/area switching flow across Mabou and Judique

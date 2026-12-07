@@ -31,7 +31,13 @@ export const BRIDGE_DECK_ASSETS:Readonly<Record<string,BridgeDeckAsset|undefined
   "westbay": {
     "file": "bridge-decks.bin",
     "bytes": 275432,
-    "sha256": "04073bd5634a03efe746a5f56c56571a5c71f96c517f06353f075311cf3a9ed8"
+    "sha256": "04073bd5634a03efe746a5f56c56571a5c71f96c517f06353f075311cf3a9ed8",
+    "alt": [
+      {
+        "bytes": 274176,
+        "sha256": "9968e7a0f7b9a2e134158de74a408f98ad6f740140d3494c68f9fd7703d97157"
+      }
+    ]
   },
   "pointtupper": {
     "file": "bridge-decks.bin",
