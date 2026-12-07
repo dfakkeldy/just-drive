@@ -1,6 +1,6 @@
 import { insidePlayable, nearestBounds } from './playable-bounds';
 import { DECK_CONTACT_BAND, deckCounts } from './bridge-contact';
-import {crestVelocity, GRAVITY as G, LEDGE_DROP} from './ground-motion';
+import {crestVelocity, GRAVITY as G, LEDGE_DROP, LIP_DROP} from './ground-motion';
 import * as THREE from 'three';
 import { TRAILER_SPEC as S, createTrailer, type Trailer } from './trailer';
 import { carriedDeckHeight, levelMatchedRoad, type Input, type Vehicle, type VehiclePlacement } from './vehicle';
@@ -333,12 +333,9 @@ export class Towing {
     const ux = (h.x - this.hx) / dt, uz = (h.z - this.hz) / dt, speed = Math.hypot(ux, uz);
     const fx = Math.sin(this.heading), fz = -Math.cos(this.heading), rx = Math.cos(this.heading), rz = Math.sin(this.heading);
     let mu = 0;
-    let ramp = false;
     for (const wheel of this.contacts) {
-      const surface = this.terrain.surfaceAt(wheel.x, wheel.z, wheel.height ?? wheel.plane);
-      const onSurface = !!surface && surface.roadDist <= surface.halfWidth + .4;
-      mu += (onSurface ? surface.washboard ? .38 : surface.kind <= 2 || surface.kind === 9 || surface.kind === 13 ? 1 : .72 : .5) / 4;
-      if (surface && (surface.deck === true && surface.roadDeck !== true || onSurface && surface.kind >= 8 && surface.kind <= 10)) ramp = true;
+      const surface = this.terrain.surfaceAt(wheel.x, wheel.z,wheel.y);
+      mu += (surface && surface.roadDist <= surface.halfWidth + .4 ? surface.washboard ? .38 : surface.kind <= 2 || surface.kind === 9 || surface.kind === 13 ? 1 : .72 : .5) / 4;
     }
     const truckYaw = wrap(v.heading - this.previous.heading) / dt;
     const high = clamp((speed - 95 / 3.6) / 9, 0, 1);
@@ -363,7 +360,7 @@ export class Towing {
     const hitch = this.hitch();
     this.x = hitch.x - Math.sin(this.heading) * S.drawbar; this.z = hitch.z + Math.cos(this.heading) * S.drawbar;
     // Start from the coupled axle position, not a horizontal approximation, before sampling its wheels.
-    this.solveCoupler(); this.attitude(false, dt, ramp);
+    this.solveCoupler(); this.attitude(false, dt);
     this.collide(dt);
     const now = this.hitch(); this.hx = now.x; this.hz = now.z; this.hitchY = now.y;
     this.previous.x = v.x; this.previous.z = v.z; this.previous.y = v.y; this.previous.heading = v.heading;
@@ -390,7 +387,7 @@ export class Towing {
     this.local.set(0, S.couplerHeight, -S.drawbar).applyEuler(this.euler.set(this.pitch, -this.heading, this.roll, 'YXZ'));
     this.x = h.x - this.local.x; this.z = h.z - this.local.z;
   }
-  private attitude(placing: boolean, dt = STEP, ramp = false): void {
+  private attitude(placing: boolean, dt = STEP): void {
     if (!placing) this.correctGround();
     this.euler.set(this.pitch, -this.heading, this.roll, 'YXZ');
     const sea = typeof this.terrain.seaLevel === 'number' ? this.terrain.seaLevel : DEFAULT_SEA_LEVEL;
@@ -417,20 +414,18 @@ export class Towing {
     const { vx, vz } = this.vehicle;
     let launch: number | null = null;
     if (!placing && this.grounded && known && !this.supportMissing && !this.airborne && vx * vx + vz * vz > .05 ** 2) {
-      if (ramp && this.samplesReady) {
-        // On a built ramp, the projected leading axle leaves the lip before the axle centre reaches it.
-        // Probing from its previous contact midpoint to its current one keeps consecutive steps contiguous
-        // and reads the deck before this.y drops below Terrain.withDeck's 0.25 m underside gate.
-        const i0 = vx * Math.sin(this.heading) - vz * Math.cos(this.heading) >= 0 ? 0 : 2, i1 = i0 + 1;
-        const prevLx = (this.groundSamples[i0].x + this.groundSamples[i1].x) / 2;
-        const prevLz = (this.groundSamples[i0].z + this.groundSamples[i1].z) / 2;
-        const lx = (this.contacts[i0].x + this.contacts[i1].x) / 2;
-        const lz = (this.contacts[i0].z + this.contacts[i1].z) / 2;
-        const axVx = (lx - prevLx) / dt, axVz = (lz - prevLz) / dt, axSpeed = Math.hypot(axVx, axVz);
-        if (axSpeed > .05) {
-          const grade = (this.slopeX * axVx + this.slopeZ * axVz) / axSpeed;
-          const referenceY = (this.groundSamples[i0].height + this.groundSamples[i1].height) / 2;
-          launch = crestVelocity(this.launchGround, prevLx, prevLz, axVx, axVz, dt, this.ground(prevLx, prevLz, referenceY), referenceY, true, grade);
+      if (this.samplesReady) {
+        // A leading tyre can leave a raised deck before the axle centre reaches the lip,
+        // dropping total support below Terrain.withDeck's 0.25 m underside gate on the next step.
+        // Keep edgeOnly false so narrow seams and dips still need sustained lower support ahead.
+        const i0 = (this.contacts[0].x - this.groundSamples[0].x) * Math.sin(this.heading) - (this.contacts[0].z - this.groundSamples[0].z) * Math.cos(this.heading) >= 0 ? 0 : 2;
+        for (let k = 0; k < 2 && launch === null; k++) {
+          const prev = this.groundSamples[i0 + k], cur = this.contacts[i0 + k];
+          if (prev.height - cur.ground <= LIP_DROP) continue;
+          const wVx = (cur.x - prev.x) / dt, wVz = (cur.z - prev.z) / dt, wSpeed = Math.hypot(wVx, wVz);
+          if (wSpeed <= .05) continue;
+          const grade = (this.slopeX * wVx + this.slopeZ * wVz) / wSpeed;
+          launch = crestVelocity(this.launchGround, prev.x, prev.z, wVx, wVz, dt, this.ground(prev.x, prev.z, prev.height), prev.height, false, grade);
           if (launch !== null) this.y = Math.max(this.y, total);
         }
       }

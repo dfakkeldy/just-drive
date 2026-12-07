@@ -73,7 +73,9 @@ const suites = {
       ['gentle lips use the smooth-ground margin', 'if (!lip || clearance <= 0 || height - ahead <= LIP_DROP) return null;', 'return null;'],
       ['two grooves count as a sustained lip', 'if (between === null || height - between <= LIP_DROP) return null;', ''],
       ['no drop threshold', 'peak - support > LANDING_DROP', 'peak - support > 0'],
-      ['no trailer built-ramp probe', 'if (ramp && this.samplesReady) {', 'if (false && ramp && this.samplesReady) {', 'towing.ts'],
+      ['slow roll-off launches upward', 'if (ledge) return speed <= 3 ? 0 : velocity;', 'if (ledge) return velocity;'],
+      ['no trailer built-ramp probe', 'if (this.samplesReady) {', 'if (false && this.samplesReady) {', 'towing.ts'],
+      ['trailer leading probe skips sustained check', 'this.ground(prev.x, prev.z, prev.height), prev.height, false, grade', 'this.ground(prev.x, prev.z, prev.height), prev.height, true, grade', 'towing.ts'],
     ],
   },
   mine: {

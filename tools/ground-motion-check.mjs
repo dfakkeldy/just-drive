@@ -124,16 +124,16 @@ assert.equal(probe(grooves, 10), null, 'two grooves with support between them do
 assert.equal(probe(notchOnDescent, 10), null, 'a groove before a separate descent does not release the ride');
 
 // Built-deck ramps (SLIP_RAMP and quarry/stunt decks) enforce Terrain.withDeck's 0.25 m underside gate:
-// a trailer that waits until its centre reaches the lip drops below that gate when its front axle leaves first.
-function driveBuiltDeck({ kind, deckDriving, speed, profile }) {
-  const deckAt = x => {
+// a trailer that waits until its centre reaches the lip drops below that gate when a leading tyre leaves first.
+function driveBuiltDeck({ kind, deckDriving = false, roadDeck = false, speed, profile, yawDeg = 0, reverse = false }) {
+  const deckAt = (x, z) => {
     if (profile) return null;
-    if (x < 0 || x > 17.2) return null;
+    if (x < 0 || x > 17.2 || Math.abs(z) > 4) return null;
     return x < 1.2 ? .12 * x / 1.2 : .12 + 1.78 * (x - 1.2) / 16;
   };
-  const ground = (x, _z, referenceY) => {
+  const ground = (x, z, referenceY) => {
     const base = profile ? profile(x) : 0;
-    const deck = deckAt(x);
+    const deck = deckAt(x, z);
     return deck !== null && referenceY !== undefined && Number.isFinite(referenceY) && deck <= referenceY + .25
       ? Math.max(base, deck) : base;
   };
@@ -141,12 +141,12 @@ function driveBuiltDeck({ kind, deckDriving, speed, profile }) {
     seaLevel: -100, heightAt: ground, withContactHeight: (_, read) => read(),
     withGroundContact: (_, read) => read(),
     surfaceAt: (x, z, referenceY) => {
-      const deck = deckAt(x);
+      const deck = deckAt(x, z);
       const onDeck = deck !== null && referenceY !== undefined && Number.isFinite(referenceY) && deck <= referenceY + .25;
       return {
         ground: ground(x, z, referenceY), kind: onDeck && deckDriving ? 9 : kind,
-        roadDist: 0, halfWidth: 10, canopy: 0, level: 8, bridge: false, washboard: false,
-        deck: onDeck && deckDriving,
+        roadDist: 0, halfWidth: 10, canopy: 0, level: 8, bridge: roadDeck, washboard: false,
+        deck: (onDeck && deckDriving) || roadDeck, roadDeck,
       };
     },
   };
@@ -154,13 +154,18 @@ function driveBuiltDeck({ kind, deckDriving, speed, profile }) {
   const root = new THREE.Group();
   const v = new Vehicle({ root, body: node(), brakeLights: [], steer: { fl: node(), fr: node() },
     wheels: { fl: node(), fr: node(), rl: node(), rr: node() } }, terrain, roads, -100, TRUCK_SPEC);
-  assert.ok(v.place(-14, 0, Math.PI / 2));
+  const yaw = yawDeg * Math.PI / 180;
+  const heading = (reverse ? -Math.PI / 2 : Math.PI / 2) + yaw;
+  const startX = reverse ? -12 : -14;
+  const startZ = -(17.2 - startX) * Math.tan(yaw);
+  assert.ok(v.place(startX, startZ, heading));
   const tow = new Towing(v, terrain, roads);
   assert.ok(tow.attached);
   v.assist = 0;
+  const target = reverse ? -speed : speed;
   let air = 0, landed = false, launchVy = null, launchSpeed = 0, maxRise = 0;
   for (let i = 0; i < 120 * 24; i++) {
-    const throttle = Math.max(-1, Math.min(1, (speed - v.speed) * 2));
+    const throttle = Math.max(-1, Math.min(1, (target - v.speed) * 2));
     v.update(dt, { throttle, steer: 0, handbrake: false }, () => {
       tow.step(dt);
       if (tow.airborne) {
@@ -174,16 +179,38 @@ function driveBuiltDeck({ kind, deckDriving, speed, profile }) {
   return { air, landed, launchVy, launchSpeed, maxRise };
 }
 
-for (const [label, opts] of [['yard slip ramp', { kind: 10, deckDriving: false }], ['stunt deck ramp', { kind: 0, deckDriving: true }]]) {
-  for (const speed of [2.5, 10, 18]) {
+for (const [label, opts] of [
+  ['yard slip ramp', { kind: 10, deckDriving: false }],
+  ['stunt deck ramp', { kind: 0, deckDriving: true }],
+  ['angled 2.3 deg yard slip ramp', { kind: 10, deckDriving: false, yawDeg: 2.3 }],
+  ['reverse yard slip ramp', { kind: 10, deckDriving: false, reverse: true }],
+  ['reverse 2.3 deg yard slip ramp', { kind: 10, deckDriving: false, yawDeg: 2.3, reverse: true }],
+]) {
+  const speeds = opts.reverse ? [2.44, 5] : [2.44, 10, 18];
+  for (const speed of speeds) {
     const run = driveBuiltDeck({ ...opts, speed });
     assert.ok(run.air > 20 && run.landed, `${label} at ${speed} m/s: trailer must launch and land: ${JSON.stringify(run)}`);
-    const expected = run.launchSpeed <= 3 ? 0 : run.launchSpeed * (1.78 / 16);
-    assert.ok(Math.abs(run.launchVy + 9.81 * dt - expected) < .35, `${label} at ${speed} m/s: launch vy matches ramp grade: ${JSON.stringify(run)}`);
+    if (run.launchSpeed <= 3) {
+      assert.ok(Math.abs(run.launchVy + 9.81 * dt) < 1e-9 && run.maxRise <= 0,
+        `${label} at ${speed} m/s: slow roll-off must have zero upward impulse: ${JSON.stringify(run)}`);
+    } else {
+      const expected = run.launchSpeed * (1.78 / 16);
+      assert.ok(Math.abs(run.launchVy + 9.81 * dt - expected) < .35,
+        `${label} at ${speed} m/s: launch vy matches ramp grade: ${JSON.stringify(run)}`);
+    }
   }
   console.log('PASS built-deck trailer launch', label);
 }
 for (const profile of ['flat', 'rising', 'seam', 'raisedSeam', 'loweredSeam', 'lip']) {
   const run = driveBuiltDeck({ kind: 10, deckDriving: false, speed: 20, profile: profiles[profile] });
   assert.ok(run.air === 0 && run.maxRise === 0, `yard ${profile}: trailer must stay grounded: ${JSON.stringify(run)}`);
+}
+// A 29 cm dip, 16 cm wide, on a 10% incline must stay grounded on yard surfaces and modern road bridges alike.
+const narrowInclineDip = x => .1 * x - (x >= 0 && x < .16 ? .29 : 0);
+for (const [label, opts] of [
+  ['yard surface narrow dip', { kind: 10, deckDriving: false, roadDeck: false }],
+  ['modern road bridge narrow dip', { kind: 9, deckDriving: false, roadDeck: true }],
+]) {
+  const run = driveBuiltDeck({ ...opts, speed: 10, profile: narrowInclineDip });
+  assert.ok(run.air === 0 && run.maxRise === 0, `${label}: trailer must stay grounded: ${JSON.stringify(run)}`);
 }
