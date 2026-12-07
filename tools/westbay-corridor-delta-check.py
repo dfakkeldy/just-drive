@@ -232,8 +232,9 @@ def check_install_and_refusals():
         assert json.loads((pack_before / 'manifest.json').read_text())['height'] == {'scale': 0.01, 'offset': -100}
         (pack_before / 'buildings.json').write_bytes(buildings_payload)
 
-        # Missing buildings.json AND missing manifest['buildings'] must still refuse when delta ships building-foundations.json,
-        # even if an alternate receipt attempts to add buildings.json in the staged overlay.
+        # Missing buildings.json AND missing manifest['buildings'] must refuse when delta ships building-foundations.json;
+        # alternate receipts staging buildings.json, Buildings.json, Building-Foundations.json, or track 263 tiles must also
+        # be rejected during receipt validation and install with zero writes.
         (pack_before / 'buildings.json').unlink()
         m_no_b = dict(base_manifest)
         m_no_b.pop('buildings', None)
@@ -242,32 +243,50 @@ def check_install_and_refusals():
         refused('manifest.buildings must declare buildings.json', patch.install, delta, baked,
                 receipt_path=receipt_file, predecessors=(), track263=t263_rec)
         assert not (delta / 'before').exists(), 'refused missing-buildings install must not write backups'
-        alt_after = tmp / 'alt-add-buildings-after'
-        shutil.copytree(after_src, alt_after)
-        alt_m = dict(after_manifest)
-        alt_m.pop('buildings', None)
-        (alt_after / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(alt_m))
-        alt_delta = tmp / 'alt-add-buildings-delta'
-        alt_rec = patch.make(baked, alt_after, alt_delta, verify=False)
-        alt_rec_file = tmp / 'alt-add-buildings-hashes.json'
-        alt_rec_file.write_bytes(patch.pretty_json(alt_rec))
-        refused('manifest.buildings must declare buildings.json', patch.verify_after_foundations, baked, alt_delta, alt_rec)
-        refused('manifest.buildings must declare buildings.json', patch.install, alt_delta, baked,
-                receipt_path=alt_rec_file, predecessors=(), track263=t263_rec)
-        assert not (alt_delta / 'before').exists(), 'refused overlay-buildings install must not write backups'
-        assert not (pack_before / 'buildings.json').exists()
+
+        # Alternate casing for protected filenames (Building-Foundations.json, Buildings.json) and track 263 tiles must refuse.
+        for idx, (bad_rel, payload, want_err) in enumerate((
+            (f'{patch.PACK}/Building-Foundations.json', (tmp / 'bf-after.json').read_bytes(), 'Disallowed or non-canonical'),
+            (f'{patch.PACK}/Buildings.json', buildings_payload, 'Disallowed or non-canonical'),
+            (f'{patch.PACK}/buildings.json', buildings_payload, 'Disallowed or non-canonical'),
+            (f'{patch.PACK}/8/156_152.PNG', t263_l8, 'must not touch track 263 tile'),
+        )):
+            bad_delta = tmp / f'bad-case-{idx}'
+            shutil.copytree(delta, bad_delta)
+            bad_rec = json.loads(patch.pretty_json(receipt))
+            bad_rec['files'] = [e for e in bad_rec['files'] if e['file'].lower() != bad_rel.lower()]
+            bad_rec['files'].append({
+                'file': bad_rel,
+                'before': None,
+                'sha256': patch.sha(payload),
+                'bytes': len(payload),
+            })
+            bad_rec['counts'] = {
+                'replaced': sum(1 for e in bad_rec['files'] if e['before'] is not None and e['sha256'] is not None),
+                'added': sum(1 for e in bad_rec['files'] if e['before'] is None and e['sha256'] is not None),
+                'removed': sum(1 for e in bad_rec['files'] if e['sha256'] is None),
+                'totalFiles': len(bad_rec['files']),
+                'totalBytes': sum(e['bytes'] for e in bad_rec['files']),
+            }
+            bad_target = bad_delta / bad_rel
+            bad_target.parent.mkdir(parents=True, exist_ok=True)
+            bad_target.write_bytes(payload)
+            (bad_delta / 'hashes.json').write_bytes(patch.pretty_json(bad_rec))
+            bad_rec_file = tmp / f'bad-rec-{idx}.json'
+            bad_rec_file.write_bytes(patch.pretty_json(bad_rec))
+            refused(want_err, patch.validate_receipt, bad_rec)
+            refused(want_err, patch.verify_after_foundations, baked, bad_delta, bad_rec)
+            refused(want_err, patch.install, bad_delta, baked,
+                    receipt_path=bad_rec_file, predecessors=(), track263=t263_rec)
+            assert not (bad_delta / 'before').exists(), f'refused {bad_rel} install must not write backups'
+            assert not (pack_before / 'buildings.json').exists()
+
         # Even with manifest['buildings'] present, missing live buildings.json must refuse before any write.
         (pack_before / 'manifest.json').write_bytes(patch.compact_json(base_manifest))
-        alt_after2 = tmp / 'alt-add-buildings2-after'
-        shutil.copytree(after_src, alt_after2)
-        alt_delta2 = tmp / 'alt-add-buildings2-delta'
-        alt_rec2 = patch.make(baked, alt_after2, alt_delta2, verify=False)
-        alt_rec2_file = tmp / 'alt-add-buildings2-hashes.json'
-        alt_rec2_file.write_bytes(patch.pretty_json(alt_rec2))
-        refused('missing live buildings.json', patch.verify_after_foundations, baked, alt_delta2, alt_rec2)
-        refused('missing live buildings.json', patch.install, alt_delta2, baked,
-                receipt_path=alt_rec2_file, predecessors=(), track263=t263_rec)
-        assert not (alt_delta2 / 'before').exists(), 'refused missing-live-buildings overlay install must not write backups'
+        refused('missing live buildings.json', patch.verify_after_foundations, baked, delta, receipt)
+        refused('missing live buildings.json', patch.install, delta, baked,
+                receipt_path=receipt_file, predecessors=(), track263=t263_rec)
+        assert not (delta / 'before').exists(), 'refused missing-live-buildings install must not write backups'
         (pack_before / 'buildings.json').write_bytes(buildings_payload)
 
         # Stale companion (matching source hash, wrong terrain elevation in staged mesh) must also refuse before any write.

@@ -28,6 +28,9 @@ TRACK263_FILES: tuple[str, ...] = (
     'areas/westbay/7/78_76.png',
     'areas/westbay/8/156_152.png',
 )
+_TRACK263_LOWER = frozenset(p.lower() for p in TRACK263_FILES)
+_ALLOWED_COMPANIONS = frozenset({'building-foundations.json', 'bridge-decks.bin'})
+_HEIGHT_TILE_RE = re.compile(r'^[78]/[0-9]+_[0-9]+\.png$')
 _HEX64 = re.compile(r'^[0-9a-f]{64}$')
 _BUILDING_AUDIT = None
 
@@ -170,7 +173,9 @@ def verify_after_foundations(baked: Path, delta: Path, receipt: dict, *,
         _base._assert_no_inner_symlinks(baked_root, f'{pack}/{sub}')
         return (pack_dir / sub).read_bytes()
 
-    ships_foundations = 'building-foundations.json' in overlay
+    overlay_lower = {k.lower() for k in overlay}
+    removed_lower = {k.lower() for k in removed}
+    ships_foundations = 'building-foundations.json' in overlay_lower
     b_decl = live_m.get('buildings')
     if b_decl is not None:
         if not isinstance(b_decl, dict) or b_decl.get('file') != 'buildings.json':
@@ -181,7 +186,7 @@ def verify_after_foundations(baked: Path, delta: Path, receipt: dict, *,
         _base._assert_no_inner_symlinks(baked_root, f'{pack}/buildings.json')
         if not (pack_dir / 'buildings.json').is_file():
             raise ValueError(f'{AREA_ID}: missing live buildings.json required to verify building-foundations.json')
-        if 'buildings.json' in overlay or 'buildings.json' in removed:
+        if 'buildings.json' in overlay_lower or 'buildings.json' in removed_lower:
             raise ValueError(f'{AREA_ID}: corridor delta must not add, replace, or remove buildings.json')
     if not has_file('buildings.json'):
         if b_decl:
@@ -197,22 +202,33 @@ def verify_after_foundations(baked: Path, delta: Path, receipt: dict, *,
 
 
 def validate_receipt(receipt: dict):
-    return _base.validate_receipt(receipt, area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS)
+    _base.validate_receipt(receipt, area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS)
+    prefix = f'{PACK}/'
+    for entry in receipt['files']:
+        rel = entry['file']
+        sub = rel[len(prefix):]
+        if rel.lower() in _TRACK263_LOWER:
+            raise ValueError(f'Corridor receipt must not touch track 263 tile: {rel!r}')
+        if sub not in _ALLOWED_COMPANIONS and not _HEIGHT_TILE_RE.fullmatch(sub):
+            raise ValueError(f'Disallowed or non-canonical West Bay corridor path: {rel!r}')
 
 
 def make(before_baked: Path, after_baked: Path, output: Path, *,
          verify: bool = True, receipt_path: Path = RECEIPT,
          owned_manifest_keys: tuple[str, ...] = OWNED_MANIFEST_KEYS, issue: int | None = 1104) -> dict:
-    return _base.make(
+    report = _base.make(
         before_baked, after_baked, output,
         area_id=AREA_ID, pack=PACK, owned_manifest_keys=owned_manifest_keys,
         verify=verify, receipt_path=receipt_path, issue=issue,
     )
+    validate_receipt(report)
+    return report
 
 
 def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] = (),
                predecessors: tuple[dict, ...] | list[dict] | None = None,
                track263: dict | None = None) -> tuple[str, list[str]]:
+    validate_receipt(receipt)
     state, details = _base.land_state(
         baked, receipt, area_id=AREA_ID, pack=PACK,
         allowed_manifest_keys=OWNED_MANIFEST_KEYS, later=later,
@@ -249,6 +265,7 @@ def installed_receipt(baked: Path, receipt_path: Path = RECEIPT, *, require_pack
 
 
 def verify_delta(delta: Path, receipt: dict) -> dict[str, bytes]:
+    validate_receipt(receipt)
     return _base.verify_delta(
         delta, receipt, area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
     )
@@ -281,6 +298,7 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
              track263: dict | None = None) -> str:
     _base._assert_no_symlink_path(delta)
     _base._assert_no_symlink_path(baked)
+    validate_receipt(json.loads(receipt_path.read_text()))
     t263_errors = _check_track263(baked, track263)
     if t263_errors:
         raise ValueError(
