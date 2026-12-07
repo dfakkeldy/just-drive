@@ -221,23 +221,12 @@ def validate_receipt(receipt: dict):
 def make(before_baked: Path, after_baked: Path, output: Path, *,
          verify: bool = True, receipt_path: Path = RECEIPT,
          owned_manifest_keys: tuple[str, ...] = OWNED_MANIFEST_KEYS, issue: int | None = 1104) -> dict:
-    before_r, after_r = before_baked.resolve(), after_baked.resolve()
-    assert_safe_stage_output(output, before_r, after_r)
-    before_files = _base._walk_pack(before_r / PACK)
-    after_files = _base._walk_pack(after_r / PACK)
-    for sub in sorted((before_files.keys() | after_files.keys()) - {'manifest.json'}):
-        bp, ap = before_files.get(sub), after_files.get(sub)
-        b_bytes = bp.read_bytes() if bp is not None else None
-        a_bytes = ap.read_bytes() if ap is not None else None
-        if b_bytes != a_bytes:
-            _validate_westbay_path(f'{PACK}/{sub}')
-    report = _base.make(
+    return _base.make(
         before_baked, after_baked, output,
         area_id=AREA_ID, pack=PACK, owned_manifest_keys=owned_manifest_keys,
         verify=verify, receipt_path=receipt_path, issue=issue,
+        validate=validate_receipt,
     )
-    validate_receipt(report)
-    return report
 
 
 def land_state(baked: Path, receipt: dict, later: tuple[dict, ...] | list[dict] = (),
