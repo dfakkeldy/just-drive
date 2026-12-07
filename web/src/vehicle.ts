@@ -261,6 +261,7 @@ export class Vehicle {
   private roadHeading: number | null = null;
   private shake = 0;
   private jolt = 0;         // a pothole hit, fading        // how hard rough ground rattles the body, for the eye only
+  private readonly placeContact = { y: 0 };
 
   constructor(readonly car: Rig, private terrain: Terrain, private roads: Roads, private seaLevel: number, readonly spec: VehicleSpec = CAR_SPEC) {
     car.root.rotation.order = 'YXZ';
@@ -300,13 +301,25 @@ export class Vehicle {
     x = pose.x; z = pose.z; heading = pose.heading;
     if (!safePlacement(x, z, heading, this.bounds, this.boundsExtension) || pose.y!==undefined&&!Number.isFinite(pose.y)) return false;
     // The pose's own reference picks the deck or the land under it, never the old pose's height.
-    const land=this.terrain.heightAt(x,z),g=land===null?null:this.groundAt(x,z,pose.y??land);
-    if (this instanceof Vehicle && this.#recovering && (g === null || !this.terrain.surfaceAt(x, z, g) || !this.allWheelsSupported(x, z, heading, g))) return false;
+    // A coupled trailer rests on drawn triangles (Towing.ground); sample a towed truck on that same ground.
+    const withTow = <T>(y: number, read: () => T): T => {
+      if (!this.towLoad || !this.terrain?.withGroundContact) return read();
+      const contact = this.placeContact ?? { y: 0 };
+      contact.y = y;
+      return this.terrain.withGroundContact(contact, read, true);
+    };
+    const expired = isSelf && this.#retrying && this.#deckWaiting && this.#deckWait >= DECK_WAIT_SECONDS;
+    const sampled = withTow(pose.y ?? this.y, () => {
+      const land = this.terrain.heightAt(x, z), g = land === null ? null : this.groundAt(x, z, pose.y ?? land);
+      const supported = !(this instanceof Vehicle && this.#recovering) || (g !== null && !!this.terrain.surfaceAt(x, z, g) && this.allWheelsSupported(x, z, heading, g));
+      const dry = (g === null && !expired) || (g !== null && this.isDryPose(x, z, g));
+      return { g, supported, dry };
+    });
+    const { g, dry } = sampled;
+    if (!sampled.supported) return false;
     // A height-free placement (placeAt, or its retry while waiting) on an unbuilt bridge span over water waits up to
     // DECK_WAIT_SECONDS for its deck as for land that is still loading: stuck, no physics, no safe points. Direct
     // place(), explicit heights and recoveries never take this path.
-    const expired = isSelf && this.#retrying && this.#deckWaiting && this.#deckWait >= DECK_WAIT_SECONDS;
-    const dry = (g === null && !expired) || (g !== null && this.isDryPose(x, z, g));
     const waitDeck = isSelf && !dry && !this.#recovering && !this.skipDeckWait && !(allowWait && this.#noDeckWait) && pose.y === undefined
       && (freshWait || (allowWait && this.#deckWait < DECK_WAIT_SECONDS))
       && this.roads.deckHeight(x, z) === null && placementOnSpan(this.roads, x, z);
@@ -334,7 +347,7 @@ export class Vehicle {
       this.#hasSafe = true;
     } else { this.stuck = true; this.#awaitingLoad = true; }   // wait for the ground to load
     if (this.car.setTravel) { this.suspension.fill(0); this.landingCompression = 0; }
-    this.captureGround();
+    withTow(this.y, () => this.captureGround());
     if (this.terrain.cartRoads && g !== null && !waitDeck) {
       this.eraPlacementPending=true;
       // Reset on the same four rough wheel contacts the first step measures, including clamped deck ends.
@@ -346,7 +359,7 @@ export class Vehicle {
         if(this.spec.locomotion !== 'horse'&&sw&&sw.kind>0&&sw.roadDist<=sw.halfWidth-.2){h-=potholeDepth(p.x,p.z,potholeDensity(sw.kind,sw.washboard,sw.gravel));if(sw.washboard)h-=washboard(p.x*ax+p.z*az);}
         sum+=h;
       }
-      if(known){this.y=this.prevGround=sum/4;this.vy=0;this.captureGround();}
+      if(known){this.y=this.prevGround=sum/4;this.vy=0;withTow(this.y, () => this.captureGround());}
     }
     this.sync(0);
     this.onPlaced?.();

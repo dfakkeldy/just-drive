@@ -30,7 +30,8 @@ export const PARK_BOARDS:Board[]=[
 export class Quarry {
   readonly group=new THREE.Group();
   readonly fixtures=new THREE.Group();
-  readonly solids:Solid[]=[];
+  private readonly solidList:Solid[]=[];
+  get solids():readonly Solid[]{return this.solidList;}
   readonly portalBeamVertices:number[]=[];
   readonly feet:{x:number;z:number;y:number;kind:string;vertices:number[]}[]=[];
   readonly rocks:Coast;
@@ -88,7 +89,7 @@ export class Quarry {
     this.rocks.group.name='Quarry fallen gypsum';this.group.add(this.rocks.group);
     this.water=new QuarryWater(terrain,this.atlas.texture);
     // Bounds are fixed even before the land loads. Every placement guard sees the complete static scene.
-    this.staticSolids=this.fixtureSolids();this.solids.push(...this.staticSolids);this.rebuildSolidGrid();
+    this.staticSolids=this.fixtureSolids();this.solidList.push(...this.staticSolids);this.rebuildSolidGrid();
   }
   attach(scene:THREE.Scene,water:WaterReflections|null):void {scene.add(this.group,this.water.group);this.bindWater(water);}
   bindWater(water:WaterReflections|null):void {this.boundWater=water;this.water.bind(water);water?.include(this.group);}
@@ -176,7 +177,7 @@ export class Quarry {
     }
     if(moved){mesh.instanceMatrix.needsUpdate=true;mesh.geometry.getAttribute('coastFoot').needsUpdate=true;mesh.computeBoundingSphere();}
   }
-  resolveSolids(car:Pushable):void {pushOut(car,this.solids);}
+  resolveSolids(car:Pushable):void {pushOut(car,this.solidList);}
   update(camera:THREE.Vector3,vehicle?:Pick<Vehicle,'x'|'z'|'roadName'|'surfaceName'>):void{
     this.water.update(camera,this.boundWater);
     if(vehicle && vehicle.roadName===null && this.site.contains(vehicle.x,vehicle.z)){const e=vehicle.x+this.site.village[0],n=this.site.village[1]-vehicle.z;vehicle.roadName=onApron(e,n)?'Sugar Camp unloading apron':vehicle.surfaceName==='dirt track'?'Sugar Camp tracks':null;}
@@ -190,8 +191,8 @@ export class Quarry {
     this.rocks.update(camera);
     if(changed){
     this.bedRunout();
-    this.solids.length=this.staticSolids.length;for(let i=0;i<this.staticSolids.length;i++)this.solids[i]=this.staticSolids[i];
-    for(const b of this.rocks.blocks)if(b.size>.4)this.solids.push({x:b.x,z:b.z,half:b.size*.9,halfWidth:b.size*1.1,heading:Math.PI-b.turn});
+    this.solidList.length=this.staticSolids.length;for(let i=0;i<this.staticSolids.length;i++)this.solidList[i]=this.staticSolids[i];
+    for(const b of this.rocks.blocks)if(b.size>.4)this.solidList.push({x:b.x,z:b.z,half:b.size*.9,halfWidth:b.size*1.1,heading:Math.PI-b.turn});
     this.rebuildSolidGrid();
     }
 

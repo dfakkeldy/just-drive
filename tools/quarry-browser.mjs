@@ -25,7 +25,7 @@ async function setup(){await p.read(`(async()=>{
  window.requestAnimationFrame=f=>{if(f.name==='frame'){window.quarryFrame=f;return 0;}return raf(f);};
  const {terrain:t,camera:c,renderer:r,quarry:k,vehicle:v,towing:tow,trees,water,roads}=mmm;let scene=v.car.root;while(scene.parent)scene=scene.parent;
  window.qp={THREE,t,c,r,k,v,tow,scene,trip,site,roads,trees,water,touchesPlayer};
- qp.teleport=(x,z,h)=>{const ok=mmm.fleet?mmm.fleet.startVisit(x,z,h):v.place(x,z,h);if(!ok)throw Error('quarry teleport failed at '+x.toFixed(1)+','+z.toFixed(1));};
+ qp.teleport=(x,z,h)=>{const exact=p=>Math.hypot(p.x-x,p.z-z)<.5&&Math.abs(Math.atan2(Math.sin(p.heading-h),Math.cos(p.heading-h)))<.1;const ok=mmm.fleet?mmm.fleet.startVisit(x,z,h,exact):v.place(x,z,h);if(!ok||!exact(v))throw Error('quarry teleport missed requested pose at '+x.toFixed(1)+','+z.toFixed(1));};
  qp.flushFrames=async(n=22)=>{for(let i=0;i<n;i++){await new Promise(r=>setTimeout(r,65));(window.quarryFrame??mmm.frame)?.(performance.now());}};
  qp.draw=()=>{t.uniforms.time.value=120;k.update(c.position,v);water?.update(c);try{r.render(scene,c);}finally{water?.settle();}water?.afterRender(c);};
  qp.view=async(e,n,eye=35,heading=0,pitch=-25)=>{
@@ -168,9 +168,12 @@ try{
  check(routePixels.before>10&&routePixels.removed===0,'Actual minimap pixels show route; removing live route removes those pixels',routePixels);
  // Actual water recovery from each lake at its elevated level, with the car, through normal fixed-step physics.
  await p.navigate(`${origin}/?area=westbay&mode=explore&vehicle=car&cam=631850,5064440,22,300,-20,60&camground=1&hud=0&radio=0`);await setup();
+ const lakeOk=l=>l.water&&l.sunk>1&&l.respawns===1&&l.stepJump>5&&l.loaded&&l.dry&&l.sunkAfter===0;
+ const runLake=(e,n,disable=false)=>p.read(`(async()=>{await qp.view(${e},${n},28,0,-35);let e=${e};while(qp.site.lakeAt(e,${n}))e-=2;const x=e-8-qp.t.manifest.village[0],z=qp.t.manifest.village[1]-${n};qp.v.place(x,z,Math.PI/2);qp.v.assist=0;let sunk=0,wet=false,respawns=0,stepJump=0;const realRespawn=qp.v.respawn.bind(qp.v);qp.v.respawn=${disable}?()=>{}:()=>{respawns++;realRespawn();};try{for(let i=0;i<120*20;i++){const px=qp.v.x,pz=qp.v.z,before=respawns;qp.step(1,0,false);sunk=Math.max(sunk,qp.v.sunk);wet=wet||!!qp.t.surfaceAt(qp.v.x,qp.v.z)?.water;if(respawns>before){stepJump=Math.hypot(qp.v.x-px,qp.v.z-pz);break;}}}finally{qp.v.respawn=realRespawn;}const endSurface=qp.t.surfaceAt(qp.v.x,qp.v.z),endHeight=qp.t.heightAt(qp.v.x,qp.v.z);return{distance:Math.hypot(qp.v.x-x,qp.v.z-z),stepJump,sunk,sunkAfter:qp.v.sunk,water:wet,respawns,loaded:endSurface!==null&&endHeight!==null,dry:!!endSurface&&!endSurface.water};})()`);
  for(const[e,n,level]of[[631900,5064500,27],[630700,5063000,15.4]]){
-  const lake=await p.read(`(async()=>{await qp.view(${e},${n},28,0,-35);let e=${e};while(qp.site.lakeAt(e,${n}))e-=2;const x=e-8-qp.t.manifest.village[0],z=qp.t.manifest.village[1]-${n};qp.v.place(x,z,Math.PI/2);qp.v.assist=0;let sunk=0,wet=false,recovered=false,wetX=x,wetZ=z;for(let i=0;i<120*20;i++){qp.step(1,0,false);if(qp.v.sunk>sunk){sunk=qp.v.sunk;wetX=qp.v.x;wetZ=qp.v.z;}wet=wet||!!qp.t.surfaceAt(qp.v.x,qp.v.z)?.water;if(sunk>1&&qp.v.sunk===0){recovered=true;break;}}const endWater=!!qp.t.surfaceAt(qp.v.x,qp.v.z)?.water;return{distance:Math.hypot(qp.v.x-x,qp.v.z-z),recoveryDistance:Math.hypot(qp.v.x-wetX,qp.v.z-wetZ),sunk,water:wet,recovered,dry:!endWater};})()`);
-  check(lake.water&&lake.sunk>1&&lake.recovered&&lake.dry&&lake.recoveryDistance>5,`Vehicle is lost and recovered from the ${level} m lake`,lake);
+  const lake=await runLake(e,n,false);
+  check(lakeOk(lake),`Vehicle is lost and recovered from the ${level} m lake`,lake);
+  if(level===27)reject('disable lake water recovery',lakeOk,await runLake(e,n,true));
  }
  await runLoop();
  // Requested fixed views. Each navigation settles terrain, trees and water through the real render loop.
