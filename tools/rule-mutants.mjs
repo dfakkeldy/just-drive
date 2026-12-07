@@ -73,6 +73,7 @@ const suites = {
       ['gentle lips use the smooth-ground margin', 'if (!lip || clearance <= 0 || height - ahead <= LIP_DROP) return null;', 'return null;'],
       ['two grooves count as a sustained lip', 'if (between === null || height - between <= LIP_DROP) return null;', ''],
       ['no drop threshold', 'peak - support > LANDING_DROP', 'peak - support > 0'],
+      ['no trailer built-ramp probe', 'if (ramp && this.samplesReady) {', 'if (false && ramp && this.samplesReady) {', 'towing.ts'],
     ],
   },
   mine: {
@@ -99,7 +100,7 @@ const name = process.argv[2], suite = suites[name];
 assert.ok(suite, 'usage: node tools/rule-mutants.mjs <suite> [--base]');
 assert.ok(process.argv.slice(3).every(arg => arg === '--base'), 'unknown argument');
 const root = resolve(import.meta.dirname, '..');
-const cases = suite.mutants.map(([name, from, to]) => ({ name, edits: [{ file: `web/src/${suite.file ?? `${process.argv[2]}-rules.ts`}`, from, to }] }));
+const cases = suite.mutants.map(([name, from, to, file]) => ({ name, edits: [{ file: `web/src/${file ?? suite.file ?? `${process.argv[2]}-rules.ts`}`, from, to }] }));
 // Validate all anchors before running anything, including in --base mode.
 for (const test of cases) mutationSources(root, test);
 const scratch = mkdtempSync(join(tmpdir(), 'mmm-rule-mutants-'));
