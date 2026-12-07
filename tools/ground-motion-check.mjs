@@ -134,7 +134,7 @@ function driveBuiltDeck({ kind, deckDriving = false, roadDeck = false, speed, pr
     return x < 1.2 ? .12 * x / 1.2 : .12 + 1.78 * (x - 1.2) / 16;
   };
   const ground = (x, z, referenceY) => {
-    const base = profile ? profile(x) : 0;
+    const base = profile ? profile(x, z) : 0;
     const deck = deckAt(x, z);
     return deck !== null && referenceY !== undefined && Number.isFinite(referenceY) && deck <= referenceY + .25
       ? Math.max(base, deck) : base;
@@ -218,6 +218,12 @@ for (const depth of [.29, .51]) {
     const run = driveBuiltDeck({ ...opts, speed: 10, profile: narrowInclineDip });
     assert.ok(run.air === 0 && run.maxRise === 0, `${label}: trailer must stay grounded: ${JSON.stringify(run)}`);
   }
+}
+// A narrow 51 cm deep, 16 cm long dip under one tyre track on a 33% descent must stay grounded.
+{
+  const downhillTrackDip = (x, z) => -.33 * x - (x >= 0 && x < .16 && z > 0 ? .51 : 0);
+  const run = driveBuiltDeck({ kind: 2, deckDriving: false, roadDeck: false, speed: 10.25, profile: downhillTrackDip });
+  assert.ok(run.air === 0 && run.maxRise === 0, `downhill single-track narrow dip: trailer must stay grounded: ${JSON.stringify(run)}`);
 }
 // A 40 cm sideways position correction across a shoulder drop must not launch a slow coupled trailer.
 {

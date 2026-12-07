@@ -433,9 +433,10 @@ export class Towing {
           const candidate = crestVelocity(this.launchGround, prev.x, prev.z, vx, vz, probeDt, this.ground(prev.x, prev.z, prev.height), prev.height, false, grade);
           if (candidate === null) continue;
           const nearDist = Math.max(.5, along + .25), farDist = Math.max(1.5, along + 1.25);
-          const between = this.ground(prev.x + tx * nearDist, prev.z + tz * nearDist, prev.height + grade * nearDist);
-          const ahead = this.ground(prev.x + tx * farDist, prev.z + tz * farDist, prev.height + grade * farDist);
-          if (between !== null && prev.height - between > LIP_DROP && ahead !== null && prev.height - ahead > LIP_DROP) {
+          const nearY = prev.height + grade * nearDist, farY = prev.height + grade * farDist;
+          const between = this.ground(prev.x + tx * nearDist, prev.z + tz * nearDist, nearY);
+          const ahead = this.ground(prev.x + tx * farDist, prev.z + tz * farDist, farY);
+          if (between !== null && nearY - between > LIP_DROP && ahead !== null && farY - ahead > LIP_DROP) {
             launch = candidate;
             this.y = Math.max(this.y, total);
           }
