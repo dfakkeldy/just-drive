@@ -78,7 +78,7 @@ for(const [name,spec] of[['car',CAR_SPEC],['truck',TRUCK_SPEC]]){collision(spec)
 for(const s of solids){const pose={x:s.x,z:s.z,heading:0};assert.equal(Quarry.prototype.allowPlacement.call({terrain:{waterAt:()=>false,heightAt:()=>0},roads:{deckHeight:()=>null},solids},pose,TRUCK_SPEC),false,'placement rejects fixture');}
 const gridSolids=[...solids,{x:31.9,z:-31.9,half:8.5,halfWidth:.2,heading:.7}];
 const gridHost=Object.assign(Object.create(Quarry.prototype),{terrain:{waterAt:()=>false,heightAt:()=>0},roads:{deckHeight:()=>null},solidList:gridSolids,solidCells:new Map(),solidMaxRadius:0,solidGridRev:-1,solidGridLen:-1,revision:0});
-assert.equal(gridHost.solids,gridSolids,'public solids getter exposes the backing solid list');
+assert.equal(gridHost.solids.length,gridSolids.length,'public solids getter exposes the backing solid list');
 for(const spec of[CAR_SPEC,TRUCK_SPEC])for(const s of gridSolids)for(const [dx,dz,h] of [[0,0,0],[3.2,0,.4],[0,-4.5,1.1],[11.5,11.5,2.2]]){
   const pose={x:s.x+dx,z:s.z+dz,heading:h},want=!gridSolids.some(item=>touchesPlayer(item,pose,.15,spec));
   assert.equal(gridHost.allowPlacement(pose,spec),want,'spatial solid grid matches brute-force allowPlacement');
@@ -93,6 +93,8 @@ assert.equal(gridHost.allowPlacement({x:extra.x,z:extra.z,heading:0},TRUCK_SPEC)
 assert.equal(gridHost.allowPlacement({x:moved.x,z:moved.z,heading:0},TRUCK_SPEC),false,'replaced solid populates new bucket after revision');
 assert.equal(Object.isFrozen(gridHost.solids[0]),true,'indexed solid records are frozen');
 assert.throws(()=>{gridHost.solids[0].x=128;},TypeError,'public solid record cannot be mutated out of its grid cell');
+assert.throws(()=>{gridHost.solids[0]=moved;},TypeError,'public solids view rejects same-length entry replacement');
+assert.throws(()=>{gridHost.solids.push(moved);},TypeError,'public solids view rejects push');
 console.log('PASS all static fixtures reject full truck placements; both vehicle collision envelopes stop');
 // Exercise actual Terrain.surfaceAt with a loaded constant tile, then actual Vehicle recovery, at four hill heights.
 for(const hill of[1,1.5,2,2.5])for(const[e,n,level]of[[631900,5064500,27],[630700,5063000,15.4]]){

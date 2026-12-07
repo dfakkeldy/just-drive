@@ -31,7 +31,14 @@ export class Quarry {
   readonly group=new THREE.Group();
   readonly fixtures=new THREE.Group();
   private readonly solidList:Solid[]=[];
-  get solids():readonly Readonly<Solid>[]{return this.solidList;}
+  private solidView:readonly Readonly<Solid>[]|null=null;
+  get solids():readonly Readonly<Solid>[]{
+    return this.solidView??=new Proxy(this.solidList,{
+      set:(target,prop,value)=>{if(prop===Symbol.iterator){(target as unknown as Record<symbol,unknown>)[prop]=value;return true;}throw new TypeError('Quarry.solids is read-only');},
+      defineProperty:(target,prop,desc)=>{if(prop===Symbol.iterator)return Reflect.defineProperty(target,prop,desc);throw new TypeError('Quarry.solids is read-only');},
+      deleteProperty:(target,prop)=>{if(prop===Symbol.iterator)return Reflect.deleteProperty(target,prop);throw new TypeError('Quarry.solids is read-only');},
+    });
+  }
   readonly portalBeamVertices:number[]=[];
   readonly feet:{x:number;z:number;y:number;kind:string;vertices:number[]}[]=[];
   readonly rocks:Coast;
@@ -117,13 +124,13 @@ export class Quarry {
   private rebuildSolidGrid():void{
     this.solidCells.clear();
     let maxR=0;
-    for(const s of this.solids){
+    for(const s of this.solidList){
       Object.freeze(s);
       const r=Math.hypot(s.half,s.halfWidth);if(r>maxR)maxR=r;
       const k=solidCellKey(Math.floor(s.x/SOLID_CELL),Math.floor(s.z/SOLID_CELL));
       const bucket=this.solidCells.get(k);if(bucket)bucket.push(s);else this.solidCells.set(k,[s]);
     }
-    this.solidMaxRadius=maxR;this.solidGridRev=this.revision;this.solidGridLen=this.solids.length;
+    this.solidMaxRadius=maxR;this.solidGridRev=this.revision;this.solidGridLen=this.solidList.length;
   }
   allowPlacement(pose:VehiclePlacement,spec:VehicleSpec):boolean{
     const deck=this.roads.deckHeight(pose.x,pose.z),land=this.terrain.heightAt(pose.x,pose.z,pose.y);
@@ -135,7 +142,7 @@ export class Quarry {
       for(const s of this.solids)if(touchesPlayer(s,pose,.15,spec))return false;
       return true;
     }
-    if(this.solidGridRev!==this.revision||this.solidGridLen!==this.solids.length)this.rebuildSolidGrid();
+    if(this.solidGridRev!==this.revision||this.solidGridLen!==this.solidList.length)this.rebuildSolidGrid();
     const env=spec.envelope;let far=0;
     for(let i=0;i<env.circles.length;i++){const c=env.circles[i],sd=env.circleSides?.[i]??0,d=sd?Math.hypot(c,sd):Math.abs(c);if(d>far)far=d;}
     const pad=far+env.radius+.15,range=this.solidMaxRadius+pad+1e-6;
