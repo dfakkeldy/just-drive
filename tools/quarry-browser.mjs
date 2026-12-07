@@ -128,7 +128,8 @@ try{
  await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'f',code:'KeyF',windowsVirtualKeyCode:70});
  const drive=await p.read(`(async()=>{
   await qp.view(632090,5061770,45,330,-28);const route=mmm.journey.route,start=qp.trip.routeProgress(route,route.near.x,route.near.z);qp.teleport(route.near.x,route.near.z,route.near.heading);qp.v.assist=0;
-  let hits=0,travel=0,touches=0,portalCrossings=0,portalRigGap=Infinity;const solids=qp.k.solids,iterate=Array.prototype[Symbol.iterator];solids[Symbol.iterator]=function*(){for(const body of qp.tow.bodies())for(let j=0;j<solids.length;j++)if(qp.touchesPlayer(solids[j],body,-1e-6,body.spec))touches++;yield*iterate.call(solids);};qp.v.onSolidImpact=()=>hits++;const input={throttle:0,steer:0,handbrake:false};let at=start;
+  let hits=0,travel=0,touches=0,portalCrossings=0,portalRigGap=Infinity;const realResolve=qp.k.resolveSolids.bind(qp.k);qp.k.resolveSolids=body=>{const solids=qp.k.solids;for(const b of qp.tow.bodies())for(let j=0;j<solids.length;j++)if(qp.touchesPlayer(solids[j],b,-1e-6,b.spec))touches++;realResolve(body);};qp.v.onSolidImpact=()=>hits++;const input={throttle:0,steer:0,handbrake:false};let at=start;
+  try{
   for(let i=0;i<120*350&&at<route.length-8;i++){
     at=qp.trip.routeProgress(route,qp.v.x,qp.v.z);const goal=qp.trip.poseAlong(route,Math.min(route.length,at+9)),want=Math.atan2(goal.x-qp.v.x,qp.v.z-goal.z),angle=Math.atan2(Math.sin(want-qp.v.heading),Math.cos(want-qp.v.heading));
     input.steer=Math.max(-1,Math.min(1,angle*2.2));input.throttle=Math.max(-1,Math.min(1,(3.8-qp.v.speed)*.7));const x=qp.v.x,z=qp.v.z;mmm.driveVehicle(1/120,input);travel+=Math.hypot(qp.v.x-x,qp.v.z-z);
@@ -147,7 +148,8 @@ try{
       if(!surface||surface.coverage<.25)paintOutside++;
     }
   }
-  for(let i=0;i<300;i++)qp.step(0,0,true);qp.tow.update();await qp.flushFrames();delete solids[Symbol.iterator];return{travel,at,length:route.length,hits,touches,portalCrossings,portalRigGap,turnTravel,turnAngle,inside,total,paintOutside,attached:qp.tow.attached,arrived:mmm.journey.arrived,contacts:qp.contacts(),pose:{x:qp.v.x,z:qp.v.z}};
+  for(let i=0;i<300;i++)qp.step(0,0,true);qp.tow.update();await qp.flushFrames();return{travel,at,length:route.length,hits,touches,portalCrossings,portalRigGap,turnTravel,turnAngle,inside,total,paintOutside,attached:qp.tow.attached,arrived:mmm.journey.arrived,contacts:qp.contacts(),pose:{x:qp.v.x,z:qp.v.z}};
+  }finally{qp.k.resolveSolids=realResolve;}
  })()`);
  check(drive.travel>570&&drive.at>drive.length-12&&drive.hits===0&&drive.touches===0&&drive.turnAngle>6.2&&drive.inside===drive.total&&drive.paintOutside===0&&drive.attached&&drive.arrived&&drive.portalCrossings>0&&drive.portalRigGap>.3,'Loaded rig drives Long Stretch Road, open gate and apron turn without contact',drive);
  // Route HUD and minimap use the same path. Moving 150 m along it must reduce distance by that amount.
