@@ -370,7 +370,12 @@ export class Vehicle {
 
   /** Resume a parked controller without placing or drawing it. Its existing pose is authoritative. */
   resumeAfterParking(travel?: readonly number[], spin?: number): boolean {
-    this.captureGround();
+    if (this.towLoad && this.terrain.withGroundContact) {
+      this.placeContact.y = this.y;
+      this.terrain.withGroundContact(this.placeContact, () => this.captureGround(), true);
+    } else {
+      this.captureGround();
+    }
     if (this.groundContacts.some(p => p.height === null)) return false;
     this.prevGround = this.groundContacts.reduce((sum, p) => sum + p.height!, 0) / this.groundContacts.length;
     this.flightPeak = this.airborne ? this.y : null;
@@ -656,7 +661,22 @@ export class Vehicle {
     return this.restoreContacts;
   }
 
+  private updateDt = 0;
+  private updateInput: Input | null = null;
+  private updateAfter: (() => void) | undefined = undefined;
+  private readonly runUpdate = () => { this.updateBody(this.updateDt, this.updateInput!, this.updateAfter); };
+
   update(dt: number, input: Input, afterStep?: () => void) {
+    if (this.towLoad && this.terrain.withGroundContact) {
+      this.updateDt = dt; this.updateInput = input; this.updateAfter = afterStep;
+      try { this.terrain.withGroundContact(this, this.runUpdate, true); }
+      finally { this.updateInput = null; this.updateAfter = undefined; }
+      return;
+    }
+    this.updateBody(dt, input, afterStep);
+  }
+
+  private updateBody(dt: number, input: Input, afterStep?: () => void) {
     if (!input.touch || !this.strongHelp || !this.touchSpeedLimit || input.throttle <= 0 || this.airborne || this.stuck) this.#heldTouchSpeedLimit = 0;
     this.#waitedThisStep = this.stuck;
     if (this.stuck) {

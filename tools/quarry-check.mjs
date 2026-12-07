@@ -91,6 +91,8 @@ const moved={x:256.05,z:-64.05,half:1.5,halfWidth:1.5,heading:0};
 gridSolids[gridSolids.length-1]=moved;gridHost.revision++;
 assert.equal(gridHost.allowPlacement({x:extra.x,z:extra.z,heading:0},TRUCK_SPEC),true,'replaced solid vacates old bucket after revision');
 assert.equal(gridHost.allowPlacement({x:moved.x,z:moved.z,heading:0},TRUCK_SPEC),false,'replaced solid populates new bucket after revision');
+assert.equal(Object.isFrozen(gridHost.solids[0]),true,'indexed solid records are frozen');
+assert.throws(()=>{gridHost.solids[0].x=128;},TypeError,'public solid record cannot be mutated out of its grid cell');
 console.log('PASS all static fixtures reject full truck placements; both vehicle collision envelopes stop');
 // Exercise actual Terrain.surfaceAt with a loaded constant tile, then actual Vehicle recovery, at four hill heights.
 for(const hill of[1,1.5,2,2.5])for(const[e,n,level]of[[631900,5064500,27],[630700,5063000,15.4]]){

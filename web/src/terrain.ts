@@ -1433,8 +1433,10 @@ export class Terrain {
       }
     }
     // Mail and every other ground reader see the same exact deck as the wheels.
-    if (this.groundContact && this.wantsDrawnContact(x,z)){const drawn=this.drawnTile(x,z);if(drawn)out.ground+=(this.triangleHeight(drawn,x,z)-out.ground)*this.wantsDrawnContact(x,z);}
-    if(!this.surveying&&!this.cartRoads)out.ground=this.roadCuts.land(x,z,out.ground);
+    let usedDrawn=false;
+    if(this.drawnContact){const drawn=this.drawnTile(x,z);if(drawn){out.ground=this.triangleHeight(drawn,x,z);usedDrawn=true;}}
+    else if (this.groundContact && this.wantsDrawnContact(x,z)){const drawn=this.drawnTile(x,z);if(drawn)out.ground+=(this.triangleHeight(drawn,x,z)-out.ground)*this.wantsDrawnContact(x,z);}
+    if(!usedDrawn&&!this.surveying&&!this.cartRoads)out.ground=this.roadCuts.land(x,z,out.ground);
     out.ground = this.withDeck(x, z, out.ground,out,referenceY);
     const waterLevel=out.deck?null:this.waterLevelAt(x,z,out.ground);
     if (waterLevel!==null) {out.water=true;out.waterLimit=Math.max(waterLevel,out.ground)+.25;}

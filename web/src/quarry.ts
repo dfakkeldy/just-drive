@@ -31,7 +31,7 @@ export class Quarry {
   readonly group=new THREE.Group();
   readonly fixtures=new THREE.Group();
   private readonly solidList:Solid[]=[];
-  get solids():readonly Solid[]{return this.solidList;}
+  get solids():readonly Readonly<Solid>[]{return this.solidList;}
   readonly portalBeamVertices:number[]=[];
   readonly feet:{x:number;z:number;y:number;kind:string;vertices:number[]}[]=[];
   readonly rocks:Coast;
@@ -94,7 +94,7 @@ export class Quarry {
   attach(scene:THREE.Scene,water:WaterReflections|null):void {scene.add(this.group,this.water.group);this.bindWater(water);}
   bindWater(water:WaterReflections|null):void {this.boundWater=water;this.water.bind(water);water?.include(this.group);}
   private world(e:number,n:number):{x:number;z:number}{return{x:e-this.site.village[0],z:this.site.village[1]-n};}
-  private solid(e:number,n:number,length:number,width:number,heading=0):Solid{return{...this.world(e,n),half:length/2,halfWidth:width/2,heading};}
+  private solid(e:number,n:number,length:number,width:number,heading=0):Solid{return Object.freeze({...this.world(e,n),half:length/2,halfWidth:width/2,heading});}
   private fixtureSolids():Solid[]{
     const s:Solid[]=[];
     for(const b of this.boards){for(const side of [-1,1])s.push(this.solid(b.e+Math.cos(b.yaw)*side*(b.width/2-.5),b.n+Math.sin(b.yaw)*side*(b.width/2-.5),b.portal?.5:.25,b.portal?.5:.25));if(!b.portal)s.push(this.solid(b.e,b.n,b.width+.16,.18,Math.PI/2-b.yaw));}
@@ -118,6 +118,7 @@ export class Quarry {
     this.solidCells.clear();
     let maxR=0;
     for(const s of this.solids){
+      Object.freeze(s);
       const r=Math.hypot(s.half,s.halfWidth);if(r>maxR)maxR=r;
       const k=solidCellKey(Math.floor(s.x/SOLID_CELL),Math.floor(s.z/SOLID_CELL));
       const bucket=this.solidCells.get(k);if(bucket)bucket.push(s);else this.solidCells.set(k,[s]);
@@ -192,7 +193,7 @@ export class Quarry {
     if(changed){
     this.bedRunout();
     this.solidList.length=this.staticSolids.length;for(let i=0;i<this.staticSolids.length;i++)this.solidList[i]=this.staticSolids[i];
-    for(const b of this.rocks.blocks)if(b.size>.4)this.solidList.push({x:b.x,z:b.z,half:b.size*.9,halfWidth:b.size*1.1,heading:Math.PI-b.turn});
+    for(const b of this.rocks.blocks)if(b.size>.4)this.solidList.push(Object.freeze({x:b.x,z:b.z,half:b.size*.9,halfWidth:b.size*1.1,heading:Math.PI-b.turn}));
     this.rebuildSolidGrid();
     }
 
