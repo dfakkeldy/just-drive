@@ -76,6 +76,31 @@ for(const solid of solids){assert.ok(!onCoursePad(solid.x+village[0],village[1]-
 const collision=(spec,list=solids)=>{const s=solids[0],car={x:s.x,z:s.z,heading:0,vx:2,vz:0,speed:2,spec};const old={x:car.x,z:car.z};pushOut(car,list);assert.ok(Math.hypot(car.x-old.x,car.z-old.z)>.1,'solid stops vehicle half-length '+spec.halfLength);};
 for(const [name,spec] of[['car',CAR_SPEC],['truck',TRUCK_SPEC]]){collision(spec);rejected('remove solids '+name,()=>collision(spec,[]));}
 for(const s of solids){const pose={x:s.x,z:s.z,heading:0};assert.equal(Quarry.prototype.allowPlacement.call({terrain:{waterAt:()=>false,heightAt:()=>0},roads:{deckHeight:()=>null},solids},pose,TRUCK_SPEC),false,'placement rejects fixture');}
+const gridSolids=[...solids,{x:31.9,z:-31.9,half:8.5,halfWidth:.2,heading:.7}];
+const gridHost=Object.assign(Object.create(Quarry.prototype),{terrain:{waterAt:()=>false,heightAt:()=>0},roads:{deckHeight:()=>null},solidList:gridSolids,solidCells:new Map(),solidMaxRadius:0,solidGridRev:-1,solidGridLen:-1,revision:0});
+assert.equal(gridHost.solids.length,gridSolids.length,'public solids getter exposes the backing solid list');
+for(const spec of[CAR_SPEC,TRUCK_SPEC])for(const s of gridSolids)for(const [dx,dz,h] of [[0,0,0],[3.2,0,.4],[0,-4.5,1.1],[11.5,11.5,2.2]]){
+  const pose={x:s.x+dx,z:s.z+dz,heading:h},want=!gridSolids.some(item=>touchesPlayer(item,pose,.15,spec));
+  assert.equal(gridHost.allowPlacement(pose,spec),want,'spatial solid grid matches brute-force allowPlacement');
+}
+const extra={x:128.05,z:64.05,half:1.5,halfWidth:1.5,heading:0};
+assert.equal(gridHost.allowPlacement({x:extra.x,z:extra.z,heading:0},TRUCK_SPEC),true,'clear before appended solid');
+gridSolids.push(extra);
+assert.equal(gridHost.allowPlacement({x:extra.x,z:extra.z,heading:0},TRUCK_SPEC),false,'appended solid invalidates spatial solid grid');
+const moved={x:256.05,z:-64.05,half:1.5,halfWidth:1.5,heading:0};
+gridSolids[gridSolids.length-1]=moved;gridHost.revision++;
+assert.equal(gridHost.allowPlacement({x:extra.x,z:extra.z,heading:0},TRUCK_SPEC),true,'replaced solid vacates old bucket after revision');
+assert.equal(gridHost.allowPlacement({x:moved.x,z:moved.z,heading:0},TRUCK_SPEC),false,'replaced solid populates new bucket after revision');
+assert.equal(Object.isFrozen(gridHost.solids),true,'public solids snapshot is frozen');
+assert.equal(Object.isFrozen(gridHost.solids[0]),true,'indexed solid records are frozen');
+assert.throws(()=>{gridHost.solids[0].x=128;},TypeError,'public solid record cannot be mutated out of its grid cell');
+assert.throws(()=>{gridHost.solids[0]=moved;},TypeError,'public solids view rejects same-length entry replacement');
+assert.throws(()=>{gridHost.solids.push(moved);},TypeError,'public solids view rejects push');
+assert.throws(()=>{gridHost.solids[Symbol.iterator]=function*(){};},TypeError,'public solids view rejects iterator override');
+Object.preventExtensions(gridHost.solids);
+const extra2={x:384.05,z:128.05,half:1.5,halfWidth:1.5,heading:0};
+gridSolids.push(extra2);
+assert.equal(gridHost.allowPlacement({x:extra2.x,z:extra2.z,heading:0},TRUCK_SPEC),false,'preventExtensions on public solids cannot block internal appends');
 console.log('PASS all static fixtures reject full truck placements; both vehicle collision envelopes stop');
 // Exercise actual Terrain.surfaceAt with a loaded constant tile, then actual Vehicle recovery, at four hill heights.
 for(const hill of[1,1.5,2,2.5])for(const[e,n,level]of[[631900,5064500,27],[630700,5063000,15.4]]){

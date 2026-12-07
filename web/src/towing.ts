@@ -177,8 +177,8 @@ export class Towing {
   }
   place(): boolean {
     if (!this.attached) return false;
-    // Vehicle.place kept its former pitch/roll; validPair uses those exact values before any installation.
-    if (!this.validPair({ x: this.vehicle.x, z: this.vehicle.z, heading: this.vehicle.heading, y:this.vehicle.y })) return false;
+    // Vehicle.place kept its former pitch/roll; validPair uses the installed truck height so the hitch stays coupled.
+    if (!this.validPair({ x: this.vehicle.x, z: this.vehicle.z, heading: this.vehicle.heading, y: this.vehicle.y }, true)) return false;
     this.copyPose(this.placementTrial!); this.prepareProbe();
     this.rememberValid(); this.update(); return true;
   }
@@ -234,12 +234,21 @@ export class Towing {
   }
   /** Endpoint check for explicit recovery; performs no placement or search. */
   allowsPose(pose: VehiclePlacement): boolean { return this.validPair(pose); }
-  private validPair(pose: VehiclePlacement): boolean {
+  private validPair(pose: VehiclePlacement, installed = false): boolean {
     const v = this.vehicle;
     if (!this.placementTrial) this.placementTrial = new Towing(Object.create(v) as Vehicle, this.terrain, this.roads, this.loaded, this.touch, this.world, false);
     const trial = this.placementTrial, body = trial.vehicle;
-    const deck = this.roads.deckHeight(pose.x, pose.z),land = this.terrain.heightAt(pose.x, pose.z,pose.y);
-    body.x = pose.x; body.z = pose.z; body.heading = pose.heading; body.y = land === null ? v.y : deckCounts(deck,pose.y??land,this.terrain.cartRoads) ? Math.max(land,deck) : land;
+    const deck = this.roads.deckHeight(pose.x, pose.z);
+    let land: number | null;
+    if (this.terrain.withGroundContact) {
+      const ref = this.groundPoint ?? { y: 0 };
+      ref.y = pose.y ?? v.y;
+      land = this.terrain.withGroundContact(ref, () => this.terrain.heightAt(pose.x, pose.z, pose.y), true);
+    } else {
+      land = this.terrain.heightAt(pose.x, pose.z, pose.y);
+    }
+    body.x = pose.x; body.z = pose.z; body.heading = pose.heading;
+    body.y = installed ? v.y : land === null ? v.y : deckCounts(deck, pose.y ?? land, this.terrain.cartRoads) ? Math.max(land, deck) : land;
     body.pitch = v.pitch; body.roll = v.roll; body.vx = body.vz = body.vy = body.speed = 0;
     const waitingRoad = land === null && this.roads.nearest(pose.x, pose.z, 30) !== null;
     trial.buildPlacement();

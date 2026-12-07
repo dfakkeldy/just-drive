@@ -14,6 +14,8 @@ import type { VehicleSpec } from './vehicle-spec';
 import type { Terrain } from './terrain';
 import type { Roads } from './roads';
 import type { WaterReflections } from './water';
+const SOLID_CELL = 32;
+const solidCellKey = (i: number, j: number) => (i + 2097152) * 4194304 + (j + 2097152);
 const TIMBER:RGB=[.31,.23,.145],STEEL:RGB=[.32,.38,.37],PALE:RGB=[.7,.68,.61],HUT:RGB=[.29,.34,.29];
 interface Board {e:number;n:number;width:number;height:number;yaw:number;lines:string[];map?:boolean;portal?:boolean;lift?:number}
 export const PARK_BOARDS:Board[]=[
@@ -28,7 +30,12 @@ export const PARK_BOARDS:Board[]=[
 export class Quarry {
   readonly group=new THREE.Group();
   readonly fixtures=new THREE.Group();
-  readonly solids:Solid[]=[];
+  private readonly solidList:Solid[]=[];
+  private publicSolids:readonly Readonly<Solid>[]=Object.freeze([]);
+  get solids():readonly Readonly<Solid>[]{
+    if(this.solidGridRev!==this.revision||this.solidGridLen!==this.solidList.length)this.rebuildSolidGrid();
+    return this.publicSolids;
+  }
   readonly portalBeamVertices:number[]=[];
   readonly feet:{x:number;z:number;y:number;kind:string;vertices:number[]}[]=[];
   readonly rocks:Coast;
@@ -42,6 +49,10 @@ export class Quarry {
   private readonly rockMatrix=new THREE.Matrix4();
   private readonly rockScale=new THREE.Vector3();
   private staticSolids:Solid[]=[];
+  private readonly solidCells=new Map<number,Solid[]>();
+  private solidMaxRadius=0;
+  private solidGridRev=-1;
+  private solidGridLen=-1;
   private readonly plain=new THREE.MeshLambertMaterial({vertexColors:true});
   private readonly atlas=new SignAtlas(2048,1024);
   private readonly signMaterial:THREE.MeshBasicMaterial;
@@ -82,12 +93,12 @@ export class Quarry {
     this.rocks.group.name='Quarry fallen gypsum';this.group.add(this.rocks.group);
     this.water=new QuarryWater(terrain,this.atlas.texture);
     // Bounds are fixed even before the land loads. Every placement guard sees the complete static scene.
-    this.staticSolids=this.fixtureSolids();this.solids.push(...this.staticSolids);
+    this.staticSolids=this.fixtureSolids();this.solidList.push(...this.staticSolids);this.rebuildSolidGrid();
   }
   attach(scene:THREE.Scene,water:WaterReflections|null):void {scene.add(this.group,this.water.group);this.bindWater(water);}
   bindWater(water:WaterReflections|null):void {this.boundWater=water;this.water.bind(water);water?.include(this.group);}
   private world(e:number,n:number):{x:number;z:number}{return{x:e-this.site.village[0],z:this.site.village[1]-n};}
-  private solid(e:number,n:number,length:number,width:number,heading=0):Solid{return{...this.world(e,n),half:length/2,halfWidth:width/2,heading};}
+  private solid(e:number,n:number,length:number,width:number,heading=0):Solid{return Object.freeze({...this.world(e,n),half:length/2,halfWidth:width/2,heading});}
   private fixtureSolids():Solid[]{
     const s:Solid[]=[];
     for(const b of this.boards){for(const side of [-1,1])s.push(this.solid(b.e+Math.cos(b.yaw)*side*(b.width/2-.5),b.n+Math.sin(b.yaw)*side*(b.width/2-.5),b.portal?.5:.25,b.portal?.5:.25));if(!b.portal)s.push(this.solid(b.e,b.n,b.width+.16,.18,Math.PI/2-b.yaw));}
@@ -107,13 +118,42 @@ export class Quarry {
   contactProvider():{revision:()=>number;resolve:(body:Pushable)=>void;allows:(body:ContactBody)=>boolean}{
     return this.provider??={revision:()=>this.revision,resolve:body=>this.resolveSolids(body),allows:body=>this.allowPlacement(body,body.spec)};
   }
+  private rebuildSolidGrid():void{
+    this.solidCells.clear();
+    let maxR=0;
+    for(let i=0;i<this.solidList.length;i++){
+      const s=this.solidList[i];
+      Object.freeze(s);
+      const r=Math.hypot(s.half,s.halfWidth);if(r>maxR)maxR=r;
+      const k=solidCellKey(Math.floor(s.x/SOLID_CELL),Math.floor(s.z/SOLID_CELL));
+      const bucket=this.solidCells.get(k);if(bucket)bucket.push(s);else this.solidCells.set(k,[s]);
+    }
+    this.solidMaxRadius=maxR;this.solidGridRev=this.revision;this.solidGridLen=this.solidList.length;
+    this.publicSolids=Object.freeze(this.solidList.slice());
+  }
   allowPlacement(pose:VehiclePlacement,spec:VehicleSpec):boolean{
     const deck=this.roads.deckHeight(pose.x,pose.z),land=this.terrain.heightAt(pose.x,pose.z,pose.y);
     const support=deckWithinReach(deck,pose.y)?land===null?deck:Math.max(land,deck):land;
     const surface=this.terrain.surfaceAt?.(pose.x,pose.z,pose.y);
     const onDeck=(deck!==null&&support===deck)||(surface?.deck===true&&support!==null&&Math.abs(surface.ground-support)<.02);
     if(this.terrain.waterAt(pose.x,pose.z,support??undefined,onDeck))return false;
-    for(const s of this.solids)if(touchesPlayer(s,pose,.15,spec))return false;
+    if(!this.solidCells){
+      for(const s of this.solids)if(touchesPlayer(s,pose,.15,spec))return false;
+      return true;
+    }
+    if(this.solidGridRev!==this.revision||this.solidGridLen!==this.solidList.length)this.rebuildSolidGrid();
+    const env=spec.envelope;let far=0;
+    for(let i=0;i<env.circles.length;i++){const c=env.circles[i],sd=env.circleSides?.[i]??0,d=sd?Math.hypot(c,sd):Math.abs(c);if(d>far)far=d;}
+    const pad=far+env.radius+.15,range=this.solidMaxRadius+pad+1e-6;
+    const i0=Math.floor((pose.x-range)/SOLID_CELL),i1=Math.floor((pose.x+range)/SOLID_CELL);
+    const j0=Math.floor((pose.z-range)/SOLID_CELL),j1=Math.floor((pose.z+range)/SOLID_CELL);
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+      const bucket=this.solidCells.get(solidCellKey(i,j));if(!bucket)continue;
+      for(let k=0;k<bucket.length;k++){
+        const s=bucket[k],reach=s.half+s.halfWidth+pad;
+        if(Math.abs(s.x-pose.x)<=reach&&Math.abs(s.z-pose.z)<=reach&&touchesPlayer(s,pose,.15,spec))return false;
+      }
+    }
     return true;
   }
   /** Reuse accepted chunks on the lower runout bench and its wall-toe apron. No candidates or instances are added. */
@@ -144,7 +184,7 @@ export class Quarry {
     }
     if(moved){mesh.instanceMatrix.needsUpdate=true;mesh.geometry.getAttribute('coastFoot').needsUpdate=true;mesh.computeBoundingSphere();}
   }
-  resolveSolids(car:Pushable):void {pushOut(car,this.solids);}
+  resolveSolids(car:Pushable):void {pushOut(car,this.solidList);}
   update(camera:THREE.Vector3,vehicle?:Pick<Vehicle,'x'|'z'|'roadName'|'surfaceName'>):void{
     this.water.update(camera,this.boundWater);
     if(vehicle && vehicle.roadName===null && this.site.contains(vehicle.x,vehicle.z)){const e=vehicle.x+this.site.village[0],n=this.site.village[1]-vehicle.z;vehicle.roadName=onApron(e,n)?'Sugar Camp unloading apron':vehicle.surfaceName==='dirt track'?'Sugar Camp tracks':null;}
@@ -158,8 +198,9 @@ export class Quarry {
     this.rocks.update(camera);
     if(changed){
     this.bedRunout();
-    this.solids.length=this.staticSolids.length;for(let i=0;i<this.staticSolids.length;i++)this.solids[i]=this.staticSolids[i];
-    for(const b of this.rocks.blocks)if(b.size>.4)this.solids.push({x:b.x,z:b.z,half:b.size*.9,halfWidth:b.size*1.1,heading:Math.PI-b.turn});
+    this.solidList.length=this.staticSolids.length;for(let i=0;i<this.staticSolids.length;i++)this.solidList[i]=this.staticSolids[i];
+    for(const b of this.rocks.blocks)if(b.size>.4)this.solidList.push(Object.freeze({x:b.x,z:b.z,half:b.size*.9,halfWidth:b.size*1.1,heading:Math.PI-b.turn}));
+    this.rebuildSolidGrid();
     }
 
   }

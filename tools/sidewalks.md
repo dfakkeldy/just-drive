@@ -207,8 +207,14 @@ rebaked slabs (desktop 9412, LOW 4816 triangles, +2 calls/geometries where drawn
 `pointtupper-start` desktop -8 calls, -23807 triangles, -7 geometries (roadside trees
 cleared beside the slabs) and phone -1 call, +1290 triangles, +1 geometry; every
 modern Mabou/Point Tupper row adds one request. Since #12 made the finish pass the desktop
-default, `new-player-start/desktop-explore-truck` is -2 calls, +7806 triangles (was -5,
-+5680), re-measured on the M4 at 261dd03c (PR #25). The twelve unmeasured rows
+default, `new-player-start/desktop-explore-truck` was -2 calls, +7806 triangles (was -5,
++5680), re-measured on the M4 at 261dd03c (PR #25), and +9726 after #6 widened the
+Mabou bridge deck. After #63 raised pickup acceleration (3 s chase drive 19.14 -> 51.45 m
+in Mabou, 31.40 -> 64.17 m in Point Tupper) and #260 added Cleveland Reeves St sidewalks
+(+12 LOW, +52 desktop triangles), the three pickup chase rows moved to
+`new-player-start/desktop-explore-truck` (-6 calls, +5513 triangles, -3 geometries),
+`pointtupper-start/phone-explore-truck` (0 calls, +2514 triangles, +1 geometry) and
+`pointtupper-start/desktop-explore-truck` (-10 calls, -16127 triangles, -9 geometries). The twelve unmeasured rows
 (animal-home, works-yard, the two West Bay quarry views) keep their request-only or
 zero deltas. The proven-delta gate checks every pair against that table. Lost-SSH measurements
 remain incomplete evidence; only a clean remote-check completion releases timing.
