@@ -175,9 +175,17 @@ def verify_after_foundations(baked: Path, delta: Path, receipt: dict, *,
     if b_decl is not None:
         if not isinstance(b_decl, dict) or b_decl.get('file') != 'buildings.json':
             raise ValueError(f'{AREA_ID}: manifest.buildings.file must be buildings.json, got {b_decl!r}')
-    if not has_file('buildings.json'):
-        if b_decl or ships_foundations:
+    if ships_foundations:
+        if not isinstance(b_decl, dict) or b_decl.get('file') != 'buildings.json':
+            raise ValueError(f'{AREA_ID}: manifest.buildings must declare buildings.json when delta ships building-foundations.json')
+        _base._assert_no_inner_symlinks(baked_root, f'{pack}/buildings.json')
+        if not (pack_dir / 'buildings.json').is_file():
             raise ValueError(f'{AREA_ID}: missing live buildings.json required to verify building-foundations.json')
+        if 'buildings.json' in overlay or 'buildings.json' in removed:
+            raise ValueError(f'{AREA_ID}: corridor delta must not add, replace, or remove buildings.json')
+    if not has_file('buildings.json'):
+        if b_decl:
+            raise ValueError(f'{AREA_ID}: manifest declares buildings but buildings.json is missing')
         return
     _load_building_audit().audit_pack(
         pack_dir,

@@ -232,17 +232,43 @@ def check_install_and_refusals():
         assert json.loads((pack_before / 'manifest.json').read_text())['height'] == {'scale': 0.01, 'offset': -100}
         (pack_before / 'buildings.json').write_bytes(buildings_payload)
 
-        # Missing buildings.json AND missing manifest['buildings'] must still refuse when delta ships building-foundations.json.
+        # Missing buildings.json AND missing manifest['buildings'] must still refuse when delta ships building-foundations.json,
+        # even if an alternate receipt attempts to add buildings.json in the staged overlay.
         (pack_before / 'buildings.json').unlink()
         m_no_b = dict(base_manifest)
         m_no_b.pop('buildings', None)
         (pack_before / 'manifest.json').write_bytes(patch.compact_json(m_no_b))
-        refused('missing live buildings.json', patch.verify_after_foundations, baked, delta, receipt)
-        refused('missing live buildings.json', patch.install, delta, baked,
+        refused('manifest.buildings must declare buildings.json', patch.verify_after_foundations, baked, delta, receipt)
+        refused('manifest.buildings must declare buildings.json', patch.install, delta, baked,
                 receipt_path=receipt_file, predecessors=(), track263=t263_rec)
         assert not (delta / 'before').exists(), 'refused missing-buildings install must not write backups'
-        (pack_before / 'buildings.json').write_bytes(buildings_payload)
+        alt_after = tmp / 'alt-add-buildings-after'
+        shutil.copytree(after_src, alt_after)
+        alt_m = dict(after_manifest)
+        alt_m.pop('buildings', None)
+        (alt_after / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(alt_m))
+        alt_delta = tmp / 'alt-add-buildings-delta'
+        alt_rec = patch.make(baked, alt_after, alt_delta, verify=False)
+        alt_rec_file = tmp / 'alt-add-buildings-hashes.json'
+        alt_rec_file.write_bytes(patch.pretty_json(alt_rec))
+        refused('manifest.buildings must declare buildings.json', patch.verify_after_foundations, baked, alt_delta, alt_rec)
+        refused('manifest.buildings must declare buildings.json', patch.install, alt_delta, baked,
+                receipt_path=alt_rec_file, predecessors=(), track263=t263_rec)
+        assert not (alt_delta / 'before').exists(), 'refused overlay-buildings install must not write backups'
+        assert not (pack_before / 'buildings.json').exists()
+        # Even with manifest['buildings'] present, missing live buildings.json must refuse before any write.
         (pack_before / 'manifest.json').write_bytes(patch.compact_json(base_manifest))
+        alt_after2 = tmp / 'alt-add-buildings2-after'
+        shutil.copytree(after_src, alt_after2)
+        alt_delta2 = tmp / 'alt-add-buildings2-delta'
+        alt_rec2 = patch.make(baked, alt_after2, alt_delta2, verify=False)
+        alt_rec2_file = tmp / 'alt-add-buildings2-hashes.json'
+        alt_rec2_file.write_bytes(patch.pretty_json(alt_rec2))
+        refused('missing live buildings.json', patch.verify_after_foundations, baked, alt_delta2, alt_rec2)
+        refused('missing live buildings.json', patch.install, alt_delta2, baked,
+                receipt_path=alt_rec2_file, predecessors=(), track263=t263_rec)
+        assert not (alt_delta2 / 'before').exists(), 'refused missing-live-buildings overlay install must not write backups'
+        (pack_before / 'buildings.json').write_bytes(buildings_payload)
 
         # Stale companion (matching source hash, wrong terrain elevation in staged mesh) must also refuse before any write.
         stale_after = tmp / 'stale-mesh-after'
