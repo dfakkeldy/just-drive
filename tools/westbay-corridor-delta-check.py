@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check the West Bay corridor-shaping delta (#1104): synthetic make/install/rollback/refusals,
-neighbour-seam and quarry keep-box checks, committed receipt schema, and real baked land state
-(all-before or all-after, never mixed).
+track 263 predecessor enforcement, stale foundation-input preflight refusal, neighbour-seam and
+quarry keep-box checks, committed receipt schema, and real baked land state (all-before or
+all-after, never mixed).
 
 No land writes into data/baked. Runs in clean CI without data/ (synthetic fixture + refusals + schema),
 and checks live/rehearsal land plus building-foundations alignment and track 263 preservation when
@@ -9,11 +10,14 @@ data/baked exists.
 """
 import argparse
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 DELTA_DIR = ROOT / 'tools/westbay-corridor-delta'
@@ -34,6 +38,16 @@ def refused(words: str, fn, *args, **kwargs):
         assert words in str(err), f'expected {words!r} in error, got: {err}'
         return
     raise AssertionError(f'accepted mutant/invalid case: {words}')
+
+
+def _flat_height_png(metres: float) -> bytes:
+    """Encode a constant-elevation 257x257 RGB terrain tile (scale 0.01, offset -100)."""
+    val = round((metres + 100.0) * 100.0)
+    hi, lo = (val >> 8) & 255, val & 255
+    img = Image.new('RGB', (257, 257), (hi, lo, 0))
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    return buf.getvalue()
 
 
 def check_seam_keep_boxes():
@@ -73,7 +87,8 @@ def check_seam_keep_boxes():
 
 
 def check_install_and_refusals():
-    """Test stage path guards, make, verify, install, idempotence, rollback, manifest preservation, and refusals."""
+    """Test stage path guards, make, verify, install, rollback, track 263 enforcement, stale-foundation refusal, and manifest preservation."""
+    audit = patch._load_building_audit()
     with tempfile.TemporaryDirectory(prefix='westbay-corridor-check-') as tmp_str:
         tmp = Path(tmp_str)
         data = tmp / 'data'
@@ -90,14 +105,51 @@ def check_install_and_refusals():
         (pack_after / 'roads.json').write_bytes(b'{"roads":[1]}\n')
         (pack_before / 'READY').write_bytes(b'')
         (pack_after / 'READY').write_bytes(b'')
+        (pack_before / '7').mkdir()
+        (pack_after / '7').mkdir()
         (pack_before / '8').mkdir()
         (pack_after / '8').mkdir()
-        (pack_before / '8/190_140.png').write_bytes(b'tile-before')
-        (pack_after / '8/190_140.png').write_bytes(b'tile-after')
+
+        # Synthetic track 263 tiles (installed before and after, never touched by corridor delta).
+        t263_l7 = b'track263-l7-after'
+        t263_l8 = b'track263-l8-after'
+        for d in (pack_before, pack_after):
+            (d / '7/78_76.png').write_bytes(t263_l7)
+            (d / '8/156_152.png').write_bytes(t263_l8)
+        t263_rec = {
+            'version': 1,
+            'area': 'westbay',
+            'roadId': 263,
+            'files': [
+                {'file': 'areas/westbay/7/78_76.png', 'sha256': patch.sha(t263_l7)},
+                {'file': 'areas/westbay/8/156_152.png', 'sha256': patch.sha(t263_l8)},
+            ],
+        }
+
+        # Real 257x257 height PNG tile at L8 190_140: E in [640140, 640396], N in [5067236, 5067492].
+        tile_before = _flat_height_png(10.0)
+        tile_after = _flat_height_png(12.0)
+        (pack_before / '8/190_140.png').write_bytes(tile_before)
+        (pack_after / '8/190_140.png').write_bytes(tile_after)
         (pack_before / 'bridge-decks.bin').write_bytes(b'DECK_BEFORE')
         (pack_after / 'bridge-decks.bin').write_bytes(b'DECK_AFTER_')
-        (pack_before / 'building-foundations.json').write_bytes(b'{"source":"abc","rows":""}\n')
-        (pack_after / 'building-foundations.json').write_bytes(b'{"source":"abc","rows":"AQAAAA=="}\n')
+
+        buildings_payload = patch.compact_json({
+            'buildings': [
+                {
+                    'id': 1,
+                    'ground': 10.0,
+                    'footprint': [
+                        [640200.0, 5067300.0],
+                        [640210.0, 5067300.0],
+                        [640210.0, 5067310.0],
+                        [640200.0, 5067310.0],
+                    ],
+                },
+            ],
+        })
+        (pack_before / 'buildings.json').write_bytes(buildings_payload)
+        (pack_after / 'buildings.json').write_bytes(buildings_payload)
 
         base_manifest = {
             'area': {'id': 'westbay', 'name': 'West Bay'},
@@ -109,6 +161,7 @@ def check_install_and_refusals():
             'paved': {'index': 'paved/index.json', 'tiles': 38},
             'height': {'scale': 0.01, 'offset': -100},
             'levels': {'8': ['190_140']},
+            'buildings': {'file': 'buildings.json', 'count': 1},
             'props': {'file': 'props.json', 'mailboxes': 673},
         }
         after_manifest = dict(
@@ -118,6 +171,12 @@ def check_install_and_refusals():
         (pack_before / 'manifest.json').write_bytes(patch.compact_json(base_manifest))
         (pack_after / 'manifest.json').write_bytes(patch.compact_json(after_manifest))
 
+        # Generate exact before and after building-foundations.json companions from the real audit.
+        audit.audit_pack(pack_before, area='westbay', output_dest=tmp / 'bf-before.json')
+        audit.audit_pack(pack_after, area='westbay', output_dest=tmp / 'bf-after.json')
+        (pack_before / 'building-foundations.json').write_bytes((tmp / 'bf-before.json').read_bytes())
+        (pack_after / 'building-foundations.json').write_bytes((tmp / 'bf-after.json').read_bytes())
+
         receipt = patch.make(baked, after_src, delta, verify=False)
         receipt_file = tmp / 'committed-hashes.json'
         receipt_file.write_bytes(patch.pretty_json(receipt))
@@ -125,6 +184,7 @@ def check_install_and_refusals():
         assert receipt['counts']['replaced'] == 3 and receipt['counts']['added'] == 0 and receipt['counts']['removed'] == 0
         assert not (delta / patch.PACK / 'roads.json').exists(), 'unchanged files must not enter delta'
         assert not (delta / patch.PACK / 'READY').exists(), 'unchanged READY marker must not enter delta'
+        assert not (delta / patch.PACK / '8/156_152.png').exists(), 'track 263 tile must not enter delta'
 
         refused('already exists', patch.assert_safe_stage_output, delta, baked)
         refused('parent-directory component', patch.assert_safe_stage_output, data / 'baked/new/../../escaped-stage', tmp / 'other-src')
@@ -139,21 +199,65 @@ def check_install_and_refusals():
         (bad_after / patch.PACK / 'manifest.json').write_bytes(patch.compact_json(bm))
         refused('outside owned keys', patch.make, baked, bad_after, tmp / 'bad-out', verify=False)
 
-        # Install, idempotence, rollback, idempotence; unrelated manifest keys survive
-        assert patch.land_state(baked, receipt, predecessors=()) == ('before', [])
-        assert patch.install(delta, baked, receipt_path=receipt_file, predecessors=()) == 'installed'
-        assert patch.land_state(baked, receipt, predecessors=()) == ('after', [])
+        # Finding 1: corrupted/uninstalled track 263 tile must report mixed and fail install BEFORE any backup write.
+        (pack_before / '8/156_152.png').write_bytes(b'corrupted-track263-l8')
+        assert patch.land_state(baked, receipt, predecessors=(), track263=t263_rec)[0] == 'mixed'
+        refused('westbay-track263-delta is not cleanly installed', patch.install, delta, baked,
+                receipt_path=receipt_file, predecessors=(), track263=t263_rec)
+        assert not (delta / 'before').exists(), 'refused track-263 install must not write backups'
+        assert (pack_before / '8/190_140.png').read_bytes() == tile_before
+        (pack_before / '8/156_152.png').write_bytes(t263_l8)
+
+        # Missing track 263 receipt file must fail loudly.
+        refused('Missing required track 263 receipt', patch.load_track263_receipt, tmp / 'no-such-t263.json')
+
+        # Finding 2: stale buildings.json bytes must refuse verify_after_foundations and install BEFORE any backup write.
+        (pack_before / 'buildings.json').write_bytes(buildings_payload + b' ')
+        refused('foundation data is missing or differs from the current mesh', patch.verify_after_foundations, baked, delta, receipt)
+        refused('foundation data is missing or differs from the current mesh', patch.install, delta, baked,
+                receipt_path=receipt_file, predecessors=(), track263=t263_rec)
+        assert not (delta / 'before').exists(), 'refused stale-buildings install must not write backups'
+        assert (pack_before / '8/190_140.png').read_bytes() == tile_before
+        assert json.loads((pack_before / 'manifest.json').read_text())['height'] == {'scale': 0.01, 'offset': -100}
+        (pack_before / 'buildings.json').write_bytes(buildings_payload)
+
+        # Stale companion (matching source hash, wrong terrain elevation in staged mesh) must also refuse before any write.
+        stale_after = tmp / 'stale-mesh-after'
+        shutil.copytree(after_src, stale_after)
+        (stale_after / patch.PACK / '8/190_140.png').write_bytes(_flat_height_png(14.0))
+        stale_delta = tmp / 'stale-mesh-delta'
+        stale_rec = patch.make(baked, stale_after, stale_delta, verify=False)
+        stale_rec_file = tmp / 'stale-mesh-hashes.json'
+        stale_rec_file.write_bytes(patch.pretty_json(stale_rec))
+        refused('foundation data is missing or differs from the current mesh', patch.install, stale_delta, baked,
+                receipt_path=stale_rec_file, predecessors=(), track263=t263_rec)
+        assert not (stale_delta / 'before').exists(), 'refused stale-mesh install must not write backups'
+
+        # Clean install, idempotence; unrelated manifest keys survive
+        assert patch.land_state(baked, receipt, predecessors=(), track263=t263_rec) == ('before', [])
+        assert patch.install(delta, baked, receipt_path=receipt_file, predecessors=(), track263=t263_rec) == 'installed'
+        assert patch.land_state(baked, receipt, predecessors=(), track263=t263_rec) == ('after', [])
         live_m = json.loads((pack_before / 'manifest.json').read_text())
         assert live_m['tall'] == {'file': 'tall.json', 'turbines': 41}
         assert live_m['paved'] == {'index': 'paved/index.json', 'tiles': 38}
         assert live_m['height']['max'] == 329.51
-        assert patch.install(delta, baked, receipt_path=receipt_file, predecessors=()) == 'already-installed'
-        assert patch.rollback(delta, baked, receipt_path=receipt_file, predecessors=()) == 'rolled-back'
-        assert patch.land_state(baked, receipt, predecessors=()) == ('before', [])
+        assert patch.install(delta, baked, receipt_path=receipt_file, predecessors=(), track263=t263_rec) == 'already-installed'
+
+        # Corrupted track 263 tile after install must report mixed and refuse rollback without modifying live tiles.
+        (pack_before / '7/78_76.png').write_bytes(b'corrupted-track263-l7')
+        assert patch.land_state(baked, receipt, predecessors=(), track263=t263_rec)[0] == 'mixed'
+        refused('westbay-track263-delta is not cleanly installed', patch.rollback, delta, baked,
+                receipt_path=receipt_file, predecessors=(), track263=t263_rec)
+        assert (pack_before / '8/190_140.png').read_bytes() == tile_after
+        (pack_before / '7/78_76.png').write_bytes(t263_l7)
+
+        # Clean rollback and idempotence
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, predecessors=(), track263=t263_rec) == 'rolled-back'
+        assert patch.land_state(baked, receipt, predecessors=(), track263=t263_rec) == ('before', [])
         live_m_rb = json.loads((pack_before / 'manifest.json').read_text())
         assert live_m_rb['tall'] == {'file': 'tall.json', 'turbines': 41}
         assert live_m_rb['height'] == {'scale': 0.01, 'offset': -100}
-        assert patch.rollback(delta, baked, receipt_path=receipt_file, predecessors=()) == 'already-before'
+        assert patch.rollback(delta, baked, receipt_path=receipt_file, predecessors=(), track263=t263_rec) == 'already-before'
 
         # Partial/orphaned pack fails; missing pack skips cleanly
         partial_baked = tmp / 'partial-baked'
@@ -161,7 +265,7 @@ def check_install_and_refusals():
         (partial_baked / patch.PACK / 'roads.json').write_bytes(b'{}\n')
         refused('without manifest.json', check_real_land, partial_baked, receipt)
         check_real_land(tmp / 'no-baked', receipt)
-        print('PASS synthetic make/install/rollback lifecycle, manifest preservation, and refusals')
+        print('PASS synthetic make/install/rollback lifecycle, track 263 enforcement, stale-foundation preflight, and refusals')
 
 
 def check_receipt_schema() -> dict:
@@ -181,8 +285,7 @@ def check_receipt_schema() -> dict:
     ):
         assert must_have in files, f'Missing expected file in receipt: {must_have}'
     # Must never overwrite the installed westbay-track263-delta tiles inside the quarry keep box.
-    assert TRACK263_RECEIPT.is_file(), f'Missing track 263 receipt: {TRACK263_RECEIPT}'
-    t263 = json.loads(TRACK263_RECEIPT.read_text())
+    t263 = patch.load_track263_receipt(TRACK263_RECEIPT)
     t263_files = {f['file'] for f in t263['files']}
     overlap = sorted(t263_files & set(files))
     assert not overlap, f'West Bay corridor delta must not overlap track 263 tiles: {overlap}'
@@ -213,7 +316,7 @@ def check_real_land(baked: Path, receipt: dict):
     assert state in ('before', 'after'), f'West Bay corridor delta land state is {state}: {details[:8]}'
     if EXPECT is not None:
         assert state == EXPECT, f'Land state is {state}, expected {EXPECT}'
-    print(f'PASS West Bay corridor delta land state: {state} (EXPECT={EXPECT!r})')
+    print(f'PASS West Bay corridor delta land state: {state} (EXPECT={EXPECT!r}, track 263 verified)')
 
     if state == 'after':
         foundations = json.loads((wb / 'building-foundations.json').read_text())
@@ -221,18 +324,9 @@ def check_real_land(baked: Path, receipt: dict):
         assert foundations.get('source') == buildings_sha, (
             f'building-foundations.json source {foundations.get("source")} != buildings.json {buildings_sha}'
         )
-        audit_spec = importlib.util.spec_from_file_location('building_terrain_audit', ROOT / 'tools/building-terrain-audit.py')
-        audit = importlib.util.module_from_spec(audit_spec)
-        audit_spec.loader.exec_module(audit)
+        audit = patch._load_building_audit()
         failures, count = audit.audit_pack(wb, area='westbay', verify=True)
         assert not failures, f'building-terrain-audit failed on westbay: {failures[:5]}'
-        # Verify track 263 trough delta tiles remain cleanly installed (after).
-        t263_spec = importlib.util.spec_from_file_location('westbay_track263_patch', ROOT / 'tools/westbay-track263-delta/patch.py')
-        t263_mod = importlib.util.module_from_spec(t263_spec)
-        t263_spec.loader.exec_module(t263_mod)
-        t263_rec = json.loads(TRACK263_RECEIPT.read_text())
-        t263_state, t263_details = t263_mod.land_state(baked, t263_rec)
-        assert t263_state == 'after', f'westbay-track263-delta must stay after: {t263_state} {t263_details}'
         print(f'PASS West Bay AFTER invariants: building-foundations verified (0 of {count} failures), '
               'westbay-track263-delta intact (after)')
 
