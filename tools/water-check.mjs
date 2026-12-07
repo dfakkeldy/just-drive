@@ -189,9 +189,11 @@ const sample = async (p) => {
     const THREE = await import(threeUrl);
     const t = [...mmm.terrain.tiles.values()].find(t => t.mask);
     if (!t) return false;
-    const geometry = new THREE.PlaneGeometry(10000, 10000).rotateX(-Math.PI/2);
-    geometry.setAttribute('ground', new THREE.BufferAttribute(new Float32Array(4).fill(-0.19), 1));
-    const material = t.mesh.material.clone(); material.uniforms = {...t.mesh.material.uniforms, hideQuad: {value:new THREE.Vector4()}};
+    // Subdivide so vertices near the camera stay inside the 3 km flat disc (CURVE_START):
+    // a 4-vertex 10 km quad has every corner past 6 km, so farDrop lowers the whole plane below the sea mesh.
+    const geometry = new THREE.PlaneGeometry(10000, 10000, 32, 32).rotateX(-Math.PI/2);
+    geometry.setAttribute('ground', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(-0.19), 1));
+    const material = t.mesh.material.clone(); material.uniforms = {...t.mesh.material.uniforms, hideQuad: {value:new THREE.Vector4()}, roadCuts: {value:0}};
     const surface = new THREE.Mesh(geometry, material); surface.position.y = -0.19; mmm.water.scene.add(surface);
     const maskMaterial = t.mask.material.clone(); maskMaterial.uniforms = material.uniforms;
     const mask = new THREE.Mesh(geometry, maskMaterial); mask.position.y = -0.19; mmm.terrain.maskScene.add(mask);

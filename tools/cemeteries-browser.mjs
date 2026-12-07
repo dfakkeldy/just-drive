@@ -9,10 +9,12 @@
 //   lights   desktop detail; one more light joins the scene far away (three.js needs another shader per light count).
 //   phone    phone detail.
 // In every part the shader is there before first sight, and first sight builds nothing: each shader that the
-// burial-ground material holds after the stones are drawn was in the renderer's list before the car went there.
-// The check reads that list by shader id. It does not count shaders: other things near a burial ground may build
-// theirs at first sight, and that is not this check's subject. The keeper must be in the pictures and make no draw
-// call. The script holds no map position: the page says how far every burial ground is.
+// burial-ground material holds after the stones are drawn was already held by that material (and in the
+// renderer's list) before the car went there. Checking the material's own program map catches a keeper that
+// warms the wrong shader even when some unrelated mesh in the scene happened to compile the right one.
+// It does not count total shaders: other things near a burial ground may build theirs at first sight, and that
+// is not this check's subject. The keeper must be in the pictures and make no draw call. The script holds no
+// map position: the page says how far every burial ground is.
 // Limit: this is about the shader that three.js builds. What a graphics driver does at a first real draw is not seen.
 // Usage (dev server and Chromium come from the shots script; about four minutes):
 //   RUN=cemeteries-browser.mjs VIEWS="cemeteries|q=high" tools/yard-shots.sh 1280 720
@@ -140,8 +142,9 @@ async function run(name, { phone = false, shadowsAtStart = true, change = null }
     check(seen.drawn > 0 && seen.shown > 0, `${name}: a burial ground comes into sight and is drawn (car ${seen.car} m from it)`);
     await page.frames(5);
     const after = await page.read(STATE);
-    const fresh = after.held.filter(id => !before.all.includes(id));
-    check(after.shader !== null && after.held.length > 0 && fresh.length === 0, `${name}: first sight builds no shader (every shader of the material was there before${fresh.length ? '; new: ' + fresh : ''})`);
+    const fresh = after.held.filter(id => !before.held.includes(id) || !before.all.includes(id));
+    check(after.shader !== null && after.shader === before.shader && after.held.length > 0 && fresh.length === 0,
+      `${name}: first sight builds no shader (every shader of the material was held before${fresh.length ? '; new: ' + fresh : after.shader !== before.shader ? `; switched ${before.shader} -> ${after.shader}` : ''})`);
     check(after.kept > 0 && after.keeperCalls === 0, `${name}: the keeper is in the pictures and makes no draw call (${after.kept} pictures, ${after.keeperCalls} calls)`);
     check(page.errors.length === 0, `${name}: the page threw nothing${page.errors.length ? ': ' + page.errors.join(' | ') : ''}`);
     said.push(`${name}: ${made.sites} burial grounds, ${made.meshes} meshes; start ${start.car} m away with shader ${start.shader}; shader ${before.shader} of ${before.all.length} in the renderer before first sight; site ${visit.site} side ${visit.side}, ${after.drawn} draws; the material holds [${after.held}] after; keeper in ${after.kept} pictures, ${after.keeperCalls} draw calls`);
