@@ -198,8 +198,6 @@ import { roughRoads, setPuddleField } from './rough-roads';
 import { Puddles, splashLevel } from './puddles';
 import { MountainHint, checkSwapRoom, defaultSideBySideId, safeSwapRide } from './mountain-hint';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
-import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
-import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
 import { MabouMainSite, MAIN_ITEMS, aimDrops as aimMabouDrops } from './mabou-main-site';
 import { Replay } from './replay';
 import { YardSite, yardMode } from './yard-site';
@@ -395,7 +393,11 @@ const ptIndustryChunk = ERA.modern && AREA.ptInfrastructure && params.get('ptInd
 const churchChunk = ERA.modern && AREA.church && params.get('church') !== '0' ? early(import('./church')) : null;
 const churchRoomChunk = churchChunk ? early(import('./interior-church')) : null;
 const villageChunk = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? early(import('./judique-village')) : null;
-const hawkesburyChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? early(import('./port-hawkesbury')) : null;
+const hawkesburyEnabled = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0';
+const hawkesburyChunk = hawkesburyEnabled ? early(import('./port-hawkesbury')) : null;
+const hawkesburySiteReady = hawkesburyEnabled ? early(import('./port-hawkesbury-site')) : null;
+// The town mailbox boundary still applies with ?hawkesbury=0.
+const hawkesburyMailReady = ERA.modern && AREA.hawkesbury ? early(import('./port-hawkesbury-mail')) : null;
 const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
 const postOfficeChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' && params.get('postOffice') !== '0' ? early(import('./ph-post-office')) : null;
 const mabouMainChunk = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? early(import('./mabou-main')) : null;
@@ -553,7 +555,9 @@ const churchSite = ERA.modern && AREA.church && params.get('church') !== '0' ? n
 const villageSite = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? new JudiqueVillageSite(manifest.village) : null;
 // Port Hawkesbury (the hardware store front, the dealers, the gas bars, the corner garage, the big lots' furniture): built by
 // hand from the dash cam brief. ?hawkesbury=0 leaves the surveyed boxes and bare lots.
-const hawkesburySite = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? new PortHawkesburySite(manifest.village) : null;
+const hawkesburyPart = hawkesburySiteReady ? await hawkesburySiteReady.take().catch(partFailed) : null;
+const hawkesburySite = hawkesburyEnabled ? new hawkesburyPart!.PortHawkesburySite(manifest.village) : null;
+const hawkesburyMail = hawkesburyMailReady ? await hawkesburyMailReady.take().catch(partFailed) : null;
 // The old store and tractor yard at Maryville Station Road. ?maryville=0 leaves the surveyed land.
 const maryvilleFeature = ERA.modern && AREA.maryville && params.get('maryville') !== '0'
   ? await maryvilleChunk!.take().catch(partFailed) : null;
@@ -578,8 +582,8 @@ const buildingList: Building[] | null = buildingsRead ? await buildingsRead.take
   const kept = churchSite ? churchSite.buildings(list) : list;
   const placed = villageSite ? villageSite.buildings(kept) : kept;
   const ph = hawkesburySite ? hawkesburySite.buildings(placed) : placed;
-  return postOfficeChunk ? postOfficeReplaceBuildings(ph) : ph; }) : null;
-const postOfficeReplaced = postOfficeChunk ? postOfficeReplacedIds(mappedBuildings) : new Set<number>();
+  return postOfficeChunk ? hawkesburyMail!.postOfficeReplaceBuildings(ph) : ph; }) : null;
+const postOfficeReplaced = postOfficeChunk ? hawkesburyMail!.postOfficeReplacedIds(mappedBuildings) : new Set<number>();
 const bakedBuildingStyles = stylesRead
   ? await stylesRead.take().then(readBuildingStyles)
     .catch((e: unknown) => { console.warn('building styles', e); return undefined; })
@@ -669,7 +673,7 @@ if (brookVillageSite && brookVillageBoxes) {
   clear.push(...clearBoxes(brookVillageBoxes.church, manifest.village, 2.5));
 }
 if (portHoodGasSite && portHoodGasBox) clear.push(...clearBoxes(portHoodGasBox, manifest.village, 2.5));
-const postOfficeBoxes = postOfficeChunk ? postOfficeClear(manifest.village) : [];
+const postOfficeBoxes = postOfficeChunk ? hawkesburyMail!.postOfficeClear(manifest.village) : [];
 if (postOfficeBoxes.length) clear.push(...postOfficeBoxes);
 if (quarrySite) clear.push(...quarrySite.clear);
 // Modern Point Tupper only; airport=0 turns it off. Only then does the module (and its source extract) load (airportChunk).
@@ -897,12 +901,13 @@ const props = await (async () => {
   try {
     const read = await propsRead.take();
     // The service drops of the boxes Port Hawkesbury, Prince Street and Mabou's main street replace end on their models, not in the air.
-    const placed = hawkesburySite && Array.isArray(read.serviceDrops) ? { ...read, serviceDrops: aimDrops(read.serviceDrops) } : read;
+    const placed = hawkesburySite && Array.isArray(read.serviceDrops) ? { ...read, serviceDrops: hawkesburyPart!.aimDrops(read.serviceDrops) } : read;
     const withPrince = princeSite && Array.isArray(placed.serviceDrops) ? { ...placed, serviceDrops: princeSite.aimDrops(placed.serviceDrops) } : placed;
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;
     const mabouAimed = mabouSite && Array.isArray(withBrookVillage.serviceDrops) ? { ...withBrookVillage, serviceDrops: aimMabouDrops(withBrookVillage.serviceDrops) } : withBrookVillage;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
+    const { filterPointTupperProps = (data: typeof mabouAimed) => data } = hawkesburyMail ?? {};
     const data = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
     return new Props(yardSite ? Yard.props(data, yardSite, manifest.village) : data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole); }
   catch (e) { console.warn('props', e); return null; }
