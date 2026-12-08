@@ -64,7 +64,7 @@ function audit(input, props, label) {
     const h = byId.get(p.house), where = `${label}: ${p.kind} at house ${p.house} (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`;
     assert.ok(h, `${where}: at a house`);
     assert.deepEqual([p.half * 2, p.halfWidth * 2], [...LOT_PROP_SIZE[p.kind]], `${where}: its own size`);
-    assert.ok(lotWants(h.id, input.seed).kinds.includes(p.kind), `${where}: chosen from the house id alone`);
+    assert.ok(lotWants(h.seedId ?? h.id, input.seed).kinds.includes(p.kind), `${where}: chosen from the house seed alone`);
     assert.ok(!input.excluded.some(e => h.x >= e[0] && h.x <= e[2] && h.z >= e[1] && h.z <= e[3]), `${where}: not at a hand-built site`);
     const obstacles = (input.obstacles ?? []).filter(([ox, oz]) => Math.hypot(ox - p.x, oz - p.z) < 12);
     for (const [ox, oz] of obstacles) assert.ok(!inside(p, ox, oz), `${where}: a pole or box stands in it`);
@@ -120,6 +120,22 @@ const street = { ...bare, obstacles: poles };
 const placed = chooseLotProps(street);
 assert.deepEqual(chooseLotProps(street), placed, 'the same street gives the same props');
 assert.deepEqual(chooseLotProps({ ...street, houses: [...houses].reverse(), buildings: [...buildings].reverse() }), placed, 'the order of the lists does not matter');
+// Shared overlap houses with different per-area ids but the same UTM seedId produce identical props.
+const idMap = new Map(houses.map((h, i) => [h.id, h.id + 5000 + i * 7]));
+const renumbered = {
+  ...street,
+  houses: houses.map((h, i) => ({ ...h, id: idMap.get(h.id), seedId: 900000 + i })),
+  buildings: buildings.map((b) => ({ ...b, id: idMap.get(b.id) ?? b.id })),
+};
+const originalSeeded = {
+  ...street,
+  houses: houses.map((h, i) => ({ ...h, seedId: 900000 + i })),
+};
+assert.deepEqual(
+  chooseLotProps(renumbered).map(({ house: _h, ...rest }) => rest),
+  chooseLotProps(originalSeeded).map(({ house: _h, ...rest }) => rest),
+  'shared seedId gives identical props regardless of per-area house id',
+);
 assert.notDeepEqual(chooseLotProps({ ...street, seed: LOT_PROPS.seed + 1 }), placed, 'another seed, another street');
 // Obstacles only ever move or remove a prop: they never give a house a kind it did not have without them.
 const kindsAt = list => new Set(list.map(p => `${p.house}:${p.kind}`));
@@ -127,6 +143,21 @@ for (const k of kindsAt(placed)) assert.ok(kindsAt(free).has(k), `obstacles neve
 assert.notDeepEqual(placed, free, 'the poles moved some props');
 assert.ok(audit(street, placed, 'street') >= 40, `the street has props: ${placed.length}`);
 assert.ok(placed.some(p => ['car', 'suv', 'pickup'].includes(p.kind)) && placed.some(p => p.kind.startsWith('dog')), 'vehicles and a dog on the street');
+// Reversing two otherwise identical driveway records near the same house must not move a seeded lot prop
+// (both well-separated driveways and sub-centimetre ties).
+{
+  const h = { id: 7, seedId: 1, x: 0, z: 0, axis: 0, length: 10, width: 8, footprint: [[-4, -5], [4, -5], [4, 5], [-4, 5]] };
+  const pub = { kind: 2, halfWidth: 3.5, pts: [[-40, -18], [40, -18]] };
+  const base = { houses: [h], buildings: [{ id: 7, footprint: h.footprint }], excluded: [], seed: LOT_PROPS.seed, obstacles: [] };
+  for (const [xA, xB, label] of [[3, 17, 'separated driveways'], [10, 10.001, 'sub-centimetre tie']]) {
+    const dA = { kind: 4, halfWidth: 2, pts: [[xA, -18], [xA, 6]] };
+    const dB = { kind: 4, halfWidth: 2, pts: [[xB, -18], [xB, 6]] };
+    const pAB = chooseLotProps({ ...base, roads: [pub, dA, dB] });
+    const pBA = chooseLotProps({ ...base, roads: [pub, dB, dA] });
+    assert.ok(pAB.length >= 1, `${label} fixture places at least one prop`);
+    assert.deepEqual(pAB, pBA, `reversing driveway road order (${label}) must not move a seeded lot prop`);
+  }
+}
 // Beside a drive where the house has one: a vehicle parallel to it.
 const besideDrive = placed.filter(p => ['car', 'suv', 'pickup'].includes(p.kind) && roads.some(r => r.kind === 4 && Math.abs(r.pts[0][0] - p.x) < 5));
 assert.ok(besideDrive.length >= 3, `vehicles beside their drives: ${besideDrive.length}`);

@@ -143,6 +143,15 @@ export function bendOffset(dx: number, dz: number, heading: number, otherHeading
   const turn = Math.atan2(Math.sin(otherHeading - heading), Math.cos(otherHeading - heading));
   return (dx * Math.cos(heading) + dz * Math.sin(heading)) - Math.hypot(dx, dz) * Math.sin(turn / 2);
 }
+/** Another driver or canal stand-in that ambient traffic keeps clear of. */
+export interface TrafficOther {
+  readonly x: number;
+  readonly z: number;
+  readonly heading: number;
+  readonly speed: number;
+  readonly spec: { readonly halfLength: number };
+  readonly queue?: boolean;
+}
 /** Small fixed pool on the highways. Cars keep the right lane, stop at a road's end, and recycle out of sight. */
 export class AmbientTraffic {
   readonly group = new THREE.Group();
@@ -162,13 +171,14 @@ export class AmbientTraffic {
   private readonly probe = { x: 0, z: 0, heading: 0 };
   private cursor = 0;
   private live = true;
-  /** Other drivers on the road (the Point Tupper AI). Going the car's way (within 60°): it keeps its distance behind
+  /** Other drivers on the road (the Point Tupper AI or the Canso canal stand-ins). Going the car's way (within 60°): it keeps its distance behind
    * one in its line, measured round the bend. Crossing (a junction): it stops for one across its path within 20 m.
    * Coming the other way within ONCOMING, near its line: it ends or forbids a pass, as an oncoming traffic car does.
    * A spawn keeps 35 m from one. main.ts passes a fixed array, so reading it adds no allocation. One marked `queue`
    * (the Canso canal barrier and its waiting cars) also forbids a pass round a player stopped within QUEUE metres of it. */
-  others: readonly { readonly x: number; readonly z: number; readonly heading: number; readonly speed: number;
-    readonly spec: { readonly halfLength: number }; readonly queue?: boolean }[] = [];
+  others: readonly TrafficOther[] = [];
+  /** Second fixed array of other drivers when two sources share an area (for example Point Tupper AI alongside the Canso canal). */
+  extraOthers: readonly TrafficOther[] = [];
   /** A place where no car may spawn now (the closed canal span). */
   keepOut: ((x: number, z: number) => boolean) | null = null;
   /** The player's place at the last step, for its speed along the road (any vehicle, any heading). */
@@ -250,7 +260,10 @@ export class AmbientTraffic {
   }
   private crowded(x: number, z: number): boolean {
     for (const o of this.cars) if (o.active && Math.hypot(o.solid.x - x, o.solid.z - z) < 35) return true;
-    for (const o of this.others) if (Math.hypot(o.x - x, o.z - z) < 35) return true;
+    for (let g = 0; g < 2; g++) {
+      const list = g === 0 ? this.others : this.extraOthers;
+      for (const o of list) if (Math.hypot(o.x - x, o.z - z) < 35) return true;
+    }
     return false;
   }
   /**
@@ -265,22 +278,28 @@ export class AmbientTraffic {
       if (gap > -5 && gap < ONCOMING && (o.speed > .5 || gap < zone)) return false;
     }
     const fx = Math.sin(c.solid.heading), fz = -Math.cos(c.solid.heading);
-    for (const o of this.others) {
-      const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz;
-      // Near the car's line (round the bend): not a driver on another road off to the side.
-      if (Math.cos(o.heading - c.solid.heading) < -.5 && gap > -5 && gap < ONCOMING && Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading + Math.PI)) < 8
-        && (Math.abs(o.speed) > .5 || gap < zone)) return false;
+    for (let g = 0; g < 2; g++) {
+      const list = g === 0 ? this.others : this.extraOthers;
+      for (const o of list) {
+        const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz;
+        // Near the car's line (round the bend): not a driver on another road off to the side.
+        if (Math.cos(o.heading - c.solid.heading) < -.5 && gap > -5 && gap < ONCOMING && Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading + Math.PI)) < 8
+          && (Math.abs(o.speed) > .5 || gap < zone)) return false;
+      }
     }
     return true;
   }
   /** True when a stopped queue (a barrier or the cars waiting at it) stands in the car's lane within QUEUE metres ahead. */
   private queued(c: Car): boolean {
     const fx = Math.sin(c.solid.heading), fz = -Math.cos(c.solid.heading);
-    for (const o of this.others) {
-      if (!o.queue) continue;
-      const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz;
-      // The bend offset also rules out one facing across or back: it lands far off the car's lane.
-      if (gap > 0 && gap < QUEUE && Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading) - (LANE - c.side)) < CLEAR) return true;
+    for (let g = 0; g < 2; g++) {
+      const list = g === 0 ? this.others : this.extraOthers;
+      for (const o of list) {
+        if (!o.queue) continue;
+        const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz;
+        // The bend offset also rules out one facing across or back: it lands far off the car's lane.
+        if (gap > 0 && gap < QUEUE && Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading) - (LANE - c.side)) < CLEAR) return true;
+      }
     }
     return false;
   }
@@ -362,14 +381,17 @@ export class AmbientTraffic {
         const gap = o.along - c.along;
         if (o !== c && o.active && o.path === c.path && gap > 0 && gap < 32) target = Math.min(target, Math.max(0, (gap - 12) * .5));
       }
-      for (const o of this.others) {
-        const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along = Math.cos(o.heading - c.solid.heading);
-        // Coming the other way is oncomingClear's business: near ±180° the bend offset would wrap either way.
-        if (gap <= 0 || gap >= 32 || along < -.5) continue;
-        // Within 60° but turning onto the highway from a side road (not yet on the car's bend): the straight test too.
-        const across = gap < 20 && Math.abs(dx * Math.cos(c.solid.heading) + dz * Math.sin(c.solid.heading)) < .9 + o.spec.halfLength + .3;
-        if (along > .5 ? Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading) - (LANE - c.side)) < CLEAR || along < .95 && across : across)
-          target = Math.min(target, Math.max(0, (gap - 12) * .5));
+      for (let g = 0; g < 2; g++) {
+        const list = g === 0 ? this.others : this.extraOthers;
+        for (const o of list) {
+          const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along = Math.cos(o.heading - c.solid.heading);
+          // Coming the other way is oncomingClear's business: near ±180° the bend offset would wrap either way.
+          if (gap <= 0 || gap >= 32 || along < -.5) continue;
+          // Within 60° but turning onto the highway from a side road (not yet on the car's bend): the straight test too.
+          const across = gap < 20 && Math.abs(dx * Math.cos(c.solid.heading) + dz * Math.sin(c.solid.heading)) < .9 + o.spec.halfLength + .3;
+          if (along > .5 ? Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading) - (LANE - c.side)) < CLEAR || along < .95 && across : across)
+            target = Math.min(target, Math.max(0, (gap - 12) * .5));
+        }
       }
       // Give way while the player waits in a side road's mouth (on that road, off the highway), for at most PATIENCE
       // seconds stopped. A car that cannot stop 10 m short (even braking at 8 m/s²) carries on. Cars never cross lanes.

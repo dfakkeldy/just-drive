@@ -61,11 +61,11 @@ export interface Area {
 const features = (enabled: boolean) => ({ worksYard: enabled, colliery: enabled, animals: enabled, roadScene: enabled, fishing: enabled, coast: enabled,
   landmarks: enabled, fixedShots: enabled, gulfTint: enabled, fixedSun: enabled, route: enabled, mailTitle: enabled });
 const mabouSites = (enabled: boolean) => ({ mabouMain: enabled, porch: enabled, blackstone: enabled, brookVillage: enabled, yardDog: enabled, schoolBus: enabled, hillside: enabled });
-const pointTupperSites = (enabled: boolean) => ({ hawkesbury: enabled, prince: enabled, airport: enabled, ptInfrastructure: enabled });
+const pointTupperSites = (enabled: boolean) => ({ hawkesbury: enabled, prince: enabled, ptInfrastructure: enabled });
 const area = (id: string, name: string): Area => Object.freeze({ id, name, base: id === 'mabou' ? 'terrain' : `areas/${id}`,
   mail: id === 'mabou', ...features(id === 'mabou'), home: id === 'judique', church: id === 'judique', quarry: id === 'westbay',
   ...mabouSites(id === 'mabou'), november: id === 'mabou' || id === 'porthood' || id === 'judique', judiqueVillage: id === 'judique', drLane: id === 'judique', maryville: id === 'porthood', depot: id === 'porthood', portHoodGas: id === 'porthood',
-  ...pointTupperSites(id === 'pointtupper'), canal: id === 'cansocauseway' });
+  ...pointTupperSites(id === 'pointtupper'), airport: id === 'pointtupper' || id === 'cansocauseway', canal: id === 'cansocauseway' || id === 'pointtupper' });
 export const AREAS: readonly Area[] = Object.freeze([
   area('mabou', 'Mabou'), area('judique', 'Judique'), area('porthood', 'Port Hood'),
   area('pointtupper', 'Point Tupper and Port Hawkesbury'),

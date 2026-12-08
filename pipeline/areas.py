@@ -453,6 +453,29 @@ CANSOCAUSEWAY = Area(
 
 AREAS = {area.id: area for area in (MABOU, JUDIQUE, PORTHOOD, POINTTUPPER, WESTBAY, CANSOCAUSEWAY)}
 
+# Snapped village centres (EPSG:2961, matching each area's manifest.village) so step 27 can check
+# whether a building lies inside any neighbouring area's village without fetching that area's vectors.
+VILLAGE_CENTRES = {
+    'mabou': (624271.0, 5103301.0),
+    'porthood': (614206.015, 5096202.736),
+    'judique': (617134.985, 5081420.851),
+    'cansocauseway': (623862.811, 5056466.743),
+    'pointtupper': (628151.016, 5052750.5),
+    'westbay': (642342.0, 5063327.0),
+}
+
+
+def in_any_village(x, y, active=None):
+    if active is not None and active.in_village(x, y):
+        return True
+    for aid, area in AREAS.items():
+        if active is not None and aid == active.id:
+            continue
+        cx, cy = VILLAGE_CENTRES.get(aid, area.anchor)
+        if abs(x - cx) < area.village_half[0] and abs(y - cy) < area.village_half[1]:
+            return True
+    return False
+
 
 def current():
     key = os.environ.get('MMM_AREA', 'mabou')

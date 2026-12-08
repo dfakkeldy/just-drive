@@ -134,6 +134,18 @@ function cases({ AmbientTraffic }, THREE) {
     if (waits({ ...Q, x: 1.65, z: -420 })) throw Error('a queue more than 40 m ahead still forbade the pass');
     if (waits({ ...Q, x: -1.65, z: -364 })) throw Error('a queue in the other lane forbade the pass');
     if (waits({ ...Q, x: 1.65, z: -364, queue: false })) throw Error('an ordinary driver ahead forbade the pass');
+    // Canal barrier in `others` alongside Point Tupper AI in `extraOthers`: both must remain active together.
+    { const t = make(straight(2000)), c = start(t, t.paths[0], 300, 12, 0);
+      t.others = [{ ...Q, x: 1.65, z: -340 }];
+      t.extraOthers = [{ x: 1.65, z: -500, heading: 0, speed: 0, spec: AI }];
+      for (let i = 0; i < 1200; i++) t.step(1 / 120, { x: 200, z: 200, speed: 0 });
+      if (c.solid.z < -335 || c.speed > 0.5) throw Error(`car did not stop at canal barrier with extraOthers set (z=${c.solid.z.toFixed(1)}, v=${c.speed.toFixed(2)})`);
+      if (!t.crowded(1.65, -480)) throw Error('spawn spacing ignored extraOthers AI car alongside canal others');
+      const u = make(straight(2000)), d = start(u, u.paths[0], 460, 12, 0);
+      u.others = [{ ...Q, x: 1.65, z: -340 }];
+      u.extraOthers = [{ x: 1.65, z: -500, heading: 0, speed: 0, spec: AI }];
+      for (let i = 0; i < 1200; i++) u.step(1 / 120, { x: 200, z: 200, speed: 0 });
+      if (d.solid.z < -495 || d.speed > 0.5) throw Error(`car did not stop for extraOthers AI car alongside canal others (z=${d.solid.z.toFixed(1)}, v=${d.speed.toFixed(2)})`); }
     return 'pass';
   });
   check('keepOut', () => {   // no spawn where the canal keeps cars out; spawns elsewhere go on
@@ -417,7 +429,7 @@ if (process.argv.includes('--mutations')) {
     ['no pad past the mapped piece', 'const DECK_PAD = 20;', 'const DECK_PAD = 0;'],
     ['recovered spans ignored', 'let carried = false; for (const id of run.roads) if (ids.has(id)) { carried = true; break; }', 'const carried = false;'],
     ['six cars', 'i < (low ? 2 : 4)', 'i < (low ? 2 : 6)'],
-    ['other drivers ignored', 'for (const o of this.others) {\n        const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along', 'for (const o of []) {\n        const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along'],
+    ['other drivers ignored', 'for (let g = 0; g < 2; g++) {\n        const list = g === 0 ? this.others : this.extraOthers;\n        for (const o of list) {\n          const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along', 'for (let g = 0; g < 0; g++) {\n        const list = g === 0 ? this.others : this.extraOthers;\n        for (const o of list) {\n          const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along'],
     ['other drivers in either lane', 'along > .5 ? Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading) - (LANE - c.side)) < CLEAR', 'along > .5 ? true'],
     ['other drivers on a straight line (no bend offset)', 'along > .5 ? Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading) - (LANE - c.side)) < CLEAR', 'along > .5 ? Math.abs(dx * fz - dz * fx) < CLEAR'],
     ['an oncoming AI judged by the bend offset (the 180 degree wrap)', 'if (gap <= 0 || gap >= 32 || along < -.5) continue;', 'if (gap <= 0 || gap >= 32) continue;'],
@@ -432,7 +444,8 @@ if (process.argv.includes('--mutations')) {
     ['queue in either lane', ' && Math.abs(bendOffset(dx, dz, c.solid.heading, o.heading) - (LANE - c.side)) < CLEAR) return true;', ') return true;'],
     ['every driver a queue', 'if (!o.queue) continue;', ''],
     ['keep-out ignored', ' || this.keepOut?.(pose.x, pose.z)) continue;', ') continue;'],
-    ['spawn beside the AI', 'for (const o of this.others) if (Math.hypot(o.x - x, o.z - z) < 35) return true;', ''],
+    ['spawn beside the AI', 'for (let g = 0; g < 2; g++) {\n      const list = g === 0 ? this.others : this.extraOthers;\n      for (const o of list) if (Math.hypot(o.x - x, o.z - z) < 35) return true;\n    }', ''],
+    ['extraOthers ignored in following', 'const list = g === 0 ? this.others : this.extraOthers;\n        for (const o of list) {\n          const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along', 'const list = g === 0 ? this.others : [];\n        for (const o of list) {\n          const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along'],
   ];
   let survived = 0;
   for (const [name, from, to] of mutants) {

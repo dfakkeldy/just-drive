@@ -42,6 +42,7 @@ import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, Nov
 import { NovemberRoadDetails } from './november-road-details';
 import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
+import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
 import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
 import { areaScreen } from './area-screen';
@@ -586,14 +587,24 @@ const wharfArt = ERA.modern && AREA.fishing && drawnBuildings ? wharfBuildingArt
 // Baxters Cove harbour and the Highway 19 end of its road (Judique, 21 Nov dash cam): the drawing only.
 const coveArt = ERA.modern && AREA.id === 'judique' && drawnBuildings ? baxtersCoveBuildingArt(drawnBuildings) : null;
 const baseSceneryBuildings = wharfArt?.buildings ?? coveArt?.buildings ?? drawnBuildings;
+const roadData = roadsRead ? await roadsRead.take() : { roads: [] };
 // Dash-cam observed building look overrides (?looks=0 disables for before/after comparison).
 const propertyLooks = ERA.modern && params.get('looks') !== '0' && baseSceneryBuildings
   ? applyPropertyLooks(AREA.id, baseSceneryBuildings, bakedBuildingStyles) : null;
-const resolvedBuildingStyles: Readonly<Record<string, import('./buildings').BuildingStyle>> = (propertyLooks || littleMabouArt || wharfArt || coveArt
-  ? { ...bakedBuildingStyles, ...propertyLooks?.styles, ...littleMabouArt?.styles, ...wharfArt?.styles, ...coveArt?.styles } : bakedBuildingStyles) ?? {};
-const buildingStyles = buildingAppearance(astra, LOW, sunDir, propertyLooks || littleMabouArt || wharfArt || coveArt
-  ? { ...bakedBuildingStyles, ...propertyLooks?.styles, ...littleMabouArt?.styles, ...wharfArt?.styles, ...coveArt?.styles } : bakedBuildingStyles);
-const sceneryBuildings = propertyLooks?.buildings ?? baseSceneryBuildings;
+const looksMergedStyles = propertyLooks || littleMabouArt || wharfArt || coveArt
+  ? { ...bakedBuildingStyles, ...propertyLooks?.styles, ...littleMabouArt?.styles, ...wharfArt?.styles, ...coveArt?.styles } : bakedBuildingStyles;
+const protectedSharedIds = new Set<string>([
+  ...Object.keys(propertyLooks?.styles ?? {}),
+  ...Object.keys(littleMabouArt?.styles ?? {}),
+  ...Object.keys(wharfArt?.styles ?? {}),
+  ...Object.keys(coveArt?.styles ?? {}),
+]);
+const looksBuildings = propertyLooks?.buildings ?? baseSceneryBuildings;
+const sharedBuildings = ERA.modern && looksBuildings
+  ? harmonizeSharedBuildings(looksBuildings, looksMergedStyles, roadData.roads, protectedSharedIds) : null;
+const resolvedBuildingStyles: Readonly<Record<string, import('./buildings').BuildingStyle>> = (sharedBuildings?.styles ?? looksMergedStyles) ?? {};
+const buildingStyles = buildingAppearance(astra, LOW, sunDir, sharedBuildings?.styles ?? looksMergedStyles);
+const sceneryBuildings = sharedBuildings?.buildings ?? looksBuildings;
 // A building drawn from wings is still one property, at its place from before the split. Everything that counts
 // houses, customers or complaints reads this list; only the drawing (and the roof animals) reads the wings.
 const properties = buildingSites(buildingList ?? []);
@@ -715,7 +726,6 @@ terrain.streams = streamsRead && wantBrooks
   : null;
 if (buildings) scene.add(buildings.mesh);
 crownTest.lobed = params.get('crowns') === '1';   // a test: lobed far crowns, off by default
-const roadData = roadsRead ? await roadsRead.take() : { roads: [] };
 const novemberRoads = ERA.modern && AREA.november
   ? new NovemberRoadDetails(roadData.roads, AREA.id, manifest.village) : null;
 if (novemberRoads) {
@@ -749,7 +759,7 @@ if (canalLockSite) {
 }
 if (causewayBoulders) scene.add(causewayBoulders.group);
 if (causewayFixtures) scene.add(causewayFixtures.group);
-const troyTrailheadSite = ERA.modern ? TroyTrailheadSite.forArea(AREA.id, manifest.village) : null;
+const troyTrailheadSite = ERA.modern ? TroyTrailheadSite.forArea(AREA.id, manifest.village, manifest.mid) : null;
 const troyTrailhead = troyTrailheadSite ? new TroyTrailhead(troyTrailheadSite, terrain, manifest.village, LOW) : null;
 if (troyTrailheadSite) {
   terrain.sites.push(...troyTrailheadSite.sites);
@@ -978,8 +988,12 @@ if (yardDogSite) { clear.push(...yardDogSite.clear); terrain.sites.push(yardDogS
 // Lot props at houses: parked cars, SUVs and pickups, now and then a trailer, a motorhome or a ride-on mower, and a few
 // farm dogs. Chosen by a seeded rule from the map's house ids alone (lot-props-rules.ts), never from what stands at a
 // real house; each on its own house's lot, clear of roads, drives and the hand-built sites. ?lotprops=0 leaves them out.
+const effectiveKindById = new Map<number, Building['kind']>();
+for (const b of sceneryBuildings ?? []) if ((b.buildingId ?? b.id) === b.id) effectiveKindById.set(b.id, b.kind);
 const lotPropList = ERA.modern && buildingList && params.get('lotprops') !== '0' ? chooseLotProps({
-  houses: properties.filter(b => b.kind === 'house').map(b => ({ id: b.buildingId ?? b.id, x: b.x - VE, z: VN - b.y, axis: THREE.MathUtils.degToRad(b.axisDeg),
+  houses: properties.filter(b => (effectiveKindById.get(b.id) ?? b.kind) === 'house').map(b => ({ id: b.buildingId ?? b.id,
+    ...(isSharedBuildingPosition(b.x, b.y) ? { seedId: buildingAnchorSeed(b.x, b.y, 73) } : {}),
+    x: b.x - VE, z: VN - b.y, axis: THREE.MathUtils.degToRad(b.axisDeg),
     length: b.length, width: b.width, footprint: b.footprint.map(([e, n]): [number, number] => [e - VE, VN - n]) })),
   buildings: buildingList.map(b => ({ id: b.buildingId ?? b.id, footprint: b.footprint.map(([e, n]): [number, number] => [e - VE, VN - n]) })),
   roads: roads.roads,
@@ -1122,7 +1136,7 @@ const multiplayer = MULTIPLAYER ? multiplayerSwitch({ scene, roads: roads.roads,
   settings: document.getElementById('settings'), before: document.getElementById('startOver'),
   heightScale:EXAG,seaLevel:SEA_LEVEL,ground: (x, z, referenceY) => terrain.heightAt(x,z,referenceY) }) : null;
 const canal = canalModule ? new (await canalModule.take().catch(partFailed)).Canal(roads, terrain, manifest.village, SEA_LEVEL, LOW) : null;
-if (canal) scene.add(canal.group);
+if (canal) { canal.group.visible = false; scene.add(canal.group); }
 let canalBeforeX = 0, canalBeforeZ = 0;
 // Each solid site's contact row is written once, here. The registry (fleet sweeps, fleet driving and the quarry) adds
 // the park, the quarry and then these rows in this order. Solo driving and a solo trailer use soloContacts (below).
@@ -1390,7 +1404,8 @@ if (aiDriver) {
   aiDriver.signals = trafficSignals;
   if (ambientTraffic) {
     aiDriver.traffic = ambientTraffic.cars;
-    ambientTraffic.others = aiDriver.onRoad;
+    if (canal) ambientTraffic.extraOthers = aiDriver.onRoad;
+    else ambientTraffic.others = aiDriver.onRoad;
   }
 }
 if (import.meta.env.DEV) expose({ ambientTraffic });
@@ -2530,7 +2545,11 @@ if (boss) {
   scene.add(boss.group);
   boss.driver.signals = trafficSignals;
   boss.driver.obstacles = () => [...aiObstacles(), ...(aiDriverOn() ? aiDriver?.onRoad ?? [] : [])];
-  if (ambientTraffic) { boss.driver.traffic = ambientTraffic.cars; if (!canal) ambientTraffic.others = aiCars; }
+  if (ambientTraffic) {
+    boss.driver.traffic = ambientTraffic.cars;
+    if (canal) ambientTraffic.extraOthers = aiCars;
+    else ambientTraffic.others = aiCars;
+  }
 }
 // Generic Santa in Get Fired during the Christmas season (1 Dec to 6 Jan) or ?santa=1. Never in plain mail play, Today's run or Just Drive.
 const santaDate = santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
@@ -2538,7 +2557,10 @@ santa = fired && santaEnabled(firedMode, ERA.modern, params, santaDate, !!DAILY)
   ? new SantaDriver(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, vehicle) : null;
 if (santa) {
   scene.add(santa.group);
-  if (ambientTraffic && !canal) ambientTraffic.others = aiCars;
+  if (ambientTraffic) {
+    if (canal) ambientTraffic.extraOthers = aiCars;
+    else ambientTraffic.others = aiCars;
+  }
 }
 const yardJob = yard && endings instanceof Endings ? ride.yardJob?.(yard) ?? new YardJob(yard, vehicle, terrain, camera, endings) : null;
 resets[resetSlot.yardJob] = () => yardJob?.reset();
@@ -2723,7 +2745,7 @@ function jumpToPlace(x: number, z: number, heading: number): void {
   const placed = vehicle.restart(x, z, heading);
   finishJump(placed);
 }
-const dragPlaces = dragModule ? [dragModule.airportDragPlace()] : [];
+const dragPlaces = dragModule ? [dragModule.airportDragPlace(AREA.id as 'pointtupper' | 'cansocauseway')] : [];
 const placeList = history?.places ?? [...(AREA.id === 'westbay' ? westBayPlaces() : AREA.id === 'mabou' ? placesFor(manifest.village) : [...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...stuntPlaces];
 const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tallKey)) ? new PlacesUI(placeList, manifest.village, history?.placeRoads ?? roads, {
 
@@ -2845,7 +2867,11 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'landmarks', segment: 'landmarks', ending: true, update: () => landmarks?.update(camera) },
   { name: 'history', segment: 'after-activities', ending: false, update: dt => history?.update(camera.position, dt) },
   { name: 'roads', segment: 'after-activities', ending: true, update: () => roads.update(camera.position) },
-  { name: 'canal', segment: 'after-activities', ending: true, update: () => canal?.update(0, vehicle, !multiplayer?.choice.on) },
+  { name: 'canal', segment: 'after-activities', ending: true, update: () => {
+    if (!canal) return;
+    canal.update(0, vehicle, !multiplayer?.choice.on);
+    canal.group.visible = Math.hypot(camera.position.x - canal.centre.x, camera.position.z - canal.centre.y) < 2500;
+  } },
   { name: 'sidewalks', segment: 'after-activities', ending: true, update: () => sidewalks?.update() },
   ...(trafficSignals ? [{ name: 'trafficSignals', segment: 'after-activities' as const, ending: false, update: (dt: number, realDt: number) => trafficSignals!.update(dt, camera.position, realDt) }] : []),
   { name: 'edge', segment: 'after-activities', ending: false, update: () => edge?.update(camera.position) },
