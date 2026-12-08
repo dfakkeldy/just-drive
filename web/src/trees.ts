@@ -3,7 +3,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { readFile } from './store';
 import type { Terrain } from './terrain';
-import { freezeLocalTransform } from './scene-freeze';
+
+function freezeLocalTransform(object: THREE.Object3D): void {
+  object.updateMatrix();
+  object.matrixAutoUpdate = false;
+}
 
 /** Set by main.ts before the trees are made. `leafy` is a test (?leaves=1): crowns get light and dark leaf clumps, and a
  * warm glow where the sun is behind them. `oneSample`: the picture has one sample for each pixel (finish-choice.ts).

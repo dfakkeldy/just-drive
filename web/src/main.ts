@@ -850,8 +850,8 @@ if (ERA.modern && AREA.ptInfrastructure && !LOW) {
 }
 // Point Tupper industrial waterfront: power plant stack & boiler house parts, coal yard & conveyors, and marine terminal piers.
 let ptIndustry: import('./pt-industry').PointTupperIndustry | null = null;
-if (ptIndustryChunk) {
-  const { PointTupperIndustry } = await ptIndustryChunk.take().catch(partFailed);
+if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
+  const { PointTupperIndustry } = await ptIndustryChunk!.take().catch(partFailed);
   ptIndustry = new PointTupperIndustry(manifest.village, EXAG, SEA_LEVEL, LOW, nightLook !== null, !!stockpiles);
   scene.add(ptIndustry.group);
   if (import.meta.env.DEV) expose({ ptIndustry }, false);
