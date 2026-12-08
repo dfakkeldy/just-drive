@@ -54,28 +54,58 @@ export function waterTowersForArea(area: string): readonly WaterTowerSpec[] {
   return WATER_TOWERS.filter(t => (t.areas as readonly string[]).includes(area));
 }
 
-/**
- * Clears baked HRDEM DSM canopy returns inside every water tower and tank footprint (+ 2 m margin)
- * so trees do not poke through the tank walls or roof domes.
- */
-export function waterTowerCanopyExcludes(east: number, north: number, area?: string): boolean {
+type CanopyTest = (east: number, north: number) => boolean;
+
+function compileCanopyTest(area?: string): CanopyTest {
+  // The extra metre lets both box tests reject samples without rounding off any circle hits.
+  const pad = 1;
+  const circles: number[] = [];
+  let minE = Infinity, maxE = -Infinity, minN = Infinity, maxN = -Infinity;
+  const add = (e: number, n: number, r: number) => {
+    circles.push(e, n, r * r, r + pad);
+    minE = Math.min(minE, e - r - pad);
+    maxE = Math.max(maxE, e + r + pad);
+    minN = Math.min(minN, n - r - pad);
+    maxN = Math.max(maxN, n + r + pad);
+  };
   for (const t of WATER_TOWERS) {
     if (area && !(t.areas as readonly string[]).includes(area)) continue;
-    const r = t.diameter / 2 + 2.0;
-    const de = east - t.e;
-    const dn = north - t.n;
-    if (de * de + dn * dn <= r * r) return true;
+    add(t.e, t.n, t.diameter / 2 + 2.0);
     if (t.valveHouse) {
       const a = t.valveHouse.azDeg * Math.PI / 180;
       const ve = t.e + Math.sin(a) * t.valveHouse.dist;
       const vn = t.n + Math.cos(a) * t.valveHouse.dist;
       const vr = Math.hypot(t.valveHouse.width, t.valveHouse.depth) / 2 + 1.5;
-      const vde = east - ve;
-      const vdn = north - vn;
-      if (vde * vde + vdn * vdn <= vr * vr) return true;
+      add(ve, vn, vr);
     }
   }
-  return false;
+  // Each record stores east, north, radius squared and padded radius.
+  const bounds = Float64Array.from(circles);
+  return (east, north) => {
+    if (east < minE || east > maxE || north < minN || north > maxN) return false;
+    for (let i = 0; i < bounds.length; i += 4) {
+      const reach = bounds[i + 3];
+      const de = east - bounds[i];
+      if (de > reach || de < -reach) continue;
+      const dn = north - bounds[i + 1];
+      if (dn > reach || dn < -reach) continue;
+      if (de * de + dn * dn <= bounds[i + 2]) return true;
+    }
+    return false;
+  };
+}
+
+const canopyTests = new Map<string, CanopyTest>();
+
+/**
+ * Clears baked HRDEM DSM canopy returns inside every water tower and tank footprint (+ 2 m margin)
+ * so trees do not poke through the tank walls or roof domes.
+ */
+export function waterTowerCanopyExcludes(east: number, north: number, area?: string): boolean {
+  const key = area ?? '';
+  let test = canopyTests.get(key);
+  if (!test) canopyTests.set(key, test = compileCanopyTest(area));
+  return test(east, north);
 }
 
 interface MeshBuilder {
@@ -517,7 +547,7 @@ export class WaterTowers {
     const { geometry, circles, solids } = buildWaterTowers(specs, village, exag, sea, low);
     this.circles = circles;
     this.solids = solids;
-    this.excludesCanopy = (e: number, n: number) => waterTowerCanopyExcludes(e, n, area);
+    this.excludesCanopy = compileCanopyTest(area);
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.name = 'water-towers-merged';
