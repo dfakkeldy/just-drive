@@ -399,7 +399,7 @@ const hawkesburySiteReady = hawkesburyEnabled ? early(import('./port-hawkesbury-
 // The town mailbox boundary still applies with ?hawkesbury=0.
 const hawkesburyMailReady = ERA.modern && AREA.hawkesbury ? early(import('./port-hawkesbury-mail')) : null;
 const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
-const postOfficeChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' && params.get('postOffice') !== '0' ? early(import('./ph-post-office')) : null;
+const postOfficeChunk = hawkesburyEnabled && params.get('postOffice') !== '0' ? early(import('./ph-post-office')) : null;
 const mabouMainChunk = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? early(import('./mabou-main')) : null;
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
