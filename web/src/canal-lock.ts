@@ -17,8 +17,8 @@ import { Mesher, type RGB } from './yard-kit';
  */
 export const CANSO_LOCK = Object.freeze({
   /** Lock centreline anchor near mid-lock (EPSG:2961, fitted to the 1 m NRCan DTM walls). */
-  originE: 623573.983,
-  originN: 5056202.730,
+  originE: 623573.819,
+  originN: 5056202.542,
   /** Unit vector SE along the canal (+s, bearing 131.126 deg). */
   ue: 0.753265,
   un: -0.657717,
@@ -60,7 +60,7 @@ export const CANSO_LOCK = Object.freeze({
   /** Carved channel floor height (raw metres, strictly below SEA_LEVEL = -0.2 m). */
   channelFloorRaw: -2.5,
   /** Deeper L8 channel carve right beside the ground-supported east Railroad approach (raw metres). */
-  bridgeNotchFloorRaw: -14.0,
+  bridgeNotchFloorRaw: -20.0,
   /** Sector gate leaf radius (metres from pintle pivot to curved steel skin face). */
   gateRadius: 13.15,
   /** Pintle offset from gateS along s (metres) and from canal centreline along |t| (metres). */
@@ -365,6 +365,8 @@ export class CanalLockSite implements Site {
     const { s, t } = canalProject(e, n);
     const L = CANSO_LOCK;
     const lv = Math.max(0, Math.min(8, level));
+    // Far-horizon tiles (L0-L4, >= 64 m/vertex) stay completely untouched so dry canal banks are never flooded.
+    if (lv <= 4) return surveyed;
     // Match Terrain.segFor(level): L7-L8 use 128 mesh cells/tile (4 m / 2 m), L5-L6 use 64 cells/tile (32 m / 16 m).
     const meshStep = (65536 / (1 << lv)) / (lv >= 7 ? 128 : 64);
     const diagPad = meshStep * Math.SQRT2;
@@ -377,7 +379,7 @@ export class CanalLockSite implements Site {
 
     // Coarse LODs (L5-L7): carve every mesh vertex within one mesh-cell diagonal of the open canal water (including recesses)
     // strictly below sea level so diagonal rendered triangles never poke above SEA_LEVEL (-0.20 m) inside the canal.
-    if (lv <= 7) {
+    if (lv >= 5 && lv <= 7) {
       const inCanalS = s >= (side < 0 ? L.swMinS : L.neMinS) - diagPad && s <= (side < 0 ? L.swMaxS : L.neMaxS) + diagPad;
       const coarseInner = Math.max(inner, canalWallInnerT(s - diagPad, side), canalWallInnerT(s + diagPad, side));
       if (inCanalS && absT - coarseInner <= diagPad + 0.5) {
@@ -403,13 +405,22 @@ export class CanalLockSite implements Site {
       return surveyed;
     }
 
-    // Fine L8 east abutment notch (s in 160..182, side > 0): protect ground-supported Highway 104 (t >= 17.2 m)
-    // and Railroad (t >= 13.67 m) east approaches bit-for-bit while keeping every L8 water triangle below -0.20 m.
-    if (level >= 8 && side > 0 && s >= 160 && s <= 182) {
-      if (absT >= 12.65) return surveyed;
-      if (d <= 0.35) return Math.min(surveyed, L.bridgeNotchFloorRaw);
-      const u = smooth(0.35, 0.45, d);
+    // Fine L8 east abutment notch (s in 160..182, side > 0): protect every 2 m mesh corner of ground-supported
+    // Highway 104 and Railroad east approaches bit-for-bit (absT >= 12.25) while keeping all water triangles below -0.20 m.
+    if (lv >= 8 && side > 0 && s >= 160 && s <= 182) {
+      if (absT >= 12.25) return surveyed;
+      if (absT <= 11.95) return Math.min(surveyed, L.bridgeNotchFloorRaw);
+      const u = smooth(11.95, 12.25, absT);
       return L.bridgeNotchFloorRaw + (surveyed - L.bridgeNotchFloorRaw) * u;
+    }
+
+    // Fine L8 gate-recess 2D clearance: on L8 (2 m mesh step, 2.83 m diagonal), carve every vertex within one mesh
+    // diagonal of a diagonal recess wall (all safely underneath the 4.6 m recess concrete deck) so no earth protrudes into recesses.
+    if (lv >= 8 && (Math.abs(s - L.nwGateS) <= L.recessHalfS + 3.2 || Math.abs(s - L.seGateS) <= L.recessHalfS + 3.2)) {
+      const recessReach = Math.max(inner, canalWallInnerT(s - 3.0, side), canalWallInnerT(s + 3.0, side));
+      if (recessReach > L.halfWidth + 0.05 && absT <= recessReach + 2.85) {
+        return surveyed + (L.channelFloorRaw - surveyed) * sideMask;
+      }
     }
 
     const deckW = canalDeckWidth(s, side);
@@ -470,9 +481,10 @@ export class CanalLockSite implements Site {
 
   /** Clear stray LiDAR DSM trees/canopy across the canal channel, concrete walls, gate recesses and flat aprons. */
   clearCanopy(x: number, z: number, level = 8): boolean {
+    if (level <= 4) return false;
     const e = x + this.ve, n = this.vn - z;
     if (this.excludesCanopy(e, n)) return true;
-    if (level <= 7) {
+    if (level >= 5 && level <= 7) {
       // On coarse LODs (L5-L7), also clear canopy over the mesh-cell carve halo plus Terrain's 6 m hull averaging window
       // so averaged tree hulls never lift a carved canal-edge vertex above SEA_LEVEL, without removing any L8 trees.
       const { s, t } = canalProject(e, n);
@@ -559,7 +571,9 @@ function addWallSegment(
   const wetH = Math.max(0.2, yWet - yBot);
   const capThick = 0.24;
   const wallH = Math.max(0.2, (yTop - capThick) - yWet);
-  const capW = deckW + CANSO_LOCK.copingOverhang;
+  const hasCurb = !low && deckW >= 4.0;
+  const curbW = hasCurb ? 0.32 : 0;
+  const capW = deckW - curbW + CANSO_LOCK.copingOverhang;
   const capZ = outSign * (capW * 0.5 - CANSO_LOCK.copingOverhang);
   const shade = (k: RGB, d: number): RGB => [k[0] + d, k[1] + d, k[2] + d];
 
@@ -578,10 +592,10 @@ function addWallSegment(
     // 3. Bright flat concrete coping cap (overhanging water face by 0.08 m for a crisp lock lip).
     m.box(0, yTop - capThick * 0.5, capZ, len + 0.04, capThick, capW, shade(CONCRETE_TOP, tint * 0.8), true);
   }
-  // 4. Crisp outer apron edge curb on desktop (one bar for the whole segment) so cement-to-grass reads cleanly.
-  if (!low && deckW >= 4.0) {
+  // 4. Flush outer apron concrete border strip on desktop (same top yTop as coping cap so deckHeight() agrees everywhere).
+  if (hasCurb) {
     m.within(frame, (s0 + s1) * 0.5, 0, -(t0 + t1) * 0.5, yaw);
-    m.box(0, yTop + 0.05, outSign * (deckW - 0.18), totalLen + 0.02, 0.10, 0.32, CONCRETE_CURB, true);
+    m.box(0, yTop - capThick * 0.5, outSign * (deckW - curbW * 0.5), totalLen + 0.04, capThick, curbW, CONCRETE_CURB, true);
   }
 }
 

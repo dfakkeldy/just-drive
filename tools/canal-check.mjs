@@ -59,8 +59,8 @@ console.log('PASS canal timer and swept barrier');
 const { buildSync } = await import('../web/node_modules/esbuild/lib/main.js');
 const canalSource = readFileSync('web/src/canal.ts', 'utf8');
 async function productionCheck(source) {
-  const built = buildSync({ stdin: { contents: source + "\nexport { AmbientTraffic } from './ambient-traffic';", resolveDir: new URL('../web/src/', import.meta.url).pathname, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
-  const { Canal, AmbientTraffic } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
+  const built = buildSync({ stdin: { contents: source + "\nexport { AmbientTraffic } from './ambient-traffic';\nexport { CANSO_LOCK } from './canal-lock';", resolveDir: new URL('../web/src/', import.meta.url).pathname, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
+  const { Canal, AmbientTraffic, CANSO_LOCK } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
   // Real traffic coupled to the canal: a car meeting the stop line at any distance never freezes the cycle, and none is
   // over the deck while it is hidden.
   // Real traffic coupled to the canal on a straight 90 m span (deck ends at x = ±45). Each run: cars on the reverse
@@ -209,7 +209,7 @@ async function productionCheck(source) {
   const checkSeGates = (inst, label, sec, expectClosed) => {
     inst.seconds = sec;
     inst.update(0, { x: Infinity, z: Infinity, vx: 0, vz: 0, speed: 0 });
-    const L = { originE: 623573.983, originN: 5056202.730, ne: 0.657717, nn: 0.753265 };
+    const L = CANSO_LOCK;
     assert.equal(inst.seGates.length, 2, `${label}: two SE sector gate leaves`);
     for (let li = 0; li < inst.seGates.length; li++) {
       const g = inst.seGates[li];
