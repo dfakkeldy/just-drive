@@ -60,7 +60,7 @@ export const CANSO_LOCK = Object.freeze({
   /** Carved channel floor height (raw metres, strictly below SEA_LEVEL = -0.2 m). */
   channelFloorRaw: -2.5,
   /** Deeper L8 channel carve right beside the ground-supported east Railroad approach (raw metres). */
-  bridgeNotchFloorRaw: -20.0,
+  bridgeNotchFloorRaw: -26.0,
   /** Sector gate leaf radius (metres from pintle pivot to curved steel skin face). */
   gateRadius: 13.15,
   /** Pintle offset from gateS along s (metres) and from canal centreline along |t| (metres). */
@@ -409,8 +409,8 @@ export class CanalLockSite implements Site {
     // Highway 104 and Railroad east approaches bit-for-bit (absT >= 12.25) while keeping all water triangles below -0.20 m.
     if (lv >= 8 && side > 0 && s >= 160 && s <= 182) {
       if (absT >= 12.25) return surveyed;
-      if (absT <= 11.95) return Math.min(surveyed, L.bridgeNotchFloorRaw);
-      const u = smooth(11.95, 12.25, absT);
+      if (absT <= 12.20) return Math.min(surveyed, L.bridgeNotchFloorRaw);
+      const u = smooth(12.20, 12.25, absT);
       return L.bridgeNotchFloorRaw + (surveyed - L.bridgeNotchFloorRaw) * u;
     }
 

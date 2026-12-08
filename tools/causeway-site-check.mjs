@@ -2156,12 +2156,18 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     for (const lv of [5, 6, 7, 8]) {
       const lodT = await loadCanalTerrain(true, [lv]);
       assert.ok(lodT.tiles.size > 0, `${area} L${lv}: loaded canal tiles (${lodT.tiles.size})`);
-      for (const s0 of [-220, -189, -150, -90, -30, 30, 76, 120, 143, 160, 171, 179, 200]) {
-        for (const t0 of [-12.15, -11.0, -6.0, 0.0, 6.0, 11.0, 12.15]) {
+      for (const s0 of [-220, -189, -150, -90, -30, 30, 76, 120, 143, 160, 170, 171, 179, 200]) {
+        for (const t0 of [-12.15, -11.0, -6.0, 0.0, 6.0, 11.0, 12.115]) {
           const [pe, pn] = canalToMap(s0, t0);
           const h = lodT.meshHeightAt(pe - vx, vy - pn, true);
           assert.ok(h !== null && h < -0.20, `${area} L${lv}: rendered triangle at (s=${s0}, t=${t0}) stays below sea level (h=${h?.toFixed(3)} m)`);
         }
+      }
+      // Dense east abutment waterline check (s = 160..182 at t = 12.115, just outside the 0.08 m coping lip).
+      for (let s0 = 160; s0 <= 182; s0 += 0.5) {
+        const [pe, pn] = canalToMap(s0, 12.115);
+        const h = lodT.meshHeightAt(pe - vx, vy - pn, true);
+        assert.ok(h !== null && h < -0.20, `${area} L${lv}: east abutment waterline (s=${s0}, t=12.115) stays submerged (h=${h?.toFixed(3)} m)`);
       }
       // Recess water basins (including steep NW & SE diagonal entrances such as (67.75, -20) and (-197.375, -19.375)) stay strictly submerged on every LOD.
       for (const gs of [CANSO_LOCK.nwGateS, CANSO_LOCK.seGateS]) {
@@ -2231,8 +2237,8 @@ for (const area of ['cansocauseway', 'pointtupper']) {
       const hs = shapedCanalT.heightAt(pe - vx, vy - pn);
       const mb = baseCanalT.meshHeightAt(pe - vx, vy - pn, true);
       const ms = shapedCanalT.meshHeightAt(pe - vx, vy - pn, true);
-      assert.ok(hb !== null && hs !== null && Math.abs(hs - hb) < 0.01, `${area}: ${label} heightAt preserved (${hs?.toFixed(3)} vs ${hb?.toFixed(3)})`);
-      assert.ok(mb !== null && ms !== null && Math.abs(ms - mb) < 0.01, `${area}: ${label} meshHeightAt preserved (${ms?.toFixed(3)} vs ${mb?.toFixed(3)})`);
+      assert.ok(hb !== null && hs !== null && Math.abs(hs - hb) < 1e-4, `${area}: ${label} heightAt preserved (${hs?.toFixed(4)} vs ${hb?.toFixed(4)})`);
+      assert.ok(mb !== null && ms !== null && Math.abs(ms - mb) < 1e-4, `${area}: ${label} meshHeightAt preserved (${ms?.toFixed(4)} vs ${mb?.toFixed(4)})`);
     }
 
     // Raycast CausewayFixtures concrete coping mesh vs CanalLockSite.deckHeight() on desktop & LOW.
