@@ -4,6 +4,7 @@ import judiqueLooks from './property-looks/judique.json';
 import mabouLooks from './property-looks/mabou.json';
 import pointtupperLooks from './property-looks/pointtupper.json';
 import porthoodLooks from './property-looks/porthood.json';
+import westbayLooks from './property-looks/westbay.json';
 
 /**
  * Per-building look overrides observed from dash-cam passes, keyed by surveyed building ID
@@ -40,6 +41,7 @@ const AREA_LOOKS: Partial<Record<string, AreaPropertyLooks>> = {
   mabou: mabouLooks as unknown as AreaPropertyLooks,
   pointtupper: pointtupperLooks as unknown as AreaPropertyLooks,
   porthood: porthoodLooks as unknown as AreaPropertyLooks,
+  westbay: westbayLooks as unknown as AreaPropertyLooks,
 };
 
 const DEFAULT_STYLE: BuildingStyle = {

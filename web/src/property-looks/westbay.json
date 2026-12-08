@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "area": "westbay",
+  "groups": {
+    "lower-river-road": {
+      "label": "Lower River Road",
+      "roads": [
+        "Lower River Road"
+      ]
+    }
+  },
+  "overrides": {
+    "412": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637413.74,
+        5058298.8
+      ],
+      "wall": "#d2d6d8",
+      "roof": "#4c5055",
+      "trim": "#f0f0ec",
+      "door": "#d8dcd8"
+    }
+  }
+}
