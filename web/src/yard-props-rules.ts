@@ -176,13 +176,7 @@ export function placeYard(input: PlaceInput): YardProp[] {
   const clear = (kind: YardKind, x: number, z: number, yaw: number): boolean => {
     const { half, halfWidth } = SIZE[kind], r = reach(kind);
     for (const [x0, z0, x1, z1] of input.excluded) if (x >= x0 - r && x <= x1 + r && z >= z0 - r && z <= z1 + r) return false;
-    const setback = kind === 'garbageBin' || kind === 'recyclingBin' ? SHOULDER : kind === 'bale' ? FIELD_SETBACK : YARD_SETBACK;
-    // The corners of the footprint too, so a long fence section cannot reach into a road or a protected place.
-    for (const s of [-1, 0, 1]) for (const t of [-1, 1]) {
-      const [ax, az] = along(yaw), [bx, bz] = across(yaw), px = x + ax * half * s + bx * halfWidth * t, pz = z + az * half * s + bz * halfWidth * t;
-      const edge = input.anyRoad(px, pz, 40);
-      if (edge && edge.dist - edge.halfWidth < setback || input.place(px, pz) !== 'route') return false;
-    }
+    if (near(placed, x, z, r + 4, p => Math.hypot(p.x - x, p.z - z) < r + reach(p.kind) + .4)) return false;
     if (near(boxes, x, z, MAILBOX_CLEAR + r, m => boxDistance(m.x, m.z, x, z, yaw, half, halfWidth) < MAILBOX_CLEAR)) return false;
     if (near(lanes, x, z, DRIVEWAY_CLEAR + r, ([ax, az, bx, bz]) => {
       // The lane against the footprint's centre line, so a long section is judged along its length.
@@ -200,7 +194,13 @@ export function placeYard(input: PlaceInput): YardProp[] {
       }
       return false;
     })) return false;
-    if (near(placed, x, z, r + 4, p => Math.hypot(p.x - x, p.z - z) < r + reach(p.kind) + .4)) return false;
+    const setback = kind === 'garbageBin' || kind === 'recyclingBin' ? SHOULDER : kind === 'bale' ? FIELD_SETBACK : YARD_SETBACK;
+    // The corners of the footprint too, so a long fence section cannot reach into a road or a protected place.
+    for (const s of [-1, 0, 1]) for (const t of [-1, 1]) {
+      const [ax, az] = along(yaw), [bx, bz] = across(yaw), px = x + ax * half * s + bx * halfWidth * t, pz = z + az * half * s + bz * halfWidth * t;
+      const edge = input.anyRoad(px, pz, 40);
+      if (edge && edge.dist - edge.halfWidth < setback || input.place(px, pz) !== 'route') return false;
+    }
     return true;
   };
   const add = (kind: YardKind, x: number, z: number, yaw: number, owner: number, extra: Partial<YardProp> = {}): YardProp | null => {
