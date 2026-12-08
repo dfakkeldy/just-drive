@@ -246,7 +246,9 @@ const tourChunk = tourConfig ? early(import('./tour')) : null;
 if (!mailMode) prepareExplore();
 // A vehicle whose model is a file starts its download now, beside the land. The game waits for it once, just before
 // the vehicle is built (below); the entry's own time limit counts from that wait, not from here.
-if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode)).preload?.(params, LOW);
+// Keep the model import in the entry so the published app also names its offline chunk.
+if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode))
+  .preload?.(params, LOW, () => import('./car-model'));
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
 const firedReady = firedMode ? early(import('./fired')) : null;

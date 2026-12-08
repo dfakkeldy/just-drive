@@ -4,7 +4,7 @@ import { readArea } from './area';
 import { readSite } from './site';
 import { createSxs, SXS_SPEC } from './sxs';
 import { createSxsCabin, createSxsCrew, createSxsUtility, SXS_CABIN_SPEC, SXS_CREW_SPEC, SXS_UTILITY_SPEC } from './sxs-variants';
-import { buildMailCar, preloadMailCar, readyMailCar } from './car-switch';
+import { buildMailCar, preloadMailCar, readyMailCar, type MailCarModelLoader } from './car-switch';
 import { createTruck, TRUCK_SPEC } from './truck';
 import { createBike, BIKE_SPEC, type Bike } from './bike';
 import { BikeRide } from './bike-ride';
@@ -18,7 +18,7 @@ import type { RideId } from './ride-kinds';
 export interface GarageEntry {
   id: string; name: string; spec: VehicleSpec; build(mailTrim?: boolean, cleanText?: boolean): Rig;
   /** A vehicle whose model is a file: start its download (called as soon as the vehicle is known). */
-  preload?(params: URLSearchParams, low: boolean): void;
+  preload?(params: URLSearchParams, low: boolean, loadModel?: MailCarModelLoader): void;
   /** A model that is a file loads here: the game awaits this once, before the first `build`. It never rejects. */
   ready?(params: URLSearchParams, low: boolean): Promise<void>;
   /** Omitted by car/truck: their existing Vehicle path stays in main. Paired with this entry's own builder. */
@@ -26,7 +26,8 @@ export interface GarageEntry {
 }
 // The garage order sets the default ride (the first) and the menu, so it differs from RIDE_KINDS on purpose.
 const ENTRIES = [
-  { id: 'car', name: 'Mail car', spec: CAR_SPEC, build: buildMailCar, preload: preloadMailCar, ready: readyMailCar },
+  { id: 'car', name: 'Mail car', spec: CAR_SPEC, build: buildMailCar,
+    preload: (params, low, loadModel) => preloadMailCar(params, low, undefined, loadModel), ready: readyMailCar },
   { id: 'sxs', name: 'Side by side: sport', spec: SXS_SPEC, build: mailTrim => createSxs(mailTrim) },
   { id: 'sxs-utility', name: 'Side by side: utility cab', spec: SXS_UTILITY_SPEC, build: mailTrim => createSxsUtility(mailTrim) },
   { id: 'sxs-crew', name: 'Side by side: crew cab', spec: SXS_CREW_SPEC, build: mailTrim => createSxsCrew(mailTrim) },

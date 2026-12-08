@@ -12,6 +12,8 @@
  */
 import { createCar, type Car } from './car';
 
+export type MailCarModelLoader = () => Promise<typeof import('./car-model')>;
+
 /**
  * The Blender car is the default (14 Nov 2026). To go back to the code car, revert the pull request that made it
  * the default; do not only set this to false. tools/offline-models.mjs reads this line: with false, the car's
@@ -39,10 +41,11 @@ let early: { low: boolean; startedAt: number; load: Promise<{ create(mailTrim?: 
  * land. It starts no clock: a slow first visit that needs a long time for its land does not lose the car for it.
  * `downloadMs` cancels a download that is still open then (a server that never answers).
  */
-export function preloadMailCar(params: URLSearchParams, low: boolean, downloadMs = BLENDER_CAR_DOWNLOAD_MS): void {
+export function preloadMailCar(params: URLSearchParams, low: boolean, downloadMs = BLENDER_CAR_DOWNLOAD_MS,
+  loadModel: MailCarModelLoader = () => import('./car-model')): void {
   early = null;
   if (!wantsBlenderCar(params)) return;
-  const model = import('./car-model'), load = model.then(module => module.loadBlenderCar(low, downloadMs));
+  const model = loadModel(), load = model.then(module => module.loadBlenderCar(low, downloadMs));
   load.catch(() => {});   // a failure is heard in readyMailCar; until then nobody else listens
   early = { low, startedAt: Date.now(), load, forget: () => { model.then(module => module.forgetBlenderCar(low), () => {}); } };
 }
