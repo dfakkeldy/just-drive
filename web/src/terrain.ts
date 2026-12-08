@@ -1010,6 +1010,7 @@ export class Terrain {
     coastal?.prepareMesh?.(mesh);
     mesh.frustumCulled = false;
     mesh.visible = false;
+    mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;
     t.box.set(new THREE.Vector3(t.x0, lo - drop, t.z0), new THREE.Vector3(t.x0 + t.size, hi, t.z0 + t.size));
     t.mesh = mesh;

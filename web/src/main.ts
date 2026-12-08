@@ -433,7 +433,14 @@ if (!picture) renderer.setPixelRatio(askedRatio > 0 ? Math.min(askedRatio, 3) : 
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.55;
 
+function freezeLocalTransform(object: THREE.Object3D): void {
+  object.updateMatrix();
+  object.matrixAutoUpdate = false;
+}
+
 const scene = new THREE.Scene();
+// The scene stays at the world origin. Moving children still update their own transforms.
+freezeLocalTransform(scene);
 const camera = new THREE.PerspectiveCamera(51, 1, LOW ? 0.45 : 0.3, LOW ? 150000 : 400000);
 camera.rotation.order = 'YXZ';
 
@@ -737,7 +744,10 @@ if (coast) { terrain.coast = coast.site; scene.add(coast.group); }
 terrain.streams = streamsRead?.brooks
   ? await streamsRead.brooks.take().then((d: StreamFile) => new Streams(d, manifest.village)).catch((e: unknown) => { console.warn('streams', e); return null; })
   : null;
-if (buildings) scene.add(buildings.mesh);
+if (buildings) {
+  freezeLocalTransform(buildings.mesh);
+  scene.add(buildings.mesh);
+}
 crownTest.lobed = params.get('crowns') === '1';   // a test: lobed far crowns, off by default
 const roadData = roadsRead ? await roadsRead.take() : { roads: [] };
 const novemberRoads = ERA.modern && AREA.november
@@ -779,6 +789,7 @@ if (import.meta.env.DEV) expose({ causewaySite, causewayBoulders, causewayFixtur
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
   ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
 if (waterTowers) {
+  waterTowers.group.traverse(freezeLocalTransform);
   scene.add(waterTowers.group);
   const prevCanopyExcludes = terrain.canopyExcludes;
   terrain.canopyExcludes = prevCanopyExcludes
@@ -791,6 +802,8 @@ const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite
   : undefined;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, params.get('trees') !== 'far', treeExcludes) : null;
 if (trees) scene.add(trees.group);
+// Terrain tiles carry their positions in world-space geometry.
+freezeLocalTransform(terrain.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
 const toWorld = (e: number, n: number) => new THREE.Vector3(e - VE, 0, VN - n);
