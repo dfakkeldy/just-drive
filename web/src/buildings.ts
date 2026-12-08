@@ -16,13 +16,16 @@ export interface Building {
 }
 
 /** Apply the companion only to the exact survey file used to bake it. */
-export async function applyBuildingFoundations(buildings: Building[], source: string, companion: unknown): Promise<void> {
+export async function applyBuildingFoundations(buildings: Building[], source: string, companion: unknown, area = 'survey'): Promise<void> {
   if (!companion || typeof companion !== 'object' || !globalThis.crypto?.subtle) return;
   const { source: expected, rows } = companion as { source?: unknown; rows?: unknown };
   if (typeof expected !== 'string' || typeof rows !== 'string') return;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
   const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-  if (hash !== expected) return;
+  if (hash !== expected) {
+    console.warn(`Building foundations for ${area} do not match the building survey`);
+    return;
+  }
   let bytes: Uint8Array;
   try {
     bytes = Uint8Array.from(atob(rows), character => character.charCodeAt(0));

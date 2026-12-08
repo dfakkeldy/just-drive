@@ -153,7 +153,7 @@ import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
 import { wharfBuildingArt } from './mabou-wharf-buildings';
-import { applyPropertyLookPack, type AreaPropertyLooks } from './property-looks-apply';
+import { applyPropertyLookPack, areaLooksLoader } from './property-looks-apply';
 import { Fishing } from './fishing';
 import { Deckhand } from './deckhand';
 import { PublicWharves, hasWharves } from './wharves';
@@ -309,10 +309,10 @@ const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridge
 const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene')])) : null;
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
 const loadPropertyLooks = ERA.modern && params.get('looks') !== '0'
-  ? import.meta.glob<AreaPropertyLooks>('./property-looks/*.json', { import: 'default' })[`./property-looks/${AREA.id}.json`] : undefined;
+  ? areaLooksLoader(AREA.id) : undefined;
 const propertyLooksReady = loadPropertyLooks ? early(loadPropertyLooks()) : null;
-const foundationSourcesReady = __PUBLIC_APP__ && ERA.modern
-  ? import('./foundation-sources').catch(() => null) : null;
+const foundationReader = ERA.modern ? import('./foundation-sources') : null;
+foundationReader?.catch(() => { /* the foundation read reports this if needed */ });
 const storeRead = early(initStore(base));
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
@@ -334,19 +334,12 @@ const buildingsRead = manifest.buildings ? early(fetch(`${base}/${manifest.build
   if (!r.ok) throw Error(`${r.status} ${r.url}`);
   return r.text();
 })) : null;
-// Private builds can use the bundled copy when the land host does not serve the companion.
-const foundationPacks = __PUBLIC_APP__ ? {} : import.meta.glob<unknown>(
-  ['../../data/baked/terrain/building-foundations.json', '../../data/baked/areas/*/building-foundations.json'],
-  { import: 'default' },
-);
-const foundationPath = `../../data/baked/${AREA.base}/building-foundations.json`;
-const loadFoundations = foundationSourcesReady
-  ? async () => {
-    const sources = await foundationSourcesReady;
-    if (sources && foundationPath in sources.foundationSources) return getJson('building-foundations.json');
-  }
-  : foundationPacks[foundationPath];
-const foundationsRead = ERA.modern && buildingsRead && loadFoundations ? early(loadFoundations().catch(() => undefined)) : null;
+const foundationsRead = foundationReader && buildingsRead ? early(foundationReader
+  .then(sources => sources.readFoundations(AREA.base, getJson))
+  .catch(error => {
+    console.warn(`Building foundations for ${AREA.id} could not load (${base}/building-foundations.json)`, error);
+    return undefined;
+  })) : null;
 const stylesRead = ERA.modern && manifest.buildingStyles ? early(getJson(manifest.buildingStyles.file)) : null;
 const pavedRead = ERA.modern && params.get('paved') !== '0' && (!!manifest.paved || params.get('paved') === '1') ? early(readFile(base, 'paved/index.json')) : null;
 const cemeteryEntry = (manifest as Manifest & { cemeteries?: { file: string } }).cemeteries;
@@ -580,7 +573,7 @@ let littleMabouArt: ReturnType<typeof littleMabouBuildingArt> | undefined;
 const mabouSite = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? new MabouMainSite(manifest.village) : null;
 const buildingList: Building[] | null = buildingsRead ? await buildingsRead.take().then(async (source: string) => {
   const data: { buildings: Building[] } = JSON.parse(source);
-  await applyBuildingFoundations(data.buildings, source, await foundationsRead?.take());
+  await applyBuildingFoundations(data.buildings, source, await foundationsRead?.take(), AREA.id);
   mappedBuildings = data.buildings;
   // Little Mabou Road's two homes (Port Hood pack only); the area's other sites still run on the result.
   if (ERA.modern && AREA.id === 'porthood') littleMabouArt = littleMabouBuildingArt(data.buildings);

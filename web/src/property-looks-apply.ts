@@ -27,6 +27,12 @@ export interface AreaPropertyLooks {
   overrides: Record<string, PropertyLookOverride>;
 }
 
+/** The Vite loader for the browser. Node reads packs through property-looks.ts. */
+export function areaLooksLoader(areaId: string): (() => Promise<AreaPropertyLooks>) | undefined {
+  const packs = import.meta.glob<AreaPropertyLooks>('./property-looks/*.json', { import: 'default' });
+  return packs[`./property-looks/${areaId}.json`];
+}
+
 export type PropertyLookRoofBox = Pick<Building, 'x' | 'y' | 'ground' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge' | 'shape'>;
 
 const DEFAULT_STYLE: BuildingStyle = {
