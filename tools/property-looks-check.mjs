@@ -600,10 +600,20 @@ assert.throws(() => checkCrossAreaPackParity([
     'fallback door/shed hash depends on UTM anchor, not per-area id',
   );
   assert.notEqual(buildingAnchorSeed(624504.8, 5056329.7), buildingAnchorSeed(624604.8, 5056329.7), 'different UTM anchors produce different seeds');
-  // Protected override and baked landmark must never be overwritten by harmonizeSharedBuildings.
+  // Protected override and baked landmark must never be overwritten by harmonizeSharedBuildings,
+  // including explicit kind:'barn' overrides inside a village or with ridge < 4.5 m (e.g. Mabou 1188/1370/1665).
   const protStyle = { ...DEFAULT_STYLE, wall: '#4f6880', storefront: true };
   const hProt = harmonizeSharedBuildings([bCanso], { '362': protStyle }, ptRoad, new Set(['362']));
   assert.deepEqual(hProt.styles['362'], protStyle, 'protected override stays intact');
+  const shortBarn = { ...bPoint, id: 1188, ridge: 4.1, kind: 'barn' };
+  const villageBarn = { ...bPoint, id: 1665, kind: 'barn' };
+  assert.equal(canonicalBuildingKind(shortBarn), 'barn', 'canonicalBuildingKind never downgrades a short barn to shed');
+  const hProtKinds = harmonizeSharedBuildings([shortBarn, villageBarn], {
+    '1188': { ...DEFAULT_STYLE, barnDoors: 2 },
+    '1665': { ...DEFAULT_STYLE },
+  }, ptRoad, new Set(['1188', '1665']));
+  assert.equal(hProtKinds.buildings[0].kind, 'barn', 'protected short barn keeps kind=barn');
+  assert.equal(hProtKinds.buildings[1].kind, 'barn', 'protected village barn keeps kind=barn');
   const lmStyle = { ...DEFAULT_STYLE, wall: '#7f8c4a', observedStoreys: 2 };
   const hLm = harmonizeSharedBuildings([bCanso], { '362': lmStyle }, ptRoad);
   assert.deepEqual(hLm.styles['362'], lmStyle, 'baked landmark stays intact');
@@ -1199,7 +1209,15 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
 
 // 9. Cross-area land-backed parity: whenever two areas draw the same real building (within 1.0 m),
 // both overridden and un-overridden buildings must produce the exact same effective style and kind.
+// (Per-area foundation floorGround stays bound to each area's local terrain mesh and building-foundations.json.)
 {
+  const EXPECTED_UNOVERRIDDEN_MIN = {
+    'mabou:porthood': 90,
+    'cansocauseway:judique': 20,
+    'judique:westbay': 125,
+    'cansocauseway:pointtupper': 450,
+    'pointtupper:westbay': 95,
+  };
   const areaDirs = [
     ['mabou', 'data/baked/terrain'],
     ['porthood', 'data/baked/areas/porthood'],
@@ -1272,6 +1290,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
         else grid.set(key, [s]);
       }
       let pairOverridden = 0;
+      let pairUnoverridden = 0;
       for (const sa of A.sites) {
         const gx = Math.floor(sa.x / 10), gy = Math.floor(sa.y / 10);
         let best = null, bestD = 1.0;
@@ -1292,6 +1311,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
           pairOverridden++;
           checkedOverridden++;
         } else {
+          pairUnoverridden++;
           checkedUnoverridden++;
         }
         assert.deepEqual(effectiveLook(A, idA), effectiveLook(B, idB),
@@ -1302,10 +1322,23 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
         assert.ok(pairOverridden >= EXPECTED_SHARED_MIN[pk],
           `land-backed shared pair count dropped for ${pk}: ${pairOverridden} < ${EXPECTED_SHARED_MIN[pk]}`);
       }
+      if (pk in EXPECTED_UNOVERRIDDEN_MIN) {
+        assert.ok(pairUnoverridden >= EXPECTED_UNOVERRIDDEN_MIN[pk],
+          `land-backed un-overridden shared pair count dropped for ${pk}: ${pairUnoverridden} < ${EXPECTED_UNOVERRIDDEN_MIN[pk]}`);
+      }
     }
   }
   if (loaded.length >= 2) {
-    assert.ok(checkedUnoverridden >= 790, `expected >= 790 un-overridden shared buildings checked, got ${checkedUnoverridden}`);
+    if (loaded.length === areaDirs.length) {
+      assert.ok(checkedUnoverridden >= 790, `expected >= 790 un-overridden shared buildings checked, got ${checkedUnoverridden}`);
+    }
+    // Verify Mabou's explicit kind:'barn' overrides (1188, 1370, 1665) are preserved after harmonizeSharedBuildings.
+    const mb = loaded.find((x) => x.area === 'mabou');
+    if (mb) {
+      for (const bid of ['1188', '1370', '1665']) {
+        assert.equal(mb.primById.get(bid)?.kind, 'barn', `Mabou building ${bid} must keep its overridden kind=barn`);
+      }
+    }
     // Land-backed mutation self-tests: catch override drift, un-overridden style drift, kind drift, and West Bay seam drift.
     const cc = loaded.find((x) => x.area === 'cansocauseway');
     const pt = loaded.find((x) => x.area === 'pointtupper');

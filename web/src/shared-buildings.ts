@@ -180,8 +180,7 @@ export function canonicalBuildingKind(b: Pick<Building, 'x' | 'y' | 'length' | '
   if (b.shape !== undefined || b.kind !== 'barn') return b.kind;
   const s = b.site ?? b;
   const area = s.length * s.width;
-  if (area < 40 || s.ridge < 4.5) return 'shed';
-  if (!inAnyVillage(s.x, s.y)) return b.kind;
+  if (area < 40 || s.ridge < 4.5 || !inAnyVillage(s.x, s.y)) return b.kind;
   return area > 300 ? 'large' : 'house';
 }
 
@@ -315,6 +314,7 @@ export function harmonizeSharedBuildings(
   for (let i = 0; i < roads.length; i++) roadById.set(roads[i].id, roads[i]);
 
   // First pass: determine canonical kind for every primary building (so split wings inherit the same kind).
+  // Protected IDs (explicit property-looks or custom-art overrides) keep their overridden kind untouched.
   const kindByIdentity = new Map<string, Building['kind']>();
   const primaryByIdentity = new Map<string, Building>();
   for (let i = 0; i < list.length; i++) {
@@ -323,7 +323,7 @@ export function harmonizeSharedBuildings(
     const id = String(b.buildingId ?? b.id);
     if ((b.buildingId ?? b.id) !== b.id) continue;
     primaryByIdentity.set(id, b);
-    kindByIdentity.set(id, canonicalBuildingKind(b));
+    kindByIdentity.set(id, protectedIds?.has(id) ? b.kind : canonicalBuildingKind(b));
   }
 
   let changedBuildings = false;

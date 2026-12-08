@@ -42,7 +42,7 @@ import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, Nov
 import { NovemberRoadDetails } from './november-road-details';
 import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
-import { buildingAnchorSeed, canonicalBuildingKind, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
+import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
 import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
 import { areaScreen } from './area-screen';
@@ -988,8 +988,10 @@ if (yardDogSite) { clear.push(...yardDogSite.clear); terrain.sites.push(yardDogS
 // Lot props at houses: parked cars, SUVs and pickups, now and then a trailer, a motorhome or a ride-on mower, and a few
 // farm dogs. Chosen by a seeded rule from the map's house ids alone (lot-props-rules.ts), never from what stands at a
 // real house; each on its own house's lot, clear of roads, drives and the hand-built sites. ?lotprops=0 leaves them out.
+const effectiveKindById = new Map<number, Building['kind']>();
+for (const b of sceneryBuildings ?? []) if ((b.buildingId ?? b.id) === b.id) effectiveKindById.set(b.id, b.kind);
 const lotPropList = ERA.modern && buildingList && params.get('lotprops') !== '0' ? chooseLotProps({
-  houses: properties.filter(b => canonicalBuildingKind(b) === 'house').map(b => ({ id: b.buildingId ?? b.id,
+  houses: properties.filter(b => (effectiveKindById.get(b.id) ?? b.kind) === 'house').map(b => ({ id: b.buildingId ?? b.id,
     ...(isSharedBuildingPosition(b.x, b.y) ? { seedId: buildingAnchorSeed(b.x, b.y, 73) } : {}),
     x: b.x - VE, z: VN - b.y, axis: THREE.MathUtils.degToRad(b.axisDeg),
     length: b.length, width: b.width, footprint: b.footprint.map(([e, n]): [number, number] => [e - VE, VN - n]) })),
