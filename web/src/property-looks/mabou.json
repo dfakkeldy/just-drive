@@ -2019,9 +2019,6 @@
       "roof": "#3e4246",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
-      "storeys": 2,
-      "eave": 4.9,
-      "ridge": 6.6,
       "entrance": "deck",
       "front": {
         "end": true,
