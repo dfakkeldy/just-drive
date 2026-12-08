@@ -182,14 +182,14 @@ function checkCatalogueAndWiring(mainSource = read('web/src/main.ts'), listenSou
   assert.ok(listenSource.includes("from './radio-season'"), 'listen.ts imports radio-season');
   assert.ok(listenSource.includes('fetchStations(base, \'radio.json\', christmas)'), 'listen.ts passes christmas state to fetchStations');
 
-  // Catalogue checks: require 105.3 POSTMARK NORTH (7 public tracks) and 3 seasonal tracks on each of 103.5, 107.3, 92.5, 88.3.
+  // Catalogue checks: require 105.3 POSTMARK NORTH (8 public tracks) and 3 seasonal tracks on each of 103.5, 107.3, 92.5, 88.3.
   checkMusicContent(null, CATALOGUE.stations, CATALOGUE.credits);
   checkMusicCreditLength(MUSIC_CREDIT_TEXT, CATALOGUE.stations);
   const christmasStation = CATALOGUE.stations.find((s) => s.dial === '105.3');
   assert.ok(christmasStation, 'catalogue must include 105.3 POSTMARK NORTH');
   assert.equal(christmasStation.season, 'christmas', '105.3 is marked season: christmas');
   assert.equal(christmasStation.name, 'POSTMARK NORTH', '105.3 name is POSTMARK NORTH');
-  assert.equal(christmasStation.tracks.length, 7, '105.3 has 7 songs');
+  assert.equal(christmasStation.tracks.length, 8, '105.3 has 8 songs');
   assert.ok(christmasStation.tracks.every((t) => t.public === true), 'every 105.3 track is public');
   const dials = CATALOGUE.stations.map((s) => s.dial);
   assert.equal(dials.indexOf('105.3'), dials.indexOf('103.5') + 1, '105.3 sits immediately after 103.5 on the dial');
