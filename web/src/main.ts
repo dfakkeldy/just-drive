@@ -313,7 +313,7 @@ const loadPropertyLooks = ERA.modern && params.get('looks') !== '0'
 const propertyLooksReady = loadPropertyLooks ? early(loadPropertyLooks()) : null;
 const foundationSourcesReady = __PUBLIC_APP__ && ERA.modern
   ? import('./foundation-sources').catch(() => null) : null;
-const storeReady = initStore(base);
+const storeRead = early(initStore(base));
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
   if (__PUBLIC_APP__ && error instanceof Error && error.name === 'GameUpdateRequired') return new Promise<never>(() => {});
@@ -326,7 +326,7 @@ const getJson = async (name: string) => {
   if (!r.ok) throw Error(`${r.status} ${name}`);
   return r.json();
 };
-await storeReady;
+await storeRead.take();
 // Every boot read below needs only the manifest, so all start now, under the same conditions as before. Each line that used
 // to start its read now waits for it there (boot-tasks.ts), so the build order and the failures stay as they were.
 const landmarksRead = AREA.landmarks ? early(getJson('landmarks.json')) : null;

@@ -2,12 +2,10 @@
 // A wait on a read that has already arrived would not end the task. So `take` first gives the browser a new task:
 // the boot keeps its task breaks where the network waits put them, and the first frame and Start stay responsive.
 
-/** A boot read started early. Its failure is kept for the line that waits for it; until then it is not an unhandled
- *  rejection. After its last use the read is let go, so the parsed file is not kept for the whole page. */
+/** A boot read started early. The waiting line handles any failure. Taking the read releases it. */
 export class EarlyRead<T> {
   private read: Promise<T> | null;
-  /** `uses` is the number of lines that take this read. */
-  constructor(read: Promise<T>, private uses: number) {
+  constructor(read: Promise<T>) {
     read.catch(() => { /* the waiting line reports it */ });
     this.read = read;
   }
@@ -16,14 +14,14 @@ export class EarlyRead<T> {
   take(): Promise<T> {
     const read = this.read;
     if (!read) throw Error('A boot read was taken more often than its uses');
-    if (--this.uses === 0) this.read = null;
+    this.read = null;
     return inTask(read);
   }
 }
 
-/** Starts a read early, for `uses` lines that wait for it. */
-export function early<T>(read: Promise<T>, uses = 1): EarlyRead<T> {
-  return new EarlyRead(read, uses);
+/** Starts a read early, for one line that waits for it. */
+export function early<T>(read: Promise<T>): EarlyRead<T> {
+  return new EarlyRead(read);
 }
 
 /** A new task. scheduler.yield where it exists; otherwise a message, which a hidden tab does not hold back as it does a timer. */
