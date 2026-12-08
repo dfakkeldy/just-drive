@@ -128,7 +128,7 @@ import { SunShadows, lookFocus } from './shadows';
 import { Streams, type StreamFile } from './streams';
 import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
-import { early } from './boot-tasks';
+import { early, nextTask } from './boot-tasks';
 import { Edge } from './edge';
 import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer } from './area-crossings';
 import { railwayRoad } from './railway-road';
@@ -161,7 +161,7 @@ import { createTouchControls, moveEndShiftToSettings } from './touch';
 import { trackHomeScreen } from './phone-layout';
 import { scrollMore } from './scroll-more';
 import { createGamepad } from './gamepad';
-import { drivingHelpSetting } from './driving-help';
+import { DrivingHelp, drivingHelpSetting } from './driving-help';
 import { Trees, crownTest, treeLook } from './trees';
 import { CoastSite } from './coast-site';
 import { CausewaySite, CausewayBoulders } from './causeway-riprap';
@@ -3864,3 +3864,7 @@ document.getElementById('boot')?.remove();
 if(farKey)curveSceneMaterials(scene,shared);
 if (sunPathsOn) await syncSunPaths(true);
 requestAnimationFrame(frame);
+// Give the first canvas frame its own task before warming touch steering help.
+if (touchDevice && vehicle.strongHelp) requestAnimationFrame(() => {
+  void nextTask().then(() => DrivingHelp.for(roads));
+});

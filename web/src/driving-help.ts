@@ -10,6 +10,17 @@ export function thumbSteer(pixels: number, range: number): number {
 
 /** Fixed junction locations, built once. No centre-line attraction or per-frame objects. */
 export class DrivingHelp {
+  private static readonly byRoads = new WeakMap<Roads, DrivingHelp>();
+
+  static for(roads: Roads): DrivingHelp {
+    let help = DrivingHelp.byRoads.get(roads);
+    if (!help) {
+      help = new DrivingHelp(roads);
+      DrivingHelp.byRoads.set(roads, help);
+    }
+    return help;
+  }
+
   private readonly junctions: Float64Array;
   constructor(roads: Roads) {
     const points: number[] = [];

@@ -257,7 +257,7 @@ export class Vehicle {
   lightHelpYaw = 0;
   private touchRoad: number | null = null;
   private junctionClear = 0;
-  private readonly drivingHelp: DrivingHelp;
+  private drivingHelp?: DrivingHelp;
   private roadHeading: number | null = null;
   private shake = 0;
   private jolt = 0;         // a pothole hit, fading        // how hard rough ground rattles the body, for the eye only
@@ -265,7 +265,6 @@ export class Vehicle {
 
   constructor(readonly car: Rig, private terrain: Terrain, private roads: Roads, private seaLevel: number, readonly spec: VehicleSpec = CAR_SPEC) {
     car.root.rotation.order = 'YXZ';
-    this.drivingHelp = new DrivingHelp(roads);
   }
 
   /** The reference for a re-place at the current pose: the last place's reference while its land is still loading
@@ -715,6 +714,7 @@ export class Vehicle {
     this.roadHeading = here && here.dist < here.road.halfWidth + 1 ? here.heading : null;
     if (input.touch && this.strongHelp && here && here.dist <= here.road.halfWidth) {
       this.touchRoad = forwardTangent(here.road, here.seg, here.t, this.heading, Math.max(3, Math.abs(this.speed) * 0.3));
+      this.drivingHelp ??= DrivingHelp.for(this.roads);
       this.junctionClear = this.drivingHelp.clear(this.x, this.z);
     } else { this.touchRoad = null; this.junctionClear = 0; }
     this.acc = Math.min(this.acc + dt, 0.1);
