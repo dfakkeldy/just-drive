@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { readFile } from './store';
 import type { Terrain } from './terrain';
 
+// Local copy of scene-freeze.ts: art-stats (tools/art-shots.sh) strips relative imports from trees.ts.
 function freezeLocalTransform(object: THREE.Object3D): void {
   object.updateMatrix();
   object.matrixAutoUpdate = false;
