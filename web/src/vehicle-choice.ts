@@ -123,6 +123,7 @@ export function droneKeys(touch: boolean): [string, string][] {
     ['Left stick', 'Climb, descend and turn. Let go to hover.'],
     ['Right stick', 'Fly level.'],
     ['Drag', 'Turn and tilt the camera.'],
+    ['RADIO', 'Next station. After the last one, off.'],
     ['PLACES / ⚙', 'Places and the big map / settings (nearest road).'],
   ] : [
     PAUSE_KEY,
@@ -131,6 +132,7 @@ export function droneKeys(touch: boolean): [string, string][] {
     ['↑ / ↓', 'Tilt the camera.'],
     ['Space / Shift', 'Climb / descend (C also lowers).'],
     ['Wheel', 'Top speed.'],
+    ['T', 'Next radio station. After the last one, off.'],
     ['R', 'Back on the nearest road.'],
     ['L / M', 'Places / the big map.'],
   ];

@@ -210,6 +210,15 @@ export function verifyPlayFlags(source, table = false) {
   assert.equal(observe(source, {}, 'report ends shift').phoneActive, false);
   assert.equal(observe(source, {}, 'ending during drive').playing, null);
   assert.equal(observe(source, { inside: true }, 'indoor day ends').clock, .05);
+  // Standalone drone shows radio when started (clockRuns); car-launched drone keeps radio hidden.
+  if (source.includes('const droneVehicle =')) {
+    const droneRadio = (started, kind) => spy(source, false, true, false, c => {
+      c.started = started; c.mode = 'fly'; c.mailMode = false; c.sunShadows = null; c.ride = { kind }; c.droneVehicle = kind === 'drone'; c.drone = { active: true, state: { x: 0, z: 0, yaw: 0 } };
+    }).args.radio?.[0]?.[0] ?? null;
+    assert.equal(droneRadio(true, 'drone'), true, 'standalone drone shows radio while flying');
+    assert.equal(droneRadio(false, 'drone'), false, 'standalone drone hides radio behind title card');
+    assert.equal(droneRadio(true, 'car'), false, 'car-launched drone keeps radio hidden');
+  }
   console.log(`PASS play flags: ${states().length} state cases, ${recorded.length} shipping frames, requested mail/photo consumers, relief/radio arguments, real key/horn handlers and 4 transitions`);
 }
 export function auditPlayFlags(source, ref) {
@@ -226,6 +235,9 @@ export function playMutant(source, name) {
   // The explore map (big-map.ts) pauses the journey as Places does, when main.ts has it.
   const journey = source.includes('const journeyRuns = placesEnabled && !placesUI?.busy && !bigMap?.busy;')
     ? 'const journeyRuns = placesEnabled && !placesUI?.busy && !bigMap?.busy;' : 'const journeyRuns = placesEnabled && !placesUI?.busy;';
+  const radio = source.includes("radio?.update(playing || ride.kind === 'drone' && drone.active && clockRuns, false);")
+    ? ["radio?.update(playing || ride.kind === 'drone' && drone.active && clockRuns, false);", 'radio?.update(worldRuns, false);']
+    : ['radio?.update(playing, false);', 'radio?.update(worldRuns, false);'];
   const changes = {
     'merge-world-clock': ['const worldRuns = frameLive && !document.hidden;', 'const worldRuns = clockRuns;'],
     'swap-playing-road': ['const playing = driving && clockRuns;', 'const playing = !roadPaused;'],
@@ -233,16 +245,18 @@ export function playMutant(source, name) {
     'merge-damage-playing': damage,
     'merge-mail-playing': ['mailControls && (mailRequested', 'playing && (mailRequested'],
     'merge-relief-world': ['playing ? clockDt * CLOCK_FACTOR : 0', 'worldRuns ? clockDt * CLOCK_FACTOR : 0'],
-    'merge-radio-world': ['radio?.update(playing, false);', 'radio?.update(worldRuns, false);'],
+    'merge-radio-world': radio,
+    'drop-drone-radio': ["radio?.update(playing || ride.kind === 'drone' && drone.active && clockRuns, false);", 'radio?.update(playing, false);'],
   };
   const [from, to] = changes[name]; assert.equal(source.split(from).length, 2, name + ' anchor');
   return source.replace(from, to);
 }
 export function playMutations() {
   for (const name of ['merge-world-clock', 'swap-playing-road', 'merge-journey-playing', 'merge-damage-playing',
-    'merge-mail-playing', 'merge-relief-world', 'merge-radio-world']) {
+    'merge-mail-playing', 'merge-relief-world', 'merge-radio-world', 'drop-drone-radio']) {
     const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, '--mutation', name], { encoding: 'utf8' });
-    assert.equal(r.status, 1, name + ' exits 1'); assert.match(r.stderr, /frame play values/);
+    assert.equal(r.status, 1, name + ' exits 1');
+    assert.match(r.stderr, name === 'drop-drone-radio' ? /standalone drone shows radio/ : /frame play values/);
     console.log('KILLED ' + name + ': real frame assertion, exit 1');
   }
 }

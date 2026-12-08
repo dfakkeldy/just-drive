@@ -135,7 +135,7 @@ export function watchPictureStatus(status: HTMLElement): void {
     if (!status.textContent || !document.body.classList.contains('droneOn') || !document.body.classList.contains('droneSticks')) return;
     const safe = probe.getBoundingClientRect();
     const blockers: [number, number, number, number][] = [];
-    for (const sel of ['#hud', '#miniMap', '#gear', '#pauseButton', '#placesButton', '#bigMapButton', '#savePictureButton', '#droneReturn']) {
+    for (const sel of ['#hud', '#miniMap', '#radio', '#gear', '#pauseButton', '#placesButton', '#bigMapButton', '#savePictureButton', '#droneReturn']) {
       const r = box(sel); if (r) blockers.push([r.left - 1, r.top - 1, r.right + 1, r.bottom + 1]);
     }
     for (const sel of ['#droneLeft', '#droneLeft span', '#droneRight', '#droneRight span']) {

@@ -294,24 +294,55 @@ if(process.argv.includes('--mutations')){
 
 }
 
-// Exercise the actual main radio block: a horse must not even request a catalogue.
+// Exercise the actual main radio block: car, bike and standalone drone load radio; a horse never requests a catalogue, and ERA.radio=false skips all rides.
 async function vehicleRadioGate(main){
  const block=expressions(main).radio;
  const compiled=(await transform(block,{loader:'ts',target:'es2022',define:{'import.meta.env.DEV':'false','import.meta.env.BASE_URL':JSON.stringify('./')}})).code;
- for(const kind of ['car','bike','horse']){
+ for(const kind of ['car','bike','drone','horse']){
   const requests=[];
   const context=vm.createContext({bare:false,params:new URLSearchParams('era=1884'),ERA:{radio:true,modern:false},ride:{kind},SITE:{brand:'mail'},gameMode:'explore',started:false,radio:null,fired:null,radioSeason:{active:false,choice:'auto',fromUrl:false},activeCrossingArrival:null,siteRadio:()=>({}),loadRadio:(...a)=>{requests.push(a);return Promise.resolve(null);}});
   vm.runInContext(compiled,context);await Promise.resolve();
   assert.equal(requests.length,kind==='horse'?0:1,'radio load for '+kind);
+ }
+ {
+  const requests=[];
+  const context=vm.createContext({bare:false,params:new URLSearchParams(''),ERA:{radio:false,modern:false},ride:{kind:'drone'},SITE:{brand:'just'},gameMode:'explore',started:false,radio:null,fired:null,radioSeason:{active:false,choice:'auto',fromUrl:false},activeCrossingArrival:null,siteRadio:()=>({}),loadRadio:(...a)=>{requests.push(a);return Promise.resolve(null);}});
+  vm.runInContext(compiled,context);await Promise.resolve();
+  assert.equal(requests.length,0,'ERA.radio=false skips radio load for standalone drone');
  }
 }
 await vehicleRadioGate(source);
 if(process.argv.includes('--mutations')){
  const anchor="ERA.radio && ride.kind !== 'horse'";assert.ok(source.includes(anchor));
  await assert.rejects(()=>vehicleRadioGate(source.replace(anchor,'ERA.radio')),/radio load for horse/);
- console.log('PASS rejected horse-radio-load mutation');
+ await assert.rejects(()=>vehicleRadioGate(source.replace(anchor,"ERA.radio && ride.kind !== 'horse' && ride.kind !== 'drone'")),/radio load for drone/);
+ console.log('PASS rejected horse-radio-load and drone-radio-exclusion mutations');
 }
-console.log('PASS car/bike load radio; horse does not request its list');
+globalThis.location=new URL('/mabou','https://justdrive.fakkeldy.ca');
+for(const touch of [false,true]){
+ const roots=dom(),title=current.createTitle(touch,()=>{},'explore','Mabou',{kind:'drone',choose(){}},true,false);
+ const key=touch?'RADIO':'<kbd>T</kbd>';
+ assert.ok(!roots[0].innerHTML.includes(key),'standalone drone title omits radio control before load');
+ title.setRadio(true);
+ assert.ok(roots[0].querySelector('#titleControls').innerHTML.includes(key),'standalone drone title shows radio control once loaded');
+ title.setRadio(false);
+ assert.ok(!roots[0].querySelector('#titleControls').innerHTML.includes(key),'standalone drone title hides radio control when unavailable');
+ // Also exercise the real main.ts createTitle + loadRadio wiring for Just Drive standalone drone (present vs missing list).
+ for(const hasRadio of [true,false]){
+  const r2=dom(),expr=expressions(source),seen=[];
+  const fakeRadio=hasRadio?{useReception(){},setPlace(){},start(){}}:null;
+  const ctx=vm.createContext({ERA:{id:'today',title:null,radio:true,modern:true},createTitle:current.createTitle,touchDevice:touch,gameMode:'explore',SITE:{brand:'just',area:'mabou'},AREA:{name:'Mabou',mailTitle:true},ride:{kind:'drone',choice:{kind:'drone',choose(){}},setRadio(v){seen.push(v);}},vehicle:{x:0,z:0},manifest:{village:[0,0]},titleDaily:undefined,bare:false,started:false,terrain:{paved:null},params:new URLSearchParams('vehicle=drone'),radioSeason:{active:false,choice:'auto',fromUrl:false},activeCrossingArrival:null,loadRadio:()=>Promise.resolve(fakeRadio),siteRadio:()=>({}),title:null,radio:null,fired:null});
+  const compile=async text=>(await transform(text,{loader:'ts',target:'es2022',define:{'import.meta.env.DEV':'false','import.meta.env.BASE_URL':JSON.stringify('./')}})).code;
+  if(expr.expose)vm.runInContext(await compile(expr.expose),ctx);
+  vm.runInContext(await compile('title = '+expr.title),ctx);vm.runInContext(await compile(expr.radio),ctx);
+  await Promise.resolve();await Promise.resolve();
+  assert.deepEqual(seen,[hasRadio],'main.ts updates ride.setRadio for Just Drive standalone drone ('+hasRadio+')');
+  const html=r2[0].parts.get('#titleControls')?.innerHTML??r2[0].innerHTML;
+  assert.equal(html.includes(key),hasRadio,'main.ts Just Drive standalone drone title reflects radio availability ('+touch+','+hasRadio+')');
+ }
+}
+delete globalThis.location;
+console.log('PASS car/bike/drone load radio; horse and ERA.radio=false do not request its list; drone title tracks setRadio');
 
 // Rebuilds keep the player's full control list open or closed.
 for (const open of [false, true]) {

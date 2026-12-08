@@ -1896,7 +1896,7 @@ addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyR' && !ev.repeat) resetToRoad();
   if (ev.code === 'KeyH' && !ev.repeat && mode === 'drive') honk();
   if (ev.code === 'KeyB' && !ev.repeat && mode === 'drive') relief.request();
-  if (ev.code === 'KeyT' && !ev.repeat && mode === 'drive') radio?.next();
+  if (ev.code === 'KeyT' && !ev.repeat && (mode === 'drive' || ride.kind === 'drone' && drone.active)) radio?.next();
 });
 addEventListener('keyup', (ev) => keys.delete(ev.code));
 // A key still held when the drone lands (an arrow tilting the camera) must not become a pedal through its key repeat,
@@ -2099,6 +2099,7 @@ const droneUnder: { ground: number | null; floor: number | null } = { ground: nu
 const droneKey = (code: string) => keys.has(code) ? 1 : 0;
 function flyDrone(dt: number) {
   droneSticks?.show(!shift.ended && started, drone.returning);
+  if (droneVehicle) drone.setRadio(!!radio);
   if (pause.blocked) return;
   const s = drone.state;
   // Once the first ground tile arrives after start or a jump, snap the standalone drone to hover over the road.
@@ -2347,7 +2348,7 @@ function syncPauseUI(): void {
     const raceLine = document.getElementById('pauseRace')!;
     raceLine.hidden = !multiplayer?.current?.net.race?.startAt || !race || /no active race/i.test(race);
     raceLine.textContent = raceLine.hidden ? '' : race!;
-    const hints = drone.active ? (droneVehicle ? (touchDevice ? DRONE_FREE_TOUCH_HELP : DRONE_FREE_HELP) : touchDevice ? DRONE_TOUCH_HELP : DRONE_HELP)
+    const hints = drone.active ? (droneVehicle ? (touchDevice ? (radio ? [...DRONE_FREE_TOUCH_HELP, ['RADIO', 'Next station']] : DRONE_FREE_TOUCH_HELP) : (radio ? [...DRONE_FREE_HELP, ['T', 'Radio']] : DRONE_FREE_HELP)) : touchDevice ? DRONE_TOUCH_HELP : DRONE_HELP)
       : gamepad.device === 'gamepad' ? padKeys(ride.kind, mailMode, !!radio)
       : ride.kind === 'horse' ? horseKeys(touchDevice, mailMode) : ride.kind === 'bike' ? bikeKeys(touchDevice)
       : touchDevice ? (mailMode ? TOUCH : DRIVING_TOUCH) : (mailMode ? KEYS : DRIVING_KEYS);
@@ -2746,7 +2747,7 @@ if (title) {
 gamepad.onDevice(device => { title?.setDevice(device === 'gamepad'); document.body.classList.toggle('padMode', device === 'gamepad'); });
 const radioSeason = readChristmasRadioSeason(params, weather.date, ERA.modern);
 if (!bare && params.get('radio') !== '0') {
-  if (ERA.radio && ride.kind !== 'horse' && ride.kind !== 'drone') {
+  if (ERA.radio && ride.kind !== 'horse') {
   const audioBase = `${import.meta.env.BASE_URL}audio`;
   void loadRadio(audioBase, { ...siteRadio(SITE), christmas: radioSeason.active, season: ERA.modern ? radioSeason : undefined }).then(next => {
     radio = next; if (SITE.brand === 'just') { title?.setRadio(!!radio); ride.setRadio(!!radio); }
@@ -3658,7 +3659,7 @@ function frame(now: number) {
     }
     // Paused frames return early, but a multiplayer room keeps running them: ground property lines still stop while Settings is open.
     propertyLayer?.update?.(vehicle.x, vehicle.z, (playing || ride.kind === 'drone' && clockRuns) && !pause.blocked && !interiors.busy);
-    radio?.update(playing, false);
+    radio?.update(playing || ride.kind === 'drone' && drone.active && clockRuns, false);
     partyLine?.update();
   }
   updateWorld('after-activities', dt, realDt, now);

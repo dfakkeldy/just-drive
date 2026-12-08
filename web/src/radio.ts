@@ -133,6 +133,15 @@ body:not(.tcOn) #radio{box-sizing:border-box;width:178px;flex-wrap:wrap;padding-
 body:not(.tcOn) #radio b{white-space:normal}
 @media (max-width:519px),(max-height:519px){body:not(.tcOn) #radio{width:126px}}
 body:not(.tcOn) #radio span{white-space:normal;overflow:visible;text-overflow:clip;flex:1 0 100%;line-height:1.4;text-align:left}
+body.droneOn.droneSticks #radio{z-index:6;width:var(--droneCol,158px);max-width:none;min-height:56px;padding:6px 8px;gap:2px;flex-direction:column;align-items:flex-start;justify-content:center;flex-wrap:nowrap;box-sizing:border-box;border:1px solid rgba(238,242,246,.3);border-radius:10px;text-align:left;letter-spacing:.04em;pointer-events:auto}
+body.droneOn.droneSticks #radio b{flex:none;width:100%;white-space:normal;line-height:13px;overflow:hidden}
+body.droneOn.droneSticks #radio span{flex:none;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:13px;font-size:10px}
+body.droneOn.droneSticks #radio.droneRadioCompact{min-height:44px;max-height:44px;padding:4px 6px}
+body.droneOn.droneSticks #radio.droneRadioCompact b{white-space:nowrap;text-overflow:ellipsis;font-size:9.5px;line-height:12px}
+body.droneOn.droneSticks #radio.droneRadioCompact span{display:none}
+body.droneOn.droneSticks #radio.droneRadioHide{display:none}
+body.droneOn.droneSticks:has(#settings.open) #radio{visibility:hidden}
+body.droneOn:has(#miniMap.enlarged) #radio{visibility:hidden}
 #radioVolume{display:block;margin-top:12px}
 `;
 
@@ -166,6 +175,13 @@ export class Radio extends RadioPlayer {
   };
   private layout = 1;
   private expandedUntil = 0;
+  private flight = false;
+  private flightHome: Comment | null = null;
+  private flightProbe: HTMLElement | null = null;
+  private flightResizeObserver: ResizeObserver | null = null;
+  private flightMutationObserver: MutationObserver | null = null;
+  private flightResizeHandler: (() => void) | null = null;
+  private flightFrame = 0;
   /** The song line while a call plays ('' when none). */
   private callLine = '';
   /** Asked at the end of each piece, before the next: a call to play into that gap, or null (party-line.ts). */
@@ -365,8 +381,10 @@ export class Radio extends RadioPlayer {
     this.chip.hidden = !visible;
     this.chip.classList.toggle('expanded', performance.now() < this.expandedUntil);
     if (indoors !== this.indoors) { this.indoors = indoors; this.hold(); }
+    const flight = visible && document.body.classList.contains('droneOn') && document.body.classList.contains('droneSticks');
+    if (flight !== this.flight) this.setFlight(flight);
     // Sit under the bladder gauge, wherever the layout has put it.
-    if (visible && !document.body.classList.contains('tcOn') && --this.layout <= 0) {
+    if (!flight && visible && !document.body.classList.contains('tcOn') && --this.layout <= 0) {
       this.layout = 15;
       const gauge = document.getElementById('relief');
       const box = gauge && !gauge.hidden ? gauge.getBoundingClientRect() : null;
@@ -376,6 +394,152 @@ export class Radio extends RadioPlayer {
         this.chip.style.maxWidth = `${Math.max(90, Math.min(300, Math.floor(innerWidth - box.left - 10)))}px`;
       }
     }
+  }
+
+  /** Standalone drone flight on phones lifts the radio chip out of the hidden driving HUD and places it clear of HUD, map and sticks. */
+  private setFlight(on: boolean): void {
+    if (this.flight === on) return;
+    this.flight = on;
+    if (on) {
+      if (this.chip.parentElement && this.chip.parentElement !== document.body) {
+        this.flightHome = document.createComment('flight radio home');
+        this.chip.before(this.flightHome);
+        document.body.append(this.chip);
+      }
+      const probe = Object.assign(document.createElement('span'), { ariaHidden: 'true' });
+      probe.style.cssText = 'position:fixed;inset:var(--drone-safe-top,var(--safe-top,env(safe-area-inset-top,0px))) var(--drone-safe-right,env(safe-area-inset-right,0px)) var(--drone-safe-bottom,env(safe-area-inset-bottom,0px)) var(--drone-safe-left,env(safe-area-inset-left,0px));pointer-events:none;visibility:hidden';
+      document.body.append(probe);
+      this.flightProbe = probe;
+      const schedule = () => this.scheduleFlightPlace();
+      this.flightResizeHandler = schedule;
+      addEventListener('resize', schedule);
+      if (typeof ResizeObserver === 'function') {
+        this.flightResizeObserver = new ResizeObserver(schedule);
+        this.flightResizeObserver.observe(probe);
+        for (const id of ['hud', 'miniMap', 'droneLeft', 'droneRight']) {
+          const el = document.getElementById(id);
+          if (el) this.flightResizeObserver.observe(el);
+        }
+      }
+      if (typeof MutationObserver === 'function') {
+        this.flightMutationObserver = new MutationObserver(schedule);
+        this.flightMutationObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+        const map = document.getElementById('miniMap');
+        if (map) this.flightMutationObserver.observe(map, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      }
+      this.placeDroneRadio();
+      schedule();
+    } else {
+      this.flightResizeObserver?.disconnect(); this.flightResizeObserver = null;
+      this.flightMutationObserver?.disconnect(); this.flightMutationObserver = null;
+      if (this.flightResizeHandler) { removeEventListener('resize', this.flightResizeHandler); this.flightResizeHandler = null; }
+      if (this.flightFrame) { cancelAnimationFrame(this.flightFrame); this.flightFrame = 0; }
+      this.flightProbe?.remove(); this.flightProbe = null;
+      this.chip.classList.remove('droneRadioCompact', 'droneRadioHide');
+      for (const prop of ['top', 'left', 'right', 'bottom', 'width', 'maxWidth'] as const) this.chip.style[prop] = '';
+      this.flightHome?.replaceWith(this.chip); this.flightHome = null;
+    }
+  }
+
+  private scheduleFlightPlace(): void {
+    if (!this.flight) return;
+    if (typeof requestAnimationFrame !== 'function') { this.placeDroneRadio(); return; }
+    if (this.flightFrame) return;
+    this.flightFrame = requestAnimationFrame(() => { this.flightFrame = 0; this.placeDroneRadio(); });
+  }
+
+  private placeDroneRadio(): void {
+    if (!this.flight || this.chip.hidden) return;
+    const mapEl = document.getElementById('miniMap');
+    if (mapEl?.classList.contains('enlarged')) return;
+    this.chip.classList.remove('droneRadioHide');
+    const box = (sel: string): DOMRect | null => {
+      const e = document.querySelector<HTMLElement>(sel);
+      if (!e || e.hidden || !e.getClientRects().length) return null;
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    };
+    const probe = this.flightProbe?.getBoundingClientRect();
+    const safe = probe && probe.width > 0 && probe.height > 0
+      ? probe
+      : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    const hud = box('#hud');
+    const map = box('#miniMap');
+    const leftStick = box('#droneLeft'), rightStick = box('#droneRight');
+    const blockers: [number, number, number, number][] = [];
+    for (const sel of ['#hud', '#shiftHud', '#gear', '#pauseButton', '#placesButton', '#bigMapButton', '#savePictureButton', '#droneReturn']) {
+      const r = box(sel); if (r) blockers.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]);
+    }
+    if (map) blockers.push([map.left - 4, map.top - 4, map.right + 4, map.bottom + 4]);
+    for (const sel of ['#droneLeft', '#droneLeft span', '#droneRight', '#droneRight span']) {
+      const r = box(sel); if (r) blockers.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]);
+    }
+    type Pos = { left?: string; right?: string; top?: string; bottom?: string; width?: string; compact?: boolean };
+    const apply = (pos: Pos) => {
+      this.chip.classList.toggle('droneRadioCompact', !!pos.compact);
+      this.chip.style.left = pos.left ?? '';
+      this.chip.style.right = pos.right ?? 'auto';
+      this.chip.style.top = pos.top ?? 'auto';
+      this.chip.style.bottom = pos.bottom ?? 'auto';
+      this.chip.style.width = pos.width ?? '';
+      this.chip.style.maxWidth = '';
+    };
+    const fits = (): boolean => {
+      const r = this.chip.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return false;
+      if (r.left < safe.left - 0.5 || r.top < safe.top - 0.5 || r.right > safe.right + 0.5 || r.bottom > safe.bottom + 0.5) return false;
+      return blockers.every(([l, t, ri, b]) => r.right <= l || r.left >= ri || r.bottom <= t || r.top >= b);
+    };
+    const tries: Pos[] = [];
+    const stacked = !!hud && !!map && map.top >= hud.bottom - 1;
+    let rightLimit = safe.right - 8, buttonsBottom = safe.top;
+    for (const sel of ['#bigMapButton', '#pauseButton', '#placesButton', '#savePictureButton', '#gear']) {
+      const r = box(sel); if (r) { rightLimit = Math.min(rightLimit, r.left - 8); buttonsBottom = Math.max(buttonsBottom, r.bottom); }
+    }
+    if (stacked && hud && map) {
+      tries.push({ left: `${Math.round(hud.left)}px`, top: `${Math.round(map.bottom + 8)}px`, width: `${Math.round(hud.width)}px` });
+      tries.push({ left: `${Math.round(hud.left)}px`, top: `${Math.round(map.bottom + 8)}px`, width: `${Math.round(hud.width)}px`, compact: true });
+    } else if (hud) {
+      tries.push({ left: `${Math.round(hud.left)}px`, top: `${Math.round(hud.bottom + 8)}px`, width: `${Math.round(hud.width)}px` });
+      tries.push({ left: `${Math.round(hud.left)}px`, top: `${Math.round(hud.bottom + 8)}px`, width: `${Math.round(hud.width)}px`, compact: true });
+      if (map) {
+        const underMapW = Math.floor(Math.min(158, rightLimit - map.left));
+        if (underMapW >= 72) {
+          tries.push({ left: `${Math.round(map.left)}px`, top: `${Math.round(map.bottom + 8)}px`, width: `${underMapW}px`, compact: true });
+        }
+      }
+    }
+    if (leftStick && rightStick) {
+      const gap = Math.floor(rightStick.left - leftStick.right - 16);
+      if (gap >= 72) {
+        const w = Math.min(168, gap);
+        const left = Math.round((leftStick.right + rightStick.left - w) / 2);
+        const bottom = Math.round(innerHeight - leftStick.bottom);
+        tries.push({ left: `${left}px`, bottom: `${bottom}px`, width: `${w}px` });
+        tries.push({ left: `${left}px`, bottom: `${bottom}px`, width: `${w}px`, compact: true });
+      }
+    }
+    if (map) {
+      const sideW = Math.floor(rightLimit - (map.right + 8));
+      if (sideW >= 88) {
+        const w = Math.min(158, sideW);
+        tries.push({ left: `${Math.round(map.right + 8)}px`, top: `${Math.round(map.top)}px`, width: `${w}px` });
+        tries.push({ left: `${Math.round(map.right + 8)}px`, top: `${Math.round(map.top)}px`, width: `${w}px`, compact: true });
+      }
+      const belowBtnsW = Math.floor(safe.right - 8 - (map.right + 8));
+      if (belowBtnsW >= 72 && buttonsBottom > safe.top) {
+        const w = Math.min(158, belowBtnsW), top = Math.round(Math.max(map.top, buttonsBottom + 8));
+        tries.push({ left: `${Math.round(map.right + 8)}px`, top: `${top}px`, width: `${w}px` });
+        tries.push({ left: `${Math.round(map.right + 8)}px`, top: `${top}px`, width: `${w}px`, compact: true });
+      }
+    }
+    for (const pos of tries) {
+      apply(pos);
+      if (fits()) return;
+    }
+    this.chip.classList.add('droneRadioHide');
   }
 
   /** Stops the sound while the carrier is indoors or the page is hidden, and picks the station up again after. */
@@ -389,12 +553,14 @@ export class Radio extends RadioPlayer {
     this.chip.classList.toggle('weak', weak);
     this.chip.classList.toggle('call', !off && !lost && !!this.callLine);
     // The station's name keeps its place when the signal goes, so the readout keeps its size; only the song's line changes.
-    this.dial.textContent = off ? '♪ RADIO OFF' : `${this.stations[this.station].dial} ${this.stations[this.station].name}${document.body.classList.contains('tcOn') ? ' ♪' : ''}`;
+    const phone = document.body.classList.contains('tcOn') || document.body.classList.contains('droneSticks');
+    this.dial.textContent = off ? '♪ RADIO OFF' : `${this.stations[this.station].dial} ${this.stations[this.station].name}${phone ? ' ♪' : ''}`;
     const title = off ? '' : this.callLine || this.stations[this.station].tracks[this.track].title;
     // A call line is shown as it is: the player's name has the room.
     this.song.textContent = lost ? 'NO SIGNAL' : weak && !this.callLine ? `WEAK · ${title}` : title;
     this.chip.setAttribute('aria-label', off ? 'Radio is off. Press for the first station.'
       : lost ? `Radio: ${this.stations[this.station].name} does not come in here. Press for the next station.`
         : `Radio: ${this.stations[this.station].name}, ${weak ? 'weak signal, ' : ''}playing ${title}. Press for the next station.`);
+    if (this.flight) this.placeDroneRadio();
   }
 }

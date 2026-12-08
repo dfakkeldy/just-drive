@@ -184,10 +184,17 @@ export class Drone {
   private readonly help: HTMLElement | null = typeof document === 'undefined' ? null : createDroneHelp();
   get hintsHidden(): boolean { return this.hintTime >= 30; }
   private helpFree = false;
+  private hasRadio = false;
   /** Swaps the key panel between the car's drone and the standalone drone when the mode changes. */
   private fillHelp(): void {
     if (!this.help || this.helpFree === this.free) return;
-    this.helpFree = this.free; fillDroneHelp(this.help, this.free);
+    this.helpFree = this.free; fillDroneHelp(this.help, this.free, this.hasRadio);
+  }
+  /** Shows or hides the T radio key row in standalone drone hints once radio availability is known. */
+  setRadio(available: boolean): void {
+    if (this.hasRadio === available) return;
+    this.hasRadio = available;
+    if (this.help && this.free) fillDroneHelp(this.help, this.free, this.hasRadio);
   }
   constructor() {
     if (typeof document !== 'undefined') style();
@@ -358,10 +365,11 @@ function createDroneHelp(): HTMLElement {
   fillDroneHelp(help, false);
   document.body.append(help); return help;
 }
-function fillDroneHelp(help: HTMLElement, free: boolean): void {
+function fillDroneHelp(help: HTMLElement, free: boolean, radio = false): void {
   const rows = help.querySelector('dl')!;
   rows.replaceChildren();
-  for (const [key, action] of [...(free ? DRONE_FREE_HELP : DRONE_HELP), ...(document.body?.classList?.contains('exploreMode') ? [['O', 'Save picture'] as const] : [])]) {
+  const base = free ? [...DRONE_FREE_HELP, ...(radio ? [['T', 'Radio'] as const] : [])] : DRONE_HELP;
+  for (const [key, action] of [...base, ...(document.body?.classList?.contains('exploreMode') ? [['O', 'Save picture'] as const] : [])]) {
     const term = document.createElement('dt'), text = document.createElement('dd');
     term.innerHTML = keyCaps(key);
     text.textContent = action; rows.append(term, text);
