@@ -359,6 +359,10 @@ export function chooseLotProps(input: LotInput): LotProp[] {
         || Math.round((a.az - house.z) * 100) - Math.round((b.az - house.z) * 100)
         || Math.round((a.bx - house.x) * 100) - Math.round((b.bx - house.x) * 100)
         || Math.round((a.bz - house.z) * 100) - Math.round((b.bz - house.z) * 100)
+        || (a.ax - house.x) - (b.ax - house.x)
+        || (a.az - house.z) - (b.az - house.z)
+        || (a.bx - house.x) - (b.bx - house.x)
+        || (a.bz - house.z) - (b.bz - house.z)
         || a.halfWidth - b.halfWidth
       );
     // Its own wings are walls to keep off, but never a neighbour whose lot it could be.

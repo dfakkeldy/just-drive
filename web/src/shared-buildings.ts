@@ -327,7 +327,7 @@ export function harmonizeSharedBuildings(
   for (let i = 0; i < roads.length; i++) roadById.set(roads[i].id, roads[i]);
 
   // First pass: determine canonical kind for every primary building (so split wings inherit the same kind).
-  // Protected IDs (explicit property-looks or custom-art overrides) keep their overridden kind untouched.
+  // Protected IDs (explicit property-looks or custom-art overrides) and baked landmarks keep their kind untouched.
   const kindByIdentity = new Map<string, Building['kind']>();
   const primaryByIdentity = new Map<string, Building>();
   for (let i = 0; i < list.length; i++) {
@@ -336,7 +336,9 @@ export function harmonizeSharedBuildings(
     const id = String(b.buildingId ?? b.id);
     if ((b.buildingId ?? b.id) !== b.id) continue;
     primaryByIdentity.set(id, b);
-    kindByIdentity.set(id, protectedIds?.has(id) ? b.kind : canonicalBuildingKind(b));
+    const existing = bakedStyles?.[id];
+    const isLandmark = !!(existing && (existing.observedStoreys !== undefined || existing.silo));
+    kindByIdentity.set(id, protectedIds?.has(id) || isLandmark ? b.kind : canonicalBuildingKind(b));
   }
 
   let changedBuildings = false;

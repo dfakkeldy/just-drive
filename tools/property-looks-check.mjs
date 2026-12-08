@@ -633,8 +633,9 @@ assert.throws(() => checkCrossAreaPackParity([
   assert.equal(hProtKinds.buildings[0].kind, 'barn', 'protected short barn keeps kind=barn');
   assert.equal(hProtKinds.buildings[1].kind, 'barn', 'protected village barn keeps kind=barn');
   const lmStyle = { ...DEFAULT_STYLE, wall: '#7f8c4a', observedStoreys: 2 };
-  const hLm = harmonizeSharedBuildings([bCanso], { '362': lmStyle }, ptRoad);
-  assert.deepEqual(hLm.styles['362'], lmStyle, 'baked landmark stays intact');
+  const hLm = harmonizeSharedBuildings([bPoint], { '1859': lmStyle }, ptRoad);
+  assert.deepEqual(hLm.styles['1859'], lmStyle, 'baked landmark style stays intact');
+  assert.equal(hLm.buildings[0].kind, 'barn', 'baked landmark kind stays intact');
   // Non-overlap building keeps its baked style untouched.
   const ruralStyle = { ...DEFAULT_STYLE, wall: '#914d3d' };
   assert.equal(isSharedBuildingPosition(bRuralBarn.x, bRuralBarn.y), false);
