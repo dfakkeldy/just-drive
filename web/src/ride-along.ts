@@ -10,8 +10,7 @@ import { GARAGE } from './garage';
 import { Vehicle } from './vehicle';
 import { PointTupperDriver } from './point-tupper-driver';
 import { buildMailCar } from './car-switch';
-import { makeBossCar, mergeForLow, type BossCar } from './boss-car';
-import { bossGlow, bossHorn } from './boss';
+import { bossGlow, bossHorn, makeBossCar, mergeForLow, type BossCar } from './boss-car';
 import { cruise, followSpeed, hillBetween, openRoadTop, roadTop, type Occluders, type Spot } from './boss-rules';
 import { CRAWL_LENGTH, FLASH_LINE, POST_BACK, START_LINE, START_SHOW, Watch, clockJump, crawlPose, postPlan,
   rideAlongLive, rideAlongToday, seeable, seenLabel, seenReport, seenVerdict, speedLabel, watchSees, writeUpCard,
