@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import ts from '../web/node_modules/typescript/lib/typescript.js';
-import { current, hooksSource, hookFactory, spy } from './world-update-fixture.mjs';
+import { current, hooksSource, hookFactory, spy, verifyFixtureCache } from './world-update-fixture.mjs';
 
 const auto = { throttle: .6, steer: .25, handbrake: false };
 const manual = { throttle: .2, steer: -.1, handbrake: false, touch: true };
@@ -160,6 +160,7 @@ function verify(source, hooks, verbose = true) {
     if (observed.inputs.length) for (const input of observed.inputs) assert.deepEqual(input, s.input, s.name + ' hook input');
     assert.equal(observed.iterators, 0, s.name + ' no frame array iterators');
   }
+  verifyFixtureCache(source, hooks);
   if (verbose) console.log(`PASS ${cases.length} demo cases in dev + production; URL reads frozen after startup; frame/hook allocation guards`);
 }
 const mutationAt = process.argv.indexOf('--mutation');
