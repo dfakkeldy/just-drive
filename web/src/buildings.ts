@@ -260,8 +260,7 @@ const legacyIdHash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43
 
 /**
  * Per-building deterministic fallback in [0, 1). Uses rounded UTM coordinates inside area overlap zones
- * so shared buildings render the same door colour, shed front, and tank tint in every area, while
- * keeping non-overlap areas and synthetic (0, 0) unit-test fixtures byte-unchanged.
+ * for unstyled shapes such as storage tanks while keeping non-overlap areas and synthetic (0, 0) fixtures unchanged.
  */
 export function buildingFallbackHash(x: number, y: number, identity: number, offset: number): number {
   if (isSharedBuildingPosition(x, y)) {
@@ -328,13 +327,6 @@ export class Buildings {
 
     // The game's Lambert material interpolates these six existing pane vertices in linear light.
     const upperPane: RGB = [0.19, 0.30, 0.37], lowerPane: RGB = [0.027, 0.046, 0.045];
-    const primaryAnchor = new Map<number, readonly [number, number]>();
-    for (const b of list) {
-      if ((b.buildingId ?? b.id) === b.id) {
-        const s = b.site ?? b;
-        primaryAnchor.set(b.id, [s.x, s.y]);
-      }
-    }
     for (const b of list) {
       const cx = b.x - village[0], cz = village[1] - b.y;
       const nearPaint = facadeRanges && Math.max(b.length, b.width) <= facadeCellSize ? (first: number, end = pos.length / 3) => {
@@ -387,8 +379,7 @@ export class Buildings {
       }
       const identity = b.buildingId ?? b.id;
       const primary = identity === b.id;
-      const [anchorX, anchorY] = primaryAnchor.get(identity) ?? [b.site?.x ?? b.x, b.site?.y ?? b.y];
-      const bHash = (offset: number) => buildingFallbackHash(anchorX, anchorY, identity, offset);
+      const bHash = (offset: number) => legacyIdHash(identity + offset);
       const paint = styles[identity];
       // Wing joints use simple roofs. Property accessories are never multiplied,
       // and uncertain porches/dormers are omitted rather than put on an inner wall.

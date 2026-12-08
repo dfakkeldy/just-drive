@@ -302,7 +302,14 @@ export function sharedBuildingStyle(
     skirting,
     silo: false,
   };
-  if (house) style.front = sharedHouseFront(site, roads, roadById);
+  if (house) {
+    style.front = sharedHouseFront(site, roads, roadById);
+    // Explicit UTM-seeded door colour (matching Buildings' linear [0.17, 0.22, 0.20] / [0.29, 0.12, 0.09]
+    // defaults) so shared houses never depend on per-area ID fallbacks while protected buildings keep theirs.
+    style.door = unitFloat(rx, ry, 14) > 0.5 ? '#73817c' : '#936155';
+  } else if (kind === 'shed') {
+    style.front = { end: true, side: unitFloat(rx, ry, 18) > 0.5 ? 1 : -1 };
+  }
   return style;
 }
 

@@ -1404,7 +1404,8 @@ if (aiDriver) {
   aiDriver.signals = trafficSignals;
   if (ambientTraffic) {
     aiDriver.traffic = ambientTraffic.cars;
-    ambientTraffic.others = aiDriver.onRoad;
+    if (canal) ambientTraffic.extraOthers = aiDriver.onRoad;
+    else ambientTraffic.others = aiDriver.onRoad;
   }
 }
 if (import.meta.env.DEV) expose({ ambientTraffic });
@@ -2544,7 +2545,11 @@ if (boss) {
   scene.add(boss.group);
   boss.driver.signals = trafficSignals;
   boss.driver.obstacles = () => [...aiObstacles(), ...(aiDriverOn() ? aiDriver?.onRoad ?? [] : [])];
-  if (ambientTraffic) { boss.driver.traffic = ambientTraffic.cars; if (!canal) ambientTraffic.others = aiCars; }
+  if (ambientTraffic) {
+    boss.driver.traffic = ambientTraffic.cars;
+    if (canal) ambientTraffic.extraOthers = aiCars;
+    else ambientTraffic.others = aiCars;
+  }
 }
 // Generic Santa in Get Fired during the Christmas season (1 Dec to 6 Jan) or ?santa=1. Never in plain mail play, Today's run or Just Drive.
 const santaDate = santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
@@ -2552,7 +2557,10 @@ santa = fired && santaEnabled(firedMode, ERA.modern, params, santaDate, !!DAILY)
   ? new SantaDriver(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, vehicle) : null;
 if (santa) {
   scene.add(santa.group);
-  if (ambientTraffic && !canal) ambientTraffic.others = aiCars;
+  if (ambientTraffic) {
+    if (canal) ambientTraffic.extraOthers = aiCars;
+    else ambientTraffic.others = aiCars;
+  }
 }
 const yardJob = yard && endings instanceof Endings ? ride.yardJob?.(yard) ?? new YardJob(yard, vehicle, terrain, camera, endings) : null;
 resets[resetSlot.yardJob] = () => yardJob?.reset();

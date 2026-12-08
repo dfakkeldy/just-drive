@@ -352,7 +352,15 @@ export function chooseLotProps(input: LotInput): LotProp[] {
     }
     // The fit test reads only the roads that can reach the lot.
     const fitRoads = nearRoads.filter((s) => Math.min(s.ax, s.bx) - s.halfWidth - 6 < area[2] && Math.max(s.ax, s.bx) + s.halfWidth + 6 > area[0] && Math.min(s.az, s.bz) - s.halfWidth - 6 < area[3] && Math.max(s.az, s.bz) + s.halfWidth + 6 > area[1]);
-    const nearDrives = nearRoads.filter((s) => !s.isPublic && rectSegment({ x: house.x, z: house.z, heading: house.axis, half: house.length / 2, halfWidth: house.width / 2 }, s.ax, s.az, s.bx, s.bz) < reach);
+    const nearDrives = nearRoads
+      .filter((s) => !s.isPublic && rectSegment({ x: house.x, z: house.z, heading: house.axis, half: house.length / 2, halfWidth: house.width / 2 }, s.ax, s.az, s.bx, s.bz) < reach)
+      .sort((a, b) =>
+        Math.round((a.ax - house.x) * 100) - Math.round((b.ax - house.x) * 100)
+        || Math.round((a.az - house.z) * 100) - Math.round((b.az - house.z) * 100)
+        || Math.round((a.bx - house.x) * 100) - Math.round((b.bx - house.x) * 100)
+        || Math.round((a.bz - house.z) * 100) - Math.round((b.bz - house.z) * 100)
+        || a.halfWidth - b.halfWidth
+      );
     // Its own wings are walls to keep off, but never a neighbour whose lot it could be.
     const wings: (readonly XZ[])[] = [], others: (readonly XZ[])[] = [];
     for (const b of nearBuildings) (b.id === house.id ? wings : others).push(b.footprint);

@@ -594,11 +594,29 @@ assert.throws(() => checkCrossAreaPackParity([
   assert.equal(hB.buildings[0].kind, 'house', 'primary building inherits canonical house kind');
   assert.equal(hB.buildings[1].kind, 'house', 'split wing inherits primary canonical kind');
   assert.deepEqual(hA.styles['362'], hB.styles['1859'], 'un-overridden shared buildings match regardless of per-area id or baked style');
-  assert.equal(
-    buildingFallbackHash(bCanso.x, bCanso.y, 362, 3),
-    buildingFallbackHash(bPoint.x, bPoint.y, 1859, 3),
-    'fallback door/shed hash depends on UTM anchor, not per-area id',
-  );
+  // Protected shed keeps legacy id-based fallback door side in Buildings mesh geometry (e.g. Canso 62 / Point Tupper 455),
+  // while un-overridden shared sheds get an explicit UTM-seeded front so both areas render identically.
+  const bProtShedA = { ...bCanso, id: 62, x: 623528, y: 5056289, axisDeg: 0, length: 8, width: 6, eave: 2.8, ridge: 4.0, kind: 'shed' };
+  const bProtShedB = { ...bProtShedA, id: 455 };
+  const { front: _omitFront, ...baseNoFront } = DEFAULT_STYLE;
+  const protShedStyle = { ...baseNoFront, wall: '#3d6d8c', roof: '#c5ccd0', trim: '#e7eef2', door: '#e8e7e0' };
+  const hProtShedA = harmonizeSharedBuildings([bProtShedA], { '62': protShedStyle }, ptRoad, new Set(['62']));
+  const hProtShedB = harmonizeSharedBuildings([bProtShedB], { '455': protShedStyle }, ptRoad, new Set(['455']));
+  assert.equal(hProtShedA.styles['62'].front, undefined, 'protected shed keeps implicit legacy front');
+  const meshProtA = new Buildings(hProtShedA.buildings, [623528, 5056289], 1, 0, hProtShedA.styles);
+  const meshProtB = new Buildings(hProtShedB.buildings, [623528, 5056289], 1, 0, hProtShedB.styles);
+  const meshRefSidePos = new Buildings([bProtShedA], [623528, 5056289], 1, 0, { '62': { ...protShedStyle, front: { end: true, side: 1 } } });
+  assert.deepEqual(meshProtA.mesh.geometry.getAttribute('position').array, meshRefSidePos.mesh.geometry.getAttribute('position').array,
+    'protected shed 62 preserves legacy side=+1 door geometry');
+  assert.deepEqual(meshProtB.mesh.geometry.getAttribute('position').array, meshRefSidePos.mesh.geometry.getAttribute('position').array,
+    'protected shed 455 preserves legacy side=+1 door geometry');
+  meshProtA.mesh.geometry.dispose(); meshProtA.mesh.material.dispose();
+  meshProtB.mesh.geometry.dispose(); meshProtB.mesh.material.dispose();
+  meshRefSidePos.mesh.geometry.dispose(); meshRefSidePos.mesh.material.dispose();
+  const hUnovShedA = harmonizeSharedBuildings([bProtShedA], {}, ptRoad);
+  const hUnovShedB = harmonizeSharedBuildings([bProtShedB], {}, ptRoad);
+  assert.ok(hUnovShedA.styles['62'].front && hUnovShedB.styles['455'].front, 'un-overridden shared shed sets explicit UTM front');
+  assert.deepEqual(hUnovShedA.styles['62'], hUnovShedB.styles['455'], 'un-overridden shared sheds match across areas');
   assert.notEqual(buildingAnchorSeed(624504.8, 5056329.7), buildingAnchorSeed(624604.8, 5056329.7), 'different UTM anchors produce different seeds');
   // Protected override and baked landmark must never be overwritten by harmonizeSharedBuildings,
   // including explicit kind:'barn' overrides inside a village or with ridge < 4.5 m (e.g. Mabou 1188/1370/1665).
@@ -664,9 +682,10 @@ assert.throws(() => checkCrossAreaPackParity([
   // Self-tests: dropping canal in pointtupper or airport in cansocauseway must fail.
   assert.throws(() => checkAreaSiteCoverage(AREAS.map((a) => a.id === 'pointtupper' ? { ...a, canal: false } : a)), /AREA\.canal mismatch for pointtupper/);
   assert.throws(() => checkAreaSiteCoverage(AREAS.map((a) => a.id === 'cansocauseway' ? { ...a, airport: false } : a)), /AREA\.airport mismatch for cansocauseway/);
-  // Verify main.ts distance-culls canal.group so distant Point Tupper views stay inside phone LOW caps.
+  // Verify main.ts distance-culls canal.group and keeps canal.drivers wired alongside Point Tupper AI.
   const mainSrc = fs.readFileSync('web/src/main.ts', 'utf8');
   assert.match(mainSrc, /canal\.group\.visible\s*=\s*Math\.hypot\(camera\.position\.x\s*-\s*canal\.centre\.x/, 'main.ts distance-culls canal.group');
+  assert.match(mainSrc, /if\s*\(canal\)\s*ambientTraffic\.extraOthers\s*=\s*aiDriver\.onRoad/, 'main.ts preserves canal.drivers when aiDriver is active');
   assert.match(mainSrc, /TroyTrailheadSite\.forArea\(AREA\.id,\s*manifest\.village,\s*manifest\.mid\)/, 'main.ts gates TroyTrailheadSite by manifest.mid');
 }
 
@@ -1289,13 +1308,13 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
     delete clean.matchedHouse;
     const numId = Number(id);
     const resolvedFront = s.front ?? (
-      b.kind === 'house' ? { end: false, side: buildingFallbackHash(site.x, site.y, numId, 2) > 0.5 ? 1 : -1 }
+      b.kind === 'house' ? { end: false, side: styleHash(numId + 2) > 0.5 ? 1 : -1 }
       : b.kind === 'barn' ? { end: true, side: 1 }
       : b.kind === 'large' ? null
-      : { end: true, side: buildingFallbackHash(site.x, site.y, numId, 1) > 0.5 ? 1 : -1 }
+      : { end: true, side: styleHash(numId + 1) > 0.5 ? 1 : -1 }
     );
     const resolvedDoorRgb = s.door ? linearColor(s.door) : (
-      b.kind === 'house' ? (buildingFallbackHash(site.x, site.y, numId, 3) > 0.5 ? [0.17, 0.22, 0.20] : [0.29, 0.12, 0.09]) : null
+      b.kind === 'house' ? (styleHash(numId + 3) > 0.5 ? [0.17, 0.22, 0.20] : [0.29, 0.12, 0.09]) : null
     );
     return {
       ...clean,

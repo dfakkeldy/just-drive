@@ -143,6 +143,18 @@ for (const k of kindsAt(placed)) assert.ok(kindsAt(free).has(k), `obstacles neve
 assert.notDeepEqual(placed, free, 'the poles moved some props');
 assert.ok(audit(street, placed, 'street') >= 40, `the street has props: ${placed.length}`);
 assert.ok(placed.some(p => ['car', 'suv', 'pickup'].includes(p.kind)) && placed.some(p => p.kind.startsWith('dog')), 'vehicles and a dog on the street');
+// Reversing two otherwise identical driveway records near the same house must not move a seeded lot prop.
+{
+  const h = { id: 7, seedId: 1234567, x: 0, z: 0, axis: 0, length: 10, width: 8, footprint: [[-4, -5], [4, -5], [4, 5], [-4, 5]] };
+  const pub = { kind: 2, halfWidth: 3.5, pts: [[-40, -18], [40, -18]] };
+  const dLeft = { kind: 4, halfWidth: 2, pts: [[-10, -18], [-10, 6]] };
+  const dRight = { kind: 4, halfWidth: 2, pts: [[10, -18], [10, 6]] };
+  const base = { houses: [h], buildings: [{ id: 7, footprint: h.footprint }], excluded: [], seed: LOT_PROPS.seed, obstacles: [] };
+  const pAB = chooseLotProps({ ...base, roads: [pub, dLeft, dRight] });
+  const pBA = chooseLotProps({ ...base, roads: [pub, dRight, dLeft] });
+  assert.ok(pAB.length >= 1, 'driveway-order fixture places at least one prop');
+  assert.deepEqual(pAB, pBA, 'reversing driveway road order must not move a seeded lot prop');
+}
 // Beside a drive where the house has one: a vehicle parallel to it.
 const besideDrive = placed.filter(p => ['car', 'suv', 'pickup'].includes(p.kind) && roads.some(r => r.kind === 4 && Math.abs(r.pts[0][0] - p.x) < 5));
 assert.ok(besideDrive.length >= 3, `vehicles beside their drives: ${besideDrive.length}`);
