@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { isTestVisit } from './visit';
 import { GARAGE } from './garage';
 import { Vehicle, autopilot } from './vehicle';
 import { legacyVehicle } from './ride';
@@ -16,14 +15,8 @@ import type { AreaContacts } from './world-contacts';
 
 export { signalGap };
 
-/** Whether the page builds the AI at all: Point Tupper today, a player visit (or `aiDriverCheck=1`), not `aiDriver=0`.
- * LOW (phones) builds it from the parked display models (see PointTupperDriver.low). */
-export function driverEnabled(area: string, modern: boolean, params: URLSearchParams, development: boolean): boolean {
-  const check = params.get('aiDriverCheck') === '1';
-  return area === 'pointtupper' && modern && params.get('aiDriver') !== '0' && (check || (!development && !isTestVisit(params)));
-}
-/** The live rule, read every frame. main.ts calls it with the live era, so a runtime swap to 1884 hides the AI at once. */
-export function driverLive(modern: boolean, multiplayer: boolean): boolean { return modern && !multiplayer; }
+export { driverEnabled, driverLive } from './point-tupper-driver-rules';
+
 /** A kind the player is not driving. LOW picks only the kinds with a display model (DISPLAY_KINDS; the car has none). */
 export function chooseDriver(playerId: string, random = Math.random, low = false) {
   const choices = GARAGE.filter(e => e.id !== 'horse' && e.id !== playerId && (!low || isDisplayKind(e.id)));

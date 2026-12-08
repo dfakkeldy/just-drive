@@ -6,7 +6,7 @@ import { loadSidewalkData } from './sidewalks-cache';
 import { loadBridgeDecks } from './bridge-decks';
 import { StreamCulverts } from './stream-culverts';
 import { sugarCampStart } from './sugar-camp-start';
-import { PointTupperDriver, driverEnabled, driverLive } from './point-tupper-driver';
+import { driverEnabled, driverLive } from './point-tupper-driver-rules';
 import { KEYS, TOUCH, DRIVING_KEYS, DRIVING_TOUCH, padKeys } from './controls';
 import { PauseGate } from './pause';
 import { TrafficSignals } from './traffic-signals';
@@ -29,10 +29,10 @@ import { SITE, siteArea } from './site-page';
 import { siteRadio } from './site';
 import { isTestVisit } from './visit';
 import { pageState } from './page-state';
-import { Towing, trailerHelpSetting } from './towing';
+import type { Towing } from './towing';
 import { AreaContacts, type ContactSite } from './world-contacts';
 import { pushOut } from './parked';
-import { Fleet } from './fleet';
+import type { Fleet } from './fleet';
 import { fleetEnabled, fleetRig } from './fleet-models';
 import { fleetHud } from './fleet-hud';
 import * as THREE from 'three';
@@ -92,23 +92,24 @@ import { SchoolBus } from './school-bus';
 import { BUS } from './school-bus-rules';
 import { SceneRoad } from './road-scene-rules';
 import { BUS_STOP_RADIUS, churchZones, placeAt } from './score-rules';
-import { FiredRun } from './fired';
 import { YardProps } from './yard-props';
 import { placeYard, scoreKind, SIZE as YARD_SIZE } from './yard-props-rules';
-import { DailyRun } from './daily';
+import type { DailyRun } from './daily';
 import { atlanticDate, CARD_SIZE, dailyArea, dailyPlan, drawCard, supplyFor, type Square } from './daily-rules';
 import { PartyLine, fetchCalls } from './party-line';
 import { callSign } from './party-line-rules';
 import { inventedName } from './mp/social';
 import { DriftFeedback } from './drift-feedback';
 import { phoneHandbrake } from './drift-rules';
-import { Boss, bossEnabled } from './boss';
-import { SantaDriver, santaEnabled, santaSeasonDate } from './santa';
+import type { Boss } from './boss';
+import type { SantaDriver } from './santa';
+import { santaEnabled, santaSeasonDate } from './santa-rules';
 import { StormShift } from './storm';
 import { stormCondition, stormPageEligible, stormWeatherFromForecast, type StormWeather } from './storm-rules';
-import { RideAlong, rideAlongEnabled } from './ride-along';
+import type { RideAlong } from './ride-along';
+import { rideAlongEnabled } from './ride-along-rules';
 import { autoLoadingOnStart, depotEnabled, loadingEnabled, mergeSeenOffences, needsInterrogation, readBossLook, type InterrogationComplaint, type InterrogationReason } from './depot-rules';
-import { Occluders } from './boss-rules';
+import { Occluders, bossEnabled } from './boss-rules';
 import { AmbientTraffic } from './ambient-traffic';
 import { RoadAnimals } from './road-animals';
 import { noZoom } from './no-zoom';
@@ -252,6 +253,16 @@ if (!mailMode) prepareExplore();
 if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode)).preload?.(params, LOW);
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
+const firedReady = firedMode ? early(import('./fired')) : null;
+const dailyReady = DAILY ? early(import('./daily')) : null;
+const bossReady = bossEnabled(firedMode, ERA.modern, params, !!DAILY) ? early(import('./boss')) : null;
+const rideAlongReady = AREA.route && rideAlongEnabled(gameMode === 'mail', ERA.modern, SITE.brand === 'just', params)
+  ? early(import('./ride-along')) : null;
+const driverReady = !tourConfig && driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV)
+  ? early(import('./point-tupper-driver')) : null;
+const pickSantaDate = () => santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
+const santaReady = firedMode && santaEnabled(firedMode, ERA.modern, params, pickSantaDate(), !!DAILY)
+  ? early(import('./santa')) : null;
 const lightStudy = readLightStudy(params, !mailMode);
 // Vertical exaggeration of the land. 1 is true scale; Dan prefers a stretched look (9 Nov 2026).
 // It is a game setting: the address bar wins, then the saved choice, then the default of 1.5.
@@ -999,6 +1010,9 @@ if (lotProps) scene.add(lotProps.group);
 // The standalone drone keeps the car entry underneath (a hidden, zero-mesh rig): a saved bike or horse ride cannot
 // drive an empty rig.
 let garageEntry = droneVehicle || tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode), vehicleSpec = garageEntry.spec;
+const towingReady = ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.get('trailer') ?? '')
+  ? early(import('./towing')) : null;
+const fleetReady = towingReady && fleetEnabled(garageEntry, params, !mailMode, ERA.modern) ? early(import('./fleet')) : null;
 // A vehicle whose model is a file (the mail car): its download began at the top of this file. A load that fails must
 // never stop the game: the entry builds its fallback, and a rejection is swallowed here.
 if (!droneVehicle) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
@@ -1177,7 +1191,9 @@ if (roads.guardrails) registerRailContacts(fleetContacts, soloContacts, roads.gu
 fleetContacts.add({ resolve: () => {}, allows: body =>
   insidePlayable(body.x, body.z, vehicle.bounds, vehicle.boundsExtension, body.spec.envelope.reach) });
 // LOW (phones) builds the AI from the parked display models, without the car.
-const aiDriver = !tourConfig && driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV) ? new PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW) : null;
+const aiDriver = driverReady
+  ? new (await driverReady.take().catch(partFailed)).PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW)
+  : null;
 if (aiDriver) scene.add(aiDriver.group);
 // Get Fired's Boss (boss.ts), or in mail play the ride-along Boss (ride-along.ts), is built further down, with the run
 // it watches; the physics below already serve it.
@@ -1455,6 +1471,7 @@ resets[resetSlot.roadAnimals] = () => roadAnimals?.reset();
 if (roadAnimals) scene.add(roadAnimals.group);
 if (import.meta.env.DEV) expose({ roadAnimals });
 if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.get('trailer') ?? '')) {
+  const { Towing, trailerHelpSetting } = await towingReady!.take().catch(partFailed);
   if (!mailMode && roadScene) fleetContacts.add({ resolve: body => { if (roadScene.rules.enabled) pushOut(body, roadScene.placementSolids, true); } });
   // Without the fleet the trailer meets the same solid sites as the truck: soloContacts.
   const contacts = quarry || fleetEnabled(garageEntry, params, !mailMode, ERA.modern) ? fleetContacts : soloContacts;
@@ -1463,6 +1480,7 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
   trailerHelpSetting(towing, document.getElementById('settings'), document.getElementById('startOver'));
   if (import.meta.env.DEV) expose({ towing });
   if (fleetEnabled(garageEntry, params, !mailMode, ERA.modern) && towing.attached) {
+    const { Fleet } = await fleetReady!.take().catch(partFailed);
     fleet = new Fleet(vehicle, towing, terrain, roads, scene, LOW, member => {
       garageEntry = member.entry; vehicleSpec = member.entry.spec; car = member.rig; vehicle = member.vehicle;
       night?.setCar(car);
@@ -2512,18 +2530,25 @@ const dailySupply = DAILY ? supplyFor(DAILY, { boxes: !!props?.mail.length,
   lawns: properties.some(b => b.kind === 'house'), relief: relief instanceof Relief, painter: !!roadScene?.painter.enabled, fish: !!roadScene?.rules.enabled }) : null;
 const drawn: Square[] | null = DAILY && dailySupply ? drawCard(DAILY.seed, dailySupply) : null;
 const dailySquares = drawn?.length === CARD_SIZE ? drawn : null;
-const fired = firedMode && shift instanceof Shift && endings instanceof Endings ? new FiredRun(shift, endings, touchDevice, () => pause.resetClock(),
-  DAILY && dailySquares ? { limit: DAILY.limit, onEnd: end => daily?.finish(end) } : {}) : null;
-if (fired && DAILY && dailySquares && shift instanceof Shift && endings instanceof Endings) daily = new DailyRun(DAILY, dailySquares, AREA.name, shift, fired, endings, () => pause.resetClock(), dailySupply);
+const fired = firedReady && shift instanceof Shift && endings instanceof Endings
+  ? new (await firedReady.take().catch(partFailed)).FiredRun(shift, endings, touchDevice, () => pause.resetClock(),
+    DAILY && dailySquares ? { limit: DAILY.limit, onEnd: end => daily?.finish(end) } : {}) : null;
+if (fired && dailyReady && DAILY && dailySquares && shift instanceof Shift && endings instanceof Endings) {
+  const { DailyRun } = await dailyReady.take().catch(partFailed);
+  daily = new DailyRun(DAILY, dailySquares, AREA.name, shift, fired, endings, () => pause.resetClock(), dailySupply);
+}
 if (fired && bare) document.getElementById('firedHud')!.style.display = 'none';
 // The Boss: Get Fired only, one car, single player only (bossLive); ?boss=0 leaves it out. Buildings block its sight.
 // Mail play (not Get Fired, so not Today's run; never Just Drive): the Boss rides along on about one day in four, the
 // same days for everybody (ride-along-rules.ts); on other days it stays hidden and sees nothing. ?boss=0 or ?rideAlong=0.
 const bossSight = () => buildings ? new Occluders(buildings.clear as [number, number, number, number][]) : null;
-boss = fired && bossEnabled(firedMode, ERA.modern, params, !!DAILY)
-  ? new Boss(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, bossSight(), vehicle, touchDevice)
-  : !firedMode && shift instanceof Shift && AREA.route && rideAlongEnabled(gameMode === 'mail', ERA.modern, SITE.brand === 'just', params)
-    ? new RideAlong(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift, bossSight(), vehicle, touchDevice, params, props) : null;
+const rideAlong = rideAlongReady && shift instanceof Shift
+  ? new (await rideAlongReady.take().catch(partFailed)).RideAlong(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift, bossSight(), vehicle, touchDevice, params, props)
+  : null;
+const bossIsRideAlong = rideAlong !== null;
+boss = fired && bossReady
+  ? new (await bossReady.take().catch(partFailed)).Boss(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, bossSight(), vehicle, touchDevice)
+  : rideAlong;
 // The traffic keeps its distance from every AI car on the road; one shared list, refilled each frame.
 const aiCars: Vehicle[] = [];
 if (boss) {
@@ -2533,9 +2558,11 @@ if (boss) {
   if (ambientTraffic) { boss.driver.traffic = ambientTraffic.cars; if (!canal) ambientTraffic.others = aiCars; }
 }
 // Generic Santa in Get Fired during the Christmas season (1 Dec to 6 Jan) or ?santa=1. Never in plain mail play, Today's run or Just Drive.
-const santaDate = santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
+// Check again at construction in case boot crossed midnight at a season boundary.
+const santaDate = pickSantaDate();
 santa = fired && santaEnabled(firedMode, ERA.modern, params, santaDate, !!DAILY)
-  ? new SantaDriver(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, vehicle) : null;
+  ? new (await (santaReady ?? early(import('./santa'))).take().catch(partFailed)).SantaDriver(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, vehicle)
+  : null;
 if (santa) {
   scene.add(santa.group);
   if (ambientTraffic && !canal) ambientTraffic.others = aiCars;
@@ -2662,7 +2689,7 @@ const restoredCrossingMp = activeCrossingArrival && multiplayer
 if (restoredCrossingMp && multiplayer) multiplayer.restoreChoice(restoredCrossingMp);
 if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
-if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
+if (title && bossIsRideAlong) rideAlong.announce(document.getElementById('titleCard'));
 if (title && !bare) mountTitleModeSwitch(document.getElementById('titleCard'), modeSwitchCtx);
 startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, mid: manifest.mid, readAreaBoxes: () => readServedAreaBoxes(AREA.id, manifest.mid), multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
 quarryFeature?.quarryCard();
