@@ -97,6 +97,26 @@ const JUST_CSS = `
  #title.justDrive #titleCard{padding:12px 18px;max-height:calc(100dvh - 20px)}
  #title.justDrive h1{font-size:30px}
 }`;
+// Compact upright phone spacing for Just Drive cards without #startHere (1884 era pages).
+const JUST_PHONE_CSS = `
+@media(max-width:649px){
+ #title.justDrive:not(:has(#startHere)){padding:max(10px,var(--safe-top,env(safe-area-inset-top,0px))) max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));align-items:safe center}
+ body:is(.homeScreen,.tcOn):has(#phoneTop) #title.justDrive:not(:has(#startHere)){padding:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,env(safe-area-inset-top,0px))) max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
+ #title.justDrive:not(:has(#startHere)) #titleCard{padding:12px 14px 10px!important;max-width:100%;max-height:calc(100dvh - max(10px,var(--safe-top,env(safe-area-inset-top,0px))) - max(10px,env(safe-area-inset-bottom,0px)))}
+ body:is(.homeScreen,.tcOn):has(#phoneTop) #title.justDrive:not(:has(#startHere)) #titleCard{max-height:calc(100dvh - 62px - var(--phone-top-gap,6px) - var(--safe-top,env(safe-area-inset-top,0px)) - max(10px,env(safe-area-inset-bottom,0px)));height:auto}
+ body:has(#phoneTop) #title.justDrive:not(:has(#startHere)) #titleStart{bottom:32px}
+ #title.justDrive:not(:has(#startHere)) h1{font-size:28px}
+ #title.justDrive:not(:has(#startHere)) .tag{font-size:11.5px;line-height:1.2;margin-bottom:4px}
+ #title.justDrive:not(:has(#startHere)) p:not(.tag){font-size:12.5px;line-height:1.35;margin-top:6px}
+ #title.justDrive:not(:has(#startHere)) #vehicleChoice{margin-top:8px!important;margin-bottom:6px!important;gap:4px!important}
+ #title.justDrive:not(:has(#startHere)) #vehicleChoice button{min-width:60px!important;padding:4px 3px!important;font-size:12px!important;line-height:1.15}
+ #title.justDrive:not(:has(#startHere)) #titleControls dl{grid-template-columns:auto minmax(0,1fr);font-size:12px;line-height:1.3;gap:2px 8px;margin-top:6px}
+ #title.justDrive:not(:has(#startHere)) #titleControls dt{font-size:11px}
+ #title.justDrive:not(:has(#startHere)) #titleStart{min-height:44px;margin-top:8px;padding:8px 12px}
+ #title.justDrive:not(:has(#startHere)) #titleOtherGame{font-size:12px;line-height:1.35;margin-top:4px}
+ #title.justDrive:not(:has(#startHere)) .titleFooter{margin-top:4px;font-size:12px;line-height:1.3}
+}
+`;
 
 
 const CONTACT_LINE = `<p id="titleContact">Something wrong, or you want a place removed? Write to <a href="mailto:${CONTACT}">${CONTACT}</a>.</p>`;
@@ -137,6 +157,7 @@ export function createTitle(touch: boolean, onStart: () => void, mode: GameMode 
   const historical = era.id !== 'today';
   const explore = mode === 'explore', fired = mode === 'fired', name = era.title ?? (just ? `Just Drive: ${areaName ?? 'Mabou'}` : explore ? (areaName ? `Driving ${areaName}` : EXPLORE_TITLE) : areaName ? `Drive around ${areaName}` : 'Mabou Mail Madness');
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS + PHONE_CSS + (just && !historical ? JUST_CSS : '') }));
+  if (just) document.head.appendChild(Object.assign(document.createElement('style'), { textContent: JUST_PHONE_CSS }));
   const root = document.createElement('div');
   root.id = 'title';
   if (just) root.classList.add('justDrive');
