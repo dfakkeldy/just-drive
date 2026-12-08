@@ -227,25 +227,28 @@ const CSS = `
 @media(max-width:649px){
  /* Clear the top tile row (62 px plus the phone top gap and effective safe top). */
  #title.justDrive:has(#startHere){padding:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,env(safe-area-inset-top,0px))) 10px max(10px,env(safe-area-inset-bottom,0px));align-items:safe center}
- #title.justDrive #titleCard:has(>#startHere){padding:14px 16px 12px;max-width:100%;max-height:calc(100dvh - 62px - var(--phone-top-gap,6px) - var(--safe-top,env(safe-area-inset-top,0px)) - max(10px,env(safe-area-inset-bottom,0px)));height:auto;overflow-y:auto;overscroll-behavior:contain}
+ #title.justDrive #titleCard:has(>#startHere){padding:10px 14px 8px;max-width:100%;max-height:calc(100dvh - 62px - var(--phone-top-gap,6px) - var(--safe-top,env(safe-area-inset-top,0px)) - max(10px,env(safe-area-inset-bottom,0px)));height:auto;overflow-y:auto;overscroll-behavior:contain}
  /* No empty foot under the card: a stuck Start rises 26 px instead, so it still clears the More below band. */
- body:has(#phoneTop) #title.justDrive #titleCard:has(>#startHere){padding-bottom:12px!important}
+ body:has(#phoneTop) #title.justDrive #titleCard:has(>#startHere){padding-bottom:8px!important}
  body:has(#phoneTop) #title.justDrive:has(#startHere) #titleStart{bottom:32px}
- #title.justDrive:has(#startHere) h1{font-size:30px}
- #title.justDrive:has(#startHere) .tag{margin-bottom:6px}
- #title.justDrive:has(#startHere) p:not(.tag){font-size:13px;line-height:1.4;margin-top:5px}
- #title.justDrive:has(#startHere) dl{font-size:12px;line-height:1.35;gap:2px 10px;margin-top:8px}
+ #title.justDrive:has(#startHere) h1{font-size:28px}
+ #title.justDrive:has(#startHere) .tag{font-size:11.5px;line-height:1.2;margin-bottom:3px}
+ #title.justDrive:has(#startHere) p:not(.tag){font-size:12px;line-height:1.3;margin-top:4px}
+ #title.justDrive:has(#startHere) dl{font-size:12px;line-height:1.3;gap:2px 8px;margin-top:5px}
+ #title.justDrive:has(#startHere) #titleControls dl{grid-template-columns:auto minmax(0,1fr)}
  #title.justDrive:has(#startHere) dt{font-size:11px}
- #title.justDrive:has(#startHere) #vehicleChoice{margin-top:8px!important;margin-bottom:6px!important}
- #title.justDrive:has(#startHere) .mpControl{margin-top:6px;padding-top:6px}
- #title.justDrive:has(#startHere) .mpControl small{font-size:11px;line-height:1.3;margin:4px 0}
- #title.justDrive:has(#startHere) #startHere{margin-top:6px}
- #title.justDrive:has(#startHere) #titleStart{min-height:44px;margin-top:8px}
+ #title.justDrive:has(#startHere) #vehicleChoice{margin-top:6px!important;margin-bottom:4px!important}
+ #title.justDrive:has(#startHere) #vehicleChoice button{min-width:60px!important;padding:4px!important;font-size:12.5px!important;line-height:1.15}
+ #title.justDrive:has(#startHere) .mpControl{margin-top:5px;padding-top:4px}
+ #title.justDrive:has(#startHere) .mpControl small{font-size:11px;line-height:1.25;margin:2px 0}
+ #title.justDrive:has(#startHere) #startHere{margin-top:2px}
+ #title.justDrive:has(#startHere) #titleStart{min-height:44px;margin-top:4px;padding:8px 12px}
  #title.justDrive:has(#startHere) #titleCredits{padding:4px 0}
+ #title.justDrive:has(#startHere) .titleFooter{margin-top:2px;font-size:12px;line-height:1.3}
  /* The 1884 link shares the Start where I am row; the hint follows. Tab order matches what you see. */
  #title.justDrive:has(#startHere) #titleEra{order:1;flex:0 1 auto}
- #title.justDrive:has(#startHere) #startHereHint{order:2;flex-basis:100%}
- #title.justDrive:has(#startHere) #titleOtherGame{order:3;margin-top:4px}
+ #title.justDrive:has(#startHere) #startHereHint{order:2;flex-basis:100%;font-size:12px;line-height:1.3}
+ #title.justDrive:has(#startHere) #titleOtherGame{order:3;font-size:12px;line-height:1.3;margin-top:3px}
 }
 `;
 

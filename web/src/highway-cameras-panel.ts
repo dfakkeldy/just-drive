@@ -48,12 +48,19 @@ export interface HighwayCamerasPanelHandle {
 const STYLE_ID = 'highwayCamsStyle';
 const PANEL_CSS = `
 #highwayCams{margin-top:14px;border:1px solid rgba(238,242,246,.16);border-radius:8px;background:rgba(15,25,35,.72);overflow:hidden}
-#highwayCams>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#eef2f6);list-style:none}
+#highwayCams>summary{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;cursor:pointer;font:600 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#eef2f6);list-style:none}
 #highwayCams>summary::-webkit-details-marker{display:none}
 #highwayCams>summary:focus-visible{outline:2px solid var(--title-accent,#d0632e);outline-offset:-2px}
-#highwayCams .hcSummaryMeta{display:inline-flex;align-items:center;gap:6px;font:600 11.5px/1.2 ui-monospace,Menlo,Consolas,monospace;color:var(--ink-dim,#b9c3cc)}
-#highwayCams .hcPill{display:inline-block;padding:2px 7px;border-radius:999px;background:rgba(238,242,246,.12);color:var(--ink,#eef2f6)}
-#highwayCams .hcCaret{transition:transform .15s ease;font-size:12px}
+#highwayCams>summary>span:first-child{min-width:0}
+#highwayCams .hcSummaryMeta{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;flex:0 1 auto;font:600 11.5px/1.2 ui-monospace,Menlo,Consolas,monospace;color:var(--ink-dim,#b9c3cc)}
+#highwayCams .hcPill{display:inline-block;max-width:100%;padding:2px 7px;border-radius:999px;background:rgba(238,242,246,.12);color:var(--ink,#eef2f6);overflow-wrap:anywhere}
+#highwayCams .hcCaret{flex:none;transition:transform .15s ease;font-size:12px}
+@media(max-width:649px){
+ #highwayCams{margin-top:6px}
+ #highwayCams>summary{padding:4px 10px;gap:6px;font-size:12px;line-height:1.25}
+ #highwayCams .hcSummaryMeta{gap:4px;font-size:10.5px}
+ #highwayCams .hcPill{padding:2px 6px}
+}
 #highwayCams[open] .hcCaret{transform:rotate(180deg)}
 #highwayCams .hcBody{padding:0 12px 12px;border-top:1px solid rgba(238,242,246,.12)}
 #highwayCams .hcIntro{margin:8px 0 10px;font:12.5px/1.45 system-ui,sans-serif;color:var(--ink-dim,#b9c3cc)}
