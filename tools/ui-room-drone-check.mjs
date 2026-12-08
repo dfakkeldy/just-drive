@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
-const output = await build({ stdin: { contents: `export * from './mp/room-cards';export {Multiplayer} from './mp/index';export { SocialView } from './mp/social-view';export { RaceView } from './mp/race';export { GameView } from './mp/games';export { PerspectiveCamera } from 'three';export { Ghosts, callSignHeight } from './mp/ghosts';export { Drone, createDroneSticks, DRONE_HELP, DRONE_FREE_HELP, DRONE_FREE_TOUCH_HELP, DRONE_TOUCH_HELP } from './drone';export { MiniMap } from './minimap';export { BigMap } from './big-map';`, resolveDir: new URL('../web/src/', import.meta.url).pathname }, bundle: true, write: false, platform: 'node', format: 'cjs', logLevel: 'silent' });
+const output = await build({ stdin: { contents: `export * from './mp/room-cards';export {Multiplayer} from './mp/index';export { SocialView } from './mp/social-view';export { RaceView } from './mp/race';export { GameView } from './mp/games';export { PerspectiveCamera } from 'three';export { Ghosts, callSignHeight } from './mp/ghosts';export { Drone, createDroneSticks, DRONE_HELP, DRONE_FREE_HELP, DRONE_FREE_TOUCH_HELP, DRONE_TOUCH_HELP } from './drone';export { MiniMap } from './minimap';export { BigMap } from './big-map';export { Radio } from './radio';`, resolveDir: new URL('../web/src/', import.meta.url).pathname }, bundle: true, write: false, platform: 'node', format: 'cjs', logLevel: 'silent' });
 const module = { exports: {} }; new Function('module','exports',output.outputFiles[0].text)(module,module.exports);
-const { Multiplayer, mountRoomCard, removeRoomCard, fitRoomCards, RoomCountdown, RaceView, GameView, Drone, createDroneSticks, DRONE_HELP, MiniMap, BigMap, Ghosts, SocialView, PerspectiveCamera, callSignHeight, DRONE_TOUCH_HELP, DRONE_FREE_HELP, DRONE_FREE_TOUCH_HELP } = module.exports;
+const { Multiplayer, mountRoomCard, removeRoomCard, fitRoomCards, RoomCountdown, RaceView, GameView, Drone, createDroneSticks, DRONE_HELP, MiniMap, BigMap, Radio, Ghosts, SocialView, PerspectiveCamera, callSignHeight, DRONE_TOUCH_HELP, DRONE_FREE_HELP, DRONE_FREE_TOUCH_HELP } = module.exports;
 const paint = [];
 const context = new Proxy({ measureText: text => ({width:text.length*6}) }, { get: (o,k) => o[k] ?? ((...args) => paint.push([k,...args])) });
 class Element {
@@ -570,6 +570,77 @@ for(const droneVehicle of [false,true])for(const touchDevice of [false,true])for
  assert.deepEqual(hints,active?(droneVehicle?(touchDevice?DRONE_FREE_TOUCH_HELP:DRONE_FREE_HELP):touchDevice?DRONE_TOUCH_HELP:DRONE_HELP):device==='gamepad'?pad:driving);
  if(active&&touchDevice&&!droneVehicle)assert.deepEqual(hints,[['Left stick','Climb and turn'],['Right stick','Fly'],['RETURN TO CAR','Fly back. LAND NOW lands at once.']]);
  if(active&&droneVehicle)assert.ok(hints.some(([k,v])=>k==='R'||/nearest road/i.test(v))&&!(touchDevice&&hints.some(([k])=>k==='ROAD'))&&!hints.some(([,v])=>/land|car/i.test(v)),'the standalone drone pause keys put it on the road (via R or Settings, no ROAD button on phones) and name no car');
+}
+for(const touchDevice of [false,true]){
+ const hints=pauseHints({drone:{active:true},droneVehicle:true,touchDevice,DRONE_HELP,DRONE_TOUCH_HELP,DRONE_FREE_HELP,DRONE_FREE_TOUCH_HELP,gamepad:{device:'keyboard'},padKeys:()=>[],ride:{kind:'drone'},mailMode:false,radio:{},TOUCH:[],DRIVING_TOUCH:[],KEYS:[],DRIVING_KEYS:[]});
+ assert.deepEqual(hints.at(-1),touchDevice?['RADIO','Next station']:['T','Radio'],'standalone drone pause keys include radio when available');
+}
+// Phone drone radio placement: never moves under enlarged minimap, and never overlaps flight sticks in tight safe-area viewports.
+{
+ const savedQuery=document.querySelector, savedGet=document.getElementById;
+ const runPlacement=(w,h,safeRect,blocks,enlarged=false)=>{
+  innerWidth=w;innerHeight=h;
+  const map=Object.assign(new Element(),{id:'miniMap',rect:blocks['#miniMap']});
+  if(enlarged)map.classList.add('enlarged');
+  document.getElementById=id=>id==='miniMap'?map:null;
+  document.querySelector=sel=>{const r=blocks[sel];return r?Object.assign(new Element(),{rect:r}):null;};
+  const chip=new Element('button');chip.style.top='298px';chip.style.left='10px';chip.style.width='158px';
+  chip.getBoundingClientRect=()=>{
+   const width=parseFloat(chip.style.width)||158,height=chip.classList.contains('droneRadioCompact')?44:56;
+   const left=parseFloat(chip.style.left)||0,top=chip.style.top&&chip.style.top!=='auto'?parseFloat(chip.style.top):h-parseFloat(chip.style.bottom)-height;
+   return {left,top,right:left+width,bottom:top+height,width,height};
+  };
+  const radio=Object.assign(Object.create(Radio.prototype),{flight:true,chip,flightProbe:Object.assign(new Element(),{rect:safeRect})});
+  radio.placeDroneRadio();
+  return {chip,rect:chip.getBoundingClientRect(),hidden:chip.classList.contains('droneRadioHide')};
+ };
+ try{
+  const enlarged=runPlacement(390,844,{left:0,top:0,right:390,bottom:844,width:390,height:844},{
+   '#hud':{left:10,top:10,right:168,bottom:100,width:158,height:90},
+   '#miniMap':{left:12,top:8,right:378,bottom:402,width:366,height:394},
+  },true);
+  assert.equal(enlarged.chip.style.top,'298px','enlarged minimap leaves radio position untouched while CSS hides it');
+  const tightBlocks={
+   '#hud':{left:47,top:10,right:139,bottom:116,width:92,height:106},
+   '#miniMap':{left:147,top:10,right:205,bottom:38,width:58,height:28},
+   '#gear':{left:307,top:10,right:363,bottom:66,width:56,height:56},
+   '#pauseButton':{left:241,top:10,right:297,bottom:66,width:56,height:56},
+   '#placesButton':{left:277,top:76,right:363,bottom:132,width:86,height:56},
+   '#savePictureButton':{left:213,top:76,right:269,bottom:132,width:56,height:56},
+   '#droneLeft':{left:61,top:153,right:193,bottom:285,width:132,height:132},
+   '#droneLeft span':{left:61,top:135,right:169,bottom:149,width:108,height:14},
+   '#droneRight':{left:227,top:153,right:359,bottom:285,width:132,height:132},
+   '#droneRight span':{left:282,top:135,right:304,bottom:149,width:22,height:14},
+  };
+  const tight=runPlacement(420,320,{left:47,top:0,right:373,bottom:299,width:326,height:299},tightBlocks,false);
+  if(!tight.hidden){
+   for(const [sel,b] of Object.entries(tightBlocks)) assert.ok(tight.rect.right<=b.left||tight.rect.left>=b.right||tight.rect.bottom<=b.top||tight.rect.top>=b.bottom,'420x320 tight radio clears '+sel);
+  }
+  const narrowPortraitBlocks={
+   '#hud':{left:10,top:10,right:152,bottom:100,width:142,height:90},
+   '#miniMap':{left:10,top:110,right:152,bottom:278,width:142,height:168},
+   '#gear':{left:254,top:10,right:310,bottom:66,width:56,height:56},
+   '#pauseButton':{left:173,top:10,right:244,bottom:66,width:71,height:56},
+   '#placesButton':{left:224,top:76,right:310,bottom:132,width:86,height:56},
+   '#savePictureButton':{left:160,top:76,right:216,bottom:132,width:56,height:56},
+   '#droneLeft':{left:14,top:337,right:123,bottom:446,width:109,height:109},
+   '#droneLeft span':{left:14,top:319,right:122,bottom:333,width:108,height:14},
+   '#droneRight':{left:197,top:337,right:306,bottom:446,width:109,height:109},
+   '#droneRight span':{left:236,top:319,right:263,bottom:333,width:27,height:14},
+  };
+  const narrowPortrait=runPlacement(320,460,{left:0,top:0,right:320,bottom:460,width:320,height:460},narrowPortraitBlocks,false);
+  assert.equal(narrowPortrait.hidden,false,'320x460 places the radio in the clear slot beside the map and below the top buttons');
+  for(const [sel,b] of Object.entries(narrowPortraitBlocks)) assert.ok(narrowPortrait.rect.right<=b.left||narrowPortrait.rect.left>=b.right||narrowPortrait.rect.bottom<=b.top||narrowPortrait.rect.top>=b.bottom,'320x460 radio clears '+sel);
+  const underFoldedBlocks={...tightBlocks,'#savePictureButton':{left:240,top:76,right:296,bottom:132,width:56,height:56}};
+  const underFolded=runPlacement(420,320,{left:47,top:0,right:373,bottom:299,width:326,height:299},underFoldedBlocks,false);
+  assert.equal(underFolded.hidden,false,'420x320 with clear space under folded map keeps radio visible');
+  for(const [sel,b] of Object.entries(underFoldedBlocks)) assert.ok(underFolded.rect.right<=b.left||underFolded.rect.left>=b.right||underFolded.rect.bottom<=b.top||underFolded.rect.top>=b.bottom,'420x320 under-folded-map radio clears '+sel);
+  const impossibleBlocks={...tightBlocks,'#miniMap':{left:147,top:10,right:205,bottom:130,width:58,height:120}};
+  const impossible=runPlacement(420,320,{left:47,top:0,right:373,bottom:299,width:326,height:299},impossibleBlocks,false);
+  assert.equal(impossible.hidden,true,'impossible tight geometry hides radio instead of overlapping sticks');
+ }finally{
+  document.querySelector=savedQuery;document.getElementById=savedGet;innerWidth=1440;innerHeight=900;
+ }
 }
 const a=readFileSync(new URL('../web/index.html',import.meta.url),'utf8').match(/<style>([\s\S]*?)<\/style>/)[1];
 const b=readFileSync(new URL('../artifact/page.html',import.meta.url),'utf8').match(/<style>([\s\S]*?)<\/style>/)[1];assert.equal(a,b,'page style blocks remain identical');

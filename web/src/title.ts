@@ -150,7 +150,7 @@ export function createTitle(touch: boolean, onStart: () => void, mode: GameMode 
     if (padRows && ride?.kind !== 'drone') return padKeys(ride?.kind, !explore && !areaName, available).map(([k, v]) => `<dt><b>${k}</b></dt><dd>${v}</dd>`).join('');
   let keys = explore ? (ride?.kind === 'drone' ? droneKeys(touch) : ride?.kind === 'bike' ? bikeKeys(touch) : touch ? drivingTouch : drivingKeys) : areaName ? areaRows : touch ? TOUCH : KEYS;
   if (ride?.kind === 'horse') { keys = horseKeys(touch, !explore && !areaName); available = false; }
-  if (ride?.kind === 'drone') available = false;
+  if (!era.radio) available = false;
   if(historical&&ride?.kind !== 'horse'&&ride?.kind !== 'drone'&&touch&&!keys.some(([key])=>key.includes('HORN')))keys=keys.concat([['HORN','Honk.']]);
     return keys.filter(([k]) => available || !['T', 'RADIO'].includes(k)).map(([k, v]) => {
     if (!available && k === 'HORN / RADIO') [k, v] = ['HORN', 'Honk.'];

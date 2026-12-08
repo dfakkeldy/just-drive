@@ -8,7 +8,7 @@
 //     at finest detail the entire way, with real-browser loading speed telemetry.
 // Usage: RUN=drone-vehicle-browser.mjs VIEWS="drone|mode=explore&radio=0" tools/yard-shots.sh 1280 720
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cdp, cdpFetch, exitCheck, sleep } from './cdp.mjs';
 
@@ -60,6 +60,7 @@ async function page(width, height, touch) {
   const centre = async (id) => JSON.parse(await read(`JSON.stringify((r=>({x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height}))(document.getElementById('${id}').getBoundingClientRect()))`));
   const open = async (extra, start = true) => {
     const url = new URL(first);
+    if (extra.site === 'just') url.hostname = 'localhost';
     url.search = '';
     url.searchParams.set('hud', '1');
     url.searchParams.set('radio', '0');
@@ -71,10 +72,10 @@ async function page(width, height, touch) {
       assert.ok(await until(`!!document.getElementById('titleStart')`, 240000), 'title card');
       if (start) {
         await read(`document.getElementById('titleStart').click();document.activeElement?.blur()`);
-        assert.ok(await until(`String(document.title).startsWith('settled')`, 300000), 'settled after start');
+        assert.ok(await until(`document.documentElement.dataset.mmmReady === 'true' || String(document.title).startsWith('settled')`, 300000), 'settled after start');
       }
     } else {
-      assert.ok(await until(`String(document.title).startsWith('settled')`, 300000), 'settled');
+      assert.ok(await until(`document.documentElement.dataset.mmmReady === 'true' || String(document.title).startsWith('settled')`, 300000), 'settled');
     }
     await sleep(500);
   };
@@ -596,6 +597,281 @@ for (const [w, h, name, fullFlight] of [[390, 844, 'portrait', true], [844, 390,
   const errors = await p.read('window.qaErrors ?? []');
   check(errors.length === 0, 'Port Hood standalone phone checks had zero page errors: ' + JSON.stringify(errors));
   await p.close();
+}
+
+// ---- 5. Standalone drone radio: desktop 1280x720, Christmas season, phone portrait 390x844 & landscape 844x390 + cramped safe areas ----
+if (!existsSync(resolve(root, 'data/audio/out/radio.json')) || !existsSync(resolve(root, 'data/audio/out/radio-just.json'))) {
+  console.log('SKIP Section 5: data/audio/out/radio*.json not built');
+} else {
+  const radioShotsDir = process.env.DRONE_RADIO_SHOTS || '';
+  const saveRadioShot = async (p, name) => {
+    const file = await p.shot(name);
+    if (radioShotsDir) {
+      mkdirSync(radioShotsDir, { recursive: true });
+      copyFileSync(file, resolve(radioShotsDir, `${name}.png`));
+    }
+  };
+  // 5a. Desktop Just Drive standalone drone with radio ON (and real playback, T tuning, pause, Settings, all stations clear).
+  {
+    const p = await page(1280, 720, false);
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.removeItem('mmm.radio.just');` });
+    await p.open({ site: 'just', vehicle: 'drone', title: '1', radio: '1', q: 'high' }, false);
+    assert.ok(await p.until(`!!window.mmm?.radio && document.querySelector('#titleControls')?.textContent?.includes('Next radio station')`, 30000),
+      'desktop Just Drive standalone drone title loads radio and shows T control via title.setRadio');
+    const titleRadio = await p.read(`({
+      storageKey: mmm.radio.storageKey,
+      stations: mmm.radio.stations.length,
+      chipHiddenBeforeStart: document.getElementById('radio')?.hidden,
+      pausedBeforeStart: mmm.radio.audio.paused,
+      titleHasT: [...document.querySelectorAll('#titleControls kbd')].some(e => e.textContent === 'T'),
+    })`);
+    check(titleRadio.storageKey === 'mmm.radio.just' && titleRadio.stations >= 2 && titleRadio.chipHiddenBeforeStart === true && titleRadio.pausedBeforeStart === true && titleRadio.titleHasT,
+      'desktop standalone drone uses Just Drive radio, stays silent/hidden behind title card, and lists T in controls: ' + JSON.stringify(titleRadio));
+
+    await p.read(`document.getElementById('titleStart').click();document.activeElement?.blur()`);
+    assert.ok(await p.until(`document.documentElement.dataset.mmmReady === 'true'`, 300000), 'desktop drone radio settled');
+    await p.until(`!document.getElementById('radio')?.hidden`, 10000);
+    await sleep(400);
+
+    // Tune with T and confirm real audio playback advances.
+    const dialBefore = await p.read(`mmm.radio.tunedDial`);
+    await p.tap('KeyT');
+    assert.ok(await p.until(`mmm.radio.tunedDial !== ${JSON.stringify(dialBefore)}`, 5000), 'T moves the dial in standalone drone mode');
+    assert.ok(await p.until(`mmm.radio.audio.readyState >= 3 && !mmm.radio.audio.paused && mmm.radio.audio.currentTime > 0 && document.getElementById('radio').classList.contains('live')`, 25000),
+      'standalone drone radio plays real audio from memory and turns live');
+    const t0 = await p.read('mmm.radio.audio.currentTime');
+    await sleep(1600);
+    const t1 = await p.read('mmm.radio.audio.currentTime');
+    check(t1 > t0 + 0.4, `standalone drone radio audio advances (${t0.toFixed(2)} -> ${t1.toFixed(2)})`);
+
+    const desktopLayout = await p.read(`(() => {
+      const visible = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
+      const ids = ['radio', 'hud', 'miniMap', 'droneHints', 'gear', 'pauseButton', 'placesButton', 'bigMapButton'];
+      const rects = ids.map(id => [id, document.getElementById(id)]).filter(([, el]) => visible(el)).map(([id, el]) => {
+        const r = el.getBoundingClientRect();
+        return [id, { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }];
+      });
+      const radioEntry = rects.find(([id]) => id === 'radio');
+      const faults = [];
+      if (!radioEntry) faults.push('radio hidden');
+      else {
+        const rr = radioEntry[1];
+        if (rr.l < -0.5 || rr.t < -0.5 || rr.r > innerWidth + 0.5 || rr.b > innerHeight + 0.5) faults.push('radio offscreen');
+        for (const [id, r] of rects) {
+          if (id === 'radio') continue;
+          if (rr.l < r.r - 1 && rr.r > r.l + 1 && rr.t < r.b - 1 && rr.b > r.t + 1) faults.push('radio/' + id);
+        }
+      }
+      return {
+        faults,
+        hintsHasT: (document.getElementById('droneHints')?.textContent ?? '').includes('Radio'),
+        hasVolume: !!document.querySelector('#radioVolume input'),
+        hasChristmas: !!document.getElementById('christmasSet'),
+        radioText: document.getElementById('radio')?.textContent ?? '',
+      };
+    })()`);
+    check(desktopLayout.faults.length === 0 && desktopLayout.hintsHasT && desktopLayout.hasVolume && desktopLayout.hasChristmas,
+      `desktop 1280x720 standalone drone radio clears HUD/map/hints/buttons and wires hints/Settings (${JSON.stringify(desktopLayout)})`);
+    await saveRadioShot(p, 'drone-radio-desktop');
+
+    // Pause screen shows the tuned station and T is ignored while paused.
+    const dialAtPause = await p.read('mmm.radio.tunedDial');
+    await p.read(`document.getElementById('pauseButton').click();document.querySelector('#pauseKeys summary').click()`);
+    await sleep(150);
+    await p.tap('KeyT');
+    await sleep(150);
+    const pauseInfo = await p.read(`({
+      pauseRadio: document.getElementById('pauseRadio')?.textContent ?? '',
+      pauseKeys: document.querySelector('#pauseKeys dl')?.textContent ?? '',
+      dialAfterT: mmm.radio.tunedDial,
+    })`);
+    check(pauseInfo.pauseRadio.startsWith('On the radio: ') && pauseInfo.pauseKeys.includes('TRadio') && pauseInfo.dialAfterT === dialAtPause,
+      'desktop pause screen shows tuned station, lists T Radio, and ignores T while paused: ' + JSON.stringify(pauseInfo));
+    await p.read(`document.getElementById('resumeGame').click()`);
+    await sleep(150);
+
+    // Places and Big Map hide the radio chip while open and restore it on close.
+    await p.tap('KeyL');
+    await sleep(200);
+    const hiddenInPlaces = await p.read(`!!mmm.places?.busy && document.getElementById('radio')?.hidden === true`);
+    await p.tap('Escape');
+    await sleep(200);
+    const shownAfterPlaces = await p.read(`!mmm.places?.busy && document.getElementById('radio')?.hidden === false`);
+    check(hiddenInPlaces && shownAfterPlaces, `Places hides radio card (${hiddenInPlaces}) and restores it on close (${shownAfterPlaces})`);
+
+    // Full dial walk from OFF: every station reachable (explore mode has no reception), then OFF (silent).
+    const total = await p.read('mmm.radio.stations.length');
+    for (let i = 0; i < total + 2 && !(await p.read(`document.getElementById('radio').classList.contains('off')`)); i++) {
+      await p.tap('KeyT');
+      await sleep(140);
+    }
+    const seen = new Set();
+    let turnedOff = false;
+    for (let i = 0; i < total + 2; i++) {
+      await p.tap('KeyT');
+      await sleep(160);
+      const st = await p.read(`({ dial: mmm.radio.tunedDial, off: document.getElementById('radio').classList.contains('off'), paused: mmm.radio.audio.paused })`);
+      if (st.off) { turnedOff = st.paused === true; break; }
+      if (st.dial) seen.add(st.dial);
+    }
+    check(turnedOff && seen.size === total, `desktop standalone drone reaches all ${total} stations then OFF/silent (seen=${seen.size}, off=${turnedOff})`);
+
+    // Christmas season on Just Drive (?site=just&christmas=1): 105.3 POSTMARK NORTH is present on standalone drone dial.
+    await p.open({ site: 'just', vehicle: 'drone', radio: '1', christmas: '1', q: 'low' });
+    await p.until(`!!window.mmm?.radio`, 15000);
+    const hasXmas = await p.read(`mmm.radio.storageKey === 'mmm.radio.just' && mmm.radio.stations.some(s => s.dial === '105.3' && s.name === 'POSTMARK NORTH')`);
+    check(hasXmas, 'Just Drive standalone drone follows Christmas radio season rules (105.3 POSTMARK NORTH with ?christmas=1)');
+
+    // Car-launched drone with radio loaded stays unchanged: radio chip hides in flight, T does not tune, chip returns on land.
+    await p.open({ site: 'just', vehicle: 'car', radio: '1', q: 'low' });
+    await p.until(`!!window.mmm?.radio && !document.getElementById('radio')?.hidden`, 15000);
+    const carDial = await p.read('mmm.radio.tunedDial');
+    await p.tap('KeyF');
+    await p.until('mmm.drone.active && !mmm.drone.free', 5000);
+    await sleep(200);
+    await p.tap('KeyT');
+    await sleep(150);
+    const carDroneRadio = await p.read(`({ hidden: document.getElementById('radio')?.hidden, dial: mmm.radio.tunedDial })`);
+    await p.tap('KeyF');
+    await p.until('!mmm.drone.active', 5000);
+    await sleep(200);
+    const carRadioBack = await p.read(`document.getElementById('radio')?.hidden === false`);
+    check(carDroneRadio.hidden === true && carDroneRadio.dial === carDial && carRadioBack,
+      'car-launched drone hides radio chip, ignores T, and restores chip on landing: ' + JSON.stringify({ carDial, carDroneRadio, carRadioBack }));
+
+    const errors = await p.read('window.qaErrors ?? []');
+    check(errors.length === 0, 'desktop standalone drone radio had zero page errors: ' + JSON.stringify(errors));
+    await p.close();
+  }
+
+  // 5b. Phone standalone drone with radio ON: 390x844 portrait, 844x390 landscape, tap to tune, Settings hides chip, and cramped safe-area matrix.
+  for (const [w, h, name] of [[390, 844, 'phone-portrait'], [844, 390, 'phone-landscape']]) {
+    const p = await page(w, h, true);
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.removeItem('mmm.radio.just');` });
+    await p.open({ site: 'just', vehicle: 'drone', touch: '1', title: '1', radio: '1', q: 'low' }, false);
+    assert.ok(await p.until(`!!window.mmm?.radio && document.querySelector('#titleControls')?.textContent?.includes('RADIO')`, 30000),
+      `${name}: standalone drone title loads radio and shows RADIO control`);
+    await p.read(`document.getElementById('titleStart').click();document.activeElement?.blur()`);
+    assert.ok(await p.until(`document.documentElement.dataset.mmmReady === 'true'`, 300000), `${name}: drone radio settled`);
+    assert.ok(await p.until(`!document.getElementById('radio')?.hidden && document.getElementById('radio').parentElement === document.body`, 10000),
+      `${name}: radio chip lifted out of hidden #phoneHud onto document.body`);
+    await sleep(400);
+
+    const layout = await p.read(`(() => {
+      const visible = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none' && !el.closest('[hidden]');
+      const nodes = new Map();
+      for (const id of ['radio', 'hud', 'miniMap', 'gear', 'pauseButton', 'placesButton', 'savePictureButton', 'droneLeft', 'droneRight']) {
+        const el = document.getElementById(id);
+        if (visible(el)) nodes.set(id, el);
+      }
+      for (const span of document.querySelectorAll('.droneStick span')) if (visible(span)) nodes.set(span.parentElement.id + ':label', span);
+      const rects = [...nodes.entries()].map(([id, el]) => {
+        const r = el.getBoundingClientRect();
+        return [id, { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }];
+      });
+      const faults = [];
+      if (!nodes.has('radio')) faults.push('radio hidden');
+      for (const [id, r] of rects) {
+        if (r.l < -0.5 || r.t < -0.5 || r.r > innerWidth + 0.5 || r.b > innerHeight + 0.5) faults.push(id + ' offscreen');
+      }
+      for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+        const [a, ra] = rects[i], [b, rb] = rects[j];
+        if (ra.l < rb.r - 1 && ra.r > rb.l + 1 && ra.t < rb.b - 1 && ra.b > rb.t + 1) faults.push(a + '/' + b);
+      }
+      const radioEl = document.getElementById('radio'), rr = radioEl?.getBoundingClientRect();
+      const hit = rr ? document.elementFromPoint(rr.left + rr.width / 2, rr.top + rr.height / 2) : null;
+      if (!(hit === radioEl || radioEl?.contains(hit))) faults.push('radio covered');
+      return { faults, rect: rr ? [rr.left, rr.top, rr.right, rr.bottom].map(Math.round) : null, text: radioEl?.textContent ?? '' };
+    })()`);
+    check(layout.faults.length === 0, `${name}: standalone drone radio card clears HUD, map, buttons and sticks (${JSON.stringify(layout)})`);
+
+    // Tap radio chip -> tunes to next station.
+    const beforeTap = await p.read('mmm.radio.tunedDial');
+    const radioCenter = await p.centre('radio');
+    await p.touchAt('touchStart', [radioCenter]); await p.touchAt('touchEnd', []);
+    await p.until(`mmm.radio.tunedDial !== ${JSON.stringify(beforeTap)}`, 5000);
+    await p.until(`document.getElementById('radio').classList.contains('live')`, 20000);
+    await sleep(300);
+    const afterTap = await p.read('mmm.radio.tunedDial');
+    check(afterTap !== beforeTap, `${name}: tapping radio card tunes station (${beforeTap} -> ${afterTap})`);
+    await saveRadioShot(p, `drone-radio-${name}`);
+
+    // Opening Settings hides radio card so it does not poke behind Settings.
+    const gearBtn = await p.centre('gear');
+    await p.touchAt('touchStart', [gearBtn]); await p.touchAt('touchEnd', []);
+    await p.until(`document.getElementById('settings').classList.contains('open')`, 5000);
+    check(await p.read(`getComputedStyle(document.getElementById('radio')).visibility === 'hidden'`), `${name}: Settings hides radio card cleanly`);
+    await p.read(`document.getElementById('settingsClose').click()`);
+    await sleep(150);
+
+    // Enlarging the minimap hides the radio card cleanly and restoring the map brings it back.
+    if (name === 'phone-portrait') {
+      await p.read(`document.getElementById('miniMapLarge').click()`);
+      await sleep(150);
+      const enlargedHidden = await p.read(`document.getElementById('miniMap').classList.contains('enlarged') && getComputedStyle(document.getElementById('radio')).visibility === 'hidden'`);
+      await p.read(`document.getElementById('miniMapLarge').click()`);
+      await sleep(150);
+      const restoredVisible = await p.read(`!document.getElementById('miniMap').classList.contains('enlarged') && getComputedStyle(document.getElementById('radio')).visibility === 'visible'`);
+      check(enlargedHidden && restoredVisible, `${name}: enlarged minimap hides radio (${enlargedHidden}) and shrinking restores it (${restoredVisible})`);
+    }
+
+    // Cramped short-landscape safe-area matrix + 320x460 narrow portrait with radio ON (from portrait tab).
+    if (name === 'phone-portrait') {
+      let prevW = w, prevH = h;
+      for (const [sw, sh, left, right, bottom, allowHide] of [
+        [320, 460, 0, 0, 0, false],
+        [390, 250, 0, 0, 21, false],
+        [420, 280, 0, 0, 21, false],
+        [420, 320, 47, 47, 21, true],
+        [421, 280, 47, 47, 21, false],
+        [421, 320, 47, 0, 0, false],
+        [421, 320, 0, 47, 0, false],
+      ]) {
+        if (sw !== prevW || sh !== prevH) {
+          await p.send('Emulation.setDeviceMetricsOverride', { width: sw, height: sh, deviceScaleFactor: 1, mobile: true });
+          prevW = sw; prevH = sh;
+        }
+        const inset = await p.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, right, bottom, left } });
+        if (inset.error) await p.read(`Object.entries({'--test-safe-left':'${left}px','--test-safe-right':'${right}px','--test-safe-bottom':'${bottom}px'}).forEach(([k,v])=>document.documentElement.style.setProperty(k,v))`);
+        await sleep(250);
+        const cramped = await p.read(`(() => {
+          const visible = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none' && !el.closest('[hidden]');
+          const nodes = new Map();
+          for (const id of ['radio', 'hud', 'miniMap', 'gear', 'pauseButton', 'placesButton', 'savePictureButton', 'droneLeft', 'droneRight']) {
+            const el = document.getElementById(id);
+            if (visible(el)) nodes.set(id, el);
+          }
+          for (const span of document.querySelectorAll('.droneStick span')) if (visible(span)) nodes.set(span.parentElement.id + ':label', span);
+          const rects = [...nodes.entries()].map(([id, el]) => {
+            const r = el.getBoundingClientRect();
+            return [id, { l: r.left, t: r.top, r: r.right, b: r.bottom }];
+          });
+          const faults = [];
+          const hiddenOk = ${allowHide} && document.getElementById('radio')?.classList.contains('droneRadioHide');
+          if (!nodes.has('radio') && !hiddenOk) faults.push('radio hidden');
+          for (const [id, r] of rects) {
+            if (r.l < ${left} - 0.5 || r.t < -0.5 || r.r > innerWidth - ${right} + 0.5 || r.b > innerHeight - ${bottom} + 0.5) faults.push(id + ' outside safe viewport');
+          }
+          for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+            const [a, ra] = rects[i], [b, rb] = rects[j];
+            if (ra.l < rb.r - 1 && ra.r > rb.l + 1 && ra.t < rb.b - 1 && ra.b > rb.t + 1) faults.push(a + '/' + b);
+          }
+          const radioEl = document.getElementById('radio');
+          if (nodes.has('radio') && radioEl) {
+            const rr = radioEl.getBoundingClientRect();
+            const hit = document.elementFromPoint(rr.left + rr.width / 2, rr.top + rr.height / 2);
+            if (!(hit === radioEl || radioEl.contains(hit))) faults.push('radio covered');
+          }
+          return { faults, shown: nodes.has('radio') };
+        })()`);
+        check(cramped.faults.length === 0, `phone radio cramped ${sw}x${sh} safe(${left},${right},${bottom}): ${cramped.shown ? 'visible, clear and tappable' : 'cleanly hidden'} (${JSON.stringify(cramped.faults)})`);
+      }
+    }
+
+    const errors = await p.read('window.qaErrors ?? []');
+    check(errors.length === 0, `${name}: standalone drone radio had zero page errors: ` + JSON.stringify(errors));
+    await p.close();
+  }
 }
 
 console.log(failures.length ? `DRONE_VEHICLE_BROWSER FAIL ${failures.length}: ${failures.join('; ')}` : 'DRONE_VEHICLE_BROWSER PASS');
