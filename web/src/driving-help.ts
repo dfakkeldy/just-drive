@@ -35,18 +35,22 @@ export class DrivingHelp {
     // A crossing can lie inside BOTH polylines, with neither road ending there.
     // Index segments once, so those junctions also suppress help. Bridge crossings
     // are at different heights; their actual connections are covered above.
-    const cells = new Map<string, number[]>(), segments: number[] = [], seen = new Set<string>();
+    // Numeric row and column keys preserve cell identity at every map coordinate.
+    const rows = new Map<number, Map<number, number[]>>(), segments: number[] = [], seen = new Set<string>();
     for (let ri = 0; ri < roads.roads.length; ri++) {
       const road = roads.roads[ri];
       if (road.bridge) continue;
       for (let si = 1; si < road.pts.length; si++) {
         const a = road.pts[si - 1], b = road.pts[si], dx = b[0] - a[0], dz = b[1] - a[1];
         const index = segments.length; segments.push(ri, si);
-        for (let cz = Math.floor(Math.min(a[1], b[1]) / 64); cz <= Math.floor(Math.max(a[1], b[1]) / 64); cz++) {
-          for (let cx = Math.floor(Math.min(a[0], b[0]) / 64); cx <= Math.floor(Math.max(a[0], b[0]) / 64); cx++) {
-            const key = `${cx},${cz}`;
-            let list = cells.get(key);
-            if (!list) cells.set(key, list = []);
+        const x0 = Math.floor(Math.min(a[0], b[0]) / 64), x1 = Math.floor(Math.max(a[0], b[0]) / 64);
+        const z0 = Math.floor(Math.min(a[1], b[1]) / 64), z1 = Math.floor(Math.max(a[1], b[1]) / 64);
+        for (let cz = z0; cz <= z1; cz++) {
+          let row = rows.get(cz);
+          if (!row) rows.set(cz, row = new Map());
+          for (let cx = x0; cx <= x1; cx++) {
+            let list = row.get(cx);
+            if (!list) row.set(cx, list = []);
             for (const other of list) {
               if (segments[other] === ri) continue;
               const pts = roads.roads[segments[other]].pts, s = segments[other + 1], c = pts[s - 1], d = pts[s];
