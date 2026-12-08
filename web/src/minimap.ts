@@ -49,6 +49,7 @@ export class MiniMap {
   private ctx = this.canvas.getContext('2d')!;
   private label = document.createElement('span');
   private boxes: { x0: number; z0: number; x1: number; z1: number }[] = [];
+  private readonly roadPasses: number[][] = [[], [], [], [], [], []];
   private range = 0;
   private size = 0;
   private since = 1;
@@ -119,6 +120,8 @@ export class MiniMap {
     for (const r of roads.roads) {
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       for (const [x, z] of r.pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      const pass = r.kind > 5 ? 4 : r.kind;
+      this.roadPasses[pass]?.push(this.boxes.length);
       this.boxes.push({ x0, z0, x1, z1 });
     }
     const saved = (() => { try { return localStorage.getItem('mmm.map'); } catch { return null; } })();
@@ -441,14 +444,14 @@ export class MiniMap {
       g.strokeStyle = this.cartMap && pass<=3 ? '#b7a17a' : COLOUR[pass] ?? COLOUR[4];
       g.lineWidth = (this.cartMap && pass<=3 ? 1.6 : WIDTH[pass] ?? 1) / k;
       g.beginPath();
-      for (let i = 0; i < this.roads.roads.length; i++) {
-        const r = this.roads.roads[i];
-        if ((r.kind > 5 ? 4 : r.kind) !== pass) continue;
-        if (pass === 4 && reach > 1500) continue;                       // tracks only clutter the wide view
-        const b = this.boxes[i];
-        if (b.x1 < x - pad || b.x0 > x + pad || b.z1 < z - pad || b.z0 > z + pad) continue;
-        g.moveTo(r.pts[0][0], r.pts[0][1]);
-        for (let p = 1; p < r.pts.length; p++) g.lineTo(r.pts[p][0], r.pts[p][1]);
+      if (pass !== 4 || reach <= 1500) {                       // tracks only clutter the wide view
+        for (const i of this.roadPasses[pass]) {
+          const b = this.boxes[i];
+          if (b.x1 < x - pad || b.x0 > x + pad || b.z1 < z - pad || b.z0 > z + pad) continue;
+          const r = this.roads.roads[i];
+          g.moveTo(r.pts[0][0], r.pts[0][1]);
+          for (let p = 1; p < r.pts.length; p++) g.lineTo(r.pts[p][0], r.pts[p][1]);
+        }
       }
       g.stroke();
     }
