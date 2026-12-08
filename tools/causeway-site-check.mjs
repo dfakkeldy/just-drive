@@ -2169,6 +2169,12 @@ for (const area of ['cansocauseway', 'pointtupper']) {
         const h = lodT.meshHeightAt(pe - vx, vy - pn, true);
         assert.ok(h !== null && h < -0.20, `${area} L${lv}: east abutment waterline (s=${s0}, t=12.115) stays submerged (h=${h?.toFixed(3)} m)`);
       }
+      if (lv === 8) {
+        // Explicit L8 triangle-edge peak beside the east Railroad abutment (66e31e04 reached -0.138 m here).
+        const [pe, pn] = canalToMap(170.01, 12.115);
+        const h = lodT.meshHeightAt(pe - vx, vy - pn, true);
+        assert.ok(h !== null && h < -0.20, `${area} L8: east abutment waterline corner (s=170.01, t=12.115) stays submerged (h=${h?.toFixed(3)} m)`);
+      }
       // Recess water basins (including steep NW & SE diagonal entrances such as (67.75, -20) and (-197.375, -19.375)) stay strictly submerged on every LOD.
       for (const gs of [CANSO_LOCK.nwGateS, CANSO_LOCK.seGateS]) {
         for (const side of [-1, 1]) {
