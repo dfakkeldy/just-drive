@@ -167,6 +167,7 @@ import { Trees, crownTest, treeLook } from './trees';
 import { CoastSite } from './coast-site';
 import { CausewaySite, CausewayBoulders } from './causeway-riprap';
 import { CausewayFixtures } from './causeway-fixtures';
+import { CanalLockSite, filterCanalLockBuildings, isBogusCanalLockBuilding } from './canal-lock';
 import { TroyTrailheadSite, TroyTrailhead } from './troy-trailhead';
 import { Coast } from './coast';
 import { Vehicle, type Input } from './vehicle';
@@ -553,7 +554,8 @@ const buildingList: Building[] | null = buildingsRead ? await buildingsRead.take
   const kept = churchSite ? churchSite.buildings(list) : list;
   const placed = villageSite ? villageSite.buildings(kept) : kept;
   const ph = hawkesburySite ? hawkesburySite.buildings(placed) : placed;
-  return postOfficeChunk ? postOfficeReplaceBuildings(ph) : ph; }) : null;
+  const cleaned = (AREA.id === 'cansocauseway' || AREA.id === 'pointtupper') && ERA.modern ? filterCanalLockBuildings(ph) : ph;
+  return postOfficeChunk ? postOfficeReplaceBuildings(cleaned) : cleaned; }) : null;
 const postOfficeReplaced = postOfficeChunk ? postOfficeReplacedIds(mappedBuildings) : new Set<number>();
 const bakedBuildingStyles = stylesRead
   ? await stylesRead.take().then(readBuildingStyles)
@@ -597,6 +599,10 @@ const sceneryBuildings = propertyLooks?.buildings ?? baseSceneryBuildings;
 const properties = buildingSites(buildingList ?? []);
 const novemberBuildings = ERA.modern && AREA.november
   ? new NovemberBuildings(AREA.id, properties, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
+const omitCanalBogus = (AREA.id === 'cansocauseway' || AREA.id === 'pointtupper') && ERA.modern;
+const canalBogusGroups = omitCanalBogus
+  ? new Set(mappedBuildings.filter(b => isBogusCanalLockBuilding(b)).map(b => b.buildingId ?? b.id))
+  : new Set<number>();
 const finalBuildings = novemberBuildings && AREA.hillside ? sceneryBuildings?.filter(b => !isHillsideBuilding(b)) : sceneryBuildings;
 const christmasNightMix = nightLook ? Math.max(0.55, nightLook.level) : (sun.el < 6 ? 0.55 : 0);
 const buildings = ERA.modern && finalBuildings ? new Buildings(mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings,
@@ -723,8 +729,9 @@ const rough = ERA.modern ? roughRoads(roadData.roads, AREA.id, manifest.village,
   [{ x: CHURCH_START.e - manifest.village[0], z: manifest.village[1] - CHURCH_START.n, r: 40 }]) : null;
 if (rough) { terrain.sites.push(...rough.sites); setPuddleField(rough.field); }
 const causewaySite = ERA.modern ? CausewaySite.forArea(AREA.id, roadData.roads, manifest.village, manifest.roads?.encoding) : null;
+const canalLockSite = ERA.modern ? CanalLockSite.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL) : null;
 const causewayBoulders = causewaySite ? new CausewayBoulders(causewaySite, terrain, LOW) : null;
-const causewayFixtures = causewaySite ? new CausewayFixtures(causewaySite, terrain, LOW) : null;
+const causewayFixtures = causewaySite ? new CausewayFixtures(causewaySite, terrain, LOW, !AREA.canal) : null;
 if (causewaySite) {
   terrain.sites.push(causewaySite);
   terrain.coast = causewaySite;
@@ -732,6 +739,13 @@ if (causewaySite) {
   terrain.canopyExcludes = prevCanopyExcludes
     ? (e, n) => prevCanopyExcludes(e, n) || causewaySite.excludesCanopy(e, n)
     : causewaySite.excludesCanopy;
+}
+if (canalLockSite) {
+  terrain.sites.push(canalLockSite);
+  const prevCanopyExcludes = terrain.canopyExcludes;
+  terrain.canopyExcludes = prevCanopyExcludes
+    ? (e, n) => prevCanopyExcludes(e, n) || canalLockSite.excludesCanopy(e, n)
+    : canalLockSite.excludesCanopy;
 }
 if (causewayBoulders) scene.add(causewayBoulders.group);
 if (causewayFixtures) scene.add(causewayFixtures.group);
@@ -745,7 +759,7 @@ if (troyTrailheadSite) {
     : troyTrailheadSite.excludesTree;
 }
 if (troyTrailhead) scene.add(troyTrailhead.group);
-if (import.meta.env.DEV) expose({ causewaySite, causewayBoulders, causewayFixtures, troyTrailheadSite, troyTrailhead }, false);
+if (import.meta.env.DEV) expose({ causewaySite, canalLockSite, causewayBoulders, causewayFixtures, troyTrailheadSite, troyTrailhead }, false);
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
   ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
 if (waterTowers) {
@@ -756,8 +770,8 @@ if (waterTowers) {
     : waterTowers.excludesCanopy;
   if (import.meta.env.DEV) expose({ waterTowers }, false);
 }
-const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || troyTrailheadSite)
-  ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n)
+const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite)
+  ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n)
   : undefined;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, params.get('trees') !== 'far', treeExcludes) : null;
 if (trees) scene.add(trees.group);
@@ -1302,7 +1316,7 @@ const boxRoofAt = roofHeights(ERA.modern && buildingList ? drawnWithout(mabouSit
 const extraRoofAt = ERA.modern ? (() => {
   const kept = new Set(drawnBuildings ?? []);
   const extra: Pick<Building, 'x' | 'y' | 'ground' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge' | 'shape'>[] =
-    (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !kept.has(b) && b !== princeBox && b !== blackstoneBox && b !== brookVillageBoxes?.store && b !== brookVillageBoxes?.church && b !== portHoodGasBox && !postOfficeReplaced.has(b.id))
+    (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !kept.has(b) && b !== princeBox && b !== blackstoneBox && b !== brookVillageBoxes?.store && b !== brookVillageBoxes?.church && b !== portHoodGasBox && !postOfficeReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id))
       .map(b => ({ ...b, floorGround: undefined }));
   if (princeSite) extra.push(...princeSite.roofBoxes());
   if (blackstoneSite) extra.push(...blackstoneSite.roofBoxes());
