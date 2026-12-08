@@ -1454,6 +1454,8 @@ if (shift instanceof Shift) {
       excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []),
         ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
     });
+    // On touch devices, let input and painting run before building the yard meshes and map.
+    if (touchDevice) await nextTask();
     yardProps = new YardProps(yardList, terrain, LOW || touchDevice);
     // No parked car or mower stands in a fence, a clothesline or a woodpile: where these are out, a lot prop on one is left out.
     lotProps?.clearOf(yardList.map(p => ({ x: p.x, z: p.z, heading: p.yaw, half: YARD_SIZE[p.kind].half, halfWidth: YARD_SIZE[p.kind].halfWidth })));
