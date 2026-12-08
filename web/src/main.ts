@@ -154,7 +154,7 @@ import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
 import { wharfBuildingArt } from './mabou-wharf-buildings';
-import { applyPropertyLooks } from './property-looks';
+import { applyPropertyLookPack, type AreaPropertyLooks } from './property-looks-apply';
 import { Fishing } from './fishing';
 import { Deckhand } from './deckhand';
 import { PublicWharves, hasWharves } from './wharves';
@@ -298,6 +298,10 @@ const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridge
 // so the download starts here, before the manifest read.
 const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene')])) : null;
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
+const loadPropertyLooks = ERA.modern && params.get('looks') !== '0'
+  ? import.meta.glob<AreaPropertyLooks>('./property-looks/*.json', { import: 'default' })[`./property-looks/${AREA.id}.json`] : undefined;
+const propertyLooksReady = loadPropertyLooks ? early(loadPropertyLooks()) : null;
+const storeReady = initStore(base);
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
   if (__PUBLIC_APP__ && error instanceof Error && error.name === 'GameUpdateRequired') return new Promise<never>(() => {});
@@ -305,12 +309,19 @@ const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
 });
 resolveSidewalkMid?.(manifest.mid);
 if (__PUBLIC_APP__) offlinePlay(document.getElementById('settings'), document.getElementById('startOver'), offlinePageKey, AREA.id, SITE.brand === 'just', localJust);
-const getJson = async (name: string) => (await fetch(`${base}/${name}`)).json();
-await initStore(base);
+const getJson = async (name: string) => {
+  const r = await fetch(`${base}/${name}`);
+  if (!r.ok) throw Error(`${r.status} ${name}`);
+  return r.json();
+};
+await storeReady;
 // Every boot read below needs only the manifest, so all start now, under the same conditions as before. Each line that used
 // to start its read now waits for it there (boot-tasks.ts), so the build order and the failures stay as they were.
 const landmarksRead = AREA.landmarks ? early(getJson('landmarks.json')) : null;
-const buildingsRead = manifest.buildings ? early(fetch(`${base}/${manifest.buildings.file}`).then(r => r.text())) : null;
+const buildingsRead = manifest.buildings ? early(fetch(`${base}/${manifest.buildings.file}`).then(r => {
+  if (!r.ok) throw Error(`${r.status} ${r.url}`);
+  return r.text();
+})) : null;
 // Start the active area's corrections with the other land reads. A clean build has no matching files.
 const foundationPacks = import.meta.glob<unknown>(
   ['../../data/baked/terrain/building-foundations.json', '../../data/baked/areas/*/building-foundations.json'],
@@ -328,8 +339,11 @@ const stockpilesRead = ERA.modern && manifest.stockpiles ? early(getJson(manifes
 // The brook file has two readers: the brooks (unless ?brooks=0) and the 1884 land, which reads it even with ?brooks=0.
 const wantBrooks = params.get('brooks') !== '0';
 const historyLand = ERA.id === '1884';
-const streamUses = +wantBrooks + +historyLand;
-const streamsRead = manifest.streams && streamUses ? early(getJson(manifest.streams.file), streamUses) : null;
+const streamEntry = manifest.streams;
+const streamsRead = streamEntry && (wantBrooks || historyLand) ? (() => {
+  const read = getJson(streamEntry.file);
+  return { brooks: wantBrooks ? early(read) : null, history1884: historyLand ? early(read) : null };
+})() : null;
 const roadsRead = manifest.roads ? early(getJson(manifest.roads.file)) : null;
 const propsRead = ERA.modern && manifest.props ? early(getJson(manifest.props.file)) : null;
 // The ground classes (modern land only); the terrain reads them through this read (terrain.ts readGroundCover).
@@ -585,8 +599,9 @@ const wharfArt = ERA.modern && AREA.fishing && drawnBuildings ? wharfBuildingArt
 const coveArt = ERA.modern && AREA.id === 'judique' && drawnBuildings ? baxtersCoveBuildingArt(drawnBuildings) : null;
 const baseSceneryBuildings = wharfArt?.buildings ?? coveArt?.buildings ?? drawnBuildings;
 // Dash-cam observed building look overrides (?looks=0 disables for before/after comparison).
-const propertyLooks = ERA.modern && params.get('looks') !== '0' && baseSceneryBuildings
-  ? applyPropertyLooks(AREA.id, baseSceneryBuildings, bakedBuildingStyles) : null;
+const propertyLookPack = baseSceneryBuildings && propertyLooksReady ? await propertyLooksReady.take().catch(partFailed) : null;
+const propertyLooks = propertyLookPack && baseSceneryBuildings
+  ? applyPropertyLookPack(propertyLookPack, baseSceneryBuildings, bakedBuildingStyles) : null;
 const resolvedBuildingStyles: Readonly<Record<string, import('./buildings').BuildingStyle>> = (propertyLooks || littleMabouArt || wharfArt || coveArt
   ? { ...bakedBuildingStyles, ...propertyLooks?.styles, ...littleMabouArt?.styles, ...wharfArt?.styles, ...coveArt?.styles } : bakedBuildingStyles) ?? {};
 const buildingStyles = buildingAppearance(astra, LOW, sunDir, propertyLooks || littleMabouArt || wharfArt || coveArt
@@ -704,8 +719,8 @@ const coast = !AREA.coast || params.get('coast') === '0' ? null : new Coast(new 
 if (coast) { terrain.coast = coast.site; scene.add(coast.group); }
 // Brooks are scenery: when their file is missing or broken, the game still starts, without them.
 // ?brooks=0 leaves them out (to time one build both ways).
-terrain.streams = streamsRead && wantBrooks
-  ? await streamsRead.take().then((d: StreamFile) => new Streams(d, manifest.village)).catch((e: unknown) => { console.warn('streams', e); return null; })
+terrain.streams = streamsRead?.brooks
+  ? await streamsRead.brooks.take().then((d: StreamFile) => new Streams(d, manifest.village)).catch((e: unknown) => { console.warn('streams', e); return null; })
   : null;
 if (buildings) scene.add(buildings.mesh);
 crownTest.lobed = params.get('crowns') === '1';   // a test: lobed far crowns, off by default
@@ -838,7 +853,7 @@ if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
 
 const history = historyLand ? await (async () => {
   await terrain.readCover();
-  const streams = streamsRead ? await streamsRead.take() as StreamFile : null;
+  const streams = streamsRead?.history1884 ? await streamsRead.history1884.take() as StreamFile : null;
   const [{ historyGround }, { HistoryBridgeApproaches }, { HistoryScene }] = await historyModules!.take().catch(partFailed);
   const ground=await historyGround(manifest,base,roads.roads.filter(r=>r.bridge).flatMap(r=>r.pts.map(([x,z]):[number,number]=>[x+manifest.village[0],manifest.village[1]-z])));
   new HistoryBridgeApproaches(roads,terrain,ground).install(terrain);
