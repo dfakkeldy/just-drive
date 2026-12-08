@@ -414,3 +414,5 @@ westbay-corridor-delta	portable	yes	Python seam/quarry keep-box and synthetic ma
 mode-switch	portable	yes	Pure Node check for same-origin mode and area switching; no land data needed
 mode-switch-mutations	portable	yes	Twelve in-memory mutants for mode-switch.ts; no land data needed
 mode-switch-browser	unproven	no	Hardware WebGL phone standalone 390x844 and desktop 1280x800 mode/area switching flow across Mabou and Judique
+boot-tasks	portable	yes	Pure Node check for EarlyRead single-take and shared one-fetch streams wiring; no land data needed
+foundation-sources	portable	yes	Node/Vite check verifying public served foundation companion index when data/ exists (skips cleanly without data/)
