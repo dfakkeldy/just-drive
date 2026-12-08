@@ -622,6 +622,19 @@ assert.throws(() => checkCrossAreaPackParity([
   assert.equal(isSharedBuildingPosition(bRuralBarn.x, bRuralBarn.y), false);
   const hRural = harmonizeSharedBuildings([bRuralBarn], { '500': ruralStyle }, ptRoad);
   assert.deepEqual(hRural.styles['500'], ruralStyle, 'non-overlap building keeps baked style');
+  // Slope safety: a raised foundation must never receive a generated porch, deck, or steps (including on split-wing primaries).
+  const bSlope337 = {
+    ...bCanso, id: 337, x: 621147.0, y: 5057106.7, ground: 5.76, floorGround: 7.47, foundationGround: 5.0,
+    axisDeg: 154, length: 15.2, width: 9.87,
+  };
+  const bFlat337 = { ...bSlope337, floorGround: undefined, foundationGround: undefined };
+  const hFlat337 = harmonizeSharedBuildings([bFlat337], {}, ptRoad);
+  assert.notEqual(hFlat337.styles['337'].entrance, 'none', 'flat fixture at 621147, 5057107 rolls a non-none entrance');
+  const hSlope337 = harmonizeSharedBuildings([bSlope337], {}, ptRoad);
+  assert.equal(hSlope337.styles['337'].entrance, 'none', 'raised foundation suppresses generated shared entrance');
+  const bSplitSlope = { ...bSlope337, site: { ...bFlat337 } };
+  const hSplitSlope = harmonizeSharedBuildings([bSplitSlope], {}, ptRoad);
+  assert.equal(hSplitSlope.styles['337'].entrance, 'none', 'split-wing primary with floorGround suppresses generated shared entrance');
 
   // Item 4: every area whose mid box covers a hand-built site must enable that site.
   const coversPt = (mid, e, n) => e >= mid[0] && e <= mid[2] && n >= mid[1] && n <= mid[3];
@@ -1229,7 +1242,11 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
   const loaded = [];
   for (const [area, dir] of areaDirs) {
     if (!fs.existsSync(`${dir}/buildings.json`) || !fs.existsSync(`${dir}/building-styles.json`)) continue;
-    const raw = JSON.parse(fs.readFileSync(`${dir}/buildings.json`, 'utf8')).buildings;
+    const rawText = fs.readFileSync(`${dir}/buildings.json`, 'utf8');
+    const raw = JSON.parse(rawText).buildings;
+    if (fs.existsSync(`${dir}/building-foundations.json`)) {
+      await applyBuildingFoundations(raw, rawText, JSON.parse(fs.readFileSync(`${dir}/building-foundations.json`, 'utf8')));
+    }
     const roads = JSON.parse(fs.readFileSync(`${dir}/roads.json`, 'utf8')).roads;
     const baked = readBuildingStyles(JSON.parse(fs.readFileSync(`${dir}/building-styles.json`, 'utf8')));
     const applied = applyPropertyLooks(area, raw, baked);
@@ -1241,6 +1258,20 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
     for (const b of harmonized.buildings) {
       if (b.shape !== undefined || (b.buildingId ?? b.id) !== b.id) continue;
       primById.set(String(b.id), b);
+    }
+    // Final harmonized slope safety with foundations applied: no un-overridden shared building on a >= 0.5 m
+    // raised foundation may carry a generated porch, deck, or steps.
+    for (const [id, b] of primById) {
+      if (protectedIds.has(id)) continue;
+      const site = b.site ?? b;
+      if (!isSharedBuildingPosition(site.x, site.y)) continue;
+      const rise = (b.floorGround ?? site.floorGround ?? b.ground) - b.ground;
+      if (rise < 0.5) continue;
+      const st = harmonized.styles[id];
+      const existing = baked[id];
+      if (existing && (existing.observedStoreys !== undefined || existing.silo)) continue;
+      assert.equal(st?.entrance ?? 'none', 'none',
+        `harmonized shared building ${area}:${id} has entrance "${st?.entrance}" on a ${rise.toFixed(2)} m raised foundation`);
     }
     loaded.push({ area, sites: buildingSites(raw), primById, styles: harmonized.styles, overrides: pack?.overrides ?? {} });
   }

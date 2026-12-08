@@ -254,9 +254,12 @@ function sharedHouseFront(
   return { end, side: (end ? u : v) >= 0 ? 1 : -1 };
 }
 
+/** Maximum foundation rise (m) above surveyed ground that may receive a generated shared entrance. */
+const SHARED_ENTRANCE_MAX_RISE_M = 0.25;
+
 /** Deterministically build one BuildingStyle from a building's rounded UTM footprint anchor and canonical kind. */
 export function sharedBuildingStyle(
-  site: Pick<Building, 'x' | 'y' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge' | 'roof' | 'nearRoad'>,
+  site: Pick<Building, 'x' | 'y' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge' | 'roof' | 'nearRoad' | 'ground' | 'floorGround'>,
   kind: Building['kind'],
   roads: readonly SharedRoad[],
   roadById: ReadonlyMap<number, SharedRoad>,
@@ -274,7 +277,10 @@ export function sharedBuildingStyle(
   // existing desktop and phone triangle ceiling.
   const material = weightedChoice(rx, ry, 4, counts.roofMaterialKnown) === 'metal' && unitFloat(rx, ry, 41) < 0.45
     ? 'metal' : 'shingle';
-  const entrance = (house && unitFloat(rx, ry, 5) < 0.24
+  // Never add a generated porch, deck, or steps on a raised slope foundation so steps never float
+  // above steep terrain (0.25 m stays well inside the 0.5 m slope ceiling and matches across areas).
+  const floorRise = (site.floorGround ?? site.ground) - site.ground;
+  const entrance = (house && floorRise < SHARED_ENTRANCE_MAX_RISE_M && unitFloat(rx, ry, 5) < 0.24
     ? weightedChoice(rx, ry, 6, observed.houses.entranceKnown)
     : 'none') as BuildingStyle['entrance'];
   const chimney = house && unitFloat(rx, ry, 7) < 0.28;
@@ -344,7 +350,11 @@ export function harmonizeSharedBuildings(
     const site = b.site ?? b;
     if (!isSharedBuildingPosition(site.x, site.y)) continue;
     const nextKind = kindByIdentity.get(id) ?? b.kind;
-    styles[id] = sharedBuildingStyle(site, nextKind, roads, roadById);
+    const floorGround = b.floorGround ?? site.floorGround;
+    const styleSite = floorGround !== undefined && site.floorGround === undefined
+      ? { ...site, ground: b.ground, floorGround }
+      : site;
+    styles[id] = sharedBuildingStyle(styleSite, nextKind, roads, roadById);
   }
 
   return { buildings: changedBuildings ? buildings : list, styles };
