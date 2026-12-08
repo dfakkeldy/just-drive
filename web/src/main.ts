@@ -66,15 +66,13 @@ import { Props, splitRoadLines } from './props';
 import { TallLandmarks } from './tall';
 import { causewayTransmissionFile } from './tall-strait';
 import { FarLand, farSeaVertex, farSeaFragment } from './far-land';
-import { FarTurbines } from './far-turbines';
+import { FarTurbines, coarseTurbines } from './far-turbines';
 import { curveSceneMaterials } from './far-materials';
 import { FarVisibility } from './far-visibility';
 import type { FarFile } from './far-rules';
 import { farPhoneChoice, farPlan, readFarPhone } from './far-choice';
 import { advancedSection, farPhoneSetting } from './advanced-settings';
-import { coarseTurbines } from './far-turbines';
 import type { TallFile } from './tall-rules';
-import { tallPlaces } from './places';
 import { Radio, loadRadio } from './radio';
 import { readChristmasRadioSeason } from './radio-season';
 import { Mail } from './mail';
@@ -82,7 +80,7 @@ import { Shift } from './shift';
 import { readMode } from './mode';
 import { readEra, areaInEra } from './era';
 import { FreeDrive, SceneryContact, quietInteriors, quietRelief, quietEndings, prepareExplore, exploreKey, watchPictureStatus } from './explore';
-import { placesFor, homePlaces, churchPlaces, westBayPlaces, areaPlaces } from './places';
+import { placesFor, homePlaces, churchPlaces, westBayPlaces, areaPlaces, tallPlaces } from './places';
 import { PlacesUI } from './places-ui';
 import { BigMap } from './big-map';
 import { typing, hikesFor, playableBox, worldHikeLines } from './hikes';
@@ -3480,7 +3478,7 @@ const hudState: HudState = {
   showRuts: params.has('lawn'), ruts: 0, lawns: 0, drone: '',
 };
 function frame(now: number) {
-  pauseButton.hidden = !started || bare;
+  if (pauseButton.hidden !== (!started || bare)) pauseButton.hidden = !started || bare;
   document.body.classList.toggle('gameStarted', started);
   if (page.stopped) return;
   try {
@@ -3772,12 +3770,16 @@ function frame(now: number) {
   page.ready(quiet > 20 && terrain.failed === 0 && terrain.pending === 0 && (sidewalks?.pending ?? 0) === 0);
   // The clock or report can end the shift above: these final HUD reads must use the new state.
   hudState.padHelp = !touchDevice && mode === 'drive' && gamepad.device === 'gamepad' ? ride.padHelp : '';
-  if (mailButton) mailButton.hidden = mode !== 'drive' || shift.ended;
+  if (mailButton) {
+    const hidden = mode !== 'drive' || shift.ended;
+    if (mailButton.hidden !== hidden) mailButton.hidden = hidden;
+  }
   phoneMailHud?.update(shift, vehicle, mode === 'drive' && !scenePaused());
   if (mailScore && !bare && mailScore.textContent !== mail.tally) mailScore.textContent = mail.tally;
   if (!bare) {
     // Behind the title card the readout said "0 km/h off the map" while the land was still loading: keep it out of sight.
-    hud.style.visibility = started ? '' : 'hidden';
+    const visibility = started ? '' : 'hidden';
+    if (hud.style.visibility !== visibility) hud.style.visibility = visibility;
     hudState.mode = mode; hudState.fps = fps;
     const fpsText = fps.toFixed(0);
     if (hud.dataset.fps !== fpsText) hud.dataset.fps = fpsText;

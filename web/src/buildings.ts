@@ -880,6 +880,7 @@ export class Buildings {
       geo.setAttribute('normal', new THREE.BufferAttribute(packed, 3, true));
     }
     this.mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    this.mesh.name = 'buildings';
     if (winter && snowHeight) {
       // The appended mixed detail batch has no building-relative heights. Leave it unpainted.
       const heights = new Float32Array(pos.length / 3);
