@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CanopyBox, CanopyExclusion } from './canopy-excludes';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { CAR_SPEC } from './vehicle-spec';
 import { WATER_TOWERS, type WaterTowerSpec } from './water-towers-data';
@@ -54,9 +55,7 @@ export function waterTowersForArea(area: string): readonly WaterTowerSpec[] {
   return WATER_TOWERS.filter(t => (t.areas as readonly string[]).includes(area));
 }
 
-type CanopyTest = (east: number, north: number) => boolean;
-
-function compileCanopyTest(area?: string): CanopyTest {
+function compileCanopyTest(area?: string): CanopyExclusion {
   // The extra metre lets both box tests reject samples without rounding off any circle hits.
   const pad = 1;
   const circles: number[] = [];
@@ -81,7 +80,7 @@ function compileCanopyTest(area?: string): CanopyTest {
   }
   // Each record stores east, north, radius squared and padded radius.
   const bounds = Float64Array.from(circles);
-  return (east, north) => {
+  const test = (east: number, north: number) => {
     if (east < minE || east > maxE || north < minN || north > maxN) return false;
     for (let i = 0; i < bounds.length; i += 4) {
       const reach = bounds[i + 3];
@@ -93,19 +92,24 @@ function compileCanopyTest(area?: string): CanopyTest {
     }
     return false;
   };
+  return { box: [minE, minN, maxE, maxN], test };
 }
 
-const canopyTests = new Map<string, CanopyTest>();
+const canopyTests = new Map<string, CanopyExclusion>();
+
+function getCanopyTest(area?: string): CanopyExclusion {
+  const key = area ?? '';
+  let test = canopyTests.get(key);
+  if (!test) canopyTests.set(key, test = compileCanopyTest(area));
+  return test;
+}
 
 /**
  * Clears baked HRDEM DSM canopy returns inside every water tower and tank footprint (+ 2 m margin)
  * so trees do not poke through the tank walls or roof domes.
  */
 export function waterTowerCanopyExcludes(east: number, north: number, area?: string): boolean {
-  const key = area ?? '';
-  let test = canopyTests.get(key);
-  if (!test) canopyTests.set(key, test = compileCanopyTest(area));
-  return test(east, north);
+  return getCanopyTest(area).test(east, north);
 }
 
 interface MeshBuilder {
@@ -530,6 +534,7 @@ export class WaterTowers {
   readonly solids: Solid[];
   readonly specs: readonly WaterTowerSpec[];
   readonly area: string;
+  readonly canopyBox: CanopyBox;
   readonly excludesCanopy: (east: number, north: number) => boolean;
   private readonly mesh: THREE.Mesh;
 
@@ -547,7 +552,9 @@ export class WaterTowers {
     const { geometry, circles, solids } = buildWaterTowers(specs, village, exag, sea, low);
     this.circles = circles;
     this.solids = solids;
-    this.excludesCanopy = compileCanopyTest(area);
+    const { box, test } = getCanopyTest(area);
+    this.canopyBox = box;
+    this.excludesCanopy = test;
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.name = 'water-towers-merged';

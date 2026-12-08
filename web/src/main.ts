@@ -38,6 +38,7 @@ import { fleetHud } from './fleet-hud';
 import * as THREE from 'three';
 import { freezeLocalTransform } from './scene-freeze';
 import { readFoundations } from './foundation-sources';
+import { composeCanopyExcludes, mapCanopyBounds } from './canopy-excludes';
 import { ABOUT_URL } from './credits';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, NovemberBuildings } from './november-buildings';
@@ -729,7 +730,7 @@ if (quarrySite) { terrain.sites.push(quarrySite); terrain.coast=quarrySite; }
 const cemeteries = ERA.modern ? await Cemeteries.load(manifest, name => cemeteriesRead?.take() ?? getJson(name), terrain, LOW, AREA.id) : null;
 if (cemeteries) scene.add(cemeteries.group);
 const stockpiles = ERA.modern ? await Stockpiles.load(manifest, name => stockpilesRead?.take() ?? getJson(name), terrain, LOW, AREA.id) : null;
-if (stockpiles) { scene.add(stockpiles.group); terrain.canopyExcludes = stockpiles.excludes; }
+if (stockpiles) scene.add(stockpiles.group);
 // The coast at Mabou Coal Mines is Mabou's own: another area gets none of it.
 const coast = !AREA.coast || params.get('coast') === '0' ? null : new Coast(new CoastSite(manifest.village), terrain, LOW);
 if (coast) { terrain.coast = coast.site; scene.add(coast.group); }
@@ -762,22 +763,12 @@ const causewayFixtures = causewaySite ? new CausewayFixtures(causewaySite, terra
 if (causewaySite) {
   terrain.sites.push(causewaySite);
   terrain.coast = causewaySite;
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || causewaySite.excludesCanopy(e, n)
-    : causewaySite.excludesCanopy;
 }
 if (causewayBoulders) scene.add(causewayBoulders.group);
 if (causewayFixtures) scene.add(causewayFixtures.group);
 const troyTrailheadSite = ERA.modern ? TroyTrailheadSite.forArea(AREA.id, manifest.village) : null;
 const troyTrailhead = troyTrailheadSite ? new TroyTrailhead(troyTrailheadSite, terrain, manifest.village, LOW) : null;
-if (troyTrailheadSite) {
-  terrain.sites.push(...troyTrailheadSite.sites);
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || troyTrailheadSite.excludesTree(e, n)
-    : troyTrailheadSite.excludesTree;
-}
+if (troyTrailheadSite) terrain.sites.push(...troyTrailheadSite.sites);
 if (troyTrailhead) scene.add(troyTrailhead.group);
 if (import.meta.env.DEV) expose({ causewaySite, causewayBoulders, causewayFixtures, troyTrailheadSite, troyTrailhead }, false);
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
@@ -785,10 +776,6 @@ const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
 if (waterTowers) {
   waterTowers.group.traverse(freezeLocalTransform);
   scene.add(waterTowers.group);
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || waterTowers.excludesCanopy(e, n)
-    : waterTowers.excludesCanopy;
   if (import.meta.env.DEV) expose({ waterTowers }, false);
 }
 const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || troyTrailheadSite)
@@ -862,16 +849,21 @@ if (ERA.modern && AREA.ptInfrastructure && !LOW) {
   scene.add(new loaded[0].PointInfrastructure(loaded[1].PT_FEATURES, manifest.village, EXAG, SEA_LEVEL, roads).group);
 }
 // Point Tupper industrial waterfront: power plant stack & boiler house parts, coal yard & conveyors, and marine terminal piers.
-if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
-  const { PointTupperIndustry } = await ptIndustryChunk!.take().catch(partFailed);
-  const ptIndustry = new PointTupperIndustry(manifest.village, EXAG, SEA_LEVEL, LOW, nightLook !== null, !!stockpiles);
+let ptIndustry: import('./pt-industry').PointTupperIndustry | null = null;
+if (ptIndustryChunk) {
+  const { PointTupperIndustry } = await ptIndustryChunk.take().catch(partFailed);
+  ptIndustry = new PointTupperIndustry(manifest.village, EXAG, SEA_LEVEL, LOW, nightLook !== null, !!stockpiles);
   scene.add(ptIndustry.group);
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || ptIndustry.excludesCanopy(e, n)
-    : ptIndustry.excludesCanopy;
   if (import.meta.env.DEV) expose({ ptIndustry }, false);
 }
+// Keep the original short-circuit order. Riprap only changes its sample cache inside its box.
+terrain.canopyExcludes = composeCanopyExcludes([
+  stockpiles && { box: stockpiles.canopyBox, test: stockpiles.excludes },
+  causewaySite && { box: mapCanopyBounds(causewaySite.riprapBox, manifest.village), test: causewaySite.excludesCanopy },
+  troyTrailheadSite && { box: mapCanopyBounds(troyTrailheadSite.box, manifest.village), test: troyTrailheadSite.excludesTree },
+  waterTowers && { box: waterTowers.canopyBox, test: waterTowers.excludesCanopy },
+  ptIndustry && { box: ptIndustry.canopyBox, test: ptIndustry.excludesCanopy },
+]);
 
 const history = historyLand ? await (async () => {
   await terrain.readCover();

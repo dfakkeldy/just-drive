@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { canopyBounds } from './canopy-excludes';
 import { untoned } from './finish-shaders';
 import {
   COAL_CONVEYORS, COAL_MOUNDS, COAL_PIER, COAL_YARD, NORTH_BULK_PIER, OIL_TERMINAL, PAPER_WHARF, POWER_PLANT,
@@ -41,6 +42,9 @@ export function industryGround(base: number, exag: number, sea: number): number 
   return base > sea ? sea + (base - sea) * exag : base;
 }
 
+const oilCanopyBox = [628985, 5047795, 629360, 5048315] as const;
+const coalCanopyBox = [628395, 5048800, 629000, 5049015] as const;
+
 /**
  * Clears bogus HRDEM DSM canopy returns over the open-water oil and coal marine piers where our
  * instanced pier, crane and loading-arm meshes replace the baked water-surface returns.
@@ -48,12 +52,12 @@ export function industryGround(base: number, exag: number, sea: number): number 
  */
 export function ptIndustryCanopyExcludes(east: number, north: number): boolean {
   // Oil Marine Terminal offshore water zone (Berth 1, Berth 2, offshore approach & 11 dolphins; strictly seaward of shore).
-  if (east >= 628985 && east <= 629360 && north >= 5047795 && north <= 5048315) {
+  if (east >= oilCanopyBox[0] && east <= oilCanopyBox[2] && north >= oilCanopyBox[1] && north <= oilCanopyBox[3]) {
     // Strictly SW of the shoreline boundary passing through (629356, 5048109) so dry shore around (629360, 5048120) stays untouched.
     if ((east - 629356) * 0.85 + (north - 5048109) * 0.52 <= 0) return true;
   }
   // Coal Marine Terminal offshore pier head, ship unloader, hopper, flanking dolphins & offshore trestle.
-  if (east >= 628395 && east <= 629000 && north >= 5048800 && north <= 5049015) {
+  if (east >= coalCanopyBox[0] && east <= coalCanopyBox[2] && north >= coalCanopyBox[1] && north <= coalCanopyBox[3]) {
     if ((east - 628995) * 0.90 + (north - 5048998) * 0.44 <= 0) return true;
   }
   return false;
@@ -995,6 +999,7 @@ export class PointTupperIndustry {
   readonly group = new THREE.Group();
   readonly plan: IndustryPlan;
   readonly excludesCanopy = ptIndustryCanopyExcludes;
+  readonly canopyBox = canopyBounds([oilCanopyBox, coalCanopyBox], 1);
 
   constructor(
     village: readonly [number, number],

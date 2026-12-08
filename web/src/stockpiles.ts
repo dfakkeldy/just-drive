@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { canopyBounds, type CanopyBox } from './canopy-excludes';
 import type { Manifest, Terrain } from './terrain';
 
 type Vertex = [number, number, number, number]; // east, north, DTM, measured surface
@@ -215,11 +216,12 @@ function skinMaterial(): THREE.MeshLambertMaterial {
 export class Stockpiles {
   readonly group = new THREE.Group();
   readonly sites: Site[] = [];
+  readonly canopyBox: CanopyBox;
   private next = 0;
   private warm = 0;
   private dummy = new THREE.Object3D();
   private buckets = new Map<number, [Vertex, Vertex, Vertex][]>();
-  private boxes: number[][] = [];
+  private boxes: [number, number, number, number][] = [];
   static async load(manifest: Manifest, getJson: (path: string) => Promise<unknown>, terrain: Terrain, low: boolean, area: string): Promise<Stockpiles | null> {
     if (!manifest.stockpiles) return null;
     try {
@@ -246,7 +248,7 @@ export class Stockpiles {
       this.sites.push(Object.assign(seat, { id: pile.id, group, center: pile.center, radius }));
       // Suppress false tree returns, canopy and grass only inside the baked faces, in either quality. The land
       // asks for every texel it builds, so each pile has its own box and the 8 m cells have number keys.
-      const box = [Infinity, Infinity, -Infinity, -Infinity]; this.boxes.push(box);
+      const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity]; this.boxes.push(box);
       for (const mound of [...pile.high, ...pile.low]) for (let i = 0; i < mound.indices.length; i += 3) {
         const triangle = mound.indices.slice(i, i + 3).map(k => mound.vertices[k]) as [Vertex, Vertex, Vertex];
         const east = triangle.map(v => v[0]), north = triangle.map(v => v[1]);
@@ -257,6 +259,7 @@ export class Stockpiles {
           }
       }
     }
+    this.canopyBox = canopyBounds(this.boxes, 1);
     if (!this.sites.length) { skin.dispose(); stubGeometry.dispose(); stubMaterial.dispose(); }
   }
   /** Ground height in the game at a map point as the pack measured it: used until the drawn land is read. */
