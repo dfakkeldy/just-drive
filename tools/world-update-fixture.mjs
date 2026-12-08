@@ -6,31 +6,55 @@ import { readFileSync } from 'node:fs';
 import ts from '../web/node_modules/typescript/lib/typescript.js';
 import { transformSync } from '../web/node_modules/esbuild/lib/main.js';
 export const current = () => readFileSync(new URL('../web/src/main.ts', import.meta.url), 'utf8');
+// Memoize parsed/transpiled fixture artifacts by exact source text so repeated spy() calls compile each variant once.
+const frameSourceCache = new Map();
+const frameFactoryCache = new Map();
+const placeHelpersCache = new Map();
+const hookFactoryCache = new Map();
+function cached(map, key, compute) {
+  if (map.has(key)) return map.get(key);
+  const value = compute();
+  if (map.size >= 32) map.delete(map.keys().next().value);
+  map.set(key, value);
+  return value;
+}
+function frameCacheKey(source, flag) {
+  return `${flag.length}:${flag}${source}`;
+}
 export function frameSource(source, dev = true) {
-  const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true);
-  const names = new Set(['expose', 'live', 'scenePaused', 'syncRoadScenePause', 'updateWorld', 'drawEnding', 'frame']);
-  // The hand-built places list (built once at boot) feeds the before-camera updates and the frame's waiting test.
-  // Its rows hold the home and porch wrappers; spy() gives the rows' helpers from place.ts and what the boot built.
-  const vars = new Set(['shadowFocus', 'hudState', 'placeRows', 'places', 'handBuilt', 'placesWaiting']);
-  const setupStart = source.indexOf('type WorldSegment ='), setupEnd = source.indexOf('const shadowFocus =');
-  return transformSync(ast.statements.filter(n =>
-    setupStart >= 0 && n.getStart(ast) >= setupStart && n.end <= setupEnd ||
-    ts.isFunctionDeclaration(n) && names.has(n.name?.text) ||
-    ts.isVariableStatement(n) && n.declarationList.declarations.some(d => vars.has(d.name.getText(ast)))
-  ).map(n => n.getText(ast)).join('\n').replaceAll('import.meta.env.DEV', String(dev)), { loader: 'ts', target: 'es2022' }).code;
+  const flag = String(dev);
+  return cached(frameSourceCache, frameCacheKey(source, flag), () => {
+    const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true);
+    const names = new Set(['expose', 'live', 'scenePaused', 'syncRoadScenePause', 'updateWorld', 'drawEnding', 'frame']);
+    // The hand-built places list (built once at boot) feeds the before-camera updates and the frame's waiting test.
+    // Its rows hold the home and porch wrappers; spy() gives the rows' helpers from place.ts and what the boot built.
+    const vars = new Set(['shadowFocus', 'hudState', 'placeRows', 'places', 'handBuilt', 'placesWaiting']);
+    const setupStart = source.indexOf('type WorldSegment ='), setupEnd = source.indexOf('const shadowFocus =');
+    return transformSync(ast.statements.filter(n =>
+      setupStart >= 0 && n.getStart(ast) >= setupStart && n.end <= setupEnd ||
+      ts.isFunctionDeclaration(n) && names.has(n.name?.text) ||
+      ts.isVariableStatement(n) && n.declarationList.declarations.some(d => vars.has(d.name.getText(ast)))
+    ).map(n => n.getText(ast)).join('\n').replaceAll('import.meta.env.DEV', flag), { loader: 'ts', target: 'es2022' }).code;
+  });
 }
 // The places rows' helpers (placeRow, lazyPlaceRow, placeSlots), read from the real place.ts like the dev hooks below.
 export function placeHelpers() {
   const source = readFileSync(new URL('../web/src/place.ts', import.meta.url), 'utf8');
-  const ast = ts.createSourceFile('place.ts', source, ts.ScriptTarget.Latest, true);
-  const code = transformSync(ast.statements.filter(n => !ts.isImportDeclaration(n)).map(n => n.getText(ast)).join('\n').replaceAll(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
-  return new Function(`${code}; return { placeRow, lazyPlaceRow, placeSlots };`)();
+  const build = cached(placeHelpersCache, source, () => {
+    const ast = ts.createSourceFile('place.ts', source, ts.ScriptTarget.Latest, true);
+    const code = transformSync(ast.statements.filter(n => !ts.isImportDeclaration(n)).map(n => n.getText(ast)).join('\n').replaceAll(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code;
+    return new Function(`${code}; return { placeRow, lazyPlaceRow, placeSlots };`);
+  });
+  return build();
 }
 export const hooksSource = () => readFileSync(new URL('../web/src/dev-hooks.ts', import.meta.url), 'utf8');
 export function hookFactory(source = hooksSource()) {
-  const ast = ts.createSourceFile('dev-hooks.ts', source, ts.ScriptTarget.Latest, true);
-  const code = transformSync(ast.statements.filter(n => !ts.isImportDeclaration(n)).map(n => n.getText(ast)).join('\n').replace('export class', 'class'), { loader: 'ts', target: 'es2022' }).code;
-  return new Function('context', `with(context) { ${code}; return DevHooks; }`);
+  const build = cached(hookFactoryCache, source, () => {
+    const ast = ts.createSourceFile('dev-hooks.ts', source, ts.ScriptTarget.Latest, true);
+    const code = transformSync(ast.statements.filter(n => !ts.isImportDeclaration(n)).map(n => n.getText(ast)).join('\n').replace('export class', 'class'), { loader: 'ts', target: 'es2022' }).code;
+    return new Function('context', `with(context) { ${code}; return DevHooks; }`);
+  });
+  return context => build(context);
 }
 export function spy(source, ending = false, dev = true, absent = false, overrides = {}, execute = frame => frame(1050)) {
   const calls = [], args = {}, trace = name => (...values) => { calls.push(name); (args[name] ??= []).push(values); };
@@ -101,7 +125,10 @@ export function spy(source, ending = false, dev = true, absent = false, override
     context.demo = context.devHooks.demo;
   }
   context.dummy = update('dummy'); // Used only by the in-memory extensibility experiment.
-  const runtime = new Function('context', `with(context) { ${frameSource(source, dev)}; return {frame, shadowFocus}; }`)(context);
+  const devFlag = String(dev);
+  const runtime = cached(frameFactoryCache, frameCacheKey(source, devFlag), () =>
+    new Function('context', `with(context) { ${frameSource(source, devFlag)}; return {frame, shadowFocus}; }`)
+  )(context);
   context.shadowFocus = runtime.shadowFocus;
   // Startup is complete before counting. The spy callbacks themselves use no array iteration.
   const original = Array.prototype[Symbol.iterator];
@@ -211,6 +238,53 @@ export function verifyOptionalEnding(source) {
     if (dev) for (const name of names) assert.ok(Number.isFinite(result.cost[name]), label + ': dev cost has ' + name);
   }
 }
+let cacheProbeId = 0;
+// Verify cached fixture helpers stay isolated across calls and coerce the dev flag once.
+export function verifyFixtureCache(source, hooks = hooksSource()) {
+  const firstPlace = placeHelpers(), secondPlace = placeHelpers();
+  assert.notEqual(firstPlace.placeRow, secondPlace.placeRow, 'placeRow is fresh per call');
+  assert.notEqual(firstPlace.lazyPlaceRow, secondPlace.lazyPlaceRow, 'lazyPlaceRow is fresh per call');
+  assert.notEqual(firstPlace.placeSlots, secondPlace.placeSlots, 'placeSlots is fresh per call');
+  firstPlace.placeRow.__probe = true;
+  assert.equal(secondPlace.placeRow.__probe, undefined, 'placeHelpers mutations do not leak');
+
+  const firstHook = hookFactory(hooks), secondHook = hookFactory(hooks);
+  assert.notEqual(firstHook, secondHook, 'hookFactory returns a fresh callable per call');
+  firstHook.__probe = true;
+  assert.equal(secondHook.__probe, undefined, 'hookFactory mutations do not leak');
+  if (hooks.includes('export class DevHooks {')) {
+    const changedHooks = hooks.replace('export class DevHooks {', 'export class DevHooks { readonly cacheProbe = true;');
+    assert.equal(new (hookFactory(hooks)({}))(new URLSearchParams()).cacheProbe, undefined, 'clean hookFactory before variant');
+    assert.equal(new (hookFactory(changedHooks)({}))(new URLSearchParams()).cacheProbe, true, 'changed hookFactory does not reuse clean cache');
+    assert.equal(new (hookFactory(hooks)({}))(new URLSearchParams()).cacheProbe, undefined, 'clean hookFactory after variant');
+  }
+
+  const probeDev = () => {
+    let reads = 0;
+    return { value: { toString: () => (++reads === 1 ? 'true' : 'false') }, reads: () => reads };
+  };
+  const coldFrame = `${source}\n// frame-source-cache-probe-${++cacheProbeId}`;
+  const coldFrameDev = probeDev();
+  frameSource(coldFrame, coldFrameDev.value);
+  assert.equal(coldFrameDev.reads(), 1, 'cold frameSource coerces dev once');
+  const warmFrameDev = probeDev();
+  frameSource(coldFrame, warmFrameDev.value);
+  assert.equal(warmFrameDev.reads(), 1, 'warm frameSource coerces dev once');
+  assert.equal(spy(coldFrame, false, false).cost, undefined, 'frameSource dev call does not poison production spy');
+
+  const coldSpy = `${source}\n// spy-cache-probe-${++cacheProbeId}`;
+  const coldSpyDev = probeDev();
+  const coldSpyResult = spy(coldSpy, false, coldSpyDev.value);
+  assert.equal(coldSpyDev.reads(), 1, 'cold spy coerces dev once');
+  assert.ok(coldSpyResult.cost, 'cold spy dev call records dev cost');
+  const warmSpyDev = probeDev();
+  const warmSpyResult = spy(coldSpy, false, warmSpyDev.value);
+  assert.equal(warmSpyDev.reads(), 1, 'warm spy coerces dev once');
+  assert.ok(warmSpyResult.cost, 'warm spy dev call records dev cost');
+  coldSpyResult.context.placeRow.__probe = true;
+  assert.equal(warmSpyResult.context.placeRow.__probe, undefined, 'spy placeRow mutations do not leak across calls');
+  assert.equal(spy(coldSpy, false, false).cost, undefined, 'spy dev call does not poison production cache');
+}
 export function verify(source, { drive = expectedDrive, ending = expectedEnding } = {}) {
   for (const s of scenarios) for (const dev of [true, false]) {
     const result = run(source, s, dev), expected = (s.ending ? ending : drive)(s);
@@ -304,6 +378,7 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
     const end=source.indexOf('}] : []),',start)+9;
     assert.throws(()=>checkSanta(source.slice(0,start)+source.slice(end)),/santa runs in mirror segment/,'missing santa update must fail');
   }
+  verifyFixtureCache(source);
   return { drive: drive().filter(x => !x.quiet).map(x => x.name), ending: ending().filter(x => !x.quiet).map(x => x.name), iteratorsPerFrame: 0, iteratorStepsPerFrame: 0 };
 }
 // The places rows at boot and in the frame (grok-bots#1308 C52). verify() does not run the boot's build loop: its

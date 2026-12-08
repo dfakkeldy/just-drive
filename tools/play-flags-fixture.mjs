@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import ts from '../web/node_modules/typescript/lib/typescript.js';
 import { transformSync } from '../web/node_modules/esbuild/lib/main.js';
-import { current, spy } from './world-update-fixture.mjs';
+import { current, spy, verifyFixtureCache } from './world-update-fixture.mjs';
 
 // Recorded by this fixture on main 9271608 before G17. dt is seconds at now=1050, last=1000.
 // null means the frame returns before that consumer runs. Ending frames retain the previous damage value.
@@ -36,18 +36,32 @@ const recorded = [
   ['demo mail throw', { demo: true, demoThrow: true }, .05, false, true, false, .05],
   ['demo relief test', { demo: true, reliefTest: 1 }, .05, false, true, false, .05],
 ];
+const dtSourceCache = new Map();
+const eventsFactoryCache = new Map();
+function cached(map, key, compute) {
+  if (map.has(key)) return map.get(key);
+  const value = compute();
+  if (map.size >= 32) map.delete(map.keys().next().value);
+  map.set(key, value);
+  return value;
+}
+function instrumentDt(source) {
+  return cached(dtSourceCache, source, () => {
+    // Instrument only the value assigned to dt, not the expression that computes it.
+    const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true);
+    const frame = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'frame');
+    let declaration;
+    function find(n) {
+      if (ts.isVariableStatement(n) && n.declarationList.declarations.some(d => d.name.getText(ast) === 'dt')) declaration = n;
+      ts.forEachChild(n, find);
+    }
+    find(frame); assert.ok(declaration, 'frame dt declaration');
+    return source.slice(0, declaration.end) + '\nplayProbe(dt);' + source.slice(declaration.end);
+  });
+}
 function observe(source, state, transition) {
   let dt;
-  // Instrument only the value assigned to dt, not the expression that computes it.
-  const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true);
-  const frame = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'frame');
-  let declaration;
-  function find(n) {
-    if (ts.isVariableStatement(n) && n.declarationList.declarations.some(d => d.name.getText(ast) === 'dt')) declaration = n;
-    ts.forEachChild(n, find);
-  }
-  find(frame); assert.ok(declaration, 'frame dt declaration');
-  const instrumented = source.slice(0, declaration.end) + '\nplayProbe(dt);' + source.slice(declaration.end);
+  const instrumented = instrumentDt(source);
   const result = spy(instrumented, !!state.ending, state.dev ?? true, false, (c, trace) => {
     c.playProbe = value => { dt = value; };
     c.started = state.started ?? true; c.mode = state.fly ? 'fly' : 'drive';
@@ -136,14 +150,19 @@ function states() {
   }
   return all;
 }
+function eventsFactory(source) {
+  return cached(eventsFactoryCache, source, () => {
+    const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true);
+    const helper = ast.statements.filter(n => ts.isFunctionDeclaration(n) && ['live', 'scenePaused'].includes(n.name?.text));
+    const keydown = ast.statements.find(n => ts.isExpressionStatement(n) && n.getText(ast).startsWith("addEventListener('keydown',"));
+    const honk = ast.statements.find(n => ts.isVariableStatement(n) && n.declarationList.declarations.some(d => d.name.getText(ast) === 'honk'));
+    // The drone's own keys (while it flies, C, R and the rest belong to it), when main.ts has them.
+    const droneKeys = ast.statements.filter(n => ts.isVariableStatement(n) && n.declarationList.declarations.some(d => d.name.getText(ast) === 'DRONE_KEYS'));
+    const compiled = transformSync([...helper, ...droneKeys, keydown, honk].map(n => n.getText(ast)).join('\n'), { loader: 'ts' }).code;
+    return new Function('context', `with(context) { ${compiled}; honk(); }`);
+  });
+}
 function events(source, s) {
-  const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true);
-  const helper = ast.statements.filter(n => ts.isFunctionDeclaration(n) && ['live', 'scenePaused'].includes(n.name?.text));
-  const keydown = ast.statements.find(n => ts.isExpressionStatement(n) && n.getText(ast).startsWith("addEventListener('keydown',"));
-  const honk = ast.statements.find(n => ts.isVariableStatement(n) && n.declarationList.declarations.some(d => d.name.getText(ast) === 'honk'));
-  // The drone's own keys (while it flies, C, R and the rest belong to it), when main.ts has them.
-  const droneKeys = ast.statements.filter(n => ts.isVariableStatement(n) && n.declarationList.declarations.some(d => d.name.getText(ast) === 'DRONE_KEYS'));
-  const compiled = transformSync([...helper, ...droneKeys, keydown, honk].map(n => n.getText(ast)).join('\n'), { loader: 'ts' }).code;
   let listener, horns = 0, home = 0, resets = 0;
   const c = {
     started: s.started ?? true, shift: { ended: !!s.ended }, endings: { busy: !!s.ending }, fleet: s.fleetBusy ? { busy: true } : null,
@@ -153,7 +172,7 @@ function events(source, s) {
     roadScene: { honk() {} }, roadAnimals: null, multiplayer: null, ride: { honk() {} }, vehicle: { respawn: () => { resets++; } }, pause: { blocked: false },
     drone: { active: !!s.drone }, droneHome: () => { home++; },
   };
-  new Function('context', `with(context) { ${compiled}; honk(); }`)(c);
+  eventsFactory(source)(c);
   listener({ code: 'KeyC', key: 'c', repeat: false, preventDefault() {} });   // C is the photo key; P pauses
   if (!s.drone) return { photo: c.photoRequested, horns };
   // While the drone flies, R flies it home instead of putting the car back on the road.
@@ -200,6 +219,7 @@ export function verifyPlayFlags(source, table = false) {
   // The camera drone: C lowers it (no photo), R flies it home (no road reset).
   assert.deepEqual(events(source, { fly: true, drone: true }), { photo: false, horns: 0, home: 1, resets: 0, down: true }, 'drone keys own C and R');
   assert.throws(() => assert.deepEqual(events(source.replace("'KeyR', 'KeyG'", "'KeyG'"), { fly: true, drone: true }), { photo: false, horns: 0, home: 1, resets: 0, down: true }), 'R that resets the car under a flying drone must fail');
+  assert.deepEqual(events(source, { fly: true, drone: true }), { photo: false, horns: 0, home: 1, resets: 0, down: true }, 'drone keys stay intact after mutated event check');
   if(source.includes('!fleet?.busy')){
     assert.deepEqual(events(source,{started:true,fleetBusy:true}),{photo:false,horns:0},'a fleet transition owns photo and horn input');
     assert.throws(()=>assert.deepEqual(events(source.replace('live() && !fleet?.busy','live()'),{started:true,fleetBusy:true}),{photo:false,horns:0}),'a horn that ignores the transition must fail');
@@ -219,6 +239,17 @@ export function verifyPlayFlags(source, table = false) {
     assert.equal(droneRadio(false, 'drone'), false, 'standalone drone hides radio behind title card');
     assert.equal(droneRadio(true, 'car'), false, 'car-launched drone keeps radio hidden');
   }
+  // Warm-cache isolation: a mutated source in the same process must not reuse the clean compiled frame, and vice versa.
+  if (source.includes('const worldRuns = frameLive && !document.hidden;')) {
+    const hidden = { hidden: true };
+    assert.deepEqual(observe(source, hidden), expected(hidden), 'clean frame before warm-cache check');
+    assert.throws(
+      () => assert.deepEqual(observe(playMutant(source, 'merge-world-clock'), hidden), expected(hidden)),
+      'changed source in same process must not reuse clean frame cache'
+    );
+    assert.deepEqual(observe(source, hidden), expected(hidden), 'clean frame after warm-cache check');
+  }
+  verifyFixtureCache(source);
   console.log(`PASS play flags: ${states().length} state cases, ${recorded.length} shipping frames, requested mail/photo consumers, relief/radio arguments, real key/horn handlers and 4 transitions`);
 }
 export function auditPlayFlags(source, ref) {
