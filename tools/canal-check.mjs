@@ -205,15 +205,17 @@ async function productionCheck(source) {
   assert.ok(trafficDraws <= 9 && trafficTriangles < 2000, 'bounded traffic geometry');
   assert.ok(gateDraws === 2 && gateTriangles > 120 && gateTriangles < 1200, `bounded SE sector gate geometry: draws=${gateDraws} tris=${gateTriangles}`);
   assert.ok(lowGateTriangles > 60 && lowGateTriangles < gateTriangles * 0.8, `LOW SE sector gates reduce triangles (${lowGateTriangles} vs ${gateTriangles})`);
-  // SE sector gates span the lock closed at t=0 and swing completely into their concrete recesses at t=30 (clearing the 24.4 m channel).
-  const checkSeGates = (sec, expectClosed) => {
-    canal.seconds = sec;
-    canal.update(0, { x: Infinity, z: Infinity, vx: 0, vz: 0, speed: 0 });
+  // SE sector gates span the lock closed at t=0 and swing completely into their concrete recesses at t=30 (clearing the full 24.4 m channel on BOTH desktop and LOW).
+  const checkSeGates = (inst, label, sec, expectClosed) => {
+    inst.seconds = sec;
+    inst.update(0, { x: Infinity, z: Infinity, vx: 0, vz: 0, speed: 0 });
     const L = { originE: 623573.983, originN: 5056202.730, ne: 0.657717, nn: 0.753265 };
-    let minAbsT = Infinity;
-    for (const g of canal.seGates) {
+    assert.equal(inst.seGates.length, 2, `${label}: two SE sector gate leaves`);
+    for (let li = 0; li < inst.seGates.length; li++) {
+      const g = inst.seGates[li];
       const cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y);
       const pos = g.geometry.getAttribute('position');
+      let minAbsT = Infinity, maxAbsT = 0;
       for (let i = 0; i < pos.count; i++) {
         const lx = pos.getX(i), lz = pos.getZ(i);
         const wx = g.position.x + lx * cy + lz * sy;
@@ -221,15 +223,20 @@ async function productionCheck(source) {
         const e = wx, n = -wz;
         const t = (e - L.originE) * L.ne + (n - L.originN) * L.nn;
         minAbsT = Math.min(minAbsT, Math.abs(t));
+        maxAbsT = Math.max(maxAbsT, Math.abs(t));
       }
+      if (expectClosed) assert.ok(minAbsT < 0.25, `${label} leaf ${li}: closed SE sector gate meets canal centreline (min|t|=${minAbsT.toFixed(2)} m)`);
+      else assert.ok(minAbsT >= 12.20 && maxAbsT <= 27.5, `${label} leaf ${li}: open SE sector gate clears full 24.4 m channel inside recess (min|t|=${minAbsT.toFixed(2)} m, max|t|=${maxAbsT.toFixed(2)} m)`);
     }
-    if (expectClosed) assert.ok(minAbsT < 0.5, `closed SE sector gates meet at canal centreline (min|t|=${minAbsT.toFixed(2)} m)`);
-    else assert.ok(minAbsT >= 11.4, `open SE sector gates clear the 24.4 m canal channel (min|t|=${minAbsT.toFixed(2)} m)`);
   };
-  checkSeGates(0, true);
-  checkSeGates(30, false);
+  checkSeGates(canal, 'desktop', 0, true);
+  checkSeGates(canal, 'desktop', 30, false);
+  checkSeGates(canalLow, 'LOW', 0, true);
+  checkSeGates(canalLow, 'LOW', 30, false);
   canal.seconds = 0;
   canal.update(0, { x: Infinity, z: Infinity, vx: 0, vz: 0, speed: 0 });
+  canalLow.seconds = 0;
+  canalLow.update(0, { x: Infinity, z: Infinity, vx: 0, vz: 0, speed: 0 });
   assert.ok(bridgeDraws === 2 && bridgeTriangles > 1500 && bridgeTriangles <= 6000, `bounded desktop swing bridge geometry: draws=${bridgeDraws} tris=${bridgeTriangles}`);
   assert.ok(lowBridgeDraws === 2 && lowBridgeTriangles > 800 && lowBridgeTriangles < bridgeTriangles * 0.75, `bounded LOW swing bridge geometry: draws=${lowBridgeDraws} tris=${lowBridgeTriangles} vs desktop ${bridgeTriangles}`);
   assert.equal(hiddenIds.get(1), false, 'generic highway deck hidden once swing bridge is placed');

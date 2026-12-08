@@ -8,10 +8,11 @@ import { Mesher, type RGB } from './yard-kit';
  * Canso Canal and tidal lock geometry at Port Hastings (EPSG:2961, metres).
  *
  * Public sources:
- * - Dimensions: Strait Area Museum / Transport Canada / Wikipedia ("Canso Canal"): single Seawaymax tidal lock,
- *   800 ft (243.8 m) gate-to-gate length, 80 ft (24.4 m) clear width, concrete walls, two pairs of steel sector gates.
- * - Alignment, wall extents and gate recesses: Province of Nova Scotia 1:10k NSTDB Structures
- *   (retaining walls OBJECTID 2556-2560, boom piers OBJECTID 2987-2993) and NRCan 1 m HRDEM DTM.
+ * - Published specs: Strait Area Museum / Transport Canada / Wikipedia ("Canso Canal"): single Seawaymax tidal lock,
+ *   800 ft (243.8 m) nominal usable gate-to-gate length, 80 ft (24.4 m) clear width, concrete walls, two pairs of steel sector gates.
+ * - Surveyed alignment, gate recess centres (265 m apart along the canal; ~252 m inner clear span between curved gate
+ *   leaves matching the 1 m DTM recess notches), wall extents, and boom piers: Province of Nova Scotia 1:10k NSTDB
+ *   Structures (retaining walls OBJECTID 2556-2560, boom piers OBJECTID 2987-2993) and NRCan 1 m HRDEM DTM.
  * - Look and materials (look-only, zero pixels copied): 5 Dec 2026 causeway drive footage and public canal photos.
  */
 export const CANSO_LOCK = Object.freeze({
@@ -26,12 +27,12 @@ export const CANSO_LOCK = Object.freeze({
   nn: 0.753265,
   /** Clear canal and lock chamber half-width: 12.2 m (24.4 m / 80 ft full width). */
   halfWidth: 12.2,
-  /** Sector gate recess centres along +s (distance between centres 265 m; clear chamber between recesses 249 m). */
+  /** Surveyed sector gate recess centres along +s (265 m recess-to-recess in NRCan 1 m DTM / NSTDB). */
   nwGateS: -189.0,
   seGateS: 76.0,
   /** Half-length of each sector gate recess mouth along s (recess spans sGate ± 9.0 m). */
   recessHalfS: 9.0,
-  /** Outer recess wall offset from centreline (|t| = 26.4 m, matching the 1 m DTM and clearing the 12.9 m open gate). */
+  /** Outer recess wall offset from centreline (|t| = 26.4 m, matching the 1 m DTM and clearing the open gate). */
   recessOuterT: 26.4,
   /** SW concrete wall span along s (from St. Georges Bay NW pier head to Strait of Canso SE pier head). */
   swMinS: -228.0,
@@ -52,19 +53,23 @@ export const CANSO_LOCK = Object.freeze({
   bridgeEastDeckWidth: 4.2,
   approachDeckWidth: 6.2,
   recessDeckWidth: 4.6,
+  /** Water-side coping cap overhang (metres) shared by the 3D coping mesh and deckHeight(). */
+  copingOverhang: 0.08,
   /** Wall depth below sea level so vertical concrete faces never expose an underside gap. */
   wallSubmerge: 2.4,
   /** Carved channel floor height (raw metres, strictly below SEA_LEVEL = -0.2 m). */
-  channelFloorRaw: -1.5,
+  channelFloorRaw: -2.5,
+  /** Deeper L8 channel carve right beside the ground-supported east Railroad approach (raw metres). */
+  bridgeNotchFloorRaw: -14.0,
   /** Sector gate leaf radius (metres from pintle pivot to curved steel skin face). */
-  gateRadius: 12.9,
+  gateRadius: 13.15,
   /** Pintle offset from gateS along s (metres) and from canal centreline along |t| (metres). */
   gatePintleDeltaS: -7.8,
-  gatePintleT: 12.8,
-  /** Sector arc span (radians, ~87 deg) so closed leaves seal both centreline and concrete wall cleanly. */
-  gateArcSpan: 1.518,
-  /** Open swing angle (radians, ~87 deg) that tucks each sector gate leaf completely inside its concrete recess. */
-  gateOpenAngle: 1.518,
+  gatePintleT: 13.05,
+  /** Sector arc span (radians, ~85.9 deg) so closed leaves seal both centreline and concrete wall cleanly. */
+  gateArcSpan: 1.50,
+  /** Open swing angle (radians, ~91.7 deg) so every open leaf vertex clears the full 24.4 m (|t| >= 12.2 m) channel. */
+  gateOpenAngle: 1.60,
 });
 
 /** Surveyed SE boom pier / mooring dolphin coordinates (NS NSTDB STBP60 OBJECTID 2987-2991, EPSG:2961). */
@@ -75,6 +80,84 @@ export const CANSO_BOOM_PIERS: readonly (readonly [number, number])[] = [
   [623870.11, 5056023.84],
   [623891.31, 5056015.24],
 ];
+
+/**
+ * Known false LiDAR / second-pass building artifacts sitting inside the Canso Canal cut
+ * (overhead transmission wires and closed SE sector gates: ids 438 & 1054 in cansocauseway,
+ * 2665 & 3017 in pointtupper). Anchored by exact surveyed position, source and dimensions so
+ * valid dry-bank buildings are never excluded.
+ */
+const BOGUS_CANAL_ARTIFACTS = Object.freeze([
+  { source: 'lidar', x: 623599.52, y: 5056156.48, length: 18.69, width: 4.80 },
+  { source: 'second_pass', x: 623633.19, y: 5056156.20, length: 35.49, width: 15.14 },
+]);
+
+/** Single-source-of-truth concrete wall segment shared by 3D mesh, terrain shaping, canopy mask and deck contact. */
+export interface CanalWallSegment {
+  readonly s0: number;
+  readonly t0: number;
+  readonly s1: number;
+  readonly t1: number;
+  readonly side: 1 | -1;
+  readonly deckW: number;
+  readonly copingRaw: number;
+  readonly kind: 'main' | 'recess' | 'headwall';
+}
+
+/** Build the complete list of concrete canal & lock wall segments from CANSO_LOCK. */
+function buildCanalWallSegments(): readonly CanalWallSegment[] {
+  const L = CANSO_LOCK;
+  const nw0 = L.nwGateS - L.recessHalfS;
+  const nw1 = L.nwGateS + L.recessHalfS;
+  const se0 = L.seGateS - L.recessHalfS;
+  const se1 = L.seGateS + L.recessHalfS;
+  const flareEndT = L.halfWidth + (L.neFlareStartS - L.neMinS) * L.neFlareSlope;
+  const out: CanalWallSegment[] = [];
+  const add = (
+    s0: number, t0: number, s1: number, t1: number,
+    side: 1 | -1, deckW: number, copingRaw: number, kind: 'main' | 'recess' | 'headwall' = 'main',
+  ) => out.push({ s0, t0, s1, t1, side, deckW, copingRaw, kind });
+
+  const addRecess = (gateS: number, side: 1 | -1) => {
+    const s0 = gateS - L.recessHalfS;
+    const s1 = gateS + L.recessHalfS;
+    const sBack0 = gateS - 8.0;
+    const sBack1 = gateS + 3.5;
+    const tIn = L.halfWidth * side;
+    const tOut = L.recessOuterT * side;
+    add(s0, tIn, sBack0, tOut, side, L.recessDeckWidth, L.lockCopingRaw, 'recess');
+    add(sBack0, tOut, sBack1, tOut, side, L.recessDeckWidth, L.lockCopingRaw, 'recess');
+    add(sBack1, tOut, s1, tIn, side, L.recessDeckWidth, L.lockCopingRaw, 'recess');
+  };
+
+  // 1. SW concrete canal & lock walls (t = -12.2 m).
+  add(L.swMinS, -L.halfWidth, nw0, -L.halfWidth, -1, L.lockDeckWidth, L.lockCopingRaw);
+  addRecess(L.nwGateS, -1);
+  add(nw1, -L.halfWidth, se0, -L.halfWidth, -1, L.lockDeckWidth, L.lockCopingRaw);
+  addRecess(L.seGateS, -1);
+  add(se1, -L.halfWidth, 88, -L.halfWidth, -1, L.lockDeckWidth, L.lockCopingRaw);
+  add(88, -L.halfWidth, L.swMaxS, -L.halfWidth, -1, L.lockDeckWidth, L.swSouthCopingRaw);
+  // SW NW & SE concrete return headwalls.
+  add(L.swMinS, -L.halfWidth - L.lockDeckWidth, L.swMinS, -L.halfWidth, -1, 3.2, L.lockCopingRaw, 'headwall');
+  add(L.swMaxS, -L.halfWidth, L.swMaxS, -L.halfWidth - L.lockDeckWidth, -1, 3.4, L.swSouthCopingRaw, 'headwall');
+
+  // 2. NE concrete canal & lock walls (t = +12.2 m + NW flared mooring wall).
+  add(L.neMinS, flareEndT, L.neFlareStartS, L.halfWidth, 1, L.approachDeckWidth, L.neNorthFlareCopingRaw);
+  add(L.neFlareStartS, L.halfWidth, nw0, L.halfWidth, 1, L.approachDeckWidth, L.lockCopingRaw);
+  addRecess(L.nwGateS, 1);
+  add(nw1, L.halfWidth, se0, L.halfWidth, 1, L.lockDeckWidth, L.lockCopingRaw);
+  addRecess(L.seGateS, 1);
+  add(se1, L.halfWidth, 136, L.halfWidth, 1, L.lockDeckWidth, L.lockCopingRaw);
+  add(136, L.halfWidth, 180, L.halfWidth, 1, L.bridgeEastDeckWidth, L.lockCopingRaw);
+  add(180, L.halfWidth, L.neMaxS, L.halfWidth, 1, L.approachDeckWidth, L.neSouthCopingRaw);
+  // NE SE-end concrete return headwall (flush inside s <= neMaxS).
+  add(L.neMaxS, L.halfWidth, L.neMaxS, L.halfWidth + L.approachDeckWidth, 1, 3.2, L.neSouthCopingRaw, 'headwall');
+
+  return Object.freeze(out);
+}
+
+/** Shared wall segment table driving 3D geometry, terrain shaping, canopy clearing and exact deck contact. */
+export const CANAL_WALL_SEGMENTS: readonly CanalWallSegment[] = buildCanalWallSegments();
 
 const LOCK_AREAS = new Set(['cansocauseway', 'pointtupper']);
 
@@ -121,17 +204,44 @@ export function canalYaw(): number {
 }
 
 /**
- * Identify false LiDAR / second-pass building detections sitting inside the Canso Canal cut
- * (overhead transmission wires and closed SE sector gates: ids 438 & 1054 in cansocauseway,
- * 2665 & 3017 in pointtupper). Never matches real OSM or provincial polygon buildings.
+ * Match one of the two known false LiDAR / second-pass building detections sitting inside the Canso Canal cut
+ * (overhead transmission wires and closed SE sector gates). Anchored to exact surveyed location, source and
+ * size so valid dry-bank buildings are never matched.
  */
 export function isBogusCanalLockBuilding(
-  b: Pick<Building, 'x' | 'y' | 'ground'> & { readonly source?: string },
+  b: Pick<Building, 'x' | 'y' | 'ground'> & { readonly source?: string; readonly length?: number; readonly width?: number; readonly footprint?: readonly (readonly [number, number])[] },
 ): boolean {
-  const { s, t } = canalProject(b.x, b.y);
-  if (s < CANSO_LOCK.swMinS - 12 || s > CANSO_LOCK.swMaxS + 15 || Math.abs(t) > 32) return false;
-  if (b.source === 'lidar' || b.source === 'second_pass') return true;
-  return b.source === undefined && b.ground < 1.5 && Math.abs(t) <= 24;
+  for (const ref of BOGUS_CANAL_ARTIFACTS) {
+    if (b.source !== undefined && b.source !== ref.source) continue;
+    if (Math.hypot(b.x - ref.x, b.y - ref.y) > 2.5) continue;
+    if (b.length !== undefined && Math.abs(b.length - ref.length) > 2.0) continue;
+    if (b.width !== undefined && Math.abs(b.width - ref.width) > 2.0) continue;
+    const overhangsWater = (b.footprint ?? [[b.x, b.y]]).some(([fe, fn]) => {
+      const p = canalProject(fe, fn);
+      const side: 1 | -1 = p.t >= 0 ? 1 : -1;
+      return Math.abs(p.t) < canalWallInnerT(p.s, side);
+    });
+    if (b.ground < 1.5 || overhangsWater) return true;
+  }
+  return false;
+}
+
+/**
+ * Filter a building list by building group (`buildingId ?? id`) so split wings are always excluded or kept together.
+ */
+export function filterCanalLockBuildings<T extends Pick<Building, 'id' | 'x' | 'y' | 'ground'> & {
+  readonly buildingId?: number;
+  readonly source?: string;
+  readonly length?: number;
+  readonly width?: number;
+  readonly footprint?: readonly (readonly [number, number])[];
+}>(list: readonly T[]): T[] {
+  const excludedGroups = new Set<number>();
+  for (const b of list) {
+    if (isBogusCanalLockBuilding(b)) excludedGroups.add(b.buildingId ?? b.id);
+  }
+  if (excludedGroups.size === 0) return [...list];
+  return list.filter(b => !excludedGroups.has(b.buildingId ?? b.id));
 }
 
 /**
@@ -155,27 +265,23 @@ export function canalWallInnerT(s: number, side: 1 | -1): number {
   return base + Math.max(recessAdd(L.nwGateS), recessAdd(L.seGateS));
 }
 
-/** Flat concrete coping raw height (metres above CGVD2013) along each wall side. */
+/** Exact flat concrete coping raw height (metres above CGVD2013) matching the discrete wall segments in CANAL_WALL_SEGMENTS. */
 export function canalCopingRaw(s: number, side: 1 | -1): number {
   const L = CANSO_LOCK;
-  if (side < 0) {
-    return L.lockCopingRaw + (L.swSouthCopingRaw - L.lockCopingRaw) * smooth(85, 89, s);
-  }
-  if (s < L.neFlareStartS) {
-    return L.lockCopingRaw + (L.neNorthFlareCopingRaw - L.lockCopingRaw) * smooth(L.neFlareStartS, L.neFlareStartS - 18, s);
-  }
-  return L.lockCopingRaw + (L.neSouthCopingRaw - L.lockCopingRaw) * smooth(177, 182, s);
+  if (side < 0) return s >= 88 ? L.swSouthCopingRaw : L.lockCopingRaw;
+  if (s < L.neFlareStartS) return L.neNorthFlareCopingRaw;
+  if (s >= 180) return L.neSouthCopingRaw;
+  return L.lockCopingRaw;
 }
 
-/** Concrete coping deck width (metres behind inner wall face) for each side and station along s. */
+/** Exact concrete coping deck width (metres behind inner wall face) matching CANAL_WALL_SEGMENTS. */
 export function canalDeckWidth(s: number, side: 1 | -1): number {
   const L = CANSO_LOCK;
-  const inRecess = Math.abs(s - L.nwGateS) < L.recessHalfS + 0.5 || Math.abs(s - L.seGateS) < L.recessHalfS + 0.5;
+  const inRecess = Math.abs(s - L.nwGateS) < L.recessHalfS || Math.abs(s - L.seGateS) < L.recessHalfS;
   if (inRecess) return L.recessDeckWidth;
   if (side > 0) {
-    // Narrow the NE coping deck cleanly past the Swing Bridge east abutment (t = +19 m) so Highway 104 embankment stays untouched.
-    if (s >= 136 && s <= 186) return L.bridgeEastDeckWidth;
-    if (s < -230 || s > 186) return L.approachDeckWidth;
+    if (s >= 136 && s < 180) return L.bridgeEastDeckWidth;
+    if (s < L.nwGateS - L.recessHalfS || s >= 180) return L.approachDeckWidth;
   }
   return L.lockDeckWidth;
 }
@@ -185,12 +291,33 @@ function liftHeight(raw: number, seaLevel: number, exag: number): number {
 }
 
 /**
+ * Exact segment-footprint hit test matching addWallSegment's coping top box (including the 0.08 m water-side overhang
+ * and 0.02 m end-cap overlap). Used by deckHeight() so mesh geometry and wheel contact agree everywhere.
+ */
+function segmentCopingRawAt(seg: CanalWallSegment, s: number, t: number, pad = 0): number | null {
+  const ds = seg.s1 - seg.s0, dt = seg.t1 - seg.t0, totalLen = Math.hypot(ds, dt);
+  if (totalLen < 0.1) return null;
+  const sm = (seg.s0 + seg.s1) * 0.5, tm = (seg.t0 + seg.t1) * 0.5;
+  const ux = ds / totalLen, ut = dt / totalLen;
+  // Canal-local x = s, z = -t; rotY(atan2(dt, ds)) maps local +x to (ux, -ut) and local +z to (ut, ux) -> (ds=+ut, dt=-ux).
+  // So outward along local +z has (ds, dt) = (ut, -ux), and outward into bank (outSign = -seg.side) has:
+  const outSign = -seg.side;
+  const os = outSign * ut, ot = -outSign * ux;
+  const relS = s - sm, relT = t - tm;
+  const along = relS * ux + relT * ut;
+  if (Math.abs(along) > totalLen * 0.5 + 0.02 + pad) return null;
+  const outDist = relS * os + relT * ot;
+  if (outDist < -CANSO_LOCK.copingOverhang - pad || outDist > seg.deckW + pad) return null;
+  return seg.copingRaw;
+}
+
+/**
  * Runtime terrain shaping site for the Canso Canal & Lock (`cansocauseway` and `pointtupper`).
  *
- * Eliminates diagonal heightfield saw-tooth earth wedges at every LOD (L5-L8, phone LOW & desktop)
- * by carving the canal channel and the first 2.6 m beneath each vertical concrete wall below sea level,
- * ramping smoothly underneath the solid concrete coping decks, and keeping flat level land behind the walls
- * while preserving Highway 104, Railroad and every real NE/SW building footprint untouched.
+ * Eliminates diagonal heightfield saw-tooth earth wedges at every rendered LOD (L5-L8, phone LOW & desktop)
+ * by scaling the under-wall carve with tile sample spacing (`mpp`), protecting the ground-supported
+ * Highway 104 and Railroad east approaches on fine L8 tiles, flattening the terrace behind the walls,
+ * and matching concrete coping contact to the exact `CANAL_WALL_SEGMENTS` mesh footprints.
  */
 export class CanalLockSite implements Site {
   readonly roadField = false as const;
@@ -211,10 +338,10 @@ export class CanalLockSite implements Site {
     this.ve = village[0];
     this.vn = village[1];
     const corners = [
-      canalToMap(CANSO_LOCK.neMinS - 20, -72),
-      canalToMap(CANSO_LOCK.neMinS - 20, 75),
-      canalToMap(CANSO_LOCK.neMaxS + 25, -72),
-      canalToMap(CANSO_LOCK.neMaxS + 25, 75),
+      canalToMap(CANSO_LOCK.neMinS - 64, -92),
+      canalToMap(CANSO_LOCK.neMinS - 64, 96),
+      canalToMap(CANSO_LOCK.neMaxS + 64, -92),
+      canalToMap(CANSO_LOCK.neMaxS + 64, 96),
     ];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [e, n] of corners) {
@@ -225,26 +352,43 @@ export class CanalLockSite implements Site {
     this.box = [x0, z0, x1, z1];
   }
 
-  private wallRangeMask(s: number, side: 1 | -1): number {
+  private wallRangeMask(s: number, side: 1 | -1, pad = 1): number {
     const L = CANSO_LOCK;
     const sMin = side < 0 ? L.swMinS : L.neMinS;
     const sMax = side < 0 ? L.swMaxS : L.neMaxS;
-    return smooth(sMin - 3, sMin + 1, s) * (1 - smooth(sMax - 1, sMax + 3, s));
+    return smooth(sMin - pad - 2, sMin + 1, s) * (1 - smooth(sMax - 1, sMax + pad + 2, s));
   }
 
-  /** Shape canal water below sea level, hide the slope under the solid concrete coping, and flatten behind the walls. */
-  height(x: number, z: number, surveyed: number): number {
+  /** Shape canal water below sea level at every LOD, hide the bank ramp under concrete, and protect road/rail approaches. */
+  height(x: number, z: number, surveyed: number, level = 8): number {
     const e = x + this.ve, n = this.vn - z;
     const { s, t } = canalProject(e, n);
     const L = CANSO_LOCK;
-    if (s < L.neMinS - 14 || s > L.neMaxS + 16) return surveyed;
+    const lv = Math.max(0, Math.min(8, level));
+    // Match Terrain.segFor(level): L7-L8 use 128 mesh cells/tile (4 m / 2 m), L5-L6 use 64 cells/tile (32 m / 16 m).
+    const meshStep = (65536 / (1 << lv)) / (lv >= 7 ? 128 : 64);
+    const diagPad = meshStep * Math.SQRT2;
+    if (s < L.neMinS - diagPad - 12 || s > L.neMaxS + diagPad + 14) return surveyed;
 
     const side: 1 | -1 = t >= 0 ? 1 : -1;
     const absT = Math.abs(t);
     const inner = canalWallInnerT(s, side);
     const d = absT - inner; // < 0 in water, >= 0 behind inner concrete wall face
 
-    // 1. Inside the open water channel (and up to 2.6 m beneath each concrete wall so coarse LOD triangles never poke into water).
+    // Coarse LODs (L5-L7): carve every mesh vertex within one mesh-cell diagonal of the open canal water (including recesses)
+    // strictly below sea level so diagonal rendered triangles never poke above SEA_LEVEL (-0.20 m) inside the canal.
+    if (lv <= 7) {
+      const inCanalS = s >= (side < 0 ? L.swMinS : L.neMinS) - diagPad && s <= (side < 0 ? L.swMaxS : L.neMaxS) + diagPad;
+      const coarseInner = Math.max(inner, canalWallInnerT(s - diagPad, side), canalWallInnerT(s + diagPad, side));
+      if (inCanalS && absT - coarseInner <= diagPad + 0.5) {
+        return Math.min(surveyed, L.channelFloorRaw);
+      }
+      // Also keep SW bay-mouth approaches submerged inside the channel width.
+      if (side < 0 && s >= L.neMinS - diagPad && s <= L.neMaxS + diagPad && absT <= L.halfWidth + diagPad + 0.5) {
+        return Math.min(surveyed, L.channelFloorRaw);
+      }
+    }
+
     const swActive = this.wallRangeMask(s, -1);
     const neActive = this.wallRangeMask(s, 1);
     const sideMask = side < 0 ? swActive : neActive;
@@ -259,25 +403,42 @@ export class CanalLockSite implements Site {
       return surveyed;
     }
 
+    // Fine L8 east abutment notch (s in 160..182, side > 0): protect ground-supported Highway 104 (t >= 17.2 m)
+    // and Railroad (t >= 13.67 m) east approaches bit-for-bit while keeping every L8 water triangle below -0.20 m.
+    if (level >= 8 && side > 0 && s >= 160 && s <= 182) {
+      if (absT >= 12.65) return surveyed;
+      if (d <= 0.35) return Math.min(surveyed, L.bridgeNotchFloorRaw);
+      const u = smooth(0.35, 0.45, d);
+      return L.bridgeNotchFloorRaw + (surveyed - L.bridgeNotchFloorRaw) * u;
+    }
+
     const deckW = canalDeckWidth(s, side);
-    // Keep the ramp strictly underneath the solid concrete deck (never protruding past d = 0 or above coping).
     const under = side > 0 && s >= 134 && s <= 188 ? 1.8 : 2.6;
     const rampEnd = Math.max(under + 1.2, deckW - 1.1);
     const coping = canalCopingRaw(s, side);
 
     if (d <= under) {
-      // Pure water or buried under the inner concrete wall.
-      const w = sideMask;
-      return surveyed + (L.channelFloorRaw - surveyed) * w;
+      return surveyed + (L.channelFloorRaw - surveyed) * sideMask;
     }
 
-    // Outside Highway 104 / Railroad east abutment zone (s in 140..192, t > 16.4), protect the road embankment completely.
+    // Under any concrete recess apron corner (extending NW/SE of the diagonal recess walls on dry ground), keep terrain
+    // cleanly below coping height so grass slivers never poke through the outer recess concrete deck.
+    if (Math.abs(s - L.nwGateS) <= L.recessHalfS + L.recessDeckWidth + 2.5 || Math.abs(s - L.seGateS) <= L.recessHalfS + L.recessDeckWidth + 2.5) {
+      for (const seg of CANAL_WALL_SEGMENTS) {
+        if (seg.kind !== 'recess' || seg.side !== side) continue;
+        if (segmentCopingRawAt(seg, s, t, 1.4) !== null) {
+          return Math.min(surveyed, seg.copingRaw - 0.18);
+        }
+      }
+    }
+
+    // Outside Highway 104 / Railroad east abutment zone (s in 134..192, side > 0), protect the approach embankment.
     const bridgeEastGuard = side > 0 ? smooth(134, 144, s) * (1 - smooth(182, 192, s)) : 0;
     const flatOuter = bridgeEastGuard > 0.5 ? deckW + 0.3 : deckW + 4.8;
     const blendOuter = bridgeEastGuard > 0.5 ? deckW + 1.2 : deckW + 10.5;
     if (d >= blendOuter) return surveyed;
 
-    // Keep real NE buildings (starting at t = +26.1 m) and SW roads/towers untouched by capping outer reach on NE lock bank.
+    // Keep real NE buildings (starting at t = +26.1 m) untouched by capping outer reach on NE lock bank.
     const maxBlendT = side > 0 && s > -250 && s < 135 ? 25.8 : Infinity;
     if (absT >= maxBlendT) return surveyed;
 
@@ -300,7 +461,6 @@ export class CanalLockSite implements Site {
     if (maxBlendT < Infinity && absT > maxBlendT - 3.0) {
       weight *= 1 - smooth(maxBlendT - 3.0, maxBlendT, absT);
     }
-    // Fade smoothly at the north and south ends of the concrete walls into natural shore.
     return surveyed + (target - surveyed) * weight;
   }
 
@@ -309,8 +469,31 @@ export class CanalLockSite implements Site {
   }
 
   /** Clear stray LiDAR DSM trees/canopy across the canal channel, concrete walls, gate recesses and flat aprons. */
-  clearCanopy(x: number, z: number): boolean {
-    return this.excludesCanopy(x + this.ve, this.vn - z);
+  clearCanopy(x: number, z: number, level = 8): boolean {
+    const e = x + this.ve, n = this.vn - z;
+    if (this.excludesCanopy(e, n)) return true;
+    if (level <= 7) {
+      // On coarse LODs (L5-L7), also clear canopy over the mesh-cell carve halo plus Terrain's 6 m hull averaging window
+      // so averaged tree hulls never lift a carved canal-edge vertex above SEA_LEVEL, without removing any L8 trees.
+      const { s, t } = canalProject(e, n);
+      const L = CANSO_LOCK;
+      const lv = Math.max(0, Math.min(7, level));
+      const meshStep = (65536 / (1 << lv)) / (lv >= 7 ? 128 : 64);
+      const pad = meshStep * Math.SQRT2 + 8.0;
+      const side: 1 | -1 = t >= 0 ? 1 : -1;
+      const sMin = side < 0 ? L.swMinS : L.neMinS;
+      const sMax = side < 0 ? L.swMaxS : L.neMaxS;
+      if (s >= sMin - pad && s <= sMax + pad) {
+        const coarseInner = Math.max(
+          canalWallInnerT(s, side),
+          canalWallInnerT(s - pad, side),
+          canalWallInnerT(s + pad, side),
+        );
+        if (Math.abs(t) <= coarseInner + pad) return true;
+      }
+      if (side < 0 && s >= L.neMinS - pad && s <= L.neMaxS + pad && Math.abs(t) <= L.halfWidth + pad) return true;
+    }
+    return false;
   }
 
   readonly excludesCanopy = (east: number, north: number): boolean => {
@@ -328,40 +511,47 @@ export class CanalLockSite implements Site {
     return Math.abs(t) <= inner + deckW + pad;
   };
 
-  /** Exact drivable height on top of the flat concrete lock coping aprons. */
+  /** Exact drivable height on top of every concrete coping slab in CANAL_WALL_SEGMENTS (agrees with downward mesh rays). */
   deckHeight(x: number, z: number): number | null {
     const e = x + this.ve, n = this.vn - z;
     const { s, t } = canalProject(e, n);
     const L = CANSO_LOCK;
-    const side: 1 | -1 = t >= 0 ? 1 : -1;
-    const sMin = side < 0 ? L.swMinS : L.neMinS;
-    const sMax = side < 0 ? L.swMaxS : L.neMaxS;
-    if (s < sMin || s > sMax) return null;
-    const inner = canalWallInnerT(s, side);
-    const deckW = canalDeckWidth(s, side);
-    const d = Math.abs(t) - inner;
-    if (d < 0 || d > deckW) return null;
-    return liftHeight(canalCopingRaw(s, side), this.seaLevel, this.exag);
+    if (s < L.neMinS - 5 || s > L.neMaxS + 5 || Math.abs(t) > L.recessOuterT + L.recessDeckWidth + 10) return null;
+    let bestRaw = -Infinity;
+    for (const seg of CANAL_WALL_SEGMENTS) {
+      const h = segmentCopingRawAt(seg, s, t);
+      if (h !== null && h > bestRaw) bestRaw = h;
+    }
+    // Also cover the four solid concrete pintle corner quoins.
+    for (const gateS of [L.nwGateS, L.seGateS]) {
+      for (const side of [-1, 1] as const) {
+        const ps = gateS + L.gatePintleDeltaS - 0.6;
+        const pt = side * L.gatePintleT;
+        if (Math.abs(s - ps) <= 1.15 && Math.abs(t - pt) <= 0.95 && L.lockCopingRaw > bestRaw) {
+          bestRaw = L.lockCopingRaw;
+        }
+      }
+    }
+    if (bestRaw === -Infinity) return null;
+    return liftHeight(bestRaw, this.seaLevel, this.exag);
   }
 }
 
-/** Add a straight concrete wall segment (split into ~24 m poured-concrete monoliths) in canal-local coords (x = s, z = -t). */
+/** Add a straight concrete wall segment (split into poured-concrete monoliths) in canal-local coords (x = s, z = -t). */
 function addWallSegment(
   m: Mesher,
   frame: THREE.Matrix4,
-  s0: number,
-  t0: number,
-  s1: number,
-  t1: number,
-  side: 1 | -1,
-  deckW: number,
+  seg: CanalWallSegment,
   yBot: number,
   yWet: number,
-  yTop: number,
+  seaLevel: number,
+  exag: number,
   low: boolean,
 ): void {
+  const { s0, t0, s1, t1, side, deckW, copingRaw } = seg;
   const ds = s1 - s0, dt = t1 - t0, totalLen = Math.hypot(ds, dt);
   if (totalLen < 0.1) return;
+  const yTop = liftHeight(copingRaw, seaLevel, exag);
   const panels = Math.max(1, Math.round(totalLen / (low ? 48 : 36)));
   const yaw = Math.atan2(dt, ds);
   const outSign = -side; // +1 for SW (+z), -1 for NE (-z)
@@ -369,8 +559,8 @@ function addWallSegment(
   const wetH = Math.max(0.2, yWet - yBot);
   const capThick = 0.24;
   const wallH = Math.max(0.2, (yTop - capThick) - yWet);
-  const capW = deckW + 0.08;
-  const capZ = outSign * (capW * 0.5 - 0.08);
+  const capW = deckW + CANSO_LOCK.copingOverhang;
+  const capZ = outSign * (capW * 0.5 - CANSO_LOCK.copingOverhang);
   const shade = (k: RGB, d: number): RGB => [k[0] + d, k[1] + d, k[2] + d];
 
   for (let i = 0; i < panels; i++) {
@@ -395,29 +585,18 @@ function addWallSegment(
   }
 }
 
-/** Add a concrete sector-gate recess pocket around `gateS` on `side` (`+1` NE, `-1` SW). */
-function addGateRecess(
+/** Add the concrete pintle quoin buttress and gate-machinery housing at one sector-gate recess. */
+function addGateRecessFixtures(
   m: Mesher,
   frame: THREE.Matrix4,
   gateS: number,
   side: 1 | -1,
   yBot: number,
-  yWet: number,
   yTop: number,
-  low: boolean,
 ): void {
   const L = CANSO_LOCK;
-  const s0 = gateS - L.recessHalfS;
-  const s1 = gateS + L.recessHalfS;
   const sBack0 = gateS - 8.0;
   const sBack1 = gateS + 3.5;
-  const tIn = L.halfWidth * side;
-  const tOut = L.recessOuterT * side;
-  const deckW = L.recessDeckWidth;
-  // Asymmetric quarter-circle concrete recess: tight radial backwall behind the pintle, wide outer pocket, angled SE return.
-  addWallSegment(m, frame, s0, tIn, sBack0, tOut, side, deckW, yBot, yWet, yTop, low);
-  addWallSegment(m, frame, sBack0, tOut, sBack1, tOut, side, deckW, yBot, yWet, yTop, low);
-  addWallSegment(m, frame, sBack1, tOut, s1, tIn, side, deckW, yBot, yWet, yTop, low);
   // Solid concrete pintle quoin buttress anchoring the vertical sector-gate hinge straight into the NW recess corner.
   const pintleS = gateS + L.gatePintleDeltaS;
   const pintleT = side * L.gatePintleT;
@@ -450,13 +629,10 @@ export function addSectorGateLeaf(
   const R = CANSO_LOCK.gateRadius;
   const h = yTop - yBot;
   const midY = (yBot + yTop) * 0.5;
-  // When closed, the leaf spans from pintle at t = side * (halfWidth + 0.6) toward t = 0 (z = 0).
-  // Direction from pintle toward centreline is dirZ = side (for NE side=+1, pintle is at z=-12.8 so centreline is +z;
-  // for SW side=-1, pintle is at z=+12.8 so centreline is -z!).
   const dirZ = side;
-  // Sector arc spans [0, gateArcSpan] (~87 deg):
-  // - Closed (open = 0): a=0 meets the opposite leaf at the canal centreline (t = 0) and a=87 deg seals flush at |t| = 12.2 m.
-  // - Open (open = 1, rotated by side * gateOpenAngle): a shifts to [87, 174 deg], tucking cleanly inside the |t| <= 26.4 m recess.
+  // Sector arc spans [0, gateArcSpan] (~85.9 deg):
+  // - Closed (open = 0): a=0 meets the opposite leaf at the canal centreline (t = 0) and a=85.9 deg seals flush at |t| = 12.2 m.
+  // - Open (open = 1, rotated by side * gateOpenAngle = 91.7 deg): every vertex clears |t| >= 12.2 m inside the concrete recess.
   const segs = low ? 5 : 8;
   const aStart = 0;
   const aEnd = CANSO_LOCK.gateArcSpan;
@@ -534,7 +710,6 @@ export function sectorGatePintleWorld(
   side: 1 | -1,
   village: readonly [number, number],
 ): { x: number; z: number } {
-  // Pintle sits just behind the wall corner at |t| = gatePintleT (12.8 m), s = gateS + gatePintleDeltaS (-4.8 m).
   const [e, n] = canalToMap(gateS + CANSO_LOCK.gatePintleDeltaS, side * CANSO_LOCK.gatePintleT);
   return { x: e - village[0], z: village[1] - n };
 }
@@ -562,40 +737,20 @@ export function buildCanalLockGeometry(
   const yBot = seaLevel - L.wallSubmerge;
   const yWet = seaLevel + 0.52;
   const yLock = liftHeight(L.lockCopingRaw, seaLevel, exag);
-  const ySwSouth = liftHeight(L.swSouthCopingRaw, seaLevel, exag);
   const yNeSouth = liftHeight(L.neSouthCopingRaw, seaLevel, exag);
-  const yNeFlare = liftHeight(L.neNorthFlareCopingRaw, seaLevel, exag);
+  const nw1 = L.nwGateS + L.recessHalfS;
+  const se0 = L.seGateS - L.recessHalfS;
 
-  const nw0 = L.nwGateS - L.recessHalfS; // -197
-  const nw1 = L.nwGateS + L.recessHalfS; // -181
-  const se0 = L.seGateS - L.recessHalfS; // +68
-  const se1 = L.seGateS + L.recessHalfS; // +84
-
-  // 1. SW concrete canal & lock walls (t = -12.2 m): NW forebay, NW recess, lock chamber, SE recess, SE bridge & exit wall.
-  addWallSegment(m, frame, L.swMinS, -L.halfWidth, nw0, -L.halfWidth, -1, L.lockDeckWidth, yBot, yWet, yLock, low);
-  addGateRecess(m, frame, L.nwGateS, -1, yBot, yWet, yLock, low);
-  addWallSegment(m, frame, nw1, -L.halfWidth, se0, -L.halfWidth, -1, L.lockDeckWidth, yBot, yWet, yLock, low);
-  addGateRecess(m, frame, L.seGateS, -1, yBot, yWet, yLock, low);
-  addWallSegment(m, frame, se1, -L.halfWidth, 88, -L.halfWidth, -1, L.lockDeckWidth, yBot, yWet, yLock, low);
-  addWallSegment(m, frame, 88, -L.halfWidth, L.swMaxS, -L.halfWidth, -1, L.lockDeckWidth, yBot, yWet, ySwSouth, low);
-
-  // SW NW & SE end concrete return headwalls (closing the pier tips cleanly into St. Georges Bay and Strait of Canso).
-  addWallSegment(m, frame, L.swMinS, -L.halfWidth - L.lockDeckWidth, L.swMinS, -L.halfWidth, -1, 3.2, yBot, yWet, yLock, low);
-  addWallSegment(m, frame, L.swMaxS, -L.halfWidth, L.swMaxS, -L.halfWidth - L.lockDeckWidth, -1, 3.4, yBot, yWet, ySwSouth, low);
-
-  // 2. NE concrete canal & lock walls (t = +12.2 m): NW flared mooring wall, NW forebay, NW recess, lock chamber, SE recess, bridge wall, SE exit wall.
-  const flareEndT = canalWallInnerT(L.neMinS, 1);
-  addWallSegment(m, frame, L.neMinS, flareEndT, L.neFlareStartS, L.halfWidth, 1, L.approachDeckWidth, yBot, yWet, yNeFlare, low);
-  addWallSegment(m, frame, L.neFlareStartS, L.halfWidth, nw0, L.halfWidth, 1, L.approachDeckWidth, yBot, yWet, yLock, low);
-  addGateRecess(m, frame, L.nwGateS, 1, yBot, yWet, yLock, low);
-  addWallSegment(m, frame, nw1, L.halfWidth, se0, L.halfWidth, 1, L.lockDeckWidth, yBot, yWet, yLock, low);
-  addGateRecess(m, frame, L.seGateS, 1, yBot, yWet, yLock, low);
-  addWallSegment(m, frame, se1, L.halfWidth, 136, L.halfWidth, 1, L.lockDeckWidth, yBot, yWet, yLock, low);
-  // Narrower NE wall past the Swing Bridge east abutment (keeps Highway 104 embankment untouched).
-  addWallSegment(m, frame, 136, L.halfWidth, 180, L.halfWidth, 1, L.bridgeEastDeckWidth, yBot, yWet, yLock, low);
-  addWallSegment(m, frame, 180, L.halfWidth, L.neMaxS, L.halfWidth, 1, L.approachDeckWidth, yBot, yWet, yNeSouth, low);
-  // NE SE-end return headwall.
-  addWallSegment(m, frame, L.neMaxS, L.halfWidth + L.approachDeckWidth, L.neMaxS, L.halfWidth, 1, 3.2, yBot, yWet, yNeSouth, low);
+  // 1. All SW & NE concrete canal walls, gate recesses, and pier headwalls from the shared segment table.
+  for (const seg of CANAL_WALL_SEGMENTS) {
+    addWallSegment(m, frame, seg, yBot, yWet, seaLevel, exag, low);
+  }
+  // 2. Concrete pintle quoin buttresses and gate-machinery housings at all four recesses.
+  for (const gateS of [L.nwGateS, L.seGateS]) {
+    for (const side of [-1, 1] as const) {
+      addGateRecessFixtures(m, frame, gateS, side, yBot, yLock);
+    }
+  }
 
   // 3. Closed NW steel sector gates (plus static closed SE gates when animated Canal is absent, e.g. pointtupper).
   const staticGates = includeSeGates ? [L.nwGateS, L.seGateS] : [L.nwGateS];
@@ -608,7 +763,7 @@ export function buildCanalLockGeometry(
     }
   }
 
-  // 4. Mooring bollards & rub timbers along the 244 m lock chamber (every 28 m on desktop, 56 m on LOW).
+  // 4. Mooring bollards & rub timbers along the lock chamber (every 28 m on desktop, 56 m on LOW).
   const bollardStep = low ? 56 : 28;
   for (let s = -168; s <= 56; s += bollardStep) {
     for (const side of [-1, 1] as const) {

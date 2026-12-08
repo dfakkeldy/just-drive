@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { CausewaySite, CausewayBoulders, CAUSEWAY_SPAN, causewayTowerFootprints, buildQuarryBoulderGeometry } from '../web/src/causeway-riprap.ts';
 import { CausewayFixtures, CAUSEWAY_FIXTURES, causewayCustomTowers } from '../web/src/causeway-fixtures.ts';
-import { CanalLockSite, CANSO_LOCK, canalProject, canalToMap, canalWallInnerT, canalCopingRaw, isBogusCanalLockBuilding } from '../web/src/canal-lock.ts';
+import { CanalLockSite, CANSO_LOCK, canalProject, canalToMap, canalWallInnerT, canalCopingRaw, isBogusCanalLockBuilding, filterCanalLockBuildings } from '../web/src/canal-lock.ts';
 import { TroyTrailheadSite, TroyTrailhead, TROY_TRAILHEAD } from '../web/src/troy-trailhead.ts';
 import { CausewayCableRail, CABLE_RAIL, buildCausewayCableRuns } from '../web/src/guardrail-cable.ts';
 import { RAIL_ANCHOR, RAIL_CABLE, RAIL_METAL_POST } from '../web/src/guardrail-look.ts';
@@ -1947,6 +1947,11 @@ for (const area of ['cansocauseway', 'pointtupper']) {
           const e0 = manifest.origin[0] + i * ts, n1 = manifest.origin[1] - j * ts;
           if (e0 + ts < 621200 || e0 > 621560 || n1 < 5060800 || n1 - ts > 5061020) continue;
           await t.loadNow(lv, i, j);
+          const loaded = t.tiles.get(`${lv}/${i}_${j}`);
+          if (loaded?.mesh) {
+            loaded.mesh.visible = true;
+            loaded.mesh.material.uniforms.hideQuad.value.set(0, 0, 0, 0);
+          }
         }
       }
       return t;
@@ -2077,7 +2082,7 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     }
   }
 
-  // 5b. Canso Canal lock terrain shaping, floating-building filter & concrete wall checks on real baked data.
+  // 5b. Canso Canal lock terrain shaping, floating-building filter, separate-LOD triangle clearance & concrete wall checks on real baked data.
   {
     const lockSite = CanalLockSite.forArea(area, manifest.village, 1.5, -0.2);
     assert.ok(lockSite && lockSite.roadField === false, `${area}: CanalLockSite builds without blank road fields`);
@@ -2100,9 +2105,22 @@ for (const area of ['cansocauseway', 'pointtupper']) {
       }
     };
     mustFail(`${area}: unfiltered baked buildings fail floating-canal-building check`, () => assertNoFloatingCanalBuildings(allBldgs));
-    const filteredBldgs = allBldgs.filter(b => !isBogusCanalLockBuilding(b));
-    assert.equal(allBldgs.length - filteredBldgs.length, 2, `${area}: exactly two bogus LiDAR canal buildings excluded`);
+    const filteredBldgs = filterCanalLockBuildings(allBldgs);
+    const removedIds = allBldgs.filter(b => !filteredBldgs.includes(b)).map(b => b.id).sort((a, b) => a - b);
+    const expectedIds = area === 'cansocauseway' ? [438, 1054] : [2665, 3017];
+    assert.deepEqual(removedIds, expectedIds, `${area}: exact bogus LiDAR canal building IDs excluded (${removedIds.join(',')})`);
     assertNoFloatingCanalBuildings(filteredBldgs);
+    // Dry-bank synthetic LiDAR building near the lock stays untouched; split wings sharing buildingId exclude together.
+    const [dryE, dryN] = canalToMap(0, 27);
+    const synthDryLidar = { id: 99001, x: dryE, y: dryN, ground: 3.0, source: 'lidar', length: 12, width: 8 };
+    assert.equal(isBogusCanalLockBuilding(synthDryLidar), false, `${area}: dry-bank LiDAR building at (s=0,t=27) preserved`);
+    const bogusSample = allBldgs.find(b => b.id === expectedIds[0]);
+    const splitGroup = [
+      { ...bogusSample, id: 99101, buildingId: 9999 },
+      { ...synthDryLidar, id: 99102, buildingId: 9999 },
+      synthDryLidar,
+    ];
+    assert.deepEqual(filterCanalLockBuildings(splitGroup).map(b => b.id), [99001], `${area}: split-building wings sharing buildingId exclude together`);
     // Real OSM/polygon NE canal buildings (t ~ 26..56 m) stay intact and grounded.
     const keptRealNe = filteredBldgs.filter(b => {
       const p = canalProject(b.x, b.y);
@@ -2110,62 +2128,139 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     });
     assert.ok(keptRealNe.length >= 6, `${area}: all ${keptRealNe.length} real NE canal buildings preserved`);
 
-    // Load real L8 & L7 tiles over the Canso Canal with CanalLockSite and verify:
-    // (a) zero earth wedges inside canal water and under inner concrete wall faces;
-    // (b) flat coping terrace behind walls; (c) Highway 104 bridge approaches & real NE buildings untouched.
-    if (area === 'cansocauseway') {
-      const loadCanalTerrain = async (withLock, levels) => {
-        const t = new Terrain(manifest, dir, {}, 1.5, -0.2);
-        if (withLock) t.sites.push(lockSite);
-        for (const lv of levels) {
-          const ts = manifest.size / (1 << lv);
-          for (const k of manifest.levels?.[String(lv)] ?? []) {
-            const [i, j] = k.split('_').map(Number);
-            const e0 = manifest.origin[0] + i * ts, n1 = manifest.origin[1] - j * ts;
-            if (e0 + ts < 623200 || e0 > 623900 || n1 < 5055950 || n1 - ts > 5056580) continue;
-            await t.loadNow(lv, i, j);
+    const loadCanalTerrain = async (withLock, levels) => {
+      const t = new Terrain(manifest, dir, {}, 1.5, -0.2);
+      if (withLock) {
+        t.sites.push(lockSite);
+        t.canopyExcludes = lockSite.excludesCanopy;
+      }
+      for (const lv of levels) {
+        const ts = manifest.size / (1 << lv);
+        for (const k of manifest.levels?.[String(lv)] ?? []) {
+          const [i, j] = k.split('_').map(Number);
+          const e0 = manifest.origin[0] + i * ts, n1 = manifest.origin[1] - j * ts;
+          if (e0 + ts < 623200 || e0 > 623900 || n1 < 5055950 || n1 - ts > 5056580) continue;
+          await t.loadNow(lv, i, j);
+          const loaded = t.tiles.get(`${lv}/${i}_${j}`);
+          if (loaded?.mesh) {
+            loaded.mesh.visible = true;
+            loaded.mesh.material.uniforms.hideQuad.value.set(0, 0, 0, 0);
           }
         }
-        return t;
-      };
-      const baseCanalT = await loadCanalTerrain(false, [8, 7]);
-      const shapedCanalT = await loadCanalTerrain(true, [8, 7]);
-      // Every sample in water and 2 m behind inner concrete wall stays strictly below sea level (-0.2 m) -> zero earth wedges!
-      for (const s0 of [-210, -189, -120, -40, 20, 76, 120, 155, 200]) {
-        for (const t0 of [-13.8, -12.2, -6, 0, 6, 12.2, 13.8]) {
+      }
+      return t;
+    };
+
+    // Separate-LOD rendered triangle clearance (L5, L6, L7, L8 loaded individually) in BOTH cansocauseway and pointtupper:
+    // zero rendered terrain triangles may break above SEA_LEVEL (-0.20 m) anywhere inside the open canal water channel.
+    for (const lv of [5, 6, 7, 8]) {
+      const lodT = await loadCanalTerrain(true, [lv]);
+      assert.ok(lodT.tiles.size > 0, `${area} L${lv}: loaded canal tiles (${lodT.tiles.size})`);
+      for (const s0 of [-220, -189, -150, -90, -30, 30, 76, 120, 143, 160, 171, 179, 200]) {
+        for (const t0 of [-12.15, -11.0, -6.0, 0.0, 6.0, 11.0, 12.15]) {
           const [pe, pn] = canalToMap(s0, t0);
-          const h = shapedCanalT.heightAt(pe - vx, vy - pn);
-          assert.ok(h !== null && h < -0.25, `canal cut (s=${s0}, t=${t0}) stays submerged below sea level (h=${h?.toFixed(2)} m)`);
+          const h = lodT.meshHeightAt(pe - vx, vy - pn, true);
+          assert.ok(h !== null && h < -0.20, `${area} L${lv}: rendered triangle at (s=${s0}, t=${t0}) stays below sea level (h=${h?.toFixed(3)} m)`);
         }
       }
-      // Flat terrace behind lock walls (t = ±21 m) matches concrete coping height within 0.25 m.
-      const yLock15 = -0.2 + (CANSO_LOCK.lockCopingRaw + 0.2) * 1.5;
-      for (const s0 of [-160, -80, 0, 50]) {
-        for (const t0 of [-21, 21]) {
-          const [pe, pn] = canalToMap(s0, t0);
-          const h = shapedCanalT.heightAt(pe - vx, vy - pn);
-          assert.ok(h !== null && Math.abs(h - yLock15) < 0.25, `flat land behind lock wall (s=${s0}, t=${t0}) meets coping (h=${h?.toFixed(2)} vs ${yLock15.toFixed(2)})`);
+      // Recess water basins also stay strictly submerged on every LOD.
+      for (const gs of [CANSO_LOCK.nwGateS, CANSO_LOCK.seGateS]) {
+        for (const side of [-1, 1]) {
+          for (const [rs, rt] of [[gs - 4, side * 18], [gs, side * 23], [gs + 2, side * 24]]) {
+            const [pe, pn] = canalToMap(rs, rt);
+            const h = lodT.meshHeightAt(pe - vx, vy - pn, true);
+            assert.ok(h !== null && h < -0.20, `${area} L${lv}: recess water at (s=${rs}, t=${rt}) stays submerged (h=${h?.toFixed(3)} m)`);
+          }
         }
-        const [de, dn] = canalToMap(s0, 15);
-        const dh = lockSite.deckHeight(de - vx, vy - dn);
-        assert.ok(dh !== null && Math.abs(dh - yLock15) < 0.02, `lock concrete deck drivable at s=${s0} (deck=${dh?.toFixed(2)})`);
       }
-      // Highway 104 west & east bridge approach embankments and real NE buildings stay bit-for-bit untouched.
-      for (const [label, pe, pn] of [
-        ['Hwy104 west approach', 623615, 5056075],
-        ['Hwy104 east approach', 623721, 5056111],
-        ['NE building 93', 623557.85, 5056267.09],
-        ['NE building 62', 623528.04, 5056288.96],
-        ['SW building 31', 623610.82, 5056110.81],
-      ]) {
-        const hb = baseCanalT.heightAt(pe - vx, vy - pn);
-        const hs = shapedCanalT.heightAt(pe - vx, vy - pn);
-        assert.ok(hb !== null && hs !== null && Math.abs(hs - hb) < 0.01, `${label} height preserved (${hs?.toFixed(3)} vs ${hb?.toFixed(3)})`);
-      }
-      // Stray trees/canopy on the canal banks are cleared.
-      const [ce, cn] = canalToMap(20, -14);
-      assert.equal(lockSite.excludesCanopy(ce, cn), true, 'canal concrete deck clears stray trees/canopy');
     }
+
+    // L8 terrain preservation + flat coping terrace in BOTH areas.
+    const baseCanalT = await loadCanalTerrain(false, [8]);
+    const shapedCanalT = await loadCanalTerrain(true, [8]);
+    const yLock15 = -0.2 + (CANSO_LOCK.lockCopingRaw + 0.2) * 1.5;
+    for (const s0 of [-160, -80, 0, 50]) {
+      for (const t0 of [-21, 21]) {
+        const [pe, pn] = canalToMap(s0, t0);
+        const h = shapedCanalT.heightAt(pe - vx, vy - pn);
+        assert.ok(h !== null && Math.abs(h - yLock15) < 0.25, `${area}: flat land behind lock wall (s=${s0}, t=${t0}) meets coping (h=${h?.toFixed(2)} vs ${yLock15.toFixed(2)})`);
+      }
+    }
+    // Ground-supported Highway 104 AND Railroad east/west approaches (incl. (623711.932, 5056100.431)) untouched on L8.
+    const approachProbes = [
+      ['Hwy104 west approach', 623615, 5056075],
+      ['Hwy104 east approach', 623721, 5056111],
+      ['Railroad east abutment', 623711.932, 5056100.431],
+      ['NE building 93', 623557.85, 5056267.09],
+      ['NE building 62', 623528.04, 5056288.96],
+      ['SW building 31', 623610.82, 5056110.81],
+    ];
+    const canalRoads = read(`${dir}/roads.json`).roads;
+    for (const r of canalRoads) {
+      if (r.bridge || (r.name !== 'Highway 104' && r.name !== 'Railroad')) continue;
+      for (const [pe, pn] of r.pts) {
+        if (pe >= 623560 && pe <= 623800 && pn >= 5056020 && pn <= 5056200) {
+          const p = canalProject(pe, pn);
+          // Railroad id=80 carries bridge:false across the swing-bridge span (t in [-63, +13.4]); approaches are outside that span.
+          if (r.name === 'Railroad' && p.t >= -63.0 && p.t < 13.4) continue;
+          approachProbes.push([`${r.name} vertex (${pe.toFixed(1)},${pn.toFixed(1)})`, pe, pn]);
+        }
+      }
+    }
+    for (const [label, pe, pn] of approachProbes) {
+      const hb = baseCanalT.heightAt(pe - vx, vy - pn);
+      const hs = shapedCanalT.heightAt(pe - vx, vy - pn);
+      assert.ok(hb !== null && hs !== null && Math.abs(hs - hb) < 0.01, `${area}: ${label} heightAt preserved (${hs?.toFixed(3)} vs ${hb?.toFixed(3)})`);
+      // Outside the single 2 m L8 mesh cell that straddles the canal water edge (|t| >= 16 m), rendered meshHeightAt also matches bit-for-bit.
+      if (Math.abs(canalProject(pe, pn).t) >= 16.0) {
+        const mb = baseCanalT.meshHeightAt(pe - vx, vy - pn, true);
+        const ms = shapedCanalT.meshHeightAt(pe - vx, vy - pn, true);
+        assert.ok(mb !== null && ms !== null && Math.abs(ms - mb) < 0.01, `${area}: ${label} meshHeightAt preserved (${ms?.toFixed(3)} vs ${mb?.toFixed(3)})`);
+      }
+    }
+
+    // Raycast CausewayFixtures concrete coping mesh vs CanalLockSite.deckHeight() on desktop & LOW.
+    const raycaster = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    for (const lowFlag of [false, true]) {
+      const fx = new CausewayFixtures(site, shapedCanalT, lowFlag, area !== 'cansocauseway');
+      fx.update(new THREE.Vector3(CANSO_LOCK.originE - vx, 15, vy - CANSO_LOCK.originN));
+      assert.ok(fx.mesh.visible, `${area}: CausewayFixtures builds (${lowFlag ? 'LOW' : 'desktop'})`);
+      fx.mesh.updateMatrixWorld(true);
+      const deckProbes = [
+        ['NW flare (-307,16)', -307, 16, true],
+        ['NE SE approach (185,18)', 185, 18, true],
+        ['Lock SW (-120,-15)', -120, -15, true],
+        ['Lock NE (0,15)', 0, 15, true],
+        ['SW step north (86.5,-15)', 86.5, -15, true],
+        ['SE recess water (80,-15)', 80, -15, false],
+        ['SW step south (95,-15)', 95, -15, true],
+        ['NE bridge east (155,14)', 155, 14, true],
+        ['NW recess outer (-189,28)', -189, 28, true],
+        ['SE recess outer (76,-28)', 76, -28, true],
+        ['Open water (0,0)', 0, 0, false],
+        ['Dry bank outside deck (0,24)', 0, 24, false],
+      ];
+      for (const [label, ps, pt, expectDeck] of deckProbes) {
+        const [pe, pn] = canalToMap(ps, pt);
+        const wx = pe - vx, wz = vy - pn;
+        const dh = lockSite.deckHeight(wx, wz);
+        if (!expectDeck) {
+          assert.equal(dh, null, `${area} ${lowFlag ? 'LOW' : 'desktop'}: ${label} off-deck returns null`);
+          continue;
+        }
+        assert.ok(dh !== null, `${area} ${lowFlag ? 'LOW' : 'desktop'}: ${label} returns non-null deckHeight`);
+        raycaster.set(new THREE.Vector3(wx, 30, wz), down);
+        const hits = raycaster.intersectObject(fx.mesh, false);
+        assert.ok(hits.length > 0, `${area} ${lowFlag ? 'LOW' : 'desktop'}: ${label} ray hits concrete coping mesh`);
+        assert.ok(Math.abs(hits[0].point.y - dh) < 0.02, `${area} ${lowFlag ? 'LOW' : 'desktop'}: ${label} deckHeight (${dh.toFixed(3)}) matches concrete mesh ray (${hits[0].point.y.toFixed(3)})`);
+      }
+      fx.dispose();
+    }
+
+    // Stray trees/canopy on the canal banks are cleared.
+    const [ce, cn] = canalToMap(20, -14);
+    assert.equal(lockSite.excludesCanopy(ce, cn), true, `${area}: canal concrete deck clears stray trees/canopy`);
   }
 
   mustFail(`${area}: disabling riprapWeight fails slope armour check`, () => {
