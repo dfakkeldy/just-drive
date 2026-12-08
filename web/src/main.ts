@@ -37,6 +37,7 @@ import { fleetEnabled, fleetRig } from './fleet-models';
 import { fleetHud } from './fleet-hud';
 import * as THREE from 'three';
 import { freezeLocalTransform } from './scene-freeze';
+import { readFoundations } from './foundation-sources';
 import { ABOUT_URL } from './credits';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, NovemberBuildings } from './november-buildings';
@@ -312,8 +313,6 @@ const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
 const loadPropertyLooks = ERA.modern && params.get('looks') !== '0'
   ? areaLooksLoader(AREA.id) : undefined;
 const propertyLooksReady = loadPropertyLooks ? early(loadPropertyLooks()) : null;
-const foundationReader = ERA.modern ? import('./foundation-sources') : null;
-foundationReader?.catch(() => { /* the foundation read reports this if needed */ });
 const storeRead = early(initStore(base));
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
@@ -335,8 +334,7 @@ const buildingsRead = manifest.buildings ? early(fetch(`${base}/${manifest.build
   if (!r.ok) throw Error(`${r.status} ${r.url}`);
   return r.text();
 })) : null;
-const foundationsRead = foundationReader && buildingsRead ? early(foundationReader
-  .then(sources => sources.readFoundations(AREA.base, getJson))
+const foundationsRead = ERA.modern && buildingsRead ? early(Promise.resolve(readFoundations(AREA.base, getJson))
   .catch(error => {
     console.warn(`Building foundations for ${AREA.id} could not load (${base}/building-foundations.json)`, error);
     return undefined;
