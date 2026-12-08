@@ -64,7 +64,7 @@ function audit(input, props, label) {
     const h = byId.get(p.house), where = `${label}: ${p.kind} at house ${p.house} (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`;
     assert.ok(h, `${where}: at a house`);
     assert.deepEqual([p.half * 2, p.halfWidth * 2], [...LOT_PROP_SIZE[p.kind]], `${where}: its own size`);
-    assert.ok(lotWants(h.id, input.seed).kinds.includes(p.kind), `${where}: chosen from the house id alone`);
+    assert.ok(lotWants(h.seedId ?? h.id, input.seed).kinds.includes(p.kind), `${where}: chosen from the house seed alone`);
     assert.ok(!input.excluded.some(e => h.x >= e[0] && h.x <= e[2] && h.z >= e[1] && h.z <= e[3]), `${where}: not at a hand-built site`);
     const obstacles = (input.obstacles ?? []).filter(([ox, oz]) => Math.hypot(ox - p.x, oz - p.z) < 12);
     for (const [ox, oz] of obstacles) assert.ok(!inside(p, ox, oz), `${where}: a pole or box stands in it`);
@@ -120,6 +120,22 @@ const street = { ...bare, obstacles: poles };
 const placed = chooseLotProps(street);
 assert.deepEqual(chooseLotProps(street), placed, 'the same street gives the same props');
 assert.deepEqual(chooseLotProps({ ...street, houses: [...houses].reverse(), buildings: [...buildings].reverse() }), placed, 'the order of the lists does not matter');
+// Shared overlap houses with different per-area ids but the same UTM seedId produce identical props.
+const idMap = new Map(houses.map((h, i) => [h.id, h.id + 5000 + i * 7]));
+const renumbered = {
+  ...street,
+  houses: houses.map((h, i) => ({ ...h, id: idMap.get(h.id), seedId: 900000 + i })),
+  buildings: buildings.map((b) => ({ ...b, id: idMap.get(b.id) ?? b.id })),
+};
+const originalSeeded = {
+  ...street,
+  houses: houses.map((h, i) => ({ ...h, seedId: 900000 + i })),
+};
+assert.deepEqual(
+  chooseLotProps(renumbered).map(({ house: _h, ...rest }) => rest),
+  chooseLotProps(originalSeeded).map(({ house: _h, ...rest }) => rest),
+  'shared seedId gives identical props regardless of per-area house id',
+);
 assert.notDeepEqual(chooseLotProps({ ...street, seed: LOT_PROPS.seed + 1 }), placed, 'another seed, another street');
 // Obstacles only ever move or remove a prop: they never give a house a kind it did not have without them.
 const kindsAt = list => new Set(list.map(p => `${p.house}:${p.kind}`));

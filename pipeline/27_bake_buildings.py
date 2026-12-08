@@ -28,7 +28,7 @@ import numpy as np
 from osgeo import gdal, ogr, osr
 
 import big_buildings as big
-from areas import current
+from areas import current, in_any_village
 
 AREA = current()
 
@@ -466,7 +466,7 @@ def nearest_road(x, y, roads):
 
 def kind(length, width, ridge, distance, x, y):
     area = length * width
-    village = AREA.in_village(x, y)
+    village = in_any_village(x, y, AREA)
     if area < 40 or ridge < 4.5:
         return "shed"
     if not village and ((area > 150 and ridge > 7 and distance > 45) or length > 22):

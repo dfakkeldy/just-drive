@@ -33,8 +33,9 @@ export const LOT_PROPS = Object.freeze({ seed: 0x5a4d17, vehicle: 1 / 3, other: 
 
 type XZ = readonly [number, number];
 /** A mapped house in world metres: centre, the heading of its long axis (as Building.axisDeg, in radians), its sizes
- *  and its footprint. `id` is the map's identity for the house: the only thing the seeded choice reads. */
-export interface LotHouse { id: number; x: number; z: number; axis: number; length: number; width: number; footprint: readonly XZ[] }
+ *  and its footprint. `id` is the map's identity for the house; optional `seedId` lets shared overlap houses seed
+ *  from their real UTM anchor instead of a per-area id. */
+export interface LotHouse { id: number; seedId?: number; x: number; z: number; axis: number; length: number; width: number; footprint: readonly XZ[] }
 export interface LotRoad { kind: number; halfWidth: number; pts: readonly XZ[] }
 export interface LotInput {
   houses: readonly LotHouse[];
@@ -334,9 +335,9 @@ export function chooseLotProps(input: LotInput): LotProp[] {
   const placed: LotProp[] = [], placedGrid = new Grid<LotProp>();
   const overlaps = (b: readonly number[], e: readonly number[]) => b[0] <= e[2] && b[2] >= e[0] && b[1] <= e[3] && b[3] >= e[1];
 
-  for (const house of [...input.houses].sort((a, b) => a.id - b.id)) {
+  for (const house of [...input.houses].sort((a, b) => (a.seedId ?? a.id) - (b.seedId ?? b.id) || a.id - b.id)) {
     if (house.footprint.length < 3 || input.excluded.some((e) => overlaps([house.x, house.z, house.x, house.z], e))) continue;
-    const { kinds, rnd } = lotWants(house.id, seed);
+    const { kinds, rnd } = lotWants(house.seedId ?? house.id, seed);
     if (!kinds.length) continue;
     const span = Math.hypot(house.length, house.width) / 2 + reach + 4, area = [house.x - span, house.z - span, house.x + span, house.z + span];
     const nearExcluded = input.excluded.filter((e) => overlaps(area, e));

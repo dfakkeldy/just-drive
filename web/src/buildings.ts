@@ -9,6 +9,7 @@ export interface Building {
   floorGround?: number; foundationGround?: number;
   axisDeg: number; length: number; width: number; eave: number; ridge: number;
   roof: 'gable' | 'flat' | 'shed'; kind: 'house' | 'barn' | 'shed' | 'large'; confidence: number;
+  nearRoad?: number; source?: string;
   /** A large building measured as blocks (pipeline/big_buildings.py): each block has its own height. A tank is round:
    *  `length` is its diameter, `eave` the top of its shell, `ridge` the top of its roof, and `footprint` is points
    *  on its circle (the box round them is the square round the tank). */
@@ -98,6 +99,7 @@ export interface BuildingStyle {
   dormers?: 1 | 2 | 3;
   attachedGarage?: { end: boolean; side: -1 | 1; offset?: number; width?: number; doors?: 1 | 2; door?: string };
   storefront?: boolean;
+  observedStoreys?: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -217,7 +219,57 @@ const WALLS: Record<Building['kind'], RGB[]> = {
 const TANKS: RGB[] = [[0.80, 0.80, 0.77], [0.71, 0.73, 0.73], [0.62, 0.65, 0.63]];
 const ROOFS: [number, number, number][] = [[0.11, 0.11, 0.12], [0.16, 0.15, 0.14], [0.20, 0.13, 0.10], [0.13, 0.20, 0.16], [0.30, 0.09, 0.07], [0.30, 0.31, 0.32]];
 
-const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+/** Playable mid boxes (EPSG:2961 [xmin, ymin, xmax, ymax]) of the six baked areas. */
+export const AREA_MID_BOXES: Readonly<Record<string, readonly [number, number, number, number]>> = Object.freeze({
+  mabou: [616076, 5095140, 632460, 5111524],
+  porthood: [607884, 5086948, 620172, 5103332],
+  judique: [614028, 5070564, 632460, 5086948],
+  cansocauseway: [616076, 5054180, 628364, 5072612],
+  pointtupper: [620172, 5045988, 640652, 5060324],
+  westbay: [628364, 5058276, 654988, 5078756],
+});
+const MID_BOX_LIST = Object.values(AREA_MID_BOXES);
+
+/** True when [x, y] (EPSG:2961) lies inside at least two areas' playable mid boxes. */
+export function isSharedBuildingPosition(x: number, y: number): boolean {
+  let count = 0;
+  for (let i = 0; i < MID_BOX_LIST.length; i++) {
+    const b = MID_BOX_LIST[i];
+    if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) {
+      count++;
+      if (count >= 2) return true;
+    }
+  }
+  return false;
+}
+
+/** Deterministic 32-bit anchor hash from rounded UTM coordinates [Math.round(x), Math.round(y)]. */
+export function buildingAnchorSeed(x: number, y: number, salt = 0): number {
+  const rx = Math.round(x) | 0;
+  const ry = Math.round(y) | 0;
+  let h = (Math.imul(rx, 0x85ebca6b) ^ Math.imul(ry, 0xc2b2ae35) ^ Math.imul(salt | 0, 0x27d4eb2f) ^ 0x9e3779b9) >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x7feb352d) >>> 0;
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x846ca68b) >>> 0;
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+const legacyIdHash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+/**
+ * Per-building deterministic fallback in [0, 1). Uses rounded UTM coordinates inside area overlap zones
+ * so shared buildings render the same door colour, shed front, and tank tint in every area, while
+ * keeping non-overlap areas and synthetic (0, 0) unit-test fixtures byte-unchanged.
+ */
+export function buildingFallbackHash(x: number, y: number, identity: number, offset: number): number {
+  if (isSharedBuildingPosition(x, y)) {
+    return buildingAnchorSeed(x, y, Math.round(offset * 10) + 101) / 4294967296;
+  }
+  return legacyIdHash(identity + offset);
+}
+
 // THREE.Color converts sRGB hex paint to the linear vertex colours expected by the material.
 const rgbCache = new Map<string, RGB>();
 const scratchColor = new THREE.Color();
@@ -276,6 +328,13 @@ export class Buildings {
 
     // The game's Lambert material interpolates these six existing pane vertices in linear light.
     const upperPane: RGB = [0.19, 0.30, 0.37], lowerPane: RGB = [0.027, 0.046, 0.045];
+    const primaryAnchor = new Map<number, readonly [number, number]>();
+    for (const b of list) {
+      if ((b.buildingId ?? b.id) === b.id) {
+        const s = b.site ?? b;
+        primaryAnchor.set(b.id, [s.x, s.y]);
+      }
+    }
     for (const b of list) {
       const cx = b.x - village[0], cz = village[1] - b.y;
       const nearPaint = facadeRanges && Math.max(b.length, b.width) <= facadeCellSize ? (first: number, end = pos.length / 3) => {
@@ -312,7 +371,7 @@ export class Buildings {
           cx + ux * cu + vx * cv, base + ch, cz + uz * cu + vz * cv, colour);
       if (b.shape === 'tank') {
         // A storage tank: a steel shell up to the measured rim, and a low cone up to the measured top.
-        const radius = b.length / 2, shell = TANKS[Math.floor(hash(b.id) * TANKS.length)];
+        const radius = b.length / 2, shell = TANKS[Math.floor(buildingFallbackHash(b.x, b.y, b.id, 0) * TANKS.length)];
         const cap: RGB = [shell[0] * 0.86, shell[1] * 0.86, shell[2] * 0.86], topY = base + b.ridge;
         const tankFoot = foundationDepth(7 * Math.max(1, exag));
         const segments = 32;
@@ -328,6 +387,8 @@ export class Buildings {
       }
       const identity = b.buildingId ?? b.id;
       const primary = identity === b.id;
+      const [anchorX, anchorY] = primaryAnchor.get(identity) ?? [b.site?.x ?? b.x, b.site?.y ?? b.y];
+      const bHash = (offset: number) => buildingFallbackHash(anchorX, anchorY, identity, offset);
       const paint = styles[identity];
       // Wing joints use simple roofs. Property accessories are never multiplied,
       // and uncertain porches/dormers are omitted rather than put on an inner wall.
@@ -337,10 +398,10 @@ export class Buildings {
         chimney: primary && paint.chimney, silo: primary && paint.silo,
         roofShape: paint.roofShape === 'flat' || b.roof === 'flat' ? 'flat' as const : 'gable' as const,
       } : paint;
-      const wall = style ? rgb(style.wall) : WALLS[b.kind][Math.floor(hash(identity) * WALLS[b.kind].length)];
+      const wall = style ? rgb(style.wall) : WALLS[b.kind][Math.floor(bHash(0) * WALLS[b.kind].length)];
       const endWall = (side: number) => style?.bareEnd?.side === side ? rgb(style.bareEnd.wall) : wall;
       const roofPalette = b.kind === 'barn' ? [ROOFS[3], ROOFS[4], ROOFS[5]] : ROOFS;
-      const roof = style ? rgb(style.roof) : roofPalette[Math.floor(hash(identity + 0.5) * roofPalette.length)];
+      const roof = style ? rgb(style.roof) : roofPalette[Math.floor(bHash(0.5) * roofPalette.length)];
       // Walls and foundation run below the ground line so a slope never shows a gap.
       // Large mapped blocks span wide slopes and coarse parent terrain meshes, so scale depth with exaggeration.
       const foot = foundationDepth(b.shape === 'block' ? 7 * Math.max(1, exag) : 3);
@@ -363,7 +424,7 @@ export class Buildings {
       const trim: RGB = style ? rgb(style.trim) : b.kind === 'house' ? [0.79, 0.77, 0.69] : [0.56, 0.54, 0.47];
       const foundation: RGB = style?.skirting ? rgb('#dddeda') : [0.23, 0.23, 0.21];
       const glass: RGB = [0.065, 0.105, 0.13];
-      const door: RGB = style?.door ? rgb(style.door) : b.kind === 'house' ? (hash(identity + 3) > 0.5 ? [0.17, 0.22, 0.20] : [0.29, 0.12, 0.09]) : [wall[0] * 0.52, wall[1] * 0.52, wall[2] * 0.52];
+      const door: RGB = style?.door ? rgb(style.door) : b.kind === 'house' ? (bHash(3) > 0.5 ? [0.17, 0.22, 0.20] : [0.29, 0.12, 0.09]) : [wall[0] * 0.52, wall[1] * 0.52, wall[2] * 0.52];
       // Facade rectangles use a local horizontal coordinate and an outward offset.
       const panel = (end: boolean, side: number, u0: number, u1: number, y0: number, y1: number, colour: RGB, offset = 0.025) => {
         const pane = windowLight && colour === glass;
@@ -582,7 +643,7 @@ export class Buildings {
         }
       }
       if (b.kind === 'house') {
-        const front = style?.front?.side ?? (hash(identity + 2) > 0.5 ? 1 : -1);
+        const front = style?.front?.side ?? (bHash(2) > 0.5 ? 1 : -1);
         const frontEnd = style?.front?.end ?? false;
         const span = frontEnd ? W : L;
         const depth = frontEnd ? L : W;
@@ -741,7 +802,7 @@ export class Buildings {
           }
           if ((shape === 'gable' || shape === 'gambrel') && r - e > 1.5) opening(true, side, 0, e + 0.25, 0.6, Math.min(0.7, (r - e) * 0.3));
         }
-        const entrance = b.buildingId !== undefined || storefront ? 'none' : style?.entrance ?? (hash(identity + 6) > 0.4 ? 'small steps' : 'none');
+        const entrance = b.buildingId !== undefined || storefront ? 'none' : style?.entrance ?? (bHash(6) > 0.4 ? 'small steps' : 'none');
         if (showDoor && entrance !== 'none') {
           const steps = entrance === 'small steps';
           const entranceStart = pos.length / 3;
@@ -836,7 +897,7 @@ export class Buildings {
           triF(u, v, y - 0.28, u + 0.04, v, y - 0.28, u, v + front * 0.4, y - 0.08, foundation);
           nearPaint?.(dishStart);
         }
-        if (primary && (style?.chimney ?? (hash(identity + 4) > 0.45)) && L > 3 && W > 2) {
+        if (primary && (style?.chimney ?? (bHash(4) > 0.45)) && L > 3 && W > 2) {
           const u = L * 0.45, v = W * 0.3;
           const roofY = flat ? r : shed ? e + (r - e) * 0.65 : r - (r - e) * 0.3;
           box(u - 0.28, u + 0.28, v - 0.26, v + 0.26, roofY - 0.4, roofY + 1.05, [0.27, 0.18, 0.14]);
@@ -878,7 +939,7 @@ export class Buildings {
         }
       } else if (e > 1.3) {
         const end = style?.front?.end ?? true;
-        const side = style?.front?.side ?? (hash(identity + 1) > 0.5 ? 1 : -1);
+        const side = style?.front?.side ?? (bHash(1) > 0.5 ? 1 : -1);
         const span = end ? b.width : b.length;
         const width = style?.rollUpDoor ? Math.min(span * 0.72, 4.8) : Math.min(span * 0.45, b.kind === 'large' ? 3 : 1.15);
         const height = Math.min(style?.rollUpDoor ? 2.4 : 2.2, e - 0.25);

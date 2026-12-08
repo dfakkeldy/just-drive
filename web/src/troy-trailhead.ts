@@ -84,7 +84,11 @@ export class TroyTrailheadSite {
   private readonly mouth: readonly [number, number];
   private readonly pad: readonly [number, number];
 
-  static forArea(areaId: string, village: readonly [number, number]): TroyTrailheadSite | null {
+  static forArea(areaId: string, village: readonly [number, number], mid?: readonly [number, number, number, number]): TroyTrailheadSite | null {
+    if (mid) {
+      const [e, n] = TROY_TRAILHEAD.lotCenter;
+      return e >= mid[0] && e <= mid[2] && n >= mid[1] && n <= mid[3] ? new TroyTrailheadSite(village) : null;
+    }
     return areaId === 'cansocauseway' ? new TroyTrailheadSite(village) : null;
   }
 

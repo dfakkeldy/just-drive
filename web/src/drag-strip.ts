@@ -15,9 +15,9 @@ function survey(along: number, across: number) {
   return { e: west[0] + ux * (START + along) + un * across, n: west[1] + un * (START + along) - ux * across };
 }
 const start = { ...survey(-4, -DRAG_LANE), heading: heading * Math.PI / 180 };
-export function airportDragPlace(): Place {
+export function airportDragPlace(areaId: Place['area'] = 'pointtupper'): Place {
   return {
-    ...survey(0, 0), start, id: DRAG_START_KEY, area: 'pointtupper', kind: 'site',
+    ...survey(0, 0), start, id: DRAG_START_KEY, area: areaId, kind: 'site',
     name: 'Port Hawkesbury Airport',
     note: 'Quarter-mile drag strip. Stop in the left lane, stage and wait for green.',
     sources: ['https://www.openstreetmap.org/way/' + AIRPORT.runway.osm],

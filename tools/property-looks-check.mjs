@@ -3,6 +3,12 @@ import fs from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Buildings, applyBuildingFoundations, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
 import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks } from '../web/src/property-looks.ts';
+import { AREA_MID_BOXES, buildingAnchorSeed, buildingFallbackHash, canonicalBuildingKind, harmonizeSharedBuildings, isSharedBuildingPosition } from '../web/src/shared-buildings.ts';
+import { AREAS } from '../web/src/area.ts';
+import { CANAL_ROUTE } from '../web/src/canal-route.ts';
+import { AIRPORT } from '../web/src/airport-source.ts';
+import { CausewaySite } from '../web/src/causeway-riprap.ts';
+import { TROY_TRAILHEAD, TroyTrailheadSite } from '../web/src/troy-trailhead.ts';
 import { MabouMainSite } from '../web/src/mabou-main-site.ts';
 import { PorchSite } from '../web/src/porch-site.ts';
 import { BlackstoneSite } from '../web/src/blackstone-site.ts';
@@ -569,6 +575,78 @@ assert.throws(() => checkCrossAreaPackParity([
   { ...westbayPack, overrides: {} },
 ]), /shared override membership dropped for pointtupper:westbay/);
 
+// 2b. Clean-clone checks for Items 1, 2, and 4 (un-overridden UTM style seed, canonical village kind, hand-built site coverage).
+{
+  const ptRoad = [{ id: 1, pts: [[624520, 5056320], [624520, 5056360]] }];
+  const bCanso = {
+    id: 362, x: 624504.8, y: 5056329.7, ground: 52.1, axisDeg: 55, length: 26.02, width: 11.14, eave: 3.1, ridge: 5.8,
+    footprint: [[624495, 5056320], [624515, 5056320], [624515, 5056340], [624495, 5056340]], roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+  };
+  const bPoint = { ...bCanso, id: 1859, kind: 'barn' };
+  const bLarge = { ...bCanso, id: 110, x: 624523.8, y: 5056414.8, length: 39.87, width: 24.11, ridge: 6.9, kind: 'barn' };
+  const bRuralBarn = { ...bCanso, id: 500, x: 635000.0, y: 5065000.0, length: 26.0, width: 12.0, ridge: 7.5, kind: 'barn' };
+  const bWing = { ...bPoint, id: 1860, buildingId: 1859 };
+  assert.equal(canonicalBuildingKind(bPoint), 'house', 'Port Hastings barn upgrades to house');
+  assert.equal(canonicalBuildingKind(bLarge), 'large', 'Port Hastings >300 m2 barn upgrades to large');
+  assert.equal(canonicalBuildingKind(bRuralBarn), 'barn', 'rural barn outside all villages stays barn');
+  const hA = harmonizeSharedBuildings([bCanso], { '362': { ...DEFAULT_STYLE, wall: '#111111' } }, ptRoad);
+  const hB = harmonizeSharedBuildings([bPoint, bWing], { '1859': { ...DEFAULT_STYLE, wall: '#eeeeee' } }, ptRoad);
+  assert.equal(hB.buildings[0].kind, 'house', 'primary building inherits canonical house kind');
+  assert.equal(hB.buildings[1].kind, 'house', 'split wing inherits primary canonical kind');
+  assert.deepEqual(hA.styles['362'], hB.styles['1859'], 'un-overridden shared buildings match regardless of per-area id or baked style');
+  assert.equal(
+    buildingFallbackHash(bCanso.x, bCanso.y, 362, 3),
+    buildingFallbackHash(bPoint.x, bPoint.y, 1859, 3),
+    'fallback door/shed hash depends on UTM anchor, not per-area id',
+  );
+  assert.notEqual(buildingAnchorSeed(624504.8, 5056329.7), buildingAnchorSeed(624604.8, 5056329.7), 'different UTM anchors produce different seeds');
+  // Protected override and baked landmark must never be overwritten by harmonizeSharedBuildings.
+  const protStyle = { ...DEFAULT_STYLE, wall: '#4f6880', storefront: true };
+  const hProt = harmonizeSharedBuildings([bCanso], { '362': protStyle }, ptRoad, new Set(['362']));
+  assert.deepEqual(hProt.styles['362'], protStyle, 'protected override stays intact');
+  const lmStyle = { ...DEFAULT_STYLE, wall: '#7f8c4a', observedStoreys: 2 };
+  const hLm = harmonizeSharedBuildings([bCanso], { '362': lmStyle }, ptRoad);
+  assert.deepEqual(hLm.styles['362'], lmStyle, 'baked landmark stays intact');
+  // Non-overlap building keeps its baked style untouched.
+  const ruralStyle = { ...DEFAULT_STYLE, wall: '#914d3d' };
+  assert.equal(isSharedBuildingPosition(bRuralBarn.x, bRuralBarn.y), false);
+  const hRural = harmonizeSharedBuildings([bRuralBarn], { '500': ruralStyle }, ptRoad);
+  assert.deepEqual(hRural.styles['500'], ruralStyle, 'non-overlap building keeps baked style');
+
+  // Item 4: every area whose mid box covers a hand-built site must enable that site.
+  const coversPt = (mid, e, n) => e >= mid[0] && e <= mid[2] && n >= mid[1] && n <= mid[3];
+  const airportCenter = [
+    (AIRPORT.runway.ends[0][0] + AIRPORT.runway.ends[1][0]) * 0.5,
+    (AIRPORT.runway.ends[0][1] + AIRPORT.runway.ends[1][1]) * 0.5,
+  ];
+  const synthHw = [
+    { id: 33, name: 'Highway 104', kind: 1, halfWidth: 3.6, bridge: false, pts: [[622280, 5055560], [623100, 5055680], [623624, 5056078]] },
+    { id: 35, name: 'Highway 104', kind: 1, halfWidth: 3.6, bridge: true, pts: [[623624, 5056078], [623711, 5056108]] },
+  ];
+  function checkAreaSiteCoverage(areaList) {
+    for (const a of areaList) {
+      if (a.id === 'fixture') continue;
+      const mid = AREA_MID_BOXES[a.id];
+      assert.ok(mid, `AREA_MID_BOXES missing entry for ${a.id}`);
+      const wantCanal = coversPt(mid, CANAL_ROUTE.east, CANAL_ROUTE.north);
+      assert.equal(a.canal, wantCanal, `AREA.canal mismatch for ${a.id}: expected ${wantCanal}`);
+      assert.equal(!!CausewaySite.forArea(a.id, synthHw, [0, 0]), wantCanal, `CausewaySite mismatch for ${a.id}`);
+      const wantAirport = coversPt(mid, airportCenter[0], airportCenter[1]);
+      assert.equal(a.airport, wantAirport, `AREA.airport mismatch for ${a.id}: expected ${wantAirport}`);
+      const wantTroy = coversPt(mid, TROY_TRAILHEAD.lotCenter[0], TROY_TRAILHEAD.lotCenter[1]);
+      assert.equal(!!TroyTrailheadSite.forArea(a.id, [0, 0], mid), wantTroy, `TroyTrailheadSite mismatch for ${a.id}`);
+    }
+  }
+  checkAreaSiteCoverage(AREAS);
+  // Self-tests: dropping canal in pointtupper or airport in cansocauseway must fail.
+  assert.throws(() => checkAreaSiteCoverage(AREAS.map((a) => a.id === 'pointtupper' ? { ...a, canal: false } : a)), /AREA\.canal mismatch for pointtupper/);
+  assert.throws(() => checkAreaSiteCoverage(AREAS.map((a) => a.id === 'cansocauseway' ? { ...a, airport: false } : a)), /AREA\.airport mismatch for cansocauseway/);
+  // Verify main.ts distance-culls canal.group so distant Point Tupper views stay inside phone LOW caps.
+  const mainSrc = fs.readFileSync('web/src/main.ts', 'utf8');
+  assert.match(mainSrc, /canal\.group\.visible\s*=\s*Math\.hypot\(camera\.position\.x\s*-\s*canal\.centre\.x/, 'main.ts distance-culls canal.group');
+  assert.match(mainSrc, /TroyTrailheadSite\.forArea\(AREA\.id,\s*manifest\.village,\s*manifest\.mid\)/, 'main.ts gates TroyTrailheadSite by manifest.mid');
+}
+
 const styleHash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 function assertSlopeSafe(areaLabel, id, ov, site, bakedStyle, rise) {
   if (rise < 0.5) return;
@@ -1119,8 +1197,8 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
   }
 }
 
-// 9. Cross-area land-backed parity: whenever two areas draw the same real building (within 1.0 m) and either has an override,
-// both must have an override and produce the exact same effective style and envelope.
+// 9. Cross-area land-backed parity: whenever two areas draw the same real building (within 1.0 m),
+// both overridden and un-overridden buildings must produce the exact same effective style and kind.
 {
   const areaDirs = [
     ['mabou', 'data/baked/terrain'],
@@ -1134,16 +1212,19 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
   for (const [area, dir] of areaDirs) {
     if (!fs.existsSync(`${dir}/buildings.json`) || !fs.existsSync(`${dir}/building-styles.json`)) continue;
     const raw = JSON.parse(fs.readFileSync(`${dir}/buildings.json`, 'utf8')).buildings;
+    const roads = JSON.parse(fs.readFileSync(`${dir}/roads.json`, 'utf8')).roads;
     const baked = readBuildingStyles(JSON.parse(fs.readFileSync(`${dir}/building-styles.json`, 'utf8')));
     const applied = applyPropertyLooks(area, raw, baked);
     const pack = areaPropertyLooks(area);
+    const mergedStyles = { ...baked, ...(applied?.styles ?? {}) };
+    const protectedIds = new Set(Object.keys(applied?.styles ?? {}));
+    const harmonized = harmonizeSharedBuildings(applied?.buildings ?? raw, mergedStyles, roads, protectedIds);
     const primById = new Map();
-    for (const b of (applied?.buildings ?? raw)) {
+    for (const b of harmonized.buildings) {
       if (b.shape !== undefined || (b.buildingId ?? b.id) !== b.id) continue;
       primById.set(String(b.id), b);
     }
-    const styles = { ...baked, ...(applied?.styles ?? {}) };
-    loaded.push({ area, sites: buildingSites(raw), primById, styles, overrides: pack?.overrides ?? {} });
+    loaded.push({ area, sites: buildingSites(raw), primById, styles: harmonized.styles, overrides: pack?.overrides ?? {} });
   }
   const linearColor = (hex) => {
     const c = new THREE.Color(hex);
@@ -1151,6 +1232,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
   };
   const effectiveLook = (entry, id) => {
     const b = entry.primById.get(id);
+    const site = b.site ?? b;
     const s = entry.styles[id] ?? DEFAULT_STYLE;
     const clean = { ...s };
     delete clean.wallName;
@@ -1158,13 +1240,13 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
     delete clean.matchedHouse;
     const numId = Number(id);
     const resolvedFront = s.front ?? (
-      b.kind === 'house' ? { end: false, side: styleHash(numId + 2) > 0.5 ? 1 : -1 }
+      b.kind === 'house' ? { end: false, side: buildingFallbackHash(site.x, site.y, numId, 2) > 0.5 ? 1 : -1 }
       : b.kind === 'barn' ? { end: true, side: 1 }
       : b.kind === 'large' ? null
-      : { end: true, side: styleHash(numId + 1) > 0.5 ? 1 : -1 }
+      : { end: true, side: buildingFallbackHash(site.x, site.y, numId, 1) > 0.5 ? 1 : -1 }
     );
     const resolvedDoorRgb = s.door ? linearColor(s.door) : (
-      b.kind === 'house' ? (styleHash(numId + 3) > 0.5 ? [0.17, 0.22, 0.20] : [0.29, 0.12, 0.09]) : null
+      b.kind === 'house' ? (buildingFallbackHash(site.x, site.y, numId, 3) > 0.5 ? [0.17, 0.22, 0.20] : [0.29, 0.12, 0.09]) : null
     );
     return {
       ...clean,
@@ -1177,7 +1259,8 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
       _ridge: b.ridge,
     };
   };
-  let checkedPairs = 0;
+  let checkedOverridden = 0;
+  let checkedUnoverridden = 0;
   for (let i = 0; i < loaded.length; i++) {
     for (let j = i + 1; j < loaded.length; j++) {
       const A = loaded[i], B = loaded[j];
@@ -1188,7 +1271,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
         if (bucket) bucket.push(s);
         else grid.set(key, [s]);
       }
-      let pairChecked = 0;
+      let pairOverridden = 0;
       for (const sa of A.sites) {
         const gx = Math.floor(sa.x / 10), gy = Math.floor(sa.y / 10);
         let best = null, bestD = 1.0;
@@ -1203,30 +1286,44 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
         if (!best) continue;
         const idA = String(sa.id), idB = String(best.id);
         const hasA = idA in A.overrides, hasB = idB in B.overrides;
-        if (!hasA && !hasB) continue;
-        assert.ok(hasA && hasB,
-          `shared building at [${sa.x.toFixed(1)}, ${sa.y.toFixed(1)}] overridden in ${hasA ? A.area : B.area} (${hasA ? idA : idB}) but missing in ${hasA ? B.area : A.area} (${hasA ? idB : idA})`);
+        if (hasA || hasB) {
+          assert.ok(hasA && hasB,
+            `shared building at [${sa.x.toFixed(1)}, ${sa.y.toFixed(1)}] overridden in ${hasA ? A.area : B.area} (${hasA ? idA : idB}) but missing in ${hasA ? B.area : A.area} (${hasA ? idB : idA})`);
+          pairOverridden++;
+          checkedOverridden++;
+        } else {
+          checkedUnoverridden++;
+        }
         assert.deepEqual(effectiveLook(A, idA), effectiveLook(B, idB),
           `effective look mismatch for shared building ${A.area}:${idA} <-> ${B.area}:${idB}`);
-        pairChecked++;
-        checkedPairs++;
       }
       const pk = pairKey(A.area, B.area);
       if (pk in EXPECTED_SHARED_MIN) {
-        assert.ok(pairChecked >= EXPECTED_SHARED_MIN[pk],
-          `land-backed shared pair count dropped for ${pk}: ${pairChecked} < ${EXPECTED_SHARED_MIN[pk]}`);
+        assert.ok(pairOverridden >= EXPECTED_SHARED_MIN[pk],
+          `land-backed shared pair count dropped for ${pk}: ${pairOverridden} < ${EXPECTED_SHARED_MIN[pk]}`);
       }
     }
   }
   if (loaded.length >= 2) {
-    // Land-backed mutation self-test: effectiveLook must catch a baked-style divergence even when raw overrides match.
+    assert.ok(checkedUnoverridden >= 790, `expected >= 790 un-overridden shared buildings checked, got ${checkedUnoverridden}`);
+    // Land-backed mutation self-tests: catch override drift, un-overridden style drift, kind drift, and West Bay seam drift.
     const cc = loaded.find((x) => x.area === 'cansocauseway');
     const pt = loaded.find((x) => x.area === 'pointtupper');
+    const wb = loaded.find((x) => x.area === 'westbay');
     if (cc && pt) {
       assert.deepEqual(effectiveLook(cc, '114'), effectiveLook(pt, '503'), 'Port Hastings shop 114/503 effective looks must match');
       const mutatedPt = { ...pt, styles: { ...pt.styles, '503': { ...pt.styles['503'], entrance: 'deck' } } };
       assert.throws(() => assert.deepEqual(effectiveLook(cc, '114'), effectiveLook(mutatedPt, '503')));
+      assert.deepEqual(effectiveLook(cc, '362'), effectiveLook(pt, '1859'), 'Port Hastings un-overridden 362/1859 must match');
+      assert.equal(effectiveLook(pt, '1859')._kind, 'house', 'Port Hastings pointtupper:1859 upgraded from barn to house');
+      const mutatedKind = { ...pt, primById: new Map([...pt.primById, ['1859', { ...pt.primById.get('1859'), kind: 'barn' }]]) };
+      assert.throws(() => assert.deepEqual(effectiveLook(cc, '362'), effectiveLook(mutatedKind, '1859')));
     }
-    console.log(`PASS property-looks cross-area parity: ${checkedPairs} shared buildings match identically across ${loaded.length} areas`);
+    if (wb && pt) {
+      assert.deepEqual(effectiveLook(wb, '354'), effectiveLook(pt, '3361'), 'West Bay / Point Tupper seam house 354/3361 must match');
+      const mutatedWb = { ...wb, styles: { ...wb.styles, '354': { ...wb.styles['354'], roof: '#000000' } } };
+      assert.throws(() => assert.deepEqual(effectiveLook(mutatedWb, '354'), effectiveLook(pt, '3361')));
+    }
+    console.log(`PASS property-looks cross-area parity: ${checkedOverridden} overridden + ${checkedUnoverridden} un-overridden shared buildings match identically across ${loaded.length} areas`);
   }
 }
