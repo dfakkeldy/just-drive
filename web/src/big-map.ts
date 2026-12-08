@@ -99,15 +99,6 @@ export class BigMap {
     this.root.querySelector('#mapZoomIn')!.addEventListener('click', () => this.zoom(1.5));
     this.root.querySelector('#mapZoomOut')!.addEventListener('click', () => this.zoom(1 / 1.5));
     this.root.querySelector('#mapPlacesToggle')!.addEventListener('click', () => { this.card.hidden = true; this.toggleIndex(this.index.hidden); });
-    for (let kind = 1; kind <= 5; kind++) {
-      const path = this.paths[kind] = new Path2D();
-      for (const road of roads.roads) if (road.kind === kind || kind === 4 && road.kind > 5) this.trace(path, road.pts.map(([x, z]) => [x + terrain.manifest.village[0], terrain.manifest.village[1] - z]));
-    }
-    const streams = terrain.streams?.segments;
-    if (streams) for (let i = 0; i < streams.length; i += 5) {
-      this.brook.moveTo(streams[i] + terrain.manifest.village[0], -streams[i + 1] + terrain.manifest.village[1]);
-      this.brook.lineTo(streams[i + 2] + terrain.manifest.village[0], -streams[i + 3] + terrain.manifest.village[1]);
-    }
     this.input(); this.attachPhone();
     addEventListener('resize', () => { if (this.busy) this.fit(); });
     // The existing class texture is already loaded by Terrain. Read it only when the map is first opened.
@@ -149,6 +140,7 @@ export class BigMap {
   /** opener: the control to refocus on close; null for a pointer open (nothing to refocus); omitted for M (the focus it had). */
   open(opener?: HTMLElement | null): void {
     if (this.busy || !this.actions.canOpen()) return;
+    this.buildPaths();
     this.restore = opener !== undefined ? opener : document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.actions.pause(true); this.root.hidden = false; this.card.hidden = true; this.toggleIndex(false);
     this.inert = [...document.body.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== this.root && n.tagName !== 'SCRIPT' && n.tagName !== 'STYLE').map(node => ({ node, was: node.inert }));
@@ -165,6 +157,22 @@ export class BigMap {
     // Nothing to return to: never leave focus on a hidden map button, nor on MAP after a click (Space would reopen it).
     const active = document.activeElement;
     if (active instanceof HTMLElement && (this.root.contains(active) || !this.restore && active === this.button)) active.blur();
+  }
+  private buildPaths(): void {
+    if (this.paths.length) return;
+    const { roads, terrain } = this;
+    const [east, north] = terrain.manifest.village;
+    for (let kind = 1; kind <= 5; kind++) {
+      const path = this.paths[kind] = new Path2D();
+      for (const road of roads.roads) if (road.kind === kind || kind === 4 && road.kind > 5) {
+        this.trace(path, road.pts.map(([x, z]) => [x + east, north - z]));
+      }
+    }
+    const streams = terrain.streams?.segments;
+    if (streams) for (let i = 0; i < streams.length; i += 5) {
+      this.brook.moveTo(streams[i] + east, -streams[i + 1] + north);
+      this.brook.lineTo(streams[i + 2] + east, -streams[i + 3] + north);
+    }
   }
   private async loadShore(): Promise<void> {
     this.coverReady = true;
