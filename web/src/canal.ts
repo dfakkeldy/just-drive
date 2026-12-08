@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { buildSectorGateLeafGeometry, CANSO_LOCK, canalYaw, sectorGatePintleWorld } from './canal-lock';
 import { canalBoatPose } from './canal-route';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CANAL_CYCLE, CANAL_STOPPING, CANAL_TRANSIT, CANAL_WARNING, canalState, canalSwing, stopAtGate, type CanalState } from './canal-timer';
+import { CANAL_CYCLE, CANAL_STOPPING, CANAL_TRANSIT, CANAL_WARNING, canalGateOpen, canalState, canalSwing, stopAtGate, type CanalState } from './canal-timer';
 import { SwingBridge, type RailJoinSpec } from './swing-bridge';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
@@ -43,6 +44,8 @@ export class Canal {
   readonly halfLength: number;
   private boats: THREE.Mesh[] = [];
   private arms: THREE.Mesh[] = [];
+  readonly seGates: readonly THREE.Mesh[];
+  private readonly seGateBaseYaw: number;
   private queues: THREE.InstancedMesh;
   private matrix = new THREE.Matrix4();
   private deck = 0;
@@ -114,6 +117,24 @@ export class Canal {
     const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.bridge = new SwingBridge(this.centre, this.along, this.halfLength, paint, low, railJoin);
     this.group.add(this.bridge.group);
+    // Animated SE lock sector gate leaves (closed when road is open, recessed into concrete pockets for vessel transit).
+    const exag = (terrain as { exag?: number }).exag ?? 1.5;
+    this.seGateBaseYaw = canalYaw();
+    const gates: THREE.Mesh[] = [];
+    for (const side of [-1, 1] as const) {
+      const leaf = new THREE.Mesh(buildSectorGateLeafGeometry(side, sea, exag, low), paint);
+      leaf.name = side < 0 ? 'Canso lock SE gate SW' : 'Canso lock SE gate NE';
+      const pintle = sectorGatePintleWorld(CANSO_LOCK.seGateS, side, village);
+      leaf.position.set(pintle.x, 0, pintle.z);
+      leaf.rotation.order = 'YXZ';
+      leaf.rotation.y = this.seGateBaseYaw;
+      leaf.userData.gateSide = side;
+      leaf.castShadow = !low;
+      leaf.receiveShadow = true;
+      gates.push(leaf);
+      this.group.add(leaf);
+    }
+    this.seGates = gates;
     const colour = (g: THREE.BufferGeometry, hex: number) => {
       const c = new THREE.Color(hex), values = new Float32Array(g.attributes.position.count * 3);
       for (let j = 0; j < values.length; j += 3) { values[j] = c.r; values[j + 1] = c.g; values[j + 2] = c.b; }
@@ -285,6 +306,11 @@ export class Canal {
       this.bridge.group.visible = false;
       this.roads.showCanalDeck(this.span.id, !s.passing);
       if (this.railSpanId !== null) this.roads.showCanalDeck(this.railSpanId, !s.passing);
+    }
+    const gateOpen = canalGateOpen(this.seconds);
+    for (const leaf of this.seGates) {
+      const side = (leaf.userData.gateSide as number) ?? 1;
+      leaf.rotation.y = this.seGateBaseYaw + side * CANSO_LOCK.gateOpenAngle * gateOpen;
     }
     const pose = canalBoatPose(s.progress, this.village, this.boatPose);
     for (let i = 0; i < this.boats.length; i++) {

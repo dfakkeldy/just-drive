@@ -33,6 +33,19 @@ export function canalSwing(seconds: number): number {
   return u * u * (3 - 2 * u);
 }
 
+/** Smooth SE sector gate opening fraction in [0, 1]: 0 closed across the lock, 1 recessed clear for vessel transit. */
+export function canalGateOpen(seconds: number): number {
+  const t = ((seconds % CANAL_CYCLE) + CANAL_CYCLE) % CANAL_CYCLE;
+  if (t <= 16 || t >= 60) return 0;
+  if (t < CANAL_TRANSIT) {
+    const u = (t - 16) / (CANAL_TRANSIT - 16);
+    return u * u * (3 - 2 * u);
+  }
+  if (t <= 56) return 1;
+  const u = (60 - t) / 4;
+  return u * u * (3 - 2 * u);
+}
+
 /** A swept stop line. Cars already on the span can leave during the warning. */
 export function stopAtGate(before: number, after: number, side: number, gate: number): number {
   const line = side * gate;

@@ -5,7 +5,7 @@ import { transformSync } from '../web/node_modules/esbuild/lib/main.js';
 const source = readFileSync('web/src/canal-timer.ts', 'utf8');
 function check(source) {
   const code = transformSync(source.replaceAll('export ', ''), { loader: 'ts' }).code;
-  const { canalState: state, canalSwing: swing, stopAtGate: stop } = new Function(code + ';return {canalState,canalSwing,stopAtGate}')();
+  const { canalState: state, canalSwing: swing, canalGateOpen: gateOpen, stopAtGate: stop } = new Function(code + ';return {canalState,canalSwing,canalGateOpen,stopAtGate}')();
   assert.equal(state(0).closed, false);
   assert.equal(state(12).closed, true);
   assert.equal(state(8.99).stopping, false);
@@ -28,6 +28,14 @@ function check(source) {
   assert.ok(swing(53) > 0.45 && swing(53) < 0.55, 'midway closed at 53 s');
   assert.equal(swing(56), 0, 'locked closed by 56 s');
   assert.equal(swing(75), 0, 'closed after transit');
+  assert.equal(gateOpen(0), 0, 'SE sector gates closed during open road');
+  assert.equal(gateOpen(16), 0, 'SE sector gates closed before opening window');
+  assert.ok(gateOpen(18) > 0.4 && gateOpen(18) < 0.6, 'SE sector gates halfway open at 18 s');
+  assert.equal(gateOpen(20), 1, 'SE sector gates fully recessed before vessel departs');
+  assert.equal(gateOpen(40), 1, 'SE sector gates stay fully recessed during transit');
+  assert.equal(gateOpen(56), 1, 'SE sector gates still recessed until transit ends');
+  assert.ok(gateOpen(58) > 0.4 && gateOpen(58) < 0.6, 'SE sector gates closing at 58 s');
+  assert.equal(gateOpen(60), 0, 'SE sector gates closed again at 60 s');
   for (let t = 0; t < 400; t += .125) {
     const s = state(t), sw = swing(t);
     if (s.passing) assert.ok(s.closed && s.queue === 3, 'boats have a closed barrier and waiting cars');
@@ -172,15 +180,22 @@ async function productionCheck(source) {
     ],
   }, { heightAt: () => ground }, [0, 0], -.2, false);
   const canalLow = new Canal({ nearest: (_x, _z, _r, pred) => pred(railRoad) ? null : { road }, deckHeight: () => 4, showCanalDeck: () => {} }, { heightAt: () => ground }, [0, 0], -.2, true);
-  let trafficDraws = 0, trafficTriangles = 0, bridgeDraws = 0, bridgeTriangles = 0, lowBridgeDraws = 0, lowBridgeTriangles = 0;
+  let trafficDraws = 0, trafficTriangles = 0, gateDraws = 0, gateTriangles = 0, lowGateTriangles = 0, bridgeDraws = 0, bridgeTriangles = 0, lowBridgeDraws = 0, lowBridgeTriangles = 0;
   const isBridgeNode = (node, root) => { for (let p = node; p; p = p.parent) if (p === root) return true; return false; };
+  const gateSet = new Set(canal.seGates ?? []);
   canal.group.traverse(node => {
     if (!node.isMesh) return;
     const tris = (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3 * (node.isInstancedMesh ? 6 : 1);
     assert.equal(node.material.map, null, 'no image textures');
     if (isBridgeNode(node, canal.bridge.group)) { bridgeDraws++; bridgeTriangles += tris; }
+    else if (gateSet.has(node)) { gateDraws++; gateTriangles += tris; }
     else { trafficDraws++; trafficTriangles += tris; }
   });
+  for (const g of canalLow.seGates ?? []) {
+    lowGateTriangles += (g.geometry.index?.count ?? g.geometry.attributes.position.count) / 3;
+    assert.equal(g.castShadow, false, 'LOW SE sector gates opt out of shadow map');
+    assert.equal(g.material.map, null, 'LOW SE sector gates have no image textures');
+  }
   canalLow.bridge.group.traverse(node => {
     if (!node.isMesh) return;
     lowBridgeDraws++;
@@ -188,6 +203,33 @@ async function productionCheck(source) {
     assert.equal(node.material.map, null, 'LOW bridge has no image textures');
   });
   assert.ok(trafficDraws <= 9 && trafficTriangles < 2000, 'bounded traffic geometry');
+  assert.ok(gateDraws === 2 && gateTriangles > 120 && gateTriangles < 1200, `bounded SE sector gate geometry: draws=${gateDraws} tris=${gateTriangles}`);
+  assert.ok(lowGateTriangles > 60 && lowGateTriangles < gateTriangles * 0.8, `LOW SE sector gates reduce triangles (${lowGateTriangles} vs ${gateTriangles})`);
+  // SE sector gates span the lock closed at t=0 and swing completely into their concrete recesses at t=30 (clearing the 24.4 m channel).
+  const checkSeGates = (sec, expectClosed) => {
+    canal.seconds = sec;
+    canal.update(0, { x: Infinity, z: Infinity, vx: 0, vz: 0, speed: 0 });
+    const L = { originE: 623573.983, originN: 5056202.730, ne: 0.657717, nn: 0.753265 };
+    let minAbsT = Infinity;
+    for (const g of canal.seGates) {
+      const cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y);
+      const pos = g.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        const lx = pos.getX(i), lz = pos.getZ(i);
+        const wx = g.position.x + lx * cy + lz * sy;
+        const wz = g.position.z - lx * sy + lz * cy;
+        const e = wx, n = -wz;
+        const t = (e - L.originE) * L.ne + (n - L.originN) * L.nn;
+        minAbsT = Math.min(minAbsT, Math.abs(t));
+      }
+    }
+    if (expectClosed) assert.ok(minAbsT < 0.5, `closed SE sector gates meet at canal centreline (min|t|=${minAbsT.toFixed(2)} m)`);
+    else assert.ok(minAbsT >= 11.4, `open SE sector gates clear the 24.4 m canal channel (min|t|=${minAbsT.toFixed(2)} m)`);
+  };
+  checkSeGates(0, true);
+  checkSeGates(30, false);
+  canal.seconds = 0;
+  canal.update(0, { x: Infinity, z: Infinity, vx: 0, vz: 0, speed: 0 });
   assert.ok(bridgeDraws === 2 && bridgeTriangles > 1500 && bridgeTriangles <= 6000, `bounded desktop swing bridge geometry: draws=${bridgeDraws} tris=${bridgeTriangles}`);
   assert.ok(lowBridgeDraws === 2 && lowBridgeTriangles > 800 && lowBridgeTriangles < bridgeTriangles * 0.75, `bounded LOW swing bridge geometry: draws=${lowBridgeDraws} tris=${lowBridgeTriangles} vs desktop ${bridgeTriangles}`);
   assert.equal(hiddenIds.get(1), false, 'generic highway deck hidden once swing bridge is placed');

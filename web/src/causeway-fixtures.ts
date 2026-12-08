@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildCanalLockGeometry, canalLockCullPoints, canalLockSolids } from './canal-lock';
 import type { CausewaySite } from './causeway-riprap';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { towerWidthScale } from './tall-rules';
@@ -153,7 +154,7 @@ export class CausewayFixtures {
   private stamp = '';
   private built = false;
 
-  constructor(readonly site: CausewaySite, private readonly terrain: Terrain, low = terrain.low) {
+  constructor(readonly site: CausewaySite, private readonly terrain: Terrain, low = terrain.low, private readonly includeStaticSeGates = true) {
     this.low = low;
     this.group.name = 'Causeway fixtures';
     const [ve, vn] = site.village, F = CAUSEWAY_FIXTURES;
@@ -200,6 +201,8 @@ export class CausewayFixtures {
       }
     }
     for (const t of this.towers) tr(t.e, t.n);
+    for (const [ce, cn] of canalLockCullPoints()) tr(ce, cn);
+    this.solids.push(...canalLockSolids(site.village));
     tr(F.lockHouseE, F.lockHouseN);
     this.solids.push({ x: F.lockHouseE - ve, z: vn - F.lockHouseN, half: 3.0, halfWidth: 2.3, heading: THREE.MathUtils.degToRad(F.lockHouseAz) });
     this.cullPts = new Float64Array(cc);
@@ -326,12 +329,14 @@ export class CausewayFixtures {
       }
     }
     // 6. Real silhouettes of the 10 causeway transmission towers.
-    const sl = this.terrain.seaLevel, ex = this.terrain.exag;
+    const sl = this.terrain.seaLevel ?? -0.2, ex = this.terrain.exag ?? 1.5;
     for (const t of this.towers) {
       const y = t.ground > sl ? sl + (t.ground - sl) * ex : t.ground;
       m.at(t.e - ve, y, vn - t.n, t.yaw);
       addTower(m, t, this.low);
     }
+    // 7. Canso Canal concrete walls, lock chamber, gate recesses, sector gates, approach walls and boom piers.
+    buildCanalLockGeometry(m, this.site.village, sl, ex, this.low, this.includeStaticSeGates);
 
     const old = this.mesh.geometry, next = m.geometry();
     next.computeBoundingSphere();
