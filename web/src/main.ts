@@ -37,7 +37,7 @@ import { fleetEnabled, fleetRig } from './fleet-models';
 import { fleetHud } from './fleet-hud';
 import * as THREE from 'three';
 import { freezeLocalTransform } from './scene-freeze';
-import { readFoundations } from './foundation-sources';
+import { FOUNDATIONS_FILE, readFoundations } from './foundation-sources';
 import { composeCanopyExcludes, mapCanopyBounds } from './canopy-excludes';
 import { ABOUT_URL } from './credits';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -335,11 +335,11 @@ const buildingsRead = manifest.buildings ? early(fetch(`${base}/${manifest.build
   if (!r.ok) throw Error(`${r.status} ${r.url}`);
   return r.text();
 })) : null;
-const foundationsRead = ERA.modern && buildingsRead ? early(Promise.resolve(readFoundations(AREA.base, getJson))
-  .catch(error => {
-    console.warn(`Building foundations for ${AREA.id} could not load (${base}/building-foundations.json)`, error);
-    return undefined;
-  })) : null;
+const foundations = ERA.modern && buildingsRead ? readFoundations(AREA.base, getJson) : undefined;
+const foundationsRead = foundations ? early(foundations.catch(error => {
+  console.warn(`Building foundations for ${AREA.id} could not load (${base}/${FOUNDATIONS_FILE})`, error);
+  return undefined;
+})) : null;
 const stylesRead = ERA.modern && manifest.buildingStyles ? early(getJson(manifest.buildingStyles.file)) : null;
 const pavedRead = ERA.modern && params.get('paved') !== '0' && (!!manifest.paved || params.get('paved') === '1') ? early(readFile(base, 'paved/index.json')) : null;
 const cemeteryEntry = (manifest as Manifest & { cemeteries?: { file: string } }).cemeteries;
