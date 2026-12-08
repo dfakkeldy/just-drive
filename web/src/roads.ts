@@ -184,6 +184,15 @@ export class Roads {
   private query(cells: Map<number, [number, number][]>, x: number, z: number, reach: number, filter?: (r: Road) => boolean, edgeTolerance?: number, skipOverhead = false): RoadHit | null {
     let best: RoadHit | null = null;
     const era=this.terrain.cartRoads&&cells===this.bridgeCells;
+    const nearest = !this.terrain.cartRoads && edgeTolerance === undefined;
+    // Leave room for rounding in the squared test. Only hypot decides ties and reach.
+    const distanceSlack = 1 + 1e-9;
+    // Avoid rejecting on squared distances close to underflow.
+    const minLimit2 = 1e-300;
+    let limit2 = Math.max(minLimit2, reach * reach * distanceSlack);
+    let nearestRoad: Road | null = null;
+    let nearestDist = reach, nearestX = 0, nearestZ = 0, nearestSeg = 0, nearestT = 0;
+    let nearestDX = 0, nearestDZ = 0;
     let candidates=0,bestSquared=144,bestRI=Infinity,bestOutside=Infinity;
     if(era)this.bridgeQuery++;
     const span = Math.ceil(reach / CELL);
@@ -205,7 +214,10 @@ export class Roads {
           if(raw< -record.startExtra/len&&s===0&&record.startExtra>0||raw>1+record.endExtra/len&&s===road.pts.length-2&&record.endExtra>0)continue;
           t=Math.max(s===0?-record.startExtra/len:0,Math.min(s===road.pts.length-2?1+record.endExtra/len:1,raw));
         }
-        const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+        const px = ax + dx * t, pz = az + dz * t;
+        const ex = x - px, ez = z - pz;
+        if (nearest && ex * ex + ez * ez > limit2) continue;
+        const d = Math.hypot(ex, ez);
         if(era){
           // Reuse one hit and retain the era source-order tie, including extended timber approaches.
           const ex=x-ax-dx*t,ez=z-az-dz*t,squared=ex*ex+ez*ez;
@@ -218,10 +230,26 @@ export class Roads {
             bestOutside = outside;
             best = { road, dist: d, x: px, z: pz, heading: Math.atan2(dx, -dz), seg: s, t };
           }
-        }else if (d <= reach && (!best || d < best.dist)) best = { road, dist: d, x: px, z: pz, heading: Math.atan2(dx, -dz), seg: s, t };
+        } else if (nearest) {
+          if (d <= reach && (!nearestRoad || d < nearestDist)) {
+            nearestRoad = road;
+            nearestDist = d;
+            nearestX = px;
+            nearestZ = pz;
+            nearestSeg = s;
+            nearestT = t;
+            nearestDX = dx;
+            nearestDZ = dz;
+            limit2 = Math.max(minLimit2, d * d * distanceSlack);
+          }
+        } else if (d <= reach && (!best || d < best.dist)) best = { road, dist: d, x: px, z: pz, heading: Math.atan2(dx, -dz), seg: s, t };
       }
     }
     if(era)this.audit.heightCandidatesMax=Math.max(this.audit.heightCandidatesMax,candidates);
+    if (nearestRoad) {
+      return { road: nearestRoad, dist: nearestDist, x: nearestX, z: nearestZ,
+        heading: Math.atan2(nearestDX, -nearestDZ), seg: nearestSeg, t: nearestT };
+    }
     return best;
   }
 
