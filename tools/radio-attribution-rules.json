@@ -92,7 +92,15 @@
         "white-stone-on-the-bras-dor",
         "same-point-different-hum",
         "les-suetes",
-        "a-hundred-pipers-on-the-strait"
+        "a-hundred-pipers-on-the-strait",
+        "glendale-to-the-strait",
+        "salt-on-the-windscreen",
+        "steam-over-the-strait",
+        "the-heavy-water-towers",
+        "a-tune-in-the-kitchen",
+        "stone-for-the-fortress",
+        "noreaster-on-boxing-day",
+        "the-train-came-down-from-broad-cove"
       ],
       "requires": [
         "Claude",
@@ -127,7 +135,9 @@
         "west-mabou-step-dance",
         "brook-village-reels",
         "kitchen-party-in-the-snow",
-        "winter-reel-at-west-mabou"
+        "winter-reel-at-west-mabou",
+        "west-bay-march-and-strathspey",
+        "glencoe-mills-jig-set"
       ],
       "requires": [
         "ElevenLabs Music",

@@ -128,6 +128,26 @@
           }
         },
         {
+          "source": "glendale-to-the-strait",
+          "title": "Glendale to the Strait",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id m8q6YzydaMh5x5OearV4",
+            "date": "2026-12-08"
+          }
+        },
+        {
+          "source": "salt-on-the-windscreen",
+          "title": "Salt on the Windscreen",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id ZlikWYpVwlHtFL0FQCKf",
+            "date": "2026-12-08"
+          }
+        },
+        {
           "source": "midnight-plough",
           "title": "Midnight Plough",
           "public": true,
@@ -316,6 +336,26 @@
           "credit_overrides": {
             "source": "ElevenLabs Music API, model music_v2_5, song id Ohr1wlIbNhxFG2m6ifMS",
             "date": "2026-12-04"
+          }
+        },
+        {
+          "source": "steam-over-the-strait",
+          "title": "Steam Over the Strait",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id 3qKSgOROQVdp7hjg9OFY",
+            "date": "2026-12-08"
+          }
+        },
+        {
+          "source": "the-heavy-water-towers",
+          "title": "The Heavy Water Towers",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id WPfubEXvHad9cjWzu8Dp",
+            "date": "2026-12-08"
           }
         },
         {
@@ -1672,6 +1712,46 @@
           }
         },
         {
+          "source": "west-bay-march-and-strathspey",
+          "title": "West Bay March and Strathspey",
+          "public": true,
+          "credit": "ai-tunes",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id xqjoAUfj9UtWz57NeWl0",
+            "date": "2026-12-08"
+          }
+        },
+        {
+          "source": "a-tune-in-the-kitchen",
+          "title": "A Tune in the Kitchen",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id 527V0ksbvRixFTj7lbko",
+            "date": "2026-12-08"
+          }
+        },
+        {
+          "source": "glencoe-mills-jig-set",
+          "title": "Glencoe Mills Jig Set",
+          "public": true,
+          "credit": "ai-tunes",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id S0QNSjmwwyEoOotdSzJY",
+            "date": "2026-12-08"
+          }
+        },
+        {
+          "source": "stone-for-the-fortress",
+          "title": "Stone for the Fortress",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id BMBj0zZELf3TSd7Bv5xf",
+            "date": "2026-12-08"
+          }
+        },
+        {
           "source": "december-on-the-ceilidh-trail",
           "title": "December on the Ceilidh Trail",
           "public": true,
@@ -1780,6 +1860,17 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id bnDTxRhLOihaMzkev2F3",
             "date": "2026-11-30"
           }
+        },
+        {
+          "source": "noreaster-on-boxing-day",
+          "title": "Nor'easter on Boxing Day",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id icZDctNOY25g95pTWFLU",
+            "date": "2026-12-08"
+          },
+          "season": "christmas"
         }
       ]
     },
@@ -1912,6 +2003,16 @@
           "credit_overrides": {
             "source": "ElevenLabs Music API, model music_v2_5, song id hOJl1YsXFOhUNsvWvqBA",
             "date": "2026-12-04"
+          }
+        },
+        {
+          "source": "the-train-came-down-from-broad-cove",
+          "title": "The Train Came Down from Broad Cove",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id BNItDT9llxABtf3W7NIg",
+            "date": "2026-12-08"
           }
         },
         {
