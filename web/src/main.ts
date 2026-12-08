@@ -311,6 +311,8 @@ const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
 const loadPropertyLooks = ERA.modern && params.get('looks') !== '0'
   ? import.meta.glob<AreaPropertyLooks>('./property-looks/*.json', { import: 'default' })[`./property-looks/${AREA.id}.json`] : undefined;
 const propertyLooksReady = loadPropertyLooks ? early(loadPropertyLooks()) : null;
+const foundationSourcesReady = __PUBLIC_APP__ && ERA.modern
+  ? import('./foundation-sources').catch(() => null) : null;
 const storeReady = initStore(base);
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
@@ -332,15 +334,19 @@ const buildingsRead = manifest.buildings ? early(fetch(`${base}/${manifest.build
   if (!r.ok) throw Error(`${r.status} ${r.url}`);
   return r.text();
 })) : null;
-// Start the active area's corrections with the other land reads. A clean build has no matching files.
-const foundationPacks = import.meta.glob<unknown>(
+// Private builds can use the bundled copy when the land host does not serve the companion.
+const foundationPacks = __PUBLIC_APP__ ? {} : import.meta.glob<unknown>(
   ['../../data/baked/terrain/building-foundations.json', '../../data/baked/areas/*/building-foundations.json'],
   { import: 'default' },
 );
-const loadFoundations = ERA.modern && buildingsRead
-  ? foundationPacks[`../../data/baked/${AREA.base}/building-foundations.json`]
-  : undefined;
-const foundationsRead = loadFoundations ? early(loadFoundations().catch(() => undefined)) : null;
+const foundationPath = `../../data/baked/${AREA.base}/building-foundations.json`;
+const loadFoundations = foundationSourcesReady
+  ? async () => {
+    const sources = await foundationSourcesReady;
+    if (sources && foundationPath in sources.foundationSources) return getJson('building-foundations.json');
+  }
+  : foundationPacks[foundationPath];
+const foundationsRead = ERA.modern && buildingsRead && loadFoundations ? early(loadFoundations().catch(() => undefined)) : null;
 const stylesRead = ERA.modern && manifest.buildingStyles ? early(getJson(manifest.buildingStyles.file)) : null;
 const pavedRead = ERA.modern && params.get('paved') !== '0' && (!!manifest.paved || params.get('paved') === '1') ? early(readFile(base, 'paved/index.json')) : null;
 const cemeteryEntry = (manifest as Manifest & { cemeteries?: { file: string } }).cemeteries;
