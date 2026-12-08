@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TONES } from './cemetery-graves';
 import type { Terrain, Manifest } from './terrain';
 import type { Place } from './places';
+import { freezeLocalTransform } from './scene-freeze';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { HEDGE_THICK, cemeteryPlaces, distance, drawnSolids, edgeKind, fenceSegments, inside, stoneLayout, type Cemetery, type CemeteryFile, type Point } from './cemetery-rules';
 
@@ -89,6 +90,7 @@ export class Cemeteries {
 
   constructor(readonly list: Cemetery[], private origin: Point, private terrain: Terrain, private low: boolean, area: Place['area']) {
     this.group.name = 'cemeteries';
+    freezeLocalTransform(this.group);
     const levels = Object.entries(terrain.manifest.levels).map(([level, keys]) => ({ level: Number(level), size: terrain.manifest.size / 2 ** Number(level), have: new Set(keys) })).sort((a, b) => b.level - a.level);
     // The manifest's levels never change, so each sample's cap is worked out once here, not on every tick.
     // Use mid land while fine tiles stream in, then refit. Requiring level 8 would leave gaps
@@ -103,7 +105,9 @@ export class Cemeteries {
     const wall = new THREE.BoxGeometry(1, 1, 1), shapes = new Map<number, THREE.BufferGeometry>();
     const shape = (kind: number) => shapes.get(kind) ?? shapes.set(kind, stoneGeometry(kind, low)).get(kind)!;
     this.sites = list.map(c => {
-      const group = new THREE.Group(); group.visible = false; this.group.add(group);
+      const group = new THREE.Group(); group.visible = false;
+      freezeLocalTransform(group);
+      this.group.add(group);
       const xs = c.ring.map(p => p[0]), ys = c.ring.map(p => p[1]);
       const center: Point = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
       const radius = Math.max(...c.ring.map(p => distance(p, center)));
@@ -113,6 +117,7 @@ export class Cemeteries {
         const mesh = new THREE.InstancedMesh(geometry, this.material, samples.length);
         // Instance bounds are refreshed after ground fitting, so off-screen sites cost no draw calls.
         samples.forEach((_, i) => { mesh.setMatrixAt(i, this.zero); mesh.setColorAt(i, color(i)); });
+        freezeLocalTransform(mesh);
         group.add(mesh); fitted.push({ mesh, samples, ya: new Float64Array(samples.length), yb: new Float64Array(samples.length), fitted: false,
           capA: Int8Array.from(samples, s => cap(s.a)), capB: Int8Array.from(samples, s => s.b ? cap(s.b) : -1), height, thick });
       };
@@ -138,6 +143,7 @@ export class Cemeteries {
     const keeper = new THREE.InstancedMesh(wall, this.material, 1);
     keeper.setMatrixAt(0, this.zero); keeper.setColorAt(0, new THREE.Color(0xffffff));
     keeper.count = 0; keeper.frustumCulled = false;
+    freezeLocalTransform(keeper);
     this.group.add(keeper); this.keeper = keeper;
   }
   /** Reuse the grass and props boundary hooks; trees do not read this predicate. Map coordinates. */

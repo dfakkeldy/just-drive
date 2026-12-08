@@ -36,6 +36,7 @@ import type { Fleet } from './fleet';
 import { fleetEnabled, fleetRig } from './fleet-models';
 import { fleetHud } from './fleet-hud';
 import * as THREE from 'three';
+import { freezeLocalTransform } from './scene-freeze';
 import { ABOUT_URL } from './credits';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, NovemberBuildings } from './november-buildings';
@@ -432,11 +433,6 @@ if (!noHud) quality.notice(document.getElementById('settings'));
 if (!picture) renderer.setPixelRatio(askedRatio > 0 ? Math.min(askedRatio, 3) : Math.min(devicePixelRatio, LOW ? 1.35 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.55;
-
-function freezeLocalTransform(object: THREE.Object3D): void {
-  object.updateMatrix();
-  object.matrixAutoUpdate = false;
-}
 
 const scene = new THREE.Scene();
 // The scene stays at the world origin. Moving children still update their own transforms.

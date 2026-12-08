@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { readFile } from './store';
 import type { Terrain } from './terrain';
+import { freezeLocalTransform } from './scene-freeze';
 
 /** Set by main.ts before the trees are made. `leafy` is a test (?leaves=1): crowns get light and dark leaf clumps, and a
  * warm glow where the sun is behind them. `oneSample`: the picture has one sample for each pixel (finish-choice.ts).
@@ -359,6 +360,7 @@ export class Trees {
   count = 0;
 
   constructor(tiles: string[], private base: string, private terrain: Terrain, private detail = true, private excludes?: (east: number, north: number) => boolean) {
+    freezeLocalTransform(this.group);
     const winter = Number(terrain.uniforms?.winterCover?.value) > 0;
     const shape = winter ? winterTreeGeometry : treeGeometry;
     this.shapes = Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
@@ -522,6 +524,7 @@ export class Trees {
             b.near = new THREE.InstancedMesh(this.nearShapes[shape], this.nearMaterial, m.length / 16);
             b.near.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c.length), 3);
             b.near.customDepthMaterial = this.nearDepth;
+            freezeLocalTransform(b.near);
             t.meshes.push(b.near); this.group.add(b.near);
           }
           (b.near.instanceMatrix.array as Float32Array).set(m.subarray(o, o + 16), near * 16);
@@ -676,6 +679,7 @@ export class Trees {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       boundInstances(mesh);
       mesh.visible = false;
+      freezeLocalTransform(mesh);
       this.group.add(mesh);
     }
     const batches: TreeBatch[] = populated.map(far => ({ far,

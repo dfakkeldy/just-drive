@@ -5,6 +5,7 @@ import { entersMailbox, mailboxShape, mailboxDamage, type MailboxDamage } from '
 import type { VehicleSpec } from './vehicle-spec';
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
+import { freezeLocalTransform } from './scene-freeze';
 
 /** Candidate IDs retain the full hit test's original order. */
 export interface MailCandidates { mail: readonly number[]; sites: readonly number[] }
@@ -133,6 +134,7 @@ export class Props {
   }
 
   constructor(data: unknown, private readonly village: [number, number], private readonly terrain: Terrain, excludes?: (east: number, north: number) => boolean, poleMoves: readonly {index:number;from?:readonly number[];to:readonly number[]}[] = [], splitLines: ReadonlyMap<number, string> = new Map(), poleExcludes?: (east: number, north: number) => boolean) {
+    freezeLocalTransform(this.group);
     const parsed = parse(data);
     // New packs cannot put roadside clutter or mail targets inside these quiet places.
     // The cemetery check reports conflicts in the baked source; no coordinates are moved.
@@ -608,6 +610,7 @@ export class Props {
   private buildCell(c: Cell): void {
     c.group = new THREE.Group();
     c.group.name = `Props cell ${c.x},${c.z}`;
+    freezeLocalTransform(c.group);
     this.group.add(c.group);
     const batches = new Map<string, { item: Pending; part: Part }[]>();
     const add = (p: WorldPosition, tilt: number, parts: Part[], motion: Motion | null = null, mailIndex = -1) => {
@@ -662,6 +665,7 @@ export class Props {
         item.slots.push({ mesh, index, local: part.matrix, idle,
           dent: item.mailIndex >= 0 && part.matrix.elements[13] > 1.05 && key !== 'wood' });
       });
+      freezeLocalTransform(mesh);
       c.group.add(mesh);
     }
   }
@@ -710,6 +714,7 @@ export class Props {
     c.line = this.ribbonWires ? this.wireRibbons(vertices) : new THREE.LineSegments(
       new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3)), this.wireMaterial);
     c.line.name = 'Sagging wires and service drops';
+    freezeLocalTransform(c.line);
     c.group.add(c.line);
   }
 
@@ -733,6 +738,7 @@ export class Props {
     // The strips blend, so they leave no depth. The finish pass reads depth to find the sky, and would put cloud
     // light on a wire. A second draw, with no colour, writes depth where the wire covers most of a pixel.
     const solid = new THREE.Mesh(geometry, this.ribbonDepth ??= this.ribbonMaterial(true));
+    freezeLocalTransform(solid);
     // Both go before every other see-through thing (glass, a pond, lamp glow), as the plain lines did: so glass in
     // front of a wire tints it, and water behind a solid wire stays behind it.
     mesh.renderOrder = -2; solid.renderOrder = -1; mesh.add(solid);
