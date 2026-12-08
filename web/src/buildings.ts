@@ -97,6 +97,7 @@ export interface BuildingStyle {
   storeys?: 1 | 2 | 3;
   dormers?: 1 | 2 | 3;
   attachedGarage?: { end: boolean; side: -1 | 1; offset?: number; width?: number; doors?: 1 | 2; door?: string };
+  storefront?: boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -108,7 +109,7 @@ const isStyle = (s: unknown): s is BuildingStyle => {
   if (typeof s.entrance !== 'string' || !['none', 'small steps', 'front porch', 'deck', 'wrap-around'].includes(s.entrance)) return false;
   if (!['chimney', 'dormer', 'shutters', 'satelliteDish', 'skirting', 'silo'].every((k) => typeof s[k] === 'boolean')) return false;
   if (s.door !== undefined && !isPaint(s.door)) return false;
-  if (![s.rollUpDoor, s.boardAndBatten, s.steppedShed, s.windowWall, s.doorWindows].every((value) => value === undefined || typeof value === 'boolean')) return false;
+  if (![s.rollUpDoor, s.boardAndBatten, s.steppedShed, s.windowWall, s.doorWindows, s.storefront].every((value) => value === undefined || typeof value === 'boolean')) return false;
   if (s.metalCladding !== undefined && typeof s.metalCladding !== 'boolean') return false;
   if (s.bareEnd !== undefined && (!isRecord(s.bareEnd) || !isPaint(s.bareEnd.wall) ||
       (s.bareEnd.side !== -1 && s.bareEnd.side !== 1))) return false;
@@ -332,7 +333,7 @@ export class Buildings {
       // and uncertain porches/dormers are omitted rather than put on an inner wall.
       const style = b.buildingId !== undefined && paint ? { ...paint,
         entrance: 'none' as const, dormer: false, dormers: undefined, satelliteDish: false, solarSide: undefined, steppedShed: false, windowWall: false,
-        attachedGarage: undefined,
+        attachedGarage: undefined, storefront: false,
         chimney: primary && paint.chimney, silo: primary && paint.silo,
         roofShape: paint.roofShape === 'flat' || b.roof === 'flat' ? 'flat' as const : 'gable' as const,
       } : paint;
@@ -347,6 +348,9 @@ export class Buildings {
       const flat = shape === 'flat';
       const shed = shape === 'shed';
       const e = b.eave, r = b.ridge;
+      const storefront = primary && b.kind === 'house' && !!style?.storefront && style.front?.end === true && shape === 'gable' && e >= 2.8 && r - e > 0.8 && W >= 3;
+      const sfSide = storefront ? style.front!.side : 1;
+      const sfParapetH = storefront ? Math.min(r - 0.24, Math.max(e + 0.4, r - (r - e) * 0.22)) : e;
       const stepped = shed && !!style?.steppedShed;
       const split = L * 0.23, upperEave = e + 1.0, lowerHigh = e + 1.1;
       // Walls. The two long walls are a little darker so the corners read.
@@ -384,6 +388,16 @@ export class Buildings {
         quadP(u1, v0, y0, u1, v1, y0, u1, v1, y1, u1, v0, y1, colour);
         quadP(u0, v1, y0, u0, v0, y0, u0, v0, y1, u0, v1, y1, colour);
         quadP(u0, v0, y1, u1, v0, y1, u1, v1, y1, u0, v1, y1, colour);
+      };
+      // Box with strictly outward normals on all five faces; optionally marks vertical walls for closedWall shadow clipping.
+      const outwardBox = (u0: number, u1: number, v0: number, v1: number, y0: number, y1: number, colour: RGB, closed = false) => {
+        const start = pos.length / 3;
+        quadP(u1, v0, y0, u0, v0, y0, u0, v0, y1, u1, v0, y1, colour, 0.9);
+        quadP(u0, v1, y0, u1, v1, y0, u1, v1, y1, u0, v1, y1, colour, 0.9);
+        quadP(u1, v1, y0, u1, v0, y0, u1, v0, y1, u1, v1, y1, colour);
+        quadP(u0, v0, y0, u0, v1, y0, u0, v1, y1, u0, v0, y1, colour);
+        if (closed) closedWallRanges?.push(start, pos.length / 3);
+        quadP(u0, v0, y1, u0, v1, y1, u1, v1, y1, u1, v0, y1, colour);
       };
       const opening = (end: boolean, side: number, u: number, bottom: number, width: number, height: number, isDoor = false) => {
         const half = width / 2, t = isDoor ? 0.105 : 0.09;
@@ -475,12 +489,27 @@ export class Buildings {
         closedWallRanges?.push(shedEndStart, pos.length / 3);
       } else {
         const gableStart = pos.length / 3;
-        shellEndP(L, -W, e, L, W, e, L, 0, r, endWall(1));
-        shellEndP(-L, W, e, -L, -W, e, -L, 0, r, endWall(-1));
+        if (!storefront || sfSide !== 1) shellEndP(L, -W, e, L, W, e, L, 0, r, endWall(1));
+        if (!storefront || sfSide !== -1) shellEndP(-L, W, e, -L, -W, e, -L, 0, r, endWall(-1));
         closedWallRanges?.push(gableStart, pos.length / 3);
         const drop = (over * (r - e)) / W;
-        roofFace(-L - over, L + over, -W - over, 0, e - drop, r);
-        roofFace(-L - over, L + over, W + over, 0, e - drop, r, 0.85);
+        const roofU0 = storefront && sfSide === -1 ? -L : -L - over;
+        const roofU1 = storefront && sfSide === 1 ? L : L + over;
+        roofFace(roofU0, roofU1, -W - over, 0, e - drop, r);
+        roofFace(roofU0, roofU1, W + over, 0, e - drop, r, 0.85);
+        if (storefront) {
+          // Stepped boomtown false-front parapet hiding the gable end behind it, capped at measured ridge height.
+          const pD = 0.24, uIn = sfSide * (L - pD), uOut = sfSide * L;
+          const uLo = Math.min(uIn, uOut), uHi = Math.max(uIn, uOut);
+          const crownW = W * 0.34, capH = 0.12;
+          const pCol = endWall(sfSide);
+          outwardBox(uLo, uHi, -W, W, e, sfParapetH - capH, pCol, true);
+          outwardBox(uLo, uHi, -crownW, crownW, sfParapetH - capH, r - capH, pCol, true);
+          // Crisp parapet cap trim along shoulders and stepped crown.
+          outwardBox(uLo - 0.04, uHi + 0.05, -W - 0.08, -crownW, sfParapetH - capH, sfParapetH, trim);
+          outwardBox(uLo - 0.04, uHi + 0.05, crownW, W + 0.08, sfParapetH - capH, sfParapetH, trim);
+          outwardBox(uLo - 0.04, uHi + 0.05, -crownW - 0.08, crownW + 0.08, r - capH, r, trim);
+        }
         if (style?.solarSide && W >= 2.5 && L >= 2.5) {
           const side = style.solarSide;
           const row = (u0: number, u1: number, v0: number, v1: number, lift: number, colour: RGB) => {
@@ -503,16 +532,18 @@ export class Buildings {
         panel(true, side, -W, W, foot, Math.min(0.38, e * 0.15), foundation, 0.016);
         for (const corner of [-1, 1]) {
           const u = corner * L, v = corner * W;
-          panel(false, side, u - (corner === 1 ? 0.14 : 0), u + (corner === -1 ? 0.14 : 0), 0.38, e, trim, 0.04);
-          panel(true, side, v - (corner === 1 ? 0.14 : 0), v + (corner === -1 ? 0.14 : 0), 0.38, e, trim, 0.04);
+          const cornerTop = storefront && corner === sfSide ? sfParapetH - 0.12 : e;
+          panel(false, side, u - (corner === 1 ? 0.14 : 0), u + (corner === -1 ? 0.14 : 0), 0.38, cornerTop, trim, 0.04);
+          panel(true, side, v - (corner === 1 ? 0.14 : 0), v + (corner === -1 ? 0.14 : 0), 0.38, storefront && side === sfSide ? sfParapetH - 0.12 : e, trim, 0.04);
         }
         // Fascia follows the measured roof slope, including both rake edges.
         const edgeHeight = flat ? r : shed && side === 1 ? r
           : shape === 'gambrel' ? e - over * ((r - e) * 0.72) / (W * 0.38)
           : e - over * (r - e) / (shed ? 2 * W : W);
-        const fasciaU = shape === 'hip' ? L + over * Math.min(L * 0.55, W) / W : L + over;
-        if (!stepped) panel(false, side, -fasciaU, fasciaU, edgeHeight - 0.14, edgeHeight, trim, shed && side === 1 ? 0.01 : over + 0.01);
-        if (!stepped && !flat && shape !== 'hip' && shape !== 'gambrel') {
+        const fasciaU0 = storefront && sfSide === -1 ? -L : -(shape === 'hip' ? L + over * Math.min(L * 0.55, W) / W : L + over);
+        const fasciaU1 = storefront && sfSide === 1 ? L : (shape === 'hip' ? L + over * Math.min(L * 0.55, W) / W : L + over);
+        if (!stepped) panel(false, side, fasciaU0, fasciaU1, edgeHeight - 0.14, edgeHeight, trim, shed && side === 1 ? 0.01 : over + 0.01);
+        if (!stepped && !flat && shape !== 'hip' && shape !== 'gambrel' && !(storefront && side === sfSide)) {
           const v = L + over + 0.01;
           const rake = (v0: number, v1: number, y0: number, y1: number) => quadP(side * v, v0, y0, side * v, v1, y1, side * v, v1, y1 - 0.14, side * v, v0, y0 - 0.14, trim);
           if (shed) rake(-W - over, W, e - over * (r - e) / (2 * W), r);
@@ -594,7 +625,60 @@ export class Buildings {
           if (frontEnd) box(v0, v1, u0, u1, y0, y1, colour);
           else box(u0, u1, v0, v1, y0, y1, colour);
         };
-        if (showDoor) opening(frontEnd, front, doorU, tallFront ? deckHeight : 0.22, dw, dh, true);
+        if (showDoor && !storefront) opening(frontEnd, front, doorU, tallFront ? deckHeight : 0.22, dw, dh, true);
+        if (storefront) {
+          // Cantilevered front pent canopy across the full storefront width (no ground posts to float on slopes).
+          const awnReach = 1.05, awnOver = 0.35;
+          const awnTop = Math.min(e - 0.2, 3.25), awnEdge = awnTop - 0.42, awnSoffit = awnEdge - 0.13;
+          const uWall = sfSide * L, uTip = sfSide * (L + awnReach);
+          const uLoA = Math.min(uWall, uTip), uHiA = Math.max(uWall, uTip);
+          const hLoA = sfSide === 1 ? awnTop : awnEdge, hHiA = sfSide === 1 ? awnEdge : awnTop;
+          quadP(uLoA, -W - awnOver, hLoA, uLoA, W + awnOver, hLoA, uHiA, W + awnOver, hHiA, uHiA, -W - awnOver, hHiA, roof, 0.92);
+          if (sfSide === 1) {
+            quadP(uTip, W + awnOver, awnSoffit, uTip, -W - awnOver, awnSoffit, uTip, -W - awnOver, awnEdge, uTip, W + awnOver, awnEdge, trim);
+          } else {
+            quadP(uTip, -W - awnOver, awnSoffit, uTip, W + awnOver, awnSoffit, uTip, W + awnOver, awnEdge, uTip, -W - awnOver, awnEdge, trim);
+          }
+          quadP(uLoA, W + awnOver, awnSoffit, uLoA, -W - awnOver, awnSoffit, uHiA, -W - awnOver, awnSoffit, uHiA, W + awnOver, awnSoffit, trim, 0.78);
+          quadP(uLoA, W + awnOver, awnSoffit, uHiA, W + awnOver, awnSoffit, uHiA, W + awnOver, hHiA, uLoA, W + awnOver, hLoA, trim, 0.9);
+          quadP(uHiA, -W - awnOver, awnSoffit, uLoA, -W - awnOver, awnSoffit, uLoA, -W - awnOver, hLoA, uHiA, -W - awnOver, hHiA, trim, 0.9);
+          if (!simpleSiding) {
+            const pCourse: RGB = [endWall(sfSide)[0] * 0.94, endWall(sfSide)[1] * 0.94, endWall(sfSide)[2] * 0.94];
+            for (let y = awnTop + 0.35; y < sfParapetH - 0.22; y += 0.56) {
+              panel(true, sfSide, -W + 0.14, W - 0.14, y, y + 0.02, pCourse, 0.022);
+            }
+          }
+          // Left double entry door in door paint + grounded entry step, right white-framed display window.
+          const doorCenter = sfSide * W * 0.44;
+          const doorW = Math.min(2.15, W * 0.44), doorH = Math.min(2.28, awnSoffit - 0.30);
+          const dHalf = doorW / 2, dBot = 0.22;
+          const doorTrim: RGB = [door[0] * 0.85, door[1] * 0.85, door[2] * 0.85];
+          panel(true, sfSide, doorCenter - dHalf - 0.11, doorCenter + dHalf + 0.11, dBot, dBot + doorH + 0.11, doorTrim, 0.036);
+          panel(true, sfSide, doorCenter - dHalf, doorCenter + dHalf, dBot, dBot + doorH, door, 0.05);
+          const sfDetailStart = pos.length / 3;
+          const seamCol: RGB = [door[0] * 0.45, door[1] * 0.45, door[2] * 0.45];
+          panel(true, sfSide, doorCenter - 0.025, doorCenter + 0.025, dBot, dBot + doorH, seamCol, 0.062);
+          for (const frac of [-0.52, 0.28, 0.62]) {
+            const lu = doorCenter + frac * dHalf;
+            panel(true, sfSide, lu - 0.075, lu + 0.075, dBot + doorH * 0.46, dBot + doorH * 0.84, glass, 0.064);
+          }
+          nearPaint?.(sfDetailStart);
+          const stepLo = Math.min(uWall, sfSide * (L + 0.55)), stepHi = Math.max(uWall, sfSide * (L + 0.55));
+          outwardBox(stepLo, stepHi, doorCenter - dHalf - 0.14, doorCenter + dHalf + 0.14, foundationDepth(0.3), dBot, foundation);
+          const winCenter = -sfSide * W * 0.34;
+          const winW = Math.min(3.05, W * 0.60), winH = Math.min(1.88, awnSoffit - 0.72);
+          const wHalf = winW / 2, wBot = 0.62;
+          panel(true, sfSide, winCenter - wHalf - 0.14, winCenter + wHalf + 0.14, wBot - 0.16, wBot + winH + 0.14, trim, 0.036);
+          panel(true, sfSide, winCenter - wHalf, winCenter + wHalf, wBot, wBot + winH, glass, 0.05);
+          const transomY = wBot + winH * 0.30;
+          panel(true, sfSide, winCenter - wHalf, winCenter + wHalf, transomY - 0.035, transomY + 0.045, trim, 0.065);
+          const mullionStart = pos.length / 3;
+          for (let i = 1; i <= 3; i++) {
+            const mu = winCenter - wHalf + (i * winW) / 4;
+            panel(true, sfSide, mu - 0.03, mu + 0.03, wBot, transomY, trim, 0.065);
+          }
+          nearPaint?.(mullionStart);
+        }
         if (tallFront) {
           const wood = rgb('#ad8c69');
           // Off the upper wall's own plane (0.025), under the glass (0.05): the two would z-fight.
@@ -632,7 +716,9 @@ export class Buildings {
             nearPaint?.(slatStart);
           }
         }
-        const columns = Math.max(1, Math.min(9, Math.floor((b.length - 1.5) / 2.7)));
+        const columns = storefront
+          ? Math.max(1, Math.min(2, Math.floor((b.length - 3) / 4.5)))
+          : Math.max(1, Math.min(9, Math.floor((b.length - 1.5) / 2.7)));
         for (const side of [-1, 1]) for (let row = 0; row < storeys; row++) {
           const y = row * floor + Math.max(0.65, (floor - wh) * 0.48);
           for (let c = 0; c < columns; c++) {
@@ -644,6 +730,7 @@ export class Buildings {
           }
         }
         for (const side of [-1, 1]) {
+          if (storefront && side === sfSide) continue;
           if (W > 2) for (const v of [-W * 0.48, W * 0.48]) {
             if (!hitsGarage(true, side, v, 0) && !(showDoor && frontEnd && side === front && Math.abs(v - doorU) < 1.2)) {
               opening(true, side, v, 0.85, Math.min(0.95, W * 0.35), Math.min(1.2, e * 0.38));
@@ -654,7 +741,7 @@ export class Buildings {
           }
           if ((shape === 'gable' || shape === 'gambrel') && r - e > 1.5) opening(true, side, 0, e + 0.25, 0.6, Math.min(0.7, (r - e) * 0.3));
         }
-        const entrance = b.buildingId !== undefined ? 'none' : style?.entrance ?? (hash(identity + 6) > 0.4 ? 'small steps' : 'none');
+        const entrance = b.buildingId !== undefined || storefront ? 'none' : style?.entrance ?? (hash(identity + 6) > 0.4 ? 'small steps' : 'none');
         if (showDoor && entrance !== 'none') {
           const steps = entrance === 'small steps';
           const entranceStart = pos.length / 3;
@@ -674,7 +761,8 @@ export class Buildings {
           frontBox(u0, u1, v0, v1, tallFront ? deckHeight - 0.22 : porchFoot, deckHeight, steps ? foundation : rgb('#857c68'));
           const stepHalf = Math.min(0.65, (u1 - u0) / 2);
           const stepLo = Math.max(u0, Math.min(u1 - stepHalf * 2, doorU - stepHalf));
-          frontBox(stepLo, stepLo + stepHalf * 2, front * (depth + reach + 0.35) - 0.18, front * (depth + reach + 0.35) + 0.18, -0.2, 0.1, foundation);
+          const stepFoot = b.foundationGround === undefined ? -0.2 : foundationDepth(0.2);
+          frontBox(stepLo, stepLo + stepHalf * 2, front * (depth + reach + 0.35) - 0.18, front * (depth + reach + 0.35) + 0.18, stepFoot, 0.1, foundation);
           const garageOnReturnWall = hasGarage && garage.end === !frontEnd && garage.side === -1;
           const returnDetached = hasGarage && garage.end === frontEnd && garage.side === front && doorU > garageCenter;
           if (entrance === 'wrap-around' && !garageOnReturnWall && !returnDetached) {

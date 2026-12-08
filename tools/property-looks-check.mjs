@@ -308,13 +308,96 @@ const DEFAULT_STYLE = {
   shedRoll.mesh.onBeforeRender(null, null, farCam);
   assert.equal(shedRoll.mesh.geometry.drawRange.count, shedPlain.mesh.geometry.drawRange.count, 'roll-up door slats must not grow LOW far drawRange');
 
-  // Subsidiary wing must ignore dormers and attachedGarage
+  // Subsidiary wing must ignore dormers, attachedGarage, and storefront
   const subWing = { ...baseHouse, id: 99, buildingId: 1 };
-  const wingOff = new Buildings([subWing], village, 1, 0, { '1': DEFAULT_STYLE });
+  const wingOff = new Buildings([subWing], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 } } });
   const wingOn = new Buildings([subWing], village, 1, 0, {
-    '1': { ...DEFAULT_STYLE, dormer: true, dormers: 3, attachedGarage: { end: false, side: 1, doors: 2 } },
+    '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, dormer: true, dormers: 3, attachedGarage: { end: false, side: 1, doors: 2 }, storefront: true },
   });
   assert.deepEqual(wingOn.mesh.geometry.getAttribute('position').array, wingOff.mesh.geometry.getAttribute('position').array);
+
+  // Storefront boomtown false-front: strict validation, finite geometry capped at ridge, outward normals & closedWall on both sides, grounded step on slope, nearPaint LOD safety
+  const sfValid = readBuildingStyles({
+    version: 1,
+    styles: { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, storefront: true } },
+  });
+  assert.equal(sfValid['1'].storefront, true);
+  assert.throws(() => readBuildingStyles({ version: 1, styles: { '1': { ...DEFAULT_STYLE, storefront: 'yes' } } }));
+  const sfHouse = { ...baseHouse, length: 13.02, width: 10.19, eave: 4.5, ridge: 7.15, floorGround: 10.79, foundationGround: 9.6 };
+  const sfL = sfHouse.length / 2;
+  for (const sfSide of [1, -1]) {
+    const sfStyle = { ...DEFAULT_STYLE, front: { end: true, side: sfSide }, door: '#e42a2a', storefront: true, storeys: 1 };
+    const sfMesh = new Buildings([sfHouse], village, 1, 0, buildingAppearance('wall-shadows', false, sunDir, { '1': sfStyle }));
+    const sfPos = sfMesh.mesh.geometry.getAttribute('position');
+    const sfNorm = sfMesh.mesh.geometry.getAttribute('normal');
+    const sfClosed = sfMesh.mesh.geometry.getAttribute('closedWall');
+    assert.ok([...sfPos.array].every(Number.isFinite), `storefront side=${sfSide} vertices finite`);
+    let maxY = -Infinity, parapetClosedFrontTris = 0, fasciaTris = 0, stepFrontTris = 0, minStepY = Infinity;
+    const expectedUOutZ = -sfSide; // axisDeg=0 => +u is -z
+    for (let i = 0; i < sfPos.count; i += 3) {
+      const zs = [sfPos.getZ(i), sfPos.getZ(i + 1), sfPos.getZ(i + 2)];
+      const ys = [sfPos.getY(i), sfPos.getY(i + 1), sfPos.getY(i + 2)];
+      const nz = sfNorm.getZ(i), ny = sfNorm.getY(i);
+      for (const y of ys) maxY = Math.max(maxY, y);
+      // Parapet front wall at z = -sfSide * sfL, y > floorGround + eave: must be in closedWall with outward normal
+      if (zs.every((z) => Math.abs(z - (-sfSide * sfL)) < 1e-3) && Math.min(...ys) >= sfHouse.floorGround + sfHouse.eave - 1e-3 && Math.abs(ny) < 0.01) {
+        assert.ok(sfClosed.getX(i) > 0, `storefront side=${sfSide} parapet front must participate in closedWall`);
+        assert.ok(nz * expectedUOutZ > 0.99, `storefront side=${sfSide} parapet front normal must point outward (nz=${nz})`);
+        parapetClosedFrontTris++;
+      }
+      // Canopy front fascia at z = -sfSide * (sfL + 1.05): must point outward
+      if (zs.every((z) => Math.abs(z - (-sfSide * (sfL + 1.05))) < 1e-3) && Math.abs(ny) < 0.01) {
+        assert.ok(nz * expectedUOutZ > 0.99, `storefront side=${sfSide} canopy fascia normal must point outward (nz=${nz})`);
+        fasciaTris++;
+      }
+      // Entry step riser at z = -sfSide * (sfL + 0.55): must point outward and reach below foundationGround
+      if (zs.every((z) => Math.abs(z - (-sfSide * (sfL + 0.55))) < 1e-3) && Math.abs(ny) < 0.01) {
+        assert.ok(nz * expectedUOutZ > 0.99, `storefront side=${sfSide} entry step riser normal must point outward (nz=${nz})`);
+        stepFrontTris++;
+        minStepY = Math.min(minStepY, ...ys);
+      }
+    }
+    assert.ok(maxY <= sfHouse.floorGround + sfHouse.ridge + 1e-4, `storefront side=${sfSide} must not exceed measured ridge (${maxY} > ${sfHouse.floorGround + sfHouse.ridge})`);
+    assert.ok(parapetClosedFrontTris >= 4, `storefront side=${sfSide} expected parapet+crown closedWall front tris, got ${parapetClosedFrontTris}`);
+    assert.equal(fasciaTris, 2, `storefront side=${sfSide} expected 2 outward canopy fascia tris, got ${fasciaTris}`);
+    assert.equal(stepFrontTris, 2, `storefront side=${sfSide} expected 2 outward entry step riser tris, got ${stepFrontTris}`);
+    assert.ok(minStepY <= sfHouse.foundationGround - 0.09, `storefront side=${sfSide} entry step must ground below foundationGround (${minStepY} > ${sfHouse.foundationGround})`);
+    const sfPlain = new Buildings([sfHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: sfSide } } });
+    assert.notEqual(sfMesh.triangles, sfPlain.triangles, `storefront side=${sfSide} changes geometry`);
+    sfMesh.mesh.geometry.dispose(); sfMesh.mesh.material.dispose();
+    sfPlain.mesh.geometry.dispose(); sfPlain.mesh.material.dispose();
+  }
+  const sfLow = new Buildings([sfHouse], village, 1, 0, buildingAppearance('wall-shadows', true, sunDir, {
+    '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, door: '#e42a2a', storefront: true, storeys: 1 },
+  }));
+  const sfNearCam = new THREE.PerspectiveCamera();
+  sfNearCam.position.set(0, 10, 0);
+  sfNearCam.updateMatrixWorld();
+  sfLow.mesh.onBeforeRender(null, null, sfNearCam);
+  const sfNearCount = sfLow.mesh.geometry.drawRange.count;
+  sfLow.mesh.onBeforeRender(null, null, farCam);
+  const sfFarCount = sfLow.mesh.geometry.drawRange.count;
+  assert.ok(sfFarCount < sfNearCount, 'storefront mullions and door lites drop out in LOW far drawRange');
+  sfLow.mesh.geometry.dispose(); sfLow.mesh.material.dispose();
+  // Sloped small steps: both inner landing and outer tread must extend down to foundationGround even at exag=3.
+  const slopedStepHouse = { ...baseHouse, floorGround: 10.43, foundationGround: 9.8 };
+  const slopedStepMesh = new Buildings([slopedStepHouse], village, 3, -0.2, {
+    '1': { ...DEFAULT_STYLE, entrance: 'small steps', front: { end: false, side: -1 } },
+  });
+  const stPos = slopedStepMesh.mesh.geometry.getAttribute('position');
+  const outerTreadX = -(slopedStepHouse.width / 2 + 0.85 + 0.35);
+  const expectedFootY = -0.2 + (slopedStepHouse.foundationGround - (-0.2)) * 3 - 0.1;
+  let outerMinY = Infinity, outerVerts = 0;
+  for (let i = 0; i < stPos.count; i++) {
+    if (Math.abs(stPos.getX(i) - outerTreadX) < 0.25) {
+      outerMinY = Math.min(outerMinY, stPos.getY(i));
+      outerVerts++;
+    }
+  }
+  assert.ok(outerVerts > 0 && outerMinY <= expectedFootY + 1e-3,
+    `sloped outer step tread must reach foundationGround at exag=3 (${outerMinY} > ${expectedFootY})`);
+  slopedStepMesh.mesh.geometry.dispose();
+  slopedStepMesh.mesh.material.dispose();
 
   // Position-anchored rebake protection: far move refused, closer anchor beats reused ID, ambiguous ties and contested claims refused order-independently
   const shifted = [{ ...baseHouse, id: 1622, x: 500000, y: 5000000 }];
@@ -369,7 +452,7 @@ const ALLOWED_OVERRIDE_KEYS = new Set([
   'wall', 'roof', 'trim', 'roofMaterial', 'entrance', 'chimney', 'dormer', 'shutters',
   'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'boardAndBatten', 'metalCladding',
   'bareEnd', 'barnDoors', 'solarSide', 'steppedShed', 'windowWall', 'doorWindows',
-  'roofShape', 'front', 'siloPosition', 'storeys', 'dormers', 'attachedGarage',
+  'roofShape', 'front', 'siloPosition', 'storeys', 'dormers', 'attachedGarage', 'storefront',
 ]);
 const ALLOWED_BARE_END_KEYS = new Set(['side', 'wall']);
 const ALLOWED_FRONT_KEYS = new Set(['end', 'side']);
@@ -424,6 +507,97 @@ validatePack(judiquePack);
 const cansoPack = areaPropertyLooks('cansocauseway');
 assert.ok(cansoPack && cansoPack.version === 1 && cansoPack.area === 'cansocauseway');
 validatePack(cansoPack);
+const westbayPack = areaPropertyLooks('westbay');
+assert.ok(westbayPack && westbayPack.version === 1 && westbayPack.area === 'westbay');
+validatePack(westbayPack);
+
+// Cross-area clean-clone parity: whenever two packs anchor the same real building (within 1.0 m), their look fields must match,
+// and every overlapping area pair must retain its shared building membership (so deletions fail CI too).
+const EXPECTED_SHARED_MIN = {
+  'cansocauseway:judique': 9,
+  'cansocauseway:pointtupper': 139,
+  'mabou:porthood': 74,
+  'pointtupper:westbay': 1,
+};
+const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+function lookOnlyFields(ov) {
+  const { group: _g, road: _r, at: _a, ...rest } = ov;
+  return rest;
+}
+function checkCrossAreaPackParity(packs) {
+  const entries = [];
+  const presentAreas = new Set();
+  for (const pack of packs) {
+    presentAreas.add(pack.area);
+    for (const [id, ov] of Object.entries(pack.overrides)) {
+      entries.push({ area: pack.area, id, at: ov.at, look: lookOnlyFields(ov) });
+    }
+  }
+  const counts = new Map();
+  let sharedPairs = 0;
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      if (entries[i].area === entries[j].area) continue;
+      const dist = Math.hypot(entries[i].at[0] - entries[j].at[0], entries[i].at[1] - entries[j].at[1]);
+      if (dist <= 1.0) {
+        sharedPairs++;
+        const pk = pairKey(entries[i].area, entries[j].area);
+        counts.set(pk, (counts.get(pk) ?? 0) + 1);
+        assert.deepEqual(entries[i].look, entries[j].look,
+          `shared building look mismatch between ${entries[i].area}:${entries[i].id} and ${entries[j].area}:${entries[j].id} (dist=${dist.toFixed(2)} m)`);
+      }
+    }
+  }
+  for (const [pk, minCount] of Object.entries(EXPECTED_SHARED_MIN)) {
+    const [a, b] = pk.split(':');
+    if (presentAreas.has(a) && presentAreas.has(b)) {
+      const actual = counts.get(pk) ?? 0;
+      assert.ok(actual >= minCount, `shared override membership dropped for ${pk}: ${actual} < ${minCount}`);
+    }
+  }
+  return sharedPairs;
+}
+const ALL_PACKS = [mabouPack, pointPack, porthoodPack, judiquePack, cansoPack, westbayPack];
+checkCrossAreaPackParity(ALL_PACKS);
+// Self-tests: cross-area parity check must reject both a mutated look and a deleted shared override.
+assert.throws(() => checkCrossAreaPackParity([
+  cansoPack,
+  { ...pointPack, overrides: { ...pointPack.overrides, '503': { ...pointPack.overrides['503'], door: '#000000' } } },
+]), /shared building look mismatch/);
+assert.throws(() => checkCrossAreaPackParity([
+  pointPack,
+  { ...westbayPack, overrides: {} },
+]), /shared override membership dropped for pointtupper:westbay/);
+
+const styleHash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+function assertSlopeSafe(areaLabel, id, ov, site, bakedStyle, rise) {
+  if (rise < 0.5) return;
+  const bakedEntrance = bakedStyle?.entrance ?? 'none';
+  const effKind = ov.kind ?? site.kind;
+  const effEntrance = ov.entrance ?? bakedEntrance;
+  const bakedFront = bakedStyle?.front ?? (site.kind === 'house'
+    ? { end: false, side: styleHash(Number(id) + 2) > 0.5 ? 1 : -1 }
+    : undefined);
+  if (ov.entrance !== undefined && ov.entrance !== 'none' && ov.entrance !== bakedEntrance) {
+    assert.fail(`${areaLabel} building ${id} adds raised entrance "${ov.entrance}" on a ${rise.toFixed(2)} m slope`);
+  }
+  if (ov.front !== undefined) {
+    if (bakedFront !== undefined) {
+      assert.deepEqual(ov.front, bakedFront, `${areaLabel} building ${id} moves its baked door wall on a ${rise.toFixed(2)} m slope`);
+    } else if (effEntrance !== 'none' || ov.storefront) {
+      assert.fail(`${areaLabel} building ${id} sets front with raised/storefront entrance on a ${rise.toFixed(2)} m slope without baked front`);
+    }
+  }
+  if (ov.storefront && bakedFront !== undefined && ov.front !== undefined) {
+    assert.deepEqual(ov.front, bakedFront, `${areaLabel} building ${id} storefront step must stay on baked front wall on a ${rise.toFixed(2)} m slope`);
+  }
+  if (ov.kind !== undefined && ov.kind !== site.kind) {
+    // Allow non-porched kinds (barn/shed/large) or house with explicit entrance:'none' (no floating porch/steps).
+    if (effKind === 'house' && effEntrance !== 'none') {
+      assert.fail(`${areaLabel} building ${id} changes kind to house with raised entrance on a ${rise.toFixed(2)} m slope`);
+    }
+  }
+}
 // Verify nested allowlists reject extra fields on bareEnd and siloPosition
 assert.throws(() => validatePack({
   version: 1, area: 'test', groups: { g: { label: 'G', roads: ['Highway 19'] } },
@@ -564,12 +738,8 @@ if (fs.existsSync(`${pointTerrain}/manifest.json`) && fs.existsSync(`${pointTerr
     const actualRoad = pointRoadById.get(site.nearRoad) ?? '(unnamed)';
     assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
     assert.ok(!handSpots.some(([x, y]) => Math.hypot(site.x - x, site.y - y) < 8), `building ${id} is already hand-built`);
-    // A raised floor means a new entrance, a moved door, or a kind change would sit above the slope.
-    if ((rises.get(Number(id)) ?? 0) >= 0.5) {
-      assert.equal(ov.entrance, undefined, `building ${id} keeps its baked entrance on a slope`);
-      assert.equal(ov.front, undefined, `building ${id} keeps its baked door on a slope`);
-      assert.equal(ov.kind, undefined, `building ${id} keeps its baked kind on a slope`);
-    }
+    // A raised floor means a new entrance, a moved door, or a porched kind change would sit above the slope.
+    assertSlopeSafe('pointtupper', id, ov, site, pointBaked[id], rises.get(Number(id)) ?? 0);
     if (ov.dormer) {
       const effShape = ov.roofShape ?? site.roof;
       assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
@@ -667,11 +837,7 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
     assert.ok(!phHandIds.has(id), `building ${id} is hand-built or custom-styled in Port Hood`);
     assert.ok(!phHandSpots.some(([x, y]) => Math.hypot(site.x - x, site.y - y) < 8), `building ${id} is already hand-built`);
-    if ((phRiseById.get(id) ?? 0) >= 0.5) {
-      assert.equal(ov.entrance, undefined, `building ${id} keeps its baked entrance on a slope`);
-      assert.equal(ov.front, undefined, `building ${id} keeps its baked door on a slope`);
-      assert.equal(ov.kind, undefined, `building ${id} keeps its baked kind on a slope`);
-    }
+    assertSlopeSafe('porthood', id, ov, site, phBaked[id], phRiseById.get(id) ?? 0);
     if (ov.dormer) {
       const effShape = ov.roofShape ?? site.roof;
       assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
@@ -783,11 +949,7 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
     assert.ok(dist <= 0.5, `building ${id} anchor off by ${dist.toFixed(2)} m`);
     const actualRoad = judiqueRoadById.get(site.nearRoad) ?? '(unnamed)';
     assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
-    if ((jRises.get(Number(id)) ?? 0) >= 0.5) {
-      assert.equal(ov.entrance, undefined, `building ${id} keeps its baked entrance on a slope`);
-      assert.equal(ov.front, undefined, `building ${id} keeps its baked door on a slope`);
-      assert.equal(ov.kind, undefined, `building ${id} keeps its baked kind on a slope`);
-    }
+    assertSlopeSafe('judique', id, ov, site, judiqueBaked[id], jRises.get(Number(id)) ?? 0);
     if (ov.dormer) {
       const effShape = ov.roofShape ?? site.roof;
       assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
@@ -873,11 +1035,7 @@ if (fs.existsSync(`${cansoTerrain}/manifest.json`) && fs.existsSync(`${cansoTerr
     assert.ok(dist <= 0.5, `building ${id} anchor off by ${dist.toFixed(2)} m`);
     const actualRoad = cansoRoadById.get(site.nearRoad) ?? '(unnamed)';
     assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
-    if ((cRises.get(Number(id)) ?? 0) >= 0.5) {
-      assert.equal(ov.entrance, undefined, `building ${id} keeps its baked entrance on a slope`);
-      assert.equal(ov.front, undefined, `building ${id} keeps its baked door on a slope`);
-      assert.equal(ov.kind, undefined, `building ${id} keeps its baked kind on a slope`);
-    }
+    assertSlopeSafe('cansocauseway', id, ov, site, cansoBaked[id], cRises.get(Number(id)) ?? 0);
     if (ov.dormer) {
       const effShape = ov.roofShape ?? site.roof;
       assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
@@ -921,5 +1079,154 @@ if (fs.existsSync(`${cansoTerrain}/manifest.json`) && fs.existsSync(`${cansoTerr
   for (const mesh of [cBeforeNormal, cAfterNormal, cBeforeDesk, cAfterDesk, cBeforeLow, cAfterLow]) {
     mesh.mesh.geometry.dispose();
     mesh.mesh.material.dispose();
+  }
+}
+
+// 8. West Bay: shared-building overrides must match their anchors and must not add triangles.
+const wbTerrain = 'data/baked/areas/westbay';
+if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/buildings.json`)) {
+  const readW = (f) => JSON.parse(fs.readFileSync(`${wbTerrain}/${f}`, 'utf8'));
+  const wbManifest = readW('manifest.json');
+  const wbRaw = readW('buildings.json').buildings;
+  const wbBaked = readBuildingStyles(readW('building-styles.json'));
+  const wbRoads = readW('roads.json').roads;
+  const wbRoadById = new Map(wbRoads.map((r) => [r.id, r.name || '(unnamed)']));
+  const wbSites = buildingSites(wbRaw);
+  const wbSiteById = new Map(wbSites.map((b) => [String(b.id), b]));
+  const wbApplied = applyPropertyLooks('westbay', wbRaw, wbBaked);
+  const wbCount = Object.keys(westbayPack.overrides).length;
+  assert.ok(wbApplied && Object.keys(wbApplied.styles).length === wbCount, 'every West Bay override matched its anchored property');
+  readBuildingStyles({ version: 1, styles: wbApplied.styles });
+  for (const [id, ov] of Object.entries(westbayPack.overrides)) {
+    const site = wbSiteById.get(id);
+    assert.ok(site, `building ${id} is not a West Bay property site`);
+    const dist = Math.hypot(site.x - ov.at[0], site.y - ov.at[1]);
+    assert.ok(dist <= 0.5, `building ${id} anchor off by ${dist.toFixed(2)} m`);
+    const actualRoad = wbRoadById.get(site.nearRoad) ?? '(unnamed)';
+    assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
+  }
+  const wbAfterStyles = { ...wbBaked, ...wbApplied.styles };
+  const countW = (list, styles) => new Buildings(list, wbManifest.village, 1.5, -0.2, styles);
+  const wbBefore = countW(wbRaw, wbBaked);
+  const wbAfter = countW(wbApplied.buildings, wbAfterStyles);
+  // Building 412 had no baked style in westbay/building-styles.json while its Point Tupper twin 3586 did;
+  // applying the shared large-building style adds only its 52 window/door triangles.
+  assert.ok(wbAfter.triangles <= wbBefore.triangles + 60, `West Bay normal triangles grew too much: ${wbAfter.triangles} > ${wbBefore.triangles} + 60`);
+  console.log(`PASS property-looks westbay: ${wbCount} overrides; normal ${wbAfter.triangles} <= ${wbBefore.triangles + 60}`);
+  for (const mesh of [wbBefore, wbAfter]) {
+    mesh.mesh.geometry.dispose();
+    mesh.mesh.material.dispose();
+  }
+}
+
+// 9. Cross-area land-backed parity: whenever two areas draw the same real building (within 1.0 m) and either has an override,
+// both must have an override and produce the exact same effective style and envelope.
+{
+  const areaDirs = [
+    ['mabou', 'data/baked/terrain'],
+    ['porthood', 'data/baked/areas/porthood'],
+    ['judique', 'data/baked/areas/judique'],
+    ['cansocauseway', 'data/baked/areas/cansocauseway'],
+    ['pointtupper', 'data/baked/areas/pointtupper'],
+    ['westbay', 'data/baked/areas/westbay'],
+  ];
+  const loaded = [];
+  for (const [area, dir] of areaDirs) {
+    if (!fs.existsSync(`${dir}/buildings.json`) || !fs.existsSync(`${dir}/building-styles.json`)) continue;
+    const raw = JSON.parse(fs.readFileSync(`${dir}/buildings.json`, 'utf8')).buildings;
+    const baked = readBuildingStyles(JSON.parse(fs.readFileSync(`${dir}/building-styles.json`, 'utf8')));
+    const applied = applyPropertyLooks(area, raw, baked);
+    const pack = areaPropertyLooks(area);
+    const primById = new Map();
+    for (const b of (applied?.buildings ?? raw)) {
+      if (b.shape !== undefined || (b.buildingId ?? b.id) !== b.id) continue;
+      primById.set(String(b.id), b);
+    }
+    const styles = { ...baked, ...(applied?.styles ?? {}) };
+    loaded.push({ area, sites: buildingSites(raw), primById, styles, overrides: pack?.overrides ?? {} });
+  }
+  const linearColor = (hex) => {
+    const c = new THREE.Color(hex);
+    return [Math.round(c.r * 1e4) / 1e4, Math.round(c.g * 1e4) / 1e4, Math.round(c.b * 1e4) / 1e4];
+  };
+  const effectiveLook = (entry, id) => {
+    const b = entry.primById.get(id);
+    const s = entry.styles[id] ?? DEFAULT_STYLE;
+    const clean = { ...s };
+    delete clean.wallName;
+    delete clean.roofName;
+    delete clean.matchedHouse;
+    const numId = Number(id);
+    const resolvedFront = s.front ?? (
+      b.kind === 'house' ? { end: false, side: styleHash(numId + 2) > 0.5 ? 1 : -1 }
+      : b.kind === 'barn' ? { end: true, side: 1 }
+      : b.kind === 'large' ? null
+      : { end: true, side: styleHash(numId + 1) > 0.5 ? 1 : -1 }
+    );
+    const resolvedDoorRgb = s.door ? linearColor(s.door) : (
+      b.kind === 'house' ? (styleHash(numId + 3) > 0.5 ? [0.17, 0.22, 0.20] : [0.29, 0.12, 0.09]) : null
+    );
+    return {
+      ...clean,
+      front: resolvedFront,
+      door: resolvedDoorRgb,
+      _sidingSide: s.front?.side ?? 1,
+      _kind: b.kind,
+      _roofShape: s.roofShape ?? b.roof,
+      _eave: b.eave,
+      _ridge: b.ridge,
+    };
+  };
+  let checkedPairs = 0;
+  for (let i = 0; i < loaded.length; i++) {
+    for (let j = i + 1; j < loaded.length; j++) {
+      const A = loaded[i], B = loaded[j];
+      const grid = new Map();
+      for (const s of B.sites) {
+        const key = `${Math.floor(s.x / 10)},${Math.floor(s.y / 10)}`;
+        const bucket = grid.get(key);
+        if (bucket) bucket.push(s);
+        else grid.set(key, [s]);
+      }
+      let pairChecked = 0;
+      for (const sa of A.sites) {
+        const gx = Math.floor(sa.x / 10), gy = Math.floor(sa.y / 10);
+        let best = null, bestD = 1.0;
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            for (const sb of grid.get(`${gx + dx},${gy + dy}`) ?? []) {
+              const d = Math.hypot(sa.x - sb.x, sa.y - sb.y);
+              if (d <= bestD) { bestD = d; best = sb; }
+            }
+          }
+        }
+        if (!best) continue;
+        const idA = String(sa.id), idB = String(best.id);
+        const hasA = idA in A.overrides, hasB = idB in B.overrides;
+        if (!hasA && !hasB) continue;
+        assert.ok(hasA && hasB,
+          `shared building at [${sa.x.toFixed(1)}, ${sa.y.toFixed(1)}] overridden in ${hasA ? A.area : B.area} (${hasA ? idA : idB}) but missing in ${hasA ? B.area : A.area} (${hasA ? idB : idA})`);
+        assert.deepEqual(effectiveLook(A, idA), effectiveLook(B, idB),
+          `effective look mismatch for shared building ${A.area}:${idA} <-> ${B.area}:${idB}`);
+        pairChecked++;
+        checkedPairs++;
+      }
+      const pk = pairKey(A.area, B.area);
+      if (pk in EXPECTED_SHARED_MIN) {
+        assert.ok(pairChecked >= EXPECTED_SHARED_MIN[pk],
+          `land-backed shared pair count dropped for ${pk}: ${pairChecked} < ${EXPECTED_SHARED_MIN[pk]}`);
+      }
+    }
+  }
+  if (loaded.length >= 2) {
+    // Land-backed mutation self-test: effectiveLook must catch a baked-style divergence even when raw overrides match.
+    const cc = loaded.find((x) => x.area === 'cansocauseway');
+    const pt = loaded.find((x) => x.area === 'pointtupper');
+    if (cc && pt) {
+      assert.deepEqual(effectiveLook(cc, '114'), effectiveLook(pt, '503'), 'Port Hastings shop 114/503 effective looks must match');
+      const mutatedPt = { ...pt, styles: { ...pt.styles, '503': { ...pt.styles['503'], entrance: 'deck' } } };
+      assert.throws(() => assert.deepEqual(effectiveLook(cc, '114'), effectiveLook(mutatedPt, '503')));
+    }
+    console.log(`PASS property-looks cross-area parity: ${checkedPairs} shared buildings match identically across ${loaded.length} areas`);
   }
 }

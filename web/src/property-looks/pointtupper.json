@@ -267,7 +267,12 @@
         624393.86,
         5056164.11
       ],
-      "roof": "#98534e"
+      "kind": "large",
+      "wall": "#e6e7e2",
+      "roof": "#98534e",
+      "trim": "#f2f2ec",
+      "door": "#8e9493",
+      "roofMaterial": "shingle"
     },
     "664": {
       "group": "granville-street",
@@ -651,7 +656,11 @@
       "wall": "#d0c6b8",
       "roof": "#3a3e42",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "shutters": false,
+      "satelliteDish": false,
+      "door": "#73817c"
     },
     "1643": {
       "group": "highway-4",
@@ -672,10 +681,16 @@
         625557.5,
         5055392.3
       ],
+      "kind": "shed",
       "wall": "#b43332",
       "roof": "#4a4e52",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "door": "#f0f0ea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "chimney": false,
+      "shutters": false,
+      "rollUpDoor": true
     },
     "1651": {
       "group": "highway-4",
@@ -684,10 +699,12 @@
         625215.9,
         5055583.9
       ],
+      "kind": "house",
       "wall": "#c4a574",
       "roof": "#5a4638",
       "trim": "#f0ebe3",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "roofShape": "gable"
     },
     "1653": {
       "group": "highway-4",
@@ -699,7 +716,11 @@
       "wall": "#f4f3ee",
       "roof": "#3a3e42",
       "trim": "#f7f6f2",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "dormer": false,
+      "chimney": false,
+      "shutters": false,
+      "satelliteDish": false
     },
     "1874": {
       "group": "highway-4",
@@ -711,7 +732,9 @@
       "wall": "#f2f1ea",
       "roof": "#5c6166",
       "trim": "#f6f5f0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "chimney": false,
+      "door": "#73817c"
     },
     "1875": {
       "group": "highway-4",
@@ -723,7 +746,10 @@
       "wall": "#a8c0c8",
       "roof": "#5a6064",
       "trim": "#f6f5f0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#936155"
     },
     "47": {
       "group": "highway-19",
@@ -732,6 +758,7 @@
         624343.5,
         5056135.6
       ],
+      "kind": "large",
       "wall": "#f2f1ea",
       "roof": "#a33a34",
       "trim": "#f4f2ec",
@@ -745,7 +772,9 @@
         5056296.2
       ],
       "wall": "#8a96a2",
-      "trim": "#f2f0ea"
+      "roof": "#72767c",
+      "trim": "#f2f0ea",
+      "roofMaterial": "shingle"
     },
     "503": {
       "group": "highway-19",
@@ -754,8 +783,22 @@
         623942.0,
         5056328.5
       ],
-      "wall": "#243c52",
-      "trim": "#f4f2ec"
+      "wall": "#4f6880",
+      "roof": "#444a50",
+      "trim": "#f6f6f2",
+      "door": "#e42a2a",
+      "roofMaterial": "shingle",
+      "storefront": true,
+      "storeys": 1,
+      "entrance": "none",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "dormer": false,
+      "chimney": false,
+      "shutters": false,
+      "satelliteDish": false
     },
     "1867": {
       "group": "highway-19",
@@ -767,7 +810,9 @@
       "wall": "#2c4050",
       "roof": "#3a3e42",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false
     },
     "2660": {
       "group": "highway-19",
@@ -776,7 +821,14 @@
         623154.6,
         5057694.3
       ],
-      "roof": "#8e403c"
+      "wall": "#b8b4aa",
+      "roof": "#8e403c",
+      "trim": "#f0f0ea",
+      "roofMaterial": "metal",
+      "dormer": false,
+      "chimney": false,
+      "satelliteDish": false,
+      "door": "#936155"
     },
     "2689": {
       "group": "highway-19",
@@ -788,7 +840,11 @@
       "wall": "#e4d6c4",
       "roof": "#454a4e",
       "trim": "#f6f4ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false,
+      "satelliteDish": false,
+      "door": "#936155"
     },
     "2783": {
       "group": "highway-19",
@@ -800,7 +856,10 @@
       "wall": "#d5d8dc",
       "roof": "#3a3e42",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "door": "#2c68a6",
+      "roofMaterial": "shingle",
+      "chimney": false,
+      "satelliteDish": false
     },
     "3020": {
       "group": "highway-19",
@@ -1085,7 +1144,11 @@
       "wall": "#e4e2dc",
       "roof": "#c8ccd0",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false,
+      "satelliteDish": false,
+      "door": "#73817c"
     },
     "2640": {
       "group": "railroad",
@@ -1160,7 +1223,11 @@
       "roof": "#3e4a56",
       "trim": "#e8eef2",
       "door": "#787a76",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "1531": {
       "group": "reeves-street",
@@ -1186,7 +1253,11 @@
       "roof": "#6e7478",
       "trim": "#f2f0ea",
       "door": "#787a76",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "392": {
       "group": "paint-street",
@@ -1366,7 +1437,10 @@
       "wall": "#a8b6c4",
       "roof": "#3e444a",
       "trim": "#f6f5f0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "chimney": false,
+      "satelliteDish": false,
+      "door": "#73817c"
     },
     "1639": {
       "group": "charles-maclean-road",
@@ -1378,7 +1452,8 @@
       "wall": "#e8e6e2",
       "roof": "#454b50",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#936155"
     },
     "1600": {
       "group": "charles-maclean-road",
@@ -1403,7 +1478,8 @@
       "wall": "#2f7a74",
       "roof": "#3a4044",
       "trim": "#f2f4f2",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none"
     },
     "1598": {
       "group": "charles-maclean-road",
@@ -1415,7 +1491,11 @@
       "wall": "#2a3c56",
       "roof": "#2e3438",
       "trim": "#f0f2f4",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false,
+      "shutters": false,
+      "door": "#936155"
     },
     "1590": {
       "group": "charles-maclean-road",
@@ -1427,7 +1507,10 @@
       "wall": "#a4c4d8",
       "roof": "#4a5056",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false,
+      "satelliteDish": false
     },
     "762": {
       "group": "philpott-street",
@@ -1690,6 +1773,7 @@
         623552.3,
         5056263.5
       ],
+      "kind": "large",
       "wall": "#3d6d8c",
       "roof": "#c5ccd0",
       "trim": "#e7eef2",
@@ -1707,7 +1791,11 @@
       "roof": "#3e4854",
       "trim": "#d5dde4",
       "door": "#dedfd8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "167": {
       "group": "highway-104",
@@ -1716,11 +1804,14 @@
         624231.5,
         5056038.3
       ],
-      "wall": "#b4333c",
-      "roof": "#3a4044",
-      "trim": "#f4f2ec",
-      "door": "#a2a5a0",
-      "roofMaterial": "shingle"
+      "kind": "house",
+      "wall": "#cc2836",
+      "roof": "#42464b",
+      "trim": "#f6f6f2",
+      "door": "#f4f4ee",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "dormers": 3
     },
     "465": {
       "group": "highway-104",
@@ -1732,7 +1823,9 @@
       "wall": "#e4d07a",
       "roof": "#5c4638",
       "trim": "#f6f4ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "dormer": false
     },
     "1337": {
       "group": "hiram-street",
@@ -2425,7 +2518,10 @@
       ],
       "wall": "#646e78",
       "roof": "#44484c",
-      "trim": "#f0efe8"
+      "trim": "#f0efe8",
+      "entrance": "none",
+      "chimney": false,
+      "door": "#73817c"
     },
     "3062": {
       "group": "highway-19",
@@ -2437,7 +2533,8 @@
       "wall": "#5c646c",
       "roof": "#46494c",
       "trim": "#f0efe8",
-      "door": "#ecebe4"
+      "door": "#ecebe4",
+      "roofMaterial": "shingle"
     },
     "3014": {
       "group": "highway-19",
@@ -2449,7 +2546,10 @@
       "wall": "#f0efe8",
       "roof": "#46494c",
       "trim": "#f4f3ee",
-      "entrance": "none"
+      "entrance": "none",
+      "dormer": false,
+      "chimney": false,
+      "satelliteDish": false
     },
     "3041": {
       "group": "highway-19",
@@ -2461,7 +2561,8 @@
       "wall": "#6c7a88",
       "roof": "#464a4e",
       "trim": "#ecebe4",
-      "door": "#ababa5"
+      "door": "#ababa5",
+      "roofMaterial": "shingle"
     },
     "3004": {
       "group": "highway-4",
@@ -2470,9 +2571,14 @@
         624710.21,
         5055868.45
       ],
-      "wall": "#8c9aa4",
-      "roof": "#4c5054",
-      "trim": "#f0efe8"
+      "kind": "shed",
+      "wall": "#8ea4b2",
+      "roof": "#62686e",
+      "trim": "#f0f0ea",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "rollUpDoor": true
     },
     "1650": {
       "group": "highway-4",
@@ -2483,7 +2589,10 @@
       ],
       "wall": "#eeede8",
       "roof": "#45484c",
-      "trim": "#f4f3ee"
+      "trim": "#f4f3ee",
+      "entrance": "none",
+      "chimney": false,
+      "satelliteDish": false
     },
     "92": {
       "group": "highway-4",
@@ -2495,7 +2604,8 @@
       "wall": "#a6a29a",
       "roof": "#427368",
       "trim": "#ecebe4",
-      "door": "#6f7371"
+      "door": "#6f7371",
+      "roofMaterial": "shingle"
     },
     "15": {
       "group": "highway-4",
@@ -2507,7 +2617,8 @@
       "wall": "#dcd4bc",
       "roof": "#3a78a8",
       "trim": "#f2f1ec",
-      "door": "#adada7"
+      "door": "#adada7",
+      "roofMaterial": "shingle"
     },
     "126": {
       "group": "highway-4",
@@ -2516,8 +2627,10 @@
         625673.94,
         5055401.25
       ],
-      "roof": "#44474a",
-      "trim": "#f0efe8"
+      "wall": "#f0f0ec",
+      "roof": "#484c52",
+      "trim": "#c82c2c",
+      "roofMaterial": "shingle"
     },
     "1644": {
       "group": "highway-4",
@@ -2529,7 +2642,8 @@
       "wall": "#aba69a",
       "roof": "#58534c",
       "trim": "#d8d5cc",
-      "door": "#a6a6a1"
+      "door": "#a6a6a1",
+      "roofMaterial": "shingle"
     },
     "1983": {
       "group": "highway-4",
@@ -2875,7 +2989,9 @@
       ],
       "wall": "#4c4846",
       "roof": "#3e4145",
-      "trim": "#f0efe8"
+      "trim": "#f0efe8",
+      "entrance": "none",
+      "door": "#73817c"
     },
     "3000": {
       "group": "hilltop-drive",
@@ -2922,7 +3038,10 @@
       "wall": "#4a5d6c",
       "roof": "#484c50",
       "trim": "#f0efe8",
-      "dormer": false
+      "dormer": false,
+      "chimney": false,
+      "satelliteDish": false,
+      "door": "#73817c"
     },
     "1589": {
       "group": "charles-maclean-road",
@@ -2934,7 +3053,8 @@
       "wall": "#eeede8",
       "roof": "#4e5256",
       "trim": "#f4f3ee",
-      "door": "#6f7371"
+      "door": "#6f7371",
+      "roofMaterial": "shingle"
     },
     "1588": {
       "group": "charles-maclean-road",
@@ -2945,7 +3065,8 @@
       ],
       "wall": "#8a827a",
       "roof": "#585652",
-      "trim": "#eceae2"
+      "trim": "#eceae2",
+      "roofMaterial": "shingle"
     },
     "1421": {
       "group": "crandall-drive",
@@ -2965,10 +3086,12 @@
         624463.81,
         5056073.53
       ],
+      "kind": "large",
       "wall": "#f0efe8",
       "roof": "#5c6066",
       "trim": "#f4f3ee",
-      "door": "#6f7371"
+      "door": "#6f7371",
+      "roofMaterial": "shingle"
     },
     "1304": {
       "group": "philpott-street",
@@ -3112,8 +3235,11 @@
       "wall": "#efeee9",
       "roof": "#6e7378",
       "trim": "#f4f3ef",
+      "entrance": "none",
       "chimney": false,
-      "shutters": false
+      "shutters": false,
+      "satelliteDish": false,
+      "door": "#73817c"
     },
     "2746": {
       "group": "highway-105-sb",
@@ -3125,7 +3251,12 @@
       "wall": "#efeee9",
       "roof": "#6e7378",
       "trim": "#f4f3ef",
-      "door": "#efeee9"
+      "door": "#efeee9",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "495": {
       "group": "lovers-lane",
@@ -3137,7 +3268,8 @@
       "wall": "#7c8076",
       "roof": "#54585c",
       "trim": "#ecebe4",
-      "entrance": "none"
+      "entrance": "none",
+      "chimney": false
     },
     "30": {
       "group": "lovers-lane",
@@ -3149,7 +3281,8 @@
       "wall": "#d8dbd8",
       "roof": "#40444a",
       "trim": "#ecece6",
-      "door": "#3d4248"
+      "door": "#3d4248",
+      "roofMaterial": "shingle"
     },
     "461": {
       "group": "newtown-road",
@@ -3158,10 +3291,19 @@
         623965.28,
         5056402.63
       ],
+      "kind": "house",
       "wall": "#3d6da3",
       "roof": "#6e757e",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "dormer": false,
+      "chimney": false,
+      "satelliteDish": false,
+      "skirting": false
     },
     "1305": {
       "group": "philpott-street",
@@ -3196,9 +3338,11 @@
         625190.23,
         5055592.86
       ],
+      "kind": "barn",
       "wall": "#6b2f32",
       "roof": "#4a4e52",
       "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
       "chimney": false
     },
     "210": {
@@ -3211,7 +3355,12 @@
       "wall": "#c87a4a",
       "roof": "#484c50",
       "trim": "#eeece4",
-      "door": "#42464b"
+      "door": "#42464b",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "2577": {
       "group": "highway-4",
@@ -3245,7 +3394,9 @@
       ],
       "wall": "#b4b8bc",
       "roof": "#44484d",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "entrance": "none"
     },
     "508": {
       "group": "highway-19",
@@ -3257,7 +3408,9 @@
       "wall": "#eeede8",
       "roof": "#464a4f",
       "trim": "#f4f3ef",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "chimney": false,
+      "satelliteDish": false
     },
     "3400": {
       "group": "lower-river-road",
@@ -3635,7 +3788,10 @@
       "roof": "#686c72",
       "trim": "#f6f5f0",
       "storeys": 2,
-      "dormer": false
+      "entrance": "none",
+      "dormer": false,
+      "chimney": false,
+      "satelliteDish": false
     },
     "2997": {
       "group": "highway-4",
@@ -3647,7 +3803,10 @@
       "wall": "#7c7872",
       "roof": "#4c5056",
       "trim": "#e8e9e4",
-      "shutters": false
+      "entrance": "none",
+      "shutters": false,
+      "satelliteDish": false,
+      "door": "#936155"
     },
     "3296": {
       "group": "highway-4",
@@ -3918,7 +4077,12 @@
       "wall": "#dfd6b4",
       "roof": "#6e7278",
       "trim": "#f0f0ea",
-      "door": "#e6e2d2"
+      "door": "#e6e2d2",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "493": {
       "group": "newtown-road",
@@ -3930,6 +4094,7 @@
       "wall": "#3d6da3",
       "roof": "#6e757e",
       "trim": "#f2f2ee",
+      "entrance": "none",
       "chimney": false,
       "shutters": false
     },
@@ -3943,7 +4108,8 @@
       "wall": "#e4e5e0",
       "roof": "#585c62",
       "trim": "#f0f0ea",
-      "door": "#e4e5e0"
+      "door": "#e4e5e0",
+      "roofMaterial": "shingle"
     },
     "1868": {
       "group": "highway-19",
@@ -3955,6 +4121,7 @@
       "wall": "#2c4050",
       "roof": "#3a3e42",
       "trim": "#f4f2ec",
+      "dormer": false,
       "chimney": false
     },
     "2709": {
@@ -3967,7 +4134,9 @@
       "wall": "#d4d8dc",
       "roof": "#6c7076",
       "trim": "#f0f0ea",
-      "chimney": false
+      "chimney": false,
+      "shutters": false,
+      "satelliteDish": false
     },
     "3013": {
       "group": "highway-19",
@@ -3978,7 +4147,10 @@
       ],
       "wall": "#8c5c50",
       "roof": "#6e7276",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
+      "dormer": false,
+      "chimney": false
     },
     "3053": {
       "group": "highway-19",
@@ -3990,7 +4162,8 @@
       "wall": "#884945",
       "roof": "#484c52",
       "trim": "#ecece6",
-      "door": "#e6e6e0"
+      "door": "#e6e6e0",
+      "roofMaterial": "shingle"
     },
     "3590": {
       "group": "highway-19",
@@ -4003,6 +4176,9 @@
       "roof": "#72767b",
       "trim": "#f0f0ea",
       "door": "#a42c30",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "dormer": false,
       "chimney": false
     },
     "3618": {
@@ -4015,7 +4191,12 @@
       "wall": "#dce0de",
       "roof": "#6e625a",
       "trim": "#f0f0ea",
-      "door": "#e0e2e0"
+      "door": "#e0e2e0",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "3619": {
       "group": "troy-drive",
@@ -4027,7 +4208,8 @@
       "wall": "#dde0de",
       "roof": "#5c6066",
       "trim": "#f0f0ea",
-      "door": "#e6e8e4"
+      "door": "#e6e8e4",
+      "roofMaterial": "shingle"
     },
     "3620": {
       "group": "highway-19",
@@ -4040,7 +4222,10 @@
       "roof": "#b8bec2",
       "trim": "#f0f0ea",
       "roofMaterial": "metal",
-      "dormer": false
+      "entrance": "none",
+      "dormer": false,
+      "chimney": false,
+      "shutters": false
     },
     "3700": {
       "group": "troy-drive",
@@ -4064,7 +4249,8 @@
       "wall": "#c8ccd0",
       "roof": "#969a9e",
       "trim": "#ecece6",
-      "door": "#d8dce0"
+      "door": "#d8dce0",
+      "roofMaterial": "shingle"
     },
     "3702": {
       "group": "troy-drive",
@@ -4076,7 +4262,12 @@
       "wall": "#ced2d6",
       "roof": "#6c7076",
       "trim": "#f0f0ea",
-      "door": "#dce0e4"
+      "door": "#dce0e4",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "3706": {
       "group": "highway-19",
@@ -4087,7 +4278,11 @@
       ],
       "wall": "#6c767c",
       "roof": "#4e5258",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "entrance": "none",
+      "chimney": false,
+      "satelliteDish": false,
+      "door": "#936155"
     },
     "3723": {
       "group": "highway-19",
@@ -4124,7 +4319,8 @@
       "wall": "#7ea8a2",
       "roof": "#5c6268",
       "trim": "#f0f0ea",
-      "door": "#e6e8e4"
+      "door": "#e6e8e4",
+      "roofMaterial": "shingle"
     },
     "3738": {
       "group": "highway-19",
@@ -4136,6 +4332,7 @@
       "wall": "#e4e5e0",
       "roof": "#585c62",
       "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
       "dormer": true
     },
     "3834": {
@@ -4148,6 +4345,7 @@
       "wall": "#e4e5e0",
       "roof": "#8a9096",
       "trim": "#f0f0ea",
+      "roofMaterial": "shingle",
       "skirting": false
     },
     "3908": {
@@ -4160,7 +4358,9 @@
       "wall": "#e4e5e0",
       "roof": "#c6cac8",
       "trim": "#f0f0ea",
-      "chimney": true
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "satelliteDish": false
     },
     "3909": {
       "group": "highway-19",
@@ -4172,7 +4372,8 @@
       "wall": "#e6e8e4",
       "roof": "#3e4248",
       "trim": "#f2f2ec",
-      "door": "#e8eae6"
+      "door": "#e8eae6",
+      "roofMaterial": "shingle"
     },
     "3914": {
       "group": "highway-19",
@@ -4184,7 +4385,12 @@
       "wall": "#e2e3de",
       "roof": "#6e7276",
       "trim": "#f0f0ea",
-      "door": "#e0e2de"
+      "door": "#e0e2de",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "3915": {
       "group": "highway-19",
@@ -4197,6 +4403,7 @@
       "roof": "#72767c",
       "trim": "#f0f0ea",
       "door": "#ecece6",
+      "roofMaterial": "shingle",
       "rollUpDoor": true
     },
     "3916": {
@@ -4209,7 +4416,9 @@
       "wall": "#e4e5e0",
       "roof": "#72767c",
       "trim": "#f0f0ea",
-      "chimney": true
+      "entrance": "none",
+      "chimney": true,
+      "door": "#73817c"
     },
     "3930": {
       "group": "highway-19",
@@ -4221,7 +4430,9 @@
       "wall": "#788692",
       "roof": "#70747a",
       "trim": "#f0f0ea",
-      "chimney": false
+      "entrance": "none",
+      "chimney": false,
+      "door": "#936155"
     },
     "437": {
       "group": "charles-maclean-road",
@@ -4232,7 +4443,9 @@
       ],
       "wall": "#dde0dc",
       "roof": "#5a5e64",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "satelliteDish": false,
+      "door": "#73817c"
     },
     "439": {
       "group": "charles-maclean-road",
@@ -4244,7 +4457,12 @@
       "wall": "#8e8b84",
       "roof": "#686660",
       "trim": "#b8b5ae",
-      "door": "#7a7872"
+      "door": "#7a7872",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "1593": {
       "group": "charles-maclean-road",
@@ -4256,7 +4474,8 @@
       "wall": "#52616e",
       "roof": "#4a4e54",
       "trim": "#eef0ec",
-      "door": "#e6e8e4"
+      "door": "#e6e8e4",
+      "roofMaterial": "shingle"
     },
     "1641": {
       "group": "charles-maclean-road",
@@ -4268,7 +4487,8 @@
       "wall": "#5b7894",
       "roof": "#5a5e64",
       "trim": "#e8eaec",
-      "door": "#d8dce0"
+      "door": "#d8dce0",
+      "roofMaterial": "shingle"
     },
     "168": {
       "group": "highway-104",
@@ -4281,6 +4501,7 @@
       "roof": "#4a4e52",
       "trim": "#cfd3d6",
       "door": "#3d4146",
+      "roofMaterial": "shingle",
       "roofShape": "flat"
     },
     "1802": {
@@ -4293,7 +4514,9 @@
       "wall": "#dad5c4",
       "roof": "#8b6352",
       "trim": "#f0eee8",
-      "door": "#5e473c"
+      "door": "#5e473c",
+      "chimney": true,
+      "satelliteDish": false
     },
     "1804": {
       "group": "highway-104",
@@ -4319,7 +4542,9 @@
       "wall": "#e6e8e6",
       "roof": "#386c4c",
       "trim": "#f0f1ee",
-      "door": "#dfe2df"
+      "door": "#dfe2df",
+      "chimney": false,
+      "shutters": false
     },
     "1806": {
       "group": "highway-104",
@@ -4332,6 +4557,7 @@
       "roof": "#4a9056",
       "trim": "#f0f1ee",
       "door": "#dfe2df",
+      "roofMaterial": "shingle",
       "skirting": false
     },
     "74": {
@@ -4344,7 +4570,8 @@
       "wall": "#e6e8e6",
       "roof": "#3d7853",
       "trim": "#f0f1ee",
-      "door": "#dde0de"
+      "door": "#dde0de",
+      "roofMaterial": "shingle"
     },
     "1789": {
       "group": "highway-104",
@@ -4385,7 +4612,12 @@
       "wall": "#e8eae7",
       "roof": "#3c4045",
       "trim": "#f0f1ee",
-      "door": "#3c4045"
+      "door": "#3c4045",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false,
+      "shutters": false,
+      "satelliteDish": false
     },
     "1799": {
       "group": "highway-104",
@@ -4398,11 +4630,12 @@
       "roof": "#363a40",
       "trim": "#f2f3f0",
       "door": "#3c4045",
-      "entrance": "front porch",
+      "roofMaterial": "shingle",
       "storeys": 2,
-      "satelliteDish": false,
       "eave": 4.8,
-      "ridge": 7.2
+      "ridge": 7.2,
+      "entrance": "front porch",
+      "satelliteDish": false
     },
     "501": {
       "group": "railroad",
@@ -4414,7 +4647,8 @@
       "wall": "#e6e8e6",
       "roof": "#2f5b46",
       "trim": "#f0f1ee",
-      "door": "#e4e6e4"
+      "door": "#e4e6e4",
+      "roofMaterial": "shingle"
     },
     "1788": {
       "group": "highway-104",
@@ -4427,6 +4661,7 @@
       "roof": "#484d52",
       "trim": "#f0f1ee",
       "door": "#3d4248",
+      "roofMaterial": "shingle",
       "front": {
         "end": false,
         "side": -1
@@ -4445,9 +4680,10 @@
       "door": "#42484e",
       "roofShape": "hip",
       "storeys": 2,
-      "chimney": false,
       "eave": 4.5,
-      "ridge": 6.4
+      "ridge": 6.4,
+      "chimney": false,
+      "satelliteDish": false
     },
     "1786": {
       "group": "highway-104",
@@ -4462,7 +4698,9 @@
       "door": "#e8ece9",
       "roofShape": "hip",
       "storeys": 2,
-      "chimney": true
+      "entrance": "none",
+      "chimney": true,
+      "satelliteDish": false
     },
     "1787": {
       "group": "railroad",
@@ -4476,7 +4714,8 @@
       "trim": "#eceee9",
       "door": "#4a5056",
       "entrance": "none",
-      "dormer": false
+      "dormer": false,
+      "satelliteDish": false
     },
     "1785": {
       "group": "highway-104",
@@ -4503,7 +4742,9 @@
       "wall": "#7ea9cc",
       "roof": "#525860",
       "trim": "#eef0ee",
-      "door": "#364454"
+      "door": "#364454",
+      "chimney": false,
+      "satelliteDish": false
     },
     "1812": {
       "group": "highway-104",
@@ -4530,7 +4771,8 @@
       "roof": "#665b52",
       "trim": "#f0efe8",
       "door": "#524c44",
-      "shutters": false
+      "shutters": false,
+      "satelliteDish": false
     },
     "1783": {
       "group": "railroad",
@@ -4557,7 +4799,8 @@
       "wall": "#d4ccbc",
       "roof": "#6a7076",
       "trim": "#eae8e0",
-      "door": "#3c4e66"
+      "door": "#3c4e66",
+      "roofMaterial": "shingle"
     },
     "450": {
       "group": "highway-104",
@@ -4570,7 +4813,10 @@
       "roof": "#393d42",
       "trim": "#f2f2ee",
       "door": "#eceee9",
-      "entrance": "none"
+      "entrance": "none",
+      "chimney": false,
+      "shutters": false,
+      "satelliteDish": false
     },
     "447": {
       "group": "highway-104",
@@ -4583,6 +4829,7 @@
       "roof": "#544e48",
       "trim": "#8b3634",
       "door": "#6a727a",
+      "roofMaterial": "shingle",
       "roofShape": "flat"
     },
     "446": {
@@ -4597,7 +4844,8 @@
       "roof": "#c62e30",
       "trim": "#c62e30",
       "door": "#dde0de",
-      "roofShape": "flat"
+      "roofShape": "flat",
+      "chimney": false
     },
     "2": {
       "group": "railroad",
@@ -4609,7 +4857,8 @@
       "wall": "#5b534d",
       "roof": "#464a50",
       "trim": "#e6e6e0",
-      "door": "#3d4248"
+      "door": "#3d4248",
+      "roofMaterial": "shingle"
     },
     "449": {
       "group": "railroad",
@@ -4621,7 +4870,8 @@
       "wall": "#9ca8b0",
       "roof": "#6e767e",
       "trim": "#a82c2e",
-      "door": "#a82c2e"
+      "door": "#a82c2e",
+      "roofMaterial": "shingle"
     },
     "1782": {
       "group": "highway-104",
@@ -4649,6 +4899,7 @@
       "roof": "#52565c",
       "trim": "#f0f1ee",
       "door": "#e4e6e3",
+      "chimney": false,
       "satelliteDish": false
     },
     "471": {
@@ -4662,6 +4913,7 @@
       "roof": "#54585e",
       "trim": "#e6e8e6",
       "door": "#d8dad6",
+      "roofMaterial": "shingle",
       "roofShape": "shed"
     },
     "1776": {
@@ -4688,7 +4940,10 @@
       "wall": "#e6e8e6",
       "roof": "#54585e",
       "trim": "#f2f2ee",
-      "door": "#e8eae7"
+      "door": "#e8eae7",
+      "entrance": "none",
+      "shutters": false,
+      "satelliteDish": false
     },
     "1778": {
       "group": "railroad",
@@ -4702,6 +4957,7 @@
       "trim": "#f2f2ec",
       "door": "#6e3432",
       "entrance": "none",
+      "dormer": false,
       "chimney": false
     },
     "1775": {
@@ -4715,9 +4971,9 @@
       "roof": "#43474d",
       "trim": "#f2f2ee",
       "door": "#42464c",
-      "entrance": "none",
       "storeys": 2,
-      "eave": 4.6
+      "eave": 4.6,
+      "entrance": "none"
     },
     "3046": {
       "group": "railroad",
@@ -4730,7 +4986,10 @@
       "wall": "#e6e8e6",
       "roof": "#5c6066",
       "trim": "#f2f2ee",
-      "door": "#e6e8e6"
+      "door": "#e6e8e6",
+      "chimney": false,
+      "shutters": false,
+      "satelliteDish": false
     },
     "1774": {
       "group": "highway-104",
@@ -4742,7 +5001,9 @@
       "wall": "#c2cbd2",
       "roof": "#4a4f55",
       "trim": "#f0f1ee",
-      "door": "#48525c"
+      "door": "#48525c",
+      "entrance": "none",
+      "chimney": false
     },
     "489": {
       "group": "highway-104",
@@ -4754,7 +5015,8 @@
       "wall": "#a8b6c2",
       "roof": "#525860",
       "trim": "#f0f1ee",
-      "door": "#3c4a58"
+      "door": "#3c4a58",
+      "entrance": "none"
     },
     "473": {
       "group": "highway-104",
@@ -4766,7 +5028,8 @@
       "wall": "#a8b6c2",
       "roof": "#525860",
       "trim": "#f0f1ee",
-      "door": "#e6e8e6"
+      "door": "#e6e8e6",
+      "roofMaterial": "shingle"
     },
     "1780": {
       "group": "highway-104",
@@ -4779,6 +5042,7 @@
       "roof": "#52565c",
       "trim": "#f0f1ee",
       "door": "#e6e8e6",
+      "roofMaterial": "shingle",
       "roofShape": "gambrel",
       "front": {
         "end": true,
@@ -4796,7 +5060,8 @@
       "roof": "#464a50",
       "trim": "#f0efe9",
       "door": "#4e4842",
-      "chimney": false
+      "chimney": false,
+      "shutters": false
     },
     "3042": {
       "group": "highway-104",
@@ -4822,7 +5087,10 @@
       "wall": "#e4e6e3",
       "roof": "#50555b",
       "trim": "#f0f1ee",
-      "door": "#6e3236"
+      "door": "#6e3236",
+      "entrance": "none",
+      "dormer": false,
+      "satelliteDish": false
     },
     "1773": {
       "group": "highway-104",
@@ -4835,7 +5103,9 @@
       "wall": "#8f3b40",
       "roof": "#484d52",
       "trim": "#f0f1ee",
-      "door": "#e6e8e6"
+      "door": "#e6e8e6",
+      "chimney": false,
+      "satelliteDish": false
     },
     "1771": {
       "group": "highway-104",
@@ -4848,7 +5118,8 @@
       "roof": "#52575d",
       "trim": "#f2f2ee",
       "door": "#3e444c",
-      "shutters": false
+      "shutters": false,
+      "satelliteDish": false
     },
     "1764": {
       "group": "highway-104",
