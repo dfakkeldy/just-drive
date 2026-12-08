@@ -251,16 +251,6 @@ if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] :
   .preload?.(params, LOW, () => import('./car-model'));
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
-const firedReady = firedMode ? early(import('./fired')) : null;
-const dailyReady = DAILY ? early(import('./daily')) : null;
-const bossReady = bossEnabled(firedMode, ERA.modern, params, !!DAILY) ? early(import('./boss')) : null;
-const rideAlongReady = AREA.route && rideAlongEnabled(gameMode === 'mail', ERA.modern, SITE.brand === 'just', params)
-  ? early(import('./ride-along')) : null;
-const driverReady = !tourConfig && driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV)
-  ? early(import('./point-tupper-driver')) : null;
-const pickSantaDate = () => santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
-const santaReady = firedMode && santaEnabled(firedMode, ERA.modern, params, pickSantaDate(), !!DAILY)
-  ? early(import('./santa')) : null;
 const lightStudy = readLightStudy(params, !mailMode);
 // Vertical exaggeration of the land. 1 is true scale; Dan prefers a stretched look (9 Nov 2026).
 // It is a game setting: the address bar wins, then the saved choice, then the default of 1.5.
@@ -283,6 +273,17 @@ const SHOTS: Shot[] = AREA.fixedShots ? [
 const christmasSettings = DAILY
   ? readChristmasSettings(new URLSearchParams(), DAILY.date, ERA.modern, null)
   : readChristmasSettings(params, weather.date, ERA.modern);
+
+const firedReady = firedMode ? early(import('./fired')) : null;
+const dailyReady = DAILY ? early(import('./daily')) : null;
+const bossReady = bossEnabled(firedMode, ERA.modern, params, !!DAILY) ? early(import('./boss')) : null;
+const rideAlongReady = AREA.route && rideAlongEnabled(gameMode === 'mail', ERA.modern, SITE.brand === 'just', params)
+  ? early(import('./ride-along')) : null;
+const driverReady = !tourConfig && driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV)
+  ? early(import('./point-tupper-driver')) : null;
+const pickSantaDate = () => santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
+const santaReady = firedMode && santaEnabled(firedMode, ERA.modern, params, pickSantaDate(), !!DAILY)
+  ? early(import('./santa')) : null;
 
 const page = pageState(params, import.meta.env.DEV, SITE.brand === 'just' ? document.title : undefined);
 if (ERA.title) page.setTitle(ERA.title, true);
