@@ -13,7 +13,7 @@ export class EarlyRead<T> {
   /** Waits for the read in a new task, as the network wait before it did. */
   take(): Promise<T> {
     const read = this.read;
-    if (!read) throw Error('A boot read was taken more often than its uses');
+    if (!read) throw Error('A boot read was taken more than once');
     this.read = null;
     return inTask(read);
   }
