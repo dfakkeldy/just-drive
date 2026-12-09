@@ -326,8 +326,19 @@ def superseded(root, entries, hashes, later=LATER):
     now = {name: hashlib.sha256((root/name).read_bytes()).hexdigest() for name, f in ours.items() if 'ownedCounts' not in f}
     owned = {name: owned_counts(json.loads((root/name).read_bytes())) for name, f in ours.items() if 'ownedCounts' in f}
     for path in reversed(later):
-        doc = json.loads(path.read_text())
-        reports = list(doc['packs'].values()) if isinstance(doc.get('packs'), dict) else [doc]
+        if path == BEST1634:
+            be_patch_path = path.with_name('patch.py')
+            if be_patch_path.is_file():
+                be_spec = importlib.util.spec_from_file_location('best_everywhere_patch', be_patch_path)
+                be_mod = importlib.util.module_from_spec(be_spec)
+                be_spec.loader.exec_module(be_mod)
+                be_sub = be_mod.installed_pack_receipt(root, 'judique', path)
+                reports = [be_sub] if be_sub is not None else []
+            else:
+                reports = []
+        else:
+            doc = json.loads(path.read_text())
+            reports = list(doc['packs'].values()) if isinstance(doc.get('packs'), dict) else [doc]
         for report in reports:
             for name, digest in now.items():
                 before = previous_digest(report, name, digest)

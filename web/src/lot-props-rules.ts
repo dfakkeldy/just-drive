@@ -430,7 +430,10 @@ export function chooseLotProps(input: LotInput): LotProp[] {
       if (!touches) continue;
       const hit = closestOnPoly(poly, house.x, house.z);
       const dir: 1 | -1 = (hit.tx < -1e-6 || (Math.abs(hit.tx) <= 1e-6 && hit.tz < 0)) ? -1 : 1;
-      nearDrives.push({ poly, s0: hit.s, px: hit.px, pz: hit.pz, dist: hit.dist, dir });
+      // Project onto the tangent line at the closest point so clipping one end past the perpendicular foot
+      // keeps the sampling grid anchored at the same world-space origin along the surviving driveway.
+      const proj = (house.x - hit.px) * hit.tx + (house.z - hit.pz) * hit.tz;
+      nearDrives.push({ poly, s0: hit.s + proj, px: hit.px, pz: hit.pz, dist: hit.dist, dir });
     }
     nearDrives.sort((a, b) =>
       Math.round(a.dist * 100) - Math.round(b.dist * 100)

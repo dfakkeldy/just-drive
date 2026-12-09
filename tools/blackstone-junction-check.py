@@ -335,7 +335,7 @@ with TemporaryDirectory(prefix='blackstone-junction-check-') as tmp:
     refused('Tampered delta file', patch.verify_delta, delta, report)
 
 if (ROOT / 'data/baked/terrain/manifest.json').is_file():
-    state, details = patch.land_state(ROOT / 'data/baked', receipt, later=patch.load_later_receipts())
+    state, details = patch.land_state(ROOT / 'data/baked', receipt, later=patch.load_later_receipts(ROOT / 'data/baked'))
     assert state in ('before', 'after'), details
     patch.verify_pack_foundations(ROOT / 'data/baked/terrain', area='mabou')
     data_root = (ROOT / 'data').resolve() if (ROOT / 'data').is_symlink() else (ROOT / 'data')

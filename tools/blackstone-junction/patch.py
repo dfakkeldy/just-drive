@@ -17,13 +17,24 @@ _spec.loader.exec_module(_base)
 _base.PACK = "terrain"
 _base.AREA_ID = "mabou"
 
-def load_later_receipts() -> list[dict]:
+def load_later_receipts(baked: Path | None = None) -> list[dict]:
     out = []
     for p in LATER_RECEIPTS:
         if not p.is_file():
             continue
         doc = json.loads(p.read_text())
-        out.append(doc['packs']['mabou'] if isinstance(doc.get('packs'), dict) and 'mabou' in doc['packs'] else doc)
+        if isinstance(doc.get('packs'), dict) and 'mabou' in doc['packs']:
+            if baked is not None and p == ROOT / 'tools/best-everywhere-delta/hashes.json':
+                be_spec = importlib.util.spec_from_file_location('best_everywhere_patch', p.with_name('patch.py'))
+                be_mod = importlib.util.module_from_spec(be_spec)
+                be_spec.loader.exec_module(be_mod)
+                sub = be_mod.installed_pack_receipt(baked, 'mabou', p)
+                if sub is not None:
+                    out.append(sub)
+            else:
+                out.append(doc['packs']['mabou'])
+        else:
+            out.append(doc)
     return out
 
 
@@ -49,14 +60,18 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     )
 
 
-def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+            later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Install verified Blackstone junction delta into baked, backing up replaced files."""
-    return _base.install(delta, baked, receipt_path=receipt_path)
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    return _base.install(delta, baked, receipt_path=receipt_path, later=later_recs)
 
 
-def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+             later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Restore backed-up before files and restore the junction manifest keys."""
-    return _base.rollback(delta, baked, receipt_path=receipt_path)
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    return _base.rollback(delta, baked, receipt_path=receipt_path, later=later_recs)
 
 
 def main():
@@ -94,7 +109,11 @@ def main():
                 print(f'PASS delta verified: {args.delta}')
         else:
             print(f'PASS delta verified: {args.delta}')
-            state, details = land_state(args.baked, receipt)
+            try:
+                later_recs = load_later_receipts(args.baked)
+            except AssertionError as err:
+                raise SystemExit(f'FAIL mixed/unknown land: {err}')
+            state, details = land_state(args.baked, receipt, later=later_recs)
             print(f'land state: {state}')
             if state == 'mixed':
                 raise SystemExit(f'FAIL mixed/unknown land: {details}')

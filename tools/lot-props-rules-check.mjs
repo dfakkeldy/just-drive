@@ -178,6 +178,18 @@ assert.ok(placed.some(p => ['car', 'suv', 'pickup'].includes(p.kind)) && placed.
   };
   sameProps(pClip, pFull, 'clipping and resampling a driveway 60 m away must not move a seeded lot prop');
   sameProps(pRev, pFull, 'reversing a driveway polyline must not move a seeded lot prop');
+  // Clipping the near end of a straight driveway past the house's perpendicular foot (so closestOnPoly shifts)
+  // must keep a parked vehicle in its exact spot when that spot still sits beside the surviving driveway.
+  {
+    const blocker = { id: 99, footprint: [[12, -2], [18, -2], [18, 4], [12, 4]] };
+    const straightFull = { kind: 4, halfWidth: 1.5, pts: [[10, -18], [10, 20]] };
+    const straightNearClip = { kind: 4, halfWidth: 1.5, pts: [[10, 2], [10, 20]] };
+    const bFull = chooseLotProps({ ...base, buildings: [...base.buildings, blocker], roads: [pub, straightFull] });
+    const bNearClip = chooseLotProps({ ...base, buildings: [...base.buildings, blocker], roads: [pub, straightNearClip] });
+    const veh = list => list.filter(p => ['car', 'suv', 'pickup'].includes(p.kind));
+    assert.ok(veh(bFull).length >= 1, 'near-clip fixture places a vehicle');
+    sameProps(veh(bNearClip), veh(bFull), 'clipping a straight driveway past closestOnPoly must not move the parked vehicle');
+  }
   const shift = (dx, dz) => ({
     houses: [{ ...h, x: h.x + dx, z: h.z + dz, footprint: h.footprint.map(([x, z]) => [x + dx, z + dz]) }],
     buildings: [{ id: 7, footprint: h.footprint.map(([x, z]) => [x + dx, z + dz]) }],

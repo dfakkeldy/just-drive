@@ -103,12 +103,19 @@ def _pack_extents(root, *, area=None, read_bytes=None, has_file=None):
     corners = {b['id']: [sample(x, y) for x, y in b['footprint']] for b in buildings}
     lows = defaultdict(lambda: math.inf)
     highs = defaultdict(lambda: -math.inf)
+    min_grounds = defaultdict(lambda: math.inf)
+    max_grounds = defaultdict(lambda: -math.inf)
+    raised = set()
     anchors = {}
     for building in buildings:
         low, high = mesh_extents(building['footprint'], sample, lattice)
         key = _building_group_key(building)
         lows[key] = min(lows[key], low)
         highs[key] = max(highs[key], high, building['ground'])
+        min_grounds[key] = min(min_grounds[key], building['ground'])
+        max_grounds[key] = max(max_grounds[key], building['ground'])
+        if high > building['ground'] + 0.15:
+            raised.add(key)
         if key not in anchors or building['id'] == key:
             site = building.get('site', building)
             fp = site.get('footprint') or building['footprint']
@@ -117,7 +124,9 @@ def _pack_extents(root, *, area=None, read_bytes=None, has_file=None):
             anchors[key] = (cx, cy, building.get('shape'), building['ground'])
     return dict(
         root=root, area=area, source_hash=source_hash, buildings=buildings,
-        corners=corners, lows=dict(lows), highs=dict(highs), anchors=anchors,
+        corners=corners, lows=dict(lows), highs=dict(highs),
+        min_grounds=dict(min_grounds), max_grounds=dict(max_grounds),
+        raised=raised, anchors=anchors,
     )
 
 
@@ -138,7 +147,7 @@ def _build_corrections(pack, unified_by_key=None):
             low, high, is_raised = unified_by_key[key]
         else:
             low, high = pack['lows'][key], pack['highs'][key]
-            is_raised = high > building['ground'] + 0.15
+            is_raised = key in pack['raised']
         if is_raised:
             floor_cm = math.ceil(max(high, building['ground']) * 100)
             low_cm = math.floor(low * 100)
@@ -155,8 +164,10 @@ def _unify_pack_extents(packs):
     clusters = []
     grid = defaultdict(list)
     for pack in packs:
-        for key, (x, y, shape, ground) in pack['anchors'].items():
+        for key, (x, y, shape, _ground) in pack['anchors'].items():
             low, high = pack['lows'][key], pack['highs'][key]
+            min_g, max_g = pack['min_grounds'][key], pack['max_grounds'][key]
+            is_raised = key in pack['raised']
             gx, gy = int(x // 10), int(y // 10)
             found = None
             best_d = 1.0
@@ -174,7 +185,8 @@ def _unify_pack_extents(packs):
                 ci = len(clusters)
                 clusters.append(dict(
                     x=x, y=y, shape=shape,
-                    low=low, high=high, raised=(high > ground + 0.15),
+                    low=low, high=high, min_ground=min_g, max_ground=max_g,
+                    raised=is_raised,
                     members=[(pack['area'], key)],
                 ))
                 grid[gx, gy].append(ci)
@@ -182,11 +194,16 @@ def _unify_pack_extents(packs):
                 c = clusters[found]
                 c['low'] = min(c['low'], low)
                 c['high'] = max(c['high'], high)
-                c['raised'] = c['raised'] or (high > ground + 0.15)
+                c['min_ground'] = min(c['min_ground'], min_g)
+                c['max_ground'] = max(c['max_ground'], max_g)
+                c['raised'] = c['raised'] or is_raised
                 c['members'].append((pack['area'], key))
     unified = defaultdict(dict)
     for c in clusters:
-        entry = (c['low'], c['high'], c['raised'])
+        cross_area = len(c['members']) > 1
+        ground_differs = cross_area and round(c['max_ground'] * 100) != round(c['min_ground'] * 100)
+        cluster_raised = c['raised'] or (cross_area and c['high'] > c['min_ground'] + 0.15) or ground_differs
+        entry = (c['low'], c['high'], cluster_raised)
         for area, key in c['members']:
             unified[area][key] = entry
     return unified

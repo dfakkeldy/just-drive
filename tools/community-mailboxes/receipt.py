@@ -172,12 +172,16 @@ def land(baked):
     fixture()
     report = json.loads(RECEIPT.read_text())
     wharf = HERE.parent / 'mabou-wharf' / 'roads.json'
-    best_everywhere = HERE.parent / 'best-everywhere-delta' / 'hashes.json'
+    best_everywhere_patch = HERE.parent / 'best-everywhere-delta' / 'patch.py'
     later = ([json.loads(wharf.read_text())] if wharf.exists() else []) + [DELTA1_PORTHOOD_PROPS]
-    if best_everywhere.exists():
-        be_doc = json.loads(best_everywhere.read_text())
-        if 'porthood' in be_doc.get('packs', {}):
-            later.append(be_doc['packs']['porthood'])
+    if best_everywhere_patch.is_file():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('best_everywhere_patch', best_everywhere_patch)
+        be_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(be_mod)
+        sub = be_mod.installed_pack_receipt(baked, 'porthood')
+        if sub is not None:
+            later.append(sub)
     mode = state(baked, report, later)
     print(f'PASS community mailboxes land is {mode} ({len(report["files"])} props files and terrain manifest props key); fixture refuses every partial install and unknown bytes')
 

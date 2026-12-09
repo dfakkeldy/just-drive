@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 ISSUE = 1634
+MARKER_NAME = '.best-everywhere-delta-in-progress.json'
 
 PACKS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ('mabou', 'terrain', ('props',)),
@@ -161,6 +162,13 @@ def make(before_baked: Path, output: Path, *, after_baked: Path | None = None,
 
 def verify_delta(delta: Path, receipt: dict) -> dict[str, dict[str, bytes]]:
     validate_receipt(receipt)
+    _base._assert_no_symlink_path(delta)
+    top_receipt_path = delta / 'hashes.json'
+    _base._assert_no_symlink_path(top_receipt_path)
+    if not top_receipt_path.is_file():
+        raise ValueError(f'Missing hashes.json in delta folder: {delta}')
+    if json.loads(top_receipt_path.read_text()) != receipt:
+        raise ValueError(f'Delta hashes.json does not match committed receipt: {top_receipt_path}')
     out = {}
     for area_id, pack, keys in PACKS:
         out[area_id] = _base.verify_delta(
@@ -170,8 +178,28 @@ def verify_delta(delta: Path, receipt: dict) -> dict[str, dict[str, bytes]]:
     return out
 
 
+def _read_marker(baked: Path, receipt_sha: str) -> dict | None:
+    marker = baked / MARKER_NAME
+    if marker.is_symlink():
+        raise ValueError(f'Refusing symlink at transaction marker: {marker}')
+    if not marker.exists():
+        return None
+    if not marker.is_file():
+        raise ValueError(f'Invalid transaction marker (not a regular file): {marker}')
+    try:
+        doc = json.loads(marker.read_bytes())
+    except Exception as exc:
+        raise ValueError(f'Corrupt transaction marker {marker}: {exc}') from exc
+    if not isinstance(doc, dict) or doc.get('op') not in ('install', 'rollback') or doc.get('receiptSha256') != receipt_sha:
+        raise ValueError(f'Foreign or incompatible transaction marker {marker}')
+    return doc
+
+
 def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
     validate_receipt(receipt)
+    marker = baked / MARKER_NAME
+    if marker.is_symlink() or marker.exists():
+        return 'mixed', [f'{MARKER_NAME}: interrupted best-everywhere delta operation in progress']
     states = {}
     details = []
     for area_id, pack, keys in PACKS:
@@ -192,14 +220,100 @@ def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
     return 'mixed', details
 
 
+def installed_pack_receipt(baked: Path, area_id: str, receipt_path: Path = RECEIPT) -> dict | None:
+    """Return the sub-receipt for area_id ONLY when all six areas are cleanly installed; None on clean before; raise on partial/mixed."""
+    baked = Path(baked)
+    if not receipt_path.is_file():
+        return None
+    if not all((baked / pack / 'manifest.json').is_file() for _, pack, _ in PACKS):
+        return None
+    receipt = load_receipt(receipt_path)
+    state, details = land_state(baked, receipt)
+    if state == 'before':
+        return None
+    if state == 'after':
+        return receipt['packs'][area_id]
+    raise AssertionError(f'Mixed or partial best-everywhere delta state in {baked}: {details[:8]}')
+
+
+def _preflight_pack(delta_sub: Path, baked: Path, sub_receipt: dict, area_id: str, pack: str, keys: tuple[str, ...], op: str) -> tuple[str, bool]:
+    """Validate symlinks, live file hashes, manifest keys, and backups for one pack without writing."""
+    _base._assert_no_symlink_path(delta_sub)
+    backup_root = delta_sub / 'before'
+    _base._assert_no_symlink_path(backup_root)
+    manifest_rel = f'{pack}/manifest.json'
+    _base._assert_no_inner_symlinks(baked.resolve(), manifest_rel)
+    manifest_path = baked / manifest_rel
+    if not manifest_path.is_file():
+        raise ValueError(f'{area_id}: missing live manifest {manifest_path}')
+    manifest = json.loads(manifest_path.read_bytes())
+    m_state, m_details = _base._manifest_state(manifest, sub_receipt)
+    if m_state == 'mixed':
+        raise ValueError(f'{area_id}: unknown or mixed live manifest keys: {m_details}')
+    pack_marker = baked / pack / _base.MARKER_NAME
+    if pack_marker.is_symlink():
+        raise ValueError(f'{area_id}: symlink at per-pack marker {pack_marker}')
+    has_pack_marker = pack_marker.exists()
+
+    file_states = set()
+    for entry in sub_receipt['files']:
+        rel = entry['file']
+        target = baked / rel
+        backup = backup_root / rel
+        _base._assert_no_inner_symlinks(baked.resolve(), rel)
+        _base._assert_no_symlink_path(backup)
+        b_sha = entry['before']
+        a_sha = entry['sha256']
+        if not target.is_file():
+            raise ValueError(f'{area_id}: missing or non-regular live file {target}')
+        digest = sha(target.read_bytes())
+        if digest == b_sha:
+            st = 'before'
+        elif digest == a_sha:
+            st = 'after'
+        else:
+            raise ValueError(f'{area_id}: unknown live bytes in {rel}: {digest}')
+        file_states.add(st)
+
+        if backup.exists():
+            if not backup.is_file() or sha(backup.read_bytes()) != b_sha:
+                raise ValueError(f'{area_id}: existing backup has wrong hash: {backup}')
+            has_backup = True
+        else:
+            has_backup = False
+
+        if st == 'after' and not has_backup:
+            raise ValueError(f'{area_id}: missing backup for {op} of {rel}: {backup}')
+
+    if m_state in ('before', 'neutral') and file_states == {'before'} and not has_pack_marker:
+        return 'before', False
+    if m_state in ('after', 'neutral') and file_states == {'after'} and not has_pack_marker:
+        return 'after', False
+    return 'partial', has_pack_marker
+
+
 def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+    _base._assert_no_symlink_path(delta)
+    _base._assert_no_symlink_path(baked)
     receipt = load_receipt(receipt_path)
     verify_delta(delta, receipt)
-    state, details = land_state(baked, receipt)
-    if state == 'after':
-        return 'already-installed'
-    if state != 'before':
-        raise ValueError(f'Refusing install on mixed/unknown land state: {details[:8]}')
+    receipt_sha = sha(pretty_json(receipt))
+    marker = _read_marker(baked, receipt_sha)
+
+    pack_states = {}
+    for area_id, pack, keys in PACKS:
+        pack_states[area_id] = _preflight_pack(delta / area_id, baked, receipt['packs'][area_id], area_id, pack, keys, 'install')
+
+    states_only = {st for st, _ in pack_states.values()}
+    if marker is None:
+        if states_only == {'after'}:
+            return 'already-installed'
+        if states_only != {'before'}:
+            summary = [f'{aid}={st}' for aid, (st, _) in pack_states.items()]
+            raise ValueError(f'Refusing install on mixed/unknown land state without recovery marker: {summary}')
+
+    marker_path = baked / MARKER_NAME
+    _base._atomic_write(marker_path, compact_json({'op': 'install', 'receiptSha256': receipt_sha}))
     with tempfile.TemporaryDirectory(prefix='mmm-be-receipt-') as tmp:
         for area_id, pack, keys in PACKS:
             rp = Path(tmp) / f'{area_id}.json'
@@ -208,17 +322,36 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
                 delta / area_id, baked, receipt_path=rp,
                 area_id=area_id, pack=pack, allowed_manifest_keys=keys,
             )
+    if marker_path.exists():
+        marker_path.unlink()
+    final_state, final_details = land_state(baked, receipt)
+    if final_state != 'after':
+        raise ValueError(f'Post-install verification failed ({final_state}): {final_details}')
     return 'installed'
 
 
 def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+    _base._assert_no_symlink_path(delta)
+    _base._assert_no_symlink_path(baked)
     receipt = load_receipt(receipt_path)
     verify_delta(delta, receipt)
-    state, details = land_state(baked, receipt)
-    if state == 'before':
-        return 'already-before'
-    if state != 'after':
-        raise ValueError(f'Refusing rollback on mixed/unknown land state: {details[:8]}')
+    receipt_sha = sha(pretty_json(receipt))
+    marker = _read_marker(baked, receipt_sha)
+
+    pack_states = {}
+    for area_id, pack, keys in PACKS:
+        pack_states[area_id] = _preflight_pack(delta / area_id, baked, receipt['packs'][area_id], area_id, pack, keys, 'rollback')
+
+    states_only = {st for st, _ in pack_states.values()}
+    if marker is None:
+        if states_only == {'before'}:
+            return 'already-before'
+        if states_only != {'after'}:
+            summary = [f'{aid}={st}' for aid, (st, _) in pack_states.items()]
+            raise ValueError(f'Refusing rollback on mixed/unknown land state without recovery marker: {summary}')
+
+    marker_path = baked / MARKER_NAME
+    _base._atomic_write(marker_path, compact_json({'op': 'rollback', 'receiptSha256': receipt_sha}))
     with tempfile.TemporaryDirectory(prefix='mmm-be-receipt-') as tmp:
         for area_id, pack, keys in reversed(PACKS):
             rp = Path(tmp) / f'{area_id}.json'
@@ -227,6 +360,11 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
                 delta / area_id, baked, receipt_path=rp,
                 area_id=area_id, pack=pack, allowed_manifest_keys=keys,
             )
+    if marker_path.exists():
+        marker_path.unlink()
+    final_state, final_details = land_state(baked, receipt)
+    if final_state != 'before':
+        raise ValueError(f'Post-rollback verification failed ({final_state}): {final_details}')
     return 'rolled-back'
 
 

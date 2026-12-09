@@ -98,11 +98,63 @@ def check_synthetic_lifecycle():
         pm2 = json.loads((baked / 'areas/porthood/manifest.json').read_text())
         assert pm2['laterKey'] == 'keep-me' and pm2['keepKey'] == {'v': 8}
 
-        # Partial state across areas must report mixed and refuse install.
+        # Partial state across areas WITHOUT marker must report mixed and refuse install, rollback, and installed_pack_receipt.
         shutil.copyfile(after / 'terrain/building-foundations.json', baked / 'terrain/building-foundations.json')
         st, _ = patch.land_state(baked, receipt)
         assert st == 'mixed'
         refused('mixed', patch.install, delta, baked, receipt_path=rec_file)
+        refused('mixed', patch.rollback, delta, baked, receipt_path=rec_file)
+        refused('mixed', patch.installed_pack_receipt, baked, 'porthood', rec_file)
+        # Restore mabou to clean before.
+        shutil.copyfile(delta / 'mabou/before/terrain/building-foundations.json', baked / 'terrain/building-foundations.json')
+        assert patch.land_state(baked, receipt) == ('before', [])
+        assert patch.installed_pack_receipt(baked, 'porthood', rec_file) is None
+
+        # Preflight must refuse a bad backup in a later pack BEFORE touching earlier packs (install & rollback).
+        bad_bak_delta = tmp / 'bad-bak-delta'
+        shutil.copytree(delta, bad_bak_delta)
+        shutil.rmtree(bad_bak_delta / 'mabou/before', ignore_errors=True)
+        (bad_bak_delta / 'judique/before/areas/judique').mkdir(parents=True, exist_ok=True)
+        (bad_bak_delta / 'judique/before/areas/judique/props.json').write_text('{"corrupt":true}\n')
+        mabou_before_bytes = (baked / 'terrain/building-foundations.json').read_bytes()
+        refused('wrong hash', patch.install, bad_bak_delta, baked, receipt_path=rec_file)
+        assert (baked / 'terrain/building-foundations.json').read_bytes() == mabou_before_bytes
+        assert not (baked / patch.MARKER_NAME).exists()
+
+        # Install cleanly, then corrupt backup of an earlier pack (mabou) and verify rollback refuses BEFORE modifying westbay.
+        assert patch.install(delta, baked, receipt_path=rec_file) == 'installed'
+        assert patch.installed_pack_receipt(baked, 'porthood', rec_file) == receipt['packs']['porthood']
+        bad_rb_delta = tmp / 'bad-rb-delta'
+        shutil.copytree(delta, bad_rb_delta)
+        (bad_rb_delta / 'mabou/before/terrain/building-foundations.json').write_text('{"corrupt":true}\n')
+        westbay_after_bytes = (baked / 'areas/westbay/props.json').read_bytes()
+        refused('wrong hash', patch.rollback, bad_rb_delta, baked, receipt_path=rec_file)
+        assert (baked / 'areas/westbay/props.json').read_bytes() == westbay_after_bytes
+        assert not (baked / patch.MARKER_NAME).exists()
+
+        # Simulated interrupted install (marker present, first two packs at 'after', last four at 'before'):
+        # land_state must report 'mixed', and both resume (install) and recovery (rollback) must succeed cleanly.
+        assert patch.rollback(delta, baked, receipt_path=rec_file) == 'rolled-back'
+        receipt_sha = patch.sha(patch.pretty_json(receipt))
+        def simulate_interrupted():
+            shutil.copyfile(after / 'terrain/building-foundations.json', baked / 'terrain/building-foundations.json')
+            shutil.copyfile(after / 'areas/porthood/building-foundations.json', baked / 'areas/porthood/building-foundations.json')
+            shutil.copyfile(after / 'areas/porthood/props.json', baked / 'areas/porthood/props.json')
+            shutil.copyfile(after / 'areas/porthood/manifest.json', baked / 'areas/porthood/manifest.json')
+            (baked / patch.MARKER_NAME).write_bytes(patch.compact_json({'op': 'install', 'receiptSha256': receipt_sha}))
+
+        simulate_interrupted()
+        assert patch.land_state(baked, receipt)[0] == 'mixed'
+        refused('mixed', patch.installed_pack_receipt, baked, 'porthood', rec_file)
+        assert patch.install(delta, baked, receipt_path=rec_file) == 'installed'
+        assert patch.land_state(baked, receipt) == ('after', [])
+        assert not (baked / patch.MARKER_NAME).exists()
+
+        assert patch.rollback(delta, baked, receipt_path=rec_file) == 'rolled-back'
+        simulate_interrupted()
+        assert patch.rollback(delta, baked, receipt_path=rec_file) == 'rolled-back'
+        assert patch.land_state(baked, receipt) == ('before', [])
+        assert not (baked / patch.MARKER_NAME).exists()
     print('PASS best-everywhere synthetic lifecycle and refusals')
 
 
@@ -290,11 +342,61 @@ def check_unit_rules():
     boxes_poly, _ = p29.place_mailboxes(net, net, pair_houses, [], [], safe, far, 550, no_box_polys=polys, utm_seed=True)
     assert len(boxes_poly) == 1 and boxes_poly[0]['group'] is None, f'inside-polygon house must not pull outside house into a frame: {boxes_poly}'
 
-    # 3. Cross-area foundation unification takes max high and min low across sibling areas.
-    pA = dict(area='mabou', anchors={10: (619537.1, 5103000.5, None, 37.73)}, lows={10: 37.05}, highs={10: 38.08})
-    pB = dict(area='porthood', anchors={1345: (619537.1, 5103000.5, None, 37.73)}, lows={1345: 37.11}, highs={1345: 38.87})
+    # A municipal exclusion cutting through the middle of a 3-box frame must never leave a malformed 1.2 m gap frame;
+    # frame placement checks no_box_polys inside safe() so it shifts or falls back to valid solo boxes.
+    mid_ring = [(625119.8, 5056004.0), (625120.2, 5056004.0), (625120.2, 5056007.0), (625119.8, 5056007.0)]
+    mid_polys = [(625119.8, 5056004.0, 625120.2, 5056007.0, mid_ring)]
+    trio_houses = [
+        dict(id=11, x=625118.0, y=5056020.0, kind='house'),
+        dict(id=12, x=625120.0, y=5056020.0, kind='house'),
+        dict(id=13, x=625122.0, y=5056020.0, kind='house'),
+    ]
+    trio_boxes, _ = p29.place_mailboxes(net, net, trio_houses, [], [], safe, far, 550, no_box_polys=mid_polys, utm_seed=True)
+    p29._validate_mailboxes(trio_boxes, (), mid_polys)
+
+    # _write_unified_outputs must refuse a symlinked inner area directory or symlinked props.json before writing anything.
+    with tempfile.TemporaryDirectory(prefix='mmm-p29-sym-') as sym_tmp_s:
+        sym_tmp = Path(sym_tmp_s)
+        fake_baked = sym_tmp / 'baked'
+        fake_out = sym_tmp / 'out'
+        (fake_baked / 'areas/porthood').mkdir(parents=True)
+        sentinel = fake_baked / 'areas/porthood/props.json'
+        sentinel.write_text('{"keep":true}\n')
+        (fake_out / 'areas').mkdir(parents=True)
+        (fake_out / 'areas/porthood').symlink_to(fake_baked / 'areas/porthood')
+        fake_ctx = {'porthood': {'props': {'mailboxes': []}, 'manifest': {'props': {'mailboxes': 0}}}}
+        refused('symlink', p29._write_unified_outputs, fake_baked, fake_out, {'porthood': []}, fake_ctx)
+        assert sentinel.read_text() == '{"keep":true}\n'
+
+    # 3. Cross-area foundation unification takes max high and min low across sibling areas,
+    #    raises differing base grounds (< 0.15 m apart) to one shared floor, and preserves group-wide single-pack wing raises.
+    pA = dict(area='mabou', anchors={10: (619537.1, 5103000.5, None, 37.73)}, lows={10: 37.05}, highs={10: 38.08},
+              min_grounds={10: 37.73}, max_grounds={10: 37.73}, raised={10})
+    pB = dict(area='porthood', anchors={1345: (619537.1, 5103000.5, None, 37.73)}, lows={1345: 37.11}, highs={1345: 38.87},
+              min_grounds={1345: 37.73}, max_grounds={1345: 37.73}, raised={1345})
     u = bta._unify_pack_extents([pA, pB])
     assert u['mabou'][10] == u['porthood'][1345] == (37.05, 38.87, True)
+
+    # Differing base grounds (10.00 vs 10.10, both <= ground + 0.15) must still unify to identical floorGround 10.10.
+    pG1 = dict(area='a', anchors={1: (620000.0, 5060000.0, None, 10.00)}, lows={1: 9.95}, highs={1: 10.10},
+               min_grounds={1: 10.00}, max_grounds={1: 10.00}, raised=set(),
+               buildings=[dict(id=1, ground=10.00)])
+    pG2 = dict(area='b', anchors={2: (620000.0, 5060000.0, None, 10.10)}, lows={2: 9.95}, highs={2: 10.10},
+               min_grounds={2: 10.10}, max_grounds={2: 10.10}, raised=set(),
+               buildings=[dict(id=2, ground=10.10)])
+    uG = bta._unify_pack_extents([pG1, pG2])
+    cG1 = bta._build_corrections(pG1, unified_by_key=uG['a'])
+    cG2 = bta._build_corrections(pG2, unified_by_key=uG['b'])
+    fg1 = 10.00 + cG1.get(1, (0, 0))[0] / 100.0
+    fg2 = 10.10 + cG2.get(2, (0, 0))[0] / 100.0
+    assert abs(fg1 - fg2) <= 1e-6 and abs(fg1 - 10.10) <= 1e-6, f'differing base grounds must match: {fg1} vs {fg2}'
+
+    # Single-pack wing group: if a wing triggers > 0.15 m raise, both root and wing get raised to the group high.
+    pW = dict(area='a', lows={100: 9.80}, highs={100: 10.25}, raised={100},
+              buildings=[dict(id=100, ground=10.00), dict(id=101, buildingId=100, ground=10.15)])
+    cW = bta._build_corrections(pW)
+    assert 100 in cW and 101 in cW, f'both root and wing must be raised together: {cW}'
+    assert abs((10.00 + cW[100][0] / 100.0) - (10.15 + cW[101][0] / 100.0)) <= 1e-6
     print('PASS best-everywhere unit rules (UTM mailboxes, exclusions, unified foundations)')
 
 

@@ -299,6 +299,9 @@ def place_mailboxes(net, ref, sites, cabinets, cabinets_before, safe, village, e
     the rule's search runs along the moved line from the same house; when that finds no place, each of its boxes is
     placed again on its own.
     """
+    if no_box_polys:
+        base_safe = safe
+        safe = lambda p, on=net: (not in_no_box_polygon(p, no_box_polys)) and base_safe(p, on=on)
     if skip_railroads:
         if ref is net:
             net = ref = Network([r for r in net.roads.values() if r.get('name') != 'Railroad'])
@@ -1289,20 +1292,72 @@ def unify_area_mailboxes(baked_root, output_root=None):
         assert all(ctx[aid]['safe']((b['x'], b['y'])) for b in boxes), f'{aid}: unsafe unified mailbox'
 
     if output_root is not None:
-        output_root = Path(output_root)
-        if output_root.is_symlink() or output_root.resolve() == baked_root.resolve():
-            raise ValueError('output_root must be a separate non-symlink directory from baked_root')
-        for aid, boxes in unified.items():
-            rel = f'areas/{aid}'
-            dest = output_root / rel
-            dest.mkdir(parents=True, exist_ok=True)
-            props = dict(ctx[aid]['props'], mailboxes=boxes)
-            (dest / 'props.json').write_text(json.dumps(props, separators=(',', ':'), allow_nan=False) + '\n')
-            manifest = dict(ctx[aid]['manifest'])
-            manifest['props'] = dict(manifest['props'], mailboxes=len(boxes))
-            (dest / 'manifest.json').write_text(json.dumps(manifest, separators=(',', ':'), allow_nan=False) + '\n')
-            print(f'{aid}: {len(ctx[aid]["props"]["mailboxes"])} -> {len(boxes)} mailboxes', flush=True)
+        _write_unified_outputs(baked_root, Path(output_root), unified, ctx)
     return unified
+
+
+def _assert_no_symlink_components(path: Path):
+    """Refuse symlinks at path or any ancestor directory (ignoring macOS /tmp, /var, /etc)."""
+    import sys
+    darwin_sys = {Path('/tmp'), Path('/var'), Path('/etc')}
+    base = Path(os.path.abspath(os.getcwd())) if not path.is_absolute() else Path(path.anchor)
+    parts = list(base.parts[1:]) + [p for p in path.parts if p not in ('', path.anchor, '.')]
+    cur = Path(base.anchor)
+    for part in parts:
+        cur = cur / part
+        if cur.is_symlink() and not (sys.platform == 'darwin' and cur in darwin_sys):
+            raise ValueError(f'Refusing to write through symlink: {cur}')
+
+
+def _atomic_write_bytes(target: Path, data: bytes):
+    import tempfile
+    _assert_no_symlink_components(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f'.{target.name}.tmp-', dir=str(target.parent))
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, 'wb') as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, target)
+    except Exception:
+        if tmp.exists():
+            tmp.unlink()
+        raise
+
+
+def _write_unified_outputs(baked_root: Path, output_root: Path, unified: dict, ctx: dict):
+    """Validate every destination path and symlink before atomically writing unified props and manifests."""
+    baked_res = baked_root.resolve()
+    _assert_no_symlink_components(output_root)
+    if output_root.resolve() == baked_res or output_root.resolve().is_relative_to(baked_res):
+        raise ValueError('output_root must be separate from baked_root')
+    writes = []
+    for aid, boxes in unified.items():
+        dest = output_root / 'areas' / aid
+        props_path = dest / 'props.json'
+        manifest_path = dest / 'manifest.json'
+        for p in (output_root / 'areas', dest, props_path, manifest_path):
+            _assert_no_symlink_components(p)
+            resolved = p.resolve()
+            if resolved == baked_res or resolved.is_relative_to(baked_res):
+                raise ValueError(f'Refusing to write inside baked_root: {p}')
+        props = dict(ctx[aid]['props'], mailboxes=boxes)
+        manifest = dict(ctx[aid]['manifest'])
+        manifest['props'] = dict(manifest['props'], mailboxes=len(boxes))
+        writes.append((
+            aid,
+            props_path,
+            (json.dumps(props, separators=(',', ':'), allow_nan=False) + '\n').encode('utf-8'),
+            manifest_path,
+            (json.dumps(manifest, separators=(',', ':'), allow_nan=False) + '\n').encode('utf-8'),
+            len(boxes),
+        ))
+    for aid, props_path, props_bytes, manifest_path, manifest_bytes, count in writes:
+        _atomic_write_bytes(props_path, props_bytes)
+        _atomic_write_bytes(manifest_path, manifest_bytes)
+        print(f'{aid}: {len(ctx[aid]["props"]["mailboxes"])} -> {count} mailboxes', flush=True)
 
 
 if __name__ == '__main__':
