@@ -315,7 +315,8 @@ NOV18 = ROOT/'tools/mabou-dashcam-18nov/hashes.json'
 COMM1347 = ROOT/'tools/community-mailboxes/hashes.json'
 NOV19 = ROOT/'tools/mabou-wharf/roads.json'
 BLACKSTONE = ROOT/'tools/blackstone-junction/hashes.json'
-LATER = (VILLAGE, NOV18, COMM1347, NOV19, BLACKSTONE)
+BEST1634 = ROOT/'tools/best-everywhere-delta/hashes.json'
+LATER = (VILLAGE, NOV18, COMM1347, NOV19, BLACKSTONE, BEST1634)
 
 
 def superseded(root, entries, hashes, later=LATER):
@@ -325,20 +326,33 @@ def superseded(root, entries, hashes, later=LATER):
     now = {name: hashlib.sha256((root/name).read_bytes()).hexdigest() for name, f in ours.items() if 'ownedCounts' not in f}
     owned = {name: owned_counts(json.loads((root/name).read_bytes())) for name, f in ours.items() if 'ownedCounts' in f}
     for path in reversed(later):
-        report = json.loads(path.read_text())
-        for name, digest in now.items():
-            before = previous_digest(report, name, digest)
-            if before is not None:
-                now[name] = before
-                names[name].append(path)
-        manifests = report.get('manifests')
-        if manifests is None:
-            manifests = [dict(folder=report['pack'], before=report['beforeManifest'], after=report['afterManifest'])]
-        for m in manifests:
-            name = m['folder']+'/manifest.json'
-            if name in owned and any(k in m['after'] for k in owned[name]) and owned[name] == {k: m['after'][k]['count'] for k in owned[name] if k in m['after']} | {k: v for k, v in owned[name].items() if k not in m['after']}:
-                owned[name] = {k: (m['before'][k]['count'] if k in m['before'] else v) for k, v in owned[name].items()}
-                names[name].append(path)
+        if path == BEST1634:
+            be_patch_path = path.with_name('patch.py')
+            if be_patch_path.is_file():
+                be_spec = importlib.util.spec_from_file_location('best_everywhere_patch', be_patch_path)
+                be_mod = importlib.util.module_from_spec(be_spec)
+                be_spec.loader.exec_module(be_mod)
+                be_sub = be_mod.installed_pack_receipt(root, 'judique', path)
+                reports = [be_sub] if be_sub is not None else []
+            else:
+                reports = []
+        else:
+            doc = json.loads(path.read_text())
+            reports = list(doc['packs'].values()) if isinstance(doc.get('packs'), dict) else [doc]
+        for report in reports:
+            for name, digest in now.items():
+                before = previous_digest(report, name, digest)
+                if before is not None:
+                    now[name] = before
+                    names[name].append(path)
+            manifests = report.get('manifests')
+            if manifests is None:
+                manifests = [dict(folder=report['pack'], before=report['beforeManifest'], after=report['afterManifest'])]
+            for m in manifests:
+                name = m['folder']+'/manifest.json'
+                if name in owned and any(k in m['after'] for k in owned[name]) and owned[name] == {k: m['after'][k]['count'] for k in owned[name] if k in m['after']} | {k: v for k, v in owned[name].items() if k not in m['after']}:
+                    owned[name] = {k: (m['before'][k]['count'] if k in m['before'] else v) for k, v in owned[name].items()}
+                    names[name].append(path)
     for name in names:
         if name in now: hashes[name] = now[name]
         else:
@@ -405,6 +419,10 @@ def land(root=None):
                 # Mabou village delta changes two community sites (and drops), never a mailbox or public pole (its maker checks
                 # that); the file is its exact pinned after bytes, so its own community digest is the receipt's.
                 expected = dict(expected, communityBoxes=canonical_digest(props['communityBoxes']))
+            if BEST1634 in later.get(name, ()):
+                # Best-everywhere delta unifies Judique mailboxes to UTM seeds, never touching public poles or community
+                # boxes (its own row verifies every mailbox); the file is its exact pinned after bytes.
+                expected = dict(expected, mailboxes=canonical_digest(props['mailboxes']))
             candidates = [expected]
             if name == 'areas/judique/props.json':
                 candidates.append(dict(expected, publicPoles=receipt['judiqueRoad98']['publicPoles']))

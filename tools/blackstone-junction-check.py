@@ -334,8 +334,44 @@ with TemporaryDirectory(prefix='blackstone-junction-check-') as tmp:
     (delta / 'terrain/roads.json').write_text('{"roads":[{"id":2}]}')
     refused('Tampered delta file', patch.verify_delta, delta, report)
 
+    # Top-level best-everywhere transaction marker must block Blackstone install/rollback even when later=[] is passed.
+    marker_baked = work / 'marker-baked'
+    (marker_baked / 'terrain').mkdir(parents=True)
+    (marker_baked / '.best-everywhere-delta-in-progress.json').write_text('{"op":"install"}\n')
+    refused('best-everywhere-delta is partial or in progress', patch.install, delta, marker_baked, receipt_path=patch.RECEIPT, later=[])
+    refused('best-everywhere-delta is partial or in progress', patch.rollback, delta, marker_baked, receipt_path=patch.RECEIPT, later=[])
+
+    # Clean Blackstone-before land (Mabou at Blackstone's before hash while the 5 other areas are at best-everywhere's before)
+    # must classify as 'before' (allowing a clean Blackstone install or repeated rollback), whereas a partial 6-area state must fail.
+    be_spec = importlib.util.spec_from_file_location('be_patch_for_bs', ROOT / 'tools/best-everywhere-delta/patch.py')
+    be_mod = importlib.util.module_from_spec(be_spec)
+    be_spec.loader.exec_module(be_mod)
+    bs_pre_baked = work / 'bs-pre-baked'
+    be_synth = {'version': 1, 'issue': 1634, 'packs': {}}
+    for idx, (aid, pack, keys) in enumerate(be_mod.PACKS):
+        d = bs_pre_baked / pack
+        d.mkdir(parents=True, exist_ok=True)
+        man = {'mid': [0, 0, 1, 1], 'props': {'file': 'props.json', 'mailboxes': 1}}
+        (d / 'manifest.json').write_bytes(be_mod.compact_json(man))
+        b_bytes = b'before-' + aid.encode()
+        a_bytes = b'after-' + aid.encode()
+        # Simulate Mabou still at Blackstone's pre-install foundation bytes (neither BE before nor BE after).
+        (d / 'building-foundations.json').write_bytes(b'blackstone-pre' if aid == 'mabou' else b_bytes)
+        be_synth['packs'][aid] = {
+            'version': 1, 'area': aid, 'pack': pack, 'beforeMid': [0, 0, 1, 1], 'afterMid': [0, 0, 1, 1],
+            'manifestKeys': list(keys), 'beforeManifest': {'props': man['props']}, 'afterManifest': {'props': man['props']},
+            'counts': {'replaced': 1, 'added': 0, 'removed': 0, 'totalFiles': 1, 'totalBytes': len(a_bytes)},
+            'files': [{'file': f'{pack}/building-foundations.json', 'before': be_mod.sha(b_bytes), 'sha256': be_mod.sha(a_bytes), 'bytes': len(a_bytes)}],
+        }
+    be_synth_path = work / 'be-synth.json'
+    be_synth_path.write_bytes(be_mod.pretty_json(be_synth))
+    assert patch._check_best_everywhere_state(bs_pre_baked, be_synth_path) == 'before'
+    # Moving one sibling pack to best-everywhere 'after' while Mabou is pre-Blackstone must raise AssertionError.
+    (bs_pre_baked / 'areas/porthood/building-foundations.json').write_bytes(b'after-porthood')
+    refused('Mixed or partial', patch._check_best_everywhere_state, bs_pre_baked, be_synth_path)
+
 if (ROOT / 'data/baked/terrain/manifest.json').is_file():
-    state, details = patch.land_state(ROOT / 'data/baked', receipt)
+    state, details = patch.land_state(ROOT / 'data/baked', receipt, later=patch.load_later_receipts(ROOT / 'data/baked'))
     assert state in ('before', 'after'), details
     patch.verify_pack_foundations(ROOT / 'data/baked/terrain', area='mabou')
     data_root = (ROOT / 'data').resolve() if (ROOT / 'data').is_symlink() else (ROOT / 'data')

@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
-LATER_RECEIPTS: tuple[Path, ...] = ()
+LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/best-everywhere-delta/hashes.json',)
 
 AREA_ID = 'porthood'
 PACK = 'areas/porthood'
@@ -30,7 +30,13 @@ assert_safe_stage_output = _base.assert_safe_stage_output
 
 def load_later_receipts() -> list[dict]:
     import json
-    return [json.loads(p.read_text()) for p in LATER_RECEIPTS if p.is_file()]
+    out = []
+    for p in LATER_RECEIPTS:
+        if not p.is_file():
+            continue
+        doc = json.loads(p.read_text())
+        out.append(doc['packs'][AREA_ID] if isinstance(doc.get('packs'), dict) and AREA_ID in doc['packs'] else doc)
+    return out
 
 
 def validate_receipt(receipt: dict):
@@ -73,7 +79,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
     return _base.install(
         delta, baked, receipt_path=receipt_path,
         area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
-        later=load_later_receipts() if later is None else later,
+        later=(load_later_receipts() if receipt_path == RECEIPT else ()) if later is None else later,
     )
 
 
@@ -82,7 +88,7 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
     return _base.rollback(
         delta, baked, receipt_path=receipt_path,
         area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
-        later=load_later_receipts() if later is None else later,
+        later=(load_later_receipts() if receipt_path == RECEIPT else ()) if later is None else later,
     )
 
 

@@ -8,6 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
+LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/best-everywhere-delta/hashes.json',)
 OWNED_MANIFEST_KEYS = ('buildingStyles', 'buildings', 'height', 'levels', 'playableExtension', 'roads')
 
 _spec = importlib.util.spec_from_file_location('troy_westbay_patch_base', ROOT / 'tools/troy-westbay-delta/patch.py')
@@ -15,6 +16,63 @@ _base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_base)
 _base.PACK = "terrain"
 _base.AREA_ID = "mabou"
+
+def _check_best_everywhere_state(baked: Path, be_path: Path) -> str:
+    """Return 'absent' | 'before' | 'after' for best-everywhere-delta on baked; raise AssertionError on partial/mixed.
+
+    Unlike installed_pack_receipt(), tolerates Mabou being at Blackstone's pre-install state when all five
+    other packs are cleanly at best-everywhere's before state and no transaction marker is present.
+    """
+    be_patch = ROOT / 'tools/best-everywhere-delta/patch.py'
+    if not be_path.is_file() or not be_patch.is_file():
+        return 'absent'
+    be_spec = importlib.util.spec_from_file_location('best_everywhere_patch', be_patch)
+    be_mod = importlib.util.module_from_spec(be_spec)
+    be_spec.loader.exec_module(be_mod)
+    marker = baked / be_mod.MARKER_NAME
+    if marker.is_symlink() or marker.exists():
+        raise AssertionError(f'{be_mod.MARKER_NAME}: interrupted best-everywhere delta operation in progress')
+    has_any_land = (baked / 'terrain').exists() or (baked / 'areas').exists()
+    if not has_any_land:
+        return 'absent'
+    be_receipt = be_mod.load_receipt(be_path)
+    mabou_sub = be_receipt['packs']['mabou']
+    mabou_st, _ = be_mod._base.land_state(
+        baked, mabou_sub, area_id='mabou', pack='terrain', allowed_manifest_keys=('props',),
+    )
+    other_states = {}
+    for area_id, pack, keys in be_mod.PACKS:
+        if area_id == 'mabou':
+            continue
+        st, errs = be_mod._base.land_state(
+            baked, be_receipt['packs'][area_id], area_id=area_id, pack=pack, allowed_manifest_keys=keys,
+        )
+        other_states[area_id] = (st, errs)
+    if all(st == 'after' for st, _ in other_states.values()) and mabou_st == 'after':
+        return 'after'
+    if all(st == 'before' for st, _ in other_states.values()) and mabou_st != 'after':
+        return 'before'
+    summary = [f'mabou={mabou_st}'] + [f'{aid}={st}' for aid, (st, _) in other_states.items()]
+    raise AssertionError(f'Mixed or partial best-everywhere delta state in {baked}: {summary}')
+
+
+def load_later_receipts(baked: Path | None = None) -> list[dict]:
+    out = []
+    for p in LATER_RECEIPTS:
+        if not p.is_file():
+            continue
+        doc = json.loads(p.read_text())
+        if isinstance(doc.get('packs'), dict) and 'mabou' in doc['packs']:
+            if baked is not None and p == ROOT / 'tools/best-everywhere-delta/hashes.json':
+                state = _check_best_everywhere_state(baked, p)
+                if state in ('before', 'after'):
+                    out.append(doc['packs']['mabou'])
+            else:
+                out.append(doc['packs']['mabou'])
+        else:
+            out.append(doc)
+    return out
+
 
 validate_receipt = _base.validate_receipt
 verify_delta = _base.verify_delta
@@ -38,14 +96,33 @@ def make(before_baked: Path, after_baked: Path, output: Path, *,
     )
 
 
-def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def _assert_no_best_everywhere_active(baked: Path, op: str):
+    """Refuse Blackstone install/rollback if best-everywhere-delta is installed, partial, or in progress."""
+    be_receipt = ROOT / 'tools/best-everywhere-delta/hashes.json'
+    try:
+        state = _check_best_everywhere_state(baked, be_receipt)
+    except AssertionError as err:
+        raise ValueError(f'Refusing {op} while best-everywhere-delta is partial or in progress: {err}') from err
+    if state == 'after':
+        raise ValueError(f'Refusing {op} while best-everywhere-delta is installed; roll back best-everywhere-delta first')
+
+
+def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+            later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Install verified Blackstone junction delta into baked, backing up replaced files."""
-    return _base.install(delta, baked, receipt_path=receipt_path)
+    if receipt_path == RECEIPT:
+        _assert_no_best_everywhere_active(baked, 'install')
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    return _base.install(delta, baked, receipt_path=receipt_path, later=later_recs)
 
 
-def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
+def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
+             later: tuple[dict, ...] | list[dict] | None = None) -> str:
     """Restore backed-up before files and restore the junction manifest keys."""
-    return _base.rollback(delta, baked, receipt_path=receipt_path)
+    if receipt_path == RECEIPT:
+        _assert_no_best_everywhere_active(baked, 'rollback')
+    later_recs = load_later_receipts() if (later is None and receipt_path == RECEIPT) else list(later or ())
+    return _base.rollback(delta, baked, receipt_path=receipt_path, later=later_recs)
 
 
 def main():
@@ -83,7 +160,11 @@ def main():
                 print(f'PASS delta verified: {args.delta}')
         else:
             print(f'PASS delta verified: {args.delta}')
-            state, details = land_state(args.baked, receipt)
+            try:
+                later_recs = load_later_receipts(args.baked)
+            except AssertionError as err:
+                raise SystemExit(f'FAIL mixed/unknown land: {err}')
+            state, details = land_state(args.baked, receipt, later=later_recs)
             print(f'land state: {state}')
             if state == 'mixed':
                 raise SystemExit(f'FAIL mixed/unknown land: {details}')

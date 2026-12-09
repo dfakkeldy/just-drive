@@ -16,14 +16,18 @@ from pathlib import Path
 import random
 import importlib.util
 
-from osgeo import gdal
+try:
+    from osgeo import gdal
+    gdal.UseExceptions()
+except ImportError:
+    gdal = None
 
+import areas
 from areas import current
 import road_ground
 
 AREA = current()
 
-gdal.UseExceptions()
 ROOT = Path(os.path.abspath(__file__)).parents[1]
 OUT = AREA.output
 SEED = 29017
@@ -98,6 +102,39 @@ def site_position(r, s, side=1, extra=1.6):
 
 def public(r):
     return r['kind'] <= 3
+
+
+def public_mail_road(r, skip_railroads=False):
+    return r['kind'] <= 3 and (not skip_railroads or r.get('name') != 'Railroad')
+
+
+def mailbox_anchor_seed(x, y, salt=29):
+    """Deterministic 32-bit anchor hash from rounded UTM coordinates, matching web/src/buildings.ts."""
+    rx = math.floor(x + 0.5) & 0xFFFFFFFF
+    ry = math.floor(y + 0.5) & 0xFFFFFFFF
+    h = (
+        ((rx * 0x85EBCA6B) & 0xFFFFFFFF)
+        ^ ((ry * 0xC2B2AE35) & 0xFFFFFFFF)
+        ^ (((salt & 0xFFFFFFFF) * 0x27D4EB2F) & 0xFFFFFFFF)
+        ^ 0x9E3779B9
+    ) & 0xFFFFFFFF
+    h ^= h >> 16
+    h = (h * 0x7FEB352D) & 0xFFFFFFFF
+    h ^= h >> 15
+    h = (h * 0x846CA68B) & 0xFFFFFFFF
+    h ^= h >> 16
+    return h
+
+
+def canonical_building_kind(b):
+    """Canonical building kind using all areas' village boxes (matches pipeline/27_bake_buildings.py and #345)."""
+    if 'shape' in b or b['kind'] != 'barn':
+        return b['kind']
+    s = b.get('site', b)
+    area = s['length'] * s['width']
+    if area < 40 or s['ridge'] < 4.5 or not areas.in_any_village(s['x'], s['y']):
+        return b['kind']
+    return 'large' if area > 300 else 'house'
 
 
 def props_view(roads, driveways):
@@ -205,7 +242,7 @@ def candidate(b, net, driveways, cabinets, village, exclusion):
         s = min(junctions)[1]
     p, u = net.at(r, s)
     side = 1 if u[0] * (home[1] - p[1]) - u[1] * (home[0] - p[0]) >= 0 else -1
-    return dict(road=r['id'], s=s + 2.5, side=side, dist=hit['dist'], id=b['id'])
+    return dict(road=r['id'], s=s + 2.5, side=side, dist=hit['dist'], id=b['id'], hx=home[0], hy=home[1])
 
 
 def frame_at(net, r, centre_s, count, side):
@@ -231,7 +268,19 @@ def frame(net, r, start, cluster, side, safe):
     return None, None
 
 
-def place_mailboxes(net, ref, sites, cabinets, cabinets_before, safe, village, exclusion, no_box=(), no_box_polys=()):
+def _append_utm_mailbox(mailboxes, report, m, obj, road, how, grouped, group_id):
+    """Append a UTM-seeded mailbox record for cross-area unified placement."""
+    local = random.Random(mailbox_anchor_seed(m['hx'], m['hy'], 29))
+    mailboxes.append(dict(**obj, style=local.randrange(6), tilt=round(local.uniform(-4, 4), 2),
+                          group=group_id if grouped else None, parcelBox=local.randrange(6) == 0))
+    character = local.random()
+    if not grouped and character < .03:
+        mailboxes[-1]['style'] = 6 if character < .015 else 7
+    report.append({'building': m['id'], 'road': road, 'how': how})
+
+
+def place_mailboxes(net, ref, sites, cabinets, cabinets_before, safe, village, exclusion, no_box=(), no_box_polys=(),
+                    *, extra_villages=(), utm_seed=False, canonical_kind=False, skip_railroads=False):
     """One mailbox candidate per original property, and frames for neighbours: the list for props.json, and one
     report row per box (building, road, 'kept' or 'again').
 
@@ -250,15 +299,29 @@ def place_mailboxes(net, ref, sites, cabinets, cabinets_before, safe, village, e
     the rule's search runs along the moved line from the same house; when that finds no place, each of its boxes is
     placed again on its own.
     """
-    houses = [b for b in sites if b['kind'] == 'house']
+    if no_box_polys:
+        base_safe = safe
+        safe = lambda p, on=net: (not in_no_box_polygon(p, no_box_polys)) and base_safe(p, on=on)
+    if skip_railroads:
+        if ref is net:
+            net = ref = Network([r for r in net.roads.values() if r.get('name') != 'Railroad'])
+        else:
+            net = Network([r for r in net.roads.values() if r.get('name') != 'Railroad'])
+            ref = Network([r for r in ref.roads.values() if r.get('name') != 'Railroad'])
+    eff_sites = [dict(b, kind=canonical_building_kind(b)) for b in sites] if canonical_kind else sites
+    houses = [b for b in eff_sites if b['kind'] == 'house']
     driveways = mouths(ref)
     pending, homes = collections.defaultdict(list), {}
-    for b in sites:
+    for b in eff_sites:
         home = (b['x'], b['y'])
         if b['kind'] != 'house' and (b['kind'] != 'barn' or any(distance(home, (h['x'], h['y'])) < 60 for h in houses)):
             continue
         if any(distance(home, (x, y)) < radius for x, y, radius in no_box):
             continue                                        # no roadside box for the hand-built house site
+        if extra_villages and any(distance(home, v) < rad for v, rad in extra_villages):
+            continue                                        # neighbouring area's village exclusion radius
+        if utm_seed and no_box_polys and in_no_box_polygon(home, no_box_polys):
+            continue                                        # municipal no-box polygon (e.g. Port Hawkesbury)
         found = candidate(b, ref, driveways, cabinets_before, village, exclusion)
         if found:
             pending[found['road']].append(found)
@@ -274,15 +337,18 @@ def place_mailboxes(net, ref, sites, cabinets, cabinets_before, safe, village, e
         obj = site_position(net.roads[found['road']], found['s'], found['side'])
         return (obj, found['road']) if safe((obj['x'], obj['y']), on=net) else (None, None)
 
+    def tie_key(m):
+        return (math.floor(m['hx'] + 0.5), math.floor(m['hy'] + 0.5)) if utm_seed else (m['id'],)
+
     mailboxes, report, group_id = [], [], 0
     for rid, entries in sorted(pending.items()):
         r, now = ref.roads[rid], net.roads[rid]
-        entries.sort(key=lambda m: (m['s'], m['id']))
+        entries.sort(key=lambda m: (m['s'], *tie_key(m)))
         while entries:
             nearby = [m for m in entries[:6] if m['s'] - entries[0]['s'] <= 60]
             mixed = len({m['side'] for m in nearby}) > 1
             cluster = nearby if mixed else [m for m in nearby if m['s'] - entries[0]['s'] < 3]
-            anchor = min(cluster, key=lambda m: (m['dist'], m['id']))
+            anchor = min(cluster, key=lambda m: (m['dist'], *tie_key(m)))
             # Decided on the lines before the move: whether these neighbours get a frame, and where along the road.
             centre_s = frame(ref, r, anchor['s'], cluster, anchor['side'], safe)[1] if len(cluster) > 1 else None
             grouped, rows = False, []                       # rows: (neighbour, box, road, 'kept' or 'again')
@@ -309,7 +375,7 @@ def place_mailboxes(net, ref, sites, cabinets, cabinets_before, safe, village, e
                     else:
                         rows.append((m, *placed_again(m), 'again'))
             for m, obj, road, how in rows:
-                if obj:
+                if obj and not utm_seed:
                     local = random.Random(SEED + m['id'])
                     mailboxes.append(dict(**obj, style=local.randrange(6), tilt=round(local.uniform(-4, 4), 2),
                                           group=group_id if grouped else None, parcelBox=local.randrange(6) == 0))
@@ -319,6 +385,8 @@ def place_mailboxes(net, ref, sites, cabinets, cabinets_before, safe, village, e
                     if not grouped and character < .03:
                         mailboxes[-1]['style'] = 6 if character < .015 else 7
                     report.append(dict(building=m['id'], road=road, how=how))
+                elif obj:
+                    _append_utm_mailbox(mailboxes, report, m, obj, road, how, grouped, group_id)
             for m in cluster:
                 entries.remove(m)
     if no_box_polys:
@@ -827,16 +895,22 @@ def main(output=None, report_dir=None, power_only=False):
 
     # One mailbox candidate per original property; wing geometry only excludes props.
     sites = [b.get('site', b) for b in buildings if b.get('buildingId', b['id']) == b['id']]
-    no_box_polys = load_no_box_polygons(AREA.no_mailbox_polygons)
+    no_box_sites = areas.all_no_box_sites() if AREA.id != 'mabou' else AREA.no_box_sites
+    no_box_polys = load_no_box_polygons(areas.all_no_mailbox_polygons() if AREA.id != 'mabou' else AREA.no_mailbox_polygons)
     if power_only:
         previous = json.loads((OUT / 'props.json').read_text())
         mailboxes, community = previous['mailboxes'], previous['communityBoxes']
         mail_report = []
     else:
         mailboxes, mail_report = place_mailboxes(net, ref, sites, community, community if ref is net else cabinets(ref), safe,
-                                            VILLAGE, AREA.mailbox_exclusion_radius, AREA.no_box_sites, no_box_polys)
+            VILLAGE, AREA.mailbox_exclusion_radius, no_box_sites, no_box_polys,
+            extra_villages=areas.all_village_exclusions(AREA),
+            utm_seed=(AREA.id != 'mabou'),
+            canonical_kind=(AREA.id != 'mabou'),
+            skip_railroads=(AREA.id != 'mabou'),
+        )
     if not power_only:
-        inside = boxes_in_sites(mailboxes + community, AREA.no_box_sites, no_box_polys)
+        inside = boxes_in_sites(mailboxes + community, no_box_sites, no_box_polys)
     else:
         inside = boxes_in_sites(mailboxes + community, AREA.no_box_sites)
     if inside:
@@ -876,5 +950,425 @@ def main(output=None, report_dir=None, power_only=False):
           f"{sum(m['how'] == 'again' for m in mail_report)} placed again because the kept place is not safe now", flush=True)
 
 
+def _validate_mailboxes(mailboxes, no_box=(), no_box_polys=()):
+    assert all(set(m) == {'x', 'y', 'heading', 'style', 'tilt', 'group', 'parcelBox'} for m in mailboxes)
+    frames = collections.defaultdict(list)
+    for mailbox in mailboxes:
+        if mailbox['group'] is not None:
+            frames[mailbox['group']].append(mailbox)
+    for members in frames.values():
+        assert 2 <= len(members) <= 6
+        for a, b in zip(members, members[1:]):
+            assert abs(distance((a['x'], a['y']), (b['x'], b['y'])) - .6) < .002
+    inside = boxes_in_sites(mailboxes, no_box, no_box_polys)
+    if inside:
+        raise RuntimeError(f'{len(inside)} box(es) stand inside a no-box site or municipal boundary: '
+                           f'{[(m["x"], m["y"]) for m in inside[:5]]}')
+
+
+def _project_mabou_group(members, net, safe):
+    """Sync one Mabou overlap solo box or frame onto Port Hood: keep exact coordinates whenever safe on Port Hood,
+    otherwise project onto the same side of Port Hood's matching road to absorb Mabou's road-bed shift."""
+    if all(safe((m['x'], m['y']), on=net) for m in members):
+        return [dict(m) for m in members]
+    cx = sum(m['x'] for m in members) / len(members)
+    cy = sum(m['y'] for m in members) / len(members)
+    hit = net.nearest((cx, cy), 40, lambda r: public_mail_road(r, skip_railroads=True) and not r['bridge'])
+    if hit is None:
+        raise RuntimeError(f'No public road within 40 m of Mabou overlap mailbox at ({cx:.1f}, {cy:.1f})')
+    r, s0 = hit['road'], hit['s']
+    _, u = net.at(r, s0)
+    # heading points toward the road; the box stands opposite to heading.
+    h_rad = math.radians(members[0]['heading'])
+    off_x, off_y = -math.sin(h_rad), -math.cos(h_rad)
+    side = 1 if off_x * (-u[1]) + off_y * u[0] >= 0 else -1
+    if len(members) == 1:
+        for delta in (0, 5, -5, 10, -10, 20, -20):
+            s = max(1.0, min(r['cum'][-1] - 1.0, s0 + delta))
+            pos = site_position(r, s, side)
+            if safe((pos['x'], pos['y']), on=net):
+                return [dict(members[0], **pos)]
+        raise RuntimeError(f'No safe Port Hood shoulder for Mabou overlap mailbox at ({cx:.1f}, {cy:.1f})')
+    positions, _ = frame(net, r, s0, members, side, safe)
+    if positions is None:
+        raise RuntimeError(f'No safe Port Hood shoulder for Mabou overlap frame at ({cx:.1f}, {cy:.1f})')
+    return [dict(m, **pos) for m, pos in zip(members, positions)]
+
+
+def _build_union_roads(ctx, area_ids, is_pub):
+    """Deduplicate overlapping road segments across areas using an 8 m spatial grid."""
+    grid = collections.defaultdict(list)
+    out = []
+    next_id = 1
+
+    def point_covered(px, py, tol2=12.25):
+        gx, gy = int(px // 8), int(py // 8)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for ax, ay, bx, by in grid.get((gx + dx, gy + dy), ()):
+                    vx, vy = bx - ax, by - ay
+                    l2 = vx * vx + vy * vy
+                    t = max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / l2)) if l2 else 0.0
+                    ex, ey = px - (ax + t * vx), py - (ay + t * vy)
+                    if ex * ex + ey * ey <= tol2:
+                        return True
+        return False
+
+    for aid in area_ids:
+        area_new_segs = []
+        for r in ctx[aid]['roads']:
+            if is_pub:
+                if not public_mail_road(r, skip_railroads=True):
+                    continue
+            elif r['kind'] != 4:
+                continue
+            pts = r['pts']
+            if len(pts) < 2:
+                continue
+            hw = max(r['halfWidth'], 3.6) if (is_pub and r.get('name') == 'Highway 105') else r['halfWidth']
+            cur = []
+            for i in range(len(pts) - 1):
+                a, b = pts[i], pts[i + 1]
+                mx, my = (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5
+                if not (point_covered(a[0], a[1]) and point_covered(mx, my) and point_covered(b[0], b[1])):
+                    if not cur:
+                        cur = [a, b]
+                    else:
+                        cur.append(b)
+                    area_new_segs.append((a[0], a[1], b[0], b[1]))
+                elif cur:
+                    out.append(dict(id=next_id, name=r.get('name'), kind=r['kind'], halfWidth=hw, bridge=r['bridge'], pts=cur))
+                    next_id += 1
+                    cur = []
+            if cur:
+                out.append(dict(id=next_id, name=r.get('name'), kind=r['kind'], halfWidth=hw, bridge=r['bridge'], pts=cur))
+                next_id += 1
+        for ax, ay, bx, by in area_new_segs:
+            seg = (ax, ay, bx, by)
+            for gx in range(int(min(ax, bx) // 8), int(max(ax, bx) // 8) + 1):
+                for gy in range(int(min(ay, by) // 8), int(max(ay, by) // 8) + 1):
+                    grid[gx, gy].append(seg)
+    return out
+
+
+def _stitch_public_roads(roads):
+    """Join adjacent non-bridge public road pieces of the same name/kind/halfWidth across area seams."""
+    by_key = collections.defaultdict(list)
+    for r in roads:
+        if r['bridge'] or not r.get('name'):
+            by_key[None].append(r)
+        else:
+            by_key[(r['name'], r['kind'], r['halfWidth'])].append(r)
+    out = list(by_key.pop(None, []))
+    for group in by_key.values():
+        changed = True
+        while changed:
+            changed = False
+            i = 0
+            while i < len(group):
+                j = i + 1
+                merged = False
+                while j < len(group):
+                    pa, pb = group[i]['pts'], group[j]['pts']
+                    if distance(pa[-1], pb[0]) < 2.0:
+                        group[i]['pts'] = pa + pb[1:]
+                        group.pop(j); merged = True; break
+                    if distance(pa[-1], pb[-1]) < 2.0:
+                        group[i]['pts'] = pa + pb[-2::-1]
+                        group.pop(j); merged = True; break
+                    if distance(pa[0], pb[-1]) < 2.0:
+                        group[i]['pts'] = pb + pa[1:]
+                        group.pop(j); merged = True; break
+                    if distance(pa[0], pb[0]) < 2.0:
+                        group[i]['pts'] = pb[::-1] + pa[1:]
+                        group.pop(j); merged = True; break
+                    j += 1
+                if merged:
+                    changed = True
+                else:
+                    i += 1
+        out.extend(group)
+    for idx, r in enumerate(out, 1):
+        r['id'] = idx
+    return out
+
+
+def _renumber_groups(mailboxes):
+    """Assign clean sequential group ids (1..k) for one area's mailbox list."""
+    gid_map = {}
+    out = []
+    for m in mailboxes:
+        box = dict(m)
+        if box['group'] is not None:
+            if box['group'] not in gid_map:
+                gid_map[box['group']] = len(gid_map) + 1
+            box['group'] = gid_map[box['group']]
+        out.append(box)
+    return out
+
+
+def unify_area_mailboxes(baked_root, output_root=None):
+    """Compute unified cross-area mailboxes for all five non-Mabou areas from baked land.
+
+    Mabou (`terrain/props.json`) stays untouched as the authoritative mail-game area. Port Hood syncs its
+    Mabou-overlap mailboxes from Mabou (projecting onto Port Hood's road shoulder only where Mabou's road-bed
+    shift would encroach on Port Hood's lane). The four southern overlapping areas (`pointtupper`, `cansocauseway`,
+    `westbay`, `judique`) share one unified UTM-seeded placement on their deduplicated road network with all-area
+    village, hand-built site, and Port Hawkesbury exclusions.
+    """
+    baked_root = Path(baked_root)
+    bta_spec = importlib.util.spec_from_file_location('building_terrain_audit', ROOT / 'tools/building-terrain-audit.py')
+    bta = importlib.util.module_from_spec(bta_spec)
+    bta_spec.loader.exec_module(bta)
+
+    area_dirs = {
+        'mabou': baked_root / 'terrain',
+        'porthood': baked_root / 'areas/porthood',
+        'judique': baked_root / 'areas/judique',
+        'cansocauseway': baked_root / 'areas/cansocauseway',
+        'pointtupper': baked_root / 'areas/pointtupper',
+        'westbay': baked_root / 'areas/westbay',
+    }
+    ctx = {}
+    for aid, d in area_dirs.items():
+        manifest = json.loads((d / 'manifest.json').read_text())
+        road_file = json.loads((d / 'roads.json').read_text())
+        roads = props_view(road_file['roads'], areas.AREAS[aid].props_driveways)
+        buildings = json.loads((d / 'buildings.json').read_text())['buildings']
+        props = json.loads((d / 'props.json').read_text())
+        sample, _ = bta.terrain_sampler(d)
+        exclusions = buildings + [b['site'] for b in buildings if 'site' in b]
+        b_boxes, in_large = building_exclusions(exclusions)
+        bridges = [p for r in roads if r['bridge'] for p in (r['pts'][0], r['pts'][-1])]
+        net = Network(roads)
+        bounds = manifest['mid']
+
+        def make_safe(bounds, sample, b_boxes, in_large, bridges, net):
+            def safe(p, bridge=True, on=None):
+                x, y = p
+                if not (bounds[0] <= x <= bounds[2] and bounds[1] <= y <= bounds[3]):
+                    return False
+                if sample(x, y) <= -.2:
+                    return False
+                if any(a <= x <= c and b <= y <= d for a, b, c, d in b_boxes) or in_large(x, y):
+                    return False
+                if bridge and any(distance(p, q) < 12 for q in bridges):
+                    return False
+                check_net = net if on is None else on
+                h = check_net.nearest(p, 14, public)
+                return h is None or h['dist'] >= h['road']['halfWidth'] + 1.0
+            return safe
+
+        ctx[aid] = dict(
+            dir=d, manifest=manifest, bounds=bounds, roads=roads, buildings=buildings,
+            props=props, net=net, safe=make_safe(bounds, sample, b_boxes, in_large, bridges, net),
+        )
+
+    no_box_sites = areas.all_no_box_sites()
+    no_box_polys = load_no_box_polygons(areas.all_no_mailbox_polygons())
+    all_villages = areas.all_village_exclusions()
+
+    # 1. Port Hood: sync Mabou-overlap mailboxes from Mabou; bake non-overlap Port Hood outside Mabou's mid box.
+    mb_mid = ctx['mabou']['bounds']
+    ph_mid = ctx['porthood']['bounds']
+    mb_ov = [m for m in ctx['mabou']['props']['mailboxes']
+             if mb_mid[0] <= m['x'] <= mb_mid[2] and mb_mid[1] <= m['y'] <= mb_mid[3]
+             and ph_mid[0] <= m['x'] <= ph_mid[2] and ph_mid[1] <= m['y'] <= ph_mid[3]]
+    mb_groups = collections.OrderedDict()
+    mb_solos = []
+    for m in mb_ov:
+        if m['group'] is None:
+            mb_solos.append(m)
+        else:
+            mb_groups.setdefault(m['group'], []).append(m)
+
+    ph_net = ctx['porthood']['net']
+    ph_safe = ctx['porthood']['safe']
+    ph_synced = []
+    for m in mb_solos:
+        ph_synced.extend(_project_mabou_group([m], ph_net, ph_safe))
+    for members in mb_groups.values():
+        ph_synced.extend(_project_mabou_group(members, ph_net, ph_safe))
+    # Keep non-overlap Port Hood boxes strictly outside Mabou's mid box.
+    def ph_non_overlap_safe(p, bridge=True, on=None):
+        x, y = p
+        if mb_mid[0] <= x <= mb_mid[2] and mb_mid[1] <= y <= mb_mid[3]:
+            return False
+        return ph_safe(p, bridge=bridge, on=on)
+
+    ph_sites = [b.get('site', b) for b in ctx['porthood']['buildings'] if b.get('buildingId', b['id']) == b['id']]
+    ph_outside = [s for s in ph_sites if not (mb_mid[0] <= s['x'] <= mb_mid[2] and mb_mid[1] <= s['y'] <= mb_mid[3])]
+    ph_comm = ctx['porthood']['props']['communityBoxes']
+    ph_outer_boxes, _ = place_mailboxes(
+        ph_net, ph_net, ph_outside, ph_comm, ph_comm, ph_non_overlap_safe,
+        areas.VILLAGE_CENTRES['porthood'], areas.AREAS['porthood'].mailbox_exclusion_radius,
+        no_box_sites, no_box_polys,
+        extra_villages=areas.all_village_exclusions(areas.AREAS['porthood']),
+        utm_seed=True, canonical_kind=True, skip_railroads=True,
+    )
+    # Offset group ids so synced and outer boxes never collide before sequential renumbering.
+    for m in ph_outer_boxes:
+        if m['group'] is not None:
+            m['group'] = ('outer', m['group'])
+    for m in ph_synced:
+        if m['group'] is not None:
+            m['group'] = ('mabou', m['group'])
+    porthood_boxes = _renumber_groups(ph_outer_boxes + ph_synced)
+
+    # 2. Southern component (pointtupper, cansocauseway, westbay, judique): single unified placement.
+    south = ('pointtupper', 'cansocauseway', 'westbay', 'judique')
+    union_pub = _stitch_public_roads(_build_union_roads(ctx, south, True))
+    union_drv = _build_union_roads(ctx, south, False)
+    for idx, r in enumerate(union_drv, len(union_pub) + 1):
+        r['id'] = idx
+    south_net = Network(union_pub + union_drv)
+
+    south_sites = []
+    site_grid = collections.defaultdict(list)
+    next_bid = 1
+    for aid in south:
+        for b in ctx[aid]['buildings']:
+            if b.get('buildingId', b['id']) != b['id']:
+                continue
+            s = b.get('site', b)
+            gx, gy = int(s['x'] // 10), int(s['y'] // 10)
+            dup = False
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for prev in site_grid[gx + dx, gy + dy]:
+                        if distance((s['x'], s['y']), (prev['x'], prev['y'])) <= 1.0:
+                            dup = True
+                            break
+                    if dup:
+                        break
+                if dup:
+                    break
+            if not dup:
+                rec = dict(s, id=next_bid, kind=canonical_building_kind(b))
+                south_sites.append(rec)
+                site_grid[gx, gy].append(rec)
+                next_bid += 1
+
+    def south_safe(p, bridge=True, on=None):
+        x, y = p
+        covering = [aid for aid in south
+                    if ctx[aid]['bounds'][0] <= x <= ctx[aid]['bounds'][2]
+                    and ctx[aid]['bounds'][1] <= y <= ctx[aid]['bounds'][3]]
+        if not covering:
+            return False
+        for aid in covering:
+            if not ctx[aid]['safe'](p, bridge=bridge, on=ctx[aid]['net']):
+                return False
+        check_net = south_net if on is None else on
+        h = check_net.nearest(p, 14, public)
+        return h is None or h['dist'] >= h['road']['halfWidth'] + 1.0
+
+    south_boxes, _ = place_mailboxes(
+        south_net, south_net, south_sites, [], [], south_safe,
+        all_villages[0][0], all_villages[0][1], no_box_sites, no_box_polys,
+        extra_villages=all_villages[1:], utm_seed=True, canonical_kind=True, skip_railroads=True,
+    )
+
+    # Verify no frame straddles a southern area border.
+    by_gid = collections.defaultdict(list)
+    for b in south_boxes:
+        if b['group'] is not None:
+            by_gid[b['group']].append(b)
+    for gid, members in by_gid.items():
+        for aid in south:
+            x0, y0, x1, y1 = ctx[aid]['bounds']
+            ins = [x0 <= m['x'] <= x1 and y0 <= m['y'] <= y1 for m in members]
+            if any(ins) and not all(ins):
+                raise RuntimeError(f'Unified mailbox frame {gid} straddles {aid} border')
+
+    unified = {'porthood': porthood_boxes}
+    for aid in south:
+        x0, y0, x1, y1 = ctx[aid]['bounds']
+        mine = [b for b in south_boxes if x0 <= b['x'] <= x1 and y0 <= b['y'] <= y1]
+        unified[aid] = _renumber_groups(mine)
+
+    for aid, boxes in unified.items():
+        _validate_mailboxes(boxes, no_box_sites, no_box_polys)
+        assert all(ctx[aid]['safe']((b['x'], b['y'])) for b in boxes), f'{aid}: unsafe unified mailbox'
+
+    if output_root is not None:
+        _write_unified_outputs(baked_root, Path(output_root), unified, ctx)
+    return unified
+
+
+def _assert_no_symlink_components(path: Path):
+    """Refuse symlinks at path or any ancestor directory (ignoring macOS /tmp, /var, /etc)."""
+    import sys
+    darwin_sys = {Path('/tmp'), Path('/var'), Path('/etc')}
+    base = Path(os.path.abspath(os.getcwd())) if not path.is_absolute() else Path(path.anchor)
+    parts = list(base.parts[1:]) + [p for p in path.parts if p not in ('', path.anchor, '.')]
+    cur = Path(base.anchor)
+    for part in parts:
+        cur = cur / part
+        if cur.is_symlink() and not (sys.platform == 'darwin' and cur in darwin_sys):
+            raise ValueError(f'Refusing to write through symlink: {cur}')
+
+
+def _atomic_write_bytes(target: Path, data: bytes):
+    import tempfile
+    _assert_no_symlink_components(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f'.{target.name}.tmp-', dir=str(target.parent))
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, 'wb') as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, target)
+    except Exception:
+        if tmp.exists():
+            tmp.unlink()
+        raise
+
+
+def _write_unified_outputs(baked_root: Path, output_root: Path, unified: dict, ctx: dict):
+    """Validate every destination path and symlink before atomically writing unified props and manifests."""
+    baked_res = baked_root.resolve()
+    _assert_no_symlink_components(output_root)
+    if output_root.resolve() == baked_res or output_root.resolve().is_relative_to(baked_res):
+        raise ValueError('output_root must be separate from baked_root')
+    writes = []
+    for aid, boxes in unified.items():
+        dest = output_root / 'areas' / aid
+        props_path = dest / 'props.json'
+        manifest_path = dest / 'manifest.json'
+        for p in (output_root / 'areas', dest, props_path, manifest_path):
+            _assert_no_symlink_components(p)
+            resolved = p.resolve()
+            if resolved == baked_res or resolved.is_relative_to(baked_res):
+                raise ValueError(f'Refusing to write inside baked_root: {p}')
+        props = dict(ctx[aid]['props'], mailboxes=boxes)
+        manifest = dict(ctx[aid]['manifest'])
+        manifest['props'] = dict(manifest['props'], mailboxes=len(boxes))
+        writes.append((
+            aid,
+            props_path,
+            (json.dumps(props, separators=(',', ':'), allow_nan=False) + '\n').encode('utf-8'),
+            manifest_path,
+            (json.dumps(manifest, separators=(',', ':'), allow_nan=False) + '\n').encode('utf-8'),
+            len(boxes),
+        ))
+    for aid, props_path, props_bytes, manifest_path, manifest_bytes, count in writes:
+        _atomic_write_bytes(props_path, props_bytes)
+        _atomic_write_bytes(manifest_path, manifest_bytes)
+        print(f'{aid}: {len(ctx[aid]["props"]["mailboxes"])} -> {count} mailboxes', flush=True)
+
+
 if __name__ == '__main__':
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--unify-areas', type=Path, help='Unify cross-area mailboxes from a baked land root')
+    parser.add_argument('--output', type=Path, help='Output land root for --unify-areas (must differ from source)')
+    args = parser.parse_args()
+    if args.unify_areas:
+        if not args.output:
+            raise SystemExit('--unify-areas requires --output')
+        unify_area_mailboxes(args.unify_areas, args.output)
+    else:
+        main()

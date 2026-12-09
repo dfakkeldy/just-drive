@@ -441,6 +441,7 @@ CANSOCAUSEWAY = Area(
     extra_corridor=('MacIntyre Mountain Road',),
     extra_stream_vectors=('westbay', 'pointtupper'),
     highways=(4, 19, 104, 105, 344), anchor_highway=19, wide_source='pointtupper', exclude_utility_trees=True,
+    no_mailbox_polygons=('web/src/port-hawkesbury-boundary.json',),
     interpolate_coastal_trail=True, avoid_wing_overlaps=True,
     keep_roads=(
         (623579, 5056016, 623776, 5056199),   # the causeway crossing and canal (web/src/canal.ts, web/src/canal-route.ts)
@@ -475,6 +476,43 @@ def in_any_village(x, y, active=None):
         if abs(x - cx) < area.village_half[0] and abs(y - cy) < area.village_half[1]:
             return True
     return False
+
+
+def is_shared_position(x, y):
+    """True when (x, y) (EPSG:2961) lies inside at least two areas' mid boxes."""
+    count = 0
+    for area in AREAS.values():
+        x0, y0, x1, y1 = area.mid
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            count += 1
+            if count >= 2:
+                return True
+    return False
+
+
+def all_village_exclusions(active=None):
+    """Every area's (village_centre, mailbox_exclusion_radius) for cross-area mailbox parity."""
+    out = []
+    for aid, area in AREAS.items():
+        if active is not None and aid == active.id:
+            continue
+        out.append((VILLAGE_CENTRES.get(aid, area.anchor), area.mailbox_exclusion_radius))
+    return tuple(out)
+
+
+def all_no_box_sites():
+    """Deduplicated hand-built no-mailbox sites across all areas."""
+    return tuple(dict.fromkeys(site for area in AREAS.values() for site in area.no_box_sites))
+
+
+def all_no_mailbox_polygons():
+    """Deduplicated no-mailbox municipal polygons across all areas (e.g. Port Hawkesbury)."""
+    return tuple(dict.fromkeys(poly for area in AREAS.values() for poly in area.no_mailbox_polygons))
+
+
+def all_props_driveways():
+    """Deduplicated props_driveways overrides across all areas."""
+    return tuple(dict.fromkeys(pt for area in AREAS.values() for pt in area.props_driveways))
 
 
 def current():

@@ -135,6 +135,42 @@
         "a94679e01e58b21f0e5f7f356e919652f00ba56628e3d08b462716ebda8dd6d8"
       ],
       "sha256": "28a7d164ec55340a53efcfcd833293731094342eef7375ff71d309d6d2b179d2"
+    },
+    {
+      "file": "data/baked/areas/porthood/manifest.json",
+      "before": "7fb25310d06ed5f006e1768e809245bd488e6133b40b09b82bfd7cb3390c0976",
+      "previous": [
+        "d9d25964b4af81bfaf26a550b5203942d4341f34f425e57ec4d35e6c2033aacb",
+        "599a8a47525619d98f25276dbf21596ff17b82dfed3807005e51f0eb42313cd9",
+        "7fb25310d06ed5f006e1768e809245bd488e6133b40b09b82bfd7cb3390c0976"
+      ],
+      "sha256": "5c484ab375d68b95fe3f387b308e8d8665a010b70cefdc41bc8f3bdfde1c0ae6"
+    },
+    {
+      "file": "data/baked/areas/porthood/props.json",
+      "before": "86477f28acf008d6bae97cf286c74177bec2a7fee81d9121ab0d14215748180a",
+      "previous": [
+        "86477f28acf008d6bae97cf286c74177bec2a7fee81d9121ab0d14215748180a"
+      ],
+      "sha256": "b096849254c0e9964765c0e6e95a09bfcd559f8b31614e9c3843ac167a9a0bc2"
+    },
+    {
+      "file": "data/baked/areas/pointtupper/manifest.json",
+      "before": "00e1cd9450b61f67712321763ff2ba827d6451551dbcb6a6fdbc89e2f0c9cf18",
+      "previous": [
+        "cdc25c188098a0e896c29aa756e755780bf0275e03ce12d50036023aabc53e47",
+        "00e1cd9450b61f67712321763ff2ba827d6451551dbcb6a6fdbc89e2f0c9cf18"
+      ],
+      "sha256": "c9ec33542444e08442d5420e51dca5d4266e3c878f36247d7464875f62381019"
+    },
+    {
+      "file": "data/baked/areas/pointtupper/props.json",
+      "before": "28a7d164ec55340a53efcfcd833293731094342eef7375ff71d309d6d2b179d2",
+      "previous": [
+        "a94679e01e58b21f0e5f7f356e919652f00ba56628e3d08b462716ebda8dd6d8",
+        "28a7d164ec55340a53efcfcd833293731094342eef7375ff71d309d6d2b179d2"
+      ],
+      "sha256": "cde8372a8465e2dd304ed40acdd93b6f11bb4fdee053ad26c9b09e1efb4966ac"
     }
   ]
 }

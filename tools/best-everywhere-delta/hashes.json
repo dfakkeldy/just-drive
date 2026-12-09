@@ -1,0 +1,348 @@
+{
+  "version": 1,
+  "issue": 1634,
+  "packs": {
+    "mabou": {
+      "version": 1,
+      "issue": 1634,
+      "area": "mabou",
+      "pack": "terrain",
+      "beforeMid": [
+        616076,
+        5095140,
+        632460,
+        5111524
+      ],
+      "afterMid": [
+        616076,
+        5095140,
+        632460,
+        5111524
+      ],
+      "manifestKeys": [
+        "props"
+      ],
+      "beforeManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 468,
+          "poles": 2789,
+          "serviceDrops": 283
+        }
+      },
+      "afterManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 468,
+          "poles": 2789,
+          "serviceDrops": 283
+        }
+      },
+      "counts": {
+        "replaced": 1,
+        "added": 0,
+        "removed": 0,
+        "totalFiles": 1,
+        "totalBytes": 9668
+      },
+      "files": [
+        {
+          "file": "terrain/building-foundations.json",
+          "before": "22144da074e181c84f2a95d96f5449454b8503c1b80234ce76de2312f95792cc",
+          "sha256": "b01b3d50c8f91f758c5104642e840db2263c5e2821d6b7ffcfb4927289d5bfe7",
+          "bytes": 9668
+        }
+      ]
+    },
+    "porthood": {
+      "version": 1,
+      "issue": 1634,
+      "area": "porthood",
+      "pack": "areas/porthood",
+      "beforeMid": [
+        607884,
+        5086948,
+        620172,
+        5103332
+      ],
+      "afterMid": [
+        607884,
+        5086948,
+        620172,
+        5103332
+      ],
+      "manifestKeys": [
+        "props"
+      ],
+      "beforeManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 525,
+          "poles": 1904,
+          "serviceDrops": 342
+        }
+      },
+      "afterManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 526,
+          "poles": 1904,
+          "serviceDrops": 342
+        }
+      },
+      "counts": {
+        "replaced": 2,
+        "added": 0,
+        "removed": 0,
+        "totalFiles": 2,
+        "totalBytes": 299103
+      },
+      "files": [
+        {
+          "file": "areas/porthood/building-foundations.json",
+          "before": "56047b3374d3874a8c372f4b563eaf66827e7c22b11e701ea2977bab8576b579",
+          "sha256": "f355d1acda97b7389038f59e4b36c4c0b673ec74635b5249980f3da0ea9412a4",
+          "bytes": 10096
+        },
+        {
+          "file": "areas/porthood/props.json",
+          "before": "86477f28acf008d6bae97cf286c74177bec2a7fee81d9121ab0d14215748180a",
+          "sha256": "b096849254c0e9964765c0e6e95a09bfcd559f8b31614e9c3843ac167a9a0bc2",
+          "bytes": 289007
+        }
+      ]
+    },
+    "judique": {
+      "version": 1,
+      "issue": 1634,
+      "area": "judique",
+      "pack": "areas/judique",
+      "beforeMid": [
+        614028,
+        5070564,
+        632460,
+        5086948
+      ],
+      "afterMid": [
+        614028,
+        5070564,
+        632460,
+        5086948
+      ],
+      "manifestKeys": [
+        "props"
+      ],
+      "beforeManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 340,
+          "poles": 1551,
+          "serviceDrops": 184
+        }
+      },
+      "afterManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 340,
+          "poles": 1551,
+          "serviceDrops": 184
+        }
+      },
+      "counts": {
+        "replaced": 2,
+        "added": 0,
+        "removed": 0,
+        "totalFiles": 2,
+        "totalBytes": 219128
+      },
+      "files": [
+        {
+          "file": "areas/judique/building-foundations.json",
+          "before": "e52d3628d8eeb29706c5255588300a71e2916ea0f86fc43df636783cc1a2e831",
+          "sha256": "f3f9db872622e1320acfa07323d21b94a6577bf4ad91190098b7094d142cee23",
+          "bytes": 5412
+        },
+        {
+          "file": "areas/judique/props.json",
+          "before": "c2c4b7f91c69e62547e63f66bfa2bc38b93d2be5587028c54208fce66df0f964",
+          "sha256": "5e793e9b0eeea6c53fd6c5bfcca178484c623aa6c004a9e8e61f9fa7fed1c1be",
+          "bytes": 213716
+        }
+      ]
+    },
+    "cansocauseway": {
+      "version": 1,
+      "issue": 1634,
+      "area": "cansocauseway",
+      "pack": "areas/cansocauseway",
+      "beforeMid": [
+        616076.0,
+        5054180.0,
+        628364.0,
+        5072612.0
+      ],
+      "afterMid": [
+        616076.0,
+        5054180.0,
+        628364.0,
+        5072612.0
+      ],
+      "manifestKeys": [
+        "props"
+      ],
+      "beforeManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 592,
+          "poles": 2103,
+          "serviceDrops": 388
+        }
+      },
+      "afterManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 595,
+          "poles": 2103,
+          "serviceDrops": 388
+        }
+      },
+      "counts": {
+        "replaced": 2,
+        "added": 0,
+        "removed": 0,
+        "totalFiles": 2,
+        "totalBytes": 332081
+      },
+      "files": [
+        {
+          "file": "areas/cansocauseway/building-foundations.json",
+          "before": "94758eb6cb157195962d33d18cb2ab0ae95377d4ae5c4dcffe720c5438148b77",
+          "sha256": "42730a4496218c43cc1443990d94434ea6d90b136a0a710582abc170b8402951",
+          "bytes": 9156
+        },
+        {
+          "file": "areas/cansocauseway/props.json",
+          "before": "95ddc780b19e22b222937458caf445e32838e36128628a0da549e1b2e7553f9c",
+          "sha256": "ece8fb9408fe811acba1ef4cbade5a4d08537769553af4c1ac8bdd8632ed454c",
+          "bytes": 322925
+        }
+      ]
+    },
+    "pointtupper": {
+      "version": 1,
+      "issue": 1634,
+      "area": "pointtupper",
+      "pack": "areas/pointtupper",
+      "beforeMid": [
+        620172.0,
+        5045988.0,
+        640652.0,
+        5060324.0
+      ],
+      "afterMid": [
+        620172.0,
+        5045988.0,
+        640652.0,
+        5060324.0
+      ],
+      "manifestKeys": [
+        "props"
+      ],
+      "beforeManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 988,
+          "poles": 4255,
+          "serviceDrops": 1727
+        }
+      },
+      "afterManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 971,
+          "poles": 4255,
+          "serviceDrops": 1727
+        }
+      },
+      "counts": {
+        "replaced": 2,
+        "added": 0,
+        "removed": 0,
+        "totalFiles": 2,
+        "totalBytes": 786975
+      },
+      "files": [
+        {
+          "file": "areas/pointtupper/building-foundations.json",
+          "before": "3bbbae043e568692995dd844458aaa18f05420860018c87132d3bfe2452e7297",
+          "sha256": "eed8018c382a7e33136b6fdc1cdec7594577338cc272b1481f3fd8e00d8ac2c3",
+          "bytes": 28068
+        },
+        {
+          "file": "areas/pointtupper/props.json",
+          "before": "28a7d164ec55340a53efcfcd833293731094342eef7375ff71d309d6d2b179d2",
+          "sha256": "cde8372a8465e2dd304ed40acdd93b6f11bb4fdee053ad26c9b09e1efb4966ac",
+          "bytes": 758907
+        }
+      ]
+    },
+    "westbay": {
+      "version": 1,
+      "issue": 1634,
+      "area": "westbay",
+      "pack": "areas/westbay",
+      "beforeMid": [
+        628364,
+        5058276,
+        654988,
+        5078756
+      ],
+      "afterMid": [
+        628364,
+        5058276,
+        654988,
+        5078756
+      ],
+      "manifestKeys": [
+        "props"
+      ],
+      "beforeManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 673,
+          "poles": 3748,
+          "serviceDrops": 335
+        }
+      },
+      "afterManifest": {
+        "props": {
+          "file": "props.json",
+          "mailboxes": 664,
+          "poles": 3748,
+          "serviceDrops": 335
+        }
+      },
+      "counts": {
+        "replaced": 2,
+        "added": 0,
+        "removed": 0,
+        "totalFiles": 2,
+        "totalBytes": 500554
+      },
+      "files": [
+        {
+          "file": "areas/westbay/building-foundations.json",
+          "before": "e22a435c58e49ac4f67cbb07aa896f81d4328ec52334713e41d44b4024363692",
+          "sha256": "d89de4b96d2c1611e7b9e51f11486f968930adf405455e1d6dccbe5a5cc5e402",
+          "bytes": 12080
+        },
+        {
+          "file": "areas/westbay/props.json",
+          "before": "d86ee22d62ac912e719fe4581055967cedda5a73357cb020e55db4c135cd3358",
+          "sha256": "8b086c8a64bd2cf80a074e8bcff149782168d1bc594117a39f868588981d74fa",
+          "bytes": 488474
+        }
+      ]
+    }
+  }
+}

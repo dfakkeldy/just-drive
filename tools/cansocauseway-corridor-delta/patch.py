@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 PREDECESSOR_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/causeway-streams-dedupe/hashes.json',)
-LATER_RECEIPTS: tuple[Path, ...] = ()
+LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/best-everywhere-delta/hashes.json',)
 
 AREA_ID = 'cansocauseway'
 PACK = 'areas/cansocauseway'
@@ -46,7 +46,8 @@ def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
     for p in paths:
         if not p.is_file():
             raise ValueError(f'Missing configured later receipt: {p}')
-        out.append(json.loads(p.read_text()))
+        doc = json.loads(p.read_text())
+        out.append(doc['packs'][AREA_ID] if isinstance(doc.get('packs'), dict) and AREA_ID in doc['packs'] else doc)
     return out
 
 
@@ -93,7 +94,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
     return _base.install(
         delta, baked, receipt_path=receipt_path,
         area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
-        later=load_later_receipts() if later is None else later,
+        later=(load_later_receipts() if receipt_path == RECEIPT else ()) if later is None else later,
         predecessors=load_predecessor_receipts() if predecessors is None else predecessors,
     )
 
@@ -104,7 +105,7 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT,
     return _base.rollback(
         delta, baked, receipt_path=receipt_path,
         area_id=AREA_ID, pack=PACK, allowed_manifest_keys=OWNED_MANIFEST_KEYS,
-        later=load_later_receipts() if later is None else later,
+        later=(load_later_receipts() if receipt_path == RECEIPT else ()) if later is None else later,
         predecessors=load_predecessor_receipts() if predecessors is None else predecessors,
     )
 
