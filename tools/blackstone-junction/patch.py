@@ -8,6 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
+LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/best-everywhere-delta/hashes.json',)
 OWNED_MANIFEST_KEYS = ('buildingStyles', 'buildings', 'height', 'levels', 'playableExtension', 'roads')
 
 _spec = importlib.util.spec_from_file_location('troy_westbay_patch_base', ROOT / 'tools/troy-westbay-delta/patch.py')
@@ -15,6 +16,16 @@ _base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_base)
 _base.PACK = "terrain"
 _base.AREA_ID = "mabou"
+
+def load_later_receipts() -> list[dict]:
+    out = []
+    for p in LATER_RECEIPTS:
+        if not p.is_file():
+            continue
+        doc = json.loads(p.read_text())
+        out.append(doc['packs']['mabou'] if isinstance(doc.get('packs'), dict) and 'mabou' in doc['packs'] else doc)
+    return out
+
 
 validate_receipt = _base.validate_receipt
 verify_delta = _base.verify_delta

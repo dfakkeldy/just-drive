@@ -24,6 +24,7 @@ import { JudiqueVillageSite } from '../web/src/judique-village-site.ts';
 import { ChurchSite } from '../web/src/church-site.ts';
 import { DrLaneSite } from '../web/src/drlane-site.ts';
 import { drawnWithout } from '../web/src/place.ts';
+import { chooseLotProps } from '../web/src/lot-props-rules.ts';
 
 const sunDir = new THREE.Vector3(37, 24, 42).normalize();
 
@@ -1293,7 +1294,37 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
       assert.equal(st?.entrance ?? 'none', 'none',
         `harmonized shared building ${area}:${id} has entrance "${st?.entrance}" on a ${rise.toFixed(2)} m raised foundation`);
     }
-    loaded.push({ area, sites: buildingSites(raw), primById, styles: harmonized.styles, overrides: pack?.overrides ?? {} });
+    const manifest = JSON.parse(fs.readFileSync(`${dir}/manifest.json`, 'utf8'));
+    const [VE, VN] = manifest.village;
+    const propsData = fs.existsSync(`${dir}/props.json`) ? JSON.parse(fs.readFileSync(`${dir}/props.json`, 'utf8')) : null;
+    const effKind = new Map();
+    for (const [id, b] of primById) effKind.set(Number(id), b.kind);
+    const sites = buildingSites(raw);
+    const lotProps = chooseLotProps({
+      houses: sites.filter((b) => (effKind.get(b.id) ?? b.kind) === 'house').map((b) => ({
+        id: b.buildingId ?? b.id,
+        ...(isSharedBuildingPosition(b.x, b.y) ? { seedId: buildingAnchorSeed(b.x, b.y, 73) } : {}),
+        x: b.x - VE, z: VN - b.y, axis: b.axisDeg * Math.PI / 180,
+        length: b.length, width: b.width,
+        footprint: b.footprint.map(([e, n]) => [e - VE, VN - n]),
+      })),
+      buildings: raw.map((b) => ({
+        id: b.buildingId ?? b.id,
+        footprint: b.footprint.map(([e, n]) => [e - VE, VN - n]),
+      })),
+      roads: roads.map((r) => ({ kind: r.kind, halfWidth: r.halfWidth, pts: r.pts.map(([e, n]) => [e - VE, VN - n]) })),
+      obstacles: propsData
+        ? [...propsData.poles, ...propsData.mailboxes, ...propsData.communityBoxes].map((p) => [p.x - VE, VN - p.y])
+        : [],
+      excluded: [],
+    });
+    const lotByHouse = new Map();
+    for (const p of lotProps) {
+      const rec = { kind: p.kind, e: VE + p.x, n: VN - p.z, heading: p.heading, tone: p.tone };
+      const arr = lotByHouse.get(String(p.house));
+      if (arr) arr.push(rec); else lotByHouse.set(String(p.house), [rec]);
+    }
+    loaded.push({ area, sites, primById, styles: harmonized.styles, overrides: pack?.overrides ?? {}, lotByHouse });
   }
   const linearColor = (hex) => {
     const c = new THREE.Color(hex);
@@ -1367,6 +1398,18 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
         }
         assert.deepEqual(effectiveLook(A, idA), effectiveLook(B, idB),
           `effective look mismatch for shared building ${A.area}:${idA} <-> ${B.area}:${idB}`);
+        const lpA = A.lotByHouse.get(idA) ?? [];
+        const lpB = B.lotByHouse.get(idB) ?? [];
+        assert.equal(lpA.length, lpB.length,
+          `shared lot prop count mismatch for ${A.area}:${idA} (${lpA.length}) <-> ${B.area}:${idB} (${lpB.length})`);
+        for (let k = 0; k < lpA.length; k++) {
+          assert.equal(lpA[k].kind, lpB[k].kind, `shared lot prop kind mismatch for ${A.area}:${idA} <-> ${B.area}:${idB}`);
+          assert.ok(Math.abs(lpA[k].tone - lpB[k].tone) < 1e-6, `shared lot prop tone mismatch for ${A.area}:${idA} <-> ${B.area}:${idB}`);
+          const dPos = Math.hypot(lpA[k].e - lpB[k].e, lpA[k].n - lpB[k].n);
+          const dHead = Math.abs(Math.atan2(Math.sin(lpA[k].heading - lpB[k].heading), Math.cos(lpA[k].heading - lpB[k].heading)));
+          assert.ok(dPos <= 0.15 && dHead <= 0.02,
+            `shared lot prop pose mismatch for ${A.area}:${idA} <-> ${B.area}:${idB}: dPos=${dPos.toFixed(3)} m, dHead=${dHead.toFixed(3)} rad`);
+        }
       }
       const pk = pairKey(A.area, B.area);
       if (pk in EXPECTED_SHARED_MIN) {

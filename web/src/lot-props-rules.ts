@@ -258,10 +258,49 @@ class Grid<T> {
   }
 }
 interface Segment { ax: number; az: number; bx: number; bz: number; halfWidth: number; isPublic: boolean }
+interface DrivePoly { pts: readonly XZ[]; cum: readonly number[]; halfWidth: number }
+interface NearDrive { poly: DrivePoly; s0: number; px: number; pz: number; dist: number; dir: 1 | -1 }
 const isPublic = (kind: number) => kind >= 1 && kind <= 3;
+/** Houses further than 65 m from any public road ignore clipped border roads (matching shared-buildings.ts). */
+const PUBLIC_ROAD_FRONT_MAX_DIST_M = 65;
+
+function samplePoly(poly: DrivePoly, s: number): [number, number] {
+  const { pts, cum } = poly;
+  const total = cum[cum.length - 1];
+  const clamped = clamp(s, 0, total);
+  let lo = 0, hi = cum.length - 2;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid + 1] < clamped) lo = mid + 1; else hi = mid;
+  }
+  const segLen = cum[lo + 1] - cum[lo];
+  const t = segLen > 0 ? (clamped - cum[lo]) / segLen : 0;
+  return [pts[lo][0] + (pts[lo + 1][0] - pts[lo][0]) * t, pts[lo][1] + (pts[lo + 1][1] - pts[lo][1]) * t];
+}
+
+function closestOnPoly(poly: DrivePoly, x: number, z: number): { s: number; px: number; pz: number; dist: number; tx: number; tz: number } {
+  const { pts, cum } = poly;
+  let bestD = Infinity, bestS = 0, bestPx = pts[0][0], bestPz = pts[0][1], bestTx = 0, bestTz = -1;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+    const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
+    const t = len2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / len2, 0, 1) : 0;
+    const px = ax + t * dx, pz = az + t * dz, d = Math.hypot(px - x, pz - z);
+    if (d < bestD) {
+      bestD = d;
+      bestPx = px;
+      bestPz = pz;
+      const len = Math.sqrt(len2) || 1;
+      bestS = cum[i - 1] + t * len;
+      bestTx = dx / len;
+      bestTz = dz / len;
+    }
+  }
+  return { s: bestS, px: bestPx, pz: bestPz, dist: bestD, tx: bestTx, tz: bestTz };
+}
 
 /** The places to try for one prop at one house, best first: beside a mapped drive, then beside the house, then in front. */
-function spots(kind: LotPropKind, house: LotHouse, drives: Segment[], toward: number, rnd: () => number): Rect[] {
+function spots(kind: LotPropKind, house: LotHouse, drives: NearDrive[], toward: number, rnd: () => number): Rect[] {
   const [length, width] = LOT_PROP_SIZE[kind], half = length / 2, halfWidth = width / 2, out: Rect[] = [];
   const dog = kind === 'dog-lying' || kind === 'dog-sitting', small = dog || kind === 'mower';
   // The house's axis nearest the road is its front: f along it (toward the road), s across.
@@ -273,14 +312,25 @@ function spots(kind: LotPropKind, house: LotHouse, drives: Segment[], toward: nu
   const at = (a: number, b: number, heading: number): Rect => ({ x: house.x + fx * a + sx * b, z: house.z + fz * a + sz * b, heading, half, halfWidth });
   // Nose toward the house (pulled in) more often than toward the road (backed in).
   const nose = rnd() < 0.62 ? front + Math.PI : front, side = rnd() < 0.5 ? 1 : -1, turn = (rnd() - 0.5) * 0.12;
+  const driveFlip = rnd() < 0.5 ? 0 : Math.PI;
   if (!dog) for (const d of drives) {
-    // Beside a mapped drive near the house, parallel to it, on either side.
-    const len = Math.hypot(d.bx - d.ax, d.bz - d.az), heading = Math.atan2(d.bx - d.ax, -(d.bz - d.az));
-    const off = d.halfWidth + LOT_PROPS.drive + halfWidth + 0.3;
-    for (let t = half; t <= len - half; t += 2.5) {
-      const px = d.ax + ((d.bx - d.ax) * t) / len, pz = d.az + ((d.bz - d.az) * t) / len;
-      if (Math.hypot(px - house.x, pz - house.z) > hf + hs + LOT_PROPS.reach) continue;
-      for (const s of [side, -side]) out.push({ x: px + Math.cos(heading) * off * s, z: pz + Math.sin(heading) * off * s, heading: heading + (rnd() < 0.5 ? 0 : Math.PI) + turn, half, halfWidth });
+    // Beside a mapped drive near the house, sampled continuously by arc-length from its closest point to the house
+    // so area-border clipping or vertex resampling never moves the parking spot.
+    const total = d.poly.cum[d.poly.cum.length - 1];
+    if (total < length) continue;
+    const off = d.poly.halfWidth + LOT_PROPS.drive + halfWidth + 0.3;
+    const maxSpan = hf + hs + LOT_PROPS.reach;
+    const steps: number[] = [0];
+    for (let step = 2.5; step <= maxSpan; step += 2.5) steps.push(step, -step);
+    for (const delta of steps) {
+      const sc = d.s0 + d.dir * delta;
+      if (sc < half || sc > total - half) continue;
+      const [px, pz] = samplePoly(d.poly, sc);
+      if (Math.hypot(px - house.x, pz - house.z) > maxSpan) continue;
+      const [a0x, a0z] = samplePoly(d.poly, sc - d.dir * half);
+      const [a1x, a1z] = samplePoly(d.poly, sc + d.dir * half);
+      const heading = Math.atan2(a1x - a0x, -(a1z - a0z));
+      for (const s of [side, -side]) out.push({ x: px + Math.cos(heading) * off * s, z: pz + Math.sin(heading) * off * s, heading: heading + driveFlip + turn, half, halfWidth });
     }
   }
   const gap = small ? 1.6 : 1.8;
@@ -305,16 +355,27 @@ function spots(kind: LotPropKind, house: LotHouse, drives: Segment[], toward: nu
  */
 export function chooseLotProps(input: LotInput): LotProp[] {
   const seed = input.seed ?? LOT_PROPS.seed, reach = LOT_PROPS.reach;
-  const roads = new Grid<Segment>(), drives: Segment[] = [], mouths: XZ[] = [], publics: Segment[] = [];
-  for (const r of input.roads) for (let i = 1; i < r.pts.length; i++) {
-    const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], s: Segment = { ax, az, bx, bz, halfWidth: r.halfWidth, isPublic: isPublic(r.kind) };
-    // Along a long diagonal segment, piece by piece: its whole bounding box would fill many cells it never crosses.
-    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 2)));
-    for (let k = 0; k < steps; k++) {
-      const x0 = ax + ((bx - ax) * k) / steps, z0 = az + ((bz - az) * k) / steps, x1 = ax + ((bx - ax) * (k + 1)) / steps, z1 = az + ((bz - az) * (k + 1)) / steps, m = r.halfWidth + 1;
-      roads.add(s, [Math.min(x0, x1) - m, Math.min(z0, z1) - m, Math.max(x0, x1) + m, Math.max(z0, z1) + m]);
+  const roads = new Grid<Segment>(), drivePolys = new Grid<DrivePoly>(), mouths: XZ[] = [], publics: Segment[] = [];
+  for (const r of input.roads) {
+    const pub = isPublic(r.kind);
+    let poly: DrivePoly | null = null;
+    if (!pub && r.pts.length >= 2) {
+      const cum: number[] = [0];
+      for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
+      poly = { pts: r.pts, cum, halfWidth: r.halfWidth };
     }
-    (s.isPublic ? publics : drives).push(s);
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], s: Segment = { ax, az, bx, bz, halfWidth: r.halfWidth, isPublic: pub };
+      // Along a long diagonal segment, piece by piece: its whole bounding box would fill many cells it never crosses.
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 2)));
+      for (let k = 0; k < steps; k++) {
+        const x0 = ax + ((bx - ax) * k) / steps, z0 = az + ((bz - az) * k) / steps, x1 = ax + ((bx - ax) * (k + 1)) / steps, z1 = az + ((bz - az) * (k + 1)) / steps, m = r.halfWidth + 1;
+        const box = [Math.min(x0, x1) - m, Math.min(z0, z1) - m, Math.max(x0, x1) + m, Math.max(z0, z1) + m];
+        roads.add(s, box);
+        if (poly) drivePolys.add(poly, box);
+      }
+      if (pub) publics.push(s);
+    }
   }
   // A driveway mouth: where a track or drive comes to a public road's edge.
   const pubGrid = new Grid<Segment>();
@@ -343,28 +404,42 @@ export function chooseLotProps(input: LotInput): LotProp[] {
     const nearExcluded = input.excluded.filter((e) => overlaps(area, e));
     const nearRoads = roads.near([area[0] - 60, area[1] - 60, area[2] + 60, area[3] + 60]);
     const nearBuildings = buildings.near(area), own = house.footprint;
-    // The direction to the nearest public road is the house's front.
-    let toward = house.axis, best = Infinity;
+    // The direction to the nearest public road within 65 m is the house's front (independent of grid cell alignment
+    // and clipped border roads beyond 65 m).
+    let toward = house.axis, best = PUBLIC_ROAD_FRONT_MAX_DIST_M, bestRx = Infinity, bestRz = Infinity;
     for (const s of nearRoads) if (s.isPublic) {
       const dx = s.bx - s.ax, dz = s.bz - s.az, t = clamp(((house.x - s.ax) * dx + (house.z - s.az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
       const px = s.ax + t * dx, pz = s.az + t * dz, d = Math.hypot(px - house.x, pz - house.z);
-      if (d < best && d > 0.01) { best = d; toward = Math.atan2(px - house.x, -(pz - house.z)); }
+      if (d <= 0.01 || d > best + 1e-6) continue;
+      const rx = px - house.x, rz = pz - house.z;
+      if (d < best - 1e-6 || rx < bestRx - 1e-6 || (Math.abs(rx - bestRx) <= 1e-6 && rz < bestRz)) {
+        best = d; bestRx = rx; bestRz = rz; toward = Math.atan2(rx, -rz);
+      }
     }
     // The fit test reads only the roads that can reach the lot.
     const fitRoads = nearRoads.filter((s) => Math.min(s.ax, s.bx) - s.halfWidth - 6 < area[2] && Math.max(s.ax, s.bx) + s.halfWidth + 6 > area[0] && Math.min(s.az, s.bz) - s.halfWidth - 6 < area[3] && Math.max(s.az, s.bz) + s.halfWidth + 6 > area[1]);
-    const nearDrives = nearRoads
-      .filter((s) => !s.isPublic && rectSegment({ x: house.x, z: house.z, heading: house.axis, half: house.length / 2, halfWidth: house.width / 2 }, s.ax, s.az, s.bx, s.bz) < reach)
-      .sort((a, b) =>
-        Math.round((a.ax - house.x) * 100) - Math.round((b.ax - house.x) * 100)
-        || Math.round((a.az - house.z) * 100) - Math.round((b.az - house.z) * 100)
-        || Math.round((a.bx - house.x) * 100) - Math.round((b.bx - house.x) * 100)
-        || Math.round((a.bz - house.z) * 100) - Math.round((b.bz - house.z) * 100)
-        || (a.ax - house.x) - (b.ax - house.x)
-        || (a.az - house.z) - (b.az - house.z)
-        || (a.bx - house.x) - (b.bx - house.x)
-        || (a.bz - house.z) - (b.bz - house.z)
-        || a.halfWidth - b.halfWidth
-      );
+    const houseRect: Rect = { x: house.x, z: house.z, heading: house.axis, half: house.length / 2, halfWidth: house.width / 2 };
+    const nearDrives: NearDrive[] = [];
+    for (const poly of drivePolys.near(area)) {
+      let touches = false;
+      for (let i = 1; i < poly.pts.length; i++) {
+        if (rectSegment(houseRect, poly.pts[i - 1][0], poly.pts[i - 1][1], poly.pts[i][0], poly.pts[i][1]) < reach) {
+          touches = true; break;
+        }
+      }
+      if (!touches) continue;
+      const hit = closestOnPoly(poly, house.x, house.z);
+      const dir: 1 | -1 = (hit.tx < -1e-6 || (Math.abs(hit.tx) <= 1e-6 && hit.tz < 0)) ? -1 : 1;
+      nearDrives.push({ poly, s0: hit.s, px: hit.px, pz: hit.pz, dist: hit.dist, dir });
+    }
+    nearDrives.sort((a, b) =>
+      Math.round(a.dist * 100) - Math.round(b.dist * 100)
+      || Math.round((a.px - house.x) * 100) - Math.round((b.px - house.x) * 100)
+      || Math.round((a.pz - house.z) * 100) - Math.round((b.pz - house.z) * 100)
+      || (a.px - house.x) - (b.px - house.x)
+      || (a.pz - house.z) - (b.pz - house.z)
+      || a.poly.halfWidth - b.poly.halfWidth
+    );
     // Its own wings are walls to keep off, but never a neighbour whose lot it could be.
     const wings: (readonly XZ[])[] = [], others: (readonly XZ[])[] = [];
     for (const b of nearBuildings) (b.id === house.id ? wings : others).push(b.footprint);

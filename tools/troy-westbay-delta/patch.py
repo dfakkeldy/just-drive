@@ -28,6 +28,7 @@ RECEIPT = HERE / 'hashes.json'
 LATER_RECEIPTS = (
     ROOT / 'tools/causeway-streams-dedupe/hashes.json',
     ROOT / 'tools/cansocauseway-corridor-delta/hashes.json',
+    ROOT / 'tools/best-everywhere-delta/hashes.json',
 )
 
 
@@ -36,7 +37,8 @@ def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
     for p in paths:
         if not p.is_file():
             raise ValueError(f'Missing configured later receipt: {p}')
-        out.append(json.loads(p.read_text()))
+        doc = json.loads(p.read_text())
+        out.append(doc['packs'][AREA_ID] if isinstance(doc.get('packs'), dict) and AREA_ID in doc['packs'] else doc)
     return out
 
 AREA_ID = 'cansocauseway'

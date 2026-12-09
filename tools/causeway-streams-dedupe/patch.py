@@ -16,7 +16,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
-LATER_RECEIPTS = (ROOT / 'tools/cansocauseway-corridor-delta/hashes.json',)
+LATER_RECEIPTS = (
+    ROOT / 'tools/cansocauseway-corridor-delta/hashes.json',
+    ROOT / 'tools/best-everywhere-delta/hashes.json',
+)
 AREA_ID = 'cansocauseway'
 PACK = 'areas/cansocauseway'
 OWNED_MANIFEST_KEYS = ('streams',)
@@ -27,7 +30,8 @@ def load_later_receipts(paths: tuple[Path, ...] = LATER_RECEIPTS) -> list[dict]:
     for p in paths:
         if not p.is_file():
             raise ValueError(f'Missing configured later receipt: {p}')
-        out.append(json.loads(p.read_text()))
+        doc = json.loads(p.read_text())
+        out.append(doc['packs'][AREA_ID] if isinstance(doc.get('packs'), dict) and AREA_ID in doc['packs'] else doc)
     return out
 
 _spec = importlib.util.spec_from_file_location('troy_westbay_patch_base', ROOT / 'tools/troy-westbay-delta/patch.py')

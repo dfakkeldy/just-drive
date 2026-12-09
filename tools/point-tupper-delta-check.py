@@ -235,6 +235,11 @@ def land(baked):
     corridor = patch.paved_patch.pointtupper_corridor_installed(baked)
     if corridor is not None:
         later.append(corridor)
+    best_everywhere = ROOT/'tools/best-everywhere-delta/hashes.json'
+    if best_everywhere.is_file():
+        be_doc = json.loads(best_everywhere.read_text())
+        if 'pointtupper' in be_doc.get('packs', {}):
+            later.append(be_doc['packs']['pointtupper'])
     mode = patch.state(baked, report, later)
     if EXPECT is not None and mode != EXPECT: raise AssertionError(f'land is {mode}, expected {EXPECT}')
     corr = Path(baked).parent/patch.MIRROR[len('data/'):]

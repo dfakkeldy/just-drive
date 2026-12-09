@@ -157,6 +157,41 @@ assert.ok(placed.some(p => ['car', 'suv', 'pickup'].includes(p.kind)) && placed.
     assert.ok(pAB.length >= 1, `${label} fixture places at least one prop`);
     assert.deepEqual(pAB, pBA, `reversing driveway road order (${label}) must not move a seeded lot prop`);
   }
+  // Clipping and resampling a driveway 60 m away (or reversing its vertex order) must not move a seeded lot prop,
+  // and a public road beyond 65 m must not flip the house's front orientation when the world origin shifts modulo 64 m.
+  const longPts = [];
+  for (let z = -18; z <= 82; z += 4) longPts.push([10, z]);
+  const clippedPts = [];
+  for (let z = -18; z <= 52; z += 3.7) clippedPts.push([10, z]);
+  const pFull = chooseLotProps({ ...base, roads: [pub, { kind: 4, halfWidth: 1.5, pts: longPts }] });
+  const pClip = chooseLotProps({ ...base, roads: [pub, { kind: 4, halfWidth: 1.5, pts: clippedPts }] });
+  const pRev = chooseLotProps({ ...base, roads: [pub, { kind: 4, halfWidth: 1.5, pts: [...clippedPts].reverse() }] });
+  assert.ok(pFull.length >= 1, 'driveway fixture places a prop');
+  const sameProps = (a, b, msg) => {
+    assert.equal(a.length, b.length, msg);
+    for (let k = 0; k < a.length; k++) {
+      assert.equal(a[k].kind, b[k].kind, msg);
+      assert.ok(Math.hypot(a[k].x - b[k].x, a[k].z - b[k].z) < 1e-9, `${msg}: pos diff`);
+      assert.ok(Math.abs(a[k].heading - b[k].heading) < 1e-9, `${msg}: heading diff`);
+      assert.ok(Math.abs(a[k].tone - b[k].tone) < 1e-9, `${msg}: tone diff`);
+    }
+  };
+  sameProps(pClip, pFull, 'clipping and resampling a driveway 60 m away must not move a seeded lot prop');
+  sameProps(pRev, pFull, 'reversing a driveway polyline must not move a seeded lot prop');
+  const shift = (dx, dz) => ({
+    houses: [{ ...h, x: h.x + dx, z: h.z + dz, footprint: h.footprint.map(([x, z]) => [x + dx, z + dz]) }],
+    buildings: [{ id: 7, footprint: h.footprint.map(([x, z]) => [x + dx, z + dz]) }],
+    roads: [{ kind: 2, halfWidth: 3.5, pts: [[-100 + dx, -90 + dz], [100 + dx, -90 + dz]] }],
+    excluded: [], seed: LOT_PROPS.seed, obstacles: [],
+  });
+  const pShift0 = chooseLotProps(shift(0, 0));
+  const pShift37 = chooseLotProps(shift(37, 29));
+  assert.equal(pShift0.length, pShift37.length);
+  for (let k = 0; k < pShift0.length; k++) {
+    assert.equal(pShift0[k].kind, pShift37[k].kind, '64 m grid cell offset must not change distant-road prop kind');
+    assert.ok(Math.hypot((pShift37[k].x - 37) - pShift0[k].x, (pShift37[k].z - 29) - pShift0[k].z) < 1e-6,
+      '64 m grid cell offset must not move a lot prop when nearest public road is > 65 m away');
+  }
 }
 // Beside a drive where the house has one: a vehicle parallel to it.
 const besideDrive = placed.filter(p => ['car', 'suv', 'pickup'].includes(p.kind) && roads.some(r => r.kind === 4 && Math.abs(r.pts[0][0] - p.x) < 5));
