@@ -155,6 +155,38 @@ def check_synthetic_lifecycle():
         assert patch.rollback(delta, baked, receipt_path=rec_file) == 'rolled-back'
         assert patch.land_state(baked, receipt) == ('before', [])
         assert not (baked / patch.MARKER_NAME).exists()
+
+        # Foreign per-pack marker in a later pack must be refused by preflight BEFORE changing earlier packs.
+        simulate_interrupted()
+        foreign_pack_marker = baked / 'areas/judique' / patch._base.MARKER_NAME
+        foreign_pack_marker.write_bytes(patch.compact_json({'op': 'install', 'receiptSha': '0' * 64}))
+        judique_before = (baked / 'areas/judique/props.json').read_bytes()
+        porthood_after = (baked / 'areas/porthood/props.json').read_bytes()
+        refused('foreign or corrupt per-pack marker', patch.install, delta, baked, receipt_path=rec_file)
+        refused('foreign or corrupt per-pack marker', patch.rollback, delta, baked, receipt_path=rec_file)
+        assert (baked / 'areas/judique/props.json').read_bytes() == judique_before
+        assert (baked / 'areas/porthood/props.json').read_bytes() == porthood_after
+        foreign_pack_marker.unlink()
+        assert patch.rollback(delta, baked, receipt_path=rec_file) == 'rolled-back'
+
+        # A regular file blocking a backup directory in a later pack must be refused by preflight BEFORE changing mabou.
+        bad_dir_delta = tmp / 'bad-dir-delta'
+        shutil.copytree(delta, bad_dir_delta)
+        shutil.rmtree(bad_dir_delta / 'judique/before', ignore_errors=True)
+        (bad_dir_delta / 'judique/before').write_text('not-a-dir\n')
+        mabou_clean = (baked / 'terrain/building-foundations.json').read_bytes()
+        refused('not a directory', patch.install, bad_dir_delta, baked, receipt_path=rec_file)
+        assert (baked / 'terrain/building-foundations.json').read_bytes() == mabou_clean
+        assert not (baked / patch.MARKER_NAME).exists()
+
+        # A missing manifest on otherwise installed land must raise AssertionError in installed_pack_receipt (never return None).
+        assert patch.install(delta, baked, receipt_path=rec_file) == 'installed'
+        wb_man = baked / 'areas/westbay/manifest.json'
+        wb_man_bytes = wb_man.read_bytes()
+        wb_man.unlink()
+        refused('mixed', patch.installed_pack_receipt, baked, 'porthood', rec_file)
+        wb_man.write_bytes(wb_man_bytes)
+        assert patch.rollback(delta, baked, receipt_path=rec_file) == 'rolled-back'
     print('PASS best-everywhere synthetic lifecycle and refusals')
 
 
@@ -344,14 +376,22 @@ def check_unit_rules():
 
     # A municipal exclusion cutting through the middle of a 3-box frame must never leave a malformed 1.2 m gap frame;
     # frame placement checks no_box_polys inside safe() so it shifts or falls back to valid solo boxes.
-    mid_ring = [(625119.8, 5056004.0), (625120.2, 5056004.0), (625120.2, 5056007.0), (625119.8, 5056007.0)]
-    mid_polys = [(625119.8, 5056004.0, 625120.2, 5056007.0, mid_ring)]
     trio_houses = [
-        dict(id=11, x=625118.0, y=5056020.0, kind='house'),
+        dict(id=11, x=625119.0, y=5056020.0, kind='house'),
         dict(id=12, x=625120.0, y=5056020.0, kind='house'),
-        dict(id=13, x=625122.0, y=5056020.0, kind='house'),
+        dict(id=13, x=625121.0, y=5056020.0, kind='house'),
     ]
+    trio_plain, _ = p29.place_mailboxes(net, net, trio_houses, [], [], safe, far, 550, utm_seed=True)
+    assert len(trio_plain) == 3 and len({b['group'] for b in trio_plain}) == 1 and trio_plain[0]['group'] is not None, (
+        f'trio fixture must form one 3-box frame without exclusion: {trio_plain}'
+    )
+    mid_box = sorted(trio_plain, key=lambda b: b['x'])[1]
+    mx, my = mid_box['x'], mid_box['y']
+    mid_ring = [(mx - 0.15, my - 0.5), (mx + 0.15, my - 0.5), (mx + 0.15, my + 0.5), (mx - 0.15, my + 0.5)]
+    mid_polys = [(mx - 0.15, my - 0.5, mx + 0.15, my + 0.5, mid_ring)]
+    assert p29.in_no_box_polygon((mx, my), mid_polys)
     trio_boxes, _ = p29.place_mailboxes(net, net, trio_houses, [], [], safe, far, 550, no_box_polys=mid_polys, utm_seed=True)
+    assert len(trio_boxes) == 3, f'trio frame must shift clear of middle polygon: {trio_boxes}'
     p29._validate_mailboxes(trio_boxes, (), mid_polys)
 
     # _write_unified_outputs must refuse a symlinked inner area directory or symlinked props.json before writing anything.

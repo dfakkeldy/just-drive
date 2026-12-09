@@ -221,11 +221,17 @@ def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
 
 
 def installed_pack_receipt(baked: Path, area_id: str, receipt_path: Path = RECEIPT) -> dict | None:
-    """Return the sub-receipt for area_id ONLY when all six areas are cleanly installed; None on clean before; raise on partial/mixed."""
+    """Return the sub-receipt for area_id ONLY when all six areas are cleanly installed; None on clean before or empty root; raise on partial/mixed."""
     baked = Path(baked)
     if not receipt_path.is_file():
         return None
-    if not all((baked / pack / 'manifest.json').is_file() for _, pack, _ in PACKS):
+    has_any_land = (
+        (baked / MARKER_NAME).exists()
+        or (baked / MARKER_NAME).is_symlink()
+        or (baked / 'terrain').exists()
+        or (baked / 'areas').exists()
+    )
+    if not has_any_land:
         return None
     receipt = load_receipt(receipt_path)
     state, details = land_state(baked, receipt)
@@ -237,10 +243,12 @@ def installed_pack_receipt(baked: Path, area_id: str, receipt_path: Path = RECEI
 
 
 def _preflight_pack(delta_sub: Path, baked: Path, sub_receipt: dict, area_id: str, pack: str, keys: tuple[str, ...], op: str) -> tuple[str, bool]:
-    """Validate symlinks, live file hashes, manifest keys, and backups for one pack without writing."""
+    """Validate symlinks, live file hashes, manifest keys, marker ownership, and backup paths for one pack without writing."""
     _base._assert_no_symlink_path(delta_sub)
     backup_root = delta_sub / 'before'
     _base._assert_no_symlink_path(backup_root)
+    if backup_root.exists() and not backup_root.is_dir():
+        raise ValueError(f'{area_id}: backup root is not a directory: {backup_root}')
     manifest_rel = f'{pack}/manifest.json'
     _base._assert_no_inner_symlinks(baked.resolve(), manifest_rel)
     manifest_path = baked / manifest_rel
@@ -253,7 +261,10 @@ def _preflight_pack(delta_sub: Path, baked: Path, sub_receipt: dict, area_id: st
     pack_marker = baked / pack / _base.MARKER_NAME
     if pack_marker.is_symlink():
         raise ValueError(f'{area_id}: symlink at per-pack marker {pack_marker}')
-    has_pack_marker = pack_marker.exists()
+    has_pack_marker, pack_marker_data = _base._read_marker(baked.resolve(), pack)
+    if has_pack_marker:
+        if pack_marker_data is None or pack_marker_data.get('receiptSha') != _base._receipt_id(sub_receipt):
+            raise ValueError(f'{area_id}: foreign or corrupt per-pack marker {pack_marker}')
 
     file_states = set()
     for entry in sub_receipt['files']:
@@ -262,6 +273,12 @@ def _preflight_pack(delta_sub: Path, baked: Path, sub_receipt: dict, area_id: st
         backup = backup_root / rel
         _base._assert_no_inner_symlinks(baked.resolve(), rel)
         _base._assert_no_symlink_path(backup)
+        # Ensure no existing ancestor under backup_root is a non-directory file that would fail mkdir during install.
+        cur = backup_root
+        for part in Path(rel).parent.parts:
+            cur = cur / part
+            if cur.exists() and not cur.is_dir():
+                raise ValueError(f'{area_id}: backup parent path is not a directory: {cur}')
         b_sha = entry['before']
         a_sha = entry['sha256']
         if not target.is_file():
