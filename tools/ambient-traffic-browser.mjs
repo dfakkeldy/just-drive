@@ -50,7 +50,7 @@ try {
   for (const r of report.pool.results) {
     assert.equal(r.cars, r.low ? 2 : 4, 'pool size');
     assert.equal(r.calls, r.cars, 'one draw call per car');
-    assert.equal(r.triangles, r.low ? 456 : 912, 'pinned traffic triangles (228 per car)');
+    assert.equal(r.triangles, r.low ? 480 : 960, 'pinned traffic triangles (240 per car)');
   }
 
   // 2. The real game at Mabou. The camera stands beside Highway 19 north of the village, looking along it.
