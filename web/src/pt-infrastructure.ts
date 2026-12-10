@@ -155,7 +155,10 @@ export class PointInfrastructure {
       const parts = this.parts.filter(p => (p.role === 'pipe') === (batch === 'pipe'));
       if (!parts.length) continue;
       const geo = batch === 'pipe' ? new THREE.CylinderGeometry(.5, .5, 1, 8, 1, true).rotateX(Math.PI / 2) : new THREE.BoxGeometry(1, 1, 1);
-      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: batch === 'pipe' ? INFRASTRUCTURE_COLORS.pipe : 0xffffff, side: batch === 'pipe' ? THREE.DoubleSide : THREE.FrontSide }), parts.length);
+      if (batch === 'boxes' && !geo.hasAttribute('color')) {
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count * 3).fill(1), 3));
+      }
+      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: batch === 'pipe' ? INFRASTRUCTURE_COLORS.pipe : 0xffffff, side: batch === 'pipe' ? THREE.DoubleSide : THREE.FrontSide, ...(batch === 'boxes' ? { vertexColors: true } : {}) }), parts.length);
       mesh.name = batch;
       if (batch === 'boxes') { const c = new THREE.Color(); parts.forEach((p, i) => mesh.setColorAt(i, c.setHex(INFRASTRUCTURE_COLORS[p.role]))); }
       const transform = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0);

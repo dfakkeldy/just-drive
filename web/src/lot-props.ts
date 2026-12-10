@@ -75,7 +75,8 @@ export class LotProps {
   private dogs: Item[];
   /** How many props gave way to another system's footprints (clearOf). */
   cleared = 0;
-  private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // FrontSide shares the main and shadow shader programs with the other instance-coloured MeshLambertMaterial meshes.
+  private material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
   /** `sea`: the game's sea level; a prop never stands below it, in a brook, on a road the land knows, or on a steep bank. */
   constructor(list: readonly LotProp[], private terrain: Terrain, readonly low: boolean, private sea: number) {

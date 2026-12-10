@@ -1011,7 +1011,7 @@ export class PointTupperIndustry {
     const byKind: Record<IndustryKind, PlannedPiece[]> = { box: [], cyl: [], taper: [] };
     for (const p of this.plan.pieces) byKind[p.kind].push(p);
 
-    const sharedMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const sharedMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     const color = new THREE.Color();
     const specs: readonly [IndustryKind, string, () => THREE.BufferGeometry][] = [
       ['box', 'pt-industry-boxes', () => new THREE.BoxGeometry(1, 1, 1)],
@@ -1022,7 +1022,9 @@ export class PointTupperIndustry {
     for (const [kind, name, makeGeo] of specs) {
       const list = byKind[kind];
       if (!list.length) continue;
-      const mesh = new THREE.InstancedMesh(makeGeo(), sharedMat, list.length);
+      const geo = makeGeo();
+      if (!geo.hasAttribute('color')) geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count * 3).fill(1), 3));
+      const mesh = new THREE.InstancedMesh(geo, sharedMat, list.length);
       mesh.name = name;
       for (let i = 0; i < list.length; i++) {
         mesh.setMatrixAt(i, list[i].matrix);

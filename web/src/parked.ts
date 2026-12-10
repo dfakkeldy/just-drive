@@ -202,7 +202,7 @@ export class ParkedVehicles {
 
   /** `ground` gives the height under a point near a vehicle, or null while that ground has not loaded. */
   /** `material` lets several sets share one (it must be vertex-coloured); by default each set makes its own. */
-  constructor(readonly list: Parked[], private ground: ParkedGround, material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })) {
+  constructor(readonly list: Parked[], private ground: ParkedGround, material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true })) {
     // The three cars always (as before); a yard type only when the list has one.
     for (const type of [0, 1, 2, ...([3, 4, 5] as const).filter((t) => list.some((p) => p.type === t))] as ParkedType[]) {
       const mine = list.filter((p) => p.type === type);
