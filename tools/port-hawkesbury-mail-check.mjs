@@ -476,9 +476,11 @@ if (process.argv.includes('--mutations')) {
       console.log(`KILLED ${m.name}`);
     }
     // Pipeline mutant: verify an unmodified temp copy PASSES first, then confirm skipping no_box_polys FAILS with AssertionError.
+    // place_mailboxes guards the polygon twice: the wrapped safe() before placing and the filter after. The mutant turns
+    // off both, because either one alone still keeps boxes out of Port Hawkesbury.
     const pipeSrc = readFileSync(join(ROOT, 'pipeline/29_bake_props.py'), 'utf8');
-    const anchor = "if in_no_box_polygon((box['x'], box['y']), no_box_polys):";
-    assert.ok(pipeSrc.includes(anchor), 'pipeline mutant anchor present');
+    const anchor = '\n    if no_box_polys:\n';
+    assert.equal(pipeSrc.split(anchor).length - 1, 2, 'pipeline mutant anchor: two no_box_polys guards in place_mailboxes');
     const hasOsgeo = spawnSync('python3', ['-c', 'import osgeo'], { stdio: 'pipe' }).status === 0;
     if (hasOsgeo) {
       const ctrlPipe = join(dir, '29_bake_props_ctrl.py');
@@ -487,7 +489,7 @@ if (process.argv.includes('--mutations')) {
       assert.equal(pyCtrl.status, 0, `unmodified temp copy of 29_bake_props.py must pass: ${pyCtrl.stderr}`);
 
       const mutPipe = join(dir, '29_bake_props_mut.py');
-      writeFileSync(mutPipe, pipeSrc.replace(anchor, 'if False:'));
+      writeFileSync(mutPipe, pipeSrc.replaceAll(anchor, '\n    if False:\n'));
       const pyMut = spawnSync('python3', ['-c', pipelineCheckScript(mutPipe)], { cwd: ROOT, stdio: 'pipe' });
       assert.notEqual(pyMut.status, 0, 'pipeline mutant skip-no-box-polys SURVIVED!');
       assert.match(pyMut.stderr.toString(), /AssertionError/, `pipeline mutant failed for wrong reason: ${pyMut.stderr}`);
