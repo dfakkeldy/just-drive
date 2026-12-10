@@ -19,7 +19,7 @@ const TYPE: Partial<Record<LotPropKind, ParkedType>> = { car: 0, suv: 1, pickup:
  *  charcoal or white (no maker's colour scheme). Dogs keep their own coat. */
 const PAINT: Record<LotPropKind, readonly number[]> = {
   car: PARKED_COLOURS, suv: PARKED_COLOURS, pickup: PARKED_COLOURS,
-  trailer: [0x8d9194, 0x8d9194, 0x26272a, 0x4c4f4c], motorhome: [0xebe9e2, 0xe2dccd, 0xf2f1ec], mower: [0x962a22, 0x3a3e42, 0xd9d7d0],
+  trailer: [0x8d9194, 0x8d9194, 0x46484c, 0x4c4f4c], motorhome: [0xebe9e2, 0xe2dccd, 0xf2f1ec], mower: [0x962a22, 0x3a3e42, 0xd9d7d0],
   'dog-lying': [0xffffff], 'dog-sitting': [0xffffff],
 };
 /** Metres a kind is drawn within: on a computer, and on a phone (LOW). Past these it is a few pixels at most. */

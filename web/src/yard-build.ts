@@ -649,7 +649,7 @@ export function buildYard(c: Ctx, material: THREE.Material): YardSigns {
   for (const jv of [-29, -22]) { c.d.at(9, c.g(9, jv) + 0.02, jv); c.d.box(0, 0, 0, 54, 0.01, 0.04, [0.27, 0.265, 0.25]); }
   for (let jv = -70; jv < 20; jv += 4.5) { c.d.at(40.75, c.g(40.75, jv) + 0.02, jv); c.d.box(0, 0, 0, 10, 0.01, 0.04, [0.27, 0.265, 0.25]); }
   // Two pickups on the grass at the end, because there was nowhere else.
-  for (const [pu, pv, du, dv, colour] of [[-32.5, -33.5, -0.25, 1, 0x1b1c1e], [-36.5, -37.5, -0.5, 1, 0xd9d9d4]] as [number, number, number, number, number][]) {
+  for (const [pu, pv, du, dv, colour] of [[-32.5, -33.5, -0.25, 1, 0x46484c], [-36.5, -37.5, -0.5, 1, 0xd9d9d4]] as [number, number, number, number, number][]) {
     const p = world(pu, pv); c.park([{ x: p.x, z: p.z, heading: c.heading(du, dv), type: 2, colour }]);
   }
 
