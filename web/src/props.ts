@@ -466,10 +466,16 @@ export class Props {
     return c;
   }
 
-  private template(key: string, color: number, geometry?: THREE.BufferGeometry): void {
-    if (!this.templates.has(key)) this.templates.set(key, {
-      geometry: geometry ?? new THREE.BoxGeometry(1, 1, 1), material: new THREE.MeshLambertMaterial({ color }),
-    });
+  private template(key: string, color: number, geometry?: THREE.BufferGeometry, vertexColors = false): void {
+    if (!this.templates.has(key)) {
+      const geo = geometry ?? new THREE.BoxGeometry(1, 1, 1);
+      if (vertexColors && !geo.hasAttribute('color')) {
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count * 3).fill(1), 3));
+      }
+      this.templates.set(key, {
+        geometry: geo, material: new THREE.MeshLambertMaterial({ color, ...(vertexColors ? { vertexColors: true } : {}) }),
+      });
+    }
   }
 
   private part(parts: Part[], key: string, color: number, x: number, y: number, z: number,
@@ -482,7 +488,7 @@ export class Props {
 
   private coloredPart(parts: Part[], key: string, color: number, x: number, y: number, z: number,
     sx: number, sy: number, sz: number, geometry?: THREE.BufferGeometry, rz = 0): void {
-    this.template(key, 0xffffff, geometry);
+    this.template(key, 0xffffff, geometry, true);
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rz), new THREE.Vector3(sx, sy, sz));
     parts.push({ key, matrix: m, color });

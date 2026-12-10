@@ -82,8 +82,11 @@ export class YardProps {
     // A picket panel one metre long (scaled to the section): fourteen plain pickets, a little over half the width wood.
     const pickets: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 14; i++) pickets.push(new THREE.BoxGeometry(.6 / 14, i % 2 ? .96 : 1, 1).translate(-.5 + (i + .5) / 14, i % 2 ? -.02 : 0, 0));
-    const geometries = [new THREE.BoxGeometry(1, 1, 1), new THREE.CylinderGeometry(.5, .5, 1, low ? 7 : 10), mergeGeometries(pickets)];
-    const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const geometries = [new THREE.BoxGeometry(1, 1, 1), new THREE.CylinderGeometry(.5, .5, 1, low ? 7 : 10), mergeGeometries(pickets)!];
+    for (const g of geometries) {
+      if (!g.hasAttribute('color')) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
+    }
+    const material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     this.meshes = geometries.map((g, i) => {
       const mesh = new THREE.InstancedMesh(g, material, this.limits.instances[i]);
       mesh.name = ['Yard props: boxes', 'Yard props: rounds', 'Yard props: pickets'][i];

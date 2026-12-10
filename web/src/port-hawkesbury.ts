@@ -721,7 +721,7 @@ export class PortHawkesbury implements HandBuiltPlace {
   private boxes = new Map<GroupName, number[]>();
   private clusters = new Map<ClusterName, Cluster>();
   /** Desktop's instanced vehicles share one material for good, so a new near set never builds its shader again. */
-  private carMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private carMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   /** A cluster's meshes, made empty and hidden the first time one of its groups builds. */
   private cluster(name: ClusterName): Cluster {
     let c = this.clusters.get(name);

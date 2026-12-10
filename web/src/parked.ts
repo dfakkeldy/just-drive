@@ -55,11 +55,11 @@ export function vehicleShape(m: Mesher, type: 0 | 1 | 2, frame: THREE.Matrix4 | 
   }
   const len = PARKED_SIZE[type][0] / 2, nose = SIDE[type][2][1];
   for (const s of [-1, 1]) {
-    m.box(len + 0.012, nose - 0.08, s * (w - 0.34), 0.03, 0.14, 0.42, LAMP);
-    m.box(-len - 0.012, nose + 0.12, s * (w - 0.22), 0.03, 0.2, 0.26, TAIL);
+    m.box(len + 0.012, nose - 0.08, s * (w - 0.34), 0.03, 0.14, 0.42, LAMP, false);
+    m.box(-len - 0.012, nose + 0.12, s * (w - 0.22), 0.03, 0.2, 0.26, TAIL, false);
   }
-  m.box(len + 0.012, nose - 0.1, 0, 0.03, 0.2, w * 2 - 1.3, TRIM);
-  m.box(0, SIDE[type][0][1] + 0.05, 0, len * 2 + 0.06, 0.16, w * 2 + 0.02, TRIM);   // sills and bumpers
+  m.box(len + 0.012, nose - 0.1, 0, 0.03, 0.2, w * 2 - 1.3, TRIM, false);
+  m.box(0, SIDE[type][0][1] + 0.05, 0, len * 2 + 0.06, 0.16, w * 2 + 0.02, TRIM, false);   // sills and bumpers
   for (const ax of AXLES[type]) for (const s of [-1, 1]) {
     place(ax, WHEEL_R[type], s * (w - 0.11));
     m.cyl(0, 0, 0, WHEEL_R[type], 0.24, TYRE, 'z', 8);
@@ -74,25 +74,25 @@ type Place = (x: number, y: number, z: number, yaw?: number, pitch?: number, rol
 function trailerShape(m: Mesher, place: Place, body: RGB): void {
   const w = PARKED_SIZE[3][1] / 2 - 0.12, x0 = -1.8, x1 = 0.75, mid = (x0 + x1) / 2, len = x1 - x0;
   place(0, 0, 0);
-  m.box(mid, 0.5, 0, len, 0.12, w * 2, body);                     // frame
-  m.box(mid, 0.575, 0, len - 0.06, 0.04, w * 2 - 0.06, DECK);       // planks
+  m.box(mid, 0.5, 0, len, 0.12, w * 2, body, false);                     // frame
+  m.box(mid, 0.575, 0, len - 0.06, 0.04, w * 2 - 0.06, DECK, false);       // planks
   for (const s of [-1, 1]) {
-    m.box(mid, 0.84, s * (w - 0.03), len, 0.05, 0.05, body);        // top rail
-    for (let x = x0 + 0.03; x <= x1; x += len / 4 - 0.01) m.box(x, 0.71, s * (w - 0.03), 0.04, 0.26, 0.04, body);
-    m.box(-0.45, 0.66, s * (w + 0.06), 0.9, 0.04, 0.2, body);       // fender
-    m.box(-0.45, 0.5, s * (w + 0.06), 0.06, 0.3, 0.2, body);
+    m.box(mid, 0.84, s * (w - 0.03), len, 0.05, 0.05, body, false);        // top rail
+    for (let x = x0 + 0.03; x <= x1; x += len / 4 - 0.01) m.box(x, 0.71, s * (w - 0.03), 0.04, 0.26, 0.04, body, false);
+    m.box(-0.45, 0.66, s * (w + 0.06), 0.9, 0.04, 0.2, body, false);       // fender
+    m.box(-0.45, 0.5, s * (w + 0.06), 0.06, 0.3, 0.2, body, false);
   }
-  m.box(x0 + 0.02, 0.71, 0, 0.04, 0.26, w * 2 - 0.06, body);        // tailgate
+  m.box(x0 + 0.02, 0.71, 0, 0.04, 0.26, w * 2 - 0.06, body, false);        // tailgate
   for (const s of [-1, 1]) {
     // The tongue: two bars from the front corners to the hitch.
     const dx = 1.8 - x1, dz = -s * (w - 0.1), l = Math.hypot(dx, dz);
     place(x1 + dx / 2, 0.46, s * (w - 0.1) + dz / 2, Math.atan2(-dz, dx));
-    m.box(0, 0, 0, l, 0.08, 0.07, body);
+    m.box(0, 0, 0, l, 0.08, 0.07, body, false);
   }
   place(0, 0, 0);
-  m.box(1.72, 0.46, 0, 0.18, 0.1, 0.12, STEEL);                     // coupler
+  m.box(1.72, 0.46, 0, 0.18, 0.1, 0.12, STEEL, false);                     // coupler
   m.cyl(1.35, 0.27, 0, 0.035, 0.42, STEEL, 'y', 6);                 // jack, resting on the ground
-  m.box(1.35, 0.03, 0, 0.16, 0.04, 0.16, STEEL);
+  m.box(1.35, 0.03, 0, 0.16, 0.04, 0.16, STEEL, false);
   for (const s of [-1, 1]) { place(-0.45, 0.3, s * (w + 0.06)); m.cyl(0, 0, 0, 0.3, 0.18, TYRE, 'z', 8); }
 }
 
@@ -104,25 +104,25 @@ function motorhomeShape(m: Mesher, place: Place, body: RGB, glass: RGB | null): 
   m.extrude([[1.7, 0.5], [3.7, 0.5], [3.7, 1.05], [3.5, 1.35], [2.75, 1.5], [2.3, 2.25], [1.7, 2.3]], -cab, cab, body);   // the van cab
   m.extrude([[1.7, 2.3], [2.85, 2.4], [3.05, 2.75], [2.85, 3.05], [1.7, 3.15]], -w + 0.05, w - 0.05, body);              // the bunk over it
   for (const s of [-1, 1]) {
-    m.box(-1.0, 1.35, s * (w + 0.01), 5.4, 0.2, 0.02, STRIPE);
-    m.box(-1.0, 2.75, s * (w + 0.01), 5.4, 0.08, 0.02, STRIPE);
+    m.box(-1.0, 1.35, s * (w + 0.01), 5.4, 0.2, 0.02, STRIPE, false);
+    m.box(-1.0, 2.75, s * (w + 0.01), 5.4, 0.08, 0.02, STRIPE, false);
     if (glass) {
-      m.box(2.05, 1.85, s * (cab + 0.012), 0.55, 0.5, 0.02, glass);                            // cab door glass
-      for (const x of [-2.6, -0.4]) m.box(x, 2.15, s * (w + 0.012), 1.1, 0.55, 0.02, glass);   // coach windows
+      m.box(2.05, 1.85, s * (cab + 0.012), 0.55, 0.5, 0.02, glass, false);                            // cab door glass
+      for (const x of [-2.6, -0.4]) m.box(x, 2.15, s * (w + 0.012), 1.1, 0.55, 0.02, glass, false);   // coach windows
     }
   }
   if (glass) {
     // The windscreen, on the cab's slope.
     const lift = 0.014, zz = cab - 0.08;
     m.quad([[2.75 + lift, 1.52, zz], [2.75 + lift, 1.52, -zz], [2.3 + lift, 2.22, -zz], [2.3 + lift, 2.22, zz]], glass);
-    m.box(-3.71, 2.3, 0, 0.02, 0.5, 1.2, glass);                                                   // rear window
+    m.box(-3.71, 2.3, 0, 0.02, 0.5, 1.2, glass, false);                                                   // rear window
   }
-  m.box(1.0, 1.4, -w - 0.012, 0.6, 1.7, 0.02, [body[0] * 0.82, body[1] * 0.82, body[2] * 0.82]);   // the coach door, plain
+  m.box(1.0, 1.4, -w - 0.012, 0.6, 1.7, 0.02, [body[0] * 0.82, body[1] * 0.82, body[2] * 0.82], false);   // the coach door, plain
   for (const s of [-1, 1]) {
-    m.box(3.712, 0.95, s * (cab - 0.3), 0.03, 0.14, 0.36, LAMP);
-    m.box(-3.712, 0.95, s * (w - 0.2), 0.03, 0.3, 0.2, TAIL);
+    m.box(3.712, 0.95, s * (cab - 0.3), 0.03, 0.14, 0.36, LAMP, false);
+    m.box(-3.712, 0.95, s * (w - 0.2), 0.03, 0.3, 0.2, TAIL, false);
   }
-  m.box(0, 0.58, 0, 7.42, 0.16, w * 2 + 0.02, TRIM);
+  m.box(0, 0.58, 0, 7.42, 0.16, w * 2 + 0.02, TRIM, false);
   for (const ax of [2.35, -1.75]) for (const s of [-1, 1]) { place(ax, 0.4, s * (w - 0.2)); m.cyl(0, 0, 0, 0.4, 0.28, TYRE, 'z', 8); }
 }
 
@@ -130,14 +130,14 @@ function motorhomeShape(m: Mesher, place: Place, body: RGB, glass: RGB | null): 
 function mowerShape(m: Mesher, place: Place, body: RGB): void {
   place(0, 0, 0);
   m.extrude([[0.05, 0.35], [0.9, 0.35], [0.9, 0.58], [0.72, 0.74], [0.05, 0.76]], -0.27, 0.27, body);   // hood
-  m.box(-0.45, 0.5, 0, 0.8, 0.12, 0.84, body);                     // the body and footrests
-  m.box(-0.48, 0.7, 0, 0.5, 0.28, 0.46, body);                     // under the seat
-  m.box(-0.5, 0.88, 0, 0.42, 0.08, 0.44, SEAT);
-  m.box(-0.72, 1.06, 0, 0.08, 0.36, 0.42, SEAT);                   // seat back
+  m.box(-0.45, 0.5, 0, 0.8, 0.12, 0.84, body, false);                     // the body and footrests
+  m.box(-0.48, 0.7, 0, 0.5, 0.28, 0.46, body, false);                     // under the seat
+  m.box(-0.5, 0.88, 0, 0.42, 0.08, 0.44, SEAT, false);
+  m.box(-0.72, 1.06, 0, 0.08, 0.36, 0.42, SEAT, false);                   // seat back
   place(0.1, 0.72, 0, 0, 0, 0.3); m.cyl(0, 0.15, 0, 0.025, 0.3, STEEL, 'y', 5);   // steering column, leaning back
   place(0, 0, 0);
   m.cyl(0.02, 1.0, 0, 0.17, 0.03, SEAT, 'y', 10);                  // steering wheel
-  m.box(0.1, 0.2, 0, 0.95, 0.1, 1.08, GREY);                       // cutting deck
+  m.box(0.1, 0.2, 0, 0.95, 0.1, 1.08, GREY, false);                       // cutting deck
   for (const s of [-1, 1]) {
     place(-0.52, 0.3, s * 0.42); m.cyl(0, 0, 0, 0.3, 0.2, TYRE, 'z', 8);
     place(0.66, 0.18, s * 0.33); m.cyl(0, 0, 0, 0.18, 0.12, TYRE, 'z', 8);
@@ -202,7 +202,7 @@ export class ParkedVehicles {
 
   /** `ground` gives the height under a point near a vehicle, or null while that ground has not loaded. */
   /** `material` lets several sets share one (it must be vertex-coloured); by default each set makes its own. */
-  constructor(readonly list: Parked[], private ground: ParkedGround, material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })) {
+  constructor(readonly list: Parked[], private ground: ParkedGround, material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true })) {
     // The three cars always (as before); a yard type only when the list has one.
     for (const type of [0, 1, 2, ...([3, 4, 5] as const).filter((t) => list.some((p) => p.type === t))] as ParkedType[]) {
       const mine = list.filter((p) => p.type === type);

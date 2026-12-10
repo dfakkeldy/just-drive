@@ -70,7 +70,7 @@ export class Cemeteries {
   private next = 0;
   private dummy = new THREE.Object3D();
   private zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  private material = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  private material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
   /** In every picture, with no instance to draw: it keeps the shader built (see the constructor). */
   keeper: THREE.InstancedMesh | null = null;
 
@@ -100,8 +100,12 @@ export class Cemeteries {
     };
     this.places = cemeteryPlaces(list, area);
     // One geometry per stone kind, shared by every site that shows it. The phone draws kind 1 as kind 0.
-    const wall = new THREE.BoxGeometry(1, 1, 1), shapes = new Map<number, THREE.BufferGeometry>();
-    const shape = (kind: number) => shapes.get(kind) ?? shapes.set(kind, stoneGeometry(kind, low)).get(kind)!;
+    const withWhite = (g: THREE.BufferGeometry) => {
+      if (!g.hasAttribute('color')) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
+      return g;
+    };
+    const wall = withWhite(new THREE.BoxGeometry(1, 1, 1)), shapes = new Map<number, THREE.BufferGeometry>();
+    const shape = (kind: number) => shapes.get(kind) ?? shapes.set(kind, withWhite(stoneGeometry(kind, low))).get(kind)!;
     this.sites = list.map(c => {
       const group = new THREE.Group(); group.visible = false; this.group.add(group);
       const xs = c.ring.map(p => p[0]), ys = c.ring.map(p => p[1]);
