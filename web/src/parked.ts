@@ -16,8 +16,9 @@ export interface Parked { x: number; z: number; heading: number; type: ParkedTyp
 /** A solid rectangle on the ground, in world metres: centre, half sizes, and the heading of its long axis. */
 export interface Solid { x: number; z: number; half: number; halfWidth: number; heading: number }
 
-/** Body colours, weighted toward what stands in a rural lot: white, silver, grey, black, with some blue and red. */
-export const PARKED_COLOURS = [0xd9d9d4, 0xd9d9d4, 0xb4b7b9, 0xb4b7b9, 0x6f7376, 0x6f7376, 0x1b1c1e, 0x1b1c1e, 0x24364f, 0x7a1f1c, 0x4f5b4a, 0x8a8271, 0x2f3a45];
+/** Body colours, weighted toward what stands in a rural lot: white, silver, grey, black, with some blue and red.
+ *  The black paint is dark charcoal (0x46484c) so tone mapping leaves shading, glass and lamps visible in daylight. */
+export const PARKED_COLOURS = [0xd9d9d4, 0xd9d9d4, 0xb4b7b9, 0xb4b7b9, 0x6f7376, 0x6f7376, 0x46484c, 0x46484c, 0x24364f, 0x7a1f1c, 0x4f5b4a, 0x8a8271, 0x2f3a45];
 /** Length, width in metres by type: car, SUV, pickup, utility trailer (with its tongue), motorhome, ride-on mower. */
 export const PARKED_SIZE: (readonly [number, number])[] = [LOT_PROP_SIZE.car, LOT_PROP_SIZE.suv, LOT_PROP_SIZE.pickup, LOT_PROP_SIZE.trailer, LOT_PROP_SIZE.motorhome, LOT_PROP_SIZE.mower];
 

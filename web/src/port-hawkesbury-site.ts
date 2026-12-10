@@ -156,12 +156,12 @@ export const GARAGE_APRON: P2[][] = [
 /** Vehicles that belong to a place, not a lot: [place, x, z, azimuth offset from the place's, type, colour]. */
 export const PLACE_VEHICLES: [PlaceName, number, number, number, 0 | 1 | 2, number][] = [
   // The garage: nose-in to the west wall by the office, and a row along the Sydney Rd edge.
-  ['garage', -5.3, -9.4, 90, 2, 0x1b1c1e], ['garage', -8.2, -9.2, 90, 0, 0xb4b7b9],
+  ['garage', -5.3, -9.4, 90, 2, 0x46484c], ['garage', -8.2, -9.2, 90, 0, 0xb4b7b9],
   // (Not north of the garage: the land's P1 leaves that strip as grass, as the brief allows.)
   ['garage', -4.5, -15.5, 0, 1, 0x7a1f1c], ['garage', 1.5, -15.8, 0, 2, 0xd9d9d4],
   // The second dealer's display rows on its forecourt, nose to Paint St.
   ...[-34, -27.5].flatMap(x => [-5.5, -2.4, 0.7, 3.8, 6.9, 10, 13.1, 16.2].map((z, i) =>
-    ['dealerB', x, z, 180, ((i + (x > -30 ? 1 : 0)) % 3) as 0 | 1 | 2, [0xd9d9d4, 0x1b1c1e, 0xb4b7b9, 0x7a1f1c, 0x24364f][(i + (x > -30 ? 2 : 0)) % 5]] as [PlaceName, number, number, number, 0 | 1 | 2, number])),
+    ['dealerB', x, z, 180, ((i + (x > -30 ? 1 : 0)) % 3) as 0 | 1 | 2, [0xd9d9d4, 0x46484c, 0xb4b7b9, 0x7a1f1c, 0x24364f][(i + (x > -30 ? 2 : 0)) % 5]] as [PlaceName, number, number, number, 0 | 1 | 2, number])),
 ];
 
 /** What builds together: each group is one build and one mesh per surface pattern. */
@@ -317,7 +317,7 @@ export function lotBox(lot: LotSpec): [number, number, number, number] {
 }
 
 /** Body colours of a lot: mostly white, silver, grey and black, some blue and red (as parked.ts). */
-const COLOURS = [0xd9d9d4, 0xd9d9d4, 0xb4b7b9, 0xb4b7b9, 0x6f7376, 0x6f7376, 0x1b1c1e, 0x1b1c1e, 0x24364f, 0x7a1f1c, 0x4f5b4a, 0x8a8271, 0x2f3a45];
+const COLOURS = [0xd9d9d4, 0xd9d9d4, 0xb4b7b9, 0xb4b7b9, 0x6f7376, 0x6f7376, 0x46484c, 0x46484c, 0x24364f, 0x7a1f1c, 0x4f5b4a, 0x8a8271, 0x2f3a45];
 
 /**
  * Lay out one lot: double rows of stalls inside the lot polygon, off every road, building and model; islands at row

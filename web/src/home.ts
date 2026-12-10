@@ -100,7 +100,7 @@ export class Home {
     if (!this.parked) {
       const suv = this.site.world(12.7, -4.7), car = this.site.world(12.8, -25.2);
       this.parked = new ParkedVehicles([
-        { ...suv, heading: this.site.heading(1, 0.04), type: 1, colour: 0x2b2d31 },
+        { ...suv, heading: this.site.heading(1, 0.04), type: 1, colour: 0x46484c },
         { ...car, heading: this.site.heading(1, 0.12), type: 0, colour: 0xb4b7b9 },
       ], (x, z) => this.terrain.heightAt(x, z));
       this.group.add(this.parked.group);
