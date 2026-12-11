@@ -71,3 +71,16 @@ export const AREA_CROSSINGS: readonly AreaCrossing[] = Object.freeze([
   { from: 'westbay', to: 'pointtupper', road: "Lower River Road", kind: 'overlap', halfWidth: 3, gateE: 637367.04, gateN: 5058396, gateHeading: 184.1, signE: 637368.06, signN: 5058410.96, signHeading: 183.6, arriveE: 637366.59, arriveN: 5058389.91, arriveHeading: 184.3 },
   { from: 'westbay', to: 'pointtupper', road: "MacGregor Lane", kind: 'overlap', halfWidth: 2.6, gateE: 628484, gateN: 5059386.21, gateHeading: 285.4, signE: 628498.52, signN: 5059382.46, signHeading: 284.5, arriveE: 628477.85, arriveN: 5059387.97, arriveHeading: 286.3 },
 ]);
+
+/** Southern mid bound of Port Hood once the Shore Road land extension delta (#1669) is installed. */
+export const PORTHOOD_SHORE_AFTER_MID_Y = 5082852;
+
+/** Replacement Judique <-> Port Hood crossings once Port Hood extends south to N=5082852 (overlap, zero dead zone). */
+export const AREA_CROSSINGS_SHORE_AFTER: readonly AreaCrossing[] = Object.freeze([
+  { from: 'judique', to: 'porthood', road: "Highway 19", kind: 'overlap', halfWidth: 3.6, gateE: 618353.25, gateN: 5086828, gateHeading: 21.4, signE: 618347.81, signN: 5086814.02, signHeading: 21.1, arriveE: 618355.65, arriveN: 5086834.09, arriveHeading: 21.6 },
+  { from: 'judique', to: 'porthood', road: "Rear Intervale Road", kind: 'overlap', halfWidth: 3, gateE: 619535.47, gateN: 5086828, gateHeading: 15.3, signE: 619531.04, signN: 5086813.67, signHeading: 19.6, arriveE: 619537.11, arriveN: 5086834.04, arriveHeading: 15.2 },
+  { from: 'judique', to: 'porthood', road: "Shore Road", kind: 'overlap', halfWidth: 3, gateE: 615293.67, gateN: 5086828, gateHeading: 357.9, signE: 615294.33, signN: 5086813.01, signHeading: 357.3, arriveE: 615293.51, arriveN: 5086834.48, arriveHeading: 358.9 },
+  { from: 'porthood', to: 'judique', road: "Highway 19", kind: 'overlap', halfWidth: 3.6, gateE: 617298.58, gateN: 5082972, gateHeading: 199.3, signE: 617303.54, signN: 5082986.16, signHeading: 199.3, arriveE: 617296.34, arriveN: 5082965.61, arriveHeading: 199.4 },
+  { from: 'porthood', to: 'judique', road: "Hillsdale Road", kind: 'overlap', halfWidth: 2.6, gateE: 620052, gateN: 5083857.07, gateHeading: 101.7, signE: 620037.31, signN: 5083860.08, signHeading: 101.5, arriveE: 620058.08, arriveN: 5083855.82, arriveHeading: 101.7 },
+  { from: 'porthood', to: 'judique', road: "MacEachern Road", kind: 'overlap', halfWidth: 2.6, gateE: 620052, gateN: 5085810.52, gateHeading: 113.1, signE: 620038.03, signN: 5085815.98, signHeading: 108.8, arriveE: 620058.16, arriveN: 5085807.82, arriveHeading: 114.5 },
+]);

@@ -18,6 +18,8 @@ const TROY_RECEIPT=join(ROOT,'tools/troy-westbay-delta/hashes.json');
 export const TROY=existsSync(TROY_RECEIPT)?JSON.parse(readFileSync(TROY_RECEIPT,'utf8')):null;
 const CLEVELAND_RECEIPT=join(ROOT,'tools/cleveland-delta/hashes.json');
 export const CLEVELAND=existsSync(CLEVELAND_RECEIPT)?JSON.parse(readFileSync(CLEVELAND_RECEIPT,'utf8')):null;
+const SHORE_ROAD_RECEIPT=join(ROOT,'tools/shore-road-delta/hashes.json');
+export const SHORE_ROAD=existsSync(SHORE_ROAD_RECEIPT)?JSON.parse(readFileSync(SHORE_ROAD_RECEIPT,'utf8')):null;
 const sha=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
 const json=path=>JSON.parse(readFileSync(path,'utf8'));
 
@@ -66,6 +68,21 @@ export function withClevelandDelta(base,delta=CLEVELAND,side='after'){
  return {...base,packs:{...base.packs,[pack]:{...entry,files:{...entry.files,'tall.json':{sha256:tall.sha256,bytes:tall.bytes}},manifest:{...entry.manifest,mid:delta.afterMid}}}};
 }
 
+/** Build an alternate LIST binding porthood tall.json to its expected manifest.mid ('before' or 'after'). */
+export function withShoreRoadDelta(base,delta=SHORE_ROAD,side='after'){
+ if(!base||!delta)return null;
+ const sub=delta.packs?.porthood??delta;
+ const pack=sub.pack??'areas/porthood';
+ const entry=base.packs[pack];if(!entry)return null;
+ const tall=sub.files?.find(f=>f.file===pack+'/tall.json');
+ if(side==='before'){
+  if(!Array.isArray(sub.beforeManifest?.mid))return null;
+  return {...base,packs:{...base.packs,[pack]:{...entry,manifest:{...entry.manifest,mid:sub.beforeManifest.mid}}}};
+ }
+ if(!tall?.sha256||!Array.isArray(sub.afterManifest?.mid))return null;
+ return {...base,packs:{...base.packs,[pack]:{...entry,files:{...entry.files,'tall.json':{sha256:tall.sha256,bytes:tall.bytes}},manifest:{...entry.manifest,mid:sub.afterManifest.mid}}}};
+}
+
 function landStateFor(baked,list){
  const states=new Set();
  for(const [pack,{files,manifest:patch}] of Object.entries(list.packs)){
@@ -102,6 +119,7 @@ export function landState(baked,list=LIST,alts=list===LIST?(()=>{
   let y=x;
   if(TROY)y=withTroyWestbayDelta(y,TROY,'before');
   if(CLEVELAND)y=withClevelandDelta(y,CLEVELAND,'before');
+  if(SHORE_ROAD)y=withShoreRoadDelta(y,SHORE_ROAD,'before');
   return y;
  };
  const base=bindBefore(list);
@@ -110,9 +128,12 @@ export function landState(baked,list=LIST,alts=list===LIST?(()=>{
  const troyAfter=TROY?withClevelandDelta(withTroyWestbayDelta(gAfter,TROY,'after'),CLEVELAND,'before')??withTroyWestbayDelta(gAfter,TROY,'after'):null;
  const clevelandOnly=CLEVELAND?withTroyWestbayDelta(withClevelandDelta(gAfter,CLEVELAND,'after'),TROY,'before')??withClevelandDelta(gAfter,CLEVELAND,'after'):null;
  const bothAfter=TROY&&CLEVELAND?withClevelandDelta(withTroyWestbayDelta(gAfter,TROY,'after'),CLEVELAND,'after'):null;
- return [base,gB,gA,troyAfter,clevelandOnly,bothAfter].filter(Boolean);
+ const withShoreB=x=>SHORE_ROAD&&x?withShoreRoadDelta(x,SHORE_ROAD,'before'):x;
+ const withShoreA=x=>SHORE_ROAD&&x?withShoreRoadDelta(x,SHORE_ROAD,'after'):null;
+ const extra=[troyAfter,clevelandOnly,bothAfter].filter(Boolean);
+ return [base,gB,gA,...extra.map(withShoreB),...extra.map(withShoreA),withShoreA(gA)].filter(Boolean);
 })():[]){
- const candidates=list===LIST&&(TROY||CLEVELAND)?alts:[list,...alts];
+ const candidates=list===LIST&&(TROY||CLEVELAND||SHORE_ROAD)?alts:[list,...alts];
  let firstError=null;
  for(const candidate of candidates){
   try{return landStateFor(baked,candidate);}

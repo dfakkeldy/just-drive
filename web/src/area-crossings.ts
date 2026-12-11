@@ -18,8 +18,10 @@ import type { Site } from './site';
 
 export {
   AREA_CROSSINGS,
+  AREA_CROSSINGS_SHORE_AFTER,
   AREA_SIGN_LABELS,
   CROSSING_HANDOFF_KEY,
+  PORTHOOD_SHORE_AFTER_MID_Y,
   areaSignLabel,
   buildCrossingUrl,
   crossingsForArea,
@@ -27,8 +29,10 @@ export {
   hasActiveRoomEvent,
   matchGateCrossing,
   matchesArrivalPose,
+  mergeShoreAfterCrossings,
   readCrossingHandoff,
   resolveCrossingMultiplayer,
+  shoreAfterCrossingFor,
   writeCrossingHandoff,
   type AreaCrossing,
   type CrossingHandoff,
@@ -92,12 +96,14 @@ export interface CrossingHost {
   readonly areaId: string;
   readonly site: Site;
   readonly village: readonly [number, number];
+  readonly loadedMid?: readonly number[] | null;
   readonly arrival: CrossingHandoff | null;
   readonly runtimeState: () => CrossingRuntimeState;
   readonly radioDial: () => string | null;
   readonly bounds?: () => Bounds | null;
   readonly boundsExtension?: () => Bounds | null;
   readonly onRoadCorridor?: RoadCorridorCheck;
+  readonly resolveCrossing?: (crossing: AreaCrossing) => Promise<AreaCrossing>;
   readonly navigate?: (url: string) => void;
 }
 
@@ -133,13 +139,14 @@ export class AreaCrossings {
   private activePromptReason: CrossingPromptReason | null = null;
   private dismissedCrossing: AreaCrossing | null = null;
   private navTimer: ReturnType<typeof setTimeout> | null = null;
+  private navGen = 0;
   private pendingCross: AreaCrossing | null = null;
   private pendingCrossSpeed = 0;
   private readonly stepProbe = { prevX: 0, prevZ: 0, x: 0, z: 0, vx: 0, vz: 0, heading: 0, speed: 0 };
   private readonly onPageShow = (ev: PageTransitionEvent) => { if (ev.persisted) this.resetTransition(); };
 
   constructor(private readonly host: CrossingHost) {
-    this.crossings = crossingsForArea(host.areaId);
+    this.crossings = crossingsForArea(host.areaId, host.loadedMid);
     this.navigate = host.navigate ?? ((url) => { location.assign(url); });
 
     if (!document.getElementById('areaCrossingsStyle')) {
@@ -235,6 +242,7 @@ export class AreaCrossings {
 
   /** Reset in-flight crossing UI when the page returns from browser back-forward cache. */
   resetTransition(): void {
+    this.navGen++;
     if (this.navTimer !== null) {
       clearTimeout(this.navTimer);
       this.navTimer = null;
@@ -290,22 +298,36 @@ export class AreaCrossings {
   beginCrossing(crossing: AreaCrossing, speed: number): void {
     if (this.navigating) return;
     this.navigating = true;
+    const gen = ++this.navGen;
     this.pendingCross = null;
     this.pendingCrossSpeed = 0;
     this.hidePrompt();
     const label = areaSignLabel(crossing.to);
     this.showBanner(`Entering ${label.displayName}`, crossing.road);
     const runtime = this.host.runtimeState();
-    writeCrossingHandoff(crossing, speed, this.host.radioDial(), undefined, Date.now(), runtime.multiplayer ?? null);
-    const url = buildCrossingUrl(
-      this.host.site,
-      crossing,
-      location.pathname,
-      new URLSearchParams(location.search),
-      runtime,
-    );
+    const radioDial = this.host.radioDial();
+    const pathname = location.pathname;
+    const search = new URLSearchParams(location.search);
+    const finish = (resolved: AreaCrossing) => {
+      if (gen !== this.navGen) return;
+      writeCrossingHandoff(resolved, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null);
+      const url = buildCrossingUrl(this.host.site, resolved, pathname, new URLSearchParams(search), runtime);
+      this.navigate(url);
+    };
+    if (this.host.resolveCrossing && crossing.from === 'judique' && crossing.to === 'porthood') {
+      let resolved = crossing;
+      void this.host.resolveCrossing(crossing).then((next) => { resolved = next; }).catch(() => {});
+      this.navTimer = setTimeout(() => {
+        this.navTimer = null;
+        finish(resolved);
+      }, NAVIGATE_DELAY_MS);
+      return;
+    }
+    writeCrossingHandoff(crossing, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null);
+    const url = buildCrossingUrl(this.host.site, crossing, pathname, search, runtime);
     this.navTimer = setTimeout(() => {
       this.navTimer = null;
+      if (gen !== this.navGen) return;
       this.navigate(url);
     }, NAVIGATE_DELAY_MS);
   }
@@ -402,6 +424,7 @@ export class AreaCrossings {
   }
 
   dispose(): void {
+    this.navGen++;
     window.removeEventListener('pageshow', this.onPageShow);
     if (this.navTimer !== null) { clearTimeout(this.navTimer); this.navTimer = null; }
     this.banner.remove();

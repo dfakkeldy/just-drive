@@ -245,6 +245,18 @@ try {
    const clevelandEntry=JSON.parse(readFileSync(clevelandPath,'utf8')).files.find(f=>f.file==='areas/pointtupper/streams.json');
    return pointTupperExpected(entry,digest,clevelandEntry);
   }
+  if(entry.area==='areas/porthood'){
+   const streamsPath=join(root,'data/baked/areas/porthood/streams.json');
+   const shorePath=join(root,'tools/shore-road-delta/hashes.json');
+   assert.ok(existsSync(shorePath),'Shore Road delta receipt is present');
+   const digest=createHash('sha256').update(readFileSync(streamsPath)).digest('hex');
+   const shoreDoc=JSON.parse(readFileSync(shorePath,'utf8'));
+   const shoreEntry=shoreDoc.packs.porthood.files.find(f=>f.file==='areas/porthood/streams.json');
+   assert.ok(shoreEntry?.sha256&&shoreEntry?.before,'Shore Road receipt lists areas/porthood/streams.json');
+   if(digest===shoreEntry.before)return entry;
+   if(digest===shoreEntry.sha256)return {...entry,count:102};
+   assert.fail(`unrecognized areas/porthood/streams.json sha256 ${digest}`);
+  }
   return entry;
  });
  assert.deepEqual(rows.map(r=>({area:r.area,count:r.crossings})),expectedPlacements,'saved evidence counts match shipped data');

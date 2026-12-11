@@ -523,6 +523,7 @@ validatePack(westbayPack);
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
   'cansocauseway:pointtupper': 139,
+  'judique:porthood': 21,
   'mabou:porthood': 74,
   'pointtupper:westbay': 1,
 };
@@ -946,11 +947,15 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
   ];
   const phBaseDrawn = littleMabouArt.buildings.filter((b) => b.id !== PORT_HOOD_GAS_BUILDING);
   const phBaseStyles = { ...phBaked, ...littleMabouArt.styles };
+  const phHasSouthOverlap = phManifest.mid[1] < 5086948;
+  const phActiveEntries = Object.entries(porthoodPack.overrides).filter(([, ov]) =>
+    phHasSouthOverlap || !(ov.group === 'shore-road-south-overlap' && ov.at[1] < phManifest.mid[1]));
   const phApplied = applyPropertyLooks('porthood', phBaseDrawn, phBaked);
-  const phCount = Object.keys(porthoodPack.overrides).length;
-  assert.ok(phApplied && Object.keys(phApplied.styles).length === phCount, 'every Port Hood override matched its anchored property');
+  const phCount = phActiveEntries.length;
+  assert.ok(phApplied && Object.keys(phApplied.styles).length === phCount,
+    `every active Port Hood override matched its anchored property (${Object.keys(phApplied?.styles ?? {}).length} vs ${phCount})`);
   readBuildingStyles({ version: 1, styles: phApplied.styles });
-  for (const [id, ov] of Object.entries(porthoodPack.overrides)) {
+  for (const [id, ov] of phActiveEntries) {
     const site = phSiteById.get(id);
     assert.ok(site, `building ${id} is not a Port Hood property site`);
     const dist = Math.hypot(site.x - ov.at[0], site.y - ov.at[1]);
@@ -1324,7 +1329,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
       const arr = lotByHouse.get(String(p.house));
       if (arr) arr.push(rec); else lotByHouse.set(String(p.house), [rec]);
     }
-    loaded.push({ area, sites, primById, styles: harmonized.styles, overrides: pack?.overrides ?? {}, lotByHouse });
+    loaded.push({ area, mid: manifest.mid, sites, primById, styles: harmonized.styles, overrides: pack?.overrides ?? {}, lotByHouse });
   }
   const linearColor = (hex) => {
     const c = new THREE.Color(hex);
@@ -1412,9 +1417,15 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
         }
       }
       const pk = pairKey(A.area, B.area);
-      if (pk in EXPECTED_SHARED_MIN) {
+      const areasOverlap = Math.max(A.mid[0], B.mid[0]) < Math.min(A.mid[2], B.mid[2])
+        && Math.max(A.mid[1], B.mid[1]) < Math.min(A.mid[3], B.mid[3]);
+      if (pk in EXPECTED_SHARED_MIN && (pk !== 'judique:porthood' || areasOverlap)) {
         assert.ok(pairOverridden >= EXPECTED_SHARED_MIN[pk],
           `land-backed shared pair count dropped for ${pk}: ${pairOverridden} < ${EXPECTED_SHARED_MIN[pk]}`);
+      }
+      if (pk === 'judique:porthood' && areasOverlap) {
+        assert.ok(pairUnoverridden >= 100,
+          `land-backed un-overridden shared pair count dropped for ${pk}: ${pairUnoverridden} < 100`);
       }
       if (pk in EXPECTED_UNOVERRIDDEN_MIN) {
         assert.ok(pairUnoverridden >= EXPECTED_UNOVERRIDDEN_MIN[pk],

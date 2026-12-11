@@ -1,10 +1,15 @@
-import { AREA_CROSSINGS, type AreaCrossing } from './area-crossings-data';
+import {
+  AREA_CROSSINGS,
+  AREA_CROSSINGS_SHORE_AFTER,
+  PORTHOOD_SHORE_AFTER_MID_Y,
+  type AreaCrossing,
+} from './area-crossings-data';
 import { insidePlayable, nearestBounds, type Bounds } from './playable-bounds';
 import type { Site } from './site';
 import type { MultiplayerChoice } from './mp/switch';
 
 export type { AreaCrossing } from './area-crossings-data';
-export { AREA_CROSSINGS } from './area-crossings-data';
+export { AREA_CROSSINGS, AREA_CROSSINGS_SHORE_AFTER, PORTHOOD_SHORE_AFTER_MID_Y } from './area-crossings-data';
 
 export interface AreaSignLabel {
   readonly displayName: string;
@@ -25,8 +30,55 @@ export function areaSignLabel(areaId: string): AreaSignLabel {
   return AREA_SIGN_LABELS[areaId] ?? { displayName: areaId, signLines: [areaId.toUpperCase()] };
 }
 
-export function crossingsForArea(areaId: string): readonly AreaCrossing[] {
-  return AREA_CROSSINGS.filter((c) => c.from === areaId);
+/** Full crossing table once Port Hood extends south to N=5082852. */
+export function mergeShoreAfterCrossings(
+  base: readonly AreaCrossing[] = AREA_CROSSINGS,
+  after: readonly AreaCrossing[] = AREA_CROSSINGS_SHORE_AFTER,
+): readonly AreaCrossing[] {
+  const isShorePair = (c: AreaCrossing) =>
+    (c.from === 'judique' && c.to === 'porthood') || (c.from === 'porthood' && c.to === 'judique');
+  const merged = [...base.filter((c) => !isShorePair(c)), ...after];
+  merged.sort((a, b) =>
+    a.from.localeCompare(b.from)
+    || a.to.localeCompare(b.to)
+    || a.road.localeCompare(b.road)
+    || a.gateE - b.gateE
+    || a.gateN - b.gateN,
+  );
+  return merged;
+}
+
+/** Upgrade a Judique -> Port Hood seam crossing to its overlap arrival when Port Hood serves the Shore Road extension. */
+export function shoreAfterCrossingFor(
+  crossing: AreaCrossing,
+  portHoodMid?: readonly number[] | null,
+): AreaCrossing {
+  if (
+    crossing.from !== 'judique'
+    || crossing.to !== 'porthood'
+    || !Array.isArray(portHoodMid)
+    || portHoodMid.length < 2
+    || !Number.isFinite(portHoodMid[1])
+    || portHoodMid[1] > PORTHOOD_SHORE_AFTER_MID_Y
+  ) {
+    return crossing;
+  }
+  return AREA_CROSSINGS_SHORE_AFTER.find((c) =>
+    c.from === crossing.from
+    && c.to === crossing.to
+    && c.road === crossing.road
+    && Math.hypot(c.gateE - crossing.gateE, c.gateN - crossing.gateN) <= 1.0,
+  ) ?? crossing;
+}
+
+export function crossingsForArea(areaId: string, loadedMid?: readonly number[] | null): readonly AreaCrossing[] {
+  const useShoreAfter = areaId === 'porthood'
+    && Array.isArray(loadedMid)
+    && loadedMid.length >= 2
+    && Number.isFinite(loadedMid[1])
+    && loadedMid[1] <= PORTHOOD_SHORE_AFTER_MID_Y;
+  const table = useShoreAfter ? mergeShoreAfterCrossings() : AREA_CROSSINGS;
+  return table.filter((c) => c.from === areaId);
 }
 
 const DEG_TO_RAD = Math.PI / 180;

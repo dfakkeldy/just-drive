@@ -27,6 +27,7 @@ ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 ISSUE = 1634
 MARKER_NAME = '.best-everywhere-delta-in-progress.json'
+LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/shore-road-delta/hashes.json',)
 
 PACKS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ('mabou', 'terrain', ('props',)),
@@ -195,7 +196,20 @@ def _read_marker(baked: Path, receipt_sha: str) -> dict | None:
     return doc
 
 
-def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
+def load_later_receipts(area_id: str) -> list[dict]:
+    out = []
+    for p in LATER_RECEIPTS:
+        if not p.is_file():
+            continue
+        doc = json.loads(p.read_text())
+        if isinstance(doc.get('packs'), dict) and area_id in doc['packs']:
+            out.append(doc['packs'][area_id])
+        elif doc.get('area') == area_id:
+            out.append(doc)
+    return out
+
+
+def land_state(baked: Path, receipt: dict, later_by_area: dict[str, list[dict]] | None = None) -> tuple[str, list[str]]:
     validate_receipt(receipt)
     marker = baked / MARKER_NAME
     if marker.is_symlink() or marker.exists():
@@ -203,9 +217,10 @@ def land_state(baked: Path, receipt: dict) -> tuple[str, list[str]]:
     states = {}
     details = []
     for area_id, pack, keys in PACKS:
+        later = later_by_area.get(area_id, []) if later_by_area is not None else ()
         st, errs = _base.land_state(
             baked, receipt['packs'][area_id],
-            area_id=area_id, pack=pack, allowed_manifest_keys=keys,
+            area_id=area_id, pack=pack, allowed_manifest_keys=keys, later=later,
         )
         states[area_id] = st
         for e in errs:
@@ -234,7 +249,8 @@ def installed_pack_receipt(baked: Path, area_id: str, receipt_path: Path = RECEI
     if not has_any_land:
         return None
     receipt = load_receipt(receipt_path)
-    state, details = land_state(baked, receipt)
+    later = {aid: load_later_receipts(aid) for aid, _, _ in PACKS} if receipt_path == RECEIPT else None
+    state, details = land_state(baked, receipt, later_by_area=later)
     if state == 'before':
         return None
     if state == 'after':
@@ -416,7 +432,8 @@ def main():
         receipt = load_receipt()
         verify_delta(args.delta, receipt)
         if args.baked is not None:
-            st, details = land_state(args.baked, receipt)
+            later = {aid: load_later_receipts(aid) for aid, _, _ in PACKS}
+            st, details = land_state(args.baked, receipt, later_by_area=later)
             print(f'Verified staged delta; land state: {st}')
             if st == 'mixed':
                 raise SystemExit(f'Mixed land state: {details[:8]}')

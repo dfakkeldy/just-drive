@@ -127,8 +127,10 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     assert.equal(arrivedUrl.searchParams.get('playerTime'), '15:30', 'time preserved across crossing');
     const driveAt = arrivedUrl.searchParams.get('driveAt')?.split(',').map(Number);
     assert.ok(driveAt && driveAt.length === 3 && driveAt.every(Number.isFinite), `valid driveAt: ${arrivedUrl.searchParams.get('driveAt')}`);
-    assert.ok(Math.hypot(driveAt[0] - 618419.3, driveAt[1] - 5087090.0) < 3, `driveAt matches Port Hood H19 arrival: ${driveAt}`);
-    assert.ok(angleDiffDeg(driveAt[2], 3.0) < 5, `driveAt heading matches Port Hood H19: ${driveAt[2]}`);
+    const isShoreOverlap = driveAt[1] < 5086948;
+    const expectedArrive = isShoreOverlap ? { e: 618355.65, n: 5086834.09, hdg: 21.6 } : { e: 618419.3, n: 5087090.0, hdg: 3.0 };
+    assert.ok(Math.hypot(driveAt[0] - expectedArrive.e, driveAt[1] - expectedArrive.n) < 3, `driveAt matches Port Hood H19 arrival: ${driveAt}`);
+    assert.ok(angleDiffDeg(driveAt[2], expectedArrive.hdg) < 5, `driveAt heading matches Port Hood H19: ${driveAt[2]}`);
 
     // Capture the FIRST settled vehicle pose and carried speed right as Port Hood ground becomes ready.
     let firstSettled = null;
@@ -145,13 +147,16 @@ async function openTab(width = 1280, height = 720, mobile = false) {
         const weatherSel = document.querySelector('#weatherSet select[aria-label="Weather"]');
         const dateInp = document.querySelector('#weatherSet input[type="date"]');
         const timeInp = document.querySelector('#weatherSet input[type="time"]');
-        const h19South = edge.gateSummary().find(g => g.to === 'judique' && Math.hypot((g.wallX + ve) - 618418.2, (vn - g.wallZ) - 5087068.0) < 5);
+        const phSouthN = terrain.manifest.mid[1];
+        const gateRef = phSouthN <= 5082852 ? [617298.6, 5082972.0] : [618418.2, 5087068.0];
+        const h19South = edge.gateSummary().find(g => g.to === 'judique' && Math.hypot((g.wallX + ve) - gateRef[0], (vn - g.wallZ) - gateRef[1]) < 5);
         return {
           groundReady,
           carryPending: areaCrossings?.carriedSpeedPending ?? 0,
           speed: vehicle.speed,
           area: area.id,
           vehicleId,
+          phSouthN,
           e, n,
           headingDeg,
           roadName: vehicle.roadName,
@@ -178,10 +183,11 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     assert.equal(firstSettled.liveDate, '2026-10-10', `live date UI reflects 2026-10-10 (got ${firstSettled.liveDate})`);
     assert.equal(firstSettled.liveTime, '15:30', `live time UI reflects 15:30 (got ${firstSettled.liveTime})`);
     assert.ok(firstSettled.speed > 2.0, `carried forward speed preserved on settled vehicle (settled=${firstSettled.speed.toFixed(1)} m/s)`);
-    assert.ok(Math.hypot(firstSettled.e - 618419.3, firstSettled.n - 5087090.0) < 18, `first settled pose within 18 m of Port Hood H19 arrival: (${firstSettled.e.toFixed(1)}, ${firstSettled.n.toFixed(1)})`);
-    assert.ok(firstSettled.n >= 5087085, `car stays north of Port Hood southern edge: N=${firstSettled.n.toFixed(1)}`);
-    assert.ok(angleDiffDeg(firstSettled.headingDeg, 3.0) < 12, `first settled heading aligned with Highway 19 north: ${firstSettled.headingDeg.toFixed(1)}°`);
-    assert.ok(firstSettled.h19South?.open && !firstSettled.h19South?.barricadeBuilt, `Port Hood arrival gate is open: ${JSON.stringify(firstSettled.h19South)}`);
+    assert.equal(isShoreOverlap, firstSettled.phSouthN <= 5082852, 'Judique crossing matched served Port Hood southern mid bound');
+    assert.ok(Math.hypot(firstSettled.e - expectedArrive.e, firstSettled.n - expectedArrive.n) < 18, `first settled pose within 18 m of Port Hood H19 arrival: (${firstSettled.e.toFixed(1)}, ${firstSettled.n.toFixed(1)})`);
+    assert.ok(firstSettled.n >= (isShoreOverlap ? 5086830 : 5087085), `car stays north of arrival line: N=${firstSettled.n.toFixed(1)}`);
+    assert.ok(angleDiffDeg(firstSettled.headingDeg, expectedArrive.hdg) < 12, `first settled heading aligned with Highway 19 north: ${firstSettled.headingDeg.toFixed(1)}°`);
+    assert.ok(firstSettled.h19South?.open && !firstSettled.h19South?.barricadeBuilt, `Port Hood southern Highway 19 gate is open: ${JSON.stringify(firstSettled.h19South)}`);
 
     await tab.waitReady('porthood');
     // Verify live road name and radio dial preservation once settled.

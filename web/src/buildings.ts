@@ -222,7 +222,7 @@ const ROOFS: [number, number, number][] = [[0.11, 0.11, 0.12], [0.16, 0.15, 0.14
 /** Playable mid boxes (EPSG:2961 [xmin, ymin, xmax, ymax]) of the six baked areas. */
 export const AREA_MID_BOXES: Readonly<Record<string, readonly [number, number, number, number]>> = Object.freeze({
   mabou: [616076, 5095140, 632460, 5111524],
-  porthood: [607884, 5086948, 620172, 5103332],
+  porthood: [607884, 5082852, 620172, 5103332],
   judique: [614028, 5070564, 632460, 5086948],
   cansocauseway: [616076, 5054180, 628364, 5072612],
   pointtupper: [620172, 5045988, 640652, 5060324],
