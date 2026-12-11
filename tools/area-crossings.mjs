@@ -681,34 +681,73 @@ function formatTable(crossings) {
   return lines.join('\n');
 }
 
+const isShorePair = (c) =>
+  (c.from === 'judique' && c.to === 'porthood') || (c.from === 'porthood' && c.to === 'judique');
+const sortCrossings = (list) => [...list].sort((a, b) =>
+  a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.road.localeCompare(b.road) || a.gateE - b.gateE || a.gateN - b.gateN);
+
+/** Split or preserve before/after Shore Road tables so --write keeps both exports valid on either land state. */
+export function planWriteTables(crossings, shoreAfterInstalled, existingBefore = [], existingShoreAfter = []) {
+  if (!shoreAfterInstalled) {
+    return {
+      beforeCrossings: sortCrossings(crossings),
+      shoreAfter: existingShoreAfter.length ? sortCrossings(existingShoreAfter) : null,
+    };
+  }
+  const existingSeams = existingBefore.filter(isShorePair);
+  const beforeCrossings = existingSeams.length
+    ? sortCrossings([...crossings.filter((c) => !isShorePair(c)), ...existingSeams])
+    : sortCrossings(crossings);
+  return {
+    beforeCrossings,
+    shoreAfter: sortCrossings(crossings.filter(isShorePair)),
+  };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = new Set(process.argv.slice(2));
   const areas = loadBakedAreas(ROOT);
   const { crossings, stopped } = discoverCrossings(areas);
+  const phArea = areas.find((a) => a.id === 'porthood');
 
   if (args.has('--write')) {
     const errors = verifyCrossings(areas, crossings);
     assert.equal(errors.length, 0, `Crossing verification failed:\n${errors.join('\n')}`);
-    const content = renderDataModule(crossings);
+    const existing = existsSync(OUT_FILE)
+      ? await import(new URL('../web/src/area-crossings-data.ts', import.meta.url))
+      : null;
+    const midY = existing?.PORTHOOD_SHORE_AFTER_MID_Y ?? 5082852;
+    const shoreAfterInstalled = Boolean(phArea && phArea.manifest.mid[1] <= midY);
+    const { beforeCrossings, shoreAfter } = planWriteTables(
+      crossings,
+      shoreAfterInstalled,
+      existing?.AREA_CROSSINGS ?? [],
+      existing?.AREA_CROSSINGS_SHORE_AFTER ?? [],
+    );
+    const content = renderDataModule(beforeCrossings, shoreAfter);
     writeFileSync(OUT_FILE, content, 'utf8');
-    console.log(`Wrote ${crossings.length} crossings (${stopped.length} unbaked/railway/re-entering gates kept as barricades) to web/src/area-crossings-data.ts`);
+    console.log(`Wrote ${beforeCrossings.length} base crossings${shoreAfter ? ` + ${shoreAfter.length} shore-after crossings` : ''} (${stopped.length} unbaked/railway/re-entering gates kept as barricades) to web/src/area-crossings-data.ts`);
   } else if (args.has('--check')) {
     const errors = verifyCrossings(areas, crossings);
     assert.equal(errors.length, 0, `Crossing verification failed:\n${errors.join('\n')}`);
     assert.ok(existsSync(OUT_FILE), 'web/src/area-crossings-data.ts is missing; run node tools/area-crossings.mjs --write');
     const dataMod = await import(new URL('../web/src/area-crossings-data.ts', import.meta.url));
-    const phArea = areas.find((a) => a.id === 'porthood');
     const shoreAfterInstalled = Boolean(phArea && phArea.manifest.mid[1] <= dataMod.PORTHOOD_SHORE_AFTER_MID_Y);
-    const isShorePair = (c) => (c.from === 'judique' && c.to === 'porthood') || (c.from === 'porthood' && c.to === 'judique');
     const expectedList = shoreAfterInstalled
-      ? [...dataMod.AREA_CROSSINGS.filter((c) => !isShorePair(c)), ...dataMod.AREA_CROSSINGS_SHORE_AFTER].sort((a, b) =>
-        a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.road.localeCompare(b.road) || a.gateE - b.gateE || a.gateN - b.gateN)
+      ? sortCrossings([...dataMod.AREA_CROSSINGS.filter((c) => !isShorePair(c)), ...dataMod.AREA_CROSSINGS_SHORE_AFTER])
       : [...dataMod.AREA_CROSSINGS];
     assert.deepEqual(crossings, expectedList, `web/src/area-crossings-data.ts does not match ${shoreAfterInstalled ? 'after' : 'before'} Shore Road land`);
-    const expectedFile = renderDataModule(dataMod.AREA_CROSSINGS, dataMod.AREA_CROSSINGS_SHORE_AFTER);
     const actual = readFileSync(OUT_FILE, 'utf8');
-    assert.equal(actual, expectedFile, 'web/src/area-crossings-data.ts formatting drifted from renderDataModule');
-    console.log(`PASS area-crossings land check (${shoreAfterInstalled ? 'shore-after' : 'shore-before'}): ${crossings.length} crossings verified across ${areas.length} baked areas (${stopped.length} barricaded gates kept), data file verified`);
+    // Verify --write round-trip preserves both tables identically on both before and after land.
+    for (const [isAfter, input] of [
+      [false, dataMod.AREA_CROSSINGS],
+      [true, sortCrossings([...dataMod.AREA_CROSSINGS.filter((c) => !isShorePair(c)), ...dataMod.AREA_CROSSINGS_SHORE_AFTER])],
+    ]) {
+      const planned = planWriteTables(input, isAfter, dataMod.AREA_CROSSINGS, dataMod.AREA_CROSSINGS_SHORE_AFTER);
+      assert.equal(renderDataModule(planned.beforeCrossings, planned.shoreAfter), actual,
+        `--write round-trip drifted for shoreAfterInstalled=${isAfter}`);
+    }
+    console.log(`PASS area-crossings land check (${shoreAfterInstalled ? 'shore-after' : 'shore-before'}): ${crossings.length} crossings verified across ${areas.length} baked areas (${stopped.length} barricaded gates kept), data file and --write round-trip verified`);
   } else if (args.has('--json')) {
     console.log(JSON.stringify({ crossings, stopped }, null, 2));
   } else {

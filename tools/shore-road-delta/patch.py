@@ -11,8 +11,9 @@ area's named private/dry-weather side roads and coastal lanes, and keeps
 
 Owns 10 keys in `areas/porthood/manifest.json` (`buildingStyles`, `buildings`,
 `cover`, `levels`, `mid`, `paved`, `props`, `roads`, `streams`, `trees`) and
-zero keys in `areas/judique/manifest.json`. Unrelated manifest keys survive
-install and rollback.
+pins `props` unchanged in `areas/judique/manifest.json` (required by
+`corridor-delta/base.py`, matching `best-everywhere-delta`). Unrelated manifest
+keys survive install and rollback.
 """
 import argparse
 import importlib.util

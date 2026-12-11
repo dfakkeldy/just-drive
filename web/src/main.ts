@@ -1823,7 +1823,7 @@ const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossi
   const root = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
   const prefix = root.endsWith('/') ? root : root + '/';
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = setTimeout(() => controller?.abort(), 160);
+  const timer = setTimeout(() => controller?.abort(), 600);
   try {
     const res = await fetch(`${prefix}areas/porthood/manifest.json`, controller ? { signal: controller.signal } : undefined);
     if (!res.ok) return crossing;

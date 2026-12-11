@@ -139,6 +139,7 @@ export class AreaCrossings {
   private activePromptReason: CrossingPromptReason | null = null;
   private dismissedCrossing: AreaCrossing | null = null;
   private navTimer: ReturnType<typeof setTimeout> | null = null;
+  private maxNavTimer: ReturnType<typeof setTimeout> | null = null;
   private navGen = 0;
   private pendingCross: AreaCrossing | null = null;
   private pendingCrossSpeed = 0;
@@ -247,6 +248,10 @@ export class AreaCrossings {
       clearTimeout(this.navTimer);
       this.navTimer = null;
     }
+    if (this.maxNavTimer !== null) {
+      clearTimeout(this.maxNavTimer);
+      this.maxNavTimer = null;
+    }
     this.navigating = false;
     this.pendingCross = null;
     this.pendingCrossSpeed = 0;
@@ -316,10 +321,27 @@ export class AreaCrossings {
     };
     if (this.host.resolveCrossing && crossing.from === 'judique' && crossing.to === 'porthood') {
       let resolved = crossing;
-      void this.host.resolveCrossing(crossing).then((next) => { resolved = next; }).catch(() => {});
+      let settled = false;
+      let delayDone = false;
+      const done = () => {
+        if (this.navTimer !== null) { clearTimeout(this.navTimer); this.navTimer = null; }
+        if (this.maxNavTimer !== null) { clearTimeout(this.maxNavTimer); this.maxNavTimer = null; }
+        finish(resolved);
+      };
+      void this.host.resolveCrossing(crossing).then((next) => { resolved = next; }).catch(() => {}).finally(() => {
+        settled = true;
+        if (delayDone && gen === this.navGen) done();
+      });
       this.navTimer = setTimeout(() => {
         this.navTimer = null;
-        finish(resolved);
+        delayDone = true;
+        if (settled && gen === this.navGen) done();
+        else if (gen === this.navGen) {
+          this.maxNavTimer = setTimeout(() => {
+            this.maxNavTimer = null;
+            if (gen === this.navGen) done();
+          }, 470);
+        }
       }, NAVIGATE_DELAY_MS);
       return;
     }
@@ -427,6 +449,7 @@ export class AreaCrossings {
     this.navGen++;
     window.removeEventListener('pageshow', this.onPageShow);
     if (this.navTimer !== null) { clearTimeout(this.navTimer); this.navTimer = null; }
+    if (this.maxNavTimer !== null) { clearTimeout(this.maxNavTimer); this.maxNavTimer = null; }
     this.banner.remove();
     this.prompt.remove();
   }

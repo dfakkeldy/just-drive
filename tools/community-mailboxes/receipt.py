@@ -182,6 +182,15 @@ def land(baked):
         sub = be_mod.installed_pack_receipt(baked, 'porthood')
         if sub is not None:
             later.append(sub)
+    shore_road_patch = HERE.parent / 'shore-road-delta' / 'patch.py'
+    if shore_road_patch.is_file():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('shore_road_patch', shore_road_patch)
+        sr_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sr_mod)
+        sr = sr_mod.installed_receipt(baked)
+        if sr is not None:
+            later.append(sr['packs']['porthood'])
     mode = state(baked, report, later)
     print(f'PASS community mailboxes land is {mode} ({len(report["files"])} props files and terrain manifest props key); fixture refuses every partial install and unknown bytes')
 

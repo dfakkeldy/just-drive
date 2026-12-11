@@ -22,6 +22,7 @@ ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 TROY_RECEIPT = ROOT / 'tools/troy-westbay-delta/hashes.json'
 CLEVELAND_RECEIPT = ROOT / 'tools/cleveland-delta/hashes.json'
+SHORE_ROAD_RECEIPT = ROOT / 'tools/shore-road-delta/hashes.json'
 POINTS_PATH = ROOT / 'pipeline/far-views-points.json'
 
 PACKS = (
@@ -309,17 +310,25 @@ def make(source: Path, raw: Path, output: Path, *, verify: bool = True, receipt_
 def _expected_tall_digests(pack: str, entry: dict, manifest: dict) -> tuple[str | None, str | None]:
     """Return (expected_before_sha, expected_after_sha), strictly binding mid-extended area digests to manifest.mid."""
     receipt_path = None
+    pack_key = None
     if pack == 'areas/cansocauseway' and TROY_RECEIPT.is_file():
         receipt_path = TROY_RECEIPT
     elif pack == 'areas/pointtupper' and CLEVELAND_RECEIPT.is_file():
         receipt_path = CLEVELAND_RECEIPT
+    elif pack == 'areas/porthood' and SHORE_ROAD_RECEIPT.is_file():
+        receipt_path = SHORE_ROAD_RECEIPT
+        pack_key = 'porthood'
     if receipt_path is None:
         return entry['before'], entry['sha256']
     ext = json.loads(receipt_path.read_text())
+    if pack_key is not None and isinstance(ext.get('packs'), dict):
+        ext = ext['packs'][pack_key]
+    before_mid = ext.get('beforeMid') if 'beforeMid' in ext else ext.get('beforeManifest', {}).get('mid')
+    after_mid = ext.get('afterMid') if 'afterMid' in ext else ext.get('afterManifest', {}).get('mid')
     mid = manifest.get('mid')
-    if mid == ext.get('beforeMid'):
+    if mid == before_mid:
         return entry['before'], entry['sha256']
-    if mid == ext.get('afterMid'):
+    if mid == after_mid:
         ext_entry = next((f for f in ext.get('files', []) if f['file'] == f'{pack}/tall.json'), None)
         return None, (ext_entry['sha256'] if ext_entry else None)
     return None, None
