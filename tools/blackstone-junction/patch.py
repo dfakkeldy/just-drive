@@ -36,9 +36,16 @@ def _check_best_everywhere_state(baked: Path, be_path: Path) -> str:
     if not has_any_land:
         return 'absent'
     be_receipt = be_mod.load_receipt(be_path)
+    # Later deltas (e.g. shore-road) chain on top of the real best-everywhere receipt only; a synthetic test receipt has no later steps.
+    real = Path(be_path).resolve() == be_mod.RECEIPT.resolve()
+
+    def later_for(area_id: str) -> list[dict]:
+        return be_mod.load_later_receipts(area_id) if real else []
+
     mabou_sub = be_receipt['packs']['mabou']
     mabou_st, _ = be_mod._base.land_state(
         baked, mabou_sub, area_id='mabou', pack='terrain', allowed_manifest_keys=('props',),
+        later=later_for('mabou'),
     )
     other_states = {}
     for area_id, pack, keys in be_mod.PACKS:
@@ -46,6 +53,7 @@ def _check_best_everywhere_state(baked: Path, be_path: Path) -> str:
             continue
         st, errs = be_mod._base.land_state(
             baked, be_receipt['packs'][area_id], area_id=area_id, pack=pack, allowed_manifest_keys=keys,
+            later=later_for(area_id),
         )
         other_states[area_id] = (st, errs)
     if all(st == 'after' for st, _ in other_states.values()) and mabou_st == 'after':
