@@ -89,6 +89,8 @@ class Area:
     big_buildings_skip: tuple = ()
     # Neighbour area IDs whose raw vectors/ folders supplement this area's streams/culverts inside fetch_box.
     extra_stream_vectors: tuple = ()
+    # Named local NSTDB placeholder (RDTMP) road segment IDs kept despite FEAT_DESC Placeholder.
+    placeholder_roads: tuple = ()
 
     @property
     def raw(self):
@@ -252,9 +254,19 @@ JUDIQUE = Area(
 
 PORTHOOD = Area(
     observed_styles='pipeline/observed_styles_porthood.json',
-    id='porthood', name='Port Hood', origin=MABOU.origin, mid_tiles=(8, 16, 14, 24),
-    anchor=(613722, 5096896), fetch_box=(-61.615, 45.921, -61.439, 46.080),
+    id='porthood', name='Port Hood', origin=MABOU.origin, mid_tiles=(8, 16, 14, 26),
+    anchor=(613722, 5096896), fetch_box=(-61.615, 45.885, -61.439, 46.080),
     wide_source='mabou', anchor_highway=19,
+    # Shore Road area named private/dry-weather side roads get 1 m L8 ground, road fields and shaping.
+    extra_corridor=('Big Rory Road', 'Forge Drive', 'Blue Goose Drive', 'Livingstone Road',
+                    'Hideaway Drive', 'Stoney Brook Road', '5024 Road'),
+    # Blue Goose Drive (451 m) and outer Forge Drive (162 m): named local roads coded RDTMP in NSTDB.
+    placeholder_roads=(1481556, 1483662),
+    # Coastal house clusters and lanes west of Shore Road / north of Maryville Station Road.
+    extra_fine=((613600, 5092600, 614020, 5093080),
+                (615564, 5089000, 615810, 5089240),
+                (615060, 5085680, 615305, 5086150)),
+    extra_stream_vectors=('judique',),
     # The school, the arena and one more hall (3 buildings, 11 blocks). On together with that land delta (grok-bots#1341).
     big_buildings=True,
     keep_roads=(

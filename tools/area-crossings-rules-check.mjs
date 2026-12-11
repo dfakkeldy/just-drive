@@ -615,6 +615,21 @@ function verifySuite(mod) {
   }
 
   assert.equal(areaSignLabel('pointtupper').signLines.length, 2);
+
+  // Dual-revision Shore Road crossings: Port Hood switches cleanly on loaded mid[1] <= 5082852,
+  // and Judique -> Port Hood upgrades to overlap arrival when Port Hood serves the extended mid.
+  const phBefore = crossingsForArea('porthood', [607884, 5086948, 620172, 5103332]);
+  assert.ok(phBefore.some((c) => c.to === 'judique' && c.road === 'Shore Road' && c.kind === 'seam'), 'before-land Port Hood keeps Shore Road seam');
+  const phAfter = crossingsForArea('porthood', [607884, 5082852, 620172, 5103332]);
+  assert.equal(phAfter.some((c) => c.road === 'Shore Road'), false, 'after-land Port Hood has no Shore Road gate (continuous end to end)');
+  assert.ok(phAfter.some((c) => c.to === 'judique' && c.road === 'Highway 19' && c.kind === 'overlap' && c.gateN === 5082972), 'after-land Port Hood crosses Highway 19 at N=5082972');
+  assert.ok(phAfter.some((c) => c.to === 'judique' && c.road === 'Hillsdale Road' && c.kind === 'overlap'), 'after-land Port Hood crosses Hillsdale Road');
+  assert.ok(phAfter.some((c) => c.to === 'judique' && c.road === 'MacEachern Road' && c.kind === 'overlap'), 'after-land Port Hood crosses MacEachern Road');
+  const jqH19Before = crossingsForArea('judique').find((c) => c.to === 'porthood' && c.road === 'Highway 19');
+  assert.equal(mod.shoreAfterCrossingFor(jqH19Before, [607884, 5086948, 620172, 5103332]).kind, 'seam');
+  const jqH19After = mod.shoreAfterCrossingFor(jqH19Before, [607884, 5082852, 620172, 5103332]);
+  assert.equal(jqH19After.kind, 'overlap');
+  assert.ok(Math.abs(jqH19After.arriveN - 5086834.09) < 0.1, 'Judique -> Port Hood overlap arrival sits 6 m past gate');
 }
 
 const baseMod = await bundleModules();

@@ -39,6 +39,7 @@ RECEIPT = ROOT/'tools/paved-open/hashes.json'
 REFRESH = ROOT/'tools/paved-open/hashes-refresh.json'
 TROY_WESTBAY = ROOT/'tools/troy-westbay-delta/hashes.json'
 CLEVELAND = ROOT/'tools/cleveland-delta/hashes.json'
+SHORE_ROAD = ROOT/'tools/shore-road-delta/hashes.json'
 POINTTUPPER_CORRIDOR = ROOT/'tools/pointtupper-corridor-delta/hashes.json'
 BLACKSTONE = ROOT/'tools/blackstone-junction/hashes.json'
 # Verified Point Tupper road 107 width delta: re-baking all 117 Point Tupper paved tiles on its roads.json
@@ -127,6 +128,18 @@ def cleveland_installed(baked):
     return mod.installed_receipt(Path(baked), CLEVELAND)
 
 
+def shore_road_installed(baked):
+    """Return the verified Shore Road receipt when areas/porthood and areas/judique are all-after, None when all-before or absent, raise on mixed."""
+    patch_py = SHORE_ROAD.with_name('patch.py')
+    if not patch_py.is_file() or not SHORE_ROAD.is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('shore_road_patch', patch_py)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.installed_receipt(Path(baked), SHORE_ROAD)
+
+
 def pointtupper_corridor_installed(baked):
     """Return the verified Point Tupper corridor receipt when areas/pointtupper is all-after, None when all-before or absent, raise on mixed."""
     patch_py = POINTTUPPER_CORRIDOR.with_name('patch.py')
@@ -151,6 +164,9 @@ def refresh_installed(baked):
     cleveland = cleveland_installed(baked)
     if cleveland is not None and 'pavedArea' in cleveland:
         report = dict(report, areas=[cleveland['pavedArea'] if a['area'] == 'pointtupper' else a for a in report['areas']])
+    shore_road = shore_road_installed(baked)
+    if shore_road is not None and 'pavedArea' in shore_road:
+        report = dict(report, areas=[shore_road['pavedArea'] if a['area'] == 'porthood' else a for a in report['areas']])
     for area in report['areas']:
         path = baked/area['folder']/'manifest.json'
         if not path.is_file():

@@ -138,7 +138,9 @@ def source_roads():
             name = rail.group(1)
         # Other trails (footpaths, "no vehicular traffic") stay out; names must also be checked.
         elif ('Trail' in (name or '') or p.get('ROADCLASS') == 'TR' or
-                'Abandoned' in desc or 'Placeholder' in desc or p.get('TRAFFICDIR') == 5):
+                'Abandoned' in desc or
+                ('Placeholder' in desc and p.get('ROADSEGID') not in AREA.placeholder_roads) or
+                p.get('TRAFFICDIR') == 5):
             continue
         g = f.GetGeometryRef().Clone()
         g.Transform(tr)

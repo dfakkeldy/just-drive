@@ -12,7 +12,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
-LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/best-everywhere-delta/hashes.json',)
+LATER_RECEIPTS: tuple[Path, ...] = (
+    ROOT / 'tools/best-everywhere-delta/hashes.json',
+    ROOT / 'tools/shore-road-delta/hashes.json',
+)
 
 AREA_ID = 'porthood'
 PACK = 'areas/porthood'

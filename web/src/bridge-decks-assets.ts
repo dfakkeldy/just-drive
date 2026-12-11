@@ -25,6 +25,10 @@ export const BRIDGE_DECK_ASSETS:Readonly<Record<string,BridgeDeckAsset|undefined
       {
         "bytes": 73264,
         "sha256": "f12cc2d38f3bca93ceea704c086367966f5f6d9382e0e9476046ec8fd0820fab"
+      },
+      {
+        "bytes": 92312,
+        "sha256": "bb8d587296f0b30931106da6826470c4b00cced91e29ff860b3d18191142834d"
       }
     ]
   },

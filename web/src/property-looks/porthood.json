@@ -65,6 +65,14 @@
         "New Rocky Ridge Road",
         "Upper Southwest Mabou Road"
       ]
+    },
+    "shore-road-south-overlap": {
+      "label": "Shore Road South Overlap (Highway 19, Rear Intervale Road, Hillsdale Road)",
+      "roads": [
+        "Highway 19",
+        "Rear Intervale Road",
+        "Hillsdale Road"
+      ]
     }
   },
   "overrides": {
@@ -5396,6 +5404,311 @@
       "door": "#ababa5",
       "roofMaterial": "shingle",
       "roofShape": "gable"
+    },
+    "1872": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617699.9,
+        5083897.8
+      ],
+      "wall": "#b8bab5",
+      "roof": "#6d7173",
+      "trim": "#ebebe5",
+      "roofMaterial": "shingle",
+      "door": "#936155"
+    },
+    "1875": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617787.8,
+        5084056.2
+      ],
+      "kind": "barn",
+      "wall": "#a4a6a2",
+      "roof": "#4a5352",
+      "trim": "#4f8472",
+      "door": "#e6e8e2",
+      "roofMaterial": "metal",
+      "barnDoors": 1,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1881": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617847.8,
+        5084379.4
+      ],
+      "wall": "#e2e3de",
+      "roof": "#43464a",
+      "trim": "#f0f0ea",
+      "door": "#5e5248",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1882": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617842.0,
+        5084427.0
+      ],
+      "wall": "#7c8f9c",
+      "roof": "#54585d",
+      "trim": "#ecece8",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1890": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617968.6,
+        5084657.5
+      ],
+      "wall": "#b9bec2",
+      "roof": "#4d5156",
+      "trim": "#f0f0ec",
+      "roofMaterial": "shingle",
+      "door": "#936155"
+    },
+    "1911": {
+      "group": "shore-road-south-overlap",
+      "road": "Rear Intervale Road",
+      "at": [
+        618000.9,
+        5085712.5
+      ],
+      "kind": "house",
+      "wall": "#647482",
+      "roof": "#686c72",
+      "trim": "#f0f0ea"
+    },
+    "1924": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617241.5,
+        5082952.2
+      ],
+      "wall": "#b4bcc2",
+      "roof": "#666b70",
+      "trim": "#ecece8",
+      "door": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1925": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617267.0,
+        5082960.5
+      ],
+      "wall": "#aeb7be",
+      "roof": "#666b70",
+      "trim": "#ecece8",
+      "door": "#a4323b",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1926": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        618002.8,
+        5086145.6
+      ],
+      "kind": "shed",
+      "wall": "#a92d2c",
+      "roof": "#5e6368",
+      "trim": "#f0efe9",
+      "door": "#ecebe5",
+      "roofMaterial": "shingle"
+    },
+    "1927": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        618038.0,
+        5086177.5
+      ],
+      "wall": "#dfdccc",
+      "roof": "#5c6064",
+      "trim": "#f2f1eb",
+      "roofMaterial": "shingle"
+    },
+    "1930": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617402.8,
+        5083164.3
+      ],
+      "wall": "#d8d7d0",
+      "roof": "#505459",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle"
+    },
+    "1931": {
+      "group": "shore-road-south-overlap",
+      "road": "Hillsdale Road",
+      "at": [
+        617456.3,
+        5083176.4
+      ],
+      "kind": "shed",
+      "wall": "#e4e5e0",
+      "roof": "#585c62",
+      "trim": "#a43238"
+    },
+    "1940": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617330.4,
+        5083253.0
+      ],
+      "wall": "#7f7e77",
+      "roof": "#4c4a47",
+      "trim": "#eaeae3",
+      "roofMaterial": "shingle"
+    },
+    "1941": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617448.0,
+        5083280.0
+      ],
+      "wall": "#d8dad9",
+      "roof": "#5a5e63",
+      "trim": "#ecece8",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1942": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617366.4,
+        5083290.6
+      ],
+      "wall": "#7a8a78",
+      "roof": "#534841",
+      "trim": "#ecebe4",
+      "roofMaterial": "shingle",
+      "door": "#936155"
+    },
+    "1945": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617373.3,
+        5083345.6
+      ],
+      "kind": "house",
+      "wall": "#c7c5b8",
+      "roof": "#45484d",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "dormers": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1948": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617467.6,
+        5083560.8
+      ],
+      "kind": "shed",
+      "wall": "#898880",
+      "roof": "#9c3335",
+      "trim": "#dcdbd4",
+      "roofMaterial": "shingle"
+    },
+    "1951": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        618336.2,
+        5086634.6
+      ],
+      "wall": "#d4d8da",
+      "roof": "#464a4f",
+      "trim": "#f0f0ec",
+      "door": "#ecece8",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1952": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        618323.8,
+        5086653.2
+      ],
+      "wall": "#cfd4d7",
+      "roof": "#44484d",
+      "trim": "#eef0ec",
+      "roofMaterial": "shingle"
+    },
+    "1955": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617669.9,
+        5083845.3
+      ],
+      "wall": "#dfe0da",
+      "roof": "#4f5256",
+      "trim": "#f0f0ea",
+      "roofMaterial": "shingle"
+    },
+    "1987": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617431.5,
+        5083268.3
+      ],
+      "wall": "#bfc6cc",
+      "roof": "#5e6368",
+      "trim": "#ecece8",
+      "door": "#a6333c",
+      "roofMaterial": "shingle"
     }
   }
 }

@@ -171,6 +171,42 @@
         "28a7d164ec55340a53efcfcd833293731094342eef7375ff71d309d6d2b179d2"
       ],
       "sha256": "cde8372a8465e2dd304ed40acdd93b6f11bb4fdee053ad26c9b09e1efb4966ac"
+    },
+    {
+      "file": "data/baked/areas/porthood/manifest.json",
+      "before": "5c484ab375d68b95fe3f387b308e8d8665a010b70cefdc41bc8f3bdfde1c0ae6",
+      "previous": [
+        "d9d25964b4af81bfaf26a550b5203942d4341f34f425e57ec4d35e6c2033aacb",
+        "599a8a47525619d98f25276dbf21596ff17b82dfed3807005e51f0eb42313cd9",
+        "7fb25310d06ed5f006e1768e809245bd488e6133b40b09b82bfd7cb3390c0976",
+        "5c484ab375d68b95fe3f387b308e8d8665a010b70cefdc41bc8f3bdfde1c0ae6"
+      ],
+      "sha256": "46f063bd368aac521b0e053f43d9b568bea8bcac7e2b558b20613d128f97d217"
+    },
+    {
+      "file": "data/baked/areas/porthood/roads.json",
+      "before": "5c200a4a39e3dcfb1153e60b8960ebf2d5016ad59a72fb9a6bf43ac6eadd5368",
+      "previous": [
+        "5c200a4a39e3dcfb1153e60b8960ebf2d5016ad59a72fb9a6bf43ac6eadd5368"
+      ],
+      "sha256": "8e0a7cf5210d74a08dca02180b485f4c7cb014a9ed1b95d1cc7adcb10e565d3b"
+    },
+    {
+      "file": "data/baked/areas/porthood/props.json",
+      "before": "b096849254c0e9964765c0e6e95a09bfcd559f8b31614e9c3843ac167a9a0bc2",
+      "previous": [
+        "86477f28acf008d6bae97cf286c74177bec2a7fee81d9121ab0d14215748180a",
+        "b096849254c0e9964765c0e6e95a09bfcd559f8b31614e9c3843ac167a9a0bc2"
+      ],
+      "sha256": "f6f9a087b8b32cd0094032fd7cb5447cef2919a9ba694b2084238c79b764c19e"
+    },
+    {
+      "file": "data/baked/areas/porthood/buildings.json",
+      "before": "0b18f0fe164fd360fb59a34a042a1400dca39791e186d734af84babf96fec64c",
+      "previous": [
+        "0b18f0fe164fd360fb59a34a042a1400dca39791e186d734af84babf96fec64c"
+      ],
+      "sha256": "5d9938eb1bc33217be736e10ac261f7e70cda1636664e81dc51627baf6864de8"
     }
   ]
 }

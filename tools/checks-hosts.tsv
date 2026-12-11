@@ -414,3 +414,4 @@ westbay-corridor-delta	portable	yes	Python seam/quarry keep-box and synthetic ma
 mode-switch	portable	yes	Pure Node check for same-origin mode and area switching; no land data needed
 mode-switch-mutations	portable	yes	Twelve in-memory mutants for mode-switch.ts; no land data needed
 mode-switch-browser	unproven	no	Hardware WebGL phone standalone 390x844 and desktop 1280x800 mode/area switching flow across Mabou and Judique
+shore-road-delta	portable	yes	Python pipeline config and synthetic make/verify/install/rollback/refusal fixture (runs in CI without data/); checks Port Hood/Judique land state before/after, Shore Road continuity, RDTMP roads and overlap parity when data/baked exists

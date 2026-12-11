@@ -63,7 +63,8 @@
       "wall": "#b8bab5",
       "roof": "#6d7173",
       "trim": "#ebebe5",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#936155"
     },
     "125": {
       "group": "highway-19-north",
@@ -128,7 +129,8 @@
       "wall": "#b9bec2",
       "roof": "#4d5156",
       "trim": "#f0f0ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#936155"
     },
     "383": {
       "group": "highway-19-north",
@@ -344,7 +346,11 @@
       "wall": "#d8dad9",
       "roof": "#5a5e63",
       "trim": "#ecece8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "536": {
       "group": "highway-19-north",
@@ -356,7 +362,8 @@
       "wall": "#7a8a78",
       "roof": "#534841",
       "trim": "#ecebe4",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#936155"
     },
     "540": {
       "group": "highway-19-north",
@@ -401,7 +408,11 @@
       "roof": "#464a4f",
       "trim": "#f0f0ec",
       "door": "#ecece8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "577": {
       "group": "highway-19-north",

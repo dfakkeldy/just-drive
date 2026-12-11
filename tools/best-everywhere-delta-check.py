@@ -330,7 +330,8 @@ def check_real_land(baked: Path, receipt: dict):
     if not (baked / 'terrain/manifest.json').is_file():
         print('NO LAND: no baked land on this host; land state check skipped')
         return
-    state, details = patch.land_state(baked, receipt)
+    later = {aid: patch.load_later_receipts(aid) for aid, _, _ in patch.PACKS}
+    state, details = patch.land_state(baked, receipt, later_by_area=later)
     assert state in ('before', 'after'), f'Best-everywhere land state is {state}: {details[:8]}'
     if EXPECT is not None:
         assert state == EXPECT, f'Land state is {state}, expected {EXPECT}'

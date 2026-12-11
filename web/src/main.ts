@@ -132,7 +132,7 @@ import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
 import { early } from './boot-tasks';
 import { Edge } from './edge';
-import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer } from './area-crossings';
+import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
 import { railwayRoad } from './railway-road';
 import { directionFromAngles, sunAngles } from './sun';
 import { readLightStudy, studyScale, studyLightingElevation, lightStudyUI, readDrivePosition } from './light-study';
@@ -1489,7 +1489,7 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
 } else if (!ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.get('trailer') ?? '')) {
   console.warn('Trailers are not available in 1884; driving without a trailer.');
 }
-if (edge && ERA.modern && !tourConfig) edge.attachCrossings(crossingsForArea(AREA.id), manifest.village, mailMode, mailMode || !!fleet);
+if (edge && ERA.modern && !tourConfig) edge.attachCrossings(crossingsForArea(AREA.id, manifest.mid), manifest.village, mailMode, mailMode || !!fleet);
 // The animals keep clear of a hitched trailer as well as the truck.
 if (roadAnimals && towing) roadAnimals.towed = towing;
 if (touchDevice && !bare && !horse && !droneVehicle && ride.drivingHelp) drivingHelpSetting(document.getElementById('settings'), document.getElementById('startOver'), strong => { vehicle.strongHelp = strong; if (fleet) for (const m of fleet.members) m.vehicle.strongHelp = strong; });
@@ -1818,8 +1818,28 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
 }
 const mountainHint = ERA.modern && AREA.church && !noHud && !droneVehicle ? new MountainHint(roads, manifest.village, switchToSideBySide) : null;
 if (import.meta.env.DEV) expose({ mountainHint }, false);
+const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossing> => {
+  if (crossing.from !== 'judique' || crossing.to !== 'porthood' || typeof fetch !== 'function') return crossing;
+  const root = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+  const prefix = root.endsWith('/') ? root : root + '/';
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => controller?.abort(), 600);
+  try {
+    const res = await fetch(`${prefix}areas/porthood/manifest.json`, controller ? { signal: controller.signal } : undefined);
+    if (!res.ok) return crossing;
+    const body = await res.text();
+    if (body.trimStart().startsWith('<')) return crossing;
+    const doc = JSON.parse(body) as { mid?: unknown };
+    return Array.isArray(doc.mid) ? shoreAfterCrossingFor(crossing, doc.mid as number[]) : crossing;
+  } catch {
+    return crossing;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCrossings({
-  areaId: AREA.id, site: SITE, village: manifest.village, arrival: activeCrossingArrival,
+  areaId: AREA.id, site: SITE, village: manifest.village, loadedMid: manifest.mid, arrival: activeCrossingArrival,
+  resolveCrossing: resolveServedCrossing,
   runtimeState: () => ({
     vehicleId: garageEntry.id,
     trailerAttached: !!towing?.attached,

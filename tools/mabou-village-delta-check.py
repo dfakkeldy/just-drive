@@ -345,6 +345,9 @@ def land(baked):
     cleveland = patch.paved_patch.cleveland_installed(baked)
     if cleveland is not None:
         later.append(cleveland)
+    shore_road = patch.paved_patch.shore_road_installed(baked)
+    if shore_road is not None:
+        later.append(shore_road['packs']['porthood'])
     if patch.paved_patch.BLACKSTONE.is_file():
         later.append(json.loads(patch.paved_patch.BLACKSTONE.read_text()))
     mode = patch.state(baked, report, later)

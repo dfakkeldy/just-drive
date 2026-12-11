@@ -28,6 +28,8 @@ TROY_RECEIPT = ROOT / 'tools/troy-westbay-delta/hashes.json'
 TROY = json.loads(TROY_RECEIPT.read_text()) if TROY_RECEIPT.is_file() else None
 CLEVELAND_RECEIPT = ROOT / 'tools/cleveland-delta/hashes.json'
 CLEVELAND = json.loads(CLEVELAND_RECEIPT.read_text()) if CLEVELAND_RECEIPT.is_file() else None
+SHORE_ROAD_RECEIPT = ROOT / 'tools/shore-road-delta/hashes.json'
+SHORE_ROAD = json.loads(SHORE_ROAD_RECEIPT.read_text()) if SHORE_ROAD_RECEIPT.is_file() else None
 
 
 def with_guysborough_delta(base=LIST, delta=GUYSBOROUGH, side='after'):
@@ -101,6 +103,33 @@ def with_cleveland_delta(base, delta=CLEVELAND, side='after'):
     return {**base, 'packs': packs}
 
 
+def with_shore_road_delta(base, delta=SHORE_ROAD, side='after'):
+    if not base or not delta:
+        return None
+    sub = delta.get('packs', {}).get('porthood', delta)
+    pack = sub.get('pack', 'areas/porthood')
+    entry = base['packs'].get(pack)
+    if not entry:
+        return None
+    files = dict(entry['files'])
+    manifest = dict(entry['manifest'])
+    if side == 'before':
+        mid = sub.get('beforeManifest', {}).get('mid')
+        if not isinstance(mid, list):
+            return None
+        manifest['mid'] = mid
+    else:
+        tall = next((f for f in sub.get('files', []) if f['file'] == f'{pack}/tall.json'), None)
+        mid = sub.get('afterManifest', {}).get('mid')
+        if not tall or not tall.get('sha256') or not isinstance(mid, list):
+            return None
+        files['tall.json'] = {'sha256': tall['sha256'], 'bytes': tall['bytes']}
+        manifest['mid'] = mid
+    packs = dict(base['packs'])
+    packs[pack] = {'files': files, 'manifest': manifest}
+    return {**base, 'packs': packs}
+
+
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -155,9 +184,11 @@ def land_state(baked, listing=LIST, alts=None):
                     y = with_troy_westbay_delta(y, TROY, 'before')
                 if CLEVELAND:
                     y = with_cleveland_delta(y, CLEVELAND, 'before')
+                if SHORE_ROAD:
+                    y = with_shore_road_delta(y, SHORE_ROAD, 'before')
                 return y
 
-            if TROY or CLEVELAND:
+            if TROY or CLEVELAND or SHORE_ROAD:
                 troy_after = with_troy_westbay_delta(g_after, TROY, 'after') if TROY else None
                 if troy_after and CLEVELAND:
                     troy_after = with_cleveland_delta(troy_after, CLEVELAND, 'before')
@@ -165,13 +196,15 @@ def land_state(baked, listing=LIST, alts=None):
                 if cleveland_only and TROY:
                     cleveland_only = with_troy_westbay_delta(cleveland_only, TROY, 'before')
                 both_after = with_cleveland_delta(with_troy_westbay_delta(g_after, TROY, 'after'), CLEVELAND, 'after') if (TROY and CLEVELAND) else None
+                extras = [x for x in (troy_after, cleveland_only, both_after) if x]
+                shore_before = [with_shore_road_delta(x, SHORE_ROAD, 'before') if SHORE_ROAD else x for x in extras]
+                shore_after = [with_shore_road_delta(x, SHORE_ROAD, 'after') for x in [*extras, g_after]] if SHORE_ROAD else []
                 candidates = [x for x in (
                     bind_before(listing),
                     bind_before(g_before),
                     bind_before(g_after),
-                    troy_after,
-                    cleveland_only,
-                    both_after,
+                    *shore_before,
+                    *shore_after,
                 ) if x]
             else:
                 candidates = [x for x in (listing, g_before, g_after) if x]
