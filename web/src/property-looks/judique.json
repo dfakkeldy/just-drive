@@ -37,6 +37,14 @@
         "Hillsdale Road",
         "Studebaker Lane"
       ]
+    },
+    "centennial-chisholm": {
+      "label": "Centennial Road, upper Chisholm-MacLean Road & Old Chisholm Mill Road",
+      "roads": [
+        "Centennial Road",
+        "Chisholm-MacLean Road",
+        "Old Chisholm Mill Road"
+      ]
     }
   },
   "overrides": {
@@ -2002,6 +2010,149 @@
         "end": true,
         "side": -1
       }
+    },
+    "360": {
+      "group": "centennial-chisholm",
+      "road": "Centennial Road",
+      "at": [
+        620413.5,
+        5076767.7
+      ],
+      "kind": "house",
+      "wall": "#dde1de",
+      "trim": "#f0f0ea",
+      "door": "#e8e8e4",
+      "entrance": "deck"
+    },
+    "525": {
+      "group": "centennial-chisholm",
+      "road": "Centennial Road",
+      "at": [
+        618576.9,
+        5077265.9
+      ],
+      "kind": "house",
+      "wall": "#ecece8",
+      "trim": "#f2f2ee",
+      "door": "#4a4d50"
+    },
+    "680": {
+      "group": "centennial-chisholm",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        619493.1,
+        5074377.6
+      ],
+      "kind": "house",
+      "wall": "#b8ccc8",
+      "trim": "#eef0ec",
+      "door": "#e8eae6",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "808": {
+      "group": "centennial-chisholm",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        619225.5,
+        5075706.0
+      ],
+      "kind": "house",
+      "wall": "#9e937d",
+      "trim": "#ecece6",
+      "door": "#e8e8e2",
+      "entrance": "deck"
+    },
+    "832": {
+      "group": "centennial-chisholm",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        619192.1,
+        5075709.2
+      ],
+      "wall": "#5c4a3c",
+      "trim": "#524337",
+      "door": "#4a3c31",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "846": {
+      "group": "centennial-chisholm",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        619348.4,
+        5075175.7
+      ],
+      "wall": "#ecece8",
+      "trim": "#f2f2ee",
+      "door": "#42464a"
+    },
+    "1040": {
+      "group": "centennial-chisholm",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        618753.0,
+        5074182.8
+      ],
+      "wall": "#cdd5ce",
+      "trim": "#f0f0ea"
+    },
+    "1044": {
+      "group": "centennial-chisholm",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        618664.5,
+        5074198.9
+      ],
+      "wall": "#9a9c8e",
+      "trim": "#f0f0ea",
+      "door": "#464a4c",
+      "shutters": true,
+      "entrance": "deck"
+    },
+    "1081": {
+      "group": "centennial-chisholm",
+      "road": "Old Chisholm Mill Road",
+      "at": [
+        619275.3,
+        5075063.3
+      ],
+      "wall": "#ecece8",
+      "trim": "#f2f2ee",
+      "door": "#4a4e52"
+    },
+    "1086": {
+      "group": "centennial-chisholm",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        619364.0,
+        5075076.8
+      ],
+      "wall": "#dcdad2",
+      "trim": "#f0f0ea",
+      "door": "#e8e8e2",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1088": {
+      "group": "centennial-chisholm",
+      "road": "Chisholm-MacLean Road",
+      "at": [
+        619301.5,
+        5075091.4
+      ],
+      "wall": "#5e6466",
+      "trim": "#ecece8",
+      "entrance": "small steps"
     }
   }
 }
