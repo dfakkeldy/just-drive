@@ -86,7 +86,7 @@ export class MiniMap {
   }
   private route:readonly {x:number;z:number}[]=[];
   private destination:{x:number;z:number}|null=null;
-  setRoute(points:readonly {x:number;z:number}[],destination:{x:number;z:number}):void {this.route=points;this.destination=destination;this.since=1;}
+  setRoute(points:readonly {x:number;z:number}[],destination:{x:number;z:number}|null=null):void {this.route=points;this.destination=destination;this.since=1;}
 
   /** One cart-road look for a history era; set once after construction. */
   cartMap = false;

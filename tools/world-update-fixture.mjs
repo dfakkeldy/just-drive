@@ -66,7 +66,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     window: {}, performance: { now: () => 1000 + calls.length }, THREE: { Vector3: vec, MathUtils: { clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)) } },
     started: true, last: 1000, fps: 60, quiet: 25, camReady: true, mode: 'drive', vehicle, camera,
     endings: { ...update('endings'), busy: ending }, interiors: { ...update('interiors'), render: trace('interiors.render'), busy: false },
-    airportDrag: null, mountainHint: null, areaCrossings: null, wharves: null, novemberRoads: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
+    airportDrag: null, mountainHint: null, churchParcel: null, areaCrossings: null, wharves: null, novemberRoads: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
     terrain: { ...update('terrain'), drawnFine: new Set(['tile']), surfaceAt: () => ({ level: 8 }), failed: 0 },
     quality: { frame: trace('quality') }, picture: null, lawnDemo: null, mailMode: true, tall: null, farTurbines: null, farVisibility:null, farLoading:false, farKey:null,tallKey:null,
     demo: 0, demoPhoto: false, drove: 0, reliefTest: 0, waitingToDrive: false, loaded: true, beaconT: 0,
