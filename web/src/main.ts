@@ -929,10 +929,10 @@ const props = await (async () => {
     const withPrince = princeSite && Array.isArray(placed.serviceDrops) ? { ...placed, serviceDrops: princeSite.aimDrops(placed.serviceDrops) } : placed;
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;
-    const mabouAimed = mabouSite && Array.isArray(withBrookVillage.serviceDrops) ? { ...withBrookVillage, serviceDrops: aimMabouDrops(withBrookVillage.serviceDrops) } : withBrookVillage;
-    const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(mabouAimed, roadData.roads) : mabouAimed;
+    const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(withBrookVillage, roadData.roads) : withBrookVillage;
+    const mabouAimed = mabouSite && Array.isArray(withObservedBoxes.serviceDrops) ? { ...withObservedBoxes, serviceDrops: aimMabouDrops(withObservedBoxes.serviceDrops) } : withObservedBoxes;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
-    const data = filterPointTupperProps(withObservedBoxes, AREA.id, postOfficeReplaced);
+    const data = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
     return new Props(yardSite ? Yard.props(data, yardSite, manifest.village) : data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole); }
   catch (e) { console.warn('props', e); return null; }
 })();
