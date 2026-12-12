@@ -1,0 +1,1034 @@
+import * as THREE from 'three';
+import type { Road, Roads } from './roads';
+import type { Terrain } from './terrain';
+
+export type RoadSignKind =
+  | 'stop'
+  | 'yield'
+  | 'speed'
+  | 'warning'
+  | 'regulatory'
+  | 'arrow-left'
+  | 'arrow-right'
+  | 'arrow-both'
+  | 'chevron-left'
+  | 'chevron-right'
+  | 'hazard-left'
+  | 'hazard-right'
+  | 'street-name'
+  | 'guide'
+  | 'route'
+  | 'rail-crossbuck';
+
+export type WarningSymbol =
+  | 'pavement-ends'
+  | 'fire-truck'
+  | 'curve-left'
+  | 'curve-right'
+  | 'turn-left'
+  | 'turn-right'
+  | 'winding'
+  | 'reverse-curve'
+  | 'hill'
+  | 'bump'
+  | 'narrow-bridge'
+  | 'one-lane-bridge'
+  | 'stop-ahead'
+  | 'yield-ahead'
+  | 'signal-ahead'
+  | 'side-road-left'
+  | 'side-road-right'
+  | 'crossroad'
+  | 't-junction'
+  | 'merge'
+  | 'dead-end'
+  | 'deer'
+  | 'moose'
+  | 'school'
+  | 'pedestrian'
+  | 'playground'
+  | 'truck'
+  | 'slippery'
+  | 'railway-ahead'
+  | 'checker';
+
+/** Observed official road sign in EPSG:2961: road name, approximate road point, travel bearing (deg CW from N), side (+1 right / -1 left of bearing). */
+export interface ObservedRoadSign {
+  readonly road: string;
+  readonly at: readonly [number, number];
+  readonly bearing: number;
+  readonly side: -1 | 1;
+  readonly kind: RoadSignKind;
+  readonly text?: string;
+  readonly symbol?: WarningSymbol;
+}
+
+import data from './observed-road-signs.json';
+
+export const OBSERVED_ROAD_SIGNS: readonly ObservedRoadSign[] = data.signs as unknown as readonly ObservedRoadSign[];
+
+export interface PlacedRoadSign {
+  readonly entry: ObservedRoadSign;
+  readonly roadId: number;
+  /** World coordinates (x = E - vE, z = vN - N). */
+  readonly x: number;
+  readonly z: number;
+  /** Road centreline world coordinates. */
+  readonly cx: number;
+  readonly cz: number;
+  /** Three.js Y rotation so local +Z faces approaching traffic. */
+  readonly yaw: number;
+  readonly width: number;
+  readonly height: number;
+  readonly bottomY: number;
+  readonly twoPost: boolean;
+}
+
+const MATCH_TOL = 15;
+const SIGN_SHOULDER = 1.45;
+const HAZARD_SHOULDER = 0.85;
+const DEDUPE_DIST = 4.5;
+const CULL_HIGH = 280;
+const CULL_LOW = 180;
+const CELL_SIZE = 512;
+const POST_FOOT = 0.45;
+const POST_W = 0.065;
+const POST_D = 0.055;
+const BACK_THICK = 0.02;
+
+/** Physical panel dimensions (metres) and mounting height above ground for each sign kind. */
+export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean } {
+  switch (entry.kind) {
+    case 'stop':
+      return { width: 0.78, height: 0.78, bottomY: 1.75, twoPost: false };
+    case 'yield':
+      return { width: 0.86, height: 0.76, bottomY: 1.75, twoPost: false };
+    case 'speed':
+    case 'regulatory':
+      return { width: 0.62, height: 0.78, bottomY: 1.75, twoPost: false };
+    case 'warning':
+      return { width: 0.78, height: 0.78, bottomY: 1.75, twoPost: false };
+    case 'arrow-left':
+    case 'arrow-right':
+    case 'arrow-both':
+      return { width: 1.22, height: 0.62, bottomY: 1.65, twoPost: true };
+    case 'chevron-left':
+    case 'chevron-right':
+      return { width: 0.48, height: 0.62, bottomY: 1.55, twoPost: false };
+    case 'hazard-left':
+    case 'hazard-right':
+      return { width: 0.32, height: 0.92, bottomY: 0.58, twoPost: false };
+    case 'street-name': {
+      const len = (entry.text ?? entry.road).length;
+      return { width: Math.max(0.85, Math.min(1.55, 0.35 + len * 0.065)), height: 0.24, bottomY: 2.35, twoPost: false };
+    }
+    case 'guide': {
+      const lines = (entry.text ?? '').split('\n');
+      const maxChars = Math.max(6, ...lines.map(l => l.length));
+      const w = Math.max(1.25, Math.min(2.3, 0.45 + maxChars * 0.11));
+      const h = Math.max(0.55, Math.min(1.15, 0.22 + lines.length * 0.30));
+      return { width: w, height: h, bottomY: 1.75, twoPost: w >= 1.35 };
+    }
+    case 'route':
+      return { width: 0.62, height: 0.66, bottomY: 1.80, twoPost: false };
+    case 'rail-crossbuck':
+      return { width: 1.20, height: 1.20, bottomY: 1.85, twoPost: false };
+  }
+}
+
+/** Match one observed sign onto a single road polyline (in world coords, with village origin) independent of vertex direction. */
+export function matchObservedSign(
+  road: Road,
+  entry: ObservedRoadSign,
+  village: readonly [number, number],
+): PlacedRoadSign | null {
+  if (road.bridge || road.kind > 3 || road.name !== entry.road || road.pts.length < 2) return null;
+  const ex = entry.at[0] - village[0];
+  const ez = village[1] - entry.at[1];
+
+  // Bearing is compass degrees CW from North; in world (x = East, z = -North), travel vector is (sin(b), -cos(b)).
+  const rad = (entry.bearing * Math.PI) / 180;
+  const ux = Math.sin(rad), uz = -Math.cos(rad);
+
+  let bestD = Infinity, bestAbsDot = -1, bestMx = Infinity, bestMz = Infinity;
+  let bestCx = 0, bestCz = 0, bestTx = 1, bestTz = 0;
+  for (let i = 0; i < road.pts.length - 1; i++) {
+    const [ax, az] = road.pts[i], [bx, bz] = road.pts[i + 1];
+    const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+    if (!l2) continue;
+    const t = Math.max(0, Math.min(1, ((ex - ax) * dx + (ez - az) * dz) / l2));
+    const cx = ax + dx * t, cz = az + dz * t;
+    const d = Math.hypot(ex - cx, ez - cz);
+    const len = Math.sqrt(l2);
+    const tx = dx / len, tz = dz / len;
+    const absDot = Math.abs(tx * ux + tz * uz);
+    const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+    // Direction-invariant tie break at shared vertices: prefer closer distance, then closer bearing alignment, then canonical segment midpoint.
+    const better =
+      d < bestD - 1e-5 ||
+      (Math.abs(d - bestD) <= 1e-5 && (
+        absDot > bestAbsDot + 1e-5 ||
+        (Math.abs(absDot - bestAbsDot) <= 1e-5 && (mx < bestMx - 1e-5 || (Math.abs(mx - bestMx) <= 1e-5 && mz < bestMz)))
+      ));
+    if (better) {
+      bestD = d;
+      bestAbsDot = absDot;
+      bestMx = mx;
+      bestMz = mz;
+      bestCx = cx;
+      bestCz = cz;
+      bestTx = tx;
+      bestTz = tz;
+    }
+  }
+  if (bestD > MATCH_TOL) return null;
+
+  const dot = bestTx * ux + bestTz * uz;
+  if (Math.abs(dot) < 0.35) return null;
+
+  const dir = dot >= 0 ? 1 : -1;
+  const fx = bestTx * dir, fz = bestTz * dir;
+  // Right of forward (fx, fz) in world coords is (-fz, fx), matching railPoint().
+  const rx = -fz, rz = fx;
+  const isHazard = entry.kind === 'hazard-left' || entry.kind === 'hazard-right';
+  const shoulder = isHazard ? HAZARD_SHOULDER : SIGN_SHOULDER;
+  const offset = entry.side * (road.halfWidth + shoulder);
+  const x = bestCx + rx * offset;
+  const z = bestCz + rz * offset;
+  // Local +Z faces approaching traffic: (-fx, -fz).
+  const yaw = Math.atan2(-fx, -fz);
+  const dims = signDimensions(entry);
+  return { entry, roadId: road.id, x, z, cx: bestCx, cz: bestCz, yaw, ...dims };
+}
+
+/** Resolve all observed signs matching roads in the loaded area, deduplicating close matches. */
+export function resolveObservedSigns(
+  roads: readonly Road[],
+  village: readonly [number, number],
+  modern: boolean,
+  entries: readonly ObservedRoadSign[] = OBSERVED_ROAD_SIGNS,
+): PlacedRoadSign[] {
+  if (!modern || !entries.length) return [];
+  const byName = new Map<string, Road[]>();
+  for (const r of roads) {
+    if (r.bridge || r.kind > 3 || !r.name) continue;
+    let list = byName.get(r.name);
+    if (!list) byName.set(r.name, list = []);
+    list.push(r);
+  }
+  const placed: PlacedRoadSign[] = [];
+  for (const entry of entries) {
+    const candidates = byName.get(entry.road);
+    if (!candidates) continue;
+    let best: PlacedRoadSign | null = null;
+    let bestDist = Infinity;
+    const ex = entry.at[0] - village[0], ez = village[1] - entry.at[1];
+    for (const r of candidates) {
+      const m = matchObservedSign(r, entry, village);
+      if (!m) continue;
+      const d = Math.hypot(m.cx - ex, m.cz - ez);
+      if (d < bestDist) { bestDist = d; best = m; }
+    }
+    if (!best) continue;
+    // Allow paired left/right signs at the same station (e.g., bridge hazard markers) while deduplicating same-side repeats.
+    if (placed.some(p => p.entry.kind === best!.entry.kind
+      && p.entry.side === best!.entry.side
+      && Math.hypot(p.x - best!.x, p.z - best!.z) < DEDUPE_DIST)) continue;
+    placed.push(best);
+  }
+  return placed;
+}
+
+// --- Procedural Canvas2D atlas painter for official Nova Scotia / Canadian road signs ---
+
+const TILE_PX = 160;
+
+function signKey(e: ObservedRoadSign): string {
+  return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}`;
+}
+
+function drawPolygon(ctx: CanvasRenderingContext2D, pts: readonly [number, number][]): void {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+}
+
+function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol | undefined, cx: number, cy: number, r: number): void {
+  ctx.fillStyle = '#141515';
+  ctx.strokeStyle = '#141515';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  switch (symbol) {
+    case 'pavement-ends': {
+      ctx.fillRect(cx - r * 0.28, cy + r * 0.02, r * 0.20, r * 0.56);
+      ctx.fillRect(cx + r * 0.08, cy + r * 0.02, r * 0.20, r * 0.56);
+      const dots: [number, number, number][] = [
+        [-0.22, -0.10, 0.055], [0.0, -0.14, 0.06], [0.22, -0.09, 0.055],
+        [-0.14, -0.26, 0.05], [0.12, -0.25, 0.05], [0.0, -0.36, 0.055],
+        [-0.26, -0.28, 0.04], [0.26, -0.27, 0.04], [-0.08, -0.04, 0.045], [0.10, -0.04, 0.045],
+      ];
+      for (const [dx, dy, rad] of dots) {
+        ctx.beginPath();
+        ctx.arc(cx + dx * r, cy + dy * r, rad * r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'fire-truck': {
+      ctx.fillRect(cx - r * 0.42, cy - r * 0.14, r * 0.84, r * 0.30);
+      ctx.fillRect(cx - r * 0.44, cy - r * 0.28, r * 0.28, r * 0.18);
+      ctx.lineWidth = r * 0.07;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.10, cy - r * 0.20);
+      ctx.lineTo(cx + r * 0.44, cy - r * 0.28);
+      ctx.stroke();
+      for (const wx of [-0.26, 0.24]) {
+        ctx.beginPath();
+        ctx.arc(cx + wx * r, cy + r * 0.20, r * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'curve-left':
+    case 'curve-right':
+    case 'turn-left':
+    case 'turn-right': {
+      const s = symbol.endsWith('right') ? 1 : -1;
+      const sharp = symbol.startsWith('turn');
+      ctx.lineWidth = r * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(cx - s * r * 0.16, cy + r * 0.42);
+      if (sharp) {
+        ctx.lineTo(cx - s * r * 0.16, cy - r * 0.10);
+        ctx.lineTo(cx + s * r * 0.26, cy - r * 0.10);
+      } else {
+        ctx.lineTo(cx - s * r * 0.16, cy + r * 0.08);
+        ctx.quadraticCurveTo(cx - s * r * 0.16, cy - r * 0.22, cx + s * r * 0.24, cy - r * 0.24);
+      }
+      ctx.stroke();
+      const ax = cx + s * r * 0.36, ay = sharp ? cy - r * 0.10 : cy - r * 0.24;
+      drawPolygon(ctx, [
+        [ax, ay],
+        [ax - s * r * 0.24, ay - r * 0.16],
+        [ax - s * r * 0.24, ay + r * 0.16],
+      ]);
+      ctx.fill();
+      break;
+    }
+    case 'winding':
+    case 'reverse-curve': {
+      ctx.lineWidth = r * 0.15;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.18, cy + r * 0.44);
+      ctx.lineTo(cx - r * 0.18, cy + r * 0.16);
+      ctx.lineTo(cx + r * 0.18, cy - r * 0.04);
+      ctx.lineTo(cx + r * 0.18, cy - r * 0.28);
+      ctx.stroke();
+      drawPolygon(ctx, [
+        [cx + r * 0.18, cy - r * 0.46],
+        [cx + r * 0.02, cy - r * 0.22],
+        [cx + r * 0.34, cy - r * 0.22],
+      ]);
+      ctx.fill();
+      break;
+    }
+    case 'narrow-bridge':
+    case 'one-lane-bridge': {
+      ctx.lineWidth = r * 0.11;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + s * r * 0.28, cy + r * 0.42);
+        ctx.lineTo(cx + s * r * 0.14, cy + r * 0.16);
+        ctx.lineTo(cx + s * r * 0.14, cy - r * 0.18);
+        ctx.lineTo(cx + s * r * 0.28, cy - r * 0.42);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'stop-ahead': {
+      ctx.fillStyle = '#b91c1c';
+      const k = r * 0.24;
+      const o = k * 0.42;
+      drawPolygon(ctx, [
+        [cx - o, cy - k], [cx + o, cy - k], [cx + k, cy - o], [cx + k, cy + o],
+        [cx + o, cy + k], [cx - o, cy + k], [cx - k, cy + o], [cx - k, cy - o],
+      ]);
+      ctx.fill();
+      ctx.fillStyle = '#141515';
+      drawPolygon(ctx, [[cx, cy - r * 0.56], [cx - r * 0.15, cy - r * 0.34], [cx + r * 0.15, cy - r * 0.34]]);
+      ctx.fill();
+      break;
+    }
+    case 'side-road-left':
+    case 'side-road-right':
+    case 'crossroad':
+    case 't-junction': {
+      ctx.lineWidth = r * 0.16;
+      ctx.beginPath();
+      if (symbol === 't-junction') {
+        ctx.moveTo(cx, cy + r * 0.42);
+        ctx.lineTo(cx, cy - r * 0.12);
+        ctx.moveTo(cx - r * 0.36, cy - r * 0.12);
+        ctx.lineTo(cx + r * 0.36, cy - r * 0.12);
+      } else {
+        ctx.moveTo(cx, cy + r * 0.42);
+        ctx.lineTo(cx, cy - r * 0.42);
+        if (symbol !== 'side-road-right') { ctx.moveTo(cx, cy); ctx.lineTo(cx - r * 0.36, cy); }
+        if (symbol !== 'side-road-left') { ctx.moveTo(cx, cy); ctx.lineTo(cx + r * 0.36, cy); }
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'bump': {
+      ctx.lineWidth = r * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.44, cy + r * 0.18);
+      ctx.lineTo(cx - r * 0.22, cy + r * 0.18);
+      ctx.quadraticCurveTo(cx, cy - r * 0.28, cx + r * 0.22, cy + r * 0.18);
+      ctx.lineTo(cx + r * 0.44, cy + r * 0.18);
+      ctx.stroke();
+      break;
+    }
+    case 'hill': {
+      drawPolygon(ctx, [[cx - r * 0.42, cy + r * 0.32], [cx + r * 0.42, cy + r * 0.32], [cx - r * 0.42, cy - r * 0.16]]);
+      ctx.fill();
+      break;
+    }
+    case 'railway-ahead': {
+      ctx.lineWidth = r * 0.10;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r * 0.44); ctx.lineTo(cx, cy + r * 0.44);
+      ctx.moveTo(cx - r * 0.42, cy); ctx.lineTo(cx + r * 0.42, cy);
+      ctx.stroke();
+      for (const dy of [-0.26, -0.10, 0.10, 0.26]) {
+        ctx.fillRect(cx - r * 0.14, cy + dy * r - 2, r * 0.28, 4);
+      }
+      break;
+    }
+    case 'deer':
+    case 'moose': {
+      ctx.fillRect(cx - r * 0.24, cy - r * 0.04, r * 0.48, r * 0.18);
+      ctx.fillRect(cx - r * 0.22, cy + r * 0.12, r * 0.08, r * 0.28);
+      ctx.fillRect(cx + r * 0.14, cy + r * 0.12, r * 0.08, r * 0.28);
+      ctx.fillRect(cx - r * 0.30, cy - r * 0.24, r * 0.14, r * 0.24);
+      ctx.fillRect(cx - r * 0.40, cy - r * 0.26, r * 0.16, r * 0.10);
+      break;
+    }
+    case 'checker': {
+      const s = r * 0.32;
+      ctx.fillRect(cx - s, cy - s, s, s);
+      ctx.fillRect(cx, cy, s, s);
+      break;
+    }
+    default: {
+      ctx.fillRect(cx - r * 0.08, cy - r * 0.38, r * 0.16, r * 0.48);
+      ctx.beginPath();
+      ctx.arc(cx, cy + r * 0.28, r * 0.09, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+  }
+}
+
+function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, ox: number, oy: number, sz: number): void {
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(0, 0, sz, sz);
+  const pad = 4;
+  const w = sz - pad * 2;
+  const h = sz - pad * 2;
+  const cx = sz * 0.5, cy = sz * 0.5;
+
+  switch (entry.kind) {
+    case 'stop': {
+      const r = w * 0.49;
+      const c = r * 0.414;
+      const oct = (rad: number, cut: number): [number, number][] => [
+        [cx - cut, cy - rad], [cx + cut, cy - rad], [cx + rad, cy - cut], [cx + rad, cy + cut],
+        [cx + cut, cy + rad], [cx - cut, cy + rad], [cx - rad, cy + cut], [cx - rad, cy - cut],
+      ];
+      drawPolygon(ctx, oct(r, c));
+      ctx.fillStyle = '#c41e1e';
+      ctx.fill();
+      drawPolygon(ctx, oct(r * 0.91, c * 0.91));
+      ctx.strokeStyle = '#f5f6f2';
+      ctx.lineWidth = Math.max(3, sz * 0.032);
+      ctx.stroke();
+      ctx.fillStyle = '#f5f6f2';
+      ctx.font = `900 ${Math.round(sz * 0.29)}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('STOP', cx, cy + 2);
+      break;
+    }
+    case 'yield': {
+      const r = w * 0.48;
+      drawPolygon(ctx, [[cx - r, cy - r * 0.82], [cx + r, cy - r * 0.82], [cx, cy + r * 0.88]]);
+      ctx.fillStyle = '#c41e1e';
+      ctx.fill();
+      drawPolygon(ctx, [[cx - r * 0.68, cy - r * 0.60], [cx + r * 0.68, cy - r * 0.60], [cx, cy + r * 0.52]]);
+      ctx.fillStyle = '#f5f6f2';
+      ctx.fill();
+      break;
+    }
+    case 'warning': {
+      const r = w * 0.49;
+      drawPolygon(ctx, [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
+      ctx.fillStyle = '#eab308';
+      ctx.fill();
+      drawPolygon(ctx, [[cx, cy - r * 0.90], [cx + r * 0.90, cy], [cx, cy + r * 0.90], [cx - r * 0.90, cy]]);
+      ctx.strokeStyle = '#141515';
+      ctx.lineWidth = Math.max(3, sz * 0.03);
+      ctx.stroke();
+      drawWarningSymbol(ctx, entry.symbol, cx, cy, r * 0.72);
+      break;
+    }
+    case 'speed': {
+      drawRoundRect(ctx, pad, pad, w, h, 8);
+      ctx.fillStyle = '#f3f4ef';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#141515';
+      drawRoundRect(ctx, pad + 5, pad + 5, w - 10, h - 10, 5);
+      ctx.stroke();
+      ctx.fillStyle = '#141515';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${Math.round(sz * 0.145)}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      ctx.fillText('MAXIMUM', cx, pad + h * 0.24);
+      ctx.font = `900 ${Math.round(sz * 0.44)}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      ctx.fillText(entry.text ?? '50', cx, pad + h * 0.64);
+      break;
+    }
+    case 'regulatory': {
+      drawRoundRect(ctx, pad, pad, w, h, 8);
+      ctx.fillStyle = '#f3f4ef';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#141515';
+      drawRoundRect(ctx, pad + 5, pad + 5, w - 10, h - 10, 5);
+      ctx.stroke();
+      ctx.fillStyle = '#141515';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const lines = (entry.text ?? 'REGULATORY').split('\n');
+      const maxChars = Math.max(4, ...lines.map(l => l.length));
+      const px = Math.max(12, Math.min(Math.round(sz * 0.19), Math.floor((w - 22) / (maxChars * 0.62))));
+      ctx.font = `800 ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      const step = Math.min(px * 1.35, (h - 28) / Math.max(1, lines.length));
+      const y0 = cy - ((lines.length - 1) * step) * 0.5;
+      lines.forEach((line, i) => ctx.fillText(line, cx, y0 + i * step));
+      break;
+    }
+    case 'arrow-left':
+    case 'arrow-right':
+    case 'arrow-both': {
+      drawRoundRect(ctx, pad, pad, w, h, 8);
+      ctx.fillStyle = '#eab308';
+      ctx.fill();
+      drawRoundRect(ctx, pad + 5, pad + 5, w - 10, h - 10, 5);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#141515';
+      ctx.stroke();
+      ctx.fillStyle = '#141515';
+      if (entry.kind === 'arrow-both') {
+        ctx.fillRect(cx - w * 0.24, cy - h * 0.08, w * 0.48, h * 0.16);
+        drawPolygon(ctx, [[cx - w * 0.40, cy], [cx - w * 0.18, cy - h * 0.24], [cx - w * 0.18, cy + h * 0.24]]);
+        ctx.fill();
+        drawPolygon(ctx, [[cx + w * 0.40, cy], [cx + w * 0.18, cy - h * 0.24], [cx + w * 0.18, cy + h * 0.24]]);
+        ctx.fill();
+      } else {
+        const s = entry.kind === 'arrow-right' ? 1 : -1;
+        ctx.fillRect(cx - s * w * 0.34 - (s < 0 ? w * 0.46 : 0), cy - h * 0.10, w * 0.46, h * 0.20);
+        drawPolygon(ctx, [
+          [cx + s * w * 0.38, cy],
+          [cx + s * w * 0.08, cy - h * 0.30],
+          [cx + s * w * 0.08, cy + h * 0.30],
+        ]);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'chevron-left':
+    case 'chevron-right': {
+      drawRoundRect(ctx, pad, pad, w, h, 6);
+      ctx.fillStyle = '#eab308';
+      ctx.fill();
+      ctx.fillStyle = '#141515';
+      const s = entry.kind === 'chevron-right' ? 1 : -1;
+      drawPolygon(ctx, [
+        [cx - s * w * 0.28, pad + h * 0.10],
+        [cx + s * w * 0.04, pad + h * 0.10],
+        [cx + s * w * 0.36, cy],
+        [cx + s * w * 0.04, pad + h * 0.90],
+        [cx - s * w * 0.28, pad + h * 0.90],
+        [cx + s * w * 0.04, cy],
+      ]);
+      ctx.fill();
+      break;
+    }
+    case 'hazard-left':
+    case 'hazard-right': {
+      ctx.save();
+      drawRoundRect(ctx, pad, pad, w, h, 4);
+      ctx.clip();
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(pad, pad, w, h);
+      ctx.fillStyle = '#141515';
+      const slope = entry.kind === 'hazard-left' ? 1 : -1;
+      const band = h * 0.16;
+      for (let y = -h; y < h * 2; y += band * 2) {
+        drawPolygon(ctx, [
+          [pad - 10, pad + y],
+          [pad + w + 10, pad + y + slope * w * 0.55],
+          [pad + w + 10, pad + y + band + slope * w * 0.55],
+          [pad - 10, pad + y + band],
+        ]);
+        ctx.fill();
+      }
+      ctx.restore();
+      drawRoundRect(ctx, pad, pad, w, h, 4);
+      ctx.strokeStyle = '#141515';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      break;
+    }
+    case 'street-name':
+    case 'guide': {
+      drawRoundRect(ctx, pad, pad, w, h, 7);
+      ctx.fillStyle = '#0d6840';
+      ctx.fill();
+      drawRoundRect(ctx, pad + 5, pad + 5, w - 10, h - 10, 5);
+      ctx.strokeStyle = '#f5f6f2';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.fillStyle = '#f5f6f2';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const lines = (entry.text ?? entry.road.toUpperCase()).split('\n');
+      const maxChars = Math.max(5, ...lines.map(l => l.length));
+      const px = Math.max(12, Math.min(Math.round(sz * 0.24), Math.floor((w - 22) / (maxChars * 0.60))));
+      ctx.font = `800 ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      const step = Math.min(px * 1.35, (h - 24) / Math.max(1, lines.length));
+      const y0 = cy - ((lines.length - 1) * step) * 0.5;
+      lines.forEach((line, i) => ctx.fillText(line, cx, y0 + i * step));
+      break;
+    }
+    case 'route': {
+      drawRoundRect(ctx, pad, pad, w, h, 10);
+      ctx.fillStyle = '#f3f4ef';
+      ctx.fill();
+      drawRoundRect(ctx, pad + 5, pad + 5, w - 10, h - 10, 7);
+      ctx.strokeStyle = '#0d6840';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillStyle = '#0d6840';
+      ctx.fillRect(pad + 6, pad + 6, w - 12, h * 0.26);
+      ctx.fillStyle = '#f5f6f2';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${Math.round(sz * 0.13)}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      ctx.fillText('NS', cx, pad + h * 0.18);
+      ctx.fillStyle = '#141515';
+      ctx.font = `900 ${Math.round(sz * 0.40)}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      ctx.fillText(entry.text ?? '19', cx, pad + h * 0.63);
+      break;
+    }
+    case 'rail-crossbuck': {
+      ctx.lineCap = 'butt';
+      for (const [color, lw] of [['#c41e1e', sz * 0.18], ['#f5f6f2', sz * 0.12]] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(pad + w * 0.12, pad + h * 0.12);
+        ctx.lineTo(pad + w * 0.88, pad + h * 0.88);
+        ctx.moveTo(pad + w * 0.88, pad + h * 0.12);
+        ctx.lineTo(pad + w * 0.12, pad + h * 0.88);
+        ctx.stroke();
+      }
+      break;
+    }
+  }
+  ctx.restore();
+}
+
+interface SignRecord {
+  readonly sign: PlacedRoadSign;
+  readonly postStart: number;
+  readonly postEnd: number;
+  readonly faceStart: number;
+  readonly faceEnd: number;
+  baseY: number;
+  grounded: boolean;
+}
+
+interface SignCell {
+  readonly key: string;
+  readonly signs: PlacedRoadSign[];
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  postMesh: THREE.Mesh | null;
+  faceMesh: THREE.Mesh | null;
+  records: SignRecord[];
+  postBaseY: Float32Array | null;
+  faceBaseY: Float32Array | null;
+  lastRevision: number;
+  lastBridgeRevision: number;
+}
+
+/**
+ * Runtime renderer for official roadside signs observed in dash-cam footage.
+ * Spatially partitioned into 512 m cells with lazy GPU creation and full GPU disposal when out of range.
+ */
+export class RoadSigns {
+  readonly group = new THREE.Group();
+  readonly placed: readonly PlacedRoadSign[];
+  private readonly cullRange: number;
+  private readonly cells: SignCell[] = [];
+  private atlas: THREE.CanvasTexture | null = null;
+  private postMat: THREE.MeshLambertMaterial | null = null;
+  private faceMat: THREE.MeshLambertMaterial | null = null;
+  private keyIndex = new Map<string, number>();
+  private atlasCols = 1;
+  private atlasRows = 1;
+
+  constructor(
+    private readonly roads: Roads,
+    private readonly terrain: Terrain,
+    village: readonly [number, number],
+    low: boolean,
+    modern = true,
+    entries: readonly ObservedRoadSign[] = OBSERVED_ROAD_SIGNS,
+  ) {
+    this.group.name = 'Observed road signs';
+    this.cullRange = low ? CULL_LOW : CULL_HIGH;
+    this.placed = resolveObservedSigns(roads.roads, village, modern && !terrain.cartRoads, entries);
+
+    const byCell = new Map<string, PlacedRoadSign[]>();
+    for (const s of this.placed) {
+      const key = `${Math.floor(s.x / CELL_SIZE)},${Math.floor(s.z / CELL_SIZE)}`;
+      let list = byCell.get(key);
+      if (!list) byCell.set(key, list = []);
+      list.push(s);
+    }
+    for (const [key, signs] of byCell) {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const s of signs) {
+        if (s.x < minX) minX = s.x;
+        if (s.x > maxX) maxX = s.x;
+        if (s.z < minZ) minZ = s.z;
+        if (s.z > maxZ) maxZ = s.z;
+      }
+      this.cells.push({
+        key, signs, minX, maxX, minZ, maxZ,
+        postMesh: null, faceMesh: null, records: [], postBaseY: null, faceBaseY: null,
+        lastRevision: -1, lastBridgeRevision: -1,
+      });
+    }
+  }
+
+  private ensureSharedResources(): boolean {
+    if (this.atlas && this.postMat && this.faceMat) return true;
+    if (!this.placed.length || typeof document === 'undefined') return false;
+
+    const keyIndex = new Map<string, number>();
+    const uniqueEntries: ObservedRoadSign[] = [];
+    for (const p of this.placed) {
+      const k = signKey(p.entry);
+      if (!keyIndex.has(k)) {
+        keyIndex.set(k, uniqueEntries.length);
+        uniqueEntries.push(p.entry);
+      }
+    }
+    const cols = Math.max(1, Math.ceil(Math.sqrt(uniqueEntries.length)));
+    const rows = Math.max(1, Math.ceil(uniqueEntries.length / cols));
+    const canvas = document.createElement('canvas');
+    canvas.width = cols * TILE_PX;
+    canvas.height = rows * TILE_PX;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      uniqueEntries.forEach((entry, i) => {
+        const col = i % cols, row = Math.floor(i / cols);
+        paintSignTile(ctx, entry, col * TILE_PX, row * TILE_PX, TILE_PX);
+      });
+    }
+    const atlas = new THREE.CanvasTexture(canvas);
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    atlas.anisotropy = 4;
+    atlas.needsUpdate = true;
+
+    this.keyIndex = keyIndex;
+    this.atlasCols = cols;
+    this.atlasRows = rows;
+    this.atlas = atlas;
+    this.postMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.faceMat = new THREE.MeshLambertMaterial({
+      map: atlas,
+      alphaTest: 0.5,
+      side: THREE.FrontSide,
+    });
+    return true;
+  }
+
+  private buildCell(cell: SignCell): void {
+    if (cell.postMesh || !this.ensureSharedResources()) return;
+    const postPos: number[] = [], postNorm: number[] = [], postCol: number[] = [], postIdx: number[] = [];
+    const facePos: number[] = [], faceNorm: number[] = [], faceUv: number[] = [], faceIdx: number[] = [];
+    const records: SignRecord[] = [];
+
+    const pushBox = (
+      cx: number, cy: number, cz: number, yaw: number,
+      lx: number, ly: number, lz: number,
+      w: number, h: number, d: number,
+      r: number, g: number, b: number,
+    ) => {
+      const cos = Math.cos(yaw), sin = Math.sin(yaw);
+      const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+      const toW = (px: number, py: number, pz: number): [number, number, number] => [
+        cx + px * cos + pz * sin,
+        cy + py,
+        cz - px * sin + pz * cos,
+      ];
+      const toN = (nx: number, ny: number, nz: number): [number, number, number] => [
+        nx * cos + nz * sin,
+        ny,
+        -nx * sin + nz * cos,
+      ];
+      const faces: { n: [number, number, number]; v: [number, number, number][] }[] = [
+        { n: [0, 0, 1], v: [[-hw, -hh, hd], [hw, -hh, hd], [hw, hh, hd], [-hw, hh, hd]] },
+        { n: [0, 0, -1], v: [[hw, -hh, -hd], [-hw, -hh, -hd], [-hw, hh, -hd], [hw, hh, -hd]] },
+        { n: [1, 0, 0], v: [[hw, -hh, hd], [hw, -hh, -hd], [hw, hh, -hd], [hw, hh, hd]] },
+        { n: [-1, 0, 0], v: [[-hw, -hh, -hd], [-hw, -hh, hd], [-hw, hh, hd], [-hw, hh, -hd]] },
+        { n: [0, 1, 0], v: [[-hw, hh, hd], [hw, hh, hd], [hw, hh, -hd], [-hw, hh, -hd]] },
+      ];
+      for (const f of faces) {
+        const base = postPos.length / 3;
+        const [nx, ny, nz] = toN(f.n[0], f.n[1], f.n[2]);
+        for (const [vx, vy, vz] of f.v) {
+          const [wx, wy, wz] = toW(lx + vx, ly + vy, lz + vz);
+          postPos.push(wx, wy, wz);
+          postNorm.push(nx, ny, nz);
+          postCol.push(r, g, b);
+        }
+        postIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    };
+
+    // Push a shaped grey metallic backplate (facing local -Z) for non-rectangular signs so behind-views never mirror the front.
+    const pushBackPoly = (
+      cx: number, cy: number, cz: number, yaw: number,
+      poly: readonly [number, number][],
+      bz: number,
+    ) => {
+      if (poly.length < 3) return;
+      const cos = Math.cos(yaw), sin = Math.sin(yaw);
+      const nx = -sin, ny = 0, nz = -cos;
+      const base = postPos.length / 3;
+      for (const [lx, ly] of poly) {
+        postPos.push(cx + lx * cos + bz * sin, cy + ly, cz - lx * sin + bz * cos);
+        postNorm.push(nx, ny, nz);
+        postCol.push(0.48, 0.50, 0.51);
+      }
+      // Polygons are wound clockwise in local XY, so (base, base + i, base + i + 1) faces outward along -Z.
+      for (let i = 1; i < poly.length - 1; i++) {
+        postIdx.push(base, base + i, base + i + 1);
+      }
+    };
+
+    for (const sign of cell.signs) {
+      const postStart = postPos.length / 3;
+      const faceStart = facePos.length / 3;
+      const topY = sign.bottomY + sign.height;
+      const postH = topY + POST_FOOT - 0.08;
+      const postMidY = -POST_FOOT + postH * 0.5;
+      const postXs = sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
+      for (const px of postXs) {
+        pushBox(sign.x, 0, sign.z, sign.yaw, px, postMidY, -POST_D * 0.5 - BACK_THICK, POST_W, postH, POST_D, 0.42, 0.44, 0.45);
+      }
+
+      const hw = sign.width * 0.5, hh = sign.height * 0.5;
+      const fcy = sign.bottomY + hh;
+      const bz = -0.004;
+      if (sign.entry.kind === 'stop') {
+        const rx = hw * 0.94, ry = hh * 0.94, cx = rx * 0.414, cy = ry * 0.414;
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [
+          [-cx, ry], [cx, ry], [rx, cy], [rx, -cy],
+          [cx, -ry], [-cx, -ry], [-rx, -cy], [-rx, cy],
+        ], bz);
+      } else if (sign.entry.kind === 'yield') {
+        const rx = hw * 0.92, ry = hh * 0.92;
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-rx, ry * 0.82], [rx, ry * 0.82], [0, -ry * 0.88]], bz);
+      } else if (sign.entry.kind === 'warning') {
+        const rx = hw * 0.94, ry = hh * 0.94;
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[0, ry], [rx, 0], [0, -ry], [-rx, 0]], bz);
+      } else if (sign.entry.kind === 'rail-crossbuck') {
+        const a = hw * 0.78, t = hw * 0.14;
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-a - t, a - t], [-a + t, a + t], [a + t, -a + t], [a - t, -a - t]], bz);
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[a - t, a + t], [a + t, a - t], [-a + t, -a - t], [-a - t, -a + t]], bz);
+      } else {
+        pushBox(sign.x, 0, sign.z, sign.yaw, 0, fcy, -BACK_THICK * 0.5, sign.width, sign.height, BACK_THICK, 0.48, 0.50, 0.51);
+      }
+      const postEnd = postPos.length / 3;
+
+      const slot = this.keyIndex.get(signKey(sign.entry)) ?? 0;
+      const col = slot % this.atlasCols, row = Math.floor(slot / this.atlasCols);
+      const u0 = (col + 0.01) / this.atlasCols, u1 = (col + 0.99) / this.atlasCols;
+      const v1 = 1 - (row + 0.01) / this.atlasRows, v0 = 1 - (row + 0.99) / this.atlasRows;
+      const cos = Math.cos(sign.yaw), sin = Math.sin(sign.yaw);
+      const fz = 0.008;
+      const base = facePos.length / 3;
+      const nx = sin, nz = cos;
+      const corners: [number, number, number, number][] = [
+        [-hw, fcy - hh, u0, v0],
+        [hw, fcy - hh, u1, v0],
+        [hw, fcy + hh, u1, v1],
+        [-hw, fcy + hh, u0, v1],
+      ];
+      for (const [lx, ly, u, v] of corners) {
+        facePos.push(sign.x + lx * cos + fz * sin, ly, sign.z - lx * sin + fz * cos);
+        faceNorm.push(nx, 0, nz);
+        faceUv.push(u, v);
+      }
+      faceIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      const faceEnd = facePos.length / 3;
+
+      records.push({ sign, postStart, postEnd, faceStart, faceEnd, baseY: 0, grounded: false });
+    }
+
+    const postGeo = new THREE.BufferGeometry();
+    postGeo.setAttribute('position', new THREE.Float32BufferAttribute(postPos, 3));
+    postGeo.setAttribute('normal', new THREE.Float32BufferAttribute(postNorm, 3));
+    postGeo.setAttribute('color', new THREE.Float32BufferAttribute(postCol, 3));
+    postGeo.setIndex(postIdx);
+    const postMesh = new THREE.Mesh(postGeo, this.postMat!);
+    postMesh.name = `road-sign-posts-${cell.key}`;
+    postMesh.frustumCulled = true;
+
+    const faceGeo = new THREE.BufferGeometry();
+    faceGeo.setAttribute('position', new THREE.Float32BufferAttribute(facePos, 3));
+    faceGeo.setAttribute('normal', new THREE.Float32BufferAttribute(faceNorm, 3));
+    faceGeo.setAttribute('uv', new THREE.Float32BufferAttribute(faceUv, 2));
+    faceGeo.setIndex(faceIdx);
+    const faceMesh = new THREE.Mesh(faceGeo, this.faceMat!);
+    faceMesh.name = `road-sign-faces-${cell.key}`;
+    faceMesh.frustumCulled = true;
+
+    cell.postBaseY = new Float32Array(postPos.length / 3);
+    for (let i = 0; i < cell.postBaseY.length; i++) cell.postBaseY[i] = postPos[i * 3 + 1];
+    cell.faceBaseY = new Float32Array(facePos.length / 3);
+    for (let i = 0; i < cell.faceBaseY.length; i++) cell.faceBaseY[i] = facePos[i * 3 + 1];
+
+    cell.records = records;
+    cell.postMesh = postMesh;
+    cell.faceMesh = faceMesh;
+    cell.lastRevision = -1;
+    cell.lastBridgeRevision = -1;
+    this.group.add(postMesh, faceMesh);
+  }
+
+  private disposeCell(cell: SignCell): void {
+    if (cell.postMesh) {
+      this.group.remove(cell.postMesh);
+      cell.postMesh.geometry.dispose();
+      cell.postMesh = null;
+    }
+    if (cell.faceMesh) {
+      this.group.remove(cell.faceMesh);
+      cell.faceMesh.geometry.dispose();
+      cell.faceMesh = null;
+    }
+    cell.records = [];
+    cell.postBaseY = null;
+    cell.faceBaseY = null;
+    cell.lastRevision = -1;
+    cell.lastBridgeRevision = -1;
+  }
+
+  private releaseSharedResources(): void {
+    if (this.postMat) { this.postMat.dispose(); this.postMat = null; }
+    if (this.faceMat) { this.faceMat.dispose(); this.faceMat = null; }
+    if (this.atlas) { this.atlas.dispose(); this.atlas = null; }
+  }
+
+  private groundCell(cell: SignCell, rev: number, bRev: number): void {
+    if (!cell.postMesh || !cell.faceMesh || !cell.postBaseY || !cell.faceBaseY) return;
+    if (rev === cell.lastRevision && bRev === cell.lastBridgeRevision) return;
+    cell.lastRevision = rev;
+    cell.lastBridgeRevision = bRev;
+
+    const pAttr = cell.postMesh.geometry.attributes.position as THREE.BufferAttribute;
+    const fAttr = cell.faceMesh.geometry.attributes.position as THREE.BufferAttribute;
+    let dirty = false;
+    for (const rec of cell.records) {
+      const h = this.terrain.heightAt(rec.sign.x, rec.sign.z);
+      const y = h ?? -500;
+      const ok = h !== null;
+      if (rec.grounded === ok && Math.abs(y - rec.baseY) < 1e-3) continue;
+      rec.baseY = y;
+      rec.grounded = ok;
+      for (let v = rec.postStart; v < rec.postEnd; v++) pAttr.setY(v, cell.postBaseY[v] + y);
+      for (let v = rec.faceStart; v < rec.faceEnd; v++) fAttr.setY(v, cell.faceBaseY[v] + y);
+      dirty = true;
+    }
+    if (dirty) {
+      pAttr.needsUpdate = true;
+      fAttr.needsUpdate = true;
+      cell.postMesh.geometry.computeBoundingSphere();
+      cell.faceMesh.geometry.computeBoundingSphere();
+    }
+  }
+
+  update(camera: THREE.Vector3): void {
+    if (!this.cells.length) return;
+    const r = this.cullRange;
+    const r2 = r * r;
+    const rev = this.terrain.dataRevision;
+    const bRev = this.roads.bridgeRevision ?? 0;
+    let activeCount = 0;
+
+    for (const cell of this.cells) {
+      const cx = Math.max(cell.minX, Math.min(camera.x, cell.maxX));
+      const cz = Math.max(cell.minZ, Math.min(camera.z, cell.maxZ));
+      const d2 = (camera.x - cx) ** 2 + (camera.z - cz) ** 2;
+      if (d2 <= r2) {
+        if (!cell.postMesh) this.buildCell(cell);
+        if (cell.postMesh) {
+          this.groundCell(cell, rev, bRev);
+          activeCount++;
+        }
+      } else if (cell.postMesh) {
+        this.disposeCell(cell);
+      }
+    }
+
+    if (activeCount === 0) {
+      this.releaseSharedResources();
+      this.group.visible = false;
+    } else {
+      this.group.visible = true;
+    }
+  }
+
+  dispose(): void {
+    for (const cell of this.cells) this.disposeCell(cell);
+    this.releaseSharedResources();
+    this.group.clear();
+  }
+}

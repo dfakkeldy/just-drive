@@ -42,6 +42,10 @@
     { "road": "Highway 19", "from": [618195.39, 5086381.93], "to": [618214.53, 5086434.54], "side": 1, "posts": "timber" },
     { "road": "Highway 19", "from": [618264.54, 5086586.52], "to": [618273.76, 5086615.07], "side": 1, "posts": "timber" },
 
+    { "road": "River Denys Road", "from": [619533.27, 5081027.99], "to": [619567.43, 5081016.86], "side": 1, "posts": "timber" },
+    { "road": "River Denys Road", "from": [619665.08, 5080960.19], "to": [619684.72, 5080939.0], "side": 1, "posts": "timber" },
+    { "road": "Chisholm-MacLean Road", "from": [619481.34, 5074554.82], "to": [619462.5, 5074571.24], "side": -1, "posts": "timber" },
+
     { "road": "Southwest Ridge Road", "from": [624360.78, 5100109.48], "to": [624384.09, 5100001.53], "side": -1, "posts": "timber" }
   ]
 }
