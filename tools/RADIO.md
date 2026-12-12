@@ -126,7 +126,7 @@ The songs with credit `ai-mabou` have words by the radio thread and music from E
 
 ## Christmas radio
 
-`105.3 POSTMARK NORTH` is a seasonal Christmas station (`"season": "christmas"`), sitting right after `103.5` on the dial. Individual tracks on `103.5`, `107.3`, `92.5` and `88.3` also carry `"season": "christmas"`. All 19 Christmas songs are original lyrics and melodies made with ElevenLabs Music (`music_v2_5`, Creator plan); their scripts and records live in `data/audio/make/christmas/`.
+`105.3 POSTMARK NORTH` is a seasonal Christmas station (`"season": "christmas"`), sitting right after `103.5` on the dial. Individual tracks on `103.5`, `107.3`, `92.5` and `88.3` also carry `"season": "christmas"`, and `94.9 THE PARTY LINE` carries the 7-part Judique parcel mix-up story arc (`"season": "christmas"`, Part 17 of `tools/radio-talk/scripts.md`). All 19 Christmas songs are original lyrics and melodies made with ElevenLabs Music (`music_v2_5`, Creator plan); their scripts and records live in `data/audio/make/christmas/`.
 
 - **When it plays (`web/src/radio-season.ts`):** from 1 Dec to 6 Jan inclusive by the game date (modern era only; `1884` stays off), or when turned on by `?christmas=1` / `?xmas=1`, `?tour=lights`, or the Settings toggle (`mmm.christmas`). `?christmas=0` / `?xmas=0` turns it off even in December.
 - **Off-season:** `readRadio()` filters out every station and track marked `"season": "christmas"`. A saved `105.3` dial falls back cleanly to `103.5` without overwriting `localStorage`.

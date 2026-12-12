@@ -68,7 +68,29 @@ TITLES = {
     'talk-real-ns-marks-the-spot-2': 'Ad: NS Marks The Spot',
     'talk-real-echo-2': 'Ad: Echo',
     'talk-real-donate-c': 'A Coffee for the Developer',
+    # Part 17: Judique parcel mix-up story arc (Christmas season, 1 Dec to 6 Jan)
+    'talk-call-mixup-fruitcake': 'Mail Madness: Wrong Village, Wrong Fruitcake',
+    'talk-call-mixup-empty': 'Mail Madness: Nothing in Mabou',
+    'talk-call-mixup-moo': 'Mail Madness: The Box That Moos',
+    'talk-call-mixup-mines': 'Mail Madness: Quiet on the Washboard',
+    'talk-call-mixup-driver': 'Mail Madness: Live on the Line with the Carrier',
+    'talk-road-mixup-swap-shop': 'Swap Shop: The Parcel Trade-Back',
+    'talk-news-mixup': 'News on the Hour: The Parcel Mix-Up',
 }
+# Ordered Christmas story arc (Part 17): each stem sits immediately after its anchor in the year-round order,
+# forming a ~15 min chronological block after talk-call-soaked ("the carrier doesn't go to Judique").
+ARC_SETUP = 'talk-call-soaked'
+ARC_AFTER = (
+    ('talk-ident-4', 'talk-call-mixup-fruitcake'),
+    ('talk-ad-hedges', 'talk-call-mixup-empty'),
+    ('talk-ident-9', 'talk-call-mixup-moo'),
+    ('talk-quiz-mailbox', 'talk-call-mixup-mines'),
+    ('talk-promo-long-way-round-3', 'talk-call-mixup-driver'),
+    ('talk-real-donate-c', 'talk-road-mixup-swap-shop'),
+    ('talk-promo-please-hold-3', 'talk-news-mixup'),
+)
+ARC_STEMS = tuple(stem for _, stem in ARC_AFTER)
+SEASONAL = {stem: 'christmas' for stem in ARC_STEMS}
 # On hold: pieces that wait for the owner's yes. This script never adds a held piece. Remove a stem here only when he
 # has said yes. The three pieces with Bernadette, who is clearly the carrier's mother, were here from 16 Nov 2026; the
 # owner said "Yes to the mother" on 17 Nov 2026.
@@ -98,15 +120,77 @@ def station_of(stem: str) -> str:
     return stem.removeprefix('talk-promo-').rstrip('-23')
 
 
+def _can_insert(out: list, i: int, stem: str) -> bool:
+    prev_s = out[i - 1] if i > 0 else out[-1]
+    next_s = out[i] if i < len(out) else out[0]
+    return not clash(prev_s, stem) and not clash(stem, next_s)
+
+
+def _call_excess(stems: list) -> int:
+    calls = [s in TITLES for s in stems if kind(s) == 'call']
+    if not calls:
+        return 0
+    spare = abs(calls.count(True) - calls.count(False))
+    runs = sum(1 for i, c in enumerate(calls) if c == calls[(i + 1) % len(calls)])
+    return max(0, runs - spare)
+
+
+def place_arc(base: list, arc: list) -> list:
+    """Places recorded seasonal arc pieces in chronological order without disturbing the year-round order."""
+    if not arc:
+        return list(base)
+    want = [s for s in ARC_STEMS if s in arc]
+    anchor_of = {stem: anchor for anchor, stem in ARC_AFTER}
+    if all(anchor_of[s] in base for s in want):
+        anchored = list(base)
+        for s in want:
+            anchored.insert(anchored.index(anchor_of[s]) + 1, s)
+        if not _base_faults(anchored):
+            positions = [anchored.index(s) for s in want]
+            if positions == sorted(positions) and (ARC_SETUP not in anchored or anchored.index(ARC_SETUP) < positions[0]):
+                return anchored
+    # Fallback when an anchor moved, is missing, or clashes: backtrack across valid slots in story order.
+    start_cursor = base.index(ARC_SETUP) + 1 if ARC_SETUP in base else 0
+    budget = [2000]
+
+    def search(out: list, k: int, cursor: int):
+        if k == len(want):
+            return out if not _base_faults(out) else None
+        if budget[0] <= 0:
+            return None
+        budget[0] -= 1
+        stem = want[k]
+        anchor = anchor_of[stem]
+        pref = max(cursor, out.index(anchor) + 1) if anchor in out else cursor
+        cands = [i for i in range(pref, len(out) + 1) if _can_insert(out, i, stem)]
+        cands += [i for i in range(cursor, pref) if _can_insert(out, i, stem)]
+        if kind(stem) == 'call':
+            cands.sort(key=lambda i: _call_excess(out[:i] + [stem] + out[i:]))
+        for i in cands:
+            got = search(out[:i] + [stem] + out[i:], k + 1, i + 1)
+            if got is not None:
+                return got
+        return None
+
+    found = search(list(base), 0, start_cursor)
+    if found is None:
+        raise SystemExit('no non-clashing chronological placement for parcel mix-up arc')
+    return found
+
+
 def order(old: list, new: list) -> list:
     """`old` is the catalogue's order of the entries it has; `new` are the stems to add, in the order of TITLES."""
+    arc = [s for s in ARC_STEMS if s in new]
+    regular_new = [s for s in new if s not in SEASONAL]
+    if not regular_new and old and not faults(old):
+        return place_arc(old, arc)
     by = lambda stems, k: [s for s in stems if kind(s) == k]
-    calls = spread(by(new, 'call'), by(old, 'call'))
-    others = spread(spread(by(old, 'show'), by(new, 'show')), spread(by(old, 'interview'), by(new, 'interview')))
+    calls = spread(by(regular_new, 'call'), by(old, 'call'))
+    others = spread(spread(by(old, 'show'), by(regular_new, 'show')), spread(by(old, 'interview'), by(regular_new, 'interview')))
     long = spread(calls, others)
-    promos = sorted(by(old + new, 'promo'), key=lambda s: (s[-1] if s[-1] in '23' else '1', station_of(s)))
-    short = spread(spread(by(old, 'ident'), by(new, 'ident')), spread(by(old, 'ad'), by(new, 'ad')),
-                   spread(by(old, 'tip'), by(new, 'tip')), promos, spread(by(old, 'real'), by(new, 'real')))
+    promos = sorted(by(old + regular_new, 'promo'), key=lambda s: (s[-1] if s[-1] in '23' else '1', station_of(s)))
+    short = spread(spread(by(old, 'ident'), by(regular_new, 'ident')), spread(by(old, 'ad'), by(regular_new, 'ad')),
+                   spread(by(old, 'tip'), by(regular_new, 'tip')), promos, spread(by(old, 'real'), by(regular_new, 'real')))
     # Deal the short pieces into the gaps after the long ones, as evenly as their number allows.
     out, at = [], 0
     for n, piece in enumerate(long):
@@ -134,10 +218,10 @@ def order(old: list, new: list) -> list:
         else:
             raise SystemExit(f'no place for {piece}')
     first = next(i for i, s in enumerate(out) if kind(s) == 'ident')   # the list starts with an ident, as before
-    return out[first:] + out[:first]
+    return place_arc(out[first:] + out[:first], arc)
 
 
-def faults(stems: list) -> list:
+def _base_faults(stems: list) -> list:
     size, out = len(stems), []
     for stem in sorted(set(stems)):
         if stems.count(stem) > 1:
@@ -155,6 +239,36 @@ def faults(stems: list) -> list:
     return out
 
 
+def faults(stems: list, tracks: list = None) -> list:
+    out = _base_faults(stems)
+    present_arc = [s for s in ARC_STEMS if s in stems]
+    if present_arc:
+        missing_arc = [s for s in ARC_STEMS if s not in stems]
+        if missing_arc:
+            out.append('incomplete parcel mix-up arc; missing: ' + ', '.join(missing_arc))
+        positions = [stems.index(s) for s in present_arc]
+        if positions != sorted(positions):
+            out.append('parcel mix-up arc is out of chronological order')
+        if ARC_SETUP not in stems:
+            out.append(f'{ARC_SETUP} is missing ahead of the parcel mix-up arc')
+        elif stems.index(ARC_SETUP) > positions[0]:
+            out.append(f'{ARC_SETUP} must stay ahead of the parcel mix-up arc')
+        off = [s for s in stems if s not in SEASONAL]
+        out += [f'off-season: {f}' for f in _base_faults(off)]
+    if tracks is not None:
+        for t in tracks:
+            want_season = SEASONAL.get(t['source'])
+            if want_season and t.get('season') != want_season:
+                out.append(f'{t["source"]} must have season "{want_season}"')
+        off_tracks = [t['source'] for t in tracks if not t.get('season')]
+        if len(off_tracks) != len(stems):
+            for f in _base_faults(off_tracks):
+                msg = f'off-season: {f}'
+                if msg not in out:
+                    out.append(msg)
+    return out
+
+
 def made(record: dict) -> str:
     """The credit's `source` for a take: its request, and the requests of the lines that were made again alone."""
     source = f'ElevenLabs text-to-dialogue API, model {record["model"]}, request {record["request_id"]}'
@@ -168,7 +282,12 @@ def made(record: dict) -> str:
 
 def entry(stem: str) -> dict:
     record = json.loads((MAKE / f'{stem}.json').read_text())
-    return {'source': stem, 'title': TITLES[stem], 'public': True, 'credit': 'talk', 'credit_overrides': {'source': made(record), 'date': record['date']}}
+    out = {'source': stem, 'title': TITLES[stem], 'public': True}
+    if stem in SEASONAL:
+        out['season'] = SEASONAL[stem]
+    out['credit'] = 'talk'
+    out['credit_overrides'] = {'source': made(record), 'date': record['date']}
+    return out
 
 
 def unbuilt(stems) -> list:
@@ -185,7 +304,7 @@ def main() -> int:
     if waiting:   # its mp3 was cut at the old line times
         raise SystemExit('line times moved but not built again: ' + ', '.join(waiting) + '; run make_talk.py for each first')
     if '--check' in sys.argv:
-        wrong = faults(listed)
+        wrong = faults(listed, station['tracks'])
         print('\n'.join(wrong) or f'{len(listed)} tracks in order')
         return 1 if wrong else 0
     twice = sorted({s for s in listed if listed.count(s) > 1})
@@ -194,15 +313,20 @@ def main() -> int:
     have = {t['source']: t for t in station['tracks']}
     old = [s for s in have if s not in TITLES]
     new = [s for s in TITLES if s not in HELD and (s in have or ((SRC / f'{s}.mp3').exists() and (MAKE / f'{s}.json').exists()))]
-    if set(old + new) == set(have) and not faults(listed):
+    if set(old + new) == set(have) and not faults(listed, station['tracks']):
         print(f'{len(listed)} tracks in order; nothing to add, so the order stays as it is'
               + (f'; on hold: {", ".join(HELD)}' if HELD else ''))
         return 0
-    stems = order(old, new)
-    wrong = faults(stems)
+    base = [s for s in listed if s not in SEASONAL]
+    if set(base) == set(old + [s for s in new if s not in SEASONAL]) and not faults(base):
+        stems = place_arc(base, [s for s in new if s in SEASONAL])
+    else:
+        stems = order(old, new)
+    built_tracks = [have.get(s) or entry(s) for s in stems]
+    wrong = faults(stems, built_tracks)
     if wrong:
         raise SystemExit('\n'.join(wrong))
-    station['tracks'] = [have.get(s) or entry(s) for s in stems]
+    station['tracks'] = built_tracks
     CATALOGUE.write_text(json.dumps(catalogue, indent=2, ensure_ascii=False) + '\n')
     left = [s for s in TITLES if s not in stems and s not in HELD]
     print(f'{len(stems)} tracks in order ({len(new)} from round 2)' + (f'; not recorded yet: {", ".join(left)}' if left else '')

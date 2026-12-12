@@ -242,7 +242,14 @@
         "talk-promo-second-delivery-3",
         "talk-real-ns-marks-the-spot-2",
         "talk-real-echo-2",
-        "talk-real-donate-c"
+        "talk-real-donate-c",
+        "talk-call-mixup-fruitcake",
+        "talk-call-mixup-empty",
+        "talk-call-mixup-moo",
+        "talk-call-mixup-mines",
+        "talk-call-mixup-driver",
+        "talk-road-mixup-swap-shop",
+        "talk-news-mixup"
       ],
       "requires": [
         "Claude",

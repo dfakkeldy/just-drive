@@ -978,6 +978,17 @@
           }
         },
         {
+          "source": "talk-call-mixup-fruitcake",
+          "title": "Mail Madness: Wrong Village, Wrong Fruitcake",
+          "public": true,
+          "season": "christmas",
+          "credit": "talk",
+          "credit_overrides": {
+            "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request LXLZY5X7Rw5kTQaZBjWT",
+            "date": "2026-12-12"
+          }
+        },
+        {
           "source": "talk-tip-picture",
           "title": "Tip: A Faster Picture",
           "public": true,
@@ -1005,6 +1016,17 @@
           "credit_overrides": {
             "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request xK75ZmxJcJuaicLWw6pq",
             "date": "2026-11-15"
+          }
+        },
+        {
+          "source": "talk-call-mixup-empty",
+          "title": "Mail Madness: Nothing in Mabou",
+          "public": true,
+          "season": "christmas",
+          "credit": "talk",
+          "credit_overrides": {
+            "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request ay2DbNGgfnYOAfZPZ1YD",
+            "date": "2026-12-12"
           }
         },
         {
@@ -1038,6 +1060,17 @@
           }
         },
         {
+          "source": "talk-call-mixup-moo",
+          "title": "Mail Madness: The Box That Moos",
+          "public": true,
+          "season": "christmas",
+          "credit": "talk",
+          "credit_overrides": {
+            "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request aZIbSPRO4qJi8CNH5EJb",
+            "date": "2026-12-12"
+          }
+        },
+        {
           "source": "talk-tip-together",
           "title": "Tip: Drive with Others",
           "public": true,
@@ -1058,6 +1091,17 @@
           }
         },
         {
+          "source": "talk-call-mixup-mines",
+          "title": "Mail Madness: Quiet on the Washboard",
+          "public": true,
+          "season": "christmas",
+          "credit": "talk",
+          "credit_overrides": {
+            "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request yngph5Az0Lg7gL7rahgE",
+            "date": "2026-12-12"
+          }
+        },
+        {
           "source": "talk-promo-long-way-round-3",
           "title": "On the dial: 103.5",
           "public": true,
@@ -1065,6 +1109,17 @@
           "credit_overrides": {
             "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request 3qd4xg1PpS6iCHlTvaKl",
             "date": "2026-11-16"
+          }
+        },
+        {
+          "source": "talk-call-mixup-driver",
+          "title": "Mail Madness: Live on the Line with the Carrier",
+          "public": true,
+          "season": "christmas",
+          "credit": "talk",
+          "credit_overrides": {
+            "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request JsCAOrHkpaA1WtzamXqx",
+            "date": "2026-12-12"
           }
         },
         {
@@ -1098,6 +1153,17 @@
           }
         },
         {
+          "source": "talk-road-mixup-swap-shop",
+          "title": "Swap Shop: The Parcel Trade-Back",
+          "public": true,
+          "season": "christmas",
+          "credit": "talk",
+          "credit_overrides": {
+            "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request XEVErqurcm4V7WtKZrIx",
+            "date": "2026-12-12"
+          }
+        },
+        {
           "source": "talk-interview-beyond",
           "title": "The Developer: Beyond Mabou",
           "public": true,
@@ -1115,6 +1181,17 @@
           "credit_overrides": {
             "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request TcwNLjG1sFPovX7tleH6",
             "date": "2026-11-16"
+          }
+        },
+        {
+          "source": "talk-news-mixup",
+          "title": "News on the Hour: The Parcel Mix-Up",
+          "public": true,
+          "season": "christmas",
+          "credit": "talk",
+          "credit_overrides": {
+            "source": "ElevenLabs text-to-dialogue API, model eleven_v4, request VIxujNnBw9cOMN4RvwmW",
+            "date": "2026-12-12"
           }
         },
         {

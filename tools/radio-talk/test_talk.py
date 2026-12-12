@@ -165,7 +165,7 @@ def test_heard_with_an_h() -> None:
 
 
 def test_order() -> None:
-    old = [f'talk-call-old{n}' for n in range(10)] + [f'talk-ident-{n}' for n in range(1, 6)] + ['talk-ad-a', 'talk-ad-b', 'talk-tip-a',
+    old = [order.ARC_SETUP] + [f'talk-call-old{n}' for n in range(9)] + [f'talk-ident-{n}' for n in range(1, 6)] + ['talk-ad-a', 'talk-ad-b', 'talk-tip-a',
            'talk-tip-b', 'talk-promo-flag-up', 'talk-promo-shoulder', 'talk-real-echo', 'talk-interview-land', 'talk-road-report-swap-shop']
     held = 'talk-call-mother'   # any round 2 piece: the list is empty when nothing waits for the owner
     new = [s for s in order.TITLES if s != held]
@@ -181,6 +181,67 @@ def test_order() -> None:
     assert not any('on hold' in fault for fault in order.faults(stems + [held]))
     assert any('same kind' in fault for fault in order.faults(['talk-ident-1', 'talk-ident-2', 'talk-call-a', 'talk-tip-a']))
     assert all(stem in order.TITLES for stem in order.HELD)
+    # Part 17 Christmas parcel mix-up arc: ordered block after talk-call-soaked, valid both in-season and off-season.
+    real_949 = [t['source'] for s in json.loads(order.CATALOGUE.read_text())['stations'] if s['dial'] == order.DIAL for t in s['tracks']]
+    year_round = [s for s in real_949 if s not in order.SEASONAL]
+    with_arc = order.place_arc(year_round, list(order.ARC_STEMS))
+    arc_tracks = [{'source': s, **({'season': order.SEASONAL[s]} if s in order.SEASONAL else {})} for s in with_arc]
+    assert order.faults(with_arc, arc_tracks) == [], order.faults(with_arc, arc_tracks)
+    assert [s for s in with_arc if s not in order.SEASONAL] == year_round
+    assert with_arc.index(order.ARC_SETUP) < with_arc.index(order.ARC_STEMS[0])
+    assert [with_arc.index(s) for s in order.ARC_STEMS] == sorted(with_arc.index(s) for s in order.ARC_STEMS)
+    # Fault detection: reversed arc, setup missing or after arc, incomplete arc, missing season tag, off-season clash.
+    swapped = list(with_arc)
+    a, b = swapped.index(order.ARC_STEMS[0]), swapped.index(order.ARC_STEMS[1])
+    swapped[a], swapped[b] = swapped[b], swapped[a]
+    assert any('chronological order' in f for f in order.faults(swapped))
+    no_setup = [s for s in with_arc if s != order.ARC_SETUP]
+    assert any('missing ahead' in f for f in order.faults(no_setup))
+    late_setup = no_setup + [order.ARC_SETUP]
+    assert any(order.ARC_SETUP in f for f in order.faults(late_setup))
+    partial_arc = [s for s in with_arc if s != order.ARC_STEMS[-1]]
+    assert any('incomplete parcel mix-up arc' in f for f in order.faults(partial_arc))
+    untagged = [{k: v for k, v in t.items() if k != 'season'} if t['source'] == order.ARC_STEMS[0] else t for t in arc_tracks]
+    assert any('must have season' in f for f in order.faults(with_arc, untagged))
+    off_clash = ['talk-ident-1', 'talk-call-mixup-fruitcake', 'talk-ident-2', 'talk-call-wrong-box']
+    assert any('off-season: same kind' in f for f in order.faults(off_clash))
+    # Normal command recovers when a year-round neighbour (talk-tip-picture) is removed from the catalogue.
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        tmp_cat = pathlib.Path(folder) / 'radio_stations.json'
+        plan = json.loads(order.CATALOGUE.read_text())
+        s94 = next(s for s in plan['stations'] if s['dial'] == order.DIAL)
+        s94['tracks'] = [t for t in s94['tracks'] if t['source'] != 'talk-tip-picture']
+        tmp_cat.write_text(json.dumps(plan))
+        saved = (order.CATALOGUE, order.SRC, order.MAKE, sys.argv)
+        try:
+            order.CATALOGUE = tmp_cat
+            order.SRC = order.MAKE = pathlib.Path(folder)
+            sys.argv = ['order_talk.py']
+            assert order.main() == 0
+            reordered = next(s for s in json.loads(tmp_cat.read_text())['stations'] if s['dial'] == order.DIAL)['tracks']
+            reordered_stems = [t['source'] for t in reordered]
+            assert order.faults(reordered_stems, reordered) == [], order.faults(reordered_stems, reordered)
+            assert [s for s in reordered_stems if s not in order.SEASONAL] == [s for s in year_round if s != 'talk-tip-picture']
+            # Backtracking also recovers when an anchor moves late in the list (swapped quiz and news).
+            plan = json.loads(order.CATALOGUE.read_text())
+            full = json.loads(saved[0].read_text())
+            by_src = {t['source']: t for s in full['stations'] if s['dial'] == order.DIAL for t in s['tracks']}
+            swapped_base = list(year_round)
+            qi, ni = swapped_base.index('talk-quiz-mailbox'), swapped_base.index('talk-news-on-the-hour')
+            swapped_base[qi], swapped_base[ni] = swapped_base[ni], swapped_base[qi]
+            next(s for s in plan['stations'] if s['dial'] == order.DIAL)['tracks'] = [by_src[s] for s in swapped_base]
+            tmp_cat.write_text(json.dumps(plan))
+            for stem in order.ARC_STEMS:
+                (order.SRC / f'{stem}.mp3').touch()
+                (order.MAKE / f'{stem}.json').write_text(json.dumps({'model': 'eleven_v4', 'request_id': 'test', 'date': '2026-12-12'}))
+            assert order.main() == 0
+            reordered = next(s for s in json.loads(tmp_cat.read_text())['stations'] if s['dial'] == order.DIAL)['tracks']
+            reordered_stems = [t['source'] for t in reordered]
+            assert order.faults(reordered_stems, reordered) == [], order.faults(reordered_stems, reordered)
+            assert [s for s in reordered_stems if s not in order.SEASONAL] == swapped_base
+        finally:
+            order.CATALOGUE, order.SRC, order.MAKE, sys.argv = saved
     # The credit names every request: the take, and each line that was made again alone.
     take = {'model': 'eleven_v4', 'request_id': 'aaa'}
     assert order.made(take) == 'ElevenLabs text-to-dialogue API, model eleven_v4, request aaa'
