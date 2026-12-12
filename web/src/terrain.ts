@@ -488,7 +488,32 @@ export class Terrain {
   private readonly extraRoots: { level: number; i: number; j: number }[] = [];
   private readonly extraRootKeys = new Set<string>();
   private readonly prefetchedPngs = new Map<string, Promise<Uint8ClampedArray>>();
+  private prefetchGen = 0;
   private crossingMidGates: readonly { x: number; z: number }[] = [];
+
+  private resolveTileSource(key: string) {
+    const src = this.tileSources.get(key);
+    if (!src) {
+      return {
+        base: this.base,
+        name: key,
+        direct: false,
+        hasRoad: this.hasRoad.has(key),
+        heightScale: this.manifest.height.scale,
+        heightOffset: this.manifest.height.offset,
+        canopyScale: this.manifest.canopy.scale,
+      };
+    }
+    return {
+      base: src.base,
+      name: `${src.level}/${src.i}_${src.j}`,
+      direct: true,
+      hasRoad: src.hasRoad,
+      heightScale: src.heightScale,
+      heightOffset: src.heightOffset,
+      canopyScale: src.canopyScale,
+    };
+  }
 
   /** Register world-space crossing gates so coarse L4 edges near crossings fade their canopy cleanly. */
   registerCrossingGates(gates: readonly { x: number; z: number }[]): void {
@@ -569,24 +594,40 @@ export class Terrain {
     return out;
   }
 
-  /** Start decoding PNGs for the arrival column and road ahead in parallel while boot finishes. */
+  /** Start bounded decoding of critical arrival PNGs (capped at 16 files, at most MAX_LOADS concurrent). */
   preloadArrivalTiles(x: number, z: number, heading: number): void {
-    const startRead = (base: string, path: string, direct: boolean) => {
+    const MAX_PREFETCH_PNGS = 16;
+    const gen = ++this.prefetchGen;
+    this.prefetchedPngs.clear();
+    const items = this.arrivalTileKeys(x, z, heading).sort((a, b) => a.prio - b.prio);
+    const jobs: Array<{ cacheKey: string; base: string; path: string; direct: boolean }> = [];
+    const seen = new Set<string>();
+    const enqueue = (base: string, path: string, direct: boolean) => {
+      if (jobs.length >= MAX_PREFETCH_PNGS) return;
       const cacheKey = `${base}|${path}`;
-      if (this.prefetchedPngs.has(cacheKey)) return;
-      const p = direct ? readDirectPng(base, path) : readPng(base, path);
-      p.catch(() => { if (this.prefetchedPngs.get(cacheKey) === p) this.prefetchedPngs.delete(cacheKey); });
-      this.prefetchedPngs.set(cacheKey, p);
+      if (seen.has(cacheKey)) return;
+      seen.add(cacheKey);
+      jobs.push({ cacheKey, base, path, direct });
     };
-    for (const item of this.arrivalTileKeys(x, z, heading)) {
-      const key = `${item.level}/${item.i}_${item.j}`;
-      const src = this.tileSources.get(key);
-      const base = src ? src.base : this.base;
-      const name = src ? `${src.level}/${src.i}_${src.j}` : key;
-      const direct = !!src;
-      startRead(base, `${name}.png`, direct);
-      if (src ? src.hasRoad : this.hasRoad.has(key)) startRead(base, `${name}.r.png`, direct);
+    for (const item of items) {
+      if (jobs.length >= MAX_PREFETCH_PNGS) break;
+      const src = this.resolveTileSource(`${item.level}/${item.i}_${item.j}`);
+      enqueue(src.base, `${src.name}.png`, src.direct);
+      if (src.hasRoad) enqueue(src.base, `${src.name}.r.png`, src.direct);
     }
+    let next = 0;
+    const pumpPrefetch = () => {
+      if (this.prefetchGen !== gen || next >= jobs.length) return;
+      const job = jobs[next++];
+      const p = (job.direct ? readDirectPng(job.base, job.path) : readPng(job.base, job.path)).finally(() => {
+        if (this.prefetchGen !== gen) this.prefetchedPngs.delete(job.cacheKey);
+        pumpPrefetch();
+      });
+      p.catch(() => { if (this.prefetchedPngs.get(job.cacheKey) === p) this.prefetchedPngs.delete(job.cacheKey); });
+      this.prefetchedPngs.set(job.cacheKey, p);
+    };
+    const workers = Math.min(MAX_LOADS, jobs.length);
+    for (let w = 0; w < workers; w++) pumpPrefetch();
   }
 
   /** Queue all unready arrival tiles with top priority so the ancestor chain and road ahead build before distant tiles. */
@@ -600,8 +641,9 @@ export class Terrain {
     }
   }
 
-  /** Release any unconsumed pre-decoded PNG promises once arrival completes. */
+  /** Cancel pending prefetch work and release any unconsumed pre-decoded PNG promises. */
   clearPrefetchedTiles(): void {
+    this.prefetchGen++;
     this.prefetchedPngs.clear();
   }
 
@@ -837,13 +879,17 @@ export class Terrain {
       for (let level = this.maxLevel; level >= 0; level--) {
         const size = m.size / 2 ** level, i = Math.floor(e / size), j = Math.floor(s / size), key = `${level}/${i}_${j}`;
         if (!this.exists.has(key)) continue;
+        const src = this.resolveTileSource(key);
         let page = pages.get(key);
-        if (!page) { page = readPng(this.base, `${key}.png`); pages.set(key, page); }
+        if (!page) {
+          page = src.direct ? readDirectPng(src.base, `${src.name}.png`) : readPng(src.base, `${src.name}.png`);
+          pages.set(key, page);
+        }
         const px = await page;
         const a = Math.min(T, Math.max(0, Math.round((e / size - i) * T)));
         const b = Math.min(T, Math.max(0, Math.round((s / size - j) * T)));
         const k = (b * S + a) * 4;
-        return (px[k] * 256 + px[k + 1]) * m.height.scale + m.height.offset;
+        return (px[k] * 256 + px[k + 1]) * src.heightScale + src.heightOffset;
       }
       return null;
     }));
@@ -855,7 +901,10 @@ export class Terrain {
   }
 
   private finishBurst() {
-    if (this.pending === 0) this.bursting = false;
+    if (this.pending === 0) {
+      this.bursting = false;
+      if (this.prefetchedPngs.size > 0) this.clearPrefetchedTiles();
+    }
   }
 
   private fail(t: Tile, error: unknown) {
@@ -885,12 +934,13 @@ export class Terrain {
         const t = this.builds[i].tile, body = this.body;
         const under = cam.z >= t.z0 && cam.z < t.z0 + t.size && cam.x >= t.x0 && cam.x < t.x0 + t.size ||
           body && body.z >= t.z0 && body.z < t.z0 + t.size && body.x >= t.x0 && body.x < t.x0 + t.size;
-        // Camera/car columns and crossing-arrival tiles first, current requests next; coarse before fine, then request distance.
+        // Camera/car columns first, current requests next; coarse before fine, then request distance.
         // Equal ranks keep decode arrival order. Scan in place: no per-update queue arrays.
-        const rank = (under || t.prio < 0) ? 0 : t.wanted === this.frame ? 1 : 2;
+        const rank = under ? 0 : t.wanted === this.frame ? 1 : 2;
+        const effRank = t.prio < 0 ? 0 : rank;
         const previous = this.builds[best].tile;
-        if (rank < bestRank || rank === bestRank && (t.level < previous.level || t.level === previous.level && t.prio < previous.prio)) {
-          best = i; bestRank = rank; bestUnder = !!under;
+        if (effRank < bestRank || effRank === bestRank && (t.level < previous.level || t.level === previous.level && t.prio < previous.prio)) {
+          best = i; bestRank = effRank; bestUnder = !!under;
         }
       }
       const decoded = this.builds[best], t = decoded.tile;
@@ -973,17 +1023,13 @@ export class Terrain {
 
   private async load(t: Tile) {
     const key = `${t.level}/${t.i}_${t.j}`;
-    const src = this.tileSources.get(key);
-    const base = src ? src.base : this.base;
-    const name = src ? `${src.level}/${src.i}_${src.j}` : key;
-    const direct = !!src;
-    const withRoad = src ? src.hasRoad : this.hasRoad.has(key);
+    const src = this.resolveTileSource(key);
     const [px, bakedRoad] = await Promise.all([
-      this.takePng(base, `${name}.png`, direct),
-      withRoad ? this.takePng(base, `${name}.r.png`, direct) : Promise.resolve(null),
-      ...(src ? [] : this.sites.map(s => s.prepareTile?.(t))),
+      this.takePng(src.base, `${src.name}.png`, src.direct),
+      src.hasRoad ? this.takePng(src.base, `${src.name}.r.png`, src.direct) : Promise.resolve(null),
+      ...(src.direct ? [] : this.sites.map(s => s.prepareTile?.(t))),
     ]);
-    this.applyBoundaryCanopyFade(t, px, !!src);
+    this.applyBoundaryCanopyFade(t, px, src.direct);
     return { tile: t, px, bakedRoad };
   }
 
@@ -1348,7 +1394,7 @@ export class Terrain {
   async bareGroundRays(x: number, z: number, range: number): Promise<GroundRay> {
     const m = this.manifest;
     const west = m.origin[0] - m.village[0], north = m.village[1] - m.origin[1];
-    const pages = new Map<string, Uint8ClampedArray>();
+    const pages = new Map<string, { px: Uint8ClampedArray; heightScale: number; heightOffset: number }>();
     const needed = new Set<string>();
     const bands = [[256, 256], [1024, 1024], [range, 2048]].map(([reach, tileSize]) => {
       const level = Math.max(0, Math.min(this.maxLevel, Math.floor(Math.log2(m.size / tileSize))));
@@ -1369,11 +1415,15 @@ export class Terrain {
     });
     const queue = needed.values();
     await Promise.all(Array.from({ length: MAX_LOADS }, async () => {
-      for (const key of queue) pages.set(key, await readPng(this.base, `${key}.png`));
+      for (const key of queue) {
+        const src = this.resolveTileSource(key);
+        const px = src.direct ? await readDirectPng(src.base, `${src.name}.png`) : await readPng(src.base, `${src.name}.png`);
+        pages.set(key, { px, heightScale: src.heightScale, heightOffset: src.heightOffset });
+      }
     }));
     return () => {
       let lastBand = -1, lastI = NaN, lastJ = NaN, tileSize = 0, x0 = 0, z0 = 0;
-      let pixels: Uint8ClampedArray | undefined;
+      let page: { px: Uint8ClampedArray; heightScale: number; heightOffset: number } | undefined;
       return (x, z, distance) => {
         const index = distance <= bands[0].reach ? 0 : distance <= bands[1].reach ? 1 : 2;
         const { size, tiles } = bands[index];
@@ -1382,17 +1432,18 @@ export class Terrain {
         if (index !== lastBand || i !== lastI || j !== lastJ) {
           lastBand = index; lastI = i; lastJ = j;
           const tile = tiles.get(`${i}_${j}`);
-          pixels = tile && pages.get(tile.key);
+          page = tile && pages.get(tile.key);
           if (tile) { tileSize = tile.size; x0 = tile.i * tileSize; z0 = tile.j * tileSize; }
         }
-        if (!pixels) return null;
+        if (!page) return null;
+        const pixels = page.px;
         const u = T * (e - x0) / tileSize, v = T * (s - z0) / tileSize;
         const a = Math.min(T - 1, Math.floor(u)), b = Math.min(T - 1, Math.floor(v));
         const dx = u - a, dz = v - b, k = (b * S + a) * 4;
         const top = (pixels[k] * 256 + pixels[k + 1]) * (1 - dx) + (pixels[k + 4] * 256 + pixels[k + 5]) * dx;
         const q = k + S * 4;
         const bottom = (pixels[q] * 256 + pixels[q + 1]) * (1 - dx) + (pixels[q + 4] * 256 + pixels[q + 5]) * dx;
-        return (top * (1 - dz) + bottom * dz) * m.height.scale + m.height.offset;
+        return (top * (1 - dz) + bottom * dz) * page.heightScale + page.heightOffset;
       };
     };
   }

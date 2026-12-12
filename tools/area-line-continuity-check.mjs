@@ -79,13 +79,16 @@ function makeSyntheticManifest(origin, mid, pointsByLevel) {
   };
 }
 
-function verifySuite(mod, fileOverrides = {}) {
+async function verifySuite(mod, fileOverrides = {}) {
   const {
     selectNeighbourStripTiles,
     extractNeighbourMapRoads,
     buildCrossingContinuations,
     areaMapLabel,
     isArrivalTerrainReady,
+    isSafeFallbackGround,
+    CrossingCurtain,
+    CURTAIN_MAX_WAIT_MS,
     saveCrossingFrame,
     readCrossingFrame,
     clearCrossingCurtain,
@@ -305,6 +308,44 @@ function verifySuite(mod, fileOverrides = {}) {
       levelFn: (x, z) => (Math.abs(x) >= 40 && z <= -100 ? 7 : 8),
     });
     assert.equal(isArrivalTerrainReady(phoneShoulderL7, 0, 0, 0, false), true, 'phone LOW reveals without waiting for off-screen wide shoulders');
+
+    // Sol P1 #2: timeout must NEVER reveal missing ground under car (open sea / floating car).
+    const missingUnder = makeProbe({ drawnFn: () => null });
+    assert.equal(isSafeFallbackGround(missingUnder, 0, 0, false), false, 'missing ground under car fails safe fallback');
+    assert.equal(isSafeFallbackGround(allFine, 0, 0, true), false, 'awaitingGround fails safe fallback');
+    assert.equal(isSafeFallbackGround(coarseUnder, 0, 0, false), false, 'coarse L4 under car fails safe fallback');
+    const safeUnderCoarseFar = makeProbe({ drawnFn: (x, z) => (Math.hypot(x, z) < 10 ? 7 : 4) });
+    assert.equal(isSafeFallbackGround(safeUnderCoarseFar, 0, 0, false), true, 'fine ground under car passes safe fallback after max wait');
+    // Test CrossingCurtain directly with a minimal document stub: past CURTAIN_MAX_WAIT_MS with missing ground -> stays held & enters stalled recovery.
+    const prevDoc = globalThis.document;
+    const elements = new Map();
+    const mkEl = (tag) => {
+      const el = {
+        tag, id: '', style: { cssText: '' }, textContent: '', type: '', children: [],
+        setAttribute() {}, addEventListener() {},
+        appendChild(ch) { this.children.push(ch); if (ch.id) elements.set(ch.id, ch); return ch; },
+        append(...chs) { for (const ch of chs) this.appendChild(ch); },
+        remove() { if (this.id) elements.delete(this.id); },
+      };
+      return el;
+    };
+    const fakeBody = mkEl('body');
+    globalThis.document = {
+      body: fakeBody,
+      createElement: mkEl,
+      getElementById: (id) => elements.get(id) ?? null,
+    };
+    try {
+      const cc = new CrossingCurtain('porthood', 'Entering Port Hood', 'Highway 19', 1000);
+      assert.equal(cc.readyToReveal(missingUnder, 0, 0, 0, false, 1000 + CURTAIN_MAX_WAIT_MS + 500), false, 'timeout with missing ground must NOT reveal');
+      assert.equal(cc.stalled, true, 'timeout with missing ground enters visible recovery state');
+      assert.ok(elements.get('crossingReloadButton'), 'recovery state mounts Reload button');
+      assert.equal(cc.readyToReveal(safeUnderCoarseFar, 0, 0, 0, false, 1000 + CURTAIN_MAX_WAIT_MS + 600), true, 'once safe ground under car arrives after max wait, curtain reveals');
+      cc.release();
+      assert.equal(cc.active, false);
+    } finally {
+      globalThis.document = prevDoc;
+    }
   }
 
   // 7. Crossing curtain storage round-trip, one-shot consume, area check, TTL expiry, and data:image/ guard.
@@ -341,7 +382,7 @@ function verifySuite(mod, fileOverrides = {}) {
     assert.equal(CROSSING_FRAME_KEY, 'mmm.crossing.frame');
   }
 
-  // 7b. Mail mode NeighbourTerrain gating: facing away from border does not fetch manifest; facing toward border does.
+  // 7b. Mail/Get Fired mode gating & transient-failure retry backoff in NeighbourTerrain.
   {
     const { NeighbourTerrain } = mod;
     const mabouH19 = crossingsForArea('mabou').find((c) => c.to === 'porthood' && c.road === 'Highway 19');
@@ -359,18 +400,25 @@ function verifySuite(mod, fileOverrides = {}) {
       // Car at Mabou Mail start (~119 m NE of gate), facing NE away from Port Hood (+x, -z)
       const startX = 616294 - 624271;
       const startZ = 5103301 - 5096574;
-      nt.update(startX, startZ, 0.81, -0.58);
-      assert.equal(fetched.length, 0, 'Mail mode facing away from border must not fetch neighbour manifest');
+      nt.update(startX, startZ, 0.81, -0.58, 1000);
+      assert.equal(fetched.length, 0, 'Mail/Fired mode facing away from border must not fetch neighbour manifest');
       // Turn camera to face SW toward Port Hood gate (-x, +z)
-      nt.update(startX, startZ, -0.81, 0.58);
-      assert.equal(fetched.length, 1, 'Mail mode facing toward border fetches neighbour manifest');
+      nt.update(startX, startZ, -0.81, 0.58, 1000);
+      assert.equal(fetched.length, 1, 'Mail/Fired mode facing toward border fetches neighbour manifest');
       assert.match(fetched[0], /areas\/porthood\/manifest\.json$/);
+      // Let the failed promise settle, then verify retry happens after backoff (not before).
+      await Promise.resolve();
+      await Promise.resolve();
+      nt.update(startX, startZ, -0.81, 0.58, 2000);
+      assert.equal(fetched.length, 1, 'must respect retry backoff before 3 s');
+      nt.update(startX, startZ, -0.81, 0.58, 5000);
+      assert.equal(fetched.length, 2, 'transient manifest failure retries after backoff');
     } finally {
       globalThis.fetch = origFetch;
     }
   }
 
-  // 8. HTML boot-curtain script & main.ts / area-crossings.ts wiring checks.
+  // 8. HTML boot-curtain script, page-state failure cleanup, terrain shared source resolver & main.ts wiring checks.
   {
     for (const htmlRel of ['web/index.html', 'artifact/page.html']) {
       const html = readSrc(htmlRel);
@@ -378,16 +426,27 @@ function verifySuite(mod, fileOverrides = {}) {
       assert.ok(html.includes('driveAt='), `${htmlRel} checks driveAt= before mounting boot curtain`);
       assert.ok(html.includes('data:image/'), `${htmlRel} checks data:image/ scheme before setting img.src`);
       assert.ok(html.includes("b.style.display='none'"), `${htmlRel} hides #boot while crossing curtain holds`);
+      assert.ok(html.includes("pointer-events:auto"), `${htmlRel} blocks clicks behind frozen curtain`);
+      assert.ok(html.includes("window.addEventListener('error'"), `${htmlRel} cleans up curtain on pre-boot startup failure`);
     }
+    const pageStateTs = readSrc('web/src/page-state.ts');
+    assert.ok(pageStateTs.includes("document.getElementById('crossingCurtain')?.remove()"), 'page-state.ts removes crossingCurtain on startup failure');
+    assert.ok(pageStateTs.includes("boot.style.display = ''"), 'page-state.ts un-hides #boot on startup failure');
+
+    const terrainTs = readSrc('web/src/terrain.ts');
+    assert.ok(terrainTs.includes('private resolveTileSource('), 'terrain.ts shares resolveTileSource across all PNG readers');
+    assert.ok((terrainTs.match(/this\.resolveTileSource\(/g) ?? []).length >= 4, 'terrain.ts uses resolveTileSource in preload, load, surveyHeightsAt and bareGroundRays');
+    assert.ok(terrainTs.includes('const rank = under ? 0 :'), 'terrain.ts preserves car-rank-camera-only mutation anchor');
+
     const mainTs = readSrc('web/src/main.ts');
+    assert.ok(mainTs.includes('if (crossingArrival && !params.has(\'at\') && params.has(\'driveAt\'))'), 'main.ts only preloads arrival tiles for real crossing arrivals');
     assert.ok(mainTs.includes('terrain.preloadArrivalTiles('), 'main.ts preloads arrival tiles before first frame');
     assert.ok(mainTs.includes('new NeighbourTerrain('), 'main.ts constructs NeighbourTerrain');
-    assert.ok(mainTs.includes("mailMode: gameMode === 'mail'"), 'main.ts passes mailMode to NeighbourTerrain');
+    assert.ok(mainTs.includes('  mailMode,\n'), 'main.ts passes mailMode (Mail + Get Fired) to NeighbourTerrain');
+    assert.ok(mainTs.includes('!crossingCurtain?.active'), 'main.ts blocks pause while crossingCurtain is active');
     assert.ok(mainTs.includes('miniMap?.setNeighbourRoads('), 'main.ts passes neighbour roads to MiniMap');
     assert.ok(mainTs.includes('bigMap?.setNeighbourRoads('), 'main.ts passes neighbour roads to BigMap');
     assert.ok(mainTs.includes('new CrossingCurtain('), 'main.ts constructs CrossingCurtain on crossing arrival');
-    assert.ok(mainTs.includes('crossingCurtain?.active'), 'main.ts holds driving while crossingCurtain is active');
-
     assert.ok(mainTs.includes('captureCanvasSnapshot('), 'main.ts captures live driving frame for crossing curtain');
     const crossTs = readSrc('web/src/area-crossings.ts');
     assert.ok(crossTs.includes('saveCrossingFrame('), 'area-crossings.ts saves crossing frame before navigation');
@@ -396,8 +455,8 @@ function verifySuite(mod, fileOverrides = {}) {
 }
 
 const baseMod = await bundleModules();
-verifySuite(baseMod);
-console.log('PASS area-line-continuity (8 groups)');
+await verifySuite(baseMod);
+console.log('PASS area-line-continuity (9 groups)');
 
 if (process.argv.includes('--mutations')) {
   const nbrSrc = readFileSync(resolve(SRC, 'neighbour-terrain.ts'), 'utf8');
@@ -406,6 +465,7 @@ if (process.argv.includes('--mutations')) {
   const indexHtml = readFileSync(resolve(ROOT, 'web/index.html'), 'utf8');
   const artifactHtml = readFileSync(resolve(ROOT, 'artifact/page.html'), 'utf8');
   const mainTs = readFileSync(resolve(SRC, 'main.ts'), 'utf8');
+  const pageStateTs = readFileSync(resolve(SRC, 'page-state.ts'), 'utf8');
 
   const mutants = [
     {
@@ -461,6 +521,18 @@ if (process.argv.includes('--mutations')) {
       fileOverrides: { 'web/src/main.ts': mainTs.replace('terrain.preloadArrivalTiles(', 'void (') },
     },
     {
+      name: 'timeout reveals missing ground without safe fallback check',
+      srcOverrides: { 'crossing-curtain.ts': curtainSrc.replace('if (isSafeFallbackGround(terrain, x, z, awaitingGround)) return true;', 'return true;') },
+    },
+    {
+      name: 'page-state.ts leaves crossingCurtain mounted on startup failure',
+      fileOverrides: { 'web/src/page-state.ts': pageStateTs.replace("document.getElementById('crossingCurtain')?.remove();", '// mutant: leave curtain') },
+    },
+    {
+      name: 'neighbour-terrain.ts permanently disables retries after one failure',
+      srcOverrides: { 'neighbour-terrain.ts': nbrSrc.replace("|| (n.manifestStatus === 'failed' && n.manifestAttempts <= RETRY_DELAYS_MS.length && now >= n.manifestRetryAt)", '') },
+    },
+    {
       name: 'mailMode fetches neighbour even when facing away from border',
       srcOverrides: { 'neighbour-terrain.ts': nbrSrc.replace('let facingCrossing = !mailMode;', 'let facingCrossing = true;') },
     },
@@ -486,7 +558,7 @@ if (process.argv.includes('--mutations')) {
     let killed = false;
     try {
       const mod = m.srcOverrides ? await bundleModules(m.srcOverrides) : baseMod;
-      verifySuite(mod, m.fileOverrides ?? {});
+      await verifySuite(mod, m.fileOverrides ?? {});
     } catch {
       killed = true;
     }

@@ -23,7 +23,9 @@ export function pageState(params: URLSearchParams, dev: boolean, name?: string) 
     if (stopped) return;
     stopped = true;
     signal(false);
+    document.getElementById('crossingCurtain')?.remove();
     const boot = document.getElementById('boot');
+    if (boot?.style) boot.style.display = '';
     // While the loading screen is still up, say it there and nowhere else: one message, not two.
     if (boot) boot.textContent = `${name ?? 'Mabou Mail Madness'} could not start: ${why instanceof Error ? why.message : String(why)}. Reload to try again.`;
     else error.hidden = false;

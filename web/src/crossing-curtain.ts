@@ -46,7 +46,7 @@ export function mountCrossingCurtain(title: string, subtitle: string, img: strin
   if (!root) {
     root = document.createElement('div');
     root.id = 'crossingCurtain';
-    root.style.cssText = 'position:fixed;inset:0;z-index:25;background:#0b1620;overflow:hidden;pointer-events:none';
+    root.style.cssText = 'position:fixed;inset:0;z-index:25;background:#0b1620;overflow:hidden;pointer-events:auto';
     if (img) {
       const pic = document.createElement('img');
       pic.src = img;
@@ -198,16 +198,38 @@ export function isArrivalTerrainReady(
 }
 
 /**
+ * Minimum safe ground check used only after CURTAIN_MAX_WAIT_MS so a stalled far tile cannot hold
+ * forever, while missing ground under the vehicle still blocks reveal (never open sea or a floating car).
+ */
+export function isSafeFallbackGround(
+  terrain: ArrivalTerrainProbe,
+  x: number,
+  z: number,
+  awaitingGround: boolean,
+): boolean {
+  if (awaitingGround) return false;
+  const expectedUnder = terrain.expectedLevelAt(x, z);
+  const drawnUnder = terrain.drawnLevelAt(x, z);
+  const surface = terrain.surfaceAt(x, z);
+  if (expectedUnder < 0 || drawnUnder === null || surface === null) return false;
+  const minSafe = Math.min(expectedUnder, 6);
+  return drawnUnder >= minSafe && surface.level >= minSafe;
+}
+
+/**
  * Holds the frozen crossing picture + green destination card over the arrival scene
  * until the terrain under the car and ahead along the road is drawn, then reveals the live game.
  */
 export class CrossingCurtain {
   private held = true;
+  private recoveryShown = false;
   private readonly startedAt: number;
+  private readonly title: string;
   private el: HTMLDivElement | null = null;
 
   constructor(expectedArea: string, title: string, subtitle: string, now = performance.now()) {
     this.startedAt = now;
+    this.title = title;
     const saved = readCrossingFrame(expectedArea);
     const savedImg = saved?.img ?? '';
     this.el = mountCrossingCurtain(title, subtitle, savedImg);
@@ -216,6 +238,27 @@ export class CrossingCurtain {
   }
 
   get active(): boolean { return this.held; }
+  get stalled(): boolean { return this.recoveryShown; }
+
+  private showRecovery(): void {
+    if (this.recoveryShown || typeof document === 'undefined' || !this.el) return;
+    this.recoveryShown = true;
+    const box = document.createElement('div');
+    box.id = 'crossingRecovery';
+    box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:27;max-width:calc(100vw - 32px);padding:12px 16px;border-radius:10px;background:rgba(12,20,28,.94);border:1px solid #6b7780;color:#eef2f6;text-align:center;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.55)';
+    const msg = document.createElement('p');
+    msg.style.cssText = 'margin:0 0 10px';
+    msg.textContent = `${this.title} is taking longer than usual. Waiting for the road to load.`;
+    const btn = document.createElement('button');
+    btn.id = 'crossingReloadButton';
+    btn.type = 'button';
+    btn.textContent = 'Reload';
+    btn.style.cssText = 'min-height:40px;padding:0 18px;border:1px solid #f4f7f2;border-radius:6px;background:#005231;color:#fff;font:700 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer';
+    btn.addEventListener('click', () => { try { location.reload(); } catch { /* ignore */ } });
+    box.append(msg, btn);
+    this.el.appendChild(box);
+  }
 
   readyToReveal(
     terrain: ArrivalTerrainProbe,
@@ -226,13 +269,18 @@ export class CrossingCurtain {
     now = performance.now(),
   ): boolean {
     if (!this.held) return true;
-    if (now - this.startedAt >= CURTAIN_MAX_WAIT_MS) return true;
-    return isArrivalTerrainReady(terrain, x, z, heading, awaitingGround);
+    if (isArrivalTerrainReady(terrain, x, z, heading, awaitingGround)) return true;
+    if (now - this.startedAt >= CURTAIN_MAX_WAIT_MS) {
+      if (isSafeFallbackGround(terrain, x, z, awaitingGround)) return true;
+      this.showRecovery();
+    }
+    return false;
   }
 
   release(): void {
     if (!this.held) return;
     this.held = false;
+    this.recoveryShown = false;
     this.el?.remove();
     this.el = null;
     document.getElementById('crossingCurtain')?.remove();

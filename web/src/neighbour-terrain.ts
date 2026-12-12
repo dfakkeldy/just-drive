@@ -31,6 +31,23 @@ const MANIFEST_TRIGGER_DIST = 1500;
 const PENDING_WAIT_DIST = 1200;
 const ROADS_PREFETCH_DIST = 850;
 const ARRIVAL_PREFETCH_DIST = 650;
+const FETCH_TIMEOUT_MS = 10_000;
+const RETRY_DELAYS_MS = [3_000, 8_000, 20_000] as const;
+
+async function fetchTextWithTimeout(url: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<string | null> {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!res.ok) return null;
+    const body = await res.text();
+    return body.trimStart().startsWith('<') ? null : body;
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
 
 function pointToBoxDist(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
   const dx = px < x0 ? x0 - px : px > x1 ? px - x1 : 0;
@@ -265,8 +282,12 @@ interface NeighbourState {
   readonly base: string;
   readonly crossings: readonly AreaCrossing[];
   manifestStatus: 'idle' | 'loading' | 'ready' | 'failed';
+  manifestAttempts: number;
+  manifestRetryAt: number;
   manifest: Manifest | null;
   roadsStatus: 'idle' | 'loading' | 'ready' | 'failed';
+  roadsAttempts: number;
+  roadsRetryAt: number;
   prefetchedArrival: boolean;
 }
 
@@ -312,8 +333,12 @@ export class NeighbourTerrain {
         base: `${this.prefix}${base}`,
         crossings: list,
         manifestStatus: 'idle',
+        manifestAttempts: 0,
+        manifestRetryAt: 0,
         manifest: null,
         roadsStatus: 'idle',
+        roadsAttempts: 0,
+        roadsRetryAt: 0,
         prefetchedArrival: false,
       };
       this.neighbours.push(st);
@@ -331,7 +356,7 @@ export class NeighbourTerrain {
   }
 
   /** Call once per frame with camera world position and horizontal forward unit vector (camDirX, camDirZ). */
-  update(camX: number, camZ: number, camDirX = 0, camDirZ = 0): void {
+  update(camX: number, camZ: number, camDirX = 0, camDirZ = 0, now = performance.now()): void {
     const [ve, vn] = this.terrain.manifest.village;
     const mailMode = Boolean(this.callbacks.mailMode);
     const hasDir = Math.hypot(camDirX, camDirZ) > 1e-3;
@@ -351,14 +376,18 @@ export class NeighbourTerrain {
           }
         }
       }
-      if (minDist <= MANIFEST_TRIGGER_DIST && facingCrossing && n.manifestStatus === 'idle') {
-        void this.loadManifest(n);
+      const canRetryManifest = n.manifestStatus === 'idle'
+        || (n.manifestStatus === 'failed' && n.manifestAttempts <= RETRY_DELAYS_MS.length && now >= n.manifestRetryAt);
+      if (minDist <= MANIFEST_TRIGGER_DIST && facingCrossing && canRetryManifest) {
+        void this.loadManifest(n, now);
       }
       if (minDist <= PENDING_WAIT_DIST && facingCrossing && n.manifestStatus === 'loading') {
         loadingNear = true;
       }
-      if (minDist <= ROADS_PREFETCH_DIST && facingCrossing && n.manifestStatus === 'ready' && n.roadsStatus === 'idle') {
-        void this.loadRoads(n);
+      const canRetryRoads = n.roadsStatus === 'idle'
+        || (n.roadsStatus === 'failed' && n.roadsAttempts <= RETRY_DELAYS_MS.length && now >= n.roadsRetryAt);
+      if (minDist <= ROADS_PREFETCH_DIST && facingCrossing && n.manifestStatus === 'ready' && canRetryRoads) {
+        void this.loadRoads(n, now);
       }
       if (!mailMode && minDist <= ARRIVAL_PREFETCH_DIST && n.manifestStatus === 'ready' && !n.prefetchedArrival && nearestCrossing) {
         n.prefetchedArrival = true;
@@ -368,16 +397,20 @@ export class NeighbourTerrain {
     this.nearLoading = loadingNear;
   }
 
-  private async loadManifest(n: NeighbourState): Promise<void> {
-    if (n.manifestStatus !== 'idle' || typeof fetch !== 'function') return;
+  private async loadManifest(n: NeighbourState, startedAt: number): Promise<void> {
+    if (n.manifestStatus === 'loading' || n.manifestStatus === 'ready' || typeof fetch !== 'function') return;
     n.manifestStatus = 'loading';
+    n.manifestAttempts++;
+    const markFailed = () => {
+      n.manifestStatus = 'failed';
+      const delay = RETRY_DELAYS_MS[n.manifestAttempts - 1];
+      n.manifestRetryAt = delay !== undefined ? startedAt + delay : Infinity;
+    };
     try {
-      const res = await fetch(`${n.base}/manifest.json`);
-      if (!res.ok) { n.manifestStatus = 'failed'; return; }
-      const body = await res.text();
-      if (body.trimStart().startsWith('<')) { n.manifestStatus = 'failed'; return; }
+      const body = await fetchTextWithTimeout(`${n.base}/manifest.json`);
+      if (!body) { markFailed(); return; }
       const doc = JSON.parse(body) as Manifest;
-      if (!doc || !Array.isArray(doc.origin) || !doc.levels) { n.manifestStatus = 'failed'; return; }
+      if (!doc || !Array.isArray(doc.origin) || !doc.levels) { markFailed(); return; }
       n.manifest = doc;
       const strip = selectNeighbourStripTiles(this.terrain.manifest, doc, n.base, n.crossings);
       if (strip.entries.length || strip.roots.length) {
@@ -385,19 +418,23 @@ export class NeighbourTerrain {
       }
       n.manifestStatus = 'ready';
     } catch {
-      n.manifestStatus = 'failed';
+      markFailed();
     }
   }
 
-  private async loadRoads(n: NeighbourState): Promise<void> {
+  private async loadRoads(n: NeighbourState, startedAt: number): Promise<void> {
     const file = n.manifest?.roads?.file;
-    if (!file || n.roadsStatus !== 'idle' || typeof fetch !== 'function') return;
+    if (!file || n.roadsStatus === 'loading' || n.roadsStatus === 'ready' || typeof fetch !== 'function') return;
     n.roadsStatus = 'loading';
+    n.roadsAttempts++;
+    const markFailed = () => {
+      n.roadsStatus = 'failed';
+      const delay = RETRY_DELAYS_MS[n.roadsAttempts - 1];
+      n.roadsRetryAt = delay !== undefined ? startedAt + delay : Infinity;
+    };
     try {
-      const res = await fetch(`${n.base}/${file}`);
-      if (!res.ok) { n.roadsStatus = 'failed'; return; }
-      const body = await res.text();
-      if (body.trimStart().startsWith('<')) { n.roadsStatus = 'failed'; return; }
+      const body = await fetchTextWithTimeout(`${n.base}/${file}`);
+      if (!body) { markFailed(); return; }
       const doc = JSON.parse(body) as { roads?: { kind: number; pts: [number, number][] }[] };
       n.roadsStatus = 'ready';
       if (Array.isArray(doc.roads) && this.callbacks.onRoads) {
@@ -411,7 +448,7 @@ export class NeighbourTerrain {
         if (segs.length) this.callbacks.onRoads(n.id, segs);
       }
     } catch {
-      n.roadsStatus = 'failed';
+      markFailed();
     }
   }
 

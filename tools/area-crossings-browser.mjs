@@ -8,10 +8,13 @@
 // 4. Captures evidence pictures of 3 named crossing signs (desktop HIGH + phone LOW) and asserts
 //    each named sign is built and within PHONE_CAP draw calls and triangles.
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
 import { PHONE_CAP } from './frame-budget-policy.mjs';
 
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [, , out, firstUrl] = process.argv;
 const origin = new URL(firstUrl).origin;
 const port = process.env.CDP_PORT ?? '9471';
@@ -123,6 +126,23 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     );
     await tab.shot('crossing-before.png');
 
+    // Install a frame-0 document monitor BEFORE crossing so initial paints on the arrival document are never missed.
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `(() => {
+        const mon = { bootVisibleFrames: 0, curtainMountedEarly: false, samples: 0 };
+        window.__mmmCrossingMonitor = mon;
+        const sample = () => {
+          mon.samples++;
+          const b = document.getElementById('boot');
+          if (b && getComputedStyle(b).display !== 'none') mon.bootVisibleFrames++;
+          if (document.getElementById('crossingCurtain')) mon.curtainMountedEarly = true;
+        };
+        document.addEventListener('DOMContentLoaded', sample, { once: true });
+        const step = () => { sample(); if (mon.samples < 40) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      })()`,
+    });
+
     // Hold ArrowUp to drive the real SxS under the PORT HOOD sign and across the Judique -> Port Hood line.
     await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 });
     let crossedHref = null;
@@ -220,6 +240,10 @@ async function openTab(width = 1280, height = 720, mobile = false) {
       }
       await sleep(30);
     }
+    const earlyMon = await tab.readSafe('window.__mmmCrossingMonitor ?? null');
+    assert.ok(earlyMon && earlyMon.samples >= 1, `Requirement B: frame-0 crossing monitor recorded initial paints (${JSON.stringify(earlyMon)})`);
+    assert.equal(earlyMon.bootVisibleFrames, 0, `Requirement B: #boot dark loading screen must never paint at frame 0 (seen ${earlyMon.bootVisibleFrames} frames)`);
+    assert.equal(earlyMon.curtainMountedEarly, true, 'Requirement B: #crossingCurtain mounted before first paint on arrival');
     assert.equal(bootVisibleCount, 0, `Requirement B: #boot dark loading screen must never appear during crossing (seen ${bootVisibleCount} times)`);
     assert.equal(prematureReveal, null, `Requirement B: curtain must not reveal before fine ground & road ahead are drawn (${JSON.stringify(prematureReveal)})`);
     assert.ok(firstSettled, 'Port Hood arrival ground settled');
@@ -250,6 +274,56 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     }
     await tab.shot('crossing-after.png');
     console.log(`PASS live crossing Judique -> Port Hood: firstSettled=(${firstSettled.e.toFixed(1)}, ${firstSettled.n.toFixed(1)}) hdg=${firstSettled.headingDeg.toFixed(1)}° speed=${firstSettled.speed.toFixed(1)}m/s weather=${firstSettled.liveWeather} time=${firstSettled.liveTime} radio=${afterFull.radioDial ?? 'off'}`);
+
+    // 1b. Production #boot carrier check (artifact/page.html inline script on a real #boot element):
+    //     Proves #boot is hidden synchronously before first paint when mmm.crossing.frame is set,
+    //     pre-boot errors remove the curtain and reveal #boot, and removing b.style.display='none' causes bootVisible > 0.
+    const pageHtml = readFileSync(resolve(ROOT, 'artifact/page.html'), 'utf8');
+    const bootDivMatch = pageHtml.match(/<div id="boot">[\s\S]*?<\/div><\/div>/);
+    const inlineScriptMatch = pageHtml.match(/<script>\(\(\)=>\{try\{const r=sessionStorage\.getItem\('mmm\.crossing\.frame'\)[\s\S]*?<\/script>/);
+    assert.ok(bootDivMatch && inlineScriptMatch, 'artifact/page.html contains #boot and inline crossing-curtain script');
+    const carrierCheck = await tab.readSafe(`(() => {
+      const runHarness = (scriptHtml, fireError) => {
+        const frame = document.createElement('iframe');
+        frame.src = '/?area=porthood&driveAt=618355.65,5086834.09,21.6';
+        document.body.appendChild(frame);
+        try {
+          const doc = frame.contentDocument;
+          sessionStorage.setItem('mmm.crossing.frame', JSON.stringify({
+            to: 'porthood', title: 'Entering Port Hood', subtitle: 'Highway 19',
+            img: 'data:image/jpeg;base64,AAAA', ts: Date.now(),
+          }));
+          doc.open();
+          doc.write('<!doctype html><html><body>' + ${JSON.stringify(bootDivMatch[0])} + scriptHtml + '</body></html>');
+          doc.close();
+          const win = frame.contentWindow;
+          const b = doc.getElementById('boot');
+          const c = doc.getElementById('crossingCurtain');
+          const bootVisibleBefore = Boolean(b && win.getComputedStyle(b).display !== 'none');
+          const curtainMounted = Boolean(c && c.querySelector('img')?.getAttribute('src')?.startsWith('data:image/'));
+          let bootVisibleAfterError = null;
+          let curtainAfterError = null;
+          if (fireError) {
+            win.dispatchEvent(new Event('error'));
+            bootVisibleAfterError = Boolean(b && win.getComputedStyle(b).display !== 'none');
+            curtainAfterError = Boolean(doc.getElementById('crossingCurtain'));
+          }
+          return { bootVisibleBefore, curtainMounted, bootVisibleAfterError, curtainAfterError };
+        } finally {
+          sessionStorage.removeItem('mmm.crossing.frame');
+          frame.remove();
+        }
+      };
+      const prod = runHarness(${JSON.stringify(inlineScriptMatch[0])}, true);
+      const mutantFlash = runHarness(${JSON.stringify(inlineScriptMatch[0].replace("b.style.display='none'", "void b"))}, false);
+      return { prod, mutantFlash };
+    })()`);
+    assert.equal(carrierCheck.prod.bootVisibleBefore, false, 'Production #boot carrier hides #boot synchronously before first paint');
+    assert.equal(carrierCheck.prod.curtainMounted, true, 'Production #boot carrier mounts #crossingCurtain with data:image/ snapshot');
+    assert.equal(carrierCheck.prod.bootVisibleAfterError, true, 'Pre-boot startup error reveals #boot instead of hiding behind frozen curtain');
+    assert.equal(carrierCheck.prod.curtainAfterError, false, 'Pre-boot startup error removes #crossingCurtain');
+    assert.equal(carrierCheck.mutantFlash.bootVisibleBefore, true, 'Injected boot-flash mutant is detected as bootVisibleBefore=true');
+    console.log('PASS production #boot carrier: #boot hidden before first paint, pre-boot error recovery works, boot-flash mutant caught');
   } finally {
     await tab.close();
   }
