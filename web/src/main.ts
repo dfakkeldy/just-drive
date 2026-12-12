@@ -211,6 +211,7 @@ import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
 import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
 import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
+import { mergeObservedCommunityBoxes } from './observed-community-boxes';
 import { MabouMainSite, MAIN_ITEMS, aimDrops as aimMabouDrops } from './mabou-main-site';
 import { Replay } from './replay';
 import { YardSite, yardMode } from './yard-site';
@@ -928,7 +929,8 @@ const props = await (async () => {
     const withPrince = princeSite && Array.isArray(placed.serviceDrops) ? { ...placed, serviceDrops: princeSite.aimDrops(placed.serviceDrops) } : placed;
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;
-    const mabouAimed = mabouSite && Array.isArray(withBrookVillage.serviceDrops) ? { ...withBrookVillage, serviceDrops: aimMabouDrops(withBrookVillage.serviceDrops) } : withBrookVillage;
+    const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(withBrookVillage, roadData.roads) : withBrookVillage;
+    const mabouAimed = mabouSite && Array.isArray(withObservedBoxes.serviceDrops) ? { ...withObservedBoxes, serviceDrops: aimMabouDrops(withObservedBoxes.serviceDrops) } : withObservedBoxes;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
     const data = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
     return new Props(yardSite ? Yard.props(data, yardSite, manifest.village) : data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole); }

@@ -46,6 +46,18 @@
     { "road": "River Denys Road", "from": [619665.08, 5080960.19], "to": [619684.72, 5080939.0], "side": 1, "posts": "timber" },
     { "road": "Chisholm-MacLean Road", "from": [619481.34, 5074554.82], "to": [619462.5, 5074571.24], "side": -1, "posts": "timber" },
 
+    { "road": "Water Street", "from": [613241.24, 5097006.94], "to": [613277.28, 5096963.03], "side": 1, "posts": "timber" },
+    { "road": "Dunmore Road", "from": [615198.97, 5095827.07], "to": [615272.06, 5095790.48], "side": 1, "posts": "timber" },
+    { "road": "Dunmore Road", "from": [617851.36, 5093445.39], "to": [617897.92, 5093412.52], "side": -1, "posts": "timber" },
+    { "road": "Dunmore Road", "from": [617851.36, 5093445.39], "to": [617897.92, 5093412.52], "side": 1, "posts": "timber" },
+    { "road": "Hunters Road", "from": [618520.63, 5097363.23], "to": [618533.91, 5097384.41], "side": 1, "posts": "timber" },
+    { "road": "Hunters Road", "from": [618520.63, 5097363.23], "to": [618533.91, 5097384.41], "side": -1, "posts": "timber" },
+    { "road": "Hunters Road", "from": [618500.29, 5099292.84], "to": [618498.14, 5099328.64], "side": 1, "posts": "timber" },
+    { "road": "Hunters Road", "from": [618730.07, 5099673.94], "to": [618747.97, 5099698.02], "side": -1, "posts": "timber" },
+    { "road": "Mabou Road", "from": [619509.04, 5096071.24], "to": [619462.79, 5096122.21], "side": 1, "posts": "timber" },
+    { "road": "Hawthorne Road", "from": [615668.44, 5092354.09], "to": [615696.05, 5092365.82], "side": -1, "posts": "timber" },
+    { "road": "Hawthorne Road", "from": [615772.91, 5092383.74], "to": [615913.96, 5092383.6], "side": -1, "posts": "timber" },
+
     { "road": "Southwest Ridge Road", "from": [624360.78, 5100109.48], "to": [624384.09, 5100001.53], "side": -1, "posts": "timber" }
   ]
 }
