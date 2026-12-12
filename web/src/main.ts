@@ -2800,8 +2800,9 @@ function jumpToPlace(x: number, z: number, heading: number): boolean {
     else if (fleet.deckWaitToken !== before) camReady = false;
     return jumped;
   }
-  finishJump(vehicle.restart(x, z, heading));
-  return jumped;
+  const placed = vehicle.restart(x, z, heading);
+  finishJump(placed);
+  return placed;
 }
 const dragPlaces = dragModule ? [dragModule.airportDragPlace(AREA.id as 'pointtupper' | 'cansocauseway')] : [];
 const missionPlaces = churchParcel ? [churchParcelPlace()] : [];
