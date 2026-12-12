@@ -210,10 +210,12 @@ function verify(m) {
   assert.equal(skipped.phase, 'done');
   assert.equal(skipped.skipped, true);
 
-  // 7. main.ts wiring invariants: non-shift door set, shift report button, and isolation guard inside openJudiqueCounter
+  // 7. main.ts wiring invariants: non-shift door set, shift report button, isolation guard, and one-at-a-time prompt coordination
   assert.match(mainSource, /DEPOT_DOORS\s*=\s*new Set\([^)]*JUDIQUE_COUNTER_DOOR_ID/, 'judique-counter registered in non-shift door set');
   assert.match(mainSource, /id:\s*'storeCounterButton'/, 'shift report exposes Judique store counter button');
   assert.match(mainSource, /async function openJudiqueCounter\([\s\S]{0,160}!counterEnabled\(/, 'openJudiqueCounter enforces counterEnabled isolation');
+  assert.match(mainSource, /interiors\.update\([^\n]*mailMode \|\| !churchParcel\?\.promptVisible/, 'Just Drive / Explore shows church parcel prompt before store door');
+  assert.match(mainSource, /churchParcel\?\.update\([^\n]*mailMode && !!interiors\.promptVisible/, 'Mail mode shows store counter door before church parcel prompt');
 }
 
 const clean = await load(rulesSource);

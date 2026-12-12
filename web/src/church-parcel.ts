@@ -518,7 +518,7 @@ export class ChurchParcelMission {
     syncChurchParcelTripUrl(null);
   }
 
-  update(dt: number, vehicle: ChurchParcelVehicle, rideKind: string, active: boolean, device: Device): void {
+  update(dt: number, vehicle: ChurchParcelVehicle, rideKind: string, active: boolean, device: Device, suppressPrompt = false): void {
     if (this.disposed) return;
     this.attachDom();
     this.canAccept = active && !this.modalBusy;
@@ -579,7 +579,7 @@ export class ChurchParcelMission {
     }
 
     // Store pickup prompt visibility and button copy.
-    const showPrompt = !this.host.bare && this.state.pickupPrompt && this.canAccept && !this.pending;
+    const showPrompt = !this.host.bare && !suppressPrompt && this.state.pickupPrompt && this.canAccept && !this.pending;
     if (this.prompt.hidden !== !showPrompt) this.prompt.hidden = !showPrompt;
     if (showPrompt) {
       const label = pickupButtonLabel(isSideBySideId(rideKind), device);

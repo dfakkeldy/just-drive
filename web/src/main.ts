@@ -3720,7 +3720,7 @@ function frame(now: number) {
     if (!interiors.busy) { keys.clear(); touch.steer = touch.throttle = 0; camReady = false; }
     requestAnimationFrame(frame); return;
   }
-  interiors.update(realDt, driveInput(), vehicle, playing);
+  interiors.update(realDt, driveInput(), vehicle, playing && (mailMode || !churchParcel?.promptVisible));
   if (airportDrag) airportDrag.sync(vehicle, garageEntry.id, jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
   if (mode === 'drive' && ride.kind !== 'drone') {
@@ -3774,7 +3774,7 @@ function frame(now: number) {
   if (endings.busy) { drawEnding(0); requestAnimationFrame(frame); return; }
   airportDrag?.draw(vehicle, gamepad.device);
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
-  churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device);
+  churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);
   areaCrossings?.update(
     dt,
     vehicle,

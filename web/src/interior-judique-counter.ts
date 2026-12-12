@@ -607,6 +607,7 @@ export function judiqueCounterDoor(
     leave: touch ? 'STEP OUT' : 'STEP OUT · Esc',
     repeat: true,
     afterShift: true,
+    dismissible: true,
     create: day => new JudiqueCounterInterior({ day: Math.max(1, day), complaints: getComplaints(), touch }),
   };
 }

@@ -117,21 +117,42 @@ async function runViewport(phone) {
   assert.equal(titleInfo.daily, false, `${tag}: no Today's run choice in Judique`);
   assert.equal(titleInfo.overflow, false, `${tag}: no overflow on title card`);
 
-  // 2. Pull up outside the Judique General Store on Highway 19 -> store door prompt appears
+  // 2. Pull up outside the Judique General Store on Highway 19 -> store door prompt appears first in mail mode (parcel prompt suppressed so they never clash)
   // Store centre is E 617107.2, N 5081472.6 (az 79°). Placing the car on the road apron at E 617124.0, N 5081475.8 facing 259° looks at the store front without touching roadside boxes.
   await open(phone, 'mode=mail&area=judique&at=617124.0,5081475.8,259&day=2&run=1');
   await until(`${tag}: store door prompt shown`, "!document.getElementById('doorPrompt')?.hidden", 15);
   await sleep(600);
   const prompt = await boxInfo('doorPrompt');
+  const parcelAtDoor = await boxInfo('churchParcelPrompt');
   assert.equal(prompt?.shown, true, `${tag}: door prompt visible`);
   assert.equal(prompt?.inside, true, `${tag}: door prompt fits viewport`);
   assert.equal(prompt?.overflow, false, `${tag}: no overflow at store door`);
+  assert.equal(parcelAtDoor?.shown ?? false, false, `${tag}: church parcel prompt suppressed while store counter prompt is shown in mail mode`);
   assert.match(prompt?.text ?? '', /Judique General Store/);
   assert.doesNotMatch(prompt?.text ?? '', FORBIDDEN_MARKS);
+  // Ensure #doorPrompt does not cover HUD, minimap, bladder or phone touch controls.
+  const doorClear = await read(`(()=>{
+    const p = document.getElementById('doorPrompt').getBoundingClientRect();
+    const ids = ['mailScore','miniMap','relief','phoneStatus','tcReset','tcView','tcHorn','cameraButton','mailButton','tcTrack','tcBrake','tcGo'];
+    const hits = [];
+    for (const id of ids) {
+      const e = document.getElementById(id);
+      if (!e || e.hidden) continue;
+      const s = getComputedStyle(e), r = e.getBoundingClientRect();
+      if (s.display === 'none' || s.visibility === 'hidden' || r.width <= 0 || r.height <= 0) continue;
+      const ox = Math.min(p.right, r.right) - Math.max(p.left, r.left);
+      const oy = Math.min(p.bottom, r.bottom) - Math.max(p.top, r.top);
+      if (ox > 1 && oy > 1) hits.push({ id, ox: Math.round(ox), oy: Math.round(oy) });
+    }
+    return hits;
+  })()`);
+  assert.deepEqual(doorClear, [], `${tag}: door prompt covers no HUD or phone buttons (${JSON.stringify(doorClear)})`);
   const doorBtns = await buttonsCheck('#doorPrompt button');
-  assert.equal(doorBtns.length, 1);
-  assert.ok(doorBtns[0].height >= 44, `${tag}: GO IN button height >= 44 (${doorBtns[0].height})`);
-  assert.equal(doorBtns[0].uncovered, true, `${tag}: GO IN button uncovered`);
+  assert.equal(doorBtns.length, 2, `${tag}: GO IN and NOT NOW buttons rendered`);
+  for (const b of doorBtns) {
+    assert.ok(b.height >= 44, `${tag}: door button height >= 44 (${b.height})`);
+    assert.equal(b.uncovered, true, `${tag}: door button uncovered (${b.text})`);
+  }
   await shot(`jmm-store-door-${tag}`);
 
   // 3. Enter the Judique General Store post office counter via real pointer/touch input on the door prompt
@@ -237,6 +258,14 @@ async function runViewport(phone) {
   const afterReentry = await read('({calls: mmm.shift.complaints.all.length, indoor: mmm.shift.indoorParcels})');
   assert.equal(afterReentry.calls, 0, `${tag}: re-entry exit files zero complaints`);
   assert.equal(afterReentry.indoor, 0, `${tag}: re-entry does not count as an indoor parcel`);
+
+  // Verify dismissing the store counter prompt with NOT NOW cleanly reveals the Mountain Church Parcel card (one at a time).
+  await until(`${tag}: door prompt returns before dismiss test`, "!document.getElementById('doorPrompt')?.hidden", 10);
+  await pressSelector(phone, '#doorPrompt .doorDismiss');
+  await until(`${tag}: parcel prompt appears after dismissing door prompt`, "document.getElementById('doorPrompt')?.hidden && !document.getElementById('churchParcelPrompt')?.hidden", 10);
+  const parcelShown = await boxInfo('churchParcelPrompt');
+  assert.equal(parcelShown?.shown, true, `${tag}: church parcel prompt shown once door prompt dismissed`);
+  assert.equal(parcelShown?.inside, true, `${tag}: church parcel prompt inside viewport`);
 
   // 5. Desktop: end shift with a real Judique complaint -> #storeCounterButton opens counter with that real complaint
   if (!phone) {
