@@ -12,7 +12,12 @@ const CSS = `
 #endingFrame{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;box-sizing:border-box;
  padding:max(12px,var(--safe-top,env(safe-area-inset-top,0px)),var(--test-safe-top,0px)) max(12px,env(safe-area-inset-right,0px),var(--test-safe-right,0px)) max(12px,env(safe-area-inset-bottom,0px),var(--test-safe-bottom,0px)) max(12px,env(safe-area-inset-left,0px),var(--test-safe-left,0px));
  background:linear-gradient(transparent,rgba(8,14,20,.72));color:#eef2f6;font:16px/1.5 system-ui,sans-serif;touch-action:none;overscroll-behavior:contain}
-body.hasEnding> :not(canvas):not(#endingFrame):not(style):not(script){visibility:hidden}
+body.hasEnding> :not(canvas):not(#endingFrame):not(#replayPanel):not([data-above-modal]):not(style):not(script),
+body:has(#endingFrame:not([hidden]))> :not(canvas):not(#endingFrame):not(#replayPanel):not([data-above-modal]):not(style):not(script){visibility:hidden}
+#endingFrame:has(> [data-above-modal]){grid-template-rows:auto minmax(0,1fr);row-gap:12px;align-items:center;justify-items:center}
+#endingFrame:has(> [data-above-modal])> [data-above-modal]{grid-row:1;align-self:start;justify-self:center;position:static;inset:auto;z-index:auto;width:min(620px,100%);max-width:100%;margin:0;pointer-events:auto}
+#endingFrame:has(> [data-above-modal])> #endingCard{grid-row:2}
+#endingFrame[data-ending="true"]:has(> [data-above-modal])> #endingCard{align-self:end;justify-self:end}
 #endingFrame[data-ending="true"]{place-items:end end}
 @media(min-width:800px){#endingFrame[data-ending="true"] #endingCard{margin:0 24px 24px 0}}
 #endingFrame[hidden]{display:none}#endingCard{box-sizing:border-box;width:min(100%,480px);max-height:100%;overflow:auto;touch-action:pan-y;
@@ -22,7 +27,7 @@ body.hasEnding> :not(canvas):not(#endingFrame):not(style):not(script){visibility
 #endingChoices{display:grid;gap:10px;margin-top:22px}#endingChoices button{min-height:56px;width:100%;border:1px solid #9ba6ae;border-radius:7px;
  background:#253440;color:#fff;font:700 16px system-ui,sans-serif;padding:12px;cursor:pointer}#endingChoices button:first-child{background:#ad4d23}
 #endingChoices button:focus-visible{outline:3px solid #fff;outline-offset:2px}
-@media(max-height:440px){#endingCard{padding:12px 16px}#endingCard h1{font-size:22px;margin-bottom:8px}#endingCard p{margin:3px 0;font-size:14px}#endingCard .endingTag{margin-bottom:5px}#endingChoices{margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}#endingChoices button:only-child{grid-column:1/-1}}
+@media(max-height:440px){#endingFrame:has(> [data-above-modal]){row-gap:8px}#endingCard{padding:12px 16px}#endingCard h1{font-size:22px;margin-bottom:8px}#endingCard p{margin:3px 0;font-size:14px}#endingCard .endingTag{margin-bottom:5px}#endingChoices{margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}#endingChoices button:only-child{grid-column:1/-1}}
 `;
 
 export class Endings {
@@ -31,6 +36,7 @@ export class Endings {
   private seconds = 0;
   private restore: HTMLElement | null = null;
   private inert: { node: HTMLElement; was: boolean }[] = [];
+  private bodyObserver: MutationObserver | null = null;
   private ended = false;
   /** Optional control under the choices of every card (the replay button); outside #endingChoices on purpose. */
   extra: (() => HTMLElement | null) | null = null;
@@ -70,10 +76,19 @@ export class Endings {
     } }]);
   }
   update(dt: number): void { if (this.finished) { this.seconds += dt; this.move?.(this.seconds); } }
+  private adoptAboveModal(): void {
+    for (const node of [...document.body.children]) {
+      if (node instanceof HTMLElement && node !== this.root && node.hasAttribute('data-above-modal')) {
+        node.inert = false;
+        this.root.appendChild(node);
+      }
+    }
+  }
   private show(tag: string, title: string, lines: readonly string[], choices: readonly Choice[], body?: HTMLElement): void {
+    const kept = [...this.root.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n.hasAttribute('data-above-modal'));
     if (!this.busy) {
       this.restore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      this.inert = [...document.body.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== this.root).map(node => ({ node, was: node.inert }));
+      this.inert = [...document.body.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== this.root && !n.hasAttribute('data-above-modal') && n.id !== 'gameError').map(node => ({ node, was: node.inert }));
       for (const { node } of this.inert) node.inert = true;
     }
     this.clearInput(); this.root.replaceChildren(); this.root.hidden = false;
@@ -91,9 +106,20 @@ export class Endings {
     card.appendChild(buttons);
     const extra = this.extra?.();
     if (extra) card.appendChild(extra);
-    this.root.appendChild(card); buttons.querySelector('button')?.focus();
+    this.root.append(card, ...kept);
+    this.adoptAboveModal();
+    if (!this.bodyObserver && typeof MutationObserver === 'function') {
+      this.bodyObserver = new MutationObserver(() => { if (this.busy) this.adoptAboveModal(); });
+      this.bodyObserver.observe(document.body, { childList: true });
+    }
+    buttons.querySelector('button')?.focus();
   }
   close(): void {
+    this.bodyObserver?.disconnect();
+    this.bodyObserver = null;
+    for (const node of [...this.root.children]) {
+      if (node instanceof HTMLElement && node.hasAttribute('data-above-modal')) document.body.appendChild(node);
+    }
     this.root.hidden = true;
     // A hidden focused button can still receive the next key before layout runs. Release it explicitly.
     const active = document.activeElement;
