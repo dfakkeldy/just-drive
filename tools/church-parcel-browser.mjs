@@ -257,6 +257,10 @@ const justOrigin = origin.replace('127.0.0.1', 'localhost');
       mmm.vehicle.vx = mmm.vehicle.vz = mmm.vehicle.speed = 0;
     })()`);
     await quiet(mailStore);
+    // In Judique mail mode the store counter door prompt shows first (one at a time); dismissing it reveals the parcel card.
+    for (let i = 0; i < 30 && !await mailStore.read("!!document.getElementById('doorPrompt') && !document.getElementById('doorPrompt').hidden"); i++) await sleep(150);
+    assert.equal(await mailStore.read('!!mmm.churchParcel?.promptVisible'), false, 'parcel prompt stays hidden while store counter prompt is shown in mail mode');
+    await mailStore.read("document.querySelector('#doorPrompt .doorDismiss')?.click()");
     for (let i = 0; i < 30 && !await mailStore.read('mmm.churchParcel?.promptVisible'); i++) await sleep(150);
     assert.equal(await mailStore.read('mmm.gameMode'), 'mail', 'booted in Judique mail mode');
     const mailPromptInfo = await mailStore.read(`({ promptVisible: !!mmm.churchParcel?.promptVisible, phase: mmm.churchParcel?.state?.phase, dismissed: mmm.churchParcel?.state?.pickupDismissed, ride: mmm.vehicleId, airborne: mmm.vehicle.airborne, sunk: mmm.vehicle.sunk, speed: mmm.vehicle.speed, ended: mmm.shift?.ended, interiors: mmm.interiors?.busy })`);

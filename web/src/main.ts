@@ -109,6 +109,7 @@ import { StormShift } from './storm';
 import { stormCondition, stormPageEligible, stormWeatherFromForecast, type StormWeather } from './storm-rules';
 import { RideAlong, rideAlongEnabled } from './ride-along';
 import { autoLoadingOnStart, depotEnabled, loadingEnabled, mergeSeenOffences, needsInterrogation, readBossLook, type InterrogationComplaint, type InterrogationReason } from './depot-rules';
+import { JUDIQUE_COUNTER_DOOR_ID, counterEnabled, type CounterComplaintInput } from './judique-counter-rules';
 import { Occluders } from './boss-rules';
 import { AmbientTraffic } from './ambient-traffic';
 import { RoadAnimals } from './road-animals';
@@ -351,6 +352,7 @@ const maryvilleChunk = ERA.modern && AREA.maryville && params.get('maryville') !
 const depotChunk = depotEnabled(AREA.depot, ERA.modern, params) ? early(import('./depot')) : null;
 const depotInteriorParam = params.get('interior');
 const depotRoomChunk = ((depotChunk && SITE.brand !== 'just') || depotInteriorParam === 'depot-loading' || depotInteriorParam === 'depot-interrogation' || depotInteriorParam === 'boss-looks') ? early(import('./interior-depot')) : null;
+const counterRoomChunk = counterEnabled(AREA.id, ERA.modern, SITE.brand, mailMode, params) ? early(import('./interior-judique-counter')) : null;
 const airportChunk = ERA.modern && AREA.airport && params.get('airport') !== '0' ? early(import('./airport')) : null;
 const pavedChunk = pavedRead ? early(import('./paved')) : null;
 const christmasChunk = christmasSettings.active && ERA.modern
@@ -1508,15 +1510,19 @@ if (import.meta.env.DEV && night) expose({ night });   // for tools/night-shots.
 // Outside the mail game a door is only a place to look: no shift, no receipt. Mabou has no such door, so it stays quiet.
 const churchRoom = churchSite ? await churchRoomChunk!.take().catch(partFailed) : null;
 const depotRoom = depotRoomChunk ? await depotRoomChunk!.take().catch(partFailed) : null;
+const counterRoom = counterRoomChunk ? await counterRoomChunk!.take().catch(partFailed) : null;
 const bossLook = readBossLook(params);
 let depotRoomLoaded: typeof import('./interior-depot') | null = depotRoom;
 const ensureDepotRoom = async () => depotRoomLoaded ??= await import('./interior-depot');
-const DEPOT_DOORS = new Set(['depot', 'depot-loading', 'depot-interrogation', 'boss-looks']);
+let counterRoomLoaded: typeof import('./interior-judique-counter') | null = counterRoom;
+const ensureCounterRoom = async () => counterRoomLoaded ??= await import('./interior-judique-counter');
+// Depot and Judique store counter doors never file an 'indoors' shift complaint on exit.
+const DEPOT_DOORS = new Set(['depot', 'depot-loading', 'depot-interrogation', 'boss-looks', JUDIQUE_COUNTER_DOOR_ID]);
 let onDepotExit: ((doorId: string) => void) | null = null;
 const interiors = mailMode ? new Interiors(() => shift.career.day, () => clock(shift.elapsed, shift.endTime), receipt => {
   if (DEPOT_DOORS.has(receipt.door.id)) onDepotExit?.(receipt.door.id); else shift.interiorResult(receipt);
 }, bare)
-  : (churchRoom || depotRoom) ? new Interiors(() => 0, () => '', receipt => {
+  : (churchRoom || depotRoom || counterRoom) ? new Interiors(() => 0, () => '', receipt => {
     if (DEPOT_DOORS.has(receipt.door.id)) onDepotExit?.(receipt.door.id);
   }, bare) : quietInteriors();
 if (testPark && !fleet) {
@@ -1541,10 +1547,12 @@ if (yardSite?.mode === 'invented' && params.get('interior') === 'plant') interio
 if (churchSite && churchRoom) interiors.register(churchRoom.churchDoor(churchSite, mailMode));
 if (churchRoom && params.get('interior') === 'church') interiors.enter('church');
 let pendingInterrogation: { reason: InterrogationReason; complaints: readonly InterrogationComplaint[]; day: number; advanceAfter: boolean } | null = null;
+let pendingCounterComplaints: readonly CounterComplaintInput[] | null = null;
 let pendingOfficeJump = false;
 let depotOpening = false;
-let depotGen = 0;   // a reset while a depot room loads cancels that opening and its fallback
-resets[resetSlot.interiors] = () => { pendingOfficeJump = false; pendingInterrogation = null; depotGen++; depotOpening = false; interiors.reset(); };
+let counterOpening = false;
+let depotGen = 0;   // a reset while a depot or counter room loads cancels that opening and its fallback
+resets[resetSlot.interiors] = () => { pendingOfficeJump = false; pendingInterrogation = null; pendingCounterComplaints = null; depotGen++; depotOpening = false; counterOpening = false; interiors.reset(); };
 function registerDepotRooms(mod: typeof import('./interior-depot')): void {
   if (!interiors.doors.has('depot-loading')) {
     interiors.register({
@@ -1639,6 +1647,46 @@ if (depotRoom) {
     pendingInterrogation = { reason: 'suspension', day: Math.max(1, shift.career.day), complaints: [], advanceAfter: false };
     interiors.enter('depot-interrogation');
   } else if (depotInteriorParam === 'boss-looks') interiors.enter('boss-looks');
+}
+function registerJudiqueCounter(mod: typeof import('./interior-judique-counter')): void {
+  if (!interiors.doors.has(JUDIQUE_COUNTER_DOOR_ID)) {
+    interiors.register(mod.judiqueCounterDoor(
+      manifest.village,
+      () => pendingCounterComplaints ?? (shift instanceof Shift ? shift.complaints.all : []),
+      touchDevice,
+    ));
+  }
+}
+async function openJudiqueCounter(complaints?: readonly CounterComplaintInput[]): Promise<void> {
+  if (!counterEnabled(AREA.id, ERA.modern, SITE.brand, mailMode, params) || counterOpening || interiors.busy || !(interiors instanceof Interiors)) return;
+  counterOpening = true;
+  const gen = depotGen;
+  pendingCounterComplaints = complaints ?? null;
+  const report = document.getElementById('shiftReport');
+  const hadReport = !!report && !report.hidden;
+  if (report) report.hidden = true;
+  try {
+    const mod = await ensureCounterRoom();
+    if (gen !== depotGen) return;
+    if (interiors.busy) {
+      if (report && hadReport) report.hidden = false;
+      pendingCounterComplaints = null;
+      return;
+    }
+    registerJudiqueCounter(mod);
+    interiors.enter(JUDIQUE_COUNTER_DOOR_ID);
+  } catch (e) {
+    console.warn('Judique store counter unavailable', e);
+    if (gen !== depotGen) return;
+    pendingCounterComplaints = null;
+    if (report && hadReport) report.hidden = false;
+  } finally {
+    if (gen === depotGen) counterOpening = false;
+  }
+}
+if (counterRoom) {
+  registerJudiqueCounter(counterRoom);
+  if (depotInteriorParam === JUDIQUE_COUNTER_DOOR_ID) interiors.enter(JUDIQUE_COUNTER_DOOR_ID);
 }
 // The mini map and the bladder gauge build their own parts of the page.
 const hikeBox = playableBox(manifest), hikes = mailMode || !ERA.modern ? [] : hikesFor(AREA.id, roads.roads, manifest.village, hikeBox);
@@ -2626,7 +2674,7 @@ const fishing = fishingSite && endings instanceof Endings ? new Fishing(fishingS
 resets[resetSlot.fishing] = () => fishing?.reset();
 if (fishing) { scene.add(fishing.group); waterReflections?.include(fishing.group); }
 // Hidden from Object.keys(mmm): ui-check pins the public dev key set.
-if (import.meta.env.DEV) expose({ fired, daily, boss, santa, miniMap, depotScenes: { openLoading: openDepotLoading, openInterrogation: openDepotInterrogation } }, false);
+if (import.meta.env.DEV) expose({ fired, daily, boss, santa, miniMap, depotScenes: { openLoading: openDepotLoading, openInterrogation: openDepotInterrogation }, openJudiqueCounter }, false);
 if (import.meta.env.DEV) expose({ lotProps }, false);   // for tools/lot-props-browser.mjs; not enumerable: ui-check pins the public key set
 if (import.meta.env.DEV) expose({ deckhand, yardDog, yardDogSite, yardJob, fishing, endings, shift, interiors, relief, animals, landmarks, mineSite, ...Object.fromEntries(Object.entries(places).map(([name, { dev }]) => [name, dev])), porchDog, porchSite });
 if (endings instanceof Endings) endings.extra = () => replay.available && !multiplayer?.choice.on ? replayButton('endingReplay') : null;
@@ -2664,6 +2712,13 @@ onDepotExit = doorId => {
       if (report) report.hidden = false;
     }
   }
+  if (doorId === JUDIQUE_COUNTER_DOOR_ID) {
+    pendingCounterComplaints = null;
+    if (shift.ended) {
+      const report = document.getElementById('shiftReport');
+      if (report) report.hidden = false;
+    }
+  }
 };
 {
   const report = document.getElementById('shiftReport'), footer = report?.querySelector('.reportFooter');
@@ -2677,6 +2732,16 @@ onDepotExit = doorId => {
       void openDepotInterrogation({ reason: lastReportHearing.reason, complaints: lastReportHearing.complaints, day: lastReportHearing.day, advanceAfter: false });
     });
     footer.prepend(officeBtn);
+    if (AREA.id === 'judique' && ERA.modern && SITE.brand !== 'just' && !bare) {
+      const counterBtn = Object.assign(document.createElement('button'), {
+        id: 'storeCounterButton', type: 'button', textContent: 'Hear walk-in complaints at the store',
+      });
+      counterBtn.style.cssText = 'width:100%;min-height:48px;margin-bottom:8px;background:#3a2b1d;color:#f5ebd6;border:1px solid #d0632e;border-radius:6px;font:700 14px var(--text);cursor:pointer';
+      counterBtn.addEventListener('click', () => {
+        void openJudiqueCounter(shift instanceof Shift ? shift.complaints.all : []);
+      });
+      footer.prepend(counterBtn);
+    }
     if (shift instanceof Shift && !firedMode) {
       shift.onReport = info => {
         const due = !bare && ERA.modern && params.get('boss') !== '0' && params.get('depot') !== '0' && needsInterrogation(info.outcome, info.bossSeen);
@@ -3655,7 +3720,7 @@ function frame(now: number) {
     if (!interiors.busy) { keys.clear(); touch.steer = touch.throttle = 0; camReady = false; }
     requestAnimationFrame(frame); return;
   }
-  interiors.update(realDt, driveInput(), vehicle, playing);
+  interiors.update(realDt, driveInput(), vehicle, playing && (mailMode || !churchParcel?.promptVisible));
   if (airportDrag) airportDrag.sync(vehicle, garageEntry.id, jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
   if (mode === 'drive' && ride.kind !== 'drone') {
@@ -3709,7 +3774,7 @@ function frame(now: number) {
   if (endings.busy) { drawEnding(0); requestAnimationFrame(frame); return; }
   airportDrag?.draw(vehicle, gamepad.device);
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
-  churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device);
+  churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);
   areaCrossings?.update(
     dt,
     vehicle,
