@@ -1923,3 +1923,205 @@ These are not station tracks. In Get Fired mode, with 94.9 on, the game plays on
 ### talk-nick-angus-general-4 · Speedy Delivery
 
 **ANGUS:** Speedy Delivery. Again!
+
+## Part 17: The Parcel Mix-Up (Judique mail story arc)
+
+Short story arc for the launch of Judique mail mode (grok-bots #1673 / #1670). Words sent to the Mabou main thread for a words check on 11 Dec 2026 before any voice is made. Uses only already-approved invented caller names and existing ElevenLabs stock voices from `make_talk.py`. Every named road and landmark (Highway 19, Shore Road, Baxters Cove Road, Hillsdale Road, Walkers Cove Road, Mabou Mines Road, and the Highland bull with the Santa hat and guardrail Christmas lights) is checked against `origin/main`.
+
+Resolution is drafted in both forms so the main thread can choose one or use both:
+- **(a)** `talk-call-mixup-driver`: Effie phones the unnamed carrier live on the air (`CITIZEN`, same voice and car-engine bed as rounds 1 and 2).
+- **(b)** `talk-update-mixup-explained`: Effie tells listeners she talked to him and retells it.
+
+### talk-call-mixup-fruitcake
+
+**EFFIE:** Mail Madness on the Party Line. Colleen in Judique is on line one. Go ahead, Colleen.
+
+**COLLEEN:** Effie, I'm calling to complain about this show.
+
+**EFFIE:** About the show. Not the carrier?
+
+**COLLEEN:** About you! Every week you tell Judique callers the carrier doesn't deliver here.
+
+**EFFIE:** He doesn't.
+
+**COLLEEN:** Then explain my porch on Highway Nineteen. Three parcels, and not one is mine.
+
+**EFFIE:** Who are they for?
+
+**COLLEEN:** A Theresa, in Mabou. A twelve-pound fruitcake, a casserole dish, and wrapping paper. Nobody on my road is named Theresa.
+
+**EFFIE:** Are you sure it's not a gift?
+
+**COLLEEN:** From Theresa's sister? With a card taped on top that says, "Don't let the neighbour see this one"?
+
+**EFFIE:** You read the card.
+
+**COLLEEN:** It was facing up! And it's not just me, Effie. Everybody in Judique has Mabou's parcels, and my cousin in Mabou hasn't seen a letter all week.
+
+**EFFIE:** Keep that fruitcake safe. Don't cut into it.
+
+**COLLEEN:** Of course not. Though a small corner came loose in transit.
+
+**EFFIE:** Colleen.
+
+**COLLEEN:** Very dense, Effie. Plenty of cherries. Tell Theresa I'll wrap it back up.
+
+### talk-call-mixup-empty
+
+**EFFIE:** Back on Mail Madness. Theresa in Mabou is on line two. Don't tell me. The neighbour's mail again.
+
+**THERESA:** I wish, Effie. I got nothing.
+
+**EFFIE:** Nothing.
+
+**THERESA:** Not a parcel. Not a letter. Not a flyer. Not even the neighbour's power bill. My mailbox has been empty since Monday. It echoes.
+
+**EFFIE:** Maybe it's a quiet week.
+
+**THERESA:** In December? My sister sent a twelve-pound fruitcake and a new casserole dish. Nothing. Morag left her flag at half-mast Monday and nobody has touched it. Duncan's waiting on chainsaw oil.
+
+**EFFIE:** Wait. A twelve-pound fruitcake?
+
+**THERESA:** Yes! And I blame this show, Effie.
+
+**EFFIE:** You blame me?
+
+**THERESA:** You defend him on the air every day, build up his confidence, and now he's driven clean off the map. Nobody in Mabou has seen a grey car all week.
+
+**EFFIE:** Theresa, sit down. Your fruitcake is on a porch in Judique.
+
+**THERESA:** Judique! What is my fruitcake doing in Judique?
+
+**EFFIE:** Losing a corner, by the sound of it. Hold on, Theresa. More callers are lighting up.
+
+### talk-call-mixup-moo
+
+**EFFIE:** Mail Madness. Flora in Judique, please tell me you didn't get somebody's fruitcake.
+
+**FLORA:** No fruitcake, Effie. I got a box that moos.
+
+**EFFIE:** A box that moos.
+
+**FLORA:** Right by my mailbox on Shore Road. Big brown parcel for a Hughie on the Mabou Mines Road. I tilted it to read the label, and it let out a long, mournful moo.
+
+**EFFIE:** What's in it?
+
+**FLORA:** I'm not opening a parcel that talks back. I put it in the front hall. Now every time the furnace kicks on and shakes the floor, it moos again. The cat's behind the stove.
+
+**EFFIE:** For Hughie, you said?
+
+**FLORA:** Hughie, Mabou Mines Road. And my neighbour on Baxters Cove Road got chainsaw parts for a Duncan in Mabou. Somebody on Hillsdale Road got a jigsaw puzzle that rattled like it was already done.
+
+**EFFIE:** Oh, dear.
+
+**FLORA:** Last time he came to Judique he was on a horse, and at least he only brought a flyer for oats. Now the whole village is knee-deep in Mabou's Christmas shopping.
+
+**EFFIE:** Don't tip it again, Flora.
+
+**FLORA:** Too late. The furnace just came on.
+
+### talk-call-mixup-mines
+
+**EFFIE:** Line four is Hughie, on the Mabou Mines Road. Hughie, no mail?
+
+**HUGHIE:** Not a scrap, Effie. Not since Friday. The washboard hasn't seen that grey car all week. The road's too quiet. It's unnatural.
+
+**EFFIE:** Were you expecting a parcel?
+
+**HUGHIE:** A Christmas gift for my nephew. One of those little moo boxes. You tip it over and it moos.
+
+**EFFIE:** Oh, Hughie.
+
+**HUGHIE:** It's supposed to be a surprise. Right now the only surprise is that Mabou has been cut off from the mail. Half the road is blaming your show, Effie.
+
+**EFFIE:** Why my show?
+
+**HUGHIE:** Folks figure he got tired of hearing us complain on ninety-four point nine and moved to a quieter village.
+
+**EFFIE:** Hughie, your mooing box is in a front hall on Shore Road, in Judique.
+
+**HUGHIE:** In Judique! How did it get to Judique?
+
+**EFFIE:** That's what I'm about to find out. Keep the radio on, Hughie. I'm phoning the carrier myself.
+
+### talk-call-mixup-driver
+
+**EFFIE:** Folks, I said I'd phone him, and I did. I have the carrier live on line one. No names, as usual. Are you pulled over?
+
+**CITIZEN:** Mostly, Effie.
+
+**[SFX: under the whole call, a car engine and a turn signal ticking]**
+
+**EFFIE:** Good enough. Now, don't panic, but every parcel for Mabou has been landing in Judique since Monday, and Mabou hasn't seen a single letter.
+
+**CITIZEN:** ...In Judique.
+
+**EFFIE:** Fruitcakes, casserole dishes, a box that moos. All in Judique.
+
+**CITIZEN:** Huh. You know, Effie, I felt like something was off this week.
+
+**EFFIE:** Something was off.
+
+**CITIZEN:** I got on Highway Nineteen Monday morning, same as always. Mailboxes on the right. Nice folks. A few good dogs. So I kept delivering.
+
+**EFFIE:** Didn't you notice the roads were different?
+
+**CITIZEN:** A little. My front shock wasn't knocking over the washboard the usual way. And the big thing was, I kept wondering why I wasn't seeing the bull with the Santa hat.
+
+**EFFIE:** The Highland bull on the Mabou Mines Road.
+
+**CITIZEN:** With the Christmas lights along the guardrail, yes. I looked for him all week. Thought maybe he'd gone indoors out of the wind.
+
+**EFFIE:** Look out your window. What does the road sign say?
+
+**CITIZEN:** Let me lean over the parcels. Walkers Cove Road.
+
+**EFFIE:** Dear, you are in Judique.
+
+**CITIZEN:** Well, that explains the bull. Nobody stopped me all week, Effie. People were waving.
+
+**EFFIE:** That's because Judique has a mail route now too, whether anybody told you or not. Head back to Mabou, and we'll sort out the fruitcakes on the air.
+
+**CITIZEN:** Right away, Effie. Nice to see the bull again, anyway.
+
+### talk-update-mixup-explained
+
+**EFFIE:** Back on Mail Madness. I said I would track down the carrier, and I just got off the phone with him. I have the whole story.
+
+**EFFIE:** Yes, every parcel for Mabou has been delivered in Judique all week, while Mabou's mailboxes stood empty.
+
+**EFFIE:** He told me he got onto Highway Nineteen Monday morning, saw mailboxes on the right, and just kept going. People waved hello, which threw him off right away.
+
+**EFFIE:** He said he felt something was off all week. The hills looked different, his front shock wasn't rattling over the washboard, and most of all, he kept wondering why he wasn't seeing the bull with the Santa hat on the Mabou Mines Road. He figured the bull had gone inside for the winter.
+
+**EFFIE:** When I asked him to read the nearest road sign, he was sitting on Walkers Cove Road in Judique, with a seat full of Mabou parcels buckled in beside him.
+
+**EFFIE:** Nobody's hurt, the grey car is fine, and Judique has its own mail route now. Stay tuned for the Swap Shop, folks. We're trading Christmas back to Mabou.
+
+### talk-road-mixup-swap-shop
+
+**EFFIE:** It's a special Party Line Swap Shop, the parcel edition. If Judique has yours, we're getting it back to Mabou.
+
+**EFFIE:** Held on Highway Nineteen in Judique: one twelve-pound fruitcake and a casserole dish for Theresa in Mabou. Colleen says it's mostly twelve pounds, and she'll meet you halfway with no questions about the corner.
+
+**EFFIE:** On Shore Road in Judique: one brown parcel that moos every time the furnace comes on, for Hughie on the Mabou Mines Road. Flora says come get it before the cat packs a bag.
+
+**EFFIE:** On Baxters Cove Road: chainsaw parts for Duncan in Mabou, plus four flyers for ham. Duncan gets the parts. The flyers go to whoever loses the coin toss.
+
+**EFFIE:** On Hillsdale Road: one jigsaw puzzle, already assembled in the box. No name on it, so we assume it's Hughie's too.
+
+**EFFIE:** And a note from the studio. The Highland bull on the Mabou Mines Road never moved. His Santa hat is straight, his guardrail lights are on, and he's waiting for the grey car.
+
+### talk-news-mixup
+
+**ANNOUNCER:** Party Line news, on the hour. Here are the headlines.
+
+**ANNOUNCER:** Mabou's missing mail has been found. All of it is in Judique. Since Monday, Judique residents have received fruitcakes, casserole dishes, chainsaw parts, and at least one box that moos.
+
+**ANNOUNCER:** In Mabou, mailboxes remained dry, upright, and completely empty for five days, a new village record.
+
+**ANNOUNCER:** Reached by phone on Walkers Cove Road, the carrier said he felt something was off all week, and wondered why he wasn't seeing the Highland bull with the Santa hat on the Mabou Mines Road. Officials confirm the bull never left his post.
+
+**ANNOUNCER:** In service news, Judique now officially has mail delivery of its own. Residents are advised to put a bucket under their mailbox, just in case.
+
+**ANNOUNCER:** Highway Nineteen is clear between Judique and Mabou, though a grey car was seen backing up slowly to check a road sign. More news at the top of the hour.
