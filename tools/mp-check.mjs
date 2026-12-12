@@ -4,6 +4,7 @@ import { tagCheck } from './mp-tag-check.mjs';
 // It proves what each player sees of the others, on a clean connection and on a bad one, and that the room
 // refuses what a real game would not send. Judge it by its exit code.
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { addressTurnsOn, multiplayerHost, multiplayerSwitch, roomCode, newRoomCode, roomInvitation, startsWithoutButton, consentAfterSwitch } from '../web/src/mp/switch.ts';
 import { callSignHeight } from '../web/src/mp/ghosts.ts';
 import { Horns } from '../web/src/mp/horn.ts';
@@ -71,6 +72,7 @@ console.log('PASS host gate, strict four-letter codes, random code alphabet and 
 const SERVER = process.env.MP_SERVER ?? 'ws://127.0.0.1:5262';
 const ORIGIN = process.env.MP_ORIGIN ?? 'http://localhost:5261';
 const now = () => performance.now();
+const WALL_EPOCH = Date.now() - now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const url = (room) => `${SERVER}/mp/v1/mabou/${room}`;
 const raw = (room, origin = ORIGIN) => new WebSocket(url(room), origin ? { headers: { Origin: origin } } : undefined);
@@ -211,14 +213,53 @@ if (!motionOnly) {
 const STALL_MS = 100, PROBE_MS = 50, CODE_PROBE_MS = 500;
 let codeEchoes = 0;   // negative race-sync echoes: the game's own (a clock reading) never matches one
 const AFTER_STALL_MS = 1000;   // a frame this soon after a stall counts as after it
+const AHEAD_CREDIT_MS = 300;   // net.ts extrapolates AHEAD_MS (500 ms) minus up to one SEND_MS (200 ms) report phase
+const MAX_CATCHUP_MS = 4500;   // longest catch-up window (STALE_MS + FADE_MS + GONE_SNAP_MS - AHEAD_MS in net.ts)
 let lagAfterStall = AFTER_STALL_MS;   // the stalls of this long before a frame may add to its lag
 // The rise of the game's delay is evidence of a stall only where the delay otherwise stays at its least: on the clean
 // connection, for cars that have been driving. On the bad link, or for a car that has just driven off after a long
 // silence, the delay moves for reasons of its own, and there it is not allowed for.
 let riseAllowed = false;
 const stalls = [], slow = [], probes = new Set();
-let stallIdxAt = 0, rawSorted = [], rawMaxB = [], merged = [], chainIdx = [];
-/** Rebuilds raw stall indexes, merged clusters, and cached cluster starts only when a new stall is recorded. */
+let stallIdxAt = 0, rawSorted = [], rawMaxB = [], merged = [], mergedDebt = [], chainIdx = [];
+/** Physical catch-up backlog at the end of each merged stall: grows with stall length (minus AHEAD_CREDIT_MS on a fresh burst, up to MAX_CATCHUP_MS) and drains 1 ms/ms as net.ts closes the gap at 2v + 5. */
+const computeDebt = (intervals) => {
+  const debts = new Array(intervals.length);
+  for (let j = 0; j < intervals.length; j++) {
+    const [a, b] = intervals[j];
+    const prev = j > 0 ? Math.max(0, debts[j - 1] - (a - intervals[j - 1][1])) : 0;
+    const add = prev > 0 ? b - a : Math.max(0, b - a - AHEAD_CREDIT_MS);
+    debts[j] = Math.min(MAX_CATCHUP_MS, prev + add);
+  }
+  return debts;
+};
+/** Remaining catch-up backlog at time `t` from merged stall intervals and their precomputed end debts. */
+const debtAt = (intervals, debts, t) => {
+  const j = lastBefore(intervals, t);
+  if (j < 0) return 0;
+  const [a, b] = intervals[j];
+  if (t < b) {
+    const prev = j > 0 ? Math.max(0, debts[j - 1] - (a - intervals[j - 1][1])) : 0;
+    const add = prev > 0 ? t - a : Math.max(0, t - a - AHEAD_CREDIT_MS);
+    return Math.min(MAX_CATCHUP_MS, prev + add);
+  }
+  return Math.max(0, debts[j] - (t - b));
+};
+/** Total clipped overlap of sorted intervals with [from, to]. */
+const clippedOverlap = (sorted, maxB, from, to) => {
+  if (to <= from) return 0;
+  let lo = 0, hi = maxB.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (maxB[mid] <= from) lo = mid + 1; else hi = mid; }
+  let total = 0, end = from;
+  for (let i = lo; i < sorted.length && sorted[i][0] < to; i++) {
+    const a = Math.max(sorted[i][0], from), b = Math.min(sorted[i][1], to);
+    if (b <= end) continue;
+    total += b - Math.max(a, end);
+    end = b;
+  }
+  return total;
+};
+/** Rebuilds raw stall indexes, merged clusters, catch-up debt, and cached cluster starts only when a new stall is recorded. */
 const syncStalls = () => {
   if (stallIdxAt === stalls.length) return;
   stallIdxAt = stalls.length;
@@ -234,6 +275,7 @@ const syncStalls = () => {
     if (prev && a <= prev[1]) prev[1] = Math.max(prev[1], b);
     else merged.push([a, b]);
   }
+  mergedDebt = computeDebt(merged);
   chainIdx = new Array(merged.length);
   for (let j = 0; j < merged.length; j++) {
     if (j === 0) { chainIdx[0] = 0; continue; }
@@ -253,20 +295,10 @@ let ticked = now();   // when the 10 ms timer last ran: a stall of this process 
   let last = now();
   setInterval(() => { const t = ticked = now(); if (t - last > STALL_MS) stalls.push([last, t, 'process']); else if (t - last > 20) slow.push([last, t]); last = t; }, 10).unref();
 }
-/** How long the machine stalled within [from, to]: the union of the raw measured stalls that touch it. */
-const stalled = (from, to) => {
-  syncStalls();
-  let lo = 0, hi = rawMaxB.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (rawMaxB[mid] <= from) lo = mid + 1; else hi = mid; }
-  let total = 0, end = -Infinity;
-  for (let i = lo; i < rawSorted.length && rawSorted[i][0] < to; i++) {
-    const [a, b] = rawSorted[i];
-    if (b <= from) continue;
-    if (b > end) { total += b - Math.max(a, end); end = b; }
-  }
-  return total;
-};
-const stallBefore = (t) => stalled(t - AFTER_STALL_MS, t);
+/** How long the machine stalled within [from, to]: the clipped union of raw measured stalls overlapping [from, to]. */
+const stalled = (from, to) => { syncStalls(); return clippedOverlap(rawSorted, rawMaxB, from, to); };
+const stallDebt = (t) => { syncStalls(); return debtAt(merged, mergedDebt, t); };
+const stallBefore = (t) => Math.max(stalled(t - AFTER_STALL_MS, t), stallDebt(t));
 /**
  * Waits for an event the game must bring about within `ms`, and checks that it did, allowing for the stalls of this
  * machine while it waited.
@@ -287,11 +319,12 @@ const atOrBefore = (log, t) => { let lo = 0, hi = log.length - 1, found; while (
  */
 const excuse = (log, s) => {
   syncStalls();
-  const stall = stallBefore(s.t);
+  const recent = stalled(s.t - AFTER_STALL_MS, s.t);
+  const stall = Math.max(recent, stallDebt(s.t));
   const late = lagAfterStall === AFTER_STALL_MS ? stall : Math.max(stall, stalled(s.t - lagAfterStall, s.t));
   const k = lastBefore(rawSorted, s.t);
-  if (k < 0) return { stall, late, allow: 0, since: Infinity };
-  if (!riseAllowed) return { stall, late, allow: 0, since: s.t - rawSorted[k][0] };
+  if (k < 0) return { stall, recent, late, allow: 0, since: Infinity };
+  if (!riseAllowed) return { stall, recent, late, allow: 0, since: s.t - rawSorted[k][0] };
   const end = Math.min(s.t, rawMaxB[k]);
   const cap = Math.max(0, 2 * stalled(s.t - 20000, s.t) - 50 * (s.t - end) / 1000);
   // Look up the cached start of the active stall cluster, clamped to stalls that overlap or follow `log[0].t`,
@@ -308,7 +341,7 @@ const excuse = (log, s) => {
   const rise = s.delay - (base?.delay ?? s.delay);
   const allow = rise > 50 ? Math.min(rise, cap) : 0;
   if (allow && !allowed.has(s)) { allowed.add(s); allowedFrames++; }
-  return { stall, late, allow, since: s.t - rawSorted[k][0] };
+  return { stall, recent, late, allow, since: s.t - rawSorted[k][0] };
 };
 const clean = (log, s) => !stallBefore(s.t) && !excuse(log, s).allow;
 /** Effective wait budget: extends past `ms` up to `maxMs` only when stalls occurred during the wait and recent stalls subsided or clean frames arrived. */
@@ -366,6 +399,17 @@ process.on('exit', (code) => {
     return n;
   };
   console.log(`\nmultiplayer check: ${code ? 'FAILED' : `${results.length} parts passed`}${motionOnly ? ' (motion only)' : ''}; stalls measured: ${count('process')} of this process, ${count('room')} of the room's runtime alone, ${count('code')} of the room's code alone; ${judgedLate} judged frames came after a stall; ${allowedFrames} frames had a delay allowance`);
+  if (process.env.MP_READY_FILE) {
+    const spans = [];
+    const own = stalls.filter(([a, b, k]) => k === 'room' && !stalls.some(([c, d, j]) => j === 'process' && c < b && d > a))
+      .sort((p, q) => p[0] - q[0]);
+    for (const [a, b] of own) {
+      const prev = spans.at(-1);
+      if (prev && a <= prev[1]) prev[1] = Math.max(prev[1], b);
+      else spans.push([a, b]);
+    }
+    console.log(`room-stalls: ${spans.map(([a, b]) => `${Math.round(WALL_EPOCH + a)}..${Math.round(WALL_EPOCH + b)}`).join(' ')}`);
+  }
 });
 /** Waits until every probe sent before `at` is answered, so no stall before `at` is still unknown. */
 const settle = (at) => until(() => ticked > at && [...probes].every((p) => !p.length || p[0].at > at), 'the room to answer its pings');
@@ -540,19 +584,19 @@ function judgeFrames(frames, limit, top, what, { share = 0.1, slack = 8 } = {}) 
     `${what}: ${free} of ${frames.length} frames free of stalls of this machine and their after-effects`);
   const clean = frames.filter((f) => !f.stall), late = frames.filter((f) => f.stall);
   const errs = clean.map((f) => f.err).sort((a, b) => a - b), p95 = errs[Math.floor(errs.length * 0.95)] ?? 0;
-  const top1 = (list, key) => list.reduce((a, f) => (f[key] > a[key] ? f : a), { [key]: 0, stall: 0, allow: 0, late: 0 });
+  const top1 = (list, key) => list.reduce((a, f) => (f[key] > a[key] ? f : a), { [key]: 0, stall: 0, recent: 0, allow: 0, late: 0 });
   // A game that a stall stops reports its speed but has hardly moved; the curve the others draw between such reports
-  // can bulge, but never by more than the car's true travel during the stall.
-  const lateMax = (f) => Math.max(limit.max, BAD.max, top * f.late / 1000);
+  // can bulge, but never by more than the car's true travel during a stall in the last second (not pure catch-up debt).
+  const lateMax = (f) => Math.max(limit.max, BAD.max, top * (f.recent ?? 0) / 1000);
   const worst = top1(clean, 'err'), lateErr = late.find((f) => f.err > lateMax(f)) ?? top1(late, 'err');
   assert.ok(p95 <= limit.p95 && worst.err <= limit.max && lateErr.err <= lateMax(lateErr),
-    `${what}: off the true path by ${p95.toFixed(2)} m (95%), ${worst.err.toFixed(2)} m (worst), ${lateErr.err.toFixed(2)} m after ${lateErr.late?.toFixed(0) ?? 0} ms of stall`);
+    `${what}: off the true path by ${p95.toFixed(2)} m (95%), ${worst.err.toFixed(2)} m (worst), ${lateErr.err.toFixed(2)} m after ${lateErr.recent?.toFixed(0) ?? 0} ms of stall`);
   judgedLate += late.length;
   const near = (f) => (f.since < Infinity ? `; the last stall began ${f.since.toFixed(0)} ms before` : '; no stall before it');
   const lagOver = frames.find((f) => f.lag > limit.lag + f.late + f.allow);
   assert.ok(!lagOver, `${what}: ${lagOver?.lag} ms in the past (limit ${limit.lag} ms, plus ${lagOver?.late.toFixed(0)} ms of stall just before and ${lagOver?.allow.toFixed(0)} ms of delay the game added after a stall${lagOver ? near(lagOver) : ''})`);
   const stepOver = frames.find((f) => f.step > top * (f.stall ? Math.max(limit.step, BAD.step) : limit.step) + slack);
-  assert.ok(!stepOver, `${what}: steps at ${stepOver?.step.toFixed(1)} m/s (true ${top})${stepOver ? near(stepOver) : ''}`);
+  assert.ok(!stepOver, `${what}: steps at ${stepOver?.step.toFixed(1)} m/s (true ${top}; stall ${stepOver?.stall.toFixed(0) ?? 0} ms; at ${stepOver ? Math.round(WALL_EPOCH + stepOver.t) : 0}${stepOver ? near(stepOver) : ''})`);
   const lags = frames.map((f) => f.lag).sort((a, b) => a - b);
   return { n: frames.length, late: late.length, p95, max: worst.err, lag: lags[lags.length >> 1], lagMax: lags.at(-1), jump: top1(frames, 'step').step };
 }
@@ -620,6 +664,150 @@ const reports = (frames) => { let n = 0, last = -Infinity; for (const t of frame
     for (let t = 9200; t < 10200; t += 16) net.report({ ...car, x: 5, air: 1.2 }, t, false);
     assert.ok(sock.sent - before >= 5, 'and it reports again when the game goes on');
   }
+  if (!motionOnly) { // A 30 m/s highway car after a 2.2 s stall (or 1.5 s of dropped reports) eases smoothly instead of jumping > 40 m.
+    const drive = ({ stallStart = 5000, stallMs = 0, drop = false, pauseMs = 0, holdFrom = -1, holdUntil = -1, jumpAt = -1, jumpDx = 60, dropAfterJump = 0 }) => {
+      let clock = 0;
+      const sock = { binaryType: '', readyState: 1, send() {}, close() {}, onopen: null, onmessage: null, onclose: null, onerror: null };
+      const net = new Net({ urls: ['ws://fake/'], socket: () => sock, now: () => clock });
+      const car = { flags: 0, steer: 0, heading: 0, x: 0, z: 0, vx: 0, vz: 0, air: 0 };
+      net.report(car, clock);
+      sock.onmessage({ data: JSON.stringify({ t: 'hello', v: 1, id: 1, name: 'A 2', hue: 0, room: 'r', cap: 24, peers: [{ id: 9, name: 'B 3', hue: 1 }] }) });
+      const deliver = (st) => sock.onmessage({ data: encodeSnapshot([{ id: 9, body: new Uint8Array(encodeState(st).slice(2)) }]) });
+      let lastSend = -200, offsetX = 0, dropped = 0, pre = null, post = null;
+      const queued = [], log = [];
+      for (let t = 0; t <= 12000; t += 16) {
+        clock = t;
+        if (jumpAt >= 0 && t >= jumpAt && offsetX === 0) offsetX = jumpDx;
+        const holding = (stallMs && t >= stallStart && t < stallStart + stallMs) || (holdFrom >= 0 && t >= holdFrom && t < holdUntil);
+        if (t - lastSend >= 200) {
+          lastSend = t;
+          const st = { flags: 0, steer: 0, heading: 0, t, x: 30 * t / 1000 + offsetX, z: 0, vx: 30, vz: 0, air: 0 };
+          if (jumpAt >= 0 && t >= jumpAt && dropped < dropAfterJump) { dropped++; }
+          else if (holding) queued.push(st);
+          else {
+            if (queued.length) { if (!drop) for (const q of queued) deliver(q); queued.length = 0; }
+            if (jumpAt >= 0 && offsetX === 0) pre = st;
+            else if (jumpAt >= 0 && offsetX !== 0 && !post) post = st;
+            deliver(st);
+          }
+        } else if (!holding && queued.length) {
+          if (!drop) for (const q of queued) deliver(q);
+          queued.length = 0;
+        }
+        if (pauseMs && t >= stallStart && t < stallStart + pauseMs) continue;
+        const v = net.views(clock)[0];
+        if (v) log.push({ t, x: v.x, alpha: v.alpha, delay: net['peers'].get(9).delay });
+      }
+      let maxStep = 0;
+      for (let i = 1; i < log.length; i++) {
+        const s = log[i], p = log[i - 1];
+        maxStep = Math.max(maxStep, Math.abs(s.x - p.x) / Math.max(1, s.t - p.t) * 1000);
+      }
+      return { log, maxStep, pre, post };
+    };
+    const rStall = drive({ stallMs: 2200 });
+    assert.ok(rStall.maxStep <= 66, `2.2 s stall eases smoothly at <= 66 m/s (got ${rStall.maxStep.toFixed(1)} m/s)`);
+    const last = rStall.log.at(-1);
+    assert.ok(Math.abs(last.x - 30 * (last.t - last.delay) / 1000) < 2.5, `car catches up cleanly after 2.2 s stall (off by ${Math.abs(last.x - 30 * (last.t - last.delay) / 1000).toFixed(2)} m)`);
+    const rDrop = drive({ stallMs: 1500, drop: true });
+    assert.ok(rDrop.maxStep <= 66, `1.5 s dropped reports ease smoothly at <= 66 m/s (got ${rDrop.maxStep.toFixed(1)} m/s)`);
+    // An unflagged 60 m teleport (forward or reverse), even with two reports missing (624 ms gap), snaps in one frame without sliding between.
+    for (const jumpDx of [60, -60]) {
+      for (const dropAfterJump of [0, 2]) {
+        const { log, pre, post } = drive({ jumpAt: 5000, jumpDx, dropAfterJump });
+        const win = log.filter((s) => s.t >= pre.t + 250 && s.t <= post.t + 300);
+        const snapped = win.some((s, i) => i > 0 && Math.abs(s.x - win[i - 1].x) > 35);
+        assert.ok(snapped, `unflagged ${jumpDx} m jump (${dropAfterJump} missing reports) snaps in one frame`);
+        const between = win.filter((s) => (jumpDx > 0 ? s.x > 30 * (s.t - 250) / 1000 + 8 && s.x < post.x - 2 : s.x > post.x + 4 && s.x < pre.x - 2));
+        assert.equal(between.length, 0, `unflagged ${jumpDx} m jump (${dropAfterJump} missing reports) has no frames in between (${between.length})`);
+      }
+    }
+    // Returning from a 3 s background pause snaps to the present on the first frame back.
+    const rBg = drive({ pauseMs: 3000 });
+    const firstBack = rBg.log.find((s) => s.t >= 8000);
+    assert.ok(firstBack && Math.abs(firstBack.x - 30 * (firstBack.t - 250) / 1000) < 5, `background tab snaps to present (off by ${firstBack ? Math.abs(firstBack.x - 30 * (firstBack.t - 250) / 1000).toFixed(1) : 'none'} m)`);
+    // Returning from a 2.5 s pause where queued reports arrive one frame after views() resumes (even when earlier pause
+    // reports were < 1.5 s old) keeps the snap pending until buffered reports cover render time T.
+    for (const holdFrom of [5000, 6500]) {
+      const rBgLate = drive({ pauseMs: 2500, holdFrom, holdUntil: 7516 });
+      const secondBack = rBgLate.log.find((s) => s.t >= 7520);
+      assert.ok(secondBack && Math.abs(secondBack.x - 30 * (secondBack.t - secondBack.delay) / 1000) < 5, `background tab (held from ${holdFrom}) snaps once queued reports cover T (off by ${secondBack ? Math.abs(secondBack.x - 30 * (secondBack.t - secondBack.delay) / 1000).toFixed(1) : 'none'} m)`);
+    }
+    // Sender-only 2.2 s stall (sender advances only 3 m on its first frame back): eases gently instead of snapping backward.
+    {
+      let clock = 0;
+      const sock = { binaryType: '', readyState: 1, send() {}, close() {}, onopen: null, onmessage: null, onclose: null, onerror: null };
+      const net = new Net({ urls: ['ws://fake/'], socket: () => sock, now: () => clock });
+      net.report({ flags: 0, steer: 0, heading: 0, x: 0, z: 0, vx: 0, vz: 0, air: 0 }, clock);
+      sock.onmessage({ data: JSON.stringify({ t: 'hello', v: 1, id: 1, name: 'A 2', hue: 0, room: 'r', cap: 24, peers: [{ id: 9, name: 'B 3', hue: 1 }] }) });
+      const deliver = (st) => sock.onmessage({ data: encodeSnapshot([{ id: 9, body: new Uint8Array(encodeState(st).slice(2)) }]) });
+      let senderClock = 0, lastT = 0, lastSend = -200, maxStep = 0, prevX = null, prevT = 0;
+      for (let t = 0; t <= 10000; t += 16) {
+        clock = t;
+        if (!(t >= 5000 && t < 7208)) {
+          senderClock += Math.min(t - lastT, 100);
+          lastT = t;
+          if (t - lastSend >= 200) {
+            lastSend = t;
+            deliver({ flags: 0, steer: 0, heading: 0, t, x: 30 * senderClock / 1000, z: 0, vx: 30, vz: 0, air: 0 });
+          }
+        }
+        const v = net.views(clock)[0];
+        if (v) {
+          if (prevX !== null) maxStep = Math.max(maxStep, Math.abs(v.x - prevX) / Math.max(1, t - prevT) * 1000);
+          prevX = v.x; prevT = t;
+        }
+      }
+      assert.ok(maxStep <= 66, `sender-only 2.2 s stall eases smoothly at <= 66 m/s (got ${maxStep.toFixed(1)} m/s)`);
+    }
+    // Resuming from a 2.5 s background pause while newest report is stale parked, then receiving drive-off reports one frame later, still snaps.
+    {
+      let clock = 0;
+      const sock = { binaryType: '', readyState: 1, send() {}, close() {}, onopen: null, onmessage: null, onclose: null, onerror: null };
+      const net = new Net({ urls: ['ws://fake/'], socket: () => sock, now: () => clock });
+      net.report({ flags: 0, steer: 0, heading: 0, x: 0, z: 0, vx: 0, vz: 0, air: 0 }, clock);
+      sock.onmessage({ data: JSON.stringify({ t: 'hello', v: 1, id: 1, name: 'A 2', hue: 0, room: 'r', cap: 24, peers: [{ id: 9, name: 'B 3', hue: 1 }] }) });
+      const deliver = (st) => sock.onmessage({ data: encodeSnapshot([{ id: 9, body: new Uint8Array(encodeState(st).slice(2)) }]) });
+      deliver({ flags: FLAG.parked, steer: 0, heading: 0, t: 0, x: 0, z: 0, vx: 0, vz: 0, air: 0 });
+      for (let t = 0; t < 5000; t += 16) { clock = t; net.views(clock); }
+      // Observer paused 5000..7504; peer drove off during pause, queued reports arrive at t = 7520.
+      clock = 7504; net.views(clock);
+      clock = 7520;
+      for (let rt = 5200; rt <= 7520; rt += 200) {
+        deliver({ flags: 0, steer: 0, heading: 0, t: rt, x: 30 * (rt - 5000) / 1000, z: 0, vx: 30, vz: 0, air: 0 });
+      }
+      const v = net.views(clock)[0];
+      const peer = net['peers'].get(9);
+      const wantX = 30 * (7520 - peer.delay - 5000) / 1000;
+      assert.ok(v && Math.abs(v.x - wantX) < 5, `parked-to-moving background resume snaps once drive-off reports cover T (at ${v?.x.toFixed(1)}, want ${wantX.toFixed(1)})`);
+    }
+  }
+  // Clipped stall overlap and catch-up debt rules.
+  {
+    const combined = (intervals, t) => {
+      const maxB = intervals.map(([, b], i) => (i ? Math.max(intervals[i - 1][1], b) : b));
+      const recent = clippedOverlap(intervals, maxB, t - AFTER_STALL_MS, t);
+      return { recent, debt: debtAt(intervals, computeDebt(intervals), t), stall: Math.max(recent, debtAt(intervals, computeDebt(intervals), t)) };
+    };
+    assert.equal(combined([], 5000).stall, 0, 'zero stalls give zero allowance');
+    assert.equal(combined([[1000, 3200]], 1001).stall, 1, '1 ms into a 2.2 s stall gets 1 ms, not 2200 ms');
+    assert.equal(combined([[1000, 1700]], 2100).debt, 0, '700 ms stall debt drains within 400 ms (< 1 s)');
+    const after22 = combined([[1000, 3200]], 4208);
+    assert.equal(after22.recent, 0, '1008 ms after 2.2 s stall, recent stall window is closed');
+    assert.equal(after22.debt, 892, '1008 ms after 2.2 s stall, catch-up debt is 892 ms');
+    assert.equal(combined([[1000, 3200]], 5100).stall, 0, '2.2 s stall catch-up debt reaches 0 after 1.9 s');
+    assert.equal(combined([[1000, 8000]], 8500).stall, 4000, '7 s stall respects MAX_CATCHUP_MS cap (4500 - 500 = 4000 ms)');
+    // Pure catch-up debt after AFTER_STALL_MS closes must reject a 25 m off-path error and a lag beyond limit + debt.
+    const cleanFrames = Array.from({ length: 10 }, (_, i) => ({ t: 5000 + i * 16, err: 0, lag: 250, step: 30, stall: 0, recent: 0, late: 0, allow: 0, since: Infinity }));
+    const cleanLimit = { p95: 0.25, max: 0.8, lag: 700, step: 1.6 };
+    const savedJudgedLate = judgedLate;
+    try {
+      assert.throws(() => judgeFrames([...cleanFrames, { t: 4208, err: 25, lag: 250, step: 30, stall: after22.stall, recent: after22.recent, late: after22.stall, allow: 0, since: 3208 }], cleanLimit, 30, 'synthetic off-path'), /off the true path/);
+      assert.throws(() => judgeFrames([...cleanFrames, { t: 4208, err: 0, lag: 1650, step: 30, stall: after22.stall, recent: after22.recent, late: after22.stall, allow: 0, since: 3208 }], cleanLimit, 30, 'synthetic lag'), /ms in the past/);
+    } finally {
+      judgedLate = savedJudgedLate;
+    }
+  }
   const seats = [];
   for (let i = 0; i < ROOM_CAP; i++) seats.push(takeSeat(seats));
   assert.equal(new Set(seats.map((s) => s.id)).size, ROOM_CAP);
@@ -668,6 +856,7 @@ for (const [label, trouble, limit] of [
   await sleep(3500);
   // Then at least 300 frames free of stalls of this machine for each pair (5 s on a quiet machine).
   const since = now(), ends = new Map(), start = now();
+  if (label === 'clean connection' && process.env.MP_READY_FILE) writeFileSync(process.env.MP_READY_FILE, String(Date.now()));
   for (const [o, d] of pairs) {
     const spent = now() - start;
     ends.set(o.name + d.name, await measure(o, d, since, 300, 300, `300 frames free of stalls (${label})`,
@@ -680,13 +869,24 @@ for (const [label, trouble, limit] of [
     // No snapping: on a clean connection no car is drawn faster than about half again its true speed. After a stall
     // on a bad one it catches up, at no more than about twice its speed.
     const top = d.name === 'highway' ? 30 : d.name === 'circle' ? 15 : 0;
-    const f = judgeFrames(follow(o, d, since, ends.get(o.name + d.name)), limit, top, `${o.name} sees ${d.name} (${label})`);
+    const pairEnd = ends.get(o.name + d.name);
+    const f = judgeFrames(follow(o, d, since, pairEnd), limit, top, `${o.name} sees ${d.name} (${label})`);
     // The game fades a car only when it has heard nothing from it for 1.5 s (STALE_MS in net.ts). On the clean
     // connection that never happens without a stall of this machine; on the bad one two long waits in a row can
     // keep a car silent that long, and then it rightly starts to fade.
     const faded = o.drawn(d, since).filter((s) => s.t <= end && s.alpha !== 1 && (s.t - s.heard <= 1500 || (!trouble.delay && !stallBefore(s.t))));
     assert.ok(!faded.length, `${d.name} never fades for ${o.name} while it is heard (${faded.length} frames faded, the first ${faded[0] ? (faded[0].t - faded[0].heard).toFixed(0) : 0} ms after the last report)`);
-    lines.push(`${o.name} sees ${d.name}: ${f.p95.toFixed(2)} m (95%), ${f.max.toFixed(2)} m worst, ${f.lag} ms behind (worst ${f.lagMax}), fastest step ${f.jump.toFixed(1)} m/s${f.late ? `, ${f.late} of ${f.n} frames after a stall` : ''}`);
+    let maxRoom = 0;
+    {
+      const roomOnly = stalls.filter(([a, b, k]) => k === 'room' && a < pairEnd && b > since).sort((p, q) => p[0] - q[0]);
+      let curA = -Infinity, curB = -Infinity;
+      for (const [a, b] of roomOnly) {
+        if (a <= curB) curB = Math.max(curB, b);
+        else { curA = a; curB = b; }
+        maxRoom = Math.max(maxRoom, Math.min(curB, pairEnd) - Math.max(curA, since));
+      }
+    }
+    lines.push(`${o.name} sees ${d.name}: ${f.p95.toFixed(2)} m (95%), ${f.max.toFixed(2)} m worst, ${f.lag} ms behind (worst ${f.lagMax}), fastest step ${f.jump.toFixed(1)} m/s${f.late ? `, ${f.late} of ${f.n} frames after a stall` : ''}${maxRoom >= 1000 ? `, max room stall ${Math.round(maxRoom)} ms` : ''}`);
     await sleep(0);
   }
   // What it costs: a moving car sends five a second, at the first frame it may; a parked car one message and then nothing.
