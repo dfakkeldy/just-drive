@@ -61,6 +61,9 @@ await runPage('demo=1&hud=1', async ({ read }) => {
   const s103 = stations.find((s) => s.dial === '103.5');
   const exp103 = OFF_SEASON_CATALOGUE.find((s) => s.dial === '103.5');
   check(s103?.tracks.length === exp103?.tracks.length, `off-season 103.5 has ${s103?.tracks.length} tracks (no seasonal tracks)`);
+  const s94 = stations.find((s) => s.dial === '94.9');
+  const exp94 = OFF_SEASON_CATALOGUE.find((s) => s.dial === '94.9');
+  check(s94?.tracks.length === exp94?.tracks.length, `off-season 94.9 has ${s94?.tracks.length}/${exp94?.tracks.length} tracks (no seasonal arc)`);
   check(await read('window.mmm.radio.tunedDial') === '103.5', 'off-season saved 105.3 falls back to 103.5');
   check(await read(`localStorage.getItem('mmm.radio')`) === '105.3', 'off-season fallback preserves saved dial in localStorage');
 }, `localStorage.setItem('mmm.radio', '105.3');`);

@@ -122,6 +122,13 @@ function checkFilteringAndFallback(pApi) {
     start: '103.5',
     stations: [
       {
+        dial: '94.9', name: 'THE PARTY LINE',
+        tracks: [
+          { file: 'talk-call-soaked.mp3', title: 'Mail Madness: Soaked', seconds: 55 },
+          { file: 'talk-call-mixup-fruitcake.mp3', title: 'Mail Madness: Wrong Village, Wrong Fruitcake', seconds: 64, season: 'christmas' },
+        ],
+      },
+      {
         dial: '103.5', name: 'THE LONG WAY ROUND',
         tracks: [
           { file: 'year-round.mp3', title: 'Year Round', seconds: 120 },
@@ -145,15 +152,17 @@ function checkFilteringAndFallback(pApi) {
   };
 
   const off = pApi.readRadio(sample, false);
-  assert.deepEqual(off.map((s) => s.dial), ['103.5', '107.3'], 'off-season drops 105.3');
-  assert.deepEqual(off[0].tracks.map((t) => t.file), ['year-round.mp3'], 'off-season drops seasonal tracks on 103.5');
-  assert.deepEqual(off[1].tracks.map((t) => t.file), ['pop-normal.mp3'], 'off-season drops seasonal tracks on 107.3');
+  assert.deepEqual(off.map((s) => s.dial), ['94.9', '103.5', '107.3'], 'off-season drops 105.3');
+  assert.deepEqual(off[0].tracks.map((t) => t.file), ['talk-call-soaked.mp3'], 'off-season drops seasonal tracks on 94.9');
+  assert.deepEqual(off[1].tracks.map((t) => t.file), ['year-round.mp3'], 'off-season drops seasonal tracks on 103.5');
+  assert.deepEqual(off[2].tracks.map((t) => t.file), ['pop-normal.mp3'], 'off-season drops seasonal tracks on 107.3');
 
   const on = pApi.readRadio(sample, true);
-  assert.deepEqual(on.map((s) => s.dial), ['103.5', '105.3', '107.3'], 'in-season includes 105.3 between 103.5 and 107.3');
-  assert.deepEqual(on[0].tracks.map((t) => t.file), ['year-round.mp3', 'xmas-track.mp3'], 'in-season includes seasonal tracks on 103.5');
-  assert.deepEqual(on[1].tracks.map((t) => t.file), ['postmark-1.mp3'], 'in-season includes 105.3 tracks');
-  assert.deepEqual(on[2].tracks.map((t) => t.file), ['pop-normal.mp3', 'pop-xmas.mp3'], 'in-season includes seasonal tracks on 107.3');
+  assert.deepEqual(on.map((s) => s.dial), ['94.9', '103.5', '105.3', '107.3'], 'in-season includes 105.3 between 103.5 and 107.3');
+  assert.deepEqual(on[0].tracks.map((t) => t.file), ['talk-call-soaked.mp3', 'talk-call-mixup-fruitcake.mp3'], 'in-season includes seasonal tracks on 94.9');
+  assert.deepEqual(on[1].tracks.map((t) => t.file), ['year-round.mp3', 'xmas-track.mp3'], 'in-season includes seasonal tracks on 103.5');
+  assert.deepEqual(on[2].tracks.map((t) => t.file), ['postmark-1.mp3'], 'in-season includes 105.3 tracks');
+  assert.deepEqual(on[3].tracks.map((t) => t.file), ['pop-normal.mp3', 'pop-xmas.mp3'], 'in-season includes seasonal tracks on 107.3');
 
   // Saved 105.3 dial falls back cleanly to 103.5 off-season without clobbering localStorage, and tunes 105.3 in-season.
   const savedKeys = ['Audio', 'localStorage'];
@@ -200,11 +209,28 @@ function checkCatalogueAndWiring(mainSource = read('web/src/main.ts'), listenSou
     assert.equal(seasonal.length, 3, `${dial} has 3 December Christmas tracks`);
     assert.ok(seasonal.every((t) => t.public === true), `every seasonal track on ${dial} is public`);
   }
-  for (const dial of ['90.3', '94.9', '96.1', '96.7', '99.1']) {
+  for (const dial of ['90.3', '96.1', '96.7', '99.1']) {
     const station = CATALOGUE.stations.find((s) => s.dial === dial);
     assert.ok(station, `station ${dial} exists`);
     assert.equal(station.tracks.filter((t) => t.season === 'christmas').length, 0, `${dial} has no seasonal tracks`);
   }
+  const talk = CATALOGUE.stations.find((s) => s.dial === '94.9');
+  assert.ok(talk, 'station 94.9 exists');
+  const expectedArc = [
+    'talk-call-mixup-fruitcake',
+    'talk-call-mixup-empty',
+    'talk-call-mixup-moo',
+    'talk-call-mixup-mines',
+    'talk-call-mixup-driver',
+    'talk-road-mixup-swap-shop',
+    'talk-news-mixup',
+  ];
+  const talkSeasonal = talk.tracks.filter((t) => t.season === 'christmas');
+  assert.deepEqual(talkSeasonal.map((t) => t.source), expectedArc, '94.9 carries the 7-part parcel mix-up arc as Christmas tracks in order');
+  assert.ok(talkSeasonal.every((t) => t.public === true), 'every seasonal track on 94.9 is public');
+  const soakedIndex = talk.tracks.findIndex((t) => t.source === 'talk-call-soaked');
+  const arcStart = talk.tracks.findIndex((t) => t.source === expectedArc[0]);
+  assert.ok(soakedIndex >= 0 && soakedIndex < arcStart, '94.9 keeps talk-call-soaked ahead of the parcel mix-up arc');
 }
 
 function checkSettingsFallback() {
