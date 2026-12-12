@@ -2782,7 +2782,9 @@ function resetToRoad(): void {
 }
 let savedFlyCamera: { pos: THREE.Vector3; yaw: number; pitch: number } | null = null;
 function jumpToPlace(x: number, z: number, heading: number): boolean {
+  let jumped = false;
   const finishJump = (placed: boolean) => {
+    jumped = placed;
     savedFlyCamera = null;
     multiplayer?.reset();
     vehicle.vx = vehicle.vz = vehicle.vy = vehicle.speed = 0;
@@ -2794,13 +2796,12 @@ function jumpToPlace(x: number, z: number, heading: number): boolean {
   };
   if (fleet) {
     const before = fleet.deckWaitToken;
-    if (fleet.restart(x, z, heading, 'place-jump', undefined, () => finishJump(true))) { finishJump(true); return true; }
-    if (fleet.deckWaitToken !== before) camReady = false;
-    return false;
+    if (fleet.restart(x, z, heading, 'place-jump', undefined, () => finishJump(true))) finishJump(true);
+    else if (fleet.deckWaitToken !== before) camReady = false;
+    return jumped;
   }
-  const placed = vehicle.restart(x, z, heading);
-  finishJump(placed);
-  return placed;
+  finishJump(vehicle.restart(x, z, heading));
+  return jumped;
 }
 const dragPlaces = dragModule ? [dragModule.airportDragPlace(AREA.id as 'pointtupper' | 'cansocauseway')] : [];
 const missionPlaces = churchParcel ? [churchParcelPlace()] : [];
@@ -3634,7 +3635,7 @@ function frame(now: number) {
     m.splash = splashLevel(vehicle);
     engineSound.update(realDt, playing && mode === 'drive' && !interiors.busy && !document.hidden ? m : null);
   }
-  if (shift instanceof Shift) shift.clockHold = started && !!(churchParcel?.active || churchParcel?.modalBusy);
+  shift.clockHold = started && !!(churchParcel?.active || churchParcel?.modalBusy);
   if (interiors.busy) {
     radio?.update(false, true);
     pad?.show(!shift.ended && gamepad.device !== 'gamepad');
