@@ -540,7 +540,7 @@ def land(root=None):
     network = json.loads((root/'terrain/roads.json').read_text())['roads']
     by = {r['id']:r for r in network}
     rail = next(r for r in correct_roads(network,'mabou') if r['id']==111)['guardrailRuns'][0]
-    assert rail['side']==1 and by[111]['pts'][0][1]>by[111]['pts'][-1][1], 'southbound source direction; actual west-side offset is proved by rail-land'
+    assert rail['side']==-1 and by[111]['pts'][0][1]>by[111]['pts'][-1][1], 'southbound source direction; actual east-side offset is proved by rail-land'
     assert by[112]['kind']==3, 'Southwest Ridge at MacKillop MUST stay gravel'
     assert by[111]['kind']==2 and by[111]['pts'][-1]==[624562.59,5099281.74], 'crest must not move'
     buildings = json.loads((root/'terrain/buildings.json').read_bytes())['buildings']

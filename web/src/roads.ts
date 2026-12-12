@@ -13,7 +13,7 @@ export interface Road {
   railway?: string | boolean;
   tags?: { railway?: string | boolean };
   kind: number;          // 1 highway, 2 paved, 3 gravel, 4 track, 5 rail trail
-  guardrailRuns?: { start: number; end: number; side: number; posts: 'metal' }[];
+  guardrailRuns?: { start: number; end: number; side: number; posts?: 'metal' | 'timber' }[];
   ponyTruss?: boolean;
   halfWidth: number;
   bridge: boolean;
@@ -261,6 +261,8 @@ export class Roads {
   bridgeRuns():readonly {pts:readonly (readonly [number,number])[];roads:ReadonlySet<number>;halfWidth:number}[]{return this.modern?.runs??[];}
   get bridgeRevision():number{return this.modern?.audit.builds??0;}
   bridgeArea(x:number,z:number,pad=0):boolean{return this.modern?.overlaps(x,z,pad)??false;}
+  /** Bridge deck footprint only (excluding the 16 m approach corridor), so observed rails can meet bridge parapets. */
+  bridgeDeck(x:number,z:number,pad=0):boolean{return this.modern?.overlapsDeck(x,z,pad)??false;}
   /** Temporary canal clearance; the swing geometry awaits drawings. Modern decks are one merged mesh, so the deck of
    *  the span that carries this road leaves it; its approaches stay drawn over their road cuts. Drawing only. */
   showCanalDeck(id: number, visible: boolean) {

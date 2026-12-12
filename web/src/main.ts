@@ -41,6 +41,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, NovemberBuildings } from './november-buildings';
 import { NovemberRoadDetails } from './november-road-details';
 import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
+import { applyObservedGuardrails } from './observed-guardrails';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
 import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
@@ -836,6 +837,7 @@ if (waterReflections) {
 
 const roadLines = mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id);
 if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
+roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern));
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
 if (causewaySite && roads.guardrails) {

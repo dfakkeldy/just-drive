@@ -1,0 +1,47 @@
+{
+  "provenance": "from dash-cam footage, approximate position",
+  "runs": [
+    { "road": "Highway 19", "from": [618166.57, 5074258.11], "to": [618174.52, 5074274.25], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [618185.11, 5074296.43], "to": [618196.19, 5074322.14], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [618163.9, 5074252.73], "to": [618174.52, 5074274.25], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [618185.11, 5074296.43], "to": [618224.95, 5074382.65], "side": 1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [617568.47, 5078436.86], "to": [617557.9, 5078459.95], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617551.64, 5078473.69], "to": [617541.6, 5078496.57], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617568.47, 5078436.86], "to": [617557.9, 5078459.95], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617551.64, 5078473.69], "to": [617541.6, 5078496.57], "side": 1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [617105.03, 5079672.72], "to": [617104.62, 5079695.36], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617104.21, 5079716.94], "to": [617102.69, 5079741.89], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617105.03, 5079672.72], "to": [617104.62, 5079695.36], "side": 1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [617032.66, 5079973.29], "to": [617023.16, 5079997.48], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [616994.7, 5080076.51], "to": [616987.85, 5080105.67], "side": -1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [617174.12, 5080863.8], "to": [617177.21, 5080885.84], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617178.92, 5080901.9], "to": [617178.54, 5080923.9], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617174.39, 5080865.78], "to": [617177.21, 5080885.84], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617178.92, 5080901.9], "to": [617178.54, 5080923.9], "side": 1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [617104.72, 5082091.32], "to": [617103.06, 5082141.29], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617104.54, 5082095.31], "to": [617102.93, 5082145.29], "side": -1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [617779.32, 5084081.39], "to": [617802.53, 5084118.75], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617861.65, 5084352.27], "to": [617865.54, 5084374.94], "side": -1, "posts": "timber" },
+    { "road": "Shore Road", "from": [617861.81, 5084579.98], "to": [617888.73, 5084572.29], "side": -1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [617940.58, 5084856.1], "to": [617944.65, 5085006.49], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617944.6, 5084887.84], "to": [617946.56, 5084985.58], "side": 1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [617951.1, 5085848.44], "to": [617954.43, 5085877.85], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617957.91, 5085906.83], "to": [617961.79, 5085934.56], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617951.1, 5085848.44], "to": [617954.43, 5085877.85], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [617957.91, 5085906.83], "to": [617961.79, 5085934.56], "side": 1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [618113.88, 5086240.88], "to": [618139.15, 5086284.02], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [618195.39, 5086381.93], "to": [618214.53, 5086434.54], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [618264.54, 5086586.52], "to": [618273.76, 5086615.07], "side": 1, "posts": "timber" },
+
+    { "road": "Southwest Ridge Road", "from": [624360.78, 5100109.48], "to": [624384.09, 5100001.53], "side": -1, "posts": "timber" }
+  ]
+}
