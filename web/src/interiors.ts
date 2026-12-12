@@ -149,7 +149,7 @@ export class Interiors {
         if (!d || Math.hypot(d.position.x - player.x, d.position.z - player.z) > d.radius + 4) this.dismissed.delete(id);
       }
       this.nearby = enabled && Math.abs(player.speed) * 3.6 < 3
-        ? [...this.doors.values()].find(d => d.radius > 0 && !this.dismissed.has(d.id) && Math.hypot(d.position.x - player.x, d.position.z - player.z) <= d.radius) ?? null
+        ? [...this.doors.values()].find(d => !this.dismissed.has(d.id) && d.radius > 0 && Math.hypot(d.position.x - player.x, d.position.z - player.z) <= d.radius) ?? null
         : null;
       this.prompt.hidden = !this.nearby || this.bare;
       if (this.nearby) {
