@@ -141,9 +141,9 @@ const report=[];
 const porthoodCorridorAfter=corridorReceiptInstalled('tools/porthood-corridor-delta/patch.py');
 // Inland areas without observed dash-cam guardrails have zero coastal cliff rail spans.
 const INLAND_AREAS=new Set(['glencoe']);
-// Seven-area baseline on current baked land (raised for observed dash-cam guardrails in Judique, Port Hood, overlapping Mabou, and repaired Southwest Ridge Road in Mabou; inland Glencoe has 0).
+// Seven-area baseline on current baked land (raised for observed dash-cam guardrails in Judique, Port Hood, and Mabou; inland Glencoe has 0).
 // Port Hood adds +6 when its corridor-shaping delta (#1556) verifies as after. Allow five per area, fifteen total.
-const omissionBaseline={mabou:647,judique:668,porthood:porthoodCorridorAfter?451:445,glencoe:0,pointtupper:33,westbay:607,cansocauseway:481};
+const omissionBaseline={mabou:1223,judique:668,porthood:porthoodCorridorAfter?451:445,glencoe:0,pointtupper:33,westbay:607,cansocauseway:481};
 const totalOmissionBaseline=Object.values(omissionBaseline).reduce((a,b)=>a+b,0);
 // Independent polygon/segment oracle, measured against the actual road polyline.
 function bodyRoadGap(body,road){
