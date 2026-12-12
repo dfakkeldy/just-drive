@@ -85,8 +85,10 @@ def ensure(repo=None):
             if work.exists():
                 import shutil;shutil.rmtree(work)
             with contextlib.redirect_stdout(sys.stderr):
-                for area in area_configs.values():bake(data,data/'data/raw/paved-open/ty4r-gcnk',work/area.id,area,data/'data/raw/paved-open/corrections.json')
-            (work/'complete.json').write_text(json.dumps(dict(recipe=key,areas=list(area_configs)))+'\n')
+                for area_id in areas:
+                    area = area_configs[area_id]
+                    bake(data,data/'data/raw/paved-open/ty4r-gcnk',work/area.id,area,data/'data/raw/paved-open/corrections.json')
+            (work/'complete.json').write_text(json.dumps(dict(recipe=key,areas=list(areas)))+'\n')
     return work
 
 

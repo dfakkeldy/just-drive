@@ -9,7 +9,7 @@ import { deflateSync } from 'node:zlib';
 import { png } from './quarry-height-read.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const areas = ['mabou', 'judique', 'porthood', 'cansocauseway', 'pointtupper', 'westbay'];
+const areas = ['mabou', 'judique', 'porthood', 'glencoe', 'cansocauseway', 'pointtupper', 'westbay'];
 const source = readFileSync(resolve(root, 'web/src/terrain.ts'), 'utf8');
 const declaration = source.match(/const BAKED_HEIGHT_MAX[^=]*=\s*({[^}]*})/);
 assert.ok(declaration, 'terrain.ts must expose its legacy BAKED_HEIGHT_MAX table to this check');

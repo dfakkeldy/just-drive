@@ -18,13 +18,14 @@ export const MAIL_URL = 'https://mmm.fakkeldy.ca/';
 export const PLACES = {
   mabou: { blurb: 'The harbour village, its hills and the shore. The mail route starts here.', tags: ['Coal mine', 'Harbour'], label: ['Mabou'], side: 'east' },
   porthood: { blurb: 'A shore village on the Ceilidh Trail, with Port Hood Island off the beach.', tags: ['Beaches'], label: ['Port Hood'], side: 'east' },
+  glencoe: { blurb: 'Inland hills and gravel back roads linking Mabou, Port Hood and Judique.', tags: ['Back roads', 'Hills'], label: ['Glencoe'], side: 'east' },
   judique: { blurb: 'Farms and back roads above the shore of St. George’s Bay.', tags: ['Church'], label: ['Judique'], side: 'east' },
   westbay: { blurb: 'Quiet roads by the Bras d’Or, and the Sugar Camp Quarry stunt courses.', tags: ['Stunt courses'], label: ['West Bay'], side: 'east' },
   cansocauseway: { blurb: 'The causeway across the Strait of Canso. The canal bridge swings open for boats.', tags: ['Canal bridge'], label: ['Canso Causeway', 'and Troy'], side: 'west' },
   pointtupper: { blurb: 'The town, the deep-water port and the airport on the Strait.', tags: ['Airport', 'Port'], label: ['Point Tupper and', 'Port Hawkesbury'], side: 'east' },
 };
 // North to south, as the land runs.
-const ORDER = ['mabou', 'porthood', 'judique', 'westbay', 'cansocauseway', 'pointtupper'];
+const ORDER = ['mabou', 'porthood', 'glencoe', 'judique', 'westbay', 'cansocauseway', 'pointtupper'];
 const VIEW = [180, 80, 520, 680];
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 

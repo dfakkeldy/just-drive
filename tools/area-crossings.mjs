@@ -21,6 +21,7 @@ export const BAKED_AREAS = [
   { id: 'mabou', name: 'Mabou', dir: 'data/baked/terrain' },
   { id: 'judique', name: 'Judique', dir: 'data/baked/areas/judique' },
   { id: 'porthood', name: 'Port Hood', dir: 'data/baked/areas/porthood' },
+  { id: 'glencoe', name: 'Glencoe', dir: 'data/baked/areas/glencoe' },
   { id: 'pointtupper', name: 'Point Tupper and Port Hawkesbury', dir: 'data/baked/areas/pointtupper' },
   { id: 'westbay', name: 'West Bay', dir: 'data/baked/areas/westbay' },
   { id: 'cansocauseway', name: 'Canso Causeway and Troy', dir: 'data/baked/areas/cansocauseway' },

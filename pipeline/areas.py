@@ -464,7 +464,19 @@ CANSOCAUSEWAY = Area(
     ),
 )
 
-AREAS = {area.id: area for area in (MABOU, JUDIQUE, PORTHOOD, POINTTUPPER, WESTBAY, CANSOCAUSEWAY)}
+GLENCOE = Area(
+    # Glencoe: rates pooled from filmed rural neighbours (Judique, Port Hood, Mabou); no Glencoe observation yet.
+    # Separate area slot allows later correction when dash-cam observations become available (#1412).
+    observed_styles='pipeline/observed_styles_glencoe.json',
+    id='glencoe', name='Glencoe', origin=MABOU.origin, mid_tiles=(14, 20, 20, 24),
+    anchor=(626050, 5090248), fetch_box=(-61.470, 45.910, -61.270, 46.013),
+    highways=(),
+    extra_corridor=('MacLeod Settlement Road', 'Southside River Road', '5325 Road',
+                    'Moran Road', 'Upper Glencoe Road', 'Upper Southwest Mabou Road'),
+    wide_source='mabou',
+)
+
+AREAS = {area.id: area for area in (MABOU, JUDIQUE, PORTHOOD, POINTTUPPER, WESTBAY, CANSOCAUSEWAY, GLENCOE)}
 
 # Snapped village centres (EPSG:2961, matching each area's manifest.village) so step 27 can check
 # whether a building lies inside any neighbouring area's village without fetching that area's vectors.
@@ -472,6 +484,7 @@ VILLAGE_CENTRES = {
     'mabou': (624271.0, 5103301.0),
     'porthood': (614206.015, 5096202.736),
     'judique': (617134.985, 5081420.851),
+    'glencoe': (626050.0, 5090248.0),
     'cansocauseway': (623862.811, 5056466.743),
     'pointtupper': (628151.016, 5052750.5),
     'westbay': (642342.0, 5063327.0),

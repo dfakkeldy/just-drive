@@ -21,6 +21,7 @@ export const AREA_SIGN_LABELS: Readonly<Record<string, AreaSignLabel>> = Object.
   mabou: { displayName: 'Mabou', signLines: ['MABOU'] },
   judique: { displayName: 'Judique', signLines: ['JUDIQUE'] },
   porthood: { displayName: 'Port Hood', signLines: ['PORT HOOD'] },
+  glencoe: { displayName: 'Glencoe', signLines: ['GLENCOE'] },
   westbay: { displayName: 'West Bay', signLines: ['WEST BAY'] },
   pointtupper: { displayName: 'Point Tupper and Port Hawkesbury', signLines: ['PORT HAWKESBURY', 'POINT TUPPER'] },
   cansocauseway: { displayName: 'Canso Causeway and Troy', signLines: ['CANSO CAUSEWAY', 'TROY'] },

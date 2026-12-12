@@ -243,10 +243,10 @@ async function verifySuite(mod, fileOverrides = {}) {
     assert.ok(Math.abs(segs[0].pts[0][1] - (village[1] - (h19.gateN - 20))) < 1e-6, 'world Z = vn - N');
   }
 
-  // 5. Map crossing continuations & public labels across all 6 areas.
+  // 5. Map crossing continuations & public labels across all 7 areas.
   {
     const mailWords = /\b(mail|post|route|shift|carrier|delivery)\b/i;
-    for (const id of ['mabou', 'judique', 'porthood', 'westbay', 'pointtupper', 'cansocauseway']) {
+    for (const id of ['mabou', 'judique', 'porthood', 'glencoe', 'westbay', 'pointtupper', 'cansocauseway']) {
       const label = areaMapLabel(id);
       assert.ok(label.length > 0, `map label for ${id}`);
       assert.doesNotMatch(label, mailWords, `map label for ${id} has no mail words`);

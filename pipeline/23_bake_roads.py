@@ -118,8 +118,10 @@ def canonical(name):
     name = (name or '').strip()
     if name in ('', 'Track', 'Driveway', 'Dryweather', 'Trail'):
         return None
-    for a, b in [('Rd', 'Road'), ('St', 'Street'), ('Br', 'Branch'), ('Exten', 'Extension'), ('Dr', 'Drive')]:
+    for a, b in [('Rd', 'Road'), ('Br', 'Branch'), ('Exten', 'Extension'), ('Dr', 'Drive')]:
         name = re.sub(r'\b' + a + r'\b', b, name)
+    # Expand the suffix 'St' to 'Street', never a leading 'St' prefix such as 'St Ninian Rd'.
+    name = re.sub(r'(?<!^)\bSt\b', 'Street', name)
     return name
 
 
@@ -129,25 +131,47 @@ def is_bridge(properties):
 
 def source_roads():
     tr = transform()
-    ds = ogr.Open(f'{RAW}/vectors/BASE_NSTDB_10k_Roads_WM84__05_bridges.geojson')
-    for f in ds.GetLayer(0):
-        p = dict(f.items())
-        name, desc = canonical(p.get('STREET')), p.get('FEAT_DESC', '')
-        rail = RAIL_TRAIL.match((p.get('STREET') or '').strip()) if p.get('ROADCLASS') == 'TK' else None
-        if rail:
-            name = rail.group(1)
-        # Other trails (footpaths, "no vehicular traffic") stay out; names must also be checked.
-        elif ('Trail' in (name or '') or p.get('ROADCLASS') == 'TR' or
-                'Abandoned' in desc or
-                ('Placeholder' in desc and p.get('ROADSEGID') not in AREA.placeholder_roads) or
-                p.get('TRAFFICDIR') == 5):
-            continue
-        g = f.GetGeometryRef().Clone()
-        g.Transform(tr)
-        if AREA.interpolate_coastal_trail and p.get('ROADSEGID') == 700024:
-            from canso_trail import aligned_trail
-            g = aligned_trail(g, AREA)
-        yield p, name, g, bool(rail)
+    layers = [f'{RAW}/vectors/BASE_NSTDB_10k_Roads_WM84__05_bridges.geojson']
+    ds05 = ogr.Open(layers[0])
+    # Older NSTDB exports returned the complete network inside __05_bridges.geojson; newer exports
+    # return only bridge spans there and keep roads in __07_highways and __08_roads.
+    has_non_bridge = any(not is_bridge(dict(f.items())) for f in ds05.GetLayer(0))
+    ds05 = None
+    if not has_non_bridge:
+        for extra in ('BASE_NSTDB_10k_Roads_WM84__07_highways.geojson',
+                      'BASE_NSTDB_10k_Roads_WM84__08_roads.geojson'):
+            path = f'{RAW}/vectors/{extra}'
+            if not os.path.isfile(path):
+                raise FileNotFoundError(
+                    f'Missing {extra} alongside bridge-only __05_bridges.geojson: {path}'
+                )
+            layers.append(path)
+    seen_seg = set()
+    for path in layers:
+        ds = ogr.Open(path)
+        for f in ds.GetLayer(0):
+            p = dict(f.items())
+            seg_id = p.get('ROADSEGID')
+            if len(layers) > 1 and seg_id is not None:
+                if seg_id in seen_seg:
+                    continue
+                seen_seg.add(seg_id)
+            name, desc = canonical(p.get('STREET')), p.get('FEAT_DESC', '')
+            rail = RAIL_TRAIL.match((p.get('STREET') or '').strip()) if p.get('ROADCLASS') == 'TK' else None
+            if rail:
+                name = rail.group(1)
+            # Other trails (footpaths, "no vehicular traffic") stay out; names must also be checked.
+            elif ('Trail' in (name or '') or p.get('ROADCLASS') == 'TR' or
+                    'Abandoned' in desc or
+                    ('Placeholder' in desc and seg_id not in AREA.placeholder_roads) or
+                    p.get('TRAFFICDIR') == 5):
+                continue
+            g = f.GetGeometryRef().Clone()
+            g.Transform(tr)
+            if AREA.interpolate_coastal_trail and seg_id == 700024:
+                from canso_trail import aligned_trail
+                g = aligned_trail(g, AREA)
+            yield p, name, g, bool(rail)
 
 
 def osm_trail_gaps(have, box):

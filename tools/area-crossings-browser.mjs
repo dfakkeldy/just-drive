@@ -13,6 +13,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
 import { PHONE_CAP } from './frame-budget-policy.mjs';
+import { AREA_CROSSINGS } from '../web/src/area-crossings-data.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [, , out, firstUrl] = process.argv;
@@ -504,6 +505,16 @@ const signViews = [
     minPastLevel: 6,
     query: 'area=judique&mode=explore&at=618555.0,5070743.9,176.7',
   },
+  {
+    id: 'sign-5-porthood-glencoe',
+    area: 'porthood',
+    to: 'glencoe',
+    gateE: 620052.0,
+    gateN: 5091692.3,
+    gateHeading: 146.1,
+    minPastLevel: 6,
+    query: 'area=porthood&mode=explore&at=620036.3,5091717.8,152.8',
+  },
 ];
 
 {
@@ -567,4 +578,92 @@ const signViews = [
   }
 }
 
-console.log('PASS area-crossings-browser: live crossing + curtain (B), past-line continuity (A), Just Drive host, Mail desktop/phone portrait+landscape click-through, and 4 named signs within PHONE_CAP');
+console.log('PASS area-crossings-browser: live crossing + curtain (B), past-line continuity (A), Just Drive host, Mail desktop/phone portrait+landscape click-through, and 5 named signs within PHONE_CAP');
+
+// 5. Glencoe seamless crossings: drive every public crossing road across the line in both directions,
+//    on both desktop (1280x720) and a phone-shaped window (390x844, q=low&touch=1).
+const glencoeCrossings = AREA_CROSSINGS.filter((c) => c.from === 'glencoe' || c.to === 'glencoe');
+assert.equal(glencoeCrossings.length, 16, `expected 16 two-way Glencoe crossings, got ${glencoeCrossings.length}`);
+
+async function driveGlencoeCrossings(label, width, height, mobile) {
+  const tab = await openTab(width, height, mobile);
+  try {
+    for (const c of glencoeCrossings) {
+      // Start at the guide sign 15 m before the gate, aimed straight toward the gate along the road.
+      const startHdg = (((Math.atan2(c.gateE - c.signE, c.gateN - c.signN) * 180) / Math.PI) % 360 + 360) % 360;
+      const startUrl = `${origin}/?area=${c.from}&mode=explore&at=${c.signE.toFixed(1)},${c.signN.toFixed(1)},${startHdg.toFixed(1)}${mobile ? '&q=low&touch=1' : ''}`;
+      await tab.send('Page.navigate', { url: startUrl });
+      await tab.waitReady(c.from);
+
+      const gate = await tab.readSafe(`(() => {
+        const { edge, terrain } = window.mmm;
+        const [ve, vn] = terrain.manifest.village;
+        return edge.gateSummary().find(g => g.to === ${JSON.stringify(c.to)} && Math.hypot((g.wallX + ve) - ${c.gateE}, (vn - g.wallZ) - ${c.gateN}) < 5) ?? null;
+      })()`);
+      assert.ok(gate?.open && gate?.signBuilt && !gate?.barricadeBuilt, `${label} ${c.from}->${c.to} (${c.road}): open gate required (${JSON.stringify(gate)})`);
+
+      await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 });
+      let crossedHref = null;
+      const crossDeadline = Date.now() + 25_000;
+      while (Date.now() < crossDeadline) {
+        const href = await tab.readSafe('location.href');
+        if (typeof href === 'string' && href.includes(`area=${c.to}`)) {
+          crossedHref = href;
+          break;
+        }
+        await sleep(100);
+      }
+      await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 }).catch(() => {});
+      assert.ok(crossedHref, `${label}: driving ${c.road} (${c.from} -> ${c.to}) must navigate into ${c.to}`);
+
+      const arrivedUrl = new URL(crossedHref);
+      assert.equal(arrivedUrl.searchParams.get('area'), c.to);
+      assert.equal(arrivedUrl.searchParams.get('mode'), 'explore');
+      const driveAt = arrivedUrl.searchParams.get('driveAt')?.split(',').map(Number);
+      assert.ok(driveAt && driveAt.length === 3 && driveAt.every(Number.isFinite), `${label} ${c.road}: valid driveAt`);
+      assert.ok(Math.hypot(driveAt[0] - c.arriveE, driveAt[1] - c.arriveN) < 3, `${label} ${c.road}: driveAt matches arrival (${driveAt} vs ${c.arriveE},${c.arriveN})`);
+      assert.ok(angleDiffDeg(driveAt[2], c.arriveHeading) < 5, `${label} ${c.road}: driveAt heading matches (${driveAt[2]} vs ${c.arriveHeading})`);
+
+      let firstSettled = null;
+      const settleDeadline = Date.now() + 90_000;
+      while (Date.now() < settleDeadline) {
+        const snap = await tab.readSafe(`(() => {
+          const m = window.mmm;
+          if (!m || m.area?.id !== ${JSON.stringify(c.to)} || !m.vehicle || !m.terrain?.manifest) return null;
+          const { vehicle, terrain, area, areaCrossings } = m;
+          const [ve, vn] = terrain.manifest.village;
+          const groundReady = terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround;
+          return {
+            groundReady,
+            carryPending: areaCrossings?.carriedSpeedPending ?? 0,
+            curtainActive: Boolean(m.crossingCurtainActive?.()),
+            speed: vehicle.speed,
+            area: area.id,
+            e: vehicle.x + ve,
+            n: vn - vehicle.z,
+            atEdge: vehicle.atEdge,
+            hasTitleCard: Boolean(document.getElementById('title')),
+          };
+        })()`);
+        if (snap && snap.groundReady && snap.carryPending === 0 && !snap.curtainActive) {
+          firstSettled = snap;
+          break;
+        }
+        await sleep(50);
+      }
+      assert.ok(firstSettled, `${label} ${c.from}->${c.to} (${c.road}): arrival ground settled and curtain dismissed`);
+      assert.equal(firstSettled.area, c.to);
+      assert.equal(firstSettled.hasTitleCard, false, `${label} ${c.road}: no title card on crossing`);
+      assert.equal(firstSettled.atEdge, false, `${label} ${c.road}: landed inside playable bounds`);
+      assert.ok(firstSettled.speed > 1.0, `${label} ${c.road}: carried speed ${firstSettled.speed.toFixed(1)} m/s`);
+      assert.ok(Math.hypot(firstSettled.e - c.arriveE, firstSettled.n - c.arriveN) < 25, `${label} ${c.road}: settled near arrival (${firstSettled.e.toFixed(1)}, ${firstSettled.n.toFixed(1)})`);
+      console.log(`PASS ${label} ${c.from}->${c.to} (${c.road}): speed=${firstSettled.speed.toFixed(1)}m/s at=(${firstSettled.e.toFixed(1)},${firstSettled.n.toFixed(1)})`);
+    }
+  } finally {
+    await tab.close();
+  }
+}
+
+await driveGlencoeCrossings('glencoe-desktop', 1280, 720, false);
+await driveGlencoeCrossings('glencoe-phone', 390, 844, true);
+console.log('PASS area-crossings-browser Glencoe: all 16 two-way crossings driven on desktop (1280x720) and phone (390x844, q=low&touch=1)');

@@ -41,6 +41,12 @@ for(const area of areas){
  const samples=spans.filter((s,i)=>i%100===0).slice(0,12).map(s=>({road:s.road.name,id:s.road.id,along:s.a.along,side:s.side,x:s.a.x,z:s.a.z,heading:s.a.heading}));
  const row={area,metres:spans.reduce((n,s)=>n+Math.hypot(s.b.x-s.a.x,s.b.z-s.a.z),0),spans:spans.length,reads:land.reads,samples};report.push(row);console.log(JSON.stringify(row));
 }
-for(const row of report)if(!(row.metres>0)||!Number.isFinite(row.metres))throw Error('no rail in '+row.area+': the rule or its land reader is broken');
+// Glencoe is purely inland (min ground 16.2 m, no coastline within 500 m and no observed dash-cam rails yet),
+// so inferred coastal guardrails are legitimately 0 m while land.reads > 0 still proves the survey reader ran.
+const INLAND_AREAS=new Set(['areas/glencoe']);
+for(const row of report){
+ if(!Number.isFinite(row.metres)||!(row.reads>0))throw Error('invalid guardrail survey in '+row.area);
+ if(!INLAND_AREAS.has(row.area)&&!(row.metres>0))throw Error('no rail in '+row.area+': the rule or its land reader is broken');
+}
 const reportPath=process.env.RAIL_REPORT ?? 'data/work/threads/guardrails/survey.json';mkdirSync(dirname(reportPath),{recursive:true});
 writeFileSync(reportPath,JSON.stringify(report,null,2));

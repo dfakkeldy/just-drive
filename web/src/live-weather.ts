@@ -19,6 +19,7 @@ export const AREA_WEATHER_POINTS: Readonly<Record<string, WeatherPoint>> = Objec
   mabou: Object.freeze({ lat: MABOU_WEATHER_LAT, lon: MABOU_WEATHER_LON }),
   judique: Object.freeze({ lat: 45.88, lon: -61.49 }),
   porthood: Object.freeze({ lat: 46.01, lon: -61.52 }),
+  glencoe: Object.freeze({ lat: 45.95, lon: -61.37 }),
   pointtupper: Object.freeze({ lat: 45.62, lon: -61.36 }),
   westbay: Object.freeze({ lat: 45.71, lon: -61.17 }),
   cansocauseway: Object.freeze({ lat: 45.65, lon: -61.41 }),

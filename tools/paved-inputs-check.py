@@ -7,8 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).absolute().parents[1]/'pipeline'))
-from areas import AREAS
-from paved_work import ensure
+from paved_work import AREAS, ensure
 from paved_audit import reviewed_drops
 from paved import input_path, sha, tile_bytes
 from paved_provenance import validate, resolve

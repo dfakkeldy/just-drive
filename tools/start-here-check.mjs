@@ -35,7 +35,7 @@ function rules(m) {
     const p = m.latLonToUtm20(lat, lon);
     assert.ok(Math.hypot(p.e - e, p.n - n) < 1, 'projection within one metre of PROJ');
   }
-  // Read the actual six Python registry entries; resolve inherited origins, not golden boxes.
+  // Read the actual seven Python registry entries; resolve inherited origins, not golden boxes.
   const origins = new Map(), expected = [];
   for (const match of pipeline.matchAll(/^(\w+) = Area\(([\s\S]*?)\)\n/gm)) {
     const [, name, body] = match, id = body.match(/id='([^']+)'/)[1];
@@ -45,7 +45,7 @@ function rules(m) {
     const [i0, j0, i1, j1] = body.match(/mid_tiles=\(([^)]+)\)/)[1].split(',').map(Number);
     expected.push({ id, box: [xy[0] + i0 * 2048, xy[1] - j1 * 2048, xy[0] + i1 * 2048, xy[1] - j0 * 2048] });
   }
-  assert.equal(expected.length, 6); assert.deepEqual(m.AREA_BOXES, expected, 'shared start-area table matches pipeline mid boxes');
+  assert.equal(expected.length, 7); assert.deepEqual(m.AREA_BOXES, expected, 'shared start-area table matches pipeline mid boxes');
   for (const { id, box: [w, s, e, n] } of expected) {
     for (const p of [{ e: (w + e) / 2, n: (s + n) / 2 }, { e: w, n: s }, { e, n }]) assert.equal(m.pickArea(p, id), id);
   }

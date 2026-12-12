@@ -69,6 +69,7 @@ const area = (id: string, name: string): Area => Object.freeze({ id, name, base:
   ...pointTupperSites(id === 'pointtupper'), airport: id === 'pointtupper' || id === 'cansocauseway', canal: id === 'cansocauseway' || id === 'pointtupper' });
 export const AREAS: readonly Area[] = Object.freeze([
   area('mabou', 'Mabou'), area('judique', 'Judique'), area('porthood', 'Port Hood'),
+  area('glencoe', 'Glencoe'),
   area('pointtupper', 'Point Tupper and Port Hawkesbury'),
   area('westbay', 'West Bay'), area('cansocauseway', 'Canso Causeway and Troy'),
   ...((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV ? [area('fixture', 'Fixture')] : []),
