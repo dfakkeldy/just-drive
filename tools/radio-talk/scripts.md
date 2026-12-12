@@ -1926,11 +1926,7 @@ These are not station tracks. In Get Fired mode, with 94.9 on, the game plays on
 
 ## Part 17: The Parcel Mix-Up (Judique mail story arc)
 
-Short story arc for the launch of Judique mail mode (grok-bots #1673 / #1670). Words sent to the Mabou main thread for a words check on 11 Dec 2026 before any voice is made. Uses only already-approved invented caller names and existing ElevenLabs stock voices from `make_talk.py`. Every named road and landmark (Highway 19, Shore Road, Baxters Cove Road, Hillsdale Road, Walkers Cove Road, Mabou Mines Road, and the Highland bull with the Santa hat and guardrail Christmas lights) is checked against `origin/main`.
-
-Resolution is drafted in both forms so the main thread can choose one or use both:
-- **(a)** `talk-call-mixup-driver`: Effie phones the unnamed carrier live on the air (`CITIZEN`, same voice and car-engine bed as rounds 1 and 2).
-- **(b)** `talk-update-mixup-explained`: Effie tells listeners she talked to him and retells it.
+Short Christmas-season story arc (`"season": "christmas"`, 1 Dec to 6 Jan) for the launch of Judique mail mode (grok-bots #1673 / #1670). Words approved by the Mabou main thread on 11 Dec 2026 (grok-bots #1036#issuecomment-7643296490) with two line edits and resolution (a) only. Uses only already-approved invented caller names and existing ElevenLabs stock voices from `make_talk.py`. Every named road and landmark (Highway 19, Shore Road, Baxters Cove Road, Hillsdale Road, Walkers Cove Road, Mabou Mines Road, and the Highland bull with the Santa hat and guardrail Christmas lights) is checked against `origin/main`.
 
 ### talk-call-mixup-fruitcake
 
@@ -1978,7 +1974,7 @@ Resolution is drafted in both forms so the main thread can choose one or use bot
 
 **EFFIE:** Maybe it's a quiet week.
 
-**THERESA:** In December? My sister sent a twelve-pound fruitcake and a new casserole dish. Nothing. Morag left her flag at half-mast Monday and nobody has touched it. Duncan's waiting on chainsaw oil.
+**THERESA:** In December? My sister sent a twelve-pound fruitcake and a new casserole dish. Nothing. Morag left her flag at half-mast Monday and nobody has touched it. Duncan's waiting on chainsaw parts.
 
 **EFFIE:** Wait. A twelve-pound fruitcake?
 
@@ -2082,21 +2078,7 @@ Resolution is drafted in both forms so the main thread can choose one or use bot
 
 **EFFIE:** That's because Judique has a mail route now too, whether anybody told you or not. Head back to Mabou, and we'll sort out the fruitcakes on the air.
 
-**CITIZEN:** Right away, Effie. Nice to see the bull again, anyway.
-
-### talk-update-mixup-explained
-
-**EFFIE:** Back on Mail Madness. I said I would track down the carrier, and I just got off the phone with him. I have the whole story.
-
-**EFFIE:** Yes, every parcel for Mabou has been delivered in Judique all week, while Mabou's mailboxes stood empty.
-
-**EFFIE:** He told me he got onto Highway Nineteen Monday morning, saw mailboxes on the right, and just kept going. People waved hello, which threw him off right away.
-
-**EFFIE:** He said he felt something was off all week. The hills looked different, his front shock wasn't rattling over the washboard, and most of all, he kept wondering why he wasn't seeing the bull with the Santa hat on the Mabou Mines Road. He figured the bull had gone inside for the winter.
-
-**EFFIE:** When I asked him to read the nearest road sign, he was sitting on Walkers Cove Road in Judique, with a seat full of Mabou parcels buckled in beside him.
-
-**EFFIE:** Nobody's hurt, the grey car is fine, and Judique has its own mail route now. Stay tuned for the Swap Shop, folks. We're trading Christmas back to Mabou.
+**CITIZEN:** Right away, Effie. It'll be nice to see the bull again, anyway.
 
 ### talk-road-mixup-swap-shop
 

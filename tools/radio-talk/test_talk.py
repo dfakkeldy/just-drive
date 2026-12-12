@@ -181,6 +181,26 @@ def test_order() -> None:
     assert not any('on hold' in fault for fault in order.faults(stems + [held]))
     assert any('same kind' in fault for fault in order.faults(['talk-ident-1', 'talk-ident-2', 'talk-call-a', 'talk-tip-a']))
     assert all(stem in order.TITLES for stem in order.HELD)
+    # Part 17 Christmas parcel mix-up arc: ordered block after talk-call-soaked, valid both in-season and off-season.
+    real_949 = [t['source'] for s in json.loads(order.CATALOGUE.read_text())['stations'] if s['dial'] == order.DIAL for t in s['tracks']]
+    year_round = [s for s in real_949 if s not in order.SEASONAL]
+    with_arc = order.place_arc(year_round, list(order.ARC_STEMS))
+    arc_tracks = [{'source': s, **({'season': order.SEASONAL[s]} if s in order.SEASONAL else {})} for s in with_arc]
+    assert order.faults(with_arc, arc_tracks) == [], order.faults(with_arc, arc_tracks)
+    assert [s for s in with_arc if s not in order.SEASONAL] == year_round
+    assert with_arc.index(order.ARC_SETUP) < with_arc.index(order.ARC_STEMS[0])
+    assert [with_arc.index(s) for s in order.ARC_STEMS] == sorted(with_arc.index(s) for s in order.ARC_STEMS)
+    # Fault detection: reversed arc, setup after arc, missing season tag, off-season clash.
+    swapped = list(with_arc)
+    a, b = swapped.index(order.ARC_STEMS[0]), swapped.index(order.ARC_STEMS[1])
+    swapped[a], swapped[b] = swapped[b], swapped[a]
+    assert any('chronological order' in f for f in order.faults(swapped))
+    late_setup = [s for s in with_arc if s != order.ARC_SETUP] + [order.ARC_SETUP]
+    assert any(order.ARC_SETUP in f for f in order.faults(late_setup))
+    untagged = [{k: v for k, v in t.items() if k != 'season'} if t['source'] == order.ARC_STEMS[0] else t for t in arc_tracks]
+    assert any('must have season' in f for f in order.faults(with_arc, untagged))
+    off_clash = ['talk-ident-1', 'talk-call-mixup-fruitcake', 'talk-ident-2', 'talk-call-wrong-box']
+    assert any('off-season: same kind' in f for f in order.faults(off_clash))
     # The credit names every request: the take, and each line that was made again alone.
     take = {'model': 'eleven_v4', 'request_id': 'aaa'}
     assert order.made(take) == 'ElevenLabs text-to-dialogue API, model eleven_v4, request aaa'
