@@ -58,6 +58,12 @@
     { "road": "Hawthorne Road", "from": [615668.44, 5092354.09], "to": [615696.05, 5092365.82], "side": -1, "posts": "timber" },
     { "road": "Hawthorne Road", "from": [615772.91, 5092383.74], "to": [615913.96, 5092383.6], "side": -1, "posts": "timber" },
 
+    { "road": "Highway 252", "from": [626411.23, 5103656.88], "to": [625748.67, 5103248.12], "side": -1, "posts": "timber" },
+    { "road": "Murray Hill Road", "from": [627993.43, 5102910.37], "to": [628037.57, 5102695.61], "side": 1, "posts": "timber" },
+    { "road": "Murray Hill Road", "from": [628022.85, 5102718.42], "to": [628037.57, 5102695.61], "side": -1, "posts": "timber" },
+    { "road": "Murray Hill Road", "from": [628016.91, 5102664.83], "to": [628005.26, 5102648.57], "side": 1, "posts": "timber" },
+    { "road": "Murray Hill Road", "from": [628016.91, 5102664.83], "to": [628005.26, 5102648.57], "side": -1, "posts": "timber" },
+
     { "road": "Southwest Ridge Road", "from": [624360.78, 5100109.48], "to": [624384.09, 5100001.53], "side": -1, "posts": "timber" }
   ]
 }

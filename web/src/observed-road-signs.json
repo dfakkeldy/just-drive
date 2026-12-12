@@ -34,6 +34,16 @@
     { "road": "Dunmore Road", "at": [618659.89, 5092650.35], "bearing": 124, "side": 1, "kind": "yield" },
     { "road": "Dunmore Road", "at": [618681.55, 5092635.98], "bearing": 302, "side": 1, "kind": "yield" },
     { "road": "Dunmore Road", "at": [619963.85, 5091842.24], "bearing": 125, "side": -1, "kind": "hazard-left" },
-    { "road": "Dunmore Road", "at": [619963.85, 5091842.24], "bearing": 125, "side": 1, "kind": "hazard-right" }
+    { "road": "Dunmore Road", "at": [619963.85, 5091842.24], "bearing": 125, "side": 1, "kind": "hazard-right" },
+
+    { "road": "Hunters Road", "at": [620787.25, 5101901.93], "bearing": 51, "side": 1, "kind": "stop" },
+    { "road": "Murray Hill Road", "at": [628041.19, 5102979.47], "bearing": 36, "side": 1, "kind": "stop" },
+    { "road": "Murray Hill Road", "at": [628038.05, 5102697.55], "bearing": 194, "side": -1, "kind": "hazard-left" },
+    { "road": "Murray Hill Road", "at": [628038.05, 5102697.55], "bearing": 194, "side": 1, "kind": "hazard-right" },
+    { "road": "Murray Hill Road", "at": [628015.17, 5102662.38], "bearing": 35, "side": -1, "kind": "hazard-left" },
+    { "road": "Murray Hill Road", "at": [628015.17, 5102662.38], "bearing": 35, "side": 1, "kind": "hazard-right" },
+    { "road": "Murphys Hill Road", "at": [626717.67, 5104478.03], "bearing": 156, "side": 1, "kind": "warning", "symbol": "hill" },
+    { "road": "Highway 252", "at": [626164.13, 5103401.29], "bearing": 45, "side": 1, "kind": "warning", "symbol": "curve-left" },
+    { "road": "New Ferry Road", "at": [619587.51, 5102813.45], "bearing": 179, "side": -1, "kind": "street-name", "text": "NEW FERRY RD" }
   ]
 }
