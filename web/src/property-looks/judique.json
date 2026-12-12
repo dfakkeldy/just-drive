@@ -2022,7 +2022,6 @@
       "wall": "#dde1de",
       "trim": "#f0f0ea",
       "door": "#e8e8e4",
-      "skirting": true,
       "entrance": "deck"
     },
     "525": {
@@ -2065,7 +2064,6 @@
       "wall": "#9e937d",
       "trim": "#ecece6",
       "door": "#e8e8e2",
-      "skirting": true,
       "entrance": "deck"
     },
     "832": {
