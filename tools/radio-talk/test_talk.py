@@ -223,6 +223,23 @@ def test_order() -> None:
             reordered_stems = [t['source'] for t in reordered]
             assert order.faults(reordered_stems, reordered) == [], order.faults(reordered_stems, reordered)
             assert [s for s in reordered_stems if s not in order.SEASONAL] == [s for s in year_round if s != 'talk-tip-picture']
+            # Backtracking also recovers when an anchor moves late in the list (swapped quiz and news).
+            plan = json.loads(order.CATALOGUE.read_text())
+            full = json.loads(saved[0].read_text())
+            by_src = {t['source']: t for s in full['stations'] if s['dial'] == order.DIAL for t in s['tracks']}
+            swapped_base = list(year_round)
+            qi, ni = swapped_base.index('talk-quiz-mailbox'), swapped_base.index('talk-news-on-the-hour')
+            swapped_base[qi], swapped_base[ni] = swapped_base[ni], swapped_base[qi]
+            next(s for s in plan['stations'] if s['dial'] == order.DIAL)['tracks'] = [by_src[s] for s in swapped_base]
+            tmp_cat.write_text(json.dumps(plan))
+            for stem in order.ARC_STEMS:
+                (order.SRC / f'{stem}.mp3').touch()
+                (order.MAKE / f'{stem}.json').write_text(json.dumps({'model': 'eleven_v4', 'request_id': 'test', 'date': '2026-12-12'}))
+            assert order.main() == 0
+            reordered = next(s for s in json.loads(tmp_cat.read_text())['stations'] if s['dial'] == order.DIAL)['tracks']
+            reordered_stems = [t['source'] for t in reordered]
+            assert order.faults(reordered_stems, reordered) == [], order.faults(reordered_stems, reordered)
+            assert [s for s in reordered_stems if s not in order.SEASONAL] == swapped_base
         finally:
             order.CATALOGUE, order.SRC, order.MAKE, sys.argv = saved
     # The credit names every request: the take, and each line that was made again alone.

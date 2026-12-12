@@ -149,20 +149,33 @@ def place_arc(base: list, arc: list) -> list:
             positions = [anchored.index(s) for s in want]
             if positions == sorted(positions) and (ARC_SETUP not in anchored or anchored.index(ARC_SETUP) < positions[0]):
                 return anchored
-    # Fallback when an anchor is missing or a neighbour was removed: pick the nearest non-clashing slot in story order.
-    out = list(base)
-    cursor = out.index(ARC_SETUP) + 1 if ARC_SETUP in out else 0
-    for stem in want:
+    # Fallback when an anchor moved, is missing, or clashes: backtrack across valid slots in story order.
+    start_cursor = base.index(ARC_SETUP) + 1 if ARC_SETUP in base else 0
+    budget = [2000]
+
+    def search(out: list, k: int, cursor: int):
+        if k == len(want):
+            return out if not _base_faults(out) else None
+        if budget[0] <= 0:
+            return None
+        budget[0] -= 1
+        stem = want[k]
         anchor = anchor_of[stem]
         pref = max(cursor, out.index(anchor) + 1) if anchor in out else cursor
         cands = [i for i in range(pref, len(out) + 1) if _can_insert(out, i, stem)]
         cands += [i for i in range(cursor, pref) if _can_insert(out, i, stem)]
-        if not cands:
-            raise SystemExit(f'no non-clashing slot for arc stem {stem}')
-        best = min(cands, key=lambda i: _call_excess(out[:i] + [stem] + out[i:])) if kind(stem) == 'call' else cands[0]
-        out.insert(best, stem)
-        cursor = best + 1
-    return out
+        if kind(stem) == 'call':
+            cands.sort(key=lambda i: _call_excess(out[:i] + [stem] + out[i:]))
+        for i in cands:
+            got = search(out[:i] + [stem] + out[i:], k + 1, i + 1)
+            if got is not None:
+                return got
+        return None
+
+    found = search(list(base), 0, start_cursor)
+    if found is None:
+        raise SystemExit('no non-clashing chronological placement for parcel mix-up arc')
+    return found
 
 
 def order(old: list, new: list) -> list:
