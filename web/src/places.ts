@@ -11,7 +11,7 @@ export interface Place {
   mission?: 'church-parcel';
   track?: boolean;
   spawn?: { e: number; n: number; road: string | null; heading: number; roadId?: number };
-  id: string; area: 'mabou' | 'judique' | 'porthood' | 'pointtupper' | 'westbay' | 'cansocauseway'; name: string; e: number; n: number;
+  id: string; area: 'mabou' | 'judique' | 'porthood' | 'glencoe' | 'pointtupper' | 'westbay' | 'cansocauseway'; name: string; e: number; n: number;
   kind: 'village' | 'view' | 'trail' | 'beach' | 'water' | 'site'; note: string; sources: string[]; radius?: number;
   /** Map label order when the kind's own is wrong for this place; see `mapRank`. */
   rank?: number;

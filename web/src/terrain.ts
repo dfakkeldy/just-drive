@@ -94,7 +94,7 @@ const BACKGROUND_LOADS = 2;
 // Maximum encoded ground metres across every tile of the baked areas (tiles baked 11-14 Nov 2026, scanned 16 Nov; rounded up to a metre).
 // These maps share their wide terrain. Unknown maps use the full manifest encoding range.
 const BAKED_HEIGHT_MAX: Readonly<Record<string, number>> = {
-  mabou: 431, judique: 431, porthood: 431, cansocauseway: 330, pointtupper: 330, westbay: 330,
+  mabou: 431, judique: 431, porthood: 431, glencoe: 431, cansocauseway: 330, pointtupper: 330, westbay: 330,
 };
 const segFor = (level: number) => (level >= 7 ? 128 : 64);   // mesh intervals per tile
 

@@ -29,6 +29,7 @@ const SHORT_AREA_LABELS: Readonly<Record<string, string>> = Object.freeze({
   mabou: 'Mabou',
   judique: 'Judique',
   porthood: 'Port Hood',
+  glencoe: 'Glencoe',
   westbay: 'West Bay',
   pointtupper: 'Point Tupper',
   cansocauseway: 'Canso Causeway',

@@ -36,6 +36,7 @@ export const AREA_BOXES: readonly { id: string; box: readonly [number, number, n
   { id: 'pointtupper', box: [620172, 5045988, 640652, 5060324] },
   { id: 'westbay', box: [628364, 5058276, 654988, 5078756] },
   { id: 'cansocauseway', box: [616076, 5054180, 628364, 5072612] },
+  { id: 'glencoe', box: [620172, 5086948, 632460, 5095140] },
 ];
 
 /** Forward Transverse Mercator, UTM 20N on GRS80 (EPSG:2961).

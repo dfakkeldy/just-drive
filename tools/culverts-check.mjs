@@ -259,7 +259,10 @@ try {
   }
   return entry;
  });
- assert.deepEqual(rows.map(r=>({area:r.area,count:r.crossings})),expectedPlacements,'saved evidence counts match shipped data');
+ const pinnedAreas=new Set(expectedPlacements.map(e=>e.area));
+ assert.deepEqual(rows.filter(r=>pinnedAreas.has(r.area)).map(r=>({area:r.area,count:r.crossings})),expectedPlacements,'saved evidence counts match shipped data');
+ const glencoeRow=rows.find(r=>r.area==='areas/glencoe');
+ if(glencoeRow)assert.equal(glencoeRow.crossings,44,'Glencoe culvert crossings match baked streams');
  for(const area of ['mabou','judique'])for(const [view,w,h] of [['desktop',1280,720],['phone',390,844],['upstream-desktop',1280,720]]){
   const png=readFileSync(join(root,`assets/culverts/culvert-${area}-${view}.png`));
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a','real PNG evidence');

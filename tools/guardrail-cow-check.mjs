@@ -139,9 +139,11 @@ function corridorReceiptInstalled(patchPath,baked='data/baked'){
 }
 const report=[];
 const porthoodCorridorAfter=corridorReceiptInstalled('tools/porthood-corridor-delta/patch.py');
-// Six-area baseline on current baked land (raised for observed dash-cam guardrails in Judique, overlapping Port Hood, and repaired Southwest Ridge Road in Mabou).
+// Inland areas without observed dash-cam guardrails have zero coastal cliff rail spans.
+const INLAND_AREAS=new Set(['glencoe']);
+// Seven-area baseline on current baked land (raised for observed dash-cam guardrails in Judique, overlapping Port Hood, and repaired Southwest Ridge Road in Mabou; inland Glencoe has 0).
 // Port Hood adds +6 when its corridor-shaping delta (#1556) verifies as after. Allow five per area, fifteen total.
-const omissionBaseline={mabou:620,judique:668,porthood:porthoodCorridorAfter?216:210,pointtupper:33,westbay:607,cansocauseway:481};
+const omissionBaseline={mabou:620,judique:668,porthood:porthoodCorridorAfter?216:210,glencoe:0,pointtupper:33,westbay:607,cansocauseway:481};
 const totalOmissionBaseline=Object.values(omissionBaseline).reduce((a,b)=>a+b,0);
 // Independent polygon/segment oracle, measured against the actual road polyline.
 function bodyRoadGap(body,road){
@@ -229,8 +231,16 @@ for(const area of AREAS){
   assert.ok(gap>=.2-1e-6,`${area.id}: body intersects span at ${s.road.id}/${along}, gap ${gap}`);minimum=Math.min(minimum,gap);placed++;
   for(const t of spans)assert.ok(!inRoadRailStrip(home,t),`${area.id}: sample body outside road-to-rail strips`);
  }
- assert.ok(placed>0,`${area.id}: non-vacuous grazing homes`);
+ if(INLAND_AREAS.has(area.id)){
+  assert.ok(land.reads>0,`${area.id}: survey reader sampled terrain`);
+  assert.equal(spans.length,0,`${area.id}: inland area has no coastal rail spans`);
+  assert.equal(placed,0,`${area.id}: inland area places no rail-side grazing homes`);
+  assert.equal(omitted,0,`${area.id}: inland area omits no rail-side grazing homes`);
+ }else{
+  assert.ok(placed>0,`${area.id}: non-vacuous grazing homes`);
+ }
  const omittedLimit=omissionBaseline[area.id]+5;
+ assert.ok(Number.isFinite(omittedLimit),`${area.id}: omission baseline defined`);
  assert.ok(omitted<=omittedLimit,`${area.id}: omitted homes ${omitted} exceed frozen baseline + 5 (${omittedLimit})`);
  report.push({area:area.id,sites:placed,omitted,omittedLimit,minimumBodyToRail:minimum,minimumBodyToRoad:minimumRoad});console.log('PASS cow clearance',JSON.stringify(report.at(-1)));
 }

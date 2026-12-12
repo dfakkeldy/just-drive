@@ -70,10 +70,14 @@ function words(api) {
   }
 }
 
-// No village is left with the talk station alone: only the hollow is.
+// No village is left with the talk station alone: only the Glencoe hollow is.
 function villages(api) {
   for (const id of areas) {
     const place = village(id), got = music(api, place);
+    if (id === 'glencoe') {
+      assert.deepEqual(got, [], `Glencoe sits inside the Glencoe hollow: only the talk station (it gets ${got})`);
+      continue;
+    }
     assert.ok(got.some(dial => clear(api, dial, place)), `${id} has a clear music station (it gets ${got})`);
   }
 }

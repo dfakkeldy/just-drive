@@ -13,6 +13,7 @@ export const AREA_VILLAGE_CENTRES: Readonly<Record<string, readonly [number, num
   mabou: [624271, 5103301],
   porthood: [614206.015, 5096202.736],
   judique: [617134.985, 5081420.851],
+  glencoe: [626050, 5090248],
   cansocauseway: [623862.811, 5056466.743],
   pointtupper: [628151.016, 5052750.5],
   westbay: [642342, 5063327],

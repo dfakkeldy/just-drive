@@ -41,7 +41,7 @@ export class Paved {
   private left=NaN;private top=NaN;private active=0;private waiting=0;
   private readonly vx:number;private readonly vy:number;
   constructor(private readonly index:Index,private readonly base:string,village:readonly [number,number],private readonly now:()=>number=()=>performance.now()) {
-    if(index.version!==1||!['mabou','judique','porthood','westbay','pointtupper','cansocauseway'].includes(index.area)||index.epsg!==2961||index.tileMetres!==SIZE||index.resolution!==2||index.side!==SIDE||
+    if(index.version!==1||!['mabou','judique','porthood','glencoe','westbay','pointtupper','cansocauseway'].includes(index.area)||index.epsg!==2961||index.tileMetres!==SIZE||index.resolution!==2||index.side!==SIDE||
        index.origin.length!==2||!index.origin.every(Number.isFinite)||![...index.tiles,...(index.railTiles??[])].every(n=>/^\d+_\d+\.r8$/.test(n))||
        !(index.stalls??[]).every(r=>r.length===6&&r.every(Number.isFinite)&&r[4]>0&&r[5]>0))throw Error('Invalid paved index');
     this.vx=village[0];this.vy=village[1];this.names=new Set(index.tiles);

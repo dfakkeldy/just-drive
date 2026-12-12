@@ -1,5 +1,6 @@
 import type { Building, BuildingStyle } from './buildings';
 import cansocausewayLooks from './property-looks/cansocauseway.json';
+import glencoeLooks from './property-looks/glencoe.json';
 import judiqueLooks from './property-looks/judique.json';
 import mabouLooks from './property-looks/mabou.json';
 import pointtupperLooks from './property-looks/pointtupper.json';
@@ -37,6 +38,7 @@ export type PropertyLookRoofBox = Pick<Building, 'x' | 'y' | 'ground' | 'axisDeg
 
 const AREA_LOOKS: Partial<Record<string, AreaPropertyLooks>> = {
   cansocauseway: cansocausewayLooks as unknown as AreaPropertyLooks,
+  glencoe: glencoeLooks as unknown as AreaPropertyLooks,
   judique: judiqueLooks as unknown as AreaPropertyLooks,
   mabou: mabouLooks as unknown as AreaPropertyLooks,
   pointtupper: pointtupperLooks as unknown as AreaPropertyLooks,

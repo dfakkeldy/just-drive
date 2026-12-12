@@ -115,7 +115,7 @@ async function runSuite(replacements = {}) {
     assert.equal(liveMod.openMeteoUrl(badLat, badLon), liveMod.OPEN_METEO_URL, `bad coords (${badLat}, ${badLon}) fall back to Mabou`);
   }
   const bakedAreas = areaMod.AREAS.filter(a => a.id !== 'fixture');
-  assert.equal(bakedAreas.length, 6, 'all six baked areas present');
+  assert.equal(bakedAreas.length, 7, 'all seven baked areas present');
   const seenPoints = new Set();
   const seenKeys = new Set();
   for (const area of bakedAreas) {

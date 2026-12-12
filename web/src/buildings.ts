@@ -219,11 +219,12 @@ const WALLS: Record<Building['kind'], RGB[]> = {
 const TANKS: RGB[] = [[0.80, 0.80, 0.77], [0.71, 0.73, 0.73], [0.62, 0.65, 0.63]];
 const ROOFS: [number, number, number][] = [[0.11, 0.11, 0.12], [0.16, 0.15, 0.14], [0.20, 0.13, 0.10], [0.13, 0.20, 0.16], [0.30, 0.09, 0.07], [0.30, 0.31, 0.32]];
 
-/** Playable mid boxes (EPSG:2961 [xmin, ymin, xmax, ymax]) of the six baked areas. */
+/** Playable mid boxes (EPSG:2961 [xmin, ymin, xmax, ymax]) of the seven baked areas. */
 export const AREA_MID_BOXES: Readonly<Record<string, readonly [number, number, number, number]>> = Object.freeze({
   mabou: [616076, 5095140, 632460, 5111524],
   porthood: [607884, 5082852, 620172, 5103332],
   judique: [614028, 5070564, 632460, 5086948],
+  glencoe: [620172, 5086948, 632460, 5095140],
   cansocauseway: [616076, 5054180, 628364, 5072612],
   pointtupper: [620172, 5045988, 640652, 5060324],
   westbay: [628364, 5058276, 654988, 5078756],
