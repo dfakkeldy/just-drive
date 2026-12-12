@@ -1651,7 +1651,7 @@ function registerJudiqueCounter(mod: typeof import('./interior-judique-counter')
   }
 }
 async function openJudiqueCounter(complaints?: readonly CounterComplaintInput[]): Promise<void> {
-  if (counterOpening || interiors.busy || !(interiors instanceof Interiors)) return;
+  if (!counterEnabled(AREA.id, ERA.modern, SITE.brand, mailMode, params) || counterOpening || interiors.busy || !(interiors instanceof Interiors)) return;
   counterOpening = true;
   const gen = depotGen;
   pendingCounterComplaints = complaints ?? null;

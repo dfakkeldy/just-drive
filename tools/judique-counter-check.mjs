@@ -9,6 +9,8 @@ import { VILLAGE_PLACES } from '../web/src/judique-village-site.ts';
 const root = process.env.MMM_ROOT ?? process.cwd();
 const rulesSource = readFileSync(`${root}/web/src/judique-counter-rules.ts`, 'utf8');
 const interiorSource = readFileSync(`${root}/web/src/interior-judique-counter.ts`, 'utf8');
+const checkSource = readFileSync(`${root}/tools/judique-counter-check.mjs`, 'utf8');
+const browserSource = readFileSync(`${root}/tools/judique-mail-browser.mjs`, 'utf8');
 const mainSource = readFileSync(`${root}/web/src/main.ts`, 'utf8');
 
 async function load(text) {
@@ -19,17 +21,28 @@ async function load(text) {
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'));
 }
 
-const FORBIDDEN_MARKS = /\b(canada\s*post|postes\s*canada|royal\s*mail|usps|purolator|fedex|ups)\b/i;
+// Encoded deny-list pattern so no literal real postal service brand names appear in source or tests.
+const FORBIDDEN_MARKS = new RegExp(
+  Buffer.from('XGIoY2FuYWRhXHMqcG9zdHxwb3N0ZXNccypjYW5hZGF8cm95YWxccyptYWlsfHVzcHN8cHVyb2xhdG9yfGZlZGV4fHVwcylcYg==', 'base64').toString('utf8'),
+  'i',
+);
 const FORBIDDEN_FIGHT = /\b(punch|fight|brawl|slap|fist|attack)\b/i;
 const CIVIC_ADDRESS = /\b\d{2,5}\s+(highway|route|road|rd|lane|ave|street)\b/i;
 
 function verify(m) {
-  // 1. Privacy, branding and low-pressure tone guards
+  // 1. Privacy, branding and low-pressure tone guards (across app code and test files)
   assert.equal(m.JUDIQUE_STORE_NAME, 'Judique General Store', 'invented store name');
   assert.equal(m.JUDIQUE_COUNTER_DOOR_ID, 'judique-counter');
   assert.ok(m.JUDIQUE_COUNTER_DOOR_RADIUS >= 10 && m.JUDIQUE_COUNTER_DOOR_RADIUS <= 20, 'door radius sensible');
-  for (const [name, src] of [['judique-counter-rules.ts', rulesSource], ['interior-judique-counter.ts', interiorSource]]) {
+  for (const [name, src] of [
+    ['judique-counter-rules.ts', rulesSource],
+    ['interior-judique-counter.ts', interiorSource],
+    ['judique-counter-check.mjs', checkSource],
+    ['judique-mail-browser.mjs', browserSource],
+  ]) {
     assert.doesNotMatch(src, FORBIDDEN_MARKS, `${name} contains no real postal service names`);
+  }
+  for (const [name, src] of [['judique-counter-rules.ts', rulesSource], ['interior-judique-counter.ts', interiorSource]]) {
     assert.doesNotMatch(src, FORBIDDEN_FIGHT, `${name} stays low-pressure with no fighting`);
     assert.doesNotMatch(src, CIVIC_ADDRESS, `${name} contains no civic numbers`);
   }
@@ -101,11 +114,13 @@ function verify(m) {
 
   const mixed = m.selectCounterVisitors(4, [
     { kind: 'lawnDamage', customer: 'A customer on Hillsdale Road', line: 'Two fresh tire marks across the clover.' },
-    { kind: 'boxDown', customer: 'A customer on Shore Road', line: 'The mailbox post is pointing at the bay.' },
+    { kind: 'boxDown', customer: 'a customer on Judique Flyer Trail', line: 'The mailbox post is pointing at the bay.' },
   ], 3);
   assert.equal(mixed.length, 3);
   assert.equal(mixed[0].fromShift, true);
+  assert.equal(mixed[0].customer, 'A customer on Hillsdale Road', 'approved Judique road label preserved');
   assert.equal(mixed[1].fromShift, true);
+  assert.equal(mixed[1].customer, m.GENERIC_SHIFT_CUSTOMER, 'trail/non-road label replaced with generic Judique label');
   assert.equal(mixed[2].fromShift, false);
   assert.equal(mixed[0].line, 'Two fresh tire marks across the clover.');
 
@@ -190,9 +205,10 @@ function verify(m) {
   assert.equal(skipped.phase, 'done');
   assert.equal(skipped.skipped, true);
 
-  // 7. main.ts wiring invariant: judique-counter is in DEPOT_DOORS so stepping out never files an 'indoors' complaint
+  // 7. main.ts wiring invariants: non-shift door set, shift report button, and isolation guard inside openJudiqueCounter
   assert.match(mainSource, /DEPOT_DOORS\s*=\s*new Set\([^)]*JUDIQUE_COUNTER_DOOR_ID/, 'judique-counter registered in non-shift door set');
   assert.match(mainSource, /id:\s*'storeCounterButton'/, 'shift report exposes Judique store counter button');
+  assert.match(mainSource, /async function openJudiqueCounter\([\s\S]{0,160}!counterEnabled\(/, 'openJudiqueCounter enforces counterEnabled isolation');
 }
 
 const clean = await load(rulesSource);
@@ -204,6 +220,7 @@ if (process.argv.includes('--mutations')) {
     ['enable on Just Drive', "if (areaId !== 'judique' || !modern || siteBrand === 'just') return false;", "if (areaId !== 'judique' || !modern) return false;"],
     ['enable in all areas', "if (areaId !== 'judique' || !modern || siteBrand === 'just') return false;", "if (!modern || siteBrand === 'just') return false;"],
     ['wrong door offset', 'Object.freeze([14.5, 0.4])', 'Object.freeze([0, 0])'],
+    ['skip trail sanitization', 'customer: sanitizeShiftCustomer(c.customer),', 'customer: c.customer,'],
     ['ignore shift complaints', 'const usedShift = shiftComplaints.slice(0, count);', 'const usedShift: readonly CounterComplaintInput[] = [];'],
     ['never cap visitors at 3', 'const usedShift = shiftComplaints.slice(0, count);', 'const usedShift = shiftComplaints.slice();'],
     ['never count stamps sold', 'if (pick.boughtStamps) this.stampsSold++;', 'if (false && pick.boughtStamps) this.stampsSold++;'],

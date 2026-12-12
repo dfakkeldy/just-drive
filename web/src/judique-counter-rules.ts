@@ -6,6 +6,7 @@
  */
 import type { ComplaintKind } from './complaints';
 import { VILLAGE_PLACES, toMap } from './judique-village-site';
+import { JUDIQUE_ROUTE_ROADS } from './route';
 import { draw } from './shift-rules';
 
 export const JUDIQUE_STORE_NAME = 'Judique General Store';
@@ -335,6 +336,17 @@ function propForKind(kind?: ComplaintKind | 'counter'): CustomerProp {
   return 'envelope';
 }
 
+const APPROVED_JUDIQUE_ROADS_LOWER = JUDIQUE_ROUTE_ROADS.map(r => r.toLowerCase());
+export const GENERIC_SHIFT_CUSTOMER = 'A neighbour from today’s Judique route';
+
+/** Keep shift complaint labels only when they reference an approved public Judique road (never trails or off-route features). */
+export function sanitizeShiftCustomer(raw: string): string {
+  const clean = raw.trim();
+  if (!clean) return GENERIC_SHIFT_CUSTOMER;
+  const lower = clean.toLowerCase();
+  return APPROVED_JUDIQUE_ROADS_LOWER.some(road => lower.includes(road)) ? clean : GENERIC_SHIFT_CUSTOMER;
+}
+
 /** Build the 3 walk-in visitors for a counter session: real shift complaints first, topped up from the Judique pool. */
 export function selectCounterVisitors(
   day: number,
@@ -347,7 +359,7 @@ export function selectCounterVisitors(
   usedShift.forEach((c, i) => {
     out.push({
       id: `shift-${d}-${i}`,
-      customer: c.customer,
+      customer: sanitizeShiftCustomer(c.customer),
       roadNote: 'From today’s route',
       line: c.line,
       outfit: OUTFITS[(d + i * 2) % OUTFITS.length],
