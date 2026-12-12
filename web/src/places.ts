@@ -7,6 +7,8 @@ export interface Place {
   start?: { e:number; n:number; heading:number };
   /** Optional on-road approach, for places reached by a mapped track. */
   trip?: 'quarry'|'quarry-gate';
+  /** Optional special mission started from the Places menu. */
+  mission?: 'church-parcel';
   track?: boolean;
   spawn?: { e: number; n: number; road: string | null; heading: number; roadId?: number };
   id: string; area: 'mabou' | 'judique' | 'porthood' | 'pointtupper' | 'westbay' | 'cansocauseway'; name: string; e: number; n: number;
@@ -89,6 +91,7 @@ export function findPlace(places: readonly Place[], id: string): Place | undefin
 export function arrivalAt(places: readonly Place[], origin: readonly [number, number], x: number, z: number): Place | undefined {
   let best: Place | undefined, distance = Infinity;
   for (const place of places) {
+    if (place.mission) continue;
     const p = placePosition(place, origin), d = Math.hypot(p.x - x, p.z - z);
     if (d <= (place.radius ?? ARRIVAL_RADIUS) && d < distance) { best = place; distance = d; }
   }

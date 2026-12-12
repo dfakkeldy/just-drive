@@ -415,3 +415,6 @@ mode-switch	portable	yes	Pure Node check for same-origin mode and area switching
 mode-switch-mutations	portable	yes	Twelve in-memory mutants for mode-switch.ts; no land data needed
 mode-switch-browser	unproven	no	Hardware WebGL phone standalone 390x844 and desktop 1280x800 mode/area switching flow across Mabou and Judique
 shore-road-delta	portable	yes	Python pipeline config and synthetic make/verify/install/rollback/refusal fixture (runs in CI without data/); checks Port Hood/Judique land state before/after, Shore Road continuity, RDTMP roads and overlap parity when data/baked exists
+church-parcel	portable	yes	Pure Node rules, route and Just Drive copy check; runs in CI without data/ and verifies baked Judique route + solid clearance when data/baked exists
+church-parcel-mutations	portable	yes	Five in-memory mutants for church-parcel-rules.ts; runs in CI without data/
+church-parcel-browser	unproven	no	Hardware WebGL desktop 1280x720 and phone 390x844 proof for the River Denys Mountain church SxS parcel mission
