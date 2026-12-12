@@ -6,7 +6,7 @@
       "licence": "the author's own",
       "source": "made with Suno",
       "date": "2026-11-10",
-      "text": "The songs on {dials}: words by the author with AI writing help; music made with Suno."
+      "text": "{dials} — lyrics by the author with AI writing help, music by Suno."
     },
     "ai-suno": {
       "by": "words by Claude; music made with Suno",
@@ -20,42 +20,63 @@
       "licence": "CC0 1.0 (public domain dedication)",
       "source": "https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_Bach_-_Well-Tempered_Clavier,_Book_1_-_01_Prelude_No._1_in_C_major,_BWV_846.ogg",
       "date": "2026-11-11",
-      "text": "The piano on {dials} is J. S. Bach, played by Kimiko Ishizaka: the Open Goldberg Variations and the Open Well-Tempered Clavier, given to the public domain (CC0)."
+      "text": "{dials} — Bach played by Kimiko Ishizaka, Open Goldberg Variations and Open Well-Tempered Clavier (CC0)."
     },
     "ai-mabou": {
       "by": "words by the radio thread (Claude), written for the game; music made with ElevenLabs Music",
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music API, model music_v2_5, song id Gnw1NFpeQ7nzeY9WhWs3",
       "date": "2026-11-11",
-      "text": "The songs on {dials} are about places around Mabou; their words and music were made for the game with AI tools (Claude and ElevenLabs Music)."
+      "text": "{dials} — songs about places around Mabou by Claude and ElevenLabs Music."
     },
     "talk": {
       "by": "words by the radio thread (Claude), written for the game; voices are ElevenLabs stock voices",
       "licence": "ElevenLabs Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs text-to-dialogue API, model eleven_v4",
       "date": "2026-11-15",
-      "text": "The talk on {dials} is invented: its words were written for the game with Claude, and its voices are ElevenLabs stock voices, not real people."
+      "text": "{dials} — fictional talk written with Claude, voiced by ElevenLabs stock voices, not real people."
     },
     "ai-songs": {
       "by": "words by the radio thread (Claude), written for the game; music made with ElevenLabs Music",
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music (Flows), model eleven_music_v2_5",
       "date": "2026-11-14",
-      "text": "The songs on {dials} were made for the game with AI tools (Claude and ElevenLabs Music)."
+      "text": "{dials} — songs by Claude and ElevenLabs Music."
     },
     "ai-tunes": {
       "by": "ElevenLabs Music",
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music (Flows), model eleven_music_v2_5",
       "date": "2026-11-14",
-      "text": "The fiddle tunes on {dials} are new tunes in the Cape Breton style, made for the game with AI tools (ElevenLabs Music, from prompts by Claude)."
+      "text": "{dials} — Cape Breton fiddle tunes by ElevenLabs Music, prompted by Claude."
     },
     "author-ai": {
       "by": "words by the author, edited with Claude; music made with ElevenLabs Music",
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music API, model music_v2_5",
       "date": "2026-11-19",
-      "text": "One song on {dials}, in seven styles, has the author’s words, edited with Claude; its music was made with ElevenLabs Music."
+      "text": "{dials} — the author’s lyrics edited with Claude, seven styles by ElevenLabs Music."
+    },
+    "suno-gemini": {
+      "by": "lyrics by Gemini, music by Suno",
+      "licence": "Suno Pro, paid plan at creation",
+      "source": "Suno v6",
+      "date": "2026-12-12",
+      "text": "Judique songs on {dials} — Gemini lyrics, Suno music."
+    },
+    "suno-codex": {
+      "by": "lyrics by Codex, music by Suno",
+      "licence": "Suno Pro, paid plan at creation",
+      "source": "Suno v6",
+      "date": "2026-12-12",
+      "text": "Judique songs on {dials} — Codex lyrics, Suno music."
+    },
+    "suno-suite": {
+      "by": "music by Suno, prompted by Gemini",
+      "licence": "Suno Pro, paid plan at creation",
+      "source": "Suno v6",
+      "date": "2026-12-12",
+      "text": "{dials} — Judique instrumental by Suno, prompted by Gemini."
     }
   },
   "stations": [
@@ -69,6 +90,12 @@
           "public": true,
           "page": true,
           "credit": "suno"
+        },
+        {
+          "source": "no-porch-light-required",
+          "title": "No Porch Light Required",
+          "public": true,
+          "credit": "suno-codex"
         },
         {
           "source": "causeway-lights",
@@ -106,6 +133,12 @@
             "source": "ElevenLabs Music (Flows), model eleven_music_v2_5, song id SMy7BdgmgHyeuOxbA33Z",
             "date": "2026-11-14"
           }
+        },
+        {
+          "source": "heel-and-toe-on-nineteen",
+          "title": "Heel and Toe on Nineteen",
+          "public": true,
+          "credit": "suno-gemini"
         },
         {
           "source": "the-second-machine",
@@ -208,6 +241,12 @@
           "public": true,
           "page": true,
           "credit": "suno"
+        },
+        {
+          "source": "first-snow-on-nineteen",
+          "title": "First Snow on Nineteen",
+          "public": true,
+          "credit": "suno-codex"
         },
         {
           "source": "fresh-eyes-electro",
@@ -1616,6 +1655,12 @@
           "credit": "ai-mabou"
         },
         {
+          "source": "borrowed-shoes",
+          "title": "Borrowed Shoes",
+          "public": true,
+          "credit": "suno-codex"
+        },
+        {
           "source": "washboard",
           "title": "Washboard",
           "public": true,
@@ -1643,6 +1688,12 @@
           "credit_overrides": {
             "source": "ElevenLabs Music API, model music_v2_5, song id Q17OkfPoVnZpEOftxLEr"
           }
+        },
+        {
+          "source": "two-cups-at-long-point",
+          "title": "Two Cups at Long Point",
+          "public": true,
+          "credit": "suno-codex"
         },
         {
           "source": "nineteen-2",
@@ -1674,6 +1725,12 @@
           }
         },
         {
+          "source": "baxters-cove-morning",
+          "title": "Baxter's Cove Morning",
+          "public": true,
+          "credit": "suno-gemini"
+        },
+        {
           "source": "saturday-at-the-hall",
           "title": "Saturday at the Hall",
           "public": true,
@@ -1700,6 +1757,12 @@
           "credit_overrides": {
             "source": "ElevenLabs Music API, model music_v2_5, song id ciMpEPg8gRKflLmOgjsY"
           }
+        },
+        {
+          "source": "a-waltz-for-the-coats",
+          "title": "A Waltz for the Coats",
+          "public": true,
+          "credit": "suno-codex"
         },
         {
           "source": "glenora-falls",
@@ -1740,6 +1803,12 @@
           }
         },
         {
+          "source": "the-judique-step-dance-suite",
+          "title": "The Judique Step-Dance Suite",
+          "public": true,
+          "credit": "suno-suite"
+        },
+        {
           "source": "west-mabou-step-dance",
           "title": "West Mabou Step-Dance Set",
           "public": true,
@@ -1767,6 +1836,12 @@
             "source": "ElevenLabs Music (Flows), model eleven_music_v2_5, song id 4vzZJDgdqzKWSTKK63oH",
             "date": "2026-11-14"
           }
+        },
+        {
+          "source": "the-wrong-parcel-polka",
+          "title": "The Wrong Parcel Polka",
+          "public": true,
+          "credit": "suno-codex"
         },
         {
           "source": "the-sandbar-and-the-stone",
@@ -1797,6 +1872,12 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id xqjoAUfj9UtWz57NeWl0",
             "date": "2026-12-08"
           }
+        },
+        {
+          "source": "icebound-at-the-grand-river-1775",
+          "title": "Icebound at the Grand River (1775)",
+          "public": true,
+          "credit": "suno-gemini"
         },
         {
           "source": "a-tune-in-the-kitchen",
@@ -1965,6 +2046,12 @@
           }
         },
         {
+          "source": "blink-twice-for-judique",
+          "title": "Blink Twice for Judique",
+          "public": true,
+          "credit": "suno-codex"
+        },
+        {
           "source": "the-judique-flyer",
           "title": "The Judique Flyer",
           "public": true,
@@ -1973,6 +2060,18 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id wYZqru2KOZ7hkaGZw7hx",
             "date": "2026-11-16"
           }
+        },
+        {
+          "source": "stop-sign-in-the-lagoon",
+          "title": "Stop Sign in the Lagoon",
+          "public": true,
+          "credit": "suno-gemini"
+        },
+        {
+          "source": "word-is-bond",
+          "title": "Word Is Bond",
+          "public": true,
+          "credit": "suno"
         },
         {
           "source": "saturday-at-the-hall-dance",
@@ -1984,6 +2083,12 @@
           }
         },
         {
+          "source": "sunday-at-the-centre",
+          "title": "Sunday at the Centre",
+          "public": true,
+          "credit": "suno-gemini"
+        },
+        {
           "source": "warm-water",
           "title": "Warm Water",
           "public": true,
@@ -1992,6 +2097,12 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id vAVrpFQHMypp0lxawOhs",
             "date": "2026-11-16"
           }
+        },
+        {
+          "source": "april-fifty-nine-last-run-of-the-flyer",
+          "title": "April Fifty-Nine (Last Run of the Flyer)",
+          "public": true,
+          "credit": "suno-gemini"
         },
         {
           "source": "ship-harbour",
@@ -2013,6 +2124,12 @@
           }
         },
         {
+          "source": "the-washer-at-the-hall",
+          "title": "The Washer at the Hall",
+          "public": true,
+          "credit": "suno-codex"
+        },
+        {
           "source": "the-train-came-over-on-a-boat",
           "title": "The Train Came Over on a Boat",
           "public": true,
@@ -2023,6 +2140,12 @@
           }
         },
         {
+          "source": "stone-over-frozen-ground",
+          "title": "Stone Over Frozen Ground",
+          "public": true,
+          "credit": "suno-gemini"
+        },
+        {
           "source": "judique-on-the-floor",
           "title": "Judique on the Floor",
           "public": true,
@@ -2031,6 +2154,12 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id 2ELfvBQInGfDSynXHH7D",
             "date": "2026-11-16"
           }
+        },
+        {
+          "source": "august-on-the-floor",
+          "title": "August on the Floor",
+          "public": true,
+          "credit": "suno-gemini"
         },
         {
           "source": "nineteen-country-2",
@@ -2053,6 +2182,12 @@
           }
         },
         {
+          "source": "shore-road-in-reverse",
+          "title": "Shore Road in Reverse",
+          "public": true,
+          "credit": "suno-codex"
+        },
+        {
           "source": "going-to-town",
           "title": "Going to Town",
           "public": true,
@@ -2061,6 +2196,12 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id l060PVk5SQfChaho2qGb",
             "date": "2026-11-16"
           }
+        },
+        {
+          "source": "the-last-chair-in-judique",
+          "title": "The Last Chair in Judique",
+          "public": true,
+          "credit": "suno-codex"
         },
         {
           "source": "night-shift-at-the-point",
@@ -2081,6 +2222,12 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id hOJl1YsXFOhUNsvWvqBA",
             "date": "2026-12-04"
           }
+        },
+        {
+          "source": "half-a-tank-to-judique",
+          "title": "Half a Tank to Judique",
+          "public": true,
+          "credit": "suno-codex"
         },
         {
           "source": "the-train-came-down-from-broad-cove",
