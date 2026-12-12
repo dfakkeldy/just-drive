@@ -1503,7 +1503,7 @@ if (import.meta.env.DEV && night) expose({ night });   // for tools/night-shots.
 // Outside the mail game a door is only a place to look: no shift, no receipt. Mabou has no such door, so it stays quiet.
 const churchRoom = churchSite ? await churchRoomChunk!.take().catch(partFailed) : null;
 const depotRoom = depotRoomChunk ? await depotRoomChunk!.take().catch(partFailed) : null;
-const counterRoom = counterRoomChunk ? await counterRoomChunk.take().catch(partFailed) : null;
+const counterRoom = counterRoomChunk ? await counterRoomChunk!.take().catch(partFailed) : null;
 const bossLook = readBossLook(params);
 let depotRoomLoaded: typeof import('./interior-depot') | null = depotRoom;
 const ensureDepotRoom = async () => depotRoomLoaded ??= await import('./interior-depot');

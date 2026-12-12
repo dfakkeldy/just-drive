@@ -416,5 +416,5 @@ mode-switch-mutations	portable	yes	Twelve in-memory mutants for mode-switch.ts; 
 mode-switch-browser	unproven	no	Hardware WebGL phone standalone 390x844 and desktop 1280x800 mode/area switching flow across Mabou and Judique
 shore-road-delta	portable	yes	Python pipeline config and synthetic make/verify/install/rollback/refusal fixture (runs in CI without data/); checks Port Hood/Judique land state before/after, Shore Road continuity, RDTMP roads and overlap parity when data/baked exists
 judique-counter	portable	yes	Pure Node check for Judique General Store post office counter rules, privacy guards, door geometry and wiring; baked-land Highway 19 check skips cleanly on clean-clone CI without data/
-judique-counter-mutations	portable	yes	Eight in-memory mutants for judique-counter-rules.ts; no land data needed
+judique-counter-mutations	portable	yes	Ten in-memory mutants for judique-counter-rules.ts; no land data needed
 judique-mail-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 Judique Mail Madness title card, store door prompt, post office counter scene and shift-report real complaint intake
