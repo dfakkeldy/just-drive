@@ -380,6 +380,8 @@ export class Animals {
   private testStart: RoadHit | null = null;
   private bullAccessory: ((rig: Rig, blender: boolean) => void) | null = null;
   private bullIsBlender = false;
+  private bullLookTarget: { x: number; z: number } | null = null;
+  private bullHeadOffset = 0;
 
   /** Attach an optional accessory (e.g. seasonal hat) to the Highland bull's rig, now and after GLB load. */
   setBullAccessory(attach: ((rig: Rig, blender: boolean) => void) | null): void {
@@ -387,6 +389,20 @@ export class Animals {
     if (!attach) return;
     const bull = this.residents.find(r => r.kind === 'bull');
     if (bull?.rig) attach(bull.rig, this.bullIsBlender);
+  }
+
+  /** Optional look target and head-yaw offset (radians) while the player paints the Highland bull. */
+  setBullLook(target: { x: number; z: number } | null, headOffset = 0): void {
+    this.bullLookTarget = target;
+    this.bullHeadOffset = headOffset;
+  }
+
+  /** Live world position of the Highland bull (null until placed on ground). */
+  get bullPosition(): { x: number; y: number; z: number; loaded: boolean } | null {
+    const bull = this.residents.find(r => r.kind === 'bull');
+    if (!bull?.rig) return null;
+    const p = bull.rig.root.position;
+    return { x: p.x, y: p.y, z: p.z, loaded: this.bullIsBlender };
   }
 
   constructor(private readonly roads: Roads, private readonly terrain: Terrain, buildings: Building[] | null, village: [number, number]) {
@@ -631,7 +647,8 @@ export class Animals {
       if (ground !== null) p.y = ground + a.roof;
       if (!a.roof && a.kind !== 'farm') this.groundRig(rig, !a.moving, drawn);
       if (a.kind === 'cow' || a.kind === 'bull') {
-        const target = -angle(p, vehicle) - rig.root.rotation.y;
+        const lookAt = a.kind === 'bull' && this.bullLookTarget ? this.bullLookTarget : vehicle;
+        const target = -angle(p, lookAt) - rig.root.rotation.y + (a.kind === 'bull' ? this.bullHeadOffset : 0);
         rig.head.rotation.y += (clamp(Math.atan2(Math.sin(target), Math.cos(target)), -1.2, 1.2) - rig.head.rotation.y) * Math.min(1, dt * 2);
         if (rig.jaw) rig.jaw.rotation.z = Math.sin(this.time * 2.4) * .045;
         rig.tail.rotation.z = Math.sin(this.time) * .12;

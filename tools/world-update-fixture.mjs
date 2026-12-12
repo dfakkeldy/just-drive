@@ -66,7 +66,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     window: {}, performance: { now: () => 1000 + calls.length }, THREE: { Vector3: vec, MathUtils: { clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)) } },
     started: true, last: 1000, fps: 60, quiet: 25, camReady: true, mode: 'drive', vehicle, camera,
     endings: { ...update('endings'), busy: ending }, interiors: { ...update('interiors'), render: trace('interiors.render'), busy: false },
-    airportDrag: null, mountainHint: null, areaCrossings: null, wharves: null, novemberRoads: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
+    airportDrag: null, mountainHint: null, churchParcel: null, bullPaint: null, areaCrossings: null, wharves: null, novemberRoads: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
     terrain: { ...update('terrain'), drawnFine: new Set(['tile']), surfaceAt: () => ({ level: 8 }), failed: 0 },
     quality: { frame: trace('quality') }, picture: null, lawnDemo: null, mailMode: true, tall: null, farTurbines: null, farVisibility:null, farLoading:false, farKey:null,tallKey:null,
     demo: 0, demoPhoto: false, drove: 0, reliefTest: 0, waitingToDrive: false, loaded: true, beaconT: 0,
@@ -209,6 +209,8 @@ function run(source, s, dev = true) {
       ...(s.fly ? { mode: 'fly', sunShadows: null } : {}),
     });
     if (s.spied) for (const name of ['wharves', 'novemberRoads', 'canal']) context[name] = { update: trace(name) };
+    // The canal row also hides a far canal by distance, so its spy needs a centre (near the camera) and a group.
+    if (s.spied) Object.assign(context.canal, { centre: { x: 3, y: 5 }, group: { visible: false } });
     if (s.mirror) Object.assign(context, { aiDriver: { update: trace('aiDriver'), onRoad: [] }, boss: { update: trace('boss'), driver: { onRoad: [] }, mapSpot: null },
       farVisibility: { update: trace('farVisibility'), settle() {} }, aiDriverOn: () => true, garageEntry: { id: 'car' }, aiCars: [] });
   });
@@ -320,6 +322,20 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
     checkFleet(source);
     const line=source.split('\n').find(l=>l.includes("name: 'fleet'"));
     assert.throws(()=>checkFleet(source.replace(line,'')),/fleet follows terrain/,'missing fleet pipeline update must fail');
+  }
+  {
+    // The canal shows near the camera and hides past 2500 m, on both map axes, in play and in an ending.
+    const checkCanal = code => {
+      for (const ending of [false, true]) for (const [dx, dy, visible] of [[0, 0, true], [2400, 0, true], [2600, 0, false], [0, 2400, true], [0, 2600, false]]) {
+        const canal = { centre: { x: 3 + dx, y: 5 + dy }, group: { visible: !visible } };
+        spy(code, ending, true, false, (context, trace) => { context.canal = { ...canal, update: trace('canal') }; });
+        assert.equal(canal.group.visible, visible, `canal visibility at ${dx}, ${dy} m in ${ending ? 'an ending' : 'play'}`);
+      }
+    };
+    checkCanal(source);
+    const line = source.split('\n').find(l => l.includes('canal.group.visible = Math.hypot('));
+    assert.ok(line, 'canal visibility anchor');
+    for (const wrong of ['', '    canal.group.visible = true;']) assert.throws(() => checkCanal(source.replace(line, wrong)), /canal visibility/, 'a canal that ignores distance must fail');
   }
   if(source.includes("name: 'trafficSignals'")){
     const checkSignals = code => {

@@ -99,18 +99,28 @@ export function showGameUpdate(target?: string, fromWorker = false): void {
   }
   document.getElementById('boot')?.remove();
   const notice = document.createElement('aside');
-  notice.id = 'offlineUpdate'; notice.setAttribute('role', 'status');
+  notice.id = 'offlineUpdate'; notice.setAttribute('role', 'status'); notice.setAttribute('data-above-modal', 'true');
   const style = document.createElement('style');
   style.textContent = `
-#offlineUpdate{position:fixed;z-index:100;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:calc(68px + var(--safe-top,env(safe-area-inset-top,0px)));max-width:620px;margin:0 auto;padding:12px;background:#0b1620;color:#eef2f6;border:1px solid #d0632e;border-radius:8px;font:14px/1.4 system-ui;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-sizing:border-box}
+#offlineUpdate{position:fixed;z-index:100;left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));top:calc(68px + var(--safe-top,env(safe-area-inset-top,0px)));max-width:620px;margin:0 auto;padding:12px;background:#0b1620;color:#eef2f6;border:1px solid #d0632e;border-radius:8px;font:14px/1.4 system-ui;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-sizing:border-box}
+#offlineUpdateText{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+#offlineReload{flex:none}
+/* Desktop and wide non-touch views: clear #hud, #shiftHud, #miniMap and top-right buttons. */
+@media(min-width:640px){body:not(.tcOn) #offlineUpdate{left:auto;right:max(12px,env(safe-area-inset-right,0px));top:calc(86px + var(--safe-top,env(safe-area-inset-top,0px)));max-width:min(500px,calc(100% - 372px));margin:0}}
+/* Short wide non-touch views (e.g. 640x360 desktop or 667x375 phone with gamepad): also clear #cameraButton/#mailButton and #mailCard. */
+@media(min-width:640px) and (max-height:620px){body:not(.tcOn) #offlineUpdate{right:calc(114px + env(safe-area-inset-right,0px));top:calc(104px + var(--safe-top,env(safe-area-inset-top,0px)));max-width:min(500px,calc(100% - 474px));padding:8px 10px;gap:6px;font-size:12px;line-height:1.3}}
+/* Narrow, tall non-touch views (e.g. portrait phone with a gamepad): stay below #shiftHud and right of #miniMap. Narrow views up to 620px tall have no free gap, so they keep the base placement. The two "not all" queries are the exact complements of the 640px and 620px bounds, so no fractional size falls between. */
+@media not all and (min-width:640px){@media not all and (max-height:620px){body:not(.tcOn) #offlineUpdate{left:calc(196px + env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));top:calc(192px + var(--safe-top,env(safe-area-inset-top,0px)));font-size:13px;margin:0}}}
 /* The left quarter holds readouts; the top rows hold status, stop hint and place arrival; the right edge holds Drone and Save picture; the lower edge holds driving controls. */
 body.tcOn #offlineUpdate{left:calc(25% + 4px);right:calc(70px + var(--test-safe-right,env(safe-area-inset-right,0px)));top:calc(132px + var(--phone-top-gap,6px) + var(--safe-top,var(--test-safe-top,env(safe-area-inset-top,0px))));font-size:13px;margin:0}
 @media(orientation:landscape){body.tcOn #offlineUpdate{top:calc(68px + var(--phone-top-gap,6px) + var(--safe-top,var(--test-safe-top,env(safe-area-inset-top,0px))))}}
+/* Inside an ending or offer dialog (#endingFrame), sit in row 1 above #endingCard in normal flow so wrapped text never overlaps and replay visibility hides both together. */
+body #endingFrame>#offlineUpdate{position:static;inset:auto;z-index:auto;width:min(620px,100%);max-width:100%;margin:0;padding:8px 10px;gap:8px;font-size:13px;line-height:1.3}
 `;
   notice.appendChild(style);
   const text = Object.assign(document.createElement('span'), { id: 'offlineUpdateText', textContent: MESSAGE });
   const button = Object.assign(document.createElement('button'), { type:'button', textContent:'Start again', id:'offlineReload' });
-  button.style.cssText = 'min-width:100px;max-width:100%;min-height:44px;padding:8px 12px;background:#d0632e;color:white;border:0;border-radius:6px;font:inherit;cursor:pointer';
+  button.style.cssText = 'min-width:min(100px,100%);max-width:100%;min-height:44px;padding:8px 12px;background:#d0632e;color:white;border:0;border-radius:6px;font:inherit;cursor:pointer;box-sizing:border-box';
   const unavailable = () => markReloadUnavailable(button, text);
   if (reloadSpent(updateTarget)) unavailable();
   button.addEventListener('click', async () => {
@@ -120,7 +130,9 @@ body.tcOn #offlineUpdate{left:calc(25% + 4px);right:calc(70px + var(--test-safe-
     if (target) updateTarget = target;
     if (target ? !reloadToBuild(target) && !retryToBuild(target) : !plainReload()) unavailable();
   });
-  notice.append(text, button); document.body.appendChild(notice);
+  notice.append(text, button);
+  const modal = document.getElementById('endingFrame');
+  (modal && !modal.hidden ? modal : document.body).appendChild(notice);
 }
 
 /** Every data request carries the identity delivered in this HTML, even before first setup replies. */

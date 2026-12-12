@@ -41,18 +41,36 @@ const RIDE_SEND_MS = 1000;
 const DELAY_MIN = SEND_MS * 1.25, DELAY_MAX = 900;   // how far in the past the other cars are shown
 const AHEAD_MS = 500;                                // the longest guess past the last report
 const STALE_MS = 1500, FADE_MS = 1500;               // a moving car that falls silent fades after this long
+const RESUME_SNAP_MS = 1500;                         // no frames drawn for this long (background tab): snap to the present
+const GONE_SNAP_MS = 2000;                           // faded completely out for this long: snap when reports return
+const FAR_SNAP_M = 200;                              // safety snap well above any visible stall gap
 const PING_MS = 25000, DEAD_MS = 60000;
 const JOIN_MS = 15000;                               // the longest wait for the room's hello
 
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+/** Time span a move from `a` to `b` belongs to: a parked car that drives off moved in the last moments before `b`. */
+const moveSpanMs = (a: CarState, b: CarState) => (a.flags & FLAG.parked && b.t - a.t > 3 * SEND_MS ? 1.5 * SEND_MS : Math.max(0, b.t - a.t));
+/** True when `b` is a reset or deviates from the velocity-predicted segment `[a, a + m * span]` by more than driving can explain. */
+const isJumpStep = (a: CarState, b: CarState) => {
+  if (b.flags & FLAG.teleport) return true;
+  const dx = b.x - a.x, dz = b.z - a.z;
+  if (Math.hypot(dx, dz) <= 40) return false;
+  const span = moveSpanMs(a, b) / 1000;
+  const vx = (a.vx + b.vx) * 0.5 * span, vz = (a.vz + b.vz) * 0.5 * span;
+  const len2 = vx * vx + vz * vz;
+  const f = len2 > 0 ? clamp((dx * vx + dz * vz) / len2, 0, 1) : 0;
+  return Math.hypot(dx - vx * f, dz - vz * f) > Math.max(35, 15 * span + 15);
+};
 
 class Peer {
   readonly buf: CarState[] = [];
   /** Local clock minus the sender's clock, for the quickest message seen: the two clocks never agree, so it is measured. */
   offset = NaN;
   jitter = 0; delay = DELAY_MIN; heard = 0; drawn = false;
-  private landed = -1;   // the stamp of the last teleport that was shown
+  private lastVisible = NaN;   // last time this car was drawn with alpha > 0
+  private snapUntil = -Infinity;   // grace window to snap once queued reports arrive after a background pause
+  private landed = -1;         // the stamp of the last teleport that was shown
   readonly view: PeerView;
   constructor(info: PeerInfo) {
     this.view = { ...info, x: 0, z: 0, heading: 0, speed: 0, steer: 0, air: 0, flags: 0, alpha: 0 };
@@ -70,8 +88,8 @@ class Peer {
     if (this.buf.length > 16) this.buf.shift();
   }
 
-  /** Where the car is drawn now. dt is the frame time in seconds. */
-  show(now: number, dt: number): PeerView {
+  /** Where the car is drawn now. dt is the frame time in seconds. `snap` is true on the first frame after a long pause (a background tab). */
+  show(now: number, dt: number, snap = false): PeerView {
     const v = this.view, buf = this.buf;
     if (!buf.length) { v.alpha = 0; return v; }
     // A rough connection is shown further in the past, so its late reports still arrive before they are needed.
@@ -85,9 +103,10 @@ class Peer {
     if (b && T >= a.t) {
       // Between two reports: a curve through both places that leaves and arrives at the reported velocities.
       // After a long silence (a parked car that drives off) the move belongs to the last moments before b.
-      const from = b.t - a.t > 3 * SEND_MS ? b.t - 1.5 * SEND_MS : a.t;
-      const span = (b.t - from) / 1000, u = clamp((T - from) / (b.t - from), 0, 1);
-      if (b.flags & FLAG.teleport || Math.hypot(b.x - a.x, b.z - a.z) > 40) {
+      const spanMs = moveSpanMs(a, b);
+      const from = b.t - spanMs;
+      const span = spanMs / 1000, u = spanMs > 0 ? clamp((T - from) / spanMs, 0, 1) : 1;
+      if (isJumpStep(a, b)) {
         x = a.x; z = a.z; heading = a.heading; jump = true;   // a reset or a new day: stay, then appear at b
       } else {
         const u2 = u * u, u3 = u2 * u;
@@ -107,20 +126,31 @@ class Peer {
       const ahead = a.flags & FLAG.parked ? 0 : Math.min(T - a.t, AHEAD_MS) / 1000;
       x = a.x + a.vx * ahead; z = a.z + a.vz * ahead; heading = a.heading;
     }
-    // The moment the timeline reaches a reset, the car is there at once, however short the hop.
+    // The moment the timeline reaches a reset (flagged or an impossible jump between reports), the car is there at once.
     // (Also when no frame was drawn while that report was the current one: the timeline may step over it.)
-    for (const s of buf) if (s.flags & FLAG.teleport && s.t > this.landed && s.t <= T) { this.landed = s.t; jump = true; }
+    for (let j = 0; j < buf.length; j++) {
+      const s = buf[j], prev = j > 0 ? buf[j - 1] : undefined;
+      if ((s.flags & FLAG.teleport || (prev && isJumpStep(prev, s))) && s.t > this.landed && s.t <= T) {
+        this.landed = s.t; jump = true;
+      }
+    }
     const silent = now - this.heard;
     const newest = buf[buf.length - 1];
     v.alpha = newest.flags & FLAG.parked ? 1 : clamp(1 - (silent - STALE_MS) / FADE_MS, 0, 1);
+    const gone = !Number.isNaN(this.lastVisible) && now - this.lastVisible > GONE_SNAP_MS;
+    if (v.alpha > 0) this.lastVisible = now;
+    if (snap) this.snapUntil = now + 500;
+    const resuming = snap || now <= this.snapUntil;
+    if (resuming && newest.t >= T) this.snapUntil = -Infinity;
     // A guess that proved wrong, or a stall that ended, is closed gently: the drawn car eases to its true place and
-    // never moves at more than about twice its real speed. Past 40 m there is nothing to gain by driving there.
+    // never moves at more than about twice its real speed. Only a reset, a return from the background, a car that
+    // faded completely away, or an impossible gap snaps at once.
     const gap = Math.hypot(x - v.x, z - v.z);
-    const far = gap > 40;
-    let k = !this.drawn || far || jump ? 1 : 1 - Math.exp(-18 * dt);
+    const far = gap > FAR_SNAP_M;
+    let k = !this.drawn || resuming || gone || far || jump ? 1 : 1 - Math.exp(-18 * dt);
     if (k < 1 && gap > 0) k = Math.min(k, (2 * Math.hypot(vx, vz) + 5) * dt / gap);
     v.x += (x - v.x) * k; v.z += (z - v.z) * k;
-    v.heading = this.drawn && !far ? v.heading + angle(heading - v.heading) * k : heading;
+    v.heading = this.drawn && !resuming && !gone && !far ? v.heading + angle(heading - v.heading) * k : heading;
     v.speed = vx * Math.sin(v.heading) - vz * Math.cos(v.heading);
     v.steer = steer; v.air = air; v.flags = flags;
     if(y===undefined)delete v.y;else v.y=y;
@@ -176,7 +206,7 @@ export class Net {
   private readonly clock: () => number;
   private opened = 0;
   private room_i = 0; private fails = 0; private next = 0; private stopped = false;
-  private lastSend = -1e9; private lastHeard = 0; private lastPing = 0; private lastShow = 0;
+  private lastSend = -1e9; private lastHeard = 0; private lastPing = 0; private lastShow = NaN;
   private epoch = NaN;
   private told: Local | null = null; private prev: { x: number; z: number } | null = null;
   private ride?: Ride;
@@ -341,10 +371,12 @@ export class Net {
 
   /** The other cars, as they should be drawn at this moment. The list and its items are reused between calls. */
   views(now: number): PeerView[] {
-    const dt = clamp((now - this.lastShow) / 1000, 0, 0.25);
+    const raw = Number.isNaN(this.lastShow) ? 0 : now - this.lastShow;
+    const dt = clamp(raw / 1000, 0, 0.25);
+    const snap = raw > RESUME_SNAP_MS;
     this.lastShow = now;
     this.out.length = 0;
-    for (const p of this.peers.values()) { const v = p.show(now, dt); if (v.alpha > 0) this.out.push(v); }
+    for (const p of this.peers.values()) { const v = p.show(now, dt, snap); if (v.alpha > 0) this.out.push(v); }
     return this.out;
   }
 }

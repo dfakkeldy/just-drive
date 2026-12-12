@@ -26,7 +26,7 @@ export interface GamepadControls {
 }
 
 /** The open menus, topmost first. The first one shown owns the d-pad. A modal dialog (the property-lines notice) sits above all. */
-const MENUS = ['dialog[open]', '#replayPanel', '#endingFrame', '#title', '#placesPanel', '#bigMap', '#pauseScreen', '#settings.open', '#shiftReport'];
+const MENUS = ['dialog[open]', '#replayPanel', '#endingFrame', '#bullPaintModal', '#churchParcelModal', '#title', '#placesPanel', '#bigMap', '#pauseScreen', '#settings.open', '#shiftReport'];
 const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, summary, [tabindex]:not([tabindex="-1"])';
 const shown = (el: Element) => !(el as HTMLElement).hidden && el.getClientRects().length > 0;
 const inClosedDetails = (el: HTMLElement): boolean => {

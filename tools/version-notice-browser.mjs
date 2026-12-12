@@ -265,6 +265,106 @@ try {
     await t.close();
   }
 
+  // Deterministic Storm Days modal cases: enabled notice (pointer hit + Tab order + dismiss back to drive) and locked notice (narrow + standalone safe-top).
+  const hudIds = ['phoneLine','hud','shiftHud','stopHint','roadCondition','miniMap','relief','radio','photoTag','gear','pauseButton','bigMapButton','tcReset','tcView','tcHorn','tcSteer','tcBrake','tcGo','cameraButton','mailButton','placesButton','droneButton','savePictureButton','placeArrival'];
+  const measureBoxes = (t, extraIds = []) => t.read(`(()=>{const n=document.getElementById('offlineUpdate').getBoundingClientRect();const ids=${JSON.stringify([...hudIds, ...extraIds])};const txt=document.getElementById('offlineUpdateText'),btn=document.getElementById('offlineReload'),tr=txt.getBoundingClientRect(),br=btn.getBoundingClientRect();const hit=document.elementFromPoint(br.left+br.width/2,br.top+br.height/2);return {parent:document.getElementById('offlineUpdate').parentElement?.id||document.getElementById('offlineUpdate').parentElement?.tagName,disabled:btn.disabled,buttonHit:hit===btn,notice:n.toJSON(),text:tr.toJSON(),button:br.toJSON(),others:ids.flatMap(id=>{const e=document.getElementById(id);return e&&e.getClientRects().length&&!e.closest('[hidden]')&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none'?[{id,...e.getBoundingClientRect().toJSON()}]:[]})};})()`);
+  const assertClear = (boxes, width, height, label, skipIds = []) => {
+    const a = boxes.notice;
+    assert.ok(a.left >= 0 && a.top >= 0 && a.right <= width && a.bottom <= height, `${label} notice outside viewport ${width}x${height}: ${JSON.stringify(a)}`);
+    for (const [part, r] of [['text', boxes.text], ['button', boxes.button]]) {
+      assert.ok(r.width > 0 && r.height > 0 && r.left >= a.left - 0.5 && r.right <= a.right + 0.5 && r.top >= a.top - 0.5 && r.bottom <= a.bottom + 0.5, `${label} ${part} overflows notice at ${width}x${height}: ${part}=${JSON.stringify(r)} notice=${JSON.stringify(a)}`);
+    }
+    for (const b of boxes.others) {
+      if (skipIds.includes(b.id)) continue;
+      assert.ok(!(Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1), `${label} notice overlaps ${b.id} at ${width}x${height}: notice=${JSON.stringify(a)} ${b.id}=${JSON.stringify(b)}`);
+    }
+  };
+  for (const spec of [
+    { label: 'storm enabled', width: 390, height: 844, locked: false, safeTop: 0 },
+    { label: 'storm locked narrow', width: 320, height: 568, locked: true, safeTop: 0 },
+    { label: 'storm locked standalone', width: 320, height: 480, locked: true, safeTop: 56 },
+  ]) {
+    published = 'A';
+    const t = await tab();
+    await t.send('Emulation.setDeviceMetricsOverride', { width: spec.width, height: spec.height, deviceScaleFactor: 1, mobile: true });
+    await t.load('/?title=1&touch=1&radio=0&storm=1');
+    if (spec.safeTop) await t.read(`document.documentElement.style.setProperty('--test-safe-top','${spec.safeTop}px')`);
+    if (spec.locked) await t.read(`sessionStorage.setItem('mmm.update.tried.${nextVersions.mail.pageKey}','1')`);
+    await t.read(`document.getElementById('titleStart').click()`);
+    await t.until(`document.getElementById('endingFrame')?.hidden===false`);
+    published = 'B';
+    await t.read('window.__tickVersion()');
+    await t.until(`!!document.getElementById('offlineUpdate')`);
+    await sleep(150);
+    const boxes = await measureBoxes(t, ['endingCard']);
+    assert.equal(boxes.parent, 'endingFrame', `${spec.label} notice adopted by modal`);
+    assert.equal(boxes.disabled, spec.locked, `${spec.label} locked state`);
+    assertClear(boxes, spec.width, spec.height, spec.label);
+    if (spec.safeTop) assert.ok(boxes.notice.top >= spec.safeTop, `${spec.label} notice clears standalone safe-top (${spec.safeTop}px): top=${boxes.notice.top}`);
+    const card = boxes.others.find(b => b.id === 'endingCard');
+    assert.ok(card && card.top >= 0 && card.bottom <= spec.height + 1, `${spec.label} endingCard inside viewport: ${JSON.stringify(card)}`);
+    assert.equal(boxes.buttonHit, true, `${spec.label} reload button receives pointer hits`);
+    if (!spec.locked) {
+      const seen = [];
+      for (let i = 0; i < 4; i++) {
+        seen.push(await t.read(`document.activeElement?.id || document.activeElement?.textContent`));
+        await t.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await t.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+      }
+      assert.deepEqual(seen, ['Drive now in the storm', 'Stay home · carry mail', 'offlineReload', 'Drive now in the storm'], `${spec.label} Tab order`);
+      // Verify replay from an ending hides the adopted notice along with #endingFrame and restores it afterward.
+      await t.read(`document.body.classList.add('replaying')`);
+      assert.equal(await t.read(`getComputedStyle(document.getElementById('offlineUpdate')).visibility`), 'hidden', 'replaying hides adopted notice');
+      await t.read(`document.body.classList.remove('replaying')`);
+      assert.equal(await t.read(`getComputedStyle(document.getElementById('offlineUpdate')).visibility`), 'visible', 'closing replay restores adopted notice');
+      // Dismiss Storm Days and confirm the notice returns cleanly to body clear of the driving HUD.
+      await t.read(`document.querySelector('#endingChoices button').click()`);
+      await t.until(`document.getElementById('endingFrame')?.hidden===true && document.body.classList.contains('tcOn')`);
+      await sleep(150);
+      const after = await measureBoxes(t);
+      assert.equal(after.parent, 'BODY', 'notice restored to body after storm dialog closes');
+      assertClear(after, spec.width, spec.height, 'post-storm drive');
+    }
+    table.push({ case: spec.label, brand: 'mail', width: spec.width, height: spec.height, result: 'PASS' });
+    await t.close();
+  }
+
+  // Non-touch driving layouts (desktop, short wide, and gamepad-on-phone) with enabled and locked notices.
+  for (const spec of [
+    { label: 'desktop enabled', width: 1280, height: 720, mobile: false, locked: false, gamepad: false },
+    { label: 'desktop short enabled', width: 640, height: 360, mobile: false, locked: false, gamepad: false },
+    { label: 'desktop short locked', width: 640, height: 360, mobile: false, locked: true, gamepad: false },
+    { label: 'phone gamepad portrait locked', width: 390, height: 844, mobile: true, locked: true, gamepad: true },
+    { label: 'phone gamepad landscape locked', width: 667, height: 375, mobile: true, locked: true, gamepad: true },
+  ]) {
+    published = 'A';
+    const t = await tab();
+    await t.send('Emulation.setDeviceMetricsOverride', { width: spec.width, height: spec.height, deviceScaleFactor: 1, mobile: spec.mobile });
+    await t.send('Emulation.setTouchEmulationEnabled', { enabled: spec.mobile, maxTouchPoints: spec.mobile ? 5 : 0 });
+    if (spec.gamepad) {
+      await t.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `(()=>{const b=()=>({pressed:false,touched:false,value:0});const pad={id:'Fake pad',index:0,mapping:'standard',connected:true,timestamp:1,axes:[0,0,0,0],buttons:Array.from({length:17},b)};Object.defineProperty(Navigator.prototype,'getGamepads',{configurable:true,value:()=>[pad,null,null,null]});window.__pressPad=()=>{pad.buttons[7]={pressed:true,touched:true,value:1};pad.timestamp++;dispatchEvent(new Event('gamepadconnected'));};})();`
+      });
+    }
+    await t.load(`/?title=1&radio=0&storm=0${spec.mobile ? '&touch=1' : ''}`);
+    if (spec.locked) await t.read(`sessionStorage.setItem('mmm.update.tried.${nextVersions.mail.pageKey}','1')`);
+    await t.read(`document.getElementById('titleStart').click()`);
+    if (spec.gamepad) {
+      await t.read('window.__pressPad()');
+      await t.until(`!document.body.classList.contains('tcOn')`);
+    }
+    published = 'B';
+    await t.read('window.__tickVersion()');
+    await t.until(`!!document.getElementById('offlineUpdate')`);
+    await sleep(150);
+    const boxes = await measureBoxes(t);
+    assert.equal(boxes.disabled, spec.locked, `${spec.label} locked state`);
+    assertClear(boxes, spec.width, spec.height, spec.label);
+    assert.equal(boxes.buttonHit, true, `${spec.label} reload button receives pointer hits`);
+    table.push({ case: spec.label, brand: 'mail', width: spec.width, height: spec.height, result: 'PASS' });
+    await t.close();
+  }
+
   // Timers use the real 600000ms delay; invoke their callback to avoid waiting ten minutes.
   published = 'A';
   const t = await tab();

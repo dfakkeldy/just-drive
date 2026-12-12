@@ -109,6 +109,7 @@ import { StormShift } from './storm';
 import { stormCondition, stormPageEligible, stormWeatherFromForecast, type StormWeather } from './storm-rules';
 import { RideAlong, rideAlongEnabled } from './ride-along';
 import { autoLoadingOnStart, depotEnabled, loadingEnabled, mergeSeenOffences, needsInterrogation, readBossLook, type InterrogationComplaint, type InterrogationReason } from './depot-rules';
+import { JUDIQUE_COUNTER_DOOR_ID, counterEnabled, type CounterComplaintInput } from './judique-counter-rules';
 import { Occluders } from './boss-rules';
 import { AmbientTraffic } from './ambient-traffic';
 import { RoadAnimals } from './road-animals';
@@ -197,7 +198,11 @@ import { PorchSite } from './porch-site';
 import { CHURCH_START, ChurchSite } from './church-site';
 import { roughRoads, setPuddleField } from './rough-roads';
 import { Puddles, splashLevel } from './puddles';
-import { MountainHint, checkSwapRoom, defaultSideBySideId, safeSwapRide } from './mountain-hint';
+import { MountainHint, checkSwapRoom, defaultSideBySideId, isSideBySideId, safeSwapRide } from './mountain-hint';
+import { bootChurchParcelParams, churchParcelAddress, churchParcelPlace, churchParcelTripId, startKindForTrip } from './church-parcel-rules';
+import type { ChurchParcelMission } from './church-parcel';
+import { BULL_PAINT, bullPaintAvailable, isBullPaintTrip } from './bull-paint-rules';
+import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
 import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
 import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
@@ -216,7 +221,9 @@ import type { TourMode } from './tour';
 const LAT = 46.0717, LON = -61.392;
 const SEA_LEVEL = -0.2;   // metres CGVD2013; the surveyed harbour surface is at about -0.3 to -0.7
 
-const params = bootTripParams();
+const params = bootChurchParcelParams(bootTripParams());
+const churchTrip = churchParcelTripId(params);
+const bullPaintTrip = isBullPaintTrip(params);
 const astra = params.get('astra');
 const baseArea = await siteArea(params);
 const touchDevice = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';   // ?touch=1 shows the phone controls for a test
@@ -348,6 +355,7 @@ const maryvilleChunk = ERA.modern && AREA.maryville && params.get('maryville') !
 const depotChunk = depotEnabled(AREA.depot, ERA.modern, params) ? early(import('./depot')) : null;
 const depotInteriorParam = params.get('interior');
 const depotRoomChunk = ((depotChunk && SITE.brand !== 'just') || depotInteriorParam === 'depot-loading' || depotInteriorParam === 'depot-interrogation' || depotInteriorParam === 'boss-looks') ? early(import('./interior-depot')) : null;
+const counterRoomChunk = counterEnabled(AREA.id, ERA.modern, SITE.brand, mailMode, params) ? early(import('./interior-judique-counter')) : null;
 const airportChunk = ERA.modern && AREA.airport && params.get('airport') !== '0' ? early(import('./airport')) : null;
 const pavedChunk = pavedRead ? early(import('./paved')) : null;
 const christmasChunk = christmasSettings.active && ERA.modern
@@ -372,6 +380,7 @@ const ptIndustryChunk = ERA.modern && AREA.ptInfrastructure && params.get('ptInd
   ? early(import('./pt-industry')) : null;
 const churchChunk = ERA.modern && AREA.church && params.get('church') !== '0' ? early(import('./church')) : null;
 const churchRoomChunk = churchChunk ? early(import('./interior-church')) : null;
+const churchParcelChunk = ERA.modern && AREA.church && !droneVehicle ? early(import('./church-parcel')) : null;
 const villageChunk = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? early(import('./judique-village')) : null;
 const hawkesburyChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? early(import('./port-hawkesbury')) : null;
 const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
@@ -434,9 +443,13 @@ const nightLook = nightPalette(sun.el, chosenClock);
 const { sunColor, skyColor, fogColor } = solarColors(low, nightLook);
 const baseSunColor = sunColor.clone(), baseSkyColor = skyColor.clone(), baseFogColor = fogColor.clone();
 const baseNightStars = nightLook?.stars ?? 0, baseNightWarm = nightLook?.warm ?? 0, baseNightPink = nightLook?.pink ?? 0;
-// Drive around: Apply keeps the player's place, as the light study does. A mail shift starts its day again.
+let churchParcel: ChurchParcelMission | null = null;
+let bullPaint: BullPaintTrigger | null = null;
+// Drive around: Apply keeps the player's place, as the light study does. A mail shift starts its day again unless carrying the mountain church parcel.
 const weatherPanel = !noHud && !lightStudy.active
-  ? weatherUI(weather, mailMode ? undefined : () => ({ e: vehicle.x + manifest.village[0], n: manifest.village[1] - vehicle.z, heading: THREE.MathUtils.radToDeg(vehicle.heading) }), weatherActive,
+  ? weatherUI(weather, mailMode
+      ? () => (churchParcel?.active ? { e: vehicle.x + manifest.village[0], n: manifest.village[1] - vehicle.z, heading: THREE.MathUtils.radToDeg(vehicle.heading) } : { e: NaN, n: NaN, heading: NaN })
+      : () => ({ e: vehicle.x + manifest.village[0], n: manifest.village[1] - vehicle.z, heading: THREE.MathUtils.radToDeg(vehicle.heading) }), weatherActive,
       dynamicWeather ? formatLiveWeatherSummary(liveReading, weatherClock(weather), !liveReading, AREA.name) : '', AREA.name)
   : null;
 // A weather mood changes numbers the light already has. Clear gives null: nothing below runs and the frame is as before.
@@ -1387,7 +1400,7 @@ const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 
 let resetShiftWeather: (() => void) | null = null;
 const shift = mail instanceof Mail ? new Shift(props, mail, roads, terrain, properties, manifest.village, LOW, params, () => {
   multiplayer?.reset();
-  resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
+  resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
   touch.steer = touch.throttle = 0; camReady = false; mode = 'drive'; drove = demo; devHooks.reset();
 }, AREA.route, firedMode, DAILY?.day ?? 0, christmasSettings.active, AREA.id) : new FreeDrive(roads, manifest.village);
 if (shift instanceof Shift) shift.endsAtSix = !DAILY;
@@ -1501,15 +1514,19 @@ if (import.meta.env.DEV && night) expose({ night });   // for tools/night-shots.
 // Outside the mail game a door is only a place to look: no shift, no receipt. Mabou has no such door, so it stays quiet.
 const churchRoom = churchSite ? await churchRoomChunk!.take().catch(partFailed) : null;
 const depotRoom = depotRoomChunk ? await depotRoomChunk!.take().catch(partFailed) : null;
+const counterRoom = counterRoomChunk ? await counterRoomChunk!.take().catch(partFailed) : null;
 const bossLook = readBossLook(params);
 let depotRoomLoaded: typeof import('./interior-depot') | null = depotRoom;
 const ensureDepotRoom = async () => depotRoomLoaded ??= await import('./interior-depot');
-const DEPOT_DOORS = new Set(['depot', 'depot-loading', 'depot-interrogation', 'boss-looks']);
+let counterRoomLoaded: typeof import('./interior-judique-counter') | null = counterRoom;
+const ensureCounterRoom = async () => counterRoomLoaded ??= await import('./interior-judique-counter');
+// Depot and Judique store counter doors never file an 'indoors' shift complaint on exit.
+const DEPOT_DOORS = new Set(['depot', 'depot-loading', 'depot-interrogation', 'boss-looks', JUDIQUE_COUNTER_DOOR_ID]);
 let onDepotExit: ((doorId: string) => void) | null = null;
 const interiors = mailMode ? new Interiors(() => shift.career.day, () => clock(shift.elapsed, shift.endTime), receipt => {
   if (DEPOT_DOORS.has(receipt.door.id)) onDepotExit?.(receipt.door.id); else shift.interiorResult(receipt);
 }, bare)
-  : (churchRoom || depotRoom) ? new Interiors(() => 0, () => '', receipt => {
+  : (churchRoom || depotRoom || counterRoom) ? new Interiors(() => 0, () => '', receipt => {
     if (DEPOT_DOORS.has(receipt.door.id)) onDepotExit?.(receipt.door.id);
   }, bare) : quietInteriors();
 if (testPark && !fleet) {
@@ -1534,10 +1551,12 @@ if (yardSite?.mode === 'invented' && params.get('interior') === 'plant') interio
 if (churchSite && churchRoom) interiors.register(churchRoom.churchDoor(churchSite, mailMode));
 if (churchRoom && params.get('interior') === 'church') interiors.enter('church');
 let pendingInterrogation: { reason: InterrogationReason; complaints: readonly InterrogationComplaint[]; day: number; advanceAfter: boolean } | null = null;
+let pendingCounterComplaints: readonly CounterComplaintInput[] | null = null;
 let pendingOfficeJump = false;
 let depotOpening = false;
-let depotGen = 0;   // a reset while a depot room loads cancels that opening and its fallback
-resets[resetSlot.interiors] = () => { pendingOfficeJump = false; pendingInterrogation = null; depotGen++; depotOpening = false; interiors.reset(); };
+let counterOpening = false;
+let depotGen = 0;   // a reset while a depot or counter room loads cancels that opening and its fallback
+resets[resetSlot.interiors] = () => { pendingOfficeJump = false; pendingInterrogation = null; pendingCounterComplaints = null; depotGen++; depotOpening = false; counterOpening = false; interiors.reset(); };
 function registerDepotRooms(mod: typeof import('./interior-depot')): void {
   if (!interiors.doors.has('depot-loading')) {
     interiors.register({
@@ -1632,6 +1651,46 @@ if (depotRoom) {
     pendingInterrogation = { reason: 'suspension', day: Math.max(1, shift.career.day), complaints: [], advanceAfter: false };
     interiors.enter('depot-interrogation');
   } else if (depotInteriorParam === 'boss-looks') interiors.enter('boss-looks');
+}
+function registerJudiqueCounter(mod: typeof import('./interior-judique-counter')): void {
+  if (!interiors.doors.has(JUDIQUE_COUNTER_DOOR_ID)) {
+    interiors.register(mod.judiqueCounterDoor(
+      manifest.village,
+      () => pendingCounterComplaints ?? (shift instanceof Shift ? shift.complaints.all : []),
+      touchDevice,
+    ));
+  }
+}
+async function openJudiqueCounter(complaints?: readonly CounterComplaintInput[]): Promise<void> {
+  if (!counterEnabled(AREA.id, ERA.modern, SITE.brand, mailMode, params) || counterOpening || interiors.busy || !(interiors instanceof Interiors)) return;
+  counterOpening = true;
+  const gen = depotGen;
+  pendingCounterComplaints = complaints ?? null;
+  const report = document.getElementById('shiftReport');
+  const hadReport = !!report && !report.hidden;
+  if (report) report.hidden = true;
+  try {
+    const mod = await ensureCounterRoom();
+    if (gen !== depotGen) return;
+    if (interiors.busy) {
+      if (report && hadReport) report.hidden = false;
+      pendingCounterComplaints = null;
+      return;
+    }
+    registerJudiqueCounter(mod);
+    interiors.enter(JUDIQUE_COUNTER_DOOR_ID);
+  } catch (e) {
+    console.warn('Judique store counter unavailable', e);
+    if (gen !== depotGen) return;
+    pendingCounterComplaints = null;
+    if (report && hadReport) report.hidden = false;
+  } finally {
+    if (gen === depotGen) counterOpening = false;
+  }
+}
+if (counterRoom) {
+  registerJudiqueCounter(counterRoom);
+  if (depotInteriorParam === JUDIQUE_COUNTER_DOOR_ID) interiors.enter(JUDIQUE_COUNTER_DOOR_ID);
 }
 // The mini map and the bladder gauge build their own parts of the page.
 const hikeBox = playableBox(manifest), hikes = mailMode || !ERA.modern ? [] : hikesFor(AREA.id, roads.roads, manifest.village, hikeBox);
@@ -1819,6 +1878,80 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
 }
 const mountainHint = ERA.modern && AREA.church && !noHud && !droneVehicle ? new MountainHint(roads, manifest.village, switchToSideBySide) : null;
 if (import.meta.env.DEV) expose({ mountainHint }, false);
+const churchParcelMod = churchParcelChunk ? await churchParcelChunk!.take().catch(partFailed) : null;
+churchParcel = churchParcelMod ? new churchParcelMod.ChurchParcelMission({
+  roads, terrain, scene, village: manifest.village, miniMap, bare, mailMode,
+  isFleet: () => !!fleet,
+  pause: paused => { started = !paused; clearEndingInput(); },
+  currentRig: () => car,
+  currentRideKind: () => ride.kind,
+  switchToSxs: switchToSideBySide,
+  placeAt: pose => jumpToPlace(pose.x, pose.z, pose.heading),
+  clearMountainHint: () => mountainHint?.clearActive(),
+}) : null;
+if (churchParcel && churchTrip && isSideBySideId(ride.kind)) {
+  const hasUrlOverride = params.has('at') || params.has('driveAt') || params.has('road');
+  let placedMailDriveAt = false;
+  if (mailMode && !params.has('at') && !params.has('road') && params.has('driveAt')) {
+    const mailDriveAt = readDrivePosition(params, manifest.village, vehicle.bounds, vehicle.boundsExtension);
+    placedMailDriveAt = !!(mailDriveAt && placeUrlPose(urlPlacement, manifest.village, mailDriveAt));
+  }
+  if (!hasUrlOverride || (mailMode && params.has('driveAt') && !params.has('at') && !params.has('road') && !placedMailDriveAt)) {
+    const p = churchParcel.poseForTrip(churchTrip);
+    placeVisit(p.x, p.z, p.heading);
+  }
+  churchParcel.beginCarry(startKindForTrip(churchTrip), !hasUrlOverride);
+}
+if (import.meta.env.DEV) expose({ churchParcel }, false);
+bullPaint = bullPaintAvailable({ areaId: AREA.id, era: ERA.id, bare, drone: droneVehicle, tour: !!tourConfig, multiplayer: false }) && HIGHLAND_BULL_ENABLED
+  ? new BullPaintTrigger({
+    roads,
+    village: manifest.village,
+    mailMode,
+    touch: touchDevice,
+    camera,
+    day: () => shift instanceof Shift ? shift.career.day : 1,
+    bullPosition: () => animals?.bullPosition ?? null,
+    groundAt: (x, z) => terrain.meshHeightAt?.(x, z) ?? terrain.heightAt(x, z),
+    setBullLook: (target, offset) => animals?.setBullLook(target, offset),
+    hatOn: () => !!christmasBull?.attached,
+    wetWeather: () => (shared.rainWet?.value ?? 0) > 0.1 || (shared.winterCover?.value ?? 0) > 0.2,
+    painterPresent: () => !!roadScene?.painter.enabled,
+    shiftClockText: () => shift instanceof Shift ? `SHIFT ${clock(shift.elapsed, shift.endTime)}` : '',
+    passingVehicles: () => {
+      const list: { x: number; z: number; speed: number; roadDistance: number }[] = [];
+      if (boss?.driver.active) {
+        const b = boss.driver.vehicle;
+        const near = roads.nearest(b.x, b.z, 12);
+        if (near) list.push({ x: b.x, z: b.z, speed: b.speed, roadDistance: near.dist });
+      }
+      if (roadScene?.rules.enabled && roadScene.rules.speed > 0.5 && roadScene.ready) {
+        const t = roadScene.placementSolids[1];
+        if (t) list.push({ x: t.x, z: t.z, speed: roadScene.rules.speed, roadDistance: 0 });
+      }
+      if (ambientTraffic) {
+        for (const c of ambientTraffic.cars) {
+          if (!c.active) continue;
+          const near = roads.nearest(c.solid.x, c.solid.z, 12);
+          if (near) list.push({ x: c.solid.x, z: c.solid.z, speed: c.speed, roadDistance: near.dist });
+        }
+      }
+      return list;
+    },
+    canOpenNow: (): boolean => mode === 'drive' && started && !shift.ended && !endings.busy && !pause.blocked && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !sunSeeker && !replay.active,
+    onExitRestore: () => {
+      keys.clear(); pointers.clear(); mailPointers.clear();
+      touch.steer = touch.throttle = 0; camReady = false;
+    },
+  }) : null;
+if (bullPaint && bullPaintTrip && !multiplayer?.choice.on) {
+  const hasUrlOverride = params.has('at') || params.has('driveAt') || params.has('road');
+  if (!hasUrlOverride) {
+    placeVisit(BULL_PAINT.placeSpawn.e - manifest.village[0], manifest.village[1] - BULL_PAINT.placeSpawn.n, BULL_PAINT.placeSpawn.heading);
+  }
+  bullPaint.requestAutoOpen();
+}
+if (import.meta.env.DEV) expose({ bullPaint }, false);
 const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossing> => {
   if (crossing.from !== 'judique' || crossing.to !== 'porthood' || typeof fetch !== 'function') return crossing;
   const root = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
@@ -1896,7 +2029,7 @@ const lawnDemo = lawnHouse ? new LawnDemo(lawnHouse, manifest.village, vehicle) 
 // ---- input --------------------------------------------------------------------------------
 const keys = new Set<string>();
 let pictureRequested = false, savingPicture = false;
-const canSavePicture = () => !mailMode && !page.stopped && !scenePaused() && !fleet?.busy && !interiors.busy && (mode === 'drive' || drone.active);
+const canSavePicture = () => !mailMode && !page.stopped && !scenePaused() && !fleet?.busy && !interiors.busy && !bullPaint?.busy && (mode === 'drive' || drone.active);
 const requestPicture = () => { if (canSavePicture() && !savingPicture) pictureRequested = true; };
 // Enter or Space on a control that has the focus (Tab, then the key) belongs to that control, not to the game.
 // The one exception is Space on the mail button, which throws mail by design.
@@ -1921,19 +2054,32 @@ addEventListener('keydown', (ev) => {
   }
   // C is the photo key when driving and still lowers the fly camera (with Q) where photos are not taken.
   if (!mailMode && mode === 'fly' && ev.code === 'KeyC') { keys.add(ev.code); return; }
+  if (bullPaint?.busy) return;
   // G is a mail key, but a door met on a drive still opens with it.
-  if (!mailMode && ev.code === 'KeyG' && interiors.doors.size > 0 && !interiors.busy) {
-    if (!ev.repeat) { ev.preventDefault(); interiors.enter(); if (interiors.busy) { keys.clear(); touch.steer = touch.throttle = 0; } }
+  if (!mailMode && ev.code === 'KeyG' && (interiors.doors.size > 0 || bullPaint?.promptVisible) && !interiors.busy) {
+    if (!ev.repeat) {
+      ev.preventDefault();
+      if (bullPaint?.promptVisible && !interiors.promptVisible) { void bullPaint.open(); keys.clear(); touch.steer = touch.throttle = 0; return; }
+      interiors.enter(); if (interiors.busy) { keys.clear(); touch.steer = touch.throttle = 0; }
+    }
     return;
   }
-  if (mode === 'drive' && !interiors.busy && ev.code === 'Enter' && !ev.repeat && (mountainHint?.accept() || airportDrag?.begin())) { ev.preventDefault(); return; }
+  if (mode === 'drive' && !interiors.busy && ev.code === 'Enter' && !ev.repeat) {
+    if (bullPaint?.promptVisible) { ev.preventDefault(); void bullPaint.open(); keys.clear(); touch.steer = touch.throttle = 0; return; }
+    if (churchParcel?.promptVisible) { ev.preventDefault(); churchParcel.acceptPickup(); return; }
+    if (mountainHint?.accept() || airportDrag?.begin()) { ev.preventDefault(); return; }
+  }
   if (!mailMode && exploreKey(ev.code)) return;
   if (interiors.busy) {
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].includes(ev.code)) { ev.preventDefault(); keys.add(ev.code); }
     if (ev.code === 'Escape' && !ev.repeat) { ev.preventDefault(); interiors.leave(); }
     return;
   }
-  if (ev.code === 'KeyG' && !ev.repeat) { ev.preventDefault(); interiors.enter(); keys.clear(); touch.steer = touch.throttle = 0; return; }
+  if (ev.code === 'KeyG' && !ev.repeat) {
+    ev.preventDefault();
+    if (bullPaint?.promptVisible && !interiors.promptVisible) { void bullPaint.open(); keys.clear(); touch.steer = touch.throttle = 0; return; }
+    interiors.enter(); keys.clear(); touch.steer = touch.throttle = 0; return;
+  }
   keys.add(ev.code);
   if (ev.code === 'KeyC' && !ev.repeat) { ev.preventDefault(); photoRequested = true; }
   if (ev.code === 'Enter' && !ev.repeat) { ev.preventDefault(); shift.end(); return; }
@@ -1995,20 +2141,20 @@ let pictureStatusTimer = 0;
 const padAct = (action: () => void) => () => { if (!fleet?.busy && !interiors.busy) action(); };
 const gamepad = createGamepad({
   horn: honk,
-  mail: padAct(() => { if (mailMode) mailRequested = true; else if (!mountainHint?.accept()) airportDrag?.begin(); }),
+  mail: padAct(() => { if (bullPaint?.promptVisible) { void bullPaint.open(); return; } if (churchParcel?.promptVisible) churchParcel.acceptPickup(); else if (mailMode) mailRequested = true; else if (!mountainHint?.accept()) airportDrag?.begin(); }),
   // B changes the view; inside a building (where every other driving button rests) it climbs out, as Esc does.
-  view: () => { if (interiors.busy) interiors.leave(); else if (!fleet?.busy) view = view === 'chase' ? 'seat' : 'chase'; },
-  pause: () => { if (sunSeeker) closeSunSeeker(); else if (pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
+  view: () => { if (bullPaint?.busy) bullPaint.leave(); else if (interiors.busy) interiors.leave(); else if (!fleet?.busy) view = view === 'chase' ? 'seat' : 'chase'; },
+  pause: () => { if (bullPaint?.busy) bullPaint.leave(); else if (sunSeeker) closeSunSeeker(); else if (pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
   reset: () => { if (!interiors.busy && (!fleet?.busy || fleet.waitingForDeck)) resetToRoad(); },
   radio: padAct(() => radio?.next()),
   photo: padAct(() => { if (mailMode) photoRequested = true; }),
   relief: padAct(() => relief.request()),
   places: padAct(() => placesUI?.open()),
-  back: () => { if (sunSeeker) closeSunSeeker(); else if (replay.active) replay.close(); else if (placesUI?.busy) placesUI.close(); else if (bigMap?.busy) bigMap.close(); else if (pause.blocked && pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
+  back: () => { if (bullPaint?.busy) bullPaint.leave(); else if (sunSeeker) closeSunSeeker(); else if (replay.active) replay.close(); else if (churchParcel?.modalBusy) churchParcel.closeModal(); else if (placesUI?.busy) placesUI.close(); else if (bigMap?.busy) bigMap.close(); else if (pause.blocked && pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
 }, touchDevice, () => mode === 'drive' && live());
 if (import.meta.env.DEV) expose({ gamepad });   // for tools/gamepad-browser.mjs
 ride.configure(!fleet);
-if (fleet) shift.startOver = () => { if (drone.active) landDrone(); airportDrag?.reset(); if (placeFirstStop()) mountainHint?.clearActive(); waitingToDrive = true; camReady = false; };
+if (fleet) shift.startOver = () => { if (drone.active) landDrone(); airportDrag?.reset(); if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); waitingToDrive = true; camReady = false; };
 if (fleet && !bare) {
   updateFleetHud = fleetHud(fleet, () => started && mode === 'drive' && !scenePaused() && !placesUI?.busy && !bigMap?.busy);
   const restart = document.createElement('button'); restart.id = 'fleetStartOver'; restart.textContent = 'Start over with the trailer';
@@ -2423,10 +2569,19 @@ addEventListener('keydown', ev => {
   }
   // The replay owns every key while it shows; Tab, and Enter or Space on its focused control, keep their usual action.
   if (replay.active) { replay.key(ev); ev.stopImmediatePropagation(); return; }
+  if (bullPaint?.busy) {
+    if (ev.code === 'Escape' && !ev.repeat) { ev.preventDefault(); bullPaint.handleEscape(); ev.stopImmediatePropagation(); return; }
+    const typingPaint = ev.target instanceof HTMLElement && ev.target.closest('input,select,textarea');
+    if (!typingPaint && (ev.code === 'KeyL' || ev.code === 'KeyM' || ev.code === 'KeyP' || ev.code === 'KeyI' || ev.code === 'KeyO')) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }
+    return;
+  }
   const typing = ev.target instanceof HTMLElement && ev.target.closest('input,select,textarea');
   if (ev.code === 'KeyI' && !typing && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && openReplay()) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
   // Escape still closes the places panel and leaves an interior; those modals own it first.
-  const escapeOwned = ev.code === 'Escape' && !pause.blocked && interiors.busy;
+  const escapeOwned = ev.code === 'Escape' && !pause.blocked && (interiors.busy || !!bullPaint?.busy);
   if ((ev.code === 'Escape' && !escapeOwned || ev.code === 'KeyP' && !typing) && pauseAllowed()) {
     ev.preventDefault(); ev.stopImmediatePropagation();
     if (!ev.repeat) {
@@ -2591,13 +2746,13 @@ const fishing = fishingSite && endings instanceof Endings ? new Fishing(fishingS
 resets[resetSlot.fishing] = () => fishing?.reset();
 if (fishing) { scene.add(fishing.group); waterReflections?.include(fishing.group); }
 // Hidden from Object.keys(mmm): ui-check pins the public dev key set.
-if (import.meta.env.DEV) expose({ fired, daily, boss, santa, miniMap, depotScenes: { openLoading: openDepotLoading, openInterrogation: openDepotInterrogation } }, false);
+if (import.meta.env.DEV) expose({ fired, daily, boss, santa, miniMap, depotScenes: { openLoading: openDepotLoading, openInterrogation: openDepotInterrogation }, openJudiqueCounter }, false);
 if (import.meta.env.DEV) expose({ lotProps }, false);   // for tools/lot-props-browser.mjs; not enumerable: ui-check pins the public key set
 if (import.meta.env.DEV) expose({ deckhand, yardDog, yardDogSite, yardJob, fishing, endings, shift, interiors, relief, animals, landmarks, mineSite, ...Object.fromEntries(Object.entries(places).map(([name, { dev }]) => [name, dev])), porchDog, porchSite });
 if (endings instanceof Endings) endings.extra = () => replay.available && !multiplayer?.choice.on ? replayButton('endingReplay') : null;
 const depotMailLoading = loadingEnabled(gameMode, ERA.modern, AREA.route, SITE.brand === 'just', bare, params);
 const plainVisit = !isTestVisit(params);
-const depotAutoLoad = autoLoadingOnStart(depotMailLoading, plainVisit, params);
+const depotAutoLoad = autoLoadingOnStart(depotMailLoading, plainVisit, params) && !churchTrip;
 // Storm Days (storm-rules.ts): in plain mail play, evaluate live weather / activeRoadForecast (or ?storm=1) at each shift start.
 let currentStormWeather: () => StormWeather = () => weather;
 const stormDay = shift instanceof Shift && endings instanceof Endings
@@ -2629,6 +2784,13 @@ onDepotExit = doorId => {
       if (report) report.hidden = false;
     }
   }
+  if (doorId === JUDIQUE_COUNTER_DOOR_ID) {
+    pendingCounterComplaints = null;
+    if (shift.ended) {
+      const report = document.getElementById('shiftReport');
+      if (report) report.hidden = false;
+    }
+  }
 };
 {
   const report = document.getElementById('shiftReport'), footer = report?.querySelector('.reportFooter');
@@ -2642,6 +2804,16 @@ onDepotExit = doorId => {
       void openDepotInterrogation({ reason: lastReportHearing.reason, complaints: lastReportHearing.complaints, day: lastReportHearing.day, advanceAfter: false });
     });
     footer.prepend(officeBtn);
+    if (AREA.id === 'judique' && ERA.modern && SITE.brand !== 'just' && !bare) {
+      const counterBtn = Object.assign(document.createElement('button'), {
+        id: 'storeCounterButton', type: 'button', textContent: 'Hear walk-in complaints at the store',
+      });
+      counterBtn.style.cssText = 'width:100%;min-height:48px;margin-bottom:8px;background:#3a2b1d;color:#f5ebd6;border:1px solid #d0632e;border-radius:6px;font:700 14px var(--text);cursor:pointer';
+      counterBtn.addEventListener('click', () => {
+        void openJudiqueCounter(shift instanceof Shift ? shift.complaints.all : []);
+      });
+      footer.prepend(counterBtn);
+    }
     if (shift instanceof Shift && !firedMode) {
       shift.onReport = info => {
         const due = !bare && ERA.modern && params.get('boss') !== '0' && params.get('depot') !== '0' && needsInterrogation(info.outcome, info.bossSeen);
@@ -2707,7 +2879,7 @@ if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasS
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
 if (title && !bare) mountTitleModeSwitch(document.getElementById('titleCard'), modeSwitchCtx);
-startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, mid: manifest.mid, readAreaBoxes: () => readServedAreaBoxes(AREA.id, manifest.mid), multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
+startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, mid: manifest.mid, readAreaBoxes: () => readServedAreaBoxes(AREA.id, manifest.mid), multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); churchParcel?.markUnrecordable(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
 quarryFeature?.quarryCard();
 let getParentPreviewWeatherParams: (() => URLSearchParams) | null = null;
 const titleCardEl = title && ERA.modern ? document.getElementById('titleCard') : null;
@@ -2741,17 +2913,20 @@ if (import.meta.env.DEV) expose({ highwayCams }, false);
 const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)
   : quarryStuntPark ? quarryFeature?.quarryCoursePlaces() ?? [] : [];
 function resetToRoad(): void {
+  if (bullPaint?.busy) return;
   airportDrag?.reset();
   multiplayer?.reset();
   if (fleet) fleet.respawn(); else vehicle.respawn();
 }
 let savedFlyCamera: { pos: THREE.Vector3; yaw: number; pitch: number } | null = null;
-function jumpToPlace(x: number, z: number, heading: number): void {
+function jumpToPlace(x: number, z: number, heading: number): boolean {
+  let jumped = false;
   const finishJump = (placed: boolean) => {
+    jumped = placed;
     savedFlyCamera = null;
     multiplayer?.reset();
     vehicle.vx = vehicle.vz = vehicle.vy = vehicle.speed = 0;
-    if (placed) mountainHint?.clearActive();
+    if (placed) { mountainHint?.clearActive(); churchParcel?.reset(); }
     mail.reset();
     waitingToDrive = true; camReady = false;
     if (droneVehicle) placeDroneAt(x, z, heading); else mode = 'drive';
@@ -2761,23 +2936,26 @@ function jumpToPlace(x: number, z: number, heading: number): void {
     const before = fleet.deckWaitToken;
     if (fleet.restart(x, z, heading, 'place-jump', undefined, () => finishJump(true))) finishJump(true);
     else if (fleet.deckWaitToken !== before) camReady = false;
-    return;
+    return jumped;
   }
   const placed = vehicle.restart(x, z, heading);
   finishJump(placed);
+  return placed;
 }
 const dragPlaces = dragModule ? [dragModule.airportDragPlace(AREA.id as 'pointtupper' | 'cansocauseway')] : [];
-const placeList = history?.places ?? [...(AREA.id === 'westbay' ? westBayPlaces() : AREA.id === 'mabou' ? placesFor(manifest.village) : [...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...stuntPlaces];
+const missionPlaces = churchParcel ? [churchParcelPlace()] : [];
+const placeList = history?.places ?? [...(AREA.id === 'westbay' ? westBayPlaces() : AREA.id === 'mabou' ? placesFor(manifest.village) : [...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...missionPlaces, ...stuntPlaces];
 const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tallKey)) ? new PlacesUI(placeList, manifest.village, history?.placeRoads ?? roads, {
 
   canOpen: () => started,
   pause: paused => { started = !paused; clearEndingInput(); },
-  jump: jumpToPlace,
+  jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
+  startMission: id => { if (id === 'church-parcel' && !churchParcel?.startFrom('church-parcel')) location.href = churchParcelAddress('church-parcel', 'explore'); },
 }, hikes) : null;
-const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip), hikes, hikeBox, {
+const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip && !p.mission), hikes, hikeBox, {
   canOpen: () => started && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
   pause: paused => { started = !paused; clearEndingInput(); },
-  jump: jumpToPlace,
+  jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
 }) : null;
 if (bigMap && placesUI) { bigMap.phoneTop = false; placesUI.mapButton(() => bigMap.open(null)); }
 if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
@@ -3003,10 +3181,16 @@ function afterWorld(): void {
 }
 let drawSkySunPaths: (() => void) | null = null;
 function drawWorld(): void {
-  drawProbe?.before?.();
-  if (finish?.on) finish.render(scene, camera); else renderer.render(scene, camera);
-  if (drawSkySunPaths) drawSkySunPaths();
-  drawProbe?.after?.();
+  const hideCar = !!bullPaint?.busy && car.root.visible;
+  if (hideCar) car.root.visible = false;
+  try {
+    drawProbe?.before?.();
+    if (finish?.on) finish.render(scene, camera); else renderer.render(scene, camera);
+    if (drawSkySunPaths) drawSkySunPaths();
+    drawProbe?.after?.();
+  } finally {
+    if (hideCar) car.root.visible = true;
+  }
 }
 async function drawPicture(): Promise<void> {
   savingPicture = true;
@@ -3166,6 +3350,7 @@ function drawSunSeeker(view: SunSeeker, now: number): void {
   }
   if (precipitationMesh && precipitationMesh.userData.active === false) precipitationMesh.visible = false;
   afterWorld();
+  bullPaint?.afterWorld(canvas);
   view.drawOverlay(renderer);
   // The renderer allocates the map on its first draw. The terrain can sample it on the next one.
   if (waitingForShadow && sunLight.shadow.map) view.invalidate();
@@ -3186,6 +3371,7 @@ function drawEnding(dt: number): void {
   updateWorld('ending-mirror', 0);
   try { drawWorld(); } finally { farVisibility?.settle(); waterReflections?.settle(); }
   afterWorld();
+  bullPaint?.afterWorld(canvas);
 }
 
 // Live weather, changing road conditions during a shift, and two-source input (Open-Meteo + #1495 camera).
@@ -3524,6 +3710,7 @@ function frame(now: number) {
       farVisibility?.update(camera,now/1000);
       try { drawWorld(); } finally { farVisibility?.settle(); waterReflections?.settle(); }
       afterWorld();
+  bullPaint?.afterWorld(canvas);
       replay.afterRender();
       requestAnimationFrame(frame); return;
     }
@@ -3554,13 +3741,13 @@ function frame(now: number) {
   // Until the first pedal after a start or a jump, phones read only the land in view and near the camera.
   terrain.holdBackground = waitingToDrive && ride.kind !== 'drone';
   // Places remain available after a shift; journey progress alone also excludes the places panel.
-  const placesEnabled = (driving || ride.kind === 'drone') && started;
+  const placesEnabled = (driving || ride.kind === 'drone') && started && !bullPaint?.busy;
   const journeyRuns = placesEnabled && !placesUI?.busy && !bigMap?.busy;
   // Mail controls omit started; the title owns input, and the places panel hides the pad separately.
   // A room keeps its frame while Settings or the pause screen is up: no mail is thrown, but the pad (and the
   // race readout inside it) stays painted; driveInput already holds the brake.
-  const mailControls = driving && !shift.ended && !pause.blocked;
-  const padVisible = driving && !shift.ended && !placesUI?.busy && !bigMap?.busy;
+  const mailControls = driving && !shift.ended && !pause.blocked && !bullPaint?.busy;
+  const padVisible = driving && !shift.ended && !placesUI?.busy && !bigMap?.busy && !bullPaint?.busy;
   const clockDt = pauseFrame.dt;
   const realDt = Math.min(clockDt, 0.1);
   const dt = worldRuns ? realDt : 0;
@@ -3570,6 +3757,7 @@ function frame(now: number) {
   const qualityReady = quiet > 20 && terrain.pending === 0 && (grass?.pending ?? 0) === 0 && (trees?.pending ?? 0) === 0;
   if (!interiors.busy || endings.busy) quality.frame(clockDt, qualityReady);
   if (endings.busy) {
+    if (bullPaint?.busy) bullPaint.closeForShiftEnd();
     drawEnding(realDt); requestAnimationFrame(frame); return;
   }
   syncRoadScenePause(roadPaused);
@@ -3596,6 +3784,8 @@ function frame(now: number) {
     m.splash = splashLevel(vehicle);
     engineSound.update(realDt, playing && mode === 'drive' && !interiors.busy && !document.hidden ? m : null);
   }
+  // Bull painting never holds the shift clock (shouldHoldShiftClock() === false).
+  shift.clockHold = started && !!(churchParcel?.active || churchParcel?.modalBusy);
   if (interiors.busy) {
     radio?.update(false, true);
     pad?.show(!shift.ended && gamepad.device !== 'gamepad');
@@ -3614,7 +3804,7 @@ function frame(now: number) {
     if (!interiors.busy) { keys.clear(); touch.steer = touch.throttle = 0; camReady = false; }
     requestAnimationFrame(frame); return;
   }
-  interiors.update(realDt, driveInput(), vehicle, playing);
+  interiors.update(realDt, driveInput(), vehicle, playing && (mailMode || !churchParcel?.promptVisible));
   if (airportDrag) airportDrag.sync(vehicle, garageEntry.id, jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
   if (mode === 'drive' && ride.kind !== 'drone') {
@@ -3635,7 +3825,7 @@ function frame(now: number) {
         const { x, z, heading, y } = vehicle;
         driveVehicle(dt, { ...input, throttle: 0, handbrake: true });
         if (vehicle.parkedPlace(x, z, heading, y)) vehicle.speed = 0;
-      } else driveVehicle(dt, relief.busy ? { throttle: 0, steer: 0, handbrake: true } : input);
+      } else driveVehicle(dt, relief.busy || bullPaint?.busy ? { throttle: 0, steer: 0, handbrake: true } : input);
       if ((loaded || lawnDemo?.driving) && !animals?.waitingForTerrain) drove += dt;
     }
     if (import.meta.env.DEV) frameLap('drive');
@@ -3643,6 +3833,7 @@ function frame(now: number) {
     if (import.meta.env.DEV) frameLap('animals');
     savedFlyCamera = null;
     if (tour) { tour.syncRadio(radio, tourRadioExplicit); tour.updateCamera(camera, dt, vehicle, car.driverEye, terrain); }
+    else if (bullPaint?.busy) bullPaint.aimCamera(camera);
     else chase(dt);
     if (import.meta.env.DEV) frameLap('chase');
   } else {
@@ -3665,9 +3856,12 @@ function frame(now: number) {
       camera.rotation.set(pitch, yaw, 0);
     }
   }
-  if (endings.busy) { drawEnding(0); requestAnimationFrame(frame); return; }
+  if (endings.busy) { if (bullPaint?.busy) bullPaint.closeForShiftEnd(); drawEnding(0); requestAnimationFrame(frame); return; }
   airportDrag?.draw(vehicle, gamepad.device);
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
+  churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);
+  if (bullPaint?.busy && multiplayer?.choice.on) bullPaint.leave();
+  bullPaint?.update(dt, vehicle, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active, shift.ended, loaded, gamepad.device);
   areaCrossings?.update(
     dt,
     vehicle,
@@ -3726,6 +3920,7 @@ function frame(now: number) {
   updateWorld('after-activities', dt, realDt, now);
   if (loaded) shiftReady = true;
   if (shiftReady) shift.update(clockRuns ? clockDt : 0, vehicle);
+  if ((shift.ended || endings.busy) && bullPaint?.busy) bullPaint.closeForShiftEnd();
   if (dynamicWeather) {
     if (mailMode && playing && !interiors.busy && !shift.ended && dt > 0) {
       const prevEvent = activeShiftEvent;
@@ -3774,6 +3969,7 @@ function frame(now: number) {
     pictureRequested = false;
   } finally { farVisibility?.settle(); waterReflections?.settle(); }
   afterWorld();
+  bullPaint?.afterWorld(canvas);
   if(started&&!farLoading&&(farKey||tallKey)){farLoading=true;setTimeout(()=>{void loadFarViews();},0);}
   // A photo is evidence of what the driver saw: the free camera takes none.
   if (photoRequested) { if (mode === 'drive') shift.takePhoto(vehicle, camera); photoRequested = false; }

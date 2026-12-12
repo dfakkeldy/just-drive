@@ -68,9 +68,14 @@ stalls this process or the room's runtime can make a car look late. The check me
 10 ms timer in the process, a "ping" every 50 ms on each player's socket, which the runtime answers without
 the room's code, and a race-sync every 500 ms, which the room's code answers without touching a relay (on a
 shared runner that code can wait longer than the runtime). A room that holds back its relays answers both at
-once. A frame with a stall over 100 ms in the second before it is judged by the bad-connection
-limits (on the simulated bad connection its lag may count stalls 2.3 s further back, twice the link's longest delay), and its lag may include that stall, plus (on the clean connection, except a drive-off) any rise in the game's own delay since the start of the active stall cluster, but no more
-than twice the stalls of the last 20 s, less 50 ms for each second since (the most a stall can add in `net.ts`);
+once. A frame uses the bad-connection limits when a measured stall overlaps the previous second, or while catch-up
+debt from a longer stall drains. Measured stall time is clipped to its query window. Catch-up debt starts after the
+first 300 ms of a fresh stall burst, accumulates across nearby stalls up to 4.5 s, and drains 1 ms per ms while
+`net.ts` closes the gap. Path-error bulge uses only stalls inside the previous second; pure catch-up frames keep the
+5 m bad-connection path cap and the 2.2x step cap (plus 8 m/s slack). On the simulated bad connection, lag may also count clipped stalls
+2.3 s further back (twice the link's longest delay). On the clean connection (except a drive-off), lag may also include
+any rise in the game's own delay since the start of the active stall cluster, up to twice the clipped stalls of the last
+20 s less 50 ms per second since (the most a stall can add in `net.ts`).
 300 frames for each pair, and a tenth of all, must have neither. On a busy machine with measured stalls during the wait, the clean-frame wait may extend from 60 s up to 120 s when the last 20 s had at least one clean frame or under 5 s of measured stalls; a quiet machine or heavier continuous stalling still fails at 60 s. A room whose own code hogs the runtime delays the pings too,
 so it is excused while it lasts; only a constant one fails. Steps that must happen promptly (a newcomer sees a
 parked car, a reset arrives, a lost car is dropped) keep their old limits, plus the stalls measured meanwhile. The
@@ -79,10 +84,10 @@ bots advance their cars by at most 0.1 s a frame, as the game does, so a stalled
 messages and reads the room's clock) instead of sleeping for a fixed time.
 
 `tools/check-mp.sh --mutations` (row `mp-mutations`, about three minutes) proves the motion part still fails a
-real fault: it passes with three stalls of this process and three SIGSTOPs of the local runtime (and must report frames
-judged after them), and fails a room
+real fault. It passes with three 0.7 s stalls of this process and three 0.7 s SIGSTOPs of the local runtime, and with a
+2.2 s SIGSTOP of the local runtime inside the judged window. It fails a room
 that holds each relay back 0.6 s, a game that draws the others 0.5 s later (also when a stall comes while its
-delay settles), and a process that stalls all the time. `--motion-only` runs only the rules, the door and the clean-connection players.
+delay settles), a game that jumps a visible car across a post-stall gap, and a process that stalls all the time. `--motion-only` runs only the rules, the door and the clean-connection players.
 
 ## Checks on a land that is not live yet
 

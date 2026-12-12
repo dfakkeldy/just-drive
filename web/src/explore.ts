@@ -18,7 +18,7 @@ const mainRoadStart = (roads: RoadNetwork, origin: readonly [number, number]) =>
 /** Only the loop's session surface. No career storage, daily draw, report, paper or clock. */
 export type DriveSession = Pick<Shift, 'damage' | 'evidence' | 'group' | 'elapsed' | 'endTime' | 'duration' | 'ended' | 'done' | 'stops' | 'phone' |
   'run' | 'remaining' | 'today' | 'career' | 'update' | 'updateIndoors' | 'takePhoto' | 'end' |
-  'endsAtSix' | 'startOver' | 'interiorResult' | 'seenAtRoadside'> & {
+  'endsAtSix' | 'clockHold' | 'startOver' | 'interiorResult' | 'seenAtRoadside'> & {
     complaints: Pick<Shift['complaints'], 'all'>; ruts: Pick<Shift['ruts'], 'count' | 'lawns'>;
   };
 class NoDamage extends Damage {
@@ -35,6 +35,7 @@ export class FreeDrive implements DriveSession {
   readonly duration = END_TIME - START_TIME;
   readonly ended = false;
   readonly endsAtSix = false;
+  clockHold = false;
   readonly done = 0;
   readonly stops = 0;
   phone = false;
@@ -75,8 +76,8 @@ export class SceneryContact {
   reset(): void { this.oldX = this.oldZ = NaN; }
 }
 
-export type DriveInteriors = Pick<Interiors, 'busy' | 'doors' | 'reset' | 'register' | 'enter' | 'leave' | 'closeForDay' | 'update' | 'render'>;
-export const quietInteriors = (): DriveInteriors => ({ busy: false, doors: new Map(), reset: noop, register: noop, enter: noop, leave: noop, closeForDay: noop, update: noop, render: noop });
+export type DriveInteriors = Pick<Interiors, 'busy' | 'promptVisible' | 'doors' | 'reset' | 'register' | 'enter' | 'leave' | 'closeForDay' | 'update' | 'render'>;
+export const quietInteriors = (): DriveInteriors => ({ busy: false, promptVisible: false, doors: new Map(), reset: noop, register: noop, enter: noop, leave: noop, closeForDay: noop, update: noop, render: noop });
 export const quietRelief = (): Pick<Relief, 'busy' | 'level' | 'breaks' | 'reset' | 'request' | 'update'> => ({ busy: false, level: 0, breaks: 0, reset: noop, request: noop, update: noop });
 export const quietEndings = (): Pick<Endings, 'busy' | 'update'> => ({ busy: false, update: noop });
 export const quietYardJob = (): { step: YardJob['step']; reset: YardJob['reset']; judge: Pick<YardJob['judge'], 'cancel'> } => ({ step: noop, reset: noop, judge: { cancel: noop } });
