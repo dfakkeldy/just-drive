@@ -120,30 +120,48 @@ def station_of(stem: str) -> str:
     return stem.removeprefix('talk-promo-').rstrip('-23')
 
 
+def _can_insert(out: list, i: int, stem: str) -> bool:
+    prev_s = out[i - 1] if i > 0 else out[-1]
+    next_s = out[i] if i < len(out) else out[0]
+    return not clash(prev_s, stem) and not clash(stem, next_s)
+
+
+def _call_excess(stems: list) -> int:
+    calls = [s in TITLES for s in stems if kind(s) == 'call']
+    if not calls:
+        return 0
+    spare = abs(calls.count(True) - calls.count(False))
+    runs = sum(1 for i, c in enumerate(calls) if c == calls[(i + 1) % len(calls)])
+    return max(0, runs - spare)
+
+
 def place_arc(base: list, arc: list) -> list:
     """Places recorded seasonal arc pieces in chronological order without disturbing the year-round order."""
     if not arc:
         return list(base)
-    out = list(base)
     want = [s for s in ARC_STEMS if s in arc]
-    anchors = dict(ARC_AFTER)
-    if all(anchor in out for anchor, stem in ARC_AFTER if stem in want):
-        for anchor, stem in ARC_AFTER:
-            if stem in want:
-                out.insert(out.index(anchor) + 1, stem)
-        return out
-    # Fallback for synthetic track lists in unit tests: pick the earliest non-clashing slot in chronological order.
+    anchor_of = {stem: anchor for anchor, stem in ARC_AFTER}
+    if all(anchor_of[s] in base for s in want):
+        anchored = list(base)
+        for s in want:
+            anchored.insert(anchored.index(anchor_of[s]) + 1, s)
+        if not _base_faults(anchored):
+            positions = [anchored.index(s) for s in want]
+            if positions == sorted(positions) and (ARC_SETUP not in anchored or anchored.index(ARC_SETUP) < positions[0]):
+                return anchored
+    # Fallback when an anchor is missing or a neighbour was removed: pick the nearest non-clashing slot in story order.
+    out = list(base)
     cursor = out.index(ARC_SETUP) + 1 if ARC_SETUP in out else 0
     for stem in want:
-        for i in range(cursor, len(out) + 1):
-            prev_s = out[i - 1] if i > 0 else out[-1]
-            next_s = out[i] if i < len(out) else out[0]
-            if not clash(prev_s, stem) and not clash(stem, next_s):
-                out.insert(i, stem)
-                cursor = i + 1
-                break
-        else:
+        anchor = anchor_of[stem]
+        pref = max(cursor, out.index(anchor) + 1) if anchor in out else cursor
+        cands = [i for i in range(pref, len(out) + 1) if _can_insert(out, i, stem)]
+        cands += [i for i in range(cursor, pref) if _can_insert(out, i, stem)]
+        if not cands:
             raise SystemExit(f'no non-clashing slot for arc stem {stem}')
+        best = min(cands, key=lambda i: _call_excess(out[:i] + [stem] + out[i:])) if kind(stem) == 'call' else cands[0]
+        out.insert(best, stem)
+        cursor = best + 1
     return out
 
 
@@ -212,10 +230,15 @@ def faults(stems: list, tracks: list = None) -> list:
     out = _base_faults(stems)
     present_arc = [s for s in ARC_STEMS if s in stems]
     if present_arc:
+        missing_arc = [s for s in ARC_STEMS if s not in stems]
+        if missing_arc:
+            out.append('incomplete parcel mix-up arc; missing: ' + ', '.join(missing_arc))
         positions = [stems.index(s) for s in present_arc]
         if positions != sorted(positions):
             out.append('parcel mix-up arc is out of chronological order')
-        if ARC_SETUP in stems and stems.index(ARC_SETUP) > positions[0]:
+        if ARC_SETUP not in stems:
+            out.append(f'{ARC_SETUP} is missing ahead of the parcel mix-up arc')
+        elif stems.index(ARC_SETUP) > positions[0]:
             out.append(f'{ARC_SETUP} must stay ahead of the parcel mix-up arc')
         off = [s for s in stems if s not in SEASONAL]
         out += [f'off-season: {f}' for f in _base_faults(off)]

@@ -63,7 +63,9 @@ await runPage('demo=1&hud=1', async ({ read }) => {
   check(s103?.tracks.length === exp103?.tracks.length, `off-season 103.5 has ${s103?.tracks.length} tracks (no seasonal tracks)`);
   const s94 = stations.find((s) => s.dial === '94.9');
   const exp94 = OFF_SEASON_CATALOGUE.find((s) => s.dial === '94.9');
-  check(s94?.tracks.length === exp94?.tracks.length, `off-season 94.9 has ${s94?.tracks.length}/${exp94?.tracks.length} tracks (no seasonal arc)`);
+  const s94Files = s94?.tracks.map((t) => t.file) ?? [];
+  const exp94Files = exp94?.tracks.map((t) => `${t.source}.mp3`) ?? [];
+  check(JSON.stringify(s94Files) === JSON.stringify(exp94Files), `off-season 94.9 matches all ${exp94Files.length} year-round tracks in order`);
   check(await read('window.mmm.radio.tunedDial') === '103.5', 'off-season saved 105.3 falls back to 103.5');
   check(await read(`localStorage.getItem('mmm.radio')`) === '105.3', 'off-season fallback preserves saved dial in localStorage');
 }, `localStorage.setItem('mmm.radio', '105.3');`);
@@ -77,6 +79,11 @@ await runPage('demo=1&hud=1&christmas=1', async ({ read, until, key, shot }) => 
     const got = stations.find((s) => s.dial === exp.dial);
     check(got?.tracks.length === exp.tracks.length, `in-season ${exp.dial} has ${got?.tracks.length}/${exp.tracks.length} tracks`);
   }
+  const s94On = stations.find((s) => s.dial === '94.9');
+  const exp94On = inSeasonExpected.find((s) => s.dial === '94.9');
+  const s94OnFiles = s94On?.tracks.map((t) => t.file) ?? [];
+  const exp94OnFiles = exp94On?.tracks.map((t) => `${t.source}.mp3`) ?? [];
+  check(JSON.stringify(s94OnFiles) === JSON.stringify(exp94OnFiles), `in-season 94.9 matches all ${exp94OnFiles.length} tracks in order`);
   check(await read('window.mmm.radio.tunedDial') === '103.5', 'starts on 103.5');
   await key('KeyT', 't');
   await until(`window.mmm.radio.tunedDial === '105.3'`, 'one press of T from 103.5 tunes straight to 105.3 POSTMARK NORTH');
