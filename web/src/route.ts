@@ -136,6 +136,16 @@ export class Route {
       const l = line(roads.roads.filter((r) => r.name === name && isPublicRoad(r)));
       if (l) lines.set(name, l);
     }
+    const pieceMidZ = (r: Road) => {
+      const a = r.pts[0]?.[1] ?? 0, b = r.pts[r.pts.length - 1]?.[1] ?? 0;
+      return (a + b) / 2;
+    };
+    const macNorth = isJudique ? line(roads.roads.filter((r) => r.name === 'MacEachern Road' && isPublicRoad(r) && pieceMidZ(r) < 0)) : null;
+    const macSouth = isJudique ? line(roads.roads.filter((r) => r.name === 'MacEachern Road' && isPublicRoad(r) && pieceMidZ(r) >= 0)) : null;
+    const sectionLine = (section: number, name: string): Line | null => {
+      if (isJudique && name === 'MacEachern Road') return section === 5 ? macNorth : macSouth;
+      return lines.get(name) ?? null;
+    };
     const highway = lines.get('Highway 19');
     const centre = roads.nearest(0, 0, 1000, (r) => r.name === 'Highway 19' && isPublicRoad(r));
     const village = highway && centre ? along(highway, centre) : 0;
@@ -145,22 +155,25 @@ export class Route {
     if (isJudique && highway) {
       let bestDist = Infinity;
       for (const r of roads.roads) {
-        if (r.name !== 'Walkers Cove Road' || !isPublicRoad(r)) continue;
+        if (r.name !== 'Walkers Cove Road' || !isPublicRoad(r) || !r.pts.length) continue;
         for (const end of [r.pts[0], r.pts[r.pts.length - 1]]) {
           const hit = roads.nearest(end[0], end[1], 100, (h) => h.name === 'Highway 19' && isPublicRoad(h));
           if (hit && hit.dist < bestDist) { bestDist = hit.dist; walkersSplit = along(highway, hit); }
         }
       }
+      if (!Number.isFinite(bestDist)) walkersSplit = (village + (highwayForward ? highway.length : 0)) / 2;
     }
     const directions: boolean[] = [];
     let previous: Point | null = null;
     routeRoads.forEach((name, section) => {
-      const l = lines.get(name); if (!l) { directions.push(true); return; }
+      const l = sectionLine(section, name); if (!l) { directions.push(true); return; }
       const forward = name === 'Highway 19'
         ? (isJudique && section === 0 ? !highwayForward : highwayForward)
         : !previous || distance(previous, l.start) <= distance(previous, l.end);
       directions.push(forward);
-      previous = section === 0 ? at(l, village) : forward ? l.end : l.start;
+      previous = !isJudique && section === 0 ? at(l, village)
+        : isJudique && section === 7 ? at(l, walkersSplit)
+          : forward ? l.end : l.start;
     });
     if (props) {
       const targets = [...props.mail, ...props.sites];
@@ -172,20 +185,24 @@ export class Route {
         const hit = isRoute || index >= props.mail.length ? nearest : laneMouthHit(roads, lines, p, nearest);
         if (!hit?.road.name) return;
         if (Route.reachable && !(Route.reachable(p.x, p.z) && Route.reachable(hit.x, hit.z))) return;
-        const l = lines.get(hit.road.name); if (!l) return;
-        const s = along(l, hit);
         let section: number;
         if (isJudique && hit.road.name === 'Highway 19') {
-          const southOfVillage = highwayForward ? s > village : s < village;
-          const southOfWalkers = highwayForward ? s > walkersSplit : s < walkersSplit;
+          if (!highway) return;
+          const sHwy = along(highway, hit);
+          const southOfVillage = highwayForward ? sHwy > village : sHwy < village;
+          const southOfWalkers = highwayForward ? sHwy > walkersSplit : sHwy < walkersSplit;
           section = !southOfVillage ? 0 : !southOfWalkers ? 7 : 21;
         } else if (isJudique && hit.road.name === 'MacEachern Road') {
-          section = hit.z < 0 ? 5 : 24;
+          section = pieceMidZ(hit.road) < 0 ? 5 : 24;
         } else if (hit.road.name === 'Highway 19') {
-          section = (highwayForward ? s < village : s > village) ? 0 : 17;
+          if (!highway) return;
+          const sHwy = along(highway, hit);
+          section = (highwayForward ? sHwy < village : sHwy > village) ? 0 : 17;
         } else {
           section = routeRoads.findIndex((name) => name === hit.road.name);
         }
+        const l = sectionLine(section, hit.road.name); if (!l) return;
+        const s = along(l, hit);
         const stop = { index, section, along: directions[section] ? s : l.length - s, hit };
         this.members.set(index, stop);
         const run = this.runs[runDefs.findIndex((r) => section < r.end)];
@@ -201,7 +218,7 @@ export class Route {
       run.stops.sort((a, b) => a.section - b.section || a.along - b.along || a.index - b.index);
       const stop = run.stops[0];
       if (!stop) continue;
-      const l = lines.get(stop.hit.road.name!)!;
+      const l = sectionLine(stop.section, stop.hit.road.name!)!;
       const s = along(l, stop.hit), direction = directions[stop.section] ? 1 : -1;
       // Clamp the approach at a baked road edge rather than spawning off the network.
       const before = Math.max(0, Math.min(l.length, s - direction * 30));

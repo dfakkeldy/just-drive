@@ -208,12 +208,7 @@ export class Shift {
   /** The settings button and every ending use the same complete career reset. */
   startOver(): void {
     // Get Fired keeps the day's route and never writes the career.
-    if (!this.fired) {
-      this.career = this.routeEnabled
-        ? (this.areaId === 'mabou' ? migrateCareer(freshCareer(), this.props?.mail.length ?? 0, this.props?.sites.length ?? 0) : freshCareer())
-        : freshCareer();
-      if (this.routeEnabled) saveCareer(this.career, this.areaId);
-    }
+    if (!this.fired) { this.career = this.routeEnabled ? (this.areaId === 'mabou' ? migrateCareer(freshCareer(), this.props?.mail.length ?? 0, this.props?.sites.length ?? 0) : freshCareer()) : freshCareer(); if (this.routeEnabled) saveCareer(this.career, this.areaId); }
     this.start(); this.restart();
     document.getElementById('settings')!.classList.remove('open');
     this.onStartOver?.();

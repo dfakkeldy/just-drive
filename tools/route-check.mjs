@@ -71,6 +71,38 @@ assert.equal(careerKey(), 'mmm.shift.v1');
 assert.equal(careerKey('mabou'), 'mmm.shift.v1');
 assert.equal(careerKey('judique'), 'mmm.shift.judique.v1');
 
+// Synthetic Judique route checks (run with or without baked data): 3-way Highway 19 split in both directions,
+// disconnected MacEachern Road north/south lines (no 10 km run.start teleport), and Walkers Cove fallback.
+for (const reversed of [false, true]) {
+  const h19Pts = reversed ? [[0, -600], [0, 200]] : [[0, 200], [0, -600]];
+  const jSynthRoads = new Roads({ roads: [
+    { id: 1, name: 'Highway 19', kind: 1, halfWidth: 3.5, bridge: false, pts: h19Pts },
+    { id: 2, name: 'Walkers Cove Road', kind: 2, halfWidth: 2.5, bridge: false, pts: [[0, -300], [-100, -300]] },
+    { id: 3, name: 'MacEachern Road', kind: 3, halfWidth: 2.5, bridge: false, pts: [[200, 400], [320, 400]] },
+    { id: 4, name: 'MacEachern Road', kind: 3, halfWidth: 2.5, bridge: false, pts: [[2000, -8000], [2120, -8000]] },
+  ] }, [0, 0], terrain);
+  const jSynth = new Route(jSynthRoads, {
+    // Remember world z = village[1] - northing, so y=+100 -> z=-100 (north), y=-100 -> z=+100 (south of village), y=-450 -> z=+450 (south of Walkers Cove at y=-300).
+    mail: [fake(3, -100), fake(3, 100), fake(3, 450), fake(205, -400), fake(2005, 8000)],
+    sites: [],
+  }, true, 'judique');
+  assert.deepEqual(jSynth.runs[0].rural, [0], `reversed=${reversed}: north Hwy 19 in Run 1`);
+  assert.deepEqual(jSynth.runs[2].rural, [1], `reversed=${reversed}: mid Hwy 19 in Run 3`);
+  assert.deepEqual(jSynth.runs[4].rural, [2], `reversed=${reversed}: south Hwy 19 in Run 5`);
+  assert.deepEqual(jSynth.runs[1].rural, [3], `reversed=${reversed}: north MacEachern in Run 2`);
+  assert.deepEqual(jSynth.runs[5].rural, [4], `reversed=${reversed}: south MacEachern in Run 6`);
+  assert.ok(Math.hypot(jSynth.runs[1].start.x - 205, jSynth.runs[1].start.z - (-400)) < 40, 'north MacEachern start stays on north road');
+  assert.ok(Math.hypot(jSynth.runs[5].start.x - 2005, jSynth.runs[5].start.z - 8000) < 40, 'south MacEachern start stays on south road');
+}
+// Walkers Cove Road absent -> Highway 19 falls back cleanly to midpoint south of village.
+{
+  const jFallbackRoads = new Roads({ roads: [
+    { id: 1, name: 'Highway 19', kind: 1, halfWidth: 3.5, bridge: false, pts: [[0, 200], [0, -600]] },
+  ] }, [0, 0], terrain);
+  const jFallback = new Route(jFallbackRoads, { mail: [fake(3, -100), fake(3, 100), fake(3, 500)], sites: [] }, true, 'judique');
+  assert.deepEqual([jFallback.runs[0].rural, jFallback.runs[2].rural, jFallback.runs[4].rural], [[0], [1], [2]]);
+}
+
 // Judique baked route: all 340 rural mailboxes across 32 named roads and 7 ordered runs.
 const judiqueRoot = existsSync('../data/baked/areas/judique/manifest.json') ? '../data/baked/areas/judique' : 'data/baked/areas/judique';
 if (existsSync(`${judiqueRoot}/manifest.json`)) {
