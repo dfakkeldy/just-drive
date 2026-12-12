@@ -21,6 +21,29 @@ export const RUNS = [
   { name: 'Mabou Harbour', short: 'MABOU HARBOUR', end: 20 },
   { name: 'Northeast, Mines and village', short: 'NORTHEAST / MINES / VILLAGE', end: 28 },
 ] as const;
+
+// Judique mail route: all 32 named public roads with baked mailboxes in data/baked/areas/judique/props.json.
+// Highway 19 splits geometrically at Judique village and Walkers Cove Road; MacEachern Road splits north/south of village.
+export const JUDIQUE_ROUTE_ROADS = [
+  'Highway 19', 'Shore Road', 'Moose Lane',
+  'Hillsdale Road', 'Gussieville Road', 'MacEachern Road', 'Rear Intervale Road',
+  'Highway 19', 'MacLellan Road', 'Graham Road', 'Baxters Cove Road', 'Walkers Cove Road',
+  'Campbell Road', 'John D MacDonald Road', 'Centennial Road', 'Chisholm-MacLean Road',
+  'Old Chisholm Mill Road', 'General Line Road', 'James MacDonald Road', 'Shannarra Road', 'Studebaker Lane',
+  'Highway 19',
+  'River Denys Road', 'Glendale Mountain Road', 'MacEachern Road', 'MacInnis Road',
+  'Cameron Mountain Road', 'River Denys Mountain Road',
+  'Highway 105', 'Old Trunk 5', 'Maple Brook Road', 'Mason Road', 'Riverside Road', 'Moidart Road', 'Dans Lane',
+] as const;
+export const JUDIQUE_RUNS = [
+  { name: 'Highway 19 north and Shore Road', short: 'HWY 19 NORTH / SHORE RD', end: 3 },
+  { name: 'Hillsdale and Gussieville', short: 'HILLSDALE / GUSSIEVILLE', end: 7 },
+  { name: 'Judique South and Coves', short: 'JUDIQUE SOUTH / COVES', end: 12 },
+  { name: 'Centennial and Chisholm-MacLean', short: 'CENTENNIAL / CHISHOLM-MACLEAN', end: 21 },
+  { name: 'Long Point and Creignish', short: 'LONG POINT / CREIGNISH', end: 22 },
+  { name: 'River Denys and Glendale Mountain', short: 'RIVER DENYS / GLENDALE MTN', end: 28 },
+  { name: 'Highway 105 and Glendale', short: 'HWY 105 / GLENDALE', end: 35 },
+] as const;
 interface Point { x: number; z: number }
 interface Piece { road: Road; reverse: boolean; offset: number; cum: number[]; length: number }
 interface Line { pieces: Piece[]; length: number; start: Point; end: Point }
@@ -101,25 +124,41 @@ export class Route {
   /** Set before the route is built: a box the car cannot reach (outside the map's wall) is not on the route. */
   static reachable: ((x: number, z: number) => boolean) | null = null;
 
-  constructor(roads: Roads, props: Pick<Props, 'mail' | 'sites'> | null, enabled = true) {
-    this.runs = enabled ? RUNS.map((r) => ({ ...r, rural: [], sites: [], stops: [], start: null }))
+  constructor(roads: Roads, props: Pick<Props, 'mail' | 'sites'> | null, enabled = true, areaId = 'mabou') {
+    const isJudique = areaId === 'judique';
+    const routeRoads: readonly string[] = isJudique ? JUDIQUE_ROUTE_ROADS : ROUTE_ROADS;
+    const runDefs: readonly { readonly name: string; readonly short: string; readonly end: number }[] = isJudique ? JUDIQUE_RUNS : RUNS;
+    this.runs = enabled ? runDefs.map((r) => ({ ...r, rural: [], sites: [], stops: [], start: null }))
       : [{ name: 'Local roads', short: 'LOCAL ROADS', rural: [], sites: [], stops: [], start: null }];
     if (!enabled) { this.late = -1; return; }
     const lines = new Map<string, Line>();
-    for (const name of new Set(ROUTE_ROADS)) {
+    for (const name of new Set(routeRoads)) {
       const l = line(roads.roads.filter((r) => r.name === name && isPublicRoad(r)));
       if (l) lines.set(name, l);
     }
     const highway = lines.get('Highway 19');
     const centre = roads.nearest(0, 0, 1000, (r) => r.name === 'Highway 19' && isPublicRoad(r));
     const village = highway && centre ? along(highway, centre) : 0;
-    // Easting increases from the southwest end to the northeast end of Highway 19.
-    const highwayForward = !highway || highway.start.x < highway.end.x;
+    // Mabou Highway 19 runs southwest to northeast (easting increases); Judique Highway 19 runs north to south (z increases).
+    const highwayForward = !highway || (isJudique ? highway.start.z < highway.end.z : highway.start.x < highway.end.x);
+    let walkersSplit = village;
+    if (isJudique && highway) {
+      let bestDist = Infinity;
+      for (const r of roads.roads) {
+        if (r.name !== 'Walkers Cove Road' || !isPublicRoad(r)) continue;
+        for (const end of [r.pts[0], r.pts[r.pts.length - 1]]) {
+          const hit = roads.nearest(end[0], end[1], 100, (h) => h.name === 'Highway 19' && isPublicRoad(h));
+          if (hit && hit.dist < bestDist) { bestDist = hit.dist; walkersSplit = along(highway, hit); }
+        }
+      }
+    }
     const directions: boolean[] = [];
     let previous: Point | null = null;
-    ROUTE_ROADS.forEach((name, section) => {
+    routeRoads.forEach((name, section) => {
       const l = lines.get(name); if (!l) { directions.push(true); return; }
-      const forward = name === 'Highway 19' ? highwayForward : !previous || distance(previous, l.start) <= distance(previous, l.end);
+      const forward = name === 'Highway 19'
+        ? (isJudique && section === 0 ? !highwayForward : highwayForward)
+        : !previous || distance(previous, l.start) <= distance(previous, l.end);
       directions.push(forward);
       previous = section === 0 ? at(l, village) : forward ? l.end : l.start;
     });
@@ -135,12 +174,21 @@ export class Route {
         if (Route.reachable && !(Route.reachable(p.x, p.z) && Route.reachable(hit.x, hit.z))) return;
         const l = lines.get(hit.road.name); if (!l) return;
         const s = along(l, hit);
-        const section = hit.road.name === 'Highway 19'
-          ? ((highwayForward ? s < village : s > village) ? 0 : 17)
-          : ROUTE_ROADS.findIndex((name) => name === hit.road.name);
+        let section: number;
+        if (isJudique && hit.road.name === 'Highway 19') {
+          const southOfVillage = highwayForward ? s > village : s < village;
+          const southOfWalkers = highwayForward ? s > walkersSplit : s < walkersSplit;
+          section = !southOfVillage ? 0 : !southOfWalkers ? 7 : 21;
+        } else if (isJudique && hit.road.name === 'MacEachern Road') {
+          section = hit.z < 0 ? 5 : 24;
+        } else if (hit.road.name === 'Highway 19') {
+          section = (highwayForward ? s < village : s > village) ? 0 : 17;
+        } else {
+          section = routeRoads.findIndex((name) => name === hit.road.name);
+        }
         const stop = { index, section, along: directions[section] ? s : l.length - s, hit };
         this.members.set(index, stop);
-        const run = this.runs[RUNS.findIndex((r) => section < r.end)];
+        const run = this.runs[runDefs.findIndex((r) => section < r.end)];
         run.stops.push(stop);
         (index < props.mail.length ? run.rural : run.sites).push(index);
         if (index < props.mail.length) this.rural.push(index);
@@ -161,7 +209,8 @@ export class Route {
       run.start = { ...p, heading: Math.atan2(ahead.x - p.x, -(ahead.z - p.z)) };
     }
     const lastRun = this.runs[this.runs.length - 1];
-    this.late = lastRun.rural.find((i) => this.members.get(i)?.hit.road.name === 'Birch Street') ?? lastRun.rural[0] ?? -1;
+    const lateRoad = isJudique ? 'Dans Lane' : 'Birch Street';
+    this.late = lastRun.rural.find((i) => this.members.get(i)?.hit.road.name === lateRoad) ?? lastRun.rural[0] ?? -1;
   }
 
   forDay(day: number, forced = 0): Run { return this.runs[forced > 0 ? forced - 1 : (day - 1) % this.runs.length]; }
