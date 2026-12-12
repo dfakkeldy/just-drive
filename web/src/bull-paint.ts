@@ -328,6 +328,9 @@ export class BullPaintStudio {
   private currentComment = '';
   private currentTitle = '';
   private currentPaintingId: string | null = null;
+  private titleEdited = false;
+  private storageWriteFailed = false;
+  private renderToken = 0;
   private readonly storageKey: string;
   private framedCanvas: HTMLCanvasElement | null = null;
   private shareFile: File | null = null;
@@ -518,6 +521,7 @@ export class BullPaintStudio {
     this.titleInput.maxLength = 60;
     this.titleInput.setAttribute('aria-label', 'Painting title');
     this.titleInput.addEventListener('input', () => {
+      this.titleEdited = true;
       this.currentTitle = sanitizeTitle(this.titleInput.value, suggestTitle(this.paintingContext(), this.titleIndex));
       this.renderFramedCard();
     });
@@ -527,6 +531,7 @@ export class BullPaintStudio {
     shuffleBtn.textContent = 'NEW TITLE';
     shuffleBtn.addEventListener('click', () => {
       this.titleIndex++;
+      this.titleEdited = true;
       this.currentTitle = suggestTitle(this.paintingContext(), this.titleIndex);
       this.titleInput.value = this.currentTitle;
       this.renderFramedCard();
@@ -561,10 +566,10 @@ export class BullPaintStudio {
     anotherBtn.id = 'bullPaintAnother';
     anotherBtn.textContent = 'Paint another';
     anotherBtn.addEventListener('click', () => {
-      this.saveCurrentToGallery();
       this.clearCanvas();
       this.host.state.discardDraft();
       this.currentPaintingId = null;
+      this.titleEdited = false;
       this.showMode('paint');
     });
 
@@ -608,7 +613,7 @@ export class BullPaintStudio {
 
     this.bindCanvasPointers();
     this.rebuildPalette();
-    this.refreshGalleryButton();
+    this.loadGalleryFromStorage();
     this.syncButtons();
   }
 
@@ -994,9 +999,14 @@ export class BullPaintStudio {
   openFinishView(): void {
     if (!this.openFlag) return;
     const ctx = this.paintingContext();
-    this.titleIndex = 0;
-    if (!this.currentPaintingId) this.currentPaintingId = `bp-${Date.now().toString(36)}-${this.seed}`;
-    this.currentTitle = suggestTitle(ctx, 0);
+    if (!this.currentPaintingId) {
+      this.currentPaintingId = `bp-${Date.now().toString(36)}-${this.seed}`;
+      this.titleIndex = 0;
+      this.titleEdited = false;
+      this.currentTitle = suggestTitle(ctx, 0);
+    } else if (!this.titleEdited) {
+      this.currentTitle = suggestTitle(ctx, this.titleIndex);
+    }
     this.currentComment = painterComment(ctx);
     this.titleInput.value = this.currentTitle;
     this.commentBox.innerHTML = '';
@@ -1060,14 +1070,21 @@ export class BullPaintStudio {
     g.textAlign = 'left';
 
     try { this.previewImg.src = out.toDataURL('image/png'); } catch { /* ignore */ }
-    // Prepare File ahead of tap so iOS Safari can invoke navigator.share synchronously
+    // Prepare File ahead of tap so iOS Safari can invoke navigator.share synchronously.
+    // Guard with renderToken so late callbacks from earlier title edits never overwrite a newer render.
+    const token = ++this.renderToken;
     this.shareFile = null;
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      this.shareBtn.disabled = true;
       try {
         out.toBlob(blob => {
+          if (token !== this.renderToken) return;
           if (blob) this.shareFile = new File([blob], `highland-bull-${halifaxStamp()}.png`, { type: 'image/png' });
+          this.shareBtn.disabled = false;
         }, 'image/png');
-      } catch { /* text only */ }
+      } catch {
+        if (token === this.renderToken) this.shareBtn.disabled = false;
+      }
     }
   }
 
@@ -1091,18 +1108,26 @@ export class BullPaintStudio {
       hat: this.host.hatOn(),
       dataUrl,
     };
-    this.gallery = saveToGallery(getStorage(), entry, this.storageKey, this.gallery);
-    this.refreshGalleryButton();
+    const res = saveToGallery(getStorage(), entry, this.storageKey, this.gallery, this.storageWriteFailed);
+    this.gallery = res.entries;
+    if (!res.persisted) this.storageWriteFailed = true;
+    this.syncGalleryButton();
   }
 
-  private refreshGalleryButton(): void {
-    this.gallery = readGallery(getStorage(), this.storageKey, this.gallery);
+  private loadGalleryFromStorage(): void {
+    if (!this.storageWriteFailed) {
+      this.gallery = readGallery(getStorage(), this.storageKey, this.gallery);
+    }
+    this.syncGalleryButton();
+  }
+
+  private syncGalleryButton(): void {
     this.galleryBtn.hidden = this.gallery.length === 0;
     this.galleryBtn.textContent = `Saved (${this.gallery.length})`;
   }
 
   private openGallery(): void {
-    this.refreshGalleryButton();
+    this.loadGalleryFromStorage();
     this.galleryGrid.innerHTML = '';
     if (!this.gallery.length) {
       this.galleryGrid.append(Object.assign(document.createElement('p'), { textContent: 'No paintings saved on this device yet.' }));
@@ -1123,8 +1148,10 @@ export class BullPaintStudio {
       });
       const del = Object.assign(document.createElement('button'), { type: 'button', textContent: 'REMOVE' });
       del.addEventListener('click', () => {
-        this.gallery = removeFromGallery(getStorage(), item.id, this.storageKey, this.gallery);
-        this.refreshGalleryButton();
+        const res = removeFromGallery(getStorage(), item.id, this.storageKey, this.gallery, this.storageWriteFailed);
+        this.gallery = res.entries;
+        if (!res.persisted) this.storageWriteFailed = true;
+        this.syncGalleryButton();
         this.openGallery();
       });
       btns.append(save, del);
@@ -1188,11 +1215,12 @@ export class BullPaintStudio {
     this.seed = (this.seed + 1) % 997;
     this.host.state.openEasel();
     this.rebuildPalette();
-    this.refreshGalleryButton();
+    this.loadGalleryFromStorage();
     if (!this.host.state.hasDraft) {
       this.clearCanvas();
       this.underReady = false;
       this.currentPaintingId = null;
+      this.titleEdited = false;
     }
     this.needsRefCapture = true;
     this.showMode('paint');
@@ -1214,6 +1242,7 @@ export class BullPaintStudio {
     if (finished) {
       this.clearCanvas();
       this.currentPaintingId = null;
+      this.titleEdited = false;
     }
     this.host.onClose();
   }

@@ -1929,6 +1929,13 @@ bullPaint = bullPaintAvailable({ areaId: AREA.id, era: ERA.id, bare, drone: dron
         const t = roadScene.placementSolids[1];
         if (t) list.push({ x: t.x, z: t.z, speed: roadScene.rules.speed, roadDistance: 0 });
       }
+      if (ambientTraffic) {
+        for (const c of ambientTraffic.cars) {
+          if (!c.active) continue;
+          const near = roads.nearest(c.solid.x, c.solid.z, 12);
+          if (near) list.push({ x: c.solid.x, z: c.solid.z, speed: c.speed, roadDistance: near.dist });
+        }
+      }
       return list;
     },
     canOpenNow: (): boolean => mode === 'drive' && started && !shift.ended && !endings.busy && !pause.blocked && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !sunSeeker && !replay.active,

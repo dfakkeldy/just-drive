@@ -119,8 +119,8 @@ async function runFlow({ label, phone, hat, mailMode }) {
   }
   await sleep(400);
 
-  // Lazy load proof: neither studio instance nor bull-paint module resource loaded before opening easel!
-  const beforeLazy = await read(`({ studioNull: window.mmm.bullPaint.activeStudio === null, paintLoaded: performance.getEntriesByType('resource').some(e => e.name.includes('bull-paint.ts') || e.name.includes('bull-paint-')) })`);
+  // Lazy load proof: neither studio instance nor bull-paint studio module loaded before opening easel!
+  const beforeLazy = await read(`({ studioNull: window.mmm.bullPaint.activeStudio === null, paintLoaded: performance.getEntriesByType('resource').some(e => /\\/bull-paint(?:\\.ts|-[A-Za-z0-9_-]+\\.js)(?:\\?|$)/.test(e.name)) })`);
   assert.deepEqual(beforeLazy, { studioNull: true, paintLoaded: false }, `${label}: paint studio module not loaded before opening easel`);
 
   const prompt = await boxInfo('bullPaintPrompt');
@@ -128,21 +128,24 @@ async function runFlow({ label, phone, hat, mailMode }) {
   if (!mailMode) assert.doesNotMatch(prompt.text, MAIL_WORDS, `${label}: explore prompt free of mail words`);
   await shot(`${label}-prompt`);
 
-  // Open the easel via real tap/click
+  // Open the easel via real tap/click and confirm studio module actually loaded lazily
   await pressSelector(phone, '#bullPaintOpenBtn');
   await until(`${label}: easel modal open`, `!!window.mmm?.bullPaint?.busy && !document.getElementById('bullPaintModal')?.hidden`, 15);
+  const afterLazy = await read(`performance.getEntriesByType('resource').some(e => /\\/bull-paint(?:\\.ts|-[A-Za-z0-9_-]+\\.js)(?:\\?|$)/.test(e.name))`);
+  assert.equal(afterLazy, true, `${label}: paint studio module loaded on open`);
   await sleep(700); // allow live WebGL capture + charcoal under-sketch
   // Sample shift clock STRICTLY inside the open easel session
   const clockInEaselBefore = mailMode ? await read(`window.mmm.shift.elapsed`) : 0;
 
-  // Verify P / L / M shortcuts do NOT open Pause, Places, or BigMap behind the easel
+  // Verify P / I / L / M shortcuts do NOT open Pause, Replay, Places, or BigMap behind the easel
   if (!phone) {
     await pressKey('p', 'KeyP');
+    await pressKey('i', 'KeyI');
     await pressKey('l', 'KeyL');
     await pressKey('m', 'KeyM');
     await sleep(100);
-    const leaked = await read(`({ pause: !document.getElementById('pauseScreen')?.hidden, places: !!window.mmm.places?.busy, map: !!window.mmm.bigMap?.busy, stillOpen: !!window.mmm.bullPaint?.busy })`);
-    assert.deepEqual(leaked, { pause: false, places: false, map: false, stillOpen: true }, `${label}: P/L/M blocked while painting`);
+    const leaked = await read(`({ pause: !document.getElementById('pauseScreen')?.hidden, replay: !document.getElementById('replayPanel')?.hidden, places: !!window.mmm.places?.busy, map: !!window.mmm.bigMap?.busy, stillOpen: !!window.mmm.bullPaint?.busy })`);
+    assert.deepEqual(leaked, { pause: false, replay: false, places: false, map: false, stillOpen: true }, `${label}: P/I/L/M blocked while painting`);
   }
 
   const modal = await boxInfo('bullPaintModal');
@@ -226,10 +229,20 @@ async function runFlow({ label, phone, hat, mailMode }) {
   }
   await shot(`${label}-finished`);
 
-  // Edit title, shuffle once, edit again, and sign & back to road — confirm ONE gallery entry with edited title!
+  // Real title edit + Keep Painting preserves edited title + Sign & back to road saves ONE entry!
   const customTitle = hat ? 'Winter Bull Above the Sea' : 'Mabou Mines Afternoon';
   await pressSelector(phone, '#bullPaintShuffleTitle');
-  await read(`(()=>{const i=document.getElementById('bullPaintTitleInput');i.value=${JSON.stringify(customTitle)};i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await pressSelector(phone, '#bullPaintTitleInput');
+  await read(`(()=>{const i=document.getElementById('bullPaintTitleInput');i.focus();i.select();})()`);
+  await c.send('Input.insertText', { text: customTitle });
+  await sleep(120);
+  // Keep painting -> Sign & Finish must preserve the player's edited title
+  await pressSelector(phone, '#bullPaintKeepPainting');
+  await until(`${label}: back on paint stage`, `!document.getElementById('bullPaintStage').hidden`, 10);
+  await pressSelector(phone, '#bullPaintFinishBtn');
+  await until(`${label}: finish panel reopened`, `!document.getElementById('bullPaintFinishPanel').hidden`, 10);
+  const keptTitle = await read(`document.getElementById('bullPaintTitleInput').value`);
+  assert.equal(keptTitle, customTitle, `${label}: Keep painting preserves player-edited title`);
   await pressSelector(phone, '#bullPaintDoneRoad');
   await until(`${label}: back on road after finish`, `!window.mmm.bullPaint.busy`, 10);
 

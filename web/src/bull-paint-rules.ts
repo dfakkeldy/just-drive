@@ -464,29 +464,36 @@ export function readGallery(
   }
 }
 
+export interface GalleryWriteResult {
+  entries: SavedPainting[];
+  persisted: boolean;
+}
+
 export function saveToGallery(
   storage: StorageLike | null,
   entry: SavedPainting,
   storageKey: string = BULL_PAINT.storageKeyExplore,
   fallback: readonly SavedPainting[] = [],
-): SavedPainting[] {
-  const prev = readGallery(storage, storageKey, fallback).filter(item => item.id !== entry.id);
+  preferFallback = false,
+): GalleryWriteResult {
+  const base = preferFallback ? [...fallback] : readGallery(storage, storageKey, fallback);
+  const prev = base.filter(item => item.id !== entry.id);
   const valid = isAllowedGalleryDataUrl(entry.dataUrl);
   const next = valid ? [entry, ...prev].slice(0, BULL_PAINT.maxSavedGallery) : prev;
-  if (storage && valid) {
+  if (!valid) return { entries: next, persisted: true };
+  if (!storage) return { entries: next, persisted: false };
+  try {
+    storage.setItem(storageKey, JSON.stringify(next));
+    return { entries: next, persisted: true };
+  } catch {
+    // Blocked or full storage: try storing just the newest entry, or keep in memory only.
     try {
-      storage.setItem(storageKey, JSON.stringify(next));
+      storage.setItem(storageKey, JSON.stringify([entry]));
+      return { entries: [entry], persisted: true };
     } catch {
-      // Blocked or full storage: try storing just the newest entry, or keep in memory only.
-      try {
-        storage.setItem(storageKey, JSON.stringify([entry]));
-        return [entry];
-      } catch {
-        return next;
-      }
+      return { entries: next, persisted: false };
     }
   }
-  return next;
 }
 
 export function removeFromGallery(
@@ -494,12 +501,15 @@ export function removeFromGallery(
   id: string,
   storageKey: string = BULL_PAINT.storageKeyExplore,
   fallback: readonly SavedPainting[] = [],
-): SavedPainting[] {
-  const next = readGallery(storage, storageKey, fallback).filter(item => item.id !== id);
-  if (storage) {
-    try {
-      storage.setItem(storageKey, JSON.stringify(next));
-    } catch { /* ignore blocked storage */ }
+  preferFallback = false,
+): GalleryWriteResult {
+  const base = preferFallback ? [...fallback] : readGallery(storage, storageKey, fallback);
+  const next = base.filter(item => item.id !== id);
+  if (!storage) return { entries: next, persisted: false };
+  try {
+    storage.setItem(storageKey, JSON.stringify(next));
+    return { entries: next, persisted: true };
+  } catch {
+    return { entries: next, persisted: false };
   }
-  return next;
 }

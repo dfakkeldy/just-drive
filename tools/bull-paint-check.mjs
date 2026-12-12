@@ -200,24 +200,32 @@ function verify(m, label = 'base') {
   const mailKey = galleryStorageKey(true);
   let lastSaved = [];
   for (let i = 1; i <= 5; i++) {
-    lastSaved = saveToGallery(mem, { id: `p${i}`, title: `Study ${i}`, date: '2026-12-12', comment: 'Good.', hat: false, dataUrl: 'data:image/jpeg;base64,AAAA' }, exploreKey);
+    lastSaved = saveToGallery(mem, { id: `p${i}`, title: `Study ${i}`, date: '2026-12-12', comment: 'Good.', hat: false, dataUrl: 'data:image/jpeg;base64,AAAA' }, exploreKey).entries;
   }
   assert.equal(lastSaved.length, BULL_PAINT.maxSavedGallery, `${label}: saveToGallery caps write at ${BULL_PAINT.maxSavedGallery}`);
   const saved = readGallery(mem, exploreKey);
   assert.equal(saved.length, BULL_PAINT.maxSavedGallery, `${label}: gallery capped at ${BULL_PAINT.maxSavedGallery}`);
   assert.equal(saved[0].id, 'p5', `${label}: newest first`);
   assert.equal(readGallery(mem, mailKey).length, 0, `${label}: mail gallery isolated from explore gallery`);
-  assert.equal(removeFromGallery(mem, 'p5', exploreKey).length, BULL_PAINT.maxSavedGallery - 1, `${label}: remove works`);
+  assert.equal(removeFromGallery(mem, 'p5', exploreKey).entries.length, BULL_PAINT.maxSavedGallery - 1, `${label}: remove works`);
   // Reject non-image and SVG dataUrls
   assert.equal(isAllowedGalleryDataUrl('data:image/jpeg;base64,AAAA'), true);
   assert.equal(isAllowedGalleryDataUrl('data:image/png;base64,AAAA'), true);
   assert.equal(isAllowedGalleryDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false, `${label}: SVG data URL rejected`);
   saveToGallery(mem, { id: 'bad', title: 'Bad', date: '2026-12-12', comment: 'No', hat: false, dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }, exploreKey);
   assert.ok(!readGallery(mem, exploreKey).some(x => x.id === 'bad'), `${label}: SVG URL rejected on save`);
+  // Read succeeds with old row, write throws: in-memory save and removal remain authoritative when preferFallback is used
+  const readOnlyMem = makeMemoryStorage();
+  saveToGallery(readOnlyMem, { id: 'old1', title: 'Old', date: '2026-12-12', comment: 'Ok', hat: false, dataUrl: 'data:image/jpeg;base64,AA' }, exploreKey);
+  const roProxy = { getItem: k => readOnlyMem.getItem(k), setItem() { throw new Error('quota'); } };
+  const addRes = saveToGallery(roProxy, { id: 'new1', title: 'New', date: '2026-12-12', comment: 'Ok', hat: false, dataUrl: 'data:image/jpeg;base64,AA' }, exploreKey, []);
+  assert.equal(addRes.persisted, false, `${label}: write failure reported`);
+  assert.equal(addRes.entries.length, 2, `${label}: new entry kept in memory after write failure`);
+  const remRes = removeFromGallery(roProxy, 'old1', exploreKey, addRes.entries, true);
+  assert.equal(remRes.persisted, false, `${label}: remove write failure reported`);
+  assert.deepEqual(remRes.entries.map(e => e.id), ['new1'], `${label}: removed entry does not reappear in memory`);
   const memFallback = [{ id: 'mem1', title: 'In Memory', date: '2026-12-12', comment: 'Ok', hat: false, dataUrl: 'data:image/jpeg;base64,AA' }];
   assert.equal(readGallery(makeMemoryStorage({ throwRead: true }), exploreKey, memFallback).length, 1, `${label}: blocked read preserves in-memory fallback`);
-  const afterBlockedWrite = saveToGallery(makeMemoryStorage({ throwWrite: true }), { id: 'x', title: 'X', date: '2026-12-12', comment: 'Ok', hat: false, dataUrl: 'data:image/jpeg;base64,AA' }, exploreKey, memFallback);
-  assert.equal(afterBlockedWrite.length, 2, `${label}: blocked write retains in-memory entry`);
 }
 
 verify(rules, 'base');
@@ -270,6 +278,9 @@ assert.ok(triggerSrc.includes("import('./bull-paint')"), 'bull-paint-trigger.ts 
 assert.ok(triggerSrc.includes('token !== this.openToken || !this.opts.canOpenNow()'), 'trigger cancels stale async open');
 assert.ok(!triggerSrc.includes('THREE.Mesh') && !triggerSrc.includes('THREE.BufferGeometry'), 'trigger creates zero 3D meshes');
 assert.ok(!studioSrc.includes('passingDustDelay') && !studioSrc.includes('passingDustTriggered'), 'studio uses real passing vehicles only (no fake dust timer)');
+assert.ok(studioSrc.includes('token !== this.renderToken'), 'studio ignores stale async Share PNG encode callbacks');
+assert.ok(studioSrc.includes('if (!this.storageWriteFailed)'), 'studio keeps in-memory gallery authoritative after storage write failure');
+assert.ok(studioSrc.includes('else if (!this.titleEdited)'), 'studio preserves edited title across Keep Painting');
 assert.ok(!/shift\.clockHold\s*=[^\n]*bullPaint/.test(mainSrc), 'main.ts shift.clockHold never holds the mail clock for bullPaint');
 assert.ok(mainSrc.includes('canOpen: (): boolean => started && !bullPaint?.busy'), 'PlacesUI and BigMap stay closed while painting');
 assert.ok(mainSrc.includes('if (bullPaint && bullPaintTrip && !multiplayer?.choice.on)'), 'pinned trip respects multiplayer gate');
