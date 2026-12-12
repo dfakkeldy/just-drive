@@ -42,6 +42,7 @@ import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, Nov
 import { NovemberRoadDetails } from './november-road-details';
 import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { applyObservedGuardrails } from './observed-guardrails';
+import { RoadSigns } from './road-signs';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
 import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
@@ -850,6 +851,8 @@ const culvertMouths = ERA.modern && terrain.streams
     () => terrain.dataRevision + roads.bridgeRevision, roads.bridgeRuns())
   : null;
 if (culvertMouths) scene.add(culvertMouths.group);
+const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW) : null;
+if (roadSigns) scene.add(roadSigns.group);
 scene.add(roads.group);
 // Null where no sourced junction stands (every area but Point Tupper, and 1884): no registry entry, no draws.
 const trafficSignals = TrafficSignals.forArea(AREA.id, manifest.village, roads, terrain, ERA.id === '1884');
@@ -3065,6 +3068,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   ...(stuntPark ? [{ name: 'stuntPark', segment: 'landscape' as const, ending: true, update: (dt:number) => stuntPark.update(dt,vehicle,camera.position) }] : []),
   { name: 'trees', segment: 'landscape', ending: true, endingAfter: 'novemberRoads', update: () => trees?.update(terrain.drawnFine, camera.position) },
   { name: 'culvertMouths', segment: 'landscape', ending: false, update: () => culvertMouths?.update(camera.position) },
+  { name: 'roadSigns', segment: 'landscape', ending: false, update: () => roadSigns?.update(camera.position) },
   { name: 'landmarks', segment: 'landmarks', ending: true, update: () => landmarks?.update(camera) },
   { name: 'history', segment: 'after-activities', ending: false, update: dt => history?.update(camera.position, dt) },
   { name: 'roads', segment: 'after-activities', ending: true, update: () => roads.update(camera.position) },
