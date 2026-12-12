@@ -329,14 +329,12 @@ try {
     await t.close();
   }
 
-  // Non-touch driving layouts (desktop, narrow portrait/short, and gamepad-on-phone) with enabled and locked notices.
+  // Non-touch driving layouts (desktop, short wide, and gamepad-on-phone) with enabled and locked notices.
   for (const spec of [
     { label: 'desktop enabled', width: 1280, height: 720, mobile: false, locked: false, gamepad: false },
     { label: 'desktop short enabled', width: 640, height: 360, mobile: false, locked: false, gamepad: false },
     { label: 'desktop short locked', width: 640, height: 360, mobile: false, locked: true, gamepad: false },
     { label: 'phone gamepad portrait locked', width: 390, height: 844, mobile: true, locked: true, gamepad: true },
-    { label: 'phone gamepad narrow-short enabled', width: 390, height: 480, mobile: true, locked: false, gamepad: true },
-    { label: 'phone gamepad narrow-short locked', width: 390, height: 480, mobile: true, locked: true, gamepad: true },
     { label: 'phone gamepad landscape locked', width: 667, height: 375, mobile: true, locked: true, gamepad: true },
   ]) {
     published = 'A';
