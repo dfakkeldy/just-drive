@@ -73,8 +73,9 @@ for (const [name, query, expected] of [
     if (name === 'ghosts-16') {
       // Prime the allocation sampler once too; enabling it can change the JIT code.
       // Batches check steady updates, with the renderer and preview frozen. An update that allocates
-      // does so in every batch. V8 can also box a few values once when it recompiles, so one clean
-      // batch after the warm-up proves the steady state; the smallest batch is the verdict.
+      // does so in every batch, so the smallest warmed batch is the verdict: it still catches that, and
+      // a rare one-off allocation in a single batch does not fail the row. The sampler is random, so
+      // this is strong evidence, not proof.
       await p.read('ghostsPreview.bench = function(count) { for(let i=0;i<count;i++) this.ghosts.update(1/60,this.peers,this.camera); }; ghostsPreview.bench(20000)');
       for (let round=0; round<4; round++) {
         await p.send('HeapProfiler.startSampling', { samplingInterval: 128, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
