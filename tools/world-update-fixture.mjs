@@ -209,6 +209,8 @@ function run(source, s, dev = true) {
       ...(s.fly ? { mode: 'fly', sunShadows: null } : {}),
     });
     if (s.spied) for (const name of ['wharves', 'novemberRoads', 'canal']) context[name] = { update: trace(name) };
+    // The canal row also hides a far canal by distance, so its spy needs a centre (near the camera) and a group.
+    if (s.spied) Object.assign(context.canal, { centre: { x: 3, y: 5 }, group: { visible: false } });
     if (s.mirror) Object.assign(context, { aiDriver: { update: trace('aiDriver'), onRoad: [] }, boss: { update: trace('boss'), driver: { onRoad: [] }, mapSpot: null },
       farVisibility: { update: trace('farVisibility'), settle() {} }, aiDriverOn: () => true, garageEntry: { id: 'car' }, aiCars: [] });
   });
