@@ -279,6 +279,7 @@ const christmasSettings = DAILY
 
 const page = pageState(params, import.meta.env.DEV, SITE.brand === 'just' ? document.title : undefined);
 if (ERA.title) page.setTitle(ERA.title, true);
+else if (!import.meta.env.DEV && SITE.brand !== 'just' && AREA.mailTitle && AREA.id !== 'mabou') page.setTitle(`${AREA.name} Mail Madness`, true);
 trackHomeScreen();
 const isEmbeddedFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const backCamera = shouldShowCameraBack(params, isEmbeddedFrame);
@@ -1370,7 +1371,7 @@ function applyShot(s: Shot) {
 // Today's run starts every try at its seeded place, not at the first stop of the route.
 const dailyPose = DAILY ? startKey(DAILY.start, roads.roads, vehicle.bounds) : null;
 function placeFirstStop(kind: 'start-over' | 'new-visit' = 'start-over'): boolean {
-  const start = AREA.route ? shift.run.start : roadStart(roads.roads);
+  const start = (AREA.route ? shift.run.start : null) ?? roadStart(roads.roads);
   const namedStart = AREA.id === 'westbay' && ERA.modern && params.get('poster') === 'sugar-camp-quarry' ? sugarCampStart(roads.roads, manifest.village, vehicle.bounds!) : undefined;
   const pose = namedStart ?? dailyPose ?? start ?? { x: 0, z: 0, heading: Math.PI / 4 };
   // The poster start always faces south, toward the quarry, on Start over too.
@@ -2697,7 +2698,7 @@ const title = started ? null : createTitle(touchDevice, () => {
     firstShiftStart = false;
     if (!stormDay?.maybeOffer() && depotAutoLoad) void openDepotLoading();
   }
-}, gameMode, SITE.brand === 'just' || !AREA.mailTitle ? AREA.name : undefined, ride.choice, SITE.brand === 'just', SITE.brand !== 'just', ERA, !!terrain.paved, titleDaily);   // runs each time the card closes
+}, gameMode, SITE.brand === 'just' || !AREA.mailTitle ? AREA.name : undefined, ride.choice, SITE.brand === 'just', SITE.brand !== 'just', ERA, !!terrain.paved, titleDaily, SITE.brand !== 'just' && AREA.mailTitle && AREA.name !== 'Mabou' ? AREA.name : undefined);   // runs each time the card closes
 const restoredCrossingMp = activeCrossingArrival && multiplayer
   ? resolveCrossingMultiplayer(activeCrossingArrival.multiplayer, multiplayer.storedChoice)
   : null;

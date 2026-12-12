@@ -152,10 +152,11 @@ export interface Title { open(): void; setRadio(available: boolean): void; /** C
  * Shows the title card. `onStart` runs each time the player closes it with the button: at the start, and again after
  * reading it mid-shift (a real tap, so sound may begin there later). The caller pauses the game while it is open.
  */
-export function createTitle(touch: boolean, onStart: () => void, mode: GameMode = 'mail', areaName?: string, ride?: VehicleChoice, just = false, radio = true, era: Era = TODAY, paved = false, daily?: TitleDaily): Title {
-  // Three cards: the mail game; an area that has no mail game yet (areaName, mail mode); and the driving mode of any area.
+export function createTitle(touch: boolean, onStart: () => void, mode: GameMode = 'mail', areaName?: string, ride?: VehicleChoice, just = false, radio = true, era: Era = TODAY, paved = false, daily?: TitleDaily, mailArea?: string): Title {
+  // Three cards: the mail game (Mabou or Judique); an area that has no mail game yet (areaName, mail mode); and the driving mode of any area.
   const historical = era.id !== 'today';
-  const explore = mode === 'explore', fired = mode === 'fired', name = era.title ?? (just ? `Just Drive: ${areaName ?? 'Mabou'}` : explore ? (areaName ? `Driving ${areaName}` : EXPLORE_TITLE) : areaName ? `Drive around ${areaName}` : 'Mabou Mail Madness');
+  const place = areaName ?? mailArea ?? 'Mabou';
+  const explore = mode === 'explore', fired = mode === 'fired', name = era.title ?? (just ? `Just Drive: ${areaName ?? 'Mabou'}` : explore ? (areaName || mailArea ? `Driving ${place}` : EXPLORE_TITLE) : areaName ? `Drive around ${areaName}` : `${place} Mail Madness`);
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS + PHONE_CSS + (just && !historical ? JUST_CSS : '') }));
   if (just) document.head.appendChild(Object.assign(document.createElement('style'), { textContent: JUST_PHONE_CSS }));
   const root = document.createElement('div');
@@ -186,10 +187,9 @@ export function createTitle(touch: boolean, onStart: () => void, mode: GameMode 
     const open = root.querySelector<HTMLDetailsElement>('#titleControls details')?.open;
     return `<dl>${all.slice(0, 4).join('')}</dl><details${open ? ' open' : ''}><summary>All controls</summary><dl>${all.slice(4).join('')}</dl></details>`;
   };
-  const place = areaName ?? 'Mabou';
   const addressSite = just && typeof location !== 'undefined' ? readSite(location.hostname, location.pathname, new URLSearchParams(location.search)) : null;
   const cardArea = historical ? era.area ?? (areaName ? AREAS.find(a => a.name === areaName)?.id : eraAreaId(era))
-    : areaName ? AREAS.find(a => a.name === areaName)?.id : undefined;
+    : (areaName ?? mailArea) ? AREAS.find(a => a.name === (areaName ?? mailArea))?.id : undefined;
   const otherAddress = otherGameAddress({ brand: just ? 'just' : 'mail', area: cardArea ?? null, ...(historical ? { era: '1884' } : {}) });
   const otherHref = otherAddress.replaceAll('&', '&amp;');
   const otherLine = `<span id="titleOtherGame">${just
@@ -210,9 +210,9 @@ export function createTitle(touch: boolean, onStart: () => void, mode: GameMode 
   root.innerHTML = `<div id="titleCard">
 
     <p class="tag">${historical ? 'A fictional journey · Cape Breton' : explore ? 'The land at your own pace' : areaName ? 'Real land and roads' : daily ? `Today’s run · ${shortDate(daily.date)} · the same for everybody` : fired ? 'Get Fired · a job you cannot lose' : 'A route you cannot win'}</p>
-    <h1>${explore ? name : areaName ? `Drive around <span>${areaName}</span>` : 'Mabou <span>Mail</span> Madness'}</h1>
-    <p id="titleLede">${historical ? "A work of fiction, based on an 1884 survey sheet. Places are approximate. It shows no person's land." : explore ? `Drive around the real land near ${place}, Cape Breton, and find its places.` : daily ? dailyText : fired ? 'Same route, same clock. Today every complaint counts for you. Climb the discipline ladder to Fired before 18:00. The union grieves every step.' : areaName ? `Explore the real land and roads around ${areaName}, Cape Breton.` : 'Deliver the day’s run around Mabou, Cape Breton. Stay off the lawns. Somebody will phone the post office anyway.'}</p>
-    ${mailCard ? `<div id="modeChoice" role="group" aria-label="How to play" aria-describedby="titleLede"><button id="modeMail" aria-pressed="${!explore && !fired}">Deliver the mail</button><button id="modeExplore" aria-pressed="${explore}">Just drive</button><button id="modeFired" aria-pressed="${fired && !daily}">Get fired</button></div><div id="dailyChoice"><button id="modeDaily" aria-pressed="${!!daily}">Today’s run: five minutes, complaint bingo</button></div>` : ''}
+    <h1>${explore ? name : areaName ? `Drive around <span>${areaName}</span>` : `${place} <span>Mail</span> Madness`}</h1>
+    <p id="titleLede">${historical ? "A work of fiction, based on an 1884 survey sheet. Places are approximate. It shows no person's land." : explore ? `Drive around the real land near ${place}, Cape Breton, and find its places.` : daily ? dailyText : fired ? 'Same route, same clock. Today every complaint counts for you. Climb the discipline ladder to Fired before 18:00. The union grieves every step.' : areaName ? `Explore the real land and roads around ${areaName}, Cape Breton.` : mailArea === 'Judique' ? 'Deliver the day’s run around Judique, Cape Breton. Stay off the lawns. Somebody will walk into the store to complain anyway.' : 'Deliver the day’s run around Mabou, Cape Breton. Stay off the lawns. Somebody will phone the post office anyway.'}</p>
+    ${mailCard ? `<div id="modeChoice" role="group" aria-label="How to play" aria-describedby="titleLede"><button id="modeMail" aria-pressed="${!explore && !fired}">Deliver the mail</button><button id="modeExplore" aria-pressed="${explore}">Just drive</button><button id="modeFired" aria-pressed="${fired && !daily}">Get fired</button></div>${!mailArea ? `<div id="dailyChoice"><button id="modeDaily" aria-pressed="${!!daily}">Today’s run: five minutes, complaint bingo</button></div>` : ''}` : ''}
     ${daily ? `<div id="titleBingo" role="list" aria-label="Today’s complaint bingo card">${daily.squares.map(s => `<span role="listitem">${s.label.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</span>`).join('')}</div>
     ` : ''}<p id="waysOut" hidden></p>
     <div id="titleControls">${controls()}</div>

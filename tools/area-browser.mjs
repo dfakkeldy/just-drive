@@ -73,7 +73,7 @@ for (const url of urls) {
       if (query.has('area') && query.get('area') !== 'mabou') {
         const result = await evaluate(`(() => {
           const m = mmm, v = m.vehicle, road = m.roads.nearest(v.x,v.z,1000,r=>r.kind>=1&&r.kind<=3);
-          return {area:m.area.id, gameMode:m.gameMode, day:m.shift.career.day, elapsed:m.shift.elapsed,
+          return {area:m.area.id, areaMail:!!m.area.mail, gameMode:m.gameMode, day:m.shift.career.day, elapsed:m.shift.elapsed,
             mailControlVisible:!!document.getElementById('mailButton')&&getComputedStyle(document.getElementById('mailButton')).display!=='none', absent:['yard','yardJob','animals','landmarks','mineSite'].every(k=>m[k]===null),
             sites:m.terrain.sites.length, bridgeExpected:!!m.roads.modern?.spans.length,
             bridgeSites:m.terrain.sites.filter(s=>m.roads.modern&&s.deckDriving===m.roads.modern.driving).length,
@@ -97,17 +97,27 @@ for (const url of urls) {
         if(result.area==='westbay'&&ownSites)assert.ok(result.quarrySite,'West Bay loads its own quarry site');
         assert.ok(Number.isFinite(result.ground) && result.ground >= 0, 'land under the spawn');
         assert.equal(result.pending, 0, 'land downloads settled');
-        assert.equal(result.gameMode, 'explore', 'non-mail areas force explore mode');
-        assert.equal(result.day,0); assert.equal(result.elapsed,0); assert.equal(result.mailControlVisible,false);
-        assert.equal(result.stops, 0); assert.equal(result.edge, true);
+        if (result.areaMail && query.get('mode') !== 'explore') {
+          assert.equal(result.gameMode, 'mail', 'mail-enabled area defaults to mail mode');
+          assert.ok(result.day >= 1, 'mail shift starts on day >= 1');
+          assert.ok(result.stops > 0, 'mail shift has stops due');
+          if (query.get('hud') !== '0') assert.equal(result.mailControlVisible, true);
+        } else {
+          assert.equal(result.gameMode, 'explore', 'non-mail areas force explore mode');
+          assert.equal(result.day,0); assert.equal(result.elapsed,0); assert.equal(result.mailControlVisible,false);
+          assert.equal(result.stops, 0);
+        }
+        assert.equal(result.edge, true);
         assert.equal(requests.some(path => path.endsWith('/landmarks.json')), false);
         if (query.has('demo')) {
           assert.ok(initial, 'initial car state');
           const startRoad = await evaluate(`(() => { const p=${JSON.stringify(initial)}; const r=mmm.roads.nearest(p.x,p.z,1000,r=>r.kind>=1&&r.kind<=3); const centre=mmm.roads.nearest(0,0,1000,r=>r.kind>=1&&r.kind<=3); return {distance:r?.dist, heading:r?.heading, centre, ground:mmm.terrain.heightAt(p.x,p.z)}; })()`);
           assert.ok(startRoad.distance < 1, JSON.stringify(startRoad));
           assert.ok(Number.isFinite(startRoad.ground) && startRoad.ground >= 0, 'land under initial spawn');
-          assert.ok(Math.hypot(initial.x, initial.z) < 1000, JSON.stringify(initial));
-          assert.ok(Math.hypot(initial.x-startRoad.centre.x,initial.z-startRoad.centre.z)<1, 'nearest public road to village');
+          if (!result.areaMail || query.get('mode') === 'explore') {
+            assert.ok(Math.hypot(initial.x, initial.z) < 1000, JSON.stringify(initial));
+            assert.ok(Math.hypot(initial.x-startRoad.centre.x,initial.z-startRoad.centre.z)<1, 'nearest public road to village');
+          }
           assert.ok(Math.abs(Math.sin(initial.heading-startRoad.heading))<.15, 'heading along the public road');
           result.startRoadDistance=startRoad.distance; result.travel=Math.hypot(result.x-initial.x,result.z-initial.z);
           assert.ok(Math.hypot(result.x-initial.x,result.z-initial.z) > 3, 'demo car moved');

@@ -2,7 +2,7 @@
 // Usage: node tools/just-home.mjs <site folder>. Writes just/home/index.html; the Worker answers the exact root of
 // the Just Drive host with it (server/src/index.ts). Static HTML with no script: the pins and cards are plain links.
 // The land outline and the pins come from pipeline/just-map.json (pipeline/40_bake_just_map.py), so the build needs
-// no data/. Mail mode is a Mabou Mail Madness game on its own host; the Mabou card links there.
+// no data/. Mail mode is a Mabou Mail Madness game on its own host; mail-enabled area cards link there.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -51,11 +51,15 @@ function pin(place) {
     + `<text x="${x + dx}" y="${y}" text-anchor="${east ? 'start' : 'end'}">${lines}</text></a>`;
 }
 
+function mailHref(place) {
+  return place.id === 'mabou' ? MAIL_URL : `${MAIL_URL}?mode=mail&area=${place.id}`;
+}
 function card(place) {
   const actions = [`<a class="button" href="/${place.id}" aria-label="Drive in ${escape(place.name)}">Drive</a>`];
-  if (place.mail) actions.push(`<a class="button mail" href="${MAIL_URL}">Deliver the mail</a>`);
+  if (place.mail) actions.push(`<a class="button mail" href="${escape(mailHref(place))}">Deliver the mail</a>`);
   if (place.era) actions.push(`<a class="button second" href="/${place.era.address}" aria-label="Drive in ${escape(place.name)}, 1884">Drive in 1884</a>`);
-  return `<li class="place" id="place-${place.id}"><h2>${escape(place.name)}</h2><p>${escape(place.blurb)}</p>${place.mail ? '<p class="mailCaption">Mabou Mail Madness: the same roads, with a mail route you cannot win.</p>' : ''}`
+  const mailName = place.id === 'mabou' ? 'Mabou Mail Madness' : `${place.name} Mail Madness`;
+  return `<li class="place" id="place-${place.id}"><h2>${escape(place.name)}</h2><p>${escape(place.blurb)}</p>${place.mail ? `<p class="mailCaption">${escape(mailName)}: the same roads, with a mail route you cannot win.</p>` : ''}`
     + `<ul class="tags">${place.tags.map(t => `<li>${escape(t)}</li>`).join('')}</ul><div class="actions">${actions.join('')}</div></li>`;
 }
 
