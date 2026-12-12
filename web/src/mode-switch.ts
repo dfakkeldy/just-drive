@@ -52,16 +52,23 @@ export function justDriveSwitchAddress(site: Site, areaId: string, pathname: str
   return areaSwitchAddress(site, areaId, pathname, params);
 }
 
-/** Same-origin URL returning to Mabou mail mode. Returns null on the Just Drive brand. */
-export function mailModeAddress(site: Site, pathname: string, params: URLSearchParams): string | null {
+/** Same-origin URL returning to mail mode (stays in a mail-enabled area such as Judique; otherwise Mabou). Returns null on the Just Drive brand. */
+export function mailModeAddress(site: Site, pathname: string, params: URLSearchParams, areaId = 'mabou'): string | null {
   if (site.brand === 'just') return null;
+  const target = areaById(areaId);
   const query = cleanQuery(params);
-  query.delete('area');
+  if (target.mail && target.id !== 'mabou') query.set('area', target.id);
+  else query.delete('area');
   query.delete('vehicle');
   query.delete('car');
   query.delete('trailer');
   query.set('mode', 'mail');
   return pathname + `?${query}`;
+}
+
+function mailButtonLabel(areaId: string): string {
+  const area = areaById(areaId);
+  return `Deliver the mail · ${area.mail ? area.name : 'Mabou'}`;
 }
 
 /** Save mode preference on the mail host only; never touch storage on the Just Drive brand. */
@@ -164,16 +171,18 @@ function buildAreaLinks(ctx: ModeSwitchContext, list: HTMLUListElement): void {
     const link = document.createElement('a');
     link.className = 'msAreaLink';
     link.dataset.area = area.id;
-    link.href = areaSwitchAddress(ctx.site, area.id, path, params);
     const isCurrent = area.id === ctx.areaId;
+    const openMail = ctx.site.brand === 'mail' && ctx.mailMode && area.mail && !isCurrent;
+    link.href = openMail ? (mailModeAddress(ctx.site, path, params, area.id) ?? areaSwitchAddress(ctx.site, area.id, path, params)) : areaSwitchAddress(ctx.site, area.id, path, params);
     if (isCurrent) link.setAttribute('aria-current', 'page');
     const name = document.createElement('strong');
     name.textContent = area.name;
     const badge = document.createElement('span');
     if (ctx.site.brand === 'just') badge.textContent = isCurrent ? 'Current' : '';
     else if (isCurrent && ctx.mailMode) badge.textContent = 'Mail here now · tap for Just Drive';
+    else if (openMail) badge.textContent = 'Mail mode';
     else if (isCurrent) badge.textContent = 'Current';
-    else badge.textContent = 'Just Drive';
+    else badge.textContent = area.mail ? 'Mail & Just Drive' : 'Just Drive';
     link.append(name, badge);
     if (ctx.navigate) {
       link.addEventListener('click', ev => { ev.preventDefault(); ctx.navigate!(link.getAttribute('href')!); });
@@ -199,7 +208,7 @@ function buildAreaDetails(ctx: ModeSwitchContext, id: string, toggleId: string, 
   if (ctx.site.brand === 'mail') {
     const note = document.createElement('p');
     note.className = 'msAreaNote';
-    note.textContent = 'Mail delivery is in Mabou. Other areas open in Just Drive.';
+    note.textContent = 'Mail delivery is in Mabou and Judique. Other areas open in Just Drive.';
     details.appendChild(note);
   }
   const list = document.createElement('ul');
@@ -231,9 +240,9 @@ export function mountPauseModeSwitch(pauseScreen: HTMLElement, ctx: ModeSwitchCo
     } else {
       button.id = 'pauseMailMode';
       button.className = 'msModeBtn msToMail';
-      button.textContent = 'Deliver the mail · Mabou';
+      button.textContent = mailButtonLabel(ctx.areaId);
       button.addEventListener('click', () => {
-        const href = mailModeAddress(ctx.site, location.pathname, new URLSearchParams(location.search));
+        const href = mailModeAddress(ctx.site, location.pathname, new URLSearchParams(location.search), ctx.areaId);
         if (!href) return;
         saveModePreference(ctx.site, 'mail');
         go(href, ctx.navigate);
@@ -276,9 +285,9 @@ export function mountTitleModeSwitch(titleCard: HTMLElement | null, ctx: ModeSwi
   const back = document.createElement('button');
   back.id = 'titleBackToMail';
   back.type = 'button';
-  back.textContent = 'Deliver the mail · Mabou';
+  back.textContent = mailButtonLabel(ctx.areaId);
   back.addEventListener('click', () => {
-    const href = mailModeAddress(ctx.site, location.pathname, new URLSearchParams(location.search));
+    const href = mailModeAddress(ctx.site, location.pathname, new URLSearchParams(location.search), ctx.areaId);
     if (!href) return;
     saveModePreference(ctx.site, 'mail');
     go(href, ctx.navigate);
@@ -306,9 +315,9 @@ export function mountSettingsModeSwitch(settingsPanel: HTMLElement | null, ctx: 
     });
   } else {
     modeBtn.className = 'msToMail';
-    modeBtn.textContent = 'Deliver the mail · Mabou';
+    modeBtn.textContent = mailButtonLabel(ctx.areaId);
     modeBtn.addEventListener('click', () => {
-      const href = mailModeAddress(ctx.site, location.pathname, new URLSearchParams(location.search));
+      const href = mailModeAddress(ctx.site, location.pathname, new URLSearchParams(location.search), ctx.areaId);
       if (!href) return;
       saveModePreference(ctx.site, 'mail');
       go(href, ctx.navigate);
@@ -390,9 +399,9 @@ export function mountPlacesAreaSwitch(ctx: ModeSwitchContext): void {
     const mailBtn = document.createElement('button');
     mailBtn.id = 'placesMailMode';
     mailBtn.type = 'button';
-    mailBtn.textContent = 'Deliver the mail · Mabou';
+    mailBtn.textContent = mailButtonLabel(ctx.areaId);
     mailBtn.addEventListener('click', () => {
-      const href = mailModeAddress(ctx.site, location.pathname, new URLSearchParams(location.search));
+      const href = mailModeAddress(ctx.site, location.pathname, new URLSearchParams(location.search), ctx.areaId);
       if (!href) return;
       saveModePreference(ctx.site, 'mail');
       go(href, ctx.navigate);

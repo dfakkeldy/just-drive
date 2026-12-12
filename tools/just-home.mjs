@@ -51,11 +51,15 @@ function pin(place) {
     + `<text x="${x + dx}" y="${y}" text-anchor="${east ? 'start' : 'end'}">${lines}</text></a>`;
 }
 
+function mailHref(place) {
+  return place.id === 'mabou' ? MAIL_URL : `${MAIL_URL}?mode=mail&area=${place.id}`;
+}
 function card(place) {
   const actions = [`<a class="button" href="/${place.id}" aria-label="Drive in ${escape(place.name)}">Drive</a>`];
-  if (place.mail) actions.push(`<a class="button mail" href="${MAIL_URL}">Deliver the mail</a>`);
+  if (place.mail) actions.push(`<a class="button mail" href="${escape(mailHref(place))}">Deliver the mail</a>`);
   if (place.era) actions.push(`<a class="button second" href="/${place.era.address}" aria-label="Drive in ${escape(place.name)}, 1884">Drive in 1884</a>`);
-  return `<li class="place" id="place-${place.id}"><h2>${escape(place.name)}</h2><p>${escape(place.blurb)}</p>${place.mail ? '<p class="mailCaption">Mabou Mail Madness: the same roads, with a mail route you cannot win.</p>' : ''}`
+  const mailName = place.id === 'mabou' ? 'Mabou Mail Madness' : `${place.name} Mail Madness`;
+  return `<li class="place" id="place-${place.id}"><h2>${escape(place.name)}</h2><p>${escape(place.blurb)}</p>${place.mail ? `<p class="mailCaption">${escape(mailName)}: the same roads, with a mail route you cannot win.</p>` : ''}`
     + `<ul class="tags">${place.tags.map(t => `<li>${escape(t)}</li>`).join('')}</ul><div class="actions">${actions.join('')}</div></li>`;
 }
 

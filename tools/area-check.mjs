@@ -12,7 +12,7 @@ for (const id of ['unknown', '../terrain', 'JUDIQUE', '']) assert.equal(read(`ar
 console.warn = warn;
 assert.equal(warnings.length, 4);
 // The areas of each flag that is not Mabou's alone. The site flags keep the AREA.id tests main.ts made before them.
-const owners = { quarry: ['westbay'], home: ['judique'], church: ['judique'], judiqueVillage: ['judique'], drLane: ['judique'], november: ['mabou', 'porthood', 'judique'],
+const owners = { mail: ['mabou', 'judique'], route: ['mabou', 'judique'], mailTitle: ['mabou', 'judique'], quarry: ['westbay'], home: ['judique'], church: ['judique'], judiqueVillage: ['judique'], drLane: ['judique'], november: ['mabou', 'porthood', 'judique'],
   hawkesbury: ['pointtupper'], prince: ['pointtupper'], maryville: ['porthood'], depot: ['porthood'], portHoodGas: ['porthood'], airport: ['pointtupper', 'cansocauseway'], ptInfrastructure: ['pointtupper'], canal: ['cansocauseway', 'pointtupper'] };
 for (const key of Object.keys(owners)) assert.equal(typeof mabou[key], 'boolean', `${key} is an area flag`);
 for (const a of AREAS) for (const key of Object.keys(a).filter(key => typeof a[key] === 'boolean')) {

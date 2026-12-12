@@ -198,7 +198,7 @@ async function openTab(path, { width, height, mobile, standalone = false, clearS
     assert.equal(await p.read('mmm.gameMode'), 'explore', 'Mail Pause -> Just Drive loaded explore');
     assert.equal(await p.read('mmm.area.id'), 'mabou', 'Mail Pause -> Just Drive stayed in Mabou');
 
-    // Return to Mail mode, drive again, then direct 2-tap phone flow #2 from Mail Pause: Pause -> Judique!
+    // Return to Mail mode, drive again, then direct 2-tap phone flow #2 from Mail Pause: Pause -> Judique (opens Judique Mail Madness)!
     await p.tap('#modeMail', 'Title Deliver the mail (flow 2)', true);
     await p.waitReady();
     assert.equal(await p.read('mmm.gameMode'), 'mail', 'returned to mail mode for Pause -> Judique');
@@ -211,11 +211,15 @@ async function openTab(path, { width, height, mobile, standalone = false, clearS
     await p.waitReady();
     assert.equal(await p.read('location.origin'), base, 'Mail Pause -> Judique stayed same origin');
     assert.equal(await p.read('mmm.area.id'), 'judique', 'Mail Pause -> Judique loaded Judique in 2 taps');
-    assert.equal(await p.read('mmm.gameMode'), 'explore', 'non-Mabou area is Just Drive');
-    await p.checkTarget('#titleBackToMail', 'Judique title Deliver the mail', false);
+    assert.equal(await p.read('mmm.gameMode'), 'mail', 'Judique opens in Judique Mail Madness from Mail Pause');
+    assert.equal(await p.read(`document.querySelector('#title h1')?.textContent`), 'Judique Mail Madness', 'Judique mail title card shows Judique Mail Madness');
     await p.shot('after-title-judique.png');
 
-    // Start driving in Judique, check PLACES panel -> Other areas + Deliver the mail.
+    // Switch Judique title card to Just drive, drive, check PLACES panel -> Other areas + Deliver the mail · Judique.
+    await p.tap('#modeExplore', 'Judique Title Just drive', true);
+    await p.waitReady();
+    assert.equal(await p.read('mmm.area.id'), 'judique', 'Judique Just drive stayed in Judique');
+    assert.equal(await p.read('mmm.gameMode'), 'explore', 'Judique Just drive loaded explore');
     await p.tap('#titleStart', 'Start driving Judique', true);
     await sleep(500);
     await p.tap('#placesButton', 'HUD PLACES button', false);
@@ -223,15 +227,15 @@ async function openTab(path, { width, height, mobile, standalone = false, clearS
     await p.checkTarget('#placesMailMode', 'PLACES Deliver the mail button', true);
     await p.tap('#placesClose', 'PLACES Close button', true);
 
-    // Pause in Judique -> check Deliver the mail + all 6 areas uncovered, then real touch Deliver the mail!
+    // Pause in Judique explore -> check Deliver the mail · Judique + all 6 areas uncovered, then switch to Port Hood -> back to Mabou mail!
     await p.tap('#pauseButton', 'Judique HUD PAUSE', false);
     await p.checkTarget('#pauseMailMode', 'Judique Pause Deliver the mail', false);
     await p.shot('after-pause-judique.png');
     await p.tap('#pauseMailMode', 'tap Judique Pause Deliver the mail', false);
     await p.waitReady();
-    assert.equal(await p.read('location.origin'), base, 'back to mail stayed on same origin');
-    assert.equal(await p.read('mmm.area.id'), 'mabou', 'returned to Mabou');
-    assert.equal(await p.read('mmm.gameMode'), 'mail', 'returned to mail mode');
+    assert.equal(await p.read('location.origin'), base, 'back to Judique mail stayed on same origin');
+    assert.equal(await p.read('mmm.area.id'), 'judique', 'Deliver the mail from Judique stayed in Judique');
+    assert.equal(await p.read('mmm.gameMode'), 'mail', 'returned to Judique mail mode');
 
     // Phone standalone tour mode -> real touch #tourPause -> hidden panels stay absent -> real touch Deliver the mail!
     await p.c.send('Page.navigate', { url: base + '/?tour=lights&touch=1&q=low&radio=0' });

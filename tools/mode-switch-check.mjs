@@ -96,9 +96,13 @@ function verify(m) {
   // Unknown area falls back to Mabou.
   assert.equal(m.areaSwitchAddress(mailSite, 'invented-place', '/', new URLSearchParams()), '/?mode=explore');
 
-  // Return to mail mode always lands in Mabou, drops area/vehicle/car/trailer/era/daily/tour/house/interior, normalizes xmas=gallery -> 1, same origin.
-  const backMail = m.mailModeAddress(mailSite, '/', new URLSearchParams('area=judique&mode=explore&tour=lights&interior=depot-loading&xmas=gallery&house=5&vehicle=truck&car=bike&trailer=1&era=1884&touch=1&q=low'));
-  assert.equal(backMail, '/?mode=mail&xmas=1&touch=1&q=low', 'back to mail mode resets to Mabou same-origin, drops tour/house/interior/car and normalizes xmas=gallery');
+  // Return to mail mode lands in Mabou by default (or stays in a mail-enabled area like Judique), drops vehicle/car/trailer/era/daily/tour/house/interior, normalizes xmas=gallery -> 1, same origin.
+  const backMail = m.mailModeAddress(mailSite, '/', new URLSearchParams('area=porthood&mode=explore&tour=lights&interior=depot-loading&xmas=gallery&house=5&vehicle=truck&car=bike&trailer=1&era=1884&touch=1&q=low'));
+  assert.equal(backMail, '/?mode=mail&xmas=1&touch=1&q=low', 'back to mail mode resets to Mabou same-origin by default, drops tour/house/interior/car and normalizes xmas=gallery');
+  const judiqueMail = m.mailModeAddress(mailSite, '/', new URLSearchParams('area=judique&mode=explore&tour=lights&vehicle=truck&touch=1&q=low'), 'judique');
+  assert.equal(judiqueMail, '/?area=judique&mode=mail&touch=1&q=low', 'mailModeAddress keeps mail-enabled area Judique');
+  const nonMailAreaToMabou = m.mailModeAddress(mailSite, '/', new URLSearchParams('area=westbay&mode=explore&touch=1'), 'westbay');
+  assert.equal(nonMailAreaToMabou, '/?mode=mail&touch=1', 'mailModeAddress resets non-mail area West Bay to Mabou');
   assert.equal(m.areaSwitchAddress(mailSite, 'porthood', '/', new URLSearchParams('xmas=gallery&house=3&touch=1')), '/?xmas=1&touch=1&mode=explore&area=porthood', 'area switch normalizes xmas=gallery -> 1 and drops house');
   assert.equal(m.mailModeAddress(justSite, '/judique', new URLSearchParams()), null, 'Just Drive brand has no mailModeAddress');
 
@@ -144,17 +148,28 @@ function verify(m) {
     assert.equal(navs.at(-1), '/?touch=1&q=low&mode=explore');
     assert.deepEqual(storeWrites.at(-1), ['mmm.mode', 'explore']);
     pauseLinks.find(a => a.dataset.area === 'judique').click();
-    assert.equal(navs.at(-1), '/?touch=1&q=low&mode=explore&area=judique');
+    assert.equal(navs.at(-1), '/?touch=1&q=low&area=judique&mode=mail', 'from Mail mode, Judique opens in Judique mail mode');
+    pauseLinks.find(a => a.dataset.area === 'porthood').click();
+    assert.equal(navs.at(-1), '/?touch=1&q=low&mode=explore&area=porthood', 'non-mail area Port Hood opens in Just Drive');
 
-    // Non-Mabou explore pause on mail host has Deliver the mail back to Mabou.
+    // Judique explore pause on mail host has Deliver the mail · Judique (stays in Judique).
     const pauseJudique = dom.document.createElement('div');
     pauseJudique.appendChild(dom.document.createElement('section'));
     globalThis.location = { pathname: '/', search: '?area=judique&mode=explore&tour=lights&touch=1' };
     m.mountPauseModeSwitch(pauseJudique, { site: mailSite, areaId: 'judique', mailMode: false, navigate: u => navs.push(u) });
-    assert.ok(pauseJudique.querySelector('#pauseMailMode'), 'explore pause on mail host has Deliver the mail');
+    assert.equal(pauseJudique.querySelector('#pauseMailMode')?.textContent, 'Deliver the mail · Judique');
     pauseJudique.querySelector('#pauseMailMode').click();
-    assert.equal(navs.at(-1), '/?mode=mail&touch=1');
+    assert.equal(navs.at(-1), '/?area=judique&mode=mail&touch=1');
     assert.deepEqual(storeWrites.at(-1), ['mmm.mode', 'mail']);
+
+    // Non-mail West Bay explore pause on mail host has Deliver the mail · Mabou.
+    const pauseWestBay = dom.document.createElement('div');
+    pauseWestBay.appendChild(dom.document.createElement('section'));
+    globalThis.location = { pathname: '/', search: '?area=westbay&mode=explore&tour=lights&touch=1' };
+    m.mountPauseModeSwitch(pauseWestBay, { site: mailSite, areaId: 'westbay', mailMode: false, navigate: u => navs.push(u) });
+    assert.equal(pauseWestBay.querySelector('#pauseMailMode')?.textContent, 'Deliver the mail · Mabou');
+    pauseWestBay.querySelector('#pauseMailMode').click();
+    assert.equal(navs.at(-1), '/?mode=mail&touch=1');
 
     // Title card on mail host (Mabou with #modeChoice) mounts #titleAreas after #dailyChoice.
     const titleCard = dom.document.createElement('div'); titleCard.id = 'titleCard';
@@ -166,15 +181,15 @@ function verify(m) {
     m.mountTitleModeSwitch(titleCard, { site: mailSite, areaId: 'mabou', mailMode: true, navigate: u => navs.push(u) });
     assert.equal(titleCard.children.indexOf(titleCard.querySelector('#titleAreas')), titleCard.children.indexOf(dailyChoice) + 1);
 
-    // Title card in non-Mabou area on mail host mounts #titleBackToMail + #titleAreas.
-    const judiqueCard = dom.document.createElement('div');
-    const jControls = dom.document.createElement('div'); jControls.id = 'titleControls';
-    judiqueCard.append(jControls);
-    globalThis.location = { pathname: '/', search: '?area=judique&mode=explore&tour=lights' };
-    m.mountTitleModeSwitch(judiqueCard, { site: mailSite, areaId: 'judique', mailMode: false, navigate: u => navs.push(u) });
-    assert.ok(judiqueCard.querySelector('#titleBackToMail'), 'non-Mabou title card has Deliver the mail');
-    assert.ok(judiqueCard.querySelector('#titleAreas'), 'non-Mabou title card has Change area');
-    judiqueCard.querySelector('#titleBackToMail').click();
+    // Title card in non-mail area (Port Hood) on mail host mounts #titleBackToMail + #titleAreas returning to Mabou.
+    const portHoodCard = dom.document.createElement('div');
+    const phControls = dom.document.createElement('div'); phControls.id = 'titleControls';
+    portHoodCard.append(phControls);
+    globalThis.location = { pathname: '/', search: '?area=porthood&mode=explore&tour=lights' };
+    m.mountTitleModeSwitch(portHoodCard, { site: mailSite, areaId: 'porthood', mailMode: false, navigate: u => navs.push(u) });
+    assert.ok(portHoodCard.querySelector('#titleBackToMail'), 'non-mail title card has Deliver the mail');
+    assert.ok(portHoodCard.querySelector('#titleAreas'), 'non-mail title card has Change area');
+    portHoodCard.querySelector('#titleBackToMail').click();
     assert.equal(navs.at(-1), '/?mode=mail');
 
     // Settings panel on mail host mounts #settingsSwitch before label[for="exag"] using controller-activatable links (no <select>).
@@ -262,7 +277,7 @@ if (process.argv.includes('--mutations')) {
     ['target=_blank on area link', "link.className = 'msAreaLink';", "link.className = 'msAreaLink'; link.setAttribute('target', '_blank');"],
     ['Just Drive writes mmm.mode', "if (site.brand === 'just') return;", "if (false) return;"],
     ['mail words leak into Just Drive pause', "sub.textContent = ctx.site.brand === 'mail' ? 'Other areas open in Just Drive' : areaById(ctx.areaId).name;", "sub.textContent = 'Mail delivery is in Mabou';"],
-    ['mailModeAddress keeps stale area', "query.delete('area');\n  query.delete('vehicle');", "query.delete('vehicle');"],
+    ['mailModeAddress keeps stale area', "if (target.mail && target.id !== 'mabou') query.set('area', target.id);\n  else query.delete('area');", "if (target.mail && target.id !== 'mabou') query.set('area', target.id);"],
     ['areaSwitchAddress Mabou keeps stale area', "if (area.id === 'mabou') {\n    query.delete('area');", "if (area.id === 'mabou') {"],
     ['areaSwitchAddress keeps daily=1', "'daily', ", ""],
     ['mode switch keeps tour=lights', ", 'tour'", ""],

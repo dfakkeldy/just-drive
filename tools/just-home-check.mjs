@@ -59,7 +59,8 @@ try {
     assert.ok(cardHtml, area.id + ' card');
     assert.ok(cardHtml.includes(`<a class="button" href="/${area.id}" aria-label="Drive in ${area.name}">Drive</a>`), area.id + ' Drive link');
     assert.match(html, new RegExp(`<a class="pin[^"]*" id="pin-${area.id}" href="/${area.id}"`), area.id + ' pin');
-    assert.equal(cardHtml.includes(`href="${MAIL_URL}"`), !!area.mail, area.id + ': mail link only where the mail route is');
+    const expectedMailHref = area.id === 'mabou' ? MAIL_URL : `${MAIL_URL}?mode=mail&amp;area=${area.id}`;
+    assert.equal(cardHtml.includes(`href="${expectedMailHref}"`), !!area.mail, area.id + ': mail link only where the mail route is');
     const era = Object.values(HISTORY_AREAS).find(e => e.id === area.id);
     assert.equal(cardHtml.includes('href="/' + (era?.address ?? '-') + '"'), !!era, area.id + ': 1884 link only for era areas');
     const [x, y] = MAP.pins[area.id];
@@ -70,13 +71,14 @@ try {
   assert.match(html, /No missions and no clock\./);
   assert.match(html, /property="og:image" content="https:\/\/justdrive\.fakkeldy\.ca\/about\/img\/road\.jpg"/);
   assert.match(html, /<figure class="roadPicture"><img src="\/about\/img\/road\.jpg"[^>]+><figcaption>The shore road near Mabou, in the game\.<\/figcaption>/);
-  assert.equal((html.match(/class="mailCentre"/g)??[]).length,1,'only the mail pin has a filled centre');
+  assert.equal((html.match(/class="mailCentre"/g)??[]).length,areas.filter(a=>a.mail).length,'only mail-route pins have a filled centre');
   assert.doesNotMatch(html, /<li>Mail route<\/li>/,'mail caption and action keep the meaning');
   assert.match(html, /free 3D driving game/);
   assert.match(html, /\.pin \.hit\{[^}]*stroke-width:44px;vector-effect:non-scaling-stroke/);
   const luminance=hex=>hex.match(/../g).map(n=>parseInt(n,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
   assert.ok((luminance(html.match(/--maple:#([0-9a-f]{6})/)[1])+.05)/(luminance('0b1620')+.05)>=4.5,'mail action text contrast');
   assert.match(html, /aria-label="Drive in Mabou, mail route too"/);
+  assert.match(html, /aria-label="Drive in Judique, mail route too"/);
   assert.match(html, /\.pin:focus-visible \.halo\{[^}]*stroke:#fff;stroke-width:3/);
   assert.match(html, /\.button.mail\{background:var\(--maple\);color:#0b1620/);
   assert.equal((html.match(/>Drive in 1884<\/a>/g) ?? []).length, Object.keys(HISTORY_AREAS).length);

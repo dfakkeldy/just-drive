@@ -72,6 +72,19 @@ for (const [just, area, era, path, href, words] of [
 }
 delete globalThis.location;
 console.log('PASS both brands link to the other website, same-area and 1884 addresses, home fallback and retained mode choice');
+// Judique Mail Madness title card on the mail host: own title, mode switcher, no Today's run, clean Just Drive link.
+{
+ globalThis.location = new URL('/?mode=mail&area=judique', 'https://mmm.fakkeldy.ca');
+ const roots = dom();
+ current.createTitle(true, () => {}, 'mail', undefined, undefined, false, true, { id: 'today', title: null, radio: true }, false, undefined, 'Judique');
+ const html = roots[0].innerHTML;
+ assert.ok(html.includes('<h1>Judique <span>Mail</span> Madness</h1>'), 'Judique mail title heading');
+ assert.ok(html.includes('Deliver the day’s run around Judique, Cape Breton.'), 'Judique mail lede');
+ assert.ok(html.includes('id="modeMail"') && html.includes('id="modeExplore"') && html.includes('id="modeFired"'), 'Judique mail offers mode choices');
+ assert.ok(!html.includes('id="dailyChoice"'), 'Judique mail omits Mabou-only Today’s run');
+ assert.ok(html.includes('href="https://justdrive.fakkeldy.ca/judique"'), 'Judique mail links to Just Drive Judique');
+ delete globalThis.location;
+}
 const { aboutPage } = await import('./about-pages.mjs');
 for (const [brand, host] of [['mail', 'justdrive'], ['just', 'mmm']]) {
  const html = aboutPage(brand);
