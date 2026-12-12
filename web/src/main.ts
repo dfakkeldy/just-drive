@@ -2651,7 +2651,7 @@ new MutationObserver(() => {
   const open = settingsPanel.classList.contains('open');
   if (open === settingsOpen) return;
   settingsOpen = open;
-  if (!crossingCurtain?.active && open !== (pause.blocked && !pause.screen && !document.hidden)) { pause.setSettings(open); syncPauseUI(); }
+  if ((!open || pauseAllowed()) && open !== (pause.blocked && !pause.screen && !document.hidden)) { pause.setSettings(open); syncPauseUI(); }
 }).observe(settingsPanel, { attributes: true, attributeFilter: ['class'] });
 document.getElementById('resumeGame')!.addEventListener('click', () => { pause.resume(); syncPauseUI(); });
 document.getElementById('pauseEndShift')!.addEventListener('click', () => { pause.resume(); syncPauseUI(); shift.end(); });
