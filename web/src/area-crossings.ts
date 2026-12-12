@@ -358,7 +358,7 @@ export class AreaCrossings {
     if (reason === 'mail') {
       this.prompt.setAttribute('aria-label', 'Route ends here');
       this.promptTitle.textContent = `Route ends here — ${dest} is ahead.`;
-      this.promptNote.textContent = 'Mail delivery is only in Mabou. Continuing in Just Drive leaves your shift.';
+      this.promptNote.textContent = 'Mail delivery is in Mabou and Judique. Continuing in Just Drive leaves your shift.';
       this.continueButton.textContent = 'Continue in Just Drive';
       this.stayButton.textContent = 'Stay on route';
     } else if (reason === 'fleet') {

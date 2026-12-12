@@ -84,6 +84,7 @@ try {
   assert.equal((html.match(/>Drive in 1884<\/a>/g) ?? []).length, Object.keys(HISTORY_AREAS).length);
   for (const place of ['Mabou', 'Judique']) assert.ok(html.includes(`aria-label="Drive in ${place}, 1884"`));
   assert.match(html, /Mabou Mail Madness: the same roads, with a mail route you cannot win\./);
+  assert.match(html, /Judique Mail Madness: the same roads, with a mail route you cannot win\./);
   assert.match(html, /Choose a pin to drive/);
   assert.match(html, /\.button.second\{background:transparent;border:1px solid #e9d2ad/);
   assert.match(html, /@media\(max-width:599px\)\{[^\n]*\.button.second\{width:auto;justify-content:center\}/, 'phone era action keeps its own width');

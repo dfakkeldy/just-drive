@@ -2,7 +2,7 @@
 // Usage: node tools/just-home.mjs <site folder>. Writes just/home/index.html; the Worker answers the exact root of
 // the Just Drive host with it (server/src/index.ts). Static HTML with no script: the pins and cards are plain links.
 // The land outline and the pins come from pipeline/just-map.json (pipeline/40_bake_just_map.py), so the build needs
-// no data/. Mail mode is a Mabou Mail Madness game on its own host; the Mabou card links there.
+// no data/. Mail mode is a Mabou Mail Madness game on its own host; mail-enabled area cards link there.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

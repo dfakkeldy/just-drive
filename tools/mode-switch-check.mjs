@@ -276,7 +276,7 @@ if (process.argv.includes('--mutations')) {
     ['cross-origin Just Drive link', "return pathname + (query.size ? `?${query}` : '');", "return 'https://justdrive.fakkeldy.ca/' + (query.size ? `?${query}` : '');"],
     ['target=_blank on area link', "link.className = 'msAreaLink';", "link.className = 'msAreaLink'; link.setAttribute('target', '_blank');"],
     ['Just Drive writes mmm.mode', "if (site.brand === 'just') return;", "if (false) return;"],
-    ['mail words leak into Just Drive pause', "sub.textContent = ctx.site.brand === 'mail' ? 'Other areas open in Just Drive' : areaById(ctx.areaId).name;", "sub.textContent = 'Mail delivery is in Mabou';"],
+    ['mail words leak into Just Drive pause', "sub.textContent = ctx.site.brand === 'mail' ? 'Mail in Mabou & Judique' : areaById(ctx.areaId).name;", "sub.textContent = 'Mail delivery is in Mabou';"],
     ['mailModeAddress keeps stale area', "if (target.mail && target.id !== 'mabou') query.set('area', target.id);\n  else query.delete('area');", "if (target.mail && target.id !== 'mabou') query.set('area', target.id);"],
     ['areaSwitchAddress Mabou keeps stale area', "if (area.id === 'mabou') {\n    query.delete('area');", "if (area.id === 'mabou') {"],
     ['areaSwitchAddress keeps daily=1', "'daily', ", ""],

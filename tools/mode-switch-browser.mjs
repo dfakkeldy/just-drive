@@ -227,7 +227,7 @@ async function openTab(path, { width, height, mobile, standalone = false, clearS
     await p.checkTarget('#placesMailMode', 'PLACES Deliver the mail button', true);
     await p.tap('#placesClose', 'PLACES Close button', true);
 
-    // Pause in Judique explore -> check Deliver the mail · Judique + all 6 areas uncovered, then switch to Port Hood -> back to Mabou mail!
+    // Pause in Judique explore -> check Deliver the mail · Judique + all 6 areas uncovered, then return to Judique mail!
     await p.tap('#pauseButton', 'Judique HUD PAUSE', false);
     await p.checkTarget('#pauseMailMode', 'Judique Pause Deliver the mail', false);
     await p.shot('after-pause-judique.png');

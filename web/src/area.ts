@@ -59,7 +59,7 @@ export interface Area {
   readonly canal: boolean;
 }
 const features = (enabled: boolean) => ({ worksYard: enabled, colliery: enabled, animals: enabled, roadScene: enabled, fishing: enabled, coast: enabled,
-  landmarks: enabled, fixedShots: enabled, gulfTint: enabled, fixedSun: enabled, route: enabled, mailTitle: enabled });
+  landmarks: enabled, fixedShots: enabled, gulfTint: enabled, fixedSun: enabled });
 const mabouSites = (enabled: boolean) => ({ mabouMain: enabled, porch: enabled, blackstone: enabled, brookVillage: enabled, yardDog: enabled, schoolBus: enabled, hillside: enabled });
 const pointTupperSites = (enabled: boolean) => ({ hawkesbury: enabled, prince: enabled, ptInfrastructure: enabled });
 const area = (id: string, name: string): Area => Object.freeze({ id, name, base: id === 'mabou' ? 'terrain' : `areas/${id}`,

@@ -257,7 +257,7 @@ export function mountPauseModeSwitch(pauseScreen: HTMLElement, ctx: ModeSwitchCo
   const heading = document.createElement('strong');
   heading.textContent = 'Change area';
   const sub = document.createElement('span');
-  sub.textContent = ctx.site.brand === 'mail' ? 'Other areas open in Just Drive' : areaById(ctx.areaId).name;
+  sub.textContent = ctx.site.brand === 'mail' ? 'Mail in Mabou & Judique' : areaById(ctx.areaId).name;
   head.append(heading, sub);
   const list = document.createElement('ul');
   list.className = 'msAreaList msAreaGrid';

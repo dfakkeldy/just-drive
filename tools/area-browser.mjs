@@ -114,8 +114,8 @@ for (const url of urls) {
           const startRoad = await evaluate(`(() => { const p=${JSON.stringify(initial)}; const r=mmm.roads.nearest(p.x,p.z,1000,r=>r.kind>=1&&r.kind<=3); const centre=mmm.roads.nearest(0,0,1000,r=>r.kind>=1&&r.kind<=3); return {distance:r?.dist, heading:r?.heading, centre, ground:mmm.terrain.heightAt(p.x,p.z)}; })()`);
           assert.ok(startRoad.distance < 1, JSON.stringify(startRoad));
           assert.ok(Number.isFinite(startRoad.ground) && startRoad.ground >= 0, 'land under initial spawn');
-          assert.ok(Math.hypot(initial.x, initial.z) < 1000, JSON.stringify(initial));
           if (!result.areaMail || query.get('mode') === 'explore') {
+            assert.ok(Math.hypot(initial.x, initial.z) < 1000, JSON.stringify(initial));
             assert.ok(Math.hypot(initial.x-startRoad.centre.x,initial.z-startRoad.centre.z)<1, 'nearest public road to village');
           }
           assert.ok(Math.abs(Math.sin(initial.heading-startRoad.heading))<.15, 'heading along the public road');

@@ -279,7 +279,7 @@ const christmasSettings = DAILY
 
 const page = pageState(params, import.meta.env.DEV, SITE.brand === 'just' ? document.title : undefined);
 if (ERA.title) page.setTitle(ERA.title, true);
-else if (SITE.brand !== 'just' && AREA.mailTitle && AREA.id !== 'mabou') page.setTitle(`${AREA.name} Mail Madness`, true);
+else if (!import.meta.env.DEV && SITE.brand !== 'just' && AREA.mailTitle && AREA.id !== 'mabou') page.setTitle(`${AREA.name} Mail Madness`, true);
 trackHomeScreen();
 const isEmbeddedFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const backCamera = shouldShowCameraBack(params, isEmbeddedFrame);
