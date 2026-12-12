@@ -87,7 +87,7 @@ for(const c of cem){
 }
 
 // 5. Store gable sign and blank-board privacy guard:
-//    Only the store front gable sign carries WAYNE'S (plain bold red on off-white, readable from Highway 19);
+//    Only the store front gable sign carries WAYNE’S (plain bold red on off-white, readable from Highway 19);
 //    every other sign and board in the village stays blank.
 const villageSource=readFileSync('web/src/judique-village.ts','utf8');
 const FORBIDDEN_MARKS=new RegExp(
