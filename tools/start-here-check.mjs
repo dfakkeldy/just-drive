@@ -198,18 +198,19 @@ function captureMain(text,vehicle,placeAtStart,multiplayer={choice:{on:false,roo
   // (compiled from TypeScript, with no fleet, as in an ordinary one-vehicle visit), not from a hand-written copy.
   const declaration=text.match(/^const startPlacement = [\s\S]*?^\}? ?: vehicle;$/m)?.[0];assert.ok(declaration,'main startPlacement declaration exists');
   const startPlacement=ts.transpileModule(declaration,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const run=new Function('startHere','placeAtStart','vehicle','multiplayer','readServedAreaBoxes',`const gameMode='explore',ERA={id:'today'},AREA={id:'mabou'},SITE={brand:'mail'},manifest={village:[624271,5103301],mid:[616076,5095140,632460,5111524]},roads={roads:[]},buildings=null,fleet=null,airportDrag=null,mountainHint=null;let waitingToDrive=false,camReady=true,mode='fly';${startPlacement}\n${call};return {state:()=>({waitingToDrive,camReady,mode}),setVehicle(next){vehicle=next;}};`);
-  const {state,setVehicle}=run(value=>options=value,placeAtStart,vehicle,multiplayer,async()=>[]);return {options,state,setVehicle};
+  const run=new Function('startHere','placeAtStart','vehicle','multiplayer','readServedAreaBoxes',`const gameMode='explore',ERA={id:'today'},AREA={id:'mabou'},SITE={brand:'mail'},manifest={village:[624271,5103301],mid:[616076,5095140,632460,5111524]},roads={roads:[]},buildings=null,fleet=null,airportDrag=null,mountainHint=null,churchParcel={marks:0,markUnrecordable(){this.marks++;}};let waitingToDrive=false,camReady=true,mode='fly';${startPlacement}\n${call};return {marks:()=>churchParcel.marks,state:()=>({waitingToDrive,camReady,mode}),setVehicle(next){vehicle=next;}};`);
+  const {marks,state,setVehicle}=run(value=>options=value,placeAtStart,vehicle,multiplayer,async()=>[]);return {options,marks,state,setVehicle};
 }
 function mainAdapter(text,m) {
   const bounds=[-50,-50,50,50],multiplayer={choice:{on:false,room:null}},calls=[];
   const vehicle={bounds,x:0,z:0,heading:0,placementGuard:null,restart(x,z,heading){calls.push([x,z,heading]);const p={x,z,heading};if(this.placementGuard&&!this.placementGuard(p))return;Object.assign(this,p);}};
   const guard=function(){assert.equal(this,vehicle,'preserve the original guard receiver');return true;};vehicle.placementGuard=guard;
-  const {options,state,setVehicle}=captureMain(text,vehicle,m.placeAtStart,multiplayer);
+  const {options,marks,state,setVehicle}=captureMain(text,vehicle,m.placeAtStart,multiplayer);
   assert.equal(options.bounds,bounds,'main passes the actual vehicle bounds');assert.equal(options.multiplayer,multiplayer);
   assert.equal(options.place({x:10,z:20,heading:1}),true,'main returns the observed placement outcome');
   assert.deepEqual(calls,[[10,20,1]],'main place calls real restart path with selected point');assert.equal(vehicle.placementGuard,guard);
   assert.deepEqual(state(),{waitingToDrive:true,camReady:false,mode:'drive'});
+  assert.equal(marks(),1,'a church parcel trip moved by Start Here cannot set a record');
   // Replacing the solo driven vehicle (e.g. mountain-road SxS swap) redirects Start Here to the new vehicle.
   const swappedCalls=[];
   const swapped={bounds,x:0,z:0,heading:0,placementGuard:null,restart(x,z,heading){swappedCalls.push([x,z,heading]);const p={x,z,heading};if(this.placementGuard&&!this.placementGuard(p))return;Object.assign(this,p);}};
@@ -229,7 +230,7 @@ async function realPlacement(m,text=main,kinds=['nearest','nearest-reversed','ne
       const {vehicle:v,roads,towing,point,village}=rig;
       assert.equal(towing.attached,true,'real fixture has an attached trailer');
       const guard=v.placementGuard,old={x:v.x,z:v.z,heading:v.heading,tx:towing.x,tz:towing.z};
-      const {options,state}=captureMain(text,v,m.placeAtStart,null),place=options.place,attempts=[];
+      const {options,marks,state}=captureMain(text,v,m.placeAtStart,null),place=options.place,attempts=[];
       m.carryPoint(store,point,'mabou');
       m.startHere({...options,village,roads:roads.roads,place(candidate){
         const accepted=place(candidate);attempts.push({...candidate,accepted,actualX:v.x,actualZ:v.z});
@@ -253,6 +254,7 @@ async function realPlacement(m,text=main,kinds=['nearest','nearest-reversed','ne
         assert.deepEqual({x:v.x,z:v.z,heading:v.heading,tx:towing.x,tz:towing.z},old,'no fit retains the usual pose for truck and trailer');
         assert.match(message,/Could not find a road start that fits.*usual place/,'no fit must never claim success');
         assert.ok(attempts.every(a=>a.accepted===false));assert.equal(state().waitingToDrive,false,'failed callback does not set success-only flags');
+        assert.equal(marks(),0,'a refused start leaves the church parcel trip as it was');
       }
       assert.ok(attempts.length<=m.MAX_START_CANDIDATES,'small fixed attempt cap');
       for(let i=0;i<attempts.length;i++) {
@@ -630,6 +632,10 @@ if(process.argv.includes('--mutations')) {
   const bounds='buildings: buildings?.clear ?? [], bounds: vehicle.bounds';assert.equal(main.split(bounds).length,2);
   assert.throws(()=>mainAdapter(main.replace(bounds,'buildings: buildings?.clear ?? [], bounds: null'),m),assert.AssertionError);
   console.log('KILLED main bounds omitted');
+  const mark='churchParcel?.markUnrecordable(); ';assert.equal(main.split(mark).length,2);
+  assert.throws(()=>mainAdapter(main.replace(mark,''),m),/cannot set a record/);
+  await assert.rejects(()=>realPlacement(m,main.replace(mark,'').replace('const placed = '+anchor+';','const placed = '+anchor+'; '+mark),['none']),/refused start leaves the church parcel trip/);
+  console.log('KILLED church parcel mark missing, or made on a refused start');
 }
 if(process.argv.includes('--prior')) {
   const prior=await compile(readBaseline('start-here-first','web/src/start-here.ts'));
