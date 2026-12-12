@@ -27,7 +27,7 @@
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music API, model music_v2_5, song id Gnw1NFpeQ7nzeY9WhWs3",
       "date": "2026-11-11",
-      "text": "The songs on {dials} are about places around Mabou; their words and music were made for the game with AI tools (Claude and ElevenLabs Music)."
+      "text": "The songs on {dials} are about places around Mabou; Claude wrote the words and ElevenLabs Music made the music."
     },
     "talk": {
       "by": "words by the radio thread (Claude), written for the game; voices are ElevenLabs stock voices",
@@ -1973,6 +1973,12 @@
             "source": "ElevenLabs Music API, model music_v2_5, song id wYZqru2KOZ7hkaGZw7hx",
             "date": "2026-11-16"
           }
+        },
+        {
+          "source": "word-is-bond",
+          "title": "Word Is Bond",
+          "public": true,
+          "credit": "suno"
         },
         {
           "source": "saturday-at-the-hall-dance",
