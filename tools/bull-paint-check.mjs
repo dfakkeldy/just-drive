@@ -44,6 +44,8 @@ function verify(m, label = 'base') {
     bullPalette,
     bullPromptCopy,
     computeEaselStance,
+    galleryStorageKey,
+    isAllowedGalleryDataUrl,
     isBullPaintTrip,
     isSafeEaselStance,
     painterComment,
@@ -51,7 +53,6 @@ function verify(m, label = 'base') {
     readGallery,
     removeFromGallery,
     saveToGallery,
-    shouldHoldShiftClock,
     suggestTitle,
     titlePool,
   } = m;
@@ -69,8 +70,9 @@ function verify(m, label = 'base') {
   assert.equal(isBullPaintTrip(new URLSearchParams('trip=paint-bull')), true, `${label}: trip=paint-bull`);
   assert.equal(isBullPaintTrip(new URLSearchParams('trip=church-parcel')), false, `${label}: other trip ignored`);
 
-  // 2. Mail clock joke: never holds the shift clock
-  assert.equal(shouldHoldShiftClock(), false, `${label}: shift clock must keep running while painting`);
+  // 2. Mode-separated gallery keys & controller Y badge
+  assert.notEqual(galleryStorageKey(true), galleryStorageKey(false), `${label}: mail and explore use separate gallery keys`);
+  assert.match(bullPromptCopy(false, 'gamepad').action, /· Y$/, `${label}: gamepad prompt advertises Y button`);
 
   // 3. Safe easel stance on synthetic road (bull at x=-5.3, z=-100)
   const synth = syntheticRoad();
@@ -133,7 +135,7 @@ function verify(m, label = 'base') {
   assert.equal(s.strokes, 0);
   assert.equal(s.completedCount, 1);
 
-  // Shift closing time closes easel cleanly and keeps draft
+  // Shift closing time closes easel cleanly and keeps draft resumable into the next shift
   s.openEasel();
   s.recordStroke(0.15);
   s.closeForShiftEnd();
@@ -141,12 +143,15 @@ function verify(m, label = 'base') {
   assert.equal(s.hasDraft, true);
   assert.equal(s.shiftEndedClosed, true);
 
-  // New shift resets all transient state
+  // Next shift resets transient state while keeping the interrupted draft resumable
   s.resetForNewShift();
   assert.equal(s.open, false);
+  assert.equal(s.hasDraft, true, `${label}: interrupted draft survives into next shift`);
+  assert.equal(s.strokes, 1);
+  assert.equal(s.dustHits, 0);
+  s.discardDraft();
   assert.equal(s.hasDraft, false);
   assert.equal(s.strokes, 0);
-  assert.equal(s.dustHits, 0);
 
   // 5. Passing vehicle gravel dust rule (reusing painterDust)
   assert.equal(passingVehicleDustsPaint({ speed: 12, distance: 8, roadDistance: 1.0, halfWidth: 2.6, kind: 3, wetWeather: false, strokes: 3 }), true, `${label}: fast gravel pass dusts wet paint`);
@@ -189,22 +194,30 @@ function verify(m, label = 'base') {
   assert.match(painterComment({ hatOn: true, dustHits: 0, mailMode: false, painterPresent: false, coverage: 0.6, seed: 1 }), /hat/i, `${label}: hat comment mentions hat`);
   assert.match(painterComment({ hatOn: false, dustHits: 1, mailMode: false, painterPresent: false, coverage: 0.6, seed: 1 }), /dust/i, `${label}: dust comment mentions dust`);
 
-  // 8. Bounded local-storage gallery
+  // 8. Bounded mode-separated local-storage gallery + strict JPEG/PNG data-URL filter + blocked-storage memory fallback
   const mem = makeMemoryStorage();
+  const exploreKey = galleryStorageKey(false);
+  const mailKey = galleryStorageKey(true);
   let lastSaved = [];
   for (let i = 1; i <= 5; i++) {
-    lastSaved = saveToGallery(mem, { id: `p${i}`, title: `Study ${i}`, date: '2026-12-12', comment: 'Good.', hat: false, dataUrl: 'data:image/jpeg;base64,AAAA' });
+    lastSaved = saveToGallery(mem, { id: `p${i}`, title: `Study ${i}`, date: '2026-12-12', comment: 'Good.', hat: false, dataUrl: 'data:image/jpeg;base64,AAAA' }, exploreKey);
   }
   assert.equal(lastSaved.length, BULL_PAINT.maxSavedGallery, `${label}: saveToGallery caps write at ${BULL_PAINT.maxSavedGallery}`);
-  const saved = readGallery(mem);
+  const saved = readGallery(mem, exploreKey);
   assert.equal(saved.length, BULL_PAINT.maxSavedGallery, `${label}: gallery capped at ${BULL_PAINT.maxSavedGallery}`);
   assert.equal(saved[0].id, 'p5', `${label}: newest first`);
-  assert.equal(removeFromGallery(mem, 'p5').length, BULL_PAINT.maxSavedGallery - 1, `${label}: remove works`);
-  // Reject non-image dataUrl & handle blocked storage
-  saveToGallery(mem, { id: 'bad', title: 'Bad', date: '2026-12-12', comment: 'No', hat: false, dataUrl: 'javascript:alert(1)' });
-  assert.ok(!readGallery(mem).some(x => x.id === 'bad'), `${label}: non-image URL rejected`);
-  assert.deepEqual(readGallery(makeMemoryStorage({ throwRead: true })), [], `${label}: blocked read safe`);
-  assert.doesNotThrow(() => saveToGallery(makeMemoryStorage({ throwWrite: true }), { id: 'x', title: 'X', date: '2026-12-12', comment: 'Ok', hat: false, dataUrl: 'data:image/jpeg;base64,AA' }), `${label}: blocked write safe`);
+  assert.equal(readGallery(mem, mailKey).length, 0, `${label}: mail gallery isolated from explore gallery`);
+  assert.equal(removeFromGallery(mem, 'p5', exploreKey).length, BULL_PAINT.maxSavedGallery - 1, `${label}: remove works`);
+  // Reject non-image and SVG dataUrls
+  assert.equal(isAllowedGalleryDataUrl('data:image/jpeg;base64,AAAA'), true);
+  assert.equal(isAllowedGalleryDataUrl('data:image/png;base64,AAAA'), true);
+  assert.equal(isAllowedGalleryDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false, `${label}: SVG data URL rejected`);
+  saveToGallery(mem, { id: 'bad', title: 'Bad', date: '2026-12-12', comment: 'No', hat: false, dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }, exploreKey);
+  assert.ok(!readGallery(mem, exploreKey).some(x => x.id === 'bad'), `${label}: SVG URL rejected on save`);
+  const memFallback = [{ id: 'mem1', title: 'In Memory', date: '2026-12-12', comment: 'Ok', hat: false, dataUrl: 'data:image/jpeg;base64,AA' }];
+  assert.equal(readGallery(makeMemoryStorage({ throwRead: true }), exploreKey, memFallback).length, 1, `${label}: blocked read preserves in-memory fallback`);
+  const afterBlockedWrite = saveToGallery(makeMemoryStorage({ throwWrite: true }), { id: 'x', title: 'X', date: '2026-12-12', comment: 'Ok', hat: false, dataUrl: 'data:image/jpeg;base64,AA' }, exploreKey, memFallback);
+  assert.equal(afterBlockedWrite.length, 2, `${label}: blocked write retains in-memory entry`);
 }
 
 verify(rules, 'base');
@@ -248,13 +261,19 @@ if (existsSync(manifestPath) && existsSync(roadsPath)) {
   console.log('SKIP baked Mabou Mines Road check (data/baked absent in clean clone)');
 }
 
-// Source wiring guards: lazy load + zero normal-driving draw calls + mail clock + controller/Esc exit
+// Source wiring guards: lazy load + zero normal-driving draw calls + mail clock + menu/controller/Esc exit + async open guard
 const mainSrc = readFileSync(resolve(ROOT, 'web/src/main.ts'), 'utf8');
 const triggerSrc = readFileSync(resolve(ROOT, 'web/src/bull-paint-trigger.ts'), 'utf8');
+const studioSrc = readFileSync(resolve(ROOT, 'web/src/bull-paint.ts'), 'utf8');
 assert.ok(!/import\s+[^'"]*['"]\.\/bull-paint['"]/.test(mainSrc), 'main.ts must not statically import bull-paint.ts');
 assert.ok(triggerSrc.includes("import('./bull-paint')"), 'bull-paint-trigger.ts lazy-loads bull-paint.ts on open');
+assert.ok(triggerSrc.includes('token !== this.openToken || !this.opts.canOpenNow()'), 'trigger cancels stale async open');
 assert.ok(!triggerSrc.includes('THREE.Mesh') && !triggerSrc.includes('THREE.BufferGeometry'), 'trigger creates zero 3D meshes');
+assert.ok(!studioSrc.includes('passingDustDelay') && !studioSrc.includes('passingDustTriggered'), 'studio uses real passing vehicles only (no fake dust timer)');
 assert.ok(!/shift\.clockHold\s*=[^\n]*bullPaint/.test(mainSrc), 'main.ts shift.clockHold never holds the mail clock for bullPaint');
+assert.ok(mainSrc.includes('canOpen: (): boolean => started && !bullPaint?.busy'), 'PlacesUI and BigMap stay closed while painting');
+assert.ok(mainSrc.includes('if (bullPaint && bullPaintTrip && !multiplayer?.choice.on)'), 'pinned trip respects multiplayer gate');
+assert.ok(mainSrc.includes('if ((shift.ended || endings.busy) && bullPaint?.busy) bullPaint.closeForShiftEnd()'), 'closing time and endings close easel cleanly');
 assert.ok(readFileSync(resolve(ROOT, 'web/src/gamepad.ts'), 'utf8').includes('#bullPaintModal'), 'gamepad MENUS registers #bullPaintModal');
 assert.ok(mainSrc.includes('interiors.busy || !!bullPaint?.busy'), 'Escape leaves bullPaint before toggling pause');
 assert.ok(mainSrc.includes('if (bullPaint?.busy) bullPaint.leave()'), 'gamepad buttons leave bullPaint');
@@ -266,14 +285,16 @@ if (process.argv.includes('--mutations')) {
   const mutants = [
     ['allow 1884 era', "info.era === 'today'", 'true'],
     ['allow multiplayer', '!info.multiplayer', 'true'],
-    ['hold mail shift clock', 'return false;\n}', 'return true;\n}'],
+    ['share gallery key across modes', 'return mailMode ? BULL_PAINT.storageKeyMail : BULL_PAINT.storageKeyExplore;', 'return BULL_PAINT.storageKeyExplore;'],
+    ['allow SVG gallery URL', 'const ALLOWED_DATA_IMAGE = /^data:image\\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/;', 'const ALLOWED_DATA_IMAGE = /^data:image\\//;'],
     ['place easel on road', 'Math.max(BULL_PAINT.easelSideOffset, road.halfWidth + BULL_PAINT.minRoadClearance)', '0.5'],
     ['place easel on guardrail side', 'const easelSideSign = -bullSideSign;', 'const easelSideSign = bullSideSign;'],
     ['ignore speed limit on prompt', 'Math.abs(input.speed) <= BULL_PAINT.maxSpeed', 'true'],
     ['lose draft on mid-painting leave', 'this.hasDraft = this.strokes > 0;', 'this.hasDraft = false;'],
+    ['wipe interrupted draft on next shift', 'this.open = false;\n    this.dismissed = false;\n    this.dustHits = 0;', 'this.open = false;\n    this.hasDraft = false;\n    this.dismissed = false;\n    this.dustHits = 0;'],
     ['dust during wet weather', 'if (args.wetWeather || args.strokes <= 0) return false;', 'if (args.strokes <= 0) return false;'],
     ['leak mail word into Just Drive comment', "if (ctx.mailMode) {", "if (true) {"],
-    ['uncapped local-storage gallery', '.slice(0, BULL_PAINT.maxSavedGallery)', ''],
+    ['uncapped local-storage gallery', 'const next = valid ? [entry, ...prev].slice(0, BULL_PAINT.maxSavedGallery) : prev;', 'const next = valid ? [entry, ...prev] : prev;'],
   ];
 
   async function loadMutated(source) {

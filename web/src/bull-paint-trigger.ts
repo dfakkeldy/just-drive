@@ -70,6 +70,7 @@ export interface BullPaintTriggerOptions {
   readonly painterPresent: () => boolean;
   readonly shiftClockText: () => string;
   readonly passingVehicles: () => readonly PassingVehicleSample[];
+  readonly canOpenNow: () => boolean;
   readonly onExitRestore: () => void;
 }
 
@@ -88,6 +89,7 @@ export class BullPaintTrigger {
   private readonly dismissBtn = document.createElement('button');
   private studio: BullPaintStudio | null = null;
   private loading = false;
+  private openToken = 0;
   private autoOpenPending = false;
   private lastDevice: 'keyboard' | 'touch' | 'gamepad' | null = null;
   private lastResuming: boolean | null = null;
@@ -143,17 +145,19 @@ export class BullPaintTrigger {
   }
 
   resetForNewShift(): void {
+    this.openToken++;
     this.autoOpenPending = false;
     if (this.studio?.busy) {
-      this.studio.leave(false);
+      this.studio.closeForShiftEnd();
       this.studio.restoreCamera(this.opts.camera);
     }
-    this.studio?.clearCanvas();
     this.state.resetForNewShift();
     this.prompt.hidden = true;
   }
 
   closeForShiftEnd(): void {
+    this.openToken++;
+    this.autoOpenPending = false;
     if (!this.studio?.busy) return;
     this.studio.closeForShiftEnd();
     this.studio.restoreCamera(this.opts.camera);
@@ -161,18 +165,26 @@ export class BullPaintTrigger {
   }
 
   leave(): void {
+    this.openToken++;
     if (!this.studio?.busy) return;
     this.studio.leave(false);
   }
 
+  handleEscape(): void {
+    if (this.loading) { this.openToken++; return; }
+    this.studio?.handleEscape();
+  }
+
   async open(): Promise<boolean> {
-    if (!this.stance || this.busy) return false;
+    if (!this.stance || this.busy || !this.opts.canOpenNow()) return false;
+    const token = ++this.openToken;
     this.prompt.hidden = true;
     this.autoOpenPending = false;
     if (!this.studio) {
       this.loading = true;
       try {
         const mod = await import('./bull-paint');
+        if (token !== this.openToken || !this.opts.canOpenNow()) return false;
         const host: BullPaintHost = {
           stance: this.stance,
           mailMode: this.opts.mailMode,
@@ -200,6 +212,7 @@ export class BullPaintTrigger {
         this.loading = false;
       }
     }
+    if (token !== this.openToken || !this.opts.canOpenNow()) return false;
     this.studio.open(this.opts.camera);
     return true;
   }

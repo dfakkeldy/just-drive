@@ -110,7 +110,7 @@ async function runFlow({ label, phone, hat, mailMode }) {
   const hatQ = hat ? 'christmas=1&date=2026-12-20&hour=14' : 'christmas=0&date=2026-10-14&hour=14';
   const phoneQ = phone ? '&touch=1&q=low' : '';
   await open(phone, `${modeQ}&${BULL_AT}&${hatQ}&weather=clear&day=3&radio=0&run=1${phoneQ}`);
-  await read(`localStorage.removeItem('mmm.bullPaint.v1')`);
+  await read(`localStorage.removeItem('mmm.bullPaint.mail.v1'); localStorage.removeItem('mmm.bullPaint.explore.v1')`);
 
   // Wait for Blender bull + prompt
   await until(`${label}: bull loaded & prompt`, `!!window.mmm?.bullPaint?.promptVisible && !!window.mmm?.animals?.bullPosition?.loaded`, 40);
@@ -119,9 +119,9 @@ async function runFlow({ label, phone, hat, mailMode }) {
   }
   await sleep(400);
 
-  // Lazy load proof: studio module is NOT instantiated until the player opens the easel!
-  const beforeStudio = await read(`window.mmm.bullPaint.activeStudio === null`);
-  assert.equal(beforeStudio, true, `${label}: paint studio not loaded before opening easel`);
+  // Lazy load proof: neither studio instance nor bull-paint module resource loaded before opening easel!
+  const beforeLazy = await read(`({ studioNull: window.mmm.bullPaint.activeStudio === null, paintLoaded: performance.getEntriesByType('resource').some(e => e.name.includes('bull-paint.ts') || e.name.includes('bull-paint-')) })`);
+  assert.deepEqual(beforeLazy, { studioNull: true, paintLoaded: false }, `${label}: paint studio module not loaded before opening easel`);
 
   const prompt = await boxInfo('bullPaintPrompt');
   assert.ok(prompt?.shown && prompt.inside && !prompt.overflow, `${label}: prompt visible and inside viewport`);
@@ -129,10 +129,21 @@ async function runFlow({ label, phone, hat, mailMode }) {
   await shot(`${label}-prompt`);
 
   // Open the easel via real tap/click
-  const clockBefore = mailMode ? await read(`window.mmm.shift.elapsed`) : 0;
   await pressSelector(phone, '#bullPaintOpenBtn');
   await until(`${label}: easel modal open`, `!!window.mmm?.bullPaint?.busy && !document.getElementById('bullPaintModal')?.hidden`, 15);
   await sleep(700); // allow live WebGL capture + charcoal under-sketch
+  // Sample shift clock STRICTLY inside the open easel session
+  const clockInEaselBefore = mailMode ? await read(`window.mmm.shift.elapsed`) : 0;
+
+  // Verify P / L / M shortcuts do NOT open Pause, Places, or BigMap behind the easel
+  if (!phone) {
+    await pressKey('p', 'KeyP');
+    await pressKey('l', 'KeyL');
+    await pressKey('m', 'KeyM');
+    await sleep(100);
+    const leaked = await read(`({ pause: !document.getElementById('pauseScreen')?.hidden, places: !!window.mmm.places?.busy, map: !!window.mmm.bigMap?.busy, stillOpen: !!window.mmm.bullPaint?.busy })`);
+    assert.deepEqual(leaked, { pause: false, places: false, map: false, stillOpen: true }, `${label}: P/L/M blocked while painting`);
+  }
 
   const modal = await boxInfo('bullPaintModal');
   assert.ok(modal?.shown && !modal.overflow, `${label}: easel modal fits cleanly`);
@@ -187,8 +198,8 @@ async function runFlow({ label, phone, hat, mailMode }) {
   await sleep(300);
 
   if (mailMode) {
-    const clockAfter = await read(`window.mmm.shift.elapsed`);
-    assert.ok(clockAfter > clockBefore + 0.5, `${label}: mail shift clock kept running while painting (${clockBefore.toFixed(1)} -> ${clockAfter.toFixed(1)})`);
+    const clockInEaselAfter = await read(`window.mmm.shift.elapsed`);
+    assert.ok(clockInEaselAfter > clockInEaselBefore + 0.5, `${label}: mail shift clock kept running while easel stayed open (${clockInEaselBefore.toFixed(1)} -> ${clockInEaselAfter.toFixed(1)})`);
     const clockPill = await boxInfo('bullPaintClock');
     assert.ok(clockPill?.shown, `${label}: mail shift clock pill visible while painting`);
   }
@@ -198,22 +209,37 @@ async function runFlow({ label, phone, hat, mailMode }) {
   await until(`${label}: finish panel visible`, `!document.getElementById('bullPaintFinishPanel').hidden`, 10);
   await sleep(350);
 
+  const storageKey = mailMode ? 'mmm.bullPaint.mail.v1' : 'mmm.bullPaint.explore.v1';
+  // Verify opening finish panel does NOT save prematurely before signing
+  const preSignSaved = await read(`JSON.parse(localStorage.getItem(${JSON.stringify(storageKey)}) || '[]').length`);
+  assert.equal(preSignSaved, 0, `${label}: finish panel does not prematurely save before signing`);
+
   const finishData = await read(`({
     title: document.getElementById('bullPaintTitleInput').value,
     comment: document.getElementById('bullPaintComment').textContent,
     previewOk: document.getElementById('bullPaintPreview').src.startsWith('data:image/png'),
-    savedCount: JSON.parse(localStorage.getItem('mmm.bullPaint.v1') || '[]').length,
     overflow: document.documentElement.scrollWidth > innerWidth + 1,
   })`);
-  assert.ok(finishData.title.length >= 4 && finishData.previewOk && finishData.savedCount >= 1 && !finishData.overflow, `${label}: finish panel valid (${JSON.stringify(finishData)})`);
+  assert.ok(finishData.title.length >= 4 && finishData.previewOk && !finishData.overflow, `${label}: finish panel valid (${JSON.stringify(finishData)})`);
   if (!mailMode) {
     assert.doesNotMatch(`${finishData.title} ${finishData.comment}`, MAIL_WORDS, `${label}: finish view free of mail words in Just Drive`);
   }
   await shot(`${label}-finished`);
 
-  // Leave cleanly back to road
+  // Edit title, shuffle once, edit again, and sign & back to road — confirm ONE gallery entry with edited title!
+  const customTitle = hat ? 'Winter Bull Above the Sea' : 'Mabou Mines Afternoon';
+  await pressSelector(phone, '#bullPaintShuffleTitle');
+  await read(`(()=>{const i=document.getElementById('bullPaintTitleInput');i.value=${JSON.stringify(customTitle)};i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await pressSelector(phone, '#bullPaintDoneRoad');
   await until(`${label}: back on road after finish`, `!window.mmm.bullPaint.busy`, 10);
+
+  const savedRows = await read(`JSON.parse(localStorage.getItem(${JSON.stringify(storageKey)}) || '[]')`);
+  assert.equal(savedRows.length, 1, `${label}: exactly one signed painting saved (no duplicates)`);
+  assert.equal(savedRows[0].title, customTitle, `${label}: signed title matches player edit`);
+  // Cross-mode gallery isolation: opposite mode key must stay empty
+  const otherKey = mailMode ? 'mmm.bullPaint.explore.v1' : 'mmm.bullPaint.mail.v1';
+  const otherRows = await read(`JSON.parse(localStorage.getItem(${JSON.stringify(otherKey)}) || '[]')`);
+  assert.equal(otherRows.length, 0, `${label}: opposite mode gallery untouched`);
 }
 
 // 1. Desktop (1280x800) with Santa hat (mail mode — verifies shift clock running + hat)
@@ -225,11 +251,12 @@ await runFlow({ label: 'phone-hat', phone: true, hat: true, mailMode: true });
 // 4. Phone (390x844) without Santa hat (Just Drive mode)
 await runFlow({ label: 'phone-nohat', phone: true, hat: false, mailMode: false });
 
-// 5. Pinned trip link (?trip=paint-bull) auto-opens at the easel
-await open(false, 'mode=explore&trip=paint-bull&christmas=0&weather=clear&day=2&radio=0&run=1');
+// 5. Pinned trip link (?trip=paint-bull) auto-opens at the easel & shift closing time closes cleanly keeping draft
+await open(false, 'mode=mail&trip=paint-bull&christmas=0&weather=clear&day=3&radio=0&run=1');
 await until('trip=paint-bull auto-opens easel', `!!window.mmm?.bullPaint?.busy`, 40);
-await pressKey('Escape', 'Escape');
-await until('trip=paint-bull leaves via Esc', `!window.mmm.bullPaint.busy`, 10);
+await dragOnCanvas(false, [[0.35, 0.50], [0.60, 0.52]]);
+await read(`window.mmm.shift.end()`);
+await until('shift closing closes easel and keeps draft', `!window.mmm.bullPaint.busy && window.mmm.bullPaint.state.hasDraft && !document.getElementById('shiftReport').hidden`, 10);
 
 // 6. 1884 era completely excludes bull painting
 await open(false, `mode=explore&era=1884&${BULL_AT}&weather=clear&radio=0&run=1`);

@@ -28,14 +28,18 @@ export const BULL_PAINT = Object.freeze({
   /** Local-storage gallery cap on this device. */
   maxSavedGallery: 3,
   maxThumbnailChars: 120_000,
-  storageKey: 'mmm.bullPaint.v1',
+  storageKeyMail: 'mmm.bullPaint.mail.v1',
+  storageKeyExplore: 'mmm.bullPaint.explore.v1',
   tripId: 'paint-bull',
   /** Gravel road dust thresholds reused from painter-rules.ts. */
   dustSpeed: PAINTER.speed,
   dustRange: PAINTER.range,
-  /** Seconds of calm dry-road painting before a passing local pickup can kick up dust if no other vehicle passed. */
-  passingDustDelay: 38,
 });
+
+/** Separate local-storage gallery keys so mail-mode comments never appear in Just Drive. */
+export function galleryStorageKey(mailMode: boolean): string {
+  return mailMode ? BULL_PAINT.storageKeyMail : BULL_PAINT.storageKeyExplore;
+}
 
 export interface BullPaintAvailability {
   areaId: string;
@@ -218,7 +222,7 @@ export interface PromptCopy {
 
 /** Roadside prompt copy. Strictly free of mail-brand words when mailMode is false. */
 export function bullPromptCopy(resuming: boolean, device: 'keyboard' | 'touch' | 'gamepad'): PromptCopy {
-  const key = device === 'touch' ? '' : device === 'gamepad' ? ' · A' : ' · G';
+  const key = device === 'touch' ? '' : device === 'gamepad' ? ' · Y' : ' · G';
   return {
     heading: 'HIGHLAND BULL · EASEL',
     text: resuming
@@ -386,14 +390,19 @@ export class BullPaintSessionState {
     this.shiftEndedClosed = true;
   }
 
+  /** Reset transient shift state while keeping an unfinished draft resumable on the next day. */
   resetForNewShift(): void {
     this.open = false;
-    this.hasDraft = false;
     this.dismissed = false;
+    this.dustHits = 0;
+    this.shiftEndedClosed = false;
+  }
+
+  discardDraft(): void {
+    this.hasDraft = false;
     this.strokes = 0;
     this.coverage = 0;
     this.dustHits = 0;
-    this.shiftEndedClosed = false;
   }
 }
 
@@ -411,24 +420,34 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
+const ALLOWED_DATA_IMAGE = /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+
+export function isAllowedGalleryDataUrl(url: string): boolean {
+  return url.length <= BULL_PAINT.maxThumbnailChars && ALLOWED_DATA_IMAGE.test(url);
+}
+
 export function sanitizeTitle(raw: string, fallback: string): string {
   const cleaned = raw.replace(/\s+/g, ' ').trim().slice(0, 60);
   return cleaned || fallback;
 }
 
-export function readGallery(storage: Pick<StorageLike, 'getItem'> | null): SavedPainting[] {
-  if (!storage) return [];
+export function readGallery(
+  storage: Pick<StorageLike, 'getItem'> | null,
+  storageKey: string = BULL_PAINT.storageKeyExplore,
+  fallback: readonly SavedPainting[] = [],
+): SavedPainting[] {
+  if (!storage) return [...fallback].slice(0, BULL_PAINT.maxSavedGallery);
   try {
-    const raw = storage.getItem(BULL_PAINT.storageKey);
-    if (!raw) return [];
+    const raw = storage.getItem(storageKey);
+    if (!raw) return [...fallback].slice(0, BULL_PAINT.maxSavedGallery);
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) return [...fallback].slice(0, BULL_PAINT.maxSavedGallery);
     const out: SavedPainting[] = [];
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
       if (typeof item.id !== 'string' || typeof item.title !== 'string' || typeof item.date !== 'string'
         || typeof item.comment !== 'string' || typeof item.dataUrl !== 'string') continue;
-      if (!item.dataUrl.startsWith('data:image/') || item.dataUrl.length > BULL_PAINT.maxThumbnailChars) continue;
+      if (!isAllowedGalleryDataUrl(item.dataUrl)) continue;
       out.push({
         id: item.id,
         title: sanitizeTitle(item.title, 'Highland Bull Study'),
@@ -441,21 +460,26 @@ export function readGallery(storage: Pick<StorageLike, 'getItem'> | null): Saved
     }
     return out;
   } catch {
-    return [];
+    return [...fallback].slice(0, BULL_PAINT.maxSavedGallery);
   }
 }
 
-export function saveToGallery(storage: StorageLike | null, entry: SavedPainting): SavedPainting[] {
-  const prev = readGallery(storage).filter(item => item.id !== entry.id);
-  const valid = entry.dataUrl.startsWith('data:image/') && entry.dataUrl.length <= BULL_PAINT.maxThumbnailChars;
+export function saveToGallery(
+  storage: StorageLike | null,
+  entry: SavedPainting,
+  storageKey: string = BULL_PAINT.storageKeyExplore,
+  fallback: readonly SavedPainting[] = [],
+): SavedPainting[] {
+  const prev = readGallery(storage, storageKey, fallback).filter(item => item.id !== entry.id);
+  const valid = isAllowedGalleryDataUrl(entry.dataUrl);
   const next = valid ? [entry, ...prev].slice(0, BULL_PAINT.maxSavedGallery) : prev;
   if (storage && valid) {
     try {
-      storage.setItem(BULL_PAINT.storageKey, JSON.stringify(next));
+      storage.setItem(storageKey, JSON.stringify(next));
     } catch {
-      // Blocked or full storage: drop oldest until it fits, or keep in memory only.
+      // Blocked or full storage: try storing just the newest entry, or keep in memory only.
       try {
-        storage.setItem(BULL_PAINT.storageKey, JSON.stringify([entry]));
+        storage.setItem(storageKey, JSON.stringify([entry]));
         return [entry];
       } catch {
         return next;
@@ -465,11 +489,16 @@ export function saveToGallery(storage: StorageLike | null, entry: SavedPainting)
   return next;
 }
 
-export function removeFromGallery(storage: StorageLike | null, id: string): SavedPainting[] {
-  const next = readGallery(storage).filter(item => item.id !== id);
+export function removeFromGallery(
+  storage: StorageLike | null,
+  id: string,
+  storageKey: string = BULL_PAINT.storageKeyExplore,
+  fallback: readonly SavedPainting[] = [],
+): SavedPainting[] {
+  const next = readGallery(storage, storageKey, fallback).filter(item => item.id !== id);
   if (storage) {
     try {
-      storage.setItem(BULL_PAINT.storageKey, JSON.stringify(next));
+      storage.setItem(storageKey, JSON.stringify(next));
     } catch { /* ignore blocked storage */ }
   }
   return next;

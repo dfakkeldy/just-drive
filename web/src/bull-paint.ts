@@ -3,6 +3,7 @@ import {
   BULL_PAINT,
   bullHeadTurnAt,
   bullPalette,
+  galleryStorageKey,
   painterComment,
   passingVehicleDustsPaint,
   readGallery,
@@ -318,16 +319,16 @@ export class BullPaintStudio {
   private openFlag = false;
   private mode: 'paint' | 'finish' | 'gallery' = 'paint';
   private elapsedSec = 0;
-  private activePaintSec = 0;
   private refRefreshTimer = 0;
   private lastHeadAngle = 0;
   private toastTimer = 0;
   private dustCooldown = 0;
-  private passingDustTriggered = false;
   private seed = 1;
   private titleIndex = 0;
   private currentComment = '';
   private currentTitle = '';
+  private currentPaintingId: string | null = null;
+  private readonly storageKey: string;
   private framedCanvas: HTMLCanvasElement | null = null;
   private shareFile: File | null = null;
   private savedCamera: { pos: THREE.Vector3; quat: THREE.Quaternion; fov: number } | null = null;
@@ -337,6 +338,7 @@ export class BullPaintStudio {
 
   constructor(private readonly host: BullPaintHost) {
     ensureStyles();
+    this.storageKey = galleryStorageKey(host.mailMode);
     this.canvas.width = CW; this.canvas.height = CH; this.canvas.id = 'bullPaintCanvas';
     this.canvas.setAttribute('aria-label', 'Painting canvas of the Highland bull on Mabou Mines Road');
     this.ctx = this.canvas.getContext('2d')!;
@@ -357,9 +359,8 @@ export class BullPaintStudio {
       if (!this.openFlag) return;
       if (ev.code === 'Escape') {
         ev.preventDefault();
-        ev.stopPropagation();
-        if (this.mode === 'gallery') this.showMode('paint');
-        else this.leave(false);
+        ev.stopImmediatePropagation();
+        this.handleEscape();
         return;
       }
       const typing = ev.target instanceof HTMLElement && ev.target.closest('input,textarea');
@@ -367,17 +368,19 @@ export class BullPaintStudio {
         ev.stopPropagation();
         return;
       }
-      ev.stopPropagation();
       if (this.mode === 'paint') {
         if (ev.key >= '1' && ev.key <= '7') {
           const idx = Number(ev.key) - 1;
-          if (idx < this.swatches.length) this.selectSwatch(idx);
+          if (idx < this.swatches.length) { ev.stopImmediatePropagation(); this.selectSwatch(idx); }
         } else if (ev.code === 'BracketLeft') {
+          ev.stopImmediatePropagation();
           this.selectBrush(Math.max(0, this.activeBrushIndex - 1));
         } else if (ev.code === 'BracketRight') {
+          ev.stopImmediatePropagation();
           this.selectBrush(Math.min(BRUSH_RADII.length - 1, this.activeBrushIndex + 1));
         } else if ((ev.metaKey || ev.ctrlKey) && ev.code === 'KeyZ') {
           ev.preventDefault();
+          ev.stopImmediatePropagation();
           this.undo();
         }
       }
@@ -387,6 +390,12 @@ export class BullPaintStudio {
 
   get busy(): boolean { return this.openFlag; }
   get viewMode(): 'paint' | 'finish' | 'gallery' { return this.mode; }
+
+  handleEscape(): void {
+    if (!this.openFlag) return;
+    if (this.mode === 'gallery') this.showMode('paint');
+    else this.leave(false);
+  }
 
   private buildDom(): void {
     this.root.id = 'bullPaintModal';
@@ -521,7 +530,6 @@ export class BullPaintStudio {
       this.currentTitle = suggestTitle(this.paintingContext(), this.titleIndex);
       this.titleInput.value = this.currentTitle;
       this.renderFramedCard();
-      this.saveCurrentToGallery();
     });
     titleRow.append(this.titleInput, shuffleBtn);
 
@@ -553,9 +561,10 @@ export class BullPaintStudio {
     anotherBtn.id = 'bullPaintAnother';
     anotherBtn.textContent = 'Paint another';
     anotherBtn.addEventListener('click', () => {
+      this.saveCurrentToGallery();
       this.clearCanvas();
-      this.host.state.dustHits = 0;
-      this.passingDustTriggered = false;
+      this.host.state.discardDraft();
+      this.currentPaintingId = null;
       this.showMode('paint');
     });
 
@@ -563,8 +572,11 @@ export class BullPaintStudio {
     backRoadBtn.type = 'button';
     backRoadBtn.id = 'bullPaintDoneRoad';
     backRoadBtn.style.gridColumn = '1 / -1';
-    backRoadBtn.textContent = this.host.touch ? 'Back to road' : 'Back to road · Esc';
-    backRoadBtn.addEventListener('click', () => this.leave(true));
+    backRoadBtn.textContent = this.host.touch ? 'Sign & back to road' : 'Sign & back to road · Esc';
+    backRoadBtn.addEventListener('click', () => {
+      this.saveCurrentToGallery();
+      this.leave(true);
+    });
 
     finishActions.append(this.saveBtn, this.shareBtn, keepPaintingBtn, anotherBtn, backRoadBtn);
     this.finishStatus.className = 'bpStatus';
@@ -983,6 +995,7 @@ export class BullPaintStudio {
     if (!this.openFlag) return;
     const ctx = this.paintingContext();
     this.titleIndex = 0;
+    if (!this.currentPaintingId) this.currentPaintingId = `bp-${Date.now().toString(36)}-${this.seed}`;
     this.currentTitle = suggestTitle(ctx, 0);
     this.currentComment = painterComment(ctx);
     this.titleInput.value = this.currentTitle;
@@ -993,7 +1006,6 @@ export class BullPaintStudio {
     );
     this.finishStatus.textContent = '';
     this.renderFramedCard();
-    this.saveCurrentToGallery();
     this.showMode('finish');
   }
 
@@ -1069,20 +1081,22 @@ export class BullPaintStudio {
     let dataUrl = '';
     try { dataUrl = thumb.toDataURL('image/jpeg', 0.78); } catch { return; }
     thumb.width = thumb.height = 0;
+    const id = this.currentPaintingId ?? `bp-${Date.now().toString(36)}-${this.seed}`;
+    this.currentPaintingId = id;
     const entry: SavedPainting = {
-      id: `bp-${Date.now().toString(36)}-${this.seed}`,
+      id,
       title: sanitizeTitle(this.currentTitle, 'Bull Behind the Guardrail'),
       date: halifaxDateLabel(),
       comment: this.currentComment,
       hat: this.host.hatOn(),
       dataUrl,
     };
-    this.gallery = saveToGallery(getStorage(), entry);
+    this.gallery = saveToGallery(getStorage(), entry, this.storageKey, this.gallery);
     this.refreshGalleryButton();
   }
 
   private refreshGalleryButton(): void {
-    this.gallery = readGallery(getStorage());
+    this.gallery = readGallery(getStorage(), this.storageKey, this.gallery);
     this.galleryBtn.hidden = this.gallery.length === 0;
     this.galleryBtn.textContent = `Saved (${this.gallery.length})`;
   }
@@ -1109,7 +1123,7 @@ export class BullPaintStudio {
       });
       const del = Object.assign(document.createElement('button'), { type: 'button', textContent: 'REMOVE' });
       del.addEventListener('click', () => {
-        this.gallery = removeFromGallery(getStorage(), item.id);
+        this.gallery = removeFromGallery(getStorage(), item.id, this.storageKey, this.gallery);
         this.refreshGalleryButton();
         this.openGallery();
       });
@@ -1121,6 +1135,7 @@ export class BullPaintStudio {
   }
 
   private downloadPng(): void {
+    this.saveCurrentToGallery();
     if (!this.framedCanvas) this.renderFramedCard();
     const out = this.framedCanvas;
     if (!out) return;
@@ -1142,6 +1157,7 @@ export class BullPaintStudio {
   }
 
   private async sharePng(): Promise<void> {
+    this.saveCurrentToGallery();
     if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return;
     const title = sanitizeTitle(this.currentTitle, 'Bull Behind the Guardrail');
     const brand = this.host.mailMode ? 'Mabou Mail Madness' : 'Just Drive · Mabou';
@@ -1164,7 +1180,6 @@ export class BullPaintStudio {
     this.openFlag = true;
     this.savedCamera = { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov };
     this.elapsedSec = 0;
-    this.activePaintSec = 0;
     this.refRefreshTimer = 0;
     this.lastHeadAngle = 0;
     this.dustCooldown = 4;
@@ -1177,7 +1192,7 @@ export class BullPaintStudio {
     if (!this.host.state.hasDraft) {
       this.clearCanvas();
       this.underReady = false;
-      this.passingDustTriggered = false;
+      this.currentPaintingId = null;
     }
     this.needsRefCapture = true;
     this.showMode('paint');
@@ -1196,7 +1211,10 @@ export class BullPaintStudio {
     document.body.classList.remove('bullPaintOn');
     this.host.setBullLook(null, 0);
     this.host.state.leaveEasel(finished);
-    if (finished) this.clearCanvas();
+    if (finished) {
+      this.clearCanvas();
+      this.currentPaintingId = null;
+    }
     this.host.onClose();
   }
 
@@ -1254,7 +1272,6 @@ export class BullPaintStudio {
   update(dt: number): void {
     if (!this.openFlag) return;
     this.elapsedSec += dt;
-    if (this.mode === 'paint' && this.host.state.strokes > 0) this.activePaintSec += dt;
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.toast.hidden = true;
@@ -1272,11 +1289,10 @@ export class BullPaintStudio {
       this.needsRefCapture = true;
     }
 
-    // Check passing vehicles against the shared painterDust rule
+    // Check actual passing vehicles on Mabou Mines Road against the shared painterDust rule
     if (this.dustCooldown <= 0 && this.mode === 'paint') {
       const wet = this.host.wetWeather();
       const { stance } = this.host;
-      let hit = false;
       for (const v of this.host.passingVehicles()) {
         const dist = Math.hypot(v.x - stance.x, v.z - stance.z);
         if (passingVehicleDustsPaint({
@@ -1288,25 +1304,10 @@ export class BullPaintStudio {
           wetWeather: wet,
           strokes: this.host.state.strokes,
         })) {
-          hit = true;
+          this.applyRoadDust();
           break;
         }
       }
-      if (!hit && !this.passingDustTriggered && this.activePaintSec >= BULL_PAINT.passingDustDelay && this.host.state.strokes >= 6) {
-        if (passingVehicleDustsPaint({
-          speed: BULL_PAINT.dustSpeed + 3.5,
-          distance: BULL_PAINT.dustRange - 4,
-          roadDistance: 1.2,
-          halfWidth: stance.halfWidth,
-          kind: stance.kind,
-          wetWeather: wet,
-          strokes: this.host.state.strokes,
-        })) {
-          this.passingDustTriggered = true;
-          hit = true;
-        }
-      }
-      if (hit) this.applyRoadDust();
     }
   }
 

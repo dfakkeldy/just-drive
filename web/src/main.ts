@@ -1931,12 +1931,13 @@ bullPaint = bullPaintAvailable({ areaId: AREA.id, era: ERA.id, bare, drone: dron
       }
       return list;
     },
+    canOpenNow: (): boolean => mode === 'drive' && started && !shift.ended && !endings.busy && !pause.blocked && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !sunSeeker && !replay.active,
     onExitRestore: () => {
       keys.clear(); pointers.clear(); mailPointers.clear();
       touch.steer = touch.throttle = 0; camReady = false;
     },
   }) : null;
-if (bullPaint && bullPaintTrip) {
+if (bullPaint && bullPaintTrip && !multiplayer?.choice.on) {
   const hasUrlOverride = params.has('at') || params.has('driveAt') || params.has('road');
   if (!hasUrlOverride) {
     placeVisit(BULL_PAINT.placeSpawn.e - manifest.village[0], manifest.village[1] - BULL_PAINT.placeSpawn.n, BULL_PAINT.placeSpawn.heading);
@@ -2561,6 +2562,10 @@ addEventListener('keydown', ev => {
   }
   // The replay owns every key while it shows; Tab, and Enter or Space on its focused control, keep their usual action.
   if (replay.active) { replay.key(ev); ev.stopImmediatePropagation(); return; }
+  if (bullPaint?.busy) {
+    if (ev.code === 'Escape' && !ev.repeat) { ev.preventDefault(); bullPaint.handleEscape(); ev.stopImmediatePropagation(); }
+    return;
+  }
   const typing = ev.target instanceof HTMLElement && ev.target.closest('input,select,textarea');
   if (ev.code === 'KeyI' && !typing && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && openReplay()) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
   // Escape still closes the places panel and leaves an interior; those modals own it first.
@@ -2930,13 +2935,13 @@ const missionPlaces = churchParcel ? [churchParcelPlace()] : [];
 const placeList = history?.places ?? [...(AREA.id === 'westbay' ? westBayPlaces() : AREA.id === 'mabou' ? placesFor(manifest.village) : [...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...missionPlaces, ...stuntPlaces];
 const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tallKey)) ? new PlacesUI(placeList, manifest.village, history?.placeRoads ?? roads, {
 
-  canOpen: () => started,
+  canOpen: (): boolean => started && !bullPaint?.busy,
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
   startMission: id => { if (id === 'church-parcel' && !churchParcel?.startFrom('church-parcel')) location.href = churchParcelAddress('church-parcel', 'explore'); },
 }, hikes) : null;
 const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip && !p.mission), hikes, hikeBox, {
-  canOpen: () => started && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
+  canOpen: (): boolean => started && !bullPaint?.busy && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
 }) : null;
@@ -3740,6 +3745,7 @@ function frame(now: number) {
   const qualityReady = quiet > 20 && terrain.pending === 0 && (grass?.pending ?? 0) === 0 && (trees?.pending ?? 0) === 0;
   if (!interiors.busy || endings.busy) quality.frame(clockDt, qualityReady);
   if (endings.busy) {
+    if (bullPaint?.busy) bullPaint.closeForShiftEnd();
     drawEnding(realDt); requestAnimationFrame(frame); return;
   }
   syncRoadScenePause(roadPaused);
@@ -3838,7 +3844,7 @@ function frame(now: number) {
       camera.rotation.set(pitch, yaw, 0);
     }
   }
-  if (endings.busy) { drawEnding(0); requestAnimationFrame(frame); return; }
+  if (endings.busy) { if (bullPaint?.busy) bullPaint.closeForShiftEnd(); drawEnding(0); requestAnimationFrame(frame); return; }
   airportDrag?.draw(vehicle, gamepad.device);
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
   churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);
@@ -3902,6 +3908,7 @@ function frame(now: number) {
   updateWorld('after-activities', dt, realDt, now);
   if (loaded) shiftReady = true;
   if (shiftReady) shift.update(clockRuns ? clockDt : 0, vehicle);
+  if ((shift.ended || endings.busy) && bullPaint?.busy) bullPaint.closeForShiftEnd();
   if (dynamicWeather) {
     if (mailMode && playing && !interiors.busy && !shift.ended && dt > 0) {
       const prevEvent = activeShiftEvent;
