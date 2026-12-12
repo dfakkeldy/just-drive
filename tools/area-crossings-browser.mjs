@@ -8,10 +8,13 @@
 // 4. Captures evidence pictures of 3 named crossing signs (desktop HIGH + phone LOW) and asserts
 //    each named sign is built and within PHONE_CAP draw calls and triangles.
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
 import { PHONE_CAP } from './frame-budget-policy.mjs';
 
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [, , out, firstUrl] = process.argv;
 const origin = new URL(firstUrl).origin;
 const port = process.env.CDP_PORT ?? '9471';
@@ -86,12 +89,24 @@ async function openTab(width = 1280, height = 720, mobile = false) {
       const [ve, vn] = terrain.manifest.village;
       const gates = edge.gateSummary();
       const h19 = gates.find(g => g.to === 'porthood' && Math.hypot((g.wallX + ve) - 618353.3, (vn - g.wallZ) - 5086828.0) < 5);
+      // Sample 160 m past the Judique -> Port Hood line (outside Judique's mid edge) to prove fine neighbour terrain is drawn before crossing.
+      const hRad = 21.2 * Math.PI / 180;
+      const pastX = (618353.3 + Math.sin(hRad) * 160) - ve;
+      const pastZ = vn - (5086828.0 + Math.cos(hRad) * 160);
+      const beforeX = (618353.3 - Math.sin(hRad) * 5) - ve;
+      const beforeZ = vn - (5086828.0 - Math.cos(hRad) * 5);
+      const afterX = (618353.3 + Math.sin(hRad) * 5) - ve;
+      const afterZ = vn - (5086828.0 + Math.cos(hRad) * 5);
       return {
         area: area.id,
         vehicleId,
         crossingCount: edge.crossingCount,
         openGateCount: edge.openGateCount,
         h19,
+        drawnPast: terrain.drawnLevelAt(pastX, pastZ),
+        expPast: terrain.expectedLevelAt(pastX, pastZ),
+        hBefore: terrain.heightAt(beforeX, beforeZ),
+        hAfter: terrain.heightAt(afterX, afterZ),
         radioDial: tunedBefore,
         e: vehicle.x + ve,
         n: vn - vehicle.z,
@@ -101,7 +116,32 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     assert.equal(before.vehicleId, 'sxs');
     assert.ok(before.crossingCount >= 8, `Judique crossingCount=${before.crossingCount}`);
     assert.ok(before.h19?.open && before.h19?.signBuilt && !before.h19?.barricadeBuilt, `Judique H19 gate state: ${JSON.stringify(before.h19)}`);
+    assert.ok(
+      before.drawnPast !== null && before.drawnPast >= 7,
+      `Requirement A: Judique -> Port Hood H19 past-line terrain drawn at fine level >= 7 (got L${before.drawnPast}, exp L${before.expPast})`,
+    );
+    assert.ok(
+      Number.isFinite(before.hBefore) && Number.isFinite(before.hAfter) && Math.abs(before.hBefore - before.hAfter) < 2.0,
+      `Requirement A: smooth height across H19 line (before=${before.hBefore}, after=${before.hAfter})`,
+    );
     await tab.shot('crossing-before.png');
+
+    // Install a frame-0 document monitor BEFORE crossing so initial paints on the arrival document are never missed.
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `(() => {
+        const mon = { bootVisibleFrames: 0, curtainMountedEarly: false, samples: 0 };
+        window.__mmmCrossingMonitor = mon;
+        const sample = () => {
+          mon.samples++;
+          const b = document.getElementById('boot');
+          if (b && getComputedStyle(b).display !== 'none') mon.bootVisibleFrames++;
+          if (document.getElementById('crossingCurtain')) mon.curtainMountedEarly = true;
+        };
+        document.addEventListener('DOMContentLoaded', sample, { once: true });
+        const step = () => { sample(); if (mon.samples < 40) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      })()`,
+    });
 
     // Hold ArrowUp to drive the real SxS under the PORT HOOD sign and across the Judique -> Port Hood line.
     await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'ArrowUp', key: 'ArrowUp', windowsVirtualKeyCode: 38 });
@@ -132,16 +172,30 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     assert.ok(Math.hypot(driveAt[0] - expectedArrive.e, driveAt[1] - expectedArrive.n) < 3, `driveAt matches Port Hood H19 arrival: ${driveAt}`);
     assert.ok(angleDiffDeg(driveAt[2], expectedArrive.hdg) < 5, `driveAt heading matches Port Hood H19: ${driveAt[2]}`);
 
-    // Capture the FIRST settled vehicle pose and carried speed right as Port Hood ground becomes ready.
+    // Capture the FIRST revealed arrival pose and carried speed right as the crossing curtain releases (Requirement B):
+    // Assert #boot dark loading screen is never shown, curtain holds until ground under car & road ahead are drawn,
+    // and car does not drift/fall while held.
     let firstSettled = null;
+    let bootVisibleCount = 0;
+    let prematureReveal = null;
     const settleDeadline = Date.now() + 90_000;
     while (Date.now() < settleDeadline) {
       const snap = await tab.readSafe(`(() => {
+        const bootEl = document.getElementById('boot');
+        const bootVisible = Boolean(bootEl && getComputedStyle(bootEl).display !== 'none');
+        const curtainEl = document.getElementById('crossingCurtain');
+        const curtainVisible = Boolean(curtainEl && getComputedStyle(curtainEl).display !== 'none');
         const m = window.mmm;
-        if (!m || m.area?.id !== 'porthood' || !m.vehicle || !m.terrain?.manifest) return null;
+        if (!m || m.area?.id !== 'porthood' || !m.vehicle || !m.terrain?.manifest) {
+          return { booted: false, bootVisible, curtainVisible };
+        }
         const { edge, vehicle, terrain, area, vehicleId, areaCrossings } = m;
         const [ve, vn] = terrain.manifest.village;
         const groundReady = terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround;
+        const drawnUnder = terrain.drawnLevelAt(vehicle.x, vehicle.z);
+        const ux = Math.sin(vehicle.heading), uz = -Math.cos(vehicle.heading);
+        const drawnAhead85 = terrain.drawnLevelAt(vehicle.x + ux * 85, vehicle.z + uz * 85);
+        const drawnAhead150 = terrain.drawnLevelAt(vehicle.x + ux * 150, vehicle.z + uz * 150);
         const e = vehicle.x + ve, n = vn - vehicle.z;
         const headingDeg = ((vehicle.heading * 180 / Math.PI) % 360 + 360) % 360;
         const weatherSel = document.querySelector('#weatherSet select[aria-label="Weather"]');
@@ -151,7 +205,13 @@ async function openTab(width = 1280, height = 720, mobile = false) {
         const gateRef = phSouthN <= 5082852 ? [617298.6, 5082972.0] : [618418.2, 5087068.0];
         const h19South = edge.gateSummary().find(g => g.to === 'judique' && Math.hypot((g.wallX + ve) - gateRef[0], (vn - g.wallZ) - gateRef[1]) < 5);
         return {
+          booted: true,
+          bootVisible,
+          curtainVisible,
           groundReady,
+          drawnUnder,
+          drawnAhead85,
+          drawnAhead150,
           carryPending: areaCrossings?.carriedSpeedPending ?? 0,
           speed: vehicle.speed,
           area: area.id,
@@ -168,13 +228,26 @@ async function openTab(width = 1280, height = 720, mobile = false) {
           h19South,
         };
       })()`);
-      if (snap && snap.groundReady && snap.carryPending === 0) {
-        firstSettled = snap;
-        break;
+      if (snap?.bootVisible) bootVisibleCount++;
+      if (snap?.booted && !snap.curtainVisible) {
+        if (!snap.groundReady || snap.drawnUnder === null || snap.drawnUnder < 7 || snap.drawnAhead85 === null || snap.drawnAhead85 < 7) {
+          prematureReveal = { drawnUnder: snap.drawnUnder, drawnAhead85: snap.drawnAhead85, drawnAhead150: snap.drawnAhead150, groundReady: snap.groundReady };
+        }
+        if (snap.groundReady && snap.carryPending === 0) {
+          firstSettled = snap;
+          break;
+        }
       }
-      await sleep(40);
+      await sleep(30);
     }
+    const earlyMon = await tab.readSafe('window.__mmmCrossingMonitor ?? null');
+    assert.ok(earlyMon && earlyMon.samples >= 1, `Requirement B: frame-0 crossing monitor recorded initial paints (${JSON.stringify(earlyMon)})`);
+    assert.equal(earlyMon.bootVisibleFrames, 0, `Requirement B: #boot dark loading screen must never paint at frame 0 (seen ${earlyMon.bootVisibleFrames} frames)`);
+    assert.equal(earlyMon.curtainMountedEarly, true, 'Requirement B: #crossingCurtain mounted before first paint on arrival');
+    assert.equal(bootVisibleCount, 0, `Requirement B: #boot dark loading screen must never appear during crossing (seen ${bootVisibleCount} times)`);
+    assert.equal(prematureReveal, null, `Requirement B: curtain must not reveal before fine ground & road ahead are drawn (${JSON.stringify(prematureReveal)})`);
     assert.ok(firstSettled, 'Port Hood arrival ground settled');
+    assert.ok(firstSettled.drawnUnder >= 7 && firstSettled.drawnAhead85 >= 7 && firstSettled.drawnAhead150 >= 6, `Requirement B: revealed with fine ground under car (L${firstSettled.drawnUnder}) and road ahead (L${firstSettled.drawnAhead85}, L${firstSettled.drawnAhead150})`);
     assert.equal(firstSettled.area, 'porthood', 'Port Hood loaded');
     assert.equal(firstSettled.vehicleId, 'sxs', 'SxS preserved after arrival');
     assert.equal(firstSettled.hasTitleCard, false, 'seamless crossing skips title card');
@@ -201,6 +274,56 @@ async function openTab(width = 1280, height = 720, mobile = false) {
     }
     await tab.shot('crossing-after.png');
     console.log(`PASS live crossing Judique -> Port Hood: firstSettled=(${firstSettled.e.toFixed(1)}, ${firstSettled.n.toFixed(1)}) hdg=${firstSettled.headingDeg.toFixed(1)}° speed=${firstSettled.speed.toFixed(1)}m/s weather=${firstSettled.liveWeather} time=${firstSettled.liveTime} radio=${afterFull.radioDial ?? 'off'}`);
+
+    // 1b. Production #boot carrier check (artifact/page.html inline script on a real #boot element):
+    //     Proves #boot is hidden synchronously before first paint when mmm.crossing.frame is set,
+    //     pre-boot errors remove the curtain and reveal #boot, and removing b.style.display='none' causes bootVisible > 0.
+    const pageHtml = readFileSync(resolve(ROOT, 'artifact/page.html'), 'utf8');
+    const bootDivMatch = pageHtml.match(/<div id="boot">[\s\S]*?<\/div><\/div>/);
+    const inlineScriptMatch = pageHtml.match(/<script>\(\(\)=>\{try\{const r=sessionStorage\.getItem\('mmm\.crossing\.frame'\)[\s\S]*?<\/script>/);
+    assert.ok(bootDivMatch && inlineScriptMatch, 'artifact/page.html contains #boot and inline crossing-curtain script');
+    const carrierCheck = await tab.readSafe(`(() => {
+      const runHarness = (scriptHtml, fireError) => {
+        const frame = document.createElement('iframe');
+        frame.src = '/?area=porthood&driveAt=618355.65,5086834.09,21.6';
+        document.body.appendChild(frame);
+        try {
+          const doc = frame.contentDocument;
+          sessionStorage.setItem('mmm.crossing.frame', JSON.stringify({
+            to: 'porthood', title: 'Entering Port Hood', subtitle: 'Highway 19',
+            img: 'data:image/jpeg;base64,AAAA', ts: Date.now(),
+          }));
+          doc.open();
+          doc.write('<!doctype html><html><body>' + ${JSON.stringify(bootDivMatch[0])} + scriptHtml + '</body></html>');
+          doc.close();
+          const win = frame.contentWindow;
+          const b = doc.getElementById('boot');
+          const c = doc.getElementById('crossingCurtain');
+          const bootVisibleBefore = Boolean(b && win.getComputedStyle(b).display !== 'none');
+          const curtainMounted = Boolean(c && c.querySelector('img')?.getAttribute('src')?.startsWith('data:image/'));
+          let bootVisibleAfterError = null;
+          let curtainAfterError = null;
+          if (fireError) {
+            win.dispatchEvent(new Event('error'));
+            bootVisibleAfterError = Boolean(b && win.getComputedStyle(b).display !== 'none');
+            curtainAfterError = Boolean(doc.getElementById('crossingCurtain'));
+          }
+          return { bootVisibleBefore, curtainMounted, bootVisibleAfterError, curtainAfterError };
+        } finally {
+          sessionStorage.removeItem('mmm.crossing.frame');
+          frame.remove();
+        }
+      };
+      const prod = runHarness(${JSON.stringify(inlineScriptMatch[0])}, true);
+      const mutantFlash = runHarness(${JSON.stringify(inlineScriptMatch[0].replace("b.style.display='none'", "void b"))}, false);
+      return { prod, mutantFlash };
+    })()`);
+    assert.equal(carrierCheck.prod.bootVisibleBefore, false, 'Production #boot carrier hides #boot synchronously before first paint');
+    assert.equal(carrierCheck.prod.curtainMounted, true, 'Production #boot carrier mounts #crossingCurtain with data:image/ snapshot');
+    assert.equal(carrierCheck.prod.bootVisibleAfterError, true, 'Pre-boot startup error reveals #boot instead of hiding behind frozen curtain');
+    assert.equal(carrierCheck.prod.curtainAfterError, false, 'Pre-boot startup error removes #crossingCurtain');
+    assert.equal(carrierCheck.mutantFlash.bootVisibleBefore, true, 'Injected boot-flash mutant is detected as bootVisibleBefore=true');
+    console.log('PASS production #boot carrier: #boot hidden before first paint, pre-boot error recovery works, boot-flash mutant caught');
   } finally {
     await tab.close();
   }
@@ -339,7 +462,7 @@ await checkMailModePrompt('desktop', 1280, 720, false, true);
 await checkMailModePrompt('phone-portrait', 390, 844, true, true);
 await checkMailModePrompt('phone-landscape', 844, 390, true, true);
 
-// 4. Evidence pictures of 3 named crossing signs on desktop HIGH and phone LOW (390x844, q=low&touch=1) + PHONE_CAP draw/triangle verification.
+// 4. Evidence pictures of 4 named crossing signs on desktop HIGH and phone LOW (390x844, q=low&touch=1) + PHONE_CAP draw/triangle verification + past-line fine terrain check (including cross-origin south edge).
 const signViews = [
   {
     id: 'sign-1-judique-porthood',
@@ -347,6 +470,8 @@ const signViews = [
     to: 'porthood',
     gateE: 618353.3,
     gateN: 5086828.0,
+    gateHeading: 21.2,
+    minPastLevel: 6,
     query: 'area=judique&mode=explore&at=618335.9,5086783.3,21.2',
   },
   {
@@ -355,6 +480,8 @@ const signViews = [
     to: 'mabou',
     gateE: 620052.1,
     gateN: 5098187.0,
+    gateHeading: 57.3,
+    minPastLevel: 6,
     query: 'area=porthood&mode=explore&at=620013.4,5098162.0,57.3',
   },
   {
@@ -363,7 +490,19 @@ const signViews = [
     to: 'cansocauseway',
     gateE: 621633.9,
     gateN: 5060208.1,
+    gateHeading: 332.5,
+    minPastLevel: 6,
     query: 'area=pointtupper&mode=explore&at=621657.8,5060161.2,332.5',
+  },
+  {
+    id: 'sign-4-judique-canso-south',
+    area: 'judique',
+    to: 'cansocauseway',
+    gateE: 618558.5,
+    gateN: 5070684.0,
+    gateHeading: 176.7,
+    minPastLevel: 6,
+    query: 'area=judique&mode=explore&at=618555.0,5070743.9,176.7',
   },
 ];
 
@@ -373,11 +512,20 @@ const signViews = [
     for (const v of signViews) {
       await desk.send('Page.navigate', { url: `${origin}/?${v.query}` });
       await desk.waitReady(v.area);
-      const gate = await desk.readSafe(`(() => {
+      const st = await desk.readSafe(`(() => {
         const [ve, vn] = window.mmm.terrain.manifest.village;
-        return window.mmm.edge.gateSummary().find(g => g.to === ${JSON.stringify(v.to)} && Math.hypot((g.wallX + ve) - ${v.gateE}, (vn - g.wallZ) - ${v.gateN}) < 10) ?? null;
+        const gate = window.mmm.edge.gateSummary().find(g => g.to === ${JSON.stringify(v.to)} && Math.hypot((g.wallX + ve) - ${v.gateE}, (vn - g.wallZ) - ${v.gateN}) < 10) ?? null;
+        const h = ${v.gateHeading} * Math.PI / 180;
+        const px = (${v.gateE} + Math.sin(h) * 160) - ve;
+        const pz = vn - (${v.gateN} + Math.cos(h) * 160);
+        return {
+          gate,
+          drawnPast: window.mmm.terrain.drawnLevelAt(px, pz),
+          expPast: window.mmm.terrain.expectedLevelAt(px, pz),
+        };
       })()`);
-      assert.ok(gate?.signBuilt && gate?.open && !gate?.barricadeBuilt, `${v.id} desktop: named guide sign built & open (${JSON.stringify(gate)})`);
+      assert.ok(st.gate?.signBuilt && st.gate?.open && !st.gate?.barricadeBuilt, `${v.id} desktop: named guide sign built & open (${JSON.stringify(st.gate)})`);
+      assert.ok(st.drawnPast !== null && st.drawnPast >= v.minPastLevel, `${v.id} desktop: past-line terrain drawn at L${st.drawnPast} >= L${v.minPastLevel} (exp L${st.expPast})`);
       await desk.shot(`${v.id}-desktop.png`);
     }
   } finally {
@@ -394,23 +542,29 @@ const signViews = [
         const [ve, vn] = window.mmm.terrain.manifest.village;
         const gate = window.mmm.edge.gateSummary().find(g => g.to === ${JSON.stringify(v.to)} && Math.hypot((g.wallX + ve) - ${v.gateE}, (vn - g.wallZ) - ${v.gateN}) < 10) ?? null;
         const info = window.mmm.renderer?.info?.render;
+        const h = ${v.gateHeading} * Math.PI / 180;
+        const px = (${v.gateE} + Math.sin(h) * 160) - ve;
+        const pz = vn - (${v.gateN} + Math.cos(h) * 160);
         return {
           low: window.mmm.low,
           gate,
+          drawnPast: window.mmm.terrain.drawnLevelAt(px, pz),
+          expPast: window.mmm.terrain.expectedLevelAt(px, pz),
           calls: info?.calls ?? -1,
           triangles: info?.triangles ?? -1,
         };
       })()`);
       assert.equal(st.low, true, `${v.id} phone: LOW quality active`);
       assert.ok(st.gate?.signBuilt && st.gate?.open && !st.gate?.barricadeBuilt, `${v.id} phone LOW: named guide sign built & open`);
+      assert.ok(st.drawnPast !== null && st.drawnPast >= v.minPastLevel, `${v.id} phone LOW: past-line terrain drawn at L${st.drawnPast} >= L${v.minPastLevel} (exp L${st.expPast})`);
       assert.ok(st.calls > 0 && st.calls <= PHONE_CAP.calls, `${v.id} phone LOW calls=${st.calls} <= ${PHONE_CAP.calls}`);
       assert.ok(st.triangles > 0 && st.triangles <= PHONE_CAP.triangles, `${v.id} phone LOW triangles=${st.triangles} <= ${PHONE_CAP.triangles}`);
       await phone.shot(`${v.id}-phone-low.png`);
-      console.log(`PASS ${v.id} phone LOW: signBuilt=true calls=${st.calls}/${PHONE_CAP.calls} triangles=${st.triangles}/${PHONE_CAP.triangles}`);
+      console.log(`PASS ${v.id} phone LOW: signBuilt=true drawnPast=L${st.drawnPast} calls=${st.calls}/${PHONE_CAP.calls} triangles=${st.triangles}/${PHONE_CAP.triangles}`);
     }
   } finally {
     await phone.close();
   }
 }
 
-console.log('PASS area-crossings-browser: live crossing, Just Drive host, Mail desktop/phone portrait+landscape click-through, and 3 named signs within PHONE_CAP');
+console.log('PASS area-crossings-browser: live crossing + curtain (B), past-line continuity (A), Just Drive host, Mail desktop/phone portrait+landscape click-through, and 4 named signs within PHONE_CAP');

@@ -135,7 +135,10 @@ import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
 import { early } from './boot-tasks';
 import { Edge } from './edge';
-import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
+import { AreaCrossings, areaSignLabel, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
+import { CrossingCurtain, captureCanvasSnapshot, clearCrossingCurtain } from './crossing-curtain';
+import { buildCrossingContinuations } from './map-crossings';
+import { NeighbourTerrain } from './neighbour-terrain';
 import { railwayRoad } from './railway-road';
 import { directionFromAngles, sunAngles } from './sun';
 import { readLightStudy, studyScale, studyLightingElevation, lightStudyUI, readDrivePosition } from './light-study';
@@ -686,6 +689,13 @@ const airportSite = airportModule ? new airportModule.AirportSite(manifest.villa
 // read later, in the background (terrain.ts lazyRange). Desktop: sun shadows, unless ?shadows=0 or a night (it has no sun).
 const terrain = new Terrain(manifest, base, shared, EXAG, SEA_LEVEL, clear, { ground: groundRead, night: nightShading, cartRoads: ERA.cartRoads,
   ...(LOW ? { split: AREA.quarry ? 1 : 1.15, low: true, lazyRange: 600 } : {}), shadows: !LOW && params.get('shadows') !== '0' && !nightLook });
+const crossingArrival = ERA.modern && !mailMode && !tourConfig && !droneVehicle ? readCrossingHandoff(AREA.id, params) : null;
+if (crossingArrival && !params.has('at') && params.has('driveAt')) {
+  const parts = params.get('driveAt')?.split(',').map(Number);
+  if (parts && parts.length >= 2 && parts.every(Number.isFinite)) {
+    terrain.preloadArrivalTiles(parts[0] - manifest.village[0], manifest.village[1] - parts[1], ((parts[2] ?? 0) * Math.PI) / 180);
+  }
+}
 if (blackstoneSite) for (const box of blackstoneSite.clear) terrain.addTreeClear(box as [number, number, number, number]);
 if (brookVillageSite) for (const box of brookVillageSite.clear) terrain.addTreeClear(box as [number, number, number, number]);
 if (portHoodGasSite) for (const box of portHoodGasSite.clear) terrain.addTreeClear(box as [number, number, number, number]);
@@ -1054,7 +1064,6 @@ if (junction) {
 }
 const edge = manifest.mid ? new Edge(roads, terrain, [manifest.mid[0] - VE + EDGE, VN - manifest.mid[3] + EDGE, manifest.mid[2] - VE - EDGE, VN - manifest.mid[1] - EDGE], SITE.brand === 'just' ? false : AREA.route, vehicleSpec.envelope.nose, !ERA.modern, vehicle.boundsExtension) : null;
 if (edge) { vehicle.bounds = edge.bounds; scene.add(edge.group); }
-const crossingArrival = ERA.modern && !mailMode && !tourConfig && !droneVehicle ? readCrossingHandoff(AREA.id, params) : null;
 const yardDog = yardDogSite ? new YardDog(yardDogSite, terrain) : null;
 if (yardDog) scene.add(yardDog.group);
 // Night lamps: the town street lamps the props already draw, and invented yard lamps far from every house and box.
@@ -1128,7 +1137,10 @@ const places = placeSlots(placeRows, builtPlaces);
 const handBuilt = Object.values(places);
 for (const { place } of handBuilt) if (place) scene.add(place.group);
 // The frame asks this; an index loop makes no array iterator.
-const placesWaiting = (): boolean => { for (let i = 0; i < handBuilt.length; i++) if (handBuilt[i].place?.waiting) return true; return false; };
+const placesWaiting = (): boolean => {
+  for (let i = 0; i < handBuilt.length; i++) if (handBuilt[i].place?.waiting) return true;
+  return Boolean(neighbourTerrain?.pending || crossingCurtain?.active);
+};
 const placeContact = ({ place }: { place: HandBuiltPlace | null }): ContactSite | null => place && { resolve: body => place.resolveSolids(body) };
 const quarry = quarryFeature && quarrySite ? new quarryFeature.Quarry(quarrySite, terrain, roads) : null;
 if (quarry) quarry.attach(scene, waterReflections);
@@ -1957,8 +1969,26 @@ if (bullPaint && bullPaintTrip && !multiplayer?.choice.on) {
   bullPaint.requestAutoOpen();
 }
 if (import.meta.env.DEV) expose({ bullPaint }, false);
+const areaCrossingList = ERA.modern && !tourConfig ? crossingsForArea(AREA.id, manifest.mid) : [];
+const mapCrossings = areaCrossingList.length ? buildCrossingContinuations(areaCrossingList, roads, manifest.village, manifest.mid) : [];
+if (mapCrossings.length) miniMap?.setCrossings(mapCrossings);
+const neighbourTerrain: NeighbourTerrain | null = areaCrossingList.length ? new NeighbourTerrain(terrain, areaCrossingList, {
+  mailMode,
+  onRoads: (to, segs) => {
+    miniMap?.setNeighbourRoads(to, segs);
+    bigMap?.setNeighbourRoads(to, segs);
+  },
+}) : null;
+const nbrCamDir = new THREE.Vector3();
+const updateNeighbourTerrain = () => {
+  if (!neighbourTerrain) return;
+  camera.getWorldDirection(nbrCamDir);
+  neighbourTerrain.update(camera.position.x, camera.position.z, nbrCamDir.x, nbrCamDir.z);
+};
 const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossing> => {
   if (crossing.from !== 'judique' || crossing.to !== 'porthood' || typeof fetch !== 'function') return crossing;
+  const cachedMid = neighbourTerrain?.manifestMid('porthood');
+  if (cachedMid) return shoreAfterCrossingFor(crossing, cachedMid);
   const root = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
   const prefix = root.endsWith('/') ? root : root + '/';
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -1979,6 +2009,10 @@ const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossi
 const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCrossings({
   areaId: AREA.id, site: SITE, village: manifest.village, loadedMid: manifest.mid, arrival: activeCrossingArrival,
   resolveCrossing: resolveServedCrossing,
+  captureFrame: () => {
+    try { drawWorld(); } catch { /* ignore */ }
+    return captureCanvasSnapshot(canvas, LOW ? 640 : 960);
+  },
   runtimeState: () => ({
     vehicleId: garageEntry.id,
     trailerAttached: !!towing?.attached,
@@ -1997,6 +2031,13 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
     return !!hit && hit.dist <= hit.road.halfWidth + 1.2;
   },
 }) : null;
+const crossingCurtain: CrossingCurtain | null = activeCrossingArrival
+  ? new CrossingCurtain(AREA.id, `Entering ${areaSignLabel(AREA.id).displayName}`, activeCrossingArrival.road || '')
+  : null;
+if (!crossingCurtain) {
+  clearCrossingCurtain();
+  terrain.clearPrefetchedTiles();
+}
 const onCrossingStep = (prevX: number, prevZ: number, x: number, z: number, vx: number, vz: number, heading: number, speed: number) => {
   areaCrossings?.recordStep(prevX, prevZ, x, z, vx, vz, heading, speed);
 };
@@ -2007,7 +2048,7 @@ const bindCrossingStep = () => {
   if (boundCrossingVehicle) boundCrossingVehicle.beforeClamp = onCrossingStep;
 };
 bindCrossingStep();
-if (import.meta.env.DEV) expose({ areaCrossings }, false);
+if (import.meta.env.DEV) expose({ areaCrossings, neighbourTerrain, crossingCurtain }, false);
 animals?.registerEvidence(shift.evidence);
 document.getElementById('cameraButton')!.addEventListener('click', () => { if (live()) photoRequested = true; });
 for (const id of ['cameraButton', 'endShift', 'shiftReport', 'settings']) {
@@ -2498,8 +2539,8 @@ const replayButton = (id: string): HTMLButtonElement => {
   return button;
 };
 const pause = new PauseGate();
-// The title card, an ending and the places panel are their own modals and keep their own keys.
-const pauseAllowed = (): boolean => started && !endings.busy && !placesUI?.busy && !bigMap?.busy;
+// The title card, an ending, the places panel and an active crossing arrival own pause blocking.
+const pauseAllowed = (): boolean => started && !endings.busy && !placesUI?.busy && !bigMap?.busy && !crossingCurtain?.active;
 const pauseButton = Object.assign(document.createElement('button'), { id: 'pauseButton', hidden: true, textContent: 'Pause', ariaLabel: 'Pause game. Esc or P' });
 const pauseScreen = document.createElement('div');
 pauseScreen.id = 'pauseScreen';
@@ -2610,7 +2651,7 @@ new MutationObserver(() => {
   const open = settingsPanel.classList.contains('open');
   if (open === settingsOpen) return;
   settingsOpen = open;
-  if (open !== (pause.blocked && !pause.screen && !document.hidden)) { pause.setSettings(open); syncPauseUI(); }
+  if ((!open || pauseAllowed()) && open !== (pause.blocked && !pause.screen && !document.hidden)) { pause.setSettings(open); syncPauseUI(); }
 }).observe(settingsPanel, { attributes: true, attributeFilter: ['class'] });
 document.getElementById('resumeGame')!.addEventListener('click', () => { pause.resume(); syncPauseUI(); });
 document.getElementById('pauseEndShift')!.addEventListener('click', () => { pause.resume(); syncPauseUI(); shift.end(); });
@@ -2963,6 +3004,7 @@ const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, pl
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
 }) : null;
 if (bigMap && placesUI) { bigMap.phoneTop = false; placesUI.mapButton(() => bigMap.open(null)); }
+if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
 if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
 if (import.meta.env.DEV) {
   expose({ gameMode, get vehicleId() { return droneVehicle ? 'drone' : garageEntry.id; }, quarry, journey, places: placesUI, miniMap, cemeteries, stockpiles, bigMap, hikes, footpaths });
@@ -3028,7 +3070,11 @@ function syncRoadScenePause(paused = scenePaused()): void { roadScene?.setPaused
 document.addEventListener('visibilitychange', () => {
   // A tab hidden under the replay comes back to the pause screen when the replay closes, as any hidden tab does.
   if (document.hidden && replay.active) replayResume = false;
-  pause.setHidden(document.hidden);
+  if (crossingCurtain?.active) {
+    if (!document.hidden && pause.blocked) pause.resume();
+  } else {
+    pause.setHidden(document.hidden);
+  }
   if (!document.hidden) sunSeeker?.invalidate();
   syncPauseUI();
 });
@@ -3047,7 +3093,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   ...(postOffice ? [{ name: 'postOffice', segment: 'before-camera' as const, ending: false, update: (_dt: number, _realDt: number, now: number) => postOffice.update(camera.position, now) }] : []),
   { name: 'stockpiles', segment: 'before-camera', ending: false, update: () => stockpiles?.update(camera.position) },
   { name: 'cemeteries', segment: 'before-camera', ending: false, update: () => cemeteries?.update(camera.position, vehicle) },
-  { name: 'terrain', segment: 'landscape', ending: true, update: () => terrain.update(camera, scenePaused()) },
+  { name: 'terrain', segment: 'landscape', ending: true, update: () => { updateNeighbourTerrain(); if (crossingCurtain?.active) terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading); terrain.update(camera, scenePaused() || !!crossingCurtain?.active); } },
   { name: 'wharves', segment: 'landscape', ending: true, update: () => wharves?.update(camera.position) },
   { name: 'novemberRoads', segment: 'landscape', ending: true, update: () => novemberRoads?.update(terrain, camera.position) },
   // After the terrain update, so the water lies on the tiles drawn this frame; endings and the replay keep it too.
@@ -3716,7 +3762,7 @@ function frame(now: number) {
       farVisibility?.update(camera,now/1000);
       try { drawWorld(); } finally { farVisibility?.settle(); waterReflections?.settle(); }
       afterWorld();
-  bullPaint?.afterWorld(canvas);
+      bullPaint?.afterWorld(canvas);
       replay.afterRender();
       requestAnimationFrame(frame); return;
     }
@@ -3810,6 +3856,30 @@ function frame(now: number) {
     if (!interiors.busy) { keys.clear(); touch.steer = touch.throttle = 0; camReady = false; }
     requestAnimationFrame(frame); return;
   }
+  let curtainRevealNow = false;
+  if (crossingCurtain?.active) {
+    // While the crossing curtain covers the screen, put 100% of frame budget into building the arrival terrain.
+    terrain.holdBackground = true;
+    if (terrain.surfaceAt(vehicle.x, vehicle.z) !== null) vehicle.retryPlace();
+    camReady = false;
+    chase(0);
+    camera.updateMatrixWorld();
+    sky.position.copy(camera.position);
+    updateNeighbourTerrain();
+    terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading);
+    terrain.update(camera, true);
+    if (terrain.surfaceAt(vehicle.x, vehicle.z) !== null) vehicle.retryPlace();
+    if (!crossingCurtain.readyToReveal(terrain, vehicle.x, vehicle.z, vehicle.heading, vehicle.awaitingGround)) {
+      quiet = 0;
+      requestAnimationFrame(frame);
+      return;
+    }
+    // Ground under the car and road ahead are drawn: fall through to render one full live frame, then reveal.
+    curtainRevealNow = true;
+    vehicle.retryPlace();
+    if (!vehicle.roadName) vehicle.roadName = roads.nameAt?.(vehicle.x, vehicle.z, vehicle.y) ?? activeCrossingArrival?.road ?? null;
+    camReady = false;
+  }
   interiors.update(realDt, driveInput(), vehicle, playing && (mailMode || !churchParcel?.promptVisible));
   if (airportDrag) airportDrag.sync(vehicle, garageEntry.id, jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
@@ -3822,8 +3892,11 @@ function frame(now: number) {
     }
     if ((tour && loaded) || (input.throttle !== 0 && (!demo || loaded))) waitingToDrive = false;
     if (import.meta.env.DEV) frameClock = performance.now();
-    // Keep the daily start parked while coarse terrain is replaced and until the driver uses a pedal.
-    if (fleet) { const active = !fleet.busy; driveVehicle(dt, input); if (active && loaded && !animals?.waitingForTerrain) drove += dt; }
+    // Hold the car frozen at the crossing arrival pose while the crossing curtain waits for ground and road ahead.
+    if (crossingCurtain?.active) {
+      if (terrain.surfaceAt(vehicle.x, vehicle.z) !== null) vehicle.retryPlace();
+      camReady = false;
+    } else if (fleet) { const active = !fleet.busy; driveVehicle(dt, input); if (active && loaded && !animals?.waitingForTerrain) drove += dt; }
     else if (terrain.surfaceAt(vehicle.x, vehicle.z)?.level === undefined) { if (vehicle.waitingForDeck) driveVehicle(dt, { ...input, throttle: 0, handbrake: true }); else vehicle.retryPlace(); }
     else {
       if (!vehicle.waitingForDeck && (refusal > 0 || demo && drove >= demo) && Math.abs(vehicle.speed) < 0.15) { vehicle.retryPlace(); vehicle.speed = 0; }
@@ -3873,7 +3946,7 @@ function frame(now: number) {
     vehicle,
     driving && !scenePaused() && !shift.ended && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !demo && ride.kind !== 'drone',
     mailMode ? 'mail' : fleet ? 'fleet' : hasActiveRoomEvent(multiplayer?.current?.net) ? 'room-event' : 'auto',
-    terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
+    !crossingCurtain?.active && terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
     !fleet && !towing?.attached,
   );
   const impactSpeed = Math.hypot(vehicle.vx, vehicle.vz);
@@ -3975,6 +4048,18 @@ function frame(now: number) {
     pictureRequested = false;
   } finally { farVisibility?.settle(); waterReflections?.settle(); }
   afterWorld();
+  if (curtainRevealNow && crossingCurtain) {
+    crossingCurtain.release();
+    terrain.clearPrefetchedTiles();
+    areaCrossings?.update(
+      0,
+      vehicle,
+      driving && !scenePaused() && !shift.ended && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !demo && ride.kind !== 'drone',
+      mailMode ? 'mail' : fleet ? 'fleet' : hasActiveRoomEvent(multiplayer?.current?.net) ? 'room-event' : 'auto',
+      terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
+      !fleet && !towing?.attached,
+    );
+  }
   bullPaint?.afterWorld(canvas);
   if(started&&!farLoading&&(farKey||tallKey)){farLoading=true;setTimeout(()=>{void loadFarViews();},0);}
   // A photo is evidence of what the driver saw: the free camera takes none.

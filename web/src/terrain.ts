@@ -145,6 +145,30 @@ async function readPng(base: string, path: string): Promise<Uint8ClampedArray> {
   return ctx.getImageData(0, 0, S, S).data;
 }
 
+async function readDirectPng(base: string, path: string): Promise<Uint8ClampedArray> {
+  const bmp = await createImageBitmap(await readFile(base, path, true), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const ctx = pngCtx ??= new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true })!;
+  ctx.clearRect?.(0, 0, S, S);
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  return ctx.getImageData(0, 0, S, S).data;
+}
+
+/** Source descriptor for a fine tile borrowed from an adjoining baked area across a crossing line. */
+export interface NeighbourTileSource {
+  readonly base: string;
+  readonly level: number;
+  readonly i: number;
+  readonly j: number;
+  readonly hasRoad: boolean;
+  readonly heightScale: number;
+  readonly heightOffset: number;
+  readonly canopyScale: number;
+  readonly roadDistanceScale: number;
+  readonly roadHalfWidthScale: number;
+  readonly roadZero: number;
+}
+
 export interface SiteSurface {
   dist: number; half: number; kind: number; coverage?: number;
   gravelDrive?: boolean;
@@ -460,6 +484,169 @@ export class Terrain {
     material.needsUpdate = true;
   }
 
+  private readonly tileSources = new Map<string, NeighbourTileSource>();
+  private readonly extraRoots: { level: number; i: number; j: number }[] = [];
+  private readonly extraRootKeys = new Set<string>();
+  private readonly prefetchedPngs = new Map<string, Promise<Uint8ClampedArray>>();
+  private prefetchGen = 0;
+  private crossingMidGates: readonly { x: number; z: number }[] = [];
+
+  private resolveTileSource(key: string) {
+    const src = this.tileSources.get(key);
+    if (!src) {
+      return {
+        base: this.base,
+        name: key,
+        direct: false,
+        hasRoad: this.hasRoad.has(key),
+        heightScale: this.manifest.height.scale,
+        heightOffset: this.manifest.height.offset,
+        canopyScale: this.manifest.canopy.scale,
+      };
+    }
+    return {
+      base: src.base,
+      name: `${src.level}/${src.i}_${src.j}`,
+      direct: true,
+      hasRoad: src.hasRoad,
+      heightScale: src.heightScale,
+      heightOffset: src.heightOffset,
+      canopyScale: src.canopyScale,
+    };
+  }
+
+  /** Register world-space crossing gates so coarse L4 edges near crossings fade their canopy cleanly. */
+  registerCrossingGates(gates: readonly { x: number; z: number }[]): void {
+    this.crossingMidGates = gates;
+  }
+
+  /** Register fine tiles borrowed from a neighbour area past this area's mid edge (never overwrites local tiles). */
+  registerNeighbourTiles(
+    entries: readonly { level: number; i: number; j: number; source: NeighbourTileSource }[],
+    roots: readonly { level: number; i: number; j: number }[] = [],
+  ): number {
+    let added = 0;
+    for (const entry of entries) {
+      const key = `${entry.level}/${entry.i}_${entry.j}`;
+      if (this.exists.has(key)) continue;
+      this.exists.add(key);
+      this.tileSources.set(key, entry.source);
+      if (entry.source.hasRoad) this.hasRoad.add(key);
+      if (entry.level > this.maxLevel) this.maxLevel = entry.level;
+      added++;
+    }
+    for (const r of roots) {
+      const key = `${r.level}/${r.i}_${r.j}`;
+      if (!this.exists.has(key) || this.extraRootKeys.has(key)) continue;
+      this.extraRootKeys.add(key);
+      this.extraRoots.push({ level: r.level, i: r.i, j: r.j });
+    }
+    return added;
+  }
+
+  /** Highest baked tile level available in this terrain (local or borrowed) at world position (x, z), or -1. */
+  expectedLevelAt(x: number, z: number): number {
+    const m = this.manifest;
+    const e = x + m.village[0] - m.origin[0], s = z - (m.village[1] - m.origin[1]);
+    for (let level = this.maxLevel; level >= 0; level--) {
+      const size = m.size / 2 ** level;
+      if (this.exists.has(`${level}/${Math.floor(e / size)}_${Math.floor(s / size)}`)) return level;
+    }
+    return -1;
+  }
+
+  /** Compute the ancestor quads and road-ahead tile keys needed for a fast, seamless crossing arrival. */
+  private arrivalTileKeys(x: number, z: number, heading: number): { level: number; i: number; j: number; prio: number }[] {
+    const m = this.manifest;
+    const ux = Math.sin(heading), uz = -Math.cos(heading);
+    const rx = Math.cos(heading), rz = Math.sin(heading);
+    const seen = new Set<string>();
+    const out: { level: number; i: number; j: number; prio: number }[] = [];
+    const addExact = (level: number, i: number, j: number, prio: number) => {
+      const key = `${level}/${i}_${j}`;
+      if (seen.has(key) || !this.exists.has(key)) return;
+      seen.add(key);
+      out.push({ level, i, j, prio });
+    };
+    const addPoint = (level: number, px: number, pz: number, prio: number, withSiblings: boolean) => {
+      const e = px + m.village[0] - m.origin[0], s = pz - (m.village[1] - m.origin[1]);
+      const size = m.size / 2 ** level;
+      const i = Math.floor(e / size), j = Math.floor(s / size);
+      addExact(level, i, j, prio);
+      if (withSiblings && level >= 1) {
+        const pi = (i >> 1) << 1, pj = (j >> 1) << 1;
+        for (let q = 0; q < 4; q++) addExact(level, pi + (q & 1), pj + (q >> 1), prio + 0.5);
+      }
+    };
+    // Full ancestor chain + sibling quads under the car so visit() splits L0..L8 in one wave.
+    for (let level = 0; level <= this.maxLevel; level++) addPoint(level, x, z, level * 2, level >= 1 && level <= this.maxLevel);
+    // Road ahead along heading (+ wide desktop shoulders) so the first revealed frame has fine road and land.
+    const samples: [number, number, boolean][] = this.low
+      ? [[40, 0, true], [110, 0, true], [180, 0, false], [240, 0, false]]
+      : [[40, 0, true], [110, 0, true], [130, -55, true], [130, 55, true], [180, 0, false], [260, 0, false]];
+    for (const [along, lat, sibs] of samples) {
+      const px = x + ux * along + rx * lat;
+      const pz = z + uz * along + rz * lat;
+      const maxLv = along <= 180 ? this.maxLevel : Math.min(this.maxLevel, 7);
+      // Include L1..L4 ancestors too: crossings sit ~120 m before a coarse L4/L3/L2 boundary!
+      for (let level = 1; level <= maxLv; level++) addPoint(level, px, pz, level * 2 + along * 0.01, sibs || level <= 5);
+    }
+    return out;
+  }
+
+  /** Start bounded decoding of critical arrival PNGs (capped at 16 files, at most MAX_LOADS concurrent). */
+  preloadArrivalTiles(x: number, z: number, heading: number): void {
+    const MAX_PREFETCH_PNGS = 16;
+    const gen = ++this.prefetchGen;
+    this.prefetchedPngs.clear();
+    const items = this.arrivalTileKeys(x, z, heading).sort((a, b) => a.prio - b.prio);
+    const jobs: Array<{ cacheKey: string; base: string; path: string; direct: boolean }> = [];
+    const seen = new Set<string>();
+    const enqueue = (base: string, path: string, direct: boolean) => {
+      if (jobs.length >= MAX_PREFETCH_PNGS) return;
+      const cacheKey = `${base}|${path}`;
+      if (seen.has(cacheKey)) return;
+      seen.add(cacheKey);
+      jobs.push({ cacheKey, base, path, direct });
+    };
+    for (const item of items) {
+      if (jobs.length >= MAX_PREFETCH_PNGS) break;
+      const src = this.resolveTileSource(`${item.level}/${item.i}_${item.j}`);
+      enqueue(src.base, `${src.name}.png`, src.direct);
+      if (src.hasRoad) enqueue(src.base, `${src.name}.r.png`, src.direct);
+    }
+    let next = 0;
+    const pumpPrefetch = () => {
+      if (this.prefetchGen !== gen || next >= jobs.length) return;
+      const job = jobs[next++];
+      const p = (job.direct ? readDirectPng(job.base, job.path) : readPng(job.base, job.path)).finally(() => {
+        if (this.prefetchGen !== gen) this.prefetchedPngs.delete(job.cacheKey);
+        pumpPrefetch();
+      });
+      p.catch(() => { if (this.prefetchedPngs.get(job.cacheKey) === p) this.prefetchedPngs.delete(job.cacheKey); });
+      this.prefetchedPngs.set(job.cacheKey, p);
+    };
+    const workers = Math.min(MAX_LOADS, jobs.length);
+    for (let w = 0; w < workers; w++) pumpPrefetch();
+  }
+
+  /** Queue all unready arrival tiles with top priority so the ancestor chain and road ahead build before distant tiles. */
+  warmArrival(x: number, z: number, heading: number): void {
+    for (const item of this.arrivalTileKeys(x, z, heading)) {
+      const t = this.tile(item.level, item.i, item.j);
+      if (!t || t.ready) continue;
+      const prio = -1000 + item.prio;
+      if (t.loading) { if (prio < t.prio) t.prio = prio; continue; }
+      this.request(t, prio);
+    }
+  }
+
+  /** Cancel pending prefetch work and release any unconsumed pre-decoded PNG promises. */
+  clearPrefetchedTiles(): void {
+    this.prefetchGen++;
+    this.prefetchedPngs.clear();
+  }
+
   /** The early ground class read, if main.ts started one. */
   private readonly groundEarly: EarlyRead<ArrayBuffer> | null;
 
@@ -603,7 +790,8 @@ export class Terrain {
   private request(t: Tile, dist: number) {
     t.wanted = this.frame;
     this.use(t);
-    t.prio = dist;
+    // Preserve negative arrival priority while an arrival tile is still queued ahead of ordinary tiles.
+    if (dist < 0 || t.prio >= 0) t.prio = dist;
     // The view wants it now: a background read in flight or decoded counts as pending from here on.
     t.background = false;
     if (t.ready || t.loading) return;
@@ -641,7 +829,9 @@ export class Terrain {
     // Bound decoded bytes plus reads to six tiles; decoded tiles keep their slot until built.
     if (this.queue.length && this.active + this.builds.length < MAX_LOADS) {
       this.queue.sort((a, b) => a.prio - b.prio);
+      const arrivalOnly = this.queue[0].prio < 0;
       while (this.queue.length && this.active + this.builds.length < MAX_LOADS) {
+        if (arrivalOnly && this.queue[0].prio >= 0) break;
         const t = this.queue.shift()!;
         t.loading = true;
         this.active++;
@@ -689,13 +879,17 @@ export class Terrain {
       for (let level = this.maxLevel; level >= 0; level--) {
         const size = m.size / 2 ** level, i = Math.floor(e / size), j = Math.floor(s / size), key = `${level}/${i}_${j}`;
         if (!this.exists.has(key)) continue;
+        const src = this.resolveTileSource(key);
         let page = pages.get(key);
-        if (!page) { page = readPng(this.base, `${key}.png`); pages.set(key, page); }
+        if (!page) {
+          page = src.direct ? readDirectPng(src.base, `${src.name}.png`) : readPng(src.base, `${src.name}.png`);
+          pages.set(key, page);
+        }
         const px = await page;
         const a = Math.min(T, Math.max(0, Math.round((e / size - i) * T)));
         const b = Math.min(T, Math.max(0, Math.round((s / size - j) * T)));
         const k = (b * S + a) * 4;
-        return (px[k] * 256 + px[k + 1]) * m.height.scale + m.height.offset;
+        return (px[k] * 256 + px[k + 1]) * src.heightScale + src.heightOffset;
       }
       return null;
     }));
@@ -708,6 +902,7 @@ export class Terrain {
 
   private finishBurst() {
     if (this.pending === 0) this.bursting = false;
+    if (this.pending === 0 && !this.bursting && this.prefetchedPngs.size > 0) this.clearPrefetchedTiles();
   }
 
   private fail(t: Tile, error: unknown) {
@@ -740,9 +935,10 @@ export class Terrain {
         // Camera/car columns first, current requests next; coarse before fine, then request distance.
         // Equal ranks keep decode arrival order. Scan in place: no per-update queue arrays.
         const rank = under ? 0 : t.wanted === this.frame ? 1 : 2;
+        const effRank = t.prio < 0 ? 0 : rank;
         const previous = this.builds[best].tile;
-        if (rank < bestRank || rank === bestRank && (t.level < previous.level || t.level === previous.level && t.prio < previous.prio)) {
-          best = i; bestRank = rank; bestUnder = !!under;
+        if (effRank < bestRank || effRank === bestRank && (t.level < previous.level || t.level === previous.level && t.prio < previous.prio)) {
+          best = i; bestRank = effRank; bestUnder = !!under;
         }
       }
       const decoded = this.builds[best], t = decoded.tile;
@@ -765,6 +961,7 @@ export class Terrain {
         // No visit has used a background tile yet: without this, eviction later in this update could drop it at once.
         if (t.background) t.lastUsed = this.frame;
         t.loading = false; t.background = false;
+        if (t.prio < 0) t.prio = 0;
       }
       built++;
       if (budgetMs === 0 ? built >= 1 : performance.now() - started >= budgetMs) break;
@@ -772,14 +969,65 @@ export class Terrain {
     return built;
   }
 
+  private takePng(base: string, path: string, direct: boolean): Promise<Uint8ClampedArray> {
+    const cacheKey = `${base}|${path}`;
+    const cached = this.prefetchedPngs.get(cacheKey);
+    if (cached) {
+      this.prefetchedPngs.delete(cacheKey);
+      return cached;
+    }
+    return direct ? readDirectPng(base, path) : readPng(base, path);
+  }
+
+  private applyBoundaryCanopyFade(t: Tile, px: Uint8ClampedArray, borrowed: boolean): void {
+    const midBox = this.manifest.mid;
+    if (!midBox) return;
+    if (!borrowed && (t.level > 4 || !this.crossingMidGates.length)) return;
+    const mx0 = midBox[0] - this.manifest.village[0];
+    const mx1 = midBox[2] - this.manifest.village[0];
+    const mz0 = this.manifest.village[1] - midBox[3];
+    const mz1 = this.manifest.village[1] - midBox[1];
+    if (!borrowed) {
+      const nearAny = this.crossingMidGates.some(
+        (g) => g.x >= t.x0 - 2500 && g.x <= t.x0 + t.size + 2500 && g.z >= t.z0 - 2500 && g.z <= t.z0 + t.size + 2500,
+      );
+      if (!nearAny) return;
+    }
+    const mpp = t.size / T;
+    // Borrowed tiles start bare at the mid seam (matching local 3D-tree tiles) and ramp canopy over 55 m.
+    // Coarse L4 tiles near crossings clear canopy past their 80 m averaging window so their skirt never rises as a wall.
+    const clearDist = borrowed ? 6 : 96;
+    const fullDist = borrowed ? 56 : 220;
+    for (let b = 0; b < S; b++) {
+      const sz = t.z0 + b * mpp;
+      const dz = sz < mz0 ? mz0 - sz : sz > mz1 ? sz - mz1 : 0;
+      if (dz >= fullDist) continue;
+      const row = b * S;
+      for (let a = 0; a < S; a++) {
+        const k4 = (row + a) * 4;
+        const rawC = px[k4 + 2];
+        if (rawC === 0) continue;
+        const sx = t.x0 + a * mpp;
+        const dx = sx < mx0 ? mx0 - sx : sx > mx1 ? sx - mx1 : 0;
+        if (dx >= fullDist) continue;
+        const dOut = Math.hypot(dx, dz);
+        if (dOut >= fullDist) continue;
+        if (!borrowed && !this.crossingMidGates.some((g) => Math.hypot(sx - g.x, sz - g.z) < 2400)) continue;
+        const w = dOut <= clearDist ? 0 : THREE.MathUtils.smoothstep(dOut, clearDist, fullDist);
+        px[k4 + 2] = Math.round(rawC * w);
+      }
+    }
+  }
+
   private async load(t: Tile) {
-    const name = `${t.level}/${t.i}_${t.j}`;
-    const withRoad = this.hasRoad.has(`${t.level}/${t.i}_${t.j}`);
+    const key = `${t.level}/${t.i}_${t.j}`;
+    const src = this.resolveTileSource(key);
     const [px, bakedRoad] = await Promise.all([
-      readPng(this.base, `${name}.png`),
-      withRoad ? readPng(this.base, `${name}.r.png`) : Promise.resolve(null),
-      ...this.sites.map(s => s.prepareTile?.(t)),
+      this.takePng(src.base, `${src.name}.png`, src.direct),
+      src.hasRoad ? this.takePng(src.base, `${src.name}.r.png`, src.direct) : Promise.resolve(null),
+      ...(src.direct ? [] : this.sites.map(s => s.prepareTile?.(t))),
     ]);
+    this.applyBoundaryCanopyFade(t, px, src.direct);
     return { tile: t, px, bakedRoad };
   }
 
@@ -1144,7 +1392,7 @@ export class Terrain {
   async bareGroundRays(x: number, z: number, range: number): Promise<GroundRay> {
     const m = this.manifest;
     const west = m.origin[0] - m.village[0], north = m.village[1] - m.origin[1];
-    const pages = new Map<string, Uint8ClampedArray>();
+    const pages = new Map<string, { px: Uint8ClampedArray; heightScale: number; heightOffset: number }>();
     const needed = new Set<string>();
     const bands = [[256, 256], [1024, 1024], [range, 2048]].map(([reach, tileSize]) => {
       const level = Math.max(0, Math.min(this.maxLevel, Math.floor(Math.log2(m.size / tileSize))));
@@ -1165,11 +1413,15 @@ export class Terrain {
     });
     const queue = needed.values();
     await Promise.all(Array.from({ length: MAX_LOADS }, async () => {
-      for (const key of queue) pages.set(key, await readPng(this.base, `${key}.png`));
+      for (const key of queue) {
+        const src = this.resolveTileSource(key);
+        const px = src.direct ? await readDirectPng(src.base, `${src.name}.png`) : await readPng(src.base, `${src.name}.png`);
+        pages.set(key, { px, heightScale: src.heightScale, heightOffset: src.heightOffset });
+      }
     }));
     return () => {
       let lastBand = -1, lastI = NaN, lastJ = NaN, tileSize = 0, x0 = 0, z0 = 0;
-      let pixels: Uint8ClampedArray | undefined;
+      let page: { px: Uint8ClampedArray; heightScale: number; heightOffset: number } | undefined;
       return (x, z, distance) => {
         const index = distance <= bands[0].reach ? 0 : distance <= bands[1].reach ? 1 : 2;
         const { size, tiles } = bands[index];
@@ -1178,17 +1430,18 @@ export class Terrain {
         if (index !== lastBand || i !== lastI || j !== lastJ) {
           lastBand = index; lastI = i; lastJ = j;
           const tile = tiles.get(`${i}_${j}`);
-          pixels = tile && pages.get(tile.key);
+          page = tile && pages.get(tile.key);
           if (tile) { tileSize = tile.size; x0 = tile.i * tileSize; z0 = tile.j * tileSize; }
         }
-        if (!pixels) return null;
+        if (!page) return null;
+        const pixels = page.px;
         const u = T * (e - x0) / tileSize, v = T * (s - z0) / tileSize;
         const a = Math.min(T - 1, Math.floor(u)), b = Math.min(T - 1, Math.floor(v));
         const dx = u - a, dz = v - b, k = (b * S + a) * 4;
         const top = (pixels[k] * 256 + pixels[k + 1]) * (1 - dx) + (pixels[k + 4] * 256 + pixels[k + 5]) * dx;
         const q = k + S * 4;
         const bottom = (pixels[q] * 256 + pixels[q + 1]) * (1 - dx) + (pixels[q + 4] * 256 + pixels[q + 5]) * dx;
-        return (top * (1 - dz) + bottom * dz) * m.height.scale + m.height.offset;
+        return (top * (1 - dz) + bottom * dz) * page.heightScale + page.heightOffset;
       };
     };
   }
@@ -1564,6 +1817,10 @@ export class Terrain {
     }
     this.walkCoverageSerial++;
     this.visit(0, 0, 0, camera.position);
+    for (let i = 0; i < this.extraRoots.length; i++) {
+      const r = this.extraRoots[i];
+      this.visit(r.level, r.i, r.j, camera.position);
+    }
     const budgetMs = this.buildMode === 'paused' ? PAUSED_BUILD_BUDGET_MS : this.buildMode === 'burst' ? BURST_BUILD_BUDGET_MS : 0;
     const built = this.buildWaiting(cam, budgetMs);
     if (this.bursting && built) {
@@ -1574,6 +1831,10 @@ export class Terrain {
       if (this.cartRoads) { for (let i = 0; i < this.contactSelected.length; i++) this.contactSelected[i].contactFrame = this.frame - 1; this.contactSelected.length = 0; }
       this.walkCoverageSerial++;
       this.visit(0, 0, 0, cam);
+      for (let i = 0; i < this.extraRoots.length; i++) {
+        const r = this.extraRoots[i];
+        this.visit(r.level, r.i, r.j, cam);
+      }
     }
     if(this.cartRoads)for(let i=0;i<this.contactPrevious.length;i++){const t=this.contactPrevious[i];if(t.contactFrame!==this.frame)this.contactTile(t);}
     if (this.fleetGroundChanged) for (const t of this.tiles.values()) {
@@ -1643,7 +1904,7 @@ export class Terrain {
     if(!mirror&&this.sidewalks)this.noteWalkCoverage(t,0);
     if(!mirror)this.noteSelection(t,0);
     if (this.frustum.intersectsBox(t.box)) { t.mesh!.visible = true; this.drawn++; }
-    if (!mirror && level === 8) this.drawnFine.add(`${i}_${j}`);   // also when off screen: its trees may still reach into view
+    if (!mirror && level === 8 && !this.tileSources.has(`${level}/${i}_${j}`)) this.drawnFine.add(`${i}_${j}`);   // also when off screen: its trees may still reach into view
     return true;
   }
 
@@ -1674,6 +1935,10 @@ export class Terrain {
     this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     try {
       this.visit(0, 0, 0, focus, true);
+      for (let i = 0; i < this.extraRoots.length; i++) {
+        const r = this.extraRoots[i];
+        this.visit(r.level, r.i, r.j, focus, true);
+      }
       for (let k = 0; k < count; k++) {
         const state = saved[k] as MirrorHeld, t = state.tile;
         if (!state.mesh.visible) continue;
