@@ -64,6 +64,31 @@
     { "road": "Murray Hill Road", "from": [628016.91, 5102664.83], "to": [628005.26, 5102648.57], "side": 1, "posts": "timber" },
     { "road": "Murray Hill Road", "from": [628016.91, 5102664.83], "to": [628005.26, 5102648.57], "side": -1, "posts": "timber" },
 
+    { "road": "Highway 104", "from": [616454.52, 5058763.47], "to": [616918.51, 5058999.16], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [616927.02, 5059004.4], "to": [617013.09, 5059055.18], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [617022.22, 5059059.26], "to": [617103.2, 5059090.91], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [617110.87, 5059093.19], "to": [617346.4, 5059121.31], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [617358.4, 5059121.7], "to": [617676.23, 5059132.05], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [618897.42, 5059176.39], "to": [618957.32, 5059179.73], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [619082.21, 5059182.74], "to": [619185.8, 5059173.98], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [619208.61, 5059171.02], "to": [619650.88, 5058962.74], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [619665.79, 5058949.41], "to": [619813.01, 5058770.96], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [619830.07, 5058745.08], "to": [619849.88, 5058715.02], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [620016.08, 5058458.1], "to": [620098.21, 5058336.19], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [620239.29, 5058120.18], "to": [620422.4, 5057837.28], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [621908.98, 5055958.21], "to": [622206.59, 5055621.57], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [616422.81, 5058759.2], "to": [616583.49, 5058798.5], "side": 1, "posts": "timber" },
+    { "road": "Highway 104", "from": [616594.57, 5058803.09], "to": [616689.57, 5058854.18], "side": 1, "posts": "timber" },
+    { "road": "Highway 104", "from": [616696.31, 5058858.49], "to": [616749.27, 5058892.6], "side": 1, "posts": "timber" },
+    { "road": "Highway 104", "from": [618929.39, 5059177.77], "to": [618972.29, 5059180.8], "side": 1, "posts": "timber" },
+    { "road": "Highway 104", "from": [620022.85, 5058448.19], "to": [620081.35, 5058362.2], "side": 1, "posts": "timber" },
+    { "road": "Highway 104", "from": [623722.67, 5056111.92], "to": [623799.92, 5056136.27], "side": 1, "posts": "timber" },
+    { "road": "Highway 104", "from": [623830.95, 5056143.91], "to": [624151.27, 5056080.83], "side": 1, "posts": "timber" },
+    { "road": "Highway 104", "from": [624164.19, 5056079.32], "to": [624190.9, 5056075.47], "side": 1, "posts": "timber" },
+    { "road": "Highway 104", "from": [623741.78, 5056117.81], "to": [623773.24, 5056127.77], "side": -1, "posts": "timber" },
+    { "road": "Highway 104", "from": [623798.96, 5056135.97], "to": [623840.86, 5056145.3], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [618876.42, 5059207.83], "to": [618902.08, 5059194.32], "side": -1, "posts": "timber" },
+
     { "road": "Southwest Ridge Road", "from": [624360.78, 5100109.48], "to": [624384.09, 5100001.53], "side": -1, "posts": "timber" }
   ]
 }
