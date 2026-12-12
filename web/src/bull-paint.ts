@@ -577,7 +577,7 @@ export class BullPaintStudio {
     backRoadBtn.type = 'button';
     backRoadBtn.id = 'bullPaintDoneRoad';
     backRoadBtn.style.gridColumn = '1 / -1';
-    backRoadBtn.textContent = this.host.touch ? 'Sign & back to road' : 'Sign & back to road · Esc';
+    backRoadBtn.textContent = 'Sign & back to road';
     backRoadBtn.addEventListener('click', () => {
       this.saveCurrentToGallery();
       this.leave(true);

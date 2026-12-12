@@ -282,7 +282,8 @@ assert.ok(studioSrc.includes('token !== this.renderToken'), 'studio ignores stal
 assert.ok(studioSrc.includes('if (!this.storageWriteFailed)'), 'studio keeps in-memory gallery authoritative after storage write failure');
 assert.ok(studioSrc.includes('else if (!this.titleEdited)'), 'studio preserves edited title across Keep Painting');
 assert.ok(!/shift\.clockHold\s*=[^\n]*bullPaint/.test(mainSrc), 'main.ts shift.clockHold never holds the mail clock for bullPaint');
-assert.ok(mainSrc.includes('canOpen: (): boolean => started && !bullPaint?.busy'), 'PlacesUI and BigMap stay closed while painting');
+assert.ok(mainSrc.includes("ev.code === 'KeyL' || ev.code === 'KeyM' || ev.code === 'KeyP' || ev.code === 'KeyI' || ev.code === 'KeyO'"), 'capture key handler blocks L/M/P/I/O behind the easel');
+assert.ok(mainSrc.includes('!interiors.busy && !bullPaint?.busy && (mode === \'drive\' || drone.active)'), 'canSavePicture blocks road screenshots while painting');
 assert.ok(mainSrc.includes('if (bullPaint && bullPaintTrip && !multiplayer?.choice.on)'), 'pinned trip respects multiplayer gate');
 assert.ok(mainSrc.includes('if ((shift.ended || endings.busy) && bullPaint?.busy) bullPaint.closeForShiftEnd()'), 'closing time and endings close easel cleanly');
 assert.ok(readFileSync(resolve(ROOT, 'web/src/gamepad.ts'), 'utf8').includes('#bullPaintModal'), 'gamepad MENUS registers #bullPaintModal');

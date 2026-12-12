@@ -13,12 +13,16 @@ const MAIL_WORDS = /\b(mail|post|route|shift|carrier|delivery|flyers?)\b/i;
 
 const tab = await (await cdpFetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
 const errors = [];
+const requestedUrls = [];
 const c = await cdp(tab.webSocketDebuggerUrl, {
   deadline: 360000,
   onEvent: e => {
     if (e.method === 'Runtime.exceptionThrown') errors.push(e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text);
+    if (e.method === 'Network.requestWillBeSent' && e.params?.request?.url) requestedUrls.push(e.params.request.url);
   },
 });
+await c.send('Network.enable');
+const STUDIO_URL = /\/bull-paint(?:\.ts|-[A-Za-z0-9_-]+\.js)(?:\?|$)/;
 
 const read = async expression => {
   const r = await c.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
@@ -90,6 +94,7 @@ async function pressKey(key, code) {
 }
 
 async function open(phone, query) {
+  requestedUrls.length = 0;
   await c.send('Emulation.setDeviceMetricsOverride', {
     width: phone ? 390 : 1280,
     height: phone ? 844 : 800,
@@ -119,9 +124,10 @@ async function runFlow({ label, phone, hat, mailMode }) {
   }
   await sleep(400);
 
-  // Lazy load proof: neither studio instance nor bull-paint studio module loaded before opening easel!
-  const beforeLazy = await read(`({ studioNull: window.mmm.bullPaint.activeStudio === null, paintLoaded: performance.getEntriesByType('resource').some(e => /\\/bull-paint(?:\\.ts|-[A-Za-z0-9_-]+\\.js)(?:\\?|$)/.test(e.name)) })`);
-  assert.deepEqual(beforeLazy, { studioNull: true, paintLoaded: false }, `${label}: paint studio module not loaded before opening easel`);
+  // Lazy load proof: neither studio instance nor bull-paint studio module requested before opening easel!
+  const beforeStudioNull = await read(`window.mmm.bullPaint.activeStudio === null`);
+  assert.equal(beforeStudioNull, true, `${label}: paint studio not instantiated before opening easel`);
+  assert.equal(requestedUrls.some(u => STUDIO_URL.test(u)), false, `${label}: paint studio module not requested before opening easel`);
 
   const prompt = await boxInfo('bullPaintPrompt');
   assert.ok(prompt?.shown && prompt.inside && !prompt.overflow, `${label}: prompt visible and inside viewport`);
@@ -131,21 +137,21 @@ async function runFlow({ label, phone, hat, mailMode }) {
   // Open the easel via real tap/click and confirm studio module actually loaded lazily
   await pressSelector(phone, '#bullPaintOpenBtn');
   await until(`${label}: easel modal open`, `!!window.mmm?.bullPaint?.busy && !document.getElementById('bullPaintModal')?.hidden`, 15);
-  const afterLazy = await read(`performance.getEntriesByType('resource').some(e => /\\/bull-paint(?:\\.ts|-[A-Za-z0-9_-]+\\.js)(?:\\?|$)/.test(e.name))`);
-  assert.equal(afterLazy, true, `${label}: paint studio module loaded on open`);
+  assert.equal(requestedUrls.some(u => STUDIO_URL.test(u)), true, `${label}: paint studio module loaded on open (saw: ${requestedUrls.filter(u => u.includes('bull-paint')).join(', ')})`);
   await sleep(700); // allow live WebGL capture + charcoal under-sketch
   // Sample shift clock STRICTLY inside the open easel session
   const clockInEaselBefore = mailMode ? await read(`window.mmm.shift.elapsed`) : 0;
 
-  // Verify P / I / L / M shortcuts do NOT open Pause, Replay, Places, or BigMap behind the easel
+  // Verify P / I / L / M / O shortcuts do NOT open Pause, Replay, Places, BigMap, or road screenshot behind the easel
   if (!phone) {
     await pressKey('p', 'KeyP');
     await pressKey('i', 'KeyI');
     await pressKey('l', 'KeyL');
     await pressKey('m', 'KeyM');
+    await pressKey('o', 'KeyO');
     await sleep(100);
     const leaked = await read(`({ pause: !document.getElementById('pauseScreen')?.hidden, replay: !document.getElementById('replayPanel')?.hidden, places: !!window.mmm.places?.busy, map: !!window.mmm.bigMap?.busy, stillOpen: !!window.mmm.bullPaint?.busy })`);
-    assert.deepEqual(leaked, { pause: false, replay: false, places: false, map: false, stillOpen: true }, `${label}: P/I/L/M blocked while painting`);
+    assert.deepEqual(leaked, { pause: false, replay: false, places: false, map: false, stillOpen: true }, `${label}: P/I/L/M/O blocked while painting`);
   }
 
   const modal = await boxInfo('bullPaintModal');

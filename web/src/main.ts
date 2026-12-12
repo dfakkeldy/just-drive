@@ -2029,7 +2029,7 @@ const lawnDemo = lawnHouse ? new LawnDemo(lawnHouse, manifest.village, vehicle) 
 // ---- input --------------------------------------------------------------------------------
 const keys = new Set<string>();
 let pictureRequested = false, savingPicture = false;
-const canSavePicture = () => !mailMode && !page.stopped && !scenePaused() && !fleet?.busy && !interiors.busy && (mode === 'drive' || drone.active);
+const canSavePicture = () => !mailMode && !page.stopped && !scenePaused() && !fleet?.busy && !interiors.busy && !bullPaint?.busy && (mode === 'drive' || drone.active);
 const requestPicture = () => { if (canSavePicture() && !savingPicture) pictureRequested = true; };
 // Enter or Space on a control that has the focus (Tab, then the key) belongs to that control, not to the game.
 // The one exception is Space on the mail button, which throws mail by design.
@@ -2570,7 +2570,12 @@ addEventListener('keydown', ev => {
   // The replay owns every key while it shows; Tab, and Enter or Space on its focused control, keep their usual action.
   if (replay.active) { replay.key(ev); ev.stopImmediatePropagation(); return; }
   if (bullPaint?.busy) {
-    if (ev.code === 'Escape' && !ev.repeat) { ev.preventDefault(); bullPaint.handleEscape(); ev.stopImmediatePropagation(); }
+    if (ev.code === 'Escape' && !ev.repeat) { ev.preventDefault(); bullPaint.handleEscape(); ev.stopImmediatePropagation(); return; }
+    const typingPaint = ev.target instanceof HTMLElement && ev.target.closest('input,select,textarea');
+    if (!typingPaint && (ev.code === 'KeyL' || ev.code === 'KeyM' || ev.code === 'KeyP' || ev.code === 'KeyI' || ev.code === 'KeyO')) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }
     return;
   }
   const typing = ev.target instanceof HTMLElement && ev.target.closest('input,select,textarea');
@@ -2942,13 +2947,13 @@ const missionPlaces = churchParcel ? [churchParcelPlace()] : [];
 const placeList = history?.places ?? [...(AREA.id === 'westbay' ? westBayPlaces() : AREA.id === 'mabou' ? placesFor(manifest.village) : [...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...missionPlaces, ...stuntPlaces];
 const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tallKey)) ? new PlacesUI(placeList, manifest.village, history?.placeRoads ?? roads, {
 
-  canOpen: (): boolean => started && !bullPaint?.busy,
+  canOpen: () => started,
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
   startMission: id => { if (id === 'church-parcel' && !churchParcel?.startFrom('church-parcel')) location.href = churchParcelAddress('church-parcel', 'explore'); },
 }, hikes) : null;
 const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip && !p.mission), hikes, hikeBox, {
-  canOpen: (): boolean => started && !bullPaint?.busy && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
+  canOpen: () => started && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
 }) : null;
