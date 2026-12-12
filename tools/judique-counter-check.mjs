@@ -12,6 +12,7 @@ const interiorSource = readFileSync(`${root}/web/src/interior-judique-counter.ts
 const checkSource = readFileSync(`${root}/tools/judique-counter-check.mjs`, 'utf8');
 const browserSource = readFileSync(`${root}/tools/judique-mail-browser.mjs`, 'utf8');
 const mainSource = readFileSync(`${root}/web/src/main.ts`, 'utf8');
+const villageSource = readFileSync(`${root}/web/src/judique-village.ts`, 'utf8');
 
 async function load(text) {
   const { outputFiles } = await build({
@@ -31,16 +32,26 @@ const CIVIC_ADDRESS = /\b\d{2,5}\s+(highway|route|road|rd|lane|ave|street)\b/i;
 
 function verify(m) {
   // 1. Privacy, branding and low-pressure tone guards (across app code and test files)
-  assert.equal(m.JUDIQUE_STORE_NAME, 'Judique General Store', 'invented store name');
+  assert.equal(m.JUDIQUE_STORE_NAME, 'Wayne’s', 'approved store name');
+  assert.equal(m.JUDIQUE_COUNTER_TITLE, 'Wayne’s · Mail Counter', 'approved counter title');
   assert.equal(m.JUDIQUE_COUNTER_DOOR_ID, 'judique-counter');
   assert.ok(m.JUDIQUE_COUNTER_DOOR_RADIUS >= 10 && m.JUDIQUE_COUNTER_DOOR_RADIUS <= 20, 'door radius sensible');
   for (const [name, src] of [
     ['judique-counter-rules.ts', rulesSource],
     ['interior-judique-counter.ts', interiorSource],
+    ['judique-village.ts', villageSource],
     ['judique-counter-check.mjs', checkSource],
     ['judique-mail-browser.mjs', browserSource],
   ]) {
     assert.doesNotMatch(src, FORBIDDEN_MARKS, `${name} contains no real postal service names`);
+  }
+  for (const [name, src] of [
+    ['judique-counter-rules.ts', rulesSource],
+    ['interior-judique-counter.ts', interiorSource],
+    ['judique-village.ts', villageSource],
+    ['judique-mail-browser.mjs', browserSource],
+  ]) {
+    assert.doesNotMatch(src, /Judique General Store/i, `${name} does not use old invented store name`);
   }
   for (const [name, src] of [['judique-counter-rules.ts', rulesSource], ['interior-judique-counter.ts', interiorSource]]) {
     assert.doesNotMatch(src, FORBIDDEN_FIGHT, `${name} stays low-pressure with no fighting`);
@@ -205,6 +216,7 @@ function verify(m) {
 
   // Skip exits cleanly at any point
   const skipped = new m.CounterSession(2, []);
+  assert.match(skipped.clerkPrompt, /behind the mail counter at Wayne’s\./, 'quiet intro prompt names Wayne’s naturally');
   skipped.advance();
   skipped.skip();
   assert.equal(skipped.phase, 'done');
@@ -224,6 +236,7 @@ console.log('PASS judique-counter-check: privacy, door geometry, gates, session 
 
 if (process.argv.includes('--mutations')) {
   const mutants = [
+    ['wrong store name', "export const JUDIQUE_STORE_NAME = 'Wayne’s';", "export const JUDIQUE_STORE_NAME = 'Other Store';"],
     ['enable on Just Drive', "if (areaId !== 'judique' || !modern || siteBrand === 'just') return false;", "if (areaId !== 'judique' || !modern) return false;"],
     ['enable in all areas', "if (areaId !== 'judique' || !modern || siteBrand === 'just') return false;", "if (!modern || siteBrand === 'just') return false;"],
     ['wrong door offset', 'Object.freeze([14.5, 0.4])', 'Object.freeze([0, 0])'],

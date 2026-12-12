@@ -1,7 +1,7 @@
 /**
- * Pure rules and state machine for the Judique General Store post office counter complaint scene.
- * Invented store name and invented walk-in customers on real Judique roads; no real people's names,
- * no civic numbers, no real postal service names or logos, low-pressure dry humour (no fighting).
+ * Pure rules and state machine for Wayne’s post office counter complaint scene in Judique.
+ * Real store name used with the store’s permission; walk-in customers stay invented on real Judique roads.
+ * No real residents’ names, no civic numbers, no real postal service names or logos, low-pressure dry humour (no fighting).
  * Pure: no DOM, no three.js.
  */
 import type { ComplaintKind } from './complaints';
@@ -9,8 +9,8 @@ import { VILLAGE_PLACES, toMap } from './judique-village-site';
 import { JUDIQUE_ROUTE_ROADS } from './route';
 import { draw } from './shift-rules';
 
-export const JUDIQUE_STORE_NAME = 'Judique General Store';
-export const JUDIQUE_COUNTER_TITLE = 'Judique General Store · Mail Counter';
+export const JUDIQUE_STORE_NAME = 'Wayne’s';
+export const JUDIQUE_COUNTER_TITLE = `${JUDIQUE_STORE_NAME} · Mail Counter`;
 export const JUDIQUE_COUNTER_DOOR_ID = 'judique-counter';
 export const JUDIQUE_COUNTER_DOOR_RADIUS = 14;
 /** Local point in front of the store's front concrete step (VILLAGE_PLACES.store frame), ~5.7 m west of Highway 19. */
@@ -396,7 +396,7 @@ export type CounterPhase = 'intro' | 'entering' | 'complaint' | 'reaction' | 'le
 export const WALK_IN_SECONDS = 0.85;
 export const WALK_OUT_SECONDS = 0.65;
 
-/** Pure state machine for the Judique General Store post office counter complaint scene. */
+/** Pure state machine for Wayne’s post office counter complaint scene. */
 export class CounterSession {
   readonly visitors: readonly CounterVisitor[];
   phase: CounterPhase = 'intro';
@@ -413,7 +413,7 @@ export class CounterSession {
     const hasShift = this.visitors.some(v => v.fromShift);
     this.clerkPrompt = hasShift
       ? 'The brass bell over the front door is already jingling. Neighbours from today’s route have walked into the store.'
-      : 'Quiet morning behind the mail counter at the Judique General Store. The front door bell is about to ring.';
+      : 'Quiet morning behind the mail counter at Wayne’s. The front door bell is about to ring.';
   }
 
   get current(): CounterVisitor | null {

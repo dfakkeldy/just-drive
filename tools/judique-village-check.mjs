@@ -2,7 +2,10 @@
 // The heart of Judique (the project brief): the site's rules against the baked land, no data change.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import * as THREE from '../web/node_modules/three/build/three.module.js';
 import {JudiqueVillageSite, CORNER_SLACK, VILLAGE_PLACES, VILLAGE_ITEMS, CHURCH_WALL, toMap} from '../web/src/judique-village-site.ts';
+import {JUDIQUE_STORE_NAME} from '../web/src/judique-counter-rules.ts';
+import {JUDIQUE_STORE_SIGN_TEXT, buildPlace, drawStoreSign} from '../web/src/judique-village.ts';
 import {ROAD_EDGES, HEDGE_THICK, drawnSolids, edgeKind, fenceSegments, fenceSolids, nearestPoint, distance} from '../web/src/cemetery-rules.ts';
 import {pushOut} from '../web/src/parked.ts';
 const read=file=>JSON.parse(readFileSync(file));
@@ -82,4 +85,148 @@ for(const c of cem){
  assert.equal(all.length-solids.length,counts[`${c.id}:open`]??0);
  assert.deepEqual(drawnSolids(c,[0,0],'mabou'),all,'other areas keep the baked solids');
 }
-console.log(`PASS judique-village: 10 baked records replaced, ${site.solids.length} solids at least ${worst.toFixed(2)} m off every carriageway, ${counts['cemetery-14a82b80c872:open']} open and ${counts['cemetery-3d9dfda0d9e5:hedge']} hedge cemetery segments`);
+
+// 5. Store gable sign and blank-board privacy guard:
+//    Only the store front gable sign carries WAYNE'S (plain bold red on off-white, readable from Highway 19);
+//    every other sign and board in the village stays blank.
+const villageSource=readFileSync('web/src/judique-village.ts','utf8');
+const FORBIDDEN_MARKS=new RegExp(
+ Buffer.from('XGIoY2FuYWRhXHMqcG9zdHxwb3N0ZXNccypjYW5hZGF8cm95YWxccyptYWlsfHVzcHN8cHVyb2xhdG9yfGZlZGV4fHVwcylcYg==','base64').toString('utf8'),
+ 'i',
+);
+function verifyVillageSource(src){
+ assert.doesNotMatch(src,FORBIDDEN_MARKS,'judique-village.ts has no real postal marks');
+ assert.doesNotMatch(src,/Judique General Store/i,'judique-village.ts does not use old store name');
+ assert.doesNotMatch(src,/['"`][^'"`]*\bICE\b[^'"`]*['"`]/,'judique-village.ts has no ICE sign text');
+ const textOps=[...src.matchAll(/\b(?:fillText|strokeText)\s*\(/g)];
+ assert.equal(textOps.length,1,`only drawStoreSign may draw text in judique-village.ts (found ${textOps.length})`);
+ const drawStart=src.indexOf('export function drawStoreSign');
+ const drawEnd=src.indexOf('\n}',drawStart);
+ assert.ok(drawStart>=0&&drawEnd>drawStart,'drawStoreSign present');
+ assert.ok(textOps[0].index>drawStart&&textOps[0].index<drawEnd,'single text op lives inside drawStoreSign');
+ // 'storeSign' may only be passed to k.add inside store(), never on any other village place.
+ const signAdds=[...src.matchAll(/['"]storeSign['"]/g)].map(m=>m.index);
+ const storeStart=src.indexOf('function store(');
+ const storeEnd=src.indexOf('\nfunction garage(',storeStart);
+ assert.ok(storeStart>=0&&storeEnd>storeStart,'store() builder present');
+ const inStore=signAdds.filter(i=>i>storeStart&&i<storeEnd);
+ assert.equal(inStore.length,1,'store() attaches storeSign once');
+ const inOtherBuilders=signAdds.filter(i=>{
+  const afterTextures=i>src.indexOf('// ---- shapes');
+  const beforeMerge=i<src.indexOf('// ---- merge and run');
+  return afterTextures&&beforeMerge&&(i<storeStart||i>storeEnd);
+ });
+ assert.deepEqual(inOtherBuilders,[],'no other village place uses storeSign');
+}
+verifyVillageSource(villageSource);
+
+function makeCanvasRecorder(){
+ const textCalls=[],rectCalls=[];
+ const makeCtx=()=>{
+  const ctx={
+   fillStyle:'',font:'',textAlign:'',textBaseline:'',
+   fillRect(x,y,w,h){rectCalls.push({fillStyle:ctx.fillStyle,x,y,w,h});},
+   createLinearGradient(){return {addColorStop(){}};},
+   measureText(s){const m=/(\d+(?:\.\d+)?)px/.exec(ctx.font);const px=m?Number(m[1]):16;return {width:String(s).length*px*0.62};},
+   fillText(text,x,y){textCalls.push({op:'fillText',text:String(text),fillStyle:ctx.fillStyle,font:ctx.font,x,y});},
+   strokeText(text,x,y){textCalls.push({op:'strokeText',text:String(text),fillStyle:ctx.fillStyle,font:ctx.font,x,y});},
+  };
+  return ctx;
+ };
+ return {
+  textCalls,rectCalls,
+  document:{createElement(tag){if(tag!=='canvas')throw Error('unexpected tag '+tag);return {width:0,height:0,getContext(){return makeCtx();}};}}
+ };
+}
+
+function measureSignOrientation(mesh){
+ const pos=mesh.geometry.attributes.position,uv=mesh.geometry.attributes.uv;
+ assert.equal(pos.count,6,'store sign is a single quad (2 triangles)');
+ const p0=new THREE.Vector3().fromBufferAttribute(pos,0);
+ const p1=new THREE.Vector3().fromBufferAttribute(pos,1);
+ const p2=new THREE.Vector3().fromBufferAttribute(pos,2);
+ const normal=new THREE.Vector3().subVectors(p1,p0).cross(new THREE.Vector3().subVectors(p2,p0)).normalize();
+ // Find (u=0,v=1) -> (u=1,v=1) for +u and (u=0,v=0) -> (u=0,v=1) for +v.
+ const find=(u,v)=>{for(let i=0;i<pos.count;i++)if(Math.abs(uv.getX(i)-u)<1e-4&&Math.abs(uv.getY(i)-v)<1e-4)return new THREE.Vector3().fromBufferAttribute(pos,i);throw Error(`missing uv (${u},${v})`);};
+ const uDir=find(1,1).sub(find(0,1)).normalize();
+ const vDir=find(0,1).sub(find(0,0)).normalize();
+ return {normal,uDir,vDir};
+}
+
+const storeAz=VILLAGE_PLACES.store.az*Math.PI/180;
+const highwayOutward=new THREE.Vector3(Math.sin(storeAz),0,-Math.cos(storeAz)).normalize();
+const worldUp=new THREE.Vector3(0,1,0);
+// Standing on Highway 19 looking at the store (-outward), viewer's right is (-outward) x up = up x outward.
+const readableRight=new THREE.Vector3().crossVectors(worldUp,highwayOutward).normalize();
+
+function verifyStoreSign({textCalls,rectCalls,signMeshesByPlace,orientation}){
+ assert.equal(JUDIQUE_STORE_SIGN_TEXT,'WAYNE’S','store sign constant matches approved name');
+ assert.equal(JUDIQUE_STORE_SIGN_TEXT,JUDIQUE_STORE_NAME.toUpperCase(),'store sign matches JUDIQUE_STORE_NAME');
+ assert.equal(textCalls.length,1,`exactly one canvas text draw in village (got ${textCalls.length})`);
+ assert.equal(textCalls[0].op,'fillText','plain filled lettering');
+ assert.equal(textCalls[0].text,'WAYNE’S','sign draws WAYNE’S');
+ assert.equal(textCalls[0].fillStyle.toLowerCase(),'#b3262a','sign letters are bold red (#b3262a)');
+ assert.match(textCalls[0].font,/^900\s/,'sign uses bold weight');
+ assert.ok(rectCalls.some(r=>typeof r.fillStyle==='string'&&r.fillStyle.toLowerCase()==='#f1f0ea'&&r.w===512&&r.h===128),'off-white #f1f0ea 512x128 board background');
+ for(const [place,meshes] of Object.entries(signMeshesByPlace)){
+  if(place==='store')assert.equal(meshes.length,1,'store has exactly one storeSign mesh');
+  else assert.equal(meshes.length,0,`${place} has zero storeSign meshes (other boards stay blank)`);
+ }
+ assert.ok(orientation.normal.dot(highwayOutward)>0.9,`sign faces Highway 19 (dot=${orientation.normal.dot(highwayOutward).toFixed(3)})`);
+ assert.ok(orientation.uDir.dot(readableRight)>0.99,`sign reads left-to-right from Highway 19, not mirrored (dot=${orientation.uDir.dot(readableRight).toFixed(3)})`);
+ assert.ok(orientation.vDir.dot(worldUp)>0.9,`sign is upright (dot=${orientation.vDir.dot(worldUp).toFixed(3)})`);
+}
+
+const prevDoc=globalThis.document;
+const rec=makeCanvasRecorder();
+globalThis.document=rec.document;
+let desktopOrientation;
+try {
+ for(const low of [false,true]){
+  const signMeshesByPlace={};
+  let orientation;
+  for(const place of Object.keys(VILLAGE_PLACES)){
+   const group=buildPlace(place,site,()=>0,low);
+   const signs=[];
+   group.traverse(o=>{if(o.isMesh&&o.name.endsWith('-storeSign'))signs.push(o);});
+   signMeshesByPlace[place]=signs;
+   if(place==='store'){orientation=measureSignOrientation(signs[0]);if(!low)desktopOrientation=orientation;}
+   group.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
+  }
+  verifyStoreSign({textCalls:rec.textCalls,rectCalls:rec.rectCalls,signMeshesByPlace,orientation});
+ }
+ // Direct drawStoreSign check with a fresh canvas context.
+ const direct=makeCanvasRecorder();
+ drawStoreSign(direct.document.createElement('canvas').getContext('2d'),512,128);
+ assert.equal(direct.textCalls.length,1);
+ assert.equal(direct.textCalls[0].text,'WAYNE’S');
+ assert.equal(direct.textCalls[0].fillStyle.toLowerCase(),'#b3262a');
+} finally {
+ if(prevDoc===undefined)delete globalThis.document;
+ else globalThis.document=prevDoc;
+}
+
+// Negative controls: prove the new assertions fail when the sign is wrong, mirrored, or another board gets words.
+const goodState={
+ textCalls:[{op:'fillText',text:'WAYNE’S',fillStyle:'#b3262a',font:'900 94.72px "Arial Black", sans-serif',x:256,y:69}],
+ rectCalls:[{fillStyle:'#f1f0ea',x:0,y:0,w:512,h:128}],
+ signMeshesByPlace:{church:[],music:[],hall:[],mansard:[],store:[{}],garage:[]},
+ orientation:desktopOrientation,
+};
+verifyStoreSign(goodState);
+const badCases=[
+ ['wrong store text',()=>verifyStoreSign({...goodState,textCalls:[{...goodState.textCalls[0],text:'WRONG NAME'}]})],
+ ['blank store sign',()=>verifyStoreSign({...goodState,textCalls:[]})],
+ ['second board with words',()=>verifyStoreSign({...goodState,textCalls:[goodState.textCalls[0],{...goodState.textCalls[0],text:'ICE'}]})],
+ ['wrong letter colour',()=>verifyStoreSign({...goodState,textCalls:[{...goodState.textCalls[0],fillStyle:'#000000'}]})],
+ ['mirrored sign orientation',()=>verifyStoreSign({...goodState,orientation:{...desktopOrientation,uDir:desktopOrientation.uDir.clone().negate()}})],
+ ['sign mesh on another place',()=>verifyStoreSign({...goodState,signMeshesByPlace:{...goodState.signMeshesByPlace,garage:[{}]}})],
+ ['source adds fillText on another board',()=>verifyVillageSource(villageSource.replace('function garage(k: Kit): void {','function garage(k: Kit): void {\n  // mock fillText("ICE")'))],
+ ['source puts storeSign on garage',()=>verifyVillageSource(villageSource.replace("k.box(2.5, 1.7, 0.3, 0, g + 5.95, 0, C.white);","k.box(2.5, 1.7, 0.3, 0, g + 5.95, 0, C.white, { tex: 'storeSign' });"))],
+ ['source adds ICE literal',()=>verifyVillageSource(villageSource+"\nconst bad = 'ICE';\n")],
+];
+for(const [label,fn] of badCases){
+ assert.throws(fn,`negative control must fail: ${label}`);
+}
+
+console.log(`PASS judique-village: 10 baked records replaced, ${site.solids.length} solids at least ${worst.toFixed(2)} m off every carriageway, ${counts['cemetery-14a82b80c872:open']} open and ${counts['cemetery-3d9dfda0d9e5:hedge']} hedge cemetery segments, WAYNE’S store sign verified (${badCases.length}/${badCases.length} negative controls failed as expected)`);

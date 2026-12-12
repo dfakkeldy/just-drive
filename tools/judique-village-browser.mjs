@@ -4,15 +4,16 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {open,sleep} from './cdp.mjs';
-// Measured on apple-check-host (17 Nov 2026): desktop 16,230 triangles in 18 meshes, LOW 8,794 in 18. About 20 % headroom;
-// raise only with new pictures and a reason.
-const CEILING={desktop:{triangles:19500,meshes:18},low:{triangles:10600,meshes:18}};
+// Measured on apple-check-host (17 Nov 2026): desktop 16,230 triangles in 18 meshes, LOW 8,794 in 18.
+// Raised mesh ceiling 18 -> 19 (+1 mesh, +2 triangles) for the WAYNE’S front gable sign on judique-store.
+const CEILING={desktop:{triangles:19500,meshes:19},low:{triangles:10600,meshes:19}};
 const PLACES=['church','music','hall','mansard','store','garage'];
 const [out,...urls]=process.argv.slice(2);
 for(const url of urls){
  const page=await open(url);
  try {
   await page.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__villageTexts=[];for(const k of ['fillText','strokeText']){const orig=CanvasRenderingContext2D.prototype[k];CanvasRenderingContext2D.prototype[k]=function(t,...a){window.__villageTexts.push(String(t));return orig.call(this,t,...a);};}`});
   await page.navigate(url);
   const params=new URL(url).searchParams,name=params.get('name');
   if(params.get('area')==='judique'){
@@ -27,7 +28,18 @@ for(const url of urls){
    for(const [place,s] of Object.entries(state.places))assert.ok(s.meshes>=1&&s.meshes<=5,`${place}: one mesh per pattern`);
    assert.ok(state.triangles<=c.triangles,`${level} triangles ${state.triangles} > ${c.triangles}`);
    assert.ok(state.meshes<=c.meshes,`${level} meshes ${state.meshes}`);
-   assert.equal(state.counted,state.triangles);assert.equal(await page.read(`mmm.village.group.children.filter(c=>c.isMesh).length`),0,'the shader keepers go once every place is built');assert.ok(state.maps<=5,'paint and four patterns');
+   assert.equal(state.counted,state.triangles);assert.equal(await page.read(`mmm.village.group.children.filter(c=>c.isMesh).length`),0,'the shader keepers go once every place is built');assert.ok(state.maps<=6,'paint, four patterns and store sign');
+   const signCheck=await page.read(`(()=>{
+    const v=mmm.village,signMeshes=[];
+    for(const g of v.group.children){g.traverse(o=>{if(o.isMesh&&o.name.endsWith('-storeSign'))signMeshes.push({place:g.name,name:o.name,tris:o.geometry.attributes.position.count/3,w:o.material.map?.image?.width??0,h:o.material.map?.image?.height??0});});}
+    return {signMeshes,texts:window.__villageTexts};
+   })()`);
+   assert.equal(signCheck.signMeshes.length,1,'exactly one storeSign mesh across the village');
+   assert.equal(signCheck.signMeshes[0].place,'judique-store','only judique-store has a storeSign mesh');
+   assert.equal(signCheck.signMeshes[0].tris,2,'storeSign mesh is 2 triangles');
+   assert.equal(signCheck.signMeshes[0].w,512);assert.equal(signCheck.signMeshes[0].h,128);
+   assert.ok(signCheck.texts.includes('WAYNE’S'),'WAYNE’S drawn onto store sign canvas');
+   assert.ok(!signCheck.texts.some(t=>/\bICE\b/i.test(t)||/Judique General Store/i.test(t)),'no ICE or old store name drawn');
    if(level==='low'){const desktop=JSON.parse(readFileSync(`${out}/desktop.json`,'utf8'));
     for(const p of Object.keys(state.places))assert.ok(state.places[p].triangles<desktop.places[p].triangles,`${p}: LOW is simpler`);}
    // The car is set just inside the end of every fifth solid (strips of one building share their ends), as a car arrives.
