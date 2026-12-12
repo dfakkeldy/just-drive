@@ -113,16 +113,20 @@ function verify(m) {
   assert.ok(poolOnlyA.every(v => !v.fromShift), 'all visitors from pool when shift had no complaints');
 
   const mixed = m.selectCounterVisitors(4, [
-    { kind: 'lawnDamage', customer: 'A customer on Hillsdale Road', line: 'Two fresh tire marks across the clover.' },
-    { kind: 'boxDown', customer: 'a customer on Judique Flyer Trail', line: 'The mailbox post is pointing at the bay.' },
+    { kind: 'lawnDamage', customer: 'a customer on Hillsdale Road who would like it noted', line: 'Two fresh tire marks across the clover.' },
+    { kind: 'boxDown', customer: 'a customer on Judique Flyer Trail who would like it noted', line: 'The mailbox post is pointing at the bay.' },
   ], 3);
   assert.equal(mixed.length, 3);
   assert.equal(mixed[0].fromShift, true);
-  assert.equal(mixed[0].customer, 'A customer on Hillsdale Road', 'approved Judique road label preserved');
+  assert.equal(mixed[0].customer, 'a customer on Hillsdale Road who would like it noted', 'approved Judique road label preserved');
   assert.equal(mixed[1].fromShift, true);
   assert.equal(mixed[1].customer, m.GENERIC_SHIFT_CUSTOMER, 'trail/non-road label replaced with generic Judique label');
   assert.equal(mixed[2].fromShift, false);
   assert.equal(mixed[0].line, 'Two fresh tire marks across the clover.');
+  // Partial-match trail names (e.g. "Highway 19 Trail") must also be rejected; generic shift descriptions stay intact.
+  assert.equal(m.sanitizeShiftCustomer('a customer on Highway 19 Trail who would like it noted'), m.GENERIC_SHIFT_CUSTOMER, 'partial road match rejected');
+  assert.equal(m.sanitizeShiftCustomer('a customer on Highway 19 who would like it noted'), 'a customer on Highway 19 who would like it noted', 'exact Highway 19 preserved');
+  assert.equal(m.sanitizeShiftCustomer('the customer behind the hedge'), 'the customer behind the hedge', 'standard generic shift label preserved');
 
   const capped = m.selectCounterVisitors(2, [
     { kind: 'missing', customer: 'Customer A', line: 'Line 1' },
@@ -221,6 +225,7 @@ if (process.argv.includes('--mutations')) {
     ['enable in all areas', "if (areaId !== 'judique' || !modern || siteBrand === 'just') return false;", "if (!modern || siteBrand === 'just') return false;"],
     ['wrong door offset', 'Object.freeze([14.5, 0.4])', 'Object.freeze([0, 0])'],
     ['skip trail sanitization', 'customer: sanitizeShiftCustomer(c.customer),', 'customer: c.customer,'],
+    ['allow partial road match', 'if (roadMatch && APPROVED_JUDIQUE_ROADS.has(roadMatch[1].trim().toLowerCase())) return clean;', 'if (roadMatch && [...APPROVED_JUDIQUE_ROADS].some(r => roadMatch[1].toLowerCase().includes(r))) return clean;'],
     ['ignore shift complaints', 'const usedShift = shiftComplaints.slice(0, count);', 'const usedShift: readonly CounterComplaintInput[] = [];'],
     ['never cap visitors at 3', 'const usedShift = shiftComplaints.slice(0, count);', 'const usedShift = shiftComplaints.slice();'],
     ['never count stamps sold', 'if (pick.boughtStamps) this.stampsSold++;', 'if (false && pick.boughtStamps) this.stampsSold++;'],

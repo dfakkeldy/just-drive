@@ -169,23 +169,30 @@ async function runViewport(phone) {
 
   await shot(`jmm-counter-${tag}`);
 
-  // 4. Step through all 3 walk-in visitors using real input (plus keyboard on desktop), confirm 3-visitor summary tally, then step outside cleanly
+  // 4. Step through all 3 walk-in visitors using real input (plus keyboard on desktop), waiting for stable phases so walk transitions never race button clicks.
   let reachedSummary = false;
-  let summaryText = '';
-  let handledCount = 0;
-  for (let step = 0; step < 30; step++) {
+  for (let step = 0; step < 60; step++) {
     const state = await read(`({
       busy: mmm.interiors.busy,
       phase: mmm.interiors.game?.session?.phase ?? null,
       handled: mmm.interiors.game?.session?.handled ?? 0,
-      summary: mmm.interiors.game?.session?.summaryLine ?? '',
       index: mmm.interiors.game?.session?.index ?? 0,
+      speech: document.querySelector('#counterPanel .cntSpeech')?.textContent ?? '',
+      readout: document.getElementById('interiorReadout')?.textContent ?? '',
+      panelShown: !!document.getElementById('counterPanel') && !document.getElementById('counterPanel').hidden,
     })`);
     if (!state.busy) break;
+    if (state.phase === 'entering' || state.phase === 'leaving') {
+      // Wait for walk animation to settle into a stable phase before sending input.
+      await sleep(200);
+      continue;
+    }
     if (state.phase === 'summary') {
+      assert.equal(state.panelShown, true, `${tag}: summary panel visible on screen`);
+      assert.equal(state.handled, 3, `${tag}: all 3 walk-in visitors handled (${state.handled})`);
+      assert.match(state.speech, /3 walk-in complaints heard/, `${tag}: visible summary panel text shows 3 complaints heard`);
+      assert.match(state.readout, /3 COMPLAINTS HEARD/, `${tag}: visible interior readout shows 3 complaints heard`);
       reachedSummary = true;
-      handledCount = state.handled;
-      summaryText = state.summary;
       await pressSelector(phone, '#counterNext');
       await sleep(250);
       continue;
@@ -194,15 +201,16 @@ async function runViewport(phone) {
       // Exercise keyboard reply ('1') on desktop visitor 1, real pointer/touch click on all others
       if (!phone && state.index === 0) await pressKey('1', 'Digit1');
       else await pressSelector(phone, '#counterPanel .cntActions button');
-    } else if (state.phase === 'reaction' || state.phase === 'intro' || state.phase === 'entering' || state.phase === 'leaving') {
+      await sleep(220);
+    } else if (state.phase === 'reaction' || state.phase === 'intro') {
       if (!phone && state.phase === 'reaction' && state.index === 0) await pressKey(' ', 'Space');
       else await pressSelector(phone, '#counterNext');
+      await sleep(220);
+    } else {
+      await sleep(200);
     }
-    await sleep(240);
   }
-  assert.equal(reachedSummary, true, `${tag}: reached counter summary tally`);
-  assert.equal(handledCount, 3, `${tag}: all 3 walk-in visitors handled (${handledCount})`);
-  assert.match(summaryText, /3 walk-in complaints heard/, `${tag}: summary tally matches 3 complaints`);
+  assert.equal(reachedSummary, true, `${tag}: reached visible counter summary tally`);
   await until(`${tag}: exited counter back to Highway 19`, '!mmm.interiors.busy', 10);
   const afterExit = await read('({calls: mmm.shift.complaints.all.length, indoor: mmm.shift.indoorParcels})');
   assert.equal(afterExit.calls, 0, `${tag}: stepping out of counter files zero complaints`);
@@ -215,7 +223,9 @@ async function runViewport(phone) {
   if (!phone) await pressKey('Escape', 'Escape');
   else await pressSelector(phone, '#interiorHud button');
   await until(`${tag}: exited re-entry cleanly`, '!mmm.interiors.busy', 10);
-  assert.equal(await read('mmm.shift.complaints.all.length'), 0, `${tag}: re-entry exit files zero complaints`);
+  const afterReentry = await read('({calls: mmm.shift.complaints.all.length, indoor: mmm.shift.indoorParcels})');
+  assert.equal(afterReentry.calls, 0, `${tag}: re-entry exit files zero complaints`);
+  assert.equal(afterReentry.indoor, 0, `${tag}: re-entry does not count as an indoor parcel`);
 
   // 5. Desktop: end shift with a real Judique complaint -> #storeCounterButton opens counter with that real complaint
   if (!phone) {

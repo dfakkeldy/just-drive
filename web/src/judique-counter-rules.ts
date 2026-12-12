@@ -336,15 +336,24 @@ function propForKind(kind?: ComplaintKind | 'counter'): CustomerProp {
   return 'envelope';
 }
 
-const APPROVED_JUDIQUE_ROADS_LOWER = JUDIQUE_ROUTE_ROADS.map(r => r.toLowerCase());
+const APPROVED_JUDIQUE_ROADS = new Set(JUDIQUE_ROUTE_ROADS.map(r => r.toLowerCase()));
+const GENERIC_SHIFT_DESCRIPTIONS = new Set([
+  'the customer with the leaning mailbox',
+  'the customer in the yellow house',
+  'the customer behind the hedge',
+  'the customer with the very short driveway',
+]);
 export const GENERIC_SHIFT_CUSTOMER = 'A neighbour from today’s Judique route';
 
-/** Keep shift complaint labels only when they reference an approved public Judique road (never trails or off-route features). */
+/** Keep shift complaint labels only when they name an exact approved Judique public road or a standard generic description (never trails or partial matches). */
 export function sanitizeShiftCustomer(raw: string): string {
   const clean = raw.trim();
   if (!clean) return GENERIC_SHIFT_CUSTOMER;
   const lower = clean.toLowerCase();
-  return APPROVED_JUDIQUE_ROADS_LOWER.some(road => lower.includes(road)) ? clean : GENERIC_SHIFT_CUSTOMER;
+  if (GENERIC_SHIFT_DESCRIPTIONS.has(lower)) return clean;
+  const roadMatch = clean.match(/\b(?:on|from)\s+(.+?)(?:\s+who\b|[.,;:]|$)/i);
+  if (roadMatch && APPROVED_JUDIQUE_ROADS.has(roadMatch[1].trim().toLowerCase())) return clean;
+  return GENERIC_SHIFT_CUSTOMER;
 }
 
 /** Build the 3 walk-in visitors for a counter session: real shift complaints first, topped up from the Judique pool. */
