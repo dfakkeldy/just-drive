@@ -274,6 +274,57 @@
         "Claude",
         "ElevenLabs Music"
       ]
+    },
+    {
+      "group": "suno-gemini",
+      "sources": [
+        "stop-sign-in-the-lagoon",
+        "sunday-at-the-centre",
+        "stone-over-frozen-ground",
+        "august-on-the-floor",
+        "april-fifty-nine-last-run-of-the-flyer",
+        "icebound-at-the-grand-river-1775",
+        "baxters-cove-morning",
+        "heel-and-toe-on-nineteen"
+      ],
+      "requires": [
+        "Gemini",
+        "Suno",
+        "Judique"
+      ]
+    },
+    {
+      "group": "suno-codex",
+      "sources": [
+        "blink-twice-for-judique",
+        "the-washer-at-the-hall",
+        "the-last-chair-in-judique",
+        "shore-road-in-reverse",
+        "half-a-tank-to-judique",
+        "two-cups-at-long-point",
+        "borrowed-shoes",
+        "a-waltz-for-the-coats",
+        "the-wrong-parcel-polka",
+        "no-porch-light-required",
+        "first-snow-on-nineteen"
+      ],
+      "requires": [
+        "Codex",
+        "Suno",
+        "Judique"
+      ]
+    },
+    {
+      "group": "suno-suite",
+      "sources": [
+        "the-judique-step-dance-suite"
+      ],
+      "requires": [
+        "Suno",
+        "Gemini",
+        "instrumental",
+        "Judique"
+      ]
     }
   ]
 }
