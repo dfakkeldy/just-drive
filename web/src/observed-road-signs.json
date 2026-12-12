@@ -11,6 +11,29 @@
     { "road": "Chisholm-MacLean Road", "at": [619489.50, 5074547.59], "bearing": 321, "side": -1, "kind": "hazard-left" },
     { "road": "Chisholm-MacLean Road", "at": [619489.50, 5074547.59], "bearing": 321, "side": 1, "kind": "hazard-right" },
     { "road": "Chisholm-MacLean Road", "at": [619480.03, 5074556.03], "bearing": 133, "side": -1, "kind": "hazard-left" },
-    { "road": "Chisholm-MacLean Road", "at": [619480.03, 5074556.03], "bearing": 133, "side": 1, "kind": "hazard-right" }
+    { "road": "Chisholm-MacLean Road", "at": [619480.03, 5074556.03], "bearing": 133, "side": 1, "kind": "hazard-right" },
+
+    { "road": "Court Street", "at": [613353.15, 5097513.89], "bearing": 69, "side": 1, "kind": "stop" },
+    { "road": "Wharf Road", "at": [613559.86, 5097066.06], "bearing": 66, "side": 1, "kind": "stop" },
+    { "road": "Reynolds Street", "at": [613547.47, 5097128.46], "bearing": 243, "side": 1, "kind": "stop" },
+    { "road": "East Street", "at": [615029.52, 5096474.88], "bearing": 180, "side": 1, "kind": "stop" },
+    { "road": "Company Road", "at": [614686.76, 5096138.69], "bearing": 28, "side": 1, "kind": "stop" },
+    { "road": "Company Road Extension", "at": [615082.82, 5096014.35], "bearing": 234, "side": 1, "kind": "stop" },
+    { "road": "Company Road Extension", "at": [615400.63, 5096329.79], "bearing": 28, "side": 1, "kind": "stop" },
+    { "road": "Justin Road", "at": [617145.51, 5096883.09], "bearing": 179, "side": 1, "kind": "stop" },
+    { "road": "Hunters Road", "at": [618310.79, 5097032.86], "bearing": 208, "side": 1, "kind": "stop" },
+    { "road": "Mabou Road", "at": [619507.74, 5097539.85], "bearing": 352, "side": 1, "kind": "stop" },
+    { "road": "New Rocky Ridge Road", "at": [618893.57, 5103039.60], "bearing": 25, "side": 1, "kind": "stop" },
+    { "road": "New Rocky Ridge Road", "at": [618896.95, 5103046.84], "bearing": 25, "side": 1, "kind": "guide", "text": "ROCKY RIDGE →" },
+    { "road": "Whycocomagh Port Hood Road", "at": [619895.67, 5098066.95], "bearing": 318, "side": 1, "kind": "stop" },
+    { "road": "Hawthorne Road", "at": [615668.44, 5092354.09], "bearing": 247, "side": 1, "kind": "stop" },
+    { "road": "Shore Road", "at": [614260.72, 5093560.69], "bearing": 355, "side": 1, "kind": "stop" },
+    { "road": "Shore Road", "at": [614260.03, 5093568.66], "bearing": 355, "side": -1, "kind": "guide", "text": "← 19 Port Hood / Mabou\nJudique / Canso Causeway →" },
+    { "road": "Shore Road", "at": [614272.72, 5093415.23], "bearing": 357, "side": 1, "kind": "route", "text": "JCT 19" },
+    { "road": "Shore Road", "at": [614294.15, 5093186.67], "bearing": 166, "side": 1, "kind": "speed", "text": "80" },
+    { "road": "Dunmore Road", "at": [618659.89, 5092650.35], "bearing": 124, "side": 1, "kind": "yield" },
+    { "road": "Dunmore Road", "at": [618681.55, 5092635.98], "bearing": 302, "side": 1, "kind": "yield" },
+    { "road": "Dunmore Road", "at": [619963.85, 5091842.24], "bearing": 125, "side": -1, "kind": "hazard-left" },
+    { "road": "Dunmore Road", "at": [619963.85, 5091842.24], "bearing": 125, "side": 1, "kind": "hazard-right" }
   ]
 }

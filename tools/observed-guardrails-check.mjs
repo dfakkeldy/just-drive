@@ -165,9 +165,17 @@ if (process.argv.includes('--land')) {
       if (!info.land) info.land = railLand(info.area.base);
       const { roads, ground, access, context, village } = info.land;
 
+      let areaBuilt = false;
       for (const { rawRoad, matched } of hits) {
         const road = roads.roads.find(r => r.id === rawRoad.id);
         assert.ok(road, `${areaId}: road ${rawRoad.id} present in Roads`);
+        // An overlapping area's roads.json can extend beyond its fine level-8 terrain tiles; skip only where this area has no fine ground at all.
+        const hasGround = [matched.start, (matched.start + matched.end) * 0.5, matched.end].some(s => {
+          const p = railPoint(road, s, 0);
+          return ground(p.x, p.z) !== null;
+        });
+        if (!hasGround) continue;
+        areaBuilt = true;
         let spans = info.spansByRoad.get(road.id);
         if (!spans) {
           spans = [];
@@ -199,7 +207,7 @@ if (process.argv.includes('--land')) {
         }
         matchedChecks++;
       }
-      matchedAreas.push(areaId);
+      if (areaBuilt) matchedAreas.push(areaId);
     }
     assert.ok(matchedAreas.length > 0, `entry ${idx} (${entry.road} ${entry.from} -> ${entry.to}) matched no area`);
     if (matchedAreas.length > 1) overlapEntries++;

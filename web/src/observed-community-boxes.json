@@ -1,0 +1,8 @@
+{
+  "provenance": "from dash-cam footage, approximate position",
+  "boxes": [
+    { "road": "Dunmore Road", "at": [614771.83, 5096116.35], "bearing": 110, "side": 1, "modules": 2 },
+    { "road": "Justin Road", "at": [617145.45, 5096895.09], "bearing": 1, "side": -1, "modules": 2 },
+    { "road": "Shore Road", "at": [614261.59, 5093550.73], "bearing": 175, "side": 1, "modules": 4, "offset": 3.4 }
+  ]
+}

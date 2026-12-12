@@ -132,6 +132,20 @@ export class NovemberRoadDetails {
         },
       });
     }
+    if (area === 'porthood') {
+      // Water Street north of the Wharf Road corner is paved asphalt in dash-cam footage, though baked as gravel.
+      const water = data.find(r => r.name === 'Water Street' && r.kind === 3 && !r.bridge && r.pts.length >= 2);
+      if (water) {
+        const points = water.pts.map(world), line = segments(points), laneHalf = water.halfWidth;
+        this.sites.push({
+          box: boxOf(points, laneHalf + 3), maxTexel: 2, roadPaint: true, height: (_x, _z, ground) => ground,
+          surface(x, z) {
+            const dist = distance(line, x, z);
+            return dist <= laneHalf + 1.2 ? { dist, half: laneHalf, kind: 2, paveGravel: true } : null;
+          },
+        });
+      }
+    }
     for (const mouth of MOUTHS) {
       const road = data.find(r => r.name === mouth.name && r.kind === 3 && !r.bridge
         && Math.hypot(r.pts[0][0] - mouth.east, r.pts[0][1] - mouth.north) <= 1);
