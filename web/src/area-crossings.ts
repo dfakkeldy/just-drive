@@ -13,6 +13,7 @@ import {
   type CrossingRuntimeState,
   type RoadCorridorCheck,
 } from './area-crossings-rules';
+import { clearCrossingCurtain, saveCrossingFrame } from './crossing-curtain';
 import type { Bounds } from './playable-bounds';
 import type { Site } from './site';
 
@@ -104,6 +105,7 @@ export interface CrossingHost {
   readonly boundsExtension?: () => Bounds | null;
   readonly onRoadCorridor?: RoadCorridorCheck;
   readonly resolveCrossing?: (crossing: AreaCrossing) => Promise<AreaCrossing>;
+  readonly captureFrame?: () => string;
   readonly navigate?: (url: string) => void;
 }
 
@@ -117,7 +119,7 @@ export interface CrossingVehicleTarget {
 }
 
 const ARRIVAL_HOLD_SEC = 1.4;
-const NAVIGATE_DELAY_MS = 180;
+const NAVIGATE_DELAY_MS = 20;
 const DISMISS_RESET_DIST = 48;
 
 export class AreaCrossings {
@@ -258,6 +260,7 @@ export class AreaCrossings {
     this.arrivalFadePending = false;
     this.hideBanner();
     this.hidePrompt();
+    clearCrossingCurtain();
   }
 
   get busy(): boolean { return this.navigating; }
@@ -308,7 +311,10 @@ export class AreaCrossings {
     this.pendingCrossSpeed = 0;
     this.hidePrompt();
     const label = areaSignLabel(crossing.to);
-    this.showBanner(`Entering ${label.displayName}`, crossing.road);
+    const title = `Entering ${label.displayName}`;
+    this.showBanner(title, crossing.road);
+    const frameImg = this.host.captureFrame?.() ?? '';
+    saveCrossingFrame(crossing.to, title, crossing.road, frameImg);
     const runtime = this.host.runtimeState();
     const radioDial = this.host.radioDial();
     const pathname = location.pathname;
@@ -358,7 +364,7 @@ export class AreaCrossings {
     if (reason === 'mail') {
       this.prompt.setAttribute('aria-label', 'Route ends here');
       this.promptTitle.textContent = `Route ends here — ${dest} is ahead.`;
-      this.promptNote.textContent = 'Mail delivery is in Mabou and Judique. Continuing in Just Drive leaves your shift.';
+      this.promptNote.textContent = `The road goes on into ${dest}. Mail is in Mabou and Judique only; continuing in Just Drive leaves your shift.`;
       this.continueButton.textContent = 'Continue in Just Drive';
       this.stayButton.textContent = 'Stay on route';
     } else if (reason === 'fleet') {

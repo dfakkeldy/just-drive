@@ -4,6 +4,8 @@ import type { Terrain } from './terrain';
 import { nearestPlacement, placePosition, type Place } from './places';
 import type { PlacesActions } from './places-ui';
 import { hikeFacts, typing, TRAIL_CAUTION, TRAIL_COLOUR, type Hike, type MapBox, type Point } from './hikes';
+import type { CrossingContinuation } from './map-crossings';
+import type { NeighbourRoadPolyline } from './neighbour-terrain';
 
 const ROAD_COLOURS = ['', '#e9b65c', '#e8e8e2', '#b9a98c', '#7d7667', '#9fb48a'];
 const ROAD_WIDTHS = [0, 3, 2, 1.6, .8, 1.2];
@@ -57,6 +59,8 @@ export class BigMap {
   private readonly suppressed = new Set<string>();
   private labels: Rect[] = [];
   private hitMarks: { place: Place; x: number; y: number; rect?: Rect }[] = [];
+  private crossings: readonly CrossingContinuation[] = [];
+  private neighbourPaths = new Map<string, Path2D[]>();
   readonly lines;
   readonly box: MapBox;
   private readonly outline: Point[] | null;
@@ -131,6 +135,23 @@ export class BigMap {
     for (const event of ['pointerdown', 'pointerup', 'pointermove', 'click', 'wheel']) this.root.addEventListener(event, ev => ev.stopPropagation());
   }
   get busy(): boolean { return !this.root.hidden; }
+  setCrossings(continuations: readonly CrossingContinuation[]): void {
+    this.crossings = continuations;
+    this.cached = null;
+    if (this.busy) this.redraw();
+  }
+  setNeighbourRoads(to: string, roads: readonly NeighbourRoadPolyline[]): void {
+    const [ve, vn] = this.terrain.manifest.village;
+    const paths: Path2D[] = [];
+    for (let kind = 1; kind <= 5; kind++) paths[kind] = new Path2D();
+    for (const r of roads) {
+      const k = r.kind > 5 ? 4 : r.kind;
+      if (paths[k]) this.trace(paths[k], r.pts.map(([x, z]): Point => [x + ve, vn - z]));
+    }
+    this.neighbourPaths.set(to, paths);
+    this.cached = null;
+    if (this.busy) this.redraw();
+  }
   private buttons(): HTMLButtonElement[] { return [...this.root.querySelectorAll('button')].filter(b => b.getClientRects().length > 0); }
   /** False when Places is on the screen: a phone then opens the map from the Places card, so the phone's top row
    *  keeps the controls it has without the map (a 320 px phone has no room for another 56 px button). */
@@ -279,6 +300,7 @@ export class BigMap {
     const g = this.layer.getContext('2d')!, s = this.scale, [e, n] = this.center;
     g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = '#244957'; g.fillRect(0, 0, this.w * 2, this.h * 2);
     g.translate(this.w, this.h); g.scale(s, -s); g.translate(-e, -n);
+    g.save();
     g.beginPath();
     if (this.outline) { this.trace(g, this.outline); g.closePath(); }
     else g.rect(this.box[0], this.box[1], this.box[2] - this.box[0], this.box[3] - this.box[1]);
@@ -293,6 +315,26 @@ export class BigMap {
     g.strokeStyle = TRAIL_COLOUR; g.lineWidth = 3 / s; g.setLineDash([7 / s, 5 / s]);
     for (const line of this.lines) { g.beginPath(); this.trace(g, line.pts); g.stroke(); }
     g.setLineDash([]);
+    g.restore();
+    if (this.crossings.length || this.neighbourPaths.size) {
+      g.save();
+      g.lineCap = g.lineJoin = 'round';
+      g.globalAlpha = 0.85;
+      for (let kind = 5; kind >= 1; kind--) {
+        g.strokeStyle = ROAD_COLOURS[kind];
+        g.lineWidth = ROAD_WIDTHS[kind] / s;
+        for (const paths of this.neighbourPaths.values()) {
+          if (paths[kind]) g.stroke(paths[kind]);
+        }
+        g.beginPath();
+        for (const c of this.crossings) {
+          if (this.neighbourPaths.has(c.to) || c.kind !== kind) continue;
+          this.trace(g, c.utmPts);
+        }
+        g.stroke();
+      }
+      g.restore();
+    }
   }
   private label(text: string, x: number, y: number, colour: string, angle = 0, place = false, anchor?: Point, halo = false): Rect | null {
     const g = this.g; g.font = place ? '600 12px system-ui,sans-serif' : halo ? 'italic 11px system-ui,sans-serif' : '11px system-ui,sans-serif';
@@ -332,7 +374,30 @@ export class BigMap {
       g.strokeRect(nw[0], nw[1], se[0] - nw[0], se[1] - nw[1]);
     }
     g.restore();
-    if (nw[1] > 45 && nw[1] < this.h - 45) this.label(this.hikes.some(h => h.kind === 'highlands') ? 'Map ends here · trails continue north' : 'Beyond this map', this.w / 2, nw[1] - 20, '#d8e6d8');
+    const hasNorthNeighbour = this.crossings.some((c) => c.side === 'N');
+    if (!hasNorthNeighbour && nw[1] > 45 && nw[1] < this.h - 45) this.label(this.hikes.some(h => h.kind === 'highlands') ? 'Map ends here · trails continue north' : 'Beyond this map', this.w / 2, nw[1] - 20, '#d8e6d8');
+    if (this.crossings.length) {
+      // Show the next area's name beside each visible continuing border corridor.
+      const byGroup = new Map<string, { label: string; side: CrossingContinuation['side']; pts: Point[] }>();
+      for (const c of this.crossings) {
+        const [sx, sy] = this.screen([c.gateE, c.gateN]);
+        if (sx < -40 || sx > this.w + 40 || sy < -40 || sy > this.h + 40) continue;
+        const key = `${c.to}:${c.side}`;
+        let group = byGroup.get(key);
+        if (!group) { group = { label: c.label, side: c.side, pts: [] }; byGroup.set(key, group); }
+        group.pts.push([c.gateE, c.gateN]);
+      }
+      for (const group of byGroup.values()) {
+        const avgE = group.pts.reduce((sum, p) => sum + p[0], 0) / group.pts.length;
+        const avgN = group.pts.reduce((sum, p) => sum + p[1], 0) / group.pts.length;
+        const [gx, gy] = this.screen([avgE, avgN]);
+        const ox = group.side === 'E' ? 56 : group.side === 'W' ? -56 : 0;
+        const oy = group.side === 'N' ? -22 : group.side === 'S' ? 22 : 0;
+        const lx = Math.max(54, Math.min(this.w - 54, gx + ox));
+        const ly = Math.max(46, Math.min(this.h - 46, gy + oy));
+        this.label(`→ ${group.label}`, lx, ly, '#a7e8c4', 0, true);
+      }
+    }
     const origin = this.terrain.manifest.village;
     const [x, y] = this.screen([this.traveller.x + origin[0], origin[1] - this.traveller.z]);
     for (const place of this.places) {

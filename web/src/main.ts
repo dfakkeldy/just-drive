@@ -134,7 +134,10 @@ import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
 import { early } from './boot-tasks';
 import { Edge } from './edge';
-import { AreaCrossings, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
+import { AreaCrossings, areaSignLabel, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
+import { CrossingCurtain, captureCanvasSnapshot, clearCrossingCurtain } from './crossing-curtain';
+import { buildCrossingContinuations } from './map-crossings';
+import { NeighbourTerrain } from './neighbour-terrain';
 import { railwayRoad } from './railway-road';
 import { directionFromAngles, sunAngles } from './sun';
 import { readLightStudy, studyScale, studyLightingElevation, lightStudyUI, readDrivePosition } from './light-study';
@@ -685,6 +688,12 @@ const airportSite = airportModule ? new airportModule.AirportSite(manifest.villa
 // read later, in the background (terrain.ts lazyRange). Desktop: sun shadows, unless ?shadows=0 or a night (it has no sun).
 const terrain = new Terrain(manifest, base, shared, EXAG, SEA_LEVEL, clear, { ground: groundRead, night: nightShading, cartRoads: ERA.cartRoads,
   ...(LOW ? { split: AREA.quarry ? 1 : 1.15, low: true, lazyRange: 600 } : {}), shadows: !LOW && params.get('shadows') !== '0' && !nightLook });
+if (ERA.modern && !mailMode && !params.has('at') && params.has('driveAt')) {
+  const parts = params.get('driveAt')?.split(',').map(Number);
+  if (parts && parts.length >= 2 && parts.every(Number.isFinite)) {
+    terrain.preloadArrivalTiles(parts[0] - manifest.village[0], manifest.village[1] - parts[1], ((parts[2] ?? 0) * Math.PI) / 180);
+  }
+}
 if (blackstoneSite) for (const box of blackstoneSite.clear) terrain.addTreeClear(box as [number, number, number, number]);
 if (brookVillageSite) for (const box of brookVillageSite.clear) terrain.addTreeClear(box as [number, number, number, number]);
 if (portHoodGasSite) for (const box of portHoodGasSite.clear) terrain.addTreeClear(box as [number, number, number, number]);
@@ -1954,8 +1963,26 @@ if (bullPaint && bullPaintTrip && !multiplayer?.choice.on) {
   bullPaint.requestAutoOpen();
 }
 if (import.meta.env.DEV) expose({ bullPaint }, false);
+const areaCrossingList = ERA.modern && !tourConfig ? crossingsForArea(AREA.id, manifest.mid) : [];
+const mapCrossings = areaCrossingList.length ? buildCrossingContinuations(areaCrossingList, roads, manifest.village, manifest.mid) : [];
+if (mapCrossings.length) miniMap?.setCrossings(mapCrossings);
+const neighbourTerrain = areaCrossingList.length ? new NeighbourTerrain(terrain, areaCrossingList, {
+  mailMode: gameMode === 'mail',
+  onRoads: (to, segs) => {
+    miniMap?.setNeighbourRoads(to, segs);
+    bigMap?.setNeighbourRoads(to, segs);
+  },
+}) : null;
+const nbrCamDir = new THREE.Vector3();
+const updateNeighbourTerrain = () => {
+  if (!neighbourTerrain) return;
+  camera.getWorldDirection(nbrCamDir);
+  neighbourTerrain.update(camera.position.x, camera.position.z, nbrCamDir.x, nbrCamDir.z);
+};
 const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossing> => {
   if (crossing.from !== 'judique' || crossing.to !== 'porthood' || typeof fetch !== 'function') return crossing;
+  const cachedMid = neighbourTerrain?.manifestMid('porthood');
+  if (cachedMid) return shoreAfterCrossingFor(crossing, cachedMid);
   const root = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
   const prefix = root.endsWith('/') ? root : root + '/';
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -1976,6 +2003,10 @@ const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossi
 const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCrossings({
   areaId: AREA.id, site: SITE, village: manifest.village, loadedMid: manifest.mid, arrival: activeCrossingArrival,
   resolveCrossing: resolveServedCrossing,
+  captureFrame: () => {
+    try { drawWorld(); } catch { /* ignore */ }
+    return captureCanvasSnapshot(canvas, LOW ? 640 : 960);
+  },
   runtimeState: () => ({
     vehicleId: garageEntry.id,
     trailerAttached: !!towing?.attached,
@@ -1994,6 +2025,10 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
     return !!hit && hit.dist <= hit.road.halfWidth + 1.2;
   },
 }) : null;
+const crossingCurtain = activeCrossingArrival
+  ? new CrossingCurtain(AREA.id, `Entering ${areaSignLabel(AREA.id).displayName}`, activeCrossingArrival.road || '')
+  : null;
+if (!crossingCurtain) clearCrossingCurtain();
 const onCrossingStep = (prevX: number, prevZ: number, x: number, z: number, vx: number, vz: number, heading: number, speed: number) => {
   areaCrossings?.recordStep(prevX, prevZ, x, z, vx, vz, heading, speed);
 };
@@ -2004,7 +2039,7 @@ const bindCrossingStep = () => {
   if (boundCrossingVehicle) boundCrossingVehicle.beforeClamp = onCrossingStep;
 };
 bindCrossingStep();
-if (import.meta.env.DEV) expose({ areaCrossings }, false);
+if (import.meta.env.DEV) expose({ areaCrossings, neighbourTerrain, crossingCurtain }, false);
 animals?.registerEvidence(shift.evidence);
 document.getElementById('cameraButton')!.addEventListener('click', () => { if (live()) photoRequested = true; });
 for (const id of ['cameraButton', 'endShift', 'shiftReport', 'settings']) {
@@ -2960,6 +2995,7 @@ const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, pl
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
 }) : null;
 if (bigMap && placesUI) { bigMap.phoneTop = false; placesUI.mapButton(() => bigMap.open(null)); }
+if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
 if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
 if (import.meta.env.DEV) {
   expose({ gameMode, get vehicleId() { return droneVehicle ? 'drone' : garageEntry.id; }, quarry, journey, places: placesUI, miniMap, cemeteries, stockpiles, bigMap, hikes, footpaths });
@@ -3044,7 +3080,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   ...(postOffice ? [{ name: 'postOffice', segment: 'before-camera' as const, ending: false, update: (_dt: number, _realDt: number, now: number) => postOffice.update(camera.position, now) }] : []),
   { name: 'stockpiles', segment: 'before-camera', ending: false, update: () => stockpiles?.update(camera.position) },
   { name: 'cemeteries', segment: 'before-camera', ending: false, update: () => cemeteries?.update(camera.position, vehicle) },
-  { name: 'terrain', segment: 'landscape', ending: true, update: () => terrain.update(camera, scenePaused()) },
+  { name: 'terrain', segment: 'landscape', ending: true, update: () => { updateNeighbourTerrain(); if (crossingCurtain?.active) terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading); terrain.update(camera, scenePaused() || !!crossingCurtain?.active); } },
   { name: 'wharves', segment: 'landscape', ending: true, update: () => wharves?.update(camera.position) },
   { name: 'novemberRoads', segment: 'landscape', ending: true, update: () => novemberRoads?.update(terrain, camera.position) },
   // After the terrain update, so the water lies on the tiles drawn this frame; endings and the replay keep it too.
@@ -3741,7 +3777,7 @@ function frame(now: number) {
   // Damage also requires the mail game, outdoors, with no demo or daily-start parking.
   const damageActive = mailMode && playing && !interiors.busy && !demo && !waitingToDrive;
   // Until the first pedal after a start or a jump, phones read only the land in view and near the camera.
-  terrain.holdBackground = waitingToDrive && ride.kind !== 'drone';
+  terrain.holdBackground = (waitingToDrive && ride.kind !== 'drone') || !!crossingCurtain?.active;
   // Places remain available after a shift; journey progress alone also excludes the places panel.
   const placesEnabled = (driving || ride.kind === 'drone') && started && !bullPaint?.busy;
   const journeyRuns = placesEnabled && !placesUI?.busy && !bigMap?.busy;
@@ -3764,7 +3800,7 @@ function frame(now: number) {
   }
   syncRoadScenePause(roadPaused);
   if (mode === 'fly') { yardJob?.judge.cancel(); fishing?.judge.cancel(); }
-  const loaded = terrain.pending === 0;
+  const loaded = terrain.pending === 0 && !(neighbourTerrain?.pending) && !crossingCurtain?.active;
   // Picture measurement and the shadow guard skip the same frames: paused, or tiles still pending.
   const pictureBusy = picturePaused || !loaded;
   // The one measurement of the picture at a first visit (picture.ts): only frames of real play count.
@@ -3806,6 +3842,63 @@ function frame(now: number) {
     if (!interiors.busy) { keys.clear(); touch.steer = touch.throttle = 0; camReady = false; }
     requestAnimationFrame(frame); return;
   }
+  if (crossingCurtain?.active) {
+    // While the crossing curtain covers the screen, put 100% of frame budget into building the arrival terrain.
+    if (terrain.surfaceAt(vehicle.x, vehicle.z) !== null) vehicle.retryPlace();
+    camReady = false;
+    chase(0);
+    camera.updateMatrixWorld();
+    sky.position.copy(camera.position);
+    updateNeighbourTerrain();
+    terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading);
+    terrain.update(camera, true);
+    if (terrain.surfaceAt(vehicle.x, vehicle.z) !== null) vehicle.retryPlace();
+    if (!crossingCurtain.readyToReveal(terrain, vehicle.x, vehicle.z, vehicle.heading, vehicle.awaitingGround)) {
+      quiet = 0;
+      requestAnimationFrame(frame);
+      return;
+    }
+    // Ground under the car and road ahead are drawn: seat, update world once, draw the first live frame, then reveal.
+    vehicle.retryPlace();
+    if (!vehicle.roadName) vehicle.roadName = roads.nameAt?.(vehicle.x, vehicle.z, vehicle.y) ?? activeCrossingArrival?.road ?? null;
+    camReady = false;
+    chase(0);
+    camera.updateMatrixWorld();
+    sky.position.copy(camera.position);
+    shared.time.value = now / 1000;
+    updateWorld('before-camera', 0, realDt, now);
+    updateWorld('landscape', 0, realDt, now);
+    updateWorld('landmarks', 0, realDt, now);
+    updateWorld('after-activities', 0, realDt, now);
+    if (sunShadows) {
+      shadowFocus.set(vehicle.x, vehicle.y, vehicle.z);
+      sunShadows.update(realDt, shadowFocus, 0, true);
+    }
+    updateWorld('grass', 0, realDt, now);
+    renderer.localClippingEnabled = LOW && !!fishing?.group.visible;
+    mirrorFlags.driving = driving; mirrorFlags.bossClock = false; mirrorFlags.bossHeld = true;
+    updateWorld('mirror', 0, realDt, now);
+    try { drawWorld(); } finally { farVisibility?.settle(); waterReflections?.settle(); }
+    afterWorld();
+    crossingCurtain.release();
+    terrain.clearPrefetchedTiles();
+    areaCrossings?.update(
+      0,
+      vehicle,
+      driving && !scenePaused() && !shift.ended && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !demo && ride.kind !== 'drone',
+      mailMode ? 'mail' : fleet ? 'fleet' : hasActiveRoomEvent(multiplayer?.current?.net) ? 'room-event' : 'auto',
+      terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
+      !fleet && !towing?.attached,
+    );
+    if (!bare) {
+      hud.style.visibility = started ? '' : 'hidden';
+      hudState.mode = mode; hudState.speed = vehicle.speed; hudState.surfaceName = vehicle.surfaceName; hudState.airborne = vehicle.airborne;
+      hudState.roadName = vehicle.roadName ?? activeCrossingArrival?.road ?? 'off the map';
+      setHud(hud, hudLine(hudState));
+    }
+    requestAnimationFrame(frame);
+    return;
+  }
   interiors.update(realDt, driveInput(), vehicle, playing && (mailMode || !churchParcel?.promptVisible));
   if (airportDrag) airportDrag.sync(vehicle, garageEntry.id, jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
@@ -3818,8 +3911,11 @@ function frame(now: number) {
     }
     if ((tour && loaded) || (input.throttle !== 0 && (!demo || loaded))) waitingToDrive = false;
     if (import.meta.env.DEV) frameClock = performance.now();
-    // Keep the daily start parked while coarse terrain is replaced and until the driver uses a pedal.
-    if (fleet) { const active = !fleet.busy; driveVehicle(dt, input); if (active && loaded && !animals?.waitingForTerrain) drove += dt; }
+    // Hold the car frozen at the crossing arrival pose while the crossing curtain waits for ground and road ahead.
+    if (crossingCurtain?.active) {
+      if (terrain.surfaceAt(vehicle.x, vehicle.z) !== null) vehicle.retryPlace();
+      camReady = false;
+    } else if (fleet) { const active = !fleet.busy; driveVehicle(dt, input); if (active && loaded && !animals?.waitingForTerrain) drove += dt; }
     else if (terrain.surfaceAt(vehicle.x, vehicle.z)?.level === undefined) { if (vehicle.waitingForDeck) driveVehicle(dt, { ...input, throttle: 0, handbrake: true }); else vehicle.retryPlace(); }
     else {
       if (!vehicle.waitingForDeck && (refusal > 0 || demo && drove >= demo) && Math.abs(vehicle.speed) < 0.15) { vehicle.retryPlace(); vehicle.speed = 0; }
@@ -3869,7 +3965,7 @@ function frame(now: number) {
     vehicle,
     driving && !scenePaused() && !shift.ended && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !demo && ride.kind !== 'drone',
     mailMode ? 'mail' : fleet ? 'fleet' : hasActiveRoomEvent(multiplayer?.current?.net) ? 'room-event' : 'auto',
-    terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
+    !crossingCurtain?.active && terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
     !fleet && !towing?.attached,
   );
   const impactSpeed = Math.hypot(vehicle.vx, vehicle.vz);

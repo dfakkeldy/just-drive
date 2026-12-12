@@ -5,6 +5,8 @@ import { clientBounds } from './element-visibility';
 
 import type { Roads } from './roads';
 import { TRAIL_COLOUR } from './hikes';
+import type { CrossingContinuation } from './map-crossings';
+import type { NeighbourRoadPolyline } from './neighbour-terrain';
 export interface MapLine { pts: readonly (readonly [number, number])[] }
 import { LABEL_HEIGHT, labelCap, placeLabels, type LabelBox, type LabelCandidate, type PlacedLabel } from './map-labels';
 
@@ -86,7 +88,19 @@ export class MiniMap {
   }
   private route:readonly {x:number;z:number}[]=[];
   private destination:{x:number;z:number}|null=null;
+  private crossings: readonly CrossingContinuation[] = [];
+  private neighbourRoads = new Map<string, { roads: readonly NeighbourRoadPolyline[]; boxes: readonly { x0: number; z0: number; x1: number; z1: number }[] }>();
   setRoute(points:readonly {x:number;z:number}[],destination:{x:number;z:number}|null=null):void {this.route=points;this.destination=destination;this.since=1;}
+  setCrossings(continuations: readonly CrossingContinuation[]): void { this.crossings = continuations; this.since = 1; }
+  setNeighbourRoads(to: string, roads: readonly NeighbourRoadPolyline[]): void {
+    const boxes = roads.map((r) => {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (const [px, pz] of r.pts) { if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }
+      return { x0, z0, x1, z1 };
+    });
+    this.neighbourRoads.set(to, { roads, boxes });
+    this.since = 1;
+  }
 
   /** One cart-road look for a history era; set once after construction. */
   cartMap = false;
@@ -450,6 +464,22 @@ export class MiniMap {
         g.moveTo(r.pts[0][0], r.pts[0][1]);
         for (let p = 1; p < r.pts.length; p++) g.lineTo(r.pts[p][0], r.pts[p][1]);
       }
+      for (const entry of this.neighbourRoads.values()) {
+        for (let i = 0; i < entry.roads.length; i++) {
+          const r = entry.roads[i];
+          if ((r.kind > 5 ? 4 : r.kind) !== pass) continue;
+          const b = entry.boxes[i];
+          if (b.x1 < x - pad || b.x0 > x + pad || b.z1 < z - pad || b.z0 > z + pad) continue;
+          g.moveTo(r.pts[0][0], r.pts[0][1]);
+          for (let p = 1; p < r.pts.length; p++) g.lineTo(r.pts[p][0], r.pts[p][1]);
+        }
+      }
+      for (const c of this.crossings) {
+        if (this.neighbourRoads.has(c.to) || c.kind !== pass) continue;
+        if (Math.abs(c.gateX - x) > pad + 1400 || Math.abs(c.gateZ - z) > pad + 1400) continue;
+        g.moveTo(c.worldPts[0][0], c.worldPts[0][1]);
+        for (let p = 1; p < c.worldPts.length; p++) g.lineTo(c.worldPts[p][0], c.worldPts[p][1]);
+      }
       g.stroke();
     }
     if (this.hikeLines.length) {
@@ -520,6 +550,39 @@ export class MiniMap {
       g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(11,22,32,.9)'; g.fillStyle = '#bceaff';
       for (const l of this.labels) g.strokeText(l.label, l.x0, l.y0 + (LABEL_HEIGHT - 10) / 2);
       for (const l of this.labels) g.fillText(l.label, l.x0, l.y0 + (LABEL_HEIGHT - 10) / 2);
+      g.restore();
+    }
+    if (this.crossings.length) {
+      const cos = Math.cos(heading), sin = Math.sin(heading);
+      const shownNow: { to: string; px: number; py: number }[] = [];
+      g.save();
+      g.font = '700 10px system-ui,sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(11,22,32,.92)';
+      g.fillStyle = '#a7e8c4';
+      const ahead = Math.min(Math.max(reach * 0.32, 90), 260);
+      for (const c of this.crossings) {
+        if (Math.hypot(c.gateX - x, c.gateZ - z) > reach * 1.15) continue;
+        const ax = c.gateX + c.ux * ahead - x;
+        const az = c.gateZ + c.uz * ahead - z;
+        let px = half + (cos * ax + sin * az) * k;
+        let py = cy + (-sin * ax + cos * az) * k;
+        // Clamp softly inside the compass ring so the next-area name stays readable as the line approaches the rim.
+        const vx = px - half, vy = py - half, distC = Math.hypot(vx, vy), maxR = Math.max(12, R - 18);
+        if (distC > maxR) { px = half + (vx / distC) * maxR; py = half + (vy / distC) * maxR; }
+        const text = `→ ${c.label}`;
+        const tw = g.measureText(text).width;
+        px = Math.max(tw / 2 + 6, Math.min(s - tw / 2 - 6, px));
+        py = Math.max(18, Math.min(s - 14, py));
+        if (Math.abs(px - half) < tw / 2 + 10 && Math.abs(py - cy) < 16) py = Math.max(18, cy - 20);
+        if (shownNow.some((p) => p.to === c.to && Math.hypot(p.px - px, p.py - py) < 52)) continue;
+        shownNow.push({ to: c.to, px, py });
+        g.strokeText(text, px, py);
+        g.fillText(text, px, py);
+      }
       g.restore();
     }
     // The car, always pointing up.
