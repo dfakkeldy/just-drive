@@ -2782,7 +2782,7 @@ runDeckWaitTests({ Vehicle, BikeRide, Fleet, Towing, AreaContacts, createTruck, 
           export function makeHarness(fleet, camera) {
             let mode = 'fly', camReady = true, waitingToDrive = false, pendingShot = null, hookPlaced = false, jumpPlacement = 0;
             let yaw = 0.7, pitch = -0.25, view = 'chase';
-            const droneVehicle = false, ride = { kind: 'truck' }, animals = null, multiplayer = null, mountainHint = null;
+            const droneVehicle = false, ride = { kind: 'truck' }, animals = null, multiplayer = null, mountainHint = null, churchParcel = null;
             const vehicle = fleet.truck, mail = { reset() {} }, placeDroneAt = () => {};
             const fly = () => {}, frameLap = () => {};
             let frameClock = 0;

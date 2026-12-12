@@ -177,7 +177,7 @@ function check(lists) {
 
 // main.ts: the list for each area. Only Judique has the two hand-built places; cemeteries stay out of the list.
 const main = readFileSync(`${root}/web/src/main.ts`, 'utf8');
-assert.ok(main.includes("...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...stuntPlaces];"), 'main.ts shows researched places, the airport and stunt places, without cemeteries');
+assert.ok(main.includes("...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...missionPlaces, ...stuntPlaces];"), 'main.ts shows researched places, the airport, missions and stunt places, without cemeteries');
 assert.ok(!/const placeList =[^\n]*cemeteries\?\.places/.test(main), 'main.ts leaves cemeteries out of placeList');
 const lists = () => Object.fromEntries(AREA_IDS.map(id => [id, [...(id === 'judique' ? [...homePlaces(), ...churchPlaces()] : []), ...areaPlaces(id)]]));
 assert.deepEqual(['mabou', 'westbay', 'fixture'].map(id => areaPlaces(id).length), [0, 0, 0], 'other areas keep their own lists');

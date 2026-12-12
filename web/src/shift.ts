@@ -31,6 +31,8 @@ export interface ShiftWatcher {
 
 export class Shift {
   endsAtSix = true;
+  /** True while a low-pressure special mission holds the shift clock off 18:00 without freezing HUD/photo/rut updates. */
+  clockHold = false;
   readonly damage = new Damage();
   private readonly roadsideReport = document.createElement('p');
   private readonly bossReport = document.createElement('p');
@@ -363,8 +365,8 @@ export class Shift {
   }
   /** Clock only. The caller closes the interior before opening the closing-time report. */
   updateIndoors(dt: number): boolean {
-    if (!this.ended) this.elapsed = Math.min(this.duration, this.elapsed + dt * CLOCK_FACTOR);
-    return this.elapsed >= this.duration;
+    if (!this.ended && !this.clockHold) this.elapsed = Math.min(this.duration, this.elapsed + dt * CLOCK_FACTOR);
+    return !this.clockHold && this.elapsed >= this.duration;
   }
   takePhoto(vehicle: Vehicle, camera: THREE.Camera): boolean {
     if (this.ended || this.photoCooldown > 0) return false;
@@ -384,7 +386,7 @@ export class Shift {
   }
   update(dt: number, vehicle: Vehicle): void {
     if (this.ended) return;
-    this.elapsed = Math.min(this.duration, this.elapsed + dt * CLOCK_FACTOR);
+    if (!this.clockHold) this.elapsed = Math.min(this.duration, this.elapsed + dt * CLOCK_FACTOR);
     this.damage.updateHint(dt);
     if (this.indoorHintTime > 0) this.indoorHintTime = Math.max(0, this.indoorHintTime - dt);
     this.photoCooldown = Math.max(0, this.photoCooldown - dt);
@@ -424,7 +426,7 @@ export class Shift {
       this.uiTimer = .2;
     }
     this.onUpdate?.(dt);
-    if (this.elapsed >= this.duration) this.end();
+    if (!this.clockHold && this.elapsed >= this.duration) this.end();
   }
   private paintFlyers(): void {
     let slot = 0;

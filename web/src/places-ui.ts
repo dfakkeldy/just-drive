@@ -9,6 +9,7 @@ export interface PlacesActions {
   canOpen(): boolean;
   pause(paused: boolean): void;
   jump(x: number, z: number, heading: number): void;
+  startMission?(id: NonNullable<Place['mission']>): void;
 }
 const CSS = `
 #placesButton{position:fixed;cursor:pointer}
@@ -107,6 +108,7 @@ export class PlacesUI {
       button.append(Object.assign(document.createElement('strong'), { textContent: place.name }), Object.assign(document.createElement('span'), { textContent: place.note }));
       button.addEventListener('click', () => {
         if(place.trip){startTrip(place.trip);return;}
+        if(place.mission){this.close(false);this.actions.startMission?.(place.mission);return;}
         const hit = place.start ? {...placePosition(place.start, this.origin),heading:place.start.heading} : nearestPlacement(this.roads, place, this.origin);
         if (!hit) { const error = this.panel.querySelector<HTMLElement>('#placesError')!; error.hidden = false; error.textContent = 'No road point is available here.'; return; }
         this.jumpTo(hit.x, hit.z, hit.heading);
