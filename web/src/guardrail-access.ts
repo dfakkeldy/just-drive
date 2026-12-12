@@ -29,12 +29,22 @@ function entersRailSide(road: Road, other: Road, cx: number, cz: number, cosH: n
       }
     }
   }
-  const threshold = road.halfWidth * 0.5;
-  for (let i = 0; i < other.pts.length; i++) {
-    const [px, pz] = other.pts[i];
-    if (Math.hypot(px - cx, pz - cz) > 35) continue;
-    const across = (px - cx) * cosH + (pz - cz) * sinH;
-    if (across * railSide > threshold) return true;
+  const threshold = road.halfWidth * 0.5, r2 = 35 * 35;
+  for (let i = 0; i < other.pts.length - 1; i++) {
+    const [ax, az] = other.pts[i], [bx, bz] = other.pts[i + 1];
+    const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+    if (!l2) {
+      if ((ax - cx) ** 2 + (az - cz) ** 2 <= r2 && ((ax - cx) * cosH + (az - cz) * sinH) * railSide > threshold) return true;
+      continue;
+    }
+    const t0 = Math.max(0, Math.min(1, ((cx - ax) * dx + (cz - az) * dz) / l2));
+    const d2 = (ax + dx * t0 - cx) ** 2 + (az + dz * t0 - cz) ** 2;
+    if (d2 > r2) continue;
+    const dt = Math.sqrt(Math.max(0, r2 - d2) / l2);
+    const tLo = Math.max(0, t0 - dt), tHi = Math.min(1, t0 + dt);
+    const aLo = ((ax + dx * tLo - cx) * cosH + (az + dz * tLo - cz) * sinH) * railSide;
+    const aHi = ((ax + dx * tHi - cx) * cosH + (az + dz * tHi - cz) * sinH) * railSide;
+    if (aLo > threshold || aHi > threshold) return true;
   }
   return false;
 }

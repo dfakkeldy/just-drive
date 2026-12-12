@@ -342,13 +342,15 @@ export class ModernBridges {
       const list=grid.members[cz*grid.w+cx];if(!list)continue;
       for(const index of list){
         const r=this.spans[index],g=r.segments,reach=Math.max(r.width,r.road.halfWidth+.45)+pad;
+        let bestD=Infinity,bestS=-1;
         for(let seg=0,k=0;k<g.length;seg++,k+=10){
           const box=reach+g[k+9];
           if(x<g[k+5]-box||x>g[k+6]+box||z<g[k+7]-box||z>g[k+8]+box)continue;
           const ax=g[k],az=g[k+1],dx=g[k+2],dz=g[k+3],t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/g[k+4]));
-          const s=r.cum[seg]+t*(r.cum[seg+1]-r.cum[seg]);
-          if(s>.05&&s<r.length-.05&&Math.hypot(x-ax-dx*t,z-az-dz*t)<=reach)return true;
+          const d=Math.hypot(x-ax-dx*t,z-az-dz*t);
+          if(d<bestD){bestD=d;bestS=r.cum[seg]+t*(r.cum[seg+1]-r.cum[seg]);}
         }
+        if(bestD<=reach&&bestS>.05&&bestS<r.length-.05)return true;
       }
     }
     return false;

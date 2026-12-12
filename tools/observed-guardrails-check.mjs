@@ -53,22 +53,21 @@ function verifyObservedSpans(entry, matched, road, spans, roads, village) {
     assert.ok(!roads.bridgeDeck?.(mx, mz, RAIL.shoulder + 0.4),
       `${entry.road} [${entry.from} -> ${entry.to}]: span at ${midAlong.toFixed(1)} m overlaps a bridge deck`);
 
-    // Must not cross any same-side driveway (kind 4).
+    // Must not cross any same-side driveway (kind 4), independent of vertex spacing.
     if (roads.forEachNearbySegment) {
       const cosH = Math.cos(s.a.heading), sinH = Math.sin(s.a.heading);
       roads.forEachNearbySegment(mx, mz, 12, (other, seg) => {
         if (other === road || other.bridge || other.kind !== 4) return;
-        const entersSameSide = other.pts.some(([px, pz]) => {
-          if (Math.hypot(px - c.x, pz - c.z) > 35) return false;
-          const across = (px - c.x) * cosH + (pz - c.z) * sinH;
-          return across * s.side > road.halfWidth * 0.5;
-        });
-        if (!entersSameSide) return;
         const [ax, az] = other.pts[seg], [bx, bz] = other.pts[seg + 1];
         const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
         const t = Math.max(0, Math.min(1, ((mx - ax) * dx + (mz - az) * dz) / l2));
         const d = Math.hypot(mx - ax - dx * t, mz - az - dz * t);
-        assert.ok(d > other.halfWidth + 0.5,
+        if (d > other.halfWidth + 0.5) return;
+        // Independent check on this nearby segment: verify it extends onto the rail's side of the road.
+        const aAcross = ((ax - c.x) * cosH + (az - c.z) * sinH) * s.side;
+        const bAcross = ((bx - c.x) * cosH + (bz - c.z) * sinH) * s.side;
+        if (Math.max(aAcross, bAcross) <= road.halfWidth * 0.5) return;
+        assert.fail(
           `${entry.road} [${entry.from} -> ${entry.to}]: span at ${midAlong.toFixed(1)} m crosses driveway ${other.id} (gap ${d.toFixed(2)} m)`);
       }, road);
     }
@@ -87,16 +86,16 @@ function verifyObservedSpans(entry, matched, road, spans, roads, village) {
   assert.equal(mS.side, -1, 'reversed road flips side to -1 for identical world side');
   assert.equal(applyObservedGuardrails([northRoad], false, [entry])[0].guardrailRuns, undefined, '1884 gets no modern observed rails');
 
-  // Bridge abutment meeting + same-side driveway gap + opposite-side driveway ignored.
+  // Bridge abutment meeting (with subdivided deck vertices) + long same-side driveway gap + opposite-side driveway ignored.
   const synthEntries = [
     { road: 'Test Highway', from: [100, 1010], to: [100, 1050], side: 1, posts: 'timber' },
     { road: 'Test Highway', from: [100, 1050], to: [100, 1100], side: 1, posts: 'timber' },
   ];
   const baseRoads = [
     { id: 10, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: false, pts: [[100, 1000], [100, 1100]] },
-    { id: 11, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: true, pts: [[100, 1100], [100, 1120]] },
-    { id: 12, name: null, kind: 4, halfWidth: 1.5, bridge: false, pts: [[100, 1050], [125, 1050]] }, // east (same side) driveway
-    { id: 13, name: null, kind: 4, halfWidth: 1.5, bridge: false, pts: [[100, 1075], [75, 1075]] },  // west (opposite side) driveway
+    { id: 11, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: true, pts: [[100, 1100], [100, 1102], [100, 1120]] },
+    { id: 12, name: null, kind: 4, halfWidth: 1.5, bridge: false, pts: [[100, 1050], [150, 1050]] }, // 50 m east (same side) driveway
+    { id: 13, name: null, kind: 4, halfWidth: 1.5, bridge: false, pts: [[100, 1075], [50, 1075]] },  // 50 m west (opposite side) driveway
   ];
   const applied = applyObservedGuardrails(baseRoads, true, synthEntries);
   const flatTerrain = { dataRevision: 1, cartRoads: false, low: false, exag: 1, seaLevel: 0, heightAt: () => 20, meshHeightAt: () => 20, surfaceAt: () => ({ ground: 20, level: 8, canopy: 0 }) };
