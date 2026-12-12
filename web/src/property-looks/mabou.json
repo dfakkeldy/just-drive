@@ -8409,6 +8409,67 @@
       "roof": "#963432",
       "trim": "#eceee8",
       "roofMaterial": "shingle"
+    },
+    "145": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        625663.9,
+        5103402.7
+      ],
+      "wall": "#e6e6e0",
+      "roof": "#9fa4a2",
+      "trim": "#f0f0ea",
+      "door": "#2e5440"
+    },
+    "590": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        627123.0,
+        5102935.2
+      ],
+      "wall": "#8d8a74",
+      "roof": "#48403a",
+      "trim": "#e8e6de",
+      "roofShape": "gable",
+      "shutters": false
+    },
+    "1168": {
+      "group": "blackstone-and-mull-river",
+      "road": "Smithville Road",
+      "at": [
+        628245.3,
+        5106758.4
+      ],
+      "wall": "#8da2a8",
+      "roof": "#7a5442",
+      "trim": "#ecece6",
+      "roofShape": "gambrel"
+    },
+    "1207": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619290.5,
+        5105080.0
+      ],
+      "wall": "#6a7e8f",
+      "roof": "#464b50",
+      "trim": "#eef0ec",
+      "door": "#ecece8"
+    },
+    "1655": {
+      "group": "blackstone-and-mull-river",
+      "road": "Smithville Road",
+      "at": [
+        628270.4,
+        5106762.8
+      ],
+      "wall": "#e8e8e2",
+      "roof": "#6d3530",
+      "trim": "#7d2d2d",
+      "door": "#c2c0b8"
     }
   }
 }
