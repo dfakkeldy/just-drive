@@ -351,7 +351,7 @@ export function sanitizeShiftCustomer(raw: string): string {
   if (!clean) return GENERIC_SHIFT_CUSTOMER;
   const lower = clean.toLowerCase();
   if (GENERIC_SHIFT_DESCRIPTIONS.has(lower)) return clean;
-  const roadMatch = clean.match(/\b(?:on|from)\s+(.+?)(?:\s+who\b|[.,;:]|$)/i);
+  const roadMatch = clean.match(/\b(?:on|from)\s+(.+?)(?:\s+who\s+would\s+like\s+it\s+noted)?$/i);
   if (roadMatch && APPROVED_JUDIQUE_ROADS.has(roadMatch[1].trim().toLowerCase())) return clean;
   return GENERIC_SHIFT_CUSTOMER;
 }

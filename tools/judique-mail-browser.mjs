@@ -172,15 +172,25 @@ async function runViewport(phone) {
   // 4. Step through all 3 walk-in visitors using real input (plus keyboard on desktop), waiting for stable phases so walk transitions never race button clicks.
   let reachedSummary = false;
   for (let step = 0; step < 60; step++) {
-    const state = await read(`({
-      busy: mmm.interiors.busy,
-      phase: mmm.interiors.game?.session?.phase ?? null,
-      handled: mmm.interiors.game?.session?.handled ?? 0,
-      index: mmm.interiors.game?.session?.index ?? 0,
-      speech: document.querySelector('#counterPanel .cntSpeech')?.textContent ?? '',
-      readout: document.getElementById('interiorReadout')?.textContent ?? '',
-      panelShown: !!document.getElementById('counterPanel') && !document.getElementById('counterPanel').hidden,
-    })`);
+    const state = await read(`(()=>{
+      const vis = el => {
+        if (!el || el.hidden) return false;
+        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+        return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0;
+      };
+      const speechEl = document.querySelector('#counterPanel .cntSpeech');
+      const readoutEl = document.getElementById('interiorReadout');
+      return {
+        busy: mmm.interiors.busy,
+        phase: mmm.interiors.game?.session?.phase ?? null,
+        handled: mmm.interiors.game?.session?.handled ?? 0,
+        index: mmm.interiors.game?.session?.index ?? 0,
+        speech: speechEl?.textContent ?? '',
+        speechVisible: vis(document.getElementById('counterPanel')) && vis(speechEl),
+        readout: readoutEl?.textContent ?? '',
+        readoutVisible: vis(document.getElementById('interiorHud')) && vis(readoutEl),
+      };
+    })()`);
     if (!state.busy) break;
     if (state.phase === 'entering' || state.phase === 'leaving') {
       // Wait for walk animation to settle into a stable phase before sending input.
@@ -188,7 +198,8 @@ async function runViewport(phone) {
       continue;
     }
     if (state.phase === 'summary') {
-      assert.equal(state.panelShown, true, `${tag}: summary panel visible on screen`);
+      assert.equal(state.speechVisible, true, `${tag}: summary speech element visible on screen`);
+      assert.equal(state.readoutVisible, true, `${tag}: interior readout element visible on screen`);
       assert.equal(state.handled, 3, `${tag}: all 3 walk-in visitors handled (${state.handled})`);
       assert.match(state.speech, /3 walk-in complaints heard/, `${tag}: visible summary panel text shows 3 complaints heard`);
       assert.match(state.readout, /3 COMPLAINTS HEARD/, `${tag}: visible interior readout shows 3 complaints heard`);

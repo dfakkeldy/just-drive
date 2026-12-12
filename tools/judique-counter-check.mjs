@@ -123,8 +123,9 @@ function verify(m) {
   assert.equal(mixed[1].customer, m.GENERIC_SHIFT_CUSTOMER, 'trail/non-road label replaced with generic Judique label');
   assert.equal(mixed[2].fromShift, false);
   assert.equal(mixed[0].line, 'Two fresh tire marks across the clover.');
-  // Partial-match trail names (e.g. "Highway 19 Trail") must also be rejected; generic shift descriptions stay intact.
+  // Partial-match and punctuated trail names must also be rejected; generic shift descriptions stay intact.
   assert.equal(m.sanitizeShiftCustomer('a customer on Highway 19 Trail who would like it noted'), m.GENERIC_SHIFT_CUSTOMER, 'partial road match rejected');
+  assert.equal(m.sanitizeShiftCustomer('a customer on Highway 19, Trail who would like it noted'), m.GENERIC_SHIFT_CUSTOMER, 'punctuated partial road match rejected');
   assert.equal(m.sanitizeShiftCustomer('a customer on Highway 19 who would like it noted'), 'a customer on Highway 19 who would like it noted', 'exact Highway 19 preserved');
   assert.equal(m.sanitizeShiftCustomer('the customer behind the hedge'), 'the customer behind the hedge', 'standard generic shift label preserved');
 
