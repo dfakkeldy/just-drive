@@ -331,6 +331,28 @@ export class ModernBridges {
   }
 
   overlaps(x:number,z:number,pad=0):boolean{return this.clearCorridor(x,z,pad);}
+  /** True when (x, z) lies strictly alongside or on a bridge deck [0.05, length - 0.05], excluding approaches. */
+  overlapsDeck(x:number,z:number,pad=0):boolean {
+    const grid=this.clearanceGrid;
+    if(!grid)return false;
+    const x0=Math.max(0,Math.floor((x-pad)/CELL)-grid.x),x1=Math.min(grid.w-1,Math.floor((x+pad)/CELL)-grid.x);
+    const z0=Math.max(0,Math.floor((z-pad)/CELL)-grid.z),z1=Math.min(grid.h-1,Math.floor((z+pad)/CELL)-grid.z);
+    if(x0>x1||z0>z1)return false;
+    for(let cz=z0;cz<=z1;cz++)for(let cx=x0;cx<=x1;cx++){
+      const list=grid.members[cz*grid.w+cx];if(!list)continue;
+      for(const index of list){
+        const r=this.spans[index],g=r.segments,reach=Math.max(r.width,r.road.halfWidth+.45)+pad;
+        for(let seg=0,k=0;k<g.length;seg++,k+=10){
+          const box=reach+g[k+9];
+          if(x<g[k+5]-box||x>g[k+6]+box||z<g[k+7]-box||z>g[k+8]+box)continue;
+          const ax=g[k],az=g[k+1],dx=g[k+2],dz=g[k+3],t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/g[k+4]));
+          const s=r.cum[seg]+t*(r.cum[seg+1]-r.cum[seg]);
+          if(s>.05&&s<r.length-.05&&Math.hypot(x-ax-dx*t,z-az-dz*t)<=reach)return true;
+        }
+      }
+    }
+    return false;
+  }
   private maskPaint(x:number,z:number,kind:number):boolean {
     if(!this.isSpan(x,z,kind))return false;
     const list=this.cells.get(key(x,z,CELL));

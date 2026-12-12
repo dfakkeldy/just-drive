@@ -57,6 +57,6 @@ if(process.argv.includes('--land')){
  hit.road.guardrailRuns=[{start:s-rule.halfLength,end:s+rule.halfLength,side:rule.side,posts:rule.posts}];
  const actual=planRails(hit.road,land.ground,land.access,s-80,s+80,land.context);
  assert.ok(actual.length>10,'real observed rail must survive ground/access gates');
- assert.ok(actual.every(p=>p.side===1&&p.a.x<land.roads.nearest(p.a.x,p.a.z,10,r=>r.id===111).x),'west/left side');
+ assert.ok(actual.every(p=>p.side===-1&&p.a.x>land.roads.nearest(p.a.x,p.a.z,10,r=>r.id===111).x),'east/right side');
  console.log('PASS real Southwest Ridge rail',JSON.stringify({spans:actual.length,metres:actual.length*RAIL.pitch,start:s-30,end:s+30,reads:land.reads}));
 }

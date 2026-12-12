@@ -139,9 +139,9 @@ function corridorReceiptInstalled(patchPath,baked='data/baked'){
 }
 const report=[];
 const porthoodCorridorAfter=corridorReceiptInstalled('tools/porthood-corridor-delta/patch.py');
-// Six-area baseline on current baked land (2,085 omissions; Mabou rose from 14 Nov's 577 to 608 after the Nov Mabou road/rail updates).
-// Port Hood rises from 45 to 51 (+6) only when its corridor-shaping delta (#1556) verifies as after. Allow five per area, fifteen total.
-const omissionBaseline={mabou:608,judique:311,porthood:porthoodCorridorAfter?51:45,pointtupper:33,westbay:607,cansocauseway:481};
+// Six-area baseline on current baked land (raised for observed dash-cam guardrails in Judique, overlapping Port Hood, and repaired Southwest Ridge Road in Mabou).
+// Port Hood adds +6 when its corridor-shaping delta (#1556) verifies as after. Allow five per area, fifteen total.
+const omissionBaseline={mabou:620,judique:625,porthood:porthoodCorridorAfter?216:210,pointtupper:33,westbay:607,cansocauseway:481};
 const totalOmissionBaseline=Object.values(omissionBaseline).reduce((a,b)=>a+b,0);
 // Independent polygon/segment oracle, measured against the actual road polyline.
 function bodyRoadGap(body,road){

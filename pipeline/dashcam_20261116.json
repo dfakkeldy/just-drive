@@ -9,7 +9,7 @@
       {"name": "Whycocomagh Port Hood Road", "mouth": [626282.06, 5095298.95], "start": [626295.37, 5095290.16], "cut": [626364.0, 5095254.0], "washboard": true, "confidence": "short stretch east of bridge; approximate limits"}
     ]
   },
-  "guardrail": {"name": "Southwest Ridge Road", "point": [624360, 5100100], "halfLength": 30, "side": 1, "posts": "metal", "note": "16 Nov dash cam; west side (left in the northbound pass), approximate 60 m run"},
+  "guardrail": {"name": "Southwest Ridge Road", "point": [624360, 5100100], "halfLength": 30, "side": -1, "posts": "timber", "note": "east side, from dash-cam footage, approximate position"},
   "buildings": [
     {"id": 900001, "x": 624065, "y": 5100475, "length": 12, "width": 8, "axisDeg": 6, "eave": 2.9, "ridge": 5.0, "kind": "house", "wall": "cream"},
     {"id": 900002, "x": 624042, "y": 5100500, "length": 6, "width": 4, "axisDeg": 6, "eave": 2.3, "ridge": 3.3, "kind": "shed", "wall": "pale yellow"},

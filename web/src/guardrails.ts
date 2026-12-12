@@ -292,15 +292,26 @@ export class Guardrails {
     // The beam keeps one height above the ROAD EDGE, low-passed along the run. The ground under each post is far
     // rougher (a bank, a berm, a washout), and a beam that follows it waves like a ribbon. Drawn heights, finest land
     // only: every chunk that shares a sample reads the same number, so runs meet at chunk seams.
-    const drawn = (x: number, z: number): number | null => { const s = surface(x, z); return s && s.level >= 8 ? s.ground : null; };
+    const drawn = (x: number, z: number): number | null => {
+      const s = surface(x, z);
+      if (!s || s.level < 8) return null;
+      const h = s.ground, deck = this.roads.builtDeckHeight?.(x, z);
+      return deck !== null && deck !== undefined && deck > h ? deck : h;
+    };
     const edges = new Map<string, number | null>();
     const edge = (road: Road, side: number, i: number): number | null => {
       if (i < 0 || i * RAIL.pitch > roadLength(road)) return null;
       const key = `${road.id},${side},${i}`;
       let h = edges.get(key);
       if (h === undefined) {
-        const e = railPoint(road, i * RAIL.pitch, side * road.halfWidth), p = railPoint(road, i * RAIL.pitch, side * (road.halfWidth + RAIL.shoulder));
-        const road0 = drawn(e.x, e.z), post = drawn(p.x, p.z);
+        const s = i * RAIL.pitch;
+        const e = railPoint(road, s, side * road.halfWidth), p = railPoint(road, s, side * (road.halfWidth + RAIL.shoulder));
+        let road0 = drawn(e.x, e.z);
+        const post = drawn(p.x, p.z);
+        if (road0 !== null && this.roads.builtDeckHeight) {
+          const c = railPoint(road, s, 0), deck = this.roads.builtDeckHeight(c.x, c.z);
+          if (deck !== null && deck > road0) road0 = deck;
+        }
         h = road0 === null ? post : post === null ? road0 : Math.max(road0, post - LOOK.berm);
         edges.set(key, h);
       }
@@ -313,9 +324,18 @@ export class Guardrails {
     };
     // Meet the actual soil, including a rising bank or a notch. Fixed fall clamps bury or float the terminal.
     const terminalFalls = new Map<string, number>();
+    const meetsBridgeEnd = (road: Road, along: number): boolean => {
+      if (!road.guardrailRuns?.length || road.pts.length < 2) return false;
+      const len = roadLength(road);
+      const endPt = along <= RAIL.pitch + 1e-6 ? road.pts[0] : len - along <= RAIL.pitch + 1e-6 ? road.pts[road.pts.length - 1] : null;
+      if (!endPt) return false;
+      const hit = this.roads.nearest(endPt[0], endPt[1], 3, r => r.bridge && r !== road);
+      return !!hit && hit.dist <= 2.5;
+    };
     const turnDown = (road: Road, side: number, along: number): number => {
       const key = `${road.id},${side},${along}`, cached = terminalFalls.get(key);
       if (cached !== undefined) return cached;
+      if (meetsBridgeEnd(road, along)) { terminalFalls.set(key, 0); return 0; }
       const i = Math.round(along / RAIL.pitch), p = railPoint(road, along, side * (road.halfWidth + RAIL.shoulder));
       const top = profile(road, side, i), soil = this.terrain.meshHeightAt?.(p.x, p.z, true) ?? this.terrain.heightAt(p.x, p.z);
       const fall = top === null || soil === null ? .4 : top + LOOK.top - LOOK.depth / 2 - soil - LOOK.endClear;
