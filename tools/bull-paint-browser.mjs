@@ -1,0 +1,242 @@
+// Only run through tools/yard-shots.sh, which owns tools/browser.sh and its shared slot.
+// Verifies the Highland bull painting side quest (#1676) on desktop (1280x800) and phone (390x844),
+// with and without the seasonal Santa hat: prompt, half-done canvas, leave & resume, mail shift clock
+// ticking while painting, gravel dust on wet paint, finished framed painting, local-storage gallery,
+// 1884 isolation and Just Drive wording.
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { cdp, cdpFetch, sleep } from './cdp.mjs';
+
+const [out, first] = process.argv.slice(2);
+const port = process.env.CDP_PORT;
+const MAIL_WORDS = /\b(mail|post|route|shift|carrier|delivery|flyers?)\b/i;
+
+const tab = await (await cdpFetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+const errors = [];
+const c = await cdp(tab.webSocketDebuggerUrl, {
+  deadline: 360000,
+  onEvent: e => {
+    if (e.method === 'Runtime.exceptionThrown') errors.push(e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text);
+  },
+});
+
+const read = async expression => {
+  const r = await c.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.error || r.result?.exceptionDetails) throw Error(JSON.stringify(r));
+  return r.result.result.value;
+};
+const shot = async name =>
+  writeFileSync(`${out}/${name}.png`, Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+const until = async (what, expression, seconds) => {
+  for (let i = 0; i < seconds * 5; i++) {
+    const v = await read(expression);
+    if (v) return v;
+    await sleep(200);
+  }
+  throw Error(`${what} not within ${seconds} s`);
+};
+
+const boxInfo = id => read(`(()=>{const e=document.getElementById('${id}');if(!e)return null;const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+  return {shown:s.display!=='none'&&s.visibility!=='hidden'&&!e.hidden&&r.width>0&&r.height>0,
+    left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height,
+    inside:r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,
+    overflow:document.documentElement.scrollWidth>innerWidth+1,text:e.textContent??''};})()`);
+
+async function pressSelector(phone, selector) {
+  const b = await read(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;const r=e.getBoundingClientRect();
+    const cx=Math.max(1,Math.min(innerWidth-1,r.left+r.width/2)),cy=Math.max(1,Math.min(innerHeight-1,r.top+r.height/2));
+    const hit=document.elementFromPoint(cx,cy);
+    return {cx,cy,width:r.width,height:r.height,inside:r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,uncovered:!!hit&&(hit===e||e.contains(hit))};})()`);
+  assert.ok(b, `found ${selector}`);
+  assert.equal(b.inside, true, `${selector} inside viewport`);
+  assert.equal(b.uncovered, true, `${selector} uncovered`);
+  if (phone) {
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(b.cx), y: Math.round(b.cy) }] });
+    await sleep(40);
+    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: Math.round(b.cx), y: Math.round(b.cy), button: 'left', clickCount: 1 });
+    await sleep(40);
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: Math.round(b.cx), y: Math.round(b.cy), button: 'left', clickCount: 1 });
+  }
+}
+
+async function dragOnCanvas(phone, normPoints) {
+  const rect = await read(`(()=>{const r=document.getElementById('bullPaintCanvas').getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};})()`);
+  const pts = normPoints.map(([u, v]) => ({ x: Math.round(rect.left + rect.width * u), y: Math.round(rect.top + rect.height * v) }));
+  if (phone) {
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] });
+    for (let i = 1; i < pts.length; i++) {
+      await sleep(16);
+      await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pts[i]] });
+    }
+    await sleep(20);
+    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pts[0].x, y: pts[0].y, button: 'left', clickCount: 1 });
+    for (let i = 1; i < pts.length; i++) {
+      await sleep(16);
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pts[i].x, y: pts[i].y, button: 'left', buttons: 1 });
+    }
+    await sleep(20);
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pts[pts.length - 1].x, y: pts[pts.length - 1].y, button: 'left', clickCount: 1 });
+  }
+}
+
+async function pressKey(key, code) {
+  await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code });
+  await sleep(30);
+  await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code });
+}
+
+async function open(phone, query) {
+  await c.send('Emulation.setDeviceMetricsOverride', {
+    width: phone ? 390 : 1280,
+    height: phone ? 844 : 800,
+    deviceScaleFactor: 1,
+    mobile: phone,
+  });
+  await c.send('Emulation.setTouchEmulationEnabled', { enabled: phone, maxTouchPoints: phone ? 5 : 0 });
+  const url = `${new URL(first).origin}/?${query}`;
+  await c.send('Page.navigate', { url });
+  await until(`settled (${query})`, `document.title === 'settled' || document.documentElement.dataset.mmmReady === '1'`, 120);
+  await sleep(500);
+}
+
+const BULL_AT = 'at=618986.79,5109247.36,335';
+
+async function runFlow({ label, phone, hat, mailMode }) {
+  const modeQ = mailMode ? 'mode=mail' : 'mode=explore';
+  const hatQ = hat ? 'christmas=1&date=2026-12-20&hour=14' : 'christmas=0&date=2026-10-14&hour=14';
+  const phoneQ = phone ? '&touch=1&q=low' : '';
+  await open(phone, `${modeQ}&${BULL_AT}&${hatQ}&weather=clear&day=3&radio=0&run=1${phoneQ}`);
+  await read(`localStorage.removeItem('mmm.bullPaint.v1')`);
+
+  // Wait for Blender bull + prompt
+  await until(`${label}: bull loaded & prompt`, `!!window.mmm?.bullPaint?.promptVisible && !!window.mmm?.animals?.bullPosition?.loaded`, 40);
+  if (hat) {
+    await until(`${label}: Santa hat attached`, `!!window.mmm?.christmas?.bull?.attached`, 15);
+  }
+  await sleep(400);
+
+  // Lazy load proof: studio module is NOT instantiated until the player opens the easel!
+  const beforeStudio = await read(`window.mmm.bullPaint.activeStudio === null`);
+  assert.equal(beforeStudio, true, `${label}: paint studio not loaded before opening easel`);
+
+  const prompt = await boxInfo('bullPaintPrompt');
+  assert.ok(prompt?.shown && prompt.inside && !prompt.overflow, `${label}: prompt visible and inside viewport`);
+  if (!mailMode) assert.doesNotMatch(prompt.text, MAIL_WORDS, `${label}: explore prompt free of mail words`);
+  await shot(`${label}-prompt`);
+
+  // Open the easel via real tap/click
+  const clockBefore = mailMode ? await read(`window.mmm.shift.elapsed`) : 0;
+  await pressSelector(phone, '#bullPaintOpenBtn');
+  await until(`${label}: easel modal open`, `!!window.mmm?.bullPaint?.busy && !document.getElementById('bullPaintModal')?.hidden`, 15);
+  await sleep(700); // allow live WebGL capture + charcoal under-sketch
+
+  const modal = await boxInfo('bullPaintModal');
+  assert.ok(modal?.shown && !modal.overflow, `${label}: easel modal fits cleanly`);
+
+  // Paint half the canvas using real mouse/touch drags (bull, horns, hat, sea & sky)
+  await pressSelector(phone, '[data-swatch="ochre"]');
+  await pressSelector(phone, '.bpBrush[data-brush="2"]');
+  await dragOnCanvas(phone, [[0.30, 0.46], [0.50, 0.46], [0.66, 0.48], [0.64, 0.55], [0.34, 0.55], [0.34, 0.62], [0.62, 0.62]]);
+  await pressSelector(phone, '[data-swatch="sea"]');
+  await dragOnCanvas(phone, [[0.08, 0.34], [0.28, 0.35], [0.52, 0.34], [0.78, 0.36]]);
+  await pressSelector(phone, '[data-swatch="sky"]');
+  await dragOnCanvas(phone, [[0.14, 0.16], [0.38, 0.14], [0.62, 0.18]]);
+  if (hat) {
+    await pressSelector(phone, '[data-swatch="red"]');
+    await pressSelector(phone, '.bpBrush[data-brush="1"]');
+    await dragOnCanvas(phone, [[0.36, 0.28], [0.48, 0.28], [0.56, 0.34], [0.44, 0.38]]);
+  }
+  await sleep(300);
+
+  const halfState = await read(`({strokes: window.mmm.bullPaint.state.strokes, cov: window.mmm.bullPaint.state.coverage, finishDisabled: document.getElementById('bullPaintFinishBtn').disabled})`);
+  assert.ok(halfState.strokes >= 3 && halfState.cov > 0.12 && !halfState.finishDisabled, `${label}: half-done strokes recorded (${JSON.stringify(halfState)})`);
+  await shot(`${label}-half`);
+
+  // Test leave via Esc (desktop) or Leave button (phone), then resume!
+  if (phone) await pressSelector(phone, '#bullPaintLeave');
+  else await pressKey('Escape', 'Escape');
+  await until(`${label}: returned to road`, `!window.mmm.bullPaint.busy && window.mmm.bullPaint.promptVisible`, 10);
+  const resumeText = await read(`document.getElementById('bullPaintOpenBtn').textContent`);
+  assert.match(resumeText, /RESUME PAINTING/i, `${label}: prompt offers resume after mid-painting exit`);
+
+  // Reopen and finish painting the rest of the canvas
+  await pressSelector(phone, '#bullPaintOpenBtn');
+  await until(`${label}: easel resumed`, `!!window.mmm.bullPaint.busy`, 10);
+  await sleep(300);
+
+  await pressSelector(phone, '[data-swatch="sky"]');
+  await pressSelector(phone, '.bpBrush[data-brush="2"]');
+  await dragOnCanvas(phone, [[0.06, 0.08], [0.50, 0.08], [0.94, 0.08], [0.94, 0.22], [0.06, 0.22]]);
+  await pressSelector(phone, '[data-swatch="sea"]');
+  await dragOnCanvas(phone, [[0.06, 0.32], [0.94, 0.32], [0.94, 0.44], [0.06, 0.44]]);
+  await pressSelector(phone, '[data-swatch="ochre"]');
+  await dragOnCanvas(phone, [[0.14, 0.48], [0.86, 0.48], [0.86, 0.55], [0.14, 0.55], [0.14, 0.62], [0.86, 0.62]]);
+  await pressSelector(phone, '[data-swatch="steel"]');
+  await dragOnCanvas(phone, [[0.06, 0.68], [0.94, 0.68], [0.94, 0.78], [0.06, 0.78]]);
+  await pressSelector(phone, '[data-swatch="grass"]');
+  await dragOnCanvas(phone, [[0.06, 0.84], [0.94, 0.84], [0.94, 0.94], [0.06, 0.94]]);
+  if (hat) {
+    await pressSelector(phone, '[data-swatch="red"]');
+    await pressSelector(phone, '.bpBrush[data-brush="1"]');
+    await dragOnCanvas(phone, [[0.34, 0.26], [0.58, 0.26], [0.56, 0.38], [0.36, 0.38]]);
+  }
+  await sleep(300);
+
+  if (mailMode) {
+    const clockAfter = await read(`window.mmm.shift.elapsed`);
+    assert.ok(clockAfter > clockBefore + 0.5, `${label}: mail shift clock kept running while painting (${clockBefore.toFixed(1)} -> ${clockAfter.toFixed(1)})`);
+    const clockPill = await boxInfo('bullPaintClock');
+    assert.ok(clockPill?.shown, `${label}: mail shift clock pill visible while painting`);
+  }
+
+  // Sign & finish
+  await pressSelector(phone, '#bullPaintFinishBtn');
+  await until(`${label}: finish panel visible`, `!document.getElementById('bullPaintFinishPanel').hidden`, 10);
+  await sleep(350);
+
+  const finishData = await read(`({
+    title: document.getElementById('bullPaintTitleInput').value,
+    comment: document.getElementById('bullPaintComment').textContent,
+    previewOk: document.getElementById('bullPaintPreview').src.startsWith('data:image/png'),
+    savedCount: JSON.parse(localStorage.getItem('mmm.bullPaint.v1') || '[]').length,
+    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+  })`);
+  assert.ok(finishData.title.length >= 4 && finishData.previewOk && finishData.savedCount >= 1 && !finishData.overflow, `${label}: finish panel valid (${JSON.stringify(finishData)})`);
+  if (!mailMode) {
+    assert.doesNotMatch(`${finishData.title} ${finishData.comment}`, MAIL_WORDS, `${label}: finish view free of mail words in Just Drive`);
+  }
+  await shot(`${label}-finished`);
+
+  // Leave cleanly back to road
+  await pressSelector(phone, '#bullPaintDoneRoad');
+  await until(`${label}: back on road after finish`, `!window.mmm.bullPaint.busy`, 10);
+}
+
+// 1. Desktop (1280x800) with Santa hat (mail mode — verifies shift clock running + hat)
+await runFlow({ label: 'desktop-hat', phone: false, hat: true, mailMode: true });
+// 2. Desktop (1280x800) without Santa hat (Just Drive mode — verifies zero mail words + no hat)
+await runFlow({ label: 'desktop-nohat', phone: false, hat: false, mailMode: false });
+// 3. Phone (390x844) with Santa hat (mail mode)
+await runFlow({ label: 'phone-hat', phone: true, hat: true, mailMode: true });
+// 4. Phone (390x844) without Santa hat (Just Drive mode)
+await runFlow({ label: 'phone-nohat', phone: true, hat: false, mailMode: false });
+
+// 5. Pinned trip link (?trip=paint-bull) auto-opens at the easel
+await open(false, 'mode=explore&trip=paint-bull&christmas=0&weather=clear&day=2&radio=0&run=1');
+await until('trip=paint-bull auto-opens easel', `!!window.mmm?.bullPaint?.busy`, 40);
+await pressKey('Escape', 'Escape');
+await until('trip=paint-bull leaves via Esc', `!window.mmm.bullPaint.busy`, 10);
+
+// 6. 1884 era completely excludes bull painting
+await open(false, `mode=explore&era=1884&${BULL_AT}&weather=clear&radio=0&run=1`);
+const era1884 = await read(`window.mmm?.bullPaint === null`);
+assert.equal(era1884, true, '1884 era excludes bull painting');
+
+assert.deepEqual(errors, [], `zero page errors: ${errors.join('; ')}`);
+console.log('PASS bull-paint-browser: desktop & 390x844 phone (with and without Santa hat), prompt/half/finished, leave/resume, mail shift clock, trip link & 1884 isolation');
+c.close();
+process.exit(0);

@@ -61,7 +61,7 @@ export function placesFor(village: readonly [number, number]): Place[] {
     view('harbour-inlet-view', 'Mabou Harbour Road above the inlet', 'Mabou Harbour Road', 621520.0, 5104587.4, 215, 'The road runs above the harbour here, where the water opens wide to the south.', ['terrain/roads.json#49']),
     view('glen-view', 'MacDonald Glen Road view', 'MacDonald Glen Road', 623475.2, 5105547.8, 220, 'The glen falls away south-west from here, down to the harbour.', ['terrain/roads.json#59']),
     view('coal-mines-valley', 'Mabou Coal Mines valley', 'Mabou Mines Road', 619193.56, 5110378.41, 270, 'Look west down the valley, past the ponds to the sea.', ['terrain/roads.json#55']),
-    view('highland-bull', 'Highland bull on Mabou Mines Road', 'Mabou Mines Road', 618986.79, 5109247.36, 335, 'A Highland bull stands beside the guardrail above the sea.', ['terrain/roads.json#55']),
+    view('highland-bull', 'Highland bull on Mabou Mines Road', 'Mabou Mines Road', 618986.79, 5109247.36, 335, 'A Highland bull stands beside the guardrail above the sea. Stop here for the easel.', ['terrain/roads.json#55']),
     { ...place('harbour-wharf-view', 'Mabou Harbour wharf from the lane', 'view', 618732.67, 5104952.35, 'Look down the lane toward the lighthouse and the fishing basin.', ['terrain/roads.json#922']),
       spawn: { e: 618732.67, n: 5104952.35, road: null, roadId: 922, heading: 199 * Math.PI / 180 } },
     view('mines-road-view', 'Mabou Mines Road above the harbour', 'Mabou Mines Road', 620332.5, 5104839.9, 125, 'Mabou Mines Road climbs north from the harbour road here. Look back south-east over the harbour.', ['terrain/roads.json#55']),
