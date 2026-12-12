@@ -123,7 +123,7 @@ try{
  assert.equal(await read("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname.startsWith('/audio/radio'))"),false,'horse does not load radio');
  await read("document.querySelector('#titleStart').click()");await shot('judique-phone-horse');
  // Today's Judique keeps its modern scenery and never decodes a layout.
- await load('area=judique&hud=1&title=1');
+ await load('area=judique&mode=explore&hud=1&title=1'); // Judique opens in mail mode by default, and mail mode has no Places.
  assert.equal(await read('mmm.era.id'),'today');assert.equal(await read('!!mmm.history'),false);
  assert.deepEqual(await read("({home:mmm.area.home,church:mmm.area.church,places:['home','church'].map(id=>mmm.places.places.some(p=>p.id===id))})"),{home:true,church:true,places:[true,true]},'today\'s Judique has the house and church that 1884 leaves out');assert.equal(await read('!!mmm.buildings&&!!mmm.props'),true);
  assert.equal(await read("document.querySelector('#title h1').textContent.includes('1884')"),false);
