@@ -166,7 +166,7 @@ function events(source, s) {
   let listener, horns = 0, home = 0, resets = 0;
   const c = {
     started: s.started ?? true, shift: { ended: !!s.ended }, endings: { busy: !!s.ending }, fleet: s.fleetBusy ? { busy: true } : null,
-    interiors: { busy: !!s.inside }, document: { hidden: !!s.hidden }, mode: s.fly ? 'fly' : 'drive',
+    interiors: { busy: !!s.inside }, bullPaint: null, document: { hidden: !!s.hidden }, mode: s.fly ? 'fly' : 'drive',
     addEventListener: (_name, fn) => { listener = fn; }, ownedByControl: () => false, typing: () => false, mailMode: true,
     photoRequested: false, keys: new Set(), SHOTS: [], animals: { honk: () => { horns++; } },
     roadScene: { honk() {} }, roadAnimals: null, multiplayer: null, ride: { honk() {} }, vehicle: { respawn: () => { resets++; } }, pause: { blocked: false },

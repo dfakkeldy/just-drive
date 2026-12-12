@@ -34,7 +34,7 @@ for (const nested of [false,true]) {
  pause.setSettings(true);
  let handler,focused='settingsClose',open=true;
  class Element { closest(){return null;} }
- const context={pause,replay:{active:false},sunSeeker:null,HTMLInputElement:Element,HTMLElement:Element,interiors:{busy:false},pauseAllowed:()=>true,
+ const context={pause,replay:{active:false},sunSeeker:null,bullPaint:null,HTMLInputElement:Element,HTMLElement:Element,interiors:{busy:false},pauseAllowed:()=>true,
   settingsPanel:{classList:{contains:()=>open}},
   document:{getElementById:id=>({focus:()=>{focused=id;}})},
   syncPauseUI:()=>{open=pause.blocked&&!pause.screen;},
@@ -51,7 +51,7 @@ for (const nested of [false,true]) {
  let handler,keys=[],stopped=0;
  class Element { closest(){return null;} }
  class Input extends Element {}
- const context={pause:new PauseGate(),replay:{active:false},sunSeeker:{key:ev=>keys.push(ev.code)},HTMLInputElement:Input,HTMLElement:Element,
+ const context={pause:new PauseGate(),replay:{active:false},sunSeeker:{key:ev=>keys.push(ev.code)},bullPaint:null,HTMLInputElement:Input,HTMLElement:Element,
   interiors:{busy:false},pauseAllowed:()=>true,settingsPanel:{classList:{contains:()=>false}},document:{getElementById:()=>({focus(){}})},
   syncPauseUI(){},addEventListener:(name,callback)=>{handler=callback;}};
  new Function('context',`with(context){${capture}}`)(context);
@@ -134,7 +134,7 @@ console.log('PASS pause card: closed Keys, Resume key, no HUD dump, start gate a
    keys: new Set(), pointers: new Set(), mailPointers: new Set(),
    mailRequested: false, photoRequested: false, pictureRequested: false,
    touch: { steer: 0, throttle: 0 }, flyTouch: 0,
-   multiplayer: null, replay: { active: false, available: false }, sunSeeker: null,
+   multiplayer: null, replay: { active: false, available: false }, sunSeeker: null, bullPaint: null,
    interiors: { busy: false }, radio: null, vehicle: { roadName: 'Mabou Harbour Road' },
    ride: { kind: 'car' }, drone: { active: false }, droneVehicle: false, droneSticks: { release() { stickReleases++; } }, gamepad: { device: 'keyboard' },
    TOUCH: [], DRIVING_TOUCH: [], KEYS: [], DRIVING_KEYS: [], DRONE_TOUCH_HELP: [], DRONE_HELP: [], DRONE_FREE_TOUCH_HELP: [], DRONE_FREE_HELP: [],
