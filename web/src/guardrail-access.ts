@@ -37,11 +37,12 @@ function entersRailSide(road: Road, other: Road, cx: number, cz: number, cosH: n
       if ((ax - cx) ** 2 + (az - cz) ** 2 <= r2 && ((ax - cx) * cosH + (az - cz) * sinH) * railSide > threshold) return true;
       continue;
     }
-    const t0 = Math.max(0, Math.min(1, ((cx - ax) * dx + (cz - az) * dz) / l2));
+    const t0 = ((cx - ax) * dx + (cz - az) * dz) / l2;
     const d2 = (ax + dx * t0 - cx) ** 2 + (az + dz * t0 - cz) ** 2;
     if (d2 > r2) continue;
     const dt = Math.sqrt(Math.max(0, r2 - d2) / l2);
     const tLo = Math.max(0, t0 - dt), tHi = Math.min(1, t0 + dt);
+    if (tLo > tHi) continue;
     const aLo = ((ax + dx * tLo - cx) * cosH + (az + dz * tLo - cz) * sinH) * railSide;
     const aHi = ((ax + dx * tHi - cx) * cosH + (az + dz * tHi - cz) * sinH) * railSide;
     if (aLo > threshold || aHi > threshold) return true;

@@ -127,6 +127,19 @@ function verifyObservedSpans(entry, matched, road, spans, roads, village) {
   assert.throws(() => verifyObservedSpans(wrongSideEntry, matchObservedRun(baseRoads[0], synthEntries[0]), r10, spans, net, [100, 1100]), /wrong side/);
   const unblockedSpans = planRails(r10, () => 20, () => false, 0, roadLength(r10), {});
   assert.throws(() => verifyObservedSpans(synthEntries[0], matchObservedRun(baseRoads[0], synthEntries[0]), r10, unblockedSpans, net, [100, 1100]), /crosses driveway/);
+
+  // Regression: exact unclamped circle-segment clipping keeps an observed rail when a long oblique driveway
+  // stays inside halfWidth * 0.5 within 35 m of the road centreline.
+  const obliqueNet = new Roads({
+    roads: [
+      { id: 1, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: false, pts: [[0, -98.8], [0, 101.2]], guardrailRuns: [{ start: 98.8, end: 114, side: 1, posts: 'timber' }] },
+      { id: 2, name: null, kind: 4, halfWidth: 1.5, bridge: false, pts: [[0, -2.5], [5.4, -102.5]] },
+    ],
+  }, [0, 0], flatTerrain);
+  const obliqueRoad = obliqueNet.roads[0];
+  const obliqueAccess = railAccess(obliqueNet, () => 20, undefined, false, []);
+  const obliqueSpans = planRails(obliqueRoad, () => 20, obliqueAccess, 0, roadLength(obliqueRoad), {});
+  assert.ok(obliqueSpans.length >= 8, `oblique driveway within half-width*0.5 must not block valid observed rail (got ${obliqueSpans.length} spans)`);
 }
 console.log(`PASS synthetic, privacy, bridge-meeting, driveway-clearance and negative fault checks (${OBSERVED_GUARDRAILS.length} entries)`);
 
