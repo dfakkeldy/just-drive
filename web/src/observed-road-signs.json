@@ -1,0 +1,16 @@
+{
+  "provenance": "from dash-cam footage, approximate position",
+  "signs": [
+    { "road": "River Denys Road", "at": [617152.36, 5081413.91], "bearing": 260, "side": 1, "kind": "stop" },
+    { "road": "River Denys Road", "at": [617200.14, 5081422.21], "bearing": 80, "side": 1, "kind": "warning", "symbol": "fire-truck" },
+    { "road": "Lauchlin Drive", "at": [617232.05, 5081441.76], "bearing": 175, "side": 1, "kind": "stop" },
+    { "road": "River Denys Road", "at": [618374.83, 5081400.96], "bearing": 120, "side": 1, "kind": "regulatory", "text": "NO WINTER\nMAINTENANCE" },
+    { "road": "River Denys Road", "at": [618602.84, 5081335.94], "bearing": 99, "side": 1, "kind": "warning", "symbol": "pavement-ends" },
+    { "road": "River Denys Road", "at": [621965.46, 5080509.17], "bearing": 130, "side": -1, "kind": "arrow-right" },
+    { "road": "Baxters Cove Road", "at": [617115.76, 5079277.16], "bearing": 78, "side": 1, "kind": "stop" },
+    { "road": "Chisholm-MacLean Road", "at": [619489.50, 5074547.59], "bearing": 321, "side": -1, "kind": "hazard-left" },
+    { "road": "Chisholm-MacLean Road", "at": [619489.50, 5074547.59], "bearing": 321, "side": 1, "kind": "hazard-right" },
+    { "road": "Chisholm-MacLean Road", "at": [619480.03, 5074556.03], "bearing": 133, "side": -1, "kind": "hazard-left" },
+    { "road": "Chisholm-MacLean Road", "at": [619480.03, 5074556.03], "bearing": 133, "side": 1, "kind": "hazard-right" }
+  ]
+}

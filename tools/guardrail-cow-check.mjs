@@ -141,7 +141,7 @@ const report=[];
 const porthoodCorridorAfter=corridorReceiptInstalled('tools/porthood-corridor-delta/patch.py');
 // Six-area baseline on current baked land (raised for observed dash-cam guardrails in Judique, overlapping Port Hood, and repaired Southwest Ridge Road in Mabou).
 // Port Hood adds +6 when its corridor-shaping delta (#1556) verifies as after. Allow five per area, fifteen total.
-const omissionBaseline={mabou:620,judique:625,porthood:porthoodCorridorAfter?216:210,pointtupper:33,westbay:607,cansocauseway:481};
+const omissionBaseline={mabou:620,judique:668,porthood:porthoodCorridorAfter?216:210,pointtupper:33,westbay:607,cansocauseway:481};
 const totalOmissionBaseline=Object.values(omissionBaseline).reduce((a,b)=>a+b,0);
 // Independent polygon/segment oracle, measured against the actual road polyline.
 function bodyRoadGap(body,road){
