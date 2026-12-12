@@ -11,7 +11,7 @@
  * and only the siding and shingle patterns.
  */
 import * as THREE from 'three';
-import { snowRoof } from './weather-surfaces';
+import { ensureSnowHeight, winterMaterials } from './weather-surfaces';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addFlag } from './flags';
 import type { Terrain } from './terrain';
@@ -149,15 +149,19 @@ function rail(k: Kit, a: V3, b: V3, color = C.iron, post = 0.9): void {
   for (let i = 0; i <= n; i++) { const p = a.clone().lerp(b, i / n); k.box(0.05, post, 0.05, p.x, p.y - post / 2, p.z, color); }
 }
 function flagpole(k: Kit, x: number, z: number, h: number): void {
-  const g = k.ground(x, z);
-  k.cylinder(0.07, 0.04, h, x, g, z, C.white, 8);
-  k.add(new THREE.SphereGeometry(0.08, 8, 6), C.white, null, k.matrix(x, g + h + 0.05, z));
-  addFlag(k, 'canada', x, g + h - 0.75, z + 0.075, 0.9);
+  k.withSnow('none', () => {
+    const g = k.ground(x, z);
+    k.cylinder(0.07, 0.04, h, x, g, z, C.white, 8);
+    k.add(new THREE.SphereGeometry(0.08, 8, 6), C.white, null, k.matrix(x, g + h + 0.05, z));
+    addFlag(k, 'canada', x, g + h - 0.75, z + 0.075, 0.9);
+  });
 }
 function shrub(k: Kit, x: number, z: number, r: number, y?: number): void {
   if (k.low) return;
-  const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, 0.7, 1);
-  k.add(g, C.shrub, null, k.matrix(x, (y ?? k.ground(x, z)) + r * 0.45, z));
+  k.withSnow('none', () => {
+    const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, 0.7, 1);
+    k.add(g, C.shrub, null, k.matrix(x, (y ?? k.ground(x, z)) + r * 0.45, z));
+  });
 }
 /** A slab that follows the ground: thin pieces of `step` metres, each grounded, `top` above the ground at its centre. */
 function groundSlab(k: Kit, x0: number, x1: number, z0: number, z1: number, top: number, color: number, step = 2): void {
@@ -878,11 +882,7 @@ export class MabouMain implements HandBuiltPlace {
     this.group.name = 'mabou-main';
     const cover = terrain.uniforms?.winterCover;
     this.winter = !!cover;
-    this.mats = cover ? new Map([...materials()].map(([tex, original]) => {
-      const material = original.clone();
-      snowRoof(material, cover);
-      return [tex, material];
-    })) : materials();
+    this.mats = winterMaterials(materials(), cover, { metal: new Set<Tex | null>(['seam']) });
     const [VE, VN] = site.village;
     this.roads = roads.map(r => ({ name: r.name, halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + VE, VN - z]) }));
     sideRoads(this.roads);   // found once at load, not in the frame that builds the sidewalk
@@ -941,9 +941,7 @@ export class MabouMain implements HandBuiltPlace {
       const geos = buildUnit(item.unit, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.roads, this.winter && item.unit !== 'streetWest' && item.unit !== 'streetEast');
       for (const g of geos.values()) {
         this.triangles += g.attributes.position.count / 3;
-        if (this.winter && !g.hasAttribute('snowHeight')) {
-          g.setAttribute('snowHeight', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
-        }
+        if (this.winter) ensureSnowHeight(g);
       }
       this.pending.splice(this.pending.indexOf(item), 1);
       if (item.unit !== 'streetWest' && item.unit !== 'streetEast') this.roofs.push(...roofTops(MAIN_PLACES[item.unit], geos, this.site.village));

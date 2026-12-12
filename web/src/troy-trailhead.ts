@@ -3,6 +3,7 @@ import { pushOut, type Pushable, type Solid } from './parked';
 import type { Road } from './roads';
 import type { Site, SiteSurface, Terrain } from './terrain';
 import { Mesher, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 type Pt = readonly [number, number];
 const O: Pt = [621300, 5060900];
@@ -183,7 +184,9 @@ export class TroyTrailhead {
     addS(T.infoBoard.e, T.infoBoard.n, T.infoBoard.az, 0.30, 1.35);
     addS(T.kiosk.e, T.kiosk.n, T.kiosk.az, 0.45, 2.3);
     addS(T.shelter.e, T.shelter.n, T.shelter.az, 2.6, 3.2);
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    if (terrain.uniforms?.winterCover) snowRoof(material, terrain.uniforms.winterCover);
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     this.mesh.name = 'Troy Station trailhead mesh';
     this.mesh.userData.shadowSet = true;
     this.mesh.castShadow = false;
@@ -205,7 +208,8 @@ export class TroyTrailhead {
     if (this.built && stamp === this.stamp) return;
     this.stamp = stamp; this.built = true;
 
-    const [ve, vn] = this.village, m = new Mesher(), seg = this.low ? 5 : 8, T = TROY_TRAILHEAD;
+    const [ve, vn] = this.village, m = new Mesher(!!this.terrain.uniforms?.winterCover), seg = this.low ? 5 : 8, T = TROY_TRAILHEAD;
+    m.noSnow();
     const place = (e: number, n: number, az: number): boolean => {
       const y = this.gAt(e, n);
       if (y === null) return false;
@@ -272,6 +276,7 @@ export class TroyTrailhead {
     }
     if (place(T.shelter.e, T.shelter.n, T.shelter.az)) {
       for (const x of [-1.45, 1.45]) for (const z of [-1.2, 1.2]) m.box(x, 0.85, z, 0.16, 3.1, 0.16, GREY, true);
+      m.snowBase(null, 'metal');
       m.box(0, 2.35, 0, 3.3, 0.14, 2.8, FASCIA, false);
       const L = 1.9, W = 1.65, ev = 2.42, tp = 3.25;
       // All hip roof exterior faces wound CCW from above (upward normals).
@@ -279,6 +284,7 @@ export class TroyTrailhead {
       m.quad([[-0.55, tp, 0], [-L, ev, W], [L, ev, W], [0.55, tp, 0]], TEAL);
       m.tri(-L, ev, -W, -L, ev, W, -0.55, tp, 0, TEAL);
       m.tri(L, ev, W, L, ev, -W, 0.55, tp, 0, TEAL);
+      m.noSnow();
       m.box(0, 0.76, 0, 1.9, 0.08, 0.78, WOOD, false);
       for (const z of [-0.66, 0.66]) m.box(0, 0.46, z, 1.9, 0.07, 0.28, WOOD, false);
       for (const x of [-0.70, 0.70]) m.box(x, 0.38, 0, 0.10, 0.76, 1.48, WOOD, true);
@@ -289,10 +295,12 @@ export class TroyTrailhead {
       m.box(0, 1.64, 0.06, 2.05, 1.02, 0.02, BLUE, false);
       if (!this.low) for (const x of [-0.58, 0.14, 0.72]) m.box(x, 1.64, 0.075, 0.48, 0.78, 0.015, x > 0.5 ? YEL : CREAM, false);
       m.box(0, 0.58, 0.06, 2.05, 0.46, 0.02, WHITE, false);
+      m.snowBase(null, 'metal');
       m.box(0, 2.40, 0, 2.55, 0.12, 0.88, FASCIA, false);
       // Both pitched kiosk roof slopes wound CCW from above (upward normals).
       m.quad([[-1.42, 2.46, -0.60], [-1.42, 2.82, 0], [1.42, 2.82, 0], [1.42, 2.46, -0.60]], TEAL);
       m.quad([[-1.42, 2.82, 0], [-1.42, 2.46, 0.60], [1.42, 2.46, 0.60], [1.42, 2.82, 0]], TEAL);
+      m.noSnow();
     }
 
     const old = this.mesh.geometry, next = m.geometry();

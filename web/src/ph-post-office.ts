@@ -13,6 +13,7 @@ import { addFlag } from './flags';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { PH_POST_OFFICE, poToMap, postOfficeClear, postOfficeRoofAt, postOfficeSolids } from './port-hawkesbury-mail';
 import { Face, Kit as SiteKit, canvas, grey } from './site-kit';
+import { snowRoof } from './weather-surfaces';
 import type { Terrain } from './terrain';
 
 type Tex = 'brick' | 'glass';
@@ -331,7 +332,8 @@ export class PortHawkesburyPostOffice {
     const fallback = this.terrain.constructionHeightAt(this.centre.x, this.centre.z);
     if (fallback === null) return;
     const groundAt = (x: number, z: number) => this.terrain.constructionHeightAt(x, z) ?? fallback;
-    const kit: Kit = new SiteKit(this.low, this.village, groundAt);
+    const cover = this.terrain.uniforms?.winterCover;
+    const kit: Kit = new SiteKit(this.low, this.village, groundAt, !!cover);
     const decals = new ApronDecals(this.village, groundAt, this.low ? 3 : 2);
     const { signMatrix } = buildPostOfficeModel(kit, decals, this.village);
     this.baseY = kit.base;
@@ -345,6 +347,7 @@ export class PortHawkesburyPostOffice {
       for (const p of parts) p.dispose();
       geometry.computeBoundingSphere();
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: tex && textures ? textures[tex] : null });
+      if (cover && tex !== 'glass') snowRoof(mat, cover);
       const mesh = new THREE.Mesh(geometry, mat);
       mesh.name = `ph-post-office-${tex ?? 'paint'}`;
       mesh.castShadow = mesh.receiveShadow = true;

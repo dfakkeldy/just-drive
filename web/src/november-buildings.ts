@@ -297,17 +297,20 @@ function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: numb
   const lift = (g: number) => sea + (g - sea) * exag;
   // Local x runs east, local -z faces the lot to the north.
   place(KIOSK.e, KIOSK.n, lift(KIOSK.ground), 90);
+  m.noSnow();
   for (const x of [-1.05, 1.05]) m.box(x, .85, 0, .16, 3.3, .16, post);
   m.box(0, 1.55, 0, 2.3, 1.3, .1, timber);
   m.box(0, 1.62, -.06, 2.1, 1.05, .02, notice);
   if (!low) for (const x of [-.6, .15, .75]) m.box(x, 1.62, -.075, .5, .8, .01, x > .5 ? paint(0xd9cf55) : cream);
   m.box(0, .55, -.06, 2.1, .5, .02, white);
+  m.snowBase(lift(KIOSK.ground), 'metal');
   m.box(0, 2.38, 0, 2.6, .12, .9, fascia);
   m.quad([[-1.45, 2.44, -.62], [1.45, 2.44, -.62], [1.45, 2.78, 0], [-1.45, 2.78, 0]], teal);
   m.quad([[-1.45, 2.78, 0], [1.45, 2.78, 0], [1.45, 2.44, .62], [-1.45, 2.44, .62]], teal);
   solid({ e: KIOSK.e, n: KIOSK.n, az: 90, length: 2.3, width: .3 });
   // The shelter: four posts, a hipped teal roof and a picnic table.
   place(SHELTER.e, SHELTER.n, lift(SHELTER.ground), 90);
+  m.snowBase(lift(SHELTER.ground), 'metal');
   for (const [x, z] of [[-1.5, -1.25], [1.5, -1.25], [-1.5, 1.25], [1.5, 1.25]]) {
     m.box(x, .7, z, .16, 3, .16, post);
     const [e, n] = frameToMap({ e: SHELTER.e, n: SHELTER.n, az: 90 }, x, z);
@@ -319,6 +322,7 @@ function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: numb
   m.quad([[-.6, top, 0], [.6, top, 0], [L, eave, W], [-L, eave, W]], teal);
   m.tri(-L, eave, -W, -.6, top, 0, -L, eave, W, teal);
   m.tri(L, eave, W, .6, top, 0, L, eave, -W, teal);
+  m.noSnow();
   m.box(0, .76, 0, 1.9, .07, .78, timber);
   for (const z of [-.66, .66]) m.box(0, .46, z, 1.9, .06, .28, timber);
   for (const x of [-.7, .7]) m.box(x, .38, 0, .1, .76, 1.5, timber);
@@ -331,11 +335,13 @@ function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: numb
     for (let j = i > 1 ? 1 : 0; j <= posts; j++) {
       const t = j / posts, e = ae + (be - ae) * t, n = an + (bn - an) * t;
       place(e, n, lift(ag + (bg - ag) * t), az);
+      m.noSnow();
       m.cyl(0, .35, 0, .09, 1.6, post, 'y', low ? 5 : 8);
       solid({ e, n, az, length: .18, width: .18 });
     }
     // The rails slope from end post to end post, so they meet every post at every Hill height. Faces point outward.
     place(ae, an, lift(ag), az);
+    m.noSnow();
     const rise = lift(bg) - lift(ag);
     for (const h of [.5, .95]) {
       const y0 = h, y1 = h + rise;
@@ -384,16 +390,19 @@ function riverPark(m: Mesher, place: (e: number, n: number, y: number, az?: numb
 }
 
 export class NovemberBuildings {
-  readonly drawing = new Mesher();
+  readonly drawing: Mesher;
   readonly clear: number[][] = [];
   readonly solids: Solid[] = [];
 
   resolveSolids(body: Parameters<typeof pushOut>[0]): void { pushOut(body, this.solids, true); }
 
-  constructor(area: string, mapped: readonly Building[], village: [number, number], exag: number, sea: number, low: boolean) {
+  constructor(area: string, mapped: readonly Building[], village: [number, number], exag: number, sea: number, low: boolean, winter = false) {
+    this.drawing = new Mesher(winter);
     const m = this.drawing;
-    const place = (m: Mesher, e: number, n: number, y: number, az = 90) =>
+    const place = (m: Mesher, e: number, n: number, y: number, az = 90) => {
       m.at(e-village[0],y,village[1]-n,Math.PI/2-THREE.MathUtils.degToRad(az));
+      m.snowBase(y, 'normal');
+    };
     const solid = ({ e, n, az, length, width }: Footprint) => this.solids.push({
       x:e-village[0], z:village[1]-n, half:length/2, halfWidth:width/2, heading:THREE.MathUtils.degToRad(az),
     });

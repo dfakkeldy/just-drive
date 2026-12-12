@@ -9,6 +9,7 @@ import {
 } from './brook-village-site';
 import type { Terrain } from './terrain';
 import { Mesher, SignAtlas, letters, seeded, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 /**
  * Brook Village hand-built landmarks (Mabou area, Highway 252):
@@ -287,6 +288,7 @@ export class BrookVillage implements HandBuiltPlace {
   private roofs: RoofBox[] = [];
   private built = false; private near = false; private drawnOk = false; private groundSig = NaN;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private buildingMaterial: THREE.MeshLambertMaterial;
   private signMaterial: THREE.MeshLambertMaterial;
   private signCells: SignCells;
   private parked: ParkedVehicles;
@@ -301,6 +303,9 @@ export class BrookVillage implements HandBuiltPlace {
 
   constructor(readonly site: BrookVillageSite, private terrain: Terrain, private lift: (metres: number) => number, private low: boolean) {
     this.group.name = 'brook-village';
+    const cover = terrain.uniforms?.winterCover;
+    this.buildingMaterial = cover ? this.material.clone() : this.material;
+    if (cover) snowRoof(this.buildingMaterial, cover);
 
     this.storeLocal.position.set(site.store.origin.x, 0, site.store.origin.z);
     this.storeLocal.rotation.y = site.store.yaw;
@@ -484,18 +489,19 @@ export class BrookVillage implements HandBuiltPlace {
     this.clearGroup(this.storeLocal);
     this.clearGroup(this.churchLocal);
 
-    const ms = new Mesher(), ss = new Mesher();
+    const winter = !!this.terrain.uniforms?.winterCover;
+    const ms = new Mesher(winter), ss = new Mesher();
     this.buildStore(ms, ss);
-    const storeMesh = new THREE.Mesh(ms.geometry(), this.material);
+    const storeMesh = new THREE.Mesh(ms.geometry(), this.buildingMaterial);
     storeMesh.castShadow = storeMesh.receiveShadow = !this.low;
     this.storeLocal.add(storeMesh);
     const storeSignMesh = new THREE.Mesh(ss.geometry(), this.signMaterial);
     storeSignMesh.castShadow = false; storeSignMesh.receiveShadow = !this.low;
     this.storeLocal.add(storeSignMesh);
 
-    const mc = new Mesher(), sc = new Mesher();
+    const mc = new Mesher(winter), sc = new Mesher();
     this.buildChurch(mc, sc);
-    const churchMesh = new THREE.Mesh(mc.geometry(), this.material);
+    const churchMesh = new THREE.Mesh(mc.geometry(), this.buildingMaterial);
     churchMesh.castShadow = churchMesh.receiveShadow = !this.low;
     this.churchLocal.add(churchMesh);
     const churchSignMesh = new THREE.Mesh(sc.geometry(), this.signMaterial);
@@ -663,6 +669,7 @@ export class BrookVillage implements HandBuiltPlace {
     const cvR = (R.v0 + R.v1) / 2, halfR = (R.v1 - R.v0) / 2;
 
     // ---- Main steep-gable 2-storey cedar block (extruded along u: rotated frame local x = -(v - cvM), local z = u) ----
+    m.snowBase(y, 'metal');
     m.at(0, y, cvM, Math.PI / 2);
     m.extrude([
       [-halfM, under], [halfM, under], [halfM, M.eave], [0, M.ridge], [-halfM, M.eave],
@@ -829,6 +836,7 @@ export class BrookVillage implements HandBuiltPlace {
     m.at(0, y, 0);
 
     // ---- WEST GRAVEL LOT: WHITE SHIPPING CONTAINER WITH RUST-RED FRONT DOORS & CONCRETE CURB BLOCK ----
+    m.snowBase(null, 'metal');
     const C = STORE_CONTAINER;
     const ccu = (C.u0 + C.u1) / 2, ccv = (C.v0 + C.v1) / 2;
     const clen = C.u1 - C.u0, cwid = C.v1 - C.v0;
@@ -863,6 +871,7 @@ export class BrookVillage implements HandBuiltPlace {
     }
 
     // Weathered grey concrete curb block near the SW driveway corner by the utility pole.
+    m.noSnow();
     const gyCurb = this.g(this.site.store, STORE_CURB.u, STORE_CURB.v);
     const minCurb = Math.min(
       this.g(this.site.store, STORE_CURB.u - 0.5, STORE_CURB.v - 1.1),
@@ -885,6 +894,7 @@ export class BrookVillage implements HandBuiltPlace {
     const cuW = (W.u0 + W.u1) / 2, halfW = (W.u1 - W.u0) / 2;
 
     // ---- Main Nave (extruded along u: rotated frame local x = -(v - cv), local z = u) ----
+    m.snowBase(y, 'normal');
     m.at(0, y, cv, Math.PI / 2);
     m.extrude([
       [-halfN, under], [halfN, under], [halfN, N.eave], [0, N.ridge], [-halfN, N.eave],
@@ -1083,6 +1093,7 @@ export class BrookVillage implements HandBuiltPlace {
     cedarRailing(RP.u0 + 0.06, RP.v1, RP.top, RP.u0 + 0.06, RP.v0, 0.04, 4);
 
     // ---- WEST LAWN: WHITE METAL FLAGPOLE WITH CANADIAN FLAG ----
+    m.noSnow();
     const FP = CHURCH_FLAGPOLE;
     const gyF = this.g(this.site.church, FP.u, FP.v);
     const minF = Math.min(this.g(this.site.church, FP.u - 0.4, FP.v - 0.4), this.g(this.site.church, FP.u + 0.4, FP.v + 0.4));

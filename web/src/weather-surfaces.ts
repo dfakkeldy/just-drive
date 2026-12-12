@@ -1,10 +1,12 @@
-import type { IUniform, MeshLambertMaterial } from 'three';
+import { BufferAttribute, type BufferGeometry, type IUniform, type MeshLambertMaterial } from 'three';
 
 const TERRAIN_SNOW = /* glsl */ `
   if (winterCover > 0.0) {
     float slopeMask = 1.0 - smoothstep(0.31, 0.70, slope);
     float heightMask = smoothstep(0.25, 2.2, vGround - seaLevel);
-    float ploughed = rkind > 0.5 && rkind < 8.0
+    // Driven roads (highways, paved, gravel and gravel drives: kinds 1-3) stay ploughed.
+    // Unploughed tracks (kind 4) and rail trails (kind 5) take the same snow as the ground.
+    float ploughed = rkind > 0.5 && rkind < 3.5
       ? smoothstep(rhalf - 0.58, rhalf + 0.78, rdist + 0.38 * (fine - 0.5)) : 1.0;
     float cover = slopeMask * heightMask * ploughed * (1.0 - brookWater);
     cover *= mix(0.69, 1.0, smoothstep(0.25, 0.66, mid));
@@ -43,23 +45,79 @@ export function weatherTerrainFragment(source: string, winter: boolean, rain: bo
   return shader;
 }
 
-/** Roofs use height relative to their building base and the painted face's upward slope. */
-export function snowRoof(material: MeshLambertMaterial, cover: IUniform): void {
+/** Snow retention on metal roofs relative to shingle roofs (steep metal sheds more snow). */
+export const METAL_ROOF_SNOW = 0.72;
+
+export interface SnowRoofOptions {
+  /** Snow retention multiplier (1 for shingles/paint, METAL_ROOF_SNOW for standing-seam or sheet metal). */
+  retention?: number;
+}
+
+/**
+ * Shared roof snow for surveyed and hand-built buildings. Uses per-vertex `snowHeight` (metres above building base;
+ * negative encodes metal-roof retention on mixed-material meshes; zero excludes walls, signs, glass and ground props)
+ * and the world-space upward normal. Steep and metal roofs carry less snow. Shares one Lambert program key.
+ */
+export function snowRoof(material: MeshLambertMaterial, cover: IUniform, options?: SnowRoofOptions): void {
+  const retention = options?.retention ?? 1;
   material.onBeforeCompile = shader => {
     shader.uniforms.winterCover = cover;
+    shader.uniforms.snowRetention = { value: retention };
     shader.vertexShader = 'attribute float snowHeight; varying vec3 vSnowRoof;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nvSnowRoof = vec3(snowHeight, normal.y, position.x + position.z * 0.6);',
+      '#include <begin_vertex>', `#include <begin_vertex>
+        vec3 snowN = objectNormal;
+        vec4 snowP = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          snowN = mat3(instanceMatrix) * snowN;
+          snowP = instanceMatrix * snowP;
+        #endif
+        snowN = normalize(mat3(modelMatrix) * snowN);
+        snowP = modelMatrix * snowP;
+        vSnowRoof = vec3(snowHeight, snowN.y, snowP.x + snowP.z * 0.6);`,
     );
-    shader.fragmentShader = 'uniform float winterCover; varying vec3 vSnowRoof;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'uniform float winterCover; uniform float snowRetention; varying vec3 vSnowRoof;\n' + shader.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
         float roofUp = gl_FrontFacing ? vSnowRoof.y : -vSnowRoof.y;
-        float roofCover = smoothstep(1.35, 2.5, vSnowRoof.x) * smoothstep(0.37, 0.76, roofUp);
-        float roofGrain = 0.94 + 0.06 * sin(vSnowRoof.z * 2.4 + vSnowRoof.x * 5.0);
+        float roofH = abs(vSnowRoof.x);
+        float roofRetain = vSnowRoof.x < -0.001 ? min(snowRetention, ${METAL_ROOF_SNOW.toFixed(2)}) : snowRetention;
+        float roofSlope = smoothstep(0.37, 0.76, roofUp);
+        float metalSlope = smoothstep(0.44, 0.78, roofUp);
+        float slopeKeep = mix(metalSlope, roofSlope, smoothstep(${METAL_ROOF_SNOW.toFixed(2)}, 0.95, roofRetain));
+        float roofCover = smoothstep(1.25, 2.15, roofH) * slopeKeep * roofRetain;
+        float roofGrain = 0.94 + 0.06 * sin(vSnowRoof.z * 2.4 + roofH * 5.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.83, 0.89, 0.96) * roofGrain, roofCover * winterCover);
       `,
     );
   };
   material.customProgramCacheKey = () => 'winter-roof';
+}
+
+/** Add a zero `snowHeight` attribute if missing, so excluded meshes share a roof-snow material safely. */
+export function ensureSnowHeight(geometry: BufferGeometry): void {
+  if (!geometry.hasAttribute('snowHeight')) {
+    const count = geometry.getAttribute('position')?.count ?? 0;
+    geometry.setAttribute('snowHeight', new BufferAttribute(new Float32Array(count), 1));
+  }
+}
+
+/** Clone a site's material map for winter roof snow, or return it untouched when there is no snow. */
+export function winterMaterials<K>(
+  base: Map<K, MeshLambertMaterial>,
+  cover: IUniform | undefined,
+  options?: { skip?: ReadonlySet<K>; metal?: ReadonlySet<K> },
+): Map<K, MeshLambertMaterial> {
+  if (!cover) return base;
+  const out = new Map<K, MeshLambertMaterial>();
+  for (const [key, original] of base) {
+    if (options?.skip?.has(key)) {
+      out.set(key, original);
+      continue;
+    }
+    const material = original.clone();
+    snowRoof(material, cover, options?.metal?.has(key) ? { retention: METAL_ROOF_SNOW } : undefined);
+    out.set(key, material);
+  }
+  return out;
 }
 
 /** Keep an easy steering margin on touch. The surface's roughness and washboard suspension stay in use. */

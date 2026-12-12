@@ -29,12 +29,21 @@ export function frameToMap(p: Frame, x: number, z: number): [number, number] {
   const a = p.az * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
   return [p.e + x * s + z * c, p.n + x * c - z * s];
 }
+export type SnowMode = 'normal' | 'metal' | 'none';
 export class Kit<T extends string = string> {
   readonly parts = new Map<T | null, THREE.BufferGeometry[]>();
   private frame = new THREE.Matrix4();
   base = 0;
+  snowMode: SnowMode = 'normal';
   private place: Frame = { e: 0, n: 0, az: 0 };
   constructor(readonly low: boolean, private village: readonly [number, number], private groundAt: (x: number, z: number) => number, private roofHeights = false) {}
+
+  /** Run a callback with a temporary snow mode (e.g. 'none' for signs, poles, lamps and trees). */
+  withSnow<R>(mode: SnowMode, fn: () => R): R {
+    const prev = this.snowMode;
+    this.snowMode = mode;
+    try { return fn(); } finally { this.snowMode = prev; }
+  }
 
   /** Work in a place's frame, its floor `lift` metres above the ground at its anchor. */
   at(p: Frame, lift: number): void {
@@ -63,8 +72,11 @@ export class Kit<T extends string = string> {
     for (let i = 0; i < n * 3; i += 3) { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     if (this.roofHeights) {
-      const height = new Float32Array(n), pos = g.getAttribute('position');
-      for (let i = 0; i < n; i++) height[i] = pos.getY(i) - this.base;
+      const height = new Float32Array(n);
+      if (this.snowMode !== 'none') {
+        const pos = g.getAttribute('position'), sign = this.snowMode === 'metal' ? -1 : 1;
+        for (let i = 0; i < n; i++) height[i] = sign * Math.max(0, pos.getY(i) - this.base);
+      }
       g.setAttribute('snowHeight', new THREE.BufferAttribute(height, 1));
     }
     const list = this.parts.get(tex) ?? []; list.push(g); this.parts.set(tex, list);

@@ -628,7 +628,7 @@ const sceneryBuildings = sharedBuildings?.buildings ?? looksBuildings;
 // houses, customers or complaints reads this list; only the drawing (and the roof animals) reads the wings.
 const properties = buildingSites(buildingList ?? []);
 const novemberBuildings = ERA.modern && AREA.november
-  ? new NovemberBuildings(AREA.id, properties, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
+  ? new NovemberBuildings(AREA.id, properties, manifest.village, EXAG, SEA_LEVEL, LOW, !!shared.winterCover) : null;
 const omitCanalBogus = (AREA.id === 'cansocauseway' || AREA.id === 'pointtupper') && ERA.modern;
 const canalBogusGroups = omitCanalBogus
   ? new Set(mappedBuildings.filter(b => isBogusCanalLockBuilding(b)).map(b => b.buildingId ?? b.id))
@@ -832,7 +832,7 @@ if (grass) scene.add(grass.group);
 const wharves = ERA.id === 'today' && hasWharves(AREA.id) ? new PublicWharves(AREA.id, terrain, manifest.village, SEA_LEVEL, (buildings ? buildingList ?? [] : []).map(b => b.footprint)) : null;
 if (wharves) { scene.add(wharves.group); if (import.meta.env.DEV) expose({ wharves }); }
 
-const landmarks = AREA.landmarks ? new Landmarks(landmarkList, manifest.village, EXAG, SEA_LEVEL) : null;
+const landmarks = AREA.landmarks ? new Landmarks(landmarkList, manifest.village, EXAG, SEA_LEVEL, shared.winterCover) : null;
 if (landmarks) scene.add(landmarks.group);
 const harbourLights = ERA.modern ? new HarbourLights(AREA.id, manifest.village, EXAG, nightLook !== null, SEA_LEVEL) : null;
 if (harbourLights) scene.add(harbourLights.group);

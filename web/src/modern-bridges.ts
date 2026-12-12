@@ -83,7 +83,8 @@ if (vApproach.x > 0.5) {
   if (uBridgeWinterCover > 0.0) {
     float bFine = bridgeNoise(bp * 0.9);
     float bMid = 0.6 * bridgeNoise(bp * 0.03) + 0.34 * bridgeNoise(bp * 0.0609 + 11.0);
-    float bPloughed = smoothstep(bHalf - 0.58, bHalf + 0.78, bDist + 0.38 * (bFine - 0.5));
+    float bPloughed = bKind > 3.5 && bKind < 5.5
+      ? 1.0 : smoothstep(bHalf - 0.58, bHalf + 0.78, bDist + 0.38 * (bFine - 0.5));
     float bHeight = smoothstep(0.25, 2.2, vBridgeWorld.y - uBridgeSeaLevel);
     float bCover = bHeight * bPloughed * mix(0.69, 1.0, smoothstep(0.25, 0.66, bMid));
     vec3 bSnow = mix(vec3(0.50, 0.59, 0.69), vec3(0.85, 0.90, 0.95), bFine * 0.56 + bMid * 0.44);

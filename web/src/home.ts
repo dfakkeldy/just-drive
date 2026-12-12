@@ -4,6 +4,7 @@ import { BROOK, BROOK_BED, COTTAGE, HOUSE, RIPRAP, SHED, type HomeSite } from '.
 import { ParkedVehicles, pushOut, type Pushable, type Solid } from './parked';
 import type { Terrain } from './terrain';
 import { Mesher, seeded, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 /**
  * Red Roof by the Brook, a modelled house and yard in Judique:
@@ -34,6 +35,7 @@ export class Home {
   /** `lift` turns a true height above the sea into the game's stretched height. */
   constructor(readonly site: HomeSite, private terrain: Terrain, private lift: (metres: number) => number) {
     const o = site.origin;
+    if (terrain.uniforms?.winterCover) snowRoof(this.material, terrain.uniforms.winterCover);
     this.local.position.set(o.x, 0, o.z);
     this.local.rotation.y = site.yaw;
     this.group.add(this.local);
@@ -87,9 +89,10 @@ export class Home {
       child.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); });
     }
     this.solids = [];
-    const m = new Mesher(), rnd = seeded(117);
+    const m = new Mesher(!!this.terrain.uniforms?.winterCover), rnd = seeded(117);
     this.house(m);
     this.outbuildings(m);
+    m.noSnow();
     this.yard(m, rnd);
     this.riprap(m, rnd);
     this.snags(m, rnd);
@@ -112,6 +115,7 @@ export class Home {
   private house(m: Mesher): void {
     const L = HOUSE.length / 2, W = HOUSE.width / 2, y = this.g(0, 0), o = 0.33;
     // Seen from the south end: x is v (the brook is to the right), z is toward the south.
+    m.snowBase(y, 'metal');
     m.at(0, y, 0, -Math.PI / 2);
     m.box(0, -0.25, 0, HOUSE.width - 0.1, 2.5, HOUSE.length - 0.1, SKIRT);
     // The roof's ridge is not in the middle: a short slope falls to the gutter over the door, a long one to the brook.
@@ -189,6 +193,7 @@ export class Home {
   /** A plain gable building: its long axis points along (du, dv). */
   private gable(m: Mesher, at: { u: number; v: number; du: number; dv: number; length: number; width: number }, eave: number, ridge: number, wall: RGB, roof: RGB, door: 'side' | 'end'): void {
     const L = at.length / 2, W = at.width / 2, y = this.g(at.u, at.v), o = 0.3;
+    m.snowBase(y, 'normal');
     m.at(at.u, y, at.v, turn(at.du, at.dv) - Math.PI / 2);   // x across the ridge, z along it
     m.extrude([[-W, -1.5], [W, -1.5], [W, eave], [0, ridge], [-W, eave]], -L, L, wall);
     const drop = (o * (ridge - eave)) / W;
@@ -208,6 +213,7 @@ export class Home {
     this.gable(m, SHED, 1.9, 2.6, [0.40, 0.11, 0.09], [0.30, 0.30, 0.31], 'end');
 
     // The old trailer in the west clearing: a cream body under a rust-red roof.
+    m.snowBase(null, 'normal');
     const tu = -3.05, tv = -41.05, du = 0.342, dv = 0.94, len = 11.4;
     m.at(tu, this.g(tu, tv), tv, turn(du, dv));
     m.box(0, 0.2, 0, len - 0.6, 0.4, 2.4, [0.16, 0.15, 0.14]);
@@ -219,6 +225,7 @@ export class Home {
     this.solid(tu, tv, len / 2 + 0.1, 1.6, du, dv);
 
     // A box trailer left beside the road.
+    m.noSnow();
     const cu = 3.6, cv = -77.9, cdu = 0.236, cdv = 0.972;
     m.at(cu, this.g(cu, cv), cv, turn(cdu, cdv));
     m.box(0, 1.45, 0, 3.6, 1.9, 2.0, [0.66, 0.67, 0.67]);

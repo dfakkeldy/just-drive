@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
 import { canvas, Face, grey, Kit, mergeKit, seeded, v } from './site-kit';
+import { winterMaterials } from './weather-surfaces';
 import type { Terrain } from './terrain';
 export { MaryvilleStoreSite } from './maryville-store-site';
 import { MAIN, PORCH, POSTS, POST_HALF, SHOP, TRACTORS, WING, type MaryvilleStoreSite, type Tractor } from './maryville-store-site';
@@ -11,7 +12,7 @@ const GREY = 0x98958c, RED = 0x713833, METAL = 0x65302f, WOOD = 0xd9bf94;
 const SASH = 0xc7a254, GLASS = 0x455759, IVORY = 0xe2dfd2;
 const EAVE = 3.8, RISE = 2.0, SKIRT = 0.48;
 
-function materials(): Map<Tex | null, THREE.Material> {
+function materials(): Map<Tex | null, THREE.MeshLambertMaterial> {
   const boards = canvas(128, 128, g => {
     const random = seeded(31);
     for (let y = 0; y < 128; y += 16) {
@@ -214,10 +215,14 @@ export class MaryvilleStore implements HandBuiltPlace {
     if (this.site.probes.some(([x, z]) => this.terrain.levelAt(x, z) < (this.terrain.hasFinest(x, z) ? 8 : 7))) return;
     const g = this.terrain.meshHeightAt(this.site.centre.x, this.site.centre.z);
     if (g === null) return;
-    const kit = new Kit<Tex>(this.low, this.site.village, (x, z) => this.terrain.meshHeightAt(x, z) ?? g);
+    const cover = this.terrain.uniforms?.winterCover;
+    const kit = new Kit<Tex>(this.low, this.site.village, (x, z) => this.terrain.meshHeightAt(x, z) ?? g, !!cover);
     buildShop(kit);
-    for (const tractor of TRACTORS) buildTractor(kit, tractor);
-    const mats = materials();
+    kit.withSnow('none', () => { for (const tractor of TRACTORS) buildTractor(kit, tractor); });
+    const mats = winterMaterials(materials(), cover, {
+      skip: new Set<Tex | null>(['sign']),
+      metal: new Set<Tex | null>(['metal']),
+    });
     this.group.add(mergeKit(kit, 'long-furrow', tex => mats.get(tex)!));
     this.built = true;
     this.waiting = false;

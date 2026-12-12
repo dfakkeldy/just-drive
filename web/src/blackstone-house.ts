@@ -4,6 +4,7 @@ import { pushOut, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
 import type { Terrain } from './terrain';
 import { Mesher, seeded, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 /**
  * A house on Blackstone Road (Mabou area), built by hand in place of its surveyed box (building 1454), with its yard
@@ -71,6 +72,7 @@ export class BlackstoneHouse implements HandBuiltPlace {
   /** `lift` turns a true height above the sea into the game's stretched height. */
   constructor(readonly site: BlackstoneSite, private terrain: Terrain, private lift: (metres: number) => number, private low: boolean) {
     const o = site.origin;
+    if (terrain.uniforms?.winterCover) snowRoof(this.material, terrain.uniforms.winterCover);
     this.local.position.set(o.x, 0, o.z);
     this.local.rotation.y = site.yaw;
     this.group.add(this.local);
@@ -157,14 +159,17 @@ export class BlackstoneHouse implements HandBuiltPlace {
 
   private build(): void {
     for (const child of [...this.local.children]) { this.local.remove(child); (child as THREE.Mesh).geometry?.dispose(); }
-    const m = new Mesher(), y = this.lift(this.site.level), rnd = seeded(1454);
+    const m = new Mesher(!!this.terrain.uniforms?.winterCover), y = this.lift(this.site.level), rnd = seeded(1454);
+    m.snowBase(y, 'normal');
     this.mainHouse(m, y);
     this.vestibuleAndPorch(m, y);
     this.seTwoStoreyDeck(m, y);
+    m.snowBase(null, 'normal');
     this.westGambrelShed(m);
     this.eastGambrelBarn(m);
     this.hoopShelter(m, HOOP_WEST, HOOP_TARP_W);
     this.hoopShelter(m, HOOP_EAST, HOOP_TARP_E);
+    m.noSnow();
     this.yard(m, y, rnd);
     const mesh = new THREE.Mesh(m.geometry(), this.material);
     mesh.castShadow = mesh.receiveShadow = !this.low;
@@ -274,7 +279,9 @@ export class BlackstoneHouse implements HandBuiltPlace {
       const sv = -1.65, sy = N.eave + ((W + sv) / W) * (N.ridge - N.eave) + 0.16;
       m.at(su, y + sy, sv, 0, -nwSlope, 0);
       m.box(0, 0.02, 0, 0.72, 0.06, 0.96, TRIM);
+      m.noSnow();
       m.box(0, 0.055, 0, 0.58, 0.03, 0.82, SKYLIGHT_GLASS);
+      m.snowBase(y, 'normal');
     }
     m.at(0, y, 0);
 

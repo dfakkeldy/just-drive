@@ -4,6 +4,7 @@ import type { HandBuiltPlace } from './place';
 import type { PrinceSite } from './prince-site';
 import type { Terrain } from './terrain';
 import { Mesher, seeded, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 /**
  * A house on Prince Street, Port Hawkesbury, built by hand in place of its surveyed box, with its yard: a two-storey
@@ -56,6 +57,7 @@ export class PrinceHouse implements HandBuiltPlace {
   /** `lift` turns a true height above the sea into the game's stretched height. */
   constructor(readonly site: PrinceSite, private terrain: Terrain, private lift: (metres: number) => number, private low: boolean) {
     const o = site.origin;
+    if (terrain.uniforms?.winterCover) snowRoof(this.material, terrain.uniforms.winterCover);
     this.local.position.set(o.x, 0, o.z);
     this.local.rotation.y = site.yaw;
     this.group.add(this.local);
@@ -109,12 +111,14 @@ export class PrinceHouse implements HandBuiltPlace {
   private build(coarse: boolean): void {
     for (const child of [...this.local.children]) { this.local.remove(child); (child as THREE.Mesh).geometry?.dispose(); }
     this.solids = [];
-    const m = new Mesher(), y = this.lift(this.site.level), rnd = seeded(1308);
+    const m = new Mesher(!!this.terrain.uniforms?.winterCover), y = this.lift(this.site.level), rnd = seeded(1308);
+    m.snowBase(y, 'normal');
     this.mainHouse(m, y);
     this.chimneyAndTank(m, y);
     this.vestibuleAndPorch(m, y);
     this.carport(m, y);
     this.shed(m, y);
+    m.noSnow();
     this.yard(m, rnd, coarse);
     const mesh = new THREE.Mesh(m.geometry(), this.material);
     mesh.castShadow = mesh.receiveShadow = !this.low;

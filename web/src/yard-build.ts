@@ -62,6 +62,7 @@ function shop(c: Ctx): void {
   const u0 = -46, u1 = 22.5, uc = (u0 + u1) / 2, len = u1 - u0, vc = 0.75, hw = 9.75, eave = 7.8, ridge = 8.6;
   const y = c.g(-10, vc);
   // Local +z runs along the shop; local x is across it, with the highway side positive.
+  m.snowBase(y, 'metal');
   m.at(uc, y, vc, Math.PI / 2);
   m.extrude([[-hw, -1.5], [hw, -1.5], [hw, eave], [0, ridge], [-hw, eave]], -len / 2, len / 2, WALL);
   const over = 0.35, drop = (over * (ridge - eave)) / hw, split = -len / 2 + 23;   // the south-west third is a newer, paler roof
@@ -103,12 +104,15 @@ function shop(c: Ctx): void {
   c.solid(uc, vc, len / 2, hw);
   c.solid((lu0 + u1) / 2, vc - hw - lw / 2, ll / 2, lw / 2);
   for (const tu of [27.4, 31.2]) {
+    const ty = c.g(tu, 3.5);
+    m.snowBase(ty, 'metal');
     on(c, tu, 3.5, 0, 0.45);
     m.box(0, 1.35, 0, 3.0, 2.7, 12.5, [0.70, 0.70, 0.66]);
     m.box(1.52, 1.6, -2, 0.05, 0.9, 1.4, GLASS); m.box(1.52, 1.05, 2.5, 0.05, 2.0, 0.9, [0.3, 0.3, 0.3]);
-    c.m.at(tu, c.g(tu, 3.5), 3.5); for (const dv of [-5, 0, 5]) m.box(0, 0.22, dv, 2.2, 0.45, 0.4, TIMBER);
+    c.m.at(tu, ty, 3.5); for (const dv of [-5, 0, 5]) m.box(0, 0.22, dv, 2.2, 0.45, 0.4, TIMBER);
     c.solid(tu, 3.5, 6.25, 1.5, -Math.PI / 2);
   }
+  m.noSnow();
 }
 
 /** Three fabric storage arches side by side, their open ends toward the shop, and the three fuel tanks behind. */
@@ -118,6 +122,7 @@ function arches(c: Ctx): void {
   for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI; profile.push([7.7 * Math.cos(t), 9.0 * Math.sin(t) ** 0.72]); }
   [-27.8, -12.2, 3.4].forEach((v, i) => {
     const y = c.g(84.5, v);
+    m.snowBase(y - 0.4, 'normal');
     m.at(84.5, y - 0.4, v, Math.PI / 2);
     m.extrude(profile, -7.5, 7.5, FABRIC, null);
     const end: RGB = i === 2 ? END_RED : shade(FABRIC, 0.95);
@@ -129,6 +134,7 @@ function arches(c: Ctx): void {
     for (let k = 1; k < n; k += 1) { const a = profile[k]; m.box(a[0], a[1], 0, 0.12, 0.12, 15.1, shade(FABRIC, 0.82)); }   // frame lines under the fabric
     c.solid(84.5, v, 7.5, 7.7);
   });
+  m.noSnow();
   [-27, -11, 4.4].forEach((v) => {
     on(c, 96.4, v);
     m.cyl(0, 2.9, 0, 3.7, 5.8, [0.07, 0.10, 0.09], 'y', c.low ? 10 : 14, 3.7, null);
