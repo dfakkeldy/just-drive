@@ -115,11 +115,13 @@ export class Shift {
 
   constructor(private readonly props: Props | null, private readonly mail: Mail, private readonly roads: Roads,
     private readonly terrain: Terrain, buildings: Building[], village: [number, number], private readonly low: boolean,
-    params: URLSearchParams, private readonly restart: () => void, private readonly routeEnabled = true, readonly fired = false, fixedDay = 0, private readonly christmas = false) {
+    params: URLSearchParams, private readonly restart: () => void, private readonly routeEnabled = true, readonly fired = false, fixedDay = 0, private readonly christmas = false, private readonly areaId = 'mabou') {
     this.roadsideReport.hidden = this.bossReport.hidden = true;
     this.bossReport.id = 'reportBoss';
     document.getElementById('reportMissed')!.after(this.roadsideReport, this.bossReport);
-    this.career = this.routeEnabled ? migrateCareer(readCareer(), props?.mail.length ?? 0, props?.sites.length ?? 0) : freshCareer();   // an area with no route never touches the saved Mabou career
+    this.career = this.routeEnabled
+      ? (this.areaId === 'mabou' ? migrateCareer(readCareer(this.areaId), props?.mail.length ?? 0, props?.sites.length ?? 0) : readCareer(this.areaId))
+      : freshCareer();   // an area with no route never touches any saved career
     const requested = Number(params.get('day'));
     if (Number.isSafeInteger(requested) && requested > 0) {
       this.career = { ...freshCareer(), day: requested };
@@ -127,7 +129,7 @@ export class Shift {
     // Today's run fixes the day for every player (daily-rules.ts). Get Fired never writes the career, so nothing is saved.
     if (fired && Number.isSafeInteger(fixedDay) && fixedDay > 0) this.career = { ...freshCareer(), day: fixedDay };
     if (params.get('double') === '1') this.career.double = true;
-    this.route = new Route(roads, props, routeEnabled);
+    this.route = new Route(roads, props, routeEnabled, this.areaId);
     const forced = Number(params.get('run'));
     this.forcedRun = Number.isSafeInteger(forced) && forced >= 1 && forced <= this.route.runs.length ? forced : 0;
     this.ruts = new Ruts(terrain, buildings, village, low, (id, x, z, at) => {
@@ -187,12 +189,12 @@ export class Shift {
     if (this.fired || this.ended || this.career.stormCarried) return;
     const next = stayHomeCareer(this.career, this.remaining, this.run.stops.map(s => s.index));
     next.carryover = Array.from({ length: this.remaining.length }, (_, i) => next.carryover[i] ?? 0);
-    if (this.props && (this.props.mail.length === 468 && this.props.sites.length === 7 ||
+    if (this.areaId === 'mabou' && this.props && (this.props.mail.length === 468 && this.props.sites.length === 7 ||
       this.props.mail.length === 469 && this.props.sites.length === 6 && this.career.mailCount !== undefined)) {
       next.mailCount = this.props.mail.length;
     }
     this.career = next;
-    if (this.routeEnabled) saveCareer(this.career);
+    if (this.routeEnabled) saveCareer(this.career, this.areaId);
     this.start(); this.restart();
   }
 
@@ -206,7 +208,7 @@ export class Shift {
   /** The settings button and every ending use the same complete career reset. */
   startOver(): void {
     // Get Fired keeps the day's route and never writes the career.
-    if (!this.fired) { this.career = this.routeEnabled ? migrateCareer(freshCareer(), this.props?.mail.length ?? 0, this.props?.sites.length ?? 0) : freshCareer(); if (this.routeEnabled) saveCareer(this.career); }
+    if (!this.fired) { this.career = this.routeEnabled ? (this.areaId === 'mabou' ? migrateCareer(freshCareer(), this.props?.mail.length ?? 0, this.props?.sites.length ?? 0) : freshCareer()) : freshCareer(); if (this.routeEnabled) saveCareer(this.career, this.areaId); }
     this.start(); this.restart();
     document.getElementById('settings')!.classList.remove('open');
     this.onStartOver?.();
@@ -528,11 +530,11 @@ export class Shift {
     for (const stop of this.run.stops) this.next.carryover[stop.index] = this.remaining[stop.index];
     // Dense arrays survive JSON round trips and storage validation.
     this.next.carryover = Array.from({ length: this.remaining.length }, (_, i) => this.next.carryover[i] ?? 0);
-    if (this.props && (this.props.mail.length === 468 && this.props.sites.length === 7 ||
+    if (this.areaId === 'mabou' && this.props && (this.props.mail.length === 468 && this.props.sites.length === 7 ||
       this.props.mail.length === 469 && this.props.sites.length === 6 && this.career.mailCount !== undefined)) {
       this.next.mailCount = this.props.mail.length;
     }
-    if (this.routeEnabled) saveCareer(this.next);
+    if (this.routeEnabled) saveCareer(this.next, this.areaId);
     this.ended = true; for (const scene of this.roadside) scene.setPaused?.(true);
     this.endButton.hidden = true; this.cameraButton.hidden = true;
     document.getElementById('reportDay')!.textContent = `DAY ${this.career.day} · ${this.run.name} · ${clock(this.elapsed, this.endTime)}`;

@@ -83,6 +83,17 @@ assert.equal(migrateCareer(rolledBack,469,6),rolledBack,'rollback is idempotent 
 const reUpgraded=migrateCareer(rolledBack,468,7);
 assert.equal(reUpgraded.mailCount,468);assert.equal(reUpgraded.carryover[230],31);assert.equal(reUpgraded.carryover[468],6);assert.equal(reUpgraded.carryover[474],0);
 const emptyMig=migrateCareer(freshCareer(),468,7);assert.deepEqual(emptyMig,{...freshCareer(),mailCount:468});
+// Area careers are isolated in storage: Judique never overwrites Mabou's saved career.
+const storeMap = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => storeMap.get(k) ?? null, setItem: (k, v) => { storeMap.set(k, v); } } });
+const mabouSave = { ...freshCareer(), day: 4, pay: 900, carryover: [1, 0, 2] };
+const judiqueSave = { ...freshCareer(), day: 2, pay: 345, carryover: [0, 3] };
+saveCareer(mabouSave, 'mabou');
+saveCareer(judiqueSave, 'judique');
+assert.deepEqual(readCareer('mabou'), mabouSave);
+assert.deepEqual(readCareer('judique'), judiqueSave);
+assert.equal(storeMap.has('mmm.shift.v1'), true);
+assert.equal(storeMap.has('mmm.shift.judique.v1'), true);
 // Simulate an iframe which rejects every storage access.
 Object.defineProperty(globalThis, 'localStorage', { get() { throw Error('SecurityError'); } });
 assert.deepEqual(readCareer(), freshCareer()); assert.doesNotThrow(() => saveCareer(next));

@@ -28,7 +28,7 @@ const mutants = [
   ['no backlog pay', "return { amount: STORM_CARRY_PAY, label: 'Backlog pay (2 days)' };", "return { amount: 0, label: '' };", 'storm-rules'],
   ['no hazard pay', "return { amount: STORM_DRIVE_BONUS, label: 'Storm hazard pay' };", "return { amount: 0, label: '' };", 'storm-rules'],
   ['stayHome drops carryover', "if (idx >= 0 && idx < todayPieces.length) carryover[idx] = todayPieces[idx];", '', 'storm-rules'],
-  ['stayHome does not persist', "this.career = next;\n    if (this.routeEnabled) saveCareer(this.career);", "this.career = next;", 'shift'],
+  ['stayHome does not persist', "this.career = next;\n    if (this.routeEnabled) saveCareer(this.career, this.areaId);", "this.career = next;", 'shift'],
   ['readCareer rejects stormCarried', "(c.stormCarried === undefined || typeof c.stormCarried === 'boolean') &&", "c.stormCarried === undefined &&", 'shift-rules'],
 ];
 

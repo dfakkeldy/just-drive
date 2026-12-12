@@ -101,9 +101,12 @@ export function nextCareer(career: Career, outcome: ReturnType<typeof verdict>, 
   return next;
 }
 const KEY = 'mmm.shift.v1';
-export function readCareer(): Career {
+export function careerKey(areaId = 'mabou'): string {
+  return areaId === 'mabou' ? KEY : `mmm.shift.${areaId}.v1`;
+}
+export function readCareer(areaId = 'mabou'): Career {
   try {
-    const c = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Career | null;
+    const c = JSON.parse(localStorage.getItem(careerKey(areaId)) ?? 'null') as Career | null;
     if (c && Number.isSafeInteger(c.day) && c.day > 0 && Number.isFinite(c.pay) && c.pay >= 0 &&
       Number.isSafeInteger(c.warnings) && c.warnings >= 0 && typeof c.double === 'boolean' && typeof c.suspended === 'boolean' &&
       (c.carryover === undefined || Array.isArray(c.carryover) && c.carryover.every((n) => Number.isSafeInteger(n) && n >= 0)) &&
@@ -114,4 +117,4 @@ export function readCareer(): Career {
   } catch { /* A sandbox may refuse storage. */ }
   return freshCareer();
 }
-export function saveCareer(career: Career): void { try { localStorage.setItem(KEY, JSON.stringify(career)); } catch { /* Memory still works. */ } }
+export function saveCareer(career: Career, areaId = 'mabou'): void { try { localStorage.setItem(careerKey(areaId), JSON.stringify(career)); } catch { /* Memory still works. */ } }
