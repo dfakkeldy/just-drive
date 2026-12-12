@@ -323,6 +323,20 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
     const line=source.split('\n').find(l=>l.includes("name: 'fleet'"));
     assert.throws(()=>checkFleet(source.replace(line,'')),/fleet follows terrain/,'missing fleet pipeline update must fail');
   }
+  {
+    // The canal shows near the camera and hides past 2500 m, on both map axes, in play and in an ending.
+    const checkCanal = code => {
+      for (const ending of [false, true]) for (const [dx, dy, visible] of [[0, 0, true], [2400, 0, true], [2600, 0, false], [0, 2400, true], [0, 2600, false]]) {
+        const canal = { centre: { x: 3 + dx, y: 5 + dy }, group: { visible: !visible } };
+        spy(code, ending, true, false, (context, trace) => { context.canal = { ...canal, update: trace('canal') }; });
+        assert.equal(canal.group.visible, visible, `canal visibility at ${dx}, ${dy} m in ${ending ? 'an ending' : 'play'}`);
+      }
+    };
+    checkCanal(source);
+    const line = source.split('\n').find(l => l.includes('canal.group.visible = Math.hypot('));
+    assert.ok(line, 'canal visibility anchor');
+    for (const wrong of ['', '    canal.group.visible = true;']) assert.throws(() => checkCanal(source.replace(line, wrong)), /canal visibility/, 'a canal that ignores distance must fail');
+  }
   if(source.includes("name: 'trafficSignals'")){
     const checkSignals = code => {
       const result=spy(code,false,true,false,(context,trace)=>{ context.trafficSignals={update:trace('trafficSignals'),group:{}}; });
