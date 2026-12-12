@@ -2648,7 +2648,7 @@ new MutationObserver(() => {
   const open = settingsPanel.classList.contains('open');
   if (open === settingsOpen) return;
   settingsOpen = open;
-  if (open !== (pause.blocked && !pause.screen && !document.hidden)) { pause.setSettings(open); syncPauseUI(); }
+  if (!crossingCurtain?.active && open !== (pause.blocked && !pause.screen && !document.hidden)) { pause.setSettings(open); syncPauseUI(); }
 }).observe(settingsPanel, { attributes: true, attributeFilter: ['class'] });
 document.getElementById('resumeGame')!.addEventListener('click', () => { pause.resume(); syncPauseUI(); });
 document.getElementById('pauseEndShift')!.addEventListener('click', () => { pause.resume(); syncPauseUI(); shift.end(); });
@@ -3067,7 +3067,11 @@ function syncRoadScenePause(paused = scenePaused()): void { roadScene?.setPaused
 document.addEventListener('visibilitychange', () => {
   // A tab hidden under the replay comes back to the pause screen when the replay closes, as any hidden tab does.
   if (document.hidden && replay.active) replayResume = false;
-  pause.setHidden(document.hidden);
+  if (crossingCurtain?.active) {
+    if (!document.hidden && pause.blocked) pause.resume();
+  } else {
+    pause.setHidden(document.hidden);
+  }
   if (!document.hidden) sunSeeker?.invalidate();
   syncPauseUI();
 });

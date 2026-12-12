@@ -901,10 +901,8 @@ export class Terrain {
   }
 
   private finishBurst() {
-    if (this.pending === 0) {
-      this.bursting = false;
-      if (this.prefetchedPngs.size > 0) this.clearPrefetchedTiles();
-    }
+    if (this.pending === 0) this.bursting = false;
+    if (this.pending === 0 && !this.bursting && this.prefetchedPngs.size > 0) this.clearPrefetchedTiles();
   }
 
   private fail(t: Tile, error: unknown) {

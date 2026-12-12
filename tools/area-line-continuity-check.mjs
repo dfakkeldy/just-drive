@@ -382,37 +382,47 @@ async function verifySuite(mod, fileOverrides = {}) {
     assert.equal(CROSSING_FRAME_KEY, 'mmm.crossing.frame');
   }
 
-  // 7b. Mail/Get Fired mode gating & transient-failure retry backoff in NeighbourTerrain.
+  // 7b. Mail/Get Fired mode gating & slow-failure retry backoff in NeighbourTerrain.
   {
     const { NeighbourTerrain } = mod;
     const mabouH19 = crossingsForArea('mabou').find((c) => c.to === 'porthood' && c.road === 'Highway 19');
     assert.ok(mabouH19, 'Mabou -> Port Hood Highway 19 crossing exists');
     const fetched = [];
+    let fakeNow = 1000;
+    let resolveSlow = null;
     const origFetch = globalThis.fetch;
-    globalThis.fetch = async (url) => { fetched.push(String(url)); return { ok: false, text: async () => '' }; };
+    globalThis.fetch = (url) => {
+      fetched.push(String(url));
+      return new Promise((res) => { resolveSlow = () => res({ ok: false, text: async () => '' }); });
+    };
     try {
       const fakeTerrain = {
         manifest: { origin: [591500, 5136100], size: 65536, village: [624271, 5103301], levels: {} },
         registerCrossingGates() {},
         registerNeighbourTiles() {},
       };
-      const nt = new NeighbourTerrain(fakeTerrain, [mabouH19], { mailMode: true });
+      const nt = new NeighbourTerrain(fakeTerrain, [mabouH19], { mailMode: true, now: () => fakeNow });
       // Car at Mabou Mail start (~119 m NE of gate), facing NE away from Port Hood (+x, -z)
       const startX = 616294 - 624271;
       const startZ = 5103301 - 5096574;
-      nt.update(startX, startZ, 0.81, -0.58, 1000);
+      nt.update(startX, startZ, 0.81, -0.58);
       assert.equal(fetched.length, 0, 'Mail/Fired mode facing away from border must not fetch neighbour manifest');
       // Turn camera to face SW toward Port Hood gate (-x, +z)
-      nt.update(startX, startZ, -0.81, 0.58, 1000);
+      nt.update(startX, startZ, -0.81, 0.58);
       assert.equal(fetched.length, 1, 'Mail/Fired mode facing toward border fetches neighbour manifest');
       assert.match(fetched[0], /areas\/porthood\/manifest\.json$/);
-      // Let the failed promise settle, then verify retry happens after backoff (not before).
+      // Simulate a 10 s slow timeout: backoff must be measured from failure time (11_000), not start time (1_000).
+      fakeNow = 11_000;
+      resolveSlow();
       await Promise.resolve();
       await Promise.resolve();
-      nt.update(startX, startZ, -0.81, 0.58, 2000);
-      assert.equal(fetched.length, 1, 'must respect retry backoff before 3 s');
-      nt.update(startX, startZ, -0.81, 0.58, 5000);
-      assert.equal(fetched.length, 2, 'transient manifest failure retries after backoff');
+      fakeNow = 12_000;
+      nt.update(startX, startZ, -0.81, 0.58);
+      assert.equal(fetched.length, 1, 'must respect 3 s retry backoff after a 10 s slow failure');
+      fakeNow = 14_100;
+      nt.update(startX, startZ, -0.81, 0.58);
+      assert.equal(fetched.length, 2, 'transient manifest failure retries once backoff elapses after failure time');
+      resolveSlow?.();
     } finally {
       globalThis.fetch = origFetch;
     }
@@ -437,6 +447,7 @@ async function verifySuite(mod, fileOverrides = {}) {
     assert.ok(terrainTs.includes('private resolveTileSource('), 'terrain.ts shares resolveTileSource across all PNG readers');
     assert.ok((terrainTs.match(/this\.resolveTileSource\(/g) ?? []).length >= 4, 'terrain.ts uses resolveTileSource in preload, load, surveyHeightsAt and bareGroundRays');
     assert.ok(terrainTs.includes('const rank = under ? 0 :'), 'terrain.ts preserves car-rank-camera-only mutation anchor');
+    assert.ok(terrainTs.includes('if (this.pending === 0) this.bursting = false;'), 'terrain.ts preserves burst-never-ends mutation anchor');
 
     const mainTs = readSrc('web/src/main.ts');
     assert.ok(mainTs.includes('if (crossingArrival && !params.has(\'at\') && params.has(\'driveAt\'))'), 'main.ts only preloads arrival tiles for real crossing arrivals');

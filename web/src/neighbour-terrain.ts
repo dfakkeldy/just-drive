@@ -295,6 +295,8 @@ export interface NeighbourTerrainCallbacks {
   readonly onRoads?: (to: string, roads: readonly NeighbourRoadPolyline[]) => void;
   /** In Mail mode, skip speculative arrival prefetch and load neighbour terrain only when looking toward a border. */
   readonly mailMode?: boolean;
+  /** Optional clock source (ms) for deterministic retry-backoff testing. */
+  readonly now?: () => number;
 }
 
 /**
@@ -355,8 +357,12 @@ export class NeighbourTerrain {
     return Array.isArray(mid) && mid.length === 4 ? mid : null;
   }
 
+  private clock(): number {
+    return this.callbacks.now ? this.callbacks.now() : performance.now();
+  }
+
   /** Call once per frame with camera world position and horizontal forward unit vector (camDirX, camDirZ). */
-  update(camX: number, camZ: number, camDirX = 0, camDirZ = 0, now = performance.now()): void {
+  update(camX: number, camZ: number, camDirX = 0, camDirZ = 0, now = this.clock()): void {
     const [ve, vn] = this.terrain.manifest.village;
     const mailMode = Boolean(this.callbacks.mailMode);
     const hasDir = Math.hypot(camDirX, camDirZ) > 1e-3;
@@ -379,7 +385,7 @@ export class NeighbourTerrain {
       const canRetryManifest = n.manifestStatus === 'idle'
         || (n.manifestStatus === 'failed' && n.manifestAttempts <= RETRY_DELAYS_MS.length && now >= n.manifestRetryAt);
       if (minDist <= MANIFEST_TRIGGER_DIST && facingCrossing && canRetryManifest) {
-        void this.loadManifest(n, now);
+        void this.loadManifest(n);
       }
       if (minDist <= PENDING_WAIT_DIST && facingCrossing && n.manifestStatus === 'loading') {
         loadingNear = true;
@@ -387,7 +393,7 @@ export class NeighbourTerrain {
       const canRetryRoads = n.roadsStatus === 'idle'
         || (n.roadsStatus === 'failed' && n.roadsAttempts <= RETRY_DELAYS_MS.length && now >= n.roadsRetryAt);
       if (minDist <= ROADS_PREFETCH_DIST && facingCrossing && n.manifestStatus === 'ready' && canRetryRoads) {
-        void this.loadRoads(n, now);
+        void this.loadRoads(n);
       }
       if (!mailMode && minDist <= ARRIVAL_PREFETCH_DIST && n.manifestStatus === 'ready' && !n.prefetchedArrival && nearestCrossing) {
         n.prefetchedArrival = true;
@@ -397,14 +403,14 @@ export class NeighbourTerrain {
     this.nearLoading = loadingNear;
   }
 
-  private async loadManifest(n: NeighbourState, startedAt: number): Promise<void> {
+  private async loadManifest(n: NeighbourState): Promise<void> {
     if (n.manifestStatus === 'loading' || n.manifestStatus === 'ready' || typeof fetch !== 'function') return;
     n.manifestStatus = 'loading';
     n.manifestAttempts++;
     const markFailed = () => {
       n.manifestStatus = 'failed';
       const delay = RETRY_DELAYS_MS[n.manifestAttempts - 1];
-      n.manifestRetryAt = delay !== undefined ? startedAt + delay : Infinity;
+      n.manifestRetryAt = delay !== undefined ? this.clock() + delay : Infinity;
     };
     try {
       const body = await fetchTextWithTimeout(`${n.base}/manifest.json`);
@@ -422,7 +428,7 @@ export class NeighbourTerrain {
     }
   }
 
-  private async loadRoads(n: NeighbourState, startedAt: number): Promise<void> {
+  private async loadRoads(n: NeighbourState): Promise<void> {
     const file = n.manifest?.roads?.file;
     if (!file || n.roadsStatus === 'loading' || n.roadsStatus === 'ready' || typeof fetch !== 'function') return;
     n.roadsStatus = 'loading';
@@ -430,7 +436,7 @@ export class NeighbourTerrain {
     const markFailed = () => {
       n.roadsStatus = 'failed';
       const delay = RETRY_DELAYS_MS[n.roadsAttempts - 1];
-      n.roadsRetryAt = delay !== undefined ? startedAt + delay : Infinity;
+      n.roadsRetryAt = delay !== undefined ? this.clock() + delay : Infinity;
     };
     try {
       const body = await fetchTextWithTimeout(`${n.base}/${file}`);
