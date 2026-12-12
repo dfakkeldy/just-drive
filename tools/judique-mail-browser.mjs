@@ -1,5 +1,5 @@
 // Only run through tools/yard-shots.sh, which owns tools/browser.sh and its shared slot.
-// Verifies Judique Mail Madness title card, the Judique General Store door prompt on Highway 19,
+// Verifies Judique Mail Madness title card, the Wayne’s door prompt on Highway 19,
 // the post office counter complaint interior (draw budget, layout, touch targets, full 3-visitor flow,
 // zero indoor penalty on exit), and the shift-report store counter button on desktop (1280x800) and phone (390x844).
 import assert from 'node:assert/strict';
@@ -117,7 +117,7 @@ async function runViewport(phone) {
   assert.equal(titleInfo.daily, false, `${tag}: no Today's run choice in Judique`);
   assert.equal(titleInfo.overflow, false, `${tag}: no overflow on title card`);
 
-  // 2. Pull up outside the Judique General Store on Highway 19 -> store door prompt appears first in mail mode (parcel prompt suppressed so they never clash)
+  // 2. Pull up outside Wayne’s on Highway 19 -> store door prompt appears first in mail mode (parcel prompt suppressed so they never clash)
   // Store centre is E 617107.2, N 5081472.6 (az 79°). Placing the car on the road apron at E 617124.0, N 5081475.8 facing 259° looks at the store front without touching roadside boxes.
   await open(phone, 'mode=mail&area=judique&at=617124.0,5081475.8,259&day=2&run=1');
   await until(`${tag}: store door prompt shown`, "!document.getElementById('doorPrompt')?.hidden", 15);
@@ -128,7 +128,7 @@ async function runViewport(phone) {
   assert.equal(prompt?.inside, true, `${tag}: door prompt fits viewport`);
   assert.equal(prompt?.overflow, false, `${tag}: no overflow at store door`);
   assert.equal(parcelAtDoor?.shown ?? false, false, `${tag}: church parcel prompt suppressed while store counter prompt is shown in mail mode`);
-  assert.match(prompt?.text ?? '', /Judique General Store/);
+  assert.match(prompt?.text ?? '', /Wayne’s · Mail Counter/);
   assert.doesNotMatch(prompt?.text ?? '', FORBIDDEN_MARKS);
   // Ensure #doorPrompt does not cover HUD, minimap, bladder or phone touch controls.
   const doorClear = await read(`(()=>{
@@ -155,7 +155,7 @@ async function runViewport(phone) {
   }
   await shot(`jmm-store-door-${tag}`);
 
-  // 3. Enter the Judique General Store post office counter via real pointer/touch input on the door prompt
+  // 3. Enter the Wayne’s post office counter via real pointer/touch input on the door prompt
   await pressSelector(phone, '#doorPrompt button');
   await until(`${tag}: inside judique-counter`, "mmm.interiors.busy && mmm.interiors.doorId==='judique-counter' && !!document.getElementById('counterNext')", 10);
   await sleep(500);
@@ -173,6 +173,8 @@ async function runViewport(phone) {
   assert.equal(panel?.inside, true, `${tag}: counter panel inside viewport`);
   assert.equal(panel?.overflow, false, `${tag}: no overflow in counter interior`);
   assert.ok(hud.bottom <= panel.top + 1, `${tag}: HUD (${hud.bottom}) and counter panel (${panel.top}) do not overlap`);
+  assert.match(hud.text, /WAYNE’S · MAIL COUNTER/, `${tag}: interior HUD names Wayne’s`);
+  assert.match(panel.text, /WAYNE’S/, `${tag}: counter panel tag names WAYNE’S`);
   assert.doesNotMatch(`${hud.text} ${panel.text}`, FORBIDDEN_MARKS, `${tag}: zero real postal marks in counter UI`);
 
   const replyBtns = await buttonsCheck('#counterPanel .cntActions button');

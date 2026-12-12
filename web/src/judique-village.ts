@@ -1,10 +1,11 @@
 /**
  * The heart of Judique, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and
- * map positions only: no picture pixels, and no names, sign words, civic numbers or badges. Every sign is blank.
+ * map positions only: no picture pixels, civic numbers or badges. The store front gable sign carries WAYNE’S (real
+ * store name, used with the store’s permission) in plain letters; every other sign in the village is blank.
  *
  * Each place is built once, when the camera is near and the finest land is in memory, and is merged into one mesh per
- * surface pattern (plain paint, coursed stone, lap siding, shingles, standing-seam metal). LOW detail leaves out the
- * small parts (tracery, louvres, quoins, rails, furniture) and keeps the masses, colours and openings.
+ * surface pattern (plain paint, coursed stone, lap siding, shingles, standing-seam metal, plus the store front sign).
+ * LOW detail leaves out the small parts (tracery, louvres, quoins, rails, furniture) and keeps the masses, colours and openings.
  */
 import * as THREE from 'three';
 import { addFlag, type Flag } from './flags';
@@ -14,9 +15,29 @@ import type { HandBuiltPlace } from './place';
 import { CHURCH_WALL, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, placePoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
 import { Kit as SiteKit, Face, canvas, grey, mergeKit, seeded, v } from './site-kit';
 
-type Tex = 'stone' | 'siding' | 'shingle' | 'seam' | null;
+type Tex = 'stone' | 'siding' | 'shingle' | 'seam' | 'storeSign' | null;
 type V3 = THREE.Vector3;
 type Kit = SiteKit<Exclude<Tex, null>>;
+
+export const JUDIQUE_STORE_SIGN_TEXT = 'WAYNE’S';
+
+const storeSignFont = (px: number) => `900 ${px}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
+
+/** Plain bold red lettering on the off-white store gable board (used with the store’s permission). */
+export function drawStoreSign(g: CanvasRenderingContext2D, w: number, h: number): void {
+  g.fillStyle = '#f1f0ea';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#b3262a';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let size = h * 0.74;
+  g.font = storeSignFont(size);
+  while (size > 8 && g.measureText(JUDIQUE_STORE_SIGN_TEXT).width > w * 0.88) {
+    size *= 0.96;
+    g.font = storeSignFont(size);
+  }
+  g.fillText(JUDIQUE_STORE_SIGN_TEXT, w / 2, h * 0.54);
+}
 
 // Paint, from the brief (overcast frames read darker than the paint; these are the paint).
 const C = {
@@ -87,7 +108,10 @@ function textures(): Record<Exclude<Tex, null>, THREE.Texture> {
     g.fillStyle = grey(0.93); g.fillRect(0, 0, 128, 16);
     for (const x of [0, 64]) { g.fillStyle = grey(1); g.fillRect(x, 0, 3, 16); g.fillStyle = grey(0.7); g.fillRect(x + 3, 0, 3, 16); }
   });
-  return { stone, siding, shingle, seam };
+  // Store front gable sign: plain bold red WAYNE’S lettering on the off-white board.
+  const storeSign = canvas(512, 128, g => drawStoreSign(g, 512, 128), false);
+  storeSign.anisotropy = 8;
+  return { stone, siding, shingle, seam, storeSign };
 }
 
 // ---- shapes --------------------------------------------------------------------------------------------------------
@@ -596,7 +620,7 @@ function store(k: Kit): void {
   k.span(1.2, 1.8, eave + rise - 0.5, eave + rise + 0.9, -0.3, 0.3, C.brick);
   k.span(1.14, 1.86, eave + rise + 0.9, eave + rise + 1.0, -0.36, 0.36, 0x6f6c66);
   // The front is the gable end to the highway (u runs north): one white door on a concrete step with a shuttered
-  // window each side, a blank sign board leaning out above them, a lamp, and a small vent in the peak.
+  // window each side, the WAYNE’S sign board leaning out above them, a lamp, and a small vent in the peak.
   k.grounded(11.2, 12.1, -0.3, 1.5, -0.05, C.concrete);
   k.onWall(front, -0.6, 1.07, 1.15, 2.2, 0, 0.05, C.white);
   k.onWall(front, -0.6, 1.02, 0.95, 2.05, 0.05, 0.03, 0xe4e2da);
@@ -605,8 +629,15 @@ function store(k: Kit): void {
     sashWindow(k, front, u, 1.15, w, 1.0, 2, 2);
     for (const s of [-1, 1]) k.onWall(front, u + s * (w / 2 + 0.3), 1.65, 0.34, 1.12, 0, 0.04, C.white);
   }
-  k.add(new THREE.BoxGeometry(3.1, 0.92, 0.08), 0x4a4d50, null, front.at(0.3, 3.5, 0.13).multiply(new THREE.Matrix4().makeRotationX(0.2)));
-  k.add(new THREE.BoxGeometry(2.96, 0.78, 0.04), C.white, null, front.at(0.3, 3.5, 0.19).multiply(new THREE.Matrix4().makeRotationX(0.2)));
+  const signTilt = new THREE.Matrix4().makeRotationX(0.2);
+  k.add(new THREE.BoxGeometry(3.1, 0.92, 0.08), 0x4a4d50, null, front.at(0.3, 3.5, 0.13).multiply(signTilt));
+  k.add(new THREE.BoxGeometry(2.96, 0.78, 0.04), C.white, null, front.at(0.3, 3.5, 0.19).multiply(signTilt));
+  k.add(
+    new THREE.PlaneGeometry(2.9, 0.72),
+    0xffffff,
+    'storeSign',
+    front.at(0.3, 3.5, 0.19).multiply(signTilt).multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.025)),
+  );
   if (!k.low) for (const u of [-0.9, 1.5]) k.onWall(front, u, 3.88, 0.06, 0.06, 0, 0.17, 0x4a4d50);
   k.onWall(front, 1.0, 2.55, 0.16, 0.2, 0, 0.16, 0x2c2e30);
   k.onWall(front, 0, eave + rise - 1.15, 0.5, 0.6, 0, 0.04, C.white);
@@ -744,8 +775,13 @@ let shared: { tex: Record<Exclude<Tex, null>, THREE.Texture>; mats: Map<Tex, THR
 function materials() {
   if (shared) return shared;
   const tex = textures(), mats = new Map<Tex, THREE.MeshLambertMaterial>();
-  for (const key of [null, 'stone', 'siding', 'shingle', 'seam'] as Tex[]) {
-    mats.set(key, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: key ? tex[key] : null }));
+  for (const key of [null, 'stone', 'siding', 'shingle', 'seam', 'storeSign'] as Tex[]) {
+    mats.set(key, new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      side: key === 'storeSign' ? THREE.FrontSide : THREE.DoubleSide,
+      map: key ? tex[key] : null,
+      ...(key === 'storeSign' ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } : {}),
+    }));
   }
   return shared = { tex, mats };
 }

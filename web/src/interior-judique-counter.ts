@@ -1,9 +1,9 @@
 /**
- * Judique General Store — Post Office Counter interior (InteriorGame).
- * The player stands behind the varnished wooden mail counter inside the invented Judique General Store
+ * Wayne’s — Post Office Counter interior (InteriorGame).
+ * The player stands behind the varnished wooden mail counter inside Wayne’s in Judique
  * while stylized, faceless neighbours walk in from Highway 19 to complain about their mail service.
  * Shadow-free, low draw counts, responsive desktop and phone overlay controls.
- * No real business name, no real postal service name or logo, no real people's names.
+ * Real store name used with the store’s permission; customers stay invented. No real postal service name or logo, no real residents’ names.
  */
 import * as THREE from 'three';
 import type { Door, InteriorGame, InteriorResult } from './interiors';
@@ -273,14 +273,14 @@ export class JudiqueCounterInterior implements InteriorGame {
     });
     if (floorTex) this.tex.push(floorTex);
 
-    // Generic invented store & mail counter signboard (no real postal service name or logo)
+    // Store & mail counter signboard (real store name used with permission; no real postal service name or logo)
     const signTex = makeCanvas(512, 112, g => {
       g.fillStyle = '#20382e'; g.fillRect(0, 0, 512, 112);
       g.strokeStyle = '#d8b46c'; g.lineWidth = 6; g.strokeRect(5, 5, 502, 102);
       g.fillStyle = '#f8f2e2'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = 'bold 31px Georgia, serif'; g.fillText(JUDIQUE_STORE_NAME.toUpperCase(), 256, 42);
+      g.font = 'bold 44px Georgia, serif'; g.fillText(JUDIQUE_STORE_NAME.toUpperCase(), 256, 39);
       g.fillStyle = '#efbb68'; g.font = '700 18px ui-monospace, monospace';
-      g.fillText('MAIL COUNTER · PARCELS · STAMPS', 256, 79);
+      g.fillText('MAIL COUNTER · PARCELS · STAMPS', 256, 82);
     });
     if (signTex) this.tex.push(signTex);
 
@@ -312,7 +312,7 @@ export class JudiqueCounterInterior implements InteriorGame {
       boxMesh(this.geo, this.mat, 1.12, 1.02, 0.12, 0xa8cde0, -1.9, 1.62, -3.59),
       boxMesh(this.geo, this.mat, 1.26, 1.16, 0.10, 0xf2efe6, 1.75, 1.62, -3.60),
       boxMesh(this.geo, this.mat, 1.12, 1.02, 0.12, 0xa8cde0, 1.75, 1.62, -3.59),
-      // Invented "JUDIQUE GENERAL STORE · MAIL COUNTER" signboard mounted above the front door
+      // "WAYNE’S · MAIL COUNTER" signboard mounted above the front door
       boxMesh(this.geo, this.mat, 2.75, 0.60, 0.08, 0xffffff, 0, 2.68, -3.56, signTex),
       // Community bulletin board on left wall
       boxMesh(this.geo, this.mat, 0.06, 0.88, 1.40, 0xffffff, -3.04, 1.82, -1.95, boardTex),

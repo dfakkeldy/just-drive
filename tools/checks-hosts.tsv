@@ -276,7 +276,7 @@ paved-lot-pictures	unproven	no	initial paving delta Judique/Port Hood/Point Tupp
 pause-browser	unproven	no	rented Mac mini (apple-check-host) PENDING
 power-network-browser	unproven	no	apple-check-host Edge only so far; reads installed land (no delta folder)
 judique-village	portable	no	no browser; apple-check-host PASS on the Judique lots delta branch
-judique-village-browser	unproven	no	apple-check-host Edge PASS on the Judique lots delta branch (desktop 16,230 triangles in 18 meshes, LOW 8,794); counts are deterministic; not yet run on the MacBook or on Linux
+judique-village-browser	unproven	no	apple-check-host Edge PASS (desktop 16,232 triangles in 19 meshes, LOW 8,796 in 19, +1 mesh/+2 tris for WAYNE’S store sign); counts are deterministic; not yet run on the MacBook or on Linux
 mp-social-browser	unproven	no	two local room pages; requires installed Wrangler and hardware browser (M4 Edge 157 PASS)
 point-tupper-driver-browser	unproven	no	rented Mac mini (apple-check-host) M4 PASS in PR #164; not yet run on the MacBook or on Linux
 point-tupper-driver-browser-low	unproven	no	LOW display-model AI since the project brief: apple-check-host M4 / Edge 157 PASS 69 s (pickup, side by side, dirt bike: drive, right lane, stop, hidden spawn); not yet run on the MacBook or on Linux
@@ -418,8 +418,8 @@ shore-road-delta	portable	yes	Python pipeline config and synthetic make/verify/i
 church-parcel	portable	yes	Pure Node rules, route and Just Drive copy check; runs in CI without data/ and verifies baked Judique route + solid clearance when data/baked exists
 church-parcel-mutations	portable	yes	Five in-memory mutants for church-parcel-rules.ts; runs in CI without data/
 church-parcel-browser	unproven	no	Hardware WebGL desktop 1280x720 and phone 390x844 proof for the River Denys Mountain church SxS parcel mission
-judique-counter	portable	yes	Pure Node check for Judique General Store post office counter rules, privacy guards, door geometry and wiring; baked-land Highway 19 check skips cleanly on clean-clone CI without data/
-judique-counter-mutations	portable	yes	Ten in-memory mutants for judique-counter-rules.ts; no land data needed
+judique-counter	portable	yes	Pure Node check for Wayne’s post office counter rules, privacy guards, door geometry and wiring; baked-land Highway 19 check skips cleanly on clean-clone CI without data/
+judique-counter-mutations	portable	yes	Eleven in-memory mutants for judique-counter-rules.ts; no land data needed
 judique-mail-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 Judique Mail Madness title card, store door prompt, post office counter scene and shift-report real complaint intake
 bull-paint	portable	yes	Pure Node check for Highland bull painting rules, safe stance, mail clock, dust reuse, leave/resume and lazy-load wiring; baked Mabou Mines Road check skips cleanly on clean-clone CI without data/
 bull-paint-mutations	portable	yes	Ten in-memory mutants for bull-paint-rules.ts; no land data needed
