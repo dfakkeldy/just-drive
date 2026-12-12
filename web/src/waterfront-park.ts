@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { frameToMap, Kit, mergeKit, v } from './site-kit';
 import type { Terrain } from './terrain';
+import { snowRoof } from './weather-surfaces';
 
 // The long side follows the roadside fence. Positive z points towards the road.
 const site = { e: 627216, n: 5053218, az: 75 };
@@ -14,24 +15,27 @@ export function waterfrontPark(scene: THREE.Scene, village: readonly [number, nu
     if (terrain.levelAt(cx, cz) < 8) return;
     const base = terrain.constructionHeightAt(cx, cz);
     if (base === null) return;
-    const kit = new Kit(low, village, (x, z) => terrain.constructionHeightAt(x, z) ?? base);
+    const cover = terrain.uniforms?.winterCover;
+    const kit = new Kit(low, village, (x, z) => terrain.constructionHeightAt(x, z) ?? base, !!cover);
     function place(x: number, z: number) {
       const [e, n] = frameToMap(site, x, z);
       kit.point(e, n, site.az);
     }
 
-    place(0, 0);
-    kit.grounded(-1, 1, -0.85, 0.85, 0.7, 0x999487);
-    // Tapered upright with a turned lip visible above the pedestal.
-    const profile = new THREE.Shape();
-    profile.moveTo(-0.7, 0.7);
-    profile.quadraticCurveTo(-0.2, 1.7, -0.15, 3.05);
-    profile.quadraticCurveTo(-0.45, 3.25, -0.62, 2.82);
-    profile.quadraticCurveTo(-0.65, 3.66, 0.08, 3.65);
-    profile.lineTo(0.45, 3.65);
-    profile.lineTo(0.48, 0.7);
-    profile.closePath();
-    kit.add(new THREE.ExtrudeGeometry(profile, { depth: 0.38, bevelEnabled: false, curveSegments: 6 }), 0x999b94);
+    kit.withSnow('none', () => {
+      place(0, 0);
+      kit.grounded(-1, 1, -0.85, 0.85, 0.7, 0x999487);
+      // Tapered upright with a turned lip visible above the pedestal.
+      const profile = new THREE.Shape();
+      profile.moveTo(-0.7, 0.7);
+      profile.quadraticCurveTo(-0.2, 1.7, -0.15, 3.05);
+      profile.quadraticCurveTo(-0.45, 3.25, -0.62, 2.82);
+      profile.quadraticCurveTo(-0.65, 3.66, 0.08, 3.65);
+      profile.lineTo(0.45, 3.65);
+      profile.lineTo(0.48, 0.7);
+      profile.closePath();
+      kit.add(new THREE.ExtrudeGeometry(profile, { depth: 0.38, bevelEnabled: false, curveSegments: 6 }), 0x999b94);
+    });
 
     place(9, -1);
     kit.grounded(-2.5, 2.5, -2, 2, 0.14, timber);
@@ -69,7 +73,9 @@ export function waterfrontPark(scene: THREE.Scene, village: readonly [number, nu
     for (let x = -16; x < -10; x += 2) for (let z = 2; z < 10; z += 2) {
       kit.facet([[x,z],[x,z+2],[x+2,z+2],[x+2,z]].map(([a,b]) => v(a, kit.ground(a,b) + 0.06, b)), 0x999185);
     }
-    scene.add(mergeKit(kit, 'waterfront-park', () => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    if (cover) snowRoof(material, cover);
+    scene.add(mergeKit(kit, 'waterfront-park', () => material));
     built = true;
   };
 }

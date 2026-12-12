@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { snowRoof } from './weather-surfaces';
 
 interface Landmark {
   name: string; x: number; y: number; ground: number; footprint: [number, number][];
@@ -14,9 +15,10 @@ export class Landmarks {
   readonly group = new THREE.Group();
   private towers: { node: THREE.Object3D; at: THREE.Vector3 }[] = [];
 
-  constructor(list: Landmark[], village: [number, number], exag: number, seaLevel: number) {
+  constructor(list: Landmark[], village: [number, number], exag: number, seaLevel: number, winter?: THREE.IUniform) {
     const white = new THREE.MeshLambertMaterial({ color: 0xe9e6dc });
     const roof = new THREE.MeshLambertMaterial({ color: 0x7d8790 });
+    if (winter) snowRoof(roof, winter);
     const spire = new THREE.MeshLambertMaterial({ color: 0xcfd3d6 });   // pale metal: it reads as a white tick from far away
     for (const lm of list) {
       const base = seaLevel + (lm.ground - seaLevel) * exag;
@@ -40,7 +42,13 @@ export class Landmarks {
       walls.position.y = lm.eave / 2;
       // Gable roof: a triangle across the nave, pushed along its length.
       const tri = new THREE.Shape([new THREE.Vector2(-wid / 2 - 0.4, 0), new THREE.Vector2(wid / 2 + 0.4, 0), new THREE.Vector2(0, lm.ridge - lm.eave)]);
-      const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: len + 0.6, bevelEnabled: false }), roof);
+      const gableGeo = new THREE.ExtrudeGeometry(tri, { depth: len + 0.6, bevelEnabled: false });
+      if (winter) {
+        const pos = gableGeo.getAttribute('position'), h = new Float32Array(pos.count);
+        for (let i = 0; i < pos.count; i++) h[i] = Math.max(0, pos.getY(i) + lm.eave);
+        gableGeo.setAttribute('snowHeight', new THREE.BufferAttribute(h, 1));
+      }
+      const gable = new THREE.Mesh(gableGeo, roof);
       gable.position.set(0, lm.eave, -len / 2 - 0.3);
       body.add(walls, gable);
       node.add(body);

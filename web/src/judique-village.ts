@@ -14,6 +14,7 @@ import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
 import { CHURCH_WALL, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, placePoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
 import { Kit as SiteKit, Face, canvas, grey, mergeKit, seeded, v } from './site-kit';
+import { winterMaterials } from './weather-surfaces';
 
 type Tex = 'stone' | 'siding' | 'shingle' | 'seam' | 'storeSign' | null;
 type V3 = THREE.Vector3;
@@ -176,24 +177,32 @@ function rail(k: Kit, a: V3, b: V3, color = C.iron, post = 0.9): void {
 }
 /** A wooden pole with a cobra-head lamp. */
 function lamp(k: Kit, e: number, n: number, az: number, h = 8.5): void {
-  k.point(e, n, az);
-  k.cylinder(0.14, 0.11, h, 0, 0, 0, C.pole, 8);
-  k.box(1.8, 0.08, 0.08, 0.9, h - 0.6, 0, C.lamp);
-  k.box(0.6, 0.16, 0.3, 1.9, h - 0.68, 0, C.lamp);
+  k.withSnow('none', () => {
+    k.point(e, n, az);
+    k.cylinder(0.14, 0.11, h, 0, 0, 0, C.pole, 8);
+    k.box(1.8, 0.08, 0.08, 0.9, h - 0.6, 0, C.lamp);
+    k.box(0.6, 0.16, 0.3, 1.9, h - 0.68, 0, C.lamp);
+  });
 }
 function flagpole(k: Kit, x: number, z: number, h: number, flags: readonly Flag[]): void {
-  k.cylinder(0.07, 0.04, h, x, 0, z, C.white, 8);
-  k.add(new THREE.SphereGeometry(0.08, 8, 6), C.white, null, k.matrix(x, h + 0.05, z));
-  flags.forEach((flag, i) => addFlag(k, flag, x, h - 0.9 - i * 1.3, z + 0.05, 0.85));
+  k.withSnow('none', () => {
+    k.cylinder(0.07, 0.04, h, x, 0, z, C.white, 8);
+    k.add(new THREE.SphereGeometry(0.08, 8, 6), C.white, null, k.matrix(x, h + 0.05, z));
+    flags.forEach((flag, i) => addFlag(k, flag, x, h - 0.9 - i * 1.3, z + 0.05, 0.85));
+  });
 }
 function shrub(k: Kit, x: number, z: number, r: number, color: number): void {
   if (k.low) return;
-  const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, 0.7, 1);
-  k.add(g, color, null, k.matrix(x, k.ground(x, z) + r * 0.45, z));
+  k.withSnow('none', () => {
+    const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, 0.7, 1);
+    k.add(g, color, null, k.matrix(x, k.ground(x, z) + r * 0.45, z));
+  });
 }
 function conifer(k: Kit, x: number, z: number, h: number): void {
-  const g = k.ground(x, z);
-  k.add(new THREE.ConeGeometry(h * 0.28, h, 7), C.evergreen, null, k.matrix(x, g + h / 2 + 0.15, z));
+  k.withSnow('none', () => {
+    const g = k.ground(x, z);
+    k.add(new THREE.ConeGeometry(h * 0.28, h, 7), C.evergreen, null, k.matrix(x, g + h / 2 + 0.15, z));
+  });
 }
 
 // ---- the stone church ---------------------------------------------------------------------------------------------
@@ -353,25 +362,27 @@ function churchGrounds(k: Kit, site: JudiqueVillageSite): void {
     shrub(k, x, z, 0.45, C.evergreen);
   }
   // The monument: a figure on a tall stone pedestal in a red flower bed.
-  const [me, mn] = VILLAGE_ITEMS.monument;
-  k.point(me, mn, 275);
-  const mg = Math.max(k.ground(0, 0), k.ground(0.8, 0.8), k.ground(-0.8, -0.8));
-  k.add(new THREE.CircleGeometry(1.9, k.low ? 10 : 20).rotateX(-Math.PI / 2), C.flowers, null, k.matrix(0, mg + 0.06, 0));
-  if (!k.low) k.add(new THREE.RingGeometry(1.9, 2.05, 20).rotateX(-Math.PI / 2), C.dressed, null, k.matrix(0, mg + 0.07, 0));
-  k.grounded(-0.9, 0.9, -0.9, 0.9, mg + 0.35, C.dressed);
-  k.span(-0.6, 0.6, mg + 0.35, mg + 2.6, -0.6, 0.6, 0xc4beaf);
-  k.span(-0.72, 0.72, mg + 2.6, mg + 2.85, -0.72, 0.72, C.dressed);
-  const f = mg + 2.85;
-  k.cylinder(0.34, 0.2, 1.35, 0, f, 0, C.marble, 10);
-  k.add(new THREE.SphereGeometry(0.15, 10, 8), C.marble, null, k.matrix(0, f + 1.52, 0));
-  if (!k.low) for (const s of [-1, 1]) k.box(0.1, 0.62, 0.12, 0.05, f + 1.0, s * 0.27, C.marble, { rx: s * 0.25 });
-  // The lawn sign north-west of the church (blank), and a small black box on a post.
-  const [se, sn] = VILLAGE_ITEMS.churchSign;
-  k.point(se, sn, 5);
-  const sg = k.ground(0, 0);
-  for (const x of [-1.05, 1.05]) k.box(0.12, 1.9, 0.12, x, sg + 0.95, 0, C.white);
-  k.box(2.2, 1.15, 0.1, 0, sg + 1.3, 0, C.white);
-  if (!k.low) { k.box(2.0, 0.95, 0.02, 0, sg + 1.3, 0.06, 0xe7e6e0); k.box(0.06, 1.1, 0.06, 2.4, k.ground(2.4, 0) + 0.55, 0, C.iron); k.box(0.35, 0.3, 0.25, 2.4, k.ground(2.4, 0) + 1.2, 0, C.iron); }
+  k.withSnow('none', () => {
+    const [me, mn] = VILLAGE_ITEMS.monument;
+    k.point(me, mn, 275);
+    const mg = Math.max(k.ground(0, 0), k.ground(0.8, 0.8), k.ground(-0.8, -0.8));
+    k.add(new THREE.CircleGeometry(1.9, k.low ? 10 : 20).rotateX(-Math.PI / 2), C.flowers, null, k.matrix(0, mg + 0.06, 0));
+    if (!k.low) k.add(new THREE.RingGeometry(1.9, 2.05, 20).rotateX(-Math.PI / 2), C.dressed, null, k.matrix(0, mg + 0.07, 0));
+    k.grounded(-0.9, 0.9, -0.9, 0.9, mg + 0.35, C.dressed);
+    k.span(-0.6, 0.6, mg + 0.35, mg + 2.6, -0.6, 0.6, 0xc4beaf);
+    k.span(-0.72, 0.72, mg + 2.6, mg + 2.85, -0.72, 0.72, C.dressed);
+    const f = mg + 2.85;
+    k.cylinder(0.34, 0.2, 1.35, 0, f, 0, C.marble, 10);
+    k.add(new THREE.SphereGeometry(0.15, 10, 8), C.marble, null, k.matrix(0, f + 1.52, 0));
+    if (!k.low) for (const s of [-1, 1]) k.box(0.1, 0.62, 0.12, 0.05, f + 1.0, s * 0.27, C.marble, { rx: s * 0.25 });
+    // The lawn sign north-west of the church (blank), and a small black box on a post.
+    const [se, sn] = VILLAGE_ITEMS.churchSign;
+    k.point(se, sn, 5);
+    const sg = k.ground(0, 0);
+    for (const x of [-1.05, 1.05]) k.box(0.12, 1.9, 0.12, x, sg + 0.95, 0, C.white);
+    k.box(2.2, 1.15, 0.1, 0, sg + 1.3, 0, C.white);
+    if (!k.low) { k.box(2.0, 0.95, 0.02, 0, sg + 1.3, 0.06, 0xe7e6e0); k.box(0.06, 1.1, 0.06, 2.4, k.ground(2.4, 0) + 0.55, 0, C.iron); k.box(0.35, 0.3, 0.25, 2.4, k.ground(2.4, 0) + 1.2, 0, C.iron); }
+  });
 }
 
 // ---- the music centre ---------------------------------------------------------------------------------------------
@@ -457,26 +468,28 @@ function musicCentre(k: Kit): void {
   for (const [x, z] of [[-12.4, 12.6], [2.2, 13.0]]) conifer(k, x, z, 2.2);
   if (!k.low) for (const x of [-2, 0.5, 3, 5.5]) k.box(0.18, 0.8, 0.18, x, k.ground(x, 17.5) + 0.4, 17.5, 0x3a3c3e);
   // The tall freestanding sign near the road: white posts, a scroll-cut maroon top board, a lit panel (blank).
-  const [se, sn] = VILLAGE_ITEMS.musicSign;
-  k.point(se, sn, 345);
-  const g = Math.max(k.ground(-1.6, 0), k.ground(1.6, 0), k.ground(0, 0));
-  k.grounded(-1.9, 1.9, -0.75, 0.75, g + 0.45, C.timber);
-  k.span(-1.75, 1.75, g + 0.45, g + 0.5, -0.6, 0.6, C.soil);
-  for (const x of [-1.3, 1.3]) k.box(0.2, 3.0, 0.2, x, g + 1.95, 0, C.white);
-  const scroll = new THREE.Shape();
-  scroll.moveTo(-1.45, 0); scroll.lineTo(1.45, 0); scroll.lineTo(1.45, 0.45); scroll.quadraticCurveTo(1.2, 0.5, 1.0, 0.75);
-  scroll.quadraticCurveTo(0, 1.0, -1.0, 0.75); scroll.quadraticCurveTo(-1.2, 0.5, -1.45, 0.45); scroll.closePath();
-  const board = new THREE.ExtrudeGeometry(scroll, { depth: 0.12, bevelEnabled: false, curveSegments: k.low ? 3 : 8 });
-  k.add(board, C.maroon, null, k.matrix(0, g + 2.45, -0.06));
-  k.box(2.4, 1.0, 0.16, 0, g + 1.75, 0, 0x16181a);
-  k.box(2.2, 0.82, 0.02, 0, g + 1.75, 0.09, C.led);
-  k.box(2.2, 0.82, 0.02, 0, g + 1.75, -0.09, C.led);
-  if (!k.low) for (const x of [-0.9, 0.9]) shrub(k, x, 1.1, 0.35, 0x6e2a26);
-  // Two yellow charging posts by the parking on the side road.
-  for (const [e, n] of VILLAGE_ITEMS.evPosts) {
-    k.point(e, n, 270);
-    k.box(0.35, 1.5, 0.3, 0, k.ground(0, 0) + 0.75, 0, 0xe0c12a);
-  }
+  k.withSnow('none', () => {
+    const [se, sn] = VILLAGE_ITEMS.musicSign;
+    k.point(se, sn, 345);
+    const g = Math.max(k.ground(-1.6, 0), k.ground(1.6, 0), k.ground(0, 0));
+    k.grounded(-1.9, 1.9, -0.75, 0.75, g + 0.45, C.timber);
+    k.span(-1.75, 1.75, g + 0.45, g + 0.5, -0.6, 0.6, C.soil);
+    for (const x of [-1.3, 1.3]) k.box(0.2, 3.0, 0.2, x, g + 1.95, 0, C.white);
+    const scroll = new THREE.Shape();
+    scroll.moveTo(-1.45, 0); scroll.lineTo(1.45, 0); scroll.lineTo(1.45, 0.45); scroll.quadraticCurveTo(1.2, 0.5, 1.0, 0.75);
+    scroll.quadraticCurveTo(0, 1.0, -1.0, 0.75); scroll.quadraticCurveTo(-1.2, 0.5, -1.45, 0.45); scroll.closePath();
+    const board = new THREE.ExtrudeGeometry(scroll, { depth: 0.12, bevelEnabled: false, curveSegments: k.low ? 3 : 8 });
+    k.add(board, C.maroon, null, k.matrix(0, g + 2.45, -0.06));
+    k.box(2.4, 1.0, 0.16, 0, g + 1.75, 0, 0x16181a);
+    k.box(2.2, 0.82, 0.02, 0, g + 1.75, 0.09, C.led);
+    k.box(2.2, 0.82, 0.02, 0, g + 1.75, -0.09, C.led);
+    if (!k.low) for (const x of [-0.9, 0.9]) shrub(k, x, 1.1, 0.35, 0x6e2a26);
+    // Two yellow charging posts by the parking on the side road.
+    for (const [e, n] of VILLAGE_ITEMS.evPosts) {
+      k.point(e, n, 270);
+      k.box(0.35, 1.5, 0.3, 0, k.ground(0, 0) + 0.75, 0, 0xe0c12a);
+    }
+  });
 }
 
 // ---- the community centre and its lot -----------------------------------------------------------------------------
@@ -714,22 +727,24 @@ function garage(k: Kit): void {
   k.onWall(front, 5.8, 1.6, 1.3, 1.1, 0.0, 0.05, C.glass);
   sashWindow(k, new Face('z+', 6.7), 5.5, 1.2, 1.2, 1.0, 2, 1);
   // The tall pole sign in red, white and blue bands (blank), two lamp posts, white propane tanks.
-  const [se, sn] = VILLAGE_ITEMS.garageSign;
-  k.point(se, sn, 356);
-  const g = k.ground(0, 0);
-  k.cylinder(0.14, 0.14, 7.0, 0, g, 0, 0x8b8f92, 10);
-  k.box(2.7, 1.9, 0.26, 0, g + 5.95, 0, 0x3a3d40);
-  k.box(2.5, 1.7, 0.3, 0, g + 5.95, 0, C.white);
-  k.box(2.5, 0.42, 0.32, 0, g + 6.55, 0, C.signRed);
-  k.box(2.5, 0.16, 0.32, 0, g + 5.3, 0, C.signBlue);
-  for (const [e, n] of VILLAGE_ITEMS.garageLamps) lamp(k, e, n, 86, 8.0);
-  const [te, tn] = VILLAGE_ITEMS.propaneTanks;
-  k.point(te, tn, 0);
-  for (const x of [-1.4, 1.4]) {
-    const tg = k.ground(x, 0);
-    k.cylinder(0.6, 0.6, 2.8, x, tg + 0.75 - 1.4, 0, C.tank, 14, { rx: Math.PI / 2 });
-    for (const z of [-0.9, 0.9]) k.box(0.9, 0.5, 0.2, x, tg + 0.25, z, 0x8b8f92);
-  }
+  k.withSnow('none', () => {
+    const [se, sn] = VILLAGE_ITEMS.garageSign;
+    k.point(se, sn, 356);
+    const g = k.ground(0, 0);
+    k.cylinder(0.14, 0.14, 7.0, 0, g, 0, 0x8b8f92, 10);
+    k.box(2.7, 1.9, 0.26, 0, g + 5.95, 0, 0x3a3d40);
+    k.box(2.5, 1.7, 0.3, 0, g + 5.95, 0, C.white);
+    k.box(2.5, 0.42, 0.32, 0, g + 6.55, 0, C.signRed);
+    k.box(2.5, 0.16, 0.32, 0, g + 5.3, 0, C.signBlue);
+    for (const [e, n] of VILLAGE_ITEMS.garageLamps) lamp(k, e, n, 86, 8.0);
+    const [te, tn] = VILLAGE_ITEMS.propaneTanks;
+    k.point(te, tn, 0);
+    for (const x of [-1.4, 1.4]) {
+      const tg = k.ground(x, 0);
+      k.cylinder(0.6, 0.6, 2.8, x, tg + 0.75 - 1.4, 0, C.tank, 14, { rx: Math.PI / 2 });
+      for (const z of [-0.9, 0.9]) k.box(0.9, 0.5, 0.2, x, tg + 0.25, z, 0x8b8f92);
+    }
+  });
 }
 
 // ---- small items --------------------------------------------------------------------------------------------------
@@ -753,12 +768,14 @@ function smallItems(k: Kit): void {
   k.point(ge + 3.8, gn + 1.5, 0);
   flagpole(k, 0, 0, 7.0, ['canada']);
   // The blue welcome sign on two posts (blank), seen from both ways.
-  const [we, wn] = VILLAGE_ITEMS.welcomeSign;
-  k.point(we, wn, 80);
-  const wg = Math.min(k.ground(-1.2, 0), k.ground(1.2, 0));
-  for (const x of [-1.15, 1.15]) k.box(0.12, 2.3, 0.12, x, wg + 1.15, 0, 0x8b8f92);
-  k.box(2.7, 1.35, 0.06, 0, wg + 1.55, 0, C.white);
-  k.box(2.5, 1.15, 0.08, 0, wg + 1.55, 0, C.welcome);
+  k.withSnow('none', () => {
+    const [we, wn] = VILLAGE_ITEMS.welcomeSign;
+    k.point(we, wn, 80);
+    const wg = Math.min(k.ground(-1.2, 0), k.ground(1.2, 0));
+    for (const x of [-1.15, 1.15]) k.box(0.12, 2.3, 0.12, x, wg + 1.15, 0, 0x8b8f92);
+    k.box(2.7, 1.35, 0.06, 0, wg + 1.55, 0, C.white);
+    k.box(2.5, 1.15, 0.08, 0, wg + 1.55, 0, C.welcome);
+  });
 }
 
 // ---- merge and run ------------------------------------------------------------------------------------------------
@@ -787,10 +804,12 @@ function materials() {
 }
 
 /** Build one place into a group: one mesh per surface pattern. */
-export function buildPlace(name: PlaceName, site: JudiqueVillageSite, groundAt: (x: number, z: number) => number, low: boolean): THREE.Group {
-  const kit: Kit = new SiteKit(low, site.village, groundAt);
+export function buildPlace(
+  name: PlaceName, site: JudiqueVillageSite, groundAt: (x: number, z: number) => number, low: boolean,
+  winter = false, mats: Map<Tex, THREE.MeshLambertMaterial> = materials().mats,
+): THREE.Group {
+  const kit: Kit = new SiteKit(low, site.village, groundAt, winter);
   BUILDERS[name](kit, site);
-  const { mats } = materials();
   return mergeKit(kit, `judique-${name}`, tex => mats.get(tex)!);
 }
 
@@ -800,8 +819,16 @@ export class JudiqueVillage implements HandBuiltPlace {
   triangles = 0;
   private pending: { name: PlaceName; x: number; z: number; probes: { x: number; z: number }[] }[];
   private nextProbe = 0;
+  private readonly mats: Map<Tex, THREE.MeshLambertMaterial>;
+  private readonly winter: boolean;
   constructor(readonly site: JudiqueVillageSite, private terrain: Terrain, private low: boolean) {
     this.group.name = 'judique-village';
+    const cover = terrain.uniforms?.winterCover;
+    this.winter = !!cover;
+    this.mats = winterMaterials(materials().mats, cover, {
+      skip: new Set<Tex>(['storeSign']),
+      metal: new Set<Tex>(['seam']),
+    });
     this.pending = (Object.keys(VILLAGE_PLACES) as PlaceName[]).map(name => {
       const p = VILLAGE_PLACES[name] as VillagePlace, c = site.world(p.e, p.n);
       return { name, x: c.x, z: c.z, probes: placePoints(name).map(([e, n]) => site.world(e, n)) };
@@ -809,9 +836,10 @@ export class JudiqueVillage implements HandBuiltPlace {
     // The materials and their patterns exist from the start, and one empty mesh each is in every picture, so three.js
     // builds their shaders (and uploads the patterns) with the scene, not mid-drive at the first place (as cemeteries.ts).
     // An empty mesh still makes an empty draw call, so the keepers go once every place is built.
-    for (const [tex, material] of materials().mats) {
+    for (const [tex, material] of this.mats) {
       const g = new THREE.BufferGeometry();
       for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ...(tex ? [['uv', 2]] : [])] as [string, number][]) g.setAttribute(name, new THREE.Float32BufferAttribute([], size));
+      if (cover && tex !== 'storeSign') g.setAttribute('snowHeight', new THREE.Float32BufferAttribute([], 1));
       const keeper = new THREE.Mesh(g, material);
       keeper.name = `judique-keeper-${tex ?? 'paint'}`; keeper.frustumCulled = false; keeper.castShadow = keeper.receiveShadow = true;
       this.group.add(keeper); this.keepers.push(keeper);
@@ -827,7 +855,7 @@ export class JudiqueVillage implements HandBuiltPlace {
       if (item.probes.some(p => (this.terrain.surfaceAt(p.x, p.z)?.level ?? 0) < 8)) continue;
       const fallback = this.terrain.constructionHeightAt(item.x, item.z);
       if (fallback === null) continue;
-      const group = buildPlace(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low);
+      const group = buildPlace(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.winter, this.mats);
       group.traverse(o => { if (o instanceof THREE.Mesh) this.triangles += o.geometry.attributes.position.count / 3; });
       this.group.add(group);
       this.pending.splice(this.pending.indexOf(item), 1);

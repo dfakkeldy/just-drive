@@ -1,6 +1,6 @@
 // The player's Atlantic clock, the address values and the weather moods (web/src/weather.ts). No browser.
 import assert from 'node:assert/strict';
-import { Object3D } from '../web/node_modules/three/build/three.module.js';
+import { BufferGeometry, MeshLambertMaterial, Object3D, ShaderLib, Vector3 } from '../web/node_modules/three/build/three.module.js';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
 const load = async entry => {
   const result = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'node' });
@@ -9,7 +9,9 @@ const load = async entry => {
 const { atlanticNow, atlanticMoment, weatherSettings, weatherMoment, weatherClock, weatherAddress, moodLook, MOODS, CLEAR_HAZE, winterCover, rainAmount, liveWeatherOptionLabel } = await load('web/src/weather.ts');
 const { AREAS } = await load('web/src/area.ts');
 const { areaOpenMeteoUrl, areaWeatherPoint, liveWeatherCacheKey, formatLiveWeatherSummary, openMeteoUrl, OPEN_METEO_URL } = await load('web/src/live-weather.ts');
-const { winterRoadGrip, weatherTerrainFragment } = await load('web/src/weather-surfaces.ts');
+const { winterRoadGrip, weatherTerrainFragment, snowRoof, winterMaterials, ensureSnowHeight, METAL_ROOF_SNOW } = await load('web/src/weather-surfaces.ts');
+const { Kit } = await load('web/src/site-kit.ts');
+const { Mesher } = await load('web/src/yard-kit.ts');
 const { TERRAIN_FRAG } = await load('web/src/shaders.ts');
 const { isTestVisit } = await load('web/src/visit.ts');
 const read = (query, options) => weatherSettings(new URLSearchParams(query), options);
@@ -157,8 +159,166 @@ assert.deepEqual([read(rainLink.search).season, read(rainLink.search).rain, isTe
 assert.equal(weatherAddress(rainLink.href, '2026-06-21', '18:30', 'clear').searchParams.has('rain'), false);
 assert.equal(weatherAddress(rainLink.href, '2026-06-21', '18:30', 'clear').searchParams.has('season'), false);
 assert.equal(weatherTerrainFragment(TERRAIN_FRAG, false, false), TERRAIN_FRAG, 'clear keeps exact terrain source');
-assert.match(weatherTerrainFragment(TERRAIN_FRAG, true, true), /uniform float winterCover;/);
-assert.match(weatherTerrainFragment(TERRAIN_FRAG, true, true), /uniform float rainWet;/);
+const snowFrag = weatherTerrainFragment(TERRAIN_FRAG, true, true);
+assert.match(snowFrag, /uniform float winterCover;/);
+assert.match(snowFrag, /uniform float rainWet;/);
+assert.match(snowFrag, /rkind > 0\.5 && rkind < 3\.5/, 'only driven roads (kinds 1-3) are ploughed; tracks and rail trails take ground snow');
+assert.doesNotMatch(snowFrag, /rkind < 8\.0/, 'tracks (4) and rail trails (5) must not stay bare under winterCover');
+
+// Shared roof snow: no change without snow; shared program key, metal retention and sign/glass skips with snow.
+{
+  const paint = new MeshLambertMaterial({ vertexColors: true });
+  const seam = new MeshLambertMaterial({ vertexColors: true });
+  const sign = new MeshLambertMaterial({ vertexColors: true });
+  const base = new Map([['paint', paint], ['seam', seam], ['sign', sign]]);
+  assert.equal(winterMaterials(base, undefined), base, 'winterMaterials returns original map untouched without snow');
+  const cover = { value: 1 };
+  const wintry = winterMaterials(base, cover, { skip: new Set(['sign']), metal: new Set(['seam']) });
+  assert.notEqual(wintry.get('paint'), paint);
+  assert.notEqual(wintry.get('seam'), seam);
+  assert.equal(wintry.get('sign'), sign, 'sign material is never snow-patched');
+  assert.equal(wintry.get('paint').customProgramCacheKey(), 'winter-roof');
+  assert.equal(wintry.get('seam').customProgramCacheKey(), 'winter-roof', 'metal and shingle roofs share one program key');
+  const compiled = (mat) => {
+    const shader = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
+    mat.onBeforeCompile(shader);
+    return shader;
+  };
+  const paintShader = compiled(wintry.get('paint'));
+  const seamShader = compiled(wintry.get('seam'));
+  assert.equal(paintShader.uniforms.winterCover, cover);
+  assert.equal(paintShader.uniforms.snowRetention.value, 1);
+  assert.equal(seamShader.uniforms.snowRetention.value, METAL_ROOF_SNOW);
+  assert.ok(METAL_ROOF_SNOW > 0 && METAL_ROOF_SNOW < 1, 'metal roofs retain less snow than shingles');
+  assert.match(paintShader.vertexShader, /attribute float snowHeight;/);
+  assert.match(paintShader.vertexShader, /modelMatrix/);
+  assert.match(paintShader.fragmentShader, /uniform float snowRetention;/);
+  assert.match(paintShader.fragmentShader, /gl_FrontFacing \? vSnowRoof\.y : -vSnowRoof\.y/);
+
+  // Unpaved bridge approaches must match terrain snow: tracks (4) and rail trails (5) take ground snow.
+  const bridgesSrc = (await import('node:fs')).readFileSync('web/src/modern-bridges.ts', 'utf8');
+  assert.match(bridgesSrc, /bPloughed = bKind > 3\.5 && bKind < 5\.5\s*\?\s*1\.0\s*:/,
+    'unpaved bridge approaches give tracks and rail trails ground snow while leaving gravel approaches ploughed');
+  const g = new BufferGeometry();
+  ensureSnowHeight(g);
+  assert.ok(g.hasAttribute('snowHeight'));
+  assert.equal(g.getAttribute('snowHeight').count, 0);
+
+  // SiteKit snowHeight modes: clear adds no attribute; winter records positive/negative/zero heights.
+  const clearKit = new Kit(false, [0, 0], () => 10, false);
+  clearKit.at({ e: 0, n: 0, az: 0 }, 0);
+  clearKit.box(2, 4, 2, 0, 2, 0, 0xffffff);
+  assert.equal(clearKit.parts.get(null)[0].hasAttribute('snowHeight'), false, 'clear SiteKit emits no snowHeight');
+
+  const snowKit = new Kit(false, [0, 0], () => 10, true);
+  snowKit.at({ e: 0, n: 0, az: 0 }, 0);
+  snowKit.box(2, 4, 2, 0, 2, 0, 0xffffff);
+  snowKit.withSnow('metal', () => snowKit.box(2, 4, 2, 0, 2, 0, 0xffffff));
+  snowKit.withSnow('none', () => snowKit.box(2, 4, 2, 0, 2, 0, 0xffffff));
+  const [normalGeo, metalGeo, noneGeo] = snowKit.parts.get(null);
+  assert.equal(Math.max(...normalGeo.getAttribute('snowHeight').array), 4);
+  assert.equal(Math.min(...metalGeo.getAttribute('snowHeight').array), -4);
+  assert.ok(Array.from(noneGeo.getAttribute('snowHeight').array).every(v => v === 0));
+
+  // Mesher snowHeight modes: clear adds no attribute; winter tracks explicit snowBase and normal/metal/none modes.
+  const clearM = new Mesher(false);
+  clearM.at(0, 10, 0).box(0, 2, 0, 2, 4, 2, [1, 1, 1]);
+  assert.equal(clearM.geometry().hasAttribute('snowHeight'), false, 'clear Mesher emits no snowHeight');
+
+  const snowM = new Mesher(true);
+  snowM.snowBase(10, 'normal').at(0, 10, 0).box(0, 2, 0, 2, 4, 2, [1, 1, 1]);
+  const nLen = snowM.snowHeight.length;
+  snowM.snowBase(10, 'metal').at(0, 12, 0).box(0, 1, 0, 2, 2, 2, [1, 1, 1]); // elevated at() keeps explicit base 10
+  const mLen = snowM.snowHeight.length;
+  snowM.noSnow().at(0, 10, 0).box(0, 2, 0, 2, 4, 2, [1, 1, 1]);
+  assert.equal(Math.max(...snowM.snowHeight.slice(0, nLen)), 4);
+  assert.equal(Math.min(...snowM.snowHeight.slice(nLen, mLen)), -4);
+  assert.ok(snowM.snowHeight.slice(mLen).every(v => v === 0));
+  assert.ok(snowM.geometry().hasAttribute('snowHeight'));
+  snowRoof(new MeshLambertMaterial(), cover);
+
+  // Actual assembled-site exclusion checks: Port Hawkesbury props/pylons and Blackstone skylight glass stay un-snowed.
+  const { buildGroup } = await load('web/src/port-hawkesbury.ts');
+  const { PortHawkesburySite, PH_SIGNS, GAS_TREES, PH_PLACES, toMap } = await load('web/src/port-hawkesbury-site.ts');
+  const phVillage = [627500, 5052500];
+  const phSite = new PortHawkesburySite(phVillage);
+  const countSnowNear = (models, e, n, r, minH = 1.25) => {
+    const w = phSite.world(e, n);
+    let hits = 0;
+    for (const [tex, geo] of models) {
+      if (tex === 'glass' || tex === 'decal') continue;
+      const pos = geo.getAttribute('position'), norm = geo.getAttribute('normal'), sh = geo.getAttribute('snowHeight');
+      if (!sh) continue;
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(sh.getX(i)) > minH && Math.abs(norm.getY(i)) > 0.37 && Math.hypot(pos.getX(i) - w.x, pos.getZ(i) - w.z) <= r) hits++;
+      }
+    }
+    return hits;
+  };
+  for (const [groupName, checks] of [
+    ['plaza', [
+      ...GAS_TREES.gasBar.map(([x, z]) => [...toMap(PH_PLACES.gasBar, x, z), 2.5, 'gasBar tree']),
+      [...PH_SIGNS.dealerAPylon.at, 2.5, 'dealerA pylon'],
+      [...PH_SIGNS.plazaPylon.at, 3.0, 'plaza pylon'],
+    ]],
+    ['eastNorth', [
+      [...PH_SIGNS.dealerBPylon.at, 2.5, 'dealerB pylon'],
+      [...PH_SIGNS.bigBoxPylon.at, 3.5, 'bigBox pylon'],
+    ]],
+    ['eastSouth', [
+      ...GAS_TREES.eastGas.map(([x, z]) => [...toMap(PH_PLACES.eastGas, x, z), 2.5, 'eastGas tree']),
+    ]],
+  ]) {
+    const clearBuilt = buildGroup(groupName, phSite, () => 20, false, [], [], () => false, {}, false);
+    for (const geo of clearBuilt.models.values()) assert.equal(geo.hasAttribute('snowHeight'), false, `clear PH ${groupName} has no snowHeight`);
+    const winterBuilt = buildGroup(groupName, phSite, () => 20, false, [], [], () => false, {}, true);
+    let roofHits = 0;
+    for (const [tex, geo] of winterBuilt.models) {
+      if (tex === 'glass' || tex === 'decal') continue;
+      const sh = geo.getAttribute('snowHeight'), norm = geo.getAttribute('normal');
+      for (let i = 0; i < sh.count; i++) if (Math.abs(sh.getX(i)) > 2.5 && Math.abs(norm.getY(i)) > 0.7) roofHits++;
+    }
+    assert.ok(roofHits > 0, `winter PH ${groupName} roofs carry snowHeight`);
+    for (const [e, n, r, label] of checks) {
+      assert.equal(countSnowNear(winterBuilt.models, e, n, r), 0, `${label} must not carry roof snow`);
+    }
+  }
+
+  // Blackstone House: house roofs get snowHeight, skylight glass stays excluded (snowHeight === 0).
+  const { BlackstoneHouse } = await load('web/src/blackstone-house.ts');
+  const { BlackstoneSite } = await load('web/src/blackstone-site.ts');
+  const bsBox = { id: 1, x: 626000, y: 5106000, ground: 20, length: 12, width: 8, eave: 4, ridge: 7, axisDeg: 0, roof: 'gable', kind: 'house', footprint: [] };
+  const bsSite = new BlackstoneSite(bsBox, [626000, 5106000]);
+  const fakeTerrain = (withSnow) => ({
+    heightAt: () => 20,
+    meshHeightAt: () => 20,
+    levelAt: () => 8,
+    surfaceAt: () => ({ level: 8 }),
+    uniforms: withSnow ? { winterCover: { value: 1 } } : {},
+  });
+  const bsClear = new BlackstoneHouse(bsSite, fakeTerrain(false), m => m, false);
+  bsClear.update(new Vector3(0, 20, 0), 0, { x: 0, z: 0 });
+  let clearMeshes = 0;
+  bsClear.group.traverse(o => { if (o.isMesh) { clearMeshes++; assert.equal(o.geometry.hasAttribute('snowHeight'), false, 'clear Blackstone has no snowHeight'); } });
+  assert.ok(clearMeshes > 0);
+  const bsSnow = new BlackstoneHouse(bsSite, fakeTerrain(true), m => m, false);
+  bsSnow.update(new Vector3(0, 20, 0), 0, { x: 0, z: 0 });
+  const skyCol = [0.24, 0.30, 0.37];
+  let skylightVerts = 0, roofVerts = 0;
+  bsSnow.group.traverse(o => {
+    if (!o.isMesh) return;
+    const col = o.geometry.getAttribute('color'), sh = o.geometry.getAttribute('snowHeight'), norm = o.geometry.getAttribute('normal');
+    assert.ok(sh, 'winter Blackstone mesh has snowHeight');
+    for (let i = 0; i < col.count; i++) {
+      if (Math.abs(col.getX(i) - skyCol[0]) < 1e-3 && Math.abs(col.getY(i) - skyCol[1]) < 1e-3 && Math.abs(col.getZ(i) - skyCol[2]) < 1e-3) {
+        skylightVerts++;
+        assert.equal(sh.getX(i), 0, 'Blackstone skylight glass must have snowHeight === 0');
+      }
+      if (sh.getX(i) > 2.5 && Math.abs(norm.getY(i)) > 0.7) roofVerts++;
+    }
+  });
+  assert.ok(skylightVerts >= 24 && roofVerts > 0, `Blackstone verified skylight (${skylightVerts}) and roof (${roofVerts}) vertices`);
+}
 assert.equal(winterRoadGrip(undefined, true), 1);
 assert.equal(winterRoadGrip({ value: 1 }, false), 1);
 assert.ok(winterRoadGrip({ value: 1 }, true) < winterRoadGrip({ value: 1 }, true, true));

@@ -6,6 +6,7 @@ import { towerWidthScale } from './tall-rules';
 import { causewayTransmissionLines } from './tall-strait';
 import type { Terrain } from './terrain';
 import { Mesher, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 export const CAUSEWAY_FIXTURES = Object.freeze({
   cullDistance: 1400,
@@ -207,7 +208,9 @@ export class CausewayFixtures {
     this.solids.push({ x: F.lockHouseE - ve, z: vn - F.lockHouseN, half: 3.0, halfWidth: 2.3, heading: THREE.MathUtils.degToRad(F.lockHouseAz) });
     this.cullPts = new Float64Array(cc);
     this.box = [x0, z0, x1, z1];
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    if (terrain.uniforms?.winterCover) snowRoof(material, terrain.uniforms.winterCover);
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     this.mesh.name = 'Causeway fixtures mesh';
     this.mesh.userData.shadowSet = true;
     this.mesh.castShadow = false;
@@ -244,7 +247,8 @@ export class CausewayFixtures {
     this.stamp = stamp;
     this.built = true;
 
-    const [ve, vn] = this.site.village, F = CAUSEWAY_FIXTURES, m = new Mesher(), seg = this.low ? 5 : 6;
+    const [ve, vn] = this.site.village, F = CAUSEWAY_FIXTURES, m = new Mesher(!!this.terrain.uniforms?.winterCover), seg = this.low ? 5 : 6;
+    m.noSnow();
     // 1. NW cobra-head streetlights on concrete pedestals.
     for (const s of this.nwLights) {
       const e = s.e + s.re * F.nwLightOffset, n = s.n + s.rn * F.nwLightOffset, y = this.groundAt(e, n);
@@ -284,8 +288,10 @@ export class CausewayFixtures {
       const y = this.groundAt(F.lockHouseE, F.lockHouseN);
       if (y !== null) {
         m.at(F.lockHouseE - ve, y, vn - F.lockHouseN, Math.PI / 2 - THREE.MathUtils.degToRad(F.lockHouseAz));
+        m.snowBase(y, 'normal');
         m.box(0, 2.35, 0, 5.8, 5.5, 4.4, WALL, true);
         m.box(0, 5.18, 0, 6.0, 0.22, 4.6, TRIM, false);
+        m.noSnow();
         m.box(0, 3.85, 2.22, 2.6, 0.85, 0.06, GLASS, false);
         m.box(0, 1.15, 2.22, 1.0, 2.1, 0.06, TRIM, false);
       }

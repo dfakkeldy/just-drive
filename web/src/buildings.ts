@@ -286,15 +286,20 @@ export class Buildings {
   readonly clear: number[][] = [];
 
   constructor(list: Building[], village: [number, number], exag: number, seaLevel: number, paint: BuildingPaint | FacadeStudy = {},
-    details?: { pos: readonly number[]; col: readonly number[] }, winter?: THREE.IUniform) {
+    details?: { pos: readonly number[]; col: readonly number[]; snowHeight?: readonly number[] | null }, winter?: THREE.IUniform) {
     const { styles = {}, study, low, sunDir } = isFacadeStudy(paint) ? paint : { styles: paint, study: undefined, low: false, sunDir: undefined };
     const pos: number[] = [], col: number[] = [];
     const snowHeight: number[] | null = winter ? [] : null;
     let snowBase = 0;
+    let snowSign = 1;
     const triN = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number,
       colourA: RGB, shade = 1, colourB = colourA, colourC = colourA) => {
       pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
-      snowHeight?.push(ay - snowBase, by - snowBase, cy - snowBase);
+      snowHeight?.push(
+        snowSign * Math.max(0, ay - snowBase),
+        snowSign * Math.max(0, by - snowBase),
+        snowSign * Math.max(0, cy - snowBase),
+      );
       col.push(
         colourA[0] * shade, colourA[1] * shade, colourA[2] * shade,
         colourB[0] * shade, colourB[1] * shade, colourB[2] * shade,
@@ -337,6 +342,7 @@ export class Buildings {
       const foundationDepth = (depth: number) => Math.min(-depth,
         ((b.foundationGround ?? floorGround) - floorGround) * exag - 0.1);
       snowBase = base;
+      snowSign = 1;
       const a = THREE.MathUtils.degToRad(b.axisDeg);
       const ux = Math.sin(a), uz = -Math.cos(a), vx = Math.cos(a), vz = Math.sin(a);   // along the ridge, across it
       const L = b.length / 2, W = b.width / 2;
@@ -362,6 +368,7 @@ export class Buildings {
           cx + ux * bu + vx * bv, base + bh, cz + uz * bu + vz * bv,
           cx + ux * cu + vx * cv, base + ch, cz + uz * cu + vz * cv, colour);
       if (b.shape === 'tank') {
+        snowSign = -1;
         // A storage tank: a steel shell up to the measured rim, and a low cone up to the measured top.
         const radius = b.length / 2, shell = TANKS[Math.floor(buildingFallbackHash(b.x, b.y, b.id, 0) * TANKS.length)];
         const cap: RGB = [shell[0] * 0.86, shell[1] * 0.86, shell[2] * 0.86], topY = base + b.ridge;
@@ -475,9 +482,11 @@ export class Buildings {
       };
       // Blocks of one building stand wall to wall: an eave that hangs over would cut into the next block's roof.
       const over = b.shape === 'block' ? 0 : flat ? 0.20 : 0.30;
+      const metalRoof = style?.roofMaterial === 'metal' || (!style && b.kind === 'barn');
+      snowSign = metalRoof ? -1 : 1;
       const roofFace = (u0: number, u1: number, v0: number, v1: number, h0: number, h1: number, shade = 1) => {
         quadP(u0, v0, h0, u1, v0, h0, u1, v1, h1, u0, v1, h1, roof, shade);
-        if (style?.roofMaterial === 'metal' || (!style && b.kind === 'barn')) {
+        if (metalRoof) {
           const seamStart = pos.length / 3;
           const seam: RGB = [Math.min(1, roof[0] * 1.17 + 0.012), Math.min(1, roof[1] * 1.17 + 0.012), Math.min(1, roof[2] * 1.17 + 0.012)];
           // Sparse standing seams read from the road without subpixel strips across every 0.5 m panel.
@@ -1021,9 +1030,11 @@ export class Buildings {
     }
     this.mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
     if (winter && snowHeight) {
-      // The appended mixed detail batch has no building-relative heights. Leave it unpainted.
       const heights = new Float32Array(pos.length / 3);
       heights.set(snowHeight);
+      if (details?.snowHeight && details.snowHeight.length === details.pos.length / 3) {
+        heights.set(details.snowHeight, snowHeight.length);
+      }
       geo.setAttribute('snowHeight', new THREE.BufferAttribute(heights, 1));
       snowRoof(this.mesh.material as THREE.MeshLambertMaterial, winter);
     }

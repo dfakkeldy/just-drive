@@ -12,6 +12,7 @@ type YardBody = Pushable & { y: number; spec: VehicleSpec; car: { root: { positi
 
 import { buildYard, DERBY, watcher, type Ctx, type LooseKind, type LooseSpec, type YardSigns } from './yard-build';
 import { letters, Mesher, seeded, SignAtlas, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 import { DOOR, MAILBOX, MAILBOX_BAKED, SLIP_RAMP, type YardSite } from './yard-site';
 
 /** One loose piece: where it belongs, where it is now, and how it is moving. Positions are yard metres (u, height, v). */
@@ -43,6 +44,7 @@ export class Yard {
   private stageNodes: { from: number; node: THREE.Object3D }[] = [];
   private built = false; private fine = 0; private dirty = false; private away = false;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private buildingMaterial: THREE.MeshLambertMaterial;
   private dummy = new THREE.Object3D(); private q = new THREE.Quaternion(); private axis = new THREE.Vector3();
   private probes: { x: number; z: number }[];
   /** How many times the crew has tidied up this session, and how many wrecks the car has hit. */
@@ -53,6 +55,9 @@ export class Yard {
   triangles = 0;
 
   constructor(readonly site: YardSite, private terrain: Terrain, private low: boolean) {
+    const cover = terrain.uniforms?.winterCover;
+    this.buildingMaterial = cover ? this.material.clone() : this.material;
+    if (cover) snowRoof(this.buildingMaterial, cover);
     const o = site.origin;
     this.local.position.set(o.x, 0, o.z);
     this.local.rotation.y = site.yaw;
@@ -89,7 +94,7 @@ export class Yard {
         const mesh = o as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
         for (const mat of !mesh.material ? [] : Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-          if (mat === this.material) continue;
+          if (mat === this.material || mat === this.buildingMaterial) continue;
           (mat as THREE.MeshLambertMaterial).map?.dispose();
           mat.dispose();
         }
@@ -97,7 +102,8 @@ export class Yard {
       });
     }
     this.solids = []; this.rampBack = []; this.jumpLoad = []; this.pieces = []; this.stageNodes = []; this.parked = null; this.signs = null;
-    const site = this.site, m = new Mesher(), s = new Mesher(), d = new Mesher(), atlas = new SignAtlas(1024, 1536);
+    const site = this.site, m = new Mesher(!!this.terrain.uniforms?.winterCover), s = new Mesher(), d = new Mesher(), atlas = new SignAtlas(1024, 1536);
+    m.noSnow();
     const signMaterial = new THREE.MeshLambertMaterial({ map: atlas.texture, side: THREE.DoubleSide });
     const add = (mesher: Mesher, material: THREE.Material, parent: THREE.Object3D = this.local) => {
       const mesh = new THREE.Mesh(mesher.geometry(), material);
@@ -116,7 +122,7 @@ export class Yard {
       for (let i = 0; i <= 5; i++) { m.box(-10.4 + i * 4.16, 0.65, 0.09, 0.12, 1.3, 0.12, [0.2, 0.17, 0.13]); m.box(-10.4 + i * 4.16, 0.04, 0.09, 0.3, 0.08, 1.1, [0.2, 0.17, 0.13]); }
       for (const side of [-1, 1]) { m.at(41 + side * 11.5, this.g(41 + side * 11.5, -78.5), -78.5); for (let l = 0; l < 2; l++) m.box(0, 0.42 + l * 0.82, 0, 0.9, 0.8, 2.6, [0.52, 0.51, 0.47]); }
       solid(41, -78.5, 12.2, 0.5);
-      add(m, this.material);
+      add(m, this.buildingMaterial);
       this.triangles = m.triangles;
       return;
     }
@@ -143,7 +149,7 @@ export class Yard {
       heading: (du, dv) => site.heading(du, dv),
     };
     this.signs = buildYard(ctx, this.material);
-    add(m, this.material);
+    add(m, this.buildingMaterial);
     add(s, signMaterial);
     add(d, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false }));
     this.triangles = m.triangles;

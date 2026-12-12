@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
 import { canvas, Face, grey, Kit, mergeKit, seeded, v } from './site-kit';
+import { winterMaterials } from './weather-surfaces';
 import type { Terrain } from './terrain';
 export { DepotSite } from './depot-site';
 import { DEPOT_BOLLARDS, DEPOT_DOCK, DEPOT_FRAME, DEPOT_HALL, DEPOT_OFFICE, type DepotSite } from './depot-site';
@@ -30,7 +31,7 @@ const OFFICE_EAVE = 3.2;
 const OFFICE_RISE = 0.9;
 const DOCK_H = 0.72;
 
-function materials(just: boolean): Map<Tex | null, THREE.Material> {
+function materials(just: boolean): Map<Tex | null, THREE.MeshLambertMaterial> {
   const siding = canvas(64, 128, g => {
     g.fillStyle = grey(0.92);
     g.fillRect(0, 0, 64, 128);
@@ -207,9 +208,13 @@ export class PortHoodDepot implements HandBuiltPlace {
     if (this.site.probes.some(([x, z]) => this.terrain.levelAt(x, z) < (this.terrain.hasFinest(x, z) ? 8 : 7))) return;
     const g = this.terrain.meshHeightAt(this.site.centre.x, this.site.centre.z);
     if (g === null) return;
-    const kit = new Kit<Tex>(this.low, this.site.village, (x, z) => this.terrain.meshHeightAt(x, z) ?? g);
+    const cover = this.terrain.uniforms?.winterCover;
+    const kit = new Kit<Tex>(this.low, this.site.village, (x, z) => this.terrain.meshHeightAt(x, z) ?? g, !!cover);
     buildDepot(kit);
-    const mats = materials(this.just);
+    const mats = winterMaterials(materials(this.just), cover, {
+      skip: new Set<Tex | null>(['sign']),
+      metal: new Set<Tex | null>(['roof']),
+    });
     this.group.add(mergeKit(kit, 'port-hood-depot', tex => mats.get(tex)!));
     this.built = true;
     this.waiting = false;

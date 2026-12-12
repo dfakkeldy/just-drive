@@ -5,6 +5,7 @@ import type { Terrain } from './terrain';
 import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
 import { CHURCH_GEOM, CHURCH_FEATURES, CHURCH_GROUNDS, CHURCH_SCALE, type ChurchSite } from './church-site';
+import { snowRoof } from './weather-surfaces';
 
 type Opening = typeof CHURCH_FEATURES.openings[number];
 type Point = [number, number];
@@ -80,6 +81,10 @@ export function buildChurchParts(ground: (x: number, z: number) => number = () =
     cloth: new THREE.MeshLambertMaterial({ color: COL.cloth }),
     boulder: new THREE.MeshLambertMaterial({ color: COL.boulder }),
   };
+  mat.dome.userData.snow = 'metal';
+  for (const skip of [mat.glass, mat.darkGlass, mat.sign, mat.plaque, mat.cross, mat.corpus, mat.cloth, mat.boulder]) {
+    skip.userData.snow = 'none';
+  }
   const add = (geo: THREE.BufferGeometry, m: THREE.MeshLambertMaterial, x = 0, y = 0, z = 0, opts: AddOptions = {}) => {
     const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z);
     mesh.castShadow = opts.cast ?? true; mesh.receiveShadow = opts.receive ?? true;
@@ -467,15 +472,16 @@ export function buildChurchParts(ground: (x: number, z: number) => number = () =
   return group;
 }
 
-export function buildChurchModel(ground: (x: number, z: number) => number = () => 0) {
-  return mergeChurch(buildChurchParts(ground));
+export function buildChurchModel(ground: (x: number, z: number) => number = () => 0, winter?: THREE.IUniform) {
+  return mergeChurch(buildChurchParts(ground), winter);
 }
 
 /** Bake all static transforms and merge compatible materials. Colour differences become vertex colours.
  * The only three draw groups are untextured paint, shingle courses, and the sign's plain bars. */
-function mergeChurch(source: THREE.Group): THREE.Group {
+function mergeChurch(source: THREE.Group, winter?: THREE.IUniform): THREE.Group {
   source.updateMatrixWorld(true);
   const buckets = new Map<THREE.Texture | null, THREE.BufferGeometry[]>();
+  const skipMaps = new Set<THREE.Texture | null>();
   const originals = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
   source.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
@@ -497,6 +503,17 @@ function mergeChurch(source: THREE.Group): THREE.Group {
       for (let i = 0; i < colour.length; i += 3) { colour[i] = material.color.r; colour[i + 1] = material.color.g; colour[i + 2] = material.color.b; }
       geometry.setAttribute('color', new THREE.BufferAttribute(colour, 3));
     }
+    if (winter) {
+      const pos = geometry.getAttribute('position'), h = new Float32Array(pos.count);
+      const mode = material.userData.snow as 'metal' | 'none' | undefined;
+      if (mode !== 'none') {
+        const s = mode === 'metal' ? -1 : 1;
+        for (let i = 0; i < pos.count; i++) h[i] = s * Math.max(0, pos.getY(i));
+      } else if (material.map) {
+        skipMaps.add(material.map);
+      }
+      geometry.setAttribute('snowHeight', new THREE.BufferAttribute(h, 1));
+    }
     const key = material.map;
     const bucket = buckets.get(key) ?? []; bucket.push(geometry); buckets.set(key, bucket);
   });
@@ -504,7 +521,9 @@ function mergeChurch(source: THREE.Group): THREE.Group {
   for (const [map, parts] of buckets) {
     const geometry = mergeGeometries(parts);
     if (!geometry) throw new Error('Church geometry could not be merged');
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide }));
+    const meshMat = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide });
+    if (winter && !skipMaps.has(map)) snowRoof(meshMat, winter);
+    const mesh = new THREE.Mesh(geometry, meshMat);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     for (const part of parts) part.dispose();
@@ -539,7 +558,7 @@ export class Church implements HandBuiltPlace {
     const model = buildChurchModel((x, z) => {
       const p = this.site.world(x, z);
       return ((this.terrain.heightAt(p.x, p.z) ?? height) - height) / CHURCH_SCALE;
-    });
+    }, this.terrain.uniforms?.winterCover);
     model.traverse(object => { if (object instanceof THREE.Mesh) this.triangles += object.geometry.attributes.position.count / 3; });
     this.group.position.y = height;
     this.group.add(model); this.built = true;

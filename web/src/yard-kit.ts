@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 export type RGB = [number, number, number];
 
+export type MesherSnowMode = 'normal' | 'metal' | 'none';
+
 /**
  * Collects flat-shaded, vertex-coloured triangles for one merged mesh. Shapes are given in the local frame set by
  * `at()`; everything a hand-built place needs is a box, a cylinder or a profile pushed along an axis.
@@ -10,14 +12,36 @@ export class Mesher {
   readonly pos: number[] = [];
   readonly col: number[] = [];
   readonly uv: number[] = [];
+  readonly snowHeight: number[] | null;
+  snowMode: MesherSnowMode = 'normal';
+  private snowOrigin: number | null = null;
+  private autoOrigin = 0;
   private m = new THREE.Matrix4();
   private a = new THREE.Vector3(); private b = new THREE.Vector3(); private c = new THREE.Vector3();
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
   private q = new THREE.Quaternion();
   private one = new THREE.Vector3(1, 1, 1);
 
+  constructor(trackSnow = false) {
+    this.snowHeight = trackSnow ? [] : null;
+  }
+
+  /** Set explicit building base height (in the mesher's own Y space) and optional snow mode. */
+  snowBase(y: number | null, mode?: MesherSnowMode): this {
+    this.snowOrigin = y;
+    if (mode !== undefined) this.snowMode = mode;
+    return this;
+  }
+
+  /** Exclude subsequent geometry from roof snow (signs, glass, vehicles, fences, trees, ground strips). */
+  noSnow(): this {
+    this.snowMode = 'none';
+    return this;
+  }
+
   /** Place the shapes that follow: a position, a turn about the vertical axis, then a pitch and a roll. */
   at(x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0): this {
+    this.autoOrigin = y;
     this.m.compose(this.a.set(x, y, z), this.q.setFromEuler(this.e.set(pitch, yaw, roll)), this.one);
     return this;
   }
@@ -33,6 +57,19 @@ export class Mesher {
     this.a.set(ax, ay, az).applyMatrix4(this.m); this.b.set(bx, by, bz).applyMatrix4(this.m); this.c.set(cx, cy, cz).applyMatrix4(this.m);
     this.pos.push(this.a.x, this.a.y, this.a.z, this.b.x, this.b.y, this.b.z, this.c.x, this.c.y, this.c.z);
     this.col.push(k[0], k[1], k[2], k[0], k[1], k[2], k[0], k[1], k[2]);
+    if (this.snowHeight) {
+      if (this.snowMode === 'none') {
+        this.snowHeight.push(0, 0, 0);
+      } else {
+        const base = this.snowOrigin ?? this.autoOrigin;
+        const s = this.snowMode === 'metal' ? -1 : 1;
+        this.snowHeight.push(
+          s * Math.max(0, this.a.y - base),
+          s * Math.max(0, this.b.y - base),
+          s * Math.max(0, this.c.y - base),
+        );
+      }
+    }
   }
   /** Four corners, counter-clockwise seen from outside. */
   quad(p: number[][], k: RGB): void {
@@ -108,6 +145,7 @@ export class Mesher {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (this.uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.snowHeight) geo.setAttribute('snowHeight', new THREE.Float32BufferAttribute(this.snowHeight, 1));
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     return geo;

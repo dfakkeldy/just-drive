@@ -16,6 +16,7 @@ import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Pa
 import type { HandBuiltPlace } from './place';
 import type { Terrain } from './terrain';
 import { Face, Kit as SiteKit, canvas, grey } from './site-kit';
+import { ensureSnowHeight, winterMaterials } from './weather-surfaces';
 import {
   CANOPY_POSTS, CART_BAY_POSTS, GARAGE_APRON, GAS_COLUMNS, GAS_ISLANDS, GAS_TREES, PH_GROUPS, PH_ITEMS, PH_LOTS, PH_PADS, PH_PLACES, PH_SIGNS, PLACE_VEHICLES,
   STALL_D, layoutLot, lotBox, lotSolids, lotToMap, parkedPose, pavedKeys, pavedTest, toMap,
@@ -159,27 +160,35 @@ function wallUnit(k: Kit, f: Face, u: number, y: number): void {
 }
 /** A blank sign: a light panel in a slim frame. */
 function blankSign(k: Kit, f: Face, u: number, y: number, w: number, h: number, d = 0, panel = C.white, frame = C.frame): void {
-  k.onWall(f, u, y, w + 0.12, h + 0.12, d, 0.12, frame);
-  k.onWall(f, u, y, w, h, d + 0.12, 0.03, panel);
+  k.withSnow('none', () => {
+    k.onWall(f, u, y, w + 0.12, h + 0.12, d, 0.12, frame);
+    k.onWall(f, u, y, w, h, d + 0.12, 0.03, panel);
+  });
 }
 /** A wooden pole with a cobra-head lamp. */
 function woodLamp(k: Kit, e: number, n: number, az: number, h = 9): void {
-  k.point(e, n, az);
-  k.cylinder(0.15, 0.12, h, 0, 0, 0, C.woodPole, 8);
-  k.box(1.8, 0.08, 0.08, 0.9, h - 0.7, 0, C.lamp);
-  k.box(0.65, 0.18, 0.32, 1.95, h - 0.78, 0, C.lamp);
+  k.withSnow('none', () => {
+    k.point(e, n, az);
+    k.cylinder(0.15, 0.12, h, 0, 0, 0, C.woodPole, 8);
+    k.box(1.8, 0.08, 0.08, 0.9, h - 0.7, 0, C.lamp);
+    k.box(0.65, 0.18, 0.32, 1.95, h - 0.78, 0, C.lamp);
+  });
 }
 function youngTree(k: Kit, x: number, z: number, h: number): void {
   if (k.low) return;
-  const g = k.ground(x, z);
-  k.cylinder(0.07, 0.05, h * 0.55, x, g, z, C.trunk, 6);
-  const crown = new THREE.IcosahedronGeometry(h * 0.22, 0); crown.scale(1, 1.3, 1);
-  k.add(crown, C.leaf, null, k.matrix(x, g + h * 0.7, z));
+  k.withSnow('none', () => {
+    const g = k.ground(x, z);
+    k.cylinder(0.07, 0.05, h * 0.55, x, g, z, C.trunk, 6);
+    const crown = new THREE.IcosahedronGeometry(h * 0.22, 0); crown.scale(1, 1.3, 1);
+    k.add(crown, C.leaf, null, k.matrix(x, g + h * 0.7, z));
+  });
 }
 function shrub(k: Kit, x: number, z: number, r: number): void {
   if (k.low) return;
-  const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, 0.7, 1);
-  k.add(g, C.shrub, null, k.matrix(x, k.ground(x, z) + r * 0.45, z));
+  k.withSnow('none', () => {
+    const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1, 0.7, 1);
+    k.add(g, C.shrub, null, k.matrix(x, k.ground(x, z) + r * 0.45, z));
+  });
 }
 /** A raised curbed bed: concrete curb, grass on top, level at `top` over the frame's base. */
 function bed(k: Kit, x0: number, x1: number, z0: number, z1: number, top = 0.15): void {
@@ -218,14 +227,18 @@ function hardware(k: Kit): void {
   k.span(23, 43.3, 3.9, 4.15, W, 26.1, C.shade);
   k.span(23, 43.3, 3.75, 3.9, 25.9, 26.1, C.shade);
   for (const x of CANOPY_POSTS) k.box(0.18, 3.9, 0.18, x, 1.95, 25.75, C.frame);
-  k.span(37.5, 43.0, 4.15, 5.45, 24.4, 25.8, C.frame);
-  k.span(37.6, 42.9, 4.25, 5.35, 25.8, 25.84, C.white);
+  k.withSnow('none', () => {
+    k.span(37.5, 43.0, 4.15, 5.45, 24.4, 25.8, C.frame);
+    k.span(37.6, 42.9, 4.25, 5.35, 25.8, 25.84, C.white);
+  });
   // The raised entrance block: square and white, about 2 m above the parapet, with a large blank emblem panel.
   const EZ = 20.2, entrance = new Face('z+', EZ);
   k.grounded(3.4, 19.8, 8, EZ, 8.2, C.white, 'panel');
   k.span(3.5, 19.7, 8.2, 8.24, 8.1, EZ - 0.1, C.roof);
-  k.onWall(entrance, 11.6, 6.45, 6.0, 2.7, 0, 0.1, C.frame);
-  k.onWall(entrance, 11.6, 6.45, 5.7, 2.4, 0.1, 0.04, C.emblem);
+  k.withSnow('none', () => {
+    k.onWall(entrance, 11.6, 6.45, 6.0, 2.7, 0, 0.1, C.frame);
+    k.onWall(entrance, 11.6, 6.45, 5.7, 2.4, 0.1, 0.04, C.emblem);
+  });
   // A wide glazed entrance in a grid of storefront glass, a shallow canopy and paired automatic doors.
   k.span(5.6, 17.6, 0.15, 4.4, EZ, EZ + 0.04, C.white, 'glass');
   k.span(5.4, 17.8, 4.4, 4.6, EZ, EZ + 0.08, C.frame);
@@ -391,13 +404,15 @@ function dealerA(k: Kit): void {
   windowBox(k, new Face('z+', -6.9), -2.2, 1.0, 6, 1.4, 3);
   if (!k.low) for (const [x, z] of [[-22, -6], [-15, 6], [18, -8]]) k.span(x - 1, x + 1, H + 0.1, H + 1.1, z - 0.8, z + 0.8, C.unit);
   // The tall white pylon (blank), in a curbed bed with shrubs at the lot corner.
-  const sign = PH_SIGNS.dealerAPylon;
-  k.point(sign.at[0], sign.at[1], sign.az);
-  const g = k.ground(0, 0);
-  bed(k, -2.2, 2.2, -1.6, 1.6, g + 0.15);
-  k.span(-0.8, 0.8, g, g + 10, -0.45, 0.45, C.white);
-  k.span(-0.7, 0.7, g + 6.6, g + 9.4, -0.47, 0.47, C.emblem);
-  for (const [x, z] of [[-1.5, -0.9], [1.5, 0.9], [1.4, -1.0]]) shrub(k, x, z, 0.5);
+  k.withSnow('none', () => {
+    const sign = PH_SIGNS.dealerAPylon;
+    k.point(sign.at[0], sign.at[1], sign.az);
+    const g = k.ground(0, 0);
+    bed(k, -2.2, 2.2, -1.6, 1.6, g + 0.15);
+    k.span(-0.8, 0.8, g, g + 10, -0.45, 0.45, C.white);
+    k.span(-0.7, 0.7, g + 6.6, g + 9.4, -0.47, 0.47, C.emblem);
+    for (const [x, z] of [[-1.5, -0.9], [1.5, 0.9], [1.4, -1.0]]) shrub(k, x, z, 0.5);
+  });
 }
 
 function dealerB(k: Kit): void {
@@ -414,11 +429,13 @@ function dealerB(k: Kit): void {
   const south = new Face('z+', 18.5);
   for (const x of [2, 7, 12, 17]) overheadDoor(k, south, x, 3.6, 3.6, true);
   // The dark slab pylon, about 9 m, blank.
-  const sign = PH_SIGNS.dealerBPylon;
-  k.point(sign.at[0], sign.at[1], sign.az);
-  const g = k.ground(0, 0);
-  k.span(-1.2, 1.2, g - 0.3, g + 9, -0.3, 0.3, C.slab);
-  k.span(-0.95, 0.95, g + 6.3, g + 8.4, -0.32, 0.32, C.fascia);
+  k.withSnow('none', () => {
+    const sign = PH_SIGNS.dealerBPylon;
+    k.point(sign.at[0], sign.at[1], sign.az);
+    const g = k.ground(0, 0);
+    k.span(-1.2, 1.2, g - 0.3, g + 9, -0.3, 0.3, C.slab);
+    k.span(-0.95, 0.95, g + 6.3, g + 8.4, -0.32, 0.32, C.fascia);
+  });
 }
 
 /** A gas bar: a flat canopy on four square columns over two pump islands, a neutral fascia; a small flat-roofed kiosk. */
@@ -429,13 +446,15 @@ function gasBar(k: Kit, p: PhPlace, kiosk: [number, number, number, number], tre
   k.span(-8.9, 8.9, top - 0.78, top - 0.75, 0.6, 11.4, 0xd5d7d8);
   k.span(-9.05, 9.05, top - 0.55, top - 0.15, 0.45, 11.55, C.emblem);
   for (const [x, z] of GAS_COLUMNS) k.box(0.45, top - 0.75, 0.45, x, (top - 0.75) / 2, z, C.white);
-  for (const x of GAS_ISLANDS) {
-    k.grounded(x - 0.6, x + 0.6, 3, 9, 0.2, C.concrete);
-    for (const z of [4.8, 7.2]) {
-      k.span(x - 0.3, x + 0.3, 0.2, 1.9, z - 0.45, z + 0.45, C.pump);
-      k.span(x - 0.32, x + 0.32, 1.2, 1.6, z - 0.3, z + 0.3, C.screen);
+  k.withSnow('none', () => {
+    for (const x of GAS_ISLANDS) {
+      k.grounded(x - 0.6, x + 0.6, 3, 9, 0.2, C.concrete);
+      for (const z of [4.8, 7.2]) {
+        k.span(x - 0.3, x + 0.3, 0.2, 1.9, z - 0.45, z + 0.45, C.pump);
+        k.span(x - 0.32, x + 0.32, 1.2, 1.6, z - 0.3, z + 0.3, C.screen);
+      }
     }
-  }
+  });
   if (!k.low) for (const x of [-6.8, -2.3, 2.3, 6.8]) k.span(x - 0.5, x + 0.5, top - 0.8, top - 0.78, 1.5, 10.5, 0xf6f6ee);
   const [x0, x1, z0, z1] = kiosk, front = new Face('z+', z1);
   k.grounded(x0, x1, z0, z1, 4.0, C.kiosk, 'panel');
@@ -518,14 +537,14 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 
 /** Build one group: the models into one geometry per surface pattern, the paint and pads into one decal geometry. */
 export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: (x: number, z: number) => number, low: boolean,
-  roads: MapRoad[], buildings: Building[], paved: (p: P2) => boolean, laid: Partial<Record<string, LotLayout>> = {}): Built {
-  const kit: Kit = new SiteKit(low, site.village, groundAt), decals = new Decals(site, groundAt, low ? 3 : 1.5), parked: Parked[] = [];
+  roads: MapRoad[], buildings: Building[], paved: (p: P2) => boolean, laid: Partial<Record<string, LotLayout>> = {}, winter = false): Built {
+  const kit: Kit = new SiteKit(low, site.village, groundAt, winter), decals = new Decals(site, groundAt, low ? 3 : 1.5), parked: Parked[] = [];
   const layouts: Partial<Record<string, LotLayout>> = {}, solids: Solid[] = [];
   for (const ref of PH_GROUPS[name].lots) {
     const spec = PH_LOTS[ref] as LotSpec, layout = laid[ref] ?? layoutLot(spec, site.clearance(spec, roads, buildings, paved));
     layouts[ref] = layout;
     solids.push(...lotSolids(spec, layout, (e, n) => site.world(e, n)));
-    lot(kit, decals, spec, layout, site, parked);
+    kit.withSnow('none', () => lot(kit, decals, spec, layout, site, parked));
   }
   // The garage apron, until the land paves P1 (a quad whose middle is paved already is left out).
   if (name === 'garage') for (const q of GARAGE_APRON) {
@@ -543,11 +562,11 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
     decals.quad(q, kind === 'asphalt' ? C.asphalt : C.apron, kind === 'asphalt' ? 0.03 : 0.04, low ? 3 : 1.5);
   }
   for (const place of PH_GROUPS[name].places) {
-    if (place === 'hardware') { hardware(kit); pylonBox(kit, PH_SIGNS.hardwarePylon); hydrant(kit, PH_ITEMS.hardwareHydrant); }
-    if (place === 'gasBar') { gasBar(kit, PH_PLACES.gasBar, [4, 16, -11, -3.5], GAS_TREES.gasBar); multiPylon(kit, PH_SIGNS.plazaPylon); }
+    if (place === 'hardware') { hardware(kit); kit.withSnow('none', () => { pylonBox(kit, PH_SIGNS.hardwarePylon); hydrant(kit, PH_ITEMS.hardwareHydrant); }); }
+    if (place === 'gasBar') { gasBar(kit, PH_PLACES.gasBar, [4, 16, -11, -3.5], GAS_TREES.gasBar); kit.withSnow('none', () => multiPylon(kit, PH_SIGNS.plazaPylon)); }
     if (place === 'eastGas') gasBar(kit, PH_PLACES.eastGas, [-6, 6, -20, -12], GAS_TREES.eastGas);
     if (place === 'dealerA') dealerA(kit);
-    if (place === 'dealerB') { dealerB(kit); bigBoxPylon(kit, PH_SIGNS.bigBoxPylon); }
+    if (place === 'dealerB') { dealerB(kit); kit.withSnow('none', () => bigBoxPylon(kit, PH_SIGNS.bigBoxPylon)); }
     if (place === 'garage') garage(kit);
   }
   if (low) {
@@ -558,6 +577,11 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
       for (const g of parts) {
         const col = g.attributes.color, t = tone[tex];
         for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * t, col.getY(i) * t, col.getZ(i) * t);
+        if (winter && g.hasAttribute('snowHeight')) {
+          const sh = g.getAttribute('snowHeight');
+          if (tex === 'glass') for (let i = 0; i < sh.count; i++) sh.setX(i, 0);
+          else if (tex === 'seam') for (let i = 0; i < sh.count; i++) sh.setX(i, -Math.abs(sh.getX(i)));
+        }
         g.deleteAttribute('uv');
         plain.push(g);
       }
@@ -577,6 +601,7 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
   // LOW parks one vehicle in three (a phone draws every one of their triangles).
   const cars = low ? parked.filter((_, i) => i % 3 === 0) : parked;
   const vehicles = low ? bakeParked(cars, groundAt) : null;
+  if (winter && vehicles) ensureSnowHeight(vehicles);
   // Desktop seats its instanced vehicles again whenever the near set changes: on the heights read now, while the finest
   // land is under the group, not on whatever land is in memory then.
   const heights = new Map<string, number>(), ground = (x: number, z: number) => {
@@ -635,8 +660,16 @@ export class PortHawkesbury implements HandBuiltPlace {
   private pavedTiles = new Map<string, Uint8Array | null>();
   private failures = new Map<string, number>();
   private keepers: THREE.Mesh[] = [];
+  private readonly mats: Map<Tex | null, THREE.MeshLambertMaterial>;
+  private readonly winter: boolean;
   constructor(readonly site: PortHawkesburySite, private terrain: Terrain, private low: boolean, private roads: MapRoad[], private buildings: Building[]) {
     this.group.name = 'port-hawkesbury';
+    const cover = terrain.uniforms?.winterCover;
+    this.winter = !!cover;
+    this.mats = winterMaterials(materials(low), cover, {
+      skip: new Set<Tex | null>(['glass', 'decal']),
+      metal: new Set<Tex | null>(['seam']),
+    });
     this.solids.push(...site.solids);
     this.pending = (Object.keys(PH_GROUPS) as GroupName[]).map(name => {
       const pts = groupPoints(name), xs = pts.map(p => p[0]), ns = pts.map(p => p[1]);
@@ -645,9 +678,10 @@ export class PortHawkesbury implements HandBuiltPlace {
     });
     // The materials exist from the start, with one empty mesh each in the picture, so their shaders build with the
     // scene and not mid-drive (as judique-village.ts). A keeper goes once a built mesh uses its material.
-    for (const [tex, material] of materials(low)) {
+    for (const [tex, material] of this.mats) {
       const g = new THREE.BufferGeometry();
       for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ...(tex && tex !== 'decal' ? [['uv', 2]] : [])] as [string, number][]) g.setAttribute(name, new THREE.Float32BufferAttribute([], size));
+      if (cover && tex !== 'glass' && tex !== 'decal') g.setAttribute('snowHeight', new THREE.Float32BufferAttribute([], 1));
       const keeper = new THREE.Mesh(g, material);
       keeper.name = `ph-keeper-${tex ?? 'paint'}`; keeper.frustumCulled = false;
       this.group.add(keeper); this.keepers.push(keeper);
@@ -691,7 +725,7 @@ export class PortHawkesbury implements HandBuiltPlace {
         this.nextProbe = now + 50;
         return;
       }
-      const built = buildGroup(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.roads, this.buildings, pavedAt, item.laid);
+      const built = buildGroup(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.roads, this.buildings, pavedAt, item.laid, this.winter);
       this.triangles += built.triangles;
       this.built.set(item.name, built);
       const [e0, n0, e1, n1] = item.box, a = this.site.world(e0, n1), b = this.site.world(e1, n0);
@@ -726,7 +760,7 @@ export class PortHawkesbury implements HandBuiltPlace {
   private cluster(name: ClusterName): Cluster {
     let c = this.clusters.get(name);
     if (c) return c;
-    const mats = materials(this.low), mesh = (part: string, material: THREE.Material) => {
+    const mats = this.mats, mesh = (part: string, material: THREE.Material) => {
       const m = new THREE.Mesh(new THREE.BufferGeometry(), material);
       m.name = `ph-${name}-${part}`; m.visible = false;
       this.group.add(m);

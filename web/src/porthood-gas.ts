@@ -7,6 +7,7 @@ import type { HandBuiltPlace } from './place';
 import { GAS_PARKED_SPOTS, type PortHoodGasSite } from './porthood-gas-site';
 import type { Terrain } from './terrain';
 import { Mesher, SignAtlas, letters, seeded, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 /**
  * The Port Hood service station and gas bar (building 522, corner of High Road and Dunmore Road), built by hand:
@@ -207,6 +208,7 @@ export class PortHoodGas implements HandBuiltPlace {
   private roofs: Array<{ u0: number; u1: number; v0: number; v1: number; top: number }> = [];
   private built = false; private near = false; private drawnOk = false; private groundSig = NaN;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private buildingMaterial: THREE.MeshLambertMaterial;
   private signMaterial: THREE.MeshLambertMaterial;
   private signCells: SignCells;
   private parked: ParkedVehicles;
@@ -222,6 +224,9 @@ export class PortHoodGas implements HandBuiltPlace {
   /** `lift` turns a true height above the sea into the game's stretched height. */
   constructor(readonly site: PortHoodGasSite, private terrain: Terrain, private lift: (metres: number) => number, private low: boolean) {
     this.group.name = 'porthood-gas';
+    const cover = terrain.uniforms?.winterCover;
+    this.buildingMaterial = cover ? this.material.clone() : this.material;
+    if (cover) snowRoof(this.buildingMaterial, cover);
     const o = site.origin;
     this.local.position.set(o.x, 0, o.z);
     this.local.rotation.y = site.yaw;
@@ -388,19 +393,24 @@ export class PortHoodGas implements HandBuiltPlace {
       this.local.remove(child);
       (child as THREE.Mesh).geometry?.dispose();
     }
-    const m = new Mesher();
+    const m = new Mesher(!!this.terrain.uniforms?.winterCover);
     const s = new Mesher();
     const y = this.lift(this.site.level);
+    m.snowBase(y, 'normal');
     this.mainStation(m, s, y);
     this.eastWing(m, y);
+    m.noSnow();
     this.fuelIsland(m, s);
     this.pylonSign(m, s);
+    m.snowBase(null, 'normal');
     this.eastShed(m);
+    m.snowBase(null, 'metal');
     this.shippingContainer(m);
+    m.noSnow();
     this.cargoTrailer(m);
     this.roofs = this.liveRoofs();
 
-    const mesh = new THREE.Mesh(m.geometry(), this.material);
+    const mesh = new THREE.Mesh(m.geometry(), this.buildingMaterial);
     mesh.castShadow = mesh.receiveShadow = !this.low;
     this.local.add(mesh);
 

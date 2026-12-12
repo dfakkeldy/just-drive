@@ -3,6 +3,7 @@ import { pushOut, type Pushable, type Solid } from './parked';
 import { FENCE, type PorchSite } from './porch-site';
 import type { Terrain } from './terrain';
 import { Mesher, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 /**
  * One house at the end of Beaton Road, built by hand in place of its surveyed box, so that the people who live
@@ -48,6 +49,7 @@ export class PorchHouse {
   /** `lift` turns a true height above the sea into the game's stretched height. */
   constructor(readonly site: PorchSite, private terrain: Terrain, private lift: (metres: number) => number) {
     const o = site.origin;
+    if (terrain.uniforms?.winterCover) snowRoof(this.material, terrain.uniforms.winterCover);
     this.local.position.set(o.x, 0, o.z);
     this.local.rotation.y = site.yaw;
     this.group.add(this.local);
@@ -110,9 +112,11 @@ export class PorchHouse {
       (child as THREE.Mesh).geometry?.dispose();
     }
     this.solids = [];
-    const m = new Mesher(), y = this.lift(this.site.level);
+    const m = new Mesher(!!this.terrain.uniforms?.winterCover), y = this.lift(this.site.level);
+    m.snowBase(y, 'normal');
     this.house(m, y);
     this.porch(m, y);
+    m.noSnow();
     this.yard(m, y);
     this.local.add(new THREE.Mesh(m.geometry(), this.material));
     this.triangles = m.triangles;

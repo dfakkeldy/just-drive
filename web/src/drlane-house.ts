@@ -6,6 +6,7 @@ import type { HandBuiltPlace } from './place';
 import type { Terrain } from './terrain';
 import type { VehicleSpec } from './vehicle-spec';
 import { Mesher, seeded, type RGB } from './yard-kit';
+import { snowRoof } from './weather-surfaces';
 
 /**
  * The house on D.R.'s Lane, built by hand in place of its surveyed box, with its yard: a sage-green bungalow with white
@@ -57,6 +58,7 @@ export class DrLaneHouse implements HandBuiltPlace {
   /** `lift` turns a true height above the sea into the game's stretched height. */
   constructor(readonly site: DrLaneSite, private terrain: Terrain, private lift: (metres: number) => number, low: boolean) {
     const o = site.origin;
+    if (terrain.uniforms?.winterCover) snowRoof(this.material, terrain.uniforms.winterCover);
     this.local.position.set(o.x, 0, o.z);
     this.local.rotation.y = site.yaw;
     this.group.add(this.local);
@@ -115,10 +117,14 @@ export class DrLaneHouse implements HandBuiltPlace {
   private build(): void {
     for (const child of [...this.local.children]) { if (child === this.dog.group) continue; this.local.remove(child); (child as THREE.Mesh).geometry?.dispose(); }
     this.solids = [];
-    const m = new Mesher(), y = this.lift(this.site.level), rnd = seeded(273);
+    const m = new Mesher(!!this.terrain.uniforms?.winterCover), y = this.lift(this.site.level), rnd = seeded(273);
+    m.snowBase(y, 'normal');
     this.house(m, y);
+    m.noSnow();
     this.deck(m, y);
+    m.snowBase(y, 'normal');
     this.shed(m, y);
+    m.noSnow();
     this.yard(m, rnd);
     this.local.add(new THREE.Mesh(m.geometry(), this.material));
     this.triangles = m.triangles;
