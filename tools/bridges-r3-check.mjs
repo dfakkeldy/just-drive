@@ -96,9 +96,12 @@ async function guardrails(replacements={}){
  f.Roads.prototype.update.call({guardrails:{update:()=>events.push('rails')},modern:{update:()=>events.push('bridges')}},new THREE.Vector3());
  assert.deepEqual(events,['rails','bridges'],'guardrails update before modern early return');
  const M=f.roads.modern,r=M.spans.find(r=>r.road.id===54);await f.load(r.pts);f.roads.update(new THREE.Vector3(r.pts[0][0],100,r.pts[0][1]));
- const access=f.railAccess({bridgeArea:(...args)=>f.roads.bridgeArea(...args),nearest:()=>null},()=>0,undefined,false);
+ const access=f.railAccess({bridgeArea:(...args)=>f.roads.bridgeArea(...args),bridgeDeck:(...args)=>f.roads.bridgeDeck(...args),nearest:()=>null},()=>0,undefined,false);
  for(const s of[-r.startLength/2,r.length/2,r.length+r.endLength/2]){const p=M.at(r,s);assert.equal(access(r.road,{...p,heading:p.yaw,along:s}),true,'guardrails skip deck and both approaches');}
  assert.equal(access(r.road,{x:20000,z:20000,heading:0,along:0}),false,'bridge exclusion does not remove unrelated rails');
+ const obsPoint=p=>[{...r.road,pts:[[p.x,p.z],[p.x+Math.sin(p.yaw),p.z-Math.cos(p.yaw)]],guardrailRuns:[{start:0,end:1,side:1,posts:'timber'}]},{x:p.x+Math.cos(p.yaw)*(r.road.halfWidth+1.2),z:p.z+Math.sin(p.yaw)*(r.road.halfWidth+1.2),heading:p.yaw,along:0}];
+ assert.equal(access(...obsPoint(M.at(r,r.length/2))),true,'observed guardrails skip deck');
+ for(const s of[-r.startLength/2,r.length+r.endLength/2])assert.equal(access(...obsPoint(M.at(r,s))),false,'observed guardrails stay on approaches');
  dispose(f);console.log('PASS merge: guardrail update order and real deck/approach exclusions');
 }
 await ownership();await approaches();await ghosts();await guardrails();await otherLive();
@@ -131,7 +134,8 @@ if(process.argv.includes('--mutations')){
  const mf='web/src/modern-bridges.ts',ms=read(mf),gate='r.triangleDeck[k/9]===1&&';assert.equal(ms.split(gate).length,2);await assert.rejects(()=>approaches({[mf]:ms.replace(gate,'')}),/unknown approach placement stands on road/);console.log('KILLED D1 approaches incorrectly require an owned deck height');
  for(const[file,from,to,label]of[
  ['web/src/roads.ts','this.guardrails?.update(cam);','', 'guardrails update before'],
- ['web/src/guardrail-access.ts','if(roads.bridgeArea?.(p.x,p.z,RAIL.shoulder+.8))return true;','', 'guardrails skip deck']]){const s=read(file);assert.equal(s.split(from).length,2);await assert.rejects(()=>guardrails({[file]:s.replace(from,to)}),new RegExp(label));console.log('KILLED merge '+label);}
+ ['web/src/guardrail-access.ts','if (roads.bridgeArea?.(p.x, p.z, RAIL.shoulder + .8)) return true;','', 'guardrails skip deck and both approaches'],
+ ['web/src/guardrail-access.ts','if (roads.bridgeDeck?.(p.x, p.z, RAIL.shoulder + .8)) return true;','', 'observed guardrails skip deck']]){const s=read(file);assert.equal(s.split(from).length,2);await assert.rejects(()=>guardrails({[file]:s.replace(from,to)}),new RegExp(label));console.log('KILLED merge '+label);}
  for(const file of otherFiles)for(const call of liveCalls(file)){await assert.rejects(()=>otherLive({[file]:read(file).replace(call.text,call.short)}),/other live re-place keeps deck/);console.log('KILLED D1 '+file+' '+call.receiver);}
 }
 if(process.env.OUT)writeFileSync(process.env.OUT+'/r3-ownership.json',JSON.stringify(results,null,2)+'\n');
