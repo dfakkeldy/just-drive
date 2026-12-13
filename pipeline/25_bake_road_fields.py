@@ -39,6 +39,12 @@ def flags_valid(flags):
 
 
 class Field:
+    # Junction class priority: highway (1) > paved (2) > gravel (3) > rail trail (5) > track (4).
+    CLASS_RANK = (0, 5, 4, 3, 1, 2)
+    # Half-texel diagonal at L8 (1 m/px) is sqrt(0.5) ~= 0.707 m; 0.75 m ensures the shader's
+    # nearest-texel lookup never leaks a lower road class inside a carriageway at any angle.
+    CLAIM_MARGIN = 0.75
+
     def __init__(self, network):
         entries, overlays = [], []
         for road in network:
@@ -54,6 +60,9 @@ class Field:
         self.a = np.array(entries,dtype=np.float64)
         self.overlays=np.array(overlays,dtype=bool)
         self.has_overlays=bool(self.overlays.any())
+        self.ranks = np.array([self.CLASS_RANK[int(f) & 15] for f in self.a[:, 5]], dtype=np.int64)
+        self.bridges = (self.a[:, 5].astype(np.int64) & 16) != 0
+        self.claim2 = (self.a[:, 4] + self.CLAIM_MARGIN) ** 2
         self.lo = np.minimum(self.a[:,:2],self.a[:,2:4])
         self.hi = np.maximum(self.a[:,:2],self.a[:,2:4])
         self.bins = collections.defaultdict(list)
@@ -94,45 +103,84 @@ class Field:
                 return True
         return False
 
-    def raster(self,xs,ys):
-        out=np.zeros((3,len(ys),len(xs)),dtype=np.uint8)
-        out[0]=255
-        for row in range(0,len(ys),64):
-            yy=ys[row:row+64,None]
-            for col in range(0,len(xs),64):
-                xx=xs[None,col:col+64]
-                ids=self.query(float(xx.min()-12.7),float(yy.min()-12.7),
-                               float(xx.max()+12.7),float(yy.max()+12.7))
-                best=np.full((len(yy),xx.shape[1]),12.7**2)
-                winner=np.full(best.shape,len(self.a),dtype=np.int64)
-                for n in ids:
-                    dx=np.maximum(np.maximum(self.lo[n,0]-xx,xx-self.hi[n,0]),0)
-                    dy=np.maximum(np.maximum(self.lo[n,1]-yy,yy-self.hi[n,1]),0)
-                    rr,cc=np.where(dx*dx+dy*dy<=best)
-                    if not len(rr):
-                        continue
-                    d=self.d2(xx[0,cc],yy[rr,0],n)
-                    old=best[rr,cc]
-                    take=(d<old)|((d==old)&(n<winner[rr,cc]))
-                    if self.has_overlays:
-                        # Projected endpoints are rounded to 1 mm. The R8 field resolves only 10 cm;
-                        # a sub-centimetre offset must not erase an overlapping source bridge flag.
-                        previous=np.minimum(winner[rr,cc],len(self.a)-1)
-                        close=np.abs(np.sqrt(d)-np.sqrt(old))<=.01
-                        was=self.overlays[previous]&(winner[rr,cc]<len(self.a))
-                        take=(take&~(close&was&~self.overlays[n]))|(close&self.overlays[n]&~was)
-                    r,c=rr[take],cc[take]
-                    best[r,c]=d[take]
-                    winner[r,c]=n
-                valid=winner<len(self.a)
-                rr,cc=np.where(valid)
-                seg=self.a[winner[valid]]
+    def _nearest(self, xx, yy, ids):
+        best = np.full((len(yy), xx.shape[1]), 12.7**2)
+        winner = np.full(best.shape, len(self.a), dtype=np.int64)
+        for n in ids:
+            dx = np.maximum(np.maximum(self.lo[n, 0] - xx, xx - self.hi[n, 0]), 0)
+            dy = np.maximum(np.maximum(self.lo[n, 1] - yy, yy - self.hi[n, 1]), 0)
+            rr, cc = np.where(dx * dx + dy * dy <= best)
+            if not len(rr):
+                continue
+            d = self.d2(xx[0, cc], yy[rr, 0], n)
+            old = best[rr, cc]
+            take = (d < old) | ((d == old) & (n < winner[rr, cc]))
+            if self.has_overlays:
+                # Projected endpoints are rounded to 1 mm. The R8 field resolves only 10 cm;
+                # a sub-centimetre offset must not erase an overlapping source bridge flag.
+                previous = np.minimum(winner[rr, cc], len(self.a) - 1)
+                close = np.abs(np.sqrt(d) - np.sqrt(old)) <= .01
+                was = self.overlays[previous] & (winner[rr, cc] < len(self.a))
+                take = (take & ~(close & was & ~self.overlays[n])) | (close & self.overlays[n] & ~was)
+            r, c = rr[take], cc[take]
+            best[r, c] = d[take]
+            winner[r, c] = n
+        return best, winner
+
+    def raster(self, xs, ys, *, priority=True):
+        out = np.zeros((3, len(ys), len(xs)), dtype=np.uint8)
+        out[0] = 255
+        for row in range(0, len(ys), 64):
+            yy = ys[row:row+64, None]
+            for col in range(0, len(xs), 64):
+                xx = xs[None, col:col+64]
+                ids = self.query(float(xx.min() - 12.7), float(yy.min() - 12.7),
+                                 float(xx.max() + 12.7), float(yy.max() + 12.7))
+                if not len(ids):
+                    continue
+                best, winner = self._nearest(xx, yy, ids)
+                if priority and self.ranks[ids].min() < self.ranks[ids].max():
+                    max_rank = np.zeros(best.shape, dtype=np.int64)
+                    claim_best = np.full(best.shape, 12.7**2)
+                    claim_win = np.full(best.shape, len(self.a), dtype=np.int64)
+                    for n in ids:
+                        rn = self.ranks[n]
+                        if rn <= 1 or self.bridges[n]:
+                            continue
+                        dx = np.maximum(np.maximum(self.lo[n, 0] - xx, xx - self.hi[n, 0]), 0)
+                        dy = np.maximum(np.maximum(self.lo[n, 1] - yy, yy - self.hi[n, 1]), 0)
+                        rr, cc = np.where((dx * dx + dy * dy <= self.claim2[n]) & (max_rank <= rn))
+                        if not len(rr):
+                            continue
+                        d = self.d2(xx[0, cc], yy[rr, 0], n)
+                        hit = d <= self.claim2[n]
+                        if not hit.any():
+                            continue
+                        rh, ch, dh = rr[hit], cc[hit], d[hit]
+                        cur = max_rank[rh, ch]
+                        old = claim_best[rh, ch]
+                        take = (rn > cur) | ((rn == cur) & ((dh < old) | ((dh == old) & (n < claim_win[rh, ch]))))
+                        r, c = rh[take], ch[take]
+                        max_rank[r, c] = rn
+                        claim_best[r, c] = dh[take]
+                        claim_win[r, c] = n
+                    if max_rank.any():
+                        orig_valid = winner < len(self.a)
+                        orig_idx = np.minimum(winner, len(self.a) - 1)
+                        orig_rank = np.where(orig_valid, self.ranks[orig_idx], 0)
+                        orig_bridge = orig_valid & self.bridges[orig_idx]
+                        override = (max_rank > orig_rank) & ~orig_bridge
+                        best[override] = claim_best[override]
+                        winner[override] = claim_win[override]
+                valid = winner < len(self.a)
+                rr, cc = np.where(valid)
+                seg = self.a[winner[valid]]
                 # Negative 2-D cross product means right in east/north space.
-                cross=(seg[:,2]-seg[:,0])*(yy[rr,0]-seg[:,1])-(seg[:,3]-seg[:,1])*(xx[0,cc]-seg[:,0])
-                signed=np.sqrt(best[valid])*np.where(cross>0,-1,1)
-                out[0,row+rr,col+cc]=np.clip(np.rint(signed*10)+128,1,255).astype(np.uint8)
-                out[1,row+rr,col+cc]=np.clip(np.rint(seg[:,4]*20),0,255).astype(np.uint8)
-                out[2,row+rr,col+cc]=seg[:,5].astype(np.uint8)
+                cross = (seg[:, 2] - seg[:, 0]) * (yy[rr, 0] - seg[:, 1]) - (seg[:, 3] - seg[:, 1]) * (xx[0, cc] - seg[:, 0])
+                signed = np.sqrt(best[valid]) * np.where(cross > 0, -1, 1)
+                out[0, row+rr, col+cc] = np.clip(np.rint(signed * 10) + 128, 1, 255).astype(np.uint8)
+                out[1, row+rr, col+cc] = np.clip(np.rint(seg[:, 4] * 20), 0, 255).astype(np.uint8)
+                out[2, row+rr, col+cc] = seg[:, 5].astype(np.uint8)
         return out
 
 
@@ -200,7 +248,49 @@ def self_test():
             continue
         raise AssertionError(f'{pavement} accepted on kind {kind}')
     assert not flags_valid(np.array([4 | 128, 3 | 64, 2 | 192, 4 | 192, 6, 1 | 64], dtype=np.uint8)).any()
-    print('PASS road field flags: gravel only on kind 4 (68), double yellow and worn only on kind 2; step 26 refuses the rest')
+    # Junction class priority: better class (1 > 2 > 3 > 5 > 4) wins inside halfWidth + CLAIM_MARGIN.
+    order = [(1, 3.6), (2, 3.0), (3, 2.6), (5, 1.6), (4, 1.5)]
+    for idx, (hi_k, hi_hw) in enumerate(order):
+        for lo_k, lo_hw in order[idx + 1:]:
+            hi_r = dict(id=1, kind=hi_k, halfWidth=hi_hw, bridge=False, pts=[[-20.0, 0.0], [20.0, 0.0]])
+            lo_r = dict(id=2, kind=lo_k, halfWidth=lo_hw, bridge=False, pts=[[0.0, 0.0], [0.0, 20.0]])
+            f = Field([hi_r, lo_r])
+            # Inside hi_r's claim zone on lo_r's centreline: hi_r wins.
+            inside = f.raster(np.array([0.0]), np.array([hi_hw + Field.CLAIM_MARGIN - 0.05]))[:, 0, 0]
+            assert (inside[2] & 15) == hi_k, (hi_k, lo_k, inside)
+            # Outside hi_r's claim zone on lo_r's centreline: lo_r wins.
+            outside = f.raster(np.array([0.0]), np.array([hi_hw + Field.CLAIM_MARGIN + 0.1]))[:, 0, 0]
+            assert (outside[2] & 15) == lo_k, (hi_k, lo_k, outside)
+    # Same-class roads with different half-widths never change from nearest-centreline.
+    same = Field([
+        dict(id=1, kind=4, halfWidth=3.0, bridge=False, pts=[[-20.0, 0.0], [20.0, 0.0]]),
+        dict(id=2, kind=4, halfWidth=1.5, bridge=False, pts=[[0.0, 0.0], [0.0, 20.0]]),
+    ])
+    gx, gy = np.linspace(-5.0, 5.0, 21), np.linspace(5.0, -5.0, 21)
+    assert np.array_equal(same.raster(gx, gy, priority=True), same.raster(gx, gy, priority=False))
+    # Bridges are never overwritten by a higher-class non-bridge road, and never expand onto non-bridge pixels.
+    br_field = Field([
+        dict(id=1, kind=2, halfWidth=3.0, bridge=False, pts=[[-20.0, 0.0], [20.0, 0.0]]),
+        dict(id=2, kind=4, halfWidth=1.5, bridge=True, pts=[[0.0, 0.0], [0.0, 20.0]]),
+    ])
+    on_br = br_field.raster(np.array([0.0]), np.array([2.0]))[:, 0, 0]
+    assert on_br[2] == (16 | 4), ('bridge pixel overwritten', on_br)
+    # Washboard gravel keeps its washboard bit across a track junction.
+    wash_field = Field([
+        dict(id=1, kind=3, halfWidth=2.6, bridge=False, washboard=True, pts=[[-20.0, 0.0], [20.0, 0.0]]),
+        dict(id=2, kind=4, halfWidth=1.5, bridge=False, pts=[[0.0, 0.0], [0.0, 20.0]]),
+    ])
+    on_wash = wash_field.raster(np.array([0.0]), np.array([2.5]))[:, 0, 0]
+    assert on_wash[2] == (32 | 3), ('washboard lost at track junction', on_wash)
+    # An unclaiming third higher-class road must never steal a pixel claimed by a lower-class road.
+    third_field = Field([
+        dict(id=1, kind=3, halfWidth=2.6, bridge=False, pts=[[-20.0, 0.0], [20.0, 0.0]]),
+        dict(id=2, kind=4, halfWidth=1.5, bridge=False, pts=[[0.0, 0.0], [0.0, 20.0]]),
+        dict(id=3, kind=2, halfWidth=1.5, bridge=False, pts=[[-20.0, 4.8], [20.0, 4.8]]),
+    ])
+    on_third = third_field.raster(np.array([0.0]), np.array([2.5]))[:, 0, 0]
+    assert (on_third[2] & 15) == 3 and on_third[1] == 52, ('unclaiming paved road stole gravel pixel', on_third)
+    print('PASS road field flags and junction priority: 1 > 2 > 3 > 5 > 4 inside halfWidth + 0.75 m; same-class, bridges, washboard and unclaiming roads preserved')
 
 
 if __name__=='__main__':

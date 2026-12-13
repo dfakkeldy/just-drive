@@ -36,7 +36,7 @@ PACKS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ('judique', 'areas/judique', ('props',)),
 )
 PACK_MAP = {area_id: (pack, keys) for area_id, pack, keys in PACKS}
-LATER_RECEIPTS: tuple[Path, ...] = ()
+LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/road-junction-delta/hashes.json',)
 
 _spec = importlib.util.spec_from_file_location('corridor_delta_base', ROOT / 'tools/corridor-delta/base.py')
 _base = importlib.util.module_from_spec(_spec)
@@ -258,12 +258,13 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     marker = _marker_path(baked)
     if marker.is_symlink():
         raise ValueError(f'Refusing symlink at marker: {marker}')
+    later_map = None if receipt_path == RECEIPT else {aid: [] for aid, _, _ in PACKS}
     if marker.exists():
         rec = json.loads(marker.read_text()) if marker.is_file() else {}
         if rec.get('op') != 'install' or rec.get('receiptSha256') != receipt_sha:
             raise ValueError(f'Foreign or incompatible marker ({marker}); finish or roll back first')
     else:
-        st, issues = land_state(baked, receipt)
+        st, issues = land_state(baked, receipt, later_by_area=later_map)
         if st == 'after':
             return 'already installed'
         if st != 'before':
@@ -272,7 +273,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
 
     for area_id, pack, keys in PACKS:
         sub = receipt['packs'][area_id]
-        sub_later = load_later_receipts(area_id)
+        sub_later = load_later_receipts(area_id) if receipt_path == RECEIPT else []
         st, _ = _base.land_state(baked, sub, area_id=area_id, pack=pack, allowed_manifest_keys=keys, later=sub_later)
         if st == 'after':
             continue
@@ -282,7 +283,7 @@ def install(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
             area_id=area_id, pack=pack, allowed_manifest_keys=keys, later=sub_later,
         )
     marker.unlink(missing_ok=True)
-    st, issues = land_state(baked, receipt)
+    st, issues = land_state(baked, receipt, later_by_area=later_map)
     if st != 'after':
         raise RuntimeError(f'Post-install verification failed ({st}): {"; ".join(issues[:6])}')
     return 'installed'
@@ -297,12 +298,13 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
     marker = _marker_path(baked)
     if marker.is_symlink():
         raise ValueError(f'Refusing symlink at marker: {marker}')
+    later_map = None if receipt_path == RECEIPT else {aid: [] for aid, _, _ in PACKS}
     if marker.exists():
         rec = json.loads(marker.read_text()) if marker.is_file() else {}
         if rec.get('op') != 'rollback' or rec.get('receiptSha256') != receipt_sha:
             raise ValueError(f'Foreign or incompatible marker ({marker})')
     else:
-        st, issues = land_state(baked, receipt)
+        st, issues = land_state(baked, receipt, later_by_area=later_map)
         if st == 'before':
             return 'already rolled back'
         if st != 'after':
@@ -311,7 +313,7 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
 
     for area_id, pack, keys in reversed(PACKS):
         sub = receipt['packs'][area_id]
-        sub_later = load_later_receipts(area_id)
+        sub_later = load_later_receipts(area_id) if receipt_path == RECEIPT else []
         st, _ = _base.land_state(baked, sub, area_id=area_id, pack=pack, allowed_manifest_keys=keys, later=sub_later)
         if st == 'before':
             continue
@@ -321,7 +323,7 @@ def rollback(delta: Path, baked: Path, *, receipt_path: Path = RECEIPT) -> str:
             area_id=area_id, pack=pack, allowed_manifest_keys=keys, later=sub_later,
         )
     marker.unlink(missing_ok=True)
-    st, issues = land_state(baked, receipt)
+    st, issues = land_state(baked, receipt, later_by_area=later_map)
     if st != 'before':
         raise RuntimeError(f'Post-rollback verification failed ({st}): {"; ".join(issues[:6])}')
     return 'rolled back'

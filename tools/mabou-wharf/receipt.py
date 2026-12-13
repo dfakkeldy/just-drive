@@ -58,8 +58,13 @@ if __name__ == '__main__':
     report = json.loads(PINS.read_text())
     if sys.argv[1:2] == ['land'] and len(sys.argv) == 3:
         baked = Path(sys.argv[2])
-        junction = HERE.parent / 'blackstone-junction' / 'hashes.json'
-        later = [json.loads(junction.read_text())] if junction.is_file() else []
+        later = []
+        for p in (HERE.parent / 'blackstone-junction' / 'hashes.json',
+                  HERE.parent / 'road-junction-delta' / 'hashes.json'):
+            if not p.is_file():
+                continue
+            doc = json.loads(p.read_text())
+            later.append(doc['packs']['mabou'] if isinstance(doc.get('packs'), dict) and 'mabou' in doc['packs'] else doc)
         pins = pins_for(report, baked/'terrain/roads.json', baked, later)
         print(f'PASS 19 Nov wharf road land: {receipt.state(baked, pins, later)}')
     elif len(sys.argv) == 4 and sys.argv[1] in ('verify', 'install', 'uninstall'):

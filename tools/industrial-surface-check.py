@@ -24,6 +24,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CLEVELAND_RECEIPT = ROOT/'tools/cleveland-delta/hashes.json'
+ROAD_JUNCTION_RECEIPT = ROOT/'tools/road-junction-delta/hashes.json'
 # Which state the baked land must hold. Set to 'after' so an all-before land fails once the width+paint
 # delta is installed on the MacBook (a rebake dropped the correction, or a host holds an older copy).
 EXPECT = 'after'
@@ -45,20 +46,24 @@ def sha(path):
 
 
 def _rewind_later(hashes, files, later_receipt=None):
-    """If a committed later delta (such as cleveland-delta) chains cleanly from our after-hash, map back to it."""
+    """If committed later deltas (cleveland-delta, road-junction-delta) chain cleanly from our after-hash, map back."""
     if later_receipt is None:
         return hashes
-    pack = later_receipt.get('pack')
-    if not pack:
-        return hashes
-    prefix = pack + '/'
-    by_rel = {e['file'][len(prefix):]: e for e in later_receipt.get('files', []) if e['file'].startswith(prefix)}
+    receipts = later_receipt if isinstance(later_receipt, (list, tuple)) else [later_receipt]
     rewound = dict(hashes)
-    for f in files:
-        rel = f['file']
-        entry = by_rel.get(rel)
-        if entry and rewound.get(rel) == entry.get('sha256') and entry.get('before') == f['sha256']:
-            rewound[rel] = f['sha256']
+    for rec in reversed(receipts):
+        if rec is None:
+            continue
+        pack = rec.get('pack')
+        if not pack:
+            continue
+        prefix = pack + '/'
+        by_rel = {e['file'][len(prefix):]: e for e in rec.get('files', []) if e['file'].startswith(prefix)}
+        for f in files:
+            rel = f['file']
+            entry = by_rel.get(rel)
+            if entry and rewound.get(rel) == entry.get('sha256') and entry.get('before') is not None:
+                rewound[rel] = entry['before']
     return rewound
 
 
@@ -163,6 +168,23 @@ def _cleveland_installed(baked):
     return mod.installed_receipt(baked, CLEVELAND_RECEIPT)
 
 
+def _later_installed(baked):
+    later = []
+    clev = _cleveland_installed(baked)
+    if clev is not None:
+        later.append(clev)
+    rj_patch = ROAD_JUNCTION_RECEIPT.with_name('patch.py')
+    if rj_patch.is_file() and ROAD_JUNCTION_RECEIPT.is_file():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('road_junction_patch_ind', rj_patch)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        rec = mod.installed_receipt(baked, ROAD_JUNCTION_RECEIPT)
+        if rec is not None and 'pointtupper' in rec.get('packs', {}):
+            later.append(rec['packs']['pointtupper'])
+    return later
+
+
 def main():
     caught = 0
     for delta in DELTAS:
@@ -170,7 +192,7 @@ def main():
         prior = json.loads(delta['prior'].read_text()) if delta.get('prior') else None
         sound(report, prior)
         caught += mutants(report)
-        later = _cleveland_installed(delta['land'].parents[1])
+        later = _later_installed(delta['land'].parents[1])
         now = state({f['file']: sha(delta['land']/f['file']) for f in report['files']}, report['files'], later)
         problem = verdict(now, EXPECT)
         assert not problem, f'{delta["name"]}: {problem}'

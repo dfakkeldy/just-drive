@@ -1,4 +1,5 @@
 import blackstone from './era-density-blackstone.json' with {type:'json'};
+import roadJunction from './road-junction-delta/hashes.json' with {type:'json'};
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -31,15 +32,34 @@ export function densityInputs(base){
   return {files:fixed,terrain:{sha256:hash(Buffer.from(terrain.map(r=>r.file+'\0'+r.sha256+'\n').join(''))),count:terrain.length,bytes:terrain.reduce((n,r)=>n+r.bytes,0),files:terrain}};
  }};
 }
-// The modern Blackstone delta leaves the generated 1884 layout byte-identical.
+// The modern Blackstone and road-junction deltas leave the generated 1884 layouts byte-identical.
 export function densityInputVariant(expected, read) {
- if(expected?.files?.['manifest.json']?.sha256!==blackstone.beforeManifest)return expected;
- let manifest;try{manifest=densityFingerprint('manifest.json',read('manifest.json'));}catch{return expected;}
- if(manifest.sha256!==blackstone.files['manifest.json'].sha256)return expected;
- const tiles=new Map(expected.terrain.files.map(entry=>[entry.file,entry]));
- for(const entry of blackstone.terrain.files)tiles.set(entry.file,entry);
- const files=[...tiles.values()].sort((a,b)=>a.file<b.file?-1:a.file>b.file?1:0);
- return {...expected,files:{...expected.files,...blackstone.files},terrain:{...blackstone.terrain,files}};
+ if(expected?.files?.['manifest.json']?.sha256===blackstone.beforeManifest){
+  let manifest;try{manifest=densityFingerprint('manifest.json',read('manifest.json'));}catch{manifest=null;}
+  if(manifest&&manifest.sha256===blackstone.files['manifest.json'].sha256){
+   const tiles=new Map(expected.terrain.files.map(entry=>[entry.file,entry]));
+   for(const entry of blackstone.terrain.files)tiles.set(entry.file,entry);
+   const files=[...tiles.values()].sort((a,b)=>a.file<b.file?-1:a.file>b.file?1:0);
+   expected={...expected,files:{...expected.files,...blackstone.files},terrain:{...blackstone.terrain,files}};
+  }
+ }
+ if(!Array.isArray(expected?.terrain?.files))return expected;
+ for(const areaId of ['mabou','judique']){
+  const pack=roadJunction?.packs?.[areaId];if(!pack?.files?.length)continue;
+  const prefix=pack.pack+'/';
+  const byRel=new Map(pack.files.filter(e=>e.file.startsWith(prefix)).map(e=>[e.file.slice(prefix.length),e]));
+  const overlap=expected.terrain.files.filter(e=>byRel.has(e.file)&&byRel.get(e.file).before===e.sha256);
+  if(!overlap.length)continue;
+  let probe;try{probe=hash(read(overlap[0].file));}catch{continue;}
+  if(probe!==byRel.get(overlap[0].file).sha256)continue;
+  const files=expected.terrain.files.map(e=>{
+   const patch=byRel.get(e.file);
+   return patch&&patch.before===e.sha256?{file:e.file,sha256:patch.sha256,bytes:patch.bytes}:e;
+  });
+  const setHash=hash(Buffer.from(files.map(r=>r.file+'\0'+r.sha256+'\n').join('')));
+  return {...expected,terrain:{sha256:setHash,count:files.length,bytes:files.reduce((n,r)=>n+r.bytes,0),files}};
+ }
+ return expected;
 }
 export function verifyDensityInputs(base,expected,read=file=>readFileSync(base+'/'+file)){
  expected=densityInputVariant(expected,read);

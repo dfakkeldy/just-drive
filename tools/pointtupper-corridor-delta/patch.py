@@ -16,7 +16,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 PREDECESSOR_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/cleveland-delta/hashes.json',)
-LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/best-everywhere-delta/hashes.json',)
+LATER_RECEIPTS: tuple[Path, ...] = (
+    ROOT / 'tools/best-everywhere-delta/hashes.json',
+    ROOT / 'tools/road-junction-delta/hashes.json',
+)
 
 AREA_ID = 'pointtupper'
 PACK = 'areas/pointtupper'

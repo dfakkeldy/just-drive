@@ -70,7 +70,15 @@ def check_field_math(field,manifest):
     for x,y in points:
         got=field.raster(np.array([x]),np.array([y]))[:,0,0]
         ds=field.d2(x,y,ids)
-        winner=int(np.argmin(ds))
+        win0=int(np.argmin(ds))
+        winner=win0
+        if float(ds[win0])<=12.7**2 and not field.bridges[win0]:
+            claiming=(ds<=field.claim2)&(~field.bridges)&(field.ranks>1)
+            if claiming.any():
+                max_rank=int(field.ranks[claiming].max())
+                if max_rank>int(field.ranks[win0]):
+                    eligible=ids[claiming&(field.ranks==max_rank)]
+                    winner=int(eligible[int(np.argmin(ds[eligible]))])
         seg=field.a[winner]
         d=math.sqrt(float(ds[winner]))
         cross=(seg[2]-seg[0])*(y-seg[1])-(seg[3]-seg[1])*(x-seg[0])
