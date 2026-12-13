@@ -52,9 +52,9 @@ try {
     // Gallery night shots of Mabou Highway 19 house #104 (jolly-yard: multicolour eaves, snowman, candy-cane path lights)
     { id: 'gallery-night-chase-beacon', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=104&view=chase&carTopper=beacon&hud=0&radio=0&q=high', expectNight: true, expectHat: false, expectGallery: 104 },
     { id: 'gallery-night-seat-beacon', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=104&view=seat&carTopper=beacon&hud=0&radio=0&q=high', expectNight: true, expectHat: false, expectGallery: 104 },
-    // Porch house #108 (village-festive: red & green chase eaves, wreath, garland) at dusk with Santa hat (chase + seat)
-    { id: 'dusk-chase-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=108&view=chase&carTopper=hat&playerDate=2026-12-20&playerTime=16:50&hud=0&radio=0&q=high', expectNight: true, expectHat: true, expectGallery: 108 },
-    { id: 'dusk-seat-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=108&view=seat&carTopper=hat&playerDate=2026-12-20&playerTime=16:50&hud=0&radio=0&q=high', expectNight: true, expectHat: true, expectGallery: 108 },
+    // Two-storey porch house #1666 on Highway 19 (village-festive: red & green chase eaves, wreath, garland) at dusk with Santa hat (chase + seat)
+    { id: 'dusk-chase-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=1666&view=chase&carTopper=hat&playerDate=2026-12-20&playerTime=16:50&hud=0&radio=0&q=high', expectNight: true, expectHat: true, expectGallery: 1666 },
+    { id: 'dusk-seat-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=1666&view=seat&carTopper=hat&playerDate=2026-12-20&playerTime=16:50&hud=0&radio=0&q=high', expectNight: true, expectHat: true, expectGallery: 1666 },
     // Day chase & seat views with Santa hat and red/green beacon (including forced code-car fallback seat clearance)
     { id: 'day-chase-hat', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=104&view=chase&carTopper=hat&hour=14&hud=0&radio=0&q=high', expectNight: false, expectHat: true, expectGallery: 104 },
     { id: 'day-chase-beacon', w: 1400, h: 900, query: 'xmas=gallery&area=mabou&house=104&view=chase&carTopper=beacon&hour=14&hud=0&radio=0&q=high', expectNight: false, expectHat: false, expectGallery: 104 },
