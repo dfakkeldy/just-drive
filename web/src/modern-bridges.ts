@@ -345,7 +345,7 @@ export class ModernBridges {
   }
 
   overlaps(x:number,z:number,pad=0):boolean{return this.clearCorridor(x,z,pad);}
-  /** True when (x, z) lies strictly alongside or on a bridge deck [0.05, length - 0.05], excluding approaches. */
+  /** True when (x, z) lies strictly alongside or on a bridge deck [0.35, length - 0.35], excluding approaches. */
   overlapsDeck(x:number,z:number,pad=0):boolean {
     const grid=this.clearanceGrid;
     if(!grid)return false;
@@ -364,7 +364,7 @@ export class ModernBridges {
           const d=Math.hypot(x-ax-dx*t,z-az-dz*t);
           if(d<bestD){bestD=d;bestS=r.cum[seg]+t*(r.cum[seg+1]-r.cum[seg]);}
         }
-        if(bestD<=reach&&bestS>.05&&bestS<r.length-.05)return true;
+        if(bestD<=reach&&bestS>.35&&bestS<r.length-.35)return true;
       }
     }
     return false;

@@ -139,6 +139,33 @@
     { "road": "Granville Street", "from": [628602.27, 5051926.09], "to": [628638.55, 5051899.5], "side": -1, "posts": "timber" },
     { "road": "Prince Street", "from": [627509.78, 5053282.97], "to": [627541.42, 5053278.18], "side": -1, "posts": "metal" },
 
-    { "road": "Southwest Ridge Road", "from": [624360.78, 5100109.48], "to": [624384.09, 5100001.53], "side": -1, "posts": "timber" }
+    { "road": "Southwest Ridge Road", "from": [624360.78, 5100109.48], "to": [624384.09, 5100001.53], "side": -1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [616085.2, 5090954.6], "to": [616087.9, 5091113.6], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [616090.9, 5090998.2], "to": [616094.7, 5091058.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [615635.8, 5092386.7], "to": [615612.6, 5092422.6], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [615637.4, 5092384.1], "to": [615612.6, 5092422.6], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [614048.1, 5093721.9], "to": [614013.7, 5093859.5], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [613933.8, 5094378.7], "to": [613924.1, 5094435.8], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [613933.8, 5094378.7], "to": [613924.1, 5094435.8], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [613813.5, 5094830.3], "to": [613811.6, 5094870.3], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [613814.4, 5095621.3], "to": [613810.4, 5095708.9], "side": -1, "posts": "timber" },
+    { "road": "Main Street", "from": [613861.61, 5095903.24], "to": [613807.99, 5095991.92], "side": -1, "posts": "timber" },
+    { "road": "Main Street", "from": [613856.2, 5095909.2], "to": [613830.5, 5095941.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [613809.6, 5095730.4], "to": [613829.4, 5095851.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [613809.6, 5095730.4], "to": [613807.8, 5095755.3], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [613868.8, 5095909.6], "to": [613905.9, 5095943.1], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [614790.5, 5096479.6], "to": [614938.0, 5096480.8], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619767.1, 5097891.1], "to": [619787.8, 5097929.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619678.9, 5097725.0], "to": [619787.8, 5097929.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619817.2, 5097984.7], "to": [619829.8, 5098006.3], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619836.2, 5098017.6], "to": [619975.8, 5098138.8], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619817.2, 5097984.7], "to": [619831.3, 5098008.9], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619839.9, 5098023.5], "to": [619878.2, 5098069.6], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619897.1, 5098085.9], "to": [619984.3, 5098144.1], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [620072.3, 5098209.5], "to": [620131.6, 5098295.6], "side": 1, "posts": "metal" },
+    { "road": "Highway 19", "from": [613811.55, 5095683.2], "to": [613810.42, 5095708.94], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [615597.82, 5092447.03], "to": [615584.53, 5092468.2], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [615597.82, 5092447.03], "to": [615584.53, 5092468.2], "side": 1, "posts": "timber" }
   ]
 }

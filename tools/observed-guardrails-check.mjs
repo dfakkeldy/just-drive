@@ -140,6 +140,18 @@ function verifyObservedSpans(entry, matched, road, spans, roads, village) {
   const obliqueAccess = railAccess(obliqueNet, () => 20, undefined, false, []);
   const obliqueSpans = planRails(obliqueRoad, () => 20, obliqueAccess, 0, roadLength(obliqueRoad), {});
   assert.ok(obliqueSpans.length >= 8, `oblique driveway within half-width*0.5 must not block valid observed rail (got ${obliqueSpans.length} spans)`);
+  // Regression: a slightly curved approach meeting a bridge deck still reaches the abutment on the inside of the bend.
+  const bentNet = new Roads({
+    roads: [
+      { id: 1, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: false, pts: [[100, 1000], [100, 1099]], guardrailRuns: [{ start: 60, end: 99, side: 1, posts: 'timber' }] },
+      { id: 2, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: true, pts: [[100, 1099], [101.2, 1119]] },
+    ],
+  }, [100, 1099], flatTerrain);
+  const bentRoad = bentNet.roads[0];
+  const bentAccess = railAccess(bentNet, () => 20, undefined, false, []);
+  const bentSpans = planRails(bentRoad, () => 20, bentAccess, 0, roadLength(bentRoad), {});
+  const bentMax = Math.max(...bentSpans.map(s => s.b.along));
+  assert.ok(roadLength(bentRoad) - bentMax <= RAIL.pitch + 1e-6, `curved bridge approach meets abutment within pitch (gap ${(roadLength(bentRoad) - bentMax).toFixed(2)} m)`);
 }
 console.log(`PASS synthetic, privacy, bridge-meeting, driveway-clearance and negative fault checks (${OBSERVED_GUARDRAILS.length} entries)`);
 
