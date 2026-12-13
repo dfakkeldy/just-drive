@@ -103,7 +103,7 @@ export function applyPropertyLookPack(
   // Index primary property records by identity ID so position verification works for both plain and winged buildings.
   const primaryById = new Map<string, Building>();
   for (const b of list) {
-    if (b.shape !== undefined) continue;
+    if (b.shape === 'tank') continue;
     const id = String(b.buildingId ?? b.id);
     if ((b.buildingId ?? b.id) === b.id) primaryById.set(id, b);
   }

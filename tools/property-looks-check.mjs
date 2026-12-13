@@ -735,6 +735,30 @@ const DEFAULT_STYLE = {
   assert.match(mainText, /filterGoneServiceDrops\(/, 'main.ts filters gone service drops');
   assert.match(mainText, /goneMailboxIndices\(/, 'main.ts retires gone mailboxes');
   assert.match(mainText, /!goneIds\.has\(b\.buildingId\s*\?\?\s*b\.id\)/, 'main.ts excludes gone buildings from extraRoofAt');
+
+  // 10) Block-shaped large buildings receive look overrides while storage tanks stay skipped.
+  const blockPrimary = {
+    id: 60, x: 617100, y: 5081100, ground: 10, axisDeg: 0, length: 40, width: 30, eave: 5.5, ridge: 6.5,
+    footprint: mkFoot(617100, 5081100, 40, 30), roof: 'flat', kind: 'large', confidence: 0.9, nearRoad: 1, shape: 'block', buildingId: 60,
+  };
+  const blockWing = {
+    id: 61, buildingId: 60, x: 617120, y: 5081110, ground: 10, axisDeg: 0, length: 20, width: 12, eave: 4.5, ridge: 5.0,
+    footprint: mkFoot(617120, 5081110, 20, 12), roof: 'flat', kind: 'large', confidence: 0.9, nearRoad: 1, shape: 'block',
+  };
+  const tankShape = {
+    id: 62, x: 617200, y: 5081100, ground: 10, axisDeg: 0, length: 12, width: 12, eave: 8.0, ridge: 9.0,
+    footprint: mkFoot(617200, 5081100, 12, 12), roof: 'flat', kind: 'large', confidence: 0.9, nearRoad: 1, shape: 'tank',
+  };
+  const shapePack = {
+    version: 1, area: 'porthood', groups: { g: { label: 'G', roads: ['Highway 19'] } },
+    overrides: {
+      '60': { group: 'g', road: 'Highway 19', at: [617100, 5081100], wall: '#c4c7c9', roof: '#5e6367', trim: '#a62d30', roofMaterial: 'metal', metalCladding: true },
+      '62': { group: 'g', road: 'Highway 19', at: [617200, 5081100], wall: '#ff0000' },
+    },
+  };
+  const shapeApplied = applyPropertyLookPack(shapePack, [blockPrimary, blockWing, tankShape], {});
+  assert.ok(shapeApplied && shapeApplied.styles['60']?.wall === '#c4c7c9', 'block-shaped building receives property-look override');
+  assert.equal(shapeApplied.styles['62'], undefined, 'tank-shaped structure stays excluded from property-look overrides');
 }
 
 // 2. Clean-clone pack validation (runs in CI without data/)
@@ -818,7 +842,7 @@ const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
   'cansocauseway:pointtupper': 139,
   'judique:porthood': 26,
-  'mabou:porthood': 74,
+  'mabou:porthood': 87,
   'pointtupper:westbay': 1,
 };
 const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -1336,6 +1360,11 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
   assert.ok(phAfterDesk.triangles <= phBeforeDesk.triangles,
     `Port Hood desktop triangles grew: ${phAfterDesk.triangles} > ${phBeforeDesk.triangles}`);
   const phStruct = structuralBaseline(phBaseDrawn, phBaseStyles, porthoodPack);
+  const phStructNormal = countPhMesh(phStruct.buildings, phStruct.styles);
+  assert.ok(phAfterNormal.triangles <= phStructNormal.triangles,
+    `Port Hood styling extras grew normal triangles over structural baseline: ${phAfterNormal.triangles} > ${phStructNormal.triangles}`);
+  phStructNormal.mesh.geometry.dispose();
+  phStructNormal.mesh.material.dispose();
   const phBeforeLow = countPhMesh(phStruct.buildings, buildingAppearance('wall-shadows', true, sunDir, phStruct.styles));
   const phAfterLow = countPhMesh(phAfterBuildings, buildingAppearance('wall-shadows', true, sunDir, phAfterStyles));
   const phCams = [
@@ -1378,6 +1407,41 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     phAfterLow.mesh.onBeforeRender(null, null, phCam);
     const afterTris = phAfterLow.mesh.geometry.drawRange.count / 3;
     assert.ok(afterTris <= beforeTris, `Port Hood phone ${name} grew: ${afterTris} > ${beforeTris}`);
+  }
+  // Land-backed Port Hood mail invariance check when gone buildings exist: same stops & order less retired, zero drift on all other stops.
+  if (phApplied.goneIds.size > 0 && fs.existsSync(`${phTerrain}/props.json`)) {
+    const phPropsRaw = readPh('props.json');
+    const phFlat = { low: false, exag: 1, seaLevel: 0, heightAt: () => 10, surfaceAt: () => ({ level: 8 }) };
+    const phRoadsNet = new Roads({ roads: phRoads }, phManifest.village, phFlat);
+    const phRetired = goneMailboxIndices(phSites, phApplied.goneIds, phPropsRaw.mailboxes, phRoads, 'porthood');
+    const phpBefore = new Props(phPropsRaw, phManifest.village, phFlat);
+    const phpAfter = new Props(phPropsRaw, phManifest.village, phFlat, undefined, [], new Map(), undefined, phRetired);
+    const phrBefore = new Route(phRoadsNet, phpBefore, true, 'porthood');
+    const phrAfter = new Route(phRoadsNet, phpAfter, true, 'porthood');
+    for (let r = 0; r < phrBefore.runs.length; r++) {
+      assert.deepEqual(
+        phrAfter.runs[r].stops.map((s) => s.index),
+        phrBefore.runs[r].stops.map((s) => s.index).filter((i) => !phRetired.has(i)),
+        `Port Hood run ${r} keeps exact stops and order less retired`,
+      );
+    }
+    for (let day = 1; day <= 28; day++) {
+      const rB = phrBefore.forDay(day), rA = phrAfter.forDay(day);
+      const dB = makeDay(day, phpBefore.mail.length, { ...rB, allRural: phrBefore.rural, downCandidates: phrBefore.downCandidates });
+      const dA = makeDay(day, phpAfter.mail.length, {
+        ...rA, allRural: phrAfter.rural, downCandidates: phrAfter.downCandidates,
+        seedRural: rA.seedRural ?? rA.rural, seedAllRural: phrAfter.seedRural, seedDownCandidates: phrAfter.seedDownCandidates,
+      });
+      for (let i = 0; i < phpBefore.mail.length; i++) {
+        if (phRetired.has(i)) {
+          assert.deepEqual([dA.pieces[i], dA.stuffed[i], dA.down[i], dA.flags[i]], [0, false, false, false]);
+        } else {
+          assert.deepEqual([dA.pieces[i], dA.stuffed[i], dA.down[i], dA.flags[i]], [dB.pieces[i], dB.stuffed[i], dB.down[i], dB.flags[i]],
+            `Port Hood live mailbox ${i} changed on day ${day}`);
+        }
+      }
+    }
+    console.log(`PASS property-looks porthood mail invariance: ${phApplied.goneIds.size} gone buildings retired ${phRetired.size} mailboxes with zero drift on remaining stops`);
   }
   console.log(`PASS property-looks porthood: ${phCount} overrides; normal ${phAfterNormal.triangles} <= ${phBeforeNormal.triangles}; desktop ${phAfterDesk.triangles} <= ${phBeforeDesk.triangles}; all ${phCams.length} phone cells did not grow`);
   for (const mesh of [phBeforeNormal, phAfterNormal, phBeforeDesk, phAfterDesk, phBeforeLow, phAfterLow]) {
@@ -1649,7 +1713,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
 // (Per-area foundation floorGround stays bound to each area's local terrain mesh and building-foundations.json.)
 {
   const EXPECTED_UNOVERRIDDEN_MIN = {
-    'mabou:porthood': 90,
+    'mabou:porthood': 80,
     'cansocauseway:judique': 20,
     'judique:westbay': 125,
     'cansocauseway:pointtupper': 450,
@@ -1680,7 +1744,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
     const harmonized = harmonizeSharedBuildings(applied?.buildings ?? raw, mergedStyles, roads, protectedIds);
     const primById = new Map();
     for (const b of harmonized.buildings) {
-      if (b.shape !== undefined || (b.buildingId ?? b.id) !== b.id) continue;
+      if (b.shape === 'tank' || (b.buildingId ?? b.id) !== b.id) continue;
       primById.set(String(b.id), b);
     }
     // Final harmonized slope safety with foundations applied: no un-overridden shared building on a >= 0.5 m
@@ -1848,7 +1912,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
   }
   if (loaded.length >= 2) {
     if (loaded.length === areaDirs.length) {
-      assert.ok(checkedUnoverridden >= 790, `expected >= 790 un-overridden shared buildings checked, got ${checkedUnoverridden}`);
+      assert.ok(checkedUnoverridden >= 775, `expected >= 775 un-overridden shared buildings checked, got ${checkedUnoverridden}`);
     }
     // Verify Mabou's explicit kind:'barn' overrides (1188, 1370, 1665) are preserved after harmonizeSharedBuildings.
     const mb = loaded.find((x) => x.area === 'mabou');
