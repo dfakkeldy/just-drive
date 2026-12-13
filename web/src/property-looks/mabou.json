@@ -170,7 +170,7 @@
       "road": "Highland Street",
       "at": [
         624406.7,
-        5103276.0
+        5103276
       ],
       "wall": "#6c7074",
       "roof": "#3e4144",
@@ -238,7 +238,7 @@
       "group": "mabou-village",
       "road": "Highland Street",
       "at": [
-        624282.0,
+        624282,
         5103218.8
       ],
       "wall": "#e6e6df",
@@ -328,7 +328,7 @@
       "road": "Mabou Harbour Road",
       "at": [
         624131.5,
-        5103312.0
+        5103312
       ],
       "wall": "#776c64",
       "roof": "#44474b",
@@ -398,7 +398,7 @@
       "road": "Highway 19",
       "at": [
         623955.7,
-        5103057.0
+        5103057
       ],
       "wall": "#9a9790",
       "roof": "#494c4f",
@@ -441,7 +441,7 @@
       "group": "mabou-village",
       "road": "Maple Street",
       "at": [
-        623729.0,
+        623729,
         5103617.2
       ],
       "wall": "#eaebe6",
@@ -463,7 +463,7 @@
       "group": "mabou-village",
       "road": "Mabou Harbour Road",
       "at": [
-        624336.0,
+        624336,
         5103357.3
       ],
       "wall": "#7f8c94",
@@ -686,7 +686,7 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        624346.0,
+        624346,
         5103341.5
       ],
       "wall": "#a7a8a1",
@@ -728,7 +728,7 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        623590.0,
+        623590,
         5102711.4
       ],
       "wall": "#7c8b7f",
@@ -794,8 +794,8 @@
       "group": "mabou-village",
       "road": "Mabou Harbour Road",
       "at": [
-        623714.0,
-        5103750.0
+        623714,
+        5103750
       ],
       "kind": "house",
       "wall": "#dcdbd2",
@@ -842,8 +842,8 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        624981.0,
-        5103645.0
+        624981,
+        5103645
       ],
       "wall": "#c7bea9",
       "roof": "#525558",
@@ -934,7 +934,7 @@
       "trim": "#eaeae4",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 7.24,
       "entrance": "front porch",
       "front": {
@@ -950,7 +950,7 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        624396.0,
+        624396,
         5103384.9
       ],
       "wall": "#4d4a49",
@@ -989,7 +989,7 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        624637.0,
+        624637,
         5103427.1
       ],
       "wall": "#e3e4df",
@@ -1028,7 +1028,7 @@
       "group": "mabou-village",
       "road": "Mabou Harbour Road",
       "at": [
-        623501.0,
+        623501,
         5104059.5
       ],
       "wall": "#eaeae4",
@@ -1091,7 +1091,7 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        624277.0,
+        624277,
         5103251.5
       ],
       "wall": "#ecece7",
@@ -1114,7 +1114,7 @@
       "group": "mabou-village",
       "road": "Highland Street",
       "at": [
-        624436.0,
+        624436,
         5103296.3
       ],
       "wall": "#768087",
@@ -1400,7 +1400,7 @@
       "road": "Birch Street",
       "at": [
         623737.2,
-        5103495.0
+        5103495
       ],
       "wall": "#e4e6e4",
       "roof": "#484b4e",
@@ -1569,7 +1569,7 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        624391.0,
+        624391,
         5103356.9
       ],
       "wall": "#6e7672",
@@ -1727,7 +1727,7 @@
       "road": "Highway 19",
       "at": [
         624603.9,
-        5103481.0
+        5103481
       ],
       "kind": "shed",
       "wall": "#6e7e87",
@@ -1884,8 +1884,8 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        623621.0,
-        5102801.0
+        623621,
+        5102801
       ],
       "kind": "house",
       "wall": "#8c948c",
@@ -1996,7 +1996,7 @@
       "trim": "#e5e3db",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 7.43,
       "entrance": "front porch",
       "front": {
@@ -2013,7 +2013,7 @@
       "road": "Highway 19",
       "at": [
         616096.6,
-        5096399.0
+        5096399
       ],
       "wall": "#cbb892",
       "roof": "#3e4246",
@@ -2034,7 +2034,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        616304.0,
+        616304,
         5096542.2
       ],
       "wall": "#a33d36",
@@ -2043,7 +2043,7 @@
       "door": "#f2f1eb",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 7.6,
       "entrance": "front porch",
       "front": {
@@ -2131,7 +2131,7 @@
       "road": "Highway 19",
       "at": [
         616989.9,
-        5096846.0
+        5096846
       ],
       "wall": "#d4d2cc",
       "roof": "#3e4246",
@@ -2165,8 +2165,8 @@
       "door": "#702e26",
       "roofMaterial": "metal",
       "storeys": 2,
-      "eave": 5.0,
-      "ridge": 7.0,
+      "eave": 5,
+      "ridge": 7,
       "entrance": "none",
       "front": {
         "end": false,
@@ -2258,7 +2258,7 @@
       "trim": "#eef0eb",
       "door": "#696d6d",
       "roofMaterial": "metal",
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 6.8,
       "entrance": "none",
       "chimney": false,
@@ -2299,7 +2299,7 @@
       "trim": "#f2f1eb",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 8.8,
       "entrance": "none",
       "front": {
@@ -2407,8 +2407,8 @@
       "roof": "#9aa09e",
       "roofMaterial": "metal",
       "storeys": 2,
-      "eave": 5.0,
-      "ridge": 8.0,
+      "eave": 5,
+      "ridge": 8,
       "entrance": "none",
       "front": {
         "end": true,
@@ -2518,8 +2518,8 @@
       "trim": "#f4f1ea",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
-      "ridge": 8.0,
+      "eave": 5,
+      "ridge": 8,
       "entrance": "front porch",
       "front": {
         "end": true,
@@ -2541,7 +2541,7 @@
       "roof": "#3e4246",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 9.4,
       "entrance": "none",
       "front": {
@@ -2887,8 +2887,8 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        625931.0,
-        5104402.0
+        625931,
+        5104402
       ],
       "kind": "house",
       "wall": "#8a9096",
@@ -2896,7 +2896,7 @@
       "trim": "#f4f1ea",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 7.2,
       "entrance": "none",
       "front": {
@@ -2913,7 +2913,7 @@
       "road": "Highway 19",
       "at": [
         627017.3,
-        5108020.0
+        5108020
       ],
       "wall": "#8a8680",
       "roof": "#3e4246",
@@ -3004,7 +3004,7 @@
       "road": "Highway 19",
       "at": [
         628476.7,
-        5109792.0
+        5109792
       ],
       "wall": "#e6e4dc",
       "roof": "#9aa09e",
@@ -3048,7 +3048,7 @@
       "road": "Highway 19",
       "at": [
         628559.9,
-        5110077.0
+        5110077
       ],
       "wall": "#8e9498",
       "roof": "#9aa09e",
@@ -3155,7 +3155,7 @@
       "road": "Mabou Harbour Road",
       "at": [
         618548.3,
-        5105162.0
+        5105162
       ],
       "wall": "#e6e4dc",
       "roof": "#3d5c48",
@@ -3212,7 +3212,7 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Harbour Road",
       "at": [
-        618832.0,
+        618832,
         5105045.2
       ],
       "wall": "#e6dcc4",
@@ -3220,7 +3220,7 @@
       "trim": "#e6e4dc",
       "roofMaterial": "metal",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "entrance": "front porch",
       "chimney": false,
       "dormer": false,
@@ -3265,7 +3265,7 @@
       "trim": "#e6e4dc",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -3336,7 +3336,7 @@
       "road": "Mabou Harbour Road",
       "at": [
         622025.5,
-        5104637.0
+        5104637
       ],
       "wall": "#345864",
       "roof": "#8e9493",
@@ -3357,7 +3357,7 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Harbour Road",
       "at": [
-        622001.0,
+        622001,
         5104866.3
       ],
       "wall": "#e6e4dc",
@@ -3378,8 +3378,8 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Harbour Road",
       "at": [
-        622365.0,
-        5104694.0
+        622365,
+        5104694
       ],
       "wall": "#e6e4dc",
       "roof": "#8e9493",
@@ -3405,7 +3405,7 @@
       "roofMaterial": "shingle",
       "door": "#a33d36",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "entrance": "front porch",
       "chimney": false,
       "dormer": false,
@@ -3459,7 +3459,7 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Harbour Road",
       "at": [
-        623485.0,
+        623485,
         5104058.8
       ],
       "wall": "#e6e4dc",
@@ -3485,7 +3485,7 @@
       "trim": "#e6e4dc",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -3497,7 +3497,7 @@
       "road": "Mabou Harbour Road",
       "at": [
         623158.9,
-        5104124.0
+        5104124
       ],
       "wall": "#7a8286",
       "roof": "#5a5e62",
@@ -3516,7 +3516,7 @@
       "road": "Mabou Mines Road",
       "at": [
         618983.3,
-        5109116.0
+        5109116
       ],
       "wall": "#7a8288",
       "roof": "#3a3d40",
@@ -3538,7 +3538,7 @@
       "road": "Mabou Mines Road",
       "at": [
         619098.9,
-        5110279.0
+        5110279
       ],
       "wall": "#e8e0c8",
       "roof": "#d0d4d2",
@@ -3558,8 +3558,8 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Mines Road",
       "at": [
-        619157.0,
-        5110238.0
+        619157,
+        5110238
       ],
       "wall": "#ecece6",
       "roof": "#d4d6d3",
@@ -3695,7 +3695,7 @@
       "road": "Rankinville Road",
       "at": [
         624518.8,
-        5102540.0
+        5102540
       ],
       "wall": "#8c9091",
       "roof": "#3e4144",
@@ -3756,8 +3756,8 @@
       "roofMaterial": "shingle",
       "roofShape": "gable",
       "storeys": 2,
-      "eave": 5.0,
-      "ridge": 7.0,
+      "eave": 5,
+      "ridge": 7,
       "entrance": "deck",
       "front": {
         "end": false,
@@ -3833,7 +3833,7 @@
       "group": "west-and-southwest-mabou",
       "road": "Little Mabou Road",
       "at": [
-        618477.0,
+        618477,
         5103092.5
       ],
       "wall": "#c8bba6",
@@ -3871,7 +3871,7 @@
       "group": "west-and-southwest-mabou",
       "road": "Little Mabou Road",
       "at": [
-        616442.0,
+        616442,
         5102860.7
       ],
       "wall": "#f2f0ea",
@@ -4044,7 +4044,7 @@
       "trim": "#f4f1ea",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 7.4,
       "entrance": "front porch",
       "front": {
@@ -4083,7 +4083,7 @@
       "road": "Southwest Ridge Road",
       "at": [
         623952.2,
-        5102698.0
+        5102698
       ],
       "wall": "#b4332c",
       "roof": "#8e9493",
@@ -4122,7 +4122,7 @@
       "attachedGarage": {
         "end": false,
         "side": 1,
-        "offset": -5.0,
+        "offset": -5,
         "width": 3.2,
         "doors": 1,
         "door": "#eceae4"
@@ -4136,7 +4136,7 @@
       "road": "Southwest Ridge Road",
       "at": [
         624014.6,
-        5102640.0
+        5102640
       ],
       "wall": "#3c4148",
       "roof": "#3a3d40",
@@ -4144,7 +4144,7 @@
       "door": "#a33d36",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 6.6,
       "entrance": "front porch",
       "front": {
@@ -4223,7 +4223,7 @@
       "group": "west-and-southwest-mabou",
       "road": "Southwest Ridge Road",
       "at": [
-        624031.0,
+        624031,
         5101057.2
       ],
       "wall": "#f4f1ea",
@@ -4248,15 +4248,15 @@
       "group": "west-and-southwest-mabou",
       "road": "Southwest Ridge Road",
       "at": [
-        624065.0,
-        5100475.0
+        624065,
+        5100475
       ],
       "wall": "#e4d3b0",
       "roof": "#323538",
       "trim": "#f0efe9",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 6.6,
       "entrance": "none",
       "front": {
@@ -4333,7 +4333,7 @@
       "group": "blackstone-and-mull-river",
       "road": "Blackstone Road",
       "at": [
-        631124.0,
+        631124,
         5109772.8
       ],
       "wall": "#f4f2ec",
@@ -4396,7 +4396,7 @@
       "road": "Smithville Road",
       "at": [
         627847.6,
-        5105375.0
+        5105375
       ],
       "kind": "house",
       "wall": "#f3f2ec",
@@ -4418,7 +4418,7 @@
       "road": "Smithville Road",
       "at": [
         628338.9,
-        5106419.0
+        5106419
       ],
       "wall": "#d5d8db",
       "roof": "#8e9493",
@@ -4515,7 +4515,7 @@
       "roof": "#3c6e48",
       "trim": "#f7f5ef",
       "roofMaterial": "metal",
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 7.5,
       "chimney": false,
       "dormer": false,
@@ -4560,8 +4560,8 @@
       "group": "highway-252-and-glendyer",
       "road": "Beaton Road",
       "at": [
-        625642.0,
-        5101610.0
+        625642,
+        5101610
       ],
       "entrance": "none",
       "chimney": true,
@@ -4627,7 +4627,7 @@
       "road": "Beaton Road",
       "at": [
         625932.9,
-        5100894.0
+        5100894
       ],
       "entrance": "none",
       "chimney": false,
@@ -4654,7 +4654,7 @@
       "trim": "#f4f2ec",
       "roofMaterial": "metal",
       "eave": 4.5,
-      "ridge": 8.0
+      "ridge": 8
     },
     "133": {
       "group": "highway-252-and-glendyer",
@@ -4727,7 +4727,7 @@
       "group": "highway-252-and-glendyer",
       "road": "Highway 252",
       "at": [
-        627159.0,
+        627159,
         5103624.8
       ],
       "entrance": "none",
@@ -4760,7 +4760,7 @@
       "road": "Highway 252",
       "at": [
         627659.5,
-        5103325.0
+        5103325
       ],
       "entrance": "none",
       "chimney": false,
@@ -4791,7 +4791,7 @@
       "group": "highway-252-and-glendyer",
       "road": "Highway 252",
       "at": [
-        627816.0,
+        627816,
         5103157.9
       ],
       "entrance": "none",
@@ -4905,8 +4905,8 @@
       "group": "highway-252-and-glendyer",
       "road": "Highway 252",
       "at": [
-        630670.0,
-        5100663.0
+        630670,
+        5100663
       ],
       "entrance": "none",
       "chimney": false,
@@ -5037,7 +5037,7 @@
       "road": "MacLeods Road",
       "at": [
         624868.1,
-        5099156.0
+        5099156
       ],
       "entrance": "none",
       "chimney": false,
@@ -5191,7 +5191,7 @@
       "road": "Blackstone Road",
       "at": [
         630407.3,
-        5110252.0
+        5110252
       ],
       "wall": "#dadcd9",
       "roof": "#787e84",
@@ -5203,7 +5203,7 @@
       "group": "blackstone-and-mull-river",
       "road": "Blackstone Road",
       "at": [
-        630427.0,
+        630427,
         5110336.5
       ],
       "wall": "#a6acb0",
@@ -5215,8 +5215,8 @@
       "group": "blackstone-and-mull-river",
       "road": "Smithville Road",
       "at": [
-        627805.0,
-        5105279.0
+        627805,
+        5105279
       ],
       "wall": "#ecebe5",
       "roof": "#3e4246",
@@ -5280,7 +5280,7 @@
       "group": "blackstone-and-mull-river",
       "road": "Smithville Road",
       "at": [
-        630053.0,
+        630053,
         5108191.3
       ],
       "wall": "#e6e4d8",
@@ -5305,7 +5305,7 @@
       "group": "blackstone-and-mull-river",
       "road": "Smithville Road",
       "at": [
-        627616.0,
+        627616,
         5105087.5
       ],
       "wall": "#833d32",
@@ -5342,7 +5342,7 @@
       "road": "Smithville Road",
       "at": [
         628874.8,
-        5107167.0
+        5107167
       ],
       "wall": "#983b34",
       "roof": "#9ea4a4",
@@ -5438,7 +5438,7 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Harbour Road",
       "at": [
-        620296.0,
+        620296,
         5104737.9
       ],
       "wall": "#e5e5dd",
@@ -5451,7 +5451,7 @@
       "road": "Mabou Harbour Road",
       "at": [
         623468.4,
-        5103947.0
+        5103947
       ],
       "wall": "#4b89be",
       "roof": "#4c5055",
@@ -5491,8 +5491,8 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Harbour Road",
       "at": [
-        618734.0,
-        5105065.0
+        618734,
+        5105065
       ],
       "wall": "#5e7486",
       "roof": "#42464a",
@@ -5554,7 +5554,7 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Harbour Road",
       "at": [
-        622195.0,
+        622195,
         5104677.5
       ],
       "wall": "#7d2d30",
@@ -5592,8 +5592,8 @@
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Harbour Road",
       "at": [
-        622548.0,
-        5104754.0
+        622548,
+        5104754
       ],
       "wall": "#5e7994",
       "roof": "#505458",
@@ -5829,8 +5829,8 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        622357.0,
-        5101693.0
+        622357,
+        5101693
       ],
       "wall": "#8f8377",
       "roof": "#54585c",
@@ -5868,7 +5868,7 @@
       "road": "Highway 19",
       "at": [
         622261.5,
-        5101493.0
+        5101493
       ],
       "wall": "#c8ccc9",
       "roof": "#c4c8c5",
@@ -5919,7 +5919,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        621446.0,
+        621446,
         5100703.7
       ],
       "wall": "#e8e8e2",
@@ -5958,7 +5958,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        628791.0,
+        628791,
         5110426.6
       ],
       "wall": "#4e5358",
@@ -6022,7 +6022,7 @@
       "group": "west-and-southwest-mabou",
       "road": "Southwest Ridge Road",
       "at": [
-        624008.0,
+        624008,
         5102021.6
       ],
       "kind": "house",
@@ -6037,8 +6037,8 @@
       "group": "west-and-southwest-mabou",
       "road": "Southwest Ridge Road",
       "at": [
-        623938.0,
-        5102620.0
+        623938,
+        5102620
       ],
       "wall": "#e8e3d2",
       "roof": "#585c60",
@@ -6064,7 +6064,7 @@
       "road": "Southwest Ridge Road",
       "at": [
         624177.5,
-        5101526.0
+        5101526
       ],
       "wall": "#e8e8e2",
       "roof": "#54585c",
@@ -6442,7 +6442,7 @@
       "road": "Highway 252",
       "at": [
         625486.6,
-        5103597.0
+        5103597
       ],
       "wall": "#ecebe6",
       "roof": "#42464a",
@@ -6466,7 +6466,7 @@
       "road": "Highway 252",
       "at": [
         630331.7,
-        5100574.0
+        5100574
       ],
       "wall": "#4e565e",
       "roof": "#44484c",
@@ -6477,7 +6477,7 @@
       "group": "highway-252-and-glendyer",
       "road": "Highway 252",
       "at": [
-        630479.0,
+        630479,
         5100670.8
       ],
       "wall": "#b2c2ae",
@@ -6515,7 +6515,7 @@
       "road": "Highway 252",
       "at": [
         627847.5,
-        5103253.0
+        5103253
       ],
       "wall": "#eaeae4",
       "roof": "#8e9396",
@@ -6538,7 +6538,7 @@
       "group": "highway-252-and-glendyer",
       "road": "Highway 252",
       "at": [
-        631702.0,
+        631702,
         5101137.2
       ],
       "wall": "#e4e5e0",
@@ -6564,7 +6564,7 @@
       "group": "highway-252-and-glendyer",
       "road": "Highway 252",
       "at": [
-        630751.0,
+        630751,
         5100710.7
       ],
       "wall": "#584840",
@@ -6578,7 +6578,7 @@
       "road": "Highway 252",
       "at": [
         630721.7,
-        5100798.0
+        5100798
       ],
       "wall": "#966d48",
       "roof": "#666a6e",
@@ -6616,8 +6616,8 @@
       "group": "mabou-harbour-and-mines",
       "road": "Rankinville Road",
       "at": [
-        625663.0,
-        5101985.0
+        625663,
+        5101985
       ],
       "wall": "#a63834",
       "roof": "#9ea4a6",
@@ -6655,7 +6655,7 @@
       "road": "Rankinville Road",
       "at": [
         625894.6,
-        5102094.0
+        5102094
       ],
       "wall": "#96463d",
       "roof": "#5e6368",
@@ -6731,7 +6731,7 @@
       "road": "Mull River Road",
       "at": [
         628541.9,
-        5101313.0
+        5101313
       ],
       "wall": "#d8d6ce",
       "roof": "#4c4844",
@@ -6743,8 +6743,8 @@
       "group": "highway-252-and-glendyer",
       "road": "Highway 252",
       "at": [
-        625567.0,
-        5103558.0
+        625567,
+        5103558
       ],
       "kind": "shed",
       "wall": "#ecebe6",
@@ -6760,7 +6760,7 @@
       "road": "Highway 252",
       "at": [
         625752.3,
-        5103507.0
+        5103507
       ],
       "kind": "shed",
       "wall": "#cdd2ce",
@@ -6777,7 +6777,7 @@
       "road": "Highway 252",
       "at": [
         625549.7,
-        5103588.0
+        5103588
       ],
       "wall": "#8c5d50",
       "roof": "#666b70",
@@ -6816,7 +6816,7 @@
       "road": "Mabou Harbour Road",
       "at": [
         618348.5,
-        5105113.0
+        5105113
       ],
       "wall": "#9ab0c0",
       "roof": "#43474c",
@@ -6855,7 +6855,7 @@
       "road": "Mabou Harbour Road",
       "at": [
         619204.5,
-        5104979.0
+        5104979
       ],
       "wall": "#ada69c",
       "roof": "#4a4e52",
@@ -6894,7 +6894,7 @@
       "road": "Rankinville Road",
       "at": [
         625878.8,
-        5102182.0
+        5102182
       ],
       "wall": "#e2e2dc",
       "roof": "#4a443e",
@@ -6920,7 +6920,7 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        624881.0,
+        624881,
         5103663.4
       ],
       "wall": "#a6a094",
@@ -6972,7 +6972,7 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        624521.0,
+        624521,
         5103391.5
       ],
       "wall": "#e6e6e0",
@@ -6997,8 +6997,8 @@
       "group": "mabou-village",
       "road": "Highway 19",
       "at": [
-        625024.0,
-        5103565.0
+        625024,
+        5103565
       ],
       "wall": "#4d4b44",
       "roof": "#3e4145",
@@ -7009,7 +7009,7 @@
       "group": "mabou-village",
       "road": "Highland Street",
       "at": [
-        624385.0,
+        624385,
         5103222.1
       ],
       "wall": "#725e56",
@@ -7036,7 +7036,7 @@
       "road": "Birch Street",
       "at": [
         623751.5,
-        5103470.0
+        5103470
       ],
       "kind": "shed",
       "wall": "#8c2e2c",
@@ -7177,7 +7177,7 @@
       "group": "west-and-southwest-mabou",
       "road": "Hunters Road",
       "at": [
-        620419.0,
+        620419,
         5101685.5
       ],
       "wall": "#e3e2db",
@@ -7321,7 +7321,7 @@
       "group": "west-and-southwest-mabou",
       "road": "New Rocky Ridge Road",
       "at": [
-        618113.0,
+        618113,
         5101799.5
       ],
       "wall": "#4d5c4e",
@@ -7387,7 +7387,7 @@
       "group": "west-and-southwest-mabou",
       "road": "New Rocky Ridge Road",
       "at": [
-        618846.0,
+        618846,
         5103007.5
       ],
       "wall": "#d4cfc3",
@@ -7402,7 +7402,7 @@
       "road": "Upper Southwest Mabou Road",
       "at": [
         616910.5,
-        5096224.0
+        5096224
       ],
       "wall": "#8b9296",
       "roof": "#694e45",
@@ -7453,7 +7453,7 @@
       "group": "mabou-village",
       "road": "Justin Road",
       "at": [
-        617124.0,
+        617124,
         5096983.5
       ],
       "wall": "#9eb8c4",
@@ -7744,7 +7744,7 @@
       "road": "Blackstone Road",
       "at": [
         632827.3,
-        5111591.0
+        5111591
       ],
       "kind": "house",
       "wall": "#3a516b",
@@ -7779,8 +7779,8 @@
       "group": "blackstone-and-mull-river",
       "road": "Blackstone Road",
       "at": [
-        632861.0,
-        5111923.0
+        632861,
+        5111923
       ],
       "kind": "house",
       "wall": "#e8eaec",
@@ -7918,7 +7918,7 @@
       "group": "highway-252-and-glendyer",
       "road": "MacLeods Road",
       "at": [
-        625874.0,
+        625874,
         5098420.5
       ],
       "kind": "shed",
@@ -8193,7 +8193,7 @@
       "road": "Barra Lane",
       "at": [
         624577.5,
-        5103557.0
+        5103557
       ],
       "wall": "#9c8d7d",
       "roof": "#5c534c",
@@ -8220,7 +8220,7 @@
       "road": "Mabou Mines Road",
       "at": [
         619398.15,
-        5108993.0
+        5108993
       ],
       "wall": "#a7adb0",
       "roof": "#878d91",
@@ -8296,7 +8296,7 @@
       "group": "mabou-village",
       "road": "Mabou Road",
       "at": [
-        619600.0,
+        619600,
         5097457.7
       ],
       "wall": "#9da09d",
@@ -8426,7 +8426,7 @@
       "group": "mabou-harbour-and-mines",
       "road": "Rankinville Road",
       "at": [
-        627123.0,
+        627123,
         5102935.2
       ],
       "wall": "#8d8a74",
@@ -8452,7 +8452,7 @@
       "road": "Mabou Harbour Road",
       "at": [
         619290.5,
-        5105080.0
+        5105080
       ],
       "wall": "#6a7e8f",
       "roof": "#464b50",
@@ -8470,6 +8470,192 @@
       "roof": "#6d3530",
       "trim": "#7d2d2d",
       "door": "#c2c0b8"
+    },
+    "67": {
+      "group": "other-mabou-roads",
+      "road": "Dunmore Road",
+      "at": [
+        616233.1,
+        5095266
+      ],
+      "kind": "barn",
+      "wall": "#9ea3a5",
+      "roof": "#8c9296",
+      "trim": "#d8dad6",
+      "roofMaterial": "metal",
+      "entrance": "none"
+    },
+    "220": {
+      "group": "other-mabou-roads",
+      "road": "Dunmore Road",
+      "at": [
+        616255.3,
+        5095176.5
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "eave": 3.1,
+      "ridge": 5.2,
+      "wall": "#4a3b34",
+      "roof": "#404347",
+      "trim": "#eaeae4",
+      "door": "#eaeae4",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "chimney": false
+    },
+    "356": {
+      "group": "mabou-village",
+      "road": "Mabou Road",
+      "at": [
+        619734.5,
+        5097409.9
+      ],
+      "kind": "shed",
+      "wall": "#7c8082",
+      "roof": "#7a7f82",
+      "trim": "#e6e6e0",
+      "door": "#e8e8e2",
+      "roofMaterial": "metal",
+      "rollUpDoor": true,
+      "entrance": "none",
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "375": {
+      "group": "mabou-village",
+      "road": "Mabou Road",
+      "at": [
+        619601.5,
+        5095386.1
+      ],
+      "kind": "house",
+      "wall": "#e4e4de",
+      "roof": "#6d7175",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "storeys": 1,
+      "entrance": "none",
+      "chimney": true,
+      "door": "#43534d"
+    },
+    "413": {
+      "group": "mabou-village",
+      "road": "Mabou Road",
+      "at": [
+        619605,
+        5095669
+      ],
+      "gone": true
+    },
+    "421": {
+      "group": "west-and-southwest-mabou",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        616800.8,
+        5096734.2
+      ],
+      "gone": true
+    },
+    "733": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        618813.2,
+        5103057.5
+      ],
+      "gone": true
+    },
+    "737": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        618744.5,
+        5103065
+      ],
+      "gone": true
+    },
+    "913": {
+      "group": "highway-252-and-glendyer",
+      "road": "New Ferry Road",
+      "at": [
+        619503.4,
+        5103249.3
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#d4cec0",
+      "roof": "#54585c",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle"
+    },
+    "1247": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        619375.5,
+        5102766.5
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#c8ccc6",
+      "roof": "#6e7275",
+      "trim": "#d8dad4",
+      "roofMaterial": "shingle",
+      "door": "#43534d"
+    },
+    "1390": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        616749.5,
+        5096704
+      ],
+      "kind": "house",
+      "wall": "#7d3832",
+      "roof": "#464341",
+      "trim": "#e6e6de",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "entrance": "none",
+      "door": "#43534d"
+    },
+    "1392": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        616773,
+        5096727.4
+      ],
+      "kind": "house",
+      "wall": "#e6e6df",
+      "roof": "#6b7074",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "entrance": "none",
+      "door": "#5d2e26"
+    },
+    "1406": {
+      "group": "mabou-village",
+      "road": "Mabou Road",
+      "at": [
+        619524.5,
+        5095964.2
+      ],
+      "kind": "shed",
+      "wall": "#9aa2a8",
+      "roof": "#803230",
+      "trim": "#a4acb2",
+      "roofMaterial": "metal",
+      "rollUpDoor": true,
+      "entrance": "none",
+      "chimney": false,
+      "door": "#363a3e"
     }
   }
 }

@@ -44,11 +44,13 @@
         "East Street",
         "Fraser Street",
         "Hawthorne Road",
+        "Joe Effie Road",
         "Justin Road",
         "Mabou Road",
         "Reynolds Street",
         "Shore Road",
-        "Water Street"
+        "Water Street",
+        "Wharf Road"
       ]
     },
     "dunmore-road": {
@@ -86,7 +88,9 @@
       "wall": "#467c8c",
       "roof": "#7a8086",
       "trim": "#f2f2ee",
-      "door": "#eceee8"
+      "door": "#eceee8",
+      "kind": "large",
+      "roofMaterial": "metal"
     },
     "2": {
       "group": "main-street",
@@ -97,7 +101,8 @@
       ],
       "wall": "#7c3c36",
       "roof": "#3a3e44",
-      "trim": "#d6cbb8"
+      "trim": "#d6cbb8",
+      "kind": "large"
     },
     "3": {
       "group": "other-porthood-roads",
@@ -106,9 +111,15 @@
         613304,
         5097531.3
       ],
-      "wall": "#9a403a",
+      "wall": "#a85c48",
       "roof": "#464a4f",
-      "trim": "#f2f2ee"
+      "trim": "#ecece6",
+      "kind": "large",
+      "roofShape": "hip",
+      "eave": 7,
+      "ridge": 9.5,
+      "roofMaterial": "shingle",
+      "chimney": true
     },
     "4": {
       "group": "highway-19",
@@ -133,7 +144,8 @@
       "wall": "#354868",
       "roof": "#767c82",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "large"
     },
     "12": {
       "group": "little-mabou-road",
@@ -202,7 +214,8 @@
       "wall": "#2f3438",
       "roof": "#6e7377",
       "trim": "#464b4f",
-      "door": "#2c3033"
+      "door": "#2c3033",
+      "roofMaterial": "metal"
     },
     "25": {
       "group": "main-street",
@@ -224,7 +237,8 @@
       ],
       "wall": "#529298",
       "roof": "#943632",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "roofMaterial": "metal"
     },
     "30": {
       "group": "other-porthood-roads",
@@ -246,7 +260,8 @@
       ],
       "wall": "#883030",
       "roof": "#92989e",
-      "trim": "#e8eae6"
+      "trim": "#e8eae6",
+      "roofMaterial": "metal"
     },
     "32": {
       "group": "dunmore-road",
@@ -292,7 +307,8 @@
       "roof": "#484c52",
       "trim": "#eeede8",
       "door": "#323539",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "large"
     },
     "40": {
       "group": "highway-19",
@@ -303,7 +319,8 @@
       ],
       "wall": "#8c8884",
       "roof": "#4c5054",
-      "trim": "#e8eae6"
+      "trim": "#e8eae6",
+      "kind": "large"
     },
     "41": {
       "group": "main-street",
@@ -314,7 +331,8 @@
       ],
       "wall": "#b83c52",
       "roof": "#8e9498",
-      "trim": "#f4f4f0"
+      "trim": "#f4f4f0",
+      "kind": "house"
     },
     "43": {
       "group": "main-street",
@@ -323,9 +341,10 @@
         613725,
         5096926.7
       ],
-      "wall": "#c4bfb0",
+      "wall": "#5a3940",
       "roof": "#6e7378",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "satelliteDish": false
     },
     "44": {
       "group": "high-road",
@@ -347,7 +366,8 @@
       ],
       "wall": "#e2dfc4",
       "roof": "#4a4e54",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "rollUpDoor": true
     },
     "46": {
       "group": "high-road",
@@ -370,7 +390,8 @@
       "wall": "#7c868e",
       "roof": "#40444a",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "48": {
       "group": "high-road",
@@ -391,10 +412,14 @@
         613883,
         5096754.2
       ],
-      "wall": "#b4aaa0",
-      "roof": "#54585c",
-      "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "wall": "#d4d7da",
+      "roof": "#d8dce0",
+      "trim": "#dce0e4",
+      "door": "#3c4044",
+      "kind": "barn",
+      "roofShape": "gambrel",
+      "roofMaterial": "metal",
+      "barnDoors": 1
     },
     "51": {
       "group": "high-road",
@@ -403,9 +428,15 @@
         613866.1,
         5096798.1
       ],
-      "wall": "#4e78a4",
-      "roof": "#585e64",
-      "trim": "#f4f4f0"
+      "wall": "#4a7090",
+      "roof": "#484c52",
+      "trim": "#ecece6",
+      "kind": "house",
+      "door": "#c9a83e",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.2,
+      "ridge": 8
     },
     "52": {
       "group": "high-road",
@@ -414,11 +445,16 @@
         613813.6,
         5096829.4
       ],
-      "wall": "#e6d65c",
+      "wall": "#dbc65a",
       "roof": "#44484d",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 7,
+      "entrance": "deck",
+      "shutters": false
     },
     "53": {
       "group": "high-road",
@@ -428,8 +464,15 @@
         5096851.8
       ],
       "wall": "#eaebe8",
-      "roof": "#3e4246",
-      "trim": "#f4f4f0"
+      "roof": "#684542",
+      "trim": "#f4f4f0",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "storeys": 2,
+      "eave": 5.5,
+      "ridge": 8.2,
+      "entrance": "front porch",
+      "chimney": true
     },
     "54": {
       "group": "high-road",
@@ -455,10 +498,14 @@
         613768.5,
         5096822.2
       ],
-      "wall": "#5c4a46",
-      "roof": "#4a4444",
+      "wall": "#665b54",
+      "roof": "#86282c",
       "trim": "#eeeae4",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#ecece6",
+      "storeys": 1,
+      "dormer": false,
+      "entrance": "none"
     },
     "56": {
       "group": "high-road",
@@ -468,8 +515,15 @@
         5096788.2
       ],
       "wall": "#e6e8e6",
-      "roof": "#6c4a46",
-      "trim": "#f2f2ee"
+      "roof": "#8a745c",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 6.8,
+      "chimney": true,
+      "dormer": true,
+      "dormers": 1
     },
     "57": {
       "group": "high-road",
@@ -479,8 +533,14 @@
         5096756.2
       ],
       "wall": "#cec8bc",
-      "roof": "#524a46",
-      "trim": "#f2f2ee"
+      "roof": "#743c3a",
+      "trim": "#f2f2ee",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "entrance": "front porch",
+      "shutters": false,
+      "satelliteDish": false
     },
     "58": {
       "group": "main-street",
@@ -515,7 +575,17 @@
       ],
       "wall": "#e8eae8",
       "roof": "#3e4246",
-      "trim": "#f4f4f0"
+      "trim": "#f4f4f0",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "door": "#963034",
+      "storeys": 2,
+      "eave": 3.6,
+      "ridge": 6.6,
+      "entrance": "front porch",
+      "chimney": true,
+      "dormer": true,
+      "dormers": 1
     },
     "65": {
       "group": "high-road",
@@ -525,9 +595,15 @@
         5096675.1
       ],
       "wall": "#7c7aa4",
-      "roof": "#545860",
+      "roof": "#4a4e54",
       "trim": "#f4f4f0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 7,
+      "dormer": true,
+      "dormers": 1,
+      "chimney": false
     },
     "66": {
       "group": "high-road",
@@ -550,7 +626,8 @@
       ],
       "wall": "#e8eae8",
       "roof": "#464a4f",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "house"
     },
     "68": {
       "group": "main-street",
@@ -571,8 +648,12 @@
         5096638.5
       ],
       "wall": "#e4e4de",
-      "roof": "#6a829c",
-      "trim": "#f2f2ee"
+      "roof": "#3e6d9a",
+      "trim": "#f2f2ee",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "chimney": true,
+      "entrance": "small steps"
     },
     "71": {
       "group": "main-street",
@@ -595,7 +676,9 @@
       "wall": "#2e9b85",
       "roof": "#8a9298",
       "trim": "#f2f2ee",
-      "door": "#d4b242"
+      "door": "#d4b242",
+      "kind": "large",
+      "roofMaterial": "metal"
     },
     "73": {
       "group": "main-street",
@@ -604,9 +687,13 @@
         613815.4,
         5096609.5
       ],
-      "wall": "#c4c8cc",
-      "roof": "#8e9498",
-      "trim": "#f0f0ec"
+      "wall": "#349882",
+      "roof": "#9ea4aa",
+      "trim": "#f0f0ec",
+      "kind": "large",
+      "roofShape": "gambrel",
+      "roofMaterial": "metal",
+      "dormer": false
     },
     "74": {
       "group": "main-street",
@@ -618,7 +705,9 @@
       "wall": "#2e9b85",
       "roof": "#8e969a",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "large",
+      "roofMaterial": "metal"
     },
     "75": {
       "group": "high-road",
@@ -629,7 +718,8 @@
       ],
       "wall": "#c4ccd2",
       "roof": "#44484d",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "kind": "large"
     },
     "80": {
       "group": "main-street",
@@ -641,7 +731,8 @@
       "wall": "#2a4b8c",
       "roof": "#8c9298",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "roofMaterial": "metal"
     },
     "83": {
       "group": "main-street",
@@ -672,9 +763,13 @@
         613733.9,
         5096437.7
       ],
-      "wall": "#5e473c",
-      "roof": "#3a4042",
-      "trim": "#eceae4"
+      "wall": "#723534",
+      "roof": "#54585c",
+      "trim": "#eceae4",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "entrance": "small steps",
+      "dormer": false
     },
     "88": {
       "group": "main-street",
@@ -686,7 +781,8 @@
       "wall": "#a8a095",
       "roof": "#5c6064",
       "trim": "#f0efea",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "roofMaterial": "metal"
     },
     "89": {
       "group": "main-street",
@@ -699,7 +795,9 @@
       "roof": "#3e4246",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
-      "door": "#384f68"
+      "door": "#384f68",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "90": {
       "group": "main-street",
@@ -724,7 +822,8 @@
       "roof": "#5c6064",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "rollUpDoor": true
     },
     "92": {
       "group": "main-street",
@@ -747,7 +846,8 @@
       ],
       "wall": "#e8e9e6",
       "roof": "#585c60",
-      "trim": "#f4f4f0"
+      "trim": "#f4f4f0",
+      "kind": "house"
     },
     "94": {
       "group": "main-street",
@@ -759,7 +859,13 @@
       "wall": "#e6e7e4",
       "roof": "#3d4146",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#9e2e32",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 6.2,
+      "shutters": true,
+      "satelliteDish": false
     },
     "95": {
       "group": "main-street",
@@ -794,9 +900,17 @@
         613730.5,
         5096287.7
       ],
-      "wall": "#e6e4dc",
-      "roof": "#3e4246",
-      "trim": "#f4f4f0"
+      "wall": "#989690",
+      "roof": "#b4b8bc",
+      "trim": "#b8b8b2",
+      "kind": "shed",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "eave": 2.4,
+      "ridge": 3.8,
+      "entrance": "none",
+      "chimney": false,
+      "satelliteDish": false
     },
     "98": {
       "group": "other-porthood-roads",
@@ -818,9 +932,10 @@
         614131,
         5096346
       ],
-      "wall": "#8c5c3e",
-      "roof": "#344e42",
-      "trim": "#d8d4c8"
+      "wall": "#5f6873",
+      "roof": "#4a4e53",
+      "trim": "#e8e8e4",
+      "roofMaterial": "shingle"
     },
     "100": {
       "group": "other-porthood-roads",
@@ -871,7 +986,8 @@
       "roof": "#3e4348",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "rollUpDoor": true
     },
     "115": {
       "group": "other-porthood-roads",
@@ -881,8 +997,11 @@
         5096306
       ],
       "wall": "#eaebe8",
-      "roof": "#42484e",
-      "trim": "#f4f4f0"
+      "roof": "#9ea4aa",
+      "trim": "#f4f4f0",
+      "roofMaterial": "metal",
+      "storeys": 1,
+      "chimney": true
     },
     "116": {
       "group": "main-street",
@@ -906,7 +1025,8 @@
       "wall": "#e8e9e6",
       "roof": "#54595e",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "128": {
       "group": "other-porthood-roads",
@@ -981,7 +1101,8 @@
       ],
       "wall": "#cfd3d4",
       "roof": "#585c60",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "rollUpDoor": true
     },
     "135": {
       "group": "main-street",
@@ -993,7 +1114,12 @@
       "wall": "#e8e9e6",
       "roof": "#43474b",
       "trim": "#f4f4f0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 7,
+      "dormer": false,
+      "entrance": "deck"
     },
     "136": {
       "group": "main-street",
@@ -1014,11 +1140,15 @@
         613761.6,
         5096207.8
       ],
-      "wall": "#6b3b36",
+      "wall": "#35383d",
       "roof": "#3d4146",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "storeys": 1,
+      "chimney": false,
+      "dormer": false,
+      "shutters": false
     },
     "138": {
       "group": "main-street",
@@ -1031,7 +1161,10 @@
       "roof": "#3b3f44",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "house",
+      "storeys": 1,
+      "entrance": "deck"
     },
     "139": {
       "group": "main-street",
@@ -1042,7 +1175,8 @@
       ],
       "wall": "#8f9294",
       "roof": "#9aa0a4",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "roofMaterial": "metal"
     },
     "140": {
       "group": "main-street",
@@ -1053,7 +1187,14 @@
       ],
       "wall": "#b8af9e",
       "roof": "#3c4045",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "storeys": 2,
+      "eave": 5.4,
+      "ridge": 7.8,
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "dormer": false,
+      "entrance": "none"
     },
     "141": {
       "group": "main-street",
@@ -1065,8 +1206,10 @@
       "wall": "#b8a48c",
       "roof": "#54585c",
       "trim": "#eceae4",
-      "roofMaterial": "shingle",
-      "door": "#804538"
+      "roofMaterial": "metal",
+      "door": "#804538",
+      "kind": "shed",
+      "satelliteDish": false
     },
     "142": {
       "group": "main-street",
@@ -1078,7 +1221,8 @@
       "wall": "#766a62",
       "roof": "#989ea2",
       "trim": "#eeede8",
-      "door": "#dde0e2"
+      "door": "#dde0e2",
+      "roofMaterial": "metal"
     },
     "143": {
       "group": "highway-19",
@@ -1090,7 +1234,9 @@
       "wall": "#6c6258",
       "roof": "#3e3c3c",
       "trim": "#8a8278",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "large",
+      "satelliteDish": false
     },
     "144": {
       "group": "other-porthood-roads",
@@ -1234,7 +1380,10 @@
       "door": "#e4e6e2",
       "roofMaterial": "shingle",
       "chimney": true,
-      "shutters": false
+      "shutters": false,
+      "storeys": 2,
+      "eave": 4.2,
+      "ridge": 6
     },
     "172": {
       "group": "dunmore-road",
@@ -1287,7 +1436,11 @@
       ],
       "wall": "#d6d2be",
       "roof": "#44484d",
-      "trim": "#ecece6"
+      "trim": "#ecece6",
+      "kind": "house",
+      "storeys": 1,
+      "roofMaterial": "shingle",
+      "shutters": true
     },
     "179": {
       "group": "highway-19",
@@ -1299,7 +1452,8 @@
       "wall": "#eaeae6",
       "roof": "#3a3d40",
       "trim": "#f2f2ee",
-      "door": "#e8e8e2"
+      "door": "#e8e8e2",
+      "rollUpDoor": true
     },
     "180": {
       "group": "highway-19",
@@ -1309,9 +1463,16 @@
         5094482
       ],
       "wall": "#e6e7e4",
-      "roof": "#5c6166",
+      "roof": "#42454a",
       "trim": "#f2f2ee",
-      "roofMaterial": "metal"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 7,
+      "chimney": true,
+      "dormer": false,
+      "shutters": true,
+      "entrance": "small steps"
     },
     "182": {
       "group": "highway-19",
@@ -1320,10 +1481,13 @@
         613973.4,
         5094513
       ],
-      "wall": "#e6e7e4",
+      "wall": "#313c4d",
       "roof": "#3e4247",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "shutters": false,
+      "entrance": "deck"
     },
     "200": {
       "group": "marble-hill-road",
@@ -1335,7 +1499,8 @@
       "wall": "#eaebe8",
       "roof": "#76383e",
       "trim": "#f4f4f0",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "rollUpDoor": true
     },
     "202": {
       "group": "marble-hill-road",
@@ -1355,11 +1520,13 @@
         614599.2,
         5100472.5
       ],
-      "wall": "#d6cbb5",
+      "wall": "#8d9398",
       "roof": "#43474b",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
-      "door": "#adada7"
+      "door": "#adada7",
+      "kind": "house",
+      "storeys": 1
     },
     "220": {
       "group": "other-porthood-roads",
@@ -1408,7 +1575,8 @@
       "roof": "#4c5157",
       "trim": "#eff0ec",
       "door": "#eff0ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "249": {
       "group": "other-porthood-roads",
@@ -1501,7 +1669,9 @@
       ],
       "wall": "#e8eae8",
       "roof": "#685856",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "barn",
+      "satelliteDish": false
     },
     "290": {
       "group": "other-porthood-roads",
@@ -1510,12 +1680,15 @@
         616227.8,
         5092432.8
       ],
-      "wall": "#e2e4e0",
+      "wall": "#b4c3ae",
       "roof": "#883230",
       "trim": "#eceee8",
       "roofMaterial": "metal",
       "roofShape": "gambrel",
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "shed",
+      "door": "#eceee8",
+      "rollUpDoor": true
     },
     "296": {
       "group": "highway-19",
@@ -1536,11 +1709,12 @@
         614227.9,
         5093549.8
       ],
-      "wall": "#757c84",
-      "roof": "#54585c",
+      "wall": "#b4b2aa",
+      "roof": "#785b52",
       "trim": "#f0f0ec",
-      "door": "#dcdcd6",
-      "roofMaterial": "shingle"
+      "door": "#b83430",
+      "roofMaterial": "shingle",
+      "kind": "large"
     },
     "303": {
       "group": "highway-19",
@@ -1553,7 +1727,8 @@
       "roof": "#383c42",
       "trim": "#f2f2ee",
       "door": "#ededeb",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "314": {
       "group": "highway-19",
@@ -1577,7 +1752,8 @@
       "roof": "#7a8188",
       "trim": "#f2f2ee",
       "door": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "satelliteDish": false
     },
     "319": {
       "group": "highway-19",
@@ -1587,9 +1763,12 @@
         5096269.4
       ],
       "wall": "#a89d8a",
-      "roof": "#5c6064",
+      "roof": "#6b4e41",
       "trim": "#ecebe6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "chimney": true,
+      "entrance": "deck"
     },
     "324": {
       "group": "other-porthood-roads",
@@ -1599,9 +1778,14 @@
         5096302.7
       ],
       "wall": "#e0e2dc",
-      "roof": "#524a48",
+      "roof": "#6e3b38",
       "trim": "#f2f2ee",
-      "door": "#7e3638"
+      "door": "#7e3638",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "storeys": 1,
+      "chimney": false,
+      "shutters": false
     },
     "368": {
       "group": "other-porthood-roads",
@@ -1612,7 +1796,8 @@
       ],
       "wall": "#3c4e44",
       "roof": "#42464a",
-      "trim": "#d8dcd6"
+      "trim": "#d8dcd6",
+      "roofMaterial": "metal"
     },
     "372": {
       "group": "highway-19",
@@ -1625,7 +1810,8 @@
       "roof": "#5a5f64",
       "trim": "#f0f0ec",
       "door": "#eeede8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "373": {
       "group": "highway-19",
@@ -1638,7 +1824,13 @@
       "roof": "#3a3d42",
       "trim": "#f2f2ee",
       "door": "#eeede8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.2,
+      "ridge": 6.4,
+      "entrance": "none",
+      "dormer": false,
+      "shutters": false
     },
     "382": {
       "group": "highway-19",
@@ -1651,7 +1843,8 @@
       "roof": "#44494f",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
-      "door": "#584a3b"
+      "door": "#584a3b",
+      "kind": "house"
     },
     "383": {
       "group": "highway-19",
@@ -1664,7 +1857,8 @@
       "roof": "#5c6066",
       "trim": "#eeefea",
       "roofMaterial": "shingle",
-      "door": "#696d6d"
+      "door": "#696d6d",
+      "kind": "large"
     },
     "403": {
       "group": "mabou-border-roads",
@@ -1711,7 +1905,11 @@
       "trim": "#eceee8",
       "roofMaterial": "shingle",
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 7.6,
+      "entrance": "none"
     },
     "418": {
       "group": "marble-hill-road",
@@ -1722,7 +1920,8 @@
       ],
       "wall": "#8d7c66",
       "roof": "#665c52",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "kind": "house"
     },
     "425": {
       "group": "other-porthood-roads",
@@ -1731,10 +1930,14 @@
         617321.5,
         5088822
       ],
-      "wall": "#dfd9be",
+      "wall": "#e6dfb8",
       "roof": "#64686c",
       "trim": "#f2f2ee",
-      "door": "#b83834"
+      "door": "#ecece6",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "roofMaterial": "shingle",
+      "satelliteDish": false
     },
     "426": {
       "group": "highway-19",
@@ -1745,7 +1948,8 @@
       ],
       "wall": "#dcd8be",
       "roof": "#484c52",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "kind": "house"
     },
     "447": {
       "group": "high-road",
@@ -1778,8 +1982,14 @@
         5096418
       ],
       "wall": "#e8eae8",
-      "roof": "#7a403a",
-      "trim": "#f2f2ee"
+      "roof": "#2f3236",
+      "trim": "#2d3035",
+      "kind": "house",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 6.8,
+      "roofMaterial": "shingle"
     },
     "464": {
       "group": "highway-19",
@@ -1813,8 +2023,14 @@
         5096452.8
       ],
       "wall": "#eaebe8",
-      "roof": "#7c363a",
-      "trim": "#f4f4f0"
+      "roof": "#303438",
+      "trim": "#f4f4f0",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "shutters": true,
+      "dormer": true,
+      "dormers": 2,
+      "entrance": "front porch"
     },
     "526": {
       "group": "high-road",
@@ -1849,7 +2065,8 @@
       "wall": "#e8eae8",
       "roof": "#44484d",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "house"
     },
     "548": {
       "group": "marble-hill-road",
@@ -1861,7 +2078,8 @@
       "wall": "#e6e5de",
       "roof": "#3e4246",
       "trim": "#f2f2ee",
-      "door": "#6b3a3a"
+      "door": "#6b3a3a",
+      "kind": "house"
     },
     "581": {
       "group": "other-porthood-roads",
@@ -1883,7 +2101,8 @@
       ],
       "wall": "#285490",
       "roof": "#9aa0a6",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "roofMaterial": "metal"
     },
     "591": {
       "group": "high-road",
@@ -1892,10 +2111,13 @@
         614462.4,
         5096516.4
       ],
-      "wall": "#269ec2",
-      "roof": "#a2a8ae",
+      "wall": "#3b3c3a",
+      "roof": "#565a5e",
       "trim": "#f4f4f0",
-      "door": "#f0f0ec"
+      "door": "#46484a",
+      "kind": "house",
+      "storeys": 1,
+      "roofMaterial": "shingle"
     },
     "600": {
       "group": "main-street",
@@ -1942,7 +2164,8 @@
       "wall": "#cfc6b2",
       "roof": "#54585c",
       "trim": "#f0efea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "620": {
       "group": "little-mabou-road",
@@ -1955,7 +2178,8 @@
       "roof": "#3d4146",
       "trim": "#f2f2ee",
       "door": "#f0f0ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "622": {
       "group": "marble-hill-road",
@@ -2000,10 +2224,12 @@
         614369,
         5096526.2
       ],
-      "wall": "#5c4640",
+      "wall": "#5e353a",
       "roof": "#3a3e44",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "dormer": false
     },
     "655": {
       "group": "high-road",
@@ -2086,7 +2312,9 @@
       ],
       "wall": "#9cb8a4",
       "roof": "#4c5864",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "roofMaterial": "metal",
+      "satelliteDish": false
     },
     "688": {
       "group": "other-porthood-roads",
@@ -2120,7 +2348,9 @@
       ],
       "wall": "#b82e36",
       "roof": "#26684c",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "barn",
+      "roofMaterial": "metal"
     },
     "699": {
       "group": "little-mabou-road",
@@ -2155,7 +2385,8 @@
       ],
       "wall": "#e2e4e0",
       "roof": "#923432",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "rollUpDoor": true
     },
     "719": {
       "group": "highway-19",
@@ -2168,7 +2399,8 @@
       "roof": "#5c6064",
       "trim": "#efeee8",
       "roofMaterial": "shingle",
-      "door": "#adada7"
+      "door": "#adada7",
+      "rollUpDoor": true
     },
     "720": {
       "group": "highway-19",
@@ -2192,7 +2424,7 @@
       "wall": "#e8e9e6",
       "roof": "#45494e",
       "trim": "#f4f4f0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal"
     },
     "738": {
       "group": "highway-19",
@@ -2226,7 +2458,8 @@
       ],
       "wall": "#dbd6c2",
       "roof": "#58504c",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "kind": "house"
     },
     "749": {
       "group": "other-porthood-roads",
@@ -2239,7 +2472,9 @@
       "wall": "#94423b",
       "roof": "#8f9498",
       "trim": "#f0f0ec",
-      "door": "#eaeae5"
+      "door": "#eaeae5",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "757": {
       "group": "main-street",
@@ -2251,7 +2486,8 @@
       "wall": "#c66434",
       "roof": "#6e7378",
       "trim": "#f4f4f0",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "house"
     },
     "760": {
       "group": "marble-hill-road",
@@ -2284,10 +2520,11 @@
         612783,
         5099823
       ],
-      "wall": "#e2e4e0",
-      "roof": "#6a5448",
+      "wall": "#8c2b2f",
+      "roof": "#4e6358",
       "trim": "#eceee8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "kind": "barn"
     },
     "770": {
       "group": "marble-hill-road",
@@ -2310,7 +2547,7 @@
       "wall": "#9ea6ae",
       "roof": "#4a4e54",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "door": "#f0f0ec"
     },
     "775": {
@@ -2363,7 +2600,8 @@
       "wall": "#9b988e",
       "roof": "#474c4f",
       "trim": "#f0f0ec",
-      "door": "#eaeae5"
+      "door": "#eaeae5",
+      "kind": "house"
     },
     "801": {
       "group": "highway-19",
@@ -2388,7 +2626,8 @@
       "roof": "#585d62",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
-      "door": "#702e26"
+      "door": "#702e26",
+      "kind": "house"
     },
     "808": {
       "group": "highway-19",
@@ -2401,7 +2640,8 @@
       "roof": "#41454a",
       "trim": "#f2f2ee",
       "door": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "810": {
       "group": "highway-19",
@@ -2414,7 +2654,8 @@
       "roof": "#3e4348",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
-      "door": "#605243"
+      "door": "#605243",
+      "kind": "house"
     },
     "827": {
       "group": "highway-19",
@@ -2449,7 +2690,8 @@
       "wall": "#c8ccc8",
       "roof": "#464a4f",
       "trim": "#f2f2ee",
-      "door": "#f2f2ee"
+      "door": "#f2f2ee",
+      "rollUpDoor": true
     },
     "834": {
       "group": "main-street",
@@ -2460,7 +2702,8 @@
       ],
       "wall": "#627488",
       "roof": "#4a4e54",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "kind": "house"
     },
     "843": {
       "group": "other-porthood-roads",
@@ -2481,9 +2724,11 @@
         5098983.6
       ],
       "wall": "#eaebe8",
-      "roof": "#464a4f",
+      "roof": "#2a86c6",
       "trim": "#f4f4f0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "satelliteDish": false
     },
     "851": {
       "group": "mabou-border-roads",
@@ -2532,7 +2777,8 @@
       "roof": "#52565b",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
-      "door": "#a29d88"
+      "door": "#a29d88",
+      "kind": "house"
     },
     "879": {
       "group": "highway-19",
@@ -2569,7 +2815,8 @@
       "wall": "#8b9094",
       "roof": "#42464b",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "house"
     },
     "907": {
       "group": "other-porthood-roads",
@@ -2589,11 +2836,7 @@
         613263.5,
         5097757.3
       ],
-      "wall": "#b8b4aa",
-      "roof": "#7e463a",
-      "trim": "#d8d4ca",
-      "roofMaterial": "metal",
-      "roofShape": "gable"
+      "gone": true
     },
     "922": {
       "group": "mabou-border-roads",
@@ -2671,7 +2914,8 @@
       "wall": "#dfd9be",
       "roof": "#6c6860",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "house"
     },
     "990": {
       "group": "main-street",
@@ -2691,10 +2935,10 @@
         613309.7,
         5097841.3
       ],
-      "wall": "#e8eae8",
-      "roof": "#4a4442",
-      "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "wall": "#7d7b78",
+      "roof": "#585a5c",
+      "trim": "#6e6c68",
+      "door": "#5a5855"
     },
     "1017": {
       "group": "highway-19",
@@ -2707,7 +2951,8 @@
       "roof": "#52565b",
       "trim": "#eceae4",
       "roofMaterial": "shingle",
-      "door": "#702e26"
+      "door": "#702e26",
+      "kind": "house"
     },
     "1024": {
       "group": "highway-19",
@@ -2779,7 +3024,9 @@
       "wall": "#7a8a96",
       "roof": "#484e54",
       "trim": "#f2f2ee",
-      "door": "#f2f2ee"
+      "door": "#f2f2ee",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1079": {
       "group": "main-street",
@@ -2828,7 +3075,8 @@
       "roof": "#44484c",
       "trim": "#eff0ec",
       "roofMaterial": "shingle",
-      "door": "#a6a6a1"
+      "door": "#a6a6a1",
+      "kind": "house"
     },
     "1114": {
       "group": "other-porthood-roads",
@@ -2839,7 +3087,8 @@
       ],
       "wall": "#cfd4d2",
       "roof": "#484c52",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "kind": "house"
     },
     "1115": {
       "group": "other-porthood-roads",
@@ -2848,9 +3097,7 @@
         614134.1,
         5095941.6
       ],
-      "wall": "#d4d8d6",
-      "roof": "#484c52",
-      "trim": "#eceee8"
+      "gone": true
     },
     "1121": {
       "group": "high-road",
@@ -2947,7 +3194,8 @@
       ],
       "wall": "#8a605a",
       "roof": "#4a484a",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "barn"
     },
     "1144": {
       "group": "main-street",
@@ -2958,7 +3206,14 @@
       ],
       "wall": "#e8eae8",
       "roof": "#44484d",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 6.8,
+      "shutters": true,
+      "chimney": true,
+      "satelliteDish": false,
+      "roofMaterial": "shingle"
     },
     "1145": {
       "group": "main-street",
@@ -3006,9 +3261,12 @@
         5092096.8
       ],
       "wall": "#e8e9e4",
-      "roof": "#5e6469",
+      "roof": "#6c5043",
       "trim": "#f2f2ee",
-      "roofMaterial": "metal"
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "chimney": true,
+      "storeys": 1
     },
     "1188": {
       "group": "main-street",
@@ -3020,7 +3278,8 @@
       "wall": "#5e554f",
       "roof": "#3e4246",
       "trim": "#f0f0ec",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "rollUpDoor": true
     },
     "1192": {
       "group": "highway-19",
@@ -3083,7 +3342,10 @@
       ],
       "wall": "#964c4e",
       "roof": "#4a4e54",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "barn",
+      "roofMaterial": "metal",
+      "satelliteDish": false
     },
     "1218": {
       "group": "marble-hill-road",
@@ -3107,7 +3369,8 @@
       "wall": "#96948a",
       "roof": "#8c9194",
       "trim": "#9c988d",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "roofMaterial": "metal"
     },
     "1265": {
       "group": "other-porthood-roads",
@@ -3493,7 +3756,8 @@
       ],
       "wall": "#eaebe8",
       "roof": "#76383e",
-      "trim": "#f4f4f0"
+      "trim": "#f4f4f0",
+      "kind": "house"
     },
     "1422": {
       "group": "marble-hill-road",
@@ -3504,7 +3768,8 @@
       ],
       "wall": "#e8eae8",
       "roof": "#3c5a4c",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "roofMaterial": "metal"
     },
     "1426": {
       "group": "highway-19",
@@ -3527,7 +3792,8 @@
       ],
       "wall": "#8a3634",
       "roof": "#8c403c",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "roofMaterial": "metal"
     },
     "1435": {
       "group": "dunmore-road",
@@ -3604,7 +3870,8 @@
       "wall": "#91aeb6",
       "roof": "#484d52",
       "trim": "#eef0ec",
-      "door": "#e8eae6"
+      "door": "#e8eae6",
+      "kind": "house"
     },
     "1459": {
       "group": "highway-19",
@@ -3629,7 +3896,8 @@
       "roof": "#3e4247",
       "trim": "#f4f4ef",
       "roofMaterial": "shingle",
-      "door": "#a69d73"
+      "door": "#a69d73",
+      "kind": "house"
     },
     "1462": {
       "group": "highway-19",
@@ -3642,7 +3910,11 @@
       "roof": "#52575c",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle",
-      "door": "#969996"
+      "door": "#969996",
+      "kind": "house",
+      "storeys": 2,
+      "eave": 5,
+      "ridge": 7.8
     },
     "1464": {
       "group": "highway-19",
@@ -3655,7 +3927,8 @@
       "roof": "#454a50",
       "trim": "#f2f2ee",
       "door": "#eff0ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1470": {
       "group": "highway-19",
@@ -3713,9 +3986,15 @@
         5098330.5
       ],
       "wall": "#e4e2d8",
-      "roof": "#42464b",
+      "roof": "#6b443a",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 7.4,
+      "door": "#7a2b2b",
+      "entrance": "none",
+      "shutters": false
     },
     "1482": {
       "group": "highway-19",
@@ -3728,7 +4007,8 @@
       "roof": "#565a5e",
       "trim": "#ecebe6",
       "roofMaterial": "shingle",
-      "door": "#a6a6a1"
+      "door": "#a6a6a1",
+      "kind": "house"
     },
     "1487": {
       "group": "highway-19",
@@ -3741,7 +4021,11 @@
       "roof": "#5c6064",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
-      "door": "#404241"
+      "door": "#404241",
+      "kind": "house",
+      "storeys": 2,
+      "eave": 4.5,
+      "ridge": 7
     },
     "1493": {
       "group": "highway-19",
@@ -3766,7 +4050,9 @@
       "roof": "#4c5054",
       "trim": "#eceee8",
       "roofMaterial": "shingle",
-      "dormer": false
+      "dormer": false,
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1495": {
       "group": "high-road",
@@ -3800,7 +4086,8 @@
       ],
       "wall": "#eaebe8",
       "roof": "#40444a",
-      "trim": "#f4f4f0"
+      "trim": "#f4f4f0",
+      "kind": "large"
     },
     "1500": {
       "group": "marble-hill-road",
@@ -3836,7 +4123,8 @@
       "roof": "#666b70",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
-      "door": "#a29d88"
+      "door": "#a29d88",
+      "kind": "house"
     },
     "1511": {
       "group": "highway-19",
@@ -3885,7 +4173,8 @@
       ],
       "wall": "#e6e8e6",
       "roof": "#3c4045",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "house"
     },
     "1515": {
       "group": "highway-19",
@@ -3895,10 +4184,13 @@
         5096384.1
       ],
       "wall": "#b8ad99",
-      "roof": "#5e6368",
+      "roof": "#6b4e3d",
       "trim": "#f0efea",
       "door": "#f0efea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "chimney": true
     },
     "1518": {
       "group": "highway-19",
@@ -3956,9 +4248,15 @@
         613453.2,
         5097196.8
       ],
-      "wall": "#c8ccc8",
+      "wall": "#e4e5e0",
       "roof": "#383c42",
-      "trim": "#f0f0ec"
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 7.4,
+      "entrance": "none"
     },
     "1527": {
       "group": "main-street",
@@ -4013,10 +4311,15 @@
         612738.6,
         5099602.2
       ],
-      "wall": "#9e2c3c",
-      "roof": "#30343a",
-      "trim": "#f4f4f0",
-      "door": "#f0f0ec"
+      "wall": "#8a2e36",
+      "roof": "#34383e",
+      "trim": "#ecece6",
+      "door": "#ecece6",
+      "kind": "house",
+      "storeys": 2,
+      "roofMaterial": "shingle",
+      "eave": 4.6,
+      "ridge": 7.4
     },
     "1543": {
       "group": "high-road",
@@ -4039,8 +4342,13 @@
         5096433.6
       ],
       "wall": "#baa994",
-      "roof": "#585c60",
-      "trim": "#f0f0ec"
+      "roof": "#685c54",
+      "trim": "#ecece6",
+      "kind": "house",
+      "storeys": 1,
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "chimney": true
     },
     "1545": {
       "group": "high-road",
@@ -4049,10 +4357,16 @@
         614023.9,
         5096435.5
       ],
-      "wall": "#6e383c",
-      "roof": "#44484d",
-      "trim": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "wall": "#3c516e",
+      "roof": "#7c8084",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 2.7,
+      "ridge": 4.3,
+      "skirting": true,
+      "chimney": false,
+      "dormer": false
     },
     "1548": {
       "group": "high-road",
@@ -4076,7 +4390,8 @@
       "roof": "#5a4e4a",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle",
-      "door": "#7c2e36"
+      "door": "#7c2e36",
+      "kind": "house"
     },
     "1550": {
       "group": "main-street",
@@ -4154,10 +4469,7 @@
         612773,
         5099650
       ],
-      "wall": "#7c3230",
-      "roof": "#484c52",
-      "trim": "#eceee8",
-      "roofMaterial": "shingle"
+      "gone": true
     },
     "1568": {
       "group": "highway-19",
@@ -4208,7 +4520,8 @@
       "roof": "#3c4045",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "house"
     },
     "1575": {
       "group": "high-road",
@@ -4219,7 +4532,9 @@
       ],
       "wall": "#9c3a44",
       "roof": "#484c52",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1576": {
       "group": "highway-19",
@@ -4277,9 +4592,11 @@
         5098699.9
       ],
       "wall": "#d0ccb8",
-      "roof": "#464a50",
+      "roof": "#6c4f41",
       "trim": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": true
     },
     "1586": {
       "group": "little-mabou-road",
@@ -4288,11 +4605,16 @@
         613208.2,
         5098749.6
       ],
-      "wall": "#9e463a",
+      "wall": "#3c4244",
       "roof": "#44484d",
-      "trim": "#eceee8",
+      "trim": "#ecece6",
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "shed",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "chimney": false
     },
     "1587": {
       "group": "marble-hill-road",
@@ -4304,7 +4626,10 @@
       "wall": "#e6e8e6",
       "roof": "#484e54",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "satelliteDish": false
     },
     "1588": {
       "group": "highway-19",
@@ -4315,7 +4640,9 @@
       ],
       "wall": "#e2e4e0",
       "roof": "#484c52",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1591": {
       "group": "highway-19",
@@ -4327,7 +4654,9 @@
       "wall": "#a8a196",
       "roof": "#4c5055",
       "trim": "#efeee8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1594": {
       "group": "highway-19",
@@ -4374,9 +4703,7 @@
         614954.3,
         5096555
       ],
-      "wall": "#e8eae8",
-      "roof": "#42464b",
-      "trim": "#f4f4f0"
+      "gone": true
     },
     "1604": {
       "group": "other-porthood-roads",
@@ -4387,7 +4714,8 @@
       ],
       "wall": "#d6d6cc",
       "roof": "#44484e",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "kind": "house"
     },
     "1605": {
       "group": "other-porthood-roads",
@@ -4512,9 +4840,11 @@
         612735.6,
         5099817.5
       ],
-      "wall": "#b0323c",
-      "roof": "#34685e",
-      "trim": "#f4f4f0"
+      "wall": "#858b88",
+      "roof": "#35554a",
+      "trim": "#d8dcd8",
+      "kind": "barn",
+      "roofMaterial": "metal"
     },
     "1625": {
       "group": "marble-hill-road",
@@ -4523,10 +4853,12 @@
         612762.3,
         5099834.7
       ],
-      "wall": "#e2e4e0",
-      "roof": "#6a5448",
-      "trim": "#eceee8",
-      "roofMaterial": "shingle"
+      "wall": "#903036",
+      "roof": "#2e5a48",
+      "trim": "#ecece6",
+      "roofMaterial": "metal",
+      "kind": "barn",
+      "chimney": false
     },
     "1626": {
       "group": "marble-hill-road",
@@ -4538,7 +4870,9 @@
       "wall": "#e8eae8",
       "roof": "#44484d",
       "trim": "#f2f2ee",
-      "door": "#4c6c78"
+      "door": "#4c6c78",
+      "rollUpDoor": true,
+      "kind": "shed"
     },
     "1628": {
       "group": "marble-hill-road",
@@ -4551,7 +4885,8 @@
       "roof": "#4c4242",
       "trim": "#f4f4f0",
       "roofMaterial": "shingle",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "rollUpDoor": true
     },
     "1641": {
       "group": "highway-19",
@@ -4574,7 +4909,9 @@
       ],
       "wall": "#7e8890",
       "roof": "#484e54",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1643": {
       "group": "main-street",
@@ -4583,9 +4920,10 @@
         613296.3,
         5097589.5
       ],
-      "wall": "#4f6c96",
-      "roof": "#3d4248",
-      "trim": "#f2f2ee"
+      "wall": "#6b5c52",
+      "roof": "#4c4846",
+      "trim": "#7c746c",
+      "kind": "barn"
     },
     "1644": {
       "group": "main-street",
@@ -4596,7 +4934,8 @@
       ],
       "wall": "#e4e6e4",
       "roof": "#44484d",
-      "trim": "#f0f0ec"
+      "trim": "#f0f0ec",
+      "kind": "house"
     },
     "1648": {
       "group": "mabou-border-roads",
@@ -4630,7 +4969,8 @@
       "wall": "#d6dad8",
       "roof": "#484c52",
       "trim": "#eceee8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1653": {
       "group": "highway-19",
@@ -4663,10 +5003,13 @@
         613235.9,
         5097698.2
       ],
-      "wall": "#7d3e40",
-      "roof": "#4c5055",
-      "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "wall": "#7a4a46",
+      "roof": "#88463a",
+      "trim": "#d8d6ce",
+      "door": "#ecece6",
+      "roofShape": "gambrel",
+      "roofMaterial": "metal",
+      "barnDoors": 1
     },
     "1666": {
       "group": "main-street",
@@ -4762,9 +5105,14 @@
         613223,
         5097862.8
       ],
-      "wall": "#dfe2e4",
-      "roof": "#666b70",
-      "trim": "#f2f2ee"
+      "wall": "#adbac2",
+      "roof": "#704e42",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "dormer": true,
+      "dormers": 1,
+      "chimney": true
     },
     "1703": {
       "group": "highway-19",
@@ -4788,8 +5136,9 @@
       "wall": "#aeb6bc",
       "roof": "#666d72",
       "trim": "#eef0ed",
-      "roofMaterial": "metal",
-      "door": "#5d6b71"
+      "roofMaterial": "shingle",
+      "door": "#5d6b71",
+      "kind": "house"
     },
     "1712": {
       "group": "highway-19",
@@ -4802,7 +5151,8 @@
       "roof": "#3d4146",
       "trim": "#f2f2ee",
       "door": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1715": {
       "group": "highway-19",
@@ -4865,7 +5215,8 @@
       "roof": "#43474b",
       "trim": "#f0f0eb",
       "roofMaterial": "shingle",
-      "door": "#929695"
+      "door": "#929695",
+      "kind": "house"
     },
     "1735": {
       "group": "highway-19",
@@ -4911,9 +5262,13 @@
         5095936.8
       ],
       "wall": "#d6d2a4",
-      "roof": "#4e7490",
+      "roof": "#526f88",
       "trim": "#eceee8",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 5.4,
+      "ridge": 8.4,
+      "door": "#ecece6"
     },
     "1749": {
       "group": "highway-19",
@@ -4976,7 +5331,8 @@
       "roof": "#3c4045",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
-      "door": "#969996"
+      "door": "#969996",
+      "kind": "house"
     },
     "1759": {
       "group": "highway-19",
@@ -4988,7 +5344,7 @@
       "wall": "#e6e6e0",
       "roof": "#6b2f2a",
       "trim": "#f2f2ee",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal"
     },
     "1761": {
       "group": "other-porthood-roads",
@@ -4999,7 +5355,8 @@
       ],
       "wall": "#a4947e",
       "roof": "#665446",
-      "trim": "#eceee8"
+      "trim": "#eceee8",
+      "kind": "house"
     },
     "1764": {
       "group": "other-porthood-roads",
@@ -5010,7 +5367,8 @@
       ],
       "wall": "#cfcbb8",
       "roof": "#6e7378",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "large"
     },
     "1765": {
       "group": "other-porthood-roads",
@@ -5059,7 +5417,8 @@
       "wall": "#5c5856",
       "roof": "#3c4045",
       "trim": "#eeeae4",
-      "door": "#3b8c9c"
+      "door": "#3b8c9c",
+      "kind": "house"
     },
     "1768": {
       "group": "main-street",
@@ -5079,9 +5438,18 @@
         612738.8,
         5099290
       ],
-      "wall": "#728276",
-      "roof": "#464a4f",
-      "trim": "#f2f2ee"
+      "wall": "#5c725e",
+      "roof": "#424448",
+      "trim": "#ecece6",
+      "kind": "house",
+      "storeys": 1,
+      "roofMaterial": "shingle",
+      "eave": 3.4,
+      "ridge": 6.6,
+      "entrance": "none",
+      "dormer": true,
+      "dormers": 1,
+      "chimney": true
     },
     "1779": {
       "group": "highway-19",
@@ -5093,7 +5461,8 @@
       "wall": "#cfd3d4",
       "roof": "#4d5962",
       "trim": "#f0f0ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "satelliteDish": false
     },
     "1780": {
       "group": "other-porthood-roads",
@@ -5159,7 +5528,8 @@
       "wall": "#eaebe8",
       "roof": "#783836",
       "trim": "#f2f2ee",
-      "door": "#f0f0ec"
+      "door": "#f0f0ec",
+      "kind": "large"
     },
     "1792": {
       "group": "other-porthood-roads",
@@ -5171,7 +5541,8 @@
       "wall": "#d6ccaa",
       "roof": "#2d6a4c",
       "trim": "#eceee8",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "house"
     },
     "1794": {
       "group": "main-street",
@@ -5182,7 +5553,8 @@
       ],
       "wall": "#eaebe8",
       "roof": "#783836",
-      "trim": "#f2f2ee"
+      "trim": "#f2f2ee",
+      "kind": "large"
     },
     "1796": {
       "group": "marble-hill-road",
@@ -5191,10 +5563,14 @@
         613160.8,
         5098099.9
       ],
-      "wall": "#767f86",
+      "wall": "#b2a089",
       "roof": "#3c4146",
-      "trim": "#f0f0ec",
-      "roofMaterial": "shingle"
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "door": "#ecece6",
+      "storeys": 1,
+      "chimney": true,
+      "entrance": "small steps"
     },
     "1803": {
       "group": "highway-19",
@@ -5271,7 +5647,7 @@
       "wall": "#a2a39e",
       "roof": "#6e6c6a",
       "trim": "#c8c8c2",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "door": "#ababa5"
     },
     "1813": {
@@ -5816,6 +6192,1838 @@
       "trim": "#8c867a",
       "roofMaterial": "shingle",
       "entrance": "none"
+    },
+    "6": {
+      "group": "other-porthood-roads",
+      "road": "Wharf Road",
+      "at": [
+        613376.8,
+        5096912.9
+      ],
+      "kind": "large",
+      "wall": "#c8ccce",
+      "roof": "#a2a8ac",
+      "trim": "#9e2d2c",
+      "roofMaterial": "metal"
+    },
+    "9": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616092.4,
+        5090378.8
+      ],
+      "kind": "barn",
+      "wall": "#e2e2dc",
+      "roof": "#8c9194",
+      "trim": "#e8e8e2",
+      "roofMaterial": "metal",
+      "entrance": "none"
+    },
+    "11": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613671.1,
+        5096590.4
+      ],
+      "kind": "large",
+      "wall": "#e4e5e0",
+      "roof": "#9fa5a9",
+      "trim": "#ecece6",
+      "door": "#7c8287",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "entrance": "none"
+    },
+    "28": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        614649.8,
+        5099999.4
+      ],
+      "kind": "barn",
+      "wall": "#727c73",
+      "roof": "#a2a7aa",
+      "trim": "#e6e6de",
+      "roofMaterial": "metal",
+      "eave": 4.2,
+      "ridge": 7.4,
+      "entrance": "none"
+    },
+    "33": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616233.1,
+        5095266
+      ],
+      "kind": "barn",
+      "wall": "#9ea3a5",
+      "roof": "#8c9296",
+      "trim": "#d8dad6",
+      "roofMaterial": "metal",
+      "entrance": "none"
+    },
+    "37": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        613909.9,
+        5096024.1
+      ],
+      "kind": "large",
+      "wall": "#c4c7c9",
+      "roof": "#5e6367",
+      "trim": "#a62d30",
+      "roofMaterial": "metal"
+    },
+    "38": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616145,
+        5095083.6
+      ],
+      "gone": true
+    },
+    "42": {
+      "group": "other-porthood-roads",
+      "road": "Wharf Road",
+      "at": [
+        613539.2,
+        5096990.2
+      ],
+      "gone": true
+    },
+    "50": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613873.3,
+        5096768.3
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "eave": 2.7,
+      "ridge": 4.2,
+      "wall": "#988472",
+      "roof": "#6c5648",
+      "trim": "#e8e8e2",
+      "door": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "entrance": "small steps"
+    },
+    "59": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613711,
+        5096728.1
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "eave": 2.7,
+      "ridge": 4.3,
+      "wall": "#e8e8e2",
+      "roof": "#735d4d",
+      "trim": "#3d6f9e",
+      "roofMaterial": "shingle",
+      "skirting": true,
+      "entrance": "none"
+    },
+    "62": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613618.3,
+        5096845
+      ],
+      "gone": true
+    },
+    "69": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613817,
+        5096651.9
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#e4e5e0",
+      "roof": "#3a6691",
+      "trim": "#ecece6",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "satelliteDish": false,
+      "entrance": "none"
+    },
+    "76": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613886.4,
+        5096547.2
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#5c3b36",
+      "roof": "#5f5a56",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "dormer": true,
+      "dormers": 2,
+      "chimney": false,
+      "shutters": false
+    },
+    "78": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613823.1,
+        5096545.7
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "eave": 2.8,
+      "ridge": 4.5,
+      "wall": "#e6e6e0",
+      "roof": "#686c70",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "entrance": "none"
+    },
+    "79": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613836,
+        5096522.5
+      ],
+      "gone": true
+    },
+    "81": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613701.6,
+        5096564.3
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 5.4,
+      "ridge": 7.8,
+      "wall": "#9ea4aa",
+      "roof": "#5c6064",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "skirting": false,
+      "entrance": "none"
+    },
+    "86": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613844,
+        5096442
+      ],
+      "kind": "shed",
+      "wall": "#969b9f",
+      "roof": "#464a4f",
+      "trim": "#e6e6e0",
+      "door": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "entrance": "none"
+    },
+    "148": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614557,
+        5096522
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#7f8582",
+      "roof": "#969b9e",
+      "trim": "#eaeae4",
+      "roofMaterial": "shingle",
+      "entrance": "front porch"
+    },
+    "150": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615006.4,
+        5096407
+      ],
+      "kind": "shed",
+      "wall": "#c6c2b6",
+      "roof": "#6f6963",
+      "trim": "#e8e8e2",
+      "door": "#e2e0d8",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "entrance": "none"
+    },
+    "154": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615988.5,
+        5095446.5
+      ],
+      "kind": "barn",
+      "wall": "#e2dec6",
+      "roof": "#43464b",
+      "trim": "#ecece6",
+      "door": "#e4e0cc",
+      "roofMaterial": "shingle",
+      "roofShape": "gambrel",
+      "barnDoors": 1,
+      "shutters": false,
+      "entrance": "none"
+    },
+    "155": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616000,
+        5095443.5
+      ],
+      "kind": "shed",
+      "wall": "#b2b6b8",
+      "roof": "#9aa0a4",
+      "trim": "#e6e6e0",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "chimney": false
+    },
+    "156": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615990.9,
+        5095461.8
+      ],
+      "kind": "shed",
+      "wall": "#ddd8c0",
+      "roof": "#666a6d",
+      "trim": "#e8e8e2",
+      "door": "#dcd8c4",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "chimney": false
+    },
+    "159": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616255.3,
+        5095176.5
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "eave": 3.1,
+      "ridge": 5.2,
+      "wall": "#4a3b34",
+      "roof": "#404347",
+      "trim": "#eaeae4",
+      "door": "#eaeae4",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "chimney": false
+    },
+    "161": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616395.3,
+        5094499.9
+      ],
+      "kind": "shed",
+      "wall": "#e8e8e2",
+      "roof": "#43464a",
+      "trim": "#eaeae4",
+      "door": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "chimney": false,
+      "shutters": false
+    },
+    "162": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616380.2,
+        5094505.1
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#4d3b37",
+      "roof": "#9ea4a8",
+      "trim": "#eaeae4",
+      "door": "#eaeae4",
+      "roofMaterial": "metal",
+      "entrance": "small steps"
+    },
+    "169": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        614969.8,
+        5096085.8
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.9,
+      "ridge": 6.8,
+      "wall": "#dfe0da",
+      "roof": "#34503c",
+      "trim": "#36523e",
+      "door": "#6e3535",
+      "roofMaterial": "metal",
+      "entrance": "front porch",
+      "chimney": false
+    },
+    "170": {
+      "group": "other-porthood-roads",
+      "road": "Company Road Extension",
+      "at": [
+        615158.9,
+        5096002.2
+      ],
+      "kind": "shed",
+      "eave": 2.9,
+      "ridge": 4.7,
+      "wall": "#e8e8e2",
+      "roof": "#666b6e",
+      "trim": "#eaeae4",
+      "door": "#e4e4de",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "entrance": "none"
+    },
+    "173": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        615195.3,
+        5095927.3
+      ],
+      "kind": "shed",
+      "eave": 2.1,
+      "ridge": 3.5,
+      "wall": "#44484c",
+      "roof": "#3c3f43",
+      "trim": "#44484c",
+      "roofMaterial": "shingle",
+      "roofShape": "gambrel"
+    },
+    "181": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        613988.2,
+        5094526.3
+      ],
+      "kind": "shed",
+      "wall": "#e6e6e0",
+      "roof": "#7a7e82",
+      "trim": "#eaeae4",
+      "door": "#e4e4de",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "192": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        613141.7,
+        5098164.8
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#a8b4bc",
+      "roof": "#404347",
+      "trim": "#eaeae4",
+      "door": "#484b4e",
+      "roofMaterial": "shingle",
+      "entrance": "none"
+    },
+    "212": {
+      "group": "other-porthood-roads",
+      "road": "Joe Effie Road",
+      "at": [
+        616096.7,
+        5090177.8
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#b8c2c8",
+      "roof": "#7e8388",
+      "trim": "#eaeae4",
+      "roofMaterial": "shingle",
+      "skirting": true,
+      "entrance": "none"
+    },
+    "228": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614356,
+        5093452.5
+      ],
+      "kind": "shed",
+      "wall": "#e8e8e2",
+      "roof": "#949a9e",
+      "trim": "#eaeae4",
+      "door": "#e8e8e2",
+      "roofMaterial": "metal",
+      "rollUpDoor": true
+    },
+    "335": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613680.4,
+        5097073.9
+      ],
+      "gone": true
+    },
+    "339": {
+      "group": "other-porthood-roads",
+      "road": "Reynolds Street",
+      "at": [
+        613741.9,
+        5097096.5
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 6.5,
+      "wall": "#484d52",
+      "roof": "#3d4044",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "chimney": false
+    },
+    "346": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612841.1,
+        5099494.5
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#5a5550",
+      "roof": "#72767a",
+      "trim": "#cfcfc8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip"
+    },
+    "371": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614206,
+        5093622.5
+      ],
+      "kind": "shed",
+      "eave": 2.7,
+      "ridge": 4.4,
+      "wall": "#c4b79e",
+      "roof": "#6b665e",
+      "trim": "#eaeae4",
+      "door": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "chimney": false
+    },
+    "395": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614271,
+        5096358.3
+      ],
+      "kind": "shed",
+      "wall": "#7d2c2a",
+      "roof": "#4a4846",
+      "trim": "#e4e4de",
+      "roofMaterial": "shingle"
+    },
+    "434": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615596.3,
+        5092546
+      ],
+      "kind": "shed",
+      "wall": "#7a5e4b",
+      "roof": "#666b68",
+      "trim": "#d6d4cc",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "eave": 2.6,
+      "ridge": 4.1,
+      "entrance": "none"
+    },
+    "455": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614287.9,
+        5096385.3
+      ],
+      "kind": "house",
+      "wall": "#dcdcd6",
+      "roof": "#3d4044",
+      "trim": "#d6d7d1",
+      "door": "#8f8675",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.2,
+      "ridge": 6.9,
+      "entrance": "none",
+      "chimney": false
+    },
+    "460": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614027.9,
+        5096404.4
+      ],
+      "kind": "house",
+      "wall": "#e8e8e2",
+      "roof": "#52565b",
+      "trim": "#ecece6",
+      "door": "#3d5169",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 2.8,
+      "ridge": 5.1,
+      "entrance": "none",
+      "shutters": true
+    },
+    "547": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612910.1,
+        5098650.8
+      ],
+      "kind": "house",
+      "wall": "#b8bec2",
+      "roof": "#7a7f84",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "entrance": "none"
+    },
+    "569": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614035,
+        5093981.5
+      ],
+      "kind": "house",
+      "wall": "#84786d",
+      "roof": "#686c70",
+      "trim": "#e4e3dc",
+      "door": "#e4e3dc",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "entrance": "none",
+      "chimney": true
+    },
+    "587": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614492.2,
+        5096511.2
+      ],
+      "kind": "house",
+      "wall": "#96adb4",
+      "roof": "#555a5e",
+      "trim": "#eaeae4",
+      "door": "#eaeae4",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "skirting": true,
+      "entrance": "front porch"
+    },
+    "601": {
+      "group": "other-porthood-roads",
+      "road": "Water Street",
+      "at": [
+        613210.6,
+        5097367.9
+      ],
+      "kind": "house",
+      "wall": "#9f9486",
+      "roof": "#b2aea1",
+      "trim": "#e6e6e0",
+      "door": "#e6e6e0",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 3.2,
+      "ridge": 6.6,
+      "entrance": "deck"
+    },
+    "612": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619734.5,
+        5097409.9
+      ],
+      "kind": "shed",
+      "wall": "#7c8082",
+      "roof": "#7a7f82",
+      "trim": "#e6e6e0",
+      "door": "#e8e8e2",
+      "roofMaterial": "metal",
+      "rollUpDoor": true,
+      "entrance": "none",
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "648": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619601.5,
+        5095386.1
+      ],
+      "kind": "house",
+      "wall": "#e4e4de",
+      "roof": "#6d7175",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "storeys": 1,
+      "entrance": "none",
+      "chimney": true,
+      "door": "#43534d"
+    },
+    "754": {
+      "group": "other-porthood-roads",
+      "road": "Convent Street",
+      "at": [
+        613405.8,
+        5097561.4
+      ],
+      "gone": true
+    },
+    "761": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612960.5,
+        5098901.4
+      ],
+      "kind": "house",
+      "wall": "#4e4844",
+      "roof": "#464341",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "roofShape": "gambrel",
+      "storeys": 2,
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "778": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616640.5,
+        5089865.5
+      ],
+      "gone": true
+    },
+    "794": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614083,
+        5092906.6
+      ],
+      "gone": true
+    },
+    "820": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613866.2,
+        5096654.4
+      ],
+      "gone": true
+    },
+    "885": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619605,
+        5095669
+      ],
+      "gone": true
+    },
+    "897": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        616800.8,
+        5096734.2
+      ],
+      "gone": true
+    },
+    "909": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613248.7,
+        5097741.7
+      ],
+      "kind": "barn",
+      "wall": "#5f4d3f",
+      "roof": "#7c5e52",
+      "trim": "#e4e4dc",
+      "door": "#e6e6de",
+      "roofMaterial": "metal",
+      "roofShape": "gambrel",
+      "barnDoors": 1,
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "913": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612873.9,
+        5099045.8
+      ],
+      "kind": "house",
+      "wall": "#d6d8d5",
+      "roof": "#4f5357",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "skirting": true,
+      "entrance": "none"
+    },
+    "985": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613188,
+        5097771.6
+      ],
+      "gone": true
+    },
+    "988": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613317.8,
+        5097792.3
+      ],
+      "gone": true
+    },
+    "1042": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615601,
+        5091961.5
+      ],
+      "kind": "house",
+      "wall": "#2e4a6e",
+      "roof": "#585c61",
+      "trim": "#ecece6",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "entrance": "none",
+      "shutters": false,
+      "satelliteDish": false
+    },
+    "1051": {
+      "group": "mabou-border-roads",
+      "road": "Upper Southwest Mabou Road",
+      "at": [
+        620108,
+        5094413
+      ],
+      "kind": "house",
+      "wall": "#73818b",
+      "roof": "#464a4f",
+      "trim": "#e8e8e2",
+      "door": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "skirting": true,
+      "entrance": "deck"
+    },
+    "1108": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        613858,
+        5094540
+      ],
+      "gone": true
+    },
+    "1116": {
+      "group": "other-porthood-roads",
+      "road": "Company Road",
+      "at": [
+        614046.9,
+        5095958.3
+      ],
+      "kind": "shed",
+      "wall": "#3e6a96",
+      "roof": "#464a4f",
+      "trim": "#ecece6",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "entrance": "none"
+    },
+    "1119": {
+      "group": "other-porthood-roads",
+      "road": "Company Road",
+      "at": [
+        614144.7,
+        5095986.5
+      ],
+      "kind": "shed",
+      "wall": "#70533f",
+      "roof": "#4c5055",
+      "trim": "#e6e6de",
+      "door": "#e6e6de",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "entrance": "none"
+    },
+    "1124": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613720,
+        5096837.5
+      ],
+      "gone": true
+    },
+    "1142": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613273,
+        5097983.4
+      ],
+      "kind": "shed",
+      "wall": "#5e6366",
+      "roof": "#43464a",
+      "trim": "#e6e6e0",
+      "door": "#7c302e",
+      "roofMaterial": "shingle"
+    },
+    "1156": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        617006.6,
+        5089428.3
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#96a094",
+      "roof": "#52565a",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "chimney": false
+    },
+    "1179": {
+      "group": "other-porthood-roads",
+      "road": "Company Road",
+      "at": [
+        614189.2,
+        5096005.4
+      ],
+      "kind": "shed",
+      "wall": "#d8d1bc",
+      "roof": "#6b3d38",
+      "trim": "#e8e7e0",
+      "door": "#4a372e",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true,
+      "entrance": "none",
+      "chimney": false,
+      "shutters": false
+    },
+    "1194": {
+      "group": "other-porthood-roads",
+      "road": "Wharf Road",
+      "at": [
+        613339.4,
+        5096899.1
+      ],
+      "kind": "shed",
+      "wall": "#e6e6e2",
+      "roof": "#822a2a",
+      "trim": "#8c2828",
+      "roofMaterial": "metal",
+      "roofShape": "flat",
+      "eave": 3.6,
+      "ridge": 4,
+      "chimney": false
+    },
+    "1195": {
+      "group": "other-porthood-roads",
+      "road": "Fraser Street",
+      "at": [
+        613806.1,
+        5096898.4
+      ],
+      "gone": true
+    },
+    "1201": {
+      "group": "other-porthood-roads",
+      "road": "Fraser Street",
+      "at": [
+        613828.5,
+        5096913.2
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#e6e6e0",
+      "roof": "#64686c",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "chimney": false
+    },
+    "1228": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        617459,
+        5088325.4
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#7d6553",
+      "roof": "#58473e",
+      "trim": "#dedad0",
+      "roofMaterial": "shingle"
+    },
+    "1247": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614340.5,
+        5093261.5
+      ],
+      "kind": "shed",
+      "wall": "#7d664c",
+      "roof": "#767a7c",
+      "trim": "#8c785e",
+      "roofMaterial": "metal",
+      "eave": 2.7,
+      "ridge": 4.3
+    },
+    "1263": {
+      "group": "other-porthood-roads",
+      "road": "Company Road Extension",
+      "at": [
+        615209.2,
+        5096128.2
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#8c8d88",
+      "roof": "#3e4144",
+      "trim": "#a8a8a0",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "eave": 3.8,
+      "ridge": 6.8,
+      "chimney": true
+    },
+    "1277": {
+      "group": "other-porthood-roads",
+      "road": "East Street",
+      "at": [
+        614857.6,
+        5096950.3
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#7c2c2b",
+      "roof": "#404347",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false
+    },
+    "1335": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        615324.5,
+        5101906.4
+      ],
+      "kind": "shed",
+      "wall": "#aeb2b0",
+      "roof": "#727679",
+      "trim": "#c8cac6",
+      "roofMaterial": "shingle"
+    },
+    "1353": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        618813.2,
+        5103057.5
+      ],
+      "gone": true
+    },
+    "1357": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        618744.5,
+        5103065
+      ],
+      "gone": true
+    },
+    "1386": {
+      "group": "mabou-border-roads",
+      "road": "New Ferry Road",
+      "at": [
+        619503.4,
+        5103249.3
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#d4cec0",
+      "roof": "#54585c",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle"
+    },
+    "1412": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        619375.5,
+        5102766.5
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#c8ccc6",
+      "roof": "#6e7275",
+      "trim": "#d8dad4",
+      "roofMaterial": "shingle",
+      "door": "#43534d"
+    },
+    "1429": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615623.9,
+        5092301.6
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#e4e4de",
+      "roof": "#5c6063",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "eave": 2.6,
+      "ridge": 3.8,
+      "shutters": false
+    },
+    "1430": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615721.5,
+        5092309.5
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#e6e6e0",
+      "roof": "#424549",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "entrance": "deck"
+    },
+    "1434": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614328,
+        5093467.6
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#e6e6e0",
+      "roof": "#3d4044",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "eave": 3.9,
+      "ridge": 6.9,
+      "entrance": "front porch",
+      "chimney": true,
+      "shutters": false
+    },
+    "1442": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615537.7,
+        5096242.8
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#9e8b75",
+      "roof": "#4c5054",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "entrance": "front porch"
+    },
+    "1444": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613730,
+        5096969
+      ],
+      "gone": true
+    },
+    "1461": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614097,
+        5093561
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.6,
+      "ridge": 7.1,
+      "wall": "#e8e8e2",
+      "roof": "#5b5e63",
+      "roofMaterial": "shingle",
+      "trim": "#ecece6",
+      "dormer": true,
+      "dormers": 1,
+      "chimney": true,
+      "entrance": "none"
+    },
+    "1468": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614076.6,
+        5094904.7
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#dcd5b0",
+      "roof": "#5b5c5a",
+      "roofMaterial": "shingle",
+      "trim": "#e8e8e2",
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false
+    },
+    "1469": {
+      "group": "other-porthood-roads",
+      "road": "Company Road Extension",
+      "at": [
+        615415.2,
+        5096277.6
+      ],
+      "kind": "shed",
+      "eave": 2.35,
+      "ridge": 3.6,
+      "wall": "#c0d4c6",
+      "roof": "#5f3c37",
+      "roofMaterial": "shingle",
+      "trim": "#e8e8e2",
+      "entrance": "none"
+    },
+    "1473": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613650.8,
+        5097080.3
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 7.4,
+      "wall": "#e8e8e2",
+      "roof": "#423f3e",
+      "roofMaterial": "shingle",
+      "trim": "#ecece6",
+      "door": "#d8dad8",
+      "dormer": true,
+      "dormers": 1,
+      "entrance": "small steps"
+    },
+    "1476": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        613084.6,
+        5098318.9
+      ],
+      "kind": "shed",
+      "wall": "#6e5240",
+      "roof": "#75483c",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "trim": "#7a5a48",
+      "entrance": "none"
+    },
+    "1486": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614051.4,
+        5093613.8
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#b8bec2",
+      "roof": "#484c50",
+      "roofMaterial": "shingle",
+      "trim": "#e8e8e2",
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "satelliteDish": false
+    },
+    "1488": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614229.5,
+        5093654.8
+      ],
+      "gone": true
+    },
+    "1509": {
+      "group": "other-porthood-roads",
+      "road": "Hawthorne Road",
+      "at": [
+        616182,
+        5092547.4
+      ],
+      "gone": true
+    },
+    "1516": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615603.8,
+        5096394.3
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#e0e2e2",
+      "roof": "#707478",
+      "roofMaterial": "shingle",
+      "trim": "#ecece6",
+      "skirting": true,
+      "entrance": "none",
+      "chimney": false,
+      "shutters": false
+    },
+    "1517": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614086.7,
+        5096396
+      ],
+      "gone": true
+    },
+    "1520": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614390,
+        5096413.4
+      ],
+      "kind": "shed",
+      "wall": "#c0aa8c",
+      "roof": "#a5abb0",
+      "roofMaterial": "metal",
+      "trim": "#e8e8e2",
+      "door": "#e8e8e2",
+      "rollUpDoor": true,
+      "entrance": "none"
+    },
+    "1528": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613492,
+        5097224.5
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 5.4,
+      "ridge": 8.2,
+      "wall": "#e0e1db",
+      "roof": "#3e4145",
+      "roofMaterial": "shingle",
+      "trim": "#ecece6",
+      "dormer": true,
+      "dormers": 1,
+      "chimney": true,
+      "entrance": "none"
+    },
+    "1547": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614543.2,
+        5096444.2
+      ],
+      "kind": "shed",
+      "wall": "#7f2d2f",
+      "roof": "#3f4348",
+      "roofMaterial": "shingle",
+      "trim": "#e8e8e2",
+      "door": "#e8e8e2",
+      "rollUpDoor": true,
+      "dormer": false,
+      "shutters": false,
+      "entrance": "none"
+    },
+    "1555": {
+      "group": "other-porthood-roads",
+      "road": "East Street",
+      "at": [
+        614629.5,
+        5097281
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#c4c5be",
+      "roof": "#4f4844",
+      "roofMaterial": "shingle",
+      "trim": "#e6e6e0",
+      "chimney": false,
+      "entrance": "none"
+    },
+    "1562": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        617258.5,
+        5088955
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.6,
+      "ridge": 6.8,
+      "wall": "#babbb7",
+      "roof": "#54514e",
+      "roofMaterial": "shingle",
+      "trim": "#d4d4ce",
+      "dormer": true,
+      "dormers": 1,
+      "chimney": true,
+      "entrance": "none"
+    },
+    "1570": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616022.2,
+        5096491.2
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#4e5a65",
+      "roof": "#3d4146",
+      "roofMaterial": "shingle",
+      "trim": "#e8e8e2",
+      "dormer": true,
+      "dormers": 2,
+      "entrance": "none"
+    },
+    "1579": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613483.1,
+        5097342.2
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 6.5,
+      "wall": "#8e8677",
+      "roof": "#42454a",
+      "roofMaterial": "shingle",
+      "trim": "#e8e8e2",
+      "dormer": true,
+      "dormers": 1,
+      "chimney": true,
+      "entrance": "front porch"
+    },
+    "1603": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613368,
+        5097454.8
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#e5e6e2",
+      "roof": "#3f4348",
+      "roofMaterial": "shingle",
+      "trim": "#ecece6",
+      "door": "#caa544",
+      "entrance": "none"
+    },
+    "1615": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        613862.4,
+        5096613.8
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.6,
+      "ridge": 6.4,
+      "wall": "#7f7569",
+      "roof": "#4c4643",
+      "roofMaterial": "shingle",
+      "trim": "#dcd8ce",
+      "dormer": true,
+      "dormers": 1,
+      "chimney": true,
+      "entrance": "front porch"
+    },
+    "1620": {
+      "group": "other-porthood-roads",
+      "road": "Convent Street",
+      "at": [
+        613429.4,
+        5097566.7
+      ],
+      "gone": true
+    },
+    "1636": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616654.6,
+        5094166.7
+      ],
+      "kind": "house",
+      "wall": "#464a4c",
+      "roof": "#6c7073",
+      "trim": "#e6e6df",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false
+    },
+    "1637": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614037.4,
+        5094177.5
+      ],
+      "kind": "house",
+      "wall": "#adb6bc",
+      "roof": "#42464a",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "entrance": "none",
+      "chimney": true
+    },
+    "1647": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612898.9,
+        5098998.9
+      ],
+      "kind": "house",
+      "wall": "#eaeae4",
+      "roof": "#366896",
+      "trim": "#eaeae4",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "entrance": "none",
+      "chimney": false,
+      "shutters": false
+    },
+    "1660": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616749.5,
+        5096704
+      ],
+      "kind": "house",
+      "wall": "#7d3832",
+      "roof": "#464341",
+      "trim": "#e6e6de",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "entrance": "none",
+      "door": "#43534d"
+    },
+    "1662": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616773,
+        5096727.4
+      ],
+      "kind": "house",
+      "wall": "#e6e6df",
+      "roof": "#6b7074",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "entrance": "none",
+      "door": "#5d2e26"
+    },
+    "1667": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613193.2,
+        5097754.8
+      ],
+      "kind": "barn",
+      "wall": "#54504a",
+      "roof": "#6a6d6c",
+      "trim": "#e0e0d8",
+      "roofMaterial": "shingle",
+      "entrance": "none"
+    },
+    "1668": {
+      "group": "main-street",
+      "road": "Main Street",
+      "at": [
+        613210.7,
+        5097757.4
+      ],
+      "kind": "shed",
+      "wall": "#52728d",
+      "roof": "#366b96",
+      "trim": "#e6e6de",
+      "door": "#e6e6de",
+      "roofMaterial": "metal",
+      "rollUpDoor": true,
+      "entrance": "none",
+      "chimney": false
+    },
+    "1684": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614995,
+        5092980.5
+      ],
+      "kind": "shed",
+      "wall": "#8298a8",
+      "roof": "#504d4b",
+      "trim": "#e6e6de",
+      "roofMaterial": "shingle",
+      "entrance": "none"
+    },
+    "1687": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614004.3,
+        5094303.2
+      ],
+      "kind": "house",
+      "wall": "#e8e8e2",
+      "roof": "#3a3d41",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "dormer": true,
+      "dormers": 1,
+      "entrance": "none"
+    },
+    "1700": {
+      "group": "marble-hill-road",
+      "road": "Marble Hill Road",
+      "at": [
+        612823.2,
+        5099127.5
+      ],
+      "kind": "house",
+      "wall": "#8e9397",
+      "roof": "#4c5054",
+      "trim": "#e4e4dc",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 2.7,
+      "ridge": 4.5,
+      "entrance": "none",
+      "chimney": false,
+      "satelliteDish": false
+    },
+    "1702": {
+      "group": "little-mabou-road",
+      "road": "Little Mabou Road",
+      "at": [
+        614601.5,
+        5100091
+      ],
+      "kind": "house",
+      "roof": "#4e4946",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "dormer": true,
+      "dormers": 1,
+      "entrance": "none"
+    },
+    "1711": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615706.3,
+        5091919.5
+      ],
+      "kind": "barn",
+      "wall": "#7d302e",
+      "roof": "#969b9f",
+      "trim": "#8a8680",
+      "roofMaterial": "metal",
+      "entrance": "none"
+    },
+    "1714": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        615603.7,
+        5091970.6
+      ],
+      "gone": true
+    },
+    "1742": {
+      "group": "other-porthood-roads",
+      "road": "Mabou Road",
+      "at": [
+        619524.5,
+        5095964.2
+      ],
+      "kind": "shed",
+      "wall": "#9aa2a8",
+      "roof": "#803230",
+      "trim": "#a4acb2",
+      "roofMaterial": "metal",
+      "rollUpDoor": true,
+      "entrance": "none",
+      "chimney": false,
+      "door": "#363a3e"
+    },
+    "1755": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614747.4,
+        5093196.2
+      ],
+      "kind": "house",
+      "wall": "#586978",
+      "roof": "#3e4146",
+      "trim": "#e8e8e2",
+      "door": "#36383d",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "dormer": true,
+      "dormers": 1,
+      "entrance": "small steps",
+      "shutters": false
+    },
+    "1757": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        613852.2,
+        5094581.3
+      ],
+      "gone": true
+    },
+    "1758": {
+      "group": "dunmore-road",
+      "road": "Dunmore Road",
+      "at": [
+        616209.4,
+        5094596
+      ],
+      "kind": "house",
+      "wall": "#7a3130",
+      "roof": "#404347",
+      "trim": "#e6e6de",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "entrance": "small steps",
+      "chimney": true,
+      "shutters": false
+    },
+    "1793": {
+      "group": "other-porthood-roads",
+      "road": "Fraser Street",
+      "at": [
+        613809.8,
+        5096956.5
+      ],
+      "kind": "house",
+      "wall": "#686f56",
+      "roof": "#585b5d",
+      "trim": "#e2dfd2",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.8,
+      "ridge": 8.9,
+      "entrance": "none",
+      "dormer": false
     }
   }
 }
