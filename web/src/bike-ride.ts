@@ -552,8 +552,9 @@ export class BikeRide implements Ride {
         const gL = this.groundAt(this.x - rx * halfSpan, this.z - rz * halfSpan);
         if (gR !== null && gL !== null) bikeSlopeR = Math.atan2(gR - gL, halfSpan * 2);
       }
+      const bikeRoadKind = s.deckRoadKind ?? s.kind;
       const snowGrip = roadGripFn
-        ? roadGripFn(bikeOnRoad || bikeOnDeck, bikeOnBridge, slope, bikeSlopeR, fx, fz, rx, rz, input.touch)
+        ? roadGripFn(bikeOnRoad || bikeOnDeck, bikeOnBridge, slope, bikeSlopeR, fx, fz, rx, rz, input.touch, bikeRoadKind)
         : winterRoadGrip(winter, !!winter?.value && bikeOnRoad && !bikeOnDeck, input.touch);
       let acceleration = t >= 0 ? t * surf.accel * Math.max(0, 1 - (speed / surf.top) ** 2) : forward > .1 ? t * 10 * snowGrip : forward > -5 ? t * 3 : 0;
       if (input.handbrake) { acceleration -= Math.sign(forward) * Math.min(5, speed / dt); sideways += input.steer * speed * dt * 1.4; }

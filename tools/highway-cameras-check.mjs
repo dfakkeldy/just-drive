@@ -593,7 +593,7 @@ async function verifyAll(mod, overrides = {}) {
     localStorage.setItem(mod.LIVE_WEATHER_CACHE_KEY, JSON.stringify({
       source: 'open-meteo', fetchedAt: t0, observedAt: '2026-11-29T10:00', weatherCode: 71, mood: 'snow', rain: 'steady',
       snowfallIntensity: 'steady', precipAmount: 0.6, temperatureC: -4, windKmh: 20, windDirDeg: 300, cloudCover: 90,
-      precipitationMm: 1, rainMm: 0, snowfallCm: 2, freezingRain: false, storm: false,
+      precipitationMm: 1, rainMm: 0, snowfallCm: 2, snowDepthCm: 10, freezingRain: false, storm: false,
     }));
     assert.ok(mod.readSharedLiveWeatherContext(t0 + 10 * 60_000), '10-min weather cache accepted');
     assert.equal(mod.readSharedLiveWeatherContext(t0 + 20 * 60_000), null, '20-min weather cache rejected (>15 min TTL)');
@@ -601,7 +601,7 @@ async function verifyAll(mod, overrides = {}) {
     localStorage.setItem(mod.liveWeatherCacheKey('cansocauseway'), JSON.stringify({
       source: 'open-meteo', fetchedAt: t0, observedAt: '2026-11-29T10:00', weatherCode: 61, mood: 'rain', rain: 'steady',
       snowfallIntensity: 'none', precipAmount: 0.65, temperatureC: 7, windKmh: 15, windDirDeg: 200, cloudCover: 95,
-      precipitationMm: 1.2, rainMm: 1.2, snowfallCm: 0, freezingRain: false, storm: false,
+      precipitationMm: 1.2, rainMm: 1.2, snowfallCm: 0, snowDepthCm: 0, freezingRain: false, storm: false,
     }));
     const causewayCtx = mod.readSharedLiveWeatherContext(t0 + 10 * 60_000, 'cansocauseway');
     assert.equal(causewayCtx?.temperatureC, 7, 'Canso Causeway reads its own cached temperature');
@@ -837,7 +837,7 @@ async function verifyAll(mod, overrides = {}) {
     localStorage.setItem(synthMod.liveWeatherCacheKey('cansocauseway'), JSON.stringify({
       source: 'open-meteo', fetchedAt: nowMs, observedAt: '2026-11-29T10:00', weatherCode: 73, mood: 'snow', rain: 'steady',
       snowfallIntensity: 'steady', precipAmount: 0.7, temperatureC: -6, windKmh: 20, windDirDeg: 300, cloudCover: 95,
-      precipitationMm: 1.5, rainMm: 0, snowfallCm: 3.0, freezingRain: false, storm: false,
+      precipitationMm: 1.5, rainMm: 0, snowfallCm: 3.0, snowDepthCm: 12, freezingRain: false, storm: false,
     }));
     const directImg = new Image();
     directImg.crossOrigin = 'anonymous';

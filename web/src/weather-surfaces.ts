@@ -1,17 +1,38 @@
 import { BufferAttribute, type BufferGeometry, type IUniform, type MeshLambertMaterial } from 'three';
 
 const TERRAIN_SNOW = /* glsl */ `
-  if (winterCover > 0.0) {
-    float slopeMask = 1.0 - smoothstep(0.31, 0.70, slope);
+  if (winterCover > 0.0 || roadSnow.x > 0.0 || roadSnow.y > 0.0 || roadSnow.z > 0.0) {
+    float deep = smoothstep(0.78, 1.0, winterCover);
+    float slopeMask = 1.0 - smoothstep(mix(0.26, 0.42, deep), mix(0.60, 0.82, deep), slope);
     float heightMask = smoothstep(0.25, 2.2, vGround - seaLevel);
-    // Driven roads (highways, paved, gravel and gravel drives: kinds 1-3) stay ploughed.
-    // Unploughed tracks (kind 4) and rail trails (kind 5) take the same snow as the ground.
-    float ploughed = rkind > 0.5 && rkind < 3.5
-      ? smoothstep(rhalf - 0.58, rhalf + 0.78, rdist + 0.38 * (fine - 0.5)) : 1.0;
-    float cover = slopeMask * heightMask * ploughed * (1.0 - brookWater);
-    cover *= mix(0.69, 1.0, smoothstep(0.25, 0.66, mid));
-    vec3 snow = mix(vec3(0.50, 0.59, 0.69), vec3(0.85, 0.90, 0.95), fine * 0.56 + mid * 0.44);
-    albedo = mix(albedo, snow, cover * (1.0 - tree) * winterCover);
+    // Highways (1) and paved roads (2, 13) are ploughed; snow stays on them only when roadSnow.x/y > 0.
+    // Gravel roads (3) keep packed snow via roadSnow.z; unploughed tracks (4) and rail trails (5) take ground snow.
+    float isHighway = rkind > 0.5 && rkind < 1.5 ? 1.0 : 0.0;
+    float isPaved = (rkind > 1.5 && rkind < 2.5) || rkind > 12.5 ? 1.0 : 0.0;
+    float isGravel = rkind > 2.5 && rkind < 3.5 ? 1.0 : 0.0;
+    float isTrackOrTrail = rkind > 3.5 && rkind < 5.5 ? 1.0 : 0.0;
+    float isDriven = max(max(isHighway, isPaved), isGravel);
+    float bankInset = mix(0.58, 0.25, deep);
+    float edgeClear = smoothstep(rhalf - bankInset, rhalf + 0.78, rdist + 0.38 * (fine - 0.5));
+    float rut = 1.0 - smoothstep(0.22, 0.65, abs(rdist - rhalf * 0.45));
+    float roadKeep = isHighway * roadSnow.x + isPaved * roadSnow.y + (isGravel + isTrackOrTrail) * roadSnow.z;
+    float laneSnow = roadKeep * mix(1.0, mix(0.42, 0.86, roadKeep), rut);
+    float patchField = clamp(mid * 0.64 + big * 0.14 + fine * 0.22, 0.0, 1.0);
+    float thresh = 1.0 - smoothstep(0.0, 0.78, winterCover);
+    float patchMask = smoothstep(thresh - 0.12, thresh + 0.12, patchField) * smoothstep(0.0, 0.12, winterCover);
+    float groundCover = slopeMask * heightMask * (1.0 - brookWater) * patchMask;
+    groundCover *= mix(mix(0.72, 0.94, deep), 1.0, smoothstep(0.25, 0.66, mid));
+    float roadCover = heightMask * (1.0 - brookWater) * laneSnow * mix(0.80, 1.0, smoothstep(0.20, 0.65, fine * 0.5 + mid * 0.5));
+    float cover = isDriven > 0.5
+      ? mix(roadCover, groundCover, edgeClear)
+      : (isTrackOrTrail > 0.5 ? mix(max(groundCover, roadCover), groundCover, edgeClear) : groundCover);
+    vec3 snowLo = mix(vec3(0.50, 0.59, 0.69), vec3(0.56, 0.65, 0.75), deep);
+    vec3 snowHi = mix(vec3(0.84, 0.89, 0.94), vec3(0.92, 0.96, 1.00), deep);
+    vec3 snow = mix(snowLo, snowHi, fine * 0.56 + mid * 0.44);
+    float snowMix = (isDriven > 0.5 || isTrackOrTrail > 0.5)
+      ? cover * (1.0 - tree)
+      : cover * (1.0 - tree) * mix(0.86, 1.0, smoothstep(0.20, 0.75, winterCover));
+    albedo = mix(albedo, snow, snowMix);
     // The distant canopy is a solid stand. Break up the snow and leave the shaded sides dark.
     albedo = mix(albedo, mix(vec3(0.053, 0.077, 0.066), snow, 0.44 * n.y * mid), tree * winterCover);
   }
@@ -39,7 +60,7 @@ export function weatherTerrainFragment(source: string, winter: boolean, rain: bo
   const wetAt = '  // Mapped water must also be flat:';
   if (!source.includes(snowAt) || !source.includes(wetAt)) throw new Error('Weather terrain shader anchors changed');
   let shader = source;
-  if (winter) shader = 'uniform float winterCover;\n' + shader.replace(snowAt, TERRAIN_SNOW + snowAt);
+  if (winter) shader = 'uniform float winterCover;\nuniform vec3 roadSnow;\n' + shader.replace(snowAt, TERRAIN_SNOW + snowAt);
   if (rain) shader = 'uniform float rainWet;\n' + shader.replace(wetAt, TERRAIN_WET + wetAt);
   weatherFragments.set(key, shader);
   return shader;

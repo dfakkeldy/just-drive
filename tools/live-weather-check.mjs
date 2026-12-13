@@ -107,6 +107,8 @@ async function runSuite(replacements = {}) {
   // 2. Per-area Open-Meteo source: Mabou keeps 46.08, -61.39; every baked area has its own point inside its playable box;
   // EPSG:2961 bounds fallback works for new areas; no API keys, no geolocation, full WMO mapping.
   assert.match(liveMod.OPEN_METEO_URL, /latitude=46\.08&longitude=-61\.39/);
+  assert.match(liveMod.OPEN_METEO_URL, /current=[^&]*snow_depth/);
+  assert.match(liveMod.OPEN_METEO_URL, /hourly=snow_depth,temperature_2m,snowfall&past_days=2/);
   assert.doesNotMatch(liveMod.OPEN_METEO_URL, /key=|apikey=|token=/i);
   assert.equal(liveMod.openMeteoUrl(46.08, -61.39), liveMod.OPEN_METEO_URL);
   assert.match(liveMod.openMeteoUrl(46.01, -61.52), /latitude=46\.01&longitude=-61\.52/);
@@ -140,11 +142,11 @@ async function runSuite(replacements = {}) {
     assert.equal(weatherMod.liveWeatherOptionLabel(area.name), `Live (${area.name} now)`);
   }
   assert.deepEqual(liveMod.areaWeatherPoint('mabou'), { lat: 46.08, lon: -61.39 });
-  assert.equal(liveMod.liveWeatherCacheKey('mabou'), 'mmm.liveWeather.v1');
-  assert.equal(liveMod.liveWeatherCacheKey('porthood'), 'mmm.liveWeather.v1.porthood');
-  assert.equal(liveMod.liveWeatherCacheKey('PortHood'), 'mmm.liveWeather.v1.porthood');
-  assert.equal(liveMod.liveWeatherCacheKey(''), 'mmm.liveWeather.v1');
-  assert.equal(liveMod.liveWeatherCacheKey('../bad'), 'mmm.liveWeather.v1');
+  assert.equal(liveMod.liveWeatherCacheKey('mabou'), 'mmm.liveWeather.v2');
+  assert.equal(liveMod.liveWeatherCacheKey('porthood'), 'mmm.liveWeather.v2.porthood');
+  assert.equal(liveMod.liveWeatherCacheKey('PortHood'), 'mmm.liveWeather.v2.porthood');
+  assert.equal(liveMod.liveWeatherCacheKey(''), 'mmm.liveWeather.v2');
+  assert.equal(liveMod.liveWeatherCacheKey('../bad'), 'mmm.liveWeather.v2');
   // Unknown area converts its EPSG:2961 playable-bounds centre; without valid bounds it falls back to Mabou.
   const boundsPoint = liveMod.areaWeatherPoint('newarea', [620000, 5060000, 630000, 5070000]);
   assert.ok(boundsPoint.lat > 45.65 && boundsPoint.lat < 45.78 && boundsPoint.lon < -61.3 && boundsPoint.lon > -61.5);
@@ -205,6 +207,52 @@ async function runSuite(replacements = {}) {
   // Malformed payloads rejected cleanly.
   for (const bad of [null, {}, { current: {} }, mkPayload({ temperature_2m: NaN }), mkPayload({ temperature_2m: 95 }), mkPayload({ wind_speed_10m: -5 })]) {
     assert.equal(liveMod.mapOpenMeteo(bad, 1000), null, 'malformed payload returns null');
+  }
+  // Snow depth parsing: metres -> cm; missing, negative or foolish values become null without dropping the reading.
+  assert.equal(liveMod.mapOpenMeteo(mkPayload({}), 1000).snowDepthCm, null, 'missing snow_depth becomes null');
+  assert.equal(liveMod.mapOpenMeteo(mkPayload({ snow_depth: 0 }), 1000).snowDepthCm, 0);
+  assert.equal(liveMod.mapOpenMeteo(mkPayload({ snow_depth: 0.03 }), 1000).snowDepthCm, 3);
+  assert.equal(liveMod.mapOpenMeteo(mkPayload({ snow_depth: 0.04 }), 1000).snowDepthCm, 4);
+  assert.equal(liveMod.mapOpenMeteo(mkPayload({ snow_depth: 0.10 }), 1000).snowDepthCm, 10);
+  assert.equal(liveMod.mapOpenMeteo(mkPayload({ snow_depth: 0.40 }), 1000).snowDepthCm, 40);
+  for (const badDepth of [null, undefined, -0.01, -3, Number.NaN, Number.POSITIVE_INFINITY, 5.5, 99, '0.1']) {
+    const r = liveMod.mapOpenMeteo(mkPayload({ snow_depth: badDepth }), 1000);
+    assert.ok(r !== null, `bad snow_depth (${String(badDepth)}) still produces valid weather reading`);
+    assert.equal(r.snowDepthCm, null, `bad snow_depth (${String(badDepth)}) maps to null`);
+  }
+  // Hourly history detects recent thaw and recent snowfall when present; ignores missing/corrupt hourly cleanly.
+  const thawPayload = {
+    ...mkPayload({ time: '2026-12-12T18:45', temperature_2m: -2.0, snow_depth: 0.04, weather_code: 0 }),
+    hourly: {
+      time: ['2026-12-12T12:00', '2026-12-12T15:00', '2026-12-12T18:00'],
+      snow_depth: [0.09, 0.06, 0.04],
+      temperature_2m: [2.2, 0.8, -2.0],
+      snowfall: [0, 0, 0],
+    },
+  };
+  const thawReading = liveMod.mapOpenMeteo(thawPayload, 1000);
+  assert.equal(thawReading.snowDepthCm, 4);
+  assert.equal(thawReading.recentThaw, true, 'daytime thaw > 0.5 C with snow sets recentThaw');
+  const recentSnowPayload = {
+    ...mkPayload({ time: '2026-12-12T18:45', temperature_2m: -3.0, snow_depth: 0.12, weather_code: 3 }),
+    hourly: {
+      time: ['2026-12-12T15:00', '2026-12-12T16:00', '2026-12-12T17:00', '2026-12-12T18:00'],
+      snow_depth: [0.05, 0.08, 0.11, 0.12],
+      temperature_2m: [-3.5, -3.2, -3.0, -3.0],
+      snowfall: [0.8, 1.0, 0.4, 0],
+    },
+  };
+  const recentSnowReading = liveMod.mapOpenMeteo(recentSnowPayload, 1000);
+  assert.equal(recentSnowReading.recentSnowfallCm, 2.2);
+  assert.equal(recentSnowReading.recentThaw, undefined);
+  // Old v1 cache key is ignored and invalid cached snowDepthCm is rejected.
+  const v1OnlyStore = memoryStore({ 'mmm.liveWeather.v1': JSON.stringify({ ...clearR, fetchedAt: 1000 }) });
+  assert.equal(liveMod.readCachedLiveWeather(1500, v1OnlyStore), null, 'legacy v1 cache entry is ignored');
+  for (const badCachedDepth of [undefined, -1, 999, '4']) {
+    const badDepthStore = memoryStore({
+      [liveMod.LIVE_WEATHER_CACHE_KEY]: JSON.stringify({ ...clearR, fetchedAt: 1000, snowDepthCm: badCachedDepth }),
+    });
+    assert.equal(liveMod.readCachedLiveWeather(1500, badDepthStore), null, `invalid cached snowDepthCm (${String(badCachedDepth)}) rejected`);
   }
   // Corrupt cached reading with out-of-range windDirDeg (1e308) rejected cleanly and never yields NaN wind.
   const corruptCache = memoryStore({
@@ -364,6 +412,24 @@ async function runSuite(replacements = {}) {
       assert.doesNotMatch(text, forbiddenJustDrive, `summary clean for Just Drive: ${text}`);
     }
   }
+  // Settings summary states snow depth in plain words when known and omits it when null or warm-bare.
+  const mabou4cm = liveMod.mapOpenMeteo(mkPayload({ weather_code: 3, cloud_cover: 90, temperature_2m: 1.0, snow_depth: 0.04 }), t0);
+  const mabou4cmText = liveMod.formatLiveWeatherSummary(mabou4cm, '18:45', false, 'Mabou');
+  assert.match(mabou4cmText, /about 4 cm of snow on the ground/, `4 cm depth summary: ${mabou4cmText}`);
+  assert.doesNotMatch(mabou4cmText, forbiddenJustDrive);
+  const coldBareText = liveMod.formatLiveWeatherSummary(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -2, snow_depth: 0 }), t0), '12:00', false, 'Mabou',
+  );
+  assert.match(coldBareText, /no snow on the ground/, `cold 0 cm summary: ${coldBareText}`);
+  assert.doesNotMatch(coldBareText, forbiddenJustDrive);
+  const warmBareText = liveMod.formatLiveWeatherSummary(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: 18, snow_depth: 0 }), t0), '14:00', false, 'Mabou',
+  );
+  assert.doesNotMatch(warmBareText, /snow on the ground/, `warm 0 cm summary omits snow note: ${warmBareText}`);
+  const nullDepthText = liveMod.formatLiveWeatherSummary(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 3, temperature_2m: 1.0 }), t0), '18:45', false, 'Mabou',
+  );
+  assert.doesNotMatch(nullDepthText, /snow on the ground/, `null depth summary omits snow note: ${nullDepthText}`);
 
   // 3. Road conditions, grip monotonicity, phone touch margin, bridge & shaded hill black ice.
   const order = ['dry', 'wet', 'slush', 'snow', 'black-ice'];
@@ -398,6 +464,247 @@ async function runSuite(replacements = {}) {
   ), null, t0);
   assert.equal(warmRain.blackIceRisk, false);
   assert.equal(roadMod.localRoadCondition(warmRain, { ...flatSunny, onBridge: true }).condition, 'wet');
+
+  // 3b. Snow depth steps (0, 3, 10, 40 cm), warm and cold, null fallback, December 0 cm, April 10 cm,
+  // every road kind (highway 1, paved 2, gravel 3, track 4, trail 5, deckRoadKind), thaw->frost black ice,
+  // look/grip agreement, and future highway road-report hook (grok-bots#1702).
+  assert.equal(roadMod.snowCoverFromDepth(0), 0);
+  assert.equal(roadMod.snowCoverFromDepth(0.9), 0, 'under 1 cm has zero cover');
+  assert.equal(roadMod.snowCoverFromDepth(3), roadMod.SNOW_DEPTH.patchCover, '3 cm gives patchy cover');
+  assert.equal(roadMod.snowCoverFromDepth(5), roadMod.SNOW_DEPTH.fullCover, '5 cm reaches full cover');
+  const cover10 = roadMod.snowCoverFromDepth(10);
+  assert.ok(cover10 > roadMod.SNOW_DEPTH.fullCover && cover10 < 1, `10 cm (${cover10}) lies between full and deep`);
+  assert.equal(roadMod.snowCoverFromDepth(20), 1, '20 cm reaches deep cover');
+  assert.equal(roadMod.snowCoverFromDepth(40), 1, '40 cm stays at deep cover');
+  let prevCover = 0;
+  for (let cm = 0; cm <= 45; cm += 0.5) {
+    const c = roadMod.snowCoverFromDepth(cm);
+    assert.ok(c >= prevCover - 1e-12 && c >= 0 && c <= 1, `snowCoverFromDepth monotonic at ${cm} cm`);
+    prevCover = c;
+  }
+
+  // Known snow depth MUST beat calendar month in every month (December 0 cm is bare brown; April 10 cm is white).
+  for (const tempC of [-4, 1, 8]) {
+    const decBareInput = roadMod.weatherInputFromLive(
+      liveMod.mapOpenMeteo(mkPayload({ weather_code: 3, cloud_cover: 80, temperature_2m: tempC, snow_depth: 0 }), t0),
+      true, // December calendar flag
+    );
+    assert.equal(decBareInput.winterGround, false, `December 0 cm at ${tempC} C ignores calendar winterGround`);
+    for (const input of [decBareInput, { ...decBareInput, winterGround: true }]) {
+      const decBare = roadMod.resolveRoadCondition(input, null, t0);
+      assert.equal(decBare.winterCover, 0, `December 0 cm at ${tempC} C has brown ground (winterCover=0)`);
+      assert.equal(decBare.highwayRoadSnow, 0);
+      assert.equal(decBare.pavedRoadSnow, 0);
+      assert.equal(decBare.gravelRoadSnow, 0);
+      assert.equal(decBare.blackIceRisk, false, `dry bare 0 cm without recentThaw at ${tempC} C has no black ice`);
+      for (const rk of [1, 2, 3, 4, 5]) {
+        assert.equal(roadMod.localRoadCondition(decBare, { ...flatSunny, roadKind: rk }).condition, 'dry', `0 cm roadKind ${rk} is dry`);
+      }
+    }
+  }
+
+  // April (winterGround=false) with 10 cm snow depth shows full cover both cold and warm.
+  const aprCold = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -2, snow_depth: 0.10 }), t0),
+    false, // April calendar flag
+  ), null, t0);
+  assert.equal(aprCold.winterCover, cover10, 'April 10 cm gets full snow cover');
+  assert.equal(aprCold.roadConditions.highway, 'dry', 'cold 10 cm ploughed highway is dry');
+  assert.equal(aprCold.roadConditions.paved, 'dry', 'cold 10 cm ploughed paved road is dry');
+  assert.equal(aprCold.roadConditions.gravel, 'snow', 'cold 10 cm gravel road keeps packed snow');
+  assert.equal(aprCold.roadConditions.track, 'snow', 'cold 10 cm track keeps packed snow');
+  assert.equal(aprCold.highwayRoadSnow, 0, 'dry highway visual matches grip');
+  assert.equal(aprCold.pavedRoadSnow, 0, 'dry paved visual matches grip');
+  assert.ok(aprCold.gravelRoadSnow > 0.85, 'packed-snow gravel visual matches grip');
+  assert.equal(aprCold.blackIceRisk, true, 'snowbanks at -2 C keep bridge/shaded-hill black ice risk');
+  assert.equal(roadMod.localRoadCondition(aprCold, { ...flatSunny, roadKind: 1, onBridge: true }).condition, 'black-ice');
+  assert.equal(roadMod.localRoadCondition(aprCold, { ...shadedHill, roadKind: 1 }).condition, 'black-ice');
+
+  const aprWarm = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: 7, snow_depth: 0.10 }), t0),
+    false,
+  ), null, t0);
+  assert.equal(aprWarm.winterCover, cover10, 'warm April 10 cm still renders existing 10 cm snowpack');
+  assert.equal(aprWarm.roadConditions.highway, 'wet', 'warm 10 cm snowmelt wets ploughed highway');
+  assert.equal(aprWarm.roadConditions.paved, 'wet', 'warm 10 cm snowmelt wets paved road');
+  assert.equal(aprWarm.roadConditions.gravel, 'slush', 'warm 10 cm turns gravel snowpack to slush');
+  assert.equal(aprWarm.roadConditions.track, 'slush', 'warm 10 cm turns track snowpack to slush');
+  assert.equal(aprWarm.blackIceRisk, false, 'warm 7 C has no black ice');
+
+  // Sweep 0, 3, 10, 40 cm cold and warm across all road kinds; verify look and grip agree.
+  for (const depthCm of [0, 3, 10, 40]) {
+    const coldF = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+      liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -4, snow_depth: depthCm / 100 }), t0),
+      true,
+    ), null, t0);
+    const warmF = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+      liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: 6, snow_depth: depthCm / 100 }), t0),
+      false,
+    ), null, t0);
+    assert.equal(coldF.winterCover, roadMod.snowCoverFromDepth(depthCm));
+    assert.equal(warmF.winterCover, roadMod.snowCoverFromDepth(depthCm));
+    assert.equal(coldF.roadConditions.highway, 'dry');
+    assert.equal(coldF.roadConditions.paved, 'dry');
+    assert.equal(coldF.highwayRoadSnow, 0);
+    assert.equal(coldF.roadConditions.gravel, depthCm >= 1 ? 'snow' : 'dry');
+    assert.equal(coldF.roadConditions.track, depthCm >= 1 ? 'snow' : 'dry');
+    assert.equal(coldF.gravelRoadSnow > 0, depthCm >= 1, `cold ${depthCm} cm gravel visual matches packed snow`);
+    assert.equal(warmF.roadConditions.highway, depthCm >= 1 ? 'wet' : 'dry');
+    assert.equal(warmF.roadConditions.gravel, depthCm >= 1 ? 'slush' : 'dry');
+    assert.equal(warmF.gravelRoadSnow > 0, depthCm >= 1, `warm ${depthCm} cm gravel visual matches slush`);
+  }
+
+  // 12 Dec 18:45 AST real case: 4 cm snow, 1 C, overcast -> highway Bare Wet, gravel slush, icy bridges.
+  const dec12 = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(mabou4cm, true), null, t0);
+  assert.ok(dec12.winterCover > roadMod.SNOW_DEPTH.patchCover && dec12.winterCover < roadMod.SNOW_DEPTH.fullCover);
+  assert.equal(roadMod.localRoadCondition(dec12, { ...flatSunny, roadKind: 1 }).condition, 'wet', '12 Dec highway is Bare Wet');
+  assert.equal(roadMod.localRoadCondition(dec12, { ...flatSunny, roadKind: 2 }).condition, 'wet', '12 Dec paved road is wet');
+  assert.equal(roadMod.localRoadCondition(dec12, { ...flatSunny, roadKind: 3 }).condition, 'slush', '12 Dec gravel road is slush');
+  assert.equal(roadMod.localRoadCondition(dec12, { ...flatSunny, roadKind: 4 }).condition, 'slush', '12 Dec track is slush');
+  assert.equal(roadMod.localRoadCondition(dec12, { ...flatSunny, roadKind: 5 }).condition, 'slush', '12 Dec rail trail is slush');
+  assert.equal(dec12.highwayRoadSnow, 0, 'Bare Wet highway has no snow blanket');
+  assert.ok(dec12.rainWet > 0, 'Bare Wet highway shows wet sheen');
+  assert.equal(roadMod.localRoadCondition(dec12, { ...flatSunny, roadKind: 1, onBridge: true }).condition, 'black-ice');
+
+  // Threshold agreement: at 1.0 cm (cover 0) gravel/track stay dry with 0 visual snow; at 1.5 cm both ground and gravel/track have snow.
+  const at1cm = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -3, snow_depth: 0.01 }), t0), true,
+  ), null, t0);
+  assert.equal(at1cm.winterCover, 0);
+  assert.equal(at1cm.roadConditions.gravel, 'dry', '1.0 cm bare ground keeps gravel dry so look and grip agree');
+  assert.equal(at1cm.roadConditions.track, 'dry', '1.0 cm bare ground keeps track dry so look and grip agree');
+  assert.equal(at1cm.gravelRoadSnow, 0);
+  const at15mm = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -3, snow_depth: 0.015 }), t0), true,
+  ), null, t0);
+  assert.ok(at15mm.winterCover > 0);
+  assert.equal(at15mm.roadConditions.gravel, 'snow');
+  assert.equal(at15mm.roadConditions.track, 'snow');
+  assert.ok(at15mm.gravelRoadSnow > 0);
+  // Heavy snowfall at 0 cm depth gives snow grip AND visual road snow on highways, paved, gravel and tracks.
+  const heavy0cm = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 75, snowfall: 2.2, temperature_2m: -4, snow_depth: 0 }), t0), true,
+  ), null, t0);
+  assert.equal(heavy0cm.winterCover, 0);
+  assert.equal(heavy0cm.roadConditions.highway, 'snow');
+  assert.equal(heavy0cm.roadConditions.track, 'snow');
+  assert.ok(heavy0cm.highwayRoadSnow > 0.8 && heavy0cm.gravelRoadSnow >= 0.62, '0 cm heavy snow keeps road/track visual snow matching grip');
+
+  // Shift events must NOT override known bare snow depth, and a highway report during a shift spell must stay highway-only.
+  const bareCold0cm = roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -3, snow_depth: 0 }), t0), true,
+  );
+  const bareColdPlan = roadMod.buildShiftWeatherPlan('2026-12-15', 1, bareCold0cm);
+  const snowSpell = bareColdPlan.find(e => e.kind === 'snow-start');
+  assert.ok(snowSpell, 'cold clear day schedules a snow-start shift spell');
+  const duringSnowSpell = roadMod.evaluateShiftWeather(bareCold0cm, bareColdPlan, snowSpell.atSeconds + 1, null, t0);
+  assert.equal(duringSnowSpell.forecast.winterCover, 0, 'shift snow-start spell preserves known 0 cm ground cover');
+  const coolRainInput = roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: 4, snow_depth: 0 }), t0), false,
+  );
+  const coolPlan = roadMod.buildShiftWeatherPlan('2026-11-15', 1, coolRainInput);
+  const rainSpell = coolPlan.find(e => e.kind === 'rain-start');
+  assert.ok(rainSpell, 'cool day schedules a rain-start spell');
+  const shiftWithReport = roadMod.evaluateShiftWeather(
+    coolRainInput, coolPlan, rainSpell.atSeconds + 1, null, t0,
+    { condition: 'snow', observedAt: t0, source: 'test-report' },
+  );
+  assert.equal(shiftWithReport.forecast.source, 'weather+report');
+  assert.equal(shiftWithReport.forecast.roadConditions.highway, 'snow', 'highway report replaces highway during shift spell');
+  assert.equal(shiftWithReport.forecast.roadConditions.paved, 'wet', 'highway report does NOT leak onto paved side roads during shift spell');
+  assert.equal(shiftWithReport.forecast.roadConditions.gravel, 'wet', 'gravel stays wet during rain spell');
+  assert.equal(shiftWithReport.forecast.roadConditions.track, 'wet', 'track stays wet during rain spell');
+  // Highway report black-ice/icyPatches hazards stay scoped to highways (never make bare dry side-road bridges icy).
+  const dryColdWithReport = roadMod.resolveRoadCondition(
+    bareCold0cm, null, t0, { condition: 'snow', icyPatches: true, observedAt: t0, source: 'test-report' },
+  );
+  assert.equal(dryColdWithReport.blackIceRisk, false, 'report-only snow on bare dry day does not set side-road blackIceRisk');
+  assert.equal(dryColdWithReport.highwayBlackIceRisk, true, 'report sets highwayBlackIceRisk');
+  assert.equal(roadMod.localRoadCondition(dryColdWithReport, { ...flatSunny, roadKind: 1, onBridge: true }).condition, 'black-ice', 'highway bridge gets black ice from report');
+  assert.equal(roadMod.localRoadCondition(dryColdWithReport, { ...flatSunny, roadKind: 2, onBridge: true }).condition, 'dry', 'paved side-road bridge stays dry when only highway report has snow');
+  // Fresh bare camera during a shift rain spell keeps paved side roads dry even when a highway report sets highway to snow.
+  const shiftCamAndReport = roadMod.evaluateShiftWeather(
+    coolRainInput, coolPlan, rainSpell.atSeconds + 1,
+    { road: 'bare', confidence: 0.9, observedAt: t0, source: 'mabou-hwy19' }, t0,
+    { condition: 'snow', observedAt: t0, source: 'test-report' },
+  );
+  assert.equal(shiftCamAndReport.forecast.roadConditions.highway, 'snow', 'highway report wins on highway');
+  assert.equal(shiftCamAndReport.forecast.roadConditions.paved, 'dry', 'fresh bare camera still beats rain spell on paved roads alongside highway report');
+
+  // Ploughed highway lifecycle: heavy snow -> snow; recent snow after stopping -> slush; later -> dry.
+  const heavyFalling = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 75, snowfall: 2.2, temperature_2m: -4, snow_depth: 0.10 }), t0), true,
+  ), null, t0);
+  assert.equal(heavyFalling.roadConditions.highway, 'snow', 'highway is snow-covered while snow falls hard');
+  assert.ok(heavyFalling.highwayRoadSnow >= 0.8, 'snow-covered highway visual agrees with grip');
+  const afterStorm = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(recentSnowReading, true), null, t0);
+  assert.equal(afterStorm.roadConditions.highway, 'slush', 'ploughed highway is slush right after heavy snow stops');
+  assert.ok(afterStorm.highwayRoadSnow > 0.3 && afterStorm.highwayRoadSnow < 0.7, 'slushy highway visual agrees with grip');
+
+  // After a thaw and then frost (even if snow finished melting to 0 cm), bridges and shaded hills hold black ice.
+  const thawFrost0cm = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo({
+      ...mkPayload({ time: '2026-12-12T20:00', weather_code: 0, temperature_2m: -2.0, snow_depth: 0 }),
+      hourly: {
+        time: ['2026-12-12T13:00', '2026-12-12T20:00'],
+        snow_depth: [0.02, 0],
+        temperature_2m: [2.0, -2.0],
+        snowfall: [0, 0],
+      },
+    }, t0),
+    true,
+  ), null, t0);
+  assert.equal(thawFrost0cm.winterCover, 0);
+  assert.equal(thawFrost0cm.roadConditions.highway, 'dry');
+  assert.equal(thawFrost0cm.blackIceRisk, true, 'thaw followed by frost keeps black-ice risk on bridges and shaded hills');
+  assert.equal(roadMod.localRoadCondition(thawFrost0cm, { ...flatSunny, roadKind: 1, onBridge: true }).condition, 'black-ice');
+  assert.equal(roadMod.localRoadCondition(thawFrost0cm, { ...shadedHill, roadKind: 1 }).condition, 'black-ice');
+
+  // Null snow depth behaves identically to today (legacy calendar winterGround).
+  const nullDecCloudy = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 3, temperature_2m: 1.0 }), t0),
+    true,
+  ), null, t0);
+  assert.equal(nullDecCloudy.baseCondition, 'slush', 'null depth keeps legacy 1 C December slush');
+  assert.equal(nullDecCloudy.winterCover, 1, 'null depth keeps legacy December full winterCover');
+  const nullAprCold = roadMod.resolveRoadCondition(roadMod.weatherInputFromLive(
+    liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -2.0 }), t0),
+    false,
+  ), null, t0);
+  assert.equal(nullAprCold.winterCover, 0, 'null depth keeps legacy non-winter April');
+
+  // Future highway road report hook (grok-bots#1702): replaces ONLY highway (roadKind 1), not paved/gravel/track.
+  const withReport = roadMod.resolveRoadCondition(
+    roadMod.weatherInputFromLive(liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -3, snow_depth: 0.10 }), t0), true),
+    null,
+    t0,
+    { condition: 'slush', icyPatches: true, observedAt: t0 - 2 * 60 * 60_000, source: 'test-report' },
+  );
+  assert.equal(withReport.source, 'weather+report');
+  assert.equal(withReport.roadConditions.highway, 'slush', 'highway report replaces highway condition');
+  assert.equal(withReport.roadConditions.paved, 'dry', 'highway report does not replace local paved side roads');
+  assert.equal(withReport.roadConditions.gravel, 'snow', 'highway report does not replace gravel roads');
+  assert.equal(withReport.roadConditions.track, 'snow', 'highway report does not replace tracks');
+  assert.ok(withReport.highwayRoadSnow > 0.3, 'highway visual updates to match report');
+  assert.equal(withReport.pavedRoadSnow, 0, 'local paved visual stays untouched by highway report');
+  // Stale (> 12 h) report is ignored; freezing rain and heavy snowfall beat bare reports.
+  const staleReport = roadMod.resolveRoadCondition(
+    roadMod.weatherInputFromLive(liveMod.mapOpenMeteo(mkPayload({ weather_code: 0, temperature_2m: -3, snow_depth: 0.10 }), t0), true),
+    null,
+    t0,
+    { condition: 'snow', observedAt: t0 - 13 * 60 * 60_000 },
+  );
+  assert.equal(staleReport.source, 'weather', 'report older than 12 h is ignored');
+  assert.equal(staleReport.roadConditions.highway, 'dry');
+  const freezeBeatsReport = roadMod.resolveRoadCondition(
+    roadMod.weatherInputFromLive(freezingR, true), null, t0, { condition: 'dry', observedAt: t0 },
+  );
+  assert.equal(freezeBeatsReport.roadConditions.highway, 'black-ice', 'freezing rain beats dry highway report');
+  const heavyBeatsReport = roadMod.resolveRoadCondition(
+    roadMod.weatherInputFromLive(liveMod.mapOpenMeteo(mkPayload({ weather_code: 75, snowfall: 2.2, temperature_2m: -4, snow_depth: 0.10 }), t0), true),
+    null, t0, { condition: 'dry', observedAt: t0 },
+  );
+  assert.equal(heavyBeatsReport.roadConditions.highway, 'snow', 'active heavy snowfall beats dry highway report');
 
   // 4. Two-source input merge (weather + #1495 511 highway camera).
   const winterClear = roadMod.weatherInputFromFallback('clear', 'steady', true, 1);
@@ -552,6 +859,23 @@ async function runSuite(replacements = {}) {
   tiltedBike.update(roadBikeMod.BIKE_STEP, { throttle: 0, steer: 0, handbrake: false, touch: false });
   assert.equal(seenBridge, false, 'wharf deck is not misclassified as a bridge');
   assert.ok(Math.abs(seenSlopeR - Math.atan(0.12)) < 0.01, `bike passes cross-slope slopeR (got ${seenSlopeR.toFixed(3)})`);
+
+  // Bike passes terrain roadKind (and deckRoadKind) to roadGripFn so highway vs gravel grip differ under 10 cm snow.
+  const seenKinds = [];
+  for (const surf of [
+    { kind: 1, ground: 10, canopy: 0, roadDist: 0, halfWidth: 4, bridge: false },
+    { kind: 3, ground: 10, canopy: 0, roadDist: 0, halfWidth: 3, bridge: false },
+    { kind: 9, deckRoadKind: 1, ground: 10, canopy: 0, roadDist: 0, halfWidth: 4, deck: true, roadDeck: true, bridge: true },
+  ]) {
+    const t = { heightAt: () => 10, surfaceAt: () => surf, withContactHeight: (_b, read) => read() };
+    roadBikeMod.setTerrainRoadGrip(t, (_onRoad, _br, _sf, _sr, _fx, _fz, _rx, _rz, _touch, rk) => {
+      seenKinds.push(rk); return 1;
+    });
+    const b = new roadBikeMod.BikeRide({ root: new Object3D(), pose() {} }, t, { deckHeight: () => null, nearest: () => null }, -0.2);
+    b.place(0, 0, 0);
+    b.update(roadBikeMod.BIKE_STEP, { throttle: 0, steer: 0, handbrake: false, touch: false });
+  }
+  assert.deepEqual(seenKinds, [1, 3, 1], 'BikeRide passes kind and deckRoadKind to roadGripFn');
 }
 
 await runSuite();
@@ -594,8 +918,8 @@ if (process.argv.includes('--mutations')) {
       'if (age < -60_000 || age > CAMERA_MAX_AGE_MS) return false;',
       ''],
     ['M11 camera overrides freezing rain', 'web/src/road-conditions.ts', roadSrc,
-      'if (!freezingRain) {',
-      'if (true) {'],
+      "if (camera.visibility === 'poor' || camera.road === 'poor-visibility') poorVisibility = true;\n    if (!freezingRain) {",
+      "if (camera.visibility === 'poor' || camera.road === 'poor-visibility') poorVisibility = true;\n    if (true) {"],
     ['M12 touch grip margin removed', 'web/src/road-conditions.ts', roadSrc,
       'return touch ? entry.touch : entry.desktop;',
       'return entry.desktop;'],
@@ -647,6 +971,39 @@ if (process.argv.includes('--mutations')) {
     ['M28 out-of-order older response overwrites fresher cache', 'web/src/live-weather.ts', liveSrc,
       'if (!existing || existing.fetchedAt <= reading.fetchedAt || existing.fetchedAt - reading.fetchedAt > ttlMs) {',
       'if (true) {'],
+    ['M29 calendar decides ground snow when depth is known', 'web/src/road-conditions.ts', roadSrc,
+      'const hasDepth = typeof weather.snowDepthCm === \'number\' && Number.isFinite(weather.snowDepthCm) && weather.snowDepthCm >= 0;',
+      'const hasDepth = false;'],
+    ['M30 calendar overrides known snow depth in weatherInputFromLive', 'web/src/road-conditions.ts', roadSrc,
+      'winterGround: hasDepth\n      ? (reading.snowDepthCm as number) > SNOW_DEPTH.noneCm\n      : reading.mood === \'snow\' || (winterGround && reading.temperatureC <= 2.5),',
+      'winterGround: reading.mood === \'snow\' || (winterGround && reading.temperatureC <= 2.5),'],
+    ['M31 snowCoverFromDepth bypassed by calendar winterCover', 'web/src/road-conditions.ts', roadSrc,
+      'const winterCover = hasDepth\n    ? snowCoverFromDepth(depthCm as number)',
+      'const winterCover = false\n    ? snowCoverFromDepth(depthCm as number)'],
+    ['M32 gravel road uses ploughed highway condition instead of snowpack', 'web/src/road-conditions.ts', roadSrc,
+      'let gravelCondition: RoadCondition = baseCondition;\n  if (hasDepth) {',
+      'let gravelCondition: RoadCondition = baseCondition;\n  if (false && hasDepth) {'],
+    ['M33 negative or foolish snow_depth accepted instead of null', 'web/src/live-weather.ts', liveSrc,
+      'const metres = finite(value, 0, SNOW_DEPTH.maxMeters);',
+      'const metres = typeof value === "number" ? value : null;'],
+    ['M34 highway road report leaks onto paved side roads', 'web/src/road-conditions.ts', roadSrc,
+      'highwayCondition = highwayReport.condition;\n        baseCondition = highwayCondition;',
+      'highwayCondition = highwayReport.condition;\n        pavedCondition = highwayReport.condition;\n        baseCondition = highwayCondition;'],
+    ['M35 snow_depth omitted from Open-Meteo URL', 'web/src/live-weather.ts', liveSrc,
+      "'&current=temperature_2m,precipitation,rain,snowfall,snow_depth,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m'",
+      "'&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m'"],
+    ['M36 shift event overrides known snow depth cover', 'web/src/road-conditions.ts', roadSrc,
+      'const winterCover = hasDepth\n    ? resolved.winterCover',
+      'const winterCover = hasDepth\n    ? (activeEvent.patch.baseCondition === \'snow\' ? SNOW_DEPTH.fullCover : resolved.winterCover)'],
+    ['M37 highway report leaks onto paved roads during shift event', 'web/src/road-conditions.ts', roadSrc,
+      'const pavedCond = spellBaseCondition;',
+      'const pavedCond = highwayCond;'],
+    ['M38 highway report leaks black-ice onto dry side-road bridges', 'web/src/road-conditions.ts', roadSrc,
+      'const iceRisk = group === \'highway\' ? (forecast.highwayBlackIceRisk ?? forecast.blackIceRisk) : forecast.blackIceRisk;',
+      'const iceRisk = forecast.highwayBlackIceRisk ?? forecast.blackIceRisk;'],
+    ['M39 highway report disables camera precedence during shift spell', 'web/src/road-conditions.ts', roadSrc,
+      'const cameraActive = isCameraInputFresh(camera, nowMs);',
+      'const cameraActive = resolved.source === \'weather+camera\';'],
   ];
 
   for (const [name, file, source, from, to] of mutants) {

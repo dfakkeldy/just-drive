@@ -11,7 +11,7 @@ const siteChunks=chunksOf(root),privateChunks=chunksOf(privatePack);
 function check(read) {
 const dev=read('web/index.html','utf8'),privatePage=read('artifact/page.html','utf8');
 assert.equal(dev.match(/<style>([\s\S]*?)<\/style>/)[1],privatePage.match(/<style>([\s\S]*?)<\/style>/)[1],'shell style blocks remain byte-identical');
-for(const script of [privateBuild,...privateChunks.map(name=>privatePack+'/chunks/'+name)])assert.doesNotMatch(read(script,'utf8'),/serviceWorker|sw\.js|manifest\.webmanifest|offlinePlay|watchGameVersion|version-just\.json|offlineUpdate/,'private code compiled out of '+script);
+for(const script of [privateBuild,...privateChunks.map(name=>privatePack+'/chunks/'+name)])assert.doesNotMatch(read(script,'utf8'),/serviceWorker|\bsw\.js|manifest\.webmanifest|offlinePlay|watchGameVersion|version-just\.json|offlineUpdate/,'private code compiled out of '+script);
 assert.doesNotMatch(privatePage,/sw\.js|manifest\.webmanifest/,'private markup inert');
 const m=JSON.parse(read(root+'/manifest.webmanifest'));for(const i of m.icons){assert.equal(statSync(root+i.src).isFile(),true);const png=read(root+i.src);const size=Number(i.sizes.split('x')[0]);assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);}
 const page=read(root+'/index.html','utf8');assert.match(page,/<script[^>]*src="\/app\.js"/,'ordinary visitor uses the main-site script address');

@@ -33,6 +33,7 @@ uniform vec3 uBridgeFogColor;
 uniform float uBridgeFogDensity;
 uniform float uBridgeSeaLevel;
 uniform float uBridgeWinterCover;
+uniform vec3 uBridgeRoadSnow;
 uniform float uBridgeRainWet;
 varying vec4 vApproach;
 varying vec3 vBridgeWorld;
@@ -80,15 +81,25 @@ if (vApproach.x > 0.5) {
     }
     bSurf = mix(bSurf, bGravel, smoothstep(bHalf - 0.12, bHalf + 0.18, bDist));
   }
-  if (uBridgeWinterCover > 0.0) {
+  if (uBridgeWinterCover > 0.0 || uBridgeRoadSnow.z > 0.0) {
     float bFine = bridgeNoise(bp * 0.9);
     float bMid = 0.6 * bridgeNoise(bp * 0.03) + 0.34 * bridgeNoise(bp * 0.0609 + 11.0);
-    float bPloughed = bKind > 3.5 && bKind < 5.5
-      ? 1.0 : smoothstep(bHalf - 0.58, bHalf + 0.78, bDist + 0.38 * (bFine - 0.5));
+    float bDeep = smoothstep(0.78, 1.0, uBridgeWinterCover);
     float bHeight = smoothstep(0.25, 2.2, vBridgeWorld.y - uBridgeSeaLevel);
-    float bCover = bHeight * bPloughed * mix(0.69, 1.0, smoothstep(0.25, 0.66, bMid));
-    vec3 bSnow = mix(vec3(0.50, 0.59, 0.69), vec3(0.85, 0.90, 0.95), bFine * 0.56 + bMid * 0.44);
-    bSurf = mix(bSurf, bSnow, bCover * uBridgeWinterCover);
+    float bPatchField = clamp(bMid * 0.72 + bFine * 0.28, 0.0, 1.0);
+    float bThresh = 1.0 - smoothstep(0.0, 0.78, uBridgeWinterCover);
+    float bPatchMask = smoothstep(bThresh - 0.12, bThresh + 0.12, bPatchField) * smoothstep(0.0, 0.12, uBridgeWinterCover);
+    float bGroundCover = bHeight * bPatchMask * mix(mix(0.72, 0.94, bDeep), 1.0, smoothstep(0.25, 0.66, bMid));
+    float bUnploughed = bKind > 3.5 && bKind < 5.5 ? 1.0 : 0.0;
+    float bEdgeClear = smoothstep(bHalf - mix(0.58, 0.25, bDeep), bHalf + 0.78, bDist + 0.38 * (bFine - 0.5));
+    float bRut = 1.0 - smoothstep(0.22, 0.65, abs(bDist - bHalf * 0.45));
+    float bLaneSnow = uBridgeRoadSnow.z * mix(1.0, mix(0.42, 0.86, uBridgeRoadSnow.z), bRut);
+    float bRoadCover = bHeight * bLaneSnow * mix(0.80, 1.0, smoothstep(0.20, 0.65, bFine * 0.5 + bMid * 0.5));
+    float bCover = bUnploughed > 0.5 ? mix(max(bGroundCover, bRoadCover), bGroundCover, bEdgeClear) : mix(bRoadCover, bGroundCover, bEdgeClear);
+    vec3 bSnowLo = mix(vec3(0.50, 0.59, 0.69), vec3(0.56, 0.65, 0.75), bDeep);
+    vec3 bSnowHi = mix(vec3(0.84, 0.89, 0.94), vec3(0.92, 0.96, 1.00), bDeep);
+    vec3 bSnow = mix(bSnowLo, bSnowHi, bFine * 0.56 + bMid * 0.44);
+    bSurf = mix(bSurf, bSnow, bCover);
   }
   diffuseColor.rgb = bSurf;
 }
@@ -128,6 +139,7 @@ function applyApproachShader(material:THREE.MeshLambertMaterial,uniforms?:Record
   const fogDensity=uniforms?.fogDensity??zero;
   const seaLevel=uniforms?.seaLevel??zero;
   const winterCover=uniforms?.winterCover??zero;
+  const roadSnow=uniforms?.roadSnow??{value:new THREE.Vector3(0,0,0)};
   const rainWet=uniforms?.rainWet??zero;
   const lightsChunk=THREE.ShaderChunk.lights_fragment_begin;
   const patchedLights=lightsChunk.includes(APPROACH_DIR_START)&&lightsChunk.includes(APPROACH_DIR_END)
@@ -146,6 +158,7 @@ function applyApproachShader(material:THREE.MeshLambertMaterial,uniforms?:Record
     shader.uniforms.uBridgeFogDensity=fogDensity;
     shader.uniforms.uBridgeSeaLevel=seaLevel;
     shader.uniforms.uBridgeWinterCover=winterCover;
+    shader.uniforms.uBridgeRoadSnow=roadSnow;
     shader.uniforms.uBridgeRainWet=rainWet;
     shader.vertexShader=APPROACH_VERT_PARS+shader.vertexShader.replace('#include <begin_vertex>',APPROACH_VERT_BODY);
     let frag=APPROACH_FRAG_PARS+shader.fragmentShader.replace('#include <color_fragment>',APPROACH_FRAG_COLOR);

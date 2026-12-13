@@ -330,7 +330,8 @@ export class Grass {
     this.footprint.value.set(spec.envelope.grassHalfWidth, spec.envelope.grassHalfLength);
     const start = performance.now(), cx = camera.position.x, cz = camera.position.z;
     const ground = this.terrain.heightAt(cx, cz);
-    this.group.visible = ground !== null && camera.position.y - ground < REACH;
+    const snowBuried = Number(this.terrain.uniforms.winterCover?.value) >= 0.55;
+    this.group.visible = !snowBuried && ground !== null && camera.position.y - ground < REACH;
     this.focus.set(cx, cz, this.group.visible ? Math.min(1, this.clock.value / 0.7) : 0);
     if (!this.group.visible) return;
     const gx = Math.floor(cx / CELL), gz = Math.floor(cz / CELL);

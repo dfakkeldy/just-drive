@@ -339,6 +339,15 @@ interface TreeTile {
   x: number; z: number; splitX: number; splitY: number; splitZ: number; detail: boolean;
 }
 
+const TREE_SNOW_VERTEX = /* glsl */ `
+if (winterCover > 0.0) {
+  float snowTop = smoothstep(0.40, 0.88, position.y);
+  float snowShelf = smoothstep(0.12, 0.62, normal.y);
+  float needleSnow = min(0.92, snowTop * 0.68 + snowShelf * 0.30) * step(0.5, leafTint);
+  float branchSnow = smoothstep(0.55, 0.92, normal.y) * smoothstep(0.35, 0.80, position.y) * 0.45 * (1.0 - step(0.5, leafTint));
+  vColor.xyz = mix(vColor.xyz, vec3(0.68, 0.75, 0.82), max(needleSnow, branchSnow) * winterCover);
+}`;
+
 /** Single trees, placed where the LiDAR found tree tops. They are drawn on the fine terrain tiles near the camera. */
 export class Trees {
   readonly group = new THREE.Group();
@@ -358,32 +367,40 @@ export class Trees {
   private active = 0;
   count = 0;
 
-  constructor(tiles: string[], private base: string, private terrain: Terrain, private detail = true, private excludes?: (east: number, north: number) => boolean) {
-    const winter = Number(terrain.uniforms?.winterCover?.value) > 0;
-    const shape = winter ? winterTreeGeometry : treeGeometry;
+  constructor(
+    tiles: string[], private base: string, private terrain: Terrain, private detail = true,
+    private excludes?: (east: number, north: number) => boolean, bareHardwoods?: boolean,
+  ) {
+    const cover = terrain.uniforms?.winterCover;
+    const winterBranches = bareHardwoods ?? (Number(cover?.value) > 0);
+    const shape = (kind: number, variant: number, small: boolean, near: boolean) =>
+      (winterBranches && kind !== 0 ? winterTreeGeometry : treeGeometry)(kind, variant, small, near);
     this.shapes = Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
     this.nearShapes = terrain.low || !detail ? [] : Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true));
     for (const t of tiles) this.have.add(t);
     this.material.onBeforeCompile = (shader) => {
-      shader.vertexShader = 'attribute float leafTint;\n' + shader.vertexShader;
+      if (cover) shader.uniforms.winterCover = cover;
+      shader.vertexShader = `${cover ? 'uniform float winterCover;\n' : ''}attribute float leafTint;\n` + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>',
         THREE.ShaderChunk.color_vertex.replace('vColor.xyz *= instanceColor.xyz;',
-          'vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, leafTint);'));
+          cover
+            ? `vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, clamp(leafTint, 0.0, 1.0));${TREE_SNOW_VERTEX}`
+            : 'vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, leafTint);'));
     };
-    this.material.customProgramCacheKey = () => 'tree-bark-tint-r170';
+    this.material.customProgramCacheKey = () => cover ? 'tree-bark-tint-r170-winter' : 'tree-bark-tint-r170';
     this.farMaterial = this.material.clone();
     this.nearMaterial = this.material.clone();
     // A camera beneath or inside a leaf mass still sees a solid underside.
     this.nearMaterial.side = THREE.DoubleSide;
     this.farDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.nearDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.prepare(this.farMaterial, false);
-    this.prepare(this.nearMaterial, true, false, winter);
+    this.prepare(this.farMaterial, false, false, cover);
+    this.prepare(this.nearMaterial, true, false, cover);
     this.prepare(this.farDepth, false, true);
     this.prepare(this.nearDepth, true, true);
   }
 
-  private prepare(material: THREE.Material, near: boolean, depth = false, winter = false) {
+  private prepare(material: THREE.Material, near: boolean, depth = false, cover?: THREE.IUniform) {
     // The near and far shapes fade into each other through the picture's edge samples. A picture with one sample for
     // each pixel (finish-choice.ts) has none: there a fine screen pattern drops the pixels, and the edge smoothing softens it.
     const oneSample = treeLook.oneSample;
@@ -447,12 +464,13 @@ export class Trees {
             #endif
           `);
         }
-        shader.vertexShader = 'attribute float leafTint; varying float vLeaf; varying vec3 vCrown;\n' + shader.vertexShader;
+        if (cover) shader.uniforms.winterCover = cover;
+        shader.vertexShader = `${cover ? 'uniform float winterCover;\n' : ''}attribute float leafTint; varying float vLeaf; varying vec3 vCrown;\n` + shader.vertexShader;
         shader.fragmentShader = 'varying float vLeaf; varying vec3 vCrown;\n' + shader.fragmentShader;
         shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>',
           'vLeaf = leafTint; vCrown = position * vec3(9.0, 21.0, 9.0);\n' +
           THREE.ShaderChunk.color_vertex.replace('vColor.xyz *= instanceColor.xyz;',
-            'vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, clamp(leafTint, 0.0, 1.0));'));
+            `vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, clamp(leafTint, 0.0, 1.0));${cover ? TREE_SNOW_VERTEX : ''}`));
         if (near) {
           shader.fragmentShader = `
             float treeNoise(vec3 p) {
@@ -477,7 +495,7 @@ export class Trees {
             float shade = mix(0.90 + 0.20 * tuft, 0.78 + 0.48 * smoothstep(0.20, 0.80, tuft), step(1.5, vLeaf));
             diffuseColor.rgb *= mix(1.0, shade + 0.12 * (fine - 0.5), min(vLeaf, 1.0));
             // Pale bark keeps its dark horizontal flecks, independent of the autumn tint.
-            if (vLeaf < 0.5 && vColor.r > 0.4${winter ? ' && vColor.r > vColor.b' : ''}) {
+            if (vLeaf < 0.5 && vColor.r > 0.4${cover ? ' && vColor.r > vColor.b' : ''}) {
               float mark = smoothstep(0.82, 0.95, sin(vCrown.y * 8.5 + sin(vCrown.x * 21.0)));
               diffuseColor.rgb *= 1.0 - 0.48 * mark;
             }
@@ -493,7 +511,7 @@ export class Trees {
         }
       }
     };
-    material.customProgramCacheKey = () => `tree-layers-3-${near}-${depth}${winter ? '-winter' : ''}`;
+    material.customProgramCacheKey = () => `tree-layers-3-${near}-${depth}${cover ? '-winter' : ''}`;
   }
 
   // Repack only tiles at the eye, and only after moving. Distant trees keep one cheap draw.
