@@ -235,15 +235,21 @@ export class Shift {
     const total = (this.props?.mail.length ?? 0) + (this.props?.sites.length ?? 0);
     const currRun = this.route.forDay(this.career.day, this.forcedRun);
     this.passed.clear();
+    const dayRoute = (r: Run) => ({
+      ...r,
+      allRural: this.route.rural,
+      downCandidates: this.route.downCandidates,
+      ...(r.seedRural && r.seedRural.length !== r.rural.length || this.route.seedRural.length !== this.route.rural.length
+        ? { seedRural: r.seedRural ?? r.rural, seedAllRural: this.route.seedRural, seedDownCandidates: this.route.seedDownCandidates }
+        : {}),
+    });
     if (this.career.stormCarried && !this.fired) {
       const fromDay = this.career.stormFromDay ?? Math.max(1, this.career.day - 1);
       const prevRun = this.route.forDay(fromDay, this.forcedRun);
       const hasPrevCarry = prevRun.stops.some(s => (this.career.carryover[s.index] ?? 0) > 0);
       if (prevRun !== currRun && hasPrevCarry) {
-        const currDraw = makeDay(this.career.day, total,
-          { ...currRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, false, this.career.carryover, this.christmas);
-        const prevDraw = makeDay(fromDay, total,
-          { ...prevRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, false, [], this.christmas);
+        const currDraw = makeDay(this.career.day, total, dayRoute(currRun), false, this.career.carryover, this.christmas);
+        const prevDraw = makeDay(fromDay, total, dayRoute(prevRun), false, [], this.christmas);
         for (const s of prevRun.stops) {
           const carried = this.career.carryover[s.index] ?? 0;
           if (carried > 0) currDraw.pieces[s.index] = carried;
@@ -261,13 +267,11 @@ export class Shift {
       } else {
         const hasCurrCarry = currRun.stops.some(s => (this.career.carryover[s.index] ?? 0) > 0);
         this.run = currRun;
-        this.today = makeDay(this.career.day, total,
-          { ...currRun, allRural: this.route.rural, downCandidates: this.route.downCandidates }, !hasCurrCarry, this.career.carryover, this.christmas);
+        this.today = makeDay(this.career.day, total, dayRoute(currRun), !hasCurrCarry, this.career.carryover, this.christmas);
       }
     } else {
       this.run = currRun;
-      this.today = makeDay(this.career.day, total,
-        { ...this.run, allRural: this.route.rural, downCandidates: this.route.downCandidates }, this.career.double, this.career.carryover, this.christmas);
+      this.today = makeDay(this.career.day, total, dayRoute(this.run), this.career.double, this.career.carryover, this.christmas);
     }
     this.boxSubjects.length = this.stuffedIndices.length = 0;
     this.remaining = this.today.pieces.slice(); this.stops = this.remaining.filter((n) => n > 0).length;

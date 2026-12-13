@@ -93,6 +93,10 @@ export class Props {
   private readonly data: PropsData;
   readonly mail: MailTarget[];
   readonly sites: SiteTarget[];
+  /** Indices into `mail` retired because their building is marked `gone: true` (indices stay fixed for all other stops). */
+  readonly retiredMail: ReadonlySet<number>;
+  /** Raw multi-box frame indices before retiring gone members, so Route preserves daily down-box seeding. */
+  readonly rawGroupedMail: ReadonlySet<number>;
   readonly totalCustomers: number;
   downCount = 0;
   mailRevision = 0;
@@ -128,11 +132,15 @@ export class Props {
   get poleSites(): (WorldPosition & { light: boolean; transformer: boolean })[] {
     return this.poles.map((p, i) => ({ ...p, light: this.data.poles[i].light, transformer: this.data.poles[i].transformer }));
   }
+  /** Non-retired rural mailboxes, for scenery/yard obstacle checks that must ignore gone buildings. */
+  get activeMail(): readonly MailTarget[] {
+    return this.retiredMail.size ? this.mail.filter((_, i) => !this.retiredMail.has(i)) : this.mail;
+  }
   get railObstacles(): readonly (WorldPosition & { radius: number })[] {
-    return [...this.mail.map(p => ({ ...p, radius: RAIL_PROP_RADII.mailbox })), ...this.sites.map((p, i) => ({ ...p, radius: this.data.communityBoxes[i].modules * RAIL_PROP_RADII.communityModule + RAIL_PROP_RADII.communityClear })), ...this.sourcePoles.map(p => ({ ...p, radius: RAIL_PROP_RADII.pole }))];
+    return [...this.activeMail.map(p => ({ ...p, radius: RAIL_PROP_RADII.mailbox })), ...this.sites.map((p, i) => ({ ...p, radius: this.data.communityBoxes[i].modules * RAIL_PROP_RADII.communityModule + RAIL_PROP_RADII.communityClear })), ...this.sourcePoles.map(p => ({ ...p, radius: RAIL_PROP_RADII.pole }))];
   }
 
-  constructor(data: unknown, private readonly village: [number, number], private readonly terrain: Terrain, excludes?: (east: number, north: number) => boolean, poleMoves: readonly {index:number;from?:readonly number[];to:readonly number[]}[] = [], splitLines: ReadonlyMap<number, string> = new Map(), poleExcludes?: (east: number, north: number) => boolean) {
+  constructor(data: unknown, private readonly village: [number, number], private readonly terrain: Terrain, excludes?: (east: number, north: number) => boolean, poleMoves: readonly {index:number;from?:readonly number[];to:readonly number[]}[] = [], splitLines: ReadonlyMap<number, string> = new Map(), poleExcludes?: (east: number, north: number) => boolean, retiredMail?: ReadonlySet<number>) {
     const parsed = parse(data);
     // New packs cannot put roadside clutter or mail targets inside these quiet places.
     // The cemetery check reports conflicts in the baked source; no coordinates are moved.
@@ -145,29 +153,42 @@ export class Props {
     const moved=new Map(poleMoves.filter(fits).map(p=>[p.index,p.to]));
     const shown=parsed.poles.map((p,i)=>{const q=moved.get(i);return q?{...p,x:q[0],y:q[1]}:p;}).filter((_,i)=>keepPole(parsed.poles[i]));
     this.data = { mailboxes: parsed.mailboxes.filter(keep), communityBoxes: parsed.communityBoxes.filter(keep), poles: parsed.poles.filter(keepPole), serviceDrops: parsed.serviceDrops };
+    this.retiredMail = retiredMail?.size ? new Set([...retiredMail].filter((i) => i >= 0 && i < this.data.mailboxes.length)) : new Set<number>();
+    const rawGroupCounts = new Map<number, number>();
+    const liveGroupCounts = new Map<number, number>();
+    this.data.mailboxes.forEach((m, i) => {
+      if (m.group === null) return;
+      rawGroupCounts.set(m.group, (rawGroupCounts.get(m.group) ?? 0) + 1);
+      if (!this.retiredMail.has(i)) liveGroupCounts.set(m.group, (liveGroupCounts.get(m.group) ?? 0) + 1);
+    });
+    const rawGrouped = new Set<number>();
+    this.data.mailboxes.forEach((m, i) => { if (m.group !== null && (rawGroupCounts.get(m.group) ?? 0) > 1) rawGrouped.add(i); });
+    this.rawGroupedMail = rawGrouped;
     const world = (p: Position): WorldPosition => ({ x: p.x - village[0], z: village[1] - p.y, heading: p.heading });
     const frames = new Map<number, Motion>();
-    this.mail = this.data.mailboxes.map((m) => {
-      let motion = m.group === null ? undefined : frames.get(m.group);
+    this.mail = this.data.mailboxes.map((m, i) => {
+      const retired = this.retiredMail.has(i);
+      const sharedGroup = !retired && m.group !== null && (liveGroupCounts.get(m.group) ?? 0) > 1 ? m.group : null;
+      let motion = sharedGroup === null ? undefined : frames.get(sharedGroup);
       if (!motion) {
         motion = { x: m.x - village[0], z: village[1] - m.y, angle: 0, down: false, damage: 0, dx: 1, dz: 0, rock: 0, contact: 0, dirty: true };
-        this.motions.push(motion);
-        if (m.group !== null) frames.set(m.group, motion);
+        if (!retired) this.motions.push(motion);
+        if (sharedGroup !== null) frames.set(sharedGroup, motion);
       }
       return { ...world(m), served: false, motion };
     });
-    // Every member and its wooden frame rotate about the same base, including cell boundaries.
+    // Every live member and its wooden frame rotate about the same base, including cell boundaries.
     for (const [id, motion] of frames) {
       let x = 0, z = 0, n = 0;
-      this.mail.forEach((p, i) => { if (this.data.mailboxes[i].group === id) { x += p.x; z += p.z; n++; } });
-      motion.x = x / n; motion.z = z / n;
+      this.mail.forEach((p, i) => { if (!this.retiredMail.has(i) && this.data.mailboxes[i].group === id) { x += p.x; z += p.z; n++; } });
+      if (n > 0) { motion.x = x / n; motion.z = z / n; }
     }
     this.sites = this.data.communityBoxes.map((p) => ({ ...world(p), served: false, customers: p.modules * 15 }));
-    this.totalCustomers = this.mail.length + this.sites.reduce((sum, p) => sum + p.customers, 0);
+    this.totalCustomers = (this.mail.length - this.retiredMail.size) + this.sites.reduce((sum, p) => sum + p.customers, 0);
     // These are cosmetic relocations. Rail collision openings keep the original source positions.
     this.sourcePoles = this.data.poles.map(world);
     this.poles = shown.map(world);
-    this.mail.forEach((p, i) => this.cell(p).mail.push(i));
+    this.mail.forEach((p, i) => { if (!this.retiredMail.has(i)) this.cell(p).mail.push(i); });
     this.sites.forEach((p, i) => this.cell(p).sites.push(i));
     this.poles.forEach((p, i) => this.cell(p).poles.push(i));
     // A road split that kept the old road's pole numbers (the 18 Nov Harbour Road pavement limit) leaves one wired
@@ -221,6 +242,7 @@ export class Props {
   mailCandidates(bounds: FlightBounds): MailCandidates {
     const mail: number[] = [], sites: number[] = [];
     for (let i = 0; i < this.mail.length; i++) {
+      if (this.retiredMail.has(i)) continue;
       const p = this.mail[i];
       if (p.x >= bounds.x0 && p.x <= bounds.x1 && p.z >= bounds.z0 && p.z <= bounds.z1) mail.push(i);
     }
@@ -235,6 +257,7 @@ export class Props {
   mailHit(ax: number, ay: number, az: number, bx: number, by: number, bz: number, landed: boolean, candidates?: MailCandidates, contact?: MailContact): number {
     for (let slot = 0, count = candidates?.mail.length ?? this.mail.length; slot < count; slot++) {
       const i = candidates ? candidates.mail[slot] : slot;
+      if (this.retiredMail.has(i)) continue;
       const p = this.mail[i];
       const mode = contact?.(i) ?? (p.motion.down ? 'skip' : 'opening');
       if (mode === 'skip') continue;
@@ -274,6 +297,7 @@ export class Props {
       this.aim.x = s.x; this.aim.y = ground + .08; this.aim.z = s.z; this.aim.ground = true; this.aim.nx = 0; this.aim.ny = 0; this.aim.nz = 0;
       return this.aim;
     }
+    if (this.retiredMail.has(index)) return null;
     const p = this.mail[index], ground = this.terrain.heightAt(p.x, p.z);
     if (ground === null) return null;
     if (groundDrop) {
@@ -298,6 +322,7 @@ export class Props {
   /** Returns new customers only. Repeated deliveries never increase the served count. */
   serve(index: number, preExisting = false): number {
     if (index < this.mail.length) {
+      if (this.retiredMail.has(index)) return 0;
       const p = this.mail[index];
       if ((p.motion.down && !preExisting) || p.served) return 0;
       p.served = true; p.motion.rock = .65; p.motion.dirty = true;
@@ -322,6 +347,7 @@ export class Props {
   }
 
   knockMailbox(index: number, vx: number, vz: number, preExisting = false): number {
+    if (this.retiredMail.has(index)) return 0;
     const motion = this.mail[index].motion;
     if (motion.down) return 0;
     motion.down = true; motion.damage = 3; motion.rock = 0; motion.dirty = true; this.mailRevision++;
@@ -329,7 +355,7 @@ export class Props {
     motion.dx = speed > .01 ? vx / speed : 1;
     motion.dz = speed > .01 ? vz / speed : 0;
     let count = 0;
-    for (let i = 0; i < this.mail.length; i++) if (this.mail[i].motion === motion) {
+    for (let i = 0; i < this.mail.length; i++) if (!this.retiredMail.has(i) && this.mail[i].motion === motion) {
       count++; if (!preExisting) this.onKnock?.(i);
     }
     this.downCount += count;
@@ -359,6 +385,7 @@ export class Props {
     const rx = Math.cos(heading), rz = Math.sin(heading), speed = Math.hypot(vx, vz);
     let factor = 1;
     for (let i = 0; i < this.mail.length; i++) {
+      if (this.retiredMail.has(i)) continue;
       const p = this.mail[i], m = p.motion;
       if (m.down || Math.abs(p.x - x) > 5 + Math.min(travel, 30) || Math.abs(p.z - z) > 5 + Math.min(travel, 30)) continue;
       let touched = false;
@@ -626,15 +653,20 @@ export class Props {
         batch.push({ item, part });
       }
     };
+    // Shared frames only apply when at least two live boxes remain in the group.
+    const liveGroupMembers = new Map<number, number[]>();
+    const groups = new Set(c.mail.map((i) => this.data.mailboxes[i].group).filter((g): g is number => g !== null));
+    for (const id of groups) {
+      liveGroupMembers.set(id, this.data.mailboxes.flatMap((m, i) => !this.retiredMail.has(i) && m.group === id ? [i] : []));
+    }
     for (const i of c.mail) {
       const m = this.data.mailboxes[i];
-      add(this.mail[i], m.tilt, this.mailbox(i, m.group !== null), this.mail[i].motion, i);
+      const shared = m.group !== null && (liveGroupMembers.get(m.group)?.length ?? 0) > 1;
+      add(this.mail[i], m.tilt, this.mailbox(i, shared), this.mail[i].motion, i);
     }
-    // Shared frames belong to the first member's cell, even across a cell boundary.
-    const groups = new Set(c.mail.map((i) => this.data.mailboxes[i].group).filter((g) => g !== null));
-    for (const id of groups) {
-      const members = this.data.mailboxes.flatMap((m, i) => m.group === id ? [i] : []);
-      if (!c.mail.includes(members[0])) continue;
+    // Shared frames belong to the first live member's cell, even across a cell boundary.
+    for (const members of liveGroupMembers.values()) {
+      if (members.length < 2 || !c.mail.includes(members[0])) continue;
       const a = this.mail[members[0]], b = this.mail[members[members.length - 1]];
       const centre = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, heading: a.heading };
       const parts: Part[] = [], span = Math.hypot(a.x - b.x, a.z - b.z) + .45;

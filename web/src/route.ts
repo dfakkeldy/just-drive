@@ -48,7 +48,7 @@ interface Point { x: number; z: number }
 interface Piece { road: Road; reverse: boolean; offset: number; cum: number[]; length: number }
 interface Line { pieces: Piece[]; length: number; start: Point; end: Point }
 export interface RouteStop { index: number; section: number; along: number; hit: RoadHit }
-export interface Run { name: string; short: string; rural: number[]; sites: number[]; stops: RouteStop[]; start: { x: number; z: number; heading: number } | null }
+export interface Run { name: string; short: string; rural: number[]; sites: number[]; stops: RouteStop[]; start: { x: number; z: number; heading: number } | null; seedRural?: number[] }
 const point = (p: [number, number]): Point => ({ x: p[0], z: p[1] });
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const first = (p: Piece) => point(p.road.pts[p.reverse ? p.road.pts.length - 1 : 0]);
@@ -119,12 +119,15 @@ export class Route {
   readonly members = new Map<number, RouteStop>();
   readonly rural: number[] = [];
   readonly downCandidates: number[] = [];
+  /** Un-retired index lists preserved so removing a gone building's box never shifts daily draws for other houses. */
+  readonly seedRural: number[] = [];
+  readonly seedDownCandidates: number[] = [];
   readonly late: number;
 
   /** Set before the route is built: a box the car cannot reach (outside the map's wall) is not on the route. */
   static reachable: ((x: number, z: number) => boolean) | null = null;
 
-  constructor(roads: Roads, props: Pick<Props, 'mail' | 'sites'> | null, enabled = true, areaId = 'mabou') {
+  constructor(roads: Roads, props: (Pick<Props, 'mail' | 'sites'> & { readonly retiredMail?: ReadonlySet<number>; readonly rawGroupedMail?: ReadonlySet<number> }) | null, enabled = true, areaId = 'mabou') {
     const isJudique = areaId === 'judique';
     const routeRoads: readonly string[] = isJudique ? JUDIQUE_ROUTE_ROADS : ROUTE_ROADS;
     const runDefs: readonly { readonly name: string; readonly short: string; readonly end: number }[] = isJudique ? JUDIQUE_RUNS : RUNS;
@@ -176,6 +179,7 @@ export class Route {
           : forward ? l.end : l.start;
     });
     if (props) {
+      const retired = props.retiredMail;
       const targets = [...props.mail, ...props.sites];
       targets.forEach((p, index) => {
         // Start with the closest public road. Only rural boxes get the lane-mouth rule.
@@ -204,15 +208,31 @@ export class Route {
         const l = sectionLine(section, hit.road.name); if (!l) return;
         const s = along(l, hit);
         const stop = { index, section, along: directions[section] ? s : l.length - s, hit };
-        this.members.set(index, stop);
         const run = this.runs[runDefs.findIndex((r) => section < r.end)];
+        const isRural = index < props.mail.length;
+        if (isRural) {
+          this.seedRural.push(index);
+          (run.seedRural ??= []).push(index);
+          if (retired?.has(index)) return;
+        }
+        this.members.set(index, stop);
         run.stops.push(stop);
-        (index < props.mail.length ? run.rural : run.sites).push(index);
-        if (index < props.mail.length) this.rural.push(index);
+        (isRural ? run.rural : run.sites).push(index);
+        if (isRural) this.rural.push(index);
       });
       const frames = new Map<object, number>();
-      for (const p of props.mail) frames.set(p.motion, (frames.get(p.motion) ?? 0) + 1);
+      for (let i = 0; i < props.mail.length; i++) {
+        if (retired?.has(i)) continue;
+        frames.set(props.mail[i].motion, (frames.get(props.mail[i].motion) ?? 0) + 1);
+      }
       this.downCandidates.push(...this.rural.filter((i) => frames.get(props.mail[i].motion) === 1));
+      if (props.rawGroupedMail) {
+        this.seedDownCandidates.push(...this.seedRural.filter((i) => !props.rawGroupedMail!.has(i)));
+      } else {
+        const rawFrames = new Map<object, number>();
+        for (const p of props.mail) rawFrames.set(p.motion, (rawFrames.get(p.motion) ?? 0) + 1);
+        this.seedDownCandidates.push(...this.seedRural.filter((i) => rawFrames.get(props.mail[i].motion) === 1));
+      }
     }
     for (const run of this.runs) {
       run.stops.sort((a, b) => a.section - b.section || a.along - b.along || a.index - b.index);
