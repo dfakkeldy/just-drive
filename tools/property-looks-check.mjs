@@ -1329,6 +1329,9 @@ if (fs.existsSync(`${pointTerrain}/manifest.json`) && fs.existsSync(`${pointTerr
     const ptFlat = { low: false, exag: 1, seaLevel: 0, heightAt: () => 10, surfaceAt: () => ({ level: 8 }) };
     const ptRoadsNet = new Roads({ roads: pointRoads }, pointManifest.village, ptFlat);
     const ptRetired = goneMailboxIndices(pointSites, pointApplied.goneIds, ptPropsRaw.mailboxes, pointRoads, 'pointtupper');
+    // Exact Point Tupper ownership check: 2881->140, 162->143, 46->174, 1801->190, 76->310.
+    assert.deepEqual([...ptRetired].sort((a, b) => a - b), [140, 143, 174, 190, 310],
+      `Point Tupper retired mailboxes must match exact bake ownership [140, 143, 174, 190, 310], got [${[...ptRetired].sort((a, b) => a - b).join(', ')}]`);
     const ppBefore = new Props(ptPropsRaw, pointManifest.village, ptFlat);
     const ppAfter = new Props(ptPropsRaw, pointManifest.village, ptFlat, undefined, [], new Map(), undefined, ptRetired);
     const prBefore = new Route(ptRoadsNet, ppBefore, true, 'pointtupper');
@@ -1743,6 +1746,9 @@ if (fs.existsSync(`${cansoTerrain}/manifest.json`) && fs.existsSync(`${cansoTerr
     const cFlat = { low: false, exag: 1, seaLevel: 0, heightAt: () => 10, surfaceAt: () => ({ level: 8 }) };
     const cRoadsNet = new Roads({ roads: cansoRoads }, cansoManifest.village, cFlat);
     const cRetired = goneMailboxIndices(cansoSites, cansoApplied.goneIds, cPropsRaw.mailboxes, cansoRoads, 'cansocauseway');
+    // Exact Canso Causeway ownership check: 12->102, 304->118, 1159->218, 1203->285, 1177->323, 1182->324, 19->356.
+    assert.deepEqual([...cRetired].sort((a, b) => a - b), [102, 118, 218, 285, 323, 324, 356],
+      `Canso Causeway retired mailboxes must match exact bake ownership [102, 118, 218, 285, 323, 324, 356], got [${[...cRetired].sort((a, b) => a - b).join(', ')}]`);
     const cpBefore = new Props(cPropsRaw, cansoManifest.village, cFlat);
     const cpAfter = new Props(cPropsRaw, cansoManifest.village, cFlat, undefined, [], new Map(), undefined, cRetired);
     const crBefore = new Route(cRoadsNet, cpBefore, true, 'cansocauseway');
@@ -1940,6 +1946,29 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
       _ridge: b.ridge,
     };
   };
+  const assertSharedLotPropPose = (A, B, sa, sb, pa, pb) => {
+    const idA = String(sa.id), idB = String(sb.id);
+    const dPos = Math.hypot(pa.e - pb.e, pa.n - pb.n);
+    const dHead = Math.abs(Math.atan2(Math.sin(pa.heading - pb.heading), Math.cos(pa.heading - pb.heading)));
+    if (dPos <= 0.15 && dHead <= 0.02) return;
+    // Scoped exception for Troy Drive shared house cansocauseway:795 <-> pointtupper:3702, where the two
+    // baked area surveys disagree on an adjacent building within 35 m (cansocauseway:793 vs pointtupper:3700).
+    // Both poses must still lie on the house's own lot (<= 20 m from house centre) and within 22 m of each other.
+    const isTroySurveySeam = (A.area === 'cansocauseway' && B.area === 'pointtupper' && idA === '795' && idB === '3702')
+      || (A.area === 'pointtupper' && B.area === 'cansocauseway' && idA === '3702' && idB === '795');
+    if (isTroySurveySeam) {
+      const nearA = A.sites.filter((s) => !A.goneIds.has(s.id) && Math.hypot(s.x - sa.x, s.y - sa.y) <= 35);
+      const nearB = B.sites.filter((s) => !B.goneIds.has(s.id) && Math.hypot(s.x - sb.x, s.y - sb.y) <= 35);
+      const neighbourDisagrees = nearA.some((na) => !nearB.some((nb) => Math.hypot(na.x - nb.x, na.y - nb.y) <= 1.0))
+        || nearB.some((nb) => !nearA.some((na) => Math.hypot(na.x - nb.x, na.y - nb.y) <= 1.0));
+      const distA = Math.hypot(pa.e - sa.x, pa.n - sa.y);
+      const distB = Math.hypot(pb.e - sb.x, pb.n - sb.y);
+      assert.ok(neighbourDisagrees && distA <= 20 && distB <= 20 && dPos <= 22 && Number.isFinite(dHead),
+        `shared lot prop pose out of bounds for ${A.area}:${idA} <-> ${B.area}:${idB}: distA=${distA.toFixed(2)} m, distB=${distB.toFixed(2)} m, dPos=${dPos.toFixed(3)} m`);
+      return;
+    }
+    assert.fail(`shared lot prop pose mismatch for ${A.area}:${idA} <-> ${B.area}:${idB}: dPos=${dPos.toFixed(3)} m, dHead=${dHead.toFixed(3)} rad`);
+  };
   let checkedOverridden = 0;
   let checkedUnoverridden = 0;
   for (let i = 0; i < loaded.length; i++) {
@@ -1995,18 +2024,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
         for (let k = 0; k < lpA.length; k++) {
           assert.equal(lpA[k].kind, lpB[k].kind, `shared lot prop kind mismatch for ${A.area}:${idA} <-> ${B.area}:${idB}`);
           assert.ok(Math.abs(lpA[k].tone - lpB[k].tone) < 1e-6, `shared lot prop tone mismatch for ${A.area}:${idA} <-> ${B.area}:${idB}`);
-          const dPos = Math.hypot(lpA[k].e - lpB[k].e, lpA[k].n - lpB[k].n);
-          const dHead = Math.abs(Math.atan2(Math.sin(lpA[k].heading - lpB[k].heading), Math.cos(lpA[k].heading - lpB[k].heading)));
-          if (dPos > 0.15 || dHead > 0.02) {
-            // Allow pose difference only when the two areas' baked building surveys disagree on a neighbour within 35 m
-            // (e.g. Troy Drive where cansocauseway bakes 793 while pointtupper bakes 3700 next to shared 795/3702).
-            const nearA = A.sites.filter((s) => !A.goneIds.has(s.id) && Math.hypot(s.x - sa.x, s.y - sa.y) <= 35);
-            const nearB = B.sites.filter((s) => !B.goneIds.has(s.id) && Math.hypot(s.x - best.x, s.y - best.y) <= 35);
-            const neighbourDisagrees = nearA.some((na) => !nearB.some((nb) => Math.hypot(na.x - nb.x, na.y - nb.y) <= 1.0))
-              || nearB.some((nb) => !nearA.some((na) => Math.hypot(na.x - nb.x, na.y - nb.y) <= 1.0));
-            assert.ok(neighbourDisagrees,
-              `shared lot prop pose mismatch for ${A.area}:${idA} <-> ${B.area}:${idB}: dPos=${dPos.toFixed(3)} m, dHead=${dHead.toFixed(3)} rad`);
-          }
+          assertSharedLotPropPose(A, B, sa, best, lpA[k], lpB[k]);
         }
       }
       const pk = pairKey(A.area, B.area);
@@ -2049,6 +2067,16 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
       assert.equal(effectiveLook(pt, '1859')._kind, 'house', 'Port Hastings pointtupper:1859 upgraded from barn to house');
       const mutatedKind = { ...pt, primById: new Map([...pt.primById, ['1859', { ...pt.primById.get('1859'), kind: 'barn' }]]) };
       assert.throws(() => assert.deepEqual(effectiveLook(cc, '362'), effectiveLook(mutatedKind, '1859')));
+      // Mutation control: even on the Troy Drive survey seam (795/3702), arbitrary lot-prop displacement must be rejected.
+      const site795 = cc.sites.find((s) => s.id === 795);
+      const site3702 = pt.sites.find((s) => s.id === 3702);
+      const prop795 = (cc.lotByHouse.get('795') ?? [])[0];
+      const prop3702 = (pt.lotByHouse.get('3702') ?? [])[0];
+      assert.ok(site795 && site3702 && prop795 && prop3702, 'Troy Drive seam 795/3702 lot prop fixture exists');
+      assert.throws(() => assertSharedLotPropPose(cc, pt, site795, site3702, { ...prop795, e: prop795.e + 1000 }, prop3702),
+        /shared lot prop pose out of bounds/);
+      assert.throws(() => assertSharedLotPropPose(cc, pt, site795, site3702, { ...prop795, e: prop795.e + 30 }, prop3702),
+        /shared lot prop pose out of bounds/);
     }
     if (wb && pt) {
       assert.deepEqual(effectiveLook(wb, '354'), effectiveLook(pt, '3361'), 'West Bay / Point Tupper seam house 354/3361 must match');
