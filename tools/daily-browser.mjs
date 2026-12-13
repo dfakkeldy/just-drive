@@ -139,10 +139,13 @@ try {
     const hit = await knock(); console.log(name, 'knock', JSON.stringify(hit));
     await shot(`daily-${name}-knock`);
     assert.ok(hit.recent.some(k => /^box:\w+@route$/.test(k)), 'the car hit the box: a box grade on open road');
-    const live = await read(`(()=>({counts:mmm.daily.card.counts,done:mmm.daily.card.done,total:mmm.fired.book.total,
+    // The car still moves while the picture is taken, so more facts can arrive after the knock returns. The card hears each
+    // fact at once: read the facts and the card in one call, so both are from the same moment.
+    const live = await read(`(()=>({recent:mmm.shift.score.recent.map(e=>e.kind+'@'+e.place),counts:mmm.daily.card.counts,done:mmm.daily.card.done,total:mmm.fired.book.total,
       on:[...document.querySelectorAll('#bingoGrid span')].map(s=>s.classList.contains('on')),mini:[...document.querySelectorAll('#bingoMini i')].map(s=>s.classList.contains('on'))}))()`);
+    assert.deepEqual(live.recent.slice(0, hit.recent.length), hit.recent, 'the same run: the knock\'s facts are still there');
     // Each square counts exactly the scoring facts of its kind (all on open road here).
-    const kinds = hit.recent.filter(k => k.endsWith('@route')).map(k => k.split('@')[0]);
+    const kinds = live.recent.filter(k => k.endsWith('@route')).map(k => k.split('@')[0]);
     rules.card.forEach((sq, i) => assert.equal(live.counts[i], Math.min(sq.need, kinds.filter(k => k === sq.kind).length), `${sq.label}: ${JSON.stringify(live)}`));
     assert.ok(rules.card.some((sq, i) => sq.kind.startsWith('box:') && live.counts[i] > 0) || !rules.card.some(sq => kinds.includes(sq.kind)), 'a box square on the card counted the knock');
     // The panel card is built on both; the small card is in the page only on a phone (in its status line).
