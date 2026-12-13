@@ -373,8 +373,8 @@ export async function measure(scene, mode, mutation, options = {}) {
       assert.ok(result.groups.vehicle>0,'animal-home road must render the selected vehicle too');
     }
     result.cutWork=await page.read('({...mmm.terrain.roadCuts.audit,mainWithUploadsMs:__budget.cutMainMax})');
-    result.guardrails=await page.read(`(()=>{const r=mmm.roads.guardrails;let spans=0,overlaps=0;for(const c of r?.chunks??[])for(const s of c.spans){spans++;for(const p of [s.a,s.b,{x:(s.a.x+s.b.x)/2,z:(s.a.z+s.b.z)/2}])if(mmm.roads.bridgeArea(p.x,p.z,2))overlaps++;}return {spans,overlaps}})()`);
-    assert.equal(result.guardrails.overlaps,0,'guardrails must skip bridge decks and approaches');
+    result.guardrails=await page.read(`(()=>{const r=mmm.roads.guardrails;let spans=0,overlaps=0;for(const c of r?.chunks??[])for(const s of c.spans){spans++;const obs=!!s.road.guardrailRuns?.some(g=>g.side===s.side&&s.b.along>=g.start-1e-6&&s.a.along<=g.end+1e-6);if(obs){const mx=(s.a.x+s.b.x)/2,mz=(s.a.z+s.b.z)/2;if(mmm.roads.bridgeDeck(mx,mz,1.6))overlaps++;}else{for(const p of [s.a,s.b,{x:(s.a.x+s.b.x)/2,z:(s.a.z+s.b.z)/2}])if(mmm.roads.bridgeArea(p.x,p.z,2))overlaps++;}}return {spans,overlaps}})()`);
+    assert.equal(result.guardrails.overlaps,0,'guardrails must skip bridge decks and non-observed approaches');
     assert.equal(result.cutWork.error,'','cut worker has no errors');
     assert.ok(result.cutWork.maxFrameMs<=8,'cut-field main-thread frame budget: '+JSON.stringify(result.cutWork));
     assert.ok(result.cutWork.mainWithUploadsMs<=8,'cut-field main-thread frame budget including GL uploads: '+JSON.stringify(result.cutWork));

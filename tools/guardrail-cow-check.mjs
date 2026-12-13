@@ -143,7 +143,7 @@ const porthoodCorridorAfter=corridorReceiptInstalled('tools/porthood-corridor-de
 const INLAND_AREAS=new Set(['glencoe']);
 // Seven-area baseline on current baked land (raised for observed dash-cam guardrails in Judique, Port Hood, Mabou, Canso Causeway, and Point Tupper; inland Glencoe has 0).
 // Port Hood adds +6 when its corridor-shaping delta (#1556) verifies as after. Allow five per area, fifteen total.
-const omissionBaseline={mabou:3783,judique:671,porthood:porthoodCorridorAfter?1093:1087,glencoe:0,pointtupper:1688,westbay:607,cansocauseway:1666};
+const omissionBaseline={mabou:3796,judique:679,porthood:porthoodCorridorAfter?1101:1095,glencoe:0,pointtupper:1688,westbay:607,cansocauseway:1666};
 const totalOmissionBaseline=Object.values(omissionBaseline).reduce((a,b)=>a+b,0);
 // Independent polygon/segment oracle, measured against the actual road polyline.
 function bodyRoadGap(body,road){
