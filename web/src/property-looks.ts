@@ -100,7 +100,8 @@ export function applyPropertyLookPack(
   const entries = Object.entries(pack.overrides);
   if (!entries.length) return null;
 
-  // Index primary property records by identity ID so position verification works for both plain and winged buildings.
+  // Index primary property records by identity ID so position verification works for plain, winged, and multi-block buildings.
+  // Storage tanks are not buildings and never receive property look overrides.
   const primaryById = new Map<string, Building>();
   for (const b of list) {
     if (b.shape === 'tank') continue;
@@ -152,7 +153,7 @@ export function applyPropertyLookPack(
     }
     const id = String(identity);
     const ov = matched.get(id);
-    if (!ov) {
+    if (!ov || b.shape === 'block') {
       buildings.push(b);
       continue;
     }

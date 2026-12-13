@@ -20,7 +20,34 @@
       "wall": "#d2d6d8",
       "roof": "#4c5055",
       "trim": "#f0f0ec",
-      "door": "#d8dcd8"
+      "door": "#d8dcd8",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "441": {
+      "group": "lower-river-road",
+      "road": "Lower River Road",
+      "at": [
+        637410.5,
+        5058332.0
+      ],
+      "kind": "shed",
+      "wall": "#deded8",
+      "roof": "#42464a",
+      "trim": "#e6e6e0",
+      "door": "#454446",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "entrance": "none",
+      "satelliteDish": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
     }
   }
 }
