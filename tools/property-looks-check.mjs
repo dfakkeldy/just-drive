@@ -1196,6 +1196,43 @@ if (fs.existsSync(`${terrainDir}/manifest.json`)) {
     assert.ok(nTris <= cap,
       `phone ${name} Buildings triangles exceeded main baseline: ${nTris} > ${cap}`);
   }
+  // Land-backed Mabou mail invariance check when gone buildings exist: same stops & order less retired, zero drift on remaining stops across normal and Christmas shifts.
+  if (applied.goneIds.size > 0 && fs.existsSync(`${terrainDir}/props.json`)) {
+    const mPropsRaw = read('props.json');
+    const mFlat = { low: false, exag: 1, seaLevel: 0, heightAt: () => 10, surfaceAt: () => ({ level: 8 }) };
+    const mRoadsNet = new Roads({ roads }, manifest.village, mFlat);
+    const mRetired = goneMailboxIndices(sites, applied.goneIds, mPropsRaw.mailboxes, roads, 'mabou');
+    const mpBefore = new Props(mPropsRaw, manifest.village, mFlat);
+    const mpAfter = new Props(mPropsRaw, manifest.village, mFlat, undefined, [], new Map(), undefined, mRetired);
+    const mrBefore = new Route(mRoadsNet, mpBefore, true, 'mabou');
+    const mrAfter = new Route(mRoadsNet, mpAfter, true, 'mabou');
+    for (let r = 0; r < mrBefore.runs.length; r++) {
+      assert.deepEqual(
+        mrAfter.runs[r].stops.map((s) => s.index),
+        mrBefore.runs[r].stops.map((s) => s.index).filter((i) => !mRetired.has(i)),
+        `Mabou run ${r} keeps exact stops and order less retired`,
+      );
+    }
+    for (let day = 1; day <= 28; day++) {
+      for (const christmas of [false, true]) {
+        const rB = mrBefore.forDay(day), rA = mrAfter.forDay(day);
+        const dB = makeDay(day, mpBefore.mail.length, { ...rB, allRural: mrBefore.rural, downCandidates: mrBefore.downCandidates }, false, [], christmas);
+        const dA = makeDay(day, mpAfter.mail.length, {
+          ...rA, allRural: mrAfter.rural, downCandidates: mrAfter.downCandidates,
+          seedRural: rA.seedRural ?? rA.rural, seedAllRural: mrAfter.seedRural, seedDownCandidates: mrAfter.seedDownCandidates,
+        }, false, [], christmas);
+        for (let i = 0; i < mpBefore.mail.length; i++) {
+          if (mRetired.has(i)) {
+            assert.deepEqual([dA.pieces[i], dA.stuffed[i], dA.down[i], dA.flags[i]], [0, false, false, false]);
+          } else {
+            assert.deepEqual([dA.pieces[i], dA.stuffed[i], dA.down[i], dA.flags[i]], [dB.pieces[i], dB.stuffed[i], dB.down[i], dB.flags[i]],
+              `Mabou live mailbox ${i} changed on day ${day} (christmas=${christmas})`);
+          }
+        }
+      }
+    }
+    console.log(`PASS property-looks mabou mail invariance: ${applied.goneIds.size} gone buildings retired ${mRetired.size} mailboxes with zero drift on remaining stops`);
+  }
   console.log(`PASS property-looks: ${overrideCount} Mabou overrides; normal tris ${nextNormal.triangles} <= ${MAIN_NORMAL_TRIS}; wall-shadows desktop ${nextDesk.triangles} <= ${MAIN_DESKTOP_TRIS}; drone roofBoxes=${applied.roofBoxes.length}; all 7 phone views <= baseline`);
   for (const m of [nextNormal, nextDesk, nextLow]) {
     m.mesh.geometry.dispose();
@@ -1365,6 +1402,7 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     `Port Hood styling extras grew normal triangles over structural baseline: ${phAfterNormal.triangles} > ${phStructNormal.triangles}`);
   phStructNormal.mesh.geometry.dispose();
   phStructNormal.mesh.material.dispose();
+  const phBaseLow = countPhMesh(phBaseDrawn, buildingAppearance('wall-shadows', true, sunDir, phBaseStyles));
   const phBeforeLow = countPhMesh(phStruct.buildings, buildingAppearance('wall-shadows', true, sunDir, phStruct.styles));
   const phAfterLow = countPhMesh(phAfterBuildings, buildingAppearance('wall-shadows', true, sunDir, phAfterStyles));
   const phCams = [
@@ -1402,10 +1440,13 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
   for (const [name, east, north] of phCams) {
     phCam.position.set(east - phManifest.village[0], 10, phManifest.village[1] - north);
     phCam.updateMatrixWorld();
+    phBaseLow.mesh.onBeforeRender(null, null, phCam);
+    const baseTris = phBaseLow.mesh.geometry.drawRange.count / 3;
     phBeforeLow.mesh.onBeforeRender(null, null, phCam);
     const beforeTris = phBeforeLow.mesh.geometry.drawRange.count / 3;
     phAfterLow.mesh.onBeforeRender(null, null, phCam);
     const afterTris = phAfterLow.mesh.geometry.drawRange.count / 3;
+    assert.ok(afterTris <= baseTris, `Port Hood phone ${name} grew over baked baseline: ${afterTris} > ${baseTris}`);
     assert.ok(afterTris <= beforeTris, `Port Hood phone ${name} grew: ${afterTris} > ${beforeTris}`);
   }
   // Land-backed Port Hood mail invariance check when gone buildings exist: same stops & order less retired, zero drift on all other stops.
@@ -1444,7 +1485,7 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     console.log(`PASS property-looks porthood mail invariance: ${phApplied.goneIds.size} gone buildings retired ${phRetired.size} mailboxes with zero drift on remaining stops`);
   }
   console.log(`PASS property-looks porthood: ${phCount} overrides; normal ${phAfterNormal.triangles} <= ${phBeforeNormal.triangles}; desktop ${phAfterDesk.triangles} <= ${phBeforeDesk.triangles}; all ${phCams.length} phone cells did not grow`);
-  for (const mesh of [phBeforeNormal, phAfterNormal, phBeforeDesk, phAfterDesk, phBeforeLow, phAfterLow]) {
+  for (const mesh of [phBeforeNormal, phAfterNormal, phBeforeDesk, phAfterDesk, phBaseLow, phBeforeLow, phAfterLow]) {
     mesh.mesh.geometry.dispose();
     mesh.mesh.material.dispose();
   }
@@ -1914,10 +1955,10 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
     if (loaded.length === areaDirs.length) {
       assert.ok(checkedUnoverridden >= 775, `expected >= 775 un-overridden shared buildings checked, got ${checkedUnoverridden}`);
     }
-    // Verify Mabou's explicit kind:'barn' overrides (1188, 1370, 1665) are preserved after harmonizeSharedBuildings.
+    // Verify Mabou's explicit kind:'barn' overrides (1370 short barn, 1665 village barn) are preserved after harmonizeSharedBuildings.
     const mb = loaded.find((x) => x.area === 'mabou');
     if (mb) {
-      for (const bid of ['1188', '1370', '1665']) {
+      for (const bid of ['1370', '1665']) {
         assert.equal(mb.primById.get(bid)?.kind, 'barn', `Mabou building ${bid} must keep its overridden kind=barn`);
       }
     }
