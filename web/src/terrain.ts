@@ -2,6 +2,7 @@ import {RoadCuts,CUT_ATLAS_PAGES,inMask,maskTouches,type RoadCutSource} from './
 import type { Paved } from './paved';
 import type { NightShading } from './night';
 import type {HistoryBridgeApproaches} from './eras/history-approaches';
+import type {EraRoadRestore} from './eras/era-road-restore';
 import type { EarlyRead } from './boot-tasks';
 import { CART_TERRAIN_FRAG, CART_WATER_MASK_FRAG } from './eras/cart-shaders';
 import * as THREE from 'three';
@@ -300,6 +301,7 @@ export interface TerrainOptions {
 export class Terrain {
   readonly group = new THREE.Group();
   bridgeApproaches:HistoryBridgeApproaches|null=null;
+  eraRoadRestore:EraRoadRestore|null=null;
   dataRevision = 0;
   contactRevision = 0;
   // Sites that can answer a deck or a contact query, refreshed when a site is added or removed. Hot queries walk only
@@ -1028,6 +1030,10 @@ export class Terrain {
       ...(src.direct ? [] : this.sites.map(s => s.prepareTile?.(t))),
     ]);
     this.applyBoundaryCanopyFade(t, px, src.direct);
+    if (this.cartRoads && bakedRoad && this.eraRoadRestore) {
+      const enc = this.manifest.roads?.encoding;
+      this.eraRoadRestore(bakedRoad, this.manifest.village[0] + t.x0, this.manifest.village[1] - t.z0, t.size, enc?.distance ?? 0.1, enc?.halfWidth ?? 0.05, this.zero);
+    }
     return { tile: t, px, bakedRoad };
   }
 

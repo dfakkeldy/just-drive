@@ -426,3 +426,5 @@ judique-mail-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x8
 bull-paint	portable	yes	Pure Node check for Highland bull painting rules, safe stance, mail clock, dust reuse, leave/resume and lazy-load wiring; baked Mabou Mines Road check skips cleanly on clean-clone CI without data/
 bull-paint-mutations	portable	yes	Ten in-memory mutants for bull-paint-rules.ts; no land data needed
 bull-paint-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 proof for Highland bull painting side quest with and without Santa hat
+road-junction-delta	portable	yes	Python road-field priority rules and 7-area synthetic make/verify/install/rollback/refusal fixture (runs in CI without data/); checks 7-area land state before/after and shared edges when data/baked exists
+road-junction-drive	portable	yes	Pure Node Vehicle + Terrain driving proof on synthetic L8 tiles (runs in CI without data/) and real Glencoe crossroads when data/baked/areas/glencoe exists

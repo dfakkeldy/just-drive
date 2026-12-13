@@ -29,6 +29,7 @@ LATER_RECEIPTS = (
     ROOT / 'tools/causeway-streams-dedupe/hashes.json',
     ROOT / 'tools/cansocauseway-corridor-delta/hashes.json',
     ROOT / 'tools/best-everywhere-delta/hashes.json',
+    ROOT / 'tools/road-junction-delta/hashes.json',
 )
 
 

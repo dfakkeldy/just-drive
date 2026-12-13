@@ -27,7 +27,10 @@ ROOT = HERE.parents[1]
 RECEIPT = HERE / 'hashes.json'
 ISSUE = 1634
 MARKER_NAME = '.best-everywhere-delta-in-progress.json'
-LATER_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/shore-road-delta/hashes.json',)
+LATER_RECEIPTS: tuple[Path, ...] = (
+    ROOT / 'tools/shore-road-delta/hashes.json',
+    ROOT / 'tools/road-junction-delta/hashes.json',
+)
 
 PACKS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ('mabou', 'terrain', ('props',)),

@@ -316,7 +316,8 @@ COMM1347 = ROOT/'tools/community-mailboxes/hashes.json'
 NOV19 = ROOT/'tools/mabou-wharf/roads.json'
 BLACKSTONE = ROOT/'tools/blackstone-junction/hashes.json'
 BEST1634 = ROOT/'tools/best-everywhere-delta/hashes.json'
-LATER = (VILLAGE, NOV18, COMM1347, NOV19, BLACKSTONE, BEST1634)
+ROAD_JUNCTION = ROOT/'tools/road-junction-delta/hashes.json'
+LATER = (VILLAGE, NOV18, COMM1347, NOV19, BLACKSTONE, BEST1634, ROAD_JUNCTION)
 
 
 def superseded(root, entries, hashes, later=LATER):

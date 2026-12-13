@@ -312,7 +312,7 @@ const sidewalkDataReady = ERA.modern && params.get('sidewalks') !== '0' ? loadSi
 const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridgeDecks(AREA.id, base, EXAG, SEA_LEVEL) : Promise.resolve(null);
 // The 1884 scene and the Canso canal have their own chunks. Only their era or area downloads them. They need no manifest,
 // so the download starts here, before the manifest read.
-const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene')])) : null;
+const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene'), import('./eras/era-road-restore')])) : null;
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
@@ -910,7 +910,8 @@ if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
 const history = historyLand ? await (async () => {
   await terrain.readCover();
   const streams = streamsRead ? await streamsRead.take() as StreamFile : null;
-  const [{ historyGround }, { HistoryBridgeApproaches }, { HistoryScene }] = await historyModules!.take().catch(partFailed);
+  const [{ historyGround }, { HistoryBridgeApproaches }, { HistoryScene }, { createEraRoadRestore }] = await historyModules!.take().catch(partFailed);
+  terrain.eraRoadRestore = createEraRoadRestore(roadData);
   const ground=await historyGround(manifest,base,roads.roads.filter(r=>r.bridge).flatMap(r=>r.pts.map(([x,z]):[number,number]=>[x+manifest.village[0],manifest.village[1]-z])));
   new HistoryBridgeApproaches(roads,terrain,ground).install(terrain);
   return new HistoryScene(terrain, roads, streams, roofSites(buildingList ?? []), ground);
