@@ -182,6 +182,11 @@
     { "road": "Highway 4", "from": [625010.71, 5055742.64], "to": [625032.09, 5055729.69], "side": -1, "posts": "timber" },
     { "road": "Highway 4", "from": [625010.71, 5055742.64], "to": [625032.09, 5055729.69], "side": 1, "posts": "timber" },
     { "road": "Highway 4", "from": [626283.09, 5054784.08], "to": [626304.84, 5054739.05], "side": -1, "posts": "timber" },
-    { "road": "Highway 4", "from": [626438.93, 5054503.16], "to": [626465.78, 5054460.98], "side": 1, "posts": "timber" }
+    { "road": "Highway 4", "from": [626438.93, 5054503.16], "to": [626465.78, 5054460.98], "side": 1, "posts": "timber" },
+
+    { "road": "Reeves Street", "from": [627490.64, 5053408.28], "to": [627514.01, 5053372.14], "side": -1, "posts": "timber" },
+    { "road": "Reeves Street", "from": [627525.81, 5053356.94], "to": [627553.42, 5053328.0], "side": -1, "posts": "timber" },
+    { "road": "Reeves Street", "from": [627525.81, 5053356.94], "to": [627549.83, 5053331.49], "side": 1, "posts": "timber" },
+    { "road": "Reeves Street", "from": [627820.36, 5053180.18], "to": [627852.49, 5053141.88], "side": -1, "posts": "metal" }
   ]
 }
