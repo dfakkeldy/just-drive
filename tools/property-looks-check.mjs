@@ -4,6 +4,7 @@ import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Buildings, applyBuildingFoundations, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
 import { roofHeights } from '../web/src/drone.ts';
 import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices, mailboxBakeSignature } from '../web/src/property-looks.ts';
+import { leanPropertyLooks } from '../web/property-looks-build.ts';
 import { ChristmasDisplays } from '../web/src/christmas/display-builder.ts';
 import { Mail } from '../web/src/mail.ts';
 import { Props } from '../web/src/props.ts';
@@ -37,6 +38,22 @@ import { drawnWithout } from '../web/src/place.ts';
 import { chooseLotProps } from '../web/src/lot-props-rules.ts';
 
 const sunDir = new THREE.Vector3(37, 24, 42).normalize();
+
+// The published build leaves out the road and group names. The game must draw the same buildings without them.
+{
+  const folder = 'web/src/property-looks/';
+  for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.json'))) {
+    const source = fs.readFileSync(folder + file, 'utf8'), full = JSON.parse(source), lean = JSON.parse(leanPropertyLooks(source));
+    const list = Object.entries(full.overrides).map(([id, { at }]) => ({
+      id: Number(id), x: at[0], y: at[1], ground: 0, axisDeg: 0, length: 10, width: 8, eave: 3, ridge: 5, shape: 'gable', kind: 'shed',
+    }));
+    const drawn = applyPropertyLookPack(full, list);
+    assert.ok(!list.length || drawn && Object.keys(drawn.styles).length + drawn.goneIds.size > 0, `${file}: no look was applied`);
+    assert.deepEqual(applyPropertyLookPack(lean, list), drawn, `${file}: the published looks must draw the same buildings`);
+    assert.ok(!('groups' in lean) && Object.values(lean.overrides).every((look) => !('group' in look) && !('road' in look)), `${file}: names left in the published looks`);
+  }
+  assert.match(fs.readFileSync('web/vite.artifact.config.ts', 'utf8'), /plugins:\[[^\]]*propertyLooksBuild\(\)/, 'the published build must use the lean looks');
+}
 
 // Exact 2D grid traversal (Amanatides & Woo) with per-axis target guards so corner endpoints and rounding never overshoot.
 function visitCrossedGridCells(x0, z0, x1, z1, visit) {
