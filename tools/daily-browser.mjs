@@ -143,6 +143,7 @@ try {
     // fact at once: read the facts and the card in one call, so both are from the same moment.
     const live = await read(`(()=>({recent:mmm.shift.score.recent.map(e=>e.kind+'@'+e.place),counts:mmm.daily.card.counts,done:mmm.daily.card.done,total:mmm.fired.book.total,
       on:[...document.querySelectorAll('#bingoGrid span')].map(s=>s.classList.contains('on')),mini:[...document.querySelectorAll('#bingoMini i')].map(s=>s.classList.contains('on'))}))()`);
+    assert.deepEqual(live.recent.slice(0, hit.recent.length), hit.recent, 'the same run: the knock\'s facts are still there');
     // Each square counts exactly the scoring facts of its kind (all on open road here).
     const kinds = live.recent.filter(k => k.endsWith('@route')).map(k => k.split('@')[0]);
     rules.card.forEach((sq, i) => assert.equal(live.counts[i], Math.min(sq.need, kinds.filter(k => k === sq.kind).length), `${sq.label}: ${JSON.stringify(live)}`));
