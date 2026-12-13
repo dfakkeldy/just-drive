@@ -88,7 +88,6 @@
       "roof": "#6d7275",
       "trim": "#d8dad5",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -124,12 +123,12 @@
       "roof": "#7d8286",
       "trim": "#e4e6e4",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "39": {
       "group": "mabou-village",
@@ -158,7 +157,7 @@
       "wall": "#d9d4c4",
       "roof": "#9c4e38",
       "trim": "#f0eee6",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -177,8 +176,8 @@
       "trim": "#eaeae4",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 4.9,
-      "ridge": 6.5,
+      "eave": 4.8,
+      "ridge": 7.4,
       "entrance": "none",
       "front": {
         "end": false,
@@ -187,7 +186,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "roofShape": "gambrel"
     },
     "89": {
       "group": "mabou-village",
@@ -200,15 +200,18 @@
       "roof": "#4b4e52",
       "trim": "#f3f3ed",
       "roofMaterial": "shingle",
-      "entrance": "none",
+      "entrance": "front porch",
       "front": {
         "end": true,
         "side": -1
       },
-      "chimney": false,
+      "chimney": true,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 6.8
     },
     "90": {
       "group": "mabou-village",
@@ -217,13 +220,13 @@
         624313.3,
         5103228.2
       ],
-      "wall": "#d4d6d3",
+      "wall": "#bcc0c2",
       "roof": "#4c5053",
       "trim": "#ecece6",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 4.6,
-      "ridge": 6.2,
+      "eave": 5.2,
+      "ridge": 7.6,
       "entrance": "none",
       "front": {
         "end": true,
@@ -309,19 +312,7 @@
         624463.6,
         5103453.3
       ],
-      "wall": "#e6e5de",
-      "roof": "#3e4144",
-      "trim": "#f2f1eb",
-      "roofMaterial": "shingle",
-      "entrance": "none",
-      "front": {
-        "end": true,
-        "side": -1
-      },
-      "chimney": false,
-      "dormer": false,
-      "shutters": false,
-      "satelliteDish": false
+      "gone": true
     },
     "138": {
       "group": "mabou-village",
@@ -330,7 +321,7 @@
         624131.5,
         5103312
       ],
-      "wall": "#776c64",
+      "wall": "#31455e",
       "roof": "#44474b",
       "trim": "#ecece6",
       "roofMaterial": "shingle",
@@ -342,7 +333,7 @@
         "end": false,
         "side": -1
       },
-      "chimney": false,
+      "chimney": true,
       "dormer": false,
       "shutters": false,
       "satelliteDish": false
@@ -382,7 +373,6 @@
       "roof": "#525558",
       "trim": "#f2f2ec",
       "roofMaterial": "shingle",
-      "storeys": 1,
       "entrance": "none",
       "front": {
         "end": true,
@@ -391,7 +381,9 @@
       "chimney": true,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "148": {
       "group": "mabou-village",
@@ -412,7 +404,10 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 6.8
     },
     "149": {
       "group": "mabou-village",
@@ -534,22 +529,24 @@
         623854.2,
         5102996.2
       ],
-      "wall": "#d6d8d8",
+      "wall": "#9ab2c6",
       "roof": "#5a5d60",
       "trim": "#eeeeea",
-      "roofMaterial": "metal",
-      "roofShape": "flat",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
       "skirting": true,
       "storeys": 1,
-      "entrance": "deck",
+      "entrance": "small steps",
       "front": {
         "end": false,
         "side": 1
       },
       "chimney": false,
       "dormer": false,
-      "shutters": false,
-      "satelliteDish": false
+      "shutters": true,
+      "satelliteDish": false,
+      "eave": 2.8,
+      "ridge": 4
     },
     "162": {
       "group": "mabou-village",
@@ -559,7 +556,7 @@
         5103557.1
       ],
       "kind": "house",
-      "wall": "#d2d7da",
+      "wall": "#94acc0",
       "roof": "#5a5e62",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
@@ -603,24 +600,16 @@
       "roof": "#52565a",
       "trim": "#f4f4ee",
       "roofMaterial": "shingle",
-      "storeys": 2,
       "entrance": "none",
       "front": {
         "end": false,
         "side": 1
       },
-      "attachedGarage": {
-        "end": false,
-        "side": 1,
-        "offset": 1.5,
-        "width": 2.6,
-        "doors": 1,
-        "door": "#e8e8e2"
-      },
       "chimney": false,
       "dormer": false,
-      "shutters": true,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "167": {
       "group": "mabou-village",
@@ -671,7 +660,7 @@
         623544.5,
         5102756.2
       ],
-      "kind": "barn",
+      "kind": "shed",
       "wall": "#777570",
       "roof": "#494c4f",
       "trim": "#d6d5ce",
@@ -689,8 +678,8 @@
         624346,
         5103341.5
       ],
-      "wall": "#a7a8a1",
-      "roof": "#515457",
+      "wall": "#e8eae9",
+      "roof": "#5e6266",
       "trim": "#ecece6",
       "roofMaterial": "shingle",
       "entrance": "none",
@@ -698,7 +687,7 @@
         "end": false,
         "side": 1
       },
-      "chimney": false,
+      "chimney": true,
       "dormer": false,
       "shutters": false,
       "satelliteDish": false
@@ -780,7 +769,7 @@
       "roof": "#45484c",
       "trim": "#f4f4ee",
       "roofMaterial": "shingle",
-      "entrance": "small steps",
+      "entrance": "none",
       "front": {
         "end": false,
         "side": -1
@@ -788,7 +777,11 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large",
+      "door": "#9e2a2b",
+      "eave": 4.2,
+      "ridge": 7
     },
     "181": {
       "group": "mabou-village",
@@ -873,7 +866,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "190": {
       "group": "mabou-village",
@@ -887,8 +881,8 @@
       "trim": "#e8e5dc",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 4.8,
-      "ridge": 6.8,
+      "eave": 5.2,
+      "ridge": 7.4,
       "entrance": "front porch",
       "front": {
         "end": false,
@@ -929,12 +923,12 @@
         624670.2,
         5103521.6
       ],
-      "wall": "#586066",
+      "wall": "#e2e2de",
       "roof": "#3a3d41",
       "trim": "#eaeae4",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5,
+      "eave": 4.6,
       "ridge": 7.24,
       "entrance": "front porch",
       "front": {
@@ -944,7 +938,8 @@
       "chimney": true,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "roofShape": "gambrel"
     },
     "193": {
       "group": "mabou-village",
@@ -953,19 +948,23 @@
         624396,
         5103384.9
       ],
-      "wall": "#4d4a49",
-      "roof": "#3b3e42",
+      "wall": "#4c5045",
+      "roof": "#303338",
       "trim": "#eaeae4",
-      "roofMaterial": "shingle",
-      "entrance": "front porch",
+      "roofMaterial": "metal",
+      "entrance": "wrap-around",
       "front": {
         "end": false,
         "side": -1
       },
       "chimney": false,
-      "dormer": false,
+      "dormer": true,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 6.8,
+      "dormers": 1
     },
     "196": {
       "group": "mabou-village",
@@ -974,16 +973,18 @@
         624806.4,
         5103584.9
       ],
-      "wall": "#8a9648",
-      "roof": "#3e4144",
-      "trim": "#8c352f",
-      "door": "#8c352f",
-      "roofMaterial": "metal",
-      "entrance": "none",
+      "wall": "#d6d0c2",
+      "roof": "#6e7276",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house",
+      "skirting": true,
+      "storeys": 1
     },
     "200": {
       "group": "mabou-village",
@@ -996,7 +997,6 @@
       "roof": "#424549",
       "trim": "#f2f2ec",
       "roofMaterial": "shingle",
-      "storeys": 2,
       "entrance": "none",
       "front": {
         "end": false,
@@ -1005,7 +1005,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "202": {
       "group": "mabou-village",
@@ -1031,15 +1032,7 @@
         623501,
         5104059.5
       ],
-      "wall": "#eaeae4",
-      "roof": "#4b4e52",
-      "trim": "#f2f2ec",
-      "roofMaterial": "shingle",
-      "entrance": "none",
-      "chimney": false,
-      "dormer": false,
-      "shutters": false,
-      "satelliteDish": false
+      "gone": true
     },
     "205": {
       "group": "mabou-village",
@@ -1099,7 +1092,6 @@
       "trim": "#f5f5f0",
       "door": "#ecece6",
       "roofMaterial": "shingle",
-      "storeys": 2,
       "entrance": "none",
       "front": {
         "end": false,
@@ -1108,7 +1100,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "209": {
       "group": "mabou-village",
@@ -1165,7 +1158,6 @@
       "roof": "#42464a",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "storeys": 1,
       "entrance": "none",
       "front": {
         "end": true,
@@ -1174,7 +1166,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "213": {
       "group": "mabou-village",
@@ -1220,7 +1213,8 @@
       "shutters": true,
       "chimney": false,
       "dormer": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "door": "#9e2b32"
     },
     "217": {
       "group": "mabou-village",
@@ -1233,7 +1227,6 @@
       "roof": "#6d7275",
       "trim": "#d8dad5",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -1248,8 +1241,8 @@
         5097988.4
       ],
       "kind": "house",
-      "wall": "#3c4c63",
-      "roof": "#494c50",
+      "wall": "#526b8a",
+      "roof": "#74797e",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
       "skirting": true,
@@ -1262,7 +1255,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "door": "#ecece6"
     },
     "516": {
       "group": "mabou-village",
@@ -1275,7 +1269,6 @@
       "roof": "#8c6954",
       "trim": "#c8ccca",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -1289,7 +1282,7 @@
         624809.2,
         5103621.4
       ],
-      "wall": "#8c9091",
+      "wall": "#4d565e",
       "roof": "#44474b",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
@@ -1298,10 +1291,11 @@
         "end": false,
         "side": 1
       },
-      "chimney": false,
-      "dormer": false,
+      "chimney": true,
+      "dormer": true,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "dormers": 1
     },
     "551": {
       "group": "mabou-village",
@@ -1483,7 +1477,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "barn"
     },
     "1415": {
       "group": "mabou-village",
@@ -1492,18 +1487,7 @@
         617122.3,
         5096945.6
       ],
-      "wall": "#e6e6e0",
-      "roof": "#46494c",
-      "trim": "#f2f2ec",
-      "roofMaterial": "shingle",
-      "storeys": 2,
-      "eave": 4.8,
-      "ridge": 6.4,
-      "entrance": "none",
-      "dormer": false,
-      "chimney": false,
-      "shutters": false,
-      "satelliteDish": false
+      "gone": true
     },
     "1425": {
       "group": "mabou-village",
@@ -1521,7 +1505,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house"
     },
     "1461": {
       "group": "mabou-village",
@@ -1572,19 +1557,7 @@
         624391,
         5103356.9
       ],
-      "wall": "#6e7672",
-      "roof": "#3f4246",
-      "trim": "#f0efe9",
-      "roofMaterial": "shingle",
-      "entrance": "front porch",
-      "front": {
-        "end": true,
-        "side": -1
-      },
-      "chimney": true,
-      "dormer": false,
-      "shutters": false,
-      "satelliteDish": false
+      "gone": true
     },
     "1604": {
       "group": "mabou-village",
@@ -1596,7 +1569,7 @@
       "wall": "#777978",
       "roof": "#3e4145",
       "trim": "#ecece6",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "entrance": "none",
       "front": {
         "end": true,
@@ -1619,12 +1592,12 @@
       "trim": "#f4f3ed",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.2,
-      "ridge": 7.2,
+      "eave": 5.4,
+      "ridge": 8,
       "entrance": "small steps",
       "front": {
-        "end": true,
-        "side": 1
+        "end": false,
+        "side": -1
       },
       "chimney": false,
       "dormer": false,
@@ -1671,10 +1644,14 @@
         "end": true,
         "side": 1
       },
-      "chimney": false,
+      "chimney": true,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 7.9,
+      "door": "#7e3230"
     },
     "1644": {
       "group": "mabou-village",
@@ -1758,7 +1735,6 @@
       "roof": "#946152",
       "trim": "#b8b3a8",
       "roofMaterial": "metal",
-      "boardAndBatten": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -1811,7 +1787,8 @@
       "chimney": true,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "skirting": false
     },
     "1685": {
       "group": "mabou-village",
@@ -1844,7 +1821,7 @@
         624929.7,
         5103534.3
       ],
-      "wall": "#585550",
+      "wall": "#5f7488",
       "roof": "#3f4246",
       "trim": "#e4e2da",
       "roofMaterial": "shingle",
@@ -1856,7 +1833,11 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house",
+      "storeys": 1,
+      "eave": 2.8,
+      "ridge": 4.6
     },
     "1689": {
       "group": "mabou-village",
@@ -1958,7 +1939,7 @@
         5103575.4
       ],
       "kind": "house",
-      "wall": "#8c949c",
+      "wall": "#6c7f92",
       "roof": "#4a4d52",
       "trim": "#f2f2ec",
       "door": "#9c3230",
@@ -2085,8 +2066,8 @@
         616803.4,
         5096597.9
       ],
-      "wall": "#cbb892",
-      "roof": "#3e4246",
+      "wall": "#bfb7aa",
+      "roof": "#6e7175",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "storeys": 2,
@@ -2097,8 +2078,7 @@
         "end": false,
         "side": -1
       },
-      "dormer": true,
-      "dormers": 2,
+      "dormer": false,
       "chimney": false,
       "shutters": false,
       "satelliteDish": false
@@ -2115,7 +2095,6 @@
       "trim": "#f2f1eb",
       "door": "#f2f1eb",
       "roofMaterial": "metal",
-      "storeys": 1,
       "entrance": "none",
       "front": {
         "end": false,
@@ -2124,7 +2103,8 @@
       "dormer": false,
       "chimney": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "rollUpDoor": true
     },
     "473": {
       "group": "highway-19",
@@ -2133,8 +2113,8 @@
         616989.9,
         5096846
       ],
-      "wall": "#d4d2cc",
-      "roof": "#3e4246",
+      "wall": "#b4c2cc",
+      "roof": "#4a4e52",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
       "storeys": 2,
@@ -2149,7 +2129,7 @@
       "chimney": false,
       "shutters": false,
       "satelliteDish": false,
-      "door": "#73817c"
+      "door": "#e4e5e2"
     },
     "474": {
       "group": "highway-19",
@@ -2159,11 +2139,11 @@
         5096849.7
       ],
       "kind": "house",
-      "wall": "#5d7f9a",
-      "roof": "#d0d4d2",
+      "wall": "#507491",
+      "roof": "#33373c",
       "trim": "#f4f1ea",
-      "door": "#702e26",
-      "roofMaterial": "metal",
+      "door": "#ecece6",
+      "roofMaterial": "shingle",
       "storeys": 2,
       "eave": 5,
       "ridge": 7,
@@ -2173,7 +2153,7 @@
         "side": -1
       },
       "dormer": false,
-      "chimney": false,
+      "chimney": true,
       "shutters": false,
       "satelliteDish": false
     },
@@ -2198,7 +2178,8 @@
       "dormer": false,
       "chimney": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house"
     },
     "207": {
       "group": "highway-19",
@@ -2235,7 +2216,6 @@
       "trim": "#f2f1eb",
       "door": "#f2f1eb",
       "roofMaterial": "shingle",
-      "storeys": 1,
       "entrance": "none",
       "front": {
         "end": false,
@@ -2244,7 +2224,9 @@
       "dormer": false,
       "chimney": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1383": {
       "group": "highway-19",
@@ -2263,7 +2245,12 @@
       "entrance": "none",
       "chimney": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "1408": {
       "group": "highway-19",
@@ -2272,10 +2259,35 @@
         619867.3,
         5097980.3
       ],
-      "wall": "#a33d36",
-      "roof": "#8e9493",
+      "wall": "#e8eae6",
+      "roof": "#4a4c50",
       "trim": "#f2f2ee",
       "door": "#f2f1eb",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "dormer": false,
+      "chimney": false,
+      "shutters": false,
+      "satelliteDish": false,
+      "kind": "house",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 7.6
+    },
+    "501": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        619879.7,
+        5098011.2
+      ],
+      "wall": "#8c3b3b",
+      "roof": "#947f6e",
+      "trim": "#f2f1eb",
       "roofMaterial": "metal",
       "entrance": "none",
       "front": {
@@ -2285,31 +2297,10 @@
       "dormer": false,
       "chimney": false,
       "shutters": false,
-      "satelliteDish": false
-    },
-    "501": {
-      "group": "highway-19",
-      "road": "Highway 19",
-      "at": [
-        619879.7,
-        5098011.2
-      ],
-      "wall": "#e6e4dc",
-      "roof": "#4a4e52",
-      "trim": "#f2f1eb",
-      "roofMaterial": "shingle",
-      "storeys": 2,
-      "eave": 5,
-      "ridge": 8.8,
-      "entrance": "none",
-      "front": {
-        "end": false,
-        "side": -1
-      },
-      "dormer": false,
-      "chimney": false,
-      "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "barn",
+      "door": "#e6e4dc",
+      "barnDoors": 1
     },
     "1403": {
       "group": "highway-19",
@@ -2319,9 +2310,9 @@
         5099189.9
       ],
       "wall": "#e6dcc4",
-      "roof": "#8e9493",
+      "roof": "#6c7074",
       "roofMaterial": "metal",
-      "entrance": "none",
+      "entrance": "deck",
       "door": "#8d3530",
       "front": {
         "end": true,
@@ -2330,7 +2321,12 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house",
+      "storeys": 2,
+      "eave": 5,
+      "ridge": 7.4,
+      "trim": "#524136"
     },
     "244": {
       "group": "highway-19",
@@ -2394,7 +2390,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "rollUpDoor": true
     },
     "347": {
       "group": "highway-19",
@@ -2405,7 +2402,7 @@
       ],
       "wall": "#e6e4dc",
       "roof": "#9aa09e",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "storeys": 2,
       "eave": 5,
       "ridge": 8,
@@ -2439,7 +2436,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "1344": {
       "group": "highway-19",
@@ -2491,20 +2489,20 @@
         621885.7,
         5101059.1
       ],
-      "wall": "#d4c4a4",
+      "wall": "#8c9296",
       "roof": "#3e4246",
       "roofMaterial": "shingle",
       "storeys": 1,
-      "entrance": "none",
-      "dormers": 2,
+      "entrance": "small steps",
       "front": {
         "end": false,
         "side": -1
       },
       "chimney": true,
-      "dormer": true,
+      "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "trim": "#ecece6"
     },
     "1618": {
       "group": "highway-19",
@@ -2540,7 +2538,6 @@
       "wall": "#a8b0a4",
       "roof": "#3e4246",
       "roofMaterial": "shingle",
-      "storeys": 2,
       "eave": 5,
       "ridge": 9.4,
       "entrance": "none",
@@ -2551,7 +2548,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "barn"
     },
     "132": {
       "group": "highway-19",
@@ -2573,7 +2571,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "166": {
       "group": "highway-19",
@@ -2618,7 +2617,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "120": {
       "group": "highway-19",
@@ -2697,16 +2697,18 @@
       "wall": "#e6e4dc",
       "roof": "#3e4246",
       "roofMaterial": "shingle",
-      "storeys": 1,
+      "storeys": 2,
       "entrance": "none",
       "front": {
         "end": false,
         "side": -1
       },
-      "chimney": false,
+      "chimney": true,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "eave": 5.2,
+      "ridge": 7.6
     },
     "108": {
       "group": "highway-19",
@@ -2715,13 +2717,10 @@
         625675.5,
         5103836.5
       ],
-      "wall": "#e6e4dc",
-      "roof": "#3e4246",
-      "roofMaterial": "shingle",
-      "storeys": 2,
-      "eave": 4.9,
-      "ridge": 6.6,
-      "entrance": "front porch",
+      "wall": "#d6d4cc",
+      "roof": "#b2b7ba",
+      "roofMaterial": "metal",
+      "entrance": "none",
       "front": {
         "end": false,
         "side": -1
@@ -2729,7 +2728,10 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "barn",
+      "door": "#2c2e30",
+      "barnDoors": 1
     },
     "124": {
       "group": "highway-19",
@@ -2741,7 +2743,7 @@
       "kind": "house",
       "wall": "#2c3540",
       "roof": "#8e9493",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "storeys": 1,
       "entrance": "small steps",
       "front": {
@@ -2794,7 +2796,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "rollUpDoor": true
     },
     "99": {
       "group": "highway-19",
@@ -2803,19 +2806,24 @@
         625804.2,
         5103998.8
       ],
-      "wall": "#e6e4dc",
-      "roof": "#3e4246",
+      "wall": "#b2b8bc",
+      "roof": "#36393f",
       "roofMaterial": "shingle",
-      "storeys": 1,
-      "entrance": "front porch",
+      "storeys": 2,
+      "entrance": "wrap-around",
       "front": {
         "end": true,
         "side": -1
       },
-      "chimney": true,
-      "dormer": false,
+      "chimney": false,
+      "dormer": true,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "trim": "#f0f0ec",
+      "door": "#384a62",
+      "eave": 3.8,
+      "ridge": 7.2,
+      "dormers": 1
     },
     "116": {
       "group": "highway-19",
@@ -2824,11 +2832,10 @@
         625842.3,
         5104040.7
       ],
-      "wall": "#a8aeb2",
-      "roof": "#3e4246",
-      "roofMaterial": "shingle",
+      "wall": "#c8c4b8",
+      "roof": "#adb3b8",
+      "roofMaterial": "metal",
       "roofShape": "gable",
-      "storeys": 1,
       "entrance": "none",
       "front": {
         "end": false,
@@ -2837,7 +2844,9 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "barn",
+      "trim": "#e4e4de"
     },
     "874": {
       "group": "highway-19",
@@ -2849,7 +2858,7 @@
       "kind": "house",
       "wall": "#e6e4dc",
       "roof": "#9aa09e",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "storeys": 1,
       "entrance": "none",
       "front": {
@@ -2870,7 +2879,7 @@
       ],
       "wall": "#8e9498",
       "roof": "#8e9493",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "storeys": 1,
       "entrance": "none",
       "door": "#f2f1eb",
@@ -2941,7 +2950,6 @@
       "roof": "#3e4246",
       "trim": "#e4e2da",
       "roofMaterial": "shingle",
-      "storeys": 1,
       "entrance": "none",
       "front": {
         "end": true,
@@ -2950,7 +2958,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "large"
     },
     "113": {
       "group": "highway-19",
@@ -2960,7 +2969,7 @@
         5109569.5
       ],
       "wall": "#e4d8c4",
-      "roof": "#3a3d40",
+      "roof": "#6b6158",
       "roofMaterial": "shingle",
       "storeys": 2,
       "eave": 4.9,
@@ -2973,7 +2982,9 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "trim": "#e6e5de",
+      "door": "#7a3836"
     },
     "1589": {
       "group": "highway-19",
@@ -2982,22 +2993,22 @@
         628445.9,
         5109521.4
       ],
-      "wall": "#d4cfc4",
-      "roof": "#3e4246",
+      "wall": "#dcd6c6",
+      "roof": "#4d443f",
       "roofMaterial": "shingle",
       "storeys": 2,
       "eave": 4.8,
-      "ridge": 6.4,
+      "ridge": 6.6,
       "entrance": "small steps",
-      "door": "#9c3230",
       "front": {
         "end": true,
         "side": -1
       },
-      "chimney": false,
+      "chimney": true,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "trim": "#e6e5df"
     },
     "111": {
       "group": "highway-19",
@@ -3008,7 +3019,7 @@
       ],
       "wall": "#e6e4dc",
       "roof": "#9aa09e",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "storeys": 2,
       "eave": 4.9,
       "ridge": 6.8,
@@ -3029,8 +3040,8 @@
         628523.2,
         5110040.8
       ],
-      "wall": "#e6e4dc",
-      "roof": "#3e4246",
+      "wall": "#8a9096",
+      "roof": "#42464b",
       "roofMaterial": "shingle",
       "storeys": 1,
       "entrance": "front porch",
@@ -3038,10 +3049,13 @@
         "end": false,
         "side": 1
       },
-      "chimney": false,
-      "dormer": false,
+      "chimney": true,
+      "dormer": true,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "trim": "#ecebe6",
+      "door": "#38608a",
+      "dormers": 1
     },
     "125": {
       "group": "highway-19",
@@ -3053,7 +3067,6 @@
       "wall": "#8e9498",
       "roof": "#9aa09e",
       "roofMaterial": "metal",
-      "storeys": 1,
       "entrance": "none",
       "front": {
         "end": false,
@@ -3062,7 +3075,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "barn"
     },
     "95": {
       "group": "highway-19",
@@ -3133,10 +3147,10 @@
         618027.5,
         5105247.9
       ],
-      "wall": "#8c9091",
-      "roof": "#3e4144",
+      "wall": "#68727c",
+      "roof": "#9ea5ab",
       "trim": "#e6e4dc",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "storeys": 2,
       "eave": 4.8,
       "ridge": 5.8,
@@ -3160,12 +3174,13 @@
       "wall": "#e6e4dc",
       "roof": "#3d5c48",
       "trim": "#e6e4dc",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "entrance": "none",
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house"
     },
     "73": {
       "group": "mabou-harbour-and-mines",
@@ -3178,7 +3193,6 @@
       "roof": "#8e9493",
       "trim": "#d6d8da",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "barnDoors": 1,
       "entrance": "none",
       "chimney": false,
@@ -3201,7 +3215,6 @@
       "roof": "#6b4038",
       "trim": "#c4a090",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -3243,7 +3256,7 @@
       "trim": "#a33d36",
       "roofMaterial": "shingle",
       "door": "#a33d36",
-      "entrance": "small steps",
+      "entrance": "none",
       "chimney": false,
       "dormer": false,
       "shutters": false,
@@ -3251,7 +3264,8 @@
       "front": {
         "end": true,
         "side": 1
-      }
+      },
+      "kind": "large"
     },
     "1626": {
       "group": "mabou-harbour-and-mines",
@@ -3283,7 +3297,6 @@
       "roof": "#d0d4d2",
       "trim": "#e6e4dc",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "barnDoors": 1,
       "entrance": "none",
       "front": {
@@ -3324,12 +3337,12 @@
       "roof": "#8e9493",
       "trim": "#e6e4dc",
       "roofMaterial": "shingle",
-      "dormer": true,
-      "dormers": 1,
       "entrance": "none",
       "chimney": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1466": {
       "group": "mabou-harbour-and-mines",
@@ -3363,7 +3376,7 @@
       "wall": "#e6e4dc",
       "roof": "#8e9493",
       "trim": "#e6e4dc",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "entrance": "deck",
       "chimney": false,
       "dormer": false,
@@ -3390,7 +3403,8 @@
       "entrance": "none",
       "chimney": false,
       "dormer": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house"
     },
     "1497": {
       "group": "mabou-harbour-and-mines",
@@ -3399,11 +3413,11 @@
         622871.1,
         5104723.9
       ],
-      "wall": "#385745",
-      "roof": "#3e4144",
+      "wall": "#404f4d",
+      "roof": "#624c45",
       "trim": "#e6e4dc",
       "roofMaterial": "shingle",
-      "door": "#a33d36",
+      "door": "#ad3438",
       "storeys": 2,
       "eave": 5,
       "entrance": "front porch",
@@ -3414,7 +3428,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "ridge": 6.8
     },
     "826": {
       "group": "mabou-harbour-and-mines",
@@ -3448,7 +3463,6 @@
       "roof": "#6d7275",
       "trim": "#d6d8da",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -3503,7 +3517,6 @@
       "roof": "#5a5e62",
       "trim": "#d6d8da",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "door": "#ecece6",
       "entrance": "none",
       "chimney": false,
@@ -3540,11 +3553,11 @@
         619098.9,
         5110279
       ],
-      "wall": "#e8e0c8",
-      "roof": "#d0d4d2",
+      "wall": "#e8e8e2",
+      "roof": "#4e7c96",
       "trim": "#e6e4dc",
       "roofMaterial": "metal",
-      "entrance": "deck",
+      "entrance": "wrap-around",
       "chimney": false,
       "dormer": false,
       "shutters": false,
@@ -3552,7 +3565,8 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "storeys": 1
     },
     "1693": {
       "group": "mabou-harbour-and-mines",
@@ -3578,19 +3592,22 @@
         619214.8,
         5110348.5
       ],
-      "wall": "#e6e4dc",
-      "roof": "#e4e6e4",
+      "wall": "#e8e8e4",
+      "roof": "#55585c",
       "trim": "#e6e4dc",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "entrance": "deck",
       "chimney": false,
       "dormer": false,
-      "shutters": false,
+      "shutters": true,
       "satelliteDish": false,
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "kind": "house",
+      "storeys": 1,
+      "skirting": true
     },
     "1455": {
       "group": "mabou-harbour-and-mines",
@@ -3599,15 +3616,18 @@
         619336.2,
         5110652.8
       ],
-      "wall": "#e6e4dc",
-      "roof": "#3e4144",
-      "trim": "#e6e4dc",
+      "wall": "#e8e8e2",
+      "roof": "#3e5e48",
+      "trim": "#e8e8e2",
       "roofMaterial": "shingle",
-      "entrance": "none",
-      "chimney": false,
+      "entrance": "front porch",
+      "chimney": true,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house",
+      "storeys": 1,
+      "door": "#8c3232"
     },
     "1108": {
       "group": "mabou-harbour-and-mines",
@@ -3616,16 +3636,7 @@
         619418.4,
         5108986.8
       ],
-      "wall": "#b4b8b6",
-      "roof": "#8e9493",
-      "trim": "#d6d8da",
-      "roofMaterial": "metal",
-      "metalCladding": true,
-      "entrance": "none",
-      "chimney": false,
-      "dormer": false,
-      "shutters": false,
-      "satelliteDish": false
+      "gone": true
     },
     "1107": {
       "group": "mabou-harbour-and-mines",
@@ -3638,7 +3649,6 @@
       "roof": "#6d7275",
       "trim": "#d4d6d3",
       "roofMaterial": "metal",
-      "metalCladding": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
@@ -3652,12 +3662,12 @@
         620401.5,
         5105103.5
       ],
-      "wall": "#ecece6",
-      "roof": "#d4d6d3",
-      "trim": "#e6e4dc",
-      "roofMaterial": "shingle",
+      "wall": "#8cb6c1",
+      "roof": "#b0b6ba",
+      "trim": "#ecece6",
+      "roofMaterial": "metal",
       "chimney": true,
-      "entrance": "small steps",
+      "entrance": "front porch",
       "dormer": false,
       "shutters": false,
       "satelliteDish": false,
@@ -3673,22 +3683,23 @@
         624305.4,
         5102774.6
       ],
-      "wall": "#a67c52",
-      "roof": "#3e4144",
-      "trim": "#e6dcc4",
+      "wall": "#584336",
+      "roof": "#765c4a",
+      "trim": "#e8e8e2",
       "roofMaterial": "shingle",
       "door": "#ecece6",
       "storeys": 2,
-      "eave": 4.8,
+      "eave": 5,
       "entrance": "front porch",
-      "chimney": false,
+      "chimney": true,
       "dormer": false,
       "shutters": false,
       "satelliteDish": false,
       "front": {
         "end": true,
         "side": -1
-      }
+      },
+      "ridge": 6.8
     },
     "1600": {
       "group": "mabou-harbour-and-mines",
@@ -3719,12 +3730,13 @@
       "wall": "#7c8b7f",
       "roof": "#8e9493",
       "trim": "#e6e4dc",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "entrance": "none",
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house"
     },
     "1506": {
       "group": "mabou-harbour-and-mines",
@@ -3741,7 +3753,8 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "house"
     },
     "784": {
       "group": "west-and-southwest-mabou",
@@ -3750,15 +3763,15 @@
         618623.4,
         5103120.7
       ],
-      "wall": "#243656",
-      "roof": "#323538",
-      "trim": "#f4f1ea",
+      "wall": "#314556",
+      "roof": "#50555a",
+      "trim": "#ebeae4",
       "roofMaterial": "shingle",
-      "roofShape": "gable",
+      "roofShape": "hip",
       "storeys": 2,
       "eave": 5,
       "ridge": 7,
-      "entrance": "deck",
+      "entrance": "front porch",
       "front": {
         "end": false,
         "side": 1
@@ -3786,7 +3799,8 @@
       },
       "chimney": true,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "satelliteDish": false
     },
     "1320": {
       "group": "west-and-southwest-mabou",
@@ -3815,19 +3829,22 @@
         623523.2,
         5105518.1
       ],
-      "wall": "#b5a690",
-      "roof": "#5c6164",
-      "trim": "#f4f1ea",
+      "wall": "#aba69d",
+      "roof": "#52565a",
+      "trim": "#ebeae4",
       "roofMaterial": "shingle",
-      "entrance": "none",
+      "entrance": "deck",
       "front": {
         "end": false,
         "side": 1
       },
-      "skirting": true,
+      "skirting": false,
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "house",
+      "storeys": 1,
+      "door": "#ecece6"
     },
     "743": {
       "group": "west-and-southwest-mabou",
@@ -3857,15 +3874,16 @@
         616488.1,
         5102852.8
       ],
-      "wall": "#f4f2ec",
-      "roof": "#b0b4b2",
-      "trim": "#f0efe9",
-      "door": "#a8a18d",
-      "roofMaterial": "metal",
+      "wall": "#e8e8e2",
+      "roof": "#3b433e",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
       "entrance": "none",
       "dormer": false,
       "chimney": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "house",
+      "storeys": 1
     },
     "1423": {
       "group": "west-and-southwest-mabou",
@@ -3874,15 +3892,17 @@
         616442,
         5102860.7
       ],
-      "wall": "#f2f0ea",
-      "roof": "#8e9493",
-      "trim": "#f0efe9",
-      "door": "#ababa5",
-      "roofMaterial": "metal",
+      "wall": "#483d36",
+      "roof": "#3d4044",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
       "entrance": "none",
       "dormer": false,
       "chimney": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "house",
+      "storeys": 1,
+      "roofShape": "hip"
     },
     "740": {
       "group": "west-and-southwest-mabou",
@@ -3903,7 +3923,8 @@
       "front": {
         "end": true,
         "side": -1
-      }
+      },
+      "kind": "house"
     },
     "734": {
       "group": "west-and-southwest-mabou",
@@ -3915,13 +3936,14 @@
       "wall": "#f7f5f0",
       "roof": "#e4e2dc",
       "trim": "#f4f1ea",
-      "door": "#787a76",
+      "door": "#8c3832",
       "roofMaterial": "metal",
       "roofShape": "flat",
       "entrance": "none",
       "chimney": false,
       "shutters": false,
-      "skirting": true
+      "skirting": true,
+      "kind": "house"
     },
     "1550": {
       "group": "west-and-southwest-mabou",
@@ -3937,7 +3959,8 @@
       "entrance": "none",
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "large"
     },
     "1490": {
       "group": "west-and-southwest-mabou",
@@ -3946,14 +3969,7 @@
         620633.1,
         5102060.2
       ],
-      "wall": "#a33d36",
-      "roof": "#8a8e90",
-      "trim": "#e8e4dc",
-      "roofMaterial": "metal",
-      "entrance": "none",
-      "chimney": false,
-      "dormer": false,
-      "shutters": false
+      "gone": true
     },
     "1667": {
       "group": "west-and-southwest-mabou",
@@ -4030,7 +4046,8 @@
       "entrance": "none",
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "shed"
     },
     "1191": {
       "group": "west-and-southwest-mabou",
@@ -4095,11 +4112,11 @@
         "end": true,
         "side": 1
       },
-      "barnDoors": 2,
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "kind": "barn"
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1126": {
       "group": "west-and-southwest-mabou",
@@ -4153,7 +4170,8 @@
       },
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "satelliteDish": false
     },
     "1072": {
       "group": "west-and-southwest-mabou",
@@ -4174,7 +4192,8 @@
       },
       "chimney": true,
       "dormer": false,
-      "shutters": true
+      "shutters": true,
+      "satelliteDish": false
     },
     "679": {
       "group": "west-and-southwest-mabou",
@@ -4251,14 +4270,14 @@
         624065,
         5100475
       ],
-      "wall": "#e4d3b0",
-      "roof": "#323538",
-      "trim": "#f0efe9",
+      "wall": "#e2d49e",
+      "roof": "#424549",
+      "trim": "#ecebe6",
       "roofMaterial": "shingle",
       "storeys": 2,
       "eave": 5,
-      "ridge": 6.6,
-      "entrance": "none",
+      "ridge": 7.2,
+      "entrance": "front porch",
       "front": {
         "end": false,
         "side": 1
@@ -4279,11 +4298,11 @@
       "trim": "#f4f1ea",
       "roofMaterial": "metal",
       "roofShape": "flat",
-      "metalCladding": true,
       "entrance": "none",
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "large"
     },
     "1180": {
       "group": "west-and-southwest-mabou",
@@ -4316,18 +4335,17 @@
       "roof": "#3a3d40",
       "trim": "#f4f1ea",
       "roofMaterial": "shingle",
-      "storeys": 2,
       "eave": 4.8,
       "ridge": 6.6,
-      "entrance": "deck",
+      "entrance": "none",
       "front": {
         "end": false,
         "side": 1
       },
-      "dormers": 1,
       "chimney": true,
-      "dormer": true,
-      "shutters": false
+      "shutters": false,
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "16": {
       "group": "blackstone-and-mull-river",
@@ -4336,11 +4354,11 @@
         631124,
         5109772.8
       ],
-      "wall": "#f4f2ec",
-      "roof": "#3c6e48",
-      "trim": "#f7f5ef",
+      "wall": "#ecece6",
+      "roof": "#3b6b4d",
+      "trim": "#ecece6",
       "roofMaterial": "metal",
-      "door": "#2a2c2e",
+      "door": "#2e3134",
       "entrance": "none",
       "front": {
         "end": false,
@@ -4348,7 +4366,11 @@
       },
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "shed",
+      "rollUpDoor": true,
+      "eave": 3.4,
+      "ridge": 6.2
     },
     "46": {
       "group": "blackstone-and-mull-river",
@@ -4358,7 +4380,7 @@
         5104189.9
       ],
       "wall": "#a33b32",
-      "roof": "#8f342e",
+      "roof": "#a8adb2",
       "trim": "#f4f1ea",
       "roofMaterial": "metal",
       "roofShape": "gambrel",
@@ -4369,7 +4391,9 @@
       },
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "eave": 4.6,
+      "ridge": 8.5
     },
     "57": {
       "group": "blackstone-and-mull-river",
@@ -4400,7 +4424,7 @@
       ],
       "kind": "house",
       "wall": "#f3f2ec",
-      "roof": "#45494b",
+      "roof": "#8e4640",
       "trim": "#f7f6f1",
       "roofMaterial": "shingle",
       "storeys": 1,
@@ -4426,7 +4450,8 @@
       "roofMaterial": "metal",
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "house"
     },
     "997": {
       "group": "blackstone-and-mull-river",
@@ -4487,22 +4512,17 @@
       "trim": "#a33b32",
       "roofMaterial": "shingle",
       "roofShape": "gambrel",
-      "storeys": 1,
       "entrance": "none",
       "front": {
         "end": false,
         "side": 1
       },
-      "attachedGarage": {
-        "end": false,
-        "side": 1,
-        "width": 3.2,
-        "doors": 1,
-        "door": "#a33b32"
-      },
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "shed",
+      "rollUpDoor": true,
+      "satelliteDish": false
     },
     "1692": {
       "group": "blackstone-and-mull-river",
@@ -4519,7 +4539,8 @@
       "ridge": 7.5,
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "house"
     },
     "673": {
       "group": "highway-252-and-glendyer",
@@ -4535,8 +4556,7 @@
       "wall": "#6e7d62",
       "roof": "#8e9493",
       "trim": "#f4f1ea",
-      "roofMaterial": "metal",
-      "metalCladding": true
+      "roofMaterial": "metal"
     },
     "1121": {
       "group": "highway-252-and-glendyer",
@@ -4554,7 +4574,8 @@
       "trim": "#f4f1ea",
       "door": "#a33b32",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "house"
     },
     "1273": {
       "group": "highway-252-and-glendyer",
@@ -4563,12 +4584,12 @@
         625642,
         5101610
       ],
-      "entrance": "none",
+      "entrance": "small steps",
       "chimney": true,
       "dormer": false,
       "shutters": false,
       "wall": "#e7e0cc",
-      "roof": "#3a3d40",
+      "roof": "#6a5240",
       "trim": "#f4f1ea",
       "roofMaterial": "shingle",
       "storeys": 2
@@ -4587,7 +4608,8 @@
       "wall": "#c4b49a",
       "roof": "#6b5344",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1568": {
       "group": "highway-252-and-glendyer",
@@ -4600,10 +4622,13 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "wall": "#8a9094",
+      "wall": "#5e7180",
       "roof": "#5c6164",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "satelliteDish": false
     },
     "1567": {
       "group": "highway-252-and-glendyer",
@@ -4612,15 +4637,14 @@
         625738.9,
         5101066.6
       ],
-      "entrance": "none",
+      "entrance": "small steps",
       "chimney": true,
-      "dormer": true,
+      "dormer": false,
       "shutters": false,
-      "wall": "#b08968",
-      "roof": "#3a3d40",
+      "wall": "#677b8e",
+      "roof": "#62676b",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle",
-      "dormers": 2
+      "roofMaterial": "shingle"
     },
     "299": {
       "group": "highway-252-and-glendyer",
@@ -4636,7 +4660,9 @@
       "wall": "#a33b32",
       "roof": "#3a3d40",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "kind": "barn",
+      "satelliteDish": false
     },
     "1048": {
       "group": "highway-252-and-glendyer",
@@ -4654,7 +4680,8 @@
       "trim": "#f4f2ec",
       "roofMaterial": "metal",
       "eave": 4.5,
-      "ridge": 8
+      "ridge": 8,
+      "kind": "house"
     },
     "133": {
       "group": "highway-252-and-glendyer",
@@ -4664,14 +4691,16 @@
         5103634.4
       ],
       "entrance": "none",
-      "chimney": true,
+      "chimney": false,
       "dormer": false,
       "shutters": false,
-      "wall": "#a08060",
-      "roof": "#3a3d40",
-      "trim": "#c4b49a",
-      "roofMaterial": "shingle",
-      "boardAndBatten": true
+      "wall": "#9b9c97",
+      "roof": "#b6bdc2",
+      "trim": "#a8a9a4",
+      "roofMaterial": "metal",
+      "kind": "barn",
+      "satelliteDish": false,
+      "barnDoors": 1
     },
     "178": {
       "group": "highway-252-and-glendyer",
@@ -4703,7 +4732,8 @@
       "wall": "#f4f2ec",
       "roof": "#3a3d40",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "542": {
       "group": "highway-252-and-glendyer",
@@ -4731,13 +4761,16 @@
         5103624.8
       ],
       "entrance": "none",
-      "chimney": true,
+      "chimney": false,
       "dormer": false,
       "shutters": false,
-      "wall": "#a33b32",
-      "roof": "#6e7370",
+      "wall": "#e0ded6",
+      "roof": "#8e4635",
       "trim": "#f4f2ec",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "barn",
+      "door": "#943b34",
+      "barnDoors": 1
     },
     "1608": {
       "group": "highway-252-and-glendyer",
@@ -4753,7 +4786,8 @@
       "wall": "#f4f2ec",
       "roof": "#6e7370",
       "trim": "#a33b32",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "large"
     },
     "1576": {
       "group": "highway-252-and-glendyer",
@@ -4769,7 +4803,9 @@
       "wall": "#f4f2ec",
       "roof": "#3d6a96",
       "trim": "#f4f2ec",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "large",
+      "satelliteDish": false
     },
     "786": {
       "group": "highway-252-and-glendyer",
@@ -4785,7 +4821,8 @@
       "wall": "#a33b32",
       "roof": "#3a3d40",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "kind": "barn"
     },
     "814": {
       "group": "highway-252-and-glendyer",
@@ -4818,7 +4855,8 @@
       "wall": "#f4f2ec",
       "roof": "#3a3d40",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "367": {
       "group": "highway-252-and-glendyer",
@@ -4827,14 +4865,16 @@
         629315.7,
         5100787.9
       ],
-      "entrance": "none",
+      "entrance": "front porch",
       "chimney": false,
       "dormer": false,
-      "shutters": false,
+      "shutters": true,
       "wall": "#f4f2ec",
-      "roof": "#4a4e52",
+      "roof": "#868c92",
       "trim": "#f4f1ea",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "house",
+      "storeys": 1
     },
     "365": {
       "group": "highway-252-and-glendyer",
@@ -4847,10 +4887,11 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "wall": "#f4f2ec",
-      "roof": "#3a3d40",
-      "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "wall": "#e8eae6",
+      "roof": "#e2e4e0",
+      "trim": "#e6e8e4",
+      "roofMaterial": "metal",
+      "kind": "shed"
     },
     "245": {
       "group": "highway-252-and-glendyer",
@@ -4883,7 +4924,8 @@
       "wall": "#f4f2ec",
       "roof": "#3a3d40",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "314": {
       "group": "highway-252-and-glendyer",
@@ -4899,7 +4941,8 @@
       "wall": "#8a9aa6",
       "roof": "#3a3d40",
       "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "318": {
       "group": "highway-252-and-glendyer",
@@ -4931,7 +4974,8 @@
       "wall": "#c6a56a",
       "roof": "#5a5e62",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false
     },
     "1591": {
       "group": "highway-252-and-glendyer",
@@ -4941,13 +4985,15 @@
         5101186.5
       ],
       "entrance": "front porch",
-      "chimney": false,
+      "chimney": true,
       "dormer": true,
       "shutters": false,
       "wall": "#f4f2ec",
-      "roof": "#303639",
+      "roof": "#4b613c",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "dormers": 1,
+      "storeys": 2
     },
     "69": {
       "group": "highway-252-and-glendyer",
@@ -4982,7 +5028,8 @@
       "roof": "#3a3d40",
       "trim": "#f4f1ea",
       "door": "#2c4d86",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false
     },
     "1593": {
       "group": "highway-252-and-glendyer",
@@ -4993,12 +5040,14 @@
       ],
       "entrance": "none",
       "chimney": true,
-      "dormer": false,
+      "dormer": true,
       "shutters": false,
-      "wall": "#3f6b48",
-      "roof": "#a1483e",
+      "wall": "#5b6b56",
+      "roof": "#4e5052",
       "trim": "#f4f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "dormers": 1,
+      "storeys": 2
     },
     "461": {
       "group": "highway-252-and-glendyer",
@@ -5007,14 +5056,16 @@
         624671.7,
         5099191.4
       ],
-      "entrance": "front porch",
+      "entrance": "none",
       "chimney": true,
       "dormer": false,
       "shutters": false,
       "wall": "#3c3834",
       "roof": "#3a3d40",
       "trim": "#6b6560",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "459": {
       "group": "highway-252-and-glendyer",
@@ -5073,13 +5124,16 @@
         5098793.2
       ],
       "entrance": "none",
-      "chimney": true,
+      "chimney": false,
       "dormer": false,
-      "shutters": true,
-      "wall": "#3a3330",
-      "roof": "#984136",
-      "trim": "#6b5e54",
-      "roofMaterial": "metal"
+      "shutters": false,
+      "wall": "#2f405c",
+      "roof": "#6e6f70",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 2,
+      "satelliteDish": false
     },
     "1379": {
       "group": "highway-252-and-glendyer",
@@ -5104,13 +5158,22 @@
         624339.6,
         5103265.7
       ],
-      "wall": "#e0c878",
-      "roof": "#3a3d40",
+      "wall": "#e2d39b",
+      "roof": "#4c5054",
       "trim": "#f7f5ef",
       "roofMaterial": "shingle",
-      "roofShape": "gable",
-      "dormer": false,
-      "shutters": false
+      "roofShape": "gambrel",
+      "dormer": true,
+      "shutters": false,
+      "storeys": 1,
+      "eave": 3.8,
+      "ridge": 6.8,
+      "door": "#4a6a8a",
+      "dormers": 2,
+      "entrance": "none",
+      "chimney": false,
+      "satelliteDish": false,
+      "skirting": false
     },
     "1551": {
       "group": "other-mabou-roads",
@@ -5119,14 +5182,17 @@
         624371.8,
         5103265.7
       ],
-      "wall": "#a2a5a0",
+      "wall": "#686d72",
       "roof": "#3a3d40",
       "trim": "#f4f1ea",
       "roofMaterial": "shingle",
       "roofShape": "gable",
       "chimney": false,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "kind": "house",
+      "storeys": 2,
+      "entrance": "wrap-around"
     },
     "900010": {
       "group": "other-mabou-roads",
@@ -5140,9 +5206,9 @@
       "trim": "#dedfd8",
       "roofMaterial": "metal",
       "roofShape": "gable",
-      "boardAndBatten": true,
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "entrance": "none"
     },
     "900011": {
       "group": "other-mabou-roads",
@@ -5151,15 +5217,7 @@
         621123,
         5100307
       ],
-      "wall": "#85857a",
-      "roof": "#c5c7c2",
-      "trim": "#dedfd8",
-      "roofMaterial": "metal",
-      "roofShape": "gable",
-      "boardAndBatten": true,
-      "chimney": false,
-      "dormer": false,
-      "shutters": false
+      "gone": true
     },
     "52": {
       "group": "blackstone-and-mull-river",
@@ -5184,7 +5242,10 @@
       "wall": "#7e8992",
       "roof": "#545a60",
       "trim": "#eff0eb",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "chimney": false,
+      "dormer": false,
+      "entrance": "none"
     },
     "1271": {
       "group": "blackstone-and-mull-river",
@@ -5221,7 +5282,11 @@
       "wall": "#ecebe5",
       "roof": "#3e4246",
       "trim": "#f5f4ef",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3,
+      "ridge": 4.9,
+      "entrance": "front porch"
     },
     "804": {
       "group": "blackstone-and-mull-river",
@@ -5235,7 +5300,8 @@
       "trim": "#f5f4ef",
       "door": "#702e26",
       "roofMaterial": "shingle",
-      "skirting": true
+      "skirting": true,
+      "kind": "house"
     },
     "843": {
       "group": "blackstone-and-mull-river",
@@ -5286,7 +5352,10 @@
       "wall": "#e6e4d8",
       "roof": "#8c908b",
       "trim": "#f2f1ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "kind": "barn",
+      "chimney": false,
+      "entrance": "none"
     },
     "892": {
       "group": "blackstone-and-mull-river",
@@ -5311,7 +5380,11 @@
       "wall": "#833d32",
       "roof": "#424648",
       "trim": "#f2f0e8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "dormer": true,
+      "dormers": 1,
+      "entrance": "front porch"
     },
     "1427": {
       "group": "blackstone-and-mull-river",
@@ -5321,9 +5394,12 @@
         5103623.9
       ],
       "wall": "#e6e5de",
-      "roof": "#9aa09f",
+      "roof": "#8a4c38",
       "trim": "#f0efe8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "kind": "barn",
+      "door": "#943b34",
+      "barnDoors": 1
     },
     "1435": {
       "group": "blackstone-and-mull-river",
@@ -5335,7 +5411,8 @@
       "wall": "#90969c",
       "roof": "#505459",
       "trim": "#f2f1ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false
     },
     "1473": {
       "group": "blackstone-and-mull-river",
@@ -5369,10 +5446,15 @@
         630086.6,
         5108263.6
       ],
-      "wall": "#e6e5de",
+      "wall": "#5c633b",
       "roof": "#4c5054",
-      "trim": "#f4f3ed",
-      "roofMaterial": "shingle"
+      "trim": "#94724e",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 7.4,
+      "chimney": true,
+      "entrance": "front porch"
     },
     "930": {
       "group": "blackstone-and-mull-river",
@@ -5398,7 +5480,8 @@
       "roof": "#505458",
       "trim": "#ecebe4",
       "roofMaterial": "shingle",
-      "storeys": 2
+      "storeys": 2,
+      "entrance": "none"
     },
     "177": {
       "group": "mabou-harbour-and-mines",
@@ -5457,7 +5540,8 @@
       "roof": "#4c5055",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "house"
     },
     "977": {
       "group": "mabou-harbour-and-mines",
@@ -5467,13 +5551,15 @@
         5104174.5
       ],
       "wall": "#e4e4de",
-      "roof": "#4a4e52",
+      "roof": "#a6acb0",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle",
-      "entrance": "deck",
+      "roofMaterial": "metal",
+      "entrance": "wrap-around",
       "dormer": false,
       "shutters": false,
-      "chimney": true
+      "chimney": true,
+      "storeys": 1,
+      "satelliteDish": false
     },
     "1152": {
       "group": "mabou-harbour-and-mines",
@@ -5482,10 +5568,14 @@
         622997.6,
         5104322.2
       ],
-      "wall": "#d6d8d4",
+      "wall": "#e2e4e0",
       "roof": "#565a5e",
       "trim": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 7.6,
+      "entrance": "front porch"
     },
     "1163": {
       "group": "mabou-harbour-and-mines",
@@ -5494,12 +5584,13 @@
         618734,
         5105065
       ],
-      "wall": "#5e7486",
-      "roof": "#42464a",
+      "wall": "#b2a696",
+      "roof": "#56504c",
       "trim": "#f0f0ea",
       "door": "#ecebe4",
       "roofMaterial": "shingle",
-      "entrance": "small steps"
+      "entrance": "small steps",
+      "storeys": 1
     },
     "1215": {
       "group": "mabou-harbour-and-mines",
@@ -5512,7 +5603,9 @@
       "roof": "#4a4e52",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "chimney": true
+      "chimney": true,
+      "satelliteDish": false,
+      "entrance": "none"
     },
     "1263": {
       "group": "mabou-harbour-and-mines",
@@ -5571,9 +5664,16 @@
         5104679.7
       ],
       "wall": "#ecece6",
-      "roof": "#505458",
+      "roof": "#4c5e44",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 7.8,
+      "dormer": true,
+      "dormers": 2,
+      "entrance": "wrap-around"
     },
     "1496": {
       "group": "mabou-harbour-and-mines",
@@ -5586,7 +5686,13 @@
       "roof": "#42464a",
       "trim": "#f0f0ea",
       "door": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "roofShape": "hip",
+      "eave": 5.2,
+      "ridge": 7.8,
+      "entrance": "small steps"
     },
     "1510": {
       "group": "mabou-harbour-and-mines",
@@ -5598,7 +5704,9 @@
       "wall": "#5e7994",
       "roof": "#505458",
       "trim": "#eeede7",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "entrance": "none"
     },
     "1559": {
       "group": "mabou-harbour-and-mines",
@@ -5628,7 +5736,8 @@
       "wall": "#e6e6e0",
       "roof": "#4c5054",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "chimney": false
     },
     "1653": {
       "group": "mabou-harbour-and-mines",
@@ -5637,11 +5746,14 @@
         619074.5,
         5105069.5
       ],
-      "wall": "#8f2c30",
-      "roof": "#4c5156",
-      "trim": "#f0efe8",
-      "door": "#ecebe4",
-      "roofMaterial": "shingle"
+      "wall": "#728fa2",
+      "roof": "#565b60",
+      "trim": "#88949c",
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "eave": 2.5,
+      "ridge": 3.9,
+      "entrance": "none"
     },
     "1672": {
       "group": "mabou-harbour-and-mines",
@@ -5653,15 +5765,17 @@
       "kind": "house",
       "eave": 4.6,
       "wall": "#74797c",
-      "roof": "#484b4e",
+      "roof": "#685042",
       "trim": "#ecece6",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "entrance": "small steps",
+      "entrance": "front porch",
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#7d2e30",
+      "chimney": true
     },
     "104": {
       "group": "highway-19",
@@ -5673,7 +5787,10 @@
       "wall": "#dadcd8",
       "roof": "#32689a",
       "trim": "#ecece6",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "satelliteDish": false,
+      "dormer": false,
+      "entrance": "none"
     },
     "106": {
       "group": "highway-19",
@@ -5682,10 +5799,16 @@
         625769.1,
         5104224.1
       ],
-      "wall": "#636e79",
+      "wall": "#556982",
       "roof": "#44484c",
       "trim": "#f0efe9",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "roofShape": "gable",
+      "door": "#ecece6",
+      "eave": 3.2,
+      "ridge": 5
     },
     "115": {
       "group": "highway-19",
@@ -5707,10 +5830,11 @@
         626348.3,
         5105085.6
       ],
-      "wall": "#e2e2da",
-      "roof": "#494f52",
+      "wall": "#ddd6b8",
+      "roof": "#686c70",
       "trim": "#f0efe9",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false
     },
     "126": {
       "group": "highway-19",
@@ -5735,7 +5859,10 @@
       "wall": "#ecece6",
       "roof": "#7c8286",
       "trim": "#f0efe9",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "chimney": false
     },
     "155": {
       "group": "mabou-village",
@@ -5747,7 +5874,12 @@
       "wall": "#dfe3e4",
       "roof": "#43474b",
       "trim": "#f0efe9",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4,
+      "ridge": 7.2,
+      "entrance": "front porch",
+      "chimney": true
     },
     "160": {
       "group": "mabou-village",
@@ -5759,7 +5891,8 @@
       "wall": "#ecebe5",
       "roof": "#43474b",
       "trim": "#f0efe9",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "dormer": false
     },
     "179": {
       "group": "mabou-village",
@@ -5784,7 +5917,9 @@
       "wall": "#94afa0",
       "roof": "#6e7377",
       "trim": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "268": {
       "group": "highway-19",
@@ -5797,7 +5932,8 @@
       "roof": "#54595e",
       "trim": "#ecece6",
       "door": "#a8a18d",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "296": {
       "group": "highway-19",
@@ -5823,7 +5959,8 @@
       "roof": "#7c8084",
       "trim": "#ecebe6",
       "door": "#5d6b71",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "house"
     },
     "524": {
       "group": "highway-19",
@@ -5832,10 +5969,14 @@
         622357,
         5101693
       ],
-      "wall": "#8f8377",
+      "wall": "#bab2a4",
       "roof": "#54585c",
       "trim": "#e6e5de",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "dormer": true,
+      "dormers": 1,
+      "satelliteDish": false
     },
     "583": {
       "group": "highway-19",
@@ -5848,7 +5989,8 @@
       "roof": "#8e332f",
       "trim": "#f0efe9",
       "door": "#6f7371",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "house"
     },
     "904": {
       "group": "highway-19",
@@ -5861,7 +6003,8 @@
       "roof": "#6c7175",
       "trim": "#ecece6",
       "door": "#a19a83",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1179": {
       "group": "highway-19",
@@ -5900,7 +6043,11 @@
       "roof": "#54595e",
       "trim": "#ecece6",
       "door": "#584a3b",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "eave": 5,
+      "ridge": 7.5
     },
     "1358": {
       "group": "highway-19",
@@ -5913,7 +6060,12 @@
       "roof": "#45494d",
       "trim": "#f0f0ea",
       "door": "#877860",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "eave": 4.6,
+      "ridge": 7,
+      "chimney": true
     },
     "1359": {
       "group": "highway-19",
@@ -5939,7 +6091,12 @@
       "roof": "#54585c",
       "trim": "#55483e",
       "door": "#787a76",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
     },
     "1371": {
       "group": "highway-19",
@@ -5964,7 +6121,10 @@
       "wall": "#4e5358",
       "roof": "#b83634",
       "trim": "#ecece6",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "satelliteDish": false,
+      "chimney": false,
+      "entrance": "none"
     },
     "1547": {
       "group": "highway-19",
@@ -5976,7 +6136,9 @@
       "wall": "#aeb4b8",
       "roof": "#707579",
       "trim": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "630": {
       "group": "west-and-southwest-mabou",
@@ -5990,7 +6152,7 @@
       "roof": "#54585c",
       "trim": "#f0f0ea",
       "door": "#ecebe4",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "shutters": true,
       "skirting": true,
       "entrance": "small steps",
@@ -6016,7 +6178,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "roofMaterial": "metal"
     },
     "723": {
       "group": "west-and-southwest-mabou",
@@ -6044,7 +6207,8 @@
       "roof": "#585c60",
       "trim": "#f0efe8",
       "door": "#eeede7",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "1133": {
       "group": "west-and-southwest-mabou",
@@ -6057,7 +6221,8 @@
       "roof": "#52565a",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "rollUpDoor": true
     },
     "1228": {
       "group": "west-and-southwest-mabou",
@@ -6069,7 +6234,8 @@
       "wall": "#e8e8e2",
       "roof": "#54585c",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "1248": {
       "group": "west-and-southwest-mabou",
@@ -6098,10 +6264,12 @@
         623865.6,
         5102805.4
       ],
-      "wall": "#3c4147",
-      "roof": "#43474b",
+      "wall": "#e5e6e4",
+      "roof": "#666b70",
       "trim": "#ecebe4",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#e4e6e8",
+      "rollUpDoor": true
     },
     "1288": {
       "group": "west-and-southwest-mabou",
@@ -6154,7 +6322,8 @@
       "wall": "#a63630",
       "roof": "#9aa0a2",
       "trim": "#dcdad2",
-      "door": "#a4a6a2"
+      "door": "#a4a6a2",
+      "roofMaterial": "metal"
     },
     "1378": {
       "group": "west-and-southwest-mabou",
@@ -6167,7 +6336,8 @@
       "roof": "#9da2a4",
       "trim": "#eceae2",
       "roofMaterial": "metal",
-      "entrance": "small steps"
+      "entrance": "small steps",
+      "satelliteDish": false
     },
     "1572": {
       "group": "west-and-southwest-mabou",
@@ -6203,7 +6373,8 @@
         "v": 10.5,
         "diameter": 4.6,
         "height": 14.5
-      }
+      },
+      "roofMaterial": "metal"
     },
     "225": {
       "group": "blackstone-and-mull-river",
@@ -6212,9 +6383,11 @@
         628453.1,
         5100499.7
       ],
-      "wall": "#86847e",
-      "roof": "#866e64",
-      "boardAndBatten": true
+      "wall": "#9ea6ac",
+      "roof": "#a0a6aa",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "barnDoors": 1
     },
     "619": {
       "group": "highway-252-and-glendyer",
@@ -6223,12 +6396,13 @@
         626372.8,
         5107922.7
       ],
-      "kind": "barn",
+      "kind": "shed",
       "wall": "#6c5d50",
       "roof": "#56595c",
       "trim": "#544c44",
       "roofMaterial": "metal",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "rollUpDoor": true
     },
     "1374": {
       "group": "blackstone-and-mull-river",
@@ -6241,7 +6415,8 @@
       "roof": "#52565a",
       "trim": "#ecece6",
       "roofMaterial": "shingle",
-      "shutters": false
+      "shutters": false,
+      "satelliteDish": false
     },
     "1451": {
       "group": "highway-252-and-glendyer",
@@ -6265,7 +6440,10 @@
       ],
       "wall": "#8f3134",
       "trim": "#ecebe4",
-      "boardAndBatten": true
+      "kind": "house",
+      "storeys": 1,
+      "roof": "#4e5052",
+      "roofMaterial": "shingle"
     },
     "765": {
       "group": "mabou-harbour-and-mines",
@@ -6291,7 +6469,8 @@
       "roof": "#44484c",
       "trim": "#f0f0ea",
       "door": "#adada7",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1100": {
       "group": "mabou-harbour-and-mines",
@@ -6304,7 +6483,8 @@
       "roof": "#4b4f53",
       "trim": "#f0efe9",
       "door": "#636e66",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1544": {
       "group": "mabou-harbour-and-mines",
@@ -6328,7 +6508,8 @@
       "roof": "#4e5256",
       "trim": "#ecece6",
       "dormer": false,
-      "shutters": false
+      "shutters": false,
+      "entrance": "none"
     },
     "384": {
       "group": "highway-252-and-glendyer",
@@ -6340,7 +6521,8 @@
       "wall": "#eaeae4",
       "roof": "#44484c",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "464": {
       "group": "highway-252-and-glendyer",
@@ -6352,7 +6534,9 @@
       "wall": "#b29c78",
       "roof": "#4e5256",
       "trim": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "chimney": false
     },
     "1008": {
       "group": "highway-252-and-glendyer",
@@ -6377,11 +6561,19 @@
         5101231
       ],
       "kind": "barn",
-      "wall": "#3c6e63",
-      "roof": "#484e52",
+      "wall": "#3f7356",
+      "roof": "#7e8488",
       "trim": "#ecece6",
-      "door": "#ecebe4",
-      "barnDoors": 2
+      "door": "#365e48",
+      "barnDoors": 1,
+      "satelliteDish": false,
+      "entrance": "none",
+      "roofShape": "gambrel",
+      "roofMaterial": "metal",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "1066": {
       "group": "other-mabou-roads",
@@ -6408,7 +6600,9 @@
       "wall": "#cec5ab",
       "roof": "#52565a",
       "trim": "#ecece6",
-      "chimney": false
+      "chimney": false,
+      "satelliteDish": false,
+      "entrance": "none"
     },
     "1310": {
       "group": "highway-252-and-glendyer",
@@ -6434,7 +6628,7 @@
       "roof": "#464a4e",
       "trim": "#ecece6",
       "door": "#ecebe4",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "rollUpDoor": true
     },
     "159": {
@@ -6459,7 +6653,10 @@
       "wall": "#83888b",
       "roof": "#7c7774",
       "trim": "#94989a",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "shed",
+      "chimney": false,
+      "entrance": "none"
     },
     "247": {
       "group": "highway-252-and-glendyer",
@@ -6471,7 +6668,10 @@
       "wall": "#4e565e",
       "roof": "#44484c",
       "trim": "#f0efe9",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "chimney": false
     },
     "319": {
       "group": "highway-252-and-glendyer",
@@ -6495,7 +6695,9 @@
       "wall": "#c2c7c8",
       "roof": "#72777b",
       "trim": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "entrance": "none"
     },
     "867": {
       "group": "highway-252-and-glendyer",
@@ -6508,7 +6710,8 @@
       "roof": "#585c60",
       "trim": "#f0f0ea",
       "door": "#62625a",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "914": {
       "group": "highway-252-and-glendyer",
@@ -6532,7 +6735,8 @@
       "wall": "#78726a",
       "roof": "#505458",
       "trim": "#dcdad2",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false
     },
     "1001": {
       "group": "highway-252-and-glendyer",
@@ -6558,7 +6762,8 @@
       "roof": "#6e7377",
       "trim": "#ecece6",
       "door": "#adada7",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1360": {
       "group": "highway-252-and-glendyer",
@@ -6571,7 +6776,8 @@
       "roof": "#4a4e52",
       "trim": "#ecece6",
       "door": "#3e5d71",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1368": {
       "group": "highway-252-and-glendyer",
@@ -6584,7 +6790,8 @@
       "roof": "#666a6e",
       "trim": "#ecece6",
       "door": "#787a76",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "1535": {
       "group": "highway-252-and-glendyer",
@@ -6597,7 +6804,8 @@
       "roof": "#44484c",
       "trim": "#ecece6",
       "door": "#7d372e",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "63": {
       "group": "mabou-harbour-and-mines",
@@ -6622,7 +6830,10 @@
       "wall": "#a63834",
       "roof": "#9ea4a6",
       "trim": "#f0efe9",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "barn",
+      "chimney": false,
+      "entrance": "none"
     },
     "680": {
       "group": "mabou-harbour-and-mines",
@@ -6632,10 +6843,13 @@
         5101994.4
       ],
       "wall": "#e5e0c4",
-      "roof": "#54585c",
+      "roof": "#7d5e45",
       "trim": "#f0efe9",
       "door": "#a6a6a1",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "entrance": "none"
     },
     "725": {
       "group": "mabou-harbour-and-mines",
@@ -6648,7 +6862,8 @@
       "roof": "#3e4246",
       "trim": "#f0efe9",
       "door": "#a6a6a1",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "772": {
       "group": "mabou-harbour-and-mines",
@@ -6660,7 +6875,10 @@
       "wall": "#96463d",
       "roof": "#5e6368",
       "trim": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 7.4
     },
     "956": {
       "group": "mabou-harbour-and-mines",
@@ -6672,7 +6890,10 @@
       "wall": "#ecebe6",
       "roof": "#42464a",
       "trim": "#f0efe9",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "chimney": false,
+      "dormer": false
     },
     "960": {
       "group": "mabou-harbour-and-mines",
@@ -6685,7 +6906,8 @@
       "roof": "#4a4e52",
       "trim": "#f0efe9",
       "door": "#6f7371",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "1573": {
       "group": "mabou-harbour-and-mines",
@@ -6711,7 +6933,8 @@
       "roof": "#4f5357",
       "trim": "#ecebe6",
       "door": "#77332c",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1677": {
       "group": "mabou-harbour-and-mines",
@@ -6737,7 +6960,8 @@
       "roof": "#4c4844",
       "trim": "#524a44",
       "door": "#696d6d",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "house"
     },
     "137": {
       "group": "highway-252-and-glendyer",
@@ -6770,7 +6994,8 @@
       "roofMaterial": "shingle",
       "roofShape": "hip",
       "chimney": false,
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "satelliteDish": false
     },
     "194": {
       "group": "highway-252-and-glendyer",
@@ -6783,7 +7008,8 @@
       "roof": "#666b70",
       "trim": "#eceae4",
       "roofMaterial": "shingle",
-      "roofShape": "hip"
+      "roofShape": "hip",
+      "entrance": "none"
     },
     "508": {
       "group": "highway-252-and-glendyer",
@@ -6792,11 +7018,14 @@
         630045.3,
         5100354.5
       ],
-      "wall": "#e4e4de",
-      "roof": "#464a4f",
+      "wall": "#44474c",
+      "roof": "#646a70",
       "trim": "#f0efe9",
       "door": "#787a76",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "kind": "house",
+      "storeys": 1,
+      "roofShape": "gambrel"
     },
     "1339": {
       "group": "highway-252-and-glendyer",
@@ -6809,7 +7038,9 @@
       "roof": "#44484c",
       "trim": "#f0efe9",
       "door": "#9c2428",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "entrance": "none"
     },
     "1217": {
       "group": "mabou-harbour-and-mines",
@@ -6822,7 +7053,8 @@
       "roof": "#43474c",
       "trim": "#f0efe9",
       "door": "#ecebe6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1498": {
       "group": "mabou-harbour-and-mines",
@@ -6873,7 +7105,8 @@
       "roof": "#4e5257",
       "trim": "#f0efe9",
       "door": "#a6a6a1",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1656": {
       "group": "mabou-harbour-and-mines",
@@ -6900,7 +7133,8 @@
       "roof": "#4a443e",
       "trim": "#4e4842",
       "door": "#e6e6e0",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "house"
     },
     "96": {
       "group": "highway-19",
@@ -6927,7 +7161,8 @@
       "roof": "#7e8284",
       "trim": "#9a9488",
       "door": "#79756c",
-      "roofMaterial": "metal"
+      "roofMaterial": "metal",
+      "kind": "barn"
     },
     "507": {
       "group": "highway-19",
@@ -6940,7 +7175,8 @@
       "roof": "#484c50",
       "trim": "#f0efe9",
       "door": "#ecebe6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "550": {
       "group": "mabou-village",
@@ -6953,7 +7189,8 @@
       "roof": "#52565a",
       "trim": "#f0efe9",
       "door": "#6f7371",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house"
     },
     "1429": {
       "group": "mabou-village",
@@ -6979,7 +7216,16 @@
       "roof": "#3a3e42",
       "trim": "#f0efe9",
       "door": "#787a76",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "eave": 4.8,
+      "ridge": 7.4,
+      "roofShape": "gambrel",
+      "entrance": "front porch",
+      "chimney": true,
+      "dormer": true,
+      "dormers": 1
     },
     "1620": {
       "group": "mabou-village",
@@ -6991,7 +7237,12 @@
       "wall": "#f0efe9",
       "roof": "#404448",
       "trim": "#f4f4ef",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.4,
+      "ridge": 8.2,
+      "entrance": "wrap-around",
+      "chimney": false
     },
     "1703": {
       "group": "mabou-village",
@@ -7003,7 +7254,9 @@
       "wall": "#4d4b44",
       "roof": "#3e4145",
       "trim": "#ecebe6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "dormer": false,
+      "entrance": "none"
     },
     "81": {
       "group": "mabou-village",
@@ -7044,7 +7297,8 @@
       "trim": "#eceae4",
       "door": "#732321",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "satelliteDish": false
     },
     "282": {
       "group": "west-and-southwest-mabou",
@@ -7152,7 +7406,12 @@
       "trim": "#8b847a",
       "door": "#a29d88",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
     },
     "1616": {
       "group": "west-and-southwest-mabou",
@@ -7162,7 +7421,7 @@
         5101303.6
       ],
       "wall": "#a9b4b4",
-      "roof": "#6f7578",
+      "roof": "#4e5256",
       "trim": "#f2f2ee",
       "roofMaterial": "shingle",
       "roofShape": "gable",
@@ -7171,7 +7430,9 @@
         "end": true,
         "side": 1
       },
-      "entrance": "none"
+      "entrance": "none",
+      "eave": 4.2,
+      "ridge": 8.2
     },
     "523": {
       "group": "west-and-southwest-mabou",
@@ -7181,16 +7442,19 @@
         5101685.5
       ],
       "wall": "#e3e2db",
-      "roof": "#6d3836",
+      "roof": "#5c3f37",
       "trim": "#e8e7e0",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "roofShape": "gable",
       "storeys": 2,
       "chimney": true,
       "front": {
         "end": true,
         "side": 1
-      }
+      },
+      "shutters": true,
+      "eave": 5.3,
+      "ridge": 7.6
     },
     "577": {
       "group": "west-and-southwest-mabou",
@@ -7205,7 +7469,7 @@
       "door": "#e5e4dc",
       "roofMaterial": "metal",
       "roofShape": "gable",
-      "metalCladding": true
+      "kind": "large"
     },
     "863": {
       "group": "west-and-southwest-mabou",
@@ -7233,7 +7497,12 @@
       "trim": "#ecece6",
       "door": "#ababa5",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
     },
     "1252": {
       "group": "west-and-southwest-mabou",
@@ -7249,7 +7518,8 @@
       "roofShape": "hip",
       "chimney": false,
       "shutters": false,
-      "door": "#73817c"
+      "door": "#73817c",
+      "satelliteDish": false
     },
     "15": {
       "group": "west-and-southwest-mabou",
@@ -7315,7 +7585,12 @@
       "trim": "#ecebe6",
       "door": "#404241",
       "roofMaterial": "metal",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
     },
     "578": {
       "group": "west-and-southwest-mabou",
@@ -7330,7 +7605,8 @@
       "roofMaterial": "shingle",
       "roofShape": "gable",
       "entrance": "none",
-      "skirting": true
+      "skirting": true,
+      "kind": "house"
     },
     "628": {
       "group": "west-and-southwest-mabou",
@@ -7344,10 +7620,10 @@
       "trim": "#888681",
       "roofMaterial": "metal",
       "roofShape": "gambrel",
-      "storeys": 1,
       "chimney": false,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "barn"
     },
     "1460": {
       "group": "west-and-southwest-mabou",
@@ -7361,7 +7637,12 @@
       "trim": "#eeece6",
       "door": "#6f7371",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
     },
     "646": {
       "group": "west-and-southwest-mabou",
@@ -7376,12 +7657,12 @@
       "door": "#5e2c2b",
       "roofMaterial": "metal",
       "roofShape": "gable",
-      "storeys": 1,
       "front": {
         "end": false,
         "side": 1
       },
-      "shutters": false
+      "shutters": false,
+      "kind": "large"
     },
     "1479": {
       "group": "west-and-southwest-mabou",
@@ -7395,7 +7676,8 @@
       "trim": "#eeede8",
       "door": "#a8a18d",
       "roofMaterial": "metal",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "house"
     },
     "1323": {
       "group": "west-and-southwest-mabou",
@@ -7411,7 +7693,8 @@
       "roofShape": "gable",
       "entrance": "none",
       "satelliteDish": false,
-      "door": "#936155"
+      "door": "#936155",
+      "kind": "barn"
     },
     "229": {
       "group": "west-and-southwest-mabou",
@@ -7469,7 +7752,8 @@
       "dormer": false,
       "chimney": false,
       "shutters": false,
-      "door": "#936155"
+      "door": "#936155",
+      "satelliteDish": false
     },
     "1330": {
       "group": "mabou-village",
@@ -7478,10 +7762,10 @@
         617126.5,
         5097048.5
       ],
-      "wall": "#883c3c",
+      "wall": "#606e74",
       "roof": "#858b90",
       "trim": "#dcdad4",
-      "door": "#592e2e",
+      "door": "#6b2e2c",
       "roofMaterial": "metal",
       "roofShape": "gable"
     },
@@ -7492,15 +7776,16 @@
         617130.4,
         5097016.8
       ],
-      "wall": "#cfd6d6",
-      "roof": "#6f3133",
+      "wall": "#dde0de",
+      "roof": "#707375",
       "trim": "#eeede8",
       "roofMaterial": "shingle",
       "roofShape": "gable",
       "storeys": 1,
       "chimney": false,
       "shutters": false,
-      "door": "#936155"
+      "door": "#eaeae4",
+      "entrance": "none"
     },
     "1349": {
       "group": "mabou-village",
@@ -7514,7 +7799,7 @@
       "trim": "#eeede8",
       "roofMaterial": "metal",
       "roofShape": "gable",
-      "storeys": 1
+      "kind": "large"
     },
     "405": {
       "group": "highway-19",
@@ -7622,7 +7907,8 @@
       "trim": "#f0f0ea",
       "door": "#877860",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "house"
     },
     "741": {
       "group": "highway-252-and-glendyer",
@@ -7640,7 +7926,8 @@
       "front": {
         "end": true,
         "side": 1
-      }
+      },
+      "rollUpDoor": true
     },
     "782": {
       "group": "highway-252-and-glendyer",
@@ -7649,7 +7936,7 @@
         619516.2,
         5103096.7
       ],
-      "wall": "#474c50",
+      "wall": "#3e5564",
       "roof": "#393d40",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
@@ -7727,7 +8014,7 @@
         5095217.8
       ],
       "kind": "house",
-      "wall": "#3f4448",
+      "wall": "#4b5055",
       "roof": "#3b3e42",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
@@ -7735,7 +8022,7 @@
       "storeys": 1,
       "front": {
         "end": false,
-        "side": -1
+        "side": 1
       },
       "door": "#73817c"
     },
@@ -7830,7 +8117,8 @@
       "front": {
         "end": true,
         "side": -1
-      }
+      },
+      "rollUpDoor": true
     },
     "900042": {
       "group": "blackstone-and-mull-river",
@@ -7849,7 +8137,8 @@
         "end": true,
         "side": -1
       },
-      "storeys": 1
+      "storeys": 1,
+      "satelliteDish": false
     },
     "900015": {
       "group": "blackstone-and-mull-river",
@@ -7869,7 +8158,8 @@
       "front": {
         "end": true,
         "side": -1
-      }
+      },
+      "barnDoors": 1
     },
     "497": {
       "group": "highway-19",
@@ -7926,7 +8216,9 @@
       "roof": "#9ea4a7",
       "trim": "#ecebe6",
       "roofMaterial": "metal",
-      "door": "#e5e5de"
+      "door": "#e5e5de",
+      "rollUpDoor": true,
+      "entrance": "none"
     },
     "349": {
       "group": "highway-252-and-glendyer",
@@ -7952,7 +8244,10 @@
       "trim": "#ecebe6",
       "roofMaterial": "shingle",
       "roofShape": "gable",
-      "satelliteDish": false
+      "satelliteDish": false,
+      "kind": "shed",
+      "rollUpDoor": true,
+      "entrance": "none"
     },
     "900": {
       "group": "highway-252-and-glendyer",
@@ -8007,7 +8302,8 @@
       "wall": "#8e8c86",
       "roof": "#964f47",
       "trim": "#c8c5be",
-      "door": "#636e66"
+      "door": "#636e66",
+      "roofMaterial": "metal"
     },
     "1598": {
       "group": "highway-252-and-glendyer",
@@ -8019,7 +8315,8 @@
       "wall": "#c2a14d",
       "roof": "#43474a",
       "trim": "#ecebe6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "entrance": "none"
     },
     "1661": {
       "group": "highway-252-and-glendyer",
@@ -8031,7 +8328,8 @@
       "wall": "#6c7178",
       "roof": "#585c60",
       "trim": "#d8dad8",
-      "door": "#a6a6a1"
+      "door": "#a6a6a1",
+      "kind": "house"
     },
     "5": {
       "group": "west-and-southwest-mabou",
@@ -8043,7 +8341,10 @@
       "wall": "#5d433b",
       "roof": "#424548",
       "trim": "#e8e7e0",
-      "door": "#6f7371"
+      "door": "#6f7371",
+      "eave": 5.5,
+      "ridge": 8.4,
+      "roofMaterial": "shingle"
     },
     "813": {
       "group": "west-and-southwest-mabou",
@@ -8056,7 +8357,7 @@
       "roof": "#8f4941",
       "trim": "#e5e5de",
       "door": "#a29d88",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal"
     },
     "1178": {
       "group": "west-and-southwest-mabou",
@@ -8089,7 +8390,8 @@
       "front": {
         "end": true,
         "side": 1
-      }
+      },
+      "rollUpDoor": true
     },
     "1342": {
       "group": "west-and-southwest-mabou",
@@ -8101,7 +8403,8 @@
       "wall": "#788088",
       "roof": "#585e62",
       "trim": "#e6e6e0",
-      "chimney": true
+      "chimney": true,
+      "entrance": "none"
     },
     "1658": {
       "group": "west-and-southwest-mabou",
@@ -8143,7 +8446,8 @@
       "roof": "#3e4245",
       "trim": "#ecebe6",
       "roofMaterial": "shingle",
-      "door": "#696d6d"
+      "door": "#696d6d",
+      "kind": "house"
     },
     "154": {
       "group": "mabou-village",
@@ -8213,20 +8517,17 @@
       "trim": "#f0efe9",
       "roofShape": "gable",
       "dormer": true,
-      "dormers": 2
+      "dormers": 2,
+      "entrance": "none"
     },
     "1173": {
       "group": "mabou-harbour-and-mines",
       "road": "Mabou Mines Road",
       "at": [
-        619398.15,
+        619398.2,
         5108993
       ],
-      "wall": "#a7adb0",
-      "roof": "#878d91",
-      "trim": "#e5e5de",
-      "roofShape": "gable",
-      "door": "#cfd3d5"
+      "gone": true
     },
     "1433": {
       "group": "mabou-harbour-and-mines",
@@ -8235,10 +8536,17 @@
         620462.15,
         5105190.95
       ],
-      "wall": "#565d63",
-      "roof": "#8c9296",
+      "wall": "#5c4038",
+      "roof": "#767b7f",
       "trim": "#e8e8e2",
-      "door": "#a6a6a1"
+      "door": "#a6a6a1",
+      "kind": "house",
+      "storeys": 2,
+      "roofMaterial": "shingle",
+      "eave": 4,
+      "ridge": 8.4,
+      "dormer": true,
+      "dormers": 1
     },
     "1561": {
       "group": "mabou-harbour-and-mines",
@@ -8259,12 +8567,14 @@
         619196.79,
         5104953.58
       ],
-      "wall": "#b5ada0",
+      "wall": "#7c3f34",
       "roof": "#4a4e52",
       "trim": "#dcd8ce",
-      "storeys": 2,
-      "eave": 4.5,
-      "ridge": 6.7
+      "kind": "barn",
+      "roofShape": "gambrel",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "skirting": false
     },
     "221": {
       "group": "blackstone-and-mull-river",
@@ -8290,7 +8600,8 @@
       "wall": "#a79f90",
       "roof": "#4e4b47",
       "trim": "#d0cabf",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "kind": "shed"
     },
     "18": {
       "group": "mabou-village",
@@ -8371,7 +8682,9 @@
       ],
       "wall": "#8f9491",
       "roof": "#43474b",
-      "trim": "#ecece8"
+      "trim": "#ecece8",
+      "satelliteDish": false,
+      "entrance": "none"
     },
     "1385": {
       "group": "mabou-village",
@@ -8392,11 +8705,16 @@
         618015.21,
         5096921.56
       ],
-      "wall": "#e6e7e4",
-      "roof": "#b0b5b8",
+      "wall": "#cfd5d8",
+      "roof": "#84898e",
       "trim": "#f2f2ee",
-      "door": "#77332c",
-      "roofMaterial": "shingle"
+      "door": "#585654",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "roofShape": "hip",
+      "eave": 5.4,
+      "ridge": 8
     },
     "1462": {
       "group": "west-and-southwest-mabou",
@@ -8420,7 +8738,10 @@
       "wall": "#e6e6e0",
       "roof": "#9fa4a2",
       "trim": "#f0f0ea",
-      "door": "#2e5440"
+      "door": "#2e5440",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "roofMaterial": "metal"
     },
     "590": {
       "group": "mabou-harbour-and-mines",
@@ -8445,7 +8766,8 @@
       "wall": "#8da2a8",
       "roof": "#7a5442",
       "trim": "#ecece6",
-      "roofShape": "gambrel"
+      "roofShape": "gambrel",
+      "roofMaterial": "metal"
     },
     "1207": {
       "group": "mabou-harbour-and-mines",
@@ -8457,7 +8779,8 @@
       "wall": "#6a7e8f",
       "roof": "#464b50",
       "trim": "#eef0ec",
-      "door": "#ecece8"
+      "door": "#ecece8",
+      "kind": "house"
     },
     "1655": {
       "group": "blackstone-and-mull-river",
@@ -8656,6 +8979,759 @@
       "entrance": "none",
       "chimney": false,
       "door": "#363a3e"
+    },
+    "37": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        625412.9,
+        5098718
+      ],
+      "kind": "barn",
+      "wall": "#a4a8ab",
+      "roof": "#867a72",
+      "trim": "#d8dad6",
+      "door": "#a08463",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "barnDoors": 1,
+      "entrance": "none"
+    },
+    "49": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        620594.3,
+        5099369.3
+      ],
+      "kind": "large",
+      "wall": "#4e5256",
+      "roof": "#505458",
+      "trim": "#3c4044",
+      "door": "#e4e4de",
+      "roofMaterial": "metal",
+      "rollUpDoor": true,
+      "entrance": "none"
+    },
+    "68": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        620658.8,
+        5099426.4
+      ],
+      "kind": "barn",
+      "wall": "#9c6a3c",
+      "roof": "#e6e5de",
+      "trim": "#44484d",
+      "roofMaterial": "metal",
+      "roofShape": "gambrel",
+      "entrance": "none"
+    },
+    "97": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        628461.1,
+        5109477.7
+      ],
+      "kind": "barn",
+      "wall": "#8b3130",
+      "roof": "#8a8f94",
+      "trim": "#e8e8e2",
+      "door": "#e8e8e2",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "barnDoors": 1,
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "98": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        625810.6,
+        5103960.6
+      ],
+      "gone": true
+    },
+    "107": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        628256.5,
+        5109488.9
+      ],
+      "kind": "house",
+      "wall": "#e2e3de",
+      "roof": "#44474c",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 4.6,
+      "ridge": 6.8,
+      "entrance": "none"
+    },
+    "127": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        625843.1,
+        5104005.8
+      ],
+      "kind": "barn",
+      "wall": "#e5e5df",
+      "roof": "#8c9295",
+      "trim": "#ecece6",
+      "door": "#36393d",
+      "roofMaterial": "metal",
+      "roofShape": "gambrel",
+      "barnDoors": 1,
+      "entrance": "none"
+    },
+    "128": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        625783.9,
+        5103970.3
+      ],
+      "gone": true
+    },
+    "171": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        625577.4,
+        5103713
+      ],
+      "kind": "house",
+      "wall": "#e4e4de",
+      "roof": "#5d6268",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 1,
+      "shutters": true,
+      "skirting": true,
+      "entrance": "small steps"
+    },
+    "219": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        625599.8,
+        5103702.1
+      ],
+      "kind": "house",
+      "wall": "#875044",
+      "roof": "#4c5055",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 1,
+      "chimney": true,
+      "shutters": false,
+      "entrance": "none"
+    },
+    "525": {
+      "group": "west-and-southwest-mabou",
+      "road": "Hunters Road",
+      "at": [
+        620405.6,
+        5101704.4
+      ],
+      "kind": "shed",
+      "wall": "#e4e5df",
+      "roof": "#4c5156",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "entrance": "none"
+    },
+    "605": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        618498.6,
+        5105226.2
+      ],
+      "gone": true
+    },
+    "730": {
+      "group": "west-and-southwest-mabou",
+      "road": "Little Mabou Road",
+      "at": [
+        620645.5,
+        5102077.5
+      ],
+      "gone": true
+    },
+    "764": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619798.8,
+        5107307
+      ],
+      "gone": true
+    },
+    "769": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619093.5,
+        5109327
+      ],
+      "kind": "house",
+      "wall": "#e6e6e0",
+      "roof": "#666b70",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 2,
+      "dormer": true,
+      "dormers": 3,
+      "entrance": "none"
+    },
+    "847": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619236.1,
+        5110426.2
+      ],
+      "gone": true
+    },
+    "948": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619315.1,
+        5110472.2
+      ],
+      "kind": "house",
+      "wall": "#9a9992",
+      "roof": "#4c4f52",
+      "trim": "#e8e7e0",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 6.6,
+      "entrance": "front porch",
+      "chimney": false,
+      "shutters": false
+    },
+    "959": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        624736,
+        5102446.5
+      ],
+      "kind": "shed",
+      "wall": "#e4e4de",
+      "roof": "#52565a",
+      "trim": "#ecece6",
+      "door": "#e4e4de",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "eave": 2.8,
+      "ridge": 4.5,
+      "rollUpDoor": true,
+      "entrance": "none"
+    },
+    "1000": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619323.9,
+        5110487.6
+      ],
+      "kind": "shed",
+      "wall": "#96968e",
+      "roof": "#4f4d4a",
+      "trim": "#cbc8be",
+      "door": "#a49272",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "entrance": "none"
+    },
+    "1065": {
+      "group": "other-mabou-roads",
+      "road": "Murray Hill Road",
+      "at": [
+        627986.1,
+        5102554.5
+      ],
+      "kind": "house",
+      "wall": "#c4c6c0",
+      "roof": "#4e5256",
+      "trim": "#d8dad4",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 1,
+      "entrance": "none"
+    },
+    "1069": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624035,
+        5102587.8
+      ],
+      "gone": true
+    },
+    "1093": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619439,
+        5105028
+      ],
+      "gone": true
+    },
+    "1137": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624716.7,
+        5103456.4
+      ],
+      "gone": true
+    },
+    "1196": {
+      "group": "highway-252-and-glendyer",
+      "road": "New Ferry Road",
+      "at": [
+        619341.4,
+        5103491.1
+      ],
+      "kind": "house",
+      "wall": "#c8c2b2",
+      "roof": "#6e6c67",
+      "trim": "#eaeae4",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 1,
+      "entrance": "none"
+    },
+    "1222": {
+      "group": "blackstone-and-mull-river",
+      "road": "Smithville Road",
+      "at": [
+        628277.8,
+        5106825.2
+      ],
+      "kind": "barn",
+      "wall": "#734d44",
+      "roof": "#9da2a6",
+      "trim": "#b6b6b0",
+      "door": "#4a433d",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "barnDoors": 1,
+      "entrance": "none"
+    },
+    "1231": {
+      "group": "blackstone-and-mull-river",
+      "road": "Mull River Road",
+      "at": [
+        628563.2,
+        5101531.8
+      ],
+      "kind": "house",
+      "wall": "#e0ddd2",
+      "roof": "#62666b",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 1,
+      "skirting": true,
+      "entrance": "none"
+    },
+    "1257": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        625005.6,
+        5103545.3
+      ],
+      "kind": "shed",
+      "wall": "#9e9382",
+      "roof": "#4c4946",
+      "trim": "#e6e5de",
+      "roofMaterial": "shingle"
+    },
+    "1290": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623998.5,
+        5102814
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#e8e8e2",
+      "roof": "#42454a",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false
+    },
+    "1336": {
+      "group": "highway-252-and-glendyer",
+      "road": "Beaton Road",
+      "at": [
+        625941.5,
+        5100839.8
+      ],
+      "kind": "barn",
+      "wall": "#8c877f",
+      "roof": "#888d91",
+      "trim": "#e6e5de",
+      "roofMaterial": "metal"
+    },
+    "1343": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624009.1,
+        5100881.6
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.6,
+      "ridge": 7,
+      "wall": "#98a6af",
+      "roof": "#767b80",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "chimney": true
+    },
+    "1345": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623971.3,
+        5100894.5
+      ],
+      "gone": true
+    },
+    "1351": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        630754.9,
+        5100677.4
+      ],
+      "kind": "shed",
+      "eave": 2.8,
+      "ridge": 4.8,
+      "wall": "#dad8ce",
+      "roof": "#9ea4a8",
+      "trim": "#e8e8e2",
+      "door": "#687b88",
+      "roofMaterial": "metal",
+      "rollUpDoor": true
+    },
+    "1432": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        621361,
+        5104561.5
+      ],
+      "gone": true
+    },
+    "1452": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        627949.3,
+        5109175.2
+      ],
+      "gone": true
+    },
+    "1457": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        623996.9,
+        5101905.1
+      ],
+      "kind": "shed",
+      "eave": 2.9,
+      "ridge": 4.9,
+      "wall": "#b5bbc0",
+      "roof": "#6a6f75",
+      "trim": "#e8e8e2",
+      "door": "#dcded8",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "1470": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        622142.8,
+        5104653.2
+      ],
+      "gone": true
+    },
+    "1474": {
+      "group": "blackstone-and-mull-river",
+      "road": "Smithville Road",
+      "at": [
+        628708.8,
+        5107216.6
+      ],
+      "gone": true
+    },
+    "1500": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        618109.4,
+        5105384.2
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 5,
+      "ridge": 7.8,
+      "wall": "#a49076",
+      "roof": "#92989c",
+      "trim": "#ecece6",
+      "roofMaterial": "metal",
+      "dormer": true,
+      "dormers": 1
+    },
+    "1514": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        626410.8,
+        5105429
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 3.1,
+      "ridge": 6.2,
+      "wall": "#7d7f7e",
+      "roof": "#585c60",
+      "trim": "#e6e6e0",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "dormers": 1
+    },
+    "1516": {
+      "group": "blackstone-and-mull-river",
+      "road": "Smithville Road",
+      "at": [
+        629721.2,
+        5108109.1
+      ],
+      "gone": true
+    },
+    "1523": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        622573,
+        5104789.9
+      ],
+      "gone": true
+    },
+    "1525": {
+      "group": "highway-252-and-glendyer",
+      "road": "Glenora Falls Road",
+      "at": [
+        625448,
+        5108751.5
+      ],
+      "gone": true
+    },
+    "1577": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624380.9,
+        5103328.5
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#7e8f99",
+      "roof": "#969ca1",
+      "trim": "#eaeae4",
+      "door": "#8a3332",
+      "roofMaterial": "metal",
+      "storefront": true
+    },
+    "1623": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        627592.4,
+        5103438.3
+      ],
+      "kind": "shed",
+      "wall": "#484039",
+      "trim": "#e4e3dc",
+      "door": "#b4b8ba",
+      "rollUpDoor": true
+    },
+    "1631": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        622046.7,
+        5101304.4
+      ],
+      "gone": true
+    },
+    "1638": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624961.6,
+        5103450
+      ],
+      "kind": "large",
+      "wall": "#646a4b",
+      "roof": "#3a3e42",
+      "trim": "#42464a",
+      "door": "#7c3232",
+      "roofMaterial": "metal"
+    },
+    "1639": {
+      "group": "mabou-village",
+      "road": "Barra Lane",
+      "at": [
+        624526,
+        5103456.3
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "wall": "#567496",
+      "roof": "#686c70",
+      "trim": "#eaeae4",
+      "door": "#eaeae4",
+      "roofMaterial": "shingle"
+    },
+    "1642": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        627693.7,
+        5103457.1
+      ],
+      "kind": "barn",
+      "wall": "#8d3131",
+      "roof": "#9c9f9e",
+      "trim": "#e6e5de",
+      "roofMaterial": "metal"
+    },
+    "1643": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624855.1,
+        5103471.7
+      ],
+      "kind": "house",
+      "storeys": 1,
+      "eave": 2.8,
+      "ridge": 4.2,
+      "wall": "#6f8390",
+      "roof": "#464a4f",
+      "trim": "#e8e8e2",
+      "roofMaterial": "shingle",
+      "dormer": false,
+      "skirting": true
+    },
+    "1651": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619263.5,
+        5105059
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "wall": "#6d8295",
+      "roof": "#464a4f",
+      "trim": "#ecece6",
+      "door": "#3b4046",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "chimney": true,
+      "dormer": true,
+      "dormers": 2
+    },
+    "1664": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        627609.6,
+        5103486.2
+      ],
+      "kind": "house",
+      "storeys": 2,
+      "eave": 5.4,
+      "ridge": 7.8,
+      "wall": "#e5e4dd",
+      "roof": "#6c7074",
+      "trim": "#ecece6",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "chimney": true
+    },
+    "1678": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        624001,
+        5102740.6
+      ],
+      "gone": true
+    },
+    "1687": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        624631,
+        5103536.3
+      ],
+      "gone": true
+    },
+    "1708": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        625031.2,
+        5103592.2
+      ],
+      "gone": true
+    },
+    "1711": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        618445.2,
+        5105181.1
+      ],
+      "gone": true
+    },
+    "900002": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624042,
+        5100500
+      ],
+      "gone": true
     }
   }
 }
