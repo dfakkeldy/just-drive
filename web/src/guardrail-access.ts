@@ -11,7 +11,9 @@ function observedSide(road: Road, along: number, x: number, z: number, heading: 
   const c = railPoint(road, along, 0);
   const side = Math.sign((x - c.x) * Math.cos(heading) + (z - c.z) * Math.sin(heading));
   if (!side) return 0;
-  return road.guardrailRuns.some(r => r.side === side && along >= r.start - 1e-6 && along <= r.end + 1e-6) ? side : 0;
+  const startTol = along <= 1e-6 ? 0.5 : 1e-6;
+  const endTol = along >= roadLength(road) - 1e-6 ? 0.5 : 1e-6;
+  return road.guardrailRuns.some(r => r.side === side && along >= r.start - startTol && along <= r.end + endTol) ? side : 0;
 }
 
 /** True when `other` extends onto `railSide` of `road` near `c`, or meets `road`'s terminating endpoint. */
@@ -63,7 +65,11 @@ export function railAccess(roads: Roads, ground: Ground, village?: readonly [num
   return (road, p) => {
     const obsSide = observedSide(road, p.along, p.x, p.z, p.heading);
     if (obsSide) {
-      if (roads.bridgeDeck?.(p.x, p.z, RAIL.shoulder + .8)) return true;
+      const c = railPoint(road, p.along, 0);
+      const atAbutment = (p.along <= RAIL.pitch || roadLength(road) - p.along <= RAIL.pitch) && !roads.bridgeDeck?.(c.x, c.z, 0.2);
+      if (!atAbutment) {
+        if (roads.bridgeDeck?.(p.x, p.z, RAIL.shoulder + .8)) return true;
+      }
     } else {
       if (roads.bridgeArea?.(p.x, p.z, RAIL.shoulder + .8)) return true;
     }

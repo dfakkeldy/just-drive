@@ -3,7 +3,7 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {railLand} from './guardrail-land.mjs';
 import {planRails,railStation,RAIL,nearCoast} from '../web/src/guardrail-rules.ts';
 import {railAccess} from '../web/src/guardrail-access.ts';
-const l=railLand(),v=l.village;
+const l=railLand('terrain',false),v=l.village;
 // Owner's 13 Nov corrected dash-cam observations; CAR coordinates, not a placement list.
 export const TRUTH={
  runs:{A1:[[618999,5109888],[619011,5109690]],A2:[[619012,5109676],[618987,5109233]],B:[[618990,5109215],[619001,5109155]],C:[[619005,5109142],[619095,5109063]]},

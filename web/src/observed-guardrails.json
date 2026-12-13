@@ -166,6 +166,22 @@
     { "road": "Highway 19", "from": [620072.3, 5098209.5], "to": [620131.6, 5098295.6], "side": 1, "posts": "metal" },
     { "road": "Highway 19", "from": [613811.55, 5095683.2], "to": [613810.42, 5095708.94], "side": 1, "posts": "timber" },
     { "road": "Highway 19", "from": [615597.82, 5092447.03], "to": [615584.53, 5092468.2], "side": -1, "posts": "timber" },
-    { "road": "Highway 19", "from": [615597.82, 5092447.03], "to": [615584.53, 5092468.2], "side": 1, "posts": "timber" }
+    { "road": "Highway 19", "from": [615597.82, 5092447.03], "to": [615584.53, 5092468.2], "side": 1, "posts": "timber" },
+
+    { "road": "Highway 19", "from": [622900.41, 5058506.91], "to": [622888.01, 5058544.94], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [622900.41, 5058506.91], "to": [622888.01, 5058544.94], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [622883.51, 5058559.84], "to": [622867.72, 5058609.8], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [622883.51, 5058559.84], "to": [622867.72, 5058609.8], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [621484.98, 5061125.91], "to": [621475.58, 5061175.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [621484.98, 5061125.91], "to": [621456.57, 5061264.4], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619802.16, 5065672.8], "to": [619798.16, 5065722.64], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [618813.87, 5069947.12], "to": [618801.29, 5069995.51], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [624243.26, 5056158.09], "to": [624196.64, 5056176.29], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [624951.93, 5055776.28], "to": [624974.81, 5055763.94], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [624951.93, 5055776.28], "to": [624974.81, 5055763.94], "side": 1, "posts": "timber" },
+    { "road": "Highway 4", "from": [625010.71, 5055742.64], "to": [625032.09, 5055729.69], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [625010.71, 5055742.64], "to": [625032.09, 5055729.69], "side": 1, "posts": "timber" },
+    { "road": "Highway 4", "from": [626283.09, 5054784.08], "to": [626304.84, 5054739.05], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [626438.93, 5054503.16], "to": [626465.78, 5054460.98], "side": 1, "posts": "timber" }
   ]
 }
