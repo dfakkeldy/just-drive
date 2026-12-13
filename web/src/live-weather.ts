@@ -5,9 +5,67 @@ import type { Mood, Rain } from './weather';
 
 export const MABOU_WEATHER_LAT = 46.08;
 export const MABOU_WEATHER_LON = -61.39;
-export const LIVE_WEATHER_CACHE_KEY = 'mmm.liveWeather.v1';
+export const LIVE_WEATHER_CACHE_KEY = 'mmm.liveWeather.v2';
 export const LIVE_WEATHER_TTL_MS = 15 * 60 * 1000;
 export const LIVE_WEATHER_TIMEOUT_MS = 4000;
+
+/** Named thresholds and cover targets for snow depth on the ground (cm) and road conditions. */
+export const SNOW_DEPTH = Object.freeze({
+  /** Maximum plausible Open-Meteo snow depth in metres (5 m = 500 cm); negative or higher values become null. */
+  maxMeters: 5,
+  /** Maximum plausible snow depth in centimetres. */
+  maxCm: 500,
+  /** Below this depth (cm), ground snow cover is 0 (bare ground). */
+  noneCm: 1,
+  /** Depth (cm) for patchy snow cover with grass showing between patches. */
+  patchCm: 3,
+  /** Depth (cm) where ground reaches full snow cover. */
+  fullCm: 5,
+  /** Depth (cm) where snowpack reaches deep full cover (1.0). */
+  deepCm: 20,
+  /** Target winterCover (0..1) at the patchy step (patchCm). */
+  patchCover: 0.40,
+  /** Target winterCover (0..1) at the full-cover step (fullCm). */
+  fullCover: 0.78,
+  /** Target winterCover (0..1) at deep snow (deepCm and above). */
+  deepCover: 1.0,
+  /** Minimum snow depth (cm) for gravel roads and tracks to hold packed snow or slush. */
+  gravelSnowCm: 1,
+  /** Temperature (°C) at or below which snowpack on gravel and tracks stays packed snow rather than slush. */
+  gravelFreezeC: 0.5,
+  /** Temperature (°C) above which melting snowbanks wet ploughed highways and paved roads. */
+  meltWetC: 0,
+  /** Temperature (°C) at or below which wet or melting roads and snowbanks risk black ice on bridges and shaded hills. */
+  frostIceC: 1.5,
+  /** Temperature (°C) at or below which a bare (< 1 cm) reading still notes "no snow on the ground" in Settings. */
+  bareNoteMaxC: 5,
+  /** Recent 6-hour snowfall (cm) that keeps ploughed highways slushy right after a snowfall stops. */
+  recentHeavySnowCm: 1.5,
+  /** Recent 6-hour snowfall (cm) that keeps ploughed highways wet after lighter snow. */
+  recentLightSnowCm: 0.3,
+});
+
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Map snow depth (cm) to ground cover (0..1) in smooth steps: none < 1 cm, patches ~3 cm, full >= 5 cm, deep >= 20 cm. */
+export function snowCoverFromDepth(depthCm: number): number {
+  if (!Number.isFinite(depthCm) || depthCm < SNOW_DEPTH.noneCm) return 0;
+  if (depthCm < SNOW_DEPTH.patchCm) {
+    return SNOW_DEPTH.patchCover * smoothstep01(SNOW_DEPTH.noneCm, SNOW_DEPTH.patchCm, depthCm);
+  }
+  if (depthCm < SNOW_DEPTH.fullCm) {
+    const t = smoothstep01(SNOW_DEPTH.patchCm, SNOW_DEPTH.fullCm, depthCm);
+    return SNOW_DEPTH.patchCover + (SNOW_DEPTH.fullCover - SNOW_DEPTH.patchCover) * t;
+  }
+  if (depthCm < SNOW_DEPTH.deepCm) {
+    const t = smoothstep01(SNOW_DEPTH.fullCm, SNOW_DEPTH.deepCm, depthCm);
+    return SNOW_DEPTH.fullCover + (SNOW_DEPTH.deepCover - SNOW_DEPTH.fullCover) * t;
+  }
+  return SNOW_DEPTH.deepCover;
+}
 
 export interface WeatherPoint {
   readonly lat: number;
@@ -33,7 +91,7 @@ export function normalizeWeatherAreaId(areaId = 'mabou'): string {
   return clean && /^[a-z0-9_-]+$/.test(clean) ? clean : 'mabou';
 }
 
-/** Per-area localStorage cache key. Mabou keeps `mmm.liveWeather.v1`; other areas use `mmm.liveWeather.v1.<area>`. */
+/** Per-area localStorage cache key. Mabou uses `mmm.liveWeather.v2`; other areas use `mmm.liveWeather.v2.<area>`. */
 export function liveWeatherCacheKey(areaId = 'mabou'): string {
   const id = normalizeWeatherAreaId(areaId);
   return id === 'mabou' ? LIVE_WEATHER_CACHE_KEY : `${LIVE_WEATHER_CACHE_KEY}.${id}`;
@@ -69,7 +127,8 @@ export function openMeteoUrl(lat = MABOU_WEATHER_LAT, lon = MABOU_WEATHER_LON): 
   const useLon = validLat !== null && validLon !== null ? validLon : MABOU_WEATHER_LON;
   return (
     `https://api.open-meteo.com/v1/forecast?latitude=${useLat}&longitude=${useLon}` +
-    '&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m' +
+    '&current=temperature_2m,precipitation,rain,snowfall,snow_depth,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m' +
+    '&hourly=snow_depth,temperature_2m,snowfall&past_days=2&forecast_days=1' +
     '&timezone=America%2FHalifax'
   );
 }
@@ -107,6 +166,12 @@ export interface LiveWeatherReading {
   precipitationMm: number;
   rainMm: number;
   snowfallCm: number;
+  /** Snow depth on the ground in cm, or null when missing, negative or out of range. */
+  snowDepthCm: number | null;
+  /** True when the past 24 h hourly series shows a thaw (> 0.5 °C) with snow/moisture present. */
+  recentThaw?: boolean;
+  /** Snowfall accumulated over the past 6 hours (cm), from the optional hourly series. */
+  recentSnowfallCm?: number;
   /** True for WMO freezing drizzle/rain codes or liquid rain at/near freezing. */
   freezingRain: boolean;
   /** True in severe storm conditions (heavy snow/blizzard, freezing rain, high-wind storm, thunderstorm). */
@@ -119,14 +184,23 @@ export interface OpenMeteoCurrent {
   precipitation?: unknown;
   rain?: unknown;
   snowfall?: unknown;
+  snow_depth?: unknown;
   weather_code?: unknown;
   cloud_cover?: unknown;
   wind_speed_10m?: unknown;
   wind_direction_10m?: unknown;
 }
 
+export interface OpenMeteoHourly {
+  time?: unknown;
+  snow_depth?: unknown;
+  temperature_2m?: unknown;
+  snowfall?: unknown;
+}
+
 export interface OpenMeteoPayload {
   current?: OpenMeteoCurrent;
+  hourly?: OpenMeteoHourly;
 }
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
@@ -156,6 +230,58 @@ export function snowAmount(intensity: SnowIntensity): number {
   return 0;
 }
 
+/** Parse Open-Meteo `current.snow_depth` (metres) to centimetres, returning null on missing, negative or foolish values. */
+export function parseSnowDepthCm(value: unknown): number | null {
+  const metres = finite(value, 0, SNOW_DEPTH.maxMeters);
+  if (metres === null) return null;
+  return Math.round(metres * 1000) / 10;
+}
+
+function parseHourlyHistory(
+  hourly: unknown,
+  observedAt: string,
+): { recentThaw: boolean; recentSnowfallCm: number } {
+  if (!hourly || typeof hourly !== 'object') return { recentThaw: false, recentSnowfallCm: 0 };
+  const h = hourly as OpenMeteoHourly;
+  if (!Array.isArray(h.time) || h.time.length === 0) return { recentThaw: false, recentSnowfallCm: 0 };
+  const times = h.time;
+  const temps = Array.isArray(h.temperature_2m) ? h.temperature_2m : [];
+  const depths = Array.isArray(h.snow_depth) ? h.snow_depth : [];
+  const snows = Array.isArray(h.snowfall) ? h.snowfall : [];
+  let endIdx = -1;
+  const limit = observedAt.length >= 13 ? `${observedAt.slice(0, 13)}:00` : '';
+  for (let i = 0; i < times.length; i++) {
+    const t = times[i];
+    if (typeof t !== 'string') continue;
+    if (!limit || t <= limit) endIdx = i;
+  }
+  if (endIdx < 0) return { recentThaw: false, recentSnowfallCm: 0 };
+  let recentSnowfallCm = 0;
+  const snowStart = Math.max(0, endIdx - 5);
+  for (let i = snowStart; i <= endIdx; i++) {
+    const s = finite(snows[i], 0, 200);
+    if (s !== null) recentSnowfallCm += s;
+  }
+  recentSnowfallCm = Math.round(recentSnowfallCm * 10) / 10;
+  let maxDepth48M = 0;
+  const depthStart = Math.max(0, endIdx - 47);
+  for (let i = depthStart; i <= endIdx; i++) {
+    const d = finite(depths[i], 0, SNOW_DEPTH.maxMeters);
+    if (d !== null && d > maxDepth48M) maxDepth48M = d;
+  }
+  let hadWarmHour = false;
+  let hadMoisture24 = maxDepth48M >= 0.01;
+  const thawStart = Math.max(0, endIdx - 23);
+  for (let i = thawStart; i <= endIdx; i++) {
+    const temp = finite(temps[i], -60, 60);
+    if (temp !== null && temp > 0.5) hadWarmHour = true;
+    const d = finite(depths[i], 0, SNOW_DEPTH.maxMeters);
+    const s = finite(snows[i], 0, 200);
+    if ((d !== null && d >= 0.005) || (s !== null && s > 0)) hadMoisture24 = true;
+  }
+  return { recentThaw: hadWarmHour && hadMoisture24, recentSnowfallCm };
+}
+
 /** Map an Open-Meteo `current` JSON payload to game weather state. Returns null on malformed input. */
 export function mapOpenMeteo(payload: unknown, fetchedAt = Date.now()): LiveWeatherReading | null {
   if (!payload || typeof payload !== 'object') return null;
@@ -169,6 +295,7 @@ export function mapOpenMeteo(payload: unknown, fetchedAt = Date.now()): LiveWeat
   const precipitationMm = finite(current.precipitation ?? 0, 0, 500);
   const rainMm = finite(current.rain ?? 0, 0, 500);
   const snowfallCm = finite(current.snowfall ?? 0, 0, 200);
+  const snowDepthCm = parseSnowDepthCm(current.snow_depth);
   if (
     temperatureC === null || weatherCode === null || cloudCover === null ||
     windKmh === null || windDirDeg === null || precipitationMm === null ||
@@ -242,6 +369,8 @@ export function mapOpenMeteo(payload: unknown, fetchedAt = Date.now()): LiveWeat
     || (mood === 'rain' && rain === 'downpour' && windKmh >= 55)
     || code === 95 || code === 96 || code === 99;
 
+  const history = parseHourlyHistory((payload as OpenMeteoPayload).hourly, observedAt);
+
   return {
     source: 'open-meteo',
     fetchedAt,
@@ -258,6 +387,9 @@ export function mapOpenMeteo(payload: unknown, fetchedAt = Date.now()): LiveWeat
     precipitationMm,
     rainMm,
     snowfallCm,
+    snowDepthCm,
+    ...(history.recentThaw ? { recentThaw: true } : {}),
+    ...(history.recentSnowfallCm > 0 ? { recentSnowfallCm: history.recentSnowfallCm } : {}),
     freezingRain,
     storm,
   };
@@ -283,6 +415,9 @@ function validReading(value: unknown): value is LiveWeatherReading {
     && finite(r.precipitationMm, 0, 500) !== null
     && finite(r.rainMm, 0, 500) !== null
     && finite(r.snowfallCm, 0, 200) !== null
+    && (r.snowDepthCm === null || finite(r.snowDepthCm, 0, SNOW_DEPTH.maxCm) !== null)
+    && (r.recentThaw === undefined || typeof r.recentThaw === 'boolean')
+    && (r.recentSnowfallCm === undefined || finite(r.recentSnowfallCm, 0, 500) !== null)
     && typeof r.freezingRain === 'boolean'
     && typeof r.storm === 'boolean';
 }
@@ -409,6 +544,16 @@ export async function fetchLiveWeather(options: FetchLiveWeatherOptions = {}): P
   }
 }
 
+/** Plain-English snow depth phrase for the Settings weather line, or empty string when omitted. */
+export function formatSnowDepthPhrase(snowDepthCm: number | null, temperatureC = 0): string {
+  if (snowDepthCm === null || !Number.isFinite(snowDepthCm)) return '';
+  if (snowDepthCm >= SNOW_DEPTH.noneCm) {
+    const cm = Math.round(snowDepthCm);
+    return `about ${cm} cm of snow on the ground`;
+  }
+  return temperatureC <= SNOW_DEPTH.bareNoteMaxC ? 'no snow on the ground' : '';
+}
+
 /** Short plain-English weather summary for Settings (contains no mail-specific words). */
 export function formatLiveWeatherSummary(
   reading: LiveWeatherReading | null,
@@ -435,5 +580,7 @@ export function formatLiveWeatherSummary(
             : 'Clear';
   const temp = `${Math.round(reading.temperatureC)} °C`;
   const wind = reading.windKmh >= 3 ? ` · Wind ${Math.round(reading.windKmh)} km/h ${windCompass(reading.windDirDeg)}` : '';
-  return `${place} now · ${clockText} Atlantic · ${moodLabel} · ${temp}${wind}`;
+  const snowPhrase = formatSnowDepthPhrase(reading.snowDepthCm, reading.temperatureC);
+  const snowNote = snowPhrase ? ` · ${snowPhrase}` : '';
+  return `${place} now · ${clockText} Atlantic · ${moodLabel} · ${temp}${wind}${snowNote}`;
 }

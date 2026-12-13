@@ -14,9 +14,9 @@ import { precipitation, updatePrecipitation } from './precipitation';
 import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
 import { fetchLiveWeather, formatLiveWeatherSummary, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
 import {
-  activeBannerLabel, buildShiftWeatherPlan, evaluateShiftWeather, forecastsEqual, isCameraInputFresh, localRoadCondition, resolveRoadCondition,
+  activeBannerLabel, buildShiftWeatherPlan, evaluateShiftWeather, forecastsEqual, isCameraInputFresh, isHighwayReportFresh, localRoadCondition, resolveRoadCondition,
   RoadConditionAnnouncer, roadSurfaceGrip, setTerrainRoadGrip, weatherInputFromFallback, weatherInputFromLive,
-  type CameraRoadInput, type LocalConditionReason, type RoadCondition, type RoadForecast,
+  type CameraRoadInput, type HighwayRoadReport, type LocalConditionReason, type RoadCondition, type RoadForecast,
   type ShiftWeatherEvent, type WeatherRoadInput,
 } from './road-conditions';
 import { RoadConditionHud } from './road-condition-hud';
@@ -372,7 +372,12 @@ let activeWeatherAreaId = AREA.id;
 let liveReading: LiveWeatherReading | null = dynamicWeather ? readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, AREA.id) : null;
 const initialMood = liveReading ? liveReading.mood : weather.mood;
 const initialRain = liveReading ? liveReading.rain : weather.rain;
-const winter = weatherActive && winterCover(weather);
+const calendarWinter = weatherActive && winterCover(weather);
+const monthNumber = +weather.date.slice(5, 7) || 10;
+const initialLiveForecast = dynamicWeather
+  ? resolveRoadCondition(liveReading ? weatherInputFromLive(liveReading, calendarWinter) : weatherInputFromFallback(initialMood, initialRain, calendarWinter, monthNumber))
+  : null;
+const winter = !dynamicWeather && calendarWinter;
 const falling = weatherActive && (initialMood === 'rain' || initialMood === 'snow') ? initialMood : null;
 const initialPrecipAmount = liveReading
   ? liveReading.precipAmount
@@ -486,10 +491,14 @@ const shared: Record<string, THREE.IUniform> = {
   tallPixelRatio: { value: 1 },
 };
 if (dynamicWeather) {
-  shared.winterCover = { value: winter ? 1 : 0 };
-  shared.rainWet = { value: wetness };
+  shared.winterCover = { value: initialLiveForecast!.winterCover };
+  shared.roadSnow = { value: new THREE.Vector3(initialLiveForecast!.highwayRoadSnow, initialLiveForecast!.pavedRoadSnow, initialLiveForecast!.gravelRoadSnow) };
+  shared.rainWet = { value: initialLiveForecast!.rainWet };
 } else {
-  if (winter) shared.winterCover = { value: 1 };
+  if (winter) {
+    shared.winterCover = { value: 1 };
+    shared.roadSnow = { value: new THREE.Vector3(0, 0, 0) };
+  }
   if (wetness) shared.rainWet = { value: wetness };
 }
 let precipitationMesh = falling ? precipitation(falling, initialPrecipAmount, LOW, shared.time, shared.skyColor, dynamicWeather) : null;
@@ -810,7 +819,7 @@ if (waterTowers) {
 const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite)
   ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n)
   : undefined;
-const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, params.get('trees') !== 'far', treeExcludes) : null;
+const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, params.get('trees') !== 'far', treeExcludes, calendarWinter) : null;
 if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
@@ -828,7 +837,10 @@ if (sunShadows) Object.assign(terrain.uniforms, sunShadows.uniforms);   // every
 // Phones do not load the grass module or read the cover image back to the CPU.
 const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.excludes(east, north) || !!cemeteries?.excludes(east, north) : cemeteries?.excludes;
 const grass = grassEnabled ? new (await grassChunk!.take().catch(partFailed)).Grass(terrain, params.get('grass'), grassExcludes) : null;
-if (grass) scene.add(grass.group);
+if (grass) {
+  if (dynamicWeather) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
+  scene.add(grass.group);
+}
 // Mapped public wharves (today, in the areas that have them); like airport, the dev key exists only there.
 const wharves = ERA.id === 'today' && hasWharves(AREA.id) ? new PublicWharves(AREA.id, terrain, manifest.village, SEA_LEVEL, (buildings ? buildingList ?? [] : []).map(b => b.footprint)) : null;
 if (wharves) { scene.add(wharves.group); if (import.meta.env.DEV) expose({ wharves }); }
@@ -3428,19 +3440,19 @@ function drawEnding(dt: number): void {
   bullPaint?.afterWorld(canvas);
 }
 
-// Live weather, changing road conditions during a shift, and two-source input (Open-Meteo + #1495 camera).
-const monthNumber = +weather.date.slice(5, 7) || 10;
+// Live weather, changing road conditions during a shift, and multi-source input (Open-Meteo + #1495 camera + future road report).
 let baseWeatherInput: WeatherRoadInput = liveReading
-  ? weatherInputFromLive(liveReading, winter)
-  : weatherInputFromFallback(initialMood, initialRain, winter, monthNumber);
+  ? weatherInputFromLive(liveReading, calendarWinter)
+  : weatherInputFromFallback(initialMood, initialRain, calendarWinter, monthNumber);
 let cameraRoadInput: CameraRoadInput | null = null;
+let highwayRoadReport: HighwayRoadReport | null = null;
 let shiftWeatherElapsed = 0;
 let shiftEventOrigin = 0;
 let shiftWeatherPlan: ShiftWeatherEvent[] = dynamicWeather && mailMode
   ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
   : [];
 let activeShiftEvent: ShiftWeatherEvent | null = null;
-let activeRoadForecast: RoadForecast = resolveRoadCondition(baseWeatherInput, cameraRoadInput);
+let activeRoadForecast: RoadForecast = initialLiveForecast ?? resolveRoadCondition(baseWeatherInput, cameraRoadInput, Date.now(), highwayRoadReport);
 currentStormWeather = () => {
   if (!dynamicWeather) return weather;
   const fromForecast = stormWeatherFromForecast(activeRoadForecast);
@@ -3469,6 +3481,7 @@ let localRoadState: { condition: RoadCondition; reason: LocalConditionReason } =
 };
 let targetWinterCover = activeRoadForecast.winterCover;
 let targetRainWet = activeRoadForecast.rainWet;
+const targetRoadSnow = new THREE.Vector3(activeRoadForecast.highwayRoadSnow, activeRoadForecast.pavedRoadSnow, activeRoadForecast.gravelRoadSnow);
 const roadAnnouncer = new RoadConditionAnnouncer();
 roadAnnouncer.reset(activeRoadForecast.baseCondition);
 const roadConditionHud = dynamicWeather && !noHud ? new RoadConditionHud() : null;
@@ -3478,8 +3491,11 @@ function applyWeatherForecast(forecast: RoadForecast, immediate = false): void {
   activeRoadForecast = forecast;
   targetWinterCover = forecast.winterCover;
   targetRainWet = forecast.rainWet;
+  targetRoadSnow.set(forecast.highwayRoadSnow, forecast.pavedRoadSnow, forecast.gravelRoadSnow);
   if (immediate && shared.winterCover) shared.winterCover.value = targetWinterCover;
+  if (immediate && shared.roadSnow) (shared.roadSnow.value as THREE.Vector3).copy(targetRoadSnow);
   if (immediate && shared.rainWet) shared.rainWet.value = targetRainWet;
+  if (grass && dynamicWeather) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
   if (!sunViewLight) {
     sunColor.copy(baseSunColor);
     skyColor.copy(baseSkyColor);
@@ -3532,20 +3548,20 @@ function applyWeatherForecast(forecast: RoadForecast, immediate = false): void {
 function refreshDynamicWeather(immediate = false, nowMs = Date.now()): void {
   if (!dynamicWeather) return;
   if (mailMode) {
-    const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, Math.max(0, shiftWeatherElapsed - shiftEventOrigin), cameraRoadInput, nowMs);
+    const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, Math.max(0, shiftWeatherElapsed - shiftEventOrigin), cameraRoadInput, nowMs, highwayRoadReport);
     activeShiftEvent = next.activeEvent;
     applyWeatherForecast(next.forecast, immediate);
   } else {
     activeShiftEvent = null;
-    applyWeatherForecast(resolveRoadCondition(baseWeatherInput, cameraRoadInput, nowMs), immediate);
+    applyWeatherForecast(resolveRoadCondition(baseWeatherInput, cameraRoadInput, nowMs, highwayRoadReport), immediate);
   }
 }
 
 if (dynamicWeather) {
   if (finish) finish.skip.clouds = !!nightLook || activeRoadForecast.mood !== 'clear';
   applyWeatherForecast(activeRoadForecast, true);
-  setTerrainRoadGrip(terrain, (onRoad, onBridge, slopeF, slopeR, fx, fz, rx, rz, touch) => {
-    const result = localRoadCondition(activeRoadForecast, { onRoad, onBridge, slopeF, slopeR, fx, fz, rx, rz, sunDir });
+  setTerrainRoadGrip(terrain, (onRoad, onBridge, slopeF, slopeR, fx, fz, rx, rz, touch, roadKind) => {
+    const result = localRoadCondition(activeRoadForecast, { onRoad, onBridge, slopeF, slopeR, fx, fz, rx, rz, sunDir, roadKind });
     localRoadState = result;
     return roadSurfaceGrip(result.condition, onRoad, touch);
   });
@@ -3577,7 +3593,7 @@ if (dynamicWeather) {
     } else if (liveReading && Date.now() - liveReading.fetchedAt > LIVE_WEATHER_TTL_MS) {
       // Failed refresh beyond TTL: clear stale weather back to the offline/default forecast.
       liveReading = null;
-      baseWeatherInput = weatherInputFromFallback(weather.mood, weather.rain, winter, monthNumber);
+      baseWeatherInput = weatherInputFromFallback(weather.mood, weather.rain, calendarWinter, monthNumber);
       shiftEventOrigin = shiftWeatherElapsed;
       shiftWeatherPlan = mailMode
         ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
@@ -3660,12 +3676,13 @@ if (dynamicWeather) {
     cancelLiveRefresh();
     pendingHighwayCameraInput = undefined;
     cameraRoadInput = null;
+    highwayRoadReport = null;
     const cached = readCachedLiveWeather(Date.now(), undefined, LIVE_WEATHER_TTL_MS, activeWeatherAreaId);
     if (cached) {
       applyLiveReading(cached, true);
     } else {
       liveReading = null;
-      baseWeatherInput = weatherInputFromFallback(weather.mood, weather.rain, winter, monthNumber);
+      baseWeatherInput = weatherInputFromFallback(weather.mood, weather.rain, calendarWinter, monthNumber);
       shiftEventOrigin = shiftWeatherElapsed;
       shiftWeatherPlan = mailMode
         ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
@@ -3693,6 +3710,12 @@ if (dynamicWeather) {
         if (cam && cam.area !== activeWeatherAreaId) return;
       }
       cameraRoadInput = input;
+      refreshDynamicWeather(true);
+      roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeBannerLabel(activeRoadForecast, activeShiftEvent), false);
+      roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
+    },
+    setHighwayReport(report: HighwayRoadReport | null) {
+      highwayRoadReport = report;
       refreshDynamicWeather(true);
       roadAnnouncer.update(0, activeRoadForecast.baseCondition, localRoadState.condition, localRoadState.reason, activeBannerLabel(activeRoadForecast, activeShiftEvent), false);
       roadConditionHud?.show(roadAnnouncer.text, roadAnnouncer.condition, mode === 'drive' && started && !shift.ended && !interiors.busy);
@@ -4006,18 +4029,23 @@ function frame(now: number) {
     if (mailMode && playing && !interiors.busy && !shift.ended && dt > 0) {
       const prevEvent = activeShiftEvent;
       shiftWeatherElapsed += dt;
-      const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, Math.max(0, shiftWeatherElapsed - shiftEventOrigin), cameraRoadInput);
+      const next = evaluateShiftWeather(baseWeatherInput, shiftWeatherPlan, Math.max(0, shiftWeatherElapsed - shiftEventOrigin), cameraRoadInput, Date.now(), highwayRoadReport);
       if (next.activeEvent !== prevEvent || !forecastsEqual(activeRoadForecast, next.forecast)) {
         activeShiftEvent = next.activeEvent;
         applyWeatherForecast(next.forecast, false);
       }
-    } else if (cameraRoadInput && activeRoadForecast.source === 'weather+camera' && !isCameraInputFresh(cameraRoadInput)) {
+    } else if (
+      (cameraRoadInput && activeRoadForecast.source === 'weather+camera' && !isCameraInputFresh(cameraRoadInput))
+      || (highwayRoadReport && activeRoadForecast.source === 'weather+report' && !isHighwayReportFresh(highwayRoadReport))
+    ) {
       refreshDynamicWeather(false);
     }
     if (dt > 0) {
       const blend = Math.min(1, dt * 0.25);
       if (shared.winterCover) shared.winterCover.value += (targetWinterCover - shared.winterCover.value) * blend;
+      if (shared.roadSnow) (shared.roadSnow.value as THREE.Vector3).lerp(targetRoadSnow, blend);
       if (shared.rainWet) shared.rainWet.value += (targetRainWet - shared.rainWet.value) * blend;
+      if (grass) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
     }
     const movingForHazard = driving && !waitingToDrive && Math.abs(vehicle.speed) > 0.5;
     roadAnnouncer.update(

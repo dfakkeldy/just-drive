@@ -82,7 +82,7 @@ assert.equal(read('hour=22').chosen, false, 'a tool hour alone is not a player c
     assert.ok(formatLiveWeatherSummary(null, '16:35', false, area.name).startsWith(`${area.name} now · 16:35 Atlantic · Clear (offline fallback)`));
     const pt = areaWeatherPoint(area.id);
     assert.match(areaOpenMeteoUrl(area.id), new RegExp(`latitude=${pt.lat}&longitude=${pt.lon}`));
-    assert.equal(liveWeatherCacheKey(area.id), area.id === 'mabou' ? 'mmm.liveWeather.v1' : `mmm.liveWeather.v1.${area.id}`);
+    assert.equal(liveWeatherCacheKey(area.id), area.id === 'mabou' ? 'mmm.liveWeather.v2' : `mmm.liveWeather.v2.${area.id}`);
   }
 }
 
@@ -161,8 +161,13 @@ assert.equal(weatherAddress(rainLink.href, '2026-06-21', '18:30', 'clear').searc
 assert.equal(weatherTerrainFragment(TERRAIN_FRAG, false, false), TERRAIN_FRAG, 'clear keeps exact terrain source');
 const snowFrag = weatherTerrainFragment(TERRAIN_FRAG, true, true);
 assert.match(snowFrag, /uniform float winterCover;/);
+assert.match(snowFrag, /uniform vec3 roadSnow;/);
 assert.match(snowFrag, /uniform float rainWet;/);
-assert.match(snowFrag, /rkind > 0\.5 && rkind < 3\.5/, 'only driven roads (kinds 1-3) are ploughed; tracks and rail trails take ground snow');
+assert.match(snowFrag, /isHighway = rkind > 0\.5 && rkind < 1\.5/, 'highways read roadSnow.x');
+assert.match(snowFrag, /isGravel = rkind > 2\.5 && rkind < 3\.5/, 'gravel roads read roadSnow.z for packed snow');
+assert.match(snowFrag, /isTrackOrTrail = rkind > 3\.5 && rkind < 5\.5/, 'tracks and trails match both ground snow and roadSnow.z');
+assert.match(snowFrag, /max\(groundCover, roadCover\)/, 'tracks and trails show snow when falling snow covers them at 0 cm');
+assert.match(snowFrag, /patchMask/, 'terrain snow supports patchy cover between 1 cm and 5 cm');
 assert.doesNotMatch(snowFrag, /rkind < 8\.0/, 'tracks (4) and rail trails (5) must not stay bare under winterCover');
 
 // Shared roof snow: no change without snow; shared program key, metal retention and sign/glass skips with snow.
@@ -195,10 +200,12 @@ assert.doesNotMatch(snowFrag, /rkind < 8\.0/, 'tracks (4) and rail trails (5) mu
   assert.match(paintShader.fragmentShader, /uniform float snowRetention;/);
   assert.match(paintShader.fragmentShader, /gl_FrontFacing \? vSnowRoof\.y : -vSnowRoof\.y/);
 
-  // Unpaved bridge approaches must match terrain snow: tracks (4) and rail trails (5) take ground snow.
+  // Unpaved bridge approaches must match terrain snow: gravel uses uBridgeRoadSnow.z, tracks and rail trails take ground snow.
   const bridgesSrc = (await import('node:fs')).readFileSync('web/src/modern-bridges.ts', 'utf8');
-  assert.match(bridgesSrc, /bPloughed = bKind > 3\.5 && bKind < 5\.5\s*\?\s*1\.0\s*:/,
-    'unpaved bridge approaches give tracks and rail trails ground snow while leaving gravel approaches ploughed');
+  assert.match(bridgesSrc, /bUnploughed = bKind > 3\.5 && bKind < 5\.5/,
+    'unpaved bridge approaches give tracks and rail trails ground snow while gravel approaches match roadSnow.z');
+  assert.match(bridgesSrc, /uBridgeRoadSnow\.z/, 'gravel bridge approaches share the gravel road snow uniform');
+  assert.match(bridgesSrc, /max\(bGroundCover, bRoadCover\)/, 'track and trail bridge approaches show road snow when falling snow covers them');
   const g = new BufferGeometry();
   ensureSnowHeight(g);
   assert.ok(g.hasAttribute('snowHeight'));
@@ -352,6 +359,40 @@ assert.equal(brakeBike(true, false, 10), brakeBike(false, false, 10),
   'a supporting road deck keeps ordinary bike traction in winter');
 assert.equal(brakeBike(true, false, 20, true), snowKeyboardSpeed,
   'the road below a raster-marked overhead deck keeps winter grip');
+// Snow depth steps, calendar independence when depth is known, and plain-English settings depth text.
+{
+  const { SNOW_DEPTH, snowCoverFromDepth, mapOpenMeteo } = await load('web/src/live-weather.ts');
+  const { resolveRoadCondition, weatherInputFromLive, localRoadCondition } = await load('web/src/road-conditions.ts');
+  assert.equal(snowCoverFromDepth(0), 0);
+  assert.equal(snowCoverFromDepth(0.8), 0);
+  assert.equal(snowCoverFromDepth(3), SNOW_DEPTH.patchCover);
+  assert.ok(snowCoverFromDepth(10) > SNOW_DEPTH.fullCover && snowCoverFromDepth(10) < 1);
+  assert.equal(snowCoverFromDepth(40), 1);
+  const mkLive = (snowDepthM, tempC, code = 3) => mapOpenMeteo({
+    current: {
+      time: '2026-12-12T18:45', temperature_2m: tempC, precipitation: 0, rain: 0, snowfall: 0,
+      snow_depth: snowDepthM, weather_code: code, cloud_cover: 80, wind_speed_10m: 10, wind_direction_10m: 270,
+    },
+  }, 1000);
+  const bareDec = resolveRoadCondition(weatherInputFromLive(mkLive(0, -2, 0), true), null, 1000);
+  assert.equal(bareDec.winterCover, 0, 'December with 0 cm snow depth stays brown');
+  assert.equal(bareDec.roadConditions.highway, 'dry');
+  assert.equal(bareDec.roadConditions.gravel, 'dry');
+  const aprSnow = resolveRoadCondition(weatherInputFromLive(mkLive(0.10, -1, 0), false), null, 1000);
+  assert.ok(aprSnow.winterCover >= SNOW_DEPTH.fullCover, 'April with 10 cm snow depth shows full snow cover');
+  assert.equal(aprSnow.roadConditions.highway, 'dry', 'ploughed highway is dry when not snowing at -1 C');
+  assert.equal(aprSnow.roadConditions.gravel, 'snow', 'gravel road keeps packed snow at 10 cm');
+  assert.equal(aprSnow.highwayRoadSnow, 0, 'ploughed dry highway look matches grip');
+  assert.ok(aprSnow.gravelRoadSnow > 0.85, 'packed-snow gravel look matches grip');
+  const decThaw = mkLive(0.04, 1.0, 3);
+  assert.match(formatLiveWeatherSummary(decThaw, '18:45', false, 'Mabou'), /about 4 cm of snow on the ground/);
+  const decThawForecast = resolveRoadCondition(weatherInputFromLive(decThaw, true), null, 1000);
+  const flatSunny = { onRoad: true, onBridge: false, slopeF: 0, slopeR: 0, fx: 0, fz: -1, rx: 1, rz: 0, sunDir: { x: 0, y: 0.6, z: 0.8 } };
+  assert.equal(localRoadCondition(decThawForecast, { ...flatSunny, roadKind: 1 }).condition, 'wet', '12 Dec 1 C 4 cm overcast gives bare wet highway');
+  assert.equal(localRoadCondition(decThawForecast, { ...flatSunny, roadKind: 3 }).condition, 'slush', '12 Dec 1 C 4 cm overcast gives slushy gravel road');
+  const nullDec = resolveRoadCondition(weatherInputFromLive(mkLive(null, 1.0, 3), true), null, 1000);
+  assert.equal(nullDec.baseCondition, 'slush', 'null snow depth keeps legacy December behaviour');
+}
 // A failed light study (a bad date) must not replace a player's own clock: main.ts gives the player's moment then.
 const main = (await import('node:fs')).readFileSync('web/src/main.ts', 'utf8');
 assert.match(main, /const when = \(weather\.chosen && !lightStudy\.active \? undefined : lightStudy\.when\) \?\? weatherMoment\(weather\);/);

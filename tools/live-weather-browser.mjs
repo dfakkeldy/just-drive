@@ -21,6 +21,7 @@ const SNOWSTORM_PAYLOAD = {
     precipitation: 2.1,
     rain: 0,
     snowfall: 2.1,
+    snow_depth: 0.14,
     weather_code: 75,
     cloud_cover: 100,
     wind_speed_10m: 38,
@@ -127,7 +128,7 @@ await withTab(1280, 800, false, `
     storm: mmm.liveWeather.reading.storm,
     baseCondition: mmm.liveWeather.forecast.baseCondition,
     precipVisible: !!mmm.precipitationMesh?.visible,
-    cached: !!localStorage.getItem('mmm.liveWeather.v1'),
+    cached: !!localStorage.getItem('mmm.liveWeather.v2'),
     liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
   })`);
   assert.equal(snow.calls, 1);
@@ -137,7 +138,7 @@ await withTab(1280, 800, false, `
   assert.equal(snow.baseCondition, 'snow');
   assert.equal(snow.precipVisible, true, 'snowstorm renders precipitation');
   assert.equal(snow.cached, true, 'live weather cached in localStorage');
-  assert.match(snow.liveNote, /Heavy snow.*-4 °C/, 'Settings shows live snow & temp');
+  assert.match(snow.liveNote, /Heavy snow.*-4 °C.*about 14 cm of snow on the ground/, 'Settings shows live snow, temp and depth');
 
   // Reloading within 15 minutes reuses cache with ZERO new network fetch!
   await c.send('Page.navigate', { url: `${origin}/?test=1&hud=1&radio=0&q=low&weather=live` });
@@ -322,11 +323,11 @@ const RAIN_JUDIQUE_PAYLOAD = {
 await withTab(1280, 800, false, `
   localStorage.clear();
   // Seed a Mabou snowstorm cache to prove Port Hood never reads Mabou's cached weather.
-  localStorage.setItem('mmm.liveWeather.v1', JSON.stringify({
+  localStorage.setItem('mmm.liveWeather.v2', JSON.stringify({
     source: 'open-meteo', fetchedAt: Date.now(), observedAt: '2026-12-15T16:35',
     weatherCode: 75, mood: 'snow', rain: 'steady', snowfallIntensity: 'heavy', precipAmount: 1,
     temperatureC: -4.2, windKmh: 38, windDirDeg: 315, cloudCover: 100,
-    precipitationMm: 2.1, rainMm: 0, snowfallCm: 2.1, freezingRain: false, storm: true,
+    precipitationMm: 2.1, rainMm: 0, snowfallCm: 2.1, snowDepthCm: 14, freezingRain: false, storm: true,
   }));
   window.__meteoUrls = [];
   const origFetch = window.fetch.bind(window);
@@ -353,8 +354,8 @@ await withTab(1280, 800, false, `
     optionText: document.querySelector('#weatherSet [aria-label="Weather"] option[value="live"]')?.textContent,
     liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
     attribution: document.querySelector('#weatherSet small')?.textContent,
-    phCached: !!localStorage.getItem('mmm.liveWeather.v1.porthood'),
-    mabouCached: JSON.parse(localStorage.getItem('mmm.liveWeather.v1') || 'null')?.mood ?? null,
+    phCached: !!localStorage.getItem('mmm.liveWeather.v2.porthood'),
+    mabouCached: JSON.parse(localStorage.getItem('mmm.liveWeather.v2') || 'null')?.mood ?? null,
   })`);
   assert.equal(ph.urls.length, 1, 'Port Hood fetches its own live weather once');
   assert.match(ph.urls[0], /latitude=46\.01&longitude=-61\.52/, `Port Hood URL uses Port Hood point: ${ph.urls[0]}`);
@@ -365,7 +366,7 @@ await withTab(1280, 800, false, `
   assert.equal(ph.optionText, 'Live (Port Hood now)');
   assert.match(ph.liveNote, /^Port Hood now · .*Clear · 9 °C/);
   assert.match(ph.attribution, /^Live Port Hood weather /);
-  assert.equal(ph.phCached, true, 'Port Hood writes mmm.liveWeather.v1.porthood');
+  assert.equal(ph.phCached, true, 'Port Hood writes mmm.liveWeather.v2.porthood');
   assert.equal(ph.mabouCached, 'snow', 'Mabou cache stays isolated and intact');
 
   // Exercise the area-crossing hook (setArea -> Judique): switches coordinates, cache key, menu label and panel summary.
@@ -378,7 +379,7 @@ await withTab(1280, 800, false, `
     optionText: document.querySelector('#weatherSet [aria-label="Weather"] option[value="live"]')?.textContent,
     liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
     attribution: document.querySelector('#weatherSet small')?.textContent,
-    judCached: !!localStorage.getItem('mmm.liveWeather.v1.judique'),
+    judCached: !!localStorage.getItem('mmm.liveWeather.v2.judique'),
   })`);
   assert.equal(jud.urls.length, 2);
   assert.match(jud.urls[1], /latitude=45\.88&longitude=-61\.49/, `Judique URL uses Judique point: ${jud.urls[1]}`);
@@ -387,7 +388,7 @@ await withTab(1280, 800, false, `
   assert.equal(jud.optionText, 'Live (Judique now)');
   assert.match(jud.liveNote, /^Judique now · .*Rain · 5 °C/);
   assert.match(jud.attribution, /^Live Judique weather /);
-  assert.equal(jud.judCached, true, 'Judique writes mmm.liveWeather.v1.judique');
+  assert.equal(jud.judCached, true, 'Judique writes mmm.liveWeather.v2.judique');
 
   // Late Mabou camera input arriving after switching to Judique must be ignored.
   await read(`mmm.liveWeather.setCameraInput({ road: 'bare', confidence: 0.95, observedAt: Date.now(), source: 'mabou-hwy19' })`);
@@ -397,7 +398,7 @@ await withTab(1280, 800, false, `
 
   // Rapid Mabou -> Judique -> Mabou switch with delayed first Mabou response: superseded request is aborted and never overwrites the newer Mabou cache.
   const raceResult = await read(`(async () => {
-    localStorage.removeItem('mmm.liveWeather.v1');
+    localStorage.removeItem('mmm.liveWeather.v2');
     let mabouCall = 0;
     let firstAborted = false;
     let releaseFirst;
@@ -435,7 +436,7 @@ await withTab(1280, 800, false, `
       }
       releaseFirst?.();
       await new Promise(r => setTimeout(r, 60));
-      const cached = JSON.parse(localStorage.getItem('mmm.liveWeather.v1') || 'null');
+      const cached = JSON.parse(localStorage.getItem('mmm.liveWeather.v2') || 'null');
       return {
         firstAborted,
         displayTemp: mmm.liveWeather.reading?.temperatureC ?? null,
@@ -450,5 +451,180 @@ await withTab(1280, 800, false, `
   assert.equal(raceResult.cachedTemp, 15, `newer Mabou reading preserved in cache: ${JSON.stringify(raceResult)}`);
   console.log('PASS 5: per-area live weather (Port Hood point/cache/label, Judique area-crossing hook, wrong-area camera guard, and superseded-request race)');
 });
+
+// 6. Snow depth pictures at 0, 3, 10 and 40 cm on village, highway and gravel hill road (desktop + phone),
+//    verifying calendar-independent December 0 cm bare ground, patchy/full/deep steps, and road-kind grip/look agreement.
+{
+  const DEPTHS = [0, 3, 10, 40];
+  const PLACES = [
+    ['village', '624200.22,5103160.92,2.6,42,-3,52', 1],
+    ['highway', '625527.81,5103778.81,2.6,67,-3,52', 1],
+    ['gravel-hill', '620072.75,5106820.43,2.6,311,-5,52', 3],
+  ];
+  const MODES = [
+    { name: 'desktop', width: 1280, height: 800, low: false },
+    { name: 'phone', width: 844, height: 390, low: true },
+  ];
+  // Freeze browser wall clock to 12 Dec 2026 12:30 AST (bright winter midday) so December calendar stays active and daylight is fixed.
+  const FIXED_NOW_MS = Date.parse('2026-12-12T16:30:00.000Z');
+  const INIT_FROZEN_CLOCK = `
+    localStorage.clear();
+    const __fixedNow = ${FIXED_NOW_MS};
+    const __OrigDate = Date;
+    class __MockDate extends __OrigDate {
+      constructor(...args) { super(...(args.length ? args : [__fixedNow])); }
+      static now() { return __fixedNow; }
+    }
+    window.Date = __MockDate;
+    const __origFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const u = typeof input === 'string' ? input : input.url;
+      if (u.includes('open-meteo.com')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          current: {
+            time: '2026-12-12T12:30',
+            temperature_2m: -3.0,
+            precipitation: 0,
+            rain: 0,
+            snowfall: 0,
+            snow_depth: 0,
+            weather_code: 0,
+            cloud_cover: 15,
+            wind_speed_10m: 10,
+            wind_direction_10m: 290,
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return __origFetch(input, init);
+    };
+  `;
+  const brake10 = {};
+  for (const mode of MODES) {
+    for (const [placeName, cam, expectedKind] of PLACES) {
+      await withTab(mode.width, mode.height, mode.low, INIT_FROZEN_CLOCK, async ({ c, read, settle, shot }) => {
+        const q = new URLSearchParams({
+          site: 'just', mode: 'explore', cam, camground: '1', hud: '0', radio: '0', mp: '0',
+          scene: '0', res: '1', exag: '1.5', weather: 'live',
+          q: mode.low ? 'low' : 'high', ...(mode.low ? { touch: '1' } : {}),
+        });
+        await c.send('Page.navigate', { url: `${origin}/?${q}` });
+        await settle('!!mmm.liveWeather?.reading && !mmm.terrain.pending && !mmm.trees?.pending');
+        let prevTextures = null;
+        for (const depthCm of DEPTHS) {
+          const state = await read(`(async () => {
+            const lw = mmm.liveWeather;
+            lw.applyReading({
+              source: 'open-meteo', fetchedAt: Date.now(), observedAt: '2026-12-12T12:30',
+              weatherCode: 0, mood: 'clear', rain: 'steady', snowfallIntensity: 'none', precipAmount: 0,
+              temperatureC: -3.0, windKmh: 10, windDirDeg: 290, cloudCover: 15,
+              precipitationMm: 0, rainMm: 0, snowfallCm: 0, snowDepthCm: ${depthCm},
+              freezingRain: false, storm: false,
+            });
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const [e, n] = ${JSON.stringify(cam.split(',').slice(0, 2).map(Number))};
+            const [ve, vn] = mmm.terrain.manifest.village;
+            const s = mmm.terrain.surfaceAt(e - ve, vn - n);
+            const u = mmm.terrain.uniforms;
+            return {
+              winterCover: u.winterCover?.value ?? -1,
+              roadSnow: u.roadSnow?.value ? [u.roadSnow.value.x, u.roadSnow.value.y, u.roadSnow.value.z] : null,
+              highwayCond: lw.forecast.roadConditions.highway,
+              gravelCond: lw.forecast.roadConditions.gravel,
+              surfaceKind: s?.kind ?? -1,
+              textures: mmm.renderer.info.memory.textures,
+            };
+          })()`);
+          if (depthCm === 0) {
+            assert.equal(state.winterCover, 0, `${mode.name}/${placeName} 0 cm December stays brown`);
+            assert.equal(state.highwayCond, 'dry');
+            assert.equal(state.gravelCond, 'dry');
+            assert.deepEqual(state.roadSnow, [0, 0, 0]);
+          } else {
+            assert.ok(state.winterCover > 0, `${mode.name}/${placeName} ${depthCm} cm has snow cover (${state.winterCover})`);
+            assert.equal(state.highwayCond, 'dry', `${mode.name}/${placeName} ${depthCm} cm highway stays ploughed dry`);
+            assert.equal(state.gravelCond, 'snow', `${mode.name}/${placeName} ${depthCm} cm gravel keeps packed snow`);
+            assert.equal(state.roadSnow[0], 0, 'ploughed dry highway roadSnow.x === 0');
+            assert.ok(state.roadSnow[2] >= 0.62, `packed-snow gravel roadSnow.z >= 0.62 (got ${state.roadSnow[2]})`);
+          }
+          if (prevTextures !== null) {
+            assert.equal(state.textures, prevTextures, `${mode.name}/${placeName} ${depthCm} cm adds zero new textures`);
+          }
+          prevTextures = state.textures;
+          if (expectedKind === 3) assert.equal(state.surfaceKind, 3, `${placeName} camera sits on gravel road (kind 3)`);
+          await shot(`snow-depth-${mode.name}-${placeName}-${depthCm}cm`);
+        }
+        if (placeName === 'highway' || placeName === 'gravel-hill') {
+          brake10[`${mode.name}:${placeName}`] = await read(`(() => {
+            mmm.liveWeather.applyReading({
+              source: 'open-meteo', fetchedAt: Date.now(), observedAt: '2026-12-12T12:30',
+              weatherCode: 0, mood: 'clear', rain: 'steady', snowfallIntensity: 'none', precipAmount: 0,
+              temperatureC: -3.0, windKmh: 10, windDirDeg: 290, cloudCover: 15,
+              precipitationMm: 0, rainMm: 0, snowfallCm: 0, snowDepthCm: 10,
+              freezingRain: false, storm: false,
+            });
+            const v = mmm.vehicle, t = mmm.terrain, [e, n, , az] = ${JSON.stringify(cam.split(',').map(Number))};
+            const [ve, vn] = t.manifest.village, heading = az * Math.PI / 180;
+            if (!v.place(e - ve, vn - n, heading)) throw Error('brake position refused for ${placeName}');
+            v.assist = 0;
+            v.vx = 13 * Math.sin(heading); v.vz = -13 * Math.cos(heading); v.speed = 13;
+            for (let i = 0; i < 24; i++) v.update(1 / 120, { throttle: -1, steer: 0, handbrake: false, touch: ${mode.low} });
+            return { speed: v.speed, local: mmm.liveWeather.localCondition.condition, surface: v.surfaceName };
+          })()`);
+        }
+        const glErrors = c.logs.filter(l => /Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION|Uncaught|TypeError|ReferenceError/.test(l));
+        assert.deepEqual(glErrors, [], `${mode.name}/${placeName} zero WebGL/JS errors`);
+      });
+    }
+  }
+  assert.equal(brake10['desktop:highway'].local, 'dry', 'desktop 10 cm highway local condition is dry');
+  assert.equal(brake10['desktop:gravel-hill'].local, 'snow', 'desktop 10 cm gravel hill local condition is snow');
+  assert.ok(brake10['desktop:highway'].speed < brake10['desktop:gravel-hill'].speed,
+    `ploughed highway brakes faster than snow-packed gravel (${brake10['desktop:highway'].speed.toFixed(3)} < ${brake10['desktop:gravel-hill'].speed.toFixed(3)})`);
+  assert.ok(brake10['phone:gravel-hill'].speed < brake10['desktop:gravel-hill'].speed,
+    `phone touch keeps easier braking grip on packed snow (${brake10['phone:gravel-hill'].speed.toFixed(3)} < ${brake10['desktop:gravel-hill'].speed.toFixed(3)})`);
+
+  // Snowy-cache startup (20 cm cached in mmm.liveWeather.v2) -> bare 0 cm refresh restores desktop grass without reload.
+  await withTab(1280, 800, false, `
+    localStorage.clear();
+    const __OrigDate = Date;
+    const __fixedNow = ${FIXED_NOW_MS};
+    window.Date = class extends __OrigDate { constructor(...a) { super(...(a.length ? a : [__fixedNow])); } static now() { return __fixedNow; } };
+    localStorage.setItem('mmm.liveWeather.v2', JSON.stringify({
+      source: 'open-meteo', fetchedAt: __fixedNow, observedAt: '2026-12-12T12:30',
+      weatherCode: 0, mood: 'clear', rain: 'steady', snowfallIntensity: 'none', precipAmount: 0,
+      temperatureC: -3.0, windKmh: 10, windDirDeg: 290, cloudCover: 15,
+      precipitationMm: 0, rainMm: 0, snowfallCm: 0, snowDepthCm: 20, freezingRain: false, storm: false,
+    }));
+  `, async ({ c, read, settle }) => {
+    const q = new URLSearchParams({
+      site: 'just', mode: 'explore', cam: PLACES[0][1], camground: '1', hud: '0', radio: '0', mp: '0',
+      scene: '0', res: '1', exag: '1.5', weather: 'live', q: 'high',
+    });
+    await c.send('Page.navigate', { url: `${origin}/?${q}` });
+    await settle('!!mmm.liveWeather?.reading && !mmm.terrain.pending');
+    const before = await read(`({
+      cover: mmm.terrain.uniforms.winterCover?.value ?? -1,
+      grassVisible: mmm.grass?.group.visible ?? null,
+    })`);
+    assert.equal(before.cover, 1, 'snowy cache boots with deep cover');
+    assert.equal(before.grassVisible, false, 'desktop grass starts buried under 20 cm cached snow');
+    const after = await read(`(async () => {
+      mmm.liveWeather.applyReading({
+        source: 'open-meteo', fetchedAt: Date.now(), observedAt: '2026-12-12T12:45',
+        weatherCode: 0, mood: 'clear', rain: 'steady', snowfallIntensity: 'none', precipAmount: 0,
+        temperatureC: 1.0, windKmh: 10, windDirDeg: 290, cloudCover: 15,
+        precipitationMm: 0, rainMm: 0, snowfallCm: 0, snowDepthCm: 0, freezingRain: false, storm: false,
+      });
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+      return {
+        cover: mmm.terrain.uniforms.winterCover?.value ?? -1,
+        grassVisible: mmm.grass?.group.visible ?? null,
+      };
+    })()`);
+    assert.equal(after.cover, 0, 'bare refresh drops cover to 0');
+    assert.equal(after.grassVisible, true, 'desktop grass returns cleanly after snowy-cache startup refreshes to bare');
+  });
+  console.log('PASS 6: 4-depth snow pictures (0, 3, 10, 40 cm) on village, highway and gravel hill road (desktop + phone), real braking grip, snowy-cache grass return, zero new textures');
+}
 
 console.log('PASS all live-weather-browser checks');
