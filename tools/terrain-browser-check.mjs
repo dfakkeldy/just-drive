@@ -12,11 +12,13 @@ assert.ok(!mutation || mutation === 'dispose-wanted', 'unknown mutation');
 // Account for those live tile owners and pre-existing static landmark/tree/coast geometry caches.
 // Their GPU upload can be lazy; their CPU identities are fixed before the trip. Desktop props and animals
 // load after the reference, and owned prop geometry counts can change. Count those geometries out of that
-// delta, but keep them in the trip-to-trip growth and unowned-resource checks. Remaining scene growth
+// delta, but keep them in the trip-to-trip growth and unowned-resource checks. Guardrails are planned
+// in small steps over many frames, so their chunks also arrive after the reference. They follow the same rule,
+// and each rail geometry must belong to a chunk that is drawn now. Remaining scene growth
 // is at most 12 desktop / 22 phone geometries. No extra non-tile texture is allowed.
 const SCENE_GEOMETRY_LIMIT = { desktop: 12, phone: 22 };
 const sceneGeometries = (memory, mode) => memory.geometries-memory.tileGeometries-memory.staticGeometries
-  -(mode==='desktop' ? (memory.owners.props??0)+(memory.owners.actors??0) : 0);
+  -(mode==='desktop' ? (memory.owners.props??0)+(memory.owners.actors??0)+(memory.owners.rails??0) : 0);
 const failures = [], rows = []; const startedAt = Date.now();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 function bootstrap() {
@@ -196,7 +198,7 @@ async function install() {
   s.memory = () => {
     const geometries = new Set(), textures = new Set(), tileGeometries = new Set(), tileTextures = new Set(), owners = new Map();
     const shapes = new Set([...(trees?.shapes ?? []), ...(trees?.nearShapes ?? [])]);
-    const groups = [[t.group,'terrain'],[t.maskScene,'terrain'],[trees?.group,'trees'],[m.grass?.group,'grass'],[scene.getObjectByName('Roadside props'),'props'],[m.roads?.group,'roads'],[m.landmarks?.group,'landmarks'],[m.coast?.group,'coast'],[m.roadScene?.group,'road-scene'],[m.yard?.group,'yard'],[m.animals?.group,'actors']];
+    const groups = [[t.group,'terrain'],[t.maskScene,'terrain'],[trees?.group,'trees'],[m.grass?.group,'grass'],[scene.getObjectByName('Roadside props'),'props'],[m.roads?.guardrails?.group,'rails'],[m.roads?.group,'roads'],[m.landmarks?.group,'landmarks'],[m.coast?.group,'coast'],[m.roadScene?.group,'road-scene'],[m.yard?.group,'yard'],[m.animals?.group,'actors']];
     const geoOwner = (geometry, object, forced) => {
       if (!geometry || !s.resident.has(geometry)) return;
       let name = forced ?? 'other';
@@ -232,6 +234,7 @@ async function install() {
     for (const uniform of Object.values(m.water?.uniforms ?? {})) addTexture(uniform.value);
     return { geometries: r.info.memory.geometries, textures: r.info.memory.textures, liveGeometries: geometries.size, liveTextures: textures.size,
       tileGeometries: tileGeometries.size, staticGeometries: ['tree-shape-cache','landmarks','coast'].reduce((n,key)=>n+(owners.get(key)?.size??0),0), tileTextures: tileTextures.size, owners:Object.fromEntries([...owners].map(([name,geos])=>[name,geos.size])),
+      railChunks: m.roads?.guardrails?.chunks.filter(chunk=>chunk.mesh&&s.resident.has(chunk.mesh.geometry)).length??0,
       engineG: r.info.memory.geometries - geometries.size, engineT: r.info.memory.textures - textures.size };
   };
   s.picture = async label => {
@@ -366,13 +369,14 @@ async function runMode(input) {
       console.log(`MEASURE ${mode} a ${JSON.stringify({pixels,inventory,memory})}`);
       assert.equal(pixels,0,'reloaded village pixels');
       // Exact owner inventory is the pinned rule: engine offset is fixed, and only 96 spare tile owners may remain.
-      // Desktop props/animals have independent arrival/expiry times. Exclude their owned counts only
+      // Desktop props/animals/guardrails have independent arrival/expiry times. Exclude their owned counts only
       // from this reference delta; the raw trip counts below still include every scene owner.
       const growth=sceneGeometries(final,mode)-sceneGeometries(reference,mode);
       assert.ok(growth>=0&&growth<=SCENE_GEOMETRY_LIMIT[mode],`non-tile geometry growth ${growth} is outside 0..${SCENE_GEOMETRY_LIMIT[mode]}`);
       // Props show and hide on a 350 ms wall-clock timer, so one reading can catch them absent (measured 93, 74, 93, 73, 93).
       // A leak rises from trip to trip: the last two trips may not exceed the first three.
       assert.ok(Math.max(scenes[3],scenes[4])<=Math.max(scenes[0],scenes[1],scenes[2]),`non-tile geometries grow with each trip: ${scenes.join(', ')}`);
+      for (const held of [reference,final]) assert.equal(held.owners.rails??0,held.railChunks,'a rail geometry has no drawn guardrail chunk');
       // A ready tile owns at most a mesh and a mirror geometry, and a normal, a road and a brook texture.
       assert.ok(final.tileGeometries<=2*inventory.ready&&final.tileTextures<=3*inventory.ready,`more tile resources (${final.tileGeometries} geometries, ${final.tileTextures} textures) than ${inventory.ready} ready tiles can own`);
       assert.equal(final.textures-final.tileTextures,reference.textures-reference.tileTextures,'non-tile texture count did not return to baseline');
