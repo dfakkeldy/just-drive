@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Buildings, applyBuildingFoundations, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
 import { roofHeights } from '../web/src/drone.ts';
-import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices } from '../web/src/property-looks.ts';
+import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices, mailboxBakeSignature } from '../web/src/property-looks.ts';
 import { ChristmasDisplays } from '../web/src/christmas/display-builder.ts';
 import { Mail } from '../web/src/mail.ts';
 import { Props } from '../web/src/props.ts';
@@ -649,6 +649,17 @@ const DEFAULT_STYLE = {
   };
   const retired = goneMailboxIndices(buildingSites(allBuildings), applied.goneIds, rawPropsFixture.mailboxes, synthRoadsRaw);
   assert.deepEqual([...retired].sort((a, b) => a - b), [0, 3], 'retires gone house single box (0) and one slot of shared frame (3)');
+  // Swapped-order shared frame regression: gone barn 40 is geometrically closer to slot 3 (y=5081320),
+  // but bake seeds pin slot 3 to live house 50 and slot 4 to gone barn 40 — must retire slot 4 and preserve slot 3.
+  const sigLive50 = mailboxBakeSignature(liveHouseC.x, liveHouseC.y, true);
+  const sigGone40 = mailboxBakeSignature(goneBarn.x, goneBarn.y, true);
+  const swappedFrameBoxes = [
+    ...rawPropsFixture.mailboxes.slice(0, 3),
+    { x: 617005.5, y: 5081320, heading: 270, ...sigLive50, group: 9 },    // 3: closer to gone barn 40, owned by live house 50
+    { x: 617005.5, y: 5081320.6, heading: 270, ...sigGone40, group: 9 },  // 4: farther from gone barn 40, owned by gone barn 40
+  ];
+  const retiredSwapped = goneMailboxIndices(buildingSites(allBuildings), applied.goneIds, swappedFrameBoxes, synthRoadsRaw);
+  assert.deepEqual([...retiredSwapped].sort((a, b) => a - b), [0, 4], 'bake-seed ownership retires gone slot (4) and never removes live neighbour slot (3)');
   const synthRoads = new Roads({ roads: synthRoadsRaw }, village, flatTerrain);
   const propsBefore = new Props(rawPropsFixture, village, flatTerrain);
   const propsAfter = new Props(rawPropsFixture, village, flatTerrain, undefined, [], new Map(), undefined, retired);
@@ -779,7 +790,7 @@ validatePack(westbayPack);
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
   'cansocauseway:pointtupper': 139,
-  'judique:porthood': 21,
+  'judique:porthood': 26,
   'mabou:porthood': 74,
   'pointtupper:westbay': 1,
 };
@@ -809,6 +820,20 @@ function checkCrossAreaPackParity(packs) {
         counts.set(pk, (counts.get(pk) ?? 0) + 1);
         assert.deepEqual(entries[i].look, entries[j].look,
           `shared building look mismatch between ${entries[i].area}:${entries[i].id} and ${entries[j].area}:${entries[j].id} (dist=${dist.toFixed(2)} m)`);
+      }
+    }
+  }
+  // Every gone entry whose UTM anchor lies inside another present pack's mid box must also be marked gone there.
+  for (const e of entries) {
+    if (!e.look.gone) continue;
+    for (const area of presentAreas) {
+      if (area === e.area) continue;
+      const mid = AREA_MID_BOXES[area];
+      if (!mid) continue;
+      if (e.at[0] >= mid[0] && e.at[0] <= mid[2] && e.at[1] >= mid[1] && e.at[1] <= mid[3]) {
+        const twin = entries.find((other) => other.area === area && Math.hypot(other.at[0] - e.at[0], other.at[1] - e.at[1]) <= 1.0);
+        assert.ok(twin && twin.look.gone === true,
+          `missing gone twin in ${area} for ${e.area}:${e.id} at [${e.at[0]}, ${e.at[1]}]`);
       }
     }
   }
@@ -849,6 +874,14 @@ assert.throws(() => checkCrossAreaPackParity([
   cansoPack,
   { ...pointPack, overrides: { ...pointPack.overrides, '503': { group: pointPack.overrides['503'].group, road: pointPack.overrides['503'].road, at: pointPack.overrides['503'].at, gone: true } } },
 ]), /shared building look mismatch/);
+// Deleting a gone twin from an overlapping area (e.g., removing porthood:1879 while judique:148 is gone) must fail clean-clone CI.
+{
+  const { '1879': _omit1879, ...phWithout1879 } = porthoodPack.overrides;
+  assert.throws(() => checkCrossAreaPackParity([
+    judiquePack,
+    { ...porthoodPack, overrides: phWithout1879 },
+  ]), /missing gone twin in porthood for judique:148/);
+}
 
 // 2b. Clean-clone checks for Items 1, 2, and 4 (un-overridden UTM style seed, canonical village kind, hand-built site coverage).
 {
@@ -1423,6 +1456,10 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
     const jFlat = { low: false, exag: 1, seaLevel: 0, heightAt: () => 10, surfaceAt: () => ({ level: 8 }) };
     const jRoadsNet = new Roads({ roads: judiqueRoads }, judiqueManifest.village, jFlat);
     const jRetired = goneMailboxIndices(judiqueSites, judiqueApplied.goneIds, jPropsRaw.mailboxes, judiqueRoads);
+    // Exact Judique ownership check: 148->119, 1052->133 (NOT 132 which belongs to live 681), 407->292.
+    assert.deepEqual([...jRetired].sort((a, b) => a - b), [119, 133, 292],
+      `Judique retired mailboxes must match exact bake ownership [119, 133, 292], got [${[...jRetired].sort((a, b) => a - b).join(', ')}]`);
+    assert.ok(!jRetired.has(132), 'live building 681 mailbox (132) in shared frame 27 must remain active');
     const jpBefore = new Props(jPropsRaw, judiqueManifest.village, jFlat);
     const jpAfter = new Props(jPropsRaw, judiqueManifest.village, jFlat, undefined, [], new Map(), undefined, jRetired);
     const jrBefore = new Route(jRoadsNet, jpBefore, true, 'judique');

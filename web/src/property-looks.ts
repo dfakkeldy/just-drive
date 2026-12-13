@@ -1,4 +1,4 @@
-import type { Building, BuildingStyle } from './buildings';
+import { buildingAnchorSeed, type Building, type BuildingStyle } from './buildings';
 import { canonicalBuildingKind } from './shared-buildings';
 import cansocausewayLooks from './property-looks/cansocauseway.json';
 import glencoeLooks from './property-looks/glencoe.json';
@@ -215,6 +215,72 @@ interface RawMailboxPoint {
   readonly x: number;
   readonly y: number;
   readonly group: number | null;
+  readonly style?: number;
+  readonly tilt?: number;
+  readonly parcelBox?: boolean;
+}
+
+/** Exact MT19937 draw matching Python's `random.Random(mailbox_anchor_seed(x, y, 29))` in pipeline/29_bake_props.py. */
+export function mailboxBakeSignature(x: number, y: number, grouped: boolean): { style: number; tilt: number; parcelBox: boolean } {
+  const seed = buildingAnchorSeed(x, y, 29) >>> 0;
+  const N = 624, M = 397;
+  const mt = new Uint32Array(N);
+  mt[0] = 19650218;
+  for (let i = 1; i < N; i++) mt[i] = (Math.imul(1812433253, mt[i - 1] ^ (mt[i - 1] >>> 30)) + i) >>> 0;
+  const key = [seed];
+  let i = 1, j = 0;
+  for (let k = Math.max(N, key.length); k > 0; k--) {
+    mt[i] = ((mt[i] ^ Math.imul(mt[i - 1] ^ (mt[i - 1] >>> 30), 1664525)) + key[j] + j) >>> 0;
+    i++; j++;
+    if (i >= N) { mt[0] = mt[N - 1]; i = 1; }
+    if (j >= key.length) j = 0;
+  }
+  for (let k = N - 1; k > 0; k--) {
+    mt[i] = ((mt[i] ^ Math.imul(mt[i - 1] ^ (mt[i - 1] >>> 30), 1566083941)) - i) >>> 0;
+    i++;
+    if (i >= N) { mt[0] = mt[N - 1]; i = 1; }
+  }
+  mt[0] = 0x80000000;
+  let idx = N;
+  const next32 = (): number => {
+    if (idx >= N) {
+      for (let kk = 0; kk < N; kk++) {
+        const yw = (mt[kk] & 0x80000000) | (mt[(kk + 1) % N] & 0x7fffffff);
+        mt[kk] = (mt[(kk + M) % N] ^ (yw >>> 1) ^ (yw & 1 ? 0x9908b0df : 0)) >>> 0;
+      }
+      idx = 0;
+    }
+    let yw = mt[idx++];
+    yw ^= yw >>> 11;
+    yw ^= (yw << 7) & 0x9d2c5680;
+    yw ^= (yw << 15) & 0xefc60000;
+    yw ^= yw >>> 18;
+    return yw >>> 0;
+  };
+  const random = (): number => {
+    const a = next32() >>> 5, b = next32() >>> 6;
+    return (a * 67108864 + b) / 9007199254740992;
+  };
+  const randbelow = (n: number): number => {
+    const bits = 32 - Math.clz32(n);
+    for (;;) {
+      const r = next32() >>> (32 - bits);
+      if (r < n) return r;
+    }
+  };
+  let style = randbelow(6);
+  const tilt = Math.round((-4 + 8 * random()) * 100) / 100;
+  const parcelBox = randbelow(6) === 0;
+  const character = random();
+  if (!grouped && character < 0.03) style = character < 0.015 ? 6 : 7;
+  return { style, tilt, parcelBox };
+}
+
+function matchesBakeSignature(mb: RawMailboxPoint, sig: { style: number; tilt: number; parcelBox: boolean }): boolean {
+  return mb.style !== undefined && mb.tilt !== undefined && mb.parcelBox !== undefined
+    && mb.style === sig.style
+    && mb.parcelBox === sig.parcelBox
+    && Math.abs(mb.tilt - sig.tilt) <= 0.011;
 }
 
 function nearestOnPolyline(
@@ -319,11 +385,11 @@ export function goneMailboxIndices(
     }
   }
 
-  const expectedPoint = (b: Building): { px: number; py: number } | null => {
+  const expectedPoint = (b: Building): { roadId: number; s: number; px: number; py: number } | null => {
     const hit = nearestPub(b.x, b.y, 250);
     if (!hit) return null;
     let bestMouthDist = Infinity;
-    let px = hit.px, py = hit.py;
+    let s = hit.s, px = hit.px, py = hit.py;
     for (const m of mouths) {
       if (m.roadId !== hit.road.id || Math.abs(m.s - hit.s) > 40) continue;
       const pts = m.endIndex === 0 ? m.drive.pts : [...m.drive.pts].reverse();
@@ -340,32 +406,44 @@ export function goneMailboxIndices(
         const ds = Math.abs(m.s - hit.s);
         if (ds < bestMouthDist) {
           bestMouthDist = ds;
+          s = m.s;
           px = m.px;
           py = m.py;
         }
       }
     }
-    return { px, py };
+    return { roadId: hit.road.id, s, px, py };
   };
 
+  interface ClaimTarget {
+    readonly id: number;
+    readonly x: number;
+    readonly y: number;
+    readonly roadId: number;
+    readonly s: number;
+    readonly px: number;
+    readonly py: number;
+    readonly isGone: boolean;
+  }
+
   // Compute expected road points for all gone eligible buildings and their nearby non-gone peers.
-  const goneTargets: { id: number; px: number; py: number }[] = [];
+  const goneTargets: ClaimTarget[] = [];
   for (const g of goneEligible) {
     const pt = expectedPoint(g);
-    if (pt) goneTargets.push({ id: g.buildingId ?? g.id, ...pt });
+    if (pt) goneTargets.push({ id: g.buildingId ?? g.id, x: g.x, y: g.y, ...pt, isGone: true });
   }
   if (!goneTargets.length) return retired;
 
-  const liveTargets: { id: number; px: number; py: number }[] = [];
+  const liveTargets: ClaimTarget[] = [];
   for (const b of eligible) {
     const id = b.buildingId ?? b.id;
     if (goneIds.has(id)) continue;
     if (!nearAnyGone(b.x, b.y, 350)) continue;
     const pt = expectedPoint(b);
-    if (pt) liveTargets.push({ id, ...pt });
+    if (pt) liveTargets.push({ id, x: b.x, y: b.y, ...pt, isGone: false });
   }
 
-  // Group mailboxes by frame so shared wooden frames retire one box per gone member without harming live neighbours.
+  // Group mailboxes by frame so shared wooden frames preserve exact bake owner-to-slot identity.
   const groupMembers = new Map<number, number[]>();
   for (let i = 0; i < mailboxes.length; i++) {
     const g = mailboxes[i].group;
@@ -378,6 +456,7 @@ export function goneMailboxIndices(
 
   const MAX_SINGLE_DIST = 35;
   const MAX_FRAME_DIST = 65;
+  const MAX_SIG_DIST = 85;
   const nearestMailboxIndex = (px: number, py: number, maxDist: number): { index: number; dist: number } => {
     let bestIdx = -1;
     let bestDist = maxDist;
@@ -390,21 +469,157 @@ export function goneMailboxIndices(
     }
     return { index: bestIdx, dist: bestDist };
   };
-  const liveFrameClaims = new Map<number, number>();
-  for (const lt of liveTargets) {
-    const hit = nearestMailboxIndex(lt.px, lt.py, MAX_FRAME_DIST);
-    if (hit.index < 0) continue;
-    const g = mailboxes[hit.index].group;
-    if (g !== null) liveFrameClaims.set(g, (liveFrameClaims.get(g) ?? 0) + 1);
-  }
 
+  // Collect claimants per shared frame (both live and gone).
+  const frameClaimants = new Map<number, ClaimTarget[]>();
+  const addFrameClaimant = (g: number, t: ClaimTarget) => {
+    const list = frameClaimants.get(g);
+    if (list) {
+      if (!list.some((x) => x.id === t.id)) list.push(t);
+    } else {
+      frameClaimants.set(g, [t]);
+    }
+  };
+  const goneSingleTargets: ClaimTarget[] = [];
+  const goneResolvedIds = new Set<number>();
+
+  // Assign shared frames first: match every gone target that lands on a shared frame (by bake signature or proximity).
   goneTargets.sort((a, b) => a.id - b.id);
   for (const gt of goneTargets) {
-    // Find nearest unused mailbox within MAX_FRAME_DIST.
-    let bestIdx = -1;
-    let bestDist = MAX_FRAME_DIST;
+    const sigGrouped = mailboxBakeSignature(gt.x, gt.y, true);
+    let sigGroup: number | null = null;
+    let sigDist = MAX_SIG_DIST;
+    for (const [g, members] of groupMembers) {
+      for (const idx of members) {
+        const d = Math.hypot(mailboxes[idx].x - gt.px, mailboxes[idx].y - gt.py);
+        if (d < sigDist && matchesBakeSignature(mailboxes[idx], sigGrouped)) {
+          sigDist = d;
+          sigGroup = g;
+        }
+      }
+    }
+    if (sigGroup !== null) {
+      addFrameClaimant(sigGroup, gt);
+      continue;
+    }
+    const hit = nearestMailboxIndex(gt.px, gt.py, MAX_FRAME_DIST);
+    if (hit.index < 0) continue;
+    const g = mailboxes[hit.index].group;
+    if (g !== null) addFrameClaimant(g, gt);
+    else goneSingleTargets.push(gt);
+  }
+
+  // Attach all live neighbours that belong to any shared frame touched by a gone building.
+  if (frameClaimants.size > 0) {
+    for (const lt of liveTargets) {
+      const sigGrouped = mailboxBakeSignature(lt.x, lt.y, true);
+      let matched = false;
+      for (const g of frameClaimants.keys()) {
+        const members = groupMembers.get(g) ?? [];
+        for (const idx of members) {
+          const d = Math.hypot(mailboxes[idx].x - lt.px, mailboxes[idx].y - lt.py);
+          if (d < MAX_SIG_DIST && matchesBakeSignature(mailboxes[idx], sigGrouped)) {
+            addFrameClaimant(g, lt);
+            matched = true;
+            break;
+          }
+        }
+        if (matched) break;
+      }
+      if (matched) continue;
+      const hit = nearestMailboxIndex(lt.px, lt.py, MAX_FRAME_DIST);
+      if (hit.index >= 0) {
+        const g = mailboxes[hit.index].group;
+        if (g !== null && frameClaimants.has(g)) addFrameClaimant(g, lt);
+      }
+    }
+
+    // Resolve each touched shared frame preserving the bake's exact owner-to-slot association.
+    for (const [g, claimants] of frameClaimants) {
+      const members = groupMembers.get(g) ?? [];
+      if (!members.length) continue;
+      const liveOwnedSlots = new Set<number>();
+      const matchedSlots = new Set<number>();
+      const matchedClaimants = new Set<number>();
+
+      // Pass 1: exact UTM bake-seed fingerprint matching (unambiguously pins owner -> slot).
+      for (const idx of members) {
+        const mb = mailboxes[idx];
+        const liveMatches = claimants.filter((c) => !c.isGone && matchesBakeSignature(mb, mailboxBakeSignature(c.x, c.y, true)));
+        const goneMatches = claimants.filter((c) => c.isGone && matchesBakeSignature(mb, mailboxBakeSignature(c.x, c.y, true)));
+        if (liveMatches.length > 0 && goneMatches.length === 0) {
+          liveOwnedSlots.add(idx);
+          matchedSlots.add(idx);
+          for (const c of liveMatches) matchedClaimants.add(c.id);
+        } else if (goneMatches.length === 1 && liveMatches.length === 0) {
+          retired.add(idx);
+          matchedSlots.add(idx);
+          matchedClaimants.add(goneMatches[0].id);
+          goneResolvedIds.add(goneMatches[0].id);
+        }
+      }
+
+      // Pass 2: fallback for non-UTM / synthetic fixtures using the bake's exact (s, floor(x+0.5), floor(y+0.5)) cluster order.
+      const remSlots = members.filter((idx) => !matchedSlots.has(idx) && !liveOwnedSlots.has(idx));
+      const remClaimants = claimants
+        .filter((c) => !matchedClaimants.has(c.id))
+        .sort((a, b) =>
+          (a.s - b.s)
+          || (Math.floor(a.x + 0.5) - Math.floor(b.x + 0.5))
+          || (Math.floor(a.y + 0.5) - Math.floor(b.y + 0.5))
+          || (a.id - b.id));
+      const remLiveCount = remClaimants.filter((c) => !c.isGone).length;
+      if (remSlots.length > 0 && remClaimants.some((c) => c.isGone)) {
+        if (remClaimants.length === remSlots.length) {
+          for (let k = 0; k < remClaimants.length; k++) {
+            if (remClaimants[k].isGone) {
+              retired.add(remSlots[k]);
+              goneResolvedIds.add(remClaimants[k].id);
+            }
+          }
+        } else if (remSlots.length > remLiveCount) {
+          let budget = remSlots.length - remLiveCount;
+          for (let k = 0; k < remClaimants.length && budget > 0; k++) {
+            if (!remClaimants[k].isGone) continue;
+            const slotIdx = remSlots[Math.min(remSlots.length - 1, Math.round((k * (remSlots.length - 1)) / Math.max(1, remClaimants.length - 1)))];
+            if (!retired.has(slotIdx) && !liveOwnedSlots.has(slotIdx)) {
+              retired.add(slotIdx);
+              goneResolvedIds.add(remClaimants[k].id);
+              budget--;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Resolve single mailboxes (group === null): prefer exact bake-seed match, never steal a live-owned box.
+  for (const gt of goneSingleTargets) {
+    if (goneResolvedIds.has(gt.id)) continue;
+    const sigSingle = mailboxBakeSignature(gt.x, gt.y, false);
+    let sigIdx = -1;
+    let sigDist = MAX_FRAME_DIST;
     for (let i = 0; i < mailboxes.length; i++) {
-      if (retired.has(i)) continue;
+      if (retired.has(i) || mailboxes[i].group !== null) continue;
+      const d = Math.hypot(mailboxes[i].x - gt.px, mailboxes[i].y - gt.py);
+      if (d < sigDist && matchesBakeSignature(mailboxes[i], sigSingle)) {
+        sigDist = d;
+        sigIdx = i;
+      }
+    }
+    if (sigIdx >= 0) {
+      const liveSigClash = liveTargets.some((lt) =>
+        Math.hypot(mailboxes[sigIdx].x - lt.px, mailboxes[sigIdx].y - lt.py) < MAX_FRAME_DIST
+        && matchesBakeSignature(mailboxes[sigIdx], mailboxBakeSignature(lt.x, lt.y, false)));
+      if (!liveSigClash) {
+        retired.add(sigIdx);
+        continue;
+      }
+    }
+    let bestIdx = -1;
+    let bestDist = MAX_SINGLE_DIST;
+    for (let i = 0; i < mailboxes.length; i++) {
+      if (retired.has(i) || mailboxes[i].group !== null) continue;
       const d = Math.hypot(mailboxes[i].x - gt.px, mailboxes[i].y - gt.py);
       if (d < bestDist) {
         bestDist = d;
@@ -413,22 +628,15 @@ export function goneMailboxIndices(
     }
     if (bestIdx < 0) continue;
     const mb = mailboxes[bestIdx];
-    if (mb.group === null) {
-      if (bestDist > MAX_SINGLE_DIST) continue;
-      // Only claim a single mailbox when no live neighbour's expected road point is closer to it.
-      const rivalDist = liveTargets.reduce(
-        (min, lt) => Math.min(min, Math.hypot(mb.x - lt.px, mb.y - lt.py)),
-        Infinity,
-      );
-      if (bestDist < rivalDist) retired.add(bestIdx);
-    } else {
-      const members = (groupMembers.get(mb.group) ?? []).filter((idx) => !retired.has(idx));
-      if (!members.length) continue;
-      const liveClaimants = liveFrameClaims.get(mb.group) ?? 0;
-      if (members.length > liveClaimants || bestDist <= 15) {
-        retired.add(bestIdx);
-      }
-    }
+    const ownedByLive = liveTargets.some((lt) =>
+      Math.hypot(mb.x - lt.px, mb.y - lt.py) < MAX_FRAME_DIST
+      && matchesBakeSignature(mb, mailboxBakeSignature(lt.x, lt.y, false)));
+    if (ownedByLive) continue;
+    const rivalDist = liveTargets.reduce(
+      (min, lt) => Math.min(min, Math.hypot(mb.x - lt.px, mb.y - lt.py)),
+      Infinity,
+    );
+    if (bestDist < rivalDist) retired.add(bestIdx);
   }
   return retired;
 }
