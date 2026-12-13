@@ -201,21 +201,23 @@ if (process.argv.includes('--land')) {
         }
         const sameSide = verifyObservedSpans(entry, matched, road, spans, roads, village);
 
-        // If an endpoint of the entry meets a bridge abutment on this road, verify zero gap (<= 0.05 m).
+        // If an endpoint of the entry meets a bridge abutment on this road, verify zero gap (<= 0.05 m when
+        // within 0.5 m of the abutment, and <= RAIL.pitch for entries ending 0.5..2 m from the abutment).
         const len = roadLength(road);
         for (const [atStart, bound] of [[true, matched.start], [false, matched.end]]) {
           const distToEnd = atStart ? bound : len - bound;
-          if (distToEnd > 0.5) continue;
+          if (distToEnd > 2) continue;
           const endPt = atStart ? road.pts[0] : road.pts[road.pts.length - 1];
           const br = roads.nearest(endPt[0], endPt[1], 3, r => r.bridge && r !== road);
           if (!br || br.dist > 2.5) continue;
           bridgeChecks++;
+          const limit = distToEnd <= 0.5 ? 0.05 : RAIL.pitch;
           if (atStart) {
             const minA = Math.min(...sameSide.map(s => s.a.along));
-            assert.ok(minA <= 0.05 + 1e-6, `${areaId} entry ${idx} (${entry.road}): gap ${minA.toFixed(2)} m at bridge start`);
+            assert.ok(minA <= limit + 1e-6, `${areaId} entry ${idx} (${entry.road}): gap ${minA.toFixed(2)} m at bridge start (limit ${limit} m)`);
           } else {
             const maxB = Math.max(...sameSide.map(s => s.b.along));
-            assert.ok(len - maxB <= 0.05 + 1e-6, `${areaId} entry ${idx} (${entry.road}): gap ${(len - maxB).toFixed(2)} m at bridge end`);
+            assert.ok(len - maxB <= limit + 1e-6, `${areaId} entry ${idx} (${entry.road}): gap ${(len - maxB).toFixed(2)} m at bridge end (limit ${limit} m)`);
           }
         }
         matchedChecks++;
