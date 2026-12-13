@@ -143,10 +143,10 @@ function verifyObservedSpans(entry, matched, road, spans, roads, village) {
   // Regression: a slightly curved approach meeting a bridge deck still reaches the abutment on the inside of the bend.
   const bentNet = new Roads({
     roads: [
-      { id: 1, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: false, pts: [[100, 1000], [100, 1100]], guardrailRuns: [{ start: 60, end: 100, side: 1, posts: 'timber' }] },
-      { id: 2, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: true, pts: [[100, 1100], [101.2, 1120]] },
+      { id: 1, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: false, pts: [[100, 1000], [100, 1099]], guardrailRuns: [{ start: 60, end: 99, side: 1, posts: 'timber' }] },
+      { id: 2, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: true, pts: [[100, 1099], [101.2, 1119]] },
     ],
-  }, [100, 1100], flatTerrain);
+  }, [100, 1099], flatTerrain);
   const bentRoad = bentNet.roads[0];
   const bentAccess = railAccess(bentNet, () => 20, undefined, false, []);
   const bentSpans = planRails(bentRoad, () => 20, bentAccess, 0, roadLength(bentRoad), {});
