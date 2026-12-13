@@ -140,18 +140,19 @@ function verifyObservedSpans(entry, matched, road, spans, roads, village) {
   const obliqueAccess = railAccess(obliqueNet, () => 20, undefined, false, []);
   const obliqueSpans = planRails(obliqueRoad, () => 20, obliqueAccess, 0, roadLength(obliqueRoad), {});
   assert.ok(obliqueSpans.length >= 8, `oblique driveway within half-width*0.5 must not block valid observed rail (got ${obliqueSpans.length} spans)`);
-  // Regression: a slightly curved approach meeting a bridge deck still reaches the abutment on the inside of the bend.
+  // Regression: a slightly curved approach meeting a bridge deck still reaches the abutment on the inside of the bend,
+  // and a non-pitch-multiple road length still closes to 0.00 m at the abutment.
   const bentNet = new Roads({
     roads: [
-      { id: 1, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: false, pts: [[100, 1000], [100, 1099]], guardrailRuns: [{ start: 60, end: 99, side: 1, posts: 'timber' }] },
-      { id: 2, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: true, pts: [[100, 1099], [101.2, 1119]] },
+      { id: 1, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: false, pts: [[100, 1000], [100, 1099.5]], guardrailRuns: [{ start: 60, end: 99.5, side: 1, posts: 'timber' }] },
+      { id: 2, name: 'Test Highway', kind: 1, halfWidth: 3.6, bridge: true, pts: [[100, 1099.5], [104.5, 1119.5]] },
     ],
-  }, [100, 1099], flatTerrain);
+  }, [100, 1099.5], flatTerrain);
   const bentRoad = bentNet.roads[0];
   const bentAccess = railAccess(bentNet, () => 20, undefined, false, []);
   const bentSpans = planRails(bentRoad, () => 20, bentAccess, 0, roadLength(bentRoad), {});
   const bentMax = Math.max(...bentSpans.map(s => s.b.along));
-  assert.ok(roadLength(bentRoad) - bentMax <= RAIL.pitch + 1e-6, `curved bridge approach meets abutment within pitch (gap ${(roadLength(bentRoad) - bentMax).toFixed(2)} m)`);
+  assert.ok(roadLength(bentRoad) - bentMax <= 0.05 + 1e-6, `curved bridge approach meets abutment cleanly (gap ${(roadLength(bentRoad) - bentMax).toFixed(2)} m)`);
 }
 console.log(`PASS synthetic, privacy, bridge-meeting, driveway-clearance and negative fault checks (${OBSERVED_GUARDRAILS.length} entries)`);
 
@@ -200,7 +201,8 @@ if (process.argv.includes('--land')) {
         }
         const sameSide = verifyObservedSpans(entry, matched, road, spans, roads, village);
 
-        // If an endpoint of the entry meets a bridge abutment on this road, verify zero gap (<= RAIL.pitch).
+        // If an endpoint of the entry meets a bridge abutment on this road, verify zero gap (<= 0.05 m when
+        // within 0.5 m of the abutment, and <= RAIL.pitch for entries ending 0.5..2 m from the abutment).
         const len = roadLength(road);
         for (const [atStart, bound] of [[true, matched.start], [false, matched.end]]) {
           const distToEnd = atStart ? bound : len - bound;
@@ -209,12 +211,13 @@ if (process.argv.includes('--land')) {
           const br = roads.nearest(endPt[0], endPt[1], 3, r => r.bridge && r !== road);
           if (!br || br.dist > 2.5) continue;
           bridgeChecks++;
+          const limit = distToEnd <= 0.5 ? 0.05 : RAIL.pitch;
           if (atStart) {
             const minA = Math.min(...sameSide.map(s => s.a.along));
-            assert.ok(minA <= RAIL.pitch + 1e-6, `${areaId} entry ${idx} (${entry.road}): gap ${minA.toFixed(2)} m at bridge start`);
+            assert.ok(minA <= limit + 1e-6, `${areaId} entry ${idx} (${entry.road}): gap ${minA.toFixed(2)} m at bridge start (limit ${limit} m)`);
           } else {
             const maxB = Math.max(...sameSide.map(s => s.b.along));
-            assert.ok(len - maxB <= RAIL.pitch + 1e-6, `${areaId} entry ${idx} (${entry.road}): gap ${(len - maxB).toFixed(2)} m at bridge end`);
+            assert.ok(len - maxB <= limit + 1e-6, `${areaId} entry ${idx} (${entry.road}): gap ${(len - maxB).toFixed(2)} m at bridge end (limit ${limit} m)`);
           }
         }
         matchedChecks++;

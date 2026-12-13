@@ -300,11 +300,13 @@ export class Guardrails {
     };
     const edges = new Map<string, number | null>();
     const edge = (road: Road, side: number, i: number): number | null => {
-      if (i < 0 || i * RAIL.pitch > roadLength(road)) return null;
+      const len = roadLength(road), gridLast = Math.floor(len / RAIL.pitch);
+      const maxI = len - gridLast * RAIL.pitch > 0.05 ? gridLast + 1 : gridLast;
+      if (i < 0 || i > maxI) return null;
       const key = `${road.id},${side},${i}`;
       let h = edges.get(key);
       if (h === undefined) {
-        const s = i * RAIL.pitch;
+        const s = Math.min(len, i * RAIL.pitch);
         const e = railPoint(road, s, side * road.halfWidth), p = railPoint(road, s, side * (road.halfWidth + RAIL.shoulder));
         let road0 = drawn(e.x, e.z);
         const post = drawn(p.x, p.z);

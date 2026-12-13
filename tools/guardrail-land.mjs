@@ -6,10 +6,10 @@ import {nearCoast} from '../web/src/guardrail-rules.ts';
 import {RAIL_PROP_RADII} from '../web/src/props.ts';
 import {applyObservedGuardrails} from '../web/src/observed-guardrails.ts';
 import {Roads} from '../web/src/roads.ts';
-export function railLand(area='terrain'){
+export function railLand(area='terrain',observed=true){
  const base=`data/baked/${area}`,manifest=JSON.parse(readFileSync(`${base}/manifest.json`)),v=manifest.village;
  const rawRoads=JSON.parse(readFileSync(`${base}/roads.json`));
- const roads=new Roads({...rawRoads,roads:applyObservedGuardrails(rawRoads.roads,true)},v,{manifest,cartRoads:false});
+ const roads=new Roads({...rawRoads,roads:observed?applyObservedGuardrails(rawRoads.roads,true):rawRoads.roads},v,{manifest,cartRoads:false});
  const cache=new Map(),exists=Object.fromEntries(Object.entries(manifest.levels).map(([k,v])=>[k,new Set(v)]));let reads=0;
  const sample=(x,z,coarse=false,maxLevel=8)=>{
   const east=x+v[0]-manifest.origin[0],south=z-v[1]+manifest.origin[1];let level=maxLevel,size=manifest.size/2**level,i=Math.floor(east/size),j=Math.floor(south/size);

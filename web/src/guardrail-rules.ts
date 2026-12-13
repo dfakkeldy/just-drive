@@ -74,7 +74,9 @@ export function* planRailSteps(road: Road, ground: Ground, access: Access, start
     const points: RailPoint[] = [], states: (boolean | null)[] = [], seeds: boolean[] = [];
     // Sample the window first, then extend each open edge until a hard break or an
     // unjoinable shallow interval. No finite halo can contain every seeded run.
-    const last = Math.floor(roadLength(road) / RAIL.pitch), join = Math.floor(RAIL.join / RAIL.pitch);
+    const len = roadLength(road), gridLast = Math.floor(len / RAIL.pitch);
+    const hasEndCap = len - gridLast * RAIL.pitch > 0.05 && !!road.guardrailRuns?.some(r => r.side === side && len >= r.start - 1e-6 && len <= r.end + 0.5);
+    const last = hasEndCap ? gridLast + 1 : gridLast, join = Math.floor(RAIL.join / RAIL.pitch);
     let left = lo, right = hi, phase = 0;
     const open = (atStart: boolean): boolean => {
       let shallow = 0;
@@ -86,7 +88,7 @@ export function* planRailSteps(road: Road, ground: Ground, access: Access, start
       return true;
     };
     for (let i = lo; ; ) {
-      const s = i * RAIL.pitch, p = railPoint(road, s, side * (road.halfWidth + RAIL.shoulder));
+      const s = Math.min(len, i * RAIL.pitch), p = railPoint(road, s, side * (road.halfWidth + RAIL.shoulder));
       let state: boolean | null = null, seeded = false;
       yield; // One bounded station of planning; synchronous callers exhaust this iterator.
       station: {
@@ -96,7 +98,8 @@ export function* planRailSteps(road: Road, ground: Ground, access: Access, start
         const h20 = at(RAIL.nearProbe), h50 = at(RAIL.seedProbe), h80 = at(RAIL.extendProbe), h120 = at(RAIL.broadProbe);
         if (h === null || post === null || h20 === null || h50 === null || h80 === null || h120 === null) break station;
         // An observed run keeps ground/access gates, overriding the inferred canopy/drop/coast tests.
-        const observed = road.guardrailRuns?.some(r => r.side === side && s >= r.start && s <= r.end);
+        const startTol = s <= 1e-6 ? 0.5 : 0, endTol = s >= len - 1e-6 ? 0.5 : 0;
+        const observed = road.guardrailRuns?.some(r => r.side === side && s >= r.start - startTol && s <= r.end + endTol);
         if (observed) { state = true; seeded = true; break station; }
         const canopy = (sign: number) => {
           const a = railPoint(road, s, sign * (road.halfWidth + 20)), b = railPoint(road, s, sign * (road.halfWidth + 30));
@@ -139,9 +142,9 @@ function railLine(road: Road, side: number): Float64Array {
   let sides=offsetLengths.get(road);if(!sides)offsetLengths.set(road,sides=new Map());
   let cum=sides.get(side);
   if(!cum){
-    const count=Math.floor(roadLength(road)/RAIL.pitch)+1;cum=new Float64Array(count);
+    const len=roadLength(road),gridLast=Math.floor(len/RAIL.pitch),count=gridLast+1+(len-gridLast*RAIL.pitch>0.05?1:0);cum=new Float64Array(count);
     let a=railPoint(road,0,side*(road.halfWidth+RAIL.shoulder));
-    for(let i=1;i<count;i++){const b=railPoint(road,i*RAIL.pitch,side*(road.halfWidth+RAIL.shoulder));cum[i]=cum[i-1]+Math.hypot(b.x-a.x,b.z-a.z);a=b;}
+    for(let i=1;i<count;i++){const b=railPoint(road,Math.min(len,i*RAIL.pitch),side*(road.halfWidth+RAIL.shoulder));cum[i]=cum[i-1]+Math.hypot(b.x-a.x,b.z-a.z);a=b;}
     sides.set(side,cum);
   }
   return cum;
