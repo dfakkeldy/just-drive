@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Buildings, applyBuildingFoundations, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
-import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks } from '../web/src/property-looks.ts';
+import { roofHeights } from '../web/src/drone.ts';
+import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices } from '../web/src/property-looks.ts';
+import { ChristmasDisplays } from '../web/src/christmas/display-builder.ts';
+import { Mail } from '../web/src/mail.ts';
+import { Props } from '../web/src/props.ts';
+import { Roads } from '../web/src/roads.ts';
+import { Route } from '../web/src/route.ts';
+import { Ruts } from '../web/src/ruts.ts';
+import { makeDay } from '../web/src/shift-rules.ts';
+import { dailyPlan, drawCard, supplyFor } from '../web/src/daily-rules.ts';
+import { placeYard } from '../web/src/yard-props-rules.ts';
 import { AREA_MID_BOXES, buildingAnchorSeed, buildingFallbackHash, canonicalBuildingKind, harmonizeSharedBuildings, isSharedBuildingPosition } from '../web/src/shared-buildings.ts';
 import { AREAS } from '../web/src/area.ts';
 import { CANAL_ROUTE } from '../web/src/canal-route.ts';
@@ -449,18 +459,259 @@ const DEFAULT_STYLE = {
   }
 }
 
+// 1b. Gone buildings: leaves nothing behind (mesh, wings, clear boxes, roof collision, Christmas lights/display,
+// lawn, ruts, lot props, yard props, roof-animal candidates, service drops, mailboxes) and preserves all other mail stops.
+{
+  const village = [617000, 5081000];
+  const mkFoot = (cx, cy, l = 12, w = 8) => [[cx - w / 2, cy - l / 2], [cx + w / 2, cy - l / 2], [cx + w / 2, cy + l / 2], [cx - w / 2, cy + l / 2]];
+  // House 10 (winged: primary 10 + wing 11) is marked gone; House 20 and House 30 stay live.
+  // House 10 is also a valid roofcat candidate (house, gable, ridge < 6, length < 18, within 24 m of public road).
+  const goneSite = {
+    id: 10, x: 617020, y: 5081060, ground: 10, axisDeg: 0, length: 12, width: 8, eave: 2.8, ridge: 4.8,
+    footprint: mkFoot(617020, 5081060, 12, 8), roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+  };
+  const gonePrimary = { ...goneSite, id: 10, buildingId: 10, site: goneSite };
+  const goneWing = {
+    id: 11, buildingId: 10, x: 617026, y: 5081062, ground: 10, axisDeg: 90, length: 6, width: 5, eave: 2.6, ridge: 4.1,
+    footprint: mkFoot(617026, 5081062, 6, 5), roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+  };
+  const liveHouseA = {
+    id: 20, x: 617020, y: 5081180, ground: 10, axisDeg: 0, length: 14, width: 9, eave: 2.8, ridge: 5.2,
+    footprint: mkFoot(617020, 5081180, 14, 9), roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+  };
+  const liveHouseB = {
+    id: 30, x: 616982, y: 5081065, ground: 10, axisDeg: 0, length: 13, width: 8, eave: 2.8, ridge: 5.0,
+    footprint: mkFoot(616982, 5081065, 13, 8), roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+  };
+  // Gone barn 40 shares a 2-box wooden frame with live house 50 across the highway.
+  const goneBarn = {
+    id: 40, x: 617024, y: 5081320, ground: 10, axisDeg: 0, length: 18, width: 12, eave: 3.0, ridge: 6.2,
+    footprint: mkFoot(617024, 5081320, 18, 12), roof: 'gable', kind: 'barn', confidence: 0.9, nearRoad: 1,
+  };
+  const liveHouseC = {
+    id: 50, x: 616976, y: 5081330, ground: 10, axisDeg: 0, length: 13, width: 9, eave: 2.8, ridge: 5.1,
+    footprint: mkFoot(616976, 5081330, 13, 9), roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+  };
+  const allBuildings = [gonePrimary, goneWing, liveHouseA, liveHouseB, goneBarn, liveHouseC];
+  const gonePack = {
+    version: 1, area: 'judique', groups: { g: { label: 'G', roads: ['Highway 19'] } },
+    overrides: {
+      '10': { group: 'g', road: 'Highway 19', at: [617020, 5081060], gone: true },
+      '40': { group: 'g', road: 'Highway 19', at: [617024, 5081320], gone: true },
+    },
+  };
+  const applied = applyPropertyLookPack(gonePack, allBuildings, { '10': DEFAULT_STYLE, '20': DEFAULT_STYLE });
+  assert.ok(applied, 'gone-only pack applies cleanly');
+  assert.deepEqual([...applied.goneIds].sort((a, b) => a - b), [10, 40], 'goneIds captures matched gone primaries');
+  assert.equal(applied.styles['10'], undefined, 'gone building receives no style entry');
+  assert.equal(applied.roofBoxes.length, 0, 'gone building emits no roofBox');
+  // Primary AND wing must both be gone.
+  const remainingIds = applied.buildings.map((b) => b.id);
+  assert.ok(!remainingIds.includes(10) && !remainingIds.includes(11) && !remainingIds.includes(40),
+    `gone primaries and wings removed from applied.buildings (got ${remainingIds})`);
+  const activeList = filterGoneBuildings(allBuildings, applied.goneIds);
+  const activeProps = filterGoneBuildings(buildingSites(allBuildings), applied.goneIds);
+  assert.deepEqual(activeList.map((b) => b.id), [20, 30, 50]);
+  assert.deepEqual(activeProps.map((b) => b.id), [20, 30, 50]);
+
+  // 1) Mesh & clear boxes: building only the gone primary + wing after apply must emit 0 triangles and 0 clear boxes.
+  const onlyGoneApplied = applyPropertyLookPack(gonePack, [gonePrimary, goneWing], { '10': DEFAULT_STYLE });
+  const onlyGoneMesh = new Buildings(onlyGoneApplied.buildings, village, 1, 0, onlyGoneApplied.styles);
+  assert.equal(onlyGoneMesh.triangles, 0, 'gone building + wing draws zero triangles');
+  assert.equal(onlyGoneMesh.clear.length, 0, 'gone building + wing leaves zero clear/occluder boxes');
+  onlyGoneMesh.mesh.geometry.dispose();
+  onlyGoneMesh.mesh.material.dispose();
+  // Negative control: leaking the wing leaves geometry and clear boxes behind.
+  const leakedWingMesh = new Buildings([goneWing], village, 1, 0, {});
+  assert.ok(leakedWingMesh.triangles > 0 && leakedWingMesh.clear.length > 0, 'control: leaked wing leaves mesh + clear boxes');
+  leakedWingMesh.mesh.geometry.dispose();
+  leakedWingMesh.mesh.material.dispose();
+
+  // 2) Roof collision (drone floor): -Infinity over gone primary and wing; finite if leaked.
+  const activeRoofAt = roofHeights(activeList, village, 1, 0);
+  const leakedRoofAt = roofHeights(allBuildings, village, 1, 0);
+  assert.equal(activeRoofAt(goneSite.x - village[0], village[1] - goneSite.y), -Infinity, 'no drone roof collision over gone primary');
+  assert.equal(activeRoofAt(goneWing.x - village[0], village[1] - goneWing.y), -Infinity, 'no drone roof collision over gone wing');
+  assert.ok(Number.isFinite(leakedRoofAt(goneWing.x - village[0], village[1] - goneWing.y)), 'control: leaked wing has finite roof collision');
+
+  // 3) Christmas display & lights: zero decorated houses and zero light pools for a gone building (even if targeted by galleryHouse).
+  const xmasGone = new ChristmasDisplays({
+    area: 'judique',
+    buildings: onlyGoneApplied.buildings,
+    styles: onlyGoneApplied.styles,
+    village,
+    exag: 1,
+    seaLevel: 0,
+    low: false,
+    nightLevel: 1,
+    groundAt: () => 10,
+    galleryHouse: 10,
+  });
+  assert.equal(xmasGone.houses.length, 0, 'gone building receives no Christmas display');
+  assert.equal(xmasGone.lightPools.length, 0, 'gone building leaves no Christmas light pools');
+  assert.equal(xmasGone.showcaseLightPools.length, 0, 'gone building leaves no showcase light pools');
+  const xmasControl = new ChristmasDisplays({
+    area: 'judique',
+    buildings: [gonePrimary, goneWing],
+    styles: { '10': DEFAULT_STYLE },
+    village,
+    exag: 1,
+    seaLevel: 0,
+    low: false,
+    nightLevel: 1,
+    groundAt: () => 10,
+    galleryHouse: 10,
+  });
+  assert.ok(xmasControl.houses.length > 0 && xmasControl.lightPools.length > 0, 'control: non-gone house gets Christmas display & lights');
+
+  // 4) Lot props & yard props: zero props owned by gone houses or barns.
+  const synthRoadsRaw = [
+    { id: 1, name: 'Highway 19', kind: 1, halfWidth: 3.5, bridge: false, pts: [[617000, 5081000], [617000, 5081450]] },
+  ];
+  const synthRoadsWorld = synthRoadsRaw.map((r) => ({
+    ...r,
+    pts: r.pts.map(([e, n]) => [e - village[0], village[1] - n]),
+  }));
+  const lotPropsAfter = chooseLotProps({
+    houses: activeProps.filter((b) => b.kind === 'house').map((b) => ({
+      id: b.id, x: b.x - village[0], z: village[1] - b.y, axis: 0, length: b.length, width: b.width,
+      footprint: b.footprint.map(([e, n]) => [e - village[0], village[1] - n]),
+    })),
+    buildings: activeList.map((b) => ({ id: b.buildingId ?? b.id, footprint: b.footprint.map(([e, n]) => [e - village[0], village[1] - n]) })),
+    roads: synthRoadsWorld,
+    obstacles: [],
+    excluded: [],
+  });
+  assert.ok(lotPropsAfter.every((p) => p.house !== 10 && p.house !== 40), 'no lot props at gone buildings');
+  const yardAfter = placeYard({
+    buildings: activeProps.map((b) => ({ id: b.id, x: b.x - village[0], z: village[1] - b.y, kind: b.kind, axis: 0, length: b.length, width: b.width })),
+    mailboxes: [],
+    publicRoad: (x, z, reach) => (Math.abs(x) <= reach ? { dist: Math.abs(x), x: 0, z, heading: 0, halfWidth: 3.5 } : null),
+    anyRoad: (x, z, reach) => (Math.abs(x) <= reach ? { dist: Math.abs(x), x: 0, z, heading: 0, halfWidth: 3.5 } : null),
+    place: () => 'route',
+    excluded: [],
+  });
+  assert.ok(yardAfter.every((p) => p.owner !== 10 && p.owner !== 40), 'no yard props or bales at gone buildings');
+
+  // 5) Lawn ruts & Mail lawn-delivery detection: driving or dropping mail on grass at the gone house leaves no ruts and no lawn delivery.
+  const flatTerrain = {
+    low: false, exag: 1, seaLevel: 0,
+    manifest: { size: 16384, origin: [609000, 5089000], village },
+    heightAt: () => 10,
+    surfaceAt: (x) => ({ level: 8, canopy: 0, roadDist: Math.abs(x), halfWidth: 3.5, kind: 0, deck: false, water: false, mineral: false, lotAsphalt: false }),
+    paved: null,
+  };
+  let goneRutHits = 0, controlRutHits = 0;
+  const rutsAfter = new Ruts(flatTerrain, activeProps, village, false, () => { goneRutHits++; });
+  const rutsControl = new Ruts(flatTerrain, buildingSites([gonePrimary]), village, false, () => { controlRutHits++; });
+  const gx = goneSite.x - village[0] + 2, gz = village[1] - goneSite.y;
+  for (let step = 0; step < 8; step++) {
+    const carState = { x: gx, z: gz - step * 1.0, y: 10, vx: 0, vz: -4, heading: 0, airborne: false, spec: { locomotion: 'wheels' } };
+    rutsAfter.update(carState, step);
+    rutsControl.update(carState, step);
+  }
+  assert.equal(rutsAfter.count, 0, 'no tyre ruts drawn on grass at gone house');
+  assert.equal(goneRutHits, 0, 'no lawnDamage complaint at gone house');
+  assert.ok(rutsControl.count > 0 && controlRutHits > 0, 'control: non-gone house records ruts and lawnDamage');
+  const mailAfter = new Mail(flatTerrain, null, activeProps, village, false);
+  const mailControl = new Mail(flatTerrain, null, buildingSites([gonePrimary]), village, false);
+  // Access private miss() via a landed piece at goneSite's grass edge (617030, 5081060 — >45 m from liveHouseB at 616982).
+  mailAfter['miss']({ x: 30, y: 10, z: -60, kind: 0 });
+  mailControl['miss']({ x: 30, y: 10, z: -60, kind: 0 });
+  assert.equal(mailAfter.lawn, 0, 'missed mail at gone house is not a lawn delivery');
+  assert.equal(mailAfter.ditch, 1, 'missed mail at gone house counts as ditch');
+  assert.equal(mailControl.lawn, 1, 'control: missed mail at non-gone house counts as lawn delivery');
+
+  // 6) Roof-animal candidates: gone primary + wing excluded from roofBuildings.
+  const roofCands = activeList.filter((b) => (b.buildingId === undefined || b.buildingId === b.id) && (b.kind === 'shed' || b.kind === 'house') && b.roof === 'gable' && b.ridge < 6 && b.length < 18);
+  assert.ok(!roofCands.some((b) => b.id === 10 || b.id === 11), 'no roof-animal candidate on gone house or its wing');
+
+  // 7) Service drops: drops for gone buildings are removed while live buildings keep theirs.
+  const dropsAfter = filterGoneServiceDrops([
+    { building: 10, road: 1, n: 0, x: 617020, y: 5081060, height: 4, ground: 10, groundX: 617020, groundY: 5081060 },
+    { building: 20, road: 1, n: 1, x: 617020, y: 5081180, height: 4, ground: 10, groundX: 617020, groundY: 5081180 },
+  ], applied.goneIds);
+  assert.deepEqual(dropsAfter.map((d) => d.building), [20], 'service drop removed for gone building only');
+
+  // 8) Mailboxes, routes, daily draws and shared-frame retirement: same stops and order less removed, zero drift for other stops.
+  const rawPropsFixture = {
+    crs: 'EPSG:2961',
+    mailboxes: [
+      { x: 617005.5, y: 5081060, heading: 270, style: 0, tilt: 0, group: null, parcelBox: false }, // 0: gone house 10
+      { x: 616994.5, y: 5081065, heading: 90, style: 1, tilt: 0, group: null, parcelBox: false },  // 1: live house 30
+      { x: 617005.5, y: 5081180, heading: 270, style: 2, tilt: 0, group: null, parcelBox: false }, // 2: live house 20
+      { x: 617005.5, y: 5081320, heading: 270, style: 3, tilt: 0, group: 9, parcelBox: false },    // 3: shared frame (gone barn 40)
+      { x: 617005.5, y: 5081320.6, heading: 270, style: 4, tilt: 0, group: 9, parcelBox: false },  // 4: shared frame (live house 50)
+    ],
+    communityBoxes: [],
+    poles: [],
+    serviceDrops: [],
+  };
+  const retired = goneMailboxIndices(buildingSites(allBuildings), applied.goneIds, rawPropsFixture.mailboxes, synthRoadsRaw);
+  assert.deepEqual([...retired].sort((a, b) => a - b), [0, 3], 'retires gone house single box (0) and one slot of shared frame (3)');
+  const synthRoads = new Roads({ roads: synthRoadsRaw }, village, flatTerrain);
+  const propsBefore = new Props(rawPropsFixture, village, flatTerrain);
+  const propsAfter = new Props(rawPropsFixture, village, flatTerrain, undefined, [], new Map(), undefined, retired);
+  assert.equal(propsAfter.totalCustomers, propsBefore.totalCustomers - 2, 'totalCustomers drops by exact retired count');
+  assert.equal(propsAfter.activeMail.length, propsBefore.mail.length - 2, 'activeMail excludes retired boxes');
+  assert.equal(propsAfter.railObstacles.length, propsBefore.railObstacles.length - 2, 'railObstacles excludes retired boxes');
+  assert.equal(propsAfter.nearestMailbox(5.5, -60, 5), null, 'nearestMailbox ignores retired box 0');
+  assert.equal(propsAfter.mailAim(0), null, 'mailAim returns null for retired box 0');
+  assert.equal(propsAfter.serve(0), 0, 'serve ignores retired box 0');
+  assert.equal(propsAfter.knockMailbox(0, 1, 0), 0, 'knockMailbox ignores retired box 0');
+  const routeBefore = new Route(synthRoads, propsBefore, true, 'judique');
+  const routeAfter = new Route(synthRoads, propsAfter, true, 'judique');
+  for (let r = 0; r < routeBefore.runs.length; r++) {
+    const beforeIds = routeBefore.runs[r].stops.map((s) => s.index);
+    const afterIds = routeAfter.runs[r].stops.map((s) => s.index);
+    assert.deepEqual(afterIds, beforeIds.filter((i) => !retired.has(i)), `run ${r} keeps exact stops and order less retired`);
+  }
+  for (let day = 1; day <= 32; day++) {
+    for (const christmas of [false, true]) {
+      const rB = routeBefore.forDay(day), rA = routeAfter.forDay(day);
+      const dB = makeDay(day, propsBefore.mail.length, { ...rB, allRural: routeBefore.rural, downCandidates: routeBefore.downCandidates }, false, [], christmas);
+      const dA = makeDay(day, propsAfter.mail.length, {
+        ...rA, allRural: routeAfter.rural, downCandidates: routeAfter.downCandidates,
+        seedRural: rA.seedRural ?? rA.rural, seedAllRural: routeAfter.seedRural, seedDownCandidates: routeAfter.seedDownCandidates,
+      }, false, [], christmas);
+      for (let i = 0; i < propsBefore.mail.length; i++) {
+        if (retired.has(i)) {
+          assert.deepEqual([dA.pieces[i], dA.stuffed[i], dA.down[i], dA.flags[i]], [0, false, false, false], `retired box ${i} has no mail on day ${day}`);
+        } else {
+          assert.deepEqual([dA.pieces[i], dA.stuffed[i], dA.down[i], dA.flags[i]], [dB.pieces[i], dB.stuffed[i], dB.down[i], dB.flags[i]],
+            `live box ${i} unchanged on day ${day} (christmas=${christmas})`);
+        }
+      }
+    }
+  }
+  // Daily plan & bingo card are unaffected by gone houses as long as houses remain.
+  const planA = dailyPlan('2026-12-12', 'mabou');
+  const cardBefore = drawCard(planA.seed, supplyFor(planA, { boxes: true, lawns: true, relief: true, painter: true, fish: true }));
+  const cardAfter = drawCard(planA.seed, supplyFor(planA, { boxes: propsAfter.activeMail.length > 0, lawns: activeProps.some((b) => b.kind === 'house'), relief: true, painter: true, fish: true }));
+  assert.deepEqual(cardAfter, cardBefore, 'daily bingo card unchanged');
+
+  // 9) ?looks=0 wiring guard in web/src/main.ts: looks=0 skips applyPropertyLooks so goneIds stays empty.
+  const mainText = fs.readFileSync('web/src/main.ts', 'utf8');
+  assert.match(mainText, /params\.get\('looks'\)\s*!==\s*'0'[\s\S]{0,120}applyPropertyLooks/, 'main.ts gates applyPropertyLooks on ?looks=0');
+  assert.match(mainText, /const goneIds\s*=\s*propertyLooks\?\.goneIds\s*\?\?\s*new Set/, 'main.ts leaves goneIds empty when ?looks=0');
+  assert.match(mainText, /filterGoneServiceDrops\(/, 'main.ts filters gone service drops');
+  assert.match(mainText, /goneMailboxIndices\(/, 'main.ts retires gone mailboxes');
+  assert.match(mainText, /!goneIds\.has\(b\.buildingId\s*\?\?\s*b\.id\)/, 'main.ts excludes gone buildings from extraRoofAt');
+}
+
 // 2. Clean-clone pack validation (runs in CI without data/)
 const mabouPack = areaPropertyLooks('mabou');
 assert.ok(mabouPack && mabouPack.version === 1 && mabouPack.area === 'mabou');
 const ALLOWED_PACK_KEYS = new Set(['version', 'area', 'groups', 'overrides']);
 const ALLOWED_GROUP_KEYS = new Set(['label', 'roads']);
 const ALLOWED_OVERRIDE_KEYS = new Set([
-  'group', 'road', 'at', 'kind', 'eave', 'ridge',
+  'group', 'road', 'at', 'kind', 'eave', 'ridge', 'gone',
   'wall', 'roof', 'trim', 'roofMaterial', 'entrance', 'chimney', 'dormer', 'shutters',
   'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'boardAndBatten', 'metalCladding',
   'bareEnd', 'barnDoors', 'solarSide', 'steppedShed', 'windowWall', 'doorWindows',
   'roofShape', 'front', 'siloPosition', 'storeys', 'dormers', 'attachedGarage', 'storefront',
 ]);
+const ALLOWED_GONE_KEYS = new Set(['group', 'road', 'at', 'gone']);
 const ALLOWED_BARE_END_KEYS = new Set(['side', 'wall']);
 const ALLOWED_FRONT_KEYS = new Set(['end', 'side']);
 const ALLOWED_GARAGE_KEYS = new Set(['end', 'side', 'offset', 'width', 'doors', 'door']);
@@ -491,6 +742,11 @@ function validatePack(pack) {
     assert.ok(typeof ov.road === 'string' && ov.road.length > 0, `missing road for building ${id}`);
     assert.ok(pack.groups[ov.group].roads.includes(ov.road), `road ${ov.road} not listed in group ${ov.group} for building ${id}`);
     assert.ok(Array.isArray(ov.at) && ov.at.length === 2 && ov.at.every((v) => typeof v === 'number' && Number.isFinite(v)), `invalid at coords for ${id}`);
+    if (ov.gone !== undefined) {
+      assert.strictEqual(ov.gone, true, `gone must be true for ${id}`);
+      assertAllowedKeys(ov, ALLOWED_GONE_KEYS, `gone override ${id}`);
+      continue;
+    }
     if (ov.kind !== undefined) assert.ok(VALID_KINDS.has(ov.kind), `invalid kind ${ov.kind} for ${id}`);
     if (ov.eave !== undefined) assert.ok(typeof ov.eave === 'number' && Number.isFinite(ov.eave) && ov.eave > 1 && ov.eave < 25, `invalid eave for ${id}`);
     if (ov.ridge !== undefined) assert.ok(typeof ov.ridge === 'number' && Number.isFinite(ov.ridge) && ov.ridge > 1.5 && ov.ridge < 35, `invalid ridge for ${id}`);
@@ -576,6 +832,23 @@ assert.throws(() => checkCrossAreaPackParity([
   pointPack,
   { ...westbayPack, overrides: {} },
 ]), /shared override membership dropped for pointtupper:westbay/);
+// Self-tests for gone rules: a gone entry must have no colours/style fields, gone must be true, and overlapping areas must agree.
+assert.throws(() => validatePack({
+  version: 1, area: 'test', groups: { g: { label: 'G', roads: ['Highway 19'] } },
+  overrides: { '1': { group: 'g', road: 'Highway 19', at: [0, 0], gone: true, wall: '#ffffff' } },
+}), /unexpected key "wall"/);
+assert.throws(() => validatePack({
+  version: 1, area: 'test', groups: { g: { label: 'G', roads: ['Highway 19'] } },
+  overrides: { '1': { group: 'g', road: 'Highway 19', at: [0, 0], gone: true, kind: 'house' } },
+}), /unexpected key "kind"/);
+assert.throws(() => validatePack({
+  version: 1, area: 'test', groups: { g: { label: 'G', roads: ['Highway 19'] } },
+  overrides: { '1': { group: 'g', road: 'Highway 19', at: [0, 0], gone: false } },
+}), /gone must be true/);
+assert.throws(() => checkCrossAreaPackParity([
+  cansoPack,
+  { ...pointPack, overrides: { ...pointPack.overrides, '503': { group: pointPack.overrides['503'].group, road: pointPack.overrides['503'].road, at: pointPack.overrides['503'].at, gone: true } } },
+]), /shared building look mismatch/);
 
 // 2b. Clean-clone checks for Items 1, 2, and 4 (un-overridden UTM style seed, canonical village kind, hand-built site coverage).
 {
@@ -692,6 +965,27 @@ assert.throws(() => checkCrossAreaPackParity([
   assert.match(mainSrc, /TroyTrailheadSite\.forArea\(AREA\.id,\s*manifest\.village,\s*manifest\.mid\)/, 'main.ts gates TroyTrailheadSite by manifest.mid');
 }
 
+function structuralBaseline(list, styles, pack) {
+  // Apply only surveyed geometry corrections (kind, eave, ridge, storeys) while keeping gone buildings in the baseline.
+  // Fixing misclassified windowless barns/sheds into houses adds real windows; styling extras still must add <= 0 tris.
+  const bOut = list.map((b) => {
+    const id = String(b.buildingId ?? b.id);
+    const ov = pack.overrides[id];
+    if (!ov || ov.gone) return b;
+    const next = { ...b };
+    if (ov.kind !== undefined) next.kind = ov.kind;
+    if (ov.eave !== undefined && (b.buildingId === undefined || b.buildingId === b.id)) next.eave = ov.eave;
+    if (ov.ridge !== undefined && (b.buildingId === undefined || b.buildingId === b.id)) next.ridge = ov.ridge;
+    return next;
+  });
+  const sOut = { ...styles };
+  for (const [id, ov] of Object.entries(pack.overrides)) {
+    if (ov.gone || ov.storeys === undefined || !sOut[id]) continue;
+    sOut[id] = { ...sOut[id], storeys: ov.storeys };
+  }
+  return { buildings: bOut, styles: sOut };
+}
+
 const styleHash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 function assertSlopeSafe(areaLabel, id, ov, site, bakedStyle, rise) {
   if (rise < 0.5) return;
@@ -753,7 +1047,7 @@ if (fs.existsSync(`${terrainDir}/manifest.json`)) {
 
   const applied = applyPropertyLooks('mabou', rawBuildings, bakedStyles);
   const overrideCount = Object.keys(mabouPack.overrides).length;
-  assert.ok(applied && Object.keys(applied.styles).length === overrideCount, 'every override matched its anchored property');
+  assert.ok(applied && Object.keys(applied.styles).length + applied.goneIds.size === overrideCount, 'every override matched its anchored property');
   readBuildingStyles({ version: 1, styles: applied.styles });
 
   for (const [id, ov] of Object.entries(mabouPack.overrides)) {
@@ -851,7 +1145,7 @@ if (fs.existsSync(`${pointTerrain}/manifest.json`) && fs.existsSync(`${pointTerr
   }
   const pointApplied = applyPropertyLooks('pointtupper', pointBuildings, pointBaked);
   const pointCount = Object.keys(pointPack.overrides).length;
-  assert.ok(pointApplied && Object.keys(pointApplied.styles).length === pointCount, 'every Point Tupper override matched its anchored property');
+  assert.ok(pointApplied && Object.keys(pointApplied.styles).length + pointApplied.goneIds.size === pointCount, 'every Point Tupper override matched its anchored property');
   readBuildingStyles({ version: 1, styles: pointApplied.styles });
   for (const [id, ov] of Object.entries(pointPack.overrides)) {
     const site = pointSiteById.get(id);
@@ -952,8 +1246,8 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
     phHasSouthOverlap || !(ov.group === 'shore-road-south-overlap' && ov.at[1] < phManifest.mid[1]));
   const phApplied = applyPropertyLooks('porthood', phBaseDrawn, phBaked);
   const phCount = phActiveEntries.length;
-  assert.ok(phApplied && Object.keys(phApplied.styles).length === phCount,
-    `every active Port Hood override matched its anchored property (${Object.keys(phApplied?.styles ?? {}).length} vs ${phCount})`);
+  assert.ok(phApplied && Object.keys(phApplied.styles).length + phApplied.goneIds.size === phCount,
+    `every active Port Hood override matched its anchored property (${Object.keys(phApplied?.styles ?? {}).length + (phApplied?.goneIds.size ?? 0)} vs ${phCount})`);
   readBuildingStyles({ version: 1, styles: phApplied.styles });
   for (const [id, ov] of phActiveEntries) {
     const site = phSiteById.get(id);
@@ -981,7 +1275,8 @@ if (fs.existsSync(`${phTerrain}/manifest.json`) && fs.existsSync(`${phTerrain}/b
   const phAfterDesk = countPhMesh(phAfterBuildings, buildingAppearance('wall-shadows', false, sunDir, phAfterStyles));
   assert.ok(phAfterDesk.triangles <= phBeforeDesk.triangles,
     `Port Hood desktop triangles grew: ${phAfterDesk.triangles} > ${phBeforeDesk.triangles}`);
-  const phBeforeLow = countPhMesh(phBaseDrawn, buildingAppearance('wall-shadows', true, sunDir, phBaseStyles));
+  const phStruct = structuralBaseline(phBaseDrawn, phBaseStyles, porthoodPack);
+  const phBeforeLow = countPhMesh(phStruct.buildings, buildingAppearance('wall-shadows', true, sunDir, phStruct.styles));
   const phAfterLow = countPhMesh(phAfterBuildings, buildingAppearance('wall-shadows', true, sunDir, phAfterStyles));
   const phCams = [
     ['porthood-village', phManifest.village[0], phManifest.village[1]],
@@ -1065,7 +1360,7 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
   const judiqueSiteById = new Map(judiqueSites.map((b) => [String(b.id), b]));
   const judiqueApplied = applyPropertyLooks('judique', coveArt.buildings, judiqueBaked);
   const judiqueCount = Object.keys(judiquePack.overrides).length;
-  assert.ok(judiqueApplied && Object.keys(judiqueApplied.styles).length === judiqueCount, 'every Judique override matched its anchored property');
+  assert.ok(judiqueApplied && Object.keys(judiqueApplied.styles).length + judiqueApplied.goneIds.size === judiqueCount, 'every Judique override matched its anchored property');
   readBuildingStyles({ version: 1, styles: judiqueApplied.styles });
   for (const [id, ov] of Object.entries(judiquePack.overrides)) {
     const site = judiqueSiteById.get(id);
@@ -1084,16 +1379,19 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
   }
   const beforeStyles = { ...judiqueBaked, ...coveArt.styles };
   const afterStyles = { ...judiqueBaked, ...judiqueApplied.styles, ...coveArt.styles };
+  const jStruct = structuralBaseline(coveArt.buildings, beforeStyles, judiquePack);
   const countJ = (list, styles) => new Buildings(list, judiqueManifest.village, 1.5, -0.2, styles);
-  const beforeNormal = countJ(coveArt.buildings, beforeStyles);
+  const beforeNormal = countJ(jStruct.buildings, jStruct.styles);
   const afterNormal = countJ(judiqueApplied.buildings, afterStyles);
   assert.ok(afterNormal.triangles <= beforeNormal.triangles,
     `Judique normal triangles grew: ${afterNormal.triangles} > ${beforeNormal.triangles}`);
-  const beforeDesk = countJ(coveArt.buildings, buildingAppearance('wall-shadows', false, sunDir, beforeStyles));
+  assert.ok(afterNormal.triangles <= 120000,
+    `Judique normal triangles exceeded area ceiling: ${afterNormal.triangles} > 120000`);
+  const beforeDesk = countJ(jStruct.buildings, buildingAppearance('wall-shadows', false, sunDir, jStruct.styles));
   const afterDesk = countJ(judiqueApplied.buildings, buildingAppearance('wall-shadows', false, sunDir, afterStyles));
   assert.ok(afterDesk.triangles <= beforeDesk.triangles,
     `Judique desktop triangles grew: ${afterDesk.triangles} > ${beforeDesk.triangles}`);
-  const beforeLow = countJ(coveArt.buildings, buildingAppearance('wall-shadows', true, sunDir, beforeStyles));
+  const beforeLow = countJ(jStruct.buildings, buildingAppearance('wall-shadows', true, sunDir, jStruct.styles));
   const afterLow = countJ(judiqueApplied.buildings, buildingAppearance('wall-shadows', true, sunDir, afterStyles));
   // Check every 128 m facade cell within 2 cells of every overridden building, plus the village start.
   const jCell = 128;
@@ -1117,6 +1415,42 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
     afterLow.mesh.onBeforeRender(null, null, jCam);
     const afterTris = afterLow.mesh.geometry.drawRange.count / 3;
     assert.ok(afterTris <= beforeTris, `Judique phone cell ${name} grew: ${afterTris} > ${beforeTris}`);
+    assert.ok(afterTris <= 42000, `Judique phone cell ${name} exceeded phone cell ceiling: ${afterTris} > 42000`);
+  }
+  // Land-backed Judique mail invariance check when gone buildings exist: same stops & order less retired, zero drift on all other stops.
+  if (judiqueApplied.goneIds.size > 0 && fs.existsSync(`${judiqueTerrain}/props.json`)) {
+    const jPropsRaw = readJ('props.json');
+    const jFlat = { low: false, exag: 1, seaLevel: 0, heightAt: () => 10, surfaceAt: () => ({ level: 8 }) };
+    const jRoadsNet = new Roads({ roads: judiqueRoads }, judiqueManifest.village, jFlat);
+    const jRetired = goneMailboxIndices(judiqueSites, judiqueApplied.goneIds, jPropsRaw.mailboxes, judiqueRoads);
+    const jpBefore = new Props(jPropsRaw, judiqueManifest.village, jFlat);
+    const jpAfter = new Props(jPropsRaw, judiqueManifest.village, jFlat, undefined, [], new Map(), undefined, jRetired);
+    const jrBefore = new Route(jRoadsNet, jpBefore, true, 'judique');
+    const jrAfter = new Route(jRoadsNet, jpAfter, true, 'judique');
+    for (let r = 0; r < jrBefore.runs.length; r++) {
+      assert.deepEqual(
+        jrAfter.runs[r].stops.map((s) => s.index),
+        jrBefore.runs[r].stops.map((s) => s.index).filter((i) => !jRetired.has(i)),
+        `Judique run ${r} keeps exact stops and order less retired`,
+      );
+    }
+    for (let day = 1; day <= 28; day++) {
+      const rB = jrBefore.forDay(day), rA = jrAfter.forDay(day);
+      const dB = makeDay(day, jpBefore.mail.length, { ...rB, allRural: jrBefore.rural, downCandidates: jrBefore.downCandidates });
+      const dA = makeDay(day, jpAfter.mail.length, {
+        ...rA, allRural: jrAfter.rural, downCandidates: jrAfter.downCandidates,
+        seedRural: rA.seedRural ?? rA.rural, seedAllRural: jrAfter.seedRural, seedDownCandidates: jrAfter.seedDownCandidates,
+      });
+      for (let i = 0; i < jpBefore.mail.length; i++) {
+        if (jRetired.has(i)) {
+          assert.deepEqual([dA.pieces[i], dA.stuffed[i], dA.down[i], dA.flags[i]], [0, false, false, false]);
+        } else {
+          assert.deepEqual([dA.pieces[i], dA.stuffed[i], dA.down[i], dA.flags[i]], [dB.pieces[i], dB.stuffed[i], dB.down[i], dB.flags[i]],
+            `Judique live mailbox ${i} changed on day ${day}`);
+        }
+      }
+    }
+    console.log(`PASS property-looks judique mail invariance: ${judiqueApplied.goneIds.size} gone buildings retired ${jRetired.size} mailboxes with zero drift on remaining stops`);
   }
   console.log(`PASS property-looks judique: ${judiqueCount} overrides; normal ${afterNormal.triangles} <= ${beforeNormal.triangles}; desktop ${afterDesk.triangles} <= ${beforeDesk.triangles}; all ${jCells.size} phone cells did not grow`);
   for (const mesh of [beforeNormal, afterNormal, beforeDesk, afterDesk, beforeLow, afterLow]) {
@@ -1152,7 +1486,7 @@ if (fs.existsSync(`${cansoTerrain}/manifest.json`) && fs.existsSync(`${cansoTerr
   const cansoSiteById = new Map(cansoSites.map((b) => [String(b.id), b]));
   const cansoApplied = applyPropertyLooks('cansocauseway', cansoRaw, cansoBaked);
   const cansoCount = Object.keys(cansoPack.overrides).length;
-  assert.ok(cansoApplied && Object.keys(cansoApplied.styles).length === cansoCount,
+  assert.ok(cansoApplied && Object.keys(cansoApplied.styles).length + cansoApplied.goneIds.size === cansoCount,
     'every Canso Causeway override matched its anchored property');
   readBuildingStyles({ version: 1, styles: cansoApplied.styles });
   for (const [id, ov] of Object.entries(cansoPack.overrides)) {
@@ -1222,7 +1556,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
   const wbSiteById = new Map(wbSites.map((b) => [String(b.id), b]));
   const wbApplied = applyPropertyLooks('westbay', wbRaw, wbBaked);
   const wbCount = Object.keys(westbayPack.overrides).length;
-  assert.ok(wbApplied && Object.keys(wbApplied.styles).length === wbCount, 'every West Bay override matched its anchored property');
+  assert.ok(wbApplied && Object.keys(wbApplied.styles).length + wbApplied.goneIds.size === wbCount, 'every West Bay override matched its anchored property');
   readBuildingStyles({ version: 1, styles: wbApplied.styles });
   for (const [id, ov] of Object.entries(westbayPack.overrides)) {
     const site = wbSiteById.get(id);
@@ -1305,21 +1639,27 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
     const effKind = new Map();
     for (const [id, b] of primById) effKind.set(Number(id), b.kind);
     const sites = buildingSites(raw);
+    const goneIds = applied?.goneIds ?? new Set();
+    const activeSites = filterGoneBuildings(sites, goneIds);
+    const activeRaw = filterGoneBuildings(raw, goneIds);
+    const retiredBoxes = propsData && goneIds.size
+      ? goneMailboxIndices(sites, goneIds, propsData.mailboxes, roads)
+      : new Set();
     const lotProps = chooseLotProps({
-      houses: sites.filter((b) => (effKind.get(b.id) ?? b.kind) === 'house').map((b) => ({
+      houses: activeSites.filter((b) => (effKind.get(b.id) ?? b.kind) === 'house').map((b) => ({
         id: b.buildingId ?? b.id,
         ...(isSharedBuildingPosition(b.x, b.y) ? { seedId: buildingAnchorSeed(b.x, b.y, 73) } : {}),
         x: b.x - VE, z: VN - b.y, axis: b.axisDeg * Math.PI / 180,
         length: b.length, width: b.width,
         footprint: b.footprint.map(([e, n]) => [e - VE, VN - n]),
       })),
-      buildings: raw.map((b) => ({
+      buildings: activeRaw.map((b) => ({
         id: b.buildingId ?? b.id,
         footprint: b.footprint.map(([e, n]) => [e - VE, VN - n]),
       })),
       roads: roads.map((r) => ({ kind: r.kind, halfWidth: r.halfWidth, pts: r.pts.map(([e, n]) => [e - VE, VN - n]) })),
       obstacles: propsData
-        ? [...propsData.poles, ...propsData.mailboxes, ...propsData.communityBoxes].map((p) => [p.x - VE, VN - p.y])
+        ? [...propsData.poles, ...propsData.mailboxes.filter((_, idx) => !retiredBoxes.has(idx)), ...propsData.communityBoxes].map((p) => [p.x - VE, VN - p.y])
         : [],
       excluded: [],
     });
@@ -1329,7 +1669,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
       const arr = lotByHouse.get(String(p.house));
       if (arr) arr.push(rec); else lotByHouse.set(String(p.house), [rec]);
     }
-    loaded.push({ area, mid: manifest.mid, sites, primById, styles: harmonized.styles, overrides: pack?.overrides ?? {}, lotByHouse });
+    loaded.push({ area, mid: manifest.mid, sites, primById, styles: harmonized.styles, overrides: pack?.overrides ?? {}, goneIds, lotByHouse });
   }
   const linearColor = (hex) => {
     const c = new THREE.Color(hex);
@@ -1400,6 +1740,15 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
         } else {
           pairUnoverridden++;
           checkedUnoverridden++;
+        }
+        const goneA = A.goneIds.has(sa.id), goneB = B.goneIds.has(best.id);
+        if (goneA || goneB) {
+          assert.ok(goneA && goneB, `gone mismatch for shared building ${A.area}:${idA} <-> ${B.area}:${idB}`);
+          assert.equal(A.primById.get(idA), undefined, `gone building ${A.area}:${idA} must not remain in primById`);
+          assert.equal(B.primById.get(idB), undefined, `gone building ${B.area}:${idB} must not remain in primById`);
+          assert.equal((A.lotByHouse.get(idA) ?? []).length, 0, `gone building ${A.area}:${idA} must have no lot props`);
+          assert.equal((B.lotByHouse.get(idB) ?? []).length, 0, `gone building ${B.area}:${idB} must have no lot props`);
+          continue;
         }
         assert.deepEqual(effectiveLook(A, idA), effectiveLook(B, idB),
           `effective look mismatch for shared building ${A.area}:${idA} <-> ${B.area}:${idB}`);

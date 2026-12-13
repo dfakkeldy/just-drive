@@ -51,13 +51,26 @@ function pieces(day: number, id: number, christmas = false): number {
   return christmas ? base + (draw(day, id, 11) < .65 ? 1 : 0) : base;
 }
 export interface DayDraw { pieces: number[]; stuffed: boolean[]; down: boolean[]; flags: boolean[] }
-export interface DayRoute { rural: readonly number[]; sites: readonly number[]; allRural: readonly number[]; downCandidates: readonly number[] }
+export interface DayRoute {
+  rural: readonly number[];
+  sites: readonly number[];
+  allRural: readonly number[];
+  downCandidates: readonly number[];
+  /** Optional full pre-retirement index lists so removing a gone building's stop never changes draws for other stops. */
+  seedRural?: readonly number[];
+  seedAllRural?: readonly number[];
+  seedDownCandidates?: readonly number[];
+}
 export function makeDay(day: number, total: number, route: DayRoute, double = false, carryover: readonly number[] = [], christmas = false): DayDraw {
   const result: DayDraw = { pieces: Array(total).fill(0), stuffed: Array(total).fill(false),
     down: Array(total).fill(false), flags: Array(total).fill(false) };
+  const ruralSeed = route.seedRural ?? route.rural;
+  const allRuralSeed = route.seedAllRural ?? route.allRural;
+  const downSeed = route.seedDownCandidates ?? route.downCandidates;
+  const ruralSeedSet = new Set(ruralSeed);
   const siteBase = christmas ? 5 : 3;
-  for (const i of [...route.rural, ...route.sites]) {
-    const rural = route.rural.includes(i);
+  for (const i of [...ruralSeed, ...route.sites]) {
+    const rural = ruralSeedSet.has(i);
     const a = rural ? pieces(day, i, christmas) : siteBase;
     const b = double ? (rural ? pieces(day - 1, i, christmas) : siteBase) : 0;
     const combined = double ? (christmas ? Math.min(6, Math.round(1.5 * Math.max(a, b))) : 2 * Math.max(a, b)) : a;
@@ -66,13 +79,19 @@ export function makeDay(day: number, total: number, route: DayRoute, double = fa
   const ranked = (ids: readonly number[], seed: number, salt: number, count: number) => [...ids]
     .sort((a, b) => draw(seed, a, salt) - draw(seed, b, salt)).slice(0, count);
   // Single posts keep a pre-existing fall from taking a whole shared frame down.
-  const down = ranked(route.downCandidates.filter((i) => route.rural.includes(i)), day, 4, 1 + Math.floor(draw(day, 0, 4) * 2));
+  const down = ranked(downSeed.filter((i) => ruralSeedSet.has(i)), day, 4, 1 + Math.floor(draw(day, 0, 4) * 2));
   for (const i of down) result.down[i] = true;
-  const due = route.rural.filter((i) => result.pieces[i] > 0);
+  const due = ruralSeed.filter((i) => result.pieces[i] > 0);
   for (const i of ranked(due.filter((i) => !result.down[i]), day, 3, Math.max(1, Math.round(due.length / 12)))) result.stuffed[i] = true;
   // Five fixed people across the whole route. Only today's customers can call.
-  const flags = ranked(route.allRural, 1, 5, 5);
-  for (const i of route.rural) result.flags[i] = flags.includes(i);
+  const flags = ranked(allRuralSeed, 1, 5, 5);
+  for (const i of ruralSeed) result.flags[i] = flags.includes(i);
+  if (route.seedRural) {
+    const active = new Set([...route.rural, ...route.sites]);
+    for (const i of ruralSeed) if (!active.has(i)) {
+      result.pieces[i] = 0; result.stuffed[i] = false; result.down[i] = false; result.flags[i] = false;
+    }
+  }
   return result;
 }
 /** One call per four missed stops, from distinct seeded customers. */

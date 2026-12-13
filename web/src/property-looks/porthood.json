@@ -80,7 +80,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613499.0,
+        613499,
         5097280.8
       ],
       "wall": "#467c8c",
@@ -103,7 +103,7 @@
       "group": "other-porthood-roads",
       "road": "Court Street",
       "at": [
-        613304.0,
+        613304,
         5097531.3
       ],
       "wall": "#9a403a",
@@ -153,7 +153,7 @@
       "group": "other-porthood-roads",
       "road": "Mabou Road",
       "at": [
-        619600.0,
+        619600,
         5097457.7
       ],
       "wall": "#9da09d",
@@ -242,7 +242,7 @@
       "road": "East Street",
       "at": [
         614753.7,
-        5097192.0
+        5097192
       ],
       "wall": "#883030",
       "roof": "#92989e",
@@ -298,7 +298,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613976.0,
+        613976,
         5096098.5
       ],
       "wall": "#8c8884",
@@ -320,7 +320,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613725.0,
+        613725,
         5096926.7
       ],
       "wall": "#c4bfb0",
@@ -377,7 +377,7 @@
       "road": "High Road",
       "at": [
         613948.7,
-        5096712.0
+        5096712
       ],
       "wall": "#6a5690",
       "roof": "#44484d",
@@ -388,7 +388,7 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        613883.0,
+        613883,
         5096754.2
       ],
       "wall": "#b4aaa0",
@@ -424,7 +424,7 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        613796.0,
+        613796,
         5096851.8
       ],
       "wall": "#eaebe8",
@@ -464,7 +464,7 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        613780.0,
+        613780,
         5096788.2
       ],
       "wall": "#e6e8e6",
@@ -498,7 +498,7 @@
       "road": "Main Street",
       "at": [
         613703.5,
-        5096753.0
+        5096753
       ],
       "wall": "#e8eae8",
       "roof": "#464a4f",
@@ -510,7 +510,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613695.0,
+        613695,
         5096796.5
       ],
       "wall": "#e8eae8",
@@ -659,7 +659,7 @@
       "road": "Main Street",
       "at": [
         613803.1,
-        5096485.0
+        5096485
       ],
       "wall": "#727982",
       "roof": "#54585c",
@@ -693,7 +693,7 @@
       "road": "Main Street",
       "at": [
         613731.5,
-        5096413.0
+        5096413
       ],
       "wall": "#e6e7e4",
       "roof": "#3e4246",
@@ -718,7 +718,7 @@
       "road": "Main Street",
       "at": [
         613821.5,
-        5096390.0
+        5096390
       ],
       "wall": "#86947c",
       "roof": "#5c6064",
@@ -765,7 +765,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613735.0,
+        613735,
         5096309.3
       ],
       "wall": "#e2e4e0",
@@ -815,8 +815,8 @@
       "group": "other-porthood-roads",
       "road": "Clan Ranald Road",
       "at": [
-        614131.0,
-        5096346.0
+        614131,
+        5096346
       ],
       "wall": "#8c5c3e",
       "roof": "#344e42",
@@ -851,7 +851,7 @@
       "road": "Clan Ranald Road",
       "at": [
         613856.1,
-        5096333.0
+        5096333
       ],
       "wall": "#e2e4e0",
       "roof": "#565a60",
@@ -864,8 +864,8 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613806.0,
-        5096317.0
+        613806,
+        5096317
       ],
       "wall": "#e6e7e4",
       "roof": "#3e4348",
@@ -877,8 +877,8 @@
       "group": "other-porthood-roads",
       "road": "Clan Ranald Road",
       "at": [
-        613805.0,
-        5096306.0
+        613805,
+        5096306
       ],
       "wall": "#eaebe8",
       "roof": "#42484e",
@@ -888,8 +888,8 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613740.0,
-        5096268.0
+        613740,
+        5096268
       ],
       "wall": "#5b5c62",
       "roof": "#54585c",
@@ -913,7 +913,7 @@
       "road": "Clan Ranald Road",
       "at": [
         613866.5,
-        5096265.0
+        5096265
       ],
       "wall": "#9ca2a6",
       "roof": "#52565c",
@@ -925,7 +925,7 @@
       "road": "Clan Ranald Road",
       "at": [
         613854.5,
-        5096236.0
+        5096236
       ],
       "wall": "#6e6c66",
       "roof": "#464a50",
@@ -977,7 +977,7 @@
       "road": "Main Street",
       "at": [
         613817.9,
-        5096243.0
+        5096243
       ],
       "wall": "#cfd3d4",
       "roof": "#585c60",
@@ -987,7 +987,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613808.0,
+        613808,
         5096196.8
       ],
       "wall": "#e8e9e6",
@@ -1085,7 +1085,7 @@
       "road": "Highway 19",
       "at": [
         614860.5,
-        5093063.0
+        5093063
       ],
       "wall": "#6c6258",
       "roof": "#3e3c3c",
@@ -1306,7 +1306,7 @@
       "road": "Highway 19",
       "at": [
         613981.2,
-        5094482.0
+        5094482
       ],
       "wall": "#e6e7e4",
       "roof": "#5c6166",
@@ -1318,7 +1318,7 @@
       "road": "Highway 19",
       "at": [
         613973.4,
-        5094513.0
+        5094513
       ],
       "wall": "#e6e7e4",
       "roof": "#3e4247",
@@ -1329,7 +1329,7 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        612712.0,
+        612712,
         5099392.5
       ],
       "wall": "#eaebe8",
@@ -1401,7 +1401,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613879.0,
+        613879,
         5094793.2
       ],
       "wall": "#5c6a76",
@@ -1446,7 +1446,7 @@
       "group": "other-porthood-roads",
       "road": "Justin Road",
       "at": [
-        617124.0,
+        617124,
         5096983.5
       ],
       "wall": "#9eb8c4",
@@ -1521,7 +1521,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        614609.0,
+        614609,
         5093537.5
       ],
       "wall": "#e4e5e0",
@@ -1546,7 +1546,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        614159.0,
+        614159,
         5093566.5
       ],
       "wall": "#354b66",
@@ -1559,7 +1559,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613938.0,
+        613938,
         5094844.8
       ],
       "wall": "#7e867c",
@@ -1570,7 +1570,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        615465.0,
+        615465,
         5096269.9
       ],
       "wall": "#3a5b82",
@@ -1608,7 +1608,7 @@
       "road": "Shore Road",
       "at": [
         614404.5,
-        5092536.0
+        5092536
       ],
       "wall": "#3c4e44",
       "roof": "#42464a",
@@ -1632,7 +1632,7 @@
       "road": "Highway 19",
       "at": [
         614063.3,
-        5093629.0
+        5093629
       ],
       "wall": "#313438",
       "roof": "#3a3d42",
@@ -1729,7 +1729,7 @@
       "road": "Beaton Road",
       "at": [
         617321.5,
-        5088822.0
+        5088822
       ],
       "wall": "#dfd9be",
       "roof": "#64686c",
@@ -1774,8 +1774,8 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        614062.0,
-        5096418.0
+        614062,
+        5096418
       ],
       "wall": "#e8eae8",
       "roof": "#7a403a",
@@ -1797,7 +1797,7 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        612969.0,
+        612969,
         5098581.6
       ],
       "wall": "#4c444c",
@@ -1831,7 +1831,7 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        614250.0,
+        614250,
         5096473.9
       ],
       "wall": "#e2e4e0",
@@ -1867,7 +1867,7 @@
       "group": "other-porthood-roads",
       "road": "East Street",
       "at": [
-        615066.0,
+        615066,
         5096495.5
       ],
       "wall": "#e8eae8",
@@ -1901,7 +1901,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613398.0,
+        613398,
         5097365.7
       ],
       "wall": "#c8c2b4",
@@ -1961,7 +1961,7 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        612783.0,
+        612783,
         5099731.5
       ],
       "wall": "#cfd8de",
@@ -1972,7 +1972,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        617241.0,
+        617241,
         5089068.3
       ],
       "wall": "#e6e7e4",
@@ -1997,7 +1997,7 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        614369.0,
+        614369,
         5096526.2
       ],
       "wall": "#5c4640",
@@ -2081,7 +2081,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613375.0,
+        613375,
         5097436.2
       ],
       "wall": "#9cb8a4",
@@ -2092,7 +2092,7 @@
       "group": "other-porthood-roads",
       "road": "Court Street",
       "at": [
-        613325.0,
+        613325,
         5097465.4
       ],
       "wall": "#5c6472",
@@ -2174,8 +2174,8 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613994.0,
-        5094135.0
+        613994,
+        5094135
       ],
       "wall": "#c2bbae",
       "roof": "#5c6064",
@@ -2270,7 +2270,7 @@
       "road": "Marble Hill Road",
       "at": [
         612953.5,
-        5098917.0
+        5098917
       ],
       "wall": "#56606a",
       "roof": "#42464b",
@@ -2281,8 +2281,8 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        612783.0,
-        5099823.0
+        612783,
+        5099823
       ],
       "wall": "#e2e4e0",
       "roof": "#6a5448",
@@ -2305,7 +2305,7 @@
       "road": "Marble Hill Road",
       "at": [
         612778.9,
-        5099851.0
+        5099851
       ],
       "wall": "#9ea6ae",
       "roof": "#4a4e54",
@@ -2344,7 +2344,7 @@
       "road": "Dunmore Road",
       "at": [
         620064.9,
-        5091597.0
+        5091597
       ],
       "wall": "#e2e4e0",
       "roof": "#44484d",
@@ -2358,7 +2358,7 @@
       "road": "Shore Road",
       "at": [
         614082.1,
-        5092885.0
+        5092885
       ],
       "wall": "#9b988e",
       "roof": "#474c4f",
@@ -2370,7 +2370,7 @@
       "road": "Highway 19",
       "at": [
         613926.3,
-        5094175.0
+        5094175
       ],
       "wall": "#d2d6d4",
       "roof": "#6c7276",
@@ -2407,8 +2407,8 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613792.0,
-        5095595.0
+        613792,
+        5095595
       ],
       "wall": "#616c78",
       "roof": "#3e4348",
@@ -2539,7 +2539,7 @@
       "road": "Highway 19",
       "at": [
         613978.5,
-        5094227.0
+        5094227
       ],
       "wall": "#3e464e",
       "roof": "#3e4246",
@@ -2551,8 +2551,8 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613909.0,
-        5094232.0
+        613909,
+        5094232
       ],
       "wall": "#586d7d",
       "roof": "#545a60",
@@ -2701,7 +2701,7 @@
       "road": "Highway 19",
       "at": [
         617661.5,
-        5088006.0
+        5088006
       ],
       "wall": "#b8ad98",
       "roof": "#52565b",
@@ -2714,7 +2714,7 @@
       "road": "Highway 19",
       "at": [
         617076.8,
-        5089359.0
+        5089359
       ],
       "wall": "#dfe0dc",
       "roof": "#585c60",
@@ -2751,7 +2751,7 @@
       "road": "Highway 19",
       "at": [
         613869.4,
-        5095821.0
+        5095821
       ],
       "wall": "#e2e4e0",
       "roof": "#44484d",
@@ -2773,7 +2773,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613212.0,
+        613212,
         5097878.5
       ],
       "wall": "#7a8a96",
@@ -2809,7 +2809,7 @@
       "road": "Highway 19",
       "at": [
         615616.4,
-        5092014.0
+        5092014
       ],
       "wall": "#7c7268",
       "roof": "#434244",
@@ -2857,7 +2857,7 @@
       "road": "High Road",
       "at": [
         613824.7,
-        5096841.0
+        5096841
       ],
       "wall": "#3c545c",
       "roof": "#44484d",
@@ -2869,7 +2869,7 @@
       "road": "Highway 19",
       "at": [
         616989.9,
-        5096846.0
+        5096846
       ],
       "wall": "#d4d2cc",
       "roof": "#3e4246",
@@ -2903,8 +2903,8 @@
       "door": "#702e26",
       "roofMaterial": "metal",
       "storeys": 2,
-      "eave": 5.0,
-      "ridge": 7.0,
+      "eave": 5,
+      "ridge": 7,
       "entrance": "none",
       "front": {
         "end": false,
@@ -2964,7 +2964,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613206.0,
+        613206,
         5097991.5
       ],
       "wall": "#dfe3e6",
@@ -3026,7 +3026,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        617052.0,
+        617052,
         5096890.4
       ],
       "wall": "#d6d9da",
@@ -3062,7 +3062,7 @@
       "trim": "#f2f1eb",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 8.8,
       "entrance": "none",
       "front": {
@@ -3078,7 +3078,7 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        612764.0,
+        612764,
         5099274.4
       ],
       "wall": "#964c4e",
@@ -3139,8 +3139,8 @@
       "group": "other-porthood-roads",
       "road": "Shore Road",
       "at": [
-        614208.0,
-        5093341.0
+        614208,
+        5093341
       ],
       "wall": "#424a56",
       "roof": "#3a3e44",
@@ -3168,7 +3168,7 @@
       "group": "mabou-border-roads",
       "road": "New Rocky Ridge Road",
       "at": [
-        618113.0,
+        618113,
         5101799.5
       ],
       "wall": "#4d5c4e",
@@ -3352,7 +3352,7 @@
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
       "at": [
-        618477.0,
+        618477,
         5103092.5
       ],
       "wall": "#c8bba6",
@@ -3399,8 +3399,8 @@
       "roofMaterial": "shingle",
       "roofShape": "gable",
       "storeys": 2,
-      "eave": 5.0,
-      "ridge": 7.0,
+      "eave": 5,
+      "ridge": 7,
       "entrance": "deck",
       "front": {
         "end": false,
@@ -3488,7 +3488,7 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        612686.0,
+        612686,
         5099374.8
       ],
       "wall": "#eaebe8",
@@ -3548,7 +3548,7 @@
       "road": "Upper Southwest Mabou Road",
       "at": [
         616910.5,
-        5096224.0
+        5096224
       ],
       "wall": "#8b9296",
       "roof": "#694e45",
@@ -3577,7 +3577,7 @@
       "road": "East Street",
       "at": [
         615097.4,
-        5096988.0
+        5096988
       ],
       "wall": "#948470",
       "roof": "#4c5054",
@@ -3709,7 +3709,7 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        613077.0,
+        613077,
         5098330.5
       ],
       "wall": "#e4e2d8",
@@ -3772,8 +3772,8 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        614234.0,
-        5096372.0
+        614234,
+        5096372
       ],
       "wall": "#eaebe8",
       "roof": "#44484d",
@@ -3784,7 +3784,7 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        614214.0,
+        614214,
         5096371.5
       ],
       "wall": "#e8eae8",
@@ -3829,8 +3829,8 @@
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
       "at": [
-        614545.0,
-        5100912.0
+        614545,
+        5100912
       ],
       "wall": "#e4e6e4",
       "roof": "#666b70",
@@ -3868,7 +3868,7 @@
       "road": "High Road",
       "at": [
         614165.5,
-        5096373.0
+        5096373
       ],
       "wall": "#e4ddb4",
       "roof": "#585450",
@@ -3905,7 +3905,7 @@
       "road": "Highway 19",
       "at": [
         616096.6,
-        5096399.0
+        5096399
       ],
       "wall": "#cbb892",
       "roof": "#3e4246",
@@ -3926,7 +3926,7 @@
       "group": "high-road",
       "road": "High Road",
       "at": [
-        614005.0,
+        614005,
         5096422.5
       ],
       "wall": "#566c8e",
@@ -3989,7 +3989,7 @@
       "road": "Main Street",
       "at": [
         613496.5,
-        5097248.0
+        5097248
       ],
       "wall": "#e8eae8",
       "roof": "#42464b",
@@ -4000,7 +4000,7 @@
       "road": "Main Street",
       "at": [
         613420.6,
-        5097253.0
+        5097253
       ],
       "wall": "#e4e6e4",
       "roof": "#4a4846",
@@ -4141,7 +4141,7 @@
       "road": "Marble Hill Road",
       "at": [
         612958.9,
-        5098619.0
+        5098619
       ],
       "wall": "#8a847e",
       "roof": "#4a4e54",
@@ -4151,8 +4151,8 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        612773.0,
-        5099650.0
+        612773,
+        5099650
       ],
       "wall": "#7c3230",
       "roof": "#484c52",
@@ -4238,7 +4238,7 @@
       "group": "other-porthood-roads",
       "road": "Water Street",
       "at": [
-        613191.0,
+        613191,
         5097358.5
       ],
       "wall": "#c4bc9e",
@@ -4262,7 +4262,7 @@
       "group": "other-porthood-roads",
       "road": "Water Street",
       "at": [
-        613179.0,
+        613179,
         5097405.9
       ],
       "wall": "#3c504e",
@@ -4346,7 +4346,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        616304.0,
+        616304,
         5096542.2
       ],
       "wall": "#a33d36",
@@ -4355,7 +4355,7 @@
       "door": "#f2f1eb",
       "roofMaterial": "shingle",
       "storeys": 2,
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 7.6,
       "entrance": "front porch",
       "front": {
@@ -4372,7 +4372,7 @@
       "road": "East Street",
       "at": [
         614954.3,
-        5096555.0
+        5096555
       ],
       "wall": "#e8eae8",
       "roof": "#42464b",
@@ -4418,7 +4418,7 @@
       "road": "Main Street",
       "at": [
         613706.7,
-        5096583.0
+        5096583
       ],
       "wall": "#2e4c7c",
       "roof": "#9aa0a6",
@@ -4476,7 +4476,7 @@
       "trim": "#eef0eb",
       "door": "#696d6d",
       "roofMaterial": "metal",
-      "eave": 5.0,
+      "eave": 5,
       "ridge": 6.8,
       "entrance": "none",
       "chimney": false,
@@ -4544,7 +4544,7 @@
       "group": "marble-hill-road",
       "road": "Marble Hill Road",
       "at": [
-        612830.0,
+        612830,
         5099865.1
       ],
       "wall": "#eaebe8",
@@ -4748,7 +4748,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613298.0,
+        613298,
         5097823.9
       ],
       "wall": "#e8eae8",
@@ -4759,7 +4759,7 @@
       "group": "main-street",
       "road": "Main Street",
       "at": [
-        613223.0,
+        613223,
         5097862.8
       ],
       "wall": "#dfe2e4",
@@ -4808,7 +4808,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613972.0,
+        613972,
         5094392.4
       ],
       "wall": "#5c6e58",
@@ -4858,7 +4858,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        615621.0,
+        615621,
         5092071.2
       ],
       "wall": "#bac4ba",
@@ -4871,8 +4871,8 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613858.0,
-        5094465.0
+        613858,
+        5094465
       ],
       "wall": "#e2e4e0",
       "roof": "#44484d",
@@ -4882,7 +4882,7 @@
       "group": "highway-19",
       "road": "Highway 19",
       "at": [
-        613859.0,
+        613859,
         5094498.7
       ],
       "wall": "#e4e6e2",
@@ -4995,7 +4995,7 @@
       "road": "Company Road",
       "at": [
         614217.2,
-        5096005.0
+        5096005
       ],
       "wall": "#a4947e",
       "roof": "#665446",
@@ -5077,7 +5077,7 @@
       "road": "Marble Hill Road",
       "at": [
         612738.8,
-        5099290.0
+        5099290
       ],
       "wall": "#728276",
       "roof": "#464a4f",
@@ -5224,7 +5224,7 @@
       "group": "little-mabou-road",
       "road": "Little Mabou Road",
       "at": [
-        616442.0,
+        616442,
         5102860.7
       ],
       "wall": "#f2f0ea",
@@ -5325,7 +5325,7 @@
       "group": "mabou-border-roads",
       "road": "New Rocky Ridge Road",
       "at": [
-        618846.0,
+        618846,
         5103007.5
       ],
       "wall": "#d4cfc3",
@@ -5459,8 +5459,8 @@
       "group": "shore-road-south-overlap",
       "road": "Highway 19",
       "at": [
-        617842.0,
-        5084427.0
+        617842,
+        5084427
       ],
       "wall": "#7c8f9c",
       "roof": "#54585d",
@@ -5482,7 +5482,10 @@
       "roof": "#4d5156",
       "trim": "#f0f0ec",
       "roofMaterial": "shingle",
-      "door": "#936155"
+      "door": "#936155",
+      "storeys": 2,
+      "eave": 4.5,
+      "ridge": 6.8
     },
     "1911": {
       "group": "shore-road-south-overlap",
@@ -5494,7 +5497,11 @@
       "kind": "house",
       "wall": "#647482",
       "roof": "#686c72",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "1924": {
       "group": "shore-road-south-overlap",
@@ -5519,7 +5526,7 @@
       "group": "shore-road-south-overlap",
       "road": "Highway 19",
       "at": [
-        617267.0,
+        617267,
         5082960.5
       ],
       "wall": "#aeb7be",
@@ -5545,19 +5552,24 @@
       "roof": "#5e6368",
       "trim": "#f0efe9",
       "door": "#ecebe5",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
     },
     "1927": {
       "group": "shore-road-south-overlap",
       "road": "Highway 19",
       "at": [
-        618038.0,
+        618038,
         5086177.5
       ],
       "wall": "#dfdccc",
       "roof": "#5c6064",
       "trim": "#f2f1eb",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.6,
+      "ridge": 7.4,
+      "chimney": false
     },
     "1930": {
       "group": "shore-road-south-overlap",
@@ -5588,19 +5600,24 @@
       "road": "Highway 19",
       "at": [
         617330.4,
-        5083253.0
+        5083253
       ],
       "wall": "#7f7e77",
       "roof": "#4c4a47",
       "trim": "#eaeae3",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "1941": {
       "group": "shore-road-south-overlap",
       "road": "Highway 19",
       "at": [
-        617448.0,
-        5083280.0
+        617448,
+        5083280
       ],
       "wall": "#d8dad9",
       "roof": "#5a5e63",
@@ -5609,7 +5626,9 @@
       "front": {
         "end": true,
         "side": 1
-      }
+      },
+      "rollUpDoor": true,
+      "door": "#ecece8"
     },
     "1942": {
       "group": "shore-road-south-overlap",
@@ -5650,11 +5669,16 @@
         617467.6,
         5083560.8
       ],
-      "kind": "shed",
+      "kind": "house",
       "wall": "#898880",
       "roof": "#9c3335",
       "trim": "#dcdbd4",
-      "roofMaterial": "shingle"
+      "roofMaterial": "metal",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "door": "#2b3833"
     },
     "1951": {
       "group": "shore-road-south-overlap",
@@ -5671,7 +5695,8 @@
       "front": {
         "end": true,
         "side": 1
-      }
+      },
+      "rollUpDoor": true
     },
     "1952": {
       "group": "shore-road-south-overlap",
@@ -5683,7 +5708,14 @@
       "wall": "#cfd4d7",
       "roof": "#44484d",
       "trim": "#eef0ec",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "entrance": "none",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "door": "#4a1f17"
     },
     "1955": {
       "group": "shore-road-south-overlap",
@@ -5695,7 +5727,13 @@
       "wall": "#dfe0da",
       "roof": "#4f5256",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "entrance": "none",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "1987": {
       "group": "shore-road-south-overlap",
@@ -5708,7 +5746,76 @@
       "roof": "#5e6368",
       "trim": "#ecece8",
       "door": "#a6333c",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "1879": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617846.9,
+        5084154.2
+      ],
+      "gone": true
+    },
+    "1910": {
+      "group": "shore-road-south-overlap",
+      "road": "Rear Intervale Road",
+      "at": [
+        618013.6,
+        5085681.6
+      ],
+      "gone": true
+    },
+    "1979": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617400.9,
+        5083038.6
+      ],
+      "kind": "house",
+      "wall": "#eaeae4",
+      "roof": "#44474b",
+      "trim": "#f4f4ef",
+      "door": "#2f5947",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "chimney": true,
+      "storeys": 2,
+      "eave": 5,
+      "ridge": 7.34,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1982": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        617427.9,
+        5083155.5
+      ],
+      "gone": true
+    },
+    "1984": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        618076.4,
+        5086388.6
+      ],
+      "kind": "barn",
+      "wall": "#7f786d",
+      "roof": "#7b5544",
+      "trim": "#8c867a",
+      "roofMaterial": "shingle",
+      "entrance": "none"
     }
   }
 }

@@ -182,6 +182,7 @@ export class Mail {
       const at = i * 3, down = Number(p.motion.down);
       if (this.previewScene[at] !== p.x || this.previewScene[at + 1] !== p.z || this.previewScene[at + 2] !== down) changed = true;
       this.previewScene[at] = p.x; this.previewScene[at + 1] = p.z; this.previewScene[at + 2] = down;
+      if (this.props.retiredMail.has(i)) continue;
       const ahead = dx * rz - dz * rx, right = dx * rx + dz * rz;
       const score = Math.abs(ahead - idealAhead);
       if (ahead < minAhead || ahead > 35 || right < .35 || right > 9) continue;

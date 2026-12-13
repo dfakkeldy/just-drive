@@ -211,7 +211,8 @@
       "dormer": false,
       "chimney": false,
       "satelliteDish": false,
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "roofShape": "gambrel"
     },
     "857": {
       "group": "highway-19-north",
@@ -220,26 +221,30 @@
         618121.9,
         5071828.1
       ],
-      "kind": "shed",
+      "kind": "house",
       "wall": "#d8dad8",
       "roof": "#686b70",
       "trim": "#f0f0ea",
       "door": "#e6e7e2",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "875": {
       "group": "highway-19-north",
       "road": "Highway 19",
       "at": [
-        617966.0,
-        5071916.0
+        617966,
+        5071916
       ],
-      "kind": "shed",
+      "kind": "house",
       "wall": "#d6d4c8",
       "roof": "#bfc4c8",
       "trim": "#ecece6",
       "door": "#e6e7e2",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "front": {
         "end": true,
         "side": 1
@@ -256,7 +261,15 @@
       "roof": "#6c7177",
       "trim": "#f0f0ea",
       "door": "#e8e9e4",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "929": {
       "group": "highway-19-north",
@@ -283,7 +296,7 @@
       "road": "Highway 19",
       "at": [
         619215.6,
-        5068261.0
+        5068261
       ],
       "wall": "#3e4c68",
       "roof": "#8a9096",
@@ -330,8 +343,8 @@
       "group": "highway-19-north",
       "road": "Highway 19",
       "at": [
-        619204.0,
-        5068343.0
+        619204,
+        5068343
       ],
       "wall": "#8b3e42",
       "roof": "#72767b",
@@ -343,19 +356,29 @@
       "road": "Highway 19",
       "at": [
         618132.5,
-        5071763.0
+        5071763
       ],
-      "wall": "#e2e3de",
+      "wall": "#ddd6a2",
       "roof": "#6c7278",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "door": "#5a4378",
+      "eave": 5,
+      "ridge": 7.6,
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": -1
+      }
     },
     "1181": {
       "group": "highway-19-north",
       "road": "Highway 19",
       "at": [
         618871.5,
-        5069452.0
+        5069452
       ],
       "wall": "#8f7464",
       "roof": "#524a46",
@@ -383,7 +406,7 @@
       "wall": "#58595e",
       "roof": "#4b4e54",
       "trim": "#ecece6",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "entrance": "none"
     },
     "1187": {
@@ -492,7 +515,7 @@
       "group": "highway-19-north",
       "road": "Highway 19",
       "at": [
-        619304.0,
+        619304,
         5068385.5
       ],
       "wall": "#6a7278",
@@ -549,7 +572,7 @@
       "group": "highway-19-creignish",
       "road": "Highway 19",
       "at": [
-        619985.0,
+        619985,
         5064809.5
       ],
       "wall": "#c2b6a4",
@@ -574,7 +597,7 @@
       "road": "Highway 19",
       "at": [
         620080.9,
-        5064160.0
+        5064160
       ],
       "wall": "#d6d6d0",
       "roof": "#625e5c",
@@ -611,8 +634,8 @@
       "group": "highway-19-creignish",
       "road": "Highway 19",
       "at": [
-        619949.0,
-        5064958.0
+        619949,
+        5064958
       ],
       "wall": "#96a4b0",
       "roof": "#6c7177",
@@ -780,7 +803,7 @@
       "group": "highway-19-creignish",
       "road": "Highway 19",
       "at": [
-        619636.0,
+        619636,
         5066817.5
       ],
       "wall": "#e6e7e2",
@@ -804,7 +827,7 @@
       "group": "highway-19-creignish",
       "road": "Highway 19",
       "at": [
-        619876.0,
+        619876,
         5065153.8
       ],
       "wall": "#766b64",
@@ -863,7 +886,7 @@
       "road": "Highway 19",
       "at": [
         621184.3,
-        5062337.0
+        5062337
       ],
       "wall": "#6c7678",
       "roof": "#7a7e82",
@@ -887,7 +910,7 @@
       "road": "Highway 19",
       "at": [
         621428.5,
-        5061277.0
+        5061277
       ],
       "kind": "shed",
       "wall": "#e4e5e0",
@@ -901,7 +924,7 @@
       "road": "Highway 19",
       "at": [
         621631.5,
-        5060393.0
+        5060393
       ],
       "wall": "#e6e7e2",
       "roof": "#9ea4a8",
@@ -931,7 +954,7 @@
       "road": "Highway 19",
       "at": [
         621155.5,
-        5062528.0
+        5062528
       ],
       "wall": "#9c3234",
       "roof": "#7e8286",
@@ -954,8 +977,8 @@
       "group": "highway-19-troy-north",
       "road": "Highway 19",
       "at": [
-        621343.0,
-        5061570.0
+        621343,
+        5061570
       ],
       "wall": "#788084",
       "roof": "#54585c",
@@ -1005,7 +1028,7 @@
       "group": "highway-19-troy-north",
       "road": "Highway 19",
       "at": [
-        621226.0,
+        621226,
         5062257.4
       ],
       "wall": "#e4e5e0",
@@ -1018,7 +1041,7 @@
       "road": "Highway 19",
       "at": [
         621111.3,
-        5062274.0
+        5062274
       ],
       "wall": "#dcded8",
       "roof": "#868a8e",
@@ -1031,7 +1054,7 @@
       "road": "Highway 19",
       "at": [
         621226.5,
-        5062285.0
+        5062285
       ],
       "kind": "shed",
       "wall": "#7a685c",
@@ -1054,7 +1077,7 @@
       "group": "highway-19-troy-north",
       "road": "Highway 19",
       "at": [
-        621311.0,
+        621311,
         5061744.5
       ],
       "wall": "#969088",
@@ -1120,8 +1143,8 @@
       "group": "highway-19-troy-north",
       "road": "Highway 19",
       "at": [
-        621593.0,
-        5060769.0
+        621593,
+        5060769
       ],
       "wall": "#8e9ca6",
       "roof": "#686e74",
@@ -1143,7 +1166,7 @@
       "group": "highway-19-troy-north",
       "road": "Highway 19",
       "at": [
-        621629.0,
+        621629,
         5060424.9
       ],
       "kind": "shed",
@@ -1159,7 +1182,7 @@
       "group": "highway-19-troy-north",
       "road": "Highway 19",
       "at": [
-        621133.0,
+        621133,
         5062549.2
       ],
       "wall": "#963434",
@@ -1198,7 +1221,7 @@
       "group": "highway-19-troy-north",
       "road": "Highway 19",
       "at": [
-        621355.0,
+        621355,
         5061576.2
       ],
       "wall": "#e2e3de",
@@ -1210,7 +1233,7 @@
       "road": "Highway 19",
       "at": [
         621151.6,
-        5062237.0
+        5062237
       ],
       "kind": "house",
       "wall": "#6c625e",
@@ -1304,7 +1327,7 @@
       "group": "highway-19-troy-south",
       "road": "Highway 19",
       "at": [
-        623942.0,
+        623942,
         5056328.5
       ],
       "wall": "#4f6880",
@@ -1398,8 +1421,8 @@
       "group": "highway-19-troy-south",
       "road": "Highway 19",
       "at": [
-        623432.0,
-        5057273.0
+        623432,
+        5057273
       ],
       "wall": "#e4d6c4",
       "roof": "#454a4e",
@@ -1531,7 +1554,7 @@
       "road": "Highway 19",
       "at": [
         621871.7,
-        5059713.0
+        5059713
       ],
       "wall": "#6c767c",
       "roof": "#4e5258",
@@ -1586,7 +1609,7 @@
       "group": "highway-19-troy-south",
       "road": "Highway 19",
       "at": [
-        623001.0,
+        623001,
         5057976.8
       ],
       "wall": "#c8ccd0",
@@ -1626,7 +1649,7 @@
       "road": "Highway 19",
       "at": [
         623102.5,
-        5058000.0
+        5058000
       ],
       "wall": "#5c646c",
       "roof": "#46494c",
@@ -1683,7 +1706,7 @@
       "group": "highway-19-troy-south",
       "road": "Highway 19",
       "at": [
-        622157.0,
+        622157,
         5059361.5
       ],
       "wall": "#e2e3de",
@@ -1695,7 +1718,7 @@
       "group": "highway-19-troy-south",
       "road": "Highway 19",
       "at": [
-        622072.0,
+        622072,
         5059482.8
       ],
       "wall": "#e4e5e0",
@@ -1746,7 +1769,7 @@
       "group": "highway-4",
       "road": "Highway 4",
       "at": [
-        625694.0,
+        625694,
         5055301.8
       ],
       "wall": "#c8ccce",
@@ -1799,7 +1822,7 @@
       "group": "highway-4",
       "road": "Highway 4",
       "at": [
-        624666.0,
+        624666,
         5055875.5
       ],
       "wall": "#d0c6b8",
@@ -1827,8 +1850,8 @@
       "group": "highway-4",
       "road": "Highway 4",
       "at": [
-        625933.0,
-        5055232.0
+        625933,
+        5055232
       ],
       "wall": "#aba69a",
       "roof": "#58534c",
@@ -1977,7 +2000,7 @@
       "group": "side-roads",
       "road": "Highway 105 SB",
       "at": [
-        624450.0,
+        624450,
         5056020.8
       ],
       "wall": "#efeee9",
@@ -2009,8 +2032,8 @@
       "group": "side-roads",
       "road": "Highway 104",
       "at": [
-        623528.0,
-        5056289.0
+        623528,
+        5056289
       ],
       "wall": "#3d6d8c",
       "roof": "#c5ccd0",
@@ -2121,7 +2144,7 @@
       "road": "Steeles Lane",
       "at": [
         620072.5,
-        5064738.0
+        5064738
       ],
       "wall": "#9e8e80",
       "roof": "#6c625a",
@@ -2134,7 +2157,7 @@
       "road": "Charles MacLean Road",
       "at": [
         625892.5,
-        5055276.0
+        5055276
       ],
       "wall": "#2c4060",
       "roof": "#6e767c",
@@ -2239,7 +2262,7 @@
       "group": "charles-maclean-road",
       "road": "Charles MacLean Road",
       "at": [
-        626293.0,
+        626293,
         5054872.7
       ],
       "wall": "#2a3c56",
@@ -2256,7 +2279,7 @@
       "road": "Charles MacLean Road",
       "at": [
         626380.8,
-        5054792.0
+        5054792
       ],
       "wall": "#4c5b6a",
       "roof": "#464b50",
@@ -2394,8 +2417,8 @@
       "group": "port-hastings-side-roads",
       "road": "Reeves Street",
       "at": [
-        626563.0,
-        5054380.0
+        626563,
+        5054380
       ],
       "wall": "#e5e4de",
       "roof": "#766d66",
@@ -2582,7 +2605,7 @@
       "road": "Highway 19",
       "at": [
         618877.5,
-        5069484.0
+        5069484
       ],
       "wall": "#4d666b",
       "roof": "#4a433f",
@@ -2629,7 +2652,7 @@
       "road": "Highway 19",
       "at": [
         623080.9,
-        5058107.0
+        5058107
       ],
       "wall": "#884945",
       "roof": "#484c52",
@@ -2697,7 +2720,7 @@
       "group": "aulds-cove",
       "road": "Highway 104",
       "at": [
-        621877.0,
+        621877,
         5056070.5
       ],
       "wall": "#e6e8e6",
@@ -2738,8 +2761,8 @@
       "group": "aulds-cove",
       "road": "Highway 104",
       "at": [
-        621822.0,
-        5056021.0
+        621822,
+        5056021
       ],
       "wall": "#e6e8e5",
       "roof": "#64696e",
@@ -2753,7 +2776,7 @@
       "road": "Highway 104",
       "at": [
         621810.5,
-        5056151.0
+        5056151
       ],
       "kind": "shed",
       "wall": "#e8eae7",
@@ -2819,7 +2842,7 @@
       "road": "Highway 104",
       "at": [
         621781.4,
-        5056153.0
+        5056153
       ],
       "wall": "#d6dad9",
       "roof": "#3d4147",
@@ -2911,7 +2934,7 @@
       "group": "aulds-cove",
       "road": "Railroad",
       "at": [
-        621692.0,
+        621692,
         5056116.8
       ],
       "wall": "#e6e4d8",
@@ -2926,7 +2949,7 @@
       "road": "Railroad",
       "at": [
         621666.5,
-        5056134.0
+        5056134
       ],
       "wall": "#aba092",
       "roof": "#625c56",
@@ -2954,7 +2977,7 @@
       "road": "Highway 104",
       "at": [
         621297.2,
-        5056582.0
+        5056582
       ],
       "wall": "#8e282a",
       "roof": "#393d42",
@@ -2984,7 +3007,7 @@
       "road": "Highway 104",
       "at": [
         621191.2,
-        5056698.0
+        5056698
       ],
       "kind": "shed",
       "wall": "#eceee9",
@@ -3126,7 +3149,7 @@
       "group": "aulds-cove",
       "road": "Railroad",
       "at": [
-        620890.0,
+        620890,
         5057010.5
       ],
       "kind": "shed",

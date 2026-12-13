@@ -161,7 +161,7 @@ import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
 import { wharfBuildingArt } from './mabou-wharf-buildings';
-import { applyPropertyLooks } from './property-looks';
+import { applyPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices } from './property-looks';
 import { Fishing } from './fishing';
 import { Deckhand } from './deckhand';
 import { PublicWharves, hasWharves } from './wharves';
@@ -564,7 +564,7 @@ let littleMabouArt: ReturnType<typeof littleMabouBuildingArt> | undefined;
 // group, the pub, the bank branch, lamp posts, sidewalk, string lights): built by hand from the dash cam brief. The boxes
 // it replaces leave the drawing only; they stay properties. ?mabou=0 leaves the surveyed boxes.
 const mabouSite = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? new MabouMainSite(manifest.village) : null;
-const buildingList: Building[] | null = buildingsRead ? await buildingsRead.take().then(async (source: string) => {
+const surveyedBuildings: Building[] | null = buildingsRead ? await buildingsRead.take().then(async (source: string) => {
   const data: { buildings: Building[] } = JSON.parse(source);
   await applyBuildingFoundations(data.buildings, source, await foundationsRead?.take());
   mappedBuildings = data.buildings;
@@ -582,6 +582,13 @@ const bakedBuildingStyles = stylesRead
   ? await stylesRead.take().then(readBuildingStyles)
     .catch((e: unknown) => { console.warn('building styles', e); return undefined; })
   : undefined;
+// Dash-cam observed building look overrides (?looks=0 disables for before/after comparison).
+// Buildings marked `gone: true` leave no mesh, collision, light, lawn, yard prop, rut, roof animal or service drop.
+const propertyLooks = ERA.modern && params.get('looks') !== '0' && surveyedBuildings
+  ? applyPropertyLooks(AREA.id, surveyedBuildings, bakedBuildingStyles) : null;
+const goneIds = propertyLooks?.goneIds ?? new Set<number>();
+const preGoneProperties = buildingSites(surveyedBuildings ?? []);
+const buildingList: Building[] | null = surveyedBuildings ? filterGoneBuildings(surveyedBuildings, goneIds) : surveyedBuildings;
 // One house at the end of Beaton Road is built by hand, with a dog on its porch (Mabou today). ?porch=0 leaves the surveyed box.
 const porchBox = ERA.modern && AREA.porch && params.get('porch') !== '0' && buildingList ? PorchSite.find(buildingList) : null;
 const porchSite = porchBox ? new PorchSite(porchBox, manifest.village) : null;
@@ -603,14 +610,13 @@ const portHoodGasBox = ERA.modern && AREA.portHoodGas && params.get('porthoodgas
 const portHoodGasSite = portHoodGasBox ? new PortHoodGasSite(portHoodGasBox, manifest.village) : null;
 const portHoodGasChunk = portHoodGasBox ? early(import('./porthood-gas')) : null;
 const drawnBuildings = buildingList ? drawnWithout(buildingList, porchBox, drLaneBox, princeBox, blackstoneBox, brookVillageBoxes?.store ?? null, brookVillageBoxes?.church ?? null, portHoodGasBox) : buildingList;
-const wharfArt = ERA.modern && AREA.fishing && drawnBuildings ? wharfBuildingArt(drawnBuildings) : null;
+const drawnIdSet = drawnBuildings ? new Set(drawnBuildings.map(b => b.id)) : null;
+const looksDrawn = propertyLooks && drawnIdSet ? propertyLooks.buildings.filter(b => drawnIdSet.has(b.id)) : drawnBuildings;
+const wharfArt = ERA.modern && AREA.fishing && looksDrawn ? wharfBuildingArt(looksDrawn) : null;
 // Baxters Cove harbour and the Highway 19 end of its road (Judique, 21 Nov dash cam): the drawing only.
-const coveArt = ERA.modern && AREA.id === 'judique' && drawnBuildings ? baxtersCoveBuildingArt(drawnBuildings) : null;
-const baseSceneryBuildings = wharfArt?.buildings ?? coveArt?.buildings ?? drawnBuildings;
+const coveArt = ERA.modern && AREA.id === 'judique' && looksDrawn ? baxtersCoveBuildingArt(looksDrawn) : null;
+const looksBuildings = wharfArt?.buildings ?? coveArt?.buildings ?? looksDrawn;
 const roadData = roadsRead ? await roadsRead.take() : { roads: [] };
-// Dash-cam observed building look overrides (?looks=0 disables for before/after comparison).
-const propertyLooks = ERA.modern && params.get('looks') !== '0' && baseSceneryBuildings
-  ? applyPropertyLooks(AREA.id, baseSceneryBuildings, bakedBuildingStyles) : null;
 const looksMergedStyles = propertyLooks || littleMabouArt || wharfArt || coveArt
   ? { ...bakedBuildingStyles, ...propertyLooks?.styles, ...littleMabouArt?.styles, ...wharfArt?.styles, ...coveArt?.styles } : bakedBuildingStyles;
 const protectedSharedIds = new Set<string>([
@@ -619,7 +625,6 @@ const protectedSharedIds = new Set<string>([
   ...Object.keys(wharfArt?.styles ?? {}),
   ...Object.keys(coveArt?.styles ?? {}),
 ]);
-const looksBuildings = propertyLooks?.buildings ?? baseSceneryBuildings;
 const sharedBuildings = ERA.modern && looksBuildings
   ? harmonizeSharedBuildings(looksBuildings, looksMergedStyles, roadData.roads, protectedSharedIds) : null;
 const resolvedBuildingStyles: Readonly<Record<string, import('./buildings').BuildingStyle>> = (sharedBuildings?.styles ?? looksMergedStyles) ?? {};
@@ -932,8 +937,15 @@ const props = await (async () => {
     const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(withBrookVillage, roadData.roads) : withBrookVillage;
     const mabouAimed = mabouSite && Array.isArray(withObservedBoxes.serviceDrops) ? { ...withObservedBoxes, serviceDrops: aimMabouDrops(withObservedBoxes.serviceDrops) } : withObservedBoxes;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
-    const data = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
-    return new Props(yardSite ? Yard.props(data, yardSite, manifest.village) : data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole); }
+    const baseProps = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
+    const withYard = yardSite ? Yard.props(baseProps, yardSite, manifest.village) : baseProps;
+    const data = goneIds.size && Array.isArray(withYard.serviceDrops)
+      ? { ...withYard, serviceDrops: filterGoneServiceDrops(withYard.serviceDrops, goneIds) } : withYard;
+    const keptBoxes = goneIds.size && Array.isArray(data.mailboxes)
+      ? (cemeteries?.excludes ? data.mailboxes.filter((m: { x: number; y: number }) => !cemeteries.excludes(m.x, m.y)) : data.mailboxes)
+      : [];
+    const retiredMail = goneIds.size ? goneMailboxIndices(preGoneProperties, goneIds, keptBoxes, roadData.roads) : undefined;
+    return new Props(data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
@@ -1011,7 +1023,7 @@ async function loadFarViews(): Promise<void> {
 
 // One invented driveway, guarded against all mailboxes, houses and existing site clearings.
 const yardDogSite = ERA.modern && AREA.yardDog && buildingList && props ? YardDogSite.create({
-  roads: roads.roads, village: manifest.village, mail: [...props.mail,...props.sites],
+  roads: roads.roads, village: manifest.village, mail: [...props.activeMail,...props.sites],
   houses: properties.filter(b=>b.kind==='house').map(b=>({x:b.x-manifest.village[0],z:manifest.village[1]-b.y})),
   excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []), ...clear.map((b: number[]):[number,number,number,number]=>[b[0],b[1],b[2],b[3]])],
 }) : null;
@@ -1030,7 +1042,7 @@ const lotPropList = ERA.modern && buildingList && params.get('lotprops') !== '0'
   roads: roads.roads,
   // Drawn things a prop must not stand in: power poles, mailboxes and community boxes. Only ever a reason to stand
   // elsewhere, never a reason to choose a house.
-  obstacles: props ? [...props.poleSites, ...props.mail, ...props.sites].map(p => [p.x, p.z] as [number, number]) : [],
+  obstacles: props ? [...props.poleSites, ...props.activeMail, ...props.sites].map(p => [p.x, p.z] as [number, number]) : [],
   // A hand-built place that is not a terrain site keeps props off through its clear boxes (village, hawkesbury, mabouMain, postOffice).
   excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []), ...postOfficeBoxes, ...Object.values(placeSites).filter((s): s is NonNullable<typeof s> => !!s && !(terrain.sites as readonly object[]).includes(s)).flatMap(s => s.clear)],
 }) : [];
@@ -1363,7 +1375,7 @@ const boxRoofAt = roofHeights(ERA.modern && buildingList ? drawnWithout(mabouSit
 const extraRoofAt = ERA.modern ? (() => {
   const kept = new Set(drawnBuildings ?? []);
   const extra: Pick<Building, 'x' | 'y' | 'ground' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge' | 'shape'>[] =
-    (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !kept.has(b) && b !== princeBox && b !== blackstoneBox && b !== brookVillageBoxes?.store && b !== brookVillageBoxes?.church && b !== portHoodGasBox && !postOfficeReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id))
+    (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !kept.has(b) && b !== princeBox && b !== blackstoneBox && b !== brookVillageBoxes?.store && b !== brookVillageBoxes?.church && b !== portHoodGasBox && !postOfficeReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
       .map(b => ({ ...b, floorGround: undefined }));
   if (princeSite) extra.push(...princeSite.roofBoxes());
   if (blackstoneSite) extra.push(...blackstoneSite.roofBoxes());
@@ -1460,7 +1472,7 @@ if (shift instanceof Shift) {
     };
     const yardList = placeYard({
       buildings: properties.map(b => ({ id: b.id, x: b.x - VX, z: VZ - b.y, kind: b.kind, axis: b.axisDeg * Math.PI / 180, length: b.length, width: b.width })),
-      mailboxes: [...props?.mail ?? [], ...props?.sites ?? []],
+      mailboxes: [...props?.activeMail ?? [], ...props?.sites ?? []],
       publicRoad: near(k => k >= 1 && k <= 3), anyRoad: near(() => true), place: shift.placeAt,
       // Hand-built sites and landmarks stay clear; ordinary buildings are kept clear by the oriented rule instead
       // (their own clear boxes would push most yard props out of the yards).
