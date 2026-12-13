@@ -944,7 +944,7 @@ const props = await (async () => {
     const keptBoxes = goneIds.size && Array.isArray(data.mailboxes)
       ? (cemeteries?.excludes ? data.mailboxes.filter((m: { x: number; y: number }) => !cemeteries.excludes(m.x, m.y)) : data.mailboxes)
       : [];
-    const retiredMail = goneIds.size ? goneMailboxIndices(preGoneProperties, goneIds, keptBoxes, roadData.roads) : undefined;
+    const retiredMail = goneIds.size ? goneMailboxIndices(preGoneProperties, goneIds, keptBoxes, roadData.roads, AREA.id) : undefined;
     return new Props(data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }
 })();

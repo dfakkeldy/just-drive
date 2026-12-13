@@ -660,6 +660,33 @@ const DEFAULT_STYLE = {
   ];
   const retiredSwapped = goneMailboxIndices(buildingSites(allBuildings), applied.goneIds, swappedFrameBoxes, synthRoadsRaw);
   assert.deepEqual([...retiredSwapped].sort((a, b) => a - b), [0, 4], 'bake-seed ownership retires gone slot (4) and never removes live neighbour slot (3)');
+  // Regression 1: signature collision + >350 m opposite-side co-owner in one shared frame must retire only the gone owner's slot.
+  {
+    const colRoad = [{ id: 7, kind: 1, pts: [[617000, 5080900], [617000, 5081200]] }];
+    const liveOpp = { ...liveHouseC, id: 101, buildingId: undefined, x: 616789, y: 5081002 }; // 442 m west across road; lower s (102) -> slot 0
+    const goneOpp = { ...gonePrimary, id: 102, buildingId: undefined, x: 617231, y: 5081016 }; // 442 m east across road; higher s (116) -> slot 1
+    const sigLive = mailboxBakeSignature(liveOpp.x, liveOpp.y, true);
+    const sigGone = mailboxBakeSignature(goneOpp.x, goneOpp.y, true);
+    assert.deepEqual(sigLive, sigGone, 'fixture pair shares identical Python bake signature');
+    const colBoxes = [
+      { x: 617005.5, y: 5081008.7, heading: 270, ...sigLive, group: 5 },
+      { x: 617005.5, y: 5081009.3, heading: 270, ...sigGone, group: 5 },
+    ];
+    const colRetired = goneMailboxIndices([liveOpp, goneOpp], new Set([102]), colBoxes, colRoad, 'judique');
+    assert.deepEqual([...colRetired], [1], 'colliding signature + >350 m opposite-side co-owner retires only gone slot [1]');
+  }
+  // Regression 2: Mabou ID-seeded bake orders tied shared-frame slots by (s, id), not UTM coordinates.
+  {
+    const mabouRoad = [{ id: 8, kind: 1, pts: [[625000, 5099900], [625000, 5100100]] }];
+    const goneM1 = { ...gonePrimary, id: 1, buildingId: undefined, x: 625020, y: 5100000 }; // s=100, id=1 -> slot 0 despite higher x
+    const liveM2 = { ...liveHouseC, id: 2, buildingId: undefined, x: 624980, y: 5100000 };  // s=100, id=2 -> slot 1 despite lower x
+    const mabouBoxes = [
+      { x: 625005.5, y: 5099999.7, heading: 270, style: 0, tilt: 0, parcelBox: false, group: 3 },
+      { x: 625005.5, y: 5100000.3, heading: 270, style: 0, tilt: 0, parcelBox: false, group: 3 },
+    ];
+    const mabouRetired = goneMailboxIndices([goneM1, liveM2], new Set([1]), mabouBoxes, mabouRoad, 'mabou');
+    assert.deepEqual([...mabouRetired], [0], 'Mabou (s, id) tie-break retires gone id=1 slot [0] and keeps live id=2 slot [1]');
+  }
   const synthRoads = new Roads({ roads: synthRoadsRaw }, village, flatTerrain);
   const propsBefore = new Props(rawPropsFixture, village, flatTerrain);
   const propsAfter = new Props(rawPropsFixture, village, flatTerrain, undefined, [], new Map(), undefined, retired);
