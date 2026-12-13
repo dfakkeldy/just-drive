@@ -100,7 +100,7 @@ async function openTab(path, { width, height, mobile, standalone = false, clearS
 
 // 1. iPhone 390x844 standalone Home Screen app flow:
 //    Mail title (standalone hides cross-origin link; expanded picker uncovered by Start) -> real touch West Bay ->
-//    back to Mail -> Pause (2 taps directly to Judique, zero scroll, all 6 areas uncovered) -> Places -> back to Mail.
+//    back to Mail -> Pause (2 taps directly to Judique, zero scroll, every area uncovered) -> Places -> back to Mail.
 {
   const p = await openTab('/?touch=1&q=low&radio=0&weather=clear', { width: 390, height: 844, mobile: true, standalone: true });
   try {
@@ -144,7 +144,7 @@ async function openTab(path, { width, height, mobile, standalone = false, clearS
     await p.read(`[...document.querySelectorAll('button')].find(b => b.textContent?.trim() === 'SKIP' && b.getClientRects().length)?.click()`);
     await sleep(1200);
 
-    // Pause menu (1st tap from driving): verify Just Drive AND ALL 6 areas fit inside standalone safe area with ZERO scrolling and real hit targets!
+    // Pause menu (1st tap from driving): verify Just Drive AND every area fits inside standalone safe area with ZERO scrolling and real hit targets!
     await p.tap('#pauseButton', 'HUD PAUSE button', false);
     await sleep(200);
     const pauseBox = await p.read(`(() => {
@@ -153,7 +153,7 @@ async function openTab(path, { width, height, mobile, standalone = false, clearS
     })()`);
     assert.ok(pauseBox.top >= 85 && pauseBox.bottom <= 844 - 33 && pauseBox.left >= 0 && pauseBox.right <= 390,
       `pause fits standalone safe area: ${JSON.stringify(pauseBox)}`);
-    assert.ok(pauseBox.scrollDelta <= 2, `all 6 areas fit in Pause on 390x844 without scrolling: ${JSON.stringify(pauseBox)}`);
+    assert.ok(pauseBox.scrollDelta <= 2, `all ${REAL_AREAS.length} areas fit in Pause on 390x844 without scrolling: ${JSON.stringify(pauseBox)}`);
     await p.checkTarget('#pauseJustDrive', 'Pause Just Drive button', false);
     for (const id of REAL_AREAS) {
       await p.checkTarget(`#pauseAreas a[data-area="${id}"]`, `Pause direct area ${id} (no scroll)`, false);

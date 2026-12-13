@@ -198,6 +198,8 @@ body.exploreMode #pauseScreen #resumeGame{background:#a7d9bc}
 body.tcOn #pauseButton{position:static;min-height:56px;pointer-events:auto;flex:none;padding:0 6px}
 #pauseScreen #pauseEndShift{display:flex;align-items:center;width:auto;min-height:44px;margin-top:12px;padding:0;border:0;border-radius:0;background:none;color:var(--ink-dim);font:13px var(--text);text-decoration:underline}
 #pauseScreen #pauseEndShift:hover{color:var(--ink)}
+/* Portrait phones: seven areas make four rows in Pause. Take the room from the gaps, never from the 44 px touch targets. */
+@media(max-width:480px){#pauseScreen section{padding:14px 16px}#pauseScreen h2{margin-bottom:8px}#pauseScreen p{margin:5px 0}#pauseScreen button{margin-top:7px}#pauseScreen #pauseEndShift{margin-top:6px}}
 </style>
 
 </head>
