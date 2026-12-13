@@ -227,6 +227,8 @@
     { "road": "Highway 252", "from": [627433.0, 5103379.41], "to": [627383.03, 5103377.7], "side": 1, "posts": "metal" },
     { "road": "Highway 252", "from": [627104.03, 5103567.15], "to": [627078.58, 5103568.25], "side": 1, "posts": "timber" },
     { "road": "Highway 252", "from": [625651.38, 5103497.96], "to": [625640.02, 5103525.93], "side": -1, "posts": "timber" },
+    { "road": "Mabou Harbour Road", "from": [624324.64, 5103296.52], "to": [624200.19, 5103353.86], "side": -1, "posts": "timber" },
+    { "road": "Mabou Harbour Road", "from": [624112.37, 5103371.13], "to": [623960.72, 5103526.98], "side": -1, "posts": "timber" },
     { "road": "Mabou Harbour Road", "from": [623527.67, 5103917.93], "to": [623500.33, 5103983.08], "side": -1, "posts": "metal" },
     { "road": "Mabou Harbour Road", "from": [622990.21, 5104253.09], "to": [622961.21, 5104293.55], "side": -1, "posts": "timber" },
     { "road": "Mabou Harbour Road", "from": [623008.29, 5104478.28], "to": [623017.39, 5104570.93], "side": -1, "posts": "timber" },

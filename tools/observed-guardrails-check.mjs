@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3 } from '../web/node_modules/three/build/three.module.js';
+import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { AREAS } from '../web/src/area.ts';
 import { railAccess } from '../web/src/guardrail-access.ts';
 import { planRails, railPoint, roadLength, RAIL } from '../web/src/guardrail-rules.ts';
 import { Guardrails } from '../web/src/guardrails.ts';
+import { Landmarks } from '../web/src/landmarks.ts';
 import { applyObservedGuardrails, matchObservedRun, OBSERVED_GUARDRAILS } from '../web/src/observed-guardrails.ts';
 import { Roads } from '../web/src/roads.ts';
 import { railLand } from './guardrail-land.mjs';
@@ -153,6 +155,42 @@ function verifyObservedSpans(entry, matched, road, spans, roads, village) {
   const bentSpans = planRails(bentRoad, () => 20, bentAccess, 0, roadLength(bentRoad), {});
   const bentMax = Math.max(...bentSpans.map(s => s.b.along));
   assert.ok(roadLength(bentRoad) - bentMax <= 0.05 + 1e-6, `curved bridge approach meets abutment cleanly (gap ${(roadLength(bentRoad) - bentMax).toFixed(2)} m)`);
+
+  // Landmarks batch body and tower into 2 meshes sharing the scene's double-sided vertex-coloured Lambert program.
+  const lmFixture = [{
+    name: 'Test church', x: 624152.5, y: 5103407.0, ground: 17.8,
+    footprint: [[624142, 5103385], [624161, 5103385], [624161, 5103432], [624142, 5103432]],
+    axisDeg: 3.7, eave: 8.8, ridge: 17.7,
+    spire: { x: 624153.0, y: 5103387.5, height: 37.3 },
+  }];
+  const clearLm = new Landmarks(lmFixture, [624230, 5103300], 1.5, 0);
+  const clearMeshes = [];
+  clearLm.group.traverse(o => { if (o.isMesh) clearMeshes.push(o); });
+  assert.equal(clearMeshes.length, 2, 'one landmark draws as 2 merged meshes (body + tower)');
+  assert.equal(clearMeshes[0].material, clearMeshes[1].material, 'body and tower share one material');
+  assert.equal(clearMeshes[0].material.vertexColors, true, 'landmark material uses vertex colors to share the Lambert program');
+  assert.equal(clearMeshes[0].material.side, THREE.DoubleSide, 'landmark material matches the double-sided Lambert program');
+  assert.equal(clearMeshes[0].material.shadowSide, THREE.BackSide, 'landmark material keeps back-face shadow culling');
+  const clearTris = clearMeshes.reduce((n, m) => n + m.geometry.getAttribute('position').count / 3, 0);
+  assert.equal(clearTris, 40, 'merged landmark keeps exact 40 triangles');
+  clearLm.update({ position: new Vector3(0, 10, 0) });
+  assert.equal(clearMeshes[1].scale.x, 1, 'near camera keeps spire width at 1x');
+  clearLm.update({ position: new Vector3(0, 10, 4000) });
+  assert.equal(clearMeshes[1].scale.x, 2.2, 'far camera widens spire up to 2.2x');
+  const winterLm = new Landmarks(lmFixture, [624230, 5103300], 1.5, 0, { value: 1 });
+  const winterMeshes = [];
+  winterLm.group.traverse(o => { if (o.isMesh) winterMeshes.push(o); });
+  assert.equal(winterMeshes[0].material.customProgramCacheKey(), 'winter-roof', 'winter landmark shares the winter-roof program');
+  const bodySnow = winterMeshes[0].geometry.getAttribute('snowHeight');
+  const towerSnow = winterMeshes[1].geometry.getAttribute('snowHeight');
+  assert.ok(bodySnow && towerSnow, 'winter landmark sets snowHeight on both meshes');
+  let roofSnowVerts = 0, wallZeroVerts = 0;
+  for (let i = 0; i < bodySnow.count; i++) {
+    if (bodySnow.getX(i) > 0) roofSnowVerts++; else wallZeroVerts++;
+  }
+  assert.equal(wallZeroVerts, 36, 'box walls stay snow-free (snowHeight === 0)');
+  assert.equal(roofSnowVerts, 24, 'gable roof keeps positive snowHeight');
+  for (let i = 0; i < towerSnow.count; i++) assert.equal(towerSnow.getX(i), 0, 'tower and spire stay snow-free');
 }
 console.log(`PASS synthetic, privacy, bridge-meeting, driveway-clearance and negative fault checks (${OBSERVED_GUARDRAILS.length} entries)`);
 
