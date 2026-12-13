@@ -634,7 +634,7 @@ export class Buildings {
       } else if (!simpleSiding && (b.kind === 'house' || b.kind === 'barn')) {
         const course: RGB = [wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95];
         const sides = style ? [style.front?.side ?? 1] : [-1, 1];
-        for (let y = 0.65; y < e - 0.15; y += style ? 0.64 : b.kind === 'barn' ? 0.44 : 0.32) {
+        for (let y = 0.65; y < e - 0.15; y += style ? 0.78 : b.kind === 'barn' ? 0.44 : 0.32) {
           // Spend siding detail on one long wall and one end wall. The other walls
           // keep their paint; this pays for porches and windows without more draw calls.
           for (const side of sides) {
@@ -927,7 +927,7 @@ export class Buildings {
         // large mapped hall (big_buildings.py: plants, malls, arenas; some over 60 m high): it keeps the plain end door below.
         const rows = Math.max(1, Math.min(3, Math.floor((e + 0.3) / 2.65)));
         const floor = e / rows;
-        const columns = Math.max(1, Math.min(14, Math.floor(b.length / 3.6)));
+        const columns = Math.max(1, Math.min(8, Math.floor(b.length / 4.2)));
         for (const side of [-1, 1]) for (let row = 0; row < rows; row++) {
           for (let c = 0; c < columns; c++) {
             const u = -L + (c + 0.5) * b.length / columns;
