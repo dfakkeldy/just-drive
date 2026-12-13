@@ -129,6 +129,12 @@
     {"road": "Granville Street", "at": [627431.85, 5052785.54], "bearing": 137, "side": 1, "kind": "warning", "symbol": "pedestrian"},
     {"road": "Prince Street", "at": [627334.48, 5053240.04], "bearing": 267, "side": 1, "kind": "warning", "symbol": "checker"},
     {"road": "Henry Paint Street", "at": [627331.5, 5051639.73], "bearing": 229, "side": 1, "kind": "warning", "symbol": "curve-right"},
-    {"road": "Highway 4", "at": [632665.6, 5055806.89], "bearing": 54, "side": 1, "kind": "hazard-right"}
+    {"road": "Highway 4", "at": [632665.6, 5055806.89], "bearing": 54, "side": 1, "kind": "hazard-right"},
+
+    { "road": "Highway 4", "at": [637145.00, 5058615.08], "bearing": 80, "side": 1, "kind": "speed", "text": "70" },
+    { "road": "Lower River Road", "at": [637388.53, 5058645.31], "bearing": 6, "side": 1, "kind": "stop" },
+    { "road": "Lower River Road", "at": [637388.73, 5058647.30], "bearing": 6, "side": -1, "kind": "guide", "text": "← 4 Port Hawkesbury\n4 St. Peter's →\nSydney →" },
+    { "road": "Lower River Road", "at": [637384.52, 5058604.51], "bearing": 186, "side": 1, "kind": "speed", "text": "80" },
+    { "road": "Lower River Road", "at": [637373.72, 5058490.02], "bearing": 5, "side": 1, "kind": "warning", "symbol": "stop-ahead" }
   ]
 }
