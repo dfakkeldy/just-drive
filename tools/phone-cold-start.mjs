@@ -24,6 +24,11 @@ const heading = Math.atan2(3.1, 2.53) * 180 / Math.PI;   // along road 26, as th
 // The fleet keeps several Vehicle objects (car, truck, side by side): the driven one is the one at the start.
 const startWorld = [624303.3 - 624271, 5103301 - 5103261.34];
 const roadData = JSON.parse(readFileSync(new URL('../data/baked/terrain/roads.json', import.meta.url), 'utf8'));
+// On this slow line the game may give up on the baked bridge decks after its own limit and solve them in the browser
+// (web/src/bridge-decks.ts). That one cancel is planned; every other failed request still fails the row.
+const deckLimit = Number(readFileSync(new URL('../web/src/bridge-decks.ts', import.meta.url), 'utf8')
+  .match(/BRIDGE_DECK_LOAD_TIMEOUT_MS = (\d+);/)?.[1]);
+if (!(deckLimit > 0)) throw Error('bridge deck load limit not found');
 const results = [];
 let failed = false;
 
@@ -66,7 +71,7 @@ function installDriver(points, turnAfterSteps) {
 
 async function run(job) {
   const tab = await (await cdpFetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
-  const requests = new Map(), failures = [], marks = [];
+  const requests = new Map(), failures = [], planned = [], marks = [];
   let connection, paused = null;
   const name = `${job}-${throttle ? 'slow' : 'local'}`;
   try {
@@ -80,7 +85,11 @@ async function run(job) {
       } else if (m.method === 'Network.loadingFinished') {
         const r = requests.get(p.requestId); if (r) Object.assign(r, { ended: p.timestamp, wireBytes: p.encodedDataLength });
       } else if (m.method === 'Network.loadingFailed') {
-        failures.push(p); const r = requests.get(p.requestId); if (r) r.failure = p.errorText;
+        const r = requests.get(p.requestId); if (r) r.failure = p.errorText;
+        const waited = r ? (p.timestamp - r.started) * 1000 : NaN;
+        const deckFallback = throttle && planned.length === 0 && p.canceled === true && p.errorText === 'net::ERR_ABORTED'
+          && r && new URL(r.url).pathname === '/terrain/bridge-decks.bin' && waited >= deckLimit - 100;
+        (deckFallback ? planned : failures).push(p);
       }
     } });
     const { send } = connection;
@@ -174,13 +183,13 @@ async function run(job) {
     const row = { name, job, throttle, url, readyMs: final.ready, bootMs: final.boot,
       beforeDrive: { requests: ready.requests, completed: ready.completed, wireBytes: ready.wireBytes },
       afterDrive: { seconds: driveSeconds, requests: end.requests, completed: end.completed, wireBytes: end.wireBytes },
-      marks: marks.map(m => ({ ...m, at: (m.at - navigated) / 1000 })), final, failures, requestsRaw: all };
+      marks: marks.map(m => ({ ...m, at: (m.at - navigated) / 1000 })), final, failures, planned, requestsRaw: all };
     writeFileSync(`${out}/${name}.json`, JSON.stringify(row, null, 2));
     results.push(row);
     const mb = n => +(n / 1e6).toFixed(2);
     console.log('COLD', JSON.stringify({ name, readyS: +(final.ready / 1000).toFixed(1), bootS: +(final.boot / 1000).toFixed(1),
       requestsBeforeDrive: ready.requests, mbBeforeDrive: mb(ready.wireBytes), requestsAfter: end.requests, mbAfter: mb(end.wireBytes),
-      failures: failures.length, devGlobal: final.devGlobal }));
+      failures: failures.length, plannedDeckFallback: planned.length, devGlobal: final.devGlobal }));
     if (failures.length) { failed = true; console.error(`${name}: ${failures.length} failed requests`); }
     if (final.devGlobal) { failed = true; console.error(`${name}: a dev global is present; this is not the production build`); }
   } catch (error) {
