@@ -937,15 +937,15 @@ const props = await (async () => {
     const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(withBrookVillage, roadData.roads) : withBrookVillage;
     const mabouAimed = mabouSite && Array.isArray(withObservedBoxes.serviceDrops) ? { ...withObservedBoxes, serviceDrops: aimMabouDrops(withObservedBoxes.serviceDrops) } : withObservedBoxes;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
-    const baseProps = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
-    const withYard = yardSite ? Yard.props(baseProps, yardSite, manifest.village) : baseProps;
-    const data = goneIds.size && Array.isArray(withYard.serviceDrops)
+    const data = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
+    const withYard = yardSite ? Yard.props(data, yardSite, manifest.village) : data;
+    const propsData = goneIds.size && Array.isArray(withYard.serviceDrops)
       ? { ...withYard, serviceDrops: filterGoneServiceDrops(withYard.serviceDrops, goneIds) } : withYard;
-    const keptBoxes = goneIds.size && Array.isArray(data.mailboxes)
-      ? (cemeteries?.excludes ? data.mailboxes.filter((m: { x: number; y: number }) => !cemeteries.excludes(m.x, m.y)) : data.mailboxes)
+    const keptBoxes = goneIds.size && Array.isArray(propsData.mailboxes)
+      ? (cemeteries?.excludes ? propsData.mailboxes.filter((m: { x: number; y: number }) => !cemeteries.excludes(m.x, m.y)) : propsData.mailboxes)
       : [];
     const retiredMail = goneIds.size ? goneMailboxIndices(preGoneProperties, goneIds, keptBoxes, roadData.roads, AREA.id) : undefined;
-    return new Props(data, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
+    return new Props(propsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
