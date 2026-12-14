@@ -7149,8 +7149,10 @@
       "entrance": "front porch",
       "satelliteDish": false,
       "dormer": false,
-      "storeys": 1,
+      "storeys": 2,
       "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
       "front": {
         "end": false,
         "side": 1
@@ -7172,10 +7174,10 @@
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
-      "storeys": 1,
+      "storeys": 2,
       "roofShape": "gable",
-      "eave": 3.0,
-      "ridge": 5.7,
+      "eave": 5.0,
+      "ridge": 6.6,
       "chimney": true,
       "windowColumns": 3
     },
@@ -7237,10 +7239,10 @@
       "entrance": "deck",
       "satelliteDish": false,
       "dormer": false,
-      "storeys": 1,
+      "storeys": 2,
       "roofShape": "gable",
-      "eave": 3.0,
-      "ridge": 5.5,
+      "eave": 5.0,
+      "ridge": 6.6,
       "front": {
         "end": false,
         "side": 1
@@ -7306,7 +7308,9 @@
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
-      "storeys": 1,
+      "storeys": 2,
+      "eave": 5.0,
+      "ridge": 6.6,
       "windowColumns": 3
     },
     "332": {
@@ -7619,7 +7623,9 @@
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
-      "roofShape": "gable"
+      "roofShape": "flat",
+      "eave": 5.9,
+      "ridge": 6.1
     },
     "109": {
       "group": "macintosh-ave",
@@ -7848,7 +7854,10 @@
       "entrance": "front porch",
       "satelliteDish": false,
       "dormer": false,
+      "storeys": 2,
       "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
       "front": {
         "end": false,
         "side": 1
