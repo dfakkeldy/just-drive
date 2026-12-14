@@ -610,8 +610,8 @@
       "roofMaterial": "shingle",
       "entrance": "none",
       "front": {
-        "end": true,
-        "side": -1
+        "end": false,
+        "side": 1
       },
       "chimney": false,
       "dormer": false,
@@ -622,10 +622,10 @@
       "eave": 4.6,
       "ridge": 6.4,
       "attachedGarage": {
-        "end": true,
-        "side": -1,
+        "end": false,
+        "side": 1,
         "doors": 1,
-        "offset": -2.7
+        "offset": -2.9
       }
     },
     "167": {
@@ -972,7 +972,7 @@
       "roofMaterial": "metal",
       "entrance": "wrap-around",
       "front": {
-        "end": false,
+        "end": true,
         "side": 1
       },
       "chimney": false,
@@ -3705,9 +3705,7 @@
         619418.4,
         5108986.8
       ],
-      "wall": "#8b8780",
-      "roof": "#54585c",
-      "kind": "shed"
+      "gone": true
     },
     "1107": {
       "group": "mabou-harbour-and-mines",
@@ -4648,6 +4646,10 @@
       "kind": "house",
       "storeys": 1,
       "dormers": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
       "windowColumns": 4
     },
     "673": {
@@ -6201,7 +6203,7 @@
       "entrance": "none",
       "rollUpDoor": true,
       "front": {
-        "end": false,
+        "end": true,
         "side": -1
       }
     },
@@ -7111,7 +7113,7 @@
       "storeys": 1,
       "entrance": "deck",
       "front": {
-        "end": false,
+        "end": true,
         "side": 1
       },
       "windowColumns": 3
@@ -9519,9 +9521,7 @@
         620645.5,
         5102077.5
       ],
-      "wall": "#f0efea",
-      "roof": "#54585c",
-      "kind": "shed"
+      "gone": true
     },
     "764": {
       "group": "mabou-harbour-and-mines",
@@ -9826,9 +9826,7 @@
         621361,
         5104561.5
       ],
-      "wall": "#8b8780",
-      "roof": "#54585c",
-      "kind": "shed"
+      "gone": true
     },
     "1452": {
       "group": "mabou-village",
@@ -9837,11 +9835,7 @@
         627949.3,
         5109175.2
       ],
-      "wall": "#f0efea",
-      "roof": "#54585c",
-      "kind": "house",
-      "entrance": "none",
-      "windowColumns": 4
+      "gone": true
     },
     "1457": {
       "group": "west-and-southwest-mabou",
