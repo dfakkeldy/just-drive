@@ -4210,8 +4210,8 @@
       "door": "#e6dfc8",
       "barnDoors": 1,
       "front": {
-        "end": true,
-        "side": 1
+        "end": false,
+        "side": -1
       }
     },
     "1435": {
@@ -7647,13 +7647,7 @@
         613405.8,
         5097561.4
       ],
-      "wall": "#b4c2c8",
-      "roof": "#4a4e54",
-      "trim": "#eeeee8",
-      "roofMaterial": "shingle",
-      "kind": "house",
-      "storeys": 1,
-      "windowColumns": 3
+      "gone": true
     },
     "761": {
       "group": "marble-hill-road",
@@ -7697,9 +7691,7 @@
         613866.2,
         5096654.4
       ],
-      "wall": "#c6c9cb",
-      "roof": "#54585c",
-      "kind": "shed"
+      "gone": true
     },
     "885": {
       "group": "other-porthood-roads",
