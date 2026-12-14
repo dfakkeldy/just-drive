@@ -786,7 +786,8 @@
       "entrance": "none",
       "chimney": false,
       "shutters": false,
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "roofShape": "gable"
     },
     "1651": {
       "group": "highway-4",
@@ -875,7 +876,15 @@
       "wall": "#b2a28a",
       "roof": "#72767c",
       "trim": "#f2f0ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#6b7480",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "rollUpDoors": 2,
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "503": {
       "group": "highway-19",
@@ -900,7 +909,7 @@
       "chimney": false,
       "shutters": false,
       "satelliteDish": false,
-      "kind": "large"
+      "kind": "house"
     },
     "1867": {
       "group": "highway-19",
@@ -965,7 +974,9 @@
       "storeys": 2,
       "eave": 5.2,
       "ridge": 7.4,
-      "roofShape": "hip"
+      "roofShape": "hip",
+      "dormer": false,
+      "windowColumns": 3
     },
     "3020": {
       "group": "highway-19",
@@ -980,11 +991,18 @@
       "roofMaterial": "shingle",
       "kind": "house",
       "entrance": "none",
-      "door": "#5c4a3e",
+      "door": "#2f8fa8",
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 6.6
+      },
+      "windowColumns": 4
     },
     "3038": {
       "group": "highway-19",
@@ -993,7 +1011,7 @@
         623001.03,
         5057976.75
       ],
-      "wall": "#c8ccd0",
+      "wall": "#a9bcc8",
       "roof": "#3e4448",
       "trim": "#f2f0ea",
       "roofMaterial": "shingle",
@@ -1002,7 +1020,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "windowColumns": 4
     },
     "813": {
       "group": "prince-street",
@@ -1280,7 +1299,7 @@
         626148.7,
         5054912.85
       ],
-      "wall": "#e4e2dc",
+      "wall": "#a6a9a8",
       "roof": "#c8ccd0",
       "trim": "#f4f2ec",
       "roofMaterial": "metal",
@@ -1367,7 +1386,11 @@
       "roofMaterial": "shingle",
       "kind": "house",
       "entrance": "none",
-      "chimney": true
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "1531": {
       "group": "reeves-street",
@@ -1385,7 +1408,11 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "roofShape": "hip",
+      "ridge": 4.3,
+      "dormer": false,
+      "windowColumns": 4
     },
     "1532": {
       "group": "reeves-street",
@@ -1395,7 +1422,7 @@
         5054413.75
       ],
       "wall": "#e4e2dc",
-      "roof": "#6e7478",
+      "roof": "#6f5f55",
       "trim": "#f2f0ea",
       "door": "#787a76",
       "roofMaterial": "shingle",
@@ -1403,7 +1430,11 @@
         "end": true,
         "side": -1
       },
-      "kind": "house"
+      "kind": "house",
+      "roofShape": "hip",
+      "ridge": 4.1,
+      "dormer": false,
+      "windowColumns": 4
     },
     "392": {
       "group": "paint-street",
@@ -1550,12 +1581,16 @@
         625892.52,
         5055275.99
       ],
-      "wall": "#2c4060",
+      "wall": "#b0363f",
       "roof": "#6e767c",
       "trim": "#f2f2ec",
       "door": "#e8e7e0",
       "roofMaterial": "shingle",
-      "kind": "large"
+      "kind": "large",
+      "bareEnd": {
+        "side": -1,
+        "wall": "#2b3546"
+      }
     },
     "1645": {
       "group": "charles-maclean-road",
@@ -1581,9 +1616,15 @@
       "wall": "#1f6cb0",
       "roof": "#8a9298",
       "trim": "#f4f6f8",
-      "door": "#8e9493",
+      "door": "#e8ecee",
       "roofMaterial": "shingle",
-      "kind": "large"
+      "kind": "shed",
+      "rollUpDoor": true,
+      "rollUpDoors": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "1640": {
       "group": "charles-maclean-road",
@@ -1625,7 +1666,9 @@
       "trim": "#f4f4f2",
       "door": "#e8e7e0",
       "roofMaterial": "shingle",
-      "kind": "large"
+      "kind": "large",
+      "eave": 5.4,
+      "ridge": 7.3
     },
     "1599": {
       "group": "charles-maclean-road",
@@ -2761,11 +2804,17 @@
         5058011.71
       ],
       "wall": "#4a3538",
-      "roof": "#6c645e",
+      "roof": "#a89c98",
       "trim": "#f0efe8",
-      "entrance": "none",
+      "entrance": "deck",
       "chimney": false,
-      "door": "#73817c"
+      "door": "#73817c",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
     },
     "3062": {
       "group": "highway-19",
@@ -2780,7 +2829,11 @@
       "door": "#ecebe4",
       "roofMaterial": "shingle",
       "kind": "shed",
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "3014": {
       "group": "highway-19",
@@ -2805,12 +2858,13 @@
         5057423.27
       ],
       "wall": "#4b6c8d",
-      "roof": "#464a4e",
+      "roof": "#a9aeb2",
       "trim": "#ecebe4",
       "door": "#ababa5",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "kind": "house",
-      "entrance": "none"
+      "entrance": "none",
+      "windowColumns": 4
     },
     "3004": {
       "group": "highway-4",
@@ -2826,7 +2880,12 @@
       "door": "#ecece6",
       "roofMaterial": "shingle",
       "entrance": "none",
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "rollUpDoors": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "1650": {
       "group": "highway-4",
@@ -2868,7 +2927,9 @@
       "trim": "#f2f1ec",
       "door": "#adada7",
       "roofMaterial": "metal",
-      "kind": "large"
+      "kind": "large",
+      "eave": 5.1,
+      "ridge": 6.8
     },
     "126": {
       "group": "highway-4",
@@ -2881,7 +2942,8 @@
       "roof": "#484c52",
       "trim": "#c82c2c",
       "roofMaterial": "shingle",
-      "kind": "large"
+      "kind": "large",
+      "roofShape": "flat"
     },
     "1644": {
       "group": "highway-4",
@@ -2895,7 +2957,8 @@
       "trim": "#d8d5cc",
       "door": "#a6a6a1",
       "roofMaterial": "shingle",
-      "kind": "large"
+      "kind": "large",
+      "roofShape": "gable"
     },
     "1983": {
       "group": "highway-4",
@@ -3360,9 +3423,9 @@
       "trim": "#f4f3ee",
       "door": "#6f7371",
       "roofMaterial": "shingle",
-      "storeys": 2,
-      "eave": 5.8,
-      "ridge": 9.8
+      "storeys": 1,
+      "eave": 3.2,
+      "ridge": 5.6
     },
     "1304": {
       "group": "philpott-street",
@@ -3575,7 +3638,7 @@
       ],
       "kind": "large",
       "wall": "#3d6da3",
-      "roof": "#6e757e",
+      "roof": "#b9bec4",
       "trim": "#f2f2ee",
       "door": "#f0f0ec",
       "dormer": false,
@@ -3585,7 +3648,8 @@
       "front": {
         "end": true,
         "side": -1
-      }
+      },
+      "roofMaterial": "metal"
     },
     "1305": {
       "group": "philpott-street",
@@ -3624,13 +3688,17 @@
         5055592.86
       ],
       "kind": "shed",
-      "wall": "#6b2f32",
+      "wall": "#4a3533",
       "roof": "#4a4e52",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
       "chimney": false,
       "rollUpDoor": true,
-      "door": "#ecece8"
+      "door": "#ecece8",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "210": {
       "group": "highway-4",
@@ -3648,7 +3716,8 @@
         "end": true,
         "side": 1
       },
-      "kind": "large"
+      "kind": "large",
+      "roofShape": "flat"
     },
     "2577": {
       "group": "highway-4",
@@ -3682,12 +3751,14 @@
         623417.87,
         5057296.7
       ],
-      "wall": "#b4b8bc",
+      "wall": "#b3a98c",
       "roof": "#44484d",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
       "entrance": "none",
-      "kind": "shed"
+      "kind": "shed",
+      "roofShape": "gambrel",
+      "dormer": false
     },
     "508": {
       "group": "highway-19",
@@ -4416,8 +4487,10 @@
       "kind": "house",
       "front": {
         "end": false,
-        "side": 1
-      }
+        "side": -1
+      },
+      "roofShape": "gable",
+      "windowColumns": 3
     },
     "493": {
       "group": "newtown-road",
@@ -4532,10 +4605,12 @@
       "door": "#e0e2e0",
       "roofMaterial": "shingle",
       "front": {
-        "end": true,
+        "end": false,
         "side": 1
       },
-      "kind": "house"
+      "kind": "house",
+      "entrance": "deck",
+      "windowColumns": 4
     },
     "3619": {
       "group": "troy-drive",
@@ -4593,7 +4668,17 @@
       "trim": "#ecece6",
       "door": "#d8dce0",
       "roofMaterial": "metal",
-      "kind": "large"
+      "kind": "house",
+      "entrance": "none",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "satelliteDish": false,
+      "windowColumns": 4
     },
     "3702": {
       "group": "troy-drive",
@@ -4640,7 +4725,11 @@
       "roof": "#8c9094",
       "trim": "#f0f0ea",
       "door": "#e6e8e4",
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "3729": {
       "group": "highway-19",
@@ -4668,7 +4757,10 @@
       "trim": "#f0f0ea",
       "door": "#e6e8e4",
       "roofMaterial": "shingle",
-      "kind": "house"
+      "kind": "house",
+      "dormer": true,
+      "dormers": 1,
+      "windowColumns": 3
     },
     "3738": {
       "group": "highway-19",
@@ -4681,10 +4773,11 @@
       "roof": "#585c62",
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "dormer": true,
+      "dormer": false,
       "kind": "shed",
       "rollUpDoor": true,
-      "door": "#ecece8"
+      "door": "#ecece8",
+      "roofShape": "gambrel"
     },
     "3834": {
       "group": "highway-19",
@@ -4736,15 +4829,17 @@
         5059874.41
       ],
       "wall": "#e2e3de",
-      "roof": "#6e7276",
+      "roof": "#7a6558",
       "trim": "#f0f0ea",
       "door": "#e0e2de",
       "roofMaterial": "shingle",
       "front": {
-        "end": true,
+        "end": false,
         "side": 1
       },
-      "kind": "house"
+      "kind": "house",
+      "entrance": "deck",
+      "windowColumns": 4
     },
     "3915": {
       "group": "highway-19",
@@ -5030,15 +5125,17 @@
         5056040.17
       ],
       "wall": "#60676e",
-      "roof": "#484d52",
+      "roof": "#a9aeb0",
       "trim": "#f0f1ee",
       "door": "#3d4248",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "front": {
         "end": false,
         "side": -1
       },
-      "kind": "house"
+      "kind": "house",
+      "entrance": "front porch",
+      "windowColumns": 3
     },
     "516": {
       "group": "highway-104",
@@ -5187,11 +5284,20 @@
       "roof": "#393d42",
       "trim": "#f2f2ee",
       "door": "#eceee9",
-      "entrance": "none",
+      "entrance": "deck",
       "chimney": false,
       "shutters": false,
       "satelliteDish": false,
-      "kind": "large"
+      "kind": "house",
+      "storeys": 1,
+      "eave": 3.0,
+      "ridge": 5.6,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
     },
     "447": {
       "group": "highway-104",
@@ -5329,7 +5435,12 @@
       "entrance": "none",
       "shutters": false,
       "satelliteDish": false,
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "1778": {
       "group": "railroad",
@@ -5380,7 +5491,11 @@
       "chimney": false,
       "shutters": false,
       "satelliteDish": false,
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "1774": {
       "group": "highway-104",
@@ -5417,12 +5532,16 @@
         5056949.71
       ],
       "wall": "#a8b6c2",
-      "roof": "#525860",
+      "roof": "#aab0b4",
       "trim": "#f0f1ee",
       "door": "#e6e8e6",
       "roofMaterial": "shingle",
       "kind": "shed",
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
     },
     "1780": {
       "group": "highway-104",
@@ -5432,16 +5551,18 @@
         5057103.38
       ],
       "wall": "#e6e8e6",
-      "roof": "#52565c",
+      "roof": "#b5babc",
       "trim": "#f0f1ee",
       "door": "#e6e8e6",
       "roofMaterial": "metal",
-      "roofShape": "gambrel",
+      "roofShape": "flat",
       "front": {
         "end": true,
         "side": -1
       },
-      "kind": "house"
+      "kind": "house",
+      "eave": 2.6,
+      "ridge": 2.8
     },
     "444": {
       "group": "highway-104",
@@ -5499,7 +5620,10 @@
       "trim": "#f0f1ee",
       "door": "#e6e8e6",
       "chimney": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "eave": 2.4,
+      "ridge": 3.8,
+      "roofShape": "gable"
     },
     "1771": {
       "group": "highway-104",
@@ -5528,7 +5652,7 @@
         5058061.88
       ],
       "wall": "#d8dad2",
-      "roof": "#666b70",
+      "roof": "#6d564b",
       "trim": "#f0f1ee",
       "door": "#4e5256",
       "entrance": "none",
@@ -5759,7 +5883,8 @@
       "rollUpDoor": true,
       "satelliteDish": false,
       "chimney": false,
-      "dormer": false
+      "dormer": false,
+      "rollUpDoors": 2
     },
     "1769": {
       "group": "highway-4",
@@ -5891,7 +6016,7 @@
       "satelliteDish": false,
       "front": {
         "end": true,
-        "side": 1
+        "side": -1
       }
     },
     "2770": {
@@ -5903,7 +6028,7 @@
       ],
       "kind": "shed",
       "wall": "#8f312c",
-      "roof": "#626568",
+      "roof": "#a04a3c",
       "trim": "#e4e4de",
       "rollUpDoor": true,
       "satelliteDish": false,
@@ -6006,8 +6131,15 @@
       "door": "#5c4a3e",
       "front": {
         "end": false,
-        "side": 1
-      }
+        "side": -1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 7.3
+      },
+      "windowColumns": 4
     },
     "3051": {
       "group": "highway-19",
@@ -6044,7 +6176,12 @@
       "chimney": true,
       "entrance": "none",
       "satelliteDish": false,
-      "door": "#5c4a3e"
+      "door": "#5c4a3e",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
     },
     "3927": {
       "group": "highway-19",
