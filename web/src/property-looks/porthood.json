@@ -6321,9 +6321,10 @@
       "kind": "house",
       "entrance": "none",
       "front": {
-        "end": false,
+        "end": true,
         "side": -1
       },
+      "shutters": true,
       "windowColumns": 4
     },
     "1987": {

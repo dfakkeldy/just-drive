@@ -260,8 +260,8 @@
       "door": "#e6e7e2",
       "roofMaterial": "metal",
       "front": {
-        "end": true,
-        "side": 1
+        "end": false,
+        "side": -1
       },
       "roofShape": "hip",
       "attachedGarage": {
