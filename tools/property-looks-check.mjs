@@ -359,6 +359,10 @@ const DEFAULT_STYLE = {
     assert.deepEqual(g.boundingBox, bays[0].boundingBox, 'a row of doors must stay inside the walls');
   }
 
+  for (const bad of [{ rollUpDoor: true, rollUpDoors: 1 }, { rollUpDoor: true, rollUpDoors: 6 }, { rollUpDoor: true, rollUpDoors: 2.5 }, { rollUpDoors: 2 }]) {
+    assert.throws(() => readBuildingStyles({ version: 1, styles: { '1': { ...DEFAULT_STYLE, ...bad } } }));
+  }
+
   // windowColumns: fewer windows on the long walls, the same walls and roof, and only whole numbers from 2 to 6.
   const longHouse = { ...baseHouse, length: 24 };
   const windows = [undefined, 5, 4, 3, 2].map((n) => new Buildings([longHouse], village, 1, 0,
