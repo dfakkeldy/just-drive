@@ -3936,11 +3936,7 @@
         626008.62,
         5055162.87
       ],
-      "wall": "#c6c9cb",
-      "roof": "#54585c",
-      "kind": "shed",
-      "trim": "#e8e7e0",
-      "roofMaterial": "shingle"
+      "gone": true
     },
     "1159": {
       "group": "highway-19-troy-north",
