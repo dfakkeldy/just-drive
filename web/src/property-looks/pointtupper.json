@@ -2811,8 +2811,8 @@
       "door": "#73817c",
       "roofMaterial": "metal",
       "front": {
-        "end": true,
-        "side": -1
+        "end": false,
+        "side": 1
       },
       "windowColumns": 3
     },
@@ -5294,8 +5294,8 @@
       "ridge": 5.6,
       "roofShape": "gable",
       "front": {
-        "end": true,
-        "side": -1
+        "end": false,
+        "side": 1
       },
       "windowColumns": 3
     },
@@ -6127,7 +6127,7 @@
       "door": "#5c4a3e",
       "front": {
         "end": false,
-        "side": 1
+        "side": -1
       },
       "attachedGarage": {
         "end": false,
