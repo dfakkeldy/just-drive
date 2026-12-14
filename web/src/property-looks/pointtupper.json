@@ -4628,10 +4628,10 @@
         632953.07,
         5055871.8
       ],
-      "wall": "#cfc3b2",
-      "roof": "#9a363a",
-      "roofMaterial": "metal",
-      "trim": "#f0f0ec",
+      "wall": "#8b6049",
+      "roof": "#5b5e62",
+      "roofMaterial": "shingle",
+      "trim": "#f0f0ea",
       "door": "#e8eae8",
       "kind": "shed",
       "rollUpDoor": true

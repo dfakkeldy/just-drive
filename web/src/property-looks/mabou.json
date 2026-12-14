@@ -9327,13 +9327,14 @@
         5096727.4
       ],
       "kind": "house",
-      "wall": "#e6e6df",
-      "roof": "#6b7074",
-      "trim": "#e8e8e2",
+      "wall": "#87403a",
+      "roof": "#59544f",
+      "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "storeys": 2,
+      "storeys": 1,
       "entrance": "none",
-      "door": "#5d2e26"
+      "windowColumns": 4,
+      "door": "#ecece6"
     },
     "1406": {
       "group": "mabou-village",
@@ -10072,7 +10073,7 @@
       ],
       "kind": "house",
       "storeys": 1,
-      "wall": "#6d8295",
+      "wall": "#b7bbba",
       "roof": "#464a4f",
       "trim": "#ecece6",
       "door": "#3b4046",
