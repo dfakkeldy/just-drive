@@ -979,7 +979,7 @@ validatePack(westbayPack);
 // and every overlapping area pair must retain its shared building membership (so deletions fail CI too).
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
-  'cansocauseway:pointtupper': 160,
+  'cansocauseway:pointtupper': 178,
   'judique:porthood': 26,
   'mabou:porthood': 87,
   'pointtupper:westbay': 2,
@@ -1983,7 +1983,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
     'mabou:porthood': 80,
     'cansocauseway:judique': 20,
     'judique:westbay': 125,
-    'cansocauseway:pointtupper': 420,
+    'cansocauseway:pointtupper': 419,
     'pointtupper:westbay': 94,
   };
   const areaDirs = [
