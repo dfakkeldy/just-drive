@@ -567,7 +567,16 @@ await withTab(1280, 800, false, `
             if (!v.place(e - ve, vn - n, heading)) throw Error('brake position refused for ${placeName}');
             v.assist = 0;
             v.vx = 13 * Math.sin(heading); v.vz = -13 * Math.cos(heading); v.speed = 13;
-            for (let i = 0; i < 24; i++) v.update(1 / 120, { throttle: -1, steer: 0, handbrake: false, touch: ${mode.low} });
+            // Mabou Mines Road (gravel-hill) is washboard, whose step perturbs yaw/lateral speed via Math.random().
+            // Use the same deterministic stream for desktop and phone so the braking comparison isolates snow grip.
+            const origRandom = Math.random;
+            let seed = 0x12345678;
+            Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+            try {
+              for (let i = 0; i < 24; i++) v.update(1 / 120, { throttle: -1, steer: 0, handbrake: false, touch: ${mode.low} });
+            } finally {
+              Math.random = origRandom;
+            }
             return { speed: v.speed, local: mmm.liveWeather.localCondition.condition, surface: v.surfaceName };
           })()`);
         }
