@@ -4693,8 +4693,8 @@
         616096.6,
         5096399
       ],
-      "wall": "#cbb892",
-      "roof": "#3e4246",
+      "wall": "#a9a097",
+      "roof": "#6b4f48",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "deck",
@@ -4706,7 +4706,7 @@
       "chimney": true,
       "shutters": false,
       "satelliteDish": false,
-      "door": "#936155"
+      "door": "#f0efea"
     },
     "1521": {
       "group": "high-road",
@@ -5259,7 +5259,22 @@
         614954.3,
         5096555
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#39414b",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "eave": 4.8,
+      "ridge": 8.4,
+      "dormer": true,
+      "dormers": 1,
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false
     },
     "1604": {
       "group": "other-porthood-roads",
@@ -7133,7 +7148,15 @@
         613836,
         5096522.5
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "entrance": "none",
+      "chimney": true,
+      "windowColumns": 4
     },
     "81": {
       "group": "main-street",
@@ -7712,7 +7735,13 @@
         613405.8,
         5097561.4
       ],
-      "gone": true
+      "wall": "#b4c2c8",
+      "roof": "#4a4e54",
+      "trim": "#eeeee8",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "windowColumns": 3
     },
     "761": {
       "group": "marble-hill-road",
@@ -7738,7 +7767,15 @@
         616640.5,
         5089865.5
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#383b3e",
+      "trim": "#f4f4ef",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "entrance": "none",
+      "shutters": true,
+      "chimney": false
     },
     "794": {
       "group": "other-porthood-roads",
@@ -7756,7 +7793,9 @@
         613866.2,
         5096654.4
       ],
-      "gone": true
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "kind": "shed"
     },
     "885": {
       "group": "other-porthood-roads",
@@ -7774,7 +7813,19 @@
         616800.8,
         5096734.2
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#8b8f92",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 4
     },
     "909": {
       "group": "main-street",
@@ -8230,7 +8281,17 @@
         613730,
         5096969
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#383b3e",
+      "trim": "#f2f2ee",
+      "door": "#6d2f2e",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 2,
+      "roofShape": "gambrel",
+      "entrance": "none",
+      "dormer": false,
+      "chimney": false
     },
     "1461": {
       "group": "highway-19",
@@ -8780,7 +8841,9 @@
         615603.7,
         5091970.6
       ],
-      "gone": true
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "kind": "shed"
     },
     "1742": {
       "group": "other-porthood-roads",

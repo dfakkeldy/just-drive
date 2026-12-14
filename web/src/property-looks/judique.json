@@ -2811,7 +2811,11 @@
         617054.5,
         5081188.2
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "kind": "house",
+      "entrance": "none",
+      "windowColumns": 4
     },
     "915": {
       "group": "judique-side-roads",
