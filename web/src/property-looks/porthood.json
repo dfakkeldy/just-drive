@@ -6249,8 +6249,7 @@
       "wall": "#8b8780",
       "roof": "#464340",
       "trim": "#847e76",
-      "roofMaterial": "shingle",
-      "windowColumns": 4
+      "roofMaterial": "shingle"
     },
     "1811": {
       "group": "little-mabou-road",
