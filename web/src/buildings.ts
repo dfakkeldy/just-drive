@@ -86,6 +86,8 @@ export interface BuildingStyle {
   rollUpDoor?: boolean;
   /** How many roll-up doors stand side by side on the front of a garage, workshop or fire hall. Needs rollUpDoor. */
   rollUpDoors?: number;
+  /** How many windows stand in one row on each long wall of a house or a large building. Without it the length decides. */
+  windowColumns?: number;
   boardAndBatten?: boolean;
   metalCladding?: boolean;
   bareEnd?: { side: -1 | 1; wall: string };
@@ -118,6 +120,7 @@ const isStyle = (s: unknown): s is BuildingStyle => {
   if (s.bareEnd !== undefined && (!isRecord(s.bareEnd) || !isPaint(s.bareEnd.wall) ||
       (s.bareEnd.side !== -1 && s.bareEnd.side !== 1))) return false;
   if (s.rollUpDoors !== undefined && (s.rollUpDoor !== true || typeof s.rollUpDoors !== 'number' || ![2, 3, 4, 5].includes(s.rollUpDoors))) return false;
+  if (s.windowColumns !== undefined && (typeof s.windowColumns !== 'number' || ![2, 3, 4, 5, 6].includes(s.windowColumns))) return false;
   if (s.barnDoors !== undefined && (typeof s.barnDoors !== 'number' || ![1, 2, 3, 4, 5].includes(s.barnDoors))) return false;
   if (s.solarSide !== undefined && s.solarSide !== -1 && s.solarSide !== 1) return false;
   if (s.roofShape !== undefined && (typeof s.roofShape !== 'string' || !['flat', 'gable', 'hip', 'gambrel', 'shed'].includes(s.roofShape))) return false;
@@ -783,7 +786,7 @@ export class Buildings {
         }
         const columns = storefront
           ? Math.max(1, Math.min(2, Math.floor((b.length - 3) / 4.5)))
-          : Math.max(1, Math.min(9, Math.floor((b.length - 1.5) / 2.7)));
+          : style?.windowColumns ?? Math.max(1, Math.min(9, Math.floor((b.length - 1.5) / 2.7)));
         for (const side of [-1, 1]) for (let row = 0; row < storeys; row++) {
           const y = row * floor + Math.max(0.65, (floor - wh) * 0.48);
           for (let c = 0; c < columns; c++) {
@@ -930,7 +933,7 @@ export class Buildings {
         // large mapped hall (big_buildings.py: plants, malls, arenas; some over 60 m high): it keeps the plain end door below.
         const rows = Math.max(1, Math.min(3, Math.floor((e + 0.3) / 2.65)));
         const floor = e / rows;
-        const columns = Math.max(1, Math.min(8, Math.floor(b.length / 4.2)));
+        const columns = style.windowColumns ?? Math.max(1, Math.min(8, Math.floor(b.length / 4.2)));
         for (const side of [-1, 1]) for (let row = 0; row < rows; row++) {
           for (let c = 0; c < columns; c++) {
             const u = -L + (c + 0.5) * b.length / columns;
@@ -956,7 +959,8 @@ export class Buildings {
           opening(end, side, c, 0.12, width, height, true);
           if (style?.rollUpDoor) {
             const slatStart = pos.length / 3;
-            for (let y = 0.43; y < height; y += 0.31) {
+            // Each door of a row has half as many slat lines, so a row of bays stays cheap on a phone.
+            for (let y = 0.43; y < height; y += doors > 1 ? 0.62 : 0.31) {
               panel(end, side, c - width / 2, c + width / 2, y, y + 0.019, door, 0.06);
               panel(end, side, c - width / 2, c + width / 2, y + 0.019, y + 0.033, [door[0] * 0.7, door[1] * 0.7, door[2] * 0.7], 0.061);
             }
