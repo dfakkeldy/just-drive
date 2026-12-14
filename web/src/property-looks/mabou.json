@@ -1996,8 +1996,8 @@
         616096.6,
         5096399
       ],
-      "wall": "#cbb892",
-      "roof": "#3e4246",
+      "wall": "#a9a097",
+      "roof": "#6b4f48",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "deck",
@@ -2009,7 +2009,7 @@
       "chimney": true,
       "shutters": false,
       "satelliteDish": false,
-      "door": "#936155"
+      "door": "#f0efea"
     },
     "1372": {
       "group": "highway-19",
@@ -9175,7 +9175,11 @@
         619798.8,
         5107307
       ],
-      "gone": true
+      "wall": "#e2e3de",
+      "roof": "#b6bab8",
+      "trim": "#ecece6",
+      "roofMaterial": "metal",
+      "kind": "barn"
     },
     "769": {
       "group": "mabou-harbour-and-mines",

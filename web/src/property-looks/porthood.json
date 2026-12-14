@@ -4328,8 +4328,8 @@
         616096.6,
         5096399
       ],
-      "wall": "#cbb892",
-      "roof": "#3e4246",
+      "wall": "#a9a097",
+      "roof": "#6b4f48",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "deck",
@@ -4341,7 +4341,7 @@
       "chimney": true,
       "shutters": false,
       "satelliteDish": false,
-      "door": "#936155"
+      "door": "#f0efea"
     },
     "1521": {
       "group": "high-road",
@@ -7149,7 +7149,13 @@
         613405.8,
         5097561.4
       ],
-      "gone": true
+      "wall": "#b4c2c8",
+      "roof": "#4a4e54",
+      "trim": "#eeeee8",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "windowColumns": 3
     },
     "761": {
       "group": "marble-hill-road",
@@ -7193,7 +7199,9 @@
         613866.2,
         5096654.4
       ],
-      "gone": true
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "kind": "shed"
     },
     "885": {
       "group": "other-porthood-roads",
