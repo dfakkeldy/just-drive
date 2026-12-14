@@ -5207,13 +5207,14 @@
         614031.2,
         5094019.8
       ],
-      "wall": "#a8a196",
+      "wall": "#6a6f76",
       "roof": "#4c5055",
-      "trim": "#efeee8",
+      "trim": "#f0efea",
       "roofMaterial": "shingle",
       "kind": "shed",
-      "rollUpDoor": true,
-      "shutters": false
+      "rollUpDoor": false,
+      "shutters": false,
+      "roofShape": "gable"
     },
     "1594": {
       "group": "highway-19",
@@ -8933,6 +8934,919 @@
       "ridge": 8.9,
       "entrance": "none",
       "dormer": false
+    },
+    "657": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614628.78,
+        5096534.59
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "896": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616965.65,
+        5096734.13
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "957": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614451.5,
+        5093008.0
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "377": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614316.27,
+        5093679.82
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "1613": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616207.82,
+        5096582.02
+      ],
+      "kind": "house",
+      "wall": "#8d9c87",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "376": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614247.5,
+        5093673.5
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 6.9,
+      "chimney": false,
+      "windowColumns": 3
+    },
+    "441": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614200.0,
+        5093696.47
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "1590": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614882.73,
+        5089814.66
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 2,
+      "roofShape": "hip",
+      "eave": 5.4,
+      "ridge": 7.0,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 3,
+      "shutters": false,
+      "chimney": false
+    },
+    "1159": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614685.41,
+        5090064.64
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "1095": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614415.42,
+        5090762.48
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "1305": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614344.5,
+        5090941.0
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "366": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614193.11,
+        5091167.04
+      ],
+      "kind": "house",
+      "wall": "#9a9ea1",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "1564": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614294.74,
+        5091381.38
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1565": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614281.59,
+        5091389.7
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gambrel",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "1607": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614335.5,
+        5091561.5
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#4a8583",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "1609": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614336.0,
+        5091583.0
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54799d",
+      "trim": "#54799d",
+      "roofMaterial": "metal",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": false,
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "790": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614283.12,
+        5091643.69
+      ],
+      "kind": "shed",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "ridge": 3.7
+    },
+    "791": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614301.43,
+        5091654.26
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "855": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615290.5,
+        5087827.16
+      ],
+      "kind": "house",
+      "wall": "#6f7478",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": false,
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "856": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615323.5,
+        5087840.0
+      ],
+      "kind": "shed",
+      "wall": "#9a9ea1",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#2f3236",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1674": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615320.87,
+        5087954.48
+      ],
+      "kind": "house",
+      "wall": "#4a352b",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 7.1,
+      "dormers": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1
+      },
+      "chimney": false,
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "1016": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615301.67,
+        5088003.89
+      ],
+      "kind": "barn",
+      "wall": "#8d8580",
+      "roof": "#3d8a72",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gambrel",
+      "dormer": false
+    },
+    "1015": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615312.96,
+        5088004.8
+      ],
+      "kind": "shed",
+      "wall": "#8d8580",
+      "roof": "#3d8a72",
+      "trim": "#f0eee7",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "1483": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614906.19,
+        5089665.18
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#a13a33",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "1094": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614579.24,
+        5090045.26
+      ],
+      "kind": "house",
+      "wall": "#8b8780",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#a13a33",
+      "roofShape": "gable",
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "1096": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614387.07,
+        5090779.62
+      ],
+      "kind": "house",
+      "wall": "#9aa596",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "hip",
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "217": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614214.28,
+        5091024.65
+      ],
+      "kind": "house",
+      "wall": "#998a78",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 3.0,
+      "ridge": 6.6,
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "633": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614294.77,
+        5091442.5
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#6f4d39",
+      "trim": "#74324a",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "636": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614340.2,
+        5091503.9
+      ],
+      "kind": "house",
+      "wall": "#a79c94",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "709": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614335.4,
+        5091547.64
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#54585c",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 2.6,
+      "ridge": 4.1,
+      "shutters": false,
+      "chimney": false
+    },
+    "871": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614466.0,
+        5091765.0
+      ],
+      "kind": "shed",
+      "wall": "#8c3b3b",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1678": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614468.5,
+        5091791.5
+      ],
+      "kind": "house",
+      "wall": "#4a352b",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": false,
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "940": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614512.7,
+        5091834.0
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "ridge": 3.5,
+      "rollUpDoor": true,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "944": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614504.94,
+        5091854.58
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#6d2f2e",
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "1733": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614503.28,
+        5092031.05
+      ],
+      "kind": "house",
+      "wall": "#e3cc78",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "shutters": false,
+      "chimney": false
+    },
+    "1168": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614426.5,
+        5092088.0
+      ],
+      "kind": "house",
+      "wall": "#c0c5be",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1
+      },
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "1775": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614511.04,
+        5092187.86
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": false,
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "1246": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614541.26,
+        5092227.52
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "ridge": 4.4,
+      "windowColumns": 4,
+      "shutters": false
+    },
+    "1455": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614508.5,
+        5092383.0
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3,
+      "shutters": false,
+      "chimney": false
+    },
+    "437": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614508.5,
+        5092608.5
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "roofShape": "gable",
+      "windowColumns": 3,
+      "shutters": false
+    },
+    "1236": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        614420.8,
+        5092159.85
+      ],
+      "kind": "house",
+      "wall": "#8b8780",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 4,
+      "shutters": false
     }
   }
 }

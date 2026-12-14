@@ -981,7 +981,7 @@ const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
   'cansocauseway:pointtupper': 160,
   'judique:porthood': 26,
-  'mabou:porthood': 87,
+  'mabou:porthood': 89,
   'pointtupper:westbay': 2,
 };
 const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -1980,7 +1980,7 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
 // (Per-area foundation floorGround stays bound to each area's local terrain mesh and building-foundations.json.)
 {
   const EXPECTED_UNOVERRIDDEN_MIN = {
-    'mabou:porthood': 80,
+    'mabou:porthood': 79,
     'cansocauseway:judique': 20,
     'judique:westbay': 125,
     'cansocauseway:pointtupper': 420,

@@ -10152,6 +10152,58 @@
         5100500
       ],
       "gone": true
+    },
+    "420": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616965.65,
+        5096734.13
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "1380": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616207.82,
+        5096582.02
+      ],
+      "kind": "house",
+      "wall": "#8d9c87",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": 1
+      }
     }
   }
 }
