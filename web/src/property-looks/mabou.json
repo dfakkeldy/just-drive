@@ -1435,8 +1435,7 @@
       "shutters": true,
       "chimney": true,
       "dormer": false,
-      "satelliteDish": false,
-      "windowColumns": 4
+      "satelliteDish": false
     },
     "1411": {
       "group": "mabou-village",
@@ -2808,8 +2807,7 @@
       "chimney": false,
       "dormer": false,
       "shutters": false,
-      "satelliteDish": false,
-      "windowColumns": 3
+      "satelliteDish": false
     },
     "100": {
       "group": "highway-19",
@@ -6826,8 +6824,7 @@
       "trim": "#f0f0ea",
       "roofMaterial": "shingle",
       "shutters": true,
-      "skirting": true,
-      "windowColumns": 4
+      "skirting": true
     },
     "1079": {
       "group": "mabou-village",
