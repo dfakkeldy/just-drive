@@ -9108,7 +9108,7 @@
       "roof": "#54585c",
       "trim": "#9a9ea1",
       "roofMaterial": "metal",
-      "entrance": "front porch",
+      "entrance": "small steps",
       "satelliteDish": false,
       "dormer": false,
       "door": "#c6c9cb",
@@ -9253,7 +9253,7 @@
         "side": -1
       },
       "chimney": false,
-      "shutters": true,
+      "shutters": false,
       "skirting": false
     },
     "1878": {
