@@ -24,8 +24,10 @@
       "kind": "house",
       "front": {
         "end": false,
-        "side": 1
-      }
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 4
     },
     "441": {
       "group": "lower-river-road",
