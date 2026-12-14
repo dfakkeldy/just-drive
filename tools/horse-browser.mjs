@@ -144,7 +144,10 @@ canvas.save(out+'/'+name+'-stride.png')`,out,name,...files]);
   await page('title=1&hud=1&q=low');
   assert.deepEqual(await read('[...document.querySelectorAll("#vehicleChoice button")].map(b=>b.dataset.vehicle)'),['horse','car','sxs','bike','drone']);
   assert.equal(await read('document.querySelector("#vehicleChoice [data-vehicle=horse]").getAttribute("aria-pressed")'),'true');
-  assert.doesNotMatch(await read('document.querySelector("#title dl").textContent'),/radio|wiper|plate|repair|trailer/i);
+  // The card shows four controls; the rest are in "All controls". Read both lists, and prove that they are there.
+  const controls=await read('[...document.querySelectorAll("#titleControls dl")].map(e=>e.textContent)');
+  assert.equal(controls.length,2);assert(controls.every(t=>/\S/.test(t)),'both control lists have text');
+  assert.doesNotMatch(controls.join(' '),/radio|wiper|plate|repair|trailer/i);
   await shot('vehicle-choice');
   const selected=async kind=>{await read(`setTimeout(()=>document.querySelector('#vehicleChoice [data-vehicle=${kind}]').click(),0)`);let ready=false;for(let i=0;i<180;i++){await sleep(300);try{if(await read(`document.documentElement.dataset.mmmReady==='true'&&mmm.vehicleId==='${kind}'`)){ready=true;break;}}catch{}}assert(ready,'real UI selection '+kind);assert.equal(await read('localStorage.getItem("mmm.vehicle")'),kind);};
   await selected('car');await selected('horse');

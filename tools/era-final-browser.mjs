@@ -85,7 +85,8 @@ try{
  await load('site=just&era=1884&area=judique&vehicle=bike&title=1&q=low',390,844,'/mabou');
  for(let n=0;n<120&&!await read('!!mmm.radio');n++)await new Promise(r=>setTimeout(r,100));
  assert.deepEqual(await read("({era:mmm.era.id,area:mmm.area.id,trades:mmm.history.trades.length,radio:!!mmm.radio,mp:!!mmm.mp,title:document.querySelector('#title h1').textContent})"),{era:'1884',area:'mabou',trades:48,radio:true,mp:false,title:'Mabou, 1884'});
- assert.equal(await read("/radio|station/i.test(document.querySelector('#title dl').textContent)"),true);
+ // The card shows four controls; the rest are in "All controls". Read both lists.
+ assert.equal(await read("/radio|station/i.test([...document.querySelectorAll('#titleControls dl')].map(e=>e.textContent).join(' '))"),true);
  warnings.length=0;await load('site=just&era=1884&vehicle=car&title=1&q=low&radio=0',390,844,'/porthood');
  assert.deepEqual(await read("({era:mmm.era.id,area:mmm.area.id,history:!!mmm.history,mode:mmm.gameMode})"),{era:'today',area:'porthood',history:false,mode:'explore'});
  assert.equal(warnings.filter(s=>s==='Era 1884 is not available in porthood; loading today.').length,1);

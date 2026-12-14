@@ -166,7 +166,10 @@ try{
  assert.equal(await read('mmm.vehicleId'),'horse','1884 defaults to horse');
  assert.equal(await read('!!mmm.radio'),false);assert.equal(await read("!!document.getElementById('radio')"),false);
  assert.equal(await read("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname.startsWith('/audio/radio'))"),false,'horse does not load radio');
- assert.equal(await read("/radio|station|horn/i.test(document.querySelector('#title dl').textContent)"),false);
+ // The card shows four controls; the rest are in "All controls". Read both lists, and prove that they are there.
+ const controls=await read("[...document.querySelectorAll('#titleControls dl')].map(e=>e.textContent)");
+ assert.equal(controls.length,2);assert(controls.every(t=>/\S/.test(t)),'both control lists have text');
+ assert.doesNotMatch(controls.join(' '),/radio|station|horn/i);
  console.log('PASS 1884 car/bike radio and default horse without a radio list or horn');
  assert.deepEqual(errors,[],'no page/console errors');records.errors=errors;
  writeFileSync(`${out}/browser-results.json`,JSON.stringify(records,null,2));console.log('BUDGETS',JSON.stringify(records.budgets));console.log('PASS era title, no modern objects/HUD/rail; shared radio, 48 places, all bridges crossed, phone and today regression');
