@@ -9253,7 +9253,7 @@
         "end": false,
         "side": 1
       },
-      "chimney": false,
+      "chimney": true,
       "windowColumns": 4
     },
     "733": {

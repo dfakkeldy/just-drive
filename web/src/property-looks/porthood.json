@@ -7155,7 +7155,7 @@
       "kind": "house",
       "storeys": 1,
       "entrance": "none",
-      "chimney": false,
+      "chimney": true,
       "windowColumns": 4
     },
     "81": {
@@ -7824,7 +7824,7 @@
         "end": false,
         "side": 1
       },
-      "chimney": false,
+      "chimney": true,
       "windowColumns": 4
     },
     "909": {
