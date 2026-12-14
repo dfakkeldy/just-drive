@@ -980,7 +980,7 @@ validatePack(westbayPack);
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
   'cansocauseway:pointtupper': 178,
-  'judique:porthood': 26,
+  'judique:porthood': 41,
   'mabou:porthood': 87,
   'pointtupper:westbay': 2,
 };
@@ -2188,8 +2188,8 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
           `land-backed shared pair count dropped for ${pk}: ${pairOverridden} < ${EXPECTED_SHARED_MIN[pk]}`);
       }
       if (pk === 'judique:porthood' && areasOverlap) {
-        assert.ok(pairUnoverridden >= 100,
-          `land-backed un-overridden shared pair count dropped for ${pk}: ${pairUnoverridden} < 100`);
+        assert.ok(pairUnoverridden >= 85,
+          `land-backed un-overridden shared pair count dropped for ${pk}: ${pairUnoverridden} < 85`);
       }
       if (pk in EXPECTED_UNOVERRIDDEN_MIN) {
         assert.ok(pairUnoverridden >= EXPECTED_UNOVERRIDDEN_MIN[pk],

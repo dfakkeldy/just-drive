@@ -8933,6 +8933,373 @@
       "ridge": 8.9,
       "entrance": "none",
       "dormer": false
+    },
+    "1932": {
+      "group": "shore-road-south-overlap",
+      "road": "Hillsdale Road",
+      "at": [
+        617474.16,
+        5083181.48
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "hip",
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": true,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "1969": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        617548.05,
+        5084670.59
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 4,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "1970": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        617470.76,
+        5084696.2
+      ],
+      "kind": "house",
+      "wall": "#dfe8e2",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#9a9ea1",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 3,
+      "shutters": false,
+      "skirting": false
+    },
+    "1902": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615824.57,
+        5085227.02
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": true,
+      "door": "#9a9ea1",
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 1,
+      "chimney": false,
+      "windowColumns": 3,
+      "shutters": false,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "1906": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615802.44,
+        5085458.27
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#2f3236",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "rollUpDoors": 2,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "shutters": false,
+      "chimney": false,
+      "skirting": false
+    },
+    "1973": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615781.35,
+        5085466.91
+      ],
+      "kind": "house",
+      "wall": "#bdbab6",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "chimney": false,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "1974": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615656.85,
+        5085842.49
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#9a9ea1",
+      "roofMaterial": "metal",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#c6c9cb",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "chimney": false,
+      "shutters": false,
+      "skirting": false
+    },
+    "1920": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615508.4,
+        5086082.98
+      ],
+      "kind": "shed",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "1977": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615490.88,
+        5086108.5
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 7.5,
+      "dormers": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": false,
+      "windowColumns": 4,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "1995": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615468.55,
+        5086606.41
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "1873": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615348.18,
+        5086736.18
+      ],
+      "kind": "shed",
+      "wall": "#8c3b3b",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#a13a33",
+      "roofShape": "gambrel",
+      "dormer": false,
+      "shutters": true,
+      "chimney": true,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1874": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615328.79,
+        5086743.12
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "chimney": false,
+      "shutters": false,
+      "skirting": false
+    },
+    "1878": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615266.87,
+        5086811.59
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 4,
+      "shutters": false,
+      "chimney": false,
+      "skirting": false
+    },
+    "1903": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615800.09,
+        5085253.91
+      ],
+      "gone": true
+    },
+    "1917": {
+      "group": "other-porthood-roads",
+      "road": "Shore Road",
+      "at": [
+        615645.58,
+        5085952.2
+      ],
+      "gone": true
     }
   }
 }

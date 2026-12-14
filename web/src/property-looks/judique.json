@@ -45,6 +45,24 @@
         "Chisholm-MacLean Road",
         "Old Chisholm Mill Road"
       ]
+    },
+    "campbell-road": {
+      "label": "Campbell Road",
+      "roads": [
+        "Campbell Road"
+      ]
+    },
+    "maclellan-road": {
+      "label": "MacLellan Road",
+      "roads": [
+        "MacLellan Road"
+      ]
+    },
+    "shore-road": {
+      "label": "Shore Road",
+      "roads": [
+        "Shore Road"
+      ]
     }
   },
   "overrides": {
@@ -2392,17 +2410,20 @@
         617056.5,
         5081333.5
       ],
-      "wall": "#8a96a0",
-      "roof": "#44484d",
-      "trim": "#eef0ec",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
       "door": "#ecece8",
       "kind": "house",
       "entrance": "deck",
       "front": {
         "end": false,
-        "side": -1
+        "side": 1
       },
-      "windowColumns": 4
+      "windowColumns": 4,
+      "roofMaterial": "metal",
+      "storeys": 1,
+      "roofShape": "gable"
     },
     "1035": {
       "group": "judique-side-roads",
@@ -3093,6 +3114,773 @@
       "entrance": "none",
       "eave": 2.4,
       "ridge": 4
+    },
+    "920": {
+      "group": "campbell-road",
+      "road": "Campbell Road",
+      "at": [
+        617370.09,
+        5078907.85
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "254": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617259.18,
+        5081376.77
+      ],
+      "kind": "shed",
+      "wall": "#8f8475",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "960": {
+      "group": "highway-19-north",
+      "road": "Highway 19",
+      "at": [
+        617215.5,
+        5081853.0
+      ],
+      "kind": "shed",
+      "wall": "#a13a33",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "816": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617890.61,
+        5073352.46
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 5.0,
+      "ridge": 6.6,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "1113": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617765.99,
+        5073821.3
+      ],
+      "kind": "barn",
+      "wall": "#8c3b3b",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "589": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        617767.95,
+        5073844.67
+      ],
+      "kind": "shed",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "1053": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618127.35,
+        5074351.8
+      ],
+      "kind": "house",
+      "wall": "#b0b4b6",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "800": {
+      "group": "highway-19-south",
+      "road": "Highway 19",
+      "at": [
+        618371.5,
+        5074656.5
+      ],
+      "kind": "house",
+      "wall": "#7d6c5d",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "688": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        618162.19,
+        5076024.9
+      ],
+      "kind": "shed",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "131": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617718.11,
+        5077824.79
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "187": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617514.73,
+        5078282.66
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "191": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617571.28,
+        5078365.33
+      ],
+      "kind": "house",
+      "wall": "#bd8d5c",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "windowColumns": 3
+    },
+    "261": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617240.61,
+        5078783.71
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "558": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        616906.3,
+        5080015.98
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "111": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617119.5,
+        5080306.5
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "897": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617074.5,
+        5080962.74
+      ],
+      "kind": "house",
+      "wall": "#4a8583",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 6.7,
+      "dormers": 1,
+      "windowColumns": 3
+    },
+    "240": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617247.0,
+        5081302.5
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "507": {
+      "group": "judique-side-roads",
+      "road": "Hillsdale Road",
+      "at": [
+        617474.16,
+        5083181.48
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "hip",
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": true,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "948": {
+      "group": "judique-side-roads",
+      "road": "Lauchlin Drive",
+      "at": [
+        617233.08,
+        5081536.26
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "951": {
+      "group": "judique-side-roads",
+      "road": "Lauchlin Drive",
+      "at": [
+        617219.83,
+        5081568.12
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 2,
+      "windowColumns": 4
+    },
+    "952": {
+      "group": "judique-side-roads",
+      "road": "Lauchlin Drive",
+      "at": [
+        617207.91,
+        5081595.19
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.3,
+      "ridge": 6.9,
+      "windowColumns": 3
+    },
+    "145": {
+      "group": "maclellan-road",
+      "road": "MacLellan Road",
+      "at": [
+        617222.5,
+        5080618.0
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "904": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        617548.05,
+        5084670.59
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 4,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "905": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        617470.76,
+        5084696.2
+      ],
+      "kind": "house",
+      "wall": "#dfe8e2",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#9a9ea1",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 3,
+      "shutters": false,
+      "skirting": false
+    },
+    "351": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615824.57,
+        5085227.02
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": true,
+      "door": "#9a9ea1",
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 1,
+      "chimney": false,
+      "windowColumns": 3,
+      "shutters": false,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "385": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615802.44,
+        5085458.27
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#2f3236",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "rollUpDoors": 2,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "shutters": false,
+      "chimney": false,
+      "skirting": false
+    },
+    "962": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615781.35,
+        5085466.91
+      ],
+      "kind": "house",
+      "wall": "#bdbab6",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "chimney": false,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "972": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615656.85,
+        5085842.49
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#9a9ea1",
+      "roofMaterial": "metal",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#c6c9cb",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "chimney": false,
+      "shutters": false,
+      "skirting": false
+    },
+    "467": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615508.4,
+        5086082.98
+      ],
+      "kind": "shed",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "984": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615490.88,
+        5086108.5
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 7.5,
+      "dormers": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": false,
+      "windowColumns": 4,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "1016": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615468.55,
+        5086606.41
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "91": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615348.18,
+        5086736.18
+      ],
+      "kind": "shed",
+      "wall": "#8c3b3b",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#a13a33",
+      "roofShape": "gambrel",
+      "dormer": false,
+      "shutters": true,
+      "chimney": true,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "92": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615328.79,
+        5086743.12
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "chimney": false,
+      "shutters": false,
+      "skirting": false
+    },
+    "129": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615266.87,
+        5086811.59
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 4,
+      "shutters": false,
+      "chimney": false,
+      "skirting": false
+    },
+    "352": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615800.09,
+        5085253.91
+      ],
+      "gone": true
+    },
+    "438": {
+      "group": "shore-road",
+      "road": "Shore Road",
+      "at": [
+        615645.58,
+        5085952.2
+      ],
+      "gone": true
     }
   }
 }
