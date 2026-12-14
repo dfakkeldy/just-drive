@@ -56,6 +56,15 @@ async function open(query, { width = 1280, height = 720, mobile = false, plugged
 }
 const turned = (a, b) => Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading));
 const moved = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
+const waitFor = async (fn, limit = 8000) => {
+  const end = Date.now() + limit;
+  while (Date.now() < end) {
+    const v = await fn();
+    if (v) return v;
+    await sleep(100);
+  }
+  return await fn();
+};
 const numbers = {};
 
 // 1. The car on a desktop, in the mail game.
@@ -78,14 +87,15 @@ const numbers = {};
     assert.doesNotMatch(await p.read(`document.getElementById('hud').textContent`), /WASD/, 'and not the keys');
 
     const start = await p.pose();
-    await p.pad.set(RT, 1); await sleep(2000);
-    const straight = await p.pose();
+    await p.pad.set(RT, 1);
+    // Wait on distance and angle instead of wall-clock time so the car stays on open paved Highway 19
+    // instead of turning off into the steep grassy hillside beside the road.
+    const straight = await waitFor(async () => { const cur = await p.pose(); return moved(start, cur) > 5 && cur.speed > 5 ? cur : null; }) ?? await p.pose();
     numbers.carForward = moved(start, straight);
     assert.ok(moved(start, straight) > 2, `RT drives the car: ${moved(start, straight).toFixed(2)} m`);
     await p.pad.axis(0, 0.8); await sleep(200);
     assert.ok(await p.read('mmm.gamepad.state.steer') > 0.5, 'the stick steers');
-    await sleep(1300);
-    const right = await p.pose();
+    const right = await waitFor(async () => { const cur = await p.pose(); return Math.abs(turned(straight, cur)) > 0.12 ? cur : null; }, 5000) ?? await p.pose();
     numbers.carTurn = turned(straight, right);
     assert.ok(Math.abs(turned(straight, right)) > 0.05, `the stick turns the moving car: ${turned(straight, right).toFixed(3)} rad`);
     await p.pad.axis(0, 0.08); await sleep(200);
@@ -94,8 +104,7 @@ const numbers = {};
 
     await p.pad.set(RT, 0); await p.pad.set(LT, 1); await sleep(200);
     assert.equal(await p.read('mmm.gamepad.state.throttle'), -1, 'LT is the brake');
-    let reversed = false;
-    for (let i = 0; i < 40 && !reversed; i++) { await sleep(200); reversed = await p.read('mmm.vehicle.speed < -0.05'); }
+    const reversed = !!(await waitFor(() => p.read('mmm.vehicle.speed < -0.5'), 8000));
     assert.ok(reversed, 'LT held brakes the car and then reverses it');
     await p.pad.set(LT, 0);
 
@@ -198,8 +207,9 @@ const numbers = {};
     assert.equal(await p.read('mmm.gamepad.device'), 'keyboard', 'unplugged: back to the keys');
     assert.equal(await p.read('mmm.gamepad.state.throttle'), 0, 'unplugged: no throttle left on');
     await p.read('fakePad.plug()'); await sleep(200);
-    const again = await p.pose(); await sleep(1500);
-    assert.ok(moved(again, await p.pose()) > 1, 'plugged in again with RT held: drives');
+    const again = await p.pose();
+    const afterReplug = await waitFor(async () => { const cur = await p.pose(); return moved(again, cur) > 1 ? cur : null; }, 5000) ?? await p.pose();
+    assert.ok(moved(again, afterReplug) > 1, 'plugged in again with RT held: drives');
     await p.pad.set(RT, 0);
     console.log(`PASS car: analog RT/LT, stick steering and dead zone, A handbrake, B view, Start pause + d-pad/A/B menus, latch, rumble and switch, keys/controller handover, unplug/replug ${JSON.stringify(numbers)}`);
   } finally { await p.close(); }
@@ -222,8 +232,9 @@ const numbers = {};
     const start = await p.pose();
     await p.pad.press(A); await sleep(200);
     assert.ok(await p.read(`document.getElementById('title').hidden`), 'A starts');
-    await p.pad.set(RT, 1); await sleep(2000);
-    assert.ok(moved(start, await p.pose()) > 1, 'and the car drives');
+    await p.pad.set(RT, 1);
+    const afterStart = await waitFor(async () => { const cur = await p.pose(); return moved(start, cur) > 1 ? cur : null; }, 6000) ?? await p.pose();
+    assert.ok(moved(start, afterStart) > 1, 'and the car drives');
     await p.pad.set(RT, 0);
     console.log('PASS title card with a pad plugged in before load: rows follow the controller, d-pad moves, A starts');
   } finally { await p.close(); }
@@ -238,9 +249,9 @@ const numbers = {};
     assert.equal(await p.read('mmm.gamepad.device'), 'touch');
     await p.read('fakePad.plug()');
     const start = await p.pose();
-    await p.pad.set(RT, 1); await p.pad.axis(0, -0.7); await sleep(2500);
+    await p.pad.set(RT, 1); await p.pad.axis(0, -0.7);
+    const after = await waitFor(async () => { const cur = await p.pose(); return moved(start, cur) > 1 && Math.abs(turned(start, cur)) > 0.02 ? cur : null; }, 6000) ?? await p.pose();
     assert.ok(!await p.read(shown), 'a controller in use hides the touch pad');
-    const after = await p.pose();
     assert.ok(moved(start, after) > 1, `the controller drives on a phone: ${moved(start, after).toFixed(2)} m`);
     assert.ok(Math.abs(turned(start, after)) > 0.02, 'and steers');
     await p.shot('phone-controller');
@@ -262,10 +273,10 @@ for (const [name, query] of [['truck', 'vehicle=truck&mode=explore&x=1'], ['sxs'
     assert.equal(await p.read('mmm.vehicleId'), name, `${name} loaded`);
     await p.read('fakePad.plug()');
     const start = await p.pose();
-    await p.pad.set(RT, 1); await sleep(2500);
-    const straight = await p.pose();
-    await p.pad.axis(0, 0.9); await sleep(1500);
-    const turn = await p.pose();
+    await p.pad.set(RT, 1);
+    const straight = await waitFor(async () => { const cur = await p.pose(); return moved(start, cur) > 2.5 ? cur : null; }, 8000) ?? await p.pose();
+    await p.pad.axis(0, 0.9);
+    const turn = await waitFor(async () => { const cur = await p.pose(); return Math.abs(turned(straight, cur)) > 0.08 ? cur : null; }, 6000) ?? await p.pose();
     assert.ok(moved(start, straight) > 1.5, `${name}: RT drives: ${moved(start, straight).toFixed(2)} m`);
     assert.ok(Math.abs(turned(straight, turn)) > 0.03, `${name}: the stick steers: ${turned(straight, turn).toFixed(3)} rad`);
     numbers[name] = { forward: +moved(start, straight).toFixed(2), turn: +turned(straight, turn).toFixed(3) };
