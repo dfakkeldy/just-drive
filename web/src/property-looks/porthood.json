@@ -1832,7 +1832,8 @@
       "chimney": false,
       "shutters": false,
       "door": "#eaeae4",
-      "entrance": "none"
+      "entrance": "none",
+      "windowColumns": 3
     },
     "275": {
       "group": "marble-hill-road",
@@ -2532,7 +2533,8 @@
       "chimney": false,
       "shutters": false,
       "satelliteDish": false,
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "roofShape": "gable"
     },
     "676": {
       "group": "other-porthood-roads",
@@ -3530,7 +3532,7 @@
       "storeys": 2,
       "eave": 5,
       "ridge": 7,
-      "entrance": "none",
+      "entrance": "deck",
       "front": {
         "end": false,
         "side": -1
@@ -3538,7 +3540,8 @@
       "dormer": false,
       "chimney": true,
       "shutters": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "windowColumns": 4
     },
     "1134": {
       "group": "highway-19",
@@ -3843,7 +3846,12 @@
       "roofShape": "gable",
       "entrance": "none",
       "skirting": true,
-      "kind": "house"
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
     },
     "1325": {
       "group": "mabou-border-roads",
@@ -3862,9 +3870,11 @@
       "skirting": true,
       "front": {
         "end": false,
-        "side": 1
+        "side": -1
       },
-      "door": "#936155"
+      "door": "#936155",
+      "entrance": "deck",
+      "windowColumns": 3
     },
     "1330": {
       "group": "mabou-border-roads",
@@ -3877,7 +3887,7 @@
       "roof": "#8c9296",
       "trim": "#888681",
       "roofMaterial": "metal",
-      "roofShape": "gambrel",
+      "roofShape": "gable",
       "chimney": false,
       "shutters": false,
       "satelliteDish": false,
@@ -3891,7 +3901,7 @@
         5102949.4
       ],
       "kind": "house",
-      "wall": "#3a505d",
+      "wall": "#35504a",
       "roof": "#3a3f42",
       "trim": "#e8e8e2",
       "roofMaterial": "shingle",
@@ -3903,7 +3913,8 @@
       },
       "dormer": true,
       "dormers": 1,
-      "door": "#73817c"
+      "door": "#73817c",
+      "windowColumns": 3
     },
     "1338": {
       "group": "little-mabou-road",
@@ -3921,8 +3932,9 @@
       "kind": "house",
       "front": {
         "end": false,
-        "side": -1
-      }
+        "side": 1
+      },
+      "windowColumns": 4
     },
     "1342": {
       "group": "mabou-border-roads",
@@ -3979,7 +3991,12 @@
       "chimney": false,
       "shutters": false,
       "skirting": true,
-      "kind": "house"
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
     },
     "1358": {
       "group": "little-mabou-road",
@@ -3989,10 +4006,10 @@
         5103076.8
       ],
       "wall": "#f4f2ec",
-      "roof": "#c5c8c6",
+      "roof": "#6c7072",
       "trim": "#f0efe9",
       "door": "#929695",
-      "roofMaterial": "metal",
+      "roofMaterial": "shingle",
       "entrance": "none",
       "dormer": false,
       "chimney": false,
@@ -4001,7 +4018,8 @@
         "end": true,
         "side": -1
       },
-      "kind": "house"
+      "kind": "house",
+      "windowColumns": 4
     },
     "1359": {
       "group": "mabou-border-roads",
@@ -4020,7 +4038,8 @@
         "end": true,
         "side": 1
       },
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "rollUpDoors": 2
     },
     "1361": {
       "group": "little-mabou-road",
@@ -4056,9 +4075,14 @@
       "roofMaterial": "shingle",
       "roofShape": "gable",
       "storeys": 1,
-      "entrance": "none",
+      "entrance": "deck",
       "chimney": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
     },
     "1365": {
       "group": "little-mabou-road",
@@ -4068,7 +4092,7 @@
         5103120.7
       ],
       "wall": "#314556",
-      "roof": "#50555a",
+      "roof": "#8e9396",
       "trim": "#ebeae4",
       "roofMaterial": "shingle",
       "roofShape": "hip",
@@ -4083,7 +4107,8 @@
       "dormer": false,
       "chimney": true,
       "shutters": false,
-      "door": "#73817c"
+      "door": "#73817c",
+      "windowColumns": 3
     },
     "1369": {
       "group": "little-mabou-road",
@@ -4240,11 +4265,12 @@
       "roof": "#694e45",
       "trim": "#ebeae4",
       "roofMaterial": "shingle",
-      "roofShape": "gable",
+      "roofShape": "gambrel",
       "entrance": "none",
       "satelliteDish": false,
       "door": "#936155",
-      "kind": "barn"
+      "kind": "barn",
+      "dormer": false
     },
     "1445": {
       "group": "main-street",
@@ -4395,8 +4421,8 @@
       "roofMaterial": "shingle",
       "entrance": "none",
       "front": {
-        "end": false,
-        "side": 1
+        "end": true,
+        "side": -1
       },
       "dormer": false,
       "chimney": false,
@@ -4707,7 +4733,8 @@
       "trim": "#eeede8",
       "roofMaterial": "metal",
       "roofShape": "gable",
-      "kind": "large"
+      "kind": "shed",
+      "rollUpDoor": true
     },
     "1526": {
       "group": "main-street",
@@ -5057,7 +5084,7 @@
         5096518.1
       ],
       "wall": "#6e5645",
-      "roof": "#54585c",
+      "roof": "#a9aeb1",
       "trim": "#55483e",
       "door": "#787a76",
       "roofMaterial": "metal",
@@ -5065,7 +5092,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "windowColumns": 4
     },
     "1580": {
       "group": "other-porthood-roads",
@@ -5341,7 +5369,8 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "windowColumns": 4
     },
     "1622": {
       "group": "marble-hill-road",
@@ -5867,9 +5896,10 @@
       "shutters": false,
       "satelliteDish": false,
       "kind": "house",
-      "storeys": 2,
-      "eave": 4,
-      "ridge": 7.6
+      "storeys": 1,
+      "eave": 3.2,
+      "ridge": 7.8,
+      "windowColumns": 3
     },
     "1750": {
       "group": "highway-19",
@@ -6237,7 +6267,18 @@
       "shutters": false,
       "kind": "house",
       "storeys": 1,
-      "roofShape": "hip"
+      "roofShape": "hip",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 2,
+        "offset": 7.4
+      },
+      "windowColumns": 4
     },
     "1810": {
       "group": "little-mabou-road",
@@ -6314,9 +6355,10 @@
       "roofShape": "gable",
       "kind": "house",
       "front": {
-        "end": false,
-        "side": -1
-      }
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 4
     },
     "1815": {
       "group": "mabou-border-roads",
@@ -6343,7 +6385,12 @@
       "door": "#a8a18d",
       "roofMaterial": "metal",
       "roofShape": "gable",
-      "kind": "house"
+      "kind": "house",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 4
     },
     "1823": {
       "group": "little-mabou-road",
