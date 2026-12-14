@@ -933,7 +933,8 @@ export class Buildings {
         // large mapped hall (big_buildings.py: plants, malls, arenas; some over 60 m high): it keeps the plain end door below.
         const rows = Math.max(1, Math.min(3, Math.floor((e + 0.3) / 2.65)));
         const floor = e / rows;
-        const columns = style.windowColumns ?? Math.max(1, Math.min(8, Math.floor(b.length / 4.2)));
+        // 2.3 m takes one window with its trim and shutters.
+        const columns = Math.max(1, Math.min(style.windowColumns ?? 8, Math.floor(b.length / (style.windowColumns ? 2.3 : 4.2))));
         for (const side of [-1, 1]) for (let row = 0; row < rows; row++) {
           for (let c = 0; c < columns; c++) {
             const u = -L + (c + 0.5) * b.length / columns;
@@ -948,7 +949,8 @@ export class Buildings {
         const end = style?.front?.end ?? true;
         const side = style?.front?.side ?? (bHash(1) > 0.5 ? 1 : -1);
         const span = end ? b.width : b.length;
-        const doors = style?.rollUpDoors ?? 1;
+        // A short wall takes fewer doors: each needs 1.5 m, so the row clears its neighbours and the corner boards.
+        const doors = Math.max(1, Math.min(style?.rollUpDoors ?? 1, Math.floor(span / 1.5)));
         const stride = span / doors;
         const width = doors > 1 ? Math.min(stride * 0.8, 4.2)
           : style?.rollUpDoor ? Math.min(span * 0.72, 4.8) : Math.min(span * 0.45, b.kind === 'large' ? 3 : 1.15);
@@ -967,11 +969,12 @@ export class Buildings {
             nearPaint?.(slatStart);
           }
           if (style?.doorWindows && height > 1.5) {
-            const pane = width / 5;
+            const pane = width / 5, paneStart = pos.length / 3;
             for (let i = 0; i < 5; i++) {
               const u = c + (i - 2) * pane;
               panel(end, side, u - pane * 0.39, u + pane * 0.39, height - 0.47, height - 0.15, glass, 0.07);
             }
+            if (doors > 1) nearPaint?.(paneStart);
           }
         }
       }

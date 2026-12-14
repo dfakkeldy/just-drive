@@ -355,10 +355,37 @@ const DEFAULT_STYLE = {
   const perDoor = farCounts[1] - farCounts[0];
   assert.ok(perDoor > 0, 'a second roll-up door must be drawn');
   farCounts.slice(1).forEach((count, i) => assert.equal(count - farCounts[i], perDoor, `door ${i + 2} must add one door`));
-  for (const g of bays) {
-    g.computeBoundingBox(); bays[0].computeBoundingBox();
-    assert.deepEqual(g.boundingBox, bays[0].boundingBox, 'a row of doors must stay inside the walls');
+  // What is painted on the front wall (3 to 7 cm proud of it) must end where the wall ends, on short walls too.
+  const onWall = (building, look) => {
+    const at = new Buildings([building], village, 1, 0, { '1': { ...DEFAULT_STYLE, ...look } }).mesh.geometry.getAttribute('position');
+    let painted = 0;
+    for (let i = 0; i < at.count; i++) {
+      const out = at.getX(i) - building.width / 2, y = at.getY(i) - building.ground;
+      if (out < 0.03 || out > 0.07 || y > building.eave - 0.3) continue;
+      painted++;
+      assert.ok(Math.abs(at.getZ(i)) <= building.length / 2 + 1e-3, `painted past the wall: ${JSON.stringify(look)} on ${building.length} m`);
+    }
+    assert.ok(painted > 0, 'nothing is painted on the front wall');
+    return at.array;
+  };
+  for (const length of [2, 4, 5, 6, 7.5, 10]) {
+    const rows = [1, 2, 3, 4, 5].map((n) => onWall({ ...shedBase, length }, { rollUpDoor: true, ...(n > 1 ? { rollUpDoors: n } : {}) }));
+    const fits = Math.max(1, Math.min(5, Math.floor(length / 1.5)));
+    for (let n = fits; n < 5; n++) assert.deepEqual(rows[n], rows[fits - 1], `${length} m has room for ${fits} doors`);
   }
+  for (const length of [5, 6, 8, 12, 20]) for (const shutters of [false, true]) {
+    const large = { ...shedBase, kind: 'large', length };
+    const rows = [2, 3, 4, 5, 6].map((windowColumns) => onWall(large, { shutters, windowColumns }));
+    const fits = Math.min(6, Math.floor(length / 2.3));
+    for (let n = Math.max(2, fits); n < 6; n++) assert.deepEqual(rows[n - 1], rows[Math.max(2, fits) - 2], `${length} m has room for ${fits} windows`);
+  }
+  // The small panes in a row of doors leave the far phone drawing with the slats.
+  const farPanes = [false, true].map((doorWindows) => {
+    const row = new Buildings([shedBase], village, 1, 0, buildingAppearance('wall-shadows', true, sun, { '1': { ...DEFAULT_STYLE, rollUpDoor: true, rollUpDoors: 5, doorWindows } }));
+    row.mesh.onBeforeRender(null, null, farCam);
+    return row.mesh.geometry.drawRange.count;
+  });
+  assert.equal(farPanes[1], farPanes[0], 'panes in a row of doors must not grow LOW far drawRange');
 
   for (const bad of [{ rollUpDoor: true, rollUpDoors: 1 }, { rollUpDoor: true, rollUpDoors: 6 }, { rollUpDoor: true, rollUpDoors: 2.5 }, { rollUpDoors: 2 }]) {
     assert.throws(() => readBuildingStyles({ version: 1, styles: { '1': { ...DEFAULT_STYLE, ...bad } } }));
