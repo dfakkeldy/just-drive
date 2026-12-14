@@ -342,6 +342,23 @@ const DEFAULT_STYLE = {
   shedRoll.mesh.onBeforeRender(null, null, farCam);
   assert.equal(shedRoll.mesh.geometry.drawRange.count, shedPlain.mesh.geometry.drawRange.count, 'roll-up door slats must not grow LOW far drawRange');
 
+  // A row of roll-up doors: every extra door adds the same far triangles, and none reaches past its wall.
+  const bays = [1, 2, 3, 4, 5].map((n) => {
+    const row = new Buildings([shedBase], village, 1, 0, buildingAppearance('wall-shadows', true, sun,
+      { '1': { ...DEFAULT_STYLE, rollUpDoor: true, ...(n > 1 ? { rollUpDoors: n } : {}) } }));
+    row.mesh.onBeforeRender(null, null, farCam);
+    return row.mesh.geometry;
+  });
+  const farCounts = bays.map((g) => g.drawRange.count);
+  assert.equal(farCounts[0], shedRoll.mesh.geometry.drawRange.count, 'one roll-up door draws as before');
+  const perDoor = farCounts[1] - farCounts[0];
+  assert.ok(perDoor > 0, 'a second roll-up door must be drawn');
+  farCounts.slice(1).forEach((count, i) => assert.equal(count - farCounts[i], perDoor, `door ${i + 2} must add one door`));
+  for (const g of bays) {
+    g.computeBoundingBox(); bays[0].computeBoundingBox();
+    assert.deepEqual(g.boundingBox, bays[0].boundingBox, 'a row of doors must stay inside the walls');
+  }
+
   // Subsidiary wing must ignore dormers, attachedGarage, and storefront
   const subWing = { ...baseHouse, id: 99, buildingId: 1 };
   const wingOff = new Buildings([subWing], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 } } });
@@ -813,7 +830,7 @@ const ALLOWED_GROUP_KEYS = new Set(['label', 'roads']);
 const ALLOWED_OVERRIDE_KEYS = new Set([
   'group', 'road', 'at', 'kind', 'eave', 'ridge', 'gone',
   'wall', 'roof', 'trim', 'roofMaterial', 'entrance', 'chimney', 'dormer', 'shutters',
-  'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'boardAndBatten', 'metalCladding',
+  'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'rollUpDoors', 'boardAndBatten', 'metalCladding',
   'bareEnd', 'barnDoors', 'solarSide', 'steppedShed', 'windowWall', 'doorWindows',
   'roofShape', 'front', 'siloPosition', 'storeys', 'dormers', 'attachedGarage', 'storefront',
 ]);
