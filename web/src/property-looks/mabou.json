@@ -10170,7 +10170,10 @@
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
+      "storeys": 2,
       "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
       "windowColumns": 3
     }
   }
