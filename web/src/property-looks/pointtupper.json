@@ -277,6 +277,42 @@
       "roads": [
         "Pulp Mill Road"
       ]
+    },
+    "sydney-road": {
+      "label": "Sydney Road",
+      "roads": [
+        "Sydney Road"
+      ]
+    },
+    "chisholm-crt": {
+      "label": "Chisholm Crt",
+      "roads": [
+        "Chisholm Crt"
+      ]
+    },
+    "harold-street": {
+      "label": "Harold Street",
+      "roads": [
+        "Harold Street"
+      ]
+    },
+    "pinecrest-drive": {
+      "label": "Pinecrest Drive",
+      "roads": [
+        "Pinecrest Drive"
+      ]
+    },
+    "ryans-road": {
+      "label": "Ryans Road",
+      "roads": [
+        "Ryans Road"
+      ]
+    },
+    "tupper-crt": {
+      "label": "Tupper Crt",
+      "roads": [
+        "Tupper Crt"
+      ]
     }
   },
   "overrides": {
@@ -7097,6 +7133,853 @@
       "metalCladding": true,
       "entrance": "none",
       "satelliteDish": false
+    },
+    "593": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628748.44,
+        5052542.74
+      ],
+      "kind": "house",
+      "wall": "#d3c7b0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "553": {
+      "group": "bourinot-drive",
+      "road": "Bourinot Drive",
+      "at": [
+        629040.07,
+        5052344.26
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 5.7,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "552": {
+      "group": "bourinot-drive",
+      "road": "Bourinot Drive",
+      "at": [
+        629020.21,
+        5052344.82
+      ],
+      "kind": "house",
+      "wall": "#9a9ea1",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 5.7,
+      "windowColumns": 3
+    },
+    "551": {
+      "group": "bourinot-drive",
+      "road": "Bourinot Drive",
+      "at": [
+        629004.14,
+        5052357.02
+      ],
+      "kind": "house",
+      "wall": "#e3cc78",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 5.3,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "550": {
+      "group": "bourinot-drive",
+      "road": "Bourinot Drive",
+      "at": [
+        628989.5,
+        5052368.5
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 5.5,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "548": {
+      "group": "bourinot-drive",
+      "road": "Bourinot Drive",
+      "at": [
+        628964.25,
+        5052392.25
+      ],
+      "kind": "house",
+      "wall": "#9a9ea1",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "558": {
+      "group": "bourinot-drive",
+      "road": "Bourinot Drive",
+      "at": [
+        629103.5,
+        5052412.5
+      ],
+      "kind": "house",
+      "wall": "#9fb8c9",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 5.5
+    },
+    "566": {
+      "group": "bourinot-drive",
+      "road": "Bourinot Drive",
+      "at": [
+        628977.04,
+        5052431.96
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "332": {
+      "group": "chisholm-crt",
+      "road": "Chisholm Crt",
+      "at": [
+        628920.98,
+        5052320.51
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 4
+    },
+    "19": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628618.67,
+        5052611.07
+      ],
+      "kind": "large",
+      "wall": "#d3c7b0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "flat"
+    },
+    "411": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629080.92,
+        5052250.15
+      ],
+      "kind": "house",
+      "wall": "#9a9ea1",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "87": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629359.52,
+        5052533.39
+      ],
+      "kind": "large",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "1982": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629380.97,
+        5052562.93
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "281": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629027.9,
+        5052188.16
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "1491": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627547.73,
+        5053526.89
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "1981": {
+      "group": "macinnis-road",
+      "road": "MacInnis Road",
+      "at": [
+        629640.66,
+        5052683.53
+      ],
+      "kind": "large",
+      "wall": "#9a9ea1",
+      "roof": "#54585c",
+      "trim": "#a13a33",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "1980": {
+      "group": "macinnis-road",
+      "road": "MacInnis Road",
+      "at": [
+        629706.98,
+        5052694.3
+      ],
+      "kind": "large",
+      "wall": "#e9dfc2",
+      "roof": "#54585c",
+      "trim": "#6f4d39",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "1979": {
+      "group": "macinnis-road",
+      "road": "MacInnis Road",
+      "at": [
+        629692.4,
+        5052721.25
+      ],
+      "kind": "large",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#54585c",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "hip",
+      "dormer": false,
+      "eave": 4.9
+    },
+    "1476": {
+      "group": "macmaster-road",
+      "road": "Macmaster Road",
+      "at": [
+        627514.73,
+        5053577.64
+      ],
+      "kind": "house",
+      "wall": "#83919b",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 7.6,
+      "windowColumns": 3
+    },
+    "1475": {
+      "group": "macmaster-road",
+      "road": "Macmaster Road",
+      "at": [
+        627489.68,
+        5053607.14
+      ],
+      "kind": "house",
+      "wall": "#a13a33",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "91": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629888.93,
+        5052791.47
+      ],
+      "kind": "large",
+      "wall": "#d3c7b0",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "flat"
+    },
+    "1344": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627832.0,
+        5053035.44
+      ],
+      "kind": "house",
+      "wall": "#8f8475",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.4,
+      "ridge": 7.3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1338": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627774.42,
+        5053106.4
+      ],
+      "kind": "house",
+      "wall": "#d3c7b0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "139": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629420.33,
+        5052567.28
+      ],
+      "kind": "large",
+      "wall": "#a9a9a6",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "145": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629487.82,
+        5052613.72
+      ],
+      "kind": "large",
+      "wall": "#d6cb9f",
+      "roof": "#54585c",
+      "trim": "#6f4d39",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "109": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629596.33,
+        5052651.51
+      ],
+      "kind": "large",
+      "wall": "#d2c79d",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "flat"
+    },
+    "132": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629533.99,
+        5052632.22
+      ],
+      "kind": "large",
+      "wall": "#b3a585",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "859": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629716.69,
+        5052950.41
+      ],
+      "kind": "shed",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "855": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629722.89,
+        5052967.92
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "8": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628796.18,
+        5052389.88
+      ],
+      "kind": "large",
+      "wall": "#54585c",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "flat"
+    },
+    "17": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628887.2,
+        5052442.68
+      ],
+      "kind": "large",
+      "wall": "#e3cc78",
+      "roof": "#7b8fa0",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#f0efea",
+      "roofShape": "gable"
+    },
+    "93": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628677.05,
+        5052578.36
+      ],
+      "kind": "large",
+      "wall": "#c9b898",
+      "roof": "#54585c",
+      "trim": "#54799d",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "flat"
+    },
+    "545": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628378.94,
+        5052611.46
+      ],
+      "kind": "large",
+      "wall": "#d3c7b0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "547": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        627937.77,
+        5052965.64
+      ],
+      "kind": "large",
+      "wall": "#85786a",
+      "roof": "#4f7a54",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "hip",
+      "dormer": false
+    },
+    "1515": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        627164.83,
+        5053687.23
+      ],
+      "kind": "large",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "1209": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628451.12,
+        5052547.17
+      ],
+      "kind": "large",
+      "wall": "#7c858a",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "278": {
+      "group": "ryans-road",
+      "road": "Ryans Road",
+      "at": [
+        628872.84,
+        5052493.76
+      ],
+      "kind": "large",
+      "wall": "#e3cc78",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "394": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628821.04,
+        5052487.48
+      ],
+      "kind": "large",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "flat"
+    },
+    "594": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628768.49,
+        5052550.2
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "854": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629730.15,
+        5052987.37
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "39": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628706.53,
+        5052416.54
+      ],
+      "kind": "large",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "100": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628575.21,
+        5052497.95
+      ],
+      "kind": "large",
+      "wall": "#4b5b73",
+      "roof": "#4a4c4e",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "eave": 5.4,
+      "ridge": 8.4
+    },
+    "542": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        628525.85,
+        5052537.09
+      ],
+      "kind": "large",
+      "wall": "#b5b1a8",
+      "roof": "#54585c",
+      "trim": "#33435c",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "flat"
+    },
+    "544": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628543.41,
+        5052613.47
+      ],
+      "kind": "large",
+      "wall": "#7d6f63",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "flat"
+    },
+    "2940": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628704.88,
+        5052526.69
+      ],
+      "kind": "house",
+      "wall": "#5f7c96",
+      "roof": "#857a6c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "hip",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1500": {
+      "group": "tupper-crt",
+      "road": "Tupper Crt",
+      "at": [
+        627256.5,
+        5053659.36
+      ],
+      "kind": "house",
+      "wall": "#6d2f2e",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "roofShape": "gambrel",
+      "windowColumns": 3
     }
   }
 }
