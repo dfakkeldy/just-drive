@@ -6075,9 +6075,11 @@
       "roof": "#686c72",
       "trim": "#f0f0ea",
       "front": {
-        "end": true,
-        "side": 1
-      }
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4
     },
     "1924": {
       "group": "shore-road-south-overlap",
@@ -6129,7 +6131,13 @@
       "trim": "#f0efe9",
       "door": "#ecebe5",
       "roofMaterial": "shingle",
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "chimney": false,
+      "dormer": false
     },
     "1927": {
       "group": "shore-road-south-overlap",
@@ -6157,7 +6165,8 @@
       "wall": "#d8d7d0",
       "roof": "#505459",
       "trim": "#ecece6",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "shutters": false
     },
     "1931": {
       "group": "shore-road-south-overlap",
@@ -6186,7 +6195,10 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "storeys": 2,
+      "entrance": "front porch",
+      "windowColumns": 3
     },
     "1941": {
       "group": "shore-road-south-overlap",
@@ -6236,7 +6248,9 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
     },
     "1948": {
       "group": "shore-road-south-overlap",
@@ -6270,7 +6284,7 @@
       "roofMaterial": "shingle",
       "front": {
         "end": true,
-        "side": 1
+        "side": -1
       },
       "rollUpDoor": true
     },
@@ -6309,7 +6323,9 @@
       "front": {
         "end": true,
         "side": -1
-      }
+      },
+      "shutters": true,
+      "windowColumns": 4
     },
     "1987": {
       "group": "shore-road-south-overlap",
@@ -6327,7 +6343,9 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
     },
     "1879": {
       "group": "shore-road-south-overlap",
@@ -6356,7 +6374,7 @@
       ],
       "kind": "house",
       "wall": "#eaeae4",
-      "roof": "#44474b",
+      "roof": "#5f4a3d",
       "trim": "#f4f4ef",
       "door": "#2f5947",
       "roofMaterial": "shingle",
@@ -6368,7 +6386,8 @@
       "front": {
         "end": true,
         "side": -1
-      }
+      },
+      "windowColumns": 4
     },
     "1982": {
       "group": "shore-road-south-overlap",
