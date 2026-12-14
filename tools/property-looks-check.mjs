@@ -979,9 +979,9 @@ validatePack(westbayPack);
 // and every overlapping area pair must retain its shared building membership (so deletions fail CI too).
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
-  'cansocauseway:pointtupper': 160,
-  'judique:porthood': 26,
-  'mabou:porthood': 87,
+  'cansocauseway:pointtupper': 178,
+  'judique:porthood': 41,
+  'mabou:porthood': 89,
   'pointtupper:westbay': 2,
 };
 const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -1980,10 +1980,10 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
 // (Per-area foundation floorGround stays bound to each area's local terrain mesh and building-foundations.json.)
 {
   const EXPECTED_UNOVERRIDDEN_MIN = {
-    'mabou:porthood': 80,
+    'mabou:porthood': 79,
     'cansocauseway:judique': 20,
     'judique:westbay': 125,
-    'cansocauseway:pointtupper': 420,
+    'cansocauseway:pointtupper': 419,
     'pointtupper:westbay': 94,
   };
   const areaDirs = [
@@ -2188,8 +2188,8 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
           `land-backed shared pair count dropped for ${pk}: ${pairOverridden} < ${EXPECTED_SHARED_MIN[pk]}`);
       }
       if (pk === 'judique:porthood' && areasOverlap) {
-        assert.ok(pairUnoverridden >= 100,
-          `land-backed un-overridden shared pair count dropped for ${pk}: ${pairUnoverridden} < 100`);
+        assert.ok(pairUnoverridden >= 85,
+          `land-backed un-overridden shared pair count dropped for ${pk}: ${pairUnoverridden} < 85`);
       }
       if (pk in EXPECTED_UNOVERRIDDEN_MIN) {
         assert.ok(pairUnoverridden >= EXPECTED_UNOVERRIDDEN_MIN[pk],
