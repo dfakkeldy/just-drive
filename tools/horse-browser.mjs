@@ -20,7 +20,8 @@ const page = async (query,w=1600,h=900) => {
   await send('Page.navigate',{url:url.href});
   const start=Date.now();while(Date.now()-start<180000){await sleep(400);if(await read("document.documentElement.dataset.mmmReady==='true' && !!window.mmm"))break;}
   assert.equal(await read("document.documentElement.dataset.mmmReady==='true'"),true,'settled '+query);
-  await read('window.horseRAF=window.requestAnimationFrame;window.requestAnimationFrame=f=>{window.horseFrame=f;return 0;}');await sleep(80);
+  await read('window.horseRAF=window.requestAnimationFrame;window.requestAnimationFrame=f=>{if(f.name==="frame"){window.horseFrame=f;return 0;}return window.horseRAF(f);}');await sleep(80);
+  assert.equal(await read('typeof window.horseFrame'),'function','captured main animation frame');
   await read(`(async()=>{
     const THREE=await import('/node_modules/three/build/three.module.js');
     const {autopilot}=await import('/src/vehicle.ts');

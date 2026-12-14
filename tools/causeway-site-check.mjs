@@ -132,8 +132,38 @@ mustFail('mismatched hwd = (qc.a ...) corner rejected by parser', () => {
   parseShaderDecoder(PARSER_FIXTURE.replace('hwd = (qd.a - roadZero)', 'hwd = (qc.a - roadZero)'));
 });
 
-// Exact GLSL bilinear road-field lookup matching web/src/shaders.ts lines 1065-1105 (including CAUSEWAY_RIPRAP tRoad.a).
-function sampleShaderRoad(bytes, x0, z0, tileSize, wx, wz, mpp, zero = 128, causewayRiprap = false, alphaScale = SHADER_ALPHA_SCALE) {
+// Compile the production MODERN_ROAD_PAINT junction block directly from web/src/shaders.ts so sampleShaderRoad
+// cannot drift out of sync with TERRAIN_FRAG.
+function compileModernRoadPaint(src, roadPavement) {
+  const blocks = [...src.matchAll(/\/\* MODERN_ROAD_PAINT_BEGIN \*\/([\s\S]*?)\/\* MODERN_ROAD_PAINT_END \*\//g)];
+  const raw = blocks.find(b => b[1].includes('if (!oneRoad && rk.b > 0.0)'))?.[1];
+  assert.ok(raw, 'TERRAIN_FRAG contains MODERN_ROAD_PAINT junction block');
+  let js = raw.replace(/#ifdef ROAD_PAVEMENT([\s\S]*?)#else([\s\S]*?)#endif/g, (_, a, b) => roadPavement ? a : b);
+  js = js
+    .replace(/\b(?:float|bool|int)\s+/g, 'let ')
+    .replace(/\bint\(/g, 'toInt(');
+  return new Function(
+    'qa', 'qb', 'qc', 'qd', 'rk', 'rw',
+    'sa', 'sb', 'sc', 'sd', 'ca', 'cb', 'cc', 'cd',
+    'oneRoad', 'texel', 'rdist',
+    'mod', 'floor', 'abs', 'min', 'max', 'sqrt', 'mix', 'roadCode', 'toInt',
+    js + '\nreturn rdist;',
+  );
+}
+const MODERN_PAINT_PLAIN = compileModernRoadPaint(rawShaders, false);
+const MODERN_PAINT_PAVEMENT = compileModernRoadPaint(rawShaders, true);
+const glslMod = (x, y) => x - y * Math.floor(x / y);
+const glslRoadCode = b => {
+  const f = Math.floor(b * 255 + 0.5), k = glslMod(f, 16);
+  return k > 2.5 && k < 4.5 && f >= 128 ? f - 128 : f;
+};
+const glslToInt = v => v ? 1 : 0;
+mustFail('missing MODERN_ROAD_PAINT block rejected by compiler', () => {
+  compileModernRoadPaint('/* no road paint block */', false);
+});
+
+// Exact GLSL bilinear road-field lookup matching web/src/shaders.ts (including MODERN_ROAD_PAINT and CAUSEWAY_RIPRAP tRoad.a).
+function sampleShaderRoad(bytes, x0, z0, tileSize, wx, wz, mpp, zero = 128, causewayRiprap = false, alphaScale = SHADER_ALPHA_SCALE, hwCutoff = SHADER_HW_CUTOFF, modernRoadPaint = true, roadPavement = false) {
   const u = (wx - x0) / tileSize, v = (wz - z0) / tileSize;
   const rfx = u * 256, rfy = v * 256;
   const r0x = Math.min(Math.floor(rfx), 255), r0y = Math.min(Math.floor(rfy), 255);
@@ -148,13 +178,26 @@ function sampleShaderRoad(bytes, x0, z0, tileSize, wx, wz, mpp, zero = 128, caus
   const sb = qb[2] > 0 ? (qb[0] - roadZero) * 25.5 : 13.0;
   const sc = qc[2] > 0 ? (qc[0] - roadZero) * 25.5 : 13.0;
   const sd = qd[2] > 0 ? (qd[0] - roadZero) * 25.5 : 13.0;
-  let oneRoad = qa[2] > 0 && qa[2] === qb[2] && qa[2] === qc[2] && qa[2] === qd[2]
+  const ca = roadPavement ? glslRoadCode(qa[2]) : qa[2];
+  const cb = roadPavement ? glslRoadCode(qb[2]) : qb[2];
+  const cc = roadPavement ? glslRoadCode(qc[2]) : qc[2];
+  const cd = roadPavement ? glslRoadCode(qd[2]) : qd[2];
+  let oneRoad = qa[2] > 0 && ca === cb && ca === cc && ca === cd
     && qa[1] === qb[1] && qa[1] === qc[1] && qa[1] === qd[1]
     && Math.max(Math.max(Math.abs(sa - sb), Math.abs(sa - sc)), Math.max(Math.abs(sd - sb), Math.abs(sd - sc))) < 1.6 * mpp + 0.2;
   const mix = (a, b, t) => a + (b - a) * t;
   const rsigned = mix(mix(sa, sb, rwx), mix(sc, sd, rwx), rwy);
   let rdist = oneRoad ? Math.abs(rsigned) : mix(mix(Math.abs(sa), Math.abs(sb), rwx), mix(Math.abs(sc), Math.abs(sd), rwx), rwy);
   const rk = rwx < 0.5 ? (rwy < 0.5 ? qa : qc) : (rwy < 0.5 ? qb : qd);
+  if (modernRoadPaint) {
+    const qObj = q => ({ r: q[0], g: q[1], b: q[2], a: q[3] });
+    const fn = roadPavement ? MODERN_PAINT_PAVEMENT : MODERN_PAINT_PLAIN;
+    rdist = fn(
+      qObj(qa), qObj(qb), qObj(qc), qObj(qd), qObj(rk), { x: rwx, y: rwy },
+      sa, sb, sc, sd, ca, cb, cc, cd, oneRoad, mpp, rdist,
+      glslMod, Math.floor, Math.abs, Math.min, Math.max, Math.sqrt, mix, glslRoadCode, glslToInt,
+    );
+  }
   let rhalf = rk[1] * 12.75;
   let rflags = Math.floor(rk[2] * 255 + 0.5);
   let rkind = rflags % 16;
@@ -162,7 +205,7 @@ function sampleShaderRoad(bytes, x0, z0, tileSize, wx, wz, mpp, zero = 128, caus
     const hwa = (qa[3] - roadZero) * alphaScale, hwb = (qb[3] - roadZero) * alphaScale;
     const hwc = (qc[3] - roadZero) * alphaScale, hwd = (qd[3] - roadZero) * alphaScale;
     const hwDist = Math.abs(mix(mix(hwa, hwb, rwx), mix(hwc, hwd, rwx), rwy));
-    if (hwDist <= SHADER_HW_CUTOFF) {
+    if (hwDist <= hwCutoff) {
       rkind = 1.0;
       rflags = 1.0;
       rhalf = 3.6;
@@ -1364,27 +1407,75 @@ for (const area of ['cansocauseway', 'pointtupper']) {
       assert.ok(Math.abs(fs.rhalf - bs.rhalf) < 1e-6, `${area}: ${label} rhalf preserved (${fs.rhalf} vs ${bs.rhalf})`);
     }
     // Also verify sampled Railroad center and 2.2 m edge points along the entire causeway outside Highway 104 (> 4.0 m).
-    let railChecked = 0;
-    for (let i = 1; i + 1 < rr.pts.length; i += 3) {
-      const [e, n] = rr.pts[i];
-      if (e < CAUSEWAY_SPAN.roadRepairMinE || e > CAUSEWAY_SPAN.roadRepairMaxE) continue;
-      const de = rr.pts[i + 1][0] - rr.pts[i - 1][0], dn = rr.pts[i + 1][1] - rr.pts[i - 1][1], len = Math.hypot(de, dn);
-      const rx = dn / len, ry = -de / len;
-      for (const off of [0, 2.2]) {
-        const pe = e + off * rx, pn = n + off * ry;
-        if (pointPolylineDist(orderedHw, pe, pn).dist <= 4.0) continue;
-        const ti = Math.floor((pe - manifest.origin[0]) / tileSize), tj = Math.floor((manifest.origin[1] - pn) / tileSize);
-        const bTile = baseT.tiles.get(`8/${ti}_${tj}`), fTile = fixedT.tiles.get(`8/${ti}_${tj}`);
-        if (!bTile?.mesh || !fTile?.mesh) continue;
-        const bs = sampleShaderRoad(bTile.mesh.material.uniforms.tRoad.value.image.data, bTile.x0, bTile.z0, bTile.size, pe - vx, vy - pn, 1, zero, false);
-        const fs = sampleShaderRoad(fTile.mesh.material.uniforms.tRoad.value.image.data, fTile.x0, fTile.z0, fTile.size, pe - vx, vy - pn, 1, zero, true);
-        assert.equal(fs.rkind, bs.rkind, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rkind preserved`);
-        assert.ok(Math.abs(fs.rdist - bs.rdist) < 1e-6, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rdist preserved`);
-        assert.ok(Math.abs(fs.rhalf - bs.rhalf) < 1e-6, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rhalf preserved`);
-        railChecked++;
+    // pipeline/25_bake_road_fields.py gives Highway 104 its carriageway (3.6 m) plus CLAIM_MARGIN (0.75 m), so texels
+    // within 3.6 + 0.75 m plus one texel can be highway in the baked field itself.
+    const mpp = tileSize / 256;
+    const hwClaimLimit = 3.6 + 0.75 + mpp;
+    const assertRailroadLine = (sampleFixed) => {
+      let railChecked = 0, firstRailSample = null;
+      for (let i = 1; i + 1 < rr.pts.length; i += 3) {
+        const [e, n] = rr.pts[i];
+        if (e < CAUSEWAY_SPAN.roadRepairMinE || e > CAUSEWAY_SPAN.roadRepairMaxE) continue;
+        const de = rr.pts[i + 1][0] - rr.pts[i - 1][0], dn = rr.pts[i + 1][1] - rr.pts[i - 1][1], len = Math.hypot(de, dn);
+        const rx = dn / len, ry = -de / len;
+        for (const off of [0, 2.2]) {
+          const pe = e + off * rx, pn = n + off * ry;
+          const hwDist = pointPolylineDist(orderedHw, pe, pn).dist;
+          if (hwDist <= 4.0) continue;
+          const ti = Math.floor((pe - manifest.origin[0]) / tileSize), tj = Math.floor((manifest.origin[1] - pn) / tileSize);
+          const bTile = baseT.tiles.get(`8/${ti}_${tj}`), fTile = fixedT.tiles.get(`8/${ti}_${tj}`);
+          if (!bTile?.mesh || !fTile?.mesh) continue;
+          const bs = sampleShaderRoad(bTile.mesh.material.uniforms.tRoad.value.image.data, bTile.x0, bTile.z0, bTile.size, pe - vx, vy - pn, mpp, zero, false);
+          const fs = sampleFixed(fTile, pe, pn);
+          if (bs.rkind === 1) {
+            assert.equal(fs.rkind, 1, `${area}: highway-claimed sample (${pe.toFixed(0)},${pn.toFixed(0)}) stays highway`);
+            assert.ok(Math.abs(fs.rhalf - bs.rhalf) < 1e-6, `${area}: highway-claimed sample (${pe.toFixed(0)},${pn.toFixed(0)}) rhalf preserved`);
+            assert.ok(Math.abs(fs.rdist - hwDist) <= 0.15, `${area}: highway-claimed sample (${pe.toFixed(0)},${pn.toFixed(0)}) rdist tracks Highway 104 (${fs.rdist.toFixed(3)} vs ${hwDist.toFixed(3)} m)`);
+            assert.ok(hwDist <= hwClaimLimit, `${area}: highway-claimed sample (${pe.toFixed(0)},${pn.toFixed(0)}) lies inside 3.6 + 0.75 m + 1 texel (${hwDist.toFixed(2)} m <= ${hwClaimLimit.toFixed(2)} m)`);
+            continue;
+          }
+          assert.equal(fs.rkind, bs.rkind, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rkind preserved`);
+          assert.ok(Math.abs(fs.rdist - bs.rdist) < 1e-6, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rdist preserved`);
+          assert.ok(Math.abs(fs.rhalf - bs.rhalf) < 1e-6, `${area}: Railroad (${pe.toFixed(0)},${pn.toFixed(0)}) rhalf preserved`);
+          if (!firstRailSample) firstRailSample = { tile: fTile, pe, pn };
+          railChecked++;
+        }
       }
+      assert.ok(railChecked >= 40, `${area}: verified ${railChecked} Railroad center and edge shader samples preserved`);
+      return { railChecked, firstRailSample };
+    };
+    const { firstRailSample } = assertRailroadLine((fTile, pe, pn) =>
+      sampleShaderRoad(fTile.mesh.material.uniforms.tRoad.value.image.data, fTile.x0, fTile.z0, fTile.size, pe - vx, vy - pn, mpp, zero, true));
+    // Prove the repaired check still fails when railroad paint is really changed.
+    {
+      const src = firstRailSample.tile.mesh.material.uniforms.tRoad.value.image.data;
+      const u = (firstRailSample.pe - vx - firstRailSample.tile.x0) / firstRailSample.tile.size;
+      const v = (vy - firstRailSample.pn - firstRailSample.tile.z0) / firstRailSample.tile.size;
+      const rx0 = Math.min(Math.floor(u * 256), 255), ry0 = Math.min(Math.floor(v * 256), 255);
+      const ix = (u * 256 - rx0) < 0.5 ? rx0 : rx0 + 1;
+      const iy = (v * 256 - ry0) < 0.5 ? ry0 : ry0 + 1;
+      const k = (iy * 257 + ix) * 4;
+      const mutDist = new Uint8Array(src);
+      mutDist[k] = mutDist[k] > 128 ? mutDist[k] - 2 : mutDist[k] + 2;
+      mustFail(`${area}: shifted railroad rdist fails repaired Railroad check`, () => {
+        assertRailroadLine((fTile, pe, pn) => {
+          const bytes = fTile === firstRailSample.tile ? mutDist : fTile.mesh.material.uniforms.tRoad.value.image.data;
+          return sampleShaderRoad(bytes, fTile.x0, fTile.z0, fTile.size, pe - vx, vy - pn, mpp, zero, true);
+        });
+      });
+      const mutKind = new Uint8Array(src);
+      mutKind[k + 2] = 1;
+      mustFail(`${area}: railroad texel overwritten as highway fails repaired Railroad check`, () => {
+        assertRailroadLine((fTile, pe, pn) => {
+          const bytes = fTile === firstRailSample.tile ? mutKind : fTile.mesh.material.uniforms.tRoad.value.image.data;
+          return sampleShaderRoad(bytes, fTile.x0, fTile.z0, fTile.size, pe - vx, vy - pn, mpp, zero, true);
+        });
+      });
+      mustFail(`${area}: wider shader highway cutoff (6.0 m) fails repaired Railroad check`, () => {
+        assertRailroadLine((fTile, pe, pn) =>
+          sampleShaderRoad(fTile.mesh.material.uniforms.tRoad.value.image.data, fTile.x0, fTile.z0, fTile.size, pe - vx, vy - pn, mpp, zero, true, SHADER_ALPHA_SCALE, 6.0));
+      });
     }
-    assert.ok(railChecked >= 40, `${area}: verified ${railChecked} Railroad center and edge shader samples preserved`);
   }
 
   // C4. Real baked 8/*.png canopy clearing (with exact 128-segment L8 mesh stride) + real in-memory mutant.
@@ -1405,13 +1496,24 @@ for (const area of ['cansocauseway', 'pointtupper']) {
     const before = stripeCheck(baseT, manifest, hw, level, false);
     const after = stripeCheck(fixedT, manifest, hw, level, true);
     assert.ok(before.checked >= 200, `${area} L${level}: sampled ${before.checked} full-span stripe positions`);
-    assert.ok(before.misses >= 20, `${area} L${level}: pre-fix baked road field has ${before.misses} stripe misses (proves regression)`);
+    if (level === 7) {
+      // #395 (CLAIM_MARGIN + MODERN_ROAD_PAINT) already eliminates L8's pre-fix stripe misses and ghosts, and cuts
+      // L7 from ~160 down to 10-14 misses plus 6 ghosts; CausewaySite's runtime repair still brings L7/L6/L5 to 0/0.
+      assert.ok(before.misses >= 10 && before.ghostStripes >= 5, `${area} L7: pre-fix baked road field still has ${before.misses} misses and ${before.ghostStripes} ghosts (proves regression)`);
+    } else if (level <= 6) {
+      assert.ok(before.misses >= 20, `${area} L${level}: pre-fix baked road field has ${before.misses} stripe misses (proves regression)`);
+    }
     assert.equal(after.misses, 0, `${area} L${level}: post-fix full-span interpolated white stripe matches within 0.2 m (${after.misses}/${after.checked} misses)`);
     assert.equal(after.ghostStripes, 0, `${area} L${level}: zero ghost white stripes on gravel/track seam`);
   }
-  const { terrain: noRoadRepairT } = await loadAreaTiles(dir, manifest, site, [8, 5], true, false);
-  mustFail(`${area}: disabling road repair fails L5/L8 interpolated stripe check`, () => {
+  const { terrain: noRoadRepairT } = await loadAreaTiles(dir, manifest, site, [8, 7, 5], true, false);
+  mustFail(`${area}: disabling prepareMesh leaves PNG alpha at 255 and fails L5 stripe check`, () => {
     assert.equal(stripeCheck(noRoadRepairT, manifest, hw, 5, true).misses, 0);
+  });
+  mustFail(`${area}: disabling shader road repair lets L7 stripe misses and ghosts return`, () => {
+    const res = stripeCheck(fixedT, manifest, hw, 7, false);
+    assert.equal(res.misses, 0);
+    assert.equal(res.ghostStripes, 0);
   });
   mustFail(`${area}: mismatched shader alpha decoder scale (25.5 vs ${SHADER_ALPHA_SCALE}) fails stripe check`, () => {
     assert.equal(stripeCheck(fixedT, manifest, hw, 5, true, 25.5).misses, 0);
@@ -1956,18 +2058,18 @@ for (const area of ['cansocauseway', 'pointtupper']) {
       }
       return t;
     };
-    const shaderRoadSample = (terrain, lv, e, n) => {
+    const shaderRoadSample = (terrain, lv, e, n, modernRoadPaint = true) => {
       const ts = manifest.size / (1 << lv), mpp = ts / 256;
       const i = Math.floor((e - manifest.origin[0]) / ts), j = Math.floor((manifest.origin[1] - n) / ts);
       const tile = terrain.tiles.get(`${lv}/${i}_${j}`);
       assert.ok(tile?.mesh?.material?.uniforms?.tRoad?.value?.image?.data, `baked Troy L${lv} tile ${i}_${j} has GPU tRoad texture`);
       const bytes = tile.mesh.material.uniforms.tRoad.value.image.data;
-      return sampleShaderRoad(bytes, tile.x0, tile.z0, tile.size, e - vx, vy - n, mpp, manifest.roads?.encoding?.zero ?? 128, false);
+      return sampleShaderRoad(bytes, tile.x0, tile.z0, tile.size, e - vx, vy - n, mpp, manifest.roads?.encoding?.zero ?? 128, false, SHADER_ALPHA_SCALE, SHADER_HW_CUTOFF, modernRoadPaint, Boolean(tile.mesh.material.defines?.ROAD_PAVEMENT));
     };
-    const assertTroyHwySeam = (withT, baseT, lv) => {
+    const assertTroyHwySeam = (withT, baseT, lv, modernRoadPaint = true) => {
       for (const [e, n] of stripeProbes) {
-        const b = shaderRoadSample(baseT, lv, e, n);
-        const a = shaderRoadSample(withT, lv, e, n);
+        const b = shaderRoadSample(baseT, lv, e, n, modernRoadPaint);
+        const a = shaderRoadSample(withT, lv, e, n, modernRoadPaint);
         assert.equal(a.rkind, b.rkind, `baked Troy L${lv} Highway 19 west stripe kind at (${e},${n}) unchanged`);
         assert.ok(Math.abs(a.rdist - b.rdist) < 1e-6, `baked Troy L${lv} Highway 19 west stripe at (${e},${n}) unchanged (${b.rdist.toFixed(3)} -> ${a.rdist.toFixed(3)} m)`);
       }
@@ -1975,7 +2077,7 @@ for (const area of ['cansocauseway', 'pointtupper']) {
         for (let along = -6; along <= 6; along += 0.5) {
           const pe = 621509.01 - 0.986 * w - 0.165 * along;
           const pn = 5060968.63 - 0.165 * w + 0.986 * along;
-          const s = shaderRoadSample(withT, lv, pe, pn);
+          const s = shaderRoadSample(withT, lv, pe, pn, modernRoadPaint);
           assert.ok(!(s.rkind === 1 && s.rdist <= s.rhalf + 0.1), `baked Troy L${lv} west shoulder seam (${pe.toFixed(1)},${pn.toFixed(1)}) has no ghost Hwy 19 asphalt (kind=${s.rkind}, dist=${s.rdist.toFixed(2)} m, half=${s.rhalf.toFixed(2)} m)`);
         }
       }
@@ -1996,33 +2098,45 @@ for (const area of ['cansocauseway', 'pointtupper']) {
         const s = withT.surfaceAt(e - vx, vy - n);
         assert.ok(s && s.kind === 1, `baked Troy L${lv}: ${desc} stays Highway 19 asphalt (kind=${s?.kind})`);
       }
-      if (lv === 8) {
-        // Mutant: removing the shoulder-seam bias must fail the GPU tRoad ghost-asphalt check at L8!
+      if (lv === 8 || lv === 7) {
+        // Mutants:
+        // - L7: lowering the Highway 19 clearance guard (westOfHwy < 5.8 -> 2.0) invades the 2 m/texel L7 bilinear
+        //   stencil of Highway 19's west stripe and fails the current MODERN_ROAD_PAINT seam check.
+        // - L8: removing the shoulder-seam bias still fails plain bilinear sampling (defense in depth on tRoad bytes;
+        //   #395's MODERN_ROAD_PAINT extrapolates across kind-1/kind-4 seams in the modern shader).
         const troySrc = readText('web/src/troy-trailhead.ts');
-        const biasNeedle = 'const bias = westOfHwy < 12 ? (1 - (westOfHwy - 5.8) / 6.2) * 3.9 : 0;';
-        assert.equal(troySrc.split(biasNeedle).length, 2, 'unique anchor for Troy seam bias mutant');
         const { build } = require('esbuild');
-        const res = await build({
-          stdin: { contents: troySrc.replace(biasNeedle, 'const bias = 0;'), resolveDir: `${root}web/src`, loader: 'ts' },
-          bundle: true, format: 'esm', platform: 'node', write: false, external: ['three', 'three/*'],
-        });
         const threeUrl = JSON.stringify(pathToFileURL(`${root}web/node_modules/three/build/three.module.js`).href);
         const bguUrl = JSON.stringify(pathToFileURL(`${root}web/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js`).href);
-        const mutCode = res.outputFiles[0].text
-          .replaceAll('"three"', threeUrl)
-          .replaceAll('"three/examples/jsm/utils/BufferGeometryUtils.js"', bguUrl);
-        const mod = await import(`data:text/javascript;base64,${Buffer.from(mutCode).toString('base64')}`);
-        const mutSite = mod.TroyTrailheadSite.forArea('cansocauseway', manifest.village);
-        const mutT = new Terrain(manifest, dir, {}, 1.0, 0);
-        mutT.sites.push(...mutSite.sites);
-        const ts8 = manifest.size / 256;
-        for (const k of manifest.levels?.['8'] ?? []) {
-          const [i, j] = k.split('_').map(Number);
-          const e0 = manifest.origin[0] + i * ts8, n1 = manifest.origin[1] - j * ts8;
-          if (e0 + ts8 < 621200 || e0 > 621560 || n1 < 5060800 || n1 - ts8 > 5061020) continue;
-          await mutT.loadNow(8, i, j);
+        const loadTroyMutant = async (needle, replacement, label) => {
+          assert.equal(troySrc.split(needle).length, 2, `unique anchor for ${label}`);
+          const res = await build({
+            stdin: { contents: troySrc.replace(needle, replacement), resolveDir: `${root}web/src`, loader: 'ts' },
+            bundle: true, format: 'esm', platform: 'node', write: false, external: ['three', 'three/*'],
+          });
+          const mutCode = res.outputFiles[0].text
+            .replaceAll('"three"', threeUrl)
+            .replaceAll('"three/examples/jsm/utils/BufferGeometryUtils.js"', bguUrl);
+          const mod = await import(`data:text/javascript;base64,${Buffer.from(mutCode).toString('base64')}`);
+          const mutSite = mod.TroyTrailheadSite.forArea('cansocauseway', manifest.village);
+          const mutT = new Terrain(manifest, dir, {}, 1.0, 0);
+          mutT.sites.push(...mutSite.sites);
+          const ts = manifest.size / (1 << lv);
+          for (const k of manifest.levels?.[String(lv)] ?? []) {
+            const [i, j] = k.split('_').map(Number);
+            const e0 = manifest.origin[0] + i * ts, n1 = manifest.origin[1] - j * ts;
+            if (e0 + ts < 621200 || e0 > 621560 || n1 < 5060800 || n1 - ts > 5061020) continue;
+            await mutT.loadNow(lv, i, j);
+          }
+          return mutT;
+        };
+        if (lv === 8) {
+          const mutBiasT = await loadTroyMutant('const bias = westOfHwy < 12 ? (1 - (westOfHwy - 5.8) / 6.2) * 3.9 : 0;', 'const bias = 0;', 'Troy seam bias mutant');
+          mustFail('Troy seam bias removed fails plain bilinear ghost-asphalt check at L8', () => assertTroyHwySeam(mutBiasT, baseT, 8, false));
+        } else {
+          const mutClearanceT = await loadTroyMutant('if (westOfHwy < 5.8) return null;', 'if (westOfHwy < 2.0) return null;', 'Troy Highway 19 clearance mutant');
+          mustFail('Troy Highway 19 clearance weakened fails current-shader seam check at L7', () => assertTroyHwySeam(mutClearanceT, baseT, 7, true));
         }
-        mustFail('Troy seam bias removed fails GPU tRoad ghost-asphalt check at L8', () => assertTroyHwySeam(mutT, baseT, 8));
       }
     }
     const troyTerrain = await loadTroyTerrain(true, [8, 7]);

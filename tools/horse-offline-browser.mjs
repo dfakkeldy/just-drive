@@ -37,8 +37,11 @@ window.horseMessages=[];window.MessageChannel=new Proxy(MessageChannel,{construc
  await navigate();
  assert.equal(await value('document.querySelector("#title h1").textContent'),'Mabou, 1884');
  assert.equal(await value('document.querySelector("#vehicleChoice [data-vehicle=horse]").getAttribute("aria-pressed")'),'true','offline era has the default horse');
- assert.match(await value('document.querySelector("#title dl").textContent'),/Whinny/i);
- assert.doesNotMatch(await value('document.querySelector("#title dl").textContent'),/radio|wiper|plate|repair|trailer/i);
+ // The card shows four controls; the rest are in "All controls". Read both lists, and prove that they are there.
+ const controls=await value('[...document.querySelectorAll("#titleControls dl")].map(e=>e.textContent)');
+ assert.equal(controls.length,2);assert(controls.every(t=>/\S/.test(t)),'both control lists have text');
+ assert.match(controls.join(' '),/Whinny/i);
+ assert.doesNotMatch(controls.join(' '),/radio|wiper|plate|repair|trailer/i);
  await value('document.getElementById("titleStart").click()');await until('document.documentElement.dataset.mmmReady==="true"','offline ready');
  const go=await value('(()=>{const b=document.getElementById("tcGo").getBoundingClientRect();return{x:b.x+b.width/2,y:b.y+b.height/2};})()');
  await until('!!window.horsePosition','world position from minimap');const beforePosition=await value('window.horsePosition');
