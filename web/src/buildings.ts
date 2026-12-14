@@ -84,6 +84,8 @@ export interface BuildingStyle {
   chimney: boolean; dormer: boolean; shutters: boolean; satelliteDish: boolean; skirting: boolean; silo: boolean;
   door?: string;
   rollUpDoor?: boolean;
+  /** How many roll-up doors stand side by side on the front of a garage, workshop or fire hall. Needs rollUpDoor. */
+  rollUpDoors?: number;
   boardAndBatten?: boolean;
   metalCladding?: boolean;
   bareEnd?: { side: -1 | 1; wall: string };
@@ -115,6 +117,7 @@ const isStyle = (s: unknown): s is BuildingStyle => {
   if (s.metalCladding !== undefined && typeof s.metalCladding !== 'boolean') return false;
   if (s.bareEnd !== undefined && (!isRecord(s.bareEnd) || !isPaint(s.bareEnd.wall) ||
       (s.bareEnd.side !== -1 && s.bareEnd.side !== 1))) return false;
+  if (s.rollUpDoors !== undefined && (s.rollUpDoor !== true || typeof s.rollUpDoors !== 'number' || ![2, 3, 4, 5].includes(s.rollUpDoors))) return false;
   if (s.barnDoors !== undefined && (typeof s.barnDoors !== 'number' || ![1, 2, 3, 4, 5].includes(s.barnDoors))) return false;
   if (s.solarSide !== undefined && s.solarSide !== -1 && s.solarSide !== 1) return false;
   if (s.roofShape !== undefined && (typeof s.roofShape !== 'string' || !['flat', 'gable', 'hip', 'gambrel', 'shed'].includes(s.roofShape))) return false;
@@ -942,22 +945,29 @@ export class Buildings {
         const end = style?.front?.end ?? true;
         const side = style?.front?.side ?? (bHash(1) > 0.5 ? 1 : -1);
         const span = end ? b.width : b.length;
-        const width = style?.rollUpDoor ? Math.min(span * 0.72, 4.8) : Math.min(span * 0.45, b.kind === 'large' ? 3 : 1.15);
-        const height = Math.min(style?.rollUpDoor ? 2.4 : 2.2, e - 0.25);
-        opening(end, side, 0, 0.12, width, height, true);
-        if (style?.rollUpDoor) {
-          const slatStart = pos.length / 3;
-          for (let y = 0.43; y < height; y += 0.31) {
-            panel(end, side, -width / 2, width / 2, y, y + 0.019, door, 0.06);
-            panel(end, side, -width / 2, width / 2, y + 0.019, y + 0.033, [door[0] * 0.7, door[1] * 0.7, door[2] * 0.7], 0.061);
+        const doors = style?.rollUpDoors ?? 1;
+        const stride = span / doors;
+        const width = doors > 1 ? Math.min(stride * 0.8, 4.2)
+          : style?.rollUpDoor ? Math.min(span * 0.72, 4.8) : Math.min(span * 0.45, b.kind === 'large' ? 3 : 1.15);
+        // A row of bays on a tall hall has tall doors. A single door keeps its size.
+        const height = Math.min(style?.rollUpDoor ? (doors > 1 ? Math.max(2.4, Math.min(3.6, e * 0.8)) : 2.4) : 2.2, e - 0.25);
+        for (let d = 0; d < doors; d++) {
+          const c = (d - (doors - 1) / 2) * stride;
+          opening(end, side, c, 0.12, width, height, true);
+          if (style?.rollUpDoor) {
+            const slatStart = pos.length / 3;
+            for (let y = 0.43; y < height; y += 0.31) {
+              panel(end, side, c - width / 2, c + width / 2, y, y + 0.019, door, 0.06);
+              panel(end, side, c - width / 2, c + width / 2, y + 0.019, y + 0.033, [door[0] * 0.7, door[1] * 0.7, door[2] * 0.7], 0.061);
+            }
+            nearPaint?.(slatStart);
           }
-          nearPaint?.(slatStart);
-        }
-        if (style?.doorWindows && height > 1.5) {
-          const stride = width / 5;
-          for (let i = 0; i < 5; i++) {
-            const u = (i - 2) * stride;
-            panel(end, side, u - stride * 0.39, u + stride * 0.39, height - 0.47, height - 0.15, glass, 0.07);
+          if (style?.doorWindows && height > 1.5) {
+            const pane = width / 5;
+            for (let i = 0; i < 5; i++) {
+              const u = c + (i - 2) * pane;
+              panel(end, side, u - pane * 0.39, u + pane * 0.39, height - 0.47, height - 0.15, glass, 0.07);
+            }
           }
         }
       }
