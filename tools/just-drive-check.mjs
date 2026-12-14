@@ -169,7 +169,10 @@ for(const brand of ['mail','just'])for(const selection of ['', '&vehicle=horse']
  assert.equal(await p.read('mmm.era.id'),'1884');assert.equal(await p.read('mmm.vehicleId'),'horse');
  assert.equal(await p.read('!!mmm.radio'),false);assert.equal(await p.read(`!!document.getElementById('radio')`),false);
  assert.equal(p.requests.some(u=>/\/audio\/radio(?:-just)?\.json(?:\?|$)/.test(u)),false,'horse never requests a radio list');
- assert.doesNotMatch(await p.read(`document.querySelector('#title dl').textContent`),/radio|station|horn/i);
+ // The card shows four controls; the rest are in "All controls". Read both lists, and prove that they are there.
+ const controls=await p.read(`[...document.querySelectorAll('#titleControls dl')].map(e=>e.textContent)`);
+ assert.equal(controls.length,2);assert(controls.every(t=>/\S/.test(t)),'both control lists have text');
+ assert.doesNotMatch(controls.join(' '),/radio|station|horn/i);
  await p.read(`document.getElementById('titleStart').click()`);
  assert.equal(await p.read('!!mmm.radio'),false);
 });

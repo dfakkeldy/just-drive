@@ -9,10 +9,12 @@ export async function horsePass2Browser({read,page,shot,send,sleep,out}) {
  // The horse is the 1884 ride only (garage.ts periodRides). Today's game asked for a horse gives the car.
  // The mail, roadside-story and ramp evidence below needs today's modern features; it waits behind HORSE_TODAY=1
  // for a later today-era horse (which first needs camera-free hoof contact outside 1884).
+ // The card shows four controls; the rest are in "All controls". Read both lists, and prove that they are there.
+ const readControls=async()=>{const list=await read('[...document.querySelectorAll("#titleControls dl")].map(e=>e.textContent)');assert.equal(list.length,2);assert(list.every(t=>/\S/.test(t)),'both control lists have text');return list.join(' ');};
  await page('vehicle=horse&mode=mail&era=today&q=low');assert.equal(await read('mmm.vehicleId'),'car','today gives the car for vehicle=horse');
  if(process.env.HORSE_TODAY==='1'){
  await page('vehicle=horse&mode=mail&era=today&title=1&hud=1&q=low&scene=fish');
- const title=await read('document.querySelector("#title dl").textContent');
+ const title=await readControls();
  for(const word of ['Mail','photo','step off','End'])assert(title.toLowerCase().includes(word.toLowerCase()),'mail title '+word);
  assert.doesNotMatch(title,/Places|radio|wiper|plate|repair|trailer/i);
  await shot('mail-title');
@@ -46,7 +48,10 @@ export async function horsePass2Browser({read,page,shot,send,sleep,out}) {
  const ramp=await read(`(()=>{const p=mmm.yard.site.world(-67,-21);mmm.vehicle.restart(p.x,p.z,0);mmm.yardJob.step(0,true,0);return{hint:!document.getElementById('horseRampHint').hidden,offer:mmm.endings.busy||document.body.innerText.includes('Take the job')};})()`);
  assert(ramp.hint&&!ramp.offer,'horse sees a ramp explanation without a jump offer');
  } else {
-  await page('vehicle=horse&title=1&hud=1&q=low');await read('document.getElementById("titleStart")?.click()');await frames(2);
+  await page('vehicle=horse&title=1&hud=1&q=low');
+  const title=await readControls();
+  assert.match(title,/Whinny/i);assert.doesNotMatch(title,/radio|wiper|plate|repair|trailer/i);
+  await read('document.getElementById("titleStart")?.click()');await frames(2);
  }
  // The horse owns its own context. Pause gates suspend that context, not a shared game context.
  // Audio state changes are asynchronous; a loaded machine can take longer than any fixed sleep. Poll, with a limit.
@@ -56,7 +61,12 @@ export async function horsePass2Browser({read,page,shot,send,sleep,out}) {
  await read('Object.defineProperty(document,"hidden",{configurable:true,value:true});document.dispatchEvent(new Event("visibilitychange"))');await frames(2);
  assert(await until('horseAudio.filter(a=>a.noiseBuffers>0).every(a=>a.state==="suspended")'),'hidden tab suspends horse audio');
  await read('delete document.hidden;document.dispatchEvent(new Event("visibilitychange"))');await frames(2);
- assert(await until('horseAudio.filter(a=>a.noiseBuffers>0).every(a=>a.state==="running")'),'return resumes horse audio');
+ // Returning from a hidden tab waits on the pause screen (pause.ts); audio stays suspended until Resume.
+ assert.equal(await read('(()=>{const p=document.getElementById("pauseScreen");return !!p&&!p.hidden;})()'),true,'hidden tab opens pause screen on return');
+ await sleep(600);await frames(2);
+ assert(await read('horseAudio.filter(a=>a.noiseBuffers>0).every(a=>a.state==="suspended")'),'pause screen keeps horse audio suspended');
+ await read('document.getElementById("resumeGame")?.click()');await frames(2);
+ assert(await until('horseAudio.filter(a=>a.noiseBuffers>0).every(a=>a.state==="running")'),'resume restarts horse audio');
 
  await page('vehicle=horse&q=low');
  await read(`(async()=>{const THREE=await import('/node_modules/three/build/three.module.js');window.qaTHREE=THREE;const v=mmm.vehicle;window.qaStart={x:v.x,z:v.z,heading:v.heading};window.qaMarks=new THREE.Group();mmm.scene.add(qaMarks);})()`);

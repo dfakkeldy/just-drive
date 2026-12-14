@@ -19,7 +19,8 @@ const load=async(query,w=1600,h=900)=>{
  await send('Page.navigate',{url:new URL('/?'+q,first).href});await send('Page.bringToFront');
  const start=Date.now();while(Date.now()-start<240000){await pause(500);if(await read("document.title==='settled'&&!!window.mmm"))break;}
  assert.equal(await read("document.title==='settled'&&!!window.mmm"),true,'settled '+query);
- await read('window.savedRAF=window.requestAnimationFrame;window.requestAnimationFrame=f=>{window.eraFrame=f;return 0;}');await pause(100);
+ await read('window.savedRAF=window.requestAnimationFrame;window.requestAnimationFrame=f=>{if(f.name==="frame"){window.eraFrame=f;return 0;}return window.savedRAF(f);}');await pause(100);
+ assert.equal(await read('typeof window.eraFrame'),'function','captured main animation frame');
  await read(`(async()=>{
   const {camera:c,terrain:t,renderer:r,scene,history}=mmm;
   const settleView=async()=>{let quiet=0;for(let i=0;i<2400;i++){
@@ -58,13 +59,16 @@ try{
  await compareFrames();
  await load('era=1884&vehicle=bike&title=1&hud=1');
  assert.equal(await read('mmm.era.id'),'1884');assert.equal(await read('!!mmm.mp'),false);
+ // The card shows four controls; the rest are in "All controls". Read both lists, and prove that they are there.
+ const readControls=async()=>{const list=await read("[...document.querySelectorAll('#titleControls dl')].map(e=>e.textContent)");assert.equal(list.length,2,'two title control lists');assert(list.every(t=>/\S/.test(t)),'both control lists have text');return list.join(' ');};
  // Since #107 every ride but the horse has the radio in 1884; the horse stays silent (#103).
- assert(/radio|station/i.test(await read("document.querySelector('#title dl').textContent")),'bike title has the radio in 1884');
- assert(/horn|honk/i.test(await read("document.querySelector('#title dl').textContent")));
+ const bikeControls=await readControls();
+ assert(/radio|station/i.test(bikeControls),'bike title has the radio in 1884');
+ assert(/horn|honk/i.test(bikeControls));
  await shot('bike-title-card');
  await load('era=1884&vehicle=horse&title=1&hud=1');
  assert.equal(await read("mmm.era.id+'/'+document.querySelector('#titleStart').textContent"),'1884/Start riding');
- assert(!/radio|station/i.test(await read("document.querySelector('#title dl').textContent")),'horse title has no radio');
+ assert(!/radio|station/i.test(await readControls()),'horse title has no radio');
  await load('era=1884&vehicle=bike&title=1&hud=1');await read("document.querySelector('#titleStart').click();eraQA.hideUI(true)");
  const data=await read('eraQA.data()');records.sites=data.trades;records.farms=data.farms;records.farmCounts=data.farmCounts;records.life=data.life;
  await read('eraQA.siteView("F16-PHM-127",27,10)');await shot('mill-readable-board');
@@ -105,7 +109,7 @@ try{
  assert.throws(()=>assertLooseBridge('grass'),/loose surface/);
  await load('era=1884&vehicle=bike&touch=1&hud=1&title=1',390,844);await read("document.querySelector('#titleStart')?.click();if(typeof window.eraFrame==='function')window.eraFrame(performance.now())");
  // Since #107 the 1884 bike has the radio (the chip itself appears only when the build carries audio/radio.json).
- assert(/radio|station/i.test(await read("document.querySelector('#title dl').textContent")),'phone bike title has the radio in 1884');await shot('phone');
+ assert(/radio|station/i.test(await readControls()),'phone bike title has the radio in 1884');await shot('phone');
  await load('vehicle=car&hud=1');assert.equal(await read('mmm.gameMode'),'mail');assert(await read('!!mmm.props&&!!mmm.buildings&&!!mmm.yard'));await read("document.querySelector('#titleStart')?.click();eraQA.hideUI(true)");
  await read('eraQA.look(-35,100,2.5,10,-40,1.7)');await read('eraQA.settleView()');records.budgets.todayVillage=await read('eraQA.budget()');
  await read('mmm.camera.position.set(800,430,650);mmm.camera.fov=51;mmm.camera.updateProjectionMatrix();mmm.camera.lookAt(-600,20,-1000);mmm.camera.updateMatrixWorld()');await read('eraQA.settleView()');records.budgets.todayWide=await read('eraQA.budget()');
