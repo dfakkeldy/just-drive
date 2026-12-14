@@ -6,6 +6,7 @@ import { roofHeights } from '../web/src/drone.ts';
 import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices, mailboxBakeSignature } from '../web/src/property-looks.ts';
 import { leanPropertyLooks } from '../web/property-looks-build.ts';
 import { ChristmasDisplays } from '../web/src/christmas/display-builder.ts';
+import { buildingAnchors } from '../web/src/christmas/placement.ts';
 import { Mail } from '../web/src/mail.ts';
 import { Props } from '../web/src/props.ts';
 import { Roads } from '../web/src/roads.ts';
@@ -374,6 +375,39 @@ const DEFAULT_STYLE = {
   }
   for (const bad of [0, 1, 7, 2.5, '3']) {
     assert.throws(() => readBuildingStyles({ version: 1, styles: { '1': { ...DEFAULT_STYLE, windowColumns: bad } } }));
+  }
+
+  // Christmas lights hang on the window anchors of placement.ts. Each anchor must sit on glass that buildings.ts draws,
+  // and the long walls must have as many anchors as panes. So the two copies of the window rule cannot drift apart.
+  const glassAt = (mesh, w, along) => {
+    const from = new THREE.Vector3(w.center.x + w.normal.x + w.right.x * along, w.center.y + w.height * 0.2, w.center.z + w.normal.z + w.right.z * along);
+    const hit = new THREE.Raycaster(from, new THREE.Vector3(-w.normal.x, 0, -w.normal.z), 0, 1.5).intersectObject(mesh)[0];
+    const c = hit && mesh.geometry.getAttribute('color');
+    return !!c && [0.065, 0.105, 0.13].every((v, i) => Math.abs(c.array[hit.face.a * c.itemSize + i] / (c.array instanceof Float32Array ? 1 : 255) - v) < 0.01);
+  };
+  for (const [n, extra, house = longHouse] of [
+    [undefined, {}], [undefined, {}, baseHouse], [2, {}], [3, {}], [4, {}], [5, {}], [6, {}], [3, {}, { ...longHouse, axisDeg: 37 }],
+    [3, { storeys: 1 }], [4, { front: { end: true, side: 1 } }], [3, { entrance: 'front porch' }],
+    [3, { attachedGarage: { end: false, side: 1, offset: 6, width: 2.8, doors: 2 } }],
+    // A look that asks for a shop front but is too low for one is drawn as a plain house.
+    [3, { storefront: true, front: { end: true, side: 1 } }, { ...longHouse, eave: 2.7, ridge: 4 }],
+  ]) {
+    const style = { ...DEFAULT_STYLE, ...extra, ...(n ? { windowColumns: n } : {}) };
+    const { mesh } = new Buildings([house], village, 1, 0, { '1': style });
+    mesh.updateMatrixWorld(true);
+    const anchors = buildingAnchors(house, style, village, 1, 0).windows;
+    const name = JSON.stringify({ windowColumns: n, ...extra });
+    assert.ok(anchors.length > 4, `no window anchors for ${name}`);
+    for (const w of anchors) assert.ok(glassAt(mesh, w, w.width * 0.25) && glassAt(mesh, w, -w.width * 0.25), `a Christmas window is on blank wall for ${name}`);
+    if (!extra.attachedGarage && !extra.storeys && !extra.storefront) {
+      const columns = n ?? Math.floor((house.length - 1.5) / 2.7), away = anchors.filter((w) => w.face === (style.front.end ? 'left' : 'back'));
+      assert.equal(away.length, columns * 2, `a drawn window has no Christmas anchor for ${name}`);
+    }
+  }
+  // A shop front keeps its own windows: windowColumns moves neither the panes nor the anchors.
+  const shopHouse = { ...longHouse, width: 10 }, shop = { ...DEFAULT_STYLE, storefront: true, front: { end: true, side: 1 } };
+  for (const read of [(s) => [...new Buildings([shopHouse], village, 1, 0, { '1': s }).mesh.geometry.getAttribute('position').array], (s) => buildingAnchors(shopHouse, s, village, 1, 0).windows]) {
+    assert.deepEqual(read({ ...shop, windowColumns: 3 }), read(shop), 'a shop front must not take windowColumns');
   }
 
   // Subsidiary wing must ignore dormers, attachedGarage, and storefront
