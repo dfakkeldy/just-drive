@@ -6,6 +6,7 @@ import { roofHeights } from '../web/src/drone.ts';
 import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices, mailboxBakeSignature } from '../web/src/property-looks.ts';
 import { leanPropertyLooks } from '../web/property-looks-build.ts';
 import { ChristmasDisplays } from '../web/src/christmas/display-builder.ts';
+import { buildingAnchors } from '../web/src/christmas/placement.ts';
 import { Mail } from '../web/src/mail.ts';
 import { Props } from '../web/src/props.ts';
 import { Roads } from '../web/src/roads.ts';
@@ -341,6 +342,100 @@ const DEFAULT_STYLE = {
   shedPlain.mesh.onBeforeRender(null, null, farCam);
   shedRoll.mesh.onBeforeRender(null, null, farCam);
   assert.equal(shedRoll.mesh.geometry.drawRange.count, shedPlain.mesh.geometry.drawRange.count, 'roll-up door slats must not grow LOW far drawRange');
+
+  // A row of roll-up doors: every extra door adds the same far triangles, and none reaches past its wall.
+  const bays = [1, 2, 3, 4, 5].map((n) => {
+    const row = new Buildings([shedBase], village, 1, 0, buildingAppearance('wall-shadows', true, sun,
+      { '1': { ...DEFAULT_STYLE, rollUpDoor: true, ...(n > 1 ? { rollUpDoors: n } : {}) } }));
+    row.mesh.onBeforeRender(null, null, farCam);
+    return row.mesh.geometry;
+  });
+  const farCounts = bays.map((g) => g.drawRange.count);
+  assert.equal(farCounts[0], shedRoll.mesh.geometry.drawRange.count, 'one roll-up door draws as before');
+  const perDoor = farCounts[1] - farCounts[0];
+  assert.ok(perDoor > 0, 'a second roll-up door must be drawn');
+  farCounts.slice(1).forEach((count, i) => assert.equal(count - farCounts[i], perDoor, `door ${i + 2} must add one door`));
+  // What is painted on the front wall (3 to 7 cm proud of it) must end where the wall ends, on short walls too.
+  const onWall = (building, look) => {
+    const at = new Buildings([building], village, 1, 0, { '1': { ...DEFAULT_STYLE, ...look } }).mesh.geometry.getAttribute('position');
+    let painted = 0;
+    for (let i = 0; i < at.count; i++) {
+      const out = at.getX(i) - building.width / 2, y = at.getY(i) - building.ground;
+      if (out < 0.03 || out > 0.07 || y > building.eave - 0.3) continue;
+      painted++;
+      assert.ok(Math.abs(at.getZ(i)) <= building.length / 2 + 1e-3, `painted past the wall: ${JSON.stringify(look)} on ${building.length} m`);
+    }
+    assert.ok(painted > 0, 'nothing is painted on the front wall');
+    return at.array;
+  };
+  for (const length of [2, 4, 5, 6, 7.5, 10]) {
+    const rows = [1, 2, 3, 4, 5].map((n) => onWall({ ...shedBase, length }, { rollUpDoor: true, ...(n > 1 ? { rollUpDoors: n } : {}) }));
+    const fits = Math.max(1, Math.min(5, Math.floor(length / 1.5)));
+    for (let n = fits; n < 5; n++) assert.deepEqual(rows[n], rows[fits - 1], `${length} m has room for ${fits} doors`);
+  }
+  for (const length of [5, 6, 8, 12, 20]) for (const shutters of [false, true]) {
+    const large = { ...shedBase, kind: 'large', length };
+    const rows = [2, 3, 4, 5, 6].map((windowColumns) => onWall(large, { shutters, windowColumns }));
+    const fits = Math.min(6, Math.floor(length / 2.3));
+    for (let n = Math.max(2, fits); n < 6; n++) assert.deepEqual(rows[n - 1], rows[Math.max(2, fits) - 2], `${length} m has room for ${fits} windows`);
+  }
+  // The small panes in a row of doors leave the far phone drawing with the slats.
+  const farPanes = [false, true].map((doorWindows) => {
+    const row = new Buildings([shedBase], village, 1, 0, buildingAppearance('wall-shadows', true, sun, { '1': { ...DEFAULT_STYLE, rollUpDoor: true, rollUpDoors: 5, doorWindows } }));
+    row.mesh.onBeforeRender(null, null, farCam);
+    return row.mesh.geometry.drawRange.count;
+  });
+  assert.equal(farPanes[1], farPanes[0], 'panes in a row of doors must not grow LOW far drawRange');
+
+  for (const bad of [{ rollUpDoor: true, rollUpDoors: 1 }, { rollUpDoor: true, rollUpDoors: 6 }, { rollUpDoor: true, rollUpDoors: 2.5 }, { rollUpDoors: 2 }]) {
+    assert.throws(() => readBuildingStyles({ version: 1, styles: { '1': { ...DEFAULT_STYLE, ...bad } } }));
+  }
+
+  // windowColumns: fewer windows on the long walls, the same walls and roof, and only whole numbers from 2 to 6.
+  const longHouse = { ...baseHouse, length: 24 };
+  const windows = [undefined, 5, 4, 3, 2].map((n) => new Buildings([longHouse], village, 1, 0,
+    { '1': { ...DEFAULT_STYLE, ...(n ? { windowColumns: n } : {}) } }));
+  windows.slice(1).forEach((w, i) => assert.ok(w.triangles < windows[i].triangles, 'fewer window columns must draw fewer triangles'));
+  for (const w of windows) {
+    w.mesh.geometry.computeBoundingBox(); windows[0].mesh.geometry.computeBoundingBox();
+    assert.deepEqual(w.mesh.geometry.boundingBox, windows[0].mesh.geometry.boundingBox, 'windowColumns must not change the walls or the roof');
+  }
+  for (const bad of [0, 1, 7, 2.5, '3']) {
+    assert.throws(() => readBuildingStyles({ version: 1, styles: { '1': { ...DEFAULT_STYLE, windowColumns: bad } } }));
+  }
+
+  // Christmas lights hang on the window anchors of placement.ts. Each anchor must sit on glass that buildings.ts draws,
+  // and the long walls must have as many anchors as panes. So the two copies of the window rule cannot drift apart.
+  const glassAt = (mesh, w, along) => {
+    const from = new THREE.Vector3(w.center.x + w.normal.x + w.right.x * along, w.center.y + w.height * 0.2, w.center.z + w.normal.z + w.right.z * along);
+    const hit = new THREE.Raycaster(from, new THREE.Vector3(-w.normal.x, 0, -w.normal.z), 0, 1.5).intersectObject(mesh)[0];
+    const c = hit && mesh.geometry.getAttribute('color');
+    return !!c && [0.065, 0.105, 0.13].every((v, i) => Math.abs(c.array[hit.face.a * c.itemSize + i] / (c.array instanceof Float32Array ? 1 : 255) - v) < 0.01);
+  };
+  for (const [n, extra, house = longHouse] of [
+    [undefined, {}], [undefined, {}, baseHouse], [2, {}], [3, {}], [4, {}], [5, {}], [6, {}], [3, {}, { ...longHouse, axisDeg: 37 }],
+    [3, { storeys: 1 }], [4, { front: { end: true, side: 1 } }], [3, { entrance: 'front porch' }],
+    [3, { attachedGarage: { end: false, side: 1, offset: 6, width: 2.8, doors: 2 } }],
+    // A look that asks for a shop front but is too low for one is drawn as a plain house.
+    [3, { storefront: true, front: { end: true, side: 1 } }, { ...longHouse, eave: 2.7, ridge: 4 }],
+  ]) {
+    const style = { ...DEFAULT_STYLE, ...extra, ...(n ? { windowColumns: n } : {}) };
+    const { mesh } = new Buildings([house], village, 1, 0, { '1': style });
+    mesh.updateMatrixWorld(true);
+    const anchors = buildingAnchors(house, style, village, 1, 0).windows;
+    const name = JSON.stringify({ windowColumns: n, ...extra });
+    assert.ok(anchors.length > 4, `no window anchors for ${name}`);
+    for (const w of anchors) assert.ok(glassAt(mesh, w, w.width * 0.25) && glassAt(mesh, w, -w.width * 0.25), `a Christmas window is on blank wall for ${name}`);
+    if (!extra.attachedGarage && !extra.storeys && !extra.storefront) {
+      const columns = n ?? Math.floor((house.length - 1.5) / 2.7), away = anchors.filter((w) => w.face === (style.front.end ? 'left' : 'back'));
+      assert.equal(away.length, columns * 2, `a drawn window has no Christmas anchor for ${name}`);
+    }
+  }
+  // A shop front keeps its own windows: windowColumns moves neither the panes nor the anchors.
+  const shopHouse = { ...longHouse, width: 10 }, shop = { ...DEFAULT_STYLE, storefront: true, front: { end: true, side: 1 } };
+  for (const read of [(s) => [...new Buildings([shopHouse], village, 1, 0, { '1': s }).mesh.geometry.getAttribute('position').array], (s) => buildingAnchors(shopHouse, s, village, 1, 0).windows]) {
+    assert.deepEqual(read({ ...shop, windowColumns: 3 }), read(shop), 'a shop front must not take windowColumns');
+  }
 
   // Subsidiary wing must ignore dormers, attachedGarage, and storefront
   const subWing = { ...baseHouse, id: 99, buildingId: 1 };
@@ -813,7 +908,7 @@ const ALLOWED_GROUP_KEYS = new Set(['label', 'roads']);
 const ALLOWED_OVERRIDE_KEYS = new Set([
   'group', 'road', 'at', 'kind', 'eave', 'ridge', 'gone',
   'wall', 'roof', 'trim', 'roofMaterial', 'entrance', 'chimney', 'dormer', 'shutters',
-  'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'boardAndBatten', 'metalCladding',
+  'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'rollUpDoors', 'windowColumns', 'boardAndBatten', 'metalCladding',
   'bareEnd', 'barnDoors', 'solarSide', 'steppedShed', 'windowWall', 'doorWindows',
   'roofShape', 'front', 'siloPosition', 'storeys', 'dormers', 'attachedGarage', 'storefront',
 ]);

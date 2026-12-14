@@ -268,7 +268,9 @@ export function buildingAnchors(
     hasGarage && row === 0 && garage.end === end && garage.side === side &&
     Math.abs(u - garageCenter) < garageTotalW / 2 + 0.7;
 
-  const columns = Math.max(1, Math.min(9, Math.floor((b.length - 1.5) / 2.7)));
+  // buildings.ts takes no windowColumns on a shop front (the same test as there).
+  const storefront = b.buildingId === undefined && b.kind === 'house' && !!style?.storefront && frontEnd && shape === 'gable' && e >= 2.8 && r - e > 0.8 && W >= 3;
+  const columns = (storefront ? undefined : style?.windowColumns) ?? Math.max(1, Math.min(9, Math.floor((b.length - 1.5) / 2.7)));
   for (const side of [-1, 1] as const) {
     const face = classifyFace(false, side);
     for (let row = 0; row < storeys; row++) {
