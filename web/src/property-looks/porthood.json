@@ -1043,11 +1043,12 @@
         614113.4,
         5096330.7
       ],
-      "wall": "#b8bcbe",
-      "roof": "#4c5054",
+      "wall": "#5f7899",
+      "roof": "#6c8fa8",
       "trim": "#eceee8",
       "chimney": false,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "roofMaterial": "metal"
     },
     "101": {
       "group": "other-porthood-roads",
@@ -8066,12 +8067,14 @@
       ],
       "kind": "house",
       "storeys": 1,
-      "wall": "#e6e6e0",
-      "roof": "#64686c",
-      "trim": "#e8e8e2",
+      "wall": "#5d534f",
+      "roof": "#4b4d50",
+      "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "entrance": "deck",
-      "chimney": false
+      "entrance": "small steps",
+      "chimney": false,
+      "door": "#eceee8",
+      "windowColumns": 4
     },
     "1228": {
       "group": "highway-19",
@@ -8711,13 +8714,14 @@
         5096727.4
       ],
       "kind": "house",
-      "wall": "#e6e6df",
-      "roof": "#6b7074",
-      "trim": "#e8e8e2",
+      "wall": "#87403a",
+      "roof": "#59544f",
+      "trim": "#f0f0ea",
       "roofMaterial": "shingle",
-      "storeys": 2,
+      "storeys": 1,
       "entrance": "none",
-      "door": "#5d2e26"
+      "windowColumns": 4,
+      "door": "#ecece6"
     },
     "1667": {
       "group": "main-street",
