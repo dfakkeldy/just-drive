@@ -359,6 +359,19 @@ const DEFAULT_STYLE = {
     assert.deepEqual(g.boundingBox, bays[0].boundingBox, 'a row of doors must stay inside the walls');
   }
 
+  // windowColumns: fewer windows on the long walls, the same walls and roof, and only whole numbers from 2 to 6.
+  const longHouse = { ...baseHouse, length: 24 };
+  const windows = [undefined, 5, 4, 3, 2].map((n) => new Buildings([longHouse], village, 1, 0,
+    { '1': { ...DEFAULT_STYLE, ...(n ? { windowColumns: n } : {}) } }));
+  windows.slice(1).forEach((w, i) => assert.ok(w.triangles < windows[i].triangles, 'fewer window columns must draw fewer triangles'));
+  for (const w of windows) {
+    w.mesh.geometry.computeBoundingBox(); windows[0].mesh.geometry.computeBoundingBox();
+    assert.deepEqual(w.mesh.geometry.boundingBox, windows[0].mesh.geometry.boundingBox, 'windowColumns must not change the walls or the roof');
+  }
+  for (const bad of [0, 1, 7, 2.5, '3']) {
+    assert.throws(() => readBuildingStyles({ version: 1, styles: { '1': { ...DEFAULT_STYLE, windowColumns: bad } } }));
+  }
+
   // Subsidiary wing must ignore dormers, attachedGarage, and storefront
   const subWing = { ...baseHouse, id: 99, buildingId: 1 };
   const wingOff = new Buildings([subWing], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 } } });
@@ -830,7 +843,7 @@ const ALLOWED_GROUP_KEYS = new Set(['label', 'roads']);
 const ALLOWED_OVERRIDE_KEYS = new Set([
   'group', 'road', 'at', 'kind', 'eave', 'ridge', 'gone',
   'wall', 'roof', 'trim', 'roofMaterial', 'entrance', 'chimney', 'dormer', 'shutters',
-  'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'rollUpDoors', 'boardAndBatten', 'metalCladding',
+  'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'rollUpDoors', 'windowColumns', 'boardAndBatten', 'metalCladding',
   'bareEnd', 'barnDoors', 'solarSide', 'steppedShed', 'windowWall', 'doorWindows',
   'roofShape', 'front', 'siloPosition', 'storeys', 'dormers', 'attachedGarage', 'storefront',
 ]);
