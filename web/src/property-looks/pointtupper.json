@@ -5622,7 +5622,11 @@
         626008.62,
         5055162.87
       ],
-      "gone": true
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "kind": "shed",
+      "trim": "#e8e7e0",
+      "roofMaterial": "shingle"
     },
     "162": {
       "group": "henry-paint-street",

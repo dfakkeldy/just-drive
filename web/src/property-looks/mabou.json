@@ -314,7 +314,10 @@
         624463.6,
         5103453.3
       ],
-      "gone": true
+      "wall": "#9fb8c9",
+      "roof": "#54585c",
+      "trim": "#f2f2ee",
+      "kind": "shed"
     },
     "138": {
       "group": "mabou-village",
@@ -1051,7 +1054,10 @@
         623501,
         5104059.5
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#70757a",
+      "trim": "#f2f2ee",
+      "kind": "shed"
     },
     "205": {
       "group": "mabou-village",
@@ -3703,7 +3709,9 @@
         619418.4,
         5108986.8
       ],
-      "gone": true
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "kind": "shed"
     },
     "1107": {
       "group": "mabou-harbour-and-mines",
@@ -9234,7 +9242,19 @@
         616800.8,
         5096734.2
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#8b8f92",
+      "trim": "#f2f2ee",
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "storeys": 1,
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": false,
+      "windowColumns": 4
     },
     "733": {
       "group": "west-and-southwest-mabou",
@@ -9836,7 +9856,11 @@
         627949.3,
         5109175.2
       ],
-      "gone": true
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "kind": "house",
+      "entrance": "none",
+      "windowColumns": 4
     },
     "1457": {
       "group": "west-and-southwest-mabou",
