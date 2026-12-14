@@ -6118,11 +6118,13 @@
         620512.4,
         5099498.8
       ],
-      "wall": "#4e6c82",
+      "wall": "#56607a",
       "roof": "#54595e",
-      "trim": "#ecece6",
+      "trim": "#f0efea",
       "door": "#a8a18d",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "shed",
+      "roofShape": "gable"
     },
     "296": {
       "group": "highway-19",
@@ -10152,6 +10154,27 @@
         5100500
       ],
       "gone": true
+    },
+    "168": {
+      "group": "mabou-village",
+      "road": "Highway 19",
+      "at": [
+        623593.0,
+        5102844.0
+      ],
+      "kind": "house",
+      "wall": "#d3c7b0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "windowColumns": 3
     },
     "420": {
       "group": "highway-19",
