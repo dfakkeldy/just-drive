@@ -69,6 +69,12 @@
         "Highway 344",
         "Railroad"
       ]
+    },
+    "mildreds-lane": {
+      "label": "Mildreds Lane",
+      "roads": [
+        "Mildreds Lane"
+      ]
     }
   },
   "overrides": {
@@ -2647,16 +2653,19 @@
         626385.17,
         5054771.89
       ],
-      "wall": "#52616e",
-      "roof": "#4a4e54",
-      "trim": "#eef0ec",
+      "wall": "#4f5359",
+      "roof": "#54585c",
+      "trim": "#f0efea",
       "door": "#e6e8e4",
       "roofMaterial": "shingle",
       "kind": "house",
       "front": {
         "end": false,
-        "side": 1
-      }
+        "side": -1
+      },
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
     },
     "1462": {
       "group": "charles-maclean-road",
@@ -4732,6 +4741,379 @@
       "storeys": 1,
       "entrance": "none",
       "satelliteDish": false
+    },
+    "832": {
+      "group": "side-roads",
+      "road": "Steeles Lane",
+      "at": [
+        620098.24,
+        5064720.25
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "10": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625523.59,
+        5055545.04
+      ],
+      "kind": "large",
+      "wall": "#f0efea",
+      "roof": "#54799d",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "911": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        619910.51,
+        5065548.18
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "1377": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626527.54,
+        5054489.58
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 4,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1379": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626505.77,
+        5054532.96
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "roofShape": "gable",
+      "windowColumns": 4,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": true,
+      "skirting": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1381": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626533.33,
+        5054539.38
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1457": {
+      "group": "charles-maclean-road",
+      "road": "Charles MacLean Road",
+      "at": [
+        626472.81,
+        5054571.96
+      ],
+      "kind": "house",
+      "wall": "#d3c7b0",
+      "roof": "#6f4d39",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "dormers": 1,
+      "chimney": true,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1213": {
+      "group": "highway-19-creignish",
+      "road": "Highway 19",
+      "at": [
+        620051.89,
+        5065036.2
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1036": {
+      "group": "highway-19-north",
+      "road": "Highway 19",
+      "at": [
+        619257.88,
+        5068542.08
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false
+    },
+    "8": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625556.03,
+        5055527.9
+      ],
+      "kind": "large",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0eee7",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "158": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        625225.1,
+        5055686.87
+      ],
+      "kind": "house",
+      "wall": "#c9c4b8",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "hip",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1671": {
+      "group": "port-hastings-side-roads",
+      "road": "Hilltop Drive",
+      "at": [
+        626483.28,
+        5054624.46
+      ],
+      "kind": "house",
+      "wall": "#a13a33",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": true,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "132": {
+      "group": "port-hastings-side-roads",
+      "road": "Lovers Lane",
+      "at": [
+        624623.37,
+        5055970.11
+      ],
+      "kind": "house",
+      "wall": "#cdd1d0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": true,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": 1
+      }
+    },
+    "372": {
+      "group": "port-hastings-side-roads",
+      "road": "Lovers Lane",
+      "at": [
+        624636.34,
+        5055996.9
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#6f4d39",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": true,
+      "chimney": true,
+      "skirting": false,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1071": {
+      "group": "mildreds-lane",
+      "road": "Mildreds Lane",
+      "at": [
+        623690.66,
+        5056916.89
+      ],
+      "kind": "house",
+      "wall": "#a9b0a6",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 1,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": true,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
     }
   }
 }
