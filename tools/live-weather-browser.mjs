@@ -128,7 +128,7 @@ await withTab(1280, 800, false, `
     storm: mmm.liveWeather.reading.storm,
     baseCondition: mmm.liveWeather.forecast.baseCondition,
     precipVisible: !!mmm.precipitationMesh?.visible,
-    cached: !!localStorage.getItem('mmm.liveWeather.v2'),
+    cached: !!localStorage.getItem('mmm.liveWeather.v3'),
     liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
   })`);
   assert.equal(snow.calls, 1);
@@ -323,11 +323,11 @@ const RAIN_JUDIQUE_PAYLOAD = {
 await withTab(1280, 800, false, `
   localStorage.clear();
   // Seed a Mabou snowstorm cache to prove Port Hood never reads Mabou's cached weather.
-  localStorage.setItem('mmm.liveWeather.v2', JSON.stringify({
+  localStorage.setItem('mmm.liveWeather.v3', JSON.stringify({
     source: 'open-meteo', fetchedAt: Date.now(), observedAt: '2026-12-15T16:35',
     weatherCode: 75, mood: 'snow', rain: 'steady', snowfallIntensity: 'heavy', precipAmount: 1,
     temperatureC: -4.2, windKmh: 38, windDirDeg: 315, cloudCover: 100,
-    precipitationMm: 2.1, rainMm: 0, snowfallCm: 2.1, snowDepthCm: 14, freezingRain: false, storm: true,
+    precipitationMm: 2.1, rainMm: 0, snowfallCm: 2.1, snowDepthCm: 14, snowDepthModel: 'gem_hrdps_continental', freezingRain: false, storm: true,
   }));
   window.__meteoUrls = [];
   const origFetch = window.fetch.bind(window);
@@ -354,8 +354,8 @@ await withTab(1280, 800, false, `
     optionText: document.querySelector('#weatherSet [aria-label="Weather"] option[value="live"]')?.textContent,
     liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
     attribution: document.querySelector('#weatherSet small')?.textContent,
-    phCached: !!localStorage.getItem('mmm.liveWeather.v2.porthood'),
-    mabouCached: JSON.parse(localStorage.getItem('mmm.liveWeather.v2') || 'null')?.mood ?? null,
+    phCached: !!localStorage.getItem('mmm.liveWeather.v3.porthood'),
+    mabouCached: JSON.parse(localStorage.getItem('mmm.liveWeather.v3') || 'null')?.mood ?? null,
   })`);
   assert.equal(ph.urls.length, 1, 'Port Hood fetches its own live weather once');
   assert.match(ph.urls[0], /latitude=46\.01&longitude=-61\.52/, `Port Hood URL uses Port Hood point: ${ph.urls[0]}`);
@@ -366,7 +366,7 @@ await withTab(1280, 800, false, `
   assert.equal(ph.optionText, 'Live (Port Hood now)');
   assert.match(ph.liveNote, /^Port Hood now · .*Clear · 9 °C/);
   assert.match(ph.attribution, /^Live Port Hood weather /);
-  assert.equal(ph.phCached, true, 'Port Hood writes mmm.liveWeather.v2.porthood');
+  assert.equal(ph.phCached, true, 'Port Hood writes mmm.liveWeather.v3.porthood');
   assert.equal(ph.mabouCached, 'snow', 'Mabou cache stays isolated and intact');
 
   // Exercise the area-crossing hook (setArea -> Judique): switches coordinates, cache key, menu label and panel summary.
@@ -379,7 +379,7 @@ await withTab(1280, 800, false, `
     optionText: document.querySelector('#weatherSet [aria-label="Weather"] option[value="live"]')?.textContent,
     liveNote: document.querySelector('#weatherSet .weatherLive')?.textContent,
     attribution: document.querySelector('#weatherSet small')?.textContent,
-    judCached: !!localStorage.getItem('mmm.liveWeather.v2.judique'),
+    judCached: !!localStorage.getItem('mmm.liveWeather.v3.judique'),
   })`);
   assert.equal(jud.urls.length, 2);
   assert.match(jud.urls[1], /latitude=45\.88&longitude=-61\.49/, `Judique URL uses Judique point: ${jud.urls[1]}`);
@@ -388,7 +388,7 @@ await withTab(1280, 800, false, `
   assert.equal(jud.optionText, 'Live (Judique now)');
   assert.match(jud.liveNote, /^Judique now · .*Rain · 5 °C/);
   assert.match(jud.attribution, /^Live Judique weather /);
-  assert.equal(jud.judCached, true, 'Judique writes mmm.liveWeather.v2.judique');
+  assert.equal(jud.judCached, true, 'Judique writes mmm.liveWeather.v3.judique');
 
   // Late Mabou camera input arriving after switching to Judique must be ignored.
   await read(`mmm.liveWeather.setCameraInput({ road: 'bare', confidence: 0.95, observedAt: Date.now(), source: 'mabou-hwy19' })`);
@@ -398,7 +398,7 @@ await withTab(1280, 800, false, `
 
   // Rapid Mabou -> Judique -> Mabou switch with delayed first Mabou response: superseded request is aborted and never overwrites the newer Mabou cache.
   const raceResult = await read(`(async () => {
-    localStorage.removeItem('mmm.liveWeather.v2');
+    localStorage.removeItem('mmm.liveWeather.v3');
     let mabouCall = 0;
     let firstAborted = false;
     let releaseFirst;
@@ -436,7 +436,7 @@ await withTab(1280, 800, false, `
       }
       releaseFirst?.();
       await new Promise(r => setTimeout(r, 60));
-      const cached = JSON.parse(localStorage.getItem('mmm.liveWeather.v2') || 'null');
+      const cached = JSON.parse(localStorage.getItem('mmm.liveWeather.v3') || 'null');
       return {
         firstAborted,
         displayTemp: mmm.liveWeather.reading?.temperatureC ?? null,
@@ -592,17 +592,17 @@ await withTab(1280, 800, false, `
   assert.ok(brake10['phone:gravel-hill'].speed < brake10['desktop:gravel-hill'].speed,
     `phone touch keeps easier braking grip on packed snow (${brake10['phone:gravel-hill'].speed.toFixed(3)} < ${brake10['desktop:gravel-hill'].speed.toFixed(3)})`);
 
-  // Snowy-cache startup (20 cm cached in mmm.liveWeather.v2) -> bare 0 cm refresh restores desktop grass without reload.
+  // Snowy-cache startup (20 cm cached in mmm.liveWeather.v3) -> bare 0 cm refresh restores desktop grass without reload.
   await withTab(1280, 800, false, `
     localStorage.clear();
     const __OrigDate = Date;
     const __fixedNow = ${FIXED_NOW_MS};
     window.Date = class extends __OrigDate { constructor(...a) { super(...(a.length ? a : [__fixedNow])); } static now() { return __fixedNow; } };
-    localStorage.setItem('mmm.liveWeather.v2', JSON.stringify({
+    localStorage.setItem('mmm.liveWeather.v3', JSON.stringify({
       source: 'open-meteo', fetchedAt: __fixedNow, observedAt: '2026-12-12T12:30',
       weatherCode: 0, mood: 'clear', rain: 'steady', snowfallIntensity: 'none', precipAmount: 0,
       temperatureC: -3.0, windKmh: 10, windDirDeg: 290, cloudCover: 15,
-      precipitationMm: 0, rainMm: 0, snowfallCm: 0, snowDepthCm: 20, freezingRain: false, storm: false,
+      precipitationMm: 0, rainMm: 0, snowfallCm: 0, snowDepthCm: 20, snowDepthModel: 'gem_hrdps_continental', freezingRain: false, storm: false,
     }));
   `, async ({ c, read, settle }) => {
     const q = new URLSearchParams({
@@ -622,7 +622,7 @@ await withTab(1280, 800, false, `
         source: 'open-meteo', fetchedAt: Date.now(), observedAt: '2026-12-12T12:45',
         weatherCode: 0, mood: 'clear', rain: 'steady', snowfallIntensity: 'none', precipAmount: 0,
         temperatureC: 1.0, windKmh: 10, windDirDeg: 290, cloudCover: 15,
-        precipitationMm: 0, rainMm: 0, snowfallCm: 0, snowDepthCm: 0, freezingRain: false, storm: false,
+        precipitationMm: 0, rainMm: 0, snowfallCm: 0, snowDepthCm: 0, snowDepthModel: 'gem_hrdps_continental', freezingRain: false, storm: false,
       });
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
       return {

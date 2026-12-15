@@ -5,7 +5,10 @@ import type { Mood, Rain } from './weather';
 
 export const MABOU_WEATHER_LAT = 46.08;
 export const MABOU_WEATHER_LON = -61.39;
-export const LIVE_WEATHER_CACHE_KEY = 'mmm.liveWeather.v2';
+export const SNOW_DEPTH_MODEL = 'gem_hrdps_continental';
+export const FALLBACK_WEATHER_MODEL = 'best_match';
+export type SnowDepthModel = typeof SNOW_DEPTH_MODEL | typeof FALLBACK_WEATHER_MODEL;
+export const LIVE_WEATHER_CACHE_KEY = 'mmm.liveWeather.v3';
 export const LIVE_WEATHER_TTL_MS = 15 * 60 * 1000;
 export const LIVE_WEATHER_TIMEOUT_MS = 4000;
 
@@ -91,7 +94,7 @@ export function normalizeWeatherAreaId(areaId = 'mabou'): string {
   return clean && /^[a-z0-9_-]+$/.test(clean) ? clean : 'mabou';
 }
 
-/** Per-area localStorage cache key. Mabou uses `mmm.liveWeather.v2`; other areas use `mmm.liveWeather.v2.<area>`. */
+/** Per-area localStorage cache key. Mabou uses `mmm.liveWeather.v3`; other areas use `mmm.liveWeather.v3.<area>`. */
 export function liveWeatherCacheKey(areaId = 'mabou'): string {
   const id = normalizeWeatherAreaId(areaId);
   return id === 'mabou' ? LIVE_WEATHER_CACHE_KEY : `${LIVE_WEATHER_CACHE_KEY}.${id}`;
@@ -119,16 +122,37 @@ export function areaWeatherPoint(
   return AREA_WEATHER_POINTS.mabou;
 }
 
-/** Build the Open-Meteo current-weather URL for a lat/lon point (defaults to Mabou on missing or invalid coordinates). */
-export function openMeteoUrl(lat = MABOU_WEATHER_LAT, lon = MABOU_WEATHER_LON): string {
+function normalizedCoords(lat = MABOU_WEATHER_LAT, lon = MABOU_WEATHER_LON): WeatherPoint {
   const validLat = finite(lat, -90, 90);
   const validLon = finite(lon, -180, 180);
-  const useLat = validLat !== null && validLon !== null ? validLat : MABOU_WEATHER_LAT;
-  const useLon = validLat !== null && validLon !== null ? validLon : MABOU_WEATHER_LON;
+  return validLat !== null && validLon !== null
+    ? { lat: validLat, lon: validLon }
+    : { lat: MABOU_WEATHER_LAT, lon: MABOU_WEATHER_LON };
+}
+
+const OPEN_METEO_CURRENT_FIELDS =
+  '&current=temperature_2m,precipitation,rain,snowfall,snow_depth,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m';
+const OPEN_METEO_HOURLY_FIELDS = '&hourly=snow_depth,temperature_2m,snowfall&past_days=2&forecast_days=1';
+
+/** Build the single-request Open-Meteo URL combining `best_match` with Canada's 2.5 km HRDPS snow depth. */
+export function openMeteoUrl(lat = MABOU_WEATHER_LAT, lon = MABOU_WEATHER_LON): string {
+  const { lat: useLat, lon: useLon } = normalizedCoords(lat, lon);
   return (
     `https://api.open-meteo.com/v1/forecast?latitude=${useLat}&longitude=${useLon}` +
-    '&current=temperature_2m,precipitation,rain,snowfall,snow_depth,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m' +
-    '&hourly=snow_depth,temperature_2m,snowfall&past_days=2&forecast_days=1' +
+    OPEN_METEO_CURRENT_FIELDS +
+    OPEN_METEO_HOURLY_FIELDS +
+    `&models=${FALLBACK_WEATHER_MODEL},${SNOW_DEPTH_MODEL}` +
+    '&timezone=America%2FHalifax'
+  );
+}
+
+/** Plain `best_match` Open-Meteo URL used only when the multi-model request itself fails. */
+export function openMeteoFallbackUrl(lat = MABOU_WEATHER_LAT, lon = MABOU_WEATHER_LON): string {
+  const { lat: useLat, lon: useLon } = normalizedCoords(lat, lon);
+  return (
+    `https://api.open-meteo.com/v1/forecast?latitude=${useLat}&longitude=${useLon}` +
+    OPEN_METEO_CURRENT_FIELDS +
+    OPEN_METEO_HOURLY_FIELDS +
     '&timezone=America%2FHalifax'
   );
 }
@@ -168,6 +192,8 @@ export interface LiveWeatherReading {
   snowfallCm: number;
   /** Snow depth on the ground in cm, or null when missing, negative or out of range. */
   snowDepthCm: number | null;
+  /** Open-Meteo model that supplied `snowDepthCm` (`gem_hrdps_continental`, or `best_match` fallback). */
+  snowDepthModel: SnowDepthModel;
   /** True when the past 24 h hourly series shows a thaw (> 0.5 °C) with snow/moisture present. */
   recentThaw?: boolean;
   /** Snowfall accumulated over the past 6 hours (cm), from the optional hourly series. */
@@ -178,6 +204,13 @@ export interface LiveWeatherReading {
   storm: boolean;
 }
 
+/** True when a live weather reading reports snow on the ground (>= 1 cm). */
+export function hasSnowOnGround(reading: Pick<LiveWeatherReading, 'snowDepthCm'> | null | undefined): boolean {
+  return typeof reading?.snowDepthCm === 'number'
+    && Number.isFinite(reading.snowDepthCm)
+    && reading.snowDepthCm >= SNOW_DEPTH.noneCm;
+}
+
 export interface OpenMeteoCurrent {
   time?: unknown;
   temperature_2m?: unknown;
@@ -185,6 +218,8 @@ export interface OpenMeteoCurrent {
   rain?: unknown;
   snowfall?: unknown;
   snow_depth?: unknown;
+  snow_depth_best_match?: unknown;
+  snow_depth_gem_hrdps_continental?: unknown;
   weather_code?: unknown;
   cloud_cover?: unknown;
   wind_speed_10m?: unknown;
@@ -194,8 +229,14 @@ export interface OpenMeteoCurrent {
 export interface OpenMeteoHourly {
   time?: unknown;
   snow_depth?: unknown;
+  snow_depth_best_match?: unknown;
+  snow_depth_gem_hrdps_continental?: unknown;
   temperature_2m?: unknown;
+  temperature_2m_best_match?: unknown;
+  temperature_2m_gem_hrdps_continental?: unknown;
   snowfall?: unknown;
+  snowfall_best_match?: unknown;
+  snowfall_gem_hrdps_continental?: unknown;
 }
 
 export interface OpenMeteoPayload {
@@ -240,22 +281,47 @@ export function parseSnowDepthCm(value: unknown): number | null {
 function parseHourlyHistory(
   hourly: unknown,
   observedAt: string,
-): { recentThaw: boolean; recentSnowfallCm: number } {
-  if (!hourly || typeof hourly !== 'object') return { recentThaw: false, recentSnowfallCm: 0 };
+): {
+  recentThaw: boolean;
+  recentSnowfallCm: number;
+  hrdpsCurrentDepthCm: number | null;
+  bestCurrentDepthCm: number | null;
+} {
+  const empty = { recentThaw: false, recentSnowfallCm: 0, hrdpsCurrentDepthCm: null, bestCurrentDepthCm: null };
+  if (!hourly || typeof hourly !== 'object') return empty;
   const h = hourly as OpenMeteoHourly;
-  if (!Array.isArray(h.time) || h.time.length === 0) return { recentThaw: false, recentSnowfallCm: 0 };
+  if (!Array.isArray(h.time) || h.time.length === 0) return empty;
   const times = h.time;
-  const temps = Array.isArray(h.temperature_2m) ? h.temperature_2m : [];
-  const depths = Array.isArray(h.snow_depth) ? h.snow_depth : [];
-  const snows = Array.isArray(h.snowfall) ? h.snowfall : [];
+  const temps = Array.isArray(h.temperature_2m_best_match)
+    ? h.temperature_2m_best_match
+    : Array.isArray(h.temperature_2m)
+      ? h.temperature_2m
+      : [];
+  const hrdpsDepths = Array.isArray(h.snow_depth_gem_hrdps_continental) ? h.snow_depth_gem_hrdps_continental : [];
+  const bestDepths = Array.isArray(h.snow_depth_best_match)
+    ? h.snow_depth_best_match
+    : Array.isArray(h.snow_depth)
+      ? h.snow_depth
+      : [];
+  const snows = Array.isArray(h.snowfall_best_match)
+    ? h.snowfall_best_match
+    : Array.isArray(h.snowfall)
+      ? h.snowfall
+      : [];
   let endIdx = -1;
+  let currentHourIdx = -1;
   const limit = observedAt.length >= 13 ? `${observedAt.slice(0, 13)}:00` : '';
   for (let i = 0; i < times.length; i++) {
     const t = times[i];
     if (typeof t !== 'string') continue;
+    if (limit && t === limit) currentHourIdx = i;
     if (!limit || t <= limit) endIdx = i;
   }
-  if (endIdx < 0) return { recentThaw: false, recentSnowfallCm: 0 };
+  const hrdpsCurrentDepthCm = currentHourIdx >= 0 ? parseSnowDepthCm(hrdpsDepths[currentHourIdx]) : null;
+  const bestCurrentDepthCm = currentHourIdx >= 0 ? parseSnowDepthCm(bestDepths[currentHourIdx]) : null;
+  if (endIdx < 0) return { recentThaw: false, recentSnowfallCm: 0, hrdpsCurrentDepthCm, bestCurrentDepthCm };
+  const depthMetersAt = (i: number): number | null =>
+    finite(hrdpsDepths[i], 0, SNOW_DEPTH.maxMeters) ?? finite(bestDepths[i], 0, SNOW_DEPTH.maxMeters);
   let recentSnowfallCm = 0;
   const snowStart = Math.max(0, endIdx - 5);
   for (let i = snowStart; i <= endIdx; i++) {
@@ -266,7 +332,7 @@ function parseHourlyHistory(
   let maxDepth48M = 0;
   const depthStart = Math.max(0, endIdx - 47);
   for (let i = depthStart; i <= endIdx; i++) {
-    const d = finite(depths[i], 0, SNOW_DEPTH.maxMeters);
+    const d = depthMetersAt(i);
     if (d !== null && d > maxDepth48M) maxDepth48M = d;
   }
   let hadWarmHour = false;
@@ -275,11 +341,11 @@ function parseHourlyHistory(
   for (let i = thawStart; i <= endIdx; i++) {
     const temp = finite(temps[i], -60, 60);
     if (temp !== null && temp > 0.5) hadWarmHour = true;
-    const d = finite(depths[i], 0, SNOW_DEPTH.maxMeters);
+    const d = depthMetersAt(i);
     const s = finite(snows[i], 0, 200);
     if ((d !== null && d >= 0.005) || (s !== null && s > 0)) hadMoisture24 = true;
   }
-  return { recentThaw: hadWarmHour && hadMoisture24, recentSnowfallCm };
+  return { recentThaw: hadWarmHour && hadMoisture24, recentSnowfallCm, hrdpsCurrentDepthCm, bestCurrentDepthCm };
 }
 
 /** Map an Open-Meteo `current` JSON payload to game weather state. Returns null on malformed input. */
@@ -295,7 +361,6 @@ export function mapOpenMeteo(payload: unknown, fetchedAt = Date.now()): LiveWeat
   const precipitationMm = finite(current.precipitation ?? 0, 0, 500);
   const rainMm = finite(current.rain ?? 0, 0, 500);
   const snowfallCm = finite(current.snowfall ?? 0, 0, 200);
-  const snowDepthCm = parseSnowDepthCm(current.snow_depth);
   if (
     temperatureC === null || weatherCode === null || cloudCover === null ||
     windKmh === null || windDirDeg === null || precipitationMm === null ||
@@ -370,6 +435,13 @@ export function mapOpenMeteo(payload: unknown, fetchedAt = Date.now()): LiveWeat
     || code === 95 || code === 96 || code === 99;
 
   const history = parseHourlyHistory((payload as OpenMeteoPayload).hourly, observedAt);
+  const hrdpsDepthCm = parseSnowDepthCm(current.snow_depth_gem_hrdps_continental) ?? history.hrdpsCurrentDepthCm;
+  const fallbackDepthCm =
+    parseSnowDepthCm(current.snow_depth_best_match)
+    ?? parseSnowDepthCm(current.snow_depth)
+    ?? history.bestCurrentDepthCm;
+  const snowDepthModel: SnowDepthModel = hrdpsDepthCm !== null ? SNOW_DEPTH_MODEL : FALLBACK_WEATHER_MODEL;
+  const snowDepthCm = hrdpsDepthCm !== null ? hrdpsDepthCm : fallbackDepthCm;
 
   return {
     source: 'open-meteo',
@@ -388,6 +460,7 @@ export function mapOpenMeteo(payload: unknown, fetchedAt = Date.now()): LiveWeat
     rainMm,
     snowfallCm,
     snowDepthCm,
+    snowDepthModel,
     ...(history.recentThaw ? { recentThaw: true } : {}),
     ...(history.recentSnowfallCm > 0 ? { recentSnowfallCm: history.recentSnowfallCm } : {}),
     freezingRain,
@@ -416,6 +489,7 @@ function validReading(value: unknown): value is LiveWeatherReading {
     && finite(r.rainMm, 0, 500) !== null
     && finite(r.snowfallCm, 0, 200) !== null
     && (r.snowDepthCm === null || finite(r.snowDepthCm, 0, SNOW_DEPTH.maxCm) !== null)
+    && (r.snowDepthModel === SNOW_DEPTH_MODEL || r.snowDepthModel === FALLBACK_WEATHER_MODEL)
     && (r.recentThaw === undefined || typeof r.recentThaw === 'boolean')
     && (r.recentSnowfallCm === undefined || finite(r.recentSnowfallCm, 0, 500) !== null)
     && typeof r.freezingRain === 'boolean'
@@ -510,6 +584,7 @@ export async function fetchLiveWeather(options: FetchLiveWeatherOptions = {}): P
   if (!fetchFn) return null;
 
   const requestUrl = options.url ?? openMeteoUrl(point.lat, point.lon);
+  const fallbackUrl = options.url ? null : openMeteoFallbackUrl(point.lat, point.lon);
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const onCallerAbort = () => controller?.abort();
@@ -518,16 +593,38 @@ export async function fetchLiveWeather(options: FetchLiveWeatherOptions = {}): P
     options.signal.addEventListener('abort', onCallerAbort, { once: true });
   }
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  const readUrl = async (url: string): Promise<{ reading: LiveWeatherReading | null; networkError: boolean }> => {
+    let response: Response;
+    try {
+      response = await fetchFn(url, {
+        signal: controller?.signal,
+        headers: { Accept: 'application/json' },
+      });
+    } catch {
+      return { reading: null, networkError: true };
+    }
+    if (options.signal?.aborted || !response.ok) return { reading: null, networkError: false };
+    try {
+      const data: unknown = await response.json();
+      if (options.signal?.aborted) return { reading: null, networkError: false };
+      return { reading: mapOpenMeteo(data, nowMs), networkError: false };
+    } catch {
+      return { reading: null, networkError: false };
+    }
+  };
   try {
-    const response = await fetchFn(requestUrl, {
-      signal: controller?.signal,
-      headers: { Accept: 'application/json' },
-    });
-    if (options.signal?.aborted || !response.ok) return null;
-    const data: unknown = await response.json();
-    if (options.signal?.aborted) return null;
-    const reading = mapOpenMeteo(data, nowMs);
-    if (!reading) return null;
+    let { reading, networkError } = await readUrl(requestUrl);
+    if (
+      !reading
+      && !networkError
+      && fallbackUrl
+      && fallbackUrl !== requestUrl
+      && !options.signal?.aborted
+      && !controller?.signal.aborted
+    ) {
+      reading = (await readUrl(fallbackUrl)).reading;
+    }
+    if (!reading || options.signal?.aborted) return null;
     if (!bypassCache) {
       // Do not let an out-of-order response overwrite a fresher cached reading for the same area.
       const existing = readStoredLiveWeather(storage, areaId);
@@ -536,8 +633,6 @@ export async function fetchLiveWeather(options: FetchLiveWeatherOptions = {}): P
       }
     }
     return reading;
-  } catch {
-    return null;
   } finally {
     if (timer !== null) clearTimeout(timer);
     options.signal?.removeEventListener('abort', onCallerAbort);

@@ -109,6 +109,9 @@ async function runSuite(replacements = {}) {
   assert.match(liveMod.OPEN_METEO_URL, /latitude=46\.08&longitude=-61\.39/);
   assert.match(liveMod.OPEN_METEO_URL, /current=[^&]*snow_depth/);
   assert.match(liveMod.OPEN_METEO_URL, /hourly=snow_depth,temperature_2m,snowfall&past_days=2/);
+  assert.match(liveMod.OPEN_METEO_URL, /models=best_match,gem_hrdps_continental/);
+  assert.doesNotMatch(liveMod.openMeteoFallbackUrl(46.08, -61.39), /models=/);
+  assert.match(liveMod.openMeteoFallbackUrl(46.08, -61.39), /latitude=46\.08&longitude=-61\.39/);
   assert.doesNotMatch(liveMod.OPEN_METEO_URL, /key=|apikey=|token=/i);
   assert.equal(liveMod.openMeteoUrl(46.08, -61.39), liveMod.OPEN_METEO_URL);
   assert.match(liveMod.openMeteoUrl(46.01, -61.52), /latitude=46\.01&longitude=-61\.52/);
@@ -142,11 +145,11 @@ async function runSuite(replacements = {}) {
     assert.equal(weatherMod.liveWeatherOptionLabel(area.name), `Live (${area.name} now)`);
   }
   assert.deepEqual(liveMod.areaWeatherPoint('mabou'), { lat: 46.08, lon: -61.39 });
-  assert.equal(liveMod.liveWeatherCacheKey('mabou'), 'mmm.liveWeather.v2');
-  assert.equal(liveMod.liveWeatherCacheKey('porthood'), 'mmm.liveWeather.v2.porthood');
-  assert.equal(liveMod.liveWeatherCacheKey('PortHood'), 'mmm.liveWeather.v2.porthood');
-  assert.equal(liveMod.liveWeatherCacheKey(''), 'mmm.liveWeather.v2');
-  assert.equal(liveMod.liveWeatherCacheKey('../bad'), 'mmm.liveWeather.v2');
+  assert.equal(liveMod.liveWeatherCacheKey('mabou'), 'mmm.liveWeather.v3');
+  assert.equal(liveMod.liveWeatherCacheKey('porthood'), 'mmm.liveWeather.v3.porthood');
+  assert.equal(liveMod.liveWeatherCacheKey('PortHood'), 'mmm.liveWeather.v3.porthood');
+  assert.equal(liveMod.liveWeatherCacheKey(''), 'mmm.liveWeather.v3');
+  assert.equal(liveMod.liveWeatherCacheKey('../bad'), 'mmm.liveWeather.v3');
   // Unknown area converts its EPSG:2961 playable-bounds centre; without valid bounds it falls back to Mabou.
   const boundsPoint = liveMod.areaWeatherPoint('newarea', [620000, 5060000, 630000, 5070000]);
   assert.ok(boundsPoint.lat > 45.65 && boundsPoint.lat < 45.78 && boundsPoint.lon < -61.3 && boundsPoint.lon > -61.5);
@@ -245,9 +248,98 @@ async function runSuite(replacements = {}) {
   const recentSnowReading = liveMod.mapOpenMeteo(recentSnowPayload, 1000);
   assert.equal(recentSnowReading.recentSnowfallCm, 2.2);
   assert.equal(recentSnowReading.recentThaw, undefined);
-  // Old v1 cache key is ignored and invalid cached snowDepthCm is rejected.
+  // Multi-model Open-Meteo response: HRDPS snow depth (current hour and hourly history) beats best_match 0 cm;
+  // explicit HRDPS 0 cm stays 0 cm; missing/bad HRDPS falls back cleanly to best_match.
+  const hrdpsPayload = {
+    ...mkPayload({ time: '2026-12-14T07:25', temperature_2m: -1.5, snow_depth: 0, weather_code: 3, cloud_cover: 90 }),
+    hourly: {
+      time: ['2026-12-14T05:00', '2026-12-14T06:00', '2026-12-14T07:00', '2026-12-14T08:00'],
+      snow_depth_best_match: [0, 0, 0, 0],
+      snow_depth_gem_hrdps_continental: [0.05, 0.04, 0.04, 0.03],
+      temperature_2m_best_match: [-2.0, -1.8, -1.5, -1.0],
+      temperature_2m_gem_hrdps_continental: [-2.5, -2.1, -1.7, -1.2],
+      snowfall_best_match: [0, 0.2, 0.3, 0],
+      snowfall_gem_hrdps_continental: [0, 0, 0, 0],
+    },
+  };
+  const hrdpsReading = liveMod.mapOpenMeteo(hrdpsPayload, 1000);
+  assert.equal(hrdpsReading.snowDepthCm, 4, 'HRDPS snow_depth (4 cm) overrides best_match 0 cm');
+  assert.equal(hrdpsReading.snowDepthModel, 'gem_hrdps_continental');
+  assert.equal(hrdpsReading.recentSnowfallCm, 0.5, 'best_match hourly snowfall is read from suffixed key');
+  assert.equal(liveMod.hasSnowOnGround(hrdpsReading), true);
+
+  // Explicit HRDPS 0 cm must NOT be overwritten by a non-zero best_match value.
+  const hrdpsZeroPayload = {
+    ...mkPayload({ time: '2026-12-15T02:00', temperature_2m: 9.0, snow_depth: 0.05, weather_code: 3 }),
+    hourly: {
+      time: ['2026-12-15T01:00', '2026-12-15T02:00'],
+      snow_depth_best_match: [0.05, 0.05],
+      snow_depth_gem_hrdps_continental: [0, 0],
+      temperature_2m_best_match: [8.5, 9.0],
+      snowfall_best_match: [0, 0],
+    },
+  };
+  const hrdpsZeroReading = liveMod.mapOpenMeteo(hrdpsZeroPayload, 1000);
+  assert.equal(hrdpsZeroReading.snowDepthCm, 0, 'explicit HRDPS 0 cm is kept over best_match');
+  assert.equal(hrdpsZeroReading.snowDepthModel, 'gem_hrdps_continental');
+  assert.equal(liveMod.hasSnowOnGround(hrdpsZeroReading), false);
+
+  // Missing, null or out-of-range HRDPS snow_depth falls back to best_match.
+  for (const missingHrdps of [null, undefined, -0.02, 99, 'bad']) {
+    const fbPayload = {
+      ...mkPayload({ time: '2026-12-14T07:25', temperature_2m: -1.5, snow_depth: 0.03, weather_code: 3 }),
+      hourly: {
+        time: ['2026-12-14T06:00', '2026-12-14T07:00'],
+        snow_depth_best_match: [0.03, 0.03],
+        snow_depth_gem_hrdps_continental: [missingHrdps, missingHrdps],
+        temperature_2m_best_match: [-2.0, -1.5],
+        snowfall_best_match: [0, 0],
+      },
+    };
+    const fbReading = liveMod.mapOpenMeteo(fbPayload, 1000);
+    assert.equal(fbReading.snowDepthCm, 3, `missing/bad HRDPS (${String(missingHrdps)}) falls back to best_match 3 cm`);
+    assert.equal(fbReading.snowDepthModel, 'best_match');
+  }
+
+  // HRDPS hourly history supplies snow moisture for recentThaw even when best_match hourly snow_depth is 0.
+  const hrdpsThawPayload = {
+    ...mkPayload({ time: '2026-12-14T18:15', temperature_2m: -1.5, snow_depth: 0, weather_code: 0 }),
+    hourly: {
+      time: ['2026-12-14T12:00', '2026-12-14T15:00', '2026-12-14T18:00'],
+      snow_depth_best_match: [0, 0, 0],
+      snow_depth_gem_hrdps_continental: [0.06, 0.04, 0.03],
+      temperature_2m_best_match: [2.0, 0.8, -1.5],
+      snowfall_best_match: [0, 0, 0],
+    },
+  };
+  const hrdpsThawReading = liveMod.mapOpenMeteo(hrdpsThawPayload, 1000);
+  assert.equal(hrdpsThawReading.snowDepthCm, 3);
+  assert.equal(hrdpsThawReading.snowDepthModel, 'gem_hrdps_continental');
+  assert.equal(hrdpsThawReading.recentThaw, true, 'HRDPS hourly snow depth triggers recentThaw even when best_match is 0');
+
+  // hasSnowOnGround boundary checks.
+  assert.equal(liveMod.hasSnowOnGround(null), false);
+  assert.equal(liveMod.hasSnowOnGround({ snowDepthCm: null }), false);
+  assert.equal(liveMod.hasSnowOnGround({ snowDepthCm: 0 }), false);
+  assert.equal(liveMod.hasSnowOnGround({ snowDepthCm: 0.9 }), false);
+  assert.equal(liveMod.hasSnowOnGround({ snowDepthCm: 1 }), true);
+  assert.equal(liveMod.hasSnowOnGround({ snowDepthCm: 4 }), true);
+
+  // Old v1 and v2 cache keys are ignored, and cached entries missing/invalid snowDepthModel or snowDepthCm are rejected.
   const v1OnlyStore = memoryStore({ 'mmm.liveWeather.v1': JSON.stringify({ ...clearR, fetchedAt: 1000 }) });
   assert.equal(liveMod.readCachedLiveWeather(1500, v1OnlyStore), null, 'legacy v1 cache entry is ignored');
+  const v2OnlyStore = memoryStore({
+    'mmm.liveWeather.v2': JSON.stringify({ ...clearR, fetchedAt: 1000 }),
+    'mmm.liveWeather.v2.porthood': JSON.stringify({ ...clearR, fetchedAt: 1000 }),
+  });
+  assert.equal(liveMod.readCachedLiveWeather(1500, v2OnlyStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou'), null, 'legacy v2 Mabou cache entry is ignored');
+  assert.equal(liveMod.readCachedLiveWeather(1500, v2OnlyStore, liveMod.LIVE_WEATHER_TTL_MS, 'porthood'), null, 'legacy v2 Port Hood cache entry is ignored');
+  for (const badModel of [undefined, null, '', 'ecmwf_ifs025', 42]) {
+    const badModelStore = memoryStore({
+      [liveMod.LIVE_WEATHER_CACHE_KEY]: JSON.stringify({ ...clearR, fetchedAt: 1000, snowDepthModel: badModel }),
+    });
+    assert.equal(liveMod.readCachedLiveWeather(1500, badModelStore), null, `invalid cached snowDepthModel (${String(badModel)}) rejected`);
+  }
   for (const badCachedDepth of [undefined, -1, 999, '4']) {
     const badDepthStore = memoryStore({
       [liveMod.LIVE_WEATHER_CACHE_KEY]: JSON.stringify({ ...clearR, fetchedAt: 1000, snowDepthCm: badCachedDepth }),
@@ -374,12 +466,42 @@ async function runSuite(replacements = {}) {
   resolveOlder();
   await olderReq;
   assert.equal(liveMod.readCachedLiveWeather(t0 + 6000, oooStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou')?.temperatureC, 14, 'older out-of-order response must not overwrite fresher cache');
-  // Offline fallback for an uncached area returns null and never falls back to Mabou's cached reading.
+  // Network fallback: if the multi-model request returns HTTP 400 (model retired/failed), fetchLiveWeather falls back to plain best_match URL.
+  const fbUrls = [];
+  const fbStore = memoryStore();
+  const fbRes = await liveMod.fetchLiveWeather({
+    areaId: 'mabou',
+    nowMs: t0,
+    storage: fbStore,
+    fetchImpl: async url => {
+      const s = String(url);
+      fbUrls.push(s);
+      if (s.includes('models=best_match,gem_hrdps_continental')) {
+        return { ok: false, status: 400, json: async () => ({ error: true }) };
+      }
+      return { ok: true, json: async () => mkPayload({ weather_code: 3, temperature_2m: -1, snow_depth: 0.03 }) };
+    },
+  });
+  assert.equal(fbUrls.length, 2, 'failed multi-model request falls back once to plain best_match URL');
+  assert.match(fbUrls[0], /models=best_match,gem_hrdps_continental/);
+  assert.doesNotMatch(fbUrls[1], /models=/);
+  assert.equal(fbRes?.snowDepthCm, 3);
+  assert.equal(fbRes?.snowDepthModel, 'best_match');
+  assert.equal(liveMod.readCachedLiveWeather(t0 + 60_000, fbStore, liveMod.LIVE_WEATHER_TTL_MS, 'mabou')?.snowDepthModel, 'best_match');
+
+  // Offline network error makes only one request (does not retry fallback URL while offline).
+  let offlineCalls = 0;
   assert.equal(
-    await liveMod.fetchLiveWeather({ areaId: 'westbay', nowMs: t0 + 12 * 60_000, fetchImpl: async () => { throw Error('offline'); }, storage: store }),
+    await liveMod.fetchLiveWeather({
+      areaId: 'westbay',
+      nowMs: t0 + 12 * 60_000,
+      fetchImpl: async () => { offlineCalls++; throw Error('offline'); },
+      storage: store,
+    }),
     null,
     'offline uncached area returns null rather than another area cache',
   );
+  assert.equal(offlineCalls, 1, 'offline network error stops after one attempt');
   const expired = await liveMod.fetchLiveWeather({ nowMs: t0 + 16 * 60_000, fetchImpl: fakeFetch, storage: store });
   assert.equal(expired.mood, 'snow'); assert.equal(calls, 4, '16 min old Mabou cache refetches');
   assert.equal(liveMod.readCachedLiveWeather(t0 + 16 * 60_000, store, liveMod.LIVE_WEATHER_TTL_MS, 'porthood')?.mood, 'rain', 'Port Hood 6-min cache stays valid when Mabou expires');
@@ -966,8 +1088,8 @@ if (process.argv.includes('--mutations')) {
       'const bypassCache =\n    !validExplicitArea &&\n    hasExplicitCoords &&\n    (point.lat !== MABOU_WEATHER_LAT || point.lon !== MABOU_WEATHER_LON);',
       'const bypassCache = false;'],
     ['M27 aborted superseded request still writes cache', 'web/src/live-weather.ts', liveSrc,
-      'if (options.signal?.aborted || !response.ok) return null;\n    const data: unknown = await response.json();\n    if (options.signal?.aborted) return null;',
-      'if (!response.ok) return null;\n    const data: unknown = await response.json();'],
+      '    if (options.signal?.aborted || !response.ok) return { reading: null, networkError: false };\n    try {\n      const data: unknown = await response.json();\n      if (options.signal?.aborted) return { reading: null, networkError: false };\n      return { reading: mapOpenMeteo(data, nowMs), networkError: false };\n    } catch {\n      return { reading: null, networkError: false };\n    }\n  };\n  try {\n    let { reading, networkError } = await readUrl(requestUrl);\n    if (\n      !reading\n      && !networkError\n      && fallbackUrl\n      && fallbackUrl !== requestUrl\n      && !options.signal?.aborted\n      && !controller?.signal.aborted\n    ) {\n      reading = (await readUrl(fallbackUrl)).reading;\n    }\n    if (!reading || options.signal?.aborted) return null;',
+      '    if (!response.ok) return { reading: null, networkError: false };\n    try {\n      const data: unknown = await response.json();\n      return { reading: mapOpenMeteo(data, nowMs), networkError: false };\n    } catch {\n      return { reading: null, networkError: false };\n    }\n  };\n  try {\n    let { reading, networkError } = await readUrl(requestUrl);\n    if (!reading) return null;'],
     ['M28 out-of-order older response overwrites fresher cache', 'web/src/live-weather.ts', liveSrc,
       'if (!existing || existing.fetchedAt <= reading.fetchedAt || existing.fetchedAt - reading.fetchedAt > ttlMs) {',
       'if (true) {'],
@@ -1004,6 +1126,27 @@ if (process.argv.includes('--mutations')) {
     ['M39 highway report disables camera precedence during shift spell', 'web/src/road-conditions.ts', roadSrc,
       'const cameraActive = isCameraInputFresh(camera, nowMs);',
       'const cameraActive = resolved.source === \'weather+camera\';'],
+    ['M40 Canadian HRDPS model omitted from Open-Meteo URL', 'web/src/live-weather.ts', liveSrc,
+      '`&models=${FALLBACK_WEATHER_MODEL},${SNOW_DEPTH_MODEL}` +',
+      "'' +"],
+    ['M41 HRDPS snow_depth ignored in mapOpenMeteo', 'web/src/live-weather.ts', liveSrc,
+      'const hrdpsDepthCm = parseSnowDepthCm(current.snow_depth_gem_hrdps_continental) ?? history.hrdpsCurrentDepthCm;',
+      'const hrdpsDepthCm = null;'],
+    ['M42 best_match snow_depth fallback removed when HRDPS is missing', 'web/src/live-weather.ts', liveSrc,
+      'const snowDepthCm = hrdpsDepthCm !== null ? hrdpsDepthCm : fallbackDepthCm;',
+      'const snowDepthCm = hrdpsDepthCm;'],
+    ['M43 multi-model HTTP failure stops falling back to plain best_match URL', 'web/src/live-weather.ts', liveSrc,
+      'reading = (await readUrl(fallbackUrl)).reading;',
+      'reading = null;'],
+    ['M44 cache key left on v2 instead of v3', 'web/src/live-weather.ts', liveSrc,
+      "export const LIVE_WEATHER_CACHE_KEY = 'mmm.liveWeather.v3';",
+      "export const LIVE_WEATHER_CACHE_KEY = 'mmm.liveWeather.v2';"],
+    ['M45 cached reading accepted without valid snowDepthModel', 'web/src/live-weather.ts', liveSrc,
+      '&& (r.snowDepthModel === SNOW_DEPTH_MODEL || r.snowDepthModel === FALLBACK_WEATHER_MODEL)',
+      '&& true'],
+    ['M46 HRDPS hourly snow depth history ignored', 'web/src/live-weather.ts', liveSrc,
+      'const hrdpsDepths = Array.isArray(h.snow_depth_gem_hrdps_continental) ? h.snow_depth_gem_hrdps_continental : [];',
+      'const hrdpsDepths: unknown[] = [];'],
   ];
 
   for (const [name, file, source, from, to] of mutants) {

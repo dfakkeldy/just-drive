@@ -190,11 +190,11 @@ try {
     source: `(() => {
       if (window.top !== window) return;
       try {
-        localStorage.setItem('mmm.liveWeather.v2', JSON.stringify({
+        localStorage.setItem('mmm.liveWeather.v3', JSON.stringify({
           source: 'open-meteo', fetchedAt: Date.now() - 10000, observedAt: '2026-11-29T10:00',
           weatherCode: 73, mood: 'snow', rain: 'steady', snowfallIntensity: 'steady', precipAmount: 0.65,
           temperatureC: -5, windKmh: 22, windDirDeg: 300, cloudCover: 95,
-          precipitationMm: 1.5, rainMm: 0, snowfallCm: 3.0, snowDepthCm: 10, freezingRain: false, storm: false,
+          precipitationMm: 1.5, rainMm: 0, snowfallCm: 3.0, snowDepthCm: 10, snowDepthModel: 'gem_hrdps_continental', freezingRain: false, storm: false,
         }));
       } catch {}
     })();`,

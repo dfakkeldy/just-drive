@@ -174,7 +174,7 @@ try {
   const liveMock = await c.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `
       localStorage.removeItem('mmm.shift.v1');
-      localStorage.removeItem('mmm.liveWeather.v2');
+      localStorage.removeItem('mmm.liveWeather.v3');
       const _origFetch = window.fetch.bind(window);
       window.fetch = (input, init) => {
         const u = typeof input === 'string' ? input : input.url;

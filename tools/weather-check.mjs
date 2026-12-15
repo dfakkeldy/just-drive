@@ -82,7 +82,7 @@ assert.equal(read('hour=22').chosen, false, 'a tool hour alone is not a player c
     assert.ok(formatLiveWeatherSummary(null, '16:35', false, area.name).startsWith(`${area.name} now · 16:35 Atlantic · Clear (offline fallback)`));
     const pt = areaWeatherPoint(area.id);
     assert.match(areaOpenMeteoUrl(area.id), new RegExp(`latitude=${pt.lat}&longitude=${pt.lon}`));
-    assert.equal(liveWeatherCacheKey(area.id), area.id === 'mabou' ? 'mmm.liveWeather.v2' : `mmm.liveWeather.v2.${area.id}`);
+    assert.equal(liveWeatherCacheKey(area.id), area.id === 'mabou' ? 'mmm.liveWeather.v3' : `mmm.liveWeather.v3.${area.id}`);
   }
 }
 

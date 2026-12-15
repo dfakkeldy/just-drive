@@ -15,6 +15,7 @@ import {
   type CameraClassification,
   type CameraRoadInput,
 } from './highway-camera-classifier';
+import { fetchLiveWeather, hasSnowOnGround, readCachedLiveWeather } from './live-weather';
 import type { Site } from './site';
 
 export interface HighwayCamerasPanelOptions {
@@ -30,9 +31,13 @@ export interface HighwayCamerasPanelOptions {
   onRoadCondition?: (input: CameraRoadInput | null, classification: CameraClassification | null) => void;
   /** Supplies the parent's current weather & clock query params so embedded Live 3D iframes share weather without a second Open-Meteo loop. */
   getPreviewWeatherParams?: () => URLSearchParams | undefined;
+  /** Whether live weather is active on the parent page (switches matched game still to winter when snow is on the ground). */
+  liveWeather?: boolean;
+  /** Optional Open-Meteo fetch override for deterministic tests. */
+  fetchLiveWeatherImpl?: typeof fetch;
   /** Optional URL resolver for tests (defaults to `cam.imageUrl`). */
   resolveImageUrl?: (cam: HighwayCamera, cacheBust?: number) => string;
-  /** Optional still URL resolver (defaults to `cam.offlineStillPath`). */
+  /** Optional still URL resolver (defaults to `cam.offlineWinterStillPath` on snow, else `cam.offlineStillPath`). */
   resolveStillUrl?: (cam: HighwayCamera) => string;
   /** Optional clock for deterministic tests. */
   now?: () => Date;
@@ -42,6 +47,7 @@ export interface HighwayCamerasPanelHandle {
   readonly element: HTMLDetailsElement;
   readonly lastClassification: () => CameraClassification | null;
   loadLiveCameras(force?: boolean): void;
+  setAreaSnowOnGround(areaId: string, hasSnow: boolean): void;
   teardownLiveViews(): void;
 }
 
@@ -104,7 +110,14 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
   const now = options.now ?? (() => new Date());
   const cameras = camerasForArea(options.areaId);
   const resolveImage = options.resolveImageUrl ?? ((cam, bust) => (bust ? `${cam.imageUrl}?t=${bust}` : cam.imageUrl));
-  const resolveStill = options.resolveStillUrl ?? (cam => cam.offlineStillPath);
+  const areaSnow = new Map<string, boolean>();
+  const stillFor = (cam: HighwayCamera): string => {
+    if (options.resolveStillUrl) return options.resolveStillUrl(cam);
+    if (options.liveWeather === false) return cam.offlineStillPath;
+    if (areaSnow.has(cam.area)) return areaSnow.get(cam.area) ? cam.offlineWinterStillPath : cam.offlineStillPath;
+    const cached = readCachedLiveWeather(now().getTime(), undefined, undefined, cam.area);
+    return hasSnowOnGround(cached) ? cam.offlineWinterStillPath : cam.offlineStillPath;
+  };
   const isOffline = () => Boolean(options.offline || (typeof navigator !== 'undefined' && navigator.onLine === false));
 
   const details = document.createElement('details');
@@ -144,6 +157,12 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
   let loadedOnce = false;
   let lastFetchMs = 0;
   let classificationGen = 0;
+  const areaStillGen = new Map<string, number>();
+  const bumpAreaStillGen = (areaId: string): number => {
+    const next = (areaStillGen.get(areaId) ?? 0) + 1;
+    areaStillGen.set(areaId, next);
+    return next;
+  };
 
   const affectsActiveArea = (cam: HighwayCamera) => cam.supportsClassifier && cam.area === options.areaId;
   const clearClassification = (badgeText = DEFAULT_BADGE) => {
@@ -247,7 +266,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
     stillImg.height = 446;
     stillImg.loading = 'lazy';
     stillImg.decoding = 'async';
-    stillImg.src = resolveStill(cam);
+    stillImg.src = stillFor(cam);
 
     const stillFallback = document.createElement('div');
     stillFallback.className = 'hcFallback';
@@ -408,12 +427,43 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
     img.src = resolveImage(b.cam, bust);
   }
 
+  function applyAreaSnow(areaId: string, hasSnow: boolean): void {
+    areaSnow.set(areaId, hasSnow);
+    for (const b of bindings) {
+      if (b.cam.area !== areaId) continue;
+      const next = stillFor(b.cam);
+      if (b.stillImg.getAttribute('src') !== next) {
+        b.stillFailed = false;
+        b.stillImg.src = next;
+      }
+    }
+  }
+
+  function refreshStillWeather(force = false): void {
+    if (options.liveWeather === false || options.resolveStillUrl || isOffline()) return;
+    const areas = [...new Set(bindings.map(b => b.cam.area))];
+    for (const areaId of areas) {
+      const reqGen = bumpAreaStillGen(areaId);
+      void fetchLiveWeather({
+        areaId,
+        forceRefresh: force,
+        nowMs: now().getTime(),
+        fetchImpl: options.fetchLiveWeatherImpl,
+      }).then(reading => {
+        if (reqGen !== areaStillGen.get(areaId) || isOffline()) return;
+        const effective = reading ?? readCachedLiveWeather(now().getTime(), undefined, undefined, areaId);
+        applyAreaSnow(areaId, hasSnowOnGround(effective));
+      });
+    }
+  }
+
   function loadLiveCameras(force = false): void {
     if (loadedOnce && !force) return;
     loadedOnce = true;
     classificationGen++;
     lastFetchMs = Date.now();
     const offlineNow = isOffline();
+    if (!offlineNow) refreshStillWeather(force);
     const bust = force ? Math.floor(lastFetchMs / 1000) : undefined;
     for (const b of bindings) {
       if (!b.cam.termsAllowed || !b.img) continue;
@@ -436,6 +486,7 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('offline', () => {
       classificationGen++;
+      for (const b of bindings) bumpAreaStillGen(b.cam.area);
       for (const b of bindings) {
         b.loadGen++;
         if (b.loading && b.img) {
@@ -502,10 +553,16 @@ export function mountHighwayCamerasPanel(options: HighwayCamerasPanelOptions): H
     }
   }
 
+  function setAreaSnowOnGround(areaId: string, hasSnow: boolean): void {
+    bumpAreaStillGen(areaId);
+    applyAreaSnow(areaId, hasSnow);
+  }
+
   return {
     element: details,
     lastClassification: () => lastClassification,
     loadLiveCameras,
+    setAreaSnowOnGround,
     teardownLiveViews,
   };
 }
