@@ -1,6 +1,7 @@
 import { HIGHLAND_BULL_POSITION } from './animals';
 import { RAIL } from './guardrail-rules';
 import { PAINTER, painterDust } from './painter-rules';
+import { readSite } from './site';
 import type { Road } from './roads';
 
 export const BULL_PAINT = Object.freeze({
@@ -58,6 +59,50 @@ export function bullPaintAvailable(info: BullPaintAvailability): boolean {
 /** True when the URL requests starting at the Highland bull easel (`?trip=paint-bull`). */
 export function isBullPaintTrip(params: Pick<URLSearchParams, 'get'>): boolean {
   return params.get('trip')?.trim().toLowerCase() === BULL_PAINT.tripId;
+}
+
+const EXPLICIT_CAR_RIDES = new Set(['car', 'truck', 'horse', 'bike', 'drone', 'sxs', 'sxs-utility', 'sxs-crew', 'sxs-cabin']);
+const PAINT_VEHICLES = new Set(['car', 'truck', 'bike', 'sxs', 'sxs-utility', 'sxs-crew', 'sxs-cabin']);
+
+/**
+ * Expand a Highland bull painting trip query (`?trip=paint-bull`).
+ * Explicit contradictory area, 1884 era, or non-painting ride (`drone`, `horse`) cancels the trip.
+ * Otherwise picks `vehicle=car` when no explicit ride is given, so a saved standalone drone never blocks
+ * the easel and is never overwritten in localStorage.
+ */
+export function bullPaintParams(params: URLSearchParams, siteEra?: string | null): URLSearchParams {
+  if (!isBullPaintTrip(params)) return params;
+  const result = new URLSearchParams(params);
+  const area = params.get('area');
+  const era = siteEra ?? params.get('era') ?? null;
+  const rawVehicle = params.get('vehicle');
+  const rawCar = params.get('car');
+  const explicitRide = rawVehicle ?? (rawCar && EXPLICIT_CAR_RIDES.has(rawCar) ? rawCar : null);
+  if ((area && area !== 'mabou') || era === '1884' || (explicitRide && !PAINT_VEHICLES.has(explicitRide))) {
+    result.delete('trip');
+    return result;
+  }
+  if (!explicitRide) result.set('vehicle', 'car');
+  for (const key of ['start', 'road', 'f', 'dir']) result.delete(key);
+  return result;
+}
+
+/** Canonicalise a `?trip=paint-bull` link on boot before area and vehicle settings read location. */
+export function bootBullPaintParams(params: URLSearchParams): URLSearchParams {
+  if (!isBullPaintTrip(params)) return params;
+  const site = typeof location !== 'undefined'
+    ? readSite(location.hostname, location.pathname, params)
+    : { brand: 'mail' as const, area: null, era: null };
+  const next = bullPaintParams(params, site.era);
+  if (typeof location === 'undefined' || typeof history === 'undefined') return next;
+  const path = site.brand === 'just' && isBullPaintTrip(next) ? '/mabou' : location.pathname;
+  const query = next.toString();
+  const target = query ? `${path}?${query}${location.hash}` : `${path}${location.hash}`;
+  const current = `${location.pathname}${location.search}${location.hash}`;
+  if (target !== current) {
+    history.replaceState(history.state, '', target);
+  }
+  return next;
 }
 
 /** Mail mode joke: painting never freezes or holds the shift clock. */

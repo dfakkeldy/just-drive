@@ -5,6 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
 import * as rules from '../web/src/bull-paint-rules.ts';
+import { chooseMode } from '../web/src/mode.ts';
+import { vehicleChoice } from '../web/src/vehicle-choice.ts';
 import { PAINTER, painterPose } from '../web/src/painter-rules.ts';
 import { SceneRoad } from '../web/src/road-scene-rules.ts';
 
@@ -39,8 +41,10 @@ function verify(m, label = 'base') {
   const {
     BULL_PAINT,
     BullPaintSessionState,
+    bootBullPaintParams,
     bullHeadTurnAt,
     bullPaintAvailable,
+    bullPaintParams,
     bullPalette,
     bullPromptCopy,
     computeEaselStance,
@@ -66,9 +70,53 @@ function verify(m, label = 'base') {
   assert.equal(bullPaintAvailable({ areaId: 'mabou', era: 'today', bare: false, drone: false, tour: true, multiplayer: false }), false, `${label}: tour excluded`);
   assert.equal(bullPaintAvailable({ areaId: 'mabou', era: 'today', bare: true, drone: false, tour: false, multiplayer: false }), false, `${label}: bare excluded`);
 
-  // Trip URL helper
+  // Trip URL helper & boot canonicalisation
   assert.equal(isBullPaintTrip(new URLSearchParams('trip=paint-bull')), true, `${label}: trip=paint-bull`);
   assert.equal(isBullPaintTrip(new URLSearchParams('trip=church-parcel')), false, `${label}: other trip ignored`);
+  {
+    const bare = bullPaintParams(new URLSearchParams('trip=paint-bull'));
+    assert.equal(bare.get('trip'), 'paint-bull', `${label}: bare bull trip kept`);
+    assert.equal(bare.get('vehicle'), 'car', `${label}: bare bull trip defaults to car so saved drone never blocks it`);
+    const withSxs = bullPaintParams(new URLSearchParams('trip=paint-bull&vehicle=sxs&start=mabou-harbour-road'));
+    assert.equal(withSxs.get('trip'), 'paint-bull', `${label}: explicit sxs keeps bull trip`);
+    assert.equal(withSxs.get('vehicle'), 'sxs', `${label}: explicit sxs preserved`);
+    assert.equal(withSxs.has('start'), false, `${label}: conflicting start cleared`);
+    const badArea = bullPaintParams(new URLSearchParams('trip=paint-bull&area=judique'));
+    assert.equal(badArea.has('trip'), false, `${label}: non-Mabou area cancels bull trip`);
+    const badEra = bullPaintParams(new URLSearchParams('trip=paint-bull&era=1884'));
+    assert.equal(badEra.has('trip'), false, `${label}: 1884 era cancels bull trip`);
+    const badDrone = bullPaintParams(new URLSearchParams('trip=paint-bull&vehicle=drone'));
+    assert.equal(badDrone.has('trip'), false, `${label}: explicit drone cancels bull trip`);
+    const badHorse = bullPaintParams(new URLSearchParams('trip=paint-bull&vehicle=horse'));
+    assert.equal(badHorse.has('trip'), false, `${label}: explicit horse cancels bull trip`);
+    const unrelated = new URLSearchParams('mode=explore&vehicle=drone');
+    assert.strictEqual(bullPaintParams(unrelated), unrelated, `${label}: unrelated query untouched`);
+
+    const savedLoc = globalThis.location;
+    const savedHist = globalThis.history;
+    try {
+      let replaced = '';
+      globalThis.location = { hostname: 'mmm.fakkeldy.ca', pathname: '/', search: '?trip=paint-bull', hash: '' };
+      globalThis.history = { state: null, replaceState(_s, _t, u) { replaced = String(u); } };
+      const booted = bootBullPaintParams(new URLSearchParams('trip=paint-bull'));
+      assert.equal(booted.get('vehicle'), 'car', `${label}: boot sets vehicle=car`);
+      assert.equal(replaced, '/?trip=paint-bull&vehicle=car', `${label}: boot canonicalises mail host URL`);
+
+      replaced = '';
+      globalThis.location = { hostname: 'justdrive.fakkeldy.ca', pathname: '/judique', search: '?trip=paint-bull', hash: '' };
+      const bootedJust = bootBullPaintParams(new URLSearchParams('trip=paint-bull'));
+      assert.equal(bootedJust.get('trip'), 'paint-bull', `${label}: boot keeps bull trip on Just Drive`);
+      assert.equal(replaced, '/mabou?trip=paint-bull&vehicle=car', `${label}: boot routes Just Drive to /mabou`);
+
+      replaced = '';
+      globalThis.location = { hostname: 'justdrive.fakkeldy.ca', pathname: '/mabou-1884', search: '?trip=paint-bull', hash: '' };
+      const booted1884 = bootBullPaintParams(new URLSearchParams('trip=paint-bull'));
+      assert.equal(booted1884.has('trip'), false, `${label}: boot cancels bull trip on 1884 path`);
+    } finally {
+      if (savedLoc === undefined) delete globalThis.location; else globalThis.location = savedLoc;
+      if (savedHist === undefined) delete globalThis.history; else globalThis.history = savedHist;
+    }
+  }
 
   // 2. Mode-separated gallery keys & controller Y badge
   assert.notEqual(galleryStorageKey(true), galleryStorageKey(false), `${label}: mail and explore use separate gallery keys`);
@@ -284,7 +332,52 @@ assert.ok(studioSrc.includes('else if (!this.titleEdited)'), 'studio preserves e
 assert.ok(!/shift\.clockHold\s*=[^\n]*bullPaint/.test(mainSrc), 'main.ts shift.clockHold never holds the mail clock for bullPaint');
 assert.ok(mainSrc.includes("ev.code === 'KeyL' || ev.code === 'KeyM' || ev.code === 'KeyP' || ev.code === 'KeyI' || ev.code === 'KeyO'"), 'capture key handler blocks L/M/P/I/O behind the easel');
 assert.ok(mainSrc.includes('!interiors.busy && !bullPaint?.busy && (mode === \'drive\' || drone.active)'), 'canSavePicture blocks road screenshots while painting');
+assert.ok(mainSrc.includes('bootBullPaintParams('), 'main.ts canonicalises ?trip=paint-bull on boot');
 assert.ok(mainSrc.includes('if (bullPaint && bullPaintTrip && !multiplayer?.choice.on)'), 'pinned trip respects multiplayer gate');
+assert.ok(mainSrc.includes('placed = placeVisit(bx, bz, BULL_PAINT.placeSpawn.heading);') && mainSrc.includes('if (placed) bullPaint.requestAutoOpen();'), 'main.ts checks placeVisit result before arming auto-open');
+assert.ok(mainSrc.includes('!churchTrip && !bullPaintTrip'), 'main.ts disables depotAutoLoad on ?trip=paint-bull');
+assert.ok(mainSrc.includes('if (animals) animals.drone = droneVehicle;'), 'main.ts marks animals for standalone drone mode');
+assert.ok(!mainSrc.includes("if (ride.kind !== 'drone') animals?.update"), 'main.ts no longer skips animals.update for standalone drone');
+
+// Title-card mode and vehicle choices keep ?trip=paint-bull for paintable rides and clear it for drone
+{
+  const savedLoc = globalThis.location;
+  const savedLs = globalThis.localStorage;
+  const savedSs = globalThis.sessionStorage;
+  try {
+    const ls = makeMemoryStorage();
+    const ss = makeMemoryStorage();
+    globalThis.localStorage = ls;
+    globalThis.sessionStorage = ss;
+    let reloads = 0;
+    globalThis.location = { hostname: 'mmm.fakkeldy.ca', pathname: '/', search: '?trip=paint-bull&vehicle=car', hash: '', reload() { reloads++; } };
+    chooseMode('explore');
+    assert.equal(reloads, 1, 'chooseMode reloads cleanly keeping ?trip=paint-bull');
+    assert.equal(new URLSearchParams(globalThis.location.search).get('trip'), 'paint-bull', 'chooseMode preserves trip=paint-bull');
+
+    globalThis.location = { hostname: 'mmm.fakkeldy.ca', pathname: '/', search: '?trip=paint-bull&vehicle=car&mode=mail', hash: '', reload() { reloads++; } };
+    chooseMode('explore');
+    assert.equal(new URLSearchParams(globalThis.location.search).get('trip'), 'paint-bull', 'chooseMode with explicit mode preserves trip=paint-bull');
+    assert.equal(new URLSearchParams(globalThis.location.search).get('mode'), 'explore', 'chooseMode updates mode');
+
+    const fakeVehicle = { x: 1, z: 2, heading: 0, y: 10, bounds: null, place() {} };
+    globalThis.location = { hostname: 'mmm.fakkeldy.ca', pathname: '/', search: '?trip=paint-bull&vehicle=car', hash: '', reload() { reloads++; } };
+    vehicleChoice('car', fakeVehicle).choose('sxs');
+    const qSxs = new URLSearchParams(globalThis.location.search);
+    assert.equal(qSxs.get('trip'), 'paint-bull', 'vehicleChoice keeps trip=paint-bull when switching to sxs');
+    assert.equal(qSxs.get('vehicle'), 'sxs', 'vehicleChoice switches vehicle to sxs');
+
+    globalThis.location = { hostname: 'mmm.fakkeldy.ca', pathname: '/', search: '?trip=paint-bull&vehicle=car', hash: '', reload() { reloads++; } };
+    vehicleChoice('car', fakeVehicle).choose('drone');
+    const qDrone = new URLSearchParams(globalThis.location.search);
+    assert.equal(qDrone.has('trip'), false, 'vehicleChoice clears trip=paint-bull when switching to drone');
+    assert.equal(qDrone.get('vehicle'), 'drone', 'vehicleChoice switches vehicle to drone');
+  } finally {
+    if (savedLoc === undefined) delete globalThis.location; else globalThis.location = savedLoc;
+    if (savedLs === undefined) delete globalThis.localStorage; else globalThis.localStorage = savedLs;
+    if (savedSs === undefined) delete globalThis.sessionStorage; else globalThis.sessionStorage = savedSs;
+  }
+}
 assert.ok(mainSrc.includes('if ((shift.ended || endings.busy) && bullPaint?.busy) bullPaint.closeForShiftEnd()'), 'closing time and endings close easel cleanly');
 assert.ok(readFileSync(resolve(ROOT, 'web/src/gamepad.ts'), 'utf8').includes('#bullPaintModal'), 'gamepad MENUS registers #bullPaintModal');
 assert.ok(mainSrc.includes('interiors.busy || !!bullPaint?.busy'), 'Escape leaves bullPaint before toggling pause');
@@ -307,6 +400,9 @@ if (process.argv.includes('--mutations')) {
     ['dust during wet weather', 'if (args.wetWeather || args.strokes <= 0) return false;', 'if (args.strokes <= 0) return false;'],
     ['leak mail word into Just Drive comment', "if (ctx.mailMode) {", "if (true) {"],
     ['uncapped local-storage gallery', 'const next = valid ? [entry, ...prev].slice(0, BULL_PAINT.maxSavedGallery) : prev;', 'const next = valid ? [entry, ...prev] : prev;'],
+    ['skip default car on bull trip', "if (!explicitRide) result.set('vehicle', 'car');", "if (false) result.set('vehicle', 'car');"],
+    ['allow 1884 on bull trip', "|| era === '1884'", '|| false'],
+    ['allow other area on bull trip', "(area && area !== 'mabou')", 'false'],
   ];
 
   async function loadMutated(source) {

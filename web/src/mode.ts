@@ -21,7 +21,9 @@ export function chooseMode(mode: GameMode): void {
   let saved = false;
   try { localStorage.setItem(KEY, mode); saved = localStorage.getItem(KEY) === mode; } catch { /* query fallback */ }
   const query = new URLSearchParams(location.search);
-  const hadTrip=query.has('trip');query.delete('trip');
+  const keepBullTrip = query.get('trip')?.trim().toLowerCase() === 'paint-bull';
+  const hadTrip = !keepBullTrip && query.has('trip');
+  if (hadTrip) query.delete('trip');
   // Leaving Today's run (?daily=1) for a mode is a new address too.
   const hadDaily = query.has('daily'); query.delete('daily');
   if (query.has('mode') || !saved || hadTrip || hadDaily) { query.set('mode', mode); location.search = query.toString(); }
