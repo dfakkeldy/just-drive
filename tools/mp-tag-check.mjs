@@ -62,7 +62,7 @@ export async function tagCheck(raw) {
     for (let x = 10; x < 40; x += 2) { send(a, x, 0, 10, 0); await sleep(200); }
     await until(() => (b.frame.table.find(r => r.id === a.id)?.score ?? 0) >= 2, 'the holder to score');
     // The guest closes in head-on and steals it.
-    send(a, 40, 0, .6, 0); send(b, 50, 0, -15, 0); await sleep(200);
+    send(a, 40, 0, .6, 0); send(b, 50, 0, -15, 0); await barrier(a); await barrier(b); await sleep(200);
     send(a, 40.1, 0, .6, 0); send(b, 39, 0, -15, 0);
     await until(() => a.frame.tag.holder === b.id && b.frame.tag.holder === b.id, 'the guest to steal it');
     assert.ok(b.frame.tag.immune > 0 && b.frame.tag.immune <= 3000, 'a fresh holder is shielded');
@@ -72,12 +72,15 @@ export async function tagCheck(raw) {
     await until(() => a.frame.tag.holder === 0, 'a reset to drop the parcel');
     assert.ok(Math.abs(a.frame.tag.parcel.x - 37) < .5 && Math.abs(a.frame.tag.parcel.z) < .5, 'dropped where the car was: ' + JSON.stringify(a.frame.tag.parcel));
     await until(() => a.frame.phase === PHASE.over && b.frame.phase === PHASE.over && late.frame.phase === PHASE.over, 'the round to end', 45000);
+    // Renew old's 60 s lease before the 30 s post-round table wait (as a visible game's 20 s heartbeat does).
+    await barrier(old);
     assert.deepEqual(a.frame.table, b.frame.table, 'everyone sees the same final table');
     assert.deepEqual(a.frame.table, late.frame.table);
     const score = id => a.frame.table.find(r => r.id === id)?.score ?? 0;
     assert.ok(score(a.id) >= 2 && score(b.id) >= 0, JSON.stringify(a.frame.table));
     assert.deepEqual(a.frame.table.map(r => r.id).sort(), [a.id, b.id].sort(), 'the late joiner far off never joined the table');
     await until(() => a.frame.phase === PHASE.free && b.frame.phase === PHASE.free, 'free driving again', 45000);
+    await barrier(old);
     assert.ok(!old.binaries.includes(TYPE.game), 'an old game never hears a game frame');
     assert.ok(old.binaries.includes(TYPE.snapshot), 'it still sees the cars');
     assert.ok(a.bytes <= 13 + 4 * 3 + 22, `small frames: ${a.bytes} bytes`);
