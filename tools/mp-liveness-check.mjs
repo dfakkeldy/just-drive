@@ -5,7 +5,7 @@ const require = createRequire(new URL('../web/package.json', import.meta.url));
 const { build } = require('esbuild');
 const bundle = await build({ entryPoints: [new URL('../server/src/index.ts', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm', plugins: [{name:'workers-boundary',setup(b){b.onResolve({filter:/^cloudflare:workers$/},()=>({path:'workers',namespace:'fake'}));b.onLoad({filter:/.*/,namespace:'fake'},()=>({contents:'export class DurableObject { constructor(ctx,env){this.ctx=ctx;this.env=env;} }'}));}}] });
 const { Room } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-let now = 100000, alarmAt;
+let now = 100000, alarmAt, gamePuts = 0, savedGame;
 Date.now = () => now;
 class Socket {
   readyState=1; attachment=null; sent=[];
@@ -16,7 +16,7 @@ globalThis.WebSocketPair=class {constructor(){this[0]=new Socket();this[1]=new S
 globalThis.WebSocketRequestResponsePair=class {};
 globalThis.Response=class {constructor(_,options){Object.assign(this,options);}};
 const sockets=[];
-const ctx={getWebSockets:()=>sockets,acceptWebSocket:s=>sockets.push(s),waitUntil:()=>{},blockConcurrencyWhile:fn=>fn(),setWebSocketAutoResponse:()=>{},storage:{get:async()=>undefined,put:async()=>{},delete:async()=>{},setAlarm:async t=>{alarmAt=t;},deleteAlarm:async()=>{alarmAt=undefined;}}};
+const ctx={getWebSockets:()=>sockets,acceptWebSocket:s=>sockets.push(s),waitUntil:()=>{},blockConcurrencyWhile:fn=>fn(),setWebSocketAutoResponse:()=>{},storage:{get:async()=>undefined,put:async (k,v)=>{if(k==='game'){gamePuts++;savedGame=structuredClone(v);}},delete:async k=>{if(k==='game')savedGame=undefined;},setAlarm:async t=>{alarmAt=t;},deleteAlarm:async()=>{alarmAt=undefined;}}};
 const room=new Room(ctx,{});
 await Promise.resolve();
 const join=async browser=>{await room.fetch(new Request(`http://localhost/mp/v1/mabou/test?browser=${browser}&session=tab-session-00001`,{headers:{'x-room':'mabou/test','x-bounds':'60000'}}));return sockets.at(-1);};
@@ -62,3 +62,34 @@ const fullReplacement=await join('capacity-browser-00');assert.equal(live().leng
 // Attachments and the alarm survive a fresh in-memory Room instance.
 now+=60000;const awakened=new Room(ctx,{});await Promise.resolve();await awakened.alarm();assert.equal(live().length,0);
 console.log('PASS replacement in full room and alarm eviction after hibernation');
+
+// game-sync only broadcasts and writes storage when the game state actually changes (host assignment or a due tick).
+const gameHosts=s=>s.sent.filter(m=>m instanceof ArrayBuffer&&new Uint8Array(m)[0]===3).map(m=>new DataView(m).getUint16(4,true));
+const joinGame=async browser=>{await awakened.fetch(new Request(`http://localhost/mp/v1/mabou/test?browser=${browser}&session=tab-session-00001`,{headers:{'x-room':'mabou/test','x-bounds':'60000'}}));return sockets.at(-1);};
+gamePuts=0;savedGame=undefined;
+const legacy=await joinGame('gamesync-legacy-01'), g1=await joinGame('gamesync-host-0001'), g2=await joinGame('gamesync-guest-001');
+const g1Id=g1.attachment.id, g2Id=g2.attachment.id;
+awakened.webSocketMessage(g1,'{"t":"game-sync"}');
+assert.deepEqual(gameHosts(g1),[g1Id],'first game-capable player hears host frame with its own host id');
+assert.deepEqual(gameHosts(g2),[]);assert.deepEqual(gameHosts(legacy),[]);
+assert.equal(gamePuts,1,'host assignment writes game state');assert.equal(savedGame?.host,g1Id);
+awakened.webSocketMessage(g2,'{"t":"game-sync"}');
+assert.deepEqual(gameHosts(g2),[g1Id],'guest gets its initial frame with existing host id');
+assert.deepEqual(gameHosts(g1),[g1Id],'guest first game-sync does not broadcast to host');
+assert.deepEqual(gameHosts(legacy),[]);
+assert.equal(gamePuts,1,'guest first game-sync writes no storage');assert.equal(savedGame?.host,g1Id);
+for(let i=0;i<5;i++) awakened.webSocketMessage(g2,'{"t":"game-sync"}');
+assert.deepEqual(gameHosts(g2),Array(6).fill(g1Id),'repeated game-syncs answer sender with current host id');
+assert.deepEqual(gameHosts(g1),[g1Id],'repeated game-syncs never broadcast to host');
+assert.equal(gamePuts,1,'repeated game-syncs write no storage');
+awakened.webSocketClose(g1);
+assert.deepEqual(gameHosts(g2),[...Array(6).fill(g1Id),g2Id],'host leave passes host to guest');
+assert.equal(gamePuts,2);assert.equal(savedGame?.host,g2Id);
+awakened.webSocketClose(g2);
+assert.equal(gamePuts,3,'last game player leaving clears host');assert.equal(savedGame?.host,0);
+const g3=await joinGame('gamesync-host-0003'), g3Id=g3.attachment.id;
+awakened.webSocketMessage(g3,'{"t":"game-sync"}');
+assert.deepEqual(gameHosts(g3),[g3Id],'new player becomes host when host was cleared');
+assert.deepEqual(gameHosts(legacy),[]);
+assert.equal(gamePuts,4,'new host writes game state');assert.equal(savedGame?.host,g3Id);
+console.log('PASS actual Room game-sync: host assignment broadcasts/saves; guest first sync and repeats answer sender only with no storage write');
