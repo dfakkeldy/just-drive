@@ -231,12 +231,20 @@ try {
     let bullDraws = 0;
     r?.rig?.root.traverse(n => { if (n.isMesh && n.visible) bullDraws++; });
     const mergedHat = !!(mmm.christmas?.bull?.attached && mmm.christmas?.bull?.mergedIntoHead);
+    const scarfAttached = !!mmm.christmas?.bull?.scarfAttached;
+    const scarfMerged = !!mmm.christmas?.bull?.mergedIntoTorso;
+    const scarfObj = mmm.scene.getObjectByName('Christmas bull red scarf');
+    const scarfBounds = mmm.christmas?.bull?.scarfWorldBounds;
     return {
       active: mmm.christmas.settings.active,
       blenderBull: r?.rig?.shoulder === 1.12,
       hatVisible: !!hat?.visible || mergedHat,
       hatOnHead: (!!r?.rig && hat?.parent === r.rig.head) || mergedHat,
       hatMergedIntoHead: mergedHat,
+      scarfAttached,
+      scarfMergedIntoTorso: scarfMerged,
+      scarfOnBody: (!!r?.rig && scarfObj?.parent === r.rig.body) || scarfMerged,
+      scarfBoundsHeight: scarfBounds && !scarfBounds.isEmpty() ? scarfBounds.max.y - scarfBounds.min.y : 0,
       bullDraws,
       topSegCount: topSegs.length,
       nearSeated,
@@ -258,9 +266,10 @@ try {
     bullNull: mmm.christmas.bull === null,
     dispNull: mmm.christmas.displays === null,
     hat: !!mmm.scene.getObjectByName('Christmas bull Santa hat'),
+    scarf: !!mmm.scene.getObjectByName('Christmas bull red scarf'),
     fetched: performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/christmas\\/(display-builder|depot-decor|placement|presets|car|gallery|bull)/.test(n)),
   }))()`);
-  assert.deepEqual(bullOff, { active: false, bullNull: true, dispNull: true, hat: false, fetched: [] }, 'bull off-season has zero hat, lights or fetches');
+  assert.deepEqual(bullOff, { active: false, bullNull: true, dispNull: true, hat: false, scarf: false, fetched: [] }, 'bull off-season has zero hat, scarf, lights or fetches');
   await shot(page, 'bull-dusk-desktop-before');
 
   await page.navigate(`${origin}/?${bullSpot}&christmas=1&q=high`);
@@ -291,6 +300,10 @@ try {
   assert.equal(bullOnDesktop.blenderBull, true, 'bull dusk desktop Blender GLB loaded');
   assert.equal(bullOnDesktop.hatVisible, true, 'bull Santa hat visible');
   assert.equal(bullOnDesktop.hatOnHead, true, 'bull Santa hat attached to bull head');
+  assert.equal(bullOnDesktop.scarfAttached, true, 'bull red scarf attached on desktop');
+  assert.equal(bullOnDesktop.scarfMergedIntoTorso, true, 'bull red scarf merged into rig.torso on desktop (+0 draw calls)');
+  assert.equal(bullOnDesktop.scarfOnBody, true, 'bull red scarf anchored on rig.body');
+  assert.ok(bullOnDesktop.scarfBoundsHeight > 0.55 && bullOnDesktop.scarfBoundsHeight < 1.05, `desktop bull scarf spans neck and hanging end (${bullOnDesktop.scarfBoundsHeight.toFixed(2)} m)`);
   assert.ok(bullOnDesktop.nearSeated >= 80, `desktop bull guardrail lights seated (${bullOnDesktop.nearSeated})`);
   assert.equal(bullOnDesktop.duplicates, 0, 'desktop bull guardrail has zero duplicate post bulbs');
   assert.equal(bullOnDesktop.missingRail, 0, 'desktop bull guardrail lights sit strictly on planned rail');
@@ -311,9 +324,10 @@ try {
     bullNull: mmm.christmas.bull === null,
     dispNull: mmm.christmas.displays === null,
     hat: !!mmm.scene.getObjectByName('Christmas bull Santa hat'),
+    scarf: !!mmm.scene.getObjectByName('Christmas bull red scarf'),
     fetched: performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/christmas\\/(display-builder|depot-decor|placement|presets|car|gallery|bull)/.test(n)),
   }))()`);
-  assert.deepEqual(bull1884, { active: false, bullNull: true, dispNull: true, hat: false, fetched: [] }, '1884 disables Christmas bull hat, lights and kit fetches');
+  assert.deepEqual(bull1884, { active: false, bullNull: true, dispNull: true, hat: false, scarf: false, fetched: [] }, '1884 disables Christmas bull hat, scarf, lights and kit fetches');
   receipts.push({ id: 'bull-1884-off', ...bull1884 });
 
   // Phone 390x844 paired budget & before/after shots at Mabou Mines bull
@@ -334,7 +348,9 @@ try {
   assert.equal(bullPhoneDisp.hatVisible, true, 'phone bull Santa hat visible');
   assert.equal(bullPhoneDisp.hatOnHead, true, 'phone bull Santa hat attached to bull head');
   assert.equal(bullPhoneDisp.hatMergedIntoHead, true, 'phone LOW merges bull Santa hat directly into head_mesh (+0 draw calls)');
-  assert.equal(bullPhoneDisp.bullDraws, 2, `phone LOW bull stays 2 draws with Santa hat merged (got ${bullPhoneDisp.bullDraws})`);
+  assert.equal(bullPhoneDisp.scarfAttached, true, 'phone bull red scarf attached');
+  assert.equal(bullPhoneDisp.scarfMergedIntoTorso, true, 'phone LOW merges bull red scarf directly into torso (+0 draw calls)');
+  assert.equal(bullPhoneDisp.bullDraws, 2, `phone LOW bull stays 2 draws with hat and scarf merged (got ${bullPhoneDisp.bullDraws})`);
   assert.ok(bullPhoneDisp.nearSeated >= 55, `phone bull guardrail lights seated (${bullPhoneDisp.nearSeated})`);
   assert.equal(bullPhoneDisp.duplicates, 0, 'phone bull guardrail has zero duplicate post bulbs');
   assert.equal(bullPhoneDisp.missingRail, 0, 'phone bull guardrail lights sit strictly on planned rail');
@@ -369,6 +385,31 @@ try {
   receipts.push({ id: 'bull-dusk-phone-paired', off: bullPhoneOff, on: bullPhoneOn, deltaCalls: bullPhoneDeltaCalls, deltaTris: bullPhoneDeltaTris, disp: bullPhoneDisp, phoneCull });
   console.log(`OK bull-dusk-phone-paired: calls ${bullPhoneOff.calls} -> ${bullPhoneOn.calls} (+${bullPhoneDeltaCalls}), tris +${bullPhoneDeltaTris}, displayDraws=${bullPhoneDisp.draws}`);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+
+  // 2c. Easel view (?trip=paint-bull&christmas=1): bull wears the merged red scarf while painting
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await page.navigate(`${origin}/mabou?mode=explore&trip=paint-bull&vehicle=car&christmas=1&date=2026-12-20&hour=14&weather=clear&radio=0&run=1&q=high`);
+  await settle(page, false);
+  for (let i = 0; i < 80; i++) {
+    const ready = await page.read(`!!mmm.animals?.bullPosition?.loaded && !!mmm.bullPaint?.busy && !document.getElementById('bullPaintModal')?.hidden`).catch(() => false);
+    if (ready) break;
+    await sleep(250);
+  }
+  const bullEasel = await page.read(`(()=>({
+    active: mmm.christmas?.settings?.active ?? false,
+    easelOpen: !document.getElementById('bullPaintModal')?.hidden,
+    scarfAttached: !!mmm.christmas?.bull?.scarfAttached,
+    scarfMergedIntoTorso: !!mmm.christmas?.bull?.mergedIntoTorso,
+    hatAttached: !!mmm.christmas?.bull?.attached,
+  }))()`);
+  assert.deepEqual(bullEasel, {
+    active: true,
+    easelOpen: true,
+    scarfAttached: true,
+    scarfMergedIntoTorso: true,
+    hatAttached: true,
+  }, 'easel view (?trip=paint-bull&christmas=1) renders bull with hat and merged red scarf');
+  receipts.push({ id: 'bull-easel-christmas', ...bullEasel });
 
   // 3. Loading bay parcel rush & settings topper live switch
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });

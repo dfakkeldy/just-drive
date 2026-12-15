@@ -2,6 +2,9 @@
  * Christmas decorations for the Highland bull on Mabou Mines Road:
  *  - A low-poly Santa hat (reusing buildSantaHatGeometry from car.ts: 1 merged draw, 0 textures)
  *    seated squarely between the bull's horns on rig.head so it follows head tracking.
+ *  - A low-poly knitted red scarf around the bull's neck on rig.body (with a front-right knot and
+ *    short hanging end), merged directly into rig.torso whenever the model allows it (+0 draw calls,
+ *    0 textures) with a separate body mesh as fallback, so the head turns freely without clipping.
  *  - A string of coloured bulbs draped along the nearby steel guardrail posts & beam, emitted into
  *    the shared ChristmasDisplays batch (0 extra draw calls, 0 textures) using the planned rail
  *    spans, shared W-beam top-edge geometry, and chunk visibility from Guardrails, plus dusk/night glow pools.
@@ -19,6 +22,84 @@ import { resolvePalette } from './display-schema';
 
 /** Name of the bull's Santa hat mesh (distinct from the mail car's 'Christmas Santa hat'). */
 export const BULL_HAT_NAME = 'Christmas bull Santa hat';
+
+/** Name of the bull's red scarf fallback mesh when it cannot be merged into rig.torso. */
+export const BULL_SCARF_NAME = 'Christmas bull red scarf';
+
+export interface BullScarfAnchor {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly tiltX: number;
+  readonly rx: number;
+  readonly rTop: number;
+  readonly rBot: number;
+  readonly topTaper: number;
+  readonly botTaper: number;
+  readonly bandHalfW: number;
+  readonly thick: number;
+  readonly knotAngle: number;
+  readonly tailLength: number;
+  readonly tailWidth: number;
+}
+
+/**
+ * Placement of the red scarf in rig.body local space for the desktop Blender Highland bull
+ * (highland-bull.glb; head pivot [0, 1.06, -0.68], front legs z=-0.48). Tilted along the anatomical
+ * nape-to-brisket collar so the head, ears, horns and beard clear the scarf at every turn.
+ */
+export const BULL_SCARF_ANCHOR: BullScarfAnchor = Object.freeze({
+  x: 0,
+  y: 0.81,
+  z: -0.39,
+  tiltX: 0.58,
+  rx: 0.364,
+  rTop: 0.310,
+  rBot: 0.385,
+  topTaper: 0.08,
+  botTaper: 0.12,
+  bandHalfW: 0.056,
+  thick: 0.072,
+  knotAngle: -0.88,
+  tailLength: 0.20,
+  tailWidth: 0.115,
+});
+
+/** Placement in rig.body local space for highland-bull-low.glb (whose back skin stands 5.5 cm higher and 3 cm wider). */
+export const BULL_SCARF_LOW_ANCHOR: BullScarfAnchor = Object.freeze({
+  x: 0,
+  y: 0.83,
+  z: -0.38,
+  tiltX: 0.58,
+  rx: 0.378,
+  rTop: 0.346,
+  rBot: 0.385,
+  topTaper: 0.08,
+  botTaper: 0.12,
+  bandHalfW: 0.056,
+  thick: 0.074,
+  knotAngle: -0.88,
+  tailLength: 0.20,
+  tailWidth: 0.115,
+});
+
+/** Fallback placement in rig.body local space for the built-in code Highland bull (createHighlandBull). */
+export const BULL_FALLBACK_SCARF_ANCHOR: BullScarfAnchor = Object.freeze({
+  x: 0,
+  y: 1.04,
+  z: -0.65,
+  tiltX: 0.56,
+  rx: 0.420,
+  rTop: 0.345,
+  rBot: 0.370,
+  topTaper: 0.08,
+  botTaper: 0.10,
+  bandHalfW: 0.068,
+  thick: 0.092,
+  knotAngle: -0.90,
+  tailLength: 0.24,
+  tailWidth: 0.135,
+});
 
 /**
  * Placement of the Santa hat in rig.head local space for the Blender Highland bull GLB
@@ -67,30 +148,229 @@ function hexToLinear(hex: string): [number, number, number] {
   return [_c.r, _c.g, _c.b];
 }
 
-function mergeHatIntoHeadGeometry(
-  headMesh: THREE.Mesh,
-  hatGeo: THREE.BufferGeometry,
-  anchor: { readonly x: number; readonly y: number; readonly z: number; readonly scale: number; readonly tiltX: number },
+const IDENTITY_MATRIX = new THREE.Matrix4();
+
+/** Build a single vertex-coloured low-poly red knitted scarf (collar wrap, knot and short fringed end; 0 textures). */
+export function buildBullScarfGeometry(anchor: BullScarfAnchor = BULL_SCARF_ANCHOR): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const pushTri = (
+    a: readonly [number, number, number],
+    b: readonly [number, number, number],
+    c: readonly [number, number, number],
+    rgb: readonly [number, number, number],
+  ) => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    col.push(rgb[0], rgb[1], rgb[2], rgb[0], rgb[1], rgb[2], rgb[0], rgb[1], rgb[2]);
+  };
+  const pushQuad = (
+    p0: readonly [number, number, number],
+    p1: readonly [number, number, number],
+    p2: readonly [number, number, number],
+    p3: readonly [number, number, number],
+    rgb: readonly [number, number, number],
+  ) => {
+    pushTri(p0, p1, p2, rgb);
+    pushTri(p0, p2, p3, rgb);
+  };
+
+  // Linear RGB winter-red wool tones matching the Santa hat's crimson palette.
+  const redBright: readonly [number, number, number] = [0.76, 0.045, 0.052];
+  const redMain: readonly [number, number, number] = [0.65, 0.030, 0.036];
+  const redFold: readonly [number, number, number] = [0.43, 0.017, 0.022];
+  const redRib: readonly [number, number, number] = [0.48, 0.019, 0.025];
+
+  const ny = Math.sin(anchor.tiltX), nz = -Math.cos(anchor.tiltX);
+  const wy = Math.cos(anchor.tiltX), wz = Math.sin(anchor.tiltX);
+  const sp = (v: number, p: number) => Math.sign(v) * Math.pow(Math.abs(v), p);
+
+  const collarCenter = (theta: number): { lx: number; lw: number } => {
+    const c = Math.cos(theta), s = Math.sin(theta);
+    const taper = s > 0 ? 1 - anchor.topTaper * s * s : 1 - anchor.botTaper * s * s;
+    const rx = anchor.rx * taper;
+    const ry = s >= 0 ? anchor.rTop : anchor.rBot;
+    return { lx: rx * sp(c, 0.90), lw: ry * sp(s, 0.92) };
+  };
+  const toBody = (lx: number, lw: number, dp: number): [number, number, number] => [
+    anchor.x + lx,
+    anchor.y + lw * wy + dp * ny,
+    anchor.z + lw * wz + dp * nz,
+  ];
+
+  // 1. Contoured wool collar wrap (18 segments around the neck, 6-facet pillowed folded cross-section).
+  const segs = 18;
+  const hw = anchor.bandHalfW;
+  const th = anchor.thick;
+  const profile: readonly (readonly [number, number, readonly [number, number, number]])[] = [
+    [-th * 0.72, -hw, redFold],
+    [th * 0.46, -hw * 0.86, redMain],
+    [th * 0.62, -hw * 0.16, redBright],
+    [th * 0.44, hw * 0.12, redFold],
+    [th * 0.58, hw * 0.80, redMain],
+    [-th * 0.72, hw, redFold],
+  ];
+  const rings: [number, number, number][][] = [];
+  for (let i = 0; i < segs; i++) {
+    const theta = (i / segs) * Math.PI * 2;
+    const { lx, lw } = collarCenter(theta);
+    const len = Math.hypot(lx, lw) || 1;
+    const ux = lx / len, uw = lw / len;
+    const wave = Math.sin(theta * 2 + 0.5) * hw * 0.08;
+    const ring: [number, number, number][] = [];
+    for (const [dr, dp] of profile) {
+      ring.push(toBody(lx + ux * dr, lw + uw * dr, dp + wave));
+    }
+    rings.push(ring);
+  }
+  const pLen = profile.length;
+  for (let i = 0; i < segs; i++) {
+    const a = rings[i], b = rings[(i + 1) % segs];
+    for (let j = 0; j < pLen; j++) {
+      const nj = (j + 1) % pLen;
+      // Wind outward: ring index increases CCW around collar normal (+dp is forward toward -Z),
+      // and profile j increases from -dp (body side) to +dp (head side) along the outer face.
+      pushQuad(a[j], a[nj], b[nj], b[j], profile[j][2]);
+    }
+  }
+
+  // 2. Chunky knotted fold seated on the front-right chest side of the collar.
+  const kTheta = anchor.knotAngle;
+  const kc = collarCenter(kTheta);
+  const kLen = Math.hypot(kc.lx, kc.lw) || 1;
+  const kux = kc.lx / kLen, kuw = kc.lw / kLen;
+  const knotBase = toBody(kc.lx + kux * (th * 0.68), kc.lw + kuw * (th * 0.68), hw * 0.52);
+  const kScale = anchor.tailWidth * 1.15;
+  const knotRings: [number, number, number][][] = [];
+  const kSides = 8;
+  const kStations: readonly { dx: number; dy: number; dz: number; rx: number; ry: number; rz: number; c: readonly [number, number, number] }[] = [
+    { dx: -kScale * 0.55, dy: kScale * 0.08, dz: kScale * 0.14, rx: kScale * 0.18, ry: kScale * 0.28, rz: kScale * 0.22, c: redFold },
+    { dx: -kScale * 0.28, dy: kScale * 0.04, dz: -kScale * 0.08, rx: kScale * 0.24, ry: kScale * 0.42, rz: kScale * 0.34, c: redMain },
+    { dx: 0, dy: 0, dz: -kScale * 0.16, rx: kScale * 0.26, ry: kScale * 0.46, rz: kScale * 0.38, c: redBright },
+    { dx: kScale * 0.28, dy: -kScale * 0.03, dz: -kScale * 0.08, rx: kScale * 0.24, ry: kScale * 0.42, rz: kScale * 0.34, c: redMain },
+    { dx: kScale * 0.55, dy: -kScale * 0.06, dz: kScale * 0.14, rx: kScale * 0.18, ry: kScale * 0.28, rz: kScale * 0.22, c: redFold },
+  ];
+  for (const st of kStations) {
+    const r: [number, number, number][] = [];
+    for (let s = 0; s < kSides; s++) {
+      const a = (s / kSides) * Math.PI * 2;
+      r.push([
+        knotBase[0] + st.dx,
+        knotBase[1] + st.dy + Math.cos(a) * st.ry,
+        knotBase[2] + st.dz + Math.sin(a) * st.rz,
+      ]);
+    }
+    knotRings.push(r);
+  }
+  for (let i = 0; i < knotRings.length - 1; i++) {
+    const a = knotRings[i], b = knotRings[i + 1];
+    const rgb = kStations[i].c;
+    for (let s = 0; s < kSides; s++) {
+      const ns = (s + 1) % kSides;
+      // Wind outward: +s runs around +X (from +Y toward +Z), +i runs along +X, so (a[ns]-a[s]) x (b[s]-a[s]) faces outward.
+      pushQuad(a[s], a[ns], b[ns], b[s], rgb);
+    }
+  }
+  // Cap both ends of the knot cleanly.
+  const cap0: [number, number, number] = [knotBase[0] - kScale * 0.62, knotBase[1] + kScale * 0.08, knotBase[2] + kScale * 0.16];
+  const cap1: [number, number, number] = [knotBase[0] + kScale * 0.62, knotBase[1] - kScale * 0.06, knotBase[2] + kScale * 0.16];
+  for (let s = 0; s < kSides; s++) {
+    const ns = (s + 1) % kSides;
+    pushTri(cap0, knotRings[0][ns], knotRings[0][s], redFold);
+    pushTri(cap1, knotRings[knotRings.length - 1][s], knotRings[knotRings.length - 1][ns], redFold);
+  }
+
+  // 3. Short hanging scarf end draping down-forward from the knot over the chest fur, with knit hem & 4 tassels.
+  const tLen = anchor.tailLength;
+  const tWid = anchor.tailWidth;
+  const tThick = tWid * 0.26;
+  // Slightly angled outward toward +X (bull's right / road & easel side) so it clears chest fur cleanly.
+  const tailYaw = 0.36;
+  const txX = Math.cos(tailYaw), txZ = Math.sin(tailYaw);
+  const tnX = Math.sin(tailYaw), tnZ = -Math.cos(tailYaw);
+  const tailStations: readonly { s: number; out: number; lat: number; w: number; c: readonly [number, number, number] }[] = [
+    { s: 0.0, out: 0.0, lat: 0.0, w: tWid * 0.40, c: redFold },
+    { s: 0.26, out: tLen * 0.16, lat: tWid * 0.06, w: tWid * 0.48, c: redBright },
+    { s: 0.60, out: tLen * 0.22, lat: tWid * 0.10, w: tWid * 0.52, c: redMain },
+    { s: 0.84, out: tLen * 0.20, lat: tWid * 0.12, w: tWid * 0.54, c: redRib },
+    { s: 1.0, out: tLen * 0.22, lat: tWid * 0.13, w: tWid * 0.55, c: redBright },
+  ];
+  const tailStart: [number, number, number] = [knotBase[0] + tWid * 0.04, knotBase[1] - tWid * 0.24, knotBase[2] - tWid * 0.14];
+  const tailRings: [number, number, number][][] = tailStations.map(st => {
+    const cx = tailStart[0] + tnX * st.out + txX * st.lat;
+    const cy = tailStart[1] - st.s * tLen;
+    const cz = tailStart[2] + tnZ * st.out + txZ * st.lat;
+    const ht = tThick * 0.5;
+    // 4-corner rounded ribbon cross-section (front-left, front-right, back-right, back-left)
+    return [
+      [cx - txX * st.w + tnX * ht, cy, cz - txZ * st.w + tnZ * ht],
+      [cx + txX * st.w + tnX * ht, cy, cz + txZ * st.w + tnZ * ht],
+      [cx + txX * st.w - tnX * ht, cy, cz + txZ * st.w - tnZ * ht],
+      [cx - txX * st.w - tnX * ht, cy, cz - txZ * st.w - tnZ * ht],
+    ];
+  });
+  for (let i = 0; i < tailRings.length - 1; i++) {
+    const a = tailRings[i], b = tailRings[i + 1];
+    const rgb = tailStations[i].c;
+    // Front (+tn), right (+tx), back (-tn), left (-tx) faces wound outward.
+    pushQuad(a[0], a[1], b[1], b[0], rgb);
+    pushQuad(a[1], a[2], b[2], b[1], redFold);
+    pushQuad(a[2], a[3], b[3], b[2], redMain);
+    pushQuad(a[3], a[0], b[0], b[3], redFold);
+  }
+  const endRing = tailRings[tailRings.length - 1];
+  pushQuad(endRing[0], endRing[1], endRing[2], endRing[3], redFold);
+
+  // 4 tiny low-poly wool fringe tassels along the bottom hem.
+  const endSt = tailStations[tailStations.length - 1];
+  const endCx = tailStart[0] + tnX * endSt.out + txX * endSt.lat;
+  const endCy = tailStart[1] - tLen;
+  const endCz = tailStart[2] + tnZ * endSt.out + txZ * endSt.lat;
+  const fringeLen = tLen * 0.18;
+  const fringeHalfW = tWid * 0.095;
+  const fringeHalfT = tThick * 0.35;
+  for (let f = 0; f < 4; f++) {
+    const u = -0.78 + (f / 3) * 1.56;
+    const fx = endCx + txX * (u * endSt.w);
+    const fz = endCz + txZ * (u * endSt.w);
+    const tip: [number, number, number] = [fx + tnX * (fringeLen * 0.15), endCy - fringeLen, fz + tnZ * (fringeLen * 0.15)];
+    const fl: [number, number, number] = [fx - txX * fringeHalfW + tnX * fringeHalfT, endCy, fz - txZ * fringeHalfW + tnZ * fringeHalfT];
+    const fr: [number, number, number] = [fx + txX * fringeHalfW + tnX * fringeHalfT, endCy, fz + txZ * fringeHalfW + tnZ * fringeHalfT];
+    const br: [number, number, number] = [fx + txX * fringeHalfW - tnX * fringeHalfT, endCy, fz + txZ * fringeHalfW - tnZ * fringeHalfT];
+    const bl: [number, number, number] = [fx - txX * fringeHalfW - tnX * fringeHalfT, endCy, fz - txZ * fringeHalfW - tnZ * fringeHalfT];
+    pushTri(fl, fr, tip, redBright);
+    pushTri(fr, br, tip, redFold);
+    pushTri(br, bl, tip, redMain);
+    pushTri(bl, fl, tip, redFold);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function mergeGeometryIntoMesh(
+  targetMesh: THREE.Mesh,
+  extraGeo: THREE.BufferGeometry,
+  extraMatrix: THREE.Matrix4,
 ): { merged: THREE.BufferGeometry; localBounds: THREE.Box3 } | null {
-  const mat = headMesh.material;
+  const mat = targetMesh.material;
   if (Array.isArray(mat) || !(mat as { vertexColors?: boolean }).vertexColors) return null;
-  const base = headMesh.geometry;
+  const base = targetMesh.geometry;
   const bp = base.getAttribute('position');
   const bn = base.getAttribute('normal');
   const bc = base.getAttribute('color');
-  const hp = hatGeo.getAttribute('position');
-  const hn = hatGeo.getAttribute('normal');
-  const hc = hatGeo.getAttribute('color');
+  const hp = extraGeo.getAttribute('position');
+  const hn = extraGeo.getAttribute('normal');
+  const hc = extraGeo.getAttribute('color');
   if (!bp || !bn || !bc || !hp || !hn || !hc) return null;
   if (bc.itemSize !== 3 && bc.itemSize !== 4) return null;
 
-  const hatMatrix = new THREE.Matrix4().compose(
-    new THREE.Vector3(anchor.x, anchor.y, anchor.z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(anchor.tiltX, 0, 0)),
-    new THREE.Vector3(anchor.scale, anchor.scale, anchor.scale),
-  );
-  headMesh.updateMatrix();
-  const toMesh = headMesh.matrix.clone().invert().multiply(hatMatrix);
+  targetMesh.updateMatrix();
+  const toMesh = targetMesh.matrix.clone().invert().multiply(extraMatrix);
   const normalMatrix = new THREE.Matrix3().getNormalMatrix(toMesh);
 
   const baseCount = bp.count;
@@ -125,7 +405,7 @@ function mergeHatIntoHeadGeometry(
     positions[out * 3] = v.x;
     positions[out * 3 + 1] = v.y;
     positions[out * 3 + 2] = v.z;
-    localV.fromBufferAttribute(hp, i).applyMatrix4(hatMatrix);
+    localV.fromBufferAttribute(hp, i).applyMatrix4(extraMatrix);
     localBounds.expandByPoint(localV);
     n.fromBufferAttribute(hn, i).applyMatrix3(normalMatrix).normalize();
     normals[out * 3] = n.x;
@@ -144,7 +424,7 @@ function mergeHatIntoHeadGeometry(
 
   const baseIndex = base.getIndex();
   if (baseIndex) {
-    const hatIndex = hatGeo.getIndex();
+    const hatIndex = extraGeo.getIndex();
     const hatIndexCount = hatIndex ? hatIndex.count : hatCount;
     const IndexArray = totalVerts > 65535 ? Uint32Array : Uint16Array;
     const indices = new IndexArray(baseIndex.count + hatIndexCount);
@@ -162,6 +442,19 @@ function mergeHatIntoHeadGeometry(
   return { merged, localBounds };
 }
 
+function mergeHatIntoHeadGeometry(
+  headMesh: THREE.Mesh,
+  hatGeo: THREE.BufferGeometry,
+  anchor: { readonly x: number; readonly y: number; readonly z: number; readonly scale: number; readonly tiltX: number },
+): { merged: THREE.BufferGeometry; localBounds: THREE.Box3 } | null {
+  const hatMatrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(anchor.x, anchor.y, anchor.z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(anchor.tiltX, 0, 0)),
+    new THREE.Vector3(anchor.scale, anchor.scale, anchor.scale),
+  );
+  return mergeGeometryIntoMesh(headMesh, hatGeo, hatMatrix);
+}
+
 export class ChristmasBullHat {
   private hatMesh: THREE.Mesh | null = null;
   private hatGeo: THREE.BufferGeometry | null = null;
@@ -171,6 +464,15 @@ export class ChristmasBullHat {
   private mergedOriginalGeo: THREE.BufferGeometry | null = null;
   private mergedGeo: THREE.BufferGeometry | null = null;
   private mergedLocalBounds: THREE.Box3 | null = null;
+  private scarfMeshObj: THREE.Mesh | null = null;
+  private scarfGeo: THREE.BufferGeometry | null = null;
+  private scarfAnchorKey: BullScarfAnchor | null = null;
+  private scarfMat: THREE.MeshLambertMaterial | null = null;
+  private mergedTorsoMesh: THREE.Mesh | null = null;
+  private mergedTorsoGroup: THREE.Group | null = null;
+  private mergedTorsoOriginalGeo: THREE.BufferGeometry | null = null;
+  private mergedTorsoGeo: THREE.BufferGeometry | null = null;
+  private mergedScarfLocalBounds: THREE.Box3 | null = null;
   private readonly night: boolean;
   private readonly low: boolean;
 
@@ -185,16 +487,34 @@ export class ChristmasBullHat {
     return (idx ? idx.count : this.hatGeo.getAttribute('position').count) / 3;
   }
 
+  get scarfTriangles(): number {
+    if (!this.scarfGeo) return 0;
+    const idx = this.scarfGeo.getIndex();
+    return (idx ? idx.count : this.scarfGeo.getAttribute('position').count) / 3;
+  }
+
   get mesh(): THREE.Mesh | null {
     return this.hatMesh;
+  }
+
+  get scarfMesh(): THREE.Mesh | null {
+    return this.scarfMeshObj;
   }
 
   get attached(): boolean {
     return !!this.hatMesh || !!this.mergedHeadMesh;
   }
 
+  get scarfAttached(): boolean {
+    return !!this.scarfMeshObj || !!this.mergedTorsoMesh;
+  }
+
   get mergedIntoHead(): boolean {
     return !!this.mergedHeadMesh;
+  }
+
+  get mergedIntoTorso(): boolean {
+    return !!this.mergedTorsoMesh;
   }
 
   get hatWorldBounds(): THREE.Box3 | null {
@@ -209,10 +529,64 @@ export class ChristmasBullHat {
     return null;
   }
 
+  get scarfWorldBounds(): THREE.Box3 | null {
+    if (this.scarfMeshObj && this.scarfMeshObj.visible) {
+      this.scarfMeshObj.updateMatrixWorld(true);
+      return new THREE.Box3().setFromObject(this.scarfMeshObj);
+    }
+    if (this.mergedTorsoGroup && this.mergedTorsoMesh?.visible && this.mergedScarfLocalBounds) {
+      this.mergedTorsoGroup.updateMatrixWorld(true);
+      return this.mergedScarfLocalBounds.clone().applyMatrix4(this.mergedTorsoGroup.matrixWorld);
+    }
+    return null;
+  }
+
+  private attachScarf(rig: Rig, blender: boolean): void {
+    const scarfAnchor = blender ? (this.low ? BULL_SCARF_LOW_ANCHOR : BULL_SCARF_ANCHOR) : BULL_FALLBACK_SCARF_ANCHOR;
+    if (!this.scarfGeo || this.scarfAnchorKey !== scarfAnchor) {
+      this.scarfGeo?.dispose();
+      this.scarfGeo = buildBullScarfGeometry(scarfAnchor);
+      this.scarfAnchorKey = scarfAnchor;
+    }
+
+    // Merge the scarf directly into rig.torso's vertex-coloured Lambert mesh whenever available (+0 draw calls).
+    const torsoMesh = rig.torso ?? rig.body.children.find(
+      (o): o is THREE.Mesh => (o as THREE.Mesh).isMesh === true && o.name !== BULL_SCARF_NAME,
+    );
+    if (torsoMesh) {
+      const res = mergeGeometryIntoMesh(torsoMesh, this.scarfGeo, IDENTITY_MATRIX);
+      if (res) {
+        this.mergedTorsoMesh = torsoMesh;
+        this.mergedTorsoGroup = rig.body;
+        this.mergedTorsoOriginalGeo = torsoMesh.geometry;
+        this.mergedTorsoGeo = res.merged;
+        this.mergedScarfLocalBounds = res.localBounds;
+        torsoMesh.geometry = res.merged;
+        return;
+      }
+    }
+
+    if (!this.scarfMat) {
+      this.scarfMat = new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        emissive: this.night ? new THREE.Color(0x2a1412) : new THREE.Color(0x000000),
+        emissiveIntensity: this.night ? 0.22 : 0,
+      });
+      this.scarfMat.name = BULL_SCARF_NAME;
+    }
+    const scarf = new THREE.Mesh(this.scarfGeo, this.scarfMat);
+    scarf.name = BULL_SCARF_NAME;
+    scarf.castShadow = true;
+    rig.body.add(scarf);
+    this.scarfMeshObj = scarf;
+  }
+
   attach(rig: Rig, blender = true): void {
     this.detach();
     const anchor = blender ? BULL_HAT_ANCHOR : BULL_FALLBACK_HAT_ANCHOR;
     if (!this.hatGeo) this.hatGeo = buildSantaHatGeometry();
+
+    this.attachScarf(rig, blender);
 
     // On phone LOW, merge the Santa hat directly into rig.head's existing vertex-coloured Lambert mesh
     // so the hat adds strictly 0 draw calls (both main and shadow passes) at every camera distance.
@@ -268,6 +642,22 @@ export class ChristmasBullHat {
     this.mergedOriginalGeo = null;
     this.mergedGeo = null;
     this.mergedLocalBounds = null;
+
+    if (this.scarfMeshObj) {
+      this.scarfMeshObj.removeFromParent();
+      this.scarfMeshObj = null;
+    }
+    if (this.mergedTorsoMesh && this.mergedTorsoOriginalGeo) {
+      this.mergedTorsoMesh.geometry = this.mergedTorsoOriginalGeo;
+    }
+    if (this.mergedTorsoGeo) {
+      this.mergedTorsoGeo.dispose();
+    }
+    this.mergedTorsoMesh = null;
+    this.mergedTorsoGroup = null;
+    this.mergedTorsoOriginalGeo = null;
+    this.mergedTorsoGeo = null;
+    this.mergedScarfLocalBounds = null;
   }
 
   dispose(): void {
@@ -279,6 +669,15 @@ export class ChristmasBullHat {
     if (this.hatMat) {
       this.hatMat.dispose();
       this.hatMat = null;
+    }
+    if (this.scarfGeo) {
+      this.scarfGeo.dispose();
+      this.scarfGeo = null;
+      this.scarfAnchorKey = null;
+    }
+    if (this.scarfMat) {
+      this.scarfMat.dispose();
+      this.scarfMat = null;
     }
   }
 }
