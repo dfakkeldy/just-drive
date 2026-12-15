@@ -62,7 +62,8 @@ const page=async(query,w=1400,h=950)=>{
    s.road.at(along,side,pose);c.position.set(pose.x,(t.heightAt(pose.x,pose.z)??0)+height,pose.z);
    s.road.at(lookAlong,lookSide,target);c.lookAt(target.x,(t.heightAt(target.x,target.z)??0)+lookHeight,target.z);c.updateMatrixWorld();for(let i=0;i<3;i++){t.update(c);mmm.trees?.update(t.drawnFine,c.position);s.update(c);}mmm.shift.refreshUI(v);r.render(v.car.root.parent,c);
   };
-  const settleView=async()=>{let quiet=0;for(let i=0;i<180;i++){t.update(c);mmm.trees?.update(t.drawnFine,c.position);mmm.grass?.update(.1,c,v.x,v.z,v.heading,v.spec);s.update(c);mmm.water?.update(c);try{r.render(v.car.root.parent,c);}finally{mmm.water?.settle();}mmm.water?.afterRender(c);quiet=t.pending===0&&!(mmm.trees?.pending??0)&&!(mmm.grass?.pending??0)?quiet+1:0;if(quiet>=5)return;await new Promise(r=>setTimeout(r,100));}throw Error('photo ground did not settle '+JSON.stringify({terrain:t.pending,trees:mmm.trees?.pending,grass:mmm.grass?.pending}));};
+  // Each 0.1 s settle tick spans 6 frames at 60 Hz; give grass those 6 real 1.5 ms frame slices instead of one.
+  const settleView=async()=>{let quiet=0;for(let i=0;i<180;i++){t.update(c);mmm.trees?.update(t.drawnFine,c.position);if(mmm.grass)for(let f=0;f<6;f++)mmm.grass.update(1/60,c,v.x,v.z,v.heading,v.spec);s.update(c);mmm.water?.update(c);try{r.render(v.car.root.parent,c);}finally{mmm.water?.settle();}mmm.water?.afterRender(c);quiet=t.pending===0&&!(mmm.trees?.pending??0)&&!(mmm.grass?.pending??0)?quiet+1:0;if(quiet>=5)return;await new Promise(r=>setTimeout(r,100));}throw Error('photo ground did not settle '+JSON.stringify({terrain:t.pending,trees:mmm.trees?.pending,grass:mmm.grass?.pending}));};
   window.qa={state,place,tick,view,settleView,FISH,touchesPlayer};
  })()`);
 };
