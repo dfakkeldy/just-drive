@@ -104,7 +104,8 @@ const MUTANTS = {
   'bull-scarf-floats-high': { 'web/src/christmas/bull.ts': [['y: 0.81,', 'y: 1.35,']] },
   'bull-scarf-low-floats-high': { 'web/src/christmas/bull.ts': [['y: 0.83,', 'y: 1.35,']] },
   'bull-fallback-scarf-floats': { 'web/src/christmas/bull.ts': [['y: 1.04,', 'y: 1.70,']] },
-  'bull-scarf-clips-head': { 'web/src/christmas/bull.ts': [['z: -0.45,', 'z: -0.78,']] },
+  'bull-scarf-clips-head': { 'web/src/christmas/bull.ts': [['z: -0.40,', 'z: -0.78,']] },
+  'bull-scarf-inverted-winding': { 'web/src/christmas/bull.ts': [['pushQuad(a[s], a[ns], b[ns], b[s], rgb);', 'pushQuad(a[s], b[s], b[ns], a[ns], rgb);']] },
 };
 
 let killed = 0;

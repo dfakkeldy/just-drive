@@ -417,42 +417,101 @@ const memStore = () => {
     assert.ok(sb && sb.min.x < -0.20 && sb.max.x > 0.20, `bull scarf (${anchorLabel}) wraps both sides of neck`);
     const collarBotY = scarfAnchor.y - scarfAnchor.rBot * Math.cos(scarfAnchor.tiltX);
     assert.ok(sb.min.y < collarBotY - 0.05, `bull scarf (${anchorLabel}) hanging end drops below collar (${sb.min.y.toFixed(3)} < ${collarBotY.toFixed(3)})`);
+    // Verify outward winding on every sub-part (collar, knot walls & caps, ribbon walls, bottom hem, tassels)
+    const partSignedVolume = (t0, t1) => {
+      const c = new THREE.Vector3();
+      for (let t = t0; t < t1; t++) {
+        for (let k = 0; k < 3; k++) c.add(new THREE.Vector3().fromBufferAttribute(sp, t * 3 + k));
+      }
+      c.divideScalar((t1 - t0) * 3);
+      let vol = 0;
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), cr = new THREE.Vector3();
+      for (let t = t0; t < t1; t++) {
+        a.fromBufferAttribute(sp, t * 3).sub(c);
+        b.fromBufferAttribute(sp, t * 3 + 1).sub(c);
+        d.fromBufferAttribute(sp, t * 3 + 2).sub(c);
+        vol += a.dot(cr.crossVectors(b, d)) / 6;
+      }
+      return vol;
+    };
+    assert.ok(partSignedVolume(0, 216) > 0.005, `bull scarf (${anchorLabel}) collar winds outward`);
+    assert.ok(partSignedVolume(216, 296) > 0.0001, `bull scarf (${anchorLabel}) knot winds outward`);
+    assert.ok(partSignedVolume(296, 330) > 0.0001, `bull scarf (${anchorLabel}) hanging end winds outward`);
+    assert.ok(partSignedVolume(330, 346) > 0.000001, `bull scarf (${anchorLabel}) fringe tassels wind outward`);
+    // Spot-check knot top normal points +Y, ribbon front normal points forward-right (+tn), bottom hem points -Y
+    assert.ok(sn.getY(216 * 3) > 0.5, `bull scarf (${anchorLabel}) knot top normal faces +Y (got ${sn.getY(216 * 3).toFixed(3)})`);
+    const tnX = Math.sin(0.36), tnZ = -Math.cos(0.36);
+    const ribDot = sn.getX(296 * 3) * tnX + sn.getZ(296 * 3) * tnZ;
+    assert.ok(ribDot > 0.5, `bull scarf (${anchorLabel}) ribbon front normal faces outward (dot=${ribDot.toFixed(3)})`);
+    assert.ok(sn.getY(328 * 3) < -0.5, `bull scarf (${anchorLabel}) bottom hem normal faces -Y (got ${sn.getY(328 * 3).toFixed(3)})`);
     sg.dispose();
   }
 
-  const headClearsScarfAnchor = (headVertsLocal, headPivot, scarfAnchor) => {
-    const ny = Math.sin(scarfAnchor.tiltX), nz = -Math.cos(scarfAnchor.tiltX);
-    const wy = Math.cos(scarfAnchor.tiltX), wz = Math.sin(scarfAnchor.tiltX);
-    const sp = (val, p) => Math.sign(val) * Math.pow(Math.abs(val), p);
-    const collarRAt = (theta) => {
-      const c = Math.cos(theta), s = Math.sin(theta);
-      const taper = s > 0 ? 1 - scarfAnchor.topTaper * s * s : 1 - scarfAnchor.botTaper * s * s;
-      const lx = scarfAnchor.rx * taper * sp(c, 0.90);
-      const lw = (s >= 0 ? scarfAnchor.rTop : scarfAnchor.rBot) * sp(s, 0.92);
-      return Math.hypot(lx, lw);
+  // Exact triangle-triangle intersection test using Three.js runtime XYZ head rotation
+  const extractTris = (geo, matrix = null) => {
+    const p = geo.getAttribute('position');
+    const idx = geo.index;
+    const count = idx ? idx.count : p.count;
+    const tris = [];
+    const readV = i => {
+      const pt = new THREE.Vector3().fromBufferAttribute(p, idx ? idx.getX(i) : i);
+      if (matrix) pt.applyMatrix4(matrix);
+      return pt;
     };
+    for (let i = 0; i < count; i += 3) tris.push([readV(i), readV(i + 1), readV(i + 2)]);
+    return tris;
+  };
+  const segIntersectsTri = (p0, p1, t0, t1, t2) => {
+    const dirX = p1.x - p0.x, dirY = p1.y - p0.y, dirZ = p1.z - p0.z;
+    const e1X = t1.x - t0.x, e1Y = t1.y - t0.y, e1Z = t1.z - t0.z;
+    const e2X = t2.x - t0.x, e2Y = t2.y - t0.y, e2Z = t2.z - t0.z;
+    const hX = dirY * e2Z - dirZ * e2Y, hY = dirZ * e2X - dirX * e2Z, hZ = dirX * e2Y - dirY * e2X;
+    const det = e1X * hX + e1Y * hY + e1Z * hZ;
+    if (Math.abs(det) < 1e-8) return false;
+    const inv = 1 / det;
+    const sX = p0.x - t0.x, sY = p0.y - t0.y, sZ = p0.z - t0.z;
+    const u = inv * (sX * hX + sY * hY + sZ * hZ);
+    if (u < 0 || u > 1) return false;
+    const qX = sY * e1Z - sZ * e1Y, qY = sZ * e1X - sX * e1Z, qZ = sX * e1Y - sY * e1X;
+    const v2 = inv * (dirX * qX + dirY * qY + dirZ * qZ);
+    if (v2 < 0 || u + v2 > 1) return false;
+    const t = inv * (e2X * qX + e2Y * qY + e2Z * qZ);
+    return t > 1e-6 && t < 1 - 1e-6;
+  };
+  const triTriIntersect = (a0, a1, a2, b0, b1, b2) => {
+    if (Math.max(a0.x, a1.x, a2.x) < Math.min(b0.x, b1.x, b2.x) || Math.min(a0.x, a1.x, a2.x) > Math.max(b0.x, b1.x, b2.x)) return false;
+    if (Math.max(a0.y, a1.y, a2.y) < Math.min(b0.y, b1.y, b2.y) || Math.min(a0.y, a1.y, a2.y) > Math.max(b0.y, b1.y, b2.y)) return false;
+    if (Math.max(a0.z, a1.z, a2.z) < Math.min(b0.z, b1.z, b2.z) || Math.min(a0.z, a1.z, a2.z) > Math.max(b0.z, b1.z, b2.z)) return false;
+    return segIntersectsTri(a0, a1, b0, b1, b2) || segIntersectsTri(a1, a2, b0, b1, b2) || segIntersectsTri(a2, a0, b0, b1, b2)
+      || segIntersectsTri(b0, b1, a0, a1, a2) || segIntersectsTri(b1, b2, a0, a1, a2) || segIntersectsTri(b2, b0, a0, a1, a2);
+  };
+  const headClearsScarfAnchor = (headTrisLocal, headPivot, scarfAnchor) => {
+    const sg = buildBullScarfGeometry(scarfAnchor);
+    const sTris = extractTris(sg);
+    const sBox = sg.boundingBox;
     let hits = 0;
+    const euler = new THREE.Euler(0, 0, 0, 'XYZ');
+    const headMat = new THREE.Matrix4();
+    const ta = new THREE.Vector3(), tb = new THREE.Vector3(), tc = new THREE.Vector3();
     for (const yaw of [-1.2, -0.6, 0, 0.6, 1.2]) {
-      const cy = Math.cos(yaw), sy = Math.sin(yaw);
       for (const pitch of [-0.25, 0, 0.25]) {
-        const cp = Math.cos(pitch), sp2 = Math.sin(pitch);
-        for (let i = 0; i < headVertsLocal.length; i += 3) {
-          const lx = headVertsLocal[i], ly = headVertsLocal[i + 1], lz = headVertsLocal[i + 2];
-          const y1 = ly * cp - lz * sp2;
-          const z1 = ly * sp2 + lz * cp;
-          const bx = headPivot.x + lx * cy + z1 * sy;
-          const by = headPivot.y + y1;
-          const bz = headPivot.z - lx * sy + z1 * cy;
-          const dy = by - scarfAnchor.y, dz = bz - scarfAnchor.z;
-          const dp = dy * ny + dz * nz;
-          if (Math.abs(dp) > scarfAnchor.bandHalfW + 0.005) continue;
-          const lw = dy * wy + dz * wz;
-          const r = Math.hypot(bx, lw);
-          const rC = collarRAt(Math.atan2(lw, bx));
-          if (r >= rC - scarfAnchor.thick * 0.45 && r <= rC + scarfAnchor.thick * 0.62) hits++;
+        euler.set(pitch, yaw, 0, 'XYZ');
+        headMat.makeRotationFromEuler(euler);
+        headMat.setPosition(headPivot);
+        for (const [ha, hb, hc] of headTrisLocal) {
+          ta.copy(ha).applyMatrix4(headMat);
+          tb.copy(hb).applyMatrix4(headMat);
+          tc.copy(hc).applyMatrix4(headMat);
+          if (Math.max(ta.x, tb.x, tc.x) < sBox.min.x || Math.min(ta.x, tb.x, tc.x) > sBox.max.x) continue;
+          if (Math.max(ta.y, tb.y, tc.y) < sBox.min.y || Math.min(ta.y, tb.y, tc.y) > sBox.max.y) continue;
+          if (Math.max(ta.z, tb.z, tc.z) < sBox.min.z || Math.min(ta.z, tb.z, tc.z) > sBox.max.z) continue;
+          for (const [sa, sb2, sc2] of sTris) {
+            if (triTriIntersect(ta, tb, tc, sa, sb2, sc2)) hits++;
+          }
         }
       }
     }
+    sg.dispose();
     return hits;
   };
 
@@ -474,21 +533,18 @@ const memStore = () => {
     const v = new THREE.Vector3();
     let crownMaxY = -Infinity;
     let hornSpanX = 0;
-    const glbHeadVerts = new Float32Array(posAttr.count * 3);
     for (let i = 0; i < posAttr.count; i++) {
       v.fromBufferAttribute(posAttr, i).applyMatrix4(mat);
-      glbHeadVerts[i * 3] = v.x;
-      glbHeadVerts[i * 3 + 1] = v.y;
-      glbHeadVerts[i * 3 + 2] = v.z;
       if (Math.abs(v.x) < 0.08 && v.z > -0.20 && v.z < 0.10) crownMaxY = Math.max(crownMaxY, v.y);
       hornSpanX = Math.max(hornSpanX, Math.abs(v.x));
     }
+    const glbHeadTris = extractTris(headMesh.geometry, mat);
     const headPivotLocal = headNode.getWorldPosition(new THREE.Vector3()).sub(bodyNode.getWorldPosition(new THREE.Vector3()));
     const variantScarfAnchor = isLowVariant ? BULL_SCARF_LOW_ANCHOR : BULL_SCARF_ANCHOR;
     assert.equal(
-      headClearsScarfAnchor(glbHeadVerts, headPivotLocal, variantScarfAnchor),
+      headClearsScarfAnchor(glbHeadTris, headPivotLocal, variantScarfAnchor),
       0,
-      `${variant}: scarf clears head, horns and beard at every turn (yaw ±1.2, pitch ±0.25)`,
+      `${variant}: scarf clears head, horns and beard at every turn (XYZ Euler yaw ±1.2, pitch ±0.25)`,
     );
 
     const makeDecodedTorsoMesh = () => {
@@ -526,22 +582,22 @@ const memStore = () => {
     const fbMat = new THREE.Matrix4();
     let fbCrownMaxY = -Infinity;
     let fbHornSpanX = 0;
-    const fbHeadVerts = [];
+    const fbHeadTris = [];
     fallbackRig.head.traverse(o => {
       if (!o.isMesh) return;
       fbMat.multiplyMatrices(fbInv, o.matrixWorld);
+      fbHeadTris.push(...extractTris(o.geometry, fbMat));
       const p = o.geometry.getAttribute('position');
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(fbMat);
-        fbHeadVerts.push(v.x, v.y, v.z);
         if (Math.abs(v.x) < 0.12 && v.z > -0.25 && v.z < 0.15) fbCrownMaxY = Math.max(fbCrownMaxY, v.y);
         fbHornSpanX = Math.max(fbHornSpanX, Math.abs(v.x));
       }
     });
     assert.equal(
-      headClearsScarfAnchor(fbHeadVerts, fallbackRig.head.position, BULL_FALLBACK_SCARF_ANCHOR),
+      headClearsScarfAnchor(fbHeadTris, fallbackRig.head.position, BULL_FALLBACK_SCARF_ANCHOR),
       0,
-      `${variant}: fallback scarf clears built-in code bull head across turns`,
+      `${variant}: fallback scarf clears built-in code bull head across turns (XYZ Euler)`,
     );
     const fbTorsoTrisBefore = (fallbackRig.torso.geometry.index ? fallbackRig.torso.geometry.index.count : fallbackRig.torso.geometry.getAttribute('position').count) / 3;
     const bullHat = new ChristmasBullHat(true, isLowVariant);

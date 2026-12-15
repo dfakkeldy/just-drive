@@ -51,11 +51,11 @@ export interface BullScarfAnchor {
 export const BULL_SCARF_ANCHOR: BullScarfAnchor = Object.freeze({
   x: 0,
   y: 0.81,
-  z: -0.45,
-  tiltX: 0.52,
-  rx: 0.358,
-  rTop: 0.312,
-  rBot: 0.372,
+  z: -0.40,
+  tiltX: 0.58,
+  rx: 0.364,
+  rTop: 0.310,
+  rBot: 0.385,
   topTaper: 0.08,
   botTaper: 0.12,
   bandHalfW: 0.056,
@@ -69,11 +69,11 @@ export const BULL_SCARF_ANCHOR: BullScarfAnchor = Object.freeze({
 export const BULL_SCARF_LOW_ANCHOR: BullScarfAnchor = Object.freeze({
   x: 0,
   y: 0.83,
-  z: -0.44,
-  tiltX: 0.52,
-  rx: 0.374,
-  rTop: 0.348,
-  rBot: 0.374,
+  z: -0.38,
+  tiltX: 0.58,
+  rx: 0.378,
+  rTop: 0.346,
+  rBot: 0.385,
   topTaper: 0.08,
   botTaper: 0.12,
   bandHalfW: 0.056,
@@ -87,11 +87,11 @@ export const BULL_SCARF_LOW_ANCHOR: BullScarfAnchor = Object.freeze({
 export const BULL_FALLBACK_SCARF_ANCHOR: BullScarfAnchor = Object.freeze({
   x: 0,
   y: 1.04,
-  z: -0.70,
-  tiltX: 0.50,
-  rx: 0.405,
+  z: -0.65,
+  tiltX: 0.56,
+  rx: 0.420,
   rTop: 0.345,
-  rBot: 0.355,
+  rBot: 0.370,
   topTaper: 0.08,
   botTaper: 0.10,
   bandHalfW: 0.068,
@@ -266,7 +266,8 @@ export function buildBullScarfGeometry(anchor: BullScarfAnchor = BULL_SCARF_ANCH
     const rgb = kStations[i].c;
     for (let s = 0; s < kSides; s++) {
       const ns = (s + 1) % kSides;
-      pushQuad(a[s], b[s], b[ns], a[ns], rgb);
+      // Wind outward: +s runs around +X (from +Y toward +Z), +i runs along +X, so (a[ns]-a[s]) x (b[s]-a[s]) faces outward.
+      pushQuad(a[s], a[ns], b[ns], b[s], rgb);
     }
   }
   // Cap both ends of the knot cleanly.
@@ -310,14 +311,14 @@ export function buildBullScarfGeometry(anchor: BullScarfAnchor = BULL_SCARF_ANCH
   for (let i = 0; i < tailRings.length - 1; i++) {
     const a = tailRings[i], b = tailRings[i + 1];
     const rgb = tailStations[i].c;
-    // Front, right, back, left faces wound outward.
-    pushQuad(a[0], b[0], b[1], a[1], rgb);
-    pushQuad(a[1], b[1], b[2], a[2], redFold);
-    pushQuad(a[2], b[2], b[3], a[3], redMain);
-    pushQuad(a[3], b[3], b[0], a[0], redFold);
+    // Front (+tn), right (+tx), back (-tn), left (-tx) faces wound outward.
+    pushQuad(a[0], a[1], b[1], b[0], rgb);
+    pushQuad(a[1], a[2], b[2], b[1], redFold);
+    pushQuad(a[2], a[3], b[3], b[2], redMain);
+    pushQuad(a[3], a[0], b[0], b[3], redFold);
   }
   const endRing = tailRings[tailRings.length - 1];
-  pushQuad(endRing[0], endRing[3], endRing[2], endRing[1], redFold);
+  pushQuad(endRing[0], endRing[1], endRing[2], endRing[3], redFold);
 
   // 4 tiny low-poly wool fringe tassels along the bottom hem.
   const endSt = tailStations[tailStations.length - 1];
@@ -336,10 +337,10 @@ export function buildBullScarfGeometry(anchor: BullScarfAnchor = BULL_SCARF_ANCH
     const fr: [number, number, number] = [fx + txX * fringeHalfW + tnX * fringeHalfT, endCy, fz + txZ * fringeHalfW + tnZ * fringeHalfT];
     const br: [number, number, number] = [fx + txX * fringeHalfW - tnX * fringeHalfT, endCy, fz + txZ * fringeHalfW - tnZ * fringeHalfT];
     const bl: [number, number, number] = [fx - txX * fringeHalfW - tnX * fringeHalfT, endCy, fz - txZ * fringeHalfW - tnZ * fringeHalfT];
-    pushTri(fl, tip, fr, redBright);
-    pushTri(fr, tip, br, redFold);
-    pushTri(br, tip, bl, redMain);
-    pushTri(bl, tip, fl, redFold);
+    pushTri(fl, fr, tip, redBright);
+    pushTri(fr, br, tip, redFold);
+    pushTri(br, bl, tip, redMain);
+    pushTri(bl, fl, tip, redFold);
   }
 
   const geo = new THREE.BufferGeometry();
