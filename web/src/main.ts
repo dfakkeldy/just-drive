@@ -44,6 +44,7 @@ import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { applyObservedGuardrails } from './observed-guardrails';
 import { RoadSigns } from './road-signs';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
+import { BuildingSolids } from './building-solids';
 import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
 import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
@@ -650,7 +651,8 @@ const canalBogusGroups = omitCanalBogus
   : new Set<number>();
 const finalBuildings = novemberBuildings && AREA.hillside ? sceneryBuildings?.filter(b => !isHillsideBuilding(b)) : sceneryBuildings;
 const christmasNightMix = nightLook ? Math.max(0.55, nightLook.level) : (sun.el < 6 ? 0.55 : 0);
-const buildings = ERA.modern && finalBuildings ? new Buildings(mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings,
+const drawnOrdinaryBuildings = finalBuildings ? (mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings) : null;
+const buildings = ERA.modern && drawnOrdinaryBuildings ? new Buildings(drawnOrdinaryBuildings,
   manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover) : null;
 if (buildings) clear.push(...buildings.clear);
 if (novemberBuildings) clear.push(...novemberBuildings.clear);
@@ -869,6 +871,9 @@ if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
 roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern));
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
+const buildingSolids = ERA.modern && AREA.buildingSolids && drawnOrdinaryBuildings
+  ? new BuildingSolids(drawnOrdinaryBuildings, manifest.village, roads) : null;
+if (import.meta.env.DEV) expose({ buildingSolids }, false);
 if (causewaySite && roads.guardrails) {
   roads.guardrails.setCausewayCable(causewaySite);
   if (import.meta.env.DEV) expose({ causewayCable: roads.guardrails.cableRail }, false);
@@ -1227,6 +1232,7 @@ const siteContacts: [string, ContactSite | null][] = [
   ['brookVillage', placeContact(places.brookVillage)],
   ['portHoodGas', placeContact(places.portHoodGas)],
   ['novemberBuildings', novemberBuildings && { resolve: body => novemberBuildings.resolveSolids(body) }],
+  ['buildings', buildingSolids && { resolve: body => buildingSolids.resolveSolids(body) }],
   ['cemeteries', cemeteries && { resolve: body => cemeteries.resolveSolids(body) }],
   ['waterTowers', waterTowers && { resolve: body => waterTowers.resolveSolids(body) }],
   ['causewayFixtures', causewayFixtures && { resolve: body => causewayFixtures.resolveSolids(body) }],
