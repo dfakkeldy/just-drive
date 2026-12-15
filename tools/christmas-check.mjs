@@ -493,8 +493,8 @@ const memStore = () => {
     const euler = new THREE.Euler(0, 0, 0, 'XYZ');
     const headMat = new THREE.Matrix4();
     const ta = new THREE.Vector3(), tb = new THREE.Vector3(), tc = new THREE.Vector3();
-    for (const yaw of [-1.2, -0.6, 0, 0.6, 1.2]) {
-      for (const pitch of [-0.25, 0, 0.25]) {
+    for (const yaw of [-1.2, -1.15, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1.15, 1.2]) {
+      for (const pitch of [-0.25, -0.12, 0, 0.12, 0.25]) {
         euler.set(pitch, yaw, 0, 'XYZ');
         headMat.makeRotationFromEuler(euler);
         headMat.setPosition(headPivot);

@@ -51,7 +51,7 @@ export interface BullScarfAnchor {
 export const BULL_SCARF_ANCHOR: BullScarfAnchor = Object.freeze({
   x: 0,
   y: 0.81,
-  z: -0.40,
+  z: -0.39,
   tiltX: 0.58,
   rx: 0.364,
   rTop: 0.310,
