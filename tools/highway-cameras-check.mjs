@@ -1035,6 +1035,91 @@ async function verifyAll(mod, overrides = {}) {
   } finally {
     backDom.restore();
   }
+
+  // 7. Panel refreshes Open-Meteo snow depth for every displayed camera area (including non-active areas like /judique),
+  // switching each camera still independently between winter and autumn, while fixed mode (liveWeather: false) makes zero fetches.
+  const seasonDom = installFakeDom({
+    href: 'http://localhost:5173/judique?site=just',
+    pixelsForImg: () => null,
+  });
+  try {
+    const t0 = Date.UTC(2026, 11, 14, 11, 25, 0);
+    let nowMs = t0;
+    const meteoUrls = [];
+    let snowByArea = { mabou: 0.04, cansocauseway: 0 };
+    const fakeWeatherFetch = async url => {
+      const s = String(url);
+      meteoUrls.push(s);
+      const area = s.includes('latitude=46.08&longitude=-61.39') ? 'mabou' : 'cansocauseway';
+      return {
+        ok: true,
+        json: async () => ({
+          current: {
+            time: '2026-12-14T07:25', temperature_2m: -1.5, precipitation: 0, rain: 0, snowfall: 0,
+            snow_depth: 0, weather_code: 3, cloud_cover: 90, wind_speed_10m: 12, wind_direction_10m: 270,
+          },
+          hourly: {
+            time: ['2026-12-14T07:00'],
+            snow_depth_best_match: [0],
+            snow_depth_gem_hrdps_continental: [snowByArea[area]],
+            temperature_2m_best_match: [-1.5],
+            snowfall_best_match: [0],
+          },
+        }),
+      };
+    };
+    const judCard = document.createElement('div');
+    const judHandle = mod.mountHighwayCamerasPanel({
+      card: judCard,
+      areaId: 'judique',
+      site: { brand: 'just' },
+      liveWeather: true,
+      autoClassify: false,
+      now: () => new Date(nowMs),
+      fetchLiveWeatherImpl: fakeWeatherFetch,
+    });
+    const judStills = judHandle.element.querySelectorAll('img').filter(i => !i.className.includes('hcLiveImg'));
+    assert.equal(meteoUrls.length, 0, 'collapsed panel makes zero Open-Meteo fetches on boot');
+    assert.equal(judStills[0].src, '/offline/cameras/cam-mabou.jpg');
+    assert.equal(judStills[1].src, '/offline/cameras/cam-cansocauseway.jpg');
+
+    judHandle.element.open = true;
+    judHandle.element.dispatch('toggle');
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(meteoUrls.length, 2, 'opening panel on /judique fetches snow depth for both displayed camera areas');
+    assert.equal(judStills[0].src, '/offline/cameras/cam-mabou-winter.jpg', 'Mabou switches to winter still from HRDPS 4 cm');
+    assert.equal(judStills[1].src, '/offline/cameras/cam-cansocauseway.jpg', 'Canso Causeway stays autumn on HRDPS 0 cm');
+
+    // Refresh updates both displayed areas when snow shifts from Mabou to Canso Causeway.
+    snowByArea = { mabou: 0, cansocauseway: 0.03 };
+    nowMs = t0 + 10_000;
+    judHandle.loadLiveCameras(true);
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(meteoUrls.length, 4, 'forced refresh updates both displayed camera areas');
+    assert.equal(judStills[0].src, '/offline/cameras/cam-mabou.jpg', 'Mabou returns to autumn still when HRDPS drops to 0 cm');
+    assert.equal(judStills[1].src, '/offline/cameras/cam-cansocauseway-winter.jpg', 'Canso Causeway switches to winter still when HRDPS rises to 3 cm');
+
+    // Fixed-weather mode (liveWeather: false) makes zero Open-Meteo fetches and keeps autumn stills.
+    const fixedCard = document.createElement('div');
+    const fixedHandle = mod.mountHighwayCamerasPanel({
+      card: fixedCard,
+      areaId: 'judique',
+      site: { brand: 'just' },
+      liveWeather: false,
+      autoClassify: false,
+      now: () => new Date(nowMs),
+      fetchLiveWeatherImpl: fakeWeatherFetch,
+    });
+    fixedHandle.element.open = true;
+    fixedHandle.element.dispatch('toggle');
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(meteoUrls.length, 4, 'fixed-weather panel makes zero Open-Meteo fetches');
+    const fixedStills = fixedHandle.element.querySelectorAll('img').filter(i => !i.className.includes('hcLiveImg'));
+    assert.equal(fixedStills[0].src, '/offline/cameras/cam-mabou.jpg');
+    assert.equal(fixedStills[1].src, '/offline/cameras/cam-cansocauseway.jpg');
+  } finally {
+    seasonDom.restore();
+  }
   assert.ok(mabouCam);
 }
 
@@ -1077,6 +1162,7 @@ if (process.argv.includes('--mutations')) {
     ['fallback-uses-assign-instead-of-replace', { 'highway-cameras-panel.ts': panelSource.replace('location.replace(url)', 'location.assign(url)') }],
     ['back-css-drops-safe-area', { 'highway-cameras-panel.ts': panelSource.replace('env(safe-area-inset-top,0px)', '0px') }],
     ['back-css-drops-home-screen-clearance', { 'highway-cameras-panel.ts': panelSource.replace('var(--safe-top,var(--test-safe-top,env(safe-area-inset-top,0px)))', 'var(--test-safe-top,env(safe-area-inset-top,0px))') }],
+    ['panel-skips-other-area-weather', { 'highway-cameras-panel.ts': panelSource.replace('if (!offlineNow) refreshStillWeather(force);', '') }],
   ];
   for (const [name, overrides] of mutants) {
     for (const [file, text] of Object.entries(overrides)) {

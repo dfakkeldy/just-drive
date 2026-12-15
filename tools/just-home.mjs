@@ -194,7 +194,7 @@ export function justHome() {
 <h2 id="highwayCamsTitle">Live highway cameras vs. the game</h2>
 <p class="camLead">Nova Scotia 511 highway cameras beside the same spot, direction and lens in the game.</p>
 <div class="camGrid">${HIGHWAY_CAMERAS.map(cameraCard).join('')}</div>
-<p class="camCredit">Camera photos ${escape(HIGHWAY_CAMERA_ATTRIBUTION)}. ${escape(HIGHWAY_CAMERA_DISCLAIMER)} <a href="${escape(HIGHWAY_CAMERA_TERMS_URL)}" target="_blank" rel="noopener noreferrer">511 terms</a>.</p>
+<p class="camCredit">Camera photos ${escape(HIGHWAY_CAMERA_ATTRIBUTION)}. ${escape(HIGHWAY_CAMERA_DISCLAIMER)} <a href="${escape(HIGHWAY_CAMERA_TERMS_URL)}" target="_blank" rel="noopener noreferrer">511 terms</a>. Game winter and autumn pictures are adapted from <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> snow-depth data (<a href="https://open-meteo.com/en/license" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</p>
 </section>
 <p class="signoff">I made these roads for a slow drive. Take your time.</p>
 <footer>
@@ -215,6 +215,7 @@ export async function cameraSeasonScript() {
     format: 'iife',
     platform: 'browser',
     minify: true,
+    define: { 'import.meta.env': 'undefined' },
   });
   return outputFiles[0].text;
 }

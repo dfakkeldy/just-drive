@@ -115,6 +115,8 @@ try {
   for (const [, href] of html.matchAll(/href="(\/[^"]*)"/g)) assert.ok(known.has(href), 'unknown link ' + href);
   assert.ok(html.includes('id="highway-cameras"'), 'highway cameras section');
   assert.ok(html.includes(HIGHWAY_CAMERA_ATTRIBUTION), '511 Nova Scotia attribution');
+  const camSection = html.match(/<section class="highwayCams"[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert.match(camSection, /adapted from <a href="https:\/\/open-meteo\.com\/"[^>]*>Open-Meteo<\/a> snow-depth data \(<a href="https:\/\/open-meteo\.com\/en\/license"[^>]*>CC BY 4\.0<\/a>\)/, 'Open-Meteo CC BY 4.0 adaptation credit beside camera section');
   for (const cam of HIGHWAY_CAMERAS) {
     assert.ok(html.includes(`id="cam-${cam.id}"`), 'camera card ' + cam.id);
     assert.ok(html.includes(`src="${cam.imageUrl}"`), 'live 511 URL ' + cam.id);
