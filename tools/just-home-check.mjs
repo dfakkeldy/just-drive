@@ -2,9 +2,10 @@
 // visitor would. Every area has a card, a pin and a Drive link; mail and 1884 links go only where they belong.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { build } from '../web/node_modules/esbuild/lib/main.js';
 import { AREAS } from '../web/src/area.ts';
 import { HISTORY_AREAS } from '../web/src/eras/history-areas.ts';
 import { MAIL_URL, MAP, places } from './just-home.mjs';
@@ -49,7 +50,12 @@ try {
   for (const tag of ['title', 'description', 'type', 'url']) assert.match(html, new RegExp(`property="og:${tag}"`), 'og:' + tag);
   assert.match(html, /property="og:url" content="https:\/\/justdrive\.fakkeldy\.ca\/"/);
   assert.match(html, /rel="manifest" href="\/manifest-just\.webmanifest"/);
-  assert.doesNotMatch(html, /<script\b/i, 'a static page: pins and cards are plain links');
+  const scripts = [...html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map(m => m[0]);
+  assert.deepEqual(scripts, ['<script src="/about/camera-season.js" defer></script>'], 'only the deferred camera-season script ships; pins and cards stay plain links');
+  const seasonScript = readFileSync(`${out}/about/camera-season.js`, 'utf8');
+  assert.ok(seasonScript.length > 500, 'camera-season.js built');
+  assert.ok(seasonScript.includes('gem_hrdps_continental') && seasonScript.includes('best_match'), 'camera-season.js uses HRDPS with best_match fallback');
+  assert.doesNotMatch(seasonScript, /511\.novascotia\.ca|getImageData|createElement\(["']canvas["']\)/i, 'camera-season.js never touches 511 or reads pixels');
   assert.match(html, /Open Government Licence/, 'the land outline credit');
 
   // Every public area: one card, one pin, and both link to its own address.
@@ -112,9 +118,84 @@ try {
   for (const cam of HIGHWAY_CAMERAS) {
     assert.ok(html.includes(`id="cam-${cam.id}"`), 'camera card ' + cam.id);
     assert.ok(html.includes(`src="${cam.imageUrl}"`), 'live 511 URL ' + cam.id);
-    assert.ok(html.includes(`src="${cam.stillPath}"`), 'matched still ' + cam.id);
+    assert.ok(html.includes(`src="${cam.stillPath}"`), 'matched autumn still ' + cam.id);
+    assert.ok(html.includes(`data-area="${cam.area}"`), 'camera area attribute ' + cam.id);
+    assert.ok(html.includes(`data-autumn-src="${cam.stillPath}"`), 'camera autumn src attribute ' + cam.id);
+    assert.ok(html.includes(`data-winter-src="${cam.winterStillPath}"`), 'camera winter src attribute ' + cam.id);
     assert.ok(html.includes(`href="${cam.pageUrl}"`), '511 page link ' + cam.id);
+    const winterAsset = cam.winterStillPath.replace(/^\/about\/img\//, 'assets/about/');
+    assert.ok(existsSync(winterAsset) && statSync(winterAsset).size > 20_000, 'winter still asset exists: ' + winterAsset);
   }
+  // Verify the bundled front-page camera season helper switches to winter only when Open-Meteo reports snow on the ground.
+  const { outputFiles } = await build({
+    entryPoints: ['web/src/home-camera-season.ts'],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+  });
+  const seasonMod = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'));
+  const makeFakeImg = cam => {
+    const attrs = new Map([
+      ['src', cam.stillPath],
+      ['data-area', cam.area],
+      ['data-autumn-src', cam.stillPath],
+      ['data-winter-src', cam.winterStillPath],
+    ]);
+    return {
+      dataset: {},
+      getAttribute: k => attrs.get(k) ?? null,
+      setAttribute: (k, v) => { attrs.set(k, v); },
+    };
+  };
+  const makeMemStore = () => {
+    const map = new Map();
+    return () => ({ getItem: k => map.get(k) ?? null, setItem: (k, v) => { map.set(k, String(v)); } });
+  };
+  const imgs = HIGHWAY_CAMERAS.map(makeFakeImg);
+  const seenUrls = [];
+  await seasonMod.applyHomeCameraSeason({ querySelectorAll: () => imgs }, {
+    nowMs: 1_700_000_000_000,
+    storage: makeMemStore(),
+    fetchImpl: async url => {
+      const s = String(url);
+      seenUrls.push(s);
+      const isMabou = s.includes('latitude=46.08&longitude=-61.39');
+      return {
+        ok: true,
+        json: async () => ({
+          current: {
+            time: '2026-12-14T07:25', temperature_2m: -1.5, precipitation: 0, rain: 0, snowfall: 0,
+            snow_depth: 0, weather_code: 3, cloud_cover: 90, wind_speed_10m: 12, wind_direction_10m: 270,
+          },
+          hourly: {
+            time: ['2026-12-14T07:00'],
+            snow_depth_best_match: [0],
+            snow_depth_gem_hrdps_continental: [isMabou ? 0.04 : 0],
+            temperature_2m_best_match: [-1.5],
+            snowfall_best_match: [0],
+          },
+        }),
+      };
+    },
+  });
+  assert.equal(seenUrls.length, 2, 'one Open-Meteo fetch per camera area');
+  assert.ok(seenUrls.every(u => u.includes('api.open-meteo.com') && u.includes('models=best_match,gem_hrdps_continental') && !u.includes('511.novascotia.ca')));
+  assert.equal(imgs[0].getAttribute('src'), HIGHWAY_CAMERAS[0].winterStillPath, 'Mabou swaps to winter still when HRDPS reports 4 cm');
+  assert.equal(imgs[0].dataset.season, 'winter');
+  assert.equal(imgs[1].getAttribute('src'), HIGHWAY_CAMERAS[1].stillPath, 'Canso Causeway keeps autumn still when HRDPS reports 0 cm');
+  assert.equal(imgs[1].dataset.season, 'autumn');
+
+  // Offline / fetch failure keeps the autumn pictures untouched and never throws.
+  const offlineImgs = HIGHWAY_CAMERAS.map(makeFakeImg);
+  await seasonMod.applyHomeCameraSeason({ querySelectorAll: () => offlineImgs }, {
+    nowMs: 1_700_000_000_000,
+    storage: makeMemStore(),
+    fetchImpl: async () => { throw new Error('offline'); },
+  });
+  assert.equal(offlineImgs[0].getAttribute('src'), HIGHWAY_CAMERAS[0].stillPath, 'offline Mabou keeps autumn still');
+  assert.equal(offlineImgs[1].getAttribute('src'), HIGHWAY_CAMERAS[1].stillPath, 'offline Causeway keeps autumn still');
+
   assert.doesNotMatch(html, /red roof|\/Users\/|\b\d{3,5} [A-Z][a-z]+ (Road|Rd|Street|St)\b/i);
-  console.log(`PASS Just Drive front page: ${areas.length} areas with card, pin and Drive link; mail link on ${areas.filter(a => a.mail).map(a => a.id)}; 1884 links on ${Object.keys(HISTORY_AREAS)}; no script; known links only`);
+  console.log(`PASS Just Drive front page: ${areas.length} areas with card, pin and Drive link; mail link on ${areas.filter(a => a.mail).map(a => a.id)}; 1884 links on ${Object.keys(HISTORY_AREAS)}; camera-season script + winter stills; known links only`);
 } finally { rmSync(out, { recursive: true, force: true }); }

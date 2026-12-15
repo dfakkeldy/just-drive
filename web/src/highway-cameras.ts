@@ -44,10 +44,14 @@ export interface HighwayCamera {
   readonly termsAllowed: boolean;
   /** Matched in-game camera pose showing the same road, direction and horizon. */
   readonly pose: HighwayCameraPose;
-  /** Static game still for the public front page (shipped in /about/img/). */
+  /** Static autumn game still for the public front page (shipped in /about/img/). */
   readonly stillPath: string;
-  /** Same game still inside the PWA offline shell (shipped in /offline/cameras/). */
+  /** Static winter game still for the public front page when snow is on the ground (shipped in /about/img/). */
+  readonly winterStillPath: string;
+  /** Same autumn game still inside the PWA offline shell (shipped in /offline/cameras/). */
   readonly offlineStillPath: string;
+  /** Same winter game still inside the PWA offline shell (shipped in /offline/cameras/). */
+  readonly offlineWinterStillPath: string;
   /** Whether the Mabou Hwy 19 road-condition classifier is calibrated for this camera's ROI. */
   readonly supportsClassifier: boolean;
 }
@@ -83,7 +87,9 @@ export const HIGHWAY_CAMERAS: readonly HighwayCamera[] = Object.freeze([
     termsAllowed: true,
     pose: Object.freeze({ e: 627011, n: 5106859, eye: 10.5, heading: 217, pitch: -5.5, fov: 40, exag: 1 }),
     stillPath: '/about/img/cam-mabou.jpg',
+    winterStillPath: '/about/img/cam-mabou-winter.jpg',
     offlineStillPath: '/offline/cameras/cam-mabou.jpg',
+    offlineWinterStillPath: '/offline/cameras/cam-mabou-winter.jpg',
     supportsClassifier: true,
   }),
   Object.freeze({
@@ -103,7 +109,9 @@ export const HIGHWAY_CAMERAS: readonly HighwayCamera[] = Object.freeze([
     termsAllowed: true,
     pose: Object.freeze({ e: 623585.5, n: 5056073.4, eye: 12.5, heading: 237, pitch: -8, fov: 42, exag: 1 }),
     stillPath: '/about/img/cam-cansocauseway.jpg',
+    winterStillPath: '/about/img/cam-cansocauseway-winter.jpg',
     offlineStillPath: '/offline/cameras/cam-cansocauseway.jpg',
+    offlineWinterStillPath: '/offline/cameras/cam-cansocauseway-winter.jpg',
     supportsClassifier: false,
   }),
 ]);
@@ -282,7 +290,12 @@ export function validateCameraConfig(
   }
   if (!cam.imageUrl.startsWith('https://511.novascotia.ca/')) reasons.push('imageUrl must point directly to 511.novascotia.ca');
   if (!cam.pageUrl.startsWith('https://')) reasons.push('pageUrl must be HTTPS');
+  if (!cam.stillPath.startsWith('/about/img/')) reasons.push('stillPath must live in /about/img/');
+  if (!cam.winterStillPath.startsWith('/about/img/')) reasons.push('winterStillPath must live in /about/img/');
+  if (cam.winterStillPath === cam.stillPath) reasons.push('winterStillPath must differ from stillPath');
   if (!cam.offlineStillPath.startsWith('/offline/cameras/')) reasons.push('offlineStillPath must live in /offline/cameras/');
+  if (!cam.offlineWinterStillPath.startsWith('/offline/cameras/')) reasons.push('offlineWinterStillPath must live in /offline/cameras/');
+  if (cam.offlineWinterStillPath === cam.offlineStillPath) reasons.push('offlineWinterStillPath must differ from offlineStillPath');
   if (cam.refreshPollMs < 30_000) reasons.push('refreshPollMs must be at least 30 s');
   return { ok: reasons.length === 0, reasons, projectedE: projected.e, projectedN: projected.n, poseOffsetM };
 }

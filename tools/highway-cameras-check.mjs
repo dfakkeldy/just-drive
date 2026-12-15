@@ -302,6 +302,8 @@ async function verifyAll(mod, overrides = {}) {
     assert.ok(report.ok, `${cam.id} config invalid: ${report.reasons.join('; ')}`);
     const stillFile = cam.stillPath.replace(/^\/about\/img\//, 'assets/about/');
     assert.ok(existsSync(stillFile) && statSync(stillFile).size > 20_000, `matched still exists: ${stillFile}`);
+    const winterStillFile = cam.winterStillPath.replace(/^\/about\/img\//, 'assets/about/');
+    assert.ok(existsSync(winterStillFile) && statSync(winterStillFile).size > 20_000, `matched winter still exists: ${winterStillFile}`);
     const justProdUrl = mod.cameraLiveUrl(cam, { brand: 'just' }, { pathMode: true });
     assert.ok(justProdUrl.startsWith(`/${cam.area}?cam=`) && justProdUrl.includes('weather=live'), justProdUrl);
     const justLocalUrl = mod.cameraLiveUrl(cam, { brand: 'just' }, { pathMode: false });
@@ -593,7 +595,7 @@ async function verifyAll(mod, overrides = {}) {
     localStorage.setItem(mod.LIVE_WEATHER_CACHE_KEY, JSON.stringify({
       source: 'open-meteo', fetchedAt: t0, observedAt: '2026-11-29T10:00', weatherCode: 71, mood: 'snow', rain: 'steady',
       snowfallIntensity: 'steady', precipAmount: 0.6, temperatureC: -4, windKmh: 20, windDirDeg: 300, cloudCover: 90,
-      precipitationMm: 1, rainMm: 0, snowfallCm: 2, snowDepthCm: 10, freezingRain: false, storm: false,
+      precipitationMm: 1, rainMm: 0, snowfallCm: 2, snowDepthCm: 10, snowDepthModel: 'gem_hrdps_continental', freezingRain: false, storm: false,
     }));
     assert.ok(mod.readSharedLiveWeatherContext(t0 + 10 * 60_000), '10-min weather cache accepted');
     assert.equal(mod.readSharedLiveWeatherContext(t0 + 20 * 60_000), null, '20-min weather cache rejected (>15 min TTL)');
@@ -601,7 +603,7 @@ async function verifyAll(mod, overrides = {}) {
     localStorage.setItem(mod.liveWeatherCacheKey('cansocauseway'), JSON.stringify({
       source: 'open-meteo', fetchedAt: t0, observedAt: '2026-11-29T10:00', weatherCode: 61, mood: 'rain', rain: 'steady',
       snowfallIntensity: 'none', precipAmount: 0.65, temperatureC: 7, windKmh: 15, windDirDeg: 200, cloudCover: 95,
-      precipitationMm: 1.2, rainMm: 1.2, snowfallCm: 0, snowDepthCm: 0, freezingRain: false, storm: false,
+      precipitationMm: 1.2, rainMm: 1.2, snowfallCm: 0, snowDepthCm: 0, snowDepthModel: 'gem_hrdps_continental', freezingRain: false, storm: false,
     }));
     const causewayCtx = mod.readSharedLiveWeatherContext(t0 + 10 * 60_000, 'cansocauseway');
     assert.equal(causewayCtx?.temperatureC, 7, 'Canso Causeway reads its own cached temperature');
@@ -636,6 +638,12 @@ async function verifyAll(mod, overrides = {}) {
     assert.equal(handle.element.querySelectorAll('iframe').length, 0);
     const stills = handle.element.querySelectorAll('img').filter(i => !i.className.includes('hcLiveImg'));
     assert.ok(stills.every(s => s.src.startsWith('/offline/cameras/')), 'in-game panel uses offline-cached stills');
+    assert.equal(stills[0].src, '/offline/cameras/cam-mabou.jpg', 'Mabou starts on autumn still without snow reading');
+    handle.setAreaSnowOnGround('mabou', true);
+    assert.equal(stills[0].src, '/offline/cameras/cam-mabou-winter.jpg', 'Mabou switches to winter still when snow is on the ground');
+    assert.equal(stills[1].src, '/offline/cameras/cam-cansocauseway.jpg', 'Canso Causeway stays on autumn still');
+    handle.setAreaSnowOnGround('mabou', false);
+    assert.equal(stills[0].src, '/offline/cameras/cam-mabou.jpg', 'Mabou returns to autumn still when ground is bare');
     const liveImgs = handle.element.querySelectorAll('.hcLiveImg');
     assert.ok(liveImgs.every(i => i.src === ''));
 
@@ -837,7 +845,7 @@ async function verifyAll(mod, overrides = {}) {
     localStorage.setItem(synthMod.liveWeatherCacheKey('cansocauseway'), JSON.stringify({
       source: 'open-meteo', fetchedAt: nowMs, observedAt: '2026-11-29T10:00', weatherCode: 73, mood: 'snow', rain: 'steady',
       snowfallIntensity: 'steady', precipAmount: 0.7, temperatureC: -6, windKmh: 20, windDirDeg: 300, cloudCover: 95,
-      precipitationMm: 1.5, rainMm: 0, snowfallCm: 3.0, snowDepthCm: 12, freezingRain: false, storm: false,
+      precipitationMm: 1.5, rainMm: 0, snowfallCm: 3.0, snowDepthCm: 12, snowDepthModel: 'gem_hrdps_continental', freezingRain: false, storm: false,
     }));
     const directImg = new Image();
     directImg.crossOrigin = 'anonymous';

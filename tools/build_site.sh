@@ -88,7 +88,7 @@ cp "$ROOT/deploy/_redirects" "$SITE/_redirects"
 [ -s "$SITE/_redirects" ] || { echo 'redirects: file missing' >&2; exit 1; }
 python3 "$ROOT/tools/pwa-icons.py" "$SITE/offline/icons"
 mkdir -p "$SITE/offline/cameras"
-cp "$ROOT/assets/about/cam-mabou.jpg" "$ROOT/assets/about/cam-cansocauseway.jpg" "$SITE/offline/cameras/"
+cp "$ROOT/assets/about/cam-mabou.jpg" "$ROOT/assets/about/cam-mabou-winter.jpg" "$ROOT/assets/about/cam-cansocauseway.jpg" "$ROOT/assets/about/cam-cansocauseway-winter.jpg" "$SITE/offline/cameras/"
 node "$ROOT/tools/build-pwa.mjs" "$SITE"
 # The About and Help pages of each brand (served at /about and /help on each host by the Worker).
 node "$ROOT/tools/about-pages.mjs" "$SITE"

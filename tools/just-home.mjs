@@ -1,11 +1,14 @@
 // The Just Drive front page: justdrive.fakkeldy.ca/ shows a map of the places, not a game.
-// Usage: node tools/just-home.mjs <site folder>. Writes just/home/index.html; the Worker answers the exact root of
-// the Just Drive host with it (server/src/index.ts). Static HTML with no script: the pins and cards are plain links.
+// Usage: node tools/just-home.mjs <site folder>. Writes just/home/index.html and about/camera-season.js;
+// the Worker answers the exact root of the Just Drive host with it (server/src/index.ts). Pins and cards stay
+// plain links; the deferred camera-season script only switches each game camera still to winter when Open-Meteo
+// reports snow on the ground for that area.
 // The land outline and the pins come from pipeline/just-map.json (pipeline/40_bake_just_map.py), so the build needs
 // no data/. Mail mode is a Mabou Mail Madness game on its own host; mail-enabled area cards link there.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from '../web/node_modules/esbuild/lib/main.js';
 import { AREAS } from '../web/src/area.ts';
 import { HISTORY_AREAS } from '../web/src/eras/history-areas.ts';
 import { justIcon } from './site-pages.mjs';
@@ -71,7 +74,7 @@ function cameraCard(cam) {
     : `<span class="camUnavailable">Live image unavailable; view on 511 Nova Scotia.</span>`;
   return `<article class="camCard" id="cam-${escape(cam.id)}"><h3>${escape(cam.name)}</h3><div class="camPair">`
     + `<figure class="camPane"><div class="camFrame">${liveMedia}</div><figcaption>Live 511 camera (time on photo) · <a href="${escape(cam.pageUrl)}" target="_blank" rel="noopener noreferrer">511 page</a></figcaption></figure>`
-    + `<figure class="camPane"><div class="camFrame"><img class="camGame" src="${escape(cam.stillPath)}" alt="In-game view matching the ${escape(cam.name)} camera" loading="lazy" decoding="async" width="632" height="446"></div><figcaption>Same spot in the game · <a href="${escape(liveHref)}">Live 3D view</a></figcaption></figure>`
+    + `<figure class="camPane"><div class="camFrame"><img class="camGame" src="${escape(cam.stillPath)}" data-area="${escape(cam.area)}" data-autumn-src="${escape(cam.stillPath)}" data-winter-src="${escape(cam.winterStillPath)}" alt="In-game view matching the ${escape(cam.name)} camera" loading="lazy" decoding="async" width="632" height="446"></div><figcaption>Same spot in the game · <a href="${escape(liveHref)}">Live 3D view</a></figcaption></figure>`
     + `</div></article>`;
 }
 
@@ -177,6 +180,7 @@ export function justHome() {
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://justdrive.fakkeldy.ca/about/img/road.jpg">
 <meta property="og:url" content="https://justdrive.fakkeldy.ca/">
+<script src="/about/camera-season.js" defer></script>
 <style>${CSS}</style>
 </head>
 <body>
@@ -203,11 +207,26 @@ export function justHome() {
 `;
 }
 
+export async function cameraSeasonScript() {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL('../web/src/home-camera-season.ts', import.meta.url))],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    platform: 'browser',
+    minify: true,
+  });
+  return outputFiles[0].text;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const site = process.argv[2];
   if (!site) { console.error('usage: node tools/just-home.mjs <site folder>'); process.exit(2); }
   const folder = resolve(site, 'just/home');
+  const aboutDir = resolve(site, 'about');
   mkdirSync(folder, { recursive: true });
+  mkdirSync(aboutDir, { recursive: true });
   writeFileSync(folder + '/index.html', justHome());
+  writeFileSync(aboutDir + '/camera-season.js', await cameraSeasonScript());
   console.log(`just-home: ${fileURLToPath(pathToFileURL(folder + '/index.html'))}`);
 }

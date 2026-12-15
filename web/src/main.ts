@@ -12,7 +12,7 @@ import { PauseGate } from './pause';
 import { TrafficSignals } from './traffic-signals';
 import { precipitation, updatePrecipitation } from './precipitation';
 import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
-import { fetchLiveWeather, formatLiveWeatherSummary, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
+import { fetchLiveWeather, formatLiveWeatherSummary, hasSnowOnGround, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
 import {
   activeBannerLabel, buildShiftWeatherPlan, evaluateShiftWeather, forecastsEqual, isCameraInputFresh, isHighwayReportFresh, localRoadCondition, resolveRoadCondition,
   RoadConditionAnnouncer, roadSurfaceGrip, setTerrainRoadGrip, weatherInputFromFallback, weatherInputFromLive,
@@ -2972,6 +2972,7 @@ if (titleCardEl) {
     card: titleCardEl,
     areaId: AREA.id,
     site: SITE,
+    liveWeather: weather.live,
     autoClassify: plainVisit && AREA.id === 'mabou' && !params.has('title'),
     getPreviewWeatherParams: () => getParentPreviewWeatherParams?.() ?? new URLSearchParams({
       playerDate: weather.date,
@@ -3625,6 +3626,7 @@ if (dynamicWeather) {
       refreshDynamicWeather(immediate);
     }
     weatherPanel?.setLiveStatus(formatLiveWeatherSummary(liveReading, weatherClock(weather), false, liveAreaName));
+    highwayCams?.setAreaSnowOnGround(activeWeatherAreaId, hasSnowOnGround(liveReading));
     if (stormDay && started && !endings.busy && !interiors.busy && shift instanceof Shift && !shift.ended && shift.done === 0 && shift.complaints.all.length === 0 && waitingToDrive) {
       stormDay.maybeOffer(() => {});
     }
@@ -3712,6 +3714,7 @@ if (dynamicWeather) {
         ? buildShiftWeatherPlan(weather.date, shift instanceof Shift ? shift.career.day : 1, baseWeatherInput)
         : [];
       refreshDynamicWeather(true);
+      highwayCams?.setAreaSnowOnGround(activeWeatherAreaId, false);
       weatherPanel?.setLiveStatus(formatLiveWeatherSummary(null, weatherClock(weather), true, liveAreaName));
       triggerLiveRefresh(false);
     }
