@@ -307,6 +307,8 @@ for (const [label, phone, query, storage] of [
   ['plain-phone-mail', true, 'trip=paint-bull&touch=1&q=low', {}],
   ['plain-desktop-saved-drone', false, 'trip=paint-bull', { 'mmm.mode': 'explore', 'mmm.vehicle': 'drone' }],
   ['plain-phone-saved-drone', true, 'trip=paint-bull&touch=1&q=low', { 'mmm.mode': 'explore', 'mmm.vehicle': 'drone' }],
+  ['plain-mail-stale-driveAt', false, 'trip=paint-bull&mode=mail&driveAt=618986.79,5109247.36,335', {}],
+  ['plain-explore-bad-driveAt', false, 'trip=paint-bull&mode=explore&driveAt=not-a-pose', {}],
 ]) {
   await openPlain(phone, query, storage);
   const pre = await read(`({ vehicleId: window.mmm?.vehicleId, savedVehicle: localStorage.getItem('mmm.vehicle'), startText: document.getElementById('titleStart')?.textContent?.trim() })`);

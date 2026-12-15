@@ -334,7 +334,7 @@ assert.ok(mainSrc.includes("ev.code === 'KeyL' || ev.code === 'KeyM' || ev.code 
 assert.ok(mainSrc.includes('!interiors.busy && !bullPaint?.busy && (mode === \'drive\' || drone.active)'), 'canSavePicture blocks road screenshots while painting');
 assert.ok(mainSrc.includes('bootBullPaintParams('), 'main.ts canonicalises ?trip=paint-bull on boot');
 assert.ok(mainSrc.includes('if (bullPaint && bullPaintTrip && !multiplayer?.choice.on)'), 'pinned trip respects multiplayer gate');
-assert.ok(mainSrc.includes('placed = placeVisit(bx, bz, BULL_PAINT.placeSpawn.heading);') && mainSrc.includes('if (placed) bullPaint.requestAutoOpen();'), 'main.ts checks placeVisit result before arming auto-open');
+assert.ok(mainSrc.includes('let placed = explicitUrlPlaced;') && mainSrc.includes('placed = placeVisit(bx, bz, BULL_PAINT.placeSpawn.heading);') && mainSrc.includes('if (placed) bullPaint.requestAutoOpen();'), 'main.ts tracks actual URL placement success and checks placeVisit result before arming auto-open');
 assert.ok(mainSrc.includes('!churchTrip && !bullPaintTrip'), 'main.ts disables depotAutoLoad on ?trip=paint-bull');
 assert.ok(mainSrc.includes('if (animals) animals.drone = droneVehicle;'), 'main.ts marks animals for standalone drone mode');
 assert.ok(!mainSrc.includes("if (ride.kind !== 'drone') animals?.update"), 'main.ts no longer skips animals.update for standalone drone');
@@ -359,6 +359,11 @@ assert.ok(!mainSrc.includes("if (ride.kind !== 'drone') animals?.update"), 'main
     chooseMode('explore');
     assert.equal(new URLSearchParams(globalThis.location.search).get('trip'), 'paint-bull', 'chooseMode with explicit mode preserves trip=paint-bull');
     assert.equal(new URLSearchParams(globalThis.location.search).get('mode'), 'explore', 'chooseMode updates mode');
+
+    globalThis.location = { hostname: 'mmm.fakkeldy.ca', pathname: '/', search: '?trip=paint-bull&vehicle=car&driveAt=618986.79,5109247.36,335', hash: '', reload() { reloads++; } };
+    chooseMode('mail');
+    assert.equal(new URLSearchParams(globalThis.location.search).get('trip'), 'paint-bull', 'chooseMode(mail) keeps trip=paint-bull');
+    assert.equal(new URLSearchParams(globalThis.location.search).has('driveAt'), false, 'chooseMode(mail) clears stale driveAt');
 
     const fakeVehicle = { x: 1, z: 2, heading: 0, y: 10, bounds: null, place() {} };
     globalThis.location = { hostname: 'mmm.fakkeldy.ca', pathname: '/', search: '?trip=paint-bull&vehicle=car', hash: '', reload() { reloads++; } };

@@ -1781,6 +1781,7 @@ const startPlacement = fleet ? {
 } : vehicle;
 // The daily run supplies the start unless the address bar supplies: ?at=east,north,heading
 let crossingPosePlaced = false;
+let explicitUrlPlaced = false;
 {
   const at = params.get('at')?.split(',').map(Number);
   const driveAt = !mailMode && !params.has('at') ? readDrivePosition(params, manifest.village, vehicle.bounds, vehicle.boundsExtension) : undefined;
@@ -1790,16 +1791,17 @@ let crossingPosePlaced = false;
   if (import.meta.env.DEV && (params.get('at') === 'wharf' || params.get('at') === 'wharf-road')) {
     const roadStart = params.get('at') === 'wharf-road';
     const p = toWorld(roadStart ? 618800.52 : 618657.9, roadStart ? 5105101.83 : 5104815.8);
-    placeVisit(p.x, p.z, THREE.MathUtils.degToRad(roadStart ? 168 : 165));
+    explicitUrlPlaced = placeVisit(p.x, p.z, THREE.MathUtils.degToRad(roadStart ? 168 : 165));
     hookPlaced = true; jumpPlacement++;
   } else if (piece) {
     const k = Math.min(piece.pts.length - 2, Math.floor(THREE.MathUtils.clamp(parseFloat(params.get('f') ?? '0.5'), 0, 1) * (piece.pts.length - 1)));
     const [ax, az] = piece.pts[k], [bx, bz] = piece.pts[k + 1];
     const flip = params.get('dir') === 'back' ? Math.PI : 0;
-    placeVisit(ax, az, Math.atan2(bx - ax, -(bz - az)) + flip);
+    explicitUrlPlaced = placeVisit(ax, az, Math.atan2(bx - ax, -(bz - az)) + flip);
   } else {
     const pose = at && at.length >= 2 ? at : driveAt;
     const placedUrlPose = !!(pose && placeUrlPose(urlPlacement, manifest.village, pose));
+    explicitUrlPlaced = placedUrlPose;
     if (placedUrlPose && !at && driveAt) crossingPosePlaced = true;
     if (!placedUrlPose) {
       if (journey) journey.place(placeVisit);
@@ -1990,9 +1992,8 @@ bullPaint = bullPaintAvailable({ areaId: AREA.id, era: ERA.id, bare, drone: dron
     },
   }) : null;
 if (bullPaint && bullPaintTrip && !multiplayer?.choice.on) {
-  const hasUrlOverride = params.has('at') || params.has('driveAt') || params.has('road');
-  let placed = hasUrlOverride;
-  if (!hasUrlOverride) {
+  let placed = explicitUrlPlaced;
+  if (!placed) {
     const bx = BULL_PAINT.placeSpawn.e - manifest.village[0];
     const bz = manifest.village[1] - BULL_PAINT.placeSpawn.n;
     placed = placeVisit(bx, bz, BULL_PAINT.placeSpawn.heading);

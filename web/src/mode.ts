@@ -24,9 +24,11 @@ export function chooseMode(mode: GameMode): void {
   const keepBullTrip = query.get('trip')?.trim().toLowerCase() === 'paint-bull';
   const hadTrip = !keepBullTrip && query.has('trip');
   if (hadTrip) query.delete('trip');
+  const hadDriveAt = mode !== 'explore' && query.has('driveAt');
+  if (hadDriveAt) query.delete('driveAt');
   // Leaving Today's run (?daily=1) for a mode is a new address too.
   const hadDaily = query.has('daily'); query.delete('daily');
-  if (query.has('mode') || !saved || hadTrip || hadDaily) { query.set('mode', mode); location.search = query.toString(); }
+  if (query.has('mode') || !saved || hadTrip || hadDaily || hadDriveAt) { query.set('mode', mode); location.search = query.toString(); }
   else location.reload();
 }
 
