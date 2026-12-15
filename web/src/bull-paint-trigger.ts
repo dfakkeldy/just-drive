@@ -249,7 +249,8 @@ export class BullPaintTrigger {
     const dist = Math.hypot(player.x - bx, player.z - bz);
     this.state.updateDistance(dist);
 
-    if (this.autoOpenPending && enabled && !shiftEnded && loaded && bull && dist <= BULL_PAINT.startRange) {
+    if (this.autoOpenPending && enabled && !shiftEnded && bull && dist <= BULL_PAINT.startRange
+      && (loaded || (bull.loaded && this.opts.groundAt(this.stance.x, this.stance.z) !== null))) {
       this.autoOpenPending = false;
       void this.open();
       return;

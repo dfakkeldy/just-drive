@@ -571,6 +571,9 @@ export class Animals {
     }
   }
 
+  /** Standalone drone mode: animals spawn and watch the drone, without treating it as a ground car. */
+  drone = false;
+
   update(dt: number, vehicle: Vehicle, camera: THREE.Camera): void {
     this.time += dt; this.flash = Math.max(0, this.flash - dt);
     this.horn.visible = this.flash > 0;
@@ -634,7 +637,7 @@ export class Animals {
         if (a.kind === 'cow') a.met = false;
       }
       a.moving = false;
-      const stopped = Math.hypot(vehicle.vx, vehicle.vz) < 0.08;
+      const stopped = !this.drone && Math.hypot(vehicle.vx, vehicle.vz) < 0.08;
       if (a.kind === 'cat' || a.kind === 'pom') this.roadResident(a, dt, vehicle, stopped, d);
       else if (a.kind === 'roofcat') { if (stopped && d < 30) a.timer += dt; else a.timer = 0; }
       else if (a.kind === 'guardian') this.guardian(a, dt, vehicle, d);
@@ -666,7 +669,7 @@ export class Animals {
         s.blocking = a.kind !== 'roofcat' && a.kind !== 'farm' && a.kind !== 'bull' && !!surface && surface.roadDist <= surface.halfWidth + .5;
       }
     }
-    this.protect(vehicle);
+    if (!this.drone) this.protect(vehicle);
     this.lastVehicle.x = vehicle.x; this.lastVehicle.z = vehicle.z; this.haveLastVehicle = true;
   }
 

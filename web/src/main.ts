@@ -206,7 +206,7 @@ import { Puddles, splashLevel } from './puddles';
 import { MountainHint, checkSwapRoom, defaultSideBySideId, isSideBySideId, safeSwapRide } from './mountain-hint';
 import { bootChurchParcelParams, churchParcelAddress, churchParcelPlace, churchParcelTripId, startKindForTrip } from './church-parcel-rules';
 import type { ChurchParcelMission } from './church-parcel';
-import { BULL_PAINT, bullPaintAvailable, isBullPaintTrip } from './bull-paint-rules';
+import { BULL_PAINT, bootBullPaintParams, bullPaintAvailable, isBullPaintTrip } from './bull-paint-rules';
 import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
 import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
@@ -227,7 +227,7 @@ import type { TourMode } from './tour';
 const LAT = 46.0717, LON = -61.392;
 const SEA_LEVEL = -0.2;   // metres CGVD2013; the surveyed harbour surface is at about -0.3 to -0.7
 
-const params = bootChurchParcelParams(bootTripParams());
+const params = bootBullPaintParams(bootChurchParcelParams(bootTripParams()));
 const churchTrip = churchParcelTripId(params);
 const bullPaintTrip = isBullPaintTrip(params);
 const astra = params.get('astra');
@@ -1358,6 +1358,7 @@ mailButton?.addEventListener('pointercancel', releaseMail);
 mailButton?.addEventListener('lostpointercapture', releaseMail);
 addEventListener('blur', () => { mailRequested = false; mailPointers.clear(); mailButton?.classList.remove('held'); });
 const animals = AREA.animals && !tourConfig ? new Animals(roads, terrain, buildingList, manifest.village) : null;
+if (animals) animals.drone = droneVehicle;
 // The cat's place is read from land tiles; a failed read is a land that could not load (area-screen.ts).
 // Any other fault in choosing the animals' places still stops the start with its own message (page-state.ts).
 await animals?.ready.catch((error: unknown) => {
@@ -1780,6 +1781,7 @@ const startPlacement = fleet ? {
 } : vehicle;
 // The daily run supplies the start unless the address bar supplies: ?at=east,north,heading
 let crossingPosePlaced = false;
+let explicitUrlPlaced = false;
 {
   const at = params.get('at')?.split(',').map(Number);
   const driveAt = !mailMode && !params.has('at') ? readDrivePosition(params, manifest.village, vehicle.bounds, vehicle.boundsExtension) : undefined;
@@ -1789,16 +1791,17 @@ let crossingPosePlaced = false;
   if (import.meta.env.DEV && (params.get('at') === 'wharf' || params.get('at') === 'wharf-road')) {
     const roadStart = params.get('at') === 'wharf-road';
     const p = toWorld(roadStart ? 618800.52 : 618657.9, roadStart ? 5105101.83 : 5104815.8);
-    placeVisit(p.x, p.z, THREE.MathUtils.degToRad(roadStart ? 168 : 165));
+    explicitUrlPlaced = placeVisit(p.x, p.z, THREE.MathUtils.degToRad(roadStart ? 168 : 165));
     hookPlaced = true; jumpPlacement++;
   } else if (piece) {
     const k = Math.min(piece.pts.length - 2, Math.floor(THREE.MathUtils.clamp(parseFloat(params.get('f') ?? '0.5'), 0, 1) * (piece.pts.length - 1)));
     const [ax, az] = piece.pts[k], [bx, bz] = piece.pts[k + 1];
     const flip = params.get('dir') === 'back' ? Math.PI : 0;
-    placeVisit(ax, az, Math.atan2(bx - ax, -(bz - az)) + flip);
+    explicitUrlPlaced = placeVisit(ax, az, Math.atan2(bx - ax, -(bz - az)) + flip);
   } else {
     const pose = at && at.length >= 2 ? at : driveAt;
     const placedUrlPose = !!(pose && placeUrlPose(urlPlacement, manifest.village, pose));
+    explicitUrlPlaced = placedUrlPose;
     if (placedUrlPose && !at && driveAt) crossingPosePlaced = true;
     if (!placedUrlPose) {
       if (journey) journey.place(placeVisit);
@@ -1989,11 +1992,18 @@ bullPaint = bullPaintAvailable({ areaId: AREA.id, era: ERA.id, bare, drone: dron
     },
   }) : null;
 if (bullPaint && bullPaintTrip && !multiplayer?.choice.on) {
-  const hasUrlOverride = params.has('at') || params.has('driveAt') || params.has('road');
-  if (!hasUrlOverride) {
-    placeVisit(BULL_PAINT.placeSpawn.e - manifest.village[0], manifest.village[1] - BULL_PAINT.placeSpawn.n, BULL_PAINT.placeSpawn.heading);
+  let placed = explicitUrlPlaced;
+  if (!placed) {
+    const bx = BULL_PAINT.placeSpawn.e - manifest.village[0];
+    const bz = manifest.village[1] - BULL_PAINT.placeSpawn.n;
+    placed = placeVisit(bx, bz, BULL_PAINT.placeSpawn.heading);
+    if (!placed) {
+      const near = roads.nearest(bx, bz, 60, r => r.kind <= 3 && !r.bridge);
+      if (near) placed = placeVisit(near.x, near.z, BULL_PAINT.placeSpawn.heading);
+    }
+    if (!placed) console.warn('Bull paint trip placement was refused.');
   }
-  bullPaint.requestAutoOpen();
+  if (placed) bullPaint.requestAutoOpen();
 }
 if (import.meta.env.DEV) expose({ bullPaint }, false);
 const areaCrossingList = ERA.modern && !tourConfig ? crossingsForArea(AREA.id, manifest.mid) : [];
@@ -2226,7 +2236,7 @@ const gamepad = createGamepad({
   back: () => { if (bullPaint?.busy) bullPaint.leave(); else if (sunSeeker) closeSunSeeker(); else if (replay.active) replay.close(); else if (churchParcel?.modalBusy) churchParcel.closeModal(); else if (placesUI?.busy) placesUI.close(); else if (bigMap?.busy) bigMap.close(); else if (pause.blocked && pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
 }, touchDevice, () => mode === 'drive' && live());
 if (import.meta.env.DEV) expose({ gamepad });   // for tools/gamepad-browser.mjs
-ride.configure(!fleet);
+ride.configure(!fleet && !bullPaintTrip && !churchTrip);
 if (fleet) shift.startOver = () => { if (drone.active) landDrone(); airportDrag?.reset(); if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); waitingToDrive = true; camReady = false; };
 if (fleet && !bare) {
   updateFleetHud = fleetHud(fleet, () => started && mode === 'drive' && !scenePaused() && !placesUI?.busy && !bigMap?.busy);
@@ -2825,11 +2835,12 @@ if (import.meta.env.DEV) expose({ deckhand, yardDog, yardDogSite, yardJob, fishi
 if (endings instanceof Endings) endings.extra = () => replay.available && !multiplayer?.choice.on ? replayButton('endingReplay') : null;
 const depotMailLoading = loadingEnabled(gameMode, ERA.modern, AREA.route, SITE.brand === 'just', bare, params);
 const plainVisit = !isTestVisit(params);
-const depotAutoLoad = autoLoadingOnStart(depotMailLoading, plainVisit, params) && !churchTrip;
+const depotAutoLoad = autoLoadingOnStart(depotMailLoading, plainVisit, params) && !churchTrip && !bullPaintTrip;
 // Storm Days (storm-rules.ts): in plain mail play, evaluate live weather / activeRoadForecast (or ?storm=1) at each shift start.
 let currentStormWeather: () => StormWeather = () => weather;
 const stormDay = shift instanceof Shift && endings instanceof Endings
   && stormPageEligible(gameMode, ERA.modern, AREA.route, SITE.brand === 'just', !!DAILY, bare)
+  && (!bullPaintTrip || params.get('storm') === '1')
   ? new StormShift(shift, endings, () => stormCondition(currentStormWeather(), params), () => { if (depotAutoLoad) void openDepotLoading(); }, !plainVisit)
   : null;
 if (stormDay && shift instanceof Shift) shift.onStartOver = () => { stormDay.reset(); stormDay.maybeOffer(); };
@@ -3959,7 +3970,7 @@ function frame(now: number) {
       if (!savedFlyCamera) savedFlyCamera = { pos: camera.position.clone(), yaw, pitch };
       fleet.camera(camera, dt, view);
       if (import.meta.env.DEV) frameClock = performance.now();
-      if (ride.kind !== 'drone') animals?.update(dt, vehicle, camera);
+      animals?.update(dt, vehicle, camera);
       if (import.meta.env.DEV) frameLap('animals');
     } else {
       if (savedFlyCamera) {
@@ -3968,7 +3979,7 @@ function frame(now: number) {
       }
       fly(dt);
       if (import.meta.env.DEV) frameClock = performance.now();
-      if (ride.kind !== 'drone') animals?.update(dt, vehicle, camera);
+      animals?.update(dt, vehicle, camera);
       if (import.meta.env.DEV) frameLap('animals');
       camera.rotation.set(pitch, yaw, 0);
     }

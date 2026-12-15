@@ -282,7 +282,69 @@ await open(false, `mode=explore&era=1884&${BULL_AT}&weather=clear&radio=0&run=1`
 const era1884 = await read(`window.mmm?.bullPaint === null`);
 assert.equal(era1884, true, '1884 era excludes bull painting');
 
+// 7. Player link (?trip=paint-bull) with NO test keys: real title card, Press Start -> easel opens!
+// Covers desktop & phone, mail mode (no depot loading takeover), saved drone in localStorage (kept intact),
+// title-card mode/vehicle switching, and standalone drone seeing the Highland bull.
+async function openPlain(phone, query, storage) {
+  await c.send('Emulation.setDeviceMetricsOverride', {
+    width: phone ? 390 : 1280,
+    height: phone ? 844 : 800,
+    deviceScaleFactor: 1,
+    mobile: phone,
+  });
+  await c.send('Emulation.setTouchEmulationEnabled', { enabled: phone, maxTouchPoints: phone ? 5 : 0 });
+  const origin = new URL(first).origin;
+  await c.send('Page.navigate', { url: `${origin}/` });
+  await sleep(250);
+  await read(`(() => { localStorage.clear(); sessionStorage.clear(); const s = ${JSON.stringify(storage)}; for (const [k,v] of Object.entries(s)) localStorage.setItem(k, v); })()`);
+  await c.send('Page.navigate', { url: `${origin}/?${query}` });
+  await until(`title card (${query})`, `!!document.getElementById('titleStart') && document.getElementById('title')?.hidden === false`, 90);
+  await sleep(300);
+}
+
+for (const [label, phone, query, storage] of [
+  ['plain-desktop-mail', false, 'trip=paint-bull', {}],
+  ['plain-phone-mail', true, 'trip=paint-bull&touch=1&q=low', {}],
+  ['plain-desktop-saved-drone', false, 'trip=paint-bull', { 'mmm.mode': 'explore', 'mmm.vehicle': 'drone' }],
+  ['plain-phone-saved-drone', true, 'trip=paint-bull&touch=1&q=low', { 'mmm.mode': 'explore', 'mmm.vehicle': 'drone' }],
+  ['plain-mail-stale-driveAt', false, 'trip=paint-bull&mode=mail&driveAt=618986.79,5109247.36,335', {}],
+  ['plain-explore-bad-driveAt', false, 'trip=paint-bull&mode=explore&driveAt=not-a-pose', {}],
+]) {
+  await openPlain(phone, query, storage);
+  const pre = await read(`({ vehicleId: window.mmm?.vehicleId, savedVehicle: localStorage.getItem('mmm.vehicle'), startText: document.getElementById('titleStart')?.textContent?.trim() })`);
+  assert.equal(pre.vehicleId, 'car', `${label}: bull trip starts in car even if drone is saved`);
+  assert.equal(pre.savedVehicle, storage['mmm.vehicle'] ?? null, `${label}: saved vehicle not overwritten before start`);
+  await pressSelector(phone, '#titleStart');
+  await until(`${label}: easel opens after pressing Start`, `!!window.mmm?.bullPaint?.busy && !document.getElementById('bullPaintModal')?.hidden`, 40);
+  const post = await read(`({ indoorOn: document.body.classList.contains('indoorOn'), savedVehicle: localStorage.getItem('mmm.vehicle') })`);
+  assert.equal(post.indoorOn, false, `${label}: depot loading bay does not hijack bull trip`);
+  assert.equal(post.savedVehicle, storage['mmm.vehicle'] ?? null, `${label}: saved vehicle untouched after start`);
+}
+
+// Title-card mode switch and vehicle switch keep ?trip=paint-bull and open the easel on Start
+await openPlain(false, 'trip=paint-bull', {});
+await pressSelector(false, '#modeExplore');
+await sleep(800);
+await until('title card after mode switch', `!!document.getElementById('titleStart') && document.getElementById('title')?.hidden === false && window.mmm?.gameMode === 'explore'`, 90);
+assert.equal(await read(`new URLSearchParams(location.search).get('trip')`), 'paint-bull', 'mode switch on title card keeps trip=paint-bull');
+await pressSelector(false, '#vehicleChoice [data-vehicle="sxs"]');
+await sleep(800);
+await until('title card after sxs switch', `!!document.getElementById('titleStart') && document.getElementById('title')?.hidden === false && window.mmm?.vehicleId === 'sxs'`, 90);
+assert.equal(await read(`new URLSearchParams(location.search).get('trip')`), 'paint-bull', 'sxs switch on title card keeps trip=paint-bull');
+await pressSelector(false, '#titleStart');
+await until('easel opens after title-card mode + sxs switch', `!!window.mmm?.bullPaint?.busy && !document.getElementById('bullPaintModal')?.hidden`, 40);
+
+// 8. Standalone drone (saved in localStorage) sees the Highland bull on Mabou Mines Road
+await openPlain(true, `mode=explore&${BULL_AT}&touch=1&q=low&radio=0&title=1`, { 'mmm.mode': 'explore', 'mmm.vehicle': 'drone' });
+const dronePre = await read(`({ vehicleId: window.mmm?.vehicleId, droneActive: !!window.mmm?.drone?.active, saved: localStorage.getItem('mmm.vehicle') })`);
+assert.equal(dronePre.vehicleId, 'drone', 'standalone drone active from localStorage');
+assert.equal(dronePre.droneActive, true, 'standalone drone launched');
+await pressSelector(true, '#titleStart');
+await until('standalone drone loads and shows Highland bull', `!!window.mmm?.animals?.bullPosition?.loaded`, 40);
+await sleep(400);
+await shot('drone-phone-bull');
+
 assert.deepEqual(errors, [], `zero page errors: ${errors.join('; ')}`);
-console.log('PASS bull-paint-browser: desktop & 390x844 phone (with and without Santa hat), prompt/half/finished, leave/resume, mail shift clock, trip link & 1884 isolation');
+console.log('PASS bull-paint-browser: desktop & 390x844 phone (with and without Santa hat), plain player ?trip=paint-bull (mail + saved drone + title switches), standalone drone bull, prompt/half/finished, leave/resume, mail shift clock & 1884 isolation');
 c.close();
 process.exit(0);

@@ -12,9 +12,11 @@ export function vehicleChoice(kind: string, vehicle: Ride): VehicleChoice {
     let saved = false;
     try { localStorage.setItem(VEHICLE_KEY, next); saved = localStorage.getItem(VEHICLE_KEY) === next; } catch { /* query fallback */ }
     try { sessionStorage.setItem(POSE, JSON.stringify({ x: vehicle.x, z: vehicle.z, heading: vehicle.heading, y:vehicle.y, when: Date.now(), area: area() })); } catch { /* no session storage */ }
-    const q = new URLSearchParams(location.search), hadTrip = q.has('trip');
+    const q = new URLSearchParams(location.search);
+    const keepBullTrip = q.get('trip')?.trim().toLowerCase() === 'paint-bull' && next !== 'drone' && next !== 'horse';
+    const hadTrip = !keepBullTrip && q.has('trip');
     const carParam = q.get('car'), hadCarVehicle = carParam === 'drone' || GARAGE.some(entry => entry.id === carParam);
-    q.delete('trip'); if (hadCarVehicle) q.delete('car');
+    if (hadTrip) q.delete('trip'); if (hadCarVehicle) q.delete('car');
     if (q.has('vehicle') || !saved || hadTrip || hadCarVehicle) { q.set('vehicle', next); location.search = q.toString(); } else location.reload();
   } };
 }
