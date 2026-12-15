@@ -52,7 +52,7 @@ export class RoomGame {
   get rules(): Rules | null { return this.state.game ? RULES[this.state.game] : null; }
   /** A race and a game do not share the roads at once. */
   busy(): boolean { return this.state.phase === PHASE.countdown || this.state.phase === PHASE.play; }
-  join(id: number): void { if (!this.state.host) { this.state.host = id; } }
+  join(id: number): boolean { if (!this.state.host) { this.state.host = id; return true; } return false; }
   private free(): void { const s = this.state; s.game = null; s.phase = PHASE.free; s.until = 0; s.round = null; this.round = null; }
 
   /** The host's start or stop. True when it changed the game. `players`: the game-capable seats. */

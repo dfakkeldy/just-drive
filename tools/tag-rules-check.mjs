@@ -208,7 +208,9 @@ ok('a round through the room: host, countdown, play, end, table, back to free dr
   const body = (x, z, flags = 0, t = 1, vx = 0) => new Uint8Array(encodeState({ x, z, t, flags, heading: 0, steer: 0, vx, vz: 0, air: 0 }), 2);
   const seats = [{ id: 1, last: body(-100, 0) }, { id: 2, last: body(100, 0) }];
   const start = { t: 'game-control', action: 'start', game: 'tag', field: field() };
-  const g = new RoomGame(); g.join(1); g.join(2);
+  const g = new RoomGame();
+  assert.equal(g.join(1), true, 'the first game-capable player becomes host');
+  assert.equal(g.join(2), false, 'a guest joining an existing host does not change the game');
   assert.equal(g.state.host, 1);
   assert.equal(g.command(2, start, seats, 1000, 0), false, 'a guest cannot start');
   assert.equal(g.command(1, { ...start, field: { roads: [[0.5, 0, 9, 0]], quiet: [] } }, seats, 1000, 0), false, 'a bad field is refused');
@@ -246,6 +248,8 @@ ok('a round through the room: host, countdown, play, end, table, back to free dr
   assert.equal(g.command(1, start, seats, 1000, 400000), true); assert.equal(g.command(2, { t: 'game-control', action: 'stop' }, seats, 1000, 400100), false);
   assert.equal(g.leave(1, [2], 400200), true); assert.equal(g.state.host, 2, 'the host passes on'); assert.equal(g.state.phase, PHASE.countdown, 'the game goes on');
   assert.equal(g.command(2, { t: 'game-control', action: 'stop' }, seats, 1000, 400300), true); assert.equal(g.state.phase, PHASE.free);
+  assert.equal(g.leave(2, [], 400400), true); assert.equal(g.state.host, 0);
+  assert.equal(g.join(3), true, 'a new player becomes host once no host remains');
   assert.equal(new RoomGame({ host: 1, serial: 3, game: 'tag', phase: PHASE.play, until: 9, round: null }).state.phase, PHASE.free, 'a broken saved round is dropped');
   // Shortened rounds exist only when the room is built so (local checks).
   const short = new RoomGame(undefined, 20000); short.join(1); short.command(1, start, seats, 1000, 0); short.tick(TAG.countdownMs);

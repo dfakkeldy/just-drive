@@ -258,9 +258,10 @@ export class Room extends DurableObject<Env> {
         if (!meter.allow(now)) { if (meter.strikes > STRIKES_OUT) { this.gone(ws); ws.close(CLOSE.rate,'refused'); } return; }
         if (m.t === 'game-sync') {
           if (Object.keys(m).length !== 1) { strike(); return; }
-          // The first sync joins: everyone hears of it (a first player becomes host). A repeat is answered to the sender only.
-          if (!seat.games) { seat.games = true; ws.serializeAttachment(seat); this.game.join(seat.id); this.game.tick(now); this.gameChanged(); }
-          else { if (this.game.tick(now)) this.gameChanged(); else ws.send(this.game.frame(now)); }
+          // The first sync joins. Only a real state change (a first player becoming host, or a due tick) broadcasts and writes storage; every other sync answers the sender only.
+          let changed = false;
+          if (!seat.games) { seat.games = true; ws.serializeAttachment(seat); changed = this.game.join(seat.id); }
+          if (this.game.tick(now) || changed) this.gameChanged(); else ws.send(this.game.frame(now));
         } else if (!seat.games) strike();
         else if (this.game.command(seat.id, m, this.seats().filter(p => p.seat.games).map(p => p.seat), seat.bounds, now, this.raceBusy(now))) this.gameChanged();
         else ws.send(this.game.frame(now));   // refused: the host's page hears the unchanged state, and stops waiting

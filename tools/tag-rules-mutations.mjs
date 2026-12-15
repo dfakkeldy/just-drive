@@ -36,6 +36,7 @@ const mutants=[
  ['dropper picks it straight back up','      if (id === this.s.dropper && now - (this.s.droppedAt ?? 0) < TAG.immuneMs) return changed;\n','',T],
  ['leaver keeps it','    if (id === this.s.holder) { this.drop(this.seen.get(id) ?? this.s.parcel, now); changed = true; }\n','',T],
  ['guest starts','if (!c || id !== s.host) return false;','if (!c) return false;',G],
+ ['guest join claims change','if (!this.state.host) { this.state.host = id; return true; } return false;','if (!this.state.host) { this.state.host = id; } return true;',G],
  ['race ignored','if (this.busy() || raceBusy) return false;','if (this.busy()) return false;',G],
  ['countdown counts','if (this.state.phase !== PHASE.play || !this.round) return changed;','if (!this.round) return changed;',G],
  ['never ends',"if (now >= s.until) { s.phase = PHASE.over;","if (false) { s.phase = PHASE.over;",G],
