@@ -91,6 +91,11 @@ export function applyPropertyLooks(
   return applyPropertyLookPack(pack, list, baseStyles);
 }
 
+/** Return matched gone building IDs for an area regardless of ?looks=0, so gone buildings are never solid. */
+export function goneBuildingIds(areaId: string, list: Building[]): ReadonlySet<number> {
+  return applyPropertyLooks(areaId, list)?.goneIds ?? new Set<number>();
+}
+
 /** Apply an explicit property-looks pack; exported for unit tests. */
 export function applyPropertyLookPack(
   pack: AreaPropertyLooks,

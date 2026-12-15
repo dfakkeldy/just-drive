@@ -44,7 +44,7 @@ import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { applyObservedGuardrails } from './observed-guardrails';
 import { RoadSigns } from './road-signs';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
-import { BuildingSolids } from './building-solids';
+import { BuildingSolids, clearBuildingsForRoads } from './building-solids';
 import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
 import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
@@ -162,7 +162,7 @@ import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
 import { wharfBuildingArt } from './mabou-wharf-buildings';
-import { applyPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices } from './property-looks';
+import { applyPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneBuildingIds, goneMailboxIndices } from './property-looks';
 import { Fishing } from './fishing';
 import { Deckhand } from './deckhand';
 import { PublicWharves, hasWharves } from './wharves';
@@ -651,9 +651,16 @@ const canalBogusGroups = omitCanalBogus
   : new Set<number>();
 const finalBuildings = novemberBuildings && AREA.hillside ? sceneryBuildings?.filter(b => !isHillsideBuilding(b)) : sceneryBuildings;
 const christmasNightMix = nightLook ? Math.max(0.55, nightLook.level) : (sun.el < 6 ? 0.55 : 0);
-const drawnOrdinaryBuildings = finalBuildings ? (mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings) : null;
+const rawDrawnOrdinaryBuildings = finalBuildings ? (mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings) : null;
+const drawnOrdinaryBuildings = rawDrawnOrdinaryBuildings && ERA.modern && AREA.buildingSolids
+  ? clearBuildingsForRoads(rawDrawnOrdinaryBuildings, manifest.village, mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id))
+  : rawDrawnOrdinaryBuildings;
 const buildings = ERA.modern && drawnOrdinaryBuildings ? new Buildings(drawnOrdinaryBuildings,
   manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover) : null;
+const solidGoneIds = goneIds.size || !surveyedBuildings ? goneIds : goneBuildingIds(AREA.id, surveyedBuildings);
+const buildingSolids = ERA.modern && AREA.buildingSolids && drawnOrdinaryBuildings
+  ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village) : null;
+if (import.meta.env.DEV) expose({ buildingSolids }, false);
 if (buildings) clear.push(...buildings.clear);
 if (novemberBuildings) clear.push(...novemberBuildings.clear);
 if (yardSite) clear.push(...yardSite.clear);
@@ -871,9 +878,6 @@ if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
 roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern));
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
-const buildingSolids = ERA.modern && AREA.buildingSolids && drawnOrdinaryBuildings
-  ? new BuildingSolids(drawnOrdinaryBuildings, manifest.village, roads) : null;
-if (import.meta.env.DEV) expose({ buildingSolids }, false);
 if (causewaySite && roads.guardrails) {
   roads.guardrails.setCausewayCable(causewaySite);
   if (import.meta.env.DEV) expose({ causewayCable: roads.guardrails.cableRail }, false);
@@ -1119,7 +1123,7 @@ const bullGuardrailExtra = !depotSite && AREA.animals && HIGHLAND_BULL_ENABLED &
 const christmasDisplays = christmasModules && finalBuildings
   ? new christmasModules[1].ChristmasDisplays({
     area: AREA.id as DisplayArea,
-    buildings: mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings,
+    buildings: drawnOrdinaryBuildings ?? (mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings),
     styles: resolvedBuildingStyles ?? {},
     village: manifest.village,
     exag: EXAG,

@@ -20,8 +20,8 @@ import { performance } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { AREAS } from '../web/src/area.ts';
-import { BuildingSolids, buildingSolid } from '../web/src/building-solids.ts';
-import { applyPropertyLooks, filterGoneBuildings, goneMailboxIndices } from '../web/src/property-looks.ts';
+import { BuildingSolids, buildingSolid, clearBuildingsForRoads } from '../web/src/building-solids.ts';
+import { applyPropertyLooks, filterGoneBuildings, goneBuildingIds, goneMailboxIndices } from '../web/src/property-looks.ts';
 import { buildingSites } from '../web/src/buildings.ts';
 import { AreaContacts } from '../web/src/world-contacts.ts';
 import { MabouMainSite } from '../web/src/mabou-main-site.ts';
@@ -31,6 +31,7 @@ import { BrookVillageSite } from '../web/src/brook-village-site.ts';
 import { Yard } from '../web/src/yard.ts';
 import { YardSite } from '../web/src/yard-site.ts';
 import { isHillsideBuilding } from '../web/src/november-buildings.ts';
+import { mabouRoadOverrides } from '../web/src/november-bridges.ts';
 import { drawnWithout } from '../web/src/place.ts';
 import { Roads } from '../web/src/roads.ts';
 import { Vehicle, autopilot } from '../web/src/vehicle.ts';
@@ -125,14 +126,18 @@ function mabouDrawnBuildings(rawBuildings, village, withLooks = true) {
   };
 }
 
-function runSuite({ BuildingSolidsCtor = BuildingSolids, areas = AREAS, mainSource = readFileSync('web/src/main.ts', 'utf8'), droneSource = readFileSync('web/src/drone.ts', 'utf8'), keepGoneSolid = false } = {}) {
+function runSuite({ BuildingSolidsCtor = BuildingSolids, clearForRoadsFn = clearBuildingsForRoads, VehicleCtor = Vehicle, areas = AREAS, mainSource = readFileSync('web/src/main.ts', 'utf8'), droneSource = readFileSync('web/src/drone.ts', 'utf8'), keepGoneSolid = false } = {}) {
   // 1. Area gating & main.ts registry wiring.
   const enabledAreas = areas.filter((a) => a.buildingSolids).map((a) => a.id);
   assert.deepEqual(enabledAreas, ['mabou'], `only mabou has buildingSolids enabled (got ${enabledAreas.join(',')})`);
   assert.match(mainSource, /\['buildings',\s*buildingSolids\s*&&\s*\{\s*resolve:\s*body\s*=>\s*buildingSolids\.resolveSolids\(body\)\s*\}\]/,
     'main.ts registers buildingSolids through siteContacts');
-  assert.match(mainSource, /const\s+buildingSolids\s*=\s*ERA\.modern\s*&&\s*AREA\.buildingSolids\s*&&\s*drawnOrdinaryBuildings/,
-    'main.ts creates buildingSolids from drawnOrdinaryBuildings (not gated on propertyLooks or ?looks=0)');
+  assert.match(mainSource, /const\s+solidGoneIds\s*=\s*goneIds\.size\s*\|\|\s*!surveyedBuildings\s*\?\s*goneIds\s*:\s*goneBuildingIds\(AREA\.id,\s*surveyedBuildings\);/,
+    'main.ts computes solidGoneIds independently of ?looks=0');
+  assert.match(mainSource, /const\s+buildingSolids\s*=\s*ERA\.modern\s*&&\s*AREA\.buildingSolids\s*&&\s*drawnOrdinaryBuildings[\s\S]{0,120}new\s+BuildingSolids\(filterGoneBuildings\(drawnOrdinaryBuildings,\s*solidGoneIds\),\s*manifest\.village\)/,
+    'main.ts creates buildingSolids from drawnOrdinaryBuildings with gone buildings excluded regardless of ?looks=0');
+  assert.match(mainSource, /clearBuildingsForRoads\(rawDrawnOrdinaryBuildings,\s*manifest\.village/,
+    'main.ts shares road-cleared building geometry between Buildings drawing and BuildingSolids contacts');
   assert.doesNotMatch(mainSource, /propertyLooks[\s\S]{0,80}new\s+BuildingSolids/, 'BuildingSolids must not depend on propertyLooks');
   assert.doesNotMatch(droneSource, /buildingSolids|soloContacts|fleetContacts/, 'drone.ts stays independent of vehicle contacts');
 
@@ -234,12 +239,12 @@ function runSuite({ BuildingSolidsCtor = BuildingSolids, areas = AREAS, mainSour
     assert.ok(backed > 5, `reverse frees car from house 1644 (backed=${backed.toFixed(2)} m)`);
   }
 
-  // Slope cases: 16% downhill grass bank, 33% uphill grass bank, 33% cross-slope grass bank, and 33% downhill grass bank.
+  // Slope cases: 16% downhill, 33% downhill, 33% uphill and 33% cross-slope grass banks — reverse must free the car in every case.
   const slopeCases = [
     { label: '16% downhill grass bank', sign: 1, cross: 0, grade: 0.16, expectReverse: 2.5 },
+    { label: '33% downhill grass bank', sign: 1, cross: 0, grade: 0.33, expectReverse: 2.5 },
     { label: '33% uphill grass bank', sign: -1, cross: 0, grade: 0.33, expectReverse: 5.0 },
     { label: '33% cross-slope grass bank', sign: 0, cross: 1, grade: 0.33, expectReverse: 4.0 },
-    { label: '33% downhill grass bank', sign: 1, cross: 0, grade: 0.33, expectReverse: 0 },
   ];
   for (const sc of slopeCases) {
     const s = buildingSolid(synthHouse, synthVillage);
@@ -252,7 +257,7 @@ function runSuite({ BuildingSolidsCtor = BuildingSolids, areas = AREAS, mainSour
       + ((x - s.x) * vx + (z - s.z) * vz) * sc.grade * sc.sign
       + ((x - s.x) * ax + (z - s.z) * az) * sc.grade * sc.cross;
     const terrain = flatTerrain(slopeH, 0);
-    const car = new Vehicle(stubRig(), terrain, emptyRoads, -0.2, CAR_SPEC);
+    const car = new VehicleCtor(stubRig(), terrain, emptyRoads, -0.2, CAR_SPEC);
     car.place(startX, startZ, heading, slopeH(startX, startZ));
     let maxDepth = -Infinity, launched = false;
     for (let i = 0; i < 240; i++) {
@@ -263,18 +268,12 @@ function runSuite({ BuildingSolidsCtor = BuildingSolids, areas = AREAS, mainSour
     assert.ok(maxDepth < 0, `${sc.label}: car never enters house (maxDepth=${maxDepth.toFixed(3)})`);
     assert.equal(launched, false, `${sc.label}: no launch on hit`);
     const hitX = car.x, hitZ = car.z;
-    if (sc.expectReverse > 0) {
-      for (let i = 0; i < 360; i++) {
-        car.update(1 / 60, { throttle: -1, steer: 0, handbrake: false }, () => synthContacts.resolve(car));
-      }
-      const backed = Math.hypot(car.x - hitX, car.z - hitZ);
-      assert.ok(backed >= sc.expectReverse, `${sc.label}: reverse frees car (backed=${backed.toFixed(2)} m)`);
-    } else {
-      for (let i = 0; i < 120; i++) {
-        car.update(1 / 60, { throttle: -1, steer: 0, handbrake: false }, () => synthContacts.resolve(car));
-      }
-      assert.ok(signedDepthInOBB(car.x, car.z, s) < 0, `${sc.label}: stays outside wall under reverse`);
+    for (let i = 0; i < 180; i++) {
+      car.update(1 / 60, { throttle: -1, steer: 0, handbrake: false }, () => synthContacts.resolve(car));
     }
+    const backed = Math.hypot(car.x - hitX, car.z - hitZ);
+    assert.ok(backed >= sc.expectReverse, `${sc.label}: reverse frees car (backed=${backed.toFixed(2)} m)`);
+    assert.ok(signedDepthInOBB(car.x, car.z, s) < 0, `${sc.label}: stays outside wall after reverse`);
   }
 
   // Tight 4.5 m driveway between two houses: drive through and reverse back out cleanly.
@@ -349,38 +348,39 @@ function runSuite({ BuildingSolidsCtor = BuildingSolids, areas = AREAS, mainSour
   const propsData = JSON.parse(readFileSync('data/baked/terrain/props.json', 'utf8'));
   const village = manifest.village;
 
-  const { drawn: mabouDrawn, goneIds, surveyed, preGoneProperties } = mabouDrawnBuildings(rawBuildings, village, true);
-  const { drawn: mabouLooksOff } = mabouDrawnBuildings(rawBuildings, village, false);
-  const inputBuildings = keepGoneSolid ? mabouLooksOff : mabouDrawn;
+  const roadLines = mabouRoadOverrides(roadData.roads, true, 'mabou');
+  const roads = new Roads({ ...roadData, roads: roadLines }, village, flatTerrain());
+  const { drawn: rawMabouDrawn, goneIds, surveyed, preGoneProperties } = mabouDrawnBuildings(rawBuildings, village, true);
+  const { drawn: rawMabouLooksOff } = mabouDrawnBuildings(rawBuildings, village, false);
+  const mabouDrawn = clearForRoadsFn(rawMabouDrawn, village, roadLines);
+  const solidGoneIds = goneBuildingIds('mabou', surveyed);
+  assert.deepEqual([...solidGoneIds].sort((a, b) => a - b), [...goneIds].sort((a, b) => a - b),
+    'goneBuildingIds matches applyPropertyLooks goneIds');
+  const mabouLooksOffSolidsInput = filterGoneBuildings(clearForRoadsFn(rawMabouLooksOff, village, roadLines), solidGoneIds);
+  const inputBuildings = keepGoneSolid ? clearForRoadsFn(rawMabouLooksOff, village, roadLines) : mabouDrawn;
 
-  const roads = new Roads(roadData, village, flatTerrain());
-  const bs = new BuildingSolidsCtor(inputBuildings, village, roads);
-  const bsLooksOff = new BuildingSolidsCtor(mabouLooksOff, village, roads);
+  const bs = new BuildingSolidsCtor(inputBuildings, village);
+  const bsLooksOff = new BuildingSolidsCtor(mabouLooksOffSolidsInput, village);
   const contacts = new AreaContacts();
   contacts.add({ resolve: (body) => bs.resolveSolids(body) });
+  const looksOffContacts = new AreaContacts();
+  looksOffContacts.add({ resolve: (body) => bsLooksOff.resolveSolids(body) });
 
   assert.equal(bs.solids.length, inputBuildings.length, 'one solid per drawn ordinary Mabou building');
+  assert.equal(bsLooksOff.solids.length, bs.solids.length, '?looks=0 produces the exact same solid count (gone stay non-solid)');
   assert.ok(bs.solids.length > 900 && bs.solids.length < 1100, `expected ~1000 drawn Mabou solids (got ${bs.solids.length})`);
 
-  let roadTrimmed = 0;
+  // Drawn geometry and contact geometry share the exact same road-cleared rectangles: zero discrepancy allowed.
   for (let i = 0; i < inputBuildings.length; i++) {
     const b = inputBuildings[i], s = bs.solids[i];
-    const exact = Math.abs(s.x - (b.x - village[0])) < 1e-9
-      && Math.abs(s.z - (village[1] - b.y)) < 1e-9
-      && Math.abs(s.half - b.length / 2) < 1e-9
-      && Math.abs(s.halfWidth - b.width / 2) < 1e-9;
+    assert.ok(Math.abs(s.x - (b.x - village[0])) < 1e-9, `building ${b.id} x exact`);
+    assert.ok(Math.abs(s.z - (village[1] - b.y)) < 1e-9, `building ${b.id} z exact`);
+    assert.ok(Math.abs(s.half - b.length / 2) < 1e-9, `building ${b.id} half-length exact`);
+    assert.ok(Math.abs(s.halfWidth - b.width / 2) < 1e-9, `building ${b.id} half-width exact`);
     assert.ok(Math.abs(s.heading - b.axisDeg * Math.PI / 180) < 1e-9, `building ${b.id} heading exact`);
-    if (!exact) {
-      roadTrimmed++;
-      // Only road-encroaching faces may trim, never grow, and never shrink a wall by more than 2 m.
-      assert.ok(s.half <= b.length / 2 + 1e-9 && s.halfWidth <= b.width / 2 + 1e-9, `building ${b.id} never grows`);
-      assert.ok((b.length / 2 - s.half) * 2 <= 2.2 && (b.width / 2 - s.halfWidth) * 2 <= 2.2,
-        `building ${b.id} road trim stays small (L ${b.length.toFixed(2)}->${(s.half * 2).toFixed(2)}, W ${b.width.toFixed(2)}->${(s.halfWidth * 2).toFixed(2)})`);
-    }
   }
-  assert.ok(roadTrimmed <= 8, `almost all Mabou buildings keep exact footprint (roadTrimmed=${roadTrimmed})`);
 
-  // All Mabou gone buildings are excluded.
+  // All Mabou gone buildings are excluded both normally and with ?looks=0.
   assert.ok(goneIds.size >= 10, `Mabou has gone buildings (${goneIds.size})`);
   for (const g of surveyed.filter((b) => goneIds.has(b.buildingId ?? b.id))) {
     const gx = g.x - village[0], gz = village[1] - g.y;
@@ -391,9 +391,11 @@ function runSuite({ BuildingSolidsCtor = BuildingSolids, areas = AREAS, mainSour
     if (tooCloseToOther) continue;
     assert.equal(contacts.allows({ x: gx, z: gz, y: 10, heading: 0, spec: CAR_SPEC }), true,
       `gone building ${g.id} is not solid`);
+    assert.equal(looksOffContacts.allows({ x: gx, z: gz, y: 10, heading: 0, spec: CAR_SPEC }), true,
+      `gone building ${g.id} is not solid with ?looks=0`);
   }
 
-  // ?looks=0 preserves exact solids for all existing Mabou buildings.
+  // ?looks=0 produces the exact same solid set for every building.
   const looksOffByPos = new Map(bsLooksOff.solids.map((s) => [`${s.x.toFixed(3)},${s.z.toFixed(3)}`, s]));
   for (const s of bs.solids) {
     const match = looksOffByPos.get(`${s.x.toFixed(3)},${s.z.toFixed(3)}`);
@@ -526,9 +528,9 @@ if (!MUTATIONS && HAS_BAKED) {
     const m = JSON.parse(readFileSync(`${dir}/manifest.json`, 'utf8'));
     const b = JSON.parse(readFileSync(`${dir}/buildings.json`, 'utf8')).buildings;
     const r = JSON.parse(readFileSync(`${dir}/roads.json`, 'utf8'));
-    const areaRoads = new Roads(r, m.village, flatTerrain());
     const tBuild0 = performance.now();
-    const grid = new BuildingSolids(b, m.village, areaRoads);
+    const cleared = clearBuildingsForRoads(b, m.village, r.roads);
+    const grid = new BuildingSolids(cleared, m.village);
     const buildMs = performance.now() - tBuild0;
     const samples = [];
     for (const road of r.roads) {
@@ -567,8 +569,9 @@ if (MUTATIONS) {
   const bsSource = readFileSync('web/src/building-solids.ts', 'utf8');
   const mainSource = readFileSync('web/src/main.ts', 'utf8');
   const areaSource = readFileSync('web/src/area.ts', 'utf8');
+  const vehicleSource = readFileSync('web/src/vehicle.ts', 'utf8');
 
-  function compileMutatedBuildingSolids(mutatedTs) {
+  function compileMutatedModule(mutatedTs, exportName) {
     const out = esbuild.buildSync({
       stdin: { contents: mutatedTs, resolveDir: `${process.cwd()}/web/src`, loader: 'ts' },
       bundle: true,
@@ -578,8 +581,9 @@ if (MUTATIONS) {
     });
     const mod = { exports: {} };
     new Function('exports', 'require', 'module', out.outputFiles[0].text)(mod.exports, require, mod);
-    return mod.exports.BuildingSolids;
+    return mod.exports[exportName];
   }
+  const compileMutatedBuildingSolids = (ts) => compileMutatedModule(ts, 'BuildingSolids');
 
   const mutants = [
     {
@@ -632,6 +636,23 @@ if (MUTATIONS) {
       },
     },
     {
+      name: 'looks0-makes-gone-solid',
+      run: () => {
+        const from = 'const solidGoneIds = goneIds.size || !surveyedBuildings ? goneIds : goneBuildingIds(AREA.id, surveyedBuildings);';
+        assert.ok(mainSource.includes(from), 'anchor present in main.ts');
+        runSuite({ mainSource: mainSource.replace(from, 'const solidGoneIds = goneIds;') });
+      },
+    },
+    {
+      name: 'no-reverse-slope-crawl',
+      run: () => {
+        const from = 'if (!horse && t < 0 && !input.handbrake && vf < 0.5 && vf > -3 && slopeF < -0.1) {';
+        assert.ok(vehicleSource.includes(from), 'anchor present in vehicle.ts');
+        const MutVehicle = compileMutatedModule(vehicleSource.replace(from, 'if (false) {'), 'Vehicle');
+        runSuite({ VehicleCtor: MutVehicle });
+      },
+    },
+    {
       name: 'enable-other-area',
       run: () => {
         assert.ok(areaSource.includes('buildingSolids: enabled'), 'anchor present in area.ts');
@@ -642,10 +663,7 @@ if (MUTATIONS) {
     ...(HAS_BAKED ? [{
       name: 'no-road-lane-trim',
       run: () => {
-        const from = 'const solid = roads ? clearPublicRoadLanes(raw, roads) : raw;';
-        assert.ok(bsSource.includes(from), 'anchor present in building-solids.ts');
-        const Ctor = compileMutatedBuildingSolids(bsSource.replace(from, 'const solid = raw;'));
-        runSuite({ BuildingSolidsCtor: Ctor });
+        runSuite({ clearForRoadsFn: (list) => list });
       },
     }] : []),
   ];

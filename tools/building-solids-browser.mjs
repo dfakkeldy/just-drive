@@ -166,27 +166,25 @@ for (const url of urls) {
       assert.equal(driveResult.launched, false, `${name}: no launch on house hit`);
       assert.ok(driveResult.maxYawErr < 0.35, `${name}: no spin on house hit (maxYawErr=${driveResult.maxYawErr.toFixed(3)} rad)`);
 
-      // Reverse away from house 1644 and verify reverse frees the car.
+      // Reverse away from house 1644 and verify reverse frees the car; verify gone building 1137 is NOT solid (even with ?looks=0).
       const rev = await page.read(`(() => {
         const m = window.mmm, v = m.vehicle;
         const x0 = v.x, z0 = v.z;
         for (let i = 0; i < 200; i++) m.driveVehicle(1 / 60, { throttle: -1, steer: 0, handbrake: false });
         const backed = Math.hypot(v.x - x0, v.z - z0);
-        // Check gone building 1137 when looks are on.
-        let goneMoved = null;
-        if (!${JSON.stringify(params.get('looks') === '0')}) {
-          const gx = ${driveResult.goneCoord[0]}, gz = ${driveResult.goneCoord[1]};
-          v.placeAt(gx, gz, 0);
-          const px = v.x, pz = v.z;
-          m.driveVehicle(1 / 60, { throttle: 0, steer: 0, handbrake: true });
-          goneMoved = Math.hypot(v.x - px, v.z - pz);
-        }
+        const gx = ${driveResult.goneCoord[0]}, gz = ${driveResult.goneCoord[1]};
+        v.placeAt(gx, gz, 0);
+        const px = v.x, pz = v.z;
+        m.driveVehicle(1 / 60, { throttle: 0, steer: 0, handbrake: true });
+        const goneMoved = Math.hypot(v.x - px, v.z - pz);
         return { backed, goneMoved };
       })()`);
 
       assert.ok(rev.backed > 4.0, `${name}: reverse freed car from house 1644 (backed=${rev.backed.toFixed(2)} m)`);
-      if (rev.goneMoved !== null) {
-        assert.ok(rev.goneMoved < 0.05, `${name}: gone building 1137 is not solid (moved=${rev.goneMoved.toFixed(3)} m)`);
+      assert.ok(rev.goneMoved < 0.05, `${name}: gone building 1137 is not solid (moved=${rev.goneMoved.toFixed(3)} m)`);
+      if (name === 'looks0' && results.desktop) {
+        assert.equal(driveResult.solidsCount, results.desktop.solidsCount,
+          `?looks=0 keeps exact same solid count as normal (${driveResult.solidsCount} === ${results.desktop.solidsCount})`);
       }
       results[name] = { mode: 'after', ...driveResult, ...rev };
       console.log(`PASS ${name}: solids=${driveResult.solidsCount}, stopped at ${driveResult.wallDist.toFixed(2)} m, backed ${rev.backed.toFixed(2)} m, contact=${driveResult.contactUsPerFrame?.toFixed(3)} us/frame`);

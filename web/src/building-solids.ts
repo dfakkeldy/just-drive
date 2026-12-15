@@ -4,13 +4,11 @@ import type { Building } from './buildings';
 import type { Road } from './roads';
 
 export type BuildingSolidInput = Pick<Building, 'x' | 'y' | 'axisDeg' | 'length' | 'width' | 'shape'>;
-export interface RoadSegmentIndex {
-  forEachNearbySegment(x: number, z: number, reach: number, visit: (road: Road, segment: number) => void): void;
-}
 
 const DEG_TO_RAD = Math.PI / 180;
 const SOLID_CELL = 32;
 const MIN_TRIMMED_HALF = 0.5;
+const DEFAULT_HALF_WIDTH = [0, 3.6, 3.0, 2.6];
 const cellKey = (i: number, j: number): number => (i + 0x8000) * 0x10000 + (j + 0x8000);
 
 const envelopeReach = new WeakMap<VehicleSpec['envelope'], number>();
@@ -43,71 +41,99 @@ export function buildingSolid(b: BuildingSolidInput, village: readonly [number, 
 }
 
 /**
- * Trim only the face of a building solid that encroaches into a public road's travel lane
- * (lane offset + car radius + 5 cm margin), leaving non-encroaching walls and buildings exact.
+ * Trim only the wall face of any surveyed building that overlaps a public road surface (kinds 1..3),
+ * returning adjusted Building records shared by both Buildings rendering and BuildingSolids contacts
+ * so drawn walls and solid walls match identically.
  */
-function clearPublicRoadLanes(solid: Solid, roads: RoadSegmentIndex): Solid | null {
-  const sin = Math.sin(solid.heading), cos = Math.cos(solid.heading);
-  const ax = sin, az = -cos;
-  const vx = cos, vz = sin;
-  const ex = Math.abs(sin) * solid.half + Math.abs(cos) * solid.halfWidth;
-  const ez = Math.abs(cos) * solid.half + Math.abs(sin) * solid.halfWidth;
-  const reach = Math.hypot(solid.half, solid.halfWidth) + 3.0;
-  let uMin = -solid.half, uMax = solid.half;
-  let vMin = -solid.halfWidth, vMax = solid.halfWidth;
-  let trimmed = false;
-
-  roads.forEachNearbySegment(solid.x, solid.z, reach, (road, seg) => {
-    if (road.kind < 1 || road.kind > 3) return;
-    const clearR = road.halfWidth;
-    const p0 = road.pts[seg], p1 = road.pts[seg + 1];
-    if (!p0 || !p1) return;
-    if (solid.x + ex < Math.min(p0[0], p1[0]) - clearR || solid.x - ex > Math.max(p0[0], p1[0]) + clearR
-      || solid.z + ez < Math.min(p0[1], p1[1]) - clearR || solid.z - ez > Math.max(p0[1], p1[1]) + clearR) return;
-    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-    const steps = Math.max(1, Math.ceil(len));
-    for (let k = 0; k <= steps; k++) {
-      const t = k / steps;
-      const px = p0[0] + (p1[0] - p0[0]) * t - solid.x;
-      const pz = p0[1] + (p1[1] - p0[1]) * t - solid.z;
-      const a = px * ax + pz * az;
-      const b = px * vx + pz * vz;
-      const qa = Math.max(uMin, Math.min(uMax, a));
-      const qb = Math.max(vMin, Math.min(vMax, b));
-      const da = a - qa, db = b - qb;
-      const d = Math.hypot(da, db);
-      if (d >= clearR) continue;
-      if (d === 0) {
-        const duPos = uMax - a, duNeg = a - uMin, dvPos = vMax - b, dvNeg = b - vMin;
-        const minEdge = Math.min(duPos, duNeg, dvPos, dvNeg);
-        if (minEdge === duPos) uMax = Math.min(uMax, a - clearR);
-        else if (minEdge === duNeg) uMin = Math.max(uMin, a + clearR);
-        else if (minEdge === dvPos) vMax = Math.min(vMax, b - clearR);
-        else vMin = Math.max(vMin, b + clearR);
-      } else if (Math.abs(da) >= Math.abs(db)) {
-        const need = Math.sqrt(Math.max(0, clearR * clearR - db * db));
-        if (da > 0) uMax = Math.min(uMax, a - need);
-        else uMin = Math.max(uMin, a + need);
-      } else {
-        const need = Math.sqrt(Math.max(0, clearR * clearR - da * da));
-        if (db > 0) vMax = Math.min(vMax, b - need);
-        else vMin = Math.max(vMin, b + need);
-      }
-      trimmed = true;
+export function clearBuildingsForRoads<T extends BuildingSolidInput>(
+  list: readonly T[],
+  village: readonly [number, number],
+  roads: readonly (Pick<Road, 'kind' | 'pts'> & { halfWidth?: number })[],
+): T[] {
+  const [vx0, vy0] = village;
+  const pub: { clearR: number; pts: [number, number][]; x0: number; z0: number; x1: number; z1: number }[] = [];
+  for (let i = 0; i < roads.length; i++) {
+    const r = roads[i];
+    if (r.kind < 1 || r.kind > 3 || r.pts.length < 2) continue;
+    const clearR = r.halfWidth || (DEFAULT_HALF_WIDTH[r.kind] ?? 2.6);
+    const pts: [number, number][] = new Array(r.pts.length);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let j = 0; j < r.pts.length; j++) {
+      const px = r.pts[j][0] - vx0, pz = vy0 - r.pts[j][1];
+      pts[j] = [px, pz];
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (pz < z0) z0 = pz;
+      if (pz > z1) z1 = pz;
     }
-  });
+    pub.push({ clearR, pts, x0, z0, x1, z1 });
+  }
+  if (!pub.length) return list as T[];
 
-  if (!trimmed) return solid;
-  const half = (uMax - uMin) / 2, halfWidth = (vMax - vMin) / 2;
-  if (!(half >= MIN_TRIMMED_HALF && halfWidth >= MIN_TRIMMED_HALF)) return null;
-  const du = (uMin + uMax) / 2, dv = (vMin + vMax) / 2;
-  return {
-    x: solid.x + ax * du + vx * dv,
-    z: solid.z + az * du + vz * dv,
-    half,
-    halfWidth,
-    heading: solid.heading,
-  };
+  const out: T[] = new Array(list.length);
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b.shape === 'tank') { out[i] = b; continue; }
+    const s = buildingSolid(b, village);
+    if (!s) { out[i] = b; continue; }
+    const sin = Math.sin(s.heading), cos = Math.cos(s.heading);
+    const ax = sin, az = -cos;
+    const vx = cos, vz = sin;
+    const ex = Math.abs(sin) * s.half + Math.abs(cos) * s.halfWidth;
+    const ez = Math.abs(cos) * s.half + Math.abs(sin) * s.halfWidth;
+    let uMin = -s.half, uMax = s.half;
+    let vMin = -s.halfWidth, vMax = s.halfWidth;
+    let trimmed = false;
+
+    for (let ri = 0; ri < pub.length; ri++) {
+      const r = pub[ri], clearR = r.clearR;
+      if (s.x + ex < r.x0 - clearR || s.x - ex > r.x1 + clearR || s.z + ez < r.z0 - clearR || s.z - ez > r.z1 + clearR) continue;
+      for (let seg = 0; seg + 1 < r.pts.length; seg++) {
+        const p0 = r.pts[seg], p1 = r.pts[seg + 1];
+        if (s.x + ex < Math.min(p0[0], p1[0]) - clearR || s.x - ex > Math.max(p0[0], p1[0]) + clearR
+          || s.z + ez < Math.min(p0[1], p1[1]) - clearR || s.z - ez > Math.max(p0[1], p1[1]) + clearR) continue;
+        const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+        const steps = Math.max(1, Math.ceil(len));
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps;
+          const px = p0[0] + (p1[0] - p0[0]) * t - s.x;
+          const pz = p0[1] + (p1[1] - p0[1]) * t - s.z;
+          const a = px * ax + pz * az;
+          const c = px * vx + pz * vz;
+          const qa = Math.max(uMin, Math.min(uMax, a));
+          const qc = Math.max(vMin, Math.min(vMax, c));
+          const da = a - qa, dc = c - qc;
+          const d = Math.hypot(da, dc);
+          if (d >= clearR) continue;
+          if (d === 0) {
+            const duPos = uMax - a, duNeg = a - uMin, dvPos = vMax - c, dvNeg = c - vMin;
+            const minEdge = Math.min(duPos, duNeg, dvPos, dvNeg);
+            if (minEdge === duPos) uMax = Math.min(uMax, a - clearR);
+            else if (minEdge === duNeg) uMin = Math.max(uMin, a + clearR);
+            else if (minEdge === dvPos) vMax = Math.min(vMax, c - clearR);
+            else vMin = Math.max(vMin, c + clearR);
+          } else if (Math.abs(da) >= Math.abs(dc)) {
+            const need = Math.sqrt(Math.max(0, clearR * clearR - dc * dc));
+            if (da > 0) uMax = Math.min(uMax, a - need);
+            else uMin = Math.max(uMin, a + need);
+          } else {
+            const need = Math.sqrt(Math.max(0, clearR * clearR - da * da));
+            if (dc > 0) vMax = Math.min(vMax, c - need);
+            else vMin = Math.max(vMin, c + need);
+          }
+          trimmed = true;
+        }
+      }
+    }
+
+    if (!trimmed) { out[i] = b; continue; }
+    const half = (uMax - uMin) / 2, halfWidth = (vMax - vMin) / 2;
+    if (!(half >= MIN_TRIMMED_HALF && halfWidth >= MIN_TRIMMED_HALF)) { out[i] = b; continue; }
+    const du = (uMin + uMax) / 2, dv = (vMin + vMax) / 2;
+    const dx = ax * du + vx * dv, dz = az * du + vz * dv;
+    out[i] = { ...b, x: b.x + dx, y: b.y - dz, length: half * 2, width: halfWidth * 2 };
+  }
+  return out;
 }
 
 interface CellBucket {
@@ -126,12 +152,10 @@ export class BuildingSolids {
   private readonly work: Solid[] = [];
   private stamp = 0;
 
-  constructor(list: readonly BuildingSolidInput[], village: readonly [number, number], roads?: RoadSegmentIndex | null) {
+  constructor(list: readonly BuildingSolidInput[], village: readonly [number, number]) {
     const solids: Solid[] = [];
     for (let i = 0; i < list.length; i++) {
-      const raw = buildingSolid(list[i], village);
-      if (!raw) continue;
-      const solid = roads ? clearPublicRoadLanes(raw, roads) : raw;
+      const solid = buildingSolid(list[i], village);
       if (!solid) continue;
       const id = solids.length;
       solids.push(solid);
