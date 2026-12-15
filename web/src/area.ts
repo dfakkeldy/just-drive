@@ -23,6 +23,8 @@ export interface Area {
   // The hand-built sites and layers main.ts adds. Each stands in the areas named below, in the modern eras only.
   /** Mabou's main street (mabou-main.ts). */
   readonly mabouMain: boolean;
+  /** Ordinary drawn surveyed buildings stop vehicles through AreaContacts (trial in Mabou). */
+  readonly buildingSolids: boolean;
   /** The house with a dog on its porch at the end of Beaton Road (Mabou). */
   readonly porch: boolean;
   /** A house on Blackstone Road and its yard (Mabou). */
@@ -60,7 +62,7 @@ export interface Area {
 }
 const features = (enabled: boolean) => ({ worksYard: enabled, colliery: enabled, animals: enabled, roadScene: enabled, fishing: enabled, coast: enabled,
   landmarks: enabled, fixedShots: enabled, gulfTint: enabled, fixedSun: enabled });
-const mabouSites = (enabled: boolean) => ({ mabouMain: enabled, porch: enabled, blackstone: enabled, brookVillage: enabled, yardDog: enabled, schoolBus: enabled, hillside: enabled });
+const mabouSites = (enabled: boolean) => ({ mabouMain: enabled, buildingSolids: enabled, porch: enabled, blackstone: enabled, brookVillage: enabled, yardDog: enabled, schoolBus: enabled, hillside: enabled });
 const pointTupperSites = (enabled: boolean) => ({ hawkesbury: enabled, prince: enabled, ptInfrastructure: enabled });
 const area = (id: string, name: string): Area => Object.freeze({ id, name, base: id === 'mabou' ? 'terrain' : `areas/${id}`,
   ...features(id === 'mabou'), mail: id === 'mabou' || id === 'judique', route: id === 'mabou' || id === 'judique', mailTitle: id === 'mabou' || id === 'judique',

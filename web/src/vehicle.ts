@@ -894,6 +894,11 @@ export class Vehicle {
       if (t > 0 && vf > -0.5) a += t * Math.min(this.spec.engineAcceleration, this.spec.enginePower / (Math.abs(vf) + 1), hoofGrip * G * this.spec.tractionShare);       // power, then traction
       else if (t < 0 && vf < 0.5) a += t * (vf > -this.spec.reverseSpeed ? this.spec.reverseAcceleration : 0);                                      // reverse
       else if (t !== 0) a -= Math.sign(vf) * Math.abs(t) * this.spec.brake * hoofGrip;                                 // brake
+      if (!horse && t < 0 && !input.handbrake && vf < 0.5 && vf > -3 && slopeF < -0.1) {
+        // Low-range reverse crawl frees a motor vehicle stopped nose-down on a steep bank (up to ~60% grade) without altering flat or normal driving.
+        const crawl = G * Math.min(-Math.sin(slopeF), 0.52) + surf.roll * G + 1.8 * Math.abs(t);
+        if (-a < crawl) a = -crawl;
+      }
       if (brushCrawl && ((input.handbrake && (Math.abs(vf) < 0.5 || t * vf >= 0)) || (t > 0 && vf > BRUSH_CRAWL_SPEED) || (t < 0 && vf < -BRUSH_CRAWL_SPEED))) a = 0;
       if (input.touch && this.strongHelp && this.touchSpeedLimit && t > 0 && vf > 0) {
         const limit = touchLimit;

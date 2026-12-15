@@ -428,3 +428,6 @@ bull-paint-mutations	portable	yes	Ten in-memory mutants for bull-paint-rules.ts;
 bull-paint-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 proof for Highland bull painting side quest with and without Santa hat
 road-junction-delta	portable	yes	Python road-field priority rules and 7-area synthetic make/verify/install/rollback/refusal fixture (runs in CI without data/); checks 7-area land state before/after and shared edges when data/baked exists
 road-junction-drive	portable	yes	Pure Node Vehicle + Terrain driving proof on synthetic L8 tiles (runs in CI without data/) and real Glencoe crossroads when data/baked/areas/glencoe exists
+building-solids	portable	yes	Pure Node check for Mabou ordinary building solids, car/slope/driveway/trailer physics and wiring (runs in CI without data/); full baked Mabou land, mail/bus/traffic/AI clearance and 7-area cost table run when data/baked exists
+building-solids-mutations	portable	yes	Eight in-memory mutants for building-solids.ts, area.ts and main.ts; runs in CI without data/ (seven synthetic mutants) and eight with baked Mabou land
+building-solids-browser	unproven	no	Hardware WebGL desktop 1280x720 and phone LOW 844x390 proof driving into Mabou house 1644, reversing free, ?looks=0 parity, gone building 1137 pass-through and Judique isolation
