@@ -98,6 +98,13 @@ const MUTANTS = {
   ] },
   'bull-rail-omits-dent-roll': { 'web/src/guardrail-look.ts': [['const out = d.bend + v * sn;', 'const out = d.bend;']] },
   'low-bull-hat-adds-draw-call': { 'web/src/christmas/bull.ts': [['if (this.low) {', 'if (false && this.low) {']] },
+  'bull-scarf-dropped': { 'web/src/christmas/bull.ts': [['this.attachScarf(rig, blender);', '// scarf skipped']] },
+  'bull-scarf-not-merged': { 'web/src/christmas/bull.ts': [['if (torsoMesh) {', 'if (false && torsoMesh) {']] },
+  'bull-scarf-on-head': { 'web/src/christmas/bull.ts': [['rig.body.add(scarf);', 'rig.head.add(scarf);']] },
+  'bull-scarf-floats-high': { 'web/src/christmas/bull.ts': [['y: 0.81,', 'y: 1.35,']] },
+  'bull-scarf-low-floats-high': { 'web/src/christmas/bull.ts': [['y: 0.83,', 'y: 1.35,']] },
+  'bull-fallback-scarf-floats': { 'web/src/christmas/bull.ts': [['y: 1.04,', 'y: 1.70,']] },
+  'bull-scarf-clips-head': { 'web/src/christmas/bull.ts': [['z: -0.45,', 'z: -0.78,']] },
 };
 
 let killed = 0;

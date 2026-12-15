@@ -65,6 +65,7 @@ import { readChristmasRadioSeason } from '../web/src/radio-season.ts';
 import { emitDepotChristmas, depotTerrainReady } from '../web/src/christmas/depot-decor.ts';
 import {
   BULL_FALLBACK_HAT_ANCHOR,
+  BULL_FALLBACK_SCARF_ANCHOR,
   BULL_HAT_ANCHOR,
   BULL_HAT_NAME,
   BULL_RAIL_DROOP,
@@ -72,7 +73,11 @@ import {
   BULL_RAIL_POOLS,
   BULL_RAIL_POST_OFFSET,
   BULL_RAIL_SPANS,
+  BULL_SCARF_ANCHOR,
+  BULL_SCARF_LOW_ANCHOR,
+  BULL_SCARF_NAME,
   ChristmasBullHat,
+  buildBullScarfGeometry,
   bullWorldOrigin,
   emitBullGuardrailChristmas,
 } from '../web/src/christmas/bull.ts';
@@ -380,116 +385,289 @@ const memStore = () => {
   emitDepotChristmas(depAcc, { village: [615000, 5096000], centre: { x: 0, z: 0 } }, 20, () => 20);
   assert.ok(depAcc.totalBulbs > 25 && depAcc.totalTriangles > 100 && depAcc.lightPools.length === 1, 'depot decor emits lights, props and dock pool');
 
-  // 4b. Highland bull Santa hat (fallback -> GLB swap, between horns, follows head) & guardrail Christmas lights
+  // 4b. Highland bull Santa hat + red knitted scarf (fallback -> GLB swap, clearance across turns, +0 draw calls) & guardrail Christmas lights
   assert.notEqual(BULL_HAT_NAME, 'Christmas Santa hat', 'bull hat name stays distinct from mail car hat');
+  assert.notEqual(BULL_SCARF_NAME, BULL_HAT_NAME, 'bull scarf name stays distinct from bull hat');
+  assert.notEqual(BULL_SCARF_NAME, 'Christmas Santa hat', 'bull scarf name stays distinct from mail car hat');
   assert.ok(BULL_RAIL_POOLS <= HOUSE_BUDGET.maxLightPools, 'bull guardrail light pools obey HOUSE_BUDGET');
   assert.ok(BULL_HAT_ANCHOR.y > 0 && BULL_FALLBACK_HAT_ANCHOR.y > 0, 'bull hat anchors positive');
+
+  // Verify scarf geometry contract for all 3 models (desktop GLB, phone LOW GLB, built-in code bull)
+  for (const [anchorLabel, scarfAnchor] of [
+    ['desktop', BULL_SCARF_ANCHOR],
+    ['low', BULL_SCARF_LOW_ANCHOR],
+    ['fallback', BULL_FALLBACK_SCARF_ANCHOR],
+  ]) {
+    const sg = buildBullScarfGeometry(scarfAnchor);
+    const sp = sg.getAttribute('position');
+    const sn = sg.getAttribute('normal');
+    const sc = sg.getAttribute('color');
+    assert.ok(sp && sn && sc, `bull scarf (${anchorLabel}) has position, normal and colour attributes`);
+    assert.equal(sg.getAttribute('uv'), undefined, `bull scarf (${anchorLabel}) uses zero textures (no uv attribute)`);
+    const sTris = (sg.index ? sg.index.count : sp.count) / 3;
+    assert.ok(sTris >= 200 && sTris <= 650, `bull scarf (${anchorLabel}) low-poly triangle count ${sTris} in [200, 650]`);
+    for (let i = 0; i < sp.count; i++) {
+      assert.ok(Number.isFinite(sp.getX(i)) && Number.isFinite(sp.getY(i)) && Number.isFinite(sp.getZ(i)), `bull scarf (${anchorLabel}) finite position`);
+      const nl = Math.hypot(sn.getX(i), sn.getY(i), sn.getZ(i));
+      assert.ok(nl > 0.95 && nl < 1.05, `bull scarf (${anchorLabel}) unit normal`);
+      const r = sc.getX(i), g = sc.getY(i), b = sc.getZ(i);
+      assert.ok(r > 0.35 && r > g * 5 && r > b * 5, `bull scarf (${anchorLabel}) vertex colour is winter red (${r.toFixed(2)},${g.toFixed(2)},${b.toFixed(2)})`);
+    }
+    const sb = sg.boundingBox;
+    assert.ok(sb && sb.min.x < -0.20 && sb.max.x > 0.20, `bull scarf (${anchorLabel}) wraps both sides of neck`);
+    const collarBotY = scarfAnchor.y - scarfAnchor.rBot * Math.cos(scarfAnchor.tiltX);
+    assert.ok(sb.min.y < collarBotY - 0.05, `bull scarf (${anchorLabel}) hanging end drops below collar (${sb.min.y.toFixed(3)} < ${collarBotY.toFixed(3)})`);
+    sg.dispose();
+  }
+
+  const headClearsScarfAnchor = (headVertsLocal, headPivot, scarfAnchor) => {
+    const ny = Math.sin(scarfAnchor.tiltX), nz = -Math.cos(scarfAnchor.tiltX);
+    const wy = Math.cos(scarfAnchor.tiltX), wz = Math.sin(scarfAnchor.tiltX);
+    const sp = (val, p) => Math.sign(val) * Math.pow(Math.abs(val), p);
+    const collarRAt = (theta) => {
+      const c = Math.cos(theta), s = Math.sin(theta);
+      const taper = s > 0 ? 1 - scarfAnchor.topTaper * s * s : 1 - scarfAnchor.botTaper * s * s;
+      const lx = scarfAnchor.rx * taper * sp(c, 0.90);
+      const lw = (s >= 0 ? scarfAnchor.rTop : scarfAnchor.rBot) * sp(s, 0.92);
+      return Math.hypot(lx, lw);
+    };
+    let hits = 0;
+    for (const yaw of [-1.2, -0.6, 0, 0.6, 1.2]) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      for (const pitch of [-0.25, 0, 0.25]) {
+        const cp = Math.cos(pitch), sp2 = Math.sin(pitch);
+        for (let i = 0; i < headVertsLocal.length; i += 3) {
+          const lx = headVertsLocal[i], ly = headVertsLocal[i + 1], lz = headVertsLocal[i + 2];
+          const y1 = ly * cp - lz * sp2;
+          const z1 = ly * sp2 + lz * cp;
+          const bx = headPivot.x + lx * cy + z1 * sy;
+          const by = headPivot.y + y1;
+          const bz = headPivot.z - lx * sy + z1 * cy;
+          const dy = by - scarfAnchor.y, dz = bz - scarfAnchor.z;
+          const dp = dy * ny + dz * nz;
+          if (Math.abs(dp) > scarfAnchor.bandHalfW + 0.005) continue;
+          const lw = dy * wy + dz * wz;
+          const r = Math.hypot(bx, lw);
+          const rC = collarRAt(Math.atan2(lw, bx));
+          if (r >= rC - scarfAnchor.thick * 0.45 && r <= rC + scarfAnchor.thick * 0.62) hits++;
+        }
+      }
+    }
+    return hits;
+  };
+
   for (const variant of ['highland-bull.glb', 'highland-bull-low.glb']) {
+    const isLowVariant = variant.includes('-low');
     const buf = readFileSync(resolve(root, 'web/public/models', variant));
     const gltf = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
     gltf.scene.updateMatrixWorld(true);
+    const bodyNode = gltf.scene.getObjectByName('body');
     const headNode = gltf.scene.getObjectByName('head');
     const headMesh = gltf.scene.getObjectByName('head_mesh');
-    assert.ok(headNode && headMesh, `${variant}: head and head_mesh exist`);
+    const torsoSrc = gltf.scene.getObjectByName('torso');
+    assert.ok(bodyNode && headNode && headMesh && torsoSrc, `${variant}: body, head, head_mesh and torso exist`);
     const inv = new THREE.Matrix4().copy(headNode.matrixWorld).invert();
     const mat = new THREE.Matrix4().multiplyMatrices(inv, headMesh.matrixWorld);
+    const bodyInv = new THREE.Matrix4().copy(bodyNode.matrixWorld).invert();
+    const torsoMat = new THREE.Matrix4().multiplyMatrices(bodyInv, torsoSrc.matrixWorld);
     const posAttr = headMesh.geometry.attributes.position;
     const v = new THREE.Vector3();
     let crownMaxY = -Infinity;
     let hornSpanX = 0;
+    const glbHeadVerts = new Float32Array(posAttr.count * 3);
     for (let i = 0; i < posAttr.count; i++) {
       v.fromBufferAttribute(posAttr, i).applyMatrix4(mat);
+      glbHeadVerts[i * 3] = v.x;
+      glbHeadVerts[i * 3 + 1] = v.y;
+      glbHeadVerts[i * 3 + 2] = v.z;
       if (Math.abs(v.x) < 0.08 && v.z > -0.20 && v.z < 0.10) crownMaxY = Math.max(crownMaxY, v.y);
       hornSpanX = Math.max(hornSpanX, Math.abs(v.x));
     }
+    const headPivotLocal = headNode.getWorldPosition(new THREE.Vector3()).sub(bodyNode.getWorldPosition(new THREE.Vector3()));
+    const variantScarfAnchor = isLowVariant ? BULL_SCARF_LOW_ANCHOR : BULL_SCARF_ANCHOR;
+    assert.equal(
+      headClearsScarfAnchor(glbHeadVerts, headPivotLocal, variantScarfAnchor),
+      0,
+      `${variant}: scarf clears head, horns and beard at every turn (yaw ±1.2, pitch ±0.25)`,
+    );
 
-    // Exercise fallback rig FIRST (matching runtime startup order), checking crown and horn clearance on fallback.
+    const makeDecodedTorsoMesh = () => {
+      const p = torsoSrc.geometry.getAttribute('position');
+      const n = torsoSrc.geometry.getAttribute('normal');
+      const c = torsoSrc.geometry.getAttribute('color');
+      const positions = new Float32Array(p.count * 3);
+      const normals = new Float32Array(p.count * 3);
+      const colours = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(torsoMat);
+        positions[i * 3] = v.x; positions[i * 3 + 1] = v.y; positions[i * 3 + 2] = v.z;
+        v.fromBufferAttribute(n, i).transformDirection(torsoMat);
+        normals[i * 3] = v.x; normals[i * 3 + 1] = v.y; normals[i * 3 + 2] = v.z;
+        colours[i * 3] = c ? c.getX(i) : 0.4;
+        colours[i * 3 + 1] = c ? c.getY(i) : 0.2;
+        colours[i * 3 + 2] = c ? c.getZ(i) : 0.1;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+      if (torsoSrc.geometry.index) g.setIndex(Array.from(torsoSrc.geometry.index.array));
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+      mesh.name = 'torso';
+      return mesh;
+    };
+
+    // Exercise fallback rig FIRST (matching runtime startup order), checking crown, horn and scarf fit on fallback.
     const fallbackRig = createHighlandBull(false);
     fallbackRig.root.updateMatrixWorld(true);
     const fbInv = new THREE.Matrix4().copy(fallbackRig.head.matrixWorld).invert();
     const fbMat = new THREE.Matrix4();
     let fbCrownMaxY = -Infinity;
     let fbHornSpanX = 0;
+    const fbHeadVerts = [];
     fallbackRig.head.traverse(o => {
       if (!o.isMesh) return;
       fbMat.multiplyMatrices(fbInv, o.matrixWorld);
       const p = o.geometry.getAttribute('position');
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(fbMat);
+        fbHeadVerts.push(v.x, v.y, v.z);
         if (Math.abs(v.x) < 0.12 && v.z > -0.25 && v.z < 0.15) fbCrownMaxY = Math.max(fbCrownMaxY, v.y);
         fbHornSpanX = Math.max(fbHornSpanX, Math.abs(v.x));
       }
     });
-    const bullHat = new ChristmasBullHat(true);
+    assert.equal(
+      headClearsScarfAnchor(fbHeadVerts, fallbackRig.head.position, BULL_FALLBACK_SCARF_ANCHOR),
+      0,
+      `${variant}: fallback scarf clears built-in code bull head across turns`,
+    );
+    const fbTorsoTrisBefore = (fallbackRig.torso.geometry.index ? fallbackRig.torso.geometry.index.count : fallbackRig.torso.geometry.getAttribute('position').count) / 3;
+    const bullHat = new ChristmasBullHat(true, isLowVariant);
     bullHat.attach(fallbackRig, false);
-    assert.ok(bullHat.mesh && bullHat.mesh.parent === fallbackRig.head, `${variant}: fallback hat hangs from fallback head`);
-    fallbackRig.root.updateMatrixWorld(true);
-    const fbHatBox = new THREE.Box3();
-    const fbHatInv = new THREE.Matrix4().copy(fallbackRig.head.matrixWorld).invert();
-    const fbHatMat = new THREE.Matrix4().multiplyMatrices(fbHatInv, bullHat.mesh.matrixWorld);
-    const hatPosAttr = bullHat.mesh.geometry.getAttribute('position');
-    for (let i = 0; i < hatPosAttr.count; i++) {
-      fbHatBox.expandByPoint(v.fromBufferAttribute(hatPosAttr, i).applyMatrix4(fbHatMat));
+    assert.equal(bullHat.scarfAttached, true, `${variant}: fallback scarf attaches to built-in bull`);
+    assert.equal(bullHat.mergedIntoTorso, true, `${variant}: fallback scarf merges into built-in torso (+0 draws)`);
+    assert.equal(bullHat.scarfMesh, null, `${variant}: fallback merged scarf creates no separate mesh`);
+    const fbTorsoTrisAfter = (fallbackRig.torso.geometry.index ? fallbackRig.torso.geometry.index.count : fallbackRig.torso.geometry.getAttribute('position').count) / 3;
+    assert.equal(fbTorsoTrisAfter, fbTorsoTrisBefore + bullHat.scarfTriangles, `${variant}: fallback torso includes exact scarf triangles`);
+    const fbScarfWorld = bullHat.scarfWorldBounds;
+    assert.ok(fbScarfWorld && fbScarfWorld.min.y > 0.25 && fbScarfWorld.max.y < 1.25, `${variant}: fallback scarf seats around bull neck (y=${fbScarfWorld?.min.y.toFixed(2)}..${fbScarfWorld?.max.y.toFixed(2)})`);
+    if (!isLowVariant) {
+      assert.ok(bullHat.mesh && bullHat.mesh.parent === fallbackRig.head, `${variant}: fallback hat hangs from fallback head`);
+      fallbackRig.root.updateMatrixWorld(true);
+      const fbHatBox = new THREE.Box3();
+      const fbHatInv = new THREE.Matrix4().copy(fallbackRig.head.matrixWorld).invert();
+      const fbHatMat = new THREE.Matrix4().multiplyMatrices(fbHatInv, bullHat.mesh.matrixWorld);
+      const hatPosAttr = bullHat.mesh.geometry.getAttribute('position');
+      for (let i = 0; i < hatPosAttr.count; i++) {
+        fbHatBox.expandByPoint(v.fromBufferAttribute(hatPosAttr, i).applyMatrix4(fbHatMat));
+      }
+      const fbMaxLocalX = Math.max(Math.abs(fbHatBox.min.x), Math.abs(fbHatBox.max.x));
+      assert.ok(fbHatBox.min.y >= 0.10 && fbHatBox.min.y <= fbCrownMaxY + 0.02, `${variant}: fallback hat cuff (${fbHatBox.min.y.toFixed(3)}) sits on fallback crown (${fbCrownMaxY.toFixed(3)}) without floating`);
+      assert.ok(fbHatBox.max.y > fbCrownMaxY + 0.15, `${variant}: fallback hat cone rises above fallback crown (${fbHatBox.max.y.toFixed(3)})`);
+      assert.ok(fbMaxLocalX < fbHornSpanX * 0.45, `${variant}: fallback hat sits between fallback horns (|x|<=${fbMaxLocalX.toFixed(3)} vs ${fbHornSpanX.toFixed(3)})`);
     }
-    const fbMaxLocalX = Math.max(Math.abs(fbHatBox.min.x), Math.abs(fbHatBox.max.x));
-    assert.ok(fbHatBox.min.y >= 0.10 && fbHatBox.min.y <= fbCrownMaxY + 0.02, `${variant}: fallback hat cuff (${fbHatBox.min.y.toFixed(3)}) sits on fallback crown (${fbCrownMaxY.toFixed(3)}) without floating`);
-    assert.ok(fbHatBox.max.y > fbCrownMaxY + 0.15, `${variant}: fallback hat cone rises above fallback crown (${fbHatBox.max.y.toFixed(3)})`);
-    assert.ok(fbMaxLocalX < fbHornSpanX * 0.45, `${variant}: fallback hat sits between fallback horns (|x|<=${fbMaxLocalX.toFixed(3)} vs ${fbHornSpanX.toFixed(3)})`);
-    const sharedGeo = bullHat.mesh.geometry;
-    const sharedMat = bullHat.mesh.material;
+    const sharedGeo = bullHat.mesh?.geometry ?? null;
+    const sharedMat = bullHat.mesh?.material ?? null;
 
     // Swap from fallback rig -> GLB rig (same order as animals.ts: attach to GLB BEFORE disposing fallback)
     const bullRoot = new THREE.Group();
     const bullBody = new THREE.Group();
     const bullHead = new THREE.Group();
     bullHead.position.copy(headNode.getWorldPosition(new THREE.Vector3()));
+    const glbTorsoMesh = makeDecodedTorsoMesh();
+    const glbTorsoBaseTris = (glbTorsoMesh.geometry.index ? glbTorsoMesh.geometry.index.count : glbTorsoMesh.geometry.getAttribute('position').count) / 3;
+    bullBody.add(glbTorsoMesh);
     bullRoot.add(bullBody);
     bullBody.add(bullHead);
-    bullHat.attach({ root: bullRoot, body: bullBody, head: bullHead }, true);
+    bullHat.attach({ root: bullRoot, body: bullBody, head: bullHead, torso: glbTorsoMesh }, true);
     assert.equal(fallbackRig.head.getObjectByName(BULL_HAT_NAME), undefined, `${variant}: fallback head loses hat after GLB swap`);
+    const fbTorsoTrisRestored = (fallbackRig.torso.geometry.index ? fallbackRig.torso.geometry.index.count : fallbackRig.torso.geometry.getAttribute('position').count) / 3;
+    assert.equal(fbTorsoTrisRestored, fbTorsoTrisBefore, `${variant}: fallback torso restores original geometry on GLB swap`);
     fallbackRig.root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
-    assert.ok(bullHat.mesh && bullHat.mesh.parent === bullHead, `${variant}: hat hangs directly from GLB bull head`);
-    assert.equal(bullHat.mesh.geometry, sharedGeo, `${variant}: GLB swap retains hat geometry`);
-    assert.equal(bullHat.mesh.material, sharedMat, `${variant}: GLB swap retains hat material`);
-    assert.equal(bullHat.mesh.name, BULL_HAT_NAME, `${variant}: hat has bull name`);
-    assert.ok(bullHat.hatTriangles >= 80 && bullHat.hatTriangles <= 320, `${variant}: hat tris ${bullHat.hatTriangles} low-poly`);
-    assert.equal(bullHat.mesh.material.map, null, `${variant}: hat has zero textures`);
-    // Compute hat local bounds inside GLB bullHead
-    bullRoot.updateMatrixWorld(true);
-    const hatBox = new THREE.Box3().setFromObject(bullHat.mesh);
-    const headOrigin = bullHead.getWorldPosition(new THREE.Vector3());
-    const minLocalY = hatBox.min.y - headOrigin.y;
-    const maxLocalY = hatBox.max.y - headOrigin.y;
-    const maxLocalX = Math.max(Math.abs(hatBox.min.x - headOrigin.x), Math.abs(hatBox.max.x - headOrigin.x));
-    assert.ok(minLocalY >= 0.08 && minLocalY <= crownMaxY + 0.01, `${variant}: hat cuff (${minLocalY.toFixed(3)}) sits on crown (${crownMaxY.toFixed(3)}) without floating`);
-    assert.ok(maxLocalY > crownMaxY + 0.12, `${variant}: hat cone rises cleanly above crown (${maxLocalY.toFixed(3)})`);
-    assert.ok(maxLocalX < hornSpanX * 0.65, `${variant}: hat sits between horns (|x|<=${maxLocalX.toFixed(3)} vs horn ${hornSpanX.toFixed(3)})`);
-    // Verify hat follows head rotation
+    assert.equal(bullHat.scarfAttached, true, `${variant}: GLB scarf attaches`);
+    assert.equal(bullHat.mergedIntoTorso, true, `${variant}: GLB scarf merges into rig.torso (+0 draw calls)`);
+    assert.equal(bullHat.scarfMesh, null, `${variant}: GLB merged scarf adds no separate mesh`);
+    const glbTorsoMergedTris = (glbTorsoMesh.geometry.index ? glbTorsoMesh.geometry.index.count : glbTorsoMesh.geometry.getAttribute('position').count) / 3;
+    assert.equal(glbTorsoMergedTris, glbTorsoBaseTris + bullHat.scarfTriangles, `${variant}: GLB torso includes exact scarf triangles`);
+    const scarfBounds0 = bullHat.scarfWorldBounds;
+    assert.ok(scarfBounds0 && scarfBounds0.min.y > 0.25 && scarfBounds0.max.y <= (isLowVariant ? 1.20 : 1.15), `${variant}: GLB scarf hugs nape without floating (y=${scarfBounds0?.min.y.toFixed(3)}..${scarfBounds0?.max.y.toFixed(3)})`);
+    if (!isLowVariant) {
+      assert.ok(bullHat.mesh && bullHat.mesh.parent === bullHead, `${variant}: hat hangs directly from GLB bull head`);
+      assert.equal(bullHat.mesh.geometry, sharedGeo, `${variant}: GLB swap retains hat geometry`);
+      assert.equal(bullHat.mesh.material, sharedMat, `${variant}: GLB swap retains hat material`);
+      assert.equal(bullHat.mesh.name, BULL_HAT_NAME, `${variant}: hat has bull name`);
+      assert.ok(bullHat.hatTriangles >= 80 && bullHat.hatTriangles <= 320, `${variant}: hat tris ${bullHat.hatTriangles} low-poly`);
+      assert.equal(bullHat.mesh.material.map, null, `${variant}: hat has zero textures`);
+      // Compute hat local bounds inside GLB bullHead
+      bullRoot.updateMatrixWorld(true);
+      const hatBox = new THREE.Box3().setFromObject(bullHat.mesh);
+      const headOrigin = bullHead.getWorldPosition(new THREE.Vector3());
+      const minLocalY = hatBox.min.y - headOrigin.y;
+      const maxLocalY = hatBox.max.y - headOrigin.y;
+      const maxLocalX = Math.max(Math.abs(hatBox.min.x - headOrigin.x), Math.abs(hatBox.max.x - headOrigin.x));
+      assert.ok(minLocalY >= 0.08 && minLocalY <= crownMaxY + 0.01, `${variant}: hat cuff (${minLocalY.toFixed(3)}) sits on crown (${crownMaxY.toFixed(3)}) without floating`);
+      assert.ok(maxLocalY > crownMaxY + 0.12, `${variant}: hat cone rises cleanly above crown (${maxLocalY.toFixed(3)})`);
+      assert.ok(maxLocalX < hornSpanX * 0.65, `${variant}: hat sits between horns (|x|<=${maxLocalX.toFixed(3)} vs horn ${hornSpanX.toFixed(3)})`);
+    }
+    // Verify hat follows head rotation while scarf stays fixed on body
     bullHead.rotation.y = -0.8;
     bullRoot.updateMatrixWorld(true);
-    const pLeft = bullHat.mesh.getWorldPosition(new THREE.Vector3());
+    const pLeft = bullHat.mesh ? bullHat.mesh.getWorldPosition(new THREE.Vector3()) : null;
+    const sLeft = bullHat.scarfWorldBounds;
     bullHead.rotation.y = 0.8;
     bullRoot.updateMatrixWorld(true);
-    const pRight = bullHat.mesh.getWorldPosition(new THREE.Vector3());
-    assert.ok(pLeft.distanceTo(pRight) > 0.1, `${variant}: hat follows bull head rotation (delta=${pLeft.distanceTo(pRight).toFixed(3)} m)`);
+    const pRight = bullHat.mesh ? bullHat.mesh.getWorldPosition(new THREE.Vector3()) : null;
+    const sRight = bullHat.scarfWorldBounds;
+    if (pLeft && pRight) {
+      assert.ok(pLeft.distanceTo(pRight) > 0.1, `${variant}: hat follows bull head rotation (delta=${pLeft.distanceTo(pRight).toFixed(3)} m)`);
+    }
+    assert.ok(sLeft && sRight && sLeft.min.distanceTo(sRight.min) < 1e-6 && sLeft.max.distanceTo(sRight.max) < 1e-6, `${variant}: scarf stays anchored on rig.body when head turns`);
     bullHat.dispose();
     assert.equal(bullHat.mesh, null, `${variant}: dispose removes bull hat`);
+    assert.equal(bullHat.scarfAttached, false, `${variant}: dispose removes bull scarf`);
+    const glbTorsoRestored = (glbTorsoMesh.geometry.index ? glbTorsoMesh.geometry.index.count : glbTorsoMesh.geometry.getAttribute('position').count) / 3;
+    assert.equal(glbTorsoRestored, glbTorsoBaseTris, `${variant}: dispose restores original GLB torso geometry`);
+    glbTorsoMesh.geometry.dispose();
+    glbTorsoMesh.material.dispose();
 
-    // Phone LOW: Santa hat merges directly into rig.head's existing vertex-coloured Lambert mesh (strictly +0 draw calls)
+    // Separate-mesh fallback: when rig has no mergeable torso mesh, scarf mounts on rig.body (never rig.head) with 0 textures
+    const noTorsoRoot = new THREE.Group();
+    const noTorsoBody = new THREE.Group();
+    const noTorsoHead = new THREE.Group();
+    noTorsoHead.position.copy(headNode.getWorldPosition(new THREE.Vector3()));
+    noTorsoRoot.add(noTorsoBody);
+    noTorsoBody.add(noTorsoHead);
+    const sepHat = new ChristmasBullHat(true, false);
+    sepHat.attach({ root: noTorsoRoot, body: noTorsoBody, head: noTorsoHead }, true);
+    assert.equal(sepHat.mergedIntoTorso, false, `${variant}: no-torso rig uses separate scarf mesh fallback`);
+    assert.ok(sepHat.scarfMesh && sepHat.scarfMesh.parent === noTorsoBody, `${variant}: separate scarf fallback mounts on rig.body`);
+    assert.equal(sepHat.scarfMesh.name, BULL_SCARF_NAME, `${variant}: separate scarf fallback uses BULL_SCARF_NAME`);
+    assert.equal(sepHat.scarfMesh.material.map, null, `${variant}: separate scarf fallback uses zero textures`);
+    sepHat.dispose();
+    assert.equal(noTorsoBody.getObjectByName(BULL_SCARF_NAME), undefined, `${variant}: separate scarf fallback removed on dispose`);
+
+    // Phone LOW: hat merges into rig.head and scarf merges into rig.torso (strictly 2 draws total, +0 draw calls)
     const lowFallback = createHighlandBull(false);
     const lowFbDrawsBefore = (() => { let n = 0; lowFallback.root.traverse(o => { if (o.isMesh) n++; }); return n; })();
     const lowHat = new ChristmasBullHat(true, true);
     lowHat.attach(lowFallback, false);
     const lowFbDrawsAfter = (() => { let n = 0; lowFallback.root.traverse(o => { if (o.isMesh) n++; }); return n; })();
     assert.equal(lowHat.mergedIntoHead, true, `${variant}: phone LOW merges hat into fallback head mesh`);
+    assert.equal(lowHat.mergedIntoTorso, true, `${variant}: phone LOW merges scarf into fallback torso mesh`);
     assert.equal(lowHat.mesh, null, `${variant}: phone LOW creates zero separate hat mesh on fallback`);
+    assert.equal(lowHat.scarfMesh, null, `${variant}: phone LOW creates zero separate scarf mesh on fallback`);
     assert.equal(lowFbDrawsAfter, lowFbDrawsBefore, `${variant}: phone LOW adds strictly 0 draw calls on fallback`);
 
-    // Swap fallback -> GLB on phone LOW (must restore fallback geometry before fallback disposal and merge into GLB head_mesh with +0 draws)
+    // Swap fallback -> GLB on phone LOW (must restore fallback geometry before fallback disposal and merge into GLB head_mesh + torso with +0 draws)
     const lowRoot = new THREE.Group();
     const lowBody = new THREE.Group();
     const lowHead = new THREE.Group();
     lowHead.position.copy(headNode.getWorldPosition(new THREE.Vector3()));
+    const lowTorsoMesh = makeDecodedTorsoMesh();
+    const lowTorsoBaseTris = (lowTorsoMesh.geometry.index ? lowTorsoMesh.geometry.index.count : lowTorsoMesh.geometry.getAttribute('position').count) / 3;
+    lowBody.add(lowTorsoMesh);
     const glbHeadGeo = headMesh.geometry.clone();
     if (!glbHeadGeo.getAttribute('color')) {
       const c = new Float32Array(glbHeadGeo.getAttribute('position').count * 3).fill(0.4);
@@ -502,15 +680,19 @@ const memStore = () => {
     lowRoot.add(lowBody);
     lowBody.add(lowHead);
     const baseTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
-    lowHat.attach({ root: lowRoot, body: lowBody, head: lowHead }, true);
+    lowHat.attach({ root: lowRoot, body: lowBody, head: lowHead, torso: lowTorsoMesh }, true);
     lowFallback.root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
     let lowGlbDraws = 0;
     lowRoot.traverse(o => { if (o.isMesh) lowGlbDraws++; });
     assert.equal(lowHat.mergedIntoHead, true, `${variant}: phone LOW merges hat into GLB head_mesh`);
+    assert.equal(lowHat.mergedIntoTorso, true, `${variant}: phone LOW merges scarf into GLB torso`);
     assert.equal(lowHat.mesh, null, `${variant}: phone LOW adds no separate mesh to GLB head`);
-    assert.equal(lowGlbDraws, 1, `${variant}: phone LOW GLB head stays 1 draw (+0 draw calls)`);
+    assert.equal(lowHat.scarfMesh, null, `${variant}: phone LOW adds no separate mesh to GLB body`);
+    assert.equal(lowGlbDraws, 2, `${variant}: phone LOW GLB stays 2 draws (torso + head_mesh, +0 draw calls)`);
     const mergedTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
-    assert.equal(mergedTris, baseTris + lowHat.hatTriangles, `${variant}: phone LOW merged geometry includes exact hat triangles`);
+    assert.equal(mergedTris, baseTris + lowHat.hatTriangles, `${variant}: phone LOW merged head geometry includes exact hat triangles`);
+    const mergedTorsoTris = (lowTorsoMesh.geometry.index ? lowTorsoMesh.geometry.index.count : lowTorsoMesh.geometry.getAttribute('position').count) / 3;
+    assert.equal(mergedTorsoTris, lowTorsoBaseTris + lowHat.scarfTriangles, `${variant}: phone LOW merged torso geometry includes exact scarf triangles`);
     const lowHatBounds = lowHat.hatWorldBounds;
     assert.ok(lowHatBounds && !lowHatBounds.isEmpty(), `${variant}: phone LOW merged hat exposes world bounds`);
     const lowHeadOrigin = lowHead.getWorldPosition(new THREE.Vector3());
@@ -518,11 +700,17 @@ const memStore = () => {
     const lowMaxY = lowHatBounds.max.y - lowHeadOrigin.y;
     assert.ok(lowMinY >= 0.08 && lowMinY <= crownMaxY + 0.01, `${variant}: phone LOW merged hat cuff sits on crown (${lowMinY.toFixed(3)})`);
     assert.ok(lowMaxY > crownMaxY + 0.12, `${variant}: phone LOW merged hat cone rises cleanly above crown (${lowMaxY.toFixed(3)})`);
+    const lowScarfBounds = lowHat.scarfWorldBounds;
+    assert.ok(lowScarfBounds && lowScarfBounds.min.y > 0.25 && lowScarfBounds.max.y <= 1.20, `${variant}: phone LOW merged scarf hugs nape (${lowScarfBounds?.min.y.toFixed(3)}..${lowScarfBounds?.max.y.toFixed(3)})`);
     lowHat.dispose();
     const restoredTris = (glbHeadMesh.geometry.index ? glbHeadMesh.geometry.index.count : glbHeadMesh.geometry.getAttribute('position').count) / 3;
     assert.equal(restoredTris, baseTris, `${variant}: phone LOW dispose restores original GLB head geometry`);
+    const restoredTorsoTris = (lowTorsoMesh.geometry.index ? lowTorsoMesh.geometry.index.count : lowTorsoMesh.geometry.getAttribute('position').count) / 3;
+    assert.equal(restoredTorsoTris, lowTorsoBaseTris, `${variant}: phone LOW dispose restores original GLB torso geometry`);
     glbHeadGeo.dispose();
     glbHeadMesh.material.dispose();
+    lowTorsoMesh.geometry.dispose();
+    lowTorsoMesh.material.dispose();
   }
 
   // Synthetic road near HIGHLAND_BULL_POSITION: unique post bulbs, planned-rail seating, level-8 gate & HOUSE_BUDGET
