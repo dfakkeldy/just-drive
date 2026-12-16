@@ -877,22 +877,24 @@ export class Buildings {
           const v = front * (gambrel ? W - (W - bend) * 0.22 : W * 0.58), d = Math.min(1.2, W * 0.28);
           const y = gambrel ? e + (h - e) * 0.22 : r - (r - e) * 0.58;
           const top = Math.min(r - 0.32, y + 1.25);
-          const peak = Math.min(r, top + 0.4);
-          const roofV = (z: number) => {
-            if (r <= e) return 0;
-            if (gambrel) {
-              return z >= h ? bend * Math.max(0, r - z) / (r - h) : bend + (W - bend) * Math.max(0, h - z) / (h - e);
+          if (!gambrel || top - y >= 0.5) {
+            const peak = Math.min(r, top + 0.4);
+            const roofV = (z: number) => {
+              if (r <= e) return 0;
+              if (gambrel) {
+                return z >= h ? bend * Math.max(0, r - z) / (r - h) : bend + (W - bend) * Math.max(0, h - z) / (h - e);
+              }
+              return W * Math.max(0, r - z) / (r - e);
+            };
+            const vBack = front * Math.max(0, Math.min(Math.abs(v) - d, roofV(top)));
+            const vPeak = front * Math.max(0, Math.min(Math.abs(v) - d, roofV(peak)));
+            for (const cu of centres) {
+              box(cu - 0.9, cu + 0.9, Math.min(v, vBack), Math.max(v, vBack), y - 0.15, top, wall);
+              panel(false, front, cu - 0.65, cu + 0.65, y + 0.12, top - 0.12, trim, Math.abs(v) - W + 0.035);
+              panel(false, front, cu - 0.48, cu + 0.48, y + 0.22, top - 0.21, glass, Math.abs(v) - W + 0.05);
+              triP(cu - 1, v, top, cu + 1, v, top, cu, v, peak, wall);
+              for (const side of [-1, 1]) quadP(cu + side, v + front * 0.15, top, cu + side, vBack, top, cu, vPeak, peak, cu, v + front * 0.15, peak, roof);
             }
-            return W * Math.max(0, r - z) / (r - e);
-          };
-          const vBack = front * Math.max(0, Math.min(Math.abs(v) - d, roofV(top)));
-          const vPeak = front * Math.max(0, Math.min(Math.abs(v) - d, roofV(peak)));
-          for (const cu of centres) {
-            box(cu - 0.9, cu + 0.9, Math.min(v, vBack), Math.max(v, vBack), y - 0.15, top, wall);
-            panel(false, front, cu - 0.65, cu + 0.65, y + 0.12, top - 0.12, trim, Math.abs(v) - W + 0.035);
-            panel(false, front, cu - 0.48, cu + 0.48, y + 0.22, top - 0.21, glass, Math.abs(v) - W + 0.05);
-            triP(cu - 1, v, top, cu + 1, v, top, cu, v, peak, wall);
-            for (const side of [-1, 1]) quadP(cu + side, v + front * 0.15, top, cu + side, vBack, top, cu, vPeak, peak, cu, v + front * 0.15, peak, roof);
           }
         }
         if (style?.satelliteDish) {
