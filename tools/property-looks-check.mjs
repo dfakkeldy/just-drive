@@ -331,6 +331,128 @@ const DEFAULT_STYLE = {
   }
   assert.ok(dormerRearPeakHits >= 2, 'dormer must emit rear roof vertices meeting the main roof slope');
 
+  // Gambrel roof dormers must sit on the lower, steeper slope (not sunk behind it, not floating above it),
+  // expose positive-height windows, and meet the roof at the rear.
+  for (const [label, gHouse, gStyle] of [
+    ['gambrel 2-dormer (Granville shape)', { ...baseHouse, length: 13.68, width: 7.34, eave: 3.0, ridge: 6.2 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 2, front: { end: true, side: -1 } }],
+    ['gambrel 2-dormer (side 1)', { ...baseHouse, length: 13.68, width: 7.34, eave: 3.0, ridge: 6.2 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 2, front: { end: false, side: 1 } }],
+    ['gambrel narrow 1-dormer', { ...baseHouse, length: 8.5, width: 4.5, eave: 2.8, ridge: 5.4 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 1, front: { end: false, side: -1 } }],
+    ['gambrel wide 3-dormer', { ...baseHouse, length: 16.0, width: 14.0, eave: 3.2, ridge: 8.0 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 3, front: { end: false, side: 1 } }],
+    ['gambrel tall 2-dormer', { ...baseHouse, length: 13.0, width: 8.0, eave: 3.0, ridge: 9.0 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 2, front: { end: false, side: 1 } }],
+    ['gambrel low-pitch (top past knuckle)', { ...baseHouse, length: 12.0, width: 8.0, eave: 3.0, ridge: 4.6 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 1, front: { end: false, side: 1 } }],
+    ['gambrel near-boundary rise', { ...baseHouse, length: 10.0, width: 7.0, eave: 3.0, ridge: 4.0 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 1, front: { end: false, side: -1 } }],
+  ]) {
+    const gMesh = new Buildings([gHouse], village, 1, 0, { '1': gStyle });
+    const gPos = gMesh.mesh.geometry.getAttribute('position');
+    const gCol = gMesh.mesh.geometry.getAttribute('color');
+    const gW = gHouse.width / 2, gE = gHouse.eave, gR = gHouse.ridge;
+    const gBend = gW * 0.62, gH = gE + (gR - gE) * 0.72;
+    const side = gStyle.front.side;
+    const gRoofY = (absV) => absV >= gBend
+      ? gE + (gH - gE) * (gW - absV) / (gW - gBend)
+      : gH + (gR - gH) * (gBend - absV) / gBend;
+    const gRoofV = (z) => z >= gH
+      ? gBend * Math.max(0, gR - z) / (gR - gH)
+      : gBend + (gW - gBend) * Math.max(0, gH - z) / (gH - gE);
+    // Locate emitted dormer front faces directly from the mesh (triangles above the main eave on the lower slope)
+    const gPlain = new Buildings([gHouse], village, 1, 0, { '1': { ...gStyle, dormer: false, dormers: undefined } });
+    const plainVerts = gPlain.mesh.geometry.getAttribute('position').count;
+    assert.ok(gPos.count > plainVerts, `${label}: dormer must emit additional triangles`);
+    let bodyFrontTris = 0, frontGableHits = 0, frontGlassTris = 0, rearPeakHits = 0;
+    let bodyMinY = Infinity, bodyMaxY = -Infinity, glassMinY = Infinity, glassMaxY = -Infinity;
+    // Find the outermost emitted dormer wall plane on the lower slope (distinguishing the front wall from the box's back face).
+    let frontAbsV = -Infinity;
+    for (let i = plainVerts; i < gPos.count; i += 3) {
+      const xs = [0, 1, 2].map(k => gPos.getX(i + k));
+      const zs = [0, 1, 2].map(k => gPos.getZ(i + k));
+      if (Math.abs(xs[0] - xs[1]) < 1e-4 && Math.abs(xs[0] - xs[2]) < 1e-4 && Math.abs(Math.max(...zs) - Math.min(...zs) - 1.8) < 0.05) {
+        const sx = side * xs[0];
+        if (sx > gBend && sx < gW) frontAbsV = Math.max(frontAbsV, sx);
+      }
+    }
+    assert.ok(frontAbsV > gBend && frontAbsV < gW, `${label}: emitted dormer body must sit on lower slope`);
+    for (let i = plainVerts; i < gPos.count; i += 3) {
+      const xs = [0, 1, 2].map(k => gPos.getX(i + k));
+      const ys = [0, 1, 2].map(k => gPos.getY(i + k) - gHouse.ground);
+      const zs = [0, 1, 2].map(k => gPos.getZ(i + k));
+      const sameX = Math.abs(xs[0] - xs[1]) < 1e-4 && Math.abs(xs[0] - xs[2]) < 1e-4;
+      const sx = side * xs[0];
+      if (sameX && Math.abs(sx - (frontAbsV + 0.05)) < 1e-3) {
+        const rCol = gCol.getX(i), gC = gCol.getY(i), bCol = gCol.getZ(i);
+        const isGlass = Math.abs(rCol - 0.065) < 0.02 && Math.abs(gC - 0.105) < 0.02 && Math.abs(bCol - 0.13) < 0.02;
+        if (isGlass) {
+          const minY = Math.min(...ys), maxY = Math.max(...ys);
+          frontGlassTris++;
+          glassMinY = Math.min(glassMinY, minY);
+          glassMaxY = Math.max(glassMaxY, maxY);
+          // Positive triangle area (non-degenerate, non-inverted) and strictly outside lower slope
+          const zSpan = Math.max(...zs) - Math.min(...zs);
+          assert.ok(maxY - minY >= 0.05 && zSpan > 0.5, `${label}: glass triangle must have positive height (${(maxY - minY).toFixed(4)})`);
+          for (const y of ys) assert.ok(sx > gRoofV(y) + 0.03, `${label}: dormer glass sits inside lower slope at y=${y.toFixed(3)}`);
+        }
+      } else if (sameX && Math.abs(sx - frontAbsV) < 1e-3) {
+        const minY = Math.min(...ys), maxY = Math.max(...ys);
+        if (Math.abs(Math.max(...zs) - Math.min(...zs) - 1.8) < 0.05) {
+          bodyFrontTris++;
+          bodyMinY = Math.min(bodyMinY, minY);
+          bodyMaxY = Math.max(bodyMaxY, maxY);
+        } else if (Math.abs(Math.max(...zs) - Math.min(...zs) - 2.0) < 0.05) {
+          frontGableHits++;
+          for (const y of ys) assert.ok(sx > gRoofV(y) + 0.05, `${label}: dormer gable sits inside roof at y=${y.toFixed(3)}`);
+        }
+      }
+      // Rear dormer roof vertices must sit on or inside the main gambrel roof slope
+      if (xs.some(x => side * x < frontAbsV - 0.1) && ys.some(y => y > gE + 0.5)) {
+        for (let k = 0; k < 3; k++) {
+          if (side * xs[k] < frontAbsV - 0.1) {
+            const mainY = gRoofY(Math.abs(xs[k]));
+            assert.ok(ys[k] <= mainY + 1e-4, `${label}: dormer rear vertex at v=${xs[k].toFixed(3)} sits above gambrel roof (${ys[k].toFixed(3)} > ${mainY.toFixed(3)})`);
+            if (ys[k] >= bodyMaxY + 0.1) rearPeakHits++;
+          }
+        }
+      }
+    }
+    const want = gStyle.dormers ?? 1;
+    const roofAtFront = gRoofY(frontAbsV);
+    assert.ok(bodyMinY <= roofAtFront - 0.05, `${label}: emitted dormer body bottom (${bodyMinY.toFixed(3)}) floats above lower slope (${roofAtFront.toFixed(3)})`);
+    assert.ok(bodyMaxY >= roofAtFront + 0.45, `${label}: emitted dormer body top (${bodyMaxY.toFixed(3)}) does not rise clear of lower slope (${roofAtFront.toFixed(3)})`);
+    assert.ok(glassMaxY - glassMinY >= 0.05, `${label}: emitted dormer glass height must be positive`);
+    assert.equal(bodyFrontTris, want * 2, `${label}: expected ${want * 2} emitted dormer front wall triangles`);
+    assert.equal(frontGableHits, want, `${label}: expected ${want} emitted dormer front gables on lower slope`);
+    assert.equal(frontGlassTris, want * 2, `${label}: expected ${want * 2} emitted dormer glass triangles outside lower slope`);
+    assert.ok(rearPeakHits >= want * 2, `${label}: emitted dormer rear roof must meet main gambrel slope`);
+  }
+
+  // Shallow gambrel roofs without enough headroom suppress dormers rather than emitting inverted or zero-area windows.
+  for (const shallowRidge of [3.6, 3.89]) {
+    const shallow = { ...baseHouse, length: 12.0, width: 7.34, eave: 3.0, ridge: shallowRidge };
+    const off = new Buildings([shallow], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: false } });
+    const on = new Buildings([shallow], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 2 } });
+    assert.deepEqual(Array.from(on.mesh.geometry.getAttribute('position').array), Array.from(off.mesh.geometry.getAttribute('position').array),
+      `shallow gambrel (ridge=${shallowRidge}) suppresses degenerate dormers`);
+  }
+
+  // Non-gambrel roofs: hip, shed, and flat emit identical geometry attributes with dormer on/off; gable keeps 0.58*W placement.
+  for (const roofShape of ['hip', 'shed', 'flat']) {
+    const off = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape, dormer: false } });
+    const on = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape, dormer: true, dormers: 2 } });
+    for (const attr of ['position', 'normal', 'color']) {
+      assert.deepEqual(Array.from(on.mesh.geometry.getAttribute(attr).array), Array.from(off.mesh.geometry.getAttribute(attr).array),
+        `${roofShape} roof keeps identical ${attr} buffer when dormer is set`);
+    }
+  }
+  {
+    const gPlain = new Buildings([dormB], village, 1, 0, { '1': { ...DEFAULT_STYLE, dormer: false, front: { end: false, side: 1 } } });
+    const baseCount = gPlain.mesh.geometry.getAttribute('position').count;
+    let gableFrontBody = 0;
+    for (let i = baseCount; i < dPos.count; i += 3) {
+      const xs = [0, 1, 2].map(k => dPos.getX(i + k));
+      const ys = [0, 1, 2].map(k => dPos.getY(i + k) - dormB.ground);
+      if (xs.every(x => Math.abs(x - dV) < 1e-4) && Math.abs(Math.min(...ys) - (dY - 0.15)) < 1e-4 && Math.abs(Math.max(...ys) - dTop) < 1e-4) gableFrontBody++;
+    }
+    assert.equal(gableFrontBody, 2, 'gable roof dormer front body stays at 0.58*W and r - 0.58*(r - e)');
+  }
+
   // Roll-up door slats must stay in nearPaint on LOW so far phone draws do not pay for 19 mm strips
   const shedBase = { ...baseHouse, kind: 'shed', length: 10, width: 8, eave: 2.8, ridge: 4.2 };
   const sun = new THREE.Vector3(-0.7, 0.5, 0.5).normalize();
