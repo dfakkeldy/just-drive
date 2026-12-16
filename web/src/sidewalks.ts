@@ -109,7 +109,8 @@ export class Sidewalks {
     this.gridStep=(terrain.manifest?.size??65536)/256/128;
     this.wanted=new Uint8Array(this.plan.pieces.length+this.plan.furniture.length);
     this.dirty=new Uint32Array(this.wanted.length+1);this.queued=new Uint8Array(this.wanted.length*3);this.dirtyFlags=new Uint8Array(this.wanted.length);
-    this.materials=['concrete','asphalt'].map(kind=>new THREE.MeshLambertMaterial({color:kind==='concrete'?0xbcbab3:0x414244,side:THREE.DoubleSide,vertexColors:true}));
+    // MeshLambertMaterial divides directional sun by pi and omits the terrain shader's warm fill, so asphalt uses a brighter albedo to match road pavement.
+    this.materials=['concrete','asphalt'].map(kind=>new THREE.MeshLambertMaterial({color:kind==='concrete'?0xbcbab3:0x726d66,side:THREE.DoubleSide,vertexColors:true}));
     const compiled=data?.compiled?.[low?1:0];this.threaded=!!compiled&&modern&&!compiling&&typeof Worker!=='undefined';
     if(compiled&&modern&&!compiling) {
       this.restore(compiled);this.audit.geometryMs=performance.now()-start-this.audit.planMs;

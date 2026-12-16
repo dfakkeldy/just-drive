@@ -232,6 +232,14 @@
         "0b18f0fe164fd360fb59a34a042a1400dca39791e186d734af84babf96fec64c"
       ],
       "sha256": "5d9938eb1bc33217be736e10ac261f7e70cda1636664e81dc51627baf6864de8"
+    },
+    {
+      "file": "web/src/sidewalks.ts",
+      "before": "8c858765a149c15c4e67ee2140b58ec5d8307f00ea2ea49ce9d371e14105e664",
+      "previous": [
+        "8c858765a149c15c4e67ee2140b58ec5d8307f00ea2ea49ce9d371e14105e664"
+      ],
+      "sha256": "b6091d8c8a32bd9984590df8f2a46e867d919d93058b720955058c0204b8aa7b"
     }
   ]
 }
