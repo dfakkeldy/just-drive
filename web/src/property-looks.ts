@@ -1,5 +1,6 @@
 import { buildingAnchorSeed, type Building, type BuildingStyle } from './buildings';
-import { canonicalBuildingKind } from './shared-buildings';
+import { inPortHawkesbury } from './port-hawkesbury-mail';
+import { AREA_VILLAGE_CENTRES, canonicalBuildingKind, isSharedBuildingPosition } from './shared-buildings';
 import cansocausewayLooks from './property-looks/cansocauseway.json';
 import glencoeLooks from './property-looks/glencoe.json';
 import judiqueLooks from './property-looks/judique.json';
@@ -74,6 +75,8 @@ export interface PropertyLookResult {
   styles: Record<string, BuildingStyle>;
   roofBoxes: PropertyLookRoofBox[];
   goneIds: ReadonlySet<number>;
+  /** Matched non-gone, non-block building identities whose look explicitly supplies a `kind`. */
+  kindOverrideIds: ReadonlySet<number>;
 }
 
 /**
@@ -143,8 +146,10 @@ export function applyPropertyLookPack(
   if (!matched.size) return null;
 
   const goneIds = new Set<number>();
+  const kindOverrideIds = new Set<number>();
   for (const [id, ov] of matched) {
     if (ov.gone) goneIds.add(Number(id));
+    else if (ov.kind !== undefined && primaryById.get(id)?.shape !== 'block') kindOverrideIds.add(Number(id));
   }
 
   let changedBuildings = false;
@@ -168,12 +173,15 @@ export function applyPropertyLookPack(
     const nextRidge = isPrimary && ov.ridge !== undefined
       ? ov.ridge
       : isPrimary && ov.eave !== undefined ? Math.max(b.ridge, nextEave + 0.6) : b.ridge;
-    if (nextKind === b.kind && nextEave === b.eave && nextRidge === b.ridge) {
+    const siteKindChanged = !!(b.site && b.site.kind !== nextKind);
+    if (nextKind === b.kind && nextEave === b.eave && nextRidge === b.ridge && !siteKindChanged) {
       buildings.push(b);
       continue;
     }
     changedBuildings = true;
-    const updated = { ...b, kind: nextKind, eave: nextEave, ridge: nextRidge };
+    const updated = b.site && siteKindChanged
+      ? { ...b, kind: nextKind, eave: nextEave, ridge: nextRidge, site: { ...b.site, kind: nextKind } }
+      : { ...b, kind: nextKind, eave: nextEave, ridge: nextRidge };
     if (nextRidge > b.ridge) {
       roofBoxes.push({
         x: updated.x, y: updated.y, ground: updated.floorGround ?? updated.ground,
@@ -192,7 +200,7 @@ export function applyPropertyLookPack(
     styles[id] = { ...base, ...styleFields };
   }
 
-  return { buildings: changedBuildings ? buildings : list, styles, roofBoxes, goneIds };
+  return { buildings: changedBuildings ? buildings : list, styles, roofBoxes, goneIds, kindOverrideIds };
 }
 
 /** Remove gone buildings and all of their split wings from any building list. */
@@ -213,8 +221,20 @@ export function filterGoneServiceDrops<T extends { building: number }>(
 interface MailboxRoad {
   readonly id: number;
   readonly kind: number;
+  readonly name?: string | null;
+  readonly halfWidth?: number;
   readonly bridge?: boolean;
   readonly pts: readonly (readonly [number, number])[];
+}
+
+export interface GeneratedMailbox {
+  readonly x: number;
+  readonly y: number;
+  readonly heading: number;
+  readonly style: number;
+  readonly tilt: number;
+  readonly group: null;
+  readonly parcelBox: boolean;
 }
 
 interface RawMailboxPoint {
@@ -669,4 +689,349 @@ export function goneMailboxIndices(
     if (bestDist < rivalDist) retired.add(bestIdx);
   }
   return retired;
+}
+
+const VILLAGE_EXCLUSION_RADIUS = 550;
+const COMMUNITY_BOX_EXCLUSION_M = 120;
+const DEFAULT_ROAD_HALF_WIDTH = [0, 3.6, 3.0, 2.6, 1.5];
+/** Hand-built site mailbox exclusion circles [east, north, radius], matching pipeline/areas.py. */
+const NO_BOX_SITES: readonly (readonly [number, number, number])[] = Object.freeze([
+  [618687.3, 5074423.9, 150],
+]);
+/** Public roads treated as kind-4 driveways during mailbox placement, matching pipeline/areas.py props_driveways. */
+const PROPS_DRIVEWAY_POINTS: readonly (readonly [number, number])[] = Object.freeze([
+  [618553.0, 5074368.5],
+]);
+const ALL_VILLAGE_CENTRES = Object.values(AREA_VILLAGE_CENTRES);
+
+function mailboxEligibleIds(
+  properties: readonly Building[],
+  utmSeed: boolean,
+  explicitKindIds?: ReadonlySet<number>,
+): Set<number> {
+  const effKinds = properties.map((b) => {
+    const id = b.buildingId ?? b.id;
+    if (explicitKindIds?.has(id)) return b.kind;
+    return utmSeed ? canonicalBuildingKind(b) : b.kind;
+  });
+  const houses: Building[] = [];
+  for (let i = 0; i < properties.length; i++) if (effKinds[i] === 'house') houses.push(properties[i]);
+  const eligible = new Set<number>();
+  for (let i = 0; i < properties.length; i++) {
+    const b = properties[i];
+    const k = effKinds[i];
+    if (k === 'house' || (k === 'barn' && houses.every((h) => Math.hypot(b.x - h.x, b.y - h.y) >= 60))) {
+      eligible.add(b.buildingId ?? b.id);
+    }
+  }
+  return eligible;
+}
+
+/**
+ * Building IDs whose baked mailbox must be retired: `gone` buildings plus any building that was
+ * mailbox-eligible in the bake (`house` or standalone `barn`) and is no longer eligible after look
+ * `kind` overrides (demoted to `shed`/`large`, or a barn now within 60 m of a look-confirmed house).
+ */
+export function retiredMailboxBuildingIds(
+  rawProperties: readonly Building[],
+  activeProperties: readonly Building[],
+  goneIds: ReadonlySet<number>,
+  kindOverrideIds?: ReadonlySet<number>,
+  areaId?: string,
+): Set<number> {
+  const retired = new Set<number>(goneIds);
+  if (!kindOverrideIds?.size) return retired;
+  const utmSeed = areaId !== 'mabou';
+  const bakedEligible = mailboxEligibleIds(rawProperties, utmSeed);
+  const liveEligible = mailboxEligibleIds(activeProperties, utmSeed, kindOverrideIds);
+  for (const id of bakedEligible) {
+    if (!liveEligible.has(id)) retired.add(id);
+  }
+  return retired;
+}
+
+function polyLength(pts: readonly (readonly [number, number])[]): number {
+  let len = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    len += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+  }
+  return len;
+}
+
+function polyAt(pts: readonly (readonly [number, number])[], s: number): { x: number; y: number; ux: number; uy: number } {
+  let cum = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const ax = pts[i][0], ay = pts[i][1];
+    const bx = pts[i + 1][0], by = pts[i + 1][1];
+    const dx = bx - ax, dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) continue;
+    if (s <= cum + len || i === pts.length - 2) {
+      const t = Math.max(0, Math.min(1, (s - cum) / len));
+      return { x: ax + dx * t, y: ay + dy * t, ux: dx / len, uy: dy / len };
+    }
+    cum += len;
+  }
+  const last = pts[pts.length - 1] ?? [0, 0];
+  return { x: last[0], y: last[1], ux: 1, uy: 0 };
+}
+
+function buildingClearanceHit(x: number, y: number, b: Building, pad: number): boolean {
+  if (b.shape === 'tank') return Math.hypot(x - b.x, y - b.y) < b.length / 2 + pad;
+  const rad = (b.axisDeg * Math.PI) / 180;
+  const uE = Math.sin(rad), uN = Math.cos(rad);
+  const vE = Math.cos(rad), vN = -Math.sin(rad);
+  const dx = x - b.x, dy = y - b.y;
+  const u = dx * uE + dy * uN;
+  const v = dx * vE + dy * vN;
+  const du = Math.max(0, Math.abs(u) - b.length / 2);
+  const dv = Math.max(0, Math.abs(v) - b.width / 2);
+  return du * du + dv * dv < pad * pad;
+}
+
+export interface AddedLookMailboxesInput {
+  readonly areaId: string;
+  readonly village: readonly [number, number];
+  readonly rawProperties: readonly Building[];
+  readonly activeProperties: readonly Building[];
+  readonly allBuildings: readonly Building[];
+  readonly kindOverrideIds: ReadonlySet<number>;
+  readonly existingMailboxes: readonly RawMailboxPoint[];
+  readonly retiredIndices?: ReadonlySet<number>;
+  readonly communityBoxes: readonly { readonly x: number; readonly y: number }[];
+  readonly roads: readonly MailboxRoad[];
+  readonly bounds?: readonly [number, number, number, number];
+  readonly groundAt?: (east: number, north: number) => number | null;
+  readonly excludes?: (east: number, north: number) => boolean;
+}
+
+/**
+ * Place invented rural mailboxes at runtime for buildings that became mailbox-eligible via a property
+ * look `kind` override (for example, a baked `shed` whose look says `house`, or a `barn` whose nearby
+ * house was demoted or marked `gone`). Uses the same public-road, driveway-mouth, exclusion and safety
+ * rules as `pipeline/29_bake_props.py`, appending new standalone boxes after baked mailboxes so no
+ * existing mailbox index shifts.
+ */
+export function addedLookMailboxes(input: AddedLookMailboxesInput): GeneratedMailbox[] {
+  if (!input.roads.length) return [];
+  if (!input.kindOverrideIds.size && input.rawProperties.length === input.activeProperties.length) return [];
+  const utmSeed = input.areaId !== 'mabou';
+  const bakedEligible = mailboxEligibleIds(input.rawProperties, utmSeed);
+  const liveEligible = mailboxEligibleIds(input.activeProperties, utmSeed, input.kindOverrideIds);
+
+  const candidates = input.activeProperties.filter((b) => {
+    const id = b.buildingId ?? b.id;
+    return liveEligible.has(id) && !bakedEligible.has(id);
+  });
+  if (!candidates.length) return [];
+
+  // Deterministic UTM-coordinate placement order so shared-overlap buildings place in the same order across areas.
+  candidates.sort((a, b) => {
+    const aid = a.buildingId ?? a.id, bid = b.buildingId ?? b.id;
+    return (Math.floor(a.x + 0.5) - Math.floor(b.x + 0.5))
+      || (Math.floor(a.y + 0.5) - Math.floor(b.y + 0.5))
+      || (aid - bid);
+  });
+
+  const skipRailroads = input.areaId === 'pointtupper' || input.areaId === 'cansocauseway';
+  const driveRoadIds = new Set<number>();
+  if (utmSeed) {
+    for (const [pe, pn] of PROPS_DRIVEWAY_POINTS) {
+      let bestId = -1, bestDist = 5;
+      for (const r of input.roads) {
+        if (r.pts.length < 2) continue;
+        const hit = nearestOnPolyline(pe, pn, r.pts);
+        if (hit.dist <= bestDist) {
+          bestDist = hit.dist;
+          bestId = r.id;
+        }
+      }
+      if (bestId >= 0) driveRoadIds.add(bestId);
+    }
+  }
+
+  interface IndexedRoad {
+    readonly road: MailboxRoad;
+    readonly kind: number;
+    readonly halfWidth: number;
+    readonly length: number;
+    readonly x0: number;
+    readonly y0: number;
+    readonly x1: number;
+    readonly y1: number;
+  }
+
+  const allPublic: IndexedRoad[] = [];
+  const mailPublic: IndexedRoad[] = [];
+  const drives: IndexedRoad[] = [];
+  const bridgeEnds: [number, number][] = [];
+
+  for (const r of input.roads) {
+    if (r.pts.length < 2) continue;
+    const effKind = driveRoadIds.has(r.id) ? 4 : r.kind;
+    const halfWidth = driveRoadIds.has(r.id) ? 1.5 : (r.halfWidth ?? DEFAULT_ROAD_HALF_WIDTH[effKind] ?? 2.6);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [px, py] of r.pts) {
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (py < y0) y0 = py;
+      if (py > y1) y1 = py;
+    }
+    const entry: IndexedRoad = { road: r, kind: effKind, halfWidth, length: polyLength(r.pts), x0, y0, x1, y1 };
+    if (r.bridge) {
+      bridgeEnds.push([r.pts[0][0], r.pts[0][1]], [r.pts[r.pts.length - 1][0], r.pts[r.pts.length - 1][1]]);
+    }
+    if (effKind >= 1 && effKind <= 3) {
+      allPublic.push(entry);
+      if (!r.bridge && !(skipRailroads && r.name === 'Railroad')) mailPublic.push(entry);
+    } else if (effKind === 4) {
+      drives.push(entry);
+    }
+  }
+  if (!mailPublic.length) return [];
+
+  const nearestIn = (list: readonly IndexedRoad[], x: number, y: number, maxDist: number) => {
+    let best: { dist: number; s: number; px: number; py: number; entry: IndexedRoad } | null = null;
+    let limit = maxDist;
+    for (const entry of list) {
+      if (x < entry.x0 - limit || x > entry.x1 + limit || y < entry.y0 - limit || y > entry.y1 + limit) continue;
+      const hit = nearestOnPolyline(x, y, entry.road.pts);
+      if (hit.dist <= limit && (!best || hit.dist < best.dist)) {
+        limit = hit.dist;
+        best = { ...hit, entry };
+      }
+    }
+    return best;
+  };
+
+  // Precompute driveway mouths joining mail-eligible public roads near any candidate building.
+  const mouths: { drive: IndexedRoad; endIndex: 0 | -1; roadId: number; s: number }[] = [];
+  for (const dr of drives) {
+    if (!candidates.some((c) => c.x >= dr.x0 - 300 && c.x <= dr.x1 + 300 && c.y >= dr.y0 - 300 && c.y <= dr.y1 + 300)) continue;
+    for (const endIndex of [0, -1] as const) {
+      const p = endIndex === 0 ? dr.road.pts[0] : dr.road.pts[dr.road.pts.length - 1];
+      const hit = nearestIn(mailPublic, p[0], p[1], 12);
+      if (hit) mouths.push({ drive: dr, endIndex, roadId: hit.entry.road.id, s: hit.s });
+    }
+  }
+
+  // Index building envelopes (both wings and sites) for fast safety checks.
+  const buildingPool: { b: Building; r: number }[] = [];
+  for (const b of input.allBuildings) {
+    buildingPool.push({ b, r: Math.hypot(b.length, b.width) / 2 + 2 });
+    if (b.site && b.site !== b) buildingPool.push({ b: b.site, r: Math.hypot(b.site.length, b.site.width) / 2 + 2 });
+  }
+
+  const occupiedBoxes: { x: number; y: number }[] = [];
+  for (let i = 0; i < input.existingMailboxes.length; i++) {
+    if (!input.retiredIndices?.has(i)) occupiedBoxes.push(input.existingMailboxes[i]);
+  }
+
+  const villageCentres: readonly (readonly [number, number])[] = utmSeed
+    ? [input.village, ...ALL_VILLAGE_CENTRES]
+    : [input.village];
+
+  const inExcludedSite = (x: number, y: number): boolean => {
+    for (const [nx, ny, nr] of NO_BOX_SITES) {
+      if (Math.hypot(x - nx, y - ny) < nr) return true;
+    }
+    return inPortHawkesbury(x, y);
+  };
+
+  const safePoint = (px: number, py: number): boolean => {
+    if (input.bounds) {
+      const [xmin, ymin, xmax, ymax] = input.bounds;
+      if (px < xmin || px > xmax || py < ymin || py > ymax) return false;
+    }
+    if (input.groundAt) {
+      const g = input.groundAt(px, py);
+      if (g !== null && g <= -0.2) return false;
+    }
+    if (inExcludedSite(px, py)) return false;
+    if (input.excludes?.(px, py)) return false;
+    for (const [bx, by] of bridgeEnds) {
+      if (Math.hypot(px - bx, py - by) < 12) return false;
+    }
+    for (const entry of allPublic) {
+      const lim = entry.halfWidth + 1.0;
+      if (px < entry.x0 - lim || px > entry.x1 + lim || py < entry.y0 - lim || py > entry.y1 + lim) continue;
+      if (nearestOnPolyline(px, py, entry.road.pts).dist < lim) return false;
+    }
+    for (const { b, r } of buildingPool) {
+      if (Math.abs(px - b.x) > r || Math.abs(py - b.y) > r) continue;
+      if (buildingClearanceHit(px, py, b, 1.5)) return false;
+    }
+    for (const m of occupiedBoxes) {
+      if (Math.hypot(px - m.x, py - m.y) < 1.5) return false;
+    }
+    for (const c of input.communityBoxes) {
+      if (Math.hypot(px - c.x, py - c.y) < 3.0) return false;
+    }
+    return true;
+  };
+
+  const added: GeneratedMailbox[] = [];
+  for (const b of candidates) {
+    if (b.ground <= -0.2) continue;
+    if (inExcludedSite(b.x, b.y)) continue;
+    if (villageCentres.some(([vx, vy]) => Math.hypot(b.x - vx, b.y - vy) < VILLAGE_EXCLUSION_RADIUS)) continue;
+    if (input.communityBoxes.some((c) => Math.hypot(b.x - c.x, b.y - c.y) < COMMUNITY_BOX_EXCLUSION_M)) continue;
+
+    const hit = nearestIn(mailPublic, b.x, b.y, 250);
+    if (!hit) continue;
+    let s = hit.s;
+    let bestMouthDist = Infinity;
+    for (const m of mouths) {
+      if (m.roadId !== hit.entry.road.id || Math.abs(m.s - hit.s) > 40) continue;
+      const pts = m.endIndex === 0 ? m.drive.road.pts : [...m.drive.road.pts].reverse();
+      const lead = pts[Math.min(4, pts.length - 1)];
+      const vx = lead[0] - pts[0][0], vy = lead[1] - pts[0][1];
+      const tx = b.x - pts[0][0], ty = b.y - pts[0][1];
+      if (vx * tx + vy * ty <= 0) continue;
+      let minD = Infinity;
+      for (const q of pts) {
+        const d = Math.hypot(b.x - q[0], b.y - q[1]);
+        if (d < minD) minD = d;
+      }
+      if (minD < Math.max(25, hit.dist * 0.65)) {
+        const ds = Math.abs(m.s - hit.s);
+        if (ds < bestMouthDist) {
+          bestMouthDist = ds;
+          s = m.s;
+        }
+      }
+    }
+
+    const basePt = polyAt(hit.entry.road.pts, s);
+    const side = basePt.ux * (b.y - basePt.y) - basePt.uy * (b.x - basePt.x) >= 0 ? 1 : -1;
+    const baseS = s + 2.5;
+    const roadLen = hit.entry.length;
+    const minS = roadLen >= 2 ? 1 : roadLen / 2;
+    const maxS = roadLen >= 2 ? roadLen - 1 : roadLen / 2;
+
+    let placed: { x: number; y: number; heading: number } | null = null;
+    for (const delta of [0, 5, -5, 10, -10, 20, -20]) {
+      const tryS = Math.max(minS, Math.min(maxS, baseS + delta));
+      const pt = polyAt(hit.entry.road.pts, tryS);
+      const w = hit.entry.halfWidth + 1.6;
+      const x = Math.round((pt.x - side * pt.uy * w) * 1000) / 1000;
+      const y = Math.round((pt.y + side * pt.ux * w) * 1000) / 1000;
+      if (!safePoint(x, y)) continue;
+      const rawHeading = (Math.atan2(side * pt.uy, -side * pt.ux) * 180) / Math.PI;
+      const heading = Math.round((((rawHeading % 360) + 360) % 360) * 100) / 100;
+      placed = { x, y, heading };
+      break;
+    }
+    if (!placed) continue;
+
+    const id = b.buildingId ?? b.id;
+    // Shared overlap buildings seed by UTM coordinates so neighbouring areas (including Mabou/Port Hood) agree on style, tilt and parcel box.
+    const sig = (utmSeed || isSharedBuildingPosition(b.x, b.y))
+      ? mailboxBakeSignature(b.x, b.y, false)
+      : mailboxBakeSignatureFromSeed(MABOU_MAILBOX_SEED + id, false);
+    const box: GeneratedMailbox = { ...placed, ...sig, group: null };
+    added.push(box);
+    occupiedBoxes.push(box);
+  }
+  return added;
 }

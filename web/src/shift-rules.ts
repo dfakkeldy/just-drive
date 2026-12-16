@@ -17,18 +17,38 @@ export const freshCareer = (): Career => ({ day: 1, pay: 0, warnings: 0, double:
 export const MABOU_REMOVED_RURAL_1347 = 217;
 export function migrateCareer(career: Career, mailCount: number, siteCount: number): Career {
   const old = career.carryover;
-  if (mailCount === 468 && siteCount === 7) {
-    if (career.mailCount === 468) return career;
-    if (career.mailCount !== undefined && career.mailCount !== 469) return career;
-    const carryover = old.length === 475
-      ? [...old.slice(0, MABOU_REMOVED_RURAL_1347), ...old.slice(MABOU_REMOVED_RURAL_1347 + 1), 0]
-      : old.slice();
-    return { ...career, carryover, mailCount: 468 };
+  // Legacy pre-1347 Mabou saves have 469 rural + 6 community slots (length 475), distinct from a modern 469+7 save (length 476).
+  const isLegacy469 = career.mailCount === undefined
+    || (career.mailCount === 469 && old.length === 475);
+  if (mailCount >= 468 && siteCount === 7) {
+    if (career.mailCount === mailCount && !isLegacy469) return career;
+    if (career.mailCount !== undefined && !isLegacy469 && career.mailCount < 468) return career;
+    let base = old;
+    let prevMail = career.mailCount;
+    if (isLegacy469) {
+      base = old.length === 475
+        ? [...old.slice(0, MABOU_REMOVED_RURAL_1347), ...old.slice(MABOU_REMOVED_RURAL_1347 + 1), 0]
+        : old.slice();
+      prevMail = 468;
+    }
+    let carryover = base;
+    if (prevMail !== undefined && prevMail !== mailCount && base.length === prevMail + siteCount) {
+      const ruralKeep = base.slice(0, Math.min(prevMail, mailCount));
+      const pad = Array(Math.max(0, mailCount - ruralKeep.length)).fill(0);
+      const sites = base.slice(prevMail, prevMail + siteCount);
+      carryover = [...ruralKeep, ...pad, ...sites];
+    }
+    return { ...career, carryover, mailCount };
   }
-  if (mailCount === 469 && siteCount === 6 && career.mailCount === 468) {
-    const carryover = old.length === 475
-      ? [...old.slice(0, MABOU_REMOVED_RURAL_1347), 0, ...old.slice(MABOU_REMOVED_RURAL_1347, 474)]
-      : old.slice();
+  if (mailCount === 469 && siteCount === 6 && career.mailCount !== undefined && !isLegacy469 && career.mailCount >= 468) {
+    if (career.mailCount === 469 && old.length === 0) return career;
+    const prevMail = career.mailCount;
+    const base = old.length === prevMail + 7 && prevMail > 468
+      ? [...old.slice(0, 468), ...old.slice(prevMail, prevMail + 7)]
+      : old;
+    const carryover = base.length === 475
+      ? [...base.slice(0, MABOU_REMOVED_RURAL_1347), 0, ...base.slice(MABOU_REMOVED_RURAL_1347, 474)]
+      : base.slice();
     return { ...career, carryover, mailCount: 469 };
   }
   return career;

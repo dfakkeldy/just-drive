@@ -162,7 +162,7 @@ import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
 import { wharfBuildingArt } from './mabou-wharf-buildings';
-import { applyPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneBuildingIds, goneMailboxIndices } from './property-looks';
+import { addedLookMailboxes, applyPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneBuildingIds, goneMailboxIndices, retiredMailboxBuildingIds } from './property-looks';
 import { Fishing } from './fishing';
 import { Deckhand } from './deckhand';
 import { PublicWharves, hasWharves } from './wharves';
@@ -594,34 +594,36 @@ const bakedBuildingStyles = stylesRead
   : undefined;
 // Dash-cam observed building look overrides (?looks=0 disables for before/after comparison).
 // Buildings marked `gone: true` leave no mesh, collision, light, lawn, yard prop, rut, roof animal or service drop.
+// Buildings whose look sets `kind` carry that kind into `properties`, so mail, lawns,
+// lawn ruts, ?lawn=, yard props, lot props, relief, tour scoring and animals all follow the look.
 const propertyLooks = ERA.modern && params.get('looks') !== '0' && surveyedBuildings
   ? applyPropertyLooks(AREA.id, surveyedBuildings, bakedBuildingStyles) : null;
 const goneIds = propertyLooks?.goneIds ?? new Set<number>();
 const preGoneProperties = buildingSites(surveyedBuildings ?? []);
-const buildingList: Building[] | null = surveyedBuildings ? filterGoneBuildings(surveyedBuildings, goneIds) : surveyedBuildings;
+const surveyedActive: Building[] | null = surveyedBuildings ? filterGoneBuildings(surveyedBuildings, goneIds) : surveyedBuildings;
+const buildingList: Building[] | null = propertyLooks ? propertyLooks.buildings : surveyedActive;
 // One house at the end of Beaton Road is built by hand, with a dog on its porch (Mabou today). ?porch=0 leaves the surveyed box.
-const porchBox = ERA.modern && AREA.porch && params.get('porch') !== '0' && buildingList ? PorchSite.find(buildingList) : null;
+const porchBox = ERA.modern && AREA.porch && params.get('porch') !== '0' && surveyedActive ? PorchSite.find(surveyedActive) : null;
 const porchSite = porchBox ? new PorchSite(porchBox, manifest.village) : null;
 // One house on D.R.'s Lane (Judique) is built by hand with its yard. ?drlane=0 leaves the surveyed box.
-const drLaneBox = ERA.modern && AREA.drLane && params.get('drlane') !== '0' && buildingList ? DrLaneSite.find(buildingList) : null;
+const drLaneBox = ERA.modern && AREA.drLane && params.get('drlane') !== '0' && surveyedActive ? DrLaneSite.find(surveyedActive) : null;
 const drLaneSite = drLaneBox ? new DrLaneSite(drLaneBox, manifest.village) : null;
 // A house on Prince Street, Port Hawkesbury, is built by hand with its yard. ?prince=0 leaves the surveyed box.
-const princeBox = ERA.modern && AREA.prince && params.get('prince') !== '0' && buildingList ? PrinceSite.find(buildingList) : null;
+const princeBox = ERA.modern && AREA.prince && params.get('prince') !== '0' && surveyedActive ? PrinceSite.find(surveyedActive) : null;
 const princeSite = princeBox ? new PrinceSite(princeBox, manifest.village) : null;
 // A house on Blackstone Road (Mabou) is built by hand with its outbuildings and yard. ?blackstone=0 leaves the surveyed box.
-const blackstoneBox = ERA.modern && AREA.blackstone && params.get('blackstone') !== '0' && buildingList ? BlackstoneSite.find(buildingList) : null;
+const blackstoneBox = ERA.modern && AREA.blackstone && params.get('blackstone') !== '0' && surveyedActive ? BlackstoneSite.find(surveyedActive) : null;
 const blackstoneSite = blackstoneBox ? new BlackstoneSite(blackstoneBox, manifest.village) : null;
 // Brook Village store and St. John the Baptist Church on Highway 252 (Mabou). ?brookvillage=0 leaves the surveyed boxes.
-const brookVillageBoxes = ERA.modern && AREA.brookVillage && params.get('brookvillage') !== '0' && buildingList ? BrookVillageSite.find(buildingList) : null;
+const brookVillageBoxes = ERA.modern && AREA.brookVillage && params.get('brookvillage') !== '0' && surveyedActive ? BrookVillageSite.find(surveyedActive) : null;
 const brookVillageSite = brookVillageBoxes ? new BrookVillageSite(brookVillageBoxes, manifest.village) : null;
 const brookVillageChunk = brookVillageBoxes ? early(import('./brook-village')) : null;
 // The Port Hood service station and gas bar at High Road and Dunmore Road. ?porthoodgas=0 leaves the surveyed box.
-const portHoodGasBox = ERA.modern && AREA.portHoodGas && params.get('porthoodgas') !== '0' && buildingList ? PortHoodGasSite.find(buildingList) : null;
+const portHoodGasBox = ERA.modern && AREA.portHoodGas && params.get('porthoodgas') !== '0' && surveyedActive ? PortHoodGasSite.find(surveyedActive) : null;
 const portHoodGasSite = portHoodGasBox ? new PortHoodGasSite(portHoodGasBox, manifest.village) : null;
 const portHoodGasChunk = portHoodGasBox ? early(import('./porthood-gas')) : null;
 const drawnBuildings = buildingList ? drawnWithout(buildingList, porchBox, drLaneBox, princeBox, blackstoneBox, brookVillageBoxes?.store ?? null, brookVillageBoxes?.church ?? null, portHoodGasBox) : buildingList;
-const drawnIdSet = drawnBuildings ? new Set(drawnBuildings.map(b => b.id)) : null;
-const looksDrawn = propertyLooks && drawnIdSet ? propertyLooks.buildings.filter(b => drawnIdSet.has(b.id)) : drawnBuildings;
+const looksDrawn = drawnBuildings;
 const wharfArt = ERA.modern && AREA.fishing && looksDrawn ? wharfBuildingArt(looksDrawn) : null;
 // Baxters Cove harbour and the Highway 19 end of its road (Judique, 21 Nov dash cam): the drawing only.
 const coveArt = ERA.modern && AREA.id === 'judique' && looksDrawn ? baxtersCoveBuildingArt(looksDrawn) : null;
@@ -963,11 +965,35 @@ const props = await (async () => {
     const withYard = yardSite ? Yard.props(data, yardSite, manifest.village) : data;
     const propsData = goneIds.size && Array.isArray(withYard.serviceDrops)
       ? { ...withYard, serviceDrops: filterGoneServiceDrops(withYard.serviceDrops, goneIds) } : withYard;
-    const keptBoxes = goneIds.size && Array.isArray(propsData.mailboxes)
+    const keptBoxes = Array.isArray(propsData.mailboxes)
       ? (cemeteries?.excludes ? propsData.mailboxes.filter((m: { x: number; y: number }) => !cemeteries.excludes(m.x, m.y)) : propsData.mailboxes)
       : [];
-    const retiredMail = goneIds.size ? goneMailboxIndices(preGoneProperties, goneIds, keptBoxes, roadData.roads, AREA.id) : undefined;
-    return new Props(propsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
+    const retiredBuildingIds = propertyLooks
+      ? retiredMailboxBuildingIds(preGoneProperties, properties, goneIds, propertyLooks.kindOverrideIds, AREA.id)
+      : goneIds;
+    const retiredMail = retiredBuildingIds.size
+      ? goneMailboxIndices(preGoneProperties, retiredBuildingIds, keptBoxes, roadData.roads, AREA.id)
+      : undefined;
+    const addedMail = propertyLooks && Array.isArray(propsData.mailboxes)
+      ? addedLookMailboxes({
+        areaId: AREA.id,
+        village: manifest.village,
+        rawProperties: preGoneProperties,
+        activeProperties: properties,
+        allBuildings: buildingList ?? [],
+        kindOverrideIds: propertyLooks.kindOverrideIds,
+        existingMailboxes: keptBoxes,
+        retiredIndices: retiredMail,
+        communityBoxes: Array.isArray(propsData.communityBoxes) ? propsData.communityBoxes : [],
+        roads: roadData.roads,
+        bounds: manifest.mid,
+        excludes: cemeteries?.excludes,
+      })
+      : [];
+    const finalPropsData = addedMail.length
+      ? { ...propsData, mailboxes: [...propsData.mailboxes, ...addedMail] }
+      : propsData;
+    return new Props(finalPropsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
@@ -1397,9 +1423,9 @@ scene.add(drone.group);
 const boxRoofAt = roofHeights(ERA.modern && buildingList ? drawnWithout(mabouSite ? mabouSite.drawn(buildingList) : buildingList, princeBox, blackstoneBox, brookVillageBoxes?.store ?? null, brookVillageBoxes?.church ?? null, portHoodGasBox) : [], manifest.village, EXAG, SEA_LEVEL);
 // Also include landmarks (churches and spires) and surveyed boxes replaced by non-Mabou hand-built sites (yard, home, church, village, hawkesbury, porch).
 const extraRoofAt = ERA.modern ? (() => {
-  const kept = new Set(drawnBuildings ?? []);
+  const keptIds = new Set((drawnBuildings ?? []).map(b => b.id));
   const extra: Pick<Building, 'x' | 'y' | 'ground' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge' | 'shape'>[] =
-    (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !kept.has(b) && b !== princeBox && b !== blackstoneBox && b !== brookVillageBoxes?.store && b !== brookVillageBoxes?.church && b !== portHoodGasBox && !postOfficeReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
+    (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !keptIds.has(b.id) && b.id !== princeBox?.id && b.id !== blackstoneBox?.id && b.id !== brookVillageBoxes?.store.id && b.id !== brookVillageBoxes?.church.id && b.id !== portHoodGasBox?.id && !postOfficeReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
       .map(b => ({ ...b, floorGround: undefined }));
   if (princeSite) extra.push(...princeSite.roofBoxes());
   if (blackstoneSite) extra.push(...blackstoneSite.roofBoxes());
