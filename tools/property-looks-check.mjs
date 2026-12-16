@@ -974,14 +974,17 @@ validatePack(cansoPack);
 const westbayPack = areaPropertyLooks('westbay');
 assert.ok(westbayPack && westbayPack.version === 1 && westbayPack.area === 'westbay');
 validatePack(westbayPack);
+const glencoePack = areaPropertyLooks('glencoe');
+assert.ok(glencoePack && glencoePack.version === 1 && glencoePack.area === 'glencoe');
+validatePack(glencoePack);
 
 // Cross-area clean-clone parity: whenever two packs anchor the same real building (within 1.0 m), their look fields must match,
 // and every overlapping area pair must retain its shared building membership (so deletions fail CI too).
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
   'cansocauseway:pointtupper': 178,
-  'judique:porthood': 41,
-  'mabou:porthood': 89,
+  'judique:porthood': 42,
+  'mabou:porthood': 90,
   'pointtupper:westbay': 2,
 };
 const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -1036,7 +1039,7 @@ function checkCrossAreaPackParity(packs) {
   }
   return sharedPairs;
 }
-const ALL_PACKS = [mabouPack, pointPack, porthoodPack, judiquePack, cansoPack, westbayPack];
+const ALL_PACKS = [mabouPack, pointPack, porthoodPack, judiquePack, cansoPack, westbayPack, glencoePack];
 checkCrossAreaPackParity(ALL_PACKS);
 // Self-tests: cross-area parity check must reject both a mutated look and a deleted shared override.
 assert.throws(() => checkCrossAreaPackParity([
@@ -1378,7 +1381,7 @@ if (fs.existsSync(`${terrainDir}/manifest.json`)) {
     m.mesh.material.dispose();
   }
 } else {
-  console.log(`PASS property-looks (no land data): ${Object.keys(mabouPack.overrides).length} Mabou overrides validated; ${Object.keys(pointPack.overrides).length} Point Tupper overrides validated; ${Object.keys(porthoodPack.overrides).length} Port Hood overrides validated; ${Object.keys(judiquePack.overrides).length} Judique overrides validated`);
+  console.log(`PASS property-looks (no land data): ${Object.keys(mabouPack.overrides).length} Mabou overrides validated; ${Object.keys(pointPack.overrides).length} Point Tupper overrides validated; ${Object.keys(porthoodPack.overrides).length} Port Hood overrides validated; ${Object.keys(judiquePack.overrides).length} Judique overrides validated; ${Object.keys(glencoePack.overrides).length} Glencoe overrides validated`);
 }
 
 // 4. Point Tupper: Granville Street looks must match their anchors and must not add triangles.
@@ -1975,12 +1978,111 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
   }
 }
 
+// 8b. Glencoe: overrides must match their anchors, roads, slopes and desktop/phone triangle budgets.
+const glTerrain = 'data/baked/areas/glencoe';
+if (fs.existsSync(`${glTerrain}/manifest.json`) && fs.existsSync(`${glTerrain}/buildings.json`)) {
+  const readGl = (f) => JSON.parse(fs.readFileSync(`${glTerrain}/${f}`, 'utf8'));
+  const glManifest = readGl('manifest.json');
+  const glRaw = readGl('buildings.json').buildings;
+  const glBaked = readBuildingStyles(readGl('building-styles.json'));
+  const glRoads = readGl('roads.json').roads;
+  const glRoadById = new Map(glRoads.map((r) => [r.id, r.name || '(unnamed)']));
+  const glSites = buildingSites(glRaw);
+  const glSiteById = new Map(glSites.map((b) => [String(b.id), b]));
+  const glRises = new Map();
+  if (fs.existsSync(`${glTerrain}/building-foundations.json`)) {
+    const packed = readGl('building-foundations.json');
+    const bytes = Buffer.from(packed.rows, 'base64');
+    let id = 0;
+    for (let offset = 0; offset + 8 <= bytes.length; offset += 8) {
+      id += bytes.readUInt32LE(offset);
+      glRises.set(id, bytes.readUInt16LE(offset + 4) / 100);
+    }
+  }
+  const validateGlencoeLand = (pack) => {
+    const applied = applyPropertyLookPack(pack, glRaw, glBaked);
+    const count = Object.keys(pack.overrides).length;
+    assert.ok(applied && Object.keys(applied.styles).length + applied.goneIds.size === count,
+      'every Glencoe override matched its anchored property');
+    readBuildingStyles({ version: 1, styles: applied.styles });
+    for (const [id, ov] of Object.entries(pack.overrides)) {
+      const site = glSiteById.get(id);
+      assert.ok(site, `building ${id} is not a Glencoe property site`);
+      const dist = Math.hypot(site.x - ov.at[0], site.y - ov.at[1]);
+      assert.ok(dist <= 0.5, `building ${id} anchor off by ${dist.toFixed(2)} m`);
+      const actualRoad = glRoadById.get(site.nearRoad) ?? '(unnamed)';
+      assert.equal(ov.road, actualRoad, `building ${id} road mismatch: ${ov.road} vs ${actualRoad}`);
+      assertSlopeSafe('glencoe', id, ov, site, glBaked[id], glRises.get(Number(id)) ?? 0);
+      if (ov.dormer) {
+        const effShape = ov.roofShape ?? site.roof;
+        assert.ok(effShape === 'gable' || effShape === 'gambrel', `building ${id} requests dormer on ${effShape} roof`);
+      }
+    }
+    return applied;
+  };
+  const glApplied = validateGlencoeLand(glencoePack);
+  const glCount = Object.keys(glencoePack.overrides).length;
+  // Regression check: moving a Glencoe override anchor by 1000 m must be rejected.
+  const firstGlId = Object.keys(glencoePack.overrides)[0];
+  if (firstGlId) {
+    const firstOv = glencoePack.overrides[firstGlId];
+    const drifted = {
+      ...glencoePack,
+      overrides: {
+        ...glencoePack.overrides,
+        [firstGlId]: { ...firstOv, at: [firstOv.at[0] + 1000, firstOv.at[1]] },
+      },
+    };
+    assert.throws(() => validateGlencoeLand(drifted), /matched its anchored property|anchor off/);
+  }
+  const glAfterStyles = { ...glBaked, ...glApplied.styles };
+  const glStruct = structuralBaseline(glRaw, glBaked, glencoePack);
+  const countGl = (list, styles) => new Buildings(list, glManifest.village, 1.5, -0.2, styles);
+  const glBeforeNormal = countGl(glStruct.buildings, glStruct.styles);
+  const glAfterNormal = countGl(glApplied.buildings, glAfterStyles);
+  assert.ok(glAfterNormal.triangles <= glBeforeNormal.triangles,
+    `Glencoe normal triangles grew: ${glAfterNormal.triangles} > ${glBeforeNormal.triangles}`);
+  const glBeforeDesk = countGl(glStruct.buildings, buildingAppearance('wall-shadows', false, sunDir, glStruct.styles));
+  const glAfterDesk = countGl(glApplied.buildings, buildingAppearance('wall-shadows', false, sunDir, glAfterStyles));
+  assert.ok(glAfterDesk.triangles <= glBeforeDesk.triangles,
+    `Glencoe desktop triangles grew: ${glAfterDesk.triangles} > ${glBeforeDesk.triangles}`);
+  const glBeforeLow = countGl(glStruct.buildings, buildingAppearance('wall-shadows', true, sunDir, glStruct.styles));
+  const glAfterLow = countGl(glApplied.buildings, buildingAppearance('wall-shadows', true, sunDir, glAfterStyles));
+  const glCell = 128;
+  const glCells = new Map();
+  for (const ov of Object.values(glencoePack.overrides)) {
+    const gx = Math.floor((ov.at[0] - glManifest.village[0]) / glCell);
+    const gz = Math.floor((glManifest.village[1] - ov.at[1]) / glCell);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const key = `${gx + dx},${gz + dz}`;
+        if (!glCells.has(key)) glCells.set(key, [(gx + dx + 0.5) * glCell, (gz + dz + 0.5) * glCell]);
+      }
+    }
+  }
+  const glCam = new THREE.PerspectiveCamera();
+  for (const [name, [wx, wz]] of glCells) {
+    glCam.position.set(wx, 10, wz);
+    glCam.updateMatrixWorld();
+    glBeforeLow.mesh.onBeforeRender(null, null, glCam);
+    const beforeTris = glBeforeLow.mesh.geometry.drawRange.count / 3;
+    glAfterLow.mesh.onBeforeRender(null, null, glCam);
+    const afterTris = glAfterLow.mesh.geometry.drawRange.count / 3;
+    assert.ok(afterTris <= beforeTris, `Glencoe phone ${name} grew: ${afterTris} > ${beforeTris}`);
+  }
+  console.log(`PASS property-looks glencoe: ${glCount} overrides; normal ${glAfterNormal.triangles} <= ${glBeforeNormal.triangles}; desktop ${glAfterDesk.triangles} <= ${glBeforeDesk.triangles}; all ${glCells.size} phone cells did not grow`);
+  for (const mesh of [glBeforeNormal, glAfterNormal, glBeforeDesk, glAfterDesk, glBeforeLow, glAfterLow]) {
+    mesh.mesh.geometry.dispose();
+    mesh.mesh.material.dispose();
+  }
+}
+
 // 9. Cross-area land-backed parity: whenever two areas draw the same real building (within 1.0 m),
 // both overridden and un-overridden buildings must produce the exact same effective style and kind.
 // (Per-area foundation floorGround stays bound to each area's local terrain mesh and building-foundations.json.)
 {
   const EXPECTED_UNOVERRIDDEN_MIN = {
-    'mabou:porthood': 79,
+    'mabou:porthood': 78,
     'cansocauseway:judique': 20,
     'judique:westbay': 125,
     'cansocauseway:pointtupper': 419,
@@ -2188,8 +2290,8 @@ if (fs.existsSync(`${wbTerrain}/manifest.json`) && fs.existsSync(`${wbTerrain}/b
           `land-backed shared pair count dropped for ${pk}: ${pairOverridden} < ${EXPECTED_SHARED_MIN[pk]}`);
       }
       if (pk === 'judique:porthood' && areasOverlap) {
-        assert.ok(pairUnoverridden >= 85,
-          `land-backed un-overridden shared pair count dropped for ${pk}: ${pairUnoverridden} < 85`);
+        assert.ok(pairUnoverridden >= 84,
+          `land-backed un-overridden shared pair count dropped for ${pk}: ${pairUnoverridden} < 84`);
       }
       if (pk in EXPECTED_UNOVERRIDDEN_MIN) {
         assert.ok(pairUnoverridden >= EXPECTED_UNOVERRIDDEN_MIN[pk],

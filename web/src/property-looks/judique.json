@@ -3881,6 +3881,54 @@
         5085952.2
       ],
       "gone": true
+    },
+    "488": {
+      "group": "highway-19-north",
+      "road": "Highway 19",
+      "at": [
+        618021.83,
+        5086183.0
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gambrel",
+      "ridge": 4.0,
+      "dormer": false,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "889": {
+      "group": "highway-19-mid",
+      "road": "Highway 19",
+      "at": [
+        617247.09,
+        5080766.78
+      ],
+      "kind": "house",
+      "wall": "#b8cfc3",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "hip",
+      "eave": 5.4,
+      "ridge": 7.9,
+      "chimney": true,
+      "windowColumns": 4
     }
   }
 }
