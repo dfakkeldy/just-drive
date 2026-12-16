@@ -75,6 +75,18 @@
         "Rear Intervale Road",
         "Hillsdale Road"
       ]
+    },
+    "colin-l-drive": {
+      "label": "Colin L Drive",
+      "roads": [
+        "Colin L Drive"
+      ]
+    },
+    "fraser-street-extension": {
+      "label": "Fraser Street Extension",
+      "roads": [
+        "Fraser Street Extension"
+      ]
     }
   },
   "overrides": {
@@ -5207,7 +5219,7 @@
         614031.2,
         5094019.8
       ],
-      "wall": "#6a6f76",
+      "wall": "#5e6f80",
       "roof": "#4c5055",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
@@ -10219,6 +10231,240 @@
       "chimney": false,
       "windowColumns": 4,
       "shutters": false
+    },
+    "537": {
+      "group": "mabou-border-roads",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        616692.42,
+        5097311.13
+      ],
+      "kind": "barn",
+      "wall": "#b7bcbe",
+      "roof": "#c5cacc",
+      "trim": "#b7bcbe",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#e9dfc2",
+      "roofShape": "gambrel",
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "dormer": false,
+      "shutters": false,
+      "chimney": false,
+      "skirting": false
+    },
+    "876": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        614981.74,
+        5092965.96
+      ],
+      "kind": "shed",
+      "wall": "#8ea1b0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "1304": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616429.51,
+        5090144.5
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "930": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        616949.21,
+        5089278.11
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "1086": {
+      "group": "highway-19",
+      "road": "Highway 19",
+      "at": [
+        617385.63,
+        5088080.79
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1928": {
+      "group": "shore-road-south-overlap",
+      "road": "Highway 19",
+      "at": [
+        618021.83,
+        5086183.0
+      ],
+      "kind": "shed",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gambrel",
+      "ridge": 4.0,
+      "dormer": false,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1630": {
+      "group": "colin-l-drive",
+      "road": "Colin L Drive",
+      "at": [
+        615943.11,
+        5090529.03
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "1784": {
+      "group": "other-porthood-roads",
+      "road": "Fraser Street",
+      "at": [
+        613850.89,
+        5096926.23
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1069": {
+      "group": "fraser-street-extension",
+      "road": "Fraser Street Extension",
+      "at": [
+        613912.11,
+        5096830.26
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 4.3,
+      "ridge": 8.3,
+      "roofShape": "gambrel",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "146": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614518.5,
+        5096565.8
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1599": {
+      "group": "high-road",
+      "road": "High Road",
+      "at": [
+        614729.5,
+        5096558.0
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.4,
+      "ridge": 7.9,
+      "windowColumns": 4
     }
   }
 }

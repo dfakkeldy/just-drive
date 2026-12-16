@@ -9970,14 +9970,7 @@
         624380.9,
         5103328.5
       ],
-      "kind": "house",
-      "storeys": 2,
-      "wall": "#7e8f99",
-      "roof": "#969ca1",
-      "trim": "#eaeae4",
-      "door": "#8a3332",
-      "roofMaterial": "metal",
-      "storefront": true
+      "gone": true
     },
     "1623": {
       "group": "highway-252-and-glendyer",
@@ -10227,6 +10220,627 @@
         "end": false,
         "side": 1
       }
+    },
+    "1399": {
+      "group": "blackstone-and-mull-river",
+      "road": "Old Mull River Road",
+      "at": [
+        628571.43,
+        5096815.8
+      ],
+      "kind": "house",
+      "wall": "#8b8780",
+      "roof": "#8f9597",
+      "trim": "#54585c",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#a8693f",
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "472": {
+      "group": "blackstone-and-mull-river",
+      "road": "Old Mull River Road",
+      "at": [
+        628588.98,
+        5096840.62
+      ],
+      "kind": "shed",
+      "wall": "#8c3b3b",
+      "roof": "#54585c",
+      "trim": "#8c3b3b",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#2b2d30",
+      "roofShape": "gable"
+    },
+    "477": {
+      "group": "blackstone-and-mull-river",
+      "road": "Old Mull River Road",
+      "at": [
+        628605.39,
+        5096868.8
+      ],
+      "kind": "barn",
+      "wall": "#4a352b",
+      "roof": "#54585c",
+      "trim": "#4a352b",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#4a352b",
+      "roofShape": "gambrel",
+      "barnDoors": 1,
+      "eave": 3.0,
+      "ridge": 7.6,
+      "dormer": false
+    },
+    "1060": {
+      "group": "highway-252-and-glendyer",
+      "road": "Beaton Road",
+      "at": [
+        625740.71,
+        5101292.33
+      ],
+      "kind": "shed",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#f0efea",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "812": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        625899.56,
+        5102215.4
+      ],
+      "kind": "house",
+      "wall": "#7b8fa0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "1571": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        626027.52,
+        5102443.68
+      ],
+      "kind": "house",
+      "wall": "#8c3b3b",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 1,
+      "windowColumns": 3
+    },
+    "485": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        625142.76,
+        5099219.39
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "56": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        625571.82,
+        5099032.54
+      ],
+      "kind": "barn",
+      "wall": "#8b8780",
+      "roof": "#8f9597",
+      "trim": "#8b8780",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 6.7
+    },
+    "1356": {
+      "group": "highway-252-and-glendyer",
+      "road": "MacLeods Road",
+      "at": [
+        625913.53,
+        5098623.61
+      ],
+      "kind": "house",
+      "wall": "#9a9ea1",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "332": {
+      "group": "west-and-southwest-mabou",
+      "road": "New Rocky Ridge Road",
+      "at": [
+        616692.42,
+        5097311.13
+      ],
+      "kind": "barn",
+      "wall": "#b7bcbe",
+      "roof": "#c5cacc",
+      "trim": "#b7bcbe",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#e9dfc2",
+      "roofShape": "gambrel",
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "dormer": false,
+      "shutters": false,
+      "chimney": false,
+      "skirting": false
+    },
+    "939": {
+      "group": "west-and-southwest-mabou",
+      "road": "MacDonald Glen Road",
+      "at": [
+        623406.0,
+        5105546.0
+      ],
+      "gone": true
+    },
+    "1599": {
+      "group": "other-mabou-roads",
+      "road": "Murray Hill Road",
+      "at": [
+        627996.5,
+        5102538.88
+      ],
+      "kind": "barn",
+      "wall": "#e9dfc2",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#f0efea",
+      "roofShape": "gable"
+    },
+    "1669": {
+      "group": "west-and-southwest-mabou",
+      "road": "Murphys Hill Road",
+      "at": [
+        626877.77,
+        5104377.01
+      ],
+      "kind": "house",
+      "wall": "#8d9c87",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "1096": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        617573.0,
+        5105651.5
+      ],
+      "kind": "house",
+      "wall": "#b8926a",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "708": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        618238.0,
+        5105327.5
+      ],
+      "kind": "house",
+      "wall": "#3e5760",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "663": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        618297.84,
+        5105291.0
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#2f4e3e",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "1472": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        618307.25,
+        5105294.17
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#2f4e3e",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "chimney": true
+    },
+    "1513": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619279.7,
+        5105392.13
+      ],
+      "kind": "barn",
+      "wall": "#9a9ea1",
+      "roof": "#8f9597",
+      "trim": "#9a9ea1",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gambrel",
+      "dormer": false
+    },
+    "877": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619328.03,
+        5105476.4
+      ],
+      "kind": "shed",
+      "wall": "#8d9c87",
+      "roof": "#6a5546",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#f0efea",
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1524": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619337.06,
+        5105446.56
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#6a5546",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "roofShape": "gable",
+      "dormers": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "987": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619347.0,
+        5105561.5
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "988": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        619363.0,
+        5105563.5
+      ],
+      "kind": "barn",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gambrel",
+      "eave": 3.0,
+      "ridge": 6.3,
+      "dormer": false
+    },
+    "1467": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Harbour Road",
+      "at": [
+        622738.38,
+        5104643.84
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "596": {
+      "group": "mabou-village",
+      "road": "Mabou Harbour Road",
+      "at": [
+        623584.2,
+        5103693.99
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1545": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Road",
+      "at": [
+        619087.32,
+        5110079.69
+      ],
+      "kind": "house",
+      "wall": "#e3cc78",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1369": {
+      "group": "west-and-southwest-mabou",
+      "road": "Southwest Ridge Road",
+      "at": [
+        624126.5,
+        5100809.28
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6
+    },
+    "1071": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        628616.0,
+        5102598.52
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "683": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        629108.5,
+        5102023.03
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "304": {
+      "group": "highway-252-and-glendyer",
+      "road": "Highway 252",
+      "at": [
+        630964.39,
+        5100925.0
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1024": {
+      "group": "mabou-village",
+      "road": "Highland Street",
+      "at": [
+        624508.0,
+        5103345.5
+      ],
+      "gone": true
+    },
+    "211": {
+      "group": "mabou-village",
+      "road": "Barra Lane",
+      "at": [
+        624413.25,
+        5103450.37
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable"
     }
   }
 }

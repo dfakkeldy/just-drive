@@ -1,6 +1,195 @@
 {
   "version": 1,
   "area": "glencoe",
-  "groups": {},
-  "overrides": {}
+  "groups": {
+    "glencoe-road": {
+      "label": "Glencoe Road",
+      "roads": [
+        "Glencoe Road"
+      ]
+    },
+    "upper-glencoe-road": {
+      "label": "Upper Glencoe Road",
+      "roads": [
+        "Upper Glencoe Road"
+      ]
+    },
+    "whycocomagh-port-hood-road": {
+      "label": "Whycocomagh Port Hood Road",
+      "roads": [
+        "Whycocomagh Port Hood Road"
+      ]
+    }
+  },
+  "overrides": {
+    "255": {
+      "group": "glencoe-road",
+      "road": "Glencoe Road",
+      "at": [
+        630536.94,
+        5091177.04
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "129": {
+      "group": "upper-glencoe-road",
+      "road": "Upper Glencoe Road",
+      "at": [
+        628975.01,
+        5092574.77
+      ],
+      "kind": "barn",
+      "wall": "#8b8780",
+      "roof": "#8f9597",
+      "trim": "#8b8780",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "125": {
+      "group": "upper-glencoe-road",
+      "road": "Upper Glencoe Road",
+      "at": [
+        629007.24,
+        5092547.52
+      ],
+      "kind": "house",
+      "wall": "#7b8fa0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "96": {
+      "group": "upper-glencoe-road",
+      "road": "Upper Glencoe Road",
+      "at": [
+        629302.45,
+        5092442.5
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "269": {
+      "group": "upper-glencoe-road",
+      "road": "Upper Glencoe Road",
+      "at": [
+        629607.52,
+        5092107.52
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "171": {
+      "group": "upper-glencoe-road",
+      "road": "Upper Glencoe Road",
+      "at": [
+        630429.12,
+        5091214.02
+      ],
+      "kind": "large",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "door": "#f0efea",
+      "roofShape": "gable"
+    },
+    "60": {
+      "group": "whycocomagh-port-hood-road",
+      "road": "Whycocomagh Port Hood Road",
+      "at": [
+        627865.48,
+        5093683.86
+      ],
+      "kind": "house",
+      "wall": "#7b8fa0",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "roofShape": "gable",
+      "eave": 5.0,
+      "ridge": 6.6,
+      "windowColumns": 3
+    },
+    "248": {
+      "group": "whycocomagh-port-hood-road",
+      "road": "Whycocomagh Port Hood Road",
+      "at": [
+        629578.21,
+        5092620.07
+      ],
+      "kind": "barn",
+      "wall": "#8b8780",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "roofShape": "gable"
+    },
+    "246": {
+      "group": "whycocomagh-port-hood-road",
+      "road": "Whycocomagh Port Hood Road",
+      "at": [
+        629603.63,
+        5092586.7
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#3f6b55",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "eave": 3.0,
+      "ridge": 6.9,
+      "windowColumns": 3
+    }
+  }
 }
