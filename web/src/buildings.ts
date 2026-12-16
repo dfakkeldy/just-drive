@@ -871,13 +871,16 @@ export class Buildings {
           const centres = count === 3 && L > 4.5 ? [-L * 0.54, 0, L * 0.54]
             : count === 2 && L > 3.2 ? [-L * 0.4, L * 0.4]
             : [0];
-          const v = front * W * 0.58, d = Math.min(1.2, W * 0.28);
-          const y = r - (r - e) * 0.58, top = Math.min(r - 0.32, y + 1.25);
+          const gambrel = shape === 'gambrel';
+          const bend = W * 0.62, h = e + (r - e) * 0.72;
+          // Sit gambrel dormers on the lower, steeper slope; other roofs keep the gable placement.
+          const v = front * (gambrel ? W - (W - bend) * 0.22 : W * 0.58), d = Math.min(1.2, W * 0.28);
+          const y = gambrel ? e + (h - e) * 0.22 : r - (r - e) * 0.58;
+          const top = Math.min(r - 0.32, y + 1.25);
           const peak = Math.min(r, top + 0.4);
           const roofV = (z: number) => {
             if (r <= e) return 0;
-            if (shape === 'gambrel') {
-              const bend = W * 0.62, h = e + (r - e) * 0.72;
+            if (gambrel) {
               return z >= h ? bend * Math.max(0, r - z) / (r - h) : bend + (W - bend) * Math.max(0, h - z) / (h - e);
             }
             return W * Math.max(0, r - z) / (r - e);

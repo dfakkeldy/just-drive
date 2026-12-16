@@ -331,6 +331,67 @@ const DEFAULT_STYLE = {
   }
   assert.ok(dormerRearPeakHits >= 2, 'dormer must emit rear roof vertices meeting the main roof slope');
 
+  // Gambrel roof dormers must sit on the lower, steeper slope (not sunk behind it), and meet the roof at the rear.
+  for (const [label, gHouse, gStyle] of [
+    ['gambrel 2-dormer (Granville shape)', { ...baseHouse, length: 13.68, width: 7.34, eave: 3.0, ridge: 6.2 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 2, front: { end: true, side: -1 } }],
+    ['gambrel 2-dormer (side 1)', { ...baseHouse, length: 13.68, width: 7.34, eave: 3.0, ridge: 6.2 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 2, front: { end: false, side: 1 } }],
+    ['gambrel low-pitch', { ...baseHouse, length: 12.0, width: 8.0, eave: 3.0, ridge: 4.6 }, { ...DEFAULT_STYLE, roofShape: 'gambrel', dormer: true, dormers: 1, front: { end: false, side: 1 } }],
+  ]) {
+    const gMesh = new Buildings([gHouse], village, 1, 0, { '1': gStyle });
+    const gPos = gMesh.mesh.geometry.getAttribute('position');
+    const gW = gHouse.width / 2, gE = gHouse.eave, gR = gHouse.ridge;
+    const gBend = gW * 0.62, gH = gE + (gR - gE) * 0.72;
+    const side = gStyle.front.side;
+    const gRoofY = (absV) => absV >= gBend
+      ? gE + (gH - gE) * (gW - absV) / (gW - gBend)
+      : gH + (gR - gH) * (gBend - absV) / gBend;
+    const gRoofV = (z) => z >= gH
+      ? gBend * Math.max(0, gR - z) / (gR - gH)
+      : gBend + (gW - gBend) * Math.max(0, gH - z) / (gH - gE);
+    const gV = gW - (gW - gBend) * 0.22;
+    const gY = gE + (gH - gE) * 0.22;
+    const gTop = Math.min(gR - 0.32, gY + 1.25);
+    const gPeak = Math.min(gR, gTop + 0.4);
+    assert.ok(gV > gBend && gV < gW, `${label}: dormer front sits on lower slope`);
+    assert.ok(Math.abs(gV - gRoofV(gY)) < 1e-4, `${label}: dormer front sill meets lower slope`);
+    let frontGableHits = 0, frontGlassHits = 0, rearPeakHits = 0;
+    for (let i = 0; i < gPos.count; i += 3) {
+      const xs = [0, 1, 2].map(k => gPos.getX(i + k));
+      const ys = [0, 1, 2].map(k => gPos.getY(i + k) - gHouse.ground);
+      // Front gable triangle at side * gV from gTop to gPeak
+      if (xs.every(x => Math.abs(x - side * gV) < 1e-3) && ys.some(y => Math.abs(y - gPeak) < 1e-3)) {
+        frontGableHits++;
+        for (const y of ys) assert.ok(gV > gRoofV(y) + 0.05, `${label}: dormer gable face must sit outside roof at y=${y.toFixed(3)}`);
+      }
+      // Front dormer glass pane at side * (gV + 0.05) from gY + 0.22 to gTop - 0.21
+      if (xs.every(x => Math.abs(x - side * (gV + 0.05)) < 1e-3) && ys.every(y => y >= gY + 0.21 && y <= gTop - 0.20)) {
+        frontGlassHits++;
+        for (const y of ys) assert.ok(gV + 0.05 > gRoofV(y) + 0.05, `${label}: dormer glass must sit outside lower slope at y=${y.toFixed(3)}`);
+      }
+      // Rear dormer roof vertices meeting the main gambrel roof slope
+      if (ys.some(y => Math.abs(y - gPeak) < 1e-3) && xs.some(x => side * x < gV - 0.1)) {
+        for (let k = 0; k < 3; k++) {
+          if (side * xs[k] < gV - 0.1) {
+            const mainY = gRoofY(Math.abs(xs[k]));
+            assert.ok(ys[k] <= mainY + 1e-4, `${label}: dormer rear vertex sits above gambrel roof (${ys[k].toFixed(3)} > ${mainY.toFixed(3)})`);
+            if (Math.abs(ys[k] - gPeak) < 1e-3) rearPeakHits++;
+          }
+        }
+      }
+    }
+    const want = gStyle.dormers ?? 1;
+    assert.equal(frontGableHits, want, `${label}: expected ${want} dormer front gables on lower slope`);
+    assert.equal(frontGlassHits, want * 2, `${label}: expected ${want * 2} dormer glass triangles outside lower slope`);
+    assert.ok(rearPeakHits >= want * 2, `${label}: dormer rear roof must meet main gambrel slope`);
+  }
+
+  // Non-gambrel roofs that reject dormers stay unchanged when dormer is set
+  for (const roofShape of ['hip', 'shed', 'flat']) {
+    const off = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape, dormer: false } });
+    const on = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape, dormer: true, dormers: 2 } });
+    assert.equal(on.triangles, off.triangles, `${roofShape} roof ignores dormers`);
+  }
+
   // Roll-up door slats must stay in nearPaint on LOW so far phone draws do not pay for 19 mm strips
   const shedBase = { ...baseHouse, kind: 'shed', length: 10, width: 8, eave: 2.8, ridge: 4.2 };
   const sun = new THREE.Vector3(-0.7, 0.5, 0.5).normalize();
