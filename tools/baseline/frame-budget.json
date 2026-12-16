@@ -33,7 +33,7 @@
 
   "new-player-start/desktop-explore-truck":{"calls":791,"triangles":3645768,"geometries":236,"textures":193,"programs":41,"readyTiles":366,"requests":697},
 
-  "new-player-start/desktop-mail":{"calls":628,"triangles":2851760,"geometries":229,"textures":154,"programs":40,"readyTiles":170,"requests":281},
+  "new-player-start/desktop-mail":{"calls":586,"triangles":2875542,"geometries":213,"textures":148,"programs":39,"readyTiles":162,"requests":269},
 
   "new-player-start/phone-explore-truck":{"calls":218,"triangles":1064254,"geometries":122,"textures":78,"programs":18,"readyTiles":104,"requests":238},
 

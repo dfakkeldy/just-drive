@@ -128,7 +128,7 @@ for (const url of urls) {
     assert.ok(drive.gap < touch + 1.5, 'the car stays at the bumper, not thrown off');
 
     // A dog is never solid: with the car on top of it, it slips away and nothing pushes the car.
-    const dog = await page.read(`(()=>{const y=mmm.lotProps,v=mmm.vehicle,d=y.items.filter(i=>!i.solid).sort((a,b)=>Math.hypot(a.x-v.x,a.z-v.z)-Math.hypot(b.x-v.x,b.z-v.z))[0];
+    const dog = await page.read(`(()=>{const y=mmm.lotProps,v=mmm.vehicle,d=y.items.filter(i=>i.prop.kind.startsWith('dog')&&!y.near.dropped.has(i)).sort((a,b)=>Math.hypot(a.x-v.x,a.z-v.z)-Math.hypot(b.x-v.x,b.z-v.z))[0];
       const saved={x:v.x,z:v.z,heading:v.heading,vx:v.vx,vz:v.vz,speed:v.speed};
       try{Object.assign(v,{x:d.x,z:d.z,vx:0,vz:0,speed:0});y.resolveSolids(v);const pushed=Math.hypot(v.x-d.x,v.z-d.z);
         y.update(mmm.camera,v);const away=d.away;Object.assign(v,{x:d.x+40,z:d.z});y.update(mmm.camera,v);return {pushed,away,back:!d.away,solid:y.solids.some(s=>s.x===d.x&&s.z===d.z)};}

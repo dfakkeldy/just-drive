@@ -83,6 +83,46 @@ assert.equal(migrateCareer(rolledBack,469,6),rolledBack,'rollback is idempotent 
 const reUpgraded=migrateCareer(rolledBack,468,7);
 assert.equal(reUpgraded.mailCount,468);assert.equal(reUpgraded.carryover[230],31);assert.equal(reUpgraded.carryover[468],6);assert.equal(reUpgraded.carryover[474],0);
 const emptyMig=migrateCareer(freshCareer(),468,7);assert.deepEqual(emptyMig,{...freshCareer(),mailCount:468});
+// Runtime look mailboxes append after baked rural boxes in Mabou (468 -> 468+N with 7 sites): preserve rural carryover and shift the 7 community-site slots.
+const grown=migrateCareer({ ...migrated, carryover: stagedCarry }, 561, 7);
+assert.equal(grown.mailCount, 561);
+assert.equal(grown.carryover.length, 568);
+assert.equal(grown.carryover[230], 31, 'rural carryover stays at original index');
+assert.equal(grown.carryover[468], 0, 'newly added rural mailbox starts with zero carryover');
+assert.deepEqual(grown.carryover.slice(561), [6, 0, 0, 0, 0, 7, 9], 'community-site carryover shifts cleanly to new site offset');
+assert.equal(migrateCareer(grown, 561, 7), grown, 'grown career migration is idempotent');
+const backToLooks0=migrateCareer(grown, 468, 7);
+assert.equal(backToLooks0.mailCount, 468);
+assert.equal(backToLooks0.carryover.length, 475);
+assert.equal(backToLooks0.carryover[230], 31, 'shrinking under ?looks=0 keeps rural carryover');
+assert.deepEqual(backToLooks0.carryover.slice(468), [6, 0, 0, 0, 0, 7, 9], 'shrinking under ?looks=0 restores site carryover');
+// Modern 469+7 save (476 slots) must not collide with the legacy 469+6 sentinel (475 slots).
+const modern469Carry = Array(476).fill(0);
+modern469Carry[217] = 11; modern469Carry[230] = 31; modern469Carry[468] = 14; modern469Carry[469] = 6; modern469Carry[475] = 9;
+const modern469 = { ...migrated, mailCount: 469, carryover: modern469Carry };
+assert.equal(migrateCareer(modern469, 469, 7), modern469, 'modern 469+7 save is idempotent on 469+7');
+const modernTo468 = migrateCareer(modern469, 468, 7);
+assert.equal(modernTo468.mailCount, 468);
+assert.equal(modernTo468.carryover.length, 475);
+assert.equal(modernTo468.carryover[217], 11, 'modern 469+7 -> 468+7 must not drop index 217');
+assert.equal(modernTo468.carryover[230], 31);
+assert.deepEqual(modernTo468.carryover.slice(468), [6, 0, 0, 0, 0, 0, 9], 'modern 469+7 -> 468+7 shifts sites from 469 to 468');
+const modernTo561 = migrateCareer(modern469, 561, 7);
+assert.equal(modernTo561.mailCount, 561);
+assert.equal(modernTo561.carryover.length, 568);
+assert.equal(modernTo561.carryover[468], 14, 'modern 469+7 -> 561+7 preserves rural slot 468');
+assert.deepEqual(modernTo561.carryover.slice(561), [6, 0, 0, 0, 0, 0, 9], 'modern 469+7 -> 561+7 shifts sites to 561');
+const modernToLegacy = migrateCareer(modern469, 469, 6);
+assert.equal(modernToLegacy.mailCount, 469);
+assert.equal(modernToLegacy.carryover.length, 475);
+assert.equal(modernToLegacy.carryover[217], 0, 'modern 469+7 -> legacy 469+6 restores slot 217');
+assert.equal(modernToLegacy.carryover[231], 31, 'modern 469+7 -> legacy 469+6 shifts index 230 to 231');
+assert.equal(modernToLegacy.carryover[469], 6, 'modern 469+7 -> legacy 469+6 places first site at 469');
+const legacyToModern469 = migrateCareer(rolledBack, 469, 7);
+assert.equal(legacyToModern469.mailCount, 469);
+assert.equal(legacyToModern469.carryover.length, 476);
+assert.equal(legacyToModern469.carryover[230], 31, 'legacy 469+6 -> modern 469+7 drops 217 before growing to 469+7');
+assert.equal(legacyToModern469.carryover[469], 6, 'legacy 469+6 -> modern 469+7 shifts 7 sites to 469');
 // Area careers are isolated in storage: Judique never overwrites Mabou's saved career.
 const storeMap = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => storeMap.get(k) ?? null, setItem: (k, v) => { storeMap.set(k, v); } } });

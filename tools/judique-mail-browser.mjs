@@ -284,6 +284,73 @@ async function runViewport(phone) {
     await until('real shift complaint heard at counter', "document.querySelector('#counterPanel .cntQuote p')?.textContent?.includes('muddy ruts right beside my spruce hedge')", 10);
     await pressSelector(false, '#interiorHud button');
     await until('exited counter back to shift report', "!mmm.interiors.busy && !document.getElementById('shiftReport')?.hidden", 10);
+
+    // 6. Look-kind house proof on Shore Road (building 129: baked shed, look house):
+    // In Mail mode in Judique, driving onto building 129's real lawn leaves tyre ruts and a lawnDamage complaint
+    // for 129, a real M throw onto that grass counts as lawn mail, and Shore Road Run 1 includes its invented stop.
+    await open(false, 'mode=mail&area=judique&at=615292,5086790,340&day=1&run=1');
+    const strip129 = await read(`(()=>{
+      const [ve, vn] = mmm.terrain.manifest.village;
+      const hx = 615266.87 - ve, hz = vn - 5086811.59;
+      const isGrass = (x, z) => {
+        const s = mmm.terrain.surfaceAt(x, z);
+        if (!s || s.level < 8 || s.canopy >= 1.6 || s.deck || s.water || s.mineral || s.lotAsphalt || s.ground < 1) return false;
+        if ((mmm.terrain.paved?.lotClassAt?.(x, z) ?? 0) !== 0) return false;
+        return s.kind === 12 || s.roadDist > s.halfWidth + 1.2;
+      };
+      for (let radius = 12; radius <= 28; radius += 2) {
+        for (let a = 0; a < 24; a++) {
+          const ang = (a * Math.PI) / 12;
+          const cx = hx + Math.cos(ang) * radius, cz = hz + Math.sin(ang) * radius;
+          const fx = -Math.sin(ang), fz = Math.cos(ang);
+          let ok = true;
+          for (let step = -2; step <= 12; step += 1) {
+            const px = cx + fx * step, pz = cz + fz * step;
+            if (!isGrass(px, pz) || !isGrass(px + fz * 1.1, pz - fx * 1.1) || !isGrass(px - fz * 1.1, pz + fx * 1.1)) {
+              ok = false; break;
+            }
+          }
+          if (ok) {
+            const hdg = Math.atan2(fx, -fz);
+            const g = mmm.terrain.heightAt(cx, cz) ?? 6;
+            mmm.vehicle.place(cx, cz, hdg, g);
+            mmm.vehicle.speed = mmm.vehicle.steerAngle = 0;
+            return { cx, cz, hdg, radius };
+          }
+        }
+      }
+      return null;
+    })()`);
+    assert.ok(strip129, 'found real L8 lawn strip beside Judique building 129 on Shore Road');
+    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp' });
+    await until('Judique 129 lawn ruts recorded', 'mmm.shift.ruts.count > 0 && mmm.shift.ruts.lawns >= 1', 10);
+    await pressKey('m', 'KeyM');
+    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowUp', code: 'ArrowUp' });
+    await until('Judique 129 lawn mail recorded', "mmm.shift.mail.lawn >= 1 && mmm.shift.complaints.all.some(c => c.kind === 'lawnMail')", 10);
+    const lawn129 = await read(`(()=>{
+      const ruts = mmm.shift.ruts;
+      const [ve, vn] = mmm.terrain.manifest.village;
+      const b129 = { x: 615266.87 - ve, z: vn - 5086811.59 };
+      const stops = mmm.shift.route.forDay(1).stops;
+      const stop129 = stops.find(s => s.hit.road.name === 'Shore Road' && s.index < mmm.props.mail.length
+        && Math.hypot(mmm.props.mail[s.index].x - b129.x, mmm.props.mail[s.index].z - b129.z) < 45);
+      return {
+        ruts: ruts.count,
+        lawns: ruts.lawns,
+        mailLawn: mmm.shift.mail.lawn,
+        complaint129: mmm.shift.complaints.all.some(c => c.kind === 'lawnDamage' && c.target === 129),
+        lawnMailCall: mmm.shift.complaints.all.some(c => c.kind === 'lawnMail'),
+        stop129: stop129 ? { index: stop129.index, road: stop129.hit.road.name } : null,
+        retiredCount: mmm.props.retiredMail.size,
+      };
+    })()`);
+    assert.ok(lawn129.ruts > 0 && lawn129.lawns >= 1, `Judique 129 gets lawn ruts (${JSON.stringify(lawn129)})`);
+    assert.ok(lawn129.mailLawn >= 1 && lawn129.lawnMailCall, `Judique 129 gets lawn mail (${JSON.stringify(lawn129)})`);
+    assert.equal(lawn129.complaint129, true, `Judique 129 files lawnDamage complaint (${JSON.stringify(lawn129)})`);
+    assert.ok(lawn129.stop129 && lawn129.stop129.index >= 340, `Judique 129 gets invented Shore Road stop (${JSON.stringify(lawn129)})`);
+    assert.ok(lawn129.retiredCount >= 18, `Judique retires gone and demoted mailboxes (${lawn129.retiredCount})`);
+    await shot('jmm-shore-129-lawn');
+    console.log(`PASS desktop: Judique building 129 on Shore Road gets lawn ruts (${lawn129.ruts}), lawn mail (${lawn129.mailLawn}), and Shore Road stop ${lawn129.stop129.index}`);
   }
 
   console.log(`PASS ${tag}: Judique Mail Madness title, store door, counter scene (${meshCount} meshes, ${drawCalls} calls), 3-visitor tally, re-entry and zero-penalty exit`);

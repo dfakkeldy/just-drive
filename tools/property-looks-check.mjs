@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Buildings, applyBuildingFoundations, buildingAppearance, buildingSites, readBuildingStyles } from '../web/src/buildings.ts';
 import { roofHeights } from '../web/src/drone.ts';
-import { applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices, mailboxBakeSignature } from '../web/src/property-looks.ts';
+import { addedLookMailboxes, applyPropertyLookPack, applyPropertyLooks, areaPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneMailboxIndices, mailboxBakeSignature, retiredMailboxBuildingIds } from '../web/src/property-looks.ts';
 import { leanPropertyLooks } from '../web/property-looks-build.ts';
 import { ChristmasDisplays } from '../web/src/christmas/display-builder.ts';
 import { buildingAnchors } from '../web/src/christmas/placement.ts';
@@ -989,13 +989,166 @@ const DEFAULT_STYLE = {
     assert.equal(res.buildings[0].ridge, 6.5, 'block building keeps surveyed ridge');
     assert.equal(res.roofBoxes.length, 0, 'block building emits no roofBox');
   }
-  // 9) ?looks=0 wiring guard in web/src/main.ts: looks=0 skips applyPropertyLooks so goneIds stays empty.
+  // 9) ?looks=0 wiring guard in web/src/main.ts: looks=0 skips applyPropertyLooks so goneIds stays empty,
+  // and propertyLooks.buildings feeds buildingList/properties as the single source of truth for building kinds.
   const mainText = fs.readFileSync('web/src/main.ts', 'utf8');
   assert.match(mainText, /params\.get\('looks'\)\s*!==\s*'0'[\s\S]{0,120}applyPropertyLooks/, 'main.ts gates applyPropertyLooks on ?looks=0');
   assert.match(mainText, /const goneIds\s*=\s*propertyLooks\?\.goneIds\s*\?\?\s*new Set/, 'main.ts leaves goneIds empty when ?looks=0');
+  assert.match(mainText, /const buildingList:\s*Building\[\]\s*\|\s*null\s*=\s*propertyLooks\s*\?\s*propertyLooks\.buildings\s*:\s*surveyedActive;/, 'main.ts feeds propertyLooks.buildings into buildingList as single source of truth');
+  assert.match(mainText, /const properties\s*=\s*buildingSites\(buildingList\s*\?\?\s*\[\]\);/, 'main.ts derives properties from look-updated buildingList');
   assert.match(mainText, /filterGoneServiceDrops\(/, 'main.ts filters gone service drops');
+  assert.match(mainText, /retiredMailboxBuildingIds\(/, 'main.ts retires demoted and gone building mailboxes');
   assert.match(mainText, /goneMailboxIndices\(/, 'main.ts retires gone mailboxes');
+  assert.match(mainText, /addedLookMailboxes\(/, 'main.ts adds runtime mailboxes for newly look-eligible houses');
+  assert.match(mainText, /const keptIds\s*=\s*new Set\(\(drawnBuildings\s*\?\?\s*\[\]\)\.map\(b\s*=>\s*b\.id\)\);/, 'main.ts matches extraRoofAt exclusions by building ID');
   assert.match(mainText, /!goneIds\.has\(b\.buildingId\s*\?\?\s*b\.id\)/, 'main.ts excludes gone buildings from extraRoofAt');
+
+  // 9b) Synthetic look kind override suite (runs without baked land):
+  // - Winged shed -> house propagates kind into b.site so buildingSites() sees kind === 'house'.
+  // - Shed -> house gets lawn ruts, lawn mail, yard props and an invented rural mailbox on the public road.
+  // - Reverse house -> shed / large / nearby barn loses lawn ruts, lawn mail, yard props and retires its baked mailbox.
+  {
+    const mkFootK = (cx, cy, len = 12, wid = 8) => [[cx - wid / 2, cy - len / 2], [cx + wid / 2, cy - len / 2], [cx + wid / 2, cy + len / 2], [cx - wid / 2, cy + len / 2]];
+    const kVillage = [617000, 5081000];
+    const wingedSite = {
+      id: 700, x: 617025, y: 5083100, ground: 12, axisDeg: 0, length: 14, width: 9, eave: 2.5, ridge: 4.2,
+      footprint: mkFootK(617025, 5083100, 14, 9), roof: 'gable', kind: 'shed', confidence: 0.9, nearRoad: 1,
+    };
+    const wingedPrimary = { ...wingedSite, buildingId: 700, site: wingedSite };
+    const wingedPart = { ...wingedSite, id: 701, buildingId: 700, x: 617033, y: 5083100, length: 6, width: 5, footprint: mkFootK(617033, 5083100, 6, 5) };
+    const promotedShed = {
+      id: 710, x: 617025, y: 5083300, ground: 12, axisDeg: 0, length: 12, width: 8, eave: 2.4, ridge: 4.1,
+      footprint: mkFootK(617025, 5083300), roof: 'gable', kind: 'shed', confidence: 0.9, nearRoad: 1,
+    };
+    const demotedHouse = {
+      id: 720, x: 617025, y: 5083500, ground: 12, axisDeg: 0, length: 12, width: 8, eave: 3.4, ridge: 5.5,
+      footprint: mkFootK(617025, 5083500), roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+    };
+    const keepHouse = {
+      id: 730, x: 616975, y: 5083500, ground: 12, axisDeg: 0, length: 12, width: 8, eave: 3.4, ridge: 5.5,
+      footprint: mkFootK(616975, 5083500), roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+    };
+    const kList = [wingedPrimary, wingedPart, promotedShed, demotedHouse, keepHouse];
+    const kPack = {
+      version: 1,
+      area: 'test',
+      groups: { g: { label: 'Test', roads: ['Shore Road'] } },
+      overrides: {
+        '700': { group: 'g', road: 'Shore Road', at: [617025, 5083100], kind: 'house', wall: '#e9dfc2' },
+        '710': { group: 'g', road: 'Shore Road', at: [617025, 5083300], kind: 'house', wall: '#e9dfc2' },
+        '720': { group: 'g', road: 'Shore Road', at: [617025, 5083500], kind: 'shed', wall: '#8a8d8f' },
+      },
+    };
+    const kApplied = applyPropertyLookPack(kPack, kList);
+    assert.ok(kApplied, 'look kind pack applied');
+    assert.deepEqual([...kApplied.kindOverrideIds].sort((a, b) => a - b), [700, 710, 720], 'kindOverrideIds tracks all look kind overrides');
+    const kRawSites = buildingSites(kList);
+    const kSites = buildingSites(kApplied.buildings);
+    assert.equal(kSites.find((b) => b.id === 700)?.kind, 'house', 'winged shed -> house propagates kind into buildingSites()');
+    assert.equal(kSites.find((b) => b.id === 710)?.kind, 'house', 'plain shed -> house propagates kind into buildingSites()');
+    assert.equal(kSites.find((b) => b.id === 720)?.kind, 'shed', 'reverse house -> shed propagates kind into buildingSites()');
+
+    const kFlatTerrain = {
+      low: false, exag: 1, seaLevel: 0,
+      manifest: { size: 16384, origin: [609000, 5089000], village: kVillage },
+      heightAt: () => 12,
+      surfaceAt: (x) => ({ level: 8, canopy: 0, roadDist: Math.abs(x), halfWidth: 3.5, kind: 0, deck: false, water: false, mineral: false, lotAsphalt: false }),
+      paved: null,
+    };
+    const driveLawn = (buildings, worldX, worldZ) => {
+      const hits = [];
+      const r = new Ruts(kFlatTerrain, buildings, kVillage, false, (id) => hits.push(id));
+      for (let step = 0; step < 8; step++) {
+        r.update({ x: worldX, z: worldZ - step * 1.0, y: 12, vx: 0, vz: -4, heading: 0, airborne: false, spec: { locomotion: 'wheels' } }, step);
+      }
+      return { count: r.count, hits };
+    };
+    const dropMail = (buildings, worldX, worldZ) => {
+      const m = new Mail(kFlatTerrain, null, buildings, kVillage, false);
+      m['miss']({ x: worldX, y: 12, z: worldZ, kind: 0 });
+      return { lawn: m.lawn, ditch: m.ditch };
+    };
+    // Promoted shed 710 at (25, -2300) gets lawn ruts + lawn mail only after look kinds apply.
+    assert.equal(driveLawn(kRawSites, 30, -2300).count, 0, 'control: baked shed 710 gets 0 ruts');
+    assert.deepEqual(dropMail(kRawSites, 30, -2300), { lawn: 0, ditch: 1 }, 'control: baked shed 710 gets ditch mail');
+    assert.ok(driveLawn(kSites, 30, -2300).hits.includes(710), 'look-promoted house 710 gets lawn ruts and complaint');
+    assert.deepEqual(dropMail(kSites, 30, -2300), { lawn: 1, ditch: 0 }, 'look-promoted house 710 gets lawn mail');
+    // Winged promoted shed 700 at (25, -2100) also gets lawn ruts + lawn mail.
+    assert.ok(driveLawn(kSites, 30, -2100).hits.includes(700), 'winged look-promoted house 700 gets lawn ruts');
+    assert.deepEqual(dropMail(kSites, 30, -2100), { lawn: 1, ditch: 0 }, 'winged look-promoted house 700 gets lawn mail');
+    // Reverse demoted house 720 at (25, -2500) loses lawn ruts + lawn mail (while opposite keepHouse 730 at -25 is 55 m away).
+    assert.ok(driveLawn(kRawSites, 30, -2500).hits.includes(720), 'control: baked house 720 gets ruts');
+    assert.equal(driveLawn(kSites, 30, -2500).count, 0, 'demoted shed 720 gets 0 ruts');
+    assert.deepEqual(dropMail(kSites, 30, -2500), { lawn: 0, ditch: 1 }, 'demoted shed 720 gets ditch mail');
+
+    // Mailboxes: demoted house 720 retires its baked mailbox (without touching neighbour 730); promoted 700 and 710 gain invented boxes.
+    const kRoads = [{ id: 1, name: 'Shore Road', kind: 2, halfWidth: 3.0, bridge: false, pts: [[617000, 5083000], [617000, 5083600]] }];
+    const sig720 = mailboxBakeSignature(demotedHouse.x, demotedHouse.y, false);
+    const sig730 = mailboxBakeSignature(keepHouse.x, keepHouse.y, false);
+    const kBakedBoxes = [
+      { x: 617004.6, y: 5083502.5, heading: 270, ...sig720, group: null },
+      { x: 616995.4, y: 5083502.5, heading: 90, ...sig730, group: null },
+    ];
+    const kRetIds = retiredMailboxBuildingIds(kRawSites, kSites, kApplied.goneIds, kApplied.kindOverrideIds, 'judique');
+    assert.deepEqual([...kRetIds], [720], 'retiredMailboxBuildingIds selects demoted house 720');
+    const kRetIdx = goneMailboxIndices(kRawSites, kRetIds, kBakedBoxes, kRoads, 'judique');
+    assert.deepEqual([...kRetIdx], [0], 'demoted house 720 retires baked box 0 and keeps neighbour box 1');
+    const kAdded = addedLookMailboxes({
+      areaId: 'judique', village: kVillage, rawProperties: kRawSites, activeProperties: kSites,
+      allBuildings: kApplied.buildings, kindOverrideIds: kApplied.kindOverrideIds,
+      existingMailboxes: kBakedBoxes, retiredIndices: kRetIdx, communityBoxes: [], roads: kRoads,
+    });
+    assert.equal(kAdded.length, 2, 'promoted winged house 700 and shed 710 each gain an invented rural mailbox');
+    assert.ok(kAdded.every((m) => Math.abs(m.x - 617004.6) < 0.05 && m.group === null), 'new mailboxes stand on house-side road shoulder');
+
+    // Newly standalone barns: a barn with no override of its own becomes eligible when its only nearby house (< 60 m) is demoted or marked gone.
+    const barnRaw = {
+      id: 800, x: 617025, y: 5083100, ground: 10, axisDeg: 0, length: 16, width: 10, eave: 3.0, ridge: 6.2,
+      footprint: mkFoot(617025, 5083100, 16, 10), roof: 'gable', kind: 'barn', confidence: 0.9, nearRoad: 1,
+    };
+    const nearHouse = {
+      id: 810, x: 617025, y: 5083145, ground: 10, axisDeg: 0, length: 12, width: 8, eave: 2.8, ridge: 5.0,
+      footprint: mkFoot(617025, 5083145, 12, 8), roof: 'gable', kind: 'house', confidence: 0.9, nearRoad: 1,
+    };
+    const barnDemotePack = {
+      version: 1, area: 'judique', groups: { g: { label: 'G', roads: ['Shore Road'] } },
+      overrides: { '810': { group: 'g', road: 'Shore Road', at: [617025, 5083145], kind: 'shed' } },
+    };
+    const barnDemoteRes = applyPropertyLookPack(barnDemotePack, [barnRaw, nearHouse], {});
+    const barnDemoteAdded = addedLookMailboxes({
+      areaId: 'judique', village: kVillage, rawProperties: [barnRaw, nearHouse],
+      activeProperties: buildingSites(barnDemoteRes.buildings), allBuildings: barnDemoteRes.buildings,
+      kindOverrideIds: barnDemoteRes.kindOverrideIds, existingMailboxes: [], communityBoxes: [], roads: kRoads,
+    });
+    assert.equal(barnDemoteAdded.length, 1, 'barn uncovered by demoting its nearby house gains a mailbox without its own override');
+    const barnGonePack = {
+      version: 1, area: 'judique', groups: { g: { label: 'G', roads: ['Shore Road'] } },
+      overrides: { '810': { group: 'g', road: 'Shore Road', at: [617025, 5083145], gone: true } },
+    };
+    const barnGoneRes = applyPropertyLookPack(barnGonePack, [barnRaw, nearHouse], {});
+    const barnGoneAdded = addedLookMailboxes({
+      areaId: 'judique', village: kVillage, rawProperties: [barnRaw, nearHouse],
+      activeProperties: buildingSites(barnGoneRes.buildings), allBuildings: barnGoneRes.buildings,
+      kindOverrideIds: barnGoneRes.kindOverrideIds, existingMailboxes: [], communityBoxes: [], roads: kRoads,
+    });
+    assert.equal(barnGoneAdded.length, 1, 'barn uncovered by marking its nearby house gone gains a mailbox even with empty kindOverrideIds');
+
+    // Placement safety: bounds and shoulder water veto reject out-of-bounds or underwater shoulders.
+    const oobAdded = addedLookMailboxes({
+      areaId: 'judique', village: kVillage, rawProperties: [barnRaw, nearHouse],
+      activeProperties: buildingSites(barnDemoteRes.buildings), allBuildings: barnDemoteRes.buildings,
+      kindOverrideIds: barnDemoteRes.kindOverrideIds, existingMailboxes: [], communityBoxes: [], roads: kRoads,
+      bounds: [616000, 5080000, 617000, 5083000],
+    });
+    assert.equal(oobAdded.length, 0, 'bounds veto rejects mailboxes outside area mid box');
+    const wetAdded = addedLookMailboxes({
+      areaId: 'judique', village: kVillage, rawProperties: [barnRaw, nearHouse],
+      activeProperties: buildingSites(barnDemoteRes.buildings), allBuildings: barnDemoteRes.buildings,
+      kindOverrideIds: barnDemoteRes.kindOverrideIds, existingMailboxes: [], communityBoxes: [], roads: kRoads,
+      groundAt: () => -0.5,
+    });
+    assert.equal(wetAdded.length, 0, 'groundAt water veto rejects underwater shoulders (<= -0.2 m)');
+  }
 
   // 10) Block-shaped large buildings receive look overrides while storage tanks stay skipped.
   const blockPrimary = {
@@ -1933,6 +2086,75 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
       }
     }
     console.log(`PASS property-looks judique mail invariance: ${judiqueApplied.goneIds.size} gone buildings retired ${jRetired.size} mailboxes with zero drift on remaining stops`);
+
+    // Land-backed Judique Shore Road look-kind proof: building 129 (baked shed -> look house) gains lawn ruts,
+    // lawn mail and a Shore Road mail stop; reverse building 91 (baked house -> look shed) loses them.
+    {
+      const jLookBuildings = applyPropertyLooks('judique', judiqueRaw, judiqueBaked);
+      assert.ok(jLookBuildings, 'Judique property looks apply to raw buildings');
+      const jLookSites = buildingSites(jLookBuildings.buildings);
+      const raw129 = judiqueSites.find((b) => b.id === 129);
+      const look129 = jLookSites.find((b) => b.id === 129);
+      const raw91 = judiqueSites.find((b) => b.id === 91);
+      const look91 = jLookSites.find((b) => b.id === 91);
+      assert.equal(raw129?.kind, 'shed', 'Judique 129 baked kind is shed');
+      assert.equal(look129?.kind, 'house', 'Judique 129 look kind is house');
+      assert.equal(raw91?.kind, 'house', 'Judique 91 baked kind is house');
+      assert.equal(look91?.kind, 'shed', 'Judique 91 look kind is shed');
+
+      const jLawnTerrain = {
+        low: false, exag: 1, seaLevel: 0,
+        manifest: judiqueManifest,
+        heightAt: () => 6,
+        surfaceAt: () => ({ level: 8, canopy: 0, roadDist: 20, halfWidth: 3, kind: 0, deck: false, water: false, mineral: false, lotAsphalt: false }),
+        paved: null,
+      };
+      const wx129 = look129.x - judiqueManifest.village[0], wz129 = judiqueManifest.village[1] - look129.y;
+      const wx91 = look91.x - judiqueManifest.village[0], wz91 = judiqueManifest.village[1] - look91.y;
+      const runRutsAt = (list, wx, wz) => {
+        const hits = [];
+        const r = new Ruts(jLawnTerrain, list, judiqueManifest.village, false, (id) => hits.push(id));
+        for (let step = 0; step < 8; step++) {
+          r.update({ x: wx + 8, z: wz - step * 1.0, y: 6, vx: 0, vz: -4, heading: 0, airborne: false, spec: { locomotion: 'wheels' } }, step);
+        }
+        return { count: r.count, hits };
+      };
+      const runMailAt = (list, wx, wz) => {
+        const m = new Mail(jLawnTerrain, null, list, judiqueManifest.village, false);
+        m['miss']({ x: wx + 8, y: 6, z: wz, kind: 0 });
+        return { lawn: m.lawn, ditch: m.ditch };
+      };
+      assert.equal(runRutsAt(judiqueSites, wx129, wz129).hits.includes(129), false, 'control: baked Judique 129 gets no lawn ruts');
+      assert.equal(runMailAt(judiqueSites, wx129, wz129).lawn, 0, 'control: baked Judique 129 gets no lawn mail');
+      assert.equal(runRutsAt(jLookSites, wx129, wz129).hits.includes(129), true, 'Judique 129 gets lawn ruts after look kind');
+      assert.equal(runMailAt(jLookSites, wx129, wz129).lawn, 1, 'Judique 129 gets lawn mail after look kind');
+      assert.equal(runRutsAt(judiqueSites, wx91, wz91).hits.includes(91), true, 'control: baked Judique 91 gets lawn ruts');
+      assert.equal(runRutsAt(jLookSites, wx91, wz91).hits.includes(91), false, 'demoted Judique 91 gets no lawn ruts');
+      assert.equal(runMailAt([raw91], wx91, wz91).lawn, 1, 'control: baked Judique 91 gets lawn mail');
+      assert.equal(runMailAt([look91], wx91, wz91).lawn, 0, 'demoted Judique 91 gets no lawn mail');
+
+      const jRetIds = retiredMailboxBuildingIds(judiqueSites, jLookSites, jLookBuildings.goneIds, jLookBuildings.kindOverrideIds, 'judique');
+      assert.ok(jRetIds.has(91), 'demoted Shore Road building 91 is retired');
+      const jRetAll = goneMailboxIndices(judiqueSites, jRetIds, jPropsRaw.mailboxes, judiqueRoads, 'judique');
+      const jAdded = addedLookMailboxes({
+        areaId: 'judique', village: judiqueManifest.village, rawProperties: judiqueSites, activeProperties: jLookSites,
+        allBuildings: jLookBuildings.buildings, kindOverrideIds: jLookBuildings.kindOverrideIds,
+        existingMailboxes: jPropsRaw.mailboxes, retiredIndices: jRetAll,
+        communityBoxes: jPropsRaw.communityBoxes ?? [], roads: judiqueRoads, bounds: judiqueManifest.mid,
+      });
+      const box129IdxOffset = jAdded.findIndex((m) => Math.hypot(m.x - look129.x, m.y - look129.y) < 45);
+      assert.ok(box129IdxOffset >= 0, 'Judique 129 gains an invented mailbox on Shore Road');
+      const jpFull = new Props({ ...jPropsRaw, mailboxes: [...jPropsRaw.mailboxes, ...jAdded] }, judiqueManifest.village, jFlat, undefined, [], new Map(), undefined, jRetAll);
+      const jrFull = new Route(jRoadsNet, jpFull, true, 'judique');
+      const stop129 = jrFull.members.get(jPropsRaw.mailboxes.length + box129IdxOffset);
+      assert.equal(stop129?.hit.road.name, 'Shore Road', 'Judique 129 mailbox is a Shore Road mail stop');
+      assert.ok(jrFull.forDay(1).stops.some((s) => s.index === stop129.index), 'Judique 129 mailbox is served on Run 1');
+      for (const run of jrFull.runs) {
+        assert.ok(run.start && run.stops.length > 0, `Judique ${run.name} keeps start and stops`);
+        assert.ok(run.stops.every((s) => !jRetAll.has(s.index)), `Judique ${run.name} serves no retired stop`);
+      }
+      console.log(`PASS property-looks judique kind-aware mail: building 129 gets lawn ruts, lawn mail and Shore Road stop ${stop129.index}; ${jAdded.length} added, ${jRetAll.size} retired`);
+    }
   }
   console.log(`PASS property-looks judique: ${judiqueCount} overrides; normal ${afterNormal.triangles} <= ${beforeNormal.triangles}; desktop ${afterDesk.triangles} <= ${beforeDesk.triangles}; all ${jCells.size} phone cells did not grow`);
   for (const mesh of [beforeNormal, afterNormal, beforeDesk, afterDesk, beforeLow, afterLow]) {
@@ -2261,9 +2483,27 @@ if (fs.existsSync(`${glTerrain}/manifest.json`) && fs.existsSync(`${glTerrain}/b
     const goneIds = applied?.goneIds ?? new Set();
     const activeSites = filterGoneBuildings(sites, goneIds);
     const activeRaw = filterGoneBuildings(raw, goneIds);
-    const retiredBoxes = propsData && goneIds.size
-      ? goneMailboxIndices(sites, goneIds, propsData.mailboxes, roads)
+    const kindOverrideIds = applied?.kindOverrideIds ?? new Set();
+    const activeLookSites = buildingSites(applied ? applied.buildings : activeRaw);
+    const retiredAllIds = retiredMailboxBuildingIds(sites, activeLookSites, goneIds, kindOverrideIds, area);
+    const retiredBoxes = propsData && retiredAllIds.size
+      ? goneMailboxIndices(sites, retiredAllIds, propsData.mailboxes, roads, area)
       : new Set();
+    const addedBoxes = propsData && applied
+      ? addedLookMailboxes({
+        areaId: area, village: manifest.village, rawProperties: sites, activeProperties: activeLookSites,
+        allBuildings: applied.buildings, kindOverrideIds, existingMailboxes: propsData.mailboxes,
+        retiredIndices: retiredBoxes, communityBoxes: propsData.communityBoxes ?? [],
+        roads, bounds: manifest.mid,
+      })
+      : [];
+    if (manifest.mid) {
+      const [xmin, ymin, xmax, ymax] = manifest.mid;
+      for (const m of addedBoxes) {
+        assert.ok(m.x >= xmin && m.x <= xmax && m.y >= ymin && m.y <= ymax,
+          `added look mailbox in ${area} at [${m.x}, ${m.y}] must stay inside mid bounds`);
+      }
+    }
     const lotProps = chooseLotProps({
       houses: activeSites.filter((b) => (effKind.get(b.id) ?? b.kind) === 'house').map((b) => ({
         id: b.buildingId ?? b.id,
@@ -2288,7 +2528,7 @@ if (fs.existsSync(`${glTerrain}/manifest.json`) && fs.existsSync(`${glTerrain}/b
       const arr = lotByHouse.get(String(p.house));
       if (arr) arr.push(rec); else lotByHouse.set(String(p.house), [rec]);
     }
-    loaded.push({ area, mid: manifest.mid, sites, primById, styles: harmonized.styles, overrides: pack?.overrides ?? {}, goneIds, lotByHouse });
+    loaded.push({ area, mid: manifest.mid, sites, primById, styles: harmonized.styles, overrides: pack?.overrides ?? {}, goneIds, lotByHouse, addedBoxes });
   }
   const linearColor = (hex) => {
     const c = new THREE.Color(hex);
@@ -2430,6 +2670,26 @@ if (fs.existsSync(`${glTerrain}/manifest.json`) && fs.existsSync(`${glTerrain}/b
     if (mb) {
       for (const bid of ['1370', '1665']) {
         assert.equal(mb.primById.get(bid)?.kind, 'barn', `Mabou building ${bid} must keep its overridden kind=barn`);
+      }
+    }
+    // Verify shared added mailboxes match style/tilt/parcelBox across overlapping areas (including Mabou <-> Port Hood).
+    const ph = loaded.find((x) => x.area === 'porthood');
+    if (mb && ph && mb.mid && ph.mid) {
+      const ox0 = Math.max(mb.mid[0], ph.mid[0]), oy0 = Math.max(mb.mid[1], ph.mid[1]);
+      const ox1 = Math.min(mb.mid[2], ph.mid[2]), oy1 = Math.min(mb.mid[3], ph.mid[3]);
+      const inOv = (m) => m.x >= ox0 && m.x <= ox1 && m.y >= oy0 && m.y <= oy1;
+      const mbOv = mb.addedBoxes.filter(inOv);
+      const phOv = ph.addedBoxes.filter(inOv);
+      assert.ok(mbOv.length >= 20 && mbOv.length === phOv.length,
+        `Mabou/Port Hood overlap added mailbox count mismatch: mabou=${mbOv.length}, porthood=${phOv.length}`);
+      for (const ma of mbOv) {
+        const match = phOv.find((mp) => Math.hypot(ma.x - mp.x, ma.y - mp.y) < 10);
+        assert.ok(match, `Mabou overlap mailbox at [${ma.x}, ${ma.y}] missing in Port Hood`);
+        assert.deepEqual(
+          { style: ma.style, tilt: ma.tilt, parcelBox: ma.parcelBox },
+          { style: match.style, tilt: match.tilt, parcelBox: match.parcelBox },
+          `Mabou/Port Hood overlap mailbox signature mismatch at [${ma.x}, ${ma.y}]`,
+        );
       }
     }
     // Land-backed mutation self-tests: catch override drift, un-overridden style drift, kind drift, and West Bay seam drift.

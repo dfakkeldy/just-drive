@@ -53,9 +53,12 @@ assert.ok(sites.every((b) => b.buildingId === undefined || b.buildingId === b.id
     /^const yardDogSite = ERA\.modern && AREA\.yardDog && buildingList && props \? YardDogSite\.create\(\{$/,
     // Lot props need every footprint for clearance. Only properties can supply a candidate house.
     /^const lotPropList = ERA\.modern && buildingList && params\.get\('lotprops'\) !== '0' \? chooseLotProps\(\{$/,
-    /^buildings: buildingList\.map\(b => \(\{ id: b\.buildingId \?\? b\.id, footprint: b\.footprint\.map\(\(\[e, n\]\): \[number, number\] => \[e - VE, VN - n\]\) \}\)\),$/];
+    /^buildings: buildingList\.map\(b => \(\{ id: b\.buildingId \?\? b\.id, footprint: b\.footprint\.map\(\(\[e, n\]\): \[number, number\] => \[e - VE, VN - n\]\) \}\)\),$/,
+    // Runtime look mailboxes need every wing envelope for wall clearance; candidate houses come from `activeProperties: properties`.
+    /^allBuildings: buildingList \?\? \[\],$/];
   assert.match(main, /YardDogSite\.create\(\{[^}]*houses: properties\.filter\(/, 'the yard dog counts houses from the properties, not from the list with wings');
   assert.match(main, /chooseLotProps\(\{\s*houses: properties\.filter\(/, 'lot props choose houses from the property list');
+  assert.match(main, /addedLookMailboxes\(\{[^}]*activeProperties: properties,/, 'runtime look mailboxes choose candidate houses from the property list');
   const stray = uses.filter((line) => !allowed.some((re) => re.test(line.trim())));
   assert.deepEqual(stray, [], 'unexpected use of the list with wings in main.ts');
   const ruts = fs.readFileSync(`${process.env.MMM_ROOT}/web/src/ruts.ts`, 'utf8');

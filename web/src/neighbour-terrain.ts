@@ -377,7 +377,7 @@ export class NeighbourTerrain {
         const d = Math.hypot(dx, dz);
         if (d < minDist) { minDist = d; nearestCrossing = c; }
         if (mailMode && d <= MANIFEST_TRIGGER_DIST) {
-          if (d < 60 || !hasDir || ((dx * camDirX + dz * camDirZ) / Math.max(1, d)) > 0.1) {
+          if (!hasDir || ((dx * camDirX + dz * camDirZ) / Math.max(1, d)) > (d < 60 ? -0.35 : 0.1)) {
             facingCrossing = true;
           }
         }

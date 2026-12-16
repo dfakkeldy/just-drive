@@ -191,7 +191,7 @@ export class Shift {
     if (this.fired || this.ended || this.career.stormCarried) return;
     const next = stayHomeCareer(this.career, this.remaining, this.run.stops.map(s => s.index));
     next.carryover = Array.from({ length: this.remaining.length }, (_, i) => next.carryover[i] ?? 0);
-    if (this.areaId === 'mabou' && this.props && (this.props.mail.length === 468 && this.props.sites.length === 7 ||
+    if (this.areaId === 'mabou' && this.props && (this.props.mail.length >= 468 && this.props.sites.length === 7 ||
       this.props.mail.length === 469 && this.props.sites.length === 6 && this.career.mailCount !== undefined)) {
       next.mailCount = this.props.mail.length;
     }
@@ -536,7 +536,7 @@ export class Shift {
     for (const stop of this.run.stops) this.next.carryover[stop.index] = this.remaining[stop.index];
     // Dense arrays survive JSON round trips and storage validation.
     this.next.carryover = Array.from({ length: this.remaining.length }, (_, i) => this.next.carryover[i] ?? 0);
-    if (this.areaId === 'mabou' && this.props && (this.props.mail.length === 468 && this.props.sites.length === 7 ||
+    if (this.areaId === 'mabou' && this.props && (this.props.mail.length >= 468 && this.props.sites.length === 7 ||
       this.props.mail.length === 469 && this.props.sites.length === 6 && this.career.mailCount !== undefined)) {
       this.next.mailCount = this.props.mail.length;
     }
