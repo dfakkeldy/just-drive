@@ -64,6 +64,8 @@ interface PolyIndex {
   readonly maxN: number;
   readonly binStart: Int32Array;
   readonly binEnd: Int32Array;
+  readonly binMinN: Float64Array;
+  readonly binMaxN: Float64Array;
   readonly binCount: number;
 }
 
@@ -93,23 +95,30 @@ function buildIndex(points: readonly (readonly [number, number])[]): PolyIndex {
   const binCount = Math.max(1, Math.ceil((maxE - minE) / BIN_SIZE) + 1);
   const binStart = new Int32Array(binCount).fill(nSeg);
   const binEnd = new Int32Array(binCount).fill(0);
+  const binMinN = new Float64Array(binCount).fill(Infinity);
+  const binMaxN = new Float64Array(binCount).fill(-Infinity);
   for (let i = 0; i < nSeg; i++) {
     const lo = Math.min(ax[i], ax[i] + dx[i]) - BIN_PAD;
     const hi = Math.max(ax[i], ax[i] + dx[i]) + BIN_PAD;
+    const loN = Math.min(ay[i], ay[i] + dy[i]) - BIN_PAD;
+    const hiN = Math.max(ay[i], ay[i] + dy[i]) + BIN_PAD;
     const b0 = Math.max(0, Math.floor((lo - minE) / BIN_SIZE));
     const b1 = Math.min(binCount - 1, Math.floor((hi - minE) / BIN_SIZE));
     for (let b = b0; b <= b1; b++) {
       if (i < binStart[b]) binStart[b] = i;
       if (i + 1 > binEnd[b]) binEnd[b] = i + 1;
+      if (loN < binMinN[b]) binMinN[b] = loN;
+      if (hiN > binMaxN[b]) binMaxN[b] = hiN;
     }
   }
-  return { ax, ay, dx, dy, invLen2, minE, maxE, minN, maxN, binStart, binEnd, binCount };
+  return { ax, ay, dx, dy, invLen2, minE, maxE, minN, maxN, binStart, binEnd, binMinN, binMaxN, binCount };
 }
 
 /** Exact nearest point and signed lateral offset (same sign as 25_bake_road_fields.py: positive on right/SE). */
 function queryIndex(idx: PolyIndex, e: number, n: number, out: Hit): boolean {
   if (e < idx.minE - BIN_PAD || e > idx.maxE + BIN_PAD || n < idx.minN - BIN_PAD || n > idx.maxN + BIN_PAD) return false;
   const b = Math.max(0, Math.min(idx.binCount - 1, Math.floor((e - idx.minE) / BIN_SIZE)));
+  if (n < idx.binMinN[b] || n > idx.binMaxN[b]) return false;
   const start = idx.binStart[b], end = idx.binEnd[b];
   if (start >= end) return false;
   let bestD2 = Infinity, bestI = -1, bestT = 0;
@@ -741,6 +750,7 @@ export class CausewayBoulders {
     const dz = Math.max(b[1] - camera.z, 0, camera.z - b[3]);
     this.group.visible = this.enabled && Math.hypot(dx, dz) < 1400;
     if (!this.group.visible) return;
+    if ((this.terrain.pending ?? 0) > 0) return;
     // Track only the drawn tiles intersecting the causeway box so distant tile loads/evictions trigger zero refits.
     const stamp = this.terrain.drawnOver(b[0], b[1], b[2], b[3]);
     if (!stamp || stamp === this.stamp) return;

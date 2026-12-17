@@ -54,28 +54,116 @@ export function waterTowersForArea(area: string): readonly WaterTowerSpec[] {
   return WATER_TOWERS.filter(t => (t.areas as readonly string[]).includes(area));
 }
 
+interface CanopyExclusionEntry {
+  readonly e: number;
+  readonly n: number;
+  readonly r: number;
+  readonly ve: number;
+  readonly vn: number;
+  readonly vr: number;
+}
+
+interface CanopyExclusionGrid {
+  readonly minE: number;
+  readonly maxE: number;
+  readonly minN: number;
+  readonly maxN: number;
+  readonly cols: number;
+  readonly rows: number;
+  readonly cells: readonly (readonly CanopyExclusionEntry[] | null)[];
+}
+
+const CANOPY_GRID_CELL = 128;
+
+function buildCanopyExclusionGrid(specs: readonly WaterTowerSpec[]): CanopyExclusionGrid | null {
+  if (specs.length === 0) return null;
+  let minE = Infinity, maxE = -Infinity, minN = Infinity, maxN = -Infinity;
+  const entries: CanopyExclusionEntry[] = [];
+  for (const t of specs) {
+    const r = t.diameter / 2 + 2.0;
+    let ve = 0, vn = 0, vr = 0;
+    if (t.valveHouse) {
+      const a = t.valveHouse.azDeg * Math.PI / 180;
+      ve = t.e + Math.sin(a) * t.valveHouse.dist;
+      vn = t.n + Math.cos(a) * t.valveHouse.dist;
+      vr = Math.hypot(t.valveHouse.width, t.valveHouse.depth) / 2 + 1.5;
+      if (ve - vr < minE) minE = ve - vr;
+      if (ve + vr > maxE) maxE = ve + vr;
+      if (vn - vr < minN) minN = vn - vr;
+      if (vn + vr > maxN) maxN = vn + vr;
+    }
+    if (t.e - r < minE) minE = t.e - r;
+    if (t.e + r > maxE) maxE = t.e + r;
+    if (t.n - r < minN) minN = t.n - r;
+    if (t.n + r > maxN) maxN = t.n + r;
+    entries.push({ e: t.e, n: t.n, r, ve, vn, vr });
+  }
+  const cols = Math.floor((maxE - minE) / CANOPY_GRID_CELL) + 1;
+  const rows = Math.floor((maxN - minN) / CANOPY_GRID_CELL) + 1;
+  const cells: (CanopyExclusionEntry[] | null)[] = new Array(cols * rows).fill(null);
+  const insert = (cx: number, cn: number, cr: number, entry: CanopyExclusionEntry) => {
+    const pad = cr + 1e-6;
+    const c0 = Math.max(0, Math.floor((cx - pad - minE) / CANOPY_GRID_CELL));
+    const c1 = Math.min(cols - 1, Math.floor((cx + pad - minE) / CANOPY_GRID_CELL));
+    const r0 = Math.max(0, Math.floor((cn - pad - minN) / CANOPY_GRID_CELL));
+    const r1 = Math.min(rows - 1, Math.floor((cn + pad - minN) / CANOPY_GRID_CELL));
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        const idx = row * cols + col;
+        let bucket = cells[idx];
+        if (!bucket) { bucket = []; cells[idx] = bucket; }
+        if (!bucket.includes(entry)) bucket.push(entry);
+      }
+    }
+  };
+  for (const entry of entries) {
+    insert(entry.e, entry.n, entry.r, entry);
+    if (entry.vr > 0) insert(entry.ve, entry.vn, entry.vr, entry);
+  }
+  return { minE, maxE, minN, maxN, cols, rows, cells };
+}
+
+function queryCanopyExclusionGrid(grid: CanopyExclusionGrid, east: number, north: number): boolean {
+  if (east < grid.minE || east > grid.maxE || north < grid.minN || north > grid.maxN) return false;
+  const col = Math.floor((east - grid.minE) / CANOPY_GRID_CELL);
+  const row = Math.floor((north - grid.minN) / CANOPY_GRID_CELL);
+  const bucket = grid.cells[row * grid.cols + col];
+  if (!bucket) return false;
+  for (let i = 0; i < bucket.length; i++) {
+    const t = bucket[i];
+    const r = t.r;
+    const de = east - t.e;
+    const dn = north - t.n;
+    if (de * de + dn * dn <= r * r) return true;
+    if (t.vr > 0) {
+      const vr = t.vr;
+      const vde = east - t.ve;
+      const vdn = north - t.vn;
+      if (vde * vde + vdn * vdn <= vr * vr) return true;
+    }
+  }
+  return false;
+}
+
+const CANOPY_GRID_CACHE = new Map<string, CanopyExclusionGrid | null>();
+
+function canopyGridForArea(area?: string): CanopyExclusionGrid | null {
+  const key = area ?? '';
+  let grid = CANOPY_GRID_CACHE.get(key);
+  if (grid === undefined) {
+    grid = buildCanopyExclusionGrid(area ? waterTowersForArea(area) : WATER_TOWERS);
+    CANOPY_GRID_CACHE.set(key, grid);
+  }
+  return grid;
+}
+
 /**
  * Clears baked HRDEM DSM canopy returns inside every water tower and tank footprint (+ 2 m margin)
  * so trees do not poke through the tank walls or roof domes.
  */
 export function waterTowerCanopyExcludes(east: number, north: number, area?: string): boolean {
-  for (const t of WATER_TOWERS) {
-    if (area && !(t.areas as readonly string[]).includes(area)) continue;
-    const r = t.diameter / 2 + 2.0;
-    const de = east - t.e;
-    const dn = north - t.n;
-    if (de * de + dn * dn <= r * r) return true;
-    if (t.valveHouse) {
-      const a = t.valveHouse.azDeg * Math.PI / 180;
-      const ve = t.e + Math.sin(a) * t.valveHouse.dist;
-      const vn = t.n + Math.cos(a) * t.valveHouse.dist;
-      const vr = Math.hypot(t.valveHouse.width, t.valveHouse.depth) / 2 + 1.5;
-      const vde = east - ve;
-      const vdn = north - vn;
-      if (vde * vde + vdn * vdn <= vr * vr) return true;
-    }
-  }
-  return false;
+  const grid = canopyGridForArea(area);
+  return grid ? queryCanopyExclusionGrid(grid, east, north) : false;
 }
 
 interface MeshBuilder {
@@ -517,7 +605,27 @@ export class WaterTowers {
     const { geometry, circles, solids } = buildWaterTowers(specs, village, exag, sea, low);
     this.circles = circles;
     this.solids = solids;
-    this.excludesCanopy = (e: number, n: number) => waterTowerCanopyExcludes(e, n, area);
+    const canopyGrid = canopyGridForArea(area);
+    if (canopyGrid) {
+      const { minE, maxE, minN, maxN, cols, cells } = canopyGrid;
+      this.excludesCanopy = (e: number, n: number) => {
+        if (e < minE || e > maxE || n < minN || n > maxN) return false;
+        const bucket = cells[Math.floor((n - minN) / CANOPY_GRID_CELL) * cols + Math.floor((e - minE) / CANOPY_GRID_CELL)];
+        if (!bucket) return false;
+        for (let i = 0; i < bucket.length; i++) {
+          const t = bucket[i];
+          const de = e - t.e, dn = n - t.n;
+          if (de * de + dn * dn <= t.r * t.r) return true;
+          if (t.vr > 0) {
+            const vde = e - t.ve, vdn = n - t.vn;
+            if (vde * vde + vdn * vdn <= t.vr * t.vr) return true;
+          }
+        }
+        return false;
+      };
+    } else {
+      this.excludesCanopy = () => false;
+    }
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.name = 'water-towers-merged';

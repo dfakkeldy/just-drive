@@ -48,8 +48,8 @@ const settle = async () => { for (let i = 0; i < 120; i++) { await sleep(500); i
 const aim = `(()=>{const {shift:s,props:p,roads:r,vehicle:v}=mmm;
   const ids=s.run.rural.filter(i=>!p.mail[i].motion.down&&s.placeAt(p.mail[i].x,p.mail[i].z)==='route'&&r.nearest(p.mail[i].x,p.mail[i].z,25));
   ids.sort((a,b)=>Math.hypot(p.mail[a].x-v.x,p.mail[a].z-v.z)-Math.hypot(p.mail[b].x-v.x,p.mail[b].z-v.z));
-  const i=ids[0],b=p.mail[i],h=r.nearest(b.x,b.z,25),q=h.road.pts,dx=q[h.seg+1][0]-q[h.seg][0],dz=-(q[h.seg+1][1]-q[h.seg][1]),l=Math.hypot(dx,dz);
-  const heading=Math.atan2(dx/l,-(dz/l)),x=b.x-7*Math.sin(heading),z=b.z+7*Math.cos(heading);
+  const i=ids[0],b=p.mail[i],h=r.nearest(b.x,b.z,25);
+  const heading=h.heading,x=b.x-7*Math.sin(heading),z=b.z+7*Math.cos(heading);
   window.firedQA={index:i,x,z,heading};return {index:i,box:{x:b.x,z:b.z},road:h.road.name};})()`;
 async function knock() {
   const target = await read(aim);

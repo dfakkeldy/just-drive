@@ -324,6 +324,10 @@ export class CanalLockSite implements Site {
   readonly box: [number, number, number, number];
   private readonly ve: number;
   private readonly vn: number;
+  private readonly excMinE: number;
+  private readonly excMaxE: number;
+  private readonly excMinN: number;
+  private readonly excMaxN: number;
 
   static forArea(areaId: string, village: readonly [number, number], exag: number, seaLevel: number): CanalLockSite | null {
     if (!LOCK_AREAS.has(areaId)) return null;
@@ -350,6 +354,10 @@ export class CanalLockSite implements Site {
       if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
     this.box = [x0, z0, x1, z1];
+    this.excMinE = x0 + this.ve;
+    this.excMaxE = x1 + this.ve;
+    this.excMinN = this.vn - z1;
+    this.excMaxN = this.vn - z0;
   }
 
   private wallRangeMask(s: number, side: 1 | -1, pad = 1): number {
@@ -509,6 +517,7 @@ export class CanalLockSite implements Site {
   }
 
   readonly excludesCanopy = (east: number, north: number): boolean => {
+    if (east < this.excMinE || east > this.excMaxE || north < this.excMinN || north > this.excMaxN) return false;
     const { s, t } = canalProject(east, north);
     const L = CANSO_LOCK;
     if (s < L.neMinS - 6 || s > L.neMaxS + 6) return false;

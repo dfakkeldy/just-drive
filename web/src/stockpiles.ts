@@ -220,6 +220,10 @@ export class Stockpiles {
   private dummy = new THREE.Object3D();
   private buckets = new Map<number, [Vertex, Vertex, Vertex][]>();
   private boxes: number[][] = [];
+  private minE = Infinity;
+  private minN = Infinity;
+  private maxE = -Infinity;
+  private maxN = -Infinity;
   static async load(manifest: Manifest, getJson: (path: string) => Promise<unknown>, terrain: Terrain, low: boolean, area: string): Promise<Stockpiles | null> {
     if (!manifest.stockpiles) return null;
     try {
@@ -256,6 +260,10 @@ export class Stockpiles {
             const key = cell(x, y), bucket = this.buckets.get(key) ?? []; bucket.push(triangle); this.buckets.set(key, bucket);
           }
       }
+      if (box[0] < this.minE) this.minE = box[0];
+      if (box[1] < this.minN) this.minN = box[1];
+      if (box[2] > this.maxE) this.maxE = box[2];
+      if (box[3] > this.maxN) this.maxN = box[3];
     }
     if (!this.sites.length) { skin.dispose(); stubGeometry.dispose(); stubMaterial.dispose(); }
   }
@@ -383,6 +391,7 @@ export class Stockpiles {
     return { points, seat: this.seat(points, ground, apply) };
   }
   readonly excludes = (east: number, north: number): boolean => {
+    if (east < this.minE || east > this.maxE || north < this.minN || north > this.maxN) return false;
     let boxed = false;
     for (const b of this.boxes) if (east >= b[0] && east <= b[2] && north >= b[1] && north <= b[3]) { boxed = true; break; }
     if (!boxed) return false;
