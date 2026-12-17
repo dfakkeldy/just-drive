@@ -28,8 +28,9 @@ export const SIDEWALK_AREAS=new Set(['mabou','porthood','pointtupper']);
 export const DEFAULT_AREAS=['mabou','porthood','pointtupper','cansocauseway','judique','westbay'];
 // Start-up ceilings: median probe-free data-mmm-ready in ms, hardware Metal, measured on the MacBook M1 Pro
 // (a faster Mac passes more easily, so the row's timing proof stays on that machine; see checks-hosts.tsv).
-// Each ceiling sits below the time before PR #105, so losing that PR's cuts fails, and about 20% or more
-// above the median after it, for load noise on a busy Mac. Medians LOW/HIGH, 21-22 Nov 2026:
+// In PR #105 each original ceiling sat below the pre-#105 median, so losing that PR's cuts failed, and about
+// 20% or more above the post-#105 median for load noise on a busy Mac (Port Hood, Point Tupper and Canso Causeway
+// were later raised above their post-content medians below). Medians LOW/HIGH, 21-22 Nov 2026:
 //   before #105: mabou 6058/8238, porthood 2375/5457, pointtupper 2982/6510, cansocauseway 2566/5842, judique 2480/5651, westbay 3924/8561
 //   after #105:  mabou 2410/5719, porthood 1766/3710, pointtupper 1941/5013, cansocauseway 1637/3805, judique 1953/4404, westbay 2403/5396
 // Raise a ceiling only with a PR that says what the player gets for the slower start.
@@ -39,11 +40,12 @@ export const STARTUP_BUDGET_MS=Object.freeze({
  // (17 Dec 2026, M1 Pro): porthood 2037-2077/4281-4485 ms (was 3316/7066 ms), pointtupper 2799/7013 ms (was 5635/16652 ms),
  // cansocauseway 2882/6071 ms (was 4199/9126 ms). All three grew past the Nov 2026 #105/#154 ceilings from landed content:
  // - Port Hood: Shore Road southern extension (#353), gas station and packed lot (#172), dash-cam guardrails, official road
- //   signs, CMBs and Water St asphalt (#376), 622 building looks (#229-#422, up from 0), and 2 municipal water towers (#159).
+ //   signs, CMBs and Water St asphalt (#376), 622 building looks (#229-#422, up from 0), and one municipal reservoir and one
+ //   grain bin (#159).
  // - Point Tupper & Canso Causeway: Cleveland land extension (#260: +34 L5 tiles, +659 buildings, +148 tall towers/masts),
  //   Canso Causeway rock armour, boulders, fixtures, 3-cable guardrail and LOW transmission lines (#318/#321/#322/#329),
  //   Canso Canal concrete lock walls and sector gates (#341), Port Hawkesbury waterfront park (#327), Troy Station
- //   trailhead (#329), municipal water towers (#159), and 300+ dash-cam building looks (+9-10 LOW / +16 HIGH shader programs).
+ //   trailhead (#329), municipal water towers and tanks (#159), and 300+ dash-cam building looks (+9-10 LOW / +16 HIGH shader programs).
  // Ceilings keep ~20% headroom above the post-fix medians for 250 ms polling and busy-Mac noise, matching #105.
  porthood:Object.freeze({low:2500,high:5300}),
  pointtupper:Object.freeze({low:3400,high:8400}),
