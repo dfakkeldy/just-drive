@@ -35,15 +35,17 @@ export const DEFAULT_AREAS=['mabou','porthood','pointtupper','cansocauseway','ju
 // Raise a ceiling only with a PR that says what the player gets for the slower start.
 export const STARTUP_BUDGET_MS=Object.freeze({
  mabou:Object.freeze({low:3300,high:7000}),
- porthood:Object.freeze({low:2200,high:4700}),
- // Point Tupper and Canso Causeway medians after indexing water-tower/canal/stockpile/causeway canopy checks
- // (17 Dec 2026, M1 Pro): pointtupper 2799/7013 ms (was 5635/16652 ms), cansocauseway 2882/6071 ms (was 4199/9126 ms).
- // Both areas grew past the Nov 2026 #154 ceilings (2600/6000 and 2300/5000) from landed Strait content:
- // Cleveland land extension (#260: +34 L5 tiles, +659 buildings, +148 tall towers/masts), Canso Causeway rock armour,
- // boulders, fixtures, 3-cable guardrail and LOW transmission lines (#318/#321/#322/#329), Canso Canal concrete lock
- // walls and sector gates (#341), Port Hawkesbury waterfront park (#327), Troy Station trailhead (#329), municipal
- // water towers (#159), and 300+ dash-cam building looks (+9-10 LOW / +16 HIGH WebGL shader programs).
- // Ceilings keep ~20% headroom above the post-fix medians, matching #105. Port Hood (2037/4281 ms) stays under 2200/4700.
+ // Port Hood, Point Tupper and Canso Causeway medians after indexing water-tower/canal/stockpile/causeway canopy checks
+ // (17 Dec 2026, M1 Pro): porthood 2037-2077/4281-4485 ms (was 3316/7066 ms), pointtupper 2799/7013 ms (was 5635/16652 ms),
+ // cansocauseway 2882/6071 ms (was 4199/9126 ms). All three grew past the Nov 2026 #105/#154 ceilings from landed content:
+ // - Port Hood: Shore Road southern extension (#353), gas station and packed lot (#172), dash-cam guardrails, official road
+ //   signs, CMBs and Water St asphalt (#376), 622 building looks (#229-#422, up from 0), and 2 municipal water towers (#159).
+ // - Point Tupper & Canso Causeway: Cleveland land extension (#260: +34 L5 tiles, +659 buildings, +148 tall towers/masts),
+ //   Canso Causeway rock armour, boulders, fixtures, 3-cable guardrail and LOW transmission lines (#318/#321/#322/#329),
+ //   Canso Canal concrete lock walls and sector gates (#341), Port Hawkesbury waterfront park (#327), Troy Station
+ //   trailhead (#329), municipal water towers (#159), and 300+ dash-cam building looks (+9-10 LOW / +16 HIGH shader programs).
+ // Ceilings keep ~20% headroom above the post-fix medians for 250 ms polling and busy-Mac noise, matching #105.
+ porthood:Object.freeze({low:2500,high:5300}),
  pointtupper:Object.freeze({low:3400,high:8400}),
  cansocauseway:Object.freeze({low:3500,high:7300}),
  judique:Object.freeze({low:2350,high:5300}),
