@@ -767,7 +767,7 @@ if (quarrySite) { terrain.sites.push(quarrySite); terrain.coast=quarrySite; }
 const cemeteries = ERA.modern ? await Cemeteries.load(manifest, name => cemeteriesRead?.take() ?? getJson(name), terrain, LOW, AREA.id) : null;
 if (cemeteries) scene.add(cemeteries.group);
 const stockpiles = ERA.modern ? await Stockpiles.load(manifest, name => stockpilesRead?.take() ?? getJson(name), terrain, LOW, AREA.id) : null;
-if (stockpiles) { scene.add(stockpiles.group); terrain.canopyExcludes = stockpiles.excludes; }
+if (stockpiles) scene.add(stockpiles.group);
 // The coast at Mabou Coal Mines is Mabou's own: another area gets none of it.
 const coast = !AREA.coast || params.get('coast') === '0' ? null : new Coast(new CoastSite(manifest.village), terrain, LOW);
 if (coast) { terrain.coast = coast.site; scene.add(coast.group); }
@@ -797,17 +797,9 @@ const causewayFixtures = causewaySite ? new CausewayFixtures(causewaySite, terra
 if (causewaySite) {
   terrain.sites.push(causewaySite);
   terrain.coast = causewaySite;
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || causewaySite.excludesCanopy(e, n)
-    : causewaySite.excludesCanopy;
 }
 if (canalLockSite) {
   terrain.sites.push(canalLockSite);
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || canalLockSite.excludesCanopy(e, n)
-    : canalLockSite.excludesCanopy;
 }
 if (causewayBoulders) scene.add(causewayBoulders.group);
 if (causewayFixtures) scene.add(causewayFixtures.group);
@@ -815,10 +807,6 @@ const troyTrailheadSite = ERA.modern ? TroyTrailheadSite.forArea(AREA.id, manife
 const troyTrailhead = troyTrailheadSite ? new TroyTrailhead(troyTrailheadSite, terrain, manifest.village, LOW) : null;
 if (troyTrailheadSite) {
   terrain.sites.push(...troyTrailheadSite.sites);
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || troyTrailheadSite.excludesTree(e, n)
-    : troyTrailheadSite.excludesTree;
 }
 if (troyTrailhead) scene.add(troyTrailhead.group);
 if (import.meta.env.DEV) expose({ causewaySite, canalLockSite, causewayBoulders, causewayFixtures, troyTrailheadSite, troyTrailhead }, false);
@@ -826,10 +814,6 @@ const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
   ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
 if (waterTowers) {
   scene.add(waterTowers.group);
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || waterTowers.excludesCanopy(e, n)
-    : waterTowers.excludesCanopy;
   if (import.meta.env.DEV) expose({ waterTowers }, false);
 }
 const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite)
@@ -907,15 +891,22 @@ if (ERA.modern && AREA.ptInfrastructure && !LOW) {
   scene.add(new loaded[0].PointInfrastructure(loaded[1].PT_FEATURES, manifest.village, EXAG, SEA_LEVEL, roads).group);
 }
 // Point Tupper industrial waterfront: power plant stack & boiler house parts, coal yard & conveyors, and marine terminal piers.
+let ptIndustry: { readonly excludesCanopy: (east: number, north: number) => boolean } | null = null;
 if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
   const { PointTupperIndustry } = await ptIndustryChunk!.take().catch(partFailed);
-  const ptIndustry = new PointTupperIndustry(manifest.village, EXAG, SEA_LEVEL, LOW, nightLook !== null, !!stockpiles);
-  scene.add(ptIndustry.group);
-  const prevCanopyExcludes = terrain.canopyExcludes;
-  terrain.canopyExcludes = prevCanopyExcludes
-    ? (e, n) => prevCanopyExcludes(e, n) || ptIndustry.excludesCanopy(e, n)
-    : ptIndustry.excludesCanopy;
-  if (import.meta.env.DEV) expose({ ptIndustry }, false);
+  const builtPtIndustry = new PointTupperIndustry(manifest.village, EXAG, SEA_LEVEL, LOW, nightLook !== null, !!stockpiles);
+  ptIndustry = builtPtIndustry;
+  scene.add(builtPtIndustry.group);
+  if (import.meta.env.DEV) expose({ ptIndustry: builtPtIndustry }, false);
+}
+if (stockpiles || causewaySite || canalLockSite || troyTrailheadSite || waterTowers || ptIndustry) {
+  terrain.canopyExcludes = (e, n) =>
+    (stockpiles !== null && stockpiles.excludes(e, n))
+    || (causewaySite !== null && causewaySite.excludesCanopy(e, n))
+    || (canalLockSite !== null && canalLockSite.excludesCanopy(e, n))
+    || (troyTrailheadSite !== null && troyTrailheadSite.excludesTree(e, n))
+    || (waterTowers !== null && waterTowers.excludesCanopy(e, n))
+    || (ptIndustry !== null && ptIndustry.excludesCanopy(e, n));
 }
 
 const history = historyLand ? await (async () => {

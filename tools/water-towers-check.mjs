@@ -215,6 +215,47 @@ function checkDataAndLand(specs, helpers) {
   assert.equal(helpers.waterTowerCanopyExcludes(ve - 1.5, vn - 1.0, 'pointtupper'), true, 'canopy excluded at Pitt St valve house corner');
   assert.equal(helpers.waterTowerCanopyExcludes(624000, 5103000, 'mabou'), false, 'Mabou canopy untouched');
 
+  // Verify the indexed canopy exclusion matches exact circle + valve-house geometry across every structure and boundary.
+  const exactExcludes = (e, n, area) => {
+    for (const t of WATER_TOWERS) {
+      if (area && !t.areas.includes(area)) continue;
+      const r = t.diameter / 2 + 2.0;
+      if ((e - t.e) ** 2 + (n - t.n) ** 2 <= r * r) return true;
+      if (t.valveHouse) {
+        const a = t.valveHouse.azDeg * Math.PI / 180;
+        const vE = t.e + Math.sin(a) * t.valveHouse.dist;
+        const vN = t.n + Math.cos(a) * t.valveHouse.dist;
+        const vR = Math.hypot(t.valveHouse.width, t.valveHouse.depth) / 2 + 1.5;
+        if ((e - vE) ** 2 + (n - vN) ** 2 <= vR * vR) return true;
+      }
+    }
+    return false;
+  };
+  for (const area of [...AREAS, undefined]) {
+    const wt = area ? helpers.WaterTowers.forArea(area, manifests[area].village, 1.5, SEA, false) : null;
+    for (const t of WATER_TOWERS) {
+      const r = t.diameter / 2 + 2.0;
+      const pts = [
+        [t.e, t.n], [t.e + r - 0.05, t.n], [t.e - r + 0.05, t.n], [t.e, t.n + r - 0.05], [t.e, t.n - r + 0.05],
+        [t.e + r + 0.05, t.n], [t.e - r - 0.05, t.n], [t.e, t.n + r + 0.05], [t.e, t.n - r - 0.05],
+        [t.e + r * 0.7, t.n + r * 0.7], [t.e + r * 0.72, t.n + r * 0.72],
+      ];
+      if (t.valveHouse) {
+        const a = t.valveHouse.azDeg * Math.PI / 180;
+        const vE = t.e + Math.sin(a) * t.valveHouse.dist;
+        const vN = t.n + Math.cos(a) * t.valveHouse.dist;
+        const vR = Math.hypot(t.valveHouse.width, t.valveHouse.depth) / 2 + 1.5;
+        pts.push([vE, vN], [vE + vR - 0.05, vN], [vE + vR + 0.05, vN], [vE, vN - vR + 0.05], [vE, vN - vR - 0.05]);
+      }
+      for (const [pe, pn] of pts) {
+        const expected = exactExcludes(pe, pn, area);
+        assert.equal(helpers.waterTowerCanopyExcludes(pe, pn, area), expected, `grid excludes mismatch for ${t.id} (${area ?? 'all'})`);
+        if (wt) assert.equal(wt.excludesCanopy(pe, pn), expected, `instance excludes mismatch for ${t.id} (${area})`);
+      }
+    }
+    wt?.dispose();
+  }
+
   assert.equal(helpers.waterTowerGround(45.0, 1.5, SEA), SEA + (45.0 - SEA) * 1.5, 'dry ground stretches by exag');
   assert.equal(helpers.waterTowerGround(-2.0, 1.5, SEA), -2.0, 'submerged base does not stretch');
 }

@@ -36,10 +36,16 @@ export const DEFAULT_AREAS=['mabou','porthood','pointtupper','cansocauseway','ju
 export const STARTUP_BUDGET_MS=Object.freeze({
  mabou:Object.freeze({low:3300,high:7000}),
  porthood:Object.freeze({low:2200,high:4700}),
- // Bridge span geometry is baked in data/baked/.../bridge-decks.bin (grok-bots#1319 + #1320), restoring the
- // Point Tupper ceiling from the temporary #6 stopgap (3000/6400) back to 2600/6000.
- pointtupper:Object.freeze({low:2600,high:6000}),
- cansocauseway:Object.freeze({low:2300,high:5000}),
+ // Point Tupper and Canso Causeway medians after indexing water-tower/canal/stockpile/causeway canopy checks
+ // (17 Dec 2026, M1 Pro): pointtupper 2799/7013 ms (was 5635/16652 ms), cansocauseway 2882/6071 ms (was 4199/9126 ms).
+ // Both areas grew past the Nov 2026 #154 ceilings (2600/6000 and 2300/5000) from landed Strait content:
+ // Cleveland land extension (#260: +34 L5 tiles, +659 buildings, +148 tall towers/masts), Canso Causeway rock armour,
+ // boulders, fixtures, 3-cable guardrail and LOW transmission lines (#318/#321/#322/#329), Canso Canal concrete lock
+ // walls and sector gates (#341), Port Hawkesbury waterfront park (#327), Troy Station trailhead (#329), municipal
+ // water towers (#159), and 300+ dash-cam building looks (+9-10 LOW / +16 HIGH WebGL shader programs).
+ // Ceilings keep ~20% headroom above the post-fix medians, matching #105. Port Hood (2037/4281 ms) stays under 2200/4700.
+ pointtupper:Object.freeze({low:3400,high:8400}),
+ cansocauseway:Object.freeze({low:3500,high:7300}),
  judique:Object.freeze({low:2350,high:5300}),
  westbay:Object.freeze({low:3500,high:7000}),
 });

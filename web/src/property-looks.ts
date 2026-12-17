@@ -122,14 +122,33 @@ export function applyPropertyLookPack(
   // closer than any runner-up). Claims are collected first and any contested building is skipped so
   // override order can never let a farther claim beat a closer one.
   const claimsByBuilding = new Map<string, PropertyLookOverride[]>();
-  const primaryList = [...primaryById.entries()];
+  const CELL = 16;
+  const cellKey = (cx: number, cy: number) => cx * 1048576 + cy;
+  const buckets = new Map<number, [string, Building][]>();
+  for (const entry of primaryById.entries()) {
+    const site = entry[1].site ?? entry[1];
+    const key = cellKey(Math.floor(site.x / CELL), Math.floor(site.y / CELL));
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(entry);
+    else buckets.set(key, [entry]);
+  }
   for (const [, ov] of entries) {
     const [oe, on] = ov.at;
     const nearby: { id: string; dist: number }[] = [];
-    for (const [candId, cand] of primaryList) {
-      const site = cand.site ?? cand;
-      const dist = Math.hypot(site.x - oe, site.y - on);
-      if (dist <= MATCH_RADIUS_M) nearby.push({ id: candId, dist });
+    const c0 = Math.floor((oe - MATCH_RADIUS_M) / CELL);
+    const c1 = Math.floor((oe + MATCH_RADIUS_M) / CELL);
+    const r0 = Math.floor((on - MATCH_RADIUS_M) / CELL);
+    const r1 = Math.floor((on + MATCH_RADIUS_M) / CELL);
+    for (let cx = c0; cx <= c1; cx++) {
+      for (let cy = r0; cy <= r1; cy++) {
+        const bucket = buckets.get(cellKey(cx, cy));
+        if (!bucket) continue;
+        for (const [candId, cand] of bucket) {
+          const site = cand.site ?? cand;
+          const dist = Math.hypot(site.x - oe, site.y - on);
+          if (dist <= MATCH_RADIUS_M) nearby.push({ id: candId, dist });
+        }
+      }
     }
     if (!nearby.length) continue;
     nearby.sort((a, b) => a.dist - b.dist || a.id.localeCompare(b.id));
@@ -559,16 +578,19 @@ export function goneMailboxIndices(
   // Attach all live neighbours that belong to any shared frame touched by a gone building.
   if (frameClaimants.size > 0) {
     for (const lt of liveTargets) {
-      const sigGrouped = signatureFor(lt, true);
+      let sigGrouped: ReturnType<typeof signatureFor> | undefined;
       let matched = false;
       for (const g of frameClaimants.keys()) {
         const members = groupMembers.get(g) ?? [];
         for (const idx of members) {
           const d = Math.hypot(mailboxes[idx].x - lt.px, mailboxes[idx].y - lt.py);
-          if (d < MAX_SIG_DIST && matchesBakeSignature(mailboxes[idx], sigGrouped)) {
-            addFrameClaimant(g, lt);
-            matched = true;
-            break;
+          if (d < MAX_SIG_DIST) {
+            sigGrouped ??= signatureFor(lt, true);
+            if (matchesBakeSignature(mailboxes[idx], sigGrouped)) {
+              addFrameClaimant(g, lt);
+              matched = true;
+              break;
+            }
           }
         }
         if (matched) break;
@@ -590,17 +612,19 @@ export function goneMailboxIndices(
       const matchedClaimants = new Set<number>();
 
       // Pass 1: strict one-to-one bake-seed fingerprint matching (a colliding signature falls through to Pass 2).
+      const claimantSig = new Map<number, ReturnType<typeof signatureFor>>();
       const claimantSlotCount = new Map<number, number>();
       for (const c of claimants) {
         const sig = signatureFor(c, true);
+        claimantSig.set(c.id, sig);
         let count = 0;
         for (const idx of members) if (matchesBakeSignature(mailboxes[idx], sig)) count++;
         claimantSlotCount.set(c.id, count);
       }
       for (const idx of members) {
         const mb = mailboxes[idx];
-        const liveMatches = claimants.filter((c) => !c.isGone && matchesBakeSignature(mb, signatureFor(c, true)));
-        const goneMatches = claimants.filter((c) => c.isGone && matchesBakeSignature(mb, signatureFor(c, true)));
+        const liveMatches = claimants.filter((c) => !c.isGone && matchesBakeSignature(mb, claimantSig.get(c.id)!));
+        const goneMatches = claimants.filter((c) => c.isGone && matchesBakeSignature(mb, claimantSig.get(c.id)!));
         if (liveMatches.length === 1 && goneMatches.length === 0 && claimantSlotCount.get(liveMatches[0].id) === 1) {
           liveOwnedSlots.add(idx);
           matchedSlots.add(idx);
@@ -834,16 +858,28 @@ export function addedLookMailboxes(input: AddedLookMailboxesInput): GeneratedMai
   });
 
   const skipRailroads = input.areaId === 'pointtupper' || input.areaId === 'cansocauseway';
+  const roadBoxes: { readonly road: MailboxRoad; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }[] = [];
+  for (const r of input.roads) {
+    if (r.pts.length < 2) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [px, py] of r.pts) {
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (py < y0) y0 = py;
+      if (py > y1) y1 = py;
+    }
+    roadBoxes.push({ road: r, x0, y0, x1, y1 });
+  }
   const driveRoadIds = new Set<number>();
   if (utmSeed) {
     for (const [pe, pn] of PROPS_DRIVEWAY_POINTS) {
       let bestId = -1, bestDist = 5;
-      for (const r of input.roads) {
-        if (r.pts.length < 2) continue;
-        const hit = nearestOnPolyline(pe, pn, r.pts);
+      for (const rb of roadBoxes) {
+        if (pe < rb.x0 - bestDist || pe > rb.x1 + bestDist || pn < rb.y0 - bestDist || pn > rb.y1 + bestDist) continue;
+        const hit = nearestOnPolyline(pe, pn, rb.road.pts);
         if (hit.dist <= bestDist) {
           bestDist = hit.dist;
-          bestId = r.id;
+          bestId = rb.road.id;
         }
       }
       if (bestId >= 0) driveRoadIds.add(bestId);
@@ -866,17 +902,9 @@ export function addedLookMailboxes(input: AddedLookMailboxesInput): GeneratedMai
   const drives: IndexedRoad[] = [];
   const bridgeEnds: [number, number][] = [];
 
-  for (const r of input.roads) {
-    if (r.pts.length < 2) continue;
+  for (const { road: r, x0, y0, x1, y1 } of roadBoxes) {
     const effKind = driveRoadIds.has(r.id) ? 4 : r.kind;
     const halfWidth = driveRoadIds.has(r.id) ? 1.5 : (r.halfWidth ?? DEFAULT_ROAD_HALF_WIDTH[effKind] ?? 2.6);
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const [px, py] of r.pts) {
-      if (px < x0) x0 = px;
-      if (px > x1) x1 = px;
-      if (py < y0) y0 = py;
-      if (py > y1) y1 = py;
-    }
     const entry: IndexedRoad = { road: r, kind: effKind, halfWidth, length: polyLength(r.pts), x0, y0, x1, y1 };
     if (r.bridge) {
       bridgeEnds.push([r.pts[0][0], r.pts[0][1]], [r.pts[r.pts.length - 1][0], r.pts[r.pts.length - 1][1]]);

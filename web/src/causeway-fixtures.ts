@@ -241,6 +241,7 @@ export class CausewayFixtures {
     const vis = this.near(camera);
     this.group.visible = vis;
     if (!vis) return false;
+    if ((this.terrain.pending ?? 0) > 0) return this.built;
     const b = this.site.box;
     const stamp = this.terrain.drawnOver?.(b[0], b[1], b[2] + 380, b[3]) ?? String(this.terrain.dataRevision ?? 0);
     if (this.built && stamp === this.stamp) return true;
