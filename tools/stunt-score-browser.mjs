@@ -308,26 +308,39 @@ async function checkThreePillStack(label, width, height, phone) {
   const res = await read(`(()=>{
     const d=document.getElementById('driftMeter'), mc=document.getElementById('mailCannon'), st=document.getElementById('stuntMeter');
     if(!d||!mc||!st) return { missing: [!d&&'driftMeter',!mc&&'mailCannon',!st&&'stuntMeter'].filter(Boolean) };
-    const prevD=d.hidden, prevDText=d.textContent;
-    d.hidden=false; if(!d.textContent) d.textContent='DRIFT 18 m · 24°';
-    const t=(mmm.shift.elapsed/60)+0.5;
-    mmm.shift.score.report({ kind:'mailCannon', place:'route', speed:16, time:t, mailCannon:{ distance:18, speed:16, hit:'clean', target:0 } });
-    mmm.stuntScore.feedback.showEvent({ kind:'airtime', place:'route', speed:16, time:t, jump:{ seconds:0.6, length:10, peak:1.0, speed:16, clean:true, wheelsDown:true, roll:1, pitch:2, x0:0, z0:0, x1:10, z1:0 } });
-    mmm.mailCannonFeedback.update(0.016, true);
-    mmm.stuntScore.feedback.update(0.016, { active:false, seconds:0, length:0 }, true);
-    const box=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height,hidden:el.hidden};};
-    const boxes={ drift:box(d), cannon:box(mc), stunt:box(st) };
-    const overlap=(a,b)=>a.top<b.bottom&&b.top<a.bottom&&a.left<b.right&&b.left<a.right;
-    const pairs=[];
-    if(overlap(boxes.drift,boxes.cannon)) pairs.push('drift-cannon');
-    if(overlap(boxes.drift,boxes.stunt)) pairs.push('drift-stunt');
-    if(overlap(boxes.cannon,boxes.stunt)) pairs.push('cannon-stunt');
-    d.hidden=prevD; d.textContent=prevDText;
-    return { boxes, pairs, inside: Object.values(boxes).every(b=>!b.hidden&&b.w>0&&b.h>0&&b.top>=0&&b.bottom<=innerHeight+.5&&b.left>=0&&b.right<=innerWidth+.5) };
+    const prevD=d.hidden, origDriftUpdate=mmm.driftFeedback.update;
+    // Keep #driftMeter visible (with its original bar/text children intact) while exercising one real production mmm.frame().
+    const span=d.querySelector('span:last-child');
+    const prevSpan=span?span.textContent:null;
+    if(span&&!span.textContent) span.textContent='24° · 18 m';
+    mmm.mailCannonFeedback.reset();
+    mmm.driftFeedback.update=function(){ d.hidden=false; };
+    try {
+      const t=(mmm.shift.elapsed/60)+0.5;
+      mmm.shift.score.report({ kind:'mailCannon', place:'route', speed:16, time:t, mailCannon:{ distance:18, speed:16, hit:'clean', target:0 } });
+      mmm.stuntScore.feedback.showEvent({ kind:'airtime', place:'route', speed:16, time:t, jump:{ seconds:0.6, length:10, peak:1.0, speed:16, clean:true, wheelsDown:true, roll:1, pitch:2, x0:0, z0:0, x1:10, z1:0 } });
+      // Production frame must reveal #mailCannon BEFORE #stuntMeter reads it, avoiding any first-frame overlap.
+      mmm.frame(performance.now()+16);
+      const box=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height,hidden:el.hidden};};
+      const boxes={ drift:box(d), cannon:box(mc), stunt:box(st) };
+      const overlap=(a,b)=>a.top<b.bottom&&b.top<a.bottom&&a.left<b.right&&b.left<a.right;
+      const pairs=[];
+      if(overlap(boxes.drift,boxes.cannon)) pairs.push('drift-cannon');
+      if(overlap(boxes.drift,boxes.stunt)) pairs.push('drift-stunt');
+      if(overlap(boxes.cannon,boxes.stunt)) pairs.push('cannon-stunt');
+      const ordered = boxes.drift.bottom <= boxes.cannon.top + 0.5 && boxes.cannon.bottom <= boxes.stunt.top + 0.5;
+      return { boxes, pairs, ordered, inside: Object.values(boxes).every(b=>!b.hidden&&b.w>0&&b.h>0&&b.top>=0&&b.bottom<=innerHeight+.5&&b.left>=0&&b.right<=innerWidth+.5) };
+    } finally {
+      mmm.driftFeedback.update=origDriftUpdate;
+      d.hidden=prevD;
+      if(span&&prevSpan!==null) span.textContent=prevSpan;
+      mmm.mailCannonFeedback.reset();
+    }
   })()`);
   assert.ok(!res.missing, `${label}: all three pills exist (${JSON.stringify(res.missing)})`);
   assert.equal(res.inside, true, `${label}: all three pills visible inside viewport (${JSON.stringify(res.boxes)})`);
   assert.deepEqual(res.pairs, [], `${label}: zero pairwise overlap (${JSON.stringify(res.boxes)})`);
+  assert.equal(res.ordered, true, `${label}: stack order drift -> cannon -> stunt (${JSON.stringify(res.boxes)})`);
   console.log(label, 'three-pill stack', JSON.stringify(res.boxes));
 }
 
