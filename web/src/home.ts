@@ -26,6 +26,7 @@ export class Home {
   private local = new THREE.Group();   // the house's own axes: x is u, z is v
   private solids: Solid[] = [];
   private parked: ParkedVehicles | null = null;
+  get parkedSolids(): readonly Solid[] { return this.parked?.solids ?? []; }
   private built = false; private fine = -1;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private water = new THREE.MeshLambertMaterial({ color: 0x3f5a66, transparent: true, opacity: 0.82, side: THREE.DoubleSide });

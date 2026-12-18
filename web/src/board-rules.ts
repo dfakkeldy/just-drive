@@ -8,7 +8,7 @@ import {
   BingoCard, CARD_BONUS, CARD_SIZE, DAILY_LIMIT, LINES, LINE_BONUS, atlanticDate, betterDaily, bingoBonus, dailyArea, dailyPlan, drawCard,
   packFilled, supplyFor, type DailyPlan, type DailyResult, type Square, type Supply,
 } from './daily-rules';
-import { COMBO_CAP, DRIFT_MARKS, LADDER, PENALTIES, POINTS, ScoreBook, ladderFactor, novelty, scores } from './score-rules';
+import { COMBO_CAP, DRIFT_MARKS, JUMP_MARKS, LADDER, NEAR_MISS_MARKS, PENALTIES, POINTS, ScoreBook, ladderFactor, novelty, scores } from './score-rules';
 import { LOOSE, looseSurface } from './drift-rules';
 import type { ScoreEvent } from './score-events';
 import { inventedName, readHandle } from './mp/social';
@@ -46,23 +46,39 @@ export const SENT_KINDS: readonly string[] = Object.freeze([...Object.keys(POINT
 /** True for a fact the run sends with its result. A fact that cannot score (a protected place, an animal, a person, an
  * unpaid kind) changes neither the points nor the card, so it stays on the device. */
 export const sendsEvent = (e: ScoreEvent): boolean => PENALTIES[e.kind] !== undefined || scores(e);
-/** One sent fact: its kind and its play seconds, exactly as the game had them. A drift is paid by its size, so it also
- * carries what score-rules' eventSize reads: metres, mean angle (degrees), mean speed (m/s), a loose surface (1) or a
- * firm one (0), and a clean end (1). Nothing else of it (no place, no position) is sent. */
-export type WireEvent = [kind: string, time: number] | [kind: string, time: number, length: number, angle: number, speed: number, loose: number, clean: number];
+/** One sent fact: its kind and its play seconds, exactly as the game had them. Drifts, jumps and near misses are paid by
+ * their size, so they also carry what score-rules' eventSize reads. Nothing else of them (no place, no position) is sent. */
+export type WireEvent =
+  | [kind: string, time: number]
+  | [kind: string, time: number, length: number, angle: number, speed: number, loose: number, clean: number]
+  | [kind: 'airtime', time: number, seconds: number, length: number, clean: number]
+  | [kind: 'nearMiss', time: number, clearance: number, speed: number, moving: number];
 export const wireEvent = (e: ScoreEvent): WireEvent => e.kind === 'drift' && e.drift
-  ? [e.kind, e.time, e.drift.length, e.drift.angle, e.speed, looseSurface(e.drift.surface) ? 1 : 0, e.drift.clean ? 1 : 0] : [e.kind, e.time];
-/** A sent fact as the score rules hear it: on the route (a protected place is never sent), with a drift's size facts. */
+  ? [e.kind, e.time, e.drift.length, e.drift.angle, e.speed, looseSurface(e.drift.surface) ? 1 : 0, e.drift.clean ? 1 : 0]
+  : e.kind === 'airtime' && e.jump
+    ? ['airtime', e.time, e.jump.seconds, e.jump.length, e.jump.clean ? 1 : 0]
+    : e.kind === 'nearMiss' && e.nearMiss
+      ? ['nearMiss', e.time, e.nearMiss.clearance, e.nearMiss.speed, e.nearMiss.target === 'traffic' ? 1 : 0]
+      : [e.kind, e.time];
+/** A sent fact as the score rules hear it: on the route (a protected place is never sent), with its size facts. */
 function asEvent(w: WireEvent): ScoreEvent {
   if (w.length === 2) return { kind: w[0], place: 'route', speed: 0, time: w[1] };
-  const [kind, time, length, angle, speed, loose, clean] = w;
+  if (w[0] === 'airtime') {
+    const [, time, seconds, length, clean] = w as ['airtime', number, number, number, number];
+    return { kind: 'airtime', place: 'route', speed: 0, time, jump: { seconds, length, peak: 0, speed: 0, clean: clean === 1, wheelsDown: clean === 1, roll: 0, pitch: 0, x0: 0, z0: 0, x1: 0, z1: 0 } };
+  }
+  if (w[0] === 'nearMiss') {
+    const [, time, clearance, speed, moving] = w as ['nearMiss', number, number, number, number];
+    return { kind: 'nearMiss', place: 'route', speed, time, nearMiss: { clearance, speed, closing: speed, target: moving === 1 ? 'traffic' : 'parked', x: 0, z: 0 } };
+  }
+  const [kind, time, length, angle, speed, loose, clean] = w as [string, number, number, number, number, number, number];
   return { kind, place: 'route', speed, time, drift: { angle, peak: angle, length, seconds: 0, speed, surface: loose ? LOOSE[0] : 'paved',
     clean: clean === 1, x0: 0, z0: 0, x1: 0, z1: 0 } };
 }
-/** A well-formed sent fact: a kind and a time; for a drift, also its five size facts, each a number of at least 0 (flags 0
- * or 1). A drift sent without them is paid at size 1, as the game pays one it has no facts for. */
+/** A well-formed sent fact: a kind and a time; for drifts, jumps and near misses, also their size facts (>= 0; flags 0 or 1). */
 const wellFormed = (e: unknown): boolean => Array.isArray(e) && typeof e[0] === 'string' && finite(e[1]) && (e.length === 2
-  || e.length === 7 && e[0] === 'drift' && e.slice(2, 5).every(v => finite(v) && v >= 0) && (e[5] === 0 || e[5] === 1) && (e[6] === 0 || e[6] === 1));
+  || e.length === 7 && e[0] === 'drift' && e.slice(2, 5).every(v => finite(v) && v >= 0) && (e[5] === 0 || e[5] === 1) && (e[6] === 0 || e[6] === 1)
+  || e.length === 5 && (e[0] === 'airtime' || e[0] === 'nearMiss') && e.slice(2, 4).every(v => finite(v) && v >= 0) && (e[4] === 0 || e[4] === 1));
 
 /** What the game says its run scored. The server scores the facts again and never stores a claim. */
 export interface Claim { points: number; step: number; time: number; squares: number }
@@ -111,7 +127,11 @@ export function replay(squares: readonly Square[], events: readonly WireEvent[])
 const TOP = COMBO_CAP * ladderFactor(LADDER.length);
 /** Every fact a run could ever be paid for, best first: each kind's first and its fading repeats, at the full combo on
  * the top rung. No run can beat the best n of these with n facts. */
-const BIGGEST: Readonly<Record<string, number>> = { drift: DRIFT_MARKS.most * DRIFT_MARKS.clean };
+const BIGGEST: Readonly<Record<string, number>> = {
+  drift: DRIFT_MARKS.most * DRIFT_MARKS.clean,
+  airtime: JUMP_MARKS.most * JUMP_MARKS.clean,
+  nearMiss: NEAR_MISS_MARKS.most,
+};
 // Only what a Today's run can send counts: the Boss's bonus would loosen the bound for nothing.
 const BEST_FACTS: readonly number[] = Object.freeze(Object.entries(POINTS).filter(([kind]) => !NOT_DAILY.includes(kind)).flatMap(([kind, base]) => {
   const out: number[] = [];

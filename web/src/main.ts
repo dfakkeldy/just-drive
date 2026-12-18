@@ -105,6 +105,7 @@ import { PartyLine, fetchCalls } from './party-line';
 import { callSign } from './party-line-rules';
 import { inventedName } from './mp/social';
 import { DriftFeedback } from './drift-feedback';
+import { createStuntScore, type StuntScore } from './stunt-feedback';
 import { phoneHandbrake } from './drift-rules';
 import { Boss, bossEnabled } from './boss';
 import { SantaDriver, santaEnabled, santaSeasonDate } from './santa';
@@ -1294,6 +1295,7 @@ const jumpCheck = import.meta.env.DEV && params.get('jumpCheck') === '1';
 const fishingCheck = import.meta.env.DEV && params.get('fishingCheck') === '1';
 // Breakable yard and field props: built once the shift names its protected places (below).
 let yardProps: YardProps | null = null;
+let stuntScore: StuntScore | null = null;
 const resolveYardSolids = () => {
   if (endings.busy) return;
   canal?.resolve(vehicle, canalBeforeX, canalBeforeZ);
@@ -1316,6 +1318,7 @@ const resolveYardSolids = () => {
   yardProps?.step(1 / 120, vehicle, started && !shift.ended && !demo && mode === 'drive' && !scenePaused());
   if (fleet) fleet.resolve(); else towing?.step();
   airportDrag?.step(1 / 120, vehicle);
+  stuntScore?.step(1 / 120, vehicle, started && !shift.ended && !demo && !tour && mode === 'drive' && !interiors.busy && !scenePaused(), jumpPlacement);
 };
 let engineThrottle = 0;   // the pedal the vehicle really got this frame, for the engine sound
 const engineMoment: DrivingMoment = { kind: '', speed: 0, throttle: 0, surface: '', airborne: false, grade: 0, towing: false, radio: false, slide: 0 };
@@ -1324,7 +1327,8 @@ function driveVehicle(dt: number, input: Input): void {
   syncRoadScenePause();
   if (scenePaused()) return;
   canalBeforeX = vehicle.x; canalBeforeZ = vehicle.z;
-  terrain.withGroundContact(vehicle, () => fleet ? fleet.drive(dt, ride.input(input), resolveYardSolids) : vehicle.update(dt, ride.input(input), resolveYardSolids));
+  const runDrive = () => terrain.withGroundContact(vehicle, () => fleet ? fleet.drive(dt, ride.input(input), resolveYardSolids) : vehicle.update(dt, ride.input(input), resolveYardSolids));
+  if (stuntScore) stuntScore.withImpactWatch(vehicle, runDrive); else runDrive();
   if (!fleet) towing?.update();
   if (aiDriverOn()) aiDriver?.step(dt, vehicle);
   boss?.step(dt);
@@ -1468,7 +1472,7 @@ function placeFirstStop(kind: 'start-over' | 'new-visit' = 'start-over'): boolea
 if (edge) { const [bx0, bz0, bx1, bz1] = edge.bounds; Route.reachable = (x, z) => x > bx0 + 12 && x < bx1 - 12 && z > bz0 + 12 && z < bz1 - 12; }
 const resets: Array<() => void> = [];
 // Named slots preserve the old reset order, independent of feature construction order.
-const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 4, schoolBus: 5, stuntPark: 6, roadAnimals: 7 };
+const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 4, schoolBus: 5, stuntPark: 6, roadAnimals: 7, stuntScore: 8 };
 let resetShiftWeather: (() => void) | null = null;
 const shift = mail instanceof Mail ? new Shift(props, mail, roads, terrain, properties, manifest.village, LOW, params, () => {
   multiplayer?.reset();
@@ -1496,12 +1500,15 @@ if (aiDriver) {
 }
 if (import.meta.env.DEV) expose({ ambientTraffic });
 const schoolBus = ERA.modern && AREA.schoolBus && shift instanceof Shift ? new SchoolBus(roads, terrain, shift) : null;
-if (shift instanceof Shift) {
-  // The score stream names real places where nothing scores: church grounds, cemeteries and the school bus stop.
+// The score stream names real places where nothing scores: church grounds, cemeteries and the school bus stop.
+const scorePlaceAt = (() => {
   const stop = { x: 0, z: 0, heading: 0 }; schoolBus?.road?.at(BUS.stop, BUS.lane, stop);
   const zones = [...churchZones(landmarkList, manifest.village), ...schoolBus?.road ? [{ place: 'busStop', ...stop, radius: BUS_STOP_RADIUS }] : []];
   const cemetery = cemeteries ? (x: number, z: number) => cemeteries.excludes(x + manifest.village[0], manifest.village[1] - z) : undefined;
-  shift.placeAt = (x, z) => placeAt(x, z, zones, cemetery);
+  return (x: number, z: number) => placeAt(x, z, zones, cemetery);
+})();
+if (shift instanceof Shift) {
+  shift.placeAt = scorePlaceAt;
   if (schoolBus) schoolBus.onPass = p => shift.reportScore('schoolBus', p.x, p.z, p.speed);
   // Breakable yard and field props: mail play and Get Fired only (never Explore or Just Drive); ?yardProps=0 leaves
   // them out. Their positions are invented by rule from the real building shapes and roads (yard-props-rules.ts).
@@ -1884,6 +1891,25 @@ if (tour) {
 const driftFeedback = new DriftFeedback(LOW, !bare);
 scene.add(driftFeedback.mesh);
 if (import.meta.env.DEV) expose({ driftFeedback });
+stuntScore = createStuntScore({
+  score: shift instanceof Shift ? shift.score : undefined,
+  groundAt: (x, z, refY) => { const d = roads.deckHeight(x, z), g = terrain.heightAt(x, z, refY); if (g === null) return d; return d !== null && d <= refY + .25 ? Math.max(d, g) : g; },
+  placeAt: scorePlaceAt,
+  witness: shift instanceof Shift ? (x, z) => shift.witness(x, z) : undefined,
+  time: shift instanceof Shift ? () => shift.elapsed / CLOCK_FACTOR : undefined,
+  animals, roadAnimals, lotProps, roadScene, ambientTraffic,
+  yardDog: () => yardDog, deckhand: () => deckhand,
+  aiDriver: () => aiDriverOn() && aiDriver ? aiDriver.onRoad : [],
+  boss: () => boss ? boss.driver.onRoad : [],
+  parkedSets: [
+    ...(yard ? [{ id: 'yard', solids: () => yard.parkedSolids }] : []),
+    { id: 'home', solids: () => builtPlaces.home?.parkedSolids ?? [] },
+    { id: 'portHoodGas', solids: () => builtPlaces.portHoodGas?.parkedSolids ?? [] },
+    { id: 'brookVillage', solids: () => builtPlaces.brookVillage?.parkedSolids ?? [] },
+  ],
+}, !bare);
+resets[resetSlot.stuntScore] = () => stuntScore?.reset();
+if (import.meta.env.DEV) expose({ stuntScore }, false);   // not enumerable: ui-check pins the public key set
 // The water on the rough stretches and the spray a wheel throws from it: one draw each, only where there is water.
 const puddles = rough ? new Puddles(rough.field, terrain, LOW) : null;
 if (puddles) scene.add(puddles.group);
@@ -4037,13 +4063,14 @@ function frame(now: number) {
   if (import.meta.env.DEV) frameLap('mail');
   mailRequested = false;
   if (impact < 1 && vehicle.damageActive) shift.damage.hit('impact', impactSpeed);
-  if (impact < 1) vehicle.drift.hit(vehicle.x, vehicle.z);   // a mailbox knock ends a drift, not clean
+  if (impact < 1) { vehicle.drift.hit(vehicle.x, vehicle.z); stuntScore?.noteImpact(impactSpeed); }   // a mailbox knock ends a drift and disqualifies a clean landing / near miss
   vehicle.vx *= impact; vehicle.vz *= impact; vehicle.speed *= impact;
   // The replay recorder reads the ride and its drawn rig once the frame's motion (and any mailbox knock) is final.
   // The clock's own step (not the 0.1 s physics cap): a long frame on a busy phone still follows the one before it.
   if (dt > 0 && driving) replay.record(vehicle, car, horse ? 'horse' : ride.kind, now / 1000, clockDt, quietGround);
   gamepad.feel(vehicle, dt, playing && mode === 'drive' && !interiors.busy, now);
   driftFeedback.update(dt, vehicle, camera, playing && mode === 'drive' && !interiors.busy);
+  stuntScore?.update(dt, playing && mode === 'drive' && !interiors.busy && !tour && ride.kind !== 'drone');
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();

@@ -107,7 +107,7 @@ await ok('the ceiling: the score rules’ most for a run of that length, which n
     // Every drift as big as the rules pay one (long, wide, fast, firm and clean).
     while (events.length < MAX_EVENTS && t < DAILY_LIMIT) {
       const kind = KINDS[Math.floor(random() * KINDS.length)];
-      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
+      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'airtime' ? [kind, t, 4, 60, 1] : kind === 'nearMiss' ? [kind, t, 0.1, 40, 1] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
     }
     const plan = dailyPlan(DATE, 'mabou'), r = replay(drawCard(plan.seed, supplyFor(plan, ALL)), events);
     assert.ok(r.total <= ceiling(Math.min(DAILY_LIMIT, t)), `${r.total} within ${ceiling(t)}`);
@@ -166,8 +166,12 @@ await ok('the event list: only kinds that score, in order, inside the run, no mo
   const dv = judge(makePost(drifts)), plain = judge(makePost(drifts.map(([k, t]) => [k, t])));
   assert.equal(dv.ok, true); assert.ok(dv.row.points > plain.row.points, 'the size is paid');
   for (const [name, e] of Object.entries({ 'a size on another kind': ['rut', 3, 42.5, 31.25, 14.1, 0, 1], 'a negative length': ['drift', 3, -1, 31.25, 14.1, 0, 1],
-    'a flag of 2': ['drift', 3, 42.5, 31.25, 14.1, 2, 1], 'a short size': ['drift', 3, 42.5, 31.25], 'a text angle': ['drift', 3, 42.5, '31', 14.1, 0, 1] }))
+    'a flag of 2': ['drift', 3, 42.5, 31.25, 14.1, 2, 1], 'a short size': ['drift', 3, 42.5, 31.25], 'a text angle': ['drift', 3, 42.5, '31', 14.1, 0, 1],
+    'a negative airtime': ['airtime', 4, -0.5, 12, 1], 'a bad clean flag': ['airtime', 4, 1.2, 18, 2], 'a negative nearMiss gap': ['nearMiss', 5, -0.2, 18, 1] }))
     assert.deepEqual(judge({ ...makePost(base), events: [e] }), { ok: false, error: 'shape' }, name);
+  const stunts = [['airtime', 4, 1.4, 22, 1], ['nearMiss', 8, 0.35, 22, 1], ['rut', 12]];
+  const sv = judge(makePost(stunts)), splain = judge(makePost(stunts.map(([k, t]) => [k, t])));
+  assert.equal(sv.ok, true); assert.ok(sv.row.points > splain.row.points, 'stunt sizes are paid');
   // Exactly the burst inside one second is a real busy moment, and is taken.
   const busy = [...Array.from({ length: BURST }, (_, i) => ['rut', 10 + i * .9 / BURST])];
   assert.equal(judge(makePost(busy)).ok, true);

@@ -220,6 +220,18 @@ export class RoadAnimals {
     }
     this.group.visible = drawn > 0;
   }
+  /** True when a visible road animal stands within r metres of (x, z). */
+  near(x: number, z: number, r: number): boolean {
+    if (!this.live) return false;
+    const r2 = r * r;
+    for (let i = 0; i < this.residents.length; i++) {
+      const a = this.residents[i];
+      if (!a.visible) continue;
+      const p = routePoint(a.route, a.progress, this.point);
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 <= r2) return true;
+    }
+    return false;
+  }
   /** Metres between the animal's body and the nearer of the car's and the trailer's (each a disc of its reach). */
   private gap(p: Point, player: Driver): number {
     let gap = Math.hypot(p.x - player.x, p.z - player.z) - player.spec.envelope.reach;

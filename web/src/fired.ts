@@ -106,7 +106,7 @@ export class FiredRun {
     if (this.ended) return;
     const r = this.book.add(e);
     this.calls?.hear(e, r.stepUp);
-    if (r.points) this.last = { text: `${r.points > 0 ? '+' : '−'}${fmt(Math.abs(r.points))} ${offenceLabel(e.kind)}${e.drift?.clean ? ' · clean' : ''}${r.points > 0 && e.witnessed ? ' · witnessed ×2' : r.firstOfKind ? ' · new' : ''}`, time: this.now };
+    if (r.points) this.last = { text: `${r.points > 0 ? '+' : '−'}${fmt(Math.abs(r.points))} ${offenceLabel(e.kind)}${e.drift?.clean || e.jump?.clean ? ' · clean' : ''}${r.points > 0 && e.witnessed ? ' · witnessed ×2' : r.firstOfKind ? ' · new' : ''}`, time: this.now };
     this.paintTime = 0;
     this.stepped(r.stepUp);
     if (e.kind === SANTA_OFFENCE_KIND && r.points > 0) {

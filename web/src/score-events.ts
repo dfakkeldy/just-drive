@@ -5,6 +5,7 @@
  * play the stream records and nobody listens.
  */
 import type { DriftFacts } from './drift-rules';
+import type { JumpFacts, NearMissFacts } from './stunt-score-rules';
 
 export interface ScoreEvent {
   /** What happened: a complaint kind ('lawnMail', 'boxDown'...), a mailbox grade ('box:rock'...'box:down'), 'rut', 'schoolBus'. */
@@ -19,6 +20,10 @@ export interface ScoreEvent {
   readonly subject?: string;
   /** A finished drift (kind 'drift'): its angle, length, seconds, surface and whether it ended without a hit. */
   readonly drift?: DriftFacts;
+  /** A finished jump (kind 'airtime'): airtime seconds, ground length, peak clearance and whether it landed cleanly. */
+  readonly jump?: JumpFacts;
+  /** A close pass past traffic or a parked car without contact (kind 'nearMiss'). */
+  readonly nearMiss?: NearMissFacts;
   /** Where, in game metres, when it is known (the Boss heads for the newest complaint). */
   readonly x?: number;
   readonly z?: number;

@@ -40,6 +40,7 @@ export class Yard {
   private jumpLoad: Solid[] = [];
   private pieces: Piece[] = [];
   private parked: ParkedVehicles | null = null;
+  get parkedSolids(): readonly Solid[] { return this.parked?.solids ?? []; }
   private signs: YardSigns | null = null;
   private stageNodes: { from: number; node: THREE.Object3D }[] = [];
   private built = false; private fine = 0; private dirty = false; private away = false;
