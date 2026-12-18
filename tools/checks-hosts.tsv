@@ -431,3 +431,6 @@ road-junction-drive	portable	yes	Pure Node Vehicle + Terrain driving proof on sy
 building-solids	portable	yes	Pure Node check for Mabou ordinary building solids, car/slope/driveway/trailer physics and wiring (runs in CI without data/); full baked Mabou land, mail/bus/traffic/AI clearance and 7-area cost table run when data/baked exists
 building-solids-mutations	portable	yes	Eight in-memory mutants for building-solids.ts, area.ts and main.ts; runs in CI without data/ (seven synthetic mutants) and eight with baked Mabou land
 building-solids-browser	unproven	no	Hardware WebGL desktop 1280x720 and phone LOW 844x390 proof driving into Mabou house 1644, reversing free, ?looks=0 parity, gone building 1137 pass-through and Judique isolation
+mail-cannon	portable	yes	Pure Node rules and real Mail/Props/Shift/ScoreStream/Feedback integration check; runs in CI without data/
+mail-cannon-mutations	portable	yes	Eleven in-memory mutants for Mail Cannon rules, mailbox body hit, stuffed bounce, score-rules sizing, feedback protected places, Get Fired award parity and shift reporting; runs in CI without data/
+mail-cannon-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 LOW proof for Mail Cannon throws, score-stream events, HUD clearance, Judique mail and Just Drive / Port Hood isolation

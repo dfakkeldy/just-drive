@@ -2,6 +2,7 @@ import { FINISH } from './finish-choice';
 import type { ContactBody } from './parked';
 import type { FlightBounds } from './mail-flight';
 import { entersMailbox, mailboxShape, mailboxDamage, type MailboxDamage } from './mailbox-rules';
+import { hitsMailboxBody } from './mail-cannon-rules';
 import type { VehicleSpec } from './vehicle-spec';
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
@@ -311,6 +312,26 @@ export class Props {
     this.aim.x = this.entry.x; this.aim.y = this.entry.y; this.aim.z = this.entry.z;
     this.aim.ground = false; this.aim.nx = e[8] / nLen; this.aim.ny = e[9] / nLen; this.aim.nz = e[10] / nLen;
     return this.aim;
+  }
+
+  /** Swept contact against an upright rural mailbox's outer casing or rim (read-only; never alters flight or delivery). */
+  mailBodyHit(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+    const x0 = Math.min(ax, bx) - 5, x1 = Math.max(ax, bx) + 5;
+    const z0 = Math.min(az, bz) - 5, z1 = Math.max(az, bz) + 5;
+    for (let i = 0; i < this.mail.length; i++) {
+      if (this.retiredMail.has(i)) continue;
+      const p = this.mail[i];
+      if (p.motion.down || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
+      const y = this.terrain.heightAt(p.x, p.z);
+      if (y === null) continue;
+      this.mailboxMatrix(i, y);
+      const inv = this.inverse.copy(this.dummy.matrix);
+      inv.invert();
+      this.entry.set(ax, ay, az).applyMatrix4(inv);
+      this.exit.set(bx, by, bz).applyMatrix4(inv);
+      if (hitsMailboxBody(this.entry, this.exit, this.data.mailboxes[i].style)) return i;
+    }
+    return -1;
   }
 
   private mailboxMatrix(index: number, ground: number): void {

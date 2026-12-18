@@ -104,10 +104,10 @@ await ok('the ceiling: the score rules’ most for a run of that length, which n
   // Greedy runs that try hardest: every kind in a burst at the top rung, repeated as fast as the burst rule allows.
   for (let s = 0; s < 40; s++) {
     const random = rng(100 + s), events = []; let t = 0;
-    // Every drift as big as the rules pay one (long, wide, fast, firm and clean).
+    // Every drift and Mail Cannon throw as big as the rules pay one.
     while (events.length < MAX_EVENTS && t < DAILY_LIMIT) {
       const kind = KINDS[Math.floor(random() * KINDS.length)];
-      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
+      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
     }
     const plan = dailyPlan(DATE, 'mabou'), r = replay(drawCard(plan.seed, supplyFor(plan, ALL)), events);
     assert.ok(r.total <= ceiling(Math.min(DAILY_LIMIT, t)), `${r.total} within ${ceiling(t)}`);
@@ -166,8 +166,13 @@ await ok('the event list: only kinds that score, in order, inside the run, no mo
   const dv = judge(makePost(drifts)), plain = judge(makePost(drifts.map(([k, t]) => [k, t])));
   assert.equal(dv.ok, true); assert.ok(dv.row.points > plain.row.points, 'the size is paid');
   for (const [name, e] of Object.entries({ 'a size on another kind': ['rut', 3, 42.5, 31.25, 14.1, 0, 1], 'a negative length': ['drift', 3, -1, 31.25, 14.1, 0, 1],
-    'a flag of 2': ['drift', 3, 42.5, 31.25, 14.1, 2, 1], 'a short size': ['drift', 3, 42.5, 31.25], 'a text angle': ['drift', 3, 42.5, '31', 14.1, 0, 1] }))
+    'a flag of 2': ['drift', 3, 42.5, 31.25, 14.1, 2, 1], 'a short size': ['drift', 3, 42.5, 31.25], 'a text angle': ['drift', 3, 42.5, '31', 14.1, 0, 1],
+    'mailCannon size on another kind': ['rut', 3, 18, 15, 2], 'mailCannon negative distance': ['mailCannon', 3, -2, 15, 2], 'mailCannon bad hit code': ['mailCannon', 3, 18, 15, 3] }))
     assert.deepEqual(judge({ ...makePost(base), events: [e] }), { ok: false, error: 'shape' }, name);
+  // Mail Cannon throws carry distance, speed and hit code; clean beats fallout and matches server replay.
+  const cannons = [['mailCannon', 3, 18, 16, 2], ['mailCannon', 9, 18, 16, 0]];
+  const cv = judge(makePost(cannons)), cPlain = judge(makePost(cannons.map(([k, t]) => [k, t])));
+  assert.equal(cv.ok, true); assert.ok(cv.row.points > cPlain.row.points, 'Mail Cannon distance, speed and clean bonus are paid on the server');
   // Exactly the burst inside one second is a real busy moment, and is taken.
   const busy = [...Array.from({ length: BURST }, (_, i) => ['rut', 10 + i * .9 / BURST])];
   assert.equal(judge(makePost(busy)).ok, true);

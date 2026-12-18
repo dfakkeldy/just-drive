@@ -3,7 +3,8 @@ import { Damage } from './damage-rules';
 import type { Building } from './buildings';
 import { Complaints, complaintLine, dismissed, type Complaint, type ComplaintKind } from './complaints';
 import { Evidence, type Subject } from './evidence';
-import type { Mail } from './mail';
+import type { Mail, MailCannonDelivery } from './mail';
+import { MAIL_CANNON_KIND } from './mail-cannon-rules';
 import type { Props } from './props';
 import type { Roads } from './roads';
 import { Route, type Run } from './route';
@@ -168,6 +169,7 @@ export class Shift {
           this.add(lawn ? 'lawnMail' : 'ditchMail', p.index, p.x, p.z, this.elapsed); this.landing.set = false;
         }
       },
+      cannon: (shot) => this.reportMailCannon(shot),
     };
     this.endButton.addEventListener('click', () => this.end());
     document.getElementById('nextDay')!.addEventListener('click', () => {
@@ -333,6 +335,21 @@ export class Shift {
     this.reportScore(kind, x, z, speed);
     if (byBale) this.reportScore(BALE_STRIKE, x, z, speed);
     if (owner >= 0) this.add(DAMAGE_COMPLAINT, owner, x, z, this.elapsed);
+  }
+  /** A Mail Cannon throw that hit a box: plain facts onto the shared score stream. Pure misses report nothing here. */
+  reportMailCannon(shot: MailCannonDelivery): void {
+    if (this.ended || shot.hit === 'miss') return;
+    const distance = Math.round(shot.distance * 10) / 10;
+    const speed = Math.round(Math.abs(shot.speed) * 10) / 10;
+    this.score.report({
+      kind: MAIL_CANNON_KIND,
+      place: this.placeAt(shot.x, shot.z),
+      speed,
+      time: this.elapsed / CLOCK_FACTOR,
+      mailCannon: { distance, speed, hit: shot.hit, target: shot.target },
+      x: shot.x, z: shot.z,
+      witnessed: this.witness(shot.x, shot.z),
+    });
   }
   /** A finished drift (drift-rules.ts) as one fact. Its place is the first protected place it touched (start, end or any
    * frame between); an animal that had to get out of the way while it lasted makes it an animal's event, which never scores. */
