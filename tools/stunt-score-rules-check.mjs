@@ -663,7 +663,7 @@ ok('StuntScore deferred flush (late-frame impact), Fleet rollback and hot-path c
   assert.equal(placeCalls, 0, 'ordinary ground driving skips placeAt');
   assert.equal(subjectCalls, 0, 'ordinary ground driving skips subjectAt');
 
-  // 3. Late-frame mailbox impact (after final step, before update/flush) cancels nearMiss and downgrades clean jump
+  // 3. Late-frame mailbox impact (after final step, before update/flush) cancels nearMiss without burning global cooldown, and downgrades clean jump
   sc.reset();
   targetList = [{ id: 'lot:late', kind: 'parked', x: ENV.radius + 0.9 + 0.5, z: -10, heading: 0, half: 2.25, halfWidth: 0.9, speed: 0 }];
   for (let i = 0; i < 140; i++) {
@@ -674,6 +674,27 @@ ok('StuntScore deferred flush (late-frame impact), Fleet rollback and hot-path c
   sc.noteImpact(6); // late-frame mailbox knock in main.ts after driveVehicle
   sc.update(STEP, true);
   assert.equal(sc.score.recent.filter(e => e.kind === 'nearMiss').length, 0, 'late-frame impact cancels buffered nearMiss');
+  // Next valid pass 0.5 s later (< 1.5 s global cooldown) must NOT be suppressed by the cancelled pass
+  targetList = [{ id: 'lot:afterLate', kind: 'parked', x: ENV.radius + 0.9 + 0.5, z: ride.z - 16, heading: 0, half: 2.25, halfWidth: 0.9, speed: 0 }];
+  for (let i = 0; i < 180; i++) {
+    ride.z -= 18 * STEP;
+    sc.step(STEP, ride, true, 0);
+  }
+  sc.update(STEP, true);
+  assert.equal(sc.score.recent.filter(e => e.kind === 'nearMiss').length, 1, 'cancelled nearMiss does not burn global cooldown');
+
+  // 3b. Protected-place near miss (church -> 0 points) must NOT suppress a valid route near miss 0.5 s later
+  const disq = new StuntTracker();
+  const churchCar = { id: 'lot:church', kind: 'parked', x: ENV.radius + 0.9 + 0.5, z: -15, heading: 0, half: 2.25, halfWidth: 0.9, speed: 0 };
+  const routeCar = { id: 'lot:route', kind: 'parked', x: ENV.radius + 0.9 + 0.5, z: -30, heading: 0, half: 2.25, halfWidth: 0.9, speed: 0 };
+  const disqOut = [];
+  for (let i = 0; i < 320; i++) {
+    const t = 1 + i * STEP, z = -18 * (i * STEP);
+    const place = z > -22 ? 'church' : 'route';
+    disq.step(STEP, t, baseSample({ z, vz: -18, speed: 18, place }), ENV, [churchCar, routeCar]);
+    disq.drain(e => disqOut.push(e));
+  }
+  assert.equal(disqOut.filter(e => e.kind === 'nearMiss' && scores(e)).length, 1, 'protected-place pass never suppresses the next valid near miss');
 
   sc.reset();
   targetList = [];

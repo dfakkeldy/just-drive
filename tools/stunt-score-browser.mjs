@@ -70,7 +70,7 @@ const overlapExpr = `(()=>{
   const m=document.getElementById('stuntMeter');
   if(!m||m.hidden)return ['hidden'];
   const a=m.getBoundingClientRect();
-  return ['hud','shiftHud','stopHint','miniMap','relief','radio','photoTag','mailScore','endShift','pauseButton','gear','credit','mailButton','cameraButton','firedHud','firedNote','phoneStatus','phoneTop','tcSteer','tcGo','tcBrake','tcReset','tcView','tcHorn','placesButton','driftMeter'].filter(id=>{
+  return ['hud','shiftHud','stopHint','miniMap','relief','radio','photoTag','mailScore','endShift','pauseButton','gear','credit','mailButton','cameraButton','firedHud','firedNote','phoneStatus','phoneTop','tcSteer','tcGo','tcBrake','tcReset','tcView','tcHorn','placesButton','driftMeter','mailCannon'].filter(id=>{
     const e=document.getElementById(id);if(!e||e.hidden||e.classList.contains('inPanel'))return false;
     const s=getComputedStyle(e),b=e.getBoundingClientRect();
     return s.display!=='none'&&s.visibility!=='hidden'&&b.width>0&&b.height>0&&a.top<b.bottom&&b.top<a.bottom&&a.left<b.right&&b.left<a.right;

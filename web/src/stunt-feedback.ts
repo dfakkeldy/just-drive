@@ -74,11 +74,13 @@ const CSS = `
  overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 #stuntMeter[hidden]{display:none}
 #stuntMeter.shifted{top:calc(26vh + 34px)}
+#stuntMeter.shifted2{top:calc(26vh + 68px)}
 #stuntMeter.clean{border-bottom-color:#4fb87a}
 #stuntMeter.near{border-bottom-color:#e8a93b}
 body.tcOn #stuntMeter{font-size:11px;gap:5px;padding:4px 7px;max-width:calc(100vw - 16px)}
 body.tcOn #stuntMeter.shifted{top:calc(26vh + 30px)}
-body.indoorOn #stuntMeter,body:not(.gameStarted) #stuntMeter{display:none}
+body.tcOn #stuntMeter.shifted2{top:calc(26vh + 30px)}
+body.indoorOn #stuntMeter,body.bullPaintOn #stuntMeter,body:not(.gameStarted) #stuntMeter{display:none}
 `;
 
 const HOLD_JUMP = 2.6;
@@ -94,7 +96,7 @@ export class StuntFeedback {
   private holdText = '';
   private holdClass: '' | 'clean' | 'near' = '';
   private shown = false;
-  private shifted = false;
+  private shiftSlot: 0 | 1 | 2 = 0;
   private activeClass: '' | 'clean' | 'near' = '';
 
   constructor(hud: boolean) {
@@ -137,8 +139,15 @@ export class StuntFeedback {
     if (!visible) return;
 
     const driftEl = document.getElementById('driftMeter');
-    const shift = !!driftEl && !driftEl.hidden;
-    if (this.shifted !== shift) { this.shifted = shift; meter.classList.toggle('shifted', shift); }
+    const cannonEl = document.getElementById('mailCannon');
+    const driftOn = !!driftEl && !driftEl.hidden;
+    const cannonOn = !!cannonEl && !cannonEl.hidden;
+    const slot: 0 | 1 | 2 = driftOn ? (cannonOn ? 2 : 1) : 0;
+    if (this.shiftSlot !== slot) {
+      this.shiftSlot = slot;
+      meter.classList.toggle('shifted', slot === 1);
+      meter.classList.toggle('shifted2', slot === 2);
+    }
 
     if (showLive) {
       this.setTone('');

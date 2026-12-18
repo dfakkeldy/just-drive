@@ -337,6 +337,7 @@ export interface StuntTrackerSnapshot {
   lastImpactTime: number;
   stepImpacted: boolean;
   out: ScoreEvent[];
+  outCooldownIds: (string | null)[];
   liveAir: { active: boolean; seconds: number; length: number };
 }
 
@@ -380,8 +381,9 @@ export class StuntTracker {
   private lastImpactTime = -Infinity;
   private stepImpacted = false;
 
-  // Emitted events waiting for the caller to forward to ScoreStream
+  // Emitted events waiting for the caller to forward to ScoreStream (parallel cooldown target ID for qualifying nearMisses)
   private readonly out: ScoreEvent[] = [];
+  private readonly outCooldownIds: (string | null)[] = [];
 
   /** Live airborne readout while a jump is clearly off the ground (never flickers on bumps or protected places). */
   readonly liveAir = { active: false, seconds: 0, length: 0 };
@@ -399,7 +401,7 @@ export class StuntTracker {
       flying: false, airSeconds: 0, airPeak: 0, flightPeakY: -Infinity, startX: 0, startZ: 0, takeoffSpeed: 0,
       flightPlace: 'route', flightSubject: undefined, flightImpacted: false, flightSunk: false, flightCrashed: false, flightEdge: false,
       landing: null, activePasses: [], targetCooldown: [], lastGlobalNearMiss: -Infinity, lastImpactTime: -Infinity,
-      stepImpacted: false, out: [], liveAir: { active: false, seconds: 0, length: 0 },
+      stepImpacted: false, out: [], outCooldownIds: [], liveAir: { active: false, seconds: 0, length: 0 },
     };
     snap.lastPlacement = this.lastPlacement; snap.lastX = this.lastX; snap.lastZ = this.lastZ;
     snap.lastTime = this.lastTime; snap.prevVy = this.prevVy; snap.prevY = this.prevY;
@@ -422,6 +424,8 @@ export class StuntTracker {
     snap.stepImpacted = this.stepImpacted;
     snap.out.length = 0;
     for (let i = 0; i < this.out.length; i++) snap.out.push(this.out[i]);
+    snap.outCooldownIds.length = 0;
+    for (let i = 0; i < this.outCooldownIds.length; i++) snap.outCooldownIds.push(this.outCooldownIds[i]);
     snap.liveAir.active = this.liveAir.active;
     snap.liveAir.seconds = this.liveAir.seconds;
     snap.liveAir.length = this.liveAir.length;
@@ -448,6 +452,8 @@ export class StuntTracker {
     this.stepImpacted = snap.stepImpacted;
     this.out.length = 0;
     for (let i = 0; i < snap.out.length; i++) this.out.push(snap.out[i]);
+    this.outCooldownIds.length = 0;
+    for (let i = 0; i < snap.outCooldownIds.length; i++) this.outCooldownIds.push(snap.outCooldownIds[i]);
     this.liveAir.active = snap.liveAir.active;
     this.liveAir.seconds = snap.liveAir.seconds;
     this.liveAir.length = snap.liveAir.length;
@@ -469,6 +475,7 @@ export class StuntTracker {
     this.lastImpactTime = -Infinity;
     this.stepImpacted = false;
     this.out.length = 0;
+    this.outCooldownIds.length = 0;
     this.liveAir.active = false;
     this.liveAir.seconds = 0;
     this.liveAir.length = 0;
@@ -503,23 +510,42 @@ export class StuntTracker {
       const e = this.out[i];
       if (e.kind === 'nearMiss') {
         this.out.splice(i, 1);
+        this.outCooldownIds.splice(i, 1);
       } else if (e.kind === 'airtime' && e.jump?.clean) {
         this.out[i] = { ...e, jump: { ...e.jump, clean: false } };
       }
     }
   }
 
-  /** Drain all newly emitted ScoreEvents since the previous call. */
-  drain(visit: (event: ScoreEvent) => void): void {
-    for (let i = 0; i < this.out.length; i++) visit(this.out[i]);
-    this.out.length = 0;
+  private commitCooldown(id: string | null, time: number): void {
+    if (id === null) return;
+    if (this.targetCooldown.size >= 32) {
+      for (const [k, stamped] of this.targetCooldown) {
+        if (time - stamped >= NEAR_MISS_TARGET_COOLDOWN) this.targetCooldown.delete(k);
+      }
+    }
+    this.targetCooldown.set(id, time);
+    this.lastGlobalNearMiss = time;
   }
 
-  /** Return and clear all newly emitted ScoreEvents (convenient for tests). */
+  /** Drain all newly emitted ScoreEvents since the previous call, committing cooldowns for surviving qualifying near misses. */
+  drain(visit: (event: ScoreEvent) => void): void {
+    for (let i = 0; i < this.out.length; i++) {
+      const e = this.out[i];
+      this.commitCooldown(this.outCooldownIds[i], e.time);
+      visit(e);
+    }
+    this.out.length = 0;
+    this.outCooldownIds.length = 0;
+  }
+
+  /** Return and clear all newly emitted ScoreEvents (convenient for tests), committing cooldowns for surviving qualifying near misses. */
   takeEvents(): ScoreEvent[] {
     if (!this.out.length) return [];
     const copy = this.out.slice();
+    for (let i = 0; i < copy.length; i++) this.commitCooldown(this.outCooldownIds[i], copy[i].time);
     this.out.length = 0;
+    this.outCooldownIds.length = 0;
     return copy;
   }
 
@@ -719,6 +745,7 @@ export class StuntTracker {
       x: l.x1,
       z: l.z1,
     });
+    this.outCooldownIds.push(null);
   }
 
   private stepNearMisses(
@@ -815,14 +842,14 @@ export class StuntTracker {
     if (time - this.lastGlobalNearMiss < NEAR_MISS_GLOBAL_COOLDOWN) return;
     const prev = this.targetCooldown.get(pass.id);
     if (prev !== undefined && time - prev < NEAR_MISS_TARGET_COOLDOWN) return;
-
-    if (this.targetCooldown.size >= 32) {
-      for (const [id, stamped] of this.targetCooldown) {
-        if (time - stamped >= NEAR_MISS_TARGET_COOLDOWN) this.targetCooldown.delete(id);
-      }
+    // Also honour cooldowns of qualifying near misses still buffered from earlier substeps in this frame.
+    for (let i = 0; i < this.out.length; i++) {
+      const bid = this.outCooldownIds[i];
+      if (bid === null) continue;
+      if (time - this.out[i].time < NEAR_MISS_GLOBAL_COOLDOWN) return;
+      if (bid === pass.id && time - this.out[i].time < NEAR_MISS_TARGET_COOLDOWN) return;
     }
-    this.targetCooldown.set(pass.id, time);
-    this.lastGlobalNearMiss = time;
+
     const nearMiss: NearMissFacts = {
       clearance,
       speed,
@@ -841,5 +868,7 @@ export class StuntTracker {
       x: pass.x,
       z: pass.z,
     });
+    const qualifies = pass.place === 'route' && !pass.subject;
+    this.outCooldownIds.push(qualifies ? pass.id : null);
   }
 }
