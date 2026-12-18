@@ -1534,7 +1534,7 @@ if (shift instanceof Shift) {
     scene.add(yardProps.group);
     shift.yard = yardProps; yardProps.reset(shift.career.day);
     yardProps.onBreak = (p, speed, byBale) => shift.propBroken(scoreKind(p.kind), p.owner, p.x, p.z, speed, byBale);
-    yardProps.onImpact = speed => { if (vehicle.damageActive) shift.damage.hit('impact', speed); };
+    yardProps.onImpact = speed => { if (vehicle.damageActive) shift.damage.hit('impact', speed); stuntScore?.noteImpact(speed); };
   }
 }
 if (import.meta.env.DEV) expose({ yardProps }, false);   // for tools/yard-props-browser.mjs; not enumerable: ui-check pins the public key set

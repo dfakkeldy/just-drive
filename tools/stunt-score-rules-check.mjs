@@ -12,7 +12,7 @@ import {
   NEAR_MISS_MAX_GAP, NEAR_MISS_CONTACT_GAP,
   NEAR_MISS_CLEAR_GAP, NEAR_MISS_MAX_AIR, NEAR_MISS_TARGET_COOLDOWN, NEAR_MISS_GLOBAL_COOLDOWN,
 } from '../web/src/stunt-score-rules.ts';
-import { StuntScore, StuntFeedback } from '../web/src/stunt-feedback.ts';
+import { StuntScore, StuntFeedback, createStuntScore } from '../web/src/stunt-feedback.ts';
 import { ScoreStream } from '../web/src/score-events.ts';
 import { POINTS, JUMP_MARKS, NEAR_MISS_MARKS, ScoreBook, eventSize, offenceLabel, scores } from '../web/src/score-rules.ts';
 import { judgePost, wireEvent } from '../web/src/board-rules.ts';
@@ -153,6 +153,27 @@ ok('clean vs crash landing: wheels down (symmetric), hard landing drop, roll/pit
     assert.equal(evs.length, 1, `${name}: jump recorded`);
     assert.equal(evs[0].jump.clean, false, `${name}: not clean`);
   }
+
+  // Takeoff-tick collision (noteImpact fires right before the first airborne step in resolveYardSolids) -> not clean
+  const takeoffHit = new StuntTracker();
+  let tht = 1;
+  takeoffHit.step(STEP, tht, baseSample(), ENV, []);
+  takeoffHit.noteImpact(5);
+  for (let i = 1; i <= 70; i++) {
+    tht += STEP;
+    const f = i / 70;
+    takeoffHit.step(STEP, tht, baseSample({
+      airborne: true, y: 4 * 0.85 * f * (1 - f), z: -18 * (i * STEP), vy: f < 0.5 ? 5 : -4,
+    }), ENV, []);
+  }
+  const thEndZ = -18 * (70 * STEP);
+  for (let i = 0; i < 45; i++) {
+    tht += STEP;
+    takeoffHit.step(STEP, tht, baseSample({ airborne: false, y: 0, z: thEndZ - 18 * (i * STEP) }), ENV, []);
+  }
+  const thEvs = takeoffHit.takeEvents();
+  assert.equal(thEvs.length, 1, 'takeoff-tick impact still records jump');
+  assert.equal(thEvs[0].jump.clean, false, 'collision on takeoff tick disqualifies CLEAN');
 
   // Steep touchdown attitude when ride snaps pitch to slope on touchdown (matches BikeRide.ts) -> clean: false & reported pitch preserved
   const bikeSnap = new StuntTracker();
@@ -379,10 +400,10 @@ ok('near miss: distance, speed, polite lane exclusion, contact rejection and ant
   }
   assert.equal(creep.takeEvents().length, 0, 'slow relative pass (3 m/s) past traffic never scores');
 
-  // 11. Swerving sideways from just past target centre (exitProj > 0, high closing speed, small along-pass travel < 4 m) never scores
+  // 11. Swerving sideways across target centre with < 4 m along-pass travel (entryProj <= 0, exitProj > 0, alongTravel < 4) never scores
   const swerve = new StuntTracker();
   for (let i = 0; i < 40; i++) {
-    const t = 1 + i * STEP, pz = -1.0 - 20 * (i * STEP), tz = -18 * (i * STEP);
+    const t = 1 + i * STEP, pz = 0.5 - 20 * (i * STEP), tz = -18 * (i * STEP);
     const sideOffset = i < 10 ? 0 : (i - 10) * 0.08;
     const vx = i < 10 ? 0 : -9.6;
     const tgt = targetAt(ENV.radius + 0.9 + 0.5, tz, 'traffic:swerve', 'traffic', 18);
@@ -407,6 +428,42 @@ ok('near miss: distance, speed, polite lane exclusion, contact rejection and ant
     }
   }
   assert.equal(turnAway.takeEvents().length, 0, 'pulling away before passing target centre never scores');
+
+  // 11b2. Starting already past target centre (+0.5 m ahead) and only moving away never scores
+  const moveAway = new StuntTracker();
+  const maTgt = targetAt(ENV.radius + 0.9 + 0.5, -20, 'parked:away');
+  for (let i = 0; i < 120; i++) {
+    const t = 1 + i * STEP, z = -20.5 - 15 * (i * STEP);
+    moveAway.step(STEP, t, baseSample({ x: 0, z, vx: 0, vz: -15, speed: 15 }), ENV, [maTgt]);
+  }
+  assert.equal(moveAway.takeEvents().length, 0, 'starting past target centre and only moving away never scores');
+
+  // 11b3. Different vertical level (e.g. grounded overpass 7 m above target) never scores
+  const bridge = createStuntScore({
+    groundAt: (_x, _z, refY) => (refY > 4 ? 7 : 0),
+    placeAt: () => 'route',
+    ambientTraffic: {
+      cars: [{ active: true, mesh: { visible: true, position: { y: 0.03 } }, solid: { x: ENV.radius + 0.9 + 0.45, z: -20, heading: 0, half: 2.25, halfWidth: 0.9 }, speed: 0 }],
+    },
+  }, false);
+  const bridgeRide = {
+    x: 0, y: 7, z: 0, vx: 0, vy: 0, vz: -18, heading: 0, pitch: 0, roll: 0, speed: 18, airborne: false, spec: CAR_SPEC,
+  };
+  for (let i = 0; i < 240; i++) {
+    bridgeRide.z = -18 * (i * STEP);
+    bridge.step(STEP, bridgeRide, true, 0);
+  }
+  bridge.update(STEP, true);
+  assert.equal(bridge.score.recent.filter(e => e.kind === 'nearMiss').length, 0, 'overpass pass 7 m above traffic never scores');
+  // Same-level control at y = 0 scores normally
+  bridge.reset();
+  bridgeRide.y = 0;
+  for (let i = 0; i < 240; i++) {
+    bridgeRide.z = -18 * (i * STEP);
+    bridge.step(STEP, bridgeRide, true, 0);
+  }
+  bridge.update(STEP, true);
+  assert.equal(bridge.score.recent.filter(e => e.kind === 'nearMiss').length, 1, 'same-level pass scores normally');
 
   // 11c. Contact-threshold rounding parity with Today's board: 0.023 m rounds to 0.02 (rejected live); 0.026 m rounds to 0.03 (scored live AND accepted by board)
   assert.equal(drivePast(new StuntTracker(), { gap: 0.023, speed: 18 }).events.length, 0, '0.023 m rounds to contact threshold 0.02 and never scores');
@@ -548,7 +605,7 @@ ok('StuntScore deferred flush (late-frame impact), Fleet rollback and hot-path c
     placeAt: () => { placeCalls++; return 'route'; },
     subjectAt: () => { subjectCalls++; return undefined; },
     collectTargets: (_x, _z, sink) => {
-      for (const t of targetList) sink.push(t.id, t.kind, t.x, t.z, t.heading, t.half, t.halfWidth, t.speed);
+      for (const t of targetList) sink.push(t.id, t.kind, t.x, t.y ?? 0, t.z, t.heading, t.half, t.halfWidth, t.speed);
     },
   }, false);
 

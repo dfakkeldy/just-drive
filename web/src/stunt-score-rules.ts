@@ -57,6 +57,7 @@ export interface NearTarget {
   readonly id: string;
   readonly kind: 'traffic' | 'parked';
   readonly x: number;
+  readonly y?: number;
   readonly z: number;
   readonly heading: number;
   readonly half: number;
@@ -141,6 +142,8 @@ export const NEAR_MISS_CONTACT_GAP = 0.02;
 export const NEAR_MISS_CLEAR_GAP = 2.2;
 /** Max height above ground to count a horizontal near miss (metres). */
 export const NEAR_MISS_MAX_AIR = 2.5;
+/** Max vertical separation between player and target to count a near miss (metres; stops overpass passes). */
+export const NEAR_MISS_MAX_VERTICAL = 2.5;
 /** Same target cannot score again for this many play seconds. */
 export const NEAR_MISS_TARGET_COOLDOWN = 12.0;
 /** Any two near misses must be at least this many play seconds apart (stops lot-row spam). */
@@ -183,38 +186,49 @@ export function envelopeGap(
   return best;
 }
 
+export interface WheelContacts {
+  wheelsDown: boolean;
+  slopePitch: number;
+  slopeRoll: number;
+}
+
 /**
  * Check whether every wheel has loaded ground within WHEEL_GAP of the vehicle's body plane,
  * and derive the local ground pitch and roll from the wheel heights.
  * `wheelGrounds` has 4 heights [fl, fr, rl, rr] for four-wheel rides or 2 heights [front, rear] for bikes.
+ * Pass an optional `out` object to reuse storage on the 120 Hz path.
  */
 export function evaluateWheelContacts(
   y: number, pitch: number, roll: number,
   wheelbase: number, track: number, rearTrack: number | undefined,
   wheelGrounds: readonly (number | null)[],
-): { wheelsDown: boolean; slopePitch: number; slopeRoll: number } {
+  out?: WheelContacts,
+): WheelContacts {
+  const res = out ?? { wheelsDown: false, slopePitch: 0, slopeRoll: 0 };
   const hl = wheelbase / 2;
   if (wheelGrounds.length === 2) {
     const [fg, rg] = wheelGrounds;
-    if (fg === null || rg === null) return { wheelsDown: false, slopePitch: 0, slopeRoll: 0 };
+    if (fg === null || rg === null) { res.wheelsDown = false; res.slopePitch = 0; res.slopeRoll = 0; return res; }
     const fPlane = y + Math.sin(pitch) * hl, rPlane = y - Math.sin(pitch) * hl;
-    const wheelsDown = Math.abs(fPlane - fg) <= WHEEL_GAP && Math.abs(rPlane - rg) <= WHEEL_GAP;
-    return { wheelsDown, slopePitch: Math.atan2(fg - rg, wheelbase), slopeRoll: 0 };
+    res.wheelsDown = Math.abs(fPlane - fg) <= WHEEL_GAP && Math.abs(rPlane - rg) <= WHEEL_GAP;
+    res.slopePitch = Math.atan2(fg - rg, wheelbase);
+    res.slopeRoll = 0;
+    return res;
   }
-  if (wheelGrounds.length < 4) return { wheelsDown: false, slopePitch: 0, slopeRoll: 0 };
+  if (wheelGrounds.length < 4) { res.wheelsDown = false; res.slopePitch = 0; res.slopeRoll = 0; return res; }
   const [fl, fr, rl, rr] = wheelGrounds;
-  if (fl === null || fr === null || rl === null || rr === null) return { wheelsDown: false, slopePitch: 0, slopeRoll: 0 };
+  if (fl === null || fr === null || rl === null || rr === null) { res.wheelsDown = false; res.slopePitch = 0; res.slopeRoll = 0; return res; }
   const hw = track / 2, rhw = (rearTrack ?? track) / 2;
   const sinP = Math.sin(pitch), sinR = Math.sin(roll);
-  const wheelsDown =
+  res.wheelsDown =
     Math.abs(y + sinP * hl - sinR * hw - fl) <= WHEEL_GAP &&
     Math.abs(y + sinP * hl + sinR * hw - fr) <= WHEEL_GAP &&
     Math.abs(y - sinP * hl - sinR * rhw - rl) <= WHEEL_GAP &&
     Math.abs(y - sinP * hl + sinR * rhw - rr) <= WHEEL_GAP;
   const avgTrack = rearTrack === undefined ? track : (track + rearTrack) / 2;
-  const slopePitch = Math.atan2((fl + fr) / 2 - (rl + rr) / 2, wheelbase);
-  const slopeRoll = Math.atan2((fr + rr) / 2 - (fl + rl) / 2, avgTrack);
-  return { wheelsDown, slopePitch, slopeRoll };
+  res.slopePitch = Math.atan2((fl + fr) / 2 - (rl + rr) / 2, wheelbase);
+  res.slopeRoll = Math.atan2((fr + rr) / 2 - (fl + rl) / 2, avgTrack);
+  return res;
 }
 
 export interface LandingCheck {
@@ -321,6 +335,7 @@ export interface StuntTrackerSnapshot {
   targetCooldown: [string, number][];
   lastGlobalNearMiss: number;
   lastImpactTime: number;
+  stepImpacted: boolean;
   out: ScoreEvent[];
   liveAir: { active: boolean; seconds: number; length: number };
 }
@@ -363,6 +378,7 @@ export class StuntTracker {
   private readonly targetCooldown = new Map<string, number>();
   private lastGlobalNearMiss = -Infinity;
   private lastImpactTime = -Infinity;
+  private stepImpacted = false;
 
   // Emitted events waiting for the caller to forward to ScoreStream
   private readonly out: ScoreEvent[] = [];
@@ -376,27 +392,40 @@ export class StuntTracker {
   /** Number of per-target cooldown entries currently held (for bounded-memory checks). */
   get cooldownCount(): number { return this.targetCooldown.size; }
 
-  /** Capture a full rollback snapshot (used when Fleet.drive rejects a proposed move). */
-  checkpoint(): StuntTrackerSnapshot {
-    const activePasses: [string, ActivePass][] = [];
-    for (const [k, v] of this.activePasses) activePasses.push([k, { ...v }]);
-    return {
-      lastPlacement: this.lastPlacement, lastX: this.lastX, lastZ: this.lastZ,
-      lastTime: this.lastTime, prevVy: this.prevVy, prevY: this.prevY,
-      prevPitch: this.prevPitch, prevRoll: this.prevRoll,
-      flying: this.flying, airSeconds: this.airSeconds, airPeak: this.airPeak, flightPeakY: this.flightPeakY,
-      startX: this.startX, startZ: this.startZ, takeoffSpeed: this.takeoffSpeed,
-      flightPlace: this.flightPlace, flightSubject: this.flightSubject,
-      flightImpacted: this.flightImpacted, flightSunk: this.flightSunk,
-      flightCrashed: this.flightCrashed, flightEdge: this.flightEdge,
-      landing: this.landing ? { ...this.landing } : null,
-      activePasses,
-      targetCooldown: [...this.targetCooldown.entries()],
-      lastGlobalNearMiss: this.lastGlobalNearMiss,
-      lastImpactTime: this.lastImpactTime,
-      out: this.out.slice(),
-      liveAir: { ...this.liveAir },
+  /** Capture a full rollback snapshot (used when Fleet.drive rejects a proposed move). Reuses `into` when supplied. */
+  checkpoint(into?: StuntTrackerSnapshot): StuntTrackerSnapshot {
+    const snap: StuntTrackerSnapshot = into ?? {
+      lastPlacement: -1, lastX: NaN, lastZ: NaN, lastTime: 0, prevVy: 0, prevY: NaN, prevPitch: 0, prevRoll: 0,
+      flying: false, airSeconds: 0, airPeak: 0, flightPeakY: -Infinity, startX: 0, startZ: 0, takeoffSpeed: 0,
+      flightPlace: 'route', flightSubject: undefined, flightImpacted: false, flightSunk: false, flightCrashed: false, flightEdge: false,
+      landing: null, activePasses: [], targetCooldown: [], lastGlobalNearMiss: -Infinity, lastImpactTime: -Infinity,
+      stepImpacted: false, out: [], liveAir: { active: false, seconds: 0, length: 0 },
     };
+    snap.lastPlacement = this.lastPlacement; snap.lastX = this.lastX; snap.lastZ = this.lastZ;
+    snap.lastTime = this.lastTime; snap.prevVy = this.prevVy; snap.prevY = this.prevY;
+    snap.prevPitch = this.prevPitch; snap.prevRoll = this.prevRoll;
+    snap.flying = this.flying; snap.airSeconds = this.airSeconds; snap.airPeak = this.airPeak; snap.flightPeakY = this.flightPeakY;
+    snap.startX = this.startX; snap.startZ = this.startZ; snap.takeoffSpeed = this.takeoffSpeed;
+    snap.flightPlace = this.flightPlace; snap.flightSubject = this.flightSubject;
+    snap.flightImpacted = this.flightImpacted; snap.flightSunk = this.flightSunk;
+    snap.flightCrashed = this.flightCrashed; snap.flightEdge = this.flightEdge;
+    if (this.landing) {
+      if (snap.landing) Object.assign(snap.landing, this.landing);
+      else snap.landing = { ...this.landing };
+    } else snap.landing = null;
+    snap.activePasses.length = 0;
+    for (const [k, v] of this.activePasses) snap.activePasses.push([k, { ...v }]);
+    snap.targetCooldown.length = 0;
+    for (const [k, v] of this.targetCooldown) snap.targetCooldown.push([k, v]);
+    snap.lastGlobalNearMiss = this.lastGlobalNearMiss;
+    snap.lastImpactTime = this.lastImpactTime;
+    snap.stepImpacted = this.stepImpacted;
+    snap.out.length = 0;
+    for (let i = 0; i < this.out.length; i++) snap.out.push(this.out[i]);
+    snap.liveAir.active = this.liveAir.active;
+    snap.liveAir.seconds = this.liveAir.seconds;
+    snap.liveAir.length = this.liveAir.length;
+    return snap;
   }
 
   /** Restore a rollback snapshot taken before a rejected Fleet move. */
@@ -416,6 +445,7 @@ export class StuntTracker {
     for (const [k, v] of snap.targetCooldown) this.targetCooldown.set(k, v);
     this.lastGlobalNearMiss = snap.lastGlobalNearMiss;
     this.lastImpactTime = snap.lastImpactTime;
+    this.stepImpacted = snap.stepImpacted;
     this.out.length = 0;
     for (let i = 0; i < snap.out.length; i++) this.out.push(snap.out[i]);
     this.liveAir.active = snap.liveAir.active;
@@ -437,6 +467,7 @@ export class StuntTracker {
     this.targetCooldown.clear();
     this.lastGlobalNearMiss = -Infinity;
     this.lastImpactTime = -Infinity;
+    this.stepImpacted = false;
     this.out.length = 0;
     this.liveAir.active = false;
     this.liveAir.seconds = 0;
@@ -464,6 +495,7 @@ export class StuntTracker {
   noteImpact(speed = 1): void {
     if (!(speed > 0)) return;
     this.lastImpactTime = this.lastTime;
+    this.stepImpacted = true;
     if (this.flying) this.flightImpacted = true;
     if (this.landing) this.landing.impacted = true;
     for (const pass of this.activePasses.values()) pass.contacted = true;
@@ -511,6 +543,7 @@ export class StuntTracker {
       this.clearFlight();
       this.landing = null;
       this.activePasses.clear();
+      this.stepImpacted = false;
       this.prevVy = s.vy;
       this.prevY = s.y;
       this.prevPitch = s.pitch;
@@ -520,6 +553,7 @@ export class StuntTracker {
 
     this.stepJump(dt, time, s);
     this.stepNearMisses(time, s, envelope, targets);
+    this.stepImpacted = false;
     this.prevVy = s.vy;
     this.prevY = s.y;
     this.prevPitch = s.pitch;
@@ -571,7 +605,7 @@ export class StuntTracker {
         this.takeoffSpeed = horizSpeed;
         this.flightPlace = s.place;
         this.flightSubject = s.subject;
-        this.flightImpacted = false;
+        this.flightImpacted = this.stepImpacted;
         this.flightSunk = s.sunk;
         this.flightCrashed = s.crashed;
         this.flightEdge = s.atEdge;
@@ -712,8 +746,12 @@ export class StuntTracker {
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
       seen.add(t.id);
-      const gap = envelopeGap(s.x, s.z, s.heading, envelope, t);
       const existing = this.activePasses.get(t.id);
+      if (t.y !== undefined && Number.isFinite(t.y) && Math.abs(s.y - t.y) > NEAR_MISS_MAX_VERTICAL) {
+        if (existing) this.activePasses.delete(t.id);
+        continue;
+      }
+      const gap = envelopeGap(s.x, s.z, s.heading, envelope, t);
 
       if (gap <= NEAR_MISS_CONTACT_GAP) {
         if (existing) existing.contacted = true;
@@ -773,7 +811,7 @@ export class StuntTracker {
     const speed = round1(pass.peakSpeed);
     if (clearance <= NEAR_MISS_CONTACT_GAP || clearance > NEAR_MISS_MAX_GAP) return;
     if (speed < NEAR_MISS_MIN_SPEED || exitSpeed < NEAR_MISS_EXIT_SPEED) return;
-    if (pass.peakClosing < NEAR_MISS_MIN_RELATIVE || exitProj <= 0 || alongTravel < NEAR_MISS_MIN_TRAVEL) return;
+    if (pass.peakClosing < NEAR_MISS_MIN_RELATIVE || pass.entryProj > 0 || exitProj <= 0 || alongTravel < NEAR_MISS_MIN_TRAVEL) return;
     if (time - this.lastGlobalNearMiss < NEAR_MISS_GLOBAL_COOLDOWN) return;
     const prev = this.targetCooldown.get(pass.id);
     if (prev !== undefined && time - prev < NEAR_MISS_TARGET_COOLDOWN) return;
