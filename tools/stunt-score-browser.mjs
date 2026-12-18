@@ -1,10 +1,14 @@
 // Only run through tools/yard-shots.sh, which owns tools/browser.sh and its shared slot.
-// Drives a real known launch (the works-yard slipway ramp) and a real parked-car near miss on the real
+// Drives real known launches, a real parked-car near miss and real Mabou Mines Road washboard on the real
 // frame loop through real keyboard and touch controls:
-// 1. Get Fired on desktop (1280x800): launch -> airtime, jump length, clean landing in ScoreStream + Get Fired points + pill.
-// 2. Get Fired on desktop (1280x800): near miss past a standing parked car without contact -> nearMiss in ScoreStream + points + pill.
-// 3. Get Fired on LOW phone (390x844): touch GO pedal launch -> readable pill inside viewport with zero overlap.
-// 4. Mail mode (mode=mail) and Just Drive (site=just): launch emits events to ScoreStream and shows the pill.
+// 1. Get Fired on desktop (1280x800):
+//    - Kicker Field slip-small launch -> clean landing (clean: true, zero suspension damage) + green pill + Get Fired points.
+//    - Works-yard slipway launch -> hard landing (clean: false, no CLEAN contradiction with shock damage) + pill.
+//    - Parked-car near miss -> nearMiss in ScoreStream + Get Fired points + amber pill.
+//    - Real baked Mabou Mines Road washboard drive -> 0 jump events.
+// 2. Get Fired on LOW phone (390x844): touch GO pedal launch on slip-small -> readable clean pill inside viewport with zero overlap.
+// 3. Mail mode (mode=mail): launch + parked-car near miss emit events to shift.score without Get Fired HUD.
+// 4. Just Drive (site=just): launch + parked-car near miss emit events to stuntScore.score + show pill.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
@@ -46,13 +50,13 @@ const settle = async () => {
 async function page(phone, query, host = '127.0.0.1') {
   await c.send('Emulation.setDeviceMetricsOverride', { width: phone ? 390 : 1280, height: phone ? 844 : 800, deviceScaleFactor: 1, mobile: phone });
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: phone, maxTouchPoints: 5 });
-  const url = new URL(`/?x=1&title=1&hud=1&radio=0&res=1&scene=0&day=1&run=1&${phone ? 'touch=1&q=low&' : ''}${query}`, first);
+  const url = new URL(`/?x=1&title=1&hud=1&radio=0&res=1&scene=0&day=1&run=1&park=test&${phone ? 'touch=1&q=low&' : ''}${query}`, first);
   url.hostname = host;
   await c.send('Page.navigate', { url: url.href });
   let ready = false;
   for (let i = 0; i < 360 && !ready; i++) {
     await sleep(500);
-    ready = await read("document.documentElement.dataset.mmmReady === 'true' && !!window.mmm?.vehicle && !!window.mmm?.stuntScore && !!window.mmm?.yard");
+    ready = await read("document.documentElement.dataset.mmmReady === 'true' && !!window.mmm?.vehicle && !!window.mmm?.stuntScore && !!window.mmm?.yard && !!window.mmm?.stuntPark");
   }
   assert.equal(ready, true, 'page settles');
   assert.equal(await read("!!document.querySelector('vite-error-overlay')"), false);
@@ -83,6 +87,18 @@ const pillBoxExpr = `(()=>{
     width:Math.round(r.width),height:Math.round(r.height),top:Math.round(r.top)};
 })()`;
 
+async function stageAtCleanJump() {
+  await read(`(async()=>{
+    const p=mmm.stuntPark.pieces.find(q=>q.placement.piece.id==='gap-4');
+    const start=p.world(-15,0);
+    window.stuntLaunch={x:start.x,z:start.z,heading:p.placement.heading};
+    mmm.vehicle.restart(start.x,start.z,p.placement.heading);
+  })()`);
+  await settle();
+  await read(`mmm.vehicle.restart(stuntLaunch.x,stuntLaunch.z,stuntLaunch.heading);mmm.vehicle.assist=0;mmm.vehicle.steerAngle=0;mmm.vehicle.touchSpeedLimit=false;mmm.stuntScore.reset();mmm.shift?.damage?.reset?.();`);
+  await sleep(250);
+}
+
 async function stageAtSlipway() {
   await read(`(async()=>{
     const {SLIP_RAMP:r}=await import('/src/yard-site.ts');
@@ -96,14 +112,14 @@ async function stageAtSlipway() {
     built = await read("document.documentElement.dataset.mmmReady === 'true' && mmm.yard.triangles > 0");
   }
   assert.equal(built, true, 'works yard loaded and built');
-  await read(`mmm.yard.tidy();mmm.vehicle.restart(stuntLaunch.x,stuntLaunch.z,stuntLaunch.heading);mmm.vehicle.assist=0;mmm.vehicle.steerAngle=0;mmm.stuntScore.reset();`);
+  await read(`mmm.yard.tidy();mmm.vehicle.restart(stuntLaunch.x,stuntLaunch.z,stuntLaunch.heading);mmm.vehicle.assist=0;mmm.vehicle.steerAngle=0;mmm.stuntScore.reset();mmm.shift?.damage?.reset?.();`);
   await settle();
   await read(`mmm.vehicle.restart(stuntLaunch.x,stuntLaunch.z,stuntLaunch.heading);mmm.vehicle.assist=0;mmm.vehicle.steerAngle=0;`);
   await sleep(250);
 }
 
-async function runSlipwayJump(name, phone, pictures) {
-  await stageAtSlipway();
+async function runLaunch(name, { phone, pictures, expectClean, stage }) {
+  await stage();
   const beforeCount = await read('mmm.stuntScore.score.recent.filter(e=>e.kind==="airtime").length');
   let goPoint = null;
   if (phone) {
@@ -119,18 +135,19 @@ async function runSlipwayJump(name, phone, pictures) {
   const deadline = Date.now() + 25000;
   try {
     while (Date.now() < deadline) {
-      await sleep(80);
+      await sleep(70);
       const state = await read(`({
         air:mmm.vehicle.airborne,
         speed:mmm.vehicle.speed,
         pill:${pillBoxExpr},
+        overlaps:${overlapExpr},
         events:mmm.stuntScore.score.recent.filter(e=>e.kind==='airtime')
       })`);
       if (state.air && state.pill?.shown && /^AIR/.test(state.pill.text)) {
         sawAirPill = state.pill;
+        assert.deepEqual(state.overlaps, [], `${name}: live AIR pill overlaps no HUD piece`);
         if (pictures && !airShotTaken) {
           await shot(`stunt-${name}-air`);
-          assert.deepEqual(await read(overlapExpr), [], `${name}: live AIR pill overlaps no HUD piece`);
           airShotTaken = true;
         }
       }
@@ -144,15 +161,23 @@ async function runSlipwayJump(name, phone, pictures) {
     else await key('keyUp', 'ArrowUp');
   }
 
-  assert.ok(landedEvent, `${name}: slipway launch emitted airtime event`);
+  assert.ok(landedEvent, `${name}: launch emitted airtime event`);
   assert.ok(landedEvent.jump.seconds >= 0.45, `${name}: airtime ${landedEvent.jump.seconds}`);
   assert.ok(landedEvent.jump.length >= 6, `${name}: jump length ${landedEvent.jump.length}`);
-  assert.equal(landedEvent.jump.clean, true, `${name}: clean landing ${JSON.stringify(landedEvent.jump)}`);
-  assert.equal(landedEvent.jump.wheelsDown, true, `${name}: all wheels down`);
+  assert.equal(landedEvent.jump.clean, expectClean, `${name}: clean=${expectClean} ${JSON.stringify(landedEvent.jump)}`);
+  if (expectClean) {
+    assert.equal(landedEvent.jump.wheelsDown, true, `${name}: all wheels down`);
+    const shockNote = await read("(mmm.shift?.damage?.list?.() ?? []).filter(d => /shock/i.test(d.note ?? d.label ?? d.name ?? '')).length");
+    assert.equal(shockNote, 0, `${name}: clean landing caused zero shock damage`);
+  }
 
   const landPill = await read(pillBoxExpr);
   assert.ok(landPill?.shown, `${name}: landed stunt pill visible`);
-  assert.match(landPill.text, /^AIR\d+\.\d s · \d+ m · CLEAN$/, `${name}: pill text "${landPill.text}"`);
+  if (expectClean) {
+    assert.match(landPill.text, /^AIR\d+\.\d s · \d+ m · CLEAN$/, `${name}: clean pill text "${landPill.text}"`);
+  } else {
+    assert.match(landPill.text, /^AIR\d+\.\d s · \d+ m$/, `${name}: hard-landing pill text "${landPill.text}"`);
+  }
   assert.equal(landPill.inside, true, `${name}: pill inside viewport`);
   assert.ok(landPill.fontSize >= 11, `${name}: readable font size ${landPill.fontSize}`);
   assert.deepEqual(await read(overlapExpr), [], `${name}: landed pill overlaps no HUD piece`);
@@ -162,9 +187,20 @@ async function runSlipwayJump(name, phone, pictures) {
 }
 
 async function runNearMiss(name, pictures) {
-  // Find a standing parked car with a clear 45 m straight lane beside it (gap ~0.55 m edge-to-edge) on ordinary ground.
+  // Ensure works yard is loaded (parked vehicles live in the yard lot).
+  await read(`(async()=>{
+    const s=mmm.yard.site,p=s.world(0,-20),h=s.heading(1,0);
+    mmm.vehicle.restart(p.x,p.z,h);
+  })()`);
+  let built = false;
+  for (let i = 0; i < 160 && !built; i++) {
+    await sleep(300);
+    built = await read("document.documentElement.dataset.mmmReady === 'true' && mmm.yard.triangles > 0 && mmm.yard.parkedSolids.length > 0");
+  }
+  assert.equal(built, true, `${name}: works yard parked cars loaded`);
+
   const setup = await read(`(()=>{
-    const {yard,vehicle:v,stuntScore:ss,terrain,roads}=mmm;
+    const {yard,vehicle:v,terrain}=mmm;
     const solids=yard.parkedSolids;
     const r=v.spec.envelope.radius;
     const clearOfOthers=(x,z,skip)=>{
@@ -188,9 +224,8 @@ async function runNearMiss(name, pictures) {
           }
           if(!ok)continue;
           const x0=s.x-fx*26+rx*lat,z0=s.z-fz*26+rz*lat;
-          // Ensure car is not blocked by yard buildings/stocks along the path
           const p0={x:x0,z:z0,heading:h,y:terrain.heightAt(x0,z0)??0,spec:v.spec};
-          const p1={x:s.x+fx*12+rx*lat,z:s.z+fz*12+rz*lat,heading:h,y:terrain.heightAt(s.x+fx*12+rx*lat,s.z+fz*12+rx*0+rz*lat)??0,spec:v.spec};
+          const p1={x:s.x+fx*12+rx*lat,z:s.z+fz*12+rz*lat,heading:h,y:terrain.heightAt(s.x+fx*12+rx*lat,s.z+fz*12+rz*lat)??0,spec:v.spec};
           if(!yard.allowsBody(p0,v.spec,p0.y)||!yard.allowsBody(p1,v.spec,p1.y))continue;
           window.nearMissQA={x:x0,z:z0,heading:h,target:{x:s.x,z:s.z}};
           return window.nearMissQA;
@@ -200,9 +235,9 @@ async function runNearMiss(name, pictures) {
     return null;
   })()`);
   assert.ok(setup, `${name}: found a parked car with a clear pass lane`);
-  await read(`mmm.vehicle.restart(nearMissQA.x,nearMissQA.z,nearMissQA.heading);mmm.vehicle.assist=0;mmm.vehicle.steerAngle=0;`);
+  await read(`mmm.yard.tidy();mmm.vehicle.restart(nearMissQA.x,nearMissQA.z,nearMissQA.heading);mmm.vehicle.assist=0;mmm.vehicle.steerAngle=0;`);
   await settle();
-  await read(`mmm.vehicle.restart(nearMissQA.x,nearMissQA.z,nearMissQA.heading);mmm.vehicle.assist=0;mmm.vehicle.steerAngle=0;mmm.vehicle.vx=16*Math.sin(nearMissQA.heading);mmm.vehicle.vz=-16*Math.cos(nearMissQA.heading);mmm.vehicle.speed=16;`);
+  await read(`mmm.stuntScore.reset();mmm.vehicle.restart(nearMissQA.x,nearMissQA.z,nearMissQA.heading);mmm.vehicle.assist=0;mmm.vehicle.steerAngle=0;mmm.vehicle.vx=16*Math.sin(nearMissQA.heading);mmm.vehicle.vz=-16*Math.cos(nearMissQA.heading);mmm.vehicle.speed=16;`);
   const beforeCount = await read('mmm.stuntScore.score.recent.filter(e=>e.kind==="nearMiss").length');
 
   await key('keyDown', 'ArrowUp');
@@ -230,20 +265,54 @@ async function runNearMiss(name, pictures) {
   return ev;
 }
 
+async function runRealWashboard(name) {
+  // Place car on real baked Mabou Mines Road washboard and drive full throttle for 3.5 s: must score 0 jumps.
+  const placed = await read(`(()=>{
+    const r=mmm.roads.roads.find(r=>r.name==='Mabou Mines Road');
+    if(!r||r.pts.length<6)return null;
+    const i=Math.floor(r.pts.length*0.25);
+    const [x0,z0]=r.pts[i],[x1,z1]=r.pts[i+1];
+    const h=Math.atan2(x1-x0,-(z1-z0));
+    mmm.vehicle.restart(x0,z0,h);
+    return {x:x0,z:z0,h};
+  })()`);
+  assert.ok(placed, `${name}: found real baked Mabou Mines Road`);
+  await settle();
+  await read(`mmm.vehicle.restart(${placed.x},${placed.z},${placed.h});mmm.vehicle.assist=0.6;mmm.stuntScore.reset();`);
+  const beforeCount = await read('mmm.stuntScore.score.recent.filter(e=>e.kind==="airtime").length');
+  let sawWashboard = false;
+  await key('keyDown', 'ArrowUp');
+  try {
+    for (let i = 0; i < 35; i++) {
+      await sleep(100);
+      const wb = await read(`!!mmm.terrain.surfaceAt(mmm.vehicle.x,mmm.vehicle.z)?.washboard`);
+      if (wb) sawWashboard = true;
+    }
+  } finally {
+    await key('keyUp', 'ArrowUp');
+  }
+  const afterCount = await read('mmm.stuntScore.score.recent.filter(e=>e.kind==="airtime").length');
+  assert.equal(sawWashboard, true, `${name}: drove on real Mabou Mines Road washboard`);
+  assert.equal(afterCount, beforeCount, `${name}: real washboard produced 0 jump events`);
+  console.log(name, 'washboard', JSON.stringify({ sawWashboard, jumps: afterCount - beforeCount }));
+}
+
 try {
   await c.send('Runtime.enable');
   await c.send('Page.enable');
 
-  // 1. Desktop Get Fired: jump + clean landing + near miss
+  // 1. Desktop Get Fired: smooth clean jump (gap-4 landing ramp), hard landing (slipway), near miss, real Mabou Mines washboard
   await page(false, 'mode=fired');
-  await runSlipwayJump('desktop', false, true);
+  await runLaunch('desktop', { phone: false, pictures: true, expectClean: true, stage: stageAtCleanJump });
   const firedJump = await read(`({
     streamCount:mmm.shift.score.recent.filter(e=>e.kind==='airtime').length,
     points:mmm.fired.book.kinds.get('airtime')?.points??0,
     hud:document.getElementById('firedHud').textContent
   })`);
-  assert.ok(firedJump.streamCount >= 1 && firedJump.points > 0, `desktop Get Fired scored jump: ${JSON.stringify(firedJump)}`);
+  assert.ok(firedJump.streamCount >= 1 && firedJump.points > 0, `desktop Get Fired scored clean jump: ${JSON.stringify(firedJump)}`);
   assert.match(firedJump.hud, /Off the ground · clean/, `Get Fired HUD names clean jump: ${firedJump.hud}`);
+
+  await runLaunch('desktop-hard', { phone: false, pictures: false, expectClean: false, stage: stageAtSlipway });
 
   await runNearMiss('desktop', true);
   const firedNear = await read(`({
@@ -253,26 +322,32 @@ try {
   })`);
   assert.ok(firedNear.streamCount >= 1 && firedNear.points > 0, `desktop Get Fired scored near miss: ${JSON.stringify(firedNear)}`);
 
-  // 2. LOW Phone (390x844) Get Fired: touch launch + readable pill
-  await page(true, 'mode=fired');
-  await runSlipwayJump('phone', true, true);
-  const phonePts = await read("mmm.fired.book.kinds.get('airtime')?.points??0");
-  assert.ok(phonePts > 0, `phone Get Fired scored jump: ${phonePts}`);
+  await runRealWashboard('desktop-mines');
 
-  // 3. Mail mode: works and records into shift.score without Get Fired HUD
+  // 2. LOW Phone (390x844) Get Fired: touch launch on gap-4 -> clean landing + zero shock damage + readable pill
+  await page(true, 'mode=fired');
+  await runLaunch('phone', { phone: true, pictures: true, expectClean: true, stage: stageAtCleanJump });
+  const phonePts = await read("mmm.fired.book.kinds.get('airtime')?.points??0");
+  assert.ok(phonePts > 0, `phone Get Fired scored clean jump: ${phonePts}`);
+
+  // 3. Mail mode: clean launch + parked-car near miss in shift.score without Get Fired HUD
   await page(false, 'mode=mail');
-  await runSlipwayJump('mail', false, false);
+  await runLaunch('mail', { phone: false, pictures: false, expectClean: true, stage: stageAtCleanJump });
   assert.equal(await read('mmm.fired'), null);
   assert.ok(await read("mmm.shift.score.recent.filter(e=>e.kind==='airtime').length >= 1"), 'mail mode records airtime in shift.score');
+  await runNearMiss('mail', false);
+  assert.ok(await read("mmm.shift.score.recent.filter(e=>e.kind==='nearMiss').length >= 1"), 'mail mode records nearMiss in shift.score');
 
-  // 4. Just Drive: works and records into stuntScore.score + shows pill
+  // 4. Just Drive: clean launch + parked-car near miss in stuntScore.score + pill
   await page(false, 'site=just', 'localhost');
   assert.equal(await read('mmm.gameMode'), 'explore');
-  await runSlipwayJump('justdrive', false, true);
+  await runLaunch('justdrive', { phone: false, pictures: true, expectClean: true, stage: stageAtCleanJump });
   assert.ok(await read("mmm.stuntScore.score.recent.filter(e=>e.kind==='airtime').length >= 1"), 'Just Drive records airtime in ScoreStream');
+  await runNearMiss('justdrive', false);
+  assert.ok(await read("mmm.stuntScore.score.recent.filter(e=>e.kind==='nearMiss').length >= 1"), 'Just Drive records nearMiss in ScoreStream');
 
   assert.deepEqual(errors, [], `runtime exceptions: ${errors.join('\n')}`);
-  console.log('PASS stunt-score: desktop and 390x844 phone launches, clean landing, parked-car near miss, Get Fired, Mail mode and Just Drive');
+  console.log('PASS stunt-score: clean and hard launches, parked-car near miss in Get Fired/Mail/Just Drive, real Mabou Mines Road washboard, desktop and 390x844 phone');
 } finally {
   c.close();
   await cdpFetch(`http://127.0.0.1:${port}/json/close/${tab.id}`).catch(() => {});

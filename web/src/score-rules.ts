@@ -45,14 +45,14 @@ export function eventSize(e: ScoreEvent): number {
       * (looseSurface(d.surface) ? 1 : m.firm)) * (d.clean ? m.clean : 1);
   }
   if (e.kind === 'airtime' && e.jump) {
-    const j = e.jump, m = JUMP_MARKS;
-    return Math.min(m.most, clamp(j.seconds / m.seconds, .6, 2.2) * clamp(j.length / m.length, .6, 2.2)) * (j.clean ? m.clean : 1);
+    const j = e.jump, jm = JUMP_MARKS;
+    return Math.min(jm.most, clamp(j.seconds / jm.seconds, .6, 2.2) * clamp(j.length / jm.length, .6, 2.2)) * (j.clean ? jm.clean : 1);
   }
   if (e.kind === 'nearMiss' && e.nearMiss) {
-    const n = e.nearMiss, m = NEAR_MISS_MARKS;
-    const tight = 0.8 + 0.9 * clamp((m.range - n.clearance) / Math.max(0.1, m.range - m.close), 0, 1);
-    const fast = clamp(n.speed / m.speed, 0.7, 1.7);
-    return Math.min(m.most, tight * fast * (n.target === 'traffic' ? m.moving : 1));
+    const n = e.nearMiss, nm = NEAR_MISS_MARKS;
+    const tight = 0.8 + 0.9 * clamp((nm.range - n.clearance) / Math.max(0.1, nm.range - nm.close), 0, 1);
+    const fast = clamp(n.speed / nm.speed, 0.7, 1.7);
+    return Math.min(nm.most, tight * fast * (n.target === 'traffic' ? nm.moving : 1));
   }
   return 1;
 }

@@ -99,6 +99,11 @@ const mutants=[
  ['practice replaces the posted run','if (base !== null && !practice) saveEntry(','if (base !== null) saveEntry(','daily'],
  ['claimed time from the end','claim: { points: result.total, step: result.step, time: result.firedAt ?? Math.round(end.played * 10) / 10,','claim: { points: result.total, step: result.step, time: Math.round(end.played * 10) / 10,','daily'],
  ['rank before the bingo','${rank ? `, ${rank}` : \'\'}${name ? ` (${name})` : \'\'}`','${name ? ` (${name})` : \'\'}${rank ? ` ${rank}` : \'\'}`','daily-rules'],
+ ['bare stunts taken',"e.length === 2 && e[0] !== 'airtime' && e[0] !== 'nearMiss'",'e.length === 2','board-rules'],
+ ['airtime minimums ignored','e[2] >= JUMP_MIN_SECONDS && finite(e[3]) && e[3] >= JUMP_MIN_LENGTH','e[2] >= 0 && finite(e[3]) && e[3] >= 0','board-rules'],
+ ['nearMiss minimums ignored','e[2] > NEAR_MISS_CONTACT_GAP && e[2] <= NEAR_MISS_MAX_GAP && finite(e[3]) && e[3] >= NEAR_MISS_MIN_SPEED','e[2] >= 0 && finite(e[3]) && e[3] >= 0','board-rules'],
+ ['airtime cadence ignored','if (time < (lastAirtime === -Infinity ? 0 : lastAirtime) + air - .05) return no(\'events\');','','board-rules'],
+ ['nearMiss cadence ignored','if (time - lastNearMiss < NEAR_MISS_GLOBAL_COOLDOWN - .05) return no(\'events\');','','board-rules'],
 ];
 try {
  for(const mutant of [null,...(process.argv.includes('--mutations')?mutants:[])]) {

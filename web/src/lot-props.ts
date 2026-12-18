@@ -73,7 +73,8 @@ export class LotProps {
   readonly items: Item[];
   private near: NearInstances<Item>;
   private cells = new Map<number, Solid[]>();
-  private vehicleCells = new Map<number, { id: number; solid: Solid }[]>();
+  private vehicleCells = new Map<number, { id: string; solid: Solid }[]>();
+  private dogCells = new Map<number, Item[]>();
   private dogs: Item[];
   /** How many props gave way to another system's footprints (clearOf). */
   cleared = 0;
@@ -89,12 +90,17 @@ export class LotProps {
     });
     for (let idx = 0; idx < this.items.length; idx++) {
       const item = this.items[idx];
-      if (!item.solid) continue;
-      const key = this.key(item.x, item.z), l = this.cells.get(key);
+      const key = this.key(item.x, item.z);
+      if (!item.solid) {
+        const dl = this.dogCells.get(key);
+        if (dl) dl.push(item); else this.dogCells.set(key, [item]);
+        continue;
+      }
+      const l = this.cells.get(key);
       if (l) l.push(item.solid); else this.cells.set(key, [item.solid]);
       if (PARKED_CAR_KINDS.has(item.prop.kind)) {
         const vl = this.vehicleCells.get(key);
-        const entry = { id: idx, solid: item.solid };
+        const entry = { id: `lot:${idx}`, solid: item.solid };
         if (vl) vl.push(entry); else this.vehicleCells.set(key, [entry]);
       }
     }
@@ -135,8 +141,12 @@ export class LotProps {
   }
 
   private drop(item: Item): void {
-    if (!item.solid) return;
     const key = this.key(item.x, item.z);
+    if (!item.solid) {
+      const dl = this.dogCells.get(key), di = dl?.indexOf(item) ?? -1;
+      if (dl && di >= 0) dl.splice(di, 1);
+      return;
+    }
     const l = this.cells.get(key), i = l?.indexOf(item.solid) ?? -1;
     if (l && i >= 0) l.splice(i, 1);
     const vl = this.vehicleCells.get(key);
@@ -176,7 +186,7 @@ export class LotProps {
   }
 
   /** Visit standing parked motor vehicles (never dogs, mowers or trailers) in neighbouring 32 m cells. */
-  nearVehicles(x: number, z: number, visit: (id: number, solid: Solid) => void): void {
+  nearVehicles(x: number, z: number, visit: (id: string, solid: Solid) => void): void {
     const i0 = Math.floor(x / SOLID_CELL), j0 = Math.floor(z / SOLID_CELL);
     for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
       const vl = this.vehicleCells.get(cellKey(i, j));
@@ -185,12 +195,18 @@ export class LotProps {
     }
   }
 
-  /** True when a farm dog stands within r metres of (x, z). */
+  /** True when a farm dog stands within r metres of (x, z), using the 32 m spatial index. */
   nearDog(x: number, z: number, r: number): boolean {
     const r2 = r * r;
-    for (let i = 0; i < this.dogs.length; i++) {
-      const d = this.dogs[i];
-      if (!d.away && (d.x - x) ** 2 + (d.z - z) ** 2 <= r2) return true;
+    const span = Math.ceil(r / SOLID_CELL);
+    const i0 = Math.floor(x / SOLID_CELL), j0 = Math.floor(z / SOLID_CELL);
+    for (let i = i0 - span; i <= i0 + span; i++) for (let j = j0 - span; j <= j0 + span; j++) {
+      const dl = this.dogCells.get(cellKey(i, j));
+      if (!dl) continue;
+      for (let k = 0; k < dl.length; k++) {
+        const d = dl[k];
+        if (!d.away && (d.x - x) ** 2 + (d.z - z) ** 2 <= r2) return true;
+      }
     }
     return false;
   }

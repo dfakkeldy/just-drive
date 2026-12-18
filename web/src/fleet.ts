@@ -51,6 +51,7 @@ export class Fleet {
   readonly actions: FleetAction[] = [];
   actionIndex = 0;
   message = '';
+  lastMoveRolledBack = false;
   verifyTransitions = !!import.meta.env?.DEV;
   handbrake = true;
   gates = 0;
@@ -371,6 +372,7 @@ export class Fleet {
     Object.assign(v, this.safe); v.vx = v.vz = v.vy = v.speed = 0;
   }
   drive(dt: number, input: Input, afterStep: () => void): void {
+    this.lastMoveRolledBack = false;
     if (this.visitPending) return;
     if (this.busy) { this.advance(dt); return; }
     const v = this.driven.vehicle;
@@ -404,7 +406,7 @@ export class Fleet {
         for (const root of this.tow.trailer.ramps) gates.push({root,from:root.rotation.x,to:root.rotation.x,parentFrom:parent,parentTo:target}); parent=target;
       }
     };
-    const reason = fleetMove({ rollback: () => { before(); undoModel?.(); if (m.id === 'truck') this.writeGates(); v.vx = v.vz = v.vy = v.speed = 0; this.cacheSafe(); }, propose: () => {
+    const reason = fleetMove({ rollback: () => { this.lastMoveRolledBack = true; before(); undoModel?.(); if (m.id === 'truck') this.writeGates(); v.vx = v.vz = v.vy = v.speed = 0; this.cacheSafe(); }, propose: () => {
       this.withRampContact(() => v.update(dt, input, () => { afterStep(); record(); }));
       if (m.id === 'truck') this.tow.update(); record();
       if (m.id !== 'truck' && this.gates === 1) trace.push({ from: rootBefore, to: this.memberPose(m), clear: () => true, geometry: p => !this.rampsBlock(m,p) });

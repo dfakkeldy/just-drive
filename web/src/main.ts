@@ -1327,8 +1327,9 @@ function driveVehicle(dt: number, input: Input): void {
   syncRoadScenePause();
   if (scenePaused()) return;
   canalBeforeX = vehicle.x; canalBeforeZ = vehicle.z;
+  const activeFleet = fleet;
   const runDrive = () => terrain.withGroundContact(vehicle, () => fleet ? fleet.drive(dt, ride.input(input), resolveYardSolids) : vehicle.update(dt, ride.input(input), resolveYardSolids));
-  if (stuntScore) stuntScore.withImpactWatch(vehicle, runDrive); else runDrive();
+  if (stuntScore) stuntScore.withImpactWatch(vehicle, runDrive, activeFleet ? () => activeFleet.lastMoveRolledBack : undefined); else runDrive();
   if (!fleet) towing?.update();
   if (aiDriverOn()) aiDriver?.step(dt, vehicle);
   boss?.step(dt);

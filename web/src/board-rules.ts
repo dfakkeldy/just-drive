@@ -10,6 +10,10 @@ import {
 } from './daily-rules';
 import { COMBO_CAP, DRIFT_MARKS, JUMP_MARKS, LADDER, NEAR_MISS_MARKS, PENALTIES, POINTS, ScoreBook, ladderFactor, novelty, scores } from './score-rules';
 import { LOOSE, looseSurface } from './drift-rules';
+import {
+  JUMP_MIN_LENGTH, JUMP_MIN_SECONDS,
+  NEAR_MISS_CONTACT_GAP, NEAR_MISS_GLOBAL_COOLDOWN, NEAR_MISS_MAX_GAP, NEAR_MISS_MIN_SPEED,
+} from './stunt-score-rules';
 import type { ScoreEvent } from './score-events';
 import { inventedName, readHandle } from './mp/social';
 
@@ -75,10 +79,13 @@ function asEvent(w: WireEvent): ScoreEvent {
   return { kind, place: 'route', speed, time, drift: { angle, peak: angle, length, seconds: 0, speed, surface: loose ? LOOSE[0] : 'paved',
     clean: clean === 1, x0: 0, z0: 0, x1: 0, z1: 0 } };
 }
-/** A well-formed sent fact: a kind and a time; for drifts, jumps and near misses, also their size facts (>= 0; flags 0 or 1). */
-const wellFormed = (e: unknown): boolean => Array.isArray(e) && typeof e[0] === 'string' && finite(e[1]) && (e.length === 2
+/** A well-formed sent fact: a kind and a time; drifts, jumps and near misses also carry their live-rule measurements. */
+const wellFormed = (e: unknown): boolean => Array.isArray(e) && typeof e[0] === 'string' && finite(e[1]) && (
+  e.length === 2 && e[0] !== 'airtime' && e[0] !== 'nearMiss'
   || e.length === 7 && e[0] === 'drift' && e.slice(2, 5).every(v => finite(v) && v >= 0) && (e[5] === 0 || e[5] === 1) && (e[6] === 0 || e[6] === 1)
-  || e.length === 5 && (e[0] === 'airtime' || e[0] === 'nearMiss') && e.slice(2, 4).every(v => finite(v) && v >= 0) && (e[4] === 0 || e[4] === 1));
+  || e.length === 5 && e[0] === 'airtime' && finite(e[2]) && e[2] >= JUMP_MIN_SECONDS && finite(e[3]) && e[3] >= JUMP_MIN_LENGTH && (e[4] === 0 || e[4] === 1)
+  || e.length === 5 && e[0] === 'nearMiss' && finite(e[2]) && e[2] > NEAR_MISS_CONTACT_GAP && e[2] <= NEAR_MISS_MAX_GAP && finite(e[3]) && e[3] >= NEAR_MISS_MIN_SPEED && (e[4] === 0 || e[4] === 1)
+);
 
 /** What the game says its run scored. The server scores the facts again and never stores a claim. */
 export interface Claim { points: number; step: number; time: number; squares: number }
@@ -204,12 +211,20 @@ export function judgePost(body: unknown, area: string, date: string, now: number
   if (squares.length !== CARD_SIZE) return no('card');
   const events = body.events as WireEvent[], played = body.played;
   if (played < 0 || played > plan.limit) return no('events');
-  let last = 0;
+  let last = 0, lastAirtime = -Infinity, lastNearMiss = -Infinity;
   for (let i = 0; i < events.length; i++) {
-    const [kind, time] = events[i];
+    const ev = events[i], [kind, time] = ev;
     if (!SENT_KINDS.includes(kind) || time < last || time > played + SLACK) return no('events');
     // No more than BURST facts inside any one second of play.
     if (i >= BURST && time - events[i - BURST][1] < 1) return no('events');
+    if (kind === 'airtime') {
+      const air = ev[2] as number;
+      if (time < (lastAirtime === -Infinity ? 0 : lastAirtime) + air - .05) return no('events');
+      lastAirtime = time;
+    } else if (kind === 'nearMiss') {
+      if (time - lastNearMiss < NEAR_MISS_GLOBAL_COOLDOWN - .05) return no('events');
+      lastNearMiss = time;
+    }
     last = time;
   }
   // Above the rules: more than the sent facts score again, or more than any run of this length can hold. (A replayed run

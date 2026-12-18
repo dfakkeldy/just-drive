@@ -228,8 +228,10 @@ export class StuntScore {
     this.feedback = new StuntFeedback(hud);
   }
 
-  /** Watch solid impacts on `ride` while `fn` runs, restoring its exact previous callback afterward. */
-  withImpactWatch(ride: StuntRide, fn: () => void): void {
+  /** Watch solid impacts on `ride` while `fn` runs, restoring its exact previous callback afterward.
+   *  When `wasRolledBack` is supplied (Fleet moves), snapshots stunt state and restores it if the move rolls back. */
+  withImpactWatch(ride: StuntRide, fn: () => void, wasRolledBack?: () => boolean): void {
+    const snap = wasRolledBack ? { playTime: this.playTime, wasAirborne: this.wasAirborne, tracker: this.tracker.checkpoint() } : null;
     const prev = ride.onSolidImpact;
     const hadOwn = prev !== undefined && Object.prototype.hasOwnProperty.call(ride, 'onSolidImpact');
     const oldRide = this.wrappedRide, oldPrev = this.wrappedPrev;
@@ -243,12 +245,22 @@ export class StuntScore {
       else delete ride.onSolidImpact;
       this.wrappedRide = oldRide;
       this.wrappedPrev = oldPrev;
+      if (snap && wasRolledBack!()) {
+        this.playTime = snap.playTime;
+        this.wasAirborne = snap.wasAirborne;
+        this.tracker.restore(snap.tracker);
+      }
     }
   }
 
   /** Notify an external solid hit (for example a mailbox knock in main.ts). */
   noteImpact(speed: number): void {
     this.tracker.noteImpact(speed);
+  }
+
+  /** Publish events completed during this frame after all frame contact checks (such as mailbox hits) have finished. */
+  flush(): void {
+    this.tracker.drain(this.emitEvent);
   }
 
   /** Called at each 120 Hz physics step after contacts resolve. */
@@ -307,23 +319,24 @@ export class StuntScore {
     s.slopeRoll = slopeRoll;
 
     const horizSpeed = Math.hypot(ride.vx, ride.vz);
-    const needContext = active && (ride.airborne || this.wasAirborne || settling || horizSpeed >= 4);
-    s.place = needContext ? this.host.placeAt(ride.x, ride.z) : 'route';
-    s.subject = needContext ? this.host.subjectAt(ride.x, ride.z) : undefined;
-
+    const hasPass = this.tracker.hasActivePasses;
     this.targetCount = 0;
-    if (active && horizSpeed >= 4) {
+    if (active && (horizSpeed >= 4 || hasPass)) {
       this.host.collectTargets(ride.x, ride.z, this.sink);
     }
     this.targets.length = this.targetCount;
 
+    const needContext = active && (ride.airborne || this.wasAirborne || settling || hasPass || this.targetCount > 0);
+    s.place = needContext ? this.host.placeAt(ride.x, ride.z) : 'route';
+    s.subject = needContext ? this.host.subjectAt(ride.x, ride.z) : undefined;
+
     this.tracker.step(dt, time, s as StuntRideSample, ride.spec.envelope, this.targets);
-    this.tracker.drain(this.emitEvent);
     this.wasAirborne = active && ride.airborne;
   }
 
-  /** Once per rendered frame: update the on-screen pill. */
+  /** Once per rendered frame (after late-frame contact checks): publish finished stunts and update the on-screen pill. */
   update(dt: number, driving: boolean): void {
+    this.flush();
     this.feedback.update(dt, this.tracker.liveAir, driving);
   }
 
@@ -364,7 +377,7 @@ export interface StuntSources {
   readonly animals?: { near(x: number, z: number, r: number): boolean } | null;
   readonly roadAnimals?: { near(x: number, z: number, r: number): boolean } | null;
   readonly lotProps?: {
-    nearVehicles(x: number, z: number, visit: (id: number, solid: SolidLike) => void): void;
+    nearVehicles(x: number, z: number, visit: (id: string, solid: SolidLike) => void): void;
     nearDog(x: number, z: number, r: number): boolean;
   } | null;
   readonly yardDog?: () => { readonly site: { readonly x: number; readonly z: number } } | null;
@@ -383,15 +396,24 @@ export interface StuntSources {
 }
 
 const TARGET_SCAN_R2 = 36 * 36;
+const cachedId = (cache: string[], prefix: string, i: number): string => {
+  let id = cache[i];
+  if (id === undefined) { id = `${prefix}${i}`; cache[i] = id; }
+  return id;
+};
 
 /** Build a StuntScore wired to the live world's traffic, parked cars, animals, people and protected places. */
 export function createStuntScore(src: StuntSources, hud: boolean): StuntScore {
   let activeSink: StuntTargetSink | null = null;
   let scanX = 0, scanZ = 0;
-  const pushLotVehicle = (id: number, solid: SolidLike) => {
+  const trafficIds: string[] = [];
+  const aiIds: string[] = [];
+  const bossIds: string[] = [];
+  const siteIds = new Map<string, string[]>();
+  const pushLotVehicle = (id: string, solid: SolidLike) => {
     const dx = solid.x - scanX, dz = solid.z - scanZ;
     if (dx * dx + dz * dz <= TARGET_SCAN_R2) {
-      activeSink!.push(`lot:${id}`, 'parked', solid.x, solid.z, solid.heading, solid.half, solid.halfWidth, 0);
+      activeSink!.push(id, 'parked', solid.x, solid.z, solid.heading, solid.half, solid.halfWidth, 0);
     }
   };
   return new StuntScore({
@@ -423,7 +445,7 @@ export function createStuntScore(src: StuntSources, hud: boolean): StuntScore {
           if (!c.active || !c.mesh.visible) continue;
           const s = c.solid;
           if ((s.x - x) ** 2 + (s.z - z) ** 2 <= TARGET_SCAN_R2) {
-            sink.push(`traffic:${i}`, 'traffic', s.x, s.z, s.heading, s.half, s.halfWidth, c.speed);
+            sink.push(cachedId(trafficIds, 'traffic:', i), 'traffic', s.x, s.z, s.heading, s.half, s.halfWidth, c.speed);
           }
         }
       }
@@ -432,7 +454,7 @@ export function createStuntScore(src: StuntSources, hud: boolean): StuntScore {
         for (let i = 0; i < ai.length; i++) {
           const v = ai[i];
           if ((v.x - x) ** 2 + (v.z - z) ** 2 <= TARGET_SCAN_R2) {
-            sink.push(`ai:${i}`, 'traffic', v.x, v.z, v.heading, v.spec.halfLength, v.spec.halfWidth, Math.abs(v.speed));
+            sink.push(cachedId(aiIds, 'ai:', i), 'traffic', v.x, v.z, v.heading, v.spec.halfLength, v.spec.halfWidth, Math.abs(v.speed));
           }
         }
       }
@@ -441,7 +463,7 @@ export function createStuntScore(src: StuntSources, hud: boolean): StuntScore {
         for (let i = 0; i < bossCars.length; i++) {
           const v = bossCars[i];
           if ((v.x - x) ** 2 + (v.z - z) ** 2 <= TARGET_SCAN_R2) {
-            sink.push(`boss:${i}`, 'traffic', v.x, v.z, v.heading, v.spec.halfLength, v.spec.halfWidth, Math.abs(v.speed));
+            sink.push(cachedId(bossIds, 'boss:', i), 'traffic', v.x, v.z, v.heading, v.spec.halfLength, v.spec.halfWidth, Math.abs(v.speed));
           }
         }
       }
@@ -450,10 +472,12 @@ export function createStuntScore(src: StuntSources, hud: boolean): StuntScore {
       if (sets) {
         for (let s = 0; s < sets.length; s++) {
           const list = sets[s].solids(), prefix = sets[s].id;
+          let cache = siteIds.get(prefix);
+          if (!cache) { cache = []; siteIds.set(prefix, cache); }
           for (let i = 0; i < list.length; i++) {
             const p = list[i];
             if ((p.x - x) ** 2 + (p.z - z) ** 2 <= TARGET_SCAN_R2) {
-              sink.push(`site:${prefix}:${i}`, 'parked', p.x, p.z, p.heading, p.half, p.halfWidth, 0);
+              sink.push(cachedId(cache, `site:${prefix}:`, i), 'parked', p.x, p.z, p.heading, p.half, p.halfWidth, 0);
             }
           }
         }
