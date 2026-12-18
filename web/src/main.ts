@@ -4075,8 +4075,8 @@ function frame(now: number) {
   if (dt > 0 && driving) replay.record(vehicle, car, horse ? 'horse' : ride.kind, now / 1000, clockDt, quietGround);
   gamepad.feel(vehicle, dt, playing && mode === 'drive' && !interiors.busy, now);
   driftFeedback.update(dt, vehicle, camera, playing && mode === 'drive' && !interiors.busy);
-  stuntScore?.update(dt, playing && mode === 'drive' && !interiors.busy && !tour && ride.kind !== 'drone');
   mailCannonFeedback?.update(dt, playing && mode === 'drive' && !interiors.busy && !shift.ended);
+  stuntScore?.update(dt, playing && mode === 'drive' && !interiors.busy && !tour && ride.kind !== 'drone');
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();

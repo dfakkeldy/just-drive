@@ -79,7 +79,7 @@ const CSS = `
 #stuntMeter.near{border-bottom-color:#e8a93b}
 body.tcOn #stuntMeter{font-size:11px;gap:5px;padding:4px 7px;max-width:calc(100vw - 16px)}
 body.tcOn #stuntMeter.shifted{top:calc(26vh + 30px)}
-body.tcOn #stuntMeter.shifted2{top:calc(26vh + 30px)}
+body.tcOn #stuntMeter.shifted2{top:calc(35vh + 30px)}
 body.indoorOn #stuntMeter,body.bullPaintOn #stuntMeter,body:not(.gameStarted) #stuntMeter{display:none}
 `;
 
