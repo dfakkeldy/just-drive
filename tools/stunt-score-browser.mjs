@@ -328,7 +328,7 @@ async function checkThreePillStack(label, width, height, phone) {
       if(overlap(boxes.drift,boxes.cannon)) pairs.push('drift-cannon');
       if(overlap(boxes.drift,boxes.stunt)) pairs.push('drift-stunt');
       if(overlap(boxes.cannon,boxes.stunt)) pairs.push('cannon-stunt');
-      const ordered = boxes.drift.bottom <= boxes.cannon.top + 0.5 && boxes.cannon.bottom <= boxes.stunt.top + 0.5;
+      const ordered = boxes.drift.bottom <= boxes.cannon.top && boxes.cannon.bottom <= boxes.stunt.top;
       return { boxes, pairs, ordered, inside: Object.values(boxes).every(b=>!b.hidden&&b.w>0&&b.h>0&&b.top>=0&&b.bottom<=innerHeight+.5&&b.left>=0&&b.right<=innerWidth+.5) };
     } finally {
       mmm.driftFeedback.update=origDriftUpdate;
