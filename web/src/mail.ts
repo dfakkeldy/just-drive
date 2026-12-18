@@ -318,7 +318,7 @@ export class Mail {
       if ((p.x - house.x) ** 2 + (p.z - house.z) ** 2 <= reach) { lawn = true; break; }
     }
     this.service?.ground(p.x, p.z, lawn);
-    if (p.hitBox >= 0 && !this.props?.mail[p.hitBox]?.motion.down) {
+    if (p.hitBox >= 0) {
       this.service?.cannon?.({
         target: p.hitBox, x: p.hitX, z: p.hitZ,
         distance: Math.hypot(p.hitX - p.originX, p.hitZ - p.originZ),

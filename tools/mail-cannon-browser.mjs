@@ -167,14 +167,22 @@ try {
   assert.ok(await read('mmm.shift.complaints.all.length') > complaintsBeforeFall, 'fallout keeps ground complaint');
   await shot('mail-cannon-desktop-fallout');
 
-  // Pure miss: face opposite way from the box, throw into open ground -> no mailCannon event, complaint fires.
+  // Pure miss: face opposite way from the box, throw into open ground -> no mailCannon event, customer complaint fires.
   const beforeMiss = await read("mmm.shift.score.recent.filter(e=>e.kind==='mailCannon').length");
   const groundBeforeMiss = await read('mmm.shift.mail.lawn + mmm.shift.mail.ditch');
-  await read(`(()=>{const {vehicle:v,shift}=mmm,t=window.mcTarget;shift.mail.thrown=0;shift.mail.throwHelp=false;v.place(t.x,t.z,t.h+Math.PI);v.vx=0;v.vz=0;v.speed=0;})()`);
+  const complaintsBeforeMiss = await read('mmm.shift.complaints.all.length');
+  await read(`(()=>{const {vehicle:v,shift,props}=mmm,t=window.mcTarget;
+    // Pick a different box than mcTarget so its lawnMail/ditchMail complaint is fresh for this shift.
+    const other=props.mail.findIndex((p,i)=>i!==t.index&&!props.retiredMail.has(i)&&Math.hypot(p.x-t.bx,p.z-t.bz)>30&&mmm.terrain.heightAt(p.x,p.z)!==null);
+    const b=other>=0?props.mail[other]:{x:t.x,z:t.z};
+    shift.mail.thrown=0;shift.mail.throwHelp=false;
+    v.place(b.x,b.z,t.h+Math.PI);v.vx=0;v.vz=0;v.speed=0;})()`);
   await key('KeyM');
   await sleep(1800);
   assert.equal(await read('mmm.shift.mail.lawn + mmm.shift.mail.ditch'), groundBeforeMiss + 1, 'miss lands on ground');
   assert.equal(await read("mmm.shift.score.recent.filter(e=>e.kind==='mailCannon').length"), beforeMiss, 'miss emits no mailCannon event');
+  const missComplaint = await read(`mmm.shift.complaints.all.slice(${complaintsBeforeMiss}).find(c=>c.kind==='lawnMail'||c.kind==='ditchMail')??null`);
+  assert.ok(missComplaint, 'pure miss still files a lawnMail/ditchMail customer complaint');
   console.log('desktop', JSON.stringify({ cleanEv: cleanEv.mailCannon, cleanPts, fallEv: fallEv.mailCannon, fallPts, desktopAudit }));
 
   // 2. Phone 390x844 LOW Mabou Mail mode: clean moving hit via touch #mailButton, readable pill, zero overlap.

@@ -45,7 +45,7 @@ export class MailCannonFeedback {
   private readonly text: HTMLElement | null = null;
   private readonly stop: () => void;
 
-  constructor(private readonly stream: ScoreStream, hud: boolean) {
+  constructor(private readonly stream: ScoreStream, hud: boolean, private readonly award?: (e: ScoreEvent) => number) {
     this.run = stream.runs;
     if (hud) {
       document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
@@ -72,7 +72,7 @@ export class MailCannonFeedback {
   private hear(e: ScoreEvent): void {
     this.sync();
     if (e.kind !== MAIL_CANNON_KIND || !e.mailCannon || !scores(e)) return;
-    const points = mailCannonPoints(e.mailCannon);
+    const points = this.award ? this.award(e) : mailCannonPoints(e.mailCannon);
     if (points <= 0) return;
     const text = mailCannonReadout(e.mailCannon, points);
     this.shots++;

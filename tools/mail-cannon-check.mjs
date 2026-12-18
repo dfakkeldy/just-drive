@@ -19,6 +19,7 @@ import { Mail } from '../web/src/mail.ts';
 import { Props } from '../web/src/props.ts';
 import { Roads } from '../web/src/roads.ts';
 import { Shift } from '../web/src/shift.ts';
+import { FiredRun } from '../web/src/fired.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
 import { AREAS } from '../web/src/area.ts';
 
@@ -137,15 +138,19 @@ function runBase() {
   ok('real Mail + Props + Shift + MailCannonFeedback: clean at speed, stopped, rim fallout, stuffed bounce, non-due, oversize knockdown, pure miss and protected place', () => {
     const terrain = { heightAt: () => 0, surfaceAt: () => ({ ground: 0, canopy: 0, roadDist: 10, halfWidth: 3, kind: 2, level: 8 }) };
     const roads = new Roads({ roads: [{ id: 1, name: 'Test Road', kind: 2, halfWidth: 3, bridge: false, pts: [[0, 60], [0, -120]] }] }, [0, 0], terrain);
-    // Box 0 at (3.4, 0) facing road (-x: heading 270); box 1 at (3.4, -40) stuffed; box 2 at (3.4, -80) non-due.
+    // Box 0 at (3.4, 0) facing road (-x: heading 270); box 1 at (3.4, -40) stuffed; box 2 at (3.4, -80) non-due;
+    // box 3 at (3.4, -120) pre-existing down; box 4 at (3.4, +40) fresh for pure-miss complaint check;
+    // community cabinet site 0 (index 5) at (3.5, -160).
     const props = new Props({
       crs: 'EPSG:2961',
       mailboxes: [
         { x: 3.4, y: 0, heading: 270, style: 0, tilt: 0, group: null, parcelBox: false },
         { x: 3.4, y: 40, heading: 270, style: 0, tilt: 0, group: null, parcelBox: false },
         { x: 3.4, y: 80, heading: 270, style: 0, tilt: 0, group: null, parcelBox: false },
+        { x: 3.4, y: 120, heading: 270, style: 0, tilt: 0, group: null, parcelBox: false },
+        { x: 3.4, y: -40, heading: 270, style: 0, tilt: 0, group: null, parcelBox: false },
       ],
-      communityBoxes: [], poles: [],
+      communityBoxes: [{ x: 3.5, y: 160, heading: 0, modules: 2 }], poles: [],
     }, [0, 0], terrain);
     const house = [{ id: 10, x: 18, y: 0, kind: 'house' }];
     const mail = new Mail(terrain, props, house, [0, 0], true);
@@ -154,10 +159,14 @@ function runBase() {
     const pill = document.body.children.find(c => c.id === 'mailCannon');
     assert.ok(pill && pill.hidden === true, 'pill starts hidden');
 
-    // Make box 0 due, box 1 stuffed & due, box 2 non-due.
+    // Make box 0 due, box 1 stuffed & due, box 2 non-due, box 3 pre-existing down & due, box 4 untouched, community site 5 due.
     shift.remaining[0] = 4; shift.today.stuffed[0] = false; shift.today.down[0] = false;
     shift.remaining[1] = 2; shift.today.stuffed[1] = true; shift.today.down[1] = false;
     shift.remaining[2] = 0; shift.today.stuffed[2] = false; shift.today.down[2] = false;
+    shift.remaining[3] = 2; shift.today.stuffed[3] = false; shift.today.down[3] = true;
+    props.knockMailbox(3, 0, 0, true); props.mail[3].motion.angle = Math.PI * 0.49;
+    shift.remaining[4] = 1; shift.today.stuffed[4] = false; shift.today.down[4] = false;
+    shift.remaining[5] = 2;
 
     const eyePos = { x: 0.43, y: 1.36, z: 0 };
     const eye = {
@@ -251,6 +260,48 @@ function runBase() {
     assert.equal(afterNonDue.length, countBeforeNonDue + 1, 'non-due box hit emits fallout event');
     assert.equal(afterNonDue.at(-1).mailCannon.hit, 'fallout');
 
+    // 5b) Pre-existing down box 3 ground drop -> delivered with hit === 'drop' (no clean opening bonus).
+    mail.thrown = 0; mail.throwHelp = true;
+    const countBeforeDownDrop = shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND).length;
+    place(-120, 0); mail.update(1 / 60, v, false);
+    assert.equal(mail.cue, true, 'pre-existing down box cues ground drop');
+    mail.update(1 / 60, v, true);
+    fly(0);
+    const downDropEv = shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND);
+    assert.equal(downDropEv.length, countBeforeDownDrop + 1, 'pre-existing down drop emits mailCannon event');
+    assert.equal(downDropEv.at(-1).mailCannon.hit, 'drop');
+    assert.equal(downDropEv.at(-1).mailCannon.target, 3);
+
+    // 5c) Community cabinet site (index 5) delivery -> delivered with hit === 'drop'.
+    mail.thrown = 0; mail.throwHelp = true;
+    const countBeforeSite = shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND).length;
+    place(-160, 0); mail.update(1 / 60, v, false);
+    assert.equal(mail.cue, true, 'community cabinet cues');
+    mail.update(1 / 60, v, true);
+    fly(0);
+    const siteEv = shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND);
+    assert.equal(siteEv.length, countBeforeSite + 1, 'community cabinet delivery emits mailCannon event');
+    assert.equal(siteEv.at(-1).mailCannon.hit, 'drop');
+    assert.equal(siteEv.at(-1).mailCannon.target, 5);
+
+    // 5d) Rim hit captured while airborne stays valid even if the box is knocked down before the piece lands.
+    mail.thrown = 0; mail.throwHelp = false;
+    const countBeforeLateKnock = shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND).length;
+    place(-79.84, 0); eye.position.set(0.43, 1.05, -79.84); eye.updateMatrixWorld();
+    mail.update(1 / 60, v, true);
+    let knockedAfterRim = false;
+    for (let n = 0; n < 240 && mail.pieces.some(p => p.state === 'flying'); n++) {
+      mail.update(1 / 60, v, false);
+      if (!knockedAfterRim && mail.pieces.some(p => p.state === 'flying' && p.hitBox === 2)) {
+        props.knockMailbox(2, 6, 0);
+        knockedAfterRim = true;
+      }
+    }
+    assert.equal(knockedAfterRim, true, 'box 2 was knocked down after airborne rim contact');
+    const afterLateKnock = shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND);
+    assert.equal(afterLateKnock.length, countBeforeLateKnock + 1, 'earlier rim hit retains fallout event after later box knockdown');
+    assert.equal(afterLateKnock.at(-1).mailCannon.hit, 'fallout');
+
     // 6) Oversize parcel knockdown inside 12 m on box 0 -> knocks box down, emits NO mailCannon event.
     mail.thrown = 8; mail.throwHelp = false;
     const countBeforeOversize = shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND).length;
@@ -260,17 +311,21 @@ function runBase() {
     assert.equal(props.mail[0].motion.down, true, 'oversize parcel knocks box down');
     assert.equal(shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND).length, countBeforeOversize, 'oversize knockdown emits no mailCannon score');
 
-    // 7) Pure miss far from every box -> NO mailCannon event, customer complaint still fires.
+    // 7) Pure miss far from every box -> NO mailCannon event, customer complaint (lawnMail/ditchMail) still fires.
     mail.thrown = 0; mail.throwHelp = false;
     const shotsBeforeMiss = feedback.shots;
     const countBeforeMiss = shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND).length;
     const groundBeforeMiss = mail.lawn + mail.ditch;
-    place(30, 0); eye.position.set(0.43, 1.36, 30); eye.updateMatrixWorld();
+    // Throw at z = 55 (15 m past box 4 at z = 40; box 4 has no prior complaint on this shift).
+    const complaintsBeforeMiss = shift.complaints.all.length;
+    place(55, 0); eye.position.set(0.43, 1.36, 55); eye.updateMatrixWorld();
     mail.update(1 / 60, v, true);
     fly(0);
     assert.equal(mail.lawn + mail.ditch, groundBeforeMiss + 1, 'miss lands on ground');
     assert.equal(shift.score.recent.filter(e => e.kind === MAIL_CANNON_KIND).length, countBeforeMiss, 'miss emits no mailCannon event');
     assert.equal(feedback.shots, shotsBeforeMiss, 'miss never increments feedback shots');
+    assert.ok(shift.complaints.all.length > complaintsBeforeMiss, 'pure miss still files a customer complaint');
+    assert.ok(['lawnMail', 'ditchMail'].includes(shift.complaints.all.at(-1).kind), `pure miss complaint kind: ${shift.complaints.all.at(-1).kind}`);
 
     // 8) Protected place: event is reported on stream but scores 0 and feedback ignores it.
     const shotsBeforeChurch = feedback.shots;
@@ -292,9 +347,25 @@ function runBase() {
     assert.equal(feedback.shots, 0);
     assert.equal(feedback.total, 0);
     feedback.dispose();
+
+    // 10) Get Fired parity: pill displays the exact ScoreBook award (novelty x2 first, repeat x0.75 second).
+    const firedShift = new Shift(props, mail, roads, terrain, house, [0, 0], true, new URLSearchParams('run=1'), () => {}, true, true);
+    const firedRun = new FiredRun(firedShift, { offer() {}, close() {} }, false, () => {});
+    const firedFeedback = new MailCannonFeedback(firedShift.score, false, e => firedRun.awardOf(e));
+    const standalone = mailCannonPoints({ distance: 12, speed: 18, hit: 'clean', target: 0 });
+    firedShift.reportMailCannon({ target: 0, x: 3.4, z: 0, distance: 12, speed: 18, hit: 'clean' });
+    const firstTotal = firedRun.book.total;
+    assert.equal(firedFeedback.last.points, firstTotal, 'Get Fired first throw pill matches ScoreBook novelty award');
+    assert.ok(firedFeedback.last.points > standalone, `first throw (${firedFeedback.last.points}) includes novelty > standalone (${standalone})`);
+    firedShift.elapsed += 10 * 120;
+    firedShift.reportMailCannon({ target: 0, x: 3.4, z: 0, distance: 12, speed: 18, hit: 'clean' });
+    const secondAward = firedRun.book.total - firstTotal;
+    assert.equal(firedFeedback.last.points, secondAward, 'Get Fired second throw pill matches ScoreBook repeat award');
+    assert.ok(firedFeedback.last.points < standalone, `repeat throw (${firedFeedback.last.points}) includes repeat decay < standalone (${standalone})`);
+    firedFeedback.dispose();
   });
 
-  console.log(`PASS mail cannon: ${passed} groups (distance, speed, clean bonus, rim/stuffed/non-due fallout, oversize guard, pure miss complaint, protected place, feedback lifecycle, Mabou/Judique gating)`);
+  console.log(`PASS mail cannon: ${passed} groups (distance, speed, clean bonus, rim/stuffed/non-due fallout, late knockdown retention, community/down drops, oversize guard, pure miss complaint, Get Fired parity, protected place, feedback lifecycle, Mabou/Judique gating)`);
 }
 
 if (!process.argv.includes('--mutations')) {
@@ -311,6 +382,7 @@ if (!process.argv.includes('--mutations')) {
     ['stuffed bounce ignored', "if (condition === 'stuffed') {\n      p.rejected = true; p.vx *= -.4; p.vz *= -.4; p.vy = .8;\n      if (this.props && index < this.props.mail.length && p.hitBox < 0) {", "if (condition === 'stuffed') {\n      p.rejected = true; p.vx *= -.4; p.vz *= -.4; p.vy = .8;\n      if (false) {", 'mail'],
     ['mailCannon unsized in score-rules', 'if (e.kind === MAIL_CANNON_KIND && e.mailCannon) return mailCannonSize(e.mailCannon);', 'if (e.kind === MAIL_CANNON_KIND && e.mailCannon) return 1;', 'score-rules'],
     ['feedback scores protected places', "if (e.kind !== MAIL_CANNON_KIND || !e.mailCannon || !scores(e)) return;", "if (e.kind !== MAIL_CANNON_KIND || !e.mailCannon) return;", 'mail-cannon-feedback'],
+    ['feedback ignores Get Fired award', 'const points = this.award ? this.award(e) : mailCannonPoints(e.mailCannon);', 'const points = mailCannonPoints(e.mailCannon);', 'mail-cannon-feedback'],
     ['shift drops mailCannon event', "if (this.ended || shot.hit === 'miss') return;", 'return;', 'shift'],
   ];
   const dir = mkdtempSync(join(tmpdir(), 'mmm-mail-cannon-'));

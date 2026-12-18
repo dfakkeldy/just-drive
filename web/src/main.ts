@@ -1885,8 +1885,6 @@ if (tour) {
 const driftFeedback = new DriftFeedback(LOW, !bare);
 scene.add(driftFeedback.mesh);
 if (import.meta.env.DEV) expose({ driftFeedback });
-const mailCannonFeedback = shift instanceof Shift ? new MailCannonFeedback(shift.score, !bare) : null;
-if (import.meta.env.DEV) expose({ mailCannonFeedback }, false);
 // The water on the rough stretches and the spray a wheel throws from it: one draw each, only where there is water.
 const puddles = rough ? new Puddles(rough.field, terrain, LOW) : null;
 if (puddles) scene.add(puddles.group);
@@ -2818,6 +2816,8 @@ const drawn: Square[] | null = DAILY && dailySupply ? drawCard(DAILY.seed, daily
 const dailySquares = drawn?.length === CARD_SIZE ? drawn : null;
 const fired = firedMode && shift instanceof Shift && endings instanceof Endings ? new FiredRun(shift, endings, touchDevice, () => pause.resetClock(),
   DAILY && dailySquares ? { limit: DAILY.limit, onEnd: end => daily?.finish(end) } : {}) : null;
+const mailCannonFeedback = shift instanceof Shift ? new MailCannonFeedback(shift.score, !bare, fired ? e => fired.awardOf(e) : undefined) : null;
+if (import.meta.env.DEV) expose({ mailCannonFeedback }, false);
 if (fired && DAILY && dailySquares && shift instanceof Shift && endings instanceof Endings) daily = new DailyRun(DAILY, dailySquares, AREA.name, shift, fired, endings, () => pause.resetClock(), dailySupply);
 if (fired && bare) document.getElementById('firedHud')!.style.display = 'none';
 // The Boss: Get Fired only, one car, single player only (bossLive); ?boss=0 leaves it out. Buildings block its sight.
