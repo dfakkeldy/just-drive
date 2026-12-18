@@ -34,11 +34,12 @@ function makePost(events, { date = DATE, area = 'mabou', supply = ALL, played = 
     claim: claim ?? { points: r.total, step: r.step, time: r.firedAt ?? played, squares: r.filled }, handle, device: dev };
 }
 const KINDS = Object.keys(POINTS).filter(k => SENT_KINDS.includes(k));
+const PLAIN_KINDS = KINDS.filter(k => k !== 'airtime' && k !== 'nearMiss');
 /** A busy honest run: a fact every so often, now and then a burst, up to the time limit. */
 function honest(random, count = 200, until = DAILY_LIMIT - 1) {
   const out = []; let t = 1 + random() * 3;
   while (out.length < count && t < until) {
-    const kind = random() < .03 ? 'schoolBus' : KINDS[Math.floor(random() * KINDS.length)];
+    const kind = random() < .03 ? 'schoolBus' : PLAIN_KINDS[Math.floor(random() * PLAIN_KINDS.length)];
     out.push([kind, Math.round(t * 1000) / 1000]);
     t += random() < .2 ? .05 : random() * 3;
   }
@@ -89,7 +90,7 @@ await ok('the server stores its own score: a lower claim is taken at the rulesâ€
   for (const claim of [{ points: r.total + 1 }, { step: r.step + 1 }, { squares: post.claim.squares | (~r.filled & 511) }])
     assert.deepEqual(judge({ ...post, claim: { ...post.claim, ...claim } }), { ok: false, error: 'above' }, JSON.stringify(claim));
   // A fired run: claiming an earlier Fired is above the rules too.
-  const many = []; for (let i = 0; i < 400; i++) many.push([KINDS[i % KINDS.length], 2 + i * .7]);
+  const many = []; for (let i = 0; i < 400; i++) many.push([PLAIN_KINDS[i % PLAIN_KINDS.length], 2 + i * .7]);
   const firedPost = makePost(many), f = judge(firedPost);
   assert.equal(f.ok, true); assert.equal(f.row.step, LADDER.length, 'this run is fired'); assert.ok(f.result.firedAt > 0);
   assert.equal(f.row.time, f.result.firedAt, 'a fired row keeps its Fired time');
@@ -99,7 +100,7 @@ await ok('the server stores its own score: a lower claim is taken at the rulesâ€
 await ok('the ceiling: the score rulesâ€™ most for a run of that length, which no run reaches, and which grows with the time', () => {
   assert.ok(ceiling(0) < ceiling(1) && ceiling(1) <= ceiling(5) && ceiling(5) <= ceiling(60) && ceiling(60) <= ceiling(DAILY_LIMIT), 'grows with the run, then holds (each kind pays less the more it is done)');
   assert.equal(MAX_RUN, ceiling(DAILY_LIMIT));
-  assert.ok(ceiling(0) < ceiling(1) && ceiling(1) < MAX_RUN && MAX_RUN < 120000 && MAX_RUN > LADDER.at(-1).at, `${ceiling(1)} ${MAX_RUN}`);
+  assert.ok(ceiling(0) < ceiling(1) && ceiling(1) < MAX_RUN && MAX_RUN < 140000 && MAX_RUN > LADDER.at(-1).at, `${ceiling(1)} ${MAX_RUN}`);
   assert.ok(ceiling(0) >= bingoBonus(LINES.length, true));
   // Greedy runs that try hardest: every kind in a burst at the top rung, repeated as fast as the burst rule allows.
   for (let s = 0; s < 40; s++) {
@@ -107,7 +108,7 @@ await ok('the ceiling: the score rulesâ€™ most for a run of that length, which n
     // Every drift and Mail Cannon throw as big as the rules pay one.
     while (events.length < MAX_EVENTS && t < DAILY_LIMIT) {
       const kind = KINDS[Math.floor(random() * KINDS.length)];
-      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
+      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'airtime' ? [kind, t, 4, 60, 1] : kind === 'nearMiss' ? [kind, t, 0.1, 40, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
     }
     const plan = dailyPlan(DATE, 'mabou'), r = replay(drawCard(plan.seed, supplyFor(plan, ALL)), events);
     assert.ok(r.total <= ceiling(Math.min(DAILY_LIMIT, t)), `${r.total} within ${ceiling(t)}`);
@@ -167,8 +168,21 @@ await ok('the event list: only kinds that score, in order, inside the run, no mo
   assert.equal(dv.ok, true); assert.ok(dv.row.points > plain.row.points, 'the size is paid');
   for (const [name, e] of Object.entries({ 'a size on another kind': ['rut', 3, 42.5, 31.25, 14.1, 0, 1], 'a negative length': ['drift', 3, -1, 31.25, 14.1, 0, 1],
     'a flag of 2': ['drift', 3, 42.5, 31.25, 14.1, 2, 1], 'a short size': ['drift', 3, 42.5, 31.25], 'a text angle': ['drift', 3, 42.5, '31', 14.1, 0, 1],
+    'a negative airtime': ['airtime', 4, -0.5, 12, 1], 'a bad clean flag': ['airtime', 4, 1.2, 18, 2], 'a negative nearMiss gap': ['nearMiss', 5, -0.2, 18, 1],
+    'a bare airtime': ['airtime', 4], 'a bare nearMiss': ['nearMiss', 5],
+    'a too-short airtime': ['airtime', 4, 0.3, 12, 1], 'a too-short jump length': ['airtime', 4, 0.8, 4.5, 1],
+    'a touching nearMiss': ['nearMiss', 5, 0.01, 18, 1], 'a wide nearMiss': ['nearMiss', 5, 1.5, 18, 1], 'a slow nearMiss': ['nearMiss', 5, 0.5, 9, 1],
     'mailCannon size on another kind': ['rut', 3, 18, 15, 2], 'mailCannon negative distance': ['mailCannon', 3, -2, 15, 2], 'mailCannon bad hit code': ['mailCannon', 3, 18, 15, 3] }))
     assert.deepEqual(judge({ ...makePost(base), events: [e] }), { ok: false, error: 'shape' }, name);
+  const stunts = [['airtime', 4, 1.4, 22, 1], ['nearMiss', 8, 0.35, 22, 1], ['rut', 12]];
+  const smallStunts = [['airtime', 4, 0.5, 6.5, 0], ['nearMiss', 8, 1.1, 11.5, 0], ['rut', 12]];
+  const sv = judge(makePost(stunts)), ssmall = judge(makePost(smallStunts));
+  assert.equal(sv.ok, true); assert.equal(ssmall.ok, true); assert.ok(sv.row.points > ssmall.row.points, 'stunt sizes are paid');
+  for (const [name, events] of Object.entries({
+    'airtime before flight could finish': [['airtime', 0.3, 0.8, 12, 1]],
+    'overlapping airtimes': [['airtime', 3, 0.9, 14, 1], ['airtime', 3.4, 0.8, 12, 1]],
+    'nearMiss inside global cooldown': [['nearMiss', 3, 0.5, 18, 1], ['nearMiss', 3.8, 0.5, 18, 1]],
+  })) assert.deepEqual(judge(makePost(events)), { ok: false, error: 'events' }, name);
   // Mail Cannon throws carry distance, speed and hit code; clean beats fallout and matches server replay.
   const cannons = [['mailCannon', 3, 18, 16, 2], ['mailCannon', 9, 18, 16, 0]];
   const cv = judge(makePost(cannons)), cPlain = judge(makePost(cannons.map(([k, t]) => [k, t])));
@@ -388,14 +402,29 @@ function game(date = DATE) {
 }
 /** Plays a random run: facts at rising times, some at protected places or about animals, until Fired or the limit. */
 function play(g, random, pace = 1) {
-  let t = .5 + random() * 2;
+  let t = .5 + random() * 2, lastAir = -10, lastNear = -10;
   while (!g.shift.ended && t < g.plan.limit - .2) {
     g.shift.elapsed = t * CLOCK_FACTOR;
-    const roll = random(), kind = roll < .03 ? 'schoolBus' : KINDS[Math.floor(random() * KINDS.length)];
+    const roll = random(), kind = roll < .03 ? 'schoolBus' : PLAIN_KINDS[Math.floor(random() * PLAIN_KINDS.length)];
     if (roll > .95) g.shift.score.report({ kind, place: 'route', speed: 5, time: t, subject: random() < .5 ? 'animal' : 'person' });
     else if (roll > .9) { g.shift.placeAt = () => ['cemetery', 'church', 'busStop'][Math.floor(random() * 3)]; g.shift.reportScore(kind, 0, 0, 5); g.shift.placeAt = () => 'route'; }
     else if (roll > .87) g.shift.score.report({ kind: 'sceneAnimal', place: 'route', speed: 5, time: t });
-    else if (roll > .8) {
+    else if (roll > .82 && t - lastAir >= 1.6 && t >= 1.5) {
+      const seconds = Math.round((0.5 + random() * 0.9) * 100) / 100;
+      const length = Math.round((7 + random() * 20) * 10) / 10;
+      const clean = random() < .5;
+      g.shift.score.report({ kind: 'airtime', place: 'route', speed: 18, time: t,
+        jump: { seconds, length, peak: 0.9, speed: 18, clean, wheelsDown: clean, roll: 1, pitch: 1, x0: 0, z0: 0, x1: length, z1: 0 } });
+      lastAir = t;
+    }
+    else if (roll > .77 && t - lastNear >= 1.7) {
+      const clearance = Math.round((0.15 + random() * 0.95) * 100) / 100;
+      const speed = Math.round((12 + random() * 14) * 10) / 10;
+      g.shift.score.report({ kind: 'nearMiss', place: 'route', speed, time: t,
+        nearMiss: { clearance, speed, closing: speed, target: random() < .5 ? 'traffic' : 'parked', x: 0, z: 0 } });
+      lastNear = t;
+    }
+    else if (roll > .7) {
       // A real drift, as the vehicle reports it: its size (length, angle, speed, surface, a clean end) is paid and sent.
       const length = 4 + random() * 120, angle = 8 + random() * 50;
       g.shift.reportDrift({ angle, peak: angle * 1.3, length, seconds: length / 9, speed: 3 + random() * 25,
@@ -413,12 +442,12 @@ const clearDevice = () => { store.delete(DAILY_KEY); store.delete(BOARD_KEY); st
 
 await ok('the game and the server agree: two hundred random runs, scored live by the game and again from the sent facts', async () => {
   const dates = ['2026-11-17', '2026-11-11', '2026-11-03', '2026-10-28', '2026-10-21'];
-  let fired = 0, protectedFacts = 0, sizedDrifts = 0;
+  let fired = 0, protectedFacts = 0, sizedDrifts = 0, sizedJumps = 0, sizedNearMisses = 0;
   for (let i = 0; i < 200; i++) {
     clearDevice();
     const date = dates[i % dates.length], g = game(date), random = rng(500 + i);
     // Now and then a try abandoned before its end (start over): the first finished try is the next one, alone.
-    if (i % 5 === 0) { for (let k = 0; k < 6; k++) { g.shift.elapsed = (1 + k) * CLOCK_FACTOR; g.shift.reportScore(KINDS[k], 0, 0, 5); } g.shift.retry(); g.tick(); }
+    if (i % 5 === 0) { for (let k = 0; k < 6; k++) { g.shift.elapsed = (1 + k) * CLOCK_FACTOR; g.shift.reportScore(PLAIN_KINDS[k], 0, 0, 5); } g.shift.retry(); g.tick(); }
     play(g, random, [1, 4, 12][i % 3]);
     const entry = savedEntry('mabou', date);
     assert.ok(entry, 'the first try is kept until it is posted');
@@ -430,6 +459,8 @@ await ok('the game and the server agree: two hundred random runs, scored live by
       { points: Math.round(book.total), step: book.step, squares: packFilled(g.daily.card.filled), firedAt: result.firedAt }, `run ${i}: the server's score is the game's`);
     assert.ok(entry.post.events.length <= MAX_EVENTS && entry.post.events.every(([k]) => SENT_KINDS.includes(k)));
     sizedDrifts += entry.post.events.filter(e => e.length === 7).length;
+    sizedJumps += entry.post.events.filter(e => e[0] === 'airtime' && e.length === 5).length;
+    sizedNearMisses += entry.post.events.filter(e => e[0] === 'nearMiss' && e.length === 5).length;
     protectedFacts += g.shift.score.reported - entry.post.events.length;
     if (book.fired) fired++;
     assert.equal(g.daily.board?.root.find('boardPost')?.textContent, 'Post my result');
@@ -437,6 +468,8 @@ await ok('the game and the server agree: two hundred random runs, scored live by
   assert.ok(fired >= 10 && fired <= 190, `both fired and not-fired runs: ${fired}`);
   assert.ok(protectedFacts > 200, 'facts that cannot score stayed on the device');
   assert.ok(sizedDrifts > 200, `drifts sent with their size: ${sizedDrifts}`);
+  assert.ok(sizedJumps > 100, `jumps sent with their size: ${sizedJumps}`);
+  assert.ok(sizedNearMisses > 100, `near misses sent with their size: ${sizedNearMisses}`);
 });
 
 await ok('the end card: "Post my result" waits for the tap; away or offline it says to try later; posted, the board marks the row and the share card gains the rank', async () => {

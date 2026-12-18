@@ -15,16 +15,16 @@ const UNSCORED = ['sceneAnimal'];
 const GRADES = ['box:rock', 'box:lean', 'box:dent', 'box:down'];
 const PROPS = ['prop:fence', 'prop:clothesline', 'prop:ornament', 'prop:woodpile', 'prop:bale', 'prop:bin', 'prop:baleStrike'];
 
-ok('every complaint kind but an animal scare, mailbox grade, lawn ruts, a drift, losing the Boss, yard prop breaks, running Santa off the road and Mail Cannon score; nothing else does yet', () => {
-  // A drift (drift-rules.ts) and Mail Cannon (mail-cannon-rules.ts) are sized kinds; their own checks hold their rules.
-  for (const kind of [...COMPLAINTS, ...GRADES, 'rut', 'drift', 'lostBoss', 'santaOffRoad', 'mailCannon', ...PROPS]) assert.ok(POINTS[kind] > 0, kind);
-  assert.equal(Object.keys(POINTS).length, COMPLAINTS.length + GRADES.length + 5 + PROPS.length, 'complaints, grades, ruts, drift, lostBoss, santaOffRoad, mailCannon and yard props');
+ok('every complaint kind but an animal scare, mailbox grade, lawn ruts, a drift, stunts, losing the Boss, yard prop breaks, running Santa off the road and Mail Cannon score; nothing else does yet', () => {
+  // A drift (drift-rules.ts), stunts (stunt-score-rules.ts) and Mail Cannon (mail-cannon-rules.ts) are sized kinds; their own checks hold their rules.
+  for (const kind of [...COMPLAINTS, ...GRADES, 'rut', 'drift', 'airtime', 'nearMiss', 'lostBoss', 'santaOffRoad', 'mailCannon', ...PROPS]) assert.ok(POINTS[kind] > 0, kind);
+  assert.equal(Object.keys(POINTS).length, COMPLAINTS.length + GRADES.length + 7 + PROPS.length, 'complaints, grades, ruts, drift, airtime, nearMiss, lostBoss, santaOffRoad, mailCannon and yard props');
   // Frightening an animal is a complaint but, like a hit (NEVER), it never scores.
   for (const kind of UNSCORED) { assert.equal(POINTS[kind], undefined, kind); assert.equal(new ScoreBook().add(ev(kind, 1)).points, 0, kind); }
   // The complaint file names exactly these fifteen kinds.
   const declared = readFileSync('src/complaints.ts', 'utf8').match(/export type ComplaintKind = ([^;]+);/)[1].match(/'(\w+)'/g).map(s => s.slice(1, -1));
   assert.deepEqual(declared.sort(), [...COMPLAINTS, ...UNSCORED].sort());
-  for (const kind of [...COMPLAINTS, ...UNSCORED, ...GRADES, 'rut', 'schoolBus', 'lostBoss', 'santaOffRoad', 'mailCannon', ...PROPS]) assert.notEqual(offenceLabel(kind), kind, `label for ${kind}`);
+  for (const kind of [...COMPLAINTS, ...UNSCORED, ...GRADES, 'rut', 'drift', 'airtime', 'nearMiss', 'schoolBus', 'lostBoss', 'santaOffRoad', 'mailCannon', ...PROPS]) assert.notEqual(offenceLabel(kind), kind, `label for ${kind}`);
 });
 
 ok('a broken yard prop scores once; a rolling bale that breaks something is a combo; never at a protected place', () => {
@@ -168,7 +168,7 @@ ok('the school bus stays a penalty: negative, anywhere, at any step, and it ends
 ok('the stream stays open: an unknown kind is recorded and scores nothing', () => {
   const s = new ScoreStream(), heard = [], b = new ScoreBook();
   const stop = s.listen(e => heard.push(b.add(e)));
-  s.report(ev('airtime', 1)); s.report(ev('lawnMail', 2));   // airtime: not a kind yet (a drift now is: drift-rules.ts)
+  s.report(ev('unknownKind', 1)); s.report(ev('lawnMail', 2));   // unknown kinds score nothing (drift, airtime and nearMiss now score)
   assert.equal(heard.length, 2, 'every listener hears every fact'); assert.equal(heard[0].points, 0); assert.ok(heard[1].points > 0); assert.equal(s.reported, 2);
   stop(); s.report(ev('flag', 3)); assert.equal(heard.length, 2, 'unsubscribed');
   for (let i = 0; i < KEEP + 10; i++) s.report(ev('rut', i));

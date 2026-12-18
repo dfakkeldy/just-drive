@@ -212,6 +212,7 @@ export class PortHoodGas implements HandBuiltPlace {
   private signMaterial: THREE.MeshLambertMaterial;
   private signCells: SignCells;
   private parked: ParkedVehicles;
+  get parkedSolids(): readonly Solid[] { return this.parked.solids; }
   private parkedList: Parked[];
   private probes: { x: number; z: number }[];
   /** Triangles in the hand-built station + sign meshes (excluding instanced parked vehicles). */

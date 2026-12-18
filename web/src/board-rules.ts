@@ -8,8 +8,12 @@ import {
   BingoCard, CARD_BONUS, CARD_SIZE, DAILY_LIMIT, LINES, LINE_BONUS, atlanticDate, betterDaily, bingoBonus, dailyArea, dailyPlan, drawCard,
   packFilled, supplyFor, type DailyPlan, type DailyResult, type Square, type Supply,
 } from './daily-rules';
-import { COMBO_CAP, DRIFT_MARKS, LADDER, PENALTIES, POINTS, ScoreBook, ladderFactor, novelty, scores } from './score-rules';
+import { COMBO_CAP, DRIFT_MARKS, JUMP_MARKS, LADDER, NEAR_MISS_MARKS, PENALTIES, POINTS, ScoreBook, ladderFactor, novelty, scores } from './score-rules';
 import { LOOSE, looseSurface } from './drift-rules';
+import {
+  JUMP_MIN_LENGTH, JUMP_MIN_SECONDS,
+  NEAR_MISS_CONTACT_GAP, NEAR_MISS_GLOBAL_COOLDOWN, NEAR_MISS_MAX_GAP, NEAR_MISS_MIN_SPEED,
+} from './stunt-score-rules';
 import { MAIL_CANNON_KIND, MAIL_CANNON_MAX_SIZE, mailCannonHitCode, mailCannonHitFromCode } from './mail-cannon-rules';
 import type { ScoreEvent } from './score-events';
 import { inventedName, readHandle } from './mp/social';
@@ -47,32 +51,50 @@ export const SENT_KINDS: readonly string[] = Object.freeze([...Object.keys(POINT
 /** True for a fact the run sends with its result. A fact that cannot score (a protected place, an animal, a person, an
  * unpaid kind) changes neither the points nor the card, so it stays on the device. */
 export const sendsEvent = (e: ScoreEvent): boolean => PENALTIES[e.kind] !== undefined || scores(e);
-/** One sent fact: its kind and its play seconds, exactly as the game had them. A drift is paid by its size, so it also
- * carries what score-rules' eventSize reads: metres, mean angle (degrees), mean speed (m/s), a loose surface (1) or a
- * firm one (0), and a clean end (1). Nothing else of it (no place, no position) is sent. */
-export type WireEvent = [kind: string, time: number]
+/** One sent fact: its kind and its play seconds, exactly as the game had them. Drifts, jumps, near misses and Mail Cannon
+ * throws are paid by their size, so they also carry what score-rules' eventSize reads. Nothing else of them (no place, no position) is sent. */
+export type WireEvent =
+  | [kind: string, time: number]
   | [kind: string, time: number, length: number, angle: number, speed: number, loose: number, clean: number]
+  | [kind: 'airtime', time: number, seconds: number, length: number, clean: number]
+  | [kind: 'nearMiss', time: number, clearance: number, speed: number, moving: number]
   | [kind: string, time: number, distance: number, speed: number, hit: number];
 export const wireEvent = (e: ScoreEvent): WireEvent => e.kind === 'drift' && e.drift
   ? [e.kind, e.time, e.drift.length, e.drift.angle, e.speed, looseSurface(e.drift.surface) ? 1 : 0, e.drift.clean ? 1 : 0]
-  : e.kind === MAIL_CANNON_KIND && e.mailCannon
-    ? [e.kind, e.time, e.mailCannon.distance, e.mailCannon.speed, mailCannonHitCode(e.mailCannon.hit)]
-    : [e.kind, e.time];
-/** A sent fact as the score rules hear it: on the route (a protected place is never sent), with drift or Mail Cannon facts. */
+  : e.kind === 'airtime' && e.jump
+    ? ['airtime', e.time, e.jump.seconds, e.jump.length, e.jump.clean ? 1 : 0]
+    : e.kind === 'nearMiss' && e.nearMiss
+      ? ['nearMiss', e.time, e.nearMiss.clearance, e.nearMiss.speed, e.nearMiss.target === 'traffic' ? 1 : 0]
+      : e.kind === MAIL_CANNON_KIND && e.mailCannon
+        ? [e.kind, e.time, e.mailCannon.distance, e.mailCannon.speed, mailCannonHitCode(e.mailCannon.hit)]
+        : [e.kind, e.time];
+/** A sent fact as the score rules hear it: on the route (a protected place is never sent), with its size facts. */
 function asEvent(w: WireEvent): ScoreEvent {
   if (w.length === 2) return { kind: w[0], place: 'route', speed: 0, time: w[1] };
+  if (w[0] === 'airtime') {
+    const [, time, seconds, length, clean] = w as ['airtime', number, number, number, number];
+    return { kind: 'airtime', place: 'route', speed: 0, time, jump: { seconds, length, peak: 0, speed: 0, clean: clean === 1, wheelsDown: clean === 1, roll: 0, pitch: 0, x0: 0, z0: 0, x1: 0, z1: 0 } };
+  }
+  if (w[0] === 'nearMiss') {
+    const [, time, clearance, speed, moving] = w as ['nearMiss', number, number, number, number];
+    return { kind: 'nearMiss', place: 'route', speed, time, nearMiss: { clearance, speed, closing: speed, target: moving === 1 ? 'traffic' : 'parked', x: 0, z: 0 } };
+  }
   if (w.length === 5) {
-    const [kind, time, distance, speed, code] = w;
+    const [kind, time, distance, speed, code] = w as [string, number, number, number, number];
     return { kind, place: 'route', speed, time, mailCannon: { distance, speed, hit: mailCannonHitFromCode(code), target: -1 } };
   }
-  const [kind, time, length, angle, speed, loose, clean] = w;
+  const [kind, time, length, angle, speed, loose, clean] = w as [string, number, number, number, number, number, number];
   return { kind, place: 'route', speed, time, drift: { angle, peak: angle, length, seconds: 0, speed, surface: loose ? LOOSE[0] : 'paved',
     clean: clean === 1, x0: 0, z0: 0, x1: 0, z1: 0 } };
 }
-/** A well-formed sent fact: a kind and a time; for a drift, also its five size facts; for Mail Cannon, distance, speed and hit code. */
-const wellFormed = (e: unknown): boolean => Array.isArray(e) && typeof e[0] === 'string' && finite(e[1]) && (e.length === 2
+/** A well-formed sent fact: a kind and a time; drifts, jumps, near misses and Mail Cannon throws also carry their measurements. */
+const wellFormed = (e: unknown): boolean => Array.isArray(e) && typeof e[0] === 'string' && finite(e[1]) && (
+  e.length === 2 && e[0] !== 'airtime' && e[0] !== 'nearMiss'
   || e.length === 7 && e[0] === 'drift' && e.slice(2, 5).every(v => finite(v) && v >= 0) && (e[5] === 0 || e[5] === 1) && (e[6] === 0 || e[6] === 1)
-  || e.length === 5 && e[0] === MAIL_CANNON_KIND && finite(e[2]) && e[2] >= 0 && finite(e[3]) && e[3] >= 0 && (e[4] === 0 || e[4] === 1 || e[4] === 2));
+  || e.length === 5 && e[0] === 'airtime' && finite(e[2]) && e[2] >= JUMP_MIN_SECONDS && finite(e[3]) && e[3] >= JUMP_MIN_LENGTH && (e[4] === 0 || e[4] === 1)
+  || e.length === 5 && e[0] === 'nearMiss' && finite(e[2]) && e[2] > NEAR_MISS_CONTACT_GAP && e[2] <= NEAR_MISS_MAX_GAP && finite(e[3]) && e[3] >= NEAR_MISS_MIN_SPEED && (e[4] === 0 || e[4] === 1)
+  || e.length === 5 && e[0] === MAIL_CANNON_KIND && finite(e[2]) && e[2] >= 0 && finite(e[3]) && e[3] >= 0 && (e[4] === 0 || e[4] === 1 || e[4] === 2)
+);
 
 /** What the game says its run scored. The server scores the facts again and never stores a claim. */
 export interface Claim { points: number; step: number; time: number; squares: number }
@@ -121,7 +143,12 @@ export function replay(squares: readonly Square[], events: readonly WireEvent[])
 const TOP = COMBO_CAP * ladderFactor(LADDER.length);
 /** Every fact a run could ever be paid for, best first: each kind's first and its fading repeats, at the full combo on
  * the top rung. No run can beat the best n of these with n facts. */
-const BIGGEST: Readonly<Record<string, number>> = { drift: DRIFT_MARKS.most * DRIFT_MARKS.clean, [MAIL_CANNON_KIND]: MAIL_CANNON_MAX_SIZE };
+const BIGGEST: Readonly<Record<string, number>> = {
+  drift: DRIFT_MARKS.most * DRIFT_MARKS.clean,
+  airtime: JUMP_MARKS.most * JUMP_MARKS.clean,
+  nearMiss: NEAR_MISS_MARKS.most,
+  [MAIL_CANNON_KIND]: MAIL_CANNON_MAX_SIZE,
+};
 // Only what a Today's run can send counts: the Boss's bonus would loosen the bound for nothing.
 const BEST_FACTS: readonly number[] = Object.freeze(Object.entries(POINTS).filter(([kind]) => !NOT_DAILY.includes(kind)).flatMap(([kind, base]) => {
   const out: number[] = [];
@@ -194,12 +221,20 @@ export function judgePost(body: unknown, area: string, date: string, now: number
   if (squares.length !== CARD_SIZE) return no('card');
   const events = body.events as WireEvent[], played = body.played;
   if (played < 0 || played > plan.limit) return no('events');
-  let last = 0;
+  let last = 0, lastAirtime = -Infinity, lastNearMiss = -Infinity;
   for (let i = 0; i < events.length; i++) {
-    const [kind, time] = events[i];
+    const ev = events[i], [kind, time] = ev;
     if (!SENT_KINDS.includes(kind) || time < last || time > played + SLACK) return no('events');
     // No more than BURST facts inside any one second of play.
     if (i >= BURST && time - events[i - BURST][1] < 1) return no('events');
+    if (kind === 'airtime') {
+      const air = ev[2] as number;
+      if (time < (lastAirtime === -Infinity ? 0 : lastAirtime) + air - .05) return no('events');
+      lastAirtime = time;
+    } else if (kind === 'nearMiss') {
+      if (time - lastNearMiss < NEAR_MISS_GLOBAL_COOLDOWN - .05) return no('events');
+      lastNearMiss = time;
+    }
     last = time;
   }
   // Above the rules: more than the sent facts score again, or more than any run of this length can hold. (A replayed run

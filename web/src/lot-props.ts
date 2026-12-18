@@ -64,6 +64,7 @@ export function farmDog(pose: 'dog-lying' | 'dog-sitting', detail: number): THRE
 }
 
 interface Item extends Placed { prop: LotProp; solid: Solid | null; away: boolean }
+const PARKED_CAR_KINDS: ReadonlySet<LotPropKind> = new Set(['car', 'suv', 'pickup', 'motorhome']);
 const SOLID_CELL = 32;
 const cellKey = (i: number, j: number) => (i + 0x8000) * 0x10000 + (j + 0x8000);
 
@@ -72,6 +73,8 @@ export class LotProps {
   readonly items: Item[];
   private near: NearInstances<Item>;
   private cells = new Map<number, Solid[]>();
+  private vehicleCells = new Map<number, { id: string; solid: Solid }[]>();
+  private dogCells = new Map<number, Item[]>();
   private dogs: Item[];
   /** How many props gave way to another system's footprints (clearOf). */
   cleared = 0;
@@ -85,9 +88,21 @@ export class LotProps {
         ? { x: prop.x, z: prop.z, half: prop.half, halfWidth: prop.halfWidth, heading: prop.heading } : null;
       return { x: prop.x, z: prop.z, heading: prop.heading, colour: paint[Math.min(paint.length - 1, Math.floor(prop.tone * paint.length))], prop, solid, away: false };
     });
-    for (const item of this.items) if (item.solid) {
-      const key = this.key(item.x, item.z), l = this.cells.get(key);
+    for (let idx = 0; idx < this.items.length; idx++) {
+      const item = this.items[idx];
+      const key = this.key(item.x, item.z);
+      if (!item.solid) {
+        const dl = this.dogCells.get(key);
+        if (dl) dl.push(item); else this.dogCells.set(key, [item]);
+        continue;
+      }
+      const l = this.cells.get(key);
       if (l) l.push(item.solid); else this.cells.set(key, [item.solid]);
+      if (PARKED_CAR_KINDS.has(item.prop.kind)) {
+        const vl = this.vehicleCells.get(key);
+        const entry = { id: `lot:${idx}`, solid: item.solid };
+        if (vl) vl.push(entry); else this.vehicleCells.set(key, [entry]);
+      }
     }
     this.dogs = this.items.filter((i) => !i.solid);
     const kinds: NearKind<Item>[] = [];
@@ -126,9 +141,19 @@ export class LotProps {
   }
 
   private drop(item: Item): void {
-    if (!item.solid) return;
-    const l = this.cells.get(this.key(item.x, item.z)), i = l?.indexOf(item.solid) ?? -1;
+    const key = this.key(item.x, item.z);
+    if (!item.solid) {
+      const dl = this.dogCells.get(key), di = dl?.indexOf(item) ?? -1;
+      if (dl && di >= 0) dl.splice(di, 1);
+      return;
+    }
+    const l = this.cells.get(key), i = l?.indexOf(item.solid) ?? -1;
     if (l && i >= 0) l.splice(i, 1);
+    const vl = this.vehicleCells.get(key);
+    if (vl) {
+      const vi = vl.findIndex(v => v.solid === item.solid);
+      if (vi >= 0) vl.splice(vi, 1);
+    }
     item.solid = null;
   }
 
@@ -158,6 +183,32 @@ export class LotProps {
       const l = this.cells.get(cellKey(i, j));
       if (l?.length) pushOut(car, l);
     }
+  }
+
+  /** Visit standing parked motor vehicles (never dogs, mowers or trailers) in neighbouring 32 m cells. */
+  nearVehicles(x: number, z: number, visit: (id: string, solid: Solid) => void): void {
+    const i0 = Math.floor(x / SOLID_CELL), j0 = Math.floor(z / SOLID_CELL);
+    for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
+      const vl = this.vehicleCells.get(cellKey(i, j));
+      if (!vl) continue;
+      for (let k = 0; k < vl.length; k++) visit(vl[k].id, vl[k].solid);
+    }
+  }
+
+  /** True when a farm dog stands within r metres of (x, z), using the 32 m spatial index. */
+  nearDog(x: number, z: number, r: number): boolean {
+    const r2 = r * r;
+    const span = Math.ceil(r / SOLID_CELL);
+    const i0 = Math.floor(x / SOLID_CELL), j0 = Math.floor(z / SOLID_CELL);
+    for (let i = i0 - span; i <= i0 + span; i++) for (let j = j0 - span; j <= j0 + span; j++) {
+      const dl = this.dogCells.get(cellKey(i, j));
+      if (!dl) continue;
+      for (let k = 0; k < dl.length; k++) {
+        const d = dl[k];
+        if (!d.away && (d.x - x) ** 2 + (d.z - z) ** 2 <= r2) return true;
+      }
+    }
+    return false;
   }
 
   /** How many props were dropped: a contact revision (a dropped prop's solid is gone). */

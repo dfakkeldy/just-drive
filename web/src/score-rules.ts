@@ -16,6 +16,9 @@ export const POINTS: Readonly<Record<string, number>> = Object.freeze({
   rut: 10,
   // A drift (drift-rules.ts), sized by driftSize.
   drift: 60,
+  // Stunts (stunt-score-rules.ts): airtime/jump length (with clean landing bonus) and near misses.
+  airtime: 50,
+  nearMiss: 35,
   // The Boss followed you, then lost you (boss-rules.ts). Fades with each repeat like any kind.
   lostBoss: 150,
   // Breakable yard and field props (yard-props-rules.ts), once per prop. A rolling bale that breaks something adds a
@@ -31,14 +34,29 @@ export const POINTS: Readonly<Record<string, number>> = Object.freeze({
  * surface (it needs the handbrake and more speed), at most `most` times the base, then the clean bonus when it ended on its
  * own without a hit. The biggest clean drift (60 x 3 x 1.5) is near a scene hit (200), not far beyond everything else. */
 export const DRIFT_MARKS = Object.freeze({ length: 30, angle: 25, speed: 12, firm: 1.25, most: 3, clean: 1.5 });
+/** A jump's points: base times airtime and ground length against these marks, capped at `most`, then `clean` when all wheels
+ * landed straight with small roll and pitch and no crash. The biggest clean jump (50 x 2.5 x 1.5) sits beside sceneHit (200). */
+export const JUMP_MARKS = Object.freeze({ seconds: 0.9, length: 14, most: 2.5, clean: 1.5 });
+/** A near miss's points: closer clearance and higher speed pay more, with a bonus for passing moving traffic, capped at `most`. */
+export const NEAR_MISS_MARKS = Object.freeze({ speed: 16, close: 0.35, range: 1.15, moving: 1.35, most: 2.2 });
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-/** How big this event was: 1 for plain kinds, sized for drifts and Mail Cannon throws. */
+/** How big this event was: 1 for ordinary kinds; scaled for drifts, jumps, near misses and Mail Cannon throws. */
 export function eventSize(e: ScoreEvent): number {
   const d = e.drift;
   if (e.kind === 'drift' && d) {
     const m = DRIFT_MARKS;
     return Math.min(m.most, clamp(d.length / m.length, .5, 3) * clamp(d.angle / m.angle, .6, 1.6) * clamp(e.speed / m.speed, .6, 1.5)
       * (looseSurface(d.surface) ? 1 : m.firm)) * (d.clean ? m.clean : 1);
+  }
+  if (e.kind === 'airtime' && e.jump) {
+    const j = e.jump, jm = JUMP_MARKS;
+    return Math.min(jm.most, clamp(j.seconds / jm.seconds, .6, 2.2) * clamp(j.length / jm.length, .6, 2.2)) * (j.clean ? jm.clean : 1);
+  }
+  if (e.kind === 'nearMiss' && e.nearMiss) {
+    const n = e.nearMiss, nm = NEAR_MISS_MARKS;
+    const tight = 0.8 + 0.9 * clamp((nm.range - n.clearance) / Math.max(0.1, nm.range - nm.close), 0, 1);
+    const fast = clamp(n.speed / nm.speed, 0.7, 1.7);
+    return Math.min(nm.most, tight * fast * (n.target === 'traffic' ? nm.moving : 1));
   }
   if (e.kind === MAIL_CANNON_KIND && e.mailCannon) return mailCannonSize(e.mailCannon);
   return 1;
@@ -86,7 +104,7 @@ const LABELS: Readonly<Record<string, string>> = Object.freeze({
   sceneAnimal: 'An animal had to get out of the way',
   'box:rock': 'Rocked a mailbox', 'box:lean': 'Leaned a mailbox', 'box:dent': 'Dented a mailbox', 'box:down': 'Flattened a mailbox',
   rut: 'Lawn ruts', schoolBus: 'Passed a flashing school bus', 'bingo:line': 'Bingo lines', 'bingo:card': 'Full bingo card',
-  drift: 'Sideways down the road', lostBoss: 'Lost the Boss',
+  drift: 'Sideways down the road', airtime: 'Off the ground', nearMiss: 'Near miss', lostBoss: 'Lost the Boss',
   'prop:fence': 'Broke a fence section', 'prop:clothesline': 'Took down a clothesline', 'prop:ornament': 'Flattened a lawn ornament',
   'prop:woodpile': 'Scattered a woodpile', 'prop:bale': 'Sent a hay bale rolling', 'prop:bin': 'Knocked over a bin', 'prop:baleStrike': 'Bale strike',
   [SANTA_OFFENCE_KIND]: SANTA_OFFENCE_LABEL,
