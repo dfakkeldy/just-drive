@@ -105,6 +105,7 @@ import { PartyLine, fetchCalls } from './party-line';
 import { callSign } from './party-line-rules';
 import { inventedName } from './mp/social';
 import { DriftFeedback } from './drift-feedback';
+import { MailCannonFeedback } from './mail-cannon-feedback';
 import { phoneHandbrake } from './drift-rules';
 import { Boss, bossEnabled } from './boss';
 import { SantaDriver, santaEnabled, santaSeasonDate } from './santa';
@@ -1884,6 +1885,8 @@ if (tour) {
 const driftFeedback = new DriftFeedback(LOW, !bare);
 scene.add(driftFeedback.mesh);
 if (import.meta.env.DEV) expose({ driftFeedback });
+const mailCannonFeedback = shift instanceof Shift ? new MailCannonFeedback(shift.score, !bare) : null;
+if (import.meta.env.DEV) expose({ mailCannonFeedback }, false);
 // The water on the rough stretches and the spray a wheel throws from it: one draw each, only where there is water.
 const puddles = rough ? new Puddles(rough.field, terrain, LOW) : null;
 if (puddles) scene.add(puddles.group);
@@ -4044,6 +4047,7 @@ function frame(now: number) {
   if (dt > 0 && driving) replay.record(vehicle, car, horse ? 'horse' : ride.kind, now / 1000, clockDt, quietGround);
   gamepad.feel(vehicle, dt, playing && mode === 'drive' && !interiors.busy, now);
   driftFeedback.update(dt, vehicle, camera, playing && mode === 'drive' && !interiors.busy);
+  mailCannonFeedback?.update(dt, playing && mode === 'drive' && !interiors.busy && !shift.ended);
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();

@@ -5,6 +5,7 @@
  * play the stream records and nobody listens.
  */
 import type { DriftFacts } from './drift-rules';
+import type { MailCannonFacts } from './mail-cannon-rules';
 
 export interface ScoreEvent {
   /** What happened: a complaint kind ('lawnMail', 'boxDown'...), a mailbox grade ('box:rock'...'box:down'), 'rut', 'schoolBus'. */
@@ -19,6 +20,8 @@ export interface ScoreEvent {
   readonly subject?: string;
   /** A finished drift (kind 'drift'): its angle, length, seconds, surface and whether it ended without a hit. */
   readonly drift?: DriftFacts;
+  /** A Mail Cannon throw (kind 'mailCannon'): throw distance, launch speed, hit quality and target box. */
+  readonly mailCannon?: MailCannonFacts;
   /** Where, in game metres, when it is known (the Boss heads for the newest complaint). */
   readonly x?: number;
   readonly z?: number;

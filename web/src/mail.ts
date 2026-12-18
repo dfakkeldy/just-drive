@@ -6,17 +6,30 @@ import type { Props, MailContact } from './props';
 import type { Terrain } from './terrain';
 import type { Vehicle } from './vehicle';
 import { launchMail, stepMail, advanceMail, planMail, previewBounds, FLIGHT_STEP, MAIL_CYCLE, CHRISTMAS_MAIL_CYCLE, MAIL_SIZES as SIZES, type Flight } from './mail-flight';
+import type { MailCannonHit } from './mail-cannon-rules';
+
+export interface MailCannonDelivery {
+  readonly target: number;
+  readonly x: number;
+  readonly z: number;
+  readonly distance: number;
+  readonly speed: number;
+  readonly hit: MailCannonHit;
+}
 
 export interface MailService {
   condition(index: number): 'ready' | 'stuffed' | 'preExisting' | 'none';
   deliver(index: number): boolean;
   ground(x: number, z: number, lawn: boolean): void;
+  cannon?(shot: MailCannonDelivery): void;
 }
 interface Piece {
   state: 'unused' | 'flying' | 'litter'; kind: number; rejected: boolean;
   fixedFlight: boolean; flightTime: number;
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
-  originX: number; originZ: number; age: number; spin: number;
+  originX: number; originZ: number; originSpeed: number;
+  hitBox: number; hitX: number; hitZ: number;
+  age: number; spin: number;
   rotation: THREE.Euler; resting: THREE.Quaternion;
 }
 interface Ding { x: number; y: number; z: number; life: number; size: number }
@@ -76,7 +89,7 @@ export class Mail {
     this.capacity = low ? 120 : 300;
     this.houses = buildingSites(buildings).filter((b) => b.kind === 'house').map((b) => ({ x: b.x - village[0], z: village[1] - b.y }));
     this.pieces = Array.from({ length: this.capacity }, () => ({ state: 'unused', kind: 0, rejected: false, fixedFlight: false, flightTime: 0,
-      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, originX: 0, originZ: 0, age: 0, spin: 0,
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, originX: 0, originZ: 0, originSpeed: 0, hitBox: -1, hitX: 0, hitZ: 0, age: 0, spin: 0,
       rotation: new THREE.Euler(), resting: new THREE.Quaternion() }));
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.meshes = SIZES.map((size, kind) => {
@@ -153,7 +166,8 @@ export class Mail {
     const cycle = this.christmas ? CHRISTMAS_MAIL_CYCLE : MAIL_CYCLE;
     p.kind = cycle[this.thrown % cycle.length];
     Object.assign(p, this.prepareThrow(v, p.kind));
-    p.originX = v.x; p.originZ = v.z;
+    p.originX = v.x; p.originZ = v.z; p.originSpeed = Math.hypot(v.vx, v.vz);
+    p.hitBox = -1; p.hitX = 0; p.hitZ = 0;
     p.rotation.set(.1, v.heading, .1); p.spin = 3 + (this.thrown % 5) * .7;
     p.age = 0; p.state = 'flying'; p.rejected = false;
     p.fixedFlight = this.throwHelp; p.flightTime = 0;
@@ -304,6 +318,13 @@ export class Mail {
       if ((p.x - house.x) ** 2 + (p.z - house.z) ** 2 <= reach) { lawn = true; break; }
     }
     this.service?.ground(p.x, p.z, lawn);
+    if (p.hitBox >= 0 && !this.props?.mail[p.hitBox]?.motion.down) {
+      this.service?.cannon?.({
+        target: p.hitBox, x: p.hitX, z: p.hitZ,
+        distance: Math.hypot(p.hitX - p.originX, p.hitZ - p.originZ),
+        speed: p.originSpeed, hit: 'fallout',
+      });
+    }
     if (lawn) { this.lawn++; this.say(LAWN[this.lawn % LAWN.length]); }
     else { this.ditch++; this.say(DITCH[this.ditch % DITCH.length]); }
   }
@@ -325,20 +346,35 @@ export class Mail {
   private receive(p: Piece, index: number): boolean {
     const condition = this.reception(p, index);
     if (condition === 'ignore' || condition === 'down') return false;
-    if (condition === 'none') { p.rejected = true; this.say('Nothing due at this stop today.'); return false; }
+    if (condition === 'none') {
+      p.rejected = true;
+      if (this.props && index < this.props.mail.length && p.hitBox < 0) {
+        const t = this.props.mail[index]; p.hitBox = index; p.hitX = t.x; p.hitZ = t.z;
+      }
+      this.say('Nothing due at this stop today.'); return false;
+    }
     if (condition === 'stuffed') {
       p.rejected = true; p.vx *= -.4; p.vz *= -.4; p.vy = .8;
+      if (this.props && index < this.props.mail.length && p.hitBox < 0) {
+        const t = this.props.mail[index]; p.hitBox = index; p.hitX = t.x; p.hitZ = t.z;
+      }
       this.say('Two months of flyers. No room.'); return false;
     }
     if (condition === 'oversize') {
-      this.props!.knockMailbox(index, p.vx, p.vz); this.say('Parcel exceeds mailbox.'); return false;
+      p.hitBox = -1; this.props!.knockMailbox(index, p.vx, p.vz); this.say('Parcel exceeds mailbox.'); return false;
     }
     if (!this.props) return false;
+    const isSite = index >= this.props.mail.length;
     const complete = this.service?.deliver(index) ?? true;
     const served = complete ? this.props.serve(index, condition === 'preExisting') : 0;
     this.customers += served; this.delivered++;
     this.say(served > 1 ? `Bulk delivery. ${served} customers. One throw.` : DELIVERED[this.delivered % DELIVERED.length]);
-    const target = index < this.props.mail.length ? this.props.mail[index] : this.props.sites[index - this.props.mail.length];
+    const target = isSite ? this.props.sites[index - this.props.mail.length] : this.props.mail[index];
+    this.service?.cannon?.({
+      target: index, x: target.x, z: target.z,
+      distance: Math.hypot(target.x - p.originX, target.z - p.originZ),
+      speed: p.originSpeed, hit: !isSite && condition === 'ready' ? 'clean' : 'drop',
+    });
     const ding = this.dings[this.flashCursor]; this.flashCursor = (this.flashCursor + 1) % this.dings.length;
     ding.x = target.x; ding.z = target.z; ding.y = (this.terrain.heightAt(target.x, target.z) ?? p.y) + 1.6;
     ding.life = .65; ding.size = served > 1 ? .75 : .32;
@@ -405,6 +441,10 @@ export class Mail {
           p.state = 'unused'; this.activeCount--; this.meshes[p.kind].setMatrixAt(i, this.zero);
           this.meshes[p.kind].instanceMatrix.needsUpdate = true;
           break;
+        }
+        if (hit < 0 && p.hitBox < 0 && !p.rejected && this.props) {
+          const body = this.props.mailBodyHit(ax, ay, az, p.x, p.y, p.z);
+          if (body >= 0) { const t = this.props.mail[body]; p.hitBox = body; p.hitX = t.x; p.hitZ = t.z; }
         }
         if (landed && ground !== null) {
           p.state = 'litter'; this.rest(p, ground); this.miss(p); break;
