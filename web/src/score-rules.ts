@@ -1,6 +1,7 @@
 /** Pure rules for Get Fired: score-stream events in, points, combo and the discipline ladder out. No DOM, no three.js. */
 import type { ScoreEvent } from './score-events';
 import { looseSurface } from './drift-rules';
+import { MAIL_CANNON_BASE, MAIL_CANNON_KIND, mailCannonSize } from './mail-cannon-rules';
 import { SANTA_OFFENCE_KIND, SANTA_OFFENCE_LABEL, SANTA_POINTS } from './santa-rules';
 
 /** Base points. A kind with no row scores nothing; later tasks add rows (drift, airtime, nearMiss, broken props). */
@@ -26,6 +27,8 @@ export const POINTS: Readonly<Record<string, number>> = Object.freeze({
   'prop:baleStrike': 150,
   // Running generic Santa off the road in Get Fired during the Christmas season (santa-rules.ts).
   [SANTA_OFFENCE_KIND]: SANTA_POINTS,
+  // Mail cannon throw (mail-cannon-rules.ts), sized by throw distance, speed and hit quality.
+  [MAIL_CANNON_KIND]: MAIL_CANNON_BASE,
 });
 /** A drift's points: its base row times its length, mean angle and speed against these marks (each clamped), more on a firm
  * surface (it needs the handbrake and more speed), at most `most` times the base, then the clean bonus when it ended on its
@@ -37,10 +40,11 @@ export const JUMP_MARKS = Object.freeze({ seconds: 0.9, length: 14, most: 2.5, c
 /** A near miss's points: closer clearance and higher speed pay more, with a bonus for passing moving traffic, capped at `most`. */
 export const NEAR_MISS_MARKS = Object.freeze({ speed: 16, close: 0.35, range: 1.15, moving: 1.35, most: 2.2 });
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-/** How big this event was: 1 for ordinary kinds; scaled for drifts, jumps and near misses when their facts are present. */
+/** How big this event was: 1 for ordinary kinds; scaled for drifts, jumps, near misses and Mail Cannon throws. */
 export function eventSize(e: ScoreEvent): number {
-  if (e.kind === 'drift' && e.drift) {
-    const d = e.drift, m = DRIFT_MARKS;
+  const d = e.drift;
+  if (e.kind === 'drift' && d) {
+    const m = DRIFT_MARKS;
     return Math.min(m.most, clamp(d.length / m.length, .5, 3) * clamp(d.angle / m.angle, .6, 1.6) * clamp(e.speed / m.speed, .6, 1.5)
       * (looseSurface(d.surface) ? 1 : m.firm)) * (d.clean ? m.clean : 1);
   }
@@ -54,6 +58,7 @@ export function eventSize(e: ScoreEvent): number {
     const fast = clamp(n.speed / nm.speed, 0.7, 1.7);
     return Math.min(nm.most, tight * fast * (n.target === 'traffic' ? nm.moving : 1));
   }
+  if (e.kind === MAIL_CANNON_KIND && e.mailCannon) return mailCannonSize(e.mailCannon);
   return 1;
 }
 /** Fixed points that ignore combo and ladder, and end a combo. The school bus rule stays a penalty here. */
@@ -103,11 +108,13 @@ const LABELS: Readonly<Record<string, string>> = Object.freeze({
   'prop:fence': 'Broke a fence section', 'prop:clothesline': 'Took down a clothesline', 'prop:ornament': 'Flattened a lawn ornament',
   'prop:woodpile': 'Scattered a woodpile', 'prop:bale': 'Sent a hay bale rolling', 'prop:bin': 'Knocked over a bin', 'prop:baleStrike': 'Bale strike',
   [SANTA_OFFENCE_KIND]: SANTA_OFFENCE_LABEL,
+  [MAIL_CANNON_KIND]: 'Mail cannon',
 });
 export const offenceLabel = (kind: string): string => LABELS[kind] ?? kind;
 
 /** True when this event may earn points at all. */
 export function scores(e: ScoreEvent): boolean {
+  if (e.kind === MAIL_CANNON_KIND && e.mailCannon?.hit === 'miss') return false;
   return !PROTECTED.includes(e.place) && !(e.subject !== undefined && NEVER.includes(e.subject)) && (POINTS[e.kind] ?? 0) > 0;
 }
 export const comboFactor = (chain: number): number => Math.min(COMBO_CAP, 1 + COMBO_STEP * Math.max(0, chain - 1));

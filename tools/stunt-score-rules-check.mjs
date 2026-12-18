@@ -539,6 +539,38 @@ ok('animals, people and protected places never score, including on intermediate 
     assert.equal(scores(evs[0]), false, `${label}: never scores`);
     assert.equal(new ScoreBook().add(evs[0]).points, 0, `${label}: 0 points`);
   }
+  // Yard dog exclusion uses the dog's live world(rules.along, rules.across) position (14 m off road anchor), not site anchor alone
+  const yardDog = {
+    site: { x: 0, z: -20, world: (along, across) => ({ x: across, z: -20 - along }) },
+    rules: { along: 0, across: 14 },
+  };
+  const dogScore = createStuntScore({
+    groundAt: () => 0,
+    placeAt: () => 'route',
+    yardDog: () => yardDog,
+  }, false);
+  const dogRide = {
+    x: 14, y: 0, z: -12, vx: 0, vy: 0, vz: -16, heading: 0, pitch: 0, roll: 0, speed: 16, airborne: false, spec: CAR_SPEC,
+  };
+  dogScore.step(STEP, dogRide, true, 0);
+  for (let i = 1; i <= 70; i++) {
+    const f = i / 70;
+    dogRide.z = -12 - 16 * (i * STEP);
+    dogRide.y = 4 * 0.85 * f * (1 - f);
+    dogRide.vy = f < 0.5 ? 5 : -4;
+    dogRide.airborne = true;
+    dogScore.step(STEP, dogRide, true, 0);
+  }
+  dogRide.y = 0; dogRide.vy = 0; dogRide.airborne = false;
+  for (let i = 0; i < 45; i++) {
+    dogRide.z -= 16 * STEP;
+    dogScore.step(STEP, dogRide, true, 0);
+  }
+  dogScore.update(STEP, true);
+  const dogJumps = dogScore.score.recent.filter(e => e.kind === 'airtime');
+  assert.equal(dogJumps.length, 1, 'jump past yard dog recorded');
+  assert.equal(dogJumps[0].subject, 'animal', 'yard dog live position marks jump as animal');
+  assert.equal(scores(dogJumps[0]), false, 'jump past yard dog never scores');
 });
 
 ok('ScoreBook sizing, clean bonus, novelty fade and monotonic timestamps', () => {

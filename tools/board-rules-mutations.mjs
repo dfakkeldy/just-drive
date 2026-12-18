@@ -52,7 +52,7 @@ const mutants=[
  ['negative drift size',"e.slice(2, 5).every(v => finite(v) && v >= 0)","e.slice(2, 5).every(v => finite(v))",'board-rules'],
  ['drift surface lost',"surface: loose ? LOOSE[0] : 'paved',","surface: 'paved',",'board-rules'],
  ['drift clean lost',"    clean: clean === 1, x0: 0,","    clean: false, x0: 0,",'board-rules'],
- ['ceiling without drift size',"const BIGGEST: Readonly<Record<string, number>> = {\n  drift: DRIFT_MARKS.most * DRIFT_MARKS.clean,\n  airtime: JUMP_MARKS.most * JUMP_MARKS.clean,\n  nearMiss: NEAR_MISS_MARKS.most,\n};","const BIGGEST: Readonly<Record<string, number>> = {};",'board-rules'],
+ ['ceiling without drift size',"const BIGGEST: Readonly<Record<string, number>> = {\n  drift: DRIFT_MARKS.most * DRIFT_MARKS.clean,\n  airtime: JUMP_MARKS.most * JUMP_MARKS.clean,\n  nearMiss: NEAR_MISS_MARKS.most,\n  [MAIL_CANNON_KIND]: MAIL_CANNON_MAX_SIZE,\n};","const BIGGEST: Readonly<Record<string, number>> = {};",'board-rules'],
  ['answered again for another device','return had.device === row.device && had.points','return had.points','board-rules'],
  ['an area every object has',"export const dailyArea = (area: string): boolean => Object.hasOwn(DAILY_STARTS, area);","export const dailyArea = (area: string): boolean => area in DAILY_STARTS;",'daily-rules'],
  ['every IPv6 address its own key',"  if (!address.includes(':')) return address;\n","  return address;\n",'board-rules'],

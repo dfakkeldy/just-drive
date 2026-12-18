@@ -394,7 +394,7 @@ export interface StuntSources {
     nearVehicles(x: number, z: number, visit: (id: string, solid: SolidLike) => void): void;
     nearDog(x: number, z: number, r: number): boolean;
   } | null;
-  readonly yardDog?: () => { readonly site: { readonly x: number; readonly z: number } } | null;
+  readonly yardDog?: () => { readonly site: { readonly x: number; readonly z: number; world(along: number, across: number): { readonly x: number; readonly z: number } }; readonly rules: { readonly along: number; readonly across: number } } | null;
   readonly deckhand?: () => { readonly group: { readonly position: { readonly x: number; readonly z: number } } } | null;
   readonly roadScene?: {
     readonly rules: { readonly enabled: boolean };
@@ -440,7 +440,13 @@ export function createStuntScore(src: StuntSources, hud: boolean): StuntScore {
     subjectAt(x, z) {
       if (src.animals?.near(x, z, 8) || src.roadAnimals?.near(x, z, 8) || src.lotProps?.nearDog(x, z, 6)) return 'animal';
       const dog = src.yardDog?.();
-      if (dog && (dog.site.x - x) ** 2 + (dog.site.z - z) ** 2 <= 6 * 6) return 'animal';
+      if (dog) {
+        const dx = dog.site.x - x, dz = dog.site.z - z;
+        if (dx * dx + dz * dz <= 40 * 40) {
+          const dp = dog.site.world(dog.rules.along, dog.rules.across);
+          if ((dp.x - x) ** 2 + (dp.z - z) ** 2 <= 6 * 6) return 'animal';
+        }
+      }
       const hand = src.deckhand?.();
       if (hand) {
         const p = hand.group.position;

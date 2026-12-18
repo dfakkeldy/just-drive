@@ -106,6 +106,7 @@ import { callSign } from './party-line-rules';
 import { inventedName } from './mp/social';
 import { DriftFeedback } from './drift-feedback';
 import { createStuntScore, type StuntScore } from './stunt-feedback';
+import { MailCannonFeedback } from './mail-cannon-feedback';
 import { phoneHandbrake } from './drift-rules';
 import { Boss, bossEnabled } from './boss';
 import { SantaDriver, santaEnabled, santaSeasonDate } from './santa';
@@ -2842,6 +2843,8 @@ const drawn: Square[] | null = DAILY && dailySupply ? drawCard(DAILY.seed, daily
 const dailySquares = drawn?.length === CARD_SIZE ? drawn : null;
 const fired = firedMode && shift instanceof Shift && endings instanceof Endings ? new FiredRun(shift, endings, touchDevice, () => pause.resetClock(),
   DAILY && dailySquares ? { limit: DAILY.limit, onEnd: end => daily?.finish(end) } : {}) : null;
+const mailCannonFeedback = shift instanceof Shift ? new MailCannonFeedback(shift.score, !bare, fired ? e => fired.awardOf(e) : undefined) : null;
+if (import.meta.env.DEV) expose({ mailCannonFeedback }, false);
 if (fired && DAILY && dailySquares && shift instanceof Shift && endings instanceof Endings) daily = new DailyRun(DAILY, dailySquares, AREA.name, shift, fired, endings, () => pause.resetClock(), dailySupply);
 if (fired && bare) document.getElementById('firedHud')!.style.display = 'none';
 // The Boss: Get Fired only, one car, single player only (bossLive); ?boss=0 leaves it out. Buildings block its sight.
@@ -3055,6 +3058,7 @@ function resetToRoad(): void {
   if (bullPaint?.busy) return;
   airportDrag?.reset();
   multiplayer?.reset();
+  jumpPlacement++;
   if (fleet) fleet.respawn(); else vehicle.respawn();
 }
 let savedFlyCamera: { pos: THREE.Vector3; yaw: number; pitch: number } | null = null;
@@ -4072,6 +4076,7 @@ function frame(now: number) {
   gamepad.feel(vehicle, dt, playing && mode === 'drive' && !interiors.busy, now);
   driftFeedback.update(dt, vehicle, camera, playing && mode === 'drive' && !interiors.busy);
   stuntScore?.update(dt, playing && mode === 'drive' && !interiors.busy && !tour && ride.kind !== 'drone');
+  mailCannonFeedback?.update(dt, playing && mode === 'drive' && !interiors.busy && !shift.ended);
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();

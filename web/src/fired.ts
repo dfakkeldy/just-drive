@@ -4,6 +4,7 @@ import type { ScoreEvent } from './score-events';
 import { CLOCK_FACTOR, END_TIME, START_TIME } from './shift-rules';
 import { LADDER, ScoreBook, offenceLabel, progress, readBest, saveBest, stepName, timeLeftText, topOffences, type BestRun } from './score-rules';
 import { SANTA_OFFENCE_KIND, santaOffenceLine } from './santa-rules';
+import { mailCannonFiredTag } from './mail-cannon-rules';
 import { setHud } from './hud-text';
 import type { Shift } from './shift';
 
@@ -66,6 +67,7 @@ export class FiredRun {
   private paintTime = 0;
   private readonly bars: HTMLElement[] = [];
   private last: { text: string; time: number } | null = null;
+  private lastEvent: { event: ScoreEvent; points: number } | null = null;
   /** The desktop panel and the phone status line: Today's run adds its bingo card to both. */
   readonly hud = document.createElement('div');
   private readonly text = document.createElement('div');
@@ -96,8 +98,10 @@ export class FiredRun {
   private sync(): void { if (this.shift.score.runs !== this.run) { this.run = this.shift.score.runs; this.reset(); } }
   /** Play seconds of this run. */
   get now(): number { return this.shift.elapsed / CLOCK_FACTOR; }
+  /** Points ScoreBook awarded for this exact stream event, when it was just scored. */
+  awardOf(e: ScoreEvent): number { return this.lastEvent?.event === e ? this.lastEvent.points : 0; }
   private reset(): void {
-    this.book = new ScoreBook(); this.ended = this.pendingEnd = false; this.firedAt = null; this.firedBySantaLine = null; this.last = null; this.noteTime = this.paintTime = 0; this.note.hidden = true;
+    this.book = new ScoreBook(); this.ended = this.pendingEnd = false; this.firedAt = null; this.firedBySantaLine = null; this.last = null; this.lastEvent = null; this.noteTime = this.paintTime = 0; this.note.hidden = true;
     this.onNewRun?.();
     this.calls?.reset();
   }
@@ -105,8 +109,9 @@ export class FiredRun {
     this.sync();
     if (this.ended) return;
     const r = this.book.add(e);
+    this.lastEvent = { event: e, points: r.points };
     this.calls?.hear(e, r.stepUp);
-    if (r.points) this.last = { text: `${r.points > 0 ? '+' : '−'}${fmt(Math.abs(r.points))} ${offenceLabel(e.kind)}${e.drift?.clean || e.jump?.clean ? ' · clean' : ''}${r.points > 0 && e.witnessed ? ' · witnessed ×2' : r.firstOfKind ? ' · new' : ''}`, time: this.now };
+    if (r.points) this.last = { text: `${r.points > 0 ? '+' : '−'}${fmt(Math.abs(r.points))} ${offenceLabel(e.kind)}${e.drift?.clean || e.jump?.clean ? ' · clean' : ''}${e.mailCannon ? mailCannonFiredTag(e.mailCannon) : ''}${r.points > 0 && e.witnessed ? ' · witnessed ×2' : r.firstOfKind ? ' · new' : ''}`, time: this.now };
     this.paintTime = 0;
     this.stepped(r.stepUp);
     if (e.kind === SANTA_OFFENCE_KIND && r.points > 0) {
