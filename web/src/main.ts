@@ -1900,13 +1900,13 @@ stuntScore = createStuntScore({
   time: shift instanceof Shift ? () => shift.elapsed / CLOCK_FACTOR : undefined,
   animals, roadAnimals, lotProps, roadScene, ambientTraffic,
   yardDog: () => yardDog, deckhand: () => deckhand,
-  aiDriver: () => aiDriverOn() && aiDriver ? aiDriver.onRoad : [],
-  boss: () => boss ? boss.driver.onRoad : [],
+  aiDriver: () => aiDriverOn() ? aiDriver?.onRoad : undefined,
+  boss: () => boss?.driver.onRoad,
   parkedSets: [
     ...(yard ? [{ id: 'yard', solids: () => yard.parkedSolids }] : []),
-    { id: 'home', solids: () => builtPlaces.home?.parkedSolids ?? [] },
-    { id: 'portHoodGas', solids: () => builtPlaces.portHoodGas?.parkedSolids ?? [] },
-    { id: 'brookVillage', solids: () => builtPlaces.brookVillage?.parkedSolids ?? [] },
+    { id: 'home', solids: () => builtPlaces.home?.parkedSolids },
+    { id: 'portHoodGas', solids: () => builtPlaces.portHoodGas?.parkedSolids },
+    { id: 'brookVillage', solids: () => builtPlaces.brookVillage?.parkedSolids },
   ],
 }, !bare);
 resets[resetSlot.stuntScore] = () => stuntScore?.reset();

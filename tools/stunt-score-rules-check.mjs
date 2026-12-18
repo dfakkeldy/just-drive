@@ -15,6 +15,8 @@ import {
 import { StuntScore, StuntFeedback } from '../web/src/stunt-feedback.ts';
 import { ScoreStream } from '../web/src/score-events.ts';
 import { POINTS, JUMP_MARKS, NEAR_MISS_MARKS, ScoreBook, eventSize, offenceLabel, scores } from '../web/src/score-rules.ts';
+import { judgePost, wireEvent } from '../web/src/board-rules.ts';
+import { dailyPlan, drawCard, supplyFor } from '../web/src/daily-rules.ts';
 import { Vehicle } from '../web/src/vehicle.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
 
@@ -151,6 +153,31 @@ ok('clean vs crash landing: wheels down (symmetric), hard landing drop, roll/pit
     assert.equal(evs.length, 1, `${name}: jump recorded`);
     assert.equal(evs[0].jump.clean, false, `${name}: not clean`);
   }
+
+  // Steep touchdown attitude when ride snaps pitch to slope on touchdown (matches BikeRide.ts) -> clean: false & reported pitch preserved
+  const bikeSnap = new StuntTracker();
+  let bt = 1;
+  bikeSnap.step(STEP, bt, baseSample(), ENV, []);
+  for (let i = 1; i <= 80; i++) {
+    bt += STEP;
+    const f = i / 80;
+    bikeSnap.step(STEP, bt, baseSample({
+      airborne: true, y: 4 * 0.9 * f * (1 - f), z: -18 * (i * STEP), vy: f < 0.5 ? 5 : -4,
+      pitch: 0.47, roll: 0,
+    }), ENV, []);
+  }
+  const bEndZ = -18 * (80 * STEP);
+  for (let i = 0; i < 45; i++) {
+    bt += STEP;
+    // Touchdown step snaps pitch straight to 0 (ground slope), as BikeRide does before resolveYardSolids
+    bikeSnap.step(STEP, bt, baseSample({
+      airborne: false, y: 0, z: bEndZ - 18 * (i * STEP), pitch: 0, roll: 0,
+    }), ENV, []);
+  }
+  const bikeSnapEvs = bikeSnap.takeEvents();
+  assert.equal(bikeSnapEvs.length, 1, 'steep snapped touchdown still records jump');
+  assert.equal(bikeSnapEvs[0].jump.clean, false, 'steep 0.47 rad touchdown snapped to 0 never earns CLEAN');
+  assert.ok(bikeSnapEvs[0].jump.pitch > 25, `reported pitch captures pre-snap attitude: ${bikeSnapEvs[0].jump.pitch}`);
 
   // Teleport / placement change mid-flight cancels silently (even after settle steps)
   const tp = new StuntTracker();
@@ -352,16 +379,55 @@ ok('near miss: distance, speed, polite lane exclusion, contact rejection and ant
   }
   assert.equal(creep.takeEvents().length, 0, 'slow relative pass (3 m/s) past traffic never scores');
 
-  // 11. Swerving violently sideways from alongside (high closing speed, small relative travel < 4 m) never scores
+  // 11. Swerving sideways from just past target centre (exitProj > 0, high closing speed, small along-pass travel < 4 m) never scores
   const swerve = new StuntTracker();
   for (let i = 0; i < 40; i++) {
-    const t = 1 + i * STEP, z = -18 * (i * STEP);
-    const sideOffset = i < 10 ? 0 : (i - 10) * 0.08; // 9.6 m/s sideways, ~2.4 m total travel
+    const t = 1 + i * STEP, pz = -1.0 - 20 * (i * STEP), tz = -18 * (i * STEP);
+    const sideOffset = i < 10 ? 0 : (i - 10) * 0.08;
     const vx = i < 10 ? 0 : -9.6;
-    const tgt = targetAt(ENV.radius + 0.9 + 0.5, z, 'traffic:swerve', 'traffic', 18);
-    swerve.step(STEP, t, baseSample({ x: -sideOffset, z, vx, vz: -18, speed: Math.hypot(vx, 18) }), ENV, [tgt]);
+    const tgt = targetAt(ENV.radius + 0.9 + 0.5, tz, 'traffic:swerve', 'traffic', 18);
+    swerve.step(STEP, t, baseSample({ x: -sideOffset, z: pz, vx, vz: -20, speed: Math.hypot(vx, 20) }), ENV, [tgt]);
   }
-  assert.equal(swerve.takeEvents().length, 0, 'sideways swerve without passing along target never scores');
+  assert.equal(swerve.takeEvents().length, 0, 'sideways swerve with < 4 m along-pass travel never scores');
+
+  // 11b. Early turn-away before passing the target's centre (approaches at 14 m/s with 0.5 m gap, pulls sideways while still 0.65 m behind centre) never scores
+  const turnAway = new StuntTracker();
+  const taTgt = targetAt(ENV.radius + 0.9 + 0.5, -20, 'parked:early');
+  for (let i = 0; i < 90; i++) {
+    const t = 1 + i * STEP;
+    if (i < 40) {
+      // Approach along -z from z=-14 to z=-18.67 (0.5 m gap once beside rear corner)
+      const z = -14 - 14 * (i * STEP);
+      turnAway.step(STEP, t, baseSample({ x: 0, z, vx: 0, vz: -14, speed: 14 }), ENV, [taTgt]);
+    } else {
+      // Pull sideways to -x while staying behind target centre (z stays >= -19.35, i.e. 0.65 m behind -20)
+      const k = i - 40;
+      const x = -0.08 * k, z = Math.max(-19.35, -18.67 - 0.02 * k);
+      turnAway.step(STEP, t, baseSample({ x, z, vx: -9.6, vz: -2.4, speed: Math.hypot(9.6, 2.4) }), ENV, [taTgt]);
+    }
+  }
+  assert.equal(turnAway.takeEvents().length, 0, 'pulling away before passing target centre never scores');
+
+  // 11c. Contact-threshold rounding parity with Today's board: 0.023 m rounds to 0.02 (rejected live); 0.026 m rounds to 0.03 (scored live AND accepted by board)
+  assert.equal(drivePast(new StuntTracker(), { gap: 0.023, speed: 18 }).events.length, 0, '0.023 m rounds to contact threshold 0.02 and never scores');
+  const razor = drivePast(new StuntTracker(), { t0: 2, gap: 0.026, speed: 18 }).events;
+  assert.equal(razor.length, 1, '0.026 m rounds to 0.03 and scores');
+  assert.equal(razor[0].nearMiss.clearance, 0.03);
+  const date = '2026-11-17', now = Date.parse('2026-11-17T16:00:00Z');
+  const plan = dailyPlan(date, 'mabou');
+  const supply = { boxes: true, lawns: true, relief: true, painter: true, fish: true };
+  const wire = wireEvent(razor[0]);
+  const liveBook = new ScoreBook();
+  liveBook.add(razor[0]);
+  const post = {
+    v: 1, area: 'mabou', date, seed: plan.seed, supply,
+    events: [wire], played: 30,
+    claim: { points: Math.round(liveBook.total), step: liveBook.step, time: 30, squares: 0 },
+    handle: 'Fog Bank', device: 'AAAAAAAAAAAAAAAAAAAAAA',
+  };
+  const verdict = judgePost(post, 'mabou', date, now);
+  assert.equal(verdict.ok, true, `0.026 m live near miss must pass Today's board: ${JSON.stringify(verdict)}`);
+  assert.equal(verdict.row.points, Math.round(liveBook.total));
 
   // 12. Cooldown map prunes expired targets so memory stays bounded across long Just Drive sessions
   const longDrive = new StuntTracker();

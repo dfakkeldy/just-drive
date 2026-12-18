@@ -255,8 +255,9 @@ export const formatNearMiss = (n: Pick<NearMissFacts, 'clearance' | 'speed'>): s
 interface ActivePass {
   id: string;
   kind: 'traffic' | 'parked';
-  entryRelX: number;
-  entryRelZ: number;
+  dirX: number;
+  dirZ: number;
+  entryProj: number;
   minClearance: number;
   peakSpeed: number;
   peakClosing: number;
@@ -300,6 +301,8 @@ export interface StuntTrackerSnapshot {
   lastTime: number;
   prevVy: number;
   prevY: number;
+  prevPitch: number;
+  prevRoll: number;
   flying: boolean;
   airSeconds: number;
   airPeak: number;
@@ -333,6 +336,8 @@ export class StuntTracker {
   private lastTime = 0;
   private prevVy = 0;
   private prevY = NaN;
+  private prevPitch = 0;
+  private prevRoll = 0;
 
   // Active flight state
   private flying = false;
@@ -378,6 +383,7 @@ export class StuntTracker {
     return {
       lastPlacement: this.lastPlacement, lastX: this.lastX, lastZ: this.lastZ,
       lastTime: this.lastTime, prevVy: this.prevVy, prevY: this.prevY,
+      prevPitch: this.prevPitch, prevRoll: this.prevRoll,
       flying: this.flying, airSeconds: this.airSeconds, airPeak: this.airPeak, flightPeakY: this.flightPeakY,
       startX: this.startX, startZ: this.startZ, takeoffSpeed: this.takeoffSpeed,
       flightPlace: this.flightPlace, flightSubject: this.flightSubject,
@@ -397,6 +403,7 @@ export class StuntTracker {
   restore(snap: StuntTrackerSnapshot): void {
     this.lastPlacement = snap.lastPlacement; this.lastX = snap.lastX; this.lastZ = snap.lastZ;
     this.lastTime = snap.lastTime; this.prevVy = snap.prevVy; this.prevY = snap.prevY;
+    this.prevPitch = snap.prevPitch; this.prevRoll = snap.prevRoll;
     this.flying = snap.flying; this.airSeconds = snap.airSeconds; this.airPeak = snap.airPeak; this.flightPeakY = snap.flightPeakY;
     this.startX = snap.startX; this.startZ = snap.startZ; this.takeoffSpeed = snap.takeoffSpeed;
     this.flightPlace = snap.flightPlace; this.flightSubject = snap.flightSubject;
@@ -421,6 +428,8 @@ export class StuntTracker {
     this.lastX = this.lastZ = NaN;
     this.prevVy = 0;
     this.prevY = NaN;
+    this.prevPitch = 0;
+    this.prevRoll = 0;
     this.clearFlight();
     this.landing = null;
     this.activePasses.clear();
@@ -504,6 +513,8 @@ export class StuntTracker {
       this.activePasses.clear();
       this.prevVy = s.vy;
       this.prevY = s.y;
+      this.prevPitch = s.pitch;
+      this.prevRoll = s.roll;
       return;
     }
 
@@ -511,6 +522,8 @@ export class StuntTracker {
     this.stepNearMisses(time, s, envelope, targets);
     this.prevVy = s.vy;
     this.prevY = s.y;
+    this.prevPitch = s.pitch;
+    this.prevRoll = s.roll;
   }
 
   private stepJump(dt: number, time: number, s: StuntRideSample): void {
@@ -595,6 +608,11 @@ export class StuntTracker {
       const subject = this.flightSubject ?? s.subject;
       const touchdownVy = Math.max(0, -this.prevVy, -s.vy);
       const hardLanded = hardLanding(this.flightPeakY, s.y);
+      // Include the last airborne step's pitch and roll so rides that snap pitch to the ground slope on touchdown (BikeRide) cannot hide a steep landing.
+      const maxPitchRel = Math.max(Math.abs(s.pitch - s.slopePitch), Math.abs(this.prevPitch - s.slopePitch));
+      const maxAbsPitch = Math.max(Math.abs(s.pitch), Math.abs(this.prevPitch));
+      const maxRollRel = Math.max(Math.abs(s.roll - s.slopeRoll), Math.abs(this.prevRoll - s.slopeRoll));
+      const maxAbsRoll = Math.max(Math.abs(s.roll), Math.abs(this.prevRoll));
       const landed: PendingLanding = {
         seconds,
         length,
@@ -605,10 +623,10 @@ export class StuntTracker {
         x1: s.x,
         z1: s.z,
         wheelsDown: s.wheelsDown,
-        maxPitchRel: Math.abs(s.pitch - s.slopePitch),
-        maxAbsPitch: Math.abs(s.pitch),
-        maxRollRel: Math.abs(s.roll - s.slopeRoll),
-        maxAbsRoll: Math.abs(s.roll),
+        maxPitchRel,
+        maxAbsPitch,
+        maxRollRel,
+        maxAbsRoll,
         maxSideways: sideways,
         touchdownVy,
         hardLanded,
@@ -702,7 +720,7 @@ export class StuntTracker {
         else {
           // Record the contact so backing out of a scrape does not trigger a near miss.
           this.activePasses.set(t.id, {
-            id: t.id, kind: t.kind, entryRelX: s.x - t.x, entryRelZ: s.z - t.z,
+            id: t.id, kind: t.kind, dirX: 0, dirZ: -1, entryProj: 0,
             minClearance: 0, peakSpeed: playerSpeed, peakClosing: 0,
             contacted: true, place: s.place, subject: s.subject, x: s.x, z: s.z,
           });
@@ -713,7 +731,8 @@ export class StuntTracker {
       if (gap <= NEAR_MISS_MAX_GAP) {
         if (highAir) continue;
         const tvx = Math.sin(t.heading) * t.speed, tvz = -Math.cos(t.heading) * t.speed;
-        const closing = Math.hypot(s.vx - tvx, s.vz - tvz);
+        const relVx = s.vx - tvx, relVz = s.vz - tvz;
+        const closing = Math.hypot(relVx, relVz);
         if (existing) {
           if (gap < existing.minClearance) { existing.minClearance = gap; existing.x = s.x; existing.z = s.z; }
           if (playerSpeed > existing.peakSpeed) existing.peakSpeed = playerSpeed;
@@ -721,8 +740,11 @@ export class StuntTracker {
         } else if (playerSpeed >= NEAR_MISS_MIN_SPEED && !impactLocked) {
           const prev = this.targetCooldown.get(t.id);
           if (prev === undefined || time - prev >= NEAR_MISS_TARGET_COOLDOWN) {
+            const dirX = closing > 0.1 ? relVx / closing : Math.sin(s.heading);
+            const dirZ = closing > 0.1 ? relVz / closing : -Math.cos(s.heading);
+            const entryProj = (s.x - t.x) * dirX + (s.z - t.z) * dirZ;
             this.activePasses.set(t.id, {
-              id: t.id, kind: t.kind, entryRelX: s.x - t.x, entryRelZ: s.z - t.z,
+              id: t.id, kind: t.kind, dirX, dirZ, entryProj,
               minClearance: gap, peakSpeed: playerSpeed, peakClosing: closing,
               contacted: false, place: s.place, subject: s.subject, x: s.x, z: s.z,
             });
@@ -732,9 +754,10 @@ export class StuntTracker {
       }
 
       if (existing && gap >= NEAR_MISS_CLEAR_GAP) {
-        const relTravel = Math.hypot((s.x - t.x) - existing.entryRelX, (s.z - t.z) - existing.entryRelZ);
+        const exitProj = (s.x - t.x) * existing.dirX + (s.z - t.z) * existing.dirZ;
+        const alongTravel = exitProj - existing.entryProj;
         this.activePasses.delete(t.id);
-        this.finishNearMiss(existing, time, playerSpeed, relTravel);
+        this.finishNearMiss(existing, time, playerSpeed, exitProj, alongTravel);
       }
     }
 
@@ -744,11 +767,13 @@ export class StuntTracker {
     }
   }
 
-  private finishNearMiss(pass: ActivePass, time: number, exitSpeed: number, relTravel: number): void {
+  private finishNearMiss(pass: ActivePass, time: number, exitSpeed: number, exitProj: number, alongTravel: number): void {
     if (pass.contacted) return;
-    if (pass.minClearance <= NEAR_MISS_CONTACT_GAP || pass.minClearance > NEAR_MISS_MAX_GAP) return;
-    if (pass.peakSpeed < NEAR_MISS_MIN_SPEED || exitSpeed < NEAR_MISS_EXIT_SPEED) return;
-    if (pass.peakClosing < NEAR_MISS_MIN_RELATIVE || relTravel < NEAR_MISS_MIN_TRAVEL) return;
+    const clearance = round2(pass.minClearance);
+    const speed = round1(pass.peakSpeed);
+    if (clearance <= NEAR_MISS_CONTACT_GAP || clearance > NEAR_MISS_MAX_GAP) return;
+    if (speed < NEAR_MISS_MIN_SPEED || exitSpeed < NEAR_MISS_EXIT_SPEED) return;
+    if (pass.peakClosing < NEAR_MISS_MIN_RELATIVE || exitProj <= 0 || alongTravel < NEAR_MISS_MIN_TRAVEL) return;
     if (time - this.lastGlobalNearMiss < NEAR_MISS_GLOBAL_COOLDOWN) return;
     const prev = this.targetCooldown.get(pass.id);
     if (prev !== undefined && time - prev < NEAR_MISS_TARGET_COOLDOWN) return;
@@ -761,8 +786,8 @@ export class StuntTracker {
     this.targetCooldown.set(pass.id, time);
     this.lastGlobalNearMiss = time;
     const nearMiss: NearMissFacts = {
-      clearance: round2(pass.minClearance),
-      speed: round1(pass.peakSpeed),
+      clearance,
+      speed,
       closing: round1(pass.peakClosing),
       target: pass.kind,
       x: pass.x,
@@ -771,7 +796,7 @@ export class StuntTracker {
     this.out.push({
       kind: 'nearMiss',
       place: pass.place,
-      speed: round1(pass.peakSpeed),
+      speed,
       time,
       nearMiss,
       ...(pass.subject ? { subject: pass.subject } : {}),

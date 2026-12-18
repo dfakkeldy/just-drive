@@ -390,9 +390,9 @@ export interface StuntSources {
   readonly ambientTraffic?: {
     readonly cars: readonly { readonly active: boolean; readonly mesh: { readonly visible: boolean }; readonly solid: SolidLike; readonly speed: number }[];
   } | null;
-  readonly aiDriver?: () => readonly TrafficVehicleLike[];
-  readonly boss?: () => readonly TrafficVehicleLike[];
-  readonly parkedSets?: readonly { readonly id: string; readonly solids: () => readonly SolidLike[] }[];
+  readonly aiDriver?: () => readonly TrafficVehicleLike[] | undefined;
+  readonly boss?: () => readonly TrafficVehicleLike[] | undefined;
+  readonly parkedSets?: readonly { readonly id: string; readonly solids: () => readonly SolidLike[] | undefined }[];
 }
 
 const TARGET_SCAN_R2 = 36 * 36;
@@ -471,7 +471,9 @@ export function createStuntScore(src: StuntSources, hud: boolean): StuntScore {
       const sets = src.parkedSets;
       if (sets) {
         for (let s = 0; s < sets.length; s++) {
-          const list = sets[s].solids(), prefix = sets[s].id;
+          const list = sets[s].solids();
+          if (!list || !list.length) continue;
+          const prefix = sets[s].id;
           let cache = siteIds.get(prefix);
           if (!cache) { cache = []; siteIds.set(prefix, cache); }
           for (let i = 0; i < list.length; i++) {

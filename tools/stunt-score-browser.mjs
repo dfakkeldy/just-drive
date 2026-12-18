@@ -118,7 +118,7 @@ async function stageAtSlipway() {
   await sleep(250);
 }
 
-async function runLaunch(name, { phone, pictures, expectClean, stage }) {
+async function runLaunch(name, { phone, pictures, expectClean, checkDamage = false, stage }) {
   await stage();
   const beforeCount = await read('mmm.stuntScore.score.recent.filter(e=>e.kind==="airtime").length');
   let goPoint = null;
@@ -167,8 +167,13 @@ async function runLaunch(name, { phone, pictures, expectClean, stage }) {
   assert.equal(landedEvent.jump.clean, expectClean, `${name}: clean=${expectClean} ${JSON.stringify(landedEvent.jump)}`);
   if (expectClean) {
     assert.equal(landedEvent.jump.wheelsDown, true, `${name}: all wheels down`);
-    const shockNote = await read("(mmm.shift?.damage?.list?.() ?? []).filter(d => /shock/i.test(d.note ?? d.label ?? d.name ?? '')).length");
-    assert.equal(shockNote, 0, `${name}: clean landing caused zero shock damage`);
+  }
+  if (checkDamage) {
+    const damageInfo = await read("({ hasItems: Array.isArray(mmm.shift?.damage?.items), items: mmm.shift?.damage?.items ?? [] })");
+    assert.equal(damageInfo.hasItems, true, `${name}: shift.damage.items exists`);
+    const hasShock = damageInfo.items.some(d => d.id === 'shock');
+    if (expectClean) assert.equal(hasShock, false, `${name}: clean landing caused zero shock repair (${JSON.stringify(damageInfo.items)})`);
+    else assert.equal(hasShock, true, `${name}: hard slipway landing incurred shock repair (${JSON.stringify(damageInfo.items)})`);
   }
 
   const landPill = await read(pillBoxExpr);
@@ -303,7 +308,7 @@ try {
 
   // 1. Desktop Get Fired: smooth clean jump (gap-4 landing ramp), hard landing (slipway), near miss, real Mabou Mines washboard
   await page(false, 'mode=fired');
-  await runLaunch('desktop', { phone: false, pictures: true, expectClean: true, stage: stageAtCleanJump });
+  await runLaunch('desktop', { phone: false, pictures: true, expectClean: true, checkDamage: true, stage: stageAtCleanJump });
   const firedJump = await read(`({
     streamCount:mmm.shift.score.recent.filter(e=>e.kind==='airtime').length,
     points:mmm.fired.book.kinds.get('airtime')?.points??0,
@@ -312,7 +317,7 @@ try {
   assert.ok(firedJump.streamCount >= 1 && firedJump.points > 0, `desktop Get Fired scored clean jump: ${JSON.stringify(firedJump)}`);
   assert.match(firedJump.hud, /Off the ground · clean/, `Get Fired HUD names clean jump: ${firedJump.hud}`);
 
-  await runLaunch('desktop-hard', { phone: false, pictures: false, expectClean: false, stage: stageAtSlipway });
+  await runLaunch('desktop-hard', { phone: false, pictures: false, expectClean: false, checkDamage: true, stage: stageAtSlipway });
 
   await runNearMiss('desktop', true);
   const firedNear = await read(`({
@@ -326,7 +331,7 @@ try {
 
   // 2. LOW Phone (390x844) Get Fired: touch launch on gap-4 -> clean landing + zero shock damage + readable pill
   await page(true, 'mode=fired');
-  await runLaunch('phone', { phone: true, pictures: true, expectClean: true, stage: stageAtCleanJump });
+  await runLaunch('phone', { phone: true, pictures: true, expectClean: true, checkDamage: true, stage: stageAtCleanJump });
   const phonePts = await read("mmm.fired.book.kinds.get('airtime')?.points??0");
   assert.ok(phonePts > 0, `phone Get Fired scored clean jump: ${phonePts}`);
 
