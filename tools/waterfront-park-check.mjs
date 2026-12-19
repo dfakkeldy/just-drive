@@ -77,7 +77,7 @@ const lo = buildSculptureGeometry(true);
 hi.computeBoundingBox();
 lo.computeBoundingBox();
 const bb = hi.boundingBox;
-assert.ok(bb.max.z - bb.min.z >= 0.5, `sculpture ribbon depth ${bb.max.z - bb.min.z}`);
+assert.ok(bb.max.z - bb.min.z >= 1.05, `sculpture ribbon depth ${bb.max.z - bb.min.z}`);
 assert.ok(bb.max.y >= 3.6 && bb.max.y <= 4.1, `sculpture total height ${bb.max.y}`);
 assert.ok(bb.max.x - bb.min.x >= 1.6, `sculpture two-scroll span ${bb.max.x - bb.min.x}`);
 assert.ok(lo.attributes.position.count < hi.attributes.position.count, 'LOW sculpture uses fewer triangles than desktop');
