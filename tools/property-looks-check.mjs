@@ -172,6 +172,10 @@ const DEFAULT_STYLE = {
   const endOne = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, storeys: 1 } });
   const endTwo = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, storeys: 2 } });
   assert.ok(endTwo.triangles > endOne.triangles, 'storeys override adds upper row on road-facing gable end');
+  const tallHouse = { ...baseHouse, eave: 7.5, ridge: 7.6, roof: 'flat' };
+  const endThree = new Buildings([tallHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, roofShape: 'flat', storeys: 3 } });
+  const endThreeAsTwo = new Buildings([tallHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, roofShape: 'flat', storeys: 2 } });
+  assert.ok(endThree.triangles > endThreeAsTwo.triangles, 'storeys: 3 adds third window row on road-facing end wall');
 
   // Attached garage: finite geometry, zero coplanar overlap with front door even when centred at doorU
   const narrowGarageHouse = { ...baseHouse, length: 9.4, width: 8.8 };

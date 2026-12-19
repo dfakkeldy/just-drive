@@ -9091,8 +9091,8 @@
       "entrance": "deck",
       "satelliteDish": false,
       "dormer": false,
-      "storeys": 1,
-      "eave": 4.4,
+      "storeys": 2,
+      "eave": 4.8,
       "ridge": 6.4,
       "roofShape": "gable",
       "front": {
@@ -9120,6 +9120,10 @@
       "eave": 7.5,
       "ridge": 9.2,
       "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      },
       "windowColumns": 3
     },
     "1050": {
@@ -9141,6 +9145,10 @@
       "eave": 7.5,
       "ridge": 7.6,
       "roofShape": "flat",
+      "front": {
+        "end": true,
+        "side": 1
+      },
       "windowColumns": 3
     },
     "1129": {
@@ -9267,11 +9275,12 @@
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
-      "dormer": false,
-      "storeys": 2,
-      "eave": 3.8,
+      "dormer": true,
+      "storeys": 1,
+      "eave": 3.2,
       "ridge": 6.5,
       "roofShape": "gable",
+      "dormers": 1,
       "chimney": true,
       "windowColumns": 3
     },
@@ -9311,8 +9320,8 @@
       "entrance": "deck",
       "satelliteDish": false,
       "dormer": false,
-      "storeys": 1,
-      "eave": 4.4,
+      "storeys": 2,
+      "eave": 4.8,
       "ridge": 6.4,
       "roofShape": "gable",
       "front": {

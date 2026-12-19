@@ -5136,6 +5136,7 @@
       "satelliteDish": false,
       "roofShape": "gable",
       "rollUpDoor": true,
+      "rollUpDoors": 2,
       "front": {
         "end": true,
         "side": -1
