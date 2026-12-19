@@ -5,6 +5,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 
 patch = importlib.import_module('reeves-delta.patch')
@@ -63,6 +64,36 @@ def check_trees(pack, stage=None):
         print('Trees removed by edge distance', bands, 'total', bands.sum())
 
 
+def check_foundations(pack, stage):
+    # Run the game's loader against both source texts and the stale pairing.
+    subprocess.run(['node', '--input-type=module', '-', str(pack.resolve()), str(stage.resolve())],
+                   cwd=ROOT / 'web', check=True, text=True, input="""
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {buildSync} from 'esbuild';
+const bundle = buildSync({entryPoints:['src/buildings.ts'], bundle:true, write:false, format:'esm'});
+const {applyBuildingFoundations} = await import('data:text/javascript;base64,' +
+    Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const [before, after] = process.argv.slice(2);
+const read = (dir, name) => readFileSync(dir + '/' + name + '.json', 'utf8');
+const old = JSON.parse(read(before, 'building-foundations'));
+const fresh = JSON.parse(read(after, 'building-foundations'));
+assert.equal(read(after, 'building-foundations'),
+    read(before, 'building-foundations').replace(old.source, fresh.source));
+async function ids(dir, companion) {
+    const source = read(dir, 'buildings');
+    const {buildings} = JSON.parse(source);
+    await applyBuildingFoundations(buildings, source, companion);
+    return buildings.filter(b => b.foundationGround !== undefined).map(b => b.id);
+}
+const live = await ids(before, old);
+assert.ok(live.length > 0);
+assert.deepEqual(await ids(after, fresh), live);
+assert.deepEqual(await ids(after, old), []);
+console.log('Matching foundation ids:', live.length, 'stale: 0');
+""")
+
+
 def round_trip(baked, receipt, delta):
     from shutil import copyfile
     patch.C.verify_delta(delta, receipt)
@@ -103,8 +134,8 @@ def main():
     assert receipt['manifestKeys'] == ['props', 'trees']
     assert all(e['before'] and e['sha256'] and e['before'] != e['sha256'] for e in receipt['files'])
     names = {Path(e['file']).relative_to(patch.PACK) for e in receipt['files']}
-    tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings')}
-    assert len(tiles) == len(names) - 3
+    tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings', 'building-foundations')}
+    assert len(tiles) == len(names) - 4
     trees = {t for t in tiles if t.name.endswith('.t.bin')}
     assert trees and all(t.parent == Path('8') for t in trees)
     tiles -= trees
@@ -114,6 +145,7 @@ def main():
     pack = args.land_root / patch.PACK
     samples(pack, state)
     if args.delta:
+        check_foundations(pack, args.delta / patch.PACK)
         check_trees(pack, args.delta / patch.PACK)
         round_trip(args.land_root, receipt, args.delta)
     if state == 'after':
