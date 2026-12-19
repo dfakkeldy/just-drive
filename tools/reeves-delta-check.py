@@ -3,6 +3,7 @@
 import argparse
 import importlib
 import json
+import os
 from pathlib import Path
 import tempfile
 
@@ -20,6 +21,46 @@ def samples(pack, state):
     with Image.open(pack / '8/141_195.r.png') as tile:
         assert tile.getpixel((187, 201)) == (126, 72, 1)
     print(state, pair)
+
+
+def check_trees(pack, stage=None):
+    import numpy as np
+    from shapely import LineString, box, distance, points
+
+    os.environ['MMM_AREA'] = patch.AREA
+    trees = importlib.import_module('28_bake_trees')
+    info = json.loads((pack / 'manifest.json').read_bytes())['trees']
+    source = stage or pack
+    roads = json.loads((source / 'roads.json').read_bytes())['roads']
+    pieces = [(LineString(r['pts']), r['halfWidth']) for r in roads
+              if r.get('correction') == patch.TAG]
+    assert pieces
+    changed = set()
+    bands = np.zeros(4, dtype=int)
+    total = 0
+    for name in info['tiles']:
+        rel = Path('8') / (name + '.t.bin')
+        raw = (pack / rel).read_bytes()
+        records = np.frombuffer(raw, dtype=trees.RECORD)
+        bounds = trees.f.corridor.bounds(8, *map(int, name.split('_')))
+        tile = box(*bounds)
+        near = [(line, width) for line, width in pieces if tile.distance(line) <= width + 2]
+        if near:
+            pts = points(bounds[0] + records['x'] / 256, bounds[3] - records['y'] / 256)
+            edge = np.minimum.reduce([distance(pts, line) - width for line, width in near])
+            bands += np.bincount(np.searchsorted([0, .7, 1.5, 2], edge), minlength=5)[:4]
+            if (edge <= 2).any():
+                assert stage, f'Tree in clear strip in {name}'
+                changed.add(rel)
+                expected = records[edge > 2].tobytes()
+                assert expected and (stage / rel).read_bytes() == expected, name
+        total += len(records)
+    assert total == info['count']
+    if stage:
+        assert {p.relative_to(stage) for p in stage.rglob('*.t.bin')} == changed
+        after = json.loads((stage / 'manifest-patch.json').read_bytes())['trees']
+        assert after == dict(info, count=total - int(bands.sum())), 'Wrong tree manifest'
+        print('Trees removed by edge distance', bands, 'total', bands.sum())
 
 
 def round_trip(baked, receipt, delta):
@@ -59,19 +100,24 @@ def main():
     args = parser.parse_args()
     receipt = json.loads(patch.RECEIPT.read_bytes())
     patch.C.validate_receipt(receipt)
-    assert receipt['manifestKeys'] == ['props']
+    assert receipt['manifestKeys'] == ['props', 'trees']
     assert all(e['before'] and e['sha256'] and e['before'] != e['sha256'] for e in receipt['files'])
     names = {Path(e['file']).relative_to(patch.PACK) for e in receipt['files']}
     tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings')}
     assert len(tiles) == len(names) - 3
+    trees = {t for t in tiles if t.name.endswith('.t.bin')}
+    assert trees and all(t.parent == Path('8') for t in trees)
+    tiles -= trees
     assert all(t.name.endswith('.r.png') for t in tiles)
     assert {str(t.parent) for t in tiles} == set('5678')
     state = patch.verify(args.land_root, receipt)
     pack = args.land_root / patch.PACK
     samples(pack, state)
     if args.delta:
+        check_trees(pack, args.delta / patch.PACK)
         round_trip(args.land_root, receipt, args.delta)
     if state == 'after':
+        check_trees(pack)
         props = json.loads((pack / 'props.json').read_bytes())
         poles = {(p['road'], p['n']) for p in props['poles']}
         assert len(poles) == len(props['poles'])

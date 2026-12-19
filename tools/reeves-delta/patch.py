@@ -80,6 +80,33 @@ def power(roads, buildings, props, manifest, styles):
     return dict(manifest['props'], poles=len(poles), serviceDrops=len(drops))
 
 
+def trim_trees(src, out, info, roads):
+    import numpy as np
+    trees = importlib.import_module('28_bake_trees')
+    field = trees.tree_field([r for r in roads if r.get('correction') == TAG])
+    radius = field.a[:, 4].max()
+    count = info['count']
+    for name in info['tiles']:
+        west, south, east, north = trees.f.corridor.bounds(8, *map(int, name.split('_')))
+        ids = field.query(west-radius, south-radius, east+radius, north+radius)
+        if not len(ids):
+            continue
+        rel = Path('8') / (name + '.t.bin')
+        records = np.frombuffer((src / rel).read_bytes(), dtype=trees.RECORD)
+        x = west + records['x'] / 256
+        y = north - records['y'] / 256
+        keep = np.ones(len(records), dtype=bool)
+        for n in ids:
+            keep &= field.d2(x, y, n) > field.a[n, 4] ** 2
+        if not keep.any():
+            raise ValueError(f'Cannot remove empty tree tile {name}')
+        if not keep.all():
+            count -= int((~keep).sum())
+            (out / '8').mkdir(exist_ok=True)
+            (out / rel).write_bytes(records[keep].tobytes())
+    return dict(info, count=count)
+
+
 def verify(baked, receipt):
     state, details = C.land_state(baked, receipt)
     if state == 'mixed':
@@ -112,15 +139,17 @@ def build(baked, output):
     (out / 'buildings.json').write_bytes(C.compact_json(buildings))
     (out / 'props.json').write_bytes(C.compact_json(props))
     fields(src, out, manifest, old, data)
+    trees = trim_trees(src, out, manifest['trees'], data['roads'])
     files = []
     for path in sorted(out.rglob('*')):
         if path.is_file():
             rel = str(path.relative_to(output))
             files.append(dict(file=rel, before=C.sha((baked / rel).read_bytes()),
                               sha256=C.sha(path.read_bytes()), bytes=path.stat().st_size))
-    receipt = dict(version=1, area=AREA, pack=PACK, manifestKeys=['props'],
+    receipt = dict(version=1, area=AREA, pack=PACK, manifestKeys=['props', 'trees'],
                    beforeMid=manifest['mid'], afterMid=manifest['mid'],
-                   beforeManifest=dict(props=manifest['props']), afterManifest=dict(props=counts),
+                   beforeManifest=dict(props=manifest['props'], trees=manifest['trees']),
+                   afterManifest=dict(props=counts, trees=trees),
                    files=files, counts=dict(replaced=len(files), added=0, removed=0,
                                            totalFiles=len(files), totalBytes=sum(e['bytes'] for e in files)))
     C.validate_receipt(receipt)
