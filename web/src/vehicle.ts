@@ -256,6 +256,8 @@ export class Vehicle {
   /** Only placeAt (fresh) or its retryPlace (continuing) may enter the unbuilt-span deck wait. */
   #freshDeckWait = false;
   #allowDeckWait = false;
+  /** Preserve an active rollover across a retryPlace or obstacle nudge (never across a reset/respawn). */
+  #keepRollover = false;
   /** Remember skipDeckWait across an unloaded placement's later retryPlace (so placeAtStart never waits when wet land loads late). */
   #noDeckWait = false;
   /** True while waiting for an unbuilt modern bridge span's deck (holds main.ts from bypassing update()). */
@@ -289,8 +291,8 @@ export class Vehicle {
 
   place(x: number, z: number, heading: number, referenceY?:number): boolean {
     const isSelf = this instanceof Vehicle;
-    const freshWait = isSelf && this.#freshDeckWait, allowWait = isSelf && this.#allowDeckWait;
-    if (isSelf) { this.#freshDeckWait = false; this.#allowDeckWait = false; }
+    const freshWait = isSelf && this.#freshDeckWait, allowWait = isSelf && this.#allowDeckWait, keepRollover = isSelf && this.#keepRollover;
+    if (isSelf) { this.#freshDeckWait = false; this.#allowDeckWait = false; this.#keepRollover = false; }
     if (!safePlacement(x, z, heading, this.bounds, this.boundsExtension) || referenceY!==undefined&&!Number.isFinite(referenceY)) return false;
     // Live driving calls place() at the current spot when tiles disappear under the ride; recover instead of freezing off-map.
     // The recovery stays at the car's own height (this.y), so a deck overhead cannot take it.
@@ -341,8 +343,11 @@ export class Vehicle {
     if (!dry && !waitDeck) return false;
     this.#heldTouchSpeedLimit = 0;
     this.drift.reset();
-    this.#rollover.reset();
-    this.#lastSlopeF = 0; this.#lastSlopeR = 0;
+    if (!keepRollover) {
+      if (this.#rollover.active) { this.roll = 0; this.pitch = 0; }
+      this.#rollover.reset();
+      this.#lastSlopeF = 0; this.#lastSlopeR = 0;
+    }
     this.x = x; this.z = z; this.heading = heading; this.placeReference = pose.y; this.placeInfer = false;
     this.vx = this.vz = this.vy = 0; this.sunk = 0; this.airborne = false;
     this.flightPeak = null;
@@ -446,9 +451,23 @@ export class Vehicle {
   retryPlace(): boolean {
     const infer = this.inferring(this.x, this.z), deck = infer ? this.deckReference(this.x, this.z) : undefined;
     this.#allowDeckWait = infer;
-    const placed = this.place(this.x, this.z, this.heading, deck ?? this.retryHeight);
-    this.placeInfer = infer && deck === undefined;
-    return placed;
+    this.#keepRollover = this.#rollover.active;
+    try {
+      const placed = this.place(this.x, this.z, this.heading, deck ?? this.retryHeight);
+      this.placeInfer = infer && deck === undefined;
+      return placed;
+    } finally {
+      this.#keepRollover = false;
+    }
+  }
+  /** Shift the ride clear of an animal or obstacle without uprighting a rolled-over car. */
+  nudge(x: number, z: number, heading = this.heading, referenceY = this.y): boolean {
+    this.#keepRollover = this.#rollover.active;
+    try {
+      return this.place(x, z, heading, referenceY);
+    } finally {
+      this.#keepRollover = false;
+    }
   }
   private deckReference(x: number, z: number): number | undefined { return placementDeckReference(this.roads, x, z); }
 
@@ -456,6 +475,7 @@ export class Vehicle {
   stopInWater(): void {
     this.vx = this.vz = this.vy = this.speed = 0;
     this.flightPeak = null;
+    if (this.#rollover.active) { this.roll = 0; this.pitch = 0; }
     this.#rollover.reset();
     this.#waterStopped = true;
   }
@@ -916,6 +936,14 @@ export class Vehicle {
         const grade = Math.sin(this.pitch) * vf / travelSpeed + Math.sin(this.roll) * vl / travelSpeed;
         const referenceY = Math.max(this.y, s.ground) + Math.max(0, grade * hl);
         launch = crestVelocity(this.launchGround, x, z, this.vx, this.vz, dt, this.groundAt(x, z, referenceY), referenceY, true, grade);
+        // When sliding sideways off a built ramp, a leading front corner crosses the lip before the centre line;
+        // launch from that corner before its wheel drop pulls the 4-wheel average beneath the deck contact band.
+        if (launch === null && Math.abs(vl) > 1.5) {
+          for (const side of [-1, 1]) {
+            const wx = this.x + fx * hl + rx * (side * hw), wz = this.z + fz * hl + rz * (side * hw);
+            launch ??= crestVelocity(this.launchGround, wx, wz, this.vx, this.vz, dt, this.groundAt(wx, wz, referenceY), referenceY, true, grade);
+          }
+        }
       }
       launch ??= crestVelocity(this.launchGround, this.x, this.z, this.vx, this.vz, dt, centre, this.y);
     }

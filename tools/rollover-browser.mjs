@@ -104,9 +104,8 @@ const overlapExpr = `(()=>{
 async function stageBadJump(phone) {
   await read(`(async()=>{
     const {SLIP_RAMP:r}=await import('/src/yard-site.ts');
-    // Clean works-yard concrete slipway run-up: +0.6 m left of centre on desktop, +0.9 m on phone
-    // for maximum margin across the 0.16 s phone handbrake chord (verified 8.5..10.0 m window).
-    const s=mmm.yard.site, p=s.world(-18, r.v + ${phone ? 0.9 : 0.6}), h=s.heading(-1, 0);
+    // Clean works-yard concrete slipway run-up: +0.6 m left of centre so the car clears the lip sideways without clipping the timber fender.
+    const s=mmm.yard.site, p=s.world(-18, r.v + 0.6), h=s.heading(-1, 0);
     window.rollLaunch={x:p.x,z:p.z,heading:h};
     mmm.vehicle.restart(p.x,p.z,h);
   })()`);
@@ -129,7 +128,7 @@ async function runCase(name, { phone }) {
     ? await read(`(()=>{
         const p=id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width};};
         const st=p('tcTrack'), go=p('tcGo'), br=p('tcBrake');
-        const range=Math.max(60, st.w*0.36);
+        const range=Math.max(80, st.w*0.48);
         return {
           steerCenter:{id:1,x:st.x,y:st.y},
           steerRight:{id:1,x:st.x+range,y:st.y},
@@ -146,13 +145,15 @@ async function runCase(name, { phone }) {
 
   let flippedState = null;
   let chordArmedAt = 0;
+  let flickedAt = 0;
   let flicked = false;
+  let countered = false;
   let released = false;
   let diag = { maxRoll: 0, maxPitch: 0, maxSpeed: 0, maxLat: 0, sawAir: false, flicked: false, driftSeen: false, last: null };
   const deadline = Date.now() + 25000;
   try {
     while (Date.now() < deadline) {
-      await sleep(20);
+      await sleep(10);
       const st = await read(`(()=>{
         const uv=mmm.yard.site.local(mmm.vehicle.x,mmm.vehicle.z);
         const fx=Math.sin(mmm.vehicle.heading), fz=-Math.cos(mmm.vehicle.heading);
@@ -179,28 +180,35 @@ async function runCase(name, { phone }) {
           along:-67-uv.u,
         };
       })()`);
-      // Kick into a right drift on the 17.2 m concrete slipway (verified sweet spot: vOff=+0.6, along=10.5..11.5),
-      // then counter-steer left with full throttle so the car clears the lip sideways (~6.5-7.3 m/s lateral)
-      // and rolls onto its roof in the wide-open works yard.
-      // On phone, arm the GO+BRAKE chord while steering straight and wait >= 160 ms (> CHORD_SECONDS = 150 ms)
-      // before sliding to full steerRight at along=9.5, then release ONLY brake (touchEnd([brake])) while keeping steer+go held.
+      // Kick into a right drift on the 17.2 m concrete slipway, then counter-steer left at a fixed ramp
+      // position (immune to frame-rate jitter under load) so the car clears the lip sideways and rolls onto its roof.
+      // On phone, arm the GO+BRAKE chord while steering straight at along=6.2 (gives >200 ms before along=10.2)
+      // before sliding to steerRight at along=10.2, then lift brake and counter-steer left at along=12.8.
       if (phone && !chordArmedAt && st.along >= 6.2 && !st.air) {
         chordArmedAt = Date.now();
         await touch('touchStart', [touchPts.steerCenter, touchPts.go, touchPts.brake]);
       }
-      const flickAlong = phone ? 9.5 : 10.8;
-      if (!flicked && st.along >= flickAlong && (!phone || (chordArmedAt > 0 && Date.now() - chordArmedAt >= 160)) && !st.air) {
+      const flickAlong = phone ? 10.2 : 10.8;
+      const counterAlong = phone ? 12.8 : 13.6;
+      if (!flicked && st.along >= flickAlong && (!phone || (chordArmedAt > 0 && Date.now() - chordArmedAt >= 165)) && !st.air) {
         flicked = true;
+        flickedAt = Date.now();
         diag.flicked = true;
         if (phone) {
           await touch('touchMove', [touchPts.steerRight, touchPts.go, touchPts.brake]);
-          await sleep(175);
-          await touch('touchEnd', [touchPts.brake]);
-          await touch('touchMove', [touchPts.steerLeft, touchPts.go]);
         } else {
           await key('keyDown', 'ArrowRight');
           await key('keyDown', 'Space');
-          await sleep(170);
+        }
+      }
+      if (flicked && !countered && (st.along >= counterAlong || Date.now() - flickedAt >= 260) && !st.air) {
+        countered = true;
+        if (phone) {
+          await Promise.all([
+            touch('touchEnd', [touchPts.brake]),
+            touch('touchMove', [touchPts.steerLeft, touchPts.go]),
+          ]);
+        } else {
           await key('keyUp', 'Space');
           await key('keyUp', 'ArrowRight');
           await key('keyDown', 'ArrowLeft');

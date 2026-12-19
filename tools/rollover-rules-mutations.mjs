@@ -29,6 +29,9 @@ const mutants = [
   ['water rescue skipped while flipped', 'if (this.sunk > WATER_SINK_SECONDS) this.respawn();\n      } else {', '} else {', 'vehicle'],
   ['cattle prompt shown while overturned', 'this.offer = active && !this.host.vehicle().flipped ? evaluateOffer(this.slots, v, this.host.touch) : null;', 'this.offer = active ? evaluateOffer(this.slots, v, this.host.touch) : null;', 'cattle-rustling'],
   ['cattle action runs while overturned', 'if (this.host.vehicle().flipped) return false;', '', 'cattle-rustling'],
+  ['retryPlace clears rollover while flipped', 'if (!keepRollover) {', 'if (true) {', 'vehicle'],
+  ['animal protectPoint clears rollover via place', 'const nudge = (nx: number, nz: number) => (v.nudge ? v.nudge(nx, nz, v.heading, v.y) : v.place(nx, nz, v.heading, v.y));', 'const nudge = (nx: number, nz: number) => v.place(nx, nz, v.heading, v.y);', 'animals'],
+  ['intentional place leaves inverted roll', 'if (this.#rollover.active) { this.roll = 0; this.pitch = 0; }\n      this.#rollover.reset();', 'this.#rollover.reset();', 'vehicle'],
 ];
 
 async function run(edit) {

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { CattleRustling } from '../web/src/cattle-rustling.ts';
+import { Animals } from '../web/src/animals.ts';
 import {
   LAND_MIN_VY, LAND_PITCH_REL, LAND_ROLL_REL, LAND_SIDEWAYS_SPEED, LAND_SLOPE_ROLL,
   ROLLOVER_BASE, ROLLOVER_COOLDOWN, ROLLOVER_KIND, ROLLOVER_ROOF_BONUS,
@@ -637,6 +638,57 @@ ok('roof-mounted Highland bull dismounts safely during rollover and cattle promp
   const mainSrc = readFileSync('src/main.ts', 'utf8');
   const cattleLine = mainSrc.split('\n').find(l => l.includes('cattleRustling?.update('));
   assert.ok(cattleLine && !cattleLine.includes('!vehicle.flipped'), `cattleRustling.update must stay active while overturned: ${cattleLine}`);
+});
+
+ok('overturned car stays flipped across retryPlace and animal protectPoint nudges, while respawn/place uprights cleanly', () => {
+  const { terrain, roads, seaLevel } = makeWorld({ heightAt: () => 20 });
+  const rig = makeRig();
+  const v = new Vehicle(rig, terrain, roads, seaLevel, CAR_SPEC);
+  v.assist = 0;
+  v.place(0, 0, 0);
+
+  // Roll the car onto its roof and let it settle.
+  v.airborne = true;
+  v.y = 20.5; v.vy = -5.5; v.vz = -16; v.vx = 0; v.speed = 16; v.roll = -0.65; v.pitch = 0.08;
+  for (let i = 0; i < 6 * 120; i++) v.update(dt, { throttle: 0, steer: 0, handbrake: false });
+  assert.equal(v.flipped, true, 'car rolled onto its roof');
+  assert.ok(Math.abs(v.roll) > 2.8, `car settled upside down (roll=${v.roll})`);
+  const liftBefore = rig.root.position.y - 20;
+  assert.ok(liftBefore > 1.4, `overturned roof lifted above ground (lift=${liftBefore})`);
+
+  // 1. retryPlace() (e.g. terrain reload) preserves rollover state and roof lift instead of burying the car.
+  assert.equal(v.retryPlace(), true, 'retryPlace succeeds while flipped');
+  assert.equal(v.flipped, true, 'retryPlace preserves flipped state');
+  assert.ok(Math.abs(v.roll) > 2.8, 'retryPlace keeps roof orientation');
+  assert.ok(rig.root.position.y - 20 > 1.4, `retryPlace keeps roof lift (${rig.root.position.y - 20})`);
+
+  // 2. Animals.protectPoint() nudging the car clear of a nearby cow preserves rollover state and roof lift.
+  const animals = Object.create(Animals.prototype);
+  Object.assign(animals, { lastVehicle: { x: v.x, z: v.z }, haveLastVehicle: true });
+  const touched = animals.protectPoint(v, { x: v.x + 1.0, z: v.z }, 1.2);
+  assert.equal(touched, true, 'protectPoint nudged the overturned car clear of the animal');
+  assert.equal(v.flipped, true, 'animal nudge preserves flipped state');
+  assert.ok(Math.abs(v.roll) > 2.8, 'animal nudge keeps roof orientation');
+  assert.ok(rig.root.position.y - 20 > 1.4, `animal nudge keeps roof lift (${rig.root.position.y - 20})`);
+  assert.equal(v.flipUpright(), true, 'flipUpright still works after retryPlace and animal nudge');
+  assert.equal(v.flipped, false);
+
+  // 3. Intentional place() (as used by respawn/restart/placeAt) clears rollover AND uprights roll/pitch immediately.
+  for (let i = 0; i < 3 * 120; i++) v.update(dt, { throttle: 0, steer: 0, handbrake: false });
+  v.airborne = true;
+  v.y = 20.5; v.vy = -5.5; v.vz = -16; v.vx = 0; v.speed = 16; v.roll = -0.65; v.pitch = 0.08;
+  for (let i = 0; i < 6 * 120; i++) v.update(dt, { throttle: 0, steer: 0, handbrake: false });
+  assert.equal(v.flipped, true, 'car rolls over again after cooldown');
+  assert.equal(v.place(0, -10, 0), true, 'intentional place succeeds');
+  assert.equal(v.flipped, false, 'intentional place clears flipped');
+  assert.equal(v.roll, 0, 'intentional place resets roll to upright');
+  assert.equal(v.pitch, 0, 'intentional place resets pitch to level');
+  assert.ok(Math.abs(rig.root.position.y - 20) < 0.01, 'upright car stands on its wheels');
+
+  // 4. Regression guard on main.ts wiring: animal-refusal retryPlace branch must not run while overturned.
+  const mainSrc = readFileSync('src/main.ts', 'utf8');
+  const refusalHoldLine = mainSrc.split('\n').find(l => l.includes('refusal > 0') && l.includes('vehicle.retryPlace()'));
+  assert.ok(refusalHoldLine && refusalHoldLine.includes('!vehicle.flipped'), `animal-hold retryPlace must skip overturned car: ${refusalHoldLine}`);
 });
 
 console.log(`rollover rules: ${passed} groups passed`);

@@ -439,5 +439,5 @@ cattle-rustling	portable	yes	Pure Node cattle rustling rules and ScoreStream/Sco
 cattle-rustling-mutations	portable	yes	Twenty-eight control-verified in-memory mutants for cattle rustling rules and score-rules guard; runs in CI without data/
 cattle-rustling-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 LOW proof for cow trailer boarding/drop, trailer-full refusal, Highland bull roof ride/drop, home restore and phone tap/HUD clearance
 rollover-rules	portable	yes	Pure Node car rollover rules, Vehicle/StuntTracker/Damage/ScoreBook/BoardRules/RolloverFeedback/MP check; runs in CI without data/
-rollover-rules-mutations	portable	yes	Nineteen in-memory mutants for rollover-rules.ts, vehicle.ts, stunt-score-rules.ts, mp/net.ts and cattle-rustling.ts; runs in CI without data/
+rollover-rules-mutations	portable	yes	Twenty-two in-memory mutants for rollover-rules.ts, vehicle.ts, animals.ts, stunt-score-rules.ts, mp/net.ts and cattle-rustling.ts; runs in CI without data/
 rollover-browser	apple	no	Hardware WebGL desktop 1280x800 and phone 390x844 LOW proof for car rollover from real works-yard slipway launch and FLIP ME / R recovery

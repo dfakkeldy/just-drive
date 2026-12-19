@@ -352,6 +352,7 @@ export class BikeRide implements Ride {
     this.placeInfer = infer && deck === undefined;
     return placed;
   }
+  nudge(x: number, z: number, heading = this.heading, referenceY = this.y): boolean { return this.place(x, z, heading, referenceY); }
   update(dt: number, input: RideInput, afterStep?: () => void): void {
     if (!Number.isFinite(dt) || dt < 0) return;
     this.#waitedThisStep = !this.ready;
