@@ -1303,11 +1303,13 @@ let fishing: Fishing | null = null;
 const aiDriverOn = () => driverLive(ERA.modern, !!multiplayer?.choice.on);
 let towing: Towing | null = null;
 let fleet: Fleet | null = null, updateFleetHud: (() => void) | null = null;
-reducedMotionQuery?.addEventListener?.('change', ev => {
-  reducedMotion = ev.matches;
+const syncReducedMotion = () => {
+  reducedMotion = reducedMotionQuery?.matches ?? false;
   vehicle.reducedMotion = reducedMotion;
   if (fleet) for (const m of fleet.members) m.vehicle.reducedMotion = reducedMotion;
-});
+};
+reducedMotionQuery?.addEventListener?.('change', syncReducedMotion);
+syncReducedMotion(); // the setting may have changed while the land was loading
 const aiObstacles = () => [...(towing?.bodies() ?? []), ...(fleet?.members.filter(m => m.state === 'PARKED' || m.state === 'DRIVEN').map(m => m.vehicle) ?? [])];
 if (aiDriver) aiDriver.obstacles = () => [...aiObstacles(), ...(boss?.driver.onRoad ?? [])];
 let drivenChanged: (() => void) | null = null;
