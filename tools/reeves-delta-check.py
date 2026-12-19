@@ -122,7 +122,8 @@ def main():
         poles = {(p['road'], p['n']) for p in props['poles']}
         assert len(poles) == len(props['poles'])
         assert {n for road, n in poles if road == 1530} == set(range(18))
-        assert (260, 0) in poles
+        # Two guessed poles stand too near real ones: the first on Sydney Road and the last on the old west piece.
+        assert (260, 0) not in poles and (236, 16) not in poles
         assert all((d['road'], d['n']) in poles for d in props['serviceDrops'])
 
 

@@ -13,8 +13,8 @@ python3 tools/reeves-delta-check.py --land-root "$BEFORE" --delta "$DELTA"
 Only the props and tree counts change in the manifest. The staged manifest patch
 travels with the roads, buildings, poles, house wires, tree tiles and 18 road fields.
 Trees stay more than 2 m beyond the corrected road edge.
-The road survey replaces poles only on the split street. Sydney Road
-keeps its first pole. Heights and sidewalk companions stay separate.
+The road survey replaces poles on the split street. It also drops the
+guessed first pole of Sydney Road, which stands too near a real one. Heights and sidewalk companions stay separate.
 
 Use a disposable copy for the following commands. Keep the delta with
 its before directory for rollback. Stop other writers first.
