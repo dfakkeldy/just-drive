@@ -235,6 +235,7 @@ export class CattleRustling {
 
   /** Trigger the contextual treat or set-down action (keyboard X or one tap on #cattleAction). */
   triggerAction(): boolean {
+    if (this.host.vehicle().flipped) return false;
     this.syncHandles();
     const v = this.readVehicle();
     const res = triggerCattleAction(
@@ -263,7 +264,7 @@ export class CattleRustling {
       this.applyRamps(step.rampFraction);
     }
     this.applyHandles(dt);
-    this.offer = active ? evaluateOffer(this.slots, v, this.host.touch) : null;
+    this.offer = active && !this.host.vehicle().flipped ? evaluateOffer(this.slots, v, this.host.touch) : null;
     this.feedback.update(dt, this.activeSlot, this.offer, active);
   }
 

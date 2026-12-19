@@ -1137,6 +1137,7 @@ export class Animals {
   private protectPoint(v: Vehicle, p: Point, radius: number): boolean {
     if (distance(v, p) > 35) return false;
     let touched = false;
+    const nudge = (nx: number, nz: number) => (v.nudge ? v.nudge(nx, nz, v.heading, v.y) : v.place(nx, nz, v.heading, v.y));
     const fx = Math.sin(v.heading), fz = -Math.cos(v.heading), rx = Math.cos(v.heading), rz = Math.sin(v.heading);
     const width = 1.05 + radius, end = 4.6 + radius;
     // Sweep the expanded car rectangle over its last step, including reverse and sideways slides.
@@ -1151,15 +1152,15 @@ export class Animals {
       if (Math.abs(dr) > .00001) { const t1 = (startR - width) / dr, t2 = (startR + width) / dr; enter = Math.max(enter, Math.min(t1, t2)); leave = Math.min(leave, Math.max(t1, t2)); }
       else if (Math.abs(startR) >= width) leave = -1;
       if (enter <= leave && leave >= 0 && enter <= 1 && (Math.abs(startF) >= end || Math.abs(startR) >= width)) {
-        const t = Math.max(0, enter - .001); v.place(this.lastVehicle.x + moveX * t, this.lastVehicle.z + moveZ * t, v.heading,v.y); v.speed = 0; touched = true;
+        const t = Math.max(0, enter - .001); nudge(this.lastVehicle.x + moveX * t, this.lastVehicle.z + moveZ * t); v.speed = 0; touched = true;
       }
     }
     const dx = p.x - v.x, dz = p.z - v.z, f = dx * fx + dz * fz, r = dx * rx + dz * rz;
     if (Math.abs(r) < width && Math.abs(f) < end) {
       // Prefer the nearest free edge. Door visitors remain beside the car.
       if (width - Math.abs(r) < end - Math.abs(f) && Math.abs(r) > .15) {
-        const shift = (width - Math.abs(r)) * (r < 0 ? -1 : 1); v.place(v.x - rx * shift, v.z - rz * shift, v.heading,v.y);
-      } else { const shift = (end - Math.abs(f)) * (f < 0 ? -1 : 1); v.place(v.x - fx * shift, v.z - fz * shift, v.heading,v.y); }
+        const shift = (width - Math.abs(r)) * (r < 0 ? -1 : 1); nudge(v.x - rx * shift, v.z - rz * shift);
+      } else { const shift = (end - Math.abs(f)) * (f < 0 ? -1 : 1); nudge(v.x - fx * shift, v.z - fz * shift); }
       v.speed = 0; touched = true;
     }
     return touched;

@@ -91,6 +91,8 @@ export interface StuntRideSample {
   readonly atEdge: boolean;
   /** True when the ride is in a crash state (e.g. dirt-bike crash tumble). */
   readonly crashed: boolean;
+  /** True when the car is tipping or lying on its side or roof (rollover-rules.ts). */
+  readonly rolled?: boolean;
   /** Increments on any teleport, restart, respawn or vehicle switch. */
   readonly placement: number;
   /** True when the player is actively driving (not title card, demo, fly view, indoors or horse). */
@@ -243,13 +245,15 @@ export interface LandingCheck {
   readonly impacted: boolean;
   readonly sunk: boolean;
   readonly crashed: boolean;
+  readonly rolled?: boolean;
   readonly atEdge: boolean;
 }
 
-/** Pure clean-landing verdict: all wheels down, small roll and pitch, straight enough, no hard-landing damage or crash. */
+/** Pure clean-landing verdict: all wheels down, small roll and pitch, straight enough, no hard-landing damage, crash or rollover. */
 export function isCleanLanding(c: LandingCheck): boolean {
   return c.wheelsDown
     && !c.hardLanded && !c.impacted && !c.sunk && !c.crashed && !c.atEdge
+    && !c.rolled
     && Math.abs(c.pitchRel) <= CLEAN_MAX_PITCH
     && Math.abs(c.absPitch) <= CLEAN_MAX_ABS_PITCH
     && Math.abs(c.rollRel) <= CLEAN_MAX_ROLL
@@ -302,6 +306,7 @@ interface PendingLanding {
   impacted: boolean;
   sunk: boolean;
   crashed: boolean;
+  rolled: boolean;
   atEdge: boolean;
   place: string;
   subject: string | undefined;
@@ -329,6 +334,7 @@ export interface StuntTrackerSnapshot {
   flightImpacted: boolean;
   flightSunk: boolean;
   flightCrashed: boolean;
+  flightRolled: boolean;
   flightEdge: boolean;
   landing: PendingLanding | null;
   activePasses: [string, ActivePass][];
@@ -368,6 +374,7 @@ export class StuntTracker {
   private flightImpacted = false;
   private flightSunk = false;
   private flightCrashed = false;
+  private flightRolled = false;
   private flightEdge = false;
 
   // Post-touchdown settle state
@@ -399,7 +406,7 @@ export class StuntTracker {
     const snap: StuntTrackerSnapshot = into ?? {
       lastPlacement: -1, lastX: NaN, lastZ: NaN, lastTime: 0, prevVy: 0, prevY: NaN, prevPitch: 0, prevRoll: 0,
       flying: false, airSeconds: 0, airPeak: 0, flightPeakY: -Infinity, startX: 0, startZ: 0, takeoffSpeed: 0,
-      flightPlace: 'route', flightSubject: undefined, flightImpacted: false, flightSunk: false, flightCrashed: false, flightEdge: false,
+      flightPlace: 'route', flightSubject: undefined, flightImpacted: false, flightSunk: false, flightCrashed: false, flightRolled: false, flightEdge: false,
       landing: null, activePasses: [], targetCooldown: [], lastGlobalNearMiss: -Infinity, lastImpactTime: -Infinity,
       stepImpacted: false, out: [], outCooldownIds: [], liveAir: { active: false, seconds: 0, length: 0 },
     };
@@ -410,7 +417,7 @@ export class StuntTracker {
     snap.startX = this.startX; snap.startZ = this.startZ; snap.takeoffSpeed = this.takeoffSpeed;
     snap.flightPlace = this.flightPlace; snap.flightSubject = this.flightSubject;
     snap.flightImpacted = this.flightImpacted; snap.flightSunk = this.flightSunk;
-    snap.flightCrashed = this.flightCrashed; snap.flightEdge = this.flightEdge;
+    snap.flightCrashed = this.flightCrashed; snap.flightRolled = this.flightRolled; snap.flightEdge = this.flightEdge;
     if (this.landing) {
       if (snap.landing) Object.assign(snap.landing, this.landing);
       else snap.landing = { ...this.landing };
@@ -441,7 +448,7 @@ export class StuntTracker {
     this.startX = snap.startX; this.startZ = snap.startZ; this.takeoffSpeed = snap.takeoffSpeed;
     this.flightPlace = snap.flightPlace; this.flightSubject = snap.flightSubject;
     this.flightImpacted = snap.flightImpacted; this.flightSunk = snap.flightSunk;
-    this.flightCrashed = snap.flightCrashed; this.flightEdge = snap.flightEdge;
+    this.flightCrashed = snap.flightCrashed; this.flightRolled = snap.flightRolled; this.flightEdge = snap.flightEdge;
     this.landing = snap.landing ? { ...snap.landing } : null;
     this.activePasses.clear();
     for (const [k, v] of snap.activePasses) this.activePasses.set(k, { ...v });
@@ -492,6 +499,7 @@ export class StuntTracker {
     this.flightImpacted = false;
     this.flightSunk = false;
     this.flightCrashed = false;
+    this.flightRolled = false;
     this.flightEdge = false;
     this.liveAir.active = false;
     this.liveAir.seconds = 0;
@@ -598,6 +606,7 @@ export class StuntTracker {
       if (s.subject && !l.subject) l.subject = s.subject;
       if (s.sunk) l.sunk = true;
       if (s.crashed) l.crashed = true;
+      if (s.rolled) l.rolled = true;
       if (s.atEdge) l.atEdge = true;
       if (!s.wheelsDown) l.wheelsDown = false;
       l.maxPitchRel = Math.max(l.maxPitchRel, Math.abs(s.pitch - s.slopePitch));
@@ -612,7 +621,7 @@ export class StuntTracker {
         this.landing = null;
       } else {
         l.settle += dt;
-        if (l.settle >= LAND_SETTLE || l.crashed || l.sunk) {
+        if (l.settle >= LAND_SETTLE || l.crashed || l.rolled || l.sunk) {
           this.emitJump(l, time);
           this.landing = null;
         }
@@ -634,6 +643,7 @@ export class StuntTracker {
         this.flightImpacted = this.stepImpacted;
         this.flightSunk = s.sunk;
         this.flightCrashed = s.crashed;
+        this.flightRolled = !!s.rolled;
         this.flightEdge = s.atEdge;
       }
       this.airSeconds += dt;
@@ -644,6 +654,7 @@ export class StuntTracker {
       if (s.subject && !this.flightSubject) this.flightSubject = s.subject;
       if (s.sunk) this.flightSunk = true;
       if (s.crashed) this.flightCrashed = true;
+      if (s.rolled) this.flightRolled = true;
       if (s.atEdge) this.flightEdge = true;
 
       const length = Math.hypot(s.x - this.startX, s.z - this.startZ);
@@ -652,7 +663,8 @@ export class StuntTracker {
         && this.flightPlace === 'route'
         && !this.flightSubject
         && !this.flightSunk
-        && !this.flightCrashed;
+        && !this.flightCrashed
+        && !this.flightRolled;
       this.liveAir.active = show;
       this.liveAir.seconds = this.airSeconds;
       this.liveAir.length = length;
@@ -693,6 +705,7 @@ export class StuntTracker {
         impacted: this.flightImpacted,
         sunk: this.flightSunk || s.sunk,
         crashed: this.flightCrashed || s.crashed,
+        rolled: this.flightRolled || !!s.rolled,
         atEdge: this.flightEdge || s.atEdge,
         place,
         subject,
@@ -700,7 +713,7 @@ export class StuntTracker {
       };
       this.clearFlight();
       if (seconds >= JUMP_MIN_SECONDS && length >= JUMP_MIN_LENGTH && peak >= JUMP_MIN_PEAK) {
-        if (landed.crashed || landed.sunk) this.emitJump(landed, time);
+        if (landed.crashed || landed.rolled || landed.sunk) this.emitJump(landed, time);
         else this.landing = landed;
       }
     }
@@ -719,6 +732,7 @@ export class StuntTracker {
       impacted: l.impacted,
       sunk: l.sunk,
       crashed: l.crashed,
+      rolled: l.rolled,
       atEdge: l.atEdge,
     });
     const jump: JumpFacts = {
@@ -754,7 +768,7 @@ export class StuntTracker {
     envelope: EnvelopeLike,
     targets: readonly NearTarget[],
   ): void {
-    if (s.sunk || s.crashed || s.atEdge) {
+    if (s.sunk || s.crashed || s.rolled || s.atEdge) {
       for (const pass of this.activePasses.values()) pass.contacted = true;
       return;
     }

@@ -232,6 +232,7 @@ export class Net {
   horn(): void { this.pending |= FLAG.horn; }
   private visible = true;
   private heartbeatSupported = false;
+  private rolloverSupported = false;
   setVisible(visible: boolean): void {
     const back = visible && !this.visible && !this.stopped;
     this.visible = visible;
@@ -249,7 +250,7 @@ export class Net {
 
   private drop(): void {
     const ws = this.ws;
-    this.ws = null; this.rideSupported = false; this.heightSupported = false; this.sxsVariantsSupported = false; this.chatSupported = false; this.heartbeatSupported = false; this.gamesSupported = false; this.game = null; this.race = null; this.names.clear(); this.chats.length = 0; this.bubbles.clear(); this.lastChat = -Infinity; this.lastSync = -Infinity;
+    this.ws = null; this.rideSupported = false; this.heightSupported = false; this.sxsVariantsSupported = false; this.chatSupported = false; this.heartbeatSupported = false; this.gamesSupported = false; this.rolloverSupported = false; this.game = null; this.race = null; this.names.clear(); this.chats.length = 0; this.bubbles.clear(); this.lastChat = -Infinity; this.lastSync = -Infinity;
     if (ws) { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch { /* already gone */ } }
   }
 
@@ -308,7 +309,7 @@ export class Net {
       if (m.t === 'hello') {
         this.me = { id: m.id, name: m.name, hue: m.hue }; this.room = m.room;
         this.status = 'on'; this.fails = 0;
-        this.heightSupported = m.heights === true; this.rideSupported = m.rides === true; this.sxsVariantsSupported = m.sxsVariants === true; this.chatSupported = m.chat === true; this.heartbeatSupported = m.heartbeat === true; this.sentRide = undefined; this.lastRideSend = -Infinity;
+        this.heightSupported = m.heights === true; this.rideSupported = m.rides === true; this.sxsVariantsSupported = m.sxsVariants === true; this.chatSupported = m.chat === true; this.heartbeatSupported = m.heartbeat === true; this.rolloverSupported = m.rollover === true; this.sentRide = undefined; this.lastRideSend = -Infinity;
         // A room that runs games sends their state only to a game that asks once: an older game never hears a game frame.
         this.gamesSupported = m.games === true; this.game = null;
         if (this.gamesSupported && this.ws?.readyState === 1) this.ws.send('{"t":"game-sync"}');
@@ -357,16 +358,20 @@ export class Net {
     // A car the game holds still (a pause, even in mid-air) counts as parked: one report, then silence.
     const moving = !held && (Math.hypot(s.vx, s.vz) > 0.3 || s.air > 0.05);
     const t = this.told;
+    const rawFlags = this.rolloverSupported ? s.flags : (s.flags & ~FLAG.rolled);
+    const steer = !this.rolloverSupported && (s.flags & FLAG.rolled) ? 0 : s.steer;
     const changed = !t || Math.hypot(s.x - t.x, s.z - t.z) > 0.05 || Math.abs(angle(s.heading - t.heading)) > 0.01
       || (s.y!==undefined&&t.y!==undefined&&Math.abs(s.y-t.y)>.05)
-      || ((s.flags ^ t.flags) & ~FLAG.parked) !== 0 || this.pending !== 0 || !(t.flags & FLAG.parked);
+      || ((rawFlags ^ t.flags) & ~FLAG.parked) !== 0
+      || ((rawFlags & FLAG.rolled) !== 0 && Math.abs(steer - t.steer) > 0.02)
+      || this.pending !== 0 || !(t.flags & FLAG.parked);
     if (!(moving || changed)) return;
     if (now - this.lastSend < (this.pending & FLAG.teleport ? 50 : SEND_MS)) return;
-    const flags = (s.flags & ~FLAG.parked) | this.pending | (moving ? 0 : FLAG.parked);
-    const state: CarState = { ...s, flags, t: Math.round(now - this.epoch) };
+    const flags = (rawFlags & ~FLAG.parked) | this.pending | (moving ? 0 : FLAG.parked);
+    const state: CarState = { ...s, steer, flags, t: Math.round(now - this.epoch) };
     this.ws.send(encodeState(state,this.heightSupported&&Number.isFinite(state.y)));
     this.sent++; this.lastSend = now; this.pending = 0;
-    this.told = { ...s, flags };
+    this.told = { ...s, steer, flags };
   }
 
   /** The other cars, as they should be drawn at this moment. The list and its items are reused between calls. */

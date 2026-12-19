@@ -28,7 +28,7 @@ export const VERSION = 1;
 export const TYPE = { state: 1, snapshot: 2, game: 3 } as const;
 export const HEIGHT_BODY = 26;
 export const BODY = 22, STATE_BYTES = 2 + BODY, ENTRY_BYTES = 2 + BODY;
-export const FLAG = { air: 1, brake: 2, horn: 4, parked: 8, teleport: 16, window: 32 } as const;
+export const FLAG = { air: 1, brake: 2, horn: 4, parked: 8, teleport: 16, window: 32, rolled: 64 } as const;
 
 /** The most a room accepts. A car in the game tops out near 45 m/s; a jump is a few metres high. */
 export const LIMIT = { speed: 100, air: 200, steer: 0.6 } as const;
@@ -58,9 +58,9 @@ export function parseRideChange(text: string): Ride | undefined {
   try { const m = JSON.parse(text); return m?.t === 'ride' ? readRide(m.ride) : undefined; } catch { return undefined; }
 }
 export interface PeerInfo { id: number; name: string; hue: number; ride?: Ride }
-/** Only hello.rides === true permits client ride announcements, hello.sxsVariants === true the extra side-by-side kinds, hello.chat === true quick chat, hello.heartbeat === true liveness texts, and hello.games === true room games and their phrases; an absent flag denotes an older server. */
+/** Only hello.rides === true permits client ride announcements, hello.sxsVariants === true the extra side-by-side kinds, hello.chat === true quick chat, hello.heartbeat === true liveness texts, hello.games === true room games and their phrases, and hello.rollover === true overturned-car pose flags; an absent flag denotes an older server. */
 export type ServerText =
-  | { t: 'hello'; v: number; id: number; name: string; hue: number; ride?: Ride; room: string; cap: number; rides?: boolean; heights?: boolean; sxsVariants?: boolean; chat?: boolean; heartbeat?: boolean; games?: boolean; peers: PeerInfo[] }
+  | { t: 'hello'; v: number; id: number; name: string; hue: number; ride?: Ride; room: string; cap: number; rides?: boolean; heights?: boolean; sxsVariants?: boolean; chat?: boolean; heartbeat?: boolean; games?: boolean; rollover?: boolean; peers: PeerInfo[] }
   | { t: 'join'; id: number; name: string; hue: number; ride?: Ride }
   | { t: 'ride'; id: number; ride?: Ride }
   | { t: 'leave'; id: number }
@@ -121,7 +121,7 @@ export function checkState(data: ArrayBuffer, bounds: Bounds): Uint8Array | null
   if (Math.abs(s.x) > bounds || Math.abs(s.z) > bounds) return null;
   if (Math.hypot(s.vx, s.vz) > LIMIT.speed) return null;
   if (s.air < 0 || s.air > LIMIT.air) return null;
-  if (view.getUint8(2) & ~63) return null;   // flag bits this version does not know
+  if (view.getUint8(2) & ~127) return null;   // flag bits this version does not know
   return new Uint8Array(data, 2, height?HEIGHT_BODY:BODY);
 }
 
@@ -165,7 +165,7 @@ export function parseServerText(text: string): ServerText | null {
     && Number.isInteger((p as PeerInfo).hue);
   if(o.t==='hello'&&o.heights!==undefined&&typeof o.heights!=='boolean')return null;
   if (o.t === 'hello' && peer(o) && typeof o.v === 'number' && typeof o.room === 'string' && typeof o.cap === 'number'
-    && Array.isArray(o.peers) && o.peers.every(peer)) return { ...o, rides: o.rides === true, sxsVariants: o.sxsVariants === true, chat: o.chat === true, heartbeat: o.heartbeat === true, games: o.games === true, ride: readRide(o.ride),
+    && Array.isArray(o.peers) && o.peers.every(peer)) return { ...o, rides: o.rides === true, sxsVariants: o.sxsVariants === true, chat: o.chat === true, heartbeat: o.heartbeat === true, games: o.games === true, rollover: o.rollover === true, ride: readRide(o.ride),
       peers: o.peers.map(p => ({ ...p, ride: readRide(p.ride) })) } as unknown as ServerText;
   if (o.t === 'join' && peer(o)) return { ...o, ride: readRide(o.ride) } as unknown as ServerText;
   if (o.t === 'ride' && Number.isInteger(o.id)) {
