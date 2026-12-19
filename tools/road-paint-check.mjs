@@ -314,15 +314,15 @@ for (const s of reevesNormal) {
   for (const p of s.points) { const pr = projectToPoly(p, reevesWidth.line, reevesCum); maxOff = Math.max(maxOff, Math.abs(pr.offset)); maxSt = Math.max(maxSt, pr.station); }
 }
 check(badGeom === 0, `[reeves-valid]: ${badGeom} invalid shapes on Reeves Street`);
-check(maxOff <= 7.55 && maxSt <= reevesLen + 0.05, `[reeves-bounds]: maxOff=${maxOff.toFixed(3)} m, maxSt=${maxSt.toFixed(2)} m`);
+check(maxOff <= 14.35 && maxSt <= reevesLen + 0.05, `[reeves-bounds]: maxOff=${maxOff.toFixed(3)} m, maxSt=${maxSt.toFixed(2)} m`);
 for (const [low, maxLen] of [[false, 2], [true, 4]]) {
   let maxL = 0;
-  for (const s of paintShapes([{ ...reevesPaint, arrows: [] }], [reevesRoad], 'pointtupper', low))
+  for (const s of paintShapes([{ ...reevesPaint, arrows: [], bars: [] }], [reevesRoad], 'pointtupper', low))
     if (s.points.length === 4) maxL = Math.max(maxL, quadMetrics(s.points, reevesWidth.line, reevesCum).maxLen);
   check(maxL <= maxLen + 1e-3, `[rule-6-reeves-lines-low=${low}]: max stripe length ${maxL.toFixed(4)} m (> ${maxLen} m)`);
 }
 let reevesOff = 0;
-for (const line of reevesPaint.lines.filter(l => l.form !== 'double')) for (const { points } of paintShapes([{ ...reevesPaint, lines: [line], arrows: [] }], [reevesRoad], 'pointtupper', false)) {
+for (const line of reevesPaint.lines.filter(l => l.form !== 'double')) for (const { points } of paintShapes([{ ...reevesPaint, lines: [line], arrows: [], bars: [] }], [reevesRoad], 'pointtupper', false)) {
   const at = projectToPoly(centroid(points), reevesWidth.line, reevesCum); reevesOff = Math.max(reevesOff, Math.abs(at.offset - evalOffset(line.pts, at.station)));
 }
 check(reevesOff <= 0.03, `[rule-5-reeves]: paint ${reevesOff.toFixed(3)} m from its place`);
@@ -479,6 +479,112 @@ check(matDisposed === 1, `[rule-12-dispose-mat]: shared material dispose calls=$
 check(paint.group.children.length === 0, `[rule-12-dispose-group]: group still has ${paint.group.children.length} children after dispose`);
 paint.dispose(); paint.update(terrain, midCam);
 check(paint.group.children.length === 0, `[rule-12-post-dispose]: update after dispose added ${paint.group.children.length} children`);
+
+// ---- Painted bars (rules 1 to 5) ------------------------------------------------------------------------------------
+const mkBarStreet = (start, bars, lines = [], arrows = [], name = 'Test St') => ({ area: 'test', name, start, lines, arrows, bars });
+function placeBarPt(pts, cum, s, off) {
+  const segN = k => { const d = dist(pts[k], pts[k + 1]); return [(pts[k][1] - pts[k + 1][1]) / d, (pts[k + 1][0] - pts[k][0]) / d]; };
+  const vN = k => !k || k === pts.length - 1 ? segN(k ? k - 1 : 0) : (([u, v]) => { const d = 1 + u[0] * v[0] + u[1] * v[1]; return [(u[0] + v[0]) / d, (u[1] + v[1]) / d]; })([segN(k - 1), segN(k)]);
+  let i = 0; for (let k = 0; k < pts.length - 2 && cum[k + 1] < s; k++) i = k + 1;
+  const t = (s - cum[i]) / ((cum[i + 1] - cum[i]) || 1), a = pts[i], b = pts[i + 1], n0 = vN(i), n1 = vN(i + 1);
+  return [a[0] + t * (b[0] - a[0]) + (n0[0] + t * (n1[0] - n0[0])) * off, a[1] + t * (b[1] - a[1]) + (n0[1] + t * (n1[1] - n0[1])) * off];
+}
+const segDist = (p, a, b) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / ((dx * dx + dy * dy) || 1)));
+  return dist(p, [a[0] + t * dx, a[1] + t * dy]);
+};
+function checkBars(label, shapes, roadPts, cum, bars, low, streetName = 'Test St') {
+  const maxLen = low ? 4 : 2;
+  const specs = bars.map(([colour, s1, o1, s2, o2, width]) => {
+    const p1 = placeBarPt(roadPts, cum, s1, o1), p2 = placeBarPt(roadPts, cum, s2, o2), len = dist(p1, p2);
+    const ux = (p2[0] - p1[0]) / len, uy = (p2[1] - p1[1]) / len;
+    return { colour, s1, s2, width, p1, p2, len, ux, uy, vx: -uy, vy: ux, count: Math.ceil(len / maxLen), got: [] };
+  });
+  let unmatched = 0, missing = 0, badQuads = 0, badCol = 0, badCCW = 0, badPlace = 0, badWidth = 0, badSq = 0, badLen = 0, badSt = 0, badShare = 0;
+  for (const s of shapes) {
+    const c = centroid(s.points); let best = -1, bestD = 0.5;
+    for (let i = 0; i < specs.length; i++) { const d = segDist(c, specs[i].p1, specs[i].p2); if (d < bestD) { bestD = d; best = i; } }
+    if (best >= 0) specs[best].got.push(s); else unmatched++;
+  }
+  for (const b of specs) {
+    if (!b.got.length) { missing++; continue; }
+    if (b.got.length !== b.count) { badQuads++; continue; }
+    const proj = s => (centroid(s.points)[0] - b.p1[0]) * b.ux + (centroid(s.points)[1] - b.p1[1]) * b.uy;
+    b.got.sort((a, c) => proj(a) - proj(c));
+    let prevEdge = null;
+    for (let k = 0; k < b.count; k++) {
+      const q = b.got[k], pts = q.points, hw = b.width / 2, t0 = k / b.count, t1 = (k + 1) / b.count;
+      if (q.colour !== b.colour || q.street !== streetName) badCol++;
+      if (pts.length !== 4 || !isConvexCCW(pts)) { badCCW++; continue; }
+      const a0 = [b.p1[0] + t0 * (b.p2[0] - b.p1[0]), b.p1[1] + t0 * (b.p2[1] - b.p1[1])];
+      const a1 = [b.p1[0] + t1 * (b.p2[0] - b.p1[0]), b.p1[1] + t1 * (b.p2[1] - b.p1[1])];
+      const exp = [[a0[0] - hw * b.vx, a0[1] - hw * b.vy], [a1[0] - hw * b.vx, a1[1] - hw * b.vy], [a1[0] + hw * b.vx, a1[1] + hw * b.vy], [a0[0] + hw * b.vx, a0[1] + hw * b.vy]];
+      let rot = 0, err = Infinity;
+      for (let r = 0; r < 4; r++) { const e = Math.max(...exp.map((p, m) => dist(pts[(m + r) % 4], p))); if (e < err) { err = e; rot = r; } }
+      const rp = [0, 1, 2, 3].map(m => pts[(m + rot) % 4]);
+      if (err > 0.03) badPlace++;
+      const w0 = dist(rp[3], rp[0]), w1 = dist(rp[1], rp[2]), l0 = dist(rp[0], rp[1]), l1 = dist(rp[3], rp[2]);
+      if (Math.max(Math.abs(w0 - b.width), Math.abs(w1 - b.width)) > 0.005) badWidth++;
+      const d0 = (rp[1][0] - rp[0][0]) * (rp[3][0] - rp[0][0]) + (rp[1][1] - rp[0][1]) * (rp[3][1] - rp[0][1]);
+      const d1 = (rp[0][0] - rp[1][0]) * (rp[2][0] - rp[1][0]) + (rp[0][1] - rp[1][1]) * (rp[2][1] - rp[1][1]);
+      if (Math.max(Math.abs(d0) / ((l0 * w0) || 1), Math.abs(d1) / ((l0 * w1) || 1)) > 0.01) badSq++;
+      if (Math.max(l0, l1) > maxLen + 1e-6) badLen++;
+      if (Math.abs(q.station - (b.s1 + (b.s2 - b.s1) * (k + 0.5) / b.count)) > 1e-3) badSt++;
+      if (prevEdge && (!edgeMatch(prevEdge, [rp[0], rp[3]]) || polyOverlap(b.got[k - 1].points, pts))) badShare++;
+      prevEdge = [rp[1], rp[2]];
+    }
+  }
+  check(missing === 0 && unmatched === 0, `[bars-${label}-found]: missing=${missing}/${specs.length}, extra=${unmatched}`);
+  check(badQuads === 0 && badLen === 0, `[bars-${label}-quads]: wrongCount=${badQuads}, tooLong=${badLen}`);
+  check(badCol === 0 && badCCW === 0, `[bars-${label}-shape]: wrongColOrStreet=${badCol}, badCCW=${badCCW}`);
+  check(badPlace === 0 && badWidth === 0 && badSq === 0, `[bars-${label}-geom]: place=${badPlace}, width=${badWidth}, notSquare=${badSq}`);
+  check(badSt === 0 && badShare === 0, `[bars-${label}-join]: wrongStation=${badSt}, badSharedEdge=${badShare}`);
+}
+const straightBars = [['yellow', 25, -2, 22, 2, 0.45], ['white', 40, -6, 40, 2, 0.6], ['white', 50, -10, 56.5, -10, 0.2]];
+for (const low of [false, true]) checkBars(`straight-low=${low}`, runOne(mkBarStreet(straightPts[0], straightBars), [mkRoad(straightPts)], low), straightPts, straightCum, straightBars, low);
+checkBars('reversed', runOne(mkBarStreet(straightPts[0], straightBars), [mkRoad([...straightPts].reverse())]), straightPts, straightCum, straightBars, false);
+const bendBars = [['white', 10, -10, 20, -10, 0.2], ['yellow', 45, -2, 41, 2.5, 0.45], ['white', 60, -6, 60, 2, 0.6]];
+for (const low of [false, true]) checkBars(`bend-low=${low}`, runOne(mkBarStreet(bendPts[0], bendBars), [mkRoad(bendPts)], low), bendPts, bendCum, bendBars, low);
+
+const stripBars = ({ bars: _, ...rest }) => rest;
+const shapeKey = s => `${s.street}|${s.colour}|${s.station.toFixed(4)}|${s.points.map(p => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join(';')}`;
+const plainShapes = runOne(mkStreet(straightPts[0], [solidLine], [[40, 0.15, 'e', 'left']]), [mkRoad(straightPts)]);
+check(plainShapes.length > 0 && JSON.stringify(plainShapes) === JSON.stringify(runOne(mkBarStreet(straightPts[0], [], [solidLine], [[40, 0.15, 'e', 'left']]), [mkRoad(straightPts)])), '[bars-no-bars]: street without bars differs from empty bars');
+check(reevesPaint.bars?.length === 46, `[bars-reeves-count]: expected 46 bars in data, got ${reevesPaint.bars?.length}`);
+for (const [low, full] of [[false, reevesNormal], [true, reevesLow]]) {
+  const base = paintShapes([stripBars(reevesPaint)], [reevesRoad], 'pointtupper', low), pool = new Map(), extra = [];
+  for (const s of base) { const k = shapeKey(s); pool.set(k, (pool.get(k) ?? 0) + 1); }
+  let kept = 0;
+  for (const s of full) { const k = shapeKey(s), n = pool.get(k) ?? 0; if (n > 0) { pool.set(k, n - 1); kept++; } else extra.push(s); }
+  check(kept === base.length && triCount(base) === (low ? 3012 : 4930), `[bars-reeves-base-low=${low}]: kept=${kept}/${base.length}, baseTris=${triCount(base)}`);
+  checkBars(`reeves-low=${low}`, extra, reevesWidth.line, reevesCum, reevesPaint.bars, low, 'Reeves Street');
+}
+const goodBar = ['white', 10, 0, 12, 0, 0.3], badRoad = mkRoad(straightPts, { id: 1, name: 'Bad St', correction: 'width:Bad St' });
+const goodRoad = mkRoad(straightPts, { id: 2, name: 'Good St', correction: 'width:Good St' });
+const goodSt = mkBarStreet(straightPts[0], [goodBar], [solidLine], [], 'Good St'), goodWant = paintShapes([goodSt], [goodRoad], 'test', false).length;
+let barWarns = 0; console.warn = () => { barWarns++; };
+for (const [tag, badBar, badLines = [solidLine]] of [
+  ['unknown colour', ['red', 10, 0, 12, 0, 0.3]], ['NaN', ['white', NaN, 0, 12, 0, 0.3]], ['Infinity', ['white', 10, Infinity, 12, 0, 0.3]],
+  ['-Infinity', ['white', 10, 0, 12, -Infinity, 0.3]], ['non-number s2', ['white', 10, 0, 'bad', 0, 0.3]], ['width NaN', ['white', 10, 0, 12, 0, NaN]],
+  ['station1 < 0', ['white', -0.01, 0, 5, 0, 0.3]], ['station2 < 0', ['white', 5, 0, -0.01, 0, 0.3]],
+  ['station1 > end', ['white', 100.01, 0, 95, 0, 0.3]], ['station2 > end', ['white', 95, 0, 100.01, 0, 0.3]],
+  ['offset1 > 14', ['white', 10, 14.01, 12, 14, 0.3]], ['offset2 < -14', ['white', 10, -14, 12, -14.01, 0.3]],
+  ['length < 0.5', ['white', 10, 0, 10.49, 0, 0.3]], ['zero length', ['white', 10, 0, 10, 0, 0.3]], ['length > 14', ['white', 10, 0, 24.01, 0, 0.3]],
+  ['width < 0.1', ['white', 10, 0, 12, 0, 0.09]], ['width > 0.7', ['white', 10, 0, 12, 0, 0.71]],
+  ['5 values', ['white', 10, 0, 12, 0]], ['7 values', ['white', 10, 0, 12, 0, 0.3, 1]],
+  ['bar hides line fault', goodBar, [{ colour: 'red', form: 'solid', pts: [[10, 0], [20, 0]] }]],
+]) {
+  const before = barWarns, out = paintShapes([mkBarStreet(straightPts[0], [goodBar, badBar], badLines, [[40, 0.15, 'e', 'left']], 'Bad St'), goodSt], [badRoad, goodRoad], 'test', false);
+  const badN = out.filter(s => s.street === 'Bad St').length, goodN = out.filter(s => s.street === 'Good St').length;
+  check(badN === 0 && barWarns === before + 1 && goodN === goodWant && goodWant > 0, `[bars-fault-${tag}]: bad=${badN}, good=${goodN}/${goodWant}, warns=${barWarns - before}`);
+}
+const limitBars = [['white', 0, 14, 0.5, 14, 0.1], ['yellow', 86, -14, 100, -14, 0.7], ['white', 5, -14, 0, -14, 0.1], ['yellow', 100, 14, 99.5, 14, 0.7]];
+const beforeLim = barWarns, limShapes = runOne(mkBarStreet(straightPts[0], limitBars), [mkRoad(straightPts)]); console.warn = warn;
+check(barWarns === beforeLim, `[bars-limits-no-warn]: got ${barWarns - beforeLim} warnings at exact limits`);
+checkBars('limits', limShapes, straightPts, straightCum, limitBars, false);
+const barTris = d => 2 * reevesPaint.bars.reduce((n, [, s1, o1, s2, o2]) => n + Math.ceil(dist(placeBarPt(reevesWidth.line, reevesCum, s1, o1), placeBarPt(reevesWidth.line, reevesCum, s2, o2)) / d), 0);
+check(trisNormal === 4930 + barTris(2) && trisNormal <= 9000 && partBTris === trisNormal && meshes.length <= 4, `[bars-totals-normal]: tris=${trisNormal} (partB=${partBTris}, want ${4930 + barTris(2)} <= 9000), meshes=${meshes.length}`);
+check(trisLow === 3012 + barTris(4) && trisLow <= 5000 && lowTris === trisLow && lowMeshes.length <= 4, `[bars-totals-low]: tris=${trisLow} (partB=${lowTris}, want ${3012 + barTris(4)} <= 5000), meshes=${lowMeshes.length}`);
 
 if (failures.length) { console.error(`FAIL road-paint: ${failures.length} check(s) failed`); process.exit(1); }
 console.log(`PASS road-paint: Reeves normal=${trisNormal} tris, low=${trisLow} tris, meshes=${builtBefore.length}`);
