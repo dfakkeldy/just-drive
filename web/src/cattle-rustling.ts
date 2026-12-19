@@ -480,7 +480,7 @@ export class CattleRustling {
         rig.root.rotation.set(Math.sin(t * Math.PI) * 0.2, -s.heading, 0);
         for (let l = 0; l < rig.legs.length; l++) rig.legs[l].rotation.x = Math.sin(t * Math.PI) * (l < 2 ? 0.35 : -0.35);
         this.animateCalm(rig, dt);
-      } else if (s.state === 'returning' && s.jumpPhase === 'hopRail') {
+      } else if (s.state === 'returning' && s.jumpPhase === 'hopReturn') {
         const t = s.boardProgress;
         rig.root.position.set(s.x, s.y, s.z);
         rig.root.rotation.set(-Math.sin(t * Math.PI) * 0.28, -s.heading, 0);

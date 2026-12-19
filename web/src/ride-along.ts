@@ -202,6 +202,11 @@ export class RideAlong implements ShiftWatcher {
   }
   // ShiftWatcher
   saw(c: Complaint, landing?: { x: number; z: number }): boolean {
+    if (c.seen && seeable(c.kind, c.preExisting)) {
+      this.sync();
+      if (!this.today || this.shift.placeAt(c.x, c.z) !== 'route') return false;
+      return this.watch.saw({ kind: c.kind, label: seenLabel(c.kind), at: this.shift.elapsed });
+    }
     // Yard damage: the break itself, in its sight. A bale the player sent rolling can break a fence far from the car.
     return seeable(c.kind, c.preExisting) && this.sawAt(c.kind, landing ? [c, { x: landing.x, z: landing.z }] : [c], true, seenLabel(c.kind), c.kind !== DAMAGE_COMPLAINT);
   }

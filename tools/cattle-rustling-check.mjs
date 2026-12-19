@@ -543,7 +543,7 @@ function runBase() {
     let sawReturnHop = false;
     for (let i = 0; i < 600 && bullFar.state !== 'idle'; i++) {
       stepCattle([bullFar], carFar, railHazards, 0.05, 'day:1', 31 + i * 0.05, () => 'route');
-      if (bullFar.state === 'returning' && bullFar.jumpPhase === 'hopRail') {
+      if (bullFar.state === 'returning' && bullFar.jumpPhase === 'hopReturn') {
         sawReturnHop = true;
         if (bullFar.x >= 1.1 && bullFar.x <= 1.9) {
           assert.ok(bullFar.y >= railTopY + 0.5, `return hop clears rail top (${railTopY}) at x=${bullFar.x.toFixed(2)}, got y=${bullFar.y.toFixed(2)}`);
@@ -553,6 +553,17 @@ function runBase() {
     assert.equal(sawReturnHop, true, 'bull hopped back over guardrail on return');
     assert.equal(bullFar.state, 'idle', 'bull returned cleanly to idle home instead of stalling behind guardrail');
     assert.ok(Math.hypot(bullFar.x - bullFar.homeX, bullFar.z - bullFar.homeZ) < 0.01, 'bull landed on exact home coordinates');
+
+    // 5. Emergency dismount mid-outbound hopRail must clear jumpPhase so next returning frame does not replay stale outbound hop.
+    const bullAbort = createCattleSlot('bull:highland', 'bull', 0, 0, 0, 12);
+    triggerCattleAction([bullAbort], carFar, railHazards, 'day:1', 80, () => 'route');
+    assert.equal(bullAbort.jumpPhase, 'hopRail');
+    stepCattle([bullAbort], { ...carFar, roll: 2.5 }, railHazards, 0.05, 'day:1', 81, () => 'route');
+    assert.equal(bullAbort.state, 'returning');
+    assert.equal(bullAbort.jumpPhase, 'toRoof', 'emergency dismount clears outbound hopRail phase');
+    const dropX = bullAbort.x, dropZ = bullAbort.z;
+    stepCattle([bullAbort], carFar, railHazards, 0.05, 'day:1', 81.05, () => 'route');
+    assert.ok(Math.hypot(bullAbort.x - dropX, bullAbort.z - dropZ) < 0.5, 'next frame stays near drop point without snapping to stale hop arc');
   });
 
   ok('parkControlledCattle preserves per-shift scoring limits and taint across multiplayer toggles', () => {

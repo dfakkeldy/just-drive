@@ -105,7 +105,7 @@ export const CATTLE_TRAILER = Object.freeze({
 
 export type CattleAnimalKind = 'cow' | 'bull';
 export type CattleCarrier = 'walk' | 'trailer' | 'roof';
-export type CattleJumpPhase = 'toRoof' | 'hopRail' | 'approach';
+export type CattleJumpPhase = 'toRoof' | 'hopRail' | 'approach' | 'hopReturn';
 export type CattleState =
   | 'idle'
   | 'following'
@@ -892,7 +892,7 @@ function emergencyDismount(
   const spot = findDropSpot(v, carrier, hazards);
   if (spot) {
     s.x = spot.x; s.y = spot.y; s.z = spot.z;
-    s.state = 'returning'; s.restTimer = 2; s.boardProgress = 0; s.moving = false;
+    s.state = 'returning'; s.restTimer = 2; s.boardProgress = 0; s.jumpPhase = 'toRoof'; s.moving = false;
     notices.push({ text: clearText, tone: 'info' });
   } else {
     sendStraightHome(s, hazards);
@@ -1264,7 +1264,7 @@ export function stepCattle(
     }
 
     if (s.state === 'returning') {
-      if (s.jumpPhase === 'hopRail') {
+      if (s.jumpPhase === 'hopReturn') {
         s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.bullRailHopDuration);
         const t = s.boardProgress;
         s.x = s.fromX + (s.railLandX - s.fromX) * t;
@@ -1299,7 +1299,7 @@ export function stepCattle(
         const crossT = clamp(rail.crossT, 0.15, 0.85);
         const baseY = s.y + (homeY - s.y) * crossT;
         const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / Math.max(0.20, Math.sin(crossT * Math.PI));
-        s.jumpPhase = 'hopRail';
+        s.jumpPhase = 'hopReturn';
         s.boardProgress = 0;
         s.fromX = s.x; s.fromY = s.y; s.fromZ = s.z;
         s.railLandX = s.homeX; s.railLandY = homeY; s.railLandZ = s.homeZ;
