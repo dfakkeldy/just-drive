@@ -860,6 +860,7 @@ def main(output=None, report_dir=None, power_only=False):
     # The lines before the road bed move, for every choice about a mailbox (place_mailboxes). No move: the same lines.
     before = road_ground.lines_before(road_file, AREA.overview)
     ref = Network([dict(r, pts=before[r['id']]) if r['id'] in before else r for r in roads]) if before else net
+    exclusions = buildings + [b['site'] for b in buildings if 'site' in b]
     safe = prop_safety(bounds, roads, buildings, net)
 
     def cabinets(net):
