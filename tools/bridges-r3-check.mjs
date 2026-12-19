@@ -8,21 +8,77 @@ import {build} from '../web/node_modules/esbuild/lib/main.js';
 import {pathToFileURL} from 'node:url';
 import './bridges-height-wire-check.mjs';
 const read=p=>readFileSync(root+p,'utf8'),results=[];
-function calls(source){const ast=ts.createSourceFile('animals.ts',source,ts.ScriptTarget.Latest,true),out=[];function walk(n){if(ts.isCallExpression(n)&&ts.isPropertyAccessExpression(n.expression)&&n.expression.name.text==='place'&&['v','vehicle'].includes(n.expression.expression.getText(ast)))out.push({text:n.getText(ast),short:n.expression.getText(ast)+'('+n.arguments.slice(0,3).map(n=>n.getText(ast)).join(', ')+')'});ts.forEachChild(n,walk);}walk(ast);return out;}
-async function ownership(replacements={}){
- const f=await fixture('cansocauseway',1,replacements),M=f.roads.modern,r=M.spans.find(r=>r.road.id===54),p=M.at(r,r.length/2);await f.load([[p.x,p.z]]);f.roads.update(new THREE.Vector3(p.x,100,p.z));const deck=f.roads.deckHeight(p.x,p.z),land=f.terrain.heightAt(p.x,p.z);assert.ok(deck-land>5);
- const v=new f.Vehicle(rig(THREE),f.terrain,f.roads,-1000),source=replacements['web/src/animals.ts']??read('web/src/animals.ts');
- for(const c of calls(source)){v.place(p.x,p.z,p.yaw,deck);const y=v.y,ctx={lastVehicle:{x:v.x,z:v.z}};
-  Function('v','vehicle','s','rx','rz','fx','fz','shift','moveX','moveZ','t',c.text).call(ctx,v,v,{x:p.x,z:p.z,heading:p.yaw},1,0,0,1,.25,.25,.25,.5);
-  assert.ok(Math.abs(v.y-y)<.04,'animal re-place keeps deck: '+c.text);
+function animalCalls(source){
+ const ast=ts.createSourceFile('animals.ts',source,ts.ScriptTarget.Latest,true),direct=[],helper=[];
+ function walk(n){
+  if(ts.isCallExpression(n)){
+   if(ts.isPropertyAccessExpression(n.expression)&&['place','nudge'].includes(n.expression.name.text)&&['v','vehicle'].includes(n.expression.expression.getText(ast)))
+    direct.push({text:n.getText(ast),short:n.expression.getText(ast)+'('+n.arguments.slice(0,3).map(a=>a.getText(ast)).join(', ')+')',method:n.expression.name.text});
+   else if(ts.isIdentifier(n.expression)&&n.expression.text==='nudge')
+    helper.push({text:n.getText(ast),args:n.arguments.map(a=>a.getText(ast))});
+  }
+  ts.forEachChild(n,walk);
  }
+ walk(ast);return{direct,helper};
+}
+async function ownership(replacements={}){
+ const f=await fixture('cansocauseway',1,replacements),M=f.roads.modern,r=M.spans.find(r=>r.road.id===54),p=M.at(r,r.length/2),p1=M.at(r,r.length/2+1),h=Math.atan2(p1.x-p.x,-(p1.z-p.z));
+ const fx=Math.sin(h),fz=-Math.cos(h),rx=Math.cos(h),rz=Math.sin(h);
+ await f.load([[p.x,p.z]]);f.roads.update(new THREE.Vector3(p.x,100,p.z));const deck=f.roads.deckHeight(p.x,p.z),land=f.terrain.heightAt(p.x,p.z);assert.ok(deck-land>5);
+ const v=new f.Vehicle(rig(THREE),f.terrain,f.roads,-1000),source=replacements['web/src/animals.ts']??read('web/src/animals.ts'),inv=animalCalls(source);
+ assert.equal(inv.direct.length+inv.helper.length,6,'animals.ts has all 6 vehicle re-place/nudge calls');
+ if(!('web/src/animals.ts' in replacements)){
+  assert.equal(inv.direct.filter(c=>c.method==='place').length,2,'animals.ts has 2 direct place calls (summon and fallback)');
+  assert.equal(inv.direct.filter(c=>c.method==='nudge').length,1,'animals.ts has 1 direct nudge call');
+  assert.equal(inv.helper.length,3,'animals.ts has 3 protectPoint nudge sites (sweep and both edge pushes)');
+ }
+ // Exercise every animal re-place site in production Animals code on a real Vehicle standing on the Canso deck.
+ const animals=Object.create(f.Animals.prototype);
+ Object.assign(animals,{time:0,flash:0,horn:{visible:false,position:new THREE.Vector3()},terrain:f.terrain,residents:[],photoSubjects:[],drone:true,lastVehicle:{x:0,z:0},haveLastVehicle:false,spawnReady:false,testResident:null,testStart:null});
+ let sitesRun=0;
+ {
+  const s0=M.at(r,r.length/2+.5);v.place(s0.x,s0.z,h,f.roads.deckHeight(s0.x,s0.z));
+  animals.spawnReady=false;animals.testResident={home:{x:p.x,z:p.z}};animals.testStart={x:p.x,z:p.z,heading:h};
+  let placeCalls=0;v.place=(...args)=>{placeCalls++;return f.Vehicle.prototype.place.apply(v,args);};
+  try{animals.update(0,v,new THREE.PerspectiveCamera());}finally{delete v.place;}
+  assert.ok(Math.abs(v.y-deck)<.04,'animal re-place keeps deck: summon');
+  assert.equal(placeCalls,1,'summon site calls vehicle.place once');
+  assert.ok(Math.hypot(v.x-p.x,v.z-p.z)<.01,'summon site moves car to testStart');
+  sitesRun++;
+ }
+ for(const mode of['nudge','place-fallback']){
+  const runProtect=(label,setup,checkMove)=>{
+   setup();const preY=v.y,recorded=[];
+   if(mode==='nudge')v.nudge=(...args)=>{recorded.push(args);return f.Vehicle.prototype.nudge.apply(v,args);};
+   else{v.nudge=undefined;v.place=(...args)=>{recorded.push(args);return f.Vehicle.prototype.place.apply(v,args);};}
+   let touched;
+   try{touched=animals.protectPoint(v,setup.animal,.25);}finally{delete v.nudge;delete v.place;}
+   const expectDeck=f.roads.deckHeight(v.x,v.z);
+   assert.equal(touched,true,label+' triggers ('+mode+')');
+   assert.ok(expectDeck!==null&&Math.abs(v.y-expectDeck)<.04,'animal re-place keeps deck: '+label+' ('+mode+')');
+   checkMove();
+   assert.equal(recorded.length,1,label+' calls '+mode+' once');
+   if(mode==='nudge')assert.ok(recorded[0].length>=4&&Math.abs(recorded[0][3]-preY)<.04,'animal re-place keeps deck: nudge height arg ('+label+')');
+   sitesRun++;
+  };
+  const sweepSetup=()=>{const sx=p.x-fx*6,sz=p.z-fz*6,ex=p.x+fx*6,ez=p.z+fz*6;animals.lastVehicle.x=sx;animals.lastVehicle.z=sz;animals.haveLastVehicle=true;v.place(ex,ez,h,f.roads.deckHeight(ex,ez));};
+  sweepSetup.animal={x:p.x,z:p.z};
+  runProtect('sweep',sweepSetup,()=>{const afterF=(p.x-v.x)*fx+(p.z-v.z)*fz;assert.ok(afterF>4.85&&afterF<5,'sweep places car just before animal: '+afterF);});
+  const sideSetup=()=>{animals.haveLastVehicle=false;v.place(p.x,p.z,h,deck);};
+  sideSetup.animal={x:p.x+rx*1,z:p.z+rz*1};
+  runProtect('side edge-push',sideSetup,()=>{const dr=(v.x-p.x)*rx+(v.z-p.z)*rz,df=(v.x-p.x)*fx+(v.z-p.z)*fz;assert.ok(Math.abs(dr+.3)<.02&&Math.abs(df)<.02,'side edge-push shifts car sideways');});
+  const endSetup=()=>{animals.haveLastVehicle=false;v.place(p.x,p.z,h,deck);};
+  endSetup.animal={x:p.x+fx*4.55,z:p.z+fz*4.55};
+  runProtect('end edge-push',endSetup,()=>{const dr=(v.x-p.x)*rx+(v.z-p.z)*rz,df=(v.x-p.x)*fx+(v.z-p.z)*fz;assert.ok(Math.abs(df+.3)<.02&&Math.abs(dr)<.02,'end edge-push shifts car along heading');});
+ }
+ assert.equal(sitesRun,7,'ran summon plus all 3 protectPoint sites on nudge and place fallback');
  v.place(p.x,p.z,p.yaw,deck);v.stuck=true;v.update(1/120,{throttle:0,steer:0,handbrake:true});assert.ok(Math.abs(v.y-deck)<.04,'stuck re-place keeps deck');
  // A retry while land loads keeps the placement's own height, not a stale height from the old place (here: the deck).
  v.place(p.x,p.z,p.yaw,land);v.stuck=true;v.y=deck;assert.equal(v.retryHeight,land,'stale stuck height: a retry while land loads uses the placement reference');v.update(1/120,{throttle:0,steer:0,handbrake:true});assert.ok(Math.abs(v.y-land)<.2,'stale stuck height stays under the deck: '+(v.y-land));
  // A height-free placement (?at=, a visit or mailbox start, restart) stands on the deck its point lies on, but under an
  // overpass, where the nearest road is not one the span carries, it stays on land.
  v.placeAt(p.x,p.z,p.yaw);assert.ok(Math.abs(v.y-deck)<.04,'height-free placement on Canso54 takes its deck: '+(v.y-deck));
- {const bike=new f.BikeRide({root:new THREE.Group(),pose(){},driverEye:new THREE.Object3D()},f.terrain,f.roads,-1000);bike.restart(p.x,p.z,p.yaw);assert.ok(Math.abs(bike.y-deck)<.04,'bike restart takes its deck: '+(bike.y-deck));}
+ {const bike=new f.BikeRide({root:new THREE.Group(),pose(){},driverEye:new THREE.Object3D()},f.terrain,f.roads,-1000);bike.restart(p.x,p.z,p.yaw);assert.ok(Math.abs(bike.y-deck)<.04,'bike restart takes its deck: '+(bike.y-deck));bike.nudge(p.x-rx*.3,p.z-rz*.3,h,bike.y);assert.ok(Math.abs(bike.y-f.roads.deckHeight(bike.x,bike.z))<.04,'bike nudge keeps deck: '+(bike.y-f.roads.deckHeight(bike.x,bike.z)));}
  {const nearest=f.roads.nearest;f.roads.nearest=(x,z,reach,...args)=>reach===8?{x:p.x,z:p.z,heading:p.yaw,road:{id:-999999,kind:1,bridge:false}}:nearest.call(f.roads,x,z,reach,...args);
   try{v.placeAt(p.x,p.z,p.yaw);assert.ok(Math.abs(v.y-land)<.2,'height-free placement under an overpass stays on land: '+(v.y-land));}finally{f.roads.nearest=nearest;}}
  // Cold load: the deck is not built yet when the placement is made (coarse land comes first). The car stands on land,
@@ -106,10 +162,16 @@ async function guardrails(replacements={}){
 }
 await ownership();await approaches();await ghosts();await guardrails();await otherLive();
 if(process.argv.includes('--mutations')){
- const file='web/src/animals.ts',source=read(file);for(const c of calls(source)){await assert.rejects(()=>ownership({[file]:source.replace(c.text,c.short)}),/animal re-place keeps deck/);console.log('KILLED D1 '+c.short);}
+ const file='web/src/animals.ts',source=read(file),inv=animalCalls(source);
+ assert.equal(inv.direct.length,3,'animals.ts mutation inventory: 3 direct calls');
+ assert.equal(inv.helper.length,3,'animals.ts mutation inventory: 3 protectPoint nudge sites');
+ for(const c of inv.direct){assert.equal(source.split(c.text).length,2,'unique animals.ts call: '+c.text);await assert.rejects(()=>ownership({[file]:source.replace(c.text,c.short)}),/animal re-place keeps deck/);console.log('KILLED D1 '+c.short);}
+ for(const c of inv.helper){assert.equal(source.split(c.text).length,2,'unique animals.ts nudge site: '+c.text);const drop=`v.place(${c.args[0]}, ${c.args[1]}, v.heading)`;await assert.rejects(()=>ownership({[file]:source.replace(c.text,drop)}),/animal re-place keeps deck/);console.log('KILLED D1 '+c.text+' -> height-free place');}
  for(const[file,from,to,why]of[
- ['web/src/vehicle.ts','const placed = this.place(this.x, this.z, this.heading, deck ?? this.retryHeight);\n    this.placeInfer = infer && deck === undefined;\n    return placed;\n  }\n  private deckReference','const placed = this.place(this.x, this.z, this.heading);\n    this.placeInfer = infer && deck === undefined;\n    return placed;\n  }\n  private deckReference','stuck re-place'],
- ['web/src/vehicle.ts','const placed = this.place(this.x, this.z, this.heading, deck ?? this.retryHeight);\n    this.placeInfer = infer && deck === undefined;\n    return placed;\n  }\n  private deckReference','const placed = this.place(this.x, this.z, this.heading,Number.isFinite(this.y)?this.y:undefined);\n    this.placeInfer = infer && deck === undefined;\n    return placed;\n  }\n  private deckReference','stale stuck height'],
+ ['web/src/vehicle.ts','nudge(x: number, z: number, heading = this.heading, referenceY = this.y): boolean {\n    this.#keepRollover = this.#rollover.active;\n    try {\n      return this.place(x, z, heading, referenceY);','nudge(x: number, z: number, heading = this.heading, referenceY = this.y): boolean {\n    this.#keepRollover = this.#rollover.active;\n    try {\n      return this.place(x, z, heading);','animal re-place keeps deck'],
+ ['web/src/bike-ride.ts','nudge(x: number, z: number, heading = this.heading, referenceY = this.y): boolean { return this.place(x, z, heading, referenceY); }','nudge(x: number, z: number, heading = this.heading, referenceY = this.y): boolean { return this.place(x, z, heading); }','bike nudge keeps deck'],
+ ['web/src/vehicle.ts','const placed = this.place(this.x, this.z, this.heading, deck ?? this.retryHeight);\n      this.placeInfer = infer && deck === undefined;\n      return placed;\n    } finally {','const placed = this.place(this.x, this.z, this.heading);\n      this.placeInfer = infer && deck === undefined;\n      return placed;\n    } finally {','stuck re-place'],
+ ['web/src/vehicle.ts','const placed = this.place(this.x, this.z, this.heading, deck ?? this.retryHeight);\n      this.placeInfer = infer && deck === undefined;\n      return placed;\n    } finally {','const placed = this.place(this.x, this.z, this.heading,Number.isFinite(this.y)?this.y:undefined);\n      this.placeInfer = infer && deck === undefined;\n      return placed;\n    } finally {','stale stuck height'],
  ['web/src/vehicle.ts','this.tryDryPlace(hit.x, hit.z, this.inward(hit.x, hit.z, hit.heading), this.fallbackReference(hit))','this.tryDryPlace(hit.x, hit.z, this.inward(hit.x, hit.z, hit.heading))','fallback respawn keeps owned deck'],
  ['web/src/vehicle.ts','this.tryDryPlace(near.x, near.z, this.inward(near.x, near.z, near.heading), this.fallbackReference(near))','this.tryDryPlace(near.x, near.z, this.inward(near.x, near.z, near.heading))','fallback respawn keeps owned deck'],
  ['web/src/vehicle.ts','if (!run.roads.has(hit.road.id)) continue;','','under an overpass stays on land'],
@@ -117,7 +179,7 @@ if(process.argv.includes('--mutations')){
  ['web/src/vehicle.ts','return this.stuck ? (this.inferring','return false ? (this.inferring','stale stuck height'],
  ['web/src/vehicle.ts','const placed = this.place(x, z, heading, this.deckReference(x, z));','const placed = this.place(x, z, heading);','height-free placement on Canso54 takes its deck'],
  ['web/src/vehicle.ts','this.inferring(this.x, this.z) ? this.deckReference(this.x, this.z) ?? this.placeReference : this.placeReference','this.placeReference','car cold placement retry asks'],
- ['web/src/vehicle.ts','    this.placeInfer = infer && deck === undefined;\n    return placed;\n  }\n  private deckReference','    return placed;\n  }\n  private deckReference','car cold placement'],
+ ['web/src/vehicle.ts','      this.placeInfer = infer && deck === undefined;\n      return placed;\n    } finally {','      return placed;\n    } finally {','car cold placement'],
  ['web/src/vehicle.ts','const infer = this.inferring(x, z), deck = infer ? this.deckReference(x, z) : undefined;','const infer = this.inferring(x, z), deck = undefined;','car cold placement rises onto the built deck'],
  ['web/src/bike-ride.ts','const infer = this.inferring(x, z), deck = infer ? placementDeckReference(this.roads, x, z) : undefined;','const infer = this.inferring(x, z), deck = undefined;','bike cold placement rises onto the built deck'],
  ['web/src/bike-ride.ts','this.#awaitingLoad = true; return this.placeAt(x, z, heading); }','this.#awaitingLoad = true; return this.place(x, z, heading); }','bike restart takes its deck'],
