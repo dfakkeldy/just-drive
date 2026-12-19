@@ -72,6 +72,9 @@ export interface SignalFace {
 }
 
 /** Convert compass bearings to rotations from world +Z. All heights start at the pole's foot. */
+/** The mark of the land tool on a road piece that has the surveyed width of Reeves Street. */
+export const MEASURED_STREET = 'width:Reeves Street';
+
 export function observedPoles(junction: SignalJunction, village: readonly [number, number]) {
   const layout: Layout | undefined = observed.junctions[junction.id as keyof typeof observed.junctions];
   if (!layout) return;
@@ -91,8 +94,8 @@ export function observedPoles(junction: SignalJunction, village: readonly [numbe
       // Split the pair along the line between their bearings. Leave room for the skew at Pitt.
       const axis = (heading('E') + heading('W') + Math.PI) / 2;
       const side = p.heads.includes('N') ? -1 : 1;
-      const spread = Math.asin(0.14 / 0.3);
-      return face(way, 3.5, axis + side * (Math.PI / 2 + (way === 'E' ? -spread : spread)));
+      const spread = Math.asin(0.14 / 0.31);
+      return face(way, 3.5, axis + side * (Math.PI / 2 + (way === 'E' ? -spread : spread)), 0.31);
     });
     // Put the two walk signs at opposite ends of a short bracket.
     const [a, b] = p.pedestrians.map(heading);

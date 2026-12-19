@@ -429,7 +429,20 @@ try {
 
   let queries = 0;
   const terrain = { cartRoads: false, heightAt: () => { queries++; return 10; } };
-  const roads = new Roads(roadData, v, terrain);
+  // Live land can have the old, narrow street or the surveyed one. Test both, whatever land is installed.
+  const withStreet = measured => new Roads({ ...roadData, roads: roadData.roads.map(({ correction, ...r }) =>
+    r.name === 'Reeves Street' && measured ? { ...r, correction: 'width:Reeves Street' } : r) }, v, terrain);
+  const roads = withStreet(true);
+  {
+    const old = new TrafficSignals('pointtupper', v, withStreet(false), terrain, false);
+    assert.equal(old.heads.length, 14, 'a street without its surveyed width keeps one head for each approach');
+    assert.equal(old.stops.length, 14, 'the stops do not depend on the poles');
+    for (const want of [...PINNED_OLD_HEADS_REPLACED, ...PINNED_OLD_HEADS_KEPT]) {
+      assert.ok(old.heads.some(h => h.junction.id === want.j && dist2(h.x, h.z, want.x, want.z) < 0.05), `old head kept at ${want.j}`);
+    }
+    const drawn = old.group.children.filter(m => m.visible);
+    assert.ok(drawn.length === 3 && drawn.every(m => m.count > 0), `the old layout draws 3 meshes, got ${drawn.length}`);
+  }
   const signals = new TrafficSignals('pointtupper', v, roads, terrain, false);
 
   // 6. Exact 14 stops pinned in order and values.
@@ -520,7 +533,7 @@ try {
   // 11. Old two junctions (reeves-trunk4, paint-tamarac-trunk4) keep exact places, heights, sizes and poles.
   const housingsMesh = signals.group.children[1];
   assert.ok(housingsMesh && housingsMesh.isInstancedMesh, 'Rule 10: group.children[1] is housings InstancedMesh');
-  assert.ok(Array.isArray(signals.lamps) && signals.lamps.length === 3, 'Rule 10: lamps is array of 3 InstancedMeshes');
+  assert.ok(signals.lamps.isInstancedMesh, 'Rule 10: lamps is one InstancedMesh');
   const oldKeptIndices = [];
   for (const want of PINNED_OLD_HEADS_KEPT) {
     const idx = signals.heads.findIndex(h => headJunction(h).id === want.j && dist2(h.x, h.z, want.x, want.z) < 0.05);
@@ -613,7 +626,7 @@ try {
     assert.ok(!obj.isLight, `Rule 9: no lights allowed in signal group (${obj.type})`);
     if (obj.isMesh) meshes.push(obj);
   });
-  assert.ok(meshes.length >= 5 && meshes.length <= 7, `Rule 9: draw count ${meshes.length} must be <= 7`);
+  assert.ok(meshes.length === 5, `Rule 9: draw count ${meshes.length} must be 5, as before the real layout`);
   const totalTriangles = meshes.reduce((sum, m) => sum + meshTrianglesCount(m), 0);
   assert.ok(totalTriangles > 0 && totalTriangles <= 4500, `Rule 9: triangle count ${totalTriangles} must be <= 4500`);
 
@@ -626,6 +639,7 @@ try {
       for (const key of TEXTURE_KEYS) {
         assert.ok(!mat[key], `Rule 9: no textures allowed (${key})`);
       }
+      assert.equal(mat.side, THREE.FrontSide, 'Rule 9: a double-sided material adds a shader program');
       if (mat.isMeshLambertMaterial) {
         assert.equal(m.instanceColor, null, 'Rule 9: MeshLambertMaterial must not use instanceColor');
         assert.equal(mat.onBeforeCompile, THREE.Material.prototype.onBeforeCompile, 'Rule 9: no custom shader on MeshLambertMaterial');
@@ -704,11 +718,8 @@ try {
   // --- Rule 10: heads, lamps, group.children[1] contract ---
   assert.equal(signals.heads.length, TOTAL_VEHICLE_HEADS, `Rule 10: heads.length must be ${TOTAL_VEHICLE_HEADS}`);
   assert.ok(housingsMesh.count >= TOTAL_VEHICLE_HEADS, `Rule 10: group.children[1].count >= ${TOTAL_VEHICLE_HEADS}`);
-  for (let l = 0; l < 3; l++) {
-    assert.ok(signals.lamps[l] && signals.lamps[l].isInstancedMesh, `Rule 10: lamps[${l}] is InstancedMesh`);
-    assert.equal(signals.lamps[l].count, TOTAL_VEHICLE_HEADS, `Rule 10: lamps[${l}].count === heads.length`);
-    assert.ok(meshes.includes(signals.lamps[l]), `Rule 10: lamps[${l}] is in group`);
-  }
+  assert.equal(signals.lamps.count, TOTAL_VEHICLE_HEADS * 3, 'Rule 10: three lamps for each head');
+  assert.ok(meshes.includes(signals.lamps), 'Rule 10: lamps is in group');
   assert.ok(isSignalYellow(housingsMesh.material.color, THREE),
     `Rule 7: housings material must be traffic signal yellow (got 0x${housingsMesh.material.color.getHex().toString(16)})`);
 
@@ -737,14 +748,14 @@ try {
     assert.ok(inst, `Rule 10: group.children[1] instance ${i} visible`);
     assert.ok(dist2(inst.cx, inst.cz, h.x, h.z) < 0.05, `Rule 10: housing[${i}] aligns with heads[${i}] (x, z)`);
     const lampInsts = [0, 1, 2].map(l => {
-      const li = extractInstance(signals.lamps[l], i, THREE);
+      const li = extractInstance(signals.lamps, i * 3 + l, THREE);
       assert.ok(li, `Rule 10: lamps[${l}] instance ${i} visible`);
       return li;
     });
     vehicleHeadInstances.push({ i, h, j, p, inst, lampInsts });
   }
 
-  const lampMeshSet = new Set(signals.lamps);
+  const lampMeshSet = new Set([signals.lamps]);
   const poleInsts = [];
   const armInsts = [];
   const backPlateInsts = [];
@@ -1222,7 +1233,7 @@ try {
     cycleVehiclePhases.push({ i, offset: exp.offset, phase: exp.phase, jid: exp.jid, seen: new Set() });
   }
   const cyclePedMeshes = [];
-  const cycleLampSet = new Set(cycleSignals.lamps);
+  const cycleLampSet = new Set([cycleSignals.lamps]);
   cycleSignals.group.traverse(o => {
     if (o.isInstancedMesh && !cycleLampSet.has(o) && o.material.isMeshBasicMaterial) cyclePedMeshes.push(o);
   });
@@ -1248,7 +1259,7 @@ try {
       const want = signalLamp(t, cv.offset, cv.phase);
       cv.seen.add(want);
       for (let l = 0; l < 3; l++) {
-        cycleSignals.lamps[l].getColorAt(cv.i, tmpColor);
+        cycleSignals.lamps.getColorAt(cv.i * 3 + l, tmpColor);
         if (lampNames[l] === want) {
           assert.ok(lampChecks[l](tmpColor, THREE),
             `Rule 7: head ${cv.i} (${cv.jid} p${cv.phase}) at t=${t}s lamp ${lampNames[l]} should be lit (got 0x${tmpColor.getHex().toString(16)})`);
@@ -1294,13 +1305,13 @@ try {
         const hit = roads.nearest(x, z, range, pred);
         if (!hit) return null;
         if (dist2(x, z, junctions[1].east - v[0], v[1] - junctions[1].north) < 60) return null; // omit reeves-reynolds
-        if (dist2(x, z, junctions[0].east - v[0], v[1] - junctions[0].north) < 60 && hit.road.name !== 'Pitt Street') return null; // keep only 1 approach at reeves-pitt
+        if (dist2(x, z, junctions[0].east - v[0], v[1] - junctions[0].north) < 60 && hit.road.name !== 'Reeves Street') return null; // keep only the street itself at reeves-pitt
         return hit;
       },
     };
     const sOnePitt = new TrafficSignals('pointtupper', v, onePittOnlyRoads, terrain, false);
     assert.equal(sOnePitt.heads.filter(h => headJunction(h).id === 'reeves-pitt').length, 13,
-      'Rule 1: reeves-pitt draws all 13 observed heads when 1 approach matches');
+      'Rule 1: reeves-pitt draws all 13 observed heads when only the street itself matches');
     assert.equal(sOnePitt.heads.filter(h => headJunction(h).id === 'reeves-reynolds').length, 0,
       'Rule 1: reeves-reynolds draws 0 heads when 0 approaches match');
 
@@ -1325,7 +1336,7 @@ try {
     for (const eah of expectedArmHeads) {
       const wantY = slopeHeight(eah.poleX, eah.poleZ) + 5.7;
       const tipY = slopeHeight(eah.endX, eah.endZ) + 5.7;
-      // Sanity check that pole ground and arm-tip ground actually differ on this slope.
+      if (eah.jid === 'reeves-pitt') assert.ok(Math.abs(tipY - wantY) > 0.1, 'the slope must tell the pole from the arm tip');
       const idx = slopeSignals.heads.findIndex((h, i) => {
         if (headJunction(h).id !== eah.jid) return false;
         const inst = extractInstance(slopeHousings, i, THREE);

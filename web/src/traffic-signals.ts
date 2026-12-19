@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
 import { untoned } from './finish-shaders';
-import { observedPoles, type SignalFace, SIGNAL_JUNCTIONS, signalLamp, signalStopDistance, type SignalStop } from './traffic-signal-rules';
+import { MEASURED_STREET, observedPoles, type SignalFace, SIGNAL_JUNCTIONS, signalLamp, signalStopDistance, type SignalStop } from './traffic-signal-rules';
 
 const LAMP_NAMES = ['red', 'amber', 'green'] as const;
 const LAMP_COLOURS = [0xff3020, 0xffb820, 0x28ff70] as const;
@@ -16,6 +16,21 @@ type Head = SignalFace & { y: number | null };
 type Part = { mesh: THREE.InstancedMesh; index: number; matrix: THREE.Matrix4; height: number };
 type Pole = { x: number; z: number; height: number; arm?: { heading: number; length: number };
   heads: SignalFace[]; pedestrians: SignalFace[] };
+
+/** Half a tube over a lamp, with an outer and an inner face. A double-sided material would need its own shader program. */
+function hood() {
+  const tube = new THREE.CylinderGeometry(0.16, 0.16, 0.19, 5, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
+  const geometry = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal']) {
+    const outer = tube.getAttribute(name).array;
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute([...outer, ...outer.map(v => name === 'normal' ? -v : v)], 3));
+  }
+  const index = [...tube.index!.array], points = tube.getAttribute('position').count;
+  geometry.setIndex([...index, ...[...index].reverse().map(i => i + points)]);
+  tube.dispose();
+  return geometry;
+}
+
 export class TrafficSignals {
   readonly group = new THREE.Group();
   readonly stops: SignalStop[] = [];
@@ -23,7 +38,8 @@ export class TrafficSignals {
   private heads: Head[] = [];
   private walks: SignalFace[] = [];
   private mounts: { pole: Pole; heads: Head[]; parts: Part[] }[] = [];
-  private lamps: THREE.InstancedMesh[];
+  /** Red, amber and green of head 0, then of head 1, and so on. */
+  private lamps: THREE.InstancedMesh;
   private squares: THREE.InstancedMesh;
   private lastWalk: boolean[] = [];
   private color = new THREE.Color();
@@ -35,12 +51,15 @@ export class TrafficSignals {
     const poles: Pole[] = [];
     if (!historical) for (const junction of SIGNAL_JUNCTIONS) {
       if (junction.area !== area) continue;
-      const observed = observedPoles(junction, village);
-      const before = this.stops.length;
       const cx = junction.east - village[0], cz = village[1] - junction.north;
-      for (const approach of junction.approaches) {
+      const approaches = junction.approaches.map(approach => {
         const dx = Math.sin(approach.heading), dz = Math.cos(approach.heading);
-        const hit = roads.nearest(cx + dx * 18, cz + dz * 18, 12, r => r.name === approach.road);
+        return { ...approach, dx, dz, hit: roads.nearest(cx + dx * 18, cz + dz * 18, 12, r => r.name === approach.road) };
+      });
+      // The real poles stand beside the real width of the street. On land with the old, narrow street they would stand in
+      // the grass, so the guessed poles stay there.
+      const observed = approaches.some(a => a.hit?.road.correction === MEASURED_STREET) ? observedPoles(junction, village) : undefined;
+      for (const { hit, dx, dz, ...approach } of approaches) {
         if (!hit) continue; // Never invent a pole when its mapped road is absent.
         const stop: SignalStop = { x: hit.x + dx * 6, z: hit.z + dz * 6, dx, dz,
           halfWidth: hit.road.halfWidth, phase: approach.phase, junction };
@@ -51,7 +70,7 @@ export class TrafficSignals {
         poles.push({ x, z, height: 4.7, pedestrians: [],
           heads: [{ x, z, heading: approach.heading, height: 4.15, phase: approach.phase, junction }] });
       }
-      if (observed && this.stops.length > before) poles.push(...observed);
+      if (observed) poles.push(...observed);
     }
     const { lamps, squares } = this.build(poles);
     this.lamps = lamps;
@@ -68,16 +87,15 @@ export class TrafficSignals {
         : new THREE.MeshLambertMaterial({ color });
       const mesh = new THREE.InstancedMesh(geometry, material, size);
       mesh.frustumCulled = false;
+      mesh.visible = size > 0;   // an empty mesh would still compile its shader
       for (let i = 0; i < size; i++) mesh.setMatrixAt(i, hidden);
       this.group.add(mesh);
       return mesh;
     };
     const posts = batch(new THREE.CylinderGeometry(0.075, 0.11, 1, 6), poles.length + poles.filter(p => p.arm).length, 0x858b89);
     const boxes = batch(new THREE.BoxGeometry(), count + walks + plates, 0xe0a010);
-    const lamps = LAMP_NAMES.map(() => batch(new THREE.CircleGeometry(0.145, 10), count));
-    const hood = new THREE.CylinderGeometry(0.16, 0.16, 0.19, 6, 1, true, -Math.PI / 2, Math.PI);
-    const shades = batch(hood.rotateX(-Math.PI / 2), visors, 0x242622);
-    shades.material.side = THREE.DoubleSide;
+    const lamps = batch(new THREE.CircleGeometry(0.145, 10), count * LAMP_NAMES.length);
+    const shades = batch(hood(), visors, 0x242622);
     const squares = batch(new THREE.PlaneGeometry(0.27, 0.27), walks);
     const pose = new THREE.Object3D();
     let post = 0, plate = count + walks, shade = 0;
@@ -104,11 +122,11 @@ export class TrafficSignals {
         if (old) place(boxes, i, h, h.height, h.heading, 0, 0.46, 1.15, 0.24);
         else place(boxes, i, h, h.height, h.heading, 0, 0.36, 1.05, 0.22);
         if (h.height === 5.7) place(boxes, plate++, h, h.height, h.heading, -0.135, 0.7, 1.35, 0.05);
-        lamps.forEach((mesh, lamp) => {
+        for (let lamp = 0; lamp < LAMP_NAMES.length; lamp++) {
           const y = h.height + (1 - lamp) * 0.34;
-          place(mesh, i, h, y, h.heading, old ? 0.126 : 0.12);
+          place(lamps, i * LAMP_NAMES.length + lamp, h, y, h.heading, old ? 0.126 : 0.12);
           if (!old) place(shades, shade++, h, y, h.heading, 0.205);
-        });
+        }
       }
       for (const h of pole.pedestrians) {
         const i = this.walks.push(h) - 1;
@@ -158,9 +176,9 @@ export class TrafficSignals {
       const active = signalLamp(this.seconds, h.junction.offset, h.phase);
       if (this.lastLamp[i] === active) continue;
       this.lastLamp[i] = active; lit = true;
-      for (let lamp = 0; lamp < this.lamps.length; lamp++) {
+      for (let lamp = 0; lamp < LAMP_NAMES.length; lamp++) {
         this.color.setHex(LAMP_NAMES[lamp] === active ? LAMP_COLOURS[lamp] : LAMP_OFF);
-        this.lamps[lamp].setColorAt(i, this.color);
+        this.lamps.setColorAt(i * LAMP_NAMES.length + lamp, this.color);
       }
     }
     for (let i = 0; i < this.walks.length; i++) {
@@ -171,7 +189,6 @@ export class TrafficSignals {
       this.squares.setColorAt(i, this.color.setHex(walk ? 0xffffff : 0xff7a20));
       this.squares.instanceColor!.needsUpdate = true;
     }
-    if (!lit) return;
-    for (const mesh of this.lamps) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    if (lit) this.lamps.instanceColor!.needsUpdate = true;
   }
 }
