@@ -785,11 +785,11 @@ export function triggerCattleAction(
     event: null,
     notice: {
       text: v.trailerAttached && v.trailerFull
-        ? 'She took the treat. Trailer is full — unload the side-by-side and bike to haul her.'
+        ? 'Trailer full — unload the side-by-side and bike to haul her.'
         : v.trailerAttached
           ? 'She took the treat. Pull slow and she will walk up the ramp.'
           : 'She took the treat. Drive slow and she will follow.',
-      tone: 'info',
+      tone: v.trailerAttached && v.trailerFull ? 'warn' : 'info',
     },
   };
 }

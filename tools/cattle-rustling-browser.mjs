@@ -102,30 +102,32 @@ async function waitSlot(id, predJs, maxMs = 25000) {
     if (val?.ok) return val;
     await sleep(250);
   }
-  const cur = await read(`mmm.cattleRustling.slots.find(q=>q.id===${JSON.stringify(id)})`);
+  const cur = await read(`({slot:mmm.cattleRustling.slots.find(q=>q.id===${JSON.stringify(id)}), speed:mmm.vehicle.speed, meter:document.getElementById('cattleMeter')?.textContent??''})`);
   throw Error(`Timed out waiting for ${id} (${predJs}); state=${JSON.stringify(cur)}`);
 }
 
-/** Drive forward along the road using real ArrowUp input until at least `targetDist` m straight-line from start, then brake to a stop. */
+/** Drive forward along the road using real ArrowUp input until at least `targetDist` m straight-line from start, then brake to a full stop. */
 async function driveKeyboardDistance(targetDist, maxMs = 15000) {
   const origin = await read('({x:mmm.vehicle.x,z:mmm.vehicle.z})');
   await key('keyDown', 'ArrowUp');
   const deadline = Date.now() + maxMs;
   let dist = 0;
   while (Date.now() < deadline) {
-    await sleep(200);
-    dist = await read(`Math.hypot(mmm.vehicle.x-(${origin.x}), mmm.vehicle.z-(${origin.z}))`);
-    if (dist >= targetDist) break;
+    await sleep(180);
+    const cur = await read(`({d:Math.hypot(mmm.vehicle.x-(${origin.x}), mmm.vehicle.z-(${origin.z})), v:Math.abs(mmm.vehicle.speed)})`);
+    dist = cur.d;
+    // Release gas once we have enough speed/distance to coast past targetDist without overshooting hills at highway speed.
+    if (dist >= targetDist || (dist >= targetDist * 0.65 && cur.v > 8)) break;
   }
   await key('keyUp', 'ArrowUp');
   await key('keyDown', 'Space');
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 80; i++) {
     await sleep(150);
-    const spd = await read('Math.hypot(mmm.vehicle.vx, mmm.vehicle.vz)');
+    const spd = await read('Math.abs(mmm.vehicle.speed)');
     if (spd < 0.25) break;
   }
   await key('keyUp', 'Space');
-  await sleep(300);
+  await sleep(60);
   return await read(`Math.hypot(mmm.vehicle.x-(${origin.x}), mmm.vehicle.z-(${origin.z}))`);
 }
 
@@ -197,8 +199,12 @@ try {
   await settle();
   await sleep(500);
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
-  await sleep(1400);
-  const fullState = await read(`({slot:mmm.cattleRustling.slots.find(q=>q.id==='cow:road')?.state, pill:${boxOf('cattleMeter')}})`);
+  let fullState = null;
+  for (let i = 0; i < 24; i++) {
+    await sleep(250);
+    fullState = await read(`({slot:mmm.cattleRustling.slots.find(q=>q.id==='cow:road')?.state, pill:${boxOf('cattleMeter')}})`);
+    if (/trailer.*full/i.test(fullState.pill?.text ?? '')) break;
+  }
   assert.equal(fullState.slot, 'following', `loaded trailer keeps cow following: ${JSON.stringify(fullState)}`);
   assert.match(fullState.pill?.text ?? '', /trailer.*full/i, `trailer full notice shown: ${JSON.stringify(fullState)}`);
 
@@ -300,6 +306,7 @@ try {
   await tapElement('cattleAction');
   await waitSlot('bull:highland', "s.state==='onRoof'", 10000);
   await sleep(450);
+  assert.deepEqual(await read(overlapOf('cattleMeter')), [], 'phone riding pill clear of miniMap and all controls');
   await shot('cattle-phone-bull-roof');
 
   // Drive >= 45 m with real touch hold on #tcGo, then brake on #tcBrake.
@@ -340,7 +347,7 @@ try {
   assert.ok(phoneScore.total > 0, `phone award > 0: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.pill?.shown, true, `phone score pill shown: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.pill.inside, true, 'phone score pill inside 390x844');
-  assert.match(phoneScore.pill.text, /^\+\d+ · \d+ m · BULL \(ROOF\)$/, `phone pill shows score readout, not warning: ${JSON.stringify(phoneScore)}`);
+  assert.match(phoneScore.pill.text, /^CATTLE\s*\+\d+ · \d+ m · BULL \(ROOF\)$/, `phone pill shows score readout, not warning: ${JSON.stringify(phoneScore)}`);
   assert.ok(phoneScore.pill.text.includes(`+${phoneScore.total}`), `phone pill matches Get Fired award: ${JSON.stringify(phoneScore)}`);
   assert.deepEqual(phoneScore.overlaps, [], `phone score pill clear of all controls: ${JSON.stringify(phoneScore.overlaps)}`);
   await shot('cattle-phone-score');

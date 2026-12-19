@@ -32,12 +32,12 @@ const CSS = `
 #cattleMeter.score .cattleBadge{color:#8be0a8}
 #cattleMeter.warn .cattleBadge{color:#f5b482}
 #cattleMeter .cattleText{min-width:0;overflow:hidden;text-overflow:ellipsis}
-body.tcOn #cattleMeter{font-size:11px;gap:5px;padding:4px 7px;max-width:calc(100vw - 16px)}
+body.tcOn #cattleMeter{font-size:11px;gap:5px;padding:4px 7px;left:auto;right:8px;transform:none;max-width:calc(100vw - 112px)}
 body.indoorOn #cattleMeter,body.bullPaintOn #cattleMeter,body:not(.gameStarted) #cattleMeter{display:none}
 body:has(#settings.open) #cattleMeter,body:has(#pauseScreen:not([hidden])) #cattleMeter,
 body:has(#bigMap:not([hidden])) #cattleMeter,body:has(#placesPanel:not([hidden])) #cattleMeter{display:none}
 
-#cattlePrompt{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:6;
+#cattlePrompt{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:6;
  display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px)}
 #cattlePrompt[hidden]{display:none!important}
 #cattlePrompt button{font:700 12px/1.2 var(--mono,ui-monospace,Menlo,Consolas,monospace);letter-spacing:.04em;
@@ -46,8 +46,9 @@ body:has(#bigMap:not([hidden])) #cattleMeter,body:has(#placesPanel:not([hidden])
  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cattlePrompt button:disabled{color:#ffd9bd;border-color:#c87f52;opacity:1;cursor:default}
 #cattlePrompt button:focus-visible{outline:3px solid #fff;outline-offset:2px}
-body:not(.tcOn):has(#fleetPrompt:not([hidden])) #cattlePrompt{bottom:78px}
-body:not(.tcOn):has(#mountainRideHint:not([hidden])) #cattlePrompt{bottom:136px}
+body:not(.tcOn):has(#fleetPrompt:not([hidden])) #cattlePrompt{bottom:86px}
+body:not(.tcOn):has(#bullPaintPrompt:not([hidden])) #cattlePrompt,
+body:not(.tcOn):has(#mountainRideHint:not([hidden])) #cattlePrompt{bottom:152px}
 body:has(#settings.open) #cattlePrompt,body:has(#pauseScreen:not([hidden])) #cattlePrompt,
 body:has(#bigMap:not([hidden])) #cattlePrompt,body:has(#placesPanel:not([hidden])) #cattlePrompt,
 body.indoorOn #cattlePrompt,body.bullPaintOn #cattlePrompt,body.replaying #cattlePrompt,
@@ -230,13 +231,34 @@ export class CattleFeedback {
     }
     if (!visible || !this.meter || !this.badge || !this.text) return;
 
-    // Stack below any visible top-band meter pill (#driftMeter, #mailCannon, #stuntMeter) with zero overlap.
+    // Stack below any visible top-band meter/HUD pill (#driftMeter, #mailCannon, #stuntMeter, plus phone top controls).
     let topPx = 0;
-    for (const id of ['driftMeter', 'mailCannon', 'stuntMeter']) {
+    const isTouchHud = document.body.classList.contains('tcOn');
+    const above = isTouchHud
+      ? ['driftMeter', 'mailCannon', 'stuntMeter', 'radioChip', 'firedHud', 'phoneHint', 'droneButton']
+      : ['driftMeter', 'mailCannon', 'stuntMeter'];
+    for (const id of above) {
       const el = document.getElementById(id);
       if (!el || el.hidden) continue;
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) topPx = Math.max(topPx, r.bottom + 6);
+      if (r.width > 0 && r.height > 0 && r.bottom < window.innerHeight * 0.48) {
+        topPx = Math.max(topPx, r.bottom + 6);
+      }
+    }
+    if (isTouchHud) {
+      // Keep clear of the left-side miniMap / bladder column on portrait phones.
+      let leftGuard = 8;
+      for (const id of ['miniMap', 'relief']) {
+        const el = document.getElementById(id);
+        if (!el || el.hidden) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.left < window.innerWidth * 0.5 && r.bottom > topPx && r.top < topPx + 36) {
+          leftGuard = Math.max(leftGuard, Math.ceil(r.right + 8));
+        }
+      }
+      this.meter.style.maxWidth = `calc(100vw - ${leftGuard + 8}px)`;
+    } else if (this.meter.style.maxWidth) {
+      this.meter.style.maxWidth = '';
     }
     const nextTop = topPx > 0 ? `${Math.ceil(topPx)}px` : '';
     if (this.topStyle !== nextTop) {

@@ -158,6 +158,13 @@ export class CattleRustling {
     return isTrailerOccupiedByCattle(this.slots);
   }
 
+  /** True while a cow is actively walking on the trailer ramps so hills do not roll the rig away when the driver lifts off brake. */
+  get holdingRamp(): boolean {
+    return this.slots.some(s =>
+      s.state === 'boarding'
+      || (s.state === 'alighting' && s.alightCarrier === 'trailer'));
+  }
+
   /** True when a contextual treat or set-down action is currently offered. */
   get promptVisible(): boolean { return this.feedback.promptVisible; }
 

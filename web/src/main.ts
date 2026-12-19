@@ -4035,7 +4035,7 @@ function frame(now: number) {
         const { x, z, heading, y } = vehicle;
         driveVehicle(dt, { ...input, throttle: 0, handbrake: true });
         if (vehicle.parkedPlace(x, z, heading, y)) vehicle.speed = 0;
-      } else driveVehicle(dt, relief.busy || bullPaint?.busy ? { throttle: 0, steer: 0, handbrake: true } : input);
+      } else driveVehicle(dt, relief.busy || bullPaint?.busy ? { throttle: 0, steer: 0, handbrake: true } : cattleRustling?.holdingRamp && input.throttle === 0 ? { ...input, handbrake: true, held: true } : input);
       if ((loaded || lawnDemo?.driving) && !animals?.waitingForTerrain) drove += dt;
     }
     if (import.meta.env.DEV) frameLap('drive');
@@ -4071,7 +4071,7 @@ function frame(now: number) {
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
   churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);
   if (bullPaint?.busy && multiplayer?.choice.on) bullPaint.leave();
-  bullPaint?.update(dt, vehicle, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active, shift.ended, loaded, gamepad.device);
+  bullPaint?.update(dt, vehicle, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active && !cattleRustling?.bullAway, shift.ended, loaded, gamepad.device);
   areaCrossings?.update(
     dt,
     vehicle,
