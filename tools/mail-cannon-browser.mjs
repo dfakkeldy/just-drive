@@ -1,7 +1,8 @@
 // Only run through tools/yard-shots.sh, which owns tools/browser.sh and its shared slot.
 // Mail Cannon scoring in a real browser: throws at a known due mailbox at speed on desktop (1280x800) and phone
-// (390x844 LOW), checks the score-stream event, the light HUD pill, HUD clearance, hit-and-fall-out vs clean bonus,
-// pure miss complaint retention, Judique mail mode, and Just Drive / Port Hood isolation.
+// (390x844 LOW with the live radio box visible, plus portrait 320x568/360x640/390x844/430x932 and landscape 844x390
+// rectangle checks alongside long stunt labels), checks the score-stream event, the light HUD pill, HUD clearance,
+// hit-and-fall-out vs clean bonus, pure miss complaint retention, Judique mail mode, and Just Drive / Port Hood isolation.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
@@ -35,10 +36,10 @@ const tapEl = async id => {
   await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 };
 
-async function openPage(phone, query, host = '127.0.0.1') {
+async function openPage(phone, query, host = '127.0.0.1', { radio = false } = {}) {
   await c.send('Emulation.setDeviceMetricsOverride', { width: phone ? 390 : 1280, height: phone ? 844 : 800, deviceScaleFactor: 1, mobile: phone });
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: phone, maxTouchPoints: 5 });
-  const url = new URL(`/?x=1&hud=1&radio=0&res=1&scene=0&day=1&run=1&${phone ? 'touch=1&q=low&' : ''}${query}`, first);
+  const url = new URL(`/?x=1&hud=1&radio=${radio ? '1' : '0'}&res=1&scene=0&day=1&run=1&${phone ? 'touch=1&q=low&' : ''}${query}`, first);
   url.hostname = host;
   await c.send('Page.navigate', { url: url.href });
   let ready = false;
@@ -51,6 +52,14 @@ async function openPage(phone, query, host = '127.0.0.1') {
   if (await read("!!document.getElementById('titleStart') && !document.getElementById('title').hidden")) {
     await read("document.getElementById('titleStart').click();document.activeElement?.blur()");
     await sleep(400);
+  }
+  if (radio) {
+    let radioUp = false;
+    for (let i = 0; i < 80 && !radioUp; i++) {
+      radioUp = await read(`(()=>{const e=document.getElementById('radio');if(!e||e.hidden)return false;const r=e.getBoundingClientRect();return r.width>20&&r.height>20;})()`);
+      if (!radioUp) await sleep(250);
+    }
+    assert.equal(radioUp, true, `radio box visible (${query})`);
   }
 }
 
@@ -87,18 +96,27 @@ const findMovingPose = `(()=>{
   return null;
 })()`;
 
-const pillAudit = `(()=>{
-  const a=document.getElementById('mailCannon');
+const auditEl = targetId => `(()=>{
+  const a=document.getElementById(${JSON.stringify(targetId)});
   if(!a)return {present:false};
   const s=getComputedStyle(a), r=a.getBoundingClientRect();
   const visible=!a.hidden&&s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0;
   const inside=r.left>=0&&r.top>=0&&r.right<=innerWidth+0.5&&r.bottom<=innerHeight+0.5;
-  const overlap=['hud','shiftHud','stopHint','miniMap','relief','radio','photoTag','mailScore','endShift','pauseButton','gear','credit','mailButton','cameraButton','firedHud','firedNote','phoneStatus','phoneTop','tcSteer','tcTrack','tcGo','tcBrake','tcReset','tcView','tcHorn','placesButton','driftMeter'].filter(id=>{
-    const e=document.getElementById(id);if(!e)return false;const es=getComputedStyle(e),b=e.getBoundingClientRect();
+  const clipped=a.scrollWidth>a.clientWidth+1||a.scrollHeight>a.clientHeight+1||Array.from(a.children).some(ch=>ch.scrollWidth>ch.clientWidth+1);
+  const checkIds=['hud','shiftHud','stopHint','roadCondition','phoneLine','miniMap','relief','radio','photoTag','mailScore','endShift','pauseButton','gear','credit','mailButton','cameraButton','droneButton','savePictureButton','firedHud','firedNote','phoneStatus','phoneTop','phoneReadouts','tcSteer','tcTrack','tcGo','tcBrake','tcPull','tcReset','tcView','tcHorn','placesButton','driftMeter','mailCannon','stuntMeter'];
+  const overlap=checkIds.filter(id=>{
+    if(id===${JSON.stringify(targetId)})return false;
+    const e=document.getElementById(id);if(!e||e.hidden||e.classList.contains('inPanel')||e.closest('#settings:not(.open)'))return false;
+    const es=getComputedStyle(e),b=e.getBoundingClientRect();
     return es.display!=='none'&&es.visibility!=='hidden'&&b.width>0&&b.height>0&&r.top<b.bottom&&b.top<r.bottom&&r.left<b.right&&b.left<r.right;
   });
-  return {present:true,visible,inside,overlap,text:a.textContent,hit:a.getAttribute('data-hit'),fontSize:parseFloat(s.fontSize),rect:{left:Math.round(r.left),top:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height)},overflow:document.documentElement.scrollWidth>innerWidth};
+  const radioEl=document.getElementById('radio');
+  const radioRect=radioEl?radioEl.getBoundingClientRect():null;
+  const radioVisible=!!radioEl&&!radioEl.hidden&&!radioEl.closest('#settings:not(.open)')&&getComputedStyle(radioEl).display!=='none'&&radioRect.width>20&&radioRect.height>20;
+  return {present:true,visible,inside,clipped,overlap,radioVisible,radioRect:radioRect?{left:Math.round(radioRect.left),top:Math.round(radioRect.top),right:Math.round(radioRect.right),bottom:Math.round(radioRect.bottom)}:null,text:a.textContent,hit:a.getAttribute('data-hit'),fontSize:parseFloat(s.fontSize),rect:{left:Math.round(r.left),top:Math.round(r.top),right:Math.round(r.right),bottom:Math.round(r.bottom),width:Math.round(r.width),height:Math.round(r.height)},overflow:document.documentElement.scrollWidth>innerWidth};
 })()`;
+const pillAudit = auditEl('mailCannon');
+const stuntAudit = auditEl('stuntMeter');
 
 const lastCannon = "mmm.shift.score.recent.filter(e=>e.kind==='mailCannon').at(-1)??null";
 const waitCannon = async (prevCount, maxMs = 2500) => {
@@ -185,8 +203,8 @@ try {
   assert.ok(missComplaint, 'pure miss still files a lawnMail/ditchMail customer complaint');
   console.log('desktop', JSON.stringify({ cleanEv: cleanEv.mailCannon, cleanPts, fallEv: fallEv.mailCannon, fallPts, desktopAudit }));
 
-  // 2. Phone 390x844 LOW Mabou Mail mode: clean moving hit via touch #mailButton, readable pill, zero overlap.
-  await openPage(true, 'mode=mail');
+  // 2. Phone 390x844 LOW Mabou Mail mode with live #radio: clean moving hit via touch #mailButton, readable pill, zero overlap.
+  await openPage(true, 'mode=mail', '127.0.0.1', { radio: true });
   const phonePose = await read(findMovingPose);
   assert.ok(phonePose, 'phone: found a known due mailbox with a 40 km/h throw-now pose');
   await keyState('keyDown', 'ArrowUp');
@@ -197,15 +215,83 @@ try {
   const phoneEv = await waitCannon(beforePhone);
   assert.ok(phoneEv && phoneEv.mailCannon.hit === 'clean', 'phone touch throw emits clean mailCannon event');
   await sleep(120);
+  await shot('mail-cannon-phone-clean');
   const phoneAudit = await read(pillAudit);
+  console.log('phone', JSON.stringify({ phoneEv: phoneEv.mailCannon, phoneAudit }));
+  assert.equal(phoneAudit.radioVisible, true, 'phone radio box is visible during Mail Cannon check');
   assert.equal(phoneAudit.visible, true, 'phone pill visible');
   assert.equal(phoneAudit.inside, true, 'phone pill inside 390x844 viewport');
-  assert.deepEqual(phoneAudit.overlap, [], `phone pill overlaps nothing: ${JSON.stringify(phoneAudit.overlap)}`);
+  assert.equal(phoneAudit.clipped, false, 'phone pill text not clipped');
+  assert.deepEqual(phoneAudit.overlap, [], `phone pill overlaps nothing: ${JSON.stringify(phoneAudit.overlap)} rect=${JSON.stringify(phoneAudit.rect)} radio=${JSON.stringify(phoneAudit.radioRect)}`);
   assert.ok(phoneAudit.fontSize >= 11, `phone pill font readable (${phoneAudit.fontSize}px)`);
   assert.equal(phoneAudit.overflow, false, 'phone no horizontal overflow');
   assert.match(phoneAudit.text, /^MAIL CANNON\+\d+ · \d+ m · \d+ km\/h · CLEAN$/, phoneAudit.text);
-  await shot('mail-cannon-phone-clean');
-  console.log('phone', JSON.stringify({ phoneEv: phoneEv.mailCannon, phoneAudit }));
+
+  // 2b. Phone rectangle matrix with live #radio and simultaneous long #mailCannon + #stuntMeter pills across portrait & landscape sizes.
+  const PHONE_SIZES = [
+    [320, 568],
+    [360, 640],
+    [390, 844],
+    [430, 932],
+    [844, 390],
+  ];
+  for (const [width, height] of PHONE_SIZES) {
+    await c.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await sleep(180);
+    // Max bottom edge: never lower than the previous single-line 35vh placement (keeps car & road ahead just as clear).
+    const maxCannonBottom = Math.ceil(height * 0.35 + 28);
+    // Case A: long clean Mail Cannon (+158 · 27 m · 79 km/h · CLEAN) + long NEAR MISS stunt shown at the same time.
+    await read(`(()=>{
+      const t=(mmm.shift.elapsed/60)+0.5;
+      mmm.mailCannonFeedback.reset();
+      mmm.stuntScore.reset();
+      mmm.shift.score.report({ kind:'mailCannon', place:'route', speed:79/3.6, time:t, mailCannon:{ distance:27, speed:79/3.6, hit:'clean', target:0 } });
+      mmm.stuntScore.feedback.showEvent({ kind:'nearMiss', place:'route', speed:110/3.6, time:t, nearMiss:{ clearance:0.3, speed:110/3.6, closing:30, target:'traffic', x:0, z:0 } });
+      mmm.frame(performance.now()+16);
+    })()`);
+    await sleep(60);
+    await shot(`mail-cannon-phone-${width}x${height}`);
+    const mcClean = await read(pillAudit);
+    const stNear = await read(stuntAudit);
+    console.log(`phone-${width}x${height}-clean`, JSON.stringify({ mcClean, stNear }));
+    assert.equal(mcClean.radioVisible, true, `${width}x${height}: #radio visible`);
+    assert.equal(mcClean.visible, true, `${width}x${height}: #mailCannon visible`);
+    assert.equal(mcClean.inside, true, `${width}x${height}: #mailCannon inside viewport (${JSON.stringify(mcClean.rect)})`);
+    assert.equal(mcClean.clipped, false, `${width}x${height}: #mailCannon fully readable without clipping`);
+    assert.ok(mcClean.fontSize >= 11, `${width}x${height}: #mailCannon font readable (${mcClean.fontSize}px)`);
+    assert.equal(mcClean.overflow, false, `${width}x${height}: no horizontal overflow`);
+    assert.deepEqual(mcClean.overlap, [], `${width}x${height}: #mailCannon overlaps nothing (${JSON.stringify(mcClean.overlap)} rect=${JSON.stringify(mcClean.rect)} radio=${JSON.stringify(mcClean.radioRect)})`);
+    assert.ok(mcClean.rect.bottom <= maxCannonBottom, `${width}x${height}: #mailCannon bottom (${mcClean.rect.bottom}) stays at or above ${maxCannonBottom}`);
+    assert.equal(stNear.visible, true, `${width}x${height}: #stuntMeter visible`);
+    assert.equal(stNear.inside, true, `${width}x${height}: #stuntMeter inside viewport (${JSON.stringify(stNear.rect)})`);
+    assert.equal(stNear.clipped, false, `${width}x${height}: #stuntMeter fully readable without clipping`);
+    assert.ok(stNear.fontSize >= 11, `${width}x${height}: #stuntMeter font readable (${stNear.fontSize}px)`);
+    assert.deepEqual(stNear.overlap, [], `${width}x${height}: #stuntMeter overlaps nothing (${JSON.stringify(stNear.overlap)} rect=${JSON.stringify(stNear.rect)} radio=${JSON.stringify(stNear.radioRect)})`);
+
+    // Case B: long FELL OUT Mail Cannon + long AIR CLEAN stunt shown at the same time.
+    await read(`(()=>{
+      const t=(mmm.shift.elapsed/60)+1.0;
+      mmm.mailCannonFeedback.reset();
+      mmm.stuntScore.reset();
+      mmm.shift.score.report({ kind:'mailCannon', place:'route', speed:120/3.6, time:t, mailCannon:{ distance:30, speed:120/3.6, hit:'fallout', target:0 } });
+      mmm.stuntScore.feedback.showEvent({ kind:'airtime', place:'route', speed:120/3.6, time:t, jump:{ seconds:2.4, length:125, peak:3.2, speed:120/3.6, clean:true, wheelsDown:true, roll:1, pitch:2, x0:0, z0:0, x1:125, z1:0 } });
+      mmm.frame(performance.now()+16);
+    })()`);
+    await sleep(60);
+    const mcFall = await read(pillAudit);
+    const stAir = await read(stuntAudit);
+    console.log(`phone-${width}x${height}-fallout`, JSON.stringify({ mcFall, stAir }));
+    assert.equal(mcFall.visible, true, `${width}x${height}: #mailCannon fallout visible`);
+    assert.equal(mcFall.inside, true, `${width}x${height}: #mailCannon fallout inside viewport`);
+    assert.equal(mcFall.clipped, false, `${width}x${height}: #mailCannon fallout not clipped`);
+    assert.deepEqual(mcFall.overlap, [], `${width}x${height}: #mailCannon fallout overlaps nothing (${JSON.stringify(mcFall.overlap)})`);
+    assert.ok(mcFall.rect.bottom <= maxCannonBottom, `${width}x${height}: #mailCannon fallout bottom (${mcFall.rect.bottom}) stays at or above ${maxCannonBottom}`);
+    assert.equal(stAir.visible, true, `${width}x${height}: #stuntMeter air visible`);
+    assert.equal(stAir.inside, true, `${width}x${height}: #stuntMeter air inside viewport`);
+    assert.equal(stAir.clipped, false, `${width}x${height}: #stuntMeter air not clipped`);
+    assert.deepEqual(stAir.overlap, [], `${width}x${height}: #stuntMeter air overlaps nothing (${JSON.stringify(stAir.overlap)})`);
+  }
+  await read('mmm.mailCannonFeedback.reset();mmm.stuntScore.reset();');
 
   // 3. Judique Mail mode: Mail Cannon is on here too.
   await openPage(false, 'area=judique&mode=mail');
