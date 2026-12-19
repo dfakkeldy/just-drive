@@ -107,6 +107,7 @@ import { inventedName } from './mp/social';
 import { DriftFeedback } from './drift-feedback';
 import { createStuntScore, type StuntScore } from './stunt-feedback';
 import { MailCannonFeedback } from './mail-cannon-feedback';
+import { CattleRustling } from './cattle-rustling';
 import { phoneHandbrake } from './drift-rules';
 import { Boss, bossEnabled } from './boss';
 import { SantaDriver, santaEnabled, santaSeasonDate } from './santa';
@@ -459,6 +460,7 @@ const baseSunColor = sunColor.clone(), baseSkyColor = skyColor.clone(), baseFogC
 const baseNightStars = nightLook?.stars ?? 0, baseNightWarm = nightLook?.warm ?? 0, baseNightPink = nightLook?.pink ?? 0;
 let churchParcel: ChurchParcelMission | null = null;
 let bullPaint: BullPaintTrigger | null = null;
+let cattleRustling: CattleRustling | null = null;
 // Drive around: Apply keeps the player's place, as the light study does. A mail shift starts its day again unless carrying the mountain church parcel.
 const weatherPanel = !noHud && !lightStudy.active
   ? weatherUI(weather, mailMode
@@ -1474,7 +1476,7 @@ function placeFirstStop(kind: 'start-over' | 'new-visit' = 'start-over'): boolea
 if (edge) { const [bx0, bz0, bx1, bz1] = edge.bounds; Route.reachable = (x, z) => x > bx0 + 12 && x < bx1 - 12 && z > bz0 + 12 && z < bz1 - 12; }
 const resets: Array<() => void> = [];
 // Named slots preserve the old reset order, independent of feature construction order.
-const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 4, schoolBus: 5, stuntPark: 6, roadAnimals: 7, stuntScore: 8 };
+const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 4, schoolBus: 5, stuntPark: 6, roadAnimals: 7, stuntScore: 8, cattle: 9 };
 let resetShiftWeather: (() => void) | null = null;
 const shift = mail instanceof Mail ? new Shift(props, mail, roads, terrain, properties, manifest.village, LOW, params, () => {
   multiplayer?.reset();
@@ -2040,7 +2042,7 @@ bullPaint = bullPaintAvailable({ areaId: AREA.id, era: ERA.id, bare, drone: dron
       }
       return list;
     },
-    canOpenNow: (): boolean => mode === 'drive' && started && !shift.ended && !endings.busy && !pause.blocked && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !sunSeeker && !replay.active,
+    canOpenNow: (): boolean => mode === 'drive' && started && !shift.ended && !endings.busy && !pause.blocked && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !sunSeeker && !replay.active && !cattleRustling?.bullAway,
     onExitRestore: () => {
       keys.clear(); pointers.clear(); mailPointers.clear();
       touch.steer = touch.throttle = 0; camReady = false;
@@ -2230,6 +2232,7 @@ addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyV') view = view === 'chase' ? 'seat' : 'chase';
   if (ev.code === 'KeyR' && !ev.repeat) resetToRoad();
   if (ev.code === 'KeyH' && !ev.repeat && mode === 'drive') honk();
+  if (ev.code === 'KeyX' && !ev.repeat && mode === 'drive' && !multiplayer?.choice.on) { if (cattleRustling?.triggerAction()) ev.preventDefault(); }
   if (ev.code === 'KeyB' && !ev.repeat && mode === 'drive') relief.request();
   if (ev.code === 'KeyT' && !ev.repeat && (mode === 'drive' || ride.kind === 'drone' && drone.active)) radio?.next();
 });
@@ -2846,6 +2849,24 @@ const fired = firedMode && shift instanceof Shift && endings instanceof Endings 
   DAILY && dailySquares ? { limit: DAILY.limit, onEnd: end => daily?.finish(end) } : {}) : null;
 const mailCannonFeedback = shift instanceof Shift ? new MailCannonFeedback(shift.score, !bare, fired ? e => fired.awardOf(e) : undefined) : null;
 if (import.meta.env.DEV) expose({ mailCannonFeedback }, false);
+cattleRustling = animals && !tourConfig && !droneVehicle ? new CattleRustling({
+  animals, terrain, roads, contacts: fleetContacts, seaLevel: SEA_LEVEL,
+  score: shift instanceof Shift ? shift.score : undefined,
+  placeAt: scorePlaceAt,
+  witness: shift instanceof Shift ? (x, z) => shift.witness(x, z) : undefined,
+  time: shift instanceof Shift ? () => shift.elapsed / CLOCK_FACTOR : undefined,
+  shiftKey: () => shift instanceof Shift ? `day:${shift.career.day}:run:${shift.score.runs}` : 'free',
+  award: fired ? e => fired.awardOf(e) : undefined,
+  rideKind: () => ride.kind,
+  vehicle: () => vehicle,
+  rig: () => car,
+  towing: () => towing,
+  fleet: () => fleet,
+  touch: touchDevice,
+}, !bare) : null;
+resets[resetSlot.cattle] = () => cattleRustling?.reset();
+if (fleet && cattleRustling) fleet.externalDeckBusy = () => cattleRustling!.trailerOccupied;
+if (import.meta.env.DEV) expose({ cattleRustling }, false);
 if (fired && DAILY && dailySquares && shift instanceof Shift && endings instanceof Endings) daily = new DailyRun(DAILY, dailySquares, AREA.name, shift, fired, endings, () => pause.resetClock(), dailySupply);
 if (fired && bare) document.getElementById('firedHud')!.style.display = 'none';
 // The Boss: Get Fired only, one car, single player only (bossLive); ?boss=0 leaves it out. Buildings block its sight.
@@ -4024,7 +4045,7 @@ function frame(now: number) {
         const { x, z, heading, y } = vehicle;
         driveVehicle(dt, { ...input, throttle: 0, handbrake: true });
         if (vehicle.parkedPlace(x, z, heading, y)) vehicle.speed = 0;
-      } else driveVehicle(dt, relief.busy || bullPaint?.busy ? { throttle: 0, steer: 0, handbrake: true } : input);
+      } else driveVehicle(dt, relief.busy || bullPaint?.busy ? { throttle: 0, steer: 0, handbrake: true } : cattleRustling?.holdingRamp && input.throttle === 0 ? { ...input, handbrake: true, held: true } : input);
       if ((loaded || lawnDemo?.driving) && !animals?.waitingForTerrain) drove += dt;
     }
     if (import.meta.env.DEV) frameLap('drive');
@@ -4060,7 +4081,7 @@ function frame(now: number) {
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
   churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);
   if (bullPaint?.busy && multiplayer?.choice.on) bullPaint.leave();
-  bullPaint?.update(dt, vehicle, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active, shift.ended, loaded, gamepad.device);
+  bullPaint?.update(dt, vehicle, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active && !cattleRustling?.bullAway, shift.ended, loaded, gamepad.device);
   areaCrossings?.update(
     dt,
     vehicle,
@@ -4087,6 +4108,7 @@ function frame(now: number) {
   driftFeedback.update(dt, vehicle, camera, playing && mode === 'drive' && !interiors.busy);
   mailCannonFeedback?.update(dt, playing && mode === 'drive' && !interiors.busy && !shift.ended);
   stuntScore?.update(dt, playing && mode === 'drive' && !interiors.busy && !tour && ride.kind !== 'drone');
+  cattleRustling?.update(dt, playing && mode === 'drive' && !interiors.busy && !bullPaint?.busy && !tour && !multiplayer?.choice.on && !placesUI?.busy && !bigMap?.busy && !endings.busy && !sunSeeker && !replay.active && ride.kind !== 'drone');
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();

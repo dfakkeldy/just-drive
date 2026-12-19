@@ -62,13 +62,21 @@ if (phase === 'main') {
   const drifted = await post(drifty);
   assert.equal(drifted.status, 200, drifted.text); assert.equal(drifted.json.board.rows.find(r => r.id === drifted.json.id).points, dr.total);
   assert.ok(dr.total > replay(squares, drifty.events.map(([k, t]) => [k, t])).total, 'the size is paid');
+  // Cattle rustling carries straight-line distance, mode (1 trailer, 2 bull on roof) and animal slot (0..4 cows, 5 bull).
+  const rustled = run(4, 5, 'Mabou Rustler'); rustled.events.push(['cattleRustle', 30, 180, 1, 0], ['cattleRustle', 55, 220, 2, 5]);
+  const cr = replay(squares, rustled.events); rustled.claim = { points: cr.total, step: cr.step, time: cr.firedAt ?? DAILY_LIMIT_SECONDS, squares: cr.filled };
+  const rustledRes = await post(rustled);
+  assert.equal(rustledRes.status, 200, rustledRes.text);
+  assert.equal(rustledRes.json.board.rows.find(r => r.id === rustledRes.json.id).points, cr.total, 'cattle rustling scored identically on the Worker');
+  refused(await post({ ...rustled, device: newDevice(randomBytes(16)), events: [['cattleRustle', 10, 10, 1, 0]] }), 'shape');
+  refused(await post({ ...rustled, device: newDevice(randomBytes(16)), events: [['cattleRustle', 10, 180, 2, 5], ['cattleRustle', 30, 180, 2, 5]] }), 'events');
   const high = run(20, 4); high.claim.points += 1;
   refused(await post(high), 'above');
   // One post per device.
   refused(await post({ ...run(10), device: mine.device }), 'posted');
   // The same result again from the same device (its answer was lost on the way): its place again, not a second row.
   const lost = await post(mine);
-  assert.equal(lost.status, 200, lost.text); assert.deepEqual({ id: lost.json.id, rank: lost.json.rank, posts: lost.json.posts }, { id: 1, rank: 1, posts: 3 });
+  assert.equal(lost.status, 200, lost.text); assert.deepEqual({ id: lost.json.id, rank: lost.json.rank, posts: lost.json.posts }, { id: 1, rank: 1, posts: 4 });
   // Another day, another area, another seed; the events; the shape; a rude handle.
   refused(await post({ ...run(10), date: dayBefore(dayBefore(date)) }, { day: dayBefore(dayBefore(date)) }), 'day');
   const tomorrow = new Date(Date.parse(`${date}T12:00:00Z`) + 86400e3).toISOString().slice(0, 10);
@@ -110,7 +118,7 @@ if (phase === 'main') {
   }
   const full = await read();
   assert.equal(full.board.rows.length, BOARD_KEEP, 'the top hundred');
-  assert.equal(full.board.posts, 4 + 4 + 110, 'every taken post counted');
+  assert.equal(full.board.posts, 5 + 4 + 110, 'every taken post counted');
   assert.ok(ranks.some(r => r === null), 'a row that falls outside the top hundred has no rank');
   for (let i = 1; i < full.board.rows.length; i++) {
     const a = full.board.rows[i - 1], b = full.board.rows[i];
