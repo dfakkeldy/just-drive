@@ -1272,6 +1272,9 @@ void main() {
       if (rough > 0.5) surface = roughLane(gravel, rdist, rhalf, p, grit, speck);
 #endif
 #ifdef ROAD_PAVEMENT
+    } else if (rkind == 1.0 && mod(rflags, 128.0) >= 64.0) {
+      // Leave the asphalt plain for measured lane lines.
+      surface = asphalt;
     } else if (rkind < 1.5 || (rkind == 2.0 && mod(rflags, 128.0) >= 64.0)) {
 #else
     } else if (rkind < 1.5) {
