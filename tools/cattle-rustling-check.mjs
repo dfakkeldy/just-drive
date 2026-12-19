@@ -249,14 +249,16 @@ function runBase() {
     assert.ok(cowUnload.z >= Math.min(savedFootZ, savedToZ) - 0.01 && cowUnload.z <= Math.max(savedFootZ, savedToZ) + 0.01,
       `cow stays on frozen ground exit path (${cowUnload.z} between ${savedFootZ} and ${savedToZ})`);
 
-    // 4) Reversing trailer onto cow's ground exit path settles/exits clear of vehicle.
+    // 4) Reversing trailer onto cow's ground exit path taints her (zero score) and relocates clear of vehicle.
     const cowRev = createCattleSlot('cow:road', 'cow', 0, 100, 0, 12);
     cowRev.state = 'onTrailer'; cowRev.x = 0; cowRev.z = 8.2;
     triggerCattleAction([cowRev], truck, clearHazards, 'day:1', 40, () => 'route');
     for (let i = 0; i < 45; i++) stepCattle([cowRev], truck, clearHazards, 0.1, 'day:1', 40.1 + i * 0.1, () => 'route');
     const reversingTruck = { ...truck, z: 5, trailerZ: 14, speed: -3 };
-    stepCattle([cowRev], reversingTruck, clearHazards, 0.1, 'day:1', 45, () => 'route');
+    const revStep = stepCattle([cowRev], reversingTruck, clearHazards, 0.1, 'day:1', 45, () => 'route');
     assert.equal(cowRev.state, 'returning', 'encroaching trailer settles cow cleanly');
+    assert.equal(cowRev.tainted, true, 'reversing trailer contact during ground exit taints cow');
+    assert.equal(revStep.events.length, 0, 'bumped cow during unloading ground exit scores 0');
     assert.equal(clearOfVehicle(cowRev.x, cowRev.z, reversingTruck), true, 'settled cow stays clear of reversing trailer');
 
     // 5) Boarding and unloading ramp choreography stay at or under CATTLE.cowWalkSpeed on every segment.
@@ -597,6 +599,9 @@ const MUTANTS = [
   ['unload ground path ignores encroaching trailer', 'web/src/cattle-rules.ts',
     'if (!hazards.clearAt(nx, nz, CATTLE.cowRadius) || !clearOfVehicle(nx, nz, v)) {',
     'if (false) {'],
+  ['unload ground bump still scores', 'web/src/cattle-rules.ts',
+    'if (isCattleAboard(slot.state) && !isAlightingOnGround(slot)) return false;',
+    'if (isCattleAboard(slot.state)) return false;'],
   ['client skips board cooldown', 'web/src/cattle-rules.ts',
     'if (wouldScoreDrop(active, shiftKey, active.x, active.z) && cattleScoreCooldownLeft(slots, shiftKey, time) > 0) {',
     'if (false) {'],

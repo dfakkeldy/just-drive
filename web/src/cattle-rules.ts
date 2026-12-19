@@ -308,9 +308,14 @@ export function cattleFiredTag(f: CattleFacts): string {
   return f.carrier === 'roof' ? ' · bull on roof' : f.carrier === 'trailer' ? ' · trailer' : ' · led';
 }
 
+/** True when a trailer cow has already stepped off the ramp onto the ground during alighting. */
+export function isAlightingOnGround(s: Pick<CattleSlot, 'state' | 'alightCarrier' | 'boardProgress'>): boolean {
+  return s.state === 'alighting' && s.alightCarrier === 'trailer' && s.boardProgress >= CATTLE_ALIGHT_PHASES.rampDownWalkEnd;
+}
+
 /** Mark an animal as hit or startled: it stops following calmly, heads home, and never scores on this shift. */
 export function taintCattle(slot: CattleSlot, reason: 'hit' | 'startled'): boolean {
-  if (isCattleAboard(slot.state)) return false;
+  if (isCattleAboard(slot.state) && !isAlightingOnGround(slot)) return false;
   const fresh = !slot.tainted;
   slot.tainted = true;
   if (!slot.taintReason || reason === 'hit') slot.taintReason = reason;
@@ -837,9 +842,9 @@ export function stepCattle(
     const distToTrailer = v.trailerAttached ? Math.hypot(s.x - v.trailerX, s.z - v.trailerZ) : Infinity;
     const nearestBody = Math.min(distToCar, distToTrailer);
 
-    // Hit or fast pass while on the ground taints the animal: it never scores and heads home calmly.
-    if (!isCattleAboard(s.state)) {
-      if (nearestBody < CATTLE.hitRange && absSpeed > 0.4) {
+    // Hit or fast pass while on the ground (including the ground exit stage of unloading) taints the animal: never scores.
+    if (!isCattleAboard(s.state) || isAlightingOnGround(s)) {
+      if ((nearestBody < CATTLE.hitRange || (isAlightingOnGround(s) && !clearOfVehicle(s.x, s.z, v))) && absSpeed > 0.4) {
         const wasActive = s.state === 'following';
         if (taintCattle(s, 'hit') && wasActive) {
           notices.push({ text: 'Bumped too close. She is fine and headed home — no points.', tone: 'warn' });
@@ -1065,7 +1070,8 @@ export function stepCattle(
           const nx = s.footX + (s.toX - s.footX) * u;
           const nz = s.footZ + (s.toZ - s.footZ) * u;
           if (!hazards.clearAt(nx, nz, CATTLE.cowRadius) || !clearOfVehicle(nx, nz, v)) {
-            // Moving trailer or obstacle encroached on the ground exit path: settle safely without dragging.
+            // Moving trailer or obstacle encroached on the ground exit path: taint on vehicle bump and settle safely without dragging.
+            if (!clearOfVehicle(nx, nz, v) && absSpeed > 0.4) taintCattle(s, 'hit');
             rampFraction = 0; s.moving = false;
             if (hazards.clearAt(s.x, s.z, CATTLE.cowRadius) && clearOfVehicle(s.x, s.z, v)) {
               const settled = settleDrop(slots, s, s.alightCarrier, shiftKey, time, placeAt);
