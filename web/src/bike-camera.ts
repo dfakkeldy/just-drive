@@ -8,7 +8,7 @@ export class BikeCamera {
   update(camera: THREE.PerspectiveCamera, dt: number, view: 'chase' | 'seat', reset: boolean): void {
     const v = this.bike, eye = v.car.driverEye;
     if (view === 'seat') {
-      eye.getWorldPosition(camera.position); camera.rotation.set(v.pitch * (v.reducedMotion ? 0.35 : 1), -v.heading + v.whip, v.roll, 'YXZ');
+      eye.getWorldPosition(camera.position); camera.rotation.set(v.pitch, -v.heading + v.whip, v.roll, 'YXZ');
       const floor = this.terrain.heightAt(camera.position.x, camera.position.z,v.y); if (floor !== null) camera.position.y = Math.max(camera.position.y, floor + .5);
       if (camera.fov !== 74) { camera.fov = 74; camera.updateProjectionMatrix(); }
       this.ready = false; return;

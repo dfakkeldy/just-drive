@@ -23,6 +23,12 @@ const MUTATIONS = [
   ['old washboard cornering cut', 'vehicle.ts',
     'const corner = surf === SURFACES.washboard ? this.spec.cornering * 0.9 : this.spec.cornering;',
     'const corner = surf === SURFACES.washboard ? 1 : this.spec.cornering;', true],
+  ['old washboard skip grip cut in driftStep', 'vehicle.ts',
+    '    const skip = surf === SURFACES.washboard ? THREE.MathUtils.clamp(1 - (Math.abs(vf) - 6) / 40, 0.85, 1) : 1;\n    const g = this.driftGround;',
+    '    const skip = surf === SURFACES.washboard ? THREE.MathUtils.clamp(1 - (Math.abs(vf) - 5) / 15, 0.28, 1) : 1;\n    const g = this.driftGround;'],
+  ['old washboard cornering cut in driftStep', 'vehicle.ts',
+    '    const corner = surf === SURFACES.washboard ? this.spec.cornering * 0.9 : this.spec.cornering;\n    const lock = Math.min(this.spec.maxSteer',
+    '    const corner = surf === SURFACES.washboard ? 1 : this.spec.cornering;\n    const lock = Math.min(this.spec.maxSteer'],
   ['old washboard yaw wander', 'vehicle.ts',
     'this.heading += (this.random() - 0.5) * this.spec.washboardYaw * chatter * (1.2 - skip) * dt * 1.15;',
     'this.heading += (this.random() - 0.5) * this.spec.washboardYaw * Math.abs(vf) * (1.2 - skip) * dt * 6;'],
@@ -241,13 +247,18 @@ function verify(m, report = false) {
     const { terrain, roads } = straightWorld(3, true);
     const v = new Vehicle(makeRig(THREE), terrain, roads, 0, CAR_SPEC);
     v.canDrift = true; v.assist = 0; v.random = rng(0x44524946);
-    v.place(0, 0, 0); v.vz = -22; v.speed = 22;
-    let drifted = false;
-    for (let i = 0; i < 120; i++) {
-      v.update(1 / 120, { throttle: 1, steer: i < 40 ? 1 : -0.4, handbrake: i < 20 });
-      if (v.drift.active) drifted = true;
+    v.place(0, 0, 0); v.vz = -25; v.speed = 25;
+    let drifted = 0, maxLock = 0, peakSpeed = 0;
+    for (let i = 0; i < 180; i++) {
+      v.update(1 / 120, { throttle: 1, steer: i < 40 ? 1 : 0.6, handbrake: i < 18 });
+      if (v.drift.active) {
+        drifted++;
+        maxLock = Math.max(maxLock, Math.abs(v.steerAngle));
+        peakSpeed = Math.max(peakSpeed, v.speed * 3.6);
+      }
     }
-    assert.ok(drifted && Number.isFinite(v.x) && v.speed > 10, 'washboard driftStep engages and stays finite and controllable');
+    assert.ok(drifted >= 20 && Number.isFinite(v.x) && peakSpeed >= 88 && v.speed * 3.6 >= 72 && maxLock >= 0.035,
+      `washboard driftStep keeps speed and steering authority (steps=${drifted}, peak=${peakSpeed.toFixed(1)}, end=${(v.speed * 3.6).toFixed(1)}, lock=${maxLock.toFixed(3)})`);
   }
 
   // 5. Still reads as washboard (ripples, rattle sound, light shake) and respects reduced motion on car and bike.
@@ -299,16 +310,22 @@ function verify(m, report = false) {
       b.reducedMotion = reducedMotion;
       b.place(0, 0, 0);
       for (let i = 0; i < 120 * seconds; i++) b.update(BIKE_STEP, { throttle: 1, steer: 0, handbrake: false });
+      const kmh = b.speed * 3.6, end = [b.x, b.y, b.z, b.heading, b.speed], surface = b.surfaceName;
       const cam = new THREE.PerspectiveCamera();
-      b.pitch = 0.2;
-      new BikeCamera(b, terrain).update(cam, 1 / 60, 'seat', true);
-      return { kmh: b.speed * 3.6, end: [b.x, b.y, b.z, b.heading, b.speed], posedFront, posedRear, seatPitch: cam.rotation.x, surface: b.surfaceName };
+      const seat = new BikeCamera(b, terrain);
+      Object.assign(b, { airborne: true, y: 100.01, vy: -2, pitch: 2 * Math.PI, pitchRate: 0, airPitch: 2 * Math.PI, flightPeak: 101, jump: { airTime: 1.5, peakHeight: 1, distance: 20, pitchRotations: 1 } });
+      seat.update(cam, 1 / 120, 'seat', false);
+      const beforeLand = cam.quaternion.clone();
+      b.update(BIKE_STEP, { throttle: 0, steer: 0, handbrake: false });
+      seat.update(cam, 1 / 120, 'seat', false);
+      const flipJumpDeg = beforeLand.angleTo(cam.quaternion) * 180 / Math.PI;
+      return { kmh, end, posedFront, posedRear, flipJumpDeg, surface };
     };
     const bPaved = runBike(1, false), bGravel = runBike(3, false), bWash = runBike(3, true);
     assert.ok(bWash.kmh >= 120 && bWash.kmh <= bGravel.kmh + 0.1 && bGravel.kmh < bPaved.kmh, `bike washboard ${bWash.kmh.toFixed(1)} <= gravel ${bGravel.kmh.toFixed(1)} < paved ${bPaved.kmh.toFixed(1)}`);
     const bWashReduced = runBike(3, true, 0, true);
     assert.ok(bWash.posedFront > 0.01 && bWashReduced.posedFront === 0 && bWashReduced.posedRear === 0, 'bike reducedMotion mutes visual suspension bounce');
-    assert.ok(Math.abs(bWashReduced.seatPitch) < Math.abs(bWash.seatPitch) * 0.5, 'bike reducedMotion damps seat camera pitch');
+    assert.ok(bWashReduced.flipJumpDeg < 1, `bike reducedMotion does not snap camera on clean flip landing (${bWashReduced.flipJumpDeg.toFixed(1)} deg)`);
     assert.deepEqual(bWashReduced.end, bWash.end, 'bike reducedMotion leaves physics bit-identical');
     const bGrassPlain = runBike(3, false, 4, false, 6), bGrassNearWash = runBike(3, true, 4, false, 6);
     assert.equal(bGrassNearWash.surface, 'grass');
