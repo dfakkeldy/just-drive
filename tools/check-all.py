@@ -243,6 +243,57 @@ def main():
     if not args.only: chosen = [c for c in chosen if c['name'] not in covered]
     missing = [name for name in (args.only or []) if name not in {c['name'] for c in chosen}]
     if chosen: chosen = [compiler] + [c for c in chosen if c['name'] != 'tsc']
+    by_name = {c['name']: c for c in checks}
+    data_root = Path(os.path.realpath(ROOT / 'data'))
+    def ci_skips(check):
+        if check['mode'] == 'browser': return True
+        if hosts.get(check['name'], {}).get('where') in {'mac-only', 'apple'}: return True
+        if any(Path(os.path.realpath(ROOT / p)).is_relative_to(data_root) for p in check['needs'].split() if p != '-'): return True
+        mut = by_name.get(check['name'] + '-mutations')
+        if mut and (mut.get('notes') or '').startswith('includes-base') and ci_skips(mut): return True
+        return False
+    universal_tools = {'tools/check-all.py', 'tools/check-all.sh', 'tools/checks.tsv', 'tools/run-node-check.mjs'}
+    def direct_paths(check):
+        globs = check['globs'].split()
+        out = []
+        for p in paths:
+            if p not in universal_tools and p in dependencies[check['name']]: out.append(p); continue
+            if startup_path(p) and (check['name'] in STARTUP_PROOFS or check['mode'] == 'browser'): out.append(p); continue
+            if p.startswith(('server/', 'deploy/')) and check['name'].startswith(('site', 'pwa', 'mp')): out.append(p); continue
+            if any(fnmatch.fnmatchcase(p, g) for g in globs): out.append(p)
+        return out
+    def not_run_summary(executed_rows):
+        ran = {r[0] for r in executed_rows if r[1] in ('PASS', 'FAIL')}
+        for name in list(ran):
+            if (by_name.get(name, {}).get('notes') or '').startswith('includes-base'):
+                ran.add(name[:-len('-mutations')])
+        touched = [c for c in checks if any(covers(c, p, dependencies) for p in paths)]
+        missed = [c for c in touched if c['name'] not in ran and ci_skips(c)]
+        missed_covered = {c['name'][:-len('-mutations')] for c in missed if (c.get('notes') or '').startswith('includes-base')}
+        missed = [c for c in missed if c['name'] not in missed_covered]
+        if not missed: return 'Not run (CI skips too): none'
+        hits = {c['name']: direct_paths(c) for c in missed}
+        fanout = {}
+        for matched in hits.values():
+            for p in matched: fanout[p] = fanout.get(p, 0) + 1
+        def format_group(label, group, broad_limit=15):
+            if not group: return None
+            direct = [c for c in group if hits[c['name']]]
+            direct.sort(key=lambda c: (min(fanout[p] for p in hits[c['name']]), c['name']))
+            broad = sorted([c for c in group if not hits[c['name']]], key=lambda c: c['name'])
+            if direct:
+                shown = [c['name'] for c in direct]
+                if len(group) <= broad_limit: shown += [c['name'] for c in broad]
+                extra = len(group) - len(shown)
+                return f"{len(group)} {label} ({', '.join(shown)}{f', +{extra} broad' if extra else ''})"
+            if len(group) <= broad_limit:
+                return f"{len(group)} {label} ({', '.join(c['name'] for c in broad)})"
+            return f"{len(group)} {label} (broad match; use --list)"
+        parts = [part for part in (
+            format_group('CPU', [c for c in missed if c['mode'] != 'browser']),
+            format_group('browser', [c for c in missed if c['mode'] == 'browser']),
+        ) if part]
+        return 'Not run (CI skips too): ' + '; '.join(parts)
     if args.plan:
         # Run semantics, not listing semantics: --list adds browser rows for --for/--changed that a run leaves out.
         if missing:
@@ -262,6 +313,7 @@ def main():
         print('No checks selected for: ' + ', '.join(paths))
         print('check | result | exit code | seconds | first failing line')
         print('TOTAL 0.00s; exit '+str(2 if uncovered else 0)+'; 0 SKIP')
+        if args.changed or args.paths: print(not_run_summary([]))
         return 2 if uncovered else 0
     ordered = [compiler] + sorted(
         [c for c in chosen if c['name'] != 'tsc'],
@@ -272,7 +324,6 @@ def main():
     rows = []
     # --ci: rows that skip only because this host is not the Mac or has no data/ do not fail the run.
     tolerated = set()
-    data_root = Path(os.path.realpath(ROOT / 'data'))
     # With data absent, source-only checks still run. Do not manufacture a data folder.
     scratch_parent = Path(os.environ.get('MMM_CHECK_SCRATCH', os.environ.get('MMM_CHECK_PARENT', str(ROOT / 'data/work/checks')))).resolve()
     if (ROOT / 'data').is_dir(): scratch_parent.mkdir(parents=True, exist_ok=True)
@@ -486,6 +537,7 @@ def main():
         print('Slowest: ' + ', '.join(f'{r[0]} {r[3]:.1f}s' for r in sorted(rows, key=lambda r: r[3], reverse=True)[:5]) + '; use --quick to omit node-mutations.')
     print(f'TOTAL {elapsed:.2f}s; exit {code}; {skipped} SKIP' + (' (missing prerequisites; checks did not run)' if skipped else ''))
     if tolerated: print(f'CI: {len(tolerated)} SKIP rows need the Mac or data/ and do not fail this run; run them there')
+    if args.changed or args.paths: print(not_run_summary(rows))
     # A CI runner's evidence folder is gone after the job, so print the end of each failed row's log.
     if args.ci:
         for row in rows:

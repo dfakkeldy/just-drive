@@ -266,8 +266,71 @@ with tempfile.TemporaryDirectory(prefix='mmm-runner-test-') as folder:
     subprocess.run(['git','-C',str(fixture),'-c','core.hooksPath=/dev/null','-c','commit.gpgSign=false','-c','user.name=RunnerTest','-c','user.email=fixture@example.invalid','commit','--allow-empty','-qm','fixture'],check=True)
     subprocess.run(['git','-C',str(fixture),'update-ref','refs/remotes/origin/main','HEAD'],check=True)
     (fixture/'new-input.bin').write_text('untracked')
-    expect(['--changed'],0,('untracked | PASS',))
-    print('PASS untracked --changed input')
+    expect(['--changed'],0,('untracked | PASS','Not run (CI skips too): none'))
+    # Missed-checks summary: lists touched rows that did not run AND that CI skips too (land, Mac/apple, browser),
+    # omits rows CI will run, deduplicates includes-base pairs, works in the empty-selection branch, and keeps web/ lists short.
+    (fixture/'data/baked/terrain').mkdir(parents=True,exist_ok=True)
+    (fixture/'data/baked/terrain/manifest.json').write_text('{}')
+    table([
+        ('ci-mut',0,'node-mutations','web/src/feat.ts',''),
+        ('land-mut',0,'node-mutations','web/src/feat.ts','data/baked/terrain/manifest.json'),
+        ('apple-mut',0,'node-mutations','web/src/feat.ts',''),
+        ('pair',0,'node','web/src/feat.ts','data/baked/terrain/manifest.json'),
+        ('pair-mutations',0,'node-mutations','web/src/feat.ts','data/baked/terrain/manifest.json'),
+        ('feat-browser',0,'browser','web/src/feat.ts tools/only-browser-helper.mjs','data/baked/terrain/manifest.json'),
+        *[(f'other-{i:02d}-browser',0,'browser',f'tools/o{i}.mjs','') for i in range(18)],
+    ])
+    with (fixture/'tools/checks-hosts.tsv').open('a') as f: f.write('apple-mut\tapple\tno\tfixture\n')
+    with (fixture/'tools/checks.tsv').open() as f:
+        missed_rows=list(csv.DictReader(f,delimiter='\t'))
+    for r in missed_rows:
+        r['notes']='includes-base' if r['name']=='pair-mutations' else '-'
+    with (fixture/'tools/checks.tsv').open('w') as f:
+        w=csv.DictWriter(f,fieldnames=[*missed_rows[0].keys()],delimiter='\t');w.writeheader();w.writerows(missed_rows)
+    (fixture/'.gitignore').write_text('*\n!web/\n!web/src/\n!web/src/feat.ts\n!tools/\n!tools/only-browser-helper.mjs\n')
+    (fixture/'web/src').mkdir(parents=True,exist_ok=True)
+    (fixture/'web/src/feat.ts').write_text('export const x = 1;\n')
+    # --changed --quick: land-mut, apple-mut, pair-mutations are not run and CI skips them; ci-mut is omitted because CI runs it;
+    # feat-browser is named directly while the 18 broad web/ browser rows collapse to +18 broad.
+    expect(['--changed','--quick'],0,
+           ('Not run (CI skips too): 3 CPU (apple-mut, land-mut, pair-mutations); 19 browser (feat-browser, +18 broad)',),
+           ('ci-mut',))
+    # Without --quick (with data/ present): all CPU rows run; only browser rows remain in the missed list.
+    expect(['--changed'],0,
+           ('Not run (CI skips too): 19 browser (feat-browser, +18 broad)',),
+           ('CPU (',))
+    # Missing data/: land-mut and pair-mutations skip (not run), apple-mut runs; pair is deduplicated under pair-mutations.
+    (fixture/'data/baked/terrain/manifest.json').unlink()
+    expect(['--changed'],2,
+           ('apple-mut | PASS','Not run (CI skips too): 2 CPU (land-mut, pair-mutations); 19 browser (feat-browser, +18 broad)'))
+    (fixture/'data/baked/terrain/manifest.json').write_text('{}')
+    # Running everything including --browser leaves nothing missed.
+    expect(['--changed','--browser'],0,('Not run (CI skips too): none',))
+    # Bare run (no --changed/--for), --plan and --list do not emit the missed-checks summary.
+    expect(['--only','pair'],0,absent=('Not run (CI skips too):',))
+    expect(['--changed','--plan'],0,absent=('Not run (CI skips too):',))
+    expect(['--changed','--list'],0,absent=('Not run (CI skips too):',))
+    # More than 15 direct matches (e.g. a hub file like main.ts): never hide any direct match behind a cap.
+    table([
+        *[(f'direct-{i:02d}-browser',0,'browser','web/src/hub.ts','') for i in range(18)],
+        *[(f'broad-{i:02d}-browser',0,'browser',f'tools/b{i}.mjs','') for i in range(5)],
+    ])
+    (fixture/'.gitignore').write_text('*\n!web/\n!web/src/\n!web/src/hub.ts\n!web/src/unmatched.ts\n!tools/\n!tools/only-browser-helper.mjs\n')
+    (fixture/'web/src/feat.ts').unlink()
+    (fixture/'web/src/hub.ts').write_text('export const hub = 1;\n')
+    hub_expected = 'Not run (CI skips too): 23 browser (' + ', '.join(f'direct-{i:02d}-browser' for i in range(18)) + ', +5 broad)'
+    expect(['--changed'],0,(hub_expected,))
+    # Broad-only > 15 rows (no direct match): stay short instead of listing arbitrary rows.
+    (fixture/'web/src/hub.ts').unlink()
+    (fixture/'web/src/unmatched.ts').write_text('export const u = 1;\n')
+    expect(['--changed'],0,('Not run (CI skips too): 23 browser (broad match; use --list)',))
+    (fixture/'web/src/unmatched.ts').unlink()
+    # When a change touches ONLY a browser row (empty CPU selection), the early-return path still prints the missed list.
+    table([('feat-browser',0,'browser','tools/only-browser-helper.mjs','data/baked/terrain/manifest.json')])
+    (fixture/'tools/only-browser-helper.mjs').write_text('// browser only\n')
+    expect(['--changed'],0,('No checks selected for: tools/only-browser-helper.mjs','Not run (CI skips too): 1 browser (feat-browser)'))
+    (fixture/'tools/only-browser-helper.mjs').unlink()
+    print('PASS untracked --changed input and missed-checks summary')
     for orphan in ['orphan-check.mjs','check-orphan.py','check_orphan.py','orphan-browser.mjs','orphan-regressions.sh','check-orphan.mjs','orphan-check.py','orphan-suite.mjs','orphan-shots.sh']:
         path=fixture/'tools'/orphan;path.touch();result=run('--list');assert result.returncode==1 and ('UNREGISTERED check: '+orphan) in result.stderr;path.unlink()
     (fixture/'tools/orphan-check.mjs').touch()

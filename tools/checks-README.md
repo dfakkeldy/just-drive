@@ -23,6 +23,8 @@ costly stand-in proofs described below. Publish builds keep their own type check
 - `--changed` includes committed/staged/working differences and untracked files
   from Git's NUL-delimited status. Prose and housekeeping (`*.md`, `docs/`,
   `.gitignore`, `LICENSE`) print `NO CHECK NEEDED` and do not affect the result.
+  A run with `--changed` or `--for` ends with a `Not run (CI skips too):` line
+  listing touched rows that did not run and that CI will not run either.
 - Other uncovered paths print `NO CHECK COVERS`. Selected rows still execute;
   the final exit is 2 unless a row failed, in which case it is 1.
 
