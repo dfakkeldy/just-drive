@@ -11,8 +11,8 @@ import { relative, resolve } from 'node:path';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const GOLDEN_COMMIT = 'd4a79161662c92ea88fe0db3d51a613203d0a1c7';
-// Review note: Eased washboard grip, skip, rolling resistance, wander, ridge depth and bike washboard cap so Mabou Mines Road drives at 120 km/h; all specs, draw counts and non-washboard surfaces are unchanged.
+const GOLDEN_COMMIT = '3de09946cb5c53c946fa7c5c1f0b8533986a67ee';
+// Review note: Eased washboard grip, skip, rolling resistance, high-speed yaw chatter, ridge depth and bike washboard cap so Mabou Mines Road drives at 120 km/h; all specs, draw counts and non-washboard surfaces are unchanged.
 const RECORD_PROCEDURE = 'A deliberate change to driving: run node tools/vehicle-nits-check.mjs --record on the new code, paste the goldens with the commit SHA and one line that says what changed and why; a reviewer must see that line.';
 const N = 5000, MIXED_N = 4500, dt = 1 / 120;
 // Paste the --record output here. SHA-256 consumes little-endian Float64 values,
@@ -22,14 +22,14 @@ const GOLDEN = {
   "car": {
     "spec": "718a49190e4b6e1d595bbc90dc1efdfe5115f4070d5b48c2041a92696ab14f28",
     "washboard": {
-      "state": "d06aab4d48b1ee4866db04ee54fc9cab9d970ba5602a6447d7974b767ea3f71b",
+      "state": "cc142e03b5eb5d683cfb4f205c7e84416d10b2bd4c3b9ceabd79dfdf1eb12448",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "e81d5f1773d1b9005e79682245b2ce29d6810dfcfbc14857d885ac6ae89a031f",
+      "state": "b6ae7b4a0f36dbdc222a1bdc64bb7e50b90a3631dc5b218659b1ead7f8cedd75",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -42,14 +42,14 @@ const GOLDEN = {
   "sxs": {
     "spec": "1fadc6d0b6395780f4a29783a8e884148c8e6deb8df266b1beb35a765219b634",
     "washboard": {
-      "state": "c302ba18df214e5cd9e857e25c3257cccdb17544358f2ca35069f32614af8307",
+      "state": "351d5897ae81cd9508e0627116f6ce7dc4e5a0a91fdc118254a04bd48acefc11",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "528595657ce630d62ac442b3d9d0eaf79ae47a587c812643b850c771f721e053",
+      "state": "e7df4023e54e008b0478d85afef198a8c33735a9ff44097aa21e27bd7847faef",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -62,14 +62,14 @@ const GOLDEN = {
   "sxs-utility": {
     "spec": "c1c1c4a675065a3122426d22b7121c87d2fe34f1d475dd2f926ca93c83ac6c6d",
     "washboard": {
-      "state": "74fb7b80f24ed31f98c609b8d5b31ce810f18c15c8b3cb2b52a43934cc21f627",
+      "state": "68cbce6603a21fd308cf5a4876744041ab7194136bfc95973961b76837375481",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "71050525074f5e054ce01be1467955c84fa11dea04501e25859a01555ccc136f",
+      "state": "3e30311ab700619aeabfae439b83a890d4d902655742c7b7e517b3becad10010",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -82,14 +82,14 @@ const GOLDEN = {
   "sxs-crew": {
     "spec": "ce318719d6328e7f47811b647b0a83e824b325239fa2007346974539b85cf873",
     "washboard": {
-      "state": "8b3d3699f90790950bff5d845f0272831e9b0eb82d81bf2c0c8a6037e53766da",
+      "state": "1a458e7a8f8f4eb9296df8741a17edd0c1a8dc01b0a16d4c815e0190bf42a728",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "f82d5eae00e3e585247586223fb7cf7412f669becbfb1acf1aa6e448c7656e27",
+      "state": "9a06e58c15b6bb9704942c813093db35bea85aec6cd55b1f7e62c975591b698a",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -102,14 +102,14 @@ const GOLDEN = {
   "sxs-cabin": {
     "spec": "7942e6687bcf14f32d812d50990a14e5bb2719b4323a089c8329ad49cbcb783e",
     "washboard": {
-      "state": "7d66a49b50b55c1854abbcfb6d64b8a53d76c63546a286649d7ea88b5fde1178",
+      "state": "3e67177124c2436da129c816857fad728352274f3a3fbbe4a6f0f47f4ab1daeb",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "ffb2bfa4744bf4a426cc44f5b51206de25ed799f957ea2604e9d98aaaadc444f",
+      "state": "edb313c2a9f2e069945fd320a14924537e56c7905e64e6abd3f879237abd4009",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -122,14 +122,14 @@ const GOLDEN = {
   "truck": {
     "spec": "4de0b8beb50d0b8d8194b6ea14586d031a879a538bc8659a2a02b59ac19b5d93",
     "washboard": {
-      "state": "1404f09b8bb3bfc3b9a75f081e129684725622f53c9e91e7a3386b3525278de6",
+      "state": "bd78a8aa928fac7f0b31f34729354b62e9eadd423bcbea62305deae9f6f63546",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "cf12efad0aeb3fa7f004f7ffeae2d7e346242214e061c57fcff1ef00cbb18aeb",
+      "state": "1bf76be7b36adf13c07cf2a1fe09dd1e43773d4caf97a3dc45b6d3afc919fcbb",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
