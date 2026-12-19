@@ -72,12 +72,14 @@ try {
       const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
       a.fromBufferAttribute(pos, i0).applyMatrix4(mesh.matrixWorld); b.fromBufferAttribute(pos, i1).applyMatrix4(mesh.matrixWorld); c.fromBufferAttribute(pos, i2).applyMatrix4(mesh.matrixWorld);
       assert.ok([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z].every(Number.isFinite), 'non-finite vertex');
-      na.fromBufferAttribute(norm, i0).applyMatrix3(nm); nb.fromBufferAttribute(norm, i1).applyMatrix3(nm); nc.fromBufferAttribute(norm, i2).applyMatrix3(nm);
-      for (const nv of [na, nb, nc]) assert.ok(Number.isFinite(nv.x + nv.y + nv.z) && Math.abs(nv.length() - 1) < 0.08, `bad normal len=${nv.length().toFixed(3)}`);
+      if (norm) {
+        na.fromBufferAttribute(norm, i0).applyMatrix3(nm); nb.fromBufferAttribute(norm, i1).applyMatrix3(nm); nc.fromBufferAttribute(norm, i2).applyMatrix3(nm);
+        for (const nv of [na, nb, nc]) assert.ok(Number.isFinite(nv.x + nv.y + nv.z) && Math.abs(nv.length() - 1) < 0.08, `bad normal len=${nv.length().toFixed(3)}`);
+      } else assert.ok(mat.type === 'MeshBasicMaterial', 'lit geometry needs normals');
       ab.subVectors(b, a); ac.subVectors(c, a); gn.crossVectors(ab, ac);
       const len = gn.length(); if (len < 1e-10) continue;
       gn.multiplyScalar(1 / len);
-      assert.ok(gn.dot(na.clone().add(nb).add(nc)) > 0, 'winding disagrees with vertex normals');
+      if (norm) assert.ok(gn.dot(na.clone().add(nb).add(nc)) > 0, 'winding disagrees with vertex normals');
       const c0 = vc(i0), c1 = vc(i1), c2 = vc(i2);
       tris.push({ a: a.clone(), b: b.clone(), c: c.clone(), cx: (a.x + b.x + c.x) / 3, cy: (a.y + b.y + c.y) / 3, cz: (a.z + b.z + c.z) / 3, gn: gn.clone(), area: len * 0.5, col: [(c0[0] + c1[0] + c2[0]) / 3, (c0[1] + c1[1] + c2[1]) / 3, (c0[2] + c1[2] + c2[2]) / 3] });
     }
