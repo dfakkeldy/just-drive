@@ -113,6 +113,7 @@ export function multiplayerSwitch(host: Host) {
   if (host.params.get('mp') === '0') on = false;
   let consent = false, generation = 0, loading = false, failed = false, titleMounted = false;
   let pageHidden = false;
+  let savedOnPage = false;
   let observedStored: StoredMultiplayerChoice | null = readStoredSnapshot();
   let hiddenSnapshot: StoredMultiplayerChoice | null | undefined = undefined;
   let status = '';
@@ -120,6 +121,7 @@ export function multiplayerSwitch(host: Host) {
 
   const stop = () => { generation++; loading = false; current?.dispose(); current = null; failed = false; };
   const remember = () => {
+    savedOnPage = true;
     save('mmm.mp', on ? '1' : '0');
     save('mmm.mp.room', code);
     const prev = Number(saved('mmm.mp.at') ?? '0');
@@ -349,6 +351,14 @@ export function multiplayerSwitch(host: Host) {
     },
     /** Re-read saved choice and its revision stamp so navigation can tell older saved values from newer ones. */
     get storedSnapshot(): StoredMultiplayerChoice | null { return readStoredSnapshot(); },
+    /** The storage snapshot last observed when this page booted or accepted a choice. */
+    get observedSnapshot(): StoredMultiplayerChoice | null { return observedStored; },
+    /** True only while this page has never saved or consented to a choice and storage still matches boot. */
+    get unstartedOverride(): boolean {
+      if (savedOnPage || consent) return false;
+      const now = readStoredSnapshot();
+      return observedStored === null ? now === null : !!now && sameSnapshot(observedStored, now);
+    },
     restoreChoice(choice: MultiplayerChoice): void { change(choice.on, roomCode(choice.room ?? '') ?? ''); },
     /** Dev checks can inspect the live instance, without importing it while Off. */
     get current() { return current; },

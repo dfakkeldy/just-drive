@@ -176,7 +176,7 @@ export function requestPosition(geo: Pick<Geolocation, 'getCurrentPosition'> | u
 
 export const START_HERE_KEY = 'mmm.start-here';
 type TabStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-interface PendingStart extends MapPoint { multiplayer: MultiplayerChoice; stored?: StoredMultiplayerChoice | null }
+interface PendingStart extends MapPoint { multiplayer: MultiplayerChoice; stored?: StoredMultiplayerChoice | null; unstarted?: boolean }
 const validChoice = (value: unknown): value is MultiplayerChoice => {
   if (!value || typeof value !== 'object') return false;
   const choice = value as { on?: unknown; room?: unknown };
@@ -196,6 +196,7 @@ export function resolveStartHereMultiplayer(
   carried: MultiplayerChoice,
   arrived: StoredMultiplayerChoice | null,
   departed?: StoredMultiplayerChoice | null,
+  unstartedOverride = false,
 ): MultiplayerChoice {
   if (!arrived) {
     // Storage unreadable on arrival: keep public Open road only when storage was also unreadable on departure.
@@ -209,6 +210,17 @@ export function resolveStartHereMultiplayer(
     if (carried.on && !carried.room) return { on: false, room: null };
     if (departed?.choice) return { on: false, room: null };
     return carried;
+  }
+  // A carried public On with a stored Off on arrival gives Off, always.
+  if (carried.on && !carried.room && !arrived.choice.on) return arrived.choice;
+  // A carried public On never overrides a stored private room on arrival.
+  if (carried.on && !carried.room && arrived.choice.on && arrived.choice.room) return arrived.choice;
+  // A carried private room beats a stored Off only when this page never saved or consented and storage is unchanged.
+  if (carried.on && carried.room && !arrived.choice.on) {
+    if (unstartedOverride && departed && sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) {
+      return carried;
+    }
+    return arrived.choice;
   }
   if (departed) {
     if (sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) return carried;
@@ -231,6 +243,7 @@ export function takePoint(store: TabStore | undefined, area: string, now = Date.
     const choice = value.multiplayer;
     if (!validChoice(choice)) return null;
     if (value.stored !== undefined && !validStoredSnapshot(value.stored)) return null;
+    if (value.unstarted !== undefined && typeof value.unstarted !== 'boolean') return null;
     const point: PendingStart = {
       e: value.e, n: value.n, multiplayer: { on: choice.on, room: choice.room },
       ...(value.stored !== undefined ? {
@@ -239,6 +252,7 @@ export function takePoint(store: TabStore | undefined, area: string, now = Date.
           at: value.stored.at,
         } : null,
       } : {}),
+      ...(value.unstarted !== undefined ? { unstarted: value.unstarted } : {}),
     };
     if (isMidBox(mid)) return holdsBox(point, mid) ? point : null;
     return pickArea(point, area) === area ? point : null;
@@ -253,12 +267,15 @@ export function carryPoint(
   now = Date.now(),
   multiplayer: MultiplayerChoice = { on: false, room: null },
   stored?: StoredMultiplayerChoice | null,
+  unstarted?: boolean,
 ): boolean {
   try {
     if (!store) return false;
-    const payload = stored !== undefined
-      ? { e: point.e, n: point.n, area, time: now, multiplayer, stored }
-      : { e: point.e, n: point.n, area, time: now, multiplayer };
+    const payload = {
+      e: point.e, n: point.n, area, time: now, multiplayer,
+      ...(stored !== undefined ? { stored } : {}),
+      ...(unstarted !== undefined ? { unstarted } : {}),
+    };
     store.setItem(START_HERE_KEY, JSON.stringify(payload));
     return true;
   } catch { return false; }
@@ -324,7 +341,7 @@ interface StartHereOptions {
   boundsExtension?: Bounds | null;
   mid?: MidBox | null;
   readAreaBoxes?: () => Promise<readonly { id: string; box: MidBox }[]>;
-  multiplayer?: { readonly choice: MultiplayerChoice; readonly storedChoice: MultiplayerChoice | null; readonly storedSnapshot?: StoredMultiplayerChoice | null; restoreChoice(choice: MultiplayerChoice): void } | null;
+  multiplayer?: { readonly choice: MultiplayerChoice; readonly storedChoice: MultiplayerChoice | null; readonly storedSnapshot?: StoredMultiplayerChoice | null; readonly observedSnapshot?: StoredMultiplayerChoice | null; readonly unstartedOverride?: boolean; restoreChoice(choice: MultiplayerChoice): void } | null;
   place: (start: RoadStart) => boolean;
 }
 /** Main's only integration call. No location read until a tap, no point in a URL,
@@ -390,11 +407,14 @@ export function startHere(options: StartHereOptions): void {
         if (area === options.area) { begin(result.point); return; }
         const multiplayer = options.multiplayer?.choice ?? { on: false, room: null };
         const stored = options.multiplayer
-          ? (options.multiplayer.storedSnapshot !== undefined
-            ? options.multiplayer.storedSnapshot
-            : (options.multiplayer.storedChoice ? { choice: options.multiplayer.storedChoice, at: null } : null))
+          ? (options.multiplayer.observedSnapshot !== undefined
+            ? options.multiplayer.observedSnapshot
+            : options.multiplayer.storedSnapshot !== undefined
+              ? options.multiplayer.storedSnapshot
+              : (options.multiplayer.storedChoice ? { choice: options.multiplayer.storedChoice, at: null } : null))
           : undefined;
-        if (!carryPoint(store, result.point, area, Date.now(), multiplayer, stored)) { say('This tab cannot carry your location to another area.' + USUAL); start.click(); return; }
+        const unstarted = options.multiplayer?.unstartedOverride === true ? true : undefined;
+        if (!carryPoint(store, result.point, area, Date.now(), multiplayer, stored, unstarted)) { say('This tab cannot carry your location to another area.' + USUAL); start.click(); return; }
         generation++;
         location.assign(startHereAddress(options.site, area, new URL(location.href), multiplayer));
       };
@@ -420,7 +440,7 @@ export function startHere(options: StartHereOptions): void {
         const arrived = options.multiplayer.storedSnapshot !== undefined
           ? options.multiplayer.storedSnapshot
           : (options.multiplayer.storedChoice ? { choice: options.multiplayer.storedChoice, at: null } : null);
-        options.multiplayer.restoreChoice(resolveStartHereMultiplayer(pending.multiplayer, arrived, pending.stored));
+        options.multiplayer.restoreChoice(resolveStartHereMultiplayer(pending.multiplayer, arrived, pending.stored, pending.unstarted === true));
         // Remove stale invitation/override parameters too, so a later reload keeps this choice.
         // Only multiplayer settings enter the URL; the point is never passed to history.
         const url = new URL(location.href);

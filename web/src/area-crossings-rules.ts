@@ -298,18 +298,22 @@ export function resolveCrossingMultiplayer(
       if (!handoff.room || departedStored?.choice) return { on: false, room: null };
       return handoff;
     }
+    // Stored Off on arrival always wins over a carried On, public or private.
+    if (!arrivedStored.choice.on) return arrivedStored.choice;
+    // A carried public Open road never overrides a stored private room on arrival.
+    if (!handoff.room && arrivedStored.choice.room) return arrivedStored.choice;
     if (departedStored) {
       if (sameMultiplayerChoice(departedStored.choice, arrivedStored.choice) && departedStored.at === arrivedStored.at) {
         return handoff;
       }
       return arrivedStored.choice;
     }
-    if (!arrivedStored.choice.on) return arrivedStored.choice;
     if (handoff.room && !arrivedStored.choice.room) return handoff;
     return arrivedStored.choice;
   }
   if (!stored) return handoff.room ? handoff : { on: false, room: null };
   if (!stored.on) return stored;
+  if (!handoff.room && stored.room) return stored;
   if (handoff.room && !stored.room) return handoff;
   return stored;
 }

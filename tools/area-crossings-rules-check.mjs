@@ -401,6 +401,25 @@ function verifySuite(mod) {
     { on: false, room: null },
     'newer Off save with bumped stamp overrides private room handoff',
   );
+  // Stored Off on arrival always wins over carried On (public or private), even when departed === arrived.
+  const snapOff = { choice: { on: false, room: null }, at: '200' };
+  assert.deepEqual(
+    resolveCrossingMultiplayer({ on: true, room: null }, snapOff.choice, snapOff, snapOff),
+    { on: false, room: null },
+    'stored Off saved before departure beats carried public Open road',
+  );
+  assert.deepEqual(
+    resolveCrossingMultiplayer({ on: true, room: 'abcd' }, snapOff.choice, snapOff, snapOff),
+    { on: false, room: null },
+    'stored Off saved before departure beats carried private room',
+  );
+  // Stored private room saved before departure beats carried public Open road.
+  const snapPriv = { choice: { on: true, room: 'wxyz' }, at: '200' };
+  assert.deepEqual(
+    resolveCrossingMultiplayer({ on: true, room: null }, snapPriv.choice, snapPriv, snapPriv),
+    { on: true, room: 'wxyz' },
+    'stored private room saved before departure beats carried public Open road',
+  );
   assert.deepEqual(resolveCrossingMultiplayer({ on: true, room: null }, null), { on: false, room: null }, 'unavailable arrival storage fails public handoff to Off');
   assert.deepEqual(
     resolveCrossingMultiplayer({ on: true, room: null }, null, { choice: { on: true, room: null }, at: '100' }, null),
@@ -711,6 +730,8 @@ if (process.argv.includes('--mutations')) {
     ['curved-corridor-ignored', 'area-crossings-rules.ts', 'if (onRoadCorridor && !onRoadCorridor(hitX, hitZ, c)) continue;', ''],
     ['gallery-clock-dropped', 'area-crossings-rules.ts', "query.set('playerDate', runtime.effectivePlayerDate);", ''],
     ['mp-off-re-enabled', 'area-crossings-rules.ts', 'if (!handoff || !handoff.on) return null;', 'if (!handoff) return null;'],
+    ['mp-stored-off-beaten-by-unchanged-on', 'area-crossings-rules.ts', 'if (!arrivedStored.choice.on) return arrivedStored.choice;', ''],
+    ['mp-stored-private-beaten-by-public', 'area-crossings-rules.ts', 'if (!handoff.room && arrivedStored.choice.room) return arrivedStored.choice;', ''],
     ['mp-older-open-beats-private', 'area-crossings-rules.ts', 'if (sameMultiplayerChoice(departedStored.choice, arrivedStored.choice) && departedStored.at === arrivedStored.at) {', 'if (false) {'],
     ['mp-unknown-open-beats-private', 'area-crossings-rules.ts', 'if (handoff.room && !stored.room) return handoff;', ''],
     ['mp-unreadable-arrival-public', 'area-crossings-rules.ts', 'if (!handoff.room) return { on: false, room: null };', ''],

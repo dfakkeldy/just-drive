@@ -113,6 +113,13 @@ function handoff(m) {
   assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:null},{choice:null,at:null},{choice:{on:true,room:null},at:'100'}),{on:false,room:null},'cleared arrival storage fails public handoff to Off');
   assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:null},null,undefined),{on:false,room:null},'unknown departure + unreadable arrival fails public handoff to Off');
   assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:null},null,null),{on:true,room:null},'consistently blocked storage preserves Open road choice');
+  // Stored Off or private room saved before departure beats carried public Open road; private room beats stored Off only for unstarted overrides.
+  const snapOff={choice:{on:false,room:null},at:'200'}, snapPriv={choice:{on:true,room:'wxyz'},at:'200'};
+  assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:null},snapOff,snapOff),{on:false,room:null},'carried public On with stored Off gives Off always');
+  assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:null},snapPriv,snapPriv),{on:true,room:'wxyz'},'carried public On with stored private room gives private room');
+  assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:'abcd'},snapOff,snapOff),{on:false,room:null},'carried private room with stored Off gives Off when unstarted state is unknown');
+  assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:'abcd'},snapOff,snapOff,false),{on:false,room:null},'carried private room after page saved gives Off');
+  assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:'abcd'},snapOff,snapOff,true),{on:true,room:'abcd'},'unstarted private invitation beats unchanged older stored Off');
   // Malformed stored snapshot is rejected by takePoint.
   store.setItem(m.START_HERE_KEY,JSON.stringify({...point,area:'judique',time:100,multiplayer:{on:true,room:'abcd'},stored:{choice:{on:'bad',room:null},at:null}}));
   assert.equal(m.takePoint(store,'judique',100),null,'malformed stored snapshot rejected');
@@ -601,11 +608,14 @@ if(process.argv.includes('--mutations'))for(const [name,from,to] of [
   ['wrong area box','616076, 5095140','616176, 5095140'],
   ['playable bounds ignored', 'const playable: [number, number] | null = bounds', 'const playable: [number, number] | null = false && bounds'],
   ['stale invitation retained', "query.delete('room');", '/* stale room retained */'],
-  ['handoff choice ignored','options.multiplayer.restoreChoice(resolveStartHereMultiplayer(pending.multiplayer, arrived, pending.stored));','/* choice restore removed */'],
+  ['handoff choice ignored','options.multiplayer.restoreChoice(resolveStartHereMultiplayer(pending.multiplayer, arrived, pending.stored, pending.unstarted === true));','/* choice restore removed */'],
   ['navigation choice ignored', 'options.multiplayer?.choice ??', 'undefined ??'],
   ['driveway allowed','[1, 2, 3].includes','[1, 2, 3, 4].includes'],
   ['building ignored','if (buildings.some(', 'if (false && buildings.some('],
-  ['arrival stored choice ignored', 'resolveStartHereMultiplayer(pending.multiplayer, arrived, pending.stored)', 'pending.multiplayer'],
+  ['arrival stored choice ignored', 'resolveStartHereMultiplayer(pending.multiplayer, arrived, pending.stored, pending.unstarted === true)', 'pending.multiplayer'],
+  ['public On ignores stored Off', 'if (carried.on && !carried.room && !arrived.choice.on) return arrived.choice;', '/* rule 2 removed */'],
+  ['public On ignores stored private room', 'if (carried.on && !carried.room && arrived.choice.on && arrived.choice.room) return arrived.choice;', '/* rule 4 removed */'],
+  ['saved private room ignores stored Off', 'if (unstartedOverride && departed && sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) {', 'if (departed && sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) {'],
   ['older saved choice beats URL', 'if (sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) return carried;', '/* older saved choice wins */'],
   ['unknown-age Open road beats private room', 'if (carried.room && !arrived.choice.room) return carried;', '/* private room downgraded */'],
   ['unreadable arrival allows public Open road', 'if (carried.on && !carried.room) return { on: false, room: null };\n    return carried;', 'return carried;'],

@@ -381,6 +381,98 @@ console.log('PASS actual Room game-sync: host assignment broadcasts/saves; guest
     });
     assert.deepEqual(clearedOpen.connections, [], 'cleared arrival storage must not authorize public Open road');
     assert.equal(clearedOpen.choice.on, false);
+
+    // Direct resolver checks: stored Off or private room saved before departure beats carried public On,
+    // and carried private room with stored Off fails to Off unless known to be an unstarted override.
+    const snapOff = { choice: { on: false, room: null }, at: '200' };
+    const snapPriv = { choice: { on: true, room: 'wxyz' }, at: '200' };
+    assert.deepEqual(
+      startHereMod.resolveStartHereMultiplayer({ on: true, room: null }, snapOff, snapOff),
+      { on: false, room: null },
+      'carried public On with stored Off on arrival always gives Off',
+    );
+    assert.deepEqual(
+      startHereMod.resolveStartHereMultiplayer({ on: true, room: null }, snapPriv, snapPriv),
+      { on: true, room: 'wxyz' },
+      'carried public On with stored private room never arrives on public Open road',
+    );
+    assert.deepEqual(
+      startHereMod.resolveStartHereMultiplayer({ on: true, room: 'abcd' }, snapOff, snapOff),
+      { on: false, room: null },
+      'carried private room with stored Off gives Off when page override state is unknown',
+    );
+
+    // End-to-end Start Here when another tab saves Off or private room BEFORE this tab leaves.
+    const beforeLeaveJourney = async ({ saved, query, beforeLeave, onMabou }) => {
+      const local = makeStorage(saved), session = makeStorage();
+      let pg = openPage(`https://justdrive.fakkeldy.ca/mabou?title=1&${query}`, local, session);
+      try {
+        const mp = multiplayerSwitch({ params: new URLSearchParams(location.search), area: 'mabou', touch: false });
+        pg.mountTitle(); await pg.flush();
+        if (onMabou) onMabou(pg, mp);
+        if (beforeLeave) beforeLeave(local);
+        navigator.geolocation = { getCurrentPosition: (ok) => ok({ coords: { latitude: 45.878, longitude: -61.492, accuracy: 10 } }) };
+        startHereMod.startHere({
+          mode: 'explore', era: 'today', area: 'mabou', site: { brand: 'just', area: 'mabou' },
+          village: [624271, 5103301], roads: [{ kind: 2, pts: [[-100, 0], [100, 0]] }], buildings: [], bounds: null,
+          multiplayer: mp, place: () => true,
+        });
+        pg.document.getElementById('titleStartHere').click();
+        await pg.flush();
+        assert.equal(pg.navigations.length, 1);
+        const nextUrl = new URL(pg.navigations[0], 'https://justdrive.fakkeldy.ca/').href;
+        pg.close();
+        pg = openPage(nextUrl, local, session);
+        const arrived = multiplayerSwitch({ params: new URLSearchParams(location.search), area: 'judique', touch: false });
+        pg.mountTitle();
+        startHereMod.startHere({
+          mode: 'explore', era: 'today', area: 'judique', site: { brand: 'just', area: 'judique' },
+          village: [623244, 5078756], roads: [{ kind: 2, pts: [[-100, 0], [100, 0]] }], buildings: [], bounds: null,
+          multiplayer: arrived, place: () => true,
+        });
+        await pg.flush();
+        arrived.update(0.1, {}, true); await pg.flush(); await pg.flush();
+        return { choice: arrived.choice, connections: pg.connections.map((c) => ({ area: c.area, room: c.room })), savedNow: local.getItem('mmm.mp') };
+      } finally { pg.close(); }
+    };
+
+    const pubOffBeforeLeave = await beforeLeaveJourney({
+      saved: { 'mmm.mp': '1', 'mmm.mp.room': '', 'mmm.mp.at': '100' },
+      query: 'mode=explore',
+      beforeLeave: (l) => { l.setItem('mmm.mp', '0'); l.setItem('mmm.mp.at', '200'); },
+    });
+    assert.deepEqual(pubOffBeforeLeave.connections, [], 'Off saved before Start Here departure beats carried public On');
+    assert.equal(pubOffBeforeLeave.choice.on, false);
+    assert.equal(pubOffBeforeLeave.savedNow, '0');
+
+    const pubPrivBeforeLeave = await beforeLeaveJourney({
+      saved: { 'mmm.mp': '1', 'mmm.mp.room': '', 'mmm.mp.at': '100' },
+      query: 'mode=explore',
+      beforeLeave: (l) => { l.setItem('mmm.mp', '1'); l.setItem('mmm.mp.room', 'wxyz'); l.setItem('mmm.mp.at', '200'); },
+    });
+    assert.deepEqual(pubPrivBeforeLeave.connections, [{ area: 'judique', room: 'wxyz' }], 'private room saved before Start Here departure beats carried public Open road');
+    assert.deepEqual(pubPrivBeforeLeave.choice, { on: true, room: 'wxyz' });
+
+    const savedPrivOffBeforeLeave = await beforeLeaveJourney({
+      saved: { 'mmm.mp': '1', 'mmm.mp.room': 'abcd', 'mmm.mp.at': '100' },
+      query: 'room=abcd',
+      onMabou: (pg) => {
+        const input = pg.title.querySelector('.mpJoin input');
+        input.value = 'abcd'; input.dispatch('input');
+        pg.title.querySelector('.mpUse').click();
+      },
+      beforeLeave: (l) => { l.setItem('mmm.mp', '0'); l.setItem('mmm.mp.at', '999999'); },
+    });
+    assert.deepEqual(savedPrivOffBeforeLeave.connections, [], 'Off saved before departure beats a private room this page already saved');
+    assert.equal(savedPrivOffBeforeLeave.choice.on, false);
+
+    const inviteOffBeforeLeave = await beforeLeaveJourney({
+      saved: { 'mmm.mp': '0', 'mmm.mp.room': '', 'mmm.mp.at': '100' },
+      query: 'room=abcd',
+      beforeLeave: (l) => { l.setItem('mmm.mp', '0'); l.setItem('mmm.mp.at', '200'); },
+    });
+    assert.deepEqual(inviteOffBeforeLeave.connections, [], 'fresh Off saved before departure beats an unstarted ?room=abcd invitation');
+    assert.equal(inviteOffBeforeLeave.choice.on, false);
   }
 
   // 7. Corrupt saved room at boot must fail to Off, never public Open road.

@@ -2114,7 +2114,7 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
     effectivePlayerDate: galleryDefaultClock ? GALLERY_DEFAULT_DATE : undefined,
     effectivePlayerTime: galleryDefaultClock ? GALLERY_DEFAULT_TIME : undefined,
     multiplayer: multiplayer ? (multiplayer.consented ? multiplayer.choice : { on: false, room: multiplayer.choice.room }) : undefined,
-    multiplayerStored: multiplayer ? multiplayer.storedSnapshot : undefined,
+    multiplayerStored: multiplayer ? multiplayer.observedSnapshot : undefined,
   }),
   radioDial: () => radio?.tunedDial ?? null,
   bounds: () => vehicle.bounds,
