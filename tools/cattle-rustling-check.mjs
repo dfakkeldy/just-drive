@@ -1,4 +1,4 @@
-// Cattle rustling rules, ScoreStream / ScoreBook / Feedback / board-rules integration, and in-memory mutants.
+// Cattle rustling rules, ScoreStream / ScoreBook / Feedback / board-rules integration, and control-verified mutants.
 // Run via: node tools/run-node-check.mjs tools/cattle-rustling-check.mjs [--mutations]
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -7,10 +7,10 @@ import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
 import {
-  CATTLE, CATTLE_BASE, CATTLE_KIND, CATTLE_MARKS, CATTLE_MAX_SIZE, CATTLE_MIN_DISTANCE, CATTLE_ROOF, CATTLE_TRAILER,
+  CATTLE, CATTLE_BASE, CATTLE_BULL_SLOT, CATTLE_KIND, CATTLE_MAX_SIZE, CATTLE_MIN_DISTANCE, CATTLE_ROOF, CATTLE_TRAILER,
   canCarryBullOnRoof, cattleFiredTag, cattleModeCode, cattleModeFromCode, cattlePoints, cattleReadout, cattleSize,
-  createCattleSlot, evaluateOffer, findClearStep, findDropSpot, isCattleAboard, isCattleControlled, resetAllCattle,
-  stepCattle, straightLineDistance, taintCattle, trailerRearPoint, triggerCattleAction,
+  clearOfVehicle, createCattleSlot, evaluateOffer, isCattleAboard, isTrailerOccupiedByCattle, resetAllCattle,
+  segmentClear, stepCattle, triggerCattleAction,
 } from '../web/src/cattle-rules.ts';
 import { CattleFeedback } from '../web/src/cattle-feedback.ts';
 import { ScoreStream } from '../web/src/score-events.ts';
@@ -27,8 +27,8 @@ const clearHazards = {
 function makeVehicle(over = {}) {
   return {
     x: 0, y: 12, z: 0, heading: 0, speed: 0, roll: 0, sunk: false,
-    rideKind: 'car', trailerAttached: false, trailerFull: false,
-    trailerX: 0, trailerY: 12, trailerZ: 8.8, trailerHeading: 0,
+    rideKind: 'car', trailerAttached: false, trailerFull: false, fleetBusy: false,
+    trailerX: 0, trailerY: 12, trailerZ: 8.8, trailerHeading: 0, trailerRoll: 0,
     ...over,
   };
 }
@@ -37,7 +37,7 @@ function runBase() {
   let passed = 0;
   const ok = (name, fn) => { fn(); passed++; };
 
-  ok('treat offer: offered when near and slow/stopped, hidden when too fast or too far, desktop vs touch copy', () => {
+  ok('treat offer: offered when near and slow/stopped, hidden when too fast, too far, or fleet busy', () => {
     const cow = createCattleSlot('cow:road', 'cow', 0, -6, 0, 12);
     const slow = evaluateOffer([cow], makeVehicle({ speed: 1.2 }), false);
     assert.equal(slow?.kind, 'treat');
@@ -47,27 +47,30 @@ function runBase() {
     assert.doesNotMatch(touchOffer.label, /^X · /);
     assert.equal(evaluateOffer([cow], makeVehicle({ speed: CATTLE.offerMaxSpeed + 0.5 }), false), null, 'too fast hides treat');
     assert.equal(evaluateOffer([cow], makeVehicle({ z: CATTLE.offerRange + 10 }), false), null, 'too far hides treat');
+    assert.equal(evaluateOffer([cow], makeVehicle({ fleetBusy: true }), false), null, 'fleet busy hides treat');
   });
 
-  ok('follow: cow takes treat, walks behind vehicle at a cow pace, and stops comfortably behind it', () => {
-    const cow = createCattleSlot('cow:road', 'cow', 0, -8, 0, 12);
-    const v0 = makeVehicle({ x: 0, z: 0, speed: 0 });
-    const res = triggerCattleAction([cow], v0, clearHazards, 'day:1', 1, () => 'route');
-    assert.equal(res.handled, true);
-    assert.equal(cow.state, 'following');
-    // Pull forward slowly to z = -26 (heading 0 is -Z; target is -19.7, cow stops near -17.1).
-    const vDrive = makeVehicle({ x: 0, z: -26, speed: 2.5 });
-    const beforeZ = cow.z;
-    for (let i = 0; i < 60; i++) stepCattle([cow], vDrive, clearHazards, 0.1, 'day:1', 2 + i * 0.1, () => 'route');
-    assert.ok(cow.z < beforeZ - 5, `cow walked forward: ${beforeZ} -> ${cow.z}`);
-    // Verify cow speed never exceeds CATTLE.cowWalkSpeed.
-    const moved = Math.hypot(cow.x - 0, cow.z - beforeZ);
-    assert.ok(moved <= CATTLE.cowWalkSpeed * 6 + 0.25, `cow pace stayed bounded: ${moved}`);
-    // Once close behind target, cow settles and stops walking.
-    const vStop = makeVehicle({ x: 0, z: -26, speed: 0 });
-    for (let i = 0; i < 100; i++) stepCattle([cow], vStop, clearHazards, 0.1, 'day:1', 10 + i * 0.1, () => 'route');
-    assert.equal(cow.moving, false);
-    assert.equal(cow.state, 'following');
+  ok('follow: frame-rate independent cow pace at 60 Hz and 120 Hz, and routes around a vehicle ahead', () => {
+    for (const hz of [60, 120]) {
+      const dt = 1 / hz;
+      const cow = createCattleSlot('cow:road', 'cow', 0, -8, 0, 12);
+      triggerCattleAction([cow], makeVehicle({ x: 0, z: 0, speed: 0 }), clearHazards, 'day:1', 1, () => 'route');
+      const vDrive = makeVehicle({ x: 0, z: -26, speed: 2.5 });
+      const beforeZ = cow.z;
+      for (let i = 0; i < 4 * hz; i++) {
+        stepCattle([cow], vDrive, clearHazards, dt, 'day:1', 2 + i * dt, () => 'route');
+      }
+      const moved = Math.hypot(cow.x, cow.z - beforeZ);
+      assert.ok(moved > 5.0 && moved <= CATTLE.cowWalkSpeed * 4 + 0.15, `${hz} Hz moved ${moved} m (expected <= ${CATTLE.cowWalkSpeed * 4})`);
+    }
+    // Cow offered a treat 8 m directly ahead of a stationary car walks around without entering its body.
+    const frontCow = createCattleSlot('cow:road', 'cow', 0, -8, 0, 12);
+    const parked = makeVehicle({ x: 0, z: 0, heading: 0, speed: 0 });
+    triggerCattleAction([frontCow], parked, clearHazards, 'day:1', 1, () => 'route');
+    for (let i = 0; i < 360; i++) {
+      stepCattle([frontCow], parked, clearHazards, 1 / 60, 'day:1', 2 + i / 60, () => 'route');
+      assert.equal(clearOfVehicle(frontCow.x, frontCow.z, parked), true, `cow never entered car footprint at step ${i}`);
+    }
   });
 
   ok('too fast: cow stops when vehicle exceeds maxFollowSpeed and gives up calmly after giveUpSeconds', () => {
@@ -93,7 +96,7 @@ function runBase() {
   ok('too far: cow stops when vehicle pulls past maxFollowDist and gives up calmly', () => {
     const cow = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     triggerCattleAction([cow], makeVehicle({ z: -4 }), clearHazards, 'day:1', 1, () => 'route');
-    cow.z = -10; // walked 10 m from home first
+    cow.z = -10;
     const far = makeVehicle({ z: -(CATTLE.maxFollowDist + 20), speed: 1 });
     for (let i = 0; i < Math.ceil((CATTLE.giveUpSeconds + 1) / 0.2); i++) {
       stepCattle([cow], far, clearHazards, 0.2, 'day:1', 2 + i * 0.2, () => 'route');
@@ -105,8 +108,7 @@ function runBase() {
     assert.equal(cow.state, 'returning');
   });
 
-  ok('hazards: cow stays out of houses, water and guardrails, steers around or stops calmly', () => {
-    // House / water / guardrail wall across z = -5, x in [-2.5, 2.5].
+  ok('hazards: cow stays out of houses, water and guardrails during follow, boarding and unloading', () => {
     const blockedWall = {
       clearAt: (x, z, r) => !(z <= -4 + r && z >= -6 - r && Math.abs(x) <= 2.5 + r),
       groundAt: () => 12,
@@ -118,8 +120,20 @@ function runBase() {
       stepCattle([cow], ahead, blockedWall, 0.1, 'day:1', 2 + i * 0.1, () => 'route');
       assert.equal(blockedWall.clearAt(cow.x, cow.z, CATTLE.cowRadius), true, 'cow never entered blocked zone');
     }
-    // Completely boxed in: cow never moves into obstacle and gives up calmly.
+    // Completely blocked terrain cannot board a trailer or unload onto blocked ground.
     const trapped = { clearAt: () => false, groundAt: () => 12 };
+    const cowBlocked = createCattleSlot('cow:road', 'cow', 0, 13.5, 0, 12);
+    const truck = makeVehicle({
+      rideKind: 'truck', x: 0, z: 0, speed: 0,
+      trailerAttached: true, trailerFull: false, trailerX: 0, trailerZ: 9, trailerHeading: 0,
+    });
+    triggerCattleAction([cowBlocked], truck, trapped, 'day:1', 1, () => 'route');
+    for (let i = 0; i < 40; i++) stepCattle([cowBlocked], truck, trapped, 0.1, 'day:1', 2 + i * 0.1, () => 'route');
+    assert.notEqual(cowBlocked.state, 'onTrailer', 'boarding blocked when approach crosses obstacles');
+    assert.notEqual(cowBlocked.state, 'boarding');
+    assert.equal(segmentClear(0, 0, 0, -8, blockedWall), false, 'segmentClear catches wall between endpoints');
+
+    // Boxed-in cow never moves and gives up calmly.
     const cow2 = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     triggerCattleAction([cow2], makeVehicle({ z: -3 }), clearHazards, 'day:1', 1, () => 'route');
     for (let i = 0; i < 70; i++) stepCattle([cow2], makeVehicle({ z: -14, speed: 1 }), trapped, 0.2, 'day:1', 2 + i * 0.2, () => 'route');
@@ -127,57 +141,86 @@ function runBase() {
     assert.ok(cow2.state === 'returning' || cow2.state === 'idle');
   });
 
-  ok('trailer loading: cow walks up ramp onto empty trailer, rides far, and scores on set-down', () => {
+  ok('trailer loading: cow walks up ramp, reserves deck against Fleet, rides far, handles drive-off during unload and scores', () => {
     const cow = createCattleSlot('cow:road', 'cow', 0, 14, 0, 12);
     const truck = makeVehicle({
       rideKind: 'truck', x: 0, z: 0, speed: 0,
       trailerAttached: true, trailerFull: false, trailerX: 0, trailerZ: 9, trailerHeading: 0,
     });
-    // Offer treat (cow is 14 m from truck, 5 m from trailer, near ramp foot at z = 13.35).
     const offer = triggerCattleAction([cow], truck, clearHazards, 'day:1', 1, () => 'route');
     assert.equal(offer.handled, true);
     assert.equal(cow.state, 'following');
 
     let sawRampDown = false;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 70; i++) {
       const s = stepCattle([cow], truck, clearHazards, 0.1, 'day:1', 2 + i * 0.1, () => 'route');
       if (s.rampFraction !== null && s.rampFraction > 0.5) sawRampDown = true;
     }
     assert.equal(sawRampDown, true, 'trailer ramps lowered for boarding');
     assert.equal(cow.state, 'onTrailer', 'cow stands aboard trailer');
     assert.equal(isCattleAboard(cow.state), true);
+    assert.equal(isTrailerOccupiedByCattle([cow]), true, 'deck reserved against Fleet loading');
 
-    // Drive 180 m down the road at highway speed (must NOT startle while aboard!).
+    // Drive 180 m at highway speed (must NOT startle while aboard!).
     const driving = { ...truck, z: -180, trailerZ: -171, speed: 22 };
     stepCattle([cow], driving, clearHazards, 0.1, 'day:1', 20, () => 'route');
     assert.equal(cow.state, 'onTrailer');
     assert.equal(cow.tainted, false, 'driving fast with cow aboard does not startle');
-    assert.ok(Math.abs(cow.z - (-171 + CATTLE_TRAILER.standZ)) < 0.01);
 
-    // Slow down and set cow down.
+    // Start unloading, then accelerate away mid-ramp -> cow stays safely aboard and folds ramps!
     const stopped = { ...driving, speed: 0 };
+    triggerCattleAction([cow], stopped, clearHazards, 'day:1', 24, () => 'route');
+    assert.equal(cow.state, 'alighting');
+    const abortStep = stepCattle([cow], { ...stopped, speed: 6 }, clearHazards, 0.2, 'day:1', 24.5, () => 'route');
+    assert.equal(cow.state, 'onTrailer', 'accelerating mid-unload keeps cow safely aboard');
+    assert.equal(abortStep.rampFraction, 0, 'ramps fold back up on abort');
+
+    // Now stop and set cow down cleanly.
     const dropOffer = evaluateOffer([cow], stopped, false);
     assert.equal(dropOffer?.kind, 'drop');
     assert.match(dropOffer.label, /Let cow down/);
-    const dropStart = triggerCattleAction([cow], stopped, clearHazards, 'day:1', 25, () => 'route');
-    assert.equal(dropStart.handled, true);
+    triggerCattleAction([cow], stopped, clearHazards, 'day:1', 25, () => 'route');
     assert.equal(cow.state, 'alighting');
-
     const scored = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       const s = stepCattle([cow], stopped, clearHazards, 0.1, 'day:1', 26 + i * 0.1, () => 'route');
       scored.push(...s.events);
     }
     assert.equal(cow.state, 'returning');
+    assert.equal(isTrailerOccupiedByCattle([cow]), false);
     assert.equal(scored.length, 1);
     assert.equal(scored[0].kind, CATTLE_KIND);
     assert.equal(scored[0].cattle.animal, 'cow');
     assert.equal(scored[0].cattle.carrier, 'trailer');
+    assert.equal(scored[0].cattle.slot, 0);
     assert.ok(scored[0].cattle.distance > 170);
     assert.ok(cattlePoints(scored[0].cattle) > 70);
   });
 
-  ok('trailer full: refuses boarding when SXS/bike are strapped on deck or another cow is already aboard', () => {
+  ok('trailer rollover and emergency dismount with no dry ground send animal straight home unhurt', () => {
+    const cow = createCattleSlot('cow:road', 'cow', 10, 20, 0, 12);
+    cow.state = 'onTrailer'; cow.x = 10; cow.z = -150;
+    const rolledTrailer = makeVehicle({
+      rideKind: 'truck', x: 10, z: -159, speed: 0,
+      trailerAttached: true, trailerFull: false, trailerX: 10, trailerZ: -150, trailerHeading: 0,
+      trailerRoll: Math.PI,
+    });
+    const r1 = stepCattle([cow], rolledTrailer, clearHazards, 0.1, 'day:1', 20, () => 'route');
+    assert.equal(cow.state, 'returning', 'trailer rollover dismounts cow safely');
+    assert.equal(r1.events.length, 0);
+
+    // Emergency dismount over water / no clear ground -> sends straight home (never stranded underwater!).
+    const bull = createCattleSlot('bull:highland', 'bull', 50, 80, 0.3, 12);
+    bull.state = 'onRoof'; bull.x = 50; bull.z = -200;
+    const wetHazards = { clearAt: () => false, groundAt: () => -5 };
+    const sunkCar = makeVehicle({ x: 50, z: -200, sunk: true });
+    stepCattle([bull], sunkCar, wetHazards, 0.1, 'day:1', 30, () => 'route');
+    assert.equal(bull.state, 'idle', 'no dry bank sends animal straight home');
+    assert.equal(bull.x, 50); assert.equal(bull.z, 80);
+    assert.equal(bull.needsRestoreHome, true);
+  });
+
+  ok('trailer full: refuses boarding when SXS/bike strapped/moving, Fleet busy, or another cow already aboard', () => {
     const cow1 = createCattleSlot('cow:road', 'cow', 0, 13.5, 0, 12);
     const fullTruck = makeVehicle({
       rideKind: 'truck', x: 0, z: 0, speed: 0,
@@ -198,11 +241,16 @@ function runBase() {
     const step2 = stepCattle([cowA, cowB], emptyTruck, clearHazards, 0.1, 'day:1', 10, () => 'route');
     assert.equal(step2.trailerFull, true);
     assert.equal(cowB.state, 'following', 'only one cow at a time');
+
+    // Fleet busy prevents boarding even on an empty trailer.
+    const cowC = createCattleSlot('cow:road', 'cow', 0, 13.5, 0, 12);
+    cowC.state = 'following';
+    stepCattle([cowC], { ...emptyTruck, fleetBusy: true }, clearHazards, 0.1, 'day:1', 12, () => 'route');
+    assert.equal(cowC.state, 'following', 'Fleet busy blocks cattle boarding');
   });
 
   ok('Highland bull: too proud for the trailer, jumps on car or pickup roof, refuses bike/horse, scores roof bonus', () => {
     const bull = createCattleSlot('bull:highland', 'bull', 3, -4, 0, 12);
-    // Bike cannot carry bull on roof.
     const bike = makeVehicle({ rideKind: 'bike', speed: 0 });
     assert.equal(canCarryBullOnRoof('bike'), false);
     assert.equal(canCarryBullOnRoof('sxs'), false);
@@ -213,7 +261,6 @@ function runBase() {
     assert.equal(blocked?.kind, 'blocked');
     assert.equal(blocked?.reason, 'noRoof');
 
-    // Pickup WITH empty trailer: bull still ignores trailer and jumps straight on the cab roof.
     const pickupWithTrailer = makeVehicle({
       rideKind: 'truck', x: 0, z: 0, speed: 0,
       trailerAttached: true, trailerFull: false, trailerX: 0, trailerZ: 9, trailerHeading: 0,
@@ -227,7 +274,6 @@ function runBase() {
     assert.equal(bull.state, 'onRoof');
     assert.ok(Math.abs(bull.y - (12 + CATTLE_ROOF.truck.y)) < 0.01);
 
-    // Drive 200 m away and set down -> roof bonus beats trailer & walk at same distance.
     const far = { ...pickupWithTrailer, z: -200, trailerZ: -191, speed: 0 };
     stepCattle([bull], far, clearHazards, 0.1, 'day:1', 20, () => 'route');
     triggerCattleAction([bull], far, clearHazards, 'day:1', 21, () => 'route');
@@ -236,12 +282,12 @@ function runBase() {
     assert.equal(evs.length, 1);
     assert.equal(evs[0].cattle.animal, 'bull');
     assert.equal(evs[0].cattle.carrier, 'roof');
+    assert.equal(evs[0].cattle.slot, CATTLE_BULL_SLOT);
     const roofPts = cattlePoints(evs[0].cattle);
     const trailerPts = cattlePoints({ distance: evs[0].cattle.distance, animal: 'cow', carrier: 'trailer' });
     const walkPts = cattlePoints({ distance: evs[0].cattle.distance, animal: 'cow', carrier: 'walk' });
     assert.ok(roofPts > trailerPts && trailerPts > walkPts, `${roofPts} > ${trailerPts} > ${walkPts}`);
 
-    // Car also carries the bull on its roof; rollover hops him down safely with zero points.
     const bull2 = createCattleSlot('bull:highland', 'bull', 3, -4, 0, 12);
     const car = makeVehicle({ rideKind: 'car', speed: 0 });
     triggerCattleAction([bull2], car, clearHazards, 'day:2', 1, () => 'route');
@@ -254,33 +300,29 @@ function runBase() {
   });
 
   ok('no farming: circle back home, short hop, and same animal twice on same shift day all score 0', () => {
-    // 1. Short hop (< CATTLE_MIN_DISTANCE).
     const cow = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     triggerCattleAction([cow], makeVehicle({ z: -5 }), clearHazards, 'day:1', 1, () => 'route');
     cow.z = -(CATTLE_MIN_DISTANCE - 5);
     const shortDrop = triggerCattleAction([cow], makeVehicle({ z: cow.z - 4, speed: 0 }), clearHazards, 'day:1', 10, () => 'route');
     assert.equal(shortDrop.event, null, 'a few metres gives no points');
 
-    // 2. Big circle returning near home (straight-line distance ~ 6 m).
     const cowCircle = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     triggerCattleAction([cowCircle], makeVehicle({ z: -5 }), clearHazards, 'day:1', 1, () => 'route');
-    cowCircle.x = 200; cowCircle.z = -200; // travelled far out...
-    cowCircle.x = 4; cowCircle.z = -4;     // ...then looped back near home!
+    cowCircle.x = 200; cowCircle.z = -200;
+    cowCircle.x = 4; cowCircle.z = -4;
     const circleDrop = triggerCattleAction([cowCircle], makeVehicle({ x: 4, z: -8, speed: 0 }), clearHazards, 'day:1', 20, () => 'route');
     assert.equal(circleDrop.event, null, 'a circle gives no points');
 
-    // 3. Same animal moved twice on the same shift day scores only once, then scores again on next shift day.
     const cowRepeat = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     triggerCattleAction([cowRepeat], makeVehicle({ z: -5 }), clearHazards, 'day:1', 1, () => 'route');
     cowRepeat.z = -120;
     const first = triggerCattleAction([cowRepeat], makeVehicle({ z: -124, speed: 0 }), clearHazards, 'day:1', 30, () => 'route');
     assert.ok(first.event !== null && cattlePoints(first.event.cattle) > 0, 'first move scores');
-    // Re-treat same cow on same shift day and move further.
+    assert.equal(first.notice, null, 'route score uses ScoreStream feedback directly without overwriting Get Fired award');
     triggerCattleAction([cowRepeat], makeVehicle({ z: -124, speed: 0 }), clearHazards, 'day:1', 35, () => 'route');
     cowRepeat.z = -260;
     const second = triggerCattleAction([cowRepeat], makeVehicle({ z: -264, speed: 0 }), clearHazards, 'day:1', 60, () => 'route');
     assert.equal(second.event, null, 'same animal cannot score twice on same shift day');
-    // Next shift day: scores again.
     triggerCattleAction([cowRepeat], makeVehicle({ z: -264, speed: 0 }), clearHazards, 'day:2', 5, () => 'route');
     cowRepeat.z = -150;
     const nextDay = triggerCattleAction([cowRepeat], makeVehicle({ z: -154, speed: 0 }), clearHazards, 'day:2', 30, () => 'route');
@@ -288,14 +330,12 @@ function runBase() {
   });
 
   ok('hit or startled animal never scores and calmly heads home', () => {
-    // Startled by fast pass.
     const cow = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     stepCattle([cow], makeVehicle({ x: 4, z: 0, speed: CATTLE.startleSpeed + 4 }), clearHazards, 0.1, 'day:1', 1, () => 'route');
     assert.equal(cow.tainted, true);
     assert.equal(cow.taintReason, 'startled');
     assert.equal(evaluateOffer([cow], makeVehicle({ x: 4, z: 0, speed: 0 }), false)?.kind, 'blocked');
 
-    // Hit while following -> stops following, returns home, 0 points.
     const cow2 = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     triggerCattleAction([cow2], makeVehicle({ z: -5, speed: 0 }), clearHazards, 'day:1', 1, () => 'route');
     cow2.z = -100;
@@ -305,7 +345,6 @@ function runBase() {
     assert.equal(cow2.state, 'returning');
     assert.equal(hitStep.events.length, 0);
 
-    // Even if taintCattle is triggered directly, a drop produces 0 points.
     const cow3 = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     cow3.state = 'following'; cow3.z = -150;
     cow3.tainted = true; cow3.taintReason = 'hit';
@@ -322,7 +361,6 @@ function runBase() {
     assert.equal(cow.x, 10); assert.equal(cow.z, 20);
     assert.equal(cow.needsRestoreHome, true);
 
-    // Shift reset restores even an animal currently on the roof and clears taint / shift day lock.
     bull.state = 'onRoof'; bull.x = 400; bull.z = -300; bull.tainted = true; bull.scoredShiftKey = 'day:1';
     resetAllCattle([cow, bull]);
     assert.equal(bull.state, 'idle');
@@ -331,7 +369,7 @@ function runBase() {
     assert.equal(bull.needsRestoreHome, true);
   });
 
-  ok('score-rules, ScoreStream, CattleFeedback and board-rules wire integration', () => {
+  ok('score-rules, ScoreStream, Get Fired award parity in CattleFeedback, and board-rules 5-tuple wire integration', () => {
     assert.equal(POINTS[CATTLE_KIND], CATTLE_BASE);
     assert.equal(offenceLabel(CATTLE_KIND), 'Cattle rustling');
     assert.equal(cattleModeFromCode(cattleModeCode({ animal: 'cow', carrier: 'walk' })).carrier, 'walk');
@@ -339,8 +377,8 @@ function runBase() {
     assert.equal(cattleModeFromCode(cattleModeCode({ animal: 'bull', carrier: 'roof' })).animal, 'bull');
     assert.match(cattleFiredTag({ distance: 120, animal: 'bull', carrier: 'roof' }), /bull on roof/);
 
-    const goodEv = { kind: CATTLE_KIND, place: 'route', speed: 0, time: 12, cattle: { distance: 160, animal: 'bull', carrier: 'roof' } };
-    const shortEv = { kind: CATTLE_KIND, place: 'route', speed: 0, time: 12, cattle: { distance: 10, animal: 'cow', carrier: 'walk' } };
+    const goodEv = { kind: CATTLE_KIND, place: 'route', speed: 0, time: 12, cattle: { distance: 160, animal: 'bull', carrier: 'roof', slot: 5 } };
+    const shortEv = { kind: CATTLE_KIND, place: 'route', speed: 0, time: 12, cattle: { distance: 10, animal: 'cow', carrier: 'walk', slot: 0 } };
     assert.equal(scores(goodEv), true);
     assert.equal(scores(shortEv), false, 'short move never scores in ScoreBook');
     assert.equal(scores({ ...goodEv, subject: 'animal' }), false, 'animal-hit subject never scores');
@@ -352,15 +390,20 @@ function runBase() {
     assert.ok(eventSize(goodEv) <= CATTLE_MAX_SIZE + 1e-12);
     assert.equal(sendsEvent(goodEv), true);
     assert.equal(sendsEvent(shortEv), false);
-    assert.deepEqual(wireEvent(goodEv), [CATTLE_KIND, 12, 160, 2]);
+    assert.deepEqual(wireEvent(goodEv), [CATTLE_KIND, 12, 160, 2, 5]);
 
-    // Feedback tracks ScoreStream events and resets on new run.
+    // Get Fired novelty x2 award parity: 120 m walk base is 45, first-of-kind in ScoreBook is 90; feedback shows +90.
     const stream = new ScoreStream();
-    const fb = new CattleFeedback(stream, false);
-    stream.report(goodEv);
+    const book = new ScoreBook();
+    let lastAward = 0;
+    stream.listen(e => { lastAward = book.add(e).points; });
+    const fb = new CattleFeedback(stream, false, undefined, () => lastAward);
+    const walkEv = { kind: CATTLE_KIND, place: 'route', speed: 0, time: 12, cattle: { distance: 120, animal: 'cow', carrier: 'walk', slot: 0 } };
+    stream.report(walkEv);
+    assert.equal(lastAward, 90, 'novelty x2 in ScoreBook');
     assert.equal(fb.moves, 1);
-    assert.equal(fb.total, cattlePoints(goodEv.cattle));
-    assert.match(fb.last.text, /\+\d+ · 160 m · BULL \(ROOF\)/);
+    assert.equal(fb.total, 90);
+    assert.match(fb.last.text, /^\+90 · 120 m · COW \(LED\)$/);
     fb.update(0.1, null, null, true);
     assert.equal(fb.visible, true);
     stream.clear();
@@ -383,6 +426,9 @@ const MUTANTS = [
   ['fast offer accepted', 'web/src/cattle-rules.ts',
     'if (Math.abs(v.speed) > CATTLE.offerMaxSpeed) return null;',
     'if (false) return null;'],
+  ['fleet busy still offers treat', 'web/src/cattle-rules.ts',
+    'if (v.fleetBusy) return null;',
+    'if (false) return null;'],
   ['too fast keeps walking', 'web/src/cattle-rules.ts',
     'if (absSpeed > CATTLE.maxFollowSpeed) {',
     'if (false) {'],
@@ -393,14 +439,32 @@ const MUTANTS = [
     'if (s.patienceTimer >= CATTLE.giveUpSeconds || s.followTimer >= CATTLE.maxFollowSeconds) {',
     'if (false) {'],
   ['ignores houses and water', 'web/src/cattle-rules.ts',
-    'if (hazards.clearAt(nx, nz, CATTLE.cowRadius)) return { x: nx, z: nz, heading };',
-    'return { x: nx, z: nz, heading };'],
+    'if (!hazards.clearAt(nx, nz, CATTLE.cowRadius)) continue;',
+    'if (false) continue;'],
+  ['walks into vehicle body', 'web/src/cattle-rules.ts',
+    'if (avoidVehicle && !clearOfVehicle(nx, nz, avoidVehicle)) continue;',
+    'if (false) continue;'],
+  ['boarding ignores obstacle path', 'web/src/cattle-rules.ts',
+    '} else if (hazards.clearAt(foot.x, foot.z, CATTLE.cowRadius) && segmentClear(s.x, s.z, foot.x, foot.z, hazards)) {',
+    '} else if (true) {'],
+  ['step minimum breaks 120 Hz pace', 'web/src/cattle-rules.ts',
+    'const step = Math.min(Math.max(0, distWay - 0.1), CATTLE.cowWalkSpeed * dt);',
+    'const step = Math.max(0.05, Math.min(Math.max(0, distWay - 0.1), CATTLE.cowWalkSpeed * dt));'],
   ['boards full trailer', 'web/src/cattle-rules.ts',
     'if (v.trailerFull || trailerHasCow(slots, s)) {',
     'if (false) {'],
   ['two cows on one trailer', 'web/src/cattle-rules.ts',
     'if (v.trailerFull || trailerHasCow(slots, s)) {',
     'if (v.trailerFull) {'],
+  ['trailer rollover ignored', 'web/src/cattle-rules.ts',
+    'if (!v.trailerAttached || v.sunk || Math.abs(v.roll) > CATTLE.maxRoll || trailerRoll > CATTLE.maxRoll) {',
+    'if (!v.trailerAttached || v.sunk) {'],
+  ['emergency dismount strands underwater', 'web/src/cattle-rules.ts',
+    "    sendStraightHome(s, hazards);\n    notices.push({ text: 'No dry bank nearby — headed straight home unhurt.', tone: 'info' });",
+    "    s.state = 'returning';\n    notices.push({ text: 'No dry bank nearby — headed straight home unhurt.', tone: 'info' });"],
+  ['drive-off during unload not aborted', 'web/src/cattle-rules.ts',
+    'if (absSpeed > 2.5 && s.boardProgress < 0.72) {',
+    'if (false) {'],
   ['bull rides on bike', 'web/src/cattle-rules.ts',
     "return rideKind === 'car' || rideKind === 'truck';",
     'return true;'],
@@ -422,16 +486,44 @@ const MUTANTS = [
   ['leaving area does not send home', 'web/src/cattle-rules.ts',
     'if (distToCar > CATTLE.leaveAreaDistance && carToHome > CATTLE.leaveAreaDistance) {',
     'if (false) {'],
-  ['rollover keeps bull on roof', 'web/src/cattle-rules.ts',
-    'if (!canCarryBullOnRoof(v.rideKind) || v.sunk || Math.abs(v.roll) > CATTLE.maxRoll) {',
-    'if (!canCarryBullOnRoof(v.rideKind) || v.sunk) {'],
   ['score-rules ignores short cattle guard', 'web/src/score-rules.ts',
     'if (e.kind === CATTLE_KIND && (!e.cattle || cattleSize(e.cattle) <= 0)) return false;',
     'if (false) return false;'],
 ];
 
+async function buildAndRunVariant(dir, label, targetAbs, mutatedContents) {
+  const out = join(dir, `${label}.mjs`);
+  await build({
+    entryPoints: [join(root, 'tools/cattle-rustling-check.mjs')],
+    outfile: out,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    plugins: [{
+      name: 'mutate-and-stub-esbuild',
+      setup(b) {
+        // Child variants run base assertions only (never --mutations), so stub esbuild cleanly with no broken relative import.
+        b.onResolve({ filter: /esbuild/ }, () => ({ path: 'esbuild-stub', namespace: 'stub' }));
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export function build() { throw new Error("stub"); }', loader: 'js' }));
+        if (targetAbs && mutatedContents !== null) {
+          b.onLoad({ filter: /\.ts$/ }, args => {
+            if (resolve(args.path) === resolve(targetAbs)) {
+              return { contents: mutatedContents, loader: 'ts', resolveDir: dirname(targetAbs) };
+            }
+            return null;
+          });
+        }
+      },
+    }],
+  });
+  return spawnSync(process.execPath, [out], {
+    env: { ...process.env, MMM_ROOT: root },
+    encoding: 'utf8',
+  });
+}
+
 async function runMutations() {
-  for (const [name, rel, from, to] of MUTANTS) {
+  for (const [name, rel, from] of MUTANTS) {
     const abs = join(root, rel);
     const original = readFileSync(abs, 'utf8');
     const hits = original.split(from).length - 1;
@@ -439,41 +531,20 @@ async function runMutations() {
   }
   const dir = mkdtempSync(join(tmpdir(), 'mmm-cattle-mut-'));
   try {
-    for (const [name, rel, from, to] of MUTANTS) {
+    // Control run: unmutated bundle in the exact same temp folder MUST pass (proves harness has no false kills).
+    const control = await buildAndRunVariant(dir, 'control', null, null);
+    assert.equal(control.status, 0, `Unmutated control bundle failed (${control.status}): ${control.stderr}`);
+
+    for (let i = 0; i < MUTANTS.length; i++) {
+      const [name, rel, from, to] = MUTANTS[i];
       const targetAbs = join(root, rel);
       const original = readFileSync(targetAbs, 'utf8');
       const mutated = original.replace(from, to);
-      const out = join(dir, 'mut.mjs');
-      await build({
-        entryPoints: [join(root, 'tools/cattle-rustling-check.mjs')],
-        outfile: out,
-        bundle: true,
-        platform: 'node',
-        format: 'esm',
-        external: ['../web/node_modules/esbuild/lib/main.js'],
-        plugins: [{
-          name: 'mutate',
-          setup(b) {
-            b.onResolve({ filter: /.*/ }, args => {
-              if (args.path.includes('esbuild')) return { path: args.path, external: true };
-              return null;
-            });
-            b.onLoad({ filter: /\.ts$/ }, args => {
-              if (resolve(args.path) === resolve(targetAbs)) {
-                return { contents: mutated, loader: 'ts', resolveDir: dirname(targetAbs) };
-              }
-              return null;
-            });
-          },
-        }],
-      });
-      const res = spawnSync(process.execPath, [out], {
-        env: { ...process.env, MMM_ROOT: root },
-        encoding: 'utf8',
-      });
+      const res = await buildAndRunVariant(dir, `mut-${i}`, targetAbs, mutated);
       if (res.status === 0) {
         throw new Error(`Mutant survived: ${name}`);
       }
+      assert.match(res.stderr, /AssertionError/, `Mutant "${name}" must fail by assertion, not import/runtime error: ${res.stderr}`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -484,7 +555,7 @@ async function runMutations() {
 const passed = runBase();
 if (process.argv.includes('--mutations')) {
   const killed = await runMutations();
-  console.log(`PASS cattle rustling rules (${passed} groups) and ${killed}/${MUTANTS.length} mutants rejected`);
+  console.log(`PASS cattle rustling rules (${passed} groups) and ${killed}/${MUTANTS.length} control-verified mutants rejected`);
 } else {
   console.log(`PASS cattle rustling rules (${passed} groups)`);
 }

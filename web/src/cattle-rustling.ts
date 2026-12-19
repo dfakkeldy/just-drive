@@ -18,7 +18,8 @@ import { DEFAULT_SEA_LEVEL, WATER_COVER_CLASS, isDryGround, localGroundSlope } f
 import { ScoreStream, type ScoreEvent } from './score-events';
 import {
   CATTLE, CATTLE_ROOF, CATTLE_TRAILER,
-  createCattleSlot, evaluateOffer, isCattleAboard, isCattleControlled, resetAllCattle, stepCattle, taintCattle, triggerCattleAction,
+  createCattleSlot, evaluateOffer, isCattleAboard, isCattleControlled, isTrailerOccupiedByCattle,
+  resetAllCattle, stepCattle, taintCattle, triggerCattleAction,
   type CattleHazards, type CattleOffer, type CattleSlot, type CattleVehicleSample,
 } from './cattle-rules';
 import { CattleFeedback } from './cattle-feedback';
@@ -76,12 +77,12 @@ export class CattleRustling {
   private readonly probe: ContactBody = { x: 0, z: 0, y: 0, heading: 0, spec: COW_PROBE_SPEC };
   private readonly vSample: {
     x: number; y: number; z: number; heading: number; speed: number; roll: number; sunk: boolean;
-    rideKind: string; trailerAttached: boolean; trailerFull: boolean;
-    trailerX: number; trailerY: number; trailerZ: number; trailerHeading: number;
+    rideKind: string; trailerAttached: boolean; trailerFull: boolean; fleetBusy: boolean;
+    trailerX: number; trailerY: number; trailerZ: number; trailerHeading: number; trailerRoll: number;
   } = {
     x: 0, y: 0, z: 0, heading: 0, speed: 0, roll: 0, sunk: false,
-    rideKind: 'car', trailerAttached: false, trailerFull: false,
-    trailerX: 0, trailerY: 0, trailerZ: 0, trailerHeading: 0,
+    rideKind: 'car', trailerAttached: false, trailerFull: false, fleetBusy: false,
+    trailerX: 0, trailerY: 0, trailerZ: 0, trailerHeading: 0, trailerRoll: 0,
   };
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpPos2 = new THREE.Vector3();
@@ -152,6 +153,11 @@ export class CattleRustling {
     return !!bull && (bull.state !== 'idle' || Math.hypot(bull.x - bull.homeX, bull.z - bull.homeZ) > 5);
   }
 
+  /** True while a cow occupies the trailer deck or ramps (reserves the trailer against Fleet loading). */
+  get trailerOccupied(): boolean {
+    return isTrailerOccupiedByCattle(this.slots);
+  }
+
   /** True when a contextual treat or set-down action is currently offered. */
   get promptVisible(): boolean { return this.feedback.promptVisible; }
 
@@ -192,9 +198,10 @@ export class CattleRustling {
     const tow = this.host.towing();
     const fleet = this.host.fleet();
     const attached = !!tow?.attached;
+    const fleetBusy = !!fleet && (fleet.busy || fleet.gates > 0);
     const trailerFull = attached
       ? (fleet
-        ? fleet.members.some(m => m.id !== 'truck' && m.state === 'STRAPPED')
+        ? fleetBusy || fleet.members.some(m => m.id !== 'truck' && (m.state === 'STRAPPED' || m.state === 'MOVING'))
         : !!(tow!.loaded && tow!.trailer.cargo))
       : false;
     const s = this.vSample;
@@ -205,10 +212,12 @@ export class CattleRustling {
     s.rideKind = this.host.rideKind();
     s.trailerAttached = attached;
     s.trailerFull = trailerFull;
+    s.fleetBusy = fleetBusy;
     s.trailerX = attached ? tow!.x : 0;
     s.trailerY = attached ? tow!.y : 0;
     s.trailerZ = attached ? tow!.z : 0;
     s.trailerHeading = attached ? tow!.heading : 0;
+    s.trailerRoll = attached ? tow!.roll : 0;
     return s;
   }
 
@@ -298,11 +307,11 @@ export class CattleRustling {
       } else if (s.state === 'boarding' && tow?.attached) {
         tow.trailer.root.updateMatrixWorld(true);
         const p = s.boardProgress;
-        if (p < 0.25) {
+        if (p < 0.15) {
           this.placeOnGround(rig, s.fromX, s.fromY, s.fromZ, s.heading);
           this.resetLegs(rig, false);
-        } else if (p < 0.55) {
-          const u = (p - 0.25) / 0.3;
+        } else if (p < 0.45) {
+          const u = (p - 0.15) / 0.30;
           this.tmpPos.set(0, 0, CATTLE_TRAILER.rampFootZ).applyMatrix4(tow.trailer.root.matrixWorld);
           const x = s.fromX + (this.tmpPos.x - s.fromX) * u;
           const z = s.fromZ + (this.tmpPos.z - s.fromZ) * u;
@@ -311,16 +320,16 @@ export class CattleRustling {
           s.heading = Math.atan2(this.tmpPos.x - s.fromX, -(this.tmpPos.z - s.fromZ));
           this.placeOnGround(rig, x, g, z, s.heading);
           this.animateWalk(rig);
-        } else if (p < 0.85) {
-          const u = (p - 0.55) / 0.3;
+        } else if (p < 0.88) {
+          const u = (p - 0.45) / 0.43;
           let ly: number, lz: number, pitch = 0;
-          if (u < 0.45) {
-            const k = u / 0.45;
+          if (u < 0.32) {
+            const k = u / 0.32;
             lz = CATTLE_TRAILER.rampFootZ + (CATTLE_TRAILER.rampTopZ - CATTLE_TRAILER.rampFootZ) * k;
             ly = CATTLE_TRAILER.deckY * k;
             pitch = 0.42;
           } else {
-            const k = (u - 0.45) / 0.55;
+            const k = (u - 0.32) / 0.68;
             lz = CATTLE_TRAILER.rampTopZ + (CATTLE_TRAILER.standZ - CATTLE_TRAILER.rampTopZ) * k;
             ly = CATTLE_TRAILER.deckY;
           }
@@ -336,22 +345,22 @@ export class CattleRustling {
       } else if (s.state === 'alighting' && s.alightCarrier === 'trailer' && tow?.attached) {
         tow.trailer.root.updateMatrixWorld(true);
         const p = s.boardProgress;
-        if (p < 0.2) {
+        if (p < 0.15) {
           this.placeInParent(rig, tow.trailer.root, 0, CATTLE_TRAILER.deckY, CATTLE_TRAILER.standZ, 0);
           this.resetLegs(rig, false);
-        } else if (p < 0.85) {
-          const u = (p - 0.2) / 0.65;
-          if (u < 0.45) {
-            const k = u / 0.45;
+        } else if (p < 0.88) {
+          const u = (p - 0.15) / 0.73;
+          if (u < 0.50) {
+            const k = u / 0.50;
             const lz = CATTLE_TRAILER.standZ + (CATTLE_TRAILER.rampTopZ - CATTLE_TRAILER.standZ) * k;
             this.placeInParent(rig, tow.trailer.root, 0, CATTLE_TRAILER.deckY, lz, 0, Math.PI);
-          } else if (u < 0.82) {
-            const k = (u - 0.45) / 0.37;
+          } else if (u < 0.78) {
+            const k = (u - 0.50) / 0.28;
             const lz = CATTLE_TRAILER.rampTopZ + (CATTLE_TRAILER.rampFootZ - CATTLE_TRAILER.rampTopZ) * k;
             const ly = CATTLE_TRAILER.deckY * (1 - k);
             this.placeInParent(rig, tow.trailer.root, 0, ly, lz, -0.42, Math.PI);
           } else {
-            const k = (u - 0.82) / 0.18;
+            const k = (u - 0.78) / 0.22;
             this.tmpPos.set(0, 0, CATTLE_TRAILER.rampFootZ).applyMatrix4(tow.trailer.root.matrixWorld);
             const x = this.tmpPos.x + (s.toX - this.tmpPos.x) * k;
             const z = this.tmpPos.z + (s.toZ - this.tmpPos.z) * k;

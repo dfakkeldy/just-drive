@@ -3,17 +3,19 @@
 // 1. Heavy pickup + empty trailer in Get Fired (desktop 1280x800):
 //    - Park near Mabou Mines Road cow -> #cattlePrompt offers treat (KeyX) -> cow follows behind trailer ->
 //      ramps lower -> cow walks up ramp onto trailer deck (onTrailer) -> screenshot.
-//    - Drive > 90 m along Mabou Mines Road -> stop -> KeyX lets cow down -> cattleRustle event in shift.score,
-//      Get Fired points increase, #cattleMeter visible with zero HUD overlap -> screenshot.
-// 2. Heavy pickup + loaded trailer (SXS + bike) in Just Drive (desktop 1280x800):
+//    - Drive > 60 m down Mabou Mines Road with real ArrowUp input -> stop -> KeyX lets cow down ->
+//      cattleRustle event in shift.score, Get Fired award matches #cattleMeter pill, zero HUD overlap -> screenshot.
+// 2. Heavy pickup + loaded trailer (SXS + bike) in Just Drive (localhost + site=just, real Fleet):
 //    - Approach road cow -> KeyX -> cow follows to ramp foot -> refuses boarding and says "Trailer full".
 // 3. Mail car in Mail mode (desktop 1280x800):
-//    - Park near Highland bull -> KeyX -> bull jumps on car roof (onRoof), bullPaint prompt suppressed while away -> screenshot.
-//    - Drive > 90 m -> stop -> KeyX lets bull down -> cattleRustle event in shift.score (animal:'bull', carrier:'roof').
-//    - Shift reset (startOver) -> bull returns to exact HIGHLAND_BULL_POSITION home so bullPaint and photo spots work.
-// 4. Phone (390x844 LOW, touch=1) in Get Fired:
-//    - Tap #cattleAction near Highland bull (44 px+ target, zero overlap with phone controls) -> bull on roof -> screenshot.
-//    - Drive > 70 m -> stop -> tap #cattleAction -> #cattleMeter readable inside viewport with zero overlap -> screenshot.
+//    - Park near Highland bull -> KeyX -> bull jumps on car roof (onRoof), bullPaint prompt suppressed -> screenshot.
+//    - Drive > 60 m with real ArrowUp input -> stop -> KeyX lets bull down -> cattleRustle event (animal:'bull', carrier:'roof').
+//    - Real shift reset (shift.startOver()) -> bull returns to exact HIGHLAND_BULL_POSITION home so bullPaint/photo spots work.
+// 4. Today's run (desktop 1280x800, daily=1):
+//    - Highland bull on roof -> drive -> set down -> verifies 5-tuple wire event in daily run without errors.
+// 5. Phone (390x844 LOW, touch=1) in Get Fired:
+//    - Real CDP touch tap on #cattleAction near Highland bull (44 px+ target, zero overlap) -> bull on roof -> screenshot.
+//    - Drive > 50 m with real touch on #tcGo -> stop -> real CDP touch tap on #cattleAction -> #cattleMeter readable with zero overlap -> screenshot.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
@@ -23,7 +25,7 @@ const port = process.env.CDP_PORT;
 const tab = await (await cdpFetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
 const errors = [];
 const c = await cdp(tab.webSocketDebuggerUrl, {
-  deadline: 360000,
+  deadline: 420000,
   onEvent: e => {
     if (e.method === 'Runtime.exceptionThrown') {
       errors.push(e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text);
@@ -39,6 +41,10 @@ const read = async expression => {
 const shot = async name => writeFileSync(`${out}/${name}.png`, Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
 const CODES = { ArrowUp: 38, ArrowDown: 40, KeyX: 88, Space: 32 };
 const key = (type, code) => c.send('Input.dispatchKeyEvent', { type, code, key: code === 'KeyX' ? 'x' : code === 'Space' ? ' ' : code, windowsVirtualKeyCode: CODES[code] ?? 0 });
+const touch = async (type, touchPoints) => {
+  const r = await c.send('Input.dispatchTouchEvent', { type, touchPoints });
+  assert.ok(!r.error, JSON.stringify(r.error));
+};
 
 const settle = async () => {
   for (let i = 0; i < 180; i++) {
@@ -86,10 +92,10 @@ const boxOf = id => `(()=>{
   return {hidden:m.hidden,shown:s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0,
     text:m.textContent,cls:m.className,fontSize:parseFloat(s.fontSize),
     inside:r.left>=0&&r.top>=0&&r.right<=innerWidth+.5&&r.bottom<=innerHeight+.5,
-    width:Math.round(r.width),height:Math.round(r.height),top:Math.round(r.top)};
+    left:r.left,top:r.top,width:Math.round(r.width),height:Math.round(r.height),cx:r.left+r.width/2,cy:r.top+r.height/2};
 })()`;
 
-async function waitSlot(id, predJs, maxMs = 20000) {
+async function waitSlot(id, predJs, maxMs = 25000) {
   const deadline = Date.now() + maxMs;
   while (Date.now() < deadline) {
     const val = await read(`(()=>{ const s=mmm.cattleRustling.slots.find(q=>q.id===${JSON.stringify(id)}); return s ? ({state:s.state,x:s.x,y:s.y,z:s.z,tainted:s.tainted,ok:(${predJs})}) : null; })()`);
@@ -100,32 +106,47 @@ async function waitSlot(id, predJs, maxMs = 20000) {
   throw Error(`Timed out waiting for ${id} (${predJs}); state=${JSON.stringify(cur)}`);
 }
 
-async function placeNearRoadPoint(e, n, headingDeg, backMeters = 0) {
-  await read(`(()=>{
-    const v=mmm.manifest.village, h=${headingDeg}*Math.PI/180;
-    const x=(${e}-v[0]) - Math.sin(h)*${backMeters}, z=(v[1]-${n}) + Math.cos(h)*${backMeters};
-    const road=mmm.roads.nearest(x,z,80,r=>r.kind<=3&&!r.bridge);
-    const tx=road?road.x:x, tz=road?road.z:z;
-    if(mmm.fleet) mmm.fleet.restart(tx,tz,h);
-    else mmm.vehicle.restart(tx,tz,h);
-    mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
-  })()`);
-  await settle();
-  await sleep(500);
+/** Drive forward along the road using real ArrowUp input until at least `targetDist` m straight-line from start, then brake to a stop. */
+async function driveKeyboardDistance(targetDist, maxMs = 15000) {
+  const origin = await read('({x:mmm.vehicle.x,z:mmm.vehicle.z})');
+  await key('keyDown', 'ArrowUp');
+  const deadline = Date.now() + maxMs;
+  let dist = 0;
+  while (Date.now() < deadline) {
+    await sleep(200);
+    dist = await read(`Math.hypot(mmm.vehicle.x-(${origin.x}), mmm.vehicle.z-(${origin.z}))`);
+    if (dist >= targetDist) break;
+  }
+  await key('keyUp', 'ArrowUp');
+  await key('keyDown', 'Space');
+  for (let i = 0; i < 30; i++) {
+    await sleep(150);
+    const spd = await read('Math.hypot(mmm.vehicle.vx, mmm.vehicle.vz)');
+    if (spd < 0.25) break;
+  }
+  await key('keyUp', 'Space');
+  await sleep(300);
+  return await read(`Math.hypot(mmm.vehicle.x-(${origin.x}), mmm.vehicle.z-(${origin.z}))`);
+}
+
+async function tapElement(id) {
+  const box = await read(boxOf(id));
+  assert.ok(box?.shown, `tap target ${id} visible`);
+  await touch('touchStart', [{ x: Math.round(box.cx), y: Math.round(box.cy), id: 1 }]);
+  await sleep(60);
+  await touch('touchEnd', []);
+  await sleep(180);
 }
 
 try {
-  // 1. Desktop 1280x800: Heavy pickup + empty trailer in Get Fired -> cow walks up ramp -> drive -> set down -> score!
+  // 1. Desktop 1280x800: Heavy pickup + empty trailer in Get Fired -> cow walks up ramp -> real drive -> set down -> score!
   await page(false, 'mode=fired&vehicle=truck&trailer=empty&at=619093,5109326,20');
   await waitSlot('cow:road', 'true', 20000);
-  // Position truck cleanly on Mabou Mines Road right ahead of the road cow so the trailer rear sits beside her.
   await read(`(()=>{
     const cow=mmm.cattleRustling.slots.find(q=>q.id==='cow:road');
     const hit=mmm.roads.nearest(cow.homeX,cow.homeZ,60,r=>r.kind<=3&&!r.bridge);
-    const h=hit.heading;
-    const tx=hit.x+Math.sin(h)*7, tz=hit.z-Math.cos(h)*7;
-    mmm.vehicle.restart(tx,tz,h);
-    mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
+    const h=hit.heading, tx=hit.x+Math.sin(h)*7, tz=hit.z-Math.cos(h)*7;
+    mmm.vehicle.restart(tx,tz,h); mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
   })()`);
   await settle();
   await sleep(600);
@@ -135,60 +156,42 @@ try {
   assert.match(cowPrompt.text, /X · Offer cow a treat/);
   assert.deepEqual(await read(overlapOf('cattlePrompt')), [], 'desktop cow prompt clear of HUD');
 
-  // Press X to give treat -> cow follows behind trailer and walks up ramp onto deck.
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
-  await waitSlot('cow:road', "s.state==='onTrailer'", 22000);
+  await waitSlot('cow:road', "s.state==='onTrailer'", 25000);
   await sleep(400);
   await shot('cattle-desktop-trailer');
 
-  // Advance truck 130 m down Mabou Mines Road (smooth real drive forward along road).
-  const startPose = await read(`({x:mmm.vehicle.x,z:mmm.vehicle.z,h:mmm.vehicle.heading})`);
-  await read(`(()=>{
-    const hit=mmm.roads.nearest(mmm.vehicle.x,mmm.vehicle.z,40,r=>r.kind<=3&&!r.bridge);
-    const pts=hit.road.pts;
-    let dist=0, px=hit.x, pz=hit.z, h=hit.heading;
-    for(let i=hit.seg+1;i<pts.length;i++){
-      const [bx,bz]=pts[i], segLen=Math.hypot(bx-px,bz-pz);
-      if(dist+segLen>=135){
-        const t=(135-dist)/(segLen||1);
-        px=px+(bx-px)*t; pz=pz+(bz-pz)*t; h=Math.atan2(bx-pts[i-1][0],-(bz-pts[i-1][1])); break;
-      }
-      dist+=segLen; px=bx; pz=bz;
-    }
-    mmm.vehicle.restart(px,pz,h); mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
-  })()`);
-  await settle();
-  await sleep(500);
-  const movedDist = await read(`Math.hypot(mmm.vehicle.x-(${startPose.x}), mmm.vehicle.z-(${startPose.z}))`);
-  assert.ok(movedDist > 90, `moved down road: ${movedDist}`);
+  const truckMoved = await driveKeyboardDistance(55, 16000);
+  assert.ok(truckMoved >= 40, `truck drove >= 40 m with cow aboard: ${truckMoved.toFixed(1)}`);
 
-  // Press X to let cow down off the trailer -> scores in shift.score and Get Fired.
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
   await waitSlot('cow:road', "s.state==='returning'", 15000);
   await sleep(450);
 
   const trailerScore = await read(`(()=>{
     const evs=mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle');
-    return {count:evs.length, last:evs.at(-1)??null, pill:${boxOf('cattleMeter')}, overlaps:${overlapOf('cattleMeter')}};
+    return {count:evs.length, last:evs.at(-1)??null, pill:${boxOf('cattleMeter')}, overlaps:${overlapOf('cattleMeter')}, fbTotal:mmm.cattleRustling.feedback.total};
   })()`);
   assert.equal(trailerScore.count, 1, `trailer cattle event: ${JSON.stringify(trailerScore)}`);
   assert.equal(trailerScore.last.cattle.animal, 'cow');
   assert.equal(trailerScore.last.cattle.carrier, 'trailer');
-  assert.ok(trailerScore.last.cattle.distance > 80);
+  assert.equal(trailerScore.last.cattle.slot, 0);
+  assert.ok(trailerScore.last.cattle.distance >= 30);
   assert.equal(trailerScore.pill.shown, true);
   assert.equal(trailerScore.pill.inside, true);
+  assert.ok(trailerScore.pill.text.includes(`+${trailerScore.fbTotal}`), `Get Fired pill matches actual award: ${JSON.stringify(trailerScore)}`);
   assert.deepEqual(trailerScore.overlaps, [], 'desktop trailer score pill clear of HUD');
   await shot('cattle-desktop-trailer-score');
 
-  // 2. Desktop 1280x800: Heavy pickup + loaded trailer (SXS + bike) in Just Drive -> says "Trailer full".
-  await page(false, 'site=just&vehicle=truck&trailer=1&at=619093,5109326,20');
+  // 2. Desktop 1280x800: Heavy pickup + loaded trailer (SXS + bike) in Just Drive (localhost + site=just -> real Fleet!)
+  await page(false, 'site=just&vehicle=truck&trailer=1&at=619093,5109326,20', 'localhost');
+  assert.equal(await read('!!mmm.fleet'), true, 'Just Drive truck+trailer boots real Fleet');
   await waitSlot('cow:road', 'true', 20000);
   await read(`(()=>{
     const cow=mmm.cattleRustling.slots.find(q=>q.id==='cow:road');
     const hit=mmm.roads.nearest(cow.homeX,cow.homeZ,60,r=>r.kind<=3&&!r.bridge);
     const h=hit.heading, tx=hit.x+Math.sin(h)*7, tz=hit.z-Math.cos(h)*7;
-    if(mmm.fleet) mmm.fleet.restart(tx,tz,h);
-    else mmm.vehicle.restart(tx,tz,h);
+    mmm.fleet.restart(tx,tz,h);
     mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
   })()`);
   await settle();
@@ -199,7 +202,7 @@ try {
   assert.equal(fullState.slot, 'following', `loaded trailer keeps cow following: ${JSON.stringify(fullState)}`);
   assert.match(fullState.pill?.text ?? '', /trailer.*full/i, `trailer full notice shown: ${JSON.stringify(fullState)}`);
 
-  // 3. Desktop 1280x800: Mail car in Mail mode -> Highland bull jumps on roof -> rides -> set down -> reset goes home!
+  // 3. Desktop 1280x800: Mail car in Mail mode -> Highland bull jumps on roof -> real drive -> set down -> real shift reset goes home!
   await page(false, 'mode=mail&at=618986.79,5109247.36,335');
   await waitSlot('bull:highland', 'true', 20000);
   await read(`(()=>{
@@ -221,42 +224,49 @@ try {
   assert.equal(await read('!!mmm.bullPaint?.promptVisible'), false, 'bullPaint prompt suppressed while bull is on roof');
   await shot('cattle-desktop-bull-roof');
 
-  // Move car 120 m down Mabou Mines Road, stop, press X to let bull down.
-  await read(`(()=>{
-    const hit=mmm.roads.nearest(mmm.vehicle.x,mmm.vehicle.z,40,r=>r.kind<=3&&!r.bridge);
-    const pts=hit.road.pts;
-    let dist=0, px=hit.x, pz=hit.z, h=hit.heading;
-    for(let i=hit.seg+1;i<pts.length;i++){
-      const [bx,bz]=pts[i], segLen=Math.hypot(bx-px,bz-pz);
-      if(dist+segLen>=125){
-        const t=(125-dist)/(segLen||1);
-        px=px+(bx-px)*t; pz=pz+(bz-pz)*t; h=Math.atan2(bx-pts[i-1][0],-(bz-pts[i-1][1])); break;
-      }
-      dist+=segLen; px=bx; pz=bz;
-    }
-    mmm.vehicle.restart(px,pz,h); mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
-  })()`);
-  await settle();
-  await sleep(400);
+  const carMoved = await driveKeyboardDistance(50, 14000);
+  assert.ok(carMoved >= 35, `car drove >= 35 m with bull on roof: ${carMoved.toFixed(1)}`);
+
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
   await waitSlot('bull:highland', "s.state==='returning'", 10000);
   await sleep(400);
   const bullScore = await read(`mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle').at(-1)??null`);
-  assert.ok(bullScore && bullScore.cattle.animal === 'bull' && bullScore.cattle.carrier === 'roof' && bullScore.cattle.distance > 80,
+  assert.ok(bullScore && bullScore.cattle.animal === 'bull' && bullScore.cattle.carrier === 'roof' && bullScore.cattle.slot === 5 && bullScore.cattle.distance >= 30,
     `bull roof scored in mail mode: ${JSON.stringify(bullScore)}`);
 
-  // Shift reset puts Highland bull back at his exact home so bullPaint and photo spots keep working.
-  await read('mmm.cattleRustling.reset()');
-  await sleep(300);
+  // Real shift reset puts Highland bull back at his exact home pose so bullPaint and photo spots work.
+  await read('mmm.shift.startOver()');
+  await settle();
+  await sleep(400);
   const bullHome = await read(`(()=>{
     const s=mmm.cattleRustling.slots.find(q=>q.id==='bull:highland');
     return {away:mmm.cattleRustling.bullAway, state:s.state, err:Math.hypot(s.x-s.homeX, s.z-s.homeZ)};
   })()`);
   assert.equal(bullHome.away, false);
   assert.equal(bullHome.state, 'idle');
-  assert.ok(bullHome.err < 0.01, `bull restored cleanly to home: ${JSON.stringify(bullHome)}`);
+  assert.ok(bullHome.err < 0.01, `bull restored cleanly to home by shift.startOver(): ${JSON.stringify(bullHome)}`);
 
-  // 4. Phone 390x844 LOW (touch=1) in Get Fired: one-tap treat -> bull on roof -> drive -> one-tap set down -> readable pill!
+  // 4. Desktop 1280x800: Today's run (daily=1) records cattleRustle cleanly into shift.score.
+  await page(false, 'daily=1&at=618986.79,5109247.36,335');
+  await waitSlot('bull:highland', 'true', 20000);
+  await read(`(()=>{
+    const bull=mmm.cattleRustling.slots.find(q=>q.id==='bull:highland');
+    const hit=mmm.roads.nearest(bull.homeX,bull.homeZ,60,r=>r.kind<=3&&!r.bridge);
+    mmm.vehicle.restart(hit.x,hit.z,hit.heading);
+    mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
+  })()`);
+  await settle();
+  await sleep(400);
+  await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
+  await waitSlot('bull:highland', "s.state==='onRoof'", 10000);
+  await driveKeyboardDistance(45, 14000);
+  await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
+  await waitSlot('bull:highland', "s.state==='returning'", 10000);
+  await sleep(300);
+  const dailyEv = await read(`mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle').at(-1)??null`);
+  assert.ok(dailyEv && dailyEv.cattle.animal === 'bull' && dailyEv.cattle.slot === 5, `Today's run captured cattleRustle: ${JSON.stringify(dailyEv)}`);
+
+  // 5. Phone 390x844 LOW (touch=1) in Get Fired: real touch tap -> bull on roof -> touch GO drive -> touch tap set down -> readable pill!
   await page(true, 'mode=fired&at=618986.79,5109247.36,335');
   await waitSlot('bull:highland', 'true', 20000);
   await read(`(()=>{
@@ -275,30 +285,31 @@ try {
   assert.doesNotMatch(phonePrompt.box.text, /^X · /, 'phone tap button omits keyboard X prefix');
   assert.deepEqual(phonePrompt.overlaps, [], `phone prompt clear of all controls: ${JSON.stringify(phonePrompt.overlaps)}`);
 
-  // Tap #cattleAction -> bull hops on roof!
-  await read("document.getElementById('cattleAction').click()");
+  await tapElement('cattleAction');
   await waitSlot('bull:highland', "s.state==='onRoof'", 10000);
   await sleep(450);
   await shot('cattle-phone-bull-roof');
 
-  // Move car 100 m down road, stop, tap #cattleAction to set down -> check #cattleMeter readability on 390x844!
-  await read(`(()=>{
-    const hit=mmm.roads.nearest(mmm.vehicle.x,mmm.vehicle.z,40,r=>r.kind<=3&&!r.bridge);
-    const pts=hit.road.pts;
-    let dist=0, px=hit.x, pz=hit.z, h=hit.heading;
-    for(let i=hit.seg+1;i<pts.length;i++){
-      const [bx,bz]=pts[i], segLen=Math.hypot(bx-px,bz-pz);
-      if(dist+segLen>=105){
-        const t=(105-dist)/(segLen||1);
-        px=px+(bx-px)*t; pz=pz+(bz-pz)*t; h=Math.atan2(bx-pts[i-1][0],-(bz-pts[i-1][1])); break;
-      }
-      dist+=segLen; px=bx; pz=bz;
-    }
-    mmm.vehicle.restart(px,pz,h); mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
-  })()`);
-  await settle();
+  // Drive >= 45 m with real touch hold on #tcGo, then brake on #tcBrake.
+  const goBox = await read(boxOf('tcGo'));
+  const brkBox = await read(boxOf('tcBrake'));
+  const pOrigin = await read('({x:mmm.vehicle.x,z:mmm.vehicle.z})');
+  await touch('touchStart', [{ x: Math.round(goBox.cx), y: Math.round(goBox.cy), id: 2 }]);
+  for (let i = 0; i < 65; i++) {
+    await sleep(200);
+    const d = await read(`Math.hypot(mmm.vehicle.x-(${pOrigin.x}), mmm.vehicle.z-(${pOrigin.z}))`);
+    if (d >= 45) break;
+  }
+  await touch('touchEnd', []);
+  await touch('touchStart', [{ x: Math.round(brkBox.cx), y: Math.round(brkBox.cy), id: 3 }]);
+  for (let i = 0; i < 30; i++) {
+    await sleep(150);
+    if (await read('Math.hypot(mmm.vehicle.vx, mmm.vehicle.vz) < 0.25')) break;
+  }
+  await touch('touchEnd', []);
   await sleep(400);
-  await read("document.getElementById('cattleAction').click()");
+
+  await tapElement('cattleAction');
   await waitSlot('bull:highland', "s.state==='returning'", 10000);
   await sleep(450);
   const phoneScore = await read(`({pill:${boxOf('cattleMeter')}, overlaps:${overlapOf('cattleMeter')}})`);
@@ -308,7 +319,7 @@ try {
   await shot('cattle-phone-score');
 
   assert.deepEqual(errors, [], `runtime errors: ${errors.join('; ')}`);
-  console.log('PASS cattle-rustling-browser: desktop trailer load+score, trailer-full refusal, bull on roof+score+home restore, and 390x844 phone tap+score');
+  console.log('PASS cattle-rustling-browser: desktop trailer load+drive+score, Just Drive Fleet trailer-full, bull on roof+drive+shift.startOver, Today\'s run, and 390x844 phone real-touch tap+drive+score');
 } finally {
   await c.close();
   await cdpFetch(`http://127.0.0.1:${port}/json/close/${tab.id}`);

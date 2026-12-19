@@ -57,6 +57,8 @@ export class Fleet {
   gates = 0;
   readonly gateAngles = [0, 0];
   readonly zone = new THREE.Group();
+  /** Optional external deck reservation (e.g. a cow riding on the trailer prevents loading a machine onto it). */
+  externalDeckBusy: (() => boolean) | null = null;
   private plan: Plan | null = null;
   releaseInput: (() => void) | null = null;
   private switching = 0;
@@ -665,7 +667,7 @@ export class Fleet {
         }
         this.zone.visible = this.zoneReady;
         if (slow && Math.abs(local.x) < 1 && Math.abs(local.z - ZONE) < 1 && Math.abs(wrap(this.driven.vehicle.heading - this.tow.heading)) <= 25 * Math.PI / 180) {
-          const reason = this.stopped() ? this.site() || this.gateClear(this.gates, 1) : 'Stop the pickup first';
+          const reason = this.externalDeckBusy?.() ? 'Trailer holds a cow' : this.stopped() ? this.site() || this.gateClear(this.gates, 1) : 'Stop the pickup first';
           add('load', this.driven.id, `LOAD: ${this.driven.entry.name}`, reason);
           if (automatic && stationary && !reason && !this.gates) { this.lowering = true; this.message = 'Lowering ramps'; }
         }

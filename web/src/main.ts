@@ -2864,6 +2864,7 @@ cattleRustling = animals && !tourConfig && !droneVehicle ? new CattleRustling({
   touch: touchDevice,
 }, !bare) : null;
 resets[resetSlot.cattle] = () => cattleRustling?.reset();
+if (fleet && cattleRustling) fleet.externalDeckBusy = () => cattleRustling!.trailerOccupied;
 if (import.meta.env.DEV) expose({ cattleRustling }, false);
 if (fired && DAILY && dailySquares && shift instanceof Shift && endings instanceof Endings) daily = new DailyRun(DAILY, dailySquares, AREA.name, shift, fired, endings, () => pause.resetClock(), dailySupply);
 if (fired && bare) document.getElementById('firedHud')!.style.display = 'none';

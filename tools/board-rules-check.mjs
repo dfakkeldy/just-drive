@@ -108,7 +108,7 @@ await ok('the ceiling: the score rules’ most for a run of that length, which n
     // Every drift, stunt, Mail Cannon throw and cattle move as big as the rules pay one.
     while (events.length < MAX_EVENTS && t < DAILY_LIMIT) {
       const kind = KINDS[Math.floor(random() * KINDS.length)];
-      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'airtime' ? [kind, t, 4, 60, 1] : kind === 'nearMiss' ? [kind, t, 0.1, 40, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : kind === 'cattleRustle' ? [kind, t, 400, 2] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
+      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'airtime' ? [kind, t, 4, 60, 1] : kind === 'nearMiss' ? [kind, t, 0.1, 40, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : kind === 'cattleRustle' ? [kind, t, 400, 2, 5] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
     }
     const plan = dailyPlan(DATE, 'mabou'), r = replay(drawCard(plan.seed, supplyFor(plan, ALL)), events);
     assert.ok(r.total <= ceiling(Math.min(DAILY_LIMIT, t)), `${r.total} within ${ceiling(t)}`);
@@ -173,8 +173,11 @@ await ok('the event list: only kinds that score, in order, inside the run, no mo
     'a too-short airtime': ['airtime', 4, 0.3, 12, 1], 'a too-short jump length': ['airtime', 4, 0.8, 4.5, 1],
     'a touching nearMiss': ['nearMiss', 5, 0.01, 18, 1], 'a wide nearMiss': ['nearMiss', 5, 1.5, 18, 1], 'a slow nearMiss': ['nearMiss', 5, 0.5, 9, 1],
     'mailCannon size on another kind': ['rut', 3, 18, 15, 2], 'mailCannon negative distance': ['mailCannon', 3, -2, 15, 2], 'mailCannon bad hit code': ['mailCannon', 3, 18, 15, 3],
-    'bare cattleRustle': ['cattleRustle', 6], 'cattleRustle too short': ['cattleRustle', 6, 12, 1], 'cattleRustle too far': ['cattleRustle', 6, 20000, 2],
-    'cattleRustle bad mode': ['cattleRustle', 6, 150, 3], 'cattleRustle size on another kind': ['rut', 6, 150, 1] }))
+    'bare cattleRustle': ['cattleRustle', 6], 'cattleRustle missing slot': ['cattleRustle', 6, 150, 1],
+    'cattleRustle too short': ['cattleRustle', 6, 12, 1, 0], 'cattleRustle too far': ['cattleRustle', 6, 20000, 2, 5],
+    'cattleRustle bad mode': ['cattleRustle', 6, 150, 3, 0], 'cattleRustle bull wrong slot': ['cattleRustle', 6, 150, 2, 0],
+    'cattleRustle cow on bull slot': ['cattleRustle', 6, 150, 1, 5], 'cattleRustle slot out of range': ['cattleRustle', 6, 150, 1, 6],
+    'cattleRustle size on another kind': ['rut', 6, 150, 1, 0] }))
     assert.deepEqual(judge({ ...makePost(base), events: [e] }), { ok: false, error: 'shape' }, name);
   const stunts = [['airtime', 4, 1.4, 22, 1], ['nearMiss', 8, 0.35, 22, 1], ['rut', 12]];
   const smallStunts = [['airtime', 4, 0.5, 6.5, 0], ['nearMiss', 8, 1.1, 11.5, 0], ['rut', 12]];
@@ -184,12 +187,13 @@ await ok('the event list: only kinds that score, in order, inside the run, no mo
     'airtime before flight could finish': [['airtime', 0.3, 0.8, 12, 1]],
     'overlapping airtimes': [['airtime', 3, 0.9, 14, 1], ['airtime', 3.4, 0.8, 12, 1]],
     'nearMiss inside global cooldown': [['nearMiss', 3, 0.5, 18, 1], ['nearMiss', 3.8, 0.5, 18, 1]],
-    'cattleRustle too fast back to back': [['cattleRustle', 10, 120, 1], ['cattleRustle', 12, 120, 2]],
-    'cattleRustle over per-run cap': Array.from({ length: 7 }, (_, i) => ['cattleRustle', 10 + i * 10, 120, 0]),
+    'cattleRustle too fast back to back': [['cattleRustle', 10, 120, 1, 0], ['cattleRustle', 12, 120, 2, 5]],
+    'cattleRustle duplicate bull': [['cattleRustle', 10, 160, 2, 5], ['cattleRustle', 30, 180, 2, 5]],
+    'cattleRustle duplicate cow slot': [['cattleRustle', 10, 120, 1, 0], ['cattleRustle', 30, 150, 0, 0]],
   })) assert.deepEqual(judge(makePost(events)), { ok: false, error: 'events' }, name);
-  // Cattle rustling carries straight-line distance and mode (0 led, 1 trailer, 2 bull on roof); roof/trailer beat short walks.
-  const cattleBig = [['cattleRustle', 10, 260, 2], ['cattleRustle', 25, 220, 1]];
-  const cattleSmall = [['cattleRustle', 10, 30, 0], ['cattleRustle', 25, 30, 0]];
+  // Cattle rustling carries straight-line distance, mode (0 led, 1 trailer, 2 bull on roof) and animal slot (0..4 cows, 5 bull).
+  const cattleBig = [['cattleRustle', 10, 260, 2, 5], ['cattleRustle', 25, 220, 1, 0]];
+  const cattleSmall = [['cattleRustle', 10, 30, 0, 1], ['cattleRustle', 25, 30, 0, 2]];
   const catBig = judge(makePost(cattleBig)), catSmall = judge(makePost(cattleSmall));
   assert.equal(catBig.ok, true); assert.equal(catSmall.ok, true); assert.ok(catBig.row.points > catSmall.row.points, 'cattle distance and carrier bonus are paid on the server');
   // Mail Cannon throws carry distance, speed and hit code; clean beats fallout and matches server replay.

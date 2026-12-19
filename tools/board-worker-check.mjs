@@ -62,13 +62,14 @@ if (phase === 'main') {
   const drifted = await post(drifty);
   assert.equal(drifted.status, 200, drifted.text); assert.equal(drifted.json.board.rows.find(r => r.id === drifted.json.id).points, dr.total);
   assert.ok(dr.total > replay(squares, drifty.events.map(([k, t]) => [k, t])).total, 'the size is paid');
-  // Cattle rustling carries straight-line distance and mode (1 trailer, 2 bull on roof), and the Worker pays it identically.
-  const rustled = run(4, 5, 'Mabou Rustler'); rustled.events.push(['cattleRustle', 30, 180, 1], ['cattleRustle', 55, 220, 2]);
+  // Cattle rustling carries straight-line distance, mode (1 trailer, 2 bull on roof) and animal slot (0..4 cows, 5 bull).
+  const rustled = run(4, 5, 'Mabou Rustler'); rustled.events.push(['cattleRustle', 30, 180, 1, 0], ['cattleRustle', 55, 220, 2, 5]);
   const cr = replay(squares, rustled.events); rustled.claim = { points: cr.total, step: cr.step, time: cr.firedAt ?? DAILY_LIMIT_SECONDS, squares: cr.filled };
   const rustledRes = await post(rustled);
   assert.equal(rustledRes.status, 200, rustledRes.text);
   assert.equal(rustledRes.json.board.rows.find(r => r.id === rustledRes.json.id).points, cr.total, 'cattle rustling scored identically on the Worker');
-  refused(await post({ ...rustled, device: newDevice(randomBytes(16)), events: [['cattleRustle', 10, 10, 1]] }), 'shape');
+  refused(await post({ ...rustled, device: newDevice(randomBytes(16)), events: [['cattleRustle', 10, 10, 1, 0]] }), 'shape');
+  refused(await post({ ...rustled, device: newDevice(randomBytes(16)), events: [['cattleRustle', 10, 180, 2, 5], ['cattleRustle', 30, 180, 2, 5]] }), 'events');
   const high = run(20, 4); high.claim.points += 1;
   refused(await post(high), 'above');
   // One post per device.

@@ -16,7 +16,7 @@ import {
 } from './stunt-score-rules';
 import { MAIL_CANNON_KIND, MAIL_CANNON_MAX_SIZE, mailCannonHitCode, mailCannonHitFromCode } from './mail-cannon-rules';
 import {
-  CATTLE_KIND, CATTLE_MAX_DISTANCE, CATTLE_MAX_PER_RUN, CATTLE_MAX_SIZE, CATTLE_MIN_DISTANCE, CATTLE_MIN_GAP_SECONDS,
+  CATTLE_BULL_SLOT, CATTLE_KIND, CATTLE_MAX_DISTANCE, CATTLE_MAX_PER_RUN, CATTLE_MAX_SIZE, CATTLE_MIN_DISTANCE, CATTLE_MIN_GAP_SECONDS,
   cattleModeCode, cattleModeFromCode,
 } from './cattle-rules';
 import type { ScoreEvent } from './score-events';
@@ -63,7 +63,7 @@ export type WireEvent =
   | [kind: 'airtime', time: number, seconds: number, length: number, clean: number]
   | [kind: 'nearMiss', time: number, clearance: number, speed: number, moving: number]
   | [kind: string, time: number, distance: number, speed: number, hit: number]
-  | [kind: 'cattleRustle', time: number, distance: number, mode: number];
+  | [kind: 'cattleRustle', time: number, distance: number, mode: number, slot: number];
 export const wireEvent = (e: ScoreEvent): WireEvent => e.kind === 'drift' && e.drift
   ? [e.kind, e.time, e.drift.length, e.drift.angle, e.speed, looseSurface(e.drift.surface) ? 1 : 0, e.drift.clean ? 1 : 0]
   : e.kind === 'airtime' && e.jump
@@ -73,14 +73,14 @@ export const wireEvent = (e: ScoreEvent): WireEvent => e.kind === 'drift' && e.d
       : e.kind === MAIL_CANNON_KIND && e.mailCannon
         ? [e.kind, e.time, e.mailCannon.distance, e.mailCannon.speed, mailCannonHitCode(e.mailCannon.hit)]
         : e.kind === CATTLE_KIND && e.cattle
-          ? ['cattleRustle', e.time, e.cattle.distance, cattleModeCode(e.cattle)]
+          ? ['cattleRustle', e.time, e.cattle.distance, cattleModeCode(e.cattle), e.cattle.slot ?? (e.cattle.animal === 'bull' ? CATTLE_BULL_SLOT : 0)]
           : [e.kind, e.time];
 /** A sent fact as the score rules hear it: on the route (a protected place is never sent), with its size facts. */
 function asEvent(w: WireEvent): ScoreEvent {
   if (w.length === 2) return { kind: w[0], place: 'route', speed: 0, time: w[1] };
   if (w[0] === CATTLE_KIND) {
-    const [, time, distance, mode] = w as ['cattleRustle', number, number, number];
-    return { kind: CATTLE_KIND, place: 'route', speed: 0, time, cattle: { distance, ...cattleModeFromCode(mode) } };
+    const [, time, distance, mode, slot] = w as ['cattleRustle', number, number, number, number];
+    return { kind: CATTLE_KIND, place: 'route', speed: 0, time, cattle: { distance, ...cattleModeFromCode(mode), slot } };
   }
   if (w[0] === 'airtime') {
     const [, time, seconds, length, clean] = w as ['airtime', number, number, number, number];
@@ -105,7 +105,10 @@ const wellFormed = (e: unknown): boolean => Array.isArray(e) && typeof e[0] === 
   || e.length === 5 && e[0] === 'airtime' && finite(e[2]) && e[2] >= JUMP_MIN_SECONDS && finite(e[3]) && e[3] >= JUMP_MIN_LENGTH && (e[4] === 0 || e[4] === 1)
   || e.length === 5 && e[0] === 'nearMiss' && finite(e[2]) && e[2] > NEAR_MISS_CONTACT_GAP && e[2] <= NEAR_MISS_MAX_GAP && finite(e[3]) && e[3] >= NEAR_MISS_MIN_SPEED && (e[4] === 0 || e[4] === 1)
   || e.length === 5 && e[0] === MAIL_CANNON_KIND && finite(e[2]) && e[2] >= 0 && finite(e[3]) && e[3] >= 0 && (e[4] === 0 || e[4] === 1 || e[4] === 2)
-  || e.length === 4 && e[0] === CATTLE_KIND && finite(e[2]) && e[2] >= CATTLE_MIN_DISTANCE && e[2] <= CATTLE_MAX_DISTANCE && (e[3] === 0 || e[3] === 1 || e[3] === 2)
+  || e.length === 5 && e[0] === CATTLE_KIND && finite(e[2]) && e[2] >= CATTLE_MIN_DISTANCE && e[2] <= CATTLE_MAX_DISTANCE
+    && (e[3] === 0 || e[3] === 1 || e[3] === 2)
+    && Number.isSafeInteger(e[4]) && e[4] >= 0 && e[4] < CATTLE_MAX_PER_RUN
+    && (e[3] === 2 ? e[4] === CATTLE_BULL_SLOT : e[4] !== CATTLE_BULL_SLOT)
 );
 
 /** What the game says its run scored. The server scores the facts again and never stores a claim. */
@@ -235,6 +238,7 @@ export function judgePost(body: unknown, area: string, date: string, now: number
   const events = body.events as WireEvent[], played = body.played;
   if (played < 0 || played > plan.limit) return no('events');
   let last = 0, lastAirtime = -Infinity, lastNearMiss = -Infinity, lastCattle = -Infinity, cattleCount = 0;
+  const seenCattle = new Set<number>();
   for (let i = 0; i < events.length; i++) {
     const ev = events[i], [kind, time] = ev;
     if (!SENT_KINDS.includes(kind) || time < last || time > played + SLACK) return no('events');
@@ -248,8 +252,10 @@ export function judgePost(body: unknown, area: string, date: string, now: number
       if (time - lastNearMiss < NEAR_MISS_GLOBAL_COOLDOWN - .05) return no('events');
       lastNearMiss = time;
     } else if (kind === CATTLE_KIND) {
+      const slot = ev[4] as number;
       cattleCount++;
-      if (cattleCount > CATTLE_MAX_PER_RUN || time - lastCattle < CATTLE_MIN_GAP_SECONDS - .05) return no('events');
+      if (seenCattle.has(slot) || cattleCount > CATTLE_MAX_PER_RUN || time - lastCattle < CATTLE_MIN_GAP_SECONDS - .05) return no('events');
+      seenCattle.add(slot);
       lastCattle = time;
     }
     last = time;
