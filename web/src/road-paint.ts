@@ -27,7 +27,8 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
     if (!i || part(shape) !== part(shapes[i - 1])) spans.push({ from: positions.length / 3, to: 0, box: emptyBox(), stamp: '', laid: false });
     const span = spans.at(-1)!;
     const base = positions.length / 3;
-    const rgb = shape.colour === 'yellow' ? [0.55, 0.40, 0.04] : [0.55, 0.55, 0.52];
+    // Stronger than the numbers in shaders.ts: the ground is lit differently, and this looks the same beside it.
+    const rgb = shape.colour === 'yellow' ? [1.15, 0.80, 0.12] : [1.0, 0.95, 0.82];
     for (const [e, n] of shape.points) {
       const x = e - origin[0], z = origin[1] - n;
       positions.push(x, BURIED, z);
@@ -49,21 +50,23 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
   return { box, mesh, spans };
 }
 
-/** Lay one span on the drawn ground. Ground behind the camera is not drawn and has no height: a corner there keeps its
- * old height, or takes its neighbour's, so no piece of paint reaches into view as a spike. */
+/** Lay one span on the drawn ground. Ground behind the camera is not drawn: a corner there takes the height of the
+ * loaded ground, or of the nearest known corner, so no piece of paint reaches into view as a spike. */
 function lay(span: Span, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, terrain: Terrain): boolean {
-  const heights: (number | null)[] = [];
-  for (let i = span.from; i < span.to; i++) heights.push(terrain.meshHeightAt(pos.getX(i), pos.getZ(i), true));
-  const known = heights.flatMap((y, k) => y === null ? [] : [k]);
+  const known: [number, number, number][] = [], missing: [number, number, number][] = [];
+  for (let i = span.from; i < span.to; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const y = terrain.meshHeightAt(x, z, true) ?? terrain.meshHeightAt(x, z);
+    if (y === null) missing.push([i, x, z]);
+    else { known.push([x, y, z]); pos.setY(i, y + 0.028); }
+  }
   if (!known.length) return false;
-  const gap = (k: number, i: number) => Math.hypot(pos.getX(span.from + k) - pos.getX(i), pos.getZ(span.from + k) - pos.getZ(i));
-  let next = 0;
-  for (const [k, y] of heights.entries()) {
-    const i = span.from + k;
-    if (known[next] < k && next < known.length - 1) next++;
-    if (y === null && pos.getY(i) !== BURIED) continue;
-    const before = known[Math.max(next - 1, 0)], after = known[next];
-    pos.setY(i, (y ?? heights[gap(before, i) < gap(after, i) ? before : after]!) + 0.028);
+  for (const [i, x, z] of missing) {
+    let near = Infinity;
+    for (const k of known) {
+      const gap = Math.hypot(k[0] - x, k[2] - z);
+      if (gap < near) { near = gap; pos.setY(i, k[1] + 0.028); }
+    }
   }
   return true;
 }

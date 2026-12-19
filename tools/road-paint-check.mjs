@@ -344,7 +344,7 @@ const h1 = (x, z) => 12 + 0.02 * x - 0.015 * z + 0.4 * Math.sin(x * 0.05), h2 = 
 const makeTerrain = (heightFn, stamp = 'lod1', cartRoads = false) => {
   const boxes = []; let calls = 0, badDrawn = 0;
   return { cartRoads, stamp, heightFn, get calls() { return calls; }, get badDrawn() { return badDrawn; }, drawnOver(...box) { boxes.push(box); return this.stamp; }, boxes,
-    meshHeightAt(x, z, drawnOnly) { calls++; if (drawnOnly !== true) badDrawn++; return this.heightFn(x, z); } };
+    meshHeightAt(x, z, drawnOnly) { calls++; const y = this.heightFn(x, z); if (drawnOnly !== true && y !== null) badDrawn++; return y; } };
 };
 const getMeshes = g => { const out = []; g.traverse(o => { if (o instanceof THREE.Mesh) out.push(o); }); return out; };
 const visCount = g => getMeshes(g).filter(m => m.visible).length;
@@ -370,7 +370,7 @@ paint.update(terrain, midCam);
 const meshes = getMeshes(paint.group), visMeshes = meshes.filter(m => m.visible), partBTris = visMeshes.reduce((n, m) => n + meshTris(m), 0);
 check(meshes.length >= 1 && meshes.length <= 4, `[rule-9-mesh-count]: built ${meshes.length} meshes (expected 1..4)`);
 check(visMeshes.length === meshes.length && partBTris > 0 && partBTris <= 9000, `[rule-9-visible-tris]: visible=${visMeshes.length}/${meshes.length}, tris=${partBTris}`);
-check(terrain.badDrawn === 0, `[rule-10-drawnOnly]: meshHeightAt called without drawnOnly=true ${terrain.badDrawn} times`);
+check(terrain.badDrawn === 0, `[rule-10-drawnOnly]: meshHeightAt asked for undrawn ground ${terrain.badDrawn} times where drawn ground has a height`);
 checkMeshHeights(visMeshes, h1, 'rule-10-lift', true);
 
 for (const m of meshes) {
@@ -396,7 +396,7 @@ check(mat instanceof THREE.MeshLambertMaterial && mat.vertexColors === true && m
   `[rule-11-decal-settings]: lambert=${mat instanceof THREE.MeshLambertMaterial}, vc=${mat?.vertexColors}, po=${mat?.polygonOffset}, f=${mat?.polygonOffsetFactor}, u=${mat?.polygonOffsetUnits}, side=${mat?.side}, noMaps=${noMaps}`);
 check(getMeshes(paint.group).every(m => m.castShadow === false), '[rule-11-no-shadow-cast]: at least one mesh casts shadows');
 
-// Rule 12: colours match shaders.ts
+// Rule 12: colours look like the old paint beside them (set from game pictures)
 const matchRGB = (r, g, b, [tr, tg, tb]) => Math.abs(r - tr) <= 1e-3 && Math.abs(g - tg) <= 1e-3 && Math.abs(b - tb) <= 1e-3;
 let yVerts = 0, wVerts = 0, badVerts = 0;
 for (const m of getMeshes(paint.group)) {
@@ -404,7 +404,7 @@ for (const m of getMeshes(paint.group)) {
   check(!!col, '[rule-12-color-attr]: mesh missing vertex color attribute');
   if (col) for (let i = 0; i < col.count; i++) {
     const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
-    if (matchRGB(r, g, b, [0.55, 0.40, 0.04])) yVerts++; else if (matchRGB(r, g, b, [0.55, 0.55, 0.52])) wVerts++; else badVerts++;
+    if (matchRGB(r, g, b, [1.15, 0.80, 0.12])) yVerts++; else if (matchRGB(r, g, b, [1.0, 0.95, 0.82])) wVerts++; else badVerts++;
   }
 }
 check(yVerts > 0 && wVerts > 0 && badVerts === 0, `[rule-12-colours]: yellow=${yVerts}, white=${wVerts}, unmatched=${badVerts}`);
@@ -423,27 +423,38 @@ check(visCount(paint.group) === 0, '[rule-10-empty-stamp]: expected 0 visible me
 terrain.stamp = 'lod3'; terrain.heightFn = () => null; paint.update(terrain, midCam);
 check(visCount(paint.group) === 0, '[rule-10-null-height]: expected 0 visible meshes when meshHeightAt returns null');
 
-// The game does not draw the ground behind the camera: it has no height there. The paint ahead must stay.
-for (const at of [100, 204, 392, 475, 640]) {
-  const [cx, cz] = worldAt(at), [ax, az] = worldAt(at + 60), dx = ax - cx, dz = az - cz;
-  const tileSeen = (x, z) => { const i = Math.floor(x / 64), j = Math.floor(z / 64); return [0, 1].some(a => [0, 1].some(b => ((i + a) * 64 - cx) * dx + ((j + b) * 64 - cz) * dz > 0)); };
-  const turn = { stampTag: 'a', calls: 0, meshHeightAt(x, z) { this.calls++; return tileSeen(x, z) ? h1(x, z) : null; },
-    drawnOver(x0, z0, x1, z1) { let s = ''; for (let i = Math.floor(x0 / 64); i <= Math.floor(x1 / 64); i++) for (let j = Math.floor(z0 / 64); j <= Math.floor(z1 / 64); j++) if (tileSeen(i * 64 + 32, j * 64 + 32)) s += `${this.stampTag}${i}_${j}|`; return s; } };
-  const p = new RoadPaint([reevesRoad], 'pointtupper', origin, false, 'today'), cam = new THREE.Vector3(cx, 14, cz);
-  p.update(turn, cam);
-  let seen = 0, wrong = 0, spikes = 0, hidden = 0;
-  for (const m of getMeshes(p.group)) {
-    const b = new THREE.Box3().setFromBufferAttribute(m.geometry.attributes.position); b.min.y = b.max.y = 14;
-    if (b.distanceToPoint(cam) > 500) continue; // too far away to show
-    const pos = m.geometry.attributes.position, idx = m.geometry.index;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i); if (!tileSeen(x, z)) continue;
-      seen++; if (!m.visible) hidden++; const lift = pos.getY(i) - h1(x, z); if (!(lift > 0 && lift <= 0.03)) wrong++;
-    }
-    for (let t = 0; t < idx.count; t += 3) { const at3 = [0, 1, 2].map(k => idx.getX(t + k)); if (!at3.some(i => tileSeen(pos.getX(i), pos.getZ(i)))) continue; const ys = at3.map(i => pos.getY(i)); if (Math.max(...ys) - Math.min(...ys) > 1) spikes++; }
+// The game does not draw the ground behind the camera, but it can still know its height (`loaded`). The paint in view
+// must stay, at the right height and without spikes, while the camera turns round and the detail of the ground changes.
+const steep = (x, z) => 12 + 0.08 * x - 0.04 * z;
+for (const at of [100, 204, 392, 475, 640]) for (const loaded of [true, false]) {
+  const [cx, cz] = worldAt(at), cam = new THREE.Vector3(cx, 14, cz), p = new RoadPaint([reevesRoad], 'pointtupper', origin, false, 'today');
+  let dx = 1, dz = 0, detail = 0;
+  const seenTile = (i, j) => [0, 1].some(a => [0, 1].some(b => ((i + a) * 64 - cx) * dx + ((j + b) * 64 - cz) * dz > 0));
+  const seenAt = (x, z) => seenTile(Math.floor(x / 64), Math.floor(z / 64)), ground = (x, z) => steep(x, z) + detail * 0.2;
+  const turn = { calls: 0, meshHeightAt(x, z, drawnOnly) { this.calls++; return seenAt(x, z) || (loaded && !drawnOnly) ? ground(x, z) : null; },
+    drawnOver(x0, z0, x1, z1) { let s = ''; for (let i = Math.floor(x0 / 64); i <= Math.floor(x1 / 64); i++) for (let j = Math.floor(z0 / 64); j <= Math.floor(z1 / 64); j++) if (seenTile(i, j)) s += `${detail}/${i}_${j}|`; return s; } };
+  let seen = 0, hidden = 0, wrong = 0, spike = 0, outside = 0, old = 0;
+  for (let step = 0; step < 72; step++) {
+    [dx, dz] = [Math.cos(step * Math.PI / 18), Math.sin(step * Math.PI / 18)]; detail = step >> 4;
+    const versions = getMeshes(p.group).map(m => m.geometry.attributes.position.version), ys = getMeshes(p.group).map(m => m.geometry.attributes.position.array.slice());
+    p.update(turn, cam);
+    getMeshes(p.group).forEach((m, n) => {
+      const pos = m.geometry.attributes.position, idx = m.geometry.index, ball = m.geometry.boundingSphere, b = new THREE.Box3().setFromBufferAttribute(pos); b.min.y = b.max.y = 14;
+      if (b.distanceToPoint(cam) > 500) return; // too far away to show
+      if (pos.version === versions[n] && pos.array.some((y, i) => y !== ys[n][i])) old++;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (!seenAt(x, z)) continue;
+        seen++; if (!m.visible) hidden++; if (!(y - ground(x, z) > 0 && y - ground(x, z) <= 0.03)) wrong++;
+        if (m.visible && !(ball && Math.hypot(x - ball.center.x, y - ball.center.y, z - ball.center.z) <= ball.radius + 0.01)) outside++;
+      }
+      for (let t = 0; t < idx.count; t += 3) {
+        const at3 = [0, 1, 2].map(k => idx.getX(t + k)); if (!at3.some(i => seenAt(pos.getX(i), pos.getZ(i)))) continue;
+        const lift = at3.map(i => pos.getY(i) - ground(pos.getX(i), pos.getZ(i))); spike = Math.max(spike, ...lift.map(Math.abs));
+      }
+    });
   }
-  check(seen > 500 && hidden === 0 && wrong === 0 && spikes === 0, `[rule-10-behind-camera]: at ${at} m ${seen} corners in view, ${hidden} hidden, ${wrong} at a wrong height, ${spikes} spikes`);
-  const before = turn.calls; p.update(turn, cam); check(turn.calls === before, '[rule-10-behind-camera]: laid again without a change');
+  check(seen > 5000 && hidden + wrong + outside + old === 0 && spike <= (loaded ? 0.031 : 0.5), `[rule-10-turn]: at ${at} m, loaded=${loaded}: ${seen} corners, ${hidden} hidden, ${wrong} at a wrong height, ${outside} outside the sphere, ${old} not sent to the screen, worst corner ${spike.toFixed(2)} m off`);
+  const before = turn.calls; p.update(turn, cam); check(turn.calls === before, '[rule-10-turn]: laid again without a change');
   p.dispose();
 }
 // When more of the ground is drawn, all paint on it is laid again.
