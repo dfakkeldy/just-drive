@@ -328,7 +328,7 @@ export class CattleRustling {
         this.applyHandles(0);
       }
       const v = this.readVehicle();
-      this.offer = active && !this.host.vehicle().flipped ? evaluateOffer(this.slots, v, this.host.touch) : null;
+      this.offer = !active || this.host.vehicle().flipped ? null : evaluateOffer(this.slots, v, this.host.touch);
       this.feedback.update(dt, null, this.offer, active);
       return;
     }
