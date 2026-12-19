@@ -27,7 +27,8 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
     if (!i || part(shape) !== part(shapes[i - 1])) spans.push({ from: positions.length / 3, to: 0, box: emptyBox(), stamp: '', laid: false });
     const span = spans.at(-1)!;
     const base = positions.length / 3;
-    const rgb = shape.colour === 'yellow' ? [0.55, 0.40, 0.04] : [0.55, 0.55, 0.52];
+    // Stronger than the numbers in shaders.ts: the ground is lit differently, and this looks the same beside it.
+    const rgb = shape.colour === 'yellow' ? [1.15, 0.80, 0.12] : [1.0, 0.95, 0.82];
     for (const [e, n] of shape.points) {
       const x = e - origin[0], z = origin[1] - n;
       positions.push(x, BURIED, z);

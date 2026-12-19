@@ -396,7 +396,7 @@ check(mat instanceof THREE.MeshLambertMaterial && mat.vertexColors === true && m
   `[rule-11-decal-settings]: lambert=${mat instanceof THREE.MeshLambertMaterial}, vc=${mat?.vertexColors}, po=${mat?.polygonOffset}, f=${mat?.polygonOffsetFactor}, u=${mat?.polygonOffsetUnits}, side=${mat?.side}, noMaps=${noMaps}`);
 check(getMeshes(paint.group).every(m => m.castShadow === false), '[rule-11-no-shadow-cast]: at least one mesh casts shadows');
 
-// Rule 12: colours match shaders.ts
+// Rule 12: colours look like the old paint beside them (set from game pictures)
 const matchRGB = (r, g, b, [tr, tg, tb]) => Math.abs(r - tr) <= 1e-3 && Math.abs(g - tg) <= 1e-3 && Math.abs(b - tb) <= 1e-3;
 let yVerts = 0, wVerts = 0, badVerts = 0;
 for (const m of getMeshes(paint.group)) {
@@ -404,7 +404,7 @@ for (const m of getMeshes(paint.group)) {
   check(!!col, '[rule-12-color-attr]: mesh missing vertex color attribute');
   if (col) for (let i = 0; i < col.count; i++) {
     const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
-    if (matchRGB(r, g, b, [0.55, 0.40, 0.04])) yVerts++; else if (matchRGB(r, g, b, [0.55, 0.55, 0.52])) wVerts++; else badVerts++;
+    if (matchRGB(r, g, b, [1.15, 0.80, 0.12])) yVerts++; else if (matchRGB(r, g, b, [1.0, 0.95, 0.82])) wVerts++; else badVerts++;
   }
 }
 check(yVerts > 0 && wVerts > 0 && badVerts === 0, `[rule-12-colours]: yellow=${yVerts}, white=${wVerts}, unmatched=${badVerts}`);
