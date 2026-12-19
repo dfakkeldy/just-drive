@@ -137,6 +137,12 @@ def build(baked, output):
     out.mkdir(parents=True)
     (out / 'roads.json').write_bytes(C.compact_json(data).rstrip(b'\n'))
     (out / 'buildings.json').write_bytes(C.compact_json(buildings))
+    # Only nearRoad changed. Keep the surveyed floor and depth rows intact.
+    foundations = read('building-foundations.json')
+    if foundations['source'] != C.sha((src / 'buildings.json').read_bytes()):
+        raise ValueError('Stale building foundations')
+    foundations['source'] = C.sha((out / 'buildings.json').read_bytes())
+    (out / 'building-foundations.json').write_bytes(C.compact_json(foundations))
     (out / 'props.json').write_bytes(C.compact_json(props))
     fields(src, out, manifest, old, data)
     trees = trim_trees(src, out, manifest['trees'], data['roads'])

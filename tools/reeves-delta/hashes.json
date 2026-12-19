@@ -3164,6 +3164,12 @@
       "bytes": 2056
     },
     {
+      "file": "areas/pointtupper/building-foundations.json",
+      "before": "eed8018c382a7e33136b6fdc1cdec7594577338cc272b1481f3fd8e00d8ac2c3",
+      "sha256": "fa3a2aac2f77e365c21283831bcc2865d749d2ae817da2bcd5a0f131dc2f3cad",
+      "bytes": 28068
+    },
+    {
       "file": "areas/pointtupper/buildings.json",
       "before": "c7d2438cf56f16e3e6c0bd88598feb38301f5fd0d896bb4e7d285ba4a3b72dc9",
       "sha256": "6dfd4df8f4ae8fcf39f6a6971822a6cbba9925bfdc73c90c14c9bd0d8c40c748",
@@ -3183,10 +3189,10 @@
     }
   ],
   "counts": {
-    "replaced": 30,
+    "replaced": 31,
     "added": 0,
     "removed": 0,
-    "totalFiles": 30,
-    "totalBytes": 6125076
+    "totalFiles": 31,
+    "totalBytes": 6153144
   }
 }
