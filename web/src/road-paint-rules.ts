@@ -1,0 +1,136 @@
+type Point = [number, number];
+type RoadPiece = { correction?: string; halfWidth: number; pts: Point[] };
+type Line = { colour: string; form: string; pts: number[][] };
+type Street = {
+  area: string; name: string; start: number[];
+  lines: Line[]; arrows: (number | string)[][];
+};
+export type PaintShape = {
+  colour: 'yellow' | 'white'; street: string; station: number; points: Point[];
+};
+
+function distance(a: number[], b: number[]) {
+  return Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
+function mix(a: Point, b: Point, t: number): Point {
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+}
+
+function normal(a: Point, b: Point): Point {
+  const d = distance(a, b);
+  return [(a[1] - b[1]) / d, (b[0] - a[0]) / d];
+}
+
+// The two offset edges meet on the bisector of the turn.
+function join(a: Point, b: Point): Point {
+  const d = 1 + a[0] * b[0] + a[1] * b[1];
+  return [(a[0] + b[0]) / d, (a[1] + b[1]) / d];
+}
+
+function move(p: Point, n: Point, d: number): Point {
+  return [p[0] + n[0] * d, p[1] + n[1] * d];
+}
+
+function middleLine(street: Street, roads: readonly RoadPiece[]) {
+  const matches = roads.filter(r => r.correction === 'width:' + street.name)
+    .sort((a, b) => b.halfWidth - a.halfWidth);
+  if (!matches.length || matches[0].halfWidth === matches[1]?.halfWidth) return;
+  const pts = matches[0].pts.filter((p, i, a) => !i || distance(p, a[i - 1]) > 0);
+  if (pts.length < 2) return;
+  const first = distance(street.start, pts[0]), last = distance(street.start, pts.at(-1)!);
+  if (Math.min(first, last) > 2) return;
+  if (last < first) pts.reverse();
+
+  const stations = [0], normals: Point[] = [];
+  for (let i = 1; i < pts.length; i++) {
+    stations.push(stations[i - 1] + distance(pts[i - 1], pts[i]));
+    normals.push(normal(pts[i - 1], pts[i]));
+  }
+  const joins = pts.map((_, i) => join(normals[i - 1] ?? normals[0], normals[i] ?? normals.at(-1)!));
+  function sample(s: number) {
+    let i = 0;
+    while (i < pts.length - 2 && stations[i + 1] < s) i++;
+    const t = (s - stations[i]) / (stations[i + 1] - stations[i]);
+    return { p: mix(pts[i], pts[i + 1], t), n: mix(joins[i], joins[i + 1], t), side: normals[i] };
+  }
+  return { stations, sample, end: stations.at(-1)! };
+}
+
+const leftArrow: Point[][] = [
+  [[-1.5, -0.6], [0.72, -0.6], [0.72, -0.32], [-1.5, -0.32]],
+  [[0.72, -0.6], [1.08, -0.45], [0.88, -0.25], [0.72, -0.32]],
+  [[1.08, -0.45], [1.22, -0.04], [0.94, -0.04], [0.88, -0.25]],
+  [[0.66, -0.04], [1.5, -0.04], [1.08, 0.6]],
+];
+
+export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area: string, low: boolean) {
+  const shapes: PaintShape[] = [];
+  for (const data of streets) {
+    if (data.area !== area) continue;
+    const road = middleLine(data, roads);
+    if (!road) continue;
+    const street = data.name;
+    const { stations, sample, end } = road;
+
+    function stripe(line: Line, start: number, stop: number, shift: number) {
+      // Keep both road bends and changes in the slope of the paint.
+      const knots = [start, ...line.pts.map(p => p[0]).filter(s => s > start && s < stop), stop];
+      // Avoid a sliver where a bend falls almost on a paint knot.
+      const bends = stations.filter(s => s > start && s < stop && knots.every(k => Math.abs(k - s) > 0.2));
+      const cuts = [...knots, ...bends].sort((a, b) => a - b);
+      const centres = cuts.map(s => {
+        const i = line.pts.findIndex(([at], j) => j > 0 && at >= s);
+        const [a, u] = line.pts[i - 1], [b, v] = line.pts[i];
+        const { p, n } = sample(s);
+        return move(p, n, shift + u + (v - u) * (s - a) / (b - a));
+      });
+      const sides = centres.slice(1).map((p, i) => normal(centres[i], p));
+      const edges = centres.map((p, i) => {
+        const side = sides[i] ?? sides[i - 1];
+        let n = join(sides[i - 1] ?? side, side);
+        if (!i || i === centres.length - 1) {
+          // Cut the ends across the road, even on a taper.
+          const cross = sample(cuts[i]).side;
+          const scale = cross[0] * side[0] + cross[1] * side[1];
+          n = [cross[0] / scale, cross[1] / scale];
+        }
+        return [move(p, n, -0.07), move(p, n, 0.07)];
+      });
+      const colour = line.colour === 'yellow' ? 'yellow' : 'white';
+      for (let i = 1; i < edges.length; i++) {
+        const [a, b] = edges[i - 1], [c, d] = edges[i];
+        const count = Math.ceil(Math.max(distance(a, c), distance(b, d)) / (low ? 4 : 2));
+        let right = a, left = b;
+        for (let j = 1; j <= count; j++) {
+          const r = j === count ? c : mix(a, c, j / count);
+          const l = j === count ? d : mix(b, d, j / count);
+          const station = cuts[i - 1] + (cuts[i] - cuts[i - 1]) * (j - 0.5) / count;
+          shapes.push({ colour, street, station, points: [right, r, l, left] });
+          right = r; left = l;
+        }
+      }
+    }
+
+    for (const line of data.lines) {
+      const start = line.pts[0][0], stop = Math.min(end, line.pts.at(-1)![0]);
+      if (start >= stop) continue;
+      if (line.form === 'dashed') {
+        for (let s = start; s + 1 <= stop; s += 9) stripe(line, s, Math.min(s + 3, stop), 0);
+      } else {
+        for (const shift of line.form === 'double' ? [-0.115, 0.115] : [0]) stripe(line, start, stop, shift);
+      }
+    }
+    for (const [s, offset, dir] of data.arrows) {
+      const station = Math.min(Number(s), end);
+      const { p, side } = sample(station);
+      const centre = move(p, side, Number(offset)), sign = dir === 'e' ? 1 : -1;
+      const forward: Point = [side[1], -side[0]];
+      for (const polygon of leftArrow) {
+        const points = polygon.map(([u, v]) => move(move(centre, forward, sign * u), side, sign * v));
+        shapes.push({ street, station, points, colour: 'white' });
+      }
+    }
+  }
+  return shapes;
+}
