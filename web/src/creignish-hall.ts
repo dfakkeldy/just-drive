@@ -199,25 +199,55 @@ function buildYardMeshGeometry(
   low: boolean,
 ): THREE.BufferGeometry {
   const b = CREIGNISH_HALL.yardBounds;
-  const nu = low ? 24 : 36;
-  const nv = low ? 28 : 42;
+  const nu = low ? 30 : 44;
+  const nv = low ? 34 : 50;
   const lift = 0.09;
   const pos: number[] = [];
   const uv: number[] = [];
   const uv1: number[] = [];
+  const xs = new Float64Array(nu + 1);
+  const zs = new Float64Array(nv + 1);
+  const baseH: number[][] = [];
+  const extraLift: number[][] = [];
+  for (let i = 0; i <= nu; i++) xs[i] = b.e0 + ((b.e1 - b.e0) * i) / nu - village[0];
+  for (let j = 0; j <= nv; j++) zs[j] = village[1] - (b.n0 + ((b.n1 - b.n0) * j) / nv);
+  for (let i = 0; i <= nu; i++) {
+    const row: number[] = [];
+    const lrow: number[] = [];
+    for (let j = 0; j <= nv; j++) {
+      row.push(groundAt(xs[i], zs[j]));
+      lrow.push(0);
+    }
+    baseH.push(row);
+    extraLift.push(lrow);
+  }
+  // Lift only where a cell edge bridges a convex terrain crest (zero extra lift on flat or uniformly sloped ground).
+  for (let i = 0; i < nu; i++) {
+    for (let j = 0; j <= nv; j++) {
+      const sag = groundAt((xs[i] + xs[i + 1]) / 2, zs[j]) - (baseH[i][j] + baseH[i + 1][j]) / 2;
+      if (sag > 0) {
+        if (sag > extraLift[i][j]) extraLift[i][j] = sag;
+        if (sag > extraLift[i + 1][j]) extraLift[i + 1][j] = sag;
+      }
+    }
+  }
+  for (let i = 0; i <= nu; i++) {
+    for (let j = 0; j < nv; j++) {
+      const sag = groundAt(xs[i], (zs[j] + zs[j + 1]) / 2) - (baseH[i][j] + baseH[i][j + 1]) / 2;
+      if (sag > 0) {
+        if (sag > extraLift[i][j]) extraLift[i][j] = sag;
+        if (sag > extraLift[i][j + 1]) extraLift[i][j + 1] = sag;
+      }
+    }
+  }
   type YardV = readonly [number, number, number, number, number];
-  const sample = (u: number, w: number): YardV => {
-    const e = b.e0 + (b.e1 - b.e0) * u;
-    const n = b.n0 + (b.n1 - b.n0) * w;
-    const x = e - village[0];
-    const z = village[1] - n;
-    return [x, groundAt(x, z) + lift, z, u, w];
-  };
   const grid: YardV[][] = [];
   for (let i = 0; i <= nu; i++) {
     const u = i / nu;
     const row: YardV[] = [];
-    for (let j = 0; j <= nv; j++) row.push(sample(u, j / nv));
+    for (let j = 0; j <= nv; j++) {
+      row.push([xs[i], baseH[i][j] + lift + extraLift[i][j], zs[j], u, j / nv]);
+    }
     grid.push(row);
   }
   const pushTri = (a: YardV, p: YardV, d: YardV) => {
@@ -231,9 +261,19 @@ function buildYardMeshGeometry(
   };
   for (let i = 0; i < nu; i++) {
     for (let j = 0; j < nv; j++) {
-      // Fan each cell through its sampled centre so convex terrain crests never poke through without inflating flat yards.
-      const c = sample((i + 0.5) / nu, (j + 0.5) / nv);
       const a = grid[i][j], p = grid[i + 1][j], d = grid[i + 1][j + 1], e = grid[i][j + 1];
+      const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
+      const ch = groundAt(cx, cz);
+      // Check quarter-cell offsets around the centre so narrow terrain ridges inside a cell stay covered.
+      const qx = (xs[i + 1] - xs[i]) * 0.25, qz = (zs[j + 1] - zs[j]) * 0.25;
+      const cSag = Math.max(
+        0,
+        groundAt(cx + qx, cz + qz) - (ch + baseH[i + 1][j + 1]) / 2,
+        groundAt(cx - qx, cz + qz) - (ch + baseH[i][j + 1]) / 2,
+        groundAt(cx + qx, cz - qz) - (ch + baseH[i + 1][j]) / 2,
+        groundAt(cx - qx, cz - qz) - (ch + baseH[i][j]) / 2,
+      );
+      const c: YardV = [cx, ch + lift + cSag, cz, (i + 0.5) / nu, (j + 0.5) / nv];
       pushTri(c, a, p);
       pushTri(c, p, d);
       pushTri(c, d, e);
@@ -543,19 +583,19 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
     k.grounded(-10.8, -7.45, wz0 - 1.05, wz0 - 0.02, 2.05, C.enclosure);
   });
 
-  // ---- 3. Yellow parking curbs around the hall (resting cleanly atop the +0.09 m gravel skin) ----
+  // ---- 3. Yellow parking curbs around the hall (embedded to ground and rising cleanly above the +0.09 m gravel) ----
   k.withSnow('none', () => {
     for (const cx of [-6.0, -3.2, -0.4, 7.2, 9.9]) {
       const gy = k.ground(cx, mz1 + 1.05);
-      k.box(2.0, 0.18, 0.22, cx, gy + 0.17, mz1 + 1.05, C.curbYellow);
+      k.box(2.0, 0.28, 0.22, cx, gy + 0.12, mz1 + 1.05, C.curbYellow);
     }
     for (const cz of [8.2, 5.2, 2.2, -0.8, -3.8]) {
       const gy = k.ground(mx1 + 1.1, cz);
-      k.box(0.22, 0.18, 2.0, mx1 + 1.1, gy + 0.17, cz, C.curbYellow);
+      k.box(0.22, 0.28, 2.0, mx1 + 1.1, gy + 0.12, cz, C.curbYellow);
     }
     for (const cz of [2.5, 5.5, 8.5]) {
       const gy = k.ground(rx0 - 0.6, cz);
-      k.box(0.22, 0.18, 2.0, rx0 - 0.6, gy + 0.17, cz, C.curbYellow);
+      k.box(0.22, 0.28, 2.0, rx0 - 0.6, gy + 0.12, cz, C.curbYellow);
     }
   });
 
