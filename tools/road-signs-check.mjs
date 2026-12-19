@@ -198,6 +198,27 @@ for (let i = 0; i < parsed.signs.length; i++) {
   };
   const clipBox = (a, b) => (a && b && a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1])
     ? [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])] : null;
+  // The part of Path2D that signs use: a copy, the plain calls, and SVG text with M, L, H, V, Q, C and Z.
+  class Path2DStub {
+    calls = [];
+    constructor(from) {
+      if (from instanceof Path2DStub) { this.calls = [...from.calls]; return; }
+      let x = 0, y = 0;
+      for (const [, op, rest] of (from ?? '').matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+        const v = (rest.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number), size = { M: 2, L: 2, H: 1, V: 1, Q: 4, C: 6, Z: 0 }[op];
+        assert.ok(size !== undefined && (size ? v.length && v.length % size === 0 : !v.length), `Path2D text: ${op}${rest}`);
+        for (let i = 0; i < v.length; i += size) {
+          const a = v.slice(i, i + size), full = op === 'H' ? [a[0], y] : op === 'V' ? [x, a[0]] : a;
+          [x, y] = full.slice(-2);
+          this.calls.push([{ M: 'moveTo', Q: 'quadraticCurveTo', C: 'bezierCurveTo' }[op] ?? 'lineTo', ...full]);
+        }
+      }
+    }
+    moveTo(...v) { this.calls.push(['moveTo', ...v]); }
+    lineTo(...v) { this.calls.push(['lineTo', ...v]); }
+    closePath() {}
+  }
+  globalThis.Path2D ??= Path2DStub;
   const makeRec = () => {
     const canvases = [];
     const createElement = () => {
@@ -214,6 +235,8 @@ for (let i = 0; i < parsed.signs.length; i++) {
       };
       const fpx = () => parseFloat(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? '12');
       const txt = (col, t, x, y) => { const [tx, ty] = pt(x, y); push('text', col, [tx, ty, tx, ty], { text: String(t), fontPx: fpx() * Math.hypot(m[2], m[3]), textAlign: ctx.textAlign, lx: tx }); };
+      // Painting a Path2D leaves the canvas's own path alone.
+      const withPath = (path, paint) => { if (!path) return paint(); const was = [pb, cur]; pb = null; for (const [name, ...v] of path.calls) ctx[name](...v); paint(); [pb, cur] = was; };
       const ctx = {
         fillStyle: '#000', strokeStyle: '#000', font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', globalAlpha: 1,
         save() { stack.push({ m: [...m], clip: [...clip], p: { fillStyle: ctx.fillStyle, strokeStyle: ctx.strokeStyle, font: ctx.font, textAlign: ctx.textAlign, lineWidth: ctx.lineWidth } }); },
@@ -226,7 +249,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
         arc(x, y, r, a0, a1, ccw = false) { curve(x, y, r, r, 0, a0, a1, ccw); }, ellipse: curve,
         rect(x, y, w, h) { add(x, y); add(x + w, y); add(x + w, y + h); add(x, y + h); }, roundRect(x, y, w, h) { ctx.rect(x, y, w, h); },
         clip() { if (pb) clip = clipBox(clip, pb) ?? [0, 0, 0, 0]; }, clearRect() {},
-        fill() { if (pb) push('fill', ctx.fillStyle, pb); }, stroke() { if (pb) push('stroke', ctx.strokeStyle, pb); },
+        fill(path) { withPath(path, () => { if (pb) push('fill', ctx.fillStyle, pb); }); }, stroke(path) { withPath(path, () => { if (pb) push('stroke', ctx.strokeStyle, pb); }); },
         fillRect(x, y, w, h) { push('fillRect', ctx.fillStyle, rBox(x, y, w, h)); }, strokeRect(x, y, w, h) { push('strokeRect', ctx.strokeStyle, rBox(x, y, w, h)); },
         fillText(t, x, y) { txt(ctx.fillStyle, t, x, y); }, strokeText(t, x, y) { txt(ctx.strokeStyle, t, x, y); }, measureText(t) { return { width: String(t).length * fpx() * 0.6 }; },
       };
