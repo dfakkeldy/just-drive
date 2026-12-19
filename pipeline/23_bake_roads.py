@@ -378,9 +378,10 @@ def main():
         # its saved lines and point counts must describe the final split inventory for step 29.
         for road in roads:
             road['washboard'] = (road.get('name') or '') in WASHBOARD
-        from dashcam_corrections import correct_roads, correct_nov18_roads, finish_observed_roads, attach_guardrails
+        from dashcam_corrections import correct_roads, correct_nov18_roads, correct_road_widths, finish_observed_roads, attach_guardrails
         roads = correct_roads(roads, AREA.id, guardrails=False)
         roads = correct_nov18_roads(roads, AREA.id)
+        roads = correct_road_widths(roads, AREA.id)
         # Bridge spans name road ids, so they are recovered on the final split inventory.
         from bridge_spans import source_bridges, recover_bridge_spans, inferred_bridge_spans, bridge_keep_boxes
         bridge_spans = recover_bridge_spans(roads, source_bridges(

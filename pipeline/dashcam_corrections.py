@@ -10,6 +10,9 @@ INPUT = json.loads(Path(__file__).with_name('dashcam_20261116.json').read_text()
 NOV18 = json.loads(Path(__file__).with_name('dashcam_20261118.json').read_text())
 
 
+WIDTHS = json.loads(Path(__file__).with_name('observed_road_widths.json').read_text())
+
+
 def project(roads, point, name=None):
     hits = []
     for road in roads:
@@ -33,6 +36,161 @@ def nearest(roads, point, name):
     if gap > 15:
         raise ValueError(f'Correction is not on {name}: {gap:.1f} m')
     return rid, station
+
+
+def correct_road_widths(roads, area, observations=WIDTHS):
+    """Fit surveyed middle lines and reconnect side streets."""
+    def stations(pts):
+        out = [0]
+        for a, b in zip(pts, pts[1:]):
+            out.append(out[-1]+math.dist(a, b))
+        return out
+
+    def point_at(pts, distances, station):
+        if station <= 0:
+            return pts[0]
+        for i, end in enumerate(distances[1:]):
+            if station < end:
+                t = (station-distances[i])/(end-distances[i])
+                return [a+t*(b-a) for a, b in zip(pts[i], pts[i+1])]
+        return pts[-1]
+
+    def taper(start, stop, a, b, w0, w1):
+        # Ease the sideways offset in and out along the old road.
+        if start == stop:
+            return []
+        p = point_at(old, dist, start)
+        q = point_at(old, dist, stop)
+        shift = [(y-v)-(x-u) for x, y, u, v in zip(a, b, p, q)]
+        length = stop-start
+        count = max(1, math.ceil(2*abs(w1-w0))-1, math.ceil(length/10))
+        while count <= length+math.hypot(*shift):
+            points = [a]
+            for i in range(1, count):
+                t = i/count
+                base = point_at(old, dist, start+t*length)
+                blend = t*t*(3-2*t)
+                points.append([x+(y-u)+blend*d for x, y, u, d in zip(base, a, p, shift)])
+            points.append(b)
+            lengths = [math.dist(x, y) for x, y in zip(points, points[1:])]
+            if min(lengths) < 1:
+                raise ValueError(f'Taper points too close on {name}')
+            if max(lengths) <= 10 and all(turn(points[i:i+3]) <= math.radians(8)
+                                          for i in range(count-1)):
+                break
+            count += 1
+        else:
+            raise ValueError(f'Taper too short for {name}')
+        return [(points[i:i+2], w0+(w1-w0)*(i+1)/(count+1)) for i in range(count)]
+
+    def crossings(a, b, line):
+        dx, dy = b[0]-a[0], b[1]-a[1]
+        for c, d in zip(line, line[1:]):
+            ux, uy = d[0]-c[0], d[1]-c[1]
+            det = dx*uy-dy*ux
+            if not det:
+                continue
+            x, y = c[0]-a[0], c[1]-a[1]
+            t, u = (x*uy-y*ux)/det, (x*dy-y*dx)/det
+            if 0 <= t <= 1 and 0 <= u <= 1:
+                yield t, [a[0]+t*dx, a[1]+t*dy]
+
+    def turn(pts):
+        if len(pts) < 3:
+            return 0
+        a, b, c = pts[:3]
+        x, y = a[0]-b[0], a[1]-b[1]
+        u, v = b[0]-c[0], b[1]-c[1]
+        return math.atan2(abs(x*v-y*u), x*u+y*v)
+
+    def reconnect(pts):
+        # Work from the end facing the junction.
+        gap, _, station = project([road], pts[0])
+        if gap > 2.5 or not left <= station <= right:
+            return 0, []
+        gap, _, station = project([new_road], pts[0])
+        if gap <= 0.05:
+            return 0, []
+        for i, (a, b) in enumerate(zip(pts, pts[1:])):
+            hit = min(crossings(a, b, combined), default=None)
+            if hit:
+                point = hit[1]
+                kept = pts[i+1:]
+                if math.dist(point, b) < 0.5:
+                    kept = kept[1:]
+                return len(pts)-len(kept), [point]
+        point = point_at(combined, new_dist, station)
+        kept = pts[1:] if gap < 1 else pts
+        limit = turn(pts)+math.radians(60)
+        if math.dist(point, kept[0]) >= 0.5 and turn([point]+kept) <= limit:
+            return len(pts)-len(kept), [point]
+
+        # At a shallow junction the closest point can make too sharp a turn.
+        a, b = kept[:2] if len(kept) >= 2 else pts[:2]
+        heading = math.atan2(a[1]-b[1], a[0]-b[0])
+        reach = new_dist[-1]+math.dist(kept[0], combined[0])
+        candidates = list(combined)
+        for angle in (heading, heading-limit, heading+limit):
+            end = [kept[0][0]+reach*math.cos(angle), kept[0][1]+reach*math.sin(angle)]
+            candidates.extend(p for _, p in crossings(kept[0], end, combined))
+        valid = [p for p in candidates if math.dist(p, kept[0]) >= 0.5 and
+                 turn([p]+kept) <= limit+1e-8]
+        return len(pts)-len(kept), [min(valid, key=lambda p: math.dist(p, pts[0]))]
+
+    roads = list(roads)
+    for rule in observations['streets']:
+        if rule['area'] != area:
+            continue
+        name = rule['name']
+        key = 'width:'+name
+        if any(r.get('correction') == key for r in roads):
+            continue
+        line = rule['line']
+        choices = [r for r in roads if r['name'] == name and not r['bridge'] and
+                   all(project([r], p)[0] <= 6 for p in line)]
+        if len(choices) != 1:
+            raise ValueError(f'Expected one road for {name}')
+        road = choices[0]
+        old = road['pts']
+        dist = stations(old)
+        start, stop = (project([road], p)[2] for p in (line[0], line[-1]))
+        if start > stop:
+            start, stop = stop, start
+            line = line[::-1]
+        left = max(0, start-rule['taper'])
+        right = min(dist[-1], stop+rule['taper'])
+        if left < 1:
+            left = 0
+        if dist[-1]-right < 1:
+            right = dist[-1]
+        a, b = (point_at(old, dist, s) for s in (left, right))
+        width, target = road['halfWidth'], rule['halfWidth']
+        parts = []
+        if left:
+            parts.append(([p for p, s in zip(old, dist) if s <= left-1]+[a], width))
+        parts.extend(taper(left, start, a, line[0], width, target))
+        parts.append((line, target))
+        parts.extend(taper(stop, right, line[-1], b, target, width))
+        if right < dist[-1]:
+            parts.append(([b]+[p for p, s in zip(old, dist) if s >= right+1], width))
+
+        combined = [parts[0][0][0]]+[p for pts, _ in parts for p in pts[1:]]
+        new_dist = stations(combined)
+        new_road = dict(road, pts=combined)
+        highest = max(r['id'] for r in roads)
+        for i, r in enumerate(roads):
+            if r is road:
+                index = i
+            elif not r['bridge']:
+                pts = r['pts']
+                front, first = reconnect(pts)
+                back, last = reconnect(pts[::-1])
+                if first or last:
+                    roads[i] = dict(r, pts=first+pts[front:len(pts)-back]+last)
+        roads[index:index+1] = [dict(road, id=highest+i if i else road['id'],
+                                     pts=pts, halfWidth=w, correction=key)
+                                for i, (pts, w) in enumerate(parts)]
+    return roads
 
 
 def correct_roads(roads, area, guardrails=True):
