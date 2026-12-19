@@ -27,6 +27,8 @@ const mutants = [
   ['rollover counts as clean landing', '    && !c.rolled\n', '', 'stunt-score-rules'],
   ['flipUpright allows wet spot', 'if (g0 === null || !this.isDryPose(this.x, this.z, g0)) return false;', 'if (g0 === null) return false;', 'vehicle'],
   ['water rescue skipped while flipped', 'if (this.sunk > WATER_SINK_SECONDS) this.respawn();\n      } else {', '} else {', 'vehicle'],
+  ['cattle prompt shown while overturned', 'this.offer = active && !this.host.vehicle().flipped ? evaluateOffer(this.slots, v, this.host.touch) : null;', 'this.offer = active ? evaluateOffer(this.slots, v, this.host.touch) : null;', 'cattle-rustling'],
+  ['cattle action runs while overturned', 'if (this.host.vehicle().flipped) return false;', '', 'cattle-rustling'],
 ];
 
 async function run(edit) {

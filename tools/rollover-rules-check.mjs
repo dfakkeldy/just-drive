@@ -1,7 +1,9 @@
 // Pure Node rules + real Vehicle/StuntTracker/Damage/ScoreBook/RolloverFeedback checks for car rollover.
 // Bundled and run by tools/rollover-rules-mutations.mjs, never directly without bundling.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { CattleRustling } from '../web/src/cattle-rustling.ts';
 import {
   LAND_MIN_VY, LAND_PITCH_REL, LAND_ROLL_REL, LAND_SIDEWAYS_SPEED, LAND_SLOPE_ROLL,
   ROLLOVER_BASE, ROLLOVER_COOLDOWN, ROLLOVER_KIND, ROLLOVER_ROOF_BONUS,
@@ -560,6 +562,81 @@ ok('rollover score event: single report, cooldown, protected places, Boss witnes
   assert.match(rolloverActionHint('roof', 'touch'), /FLIP ME/);
   assert.match(rolloverActionHint('side', 'keyboard'), /Press R/);
   assert.match(rolloverActionHint('roof', 'gamepad'), /Press Back/);
+});
+
+ok('roof-mounted Highland bull dismounts safely during rollover and cattle prompts/actions stay off while overturned', () => {
+  const { terrain, roads, seaLevel } = makeWorld({ heightAt: () => 20 });
+  terrain.clear = [];
+  const rig = makeRig();
+  const v = new Vehicle(rig, terrain, roads, seaLevel, CAR_SPEC);
+  v.assist = 0;
+  v.place(0, 0, 0);
+
+  const bullRoot = new THREE.Group();
+  bullRoot.position.set(0, 20, 0);
+  const bullHandle = {
+    id: 'bull:highland', kind: 'bull', homeX: 0, homeZ: 0, homeHeading: 0,
+    controlled: false, aboard: false,
+    restoreHome() { bullRoot.position.set(0, 20, 0); bullRoot.rotation.set(0, 0, 0); },
+    rig: { root: bullRoot, head: new THREE.Group(), tail: new THREE.Group(), legs: [], shoulder: 1 },
+  };
+  const cowRoot = new THREE.Group();
+  cowRoot.position.set(2.5, 20, 0);
+  const cowHandle = {
+    id: 'cow:0', kind: 'cow', homeX: 2.5, homeZ: 0, homeHeading: 0,
+    controlled: false, aboard: false,
+    restoreHome() { cowRoot.position.set(2.5, 20, 0); cowRoot.rotation.set(0, 0, 0); },
+    rig: { root: cowRoot, head: new THREE.Group(), tail: new THREE.Group(), legs: [], shoulder: 1 },
+  };
+  const score = new ScoreStream();
+  const cattle = new CattleRustling({
+    animals: { rustleAnimals: () => [bullHandle, cowHandle] },
+    terrain, roads, score, seaLevel,
+    placeAt: () => 'route',
+    rideKind: () => 'car',
+    vehicle: () => v,
+    rig: () => rig,
+    towing: () => null,
+    fleet: () => null,
+    touch: false,
+  }, false);
+
+  // Mount the Highland bull on the upright car's roof and move away from home.
+  cattle.update(1 / 60, true);
+  const bullSlot = cattle.slots.find(s => s.id === 'bull:highland');
+  assert.ok(bullSlot);
+  bullSlot.state = 'onRoof';
+  bullSlot.pickupX = 0; bullSlot.pickupZ = 0;
+
+  // Roll the car over from a bad tilted landing while stepping cattleRustling.update(dt, true) just as main.ts does.
+  v.airborne = true;
+  v.y = 20.5; v.vy = -5.5; v.vz = -16; v.vx = 0; v.speed = 16; v.roll = -0.65; v.pitch = 0.08;
+  for (let i = 0; i < 4 * 120; i++) {
+    v.update(dt, { throttle: 0, steer: 0, handbrake: false });
+    cattle.update(dt, true);
+  }
+  assert.equal(v.flipped, true, 'car rolled over');
+  assert.equal(bullSlot.state, 'returning', 'roof-mounted Highland bull emergency-dismounted during rollover');
+  assert.equal(score.recent.filter(e => e.kind === 'cattleRustle').length, 0, 'rollover dismount scores no cattle points');
+
+  // While overturned next to an idle cow, cattle offers and X actions stay suppressed so they never fight FLIP ME.
+  const cowSlot = cattle.slots.find(s => s.id === 'cow:0');
+  cowSlot.x = v.x + 2.5; cowSlot.z = v.z; cowHandle.rig.root.position.set(v.x + 2.5, 20, v.z);
+  cattle.update(1 / 60, true);
+  assert.equal(cattle.offer, null, 'no cattle prompt offered while car is overturned');
+  assert.equal(cattle.triggerAction(), false, 'cattle action refused while car is overturned');
+  assert.equal(cowSlot.state, 'idle', 'cow stays idle while car is overturned');
+
+  // Flip upright on the same spot: bull stays returning (did not bypass dismount), and prompts work again upright.
+  assert.equal(v.flipUpright(), true);
+  cattle.update(1 / 60, true);
+  assert.equal(bullSlot.state, 'returning', 'bull remains returning after car flips upright');
+  assert.notEqual(cattle.offer, null, 'cattle prompt available again once upright');
+
+  // Regression guard on main.ts wiring: cattleRustling.update must not be gated off by !vehicle.flipped.
+  const mainSrc = readFileSync('src/main.ts', 'utf8');
+  const cattleLine = mainSrc.split('\n').find(l => l.includes('cattleRustling?.update('));
+  assert.ok(cattleLine && !cattleLine.includes('!vehicle.flipped'), `cattleRustling.update must stay active while overturned: ${cattleLine}`);
 });
 
 console.log(`rollover rules: ${passed} groups passed`);

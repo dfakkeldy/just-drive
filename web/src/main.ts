@@ -4131,7 +4131,7 @@ function frame(now: number) {
     started && !shift.ended && !demo && !tour && mode === 'drive' && !interiors.busy && !scenePaused(),
     gamepad.device === 'gamepad' ? 'gamepad' : touchDevice ? 'touch' : 'keyboard',
   );
-  cattleRustling?.update(dt, playing && mode === 'drive' && !vehicle.flipped && !interiors.busy && !bullPaint?.busy && !tour && !multiplayer?.choice.on && !placesUI?.busy && !bigMap?.busy && !endings.busy && !sunSeeker && !replay.active && ride.kind !== 'drone');
+  cattleRustling?.update(dt, playing && mode === 'drive' && !interiors.busy && !bullPaint?.busy && !tour && !multiplayer?.choice.on && !placesUI?.busy && !bigMap?.busy && !endings.busy && !sunSeeker && !replay.active && ride.kind !== 'drone');
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();
