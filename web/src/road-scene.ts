@@ -268,4 +268,10 @@ export class RoadScene {
   }
   /** Inspectable without exposing mutable colliders to tests. */
   get ready(): boolean { return this.placed; }
+  /** World position of the standing roadside visitor while visible on a fish day, else null. */
+  get visitorWitness(): { x: number; z: number } | null {
+    if (!this.rules.enabled || !this.group.visible || !this.art?.visitor.visible) return null;
+    const p = this.art.visitor.position;
+    return { x: p.x, z: p.z };
+  }
 }

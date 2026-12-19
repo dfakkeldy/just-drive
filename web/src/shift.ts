@@ -10,6 +10,7 @@ import type { Roads } from './roads';
 import { Route, type Run } from './route';
 import { Ruts } from './ruts';
 import { BALE_STRIKE, DAMAGE_COMPLAINT } from './yard-props-rules';
+import { personReliefComplaint, type ReliefWitnessKind } from './relief-rules';
 import { ScoreStream } from './score-events';
 import { CLOCK_FACTOR, DAILY_PAY, VEHICLE_ALLOWANCE, clock, dayType, draw, freshCareer, makeDay, migrateCareer, missedCustomers, nextCareer, readCareer, saveCareer, verdict, type Career, type DayDraw } from './shift-rules';
 import { shiftDuration, shiftEndTime, stayHomeCareer, stormMissedCustomers, stormShiftBonus } from './storm-rules';
@@ -228,7 +229,7 @@ export class Shift {
       if (c.preExisting) return;
       const landing = this.landing.set ? this.landing : undefined;
       if (this.watcher?.saw(c, landing)) c.seen = true;
-      this.reportScore(c.kind, c.x, c.z, this.speed, landing);
+      this.reportScore(c.kind, c.x, c.z, this.speed, landing, !!c.seen);
     }); this.evidence.photos.length = 0;
     this.score.clear(); this.rutMark = this.speed = 0;
     this.animalAt = -Infinity; this.driftPlace = '';
@@ -321,11 +322,11 @@ export class Shift {
   /** Get Fired: the same day again, on the same route. */
   retry(): void { this.start(); this.restart(); }
   /** One plain fact for the score stream. Each source reports a fact once; a new touch can rock a box again. */
-  reportScore(kind: string, x: number, z: number, speed: number, also?: { x: number; z: number }): void {
+  reportScore(kind: string, x: number, z: number, speed: number, also?: { x: number; z: number }, forceWitnessed = false): void {
     if (this.ended) return;
     const place = this.placeAt(x, z);
     this.score.report({ kind, place: place === 'route' && also ? this.placeAt(also.x, also.z) : place, speed: Math.abs(speed), time: this.elapsed / CLOCK_FACTOR,
-      x, z, witnessed: this.witness(x, z) });
+      x, z, witnessed: forceWitnessed || this.witness(x, z) });
   }
   /** A yard or field prop broke: one score fact, a strike beside it when a rolling bale did it (a combo), and one call
    *  per property per day. `kind` is the prop's score kind (yard-props-rules.ts scoreKind); `speed` is the hit speed
@@ -362,8 +363,26 @@ export class Shift {
     this.score.report({ kind: 'drift', place, speed: d.speed, time, drift: d, ...(this.animalAt >= time - d.seconds - 1 ? { subject: 'animal' } : {}),
       x: d.x1, z: d.z1, witnessed: this.witness(d.x1, d.z1) });
   }
-  /** A roadside break in view of a house: one call per house per day, and no photo answers it. */
-  seenAtRoadside(house: number, x: number, z: number): void { this.add('relief', house, x, z, this.elapsed); }
+  /** A roadside break in view of a house or a live person: one call per witness per day, and no photo answers it. */
+  seenAtRoadside(house: number, x: number, z: number, witness?: ReliefWitnessKind): void {
+    if (this.ended) return;
+    if (!witness) {
+      this.add('relief', house, x, z, this.elapsed);
+      return;
+    }
+    const call = personReliefComplaint(witness, this.career.day, this.roads.nearest(x, z, 120)?.road.name);
+    this.complaints.add({
+      kind: 'relief',
+      target: call.target,
+      at: this.elapsed,
+      x,
+      z,
+      road: -1,
+      customer: call.customer,
+      line: call.line,
+      ...(witness === 'boss' ? { seen: true } : {}),
+    });
+  }
   /** The one result hook used by every interior. Duplicate receipts cannot count twice. */
   interiorResult({ door, result }: InteriorReceipt): void {
     if (this.ended || this.indoorVisits.has(door.id)) return;

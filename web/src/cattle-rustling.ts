@@ -15,12 +15,13 @@ import type { WorldContacts } from './world-contacts';
 import { CAR_SPEC, type Rig, type VehicleSpec } from './vehicle-spec';
 import type { ContactBody } from './parked';
 import { DEFAULT_SEA_LEVEL, WATER_COVER_CLASS, isDryGround, localGroundSlope } from './water-bounds';
+import { LOOK as RAIL_LOOK } from './guardrail-look';
 import { ScoreStream, type ScoreEvent } from './score-events';
 import {
   CATTLE, CATTLE_ALIGHT_PHASES, CATTLE_BOARD_PHASES, CATTLE_ROOF, CATTLE_TRAILER,
   createCattleSlot, evaluateOffer, isCattleAboard, isCattleControlled, isTrailerOccupiedByCattle,
-  resetAllCattle, stepCattle, taintCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
-  type CattleHazards, type CattleOffer, type CattleSlot, type CattleVehicleSample,
+  parkControlledCattle, resetAllCattle, stepCattle, taintCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
+  type CattleHazards, type CattleOffer, type CattleRailCrossing, type CattleSlot, type CattleVehicleSample,
 } from './cattle-rules';
 import { CattleFeedback } from './cattle-feedback';
 
@@ -41,6 +42,7 @@ export interface CattleWorld {
   readonly rig: () => Rig;
   readonly towing: () => Towing | null;
   readonly fleet: () => Fleet | null;
+  readonly multiplayer?: () => boolean;
   readonly touch: boolean;
 }
 
@@ -77,11 +79,11 @@ export class CattleRustling {
   private readonly probe: ContactBody = { x: 0, z: 0, y: 0, heading: 0, spec: COW_PROBE_SPEC };
   private readonly vSample: {
     x: number; y: number; z: number; heading: number; speed: number; roll: number; sunk: boolean;
-    rideKind: string; trailerAttached: boolean; trailerFull: boolean; fleetBusy: boolean;
+    rideKind: string; multiplayer: boolean; trailerAttached: boolean; trailerFull: boolean; fleetBusy: boolean;
     trailerX: number; trailerY: number; trailerZ: number; trailerHeading: number; trailerRoll: number;
   } = {
     x: 0, y: 0, z: 0, heading: 0, speed: 0, roll: 0, sunk: false,
-    rideKind: 'car', trailerAttached: false, trailerFull: false, fleetBusy: false,
+    rideKind: 'car', multiplayer: false, trailerAttached: false, trailerFull: false, fleetBusy: false,
     trailerX: 0, trailerY: 0, trailerZ: 0, trailerHeading: 0, trailerRoll: 0,
   };
   private readonly tmpPos = new THREE.Vector3();
@@ -133,6 +135,73 @@ export class CattleRustling {
           if (!host.contacts.allows(this.probe)) return false;
         }
         return true;
+      },
+      railCrossing: (x0: number, z0: number, x1: number, z1: number): CattleRailCrossing | null => {
+        const rails = host.roads.guardrails;
+        if (!rails) return null;
+        const dist = Math.hypot(x1 - x0, z1 - z0);
+        if (dist < 1e-3) return null;
+        const railTopAt = (rx: number, rz: number): number => {
+          const gRail = groundAt(rx, rz);
+          const nearRoad = host.roads.nearest(rx, rz, 12, r => r.kind <= 3 && !r.bridge);
+          const gRoad = nearRoad ? groundAt(nearRoad.x, nearRoad.z) : null;
+          const base = Math.max(gRail ?? -Infinity, gRoad ?? -Infinity);
+          return (Number.isFinite(base) ? base : (groundAt(x0, z0) ?? 0)) + RAIL_LOOK.top + RAIL_LOOK.postProud;
+        };
+        const scanBand = (ax: number, az: number, bx: number, bz: number, bodyRadius: number) => {
+          const segLen = Math.hypot(bx - ax, bz - az);
+          const steps = Math.max(4, Math.ceil(segLen / 0.25));
+          let worstT = -1, worstSin = Infinity, maxTopY = -Infinity, firstT = -1;
+          for (let i = 1; i < steps; i++) {
+            const t = i / steps;
+            const x = ax + (bx - ax) * t;
+            const z = az + (bz - az) * t;
+            if (rails.animalPassage(x, z, bodyRadius) === 'blocked') {
+              if (firstT < 0) firstT = t;
+              const s = Math.sin(t * Math.PI);
+              if (s < worstSin) { worstSin = s; worstT = t; }
+              maxTopY = Math.max(maxTopY, railTopAt(x, z));
+            }
+          }
+          return { hit: firstT >= 0, firstT, worstT, maxTopY };
+        };
+
+        const direct = scanBand(x0, z0, x1, z1, 0.85);
+        if (!direct.hit) return null;
+
+        let landX = 0, landY = 0, landZ = 0, haveLand = false;
+        const bullRoad = host.roads.nearest(x0, z0, 20, r => r.kind <= 3 && !r.bridge);
+        if (bullRoad) {
+          const fx = Math.sin(bullRoad.heading), fz = -Math.cos(bullRoad.heading);
+          const alongSign = Math.sign((x1 - bullRoad.x) * fx + (z1 - bullRoad.z) * fz) || 1;
+          for (const along of [1.5, 0, 3.0, -1.5]) {
+            const lx = bullRoad.x + fx * alongSign * along;
+            const lz = bullRoad.z + fz * alongSign * along;
+            if (rails.animalPassage(lx, lz, CATTLE.cowRadius) !== 'clear') continue;
+            const ly = groundAt(lx, lz);
+            if (ly !== null && Number.isFinite(ly)) {
+              landX = lx; landY = ly; landZ = lz; haveLand = true;
+              break;
+            }
+          }
+        }
+        if (!haveLand) {
+          const past = Math.min(1, direct.firstT + 2.8 / dist);
+          landX = x0 + (x1 - x0) * past;
+          landZ = z0 + (z1 - z0) * past;
+          landY = groundAt(landX, landZ) ?? (groundAt(x0, z0) ?? 0);
+        }
+
+        const hop = scanBand(x0, z0, landX, landZ, 0.85);
+        const topY = Math.max(direct.maxTopY, hop.hit ? hop.maxTopY : -Infinity);
+        return {
+          topY,
+          crossT: direct.worstT,
+          hopT: hop.hit ? hop.worstT : direct.worstT,
+          landX,
+          landY,
+          landZ,
+        };
       },
     };
 
@@ -217,6 +286,7 @@ export class CattleRustling {
     s.roll = v.roll;
     s.sunk = (v.sunk ?? 0) > 0;
     s.rideKind = this.host.rideKind();
+    s.multiplayer = this.host.multiplayer?.() ?? false;
     s.trailerAttached = attached;
     s.trailerFull = trailerFull;
     s.fleetBusy = fleetBusy;
@@ -250,6 +320,18 @@ export class CattleRustling {
   /** Called once per frame after Animals.update() and vehicle motion. */
   update(dt: number, active: boolean): void {
     this.syncHandles();
+    const mp = this.host.multiplayer?.() ?? false;
+    if (mp) {
+      if (this.slots.some(s => isCattleControlled(s.state))) {
+        parkControlledCattle(this.slots, this.hazards);
+        this.applyRamps(null);
+        this.applyHandles(0);
+      }
+      const v = this.readVehicle();
+      this.offer = !active || this.host.vehicle().flipped ? null : evaluateOffer(this.slots, v, this.host.touch);
+      this.feedback.update(dt, null, this.offer, active);
+      return;
+    }
     if (dt > 0 && active) {
       this.playTime += dt;
       this.animTime += dt;
@@ -361,18 +443,33 @@ export class CattleRustling {
         this.resetLegs(rig, false);
         this.animateCalm(rig, dt);
       } else if (s.state === 'jumpingOn') {
-        carRig.body.updateMatrixWorld(true);
-        const roof = rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
-        this.tmpPos.set(0, roof.y, roof.z).applyMatrix4(carRig.body.matrixWorld);
-        const t = s.boardProgress;
-        const x = s.fromX + (this.tmpPos.x - s.fromX) * t;
-        const z = s.fromZ + (this.tmpPos.z - s.fromZ) * t;
-        const y = s.fromY + (this.tmpPos.y - s.fromY) * t + Math.sin(t * Math.PI) * 0.7;
-        s.x = x; s.y = y; s.z = z;
-        rig.root.position.set(x, y, z);
-        rig.root.rotation.set(-Math.sin(t * Math.PI) * 0.25, -s.heading, 0);
-        for (let l = 0; l < rig.legs.length; l++) rig.legs[l].rotation.x = Math.sin(t * Math.PI) * (l < 2 ? -0.55 : 0.45);
-        this.animateCalm(rig, dt);
+        if (s.jumpPhase === 'hopRail') {
+          const t = s.boardProgress;
+          rig.root.position.set(s.x, s.y, s.z);
+          rig.root.rotation.set(-Math.sin(t * Math.PI) * 0.28, -s.heading, 0);
+          for (let l = 0; l < rig.legs.length; l++) rig.legs[l].rotation.x = Math.sin(t * Math.PI) * (l < 2 ? -0.55 : 0.45);
+          this.animateCalm(rig, dt);
+        } else if (s.jumpPhase === 'approach') {
+          const g = this.hazards.groundAt(s.x, s.z);
+          if (g !== null) s.y = g;
+          this.placeOnGround(rig, s.x, s.y, s.z, s.heading);
+          if (s.moving) this.animateWalk(rig, 1.9);
+          else this.resetLegs(rig, false);
+          this.animateCalm(rig, dt);
+        } else {
+          carRig.body.updateMatrixWorld(true);
+          const roof = rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
+          this.tmpPos.set(0, roof.y, roof.z).applyMatrix4(carRig.body.matrixWorld);
+          const t = s.boardProgress;
+          const x = s.fromX + (this.tmpPos.x - s.fromX) * t;
+          const z = s.fromZ + (this.tmpPos.z - s.fromZ) * t;
+          const y = s.fromY + (this.tmpPos.y - s.fromY) * t + Math.sin(t * Math.PI) * s.jumpLift;
+          s.x = x; s.y = y; s.z = z;
+          rig.root.position.set(x, y, z);
+          rig.root.rotation.set(-Math.sin(t * Math.PI) * 0.25, -s.heading, 0);
+          for (let l = 0; l < rig.legs.length; l++) rig.legs[l].rotation.x = Math.sin(t * Math.PI) * (l < 2 ? -0.55 : 0.45);
+          this.animateCalm(rig, dt);
+        }
       } else if (s.state === 'alighting' && s.alightCarrier === 'roof') {
         const t = s.boardProgress;
         const x = s.fromX + (s.toX - s.fromX) * t;
@@ -382,6 +479,12 @@ export class CattleRustling {
         rig.root.position.set(x, y, z);
         rig.root.rotation.set(Math.sin(t * Math.PI) * 0.2, -s.heading, 0);
         for (let l = 0; l < rig.legs.length; l++) rig.legs[l].rotation.x = Math.sin(t * Math.PI) * (l < 2 ? 0.35 : -0.35);
+        this.animateCalm(rig, dt);
+      } else if (s.state === 'returning' && s.jumpPhase === 'hopReturn') {
+        const t = s.boardProgress;
+        rig.root.position.set(s.x, s.y, s.z);
+        rig.root.rotation.set(-Math.sin(t * Math.PI) * 0.28, -s.heading, 0);
+        for (let l = 0; l < rig.legs.length; l++) rig.legs[l].rotation.x = Math.sin(t * Math.PI) * (l < 2 ? -0.55 : 0.45);
         this.animateCalm(rig, dt);
       } else {
         // Following or returning on the ground.
@@ -436,10 +539,10 @@ export class CattleRustling {
     }
   }
 
-  private animateWalk(rig: RustleAnimalHandle['rig']): void {
+  private animateWalk(rig: RustleAnimalHandle['rig'], pace = 1): void {
     for (let i = 0; i < rig.legs.length; i++) {
       rig.legs[i].position.y = rig.legRestY?.[i] ?? rig.shoulder * 0.63;
-      rig.legs[i].rotation.x = Math.sin(this.animTime * 4.2 + (i % 3 ? Math.PI : 0)) * 0.24;
+      rig.legs[i].rotation.x = Math.sin(this.animTime * 4.2 * pace + (i % 3 ? Math.PI : 0)) * (pace > 1 ? 0.36 : 0.24);
     }
   }
 

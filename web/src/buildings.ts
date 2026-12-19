@@ -804,7 +804,9 @@ export class Buildings {
               opening(true, side, v, 0.85, Math.min(0.95, W * 0.35), Math.min(1.2, e * 0.38));
             }
             if (style?.storeys && storeys >= 2 && frontEnd && side === front && e >= 4.2) {
-              opening(true, side, v, floor + Math.max(0.65, (floor - wh) * 0.48), Math.min(0.95, W * 0.35), wh);
+              for (let row = 1; row < storeys; row++) {
+                opening(true, side, v, row * floor + Math.max(0.65, (floor - wh) * 0.48), Math.min(0.95, W * 0.35), wh);
+              }
             }
           }
           if ((shape === 'gable' || shape === 'gambrel') && r - e > 1.5) opening(true, side, 0, e + 0.25, 0.6, Math.min(0.7, (r - e) * 0.3));
