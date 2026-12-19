@@ -132,6 +132,12 @@ export class RoadPaint {
     joinSpans(this.chunks.flatMap(chunk => chunk.spans));
   }
 
+  /** The paint of one area and era, or null when the land has no street with a measured width there. */
+  static forArea(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string): RoadPaint | null {
+    const paint = new RoadPaint(roads, area, origin, low, era);
+    return paint.chunks.length ? paint : null;
+  }
+
   update(terrain: Terrain, camera: THREE.Vector3) {
     for (const chunk of this.chunks) {
       const { mesh, box } = chunk;

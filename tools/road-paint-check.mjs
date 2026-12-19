@@ -485,6 +485,8 @@ terrain.stamp = 'whole'; terrain.heightFn = h2; paint.update(terrain, midCam);
 check(visCount(paint.group) === meshes.length, '[rule-10-partial]: paint must come back with the ground');
 checkMeshHeights(meshes, h2, 'rule-10-partial');
 
+check(RoadPaint.forArea([reevesRoad], 'pointtupper', origin, false, 'today') instanceof RoadPaint && RoadPaint.forArea([reevesRoad], 'pointtupper', origin, false, '1884') === null
+  && RoadPaint.forArea([reevesRoad], 'mabou', origin, false, 'today') === null && RoadPaint.forArea([], 'pointtupper', origin, false, 'today') === null, '[for-area]: paint only where the land has the measured street');
 const lowTerrain = makeTerrain(h1, 'lod1'), lowPaint = new RoadPaint([reevesRoad], 'pointtupper', origin, true, 'today');
 lowPaint.update(lowTerrain, new THREE.Vector3(c0W[0], 2, c0W[1] - 50));
 check(visCount(lowPaint.group) >= 1, '[rule-9-low-near]: expected visible mesh within 300 m when low=true');
