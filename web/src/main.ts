@@ -10,6 +10,7 @@ import { PointTupperDriver, driverEnabled, driverLive } from './point-tupper-dri
 import { KEYS, TOUCH, DRIVING_KEYS, DRIVING_TOUCH, padKeys } from './controls';
 import { PauseGate } from './pause';
 import { TrafficSignals } from './traffic-signals';
+import { StreetLanterns } from './street-lanterns';
 import { precipitation, updatePrecipitation } from './precipitation';
 import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
 import { fetchLiveWeather, formatLiveWeatherSummary, hasSnowOnGround, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
@@ -1138,6 +1139,9 @@ if (edge) { vehicle.bounds = edge.bounds; scene.add(edge.group); }
 const yardDog = yardDogSite ? new YardDog(yardDogSite, terrain) : null;
 if (yardDog) scene.add(yardDog.group);
 // Night lamps: the town street lamps the props already draw, and invented yard lamps far from every house and box.
+// The town's own street lamps, where they were seen from the road.
+const streetLanterns = StreetLanterns.forArea(AREA.id, manifest.village, terrain, ERA.modern, !!nightShading, LOW);
+if (streetLanterns) scene.add(streetLanterns.group);
 const night = nightShading ? new Night(nightShading, {
   scene, sky, sunDir: directionFromAngles(sun.az, sun.el), car, fog: shared.fogColor,
   heightAt: (x, z) => terrain.heightAt(x, z), level: (x, z) => terrain.levelAt(x, z),
@@ -3331,6 +3335,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
     canal.group.visible = Math.hypot(camera.position.x - canal.centre.x, camera.position.z - canal.centre.y) < 2500;
   } },
   { name: 'sidewalks', segment: 'after-activities', ending: true, update: () => sidewalks?.update() },
+  ...(streetLanterns ? [{ name: 'streetLanterns', segment: 'landscape' as const, ending: true, update: () => streetLanterns.update(camera.position) }] : []),
   ...(trafficSignals ? [{ name: 'trafficSignals', segment: 'after-activities' as const, ending: false, update: (dt: number, realDt: number) => trafficSignals!.update(dt, camera.position, realDt) }] : []),
   { name: 'edge', segment: 'after-activities', ending: false, update: () => edge?.update(camera.position) },
   { name: 'mineSite', segment: 'after-activities', ending: false, update: () => mineSite?.update(camera.position) },
