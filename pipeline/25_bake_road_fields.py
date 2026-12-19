@@ -27,15 +27,15 @@ b = corridor.b
 # presentation only, with bridge and washboard bits left in place. They are
 # read with the kind: on a paved lane (2) 64 is a double yellow line and 128
 # worn asphalt; on a driveway (4) 64 is gravel rather than dirt ruts.
-PAVEMENT_FLAGS = {'double-yellow': 64, 'worn': 128, 'gravel': 64}
-PAVEMENT_KINDS = {'double-yellow': 2, 'worn': 2, 'gravel': 4}
+# On a highway (1), 64 leaves the lines to the lane paint layer.
+PAVEMENT_FLAGS = {'double-yellow': 64, 'worn': 128, 'gravel': 64, 'lane-paint': 64}
+PAVEMENT_KINDS = {'double-yellow': 2, 'worn': 2, 'gravel': 4, 'lane-paint': 1}
 
 
 def flags_valid(flags):
-    """Which flag bytes of road samples are allowed (26_check_roads): a kind of 1..5, and a high bit only as a paved
-    lane's double yellow or worn asphalt, or a driveway's gravel."""
+    """Check the surface kind and its allowed pavement bits."""
     kind, high = flags & 15, flags & 192
-    return np.isin(kind, (1, 2, 3, 4, 5)) & ((high == 0) | ((kind == 2) & np.isin(high, (64, 128))) | ((kind == 4) & (high == 64)))
+    return np.isin(kind, (1, 2, 3, 4, 5)) & ((high == 0) | ((kind == 2) & np.isin(high, (64, 128))) | (np.isin(kind, (1, 4)) & (high == 64)))
 
 
 class Field:
@@ -238,16 +238,19 @@ def self_test():
                     **({'pavement': pavement} if pavement else {}))
     xs, ys = np.array([5.0]), np.array([0.5])
     for args, flag in [((4, 'gravel'), 68), ((2, 'double-yellow'), 66), ((2, 'worn'), 130), ((4,), 4), ((3,), 3),
+                       ((1,), 1), ((1, 'lane-paint'), 65), ((1, 'lane-paint', dict(washboard=True)), 97),
                        ((4, 'gravel', dict(washboard=True)), 100)]:
         sample = Field([road(*args[:2], **(args[2] if len(args) > 2 else {}))]).raster(xs, ys)[2]
         assert sample[0, 0] == flag and flags_valid(sample).all(), (args, sample)
-    for kind, pavement in [(2, 'gravel'), (3, 'gravel'), (4, 'double-yellow'), (4, 'worn')]:
+    for kind, pavement in [(2, 'gravel'), (3, 'gravel'), (4, 'double-yellow'), (4, 'worn'),
+                           (2, 'lane-paint'), (3, 'lane-paint'), (4, 'lane-paint'),
+                           (1, 'double-yellow'), (1, 'worn'), (1, 'gravel')]:
         try:
             Field([road(kind, pavement)])
         except ValueError:
             continue
         raise AssertionError(f'{pavement} accepted on kind {kind}')
-    assert not flags_valid(np.array([4 | 128, 3 | 64, 2 | 192, 4 | 192, 6, 1 | 64], dtype=np.uint8)).any()
+    assert not flags_valid(np.array([4 | 128, 3 | 64, 2 | 192, 4 | 192, 6, 1 | 128, 1 | 192], dtype=np.uint8)).any()
     # Junction class priority: better class (1 > 2 > 3 > 5 > 4) wins inside halfWidth + CLAIM_MARGIN.
     order = [(1, 3.6), (2, 3.0), (3, 2.6), (5, 1.6), (4, 1.5)]
     for idx, (hi_k, hi_hw) in enumerate(order):

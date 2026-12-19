@@ -7,6 +7,7 @@ OSM supplies matched names where useful; provincial FEAT_DESC supplies surface.
 Widths are conservative class defaults, not measurements. No network access.
 """
 import collections
+import contextlib
 import importlib.util
 import json
 import math
@@ -320,6 +321,18 @@ def comparison(prov, osm):
     terrain.write_png(f'{terrain.OVERVIEW}/roads-source-comparison.png', np.concatenate(panels, axis=2))
 
 
+@contextlib.contextmanager
+def road_output():
+    try:
+        with open(f'{OUT}/roads.json.new', 'w') as f:
+            yield f
+        os.replace(f'{OUT}/roads.json.new', f'{OUT}/roads.json')
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(f'{OUT}/roads.json.new')
+        raise
+
+
 def main():
     manifest = json.load(open(f'{OUT}/manifest.json'))
     box = rectangle(manifest['mid'])
@@ -367,7 +380,7 @@ def main():
         length = sum(math.dist(a, b) for a, b in zip(road['pts'], road['pts'][1:]))
         print(f"Renamed road {road['id']} to {fixed_name}, kind {fixed_kind}: {length:.0f} m", flush=True)
     # Write beside the old file and swap at the end, so a refused street cannot leave an empty roads.json.
-    with open(f'{OUT}/roads.json.new','w') as f:
+    with road_output() as f:
         # The map's centrelines carry small kinks from digitising; painted edge lines would show every one.
         for road in roads:
             road['pts'] = smooth_line(road['pts'])
@@ -407,7 +420,6 @@ def main():
             roads = finish_observed_roads(roads, AREA.id)
         roads = attach_guardrails(roads, AREA.id)
         json.dump(dict(crs='EPSG:2961', roads=roads, **marks), f, separators=(',',':'))
-    os.replace(f'{OUT}/roads.json.new', f'{OUT}/roads.json')
 
     stats = {}
     for k in range(1,6):
