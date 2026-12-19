@@ -11,8 +11,8 @@ import { relative, resolve } from 'node:path';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const GOLDEN_COMMIT = '3c168bba026df8bec5ac4623c533ded6bc8cd948';
-// Review note: Grounded rides carry zero flight velocity. Crests set takeoff from travel speed and slope. Landing wear and scrub use the drop.
+const GOLDEN_COMMIT = '3de09946cb5c53c946fa7c5c1f0b8533986a67ee';
+// Review note: Eased washboard grip, skip, rolling resistance, high-speed yaw chatter, ridge depth and bike washboard cap so Mabou Mines Road drives at 120 km/h; all specs, draw counts and non-washboard surfaces are unchanged.
 const RECORD_PROCEDURE = 'A deliberate change to driving: run node tools/vehicle-nits-check.mjs --record on the new code, paste the goldens with the commit SHA and one line that says what changed and why; a reviewer must see that line.';
 const N = 5000, MIXED_N = 4500, dt = 1 / 120;
 // Paste the --record output here. SHA-256 consumes little-endian Float64 values,
@@ -22,14 +22,14 @@ const GOLDEN = {
   "car": {
     "spec": "718a49190e4b6e1d595bbc90dc1efdfe5115f4070d5b48c2041a92696ab14f28",
     "washboard": {
-      "state": "f90da132d4f1e50f01a00ab16f0e259079a3a93931472cfcbccf53022115d8d1",
+      "state": "cc142e03b5eb5d683cfb4f205c7e84416d10b2bd4c3b9ceabd79dfdf1eb12448",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "d380c84174a1e8d3e9d4edd474a6e76000adfb5d22499a973bedabfa1adf4b10",
+      "state": "b6ae7b4a0f36dbdc222a1bdc64bb7e50b90a3631dc5b218659b1ead7f8cedd75",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -42,14 +42,14 @@ const GOLDEN = {
   "sxs": {
     "spec": "1fadc6d0b6395780f4a29783a8e884148c8e6deb8df266b1beb35a765219b634",
     "washboard": {
-      "state": "58dcebaf774fee920796c258c6746dbab904078ad0248cfd5868757ff847d8f5",
+      "state": "351d5897ae81cd9508e0627116f6ce7dc4e5a0a91fdc118254a04bd48acefc11",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "4871dbdc294e13c9e9d8c937ffde967e849f4645897e147c6f09ec3b872ef061",
+      "state": "e7df4023e54e008b0478d85afef198a8c33735a9ff44097aa21e27bd7847faef",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -62,14 +62,14 @@ const GOLDEN = {
   "sxs-utility": {
     "spec": "c1c1c4a675065a3122426d22b7121c87d2fe34f1d475dd2f926ca93c83ac6c6d",
     "washboard": {
-      "state": "a01aa7a2467c59f57efb5ed98988e507de3713047d7a04174603aa5adb8dc154",
+      "state": "68cbce6603a21fd308cf5a4876744041ab7194136bfc95973961b76837375481",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "fae5bcf53e93db227544fe4106f051c78c9555b40288ae5e349392660c9a596e",
+      "state": "3e30311ab700619aeabfae439b83a890d4d902655742c7b7e517b3becad10010",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -82,14 +82,14 @@ const GOLDEN = {
   "sxs-crew": {
     "spec": "ce318719d6328e7f47811b647b0a83e824b325239fa2007346974539b85cf873",
     "washboard": {
-      "state": "e2558731dd822aa56c1e8d7cb23b1f48ea0f4cbe8c26918d984e503ffb005916",
+      "state": "1a458e7a8f8f4eb9296df8741a17edd0c1a8dc01b0a16d4c815e0190bf42a728",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "101b4fcf23efec3aa73f127302013672cdf88baefc107f0675b1d1a61e5bbc1b",
+      "state": "9a06e58c15b6bb9704942c813093db35bea85aec6cd55b1f7e62c975591b698a",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -102,14 +102,14 @@ const GOLDEN = {
   "sxs-cabin": {
     "spec": "7942e6687bcf14f32d812d50990a14e5bb2719b4323a089c8329ad49cbcb783e",
     "washboard": {
-      "state": "9519be3b2e6d5521744515888dd9718092860d2357fe697f457e26eccd9cb7da",
+      "state": "3e67177124c2436da129c816857fad728352274f3a3fbbe4a6f0f47f4ab1daeb",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "29b312e6123c8ebaa095066d8c2b7c14cd52fecbb4a1604fd17177da18f2e48c",
+      "state": "edb313c2a9f2e069945fd320a14924537e56c7905e64e6abd3f879237abd4009",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -122,14 +122,14 @@ const GOLDEN = {
   "truck": {
     "spec": "4de0b8beb50d0b8d8194b6ea14586d031a879a538bc8659a2a02b59ac19b5d93",
     "washboard": {
-      "state": "31d3e40a56b9c7c10bdd40ddc687f16a3294f0f1115d4f0a061ee1057814a8ca",
+      "state": "bd78a8aa928fac7f0b31f34729354b62e9eadd423bcbea62305deae9f6f63546",
       "draws": "df80ec233e159477bf8ebdf89a5a9531a2c07c98e3609fa455d1f2a25339f84a",
       "histogram": {
         "5": 5000
       }
     },
     "mixed": {
-      "state": "c01217ac090aaec3613cbeabd4b43e8402b7a81f949d2c3c9d4df1abc3941166",
+      "state": "1bf76be7b36adf13c07cf2a1fe09dd1e43773d4caf97a3dc45b6d3afc919fcbb",
       "draws": "b138e29aa37fd94507e72145adf21882169e22ca27edf9c85b23c518da8e7218",
       "histogram": {
         "3": 3150,
@@ -142,14 +142,14 @@ const GOLDEN = {
   "bike": {
     "spec": "c9a91271b8bdfdde6a0b20e618bd95c5a0b7e28c7897e9a253caf8259747b365",
     "washboard": {
-      "state": "31110cd3631cea0e42631acebec314e4471ebcc555c5b45a2c68f71de93b48a7",
+      "state": "615bdadeb23a0d24de833d9e4b5861950bc9544deaaf98ed64b30277cef2833e",
       "draws": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
       "histogram": {
         "0": 5000
       }
     },
     "mixed": {
-      "state": "6299ecfd74f6af1c6e56e16da4874a18516119d3004115e1f330c0d05fcd1ffb",
+      "state": "69380a8183066cf9331ef88d018cc91b4f1ff0799992bd5ca60005e6228462fb",
       "draws": "d7967a6f7d2dd3204ed70cc72c705e33a573aef8431b69c5bbd39e5b5cd67384",
       "histogram": {
         "0": 4500

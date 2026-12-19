@@ -5,9 +5,10 @@
  * A hit at 10 m/s also costs alignment ($55, then $85).
  * A roadside ditch over 0.65 m deep, entered above 3 m/s for 0.35 seconds,
  * costs alignment. Leave the ditch before another entry can worsen it.
- * Washboard above 8 m/s (29 km/h), or other rough ground above 12 m/s
- * (43 km/h): six continuous fast seconds cost a shock; twelve cost a window
- * regulator ($38, then $68). At eighteen/twenty-four seconds they worsen.
+ * Rough off-road ground (dirt track, grass, brush) above 12 m/s (43 km/h):
+ * six continuous fast seconds cost a shock; twelve cost a window regulator
+ * ($38, then $68). At eighteen/twenty-four seconds they worsen. Normal driving
+ * on washboard gravel does not trigger wear by itself.
  * Slow down or leave rough ground and that timer starts over. Separate hits
  * have a two-second cooldown. Each item appears once and worsens once only.
  * A careful day is $0; a shock and bumper clips cost $70; all first repairs
@@ -60,10 +61,10 @@ export class Damage {
   /** Called at physics steps; airborne time never counts as rough driving or ditch contact. */
   drive(dt: number, speed: number, surface: string, ditchDepth = 0, airborne = false): void {
     for (const cause of ['landing', 'impact'] as const) this.cooldown[cause] = Math.max(0, this.cooldown[cause] - dt);
-    const fast = !airborne && (surface === 'washboard' ? speed > 8 : ['dirt track', 'grass', 'brush'].includes(surface) && speed > 12);
-    // Short hops over washboard ridges must not reset the exposure.
+    const fast = !airborne && ['dirt track', 'grass', 'brush'].includes(surface) && speed > 12;
+    // Short hops over rough ground must not reset the exposure.
     if (fast) this.roughTime += dt;
-    else if (!airborne || speed <= (surface === 'washboard' ? 8 : 12)) this.roughTime = this.roughStage = 0;
+    else if (!airborne || speed <= 12) this.roughTime = this.roughStage = 0;
     while (this.roughStage < 4 && this.roughTime + 1e-8 >= (this.roughStage + 1) * 6) {
       this.add(this.roughStage % 2 === 0 ? 'shock' : 'window'); this.roughStage++;
     }
