@@ -147,20 +147,27 @@ const CAR_HULL: readonly (readonly [number, number, number])[] = Object.freeze([
 ]);
 
 /**
- * Vertical lift (metres) added to car.root.position.y while rolled so the body rests ON the ground
- * rather than sinking into it. Matches Three.js Euler('YXZ') rotation.set(pitch, -heading, roll).
- * Returns 0 for level upright poses.
+ * Vertical lift (metres) added to car.root.position.y while rolled so the body rests flush ON the ground
+ * plane (flat or sloped by slopeF, slopeR) rather than sinking into or floating above a bank.
+ * Matches Three.js Euler('YXZ') rotation.set(pitch, -heading, roll).
+ * Returns 0 when every hull point is at or above the ground plane.
  */
-export function rolloverLift(roll: number, pitch: number): number {
+export function rolloverLift(roll: number, pitch: number, slopeF = 0, slopeR = 0): number {
   const sr = Math.sin(roll), cr = Math.cos(roll);
   const sp = Math.sin(pitch), cp = Math.cos(pitch);
-  let minY = Infinity;
+  const tanF = Math.tan(clamp(slopeF, -1.2, 1.2));
+  const tanR = Math.tan(clamp(slopeR, -1.2, 1.2));
+  let minClear = Infinity;
   for (let i = 0; i < CAR_HULL.length; i++) {
     const p = CAR_HULL[i];
-    const dy = (p[0] * sr + p[1] * cr) * cp - p[2] * sp;
-    if (dy < minY) minY = dy;
+    const x1 = p[0] * cr - p[1] * sr;
+    const y1 = p[0] * sr + p[1] * cr;
+    const yh = y1 * cp - p[2] * sp;
+    const zh = y1 * sp + p[2] * cp;
+    const clear = yh - (x1 * tanR - zh * tanF);
+    if (clear < minClear) minClear = clear;
   }
-  return minY < 0 ? -minY : 0;
+  return minClear < 0 ? -minClear : 0;
 }
 
 /**
@@ -222,6 +229,8 @@ export class Rollover {
   rollRate = 0;
   pitchAngle = 0;
   yawSpin = 0;
+  /** Roll angle past ground slope (radians, ~±π/2 on side, ~±π on roof), for multiplayer ghost rendering. */
+  rollOffset = 0;
   /** Seconds the car has been rolled over. Never triggers an automatic reset. */
   overSeconds = 0;
   private tripTime = 0;
@@ -287,6 +296,7 @@ export class Rollover {
     this.cause = trigger.cause;
     this.rollDir = trigger.dir;
     this.rollAngle = roll;
+    this.rollOffset = clamp(roll, -Math.PI, Math.PI);
     this.rollRate = trigger.dir * (trigger.pose === 'roof' ? 5.2 : 3.4);
     this.pitchAngle = pitch;
     this.yawSpin = trigger.dir * clamp(speed * 0.06, 0, 1.4);
@@ -330,6 +340,7 @@ export class Rollover {
 
     // Align pitch with ground slope so front/rear bumpers stay above ground.
     this.pitchAngle += (slopeF - this.pitchAngle) * Math.min(1, 8 * dt);
+    this.rollOffset = clamp(this.rollAngle - slopeR, -Math.PI, Math.PI);
 
     // Emit the one rollover score event once the body crosses ROLLOVER_SCORE_ANGLE.
     if (!this.emitted && Math.abs(this.rollAngle - slopeR) >= ROLLOVER_SCORE_ANGLE) {
@@ -379,6 +390,7 @@ export class Rollover {
     this.phase = 'upright';
     this.cause = '';
     this.rollAngle = 0;
+    this.rollOffset = 0;
     this.rollRate = 0;
     this.pitchAngle = 0;
     this.yawSpin = 0;

@@ -21,6 +21,9 @@ import { ScoreStream } from '../web/src/score-events.ts';
 import { ScoreBook, offenceLabel, scores } from '../web/src/score-rules.ts';
 import { judgePost, replay, wireEvent } from '../web/src/board-rules.ts';
 import { DAILY_LIMIT, dailyPlan, drawCard, supplyFor } from '../web/src/daily-rules.ts';
+import { FLAG, LIMIT, checkState, encodeState } from '../web/src/mp/wire.ts';
+import { Net } from '../web/src/mp/net.ts';
+import { Meter, hello, judge, takeSeat } from '../server/src/room.ts';
 
 let passed = 0;
 const ok = (name, fn) => { fn(); passed++; };
@@ -194,7 +197,7 @@ ok('real Vehicle ordinary turns, real handbrake drift and real Mabou Mines washb
   }
 });
 
-ok('rolloverLift keeps every hull point above ground on side and roof, and zero when upright', () => {
+ok('rolloverLift keeps every hull point flush on flat and sloped banks (side and roof, zero sink, zero float)', () => {
   assert.equal(rolloverLift(0, 0), 0, 'upright level needs zero lift');
   const sideLift = rolloverLift(Math.PI / 2, 0);
   const roofLift = rolloverLift(Math.PI, 0);
@@ -202,6 +205,58 @@ ok('rolloverLift keeps every hull point above ground on side and roof, and zero 
   assert.ok(roofLift >= 1.60 && roofLift <= 1.72, `roof lift ${roofLift}`);
   assert.equal(rolloverLift(-Math.PI / 2, 0), sideLift, 'symmetric left/right side lift');
   assert.equal(rolloverLift(-Math.PI, 0), roofLift, 'symmetric left/right roof lift');
+
+  // Verify exact clearance on a 0.6 rad bank for both roof and side rollovers (zero underground sink, zero float).
+  const hull = [
+    [-0.88, 0.0, -1.31], [0.88, 0.0, -1.31], [-0.88, 0.0, 1.31], [0.88, 0.0, 1.31],
+    [-0.91, 0.55, -1.60], [0.91, 0.55, -1.60], [-0.91, 0.55, 1.60], [0.91, 0.55, 1.60],
+    [-0.91, 1.08, -1.20], [0.91, 1.08, -1.20], [-0.91, 1.08, 1.20], [0.91, 1.08, 1.20],
+    [-0.75, 1.64, -0.50], [0.75, 1.64, -0.50], [-0.75, 1.64, 1.80], [0.75, 1.64, 1.80],
+    [-0.80, 0.95, -2.20], [0.80, 0.95, -2.20], [-0.80, 1.05, 2.15], [0.80, 1.05, 2.15],
+  ];
+  const minHullClearance = (roll, pitch, slopeF, slopeR) => {
+    const lift = rolloverLift(roll, pitch, slopeF, slopeR);
+    const sr = Math.sin(roll), cr = Math.cos(roll), sp = Math.sin(pitch), cp = Math.cos(pitch);
+    const tanF = Math.tan(slopeF), tanR = Math.tan(slopeR);
+    let best = Infinity;
+    for (const [lx, ly, lz] of hull) {
+      const x1 = lx * cr - ly * sr, y1 = lx * sr + ly * cr;
+      const yh = lift + y1 * cp - lz * sp, zh = y1 * sp + lz * cp;
+      const clear = yh - (x1 * tanR - zh * tanF);
+      if (clear < best) best = clear;
+    }
+    return best;
+  };
+  for (const slopeR of [0.6, -0.6]) {
+    const roofClear = minHullClearance(slopeR + Math.PI, 0, 0, slopeR);
+    const sideClear = minHullClearance(slopeR + Math.PI / 2, 0, 0, slopeR);
+    assert.ok(Math.abs(roofClear) < 1e-6, `roof on ${slopeR} rad bank sits flush (minClear=${roofClear})`);
+    assert.ok(Math.abs(sideClear) < 1e-6, `side on ${slopeR} rad bank sits flush (minClear=${sideClear})`);
+  }
+
+  // Real Vehicle settled on a 0.6 rad bank keeps root.position.y lifted above the sloped plane
+  const bankSlope = 0.6, tanBank = Math.tan(bankSlope);
+  const bankWorld = makeWorld({
+    heightAt: (x) => 30 + x * tanBank,
+    surfaceAt: (x) => ({ kind: 0, ground: 30 + x * tanBank, roadDist: 20, halfWidth: 5, canopy: 0, level: 8, washboard: false }),
+  });
+  const bankRig = makeRig();
+  const bankCar = new Vehicle(bankRig, bankWorld.terrain, bankWorld.roads, 0, CAR_SPEC);
+  bankCar.place(0, 0, 0);
+  bankCar.airborne = true; bankCar.y = 30.4; bankCar.vy = -5.5; bankCar.vz = -16; bankCar.speed = 16; bankCar.roll = -0.5;
+  for (let i = 0; i < 180; i++) bankCar.update(dt, { throttle: 0, steer: 0, handbrake: false });
+  assert.equal(bankCar.flipped, true, 'rolled on 0.6 rad bank');
+  // Measure actual world-space clearance of every hull point of bankRig.root against heightAt(wx, wz).
+  bankRig.root.updateMatrixWorld(true);
+  const worldPt = new THREE.Vector3();
+  let minWorldClear = Infinity;
+  for (const [lx, ly, lz] of hull) {
+    worldPt.set(lx, ly, lz).applyMatrix4(bankRig.root.matrixWorld);
+    const clear = worldPt.y - (30 + worldPt.x * tanBank);
+    if (clear < minWorldClear) minWorldClear = clear;
+  }
+  assert.ok(minWorldClear >= -0.02, `no hull point sinks below 0.6 rad bank (minWorldClear=${minWorldClear})`);
+  assert.ok(minWorldClear <= 0.08, `rolled car rests flush on 0.6 rad bank without floating (minWorldClear=${minWorldClear})`);
 });
 
 ok('real Vehicle car rolls from a bad landing, engine does nothing, stays over with no forced reset, one event only, and flipUpright restores driving', () => {
@@ -261,6 +316,98 @@ ok('real Vehicle car rolls from a bad landing, engine does nothing, stays over w
   for (let i = 0; i < 120; i++) v.update(dt, { throttle: 1, steer: 0, handbrake: false });
   assert.ok(v.speed > 3.5, `car accelerates normally after flip (speed=${v.speed})`);
   assert.equal(v.flipped, false);
+});
+
+ok('hard landing uses incoming sideways speed (not damped by landingSideways) and flipUpright honours placementGuard and wheel support', () => {
+  const { terrain, roads, seaLevel } = makeWorld({ heightAt: () => 20 });
+  const v = new Vehicle(makeRig(), terrain, roads, seaLevel, CAR_SPEC);
+  v.assist = 0;
+  v.place(0, 0, 0);
+  // Flat touchdown from a hard drop (peak 22 -> ground 20 > LANDING_DROP 1.25) with sideways speed 10 m/s and vy = -6 m/s:
+  // If landingSideways (0.6) damped vl before rollover evaluation, vl would drop to 6 m/s (< 8 m/s) and miss the rollover.
+  v.airborne = true;
+  v.y = 22.0; v.vy = -6.0; v.vx = 10.0; v.vz = -4.0; v.speed = 4.0; v.roll = 0; v.pitch = 0;
+  for (let i = 0; i < 60 && !v.flipped; i++) v.update(dt, { throttle: 0, steer: 0, handbrake: false });
+  assert.equal(v.flipped, true, 'hard sideways landing rolls using incoming touchdown velocity');
+
+  // placementGuard rejection must make flipUpright() refuse so caller falls back to respawn().
+  let guardCalls = 0;
+  v.placementGuard = () => { guardCalls++; return false; };
+  assert.equal(v.flipUpright(), false, 'placementGuard rejection blocks flipUpright');
+  assert.equal(guardCalls, 1, 'placementGuard was consulted');
+  assert.equal(v.flipped, true, 'car remains flipped until fallback rescue');
+
+  // Missing wheel support must also make flipUpright() refuse (no silent centre-height substitution).
+  v.placementGuard = null;
+  const origHeight = terrain.heightAt;
+  terrain.heightAt = (x, z) => (x > v.x + 0.5 ? null : origHeight(x, z));
+  assert.equal(v.flipUpright(), false, 'unsupported right wheels refuse flipUpright');
+  terrain.heightAt = origHeight;
+  assert.equal(v.flipUpright(), true, 'once supported and allowed, flipUpright succeeds');
+});
+
+ok('multiplayer relays car rollover pose to peers and stays backward-compatible with older rooms', () => {
+  // 1. Modern server advertising hello.rollover: true relays FLAG.rolled + encoded rollOffset to peers.
+  const seatA = takeSeat([]), seatB = takeSeat([seatA]);
+  const meterA = new Meter();
+  let clock = 1000;
+  const makeFakeSocket = () => {
+    const sent = [];
+    return {
+      binaryType: 'arraybuffer', readyState: 1, sent,
+      send(data) { sent.push(data); },
+      close() { this.readyState = 3; },
+      onopen: null, onmessage: null, onclose: null, onerror: null,
+    };
+  };
+  const sockA = makeFakeSocket(), sockB = makeFakeSocket();
+  const netA = new Net({ urls: ['ws://test'], now: () => clock, socket: () => sockA });
+  const netB = new Net({ urls: ['ws://test'], now: () => clock, socket: () => sockB });
+  const localA = { x: 10, z: -20, heading: 0, vx: 0, vz: 0, air: 0, steer: -LIMIT.steer, flags: FLAG.rolled };
+  netA.report(localA, clock, false);
+  netB.report({ x: 0, z: 0, heading: 0, vx: 0, vz: 0, air: 0, steer: 0, flags: 0 }, clock, false);
+  sockA.onmessage({ data: hello(seatA, 'world', [seatB]) });
+  sockB.onmessage({ data: hello(seatB, 'world', [seatA]) });
+  clock += 300;
+  netA.report(localA, clock, false);
+  const binA = sockA.sent.filter(m => m instanceof ArrayBuffer);
+  assert.equal(binA.length, 1, 'client A sent rolled state');
+  const verdict = judge(seatA, meterA, binA[0], clock, 40000);
+  assert.ok('relay' in verdict, 'room accepts and relays FLAG.rolled');
+  sockB.onmessage({ data: verdict.relay });
+  clock += 400;
+  const views = netB.views(clock);
+  assert.equal(views.length, 1);
+  assert.ok((views[0].flags & FLAG.rolled) !== 0, 'peer B sees FLAG.rolled');
+  assert.ok(Math.abs(views[0].steer - (-LIMIT.steer)) < 0.02, `peer B receives encoded roll angle (${views[0].steer})`);
+
+  // When client A flips upright, peer B receives cleared FLAG.rolled.
+  clock += 300;
+  netA.report({ ...localA, flags: 0, steer: 0 }, clock, false);
+  const upBin = sockA.sent.filter(m => m instanceof ArrayBuffer).at(-1);
+  const upVerdict = judge(seatA, meterA, upBin, clock, 40000);
+  assert.ok('relay' in upVerdict);
+  sockB.onmessage({ data: upVerdict.relay });
+  clock += 400;
+  const viewsUp = netB.views(clock);
+  assert.equal((viewsUp[0].flags & FLAG.rolled), 0, 'peer B sees car upright again');
+
+  // 2. Older server without hello.rollover: client strips FLAG.rolled and zeroes rolled steer so legacy checkState accepts it.
+  const sockOld = makeFakeSocket();
+  const netOld = new Net({ urls: ['ws://legacy'], now: () => clock, socket: () => sockOld });
+  netOld.report(localA, clock, false);
+  sockOld.onmessage({ data: JSON.stringify({ t: 'hello', v: 1, id: 9, name: 'Old 1', hue: 0, room: 'world', cap: 24, peers: [] }) });
+  clock += 300;
+  netOld.report(localA, clock, false);
+  const oldBin = sockOld.sent.filter(m => m instanceof ArrayBuffer).at(-1);
+  assert.ok(oldBin, 'legacy client sent state');
+  const oldView = new DataView(oldBin);
+  assert.equal(oldView.getUint8(2) & FLAG.rolled, 0, 'FLAG.rolled stripped for older server');
+  assert.equal(oldView.getInt8(3), 0, 'encoded roll steer zeroed for older server');
+  // Unknown bit 128 is still rejected by checkState.
+  const bad = encodeState({ flags: 0, steer: 0, heading: 0, t: 10, x: 0, z: 0, vx: 0, vz: 0, air: 0 });
+  new DataView(bad).setUint8(2, 128);
+  assert.equal(checkState(bad, 40000), null, 'bit 128 remains unknown and rejected');
 });
 
 ok('car only: truck, trailer-towing truck, SxS, horse, bike and AI/Boss car never roll over', () => {

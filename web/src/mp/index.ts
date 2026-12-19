@@ -9,7 +9,7 @@ import type * as THREE from 'three';
 import { Horns } from './horn';
 import { Ghosts } from './ghosts';
 import { Net, type Local } from './net';
-import { FLAG, VERSION, encodeState } from './wire';
+import { FLAG, LIMIT, VERSION, encodeState } from './wire';
 import { browserSession } from './session';
 
 export interface MultiplayerHost {
@@ -17,7 +17,7 @@ export interface MultiplayerHost {
   roads?: readonly import('../roads').Road[];
   ride?: () => import('./wire').Ride;
   /** The player's own car: read only. */
-  vehicle: { x: number; y: number; z: number; heading: number; vx: number; vz: number; speed: number; steerAngle: number; airborne: boolean };
+  vehicle: { x: number; y: number; z: number; heading: number; vx: number; vz: number; speed: number; steerAngle: number; airborne: boolean; flipped?: boolean; rollover?: { readonly rollOffset: number } };
   /** Ground height at a world point, a deck only with a caller height; null where the land has not loaded. */
   ground: (x: number, z: number, referenceY?:number) => number | null;
   heightScale?:number;seaLevel?:number;
@@ -110,10 +110,12 @@ export class Multiplayer {
       this.lastSpeed = v.speed;
     }
     const ground = v.airborne ? this.host.ground(v.x, v.z,v.y) : null;
-    s.x = v.x; s.z = v.z; s.heading = v.heading; s.vx = running ? v.vx : 0; s.vz = running ? v.vz : 0; s.steer = v.steerAngle;
+    const rolled = !!v.flipped;
+    s.x = v.x; s.z = v.z; s.heading = v.heading; s.vx = running ? v.vx : 0; s.vz = running ? v.vz : 0;
+    s.steer = rolled ? Math.max(-LIMIT.steer, Math.min(LIMIT.steer, ((v.rollover?.rollOffset ?? Math.PI) / Math.PI) * LIMIT.steer)) : v.steerAngle;
     s.air = ground !== null ? Math.max(0, v.y - ground) : 0;
     const sea=this.host.seaLevel??0,support=v.y-s.air;s.y=support>sea?sea+(support-sea)/(this.host.heightScale??1):support;
-    s.flags = (v.airborne ? FLAG.air : 0) | (this.brake > 0 ? FLAG.brake : 0);
+    s.flags = (v.airborne ? FLAG.air : 0) | (this.brake > 0 ? FLAG.brake : 0) | (rolled ? FLAG.rolled : 0);
     const ride = this.host.ride?.(); if (ride) this.net.setRide(ride);
     this.net.report(s, now, !running);
     this.updateGear();

@@ -1,7 +1,8 @@
 import { untoned } from '../finish-shaders';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FLAG, type PeerView, type Ride } from './wire';
+import { FLAG, LIMIT, type PeerView, type Ride } from './wire';
+import { rolloverLift } from '../rollover-rules';
 import { rideGeometry, rideIndex, rideAxles } from './ride-model';
 import { nearbyOpacity, easeOpacity, footprintsOverlap, type Footprint } from './nearby';
 
@@ -269,8 +270,12 @@ export class Ghosts {
     const rl = this.ground(peer.x - fx * wb / 2 - rx * track / 2, peer.z - fz * wb / 2 - rz * track / 2,referenceY) ?? centre;
     const rr = this.ground(peer.x - fx * wb / 2 + rx * track / 2, peer.z - fz * wb / 2 + rz * track / 2,referenceY) ?? centre;
     const pitch = Math.atan2((fl + fr - rl - rr) / 2, wb), roll = track > 0 ? Math.atan2((fr + rr - fl - rl) / 2, track) : 0;
-    slot.pitch += (pitch - slot.pitch) * (fresh ? 1 : this.blend); slot.roll += (roll - slot.roll) * (fresh ? 1 : this.blend);
-    const y = (fl + fr + rl + rr) / 4 + peer.air;this.heights[at]=y;
+    const rolled = (peer.flags & FLAG.rolled) !== 0 && (!peer.ride || peer.ride.kind === 'car');
+    const targetRoll = rolled ? roll + (peer.steer / LIMIT.steer) * Math.PI : roll;
+    slot.pitch += (pitch - slot.pitch) * (fresh ? 1 : this.blend); slot.roll += (targetRoll - slot.roll) * (fresh ? 1 : this.blend);
+    const baseY = (fl + fr + rl + rr) / 4 + peer.air;
+    const lift = rolled || Math.abs(slot.roll - roll) > 0.35 ? rolloverLift(slot.roll, slot.pitch, pitch, roll) : 0;
+    const y = baseY + lift; this.heights[at] = baseY;
     this.pose.position.set(peer.x, y, peer.z); this.pose.rotation.set(slot.pitch, -peer.heading, slot.roll + (peer.ride?.kind === 'bike' ? THREE.MathUtils.clamp(-peer.steer * peer.speed * .08,-.55,.55) : 0));
     this.pose.updateMatrix(); this.cars.setMatrixAt(this.drawn, this.pose.matrix);
     const model = rideIndex(peer.ride);

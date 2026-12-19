@@ -17,10 +17,15 @@ const mutants = [
   ['low-speed ditch trips', 'if (horiz < TRIP_MIN_SPEED || absSide < TRIP_MIN_LATERAL', 'if (horiz < 1 || absSide < 1', 'rollover-rules'],
   ['engine still drives while flipped', 'if (this.#rollover.active) {', 'if (false) {', 'vehicle'],
   ['auto-reset after 3 seconds', 'this.overSeconds += dt;', 'this.overSeconds += dt; if (this.overSeconds > 3) this.flipUpright();', 'rollover-rules'],
-  ['zero roof lift sinks car', 'return minY < 0 ? -minY : 0;', 'return 0;', 'rollover-rules'],
+  ['zero roof lift sinks car', 'return minClear < 0 ? -minClear : 0;', 'return 0;', 'rollover-rules'],
+  ['sloped bank lift ignores bank angle', 'const tanR = Math.tan(clamp(slopeR, -1.2, 1.2));', 'const tanR = 0;', 'rollover-rules'],
+  ['hard landing damps sideways speed before rollover check', 'forwardSpeed: inVf, sidewaysSpeed: inVl, hardLanded: wasHard,', 'forwardSpeed: vf, sidewaysSpeed: vl, hardLanded: wasHard,', 'vehicle'],
+  ['flipUpright skips placementGuard', 'if (this.placementGuard) {', 'if (false && this.placementGuard) {', 'vehicle'],
+  ['flipUpright substitutes centre for missing wheel', 'if (fl === null || fr === null || rl === null || rr === null) return false;', 'const fl2 = fl ?? g, fr2 = fr ?? g, rl2 = rl ?? g, rr2 = rr ?? g; void (fl2 + fr2 + rl2 + rr2);', 'vehicle'],
+  ['legacy mp server receives unnegotiated rolled flag', 'const rawFlags = this.rolloverSupported ? s.flags : (s.flags & ~FLAG.rolled);', 'const rawFlags = s.flags;', 'mp/net'],
   ['lying on roof farms events', 'if (!this.emitted && Math.abs(this.rollAngle - slopeR) >= ROLLOVER_SCORE_ANGLE)', 'if (Math.abs(this.rollAngle - slopeR) >= ROLLOVER_SCORE_ANGLE)', 'rollover-rules'],
   ['rollover counts as clean landing', '    && !c.rolled\n', '', 'stunt-score-rules'],
-  ['flipUpright allows wet spot', 'if (g === null || !this.isDryPose(this.x, this.z, g)) return false;', 'if (g === null) return false;', 'vehicle'],
+  ['flipUpright allows wet spot', 'if (g0 === null || !this.isDryPose(this.x, this.z, g0)) return false;', 'if (g0 === null) return false;', 'vehicle'],
   ['water rescue skipped while flipped', 'if (this.sunk > WATER_SINK_SECONDS) this.respawn();\n      } else {', '} else {', 'vehicle'],
 ];
 
