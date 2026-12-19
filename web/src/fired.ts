@@ -11,8 +11,8 @@ import type { Shift } from './shift';
 
 const CSS = `
 #firedHud{position:fixed;z-index:3;bottom:calc(40px + env(safe-area-inset-bottom,0px));right:calc(110px + env(safe-area-inset-right,0px));box-sizing:border-box;
- width:260px;padding:8px 10px;background:var(--panel);border-left:3px solid var(--maple);font:13px/1.5 var(--mono);
- font-variant-numeric:tabular-nums;pointer-events:none;white-space:pre}
+ width:min(312px,calc(100vw - 124px - env(safe-area-inset-right,0px)));padding:8px 10px;background:var(--panel);border-left:3px solid var(--maple);font:13px/1.5 var(--mono);
+ font-variant-numeric:tabular-nums;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere}
 #firedHud[hidden],#firedNote[hidden],#firedLine[hidden]{display:none}
 #firedLadder{display:grid;grid-template-columns:repeat(${LADDER.length},1fr);gap:3px;margin:5px 0 3px}
 #firedLadder i{display:block;height:7px;background:#ffffff26;border-radius:2px;overflow:hidden}
@@ -25,7 +25,7 @@ const CSS = `
 #firedNote.boss{border-top-color:#ffa526;text-align:left;width:min(440px,calc(100% - 24px))}
 body.tcOn #firedHud,body.indoorOn #firedHud,body.indoorOn #firedNote{display:none}
 #firedLine{display:none}
-body.tcOn #firedLine{display:block;font-size:10px;line-height:18px;padding:2px 5px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+body.tcOn #firedLine{display:block;box-sizing:border-box;min-width:0;font-size:10px;line-height:18px;padding:2px 5px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
  background:linear-gradient(90deg,#d0632e99 var(--fill,0%),var(--panel) var(--fill,0%))}
 body.tcOn #firedNote{font-size:12px;top:calc(30% + var(--safe-top,env(safe-area-inset-top,0px)))}
 body.tcOn #firedNote b{font-size:14px}

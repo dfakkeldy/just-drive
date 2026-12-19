@@ -3,7 +3,7 @@
 // (the car really drives into a route mailbox) to a ladder step, the steward's line, the HUD, the end card and the
 // best run; then mail play (the stream records, nothing shows) and Just Drive (no Get Fired at all).
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { cdp, cdpFetch, sleep } from './cdp.mjs';
 import { layoutFaults } from './hud-layout-geometry.mjs';
 const [out, first] = process.argv.slice(2), port = process.env.CDP_PORT;
@@ -32,7 +32,11 @@ const read = async expression => {
   if (r.error || r.result?.exceptionDetails) throw Error(JSON.stringify(r));
   return r.result.result.value;
 };
-const shot = async name => writeFileSync(`${out}/${name}.png`, Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+const shot = async name => {
+  const png = Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64');
+  writeFileSync(`${out}/${name}.png`, png);
+  return png;
+};
 const key = (type, code) => c.send('Input.dispatchKeyEvent', { type, code, key: code, windowsVirtualKeyCode: code === 'ArrowUp' ? 38 : 0 });
 async function page(phone, query, host = '127.0.0.1') {
   await c.send('Emulation.setDeviceMetricsOverride', { width: phone ? 390 : 1280, height: phone ? 844 : 800, deviceScaleFactor: 1, mobile: phone });
@@ -127,6 +131,105 @@ try {
     await read("document.querySelector('#endingChoices button').click()"); await sleep(400);
     const again = await read('({ended:mmm.shift.ended,total:mmm.fired.book.total,card:document.getElementById("endingFrame").hidden,elapsed:mmm.shift.elapsed})');
     assert.deepEqual({ ended: again.ended, total: again.total, card: again.card }, { ended: false, total: 0, card: true }, 'try again starts a fresh run');
+    // Every possible score line (including the longest offence tags, ladder rung and Boss line) must fit inside the score box.
+    const scoreLineFit = await read(`(async () => {
+      const { POINTS, PENALTIES } = await import('/src/score-rules.ts');
+      const f = mmm.fired, b = f.book, savedBoss = f.boss;
+      const bossFlash = { line: () => 'The Boss is flashing at you. Pull over.', summary: () => '' };
+      const cases = [
+        { label: 'rollover-roof-new', step: 1, total: 300, boss: null, event: { kind: 'rollover', place: 'route', speed: 18, time: f.now, rollover: { pose: 'roof', cause: 'landing', speed: 18 } } },
+        { label: 'cattle-trailer-new', step: 1, total: 300, boss: null, event: { kind: 'cattleRustle', place: 'route', speed: 12, time: f.now, cattle: { distance: 120, animal: 'cow', carrier: 'trailer', slot: 0 } } },
+        { label: 'cattle-bull-roof-witnessed', step: 5, total: 3500, boss: bossFlash, event: { kind: 'cattleRustle', place: 'route', speed: 15, time: f.now, witnessed: true, cattle: { distance: 400, animal: 'bull', carrier: 'roof', slot: 0 } } },
+        { label: 'drift-clean-witnessed', step: 5, total: 3500, boss: bossFlash, event: { kind: 'drift', place: 'route', speed: 24, time: f.now, witnessed: true, drift: { angle: 40, peak: 45, length: 90, seconds: 4, surface: 'paved', clean: true, x0: 0, z0: 0, x1: 90, z1: 0 } } },
+        { label: 'airtime-clean-witnessed', step: 5, total: 3500, boss: bossFlash, event: { kind: 'airtime', place: 'route', speed: 24, time: f.now, witnessed: true, jump: { seconds: 2, length: 30, peak: 3, clean: true } } },
+        { label: 'mailCannon-fallout-witnessed', step: 5, total: 3500, boss: bossFlash, event: { kind: 'mailCannon', place: 'route', speed: 25, time: f.now, witnessed: true, mailCannon: { distance: 30, speed: 25, hit: 'fallout', target: 0 } } },
+        { label: 'rollover-roof-witnessed', step: 5, total: 3500, boss: bossFlash, event: { kind: 'rollover', place: 'route', speed: 22, time: f.now, witnessed: true, rollover: { pose: 'roof', cause: 'landing', speed: 22 } } },
+      ];
+      for (const kind of [...Object.keys(POINTS), ...Object.keys(PENALTIES)]) {
+        if (['drift', 'airtime', 'mailCannon', 'rollover', 'cattleRustle'].includes(kind)) continue;
+        cases.push({ label: kind + '-witnessed', step: 5, total: 3500, boss: bossFlash, event: { kind, place: 'route', speed: 18, time: f.now, witnessed: true } });
+        cases.push({ label: kind + '-new', step: 4, total: 2700, boss: null, event: { kind, place: 'route', speed: 18, time: f.now } });
+      }
+      const measure = () => {
+        if (${phone}) {
+          const line = document.getElementById('firedLine'), status = document.getElementById('phoneStatus');
+          const lr = line.getBoundingClientRect(), sr = status.getBoundingClientRect(), cs = getComputedStyle(line);
+          const overlaps = ['gear', 'pauseButton', 'placesButton', 'stopHint', 'miniMap', 'relief', 'radio', 'cameraButton', 'mailButton', 'tcSteer', 'tcGo', 'tcBrake']
+            .filter(id => {
+              const e = document.getElementById(id); if (!e || e.hidden || e.classList.contains('inPanel')) return false;
+              const s = getComputedStyle(e), r = e.getBoundingClientRect();
+              return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 1 && r.height > 1
+                && lr.left < r.right - 1 && r.left < lr.right - 1 && lr.top < r.bottom - 1 && r.top < lr.bottom - 1;
+            });
+          const faults = [];
+          if (lr.width <= 0 || lr.height <= 0) faults.push('hidden');
+          if (lr.left < sr.left - 0.5 || lr.right > sr.right + 0.5 || lr.top < sr.top - 0.5 || lr.bottom > sr.bottom + 0.5)
+            faults.push(\`outside phoneStatus (\${lr.left.toFixed(1)}..\${lr.right.toFixed(1)} vs \${sr.left.toFixed(1)}..\${sr.right.toFixed(1)})\`);
+          if (lr.left < -0.5 || lr.top < -0.5 || lr.right > innerWidth + 0.5 || lr.bottom > innerHeight + 0.5) faults.push('outside viewport');
+          if (status.scrollWidth > status.clientWidth + 1) faults.push(\`phoneStatus horizontal overflow \${status.scrollWidth}>\${status.clientWidth}\`);
+          if (status.scrollHeight > status.clientHeight + 1) faults.push(\`phoneStatus vertical overflow \${status.scrollHeight}>\${status.clientHeight}\`);
+          if (cs.overflowX !== 'hidden' || cs.textOverflow !== 'ellipsis') faults.push(\`bad clip (\${cs.overflowX}/\${cs.textOverflow})\`);
+          if (overlaps.length) faults.push('overlaps ' + overlaps.join(','));
+          return { text: line.textContent, faults };
+        }
+        const hud = document.getElementById('firedHud'), hr = hud.getBoundingClientRect();
+        const faults = [];
+        if (hr.width <= 0 || hr.height <= 0) faults.push('hidden');
+        if (hr.left < -0.5 || hr.top < -0.5 || hr.right > innerWidth + 0.5 || hr.bottom > innerHeight + 0.5) faults.push('outside viewport');
+        if (hud.scrollWidth > hud.clientWidth + 1) faults.push(\`scrollWidth \${hud.scrollWidth} > clientWidth \${hud.clientWidth}\`);
+        for (const el of hud.querySelectorAll('*')) {
+          if (el.scrollWidth > el.clientWidth + 1) faults.push(\`child scrollWidth \${el.scrollWidth} > \${el.clientWidth}\`);
+        }
+        const w = document.createTreeWalker(hud, NodeFilter.SHOW_TEXT);
+        let maxTextRight = hr.left;
+        for (let node = w.nextNode(); node; node = w.nextNode()) {
+          if (!node.nodeValue || !node.nodeValue.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const r of range.getClientRects()) {
+            if (r.width === 0 && r.height === 0) continue;
+            if (r.right > maxTextRight) maxTextRight = r.right;
+            if (r.left < hr.left - 0.5 || r.right > hr.right + 0.5 || r.top < hr.top - 0.5 || r.bottom > hr.bottom + 0.5)
+              faults.push(\`text runs past box (text right \${r.right.toFixed(1)} > box right \${hr.right.toFixed(1)})\`);
+          }
+        }
+        const overlaps = ['hud', 'shiftHud', 'stopHint', 'miniMap', 'relief', 'radio', 'photoTag', 'mailScore', 'mailCard', 'endShift', 'pauseButton', 'placesButton', 'bigMapButton', 'gear', 'credit', 'mailButton', 'cameraButton']
+          .filter(id => {
+            const e = document.getElementById(id); if (!e || e.hidden || e.classList.contains('inPanel')) return false;
+            const s = getComputedStyle(e), r = e.getBoundingClientRect();
+            return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 1 && r.height > 1
+              && hr.left < r.right - 1 && r.left < hr.right - 1 && hr.top < r.bottom - 1 && r.top < hr.bottom - 1;
+          });
+        if (overlaps.length) faults.push('overlaps ' + overlaps.join(','));
+        return { text: hud.textContent, box: [hr.left, hr.top, hr.right, hr.bottom], maxTextRight, faults };
+      };
+      const failures = [];
+      let worst = null;
+      try {
+        for (const tc of cases) {
+          b.total = tc.total; b.step = tc.step; b.kinds.clear(); b.breakCombo();
+          f.boss = tc.boss;
+          mmm.shift.score.report(tc.event);
+          f.update(0);
+          const m = measure();
+          if (m.faults.length) failures.push({ label: tc.label, text: m.text, faults: m.faults });
+          if (!worst || m.text.length > worst.text.length) worst = { label: tc.label, text: m.text };
+        }
+        // Leave the longest line visible for the screenshot before restoring.
+        b.total = 3500; b.step = 5; b.kinds.clear(); b.breakCombo();
+        f.boss = bossFlash;
+        mmm.shift.score.report(cases[2].event);
+        f.update(0);
+      } finally {
+        f.boss = savedBoss;
+      }
+      return { count: cases.length, failures, worst };
+    })()`);
+    const longPng = await shot(`fired-${name}-long`);
+    mkdirSync(`${out}/evidence/fired-browser`, { recursive: true });
+    writeFileSync(`${out}/evidence/fired-browser/fired-${name}-long.png`, longPng);
+    console.log(name, 'score-line-fit', scoreLineFit.count, 'cases; worst:', JSON.stringify(scoreLineFit.worst));
+    assert.deepEqual(scoreLineFit.failures, [], `${name} score line overflow: ${JSON.stringify(scoreLineFit.failures.slice(0, 5))}`);
     console.log('PASS Get Fired', name, 'title, real knock to', state.step, 'step(s), steward line, HUD, end card, best run, retry');
   }
   // Mail play: the stream records the same knock; nothing shows it and nothing changes.

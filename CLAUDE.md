@@ -35,7 +35,8 @@ that is not live yet, follow "Checks on a land that is not live yet" in
 
 - Before a PR, after `git fetch origin`: `tools/check-all.sh --changed` (add `--quick` on a busy
   machine), then the touched feature's browser rows with `--only <rows>`.
-  `--list` shows what will run.
+  `--list` shows what will run. The run ends with a `Not run (CI skips too):`
+  line that lists touched rows that did not run and that CI skips too.
 - A check's exit code is its verdict. Do not count PASS lines.
 - CI (`.github/workflows/ci.yml`) runs `tools/check-all.sh --ci --full --jobs 4` in a
   clean Ubuntu clone with no `data/`. Rows that need the land or a Mac SKIP
@@ -52,6 +53,9 @@ that is not live yet, follow "Checks on a land that is not live yet" in
 - CI runs on draft PRs too. When every gate has passed, run `gh pr ready <N>`
   and start the landing script at once.
 - The PR body has Testing, Risk, How to revert and a `Reviewed-by:` line.
+  In Testing, include the `Not run (CI skips too):` line from
+  `tools/check-all.sh --changed` and say which of those rows you ran with
+  `--only` (or why any did not run).
 
 ## Privacy and licences
 
