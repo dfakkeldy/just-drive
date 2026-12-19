@@ -1,5 +1,5 @@
 {
- "note": "Lane paint seen from the road in December 2026. Stations are metres along the surveyed middle line of the street (pipeline/observed_road_widths.json), west to east. Offsets are metres from that line, north positive.",
+ "note": "Lane paint seen from the road. Stations are metres along the surveyed middle line of the street (pipeline/observed_road_widths.json), west to east. Offsets are metres from that line, north positive.",
  "streets": [
   {
    "area": "pointtupper",
