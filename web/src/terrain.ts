@@ -177,6 +177,8 @@ export interface SiteSurface {
   paveGravel?: boolean;
   /** Mark a mapped gravel road or track sample rough (bit 128). Its distance, width and kind stay as baked. */
   rough?: boolean;
+  /** Replace an existing baked road sample (or clear it to grass with kind 0) inside a redeveloped site. */
+  replaceRoad?: boolean;
 }
 
 /** The rough bit on a road sample's flag byte. Only gravel roads (3) and tracks (4) without a high bit carry it. */
@@ -266,6 +268,13 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
   }
   if (f.paveGravel) {
     if (flags === 3) road[k+2] = 2;
+    return;
+  }
+  if (f.replaceRoad) {
+    if (f.kind === 0) { road[k] = zero; road[k + 1] = 0; road[k + 2] = 0; return; }
+    road[k] = Math.min(255, zero + Math.round(f.dist / dScale));
+    road[k + 1] = Math.min(255, Math.round(f.half / wScale));
+    road[k + 2] = f.gravelDrive ? 68 : f.kind;
     return;
   }
   if(flags>0 && (flags&15)<=3 && Math.abs(road[k]-zero)*dScale<road[k+1]*wScale+1.2)return;
