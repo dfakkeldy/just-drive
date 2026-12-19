@@ -7,7 +7,7 @@
         "99b3991808e54ab793a3f97dab1e1d57a4b942be701f6f66beb36f5e05348397",
         "82d3ce6be80331b420c706a2b2c9fc9bcd539e0b035aba8d76dbf6a9401a0842"
       ],
-      "sha256": "d2c51d04ccb378187333acc179209b096039f9b55ad1ec983ab13cc0a0c396c6"
+      "sha256": "5b546673162abc843d687db50f288a7c540fa6304296e10c8409d499c9b63edc"
     },
     {
       "file": "data/baked/terrain/manifest.json",
@@ -119,7 +119,7 @@
       "previous": [
         "9b0cc6725b807c6406655c121dba8f87d23a9d60d16338bdd04cd27e6f9d4388"
       ],
-      "sha256": "663ddc141e7278aae58b9798283d932d299590e905a35a72fc6ce295da24a1b0"
+      "sha256": "62cdf824808fe521a3e0197159cd82f1af7e5b7564d87d4c30b65537419a5d63"
     },
     {
       "file": "tools/sidewalks-low-bake.mjs",
@@ -127,7 +127,7 @@
       "previous": [
         "d48951b229943dc251007c6daeea631521efcef50ab927f5ee625d0e76bebab8"
       ],
-      "sha256": "2c5bc2e5b862c2fcbd7ad429ccabac4e473b2e6df5e7e72dc4429b5c61219403"
+      "sha256": "8465391c13c81ae75a2f679910af98695eb45570f96b3eb65c0fa19b929b0947"
     },
     {
       "file": "web/src/sidewalks-cache.ts",
@@ -135,7 +135,7 @@
       "previous": [
         "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79"
       ],
-      "sha256": "364221c81ad59a4eb2f4c347c39bac86acfef9025a1624aa44b6aa07ab8f50d3"
+      "sha256": "a8f232e7ad76c34f9aadf805b9990877c75ca6db544a7a67d1900d48003b41ed"
     },
     {
       "file": "data/baked/areas/porthood/manifest.json",

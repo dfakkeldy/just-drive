@@ -353,6 +353,11 @@ def cleveland_sidewalk_plan(root=ROOT):
     spec.loader.exec_module(mod)
     if mod.installed_receipt(root / 'data/baked') is None:
         return None
+    wide = ROOT/'tools/reeves-delta/sidewalks/plan.json'
+    roads = 'data/baked/areas/pointtupper/roads.json'
+    plan = json.loads(wide.read_text())
+    if hashlib.sha256((root/roads).read_bytes()).hexdigest() == plan['inputs'][roads]:
+        return plan
     return json.loads(CLEVELAND_SIDEWALKS_PLAN.read_text())
 
 def source_matches(check_source, file, digest, cached):
