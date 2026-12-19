@@ -366,7 +366,8 @@ def main():
         road.update(name=fixed_name, kind=fixed_kind, halfWidth={1:3.6, 2:3.0, 3:2.6, 4:1.5, 5:1.6}[fixed_kind])
         length = sum(math.dist(a, b) for a, b in zip(road['pts'], road['pts'][1:]))
         print(f"Renamed road {road['id']} to {fixed_name}, kind {fixed_kind}: {length:.0f} m", flush=True)
-    with open(f'{OUT}/roads.json','w') as f:
+    # Write beside the old file and swap at the end, so a refused street cannot leave an empty roads.json.
+    with open(f'{OUT}/roads.json.new','w') as f:
         # The map's centrelines carry small kinks from digitising; painted edge lines would show every one.
         for road in roads:
             road['pts'] = smooth_line(road['pts'])
@@ -406,6 +407,7 @@ def main():
             roads = finish_observed_roads(roads, AREA.id)
         roads = attach_guardrails(roads, AREA.id)
         json.dump(dict(crs='EPSG:2961', roads=roads, **marks), f, separators=(',',':'))
+    os.replace(f'{OUT}/roads.json.new', f'{OUT}/roads.json')
 
     stats = {}
     for k in range(1,6):

@@ -219,8 +219,8 @@ def correct_road_widths(roads, area, observations=WIDTHS):
                     joined = first+pts[front:len(pts)-back]+last
                     if (front+back > len(pts) or len(joined) < 2 or too_close(joined) or
                             (r.get('correction') or '').startswith('width:') or
-                            turn(joined) > turn(pts)+math.radians(60) or
-                            turn(joined[::-1]) > turn(pts[::-1])+math.radians(60)):
+                            (first and turn(joined) > math.radians(60)) or
+                            (last and turn(joined[::-1]) > math.radians(60))):
                         raise ValueError(f'{name} cannot join side street {r["id"]} without a short segment or sharp turn')
                     roads[i] = dict(r, pts=joined)
         roads[index:index+1] = [dict(road, id=highest+i if i else road['id'],

@@ -147,7 +147,7 @@ def check_side_street(label, old_r, new_r, old_pts, combined, lo_chg, hi_chg, ke
         gap, d_end = project_pt(old_p[end], combined)[0], project_pt(new_p[end], combined)[0]
         check(d_end <= 0.05 + 1e-6, f'{label} [rule-7-snap]: road {rid} end {end} is {d_end:.4f} m off new line (> 0.05 m)')
         old_t, new_t = last_turn(old_p, end), last_turn(new_p, end)
-        check(new_t <= old_t + 60.0 + 1e-6, f'{label} [rule-7-turn]: road {rid} end {end} turn {new_t:.2f} deg > {old_t + 60.0:.2f} deg (old {old_t:.2f} deg)')
+        check(new_t <= 60.0 + 1e-6 or new_p == old_p, f'{label} [rule-7-turn]: road {rid} end {end} turns {new_t:.2f} deg (> 60; old {old_t:.2f})')
         if len(ends) != 1: continue
         if gap <= 0.05:
             check(new_p == old_p, f'{label} [rule-7-online]: road {rid} changed despite {gap:.3f} m gap')
@@ -320,6 +320,10 @@ def check_road_bed_guard():
     check(moved2 and 'SENTINEL_MOVE_TO_BED' in str(exc2), f'r8-bed-guard [r8-nonwidth-ok]: MMM_ROAD_BED=1 without width: got moved={moved2}, exc={exc2!r}')
     exc3, moved3 = run_snippet(w_roads, False)
     check(exc3 is None and not moved3, f'r8-bed-guard [r8-bed-off]: MMM_ROAD_BED unset got moved={moved3}, exc={exc3!r}')
+    # Any refusal must leave the old roads.json whole: write beside it, then swap.
+    text = ast.unparse(tree)
+    check("open(f'{OUT}/roads.json', 'w')" not in text and "os.replace(f'{OUT}/roads.json.new', f'{OUT}/roads.json')" in text,
+          'r8-swap: roads.json must be written beside the old file and swapped in')
 
 
 def main():
@@ -394,6 +398,10 @@ def main():
     verify_case('r2-drop-close', [make_road(10, 'Main Street', straight),
                                   make_road(11, 'Close Cross', [[185.0, 40.0], [185.0, 2.6], [185.0, 0.0]], hw=3.0, kind=2)],
                 'test', street, 10, obs)
+    # A side street that bends sharply near its end must not fold back on itself.
+    for i, bend in enumerate(([[150.0, 0.0], [151.0, 1.5], [166.0, -8.5]], [[150.0, 0.0], [150.0, 1.5], [140.0, -10.0]])):
+        expect_refuse(f'bent-side-{i}', [make_road(10, 'Main Street', straight), make_road(11, 'Bent Lane', bend, hw=3.0, kind=2)],
+                      'test', obs, 'Main Street', extra_token=11)
     # R1: sharp turn where taper meets line (5 m shift in 12 m).
     sharp_st = dict(area='test', name='Main Street', halfWidth=4.0, taper=40, line=[[12.0, 5.0]] + [[float(x), 5.0] for x in range(20, 201, 10)])
     expect_refuse('r1-sharp-taper', [make_road(10, 'Main Street', straight, hw=3.6)], 'test', dict(streets=[sharp_st]), 'Main Street')
