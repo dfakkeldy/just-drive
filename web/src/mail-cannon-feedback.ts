@@ -23,6 +23,20 @@ const CSS = `
 #mailCannon .mcLabel{color:#ffdf70}
 #mailCannon[data-hit="fallout"] .mcLabel{color:#d2c5b0}
 body.tcOn #mailCannon{top:35vh;font-size:11px;letter-spacing:.03em;gap:5px;padding:4px 7px}
+@media(orientation:portrait){
+ body.tcOn #mailCannon{--mc-l:calc(14px + var(--test-safe-left,env(safe-area-inset-left,0px)) + min(190px,22vw,calc(25vw - 12px - var(--test-safe-left,env(safe-area-inset-left,0px)))));
+  --mc-r:calc(8px + var(--test-safe-right,env(safe-area-inset-right,0px)));
+  left:var(--mc-l);right:var(--mc-r);top:calc(26vh + 30px);transform:none;width:fit-content;
+  max-width:calc(100vw - var(--mc-l) - var(--mc-r));box-sizing:border-box;margin-inline:auto;
+  flex-wrap:wrap;justify-content:center;row-gap:1px;white-space:normal;text-align:center;overflow:visible;text-overflow:clip}
+ body.tcOn.phoneReadoutsMenu #mailCannon{--mc-l:calc(8px + var(--test-safe-left,env(safe-area-inset-left,0px)))}
+}
+@media(orientation:portrait) and (max-width:420px){
+ body.tcOn #mailCannon{flex-direction:column;gap:1px}
+}
+@media(orientation:portrait) and (max-width:343px),(orientation:portrait) and (max-height:507px){
+ body.tcOn #mailCannon{--mc-r:calc(70px + var(--test-safe-right,env(safe-area-inset-right,0px)));top:calc(23vh + 42px);padding:3px 5px;letter-spacing:.02em;line-height:1.2}
+}
 body.indoorOn #mailCannon,body.bullPaintOn #mailCannon{display:none}
 `;
 
