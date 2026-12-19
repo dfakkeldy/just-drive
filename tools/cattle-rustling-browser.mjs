@@ -157,7 +157,7 @@ try {
   assert.deepEqual(await read(overlapOf('cattlePrompt')), [], 'desktop cow prompt clear of HUD');
 
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
-  await waitSlot('cow:road', "s.state==='onTrailer'", 25000);
+  await waitSlot('cow:road', "s.state==='onTrailer'", 30000);
   await sleep(400);
   await shot('cattle-desktop-trailer');
 
@@ -165,7 +165,7 @@ try {
   assert.ok(truckMoved >= 40, `truck drove >= 40 m with cow aboard: ${truckMoved.toFixed(1)}`);
 
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
-  await waitSlot('cow:road', "s.state==='returning'", 15000);
+  await waitSlot('cow:road', "s.state==='returning'", 20000);
   await sleep(450);
 
   const trailerScore = await read(`(()=>{
@@ -263,8 +263,20 @@ try {
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
   await waitSlot('bull:highland', "s.state==='returning'", 10000);
   await sleep(300);
-  const dailyEv = await read(`mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle').at(-1)??null`);
-  assert.ok(dailyEv && dailyEv.cattle.animal === 'bull' && dailyEv.cattle.slot === 5, `Today's run captured cattleRustle: ${JSON.stringify(dailyEv)}`);
+  const dailyCheck = await read(`(()=>{
+    const ev = mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle').at(-1) ?? null;
+    const wire = mmm.daily?.log?.filter(e=>e[0]==='cattleRustle').at(-1) ?? null;
+    return { ev, wire };
+  })()`);
+  assert.ok(dailyCheck.ev && dailyCheck.ev.cattle.animal === 'bull' && dailyCheck.ev.cattle.slot === 5,
+    `Today's run score event: ${JSON.stringify(dailyCheck)}`);
+  assert.ok(Array.isArray(dailyCheck.wire) && dailyCheck.wire.length === 5,
+    `Today's run recorded 5-element wire tuple: ${JSON.stringify(dailyCheck)}`);
+  assert.equal(dailyCheck.wire[0], 'cattleRustle');
+  assert.ok(typeof dailyCheck.wire[1] === 'number' && dailyCheck.wire[1] >= 0);
+  assert.ok(typeof dailyCheck.wire[2] === 'number' && dailyCheck.wire[2] >= 25);
+  assert.equal(dailyCheck.wire[3], 2);
+  assert.equal(dailyCheck.wire[4], 5);
 
   // 5. Phone 390x844 LOW (touch=1) in Get Fired: real touch tap -> bull on roof -> touch GO drive -> touch tap set down -> readable pill!
   await page(true, 'mode=fired&at=618986.79,5109247.36,335');
@@ -312,9 +324,24 @@ try {
   await tapElement('cattleAction');
   await waitSlot('bull:highland', "s.state==='returning'", 10000);
   await sleep(450);
-  const phoneScore = await read(`({pill:${boxOf('cattleMeter')}, overlaps:${overlapOf('cattleMeter')}})`);
+  const phoneScore = await read(`(()=>{
+    const ev = mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle').at(-1) ?? null;
+    return {
+      ev,
+      moves: mmm.cattleRustling.feedback.moves,
+      total: mmm.cattleRustling.feedback.total,
+      pill: ${boxOf('cattleMeter')},
+      overlaps: ${overlapOf('cattleMeter')},
+    };
+  })()`);
+  assert.ok(phoneScore.ev && phoneScore.ev.cattle.animal === 'bull' && phoneScore.ev.cattle.carrier === 'roof',
+    `phone bull roof event scored: ${JSON.stringify(phoneScore)}`);
+  assert.equal(phoneScore.moves, 1, `phone feedback counted 1 move: ${JSON.stringify(phoneScore)}`);
+  assert.ok(phoneScore.total > 0, `phone award > 0: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.pill?.shown, true, `phone score pill shown: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.pill.inside, true, 'phone score pill inside 390x844');
+  assert.match(phoneScore.pill.text, /^\+\d+ · \d+ m · BULL \(ROOF\)$/, `phone pill shows score readout, not warning: ${JSON.stringify(phoneScore)}`);
+  assert.ok(phoneScore.pill.text.includes(`+${phoneScore.total}`), `phone pill matches Get Fired award: ${JSON.stringify(phoneScore)}`);
   assert.deepEqual(phoneScore.overlaps, [], `phone score pill clear of all controls: ${JSON.stringify(phoneScore.overlaps)}`);
   await shot('cattle-phone-score');
 

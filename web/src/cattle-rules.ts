@@ -50,10 +50,11 @@ export const CATTLE = Object.freeze({
   maxFollowDist: 22,
   giveUpSeconds: 12,
   maxFollowSeconds: 90,
-  trailerBoardDist: 3.6,
-  trailerBoardSpeed: 1.5,
-  boardDuration: 5.2,
-  alightDuration: 4.4,
+  trailerBoardDist: 3.4,
+  trailerBoardSpeed: 0.8,
+  trailerDriftTol: 0.35,
+  boardDuration: 7.2,
+  alightDuration: 6.5,
   bullJumpDuration: 0.65,
   hitRange: 2.3,
   startleRange: 11,
@@ -63,6 +64,22 @@ export const CATTLE = Object.freeze({
   settleRestSeconds: 8,
   maxRoll: 1.05,
   noticeCooldown: 4.5,
+});
+
+/** Normalized progress phases for trailer boarding; every walking segment stays at or under CATTLE.cowWalkSpeed. */
+export const CATTLE_BOARD_PHASES = Object.freeze({
+  rampDownEnd: 0.11,
+  approachEnd: 0.41,
+  rampUpEnd: 0.56,
+  deckEnd: 0.90,
+});
+
+/** Normalized progress phases for trailer unloading; every walking segment stays at or under CATTLE.cowWalkSpeed. */
+export const CATTLE_ALIGHT_PHASES = Object.freeze({
+  rampDownEnd: 0.11,
+  deckEnd: 0.49,
+  rampDownWalkEnd: 0.66,
+  groundEnd: 0.90,
 });
 
 /** Local roof stand point (in car.body / truck.body space, metres) where the Highland bull rides. */
@@ -124,11 +141,15 @@ export interface CattleSlot {
   tainted: boolean;
   taintReason: CattleTaintReason;
   scoredShiftKey: string | null;
+  /** Play timestamp of this animal's last scoring drop-off (-Infinity when unscored). */
+  scoredAt: number;
   moving: boolean;
-  /** Origin and target for boarding/jumping/alighting interpolation. */
+  /** Origin, frozen ramp foot, and target for boarding/jumping/alighting interpolation. */
   fromX: number;
   fromY: number;
   fromZ: number;
+  footX: number;
+  footZ: number;
   toX: number;
   toY: number;
   toZ: number;
@@ -209,8 +230,9 @@ export function createCattleSlot(
     state: 'idle',
     followTimer: 0, patienceTimer: 0, restTimer: 0, boardProgress: 0,
     stopReason: '', tainted: false, taintReason: '',
-    scoredShiftKey: null, moving: false,
+    scoredShiftKey: null, scoredAt: -Infinity, moving: false,
     fromX: homeX, fromY: homeY, fromZ: homeZ,
+    footX: homeX, footZ: homeZ,
     toX: homeX, toY: homeY, toZ: homeZ,
     alightCarrier: 'walk', trailerFullWarnAt: -Infinity, needsRestoreHome: false,
   };
@@ -302,13 +324,75 @@ export function taintCattle(slot: CattleSlot, reason: 'hit' | 'startled'): boole
   return fresh;
 }
 
+export function trailerBoardRampPose(p: number): { ly: number; lz: number; pitch: number } {
+  const { approachEnd, rampUpEnd, deckEnd } = CATTLE_BOARD_PHASES;
+  if (p <= approachEnd) return { ly: 0, lz: CATTLE_TRAILER.rampFootZ, pitch: 0.42 };
+  if (p < rampUpEnd) {
+    const k = (p - approachEnd) / (rampUpEnd - approachEnd);
+    return {
+      ly: CATTLE_TRAILER.deckY * k,
+      lz: CATTLE_TRAILER.rampFootZ + (CATTLE_TRAILER.rampTopZ - CATTLE_TRAILER.rampFootZ) * k,
+      pitch: 0.42,
+    };
+  }
+  if (p < deckEnd) {
+    const k = (p - rampUpEnd) / (deckEnd - rampUpEnd);
+    return {
+      ly: CATTLE_TRAILER.deckY,
+      lz: CATTLE_TRAILER.rampTopZ + (CATTLE_TRAILER.standZ - CATTLE_TRAILER.rampTopZ) * k,
+      pitch: 0,
+    };
+  }
+  return { ly: CATTLE_TRAILER.deckY, lz: CATTLE_TRAILER.standZ, pitch: 0 };
+}
+
+export function trailerAlightRampPose(p: number): { ly: number; lz: number; pitch: number } {
+  const { rampDownEnd, deckEnd, rampDownWalkEnd } = CATTLE_ALIGHT_PHASES;
+  if (p <= rampDownEnd) return { ly: CATTLE_TRAILER.deckY, lz: CATTLE_TRAILER.standZ, pitch: 0 };
+  if (p < deckEnd) {
+    const k = (p - rampDownEnd) / (deckEnd - rampDownEnd);
+    return {
+      ly: CATTLE_TRAILER.deckY,
+      lz: CATTLE_TRAILER.standZ + (CATTLE_TRAILER.rampTopZ - CATTLE_TRAILER.standZ) * k,
+      pitch: 0,
+    };
+  }
+  if (p < rampDownWalkEnd) {
+    const k = (p - deckEnd) / (rampDownWalkEnd - deckEnd);
+    return {
+      ly: CATTLE_TRAILER.deckY * (1 - k),
+      lz: CATTLE_TRAILER.rampTopZ + (CATTLE_TRAILER.rampFootZ - CATTLE_TRAILER.rampTopZ) * k,
+      pitch: -0.42,
+    };
+  }
+  return { ly: 0, lz: CATTLE_TRAILER.rampFootZ, pitch: 0 };
+}
+
+/** Seconds left before another cattle move can score on this shift, matching Today's board CATTLE_MIN_GAP_SECONDS. */
+export function cattleScoreCooldownLeft(slots: readonly CattleSlot[], shiftKey: string, time: number): number {
+  let last = -Infinity;
+  for (const s of slots) if (s.scoredShiftKey === shiftKey && s.scoredAt > last) last = s.scoredAt;
+  return Math.max(0, CATTLE_MIN_GAP_SECONDS - (time - last));
+}
+
+function wouldScoreDrop(slot: CattleSlot, shiftKey: string, x: number, z: number): boolean {
+  return !slot.tainted && slot.scoredShiftKey !== shiftKey && straightLineDistance(slot.homeX, slot.homeZ, x, z) >= CATTLE_MIN_DISTANCE;
+}
+
+function syncTrailerLocalToWorld(s: CattleSlot, v: CattleVehicleSample, ly: number, lz: number, yawOffset = 0): void {
+  s.x = v.trailerX - Math.sin(v.trailerHeading) * lz;
+  s.z = v.trailerZ + Math.cos(v.trailerHeading) * lz;
+  s.y = v.trailerY + ly;
+  s.heading = v.trailerHeading + yawOffset;
+}
+
 /** Reset every slot back to its exact home pose for a new shift or area reset. */
 export function resetAllCattle(slots: readonly CattleSlot[]): void {
   for (const s of slots) {
     s.x = s.homeX; s.z = s.homeZ; s.heading = s.homeHeading;
     s.state = 'idle'; s.followTimer = 0; s.patienceTimer = 0; s.restTimer = 0; s.boardProgress = 0;
     s.stopReason = ''; s.tainted = false; s.taintReason = '';
-    s.scoredShiftKey = null; s.moving = false;
+    s.scoredShiftKey = null; s.scoredAt = -Infinity; s.moving = false;
     s.trailerFullWarnAt = -Infinity; s.needsRestoreHome = true;
   }
 }
@@ -390,7 +474,8 @@ export function evaluateOffer(slots: readonly CattleSlot[], v: CattleVehicleSamp
   // Active carry or follow takes priority so the player can always set the animal down.
   const active = slots.find(s => s.state === 'onTrailer' || s.state === 'onRoof' || s.state === 'following');
   if (active) {
-    if (Math.abs(v.speed) > CATTLE.dropMaxSpeed) return null;
+    const maxSpeed = active.state === 'onTrailer' ? CATTLE.trailerBoardSpeed : CATTLE.dropMaxSpeed;
+    if (Math.abs(v.speed) > maxSpeed) return null;
     if (active.state === 'onTrailer') return { kind: 'drop', slot: active, label: `${keyPrefix}Let cow down` };
     if (active.state === 'onRoof') return { kind: 'drop', slot: active, label: `${keyPrefix}Let bull down` };
     return { kind: 'drop', slot: active, label: `${keyPrefix}Leave cow here` };
@@ -439,7 +524,7 @@ export function findDropSpot(
   } else {
     const sin = Math.sin(v.heading), cos = Math.cos(v.heading);
     const sideOff = v.rideKind === 'truck' ? 3.0 : 2.6;
-    for (const [side, back] of [[sideOff, 0], [-sideOff, 0], [sideOff, 2.2], [-sideOff, 2.2], [0, 4.4]] as const) {
+    for (const [side, back] of [[sideOff, 0], [-sideOff, 0], [sideOff, 2.2], [-sideOff, 2.2], [0, 6.4]] as const) {
       candidates.push({
         x: v.x + cos * side - sin * back,
         z: v.z + sin * side + cos * back,
@@ -448,6 +533,7 @@ export function findDropSpot(
   }
   for (const c of candidates) {
     if (!hazards.clearAt(c.x, c.z, CATTLE.cowRadius)) continue;
+    if (!clearOfVehicle(c.x, c.z, v)) continue;
     if (foot && !segmentClear(foot.x, foot.z, c.x, c.z, hazards)) continue;
     if (!foot && !segmentClear(v.x, v.z, c.x, c.z, hazards, 1.5)) continue;
     const y = hazards.groundAt(c.x, c.z);
@@ -494,6 +580,7 @@ function followWaypoint(s: CattleSlot, v: CattleVehicleSample): { x: number; z: 
 }
 
 function settleDrop(
+  slots: readonly CattleSlot[],
   slot: CattleSlot,
   carrier: CattleCarrier,
   shiftKey: string,
@@ -538,6 +625,15 @@ function settleDrop(
       },
     };
   }
+  if (cattleScoreCooldownLeft(slots, shiftKey, time) > 0) {
+    return {
+      event: null,
+      notice: {
+        text: 'Too soon after the last drop-off. Give the tally a few seconds.',
+        tone: 'info',
+      },
+    };
+  }
   const rounded = Math.round(dist * 10) / 10;
   const facts: CattleFacts = { distance: rounded, animal: slot.kind, carrier, slot: slot.wireSlot };
   const place = placeAt(slot.x, slot.z);
@@ -557,6 +653,7 @@ function settleDrop(
       notice: { text: 'Quiet ground here. No points on church or cemetery land.', tone: 'info' },
     };
   }
+  slot.scoredAt = time;
   // On ordinary ground, CattleFeedback hears the emitted ScoreEvent directly so Get Fired multipliers stay exact.
   return { event, notice: null };
 }
@@ -579,11 +676,28 @@ export function triggerCattleAction(
   if (v.fleetBusy) return { handled: false, event: null, notice: null };
   const active = slots.find(s => s.state === 'onTrailer' || s.state === 'onRoof' || s.state === 'following');
   if (active) {
-    if (Math.abs(v.speed) > CATTLE.dropMaxSpeed) {
-      return { handled: true, event: null, notice: { text: 'Slow down first to set the animal down.', tone: 'warn' } };
+    const maxSpeed = active.state === 'onTrailer' ? CATTLE.trailerBoardSpeed : CATTLE.dropMaxSpeed;
+    if (Math.abs(v.speed) > maxSpeed) {
+      return {
+        handled: true,
+        event: null,
+        notice: {
+          text: active.state === 'onTrailer'
+            ? 'Come to a full stop before lowering the ramps.'
+            : 'Slow down first to set the animal down.',
+          tone: 'warn',
+        },
+      };
     }
     if (active.state === 'following') {
-      const settled = settleDrop(active, 'walk', shiftKey, time, placeAt);
+      if (wouldScoreDrop(active, shiftKey, active.x, active.z) && cattleScoreCooldownLeft(slots, shiftKey, time) > 0) {
+        return {
+          handled: true,
+          event: null,
+          notice: { text: 'Give the tally a moment before setting another down.', tone: 'info' },
+        };
+      }
+      const settled = settleDrop(slots, active, 'walk', shiftKey, time, placeAt);
       return { handled: true, event: settled.event, notice: settled.notice };
     }
     const carrier: CattleCarrier = active.state === 'onRoof' ? 'roof' : 'trailer';
@@ -600,10 +714,29 @@ export function triggerCattleAction(
         },
       };
     }
+    const settleDelay = carrier === 'roof' ? CATTLE.bullJumpDuration : CATTLE.alightDuration;
+    if (wouldScoreDrop(active, shiftKey, spot.x, spot.z) && cattleScoreCooldownLeft(slots, shiftKey, time + settleDelay) > 0) {
+      return {
+        handled: true,
+        event: null,
+        notice: {
+          text: carrier === 'roof'
+            ? 'Give the tally a moment before letting him down.'
+            : 'Give the tally a moment before lowering the ramps.',
+          tone: 'info',
+        },
+      };
+    }
     active.state = 'alighting';
     active.boardProgress = 0;
     active.alightCarrier = carrier;
     active.fromX = active.x; active.fromY = active.y; active.fromZ = active.z;
+    if (carrier === 'trailer' && v.trailerAttached) {
+      const foot = trailerRearPoint(v);
+      active.footX = foot.x; active.footZ = foot.z;
+    } else {
+      active.footX = active.x; active.footZ = active.z;
+    }
     active.toX = spot.x; active.toY = spot.y; active.toZ = spot.z;
     return {
       handled: true,
@@ -741,6 +874,7 @@ export function stepCattle(
             s.state = 'boarding';
             s.boardProgress = 0;
             s.fromX = s.x; s.fromY = s.y; s.fromZ = s.z;
+            s.footX = foot.x; s.footZ = foot.z;
             s.patienceTimer = 0; s.stopReason = '';
             continue;
           }
@@ -784,22 +918,68 @@ export function stepCattle(
     }
 
     if (s.state === 'boarding') {
-      if (!v.trailerAttached || v.fleetBusy || v.trailerFull || v.sunk || Math.abs(v.roll) > CATTLE.maxRoll || trailerRoll > CATTLE.maxRoll || (absSpeed > 2.5 && s.boardProgress < 0.75)) {
-        s.state = 'following'; s.boardProgress = 0; rampFraction = 0;
-        if (!hazards.clearAt(s.x, s.z, CATTLE.cowRadius)) sendStraightHome(s, hazards);
+      const unstable = !v.trailerAttached || v.sunk || Math.abs(v.roll) > CATTLE.maxRoll || trailerRoll > CATTLE.maxRoll;
+      if (unstable) {
+        rampFraction = 0;
+        emergencyDismount(s, v, 'walk', hazards, notices, 'Cow stepped off the trailer safely.');
+        continue;
+      }
+      const foot = trailerRearPoint(v);
+      const drifted = Math.hypot(foot.x - s.footX, foot.z - s.footZ) > CATTLE.trailerDriftTol;
+      const busyOrMoving = v.fleetBusy || v.trailerFull || absSpeed > CATTLE.trailerBoardSpeed || drifted;
+      if (busyOrMoving) {
+        if (!v.fleetBusy && !v.trailerFull && s.boardProgress >= CATTLE_BOARD_PHASES.rampUpEnd) {
+          // Already up on the deck: keep her safely aboard instead of dropping her through the deck.
+          s.state = 'onTrailer'; s.boardProgress = 1; s.moving = false; rampFraction = 0;
+          syncTrailerLocalToWorld(s, v, CATTLE_TRAILER.deckY, CATTLE_TRAILER.standZ);
+          notices.push({ text: 'Cow made it onto the trailer. Drive smooth.', tone: 'info' });
+          continue;
+        }
+        const wasOnGround = s.boardProgress < CATTLE_BOARD_PHASES.approachEnd;
+        s.boardProgress = 0; s.moving = false; rampFraction = 0;
+        const nextState: CattleState = (v.fleetBusy || v.trailerFull) ? 'returning' : 'following';
+        if (wasOnGround && hazards.clearAt(s.x, s.z, CATTLE.cowRadius) && clearOfVehicle(s.x, s.z, v)) {
+          s.state = nextState;
+        } else {
+          const exitSpot = findDropSpot(v, 'trailer', hazards);
+          if (exitSpot) {
+            s.x = exitSpot.x; s.y = exitSpot.y; s.z = exitSpot.z;
+            s.state = nextState;
+          } else {
+            sendStraightHome(s, hazards);
+          }
+        }
+        if (absSpeed > CATTLE.trailerBoardSpeed || drifted) {
+          notices.push({ text: 'Keep stopped so she can walk up the ramp.', tone: 'warn' });
+        }
         continue;
       }
       s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.boardDuration);
-      s.moving = s.boardProgress >= 0.15 && s.boardProgress <= 0.88;
-      // Ramp lowers in [0, 0.15], stays down while walking up [0.15, 0.88], folds up in [0.88, 1].
-      rampFraction = s.boardProgress < 0.15
-        ? s.boardProgress / 0.15
-        : s.boardProgress < 0.88 ? 1 : (1 - s.boardProgress) / 0.12;
+      const { rampDownEnd, approachEnd, deckEnd } = CATTLE_BOARD_PHASES;
+      s.moving = s.boardProgress >= rampDownEnd && s.boardProgress <= deckEnd;
+      rampFraction = s.boardProgress < rampDownEnd
+        ? s.boardProgress / rampDownEnd
+        : s.boardProgress < deckEnd ? 1 : (1 - s.boardProgress) / (1 - deckEnd);
+      if (s.boardProgress < rampDownEnd) {
+        s.x = s.fromX; s.y = s.fromY; s.z = s.fromZ;
+      } else if (s.boardProgress < approachEnd) {
+        const u = (s.boardProgress - rampDownEnd) / (approachEnd - rampDownEnd);
+        s.x = s.fromX + (s.footX - s.fromX) * u;
+        s.z = s.fromZ + (s.footZ - s.fromZ) * u;
+        const g = hazards.groundAt(s.x, s.z); if (g !== null) s.y = g;
+        if (Math.hypot(s.footX - s.fromX, s.footZ - s.fromZ) > 0.05) {
+          s.heading = Math.atan2(s.footX - s.fromX, -(s.footZ - s.fromZ));
+        }
+      } else {
+        const pose = trailerBoardRampPose(s.boardProgress);
+        syncTrailerLocalToWorld(s, v, pose.ly, pose.lz);
+      }
       if (s.boardProgress >= 1) {
         s.state = 'onTrailer';
         s.boardProgress = 1;
         s.moving = false;
         rampFraction = 0;
+        syncTrailerLocalToWorld(s, v, CATTLE_TRAILER.deckY, CATTLE_TRAILER.standZ);
         notices.push({ text: 'Cow aboard the trailer. Drive anywhere and tap X to set her down.', tone: 'info' });
       }
       continue;
@@ -811,10 +991,7 @@ export function stepCattle(
         continue;
       }
       // Track trailer deck world coordinates (cattle-rustling.ts syncs full 3D pitch/roll from trailer matrix).
-      s.x = v.trailerX - Math.sin(v.trailerHeading) * CATTLE_TRAILER.standZ;
-      s.z = v.trailerZ + Math.cos(v.trailerHeading) * CATTLE_TRAILER.standZ;
-      s.y = v.trailerY + CATTLE_TRAILER.deckY;
-      s.heading = v.trailerHeading;
+      syncTrailerLocalToWorld(s, v, CATTLE_TRAILER.deckY, CATTLE_TRAILER.standZ);
       continue;
     }
 
@@ -852,47 +1029,95 @@ export function stepCattle(
 
     if (s.state === 'alighting') {
       if (s.alightCarrier === 'trailer') {
+        const { rampDownEnd, rampDownWalkEnd, groundEnd } = CATTLE_ALIGHT_PHASES;
+        const onTrailerStill = s.boardProgress < rampDownWalkEnd;
         const unstable = !v.trailerAttached || v.sunk || Math.abs(v.roll) > CATTLE.maxRoll || trailerRoll > CATTLE.maxRoll;
-        if (unstable) {
+        const foot = v.trailerAttached ? trailerRearPoint(v) : null;
+        const drifted = !foot || Math.hypot(foot.x - s.footX, foot.z - s.footZ) > CATTLE.trailerDriftTol;
+        if (onTrailerStill) {
+          if (unstable) {
+            rampFraction = 0;
+            emergencyDismount(s, v, 'walk', hazards, notices, 'Cow stepped off safely.');
+            continue;
+          }
+          if (absSpeed > CATTLE.trailerBoardSpeed || drifted) {
+            // Driver moved before the cow reached the ground: stay safely aboard and fold the ramps.
+            s.state = 'onTrailer'; s.boardProgress = 0; s.moving = false; rampFraction = 0;
+            syncTrailerLocalToWorld(s, v, CATTLE_TRAILER.deckY, CATTLE_TRAILER.standZ);
+            notices.push({ text: 'Keep stopped while the cow walks down the ramp.', tone: 'warn' });
+            continue;
+          }
+        }
+        s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.alightDuration);
+        if (s.boardProgress < rampDownWalkEnd) {
+          s.moving = s.boardProgress >= rampDownEnd;
+          rampFraction = s.boardProgress < rampDownEnd ? s.boardProgress / rampDownEnd : 1;
+          const pose = trailerAlightRampPose(s.boardProgress);
+          syncTrailerLocalToWorld(s, v, pose.ly, pose.lz, Math.PI);
+        } else {
+          // Cow is on the ground and detached from the trailer: interpolate strictly from the frozen ramp foot.
+          s.moving = s.boardProgress <= groundEnd;
+          const trailerMoved = unstable || absSpeed > CATTLE.trailerBoardSpeed || drifted;
+          rampFraction = trailerMoved
+            ? 0
+            : s.boardProgress < groundEnd ? 1 : (1 - s.boardProgress) / (1 - groundEnd);
+          const u = clamp((s.boardProgress - rampDownWalkEnd) / (groundEnd - rampDownWalkEnd), 0, 1);
+          const nx = s.footX + (s.toX - s.footX) * u;
+          const nz = s.footZ + (s.toZ - s.footZ) * u;
+          if (!hazards.clearAt(nx, nz, CATTLE.cowRadius) || !clearOfVehicle(nx, nz, v)) {
+            // Moving trailer or obstacle encroached on the ground exit path: settle safely without dragging.
+            rampFraction = 0; s.moving = false;
+            if (hazards.clearAt(s.x, s.z, CATTLE.cowRadius) && clearOfVehicle(s.x, s.z, v)) {
+              const settled = settleDrop(slots, s, s.alightCarrier, shiftKey, time, placeAt);
+              if (settled.event) events.push(settled.event);
+              if (settled.notice) notices.push(settled.notice);
+            } else {
+              const safe = findDropSpot(v, 'walk', hazards);
+              if (safe) {
+                s.x = safe.x; s.y = safe.y; s.z = safe.z;
+                const settled = settleDrop(slots, s, s.alightCarrier, shiftKey, time, placeAt);
+                if (settled.event) events.push(settled.event);
+                if (settled.notice) notices.push(settled.notice);
+              } else {
+                sendStraightHome(s, hazards);
+                notices.push({ text: 'No clear bank beside the trailer — headed straight home unhurt.', tone: 'info' });
+              }
+            }
+            continue;
+          }
+          s.x = nx; s.z = nz;
+          const g = hazards.groundAt(nx, nz); s.y = g ?? s.toY;
+          if (Math.hypot(s.toX - s.footX, s.toZ - s.footZ) > 0.05) {
+            s.heading = Math.atan2(s.toX - s.footX, -(s.toZ - s.footZ));
+          }
+        }
+        if (s.boardProgress >= 1) {
+          s.x = s.toX; s.y = s.toY; s.z = s.toZ; s.moving = false;
           rampFraction = 0;
-          emergencyDismount(s, v, 'walk', hazards, notices, 'Cow stepped off safely.');
-          continue;
+          const settled = settleDrop(slots, s, s.alightCarrier, shiftKey, time, placeAt);
+          if (settled.event) events.push(settled.event);
+          if (settled.notice) notices.push(settled.notice);
         }
-        if (absSpeed > 2.5 && s.boardProgress < 0.72) {
-          // Driver accelerated before the cow reached the ground: stay safely aboard and fold the ramps.
-          s.state = 'onTrailer'; s.boardProgress = 0; rampFraction = 0;
-          notices.push({ text: 'Stop to let the cow walk down the ramp.', tone: 'warn' });
-          continue;
-        }
-      } else {
-        if (v.sunk || Math.abs(v.roll) > CATTLE.maxRoll) {
-          emergencyDismount(s, v, 'roof', hazards, notices, 'He hopped down unhurt.');
-          continue;
-        }
-        if (absSpeed > 2.5 && s.boardProgress < 0.35) {
-          s.state = 'onRoof'; s.boardProgress = 0;
-          notices.push({ text: 'Stop to let the bull hop down.', tone: 'warn' });
-          continue;
-        }
+        continue;
       }
-      const duration = s.alightCarrier === 'roof' ? CATTLE.bullJumpDuration : CATTLE.alightDuration;
-      s.boardProgress = Math.min(1, s.boardProgress + dt / duration);
-      if (s.alightCarrier === 'trailer') {
-        s.moving = s.boardProgress >= 0.15 && s.boardProgress <= 0.88;
-        rampFraction = s.boardProgress < 0.15
-          ? s.boardProgress / 0.15
-          : s.boardProgress < 0.88 ? 1 : (1 - s.boardProgress) / 0.12;
+
+      if (v.sunk || Math.abs(v.roll) > CATTLE.maxRoll) {
+        emergencyDismount(s, v, 'roof', hazards, notices, 'He hopped down unhurt.');
+        continue;
       }
-      const moveT = s.alightCarrier === 'roof'
-        ? s.boardProgress
-        : clamp((s.boardProgress - 0.15) / 0.73, 0, 1);
+      if (absSpeed > CATTLE.dropMaxSpeed && s.boardProgress < 0.35) {
+        s.state = 'onRoof'; s.boardProgress = 0;
+        notices.push({ text: 'Stop to let the bull hop down.', tone: 'warn' });
+        continue;
+      }
+      s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.bullJumpDuration);
+      const moveT = s.boardProgress;
       s.x = s.fromX + (s.toX - s.fromX) * moveT;
       s.z = s.fromZ + (s.toZ - s.fromZ) * moveT;
-      s.y = s.fromY + (s.toY - s.fromY) * moveT + (s.alightCarrier === 'roof' ? Math.sin(moveT * Math.PI) * 0.55 : 0);
+      s.y = s.fromY + (s.toY - s.fromY) * moveT + Math.sin(moveT * Math.PI) * 0.55;
       if (s.boardProgress >= 1) {
         s.x = s.toX; s.y = s.toY; s.z = s.toZ; s.moving = false;
-        if (s.alightCarrier === 'trailer') rampFraction = 0;
-        const settled = settleDrop(s, s.alightCarrier, shiftKey, time, placeAt);
+        const settled = settleDrop(slots, s, s.alightCarrier, shiftKey, time, placeAt);
         if (settled.event) events.push(settled.event);
         if (settled.notice) notices.push(settled.notice);
       }

@@ -17,9 +17,9 @@ import type { ContactBody } from './parked';
 import { DEFAULT_SEA_LEVEL, WATER_COVER_CLASS, isDryGround, localGroundSlope } from './water-bounds';
 import { ScoreStream, type ScoreEvent } from './score-events';
 import {
-  CATTLE, CATTLE_ROOF, CATTLE_TRAILER,
+  CATTLE, CATTLE_ALIGHT_PHASES, CATTLE_BOARD_PHASES, CATTLE_ROOF, CATTLE_TRAILER,
   createCattleSlot, evaluateOffer, isCattleAboard, isCattleControlled, isTrailerOccupiedByCattle,
-  resetAllCattle, stepCattle, taintCattle, triggerCattleAction,
+  resetAllCattle, stepCattle, taintCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
   type CattleHazards, type CattleOffer, type CattleSlot, type CattleVehicleSample,
 } from './cattle-rules';
 import { CattleFeedback } from './cattle-feedback';
@@ -307,33 +307,15 @@ export class CattleRustling {
       } else if (s.state === 'boarding' && tow?.attached) {
         tow.trailer.root.updateMatrixWorld(true);
         const p = s.boardProgress;
-        if (p < 0.15) {
-          this.placeOnGround(rig, s.fromX, s.fromY, s.fromZ, s.heading);
+        if (p < CATTLE_BOARD_PHASES.rampDownEnd) {
+          this.placeOnGround(rig, s.x, s.y, s.z, s.heading);
           this.resetLegs(rig, false);
-        } else if (p < 0.45) {
-          const u = (p - 0.15) / 0.30;
-          this.tmpPos.set(0, 0, CATTLE_TRAILER.rampFootZ).applyMatrix4(tow.trailer.root.matrixWorld);
-          const x = s.fromX + (this.tmpPos.x - s.fromX) * u;
-          const z = s.fromZ + (this.tmpPos.z - s.fromZ) * u;
-          const g = this.hazards.groundAt(x, z) ?? s.fromY;
-          s.x = x; s.y = g; s.z = z;
-          s.heading = Math.atan2(this.tmpPos.x - s.fromX, -(this.tmpPos.z - s.fromZ));
-          this.placeOnGround(rig, x, g, z, s.heading);
+        } else if (p < CATTLE_BOARD_PHASES.approachEnd) {
+          this.placeOnGround(rig, s.x, s.y, s.z, s.heading);
           this.animateWalk(rig);
-        } else if (p < 0.88) {
-          const u = (p - 0.45) / 0.43;
-          let ly: number, lz: number, pitch = 0;
-          if (u < 0.32) {
-            const k = u / 0.32;
-            lz = CATTLE_TRAILER.rampFootZ + (CATTLE_TRAILER.rampTopZ - CATTLE_TRAILER.rampFootZ) * k;
-            ly = CATTLE_TRAILER.deckY * k;
-            pitch = 0.42;
-          } else {
-            const k = (u - 0.32) / 0.68;
-            lz = CATTLE_TRAILER.rampTopZ + (CATTLE_TRAILER.standZ - CATTLE_TRAILER.rampTopZ) * k;
-            ly = CATTLE_TRAILER.deckY;
-          }
-          this.placeInParent(rig, tow.trailer.root, 0, ly, lz, pitch);
+        } else if (p < CATTLE_BOARD_PHASES.deckEnd) {
+          const pose = trailerBoardRampPose(p);
+          this.placeInParent(rig, tow.trailer.root, 0, pose.ly, pose.lz, pose.pitch);
           s.x = rig.root.position.x; s.y = rig.root.position.y; s.z = rig.root.position.z;
           this.animateWalk(rig);
         } else {
@@ -342,35 +324,24 @@ export class CattleRustling {
           this.resetLegs(rig, false);
         }
         this.animateCalm(rig, dt);
-      } else if (s.state === 'alighting' && s.alightCarrier === 'trailer' && tow?.attached) {
-        tow.trailer.root.updateMatrixWorld(true);
+      } else if (s.state === 'alighting' && s.alightCarrier === 'trailer') {
         const p = s.boardProgress;
-        if (p < 0.15) {
+        if (p < CATTLE_ALIGHT_PHASES.rampDownEnd && tow?.attached) {
+          tow.trailer.root.updateMatrixWorld(true);
           this.placeInParent(rig, tow.trailer.root, 0, CATTLE_TRAILER.deckY, CATTLE_TRAILER.standZ, 0);
           this.resetLegs(rig, false);
-        } else if (p < 0.88) {
-          const u = (p - 0.15) / 0.73;
-          if (u < 0.50) {
-            const k = u / 0.50;
-            const lz = CATTLE_TRAILER.standZ + (CATTLE_TRAILER.rampTopZ - CATTLE_TRAILER.standZ) * k;
-            this.placeInParent(rig, tow.trailer.root, 0, CATTLE_TRAILER.deckY, lz, 0, Math.PI);
-          } else if (u < 0.78) {
-            const k = (u - 0.50) / 0.28;
-            const lz = CATTLE_TRAILER.rampTopZ + (CATTLE_TRAILER.rampFootZ - CATTLE_TRAILER.rampTopZ) * k;
-            const ly = CATTLE_TRAILER.deckY * (1 - k);
-            this.placeInParent(rig, tow.trailer.root, 0, ly, lz, -0.42, Math.PI);
-          } else {
-            const k = (u - 0.78) / 0.22;
-            this.tmpPos.set(0, 0, CATTLE_TRAILER.rampFootZ).applyMatrix4(tow.trailer.root.matrixWorld);
-            const x = this.tmpPos.x + (s.toX - this.tmpPos.x) * k;
-            const z = this.tmpPos.z + (s.toZ - this.tmpPos.z) * k;
-            const g = this.hazards.groundAt(x, z) ?? s.toY;
-            this.placeOnGround(rig, x, g, z, tow.heading + Math.PI);
-          }
+        } else if (p < CATTLE_ALIGHT_PHASES.rampDownWalkEnd && tow?.attached) {
+          tow.trailer.root.updateMatrixWorld(true);
+          const pose = trailerAlightRampPose(p);
+          this.placeInParent(rig, tow.trailer.root, 0, pose.ly, pose.lz, pose.pitch, Math.PI);
           s.x = rig.root.position.x; s.y = rig.root.position.y; s.z = rig.root.position.z;
           this.animateWalk(rig);
+        } else if (p < CATTLE_ALIGHT_PHASES.groundEnd) {
+          // Detached from trailer on ground: render strictly at stepCattle's frozen-foot ground path.
+          this.placeOnGround(rig, s.x, s.y, s.z, s.heading);
+          this.animateWalk(rig);
         } else {
-          this.placeOnGround(rig, s.toX, s.toY, s.toZ, tow.heading + Math.PI);
+          this.placeOnGround(rig, s.x, s.y, s.z, s.heading);
           this.resetLegs(rig, false);
         }
         this.animateCalm(rig, dt);

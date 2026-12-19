@@ -7,15 +7,17 @@ import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
 import {
-  CATTLE, CATTLE_BASE, CATTLE_BULL_SLOT, CATTLE_KIND, CATTLE_MAX_SIZE, CATTLE_MIN_DISTANCE, CATTLE_ROOF, CATTLE_TRAILER,
+  CATTLE, CATTLE_ALIGHT_PHASES, CATTLE_BASE, CATTLE_BOARD_PHASES, CATTLE_BULL_SLOT, CATTLE_KIND, CATTLE_MAX_SIZE,
+  CATTLE_MIN_DISTANCE, CATTLE_MIN_GAP_SECONDS, CATTLE_ROOF, CATTLE_TRAILER,
   canCarryBullOnRoof, cattleFiredTag, cattleModeCode, cattleModeFromCode, cattlePoints, cattleReadout, cattleSize,
   clearOfVehicle, createCattleSlot, evaluateOffer, isCattleAboard, isTrailerOccupiedByCattle, resetAllCattle,
-  segmentClear, stepCattle, triggerCattleAction,
+  segmentClear, stepCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
 } from '../web/src/cattle-rules.ts';
 import { CattleFeedback } from '../web/src/cattle-feedback.ts';
 import { ScoreStream } from '../web/src/score-events.ts';
 import { POINTS, ScoreBook, eventSize, offenceLabel, scores } from '../web/src/score-rules.ts';
-import { sendsEvent, wireEvent } from '../web/src/board-rules.ts';
+import { BOARD_VERSION, judgePost, newDevice, sendsEvent, wireEvent } from '../web/src/board-rules.ts';
+import { dailyPlan, drawCard, supplyFor } from '../web/src/daily-rules.ts';
 
 const root = process.env.MMM_ROOT ?? resolve(import.meta.dirname, '..');
 
@@ -152,7 +154,7 @@ function runBase() {
     assert.equal(cow.state, 'following');
 
     let sawRampDown = false;
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 85; i++) {
       const s = stepCattle([cow], truck, clearHazards, 0.1, 'day:1', 2 + i * 0.1, () => 'route');
       if (s.rampFraction !== null && s.rampFraction > 0.5) sawRampDown = true;
     }
@@ -167,12 +169,12 @@ function runBase() {
     assert.equal(cow.state, 'onTrailer');
     assert.equal(cow.tainted, false, 'driving fast with cow aboard does not startle');
 
-    // Start unloading, then accelerate away mid-ramp -> cow stays safely aboard and folds ramps!
+    // Start unloading, then creep or accelerate away mid-ramp -> cow stays safely aboard and folds ramps!
     const stopped = { ...driving, speed: 0 };
     triggerCattleAction([cow], stopped, clearHazards, 'day:1', 24, () => 'route');
     assert.equal(cow.state, 'alighting');
-    const abortStep = stepCattle([cow], { ...stopped, speed: 6 }, clearHazards, 0.2, 'day:1', 24.5, () => 'route');
-    assert.equal(cow.state, 'onTrailer', 'accelerating mid-unload keeps cow safely aboard');
+    const abortStep = stepCattle([cow], { ...stopped, speed: 1.2 }, clearHazards, 0.2, 'day:1', 24.5, () => 'route');
+    assert.equal(cow.state, 'onTrailer', 'creeping mid-unload keeps cow safely aboard');
     assert.equal(abortStep.rampFraction, 0, 'ramps fold back up on abort');
 
     // Now stop and set cow down cleanly.
@@ -182,7 +184,7 @@ function runBase() {
     triggerCattleAction([cow], stopped, clearHazards, 'day:1', 25, () => 'route');
     assert.equal(cow.state, 'alighting');
     const scored = [];
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 75; i++) {
       const s = stepCattle([cow], stopped, clearHazards, 0.1, 'day:1', 26 + i * 0.1, () => 'route');
       scored.push(...s.events);
     }
@@ -195,6 +197,127 @@ function runBase() {
     assert.equal(scored[0].cattle.slot, 0);
     assert.ok(scored[0].cattle.distance > 170);
     assert.ok(cattlePoints(scored[0].cattle) > 70);
+  });
+
+  ok('boarding abort never drops cow through deck; unloading detaches cleanly on ground and keeps cow pace', () => {
+    const truck = makeVehicle({
+      rideKind: 'truck', x: 0, z: 0, speed: 0,
+      trailerAttached: true, trailerFull: false, trailerX: 0, trailerZ: 9, trailerHeading: 0,
+    });
+    // 1) Accelerating while cow is already on the deck (p = 0.70) keeps her aboard instead of dropping under the trailer.
+    const cowDeck = createCattleSlot('cow:road', 'cow', 0, 14, 0, 12);
+    triggerCattleAction([cowDeck], truck, clearHazards, 'day:1', 1, () => 'route');
+    for (let i = 0; i < 52; i++) stepCattle([cowDeck], truck, clearHazards, 0.1, 'day:1', 2 + i * 0.1, () => 'route');
+    assert.equal(cowDeck.state, 'boarding');
+    assert.ok(cowDeck.boardProgress >= CATTLE_BOARD_PHASES.rampUpEnd && cowDeck.boardProgress < 0.85);
+    stepCattle([cowDeck], { ...truck, speed: 4 }, clearHazards, 0.1, 'day:1', 8, () => 'route');
+    assert.equal(cowDeck.state, 'onTrailer', 'aborting while on deck keeps cow safely aboard');
+
+    // 2) Accelerating while cow is climbing the ramp (p = 0.48) exits clear behind the ramp foot (never left floating on the ramp).
+    const cowRamp = createCattleSlot('cow:road', 'cow', 0, 14, 0, 12);
+    triggerCattleAction([cowRamp], truck, clearHazards, 'day:1', 1, () => 'route');
+    for (let i = 0; i < 36; i++) stepCattle([cowRamp], truck, clearHazards, 0.1, 'day:1', 2 + i * 0.1, () => 'route');
+    assert.equal(cowRamp.state, 'boarding');
+    assert.ok(cowRamp.boardProgress >= CATTLE_BOARD_PHASES.approachEnd && cowRamp.boardProgress < CATTLE_BOARD_PHASES.rampUpEnd);
+    stepCattle([cowRamp], { ...truck, speed: 4 }, clearHazards, 0.1, 'day:1', 8, () => 'route');
+    assert.equal(cowRamp.state, 'following');
+    assert.equal(clearOfVehicle(cowRamp.x, cowRamp.z, truck), true, 'ramp abort places cow clear of trailer footprint');
+    assert.ok(cowRamp.z >= truck.trailerZ + CATTLE_TRAILER.rampFootZ, `ramp abort puts cow on flat ground behind ramp foot (${cowRamp.z})`);
+
+    // 2b) Fleet interrupting a cow already on the deck (p = 0.70) exits clear of the trailer deck footprint.
+    const cowBusy = createCattleSlot('cow:road', 'cow', 0, 14, 0, 12);
+    triggerCattleAction([cowBusy], truck, clearHazards, 'day:1', 1, () => 'route');
+    for (let i = 0; i < 52; i++) stepCattle([cowBusy], truck, clearHazards, 0.1, 'day:1', 2 + i * 0.1, () => 'route');
+    assert.equal(clearOfVehicle(cowBusy.x, cowBusy.z, truck), false, 'cow is inside deck footprint before abort');
+    stepCattle([cowBusy], { ...truck, fleetBusy: true }, clearHazards, 0.1, 'day:1', 8, () => 'route');
+    assert.equal(cowBusy.state, 'returning');
+    assert.equal(clearOfVehicle(cowBusy.x, cowBusy.z, truck), true, 'fleet-busy deck abort exits clear of trailer footprint');
+
+    // 3) Unloading past p = 0.66 detaches onto frozen ground foot; driving away folds ramp without dragging cow.
+    const cowUnload = createCattleSlot('cow:road', 'cow', 0, 100, 0, 12);
+    cowUnload.state = 'onTrailer'; cowUnload.x = 0; cowUnload.z = 8.2;
+    triggerCattleAction([cowUnload], truck, clearHazards, 'day:1', 20, () => 'route');
+    for (let i = 0; i < 46; i++) stepCattle([cowUnload], truck, clearHazards, 0.1, 'day:1', 20.1 + i * 0.1, () => 'route');
+    assert.equal(cowUnload.state, 'alighting');
+    assert.ok(cowUnload.boardProgress >= CATTLE_ALIGHT_PHASES.rampDownWalkEnd);
+    const savedFootZ = cowUnload.footZ;
+    const savedToZ = cowUnload.toZ;
+    // Truck accelerates 30 m forward while cow is already on ground: ramp folds and cow stays strictly between frozen foot and drop spot.
+    const movedTruck = { ...truck, z: -30, trailerZ: -21, speed: 8 };
+    const detachedStep = stepCattle([cowUnload], movedTruck, clearHazards, 0.1, 'day:1', 25, () => 'route');
+    assert.equal(detachedStep.rampFraction, 0, 'ramp folds when trailer moves after cow is on ground');
+    assert.ok(cowUnload.z >= Math.min(savedFootZ, savedToZ) - 0.01 && cowUnload.z <= Math.max(savedFootZ, savedToZ) + 0.01,
+      `cow stays on frozen ground exit path (${cowUnload.z} between ${savedFootZ} and ${savedToZ})`);
+
+    // 4) Reversing trailer onto cow's ground exit path settles/exits clear of vehicle.
+    const cowRev = createCattleSlot('cow:road', 'cow', 0, 100, 0, 12);
+    cowRev.state = 'onTrailer'; cowRev.x = 0; cowRev.z = 8.2;
+    triggerCattleAction([cowRev], truck, clearHazards, 'day:1', 40, () => 'route');
+    for (let i = 0; i < 45; i++) stepCattle([cowRev], truck, clearHazards, 0.1, 'day:1', 40.1 + i * 0.1, () => 'route');
+    const reversingTruck = { ...truck, z: 5, trailerZ: 14, speed: -3 };
+    stepCattle([cowRev], reversingTruck, clearHazards, 0.1, 'day:1', 45, () => 'route');
+    assert.equal(cowRev.state, 'returning', 'encroaching trailer settles cow cleanly');
+    assert.equal(clearOfVehicle(cowRev.x, cowRev.z, reversingTruck), true, 'settled cow stays clear of reversing trailer');
+
+    // 5) Boarding and unloading ramp choreography stay at or under CATTLE.cowWalkSpeed on every segment.
+    const approachTime = (CATTLE_BOARD_PHASES.approachEnd - CATTLE_BOARD_PHASES.rampDownEnd) * CATTLE.boardDuration;
+    assert.ok(CATTLE.trailerBoardDist / approachTime <= CATTLE.cowWalkSpeed + 1e-6, 'boarding ground approach within cow pace');
+    for (let i = 0; i < 100; i++) {
+      const p0 = CATTLE_BOARD_PHASES.approachEnd + (CATTLE_BOARD_PHASES.deckEnd - CATTLE_BOARD_PHASES.approachEnd) * (i / 100);
+      const p1 = CATTLE_BOARD_PHASES.approachEnd + (CATTLE_BOARD_PHASES.deckEnd - CATTLE_BOARD_PHASES.approachEnd) * ((i + 1) / 100);
+      const a = trailerBoardRampPose(p0), b = trailerBoardRampPose(p1);
+      const spd = Math.hypot(b.lz - a.lz, b.ly - a.ly) / ((p1 - p0) * CATTLE.boardDuration);
+      assert.ok(spd <= CATTLE.cowWalkSpeed + 1e-6, `boarding ramp/deck speed ${spd.toFixed(2)} <= ${CATTLE.cowWalkSpeed}`);
+    }
+    for (let i = 0; i < 100; i++) {
+      const p0 = CATTLE_ALIGHT_PHASES.rampDownEnd + (CATTLE_ALIGHT_PHASES.rampDownWalkEnd - CATTLE_ALIGHT_PHASES.rampDownEnd) * (i / 100);
+      const p1 = CATTLE_ALIGHT_PHASES.rampDownEnd + (CATTLE_ALIGHT_PHASES.rampDownWalkEnd - CATTLE_ALIGHT_PHASES.rampDownEnd) * ((i + 1) / 100);
+      const a = trailerAlightRampPose(p0), b = trailerAlightRampPose(p1);
+      const spd = Math.hypot(b.lz - a.lz, b.ly - a.ly) / ((p1 - p0) * CATTLE.alightDuration);
+      assert.ok(spd <= CATTLE.cowWalkSpeed + 1e-6, `alighting deck/ramp speed ${spd.toFixed(2)} <= ${CATTLE.cowWalkSpeed}`);
+    }
+  });
+
+  ok('client and Today\'s board align on 5 s inter-animal cooldown (judgePost accepts valid drops)', () => {
+    const cow0 = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
+    const cow1 = createCattleSlot('cow:herd:0', 'cow', 2, 0, 0, 12);
+    // Both cows already 35 m from home in returning state (two nearby unscored cows).
+    cow0.state = 'returning'; cow0.x = 0; cow0.z = -35;
+    cow1.state = 'returning'; cow1.x = 2; cow1.z = -35;
+    const slots = [cow0, cow1];
+    const parked = makeVehicle({ x: 0, z: -38, speed: 0 });
+
+    // Treat + leave cow 0 at t = 10.1 -> scores.
+    triggerCattleAction(slots, parked, clearHazards, 'day:1', 10.0, () => 'route');
+    const drop0 = triggerCattleAction(slots, parked, clearHazards, 'day:1', 10.1, () => 'route');
+    assert.ok(drop0.event !== null, 'first cow scores at t=10.1');
+
+    // Treat + try to leave cow 1 only 1 s later (t = 11.1) -> client holds off so Today's board never rejects the run!
+    triggerCattleAction(slots, { ...parked, x: 2 }, clearHazards, 'day:1', 11.0, () => 'route');
+    const tooSoon = triggerCattleAction(slots, { ...parked, x: 2 }, clearHazards, 'day:1', 11.1, () => 'route');
+    assert.equal(tooSoon.event, null, 'second cow held off within CATTLE_MIN_GAP_SECONDS');
+    assert.equal(cow1.state, 'following', 'second cow stays ready instead of burning its score');
+
+    // After CATTLE_MIN_GAP_SECONDS (t = 15.2) -> second cow scores cleanly.
+    const drop1 = triggerCattleAction(slots, { ...parked, x: 2 }, clearHazards, 'day:1', 15.2, () => 'route');
+    assert.ok(drop1.event !== null, 'second cow scores after cooldown');
+
+    // Feed both emitted events straight into Today's board judgePost -> must be accepted!
+    const date = '2026-12-19', area = 'mabou';
+    const plan = dailyPlan(date, area);
+    const supply = { boxes: true, lawns: true, relief: true, painter: true, fish: true };
+    const squares = drawCard(plan.seed, supplyFor(plan, supply));
+    assert.equal(squares.length, 9);
+    const wire = [wireEvent(drop0.event), wireEvent(drop1.event)];
+    const book = new ScoreBook();
+    book.add(drop0.event); book.add(drop1.event);
+    const dev = newDevice(Uint8Array.from({ length: 16 }, (_, i) => i + 1));
+    const verdict = judgePost({
+      v: BOARD_VERSION, area, date, seed: plan.seed, device: dev, handle: 'Frost Heave',
+      played: 20, supply, events: wire,
+      claim: { points: Math.round(book.total), step: book.step, time: 20, squares: 0 },
+    }, area, date, Date.UTC(2026, 11, 19, 15, 0, 0));
+    assert.equal(verdict.ok, true, `judgePost accepted client-emitted cattle events: ${JSON.stringify(verdict)}`);
   });
 
   ok('trailer rollover and emergency dismount with no dry ground send animal straight home unhurt', () => {
@@ -462,9 +585,24 @@ const MUTANTS = [
   ['emergency dismount strands underwater', 'web/src/cattle-rules.ts',
     "    sendStraightHome(s, hazards);\n    notices.push({ text: 'No dry bank nearby — headed straight home unhurt.', tone: 'info' });",
     "    s.state = 'returning';\n    notices.push({ text: 'No dry bank nearby — headed straight home unhurt.', tone: 'info' });"],
-  ['drive-off during unload not aborted', 'web/src/cattle-rules.ts',
-    'if (absSpeed > 2.5 && s.boardProgress < 0.72) {',
+  ['boarding deck abort drops through deck', 'web/src/cattle-rules.ts',
+    'if (!v.fleetBusy && !v.trailerFull && s.boardProgress >= CATTLE_BOARD_PHASES.rampUpEnd) {',
     'if (false) {'],
+  ['ramp abort ignores trailer footprint', 'web/src/cattle-rules.ts',
+    'if (wasOnGround && hazards.clearAt(s.x, s.z, CATTLE.cowRadius) && clearOfVehicle(s.x, s.z, v)) {',
+    'if (true) {'],
+  ['drive-off during unload not aborted', 'web/src/cattle-rules.ts',
+    '          if (absSpeed > CATTLE.trailerBoardSpeed || drifted) {\n            // Driver moved before the cow reached the ground: stay safely aboard and fold the ramps.',
+    '          if (false) {\n            // Driver moved before the cow reached the ground: stay safely aboard and fold the ramps.'],
+  ['unload ground path ignores encroaching trailer', 'web/src/cattle-rules.ts',
+    'if (!hazards.clearAt(nx, nz, CATTLE.cowRadius) || !clearOfVehicle(nx, nz, v)) {',
+    'if (false) {'],
+  ['client skips board cooldown', 'web/src/cattle-rules.ts',
+    'if (wouldScoreDrop(active, shiftKey, active.x, active.z) && cattleScoreCooldownLeft(slots, shiftKey, time) > 0) {',
+    'if (false) {'],
+  ['boarding duration faster than cow pace', 'web/src/cattle-rules.ts',
+    'boardDuration: 7.2,',
+    'boardDuration: 3.0,'],
   ['bull rides on bike', 'web/src/cattle-rules.ts',
     "return rideKind === 'car' || rideKind === 'truck';",
     'return true;'],
