@@ -175,7 +175,28 @@ const DEFAULT_STYLE = {
   const tallHouse = { ...baseHouse, eave: 7.5, ridge: 7.6, roof: 'flat' };
   const endThree = new Buildings([tallHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, roofShape: 'flat', storeys: 3 } });
   const endThreeAsTwo = new Buildings([tallHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, roofShape: 'flat', storeys: 2 } });
-  assert.ok(endThree.triangles > endThreeAsTwo.triangles, 'storeys: 3 adds third window row on road-facing end wall');
+  assert.ok(endThree.triangles > endThreeAsTwo.triangles, 'storeys: 3 adds windows on tall house');
+  // Verify the road-facing end wall itself carries three distinct window-row heights for storeys: 3
+  // and only two for storeys: 2 — fails if the end-wall loop is removed.
+  const endWallRowCount = (mesh) => {
+    const endFaceZ = village[1] - tallHouse.y - tallHouse.length / 2;
+    const baseX = tallHouse.x - village[0];
+    const posAttr = mesh.geometry.getAttribute('position');
+    // Collect distinct glass-pane heights (opening() draws at wall + 0.05..0.06, off the wall corners).
+    const ys = [];
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i), z = posAttr.getZ(i), y = posAttr.getY(i) - tallHouse.ground;
+      if (Math.abs(z - endFaceZ) > 0.045 && Math.abs(z - endFaceZ) < 0.075 && Math.abs(x - baseX) < tallHouse.width / 2 - 0.1 && Math.abs(x - baseX) > 0.8 && y > 0.5 && y < tallHouse.eave - 0.3) {
+        ys.push(y);
+      }
+    }
+    ys.sort((a, b) => a - b);
+    const clusters = [];
+    for (const y of ys) if (!clusters.length || y - clusters[clusters.length - 1] > 1.3) clusters.push(y);
+    return clusters.length;
+  };
+  assert.equal(endWallRowCount(endThree.mesh), 3, 'storeys: 3 must draw three distinct window rows on the selected end wall');
+  assert.equal(endWallRowCount(endThreeAsTwo.mesh), 2, 'storeys: 2 draws only two window rows on the selected end wall');
 
   // Attached garage: finite geometry, zero coplanar overlap with front door even when centred at doorU
   const narrowGarageHouse = { ...baseHouse, length: 9.4, width: 8.8 };

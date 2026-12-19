@@ -9280,7 +9280,7 @@
       "eave": 3.2,
       "ridge": 6.5,
       "roofShape": "gable",
-      "dormers": 1,
+      "dormers": 2,
       "chimney": true,
       "windowColumns": 3
     },
