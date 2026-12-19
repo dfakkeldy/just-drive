@@ -12,6 +12,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -250,7 +251,12 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError(f'{pavement} accepted on kind {kind}')
-    assert not flags_valid(np.array([4 | 128, 3 | 64, 2 | 192, 4 | 192, 6, 1 | 128, 1 | 192], dtype=np.uint8)).any()
+    assert not flags_valid(np.array([4 | 128, 3 | 64, 2 | 192, 4 | 192, 6, 1 | 128, 1 | 192, 5 | 64], dtype=np.uint8)).any()
+    # The game keeps its own copy of the table.
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../web/src/eras/era-road-restore.ts')) as f:
+        table = re.search(r'PAVEMENT_FLAGS[^=]*= \{(.*?)\}', f.read(), re.S)[1]
+    copy = {k: int(v) for k, v in re.findall(r"'?([\w-]+)'?: (\d+)", table)}
+    assert copy == PAVEMENT_FLAGS, copy
     # Junction class priority: better class (1 > 2 > 3 > 5 > 4) wins inside halfWidth + CLAIM_MARGIN.
     order = [(1, 3.6), (2, 3.0), (3, 2.6), (5, 1.6), (4, 1.5)]
     for idx, (hi_k, hi_hw) in enumerate(order):
