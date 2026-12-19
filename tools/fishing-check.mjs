@@ -67,13 +67,14 @@ await read('window.savedSolids=ft.f.solids;ft.f.solids=[]');const broken=await r
   await read('ft.place(28,83);ft.stop(360)');assert.ok(await read(`Math.hypot(ft.c.x-ft.s.x-28,ft.c.z-ft.s.z-83)>20 && ft.c.y>0`),'R9 sea automatically returns to road');
   await read('ft.place(28,83)');await key('KeyR','r',82);assert.ok(await read('ft.c.y>0'),'R9 R returns immediately');
   await budgets('desktop');await budgetBreak('desktop');
-  await read('ft.fixture();ft.view(28,15,15,9,48,1.4)');await key('Enter','Enter',13);await read('ft.endingAt(4)');await budgets('desktop',true);await wakeBreak('desktop');
-  // Far-away updates neither animate nor submit this site's meshes.
-  const farProbe=`(()=>{ft.c.place(0,0,0);ft.camera.position.set(0,100,0);ft.camera.lookAt(0,0,-100);ft.camera.updateMatrixWorld();let draws=0;for(const a of ft.f.group.children)a.onBeforeRender=()=>draws++;const old=ft.f.updates;for(let i=0;i<30;i++)ft.f.update(.1,ft.camera.position);ft.r.render(ft.f.group.parent,ft.camera);return {visible:ft.f.group.visible,updates:ft.f.updates-old,draws}})()`;
+  // Far-away updates neither animate nor submit this site's meshes. Run it at the quay: once the boat leaves, update() stops the idle animation anyway.
+  // Set X and Z directly as well, so this cull check does not depend on how place() treats a far spot.
+  const farProbe=`(()=>{ft.c.place(0,0,0);ft.c.x=0;ft.c.z=0;ft.camera.position.set(0,100,0);ft.camera.lookAt(0,0,-100);ft.camera.updateMatrixWorld();let draws=0;for(const a of ft.f.group.children)a.onBeforeRender=()=>draws++;const old=ft.f.updates;for(let i=0;i<30;i++)ft.f.update(.1,ft.camera.position);ft.r.render(ft.f.group.parent,ft.camera);return {visible:ft.f.group.visible,updates:ft.f.updates-old,draws}})()`;
   assert.deepEqual(await read(farProbe),{visible:false,updates:0,draws:0},'R13 nothing drawn/animated far away');
   await read('window.savedFarUpdate=ft.f.update;ft.f.update=function(dt,cam){window.savedFarUpdate.call(this,dt,cam);this.group.visible=true;this.pose(0);this.updates++};for(const a of ft.f.group.children)a.frustumCulled=false');
   const brokenFar=await read(farProbe);assert.throws(()=>assert.deepEqual(brokenFar,{visible:false,updates:0,draws:0}),'REJECTED R13 bypassed far cull');
-  await read('ft.f.update=window.savedFarUpdate;for(const a of ft.f.group.children)a.frustumCulled=true');
+  await read('ft.f.update=window.savedFarUpdate;for(const a of ft.f.group.children){a.frustumCulled=true;a.onBeforeRender=()=>{}}');
+  await read('ft.fixture();ft.view(28,15,15,9,48,1.4)');await key('Enter','Enter',13);await read('ft.endingAt(4)');await budgets('desktop',true);await wakeBreak('desktop');
   // Phone cards, actual touch blocking, Enter/Space/Tab and complete reset.
   await load('&fishingCheck=1&q=low&touch=1');await budgets('phone');await budgetBreak('phone');await read('ft.fixture();ft.view(30,24,8,10,46,2.5)');
   for(const [w,h] of [[390,844],[844,390],[320,568],[568,280]]){

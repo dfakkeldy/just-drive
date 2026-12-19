@@ -318,6 +318,7 @@ function verify(m, report = false) {
       const beforeLand = cam.quaternion.clone();
       b.update(BIKE_STEP, { throttle: 0, steer: 0, handbrake: false });
       seat.update(cam, 1 / 120, 'seat', false);
+      assert.ok(!b.airborne && b.lastJump?.clean === true, 'the flip probe really lands, and lands clean');
       const flipJumpDeg = beforeLand.angleTo(cam.quaternion) * 180 / Math.PI;
       return { kmh, end, posedFront, posedRear, flipJumpDeg, surface };
     };
