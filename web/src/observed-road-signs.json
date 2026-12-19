@@ -135,6 +135,10 @@
     { "road": "Lower River Road", "at": [637388.53, 5058645.31], "bearing": 6, "side": 1, "kind": "stop" },
     { "road": "Lower River Road", "at": [637388.73, 5058647.30], "bearing": 6, "side": -1, "kind": "guide", "text": "← 4 Port Hawkesbury\n4 St. Peter's →\nSydney →" },
     { "road": "Lower River Road", "at": [637384.52, 5058604.51], "bearing": 186, "side": 1, "kind": "speed", "text": "80" },
-    { "road": "Lower River Road", "at": [637373.72, 5058490.02], "bearing": 5, "side": 1, "kind": "warning", "symbol": "stop-ahead" }
+    { "road": "Lower River Road", "at": [637373.72, 5058490.02], "bearing": 5, "side": 1, "kind": "warning", "symbol": "stop-ahead" },
+
+    { "road": "Highway 104", "at": [622596.0, 5055394.0], "bearing": 276, "side": 1, "kind": "regulatory", "text": "TRUCKS OVER 4500 kg\nREGISTERED WEIGHT\nREPORT TO SCALE" },
+    { "road": "Highway 104", "at": [624115.0, 5056090.0], "bearing": 278, "side": 1, "kind": "speed", "text": "70" },
+    { "road": "Highway 104", "at": [621469.0, 5056319.0], "bearing": 315, "side": 1, "kind": "speed", "text": "70" }
   ]
 }

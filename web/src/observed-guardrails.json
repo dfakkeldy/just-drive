@@ -277,6 +277,24 @@
     { "road": "Smithville Road", "from": [627525.55, 5105010.96], "to": [627552.15, 5105053.3], "side": 1, "posts": "metal" },
     { "road": "Mabou Harbour Road", "from": [618321.84, 5105177.28], "to": [618291.4, 5105176.27], "side": -1, "posts": "timber" },
     { "road": "Mabou Harbour Road", "from": [618360.51, 5105170.14], "to": [618282.86, 5105174.72], "side": 1, "posts": "timber" },
-    { "road": "Highway 19", "from": [620133.0, 5098298.5], "to": [620164.74, 5098367.36], "side": 1, "posts": "timber" }
+    { "road": "Highway 19", "from": [620133.0, 5098298.5], "to": [620164.74, 5098367.36], "side": 1, "posts": "timber" },
+
+    { "road": "Highway 4", "from": [629505.0, 5052686.0], "to": [629345.0, 5052605.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 4", "from": [626560.0, 5054326.0], "to": [626325.0, 5054715.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [626330.0, 5054705.0], "to": [626275.0, 5054812.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 4", "from": [616840.0, 5059219.0], "to": [616985.0, 5059256.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [618645.0, 5059322.0], "to": [618865.0, 5059218.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [618645.0, 5059322.0], "to": [618865.0, 5059218.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 4", "from": [619015.0, 5059135.0], "to": [619145.0, 5059055.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [619015.0, 5059135.0], "to": [619120.0, 5059071.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 4", "from": [619925.0, 5058138.0], "to": [619980.0, 5058092.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 4", "from": [620510.0, 5057618.0], "to": [620545.0, 5057535.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [621495.0, 5061090.0], "to": [621455.0, 5061285.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [621495.0, 5061090.0], "to": [621465.0, 5061240.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [620015.0, 5064800.0], "to": [619995.0, 5064880.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [620015.0, 5064800.0], "to": [619995.0, 5064880.0], "side": 1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619835.0, 5065480.0], "to": [619815.0, 5065553.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 19", "from": [619235.0, 5068340.0], "to": [619225.0, 5068395.0], "side": -1, "posts": "timber" },
+    { "road": "Highway 104 - Highway 105 Rotary Off", "from": [624275.0, 5056081.5], "to": [624130.0, 5056083.5], "side": 1, "posts": "timber" }
   ]
 }
