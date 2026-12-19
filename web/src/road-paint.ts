@@ -6,7 +6,7 @@ import type { Terrain } from './terrain';
 
 type Box = [number, number, number, number];
 /** 50 m of one mesh: its corners, their box on the land, and the ground they were last laid on. */
-type Span = { from: number; to: number; box: Box; stamp: string; laid: boolean };
+type Span = { from: number; to: number; pieces: number[]; box: Box; stamp: string; laid: boolean };
 type Chunk = { box: Box; mesh: THREE.Mesh; spans: Span[] };
 
 /** Paint that was never laid waits here, far under the ground. */
@@ -24,9 +24,10 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
   const part = (shape: PaintShape) => Math.floor(shape.station / 50);
   shapes.sort((a, b) => part(a) - part(b));
   for (const [i, shape] of shapes.entries()) {
-    if (!i || part(shape) !== part(shapes[i - 1])) spans.push({ from: positions.length / 3, to: 0, box: emptyBox(), stamp: '', laid: false });
+    if (!i || part(shape) !== part(shapes[i - 1])) spans.push({ from: positions.length / 3, to: 0, pieces: [], box: emptyBox(), stamp: '', laid: false });
     const span = spans.at(-1)!;
     const base = positions.length / 3;
+    span.pieces.push(base);
     // Stronger than the numbers in shaders.ts: the ground is lit differently, and this looks the same beside it.
     const rgb = shape.colour === 'yellow' ? [1.15, 0.80, 0.12] : [1.0, 0.95, 0.82];
     for (const [e, n] of shape.points) {
@@ -68,6 +69,18 @@ function lay(span: Span, pos: THREE.BufferAttribute | THREE.InterleavedBufferAtt
       if (gap < near) { near = gap; pos.setY(i, k[1] + 0.028); }
     }
   }
+  if (missing.length) return true;
+  // A piece is flat, so a crest in the road can come through its middle. Lift its corners, and the same corners of
+  // its neighbours, so no crack opens between them.
+  const rises = new Map<string, number>(), key = (i: number) => pos.getX(i) + ',' + pos.getZ(i);
+  for (const [n, from] of span.pieces.entries()) {
+    const to = span.pieces[n + 1] ?? span.to;
+    let x = 0, y = 0, z = 0;
+    for (let i = from; i < to; i++) { x += pos.getX(i) / (to - from); y += pos.getY(i) / (to - from); z += pos.getZ(i) / (to - from); }
+    const rise = (terrain.meshHeightAt(x, z, true) ?? -Infinity) + 0.028 - y;
+    if (rise > 0.005) for (let i = from; i < to; i++) rises.set(key(i), Math.max(rise, rises.get(key(i)) ?? 0));
+  }
+  if (rises.size) for (let i = span.from; i < span.to; i++) pos.setY(i, pos.getY(i) + (rises.get(key(i)) ?? 0));
   return true;
 }
 
