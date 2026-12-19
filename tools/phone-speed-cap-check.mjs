@@ -17,7 +17,7 @@ const mutations = [
   ['bridge deck limits as concrete', 'vehicle.ts', 'const kind = siteDeck && s.deckRoadKind !== undefined ? s.deckRoadKind : s.kind;', 'const kind = s.kind;'],
   ['limiter removed', 'vehicle.ts', 'if (limit > 0) a -=', 'if (false) a -='],
   ['hard limiter brake', 'vehicle.ts', 'export const LIMIT_BRAKE = 1.2;', 'export const LIMIT_BRAKE = 8;'],
-  ['washboard too slow', 'vehicle.ts', 's.washboard ? 50 / 3.6 :', 's.washboard ? 10 :'],
+  ['washboard too slow', 'vehicle.ts', 's.washboard ? 125 / 3.6 :', 's.washboard ? 50 / 3.6 :'],
   ['active limit always zero', 'vehicle.ts', 'return this.#heldTouchSpeedLimit;', 'return 0;'],
   ['active limit always on', 'vehicle.ts', 'return this.#heldTouchSpeedLimit;', 'return 90 / 3.6;'],
   ['early clear removed', 'vehicle.ts', '    if (!input.touch || !this.strongHelp || !this.touchSpeedLimit || input.throttle <= 0 || this.airborne || this.stuck) this.#heldTouchSpeedLimit = 0;\n', ''],
@@ -90,7 +90,7 @@ function verify(m, report = false) {
   }
   for (const [kind, washboard, roadDist, kmh] of [
     [1,false,0,100], [2,false,0,90], [3,false,0,75], [5,false,0,55],
-    [0,false,99,50], [1,false,99,50], [3,true,0,50],
+    [0,false,99,50], [1,false,99,50], [3,true,0,125],
     ...[4,6,7,11,12].map(kind => [kind,false,0,50]),
   ]) {
     Object.assign(surface, {kind,washboard,roadDist});
@@ -144,7 +144,7 @@ function verify(m, report = false) {
   try {
     const wash = fresh(); let total = 0;
     for (let i = 0; i < 60 * 60; i++) { wash.update(dt, input); if (i >= 60 * 30) total += wash.speed * 3.6 / (60 * 30); }
-    assert.ok(total >= 40 && total <= 51, `washboard retains roughness under its 50 cap, mean ${total}`);
+    assert.ok(total >= 120 && total <= 126, `washboard allows 120 km/h under its 125 cap, mean ${total}`);
   } finally { surface.kind = 2; surface.washboard = false; Math.random = unseeded; }
 }
 try {
