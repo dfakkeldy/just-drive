@@ -211,6 +211,7 @@ checkArrow('reversed-arrow', rev.filter(s => centroid(s.points)[0] >= 620030), s
 const farStart = runOne(mkStreet([619997, 5050000], [solidLine]), [mkRoad(straightPts)]);
 check(farStart.length === 0, `[rule-2-start-3m]: expected 0 shapes when start is 3 m away, got ${farStart.length}`);
 check(runOne(mkStreet([619998.5, 5050000], [solidLine]), [mkRoad(straightPts)]).length > 0, '[rule-2-start-1.5m]: expected shapes when start is 1.5 m away');
+check(Math.abs(Math.min(...runOne(mkStreet([619998.5, 5050000], [solidLine]), [mkRoad(straightPts)]).flatMap(s => s.points.map(p => p[0]))) - 620010) < 0.01, '[rule-2-station-0]: station 0 must be the end of the road piece');
 
 // Rule 3: cut past road end with offset interpolation
 const shortPts = [[620000, 5050000], [620050, 5050000]], shortCum = polyStations(shortPts);
@@ -256,6 +257,49 @@ for (const [low, maxLen] of [[false, 2], [true, 4]]) {
 }
 checkArrow('bend60-arrow-e', runOne(mkStreet(bendPts[0], [], [[45, 0.15, 'e', 'left']]), [mkRoad(bendPts)]), bendPts, bendCum, 45, 0.15, 'e');
 
+// Outside the tested range a street gives no shapes at all. Inside it, right up to the limits, every shape is sound.
+const warn = console.warn; let warned = 0; console.warn = () => { warned++; };
+const turnRoad = (deg, len = 20) => { const a = deg * Math.PI / 180; return [[0, 0], [len, 0], [len + len * Math.cos(a), len * Math.sin(a)]]; };
+const okLine = [{ colour: 'white', form: 'dashed', pts: [[2, 0], [35, 0]] }], okArrow = [[10, 0, 'e', 'left']];
+const onLine = (pts, more) => [{ colour: 'white', form: 'solid', pts, ...more }];
+for (const [tag, road, lines, arrows] of [
+  ['90 degree bend', turnRoad(90), okLine, []], ['7 degree bend', turnRoad(7), okLine, []], ['fold back', [[0, 0], [20, 0], [0, 0]], okLine, []],
+  ['two bends 1 m apart', [[0, 0], [20, 0], [20.995, 0.1], [40, 4]], okLine, []], ['negative start', turnRoad(0), onLine([[-5, 1], [10, 1]]), []],
+  ['same station twice', turnRoad(0), onLine([[10, 1], [10, 1], [30, 1]]), []], ['steep taper', turnRoad(0), onLine([[10, 0], [11, 1], [20, 1]]), []],
+  ['over the kerb', turnRoad(0), onLine([[10, 7.5], [20, 7.5]]), []], ['not a number', turnRoad(0), onLine([[10, NaN], [20, 1]]), []],
+  ['red', turnRoad(0), onLine([[10, 1], [20, 1]], { colour: 'red' }), []], ['unknown form', turnRoad(0), onLine([[10, 1], [20, 1]], { form: 'x' }), []],
+  ['arrow past the end', turnRoad(0), okLine, [[39, 0, 'e', 'left']]], ['arrow before the start', turnRoad(0), okLine, [[1, 0, 'e', 'left']]],
+  ['right arrow', turnRoad(0), okLine, [[10, 0, 'e', 'right']]], ['arrow north', turnRoad(0), okLine, [[10, 0, 'n', 'left']]],
+]) {
+  const before = warned;
+  check(runOne(mkStreet([0, 0], lines, arrows), [mkRoad(road)]).length === 0 && warned === before + 1, `[refuse]: ${tag} was drawn or gave no warning`);
+}
+check(runOne(mkStreet([0, 0], okLine, okArrow), [mkRoad(turnRoad(6))]).length > 0, '[refuse]: a 6 degree bend must be drawn');
+console.warn = warn;
+let seed = 7, worstOff = 0, unsound = 0, drawn = 0;
+const rnd = (a, b) => { seed = (seed * 48271) % 2147483647; return a + (b - a) * seed / 2147483647; };
+for (let k = 0; k < 1500; k++) {
+  const pts = [[0, 0]]; let a = rnd(0, 6), last = rnd(4, 12);
+  for (let i = 0; i < 12; i++) {
+    pts.push([pts.at(-1)[0] + last * Math.cos(a), pts.at(-1)[1] + last * Math.sin(a)]);
+    const next = rnd(4, 12), most = Math.min(0.104, Math.min(last, next) / 40.1); a += k % 3 ? rnd(-most, most) : most; last = next;
+  }
+  const cum = polyStations(pts), s0 = k % 2 ? cum[2] + (k % 4 === 1 ? 0 : rnd(-0.25, 0.25)) : rnd(0, 10), p = [[s0, rnd(-7, 7)]];
+  for (let i = 0; i < 4; i++) { const d = rnd(0.5, 12); p.push([p.at(-1)[0] + d, Math.max(-7.2, Math.min(7.2, p.at(-1)[1] + rnd(-0.349, 0.349) * d))]); }
+  const form = ['solid', 'dashed', 'double'][k % 3], shapes = runOne(mkStreet([0, 0], [{ colour: 'white', form, pts: p }]), [mkRoad(pts)], k % 5 === 0);
+  if (shapes.length) drawn++;
+  for (const { points } of shapes) {
+    if (!isConvexCCW(points)) unsound++;
+    if (form === 'double') continue;
+    for (const c of [midPt(points[0], points[3]), midPt(points[1], points[2]), centroid(points)]) {
+      const at = projectToPoly(c, pts, cum), want = evalOffset(p, Math.max(p[0][0], Math.min(p.at(-1)[0], at.station)));
+      if (at.station > 0.5 && at.station < cum.at(-1) - 0.5) worstOff = Math.max(worstOff, Math.abs(at.offset - want));
+    }
+  }
+}
+check(drawn === 1500 && unsound === 0, `[limits]: ${drawn}/1500 streets drawn, ${unsound} shapes folded or not convex`);
+check(worstOff <= 0.15, `[limits]: paint ${worstOff.toFixed(3)} m from its place (0.15 m allowed at the limits)`);
+
 // ---- Real Reeves Street (Part A Rules 1-8) --------------------------------------------------------------------------
 const reevesRoad = { id: 100, name: 'Reeves Street', kind: 1, bridge: false, halfWidth: 7.55, correction: 'width:Reeves Street', pts: reevesWidth.line };
 const reevesNormal = paintShapes(paintData.streets, [reevesRoad], 'pointtupper', false);
@@ -277,6 +321,17 @@ for (const [low, maxLen] of [[false, 2], [true, 4]]) {
     if (s.points.length === 4) maxL = Math.max(maxL, quadMetrics(s.points, reevesWidth.line, reevesCum).maxLen);
   check(maxL <= maxLen + 1e-3, `[rule-6-reeves-lines-low=${low}]: max stripe length ${maxL.toFixed(4)} m (> ${maxLen} m)`);
 }
+let reevesOff = 0;
+for (const line of reevesPaint.lines.filter(l => l.form !== 'double')) for (const { points } of paintShapes([{ ...reevesPaint, lines: [line], arrows: [] }], [reevesRoad], 'pointtupper', false)) {
+  const at = projectToPoly(centroid(points), reevesWidth.line, reevesCum); reevesOff = Math.max(reevesOff, Math.abs(at.offset - evalOffset(line.pts, at.station)));
+}
+check(reevesOff <= 0.03, `[rule-5-reeves]: paint ${reevesOff.toFixed(3)} m from its place`);
+for (const yellow of reevesPaint.lines.filter(l => l.colour === 'yellow')) {
+  for (const white of reevesPaint.lines.filter(l => l.colour === 'white')) for (let s = white.pts[0][0]; s <= white.pts[1][0]; s += 0.5) {
+    const y = evalOffset(yellow.pts, s); check(y === null || Math.abs(y - evalOffset(white.pts, s)) >= 0.7, `[data-white-on-yellow]: at ${s} m`);
+  }
+  for (const [s, off, dir] of reevesPaint.arrows) { const y = evalOffset(yellow.pts, s); check(y === null || (dir === 'e' ? off < y - 0.6 : off > y + 0.6), `[data-arrow-side]: arrow at ${s} m`); }
+}
 for (const [ai, [st, off]] of reevesPaint.arrows.entries()) {
   const sm = samplePoly(reevesWidth.line, reevesCum, st), target = [sm.e + sm.nx * off, sm.n + sm.ny * off];
   check(reevesNormal.some(s => s.colour === 'white' && dist(centroid(s.points), target) < 2.2), `[rule-7-reeves-arrow-${ai}]: missing arrow near st=${st}`);
@@ -287,8 +342,8 @@ const origin = [reevesWidth.line[0][0], reevesWidth.line[0][1]];
 const worldAt = s => { const sm = samplePoly(reevesWidth.line, reevesCum, s); return [sm.e - origin[0], origin[1] - sm.n]; };
 const h1 = (x, z) => 12 + 0.02 * x - 0.015 * z + 0.4 * Math.sin(x * 0.05), h2 = (x, z) => h1(x, z) + 2.5;
 const makeTerrain = (heightFn, stamp = 'lod1', cartRoads = false) => {
-  let calls = 0, badDrawn = 0;
-  return { cartRoads, stamp, heightFn, get calls() { return calls; }, get badDrawn() { return badDrawn; }, drawnOver() { return this.stamp; },
+  const boxes = []; let calls = 0, badDrawn = 0;
+  return { cartRoads, stamp, heightFn, get calls() { return calls; }, get badDrawn() { return badDrawn; }, drawnOver(...box) { boxes.push(box); return this.stamp; }, boxes,
     meshHeightAt(x, z, drawnOnly) { calls++; if (drawnOnly !== true) badDrawn++; return this.heightFn(x, z); } };
 };
 const getMeshes = g => { const out = []; g.traverse(o => { if (o instanceof THREE.Mesh) out.push(o); }); return out; };
@@ -318,6 +373,12 @@ check(visMeshes.length === meshes.length && partBTris > 0 && partBTris <= 9000, 
 check(terrain.badDrawn === 0, `[rule-10-drawnOnly]: meshHeightAt called without drawnOnly=true ${terrain.badDrawn} times`);
 checkMeshHeights(visMeshes, h1, 'rule-10-lift', true);
 
+for (const m of meshes) {
+  const g = m.geometry; g.computeBoundingBox(); const { min, max } = g.boundingBox;
+  check(terrain.boxes.some(b => [min.x - b[0], min.z - b[1], max.x - b[2], max.z - b[3]].every(d => Math.abs(d) < 0.01)), '[rule-10-box]: drawnOver must be asked about the box of the mesh');
+  check(Math.hypot(max.x - min.x, max.z - min.z) <= 270, '[rule-9-250m]: a mesh covers more than 250 m of street');
+  check(m.receiveShadow === true && !!g.attributes.normal, '[rule-11-program]: shadow or normals differ from the shared decal');
+}
 const callsAfterBuild = terrain.calls;
 paint.update(terrain, midCam);
 check(terrain.calls === callsAfterBuild, `[rule-10-stamp-cache]: unchanged stamp caused ${terrain.calls - callsAfterBuild} extra meshHeightAt calls`);
@@ -359,6 +420,14 @@ terrain.stamp = ''; paint.update(terrain, midCam);
 check(visCount(paint.group) === 0, '[rule-10-empty-stamp]: expected 0 visible meshes when drawnOver is empty');
 terrain.stamp = 'lod3'; terrain.heightFn = () => null; paint.update(terrain, midCam);
 check(visCount(paint.group) === 0, '[rule-10-null-height]: expected 0 visible meshes when meshHeightAt returns null');
+
+// Ground that is only partly there costs one question per mesh and frame, and the paint is right once it comes.
+terrain.stamp = 'half'; terrain.heightFn = (x, z) => x < 180 ? h1(x, z) : null; paint.update(terrain, midCam);
+const half = terrain.calls; paint.update(terrain, midCam);
+check(terrain.calls - half <= 4, `[rule-10-partial]: ${terrain.calls - half} questions about ground that is not there`);
+terrain.stamp = 'whole'; terrain.heightFn = h2; paint.update(terrain, midCam);
+check(visCount(paint.group) === meshes.length, '[rule-10-partial]: paint must come back with the ground');
+checkMeshHeights(meshes, h2, 'rule-10-partial');
 
 const lowTerrain = makeTerrain(h1, 'lod1'), lowPaint = new RoadPaint([reevesRoad], 'pointtupper', origin, true, 'today');
 lowPaint.update(lowTerrain, new THREE.Vector3(c0W[0], 2, c0W[1] - 50));

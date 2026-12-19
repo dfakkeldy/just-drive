@@ -5,7 +5,7 @@ import type { Road } from './roads';
 import type { Terrain } from './terrain';
 
 type Box = [number, number, number, number];
-type Chunk = { box: Box; mesh: THREE.Mesh; stamp?: string };
+type Chunk = { box: Box; mesh: THREE.Mesh; stamp?: string; next: number };
 
 function makeChunk(shapes: PaintShape[], origin: readonly [number, number], material: THREE.Material): Chunk {
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
@@ -29,7 +29,7 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.visible = false;
-  return { box, mesh };
+  return { box, mesh, next: 0 };
 }
 
 export class RoadPaint {
@@ -67,19 +67,19 @@ export class RoadPaint {
       if (dx * dx + dz * dz > this.range * this.range) continue;
       const stamp = terrain.drawnOver(...box);
       if (!stamp) continue;
-      if (stamp !== chunk.stamp) {
-        const geo = mesh.geometry, pos = geo.getAttribute('position');
-        let i = 0;
-        for (; i < pos.count; i++) {
-          const y = terrain.meshHeightAt(pos.getX(i), pos.getZ(i), true);
+      const geo = mesh.geometry, pos = geo.getAttribute('position');
+      if (stamp !== chunk.stamp) { chunk.stamp = stamp; chunk.next = 0; }
+      if (chunk.next < pos.count) {
+        // Where ground is still missing, go on from that corner next time and do not measure the rest again.
+        for (; chunk.next < pos.count; chunk.next++) {
+          const y = terrain.meshHeightAt(pos.getX(chunk.next), pos.getZ(chunk.next), true);
           if (y == null) break;
-          pos.setY(i, y + 0.02);
+          pos.setY(chunk.next, y + 0.028);
         }
-        if (i < pos.count) { chunk.stamp = undefined; continue; }
+        if (chunk.next < pos.count) continue;
         pos.needsUpdate = true;
         geo.computeVertexNormals();
         geo.computeBoundingSphere();
-        chunk.stamp = stamp;
       }
       mesh.visible = true;
     }

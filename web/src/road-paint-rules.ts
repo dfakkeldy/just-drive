@@ -32,6 +32,29 @@ function move(p: Point, n: Point, d: number): Point {
   return [p[0] + n[0] * d, p[1] + n[1] * d];
 }
 
+/** What is wrong with a street, or ''. Only gentle roads and tidy lists are drawn: the limits hold for any real street
+ * measured so far, and the paint's geometry is tested up to them. */
+function fault(street: Street, pts: Point[], stations: number[], halfWidth: number): string {
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = stations[i] - stations[i - 1], b = stations[i + 1] - stations[i];
+    const u = normal(pts[i - 1], pts[i]), v = normal(pts[i], pts[i + 1]);
+    const turn = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
+    if (Math.min(a, b) < 0.5 || turn > 0.105 || turn > Math.min(a, b) / 40) return `a bend too sharp at ${stations[i].toFixed(0)} m`;
+  }
+  for (const { colour, form, pts: p } of street.lines) {
+    if (!['yellow', 'white'].includes(colour) || !['double', 'solid', 'dashed'].includes(form)) return `an unknown line ${colour} ${form}`;
+    if (p.length < 2 || !(p[0][0] >= 0) || !p.every(q => Math.abs(q[1]) <= halfWidth - 0.2)) return `a line off the road at ${p[0]?.[0]} m`;
+    if (!p.every((q, i) => !i || (q[0] - p[i - 1][0] >= 0.5 && Math.abs(q[1] - p[i - 1][1]) <= 0.35 * (q[0] - p[i - 1][0])))) {
+      return `a line with stations out of order or too steep at ${p[0][0]} m`;
+    }
+  }
+  for (const [s, offset, dir, turn] of street.arrows) {
+    if (!['e', 'w'].includes(String(dir)) || turn !== 'left') return `an unknown arrow ${dir} ${turn}`;
+    if (!(Number(s) >= 1.5 && Number(s) <= stations.at(-1)! - 1.5 && Math.abs(Number(offset)) <= halfWidth - 0.6)) return `an arrow off the road at ${s} m`;
+  }
+  return '';
+}
+
 function middleLine(street: Street, roads: readonly RoadPiece[]) {
   const matches = roads.filter(r => r.correction === 'width:' + street.name)
     .sort((a, b) => b.halfWidth - a.halfWidth);
@@ -47,6 +70,8 @@ function middleLine(street: Street, roads: readonly RoadPiece[]) {
     stations.push(stations[i - 1] + distance(pts[i - 1], pts[i]));
     normals.push(normal(pts[i - 1], pts[i]));
   }
+  const wrong = fault(street, pts, stations, matches[0].halfWidth);
+  if (wrong) { console.warn(`Lane paint for ${street.name} skipped: ${wrong}`); return; }
   const joins = pts.map((_, i) => join(normals[i - 1] ?? normals[0], normals[i] ?? normals.at(-1)!));
   function sample(s: number) {
     let i = 0;
@@ -75,8 +100,8 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
 
     function stripe(line: Line, start: number, stop: number, shift: number) {
       // Keep both road bends and changes in the slope of the paint.
-      const knots = [start, ...line.pts.map(p => p[0]).filter(s => s > start && s < stop), stop];
-      // Avoid a sliver where a bend falls almost on a paint knot.
+      const knots = [start, ...line.pts.map(p => p[0]).filter(s => s > start + 0.2 && s < stop - 0.2), stop];
+      // Avoid a sliver where a knot falls almost on an end, or a bend almost on a knot.
       const bends = stations.filter(s => s > start && s < stop && knots.every(k => Math.abs(k - s) > 0.2));
       const cuts = [...knots, ...bends].sort((a, b) => a - b);
       const centres = cuts.map(s => {
@@ -122,7 +147,7 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
       }
     }
     for (const [s, offset, dir] of data.arrows) {
-      const station = Math.min(Number(s), end);
+      const station = Number(s);
       const { p, side } = sample(station);
       const centre = move(p, side, Number(offset)), sign = dir === 'e' ? 1 : -1;
       const forward: Point = [side[1], -side[0]];
