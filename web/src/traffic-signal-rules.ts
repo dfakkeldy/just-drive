@@ -84,8 +84,8 @@ export function observedPoles(junction: SignalJunction, village: readonly [numbe
     });
     const heads = p.heads.map(way => {
       if (way === 'N' || way === 'S') {
-        // On a shared pole, move forward enough to clear the backs of the pair.
-        const angle = p.heads.length === 2 ? Math.PI / 2 : Math.acos(0.135 / 0.3);
+        // With a W and E pair on the pole, stand in front of it: the pair is behind. Otherwise stand to one side.
+        const angle = p.heads.length === 2 ? Math.PI / 2 : 0;
         return face(way, 3.5, heading(way) + angle);
       }
       // Split the pair along the line between their bearings. Leave room for the skew at Pitt.

@@ -97,7 +97,7 @@ export class TrafficSignals {
       place(posts, post++, pole, pole.height / 2, 0, 0, 1, pole.height);
       if (pole.arm) {
         const { heading, length } = pole.arm;
-        place(posts, post++, pole, pole.height - 0.35, heading, length / 2, 0.6, length, 0.6, Math.PI / 2);
+        place(posts, post++, pole, pole.height - 0.35, heading, length / 2, 0.59, length, 0.59, Math.PI / 2);
       }
       for (const h of heads) {
         const i = this.heads.push(h) - 1, old = h.height === 4.15;

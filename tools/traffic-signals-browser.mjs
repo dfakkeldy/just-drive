@@ -28,9 +28,9 @@ try {
       if(s.stops.length!==14)throw Error('missing approaches');
       const isolated=new mmm.scene.constructor(); isolated.add(group.clone(true));
       const camera=mmm.camera.clone(), head=group.children[1], matrix=mmm.camera.matrix.clone(); head.getMatrixAt(0,matrix);
-      const target=mmm.camera.position.clone().setFromMatrixPosition(matrix), stop=s.stops[0];
+      const target=mmm.camera.position.clone().setFromMatrixPosition(matrix), facing=s.heads[0].heading;
       if(target.y<1)throw Error('head not grounded');
-      camera.position.set(target.x+stop.dx*8,target.y,target.z+stop.dz*8); camera.lookAt(target); camera.updateMatrixWorld();
+      camera.position.set(target.x+Math.sin(facing)*8,target.y,target.z+Math.cos(facing)*8); camera.lookAt(target); camera.updateMatrixWorld();
       r.render(isolated,camera);
       const calls=r.info.render.calls,triangles=r.info.render.triangles, gl=r.getContext();
       const pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);

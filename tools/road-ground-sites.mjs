@@ -57,12 +57,13 @@ const signals = new TrafficSignals('pointtupper', origin, {
 }, {}, false);
 const signalBoxes = new Map();
 signals.stops.forEach((stop, i) => {
-  const head = signals.heads[i], radius = snapRanges[i];
+  const radius = snapRanges[i];
   const boxes = signalBoxes.get(stop.junction.id) ?? [];
-  boxes.push(bounds([[stop.x, -stop.z]], radius + stop.halfWidth + 1),
-    bounds([[head.x, -head.z]], radius + 0.5));
+  boxes.push(bounds([[stop.x, -stop.z]], radius + stop.halfWidth + 1));
   signalBoxes.set(stop.junction.id, boxes);
 });
+// A guessed head moves with the road it stands beside. The range is wide enough for a measured head too.
+for (const head of signals.heads) signalBoxes.get(head.junction.id).push(bounds([[head.x, -head.z]], Math.max(...snapRanges) + 0.5));
 for (const [name, boxes] of signalBoxes) add('pointtupper', 'signals ' + name, union(boxes));
 
 // Include each surveyed footprint and the actual parts (for example, a point
