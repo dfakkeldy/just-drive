@@ -12,7 +12,7 @@ export const WATERFRONT_PARK = Object.freeze({
   anchor: { e: 627216, n: 5053218 },
   cullRadius: 280,
   sculpture: { e: 627220.5, n: 5053222.5, az: 64 },
-  benchOffset: { x: 2.15, z: 0.35 },
+  benchOffset: { x: 2.25, z: 0.42 },
   gazebo: { e: 627213.5, n: 5053169.5, az: 90, half: 1.85 },
   planter: { e: 627223.8, n: 5053171.6, az: 100 },
   southFence: [[627210.2, 5053176.2], [627223.2, 5053173.4]] as readonly [ParkPt, ParkPt],
@@ -85,7 +85,7 @@ export function waterfrontParkSolids(village: readonly [number, number]): Solid[
   const g = WATERFRONT_PARK.gazebo;
   const p = WATERFRONT_PARK.planter;
   return [
-    ...solidRect(village, s.e, s.n, 1.1, 0.65, s.az),
+    ...solidRect(village, s.e, s.n, 1.15, 0.9, s.az),
     ...solidRect(village, be, bn, 0.92, 0.38, s.az),
     ...solidRect(village, g.e, g.n, g.half, g.half, g.az),
     ...solidRect(village, p.e, p.n, 0.96, 0.44, p.az),

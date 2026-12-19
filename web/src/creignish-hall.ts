@@ -27,24 +27,24 @@ type Tex = 'siding';
 type Kit = SiteKit<Tex>;
 
 const C = {
-  siding: 0xc8cacc,
-  wingSiding: 0xd8dad8,
-  trim: 0xf1f2ed,
-  roof: 0x6c665f,
+  siding: 0xd2d4d6,
+  wingSiding: 0xdcdddb,
+  trim: 0xf2f3ee,
+  roof: 0x6e6861,
   wingRoof: 0x706158,
   porchRoof: 0x6e5f56,
   blueDoor: 0x3b76b2,
   inlandBlue: 0x2a66a8,
   whiteDoor: 0xf2f3ee,
-  glass: 0x26353f,
+  glass: 0x3a4d5c,
   glassLight: 0x5c7280,
-  chimney: 0x8d4c3b,
-  chimneyCap: 0x3a3b3e,
+  chimney: 0x7a5c50,
+  chimneyCap: 0x5d6064,
+  enclosure: 0xb0aba0,
   rampWood: 0xa66a3a,
   rampDeck: 0xc2b8a8,
   concrete: 0xc8c4ba,
   curbYellow: 0xe6c83e,
-  gravel: 0xa8a497,
   hvac: 0xdadbd8,
   utilityGrey: 0x9c9fa0,
   evergreenA: 0x2d5030,
@@ -57,13 +57,13 @@ const C = {
   playBlue: 0x2f6cb2,
   playYellow: 0xe8c838,
   playMetal: 0x4b5158,
-  trailer: 0xd2c8b6,
+  trailer: 0xd4cab8,
   shedBlueGrey: 0x46525e,
   whiteBin: 0xeaece8,
   containerGreen: 0x2e5840,
   redShed: 0xa83b32,
   redShedRoof: 0x4e4c49,
-  signPost: 0x5e322b,
+  signPost: 0x6b2f2d,
   signPanel: 0xeeece4,
   poleDark: 0x54504a,
   propaneWhite: 0xeceee9,
@@ -84,110 +84,168 @@ function makeSidingTexture(): THREE.CanvasTexture {
   return t;
 }
 
-function makeGravelTexture(): THREE.CanvasTexture {
+/** Fine repeating crushed-gravel texture for crisp close-up detail on the Creignish yard. */
+function makeGravelTile(): THREE.CanvasTexture {
   return canvas(128, 128, g => {
-    g.fillStyle = '#dddad0';
+    g.fillStyle = '#c8c3b8';
     g.fillRect(0, 0, 128, 128);
     let seed = 4242;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 1500; i++) {
-      const l = Math.round((0.66 + rand() * 0.3) * 255);
-      g.fillStyle = `rgb(${l},${l - 2},${l - 5})`;
+    for (let i = 0; i < 1600; i++) {
+      const l = Math.round((0.68 + rand() * 0.28) * 255);
+      g.fillStyle = `rgb(${l + 2},${l},${l - 4})`;
       const s = rand() < 0.72 ? 2 : 3;
       g.fillRect(Math.floor(rand() * 128), Math.floor(rand() * 128), s, s);
     }
   }, true);
 }
 
-/** Highway sign board texture: dark header with "CREIGNISH" only, plain blank panels below. */
+/** Soft feathered irregular grayscale alphaMap (white = gravel, black = transparent) spanning yardBounds. */
+function makeYardAlphaMap(low: boolean): THREE.CanvasTexture {
+  const size = low ? 256 : 512;
+  const b = CREIGNISH_HALL.yardBounds;
+  const spanE = b.e1 - b.e0, spanN = b.n1 - b.n0;
+  const px = (e: number) => ((e - b.e0) / spanE) * size;
+  const py = (n: number) => (1 - (n - b.n0) / spanN) * size;
+  const pxPerM = size / Math.max(spanE, spanN);
+
+  const tex = canvas(size, size, mg => {
+    mg.fillStyle = '#000000';
+    mg.fillRect(0, 0, size, size);
+    mg.fillStyle = '#ffffff';
+    mg.strokeStyle = '#ffffff';
+    mg.lineCap = 'round';
+    mg.lineJoin = 'round';
+
+    const poly = CREIGNISH_HALL.yardPoly;
+    const drawMask = (blurPx: number, alpha: number) => {
+      mg.save();
+      mg.filter = blurPx > 0 ? `blur(${blurPx}px)` : 'none';
+      mg.globalAlpha = alpha;
+      mg.beginPath();
+      const last = poly[poly.length - 1], first = poly[0];
+      mg.moveTo((px(last[0]) + px(first[0])) / 2, (py(last[1]) + py(first[1])) / 2);
+      for (let i = 0; i < poly.length; i++) {
+        const cur = poly[i], nxt = poly[(i + 1) % poly.length];
+        mg.quadraticCurveTo(px(cur[0]), py(cur[1]), (px(cur[0]) + px(nxt[0])) / 2, (py(cur[1]) + py(nxt[1])) / 2);
+      }
+      mg.closePath();
+      mg.fill();
+
+      mg.lineWidth = 6.2 * pxPerM;
+      mg.beginPath();
+      CREIGNISH_HALL.yardLane.forEach(([e, n], i) => (i === 0 ? mg.moveTo(px(e), py(n)) : mg.lineTo(px(e), py(n))));
+      mg.stroke();
+
+      mg.lineWidth = 4.6 * pxPerM;
+      mg.beginPath();
+      CREIGNISH_HALL.yardSpur.forEach(([e, n], i) => (i === 0 ? mg.moveTo(px(e), py(n)) : mg.lineTo(px(e), py(n))));
+      mg.stroke();
+      mg.restore();
+    };
+    drawMask(Math.round(2.4 * pxPerM), 0.72);
+    drawMask(Math.round(1.1 * pxPerM), 0.96);
+
+    // Organic edge breakup so the perimeter blends irregularly into grass
+    let seed = 7331;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const mData = mg.getImageData(0, 0, size, size);
+    const d = mData.data;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        const v0 = d[idx];
+        if (v0 > 6 && v0 < 248) {
+          const wave = Math.sin(x * 0.19 + y * 0.13) * 26 + Math.cos(x * 0.37 - y * 0.29) * 18;
+          const v1 = Math.max(0, Math.min(255, Math.round(v0 + wave + (rand() - 0.5) * 40)));
+          d[idx] = d[idx + 1] = d[idx + 2] = v1;
+        }
+      }
+    }
+    mg.putImageData(mData, 0, 0);
+  }, false);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.channel = 1;
+  return tex;
+}
+
+/** Highway sign board texture: burgundy frame, pale header with "CREIGNISH" only, plain blank panels below. */
 function makeHighwaySignTexture(): THREE.CanvasTexture {
   return canvas(256, 192, g => {
-    g.fillStyle = '#5c322c';
+    g.fillStyle = '#6b2f2d';
     g.fillRect(0, 0, 256, 192);
-    // Top header band
-    g.fillStyle = '#3b4a62';
+    // Pale cream top header band with dark lettering
+    g.fillStyle = '#f1efe7';
     g.fillRect(8, 8, 240, 38);
-    g.fillStyle = '#f2f1eb';
-    g.font = 'bold 28px system-ui, -apple-system, sans-serif';
+    g.fillStyle = '#4e2725';
+    g.fillRect(8, 45, 240, 3);
+    g.fillStyle = '#382a2a';
+    g.font = 'bold 23px system-ui, -apple-system, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(CREIGNISH_HALL.signHeader, 128, 28);
+    g.fillText(CREIGNISH_HALL.signHeader, 128, 27);
     // Plain blank cream panels below (no event or business text)
-    g.fillStyle = '#f0eee6';
-    g.fillRect(8, 52, 240, 74);
-    g.fillStyle = '#e7e4db';
+    g.fillStyle = '#efede5';
+    g.fillRect(8, 54, 240, 74);
+    g.fillStyle = '#e6e3da';
     g.fillRect(8, 134, 240, 50);
   }, false);
 }
 
-/** Terrain-conforming ground decal builder for the Creignish gravel yard. */
-class YardDecals {
-  private pos: number[] = [];
-  private col: number[] = [];
-
-  constructor(
-    private readonly village: readonly [number, number],
-    private readonly groundAt: (x: number, z: number) => number,
-  ) {}
-
-  private pt(e: number, n: number, lift: number): [number, number, number] {
-    const x = e - this.village[0], z = this.village[1] - n;
-    return [x, this.groundAt(x, z) + lift, z];
+/** Build a single terrain-conforming UV-mapped mesh spanning CREIGNISH_HALL.yardBounds for the feathered gravel yard. */
+function buildYardMeshGeometry(
+  village: readonly [number, number],
+  groundAt: (x: number, z: number) => number,
+  low: boolean,
+): THREE.BufferGeometry {
+  const b = CREIGNISH_HALL.yardBounds;
+  const nu = low ? 12 : 24;
+  const nv = low ? 14 : 28;
+  const lift = 0.085;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const uv1: number[] = [];
+  const grid: [number, number, number, number, number][][] = [];
+  for (let i = 0; i <= nu; i++) {
+    const u = i / nu;
+    const e = b.e0 + (b.e1 - b.e0) * u;
+    const x = e - village[0];
+    const row: [number, number, number, number, number][] = [];
+    for (let j = 0; j <= nv; j++) {
+      const w = j / nv;
+      const n = b.n0 + (b.n1 - b.n0) * w;
+      const z = village[1] - n;
+      row.push([x, groundAt(x, z) + lift, z, u, w]);
+    }
+    grid.push(row);
   }
-
-  private tri(a: [number, number, number], b: [number, number, number], d: [number, number, number], c: THREE.Color): void {
-    const up = (b[0] - a[0]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[0] - a[0]) < 0;
-    const pts = up ? [a, b, d] : [a, d, b];
-    for (const p of pts) {
-      this.pos.push(p[0], p[1], p[2]);
-      this.col.push(c.r, c.g, c.b);
+  const pushTri = (
+    a: [number, number, number, number, number],
+    p: [number, number, number, number, number],
+    d: [number, number, number, number, number],
+  ) => {
+    const up = (p[0] - a[0]) * (d[2] - a[2]) - (p[2] - a[2]) * (d[0] - a[0]) < 0;
+    const pts = up ? [a, p, d] : [a, d, p];
+    for (const q of pts) {
+      pos.push(q[0], q[1], q[2]);
+      uv.push(q[0] * 0.38, q[2] * 0.38);
+      uv1.push(q[3], q[4]);
+    }
+  };
+  for (let i = 0; i < nu; i++) {
+    for (let j = 0; j < nv; j++) {
+      pushTri(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1]);
+      pushTri(grid[i][j], grid[i + 1][j + 1], grid[i][j + 1]);
     }
   }
-
-  quad(
-    e0: number, n0: number,
-    e1: number, n1: number,
-    e2: number, n2: number,
-    e3: number, n3: number,
-    color: number, lift: number, nu: number, nv: number,
-  ): void {
-    const c = new THREE.Color(color);
-    const grid: [number, number, number][][] = [];
-    for (let i = 0; i <= nu; i++) {
-      const u = i / nu;
-      const row: [number, number, number][] = [];
-      for (let j = 0; j <= nv; j++) {
-        const w = j / nv;
-        const e = (1 - u) * (1 - w) * e0 + u * (1 - w) * e1 + u * w * e2 + (1 - u) * w * e3;
-        const n = (1 - u) * (1 - w) * n0 + u * (1 - w) * n1 + u * w * n2 + (1 - u) * w * n3;
-        row.push(this.pt(e, n, lift));
-      }
-      grid.push(row);
-    }
-    for (let i = 0; i < nu; i++) {
-      for (let j = 0; j < nv; j++) {
-        this.tri(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], c);
-        this.tri(grid[i][j], grid[i + 1][j + 1], grid[i][j + 1], c);
-      }
-    }
-  }
-
-  geometry(): THREE.BufferGeometry | null {
-    if (!this.pos.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    const n = new Float32Array(this.pos.length);
-    for (let i = 1; i < n.length; i += 3) n[i] = 1;
-    g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    const uv = new Float32Array((this.pos.length / 3) * 2);
-    for (let i = 0, u = 0; i < this.pos.length; i += 3, u += 2) {
-      uv[u] = this.pos[i] * 0.35;
-      uv[u + 1] = this.pos[i + 2] * 0.35;
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    return g;
-  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const nor = new Float32Array(pos.length);
+  for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('uv1', new THREE.Float32BufferAttribute(uv1, 2));
+  return g;
 }
 
 function framedWindow(k: Kit, f: Face, u: number, y0: number, w: number, h: number, cols = 2, rows = 1): void {
@@ -357,7 +415,7 @@ function addPlayground(k: Kit): void {
   });
 }
 
-function buildCreignishModel(k: Kit, decals: YardDecals, village: readonly [number, number]): { signMatrix: THREE.Matrix4 } {
+function buildCreignishModel(k: Kit, village: readonly [number, number]): { signMatrix: THREE.Matrix4 } {
   const f = CREIGNISH_HALL.frame;
   const sidingTex: Tex | null = k.low ? null : 'siding';
 
@@ -378,9 +436,11 @@ function buildCreignishModel(k: Kit, decals: YardDecals, village: readonly [numb
   for (const u of [-4.2, -1.5, 7.6, 9.8]) {
     framedWindow(k, south, u, 2.55, 1.45, 0.86, 3, 2);
   }
-  // Small utility meter boxes left of the entrance porch + blank accessible plaque squares
+  // Small utility meter boxes and vertical conduits left of the entrance porch + blank accessible plaque squares
   k.onWall(south, 0.65, 1.55, 0.55, 0.72, 0, 0.14, C.utilityGrey);
   k.onWall(south, 1.2, 1.65, 0.42, 0.58, 0, 0.14, C.utilityGrey);
+  k.onWall(south, 0.65, 2.75, 0.06, 2.2, 0.04, 0.05, C.utilityGrey);
+  k.onWall(south, 1.2, 2.85, 0.05, 2.0, 0.04, 0.05, C.utilityGrey);
   for (const u of [-0.5, 6.0]) {
     k.onWall(south, u, 1.55, 0.28, 0.28, 0, 0.03, C.trim);
   }
@@ -396,14 +456,14 @@ function buildCreignishModel(k: Kit, decals: YardDecals, village: readonly [numb
   for (const du of [-0.45, 0.45]) {
     k.onWall(south, pcx + du, 1.68, 0.48, 0.56, 0.08, 0.015, C.glass);
   }
-  // White porch posts, gable pediment and roof
+  // White porch posts, gable pediment and roof (kept slightly lower so it sits cleanly below the hall arch)
   for (const px of [px0 + 0.14, px1 - 0.14]) {
-    k.box(0.16, 2.6, 0.16, px, 1.35, pz1 - 0.14, C.trim);
+    k.box(0.16, 2.45, 0.16, px, 1.28, pz1 - 0.14, C.trim);
   }
-  k.box(px1 - px0, 0.22, 0.18, pcx, 2.62, pz1 - 0.14, C.trim);
-  k.gable(new Face('z+', pz1 - 0.06), pcx, (px1 - px0) / 2, 2.66, 0.88, C.trim);
+  k.box(px1 - px0, 0.2, 0.18, pcx, 2.46, pz1 - 0.14, C.trim);
+  k.gable(new Face('z+', pz1 - 0.06), pcx, (px1 - px0) / 2, 2.5, 0.72, C.trim);
   k.roof({
-    a0: mz1 - 0.1, a1: pz1 + 0.18, c: pcx, w: (px1 - px0) / 2, eave: 2.66, rise: 0.88,
+    a0: mz1 - 0.1, a1: pz1 + 0.18, c: pcx, w: (px1 - px0) / 2, eave: 2.5, rise: 0.72,
     over: 0.24, endOver: 0.1, alongX: false, color: C.porchRoof, tex: null, fascia: C.trim, rake: true,
   });
   // Two evergreen pots flanking the porch posts
@@ -455,7 +515,7 @@ function buildCreignishModel(k: Kit, decals: YardDecals, village: readonly [numb
     addTimberRailRun(k, [rx0 + 0.08, rz0 + 0.15], [rx1 - 0.12, rz0 + 0.15], 0.32, 2);
   });
 
-  // ---- 2. Smaller white gabled sea-side wing + tall brown-red brick chimney ----
+  // ---- 2. Smaller white gabled sea-side wing + weathered brick chimney & north utility enclosure ----
   const [wx0, wx1, wz0, wz1] = CREIGNISH_HALL.wingRect;
   const wEave = 3.05, wRise = 1.4, wMidZ = (wz0 + wz1) / 2, wHalf = (wz1 - wz0) / 2;
   k.grounded(wx0, wx1 + 0.2, wz0, wz1, wEave, C.wingSiding, sidingTex);
@@ -473,10 +533,12 @@ function buildCreignishModel(k: Kit, decals: YardDecals, village: readonly [numb
   }
   framedWindow(k, wingWest, -7.8, 1.45, 0.85, 0.95, 2, 2);
   k.box(0.42, 0.72, 0.82, wx0 - 0.22, 0.58, -0.7, C.hvac);
-  // Tall brown-red brick chimney stack at NW junction of wing and main hall
+  // Weathered brownish-brick chimney stack at NW junction of wing and main hall, rising modestly above the ridge
   k.withSnow('none', () => {
-    k.grounded(-7.45, -6.81, mz0 - 0.48, mz0 + 0.16, 5.75, C.chimney);
-    k.span(-7.52, -6.74, 5.75, 5.87, mz0 - 0.55, mz0 + 0.23, C.chimneyCap);
+    k.grounded(-7.42, -6.82, mz0 - 0.44, mz0 + 0.12, 5.02, C.chimney);
+    k.span(-7.48, -6.76, 5.02, 5.13, mz0 - 0.5, mz0 + 0.18, C.chimneyCap);
+    // Pale weathered wooden utility enclosure beside the chimney on the north side of the sea wing
+    k.grounded(-10.8, -7.45, wz0 - 1.05, wz0 - 0.02, 2.05, C.enclosure);
   });
 
   // ---- 3. Yellow parking curbs around the hall ----
@@ -495,12 +557,7 @@ function buildCreignishModel(k: Kit, decals: YardDecals, village: readonly [numb
     }
   });
 
-  // ---- 4. Gravel yard decals (wide gravel lot around hall, trailer and playground) ----
-  const nu = k.low ? 6 : 16, nv = k.low ? 8 : 20;
-  decals.quad(619736, 5065486, 619790, 5065489, 619788, 5065552, 619735, 5065554, C.gravel, 0.085, nu, nv);
-  decals.quad(619718, 5065496, 619738, 5065492, 619740, 5065568, 619715, 5065566, C.gravel, 0.085, Math.max(4, nu / 2), nv);
-
-  // ---- 5. Fenced playground toward the sea ----
+  // ---- 4. Fenced playground toward the sea ----
   addPlayground(k);
 
   // ---- 6. Outbuildings: pale storage trailer (replacing 910), blue-grey shed, white bin, green container, red shed ----
@@ -642,8 +699,7 @@ export class CreignishHall {
     const groundAt = (x: number, z: number) => this.terrain.constructionHeightAt(x, z) ?? fallback;
     const cover = this.terrain.uniforms?.winterCover;
     const kit: Kit = new SiteKit(this.low, this.village, groundAt, !!cover);
-    const decals = new YardDecals(this.village, groundAt);
-    const { signMatrix } = buildCreignishModel(kit, decals, this.village);
+    const { signMatrix } = buildCreignishModel(kit, this.village);
     this.baseY = groundAt(this.centre.x, this.centre.z) + 0.05;
 
     const sidingTex = this.low ? null : makeSidingTexture();
@@ -668,25 +724,27 @@ export class CreignishHall {
       this.triangles += geometry.attributes.position.count / 3;
     }
 
-    const decalGeo = decals.geometry();
-    if (decalGeo) {
-      decalGeo.computeBoundingSphere();
-      const gravelTex = this.low ? null : makeGravelTexture();
-      const decalMat = new THREE.MeshLambertMaterial({
-        vertexColors: true,
-        map: gravelTex,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -4,
-      });
-      const decalMesh = new THREE.Mesh(decalGeo, decalMat);
-      decalMesh.name = 'creignish-hall-yard';
-      decalMesh.receiveShadow = true;
-      this.group.add(decalMesh);
-      if (gravelTex) this.disposables.push(gravelTex);
-      this.disposables.push(decalGeo, decalMat);
-      this.triangles += decalGeo.attributes.position.count / 3;
-    }
+    const yardGeo = buildYardMeshGeometry(this.village, groundAt, this.low);
+    yardGeo.computeBoundingSphere();
+    const gravelTile = this.low ? null : makeGravelTile();
+    const yardAlpha = makeYardAlphaMap(this.low);
+    const yardMat = new THREE.MeshLambertMaterial({
+      color: gravelTile ? 0xffffff : 0xc6c1b6,
+      map: gravelTile,
+      alphaMap: yardAlpha,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    });
+    const yardMesh = new THREE.Mesh(yardGeo, yardMat);
+    yardMesh.name = 'creignish-hall-yard';
+    yardMesh.receiveShadow = true;
+    this.group.add(yardMesh);
+    if (gravelTile) this.disposables.push(gravelTile);
+    this.disposables.push(yardAlpha, yardGeo, yardMat);
+    this.triangles += yardGeo.attributes.position.count / 3;
 
     // Highway entrance sign board face ("CREIGNISH" header, blank panels, double-sided for both approaches)
     const signTex = makeHighwaySignTexture();

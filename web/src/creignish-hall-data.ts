@@ -28,13 +28,49 @@ export const CREIGNISH_HALL = Object.freeze({
   mainRect: Object.freeze([-6.8, 11.4, -10.8, 10.2] as const),
   wingRect: Object.freeze([-12.0, -6.8, -10.4, 1.0] as const),
   porchRect: Object.freeze([1.8, 5.0, 10.2, 12.1] as const),
-  rampRect: Object.freeze([-9.6, -6.8, 1.0, 10.8] as const),
+  rampRect: Object.freeze([-9.6, -6.8, 1.0, 11.4] as const),
   /** Local roof envelopes [x0, x1, z0, z1, topHeightAboveBase] for the camera drone floor. */
   roofs: Object.freeze([
     Object.freeze([-6.8, 11.4, -10.8, 10.2, 5.05] as const),
     Object.freeze([-12.0, -6.8, -10.4, 1.0, 4.55] as const),
-    Object.freeze([1.6, 5.2, 10.2, 12.3, 3.65] as const),
+    Object.freeze([1.6, 5.2, 10.2, 12.3, 3.45] as const),
   ]),
+  /** Surveyed gravel yard boundary (UTM east, north) traced from the orthophoto around the hall. */
+  yardPoly: Object.freeze([
+    Object.freeze([619736, 5065486] as HallPt),
+    Object.freeze([619754, 5065489] as HallPt),
+    Object.freeze([619772, 5065491] as HallPt),
+    Object.freeze([619788, 5065494] as HallPt),
+    Object.freeze([619791, 5065502] as HallPt),
+    Object.freeze([619788, 5065518] as HallPt),
+    Object.freeze([619784, 5065534] as HallPt),
+    Object.freeze([619781, 5065549] as HallPt),
+    Object.freeze([619773, 5065553] as HallPt),
+    Object.freeze([619758, 5065553] as HallPt),
+    Object.freeze([619746, 5065554] as HallPt),
+    Object.freeze([619736, 5065551] as HallPt),
+    Object.freeze([619731, 5065539] as HallPt),
+    Object.freeze([619724, 5065529] as HallPt),
+    Object.freeze([619721, 5065516] as HallPt),
+    Object.freeze([619728, 5065504] as HallPt),
+    Object.freeze([619734, 5065494] as HallPt),
+  ]),
+  /** Curved gravel entrance lane from Highway 19 into the yard and north beside the playground. */
+  yardLane: Object.freeze([
+    Object.freeze([619802, 5065579] as HallPt),
+    Object.freeze([619786, 5065576] as HallPt),
+    Object.freeze([619766, 5065571] as HallPt),
+    Object.freeze([619751, 5065564] as HallPt),
+    Object.freeze([619743, 5065555] as HallPt),
+    Object.freeze([619740, 5065544] as HallPt),
+  ]),
+  /** Narrow gravel spur running north along the east edge of the playground. */
+  yardSpur: Object.freeze([
+    Object.freeze([619743, 5065555] as HallPt),
+    Object.freeze([619739, 5065566] as HallPt),
+    Object.freeze([619735, 5065576] as HallPt),
+  ]),
+  yardBounds: Object.freeze({ e0: 619716, e1: 619806, n0: 5065482, n1: 5065585 }),
   playground: Object.freeze({ e: 619724.0, n: 5065563.0, az: 10, halfLen: 11.0, halfWid: 6.8 }),
   trailer: Object.freeze({ e: 619781.0, n: 5065544.0, az: 160, len: 10.4, wid: 3.2, h: 2.85 }),
   smallShed: Object.freeze({ e: 619771.5, n: 5065553.5, az: 160, len: 2.6, wid: 2.4, h: 2.5 }),
@@ -160,7 +196,7 @@ export function creignishHallRoofAt(
   return top;
 }
 
-/** World-space [x0, z0, x1, z1] clear boxes to keep baked trees off the hall, gravel yard, playground and red shed. */
+/** World-space [x0, z0, x1, z1] clear boxes to keep baked trees off the hall, gravel yard, lane, playground and red shed. */
 export function creignishHallClear(village: readonly [number, number]): [number, number, number, number][] {
   const box = (e0: number, e1: number, n0: number, n1: number): [number, number, number, number] => [
     e0 - village[0],
@@ -169,23 +205,46 @@ export function creignishHallClear(village: readonly [number, number]): [number,
     village[1] - n0,
   ];
   return [
-    // Main hall, gravel yard, storage containers and playground
-    box(619712, 619794, 5065484, 5065576),
-    // Small red shed north of entrance lane
-    box(619764, 619780, 5065578, 5065592),
+    // Main hall, gravel yard and storage containers
+    box(619712, 619794, 5065484, 5065562),
+    // Playground and west yard apron
+    box(619712, 619752, 5065552, 5065578),
+    // Entrance lane and front of the red shed (clears any bush/tree standing in front of the red shed)
+    box(619746, 619808, 5065572, 5065592),
     // Highway entrance sign corner
-    box(619798, 619806, 5065568, 5065575),
+    box(619792, 619807, 5065566, 5065576),
   ];
 }
 
-/** Exclude procedural grass blades from the Creignish gravel yard, hall footprint and playground pad. */
+function pointInPoly(e: number, n: number, poly: readonly HallPt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ei, ni] = poly[i], [ej, nj] = poly[j];
+    if ((ni > n) !== (nj > n) && e < ((ej - ei) * (n - ni)) / (nj - ni) + ei) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function distToPolyline(e: number, n: number, pts: readonly HallPt[]): number {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [a0, a1] = pts[i - 1], [b0, b1] = pts[i];
+    const de = b0 - a0, dn = b1 - a1, l2 = de * de + dn * dn;
+    const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((e - a0) * de + (n - a1) * dn) / l2)) : 0;
+    const d = Math.hypot(e - (a0 + de * t), n - (a1 + dn * t));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/** Exclude procedural grass blades from the Creignish gravel yard, hall footprint and entrance lane. */
 export function creignishHallExcludesGrass(east: number, north: number): boolean {
-  if (east < 619712 || east > 619796 || north < 5065484 || north > 5065578) return false;
-  // Wide gravel yard surrounding the hall (south, east, north and west drives)
-  if (east >= 619736 && east <= 619792 && north >= 5065485 && north <= 5065558) return true;
-  // West yard apron extending toward the playground and sea edge
-  if (east >= 619718 && east <= 619742 && north >= 5065496 && north <= 5065574) return true;
-  // Fenced playground area
-  if (east >= 619713 && east <= 619736 && north >= 5065551 && north <= 5065575) return true;
+  const b = CREIGNISH_HALL.yardBounds;
+  if (east < b.e0 || east > b.e1 || north < b.n0 || north > b.n1) return false;
+  if (pointInPoly(east, north, CREIGNISH_HALL.yardPoly)) return true;
+  if (distToPolyline(east, north, CREIGNISH_HALL.yardLane) <= 3.1) return true;
+  if (distToPolyline(east, north, CREIGNISH_HALL.yardSpur) <= 2.4) return true;
   return false;
 }
