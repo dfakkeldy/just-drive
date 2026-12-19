@@ -2825,7 +2825,7 @@ runDeckWaitTests({ Vehicle, BikeRide, Fleet, Towing, AreaContacts, createTruck, 
     assert.ok(Math.abs(st.yaw - 0.7) < 1e-6 && Math.abs(st.pitch - (-0.25)) < 1e-6, 'timed-out Fleet jump restores exact camera yaw and pitch');
   }
   assert.ok(mainSrc.includes('else if (terrain.surfaceAt(vehicle.x, vehicle.z)?.level === undefined) { if (vehicle.waitingForDeck) driveVehicle(dt, { ...input, throttle: 0, handbrake: true }); else vehicle.retryPlace(); }'), 'main.ts missing-surface hold does not bypass update() while waiting for deck');
-  assert.ok(mainSrc.includes('if (!vehicle.waitingForDeck && (refusal > 0 || demo && drove >= demo) && Math.abs(vehicle.speed) < 0.15)'), 'main.ts animal/demo hold does not freeze deck-wait timer');
+  assert.ok(mainSrc.includes('if (!vehicle.flipped && !vehicle.waitingForDeck && (refusal > 0 || demo && drove >= demo) && Math.abs(vehicle.speed) < 0.15)'), 'main.ts animal/demo hold does not freeze deck-wait timer');
 
   const sourceCache = new Map();
   const allMutants = [
