@@ -45,6 +45,7 @@ function makeStorage(blocked = false) {
 async function bundleModules(overrides = {}) {
   const entry = [
     "export * from './area-crossings-rules';",
+    "export { resolveMultiplayerArrival } from './mp/choice';",
     "export { Edge } from './edge';",
     "export { CrossingSignFactory, createCrossingSignTexture } from './area-crossing-sign';",
     "export * as THREE from 'three';",
@@ -58,7 +59,7 @@ async function bundleModules(overrides = {}) {
     plugins: [{
       name: 'override-src',
       setup(b) {
-        b.onLoad({ filter: /web\/src\/(area-crossings-rules|area-crossing-sign|edge)\.ts$/ }, (args) => {
+        b.onLoad({ filter: /web\/src\/(?:mp\/)?(choice|area-crossings-rules|area-crossing-sign|edge)\.ts$/ }, (args) => {
           const name = args.path.split('/').pop();
           if (name && name in overrides) return { contents: overrides[name], loader: 'ts' };
           return undefined;
@@ -81,6 +82,7 @@ function verifySuite(mod) {
     hasActiveRoomEvent,
     matchesArrivalPose,
     resolveCrossingMultiplayer,
+    resolveMultiplayerArrival,
     reconcileCrossingMultiplayerUrl,
     buildCrossingUrl,
     writeCrossingHandoff,
@@ -420,6 +422,61 @@ function verifySuite(mod) {
     { on: true, room: 'wxyz' },
     'stored private room saved before departure beats carried public Open road',
   );
+  // Exhaustive Cartesian product over resolveCrossingMultiplayer asserting every table row and public-only invariant.
+  {
+    const baseChoices = [
+      { on: false, room: null },
+      { on: true, room: null },
+      { on: true, room: 'abcd' },
+      { on: true, room: 'wxyz' },
+    ];
+    const carriedList = [...baseChoices, { on: false, room: 'abcd' }];
+    const arrivedList = [
+      null,
+      { choice: null, at: null },
+      ...baseChoices.flatMap((c) => ['1', '2'].map((at) => ({ choice: c, at }))),
+    ];
+    const departedList = [undefined, ...arrivedList];
+    const sameC = (a, b) => a === b || (!!a && !!b && a.on === b.on && a.room === b.room);
+    const sameS = (a, b) => !!a && !!b && sameC(a.choice, b.choice) && a.at === b.at;
+    for (const carried of carriedList) {
+      for (const departed of departedList) {
+        for (const arrived of arrivedList) {
+          const publicAllowed = carried.on && !carried.room && (
+            !!(arrived?.choice?.on && !arrived.choice.room)
+            || (departed === null && arrived === null)
+            || (!!departed && departed.choice === null && !!arrived && arrived.choice === null && departed.at === arrived.at)
+          );
+          const res = resolveCrossingMultiplayer(carried, arrived?.choice ?? null, departed, arrived);
+          assert.equal(!!(res && res.on && !res.room), publicAllowed, `crossing public invariant failed for ${JSON.stringify({ carried, departed, arrived, res })}`);
+          if (!carried.on) {
+            assert.equal(res, null);
+          } else if (!arrived) {
+            assert.deepEqual(res, departed === null || carried.room ? carried : { on: false, room: null });
+          } else if (!arrived.choice) {
+            const keepEmpty = departed && departed.choice === null && departed.at === arrived.at;
+            assert.deepEqual(res, keepEmpty ? carried : (!carried.room || departed?.choice ? { on: false, room: null } : carried));
+          } else if (!arrived.choice.on) {
+            assert.deepEqual(res, arrived.choice);
+          } else if (carried.room && !arrived.choice.room) {
+            assert.deepEqual(res, carried);
+          } else if (!carried.room && arrived.choice.room) {
+            assert.deepEqual(res, arrived.choice);
+          } else if (carried.room && arrived.choice.room) {
+            const unchanged = !!departed && sameS(departed, arrived);
+            assert.deepEqual(res, unchanged ? carried : arrived.choice);
+          } else {
+            assert.deepEqual(res, carried);
+          }
+          for (const unstarted of [false, true]) {
+            const shared = resolveMultiplayerArrival(carried, arrived, departed, unstarted);
+            assert.equal(!!(shared && shared.on && !shared.room), publicAllowed, `shared public invariant failed for ${JSON.stringify({ carried, departed, arrived, unstarted, shared })}`);
+            if (!carried.on) assert.deepEqual(shared, carried);
+          }
+        }
+      }
+    }
+  }
   assert.deepEqual(resolveCrossingMultiplayer({ on: true, room: null }, null), { on: false, room: null }, 'unavailable arrival storage fails public handoff to Off');
   assert.deepEqual(
     resolveCrossingMultiplayer({ on: true, room: null }, null, { choice: { on: true, room: null }, at: '100' }, null),
@@ -716,6 +773,7 @@ console.log('PASS area-crossings-rules: data, railway exclusion, swept triggers,
 
 if (process.argv.includes('--mutations')) {
   const rulesSrc = readFileSync(resolve(SRC, 'area-crossings-rules.ts'), 'utf8');
+  const choiceSrc = readFileSync(resolve(SRC, 'mp/choice.ts'), 'utf8');
   const edgeSrc = readFileSync(resolve(SRC, 'edge.ts'), 'utf8');
   const signSrc = readFileSync(resolve(SRC, 'area-crossing-sign.ts'), 'utf8');
 
@@ -730,11 +788,12 @@ if (process.argv.includes('--mutations')) {
     ['curved-corridor-ignored', 'area-crossings-rules.ts', 'if (onRoadCorridor && !onRoadCorridor(hitX, hitZ, c)) continue;', ''],
     ['gallery-clock-dropped', 'area-crossings-rules.ts', "query.set('playerDate', runtime.effectivePlayerDate);", ''],
     ['mp-off-re-enabled', 'area-crossings-rules.ts', 'if (!handoff || !handoff.on) return null;', 'if (!handoff) return null;'],
-    ['mp-stored-off-beaten-by-unchanged-on', 'area-crossings-rules.ts', 'if (!arrivedStored.choice.on) return arrivedStored.choice;', ''],
-    ['mp-stored-private-beaten-by-public', 'area-crossings-rules.ts', 'if (!handoff.room && arrivedStored.choice.room) return arrivedStored.choice;', ''],
-    ['mp-older-open-beats-private', 'area-crossings-rules.ts', 'if (sameMultiplayerChoice(departedStored.choice, arrivedStored.choice) && departedStored.at === arrivedStored.at) {', 'if (false) {'],
-    ['mp-unknown-open-beats-private', 'area-crossings-rules.ts', 'if (handoff.room && !stored.room) return handoff;', ''],
-    ['mp-unreadable-arrival-public', 'area-crossings-rules.ts', 'if (!handoff.room) return { on: false, room: null };', ''],
+    ['mp-off-becomes-on', 'choice.ts', 'if (!carried.on) return carried;', 'if (!carried.on && !arrived?.choice?.on) return carried;'],
+    ['mp-private-becomes-public', 'choice.ts', 'if (carried.room && !saved.room) return carried;', 'if (carried.room && !saved.room) return saved;'],
+    ['mp-stored-off-beaten-by-unchanged-on', 'choice.ts', 'if (!saved.on) {', 'if (false && !saved.on) {'],
+    ['mp-stored-private-beaten-by-public', 'choice.ts', 'if (!carried.room && saved.room) return saved;', ''],
+    ['mp-older-private-beats-carried', 'choice.ts', 'if (carried.room && saved.room) return unchanged ? carried : saved;', 'if (carried.room && saved.room) return saved;'],
+    ['mp-unreadable-arrival-public', 'choice.ts', 'if (!carried.room) return { on: false, room: null };', ''],
     ['mp-reconcile-url-keeps-room', 'area-crossings-rules.ts', "url.searchParams.delete('room');\n  url.searchParams.delete('mp');", ''],
     ['fleet-keeps-trailer', 'area-crossings-rules.ts', "if (runtime.trailerPolicy === 'drop') {", "if (false && runtime.trailerPolicy === 'drop') {"],
     ['stale-room-survives-off', 'area-crossings-rules.ts', "query.delete('room');", ''],
@@ -752,7 +811,7 @@ if (process.argv.includes('--mutations')) {
   ];
 
   for (const [name, file, from, to] of mutants) {
-    const original = file === 'area-crossings-rules.ts' ? rulesSrc : file === 'edge.ts' ? edgeSrc : signSrc;
+    const original = file === 'area-crossings-rules.ts' ? rulesSrc : file === 'choice.ts' ? choiceSrc : file === 'edge.ts' ? edgeSrc : signSrc;
     assert.ok(original.includes(from), `mutant ${name} anchor missing in ${file}`);
     const mutated = original.replace(from, to);
     assert.notEqual(mutated, original, `mutant ${name} is a no-op`);

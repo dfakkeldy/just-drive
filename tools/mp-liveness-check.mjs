@@ -132,8 +132,14 @@ console.log('PASS actual Room game-sync: host assignment broadcasts/saves; guest
     bundle: true, write: false, platform: 'node', format: 'esm',
     define: { 'import.meta.env.DEV': 'false' },
   });
+  const crossingsBundle = await build({
+    entryPoints: [new URL('../web/src/area-crossings-rules.ts', import.meta.url).pathname],
+    bundle: true, write: false, platform: 'node', format: 'esm',
+    define: { 'import.meta.env.DEV': 'false' },
+  });
   const { multiplayerSwitch } = await import(`data:text/javascript;base64,${Buffer.from(switchBundle.outputFiles[0].text).toString('base64')}`);
   const startHereMod = await import(`data:text/javascript;base64,${Buffer.from(startHereBundle.outputFiles[0].text).toString('base64')}`);
+  const crossingsMod = await import(`data:text/javascript;base64,${Buffer.from(crossingsBundle.outputFiles[0].text).toString('base64')}`);
 
   const makeStorage = (init = {}) => {
     const map = new Map(Object.entries(init));
@@ -599,6 +605,94 @@ console.log('PASS actual Room game-sync: host assignment broadcasts/saves; guest
         assert.equal(pg.connections.length, 1, 'reload of retained private room stays in private room');
         assert.equal(pg.connections[0].room, 'abcd', 'reload never joins public Open road');
       }
+    } finally { pg.close(); }
+  }
+  // 11. Exhaustive Cartesian product test over both resolvers (Start Here and area crossings),
+  // asserting every table row and the "public ONLY when" invariant.
+  {
+    const choices = [
+      { on: false, room: null },
+      { on: true, room: null },
+      { on: true, room: 'abcd' },
+      { on: true, room: 'wxyz' },
+    ];
+    const carriedChoices = [...choices, { on: false, room: 'abcd' }];
+    const arrivedSnaps = [
+      null,
+      { choice: null, at: null },
+      ...choices.flatMap((c) => ['1', '2'].map((at) => ({ choice: c, at }))),
+    ];
+    const departedSnaps = [undefined, ...arrivedSnaps];
+    const sameC = (a, b) => a === b || (!!a && !!b && a.on === b.on && a.room === b.room);
+    const sameS = (a, b) => !!a && !!b && sameC(a.choice, b.choice) && a.at === b.at;
+    const expectedFor = (carried, arrived, departed, unstarted, isCrossing) => {
+      if (!carried.on) return isCrossing ? null : carried;
+      if (!arrived) {
+        if (departed === null) return carried;
+        return carried.room ? carried : { on: false, room: null };
+      }
+      if (!arrived.choice) {
+        if (departed && departed.choice === null && departed.at === arrived.at) return carried;
+        if (!carried.room || departed?.choice) return { on: false, room: null };
+        return carried;
+      }
+      const saved = arrived.choice;
+      const unchanged = !!departed && sameS(departed, arrived);
+      if (!saved.on) {
+        if (!isCrossing && unstarted && carried.room && unchanged) return carried;
+        return saved;
+      }
+      if (carried.room && !saved.room) return carried;
+      if (!carried.room && saved.room) return saved;
+      if (carried.room && saved.room) return unchanged ? carried : saved;
+      return carried;
+    };
+    let checked = 0;
+    for (const carried of carriedChoices) {
+      for (const departed of departedSnaps) {
+        for (const arrived of arrivedSnaps) {
+          const publicAllowed = carried.on && !carried.room && (
+            !!(arrived?.choice?.on && !arrived.choice.room)
+            || (departed === null && arrived === null)
+            || (!!departed && departed.choice === null && !!arrived && arrived.choice === null && departed.at === arrived.at)
+          );
+          for (const unstarted of [false, true]) {
+            const res = startHereMod.resolveStartHereMultiplayer(carried, arrived, departed, unstarted);
+            const isPublic = !!(res && res.on && !res.room);
+            assert.equal(isPublic, publicAllowed, `start-here public invariant: carried=${JSON.stringify(carried)} dep=${JSON.stringify(departed)} arr=${JSON.stringify(arrived)} unstarted=${unstarted} -> ${JSON.stringify(res)}`);
+            assert.deepEqual(res, expectedFor(carried, arrived, departed, unstarted, false), `start-here table row: carried=${JSON.stringify(carried)} dep=${JSON.stringify(departed)} arr=${JSON.stringify(arrived)} unstarted=${unstarted}`);
+            checked++;
+          }
+          const cRes = crossingsMod.resolveCrossingMultiplayer(carried, arrived?.choice ?? null, departed, arrived);
+          const cPublic = !!(cRes && cRes.on && !cRes.room);
+          assert.equal(cPublic, publicAllowed, `crossing public invariant: carried=${JSON.stringify(carried)} dep=${JSON.stringify(departed)} arr=${JSON.stringify(arrived)} -> ${JSON.stringify(cRes)}`);
+          assert.deepEqual(cRes, expectedFor(carried, arrived, departed, false, true), `crossing table row: carried=${JSON.stringify(carried)} dep=${JSON.stringify(departed)} arr=${JSON.stringify(arrived)}`);
+          checked++;
+        }
+      }
+    }
+    assert.equal(checked, 1650);
+  }
+
+  // 12. Crossing arrival with ?mp=0 and saved public On stays Off (no title card, opens no socket)
+  // when resolveCrossingMultiplayer returns null.
+  {
+    const local = makeStorage({ 'mmm.mp': '1', 'mmm.mp.room': '', 'mmm.mp.at': '100' }), session = makeStorage();
+    const pg = openPage('https://justdrive.fakkeldy.ca/porthood?driveAt=615500,5094000,0&mp=0', local, session);
+    try {
+      const mp = multiplayerSwitch({ params: new URLSearchParams(location.search), area: 'porthood', touch: false });
+      // No title card mounted (crossing arrival starts driving immediately).
+      const restored = crossingsMod.resolveCrossingMultiplayer(
+        { on: false, room: null },
+        mp.storedChoice,
+        { choice: { on: true, room: null }, at: '100' },
+        mp.storedSnapshot,
+      );
+      assert.equal(restored, null, 'crossing resolver returns null for carried Off');
+      mp.update(0.1, {}, true); await pg.flush(); await pg.flush();
+      assert.equal(mp.choice.on, false, 'crossing arrival with ?mp=0 stays Off despite saved public On');
+      assert.equal(mp.consented, false, 'crossing arrival with ?mp=0 never auto-consents');
+      assert.equal(pg.connections.length, 0, 'crossing arrival with ?mp=0 opens no socket');
     } finally { pg.close(); }
   }
   console.log('PASS multiplayerSwitch BFCache reconciliation and Start Here cross-area choice preservation');

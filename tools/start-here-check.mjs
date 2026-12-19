@@ -9,7 +9,9 @@ import { BFCACHE_RESULT_KEY, bfcacheRecorder, safeCondition, waitForStableDocume
 import { pageDom } from './start-here-dom.mjs';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
 const file = new URL('../web/src/start-here.ts', import.meta.url);
+const choiceFile = new URL('../web/src/mp/choice.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
+const choiceSource = readFileSync(choiceFile, 'utf8');
 const pipeline = readFileSync(new URL('../pipeline/areas.py', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../web/src/main.ts', import.meta.url), 'utf8');
 const browserSource = readFileSync(new URL('./start-here-browser.mjs',import.meta.url),'utf8');
@@ -19,9 +21,15 @@ async function realRig() {
   if(!rigModule)rigModule=build({entryPoints:[new URL('./start-here-rig.mjs',import.meta.url).pathname],bundle:true,format:'esm',platform:'node',write:false,define:{'import.meta.env.DEV':'false'},logLevel:'silent'}).then(b=>import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].text).toString('base64')));
   return rigModule;
 }
-async function compile(text) {
+async function compile(text, choiceOverride) {
+  const plugins = choiceOverride === undefined ? [] : [{
+    name: 'override-choice',
+    setup(b) {
+      b.onLoad({ filter: /web\/src\/mp\/choice\.ts$/ }, () => ({ contents: choiceOverride, loader: 'ts' }));
+    },
+  }];
   const bundle = await build({ stdin: { contents: text, sourcefile: file.pathname, resolveDir: new URL('../web/src/', import.meta.url).pathname, loader: 'ts' },
-    bundle: true, platform: 'node', format: 'esm', write: false, define: { 'import.meta.env.DEV': 'false' }, logLevel: 'silent' });
+    bundle: true, platform: 'node', format: 'esm', write: false, define: { 'import.meta.env.DEV': 'false' }, plugins, logLevel: 'silent' });
   return import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 }
 const reference = [
@@ -120,6 +128,8 @@ function handoff(m) {
   assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:'abcd'},snapOff,snapOff),{on:false,room:null},'carried private room with stored Off gives Off when unstarted state is unknown');
   assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:'abcd'},snapOff,snapOff,false),{on:false,room:null},'carried private room after page saved gives Off');
   assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:'abcd'},snapOff,snapOff,true),{on:true,room:'abcd'},'unstarted private invitation beats unchanged older stored Off');
+  assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:'abcd'},{choice:{on:true,room:null},at:'2'},{choice:{on:true,room:'abcd'},at:'1'}),{on:true,room:'abcd'},'newer saved public Open road never overrides carried private room');
+  assert.deepEqual(m.resolveStartHereMultiplayer({on:true,room:'abcd'},snapPriv,snapPriv),{on:true,room:'abcd'},'unchanged older saved private room does not override carried private room');
   // Malformed stored snapshot is rejected by takePoint.
   store.setItem(m.START_HERE_KEY,JSON.stringify({...point,area:'judique',time:100,multiplayer:{on:true,room:'abcd'},stored:{choice:{on:'bad',room:null},at:null}}));
   assert.equal(m.takePoint(store,'judique',100),null,'malformed stored snapshot rejected');
@@ -392,9 +402,10 @@ async function multiplayerHandoff(m) {
         page.close();
         let expected={...departing};
         if(kind==='arrival-off'||kind==='arrival-late-off')expected={on:false,room:'zzzz'};
-        if(kind==='arrival-room'||kind==='arrival-on')expected={on:true,room:'zzzz'};
+        if(kind==='arrival-room')expected={on:true,room:'zzzz'};
         if(kind==='older-saved-off-url-room-newer-off')expected={on:false,room:null};
-        const saveExpected=()=>{local.setItem('mmm.mp',expected.on?'1':'0');local.setItem('mmm.mp.room',expected.room??'');if(kind==='older-saved-off-url-room-newer-off')local.setItem('mmm.mp.at','200');};
+        const savedDuringNav=kind==='arrival-on'?{on:true,room:'zzzz'}:expected;
+        const saveExpected=()=>{local.setItem('mmm.mp',savedDuringNav.on?'1':'0');local.setItem('mmm.mp.room',savedDuringNav.room??'');if(kind==='older-saved-off-url-room-newer-off')local.setItem('mmm.mp.at','200');};
         if(kind==='arrival-off'||kind==='arrival-room'||kind==='arrival-on'||kind==='older-saved-off-url-room-newer-off')saveExpected();
         page=pageDom(address.href,kind==='blocked-open'?blocked:local,session);globalThis.__connections=connections;
         const arrived=multiplayerSwitch({params:new URLSearchParams(location.search),area:'judique',touch:false});
@@ -613,12 +624,6 @@ if(process.argv.includes('--mutations'))for(const [name,from,to] of [
   ['driveway allowed','[1, 2, 3].includes','[1, 2, 3, 4].includes'],
   ['building ignored','if (buildings.some(', 'if (false && buildings.some('],
   ['arrival stored choice ignored', 'resolveStartHereMultiplayer(pending.multiplayer, arrived, pending.stored, pending.unstarted === true)', 'pending.multiplayer'],
-  ['public On ignores stored Off', 'if (carried.on && !carried.room && !arrived.choice.on) return arrived.choice;', '/* rule 2 removed */'],
-  ['public On ignores stored private room', 'if (carried.on && !carried.room && arrived.choice.on && arrived.choice.room) return arrived.choice;', '/* rule 4 removed */'],
-  ['saved private room ignores stored Off', 'if (unstartedOverride && departed && sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) {', 'if (departed && sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) {'],
-  ['older saved choice beats URL', 'if (sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) return carried;', '/* older saved choice wins */'],
-  ['unknown-age Open road beats private room', 'if (carried.room && !arrived.choice.room) return carried;', '/* private room downgraded */'],
-  ['unreadable arrival allows public Open road', 'if (carried.on && !carried.room) return { on: false, room: null };\n    return carried;', 'return carried;'],
   ['arrival URL reconciliation removed', "if (url.href !== location.href) history.replaceState(history.state, '', url.pathname + url.search + url.hash);", '/* stale invitation remains */'],
   ['placement outcome ignored', 'options.place(candidate) === true', '(options.place(candidate), true)'],
   ['offset building ignored', 'if (buildings.every(', 'if (true || buildings.every('],
@@ -638,6 +643,21 @@ if(process.argv.includes('--mutations'))for(const [name,from,to] of [
   assert.equal(source.split(from).length,2,'unique mutation anchor: '+name);
   const mutant=await compile(source.replace(from,to));
   await assert.rejects(()=>suite(mutant),assert.AssertionError,'mutant killed: '+name);
+  console.log('KILLED '+name);
+}
+
+if(process.argv.includes('--mutations'))for(const [name,from,to] of [
+  ['carried Off becomes On', 'if (!carried.on) return carried;', 'if (!carried.on && !arrived?.choice?.on) return carried;'],
+  ['private room becomes public', 'if (carried.room && !saved.room) return carried;', 'if (carried.room && !saved.room) return saved;'],
+  ['public On ignores stored Off', 'if (!saved.on) {', 'if (false && !saved.on) {'],
+  ['public On ignores stored private room', 'if (!carried.room && saved.room) return saved;', '/* stored private ignored */'],
+  ['saved private room ignores stored Off', 'if (unstartedOverride && carried.room && unchanged) return carried;', 'if (carried.room && unchanged) return carried;'],
+  ['older saved private beats URL', 'if (carried.room && saved.room) return unchanged ? carried : saved;', 'if (carried.room && saved.room) return saved;'],
+  ['unreadable arrival allows public Open road', 'if (!carried.room) return { on: false, room: null };', '/* unreadable allows public */'],
+]){
+  assert.equal(choiceSource.split(from).length,2,'unique choice mutation anchor: '+name);
+  const mutant=await compile(source,choiceSource.replace(from,to));
+  await assert.rejects(()=>suite(mutant),assert.AssertionError,'choice mutant killed: '+name);
   console.log('KILLED '+name);
 }
 

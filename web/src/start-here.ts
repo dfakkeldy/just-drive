@@ -1,6 +1,10 @@
 import { insidePlayable, joinBounds, type Bounds } from './playable-bounds';
 import { areaAddress, type Site } from './site';
-import type { MultiplayerChoice, StoredMultiplayerChoice } from './mp/switch';
+import {
+  resolveMultiplayerArrival,
+  type MultiplayerChoice,
+  type StoredMultiplayerChoice,
+} from './mp/choice';
 
 export interface MapPoint { e: number; n: number }
 export interface RoadStart { x: number; z: number; heading: number; distance: number }
@@ -188,48 +192,14 @@ const validStoredSnapshot = (value: unknown): value is StoredMultiplayerChoice |
   const snap = value as { choice?: unknown; at?: unknown };
   return (snap.choice === null || validChoice(snap.choice)) && (snap.at === null || typeof snap.at === 'string');
 };
-const sameChoice = (a: MultiplayerChoice | null, b: MultiplayerChoice | null): boolean =>
-  a === b || (!!a && !!b && a.on === b.on && a.room === b.room);
-/** Resolve arrival multiplayer choice: keep this tab's explicit choice over older saved state,
- * let a choice saved during navigation win, and fail to Off or a private room when in doubt. */
+/** Resolve arrival multiplayer choice using the shared arrival table. */
 export function resolveStartHereMultiplayer(
   carried: MultiplayerChoice,
   arrived: StoredMultiplayerChoice | null,
   departed?: StoredMultiplayerChoice | null,
   unstartedOverride = false,
 ): MultiplayerChoice {
-  if (!arrived) {
-    // Storage unreadable on arrival: keep public Open road only when storage was also unreadable on departure.
-    if (departed === null) return carried;
-    if (carried.on && !carried.room) return { on: false, room: null };
-    return carried;
-  }
-  if (!arrived.choice) {
-    // Storage readable but empty on arrival: if it was cleared since departure or departure is unknown, never open public room.
-    if (departed && departed.choice === null && departed.at === arrived.at) return carried;
-    if (carried.on && !carried.room) return { on: false, room: null };
-    if (departed?.choice) return { on: false, room: null };
-    return carried;
-  }
-  // A carried public On with a stored Off on arrival gives Off, always.
-  if (carried.on && !carried.room && !arrived.choice.on) return arrived.choice;
-  // A carried public On never overrides a stored private room on arrival.
-  if (carried.on && !carried.room && arrived.choice.on && arrived.choice.room) return arrived.choice;
-  // A carried private room beats a stored Off only when this page never saved or consented and storage is unchanged.
-  if (carried.on && carried.room && !arrived.choice.on) {
-    if (unstartedOverride && departed && sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) {
-      return carried;
-    }
-    return arrived.choice;
-  }
-  if (departed) {
-    if (sameChoice(departed.choice, arrived.choice) && departed.at === arrived.at) return carried;
-    return arrived.choice;
-  }
-  if (!carried.on) return carried;
-  if (!arrived.choice.on) return arrived.choice;
-  if (carried.room && !arrived.choice.room) return carried;
-  return arrived.choice;
+  return resolveMultiplayerArrival(carried, arrived, departed, unstartedOverride);
 }
 /** Delete before parsing or validating, including corrupt, stale or wrong-area data. */
 export function takePoint(store: TabStore | undefined, area: string, now = Date.now(), mid?: MidBox | null): PendingStart | null {

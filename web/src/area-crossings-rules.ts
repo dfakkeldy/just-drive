@@ -6,7 +6,11 @@ import {
 } from './area-crossings-data';
 import { insidePlayable, nearestBounds, type Bounds } from './playable-bounds';
 import type { Site } from './site';
-import type { MultiplayerChoice, StoredMultiplayerChoice } from './mp/switch';
+import {
+  resolveMultiplayerArrival,
+  type MultiplayerChoice,
+  type StoredMultiplayerChoice,
+} from './mp/choice';
 
 export type { AreaCrossing } from './area-crossings-data';
 export { AREA_CROSSINGS, AREA_CROSSINGS_SHORE_AFTER, PORTHOOD_SHORE_AFTER_MID_Y } from './area-crossings-data';
@@ -270,15 +274,10 @@ export function evaluateCrossing(
   return best;
 }
 
-const sameMultiplayerChoice = (a: MultiplayerChoice | null, b: MultiplayerChoice | null): boolean =>
-  a === b || (!!a && !!b && a.on === b.on && a.room === b.room);
-
 /**
  * Resolve which multiplayer choice to restore on arrival after an explicit crossing.
- * An explicit Off on the source page (e.g. ?mp=0, Settings Off, or unconsented invite) must NEVER
- * be turned back On by an older saved localStorage value. An older saved choice must also never
- * replace a private room with public Open road. Conversely, a newer choice saved in storage
- * during navigation (especially Off) still wins.
+ * Returns null for a carried Off (arrival URL carries ?mp=0 so it stays Off); otherwise
+ * applies the shared arrival table with unstartedOverride=false.
  */
 export function resolveCrossingMultiplayer(
   handoff: MultiplayerChoice | null,
@@ -287,35 +286,10 @@ export function resolveCrossingMultiplayer(
   arrivedStored?: StoredMultiplayerChoice | null,
 ): MultiplayerChoice | null {
   if (!handoff || !handoff.on) return null;
-  if (arrivedStored !== undefined) {
-    if (!arrivedStored) {
-      if (departedStored === null) return handoff;
-      if (!handoff.room) return { on: false, room: null };
-      return handoff;
-    }
-    if (!arrivedStored.choice) {
-      if (departedStored && departedStored.choice === null && departedStored.at === arrivedStored.at) return handoff;
-      if (!handoff.room || departedStored?.choice) return { on: false, room: null };
-      return handoff;
-    }
-    // Stored Off on arrival always wins over a carried On, public or private.
-    if (!arrivedStored.choice.on) return arrivedStored.choice;
-    // A carried public Open road never overrides a stored private room on arrival.
-    if (!handoff.room && arrivedStored.choice.room) return arrivedStored.choice;
-    if (departedStored) {
-      if (sameMultiplayerChoice(departedStored.choice, arrivedStored.choice) && departedStored.at === arrivedStored.at) {
-        return handoff;
-      }
-      return arrivedStored.choice;
-    }
-    if (handoff.room && !arrivedStored.choice.room) return handoff;
-    return arrivedStored.choice;
-  }
-  if (!stored) return handoff.room ? handoff : { on: false, room: null };
-  if (!stored.on) return stored;
-  if (!handoff.room && stored.room) return stored;
-  if (handoff.room && !stored.room) return handoff;
-  return stored;
+  const arrived: StoredMultiplayerChoice | null = arrivedStored !== undefined
+    ? arrivedStored
+    : stored !== null ? { choice: stored, at: null } : null;
+  return resolveMultiplayerArrival(handoff, arrived, departedStored, false);
 }
 
 /** Reconcile arrival URL query parameters with the restored multiplayer choice so a later reload keeps it. */

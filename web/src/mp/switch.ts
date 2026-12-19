@@ -1,5 +1,11 @@
 import { readHandle, inventedName } from './social';
 import { readSite } from '../site';
+import {
+  sameStoredSnapshot,
+  type MultiplayerChoice,
+  type StoredMultiplayerChoice,
+} from './choice';
+export type { MultiplayerChoice, StoredMultiplayerChoice } from './choice';
 // Always loaded, but the connection and car pictures load only after a player chooses On.
 import type * as THREE from 'three';
 import type { Multiplayer, MultiplayerHost } from './index';
@@ -71,13 +77,6 @@ export const consentAfterSwitch = (before: boolean, enabled: boolean, titleCard:
   titleCard ? false : enabled ? true : before;
 const titleShowing = (): boolean => { const t = document.getElementById('title'); return !!t && !t.hidden; };
 
-export interface MultiplayerChoice { readonly on: boolean; readonly room: string | null }
-export interface StoredMultiplayerChoice { readonly choice: MultiplayerChoice | null; readonly at: string | null }
-
-const sameChoice = (a: MultiplayerChoice | null, b: MultiplayerChoice | null): boolean =>
-  a === b || (!!a && !!b && a.on === b.on && a.room === b.room);
-const sameSnapshot = (a: StoredMultiplayerChoice, b: StoredMultiplayerChoice): boolean =>
-  sameChoice(a.choice, b.choice) && a.at === b.at;
 const readStoredRoom = (raw: string | null): { valid: true; room: string | null } | { valid: false } => {
   if (raw === null || raw === '') return { valid: true, room: null };
   const parsed = roomCode(raw);
@@ -166,7 +165,7 @@ export function multiplayerSwitch(host: Host) {
       failOff();
       return false;
     }
-    if (latest?.choice && (!base || !sameSnapshot(base, latest))) {
+    if (latest?.choice && (!base || !sameStoredSnapshot(base, latest))) {
       observedStored = latest;
       if (!latest.choice.on) {
         failOff(latest.choice.room ?? '');
@@ -232,7 +231,7 @@ export function multiplayerSwitch(host: Host) {
     const nextRoom = latest.choice.room ?? '';
     if (code && !nextRoom) {
       syncUrl();
-    } else if ((!departed || !sameSnapshot(departed, latest)) && nextRoom !== code) {
+    } else if ((!departed || !sameStoredSnapshot(departed, latest)) && nextRoom !== code) {
       code = nextRoom;
       syncUrl();
     }
@@ -357,7 +356,7 @@ export function multiplayerSwitch(host: Host) {
     get unstartedOverride(): boolean {
       if (savedOnPage || consent) return false;
       const now = readStoredSnapshot();
-      return observedStored === null ? now === null : !!now && sameSnapshot(observedStored, now);
+      return observedStored === null ? now === null : !!now && sameStoredSnapshot(observedStored, now);
     },
     restoreChoice(choice: MultiplayerChoice): void { change(choice.on, roomCode(choice.room ?? '') ?? ''); },
     /** Dev checks can inspect the live instance, without importing it while Off. */
