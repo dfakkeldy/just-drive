@@ -72,6 +72,7 @@ const mutants=[
  ['yard props score nothing',"'prop:fence': 30,","'prop:fence': 0,",'score-rules'],
  ['fact has no place','x, z, witnessed: forceWitnessed || this.witness(x, z) });','});','shift'],
  ['nobody witnesses','witnessed: forceWitnessed || this.witness(x, z)','witnessed: forceWitnessed','shift'],
+ ['a seen call is not witnessed','this.speed, landing, !!c.seen);','this.speed, landing);','shift'],
  ['a drift is never witnessed','witnessed: this.witness(d.x1, d.z1)','witnessed: false','shift'],
  ['no Boss line',"const boss = this.boss?.line() ?? '';","const boss = '';",'fired'],
  ['no Boss summary','      ...this.boss ? [this.boss.summary()] : [],\n','','fired'],
