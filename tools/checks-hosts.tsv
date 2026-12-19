@@ -435,3 +435,6 @@ building-solids-browser	unproven	no	Hardware WebGL desktop 1280x720 and phone LO
 mail-cannon	portable	yes	Pure Node rules and real Mail/Props/Shift/ScoreStream/Feedback integration check; runs in CI without data/
 mail-cannon-mutations	portable	yes	Eleven in-memory mutants for Mail Cannon rules, mailbox body hit, stuffed bounce, score-rules sizing, feedback protected places, Get Fired award parity and shift reporting; runs in CI without data/
 mail-cannon-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 LOW proof for Mail Cannon throws, score-stream events, HUD clearance, Judique mail and Just Drive / Port Hood isolation
+cattle-rustling	portable	yes	Pure Node cattle rustling rules and ScoreStream/ScoreBook/Feedback/board-rules integration check; runs in CI without data/
+cattle-rustling-mutations	portable	yes	Sixteen in-memory mutants for cattle rustling rules and score-rules guard; runs in CI without data/
+cattle-rustling-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 LOW proof for cow trailer boarding/drop, trailer-full refusal, Highland bull roof ride/drop, home restore and phone tap/HUD clearance

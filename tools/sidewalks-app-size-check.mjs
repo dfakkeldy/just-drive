@@ -11,6 +11,7 @@ const scripts=dir=>Buffer.concat([readFileSync(dir+'/app.js'),...(existsSync(dir
 const base=resolve(out,'source-main');let created=false;const report={baseRef,limit,flags:{MMM_PUBLIC:'1',VITE_MP:'1'},builds:[]};
 try{
  run('git',['worktree','add','--detach',base,baseRef]);created=true;report.resolvedBase=run('git',['rev-parse','HEAD'],{cwd:base}).toString().trim();run('ln',['-s',resolve(root,'web/node_modules'),base+'/web/node_modules']);
+ const hasData=existsSync(resolve(root,'data'));if(hasData)run('ln',['-s',resolve(root,'data'),base+'/data']);
  for(const [label,source]of [['main',base],['head',root]]){
   const dest=resolve(out,label);mkdirSync(dest,{recursive:true});const env={...process.env,MMM_PUBLIC:'1',VITE_MP:'1',ARTIFACT_OUT:dest,SITE_OUT:dest};delete env.MMM_MUTATION;
   writeFileSync(out+'/'+label+'.log',run('npx',['--no-install','vite','build','-c','vite.artifact.config.ts'],{cwd:source+'/web',env}));const b=scripts(dest);report.builds.push({label,raw:b.length,gzip:gz(b),sha256:sha(b)});
@@ -30,5 +31,5 @@ try{
  report.delta=gz(head)-gz(main);report.pass=true;console.log('PASS exact public SITE gzip delta',report.delta,'<=',limit,'and no payloads; payload and entropy-growth mutants rejected');
 }finally{
  writeFileSync(out+'/size.json',JSON.stringify(report,null,2)+'\n');console.log('Evidence kept at '+out);
- if(created){unlinkSync(base+'/web/node_modules');run('git',['worktree','remove',base]);}
+ if(created){if(existsSync(base+'/data'))unlinkSync(base+'/data');unlinkSync(base+'/web/node_modules');run('git',['worktree','remove',base]);}
 }

@@ -15,6 +15,10 @@ import {
   NEAR_MISS_CONTACT_GAP, NEAR_MISS_GLOBAL_COOLDOWN, NEAR_MISS_MAX_GAP, NEAR_MISS_MIN_SPEED,
 } from './stunt-score-rules';
 import { MAIL_CANNON_KIND, MAIL_CANNON_MAX_SIZE, mailCannonHitCode, mailCannonHitFromCode } from './mail-cannon-rules';
+import {
+  CATTLE_KIND, CATTLE_MAX_DISTANCE, CATTLE_MAX_PER_RUN, CATTLE_MAX_SIZE, CATTLE_MIN_DISTANCE, CATTLE_MIN_GAP_SECONDS,
+  cattleModeCode, cattleModeFromCode,
+} from './cattle-rules';
 import type { ScoreEvent } from './score-events';
 import { inventedName, readHandle } from './mp/social';
 
@@ -58,7 +62,8 @@ export type WireEvent =
   | [kind: string, time: number, length: number, angle: number, speed: number, loose: number, clean: number]
   | [kind: 'airtime', time: number, seconds: number, length: number, clean: number]
   | [kind: 'nearMiss', time: number, clearance: number, speed: number, moving: number]
-  | [kind: string, time: number, distance: number, speed: number, hit: number];
+  | [kind: string, time: number, distance: number, speed: number, hit: number]
+  | [kind: 'cattleRustle', time: number, distance: number, mode: number];
 export const wireEvent = (e: ScoreEvent): WireEvent => e.kind === 'drift' && e.drift
   ? [e.kind, e.time, e.drift.length, e.drift.angle, e.speed, looseSurface(e.drift.surface) ? 1 : 0, e.drift.clean ? 1 : 0]
   : e.kind === 'airtime' && e.jump
@@ -67,10 +72,16 @@ export const wireEvent = (e: ScoreEvent): WireEvent => e.kind === 'drift' && e.d
       ? ['nearMiss', e.time, e.nearMiss.clearance, e.nearMiss.speed, e.nearMiss.target === 'traffic' ? 1 : 0]
       : e.kind === MAIL_CANNON_KIND && e.mailCannon
         ? [e.kind, e.time, e.mailCannon.distance, e.mailCannon.speed, mailCannonHitCode(e.mailCannon.hit)]
-        : [e.kind, e.time];
+        : e.kind === CATTLE_KIND && e.cattle
+          ? ['cattleRustle', e.time, e.cattle.distance, cattleModeCode(e.cattle)]
+          : [e.kind, e.time];
 /** A sent fact as the score rules hear it: on the route (a protected place is never sent), with its size facts. */
 function asEvent(w: WireEvent): ScoreEvent {
   if (w.length === 2) return { kind: w[0], place: 'route', speed: 0, time: w[1] };
+  if (w[0] === CATTLE_KIND) {
+    const [, time, distance, mode] = w as ['cattleRustle', number, number, number];
+    return { kind: CATTLE_KIND, place: 'route', speed: 0, time, cattle: { distance, ...cattleModeFromCode(mode) } };
+  }
   if (w[0] === 'airtime') {
     const [, time, seconds, length, clean] = w as ['airtime', number, number, number, number];
     return { kind: 'airtime', place: 'route', speed: 0, time, jump: { seconds, length, peak: 0, speed: 0, clean: clean === 1, wheelsDown: clean === 1, roll: 0, pitch: 0, x0: 0, z0: 0, x1: 0, z1: 0 } };
@@ -89,11 +100,12 @@ function asEvent(w: WireEvent): ScoreEvent {
 }
 /** A well-formed sent fact: a kind and a time; drifts, jumps, near misses and Mail Cannon throws also carry their measurements. */
 const wellFormed = (e: unknown): boolean => Array.isArray(e) && typeof e[0] === 'string' && finite(e[1]) && (
-  e.length === 2 && e[0] !== 'airtime' && e[0] !== 'nearMiss'
+  e.length === 2 && e[0] !== 'airtime' && e[0] !== 'nearMiss' && e[0] !== CATTLE_KIND
   || e.length === 7 && e[0] === 'drift' && e.slice(2, 5).every(v => finite(v) && v >= 0) && (e[5] === 0 || e[5] === 1) && (e[6] === 0 || e[6] === 1)
   || e.length === 5 && e[0] === 'airtime' && finite(e[2]) && e[2] >= JUMP_MIN_SECONDS && finite(e[3]) && e[3] >= JUMP_MIN_LENGTH && (e[4] === 0 || e[4] === 1)
   || e.length === 5 && e[0] === 'nearMiss' && finite(e[2]) && e[2] > NEAR_MISS_CONTACT_GAP && e[2] <= NEAR_MISS_MAX_GAP && finite(e[3]) && e[3] >= NEAR_MISS_MIN_SPEED && (e[4] === 0 || e[4] === 1)
   || e.length === 5 && e[0] === MAIL_CANNON_KIND && finite(e[2]) && e[2] >= 0 && finite(e[3]) && e[3] >= 0 && (e[4] === 0 || e[4] === 1 || e[4] === 2)
+  || e.length === 4 && e[0] === CATTLE_KIND && finite(e[2]) && e[2] >= CATTLE_MIN_DISTANCE && e[2] <= CATTLE_MAX_DISTANCE && (e[3] === 0 || e[3] === 1 || e[3] === 2)
 );
 
 /** What the game says its run scored. The server scores the facts again and never stores a claim. */
@@ -148,6 +160,7 @@ const BIGGEST: Readonly<Record<string, number>> = {
   airtime: JUMP_MARKS.most * JUMP_MARKS.clean,
   nearMiss: NEAR_MISS_MARKS.most,
   [MAIL_CANNON_KIND]: MAIL_CANNON_MAX_SIZE,
+  [CATTLE_KIND]: CATTLE_MAX_SIZE,
 };
 // Only what a Today's run can send counts: the Boss's bonus would loosen the bound for nothing.
 const BEST_FACTS: readonly number[] = Object.freeze(Object.entries(POINTS).filter(([kind]) => !NOT_DAILY.includes(kind)).flatMap(([kind, base]) => {
@@ -221,7 +234,7 @@ export function judgePost(body: unknown, area: string, date: string, now: number
   if (squares.length !== CARD_SIZE) return no('card');
   const events = body.events as WireEvent[], played = body.played;
   if (played < 0 || played > plan.limit) return no('events');
-  let last = 0, lastAirtime = -Infinity, lastNearMiss = -Infinity;
+  let last = 0, lastAirtime = -Infinity, lastNearMiss = -Infinity, lastCattle = -Infinity, cattleCount = 0;
   for (let i = 0; i < events.length; i++) {
     const ev = events[i], [kind, time] = ev;
     if (!SENT_KINDS.includes(kind) || time < last || time > played + SLACK) return no('events');
@@ -234,6 +247,10 @@ export function judgePost(body: unknown, area: string, date: string, now: number
     } else if (kind === 'nearMiss') {
       if (time - lastNearMiss < NEAR_MISS_GLOBAL_COOLDOWN - .05) return no('events');
       lastNearMiss = time;
+    } else if (kind === CATTLE_KIND) {
+      cattleCount++;
+      if (cattleCount > CATTLE_MAX_PER_RUN || time - lastCattle < CATTLE_MIN_GAP_SECONDS - .05) return no('events');
+      lastCattle = time;
     }
     last = time;
   }

@@ -34,7 +34,7 @@ function makePost(events, { date = DATE, area = 'mabou', supply = ALL, played = 
     claim: claim ?? { points: r.total, step: r.step, time: r.firedAt ?? played, squares: r.filled }, handle, device: dev };
 }
 const KINDS = Object.keys(POINTS).filter(k => SENT_KINDS.includes(k));
-const PLAIN_KINDS = KINDS.filter(k => k !== 'airtime' && k !== 'nearMiss');
+const PLAIN_KINDS = KINDS.filter(k => k !== 'airtime' && k !== 'nearMiss' && k !== 'cattleRustle');
 /** A busy honest run: a fact every so often, now and then a burst, up to the time limit. */
 function honest(random, count = 200, until = DAILY_LIMIT - 1) {
   const out = []; let t = 1 + random() * 3;
@@ -100,15 +100,15 @@ await ok('the server stores its own score: a lower claim is taken at the rulesâ€
 await ok('the ceiling: the score rulesâ€™ most for a run of that length, which no run reaches, and which grows with the time', () => {
   assert.ok(ceiling(0) < ceiling(1) && ceiling(1) <= ceiling(5) && ceiling(5) <= ceiling(60) && ceiling(60) <= ceiling(DAILY_LIMIT), 'grows with the run, then holds (each kind pays less the more it is done)');
   assert.equal(MAX_RUN, ceiling(DAILY_LIMIT));
-  assert.ok(ceiling(0) < ceiling(1) && ceiling(1) < MAX_RUN && MAX_RUN < 140000 && MAX_RUN > LADDER.at(-1).at, `${ceiling(1)} ${MAX_RUN}`);
+  assert.ok(ceiling(0) < ceiling(1) && ceiling(1) < MAX_RUN && MAX_RUN < 155000 && MAX_RUN > LADDER.at(-1).at, `${ceiling(1)} ${MAX_RUN}`);
   assert.ok(ceiling(0) >= bingoBonus(LINES.length, true));
   // Greedy runs that try hardest: every kind in a burst at the top rung, repeated as fast as the burst rule allows.
   for (let s = 0; s < 40; s++) {
     const random = rng(100 + s), events = []; let t = 0;
-    // Every drift and Mail Cannon throw as big as the rules pay one.
+    // Every drift, stunt, Mail Cannon throw and cattle move as big as the rules pay one.
     while (events.length < MAX_EVENTS && t < DAILY_LIMIT) {
       const kind = KINDS[Math.floor(random() * KINDS.length)];
-      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'airtime' ? [kind, t, 4, 60, 1] : kind === 'nearMiss' ? [kind, t, 0.1, 40, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
+      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'airtime' ? [kind, t, 4, 60, 1] : kind === 'nearMiss' ? [kind, t, 0.1, 40, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : kind === 'cattleRustle' ? [kind, t, 400, 2] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
     }
     const plan = dailyPlan(DATE, 'mabou'), r = replay(drawCard(plan.seed, supplyFor(plan, ALL)), events);
     assert.ok(r.total <= ceiling(Math.min(DAILY_LIMIT, t)), `${r.total} within ${ceiling(t)}`);
@@ -172,7 +172,9 @@ await ok('the event list: only kinds that score, in order, inside the run, no mo
     'a bare airtime': ['airtime', 4], 'a bare nearMiss': ['nearMiss', 5],
     'a too-short airtime': ['airtime', 4, 0.3, 12, 1], 'a too-short jump length': ['airtime', 4, 0.8, 4.5, 1],
     'a touching nearMiss': ['nearMiss', 5, 0.01, 18, 1], 'a wide nearMiss': ['nearMiss', 5, 1.5, 18, 1], 'a slow nearMiss': ['nearMiss', 5, 0.5, 9, 1],
-    'mailCannon size on another kind': ['rut', 3, 18, 15, 2], 'mailCannon negative distance': ['mailCannon', 3, -2, 15, 2], 'mailCannon bad hit code': ['mailCannon', 3, 18, 15, 3] }))
+    'mailCannon size on another kind': ['rut', 3, 18, 15, 2], 'mailCannon negative distance': ['mailCannon', 3, -2, 15, 2], 'mailCannon bad hit code': ['mailCannon', 3, 18, 15, 3],
+    'bare cattleRustle': ['cattleRustle', 6], 'cattleRustle too short': ['cattleRustle', 6, 12, 1], 'cattleRustle too far': ['cattleRustle', 6, 20000, 2],
+    'cattleRustle bad mode': ['cattleRustle', 6, 150, 3], 'cattleRustle size on another kind': ['rut', 6, 150, 1] }))
     assert.deepEqual(judge({ ...makePost(base), events: [e] }), { ok: false, error: 'shape' }, name);
   const stunts = [['airtime', 4, 1.4, 22, 1], ['nearMiss', 8, 0.35, 22, 1], ['rut', 12]];
   const smallStunts = [['airtime', 4, 0.5, 6.5, 0], ['nearMiss', 8, 1.1, 11.5, 0], ['rut', 12]];
@@ -182,7 +184,14 @@ await ok('the event list: only kinds that score, in order, inside the run, no mo
     'airtime before flight could finish': [['airtime', 0.3, 0.8, 12, 1]],
     'overlapping airtimes': [['airtime', 3, 0.9, 14, 1], ['airtime', 3.4, 0.8, 12, 1]],
     'nearMiss inside global cooldown': [['nearMiss', 3, 0.5, 18, 1], ['nearMiss', 3.8, 0.5, 18, 1]],
+    'cattleRustle too fast back to back': [['cattleRustle', 10, 120, 1], ['cattleRustle', 12, 120, 2]],
+    'cattleRustle over per-run cap': Array.from({ length: 7 }, (_, i) => ['cattleRustle', 10 + i * 10, 120, 0]),
   })) assert.deepEqual(judge(makePost(events)), { ok: false, error: 'events' }, name);
+  // Cattle rustling carries straight-line distance and mode (0 led, 1 trailer, 2 bull on roof); roof/trailer beat short walks.
+  const cattleBig = [['cattleRustle', 10, 260, 2], ['cattleRustle', 25, 220, 1]];
+  const cattleSmall = [['cattleRustle', 10, 30, 0], ['cattleRustle', 25, 30, 0]];
+  const catBig = judge(makePost(cattleBig)), catSmall = judge(makePost(cattleSmall));
+  assert.equal(catBig.ok, true); assert.equal(catSmall.ok, true); assert.ok(catBig.row.points > catSmall.row.points, 'cattle distance and carrier bonus are paid on the server');
   // Mail Cannon throws carry distance, speed and hit code; clean beats fallout and matches server replay.
   const cannons = [['mailCannon', 3, 18, 16, 2], ['mailCannon', 9, 18, 16, 0]];
   const cv = judge(makePost(cannons)), cPlain = judge(makePost(cannons.map(([k, t]) => [k, t])));

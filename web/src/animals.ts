@@ -22,13 +22,25 @@ export interface Rig {
   hoofSoles?: readonly THREE.Vector3[]; legRestY?: readonly number[];
   neck: THREE.Group | null; legs: THREE.Group[]; ears: THREE.Group[]; eyes: THREE.Mesh[]; jaw: THREE.Mesh | null;
 }
-interface Grazier { kind: Stock; rig: Rig; home: Point; phase: number; }
+/** Handle exposed to cattle-rustling.ts so Animals still owns home poses, GLB swaps and photo spots. */
+export interface RustleAnimalHandle {
+  readonly id: string;
+  readonly kind: 'cow' | 'bull';
+  readonly homeX: number;
+  readonly homeZ: number;
+  readonly homeHeading: number;
+  rig: Rig;
+  controlled: boolean;
+  aboard: boolean;
+  restoreHome(): void;
+}
+interface Grazier { kind: Stock; rig: Rig; home: Point; phase: number; rustle?: RustleAnimalHandle; }
 interface Resident {
   decor: THREE.Group | null; herd: Grazier[]; fieldReady: boolean; buildAfter: number; lastActiveAt: number; side: number; direction: number;
   kind: Kind; place: Place; home: Point; spot: RoadHit; along: number; roof: number;
   rig: Rig | null; state: State; timer: number; away: number; met: boolean;
   honks: number; travel: number; pause: number; moving: boolean; sit: number; down: number;
-  homeHeading?: number;
+  homeHeading?: number; rustle?: RustleAnimalHandle;
 }
 const clamp = THREE.MathUtils.clamp;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -382,6 +394,67 @@ export class Animals {
   private bullIsBlender = false;
   private bullLookTarget: { x: number; z: number } | null = null;
   private bullHeadOffset = 0;
+  private readonly rustleList: RustleAnimalHandle[] = [];
+  /** Optional callback fired when protect() stops the vehicle from bumping a cow or the Highland bull. */
+  onCattleContact: ((id: string, speed: number) => void) | null = null;
+
+  /** Live rustleable cattle (road cow, pasture cows and Highland bull) whose home poses remain owned by Animals. */
+  rustleAnimals(): readonly RustleAnimalHandle[] {
+    for (const a of this.residents) {
+      if ((a.kind === 'cow' || a.kind === 'bull') && a.rig && !a.rustle) {
+        const id = a.kind === 'bull' ? 'bull:highland' : 'cow:road';
+        const homeHeading = a.kind === 'bull' ? a.spot.heading - a.side * Math.PI / 2 : (a.homeHeading ?? a.spot.heading);
+        const handle: RustleAnimalHandle = {
+          id, kind: a.kind, homeX: a.home.x, homeZ: a.home.z, homeHeading,
+          rig: a.rig, controlled: false, aboard: false,
+          restoreHome: () => {
+            handle.controlled = false; handle.aboard = false;
+            a.state = 'home'; a.timer = 0; a.met = false; a.moving = false;
+            const rig = a.rig; if (!rig) return;
+            const h = this.animalGround(a.home.x, a.home.z, true) ?? rig.root.position.y;
+            rig.root.position.set(a.home.x, h + a.roof, a.home.z);
+            rig.root.rotation.set(0, -homeHeading, 0);
+            rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0);
+            for (let i = 0; i < rig.legs.length; i++) {
+              rig.legs[i].position.y = rig.legRestY?.[i] ?? rig.shoulder * .63;
+              rig.legs[i].rotation.x = 0;
+            }
+            this.groundRig(rig, true, true);
+          },
+        };
+        a.rustle = handle;
+        this.rustleList.push(handle);
+      }
+      if (a.kind === 'cow') {
+        for (let idx = 0; idx < a.herd.length; idx++) {
+          const g = a.herd[idx];
+          if ((g.kind === 'cow' || g.kind === 'highland') && !g.rustle) {
+            const id = `cow:herd:${idx}`;
+            const homeHeading = -g.rig.root.rotation.y;
+            const handle: RustleAnimalHandle = {
+              id, kind: 'cow', homeX: g.home.x, homeZ: g.home.z, homeHeading,
+              rig: g.rig, controlled: false, aboard: false,
+              restoreHome: () => {
+                handle.controlled = false; handle.aboard = false;
+                const h = this.terrain.heightAt(g.home.x, g.home.z) ?? g.rig.root.position.y;
+                g.rig.root.position.set(g.home.x, h, g.home.z);
+                g.rig.root.rotation.set(0, -homeHeading, 0);
+                g.rig.body.position.set(0, 0, 0); g.rig.body.rotation.set(0, 0, 0);
+                for (let i = 0; i < g.rig.legs.length; i++) {
+                  g.rig.legs[i].position.y = g.rig.legRestY?.[i] ?? g.rig.shoulder * .63;
+                  g.rig.legs[i].rotation.x = 0;
+                }
+                this.groundRig(g.rig, true);
+              },
+            };
+            g.rustle = handle;
+            this.rustleList.push(handle);
+          }
+        }
+      }
+    }
+    return this.rustleList;
+  }
 
   /** Attach an optional accessory (e.g. seasonal hat) to the Highland bull's rig, now and after GLB load. */
   setBullAccessory(attach: ((rig: Rig, blender: boolean) => void) | null): void {
@@ -618,18 +691,20 @@ export class Animals {
             this.group.remove(fallback.root);
             fallback.root.traverse(node => { if (node instanceof THREE.Mesh) node.geometry.dispose(); });
             this.group.add(rig.root); a.rig = rig;
+            if (a.rustle) a.rustle.rig = rig;
           }).catch(error => { console.warn('The Blender Highland bull did not load. The built-in bull is used instead.', error); });
         }
         if (a.kind === 'guardian') { a.decor = this.scenery(a); this.group.add(a.decor); }
       }
       const rig = a.rig, p = rig.root.position, d = distance(p, vehicle);
-      rig.root.visible = distance(p, camera.position) < 650;
+      const controlled = !!a.rustle?.controlled;
+      rig.root.visible = controlled || distance(p, camera.position) < 650;
       if (a.decor) a.decor.visible = distance(a.home, vehicle) < 650;
-      for (const g of a.herd) g.rig.root.visible = distance(g.home, vehicle) < 650;
-      if (distance(p, vehicle) > 300 && distance(a.home, vehicle) > 300) continue;
+      for (const g of a.herd) g.rig.root.visible = !!g.rustle?.controlled || distance(g.home, vehicle) < 650;
+      if (!controlled && distance(p, vehicle) > 300 && distance(a.home, vehicle) > 300) continue;
       const elapsed = this.time - a.lastActiveAt; a.lastActiveAt = this.time;
       // Resume the walk home after a culled interval, so the next pass starts in the yard.
-      if (elapsed > 1 && (a.kind === 'guardian' || a.kind === 'cow') && a.state !== 'home') {
+      if (!controlled && elapsed > 1 && (a.kind === 'guardian' || a.kind === 'cow') && a.state !== 'home') {
         const homeDistance = distance(p, a.home), seconds = Math.max(0, elapsed - (a.kind === 'guardian' && (a.state === 'watch' || a.state === 'chase') ? 8 : 0));
         const step = Math.min(homeDistance, seconds * (a.kind === 'guardian' ? 1.5 : .6));
         if (homeDistance > .001) { p.x += (a.home.x - p.x) / homeDistance * step; p.z += (a.home.z - p.z) / homeDistance * step; }
@@ -638,6 +713,10 @@ export class Animals {
       }
       a.moving = false;
       const stopped = !this.drone && Math.hypot(vehicle.vx, vehicle.vz) < 0.08;
+      if (controlled) {
+        if (a.kind === 'cow') this.pasture(dt, a, vehicle, stopped);
+        continue;
+      }
       if (a.kind === 'cat' || a.kind === 'pom') this.roadResident(a, dt, vehicle, stopped, d);
       else if (a.kind === 'roofcat') { if (stopped && d < 30) a.timer += dt; else a.timer = 0; }
       else if (a.kind === 'guardian') this.guardian(a, dt, vehicle, d);
@@ -779,7 +858,10 @@ export class Animals {
   }
 
   private pasture(dt: number, a: Resident, v: Vehicle, stopped: boolean) {
-    for (const grazer of a.herd) this.graze(dt, grazer.rig, grazer.home, grazer.phase, v, stopped);
+    for (const grazer of a.herd) {
+      if (grazer.rustle?.controlled) continue;
+      this.graze(dt, grazer.rig, grazer.home, grazer.phase, v, stopped);
+    }
     if (a.kind === 'farm' && a.rig) this.graze(dt, a.rig, a.home, 9, v, stopped);
   }
 
@@ -1005,7 +1087,7 @@ export class Animals {
     const fx = Math.sin(v.heading) * direction, fz = -Math.cos(v.heading) * direction;
     let brake = 0;
     for (const a of this.residents) {
-      if (!a.rig || distance(a.rig.root.position, v) > 300) continue;
+      if (!a.rig || a.rustle?.aboard || distance(a.rig.root.position, v) > 300) continue;
       // Animal test demos also stop at the yard or roof, so the welcome can be seen.
       const visiting = this.demo && this.requested === a.kind && (a.kind === 'retriever' || a.kind === 'bernese' || a.kind === 'roofcat' || a.kind === 'farm' || a.kind === 'cow' && a.state === 'home');
       if (a.roof > 0 && !visiting) continue;
@@ -1037,15 +1119,24 @@ export class Animals {
   }
 
   private protect(v: Vehicle) {
+    const speed = Math.hypot(v.vx, v.vz);
     for (const a of this.residents) {
       if (a.roof || !a.rig) continue;
-      this.protectPoint(v, a.rig.root.position, a.kind === 'cow' || a.kind === 'bull' || a.kind === 'farm' ? 1.2 : a.kind === 'guardian' ? .55 : a.kind === 'bernese' || a.kind === 'retriever' ? .4 : .25);
-      for (const g of a.herd) this.protectPoint(v, g.rig.root.position, g.kind === 'cow' || g.kind === 'highland' ? 1.2 : .5);
+      if (!a.rustle?.aboard) {
+        const hit = this.protectPoint(v, a.rig.root.position, a.kind === 'cow' || a.kind === 'bull' || a.kind === 'farm' ? 1.2 : a.kind === 'guardian' ? .55 : a.kind === 'bernese' || a.kind === 'retriever' ? .4 : .25);
+        if (hit && a.rustle) this.onCattleContact?.(a.rustle.id, speed);
+      }
+      for (const g of a.herd) {
+        if (g.rustle?.aboard) continue;
+        const hit = this.protectPoint(v, g.rig.root.position, g.kind === 'cow' || g.kind === 'highland' ? 1.2 : .5);
+        if (hit && g.rustle) this.onCattleContact?.(g.rustle.id, speed);
+      }
     }
   }
 
-  private protectPoint(v: Vehicle, p: Point, radius: number) {
-    if (distance(v, p) > 35) return;
+  private protectPoint(v: Vehicle, p: Point, radius: number): boolean {
+    if (distance(v, p) > 35) return false;
+    let touched = false;
     const fx = Math.sin(v.heading), fz = -Math.cos(v.heading), rx = Math.cos(v.heading), rz = Math.sin(v.heading);
     const width = 1.05 + radius, end = 4.6 + radius;
     // Sweep the expanded car rectangle over its last step, including reverse and sideways slides.
@@ -1060,7 +1151,7 @@ export class Animals {
       if (Math.abs(dr) > .00001) { const t1 = (startR - width) / dr, t2 = (startR + width) / dr; enter = Math.max(enter, Math.min(t1, t2)); leave = Math.min(leave, Math.max(t1, t2)); }
       else if (Math.abs(startR) >= width) leave = -1;
       if (enter <= leave && leave >= 0 && enter <= 1 && (Math.abs(startF) >= end || Math.abs(startR) >= width)) {
-        const t = Math.max(0, enter - .001); v.place(this.lastVehicle.x + moveX * t, this.lastVehicle.z + moveZ * t, v.heading,v.y); v.speed = 0;
+        const t = Math.max(0, enter - .001); v.place(this.lastVehicle.x + moveX * t, this.lastVehicle.z + moveZ * t, v.heading,v.y); v.speed = 0; touched = true;
       }
     }
     const dx = p.x - v.x, dz = p.z - v.z, f = dx * fx + dz * fz, r = dx * rx + dz * rz;
@@ -1069,7 +1160,8 @@ export class Animals {
       if (width - Math.abs(r) < end - Math.abs(f) && Math.abs(r) > .15) {
         const shift = (width - Math.abs(r)) * (r < 0 ? -1 : 1); v.place(v.x - rx * shift, v.z - rz * shift, v.heading,v.y);
       } else { const shift = (end - Math.abs(f)) * (f < 0 ? -1 : 1); v.place(v.x - fx * shift, v.z - fz * shift, v.heading,v.y); }
-      v.speed = 0;
+      v.speed = 0; touched = true;
     }
+    return touched;
   }
 }

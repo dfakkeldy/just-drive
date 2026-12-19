@@ -5,6 +5,7 @@ import { CLOCK_FACTOR, END_TIME, START_TIME } from './shift-rules';
 import { LADDER, ScoreBook, offenceLabel, progress, readBest, saveBest, stepName, timeLeftText, topOffences, type BestRun } from './score-rules';
 import { SANTA_OFFENCE_KIND, santaOffenceLine } from './santa-rules';
 import { mailCannonFiredTag } from './mail-cannon-rules';
+import { cattleFiredTag } from './cattle-rules';
 import { setHud } from './hud-text';
 import type { Shift } from './shift';
 
@@ -111,7 +112,7 @@ export class FiredRun {
     const r = this.book.add(e);
     this.lastEvent = { event: e, points: r.points };
     this.calls?.hear(e, r.stepUp);
-    if (r.points) this.last = { text: `${r.points > 0 ? '+' : '−'}${fmt(Math.abs(r.points))} ${offenceLabel(e.kind)}${e.drift?.clean || e.jump?.clean ? ' · clean' : ''}${e.mailCannon ? mailCannonFiredTag(e.mailCannon) : ''}${r.points > 0 && e.witnessed ? ' · witnessed ×2' : r.firstOfKind ? ' · new' : ''}`, time: this.now };
+    if (r.points) this.last = { text: `${r.points > 0 ? '+' : '−'}${fmt(Math.abs(r.points))} ${offenceLabel(e.kind)}${e.drift?.clean || e.jump?.clean ? ' · clean' : ''}${e.mailCannon ? mailCannonFiredTag(e.mailCannon) : ''}${e.cattle ? cattleFiredTag(e.cattle) : ''}${r.points > 0 && e.witnessed ? ' · witnessed ×2' : r.firstOfKind ? ' · new' : ''}`, time: this.now };
     this.paintTime = 0;
     this.stepped(r.stepUp);
     if (e.kind === SANTA_OFFENCE_KIND && r.points > 0) {
