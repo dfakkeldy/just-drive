@@ -134,8 +134,8 @@ def main():
     assert receipt['manifestKeys'] == ['props', 'trees']
     assert all(e['before'] and e['sha256'] and e['before'] != e['sha256'] for e in receipt['files'])
     names = {Path(e['file']).relative_to(patch.PACK) for e in receipt['files']}
-    tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings', 'building-foundations')}
-    assert len(tiles) == len(names) - 4
+    tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings', 'building-foundations', 'sidewalks-low', 'sidewalks-desktop')}
+    assert len(tiles) == len(names) - 6
     trees = {t for t in tiles if t.name.endswith('.t.bin')}
     assert trees and all(t.parent == Path('8') for t in trees)
     tiles -= trees
@@ -151,6 +151,10 @@ def main():
     if state == 'after':
         check_trees(pack)
         props = json.loads((pack / 'props.json').read_bytes())
+        plan = json.loads((patch.HERE / 'sidewalks/plan-pointtupper.json').read_bytes())
+        for quality in plan['plans']:
+            assert all(props['poles'][m['index']]['road'] != 1530 for m in quality['poleMoves'])
+            assert all(gap['reason'].startswith('road-') for gap in quality['skipped'])
         poles = {(p['road'], p['n']) for p in props['poles']}
         assert len(poles) == len(props['poles'])
         assert {n for road, n in poles if road == 1530} == set(range(18))

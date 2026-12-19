@@ -18,7 +18,20 @@ The check with `--delta` uses the game loader to compare building ids and
 confirm that the old companion gives no foundations on the new land.
 Trees stay more than 2 m beyond the corrected road edge.
 The road survey replaces poles on the split street. It also drops the
-guessed first pole of Sydney Road, which stands too near a real one. Heights and sidewalk companions stay separate.
+guessed first pole of Sydney Road, which stands too near a real one. Heights stay separate.
+
+The delta includes both Point Tupper sidewalk companions. The game checks
+the width correction tag on the roads it just loaded. Both lands have the
+same manifest bounds. Only Point Tupper waits for roads. The wide street
+requests a URL keyed by the companion hash. A wrong length or digest skips
+the layer.
+
+To reproduce the sidewalk files, select a disposable copy with this delta
+installed as the worktree's baked land. Run the recipe in tools/sidewalks.md
+twice in fresh output directories. Compare the Point Tupper plan and packed
+files under web/src and both companions under data/baked/areas/pointtupper.
+The packed file doubles as the desktop companion. Compression can differ
+between Node versions. Keep the other towns' original bytes.
 
 Use a disposable copy for the following commands. Keep the delta with
 its before directory for rollback. Stop other writers first.

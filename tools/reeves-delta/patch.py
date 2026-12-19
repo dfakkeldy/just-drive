@@ -146,6 +146,11 @@ def build(baked, output):
     (out / 'props.json').write_bytes(C.compact_json(props))
     fields(src, out, manifest, old, data)
     trees = trim_trees(src, out, manifest['trees'], data['roads'])
+    for quality, name in [('desktop', 'packed-pointtupper.json'), ('low', 'sidewalks-low.json')]:
+        dest = out / f'sidewalks-{quality}.json'
+        dest.write_bytes((HERE / 'sidewalks' / name).read_bytes())
+        if dest.stat().st_size > 1.02 * (src / dest.name).stat().st_size:
+            raise ValueError('Sidewalk download exceeds budget')
     files = []
     for path in sorted(out.rglob('*')):
         if path.is_file():

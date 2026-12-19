@@ -3186,13 +3186,25 @@
       "before": "ff3f60e6cdead18629cb6b246def0f609cc5237b7aac2ebd2e560c8eaa8e3a5d",
       "sha256": "343036e619634a23f2c46c0ab04fe87e44164b9b6ea7b34c9659829b9e3ba3c6",
       "bytes": 3982515
+    },
+    {
+      "file": "areas/pointtupper/sidewalks-desktop.json",
+      "before": "9a5850119b1e301bd51e17a9e7aa66821fd2aba37c3c7775b933e0b1c5787d34",
+      "sha256": "c7f14a1f251c9e6fc66796cae04256d49c3cc895c36474df8583386f65536441",
+      "bytes": 2079495
+    },
+    {
+      "file": "areas/pointtupper/sidewalks-low.json",
+      "before": "40a57b374860396643a7d8bcfc4d82701337b38f701fd89c269240b6268fb899",
+      "sha256": "85a6dedec7fe55e379a7cd350cf9ad70570a77cbdc2a4b67bc627d16b6427752",
+      "bytes": 640527
     }
   ],
   "counts": {
-    "replaced": 31,
+    "replaced": 33,
     "added": 0,
     "removed": 0,
-    "totalFiles": 31,
-    "totalBytes": 6153144
+    "totalFiles": 33,
+    "totalBytes": 8873166
   }
 }
