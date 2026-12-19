@@ -280,6 +280,24 @@ def expect_refuse(label, roads_in, area, obs, names, extra_token=None):
     check(False, f'{label} [refuse-none]: expected ValueError naming {names}, got normal return')
 
 
+def check_refusal(output, helpers, refusal):
+    with tempfile.TemporaryDirectory() as folder:
+        old = Path(folder) / 'roads.json'
+        old.write_bytes(b'old')
+        ns = dict(OUT=folder, os=os, contextlib=contextlib, roads=[dict(id=1, pts=[])], smooth_line=list, WASHBOARD=(),
+                  AREA=types.SimpleNamespace(id='test', legacy_manifest=True))
+        exec(compile(helpers, 'pipeline/23_bake_roads.py', 'exec'), ns)
+        with patch.object(dashcam_corrections, 'correct_road_widths', side_effect=refusal):
+            try:
+                exec(compile(ast.Module(body=[output], type_ignores=[]), 'pipeline/23_bake_roads.py', 'exec'), ns)
+            except BaseException as err:
+                check(err is refusal, 'Road step replaced the refusal')
+            else:
+                check(False, 'Road step swallowed the refusal')
+        check(old.read_bytes() == b'old', 'Refusal changed roads.json')
+        check(not (Path(folder) / 'roads.json.new').exists(), 'Refusal left roads.json.new')
+
+
 def check_road_bed_guard():
     """Execute the real MMM_ROAD_BED block from pipeline/23_bake_roads.py against stubbed road_ground."""
     tree = ast.parse((ROOT / 'pipeline/23_bake_roads.py').read_text(), filename='pipeline/23_bake_roads.py')
@@ -292,22 +310,8 @@ def check_road_bed_guard():
 
     # Refuse a street inside the real output block.
     output = next(n for n in main_fn.body if isinstance(n, ast.With))
-    refusal = ValueError('Main Street')
-    with tempfile.TemporaryDirectory() as folder:
-        old = Path(folder) / 'roads.json'
-        old.write_bytes(b'old')
-        ns = dict(OUT=folder, os=os, contextlib=contextlib, roads=[dict(id=1, pts=[])], smooth_line=list, WASHBOARD=(),
-                  AREA=types.SimpleNamespace(id='test', legacy_manifest=True))
-        exec(compile(helpers, 'pipeline/23_bake_roads.py', 'exec'), ns)
-        with patch.object(dashcam_corrections, 'correct_road_widths', side_effect=refusal):
-            try:
-                exec(compile(ast.Module(body=[output], type_ignores=[]), 'pipeline/23_bake_roads.py', 'exec'), ns)
-            except ValueError as err:
-                check(err is refusal, 'Road step replaced the refusal')
-            else:
-                check(False, 'Road step swallowed the refusal')
-        check(old.read_bytes() == b'old', 'Refusal changed roads.json')
-        check(not (Path(folder) / 'roads.json.new').exists(), 'Refusal left roads.json.new')
+    for refusal in (ValueError('Main Street'), KeyboardInterrupt()):
+        check_refusal(output, helpers, refusal)
 
     def run_snippet(roads, bed_env):
         moved = []
@@ -355,7 +359,7 @@ def main():
     plain = make_road(1, 'Main Street', straight)
     pieces = correct_road_widths([plain], 'test', obs)
     check(all('pavement' not in p for p in pieces), 'Plain street gained pavement')
-    for kind, pavement in [(1, 'worn'), (2, 'lane-paint'), (3, 'lane-paint'), (4, 'lane-paint')]:
+    for kind, pavement in [(1, 'worn'), (1, 'gravel'), (1, 'double-yellow'), (1, 'other'), (2, 'lane-paint'), (3, 'lane-paint'), (4, 'lane-paint')]:
         survey = dict(streets=[dict(street, pavement=pavement)])
         expect_refuse(f'{kind}-{pavement}', [dict(plain, kind=kind)], 'test', survey, 'Main Street')
     # Straight road with rule 7(a), 7(b), 7(c), fold-back trap, taper, online, outside, crossing, bridge, far twin.

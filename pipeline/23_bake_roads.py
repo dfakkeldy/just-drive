@@ -323,8 +323,9 @@ def comparison(prov, osm):
 
 @contextlib.contextmanager
 def road_output():
+    f = open(f'{OUT}/roads.json.new', 'w')
     try:
-        with open(f'{OUT}/roads.json.new', 'w') as f:
+        with f:
             yield f
         os.replace(f'{OUT}/roads.json.new', f'{OUT}/roads.json')
     except BaseException:
