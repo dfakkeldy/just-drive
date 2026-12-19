@@ -29,7 +29,7 @@
     "props": {
       "file": "props.json",
       "mailboxes": 971,
-      "poles": 4253,
+      "poles": 4252,
       "serviceDrops": 1726
     }
   },
@@ -151,8 +151,8 @@
     {
       "file": "areas/pointtupper/props.json",
       "before": "cde8372a8465e2dd304ed40acdd93b6f11bb4fdee053ad26c9b09e1efb4966ac",
-      "sha256": "6282b2f3ecdf4f99a3ad6e94a213d18a30c638a3b254c36671a62872677e6076",
-      "bytes": 758534
+      "sha256": "c9f61fb97e71af97205bc2f3e50ae09d70bd1582c115368951a8efe13322def6",
+      "bytes": 758434
     },
     {
       "file": "areas/pointtupper/roads.json",
@@ -166,6 +166,6 @@
     "added": 0,
     "removed": 0,
     "totalFiles": 21,
-    "totalBytes": 6110384
+    "totalBytes": 6110284
   }
 }

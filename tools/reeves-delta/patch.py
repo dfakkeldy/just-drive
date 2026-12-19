@@ -72,12 +72,7 @@ def power(roads, buildings, props, manifest, styles):
     view = p.props_view([dict(r) for r in roads], p.AREA.props_driveways)
     net = p.Network(view)
     safe = p.prop_safety(manifest['mid'], view, buildings, net)
-    # The survey replaces only poles on the split street.
-    street = [q for q in props['poles'] if q['road'] in pieces]
-    revised = p.observed_street_poles(view, street, AREA, safe)
-    kept = {id(q) for q in revised}
-    poles = [q for q in props['poles'] if q['road'] not in pieces or id(q) in kept]
-    poles.extend(q for q in revised if q not in street)
+    poles = p.observed_street_poles(view, props['poles'], AREA, safe)
     if len({(q['road'], q['n']) for q in poles}) != len(poles):
         raise ValueError('Duplicate pole id')
     drops = p.service_drops(net, poles, buildings, AREA, styles)
