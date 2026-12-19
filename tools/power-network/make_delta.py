@@ -78,6 +78,8 @@ def check_properties(source, overlay=None, baseline=None, require_after=False):
             # The one exception: AREA.public_pole_corrections (README "The filmed exception"). Every other public road
             # must keep its positions, compared directly. A corrected road must equal the baseline corrected, field by
             # field; a pack from before step 29's power output is compared uncorrected.
+            # A street in observed_poles.json with its surveyed width must hold its filmed poles.
+            before['poles'] = p.observed_street_poles(roads, before['poles'], area, lambda *_: True)
             fixed = {r['id'] for r, _ in (p.corrected_road(net, e) for e in p.AREA.public_pole_corrections)}
             other = lambda poles: {(q['x'], q['y']) for q in poles if p.public(net.roads[q['road']]) and q['road'] not in fixed}
             assert other(before['poles']) == other(props['poles']), area + ': public pole positions changed'
@@ -164,11 +166,11 @@ def make(source, output):
         initial = {name: (p.OUT / name).read_bytes() for name in
                    ('roads.json', 'buildings.json', 'building-styles.json', 'props.json', 'manifest.json')}
         original = p.place_poles
-        def verified(roads, net, buildings, safe, village, public_poles=None, corrections=()):
+        def verified(roads, net, buildings, safe, village, public_poles=None, corrections=(), area=None):
             old = oracle.place_poles(roads, net, safe, village, p.SEED, p.public, p.shifted, p.heading, p.distance)
             regenerated = original(roads, net, buildings, safe, village)
             assert encoded(old) == encoded([q for q in regenerated if p.public(net.roads[q['road']])]), area + ': frozen public-pole bytes changed'
-            result = original(roads, net, buildings, safe, village, public_poles, corrections=corrections)
+            result = original(roads, net, buildings, safe, village, public_poles, corrections=corrections, area=area)
             report['proof'].append(dict(area=area, frozenPublicByteEqual=True, preservedPublicPoles=len(public_poles)))
             return result
         p.place_poles = verified

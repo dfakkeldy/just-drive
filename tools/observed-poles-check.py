@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check the street line on invented roads and, when present, Point Tupper land."""
+import builtins
 from collections import Counter
+import dis
 import importlib
 import json
 import math
@@ -104,6 +106,22 @@ def real():
           sum(a[k] != b[k] for k in a.keys() & b.keys()))
 
 
+def names_exist():
+    # A full bake needs the land, so CI cannot run it. At least every name that its functions use must exist.
+    def walk(code):
+        yield code
+        for c in code.co_consts:
+            if hasattr(c, 'co_code'):
+                yield from walk(c)
+    for name in ('main', 'prop_safety', 'place_poles', 'observed_street_poles', 'service_drops'):
+        for code in walk(getattr(P, name).__code__):
+            used = {i.argval for i in dis.get_instructions(code) if i.opname == 'LOAD_GLOBAL'}
+            missing = sorted(n for n in used if not hasattr(P, n) and not hasattr(builtins, n))
+            assert not missing, f'{name} uses names that do not exist: {missing}'
+    print('PASS names in step 29')
+
+
+names_exist()
 invented()
 if (P.OUT / 'roads.json').is_file():
     real()
