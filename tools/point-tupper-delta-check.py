@@ -246,6 +246,10 @@ def land(baked):
         be_sub = be_mod.installed_pack_receipt(baked, 'pointtupper')
         if be_sub is not None:
             later.append(be_sub)
+    # Cleveland has already checked the whole chain. Undo the exact Reeves
+    # building and prop pins before walking back the older replacements.
+    if cleveland is not None:
+        later.append(json.loads((ROOT/'tools/reeves-delta/hashes.json').read_text()))
     mode = patch.state(baked, report, later)
     if EXPECT is not None and mode != EXPECT: raise AssertionError(f'land is {mode}, expected {EXPECT}')
     corr = Path(baked).parent/patch.MIRROR[len('data/'):]

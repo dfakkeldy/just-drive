@@ -36,7 +36,9 @@ PACKS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ('glencoe', 'areas/glencoe', ('height',)),
 )
 PACK_MAP = {area_id: (pack, keys) for area_id, pack, keys in PACKS}
-LATER_RECEIPTS: tuple[Path, ...] = ()
+LATER_RECEIPTS: tuple[Path, ...] = (
+    ROOT / 'tools/reeves-delta/hashes.json',
+)
 
 _ROAD_FIELD_RE = re.compile(r'^[5678]/\d+_\d+\.r\.png$')
 
@@ -361,7 +363,8 @@ def installed_receipt(baked: Path, receipt_path: Path = RECEIPT, *, require_pack
     if not receipt_path.is_file():
         return None
     receipt = load_receipt(receipt_path)
-    st, issues = land_state(baked, receipt)
+    later_map = None if receipt_path == RECEIPT else {aid: [] for aid, _, _ in PACKS}
+    st, issues = land_state(baked, receipt, later_by_area=later_map)
     if st == 'after':
         return receipt
     if st == 'before':
