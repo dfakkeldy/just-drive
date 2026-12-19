@@ -1115,6 +1115,16 @@ export function getDrivenVehicle(): Vehicle { return vehicle; }
 if (terrain.paved) terrain.paved.car = vehicle;
 if (!mailMode) vehicle.touchSpeedLimit = false;
 const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle);
+const reducedMotionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
+let reducedMotion = reducedMotionQuery?.matches ?? false;
+vehicle.reducedMotion = reducedMotion;
+reducedMotionQuery?.addEventListener?.('change', ev => {
+  reducedMotion = ev.matches;
+  vehicle.reducedMotion = reducedMotion;
+  if (fleet) for (const m of fleet.members) m.vehicle.reducedMotion = reducedMotion;
+});
 // The playable area stops 120 m inside the box of fine map data. Past it the roads are not in the data.
 const EDGE = 120;
 const junction = ERA.modern && manifest.playableExtension;
@@ -1586,7 +1596,7 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
       garageEntry = member.entry; vehicleSpec = member.entry.spec; car = member.rig; vehicle = member.vehicle;
       night?.setCar(car);
       if (terrain.paved) terrain.paved.car = getDrivenVehicle();
-      ride.select(getDrivenVehicle(), garageEntry); vehicle.touchSpeedLimit = mailMode; vehicle.desktopPull = !touchDevice && !LOW;
+      ride.select(getDrivenVehicle(), garageEntry); vehicle.touchSpeedLimit = mailMode; vehicle.desktopPull = !touchDevice && !LOW; vehicle.reducedMotion = reducedMotion;
       drivenChanged?.();
     }, SEA_LEVEL, fleetContacts, true);
     if (import.meta.env.DEV) expose({ fleet });
@@ -1947,6 +1957,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
     next.bounds = vehicle.bounds;
     next.boundsExtension = vehicle.boundsExtension;
     next.touchSpeedLimit = vehicle.touchSpeedLimit;
+    next.reducedMotion = reducedMotion;
     next.desktopPull = vehicle.desktopPull;
     next.strongHelp = vehicle.strongHelp;
     next.damage = vehicle.damage;
@@ -2558,7 +2569,7 @@ function chase(dt: number) {
       const g = terrain.heightAt(camera.position.x, camera.position.z, vehicle.y);
       if (g !== null && camera.position.y < g + 0.45) camera.position.y = g + 0.45;
     }
-    camera.rotation.set(vehicle.pitch * 0.8, -vehicle.heading, vehicle.flipped ? vehicle.roll : 0);
+    camera.rotation.set(vehicle.pitch * (reducedMotion ? 0.35 : 0.8), -vehicle.heading, vehicle.flipped ? vehicle.roll : 0);
     if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
     return;
   }

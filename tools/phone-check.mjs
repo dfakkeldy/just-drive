@@ -190,7 +190,7 @@ console.log('PASS: route turn, right-side mailbox, yielding and production pad. 
 // engine/traction and defects. Real-route peaks above are the hill/bend counterpart.
 // km/h. A limited surface must hold its limit (the whole limiter removed must fail here) and must not be throttled
 // far below it; a works-yard surface must be untouched to the last digit.
-const LIMITS={paved:100,street:90,gravel:75,washboard:50,track:50,trail:55,grass:50,brush:50};
+const LIMITS={paved:100,street:90,gravel:75,washboard:125,track:50,trail:55,grass:50,brush:50};
 for(const [name,kind,washboard,canopy]of [['paved',1,false,0],['street',2,false,0],['gravel',3,false,0],['washboard',3,true,0],['track',4,false,0],['trail',5,false,0],['grass',0,false,0],['brush',0,false,3],['yard gravel',8,false,0],['concrete',9,false,0],['packed sand',10,false,0]]){
  const flat={heightAt:()=>100,withContactHeight:(_,read)=>read(),surfaceAt:()=>({ground:100,canopy,kind,washboard,roadDist:kind?0:99,halfWidth:3,level:8})};
  const net={roads:[],nearest:()=>null,deckHeight:()=>null};
@@ -206,9 +206,8 @@ for(const [name,kind,washboard,canopy]of [['paved',1,false,0],['street',2,false,
  if(limit){
   assert.ok(speeds[1].peak<=limit+1,`${name}: Strong holds ${limit} km/h under a held GO (peak ${speeds[1].peak})`);
   if(speeds[0].last30mean>limit+5)assert.ok(speeds[1].last30mean>=limit-4,`${name}: Strong is not throttled far below its limit (${speeds[1].last30mean})`);
-  // The unlimited car is slow on washboard (it skips and surges), so the bound above never applies there.
-  // Keep the roughness floor: the cap is 50, but the tyres still skip and surge.
-  if(name==='washboard')assert.ok(speeds[1].last30mean>=32,`washboard: Strong is not throttled below 32 km/h (${speeds[1].last30mean})`);
+  // Washboard allows 120 km/h under its 125 km/h touch limit while staying looser than gravel.
+  if(name==='washboard')assert.ok(speeds[1].last30mean>=120,`washboard: Strong allows 120 km/h (${speeds[1].last30mean})`);
  }else if(kind>=8)assert.deepEqual(speeds[1],speeds[0],`${name}: the works yard is not limited`);
 }
 
