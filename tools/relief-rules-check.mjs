@@ -12,8 +12,10 @@ import {
 } from '../web/src/relief-rules.ts';
 import { Occluders, hillBetween } from '../web/src/boss-rules.ts';
 import { Complaints, dismissed } from '../web/src/complaints.ts';
-import { POINTS, ScoreBook } from '../web/src/score-rules.ts';
+import { POINTS, ScoreBook, WITNESSED } from '../web/src/score-rules.ts';
 import { CallBoard } from '../web/src/party-line-rules.ts';
+import { BingoCard, POOL } from '../web/src/daily-rules.ts';
+import { replay, sendsEvent, wireEvent } from '../web/src/board-rules.ts';
 
 const root = process.env.MMM_ROOT ?? resolve(import.meta.dirname, '..');
 
@@ -132,7 +134,7 @@ function runBase() {
     assert.match(trailCard.text, /trail/i);
   });
 
-  ok('Complaints, dismissed, ScoreBook and CallBoard (party-line) handle negative person targets cleanly', () => {
+  ok('Complaints, dismissed, ScoreBook, BingoCard, board-rules and CallBoard match house parity with zero double-counting', () => {
     const complaints = new Complaints();
     const painterCall = personReliefComplaint('painter', 1);
     const bossCall = personReliefComplaint('boss', 1);
@@ -158,18 +160,64 @@ function runBase() {
       assert.equal(dismissed(c, [{ at: 10, facts: [], caption: 'test' }]), false, 'no photo dismisses relief');
     }
 
-    const book = new ScoreBook();
-    const res = book.add({ kind: 'relief', place: 'route', speed: 0, time: 15 });
-    assert.equal(res.firstOfKind, true);
-    assert.ok(res.points >= POINTS.relief, `relief scored >= ${POINTS.relief}: got ${res.points}`);
+    // Verified Boss witness at 65 m takes priority over a closer painter so card, complaint and Get Fired ×2 always agree.
+    const bossAndPainter = evaluateReliefWitness(
+      { x: 0, z: 0 },
+      [{ x: 25, z: 0 }],
+      [{ kind: 'painter', x: 12, z: 0 }, { kind: 'boss', x: 65, z: 0, verified: true }],
+      false,
+    );
+    assert.equal(bossAndPainter.seen, true);
+    assert.equal(bossAndPainter.witness, 'boss');
+    assert.equal(bossAndPainter.house, -1);
+
+    // House + person both seeing the same break produces one sight result and counts once in Get Fired, Bingo and Board replay.
+    const bothSight = evaluateReliefWitness({ x: 0, z: 0 }, [{ x: 20, z: 0 }], [{ kind: 'deckhand', x: 14, z: 0 }], false);
+    assert.equal(bothSight.seen, true);
+    assert.equal(bothSight.witness, 'deckhand');
+    assert.equal(bothSight.house, -1);
+
+    const personBook = new ScoreBook();
+    const houseBook = new ScoreBook();
+    const personEvent = { kind: 'relief', place: 'route', speed: 0, time: 15 };
+    const houseEvent = { kind: 'relief', place: 'route', speed: 0, time: 15 };
+    const personAward = personBook.add(personEvent);
+    const houseAward = houseBook.add(houseEvent);
+    assert.equal(personAward.firstOfKind, true);
+    assert.equal(personAward.points, houseAward.points, 'person-seen break pays exact same Get Fired points as house-seen');
+    assert.equal(personBook.total, houseBook.total);
+    assert.equal(personBook.kinds.get('relief')?.count, 1);
+
+    // Boss witnessed ×2 pays exact same for person-seen (boss) as house-seen with Boss watching.
+    const bossBook = new ScoreBook();
+    const bossAward = bossBook.add({ kind: 'relief', place: 'route', speed: 0, time: 15, witnessed: true });
+    assert.equal(bossAward.points, houseAward.points * WITNESSED);
+
+    // Daily bingo 'Seen at the roadside' fills once from a person-seen relief event, and board-rules sends/replays identically.
+    const reliefSpec = POOL.find(s => s.kind === 'relief');
+    assert.ok(reliefSpec, 'POOL has relief square');
+    assert.equal(reliefSpec.label(1), 'Seen at the roadside');
+    const card = new BingoCard([{ kind: 'relief', need: 1, label: 'Seen at the roadside' }]);
+    const heard = card.hear(personEvent);
+    assert.deepEqual(heard.filled, [0]);
+    assert.equal(card.done, 1);
+    assert.equal(sendsEvent(personEvent), true);
+    assert.deepEqual(wireEvent(personEvent), ['relief', 15]);
+    const replayed = replay([{ kind: 'relief', need: 1, label: 'Seen at the roadside' }], [wireEvent(personEvent)]);
+    assert.equal(replayed.total, personAward.points + 3000, 'board replay matches Get Fired + full-card bingo');
 
     const board = new CallBoard({
       dial: '94.9',
-      calls: [{ file: 'c1.mp3', seconds: 4, about: 'box', caller: 'a', name: false }],
+      calls: [
+        { file: 'c1.mp3', seconds: 4, about: 'box', caller: 'a', name: false },
+        { file: 's1.mp3', seconds: 4, about: 'step1', caller: 'a', name: false },
+      ],
       nicknames: [],
       gaps: {},
     });
-    assert.equal(board.hear({ kind: 'relief', place: 'route', speed: 0, time: 15 }, 0, 15), null, 'party-line ignores relief');
+    assert.equal(board.hear(personEvent, 0, 15), null, 'party-line has no direct relief clip without stepUp');
+    const stepPick = board.hear(personEvent, 1, 20);
+    assert.equal(stepPick?.call.file, 's1.mp3', 'relief crossing a ladder rung triggers the step call like any offence');
   });
 
   return passed;

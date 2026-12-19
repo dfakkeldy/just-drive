@@ -27,7 +27,7 @@ interface Piece {
 
 const DEFAULT_SIZE: Record<LooseKind, [number, number, number]> = { box: [1, 1, 1], pipe: [6, 0.3, 0.3], drum: [0.6, 0.88, 0.6], cone: [0.4, 0.72, 0.4], tyre: [1.04, 0.3, 1.04], hpile: [7, 0.31, 0.31], frame: [1.5, 1.9, 1.5], wreck: [4.4, 1.4, 1.8] };
 const LEAVE = 250;
-/** Hand-built yard structures (main shop, office wing, site trailers, storage arches) in yard-local [u0, v0, u1, v1]. */
+/** Hand-built yard structures (main shop, office wing, site trailers, storage arches, fuel tanks) in yard-local [u0, v0, u1, v1]. */
 const YARD_SIGHT_BOXES: readonly (readonly [number, number, number, number])[] = [
   [-46, -9, 22.5, 10.5],
   [-44, -15, 22.5, -9],
@@ -36,6 +36,9 @@ const YARD_SIGHT_BOXES: readonly (readonly [number, number, number, number])[] =
   [77, -35.5, 92, -20.1],
   [77, -19.9, 92, -4.5],
   [77, -4.3, 92, 11.1],
+  [92.7, -30.7, 100.1, -23.3],
+  [92.7, -14.7, 100.1, -7.3],
+  [92.7, 0.7, 100.1, 8.1],
 ];
 
 /**

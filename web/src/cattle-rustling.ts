@@ -20,7 +20,7 @@ import { ScoreStream, type ScoreEvent } from './score-events';
 import {
   CATTLE, CATTLE_ALIGHT_PHASES, CATTLE_BOARD_PHASES, CATTLE_ROOF, CATTLE_TRAILER,
   createCattleSlot, evaluateOffer, isCattleAboard, isCattleControlled, isTrailerOccupiedByCattle,
-  resetAllCattle, stepCattle, taintCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
+  parkControlledCattle, resetAllCattle, stepCattle, taintCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
   type CattleHazards, type CattleOffer, type CattleRailCrossing, type CattleSlot, type CattleVehicleSample,
 } from './cattle-rules';
 import { CattleFeedback } from './cattle-feedback';
@@ -323,7 +323,7 @@ export class CattleRustling {
     const mp = this.host.multiplayer?.() ?? false;
     if (mp) {
       if (this.slots.some(s => isCattleControlled(s.state))) {
-        resetAllCattle(this.slots);
+        parkControlledCattle(this.slots, this.hazards);
         this.applyRamps(null);
         this.applyHandles(0);
       }
@@ -479,6 +479,12 @@ export class CattleRustling {
         rig.root.position.set(x, y, z);
         rig.root.rotation.set(Math.sin(t * Math.PI) * 0.2, -s.heading, 0);
         for (let l = 0; l < rig.legs.length; l++) rig.legs[l].rotation.x = Math.sin(t * Math.PI) * (l < 2 ? 0.35 : -0.35);
+        this.animateCalm(rig, dt);
+      } else if (s.state === 'returning' && s.jumpPhase === 'hopRail') {
+        const t = s.boardProgress;
+        rig.root.position.set(s.x, s.y, s.z);
+        rig.root.rotation.set(-Math.sin(t * Math.PI) * 0.28, -s.heading, 0);
+        for (let l = 0; l < rig.legs.length; l++) rig.legs[l].rotation.x = Math.sin(t * Math.PI) * (l < 2 ? -0.55 : 0.45);
         this.animateCalm(rig, dt);
       } else {
         // Following or returning on the ground.

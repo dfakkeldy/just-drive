@@ -11,7 +11,7 @@ import {
   CATTLE_MIN_DISTANCE, CATTLE_MIN_GAP_SECONDS, CATTLE_ROOF, CATTLE_TRAILER,
   canCarryBullOnRoof, cattleFiredTag, cattleModeCode, cattleModeFromCode, cattlePoints, cattleReadout, cattleSize,
   clearOfVehicle, createCattleSlot, evaluateOffer, isCattleAboard, isTrailerOccupiedByCattle, offerRangeFor,
-  resetAllCattle, segmentClear, stepCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
+  parkControlledCattle, resetAllCattle, segmentClear, stepCattle, taintCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
 } from '../web/src/cattle-rules.ts';
 import { BULL_PAINT } from '../web/src/bull-paint-rules.ts';
 import { findPlace, placesFor } from '../web/src/places.ts';
@@ -478,10 +478,11 @@ function runBase() {
       groundAt: () => 12,
       railCrossing: (x0, z0, x1, z1) => {
         if ((x0 < 1.5 && x1 > 1.5) || (x0 > 1.5 && x1 < 1.5)) {
-          const edge = x0 < 1.5 ? 1.1 : 1.9;
-          const crossT = (edge - x0) / (x1 - x0);
+          const tA = (1.1 - x0) / (x1 - x0);
+          const tB = (1.9 - x0) / (x1 - x0);
+          const crossT = Math.sin(Math.min(1, Math.max(0, tA)) * Math.PI) <= Math.sin(Math.min(1, Math.max(0, tB)) * Math.PI) ? tA : tB;
           const landX = 4.5;
-          const hopT = (edge - x0) / (landX - x0);
+          const hopT = (1.1 - x0) / (landX - x0);
           return { topY: railTopY, crossT, hopT, landX, landY: 12, landZ: z0 + Math.sign(z1 - z0 || 1) * 1.5 };
         }
         return null;
@@ -536,6 +537,41 @@ function runBase() {
     stepCattle([bullLate], carLate, lateRail, CATTLE.bullRailHopDuration * (11.6 / 13), 'day:1', 21, () => 'route');
     assert.ok(Math.abs(bullLate.x - 11.6) < 0.05);
     assert.ok(bullLate.y >= 0.74 + 0.5, `late-crossing rail hop clears 0.74 m rail, got y=${bullLate.y.toFixed(2)}`);
+
+    // 4. Drop the bull without moving the car from the Places stop: return path hops back over the guardrail to idle at home.
+    triggerCattleAction([bullFar], carFar, railHazards, 'day:1', 30, () => 'route');
+    let sawReturnHop = false;
+    for (let i = 0; i < 600 && bullFar.state !== 'idle'; i++) {
+      stepCattle([bullFar], carFar, railHazards, 0.05, 'day:1', 31 + i * 0.05, () => 'route');
+      if (bullFar.state === 'returning' && bullFar.jumpPhase === 'hopRail') {
+        sawReturnHop = true;
+        if (bullFar.x >= 1.1 && bullFar.x <= 1.9) {
+          assert.ok(bullFar.y >= railTopY + 0.5, `return hop clears rail top (${railTopY}) at x=${bullFar.x.toFixed(2)}, got y=${bullFar.y.toFixed(2)}`);
+        }
+      }
+    }
+    assert.equal(sawReturnHop, true, 'bull hopped back over guardrail on return');
+    assert.equal(bullFar.state, 'idle', 'bull returned cleanly to idle home instead of stalling behind guardrail');
+    assert.ok(Math.hypot(bullFar.x - bullFar.homeX, bullFar.z - bullFar.homeZ) < 0.01, 'bull landed on exact home coordinates');
+  });
+
+  ok('parkControlledCattle preserves per-shift scoring limits and taint across multiplayer toggles', () => {
+    const cow = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
+    cow.state = 'returning';
+    cow.x = 120;
+    cow.scoredShiftKey = 'day:1:run:1';
+    cow.scoredAt = 42;
+    const bull = createCattleSlot('bull:highland', 'bull', 10, 0, 0, 12);
+    bull.state = 'following';
+    bull.x = 25;
+    taintCattle(bull, 'hit');
+    parkControlledCattle([cow, bull], clearHazards);
+    assert.equal(cow.state, 'idle');
+    assert.equal(cow.x, 0);
+    assert.equal(cow.scoredShiftKey, 'day:1:run:1', 'scoredShiftKey preserved on multiplayer toggle');
+    assert.equal(cow.scoredAt, 42, 'scoredAt preserved on multiplayer toggle');
+    assert.equal(bull.state, 'idle');
+    assert.equal(bull.tainted, true, 'taint preserved on multiplayer toggle');
   });
 
   ok('no farming: circle back home, short hop, and same animal twice on same shift day all score 0', () => {

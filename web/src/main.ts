@@ -1828,7 +1828,7 @@ const liveReliefPeople = (player: { x: number; z: number }): ReliefPerson[] => {
     out.push({ kind: 'santa', x: santa.vehicle.x, z: santa.vehicle.z });
   }
   if (boss?.driver.active && boss.group.visible && boss.witnesses(player.x, player.z)) {
-    out.push({ kind: 'boss', x: boss.vehicle.x, z: boss.vehicle.z });
+    out.push({ kind: 'boss', x: boss.vehicle.x, z: boss.vehicle.z, verified: true });
   }
   return out;
 };

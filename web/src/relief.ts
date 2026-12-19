@@ -131,11 +131,11 @@ export class Relief {
   }
 
   private sampleBusyWitness(v: { x: number; z: number }): void {
-    if (this.busyWitness || !this.witnesses?.people) return;
+    if (this.busyWitness === 'boss' || !this.witnesses?.people) return;
     const people = this.witnesses.people(v);
     if (!people.length) return;
     const sight = evaluateReliefWitness(v, [], people, this.inWoods(v.x, v.z), this.witnesses.blocked);
-    if (sight.witness) this.busyWitness = sight.witness;
+    if (sight.witness === 'boss' || (!this.busyWitness && sight.witness)) this.busyWitness = sight.witness;
   }
 
   private finish(v: { x: number; z: number;y?:number }): void {
@@ -144,9 +144,11 @@ export class Relief {
     const woods = this.inWoods(v.x, v.z);
     const people = this.witnesses?.people ? this.witnesses.people(v) : [];
     const live = evaluateReliefWitness(v, this.houses, people, woods, this.witnesses?.blocked);
-    const sight = !live.witness && this.busyWitness
-      ? { seen: true, house: -1, witness: this.busyWitness }
-      : live;
+    const sight = this.busyWitness === 'boss' && live.witness !== 'boss'
+      ? { seen: true, house: -1, witness: 'boss' as const }
+      : !live.witness && this.busyWitness
+        ? { seen: true, house: -1, witness: this.busyWitness }
+        : live;
     const copy = reliefCardCopy(sight, trail, woods, this.breaks);
     this.say(copy.head, copy.text, 6);
     this.breaks++;
@@ -161,13 +163,33 @@ export class Relief {
       x: v.x,
       z: v.z,
     });
+    this.layoutCard();
     this.forced = false;
+  }
+
+  private cardTopStyle = '';
+  private layoutCard(): void {
+    if (this.card.hidden) return;
+    const note = document.getElementById('firedNote');
+    let nextTop = '';
+    if (note && !note.hidden) {
+      const nr = note.getBoundingClientRect();
+      const cr = this.card.getBoundingClientRect();
+      if (nr.width > 0 && nr.height > 0 && cr.height > 0) {
+        nextTop = `${Math.round(Math.min(window.innerHeight - cr.height - 12, nr.bottom + 8))}px`;
+      }
+    }
+    if (nextTop !== this.cardTopStyle) {
+      this.cardTopStyle = nextTop;
+      this.card.style.top = nextTop;
+    }
   }
 
   /** `dt` is play time and `clockDt` is time on the game clock, both in seconds. `enabled` is false in menus, fly mode and interiors. */
   update(dt: number, clockDt: number, v: { x: number; z: number; speed: number;y?:number }, enabled: boolean): void {
     this.chip.hidden = this.bare || !enabled;
     if (this.cardFor > 0 && !this.busy) { this.cardFor -= dt; if (this.cardFor <= 0) this.card.hidden = true; }
+    this.layoutCard();
     if (!enabled) { this.wanted = false; return; }
     if (this.busy) {
       this.busyFor -= dt;

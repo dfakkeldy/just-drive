@@ -324,6 +324,49 @@ try {
   await sleep(300);
   assert.equal(await read(`mmm.cattleRustling.slots.find(q=>q.id==='bull:highland')?.state`), 'idle', 'multiplayer keeps rustling off on KeyX');
 
+  // 3d. Desktop 1280x800: Get Fired (mode=fired) at the REAL Places stop (618986.79,5109247.36,335) without moving ->
+  //     treat prompt shows, bull hops rail onto roof, drives, lets down, pays normal Get Fired points (awardOf matches pill).
+  await page(false, 'mode=fired&boss=0&at=618986.79,5109247.36,335');
+  await waitSlot('bull:highland', 'true', 20000);
+  await settle();
+  await sleep(600);
+  const firedBullPrompt = await read(`({box:${boxOf('cattlePrompt')}, overlaps:${overlapOf('cattlePrompt')}, hit:${hitTestOf('cattleAction')}})`);
+  assert.equal(firedBullPrompt.box?.shown, true, `desktop mode=fired sees bull treat at Places stop without moving: ${JSON.stringify(firedBullPrompt)}`);
+  assert.match(firedBullPrompt.box.text, /X · Offer bull a treat/);
+  assert.deepEqual(firedBullPrompt.overlaps, [], `desktop mode=fired cattlePrompt overlaps nothing: ${JSON.stringify(firedBullPrompt.overlaps)}`);
+  assert.equal(firedBullPrompt.hit.ok, true, `desktop mode=fired cattleAction pressable: ${JSON.stringify(firedBullPrompt.hit)}`);
+
+  await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
+  await waitSlot('bull:highland', "s.state==='onRoof'", 15000);
+  const firedMoved = await driveKeyboardDistance(50, 14000);
+  assert.ok(firedMoved >= 35, `desktop mode=fired drove >= 35 m with bull on roof: ${firedMoved.toFixed(1)}`);
+  await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
+  await waitSlot('bull:highland', "s.state==='returning'", 10000);
+  await sleep(450);
+  const firedBullScore = await read(`(()=>{
+    const evs = mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle');
+    const ev = evs.at(-1) ?? null;
+    return {
+      count: evs.length,
+      ev,
+      awardOf: ev ? mmm.fired.awardOf(ev) : 0,
+      bookTotal: mmm.fired.book.total,
+      fbTotal: mmm.cattleRustling.feedback.total,
+      pill: ${boxOf('cattleMeter')},
+      overlaps: ${overlapOf('cattleMeter')},
+    };
+  })()`);
+  assert.equal(firedBullScore.count, 1, `desktop mode=fired recorded 1 bull rustle event: ${JSON.stringify(firedBullScore)}`);
+  assert.equal(firedBullScore.ev.cattle.animal, 'bull');
+  assert.equal(firedBullScore.ev.cattle.carrier, 'roof');
+  assert.equal(firedBullScore.ev.cattle.slot, 5);
+  assert.ok(firedBullScore.fbTotal > 0, `desktop mode=fired bull earned > 0 points: ${JSON.stringify(firedBullScore)}`);
+  assert.equal(firedBullScore.awardOf, firedBullScore.fbTotal, `fired.awardOf matches cattle feedback total: ${JSON.stringify(firedBullScore)}`);
+  assert.equal(firedBullScore.bookTotal, firedBullScore.fbTotal, `fired.book.total matches bull award: ${JSON.stringify(firedBullScore)}`);
+  assert.equal(firedBullScore.pill?.shown, true);
+  assert.ok(firedBullScore.pill.text.includes(`+${firedBullScore.fbTotal}`), `desktop mode=fired pill shows +${firedBullScore.fbTotal}: ${JSON.stringify(firedBullScore.pill)}`);
+  assert.deepEqual(firedBullScore.overlaps, [], `desktop mode=fired bull pill clear of HUD: ${JSON.stringify(firedBullScore.overlaps)}`);
+
   // 4. Desktop 1280x800: Today's run (daily=1) records cattleRustle cleanly into shift.score.
   await page(false, 'daily=1&at=618986.79,5109247.36,335');
   await waitSlot('bull:highland', 'true', 20000);
@@ -352,7 +395,7 @@ try {
 
   // 5. Phone 390x844 and 844x390 LOW (touch=1) in Get Fired at the REAL Places stop (without moving):
   //    both easel and treat prompts show cleanly with zero overlap, both pressable -> touch tap -> bull over rail onto roof -> touch drive -> score!
-  await page(true, 'mode=fired&at=618986.79,5109247.36,335');
+  await page(true, 'mode=fired&boss=0&at=618986.79,5109247.36,335');
   await waitSlot('bull:highland', 'true', 20000);
   await settle();
   await sleep(600);
@@ -436,19 +479,26 @@ try {
   await waitSlot('bull:highland', "s.state==='returning'", 10000);
   await sleep(450);
   const phoneScore = await read(`(()=>{
-    const ev = mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle').at(-1) ?? null;
+    const evs = mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle');
+    const ev = evs.at(-1) ?? null;
     return {
+      count: evs.length,
       ev,
+      awardOf: ev ? mmm.fired.awardOf(ev) : 0,
+      bookTotal: mmm.fired.book.total,
       moves: mmm.cattleRustling.feedback.moves,
       total: mmm.cattleRustling.feedback.total,
       pill: ${boxOf('cattleMeter')},
       overlaps: ${overlapOf('cattleMeter')},
     };
   })()`);
+  assert.equal(phoneScore.count, 1, `phone mode=fired recorded 1 bull rustle event: ${JSON.stringify(phoneScore)}`);
   assert.ok(phoneScore.ev && phoneScore.ev.cattle.animal === 'bull' && phoneScore.ev.cattle.carrier === 'roof',
     `phone bull roof event scored: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.moves, 1, `phone feedback counted 1 move: ${JSON.stringify(phoneScore)}`);
   assert.ok(phoneScore.total > 0, `phone award > 0: ${JSON.stringify(phoneScore)}`);
+  assert.equal(phoneScore.awardOf, phoneScore.total, `phone fired.awardOf matches award: ${JSON.stringify(phoneScore)}`);
+  assert.equal(phoneScore.bookTotal, phoneScore.total, `phone fired.book.total matches award: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.pill?.shown, true, `phone score pill shown: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.pill.inside, true, 'phone score pill inside 390x844');
   assert.match(phoneScore.pill.text, /^CATTLE\s*\+\d+ · \d+ m · BULL \(ROOF\)$/, `phone pill shows score readout, not warning: ${JSON.stringify(phoneScore)}`);

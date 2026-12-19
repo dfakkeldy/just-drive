@@ -30,6 +30,8 @@ export interface ReliefPerson {
   readonly kind: ReliefWitnessKind;
   readonly x: number;
   readonly z: number;
+  /** True when the witness's own authoritative sight check (e.g. Boss pursuit sight) already confirmed line of sight. */
+  readonly verified?: boolean;
 }
 
 export interface ReliefSightResult {
@@ -153,15 +155,32 @@ export function evaluateReliefWitness(
   blocked?: (a: Spot, b: Spot) => boolean,
 ): ReliefSightResult {
   const personRange: number = woods ? RELIEF_RANGES.personWoods : RELIEF_RANGES.personOpen;
+  let bossWitness: ReliefPerson | null = null;
+  let bestBossDist = Infinity;
   let bestPerson: ReliefPerson | null = null;
   let bestPersonDist: number = personRange;
   for (let i = 0; i < people.length; i++) {
     const p = people[i];
     const d = Math.hypot(p.x - player.x, p.z - player.z);
-    if (d >= bestPersonDist) continue;
+    if (p.verified) {
+      if (p.kind === 'boss') {
+        if (d < bestBossDist) { bestBossDist = d; bossWitness = p; }
+      } else if (d < bestPersonDist) {
+        bestPersonDist = d; bestPerson = p;
+      }
+      continue;
+    }
+    if (d >= personRange) continue;
     if (blocked?.(p, player)) continue;
-    bestPersonDist = d;
-    bestPerson = p;
+    if (p.kind === 'boss') {
+      if (d < bestBossDist) { bestBossDist = d; bossWitness = p; }
+    } else if (d < bestPersonDist) {
+      bestPersonDist = d;
+      bestPerson = p;
+    }
+  }
+  if (bossWitness) {
+    return { seen: true, house: -1, witness: 'boss' };
   }
   if (bestPerson) {
     return { seen: true, house: -1, witness: bestPerson.kind };

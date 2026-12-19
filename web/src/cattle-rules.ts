@@ -438,6 +438,14 @@ export function resetAllCattle(slots: readonly CattleSlot[]): void {
   }
 }
 
+/** Return any controlled animal home when multiplayer turns on, keeping per-shift scoring limits and taint intact. */
+export function parkControlledCattle(slots: readonly CattleSlot[], hazards: CattleHazards): void {
+  for (const s of slots) {
+    if (s.state === 'idle') continue;
+    sendStraightHome(s, hazards);
+  }
+}
+
 /** Send one animal straight back to its home pose (used when no dry bank is available on an emergency dismount). */
 function sendStraightHome(s: CattleSlot, hazards: CattleHazards): void {
   s.x = s.homeX; s.z = s.homeZ; s.heading = s.homeHeading;
@@ -1256,6 +1264,22 @@ export function stepCattle(
     }
 
     if (s.state === 'returning') {
+      if (s.jumpPhase === 'hopRail') {
+        s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.bullRailHopDuration);
+        const t = s.boardProgress;
+        s.x = s.fromX + (s.railLandX - s.fromX) * t;
+        s.z = s.fromZ + (s.railLandZ - s.fromZ) * t;
+        s.y = s.fromY + (s.railLandY - s.fromY) * t + Math.sin(t * Math.PI) * s.jumpLift;
+        s.moving = true;
+        if (s.boardProgress >= 1) {
+          s.x = s.railLandX; s.y = s.railLandY; s.z = s.railLandZ;
+          s.jumpPhase = 'toRoof'; s.boardProgress = 0; s.moving = false;
+          if (Math.hypot(s.homeX - s.x, s.homeZ - s.z) <= 0.6) {
+            sendStraightHome(s, hazards);
+          }
+        }
+        continue;
+      }
       const distHome = Math.hypot(s.homeX - s.x, s.homeZ - s.z);
       const carToHome = Math.hypot(s.homeX - v.x, s.homeZ - v.z);
       if (distToCar > CATTLE.leaveAreaDistance && carToHome > CATTLE.leaveAreaDistance) {
@@ -1270,11 +1294,44 @@ export function stepCattle(
         sendStraightHome(s, hazards);
         continue;
       }
+      const startReturnRailHop = (rail: CattleRailCrossing): void => {
+        const homeY = hazards.groundAt(s.homeX, s.homeZ) ?? s.y;
+        const crossT = clamp(rail.crossT, 0.15, 0.85);
+        const baseY = s.y + (homeY - s.y) * crossT;
+        const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / Math.max(0.20, Math.sin(crossT * Math.PI));
+        s.jumpPhase = 'hopRail';
+        s.boardProgress = 0;
+        s.fromX = s.x; s.fromY = s.y; s.fromZ = s.z;
+        s.railLandX = s.homeX; s.railLandY = homeY; s.railLandZ = s.homeZ;
+        s.jumpLift = clamp(Math.max(1.0, needed), 1.0, 4.5);
+        s.heading = Math.atan2(s.homeX - s.x, -(s.homeZ - s.z));
+        s.moving = true;
+      };
+      if (s.kind === 'bull' && distHome <= 6.5) {
+        const rail = hazards.railCrossing?.(s.x, s.z, s.homeX, s.homeZ) ?? null;
+        if (rail) {
+          startReturnRailHop(rail);
+          continue;
+        }
+      }
       const step = Math.min(distHome, CATTLE.returnWalkSpeed * dt);
-      const next = findClearStep(s.x, s.z, s.homeX, s.homeZ, step, hazards, v);
+      let next = findClearStep(s.x, s.z, s.homeX, s.homeZ, step, hazards, v);
+      if (next && distHome - Math.hypot(s.homeX - next.x, s.homeZ - next.z) < step * 0.15) {
+        next = null;
+      }
+      if (!next && s.kind === 'bull' && distHome <= 14) {
+        const rail = hazards.railCrossing?.(s.x, s.z, s.homeX, s.homeZ) ?? null;
+        if (rail) {
+          startReturnRailHop(rail);
+          continue;
+        }
+        next = findClearStep(s.x, s.z, s.homeX, s.homeZ, step, hazards);
+      }
       if (next) {
         s.x = next.x; s.z = next.z; s.heading = next.heading; s.moving = true;
         const g = hazards.groundAt(s.x, s.z); if (g !== null) s.y = g;
+      } else {
+        s.moving = false;
       }
     }
   }
