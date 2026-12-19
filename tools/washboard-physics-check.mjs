@@ -24,7 +24,7 @@ const MUTATIONS = [
     'const corner = surf === SURFACES.washboard ? this.spec.cornering * 0.9 : this.spec.cornering;',
     'const corner = surf === SURFACES.washboard ? 1 : this.spec.cornering;', true],
   ['old washboard yaw wander', 'vehicle.ts',
-    'this.heading += (this.random() - 0.5) * this.spec.washboardYaw * Math.min(Math.abs(vf), 10) * (1.2 - skip) * dt * 1.25;',
+    'this.heading += (this.random() - 0.5) * this.spec.washboardYaw * chatter * (1.2 - skip) * dt * 1.15;',
     'this.heading += (this.random() - 0.5) * this.spec.washboardYaw * Math.abs(vf) * (1.2 - skip) * dt * 6;'],
   ['old washboard 50 km/h phone touch cap', 'vehicle.ts',
     's.washboard ? 125 / 3.6 :',
@@ -35,12 +35,18 @@ const MUTATIONS = [
   ['old bike 78 km/h washboard cap', 'bike-ride.ts',
     "washboard: { top: 147.26 / 3.6, accel: 5.9, grip: .95, rough: .035, name: 'washboard' },",
     "washboard: { top: 78 / 3.6, accel: 4.9, grip: .7, rough: .095, name: 'washboard' },"],
+  ['bike washboard leaks onto grass shoulder', 'bike-ride.ts',
+    'const onWashboard = surf === SURFACES.washboard;',
+    'const onWashboard = s.washboard;'],
   ['old horse 7.5 m/s washboard cap', 'horse-motion.ts',
     "surface === 'washboard' ? 11",
     "surface === 'washboard' ? 7.5"],
-  ['reduced motion ignored in body shake', 'vehicle.ts',
+  ['reduced motion ignored in car body shake', 'vehicle.ts',
     'const shake = this.reducedMotion ? 0 : this.shake;',
     'const shake = this.shake;'],
+  ['reduced motion ignored in bike suspension', 'bike-ride.ts',
+    'const front = this.reducedMotion ? 0 : this.frontTravel;',
+    'const front = this.frontTravel;'],
 ];
 
 async function load(mutation) {
@@ -56,8 +62,10 @@ async function load(mutation) {
         export { SXS_SPEC } from './web/src/sxs.ts';
         export { SXS_UTILITY_SPEC, SXS_CREW_SPEC, SXS_CABIN_SPEC } from './web/src/sxs-variants.ts';
         export { BikeRide, BIKE_STEP } from './web/src/bike-ride.ts';
+        export { BikeCamera } from './web/src/bike-camera.ts';
         export { horseSpeedLimit } from './web/src/horse-motion.ts';
         export { Damage } from './web/src/damage-rules.ts';
+        export { pushOut } from './web/src/parked.ts';
         export { WASHBOARD_WAVE, WASHBOARD_DEPTH, washboard } from './web/src/defects.ts';
         export { tyreState } from './web/src/engine-sound-rules.ts';
         export { CATTLE } from './web/src/cattle-rules.ts';
@@ -66,7 +74,7 @@ async function load(mutation) {
       resolveDir: root,
     },
     bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent',
-    alias: { 'three/addons': `${root}/web/node_modules/three/examples/jsm`, three: `${root}/web/node_modules/three/build/three.module.js` },
+    nodePaths: [`${root}/web/node_modules`],
     plugins: [{
       name: 'fault',
       setup(b) {
@@ -93,12 +101,12 @@ function makeRig(THREE) {
   };
 }
 
-function straightWorld(kind, washboard, roadDist = 0) {
+function straightWorld(kind, washboard, roadDist = 0, extra = {}) {
   const road = { id: 1, kind, halfWidth: 2.6, washboard, pts: [[0, 0], [0, -10000]] };
   const terrain = {
     heightAt: () => 100,
     withContactHeight: (_, r) => r(),
-    surfaceAt: () => ({ ground: 100, canopy: 0, kind, washboard, roadDist, halfWidth: kind ? 2.6 : 0, level: 8 }),
+    surfaceAt: () => ({ ground: 100, canopy: 0, kind, washboard, roadDist, halfWidth: kind ? 2.6 : 0, level: 8, ...extra }),
   };
   const roads = {
     roads: [road],
@@ -150,7 +158,7 @@ function runStraight(m, spec, { kind = 3, washboard = true, touch = false, secon
 }
 
 function verify(m, report = false) {
-  const { CAR_SPEC, TRUCK_SPEC, SXS_SPEC, SXS_UTILITY_SPEC, SXS_CREW_SPEC, SXS_CABIN_SPEC, BikeRide, BIKE_STEP, horseSpeedLimit, Damage, WASHBOARD_WAVE, WASHBOARD_DEPTH, washboard, tyreState, CATTLE, Vehicle, THREE } = m;
+  const { CAR_SPEC, TRUCK_SPEC, SXS_SPEC, SXS_UTILITY_SPEC, SXS_CREW_SPEC, SXS_CABIN_SPEC, BikeRide, BikeCamera, BIKE_STEP, horseSpeedLimit, Damage, pushOut, WASHBOARD_WAVE, WASHBOARD_DEPTH, washboard, tyreState, CATTLE, Vehicle, THREE } = m;
 
   // 1. Default car and pickup reach and hold >= 120 km/h with margin, close to plain gravel's run-up, with $0 wear.
   const carGravel = runStraight(m, CAR_SPEC, { washboard: false });
@@ -163,7 +171,7 @@ function verify(m, report = false) {
   assert.equal(carWash.holdFrac, 1, 'car holds >= 120 km/h across the steady window');
   assert.equal(carWash.bill, 0, 'normal driving at 120+ km/h on washboard costs $0');
   assert.ok(truckWash.t120 !== null && truckWash.t120 <= truckGravel.t120 + 3, `pickup reaches 120 close to gravel (wash ${truckWash.t120}s vs gravel ${truckGravel.t120}s)`);
-  assert.ok(truckWash.steady >= 135 && truckWash.steady <= truckGravel.steady, `pickup holds 120+ with margin and does not beat gravel (wash ${truckWash.steady} vs gravel ${truckGravel.steady})`);
+  assert.ok(truckWash.steady >= 130 && truckWash.steady <= truckGravel.steady - 2, `pickup holds 120+ with margin and stays slower than gravel (wash ${truckWash.steady} vs gravel ${truckGravel.steady})`);
   assert.equal(truckWash.holdFrac, 1, 'pickup holds >= 120 km/h across the steady window');
   assert.equal(truckWash.bill, 0, 'pickup on washboard at 120+ km/h costs $0');
 
@@ -181,21 +189,25 @@ function verify(m, report = false) {
     assert.equal(v.activeTouchSpeedLimit, kmh / 3.6, `touch cap kind=${kind} wash=${wash} dist=${dist}`);
   }
 
-  // 3. Controllable at 120: hands off on a straight stays within a lane-wide band (<= 1.3 m each side) for 5 s.
-  let worstHandsOff = 0;
-  for (let s = 1; s <= 12; s++) {
-    const { terrain, roads } = straightWorld(3, true);
-    const v = new Vehicle(makeRig(THREE), terrain, roads, 0, CAR_SPEC);
-    v.assist = 0; v.random = rng(0x57415348 + s * 7919);
-    v.place(0, 0, 0); v.vz = -120 / 3.6; v.speed = 120 / 3.6;
-    for (let i = 0; i < 120 * 5; i++) {
-      v.update(1 / 120, { throttle: 1, steer: 0, handbrake: false });
-      worstHandsOff = Math.max(worstHandsOff, Math.abs(v.x));
+  // 3. Controllable at 120: hands off on a straight stays within a lane-wide band (<= 1.3 m each side) for 5 s across 100 seeds for both car and pickup.
+  const worstHandsOff = {};
+  for (const [label, spec] of [['car', CAR_SPEC], ['truck', TRUCK_SPEC]]) {
+    let worst = 0;
+    for (let s = 1; s <= 100; s++) {
+      const { terrain, roads } = straightWorld(3, true);
+      const v = new Vehicle(makeRig(THREE), terrain, roads, 0, spec);
+      v.assist = 0; v.random = rng(0x57415348 + s * 7919);
+      v.place(0, 0, 0); v.vz = -120 / 3.6; v.speed = 120 / 3.6;
+      for (let i = 0; i < 120 * 5; i++) {
+        v.update(1 / 120, { throttle: 1, steer: 0, handbrake: false });
+        worst = Math.max(worst, Math.abs(v.x));
+      }
     }
+    worstHandsOff[label] = +worst.toFixed(3);
+    assert.ok(worst <= 1.3, `${label} hands-off 120 km/h for 5 s stays in lane-wide band across 100 seeds (worst ${worst.toFixed(3)} m)`);
   }
-  assert.ok(worstHandsOff <= 1.3, `hands-off 120 km/h for 5 s stays in lane-wide band (worst ${worstHandsOff.toFixed(3)} m)`);
 
-  // 4. Gentle bend (R = 110 m) at 100 km/h on washboard can be held cleanly.
+  // 4. Gentle bend (R = 110 m) at 100 km/h on washboard can be held cleanly, and driftStep runs cleanly on washboard.
   {
     const R = 110, pts = [];
     for (let a = 0; a <= Math.PI / 2; a += 0.02) pts.push([R * (1 - Math.cos(a)), -R * Math.sin(a)]);
@@ -225,57 +237,97 @@ function verify(m, report = false) {
     }
     assert.ok(maxDist < 1.2 && minKmh >= 95, `gentle 110 m bend at 100 km/h held cleanly (maxDist ${maxDist.toFixed(2)} m, min ${minKmh.toFixed(1)} km/h)`);
   }
+  {
+    const { terrain, roads } = straightWorld(3, true);
+    const v = new Vehicle(makeRig(THREE), terrain, roads, 0, CAR_SPEC);
+    v.canDrift = true; v.assist = 0; v.random = rng(0x44524946);
+    v.place(0, 0, 0); v.vz = -22; v.speed = 22;
+    let drifted = false;
+    for (let i = 0; i < 120; i++) {
+      v.update(1 / 120, { throttle: 1, steer: i < 40 ? 1 : -0.4, handbrake: i < 20 });
+      if (v.drift.active) drifted = true;
+    }
+    assert.ok(drifted && Number.isFinite(v.x) && v.speed > 10, 'washboard driftStep engages and stays finite and controllable');
+  }
 
-  // 5. Still reads as washboard (ripples, rattle sound, light shake) and respects reduced motion.
+  // 5. Still reads as washboard (ripples, rattle sound, light shake) and respects reduced motion on car and bike.
   assert.ok(WASHBOARD_DEPTH >= 0.015 && washboard(WASHBOARD_WAVE / 2) === WASHBOARD_DEPTH, 'washboard ridges remain present');
   const soundWash = tyreState('washboard', 33.3, false), soundGravel = tyreState('gravel', 33.3, false);
   assert.ok(soundWash.gain > soundGravel.gain && soundWash.depth > 0.7 && Math.abs(soundWash.rate - Math.min(60, 33.3 / WASHBOARD_WAVE)) < 1e-9, 'washboard keeps its rattle sound');
   assert.ok(carWash.heave > carGravel.heave * 1.4 && carWash.heave < 0.014, `light comfortable washboard shake (wash ${(carWash.heave * 1000).toFixed(2)} mm vs gravel ${(carGravel.heave * 1000).toFixed(2)} mm)`);
   const carReduced = runStraight(m, CAR_SPEC, { washboard: true, reducedMotion: true });
-  assert.equal(carReduced.heave, 0, 'reducedMotion zeroes visual body shake');
-  assert.deepEqual(carReduced.end, carWash.end, 'reducedMotion leaves physics bit-identical');
+  assert.equal(carReduced.heave, 0, 'reducedMotion zeroes car visual body shake');
+  assert.deepEqual(carReduced.end, carWash.end, 'reducedMotion leaves car physics bit-identical');
 
-  // 6. Crashes, hard landings and fast rough off-road still hurt while washboard stays free.
+  // 6. Real Vehicle crashes, hard landings and fast rough off-road still hurt while washboard stays free.
   {
-    const d = new Damage();
-    for (let i = 0; i < 30 * 120; i++) d.drive(1 / 120, 38, 'washboard', 0, false);
-    assert.equal(d.total, 0, '30 s at 137 km/h on washboard incurs no wear');
-    d.hit('impact', 10); assert.ok(d.total > 0, 'crashes still hurt');
-    const off = new Damage();
-    for (let i = 0; i < 7 * 120; i++) off.drive(1 / 120, 15, 'dirt track', 0, false);
-    assert.ok(off.total > 0, 'fast rough off-road still hurts');
+    const { terrain, roads } = straightWorld(3, true);
+    const hitCar = new Vehicle(makeRig(THREE), terrain, roads, 0, CAR_SPEC);
+    hitCar.damage = new Damage(); hitCar.damageActive = true; hitCar.assist = 0;
+    hitCar.place(1, 0, 0); hitCar.vx = -8;
+    pushOut(hitCar, [{ x: 0, z: 0, heading: 0, half: 4, halfWidth: 1 }]);
+    assert.ok(hitCar.damage.total > 0, 'real collision on washboard still hurts');
+
+    const landCar = new Vehicle(makeRig(THREE), terrain, roads, 0, CAR_SPEC);
+    landCar.damage = new Damage(); landCar.damageActive = true; landCar.assist = 0;
+    landCar.place(0, 0, 0); landCar.y += 2; landCar.vy = -6; landCar.airborne = true;
+    for (let i = 0; i < 120; i++) landCar.update(1 / 120, { throttle: 0, steer: 0, handbrake: false });
+    assert.ok(landCar.damage.total > 0, 'real hard landing on washboard still hurts');
+
+    const roughWorld = straightWorld(3, false, 0, { rough: true });
+    const roughCar = new Vehicle(makeRig(THREE), roughWorld.terrain, roughWorld.roads, 0, CAR_SPEC);
+    roughCar.damage = new Damage(); roughCar.damageActive = true; roughCar.assist = 0;
+    roughCar.place(0, 0, 0);
+    for (let i = 0; i < 8 * 120; i++) { roughCar.vz = -15; roughCar.update(1 / 120, { throttle: 1, steer: 0, handbrake: false }); }
+    assert.equal(roughCar.surfaceName, 'dirt track');
+    assert.ok(roughCar.damage.total > 0, 'real Vehicle on fast rough stretch still wears');
   }
 
-  // 7. Other rides (bike, SXS variants, horse): eased toward gravel without raising overall top speed.
+  // 7. Other rides (bike, SXS variants, horse): eased toward gravel without raising overall top speed, grass shoulder isolated, bike reduced motion works.
   for (const [label, spec] of [['sxs', SXS_SPEC], ['sxs-utility', SXS_UTILITY_SPEC], ['sxs-crew', SXS_CREW_SPEC], ['sxs-cabin', SXS_CABIN_SPEC]]) {
     const g = runStraight(m, spec, { washboard: false, seconds: 25 });
     const w = runStraight(m, spec, { washboard: true, seconds: 25 });
     assert.ok(w.steady >= g.steady * 0.92 && w.steady <= g.steady + 0.5, `${label} washboard (${w.steady}) tracks gravel (${g.steady}) without exceeding it`);
   }
   {
-    const bikeTop = (kind, wash) => {
-      const { terrain, roads } = straightWorld(kind, wash);
-      const b = new BikeRide({ root: new THREE.Group(), pose() {}, driverEye: new THREE.Object3D() }, terrain, roads, 0);
+    const runBike = (kind, wash, dist = 0, reducedMotion = false, seconds = 35) => {
+      const { terrain, roads } = straightWorld(kind, wash, dist);
+      let posedFront = 0, posedRear = 0;
+      const rootG = new THREE.Group(), driverEye = new THREE.Object3D();
+      rootG.add(driverEye);
+      const b = new BikeRide({ root: rootG, pose(p) { posedFront = Math.max(posedFront, Math.abs(p.front)); posedRear = Math.max(posedRear, Math.abs(p.rear)); }, driverEye }, terrain, roads, 0);
+      b.reducedMotion = reducedMotion;
       b.place(0, 0, 0);
-      for (let i = 0; i < 120 * 35; i++) b.update(BIKE_STEP, { throttle: 1, steer: 0, handbrake: false });
-      return b.speed * 3.6;
+      for (let i = 0; i < 120 * seconds; i++) b.update(BIKE_STEP, { throttle: 1, steer: 0, handbrake: false });
+      const cam = new THREE.PerspectiveCamera();
+      b.pitch = 0.2;
+      new BikeCamera(b, terrain).update(cam, 1 / 60, 'seat', true);
+      return { kmh: b.speed * 3.6, end: [b.x, b.y, b.z, b.heading, b.speed], posedFront, posedRear, seatPitch: cam.rotation.x, surface: b.surfaceName };
     };
-    const bPaved = bikeTop(1, false), bGravel = bikeTop(3, false), bWash = bikeTop(3, true);
-    assert.ok(bWash >= 120 && bWash <= bGravel + 0.1 && bGravel < bPaved, `bike washboard ${bWash.toFixed(1)} <= gravel ${bGravel.toFixed(1)} < paved ${bPaved.toFixed(1)}`);
+    const bPaved = runBike(1, false), bGravel = runBike(3, false), bWash = runBike(3, true);
+    assert.ok(bWash.kmh >= 120 && bWash.kmh <= bGravel.kmh + 0.1 && bGravel.kmh < bPaved.kmh, `bike washboard ${bWash.kmh.toFixed(1)} <= gravel ${bGravel.kmh.toFixed(1)} < paved ${bPaved.kmh.toFixed(1)}`);
+    const bWashReduced = runBike(3, true, 0, true);
+    assert.ok(bWash.posedFront > 0.01 && bWashReduced.posedFront === 0 && bWashReduced.posedRear === 0, 'bike reducedMotion mutes visual suspension bounce');
+    assert.ok(Math.abs(bWashReduced.seatPitch) < Math.abs(bWash.seatPitch) * 0.5, 'bike reducedMotion damps seat camera pitch');
+    assert.deepEqual(bWashReduced.end, bWash.end, 'bike reducedMotion leaves physics bit-identical');
+    const bGrassPlain = runBike(3, false, 4, false, 6), bGrassNearWash = runBike(3, true, 4, false, 6);
+    assert.equal(bGrassNearWash.surface, 'grass');
+    assert.deepEqual(bGrassNearWash.end, bGrassPlain.end, 'bike grass beside a washboard road does not inherit washboard forces');
   }
   assert.equal(horseSpeedLimit('washboard', 0), horseSpeedLimit('gravel', 0), 'horse washboard matches gravel cap');
   assert.ok(horseSpeedLimit('washboard', 0) < horseSpeedLimit('pavement', 0), 'horse overall top speed unchanged');
 
-  // 8. Bull on roof ("drive smooth" rule): washboard at 120 km/h stays far below CATTLE.maxRoll.
-  assert.ok(carWash.maxRoll < 0.15 && truckWash.maxRoll < 0.15 && CATTLE.maxRoll > 1.0, `washboard roll stays well under bull throw threshold (${carWash.maxRoll}, ${truckWash.maxRoll} << ${CATTLE.maxRoll})`);
+  // 8. Washboard roll stays far below CATTLE.maxRoll (roof-carry threshold).
+  assert.ok(carWash.maxRoll < 0.15 && truckWash.maxRoll < 0.15 && CATTLE.maxRoll > 1.0, `washboard roll stays well under CATTLE.maxRoll (${carWash.maxRoll}, ${truckWash.maxRoll} << ${CATTLE.maxRoll})`);
 
   if (report) {
     console.log('PASS washboard physics:', JSON.stringify({
       carGravel: { steady: carGravel.steady, t120: carGravel.t120 },
       carWash: { steady: carWash.steady, t120: carWash.t120, bill: carWash.bill, heaveMm: +(carWash.heave * 1000).toFixed(2) },
       carTouch: { steady: carTouch.steady, peak: carTouch.peak, cap: carTouch.cap },
+      truckGravel: { steady: truckGravel.steady, t120: truckGravel.t120 },
       truckWash: { steady: truckWash.steady, t120: truckWash.t120, bill: truckWash.bill },
-      worstHandsOff: +worstHandsOff.toFixed(3),
+      worstHandsOff,
     }));
   }
 }

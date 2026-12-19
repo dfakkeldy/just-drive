@@ -49,7 +49,7 @@ const suites = {
     mutants: [
       ['landing threshold', "cause === 'landing' ? 4.5 : 5", "cause === 'landing' ? 6 : 5"],
       ['impact alignment threshold', 'if (speed >= 10)', 'if (speed >= 20)'],
-      ['washboard speed threshold', "surface === 'washboard' ? speed > 8", "surface === 'washboard' ? speed > 4"],
+      ['rough ground speed threshold', "['dirt track', 'grass', 'brush'].includes(surface) && speed > 12", "['dirt track', 'grass', 'brush'].includes(surface) && speed > 8"],
       ['ditch depth threshold', 'ditchDepth > .65', 'ditchDepth > 1'],
     ],
   },

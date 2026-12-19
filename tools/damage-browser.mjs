@@ -81,16 +81,18 @@ try{
  assert.ok(mines.air.every(n=>n<mines.steps*.05),'the held car rests on the road (airborne on under 5% of the steps): '+JSON.stringify(mines));
  assert.ok(['grass','brush','dirt track'].includes(mines.grassSurf)&&mines.grassBill>0,'fast off-road rough ground still costs: '+JSON.stringify(mines));
  console.log('PASS actual Mines Road: washboard free at 122 km/h, fast off-road still costs',mines);
- // A real 7 s drive along the straighter stretch of Mabou Mines Road at 34 m/s (122 km/h) stays on its wheels and stays free.
+ // A real 7 s drive along the straighter stretch of Mabou Mines Road at 34 m/s (122 km/h) stays on its wheels, holds 120+ km/h on washboard, and stays free.
  const drive=await read(`(()=>{const v=mmm.vehicle,{x,z,heading}=v,steps=7*120;v.damage.reset();v.place(x,z,heading);v.vx=Math.sin(heading)*34;v.vz=-Math.cos(heading)*34;
-  let air=0,rough=0,peak=0;
-  for(let i=0;i<steps;i++){const speed=Math.hypot(v.vx,v.vz);peak=Math.max(peak,speed);
+  let air=0,rough=0,above120=0,minKmh=Infinity,peak=0;
+  for(let i=0;i<steps;i++){const speed=Math.hypot(v.vx,v.vz);
    const ahead=mmm.roads.nearest(v.x+Math.sin(v.heading)*14,v.z-Math.cos(v.heading)*14,25,r=>r.name==='Mabou Mines Road');let steer=0;
    if(ahead){const dx=ahead.x-v.x,dz=ahead.z-v.z,alpha=Math.atan2(Math.sin(Math.atan2(dx,-dz)-v.heading),Math.cos(Math.atan2(dx,-dz)-v.heading));steer=Math.max(-1,Math.min(1,alpha*3.5));}
-   v.damageActive=true;v.update(1/120,{throttle:speed<34.5?1:0,steer,handbrake:false});if(v.airborne)air++;if(mmm.terrain.surfaceAt(v.x,v.z)?.washboard)rough++;}
-  const out={bill:v.damage.total,items:v.damage.items.map(i=>i.id),air,steps,onWashboard:rough,peak:+peak.toFixed(2),moved:+Math.hypot(v.x-x,v.z-z).toFixed(1)};v.damage.reset();v.place(x,z,heading);return out;})()`);
+   v.damageActive=true;v.update(1/120,{throttle:speed<34.5?1:0,steer,handbrake:false});
+   const afterKmh=v.speed*3.6;peak=Math.max(peak,v.speed);minKmh=Math.min(minKmh,afterKmh);if(afterKmh>=120)above120++;
+   if(v.airborne)air++;if(v.surfaceName==='washboard')rough++;}
+  const out={bill:v.damage.total,items:v.damage.items.map(i=>i.id),air,steps,onWashboard:rough,above120,minKmh:+minKmh.toFixed(1),peak:+peak.toFixed(2),moved:+Math.hypot(v.x-x,v.z-z).toFixed(1)};v.damage.reset();v.place(x,z,heading);return out;})()`);
  assert.equal(drive.bill,0,'a real 7 s drive at 122 km/h on the Mines Road stays free: '+JSON.stringify(drive));
- assert.ok(drive.onWashboard>drive.steps*.95&&drive.peak>=33.3,'a real drive holds 120+ km/h on washboard: '+JSON.stringify(drive));
+ assert.ok(drive.onWashboard>drive.steps*.95&&drive.above120>drive.steps*.95&&drive.minKmh>=120,'a real drive holds 120+ km/h on the washboard surface: '+JSON.stringify(drive));
  assert.ok(drive.air<drive.steps*.05,'a real drive is on its wheels (airborne on under 5% of the steps): '+JSON.stringify(drive));
  console.log('PASS real drive on the Mines Road: on its wheels, 120+ km/h, and $0 wear',drive);
  // Forced damage is inspectable in non-driving scenes; none accumulates on its own.

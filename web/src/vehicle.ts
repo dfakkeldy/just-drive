@@ -1155,8 +1155,9 @@ export class Vehicle {
         this.heading += this.helpYaw * dt;
       }
       if (surf === SURFACES.washboard) {
-        // Light ridge chatter: plateaus once the tyres skim the ridges so the car holds its lane at speed.
-        this.heading += (this.random() - 0.5) * this.spec.washboardYaw * Math.min(Math.abs(vf), 10) * (1.2 - skip) * dt * 1.25;
+        // Light ridge chatter: strongest at mid speed, then eases as tyres skim the ridges at highway speed.
+        const chatter = Math.min(Math.abs(vf), 11) / (1 + Math.max(0, Math.abs(vf) - 26) * 0.14);
+        this.heading += (this.random() - 0.5) * this.spec.washboardYaw * chatter * (1.2 - skip) * dt * 1.15;
         vl += (this.random() - 0.5) * this.spec.washboardSideways * Math.min(Math.abs(vf), 10) * (1.1 - skip) * dt * 1.5;
       }
       // Water on one side holds that side back: the car turns toward it. A pure function of where the wheels are.
