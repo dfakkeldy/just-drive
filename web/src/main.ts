@@ -1809,7 +1809,7 @@ let cachedSight: Occluders | null | undefined;
 const bossSight = () => cachedSight === undefined
   ? (cachedSight = buildings ? new Occluders(buildings.clear as [number, number, number, number][]) : null)
   : cachedSight;
-const liveReliefPeople = (): ReliefPerson[] => {
+const liveReliefPeople = (player: { x: number; z: number }): ReliefPerson[] => {
   const out: ReliefPerson[] = [];
   if (roadScene?.painter.enabled && roadScene.painter.group.visible) {
     out.push({ kind: 'painter', x: roadScene.painter.pose.x, z: roadScene.painter.pose.z });
@@ -1827,7 +1827,7 @@ const liveReliefPeople = (): ReliefPerson[] => {
   if (santa?.active && santa.group.visible) {
     out.push({ kind: 'santa', x: santa.vehicle.x, z: santa.vehicle.z });
   }
-  if (boss?.driver.active && boss.group.visible) {
+  if (boss?.driver.active && boss.group.visible && boss.witnesses(player.x, player.z)) {
     out.push({ kind: 'boss', x: boss.vehicle.x, z: boss.vehicle.z });
   }
   return out;
@@ -1835,7 +1835,7 @@ const liveReliefPeople = (): ReliefPerson[] => {
 const relief = mailMode ? new Relief(properties.filter((b) => b.kind === 'house').map((b) => ({ x: b.x - manifest.village[0], z: manifest.village[1] - b.y })),
   terrain, (o) => { if (o.seen) shift.seenAtRoadside(o.house, o.x, o.z, o.witness); if (params.has('relief')) console.log(`[relief] ${JSON.stringify(o)} calls ${shift.complaints.all.length}`); }, bare, {
     people: liveReliefPeople,
-    blocked: (a, b) => !!bossSight()?.blocks(a, b) || hillBetween(a, b, (x, z) => terrain.heightAt(x, z)),
+    blocked: (a, b) => !!bossSight()?.blocks(a, b) || !!yard?.blocksSight(a, b) || hillBetween(a, b, (x, z) => terrain.heightAt(x, z)),
   }) : quietRelief();
 resets[resetSlot.relief] = () => relief.reset();
 // The car radio plays the author's own songs when the build carries them (audio/radio.json). ?radio=0 leaves it out.

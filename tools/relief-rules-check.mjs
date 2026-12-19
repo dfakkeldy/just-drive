@@ -63,6 +63,11 @@ function runBase() {
     const blockedByBuilding = (a, b) => occluders.blocks(a, b);
     assert.equal(evaluateReliefWitness(player, [], [painter], false, blockedByBuilding).seen, false, 'building blocks sight');
 
+    // Diagonal ray clipping a corner cell must not be skipped by Occluders' grid traversal.
+    const cornerOccluders = new Occluders([[0, 26, 5, 31.99]]);
+    assert.equal(cornerOccluders.blocks({ x: -8, z: 27 }, { x: 12, z: 37 }), true, 'diagonal corner cell building blocks sight');
+    assert.equal(evaluateReliefWitness({ x: 12, z: 37 }, [], [{ kind: 'painter', x: -8, z: 27 }], false, (a, b) => cornerOccluders.blocks(a, b)).seen, false);
+
     // Open side around the building still sees.
     assert.equal(evaluateReliefWitness({ x: 35, z: 25 }, [], [painter], false, blockedByBuilding).seen, true, 'clear sightline sees');
 

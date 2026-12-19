@@ -121,15 +121,28 @@ export class Occluders {
   private key(cx: number, cz: number): number { return (cx + 32768) * 65536 + (cz + 32768); }
   /** True when the segment a-b passes through a box. Boxes holding either end do not count (a car beside a wall). */
   blocks(a: Spot, b: Spot): boolean {
-    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (this.cell / 2))), seen = new Set<number>();
-    for (let s = 0; s <= n; s++) {
-      const x = a.x + (b.x - a.x) * s / n, z = a.z + (b.z - a.z) * s / n;
-      for (const i of this.cells.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell))) ?? []) {
-        if (seen.has(i)) continue;
-        seen.add(i);
-        const box = this.boxes[i];
-        if (inside(box, a) || inside(box, b)) continue;
-        if (segmentHitsBox(a, b, box)) return true;
+    const cx0 = Math.floor(Math.min(a.x, b.x) / this.cell);
+    const cx1 = Math.floor(Math.max(a.x, b.x) / this.cell);
+    const cz0 = Math.floor(Math.min(a.z, b.z) / this.cell);
+    const cz1 = Math.floor(Math.max(a.z, b.z) / this.cell);
+    const seen = new Set<number>();
+    const cellBox: [number, number, number, number] = [0, 0, 0, 0];
+    for (let cx = cx0; cx <= cx1; cx++) {
+      cellBox[0] = cx * this.cell;
+      cellBox[2] = cellBox[0] + this.cell;
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const list = this.cells.get(this.key(cx, cz));
+        if (!list) continue;
+        cellBox[1] = cz * this.cell;
+        cellBox[3] = cellBox[1] + this.cell;
+        if (!segmentHitsBox(a, b, cellBox)) continue;
+        for (const i of list) {
+          if (seen.has(i)) continue;
+          seen.add(i);
+          const box = this.boxes[i];
+          if (inside(box, a) || inside(box, b)) continue;
+          if (segmentHitsBox(a, b, box)) return true;
+        }
       }
     }
     return false;

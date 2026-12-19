@@ -229,7 +229,7 @@ export class Shift {
       if (c.preExisting) return;
       const landing = this.landing.set ? this.landing : undefined;
       if (this.watcher?.saw(c, landing)) c.seen = true;
-      this.reportScore(c.kind, c.x, c.z, this.speed, landing);
+      this.reportScore(c.kind, c.x, c.z, this.speed, landing, !!c.seen);
     }); this.evidence.photos.length = 0;
     this.score.clear(); this.rutMark = this.speed = 0;
     this.animalAt = -Infinity; this.driftPlace = '';
@@ -322,11 +322,11 @@ export class Shift {
   /** Get Fired: the same day again, on the same route. */
   retry(): void { this.start(); this.restart(); }
   /** One plain fact for the score stream. Each source reports a fact once; a new touch can rock a box again. */
-  reportScore(kind: string, x: number, z: number, speed: number, also?: { x: number; z: number }): void {
+  reportScore(kind: string, x: number, z: number, speed: number, also?: { x: number; z: number }, forceWitnessed = false): void {
     if (this.ended) return;
     const place = this.placeAt(x, z);
     this.score.report({ kind, place: place === 'route' && also ? this.placeAt(also.x, also.z) : place, speed: Math.abs(speed), time: this.elapsed / CLOCK_FACTOR,
-      x, z, witnessed: this.witness(x, z) });
+      x, z, witnessed: forceWitnessed || this.witness(x, z) });
   }
   /** A yard or field prop broke: one score fact, a strike beside it when a rolling bale did it (a combo), and one call
    *  per property per day. `kind` is the prop's score kind (yard-props-rules.ts scoreKind); `speed` is the hit speed

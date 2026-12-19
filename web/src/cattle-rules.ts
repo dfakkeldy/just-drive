@@ -195,8 +195,10 @@ export interface CattleVehicleSample {
 export interface CattleRailCrossing {
   /** World Y of the guardrail top edge or post top at the crossing point. */
   readonly topY: number;
-  /** Normalized position of the guardrail along the straight segment (0..1). */
+  /** Worst-case normalized position along the direct segment (0..1) where the bull's body crosses the guardrail. */
   readonly crossT: number;
+  /** Worst-case normalized position along the rail-hop segment `(from -> land)` where the bull's body crosses the guardrail. */
+  readonly hopT?: number;
   /** Clear ground point on the road side of the guardrail for a two-stage hop. */
   readonly landX: number;
   readonly landY: number;
@@ -822,17 +824,18 @@ export function triggerCattleAction(
     if (rail && dist > CATTLE.bullDirectJumpRange) {
       slot.jumpPhase = 'hopRail';
       slot.railLandX = rail.landX; slot.railLandY = rail.landY; slot.railLandZ = rail.landZ;
-      const baseY = slot.fromY + (rail.landY - slot.fromY) * 0.33;
-      const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / 0.7;
-      slot.jumpLift = clamp(Math.max(1.0, needed), 1.0, 2.8);
+      const ht = clamp(rail.hopT ?? 0.33, 0.10, 0.90);
+      const baseY = slot.fromY + (rail.landY - slot.fromY) * ht;
+      const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / Math.max(0.20, Math.sin(ht * Math.PI));
+      slot.jumpLift = clamp(Math.max(1.0, needed), 1.0, 4.5);
     } else if (rail) {
       slot.jumpPhase = 'toRoof';
       const roof = v.rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
       const roofY = v.y + roof.y;
-      const crossT = clamp(rail.crossT - 0.08, 0.18, 0.8);
+      const crossT = clamp(rail.crossT, 0.12, 0.88);
       const baseY = slot.fromY + (roofY - slot.fromY) * crossT;
-      const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / Math.max(0.35, Math.sin(crossT * Math.PI));
-      slot.jumpLift = clamp(Math.max(0.7, needed), 0.7, 2.8);
+      const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / Math.max(0.20, Math.sin(crossT * Math.PI));
+      slot.jumpLift = clamp(Math.max(0.7, needed), 0.7, 4.5);
     } else if (dist > CATTLE.bullDirectJumpRange) {
       slot.jumpPhase = 'approach';
       slot.jumpLift = 0.7;

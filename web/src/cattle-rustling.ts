@@ -141,24 +141,35 @@ export class CattleRustling {
         if (!rails) return null;
         const dist = Math.hypot(x1 - x0, z1 - z0);
         if (dist < 1e-3) return null;
-        const steps = Math.max(2, Math.ceil(dist / 0.4));
-        let crossT = -1, rx = 0, rz = 0;
-        for (let i = 1; i < steps; i++) {
-          const t = i / steps;
-          const x = x0 + (x1 - x0) * t;
-          const z = z0 + (z1 - z0) * t;
-          if (rails.animalPassage(x, z, 0.45) === 'blocked') {
-            crossT = t; rx = x; rz = z;
-            break;
+        const railTopAt = (rx: number, rz: number): number => {
+          const gRail = groundAt(rx, rz);
+          const nearRoad = host.roads.nearest(rx, rz, 12, r => r.kind <= 3 && !r.bridge);
+          const gRoad = nearRoad ? groundAt(nearRoad.x, nearRoad.z) : null;
+          const base = Math.max(gRail ?? -Infinity, gRoad ?? -Infinity);
+          return (Number.isFinite(base) ? base : (groundAt(x0, z0) ?? 0)) + RAIL_LOOK.top + RAIL_LOOK.postProud;
+        };
+        const scanBand = (ax: number, az: number, bx: number, bz: number, bodyRadius: number) => {
+          const segLen = Math.hypot(bx - ax, bz - az);
+          const steps = Math.max(4, Math.ceil(segLen / 0.25));
+          let worstT = -1, worstSin = Infinity, maxTopY = -Infinity, firstT = -1;
+          for (let i = 1; i < steps; i++) {
+            const t = i / steps;
+            const x = ax + (bx - ax) * t;
+            const z = az + (bz - az) * t;
+            if (rails.animalPassage(x, z, bodyRadius) === 'blocked') {
+              if (firstT < 0) firstT = t;
+              const s = Math.sin(t * Math.PI);
+              if (s < worstSin) { worstSin = s; worstT = t; }
+              maxTopY = Math.max(maxTopY, railTopAt(x, z));
+            }
           }
-        }
-        if (crossT < 0) return null;
-        const gRail = groundAt(rx, rz);
-        const nearRoad = host.roads.nearest(rx, rz, 12, r => r.kind <= 3 && !r.bridge);
-        const gRoad = nearRoad ? groundAt(nearRoad.x, nearRoad.z) : null;
-        const base = Math.max(gRail ?? -Infinity, gRoad ?? -Infinity);
-        const topY = (Number.isFinite(base) ? base : (groundAt(x0, z0) ?? 0)) + RAIL_LOOK.top + RAIL_LOOK.postProud;
+          return { hit: firstT >= 0, firstT, worstT, maxTopY };
+        };
 
+        const direct = scanBand(x0, z0, x1, z1, 0.85);
+        if (!direct.hit) return null;
+
+        let landX = 0, landY = 0, landZ = 0, haveLand = false;
         const bullRoad = host.roads.nearest(x0, z0, 20, r => r.kind <= 3 && !r.bridge);
         if (bullRoad) {
           const fx = Math.sin(bullRoad.heading), fz = -Math.cos(bullRoad.heading);
@@ -168,14 +179,29 @@ export class CattleRustling {
             const lz = bullRoad.z + fz * alongSign * along;
             if (rails.animalPassage(lx, lz, CATTLE.cowRadius) !== 'clear') continue;
             const ly = groundAt(lx, lz);
-            if (ly !== null && Number.isFinite(ly)) return { topY, crossT, landX: lx, landY: ly, landZ: lz };
+            if (ly !== null && Number.isFinite(ly)) {
+              landX = lx; landY = ly; landZ = lz; haveLand = true;
+              break;
+            }
           }
         }
-        const past = Math.min(1, crossT + 2.2 / dist);
-        const lx = x0 + (x1 - x0) * past;
-        const lz = z0 + (z1 - z0) * past;
-        const ly = groundAt(lx, lz) ?? (gRoad ?? gRail ?? 0);
-        return { topY, crossT, landX: lx, landY: ly, landZ: lz };
+        if (!haveLand) {
+          const past = Math.min(1, direct.firstT + 2.8 / dist);
+          landX = x0 + (x1 - x0) * past;
+          landZ = z0 + (z1 - z0) * past;
+          landY = groundAt(landX, landZ) ?? (groundAt(x0, z0) ?? 0);
+        }
+
+        const hop = scanBand(x0, z0, landX, landZ, 0.85);
+        const topY = Math.max(direct.maxTopY, hop.hit ? hop.maxTopY : -Infinity);
+        return {
+          topY,
+          crossT: direct.worstT,
+          hopT: hop.hit ? hop.worstT : direct.worstT,
+          landX,
+          landY,
+          landZ,
+        };
       },
     };
 

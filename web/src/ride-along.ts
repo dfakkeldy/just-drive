@@ -186,6 +186,10 @@ export class RideAlong implements ShiftWatcher {
   /** Sight from the Boss's seat: distance, angle, then buildings and hills. */
   private blocked = (a: Spot, b: Spot): boolean => !!this.occluders?.blocks(a, b) || hillBetween(a, b, (x, z) => this.terrain.heightAt(x, z));
   private sees(p: Spot): boolean { return watchSees(this.vehicle, p, this.blocked); }
+  /** True when the ride-along Boss is watching and sees `(x, z)` right now (matches Boss.witnesses). */
+  witnesses(x: number, z: number): boolean {
+    return this.live && !this.held && this.driver.active && !this.driver.leaving && this.watch.watching && this.sees({ x, z });
+  }
   /** A seen offence, if the Boss is watching and sees any of these points or (`car`) the player's car. Protected places
    * (a cemetery, a church ground, the bus stop) are never written up, except a school bus pass, which is about the bus. */
   private sawAt(kind: string, at: readonly Spot[], route = true, label = seenLabel(kind), car = true): boolean {

@@ -478,8 +478,11 @@ function runBase() {
       groundAt: () => 12,
       railCrossing: (x0, z0, x1, z1) => {
         if ((x0 < 1.5 && x1 > 1.5) || (x0 > 1.5 && x1 < 1.5)) {
-          const crossT = (1.5 - x0) / (x1 - x0);
-          return { topY: railTopY, crossT, landX: 4.5, landY: 12, landZ: z0 + Math.sign(z1 - z0 || 1) * 1.5 };
+          const edge = x0 < 1.5 ? 1.1 : 1.9;
+          const crossT = (edge - x0) / (x1 - x0);
+          const landX = 4.5;
+          const hopT = (edge - x0) / (landX - x0);
+          return { topY: railTopY, crossT, hopT, landX, landY: 12, landZ: z0 + Math.sign(z1 - z0 || 1) * 1.5 };
         }
         return null;
       },
@@ -520,6 +523,19 @@ function runBase() {
     }
     assert.equal(sawNearClear, true, 'sampled direct hop crossing rail line');
     assert.equal(bullNear.state, 'onRoof');
+
+    // 3. Late-crossing guardrail hop (rail near end of hop segment, e.g. x=11.6 of landX=13): actual hopT lift still clears rail.
+    const lateRail = {
+      clearAt: (x, _z, r) => Math.abs(x - 11.6) > r,
+      groundAt: () => 0,
+      railCrossing: () => ({ topY: 0.74, crossT: 11.6 / 17, hopT: 11.6 / 13, landX: 13, landY: 0, landZ: 0 }),
+    };
+    const bullLate = createCattleSlot('bull:highland', 'bull', 0, 0, 0, 0);
+    const carLate = makeVehicle({ x: 17, y: 0, z: 0, rideKind: 'car', speed: 0 });
+    triggerCattleAction([bullLate], carLate, lateRail, 'day:1', 20, () => 'route');
+    stepCattle([bullLate], carLate, lateRail, CATTLE.bullRailHopDuration * (11.6 / 13), 'day:1', 21, () => 'route');
+    assert.ok(Math.abs(bullLate.x - 11.6) < 0.05);
+    assert.ok(bullLate.y >= 0.74 + 0.5, `late-crossing rail hop clears 0.74 m rail, got y=${bullLate.y.toFixed(2)}`);
   });
 
   ok('no farming: circle back home, short hop, and same animal twice on same shift day all score 0', () => {
@@ -739,6 +755,9 @@ const MUTANTS = [
   ['bull jump ignores guardrail clearance', 'web/src/cattle-rules.ts',
     'const rail = hazards.railCrossing?.(slot.x, slot.z, v.x, v.z) ?? null;',
     'const rail = null;'],
+  ['bull hop ignores actual hopT fraction', 'web/src/cattle-rules.ts',
+    'const ht = clamp(rail.hopT ?? 0.33, 0.10, 0.90);',
+    'const ht = 0.33;'],
   ['score-rules ignores short cattle guard', 'web/src/score-rules.ts',
     'if (e.kind === CATTLE_KIND && (!e.cattle || cattleSize(e.cattle) <= 0)) return false;',
     'if (false) return false;'],

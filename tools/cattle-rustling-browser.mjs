@@ -240,8 +240,30 @@ try {
   assert.equal(deskBoth.easelHit.ok, true, `desktop bullPaintOpenBtn pressable: ${JSON.stringify(deskBoth.easelHit)}`);
   await shot('cattle-desktop-both-prompts');
 
+  // Verify the easel button actually opens the easel, and leaving returns both prompts intact before treating the bull.
+  await read(`document.getElementById('bullPaintOpenBtn').click()`);
+  for (let i = 0; i < 40; i++) {
+    await sleep(200);
+    if (await read('!!mmm.bullPaint?.busy')) break;
+  }
+  assert.equal(await read('!!mmm.bullPaint?.busy'), true, 'easel opened from simultaneous prompt state');
+  await read('mmm.bullPaint.leave()');
+  await sleep(400);
+  assert.equal(await read('!mmm.bullPaint?.busy && !!mmm.cattleRustling?.promptVisible'), true, 'returning from easel keeps treat prompt active');
+
+  // Press KeyX and sample the bull's Y while hopping over the real baked Mabou guardrail onto the roof.
+  const bullStartY = await read(`mmm.cattleRustling.slots.find(q=>q.id==='bull:highland').y`);
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
-  await waitSlot('bull:highland', "s.state==='onRoof'", 15000);
+  let peakJumpY = bullStartY;
+  const jumpDeadline = Date.now() + 15000;
+  while (Date.now() < jumpDeadline) {
+    const st = await read(`(()=>{ const s=mmm.cattleRustling.slots.find(q=>q.id==='bull:highland'); return {state:s.state, phase:s.jumpPhase, y:s.y}; })()`);
+    if (st.state === 'jumpingOn' && st.y > peakJumpY) peakJumpY = st.y;
+    if (st.state === 'onRoof') break;
+    await sleep(60);
+  }
+  assert.equal(await read(`mmm.cattleRustling.slots.find(q=>q.id==='bull:highland').state`), 'onRoof', 'bull reached roof from Places stop');
+  assert.ok(peakJumpY >= bullStartY + 1.1, `bull rose well above guardrail height during hop (start=${bullStartY.toFixed(2)}, peak=${peakJumpY.toFixed(2)})`);
   await sleep(500);
   assert.equal(await read('mmm.cattleRustling.bullAway'), true, 'bullAway true on roof');
   assert.equal(await read('!!mmm.bullPaint?.promptVisible'), false, 'bullPaint prompt suppressed while bull is on roof');

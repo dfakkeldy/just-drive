@@ -21,7 +21,7 @@ export interface ReliefOutcome {
 
 export interface ReliefWitnessOptions {
   /** Live source of standing/walking/road people really visible in the scene right now. */
-  people?: () => readonly ReliefPerson[];
+  people?: (player: Spot) => readonly ReliefPerson[];
   /** Line-of-sight blocker between a witness and the player (buildings and hills). */
   blocked?: (a: Spot, b: Spot) => boolean;
 }
@@ -65,6 +65,8 @@ export class Relief {
   private full = 0;               // game seconds spent at the top of the gauge
   private busyFor = 0;
   private cardFor = 0;
+  private busyWitness: ReliefWitnessKind | null = null;
+  private watchTimer = 0;
   private forced = false;
   private ready = false;
   private layout = 1;
@@ -107,7 +109,9 @@ export class Relief {
   get busy(): boolean { return this.busyFor > 0; }
 
   reset(): void {
-    this.level = START; this.full = this.busyFor = this.cardFor = this.breaks = 0; this.forced = this.ready = this.wanted = false;
+    this.level = START; this.full = this.busyFor = this.cardFor = this.breaks = 0;
+    this.busyWitness = null; this.watchTimer = 0;
+    this.forced = this.ready = this.wanted = false;
     this.card.hidden = true; this.chip.className = ''; this.labelLevel();
   }
 
@@ -126,16 +130,28 @@ export class Relief {
     return covered >= 4;
   }
 
+  private sampleBusyWitness(v: { x: number; z: number }): void {
+    if (this.busyWitness || !this.witnesses?.people) return;
+    const people = this.witnesses.people(v);
+    if (!people.length) return;
+    const sight = evaluateReliefWitness(v, [], people, this.inWoods(v.x, v.z), this.witnesses.blocked);
+    if (sight.witness) this.busyWitness = sight.witness;
+  }
+
   private finish(v: { x: number; z: number;y?:number }): void {
     const here = this.terrain.surfaceAt(v.x, v.z, v.y);
     const trail = !!here && here.kind === 5 && here.roadDist <= here.halfWidth + 3;
     const woods = this.inWoods(v.x, v.z);
-    const people = this.witnesses?.people ? this.witnesses.people() : [];
-    const sight = evaluateReliefWitness(v, this.houses, people, woods, this.witnesses?.blocked);
+    const people = this.witnesses?.people ? this.witnesses.people(v) : [];
+    const live = evaluateReliefWitness(v, this.houses, people, woods, this.witnesses?.blocked);
+    const sight = !live.witness && this.busyWitness
+      ? { seen: true, house: -1, witness: this.busyWitness }
+      : live;
     const copy = reliefCardCopy(sight, trail, woods, this.breaks);
     this.say(copy.head, copy.text, 6);
     this.breaks++;
     this.level = 0; this.full = 0;
+    this.busyWitness = null; this.watchTimer = 0;
     this.report({
       seen: sight.seen,
       forced: this.forced,
@@ -155,6 +171,8 @@ export class Relief {
     if (!enabled) { this.wanted = false; return; }
     if (this.busy) {
       this.busyFor -= dt;
+      this.watchTimer -= dt;
+      if (this.watchTimer <= 0) { this.watchTimer = 0.25; this.sampleBusyWitness(v); }
       if (this.busyFor <= 0) { this.busyFor = 0; this.finish(v); }
       this.wanted = false;
     } else {
@@ -165,9 +183,11 @@ export class Relief {
       if (this.full > GRACE) {
         // No more waiting. The car has to stop where it is, wherever that is.
         this.forced = true; this.busyFor = TAKES + 2;
+        this.busyWitness = null; this.watchTimer = 0;
         this.say('IT CANNOT WAIT', 'The carrier stops the car, here, now.', TAKES + 2);
       } else if (this.wanted && this.ready) {
         this.busyFor = TAKES;
+        this.busyWitness = null; this.watchTimer = 0;
         this.say('ONE MOMENT', 'The carrier steps behind the car. The clock keeps running.', TAKES);
       }
       this.wanted = false;
