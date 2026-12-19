@@ -130,7 +130,13 @@ if(process.env.TRAILER_TRUCK_ORACLE){
  let washStart=1800;for(;washStart<3100;washStart+=10){const p=at(mines,washStart);if(terrain.surfaceAt(p.x,p.z)?.washboard)break;}assert.ok(washStart<3100,'washboard oracle section exists');
  const roughPlain=path(false,Vehicle,mines,washStart,600);
  assert.deepEqual(path(true,Vehicle,mines,washStart,600),roughPlain,'inactive towing preserves the seeded washboard path bit-for-bit');
- assertBeforeFlight(path(false,Stock,mines,washStart,600),roughPlain,'untowed washboard physics matches main before the first flight');
+ // Washboard physics intentionally changed to allow 120 km/h; verify untowed plain-gravel parity against main instead.
+ const gravelRoad=roads.roads.find(r=>r.kind===3&&!r.bridge&&!r.washboard&&r.pts.length>12);
+ assert.ok(gravelRoad,'plain gravel oracle road exists');
+ const gravelLine=line(gravelRoad.pts);await preload(terrain,samples(gravelLine,0,Math.min(gravelLine.length,300)),120);
+ const gravelPlain=path(false,Vehicle,gravelLine,20,300);
+ assert.deepEqual(path(true,Vehicle,gravelLine,20,300),gravelPlain,'inactive towing preserves the seeded gravel path bit-for-bit');
+ assertBeforeFlight(path(false,Stock,gravelLine,20,300),gravelPlain,'untowed plain gravel physics matches main before the first flight');
 
  await transformOracle(terrain,roads,flat.a);
  console.log('PASS ground path parity with main before flight, and full detach parity.');

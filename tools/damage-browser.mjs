@@ -65,29 +65,34 @@ try{
   console.log('PASS bill, pay, unchanged verdict, repaired next day: '+name,JSON.stringify({...result,saved:{day:result.saved.day,pay:result.saved.pay}}));
  }
  // Sample the actual loaded Mines Road surface through the real fixed-step controller.
- await page('road=Mabou%20Mines%20Road&f=0.5');
- // The car is held on one spot of the washboard at a fixed speed: place it once, then put x, z, heading and speed back
- // on every step. Do not place() on every step. place() sets the car's height to the ground under its centre,
- // and update() rests it on the mean of its four wheel contacts. On the reshaped Mabou roads (#101) that mean is
- // more than 5 cm lower here, so a car that is placed on every step is airborne on every step, and air time is
- // never billed: this case then billed $0 at any speed, and failed on main from #101 on.
+ // Normal driving at 120 km/h on Mabou Mines washboard must stay free; fast off-road grass/dirt track still wears.
+ await page('road=Mabou%20Mines%20Road&f=0.9');
  const mines=await read(`(()=>{const v=mmm.vehicle,{x,z,heading}=v;const surface=mmm.terrain.surfaceAt(x,z);const bills=[],air=[],steps=8*120;
-  for(const speed of [5,13]){v.damage.reset();v.place(x,z,heading);let hops=0;
+  for(const speed of [5,34]){v.damage.reset();v.place(x,z,heading);let hops=0;
    for(let i=0;i<steps;i++){v.x=x;v.z=z;v.heading=heading;v.vx=Math.sin(heading)*speed;v.vz=-Math.cos(heading)*speed;v.damageActive=true;v.update(1/120,{throttle:0,steer:0,handbrake:false});if(v.airborne)hops++;}
    bills.push(v.damage.total);air.push(hops);}
-  v.damage.reset();v.place(x,z,heading);return {washboard:surface.washboard,bills,air,steps};})()`);
- assert.equal(mines.washboard,true,'Mabou Mines Road remains washboard');assert.equal(mines.bills[0],0,'slow on the washboard is free: '+JSON.stringify(mines));assert.ok(mines.bills[1]>0,'fast on the washboard costs: '+JSON.stringify(mines));
+  // Off-road rough ground (grass) above 12 m/s still bills shock/window wear.
+  const gx=x+Math.cos(heading)*12,gz=z+Math.sin(heading)*12,gs=mmm.terrain.surfaceAt(gx,gz);
+  v.damage.reset();v.place(gx,gz,heading);let grassAir=0;
+  for(let i=0;i<steps;i++){v.x=gx;v.z=gz;v.heading=heading;v.vx=Math.sin(heading)*15;v.vz=-Math.cos(heading)*15;v.damageActive=true;v.update(1/120,{throttle:0,steer:0,handbrake:false});if(v.airborne)grassAir++;}
+  const grassBill=v.damage.total,grassSurf=v.surfaceName;
+  v.damage.reset();v.place(x,z,heading);return {washboard:surface.washboard,bills,air,steps,grassBill,grassSurf,grassAir,grassRoadDist:gs?.roadDist};})()`);
+ assert.equal(mines.washboard,true,'Mabou Mines Road remains washboard');assert.equal(mines.bills[0],0,'slow on the washboard is free: '+JSON.stringify(mines));assert.equal(mines.bills[1],0,'122 km/h on the washboard is free: '+JSON.stringify(mines));
  assert.ok(mines.air.every(n=>n<mines.steps*.05),'the held car rests on the road (airborne on under 5% of the steps): '+JSON.stringify(mines));
- console.log('PASS actual Mines Road: slow free, fast costs',mines);
- // A real drive, as a witness that the game itself bills this road: from the same spot, about 13 m/s along the
- // road's heading for 7 s, with no reset at all. The car must be on its wheels nearly all the time, and it must cost.
- const drive=await read(`(()=>{const v=mmm.vehicle,{x,z,heading}=v,steps=7*120;v.damage.reset();v.place(x,z,heading);v.vx=Math.sin(heading)*13;v.vz=-Math.cos(heading)*13;
-  let air=0,rough=0,slowest=99;
-  for(let i=0;i<steps;i++){const speed=Math.hypot(v.vx,v.vz);slowest=Math.min(slowest,speed);v.damageActive=true;v.update(1/120,{throttle:speed<13?1:0,steer:0,handbrake:false});if(v.airborne)air++;if(mmm.terrain.surfaceAt(v.x,v.z)?.washboard)rough++;}
-  const out={bill:v.damage.total,air,steps,onWashboard:rough,slowest:+slowest.toFixed(2),moved:+Math.hypot(v.x-x,v.z-z).toFixed(1)};v.damage.reset();v.place(x,z,heading);return out;})()`);
- assert.ok(drive.bill>0,'a real 7 s drive at about 13 m/s on the Mines Road costs: '+JSON.stringify(drive));
+ assert.ok(['grass','brush','dirt track'].includes(mines.grassSurf)&&mines.grassBill>0,'fast off-road rough ground still costs: '+JSON.stringify(mines));
+ console.log('PASS actual Mines Road: washboard free at 122 km/h, fast off-road still costs',mines);
+ // A real 7 s drive along the straighter stretch of Mabou Mines Road at 34 m/s (122 km/h) stays on its wheels and stays free.
+ const drive=await read(`(()=>{const v=mmm.vehicle,{x,z,heading}=v,steps=7*120;v.damage.reset();v.place(x,z,heading);v.vx=Math.sin(heading)*34;v.vz=-Math.cos(heading)*34;
+  let air=0,rough=0,peak=0;
+  for(let i=0;i<steps;i++){const speed=Math.hypot(v.vx,v.vz);peak=Math.max(peak,speed);
+   const ahead=mmm.roads.nearest(v.x+Math.sin(v.heading)*14,v.z-Math.cos(v.heading)*14,25,r=>r.name==='Mabou Mines Road');let steer=0;
+   if(ahead){const dx=ahead.x-v.x,dz=ahead.z-v.z,alpha=Math.atan2(Math.sin(Math.atan2(dx,-dz)-v.heading),Math.cos(Math.atan2(dx,-dz)-v.heading));steer=Math.max(-1,Math.min(1,alpha*3.5));}
+   v.damageActive=true;v.update(1/120,{throttle:speed<34.5?1:0,steer,handbrake:false});if(v.airborne)air++;if(mmm.terrain.surfaceAt(v.x,v.z)?.washboard)rough++;}
+  const out={bill:v.damage.total,items:v.damage.items.map(i=>i.id),air,steps,onWashboard:rough,peak:+peak.toFixed(2),moved:+Math.hypot(v.x-x,v.z-z).toFixed(1)};v.damage.reset();v.place(x,z,heading);return out;})()`);
+ assert.equal(drive.bill,0,'a real 7 s drive at 122 km/h on the Mines Road stays free: '+JSON.stringify(drive));
+ assert.ok(drive.onWashboard>drive.steps*.95&&drive.peak>=33.3,'a real drive holds 120+ km/h on washboard: '+JSON.stringify(drive));
  assert.ok(drive.air<drive.steps*.05,'a real drive is on its wheels (airborne on under 5% of the steps): '+JSON.stringify(drive));
- console.log('PASS real drive on the Mines Road: on its wheels, and it costs',drive);
+ console.log('PASS real drive on the Mines Road: on its wheels, 120+ km/h, and $0 wear',drive);
  // Forced damage is inspectable in non-driving scenes; none accumulates on its own.
  for(const query of ['title=1','shot=1','demo=1','interior=mine']){
   await page(query);await read(`(()=>{const v=mmm.vehicle;v.damage.hit('impact',20);v.damage.reset();v.y+=2;v.vy=-8;v.airborne=true;})()`);await sleep(1300);

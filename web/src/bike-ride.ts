@@ -33,7 +33,7 @@ const SURFACES = {
   track: { top: 142.39 / 3.6, accel: 5.4, grip: .9, rough: .035, name: 'dirt track' },
   grass: { top: 122.13 / 3.6, accel: 5.2, grip: .85, rough: .045, name: 'grass' },
   brush: { top: 38 / 3.6, accel: 3, grip: .7, rough: .07, name: 'brush' },
-  washboard: { top: 78 / 3.6, accel: 4.9, grip: .7, rough: .095, name: 'washboard' },
+  washboard: { top: 147.26 / 3.6, accel: 5.9, grip: .95, rough: .035, name: 'washboard' },
   // A rough stretch (rough-roads.ts): broken ruts, mud and loose stone. Heard and thrown as a dirt track.
   rough: { top: 70 / 3.6, accel: 4.6, grip: .75, rough: .07, name: 'dirt track' },
 };
@@ -55,7 +55,7 @@ export class BikeRide implements Ride {
   get flipped(): boolean { return false; }
   takeRollover(): RolloverFacts | null { return null; }
   flipUpright(): boolean { return false; }
-  assist = 0; strongHelp = false; touchSpeedLimit = false; helpYaw = 0; lightHelpYaw = 0;
+  assist = 0; strongHelp = false; touchSpeedLimit = false; reducedMotion = false; helpYaw = 0; lightHelpYaw = 0;
   bounds: Bounds | null = null;
   boundsExtension: Bounds | null = null;
   placementGuard: ((pose: VehiclePlacement) => boolean) | null = null;
@@ -598,7 +598,7 @@ export class BikeRide implements Ride {
       const rough = Math.sin(phase * 4.1) * surf.rough * Math.min(speed / 10, 1);
       this.frontTravel = clamp(rough + ridge * .6 + (hole + water) * .4 + this.compression + (t < 0 ? .08 : 0), -.09, .24);
       this.rearTravel = clamp(-rough * .7 + ridge * .4 + this.compression * .7, -.09, .20);
-      if (s.washboard) { sideways += Math.sin(phase * 2.3) * speed * dt * .11; forward *= 1 - dt * Math.abs(ridge) * .32; }
+      if (s.washboard) { sideways += Math.sin(phase * 2.3) * speed * dt * .035; forward *= 1 - dt * Math.abs(ridge) * .12; }
       this.stand += ((s.washboard || surf.rough > .02 ? .85 : 0) - this.stand) * Math.min(1, dt * 5);
     }
     this.compression *= Math.max(0, 1 - dt * 6);

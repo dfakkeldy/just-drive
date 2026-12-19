@@ -27,7 +27,7 @@ export function contactTravel(speed: number): number {
 }
 /** Forward speed cap in m/s. Steep descents require shorter, careful steps. */
 export function horseSpeedLimit(surface: string, slope: number): number {
-  const base = surface === 'brush' ? 4.5 : surface === 'grass' ? 10 : surface === 'washboard' ? 7.5
+  const base = surface === 'brush' ? 4.5 : surface === 'grass' ? 10 : surface === 'washboard' ? 11
     : surface === 'dirt track' ? 9 : surface === 'gravel' ? 11 : 12.5;
   return base * (slope > 0 ? Math.max(.28, 1 - slope * 2) : Math.max(.35, 1 + Math.min(0, slope + .08) * 2.5));
 }
