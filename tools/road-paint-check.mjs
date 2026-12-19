@@ -513,6 +513,57 @@ for (const low of [false, true]) for (const at of [100, 204, 392, 475, 640]) for
   check(pieces > 5000 && buried + cracks === 0, `[rule-10-crest-turn]: at ${at} m, low=${low}, loaded=${loaded}, tiles of ${size} m: ${pieces} pieces, ${buried} under a crest, ${cracks} cracks, widest ${(worst * 1000).toFixed(0)} mm`);
   p.dispose();
 }
+// A span that is out of range must not come back with heights it took while away, and a change at one end of a chain of
+// spans must not open a crack further on.
+const spanEnds = p => {   // the world x of each join between two meshes: the corners that two meshes share
+  const owner = new Map(), joins = [];
+  for (const [n, m] of getMeshes(p.group).entries()) { const pos = m.geometry.attributes.position; for (let i = 0; i < pos.count; i++) {
+    const key = pos.getX(i) + ',' + pos.getZ(i); if (owner.has(key) && owner.get(key) !== n) joins.push(pos.getX(i)); else owner.set(key, n); } }
+  return joins;
+};
+const offRoad = (p, ground, x0, x1) => {   // the worst height error of shown paint between x0 and x1, and the widest crack
+  let off = 0, crack = 0, n = 0; const at = new Map();
+  for (const m of getMeshes(p.group)) { if (!m.visible) continue; const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), key = x + ',' + z; crack = Math.max(crack, Math.abs((at.get(key) ?? y) - y)); at.set(key, y);
+      if (x >= x0 && x <= x1) { n++; off = Math.max(off, Math.abs(y - ground(x, z) - 0.028)); } } }
+  return { off, crack, n };
+};
+for (const low of [false, true]) {
+  const p = new RoadPaint([reevesRoad], 'pointtupper', origin, low, 'today'), joins = spanEnds(p);
+  check(joins.length > 0, '[rule-10-away]: the meshes must touch');
+  const split = joins[0];
+  // Each 10 m strip of the ground has a version for the stamp.
+  let high = 0, version = () => 0, calls = [];
+  const ground = {
+    meshHeightAt(x, z) { calls.push(x); return steep(x, z) + high; },
+    drawnOver(x0, z0, x1) { let s = ''; for (let i = Math.floor(x0 / 10); i <= Math.floor(x1 / 10); i++) s += i + ':' + version(i * 10 + 5) + '|'; return s; },
+  };
+  const near = new THREE.Vector3(split, 14, worldAt(250)[1]);
+  p.update(ground, near);
+  // Near the first mesh only, its ground changes by 3 m. Then the camera is near the second mesh only, on the old ground.
+  const range = (low ? 300 : 500) + 12, west = new THREE.Vector3(split - range, 14, near.z), xs = getMeshes(p.group)[1].geometry.attributes.position;
+  let end = 0; for (let i = 0; i < xs.count; i++) if (getMeshes(p.group)[0].geometry.attributes.position.array.includes(xs.getX(i))) end = Math.max(end, xs.getX(i));
+  const east = new THREE.Vector3(end + range, 14, near.z), only = n => getMeshes(p.group).every((m, i) => i > 1 || m.visible === (i === n));
+  high = 3; version = () => 1; p.update(ground, west); check(only(0), '[rule-10-away]: only the first mesh in range');
+  high = 0; version = () => 0; p.update(ground, east); check(only(1), '[rule-10-away]: only the second mesh in range');
+  const back = offRoad(p, steep, split - 10, split + 60);
+  check(back.n > 50 && back.off < 0.005, `[rule-10-away]: low=${low}: ${back.n} corners, ${back.off.toFixed(3)} m off the road after coming back`);
+  // A chain of spans: ground that no stamp tells of moves in the middle, then only the first span changes.
+  let lift = 0; const quiet = { ...ground, meshHeightAt: (x, z) => { calls.push(x); return steep(x, z) + (Math.abs(x - split) < 30 ? lift : 0); } };
+  version = () => 2; p.update(quiet, near); lift = 0.15; for (const at of [split - 100, split - 70, split - 20, split + 20, split + 70]) {
+    version = x => Math.abs(x - at) < 5 ? 3 : 2; p.update(quiet, near);
+    const { crack } = offRoad(p, steep, 0, 0); check(crack < 0.002, `[rule-10-chain]: low=${low}: a crack of ${(crack * 1000).toFixed(0)} mm after a change at ${at.toFixed(0)}`);
+  }
+  // The budget: each span is laid once for one change, and asks for each place at most twice (drawn, then loaded).
+  version = () => 9; calls = []; p.update(ground, near); const all = calls.length;
+  const corners = getMeshes(p.group).filter(m => m.visible).reduce((n, m) => n + m.geometry.attributes.position.count, 0);
+  check(all > 0 && all < corners * 0.95, `[rule-10-budget]: low=${low}: ${all} height questions for ${corners} corners`);
+  version = x => x > split - 5 && x < split + 5 ? 10 : 9; calls = []; p.update(ground, near);
+  check(calls.length > 0 && Math.max(...calls) - Math.min(...calls) < 130 && calls.length < all * 0.4, `[rule-10-budget]: low=${low}: one change asked ${calls.length} of ${all} questions over ${(Math.max(...calls) - Math.min(...calls)).toFixed(0)} m`);
+  calls = []; p.update(ground, near); check(!calls.length, '[rule-10-budget]: no questions without a change');
+  if (process.env.SHOW) console.log('budget', low, all, corners);
+  p.dispose();
+}
 // When more of the ground is drawn, all paint on it is laid again.
 terrain.stamp = 'half'; terrain.heightFn = (x, z) => x < 180 ? h1(x, z) : null; paint.update(terrain, midCam);
 terrain.stamp = 'whole'; terrain.heightFn = h2; paint.update(terrain, midCam);
