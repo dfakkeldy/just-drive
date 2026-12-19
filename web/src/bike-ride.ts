@@ -2,6 +2,7 @@ import { insidePlayable, nearestBounds, type Bounds } from './playable-bounds';
 import {deckCounts} from './bridge-contact';
 import {crestVelocity, GRAVITY as G, hardLanding} from './ground-motion';
 import { Drift, type DriftFacts } from './drift-rules';
+import { Rollover, type RolloverFacts } from './rollover-rules';
 import { safePlacement } from './placement-pose';
 import * as THREE from 'three';
 import { BIKE_SPEC, type Bike } from './bike';
@@ -46,6 +47,14 @@ export class BikeRide implements Ride {
   /** The dirt bike has its own rear-brake slide below; it never enters the cars' drift (drift-rules.ts). */
   readonly drift = new Drift(); canDrift = false;
   takeDrift(): DriftFacts | null { return null; }
+  /** The dirt bike keeps its own tumble; it never enters car rollovers (rollover-rules.ts). */
+  #rollover = new Rollover();
+  get rollover(): Rollover { return this.#rollover; }
+  get canRollover(): boolean { return false; }
+  set canRollover(_value: boolean) {}
+  get flipped(): boolean { return false; }
+  takeRollover(): RolloverFacts | null { return null; }
+  flipUpright(): boolean { return false; }
   assist = 0; strongHelp = false; touchSpeedLimit = false; helpYaw = 0; lightHelpYaw = 0;
   bounds: Bounds | null = null;
   boundsExtension: Bounds | null = null;

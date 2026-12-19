@@ -62,13 +62,20 @@ if (phase === 'main') {
   const drifted = await post(drifty);
   assert.equal(drifted.status, 200, drifted.text); assert.equal(drifted.json.board.rows.find(r => r.id === drifted.json.id).points, dr.total);
   assert.ok(dr.total > replay(squares, drifty.events.map(([k, t]) => [k, t])).total, 'the size is paid');
+  // A rollover carries its pose (roof vs side), enforces cooldown, and the Worker pays it as the game does.
+  const rolled = run(4, 3, 'Roof Down'); rolled.events.splice(1, 0, ['rollover', 3.5, 1]);
+  const rr = replay(squares, rolled.events); rolled.claim = { points: rr.total, step: rr.step, time: rr.firedAt ?? DAILY_LIMIT_SECONDS, squares: rr.filled };
+  const rolledPost = await post(rolled);
+  assert.equal(rolledPost.status, 200, rolledPost.text); assert.equal(rolledPost.json.board.rows.find(r => r.id === rolledPost.json.id).points, rr.total);
+  assert.ok(rr.total > replay(squares, rolled.events.map(e => e[0] === 'rollover' ? ['rollover', e[1], 0] : e)).total, 'roof rollover pays more than side');
+  refused(await post({ ...rolled, events: [['rollover', 2, 1], ['rollover', 3, 1]] }), 'events');
   const high = run(20, 4); high.claim.points += 1;
   refused(await post(high), 'above');
   // One post per device.
   refused(await post({ ...run(10), device: mine.device }), 'posted');
   // The same result again from the same device (its answer was lost on the way): its place again, not a second row.
   const lost = await post(mine);
-  assert.equal(lost.status, 200, lost.text); assert.deepEqual({ id: lost.json.id, rank: lost.json.rank, posts: lost.json.posts }, { id: 1, rank: 1, posts: 3 });
+  assert.equal(lost.status, 200, lost.text); assert.deepEqual({ id: lost.json.id, rank: lost.json.rank, posts: lost.json.posts }, { id: 1, rank: 1, posts: 4 });
   // Another day, another area, another seed; the events; the shape; a rude handle.
   refused(await post({ ...run(10), date: dayBefore(dayBefore(date)) }, { day: dayBefore(dayBefore(date)) }), 'day');
   const tomorrow = new Date(Date.parse(`${date}T12:00:00Z`) + 86400e3).toISOString().slice(0, 10);
@@ -110,7 +117,7 @@ if (phase === 'main') {
   }
   const full = await read();
   assert.equal(full.board.rows.length, BOARD_KEEP, 'the top hundred');
-  assert.equal(full.board.posts, 4 + 4 + 110, 'every taken post counted');
+  assert.equal(full.board.posts, 5 + 4 + 110, 'every taken post counted');
   assert.ok(ranks.some(r => r === null), 'a row that falls outside the top hundred has no rank');
   for (let i = 1; i < full.board.rows.length; i++) {
     const a = full.board.rows[i - 1], b = full.board.rows[i];

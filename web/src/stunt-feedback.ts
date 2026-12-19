@@ -25,6 +25,7 @@ export interface StuntRide {
   readonly sunk?: number;
   readonly atEdge?: boolean;
   readonly crashTime?: number;
+  readonly flipped?: boolean;
   readonly wheelie?: number;
   readonly spec: {
     readonly wheelbase: number;
@@ -197,12 +198,12 @@ export class StuntScore {
     x: number; y: number; z: number; vx: number; vy: number; vz: number;
     heading: number; pitch: number; roll: number; speed: number; airborne: boolean;
     groundY: number; wheelsDown: boolean; slopePitch: number; slopeRoll: number;
-    sunk: boolean; atEdge: boolean; crashed: boolean; placement: number;
+    sunk: boolean; atEdge: boolean; crashed: boolean; rolled: boolean; placement: number;
     eligible: boolean; place: string; subject: string | undefined;
   } = {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, pitch: 0, roll: 0, speed: 0,
     airborne: false, groundY: 0, wheelsDown: true, slopePitch: 0, slopeRoll: 0,
-    sunk: false, atEdge: false, crashed: false, placement: 0, eligible: false,
+    sunk: false, atEdge: false, crashed: false, rolled: false, placement: 0, eligible: false,
     place: 'route', subject: undefined,
   };
 
@@ -301,6 +302,7 @@ export class StuntScore {
     s.sunk = (ride.sunk ?? 0) > 0;
     s.atEdge = !!ride.atEdge;
     s.crashed = (ride.crashTime ?? 0) > 0;
+    s.rolled = !!ride.flipped;
     s.placement = placement;
     s.eligible = active;
 
@@ -360,6 +362,26 @@ export class StuntScore {
   update(dt: number, driving: boolean): void {
     this.flush();
     this.feedback.update(dt, this.tracker.liveAir, driving);
+  }
+
+  /** Shared place/subject/witness/clock adapter so rollover-feedback.ts reuses the same world context. */
+  rolloverHost(): {
+    readonly score: ScoreStream;
+    placeAt: (x: number, z: number) => string;
+    subjectAt: (x: number, z: number) => string | undefined;
+    witness?: (x: number, z: number) => boolean;
+    time: () => number;
+  } {
+    return {
+      score: this.score,
+      placeAt: (x, z) => this.host.placeAt(x, z),
+      subjectAt: (x, z) => this.host.subjectAt(x, z),
+      witness: this.host.witness ? (x, z) => this.host.witness!(x, z) : undefined,
+      time: () => {
+        const shiftTime = this.host.time?.();
+        return shiftTime !== null && shiftTime !== undefined ? shiftTime : this.playTime;
+      },
+    };
   }
 
   /** Reset on a new shift, restart or start-over. */

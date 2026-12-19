@@ -435,3 +435,6 @@ building-solids-browser	unproven	no	Hardware WebGL desktop 1280x720 and phone LO
 mail-cannon	portable	yes	Pure Node rules and real Mail/Props/Shift/ScoreStream/Feedback integration check; runs in CI without data/
 mail-cannon-mutations	portable	yes	Eleven in-memory mutants for Mail Cannon rules, mailbox body hit, stuffed bounce, score-rules sizing, feedback protected places, Get Fired award parity and shift reporting; runs in CI without data/
 mail-cannon-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 390x844 LOW proof for Mail Cannon throws, score-stream events, HUD clearance, Judique mail and Just Drive / Port Hood isolation
+rollover-rules	portable	yes	Pure Node car rollover rules, Vehicle/StuntTracker/Damage/ScoreBook/BoardRules/RolloverFeedback check; runs in CI without data/
+rollover-rules-mutations	portable	yes	Twelve in-memory mutants for rollover-rules.ts, vehicle.ts and stunt-score-rules.ts; runs in CI without data/
+rollover-browser	apple	no	Hardware WebGL desktop 1280x800 and phone 390x844 LOW proof for car rollover from real half-slipway launch and FLIP ME / R recovery

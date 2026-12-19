@@ -34,7 +34,7 @@ function makePost(events, { date = DATE, area = 'mabou', supply = ALL, played = 
     claim: claim ?? { points: r.total, step: r.step, time: r.firedAt ?? played, squares: r.filled }, handle, device: dev };
 }
 const KINDS = Object.keys(POINTS).filter(k => SENT_KINDS.includes(k));
-const PLAIN_KINDS = KINDS.filter(k => k !== 'airtime' && k !== 'nearMiss');
+const PLAIN_KINDS = KINDS.filter(k => k !== 'airtime' && k !== 'nearMiss' && k !== 'rollover');
 /** A busy honest run: a fact every so often, now and then a burst, up to the time limit. */
 function honest(random, count = 200, until = DAILY_LIMIT - 1) {
   const out = []; let t = 1 + random() * 3;
@@ -108,7 +108,7 @@ await ok('the ceiling: the score rules’ most for a run of that length, which n
     // Every drift and Mail Cannon throw as big as the rules pay one.
     while (events.length < MAX_EVENTS && t < DAILY_LIMIT) {
       const kind = KINDS[Math.floor(random() * KINDS.length)];
-      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'airtime' ? [kind, t, 4, 60, 1] : kind === 'nearMiss' ? [kind, t, 0.1, 40, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
+      events.push(kind === 'drift' ? [kind, t, 500, 80, 40, 0, 1] : kind === 'airtime' ? [kind, t, 4, 60, 1] : kind === 'nearMiss' ? [kind, t, 0.1, 40, 1] : kind === 'mailCannon' ? [kind, t, 50, 30, 2] : kind === 'rollover' ? [kind, t, 1] : [kind, t]); if (events.length % BURST === 0) t += 1.001;
     }
     const plan = dailyPlan(DATE, 'mabou'), r = replay(drawCard(plan.seed, supplyFor(plan, ALL)), events);
     assert.ok(r.total <= ceiling(Math.min(DAILY_LIMIT, t)), `${r.total} within ${ceiling(t)}`);
@@ -172,16 +172,22 @@ await ok('the event list: only kinds that score, in order, inside the run, no mo
     'a bare airtime': ['airtime', 4], 'a bare nearMiss': ['nearMiss', 5],
     'a too-short airtime': ['airtime', 4, 0.3, 12, 1], 'a too-short jump length': ['airtime', 4, 0.8, 4.5, 1],
     'a touching nearMiss': ['nearMiss', 5, 0.01, 18, 1], 'a wide nearMiss': ['nearMiss', 5, 1.5, 18, 1], 'a slow nearMiss': ['nearMiss', 5, 0.5, 9, 1],
-    'mailCannon size on another kind': ['rut', 3, 18, 15, 2], 'mailCannon negative distance': ['mailCannon', 3, -2, 15, 2], 'mailCannon bad hit code': ['mailCannon', 3, 18, 15, 3] }))
+    'mailCannon size on another kind': ['rut', 3, 18, 15, 2], 'mailCannon negative distance': ['mailCannon', 3, -2, 15, 2], 'mailCannon bad hit code': ['mailCannon', 3, 18, 15, 3],
+    'a bare rollover': ['rollover', 4], 'a rollover bad roof flag': ['rollover', 4, 2], 'a rollover size on another kind': ['rut', 4, 1] }))
     assert.deepEqual(judge({ ...makePost(base), events: [e] }), { ok: false, error: 'shape' }, name);
   const stunts = [['airtime', 4, 1.4, 22, 1], ['nearMiss', 8, 0.35, 22, 1], ['rut', 12]];
   const smallStunts = [['airtime', 4, 0.5, 6.5, 0], ['nearMiss', 8, 1.1, 11.5, 0], ['rut', 12]];
   const sv = judge(makePost(stunts)), ssmall = judge(makePost(smallStunts));
   assert.equal(sv.ok, true); assert.equal(ssmall.ok, true); assert.ok(sv.row.points > ssmall.row.points, 'stunt sizes are paid');
+  const roofRoll = judge(makePost([['rollover', 5, 1], ['rut', 10]]));
+  const sideRoll = judge(makePost([['rollover', 5, 0], ['rut', 10]]));
+  assert.equal(roofRoll.ok, true); assert.equal(sideRoll.ok, true);
+  assert.ok(roofRoll.row.points > sideRoll.row.points, 'roof rollover pays more than side rollover');
   for (const [name, events] of Object.entries({
     'airtime before flight could finish': [['airtime', 0.3, 0.8, 12, 1]],
     'overlapping airtimes': [['airtime', 3, 0.9, 14, 1], ['airtime', 3.4, 0.8, 12, 1]],
     'nearMiss inside global cooldown': [['nearMiss', 3, 0.5, 18, 1], ['nearMiss', 3.8, 0.5, 18, 1]],
+    'rollover inside cooldown': [['rollover', 4, 1], ['rollover', 5.2, 1]],
   })) assert.deepEqual(judge(makePost(events)), { ok: false, error: 'events' }, name);
   // Mail Cannon throws carry distance, speed and hit code; clean beats fallout and matches server replay.
   const cannons = [['mailCannon', 3, 18, 16, 2], ['mailCannon', 9, 18, 16, 0]];

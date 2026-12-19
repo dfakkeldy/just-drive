@@ -106,6 +106,7 @@ import { callSign } from './party-line-rules';
 import { inventedName } from './mp/social';
 import { DriftFeedback } from './drift-feedback';
 import { createStuntScore, type StuntScore } from './stunt-feedback';
+import { RolloverFeedback } from './rollover-feedback';
 import { MailCannonFeedback } from './mail-cannon-feedback';
 import { phoneHandbrake } from './drift-rules';
 import { Boss, bossEnabled } from './boss';
@@ -1297,6 +1298,7 @@ const fishingCheck = import.meta.env.DEV && params.get('fishingCheck') === '1';
 // Breakable yard and field props: built once the shift names its protected places (below).
 let yardProps: YardProps | null = null;
 let stuntScore: StuntScore | null = null;
+let rolloverFeedback: RolloverFeedback | null = null;
 const resolveYardSolids = () => {
   if (endings.busy) return;
   canal?.resolve(vehicle, canalBeforeX, canalBeforeZ);
@@ -1325,6 +1327,7 @@ let engineThrottle = 0;   // the pedal the vehicle really got this frame, for th
 const engineMoment: DrivingMoment = { kind: '', speed: 0, throttle: 0, surface: '', airborne: false, grade: 0, towing: false, radio: false, slide: 0 };
 function driveVehicle(dt: number, input: Input): void {
   engineThrottle = input.throttle;
+  if (vehicle.flipped) engineThrottle = 0;
   syncRoadScenePause();
   if (scenePaused()) return;
   canalBeforeX = vehicle.x; canalBeforeZ = vehicle.z;
@@ -1910,8 +1913,9 @@ stuntScore = createStuntScore({
     { id: 'brookVillage', solids: () => builtPlaces.brookVillage?.parkedSolids },
   ],
 }, !bare);
-resets[resetSlot.stuntScore] = () => stuntScore?.reset();
-if (import.meta.env.DEV) expose({ stuntScore }, false);   // not enumerable: ui-check pins the public key set
+rolloverFeedback = new RolloverFeedback(stuntScore.rolloverHost(), resetToRoad, !bare);
+resets[resetSlot.stuntScore] = () => { stuntScore?.reset(); rolloverFeedback?.reset(); };
+if (import.meta.env.DEV) expose({ stuntScore, rolloverFeedback }, false);   // not enumerable: ui-check pins the public key set
 // The water on the rough stretches and the spray a wheel throws from it: one draw each, only where there is water.
 const puddles = rough ? new Puddles(rough.field, terrain, LOW) : null;
 if (puddles) scene.add(puddles.group);
@@ -2229,7 +2233,7 @@ addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyV') view = view === 'chase' ? 'seat' : 'chase';
   if (ev.code === 'KeyR' && !ev.repeat) resetToRoad();
   if (ev.code === 'KeyH' && !ev.repeat && mode === 'drive') honk();
-  if (ev.code === 'KeyB' && !ev.repeat && mode === 'drive') relief.request();
+  if (ev.code === 'KeyB' && !ev.repeat && mode === 'drive' && !vehicle.flipped) relief.request();
   if (ev.code === 'KeyT' && !ev.repeat && (mode === 'drive' || ride.kind === 'drone' && drone.active)) radio?.next();
 });
 addEventListener('keyup', (ev) => keys.delete(ev.code));
@@ -2541,14 +2545,18 @@ function chase(dt: number) {
   if (ride.chase(camera, dt, view, !camReady || !started)) { camReady = true; return; }
   if (view === 'seat') {
     car.driverEye.getWorldPosition(camera.position);
-    camera.rotation.set(vehicle.pitch * 0.8, -vehicle.heading, 0);
+    if (vehicle.flipped) {
+      const g = terrain.heightAt(camera.position.x, camera.position.z, vehicle.y);
+      if (g !== null && camera.position.y < g + 0.45) camera.position.y = g + 0.45;
+    }
+    camera.rotation.set(vehicle.pitch * 0.8, -vehicle.heading, vehicle.flipped ? vehicle.roll : 0);
     if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
     return;
   }
   const towCamera = !fleet || fleet.driven.id === 'truck' ? towing?.camera() : undefined, chaseFov = towCamera?.fov ?? 58;
   if (camera.fov !== chaseFov) { camera.fov = chaseFov; camera.updateProjectionMatrix(); }
-  const moving = Math.hypot(vehicle.vx, vehicle.vz) > 2 && vehicle.speed > 0;
-  const want = towCamera && towing!.reverseTime > .5 ? towCamera.heading : moving ? Math.atan2(vehicle.vx, -vehicle.vz) : vehicle.heading;
+  const moving = !vehicle.flipped && Math.hypot(vehicle.vx, vehicle.vz) > 2 && vehicle.speed > 0;
+  const want = towCamera && towing!.reverseTime > .5 ? towCamera.heading : vehicle.flipped ? (camReady ? camHeading : vehicle.heading) : moving ? Math.atan2(vehicle.vx, -vehicle.vz) : vehicle.heading;
   if (!camReady) camHeading = want;
   camHeading += Math.atan2(Math.sin(want - camHeading), Math.cos(want - camHeading)) * Math.min(1, 3.5 * dt);
   const back = vehicleSpec.chase.back + (towCamera?.back ?? 0) + Math.min(Math.abs(vehicle.speed) * vehicleSpec.chase.speedBack, vehicleSpec.chase.maxSpeedBack);
@@ -3056,6 +3064,14 @@ const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)
   : quarryStuntPark ? quarryFeature?.quarryCoursePlaces() ?? [] : [];
 function resetToRoad(): void {
   if (bullPaint?.busy) return;
+  if (!fleet && vehicle.flipped) {
+    airportDrag?.reset();
+    jumpPlacement++;
+    if (vehicle.flipUpright()) return;
+    multiplayer?.reset();
+    vehicle.respawn();
+    return;
+  }
   airportDrag?.reset();
   multiplayer?.reset();
   jumpPlacement++;
@@ -3944,6 +3960,7 @@ function frame(now: number) {
     m.grade = vehicle.pitch; m.towing = !!towing?.attached && ride.kind === 'truck'; m.radio = !!radio?.audible;
     m.slide = vehicle.drift.slide(vehicle.spec.drift);
     m.splash = splashLevel(vehicle);
+    if (vehicle.flipped) { m.throttle = 0; m.speed = 0; }
     engineSound.update(realDt, playing && mode === 'drive' && !interiors.busy && !document.hidden ? m : null);
   }
   // Bull painting never holds the shift clock (shouldHoldShiftClock() === false).
@@ -3990,7 +4007,7 @@ function frame(now: number) {
     if (!vehicle.roadName) vehicle.roadName = roads.nameAt?.(vehicle.x, vehicle.z, vehicle.y) ?? activeCrossingArrival?.road ?? null;
     camReady = false;
   }
-  interiors.update(realDt, driveInput(), vehicle, playing && (mailMode || !churchParcel?.promptVisible));
+  interiors.update(realDt, driveInput(), vehicle, playing && !vehicle.flipped && (mailMode || !churchParcel?.promptVisible));
   if (airportDrag) airportDrag.sync(vehicle, garageEntry.id, jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
   if (mode === 'drive' && ride.kind !== 'drone') {
@@ -4050,7 +4067,7 @@ function frame(now: number) {
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
   churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);
   if (bullPaint?.busy && multiplayer?.choice.on) bullPaint.leave();
-  bullPaint?.update(dt, vehicle, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active, shift.ended, loaded, gamepad.device);
+  bullPaint?.update(dt, vehicle, driving && !vehicle.flipped && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active, shift.ended, loaded, gamepad.device);
   areaCrossings?.update(
     dt,
     vehicle,
@@ -4064,7 +4081,7 @@ function frame(now: number) {
   const impact = shift.ended || ride.kind === 'drone' ? 1 : mail.update(dt, vehicle,
     mailControls && (mailRequested || keys.has('KeyM') || keys.has('KeyE') ||
       keys.has('Space') && document.activeElement === mailButton ||
-      mailPointers.size > 0 || !!(demo && drove < demo && loaded && devHooks.throwMail)), camera);
+      mailPointers.size > 0 || !!(demo && drove < demo && loaded && devHooks.throwMail)) && !vehicle.flipped, camera);
   if (import.meta.env.DEV) frameLap('mail');
   mailRequested = false;
   if (impact < 1 && vehicle.damageActive) shift.damage.hit('impact', impactSpeed);
@@ -4077,6 +4094,12 @@ function frame(now: number) {
   driftFeedback.update(dt, vehicle, camera, playing && mode === 'drive' && !interiors.busy);
   mailCannonFeedback?.update(dt, playing && mode === 'drive' && !interiors.busy && !shift.ended);
   stuntScore?.update(dt, playing && mode === 'drive' && !interiors.busy && !tour && ride.kind !== 'drone');
+  rolloverFeedback?.update(
+    vehicle,
+    playing && mode === 'drive' && !interiors.busy && !bullPaint?.busy && !placesUI?.busy && !bigMap?.busy && !pause.blocked && !tour && ride.kind !== 'drone',
+    started && !shift.ended && !demo && !tour && mode === 'drive' && !interiors.busy && !scenePaused(),
+    gamepad.device === 'gamepad' ? 'gamepad' : touchDevice ? 'touch' : 'keyboard',
+  );
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();

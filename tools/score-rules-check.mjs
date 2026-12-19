@@ -15,16 +15,16 @@ const UNSCORED = ['sceneAnimal'];
 const GRADES = ['box:rock', 'box:lean', 'box:dent', 'box:down'];
 const PROPS = ['prop:fence', 'prop:clothesline', 'prop:ornament', 'prop:woodpile', 'prop:bale', 'prop:bin', 'prop:baleStrike'];
 
-ok('every complaint kind but an animal scare, mailbox grade, lawn ruts, a drift, stunts, losing the Boss, yard prop breaks, running Santa off the road and Mail Cannon score; nothing else does yet', () => {
-  // A drift (drift-rules.ts), stunts (stunt-score-rules.ts) and Mail Cannon (mail-cannon-rules.ts) are sized kinds; their own checks hold their rules.
-  for (const kind of [...COMPLAINTS, ...GRADES, 'rut', 'drift', 'airtime', 'nearMiss', 'lostBoss', 'santaOffRoad', 'mailCannon', ...PROPS]) assert.ok(POINTS[kind] > 0, kind);
-  assert.equal(Object.keys(POINTS).length, COMPLAINTS.length + GRADES.length + 7 + PROPS.length, 'complaints, grades, ruts, drift, airtime, nearMiss, lostBoss, santaOffRoad, mailCannon and yard props');
+ok('every complaint kind but an animal scare, mailbox grade, lawn ruts, a drift, stunts, losing the Boss, yard prop breaks, running Santa off the road, Mail Cannon and rollover score; nothing else does yet', () => {
+  // A drift (drift-rules.ts), stunts (stunt-score-rules.ts), Mail Cannon (mail-cannon-rules.ts) and rollover (rollover-rules.ts) are sized kinds; their own checks hold their rules.
+  for (const kind of [...COMPLAINTS, ...GRADES, 'rut', 'drift', 'airtime', 'nearMiss', 'lostBoss', 'santaOffRoad', 'mailCannon', 'rollover', ...PROPS]) assert.ok(POINTS[kind] > 0, kind);
+  assert.equal(Object.keys(POINTS).length, COMPLAINTS.length + GRADES.length + 8 + PROPS.length, 'complaints, grades, ruts, drift, airtime, nearMiss, lostBoss, santaOffRoad, mailCannon, rollover and yard props');
   // Frightening an animal is a complaint but, like a hit (NEVER), it never scores.
   for (const kind of UNSCORED) { assert.equal(POINTS[kind], undefined, kind); assert.equal(new ScoreBook().add(ev(kind, 1)).points, 0, kind); }
   // The complaint file names exactly these fifteen kinds.
   const declared = readFileSync('src/complaints.ts', 'utf8').match(/export type ComplaintKind = ([^;]+);/)[1].match(/'(\w+)'/g).map(s => s.slice(1, -1));
   assert.deepEqual(declared.sort(), [...COMPLAINTS, ...UNSCORED].sort());
-  for (const kind of [...COMPLAINTS, ...UNSCORED, ...GRADES, 'rut', 'drift', 'airtime', 'nearMiss', 'schoolBus', 'lostBoss', 'santaOffRoad', 'mailCannon', ...PROPS]) assert.notEqual(offenceLabel(kind), kind, `label for ${kind}`);
+  for (const kind of [...COMPLAINTS, ...UNSCORED, ...GRADES, 'rut', 'drift', 'airtime', 'nearMiss', 'schoolBus', 'lostBoss', 'santaOffRoad', 'mailCannon', 'rollover', ...PROPS]) assert.notEqual(offenceLabel(kind), kind, `label for ${kind}`);
 });
 
 ok('a broken yard prop scores once; a rolling bale that breaks something is a combo; never at a protected place', () => {

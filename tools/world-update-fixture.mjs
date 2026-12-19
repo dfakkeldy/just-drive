@@ -83,6 +83,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     // The drift dust and meter (drift-feedback.ts): untraced too, nothing slides here.
     driftFeedback: { update() {} },
     stuntScore: null,
+    rolloverFeedback: null,
     mailCannonFeedback: null,
     // Puddles stand only on an area's rough stretches (rough-roads.ts); the fixture's area has none.
     puddles: null, splashLevel: () => 0,

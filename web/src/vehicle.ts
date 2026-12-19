@@ -14,6 +14,7 @@ import type { Road, RoadHit, Roads } from './roads';
 import { horseSpeedLimit } from './horse-motion';
 import { DrivingHelp, forwardTangent } from './driving-help';
 import { Drift, slideAngle, type DriftFacts } from './drift-rules';
+import { AIR_HOLD_PITCH, AIR_HOLD_ROLL, Rollover, rolloverLift, type RolloverFacts } from './rollover-rules';
 import type { Surface, Terrain } from './terrain';
 import { SEA_SURFACE_MARGIN, WATER_COVER_CLASS, WATER_SINK_SECONDS, isDryGround, isSurfaceWet, localGroundSlope, safeClampMargin, unknownGroundHeight } from './water-bounds';
 
@@ -184,6 +185,18 @@ export class Vehicle {
   private readonly slideSpeed = { forward: 0, right: 0 };
   /** The last finished drift, once (Shift reports it to the score stream). */
   takeDrift(): DriftFacts | null { return this.drift.take(); }
+  #rollover = new Rollover();
+  #rolloverEnabled = true;
+  /** False for a computer driver: only the player's car rolls over. */
+  get canRollover(): boolean { return this.#rolloverEnabled; }
+  set canRollover(value: boolean) { this.#rolloverEnabled = value; }
+  /** Rollover state machine (rollover-rules.ts). Active only for the car (CAR_SPEC). */
+  get rollover(): Rollover { return this.#rollover; }
+  /** True while the car is tipping or lying on its side or roof. */
+  get flipped(): boolean { return this.#rollover.active; }
+  /** The one rollover score fact for the current flip, once. */
+  takeRollover(): RolloverFacts | null { return this.#rollover.take(); }
+  private get rollEligible(): boolean { return this.#rolloverEnabled && this.canDrift && this.spec === CAR_SPEC; }
   surfaceName = '';
   /** Water under each wheel this step, metres (front left, front right, rear left, rear right): for the splash. */
   readonly wheelWater = new Float32Array(4);
@@ -326,6 +339,7 @@ export class Vehicle {
     if (!dry && !waitDeck) return false;
     this.#heldTouchSpeedLimit = 0;
     this.drift.reset();
+    this.#rollover.reset();
     this.x = x; this.z = z; this.heading = heading; this.placeReference = pose.y; this.placeInfer = false;
     this.vx = this.vz = this.vy = 0; this.sunk = 0; this.airborne = false;
     this.flightPeak = null;
@@ -439,7 +453,41 @@ export class Vehicle {
   stopInWater(): void {
     this.vx = this.vz = this.vy = this.speed = 0;
     this.flightPeak = null;
+    this.#rollover.reset();
     this.#waterStopped = true;
+  }
+
+  /** Put a rolled-over car back upright on its wheels at the same spot when dry and loaded; returns false to fall back to respawn(). */
+  flipUpright(): boolean {
+    if (!this.#rollover.active) return false;
+    if (!safePlacement(this.x, this.z, this.heading, this.bounds, this.boundsExtension)) return false;
+    if (!this.terrain.surfaceAt(this.x, this.z, this.y)) return false;
+    const land = this.terrain.heightAt(this.x, this.z);
+    const g = land === null ? null : this.groundAt(this.x, this.z, this.y);
+    if (g === null || !this.isDryPose(this.x, this.z, g)) return false;
+    const fx = Math.sin(this.heading), fz = -Math.cos(this.heading), rx = Math.cos(this.heading), rz = Math.sin(this.heading);
+    const hl = this.spec.wheelbase / 2, hw = this.spec.track / 2, rearHW = (this.spec.rearTrack ?? this.spec.track) / 2;
+    const sampleWheel = (a: number, b: number) => this.groundAt(this.x + fx * a + rx * b, this.z + fz * a + rz * b, g) ?? g;
+    const fl = sampleWheel(hl, -hw), fr = sampleWheel(hl, hw), rl = sampleWheel(-hl, -rearHW), rr = sampleWheel(-hl, rearHW);
+    const ground = (fl + fr + rl + rr) / 4;
+    const avgTrack = this.spec.rearTrack === undefined ? this.spec.track : (this.spec.track + this.spec.rearTrack) / 2;
+    this.#rollover.flipUpright();
+    if (this.drift.active) this.drift.reset();
+    this.vx = this.vz = this.vy = this.speed = 0;
+    this.steerAngle = 0;
+    this.airborne = false;
+    this.flightPeak = null;
+    this.sunk = 0;
+    this.y = this.prevGround = ground;
+    this.pitch = Math.atan2((fl + fr) / 2 - (rl + rr) / 2, this.spec.wheelbase);
+    this.roll = Math.atan2((fr + rr) / 2 - (fl + rl) / 2, avgTrack);
+    this.lean.set(0, 0);
+    this.bodyLean.set(0, 0);
+    this.shake = 0;
+    this.jolt = 0;
+    this.captureGround();
+    this.sync(0);
+    return true;
   }
 
   /** Save and restore ES private recovery state so fleet rollbacks never leak trial poses. */
@@ -447,18 +495,21 @@ export class Vehicle {
     let sx = 0, sz = 0, sh = 0, bx = 0, bz = 0, bh = 0, has = false, stopped = false, awaiting = true;
     let waiting = false, wait = 0, waited = false, fallback: VehiclePlacement | null = null, noWait = false;
     let sy: number | undefined, by: number | undefined;
+    let rollSnap = this.#rollover.checkpoint();
     return {
       save: () => {
         sx = this.#safeNow.x; sz = this.#safeNow.z; sh = this.#safeNow.heading; sy = this.#safeNow.y;
         bx = this.#safeBack.x; bz = this.#safeBack.z; bh = this.#safeBack.heading; by = this.#safeBack.y;
         has = this.#hasSafe; stopped = this.#waterStopped; awaiting = this.#awaitingLoad;
         waiting = this.#deckWaiting; wait = this.#deckWait; waited = this.#waitedThisStep; fallback = this.#waitFallback; noWait = this.#noDeckWait;
+        rollSnap = this.#rollover.checkpoint();
       },
       restore: () => {
         this.#safeNow.x = sx; this.#safeNow.z = sz; this.#safeNow.heading = sh; this.#safeNow.y = sy;
         this.#safeBack.x = bx; this.#safeBack.z = bz; this.#safeBack.heading = bh; this.#safeBack.y = by;
         this.#hasSafe = has; this.#waterStopped = stopped; this.#awaitingLoad = awaiting;
         this.#deckWaiting = waiting; this.#deckWait = wait; this.#waitedThisStep = waited; this.#waitFallback = fallback; this.#noDeckWait = noWait;
+        this.#rollover.restore(rollSnap);
       },
     };
   }
@@ -859,17 +910,75 @@ export class Vehicle {
       this.y = free;
       this.vy -= G * dt;
     } else {
-      if (this.airborne && this.vy < -3) {
-        if (this.car.setTravel) this.landingCompression = Math.min(.20, -this.vy * .022);
-        if (hardLanding(this.flightPeak, ground)) {
-          if (this.damageActive) this.damage?.hit('landing', -this.vy);
-          vf *= this.spec.landingForward; vl *= this.spec.landingSideways;
+      if (this.airborne) {
+        const downVy = -this.vy;
+        const wasHard = this.vy < -3 && hardLanding(this.flightPeak, ground);
+        if (this.vy < -3) {
+          if (this.car.setTravel) this.landingCompression = Math.min(.20, downVy * .022);
+          if (wasHard) {
+            if (this.damageActive) this.damage?.hit('landing', downVy);
+            vf *= this.spec.landingForward; vl *= this.spec.landingSideways;
+          }
+        }
+        if (this.rollEligible && !this.#rollover.active) {
+          const wheelDiff = Math.max(Math.abs(fr - fl), Math.abs(rr - rl));
+          if (this.#rollover.checkLanding({
+            roll: this.roll, pitch: this.pitch, slopeR, slopeF,
+            wheelDiff, track: this.spec.track, touchdownVy: downVy,
+            forwardSpeed: vf, sidewaysSpeed: vl, hardLanded: wasHard,
+          }, this.x, this.z)) {
+            this.drift.hit(this.x, this.z);
+            if (this.damageActive) this.damage?.hit('impact', Math.max(10, Math.hypot(vf, vl, downVy)));
+          }
         }
       }
       this.airborne = false;
       this.y = ground;
       this.vy = 0;
       this.flightPeak = null;
+    }
+
+    if (this.rollEligible && !this.#rollover.active) {
+      this.#rollover.tickUpright(dt);
+      if (!this.airborne && this.#rollover.checkTrip({
+        dt, forwardSpeed: vf, sidewaysSpeed: vl, slopeR, onRoad, drifting: this.drift.active, surface: surf.name,
+      }, this.roll, this.pitch, this.x, this.z)) {
+        this.drift.hit(this.x, this.z);
+        if (this.damageActive) this.damage?.hit('impact', Math.max(10, Math.hypot(vf, vl)));
+      }
+    }
+
+    if (this.#rollover.active) {
+      // Rolled onto side or roof: engine and steering do nothing; slide to a stop and stay until flipped.
+      const stepPrevX = this.x, stepPrevZ = this.z;
+      const slide = this.#rollover.step(dt, this.vx, this.vz, this.heading, slopeF, slopeR, snowGrip, this.x, this.z, this.airborne);
+      this.vx = slide.vx; this.vz = slide.vz; this.heading = slide.heading;
+      this.pitch = slide.pitch; this.roll = slide.roll;
+      this.steerAngle = 0; this.lean.set(0, 0); this.shake = 0; this.jolt = 0;
+      const nfx = Math.sin(this.heading), nfz = -Math.cos(this.heading);
+      vf = this.vx * nfx + this.vz * nfz;
+      this.x += this.vx * dt; this.z += this.vz * dt;
+      this.beforeClamp?.(stepPrevX, stepPrevZ, this.x, this.z, this.vx, this.vz, this.heading, vf);
+      this.clampBounds();
+      if (missing > 0) {
+        const postG = this.groundAt(this.x, this.z);
+        if (postG !== null && this.y < postG) { this.y = postG; if (this.vy < 0) this.vy = 0; }
+      } else if (!this.airborne && ground < s.ground - .4) {
+        const postG = this.groundAt(this.x, this.z);
+        if (postG !== null) this.y = Math.max(this.y, postG - .4);
+      }
+      this.speed = vf;
+      this.roads.guardrails?.block(this, dt);
+      const coverClass = this.terrain.coverAt?.(this.x, this.z) ?? 0;
+      const slope = coverClass === WATER_COVER_CLASS ? localGroundSlope(this.x, this.z, this.hoofGround) : 0;
+      if ((!onDeck && missing >= 2) || isSurfaceWet({ onDeck, onRoad, ground: s.ground, canopy: s.canopy, water: s.water, waterLimit: s.waterLimit, mineral: s.mineral, y: this.y, seaLevel: this.seaLevel, coverClass, slope })) {
+        this.sunk += dt;
+        this.vx *= 1 - Math.min(1, 3 * dt); this.vz *= 1 - Math.min(1, 3 * dt);
+        if (this.sunk > WATER_SINK_SECONDS) this.respawn();
+      } else {
+        this.sunk = 0;
+      }
+      return;
     }
 
     // The touch speed limit for this ground, m/s (0: none): the grip model and a slide both keep to it.
@@ -1043,8 +1152,10 @@ export class Vehicle {
     this.spin += (vf * dt) / this.spec.wheelRadius;
 
     const k = this.airborne ? 2 : 14;
-    this.pitch += (slopeF - this.pitch) * Math.min(1, k * dt);
-    this.roll += (slopeR - this.roll) * Math.min(1, k * dt);
+    const kp = this.airborne && this.rollEligible && Math.abs(this.pitch) >= AIR_HOLD_PITCH ? 0.2 : k;
+    const kr = this.airborne && this.rollEligible && Math.abs(this.roll) >= AIR_HOLD_ROLL ? 0.2 : k;
+    this.pitch += (slopeF - this.pitch) * Math.min(1, kp * dt);
+    this.roll += (slopeR - this.roll) * Math.min(1, kr * dt);
 
 
     // Water or off loaded land: the car is lost after a moment, then it comes back on safe dry ground.
@@ -1185,7 +1296,7 @@ export class Vehicle {
 
   private sync(dt: number) {
     const c = this.car;
-    c.root.position.set(this.x, this.y, this.z);
+    c.root.position.set(this.x, this.#rollover.active ? this.y + rolloverLift(this.roll, this.pitch) : this.y, this.z);
     c.root.rotation.set(this.pitch, -this.heading, this.roll);
     // The body leans on its springs: back under power, out of a corner.
     const k = Math.min(1, this.spec.leanRate * dt);
