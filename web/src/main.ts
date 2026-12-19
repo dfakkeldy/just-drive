@@ -1121,11 +1121,6 @@ const reducedMotionQuery = typeof window !== 'undefined' && typeof window.matchM
   : null;
 let reducedMotion = reducedMotionQuery?.matches ?? false;
 vehicle.reducedMotion = reducedMotion;
-reducedMotionQuery?.addEventListener?.('change', ev => {
-  reducedMotion = ev.matches;
-  vehicle.reducedMotion = reducedMotion;
-  if (fleet) for (const m of fleet.members) m.vehicle.reducedMotion = reducedMotion;
-});
 // The playable area stops 120 m inside the box of fine map data. Past it the roads are not in the data.
 const EDGE = 120;
 const junction = ERA.modern && manifest.playableExtension;
@@ -1308,6 +1303,11 @@ let fishing: Fishing | null = null;
 const aiDriverOn = () => driverLive(ERA.modern, !!multiplayer?.choice.on);
 let towing: Towing | null = null;
 let fleet: Fleet | null = null, updateFleetHud: (() => void) | null = null;
+reducedMotionQuery?.addEventListener?.('change', ev => {
+  reducedMotion = ev.matches;
+  vehicle.reducedMotion = reducedMotion;
+  if (fleet) for (const m of fleet.members) m.vehicle.reducedMotion = reducedMotion;
+});
 const aiObstacles = () => [...(towing?.bodies() ?? []), ...(fleet?.members.filter(m => m.state === 'PARKED' || m.state === 'DRIVEN').map(m => m.vehicle) ?? [])];
 if (aiDriver) aiDriver.obstacles = () => [...aiObstacles(), ...(boss?.driver.onRoad ?? [])];
 let drivenChanged: (() => void) | null = null;

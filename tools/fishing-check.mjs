@@ -69,7 +69,8 @@ await read('window.savedSolids=ft.f.solids;ft.f.solids=[]');const broken=await r
   await budgets('desktop');await budgetBreak('desktop');
   await read('ft.fixture();ft.view(28,15,15,9,48,1.4)');await key('Enter','Enter',13);await read('ft.endingAt(4)');await budgets('desktop',true);await wakeBreak('desktop');
   // Far-away updates neither animate nor submit this site's meshes.
-  const farProbe=`(()=>{ft.c.place(0,0,0);ft.camera.position.set(0,100,0);ft.camera.lookAt(0,0,-100);ft.camera.updateMatrixWorld();let draws=0;for(const a of ft.f.group.children)a.onBeforeRender=()=>draws++;const old=ft.f.updates;for(let i=0;i<30;i++)ft.f.update(.1,ft.camera.position);ft.r.render(ft.f.group.parent,ft.camera);return {visible:ft.f.group.visible,updates:ft.f.updates-old,draws}})()`;
+  // place() refuses a spot with no land loaded and puts the car back, so move the car there by hand.
+  const farProbe=`(()=>{ft.c.place(0,0,0);ft.c.x=0;ft.c.z=0;ft.camera.position.set(0,100,0);ft.camera.lookAt(0,0,-100);ft.camera.updateMatrixWorld();let draws=0;for(const a of ft.f.group.children)a.onBeforeRender=()=>draws++;const old=ft.f.updates;for(let i=0;i<30;i++)ft.f.update(.1,ft.camera.position);ft.r.render(ft.f.group.parent,ft.camera);return {visible:ft.f.group.visible,updates:ft.f.updates-old,draws}})()`;
   assert.deepEqual(await read(farProbe),{visible:false,updates:0,draws:0},'R13 nothing drawn/animated far away');
   await read('window.savedFarUpdate=ft.f.update;ft.f.update=function(dt,cam){window.savedFarUpdate.call(this,dt,cam);this.group.visible=true;this.pose(0);this.updates++};for(const a of ft.f.group.children)a.frustumCulled=false');
   const brokenFar=await read(farProbe);assert.throws(()=>assert.deepEqual(brokenFar,{visible:false,updates:0,draws:0}),'REJECTED R13 bypassed far cull');
