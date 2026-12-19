@@ -37,7 +37,7 @@ const cases=[
  ['boxed cell key','guardrails.ts','(x + 16384) * 32768 + z + 16384','(x + 32768) * 65536 + z + 32768','allocation'],
  ['cow old home','animals.ts','a.home.x = a.place.x = home.x; a.home.z = a.place.z = home.z; a.homeHeading = home.heading;', 'a.home.x = a.place.x = baseX + rx * (a.spot.road.halfWidth + 1.2) * a.side; a.home.z = a.place.z = baseZ + rz * (a.spot.road.halfWidth + 1.2) * a.side; a.homeHeading = home.heading;','cow'],
  ['railway class filter','railway-road.ts','  const tag = road.railway ?? road.tags?.railway;', '  return false; const tag = road.railway ?? road.tags?.railway;','railway'],
- ['vehicle hook','vehicle.ts','this.roads.guardrails?.block(this, dt);','void dt;','physics'],
+ ['vehicle hook','vehicle.ts','\n    this.roads.guardrails?.block(this, dt);','\n    void dt;','physics'],
  ['bike hook','bike-ride.ts','\n    this.roads.guardrails?.block(this, dt);','\n    void dt;','physics'],
  ['own cell only','guardrails.ts','const x = Math.floor(car.x / CHUNK), z = Math.floor(car.z / CHUNK);\n    for (let j = z - 1; j <= z + 1; j++) for (let i = x - 1; i <= x + 1;', 'const x = Math.floor(car.x / CHUNK), z = Math.floor(car.z / CHUNK);\n    for (let j = z; j <= z; j++) for (let i = x; i <= x;','physics'],
  ['sticky parked response','guardrails.ts','pushOut(car, c.solids, false, dt)','pushOut(car, c.solids)','physics'],
