@@ -375,7 +375,9 @@ checkMeshHeights(visMeshes, h1, 'rule-10-lift', true);
 
 for (const m of meshes) {
   const g = m.geometry; g.computeBoundingBox(); const { min, max } = g.boundingBox;
-  check(terrain.boxes.some(b => [min.x - b[0], min.z - b[1], max.x - b[2], max.z - b[3]].every(d => Math.abs(d) < 0.01)), '[rule-10-box]: drawnOver must be asked about the box of the mesh');
+  const on = terrain.boxes.filter(b => b[0] >= min.x - 0.01 && b[1] >= min.z - 0.01 && b[2] <= max.x + 0.01 && b[3] <= max.z + 0.01);
+  const ends = [Math.min(...on.map(b => b[0])) - min.x, Math.min(...on.map(b => b[1])) - min.z, Math.max(...on.map(b => b[2])) - max.x, Math.max(...on.map(b => b[3])) - max.z];
+  check(ends.every(d => Math.abs(d) < 0.01) && on.every(b => Math.hypot(b[2] - b[0], b[3] - b[1]) < 75), '[rule-10-box]: drawnOver must be asked about pieces of about 50 m that cover the mesh');
   check(Math.hypot(max.x - min.x, max.z - min.z) <= 270, '[rule-9-250m]: a mesh covers more than 250 m of street');
   check(m.receiveShadow === true && !!g.attributes.normal, '[rule-11-program]: shadow or normals differ from the shared decal');
 }
@@ -421,10 +423,31 @@ check(visCount(paint.group) === 0, '[rule-10-empty-stamp]: expected 0 visible me
 terrain.stamp = 'lod3'; terrain.heightFn = () => null; paint.update(terrain, midCam);
 check(visCount(paint.group) === 0, '[rule-10-null-height]: expected 0 visible meshes when meshHeightAt returns null');
 
-// Ground that is only partly there costs one question per mesh and frame, and the paint is right once it comes.
+// The game does not draw the ground behind the camera: it has no height there. The paint ahead must stay.
+for (const at of [100, 204, 392, 475, 640]) {
+  const [cx, cz] = worldAt(at), [ax, az] = worldAt(at + 60), dx = ax - cx, dz = az - cz;
+  const tileSeen = (x, z) => { const i = Math.floor(x / 64), j = Math.floor(z / 64); return [0, 1].some(a => [0, 1].some(b => ((i + a) * 64 - cx) * dx + ((j + b) * 64 - cz) * dz > 0)); };
+  const turn = { stampTag: 'a', calls: 0, meshHeightAt(x, z) { this.calls++; return tileSeen(x, z) ? h1(x, z) : null; },
+    drawnOver(x0, z0, x1, z1) { let s = ''; for (let i = Math.floor(x0 / 64); i <= Math.floor(x1 / 64); i++) for (let j = Math.floor(z0 / 64); j <= Math.floor(z1 / 64); j++) if (tileSeen(i * 64 + 32, j * 64 + 32)) s += `${this.stampTag}${i}_${j}|`; return s; } };
+  const p = new RoadPaint([reevesRoad], 'pointtupper', origin, false, 'today'), cam = new THREE.Vector3(cx, 14, cz);
+  p.update(turn, cam);
+  let seen = 0, wrong = 0, spikes = 0, hidden = 0;
+  for (const m of getMeshes(p.group)) {
+    const b = new THREE.Box3().setFromBufferAttribute(m.geometry.attributes.position); b.min.y = b.max.y = 14;
+    if (b.distanceToPoint(cam) > 500) continue; // too far away to show
+    const pos = m.geometry.attributes.position, idx = m.geometry.index;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i); if (!tileSeen(x, z)) continue;
+      seen++; if (!m.visible) hidden++; const lift = pos.getY(i) - h1(x, z); if (!(lift > 0 && lift <= 0.03)) wrong++;
+    }
+    for (let t = 0; t < idx.count; t += 3) { const at3 = [0, 1, 2].map(k => idx.getX(t + k)); if (!at3.some(i => tileSeen(pos.getX(i), pos.getZ(i)))) continue; const ys = at3.map(i => pos.getY(i)); if (Math.max(...ys) - Math.min(...ys) > 1) spikes++; }
+  }
+  check(seen > 500 && hidden === 0 && wrong === 0 && spikes === 0, `[rule-10-behind-camera]: at ${at} m ${seen} corners in view, ${hidden} hidden, ${wrong} at a wrong height, ${spikes} spikes`);
+  const before = turn.calls; p.update(turn, cam); check(turn.calls === before, '[rule-10-behind-camera]: laid again without a change');
+  p.dispose();
+}
+// When more of the ground is drawn, all paint on it is laid again.
 terrain.stamp = 'half'; terrain.heightFn = (x, z) => x < 180 ? h1(x, z) : null; paint.update(terrain, midCam);
-const half = terrain.calls; paint.update(terrain, midCam);
-check(terrain.calls - half <= 4, `[rule-10-partial]: ${terrain.calls - half} questions about ground that is not there`);
 terrain.stamp = 'whole'; terrain.heightFn = h2; paint.update(terrain, midCam);
 check(visCount(paint.group) === meshes.length, '[rule-10-partial]: paint must come back with the ground');
 checkMeshHeights(meshes, h2, 'rule-10-partial');
