@@ -85,7 +85,7 @@ export function waterfrontParkSolids(village: readonly [number, number]): Solid[
   const g = WATERFRONT_PARK.gazebo;
   const p = WATERFRONT_PARK.planter;
   return [
-    ...solidRect(village, s.e, s.n, 1.15, 0.9, s.az),
+    ...solidRect(village, s.e, s.n, 1.15, 0.82, s.az),
     ...solidRect(village, be, bn, 0.92, 0.38, s.az),
     ...solidRect(village, g.e, g.n, g.half, g.half, g.az),
     ...solidRect(village, p.e, p.n, 0.96, 0.44, p.az),

@@ -38,7 +38,7 @@ const C = {
   whiteDoor: 0xf2f3ee,
   glass: 0x3a4d5c,
   glassLight: 0x5c7280,
-  chimney: 0x7a5c50,
+  chimney: 0x8c6354,
   chimneyCap: 0x5d6064,
   enclosure: 0xb0aba0,
   rampWood: 0xa66a3a,
@@ -132,12 +132,12 @@ function makeYardAlphaMap(low: boolean): THREE.CanvasTexture {
       mg.closePath();
       mg.fill();
 
-      mg.lineWidth = 6.2 * pxPerM;
+      mg.lineWidth = 4.6 * pxPerM;
       mg.beginPath();
       CREIGNISH_HALL.yardLane.forEach(([e, n], i) => (i === 0 ? mg.moveTo(px(e), py(n)) : mg.lineTo(px(e), py(n))));
       mg.stroke();
 
-      mg.lineWidth = 4.6 * pxPerM;
+      mg.lineWidth = 4.0 * pxPerM;
       mg.beginPath();
       CREIGNISH_HALL.yardSpur.forEach(([e, n], i) => (i === 0 ? mg.moveTo(px(e), py(n)) : mg.lineTo(px(e), py(n))));
       mg.stroke();
@@ -199,9 +199,11 @@ function buildYardMeshGeometry(
   low: boolean,
 ): THREE.BufferGeometry {
   const b = CREIGNISH_HALL.yardBounds;
-  const nu = low ? 12 : 24;
-  const nv = low ? 14 : 28;
-  const lift = 0.085;
+  const nu = low ? 24 : 38;
+  const nv = low ? 28 : 44;
+  const lift = low ? 0.18 : 0.14;
+  const stepX = (b.e1 - b.e0) / nu;
+  const stepZ = (b.n1 - b.n0) / nv;
   const pos: number[] = [];
   const uv: number[] = [];
   const uv1: number[] = [];
@@ -215,7 +217,15 @@ function buildYardMeshGeometry(
       const w = j / nv;
       const n = b.n0 + (b.n1 - b.n0) * w;
       const z = village[1] - n;
-      row.push([x, groundAt(x, z) + lift, z, u, w]);
+      // Take the highest nearby ground sample within half a cell so convex slope crests never poke through the yard mesh.
+      const y = Math.max(
+        groundAt(x, z),
+        groundAt(x + stepX * 0.45, z),
+        groundAt(x - stepX * 0.45, z),
+        groundAt(x, z + stepZ * 0.45),
+        groundAt(x, z - stepZ * 0.45),
+      ) + lift;
+      row.push([x, y, z, u, w]);
     }
     grid.push(row);
   }
@@ -669,32 +679,32 @@ export class CreignishHall {
   roofAt(x: number, z: number): number {
     if (this.disposed) return -Infinity;
     const dx = x - this.centre.x, dz = z - this.centre.z;
-    if (dx * dx + dz * dz > 1600) return -Infinity;
+    if (dx * dx + dz * dz > 10000) return -Infinity;
+    const groundAt = (wx: number, wz: number) =>
+      this.terrain.constructionHeightAt(wx, wz) ?? this.terrain.heightAt(wx, wz);
     let base = this.baseY;
     if (base === null) {
-      const g = this.terrain.constructionHeightAt(this.centre.x, this.centre.z) ?? this.terrain.heightAt(this.centre.x, this.centre.z);
+      const g = groundAt(this.centre.x, this.centre.z);
       if (g === null) return -Infinity;
       base = g + 0.05;
     }
-    return creignishHallRoofAt(x, z, this.village, base);
+    return creignishHallRoofAt(x, z, this.village, base, groundAt);
   }
 
   resolveSolids(car: Pushable): void {
-    if (this.disposed) return;
+    if (this.disposed || !this.built) return;
     if (Math.hypot(car.x - this.centre.x, car.z - this.centre.z) < 110) {
       pushOut(car, this.solids);
     }
   }
 
   update(view: { x: number; z: number }, now: number): void {
-    if (this.built || now < this.nextCheck) return;
+    if (this.built || this.disposed || now < this.nextCheck) return;
     this.nextCheck = now + 200;
     if (Math.hypot(view.x - this.centre.x, view.z - this.centre.z) > CREIGNISH_HALL.cullRadius) return;
     if (this.probes.some(p => this.terrain.levelAt(p.x, p.z) < 8)) return;
     const fallback = this.terrain.constructionHeightAt(this.centre.x, this.centre.z);
     if (fallback === null) return;
-    this.disposed = false;
-    if (!this.solids.length) this.solids.push(...creignishHallSolids(this.village));
 
     const groundAt = (x: number, z: number) => this.terrain.constructionHeightAt(x, z) ?? fallback;
     const cover = this.terrain.uniforms?.winterCover;

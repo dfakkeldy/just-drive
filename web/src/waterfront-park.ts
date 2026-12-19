@@ -170,7 +170,7 @@ function loftedStem(
 
 /** Build the 3D brushed-grey metal scrolled wave sculpture in local coordinates (base at y = 0.74, top ~3.82 m). */
 export function buildSculptureGeometry(low: boolean): THREE.BufferGeometry {
-  const depth = 1.30;
+  const depth = 1.12;
   const stemSteps = low ? 6 : 12;
   const scrollSteps = low ? 14 : 28;
   const lipSteps = low ? 8 : 16;
@@ -570,11 +570,11 @@ export class WaterfrontPark {
     // ---- 1. Sculpture concrete slab, pedestal, uplights, bench and 3D metal scrolled ribbons ----
     const sc = WATERFRONT_PARK.sculpture;
     kit.point(sc.e, sc.n, sc.az);
-    kit.grounded(-1.95, 3.45, -1.62, 1.62, 0.07, C.slab);
+    kit.grounded(-1.95, 3.45, -1.52, 1.52, 0.07, C.slab);
     kit.withSnow('none', () => {
-      kit.grounded(-1.22, 0.92, -0.86, 0.86, 0.74, C.plinth);
+      kit.grounded(-1.22, 0.92, -0.78, 0.78, 0.74, C.plinth);
       for (const lx of [-0.38, 0.32]) {
-        kit.box(0.08, 0.22, 0.08, lx, 0.18, 0.98, C.benchMetal, { rx: -0.25 });
+        kit.box(0.08, 0.22, 0.08, lx, 0.18, 0.9, C.benchMetal, { rx: -0.25 });
       }
     });
     addParkBench(kit, WATERFRONT_PARK.benchOffset.x, WATERFRONT_PARK.benchOffset.z);
@@ -590,10 +590,10 @@ export class WaterfrontPark {
     sculpGeo.applyMatrix4(scMat);
     sculpGeo.computeBoundingSphere();
     const metalMat = new THREE.MeshStandardMaterial({
-      color: 0xaab2ba,
-      emissive: 0x181e24,
-      metalness: this.low ? 0.22 : 0.32,
-      roughness: this.low ? 0.44 : 0.32,
+      color: 0xc2c6ca,
+      emissive: 0x202428,
+      metalness: this.low ? 0.16 : 0.22,
+      roughness: this.low ? 0.42 : 0.32,
       side: THREE.DoubleSide,
     });
     const sculpMesh = new THREE.Mesh(sculpGeo, metalMat);

@@ -159,6 +159,8 @@ export function creignishHallSolids(village: readonly [number, number]): Solid[]
   const rs = CREIGNISH_HALL.redShed;
   const sg = CREIGNISH_HALL.hwySign;
   const pt = CREIGNISH_HALL.propaneTanks;
+  const [pwE, pwN] = CREIGNISH_HALL.tallPoleW;
+  const [psE, psN] = CREIGNISH_HALL.yardPoleSW;
   return [
     ...localSolid(village, CREIGNISH_HALL.mainRect),
     ...localSolid(village, CREIGNISH_HALL.wingRect),
@@ -172,7 +174,25 @@ export function creignishHallSolids(village: readonly [number, number]): Solid[]
     ...solidAt(village, rs.e, rs.n, rs.len / 2, rs.wid / 2, rs.az),
     ...solidAt(village, sg.e, sg.n, 1.45, 0.28, sg.az),
     ...solidAt(village, pt.e, pt.n, 2.2, 1.2, pt.az),
+    ...solidAt(village, pwE, pwN, 0.22, 0.22, 0),
+    ...solidAt(village, psE, psN, 0.22, 0.22, 0),
   ];
+}
+
+function rotatedBoxHit(
+  e: number,
+  n: number,
+  ce: number,
+  cn: number,
+  halfLen: number,
+  halfWid: number,
+  azDeg: number,
+): boolean {
+  const rad = (azDeg * Math.PI) / 180, s = Math.sin(rad), c = Math.cos(rad);
+  const de = e - ce, dn = n - cn;
+  const lx = de * s + dn * c;
+  const lz = de * c - dn * s;
+  return Math.abs(lx) < halfLen + 1 && Math.abs(lz) < halfWid + 1;
 }
 
 /** World roof height for the camera drone floor (1 m margin, matching roofHeights). */
@@ -181,10 +201,11 @@ export function creignishHallRoofAt(
   z: number,
   village: readonly [number, number],
   baseY: number,
+  groundAt?: (wx: number, wz: number) => number | null,
 ): number {
   const cx = CREIGNISH_HALL.frame.e - village[0], cz = village[1] - CREIGNISH_HALL.frame.n;
   const de = x - cx, dn = cz - z;
-  if (de * de + dn * dn > 1600) return -Infinity;
+  if (de * de + dn * dn > 10000) return -Infinity;
   const lx = de * SIN_AZ + dn * COS_AZ;
   const lz = de * COS_AZ - dn * SIN_AZ;
   let top = -Infinity;
@@ -192,6 +213,19 @@ export function creignishHallRoofAt(
     const h = baseY + r[4];
     if (h <= top) continue;
     if (lx > r[0] - 1 && lx < r[1] + 1 && lz > r[2] - 1 && lz < r[3] + 1) top = h;
+  }
+  const e = x + village[0], n = village[1] - z;
+  const outbuildings: readonly { e: number; n: number; az: number; len: number; wid: number; roofH: number }[] = [
+    { ...CREIGNISH_HALL.trailer, roofH: 0.34 + CREIGNISH_HALL.trailer.h },
+    { ...CREIGNISH_HALL.smallShed, roofH: CREIGNISH_HALL.smallShed.h + 0.1 },
+    { ...CREIGNISH_HALL.greenContainer, roofH: CREIGNISH_HALL.greenContainer.h },
+    { ...CREIGNISH_HALL.redShed, roofH: CREIGNISH_HALL.redShed.eave + CREIGNISH_HALL.redShed.rise },
+  ];
+  for (const ob of outbuildings) {
+    if (!rotatedBoxHit(e, n, ob.e, ob.n, ob.len / 2, ob.wid / 2, ob.az)) continue;
+    const obBase = groundAt ? (groundAt(ob.e - village[0], village[1] - ob.n) ?? baseY) : baseY;
+    const h = obBase + ob.roofH;
+    if (h > top) top = h;
   }
   return top;
 }

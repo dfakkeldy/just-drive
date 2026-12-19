@@ -12,6 +12,7 @@ import {
   creignishHallSolids,
   hallToMap,
 } from '../web/src/creignish-hall-data.ts';
+import { CreignishHall } from '../web/src/creignish-hall.ts';
 import { pushOut } from '../web/src/parked.ts';
 import { CORNER_SLACK } from '../web/src/site-solids.ts';
 
@@ -77,6 +78,8 @@ for (const [label, pt] of [
   ['storage trailer', [CREIGNISH_HALL.trailer.e, CREIGNISH_HALL.trailer.n]],
   ['red shed', [CREIGNISH_HALL.redShed.e, CREIGNISH_HALL.redShed.n]],
   ['highway sign', [CREIGNISH_HALL.hwySign.e, CREIGNISH_HALL.hwySign.n]],
+  ['west tall pole', CREIGNISH_HALL.tallPoleW],
+  ['SW yard pole', CREIGNISH_HALL.yardPoleSW],
 ]) {
   const x = pt[0] - V[0], z = V[1] - pt[1];
   const car = { x, z, vx: 0, vz: 0, speed: 0, heading: 0 };
@@ -98,11 +101,19 @@ for (const [label, e, n] of [
   assert.ok(Math.hypot(car.x - x, car.z - z) < 1e-9, `${label}: open road/yard must not push car`);
 }
 
-// 4. Drone roof height covers main hall and sea-side wing and returns -Infinity outside.
+// 4. Drone roof height covers main hall, sea-side wing, trailer and red shed, and returns -Infinity outside.
 const hallW = hallToMap(2, 0);
 const wingW = hallToMap(-9.5, -5);
 assert.ok(creignishHallRoofAt(hallW[0] - V[0], V[1] - hallW[1], V, 34.6) >= 39.5, 'drone roofAt covers main hall');
 assert.ok(creignishHallRoofAt(wingW[0] - V[0], V[1] - wingW[1], V, 34.6) >= 39.0, 'drone roofAt covers sea-side wing');
+assert.ok(
+  creignishHallRoofAt(CREIGNISH_HALL.trailer.e - V[0], V[1] - CREIGNISH_HALL.trailer.n, V, 34.6) >= 37.5,
+  'drone roofAt covers storage trailer',
+);
+assert.ok(
+  creignishHallRoofAt(CREIGNISH_HALL.redShed.e - V[0], V[1] - CREIGNISH_HALL.redShed.n, V, 34.6) >= 37.5,
+  'drone roofAt covers red shed',
+);
 assert.equal(creignishHallRoofAt(619820 - V[0], V[1] - 5065532, V, 34.6), -Infinity, 'drone roofAt returns -Infinity on Highway 19');
 
 // 5. Sign header text is "CREIGNISH" only (no business or event text); clear boxes and grass exclusion work.
@@ -111,9 +122,62 @@ assert.ok(creignishHallClear(V).length >= 3);
 assert.equal(creignishHallExcludesGrass(619766, 5065494), true, 'gravel yard excludes grass');
 assert.equal(creignishHallExcludesGrass(619822, 5065532), false, 'Highway 19 not excluded');
 
-// 6. Main wiring: creignishHall is wired into siteContacts and roofAt in web/src/main.ts.
+// 6. Model lifecycle: unbuilt solids stay inactive, desktop & low builds work cleanly, dispose() permanently detaches.
+const prevDoc = globalThis.document;
+const noop = () => {};
+const mockCtx = {
+  fillStyle: '', strokeStyle: '', lineCap: '', lineJoin: '', lineWidth: 1, filter: 'none', globalAlpha: 1,
+  font: '', textAlign: '', textBaseline: '', globalCompositeOperation: 'source-over',
+  fillRect: noop, clearRect: noop, save: noop, restore: noop, beginPath: noop, closePath: noop,
+  moveTo: noop, lineTo: noop, quadraticCurveTo: noop, fill: noop, stroke: noop, fillText: noop,
+  getImageData: (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  putImageData: noop,
+};
+globalThis.document = {
+  createElement: () => ({ width: 0, height: 0, getContext: () => mockCtx }),
+};
+try {
+  for (const low of [false, true]) {
+    let level = 7;
+    const mockTerrain = {
+      levelAt: () => level,
+      constructionHeightAt: () => 34.6,
+      heightAt: () => 34.6,
+      uniforms: {},
+    };
+    const hall = new CreignishHall(V, mockTerrain, low);
+    const view = { x: hall.centre.x, z: hall.centre.z };
+    // Before level 8: does not build and does not push a car invisibly.
+    hall.update(view, 1000);
+    assert.equal(hall.built, false, `low=${low}: waits for level 8`);
+    const probeBefore = { x: hall.centre.x, z: hall.centre.z, vx: 0, vz: 0, speed: 0, heading: 0 };
+    hall.resolveSolids(probeBefore);
+    assert.equal(probeBefore.x, hall.centre.x, `low=${low}: unbuilt hall must not push car`);
+    // At level 8: builds cleanly and blocks cars + reports trailer/red-shed roofs.
+    level = 8;
+    hall.update(view, 1500);
+    assert.equal(hall.built, true, `low=${low}: builds at level 8`);
+    assert.ok(hall.triangles > 100, `low=${low}: built geometry has triangles`);
+    const probeBuilt = { x: hall.centre.x, z: hall.centre.z, vx: 0, vz: 0, speed: 0, heading: 0 };
+    hall.resolveSolids(probeBuilt);
+    assert.ok(Math.hypot(probeBuilt.x - hall.centre.x, probeBuilt.z - hall.centre.z) > 0.1, `low=${low}: built hall pushes car`);
+    assert.ok(hall.roofAt(CREIGNISH_HALL.trailer.e - V[0], V[1] - CREIGNISH_HALL.trailer.n) >= 37.5, `low=${low}: roofAt covers trailer`);
+    // After dispose(): never rebuilds or restores collisions.
+    hall.dispose();
+    assert.equal(hall.built, false, `low=${low}: disposed clears built`);
+    hall.update(view, 2500);
+    assert.equal(hall.built, false, `low=${low}: update() after dispose() must not rebuild`);
+    assert.equal(hall.roofAt(hall.centre.x, hall.centre.z), -Infinity, `low=${low}: disposed roofAt returns -Infinity`);
+  }
+} finally {
+  if (prevDoc === undefined) delete globalThis.document;
+  else globalThis.document = prevDoc;
+}
+
+// 7. Main wiring: creignishHall is wired into siteContacts, roofAt and worldUpdates in web/src/main.ts.
 const mainSrc = readFileSync('web/src/main.ts', 'utf8');
 assert.match(mainSrc, /\['creignishHall',\s*creignishHall\s*&&\s*\{\s*resolve:\s*body\s*=>\s*creignishHall\.resolveSolids\(body\)\s*\}\]/);
 assert.match(mainSrc, /creignishHall\s*\?\s*creignishHall\.roofAt\(x,\s*z\)\s*:\s*-Infinity/);
+assert.match(mainSrc, /name:\s*'creignishHall'[\s\S]*?creignishHall\.update\(camera\.position,\s*now\)/);
 
 console.log(`PASS creignish-hall: ${solids.length} solids (${hasLand ? `min road gap ${worstGap.toFixed(2)} m, replaced [387, 910]` : 'no-land CI'})`);
