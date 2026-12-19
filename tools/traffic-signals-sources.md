@@ -1,9 +1,13 @@
 # Traffic signals: source inventory, 15 November 2026
 
 Only the four confirmed road junctions below are enabled. No imagery is included.
-The positions describe junction centres, not surveyed pole positions. Pole offsets,
-head count and the 54-second cycle are simple game approximations. No claim is
-made that they reproduce the controller timings or current lane markings.
+Reeves–Pitt and Reeves–Reynolds use measured poles, mast arms, vehicle heads and
+pedestrian heads seen from the road, stored in `web/src/observed-signals.json`
+(four poles at each junction, in EPSG:2961 metres and compass bearings).
+Reeves–Trunk 4–Industrial Park Road and Paint–Highway 4–Tamarac still place one
+pole and one head per road approach from the junction centre and baked road
+geometry. The 54-second cycle and phase offsets are simple game approximations.
+No claim is made that they reproduce the controller timings or current lane markings.
 
 | Area / junction | Latitude, longitude | EPSG:2961 east, north | OSM ways sharing the intersection |
 | --- | --- | --- | --- |
@@ -37,12 +41,14 @@ stands (every other area, and 1884), so a caller writes
 `after-activities` world-registry entry right after `roads`. PR #155 was OPEN during implementation;
 its integration is deliberately left to that change/main-thread reconciliation.
 
-Fourteen approaches use five instanced draws, 336 pole triangles + 168 housing triangles
-+ 420 lamp triangles (924 total), zero point lights and zero shadow casters.
-Ground sampling is bounded to fourteen queries per half-second within 800 m. Matrices
-upload only when ground height changes; lamp colours upload only at phase changes.
-Other areas and 1884 have no visible signal draws, and in Point Tupper the group
-is hidden when the camera is more than 1 km from every head (the meshes are not frustum culled).
+All four junctions together (14 approaches, 15 poles, 6 arms, 32 vehicle heads
+and 16 pedestrian heads) stay within a budget of 7 instanced draws and 4,500
+triangles, with zero point lights, zero shadow casters and no textures.
+Ground sampling is bounded to at most one query per pole per half-second within
+800 m. Matrices upload only when ground height changes; lamp colours upload only
+at phase changes. Other areas and 1884 have no visible signal draws, and in Point
+Tupper the group is hidden when the camera is more than 1 km from every head (the
+meshes are not frustum culled).
 
 ## Next steps from the 15 November drive
 
