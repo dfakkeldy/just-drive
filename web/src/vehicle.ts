@@ -37,7 +37,7 @@ const BRUSH_CRAWL_CLIFF_SIN = 2 / Math.hypot(1, 2);   // 200% grade: sheer cliff
 const STEP = 1 / 120;
 // Cornering grip, as a multiple of what real tyres give. At 1 the car was calm but could not take a bend at
 // speed (the owner's second drive, 10 Nov 2026); this is a game, so the tyres hold harder than life.
-// Washboard keeps real grip: that road is meant to be miserable.
+// Washboard is looser and livelier than gravel, but still drivable at highway speed.
 
 // Grip, rolling resistance and roughness for each surface.
 const SURFACES = {
@@ -46,7 +46,7 @@ const SURFACES = {
   gravel: { mu: 0.72, roll: 0.03, rough: 0.012, name: 'gravel' },
   track: { mu: 0.62, roll: 0.05, rough: 0.03, name: 'dirt track' },
   trail: { mu: 0.8, roll: 0.02, rough: 0.004, name: 'rail trail' },   // fine crusher dust, graded: the best surface off the pavement
-  washboard: { mu: 0.6, roll: 0.06, rough: 0.09, name: 'washboard' },
+  washboard: { mu: 0.66, roll: 0.042, rough: 0.03, name: 'washboard' },
   // A rough stretch (rough-roads.ts): mud and loose stone in broken ruts. It sounds and throws dirt as a dirt track.
   rough: { mu: 0.55, roll: 0.075, rough: 0.05, name: 'dirt track' },
   grass: { mu: 0.5, roll: 0.09, rough: 0.04, name: 'grass' },
@@ -276,6 +276,8 @@ export class Vehicle {
   private junctionClear = 0;
   private readonly drivingHelp: DrivingHelp;
   private roadHeading: number | null = null;
+  /** Set when prefers-reduced-motion is active: keeps physics identical while quieting visual body shake. */
+  reducedMotion = false;
   private shake = 0;
   private jolt = 0;         // a pothole hit, fading        // how hard rough ground rattles the body, for the eye only
   private readonly placeContact = { y: 0 };
@@ -1036,14 +1038,14 @@ export class Vehicle {
     // No limiter on works-yard surfaces (8/9/10): the slipway needs its full run-up.
     // A road bridge deck limits as the road it carries (its own kind 9 is the concrete works-yard surface).
     const kind = siteDeck && s.deckRoadKind !== undefined ? s.deckRoadKind : s.kind;
-    const touchLimit = !(input.touch && this.strongHelp && this.touchSpeedLimit) || kind >= 8 && kind <= 10 ? 0 : !onRoad ? 50 / 3.6 : s.washboard ? 50 / 3.6 : s.rough ? 35 / 3.6 : kind === 1 ? 100 / 3.6 : kind === 2 ? 90 / 3.6 : kind === 13 ? 90 / 3.6 : kind === 3 ? 75 / 3.6 : kind === 5 ? 55 / 3.6 : 50 / 3.6;
+    const touchLimit = !(input.touch && this.strongHelp && this.touchSpeedLimit) || kind >= 8 && kind <= 10 ? 0 : !onRoad ? 50 / 3.6 : s.washboard ? 125 / 3.6 : s.rough ? 35 / 3.6 : kind === 1 ? 100 / 3.6 : kind === 2 ? 90 / 3.6 : kind === 13 ? 90 / 3.6 : kind === 3 ? 75 / 3.6 : kind === 5 ? 55 / 3.6 : 50 / 3.6;
     // A drift has its own step (driftStep); every other step is the ordinary grip model below, unchanged.
     let slid = false;
     if (this.airborne) { this.drift.airborne(this.x, this.z); this.drift.watch(input, dt); }   // the flick's clocks run in the air too
     else if (this.driftStep(dt, input, surf, slopeF, deepest, vf, vl, touchLimit, wet, snowGrip)) { slid = true; vf = this.slideSpeed.forward; vl = this.slideSpeed.right; }
     if (!this.airborne && !slid) {
-      // On washboard the tyres skip from ridge to ridge: the faster the car, the less they hold.
-      const skip = surf === SURFACES.washboard ? THREE.MathUtils.clamp(1 - (Math.abs(vf) - 5) / 15, 0.28, 1) : 1;
+      // On washboard the tyres skim the ridges at speed, easing grip lightly without choking the car.
+      const skip = surf === SURFACES.washboard ? THREE.MathUtils.clamp(1 - (Math.abs(vf) - 6) / 40, 0.85, 1) : 1;
       const horse = this.spec.locomotion === 'horse';
       const mu = surf.mu * skip * snowGrip, t = input.throttle;
       const brushCrawl = !horse && surf === SURFACES.brush;
@@ -1109,7 +1111,7 @@ export class Vehicle {
 
       // Tyres take sideways speed away, up to their grip. A cross slope pulls the car downhill.
       vl -= G * Math.sin(slopeR) * dt * 0.35;
-      const corner = surf === SURFACES.washboard ? 1 : this.spec.cornering;
+      const corner = surf === SURFACES.washboard ? this.spec.cornering * 0.9 : this.spec.cornering;
       const grip = corner * hoofGrip * G * dt * (input.handbrake ? 0.3 : 1);
       if (this.spec.lateralInertia === undefined) vl -= THREE.MathUtils.clamp(vl, -grip, grip);
       else lateralGrip = grip;
@@ -1153,9 +1155,10 @@ export class Vehicle {
         this.heading += this.helpYaw * dt;
       }
       if (surf === SURFACES.washboard) {
-        // The car wanders by itself, more with speed, and the wheel rate of the ridges shakes everything.
-        this.heading += (this.random() - 0.5) * this.spec.washboardYaw * Math.abs(vf) * (1.2 - skip) * dt * 6;
-        vl += (this.random() - 0.5) * this.spec.washboardSideways * Math.abs(vf) * (1.1 - skip) * dt * 4;
+        // Light ridge chatter: strongest at mid speed, then eases as tyres skim the ridges at highway speed.
+        const chatter = Math.min(Math.abs(vf), 11) / (1 + Math.max(0, Math.abs(vf) - 26) * 0.14);
+        this.heading += (this.random() - 0.5) * this.spec.washboardYaw * chatter * (1.2 - skip) * dt * 1.15;
+        vl += (this.random() - 0.5) * this.spec.washboardSideways * Math.min(Math.abs(vf), 10) * (1.1 - skip) * dt * 1.5;
       }
       // Water on one side holds that side back: the car turns toward it. A pure function of where the wheels are.
       if (wetSide !== 0) this.heading += wetSide * PUDDLE_PULL * vf * dt;
@@ -1252,7 +1255,7 @@ export class Vehicle {
     if (!spec || !this.canDrift || this.spec.locomotion === 'horse') return false;
     d.watch(input, dt);
     if (input.held) d.held(this.x, this.z);   // a stop for an animal ends a slide, never scores it
-    const skip = surf === SURFACES.washboard ? THREE.MathUtils.clamp(1 - (Math.abs(vf) - 5) / 15, 0.28, 1) : 1;
+    const skip = surf === SURFACES.washboard ? THREE.MathUtils.clamp(1 - (Math.abs(vf) - 6) / 40, 0.85, 1) : 1;
     const g = this.driftGround;
     let v = Math.hypot(vf, vl);
     g.speed = vf > 0 ? v : 0; g.surface = surf.name; g.mu = surf.mu * skip * snowGrip; g.towed = !!this.towLoad;
@@ -1264,7 +1267,7 @@ export class Vehicle {
     if (!(vf > 0)) { d.finish('lost', this.x, this.z); return false; }
     // The front wheels turn as the grip model turns them (its lock at this speed, its turn-in and return rates), and the yaw
     // they would give on grip is the least the path turns into the slide: a slide never runs wide of the wheel.
-    const corner = surf === SURFACES.washboard ? 1 : this.spec.cornering;
+    const corner = surf === SURFACES.washboard ? this.spec.cornering * 0.9 : this.spec.cornering;
     const lock = Math.min(this.spec.maxSteer, Math.atan((this.spec.wheelbase * this.spec.gripLock * corner * g.mu * G) / Math.max(v * v, 4)));
     const ask = THREE.MathUtils.clamp(input.steer, -1, 1), wheel = ask * lock;
     const away = Math.abs(wheel) > Math.abs(this.steerAngle) && wheel * this.steerAngle >= 0;
@@ -1353,8 +1356,9 @@ export class Vehicle {
     const k = Math.min(1, this.spec.leanRate * dt);
     this.bodyLean.x += (THREE.MathUtils.clamp(this.lean.x * this.spec.pitchGain, -this.spec.pitchLimit, this.spec.pitchLimit) - this.bodyLean.x) * k;
     this.bodyLean.y += (THREE.MathUtils.clamp(this.lean.y * this.spec.rollGain, -this.spec.rollLimit, this.spec.rollLimit) - this.bodyLean.y) * k;
-    c.body.rotation.set(this.bodyLean.x + (this.random() - 0.5) * this.shake * this.spec.shakePitch, 0, this.bodyLean.y + (this.random() - 0.5) * this.shake * this.spec.shakeRoll);
-    c.body.position.y = (this.random() - 0.5) * this.shake * this.spec.shakeHeight;
+    const shake = this.reducedMotion ? 0 : this.shake;
+    c.body.rotation.set(this.bodyLean.x + (this.random() - 0.5) * shake * this.spec.shakePitch, 0, this.bodyLean.y + (this.random() - 0.5) * shake * this.spec.shakeRoll);
+    c.body.position.y = (this.random() - 0.5) * shake * this.spec.shakeHeight;
     c.steer.fl.rotation.y = c.steer.fr.rotation.y = -this.steerAngle;
     c.wheels.fl.rotation.x=-this.spin;c.wheels.fr.rotation.x=-this.spin;
     c.wheels.rl.rotation.x=-this.spin;c.wheels.rr.rotation.x=-this.spin;

@@ -4,7 +4,7 @@
 
 export const POTHOLE_CELL = 3;          // metres: at most one pothole per cell
 export const WASHBOARD_WAVE = 0.62;     // metres between ridges
-export const WASHBOARD_DEPTH = 0.045;   // metres, trough to crest
+export const WASHBOARD_DEPTH = 0.022;   // metres, trough to crest
 /** A rough stretch (rough-roads.ts) holds this many more potholes per cell, and they are this much deeper.
  *  shaders.ts draws the same share. Measured 21 Nov 2026: pools every 4 to 8 m, often two across the lane. */
 export const ROUGH_POTHOLES = 0.3;

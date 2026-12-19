@@ -47,7 +47,7 @@ count as kills. Every mutant must exit 1 with an assertion failure.
 
 | Suite | Single-rule changes |
 |---|---|
-| damage | Landing speed, alignment speed, washboard speed, ditch depth |
+| damage | Landing speed, alignment speed, rough ground speed, ditch depth |
 | jump | Launch speed, placement continuity, landing roll, settling slide |
 | mine | Bend speed, recovery time, fork direction, signature branch |
 | shift | Suspension count, skipped day, vehicle allowance, double-day union, property damage suspension |

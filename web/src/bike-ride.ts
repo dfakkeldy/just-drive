@@ -33,7 +33,7 @@ const SURFACES = {
   track: { top: 142.39 / 3.6, accel: 5.4, grip: .9, rough: .035, name: 'dirt track' },
   grass: { top: 122.13 / 3.6, accel: 5.2, grip: .85, rough: .045, name: 'grass' },
   brush: { top: 38 / 3.6, accel: 3, grip: .7, rough: .07, name: 'brush' },
-  washboard: { top: 78 / 3.6, accel: 4.9, grip: .7, rough: .095, name: 'washboard' },
+  washboard: { top: 147.26 / 3.6, accel: 5.9, grip: .95, rough: .035, name: 'washboard' },
   // A rough stretch (rough-roads.ts): broken ruts, mud and loose stone. Heard and thrown as a dirt track.
   rough: { top: 70 / 3.6, accel: 4.6, grip: .75, rough: .07, name: 'dirt track' },
 };
@@ -55,7 +55,7 @@ export class BikeRide implements Ride {
   get flipped(): boolean { return false; }
   takeRollover(): RolloverFacts | null { return null; }
   flipUpright(): boolean { return false; }
-  assist = 0; strongHelp = false; touchSpeedLimit = false; helpYaw = 0; lightHelpYaw = 0;
+  assist = 0; strongHelp = false; touchSpeedLimit = false; reducedMotion = false; helpYaw = 0; lightHelpYaw = 0;
   bounds: Bounds | null = null;
   boundsExtension: Bounds | null = null;
   placementGuard: ((pose: VehiclePlacement) => boolean) | null = null;
@@ -588,7 +588,8 @@ export class BikeRide implements Ride {
       this.y = ground; this.vy = 0; this.flightPeak = null;
       // Real ridges remain. Deterministic vibration and small lateral skips are less harsh than the car.
       const phase = this.x * Math.sin(this.heading) - this.z * Math.cos(this.heading);
-      const ridge = s.washboard ? washboard(phase) : 0;
+      const onWashboard = surf === SURFACES.washboard;
+      const ridge = onWashboard ? washboard(phase) : 0;
       const hole = !(s.kind > 0 && s.roadDist < s.halfWidth) ? 0 : s.rough ? potholeDepth(this.x, this.z, potholeDensity(s.kind, s.washboard, s.gravel, true), ROUGH_DEPTH)
         : potholeDepth(this.x, this.z, potholeDensity(s.kind, s.washboard, s.gravel));
       // Water holds both wheels back (vehicle.ts PUDDLE_DRAG per wheel, so twice that) and the front dips into it.
@@ -598,8 +599,8 @@ export class BikeRide implements Ride {
       const rough = Math.sin(phase * 4.1) * surf.rough * Math.min(speed / 10, 1);
       this.frontTravel = clamp(rough + ridge * .6 + (hole + water) * .4 + this.compression + (t < 0 ? .08 : 0), -.09, .24);
       this.rearTravel = clamp(-rough * .7 + ridge * .4 + this.compression * .7, -.09, .20);
-      if (s.washboard) { sideways += Math.sin(phase * 2.3) * speed * dt * .11; forward *= 1 - dt * Math.abs(ridge) * .32; }
-      this.stand += ((s.washboard || surf.rough > .02 ? .85 : 0) - this.stand) * Math.min(1, dt * 5);
+      if (onWashboard) { sideways += Math.sin(phase * 2.3) * speed * dt * .035; forward *= 1 - dt * Math.abs(ridge) * .12; }
+      this.stand += ((onWashboard || surf.rough > .02 ? .85 : 0) - this.stand) * Math.min(1, dt * 5);
     }
     this.compression *= Math.max(0, 1 - dt * 6);
     // Mail with ?vehicle=bike: wear and its cooldowns run as they do for the car (no ditch depth: a bike rides out).
@@ -667,15 +668,17 @@ export class BikeRide implements Ride {
     const root = this.car.root;
     // Lift about the rear contact for a wheelie. Lean pivots about the contact line.
     const lift = !this.airborne && !this.crashTime ? Math.sin(this.wheelie) * this.spec.wheelbase / 2 : 0;
-    const suspension = this.airborne || this.crashTime ? 0 : (this.frontTravel + this.rearTravel) / 2;
-    const attitude = this.airborne || this.crashTime ? 0 : Math.atan2((this.rearTravel - this.frontTravel) * Math.cos(this.roll), this.spec.wheelbase);
+    const front = this.reducedMotion ? 0 : this.frontTravel;
+    const rear = this.reducedMotion ? 0 : this.rearTravel;
+    const suspension = this.airborne || this.crashTime ? 0 : (front + rear) / 2;
+    const attitude = this.airborne || this.crashTime ? 0 : Math.atan2((rear - front) * Math.cos(this.roll), this.spec.wheelbase);
     const sideways = !this.airborne ? -Math.sin(this.roll) * this.spec.wheelRadius : 0;
     const normalY = Math.sin(this.roll) * Math.cos(this.pitch + attitude);
     const axleHeight = this.airborne ? this.spec.wheelRadius : this.spec.wheelRadius * Math.sqrt(Math.max(0, 1 - normalY * normalY)) + .07 * Math.abs(normalY);
     root.position.set(this.x + Math.cos(this.heading) * sideways, this.y + axleHeight + lift - suspension * Math.cos(this.roll), this.z + Math.sin(this.heading) * sideways);
     root.rotation.set(this.pitch + attitude, -this.heading + this.whip, this.roll, 'YXZ');
-    this.car.pose({ steer: this.steerAngle, spin: this.spin, front: this.frontTravel, rear: this.rearTravel, stand: this.stand,
-      foot: !this.airborne && Math.abs(this.speed) < 1 ? 1 : 0, dive: this.frontTravel, crash: this.crashTime, ground: this.y, pitch: this.pitch, roll: this.roll });
+    this.car.pose({ steer: this.steerAngle, spin: this.spin, front, rear, stand: this.stand,
+      foot: !this.airborne && Math.abs(this.speed) < 1 ? 1 : 0, dive: front, crash: this.crashTime, ground: this.y, pitch: this.pitch, roll: this.roll });
     if (dt > 0) this.roadName = this.roads.nameAt?.(this.x, this.z, this.y) ?? null;
   }
 }
