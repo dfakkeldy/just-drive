@@ -530,8 +530,8 @@ const offRoad = (p, ground, x0, x1) => {   // the worst height error of shown pa
 };
 for (const low of [false, true]) {
   const p = new RoadPaint([reevesRoad], 'pointtupper', origin, low, 'today'), joins = spanEnds(p);
-  check(joins.length > 0, '[rule-10-away]: the meshes must touch');
-  const split = joins[0];
+  check(low ? !joins.length : joins.length > 0, '[rule-10-away]: the meshes must touch');
+  const split = low ? worldAt(250)[0] : joins[0];
   // Each 10 m strip of the ground has a version for the stamp.
   let high = 0, version = () => 0, calls = [];
   const ground = {
@@ -540,14 +540,16 @@ for (const low of [false, true]) {
   };
   const near = new THREE.Vector3(split, 14, worldAt(250)[1]);
   p.update(ground, near);
-  // Near the first mesh only, its ground changes by 3 m. Then the camera is near the second mesh only, on the old ground.
-  const range = (low ? 300 : 500) + 12, west = new THREE.Vector3(split - range, 14, near.z), xs = getMeshes(p.group)[1].geometry.attributes.position;
-  let end = 0; for (let i = 0; i < xs.count; i++) if (getMeshes(p.group)[0].geometry.attributes.position.array.includes(xs.getX(i))) end = Math.max(end, xs.getX(i));
-  const east = new THREE.Vector3(end + range, 14, near.z), only = n => getMeshes(p.group).every((m, i) => i > 1 || m.visible === (i === n));
-  high = 3; version = () => 1; p.update(ground, west); check(only(0), '[rule-10-away]: only the first mesh in range');
-  high = 0; version = () => 0; p.update(ground, east); check(only(1), '[rule-10-away]: only the second mesh in range');
-  const back = offRoad(p, steep, split - 10, split + 60);
-  check(back.n > 50 && back.off < 0.005, `[rule-10-away]: low=${low}: ${back.n} corners, ${back.off.toFixed(3)} m off the road after coming back`);
+  if (!low) {   // a phone has one mesh for the street
+    // Near the first mesh only, its ground changes by 3 m. Then the camera is near the second mesh only, on the old ground.
+    const range = 500 + 12, west = new THREE.Vector3(split - range, 14, near.z), xs = getMeshes(p.group)[1].geometry.attributes.position;
+    let end = 0; for (let i = 0; i < xs.count; i++) if (getMeshes(p.group)[0].geometry.attributes.position.array.includes(xs.getX(i))) end = Math.max(end, xs.getX(i));
+    const east = new THREE.Vector3(end + range, 14, near.z), only = n => getMeshes(p.group).every((m, i) => i > 1 || m.visible === (i === n));
+    high = 3; version = () => 1; p.update(ground, west); check(only(0), '[rule-10-away]: only the first mesh in range');
+    high = 0; version = () => 0; p.update(ground, east); check(only(1), '[rule-10-away]: only the second mesh in range');
+    const back = offRoad(p, steep, split - 10, split + 60);
+    check(back.n > 50 && back.off < 0.005, `[rule-10-away]: ${back.n} corners, ${back.off.toFixed(3)} m off the road after coming back`);
+  }
   // A chain of spans: ground that no stamp tells of moves in the middle, then only the first span changes.
   let lift = 0; const quiet = { ...ground, meshHeightAt: (x, z) => { calls.push(x); return steep(x, z) + (Math.abs(x - split) < 30 ? lift : 0); } };
   version = () => 2; p.update(quiet, near); lift = 0.15; for (const at of [split - 100, split - 70, split - 20, split + 20, split + 70]) {
@@ -579,7 +581,7 @@ lowPaint.update(lowTerrain, midRangeCam);
 check(visCount(lowPaint.group) === 0, '[rule-9-low-410m]: expected 0 visible meshes at ~410 m (> 300 m) when low=true');
 for (const s of [150, 400, 650, 800]) { const w = worldAt(s); lowPaint.update(lowTerrain, new THREE.Vector3(w[0], 2, w[1])); }
 const lowMeshes = getMeshes(lowPaint.group), lowTris = lowMeshes.reduce((n, m) => n + meshTris(m), 0);
-check(lowMeshes.length >= 1 && lowMeshes.length <= 4 && lowTris > 0 && lowTris <= 5000, `[rule-9-low-budget]: meshes=${lowMeshes.length}, tris=${lowTris}`);
+check(lowMeshes.length === 1 && lowTris > 0 && lowTris <= 5000, `[rule-9-low-budget]: meshes=${lowMeshes.length}, tris=${lowTris}`);
 lowPaint.dispose();
 
 // Rule 12: 1884 era & dispose
@@ -704,7 +706,7 @@ check(barWarns === beforeLim, `[bars-limits-no-warn]: got ${barWarns - beforeLim
 checkBars('limits', limShapes, straightPts, straightCum, limitBars, false);
 const barTris = d => 2 * reevesPaint.bars.reduce((n, [, s1, o1, s2, o2]) => n + Math.ceil(dist(placeBarPt(reevesWidth.line, reevesCum, s1, o1), placeBarPt(reevesWidth.line, reevesCum, s2, o2)) / d), 0);
 check(trisNormal === 4930 + barTris(2) && trisNormal <= 9000 && partBTris === trisNormal && meshes.length <= 4, `[bars-totals-normal]: tris=${trisNormal} (partB=${partBTris}, want ${4930 + barTris(2)} <= 9000), meshes=${meshes.length}`);
-check(trisLow === 3012 + barTris(4) && trisLow <= 5000 && lowTris === trisLow && lowMeshes.length <= 4, `[bars-totals-low]: tris=${trisLow} (partB=${lowTris}, want ${3012 + barTris(4)} <= 5000), meshes=${lowMeshes.length}`);
+check(trisLow === 3012 + barTris(4) && trisLow <= 5000 && lowTris === trisLow && lowMeshes.length === 1, `[bars-totals-low]: tris=${trisLow} (partB=${lowTris}, want ${3012 + barTris(4)} <= 5000), meshes=${lowMeshes.length}`);
 
 if (failures.length) { console.error(`FAIL road-paint: ${failures.length} check(s) failed`); process.exit(1); }
 console.log(`PASS road-paint: Reeves normal=${trisNormal} tris, low=${trisLow} tris, meshes=${builtBefore.length}`);
