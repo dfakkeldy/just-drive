@@ -172,6 +172,31 @@ const DEFAULT_STYLE = {
   const endOne = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, storeys: 1 } });
   const endTwo = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, storeys: 2 } });
   assert.ok(endTwo.triangles > endOne.triangles, 'storeys override adds upper row on road-facing gable end');
+  const tallHouse = { ...baseHouse, eave: 7.5, ridge: 7.6, roof: 'flat' };
+  const endThree = new Buildings([tallHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, roofShape: 'flat', storeys: 3 } });
+  const endThreeAsTwo = new Buildings([tallHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, front: { end: true, side: 1 }, roofShape: 'flat', storeys: 2 } });
+  assert.ok(endThree.triangles > endThreeAsTwo.triangles, 'storeys: 3 adds windows on tall house');
+  // Verify the road-facing end wall itself carries three distinct window-row heights for storeys: 3
+  // and only two for storeys: 2 — fails if the end-wall loop is removed.
+  const endWallRowCount = (mesh) => {
+    const endFaceZ = village[1] - tallHouse.y - tallHouse.length / 2;
+    const baseX = tallHouse.x - village[0];
+    const posAttr = mesh.geometry.getAttribute('position');
+    // Collect distinct glass-pane heights (opening() draws at wall + 0.05..0.06, off the wall corners).
+    const ys = [];
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i), z = posAttr.getZ(i), y = posAttr.getY(i) - tallHouse.ground;
+      if (Math.abs(z - endFaceZ) > 0.045 && Math.abs(z - endFaceZ) < 0.075 && Math.abs(x - baseX) < tallHouse.width / 2 - 0.1 && Math.abs(x - baseX) > 0.8 && y > 0.5 && y < tallHouse.eave - 0.3) {
+        ys.push(y);
+      }
+    }
+    ys.sort((a, b) => a - b);
+    const clusters = [];
+    for (const y of ys) if (!clusters.length || y - clusters[clusters.length - 1] > 1.3) clusters.push(y);
+    return clusters.length;
+  };
+  assert.equal(endWallRowCount(endThree.mesh), 3, 'storeys: 3 must draw three distinct window rows on the selected end wall');
+  assert.equal(endWallRowCount(endThreeAsTwo.mesh), 2, 'storeys: 2 draws only two window rows on the selected end wall');
 
   // Attached garage: finite geometry, zero coplanar overlap with front door even when centred at doorU
   const narrowGarageHouse = { ...baseHouse, length: 9.4, width: 8.8 };
@@ -1257,7 +1282,7 @@ validatePack(glencoePack);
 // and every overlapping area pair must retain its shared building membership (so deletions fail CI too).
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
-  'cansocauseway:pointtupper': 178,
+  'cansocauseway:pointtupper': 182,
   'judique:porthood': 42,
   'mabou:porthood': 90,
   'pointtupper:westbay': 2,
@@ -2246,9 +2271,9 @@ if (fs.existsSync(`${cansoTerrain}/manifest.json`) && fs.existsSync(`${cansoTerr
     const cFlat = { low: false, exag: 1, seaLevel: 0, heightAt: () => 10, surfaceAt: () => ({ level: 8 }) };
     const cRoadsNet = new Roads({ roads: cansoRoads }, cansoManifest.village, cFlat);
     const cRetired = goneMailboxIndices(cansoSites, cansoApplied.goneIds, cPropsRaw.mailboxes, cansoRoads, 'cansocauseway');
-    // Exact Canso Causeway ownership check: 12->102, 304->118, 1159->218, 1203->285, 1177->323, 1182->324, 19->356.
-    assert.deepEqual([...cRetired].sort((a, b) => a - b), [102, 118, 218, 285, 323, 324, 356],
-      `Canso Causeway retired mailboxes must match exact bake ownership [102, 118, 218, 285, 323, 324, 356], got [${[...cRetired].sort((a, b) => a - b).join(', ')}]`);
+    // Exact Canso Causeway ownership check: 12->102, 304->118, 1159->218, 1203->285, 1177->323, 1182->324, 19->356, 253->401.
+    assert.deepEqual([...cRetired].sort((a, b) => a - b), [102, 118, 218, 285, 323, 324, 356, 401],
+      `Canso Causeway retired mailboxes must match exact bake ownership [102, 118, 218, 285, 323, 324, 356, 401], got [${[...cRetired].sort((a, b) => a - b).join(', ')}]`);
     const cpBefore = new Props(cPropsRaw, cansoManifest.village, cFlat);
     const cpAfter = new Props(cPropsRaw, cansoManifest.village, cFlat, undefined, [], new Map(), undefined, cRetired);
     const crBefore = new Route(cRoadsNet, cpBefore, true, 'cansocauseway');
@@ -2429,7 +2454,7 @@ if (fs.existsSync(`${glTerrain}/manifest.json`) && fs.existsSync(`${glTerrain}/b
     'mabou:porthood': 78,
     'cansocauseway:judique': 20,
     'judique:westbay': 125,
-    'cansocauseway:pointtupper': 419,
+    'cansocauseway:pointtupper': 415,
     'pointtupper:westbay': 94,
   };
   const areaDirs = [
