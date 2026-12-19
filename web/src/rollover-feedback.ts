@@ -26,7 +26,7 @@ export interface RolloverVehicleLike {
 }
 
 const CSS = `
-#rolloverPrompt{position:fixed;z-index:6;left:50%;top:62%;transform:translateX(-50%);
+#rolloverPrompt{position:fixed;z-index:6;left:50%;top:76%;transform:translateX(-50%);
  display:flex;flex-direction:column;align-items:center;gap:6px;box-sizing:border-box;
  max-width:min(360px,calc(100vw - 24px));padding:10px 14px;border-radius:8px;
  background:rgba(8,14,20,.90);border:1px solid rgba(238,242,246,.32);border-top:3px solid var(--maple,#d0632e);

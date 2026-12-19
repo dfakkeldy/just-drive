@@ -33,8 +33,13 @@ const read = async expression => {
   return r.result.result.value;
 };
 const shot = async name => writeFileSync(`${out}/${name}.png`, Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
-const CODES = { ArrowUp: 38, KeyR: 82 };
-const key = (type, code) => c.send('Input.dispatchKeyEvent', { type, code, key: code === 'KeyR' ? 'r' : code, windowsVirtualKeyCode: CODES[code] ?? 0 });
+const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, Space: 32, KeyR: 82 };
+const key = (type, code) => c.send('Input.dispatchKeyEvent', {
+  type,
+  code,
+  key: code === 'KeyR' ? 'r' : code === 'Space' ? ' ' : code,
+  windowsVirtualKeyCode: CODES[code] ?? 0,
+});
 const touch = async (type, touchPoints) => {
   const r = await c.send('Input.dispatchTouchEvent', { type, touchPoints });
   assert.ok(!r.error, JSON.stringify(r.error));
@@ -96,12 +101,12 @@ const overlapExpr = `(()=>{
   });
 })()`;
 
-async function stageHalfSlipway() {
+async function stageBadJump(phone) {
   await read(`(async()=>{
     const {SLIP_RAMP:r}=await import('/src/yard-site.ts');
-    const s=mmm.yard.site;
-    // Stage straight down the ramp edge: inner wheels climb the 1.9 m ramp while outer wheels run on flat ground.
-    const p=s.world(-25, r.v + r.width / 2 - 0.10), h=s.heading(-1, 0);
+    // Clean works-yard concrete slipway run-up: +0.6 m left of centre on desktop, +0.9 m on phone
+    // for maximum margin across the 0.16 s phone handbrake chord (verified 8.5..10.0 m window).
+    const s=mmm.yard.site, p=s.world(-18, r.v + ${phone ? 0.9 : 0.6}), h=s.heading(-1, 0);
     window.rollLaunch={x:p.x,z:p.z,heading:h};
     mmm.vehicle.restart(p.x,p.z,h);
   })()`);
@@ -119,43 +124,131 @@ async function stageHalfSlipway() {
 
 async function runCase(name, { phone }) {
   await page(phone, 'mode=fired&boss=0');
-  await stageHalfSlipway();
-  const goPoint = phone
-    ? await read(`(()=>{const r=document.getElementById('tcGo').getBoundingClientRect();return {id:1,x:r.x+r.width/2,y:r.y+r.height/2};})()`)
+  await stageBadJump(phone);
+  const touchPts = phone
+    ? await read(`(()=>{
+        const p=id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width};};
+        const st=p('tcTrack'), go=p('tcGo'), br=p('tcBrake');
+        const range=Math.max(60, st.w*0.36);
+        return {
+          steerCenter:{id:1,x:st.x,y:st.y},
+          steerRight:{id:1,x:st.x+range,y:st.y},
+          steerLeft:{id:1,x:st.x-range,y:st.y},
+          go:{id:2,x:go.x,y:go.y},
+          brake:{id:3,x:br.x,y:br.y},
+        };
+      })()`)
     : null;
+  const goPoint = touchPts?.go ?? null;
 
-  if (phone) await touch('touchStart', [goPoint]);
+  if (phone) await touch('touchStart', [touchPts.steerCenter, touchPts.go]);
   else await key('keyDown', 'ArrowUp');
 
   let flippedState = null;
+  let chordArmedAt = 0;
+  let flicked = false;
+  let released = false;
+  let diag = { maxRoll: 0, maxPitch: 0, maxSpeed: 0, maxLat: 0, sawAir: false, flicked: false, driftSeen: false, last: null };
   const deadline = Date.now() + 25000;
   try {
     while (Date.now() < deadline) {
-      await sleep(80);
-      const st = await read(`({
-        flipped:mmm.vehicle.flipped,
-        settled:mmm.vehicle.rollover.settled,
-        pose:mmm.vehicle.rollover.targetPose,
-        roll:mmm.vehicle.roll,
-        y:mmm.vehicle.y,
-        rootY:mmm.vehicle.car.root.position.y,
-        speed:Math.hypot(mmm.vehicle.vx,mmm.vehicle.vz),
-        over:mmm.vehicle.rollover.overSeconds,
-        rollEvents:mmm.stuntScore.score.recent.filter(e=>e.kind==='rollover'),
-        airEvents:mmm.stuntScore.score.recent.filter(e=>e.kind==='airtime'),
-        firedTotal:mmm.fired?.book?.total??0,
-      })`);
+      await sleep(20);
+      const st = await read(`(()=>{
+        const uv=mmm.yard.site.local(mmm.vehicle.x,mmm.vehicle.z);
+        const fx=Math.sin(mmm.vehicle.heading), fz=-Math.cos(mmm.vehicle.heading);
+        const rx=Math.cos(mmm.vehicle.heading), rz=Math.sin(mmm.vehicle.heading);
+        return {
+          flipped:mmm.vehicle.flipped,
+          settled:mmm.vehicle.rollover.settled,
+          pose:mmm.vehicle.rollover.targetPose,
+          roll:mmm.vehicle.roll,
+          pitch:mmm.vehicle.pitch,
+          air:mmm.vehicle.airborne,
+          drift:mmm.vehicle.drift.active,
+          y:mmm.vehicle.y,
+          vy:mmm.vehicle.vy,
+          rootY:mmm.vehicle.car.root.position.y,
+          speed:Math.hypot(mmm.vehicle.vx,mmm.vehicle.vz),
+          vl:mmm.vehicle.vx*rx+mmm.vehicle.vz*rz,
+          vf:mmm.vehicle.vx*fx+mmm.vehicle.vz*fz,
+          over:mmm.vehicle.rollover.overSeconds,
+          rollEvents:mmm.stuntScore.score.recent.filter(e=>e.kind==='rollover'),
+          airEvents:mmm.stuntScore.score.recent.filter(e=>e.kind==='airtime'),
+          firedTotal:mmm.fired?.book?.total??0,
+          uv,
+          along:-67-uv.u,
+        };
+      })()`);
+      // Kick into a right drift on the 17.2 m concrete slipway (verified sweet spot: vOff=+0.6, along=10.5..11.5),
+      // then counter-steer left with full throttle so the car clears the lip sideways (~6.5-7.3 m/s lateral)
+      // and rolls onto its roof in the wide-open works yard.
+      // On phone, arm the GO+BRAKE chord while steering straight and wait >= 160 ms (> CHORD_SECONDS = 150 ms)
+      // before sliding to full steerRight at along=9.5, then release ONLY brake (touchEnd([brake])) while keeping steer+go held.
+      if (phone && !chordArmedAt && st.along >= 6.2 && !st.air) {
+        chordArmedAt = Date.now();
+        await touch('touchStart', [touchPts.steerCenter, touchPts.go, touchPts.brake]);
+      }
+      const flickAlong = phone ? 9.5 : 10.8;
+      if (!flicked && st.along >= flickAlong && (!phone || (chordArmedAt > 0 && Date.now() - chordArmedAt >= 160)) && !st.air) {
+        flicked = true;
+        diag.flicked = true;
+        if (phone) {
+          await touch('touchMove', [touchPts.steerRight, touchPts.go, touchPts.brake]);
+          await sleep(175);
+          await touch('touchEnd', [touchPts.brake]);
+          await touch('touchMove', [touchPts.steerLeft, touchPts.go]);
+        } else {
+          await key('keyDown', 'ArrowRight');
+          await key('keyDown', 'Space');
+          await sleep(170);
+          await key('keyUp', 'Space');
+          await key('keyUp', 'ArrowRight');
+          await key('keyDown', 'ArrowLeft');
+        }
+      }
+      if (flicked && st.air && !released) {
+        released = true;
+        // Release controls in mid-air so we only coast to a bad landing.
+        if (phone) await touch('touchEnd', []);
+        else {
+          await key('keyUp', 'Space');
+          await key('keyUp', 'ArrowRight');
+          await key('keyUp', 'ArrowLeft');
+          await key('keyUp', 'ArrowUp');
+        }
+      }
+      if (st.air) {
+        diag.airMaxLat = Math.max(diag.airMaxLat ?? 0, Math.abs(st.vl));
+        diag.airMinVy = Math.min(diag.airMinVy ?? 0, st.vy);
+        if (st.airEvents.length === 0) {
+          diag.jump1MaxLat = Math.max(diag.jump1MaxLat ?? 0, Math.abs(st.vl));
+          diag.jump1MinVy = Math.min(diag.jump1MinVy ?? 0, st.vy);
+        }
+      }
+      diag.maxRoll = Math.max(diag.maxRoll, Math.abs(st.roll));
+      diag.maxPitch = Math.max(diag.maxPitch, Math.abs(st.pitch));
+      diag.maxSpeed = Math.max(diag.maxSpeed, st.speed);
+      diag.maxLat = Math.max(diag.maxLat, Math.abs(st.vl));
+      if (st.air) diag.sawAir = true;
+      if (st.drift) diag.driftSeen = true;
+      diag.last = st;
       if (st.flipped && st.settled && st.rollEvents.length >= 1) {
         flippedState = st;
         break;
       }
     }
   } finally {
-    if (phone) await touch('touchEnd', []);
-    else await key('keyUp', 'ArrowUp');
+    if (phone) {
+      if (!released) await touch('touchEnd', []);
+    } else {
+      await key('keyUp', 'Space');
+      await key('keyUp', 'ArrowRight');
+      await key('keyUp', 'ArrowLeft');
+      await key('keyUp', 'ArrowUp');
+    }
   }
 
-  assert.ok(flippedState, `${name}: car rolled over and settled from half-ramp launch`);
+  assert.ok(flippedState, `${name}: car rolled over and settled from half-ramp launch (diag=${JSON.stringify(diag)})`);
   assert.equal(flippedState.flipped, true);
   assert.equal(flippedState.rollEvents.length, 1, `${name}: exactly one rollover score event`);
   assert.ok(flippedState.firedTotal > 0, `${name}: Get Fired scored the rollover (${flippedState.firedTotal})`);

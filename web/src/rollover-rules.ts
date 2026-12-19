@@ -25,8 +25,8 @@ export const LAND_SLOPE_ROLL = 0.52;
 export const LAND_ONE_SIDE_DROP = 0.68;
 /** Pitch mismatch against the landing ground (rad, ~32°) on a steep nose-dive/endo. */
 export const LAND_PITCH_REL = 0.56;
-/** Sideways speed at touchdown (m/s) for a sideways-landing rollover. */
-export const LAND_SIDEWAYS_SPEED = 8.0;
+/** Sideways speed at touchdown (m/s, ~18 km/h) for a hard sideways-landing rollover. */
+export const LAND_SIDEWAYS_SPEED = 5.0;
 /** Least horizontal speed (m/s) for moderate roll/slope bad landings. */
 export const LAND_MIN_SPEED = 7.0;
 /** Roll threshold above which airborne roll holds instead of self-righting (never hit in ordinary straight jumps). */
@@ -189,7 +189,7 @@ export function evaluateLandingRollover(c: LandingRollInput): RolloverTrigger | 
   const oneSideHit = c.wheelDiff >= LAND_ONE_SIDE_DROP && horiz >= 8.0;
   const badPitch = absPitchRel >= LAND_PITCH_REL && c.touchdownVy >= 3.5 && (horiz >= 10.0 || c.hardLanded);
   const badSideways = absSide >= LAND_SIDEWAYS_SPEED && c.touchdownVy >= 3.2
-    && (absRollRel >= 0.24 || absSlopeR >= 0.24 || c.touchdownVy >= 5.5 || c.hardLanded);
+    && (absRollRel >= 0.24 || absSlopeR >= 0.24 || c.touchdownVy >= 4.2 || c.hardLanded);
 
   if (!badRoll && !badSlope && !oneSideHit && !badPitch && !badSideways) return null;
 
@@ -439,10 +439,9 @@ export function rolloverHeadline(pose: RolloverPose): string {
   return pose === 'roof' ? 'On its roof.' : 'On its side.';
 }
 
-/** Short on-screen instruction line for how to get back upright. */
-export function rolloverActionHint(pose: RolloverPose, device: 'keyboard' | 'touch' | 'gamepad'): string {
-  const state = rolloverHeadline(pose);
-  if (device === 'touch') return `${state} Tap FLIP ME to get back on your wheels.`;
-  if (device === 'gamepad') return `${state} Press Back to flip upright.`;
-  return `${state} Press R to flip upright.`;
+/** Short on-screen instruction line for how to get back upright (paired with rolloverHeadline). */
+export function rolloverActionHint(_pose: RolloverPose, device: 'keyboard' | 'touch' | 'gamepad'): string {
+  if (device === 'touch') return 'Tap FLIP ME to get back on your wheels.';
+  if (device === 'gamepad') return 'Press Back to flip upright.';
+  return 'Press R to flip upright.';
 }

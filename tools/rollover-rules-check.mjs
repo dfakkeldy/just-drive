@@ -323,10 +323,10 @@ ok('hard landing uses incoming sideways speed (not damped by landingSideways) an
   const v = new Vehicle(makeRig(), terrain, roads, seaLevel, CAR_SPEC);
   v.assist = 0;
   v.place(0, 0, 0);
-  // Flat touchdown from a hard drop (peak 22 -> ground 20 > LANDING_DROP 1.25) with sideways speed 10 m/s and vy = -6 m/s:
-  // If landingSideways (0.6) damped vl before rollover evaluation, vl would drop to 6 m/s (< 8 m/s) and miss the rollover.
+  // Flat touchdown from a hard drop (peak 22 -> ground 20 > LANDING_DROP 1.25) with sideways speed 7.5 m/s and vy = -6 m/s:
+  // If landingSideways (0.6) damped vl before rollover evaluation, vl would drop to 4.5 m/s (< LAND_SIDEWAYS_SPEED) and miss the rollover.
   v.airborne = true;
-  v.y = 22.0; v.vy = -6.0; v.vx = 10.0; v.vz = -4.0; v.speed = 4.0; v.roll = 0; v.pitch = 0;
+  v.y = 22.0; v.vy = -6.0; v.vx = 7.5; v.vz = -4.0; v.speed = 4.0; v.roll = 0; v.pitch = 0;
   for (let i = 0; i < 60 && !v.flipped; i++) v.update(dt, { throttle: 0, steer: 0, handbrake: false });
   assert.equal(v.flipped, true, 'hard sideways landing rolls using incoming touchdown velocity');
 
