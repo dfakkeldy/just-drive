@@ -1,19 +1,18 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { AREAS } from '../web/src/area.ts';
-import { matchObservedSign, OBSERVED_ROAD_SIGNS, resolveObservedSigns, RoadSigns } from '../web/src/road-signs.ts';
+import { matchObservedSign, OBSERVED_ROAD_SIGNS, resolveObservedSigns, RoadSigns, signDimensions } from '../web/src/road-signs.ts';
 import { Roads } from '../web/src/roads.ts';
 
-const VALID_KINDS = new Set([
-  'stop', 'yield', 'speed', 'warning', 'regulatory',
-  'arrow-left', 'arrow-right', 'arrow-both',
-  'chevron-left', 'chevron-right',
-  'hazard-left', 'hazard-right',
-  'street-name', 'guide', 'route', 'rail-crossbuck',
-]);
-
-const ALLOWED_KEYS = new Set(['road', 'at', 'bearing', 'side', 'kind', 'text', 'symbol']);
+const NEW_KINDS = ['no-entry', 'no-left-turn', 'crosswalk', 'crosswalk-ahead', 'school-zone', 'school-end', 'town-guide', 'highway-guide', 'bus-stop', 'island-board'];
+const VALID_KINDS = new Set(['stop', 'yield', 'speed', 'warning', 'regulatory', 'arrow-left', 'arrow-right', 'arrow-both', 'chevron-left', 'chevron-right', 'hazard-left', 'hazard-right', 'street-name', 'guide', 'route', 'rail-crossbuck', ...NEW_KINDS]);
+const VALID_SYMBOLS = new Set(['pavement-ends', 'fire-truck', 'curve-left', 'curve-right', 'turn-left', 'turn-right', 'winding', 'reverse-curve', 'hill', 'bump', 'narrow-bridge', 'one-lane-bridge', 'stop-ahead', 'yield-ahead', 'signal-ahead', 'side-road-left', 'side-road-right', 'crossroad', 't-junction', 'merge', 'dead-end', 'deer', 'moose', 'school', 'pedestrian', 'playground', 'truck', 'slippery', 'railway-ahead', 'checker', 'split']);
+const ALLOWED_KEYS = new Set(['road', 'at', 'bearing', 'side', 'kind', 'text', 'symbol', 'exact', 'size', 'bottom', 'colour']);
+// Pinned baselines from origin/main (133 older signs) and Reeves Street (23 exact signs in Point Tupper).
+const OLD_COUNT = 133, OLD_133_SYNTH_HASH = '7b5e26f1e2ba3b81037eae31cfee8e2c5101112d6aec179d934f5a2f3fcb980f';
+const OLD_133_LAND_HASH = 'd78d818ef9d917f69853f5a555be1d0b91087388d112de7dc9aaf47a1b1eac49', REEVES_23_HASH = '876cd17c3a8aff7dc36ccb32c5e6d69d17dec1a8331b1d77fa01d106c2856b50';
 
 const rawJson = readFileSync('web/src/observed-road-signs.json', 'utf8');
 const parsed = JSON.parse(rawJson);
@@ -36,6 +35,11 @@ for (let i = 0; i < parsed.signs.length; i++) {
     assert.ok(typeof s.text === 'string' && s.text.length > 0, `sign ${i} text`);
     assert.doesNotMatch(s.text, /^\s*\d{3,5}\s+[A-Za-z]/, `sign ${i} must not contain civic address`);
   }
+  if (s.symbol !== undefined) assert.ok(s.kind === 'warning' && VALID_SYMBOLS.has(s.symbol), `sign ${i} symbol`);
+  if (s.exact !== undefined) assert.equal(s.exact, true, `sign ${i} exact`);
+  if (s.size !== undefined) assert.ok(Array.isArray(s.size) && s.size.length === 2 && s.size.every(n => typeof n === 'number' && Number.isFinite(n) && n > 0 && n < 10), `sign ${i} size`);
+  if (s.bottom !== undefined) assert.ok(typeof s.bottom === 'number' && Number.isFinite(s.bottom) && s.bottom >= 0 && s.bottom < 10, `sign ${i} bottom`);
+  if (s.colour !== undefined) assert.ok(s.kind === 'street-name' && s.colour === 'blue', `sign ${i} colour only blue on street-name`);
 }
 
 // 2. Synthetic tests: direction invariance (straight + corner tie), 1884 gating, side & facing vector verification, and perpendicular rejection.
@@ -67,6 +71,25 @@ for (let i = 0; i < parsed.signs.length; i++) {
   assert.equal(matchObservedSign(eastRoad, entry, village), null, 'perpendicular road is rejected');
   assert.equal(resolveObservedSigns([northRoad], village, false, [entry]).length, 0, '1884 era has no modern road signs');
   assert.equal(resolveObservedSigns([northRoad], village, true, [entry]).length, 1, 'modern era resolves sign');
+
+  // Exact placement (40 m rule, bridge rule, no bearing check, size/bottom, two posts >= 1.35 m, island pair, 1884 & wrong road).
+  const bridgeRoad = { id: 6, name: 'Exact Road', kind: 1, halfWidth: 3.6, bridge: true, pts: [[0, 100], [0, -100]] };
+  const exactRoad = { id: 7, name: 'Exact Road', kind: 1, halfWidth: 3.6, bridge: false, pts: [[0, 100], [0, -100]] };
+  const exE = { road: 'Exact Road', at: [139, 1050], bearing: 88.3, side: -1, exact: true, kind: 'no-entry', size: [0.6, 0.75], bottom: 1.5 };
+  const mEx = matchObservedSign(exactRoad, exE, village), r88 = 88.3 * Math.PI / 180;
+  assert.ok(mEx && Math.abs(mEx.x - 39) < 1e-6 && Math.abs(mEx.z - 50) < 1e-6 && Math.abs(Math.sin(mEx.yaw) + Math.sin(r88)) < 1e-6 && Math.abs(Math.cos(mEx.yaw) - Math.cos(r88)) < 1e-6, 'exact place & facing');
+  assert.ok(mEx.width === 0.6 && mEx.height === 0.75 && mEx.bottomY === 1.5 && !mEx.twoPost, 'size/bottom override');
+  assert.equal(matchObservedSign(exactRoad, { ...exE, at: [141, 1050] }, village), null, 'exact > 40 m rejected');
+  assert.equal(matchObservedSign(exactRoad, { ...exE, exact: undefined, at: [120, 1050], bearing: 0 }, village), null, 'non-exact > 15 m rejected');
+  assert.equal(matchObservedSign(bridgeRoad, { ...exE, at: [105, 1050] }, village), null, 'exact on bridge rejected');
+  assert.ok(resolveObservedSigns([northRoad], village, true, [exE]).length === 0 && resolveObservedSigns([exactRoad], village, false, [exE]).length === 0, 'wrong road & 1884 rejected');
+  assert.ok(signDimensions({ ...exE, size: [1.35, 1], bottom: 2.2 }).twoPost && !signDimensions({ ...exE, size: [1.34, 1], bottom: 2.2 }).twoPost && signDimensions({ road: 'R', at: [0, 0], bearing: 0, side: 1, kind: 'arrow-left' }).twoPost, 'two posts >= 1.35 m & arrow-left');
+  for (const kind of NEW_KINDS) { const d = signDimensions({ road: 'R', at: [0, 0], bearing: 0, side: 1, kind }); assert.ok(d.width > 0 && d.height > 0 && d.bottomY >= 0 && typeof d.twoPost === 'boolean', `${kind} dims`); }
+  const pair = resolveObservedSigns([exactRoad], village, true, [
+    { road: 'Exact Road', at: [108, 1050], bearing: 131, side: 1, exact: true, kind: 'warning', symbol: 'split', size: [0.85, 0.85], bottom: 1.55 },
+    { road: 'Exact Road', at: [108, 1050], bearing: 131, side: 1, exact: true, kind: 'island-board', size: [0.85, 0.6], bottom: 0.9 },
+  ]);
+  assert.ok(pair.length === 2 && Math.abs(pair[0].x - pair[1].x) < 1e-6 && Math.abs(pair[0].z - pair[1].z) < 1e-6, 'both island-sign parts kept');
 }
 
 // 3. RoadSigns lifecycle test: spatial cell culling, shaped FrontSide + backplate, bridgeRevision re-grounding, out-of-range disposal.
@@ -160,6 +183,154 @@ for (let i = 0; i < parsed.signs.length; i++) {
     else globalThis.document = prevDoc;
   }
 }
+
+// 3b. Canvas stub, new faces/colours/text/tile bounds, backs <= faces, two-post & two-material checks, and 133-sign baseline.
+{
+  const NAMED = { white: [255, 255, 255], black: [0, 0, 0], red: [255, 0, 0], yellow: [255, 255, 0], green: [0, 128, 0], blue: [0, 0, 255], teal: [0, 128, 128] };
+  const rgb = s => { const t = String(s ?? '').trim().toLowerCase(); let m; if (NAMED[t]) return NAMED[t]; if ((m = /^#([0-9a-f]{3})$/.exec(t))) return [...m[1]].map(h => parseInt(h + h, 16)); if ((m = /^#([0-9a-f]{6})$/.exec(t))) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)); return (m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(t)) ? [+m[1], +m[2], +m[3]] : null; };
+  const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const COL = {
+    white: c => c[0] >= 210 && c[1] >= 210 && c[2] >= 210, black: c => c[0] <= 55 && c[1] <= 55 && c[2] <= 55,
+    red: c => c[0] >= 150 && c[1] <= 70 && c[2] <= 70, yellow: c => c[0] >= 190 && c[1] >= 140 && c[2] <= 70 && c[0] >= c[1] + 25,
+    yGreen: c => c[1] >= 180 && c[0] >= 140 && c[2] <= 90 && c[1] >= c[0] - 15, green: c => c[1] >= 75 && c[1] <= 165 && c[0] <= 60 && c[2] <= 100 && c[1] > c[0] + 40 && c[1] > c[2] + 15,
+    streetBlue: c => d3(c, [29, 63, 115]) <= 45 && c[2] > c[1] && c[2] > c[0] + 35, darkBlue: c => c[0] <= 65 && c[1] <= 95 && c[2] >= 60 && c[2] <= 155 && c[2] > c[1] && c[2] > c[0] + 20,
+    townBlue: c => d3(c, [27, 51, 80]) <= 45 && c[2] > c[1] && c[2] > c[0] + 20, teal: c => c[1] >= 100 && c[2] >= 100 && Math.max(c[1], c[2]) - c[0] >= 25 && c[2] >= c[1] * 0.65 && c[1] >= c[2] * 0.65,
+  };
+  const clipBox = (a, b) => (a && b && a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1])
+    ? [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])] : null;
+  const makeRec = () => {
+    const canvases = [];
+    const createElement = () => {
+      const ops = [], stack = [];
+      let m = [1, 0, 0, 1, 0, 0], clip = [-1e9, -1e9, 1e9, 1e9], pb = null, cur = [0, 0];
+      const pt = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+      const add = (x, y) => { const [tx, ty] = pt(x, y); pb = pb ? [Math.min(pb[0], tx), Math.min(pb[1], ty), Math.max(pb[2], tx), Math.max(pb[3], ty)] : [tx, ty, tx, ty]; cur = [x, y]; };
+      const rBox = (x, y, w, h) => { const p = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => pt(a, b)); return [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))]; };
+      const mul = (a, b, c, d, e, f) => { m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d, m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]]; };
+      const push = (kind, col, box, ex) => { const b = clipBox(box, clip); if (b) ops.push({ kind, rgb: rgb(col), box: b, ...ex }); };
+      const curve = (x, y, rx, ry, rot, a0, a1, ccw) => {
+        let sw = a1 - a0; if (Math.abs(sw) >= Math.PI * 2 - 1e-6) sw = Math.PI * 2; else if (ccw) while (sw >= 0) sw -= Math.PI * 2; else while (sw <= 0) sw += Math.PI * 2;
+        for (let i = 0, cr = Math.cos(rot), sr = Math.sin(rot); i <= 16; i++) { const a = a0 + sw * i / 16, lx = Math.cos(a) * rx, ly = Math.sin(a) * ry; add(x + lx * cr - ly * sr, y + lx * sr + ly * cr); }
+      };
+      const fpx = () => parseFloat(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? '12');
+      const txt = (col, t, x, y) => { const [tx, ty] = pt(x, y); push('text', col, [tx, ty, tx, ty], { text: String(t), fontPx: fpx() * Math.hypot(m[2], m[3]), textAlign: ctx.textAlign, lx: tx }); };
+      const ctx = {
+        fillStyle: '#000', strokeStyle: '#000', font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', globalAlpha: 1,
+        save() { stack.push({ m: [...m], clip: [...clip], p: { fillStyle: ctx.fillStyle, strokeStyle: ctx.strokeStyle, font: ctx.font, textAlign: ctx.textAlign, lineWidth: ctx.lineWidth } }); },
+        restore() { const s = stack.pop(); if (s) { m = s.m; clip = s.clip; Object.assign(ctx, s.p); } },
+        translate(x, y) { mul(1, 0, 0, 1, x, y); }, scale(x, y) { mul(x, 0, 0, y, 0, 0); }, rotate(a) { mul(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0); },
+        transform: mul, setTransform(a = 1, b = 0, c = 0, d = 1, e = 0, f = 0) { m = [a, b, c, d, e, f]; }, resetTransform() { m = [1, 0, 0, 1, 0, 0]; },
+        setLineDash() {}, getLineDash() { return []; }, beginPath() { pb = null; }, closePath() {}, moveTo: add, lineTo: add, arcTo(a, b, c, d) { add(a, b); add(c, d); },
+        quadraticCurveTo(cx, cy, x, y) { const [x0, y0] = cur; for (const t of [0.25, 0.5, 0.75, 1]) { const u = 1 - t; add(u * u * x0 + 2 * u * t * cx + t * t * x, u * u * y0 + 2 * u * t * cy + t * t * y); } },
+        bezierCurveTo(a, b, c, d, x, y) { const [x0, y0] = cur; for (const t of [0.25, 0.5, 0.75, 1]) { const u = 1 - t; add(u ** 3 * x0 + 3 * u * u * t * a + 3 * u * t * t * c + t ** 3 * x, u ** 3 * y0 + 3 * u * u * t * b + 3 * u * t * t * d + t ** 3 * y); } },
+        arc(x, y, r, a0, a1, ccw = false) { curve(x, y, r, r, 0, a0, a1, ccw); }, ellipse: curve,
+        rect(x, y, w, h) { add(x, y); add(x + w, y); add(x + w, y + h); add(x, y + h); }, roundRect(x, y, w, h) { ctx.rect(x, y, w, h); },
+        clip() { if (pb) clip = clipBox(clip, pb) ?? [0, 0, 0, 0]; }, clearRect() {},
+        fill() { if (pb) push('fill', ctx.fillStyle, pb); }, stroke() { if (pb) push('stroke', ctx.strokeStyle, pb); },
+        fillRect(x, y, w, h) { push('fillRect', ctx.fillStyle, rBox(x, y, w, h)); }, strokeRect(x, y, w, h) { push('strokeRect', ctx.strokeStyle, rBox(x, y, w, h)); },
+        fillText(t, x, y) { txt(ctx.fillStyle, t, x, y); }, strokeText(t, x, y) { txt(ctx.strokeStyle, t, x, y); }, measureText(t) { return { width: String(t).length * fpx() * 0.6 }; },
+      };
+      const c = { width: 0, height: 0, ops, stack, getContext: () => ctx }; canvases.push(c); return c;
+    };
+    return { canvases, createElement };
+  };
+
+  const prevDoc = globalThis.document, mockTerrain = { dataRevision: 1, cartRoads: false, low: false, exag: 1, seaLevel: 0, heightAt: () => 10 };
+  const baseRoad = { id: 1, name: 'Reeves Street', kind: 1, halfWidth: 3.6, bridge: false, pts: [[0, 100], [0, -100]] };
+  const probe = entry => {
+    const rec = makeRec(); globalThis.document = { createElement: rec.createElement };
+    const rs = new RoadSigns({ roads: [baseRoad], bridgeRevision: 0 }, mockTerrain, [1000, 2000], false, true, [{ road: 'Reeves Street', at: [1008, 2000], bearing: 0, side: 1, exact: true, ...entry }]);
+    rs.update(new THREE.Vector3(0, 20, 0));
+    const pm = rs.group.children.find(m => m.material.vertexColors), fm = rs.group.children.find(m => m.material.map), c = rec.canvases[0];
+    assert.ok(rs.group.children.length === 2 && pm && fm && c.width >= 160 && c.width <= 256 && c.height >= 160 && c.height <= 256 && c.stack.length === 0 && c.ops.length > 0, `${entry.kind}: canvas/meshes`);
+    for (const op of c.ops) assert.ok(op.box[0] >= -2 && op.box[1] >= -2 && op.box[2] <= c.width + 2 && op.box[3] <= c.height + 2, `${entry.kind}: draw inside tile`);
+    const s = rs.placed[0], hw = s.width * 0.5, topY = s.bottomY + s.height, fp = fm.geometry.attributes.position, pp = pm.geometry.attributes.position, pn = pm.geometry.attributes.normal, pc = pm.geometry.attributes.color;
+    let fz = 0, fMinY = Infinity, fMaxY = -Infinity, fMinX = Infinity, fMaxX = -Infinity, leftLeg = false, rightLeg = false, midLeg = false;
+    for (let i = 0; i < fp.count; i++) { fz = fp.getZ(i) - s.z; fMinY = Math.min(fMinY, fp.getY(i) - 10); fMaxY = Math.max(fMaxY, fp.getY(i) - 10); fMinX = Math.min(fMinX, fp.getX(i) - s.x); fMaxX = Math.max(fMaxX, fp.getX(i) - s.x); }
+    assert.ok(Math.abs(fMinY - s.bottomY) < 1e-3 && Math.abs(fMaxY - topY) < 1e-3 && Math.abs(fMaxX - fMinX - s.width) < 1e-3, `${entry.kind}: face size/bottom`);
+    for (let i = 0; i < pp.count; i++) {
+      const lx = pp.getX(i) - s.x, ly = pp.getY(i) - 10, lz = pp.getZ(i) - s.z, r = pc.getX(i), g = pc.getY(i), b = pc.getZ(i);
+      assert.ok(lz < fz - 1e-4 && Math.abs(lx) <= hw + 1e-3 && ly <= topY + 1e-3 && Math.abs(r - g) < 0.08 && Math.abs(g - b) < 0.08 && r > 0.25 && r < 0.75, `${entry.kind}: grey back <= face`);
+      if (ly < s.bottomY - 0.05) { if (lx < -0.15) leftLeg = true; else if (lx > 0.15) rightLeg = true; else if (Math.abs(lx) < 0.08) midLeg = true; }
+      if (lz > -0.019 || (!s.twoPost && Math.abs(lx) > 0.05)) assert.ok(ly >= s.bottomY - 1e-3, `${entry.kind}: back not below face`);
+    }
+    for (let i = 0; i < pm.geometry.index.count; i += 3) {
+      const i0 = pm.geometry.index.getX(i), a = new THREE.Vector3().fromBufferAttribute(pp, i0);
+      const cr = new THREE.Vector3().fromBufferAttribute(pp, pm.geometry.index.getX(i + 1)).sub(a).cross(new THREE.Vector3().fromBufferAttribute(pp, pm.geometry.index.getX(i + 2)).sub(a));
+      if (cr.lengthSq() > 1e-12) assert.ok(cr.dot(new THREE.Vector3().fromBufferAttribute(pn, i0)) > 0, `${entry.kind}: winding`);
+    }
+    rs.group.updateMatrixWorld(true);
+    const hit = (lx, ly) => new THREE.Raycaster(new THREE.Vector3(s.x + lx, 10 + ly, s.z - 2), new THREE.Vector3(0, 0, 1)).intersectObject(pm).length > 0;
+    assert.ok((leftLeg && rightLeg && !midLeg) === s.twoPost && hit(Math.min(0.12, hw * 0.55), s.bottomY + s.height * 0.5), `${entry.kind}: posts & back ray`);
+    if (entry.kind === 'school-zone' || entry.kind === 'bus-stop') assert.ok(!hit(-hw + 0.005, topY - 0.005) && !hit(hw - 0.005, topY - 0.005), `${entry.kind}: no grey top corners`);
+    else if (entry.kind === 'town-guide') assert.ok(!(hit(-hw + 0.005, topY - 0.005) && hit(0, topY - 0.005) && hit(hw - 0.005, topY - 0.005)), 'town-guide: back below wave');
+    rs.dispose(); return { ops: c.ops, texts: c.ops.filter(o => o.kind === 'text'), w: c.width };
+  };
+
+  try {
+    const hasCol = (r, k) => r.ops.some(o => o.rgb && COL[k](o.rgb));
+    const cases = [
+      [{ kind: 'no-entry', size: [0.6, 0.75], bottom: 1.5 }, ['white', 'red'], []], [{ kind: 'no-left-turn', size: [0.6, 0.9], bottom: 1.7 }, ['white', 'black', 'red'], []],
+      [{ kind: 'crosswalk', size: [0.6, 0.75], bottom: 2.0 }, ['white', 'black'], []], [{ kind: 'crosswalk-ahead', size: [0.6, 1.25], bottom: 1.7 }, ['white', 'black'], ['PEDESTRIAN']],
+      [{ kind: 'school-zone', size: [0.75, 1.5], bottom: 1.0, text: '30' }, ['yGreen', 'black', 'white'], ['30', 'km/h']], [{ kind: 'school-end', size: [0.75, 0.45], bottom: 2.1 }, ['yGreen', 'black'], ['END', 'SCHOOL', 'AREA']],
+      [{ kind: 'town-guide', size: [1.15, 1.9], bottom: 1.3, text: '→ CIVIC CENTRE\n→ SAERC\n← WATERFRONT' }, ['townBlue', 'teal', 'white'], ['CIVIC CENTRE', 'SAERC', 'WATERFRONT']],
+      [{ kind: 'highway-guide', size: [2.4, 2.2], bottom: 1.0, text: '4 EAST TO 104\n← Sydney\n← St. Peters\n-\nPoint Tupper →\nRight Lane' }, ['green', 'white'], ['4 EAST TO 104', 'Sydney', 'St. Peters', 'Point Tupper', 'Right Lane']],
+      [{ kind: 'bus-stop', size: [0.42, 1.5], bottom: 0.9 }, ['yGreen', 'black', 'darkBlue'], []], [{ kind: 'island-board', size: [0.85, 0.6], bottom: 0.9 }, ['yellow', 'black'], []],
+      [{ kind: 'warning', symbol: 'split', size: [0.85, 0.85], bottom: 1.55 }, ['yellow', 'black'], []], [{ kind: 'street-name', size: [0.95, 0.22], bottom: 2.55, text: 'SYDNEY RD', colour: 'blue' }, ['streetBlue', 'white'], ['SYDNEY RD']],
+    ];
+    const res = new Map();
+    for (const [entry, cols, words] of cases) {
+      const r = probe(entry); res.set(`${entry.kind}|${entry.symbol ?? ''}|${entry.colour ?? ''}`, r);
+      for (const col of cols) assert.ok(hasCol(r, col), `${entry.kind} must paint ${col}`);
+      const txt = r.texts.map(t => t.text).join(' ').toLowerCase();
+      for (const w of words) assert.ok(txt.includes(w.toLowerCase()), `${entry.kind} must draw "${w}"`);
+    }
+    assert.ok(res.get('bus-stop||').texts.length === 0 && res.get('school-end||').texts.length >= 2, 'bus-stop no words; school-end 2 lines');
+    assert.ok(probe({ kind: 'crosswalk', size: [0.6, 0.8], bottom: 1.7, text: '2' }).ops.length > res.get('crosswalk||').ops.length, 'crosswalk "2" two figures');
+    const hg = res.get('highway-guide||'), hgR = hg.texts.find(t => t.text.includes('4 EAST TO 104')), hgL = hg.texts.find(t => t.text.includes('Sydney')), hgRt = hg.texts.find(t => t.text.includes('Point Tupper'));
+    assert.ok(!hg.texts.some(t => t.text.trim() === '-') && hgR.fontPx < hgL.fontPx && (hgL.textAlign === 'left' || hgL.textAlign === 'start' || hgL.lx < hg.w * 0.48) && (hgRt.textAlign === 'right' || hgRt.textAlign === 'end' || hgRt.lx > hgL.lx + 2), 'highway-guide divider/size/alignment');
+    assert.notEqual(res.get('warning|split|').ops.length, probe({ kind: 'warning', size: [0.85, 0.85], bottom: 1.55 }).ops.length, 'warning split differs from default !');
+    for (const e of [{ kind: 'street-name', size: [0.95, 0.22], bottom: 2.55, text: 'SYDNEY RD' }, { kind: 'guide', size: [1.5, 0.8], bottom: 1.75, text: 'TEST', colour: 'blue' }]) {
+      const r = probe(e); assert.ok(hasCol(r, 'green') && !hasCol(r, 'streetBlue'), `blue only on blue street-name (${e.kind})`);
+    }
+    // Multi-cell & multi-tile atlas: 2 meshes/cell, 2 Lambert materials, <=2048, no tile bleed, blue!=green tile, cleanup, 1884 cartRoads.
+    const rec = makeRec(); globalThis.document = { createElement: rec.createElement };
+    const rA = { id: 1, name: 'Reeves Street', kind: 1, halfWidth: 3.6, bridge: false, pts: [[495, 50], [495, -50]] }, rB = { id: 2, name: 'Reeves Street', kind: 1, halfWidth: 3.6, bridge: false, pts: [[525, 50], [525, -50]] };
+    const multi = [...cases.map(([e], i) => ({ road: 'Reeves Street', at: [1485 + (i % 4) * 5, 2000 - Math.floor(i / 4) * 5], bearing: 0, side: 1, exact: true, ...e })), { road: 'Reeves Street', at: [1525, 2000], bearing: 0, side: 1, exact: true, kind: 'street-name', size: [0.95, 0.22], bottom: 2.55, text: 'SYDNEY RD' }];
+    const mrs = new RoadSigns({ roads: [rA, rB], bridgeRevision: 0 }, mockTerrain, [1000, 2000], false, true, multi);
+    assert.equal(mrs.group.children.length, 0, 'lazy: unbuilt before range'); mrs.update(new THREE.Vector3(512, 20, 0));
+    const mats = new Set(mrs.group.children.map(m => m.material)), atlas = rec.canvases[0], rects = [], uvKeys = new Set();
+    assert.ok(mrs.group.children.length === 4 && mats.size === 2 && [...mats].every(mt => mt.type === 'MeshLambertMaterial') && atlas.width <= 2048 && atlas.height <= 2048, '2 meshes/cell, 2 Lambert materials, atlas <= 2048');
+    for (const fm of mrs.group.children.filter(m => m.material.map)) {
+      const uv = fm.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i += 4) {
+        const u0 = uv.getX(i), v0 = uv.getY(i), u1 = uv.getX(i + 2), v1 = uv.getY(i + 2), k = `${u0.toFixed(4)},${v0.toFixed(4)},${u1.toFixed(4)},${v1.toFixed(4)}`;
+        if (!uvKeys.has(k)) { uvKeys.add(k); rects.push([u0 * atlas.width + 1, (1 - v1) * atlas.height + 1, u1 * atlas.width - 1, (1 - v0) * atlas.height - 1]); }
+      }
+    }
+    assert.equal(uvKeys.size, multi.length, 'blue and green street-name get distinct tiles');
+    for (const op of atlas.ops) assert.ok(rects.filter(tr => clipBox(op.box, tr)).length <= 1, 'no draw bleeds across tiles');
+    mrs.update(new THREE.Vector3(5000, 20, 0));
+    assert.ok(mrs.group.children.length === 0 && !mrs.group.visible && new RoadSigns({ roads: [rA], bridgeRevision: 0 }, { ...mockTerrain, cartRoads: true }, [1000, 2000], false, true, multi).placed.length === 0, 'cleanup & 1884 cartRoads');
+    mrs.dispose();
+    // Pinned 133 older signs: place, yaw, size, twoPost and runtime tile-key grouping vs origin/main.
+    globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) };
+    const old133 = OBSERVED_ROAD_SIGNS.slice(0, OLD_COUNT), sRoads = [], sEntries = [], mLines = [];
+    for (let i = 0; i < old133.length; i++) {
+      const e = old133[i], rad = e.bearing * Math.PI / 180, ux = Math.sin(rad), uz = -Math.cos(rad), gx = 20 + (i % 12) * 12, gz = 20 + Math.floor(i / 12) * 12;
+      const m = matchObservedSign({ id: i + 1, name: e.road, kind: 2, halfWidth: 3.0, bridge: false, pts: [[-ux * 10, -uz * 10], [ux * 10, uz * 10]] }, e, e.at);
+      assert.ok(m, `old sign ${i} matches`); mLines.push(`${m.x.toFixed(4)}|${m.z.toFixed(4)}|${m.yaw.toFixed(6)}|${m.width.toFixed(4)}|${m.height.toFixed(4)}|${m.bottomY.toFixed(4)}|${m.twoPost ? 1 : 0}`);
+      sRoads.push({ id: i + 1, name: e.road, kind: 2, halfWidth: 3.0, bridge: false, pts: [[gx, gz + 4], [gx, gz - 4]] }); sEntries.push({ ...e, at: [gx, -gz], bearing: 0 });
+    }
+    const oldRs = new RoadSigns({ roads: sRoads, bridgeRevision: 0 }, mockTerrain, [0, 0], false, true, sEntries); oldRs.update(new THREE.Vector3(80, 20, 80));
+    const oldUv = oldRs.group.children.find(m => m.material.map).geometry.attributes.uv, oldUvMap = new Map();
+    assert.equal(createHash('sha256').update(mLines.map((l, i) => {
+      const k = `${oldUv.getX(i * 4).toFixed(4)},${oldUv.getY(i * 4).toFixed(4)},${oldUv.getX(i * 4 + 2).toFixed(4)},${oldUv.getY(i * 4 + 2).toFixed(4)}`;
+      if (!oldUvMap.has(k)) oldUvMap.set(k, oldUvMap.size); return `${l}|${oldUvMap.get(k)}`;
+    }).join('\n')).digest('hex'), OLD_133_SYNTH_HASH, '133 older signs unchanged in place, yaw, size and tile key vs origin/main');
+    oldRs.dispose();
+  } finally { if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc; }
+}
 console.log(`PASS synthetic, privacy, corner-invariance, lifecycle and 1884 checks (${OBSERVED_ROAD_SIGNS.length} entries)`);
 
 // 4. Real baked-land verification across all six areas when --land is passed.
@@ -192,5 +363,23 @@ if (process.argv.includes('--land')) {
     assert.ok(areasMatched > 0, `sign ${i} (${entry.road} at ${entry.at}) matched no baked area`);
     if (areasMatched > 1) overlapSigns++;
   }
+
+  // Pin all 133 older signs across all areas vs origin/main, and exact places/facing/sizes of all 23 Reeves Street signs in Point Tupper only.
+  const oldLand = [], reevesRows = [];
+  for (const { area, village, net } of areaNets) {
+    for (const h of resolveObservedSigns(net.roads, village, true, OBSERVED_ROAD_SIGNS.slice(0, OLD_COUNT))) {
+      oldLand.push(`${area.id}|${h.x.toFixed(4)}|${h.z.toFixed(4)}|${h.yaw.toFixed(6)}|${h.width.toFixed(4)}|${h.height.toFixed(4)}|${h.bottomY.toFixed(4)}|${h.twoPost ? 1 : 0}`);
+    }
+    const reevesHits = resolveObservedSigns(net.roads, village, true, OBSERVED_ROAD_SIGNS).filter(h => h.entry.road === 'Reeves Street');
+    if (area.id !== 'pointtupper') { assert.equal(reevesHits.length, 0, `${area.id} has no Reeves Street signs`); continue; }
+    assert.equal(reevesHits.length, 23, 'Point Tupper resolves all 23 Reeves Street signs including both island parts');
+    reevesHits.forEach((h, j) => reevesRows.push(`${OLD_COUNT + j}|${h.x.toFixed(4)}|${h.z.toFixed(4)}|${Math.sin(h.yaw).toFixed(5)}|${Math.cos(h.yaw).toFixed(5)}|${h.width.toFixed(4)}|${h.height.toFixed(4)}|${h.bottomY.toFixed(4)}|${h.twoPost ? 1 : 0}`));
+    const prevDoc = globalThis.document, canvases = [];
+    globalThis.document = { createElement: () => { const c = { width: 0, height: 0, getContext: () => null }; canvases.push(c); return c; } };
+    try { const rs = new RoadSigns(net, flatTerrain, village, false, true, OBSERVED_ROAD_SIGNS); rs.update(new THREE.Vector3(0, 20, 0)); assert.ok(canvases.length === 1 && canvases[0].width <= 2048 && canvases[0].height <= 2048, 'Point Tupper atlas <= 2048'); rs.dispose(); }
+    finally { if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc; }
+  }
+  assert.equal(createHash('sha256').update(oldLand.join('\n')).digest('hex'), OLD_133_LAND_HASH, '133 older signs unchanged across baked areas vs origin/main');
+  assert.equal(createHash('sha256').update(reevesRows.join('\n')).digest('hex'), REEVES_23_HASH, 'all 23 Reeves Street signs exact place, facing, size, bottom and posts');
   console.log(`PASS real baked land: ${OBSERVED_ROAD_SIGNS.length} entries, ${totalMatches} area matches (${overlapSigns} overlapping across areas)`);
 }
