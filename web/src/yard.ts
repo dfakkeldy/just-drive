@@ -55,6 +55,17 @@ export class Yard {
   /** Triangles in the static model, for a look at the cost. */
   triangles = 0;
 
+  /** Live world positions of standing crew members currently drawn in the open yard. */
+  witnesses(): { x: number; z: number }[] {
+    if (!this.built || !this.group.visible || this.site.mode === 'closed') return [];
+    const crew: [number, number][] = [
+      [10.5, 15.2], [26, 35.5], [27.2, 36], [118, 36.5], [-70, -27], [18, 61.5],
+    ];
+    if (this.resets >= 3) crew.push([DOOR.u + 1.9, DOOR.v - 0.5]);
+    if (this.resets >= 4) crew.push([DOOR.u + 2.8, DOOR.v - 0.7]);
+    return crew.map(([u, v]) => this.site.world(u, v));
+  }
+
   constructor(readonly site: YardSite, private terrain: Terrain, private low: boolean) {
     const cover = terrain.uniforms?.winterCover;
     this.buildingMaterial = cover ? this.material.clone() : this.material;

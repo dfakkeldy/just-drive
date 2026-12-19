@@ -138,6 +138,11 @@ export class Fishing {
       this.camera.quaternion.copy(this.rotation).slerp(this.turn.quaternion,Math.min(1,seconds/2));
     }});
   }
+  /** World position of the visible skipper standing on the wharf before departure, else null. */
+  get crewWitness(): { x: number; z: number } | null {
+    if (!this.group.visible || !this.art || this.leaving) return null;
+    return { x: this.site.x + BOARD.u - 0.5, z: this.site.z + BOARD.v + 1.5 };
+  }
   reset():void {
     this.judge.reset();this.leaving=false;this.phase=0;
     {const r=this.car.car;if(r.beacon)r.beacon.visible=true;if(r.signLight)r.signLight.visible=true;r.setWindowDown?.(false);}

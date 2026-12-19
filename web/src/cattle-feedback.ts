@@ -48,17 +48,20 @@ body:has(#bigMap:not([hidden])) #cattleMeter,body:has(#placesPanel:not([hidden])
 #cattlePrompt button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 body:not(.tcOn):has(#fleetPrompt:not([hidden])) #cattlePrompt{bottom:86px}
 body:not(.tcOn):has(#bullPaintPrompt:not([hidden])) #cattlePrompt,
-body:not(.tcOn):has(#mountainRideHint:not([hidden])) #cattlePrompt{bottom:152px}
+body:not(.tcOn):has(#mountainRideHint:not([hidden])) #cattlePrompt{bottom:184px}
 body:has(#settings.open) #cattlePrompt,body:has(#pauseScreen:not([hidden])) #cattlePrompt,
 body:has(#bigMap:not([hidden])) #cattlePrompt,body:has(#placesPanel:not([hidden])) #cattlePrompt,
 body.indoorOn #cattlePrompt,body.bullPaintOn #cattlePrompt,body.replaying #cattlePrompt,
 body:not(.gameStarted) #cattlePrompt{display:none!important}
 
-body.tcOn #cattlePrompt{position:static;transform:none;width:fit-content;max-width:100%;pointer-events:auto;margin:0}
+body.tcOn #cattlePrompt{position:static;transform:none;width:fit-content;max-width:100%;align-self:flex-start;pointer-events:auto;margin:0}
 body.tcOn #cattlePrompt button{min-height:44px;font-size:11px;padding:7px 11px}
+body.tcOn #phoneHint:has(#cattlePrompt:not([hidden])){display:flex;flex-direction:column;align-items:stretch;gap:6px}
 body.tcOn #phoneHint:has(#cattlePrompt:not([hidden])) #placeArrival{display:none}
-body.tcOn.compactPhone:has(#cattlePrompt:not([hidden])) #phoneHint{overflow:visible;width:min(360px,calc(100% - 64px))}
+body.tcOn.compactPhone #phoneHud #phoneHint:has(#cattlePrompt:not([hidden])){overflow:visible;width:min(360px,calc(100% - 64px))}
 @media(orientation:landscape){
+ body.tcOn #phoneHint:has(#cattlePrompt:not([hidden])){display:flex;flex-direction:column;align-items:stretch;gap:6px}
+ body.tcOn.compactPhone #phoneHud #phoneHint:has(#cattlePrompt:not([hidden])){margin-left:var(--phone-lane-left,84px);width:min(520px,calc(100% - var(--phone-lane-left,84px) - var(--phone-lane-right,84px)))}
  body.tcOn.compactPhone:has(#cattlePrompt:not([hidden])) #phoneHud{grid-template-rows:56px auto minmax(0,1fr) 72px var(--mail-pedal-height)}
 }
 @media(orientation:landscape) and (max-height:319px){
@@ -89,6 +92,7 @@ export class CattleFeedback {
   private promptShown = false;
   private activeTone: '' | 'score' | 'warn' = '';
   private topStyle = '';
+  private promptBottomStyle = '';
   private run: number;
   private readonly stop: () => void;
 
@@ -178,6 +182,27 @@ export class CattleFeedback {
       setHud(this.button, offer.label);
       if (this.button.getAttribute('aria-label') !== offer.label) {
         this.button.setAttribute('aria-label', offer.label);
+      }
+      // On desktop, stack cleanly above any visible bottom prompt (such as #bullPaintPrompt or #fleetPrompt).
+      if (this.prompt && typeof document !== 'undefined') {
+        const isTouchHud = document.body.classList.contains('tcOn');
+        let nextBottom = '';
+        if (!isTouchHud) {
+          let highestTop = Infinity;
+          for (const id of ['bullPaintPrompt', 'fleetPrompt', 'mountainRideHint', 'doorPrompt']) {
+            const el = document.getElementById(id);
+            if (!el || el.hidden) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0 && r.top < highestTop) highestTop = r.top;
+          }
+          if (highestTop < Infinity) {
+            nextBottom = `${Math.max(44, Math.ceil(window.innerHeight - highestTop + 10))}px`;
+          }
+        }
+        if (this.promptBottomStyle !== nextBottom) {
+          this.promptBottomStyle = nextBottom;
+          this.prompt.style.bottom = nextBottom;
+        }
       }
     }
 
@@ -293,6 +318,8 @@ export class CattleFeedback {
     this.holdText = '';
     this.holdTone = '';
     this.topStyle = '';
+    this.promptBottomStyle = '';
+    if (this.prompt) this.prompt.style.bottom = '';
     this.setTone('');
     if (this.meter && this.shown) { this.shown = false; this.meter.hidden = true; }
     if (this.prompt && this.promptShown) { this.promptShown = false; this.prompt.hidden = true; }

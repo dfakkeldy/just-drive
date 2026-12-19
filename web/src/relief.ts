@@ -3,8 +3,28 @@
 // the best spot there is. Built in script, so the test page and the published page cannot drift apart.
 
 import type { Terrain } from './terrain';
+import type { Spot } from './boss-rules';
+import {
+  evaluateReliefWitness, reliefCardCopy,
+  type ReliefPerson, type ReliefWitnessKind,
+} from './relief-rules';
 
-export interface ReliefOutcome { seen: boolean; forced: boolean; trail: boolean; house: number; x: number; z: number }
+export interface ReliefOutcome {
+  seen: boolean;
+  forced: boolean;
+  trail: boolean;
+  house: number;
+  witness?: ReliefWitnessKind;
+  x: number;
+  z: number;
+}
+
+export interface ReliefWitnessOptions {
+  /** Live source of standing/walking/road people really visible in the scene right now. */
+  people?: () => readonly ReliefPerson[];
+  /** Line-of-sight blocker between a witness and the player (buildings and hills). */
+  blocked?: (a: Spot, b: Spot) => boolean;
+}
 
 const CSS = `
 #relief{position:fixed;z-index:3;left:max(10px,env(safe-area-inset-left,0px));top:calc(390px + var(--safe-top,env(safe-area-inset-top,0px)));
@@ -38,12 +58,6 @@ const ASK = 0.45;                  // from here a stopped car offers the break
 const SOON = 0.75;
 const GRACE = 40 * 60;             // game seconds at full before the body decides (two minutes of play)
 const TAKES = 5;                   // seconds of play, with the clock running
-const SEEN_OPEN = 110;             // metres: a house this close has a view
-const SEEN_WOODS = 45;             // the same, with trees around the car
-
-const QUIET = ['Nobody saw. Probably.', 'Nobody for a long way. The clock kept running.', 'A crow watched. Crows do not phone the office.'];
-const TRAIL = ['The rail trail: the best spot on the route.', 'Trees on both sides, no houses, no traffic. This is what the trail is for.'];
-const CAUGHT = ['A curtain moved.', 'Somebody was at the window.', 'A screen door closed, slowly.'];
 
 export class Relief {
   level = START;
@@ -63,7 +77,8 @@ export class Relief {
 
   /** `houses` are world positions (x east, z south). `report` receives each break once it is over. */
   constructor(private readonly houses: readonly { x: number; z: number }[], private readonly terrain: Terrain,
-    private readonly report: (o: ReliefOutcome) => void, private readonly bare = false) {
+    private readonly report: (o: ReliefOutcome) => void, private readonly bare = false,
+    private readonly witnesses?: ReliefWitnessOptions) {
     document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
     this.chip.id = 'relief';
     this.chip.setAttribute('role', 'button');
@@ -112,21 +127,24 @@ export class Relief {
   }
 
   private finish(v: { x: number; z: number;y?:number }): void {
-    let house = -1, best = Infinity;
-    for (let i = 0; i < this.houses.length; i++) {
-      const d = (this.houses[i].x - v.x) ** 2 + (this.houses[i].z - v.z) ** 2;
-      if (d < best) { best = d; house = i; }
-    }
-    const here = this.terrain.surfaceAt(v.x, v.z,v.y);
+    const here = this.terrain.surfaceAt(v.x, v.z, v.y);
     const trail = !!here && here.kind === 5 && here.roadDist <= here.halfWidth + 3;
     const woods = this.inWoods(v.x, v.z);
-    const seen = Math.sqrt(best) < (woods ? SEEN_WOODS : SEEN_OPEN);
-    const pick = (lines: readonly string[]) => lines[this.breaks % lines.length];
-    this.say(seen ? 'SEEN' : 'ALL CLEAR', seen ? `${pick(CAUGHT)} Expect a call. No photo answers this one.`
-      : trail && woods ? pick(TRAIL) : pick(QUIET), 6);
+    const people = this.witnesses?.people ? this.witnesses.people() : [];
+    const sight = evaluateReliefWitness(v, this.houses, people, woods, this.witnesses?.blocked);
+    const copy = reliefCardCopy(sight, trail, woods, this.breaks);
+    this.say(copy.head, copy.text, 6);
     this.breaks++;
     this.level = 0; this.full = 0;
-    this.report({ seen, forced: this.forced, trail, house, x: v.x, z: v.z });
+    this.report({
+      seen: sight.seen,
+      forced: this.forced,
+      trail,
+      house: sight.house,
+      ...(sight.witness ? { witness: sight.witness } : {}),
+      x: v.x,
+      z: v.z,
+    });
     this.forced = false;
   }
 

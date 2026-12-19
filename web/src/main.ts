@@ -117,7 +117,7 @@ import { stormCondition, stormPageEligible, stormWeatherFromForecast, type Storm
 import { RideAlong, rideAlongEnabled } from './ride-along';
 import { autoLoadingOnStart, depotEnabled, loadingEnabled, mergeSeenOffences, needsInterrogation, readBossLook, type InterrogationComplaint, type InterrogationReason } from './depot-rules';
 import { JUDIQUE_COUNTER_DOOR_ID, counterEnabled, type CounterComplaintInput } from './judique-counter-rules';
-import { Occluders } from './boss-rules';
+import { Occluders, hillBetween } from './boss-rules';
 import { AmbientTraffic } from './ambient-traffic';
 import { RoadAnimals } from './road-animals';
 import { noZoom } from './no-zoom';
@@ -126,6 +126,7 @@ import { MiniMap, type MapMark, type MapStop } from './minimap';
 import { propertyLines } from './property-lines';
 import { PropertyGround } from './property-lines-ground';
 import { Relief } from './relief';
+import type { ReliefPerson } from './relief-rules';
 import { CLOCK_FACTOR, clock } from './shift-rules';
 import { Interiors } from './interiors';
 import { MineSite } from './mine-site';
@@ -1286,6 +1287,8 @@ if (aiDriver) scene.add(aiDriver.group);
 // it watches; the physics below already serve it.
 let boss: Boss | RideAlong | null = null;
 let santa: SantaDriver | null = null;
+let deckhand: Deckhand | null = null;
+let fishing: Fishing | null = null;
 // Time-travel seam: read the live era every call, so a runtime swap to 1884 hides the AI.
 const aiDriverOn = () => driverLive(ERA.modern, !!multiplayer?.choice.on);
 let towing: Towing | null = null;
@@ -1802,8 +1805,38 @@ function refreshMap(): void {
   for (const door of interiors.doors.values()) if (door.radius > 0 && !mapMarks.some(mark => mark.label === door.name)) mapMarks.push({ x: door.position.x, z: door.position.z, label: door.name, rank: 3, radius: door.radius });
   if (santa?.mapSpot) mapMarks.push({ x: santa.mapSpot.x, z: santa.mapSpot.z, label: 'Santa', rank: 1, colour: '#e03535' });
 }
+let cachedSight: Occluders | null | undefined;
+const bossSight = () => cachedSight === undefined
+  ? (cachedSight = buildings ? new Occluders(buildings.clear as [number, number, number, number][]) : null)
+  : cachedSight;
+const liveReliefPeople = (): ReliefPerson[] => {
+  const out: ReliefPerson[] = [];
+  if (roadScene?.painter.enabled && roadScene.painter.group.visible) {
+    out.push({ kind: 'painter', x: roadScene.painter.pose.x, z: roadScene.painter.pose.z });
+  }
+  const visitor = roadScene?.visitorWitness;
+  if (visitor) out.push({ kind: 'visitor', x: visitor.x, z: visitor.z });
+  if (deckhand?.group.visible) {
+    out.push({ kind: 'deckhand', x: deckhand.group.position.x, z: deckhand.group.position.z });
+  }
+  const crew = fishing?.crewWitness;
+  if (crew) out.push({ kind: 'wharfCrew', x: crew.x, z: crew.z });
+  if (yard) {
+    for (const p of yard.witnesses()) out.push({ kind: 'yardCrew', x: p.x, z: p.z });
+  }
+  if (santa?.active && santa.group.visible) {
+    out.push({ kind: 'santa', x: santa.vehicle.x, z: santa.vehicle.z });
+  }
+  if (boss?.driver.active && boss.group.visible) {
+    out.push({ kind: 'boss', x: boss.vehicle.x, z: boss.vehicle.z });
+  }
+  return out;
+};
 const relief = mailMode ? new Relief(properties.filter((b) => b.kind === 'house').map((b) => ({ x: b.x - manifest.village[0], z: manifest.village[1] - b.y })),
-  terrain, (o) => { if (o.seen) shift.seenAtRoadside(o.house, o.x, o.z); if (params.has('relief')) console.log(`[relief] ${JSON.stringify(o)} calls ${shift.complaints.all.length}`); }, bare) : quietRelief();
+  terrain, (o) => { if (o.seen) shift.seenAtRoadside(o.house, o.x, o.z, o.witness); if (params.has('relief')) console.log(`[relief] ${JSON.stringify(o)} calls ${shift.complaints.all.length}`); }, bare, {
+    people: liveReliefPeople,
+    blocked: (a, b) => !!bossSight()?.blocks(a, b) || hillBetween(a, b, (x, z) => terrain.heightAt(x, z)),
+  }) : quietRelief();
 resets[resetSlot.relief] = () => relief.reset();
 // The car radio plays the author's own songs when the build carries them (audio/radio.json). ?radio=0 leaves it out.
 // It is fetched further down, once the title card exists.
@@ -2236,7 +2269,7 @@ addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyV') view = view === 'chase' ? 'seat' : 'chase';
   if (ev.code === 'KeyR' && !ev.repeat) resetToRoad();
   if (ev.code === 'KeyH' && !ev.repeat && mode === 'drive') honk();
-  if (ev.code === 'KeyX' && !ev.repeat && mode === 'drive' && !multiplayer?.choice.on && !vehicle.flipped) { if (cattleRustling?.triggerAction()) ev.preventDefault(); }
+  if (ev.code === 'KeyX' && !ev.repeat && mode === 'drive' && !vehicle.flipped) { if (cattleRustling?.triggerAction()) ev.preventDefault(); }
   if (ev.code === 'KeyB' && !ev.repeat && mode === 'drive' && !vehicle.flipped) relief.request();
   if (ev.code === 'KeyT' && !ev.repeat && (mode === 'drive' || ride.kind === 'drone' && drone.active)) radio?.next();
 });
@@ -2870,6 +2903,7 @@ cattleRustling = animals && !tourConfig && !droneVehicle ? new CattleRustling({
   rig: () => car,
   towing: () => towing,
   fleet: () => fleet,
+  multiplayer: () => !!multiplayer?.choice.on,
   touch: touchDevice,
 }, !bare) : null;
 resets[resetSlot.cattle] = () => cattleRustling?.reset();
@@ -2880,7 +2914,6 @@ if (fired && bare) document.getElementById('firedHud')!.style.display = 'none';
 // The Boss: Get Fired only, one car, single player only (bossLive); ?boss=0 leaves it out. Buildings block its sight.
 // Mail play (not Get Fired, so not Today's run; never Just Drive): the Boss rides along on about one day in four, the
 // same days for everybody (ride-along-rules.ts); on other days it stays hidden and sees nothing. ?boss=0 or ?rideAlong=0.
-const bossSight = () => buildings ? new Occluders(buildings.clear as [number, number, number, number][]) : null;
 boss = fired && bossEnabled(firedMode, ERA.modern, params, !!DAILY)
   ? new Boss(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, bossSight(), vehicle, touchDevice)
   : !firedMode && shift instanceof Shift && AREA.route && rideAlongEnabled(gameMode === 'mail', ERA.modern, SITE.brand === 'just', params)
@@ -2910,9 +2943,9 @@ if (santa) {
 }
 const yardJob = yard && endings instanceof Endings ? ride.yardJob?.(yard) ?? new YardJob(yard, vehicle, terrain, camera, endings) : null;
 resets[resetSlot.yardJob] = () => yardJob?.reset();
-const deckhand = AREA.coast && ERA.modern ? new Deckhand(manifest.village, terrain) : null;
+deckhand = AREA.coast && ERA.modern ? new Deckhand(manifest.village, terrain) : null;
 if (deckhand) { scene.add(deckhand.group); waterReflections?.include(deckhand.group); }
-const fishing = fishingSite && endings instanceof Endings ? new Fishing(fishingSite, terrain, vehicle, camera, endings, SEA_LEVEL, LOW) : null;
+fishing = fishingSite && endings instanceof Endings ? new Fishing(fishingSite, terrain, vehicle, camera, endings, SEA_LEVEL, LOW) : null;
 resets[resetSlot.fishing] = () => fishing?.reset();
 if (fishing) { scene.add(fishing.group); waterReflections?.include(fishing.group); }
 // Hidden from Object.keys(mmm): ui-check pins the public dev key set.
@@ -4131,7 +4164,7 @@ function frame(now: number) {
     started && !shift.ended && !demo && !tour && mode === 'drive' && !interiors.busy && !scenePaused(),
     gamepad.device === 'gamepad' ? 'gamepad' : touchDevice ? 'touch' : 'keyboard',
   );
-  cattleRustling?.update(dt, playing && mode === 'drive' && !interiors.busy && !bullPaint?.busy && !tour && !multiplayer?.choice.on && !placesUI?.busy && !bigMap?.busy && !endings.busy && !sunSeeker && !replay.active && ride.kind !== 'drone');
+  cattleRustling?.update(dt, playing && mode === 'drive' && !interiors.busy && !bullPaint?.busy && !tour && !placesUI?.busy && !bigMap?.busy && !endings.busy && !sunSeeker && !replay.active && ride.kind !== 'drone');
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();

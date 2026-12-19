@@ -441,3 +441,6 @@ cattle-rustling-browser	unproven	no	Hardware WebGL desktop 1280x800 and phone 39
 rollover-rules	portable	yes	Pure Node car rollover rules, Vehicle/StuntTracker/Damage/ScoreBook/BoardRules/RolloverFeedback/MP check; runs in CI without data/
 rollover-rules-mutations	portable	yes	Twenty-two in-memory mutants for rollover-rules.ts, vehicle.ts, animals.ts, stunt-score-rules.ts, mp/net.ts and cattle-rustling.ts; runs in CI without data/
 rollover-browser	apple	no	Hardware WebGL desktop 1280x800 and phone 390x844 LOW proof for car rollover from real works-yard slipway launch and FLIP ME / R recovery
+relief-rules	portable	yes	Pure Node relief person-witness rules, sightline blocking, card/complaint copy and ScoreBook/Complaints/CallBoard integration check; runs in CI without data/
+relief-rules-mutations	portable	yes	Seven control-verified in-memory mutants for relief-rules.ts including old house-only behaviour; runs in CI without data/
+relief-painter-browser	unproven	no	Hardware WebGL Mabou painter-day relief witness proof: SEEN beside painter with painter complaint, ALL CLEAR with scene=0 and far away
