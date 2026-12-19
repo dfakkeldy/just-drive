@@ -1257,7 +1257,7 @@ validatePack(glencoePack);
 // and every overlapping area pair must retain its shared building membership (so deletions fail CI too).
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
-  'cansocauseway:pointtupper': 178,
+  'cansocauseway:pointtupper': 182,
   'judique:porthood': 42,
   'mabou:porthood': 90,
   'pointtupper:westbay': 2,
@@ -2246,9 +2246,9 @@ if (fs.existsSync(`${cansoTerrain}/manifest.json`) && fs.existsSync(`${cansoTerr
     const cFlat = { low: false, exag: 1, seaLevel: 0, heightAt: () => 10, surfaceAt: () => ({ level: 8 }) };
     const cRoadsNet = new Roads({ roads: cansoRoads }, cansoManifest.village, cFlat);
     const cRetired = goneMailboxIndices(cansoSites, cansoApplied.goneIds, cPropsRaw.mailboxes, cansoRoads, 'cansocauseway');
-    // Exact Canso Causeway ownership check: 12->102, 304->118, 1159->218, 1203->285, 1177->323, 1182->324, 19->356.
-    assert.deepEqual([...cRetired].sort((a, b) => a - b), [102, 118, 218, 285, 323, 324, 356],
-      `Canso Causeway retired mailboxes must match exact bake ownership [102, 118, 218, 285, 323, 324, 356], got [${[...cRetired].sort((a, b) => a - b).join(', ')}]`);
+    // Exact Canso Causeway ownership check: 12->102, 304->118, 1159->218, 1203->285, 1177->323, 1182->324, 19->356, 253->401.
+    assert.deepEqual([...cRetired].sort((a, b) => a - b), [102, 118, 218, 285, 323, 324, 356, 401],
+      `Canso Causeway retired mailboxes must match exact bake ownership [102, 118, 218, 285, 323, 324, 356, 401], got [${[...cRetired].sort((a, b) => a - b).join(', ')}]`);
     const cpBefore = new Props(cPropsRaw, cansoManifest.village, cFlat);
     const cpAfter = new Props(cPropsRaw, cansoManifest.village, cFlat, undefined, [], new Map(), undefined, cRetired);
     const crBefore = new Route(cRoadsNet, cpBefore, true, 'cansocauseway');
@@ -2429,7 +2429,7 @@ if (fs.existsSync(`${glTerrain}/manifest.json`) && fs.existsSync(`${glTerrain}/b
     'mabou:porthood': 78,
     'cansocauseway:judique': 20,
     'judique:westbay': 125,
-    'cansocauseway:pointtupper': 419,
+    'cansocauseway:pointtupper': 415,
     'pointtupper:westbay': 94,
   };
   const areaDirs = [

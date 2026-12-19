@@ -319,6 +319,30 @@
       "roads": [
         "Tupper Crt"
       ]
+    },
+    "queen-street": {
+      "label": "Queen Street",
+      "roads": [
+        "Queen Street"
+      ]
+    },
+    "bernard-street": {
+      "label": "Bernard Street",
+      "roads": [
+        "Bernard Street"
+      ]
+    },
+    "maclaughlin-drive": {
+      "label": "Maclaughlin Drive",
+      "roads": [
+        "Maclaughlin Drive"
+      ]
+    },
+    "macleod-ave": {
+      "label": "Macleod Ave",
+      "roads": [
+        "Macleod Ave"
+      ]
     }
   },
   "overrides": {
@@ -8290,6 +8314,1182 @@
       "satelliteDish": false,
       "dormer": false,
       "roofShape": "gambrel",
+      "windowColumns": 3
+    },
+    "478": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        620239.37,
+        5057848.7
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 3.4,
+      "ridge": 5.2,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false
+    },
+    "1766": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        620258.84,
+        5057919.75
+      ],
+      "kind": "shed",
+      "wall": "#a13a33",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "rollUpDoors": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#ecece6",
+      "shutters": false,
+      "chimney": false,
+      "skirting": false
+    },
+    "1765": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        620284.0,
+        5057896.5
+      ],
+      "kind": "house",
+      "wall": "#a13a33",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 2.8,
+      "ridge": 6.4,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "chimney": true,
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": false,
+      "skirting": false
+    },
+    "1049": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628368.79,
+        5052346.15
+      ],
+      "kind": "house",
+      "wall": "#9c7b5c",
+      "roof": "#54585c",
+      "trim": "#d3c7b0",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 3,
+      "eave": 7.6,
+      "ridge": 7.7,
+      "roofShape": "flat",
+      "windowColumns": 3
+    },
+    "1075": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628464.16,
+        5052292.7
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1076": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628483.1,
+        5052284.74
+      ],
+      "kind": "house",
+      "wall": "#54799d",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1077": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628501.7,
+        5052276.68
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#6a5546",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1078": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628522.17,
+        5052269.05
+      ],
+      "kind": "house",
+      "wall": "#9fb8c9",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "front porch",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1068": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628552.82,
+        5052300.65
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 5.0,
+      "ridge": 6.8,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1072": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628556.0,
+        5052322.5
+      ],
+      "kind": "house",
+      "wall": "#8d9c87",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 3.4,
+      "ridge": 6.4,
+      "roofShape": "gable"
+    },
+    "1073": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628577.0,
+        5052247.5
+      ],
+      "kind": "house",
+      "wall": "#33435c",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "hip",
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 1
+      },
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "1067": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628578.66,
+        5052302.35
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 6.0,
+      "ridge": 8.3,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "1074": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628597.31,
+        5052242.83
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1066": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628599.54,
+        5052301.83
+      ],
+      "kind": "large",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "1061": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628631.4,
+        5052227.45
+      ],
+      "kind": "house",
+      "wall": "#9a9ea1",
+      "roof": "#b7bcbe",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "eave": 3.2,
+      "ridge": 4.4,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1063": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628634.89,
+        5052289.3
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 3.5,
+      "ridge": 5.8,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1060": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628667.89,
+        5052217.65
+      ],
+      "kind": "house",
+      "wall": "#9fb8c9",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 3.0,
+      "ridge": 5.8,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "shutters": true
+    },
+    "1059": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628679.37,
+        5052202.21
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#6a5546",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 3.0,
+      "ridge": 4.8,
+      "roofShape": "hip",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1056": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628687.29,
+        5052255.48
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 5.0,
+      "ridge": 6.8,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "252": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628703.84,
+        5052192.6
+      ],
+      "kind": "house",
+      "wall": "#9fb8c9",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "eave": 3.0,
+      "ridge": 4.4,
+      "roofShape": "gable",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1053": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628720.6,
+        5052244.24
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "386": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628786.49,
+        5052144.18
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "242": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628825.11,
+        5052149.93
+      ],
+      "kind": "house",
+      "wall": "#d3c7b0",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 2,
+      "eave": 4.8,
+      "ridge": 7.0,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true
+    },
+    "391": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628699.43,
+        5052174.59
+      ],
+      "kind": "house",
+      "wall": "#e9dfc2",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "543": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628738.24,
+        5052235.37
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 3.9,
+      "ridge": 5.9,
+      "roofShape": "gable"
+    },
+    "429": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628745.25,
+        5052151.25
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#6a5546",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 4.5,
+      "ridge": 6.4,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "422": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628770.56,
+        5052219.23
+      ],
+      "kind": "house",
+      "wall": "#c3d0d9",
+      "roof": "#6a5546",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "1128": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628327.88,
+        5052247.74
+      ],
+      "kind": "house",
+      "wall": "#9a9ea1",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 5.0,
+      "ridge": 6.8,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "2876": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628329.0,
+        5052259.03
+      ],
+      "kind": "shed",
+      "wall": "#7b8fa0",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "rollUpDoor": true,
+      "rollUpDoors": 2,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "door": "#ecece6"
+    },
+    "1125": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628360.18,
+        5052242.95
+      ],
+      "kind": "house",
+      "wall": "#33435c",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 3.2,
+      "ridge": 6.2,
+      "roofShape": "gable",
+      "windowColumns": 4
+    },
+    "1124": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628371.38,
+        5052257.14
+      ],
+      "kind": "house",
+      "wall": "#54799d",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": true
+    },
+    "1123": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628396.47,
+        5052287.12
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1132": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628246.25,
+        5052205.62
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "hip",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1126": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628292.68,
+        5052266.66
+      ],
+      "kind": "house",
+      "wall": "#848388",
+      "roof": "#b7bcbe",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 4.4,
+      "ridge": 6.4,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1051": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628293.43,
+        5052323.57
+      ],
+      "kind": "house",
+      "wall": "#948877",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 3,
+      "eave": 7.5,
+      "ridge": 9.2,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1050": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628322.01,
+        5052332.27
+      ],
+      "kind": "house",
+      "wall": "#8f594b",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 3,
+      "eave": 7.5,
+      "ridge": 7.6,
+      "roofShape": "flat",
+      "windowColumns": 3
+    },
+    "1129": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628346.3,
+        5052288.47
+      ],
+      "kind": "large",
+      "wall": "#7b8fa0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 7.9,
+      "roofShape": "hip",
+      "dormer": false,
+      "chimney": true
+    },
+    "1122": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628416.39,
+        5052300.67
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1111": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628457.47,
+        5052357.7
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 5.0,
+      "ridge": 7.5,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1110": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628478.19,
+        5052369.72
+      ],
+      "kind": "house",
+      "wall": "#8d9c87",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1193": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628241.0,
+        5052285.0
+      ],
+      "kind": "house",
+      "wall": "#6b859a",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 1,
+      "roofShape": "gable",
+      "ridge": 3.9
+    },
+    "2859": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628252.45,
+        5052244.24
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#6a5546",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 3.8,
+      "ridge": 6.5,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1130": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628301.35,
+        5052211.31
+      ],
+      "kind": "house",
+      "wall": "#968a78",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 3,
+      "eave": 8.3,
+      "ridge": 10.7,
+      "roofShape": "hip",
+      "windowColumns": 4
+    },
+    "1127": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628305.27,
+        5052257.3
+      ],
+      "kind": "house",
+      "wall": "#848388",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 4.4,
+      "ridge": 6.4,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "748": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627745.83,
+        5052425.92
+      ],
+      "kind": "house",
+      "wall": "#9fb8c9",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 2,
+      "eave": 5.0,
+      "ridge": 10.0,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1811": {
+      "group": "highway-104",
+      "road": "Highway 104",
+      "at": [
+        621706.1,
+        5056253.43
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#4b6a85",
+      "trim": "#f0efea",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "windowColumns": 3,
+      "door": "#e8e6df",
+      "shutters": true,
+      "chimney": false,
+      "skirting": false,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "814": {
+      "group": "maclaughlin-drive",
+      "road": "Maclaughlin Drive",
+      "at": [
+        627303.09,
+        5053158.96
+      ],
+      "kind": "house",
+      "wall": "#54585c",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "241": {
+      "group": "macleod-ave",
+      "road": "Macleod Ave",
+      "at": [
+        628823.96,
+        5052195.23
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 2.8,
+      "ridge": 3.6,
+      "roofShape": "gable",
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "282": {
+      "group": "macleod-ave",
+      "road": "Macleod Ave",
+      "at": [
+        628854.57,
+        5052177.09
+      ],
+      "kind": "house",
+      "wall": "#c6c9cb",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": false,
+      "storeys": 1,
+      "eave": 2.8,
+      "ridge": 4.0,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1079": {
+      "group": "rose-street",
+      "road": "Rose Street",
+      "at": [
+        628537.14,
+        5052263.45
+      ],
+      "kind": "house",
+      "wall": "#d3c7b0",
+      "roof": "#54585c",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "deck",
+      "satelliteDish": false,
+      "dormer": true,
+      "storeys": 1,
+      "eave": 3.2,
+      "ridge": 6.2,
+      "roofShape": "gable",
+      "dormers": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true
+    },
+    "1097": {
+      "group": "rose-street",
+      "road": "Rose Street",
+      "at": [
+        628559.63,
+        5052215.22
+      ],
+      "kind": "house",
+      "wall": "#9fb8c9",
+      "roof": "#9a9ea1",
+      "trim": "#f0efea",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "satelliteDish": false,
+      "dormer": false,
+      "door": "#f0efea",
+      "storeys": 2,
+      "eave": 6.0,
+      "ridge": 8.2,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": -1
+      },
       "windowColumns": 3
     }
   }
