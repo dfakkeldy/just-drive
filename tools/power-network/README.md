@@ -153,3 +153,11 @@ The overlay substitutes only `props.json` and `manifest.json`. Extra road or
 building files beside them are ignored. The check confirms all other manifest
 keys match current land. Temporary public symlinks restore in `finally`.
 No `data/baked` or `data/site` file is written.
+
+### Surveyed street poles
+
+Step 29 uses `pipeline/observed_poles.json` once the road has its surveyed width.
+On Reeves Street the measured line replaces guesses on the wide piece and its
+tapers. It also clears guesses on the road or within 9 m of a measured pole.
+An unsafe pole, less than 1 m of clearance or a gap over 80 m stops the bake.
+Run `tools/check-all.sh --only observed-poles` to check the line.

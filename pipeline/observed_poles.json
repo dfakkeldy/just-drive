@@ -1,0 +1,29 @@
+{
+ "note": "Power poles that carry the street line, seen from the road. EPSG:2961, west to east: east, north, transformer, street lamp. One list per street.",
+ "streets": [
+  {
+   "area": "pointtupper",
+   "name": "Reeves Street",
+   "poles": [
+    [628166.41, 5052760.22, false, true],
+    [628196.97, 5052738.94, true, true],
+    [628250.52, 5052715.25, false, true],
+    [628301.35, 5052690.74, false, true],
+    [628361.59, 5052662.37, true, false],
+    [628400.98, 5052641.14, false, true],
+    [628460.58, 5052613.18, true, true],
+    [628503.2, 5052592.86, false, true],
+    [628552.72, 5052569.83, false, true],
+    [628588.46, 5052553.69, false, true],
+    [628635.16, 5052531.88, true, true],
+    [628688.24, 5052506.92, false, true],
+    [628757.04, 5052476.21, false, true],
+    [628807.05, 5052450.4, false, true],
+    [628862.38, 5052421.83, false, true],
+    [628896.12, 5052400.42, false, false],
+    [628917.94, 5052383.23, false, true],
+    [628963.81, 5052342.95, false, true]
+   ]
+  }
+ ]
+}
