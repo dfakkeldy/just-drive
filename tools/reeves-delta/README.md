@@ -1,0 +1,31 @@
+# Reeves Street land
+
+Use the Point Tupper survey data, GDAL, NumPy, Shapely and Pillow.
+Run from the repository root. Give the builder a new directory outside
+the baked land. It checks the result against the committed receipt.
+
+```sh
+python3 tools/reeves-delta/patch.py build "$BEFORE" "$DELTA"
+python3 tools/reeves-delta/patch.py verify "$DELTA" "$BEFORE"
+python3 tools/reeves-delta-check.py --land-root "$BEFORE" --delta "$DELTA"
+```
+
+Only the props counts change in the manifest. The staged manifest patch
+travels with the roads, buildings, poles, house wires and 18 road fields.
+The road survey replaces poles only on the split street. Sydney Road
+keeps its first pole. Heights and sidewalk companions stay separate.
+
+Use a disposable copy for the following commands. Keep the delta with
+its before directory for rollback. Stop other writers first.
+
+```sh
+python3 tools/reeves-delta/patch.py install "$DELTA" "$COPY"
+python3 tools/reeves-delta/patch.py verify "$COPY"
+python3 tools/reeves-delta-check.py --land-root "$COPY"
+python3 tools/reeves-delta/patch.py rollback "$DELTA" "$COPY"
+python3 tools/reeves-delta/patch.py verify "$COPY"
+```
+
+Verify refuses mixed land. The install and rollback commands use the
+Cleveland backup and recovery code. Only the land owner installs live
+data after the other land checks and sidewalk variants accept this revision.

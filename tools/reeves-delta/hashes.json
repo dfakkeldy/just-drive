@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "area": "pointtupper",
+  "pack": "areas/pointtupper",
+  "manifestKeys": [
+    "props"
+  ],
+  "beforeMid": [
+    620172.0,
+    5045988.0,
+    640652.0,
+    5060324.0
+  ],
+  "afterMid": [
+    620172.0,
+    5045988.0,
+    640652.0,
+    5060324.0
+  ],
+  "beforeManifest": {
+    "props": {
+      "file": "props.json",
+      "mailboxes": 971,
+      "poles": 4255,
+      "serviceDrops": 1727
+    }
+  },
+  "afterManifest": {
+    "props": {
+      "file": "props.json",
+      "mailboxes": 971,
+      "poles": 4253,
+      "serviceDrops": 1726
+    }
+  },
+  "files": [
+    {
+      "file": "areas/pointtupper/5/17_24.r.png",
+      "before": "23eff8613676c758d20575645805b744769b637a59c746ad94456b8f16c246c9",
+      "sha256": "1af602a305398af9b0e1de721459a40002129070a497f3f040c7a90cc6beb416",
+      "bytes": 20121
+    },
+    {
+      "file": "areas/pointtupper/5/18_24.r.png",
+      "before": "4115201123b9fe12fd20b55a12c093faae6fad3c71e43610232d5e31493022a1",
+      "sha256": "1e978aca50e26edb284b0f12c9083e9f76e2cf1c8f72b10fb2380664768da579",
+      "bytes": 20144
+    },
+    {
+      "file": "areas/pointtupper/6/35_49.r.png",
+      "before": "440a807281f1a4fd394b00c3fad56b02350e5e90a29a2c7d8c50392de039cc20",
+      "sha256": "24b068621b511c1614c79ca26fb4b6f3e68db88bb5d70b1b2dc506b3de2d3163",
+      "bytes": 22969
+    },
+    {
+      "file": "areas/pointtupper/6/36_49.r.png",
+      "before": "006da9aa039414dd8a05c16ea5794d803cd2ce821bc30bf93c7e80a2e2ca85f8",
+      "sha256": "f075283327df51485069a4e9960918f6e65787c8525b5f57f58dfa88d73d9942",
+      "bytes": 16690
+    },
+    {
+      "file": "areas/pointtupper/7/71_98.r.png",
+      "before": "87d8cccbfa92a8290dce516c88ddbaf69e77dbbb46722006f27af76c3ef60d34",
+      "sha256": "126c16e59daf12cec98be536be34dcffc05486841c05b77c4b4a73110cb7b319",
+      "bytes": 15318
+    },
+    {
+      "file": "areas/pointtupper/7/71_99.r.png",
+      "before": "fdd3d0b2733dbef01d3e54e42d574d8b5a1cf9f7eba1c8081ce41a8ad784fd36",
+      "sha256": "d5a9c9506e6ec5449b91d824549939db9060970f86e857c7f12bb249410f3648",
+      "bytes": 10994
+    },
+    {
+      "file": "areas/pointtupper/7/72_98.r.png",
+      "before": "9aa4db7a2f063276c9c57091588a0ea1c21ef79d0902e6f58d206d28b5b026aa",
+      "sha256": "93da771594af9d49d7181d7ed902cf515243567102f321b09eaf962caef36bcd",
+      "bytes": 8633
+    },
+    {
+      "file": "areas/pointtupper/7/72_99.r.png",
+      "before": "cf880e8b9bc7d9de19714e58ecbb3bac51364e7d0dc7e126eb2a0b7a7b4db2a1",
+      "sha256": "bd215e3df50ccb1257495562894104c34856127fba41cb9c34182d6c6e29d292",
+      "bytes": 11156
+    },
+    {
+      "file": "areas/pointtupper/7/73_99.r.png",
+      "before": "36f642d02ff0d3ec6a5186f9b79d57b372d562bdd7a748f0476a6e06a7a7d4b0",
+      "sha256": "36b52f477588b36add745b0fa5597438319504fcdbdb7d83288a8ced02235d66",
+      "bytes": 13953
+    },
+    {
+      "file": "areas/pointtupper/8/142_197.r.png",
+      "before": "35a4a930d3d5d14a0e3b622208a83a50d045d377036229a12be522a3611c5536",
+      "sha256": "fcb6f288fd5ff7279f049a5fa8f932208bc876e06e534ea17d0c25166d5db480",
+      "bytes": 6687
+    },
+    {
+      "file": "areas/pointtupper/8/143_197.r.png",
+      "before": "134b69751a2f95d341c27295cc0b5951002e2cba633744ce6d655569ec4ff325",
+      "sha256": "36fe3b1fc6fa8f8ca8765cace782a9d2c0fa68a2fcb0894eb3843b238524f67b",
+      "bytes": 10190
+    },
+    {
+      "file": "areas/pointtupper/8/143_198.r.png",
+      "before": "7a88638e95c1bbf08959390de0db3692a453a422cb4606815b9480c66a648a1f",
+      "sha256": "bcd1ee8f61c956c8d7ef17e9a640a96a7d2a1869baf638a7b1bfdd92f8ada92d",
+      "bytes": 5348
+    },
+    {
+      "file": "areas/pointtupper/8/144_197.r.png",
+      "before": "0dee471fee34b07945dbeaef148eca58609e710d6a2c17e715bde33b36e3b70d",
+      "sha256": "a0c0e0e1d4dd677e2b0b927b821c97305b7b48c05e44d18c4176d4adea861dcd",
+      "bytes": 5230
+    },
+    {
+      "file": "areas/pointtupper/8/144_198.r.png",
+      "before": "23e093491cee19ca06b583ddfb201983c67615f3752a417b25b3426da91da467",
+      "sha256": "062516e17140ead8f58374a47e5214178121ce982b5350634bc349fea46d0b9e",
+      "bytes": 6351
+    },
+    {
+      "file": "areas/pointtupper/8/145_198.r.png",
+      "before": "cf57a28e77af328e30e5651a7becd61156f3dd97c7da82963d50d4a5e9321b52",
+      "sha256": "4af6a90888c16ef4a38f5751d9b4ed454267a80567c37168f585df8831ab7aa7",
+      "bytes": 5853
+    },
+    {
+      "file": "areas/pointtupper/8/145_199.r.png",
+      "before": "a5947c60b0f12b1a8ab673c4236118e8b9b66b77df4b6e614e08795bd7e63add",
+      "sha256": "c55d522d318e74566f2ac1209fd835cbdceb66deec717f5f2efdde85d25b74a5",
+      "bytes": 6858
+    },
+    {
+      "file": "areas/pointtupper/8/146_198.r.png",
+      "before": "ab54ddf55bac45302422af148038f9266f5569237b130a5f4133398d54dfc5e7",
+      "sha256": "3c33f88949d04bb1a03a34ba84df978b0c0f12d056ee253e003241aa5f23db76",
+      "bytes": 7649
+    },
+    {
+      "file": "areas/pointtupper/8/146_199.r.png",
+      "before": "d0c94a27fe8af7dbb2ffe387fa2be0e4f948f066128a1cbb373254fbc94cc91c",
+      "sha256": "177a327a17e05e246a2cc7aa473bcfc86a69c4d08b54a62884de9a736da0cb4a",
+      "bytes": 9930
+    },
+    {
+      "file": "areas/pointtupper/buildings.json",
+      "before": "c7d2438cf56f16e3e6c0bd88598feb38301f5fd0d896bb4e7d285ba4a3b72dc9",
+      "sha256": "6dfd4df8f4ae8fcf39f6a6971822a6cbba9925bfdc73c90c14c9bd0d8c40c748",
+      "bytes": 1165261
+    },
+    {
+      "file": "areas/pointtupper/props.json",
+      "before": "cde8372a8465e2dd304ed40acdd93b6f11bb4fdee053ad26c9b09e1efb4966ac",
+      "sha256": "6282b2f3ecdf4f99a3ad6e94a213d18a30c638a3b254c36671a62872677e6076",
+      "bytes": 758534
+    },
+    {
+      "file": "areas/pointtupper/roads.json",
+      "before": "ff3f60e6cdead18629cb6b246def0f609cc5237b7aac2ebd2e560c8eaa8e3a5d",
+      "sha256": "343036e619634a23f2c46c0ab04fe87e44164b9b6ea7b34c9659829b9e3ba3c6",
+      "bytes": 3982515
+    }
+  ],
+  "counts": {
+    "replaced": 21,
+    "added": 0,
+    "removed": 0,
+    "totalFiles": 21,
+    "totalBytes": 6110384
+  }
+}
