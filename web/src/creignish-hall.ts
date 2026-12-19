@@ -192,48 +192,35 @@ function makeHighwaySignTexture(): THREE.CanvasTexture {
   }, false);
 }
 
-/** Build a single terrain-conforming UV-mapped mesh spanning CREIGNISH_HALL.yardBounds for the feathered gravel yard. */
+/** Build a terrain-conforming UV-mapped mesh spanning CREIGNISH_HALL.yardBounds for the feathered gravel yard. */
 function buildYardMeshGeometry(
   village: readonly [number, number],
   groundAt: (x: number, z: number) => number,
   low: boolean,
 ): THREE.BufferGeometry {
   const b = CREIGNISH_HALL.yardBounds;
-  const nu = low ? 24 : 38;
-  const nv = low ? 28 : 44;
-  const lift = low ? 0.18 : 0.14;
-  const stepX = (b.e1 - b.e0) / nu;
-  const stepZ = (b.n1 - b.n0) / nv;
+  const nu = low ? 24 : 36;
+  const nv = low ? 28 : 42;
+  const lift = 0.09;
   const pos: number[] = [];
   const uv: number[] = [];
   const uv1: number[] = [];
-  const grid: [number, number, number, number, number][][] = [];
+  type YardV = readonly [number, number, number, number, number];
+  const sample = (u: number, w: number): YardV => {
+    const e = b.e0 + (b.e1 - b.e0) * u;
+    const n = b.n0 + (b.n1 - b.n0) * w;
+    const x = e - village[0];
+    const z = village[1] - n;
+    return [x, groundAt(x, z) + lift, z, u, w];
+  };
+  const grid: YardV[][] = [];
   for (let i = 0; i <= nu; i++) {
     const u = i / nu;
-    const e = b.e0 + (b.e1 - b.e0) * u;
-    const x = e - village[0];
-    const row: [number, number, number, number, number][] = [];
-    for (let j = 0; j <= nv; j++) {
-      const w = j / nv;
-      const n = b.n0 + (b.n1 - b.n0) * w;
-      const z = village[1] - n;
-      // Take the highest nearby ground sample within half a cell so convex slope crests never poke through the yard mesh.
-      const y = Math.max(
-        groundAt(x, z),
-        groundAt(x + stepX * 0.45, z),
-        groundAt(x - stepX * 0.45, z),
-        groundAt(x, z + stepZ * 0.45),
-        groundAt(x, z - stepZ * 0.45),
-      ) + lift;
-      row.push([x, y, z, u, w]);
-    }
+    const row: YardV[] = [];
+    for (let j = 0; j <= nv; j++) row.push(sample(u, j / nv));
     grid.push(row);
   }
-  const pushTri = (
-    a: [number, number, number, number, number],
-    p: [number, number, number, number, number],
-    d: [number, number, number, number, number],
-  ) => {
+  const pushTri = (a: YardV, p: YardV, d: YardV) => {
     const up = (p[0] - a[0]) * (d[2] - a[2]) - (p[2] - a[2]) * (d[0] - a[0]) < 0;
     const pts = up ? [a, p, d] : [a, d, p];
     for (const q of pts) {
@@ -244,8 +231,13 @@ function buildYardMeshGeometry(
   };
   for (let i = 0; i < nu; i++) {
     for (let j = 0; j < nv; j++) {
-      pushTri(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1]);
-      pushTri(grid[i][j], grid[i + 1][j + 1], grid[i][j + 1]);
+      // Fan each cell through its sampled centre so convex terrain crests never poke through without inflating flat yards.
+      const c = sample((i + 0.5) / nu, (j + 0.5) / nv);
+      const a = grid[i][j], p = grid[i + 1][j], d = grid[i + 1][j + 1], e = grid[i][j + 1];
+      pushTri(c, a, p);
+      pushTri(c, p, d);
+      pushTri(c, d, e);
+      pushTri(c, e, a);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -551,19 +543,19 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
     k.grounded(-10.8, -7.45, wz0 - 1.05, wz0 - 0.02, 2.05, C.enclosure);
   });
 
-  // ---- 3. Yellow parking curbs around the hall ----
+  // ---- 3. Yellow parking curbs around the hall (resting cleanly atop the +0.09 m gravel skin) ----
   k.withSnow('none', () => {
     for (const cx of [-6.0, -3.2, -0.4, 7.2, 9.9]) {
       const gy = k.ground(cx, mz1 + 1.05);
-      k.box(2.0, 0.16, 0.22, cx, gy + 0.08, mz1 + 1.05, C.curbYellow);
+      k.box(2.0, 0.18, 0.22, cx, gy + 0.17, mz1 + 1.05, C.curbYellow);
     }
     for (const cz of [8.2, 5.2, 2.2, -0.8, -3.8]) {
       const gy = k.ground(mx1 + 1.1, cz);
-      k.box(0.22, 0.16, 2.0, mx1 + 1.1, gy + 0.08, cz, C.curbYellow);
+      k.box(0.22, 0.18, 2.0, mx1 + 1.1, gy + 0.17, cz, C.curbYellow);
     }
     for (const cz of [2.5, 5.5, 8.5]) {
       const gy = k.ground(rx0 - 0.6, cz);
-      k.box(0.22, 0.16, 2.0, rx0 - 0.6, gy + 0.08, cz, C.curbYellow);
+      k.box(0.22, 0.18, 2.0, rx0 - 0.6, gy + 0.17, cz, C.curbYellow);
     }
   });
 
