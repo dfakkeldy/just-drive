@@ -273,7 +273,8 @@ function buildYardMeshGeometry(
         groundAt(cx + qx, cz - qz) - (ch + baseH[i + 1][j]) / 2,
         groundAt(cx - qx, cz - qz) - (ch + baseH[i][j]) / 2,
       );
-      const c: YardV = [cx, ch + lift + cSag, cz, (i + 0.5) / nu, (j + 0.5) / nv];
+      // Lifting only the centre gives the quarter-cell midpoint half the lift; apply 2x so midpoints stay above the ridge.
+      const c: YardV = [cx, ch + lift + cSag * 2, cz, (i + 0.5) / nu, (j + 0.5) / nv];
       pushTri(c, a, p);
       pushTri(c, p, d);
       pushTri(c, d, e);
@@ -583,19 +584,26 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
     k.grounded(-10.8, -7.45, wz0 - 1.05, wz0 - 0.02, 2.05, C.enclosure);
   });
 
-  // ---- 3. Yellow parking curbs around the hall (embedded to ground and rising cleanly above the +0.09 m gravel) ----
+  // ---- 3. Yellow parking curbs around the hall (grounded below any slope dip and rising cleanly above the gravel) ----
   k.withSnow('none', () => {
+    const curb = (x0: number, x1: number, z0: number, z1: number) => {
+      const top = Math.max(
+        k.ground(x0, z0),
+        k.ground(x1, z0),
+        k.ground(x0, z1),
+        k.ground(x1, z1),
+        k.ground((x0 + x1) / 2, (z0 + z1) / 2),
+      ) + 0.24;
+      k.grounded(x0, x1, z0, z1, top, C.curbYellow);
+    };
     for (const cx of [-6.0, -3.2, -0.4, 7.2, 9.9]) {
-      const gy = k.ground(cx, mz1 + 1.05);
-      k.box(2.0, 0.28, 0.22, cx, gy + 0.12, mz1 + 1.05, C.curbYellow);
+      curb(cx - 1.0, cx + 1.0, mz1 + 0.94, mz1 + 1.16);
     }
     for (const cz of [8.2, 5.2, 2.2, -0.8, -3.8]) {
-      const gy = k.ground(mx1 + 1.1, cz);
-      k.box(0.22, 0.28, 2.0, mx1 + 1.1, gy + 0.12, cz, C.curbYellow);
+      curb(mx1 + 0.99, mx1 + 1.21, cz - 1.0, cz + 1.0);
     }
     for (const cz of [2.5, 5.5, 8.5]) {
-      const gy = k.ground(rx0 - 0.6, cz);
-      k.box(0.22, 0.28, 2.0, rx0 - 0.6, gy + 0.12, cz, C.curbYellow);
+      curb(rx0 - 0.71, rx0 - 0.49, cz - 1.0, cz + 1.0);
     }
   });
 
@@ -739,8 +747,13 @@ export class CreignishHall {
     if (fallback === null) return;
 
     const groundAt = (x: number, z: number) => this.terrain.constructionHeightAt(x, z) ?? fallback;
+    const yardGroundAt = (x: number, z: number) => {
+      const c = groundAt(x, z);
+      const m = this.terrain.meshHeightAt?.(x, z);
+      return m !== null && m !== undefined ? Math.max(c, m) : c;
+    };
     const cover = this.terrain.uniforms?.winterCover;
-    const kit: Kit = new SiteKit(this.low, this.village, groundAt, !!cover);
+    const kit: Kit = new SiteKit(this.low, this.village, yardGroundAt, !!cover);
     const { signMatrix } = buildCreignishModel(kit, this.village);
     this.baseY = groundAt(this.centre.x, this.centre.z) + 0.05;
 
@@ -766,7 +779,7 @@ export class CreignishHall {
       this.triangles += geometry.attributes.position.count / 3;
     }
 
-    const yardGeo = buildYardMeshGeometry(this.village, groundAt, this.low);
+    const yardGeo = buildYardMeshGeometry(this.village, yardGroundAt, this.low);
     yardGeo.computeBoundingSphere();
     const gravelTile = this.low ? null : makeGravelTile();
     const yardAlpha = makeYardAlphaMap(this.low);
