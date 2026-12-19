@@ -49,18 +49,22 @@ try {
       await sleep(350); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       assert.ok(await read('mmm.shift.mail.thrown') > before, 'phone mail button throws');
     }
-    const index = await read(`(()=>{const {props,terrain,vehicle}=mmm;
+    // Pick the nearest loaded upright due box with at least two pieces: one for the opening throw and one for the pre-existing down drop.
+    const picked = await read(`(()=>{const {props,terrain,vehicle:v,shift}=mmm,mail=shift.mail;
       window.stage2Sites=props.mail.map(p=>[p.x,p.z,p.heading]);
-      const ranked=props.mail.map((p,i)=>({i,d:Math.hypot(p.x-vehicle.x,p.z-vehicle.z)})).sort((a,b)=>a.d-b.d);
-      return window.stage2Index=ranked.find(({i})=>terrain.heightAt(props.mail[i].x,props.mail[i].z)!==null&&mmm.shift.mail.service.condition(i)==='ready'&&!props.mail[i].motion.down)?.i??-1;})()`);
-    assert.ok(index >= 0, 'a real loaded roadside mailbox is available');
-    const aim = await read(`(window.stage2Pose=()=>{const {props,vehicle:v,shift}=mmm,p=props.mail[stage2Index],mail=shift.mail;
-      mail.reset();const h=(p.heading-270)*Math.PI/180,rx=Math.cos(h),rz=Math.sin(h),fx=Math.sin(h),fz=-Math.cos(h);
-      for(const side of [2.9,3.1,3.4])for(let ahead=-.8;ahead<=.8;ahead+=.04){
-        v.place(p.x-rx*side-fx*ahead,p.z-rz*side-fz*ahead,h);mail.prepareThrow(v,0);
-        if(mail.cue){window.stage2Index=mail.cueIndex;return {side,ahead,index:mail.cueIndex};}
-      }return null;})()`);
-    assert.ok(aim, 'a real due box has a throw-now pose');
+      window.stage2Pose=()=>{const p=props.mail[stage2Index],h=(p.heading-270)*Math.PI/180,rx=Math.cos(h),rz=Math.sin(h),fx=Math.sin(h),fz=-Math.cos(h);
+        mail.reset();
+        for(const side of [2.9,3.1,3.4])for(let ahead=-.8;ahead<=.8;ahead+=.04){
+          if(!v.place(p.x-rx*side-fx*ahead,p.z-rz*side-fz*ahead,h))continue;
+          mail.prepareThrow(v,0);
+          if(mail.cue&&mail.cueIndex===stage2Index)return {side,ahead,index:mail.cueIndex};
+        }return null;};
+      const ranked=props.mail.map((p,i)=>({i,d:Math.hypot(p.x-v.x,p.z-v.z)})).sort((a,b)=>a.d-b.d)
+        .filter(({i})=>terrain.heightAt(props.mail[i].x,props.mail[i].z)!==null&&mail.service.condition(i)==='ready'&&shift.remaining[i]>=2&&!props.mail[i].motion.down);
+      for(const {i} of ranked){window.stage2Index=i;const aim=stage2Pose();if(aim)return {index:i,aim};}
+      return null;})()`);
+    assert.ok(picked, 'a real loaded roadside mailbox with at least two pieces due has a throw-now pose');
+    const { index, aim } = picked;
     await key('KeyM');
     const flight = await c.send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(`${out}/mail-stage2-throw-${width}.png`, Buffer.from(flight.result.data, 'base64'));
