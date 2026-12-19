@@ -132,7 +132,8 @@ export class RoadPaint {
     if (era === '1884') return;
     const batches = new Map<string, PaintShape[]>();
     for (const shape of paintShapes(data.streets, roads, area, low)) {
-      const key = shape.street + ':' + Math.floor(shape.station / 250);
+      // A phone draws a street in one call: the whole of it has few triangles there.
+      const key = shape.street + ':' + (low ? 0 : Math.floor(shape.station / 250));
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key)!.push(shape);
     }
@@ -164,8 +165,8 @@ export class RoadPaint {
       }
     }
     const changed = new Set<THREE.Mesh>();
+    for (const span of this.stale) span.laid = lay(span, terrain);
     for (const span of this.stale) {
-      span.laid = lay(span, terrain);
       if (!span.laid) continue;
       changed.add(span.mesh);
       // A shared corner has one height, or a crack opens: the better known one. Out of sight, the rest of the other span can be out of date
@@ -175,7 +176,7 @@ export class RoadPaint {
         if (!other.laid) continue;
         const otherPos = other.mesh.geometry.getAttribute('position');
         const gap = span.gaps.get(at) ?? 0, otherGap = other.gaps.get(there) ?? 0;
-        if (gap > otherGap) { pos.setY(at, otherPos.getY(there)); span.gaps.set(at, otherGap); continue; }
+        if (other.seen && gap > otherGap) { pos.setY(at, otherPos.getY(there)); span.gaps.set(at, otherGap); continue; }
         otherPos.setY(there, pos.getY(at)); other.gaps.set(there, gap);
         changed.add(other.mesh);
         if (!other.seen) other.stamp = '';
