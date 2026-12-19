@@ -389,6 +389,8 @@ def main():
         marks = {'bridgeSpans': bridge_spans}
         # >>> road-ground trial (off unless asked for): move each line onto the road bed that the LiDAR shows.
         if os.environ.get('MMM_ROAD_BED') == '1':
+            if any((r.get('correction') or '').startswith('width:') for r in roads):
+                raise ValueError('MMM_ROAD_BED would move a surveyed street off its measured line')
             import road_ground
             before = {road['id']: road['pts'] for road in roads}
             moved = road_ground.move_to_bed(roads, road_ground.DemSampler(str(AREA.elevation('dtm'))), box=manifest['mid'],
