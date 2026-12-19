@@ -5,8 +5,10 @@ import type { Road } from './roads';
 import type { Terrain } from './terrain';
 
 type Box = [number, number, number, number];
-/** 50 m of one mesh: its corners, their box on the land, and the ground they were last laid on. */
-type Span = { from: number; to: number; pieces: number[]; box: Box; stamp: string; laid: boolean };
+type Piece = [x: number, z: number][];
+/** 50 m of one mesh: its corners, its pieces and the pieces of other spans that touch them, their box on the land, and
+ * the ground they were last laid on. */
+type Span = { from: number; to: number; pieces: Piece[]; box: Box; stamp: string; laid: boolean };
 type Chunk = { box: Box; mesh: THREE.Mesh; spans: Span[] };
 
 /** Paint that was never laid waits here, far under the ground. */
@@ -18,6 +20,24 @@ function grow(box: Box, x: number, z: number) {
   box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z);
 }
 
+const corner = (x: number, z: number) => x + ',' + z;
+
+/** Spans are laid one at a time, so each must know the pieces across its ends. */
+function joinSpans(spans: Span[]) {
+  const owners = new Map<string, Set<Span>>();
+  const own = spans.map(span => [...span.pieces]);
+  for (const [i, pieces] of own.entries()) for (const [x, z] of pieces.flat()) {
+    const key = corner(x, z);
+    if (!owners.has(key)) owners.set(key, new Set());
+    owners.get(key)!.add(spans[i]);
+  }
+  for (const [i, pieces] of own.entries()) for (const piece of pieces) {
+    const touching = new Set(piece.flatMap(([x, z]) => [...owners.get(corner(x, z))!]));
+    touching.delete(spans[i]);
+    for (const span of touching) span.pieces.push(piece);
+  }
+}
+
 function makeChunk(shapes: PaintShape[], origin: readonly [number, number], material: THREE.Material): Chunk {
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
   const box = emptyBox(), spans: Span[] = [];
@@ -27,11 +47,11 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
     if (!i || part(shape) !== part(shapes[i - 1])) spans.push({ from: positions.length / 3, to: 0, pieces: [], box: emptyBox(), stamp: '', laid: false });
     const span = spans.at(-1)!;
     const base = positions.length / 3;
-    span.pieces.push(base);
     // Stronger than the numbers in shaders.ts: the ground is lit differently, and this looks the same beside it.
     const rgb = shape.colour === 'yellow' ? [1.15, 0.80, 0.12] : [1.0, 0.95, 0.82];
-    for (const [e, n] of shape.points) {
-      const x = e - origin[0], z = origin[1] - n;
+    const piece: Piece = shape.points.map(([e, n]) => [Math.fround(e - origin[0]), Math.fround(origin[1] - n)]);
+    span.pieces.push(piece);
+    for (const [x, z] of piece) {
       positions.push(x, BURIED, z);
       colours.push(...rgb);
       grow(box, x, z); grow(span.box, x, z);
@@ -72,15 +92,17 @@ function lay(span: Span, pos: THREE.BufferAttribute | THREE.InterleavedBufferAtt
   if (missing.length) return true;
   // A piece is flat, so a crest in the road can come through its middle. Lift its corners, and the same corners of
   // its neighbours, so no crack opens between them.
-  const rises = new Map<string, number>(), key = (i: number) => pos.getX(i) + ',' + pos.getZ(i);
-  for (const [n, from] of span.pieces.entries()) {
-    const to = span.pieces[n + 1] ?? span.to;
+  const heights = new Map(known.map(([x, y, z]) => [corner(x, z), y])), rises = new Map<string, number>();
+  for (const piece of span.pieces) {
     let x = 0, y = 0, z = 0;
-    for (let i = from; i < to; i++) { x += pos.getX(i) / (to - from); y += pos.getY(i) / (to - from); z += pos.getZ(i) / (to - from); }
-    const rise = (terrain.meshHeightAt(x, z, true) ?? -Infinity) + 0.028 - y;
-    if (rise > 0.005) for (let i = from; i < to; i++) rises.set(key(i), Math.max(rise, rises.get(key(i)) ?? 0));
+    for (const [px, pz] of piece) {
+      const ground = heights.get(corner(px, pz)) ?? terrain.meshHeightAt(px, pz, true) ?? terrain.meshHeightAt(px, pz) ?? Infinity;
+      x += px / piece.length; y += ground / piece.length; z += pz / piece.length;
+    }
+    const rise = (terrain.meshHeightAt(x, z, true) ?? -Infinity) - y;
+    if (rise > 0.005) for (const [px, pz] of piece) rises.set(corner(px, pz), Math.max(rise, rises.get(corner(px, pz)) ?? 0));
   }
-  if (rises.size) for (let i = span.from; i < span.to; i++) pos.setY(i, pos.getY(i) + (rises.get(key(i)) ?? 0));
+  if (rises.size) for (let i = span.from; i < span.to; i++) pos.setY(i, pos.getY(i) + (rises.get(corner(pos.getX(i), pos.getZ(i))) ?? 0));
   return true;
 }
 
@@ -107,6 +129,7 @@ export class RoadPaint {
       this.chunks.push(chunk);
       this.group.add(chunk.mesh);
     }
+    joinSpans(this.chunks.flatMap(chunk => chunk.spans));
   }
 
   update(terrain: Terrain, camera: THREE.Vector3) {

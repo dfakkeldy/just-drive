@@ -457,6 +457,28 @@ for (const at of [100, 204, 392, 475, 640]) for (const loaded of [true, false]) 
   const before = turn.calls; p.update(turn, cam); check(turn.calls === before, '[rule-10-turn]: laid again without a change');
   p.dispose();
 }
+// A crest in the road must not come through the middle of a piece of paint, and no crack may open between neighbours.
+const crest = (x, z) => 12 + 0.01 * z - 0.05 * Math.abs(x - 7 * Math.round(x / 7));
+const crestPaint = new RoadPaint([reevesRoad], 'pointtupper', origin, false, 'today');
+crestPaint.update(makeTerrain(crest), midCam);
+{
+  let pieces = 0, buried = 0, cracks = 0, high = 0; const at = new Map();
+  for (const m of getMeshes(crestPaint.group)) {
+    const pos = m.geometry.attributes.position, idx = m.geometry.index, piece = new Map();
+    for (let i = 0; i < idx.count; i++) { const first = idx.getX(i - i % 3); if (!piece.has(first)) piece.set(first, new Set()); piece.get(first).add(idx.getX(i)); }
+    for (const corners of piece.values()) {
+      const mid = [0, 0, 0]; for (const i of corners) { mid[0] += pos.getX(i) / corners.size; mid[1] += pos.getY(i) / corners.size; mid[2] += pos.getZ(i) / corners.size; }
+      pieces++; if (mid[1] - crest(mid[0], mid[2]) < 0.02) buried++;
+    }
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), key = x + ',' + z;
+      if (y - crest(x, z) > 0.3) high++;
+      if (Math.abs((at.get(key) ?? y) - y) > 0.001) cracks++; at.set(key, y);
+    }
+  }
+  check(pieces > 500 && buried + cracks + high === 0, `[rule-10-crest]: ${pieces} pieces, ${buried} under a crest, ${cracks} cracks, ${high} corners too high`);
+}
+crestPaint.dispose();
 // When more of the ground is drawn, all paint on it is laid again.
 terrain.stamp = 'half'; terrain.heightFn = (x, z) => x < 180 ? h1(x, z) : null; paint.update(terrain, midCam);
 terrain.stamp = 'whole'; terrain.heightFn = h2; paint.update(terrain, midCam);
