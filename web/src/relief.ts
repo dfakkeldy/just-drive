@@ -3,8 +3,28 @@
 // the best spot there is. Built in script, so the test page and the published page cannot drift apart.
 
 import type { Terrain } from './terrain';
+import type { Spot } from './boss-rules';
+import {
+  evaluateReliefWitness, reliefCardCopy,
+  type ReliefPerson, type ReliefWitnessKind,
+} from './relief-rules';
 
-export interface ReliefOutcome { seen: boolean; forced: boolean; trail: boolean; house: number; x: number; z: number }
+export interface ReliefOutcome {
+  seen: boolean;
+  forced: boolean;
+  trail: boolean;
+  house: number;
+  witness?: ReliefWitnessKind;
+  x: number;
+  z: number;
+}
+
+export interface ReliefWitnessOptions {
+  /** Live source of standing/walking/road people really visible in the scene right now. */
+  people?: (player: Spot) => readonly ReliefPerson[];
+  /** Line-of-sight blocker between a witness and the player (buildings and hills). */
+  blocked?: (a: Spot, b: Spot) => boolean;
+}
 
 const CSS = `
 #relief{position:fixed;z-index:3;left:max(10px,env(safe-area-inset-left,0px));top:calc(390px + var(--safe-top,env(safe-area-inset-top,0px)));
@@ -38,12 +58,6 @@ const ASK = 0.45;                  // from here a stopped car offers the break
 const SOON = 0.75;
 const GRACE = 40 * 60;             // game seconds at full before the body decides (two minutes of play)
 const TAKES = 5;                   // seconds of play, with the clock running
-const SEEN_OPEN = 110;             // metres: a house this close has a view
-const SEEN_WOODS = 45;             // the same, with trees around the car
-
-const QUIET = ['Nobody saw. Probably.', 'Nobody for a long way. The clock kept running.', 'A crow watched. Crows do not phone the office.'];
-const TRAIL = ['The rail trail: the best spot on the route.', 'Trees on both sides, no houses, no traffic. This is what the trail is for.'];
-const CAUGHT = ['A curtain moved.', 'Somebody was at the window.', 'A screen door closed, slowly.'];
 
 export class Relief {
   level = START;
@@ -51,6 +65,8 @@ export class Relief {
   private full = 0;               // game seconds spent at the top of the gauge
   private busyFor = 0;
   private cardFor = 0;
+  private busyWitness: ReliefWitnessKind | null = null;
+  private watchTimer = 0;
   private forced = false;
   private ready = false;
   private layout = 1;
@@ -63,7 +79,8 @@ export class Relief {
 
   /** `houses` are world positions (x east, z south). `report` receives each break once it is over. */
   constructor(private readonly houses: readonly { x: number; z: number }[], private readonly terrain: Terrain,
-    private readonly report: (o: ReliefOutcome) => void, private readonly bare = false) {
+    private readonly report: (o: ReliefOutcome) => void, private readonly bare = false,
+    private readonly witnesses?: ReliefWitnessOptions) {
     document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
     this.chip.id = 'relief';
     this.chip.setAttribute('role', 'button');
@@ -92,7 +109,9 @@ export class Relief {
   get busy(): boolean { return this.busyFor > 0; }
 
   reset(): void {
-    this.level = START; this.full = this.busyFor = this.cardFor = this.breaks = 0; this.forced = this.ready = this.wanted = false;
+    this.level = START; this.full = this.busyFor = this.cardFor = this.breaks = 0;
+    this.busyWitness = null; this.watchTimer = 0;
+    this.forced = this.ready = this.wanted = false;
     this.card.hidden = true; this.chip.className = ''; this.labelLevel();
   }
 
@@ -111,32 +130,71 @@ export class Relief {
     return covered >= 4;
   }
 
+  private sampleBusyWitness(v: { x: number; z: number }): void {
+    if (this.busyWitness === 'boss' || !this.witnesses?.people) return;
+    const people = this.witnesses.people(v);
+    if (!people.length) return;
+    const sight = evaluateReliefWitness(v, [], people, this.inWoods(v.x, v.z), this.witnesses.blocked);
+    if (sight.witness === 'boss' || (!this.busyWitness && sight.witness)) this.busyWitness = sight.witness;
+  }
+
   private finish(v: { x: number; z: number;y?:number }): void {
-    let house = -1, best = Infinity;
-    for (let i = 0; i < this.houses.length; i++) {
-      const d = (this.houses[i].x - v.x) ** 2 + (this.houses[i].z - v.z) ** 2;
-      if (d < best) { best = d; house = i; }
-    }
-    const here = this.terrain.surfaceAt(v.x, v.z,v.y);
+    const here = this.terrain.surfaceAt(v.x, v.z, v.y);
     const trail = !!here && here.kind === 5 && here.roadDist <= here.halfWidth + 3;
     const woods = this.inWoods(v.x, v.z);
-    const seen = Math.sqrt(best) < (woods ? SEEN_WOODS : SEEN_OPEN);
-    const pick = (lines: readonly string[]) => lines[this.breaks % lines.length];
-    this.say(seen ? 'SEEN' : 'ALL CLEAR', seen ? `${pick(CAUGHT)} Expect a call. No photo answers this one.`
-      : trail && woods ? pick(TRAIL) : pick(QUIET), 6);
+    const people = this.witnesses?.people ? this.witnesses.people(v) : [];
+    const live = evaluateReliefWitness(v, this.houses, people, woods, this.witnesses?.blocked);
+    const sight = this.busyWitness === 'boss' && live.witness !== 'boss'
+      ? { seen: true, house: -1, witness: 'boss' as const }
+      : !live.witness && this.busyWitness
+        ? { seen: true, house: -1, witness: this.busyWitness }
+        : live;
+    const copy = reliefCardCopy(sight, trail, woods, this.breaks);
+    this.say(copy.head, copy.text, 6);
     this.breaks++;
     this.level = 0; this.full = 0;
-    this.report({ seen, forced: this.forced, trail, house, x: v.x, z: v.z });
+    this.busyWitness = null; this.watchTimer = 0;
+    this.report({
+      seen: sight.seen,
+      forced: this.forced,
+      trail,
+      house: sight.house,
+      ...(sight.witness ? { witness: sight.witness } : {}),
+      x: v.x,
+      z: v.z,
+    });
+    this.layoutCard();
     this.forced = false;
+  }
+
+  private cardTopStyle = '';
+  private layoutCard(): void {
+    if (this.card.hidden) return;
+    const note = document.getElementById('firedNote');
+    let nextTop = '';
+    if (note && !note.hidden) {
+      const nr = note.getBoundingClientRect();
+      const cr = this.card.getBoundingClientRect();
+      if (nr.width > 0 && nr.height > 0 && cr.height > 0) {
+        nextTop = `${Math.round(Math.min(window.innerHeight - cr.height - 12, nr.bottom + 8))}px`;
+      }
+    }
+    if (nextTop !== this.cardTopStyle) {
+      this.cardTopStyle = nextTop;
+      this.card.style.top = nextTop;
+    }
   }
 
   /** `dt` is play time and `clockDt` is time on the game clock, both in seconds. `enabled` is false in menus, fly mode and interiors. */
   update(dt: number, clockDt: number, v: { x: number; z: number; speed: number;y?:number }, enabled: boolean): void {
     this.chip.hidden = this.bare || !enabled;
     if (this.cardFor > 0 && !this.busy) { this.cardFor -= dt; if (this.cardFor <= 0) this.card.hidden = true; }
+    this.layoutCard();
     if (!enabled) { this.wanted = false; return; }
     if (this.busy) {
       this.busyFor -= dt;
+      this.watchTimer -= dt;
+      if (this.watchTimer <= 0) { this.watchTimer = 0.25; this.sampleBusyWitness(v); }
       if (this.busyFor <= 0) { this.busyFor = 0; this.finish(v); }
       this.wanted = false;
     } else {
@@ -147,9 +205,11 @@ export class Relief {
       if (this.full > GRACE) {
         // No more waiting. The car has to stop where it is, wherever that is.
         this.forced = true; this.busyFor = TAKES + 2;
+        this.busyWitness = null; this.watchTimer = 0;
         this.say('IT CANNOT WAIT', 'The carrier stops the car, here, now.', TAKES + 2);
       } else if (this.wanted && this.ready) {
         this.busyFor = TAKES;
+        this.busyWitness = null; this.watchTimer = 0;
         this.say('ONE MOMENT', 'The carrier steps behind the car. The clock keeps running.', TAKES);
       }
       this.wanted = false;

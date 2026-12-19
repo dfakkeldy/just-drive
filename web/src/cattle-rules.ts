@@ -40,6 +40,7 @@ export const CATTLE_MAX_SIZE = CATTLE_MARKS.maxDistance * CATTLE_MARKS.roof;
 
 export const CATTLE = Object.freeze({
   offerRange: 14,
+  bullOfferRange: 20,
   offerMaxSpeed: 2.5,
   dropMaxSpeed: 2.0,
   cowWalkSpeed: 1.65,
@@ -56,6 +57,11 @@ export const CATTLE = Object.freeze({
   boardDuration: 7.2,
   alightDuration: 6.5,
   bullJumpDuration: 0.65,
+  bullRailHopDuration: 0.75,
+  bullApproachSpeed: 5.5,
+  bullJumpRange: 4.5,
+  bullDirectJumpRange: 6.5,
+  bullRailClearance: 0.7,
   hitRange: 2.3,
   startleRange: 11,
   startleSpeed: 10,
@@ -99,6 +105,7 @@ export const CATTLE_TRAILER = Object.freeze({
 
 export type CattleAnimalKind = 'cow' | 'bull';
 export type CattleCarrier = 'walk' | 'trailer' | 'roof';
+export type CattleJumpPhase = 'toRoof' | 'hopRail' | 'approach' | 'hopReturn';
 export type CattleState =
   | 'idle'
   | 'following'
@@ -153,6 +160,11 @@ export interface CattleSlot {
   toX: number;
   toY: number;
   toZ: number;
+  jumpPhase: CattleJumpPhase;
+  jumpLift: number;
+  railLandX: number;
+  railLandY: number;
+  railLandZ: number;
   alightCarrier: CattleCarrier;
   trailerFullWarnAt: number;
   needsRestoreHome: boolean;
@@ -167,6 +179,7 @@ export interface CattleVehicleSample {
   readonly roll: number;
   readonly sunk: boolean;
   readonly rideKind: string;
+  readonly multiplayer?: boolean;
   readonly trailerAttached: boolean;
   /** True when the trailer holds the side-by-side or bike (strapped or moving) or Fleet is mid-manoeuvre. */
   readonly trailerFull: boolean;
@@ -179,18 +192,33 @@ export interface CattleVehicleSample {
   readonly trailerRoll?: number;
 }
 
+export interface CattleRailCrossing {
+  /** World Y of the guardrail top edge or post top at the crossing point. */
+  readonly topY: number;
+  /** Worst-case normalized position along the direct segment (0..1) where the bull's body crosses the guardrail. */
+  readonly crossT: number;
+  /** Worst-case normalized position along the rail-hop segment `(from -> land)` where the bull's body crosses the guardrail. */
+  readonly hopT?: number;
+  /** Clear ground point on the road side of the guardrail for a two-stage hop. */
+  readonly landX: number;
+  readonly landY: number;
+  readonly landZ: number;
+}
+
 export interface CattleHazards {
   /** True when `(x, z)` is dry, level enough, and clear of houses, water and guardrails for a cow of `radius`. */
   clearAt(x: number, z: number, radius: number): boolean;
   /** Ground height at `(x, z)`, or null when not loaded. */
   groundAt(x: number, z: number): number | null;
+  /** Guardrail crossing between `(x0, z0)` and `(x1, z1)`, or null when the line crosses no guardrail. */
+  railCrossing?(x0: number, z0: number, x1: number, z1: number): CattleRailCrossing | null;
 }
 
 export interface CattleOffer {
   readonly kind: 'treat' | 'drop' | 'blocked';
   readonly slot: CattleSlot;
   readonly label: string;
-  readonly reason?: 'tainted' | 'noRoof' | 'trailerFull' | 'tooFast';
+  readonly reason?: 'tainted' | 'noRoof' | 'multiplayer' | 'trailerFull' | 'tooFast';
 }
 
 export interface CattleNotice {
@@ -234,8 +262,15 @@ export function createCattleSlot(
     fromX: homeX, fromY: homeY, fromZ: homeZ,
     footX: homeX, footZ: homeZ,
     toX: homeX, toY: homeY, toZ: homeZ,
+    jumpPhase: 'toRoof', jumpLift: 0.7,
+    railLandX: homeX, railLandY: homeY, railLandZ: homeZ,
     alightCarrier: 'walk', trailerFullWarnAt: -Infinity, needsRestoreHome: false,
   };
+}
+
+/** Treat offer reach in metres: the Highland bull stands behind the guardrail so he needs wider reach than a roadside cow. */
+export function offerRangeFor(kind: CattleAnimalKind): number {
+  return kind === 'bull' ? CATTLE.bullOfferRange : CATTLE.offerRange;
 }
 
 export function canCarryBullOnRoof(rideKind: string): boolean {
@@ -396,9 +431,18 @@ export function resetAllCattle(slots: readonly CattleSlot[]): void {
   for (const s of slots) {
     s.x = s.homeX; s.z = s.homeZ; s.heading = s.homeHeading;
     s.state = 'idle'; s.followTimer = 0; s.patienceTimer = 0; s.restTimer = 0; s.boardProgress = 0;
+    s.jumpPhase = 'toRoof'; s.jumpLift = 0.7;
     s.stopReason = ''; s.tainted = false; s.taintReason = '';
     s.scoredShiftKey = null; s.scoredAt = -Infinity; s.moving = false;
     s.trailerFullWarnAt = -Infinity; s.needsRestoreHome = true;
+  }
+}
+
+/** Return any controlled animal home when multiplayer turns on, keeping per-shift scoring limits and taint intact. */
+export function parkControlledCattle(slots: readonly CattleSlot[], hazards: CattleHazards): void {
+  for (const s of slots) {
+    if (s.state === 'idle') continue;
+    sendStraightHome(s, hazards);
   }
 }
 
@@ -407,6 +451,7 @@ function sendStraightHome(s: CattleSlot, hazards: CattleHazards): void {
   s.x = s.homeX; s.z = s.homeZ; s.heading = s.homeHeading;
   const g = hazards.groundAt(s.homeX, s.homeZ); if (g !== null) s.y = g;
   s.state = 'idle'; s.restTimer = 0; s.followTimer = 0; s.patienceTimer = 0; s.boardProgress = 0;
+  s.jumpPhase = 'toRoof'; s.jumpLift = 0.7;
   s.stopReason = ''; s.moving = false; s.needsRestoreHome = true;
 }
 
@@ -476,26 +521,31 @@ export function trailerHasCow(slots: readonly CattleSlot[], except?: CattleSlot)
 export function evaluateOffer(slots: readonly CattleSlot[], v: CattleVehicleSample, touch: boolean): CattleOffer | null {
   if (v.fleetBusy) return null;
   const keyPrefix = touch ? '' : 'X · ';
-  // Active carry or follow takes priority so the player can always set the animal down.
-  const active = slots.find(s => s.state === 'onTrailer' || s.state === 'onRoof' || s.state === 'following');
-  if (active) {
-    const maxSpeed = active.state === 'onTrailer' ? CATTLE.trailerBoardSpeed : CATTLE.dropMaxSpeed;
-    if (Math.abs(v.speed) > maxSpeed) return null;
-    if (active.state === 'onTrailer') return { kind: 'drop', slot: active, label: `${keyPrefix}Let cow down` };
-    if (active.state === 'onRoof') return { kind: 'drop', slot: active, label: `${keyPrefix}Let bull down` };
-    return { kind: 'drop', slot: active, label: `${keyPrefix}Leave cow here` };
+  // Active carry or follow takes priority so the player can always set the animal down (never in multiplayer).
+  if (!v.multiplayer) {
+    const active = slots.find(s => s.state === 'onTrailer' || s.state === 'onRoof' || s.state === 'following');
+    if (active) {
+      const maxSpeed = active.state === 'onTrailer' ? CATTLE.trailerBoardSpeed : CATTLE.dropMaxSpeed;
+      if (Math.abs(v.speed) > maxSpeed) return null;
+      if (active.state === 'onTrailer') return { kind: 'drop', slot: active, label: `${keyPrefix}Let cow down` };
+      if (active.state === 'onRoof') return { kind: 'drop', slot: active, label: `${keyPrefix}Let bull down` };
+      return { kind: 'drop', slot: active, label: `${keyPrefix}Leave cow here` };
+    }
+    if (slots.some(s => s.state === 'boarding' || s.state === 'jumpingOn' || s.state === 'alighting')) return null;
   }
-  if (slots.some(s => s.state === 'boarding' || s.state === 'jumpingOn' || s.state === 'alighting')) return null;
   if (Math.abs(v.speed) > CATTLE.offerMaxSpeed) return null;
 
   let nearest: CattleSlot | null = null;
-  let bestDist: number = CATTLE.offerRange;
+  let bestDist = Infinity;
   for (const s of slots) {
     if (s.state !== 'idle' && s.state !== 'returning') continue;
     const d = Math.hypot(s.x - v.x, s.z - v.z);
-    if (d <= bestDist) { bestDist = d; nearest = s; }
+    if (d <= offerRangeFor(s.kind) && d < bestDist) { bestDist = d; nearest = s; }
   }
   if (!nearest) return null;
+  if (v.multiplayer) {
+    return { kind: 'blocked', slot: nearest, reason: 'multiplayer', label: 'Treats off in multiplayer' };
+  }
   if (nearest.tainted) {
     return { kind: 'blocked', slot: nearest, reason: 'tainted', label: nearest.kind === 'bull' ? 'Bull is wary today' : 'Cow is wary today' };
   }
@@ -679,6 +729,13 @@ export function triggerCattleAction(
   placeAt: (x: number, z: number) => string,
 ): CattleActionResult {
   if (v.fleetBusy) return { handled: false, event: null, notice: null };
+  if (v.multiplayer) {
+    const blocked = evaluateOffer(slots, v, false);
+    if (blocked?.kind === 'blocked' && blocked.reason === 'multiplayer') {
+      return { handled: true, event: null, notice: { text: 'Cattle treats are off in multiplayer.', tone: 'warn' } };
+    }
+    return { handled: false, event: null, notice: null };
+  }
   const active = slots.find(s => s.state === 'onTrailer' || s.state === 'onRoof' || s.state === 'following');
   if (active) {
     const maxSpeed = active.state === 'onTrailer' ? CATTLE.trailerBoardSpeed : CATTLE.dropMaxSpeed;
@@ -768,7 +825,32 @@ export function triggerCattleAction(
   if (slot.kind === 'bull') {
     slot.state = 'jumpingOn';
     slot.boardProgress = 0;
+    slot.followTimer = 0;
     slot.fromX = slot.x; slot.fromY = slot.y; slot.fromZ = slot.z;
+    const dist = Math.hypot(v.x - slot.x, v.z - slot.z);
+    const rail = hazards.railCrossing?.(slot.x, slot.z, v.x, v.z) ?? null;
+    if (rail && dist > CATTLE.bullDirectJumpRange) {
+      slot.jumpPhase = 'hopRail';
+      slot.railLandX = rail.landX; slot.railLandY = rail.landY; slot.railLandZ = rail.landZ;
+      const ht = clamp(rail.hopT ?? 0.33, 0.10, 0.90);
+      const baseY = slot.fromY + (rail.landY - slot.fromY) * ht;
+      const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / Math.max(0.20, Math.sin(ht * Math.PI));
+      slot.jumpLift = clamp(Math.max(1.0, needed), 1.0, 4.5);
+    } else if (rail) {
+      slot.jumpPhase = 'toRoof';
+      const roof = v.rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
+      const roofY = v.y + roof.y;
+      const crossT = clamp(rail.crossT, 0.12, 0.88);
+      const baseY = slot.fromY + (roofY - slot.fromY) * crossT;
+      const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / Math.max(0.20, Math.sin(crossT * Math.PI));
+      slot.jumpLift = clamp(Math.max(0.7, needed), 0.7, 4.5);
+    } else if (dist > CATTLE.bullDirectJumpRange) {
+      slot.jumpPhase = 'approach';
+      slot.jumpLift = 0.7;
+    } else {
+      slot.jumpPhase = 'toRoof';
+      slot.jumpLift = 0.7;
+    }
     return {
       handled: true,
       event: null,
@@ -810,7 +892,7 @@ function emergencyDismount(
   const spot = findDropSpot(v, carrier, hazards);
   if (spot) {
     s.x = spot.x; s.y = spot.y; s.z = spot.z;
-    s.state = 'returning'; s.restTimer = 2; s.boardProgress = 0; s.moving = false;
+    s.state = 'returning'; s.restTimer = 2; s.boardProgress = 0; s.jumpPhase = 'toRoof'; s.moving = false;
     notices.push({ text: clearText, tone: 'info' });
   } else {
     sendStraightHome(s, hazards);
@@ -1005,6 +1087,57 @@ export function stepCattle(
         emergencyDismount(s, v, 'roof', hazards, notices, 'Highland bull stayed on the bank.');
         continue;
       }
+      if (s.jumpPhase === 'hopRail') {
+        s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.bullRailHopDuration);
+        const t = s.boardProgress;
+        s.x = s.fromX + (s.railLandX - s.fromX) * t;
+        s.z = s.fromZ + (s.railLandZ - s.fromZ) * t;
+        s.y = s.fromY + (s.railLandY - s.fromY) * t + Math.sin(t * Math.PI) * s.jumpLift;
+        if (Math.hypot(s.railLandX - s.fromX, s.railLandZ - s.fromZ) > 0.05) {
+          s.heading = Math.atan2(s.railLandX - s.fromX, -(s.railLandZ - s.fromZ));
+        }
+        if (s.boardProgress >= 1) {
+          s.x = s.railLandX; s.y = s.railLandY; s.z = s.railLandZ;
+          const rem = Math.hypot(v.x - s.x, v.z - s.z);
+          s.boardProgress = 0;
+          s.followTimer = 0;
+          if (rem <= CATTLE.bullJumpRange) {
+            s.jumpPhase = 'toRoof';
+            s.fromX = s.x; s.fromY = s.y; s.fromZ = s.z;
+            s.jumpLift = 0.7;
+          } else {
+            s.jumpPhase = 'approach';
+          }
+        }
+        continue;
+      }
+      if (s.jumpPhase === 'approach') {
+        s.followTimer += dt;
+        if (absSpeed > CATTLE.maxFollowSpeed || distToCar > CATTLE.bullOfferRange + 10 || s.followTimer > 12) {
+          s.state = 'returning'; s.restTimer = 0; s.followTimer = 0; s.boardProgress = 0; s.moving = false;
+          notices.push({ text: 'Too fast — the Highland bull headed back to the bank.', tone: 'info' });
+          continue;
+        }
+        if (distToCar <= CATTLE.bullJumpRange) {
+          s.jumpPhase = 'toRoof'; s.boardProgress = 0; s.followTimer = 0;
+          s.fromX = s.x; s.fromY = s.y; s.fromZ = s.z; s.jumpLift = 0.7;
+          continue;
+        }
+        const step = Math.min(Math.max(0, distToCar - CATTLE.bullJumpRange * 0.75), CATTLE.bullApproachSpeed * dt);
+        const next = findClearStep(s.x, s.z, v.x, v.z, step, hazards);
+        if (next) {
+          s.x = next.x; s.z = next.z; s.heading = next.heading; s.moving = true;
+          const g = hazards.groundAt(s.x, s.z); if (g !== null) s.y = g;
+          if (Math.hypot(v.x - s.x, v.z - s.z) <= CATTLE.bullJumpRange) {
+            s.jumpPhase = 'toRoof'; s.boardProgress = 0; s.followTimer = 0; s.moving = false;
+            s.fromX = s.x; s.fromY = s.y; s.fromZ = s.z; s.jumpLift = 0.7;
+          }
+        } else if (distToCar <= CATTLE.bullDirectJumpRange) {
+          s.jumpPhase = 'toRoof'; s.boardProgress = 0; s.followTimer = 0;
+          s.fromX = s.x; s.fromY = s.y; s.fromZ = s.z; s.jumpLift = 0.7;
+        }
+        continue;
+      }
       s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.bullJumpDuration);
       const roof = v.rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
       const targetX = v.x - Math.sin(v.heading) * roof.z;
@@ -1013,7 +1146,7 @@ export function stepCattle(
       const t = s.boardProgress;
       s.x = s.fromX + (targetX - s.fromX) * t;
       s.z = s.fromZ + (targetZ - s.fromZ) * t;
-      s.y = s.fromY + (targetY - s.fromY) * t + Math.sin(t * Math.PI) * 0.7;
+      s.y = s.fromY + (targetY - s.fromY) * t + Math.sin(t * Math.PI) * s.jumpLift;
       s.heading = v.heading;
       if (s.boardProgress >= 1) s.state = 'onRoof';
       continue;
@@ -1131,6 +1264,22 @@ export function stepCattle(
     }
 
     if (s.state === 'returning') {
+      if (s.jumpPhase === 'hopReturn') {
+        s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.bullRailHopDuration);
+        const t = s.boardProgress;
+        s.x = s.fromX + (s.railLandX - s.fromX) * t;
+        s.z = s.fromZ + (s.railLandZ - s.fromZ) * t;
+        s.y = s.fromY + (s.railLandY - s.fromY) * t + Math.sin(t * Math.PI) * s.jumpLift;
+        s.moving = true;
+        if (s.boardProgress >= 1) {
+          s.x = s.railLandX; s.y = s.railLandY; s.z = s.railLandZ;
+          s.jumpPhase = 'toRoof'; s.boardProgress = 0; s.moving = false;
+          if (Math.hypot(s.homeX - s.x, s.homeZ - s.z) <= 0.6) {
+            sendStraightHome(s, hazards);
+          }
+        }
+        continue;
+      }
       const distHome = Math.hypot(s.homeX - s.x, s.homeZ - s.z);
       const carToHome = Math.hypot(s.homeX - v.x, s.homeZ - v.z);
       if (distToCar > CATTLE.leaveAreaDistance && carToHome > CATTLE.leaveAreaDistance) {
@@ -1145,11 +1294,44 @@ export function stepCattle(
         sendStraightHome(s, hazards);
         continue;
       }
+      const startReturnRailHop = (rail: CattleRailCrossing): void => {
+        const homeY = hazards.groundAt(s.homeX, s.homeZ) ?? s.y;
+        const crossT = clamp(rail.crossT, 0.15, 0.85);
+        const baseY = s.y + (homeY - s.y) * crossT;
+        const needed = (rail.topY + CATTLE.bullRailClearance - baseY) / Math.max(0.20, Math.sin(crossT * Math.PI));
+        s.jumpPhase = 'hopReturn';
+        s.boardProgress = 0;
+        s.fromX = s.x; s.fromY = s.y; s.fromZ = s.z;
+        s.railLandX = s.homeX; s.railLandY = homeY; s.railLandZ = s.homeZ;
+        s.jumpLift = clamp(Math.max(1.0, needed), 1.0, 4.5);
+        s.heading = Math.atan2(s.homeX - s.x, -(s.homeZ - s.z));
+        s.moving = true;
+      };
+      if (s.kind === 'bull' && distHome <= 6.5) {
+        const rail = hazards.railCrossing?.(s.x, s.z, s.homeX, s.homeZ) ?? null;
+        if (rail) {
+          startReturnRailHop(rail);
+          continue;
+        }
+      }
       const step = Math.min(distHome, CATTLE.returnWalkSpeed * dt);
-      const next = findClearStep(s.x, s.z, s.homeX, s.homeZ, step, hazards, v);
+      let next = findClearStep(s.x, s.z, s.homeX, s.homeZ, step, hazards, v);
+      if (next && distHome - Math.hypot(s.homeX - next.x, s.homeZ - next.z) < step * 0.15) {
+        next = null;
+      }
+      if (!next && s.kind === 'bull' && distHome <= 14) {
+        const rail = hazards.railCrossing?.(s.x, s.z, s.homeX, s.homeZ) ?? null;
+        if (rail) {
+          startReturnRailHop(rail);
+          continue;
+        }
+        next = findClearStep(s.x, s.z, s.homeX, s.homeZ, step, hazards);
+      }
       if (next) {
         s.x = next.x; s.z = next.z; s.heading = next.heading; s.moving = true;
         const g = hazards.groundAt(s.x, s.z); if (g !== null) s.y = g;
+      } else {
+        s.moving = false;
       }
     }
   }

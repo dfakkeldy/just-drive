@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { JUMP_LOAD } from './jump-rules';
+import { segmentHitsBox } from './boss-rules';
 import type { Building } from './buildings';
 import { ArchCulvert } from './culvert';
 import { ParkedVehicles, pushOut, type Parked, type Solid } from './parked';
@@ -26,6 +27,19 @@ interface Piece {
 
 const DEFAULT_SIZE: Record<LooseKind, [number, number, number]> = { box: [1, 1, 1], pipe: [6, 0.3, 0.3], drum: [0.6, 0.88, 0.6], cone: [0.4, 0.72, 0.4], tyre: [1.04, 0.3, 1.04], hpile: [7, 0.31, 0.31], frame: [1.5, 1.9, 1.5], wreck: [4.4, 1.4, 1.8] };
 const LEAVE = 250;
+/** Hand-built yard structures (main shop, office wing, site trailers, storage arches, fuel tanks) in yard-local [u0, v0, u1, v1]. */
+const YARD_SIGHT_BOXES: readonly (readonly [number, number, number, number])[] = [
+  [-46, -9, 22.5, 10.5],
+  [-44, -15, 22.5, -9],
+  [25.9, -2.75, 28.9, 9.75],
+  [29.7, -2.75, 32.7, 9.75],
+  [77, -35.5, 92, -20.1],
+  [77, -19.9, 92, -4.5],
+  [77, -4.3, 92, 11.1],
+  [92.7, -30.7, 100.1, -23.3],
+  [92.7, -14.7, 100.1, -7.3],
+  [92.7, 0.7, 100.1, 8.1],
+];
 
 /**
  * The works yard: the model, the full staff lot, the derby ring behind the shop, and the loop in which the car knocks
@@ -54,6 +68,34 @@ export class Yard {
   contacts = 0;
   /** Triangles in the static model, for a look at the cost. */
   triangles = 0;
+
+  /** Live world positions of standing crew members currently drawn in the open yard. */
+  witnesses(): { x: number; z: number }[] {
+    if (!this.built || !this.group.visible || this.site.mode === 'closed') return [];
+    const crew: [number, number][] = [
+      [10.5, 15.2], [26, 35.5], [27.2, 36], [118, 36.5], [-70, -27], [18, 61.5],
+    ];
+    if (this.resets >= 3) crew.push([DOOR.u + 1.9, DOOR.v - 0.5]);
+    if (this.resets >= 4) crew.push([DOOR.u + 2.8, DOOR.v - 0.7]);
+    return crew.map(([u, v]) => this.site.world(u, v));
+  }
+
+  /** True when the segment `a -> b` passes through one of the yard's own hand-built structures (which replaced surveyed boxes). */
+  blocksSight(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    if (!this.built || !this.group.visible || this.site.mode === 'closed') return false;
+    const la = this.site.local(a.x, a.z);
+    const lb = this.site.local(b.x, b.z);
+    const pa = { x: la.u, z: la.v };
+    const pb = { x: lb.u, z: lb.v };
+    for (let i = 0; i < YARD_SIGHT_BOXES.length; i++) {
+      const box = YARD_SIGHT_BOXES[i];
+      const inA = pa.x >= box[0] && pa.x <= box[2] && pa.z >= box[1] && pa.z <= box[3];
+      const inB = pb.x >= box[0] && pb.x <= box[2] && pb.z >= box[1] && pb.z <= box[3];
+      if (inA || inB) continue;
+      if (segmentHitsBox(pa, pb, box)) return true;
+    }
+    return false;
+  }
 
   constructor(readonly site: YardSite, private terrain: Terrain, private low: boolean) {
     const cover = terrain.uniforms?.winterCover;

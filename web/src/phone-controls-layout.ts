@@ -183,7 +183,7 @@ export function installPhoneControls(root: HTMLElement): void {
         relocated.push({ el: hint, hidden: stopHidden });
       }
       if (arrival) {
-        const suppressed = ['mountainRideHint', 'crossingPrompt', 'fleetPrompt'].some(id => {
+        const suppressed = ['mountainRideHint', 'crossingPrompt', 'fleetPrompt', 'bullPaintPrompt', 'cattlePrompt'].some(id => {
           const p = document.getElementById(id);
           return !!p && !p.hidden && p.parentElement === hintHome;
         });

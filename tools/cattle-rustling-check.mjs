@@ -10,9 +10,11 @@ import {
   CATTLE, CATTLE_ALIGHT_PHASES, CATTLE_BASE, CATTLE_BOARD_PHASES, CATTLE_BULL_SLOT, CATTLE_KIND, CATTLE_MAX_SIZE,
   CATTLE_MIN_DISTANCE, CATTLE_MIN_GAP_SECONDS, CATTLE_ROOF, CATTLE_TRAILER,
   canCarryBullOnRoof, cattleFiredTag, cattleModeCode, cattleModeFromCode, cattlePoints, cattleReadout, cattleSize,
-  clearOfVehicle, createCattleSlot, evaluateOffer, isCattleAboard, isTrailerOccupiedByCattle, resetAllCattle,
-  segmentClear, stepCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
+  clearOfVehicle, createCattleSlot, evaluateOffer, isCattleAboard, isTrailerOccupiedByCattle, offerRangeFor,
+  parkControlledCattle, resetAllCattle, segmentClear, stepCattle, taintCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
 } from '../web/src/cattle-rules.ts';
+import { BULL_PAINT } from '../web/src/bull-paint-rules.ts';
+import { findPlace, placesFor } from '../web/src/places.ts';
 import { CattleFeedback } from '../web/src/cattle-feedback.ts';
 import { ScoreStream } from '../web/src/score-events.ts';
 import { POINTS, ScoreBook, eventSize, offenceLabel, scores } from '../web/src/score-rules.ts';
@@ -424,6 +426,165 @@ function runBase() {
     assert.equal(rolled.events.length, 0);
   });
 
+  ok('Highland bull Places stop and paint-bull trip are within bull offer range while cow reach stays 14 m', () => {
+    const place = findPlace(placesFor([0, 0]), 'highland-bull');
+    assert.ok(place, 'highland-bull Places stop exists');
+    const stopE = place.spawn?.e ?? place.e;
+    const stopN = place.spawn?.n ?? place.n;
+    const placeDist = Math.hypot(stopE - BULL_PAINT.bullEast, stopN - BULL_PAINT.bullNorth);
+    const tripDist = Math.hypot(BULL_PAINT.placeSpawn.e - BULL_PAINT.bullEast, BULL_PAINT.placeSpawn.n - BULL_PAINT.bullNorth);
+    assert.ok(placeDist < offerRangeFor('bull'), `Places stop (${placeDist.toFixed(2)} m) must be < bull offer range (${offerRangeFor('bull')} m)`);
+    assert.ok(tripDist < offerRangeFor('bull'), `paint-bull trip (${tripDist.toFixed(2)} m) must be < bull offer range (${offerRangeFor('bull')} m)`);
+
+    // Evaluate real world offset at the Places stop for car, pickup, bike, side-by-side, and multiplayer.
+    const bull = createCattleSlot('bull:highland', 'bull', 0, 0, 0, 12);
+    const dx = stopE - BULL_PAINT.bullEast;
+    const dz = BULL_PAINT.bullNorth - stopN;
+    for (const rideKind of ['car', 'truck']) {
+      const offer = evaluateOffer([bull], makeVehicle({ x: dx, z: dz, rideKind, speed: 0 }), false);
+      assert.equal(offer?.kind, 'treat', `${rideKind} gets treat at Places stop (${placeDist.toFixed(2)} m)`);
+      assert.match(offer.label, /Offer bull a treat/);
+    }
+    for (const rideKind of ['bike', 'sxs', 'sxs-utility', 'horse']) {
+      const blocked = evaluateOffer([bull], makeVehicle({ x: dx, z: dz, rideKind, speed: 0 }), false);
+      assert.equal(blocked?.kind, 'blocked', `${rideKind} blocked at Places stop`);
+      assert.equal(blocked?.reason, 'noRoof');
+      assert.match(blocked.label, /roof/i);
+    }
+    // Multiplayer shows a clear blocked reason when stopped near the bull and never starts rustling.
+    const mpVehicle = makeVehicle({ x: dx, z: dz, rideKind: 'car', speed: 0, multiplayer: true });
+    const mpOffer = evaluateOffer([bull], mpVehicle, false);
+    assert.equal(mpOffer?.kind, 'blocked');
+    assert.equal(mpOffer?.reason, 'multiplayer');
+    assert.match(mpOffer.label, /multiplayer/i);
+    const mpAct = triggerCattleAction([bull], mpVehicle, clearHazards, 'day:1', 1, () => 'route');
+    assert.equal(mpAct.handled, true);
+    assert.match(mpAct.notice?.text ?? '', /multiplayer/i);
+    assert.equal(bull.state, 'idle', 'multiplayer keeps rustling off');
+
+    // Cow reach remains 14 m (not widened to 20 m).
+    const cow = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
+    assert.equal(offerRangeFor('cow'), CATTLE.offerRange);
+    assert.equal(evaluateOffer([cow], makeVehicle({ x: 0, z: 15.5, speed: 0 }), false), null, 'cow out of reach beyond 14 m');
+    assert.equal(evaluateOffer([bull], makeVehicle({ x: 0, z: 19.5, speed: 0 }), false)?.kind, 'treat', 'bull reachable along rail at 19.5 m');
+    assert.equal(evaluateOffer([bull], makeVehicle({ x: 0, z: -19.5, speed: 0 }), false)?.kind, 'treat', 'bull reachable in opposite direction at 19.5 m');
+    assert.equal(evaluateOffer([bull], makeVehicle({ x: 0, z: 21, speed: 0 }), false), null, 'bull out of reach past 20 m');
+  });
+
+  ok('Highland bull hops cleanly over guardrail (never through it) from 14.1 m Places stop and from 5.3 m', () => {
+    const railTopY = 12.8;
+    const railHazards = {
+      clearAt: (x, _z, r) => !(x > 1.0 - r && x < 2.2 + r),
+      groundAt: () => 12,
+      railCrossing: (x0, z0, x1, z1) => {
+        if ((x0 < 1.5 && x1 > 1.5) || (x0 > 1.5 && x1 < 1.5)) {
+          const tA = (1.1 - x0) / (x1 - x0);
+          const tB = (1.9 - x0) / (x1 - x0);
+          const crossT = Math.sin(Math.min(1, Math.max(0, tA)) * Math.PI) <= Math.sin(Math.min(1, Math.max(0, tB)) * Math.PI) ? tA : tB;
+          const landX = 4.5;
+          const hopT = (1.1 - x0) / (landX - x0);
+          return { topY: railTopY, crossT, hopT, landX, landY: 12, landZ: z0 + Math.sign(z1 - z0 || 1) * 1.5 };
+        }
+        return null;
+      },
+    };
+    // 1. Places stop distance (~14.1 m south along road, bull behind guardrail at x=0, rail at x=1.5, car at x=5.3, z=13.1).
+    const bullFar = createCattleSlot('bull:highland', 'bull', 0, 0, 0, 12);
+    const carFar = makeVehicle({ x: 5.3, y: 12, z: 13.1, rideKind: 'car', speed: 0 });
+    const resFar = triggerCattleAction([bullFar], carFar, railHazards, 'day:1', 1, () => 'route');
+    assert.equal(resFar.handled, true);
+    assert.equal(bullFar.state, 'jumpingOn');
+    assert.equal(bullFar.jumpPhase, 'hopRail', 'long distance across rail hops rail first');
+    let sawRailClear = false;
+    let sawApproach = false;
+    for (let i = 0; i < 120 && bullFar.state !== 'onRoof'; i++) {
+      stepCattle([bullFar], carFar, railHazards, 0.05, 'day:1', 2 + i * 0.05, () => 'route');
+      if (bullFar.jumpPhase === 'approach') sawApproach = true;
+      if (bullFar.x >= 1.1 && bullFar.x <= 1.9) {
+        sawRailClear = true;
+        assert.ok(bullFar.y >= railTopY + 0.5, `bull must clear rail top (${railTopY}) at x=${bullFar.x.toFixed(2)}, got y=${bullFar.y.toFixed(2)}`);
+      }
+    }
+    assert.equal(sawRailClear, true, 'sampled bull crossing over rail line');
+    assert.equal(sawApproach, true, 'bull trotted along road side after clearing rail');
+    assert.equal(bullFar.state, 'onRoof', 'bull finished on car roof');
+
+    // 2. Direct jump from 5.3 m across guardrail: single high arc still clears rail top.
+    const bullNear = createCattleSlot('bull:highland', 'bull', 0, 0, 0, 12);
+    const carNear = makeVehicle({ x: 5.3, y: 12, z: 0, rideKind: 'truck', speed: 0 });
+    triggerCattleAction([bullNear], carNear, railHazards, 'day:1', 10, () => 'route');
+    assert.equal(bullNear.jumpPhase, 'toRoof');
+    let sawNearClear = false;
+    for (let i = 0; i < 40 && bullNear.state !== 'onRoof'; i++) {
+      stepCattle([bullNear], carNear, railHazards, 0.025, 'day:1', 11 + i * 0.025, () => 'route');
+      if (bullNear.x >= 1.1 && bullNear.x <= 2.1) {
+        sawNearClear = true;
+        assert.ok(bullNear.y >= railTopY + 0.5, `direct hop clears rail top (${railTopY}), got y=${bullNear.y.toFixed(2)}`);
+      }
+    }
+    assert.equal(sawNearClear, true, 'sampled direct hop crossing rail line');
+    assert.equal(bullNear.state, 'onRoof');
+
+    // 3. Late-crossing guardrail hop (rail near end of hop segment, e.g. x=11.6 of landX=13): actual hopT lift still clears rail.
+    const lateRail = {
+      clearAt: (x, _z, r) => Math.abs(x - 11.6) > r,
+      groundAt: () => 0,
+      railCrossing: () => ({ topY: 0.74, crossT: 11.6 / 17, hopT: 11.6 / 13, landX: 13, landY: 0, landZ: 0 }),
+    };
+    const bullLate = createCattleSlot('bull:highland', 'bull', 0, 0, 0, 0);
+    const carLate = makeVehicle({ x: 17, y: 0, z: 0, rideKind: 'car', speed: 0 });
+    triggerCattleAction([bullLate], carLate, lateRail, 'day:1', 20, () => 'route');
+    stepCattle([bullLate], carLate, lateRail, CATTLE.bullRailHopDuration * (11.6 / 13), 'day:1', 21, () => 'route');
+    assert.ok(Math.abs(bullLate.x - 11.6) < 0.05);
+    assert.ok(bullLate.y >= 0.74 + 0.5, `late-crossing rail hop clears 0.74 m rail, got y=${bullLate.y.toFixed(2)}`);
+
+    // 4. Drop the bull without moving the car from the Places stop: return path hops back over the guardrail to idle at home.
+    triggerCattleAction([bullFar], carFar, railHazards, 'day:1', 30, () => 'route');
+    let sawReturnHop = false;
+    for (let i = 0; i < 600 && bullFar.state !== 'idle'; i++) {
+      stepCattle([bullFar], carFar, railHazards, 0.05, 'day:1', 31 + i * 0.05, () => 'route');
+      if (bullFar.state === 'returning' && bullFar.jumpPhase === 'hopReturn') {
+        sawReturnHop = true;
+        if (bullFar.x >= 1.1 && bullFar.x <= 1.9) {
+          assert.ok(bullFar.y >= railTopY + 0.5, `return hop clears rail top (${railTopY}) at x=${bullFar.x.toFixed(2)}, got y=${bullFar.y.toFixed(2)}`);
+        }
+      }
+    }
+    assert.equal(sawReturnHop, true, 'bull hopped back over guardrail on return');
+    assert.equal(bullFar.state, 'idle', 'bull returned cleanly to idle home instead of stalling behind guardrail');
+    assert.ok(Math.hypot(bullFar.x - bullFar.homeX, bullFar.z - bullFar.homeZ) < 0.01, 'bull landed on exact home coordinates');
+
+    // 5. Emergency dismount mid-outbound hopRail must clear jumpPhase so next returning frame does not replay stale outbound hop.
+    const bullAbort = createCattleSlot('bull:highland', 'bull', 0, 0, 0, 12);
+    triggerCattleAction([bullAbort], carFar, railHazards, 'day:1', 80, () => 'route');
+    assert.equal(bullAbort.jumpPhase, 'hopRail');
+    stepCattle([bullAbort], { ...carFar, roll: 2.5 }, railHazards, 0.05, 'day:1', 81, () => 'route');
+    assert.equal(bullAbort.state, 'returning');
+    assert.equal(bullAbort.jumpPhase, 'toRoof', 'emergency dismount clears outbound hopRail phase');
+    const dropX = bullAbort.x, dropZ = bullAbort.z;
+    stepCattle([bullAbort], carFar, railHazards, 0.05, 'day:1', 81.05, () => 'route');
+    assert.ok(Math.hypot(bullAbort.x - dropX, bullAbort.z - dropZ) < 0.5, 'next frame stays near drop point without snapping to stale hop arc');
+  });
+
+  ok('parkControlledCattle preserves per-shift scoring limits and taint across multiplayer toggles', () => {
+    const cow = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
+    cow.state = 'returning';
+    cow.x = 120;
+    cow.scoredShiftKey = 'day:1:run:1';
+    cow.scoredAt = 42;
+    const bull = createCattleSlot('bull:highland', 'bull', 10, 0, 0, 12);
+    bull.state = 'following';
+    bull.x = 25;
+    taintCattle(bull, 'hit');
+    parkControlledCattle([cow, bull], clearHazards);
+    assert.equal(cow.state, 'idle');
+    assert.equal(cow.x, 0);
+    assert.equal(cow.scoredShiftKey, 'day:1:run:1', 'scoredShiftKey preserved on multiplayer toggle');
+    assert.equal(cow.scoredAt, 42, 'scoredAt preserved on multiplayer toggle');
+    assert.equal(bull.state, 'idle');
+    assert.equal(bull.tainted, true, 'taint preserved on multiplayer toggle');
+  });
+
   ok('no farming: circle back home, short hop, and same animal twice on same shift day all score 0', () => {
     const cow = createCattleSlot('cow:road', 'cow', 0, 0, 0, 12);
     triggerCattleAction([cow], makeVehicle({ z: -5 }), clearHazards, 'day:1', 1, () => 'route');
@@ -629,6 +790,21 @@ const MUTANTS = [
   ['leaving area does not send home', 'web/src/cattle-rules.ts',
     'if (distToCar > CATTLE.leaveAreaDistance && carToHome > CATTLE.leaveAreaDistance) {',
     'if (false) {'],
+  ['bull offer range stays 14 m', 'web/src/cattle-rules.ts',
+    'bullOfferRange: 20,',
+    'bullOfferRange: 14,'],
+  ['cow borrows bull offer range', 'web/src/cattle-rules.ts',
+    "return kind === 'bull' ? CATTLE.bullOfferRange : CATTLE.offerRange;",
+    'return CATTLE.bullOfferRange;'],
+  ['multiplayer allows bull treat', 'web/src/cattle-rules.ts',
+    "  if (v.multiplayer) {\n    return { kind: 'blocked', slot: nearest, reason: 'multiplayer', label: 'Treats off in multiplayer' };",
+    "  if (false) {\n    return { kind: 'blocked', slot: nearest, reason: 'multiplayer', label: 'Treats off in multiplayer' };"],
+  ['bull jump ignores guardrail clearance', 'web/src/cattle-rules.ts',
+    'const rail = hazards.railCrossing?.(slot.x, slot.z, v.x, v.z) ?? null;',
+    'const rail = null;'],
+  ['bull hop ignores actual hopT fraction', 'web/src/cattle-rules.ts',
+    'const ht = clamp(rail.hopT ?? 0.33, 0.10, 0.90);',
+    'const ht = 0.33;'],
   ['score-rules ignores short cattle guard', 'web/src/score-rules.ts',
     'if (e.kind === CATTLE_KIND && (!e.cattle || cattleSize(e.cattle) <= 0)) return false;',
     'if (false) return false;'],

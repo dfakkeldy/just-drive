@@ -77,12 +77,20 @@ const overlapOf = id => `(()=>{
   const m=document.getElementById(${JSON.stringify(id)});
   if(!m||m.hidden)return ['hidden'];
   const a=m.getBoundingClientRect();
-  return ['hud','shiftHud','stopHint','miniMap','relief','radio','photoTag','mailScore','endShift','pauseButton','gear','credit','mailButton','cameraButton','firedHud','firedNote','phoneStatus','phoneTop','tcSteer','tcGo','tcBrake','tcReset','tcView','tcHorn','placesButton','driftMeter','mailCannon','stuntMeter'].filter(other=>{
+  return ['hud','shiftHud','stopHint','miniMap','relief','radio','photoTag','mailScore','endShift','pauseButton','gear','credit','mailButton','cameraButton','firedHud','firedNote','phoneStatus','phoneTop','tcSteer','tcGo','tcBrake','tcReset','tcView','tcHorn','placesButton','droneButton','savePictureButton','driftMeter','mailCannon','stuntMeter','bullPaintPrompt','cattlePrompt'].filter(other=>{
     if(other===${JSON.stringify(id)})return false;
     const e=document.getElementById(other);if(!e||e.hidden||e.classList.contains('inPanel'))return false;
     const s=getComputedStyle(e),b=e.getBoundingClientRect();
     return s.display!=='none'&&s.visibility!=='hidden'&&b.width>0&&b.height>0&&a.top<b.bottom&&b.top<a.bottom&&a.left<b.right&&b.left<a.right;
   });
+})()`;
+
+const hitTestOf = id => `(()=>{
+  const el=document.getElementById(${JSON.stringify(id)});
+  if(!el||el.hidden)return {ok:false,reason:'hidden'};
+  const r=el.getBoundingClientRect();
+  const hit=document.elementFromPoint(r.left+r.width/2, r.top+r.height/2);
+  return {ok:!!hit&&(hit===el||el.contains(hit)), hitId:hit?.id??hit?.tagName??null, disabled:!!el.disabled};
 })()`;
 
 const boxOf = id => `(()=>{
@@ -208,23 +216,54 @@ try {
   assert.equal(fullState.slot, 'following', `loaded trailer keeps cow following: ${JSON.stringify(fullState)}`);
   assert.match(fullState.pill?.text ?? '', /trailer.*full/i, `trailer full notice shown: ${JSON.stringify(fullState)}`);
 
-  // 3. Desktop 1280x800: Mail car in Mail mode -> Highland bull jumps on roof -> real drive -> set down -> real shift reset goes home!
+  // 3. Desktop 1280x800: Mail car in Mail mode at the REAL Places stop / paint-bull trip (14.1 m from bull, WITHOUT moving) ->
+  //    both easel prompt and treat prompt show together with zero overlap, both pressable -> bull hops rail onto roof -> drives -> lets down -> shift.startOver goes home!
   await page(false, 'mode=mail&at=618986.79,5109247.36,335');
   await waitSlot('bull:highland', 'true', 20000);
-  await read(`(()=>{
-    const bull=mmm.cattleRustling.slots.find(q=>q.id==='bull:highland');
-    const hit=mmm.roads.nearest(bull.homeX,bull.homeZ,60,r=>r.kind<=3&&!r.bridge);
-    mmm.vehicle.restart(hit.x,hit.z,hit.heading);
-    mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
-  })()`);
   await settle();
   await sleep(600);
 
-  const bullPrompt = await read(boxOf('cattlePrompt'));
-  assert.equal(bullPrompt?.shown, true, `bull treat prompt visible: ${JSON.stringify(bullPrompt)}`);
-  assert.match(bullPrompt.text, /X · Offer bull a treat/);
+  const deskBoth = await read(`({
+    cattle:${boxOf('cattlePrompt')},
+    easel:${boxOf('bullPaintPrompt')},
+    cattleOverlaps:${overlapOf('cattlePrompt')},
+    easelOverlaps:${overlapOf('bullPaintPrompt')},
+    cattleHit:${hitTestOf('cattleAction')},
+    easelHit:${hitTestOf('bullPaintOpenBtn')},
+  })`);
+  assert.equal(deskBoth.cattle?.shown, true, `bull treat prompt visible at Places stop without moving: ${JSON.stringify(deskBoth)}`);
+  assert.match(deskBoth.cattle.text, /X · Offer bull a treat/);
+  assert.equal(deskBoth.easel?.shown, true, `easel prompt also visible at Places stop: ${JSON.stringify(deskBoth)}`);
+  assert.deepEqual(deskBoth.cattleOverlaps, [], `desktop cattlePrompt overlaps nothing: ${JSON.stringify(deskBoth.cattleOverlaps)}`);
+  assert.deepEqual(deskBoth.easelOverlaps, [], `desktop bullPaintPrompt overlaps nothing: ${JSON.stringify(deskBoth.easelOverlaps)}`);
+  assert.equal(deskBoth.cattleHit.ok, true, `desktop cattleAction pressable: ${JSON.stringify(deskBoth.cattleHit)}`);
+  assert.equal(deskBoth.easelHit.ok, true, `desktop bullPaintOpenBtn pressable: ${JSON.stringify(deskBoth.easelHit)}`);
+  await shot('cattle-desktop-both-prompts');
+
+  // Verify the easel button actually opens the easel, and leaving returns both prompts intact before treating the bull.
+  await read(`document.getElementById('bullPaintOpenBtn').click()`);
+  for (let i = 0; i < 40; i++) {
+    await sleep(200);
+    if (await read('!!mmm.bullPaint?.busy')) break;
+  }
+  assert.equal(await read('!!mmm.bullPaint?.busy'), true, 'easel opened from simultaneous prompt state');
+  await read('mmm.bullPaint.leave()');
+  await sleep(400);
+  assert.equal(await read('!mmm.bullPaint?.busy && !!mmm.cattleRustling?.promptVisible'), true, 'returning from easel keeps treat prompt active');
+
+  // Press KeyX and sample the bull's Y while hopping over the real baked Mabou guardrail onto the roof.
+  const bullStartY = await read(`mmm.cattleRustling.slots.find(q=>q.id==='bull:highland').y`);
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
-  await waitSlot('bull:highland', "s.state==='onRoof'", 10000);
+  let peakJumpY = bullStartY;
+  const jumpDeadline = Date.now() + 15000;
+  while (Date.now() < jumpDeadline) {
+    const st = await read(`(()=>{ const s=mmm.cattleRustling.slots.find(q=>q.id==='bull:highland'); return {state:s.state, phase:s.jumpPhase, y:s.y}; })()`);
+    if (st.state === 'jumpingOn' && st.y > peakJumpY) peakJumpY = st.y;
+    if (st.state === 'onRoof') break;
+    await sleep(60);
+  }
+  assert.equal(await read(`mmm.cattleRustling.slots.find(q=>q.id==='bull:highland').state`), 'onRoof', 'bull reached roof from Places stop');
+  assert.ok(peakJumpY >= bullStartY + 1.1, `bull rose well above guardrail height during hop (start=${bullStartY.toFixed(2)}, peak=${peakJumpY.toFixed(2)})`);
   await sleep(500);
   assert.equal(await read('mmm.cattleRustling.bullAway'), true, 'bullAway true on roof');
   assert.equal(await read('!!mmm.bullPaint?.promptVisible'), false, 'bullPaint prompt suppressed while bull is on roof');
@@ -252,19 +291,89 @@ try {
   assert.equal(bullHome.state, 'idle');
   assert.ok(bullHome.err < 0.01, `bull restored cleanly to home by shift.startOver(): ${JSON.stringify(bullHome)}`);
 
+  // 3b. Desktop 1280x800: Heavy pickup in Just Drive at the real Places stop (without moving) -> treat prompt shows and bull hops over rail onto pickup roof!
+  await page(false, 'site=just&vehicle=truck&at=618986.79,5109247.36,335', 'localhost');
+  await waitSlot('bull:highland', 'true', 20000);
+  await settle();
+  await sleep(500);
+  const truckPrompt = await read(boxOf('cattlePrompt'));
+  assert.equal(truckPrompt?.shown, true, `pickup in Just Drive sees bull treat without moving: ${JSON.stringify(truckPrompt)}`);
+  assert.match(truckPrompt.text, /X · Offer bull a treat/);
+  await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
+  await waitSlot('bull:highland', "s.state==='onRoof'", 15000);
+
+  // 3c. Blocked reasons near the bull when stopped: side-by-side (noRoof) and multiplayer (Treats off in multiplayer).
+  await page(false, 'site=just&vehicle=sxs&at=618986.79,5109247.36,335', 'localhost');
+  await waitSlot('bull:highland', 'true', 20000);
+  await settle();
+  await sleep(500);
+  const sxsBlocked = await read(`({box:${boxOf('cattleAction')}, disabled:document.getElementById('cattleAction')?.disabled})`);
+  assert.equal(sxsBlocked.box?.shown, true, `SXS sees blocked reason near bull: ${JSON.stringify(sxsBlocked)}`);
+  assert.equal(sxsBlocked.disabled, true);
+  assert.match(sxsBlocked.box.text, /roof/i);
+
+  await page(false, 'site=just&vehicle=car&mp=1&at=618986.79,5109247.36,335', 'localhost');
+  await waitSlot('bull:highland', 'true', 20000);
+  await settle();
+  await sleep(500);
+  const mpBlocked = await read(`({box:${boxOf('cattleAction')}, disabled:document.getElementById('cattleAction')?.disabled})`);
+  assert.equal(mpBlocked.box?.shown, true, `multiplayer sees blocked reason near bull: ${JSON.stringify(mpBlocked)}`);
+  assert.equal(mpBlocked.disabled, true);
+  assert.match(mpBlocked.box.text, /multiplayer/i);
+  await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
+  await sleep(300);
+  assert.equal(await read(`mmm.cattleRustling.slots.find(q=>q.id==='bull:highland')?.state`), 'idle', 'multiplayer keeps rustling off on KeyX');
+
+  // 3d. Desktop 1280x800: Get Fired (mode=fired) at the REAL Places stop (618986.79,5109247.36,335) without moving ->
+  //     treat prompt shows, bull hops rail onto roof, drives, lets down, pays normal Get Fired points (awardOf matches pill).
+  await page(false, 'mode=fired&boss=0&at=618986.79,5109247.36,335');
+  await waitSlot('bull:highland', 'true', 20000);
+  await settle();
+  await sleep(600);
+  const firedBullPrompt = await read(`({box:${boxOf('cattlePrompt')}, overlaps:${overlapOf('cattlePrompt')}, hit:${hitTestOf('cattleAction')}})`);
+  assert.equal(firedBullPrompt.box?.shown, true, `desktop mode=fired sees bull treat at Places stop without moving: ${JSON.stringify(firedBullPrompt)}`);
+  assert.match(firedBullPrompt.box.text, /X · Offer bull a treat/);
+  assert.deepEqual(firedBullPrompt.overlaps, [], `desktop mode=fired cattlePrompt overlaps nothing: ${JSON.stringify(firedBullPrompt.overlaps)}`);
+  assert.equal(firedBullPrompt.hit.ok, true, `desktop mode=fired cattleAction pressable: ${JSON.stringify(firedBullPrompt.hit)}`);
+
+  await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
+  await waitSlot('bull:highland', "s.state==='onRoof'", 15000);
+  const firedMoved = await driveKeyboardDistance(50, 14000);
+  assert.ok(firedMoved >= 35, `desktop mode=fired drove >= 35 m with bull on roof: ${firedMoved.toFixed(1)}`);
+  await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
+  await waitSlot('bull:highland', "s.state==='returning'", 10000);
+  await sleep(450);
+  const firedBullScore = await read(`(()=>{
+    const evs = mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle');
+    const ev = evs.at(-1) ?? null;
+    return {
+      count: evs.length,
+      ev,
+      awardOf: ev ? mmm.fired.awardOf(ev) : 0,
+      bookTotal: mmm.fired.book.total,
+      fbTotal: mmm.cattleRustling.feedback.total,
+      pill: ${boxOf('cattleMeter')},
+      overlaps: ${overlapOf('cattleMeter')},
+    };
+  })()`);
+  assert.equal(firedBullScore.count, 1, `desktop mode=fired recorded 1 bull rustle event: ${JSON.stringify(firedBullScore)}`);
+  assert.equal(firedBullScore.ev.cattle.animal, 'bull');
+  assert.equal(firedBullScore.ev.cattle.carrier, 'roof');
+  assert.equal(firedBullScore.ev.cattle.slot, 5);
+  assert.ok(firedBullScore.fbTotal > 0, `desktop mode=fired bull earned > 0 points: ${JSON.stringify(firedBullScore)}`);
+  assert.equal(firedBullScore.awardOf, firedBullScore.fbTotal, `fired.awardOf matches cattle feedback total: ${JSON.stringify(firedBullScore)}`);
+  assert.equal(firedBullScore.bookTotal, firedBullScore.fbTotal, `fired.book.total matches bull award: ${JSON.stringify(firedBullScore)}`);
+  assert.equal(firedBullScore.pill?.shown, true);
+  assert.ok(firedBullScore.pill.text.includes(`+${firedBullScore.fbTotal}`), `desktop mode=fired pill shows +${firedBullScore.fbTotal}: ${JSON.stringify(firedBullScore.pill)}`);
+  assert.deepEqual(firedBullScore.overlaps, [], `desktop mode=fired bull pill clear of HUD: ${JSON.stringify(firedBullScore.overlaps)}`);
+
   // 4. Desktop 1280x800: Today's run (daily=1) records cattleRustle cleanly into shift.score.
   await page(false, 'daily=1&at=618986.79,5109247.36,335');
   await waitSlot('bull:highland', 'true', 20000);
-  await read(`(()=>{
-    const bull=mmm.cattleRustling.slots.find(q=>q.id==='bull:highland');
-    const hit=mmm.roads.nearest(bull.homeX,bull.homeZ,60,r=>r.kind<=3&&!r.bridge);
-    mmm.vehicle.restart(hit.x,hit.z,hit.heading);
-    mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
-  })()`);
   await settle();
   await sleep(400);
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
-  await waitSlot('bull:highland', "s.state==='onRoof'", 10000);
+  await waitSlot('bull:highland', "s.state==='onRoof'", 15000);
   await driveKeyboardDistance(45, 14000);
   await key('keyDown', 'KeyX'); await sleep(80); await key('keyUp', 'KeyX');
   await waitSlot('bull:highland', "s.state==='returning'", 10000);
@@ -284,27 +393,65 @@ try {
   assert.equal(dailyCheck.wire[3], 2);
   assert.equal(dailyCheck.wire[4], 5);
 
-  // 5. Phone 390x844 LOW (touch=1) in Get Fired: real touch tap -> bull on roof -> touch GO drive -> touch tap set down -> readable pill!
-  await page(true, 'mode=fired&at=618986.79,5109247.36,335');
+  // 5. Phone 390x844 and 844x390 LOW (touch=1) in Get Fired at the REAL Places stop (without moving):
+  //    both easel and treat prompts show cleanly with zero overlap, both pressable -> touch tap -> bull over rail onto roof -> touch drive -> score!
+  await page(true, 'mode=fired&boss=0&at=618986.79,5109247.36,335');
   await waitSlot('bull:highland', 'true', 20000);
-  await read(`(()=>{
-    const bull=mmm.cattleRustling.slots.find(q=>q.id==='bull:highland');
-    const hit=mmm.roads.nearest(bull.homeX,bull.homeZ,60,r=>r.kind<=3&&!r.bridge);
-    mmm.vehicle.restart(hit.x,hit.z,hit.heading);
-    mmm.vehicle.speed=mmm.vehicle.vx=mmm.vehicle.vz=0;
-  })()`);
   await settle();
   await sleep(600);
 
-  const phonePrompt = await read(`({box:${boxOf('cattleAction')}, overlaps:${overlapOf('cattlePrompt')}})`);
-  assert.equal(phonePrompt.box?.shown, true, `phone prompt shown: ${JSON.stringify(phonePrompt)}`);
-  assert.equal(phonePrompt.box.inside, true, 'phone prompt inside 390x844 viewport');
-  assert.ok(phonePrompt.box.height >= 44, `phone tap target >= 44 px: ${phonePrompt.box.height}`);
+  const phonePrompt = await read(`({
+    box:${boxOf('cattleAction')},
+    easel:${boxOf('bullPaintPrompt')},
+    easelBtn:${boxOf('bullPaintOpenBtn')},
+    overlaps:${overlapOf('cattlePrompt')},
+    easelOverlaps:${overlapOf('bullPaintPrompt')},
+    cattleHit:${hitTestOf('cattleAction')},
+    easelHit:${hitTestOf('bullPaintOpenBtn')},
+  })`);
+  assert.equal(phonePrompt.box?.shown, true, `phone 390x844 treat prompt shown at Places stop: ${JSON.stringify(phonePrompt)}`);
+  assert.equal(phonePrompt.easel?.shown, true, `phone 390x844 easel prompt shown together: ${JSON.stringify(phonePrompt)}`);
+  assert.equal(phonePrompt.box.inside, true, 'phone 390x844 treat prompt inside viewport');
+  assert.equal(phonePrompt.easel.inside, true, 'phone 390x844 easel prompt inside viewport');
+  assert.ok(phonePrompt.box.height >= 44, `phone 390x844 treat tap target >= 44 px: ${phonePrompt.box.height}`);
+  assert.ok(phonePrompt.easelBtn.height >= 44, `phone 390x844 easel tap target >= 44 px: ${phonePrompt.easelBtn.height}`);
   assert.doesNotMatch(phonePrompt.box.text, /^X · /, 'phone tap button omits keyboard X prefix');
-  assert.deepEqual(phonePrompt.overlaps, [], `phone prompt clear of all controls: ${JSON.stringify(phonePrompt.overlaps)}`);
+  assert.deepEqual(phonePrompt.overlaps, [], `phone 390x844 cattlePrompt clear of easel and all controls: ${JSON.stringify(phonePrompt.overlaps)}`);
+  assert.deepEqual(phonePrompt.easelOverlaps, [], `phone 390x844 bullPaintPrompt clear of treat and all controls: ${JSON.stringify(phonePrompt.easelOverlaps)}`);
+  assert.equal(phonePrompt.cattleHit.ok, true, `phone 390x844 cattleAction pressable: ${JSON.stringify(phonePrompt.cattleHit)}`);
+  assert.equal(phonePrompt.easelHit.ok, true, `phone 390x844 bullPaintOpenBtn pressable: ${JSON.stringify(phonePrompt.easelHit)}`);
+  await shot('cattle-phone-portrait-both-prompts');
+
+  // Verify landscape phone 844x390 with both prompts visible simultaneously.
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
+  await sleep(600);
+  const landPrompt = await read(`({
+    box:${boxOf('cattleAction')},
+    easel:${boxOf('bullPaintPrompt')},
+    easelBtn:${boxOf('bullPaintOpenBtn')},
+    overlaps:${overlapOf('cattlePrompt')},
+    easelOverlaps:${overlapOf('bullPaintPrompt')},
+    cattleHit:${hitTestOf('cattleAction')},
+    easelHit:${hitTestOf('bullPaintOpenBtn')},
+  })`);
+  assert.equal(landPrompt.box?.shown, true, `phone 844x390 treat prompt shown: ${JSON.stringify(landPrompt)}`);
+  assert.equal(landPrompt.easel?.shown, true, `phone 844x390 easel prompt shown: ${JSON.stringify(landPrompt)}`);
+  assert.equal(landPrompt.box.inside, true, 'phone 844x390 treat prompt inside viewport');
+  assert.equal(landPrompt.easel.inside, true, 'phone 844x390 easel prompt inside viewport');
+  assert.ok(landPrompt.box.height >= 44, `phone 844x390 treat tap target >= 44 px: ${landPrompt.box.height}`);
+  assert.ok(landPrompt.easelBtn.height >= 44, `phone 844x390 easel tap target >= 44 px: ${landPrompt.easelBtn.height}`);
+  assert.deepEqual(landPrompt.overlaps, [], `phone 844x390 cattlePrompt clear of easel and all controls: ${JSON.stringify(landPrompt.overlaps)}`);
+  assert.deepEqual(landPrompt.easelOverlaps, [], `phone 844x390 bullPaintPrompt clear of treat and all controls: ${JSON.stringify(landPrompt.easelOverlaps)}`);
+  assert.equal(landPrompt.cattleHit.ok, true, `phone 844x390 cattleAction pressable: ${JSON.stringify(landPrompt.cattleHit)}`);
+  assert.equal(landPrompt.easelHit.ok, true, `phone 844x390 bullPaintOpenBtn pressable: ${JSON.stringify(landPrompt.easelHit)}`);
+  await shot('cattle-phone-landscape-both-prompts');
+
+  // Return to 390x844 portrait for touch tap + drive + drop-off score proof.
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(500);
 
   await tapElement('cattleAction');
-  await waitSlot('bull:highland', "s.state==='onRoof'", 10000);
+  await waitSlot('bull:highland', "s.state==='onRoof'", 15000);
   await sleep(450);
   assert.deepEqual(await read(overlapOf('cattleMeter')), [], 'phone riding pill clear of miniMap and all controls');
   await shot('cattle-phone-bull-roof');
@@ -332,19 +479,26 @@ try {
   await waitSlot('bull:highland', "s.state==='returning'", 10000);
   await sleep(450);
   const phoneScore = await read(`(()=>{
-    const ev = mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle').at(-1) ?? null;
+    const evs = mmm.shift.score.recent.filter(e=>e.kind==='cattleRustle');
+    const ev = evs.at(-1) ?? null;
     return {
+      count: evs.length,
       ev,
+      awardOf: ev ? mmm.fired.awardOf(ev) : 0,
+      bookTotal: mmm.fired.book.total,
       moves: mmm.cattleRustling.feedback.moves,
       total: mmm.cattleRustling.feedback.total,
       pill: ${boxOf('cattleMeter')},
       overlaps: ${overlapOf('cattleMeter')},
     };
   })()`);
+  assert.equal(phoneScore.count, 1, `phone mode=fired recorded 1 bull rustle event: ${JSON.stringify(phoneScore)}`);
   assert.ok(phoneScore.ev && phoneScore.ev.cattle.animal === 'bull' && phoneScore.ev.cattle.carrier === 'roof',
     `phone bull roof event scored: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.moves, 1, `phone feedback counted 1 move: ${JSON.stringify(phoneScore)}`);
   assert.ok(phoneScore.total > 0, `phone award > 0: ${JSON.stringify(phoneScore)}`);
+  assert.equal(phoneScore.awardOf, phoneScore.total, `phone fired.awardOf matches award: ${JSON.stringify(phoneScore)}`);
+  assert.equal(phoneScore.bookTotal, phoneScore.total, `phone fired.book.total matches award: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.pill?.shown, true, `phone score pill shown: ${JSON.stringify(phoneScore)}`);
   assert.equal(phoneScore.pill.inside, true, 'phone score pill inside 390x844');
   assert.match(phoneScore.pill.text, /^CATTLE\s*\+\d+ · \d+ m · BULL \(ROOF\)$/, `phone pill shows score readout, not warning: ${JSON.stringify(phoneScore)}`);
