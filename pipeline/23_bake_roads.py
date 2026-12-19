@@ -7,6 +7,7 @@ OSM supplies matched names where useful; provincial FEAT_DESC supplies surface.
 Widths are conservative class defaults, not measurements. No network access.
 """
 import collections
+import contextlib
 import importlib.util
 import json
 import math
@@ -320,6 +321,18 @@ def comparison(prov, osm):
     terrain.write_png(f'{terrain.OVERVIEW}/roads-source-comparison.png', np.concatenate(panels, axis=2))
 
 
+@contextlib.contextmanager
+def road_output():
+    try:
+        with open(f'{OUT}/roads.json.new', 'w') as f:
+            yield f
+        os.replace(f'{OUT}/roads.json.new', f'{OUT}/roads.json')
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(f'{OUT}/roads.json.new')
+        raise
+
+
 def main():
     manifest = json.load(open(f'{OUT}/manifest.json'))
     box = rectangle(manifest['mid'])
@@ -366,7 +379,8 @@ def main():
         road.update(name=fixed_name, kind=fixed_kind, halfWidth={1:3.6, 2:3.0, 3:2.6, 4:1.5, 5:1.6}[fixed_kind])
         length = sum(math.dist(a, b) for a, b in zip(road['pts'], road['pts'][1:]))
         print(f"Renamed road {road['id']} to {fixed_name}, kind {fixed_kind}: {length:.0f} m", flush=True)
-    with open(f'{OUT}/roads.json','w') as f:
+    # Write beside the old file and swap at the end, so a refused street cannot leave an empty roads.json.
+    with road_output() as f:
         # The map's centrelines carry small kinks from digitising; painted edge lines would show every one.
         for road in roads:
             road['pts'] = smooth_line(road['pts'])
@@ -378,9 +392,10 @@ def main():
         # its saved lines and point counts must describe the final split inventory for step 29.
         for road in roads:
             road['washboard'] = (road.get('name') or '') in WASHBOARD
-        from dashcam_corrections import correct_roads, correct_nov18_roads, finish_observed_roads, attach_guardrails
+        from dashcam_corrections import correct_roads, correct_nov18_roads, correct_road_widths, finish_observed_roads, attach_guardrails
         roads = correct_roads(roads, AREA.id, guardrails=False)
         roads = correct_nov18_roads(roads, AREA.id)
+        roads = correct_road_widths(roads, AREA.id)
         # Bridge spans name road ids, so they are recovered on the final split inventory.
         from bridge_spans import source_bridges, recover_bridge_spans, inferred_bridge_spans, bridge_keep_boxes
         bridge_spans = recover_bridge_spans(roads, source_bridges(
@@ -388,6 +403,8 @@ def main():
         marks = {'bridgeSpans': bridge_spans}
         # >>> road-ground trial (off unless asked for): move each line onto the road bed that the LiDAR shows.
         if os.environ.get('MMM_ROAD_BED') == '1':
+            if any((r.get('correction') or '').startswith('width:') for r in roads):
+                raise ValueError('MMM_ROAD_BED would move a surveyed street off its measured line')
             import road_ground
             before = {road['id']: road['pts'] for road in roads}
             moved = road_ground.move_to_bed(roads, road_ground.DemSampler(str(AREA.elevation('dtm'))), box=manifest['mid'],
