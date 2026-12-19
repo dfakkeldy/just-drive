@@ -32,6 +32,7 @@ export {
   matchesArrivalPose,
   mergeShoreAfterCrossings,
   readCrossingHandoff,
+  reconcileCrossingMultiplayerUrl,
   resolveCrossingMultiplayer,
   shoreAfterCrossingFor,
   writeCrossingHandoff,
@@ -321,7 +322,7 @@ export class AreaCrossings {
     const search = new URLSearchParams(location.search);
     const finish = (resolved: AreaCrossing) => {
       if (gen !== this.navGen) return;
-      writeCrossingHandoff(resolved, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null);
+      writeCrossingHandoff(resolved, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null, undefined, runtime.multiplayerStored);
       const url = buildCrossingUrl(this.host.site, resolved, pathname, new URLSearchParams(search), runtime);
       this.navigate(url);
     };
@@ -351,7 +352,7 @@ export class AreaCrossings {
       }, NAVIGATE_DELAY_MS);
       return;
     }
-    writeCrossingHandoff(crossing, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null);
+    writeCrossingHandoff(crossing, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null, undefined, runtime.multiplayerStored);
     const url = buildCrossingUrl(this.host.site, crossing, pathname, search, runtime);
     this.navTimer = setTimeout(() => {
       this.navTimer = null;

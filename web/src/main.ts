@@ -138,7 +138,7 @@ import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
 import { early } from './boot-tasks';
 import { Edge } from './edge';
-import { AreaCrossings, areaSignLabel, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
+import { AreaCrossings, areaSignLabel, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, reconcileCrossingMultiplayerUrl, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
 import { CrossingCurtain, captureCanvasSnapshot, clearCrossingCurtain } from './crossing-curtain';
 import { buildCrossingContinuations } from './map-crossings';
 import { NeighbourTerrain } from './neighbour-terrain';
@@ -2114,6 +2114,7 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
     effectivePlayerDate: galleryDefaultClock ? GALLERY_DEFAULT_DATE : undefined,
     effectivePlayerTime: galleryDefaultClock ? GALLERY_DEFAULT_TIME : undefined,
     multiplayer: multiplayer ? (multiplayer.consented ? multiplayer.choice : { on: false, room: multiplayer.choice.room }) : undefined,
+    multiplayerStored: multiplayer ? multiplayer.storedSnapshot : undefined,
   }),
   radioDial: () => radio?.tunedDial ?? null,
   bounds: () => vehicle.bounds,
@@ -3013,9 +3014,18 @@ const title = started ? null : createTitle(touchDevice, () => {
   }
 }, gameMode, SITE.brand === 'just' || !AREA.mailTitle ? AREA.name : undefined, ride.choice, SITE.brand === 'just', SITE.brand !== 'just', ERA, !!terrain.paved, titleDaily, SITE.brand !== 'just' && AREA.mailTitle && AREA.name !== 'Mabou' ? AREA.name : undefined);   // runs each time the card closes
 const restoredCrossingMp = activeCrossingArrival && multiplayer
-  ? resolveCrossingMultiplayer(activeCrossingArrival.multiplayer, multiplayer.storedChoice)
+  ? resolveCrossingMultiplayer(
+    activeCrossingArrival.multiplayer,
+    multiplayer.storedChoice,
+    activeCrossingArrival.multiplayerStored,
+    multiplayer.storedSnapshot,
+  )
   : null;
-if (restoredCrossingMp && multiplayer) multiplayer.restoreChoice(restoredCrossingMp);
+if (restoredCrossingMp && multiplayer) {
+  multiplayer.restoreChoice(restoredCrossingMp);
+  const nextPath = reconcileCrossingMultiplayerUrl(location.href, multiplayer.choice);
+  if (nextPath !== location.pathname + location.search + location.hash) window.history.replaceState(window.history.state, '', nextPath);
+}
 if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));

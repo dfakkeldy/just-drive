@@ -6,7 +6,7 @@ import {
 } from './area-crossings-data';
 import { insidePlayable, nearestBounds, type Bounds } from './playable-bounds';
 import type { Site } from './site';
-import type { MultiplayerChoice } from './mp/switch';
+import type { MultiplayerChoice, StoredMultiplayerChoice } from './mp/switch';
 
 export type { AreaCrossing } from './area-crossings-data';
 export { AREA_CROSSINGS, AREA_CROSSINGS_SHORE_AFTER, PORTHOOD_SHORE_AFTER_MID_Y } from './area-crossings-data';
@@ -270,19 +270,58 @@ export function evaluateCrossing(
   return best;
 }
 
+const sameMultiplayerChoice = (a: MultiplayerChoice | null, b: MultiplayerChoice | null): boolean =>
+  a === b || (!!a && !!b && a.on === b.on && a.room === b.room);
+
 /**
  * Resolve which multiplayer choice to restore on arrival after an explicit crossing.
  * An explicit Off on the source page (e.g. ?mp=0, Settings Off, or unconsented invite) must NEVER
- * be turned back On by an older saved localStorage value. Conversely, an Off saved in storage
- * during navigation still overrides an On handoff.
+ * be turned back On by an older saved localStorage value. An older saved choice must also never
+ * replace a private room with public Open road. Conversely, a newer choice saved in storage
+ * during navigation (especially Off) still wins.
  */
 export function resolveCrossingMultiplayer(
   handoff: MultiplayerChoice | null,
   stored: MultiplayerChoice | null,
+  departedStored?: StoredMultiplayerChoice | null,
+  arrivedStored?: StoredMultiplayerChoice | null,
 ): MultiplayerChoice | null {
   if (!handoff || !handoff.on) return null;
-  if (stored && !stored.on) return stored;
-  return stored ?? handoff;
+  if (arrivedStored !== undefined) {
+    if (!arrivedStored) {
+      if (departedStored === null) return handoff;
+      if (!handoff.room) return { on: false, room: null };
+      return handoff;
+    }
+    if (!arrivedStored.choice) {
+      if (departedStored && departedStored.choice === null && departedStored.at === arrivedStored.at) return handoff;
+      if (!handoff.room || departedStored?.choice) return { on: false, room: null };
+      return handoff;
+    }
+    if (departedStored) {
+      if (sameMultiplayerChoice(departedStored.choice, arrivedStored.choice) && departedStored.at === arrivedStored.at) {
+        return handoff;
+      }
+      return arrivedStored.choice;
+    }
+    if (!arrivedStored.choice.on) return arrivedStored.choice;
+    if (handoff.room && !arrivedStored.choice.room) return handoff;
+    return arrivedStored.choice;
+  }
+  if (!stored) return handoff.room ? handoff : { on: false, room: null };
+  if (!stored.on) return stored;
+  if (handoff.room && !stored.room) return handoff;
+  return stored;
+}
+
+/** Reconcile arrival URL query parameters with the restored multiplayer choice so a later reload keeps it. */
+export function reconcileCrossingMultiplayerUrl(href: string, choice: MultiplayerChoice): string {
+  const url = new URL(href);
+  url.searchParams.delete('room');
+  url.searchParams.delete('mp');
+  if (!choice.on) url.searchParams.set('mp', '0');
+  else if (choice.room) url.searchParams.set('room', choice.room);
+  return url.pathname + url.search + url.hash;
 }
 
 export interface RoomEventNetLike {
@@ -341,6 +380,7 @@ export interface CrossingRuntimeState {
   readonly trailerPolicy?: 'keep' | 'empty' | 'drop';
   readonly view?: 'chase' | 'seat';
   readonly multiplayer?: MultiplayerChoice | null;
+  readonly multiplayerStored?: StoredMultiplayerChoice | null;
   /** Effective boot-time choices (e.g. Daily mood/weather, ?xmas=gallery winter night clock) that may exist in memory rather than location.search. */
   readonly effectiveWeather?: string;
   readonly effectivePlayerDate?: string;
@@ -436,6 +476,7 @@ export interface CrossingHandoff {
   readonly speed: number;
   readonly radioDial: string | null;
   readonly multiplayer: MultiplayerChoice | null;
+  readonly multiplayerStored?: StoredMultiplayerChoice | null;
   readonly ts: number;
 }
 
@@ -470,6 +511,7 @@ export function writeCrossingHandoff(
   now = Date.now(),
   multiplayer: MultiplayerChoice | null = null,
   win?: WindowNameLike | null,
+  multiplayerStored?: StoredMultiplayerChoice | null,
 ): void {
   const clamped = Number.isFinite(speed) && speed > 0 ? Math.min(speed, MAX_CARRY_SPEED) : 0;
   const payload: CrossingHandoff = {
@@ -482,6 +524,7 @@ export function writeCrossingHandoff(
     speed: Math.round(clamped * 100) / 100,
     radioDial,
     multiplayer,
+    ...(multiplayerStored !== undefined ? { multiplayerStored } : {}),
     ts: now,
   };
   const serialized = JSON.stringify(payload);
@@ -521,6 +564,20 @@ function parseCrossingHandoff(
     const multiplayer: MultiplayerChoice | null = mpRaw && typeof mpRaw.on === 'boolean'
       && (mpRaw.room === null || (typeof mpRaw.room === 'string' && /^[a-z]{4}$/i.test(mpRaw.room)))
       ? { on: mpRaw.on, room: mpRaw.room ? mpRaw.room.toLowerCase() : null } : null;
+    const parseStoredSnap = (rawSnap: unknown): StoredMultiplayerChoice | null | undefined => {
+      if (rawSnap === undefined) return undefined;
+      if (rawSnap === null) return null;
+      if (!rawSnap || typeof rawSnap !== 'object') return undefined;
+      const s = rawSnap as { choice?: unknown; at?: unknown };
+      const at = s.at === null ? null : typeof s.at === 'string' ? s.at : undefined;
+      if (at === undefined) return undefined;
+      if (s.choice === null) return { choice: null, at };
+      if (!s.choice || typeof s.choice !== 'object') return undefined;
+      const c = s.choice as { on?: unknown; room?: unknown };
+      if (typeof c.on !== 'boolean' || !(c.room === null || (typeof c.room === 'string' && /^[a-z]{4}$/i.test(c.room)))) return undefined;
+      return { choice: { on: c.on, room: c.room ? c.room.toLowerCase() : null }, at };
+    };
+    const multiplayerStored = parseStoredSnap(parsed.multiplayerStored);
     return {
       from: parsed.from,
       to: parsed.to,
@@ -531,6 +588,7 @@ function parseCrossingHandoff(
       speed,
       radioDial,
       multiplayer,
+      ...(multiplayerStored !== undefined ? { multiplayerStored } : {}),
       ts: parsed.ts,
     };
   } catch {

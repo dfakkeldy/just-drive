@@ -72,26 +72,61 @@ export const consentAfterSwitch = (before: boolean, enabled: boolean, titleCard:
 const titleShowing = (): boolean => { const t = document.getElementById('title'); return !!t && !t.hidden; };
 
 export interface MultiplayerChoice { readonly on: boolean; readonly room: string | null }
+export interface StoredMultiplayerChoice { readonly choice: MultiplayerChoice | null; readonly at: string | null }
+
+const sameChoice = (a: MultiplayerChoice | null, b: MultiplayerChoice | null): boolean =>
+  a === b || (!!a && !!b && a.on === b.on && a.room === b.room);
+const sameSnapshot = (a: StoredMultiplayerChoice, b: StoredMultiplayerChoice): boolean =>
+  sameChoice(a.choice, b.choice) && a.at === b.at;
+const readStoredRoom = (raw: string | null): { valid: true; room: string | null } | { valid: false } => {
+  if (raw === null || raw === '') return { valid: true, room: null };
+  const parsed = roomCode(raw);
+  return parsed ? { valid: true, room: parsed } : { valid: false };
+};
+const readStoredChoice = (): MultiplayerChoice | null => {
+  const value = localStorage.getItem('mmm.mp');
+  const room = readStoredRoom(localStorage.getItem('mmm.mp.room'));
+  if (value === '0') return { on: false, room: room.valid ? room.room : null };
+  if (value === '1') return room.valid ? { on: true, room: room.room } : { on: false, room: null };
+  return null;
+};
+const readStoredSnapshot = (): StoredMultiplayerChoice | null => {
+  try {
+    const choice = readStoredChoice();
+    return { choice, at: choice ? localStorage.getItem('mmm.mp.at') : null };
+  } catch { return null; }
+};
 
 type Host = MultiplayerHost & { settings: HTMLElement | null; before: HTMLElement | null; touch: boolean };
 export function multiplayerSwitch(host: Host) {
   let current: Multiplayer | null = null;
   const allowed = multiplayerHost(location.hostname);
-  // A choice saved on an earlier visit is this player's own earlier yes.
-  const prior = saved('mmm.mp') === '1';
+  // A choice saved on an earlier visit is this player's own earlier yes. Corrupt room data fails to Off.
+  const initialRoom = readStoredRoom(saved('mmm.mp.room'));
+  let prior = saved('mmm.mp') === '1' && initialRoom.valid;
   let on = prior;
-  let code = roomCode(saved('mmm.mp.room') ?? '') ?? '';
+  let code = initialRoom.valid ? (initialRoom.room ?? '') : '';
   const invitation = roomCode(host.params.get('room') ?? '');
   if (invitation) { code = invitation; on = true; }
   // ?mp=1 turns it on for tests, on a development build only: a published address can never switch it on by itself.
   if (addressTurnsOn(DEV, host.params.get('mp'))) on = true;
   if (host.params.get('mp') === '0') on = false;
   let consent = false, generation = 0, loading = false, failed = false, titleMounted = false;
+  let pageHidden = false;
+  let observedStored: StoredMultiplayerChoice | null = readStoredSnapshot();
+  let hiddenSnapshot: StoredMultiplayerChoice | null | undefined = undefined;
   let status = '';
   const blocks: { paint(): void; say(text: string): void }[] = [];
 
   const stop = () => { generation++; loading = false; current?.dispose(); current = null; failed = false; };
-  const remember = () => { save('mmm.mp', on ? '1' : '0'); save('mmm.mp.room', code); };
+  const remember = () => {
+    save('mmm.mp', on ? '1' : '0');
+    save('mmm.mp.room', code);
+    const prev = Number(saved('mmm.mp.at') ?? '0');
+    const now = Date.now();
+    save('mmm.mp.at', String(Number.isFinite(prev) && prev >= now ? prev + 1 : now));
+    observedStored = readStoredSnapshot();
+  };
   const paint = () => blocks.forEach(b => b.paint());
   const change = (enabled: boolean, room = code) => {
     if (on !== enabled || code !== room) stop();
@@ -101,15 +136,109 @@ export function multiplayerSwitch(host: Host) {
     consent = consentAfterSwitch(consent, enabled, titleShowing());
     remember(); paint();
   };
+  const syncUrl = () => {
+    try {
+      if (typeof history === 'undefined' || typeof history.replaceState !== 'function') return;
+      const url = new URL(location.href);
+      url.searchParams.delete('room');
+      url.searchParams.delete('mp');
+      if (!on) url.searchParams.set('mp', '0');
+      else if (code) url.searchParams.set('room', code);
+      if (url.href !== location.href) history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    } catch { /* restricted history or test location */ }
+  };
+  const failOff = (room = '') => {
+    on = false;
+    consent = false;
+    prior = false;
+    code = room;
+    if (status) { status = ''; blocks.forEach(b => b.say('')); }
+    syncUrl();
+    paint();
+  };
+  const reconcileStored = (): boolean => {
+    const latest = readStoredSnapshot();
+    const base = observedStored;
+    if (base && (!latest || (!latest.choice && base.choice))) {
+      observedStored = latest;
+      failOff();
+      return false;
+    }
+    if (latest?.choice && (!base || !sameSnapshot(base, latest))) {
+      observedStored = latest;
+      if (!latest.choice.on) {
+        failOff(latest.choice.room ?? '');
+        return false;
+      }
+      const nextRoom = latest.choice.room ?? '';
+      if (code && !nextRoom) {
+        syncUrl();
+      } else if (nextRoom !== code) {
+        code = nextRoom;
+        syncUrl();
+        paint();
+      }
+    } else if (latest) {
+      observedStored = latest;
+    }
+    return true;
+  };
   const load = () => {
-    if (!allowed || !on || !consent || current || loading || failed) return;
+    if (!allowed || pageHidden || !on || !consent || current || loading || failed) return;
+    if (!reconcileStored()) return;
     loading = true;
     const token = generation;
     import('./index').then(({ Multiplayer }) => {
-      if (token !== generation || !on) return;
+      if (token !== generation || pageHidden || !on || !consent) return;
+      if (!reconcileStored()) { loading = false; return; }
       current = new Multiplayer(host, code || null);
       loading = false;
     }).catch(() => { if (token === generation) { loading = false; failed = true; } });
+  };
+  const onPageHide = () => {
+    pageHidden = true;
+    hiddenSnapshot = readStoredSnapshot();
+    stop();
+  };
+  const onPageShow = (event: PageTransitionEvent) => {
+    pageHidden = false;
+    if (!event.persisted) return;
+    const latest = readStoredSnapshot();
+    const departed = hiddenSnapshot;
+    hiddenSnapshot = undefined;
+    observedStored = latest;
+    stop();
+    // Reconcile a page restored from back-forward cache with the newest saved choice.
+    // When in doubt, fail to Off or to the private room, never to the public room.
+    if (!on) {
+      if (latest?.choice && !latest.choice.on) code = latest.choice.room ?? '';
+      let needsSync = !!latest?.choice?.on;
+      if (!needsSync) {
+        try {
+          const params = new URL(location.href).searchParams;
+          needsSync = params.has('room') || params.get('mp') === '1';
+        } catch { /* ignore */ }
+      }
+      if (needsSync) syncUrl();
+      paint();
+      return;
+    }
+    if (!latest?.choice || !latest.choice.on) {
+      failOff(latest?.choice?.room ?? '');
+      return;
+    }
+    const nextRoom = latest.choice.room ?? '';
+    if (code && !nextRoom) {
+      syncUrl();
+    } else if ((!departed || !sameSnapshot(departed, latest)) && nextRoom !== code) {
+      code = nextRoom;
+      syncUrl();
+    }
+    if (typeof document.querySelectorAll === 'function') {
+      const handle = saved('mmm.mp.handle') ?? '';
+      document.querySelectorAll<HTMLInputElement>('.mpControl .mpName').forEach(el => { el.value = handle; });
+    }
+    paint();
   };
   const invitationLink = () => roomInvitation(location.origin, location.pathname, code, host.area, new URLSearchParams(location.search));
 
@@ -199,11 +328,12 @@ export function multiplayerSwitch(host: Host) {
     document.addEventListener('click', ev => {
       if (ev.target instanceof Element && ev.target.closest('#titleStart')) {
         consent = true;
-        if (invitation && host.params.get('mp') !== '0') remember();
+        if (on && invitation && host.params.get('mp') !== '0') remember();
         paint();
       }
     }, { capture: true });
-    addEventListener('pagehide', stop);
+    addEventListener('pagehide', onPageHide);
+    addEventListener('pageshow', onPageShow);
     paint();
   }
   return {
@@ -214,13 +344,11 @@ export function multiplayerSwitch(host: Host) {
     get consented(): boolean { return consent; },
     /** Re-read preferences at arrival: an Off saved during navigation beats an invitation. */
     get storedChoice(): MultiplayerChoice | null {
-      try {
-        const value = localStorage.getItem('mmm.mp');
-        if (value === '0') return { on: false, room: roomCode(saved('mmm.mp.room') ?? '') };
-        if (value === '1') return { on: true, room: roomCode(localStorage.getItem('mmm.mp.room') ?? '') };
-      } catch { /* unavailable storage: use this tab's latest explicit choice */ }
+      try { return readStoredChoice(); } catch { /* unavailable storage: use this tab's latest explicit choice */ }
       return null;
     },
+    /** Re-read saved choice and its revision stamp so navigation can tell older saved values from newer ones. */
+    get storedSnapshot(): StoredMultiplayerChoice | null { return readStoredSnapshot(); },
     restoreChoice(choice: MultiplayerChoice): void { change(choice.on, roomCode(choice.room ?? '') ?? ''); },
     /** Dev checks can inspect the live instance, without importing it while Off. */
     get current() { return current; },
@@ -228,7 +356,7 @@ export function multiplayerSwitch(host: Host) {
       if (!allowed) return;
       // An address that starts without a title card (a placement or test address) has no start button to press.
       // Then only a development build, or the player's own saved yes, may connect. Invitations always need the button.
-      if (running && startsWithoutButton(DEV, prior, !!invitation, !!document.getElementById('titleStart'))) consent = true;
+      if (on && running && startsWithoutButton(DEV, prior, !!invitation, !!document.getElementById('titleStart'))) consent = true;
       load();
       current?.update(dt, camera, running);
       const next = !on ? '' : !consent ? 'Starts when you press the start button.' : failed ? 'Driving with others is not available now.'
