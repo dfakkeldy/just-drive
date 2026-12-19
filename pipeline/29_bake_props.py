@@ -589,7 +589,7 @@ OBSERVED_POLES = json.loads((ROOT / 'pipeline/observed_poles.json').read_text())
 def observed_street_poles(roads, poles, area, safe, observations=OBSERVED_POLES):
     """Replace guesses on streets with a surveyed width."""
     for street in observations['streets']:
-        if area != 'pointtupper' or street['area'] != area:
+        if street['area'] != area:
             continue
         name = street['name']
         pieces = [r for r in roads if r.get('correction') == 'width:' + name]
@@ -637,8 +637,8 @@ def place_poles(roads, net, buildings, safe, VILLAGE, public_poles=None, unpower
     bake and a power-only bake on corrected land place the same kind-4 poles. The default keeps the frozen pass."""
     unpowered = unpowered_roads(net, AREA.unpowered_tracks if unpowered is None else unpowered)
 
-    surveyed = area == 'pointtupper' and any(r.get('correction') == 'width:' + street['name']
-                                            for street in OBSERVED_POLES['streets'] for r in roads)
+    surveyed = any(street['area'] == area and r.get('correction') == 'width:' + street['name']
+                   for street in OBSERVED_POLES['streets'] for r in roads)
 
     def corrected(poles):
         if corrections:
