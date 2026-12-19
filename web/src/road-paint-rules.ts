@@ -3,7 +3,7 @@ type RoadPiece = { correction?: string; halfWidth: number; pts: Point[] };
 type Line = { colour: string; form: string; pts: number[][] };
 type Street = {
   area: string; name: string; start: number[];
-  lines: Line[]; arrows: (number | string)[][];
+  lines: Line[]; arrows: (number | string)[][]; bars?: (number | string)[][];
 };
 export type PaintShape = {
   colour: 'yellow' | 'white'; street: string; station: number; points: Point[];
@@ -79,7 +79,30 @@ function middleLine(street: Street, roads: readonly RoadPiece[]) {
     const t = (s - stations[i]) / (stations[i + 1] - stations[i]);
     return { p: mix(pts[i], pts[i + 1], t), n: mix(joins[i], joins[i + 1], t), side: normals[i] };
   }
-  return { stations, sample, end: stations.at(-1)! };
+  function centre(s: number, offset: number) {
+    const { p, n } = sample(s);
+    return move(p, n, offset);
+  }
+  const end = stations.at(-1)!;
+  function readBar(row: (number | string)[]) {
+    if (!Array.isArray(row) || row.length !== 6) return;
+    const [colour, ...values] = row;
+    if (colour !== 'yellow' && colour !== 'white') return;
+    if (!values.every((v): v is number => Number.isFinite(v))) return;
+    const [start, u, stop, v, width] = values;
+    if (start < 0 || start > end || stop < 0 || stop > end) return;
+    if (Math.abs(u) > 14 || Math.abs(v) > 14 || width < 0.1 || width > 0.7) return;
+    const a = centre(start, u), b = centre(stop, v), length = distance(a, b);
+    if (length < 0.5 || length > 14) return;
+    return { colour, start, stop, a, b, width, length } as const;
+  }
+  const bars = [];
+  for (const row of street.bars ?? []) {
+    const bar = readBar(row);
+    if (!bar) { console.warn(`Lane paint for ${street.name} skipped: an invalid bar`); return; }
+    bars.push(bar);
+  }
+  return { stations, sample, end, bars };
 }
 
 const leftArrow: Point[][] = [
@@ -154,6 +177,18 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
       for (const polygon of leftArrow) {
         const points = polygon.map(([u, v]) => move(move(centre, forward, sign * u), side, sign * v));
         shapes.push({ street, station, points, colour: 'white' });
+      }
+    }
+    for (const { colour, start, stop, a, b, width, length } of road.bars) {
+      // Square both ends to the bar, even where the road bends.
+      const n = normal(a, b), count = Math.ceil(length / (low ? 4 : 2));
+      let right = move(a, n, -width / 2), left = move(a, n, width / 2);
+      for (let i = 1; i <= count; i++) {
+        const p = mix(a, b, i / count);
+        const r = move(p, n, -width / 2), l = move(p, n, width / 2);
+        const station = start + (stop - start) * (i - 0.5) / count;
+        shapes.push({ colour, street, station, points: [right, r, l, left] });
+        right = r; left = l;
       }
     }
   }
