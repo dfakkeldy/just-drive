@@ -68,7 +68,7 @@ await read('window.savedSolids=ft.f.solids;ft.f.solids=[]');const broken=await r
   await read('ft.place(28,83)');await key('KeyR','r',82);assert.ok(await read('ft.c.y>0'),'R9 R returns immediately');
   await budgets('desktop');await budgetBreak('desktop');
   // Far-away updates neither animate nor submit this site's meshes. Run it at the quay: once the boat leaves, update() stops the idle animation anyway.
-  // place() may put the car back when the land there is not loaded, so set the far spot by hand too.
+  // Set X and Z directly as well, so this cull check does not depend on how place() treats a far spot.
   const farProbe=`(()=>{ft.c.place(0,0,0);ft.c.x=0;ft.c.z=0;ft.camera.position.set(0,100,0);ft.camera.lookAt(0,0,-100);ft.camera.updateMatrixWorld();let draws=0;for(const a of ft.f.group.children)a.onBeforeRender=()=>draws++;const old=ft.f.updates;for(let i=0;i<30;i++)ft.f.update(.1,ft.camera.position);ft.r.render(ft.f.group.parent,ft.camera);return {visible:ft.f.group.visible,updates:ft.f.updates-old,draws}})()`;
   assert.deepEqual(await read(farProbe),{visible:false,updates:0,draws:0},'R13 nothing drawn/animated far away');
   await read('window.savedFarUpdate=ft.f.update;ft.f.update=function(dt,cam){window.savedFarUpdate.call(this,dt,cam);this.group.visible=true;this.pose(0);this.updates++};for(const a of ft.f.group.children)a.frustumCulled=false');
