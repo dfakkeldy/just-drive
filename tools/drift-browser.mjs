@@ -34,34 +34,74 @@ async function page(phone, query, host = '127.0.0.1') {
   assert.equal(await read("!!document.querySelector('vite-error-overlay')"), false);
   if (await read("!!document.getElementById('titleStart')")) { await read("document.getElementById('titleStart').click();document.activeElement?.blur()"); await sleep(400); }
 }
-// The nearest straight 140 m of gravel road (kind 3, no washboard, no bridge), with both ends on ordinary ground.
-// Every straight 140 m of gravel road clear of protected places, nearest first.
-const findGravel = `(()=>{const {roads:r,vehicle:v,shift:s}=mmm;const found=[];
-  for(const road of r.roads){if(road.kind!==3||road.bridge||road.washboard)continue;const p=road.pts;
-    for(let i=0;i+1<p.length;i++){let len=0,j=i,ok=true;const h0=Math.atan2(p[i+1][0]-p[i][0],-(p[i+1][1]-p[i][1]));
-      while(j+1<p.length&&len<140){const dx=p[j+1][0]-p[j][0],dz=p[j+1][1]-p[j][1],h=Math.atan2(dx,-dz);
-        if(Math.abs(Math.atan2(Math.sin(h-h0),Math.cos(h-h0)))>.2){ok=false;break;}len+=Math.hypot(dx,dz);j++;}
-      if(!ok||len<140)continue;
-      if(s?.placeAt&&(s.placeAt(p[i][0],p[i][1])!=='route'||s.placeAt(p[j][0],p[j][1])!=='route'))continue;
-      found.push({d:Math.hypot(p[i][0]-v.x,p[i][1]-v.z),x:p[i][0],z:p[i][1],heading:h0,road:road.name});}}
-  found.sort((a,b)=>a.d-b.d);window.driftQAs=found;return found.length;})()`;
+// Every straight 140 m stretch of gravel road (either direction, kind 3, no washboard, no bridge)
+// clear of protected places, playable edges and static roadside obstacles in the right-hand drift corridor.
+// Ordered from the area centre so mail-start changes do not move the test onto a wooded roadside bank.
+const findGravel = `(()=>{const {roads:r,shift:s,edge,buildings,props}=mmm,b=edge?.bounds,obs=[],found=[];
+  for(const c of buildings?.clear??[])obs.push({x:(c[0]+c[2])/2,z:(c[1]+c[3])/2,r:Math.hypot(c[2]-c[0],c[3]-c[1])/2+4});
+  for(const p of props?.mail??[])obs.push({x:p.x,z:p.z,r:4});
+  for(const p of props?.sites??[])obs.push({x:p.x,z:p.z,r:5});
+  for(const p of props?.poleSites??[])obs.push({x:p.x,z:p.z,r:3});
+  for(const road of r.roads){if(road.kind!==3||road.bridge||road.washboard)continue;
+    for(const rev of [false,true]){const p=rev?[...road.pts].reverse():road.pts;
+      for(let i=0;i+1<p.length;i++){let len=0,j=i,ok=true;const h0=Math.atan2(p[i+1][0]-p[i][0],-(p[i+1][1]-p[i][1]));
+        while(j+1<p.length&&len<140){const dx=p[j+1][0]-p[j][0],dz=p[j+1][1]-p[j][1],h=Math.atan2(dx,-dz);
+          if(Math.abs(Math.atan2(Math.sin(h-h0),Math.cos(h-h0)))>.2){ok=false;break;}len+=Math.hypot(dx,dz);j++;}
+        if(!ok||len<140)continue;
+        if(s?.placeAt&&(s.placeAt(p[i][0],p[i][1])!=='route'||s.placeAt(p[j][0],p[j][1])!=='route'))continue;
+        const fx=Math.sin(h0),fz=-Math.cos(h0),rx=Math.cos(h0),rz=Math.sin(h0);
+        const ex=p[i][0]+fx*60+rx*20,ez=p[i][1]+fz*60+rz*20;
+        if(b&&(p[i][0]<b[0]+20||p[i][0]>b[2]-20||p[i][1]<b[1]+20||p[i][1]>b[3]-20||ex<b[0]+20||ex>b[2]-20||ez<b[1]+20||ez>b[3]-20))continue;
+        let blocked=false;
+        for(const o of obs){const dx=o.x-p[i][0],dz=o.z-p[i][1],af=dx*fx+dz*fz,ar=dx*rx+dz*rz;
+          if(af>-4&&af<58&&ar>-3-o.r&&ar<Math.min(18,Math.max(4,(af-2)*.48))+o.r){blocked=true;break;}}
+        if(blocked)continue;
+        found.push({d:Math.hypot(p[i][0],p[i][1]),x:p[i][0],z:p[i][1],heading:h0,road:road.name,id:road.id,rev});}}}
+  found.sort((a,b)=>a.d-b.d);
+  const spaced=[];
+  for(const c of found)if(!spaced.some(q=>q.id===c.id&&q.rev===c.rev&&Math.hypot(q.x-c.x,q.z-c.z)<25))spaced.push(c);
+  window.driftQAs=spaced;return spaced.length;})()`;
+// Check that the loaded fine terrain across the right-hand drift corridor is gravel/open grass,
+// dry, on the route, and free of roadside ditch berms or sharp crests that launch a 20 m/s car.
+const checkCorridor = `(()=>{const {terrain:t,shift:s}=mmm,c=window.driftQA;
+  const fx=Math.sin(c.heading),fz=-Math.cos(c.heading),rx=Math.cos(c.heading),rz=Math.sin(c.heading);
+  const g0=t.heightAt(c.x,c.z);if(g0===null)return 'unloaded';
+  const s0=t.surfaceAt(c.x,c.z,g0);if(!s0||s0.level<7)return 'unloaded';
+  if(s0.kind!==3||s0.washboard||s0.rough||s0.roadDist>s0.halfWidth+.4)return 'not-gravel';
+  for(let f=1;f<=54;f++){const maxR=Math.min(18,Math.max(2,(f-2)*.48));
+    for(let r=0;r<=maxR;r++){const px=c.x+fx*f+rx*r,pz=c.z+fz*f+rz*r,g=t.heightAt(px,pz);
+      if(g===null)return 'unloaded';if(g<=.3)return 'water';
+      const sf=t.surfaceAt(px,pz,g);if(!sf||sf.level<7)return 'unloaded';
+      if(sf.water||sf.canopy>1.6)return 'cover';
+      if(s?.placeAt&&s.placeAt(px,pz)!=='route')return 'protected';
+      for(const ang of [0,.35,.7,1]){const dx=fx*Math.cos(ang)+rx*Math.sin(ang),dz=fz*Math.cos(ang)+rz*Math.sin(ang);
+        const back=t.heightAt(px-dx*.5,pz-dz*.5),far=t.heightAt(px-dx*1.5,pz-dz*1.5),ahead=t.heightAt(px+dx*1.5,pz+dz*1.5);
+        if(back===null||far===null||ahead===null)return 'unloaded';
+        const grade=(g-back)/.5,eGrade=(back-far)/1,lg=Math.min(grade,eGrade);
+        if(lg>=.02&&Math.abs(grade-eGrade)<=.25&&g+lg*1.5-.5*9.81*(1.5/20)**2-ahead>=.1)return 'crest';}}}
+  return 'ok';})()`;
 // A frame sampler: what the player sees and hears while the drift runs.
 const sampler = `(()=>{window.driftLog=[];const tick=()=>{const v=mmm.vehicle,m=document.getElementById('driftMeter'),e=mmm.engineSound?.snapshot;
   driftLog.push({active:v.drift.active,angle:v.drift.angle,ended:v.drift.ended,surface:v.surfaceName,speed:Math.hypot(v.vx,v.vz),
     meter:!!m&&!m.hidden&&getComputedStyle(m).display!=='none',text:m?.textContent??'',dust:mmm.driftFeedback.alive,tyre:e?.built?e.tyre:null,help:v.helpYaw,light:v.lightHelpYaw});
   if(driftLog.length<2000)requestAnimationFrame(tick);};requestAnimationFrame(tick);})()`;
-/** Restart on the nearest candidate whose ground really reads gravel under the car (the road list and the ground agree). */
+/** Restart on the nearest candidate whose settled fine ground reads gravel under the car with an open, crest-free right shoulder. */
 async function onGravel() {
   const count = await read(findGravel);
   assert.ok(count > 0, 'a straight gravel road');
-  for (let i = 0; i < Math.min(count, 12); i++) {
+  for (let i = 0; i < Math.min(count, 60); i++) {
     const at = await read(`(window.driftQA=driftQAs[${i}])`);
+    let state = await read(checkCorridor);
+    if (state !== 'unloaded' && state !== 'ok') continue;
     await read('mmm.vehicle.restart(driftQA.x,driftQA.z,driftQA.heading)'); await settle();
     await read('mmm.vehicle.restart(driftQA.x,driftQA.z,driftQA.heading)'); await settle(); await sleep(300);
-    if (await read('mmm.vehicle.surfaceName') === 'gravel') { await read('mmm.vehicle.restart(driftQA.x,driftQA.z,driftQA.heading)'); return at; }
-    console.log('not gravel underfoot, next', JSON.stringify(at));
+    state = await read(checkCorridor);
+    if (state === 'ok' && await read('mmm.vehicle.surfaceName') === 'gravel') {
+      await read('mmm.vehicle.restart(driftQA.x,driftQA.z,driftQA.heading)'); return at;
+    }
+    console.log(`skip gravel candidate (${state})`, JSON.stringify(at));
   }
-  assert.fail('no gravel road with gravel under the car');
+  assert.fail('no gravel road with gravel under the car and an open smooth shoulder');
 }
 const launch = speed => read(`(()=>{const v=mmm.vehicle,h=driftQA.heading;v.vx=${speed}*Math.sin(h);v.vz=-${speed}*Math.cos(h);v.speed=${speed};return v.surfaceName})()`);
 function verdict(name, log, facts) {

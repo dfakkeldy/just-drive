@@ -8,6 +8,7 @@ import type { DriftFacts } from './drift-rules';
 import type { JumpFacts, NearMissFacts } from './stunt-score-rules';
 import type { MailCannonFacts } from './mail-cannon-rules';
 import type { RolloverFacts } from './rollover-rules';
+import type { CattleFacts } from './cattle-rules';
 
 export interface ScoreEvent {
   /** What happened: a complaint kind ('lawnMail', 'boxDown'...), a mailbox grade ('box:rock'...'box:down'), 'rut', 'schoolBus'. */
@@ -30,6 +31,8 @@ export interface ScoreEvent {
   readonly mailCannon?: MailCannonFacts;
   /** A car rollover (kind 'rollover'): resting pose (side or roof), cause and entry speed. */
   readonly rollover?: RolloverFacts;
+  /** Cattle moved and set down unhurt (kind 'cattleRustle'): straight-line metres, animal and carrier. */
+  readonly cattle?: CattleFacts;
   /** Where, in game metres, when it is known (the Boss heads for the newest complaint). */
   readonly x?: number;
   readonly z?: number;

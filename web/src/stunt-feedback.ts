@@ -81,6 +81,23 @@ const CSS = `
 body.tcOn #stuntMeter{font-size:11px;gap:5px;padding:4px 7px;max-width:calc(100vw - 16px)}
 body.tcOn #stuntMeter.shifted{top:calc(26vh + 30px)}
 body.tcOn #stuntMeter.shifted2{top:calc(35vh + 30px)}
+@media(orientation:portrait){
+ body.tcOn #stuntMeter{--st-l:calc(14px + var(--test-safe-left,env(safe-area-inset-left,0px)) + min(190px,22vw,calc(25vw - 12px - var(--test-safe-left,env(safe-area-inset-left,0px)))));
+  --st-r:calc(8px + var(--test-safe-right,env(safe-area-inset-right,0px)));
+  left:var(--st-l);right:var(--st-r);transform:none;width:fit-content;
+  max-width:calc(100vw - var(--st-l) - var(--st-r));margin-inline:auto;
+  flex-wrap:wrap;justify-content:center;row-gap:1px;white-space:normal;text-align:center;overflow:visible;text-overflow:clip}
+ body.tcOn.phoneReadoutsMenu #stuntMeter{--st-l:calc(8px + var(--test-safe-left,env(safe-area-inset-left,0px)))}
+ body.tcOn #stuntMeter.shifted2{top:calc(26vh + 76px)}
+}
+@media(orientation:portrait) and (max-width:343px),(orientation:portrait) and (max-height:507px){
+ body.tcOn #stuntMeter{--st-r:calc(70px + var(--test-safe-right,env(safe-area-inset-right,0px)));top:23vh;line-height:1.2}
+ body.tcOn #stuntMeter.shifted{top:calc(26vh + 30px)}
+ body.tcOn #stuntMeter.shifted2{top:calc(23vh + 98px)}
+}
+@media(orientation:portrait) and (max-height:720px){
+ body.tcOn.exploreMode #stuntMeter{--st-r:calc(70px + var(--test-safe-right,env(safe-area-inset-right,0px)))}
+}
 body.indoorOn #stuntMeter,body.bullPaintOn #stuntMeter,body:not(.gameStarted) #stuntMeter{display:none}
 `;
 

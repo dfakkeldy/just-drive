@@ -8,6 +8,7 @@ export const KEYS: [string, string][] = [
   ['M or E', 'Throw mail from the driver’s window, on the right.'],
   ['C', 'Take a photo. A photo taken before the damage is your only defence.'],
   ['H', 'Horn. The cat is not impressed.'],
+  ['X', 'Offer a treat to a cow or the Highland bull, or let one down.'],
   ['B', 'Step out of the car, when the gauge says so. Look for houses first.'],
   ['T', 'Radio: the next station. After the last one, off.'],
   ['R', 'Back on the road.'],

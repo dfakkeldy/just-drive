@@ -3,6 +3,7 @@ import type { ScoreEvent } from './score-events';
 import { looseSurface } from './drift-rules';
 import { MAIL_CANNON_BASE, MAIL_CANNON_KIND, mailCannonSize } from './mail-cannon-rules';
 import { ROLLOVER_BASE, ROLLOVER_KIND, rolloverSize } from './rollover-rules';
+import { CATTLE_BASE, CATTLE_KIND, cattleSize } from './cattle-rules';
 import { SANTA_OFFENCE_KIND, SANTA_OFFENCE_LABEL, SANTA_POINTS } from './santa-rules';
 
 /** Base points. A kind with no row scores nothing; later tasks add rows (drift, airtime, nearMiss, broken props). */
@@ -32,6 +33,8 @@ export const POINTS: Readonly<Record<string, number>> = Object.freeze({
   [MAIL_CANNON_KIND]: MAIL_CANNON_BASE,
   // Car rollover (rollover-rules.ts), once per rollover, sized by side vs roof.
   [ROLLOVER_KIND]: ROLLOVER_BASE,
+  // Cattle rustling (cattle-rules.ts), sized by straight-line distance moved and carrier (led, trailer, roof).
+  [CATTLE_KIND]: CATTLE_BASE,
 });
 /** A drift's points: its base row times its length, mean angle and speed against these marks (each clamped), more on a firm
  * surface (it needs the handbrake and more speed), at most `most` times the base, then the clean bonus when it ended on its
@@ -63,6 +66,7 @@ export function eventSize(e: ScoreEvent): number {
   }
   if (e.kind === MAIL_CANNON_KIND && e.mailCannon) return mailCannonSize(e.mailCannon);
   if (e.kind === ROLLOVER_KIND && e.rollover) return rolloverSize(e.rollover.pose);
+  if (e.kind === CATTLE_KIND && e.cattle) return cattleSize(e.cattle);
   return 1;
 }
 /** Fixed points that ignore combo and ladder, and end a combo. The school bus rule stays a penalty here. */
@@ -114,12 +118,14 @@ const LABELS: Readonly<Record<string, string>> = Object.freeze({
   [SANTA_OFFENCE_KIND]: SANTA_OFFENCE_LABEL,
   [MAIL_CANNON_KIND]: 'Mail cannon',
   [ROLLOVER_KIND]: 'Rolled the car',
+  [CATTLE_KIND]: 'Cattle rustling',
 });
 export const offenceLabel = (kind: string): string => LABELS[kind] ?? kind;
 
 /** True when this event may earn points at all. */
 export function scores(e: ScoreEvent): boolean {
   if (e.kind === MAIL_CANNON_KIND && e.mailCannon?.hit === 'miss') return false;
+  if (e.kind === CATTLE_KIND && (!e.cattle || cattleSize(e.cattle) <= 0)) return false;
   return !PROTECTED.includes(e.place) && !(e.subject !== undefined && NEVER.includes(e.subject)) && (POINTS[e.kind] ?? 0) > 0;
 }
 export const comboFactor = (chain: number): number => Math.min(COMBO_CAP, 1 + COMBO_STEP * Math.max(0, chain - 1));

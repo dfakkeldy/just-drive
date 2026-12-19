@@ -1,6 +1,10 @@
 import { insidePlayable, joinBounds, type Bounds } from './playable-bounds';
 import { areaAddress, type Site } from './site';
-import type { MultiplayerChoice } from './mp/switch';
+import {
+  resolveMultiplayerArrival,
+  type MultiplayerChoice,
+  type StoredMultiplayerChoice,
+} from './mp/choice';
 
 export interface MapPoint { e: number; n: number }
 export interface RoadStart { x: number; z: number; heading: number; distance: number }
@@ -176,7 +180,27 @@ export function requestPosition(geo: Pick<Geolocation, 'getCurrentPosition'> | u
 
 export const START_HERE_KEY = 'mmm.start-here';
 type TabStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-interface PendingStart extends MapPoint { multiplayer: MultiplayerChoice }
+interface PendingStart extends MapPoint { multiplayer: MultiplayerChoice; stored?: StoredMultiplayerChoice | null; unstarted?: boolean }
+const validChoice = (value: unknown): value is MultiplayerChoice => {
+  if (!value || typeof value !== 'object') return false;
+  const choice = value as { on?: unknown; room?: unknown };
+  return typeof choice.on === 'boolean' && (choice.room === null || (typeof choice.room === 'string' && /^[a-z]{4}$/.test(choice.room)));
+};
+const validStoredSnapshot = (value: unknown): value is StoredMultiplayerChoice | null => {
+  if (value === null) return true;
+  if (!value || typeof value !== 'object') return false;
+  const snap = value as { choice?: unknown; at?: unknown };
+  return (snap.choice === null || validChoice(snap.choice)) && (snap.at === null || typeof snap.at === 'string');
+};
+/** Resolve arrival multiplayer choice using the shared arrival table. */
+export function resolveStartHereMultiplayer(
+  carried: MultiplayerChoice,
+  arrived: StoredMultiplayerChoice | null,
+  departed?: StoredMultiplayerChoice | null,
+  unstartedOverride = false,
+): MultiplayerChoice {
+  return resolveMultiplayerArrival(carried, arrived, departed, unstartedOverride);
+}
 /** Delete before parsing or validating, including corrupt, stale or wrong-area data. */
 export function takePoint(store: TabStore | undefined, area: string, now = Date.now(), mid?: MidBox | null): PendingStart | null {
   try {
@@ -187,17 +211,44 @@ export function takePoint(store: TabStore | undefined, area: string, now = Date.
     if (!value || value.area !== area || !Number.isFinite(value.e) || !Number.isFinite(value.n)
       || !Number.isFinite(value.time) || now < value.time || now - value.time > 300000) return null;
     const choice = value.multiplayer;
-    if (!choice || typeof choice.on !== 'boolean' || !(choice.room === null || typeof choice.room === 'string' && /^[a-z]{4}$/.test(choice.room))) return null;
-    const point = { e: value.e, n: value.n, multiplayer: { on: choice.on, room: choice.room } };
+    if (!validChoice(choice)) return null;
+    if (value.stored !== undefined && !validStoredSnapshot(value.stored)) return null;
+    if (value.unstarted !== undefined && typeof value.unstarted !== 'boolean') return null;
+    const point: PendingStart = {
+      e: value.e, n: value.n, multiplayer: { on: choice.on, room: choice.room },
+      ...(value.stored !== undefined ? {
+        stored: value.stored ? {
+          choice: value.stored.choice ? { on: value.stored.choice.on, room: value.stored.choice.room } : null,
+          at: value.stored.at,
+        } : null,
+      } : {}),
+      ...(value.unstarted !== undefined ? { unstarted: value.unstarted } : {}),
+    };
     if (isMidBox(mid)) return holdsBox(point, mid) ? point : null;
     return pickArea(point, area) === area ? point : null;
   } catch { return null; }
 }
 
 /** The area and chosen room may reach navigation; the point stays tab-local and is consumed once. */
-export function carryPoint(store: TabStore | undefined, point: MapPoint, area: string, now = Date.now(), multiplayer: MultiplayerChoice = { on: false, room: null }): boolean {
-  try { if (!store) return false; store.setItem(START_HERE_KEY, JSON.stringify({ e: point.e, n: point.n, area, time: now, multiplayer })); return true; }
-  catch { return false; }
+export function carryPoint(
+  store: TabStore | undefined,
+  point: MapPoint,
+  area: string,
+  now = Date.now(),
+  multiplayer: MultiplayerChoice = { on: false, room: null },
+  stored?: StoredMultiplayerChoice | null,
+  unstarted?: boolean,
+): boolean {
+  try {
+    if (!store) return false;
+    const payload = {
+      e: point.e, n: point.n, area, time: now, multiplayer,
+      ...(stored !== undefined ? { stored } : {}),
+      ...(unstarted !== undefined ? { unstarted } : {}),
+    };
+    store.setItem(START_HERE_KEY, JSON.stringify(payload));
+    return true;
+  } catch { return false; }
 }
 
 function applyMultiplayerChoice(query: URLSearchParams, multiplayer: MultiplayerChoice): void {
@@ -260,7 +311,7 @@ interface StartHereOptions {
   boundsExtension?: Bounds | null;
   mid?: MidBox | null;
   readAreaBoxes?: () => Promise<readonly { id: string; box: MidBox }[]>;
-  multiplayer?: { readonly choice: MultiplayerChoice; readonly storedChoice: MultiplayerChoice | null; restoreChoice(choice: MultiplayerChoice): void } | null;
+  multiplayer?: { readonly choice: MultiplayerChoice; readonly storedChoice: MultiplayerChoice | null; readonly storedSnapshot?: StoredMultiplayerChoice | null; readonly observedSnapshot?: StoredMultiplayerChoice | null; readonly unstartedOverride?: boolean; restoreChoice(choice: MultiplayerChoice): void } | null;
   place: (start: RoadStart) => boolean;
 }
 /** Main's only integration call. No location read until a tap, no point in a URL,
@@ -325,7 +376,15 @@ export function startHere(options: StartHereOptions): void {
         if (!area) { say(OUTSIDE); start.click(); return; }
         if (area === options.area) { begin(result.point); return; }
         const multiplayer = options.multiplayer?.choice ?? { on: false, room: null };
-        if (!carryPoint(store, result.point, area, Date.now(), multiplayer)) { say('This tab cannot carry your location to another area.' + USUAL); start.click(); return; }
+        const stored = options.multiplayer
+          ? (options.multiplayer.observedSnapshot !== undefined
+            ? options.multiplayer.observedSnapshot
+            : options.multiplayer.storedSnapshot !== undefined
+              ? options.multiplayer.storedSnapshot
+              : (options.multiplayer.storedChoice ? { choice: options.multiplayer.storedChoice, at: null } : null))
+          : undefined;
+        const unstarted = options.multiplayer?.unstartedOverride === true ? true : undefined;
+        if (!carryPoint(store, result.point, area, Date.now(), multiplayer, stored, unstarted)) { say('This tab cannot carry your location to another area.' + USUAL); start.click(); return; }
         generation++;
         location.assign(startHereAddress(options.site, area, new URL(location.href), multiplayer));
       };
@@ -348,7 +407,10 @@ export function startHere(options: StartHereOptions): void {
     queueMicrotask(() => {
       if (token !== generation) return;
       if (options.multiplayer) {
-        options.multiplayer.restoreChoice(options.multiplayer.storedChoice ?? pending.multiplayer);
+        const arrived = options.multiplayer.storedSnapshot !== undefined
+          ? options.multiplayer.storedSnapshot
+          : (options.multiplayer.storedChoice ? { choice: options.multiplayer.storedChoice, at: null } : null);
+        options.multiplayer.restoreChoice(resolveStartHereMultiplayer(pending.multiplayer, arrived, pending.stored, pending.unstarted === true));
         // Remove stale invitation/override parameters too, so a later reload keeps this choice.
         // Only multiplayer settings enter the URL; the point is never passed to history.
         const url = new URL(location.href);
