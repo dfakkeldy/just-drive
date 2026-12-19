@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
 """Check road width and middle-line corrections against rules 1 to 8 and rulings."""
-import copy, json, math, sys
+import ast, copy, io, json, math, sys, types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'pipeline'))
+import dashcam_corrections
 from dashcam_corrections import correct_road_widths
 
 FAILURES = []
 
 
 def check(ok, msg):
-    if not ok:
-        FAILURES.append(msg)
-        print(f'FAIL {msg}', file=sys.stderr)
+    if not ok: FAILURES.append(msg); print(f'FAIL {msg}', file=sys.stderr)
 def poly_len(pts): return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
 def stations(pts):
     out = [0.0]
     for a, b in zip(pts, pts[1:]): out.append(out[-1] + math.dist(a, b))
     return out
-
-
+def list_ids(obj):
+    if isinstance(obj, list): return {id(obj)} | set().union(*(list_ids(x) for x in obj))
+    return set().union(*(list_ids(v) for v in obj.values())) if isinstance(obj, dict) and obj else set()
 def project_pt(p, pts):
     best, along = (math.inf, 0.0), 0.0
     for a, b in zip(pts, pts[1:]):
@@ -32,23 +32,16 @@ def project_pt(p, pts):
             if d < best[0]: best = (d, along + t * seg)
             along += seg
     return best
-
-
 def turn_deg(a, b, c):
     ux, uy, vx, vy = b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]
     lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
     return 0.0 if not lu or not lv else math.degrees(math.acos(max(-1.0, min(1.0, (ux * vx + uy * vy) / (lu * lv)))))
-
-
 def last_turn(pts, end):
-    if len(pts) < 3: return 0.0
-    return turn_deg(pts[0], pts[1], pts[2]) if end == 0 else turn_deg(pts[-3], pts[-2], pts[-1])
-def old_turn_near(p, old_pts, radius=6.0):
+    return 0.0 if len(pts) < 3 else (turn_deg(pts[0], pts[1], pts[2]) if end == 0 else turn_deg(pts[-3], pts[-2], pts[-1]))
+def old_turn_near(p, old_pts, radius=10.0):
     return max((turn_deg(a, b, c) for a, b, c in zip(old_pts, old_pts[1:], old_pts[2:]) if math.dist(p, b) <= radius), default=0.0)
 def make_road(rid, name, pts, hw=3.6, kind=1, bridge=False, **extra):
     return dict(id=rid, name=name, kind=kind, halfWidth=hw, bridge=bridge, pts=pts, washboard=False, **extra)
-
-
 def seg_cross(a, b, c, d):
     ax, ay, bx, by = b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]
     denom = ax * by - ay * bx
@@ -58,13 +51,22 @@ def seg_cross(a, b, c, d):
     return (t, [a[0] + t * ax, a[1] + t * ay]) if 0.0 <= t <= 1.0 and 0.0 <= u <= 1.0 else None
 
 
-def find_crossing(pts, new_line, end):
-    """Return (seg_index, point) for the crossing closest along `pts` to `end`, or None."""
+def find_crossing(pts, new_line, end, limit=15.0):
+    """Return (seg_index, point) for the crossing nearest `end` within `limit` m along `pts`, or None."""
+    walked = 0.0
     for i in (range(len(pts) - 1) if end == 0 else range(len(pts) - 2, -1, -1)):
-        hits = [res for c, d in zip(new_line, new_line[1:]) if (res := seg_cross(pts[i], pts[i + 1], c, d))]
-        if hits:
-            _, pt = min(hits, key=lambda h: h[0]) if end == 0 else max(hits, key=lambda h: h[0])
-            return i, pt
+        if walked >= limit: break
+        a, b = pts[i], pts[i + 1]
+        seg = math.dist(a, b)
+        hits = []
+        for c, d in zip(new_line, new_line[1:]):
+            res = seg_cross(a, b, c, d)
+            if res:
+                t, pt = res
+                along = walked + (t * seg if end == 0 else (1.0 - t) * seg)
+                if along <= limit + 1e-9: hits.append((along, pt))
+        if hits: return i, min(hits, key=lambda h: h[0])[1]
+        walked += seg
     return None
 
 
@@ -96,10 +98,7 @@ def check_outer(label, side, piece, old_pts, st, cut_s, old_hw):
         check(piece['pts'][-len(kept):] == kept, f'{label} [rule-3-end-pts]: outer end altered ({len(kept)} pts)')
         _, cut_got = project_pt(piece['pts'][0], old_pts)
     max_off = max(project_pt(q, old_pts)[0] for q in piece['pts'])
-    check(max_off <= 0.01 and abs(cut_got - cut_s) <= 0.05,
-          f'{label} [rule-3-{side}-cut]: cut at s={cut_got:.2f} m (max off {max_off:.4f} m), want {cut_s:.2f} m')
-
-
+    check(max_off <= 0.01 and abs(cut_got - cut_s) <= 0.05, f'{label} [rule-3-{side}-cut]: cut at s={cut_got:.2f} m (max off {max_off:.4f} m), want {cut_s:.2f} m')
 def check_taper(label, side, pieces, old_w, new_w, avail):
     if avail <= 0: return
     check(len(pieces) >= 1, f'{label} [rule-5-taper]: {side} has {len(pieces)} taper pieces for {avail:.2f} m')
@@ -112,18 +111,16 @@ def check_taper(label, side, pieces, old_w, new_w, avail):
     # Order full widths (2 * halfWidth) from old width toward new width.
     taper_ws = [2.0 * p['halfWidth'] for p in (pieces if side == 'start' else reversed(pieces))]
     ws = [old_w, *taper_ws, new_w]
-    steps = [b - a for a, b in zip(ws, ws[1:])]
-    sign = 1.0 if new_w >= old_w else -1.0
+    steps, sign = [b - a for a, b in zip(ws, ws[1:])], (1.0 if new_w >= old_w else -1.0)
     if abs(new_w - old_w) > 1e-9:
-        min_signed = min(s * sign for s in steps)
-        check(min_signed > 0, f'{label} [rule-5-monotone]: {side} min signed width step {min_signed:.3f} m <= 0')
+        min_s = min(s * sign for s in steps)
+        check(min_s > 0, f'{label} [rule-5-monotone]: {side} min signed width step {min_s:.3f} m <= 0')
     max_step = max(abs(s) for s in steps)
     check(max_step <= 1.0 + 1e-6, f'{label} [rule-5-width-step]: {side} max width step {max_step:.3f} m (half {max_step / 2:.3f} m) > 1.0 m')
     if len(taper_ws) >= 2:
         inner = [abs(b - a) for a, b in zip(taper_ws, taper_ws[1:])]
-        spread = max(inner) - min(inner)
+        spread, end_diff = max(inner) - min(inner), abs(abs(taper_ws[0] - old_w) - abs(new_w - taper_ws[-1]))
         check(spread <= 0.05, f'{label} [rule-5-even-widths]: {side} inner width step spread {spread:.3f} m > 0.05 m')
-        end_diff = abs(abs(taper_ws[0] - old_w) - abs(new_w - taper_ws[-1]))
         check(end_diff <= 0.05, f'{label} [rule-5-even-ends]: {side} end width steps differ by {end_diff:.3f} m')
 
 
@@ -143,24 +140,25 @@ def check_side_street(label, old_r, new_r, old_pts, combined, lo_chg, hi_chg, ke
     old_p, new_p = old_r['pts'], new_r['pts']
     check(len(new_p) >= 2, f'{label} [rule-7-pts]: road {rid} has {len(new_p)} pts (< 2)')
     if len(new_p) < 2: return
-    # Check each eligible end against rule 7 cases (a), (b), (c), turn limit, and 0.5 m spacing.
+    # R1/R2: reconnected side streets stay at least 1.0 m apart.
     min_seg = min(math.dist(u, v) for u, v in zip(new_p, new_p[1:]))
-    check(min_seg >= 0.5 - 1e-6, f'{label} [rule-7-spacing]: road {rid} shortest segment {min_seg:.3f} m < 0.5 m')
+    check(min_seg >= 1.0 - 1e-6, f'{label} [rule-7-spacing]: road {rid} shortest segment {min_seg:.3f} m < 1.0 m')
     for end in ends:
-        gap = project_pt(old_p[end], combined)[0]
-        d_end = project_pt(new_p[end], combined)[0]
+        gap, d_end = project_pt(old_p[end], combined)[0], project_pt(new_p[end], combined)[0]
         check(d_end <= 0.05 + 1e-6, f'{label} [rule-7-snap]: road {rid} end {end} is {d_end:.4f} m off new line (> 0.05 m)')
         old_t, new_t = last_turn(old_p, end), last_turn(new_p, end)
         check(new_t <= old_t + 60.0 + 1e-6, f'{label} [rule-7-turn]: road {rid} end {end} turn {new_t:.2f} deg > {old_t + 60.0:.2f} deg (old {old_t:.2f} deg)')
         if len(ends) != 1: continue
         if gap <= 0.05:
-            check(len(new_p) == len(old_p) and (new_p[1:] == old_p[1:] if end == 0 else new_p[:-1] == old_p[:-1]),
-                  f'{label} [rule-7-online]: road {rid} altered other points despite {gap:.3f} m gap')
+            check(new_p == old_p, f'{label} [rule-7-online]: road {rid} changed despite {gap:.3f} m gap')
             continue
-        cross = find_crossing(old_p, combined, end)
+        cross = find_crossing(old_p, combined, end, limit=15.0)
         if cross is not None:
             seg_i, cross_pt = cross
-            kept = old_p[seg_i + 1:] if end == 0 else old_p[:seg_i + 1]
+            kept = list(old_p[seg_i + 1:] if end == 0 else old_p[:seg_i + 1])
+            # R2: an old point less than 1.0 m from the crossing may be dropped (never below 2 points).
+            while len(kept) > 1 and math.dist(cross_pt, kept[0 if end == 0 else -1]) < 1.0:
+                kept.pop(0 if end == 0 else -1)
             got_kept = new_p[1:] if end == 0 else new_p[:-1]
             check(len(new_p) == len(kept) + 1, f'{label} [rule-7a-count]: road {rid} has {len(new_p)} pts, want {len(kept) + 1}')
             check(got_kept == kept, f'{label} [rule-7a-keep]: road {rid} did not keep exact points past crossing')
@@ -194,16 +192,15 @@ def verify_case(label, roads_in, area, street, target_id, observations=None):
     first_matches = [r for r in out if r['id'] == target_id]
     new_pieces = sorted((r for r in out if r['id'] > max_old_id), key=lambda r: r['id'])
     check(len(first_matches) == 1, f'{label} [rule-3-orig-id]: expected 1 road with id {target_id}, got {len(first_matches)}')
-    if len(first_matches) != 1: return None
+    if len(first_matches) != 1: return None, out
     ordered, key = [first_matches[0], *new_pieces], f'width:{street["name"]}'
     missing_tag = sum(r.get('correction') != key for r in ordered)
     check(missing_tag == 0, f'{label} [rule-8-tag]: {missing_tag}/{len(ordered)} target pieces missing correction={key!r}')
-    old_pts = old_target['pts']
-    st, total_len = stations(old_pts), poly_len(old_pts)
+    old_pts, st, total_len = old_target['pts'], stations(old_target['pts']), poly_len(old_target['pts'])
     d0, d1 = math.dist(ordered[0]['pts'][0], old_pts[0]), math.dist(ordered[-1]['pts'][-1], old_pts[-1])
     check(d0 <= 1e-6, f'{label} [rule-3-first-point]: original id {target_id} starts {d0:.4f} m off old start')
     check(d1 <= 1e-6, f'{label} [rule-3-last-point]: last piece {ordered[-1]["id"]} ends {d1:.4f} m off old end')
-    # Rule 6: chaining, 1 m point spacing, and 8-degree turn limit at new points.
+    # Rule 6 / R1: chaining, 1 m spacing, and turn <= old_turn_within_10m + 8 deg.
     for a, b in zip(ordered, ordered[1:]):
         gap = math.dist(a['pts'][-1], b['pts'][0])
         check(gap == 0.0, f'{label} [rule-6-chain]: piece {a["id"]} to {b["id"]} gap {gap:.6f} m != 0')
@@ -212,7 +209,7 @@ def verify_case(label, roads_in, area, street, target_id, observations=None):
     combined = ordered[0]['pts'] + [q for p in ordered[1:] for q in p['pts'][1:]]
     worst = (0.0, 8.0, None)
     for a, b, c in zip(combined, combined[1:], combined[2:]):
-        ang, lim = turn_deg(a, b, c), max(8.0, old_turn_near(b, old_pts) + 1e-6)
+        ang, lim = turn_deg(a, b, c), old_turn_near(b, old_pts, 10.0) + 8.0 + 1e-6
         if ang - lim > worst[0] - worst[1]: worst = (ang, lim, b)
     check(worst[0] <= worst[1], f'{label} [rule-6-turn]: max turn {worst[0]:.2f} deg > {worst[1]:.2f} deg at {worst[2]}')
     # Rule 4: middle piece follows line, uses data halfWidth, keeps all other fields.
@@ -223,7 +220,7 @@ def verify_case(label, roads_in, area, street, target_id, observations=None):
     want_line = street['line'] if forward else list(reversed(street['line']))
     mids = [i for i, p in enumerate(ordered) if abs(p['halfWidth'] - street['halfWidth']) <= 1e-9]
     check(len(mids) == 1, f'{label} [rule-4-middle]: expected 1 piece with halfWidth={street["halfWidth"]}, got {len(mids)}')
-    if len(mids) != 1: return ordered
+    if len(mids) != 1: return ordered, out
     mid_idx, mid = mids[0], ordered[mids[0]]
     e0, e1 = math.dist(mid['pts'][0], want_line[0]), math.dist(mid['pts'][-1], want_line[-1])
     check(max(e0, e1) <= 1e-6, f'{label} [rule-4-ends]: middle ends off data line by ({e0:.4f}, {e1:.4f}) m')
@@ -240,24 +237,89 @@ def verify_case(label, roads_in, area, street, target_id, observations=None):
     if has_post: check_outer(label, 'end', ordered[-1], old_pts, st, s_hi + taper, old_target['halfWidth'])
     check_taper(label, 'start', ordered[1:mid_idx] if has_pre else ordered[:mid_idx], 2.0 * old_target['halfWidth'], 2.0 * street['halfWidth'], min(taper, s_lo))
     check_taper(label, 'end', ordered[mid_idx + 1:-1] if has_post else ordered[mid_idx + 1:], 2.0 * old_target['halfWidth'], 2.0 * street['halfWidth'], min(taper, total_len - s_hi))
-    # Rule 7: side streets (a) cut at crossing, (b) move end < 1 m, (c) add one point; bridges untouched.
+    # Rule 7: side streets (a) cut within 15 m, (b) move end < 1 m, (c) add point; bridges untouched.
     lo_chg, hi_chg, by_id = max(0.0, s_lo - taper), min(total_len, s_hi + taper), {r['id']: r for r in out}
     for old_r in before:
         if old_r['id'] == target_id: continue
         new_r = by_id.get(old_r['id'])
         check(new_r is not None, f'{label} [rule-7-id]: other road {old_r["id"]} missing or id changed')
         if new_r is not None: check_side_street(label, old_r, new_r, old_pts, combined, lo_chg, hi_chg, key)
-    return ordered
+    return ordered, out
 
 
-def expect_value_error(label, roads_in, area, obs):
-    before = copy.deepcopy(roads_in)
+def check_no_shared_lists(label, roads_in, out, target_id, obs_obj):
+    """R7: output must not share any list object with observations or changed input roads."""
+    shared_obs = list_ids(out) & list_ids(obs_obj)
+    check(not shared_obs, f'{label} [r7-shared-obs]: output shares {len(shared_obs)} list object(s) with observations')
+    by_id = {r['id']: r for r in out}
+    changed_in = [r for r in roads_in if r['id'] == target_id or by_id.get(r['id']) != r]
+    shared_in = list_ids(out) & list_ids(changed_in)
+    check(not shared_in, f'{label} [r7-shared-input]: output shares {len(shared_in)} list object(s) with changed input roads')
+
+
+def expect_refuse(label, roads_in, area, obs, names, extra_token=None):
+    """Require a ValueError naming the street (and optional side-street id) with a plain reason."""
+    before, names = copy.deepcopy(roads_in), ((names,) if isinstance(names, str) else tuple(names))
     try:
         correct_road_widths(roads_in, area, obs)
-    except ValueError:
+    except ValueError as err:
+        msg = str(err)
         check(roads_in == before, f'{label} [input-immutable]: input mutated before ValueError')
+        check(any(n in msg for n in names), f'{label} [refuse-name]: ValueError {msg!r} does not name {names}')
+        check(len(msg.strip()) > min(len(n) for n in names) + 2, f'{label} [refuse-reason]: ValueError {msg!r} lacks a plain reason')
+        if extra_token is not None:
+            check(str(extra_token) in msg, f'{label} [refuse-id]: ValueError {msg!r} does not name side street id {extra_token}')
         return
-    check(False, f'{label} [rule-2-error]: expected ValueError, got normal return')
+    except Exception as err:
+        check(False, f'{label} [refuse-type]: got {type(err).__name__} ({err}), want ValueError naming {names}')
+        return
+    check(False, f'{label} [refuse-none]: expected ValueError naming {names}, got normal return')
+
+
+def check_road_bed_guard():
+    """Execute the real MMM_ROAD_BED block from pipeline/23_bake_roads.py against stubbed road_ground."""
+    tree = ast.parse((ROOT / 'pipeline/23_bake_roads.py').read_text(), filename='pipeline/23_bake_roads.py')
+    main_fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'main')
+    stmts = next(n for n in main_fn.body if isinstance(n, ast.With)).body
+    start_i = max(i for i, s in enumerate(stmts) if isinstance(s, ast.Assign) and 'correct_road_widths' in ast.unparse(s)) + 1
+    end_i = max(i for i, s in enumerate(stmts) if isinstance(s, ast.If) and 'MMM_ROAD_BED' in ast.unparse(s))
+    block = ast.Module(body=stmts[start_i:end_i + 1], type_ignores=[])
+    helpers = ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name != 'main'], type_ignores=[])
+
+    def run_snippet(roads, bed_env):
+        moved = []
+        rg = types.ModuleType('road_ground')
+        rg.DemSampler, rg.keep_lines_before = (lambda *a, **k: None), (lambda *a, **k: {})
+        def spy_move(*a, **k): moved.append(True); raise RuntimeError('SENTINEL_MOVE_TO_BED')
+        rg.move_to_bed = spy_move
+        bs = types.ModuleType('bridge_spans')
+        bs.source_bridges = bs.recover_bridge_spans = bs.inferred_bridge_spans = bs.bridge_keep_boxes = lambda *a, **k: []
+        ns = dict(os=types.SimpleNamespace(environ={'MMM_ROAD_BED': '1'} if bed_env else {}), json=json,
+                  open=lambda *a, **k: io.StringIO('{"elements":[]}'), RAW='raw', manifest={'mid': [0, 0, 1, 1]},
+                  AREA=types.SimpleNamespace(id='pointtupper', keep_roads=(), elevation=lambda *a: 'dtm'),
+                  terrain=types.SimpleNamespace(OVERVIEW='.'), roads=copy.deepcopy(roads), finish_observed_roads=lambda r, *a: r)
+        prev = {k: sys.modules.get(k) for k in ('road_ground', 'bridge_spans')}
+        sys.modules['road_ground'], sys.modules['bridge_spans'] = rg, bs
+        try:
+            exec(compile(helpers, 'pipeline/23_bake_roads.py', 'exec'), ns)
+            ns['transform'] = lambda: types.SimpleNamespace(TransformPoint=lambda x, y: (x, y, 0))
+            exec(compile(block, 'pipeline/23_bake_roads.py', 'exec'), ns)
+            return None, bool(moved)
+        except BaseException as exc: return exc, bool(moved)
+        finally:
+            for k, v in prev.items():
+                if v is None: sys.modules.pop(k, None)
+                else: sys.modules[k] = v
+
+    w_roads = [make_road(1, 'Reeves Street', [[0.0, 0.0], [10.0, 0.0]], correction='width:Reeves Street')]
+    n_roads = [make_road(1, 'Other Road', [[0.0, 0.0], [10.0, 0.0]], correction='16nov:Other Road')]
+    exc, moved = run_snippet(w_roads, True)
+    ok_stop = (not moved) and isinstance(exc, (RuntimeError, ValueError, SystemExit)) and 'SENTINEL_MOVE_TO_BED' not in str(exc) and bool(str(exc).strip())
+    check(ok_stop, f'r8-bed-guard [r8-width-stop]: MMM_ROAD_BED=1 with width: road got moved={moved}, exc={exc!r}')
+    exc2, moved2 = run_snippet(n_roads, True)
+    check(moved2 and 'SENTINEL_MOVE_TO_BED' in str(exc2), f'r8-bed-guard [r8-nonwidth-ok]: MMM_ROAD_BED=1 without width: got moved={moved2}, exc={exc2!r}')
+    exc3, moved3 = run_snippet(w_roads, False)
+    check(exc3 is None and not moved3, f'r8-bed-guard [r8-bed-off]: MMM_ROAD_BED unset got moved={moved3}, exc={exc3!r}')
 
 
 def main():
@@ -284,12 +346,12 @@ def main():
         check(got is not roads, f'{tag} [rule-1-new-list]: returned same list object')
         check(got == snap and roads == snap, f'{tag} [rule-1-unchanged]: output or input changed ({len(got)} vs {len(snap)})')
     # Rule 2 error cases: missing road, bridge only, > 6 m away, two matches.
-    expect_value_error('missing-road', [make_road(1, 'Other Road', straight)], 'test', obs)
-    expect_value_error('bridge-only', [make_road(1, 'Main Street', straight, bridge=True)], 'test', obs)
-    expect_value_error('too-far', [make_road(1, 'Main Street', [[float(x), 9.0] for x in range(0, 301, 10)])], 'test', obs)
-    expect_value_error('two-matches', [make_road(1, 'Main Street', straight),
-                                       make_road(2, 'Main Street', [[float(x), 4.0] for x in range(0, 301, 10)])], 'test', obs)
-    verify_case('straight', roads, 'test', street, 10, obs)
+    expect_refuse('missing-road', [make_road(1, 'Other Road', straight)], 'test', obs, 'Main Street')
+    expect_refuse('bridge-only', [make_road(1, 'Main Street', straight, bridge=True)], 'test', obs, 'Main Street')
+    expect_refuse('too-far', [make_road(1, 'Main Street', [[float(x), 9.0] for x in range(0, 301, 10)])], 'test', obs, 'Main Street')
+    expect_refuse('two-matches', [make_road(1, 'Main Street', straight),
+                                  make_road(2, 'Main Street', [[float(x), 4.0] for x in range(0, 301, 10)])], 'test', obs, 'Main Street')
+    _, straight_out = verify_case('straight', roads, 'test', street, 10, obs)
     # Road drawn in the opposite direction to the data line.
     rev_roads = [
         make_road(30, 'Main Street', list(reversed(straight)), pavement='double-yellow'),
@@ -297,6 +359,61 @@ def main():
         make_road(32, 'North Lane', [[160.0, 0.0], [160.0, 20.0], [160.0, 40.0]], hw=3.0, kind=2),
     ]
     verify_case('reversed', rev_roads, 'test', street, 30, obs)
+    # Round 2 cases (R1 to R8).
+    check_no_shared_lists('r7-no-sharing', roads, straight_out, 10, obs)
+    # R4: shallow side street near road end with no allowed joining point.
+    short_old = [[float(x), 0.0] for x in range(0, 101, 10)]
+    short_st = dict(area='test', name='Main Street', halfWidth=3.6, taper=40, line=[[float(x), 2.0] for x in range(0, 101, 10)])
+    expect_refuse('r4-shallow', [make_road(10, 'Main Street', short_old),
+                                 make_road(11, 'Shallow Lane', [[60.0, -3.5], [80.0, -1.75], [99.8, 0.0]], hw=3.0, kind=2)],
+                  'test', dict(streets=[short_st]), 'Main Street')
+    # R4: stub pointing away (either a clear refusal or a valid non-folding join is fine).
+    stub_in = [make_road(10, 'Main Street', straight), make_road(11, 'Stub Lane', [[150.0, 1.5], [150.0, 0.0]], hw=3.0, kind=2)]
+    stub_snap = copy.deepcopy(stub_in)
+    try:
+        stub_out = correct_road_widths(stub_in, 'test', obs)
+    except ValueError as err:
+        check(stub_in == stub_snap, 'r4-stub [input-immutable]: input mutated before ValueError')
+        check('Main Street' in str(err), f'r4-stub [refuse-name]: ValueError {str(err)!r} does not name Main Street')
+    except Exception as err:
+        check(False, f'r4-stub [refuse-type]: got {type(err).__name__} ({err}), want ValueError or valid join')
+    else:
+        s_pts = next(r['pts'] for r in stub_out if r['id'] == 11)
+        m_pts = next(r['pts'] for r in stub_out if abs(r['halfWidth'] - 7.55) <= 1e-9)
+        min_s = min((math.dist(u, v) for u, v in zip(s_pts, s_pts[1:])), default=0.0)
+        max_t = max((turn_deg(a, b, c) for a, b, c in zip(s_pts, s_pts[1:], s_pts[2:])), default=0.0)
+        end_d = min(project_pt(s_pts[0], m_pts)[0], project_pt(s_pts[-1], m_pts)[0])
+        check(len(s_pts) >= 2 and min_s >= 1.0 - 1e-6 and max_t <= 60.0 + 1e-6 and end_d <= 0.05 + 1e-6,
+              f'r4-stub [join]: bad stub pts={len(s_pts)} min_seg={min_s:.3f} m max_turn={max_t:.1f} deg end_off={end_d:.3f} m')
+    # R2/R4: two-point side street that would collapse below 2 points or 1 m.
+    st_26 = dict(area='test', name='Main Street', halfWidth=7.55, taper=40, line=[[float(x), 2.6] for x in range(100, 201, 10)])
+    expect_refuse('r2-collapse', [make_road(10, 'Main Street', straight),
+                                  make_road(11, 'Short Stub', [[150.0, 0.0], [150.0, 2.9]], hw=3.0, kind=2)],
+                  'test', dict(streets=[st_26]), 'Main Street', extra_token=11)
+    # R2: rule 7(a) drops an old vertex less than 1.0 m from the crossing (keeps >= 2 points).
+    verify_case('r2-drop-close', [make_road(10, 'Main Street', straight),
+                                  make_road(11, 'Close Cross', [[185.0, 40.0], [185.0, 2.6], [185.0, 0.0]], hw=3.0, kind=2)],
+                'test', street, 10, obs)
+    # R1: sharp turn where taper meets line (5 m shift in 12 m).
+    sharp_st = dict(area='test', name='Main Street', halfWidth=4.0, taper=40, line=[[12.0, 5.0]] + [[float(x), 5.0] for x in range(20, 201, 10)])
+    expect_refuse('r1-sharp-taper', [make_road(10, 'Main Street', straight, hw=3.6)], 'test', dict(streets=[sharp_st]), 'Main Street')
+    # R5: two streets whose changed parts touch.
+    touch_roads = [make_road(10, 'First Street', straight), make_road(20, 'Second Street', [[float(x), 0.0] for x in range(300, 601, 10)])]
+    touch_obs = dict(streets=[
+        dict(area='test', name='First Street', halfWidth=7.55, taper=40, line=[[float(x), 2.0] for x in range(180, 281, 10)]),
+        dict(area='test', name='Second Street', halfWidth=7.55, taper=40, line=[[float(x), 2.0] for x in range(320, 421, 10)]),
+    ])
+    expect_refuse('r5-touching', touch_roads, 'test', touch_obs, ('First Street', 'Second Street'))
+    # R3: looping side street crossing far away (> 15 m) keeps its far part.
+    loop_pts = [[150.0, 0.0], [150.0, -30.0], [280.0, -30.0], [280.0, 30.0]]
+    verify_case('r3-far-loop', [make_road(10, 'Main Street', straight), make_road(11, 'Loop Road', loop_pts, hw=3.0, kind=2)],
+                'test', street, 10, obs)
+    # R6: line starting 0 m and 0.5 m from road end with 2 m shift.
+    for tag, x0 in (('r6-start-0m', 0.0), ('r6-start-0.5m', 0.5)):
+        st_r6 = dict(area='test', name='Main Street', halfWidth=3.6, taper=40, line=[[x0, 2.0]] + [[float(x), 2.0] for x in range(10, 101, 10)])
+        expect_refuse(tag, [make_road(10, 'Main Street', straight)], 'test', dict(streets=[st_r6]), 'Main Street')
+    # R8: MMM_ROAD_BED=1 guard in pipeline/23_bake_roads.py.
+    check_road_bed_guard()
     # Real observed_road_widths.json shifted 2 m sideways and extended 200 m at both ends.
     reeves = json.loads((ROOT / 'pipeline/observed_road_widths.json').read_text())['streets'][0]
     shifted = offset_and_extend(reeves['line'], shift=2.0, ext=200.0, step=10.0)
@@ -307,7 +424,9 @@ def main():
         make_road(52, 'Side North', [list(mid_pt), [mid_pt[0], mid_pt[1] + 15.0], [mid_pt[0], mid_pt[1] + 30.0]], hw=3.0, kind=2),
         make_road(53, reeves['name'], [list(p) for p in reeves['line']], hw=3.6, kind=1, bridge=True),
     ]
-    verify_case('shifted-reeves', shifted_roads, reeves['area'], reeves, 50)
+    _, shifted_out = verify_case('shifted-reeves', shifted_roads, reeves['area'], reeves, 50)
+    if getattr(dashcam_corrections, 'WIDTHS', None) is not None:
+        check_no_shared_lists('r7-default-widths', shifted_roads, shifted_out, 50, dashcam_corrections.WIDTHS)
     # Optional real baked roads when data/ exists.
     baked = ROOT / 'data/baked/areas/pointtupper/roads.json'
     if baked.is_file():
@@ -317,17 +436,12 @@ def main():
         check(len(matches) == 1, f'real-pointtupper [rule-2-find]: expected 1 match, got {len(matches)}')
         if len(matches) == 1:
             old_len = poly_len(matches[0]['pts'])
-            pieces = verify_case('real-pointtupper', real_roads, reeves['area'], reeves, matches[0]['id'])
+            pieces, _ = verify_case('real-pointtupper', real_roads, reeves['area'], reeves, matches[0]['id'])
             if pieces:
                 new_len = sum(poly_len(p['pts']) for p in pieces)
                 print(f'INFO real pointtupper {reeves["name"]}: old={old_len:.2f} m, new={new_len:.2f} m, pieces={len(pieces)}')
     else:
         print('SKIP real pointtupper roads: data/baked/areas/pointtupper/roads.json not present')
-    if FAILURES:
-        print(f'FAIL road-widths: {len(FAILURES)} failure(s)', file=sys.stderr)
-        sys.exit(1)
-    print('PASS road-widths: all rules 1-8 and input immutability verified')
-
-
-if __name__ == '__main__':
-    main()
+    if FAILURES: print(f'FAIL road-widths: {len(FAILURES)} failure(s)', file=sys.stderr); sys.exit(1)
+    print('PASS road-widths: all rules 1-8, rulings R1-R8, and input immutability verified')
+if __name__ == '__main__': main()
