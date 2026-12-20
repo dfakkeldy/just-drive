@@ -3,6 +3,7 @@
 // exactly the text it always did. So nothing here is in any shader until `cloudReflections` or `untoned` is called.
 
 import * as THREE from 'three';
+import { ART } from './art-style-choice';
 import { FINISH } from './finish-choice';
 
 export const CLOUD_HEIGHT = 1700, CLOUD_CLEAR = 0.50;   // metres up; how much of the sky stays clear (0 to 1)
@@ -66,6 +67,7 @@ const UNTONE = (exposure: number) => `
   }`;
 /** A colour the canvas shows without the tone curve (a scene's background), run backwards through the curve in place. */
 export function untoneColor(color: THREE.Color, exposure: number): THREE.Color {
+  if (ART) return color;   // an art style has no film curve to undo
   const o = [1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602];   // rows of the curve's output matrix
   const i = [0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777];        // rows of its input matrix
   const solve = (m: number[], v: number[]) => new THREE.Vector3(...v).applyMatrix3(new THREE.Matrix3().set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]).invert()).toArray();
@@ -82,7 +84,7 @@ export function untoneColor(color: THREE.Color, exposure: number): THREE.Color {
  * does nothing, and the material is the one main always had. Call it after the material's own `onBeforeCompile` is set.
  */
 export function untoned<M extends THREE.Material>(material: M, exposure = 0.55): M {
-  if (!FINISH.mode) return material;
+  if (!FINISH.mode || ART) return material;
   const before = material.onBeforeCompile, key = material.customProgramCacheKey;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);

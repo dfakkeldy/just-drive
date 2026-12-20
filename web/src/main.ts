@@ -65,6 +65,7 @@ import { savePicture } from './save-picture';
 import { EdgeSamples, Finish, type CloudLight } from './finish';
 import { FINISH, finishSetting } from './finish-choice';
 import { cloudReflections } from './finish-shaders';
+import { ART, artStyleSetting } from './art-style-choice';
 import { startHere, placeAtStart } from './start-here';
 import { startKey } from './start-key';
 import { startTouchQuality } from './touch-quality';
@@ -73,6 +74,7 @@ import { TallLandmarks } from './tall';
 import { causewayTransmissionFile } from './tall-strait';
 import { FarLand, farSeaVertex, farSeaFragment } from './far-land';
 import { FarTurbines } from './far-turbines';
+import type { ArtLight } from './art-style';
 import { curveSceneMaterials } from './far-materials';
 import { FarVisibility } from './far-visibility';
 import type { FarFile } from './far-rules';
@@ -446,10 +448,13 @@ const picture = chosenPicture ? pictureSetting(renderer, document.getElementById
   (choice, rate) => { if (rate < 30) detail?.nudge(rate); }, touchDevice, touchDevice && LOW) : null;
 const detail = !noHud ? detailSetting(renderer.getContext(), document.getElementById('settings'), document.getElementById('startOver'), LOW, undefined, touchDevice, quality.writable, quality.chosen) : null;
 if (!noHud && FINISH.offered && !LOW && !touchDevice) finishSetting(document.getElementById('settings'), document.getElementById('startOver'), FINISH.mode !== null);
+if (!noHud && !mailMode) artStyleSetting(document.getElementById('settings'), document.getElementById('startOver'), ART, touchDevice);
 if (!noHud) quality.notice(document.getElementById('settings'));
 if (!picture) renderer.setPixelRatio(askedRatio > 0 ? Math.min(askedRatio, 3) : Math.min(devicePixelRatio, LOW ? 1.35 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.55;
+// An art style (art-style-choice.ts) rewrites the shaders, so it must be here before the first material compiles.
+const artFinish = ART ? await import('./art-style').then(m => m.installArtStyle(ART!, renderer, () => shared as unknown as ArtLight)) : null;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(51, 1, LOW ? 0.45 : 0.3, LOW ? 150000 : 400000);
@@ -3544,7 +3549,7 @@ function updateWorld(segment: WorldSegment | 'ending' | 'ending-mirror', dt: num
 // More cost-check choices (tools/finish-cost.mjs): finishType=byte colour store, finishSmooth=0|1 edge smoothing.
 const finishTest = { samples: FINISH.samples,
   type: params.get('finishType') === 'byte' ? THREE.UnsignedByteType : undefined, smooth: params.has('finishSmooth') ? params.get('finishSmooth') === '1' : undefined };
-const finish = FINISH.mode ? new Finish(renderer, FINISH.mode, LOW, !!nightLook, FINISH.clouds ? shared as unknown as CloudLight : null, finishTest) : null;
+const finish = FINISH.mode ? new Finish(renderer, FINISH.mode, LOW, !!nightLook, FINISH.clouds ? shared as unknown as CloudLight : null, finishTest, artFinish) : null;
 // The interiors do not go through the pass. On a canvas without edge samples they bring their own.
 const interiorDraw = !LOW && !FINISH.canvasSamples ? new EdgeSamples(renderer).draw : undefined;
 // The cost check times one world draw from here (dev server only).

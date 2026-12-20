@@ -1,3 +1,4 @@
+import { ART } from './art-style-choice';
 import { pavedTreeCell } from './paved-weight';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -388,6 +389,7 @@ export class Trees {
             : 'vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, leafTint);'));
     };
     this.material.customProgramCacheKey = () => cover ? 'tree-bark-tint-r170-winter' : 'tree-bark-tint-r170';
+    if (ART) this.material.defines = { ...this.material.defines, ART_TREE: '' };   // an art style paints leaves from its own set
     this.farMaterial = this.material.clone();
     this.nearMaterial = this.material.clone();
     // A camera beneath or inside a leaf mass still sees a solid underside.

@@ -1,0 +1,70 @@
+// Which art style this page draws. Nothing chosen means today's look, and then no style code is downloaded or compiled.
+// It is decided once, when the page's modules load, because every shader is written for one style (art-style.ts).
+// So the setting loads the page again, as Low detail does.
+//
+//   style=poster | tide | village   one style for this visit, over the saved choice
+//   style=today                     today's look for this visit
+//
+// The mail game keeps its own look: a style needs the drive-around mode.
+
+import { SAVE_BLOCKED } from './detail';
+import { readMode } from './mode';
+import { qualityStore } from './quality-store';
+import { readSite } from './site';
+
+export const ART_STYLES = [
+  { id: 'poster', label: 'Poster' },
+  { id: 'tide', label: 'Tide' },
+  { id: 'village', label: 'Toy village' },
+] as const;
+export type ArtStyleId = typeof ART_STYLES[number]['id'];
+
+const KEY = 'mmm.style';
+const known = (value: string | null | undefined): ArtStyleId | null => ART_STYLES.find(style => style.id === value)?.id ?? null;
+
+/** `drive` is true in the drive-around mode. An unknown name in the address gives today's look. */
+export function artStyleChoice(params: URLSearchParams, drive: boolean, saved: string | null): ArtStyleId | null {
+  if (!drive) return null;
+  return known(params.has('style') ? params.get('style') : saved);
+}
+
+export const ART: ArtStyleId | null = (() => {
+  if (typeof document === 'undefined' || typeof location === 'undefined') return null;
+  try {
+    // Only the game page has styles (index.html, the canvas with id "c"), not the car and truck pages.
+    if (!document.getElementById('c')) return null;
+    const params = new URLSearchParams(location.search), site = readSite(location.hostname, location.pathname, params);
+    return artStyleChoice(params, readMode(params, undefined, site) === 'explore', qualityStore().read(KEY) ?? null);
+  } catch { return null; }
+})();
+
+/** The list in the settings panel, before `before`. A choice is saved and the page loads again (`go`; a test gives another). */
+export function artStyleSetting(panel: HTMLElement | null, before: HTMLElement | null, current: ArtStyleId | null, touch: boolean,
+  go: (search: string) => void = search => { if ('?' + search === location.search || !search && !location.search) location.reload(); else location.search = search; }): void {
+  if (!panel) return;
+  const group = Object.assign(document.createElement('div'), { id: 'artStyle' });
+  group.style.cssText = 'margin-top:12px';
+  const label = Object.assign(document.createElement('label'), { textContent: 'Art style' });
+  label.style.cssText = 'display:flex;align-items:center;gap:8px;margin:0';
+  const list = document.createElement('select');
+  list.style.cssText = 'flex:1;width:auto;font:inherit' + (touch ? ';min-height:44px' : '');
+  for (const { id, label: text } of [{ id: '', label: 'Today' }, ...ART_STYLES]) {
+    const option = document.createElement('option');
+    option.value = id; option.textContent = text;
+    list.append(option);
+  }
+  list.value = current ?? '';
+  label.append(list);
+  const note = Object.assign(document.createElement('small'), { textContent: 'How the drive is drawn. The roads and places stay the same. The page loads again.' });
+  note.style.cssText = 'display:block;margin-top:4px';
+  group.append(label, note);
+  list.addEventListener('change', () => {
+    const want = known(list.value), saved = qualityStore().intend(KEY, want);
+    if (!saved && !want && known(qualityStore().read(KEY))) { list.value = current ?? ''; list.disabled = true; note.textContent = SAVE_BLOCKED; return; }
+    const query = new URLSearchParams(location.search);
+    query.delete('style');
+    if (!saved && want) query.set('style', want);   // a browser that will not save still gets the choice, for this visit
+    go(query.toString());
+  });
+  panel.insertBefore(group, before);
+}
