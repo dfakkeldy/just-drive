@@ -1,0 +1,12 @@
+import type * as THREE from 'three';
+
+/** Labels for an art style. A style must know a house, the church or the player's car without guessing from paint.
+ * The label is a glow too faint to see (about 1/3300 of white) in the material's emissive colour. That is a value the
+ * shader already has, so a label costs no shader program, which matters on a phone. art-style.ts reads it back and
+ * takes it away again. With no style chosen, nothing is labelled. */
+export const artTags = { on: false };
+export const ART_TAG = { building: 0x010000, landmark: 0x000100, car: 0x000001 } as const;
+
+export function artTag(material: THREE.MeshLambertMaterial | THREE.MeshStandardMaterial, kind: keyof typeof ART_TAG): void {
+  if (artTags.on) material.emissive.setHex(ART_TAG[kind]);
+}

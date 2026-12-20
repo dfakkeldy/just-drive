@@ -11,6 +11,8 @@
  * built instead, with the trim that the mode asks for.
  */
 import { createCar, type Car } from './car';
+import type * as THREE from 'three';
+import { artTag } from './art-tags';
 
 /**
  * The Blender car is the default (14 Nov 2026). To go back to the code car, revert the pull request that made it
@@ -74,9 +76,16 @@ export async function readyMailCar(params: URLSearchParams, low: boolean, limitM
 
 /** The same signature as `createCar`, so the garage can use either. */
 export function buildMailCar(mailTrim = true, cleanText = false): Car {
+  let car: Car | null = null;
   if (blender) {
-    try { return blender.create(mailTrim, cleanText); }
+    try { car = blender.create(mailTrim, cleanText); }
     catch (error) { blender = null; console.warn('The Blender mail car could not be built. The built-in car is used instead.', error); }
   }
-  return createCar(mailTrim, cleanText);
+  car ??= createCar(mailTrim, cleanText);
+  // Both cars name their paint the same: an art style knows the player's car by it (art-tags.ts).
+  car.root.traverse(object => {
+    const own = (object as THREE.Mesh).material;
+    for (const m of Array.isArray(own) ? own : own ? [own] : []) if (m.name === 'Body paint' && 'emissive' in m) artTag(m as THREE.MeshStandardMaterial, 'car');
+  });
+  return car;
 }

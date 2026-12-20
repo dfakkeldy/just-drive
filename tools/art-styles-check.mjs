@@ -68,6 +68,11 @@ function shaders(text){
 function onDemand(main){
   for(const file of ['art-style','art-styles'])for(const m of main.matchAll(new RegExp(`^import (?!type ).*'\\./${file}'`,'gm')))assert.fail('static import: '+m[0]);
   assert.match(main,/ART \? await import\('\.\/art-style'\)/);
+  assert.match(main,/^artTags\.on = ART !== null;$/m,'labels only in a style');
+  const {artTags,artTag,ART_TAG}=load(read('art-tags.ts'),'art-tags.ts'),m={emissive:{hex:0,setHex(h){this.hex=h;}}};
+  artTag(m,'car');assert.equal(m.emissive.hex,0,'today\'s look gets no label');
+  artTags.on=true;artTag(m,'car');assert.equal(m.emissive.hex,ART_TAG.car,'a style labels the car');artTags.on=false;
+  for(const [file,kind] of [['buildings.ts','building'],['landmarks.ts','landmark'],['car-switch.ts','car']])assert.ok(read(file).includes(`'${kind}')`),`${file} labels its ${kind}`);
   const {outputFiles}=buildSync({stdin:{contents:"import { ART } from './art-style-choice';\nif (ART) import('./art-style');",resolveDir:dir,loader:'ts'},bundle:true,splitting:true,format:'esm',outdir:'/unused',write:false,external:['three']});
   const first=outputFiles.find(f=>f.path.endsWith('stdin.js')).text;
   assert.ok(!first.includes('artMood')&&!first.includes('conifer'),'style text or settings are in the first download');
@@ -109,6 +114,7 @@ if(process.argv.includes('--mutations')){
     ['far land lost',1,"swap('vec3 silhouette","swap('vec3  silhouette"],
     ['one sea lost',1,"depthHint, float footprint) {'","depthHint, float foot) {'"],
     ['grass outlined',1,"'gl_FragColor = vec4(col, 0.0);'","'gl_FragColor = vec4(col, 1.0);'"],
+    ['labels in today\'s look',2,'artTags.on = ART !== null;','artTags.on = true;'],
     ['style always loaded',2,"import { ART, ART_OFFERED","import { STYLES } from './art-styles';\nimport { ART, ART_OFFERED"],
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){

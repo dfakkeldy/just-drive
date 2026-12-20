@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { snowRoof } from './weather-surfaces';
+import { artTag } from './art-tags';
 
 export interface Building {
   /** A split group shares one identity; only its largest wing carries the original site. */
@@ -1054,6 +1055,7 @@ export class Buildings {
       geo.setAttribute('normal', new THREE.BufferAttribute(packed, 3, true));
     }
     this.mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    artTag(this.mesh.material as THREE.MeshLambertMaterial, 'building');
     if (winter && snowHeight) {
       const heights = new Float32Array(pos.length / 3);
       heights.set(snowHeight);

@@ -321,6 +321,12 @@ const OPAQUE = /* glsl */ `
   artStrength = 0.25;   // a sign or a label keeps its own colours
   #endif
   vec4 artM = artMood(artSun, artSky);
+  // What the thing is (art-tags.ts): 1 a house, 2 a landmark such as the church, 3 the player's car, 0 not known.
+  float artKind = 0.0;
+  if (max(emissive.r, max(emissive.g, emissive.b)) < 0.0006) {
+    artKind = emissive.r > 0.0001 ? 1.0 : emissive.g > 0.0001 ? 2.0 : emissive.b > 0.0001 ? 3.0 : 0.0;
+    totalEmissiveRadiance -= emissive;
+  }
   #ifdef ART_AIR
   artM.w = ART_SNOW;   // snow on the ground, 0 to 1
   #endif
