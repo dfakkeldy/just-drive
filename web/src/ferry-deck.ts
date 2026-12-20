@@ -4,15 +4,16 @@ export const TRACKS = [-4, 0, 4] as const;
 export const DECK = { halfLength: 46, halfWidth: 8, freeboard: 2.15 };
 export const BRIDGE = { fore: -21.2, aft: -14.8, halfWidth: 7.45, height: 6.4 };
 export const HOUSE = { fore: -19.6, aft: -16.4, halfWidth: 3, door: 1.9 };
-export const STAIRS = { x: -6, width: 2.1, foot: -4, head: BRIDGE.aft, count: 36 };
+export const STAIRS = { x: -6, width: 2.1, foot: -5.4, head: BRIDGE.aft, count: 36 };
 export const SHOW = {
-  audience: { x: -6, z: 13, heading: Math.atan2(6, 2) },
+  audience: { x: -6.65, z: 13, heading: Math.atan2(6.65, 1.83) },
   band: { x: 0, z: 11, width: 2.4, length: 7 },
   cars: [{ x: 4, z: 0 }, { x: 4, z: 20 }], carLength: 45 * 0.3048, thickness: 0.24,
 } as const;
 
 export const GANTRIES = [BRIDGE.fore + 0.55, BRIDGE.aft - 0.55, 25, 31];
 export const FUNNEL = { x: 6.84, z: 0.5, width: 2.3, length: 3.6 };
+export const VENTS = [FUNNEL.z - 2.95, FUNNEL.z + 2.95];
 export const CAPSTANS = [-40, 40];
 export const WALK_RADIUS = 0.32;
 export const EYE = 1.62;
@@ -52,10 +53,10 @@ const lower = [
   ...SHOW.cars.map(c => solid(c.x, c.z, SHOW.thickness, SHOW.carLength)),
   ...[-1, 1].flatMap(s => [
     solid(s * FUNNEL.x, FUNNEL.z, FUNNEL.width, FUNNEL.length),
-    ...[-2.45, 3.45].map(z => solid(s * 7.05, z, 1.4, 1.4)),
+    ...VENTS.map(z => solid(s * 7.05, z, 1.4, 1.4)),
     ...CAPSTANS.map(z => solid(s * 5.95, z, 1.25, 1.25)),
     ...GANTRIES.map(z => solid(s * 7, z, 1.25, 1.1)),
-    ...[-43.6, 43.6].map(z => solid(s * 5.35, z, 0.75, 1.2)),
+    solid(s * 5.35, -44, 0.75, 2), solid(s * 5.35, 43.6, 0.75, 1.2),
   ]),
 ];
 const side = (HOUSE.halfWidth - HOUSE.door / 2) / 2;

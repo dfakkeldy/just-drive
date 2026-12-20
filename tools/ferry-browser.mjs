@@ -51,6 +51,16 @@ async function walk(phone) {
   assert.deepEqual(standing.walk, first.walk);
   assert.ok(first.boat[0] - standing.boat[0] > 5 && first.bow !== standing.bow);
   assert.ok(first.eye.every((x, i) => Math.abs(x - standing.eye[i]) < 1e-5), 'no drift in any direction');
+  const frame = await read(`(() => {
+    const band=mmm.ferry.ride.band.children[0], p=mmm.camera.position.clone(), vertices=band.geometry.attributes.position;
+    let edge=0;
+    for(let i=0;i<vertices.count;i++) {
+      band.localToWorld(p.fromBufferAttribute(vertices,i)).project(mmm.camera);
+      edge=Math.max(edge,Math.abs(p.x),Math.abs(p.y));
+    }
+    return edge;
+  })()`);
+  assert.ok(frame < 0.97, 'each stand-in fits inside the audience frame: ' + frame);
   await shot('audience');
   for (const k of ['KeyM','KeyL','KeyI','KeyF']) await press(k);
   assert.ok((await until(p => p.progress > standing.progress + 0.001, 'no map or replay on deck')).aboard);
@@ -75,19 +85,25 @@ async function walk(phone) {
     console.log(name, label, state.walk);
     return state;
   }
-  // Turn toward the bow using a real drag. Leave the feet alone.
-  const from = { x: Math.floor(width * 0.82), y: 190, id: 2 };
-  const to = { ...from, x: from.x - Math.round(first.heading * Math.min(width, 840) / 3.1), y: 151 };
-  if (phone) {
-    await touches('touchStart', from);
-    await touches('touchMove', to);
-    await touches('touchEnd');
-  } else {
-    for (const [type, pos] of [['mousePressed', from], ['mouseMoved', to], ['mouseReleased', to]]) {
-      await send('Input.dispatchMouseEvent', { type, x: pos.x, y: pos.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  async function look(heading, pitch) {
+    const current = await pose();
+    const scale = Math.min(width, 840) / 3.1;
+    const dx = Math.round((heading - current.heading) * scale), dy = Math.round((current.pitch - pitch) * scale);
+    const from = { x: Math.round((width - dx) / 2), y: Math.round((height - dy) / 2), id: 2 };
+    const to = { ...from, x: from.x + dx, y: from.y + dy };
+    if (phone) {
+      await touches('touchStart', from);
+      await touches('touchMove', to);
+      await touches('touchEnd');
+    } else {
+      for (const [type, point] of [['mousePressed', from], ['mouseMoved', to], ['mouseReleased', to]]) {
+        await send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+      }
     }
+    const after = await until(p => Math.abs(p.heading - heading) < 0.012 && Math.abs(p.pitch - pitch) < 0.012, 'drag to look');
+    assert.deepEqual(after.walk, current.walk);
   }
-  await until(p => Math.abs(p.heading) < 0.012 && p.pitch > 0.04, 'drag to look');
+  await look(0, 0.14);
   const atBand = await drive('x', 1, p => p.walk.x > -1.67, 'walk up to band');
   assert.ok(atBand.walk.x <= -1.52);
   await drive('z', -1, p => p.walk.z < 6.55, 'walk around band');
@@ -99,23 +115,37 @@ async function walk(phone) {
   await shot('cars');
   const atRail = await drive('x', 1, p => p.walk.x > 7.44, 'starboard rail');
   assert.ok(atRail.walk.x <= 7.6);
+  await look(2, -0.74);
+  await shot('rail');
+  await look(0, 0.11);
   await drive('x', -1, p => p.walk.x < 2.22, 'back through gap');
   await drive('z', -1, p => p.walk.z < 5.9, 'forward of stage');
   await drive('x', -1, p => p.walk.x < -3.7, 'port passage');
-  await drive('z', -1, p => p.walk.z < -3.44, 'stair approach');
+  await drive('z', -1, p => p.walk.z < -4.05, 'stair approach');
   await drive('x', -1, p => p.walk.x < -5.58, 'line up with stairs');
   const up = await drive('z', -1, p => p.walk.z < -15.45, 'climb');
   assert.equal(up.walk.level, 'bridge');
   assert.ok(Math.abs(up.eye[1] - 8.02) < 0.001);
   await drive('x', 1, p => p.walk.x > -0.18, 'find door');
   await drive('z', -1, p => p.walk.z < -17.55, 'at wheel');
+  await look(0, -0.22);
   await shot('wheel');
   await drive('z', 1, p => p.walk.z > -15.68, 'out the door');
   await drive('x', -1, p => p.walk.x < -5.78, 'upper landing');
+  await look(1.65, -0.3); await look(Math.PI, -0.56);
+  await shot('stairs');
+  await look(1.65, -0.3); await look(0, 0.22);
   const below = await drive('z', 1, p => p.walk.level === 'deck', 'back down');
   assert.ok(Math.abs(below.eye[1] - 1.62) < 0.001);
   assert.deepEqual(below.car, first.car);
   if (phone) {
+    const start = { x: 248, y: 365, id: 2 }, thumb = { ...stick, y: stick.y + 39 };
+    await touches('touchStart', stick);
+    await touches('touchMove', thumb);
+    await touches('touchStart', thumb, start);
+    await touches('touchMove', thumb, { ...start, x: 301 });
+    await until(p => p.walk.z > below.walk.z + 0.35 && p.heading > 0.32, 'walk and turn with two fingers');
+    await touches('touchEnd');
     await size(844, 390);
     await sleep(400);
     await shot('landscape');
@@ -128,6 +158,10 @@ async function walk(phone) {
   assert.equal(returned.near, phone ? 0.45 : 0.3);
   assert.equal(await read("mmm.scene.getObjectByName('Scotia II') === undefined && !document.querySelector('#ferryControls')"), true);
   await sleep(650); await shot('return');
+  assert.equal(await read(`(() => {
+    const b = document.querySelector('#boardFerry').getBoundingClientRect();
+    return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.id;
+  })()`), 'boardFerry', 'reboarding is reachable');
   const boarding = await centre('#boardFerry');
   if (phone) { await touches('touchStart', boarding); await touches('touchEnd'); }
   else await read("document.querySelector('#boardFerry').click()");

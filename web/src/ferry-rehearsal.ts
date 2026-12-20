@@ -18,6 +18,7 @@ function coach(paint: RGB) {
     m.box(i, 2.92, 0, 0.68, 0.18, 0.185, steel);
   }
   for (const x of [-5.8, -4.52, 4.52, 5.8]) {
+    m.box(x, 0.012, 0.16, 1.04, 0.014, 0.69, colour(0x975633));
     m.cyl(x, 0.51, 0, 0.48, 0.18, ink, 'z', 18);
     m.cyl(x, 0.51, 0, 0.33, 0.2, steel, 'z', 18);
     m.cyl(x, 0.51, 0, 0.14, 0.22, gold, 'z');
@@ -30,6 +31,7 @@ function musicians() {
   const skin = colour(0xf39a60);
   [red, steel, gold, colour(0x148b84)].forEach((coat, i) => {
     m.at(i % 2 ? -0.43 : 0.36, 0, [-2.84, -1.47, 1.36, 2.72][i], -Math.PI / 2);
+    m.cyl(0, 0.01, 0.15, 0.4, 0.011, colour(0x955739), 'y', 12);
     for (const s of [-1, 1]) {
       m.box(s * 0.13, 0.37, 0, 0.19, 0.72, 0.22, navy);
       m.box(s * 0.13, 0.095, 0.042, 0.21, 0.17, 0.32, ink);
@@ -61,7 +63,7 @@ export function rehearseFerry(host: FerryHost, canBoard: () => boolean, light: (
   let first = true;
   const board = document.createElement('button');
   board.id = 'boardFerry'; board.textContent = 'Board ferry'; board.hidden = true;
-  board.style.cssText = 'position:fixed;top:30%;left:16px;z-index:5;color:#ffebba;background:#10283e;border:2px solid #ffebba;border-radius:8px;padding:14px;font:600 15px system-ui;cursor:pointer';
+  board.style.cssText = 'position:fixed;top:calc(86px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:5;color:#ffebba;background:#10283e;border:2px solid #ffebba;border-radius:8px;padding:14px;font:600 15px system-ui;cursor:pointer';
   document.body.append(board);
   function start() {
     if (ride || !canBoard()) return;

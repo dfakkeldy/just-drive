@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ferryControls } from './ferry-controls';
 import { crossing, DECK, EYE, floorHeight, SHOW, walkDeck, type Walker } from './ferry-deck';
-import { ferrySigns, ferrySteel } from './ferry-model';
+import { ferryShadows, ferrySigns, ferrySteel } from './ferry-model';
 import { ferryWater } from './ferry-water';
 
 export interface FerryHost {
@@ -25,7 +25,7 @@ export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
   const root = new THREE.Group(), hull = new THREE.Group();
   root.name = 'Scotia II';
   root.add(hull);
-  hull.add(ferrySteel(), ferrySigns());
+  hull.add(ferrySteel(), ferrySigns(), ferryShadows());
   const wash = ferryWater(hull);
   function mount(name: string, at: { x: number; z: number }) {
     const group = new THREE.Group();
@@ -57,7 +57,7 @@ export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
     const speed = dt > 0 ? Math.min(16, Math.abs(progress - last) * 1600 / dt) : 0;
     last = progress;
     wash(dt, time, speed, heave);
-    const fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.54 / camera.aspect)), 58, 102);
+    const fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.585 / camera.aspect)), 58, 105);
     if (camera.fov !== fov || dt === 0) { camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.position.set(walker.x, floorHeight(walker) + EYE, walker.z).applyQuaternion(root.quaternion).add(root.position);
     camera.rotation.set(gaze.pitch, -gaze.heading - pose.heading, 0, 'YXZ');

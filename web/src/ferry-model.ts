@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Mesher, SignAtlas, type RGB } from './yard-kit';
-import { BRIDGE, CAPSTANS, DECK, FUNNEL, GANTRIES, HOUSE, STAIRS, TRACKS, halfBeam } from './ferry-deck';
+import { BRIDGE, CAPSTANS, DECK, FUNNEL, GANTRIES, HOUSE, STAIRS, TRACKS, VENTS, halfBeam } from './ferry-deck';
 
 // The raised bridge, paired uptakes, lattice tie and separate boat rack follow the
 // 1950 and May 1955 views in The Canso Causeway's History and Impact, items 24 and 54.
@@ -103,6 +103,7 @@ function hull(m: Ironwork) {
   }
   for (const s of sides) {
     m.rail(-5.53, 0, s * 45.9, 5.53, 0, s * 45.9, red);
+    m.box(0, -0.74, s * 45.83, 4.22, 0.96, 0.34, ink, false);
     m.rail(s * 7.9, 0, -41, s * 7.9, 0, 41);
     for (const end of sides) m.rail(s * 7.9, 0, end * 41, s * 5.53, 0, end * 45.9);
     m.box(s * 7.76, 0.085, 0, 0.41, 0.17, 82, navy);
@@ -132,7 +133,8 @@ function machinery(m: Ironwork) {
     for (const y of [2.9, 8.2, 13.85, 17.97]) m.cyl(x, y, z, y < 9 ? 0.88 : 0.82, 0.16, ink, 'y', 18);
     for (const end of sides) {
       m.bar(x, 12.2, z, s * 7.8, 1, end * 5.65, 0.031, navy);
-      const v = z + end * 2.95;
+    }
+    for (const v of VENTS) {
       m.cyl(s * 7.05, 1.06, v, 0.39, 2.12, cream);
       m.cyl(s * 7.05, 0.23, v, 0.53, 0.46, steel);
       m.cyl(s * 7.05, 2.12, v, 0.4, 0.8, cream, 'z', 16, 0.66);
@@ -152,6 +154,16 @@ function machinery(m: Ironwork) {
         m.cyl(s * 5.35, 0.48, bz + side * 0.31, 0.15, 0.65, ink);
         m.cyl(s * 5.35, 0.82, bz + side * 0.31, 0.2, 0.1, steel);
       }
+      // Paired cranked davits at the apron end, as in the May photograph.
+      if (end < 0) {
+        const dx = s * 5.35;
+        m.cyl(dx, 1.84, bz, 0.092, 3.34, navy);
+        m.bar(dx, 3.5, bz, dx, 3.84, bz - 0.44, 0.18, steel);
+        m.bar(dx, 3.84, bz - 0.44, dx, 3.54, bz - 1.11, 0.15, steel);
+        m.bar(dx, 3.54, bz - 1.11, dx, 0.53, bz - 1.11, 0.042, navy);
+        m.cyl(dx, 3.54, bz - 1.11, 0.14, 0.19, gold, 'x');
+        m.box(dx, 0.32, bz - 1.11, 0.32, 0.61, 0.25, ink);
+      }
     }
   }
   for (const y of [13.75, 14.45]) m.bar(-6.84, y, 0.5, 6.84, y, 0.5, 0.11, ink);
@@ -165,8 +177,8 @@ function trestles(m: Ironwork) {
       const x = s * 7;
       m.box(x, 0.23, z, 1.25, 0.46, 1.1, navy);
       for (const i of sides) {
-        m.box(x + i * 0.46, h / 2, z, 0.21, h, 0.25, steel);
-        m.box(x + i * 0.46, h / 2, z, 0.27, h, 0.11, mist);
+        m.box(x + i * 0.46, (h - 0.4) / 2, z, 0.21, h - 0.4, 0.25, steel);
+        m.box(x + i * 0.46, (h - 0.4) / 2, z, 0.27, h - 0.4, 0.11, mist);
         for (let j = 0; j < 3; j++) {
           const y = 0.3 + j * 1.8;
           m.bar(x - 0.46, y, z + i * 0.14, x + 0.46, y + 1.8, z + i * 0.14, 0.095, navy);
@@ -205,6 +217,9 @@ function trestles(m: Ironwork) {
 function bridge(m: Ironwork) {
   const h = BRIDGE.height, w = BRIDGE.halfWidth, z = (BRIDGE.fore + BRIDGE.aft) / 2;
   const { x, head, foot, width, count } = STAIRS, run = (foot - head) / count, rise = h / count;
+  m.box(x, (h - 0.3) / 2, head, width, h - 0.3, 0.12, steel);
+  m.box(x, 1.22, head - 0.07, 1.25, 1.82, 0.06, navy);
+  for (let i = 0; i < 12; i++) m.box(x, 0.44 + 0.14 * i, head - 0.12, 1.15, 0.055, 0.085, blue);
   // The closed stringers guard the full flight. The rail has a real gap where the steps meet the bridge.
   for (let i = 0; i < count; i++) {
     const b = foot - (i + 0.5) * run, top = rise * (i + 1);
@@ -283,9 +298,48 @@ function bridge(m: Ironwork) {
   m.cyl(0, h + 0.95, helm + 0.17, 0.075, 0.036, ink, 'z', 16);
 }
 
+function pilothouse(m: Ironwork) {
+  const h = BRIDGE.height;
+  // Narrow, dark reveals keep the sashes legible from the wheel. Varnished wainscot inside.
+  for (const d of sides) {
+    const side = d * HOUSE.halfWidth;
+    m.box(side, h + 0.14, -18, 0.22, 0.28, 3.23, red);
+    m.box(side, h + 2.18, -18, 0.22, 0.12, 3.25, navy, false);
+    m.box(side - d * 0.1, h + 0.53, -18, 0.045, 0.91, 3.04, wood[0]);
+    for (let i = 1; i < 12; i++) m.box(side - d * 0.13, h + 0.53, HOUSE.fore + 0.265 * i, 0.04, 0.92, 0.021, rust);
+    const b = d > 0 ? HOUSE.aft : HOUSE.fore;
+    m.box(0, h + 2.18, b, 6.2, 0.12, 0.2, navy, false);
+    m.box(0, h + 2.21, b - d * 0.14, 6, 0.1, 0.16, wood[0], false);
+    for (const end of sides) {
+      m.box(end * 2.97, h + 1.66, b, 0.23, 1.17, 0.23, navy, false);
+      m.box(end * 1.03, h + 1.66, b, 0.085, 1.17, 0.19, navy, false);
+    }
+    m.box(d * 1.62, h + 0.56, HOUSE.fore + 0.12, 2.55, 0.94, 0.07, wood[1]);
+    m.box(d * 1.62, h + 0.52, HOUSE.fore + 0.165, 2.47, 0.79, 0.04, rust);
+  }
+  for (const b of [-18.9, -18, -17.1]) m.box(0, h + 2.23, b, 6, 0.15, 0.1, wood[0], false);
+  // Brass-rimmed dials and a compass card on the wheel stand.
+  for (const s of sides) {
+    const x = s * 0.53, z = HOUSE.fore + 0.49;
+    m.cyl(x, h + 1.228, z, 0.086, 0.018, paper, 'y', 16);
+    m.at(x, h + 1.24, z, s * 0.63);
+    m.box(0, 0, 0, 0.014, 0.008, 0.146, red);
+    m.at(0, 0, 0);
+    m.cyl(x, h + 0.76, z + 0.343, 0.113, 0.075, gold, 'z', 16);
+    m.cyl(x, h + 0.76, z + 0.385, 0.09, 0.016, navy, 'z', 16);
+    m.bar(x, h + 0.76, z + 0.405, x + s * 0.056, h + 0.8, z + 0.405, 0.012, paper);
+  }
+  // A bell under the starboard eave, seen on the way round the bridge.
+  m.bar(2.27, h + 2.34, HOUSE.aft + 0.1, 2.27, h + 2.34, HOUSE.aft + 0.42, 0.065, ink);
+  m.cyl(2.27, h + 2.15, HOUSE.aft + 0.38, 0.185, 0.29, gold, 'y', 12, 0.074);
+  m.cyl(2.27, h + 1.997, HOUSE.aft + 0.38, 0.203, 0.039, rust, 'y', 12);
+  m.cyl(2.27, h + 1.87, HOUSE.aft + 0.38, 0.019, 0.25, cream);
+  m.cyl(2.27, h + 1.736, HOUSE.aft + 0.38, 0.035, 0.049, gold);
+}
+
 export function ferrySteel() {
   const m = new Ironwork();
-  hull(m); machinery(m); trestles(m); bridge(m);
+  hull(m); machinery(m); trestles(m); bridge(m); pilothouse(m);
   return paintedMesh(m, 'Scotia II • rail deck, engine casings and bridge');
 }
 
@@ -304,12 +358,37 @@ export function ferrySigns() {
   for (const s of sides) {
     m.at(s * 8.01, 1.01, FUNNEL.z, s * Math.PI / 2).plate(3.29, 0.75, name);
     m.at(0, BRIDGE.height - 0.54, s > 0 ? BRIDGE.aft - 0.35 : BRIDGE.fore + 0.35, s > 0 ? 0 : Math.PI).plate(3.35, 0.69, name);
-    m.at(0, -0.74, s * (DECK.halfLength - 0.18), s > 0 ? 0 : Math.PI).plate(4.1, 0.84, s > 0 ? home : name);
+    m.at(0, -0.74, s * DECK.halfLength, s > 0 ? 0 : Math.PI).plate(4.1, 0.84, s > 0 ? home : name);
   }
   m.at(-5.59, 1.04, FUNNEL.z, Math.PI / 2).plate(2.97, 0.66, stair);
   m.at(-6.82, 1.06, FUNNEL.z + 1.83).plate(2, 0.46, sign('BRIDGE   ↗', '#bd3527'));
   m.at(-3.61, BRIDGE.height + 0.65, BRIDGE.aft - 0.06, Math.PI).plate(2.1, 0.48, down);
   const mesh = new THREE.Mesh(m.geometry(), new THREE.MeshBasicMaterial({ map: atlas.texture }));
   mesh.name = 'Scotia II • enamel boards';
+  return mesh;
+}
+
+/** A second pass of ink on the planks. The graphic shadows stay attached to
+ * the ship even on phones where neither shadow maps nor the finish pass run. */
+export function ferryShadows() {
+  const m = new Mesher();
+  function patch(x: number, z: number, w: number, l: number, skew: number, y = 0.009) {
+    m.quad([[x, y, z], [x - w, y, z + skew], [x - w, y, z + l + skew], [x, y, z + l]], navy);
+  }
+  for (const s of sides) {
+    for (const z of GANTRIES) patch(7 * s + 0.62, z - 0.55, s > 0 ? 2 : 1.34, 1.1, 0.46);
+    for (const z of CAPSTANS) patch(5.95 * s + 0.6, z - 0.63, 1.98, 1.26, 0.43);
+    patch(s * FUNNEL.x + 1.04, FUNNEL.z - 1.78, s > 0 ? 3.9 : 2, 3.56, 0.76);
+    for (const v of VENTS) patch(s * 7.05 + 0.42, v - 0.47, s > 0 ? 2 : 1.12, 0.94, 0.39);
+    for (const z of [-20.65, 25]) patch(7 * s + 0.5, z + 0.55, 1.04, 4.2, 0.16);
+  }
+  patch(6.6, -20.35, 14, 5.76, 2.25);
+  patch(6.5, 25.2, 13.9, 6.43, 2.15);
+  patch(-4.9, STAIRS.head, 2.67, STAIRS.foot - STAIRS.head, 0.35);
+  patch(3, HOUSE.fore, 7.48, 3.35, 0.59, BRIDGE.height + 0.009);
+  for (let z = -39; z < 41; z += 82 / 36) patch(7.8, z, 1.42, 0.081, 0.64);
+  patch(6.43, -39, 0.081, 79, 0);
+  const mesh = new THREE.Mesh(m.geometry(), new THREE.MeshBasicMaterial({ color: 0x142c42, transparent: true, opacity: 0.26, depthWrite: false }));
+  mesh.name = 'Scotia II • deck shadows';
   return mesh;
 }

@@ -21,7 +21,7 @@ reach(p, -2, 13); reach(p, -2, 6); reach(p, 2.4, 6);
 reach(p, 2.4, 10); reach(p, 7.46, 10); reach(p, 7.46, 20);
 reach(p, 5, 20); reach(p, 5, 10); reach(p, 2, 10);
 reach(p, 2, 17); reach(p, -3, 17); reach(p, -3, -3.6);
-reach(p, STAIRS.x, -3.6); reach(p, STAIRS.x, -9.4, 'stairs');
+reach(p, STAIRS.x, -3.6); reach(p, STAIRS.x, (STAIRS.foot + STAIRS.head) / 2, 'stairs');
 near(floorHeight(p), BRIDGE.height / 2, 'halfway up');
 walkDeck(p, -10, 0); assert.ok(p.x >= -6.74 && p.x < -6.5, 'port stair rail');
 reach(p, -6, -15.7, 'bridge'); near(floorHeight(p), 6.4, 'bridge');
