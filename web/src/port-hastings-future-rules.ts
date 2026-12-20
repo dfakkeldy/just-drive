@@ -8,6 +8,21 @@ import type { Lamp } from './traffic-signal-rules';
 
 export type Pt2 = readonly [number, number];
 
+/** Show links to enter Future Port Hastings from the present-day rotary (title card, Settings, Places). */
+export const SHOW_FUTURE_PORT_HASTINGS_LINKS = false;
+
+/** True when the title-card link, Settings switch and Places button should be shown on this page. */
+export function showFuturePortHastingsControls(
+  areaId: string,
+  eraModern: boolean,
+  mailMode: boolean,
+  futureActive: boolean,
+  showEntryLinks = SHOW_FUTURE_PORT_HASTINGS_LINKS,
+): boolean {
+  if (areaId !== 'cansocauseway' || !eraModern || mailMode) return false;
+  return futureActive || showEntryLinks;
+}
+
 /** Check if the Future Port Hastings concept interchange is active for this page. */
 export function isFuturePortHastings(
   areaId: string,
@@ -18,7 +33,7 @@ export function isFuturePortHastings(
   if (areaId !== 'cansocauseway' || !eraModern || mailMode) return false;
   const f = params.get('future')?.trim().toLowerCase() ?? '';
   const i = params.get('interchange')?.trim().toLowerCase() ?? '';
-  return f === '1' || f === 'true' || f === 'port-hastings' || f === 'roundabout' || i === 'future';
+  return f === '1' || i === 'future';
 }
 
 /** Build a same-origin URL toggling the Future Port Hastings interchange while keeping other driving choices. */
@@ -279,15 +294,25 @@ const TRUNK4_BYPASS_CTRL: readonly Pt2[] = [
 ];
 
 // Concrete Jersey median separating Trunk 4->19 bypass lane from roundabout & Hwy 105 traffic.
-// Offset ~4.4 m SW (left of NB travel) along the bypass stretch north of the overpass to Hwy 19 merge.
+// Starts cleanly in the gore NW of the east-ramp / loop-ramp diverge (per NS Public Works plan) to Hwy 19 merge.
 const BYPASS_MEDIAN_BASE = smoothPolyline([
-  [624382.0, 5056058.0],
-  [624350.7, 5056094.6],
+  [624344.5, 5056100.5],
   [624308.0, 5056134.0],
   [624264.0, 5056161.0],
   [624212.0, 5056177.5],
 ], 5);
-const BYPASS_MEDIAN_PTS: readonly Pt2[] = offsetPolyline(BYPASS_MEDIAN_BASE, 4.5);
+const BYPASS_MEDIAN_PTS: readonly Pt2[] = offsetPolyline(BYPASS_MEDIAN_BASE, 5.0);
+
+// Old Highway 19 alignment erased to grass from just SE of the splice ([623964.5, 5056334.0]) to erasePolygonEN,
+// keeping the shared tie-in NW of the splice untouched.
+const OLD_HWY19_ERASE_PTS: readonly Pt2[] = smoothPolyline([
+  [623972.0, 5056323.0],
+  [623992.0, 5056290.0],
+  [624022.0, 5056253.0],
+  [624055.0, 5056223.0],
+  [624096.0, 5056200.0],
+  [624146.0, 5056187.0],
+], 6);
 
 // Loop ramp inside old rotary footprint: connects Trunk 4 NB (north of underpass) to roundabout / Hwy 105
 const LOOP_RAMP_CTRL: readonly Pt2[] = [
@@ -497,7 +522,7 @@ export const FUTURE_PH = Object.freeze({
     [624140, 5056195],
     [624365, 5056165],
     [624520, 5056125],
-    [624645, 5056075],
+    [624649, 5056080],
     [624640, 5055865],
     [624455, 5055880],
     [624305, 5055950],
@@ -557,6 +582,7 @@ const COMPILED_TRUNK4_SB = COMPILED_ROADS.find(r => r.spec.id === 950009)!;
 const COMPILED_SIDEWALK = compilePolyline(BUSINESS_SIDEWALK_PTS);
 const COMPILED_MUP = compilePolyline(MULTI_USE_PATH_NW_PTS);
 const COMPILED_MEDIAN = compilePolyline(BYPASS_MEDIAN_PTS);
+const COMPILED_OLD_HWY19_ERASE = compilePolyline(OLD_HWY19_ERASE_PTS);
 
 function nearestOnSegs(segs: readonly Seg2[], e: number, n: number): { dist: number; t: number } {
   let bestD2 = Infinity;
@@ -819,8 +845,18 @@ export function futureRoadSurface(
     return { dist: Math.max(0, vicOver), half: 2.2, kind: 8, replaceRoad: true };
   }
 
-  // Erase obsolete baked rotary/ramp asphalt back to grass inside the redevelopment polygon.
+  // Erase obsolete baked rotary/ramp asphalt back to grass inside the redevelopment polygon
+  // and along the realigned Highway 19 approach up to (but not across) the shared splice tie-in.
   if (pointInPolygon(FUTURE_PH.erasePolygonEN, e, n)) {
+    return { dist: 99, half: 0, kind: 0, replaceRoad: true };
+  }
+  if (
+    e >= COMPILED_OLD_HWY19_ERASE.minE - 7
+    && e <= COMPILED_OLD_HWY19_ERASE.maxE + 7
+    && n >= COMPILED_OLD_HWY19_ERASE.minN - 7
+    && n <= COMPILED_OLD_HWY19_ERASE.maxN + 7
+    && nearestOnSegs(COMPILED_OLD_HWY19_ERASE.segs, e, n).dist <= 6.5
+  ) {
     return { dist: 99, half: 0, kind: 0, replaceRoad: true };
   }
 
