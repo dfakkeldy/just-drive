@@ -9,6 +9,7 @@ import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Terrain } from '../web/src/terrain.ts';
 import { Roads } from '../web/src/roads.ts';
 import { Vehicle } from '../web/src/vehicle.ts';
+import { TERRAIN_FRAG } from '../web/src/shaders.ts';
 
 const ROOT = resolve(process.env.MMM_ROOT ?? process.cwd());
 const CRUISE = 50 / 3.6, DT = 1 / 60, SLOPE = 0.01; // 50 km/h; 1% grade matches real Reeves tapers (0.60%, -0.31%)
@@ -45,10 +46,10 @@ function makeHeightTile(slope, stepX = null, stepM = 0) {
   return out;
 }
 
-function rasterField(roads, x0, y1, strip = null) {
+function rasterField(roads, x0, y1, strip = null, mpp = 1) {
   const out = new Uint8ClampedArray(257 * 257 * 4);
   for (let row = 0; row < 257; row++) for (let col = 0; col < 257; col++) {
-    const x = x0 + col, y = y1 - row; let bestD = 12.7, bestS = 12.7, bestW = 0, bestF = 0;
+    const x = x0 + col * mpp, y = y1 - row * mpp; let bestD = 12.7, bestS = 12.7, bestW = 0, bestF = 0;
     for (const r of roads) for (let s = 0; s < r.pts.length - 1; s++) {
       const [ax, ay] = r.pts[s], [bx, by] = r.pts[s + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
       const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0, d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
@@ -213,6 +214,66 @@ try {
   } else {
     console.log('SKIP real pointtupper driving check: data/baked/areas/pointtupper/manifest.json not present');
   }
+
+  // 4. Taper asphalt edge check: mirror TERRAIN_FRAG road-width rule directly from web/src/shaders.ts.
+  assert.equal(taperWorld.terrain.tiles.get('8/0_0')?.mesh?.material?.defines?.ROAD_PAVEMENT, 1, 'taper tile needs ROAD_PAVEMENT');
+  const compileRoadEdge = src => {
+    const i0 = src.indexOf('float sa ='), i1 = src.indexOf('float onRoad = 0.0;'), keep = [true], lines = [];
+    assert.ok(i0 > 0 && i1 > i0, 'TERRAIN_FRAG road block not found');
+    for (const line of src.slice(i0, i1).split('\n')) {
+      const t = line.replace(/\/\/.*/, '').trim();
+      if (t.startsWith('#if')) keep.push(keep.at(-1) && (t.startsWith('#ifndef ') ? t.slice(8).trim() !== 'ROAD_PAVEMENT' : /\bROAD_PAVEMENT\b/.test(t) && !t.includes('!')));
+      else if (t === '#else') keep[keep.length - 1] = keep[keep.length - 2] && !keep[keep.length - 1];
+      else if (t === '#endif') keep.pop();
+      else if (keep.at(-1)) lines.push(line);
+    }
+    const js = lines.join('\n').replace(/\b(?:float|bool|int|vec[234])\s+/g, 'let ').replace(/\bint\(/g, 'toInt(');
+    const mod = (x, y) => x - y * Math.floor(x / y), mix = (a, b, t) => a + (b - a) * t, step = (e, x) => (x < e ? 0 : 1);
+    const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), toInt = v => Math.trunc(Number(v));
+    const roadCode = b => { const f = Math.floor(b * 255 + 0.5), k = mod(f, 16); return k > 2.5 && k < 4.5 && f >= 128 ? f - 128 : f; };
+    const fn = new Function('qa', 'qb', 'qc', 'qd', 'rw', 'roadZero', 'texel', 'mod', 'mix', 'step', 'clamp', 'floor', 'abs', 'min', 'max', 'sqrt', 'roadCode', 'toInt', 'float', js + '\nreturn { rdist, rhalf };');
+    return (qa, qb, qc, qd, rw, texel) => fn(qa, qb, qc, qd, rw, 128 / 255, texel, mod, mix, step, clamp, Math.floor, Math.abs, Math.min, Math.max, Math.sqrt, roadCode, toInt, Number);
+  };
+  const walkEdge = (evalRoad, mpp) => {
+    const ang = -47 * Math.PI / 180, ux = Math.cos(ang), uy = Math.sin(ang), x0 = 80, y0 = 150, L = 40, w0 = 3.6, w1 = 7.55, y1 = 256 * mpp;
+    const pieces = Array.from({ length: 7 }, (_, i) => ({
+      kind: 1, pavement: 'lane-paint', halfWidth: w0 + (w1 - w0) * (i + 1) / 8,
+      taper: [Math.round((w0 + (w1 - w0) * i / 7) * 1e4) / 1e4, Math.round((w0 + (w1 - w0) * (i + 1) / 7) * 1e4) / 1e4],
+      pts: [[x0 + ux * L * i / 7, y0 + uy * L * i / 7], [x0 + ux * L * (i + 1) / 7, y0 + uy * L * (i + 1) / 7]],
+    }));
+    const grid = rasterField(pieces, 0, y1, null, mpp);
+    const tap = (ix, iy) => { const k = (iy * 257 + ix) * 4; return { r: grid[k] / 255, g: grid[k + 1] / 255, b: grid[k + 2] / 255, a: grid[k + 3] / 255 }; };
+    let maxErr = 0, maxJump = 0;
+    for (const side of [-1, 1]) for (let i = 0, prev = null; i <= 800; i++) {
+      const s = i * 0.05, cx = x0 + ux * s, cy = y0 + uy * s; let lo = 2, hi = 10;
+      for (let it = 0; it < 22; it++) {
+        const mid = (lo + hi) * 0.5, rfx = (cx - side * uy * mid) / mpp, rfy = (y1 - (cy + side * ux * mid)) / mpp;
+        const r0x = Math.min(Math.floor(rfx), 255), r0y = Math.min(Math.floor(rfy), 255);
+        const { rdist, rhalf } = evalRoad(tap(r0x, r0y), tap(r0x + 1, r0y), tap(r0x, r0y + 1), tap(r0x + 1, r0y + 1), { x: rfx - r0x, y: rfy - r0y }, mpp);
+        if (rdist < rhalf) lo = mid; else hi = mid;
+      }
+      const edge = (lo + hi) * 0.5;
+      maxErr = Math.max(maxErr, Math.abs(edge - (w0 + (w1 - w0) * s / L)));
+      if (prev !== null) maxJump = Math.max(maxJump, Math.abs(edge - prev));
+      prev = edge;
+    }
+    return { maxErr, maxJump };
+  };
+  const evalShader = compileRoadEdge(TERRAIN_FRAG), q = (g, b) => ({ r: 168 / 255, g: g / 255, b: b / 255, a: 1 });
+  const evalNearest = (qa, qb, qc, qd, rw) => {
+    const s = p => (p.b > 0 ? (p.r - 128 / 255) * 25.5 : 13);
+    return { rdist: (Math.abs(s(qa)) * (1 - rw.x) + Math.abs(s(qb)) * rw.x) * (1 - rw.y) + (Math.abs(s(qc)) * (1 - rw.x) + Math.abs(s(qd)) * rw.x) * rw.y, rhalf: (rw.x < 0.5 ? (rw.y < 0.5 ? qa : qc) : (rw.y < 0.5 ? qb : qd)).g * 12.75 };
+  };
+  for (const [label, bs] of [['plain-hwy', [1, 1, 1, 1]], ['double-yellow', [66, 66, 66, 66]], ['gravel', [3, 3, 3, 3]], ['mixed-b', [65, 1, 65, 65]], ['mixed-c', [65, 65, 1, 65]], ['mixed-flag', [65, 65, 65, 1]], ['mixed-bridge', [65, 65, 65, 81]]])
+    assert.ok(Math.abs(evalShader(q(72, bs[0]), q(100, bs[1]), q(120, bs[2]), q(150, bs[3]), { x: 0.3, y: 0.4 }, 1).rhalf - 3.6) < 1e-6, `${label} must stay nearest`);
+  for (const mpp of [1, 2]) {
+    const near = walkEdge(evalNearest, mpp), cur = walkEdge(evalShader, mpp);
+    assert.ok(near.maxErr > 0.06 || near.maxJump > 0.03, `nearest-sample control must fail at ${mpp} m/sample`);
+    assert.ok(cur.maxErr <= 0.06 && cur.maxJump <= 0.03, `TERRAIN_FRAG taper edge at ${mpp} m/sample: err=${cur.maxErr.toFixed(4)} jump=${cur.maxJump.toFixed(4)}`);
+    console.log(`PASS shader taper edge (${mpp} m/sample): err=${cur.maxErr.toFixed(4)} m, jump=${cur.maxJump.toFixed(4)} m (nearest caught: err=${near.maxErr.toFixed(4)}, jump=${near.maxJump.toFixed(4)})`);
+  }
+  const gotBlend = evalShader(q(72, 65), q(100, 65), q(120, 65), q(150, 65), { x: 0.3, y: 0.4 }, 1).rhalf;
+  assert.ok(Math.abs(gotBlend - ((72 * 0.7 + 100 * 0.3) * 0.6 + (120 * 0.7 + 150 * 0.3) * 0.4) * 0.05) < 1e-6, `lane-paint blend mismatch: ${gotBlend.toFixed(4)}`);
 } finally {
   Math.random = origRandom;
   THREE.TextureLoader.prototype.load = oldTex;

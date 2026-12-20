@@ -377,13 +377,11 @@ def check_road_bed_guard():
 
 
 def installed_taper_state(pieces, w1):
-    """Return 'live' (no taper/pavement on 14 tapers), 'tapered' (all 14 with both and exact ends), or None."""
+    """Return 'tapered' when all 14 pieces have the paint and the exact end widths, else None."""
     outer, mid = pieces[0], pieces[8]
     if 'taper' in outer or 'pavement' in outer or 'taper' in mid or mid.get('pavement') != 'lane-paint':
         return None
     tapers = [*pieces[1:8], *pieces[9:16]]
-    if all('taper' not in p and 'pavement' not in p for p in tapers):
-        return 'live'
     want = [*expected_tapers(3.6, w1, 7), *expected_tapers(w1, 3.6, 7)]
     if all(p.get('pavement') == 'lane-paint' and p.get('taper') == t for p, t in zip(tapers, want)):
         return 'tapered'
@@ -410,20 +408,20 @@ def check_installed(roads, street):
     mid = pieces[8]
     check(mid['pts'] in (street['line'], street['line'][::-1]), 'Wrong installed Reeves line')
     state = installed_taper_state(pieces, street['halfWidth'])
-    check(state in ('live', 'tapered'), 'Installed Reeves taper pieces must be all-live or all-tapered, never mixed')
+    check(state == 'tapered', 'Installed Reeves Street still widens in steps, or its tapers are mixed')
     total = sum(poly_len(p['pts']) for p in pieces)
     check(abs(total - 1872.32) < .01, f'Installed Reeves length {total:.3f} m')
     print(f'INFO installed Reeves Street ({state}): {len(pieces)} pieces, {total:.2f} m')
 
 
 def check_installed_state_machine():
-    """Verify check E accepts all-live and all-tapered, and refuses every mixed state."""
+    """Verify check E accepts the tapered land, and refuses the stepped land and every mixed state."""
     w1 = 7.55
     base = [make_road(236, 'Reeves Street', [[0, 0], [10, 0]], hw=3.6)]
     base += [make_road(1523 + i, 'Reeves Street', [[10 + i, 0], [11 + i, 0]], hw=3.6 + (w1 - 3.6) * (i + 1) / 8) for i in range(7)]
     base.append(make_road(1530, 'Reeves Street', [[17, 0], [27, 0]], hw=w1, pavement='lane-paint'))
     base += [make_road(1531 + i, 'Reeves Street', [[27 + i, 0], [28 + i, 0]], hw=w1 + (3.6 - w1) * (i + 1) / 8) for i in range(7)]
-    check(installed_taper_state(base, w1) == 'live', 'state-machine [live]: expected live')
+    check(installed_taper_state(base, w1) is None, 'state-machine [stepped]: stepped land was accepted')
     full = copy.deepcopy(base)
     for p, t in zip([*full[1:8], *full[9:16]], [*expected_tapers(3.6, w1, 7), *expected_tapers(w1, 3.6, 7)]):
         p['taper'], p['pavement'] = t, 'lane-paint'
