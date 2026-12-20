@@ -47,9 +47,9 @@ too. It rejects gaps over 0.5 m. This tests the class grid before shading.
 
 The delta includes both Point Tupper sidewalk companions. The game checks
 the width correction tag on the roads it just loaded. Both lands have the
-same manifest bounds. Only Point Tupper waits for roads. The wide street
-requests a URL keyed by the companion hash. A wrong length or digest skips
-the layer.
+same manifest bounds. The sidewalk download starts alongside the manifest.
+If the bytes do not match the wide street, the game retries once with the
+expected hash in the URL. It skips any unverified layer.
 
 To reproduce the sidewalk files, select a disposable copy with this delta
 installed as the worktree's baked land. Run the recipe in tools/sidewalks.md

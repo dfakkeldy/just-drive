@@ -7,7 +7,7 @@
         "99b3991808e54ab793a3f97dab1e1d57a4b942be701f6f66beb36f5e05348397",
         "82d3ce6be80331b420c706a2b2c9fc9bcd539e0b035aba8d76dbf6a9401a0842"
       ],
-      "sha256": "5b546673162abc843d687db50f288a7c540fa6304296e10c8409d499c9b63edc"
+      "sha256": "1b0fe3b0ad889b037ccb12c5cea8bc31a361271ab8be1875f4f25cca6fb74754"
     },
     {
       "file": "data/baked/terrain/manifest.json",
@@ -135,7 +135,7 @@
       "previous": [
         "510c2f4964a6459df8946d3dde2ccc66e6f7cbe1c1cf870dc5dd956bc7232e79"
       ],
-      "sha256": "a8f232e7ad76c34f9aadf805b9990877c75ca6db544a7a67d1900d48003b41ed"
+      "sha256": "2914ee145e670891f0d661af0cbafe31d2d938e84bf40902ab50327ae5ce4275"
     },
     {
       "file": "data/baked/areas/porthood/manifest.json",
