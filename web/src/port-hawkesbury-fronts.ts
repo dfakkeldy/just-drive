@@ -11,8 +11,11 @@ const hall = {
   lobby: [628260.37, 5052788.51], offices: [628230.37, 5052764.26], west: [628216.32, 5052762.73],
 } satisfies Record<string, P2>;
 const hotel = { rooms: [628574.33, 5052496.56], entry: [628580.17, 5052506.22] } satisfies Record<string, P2>;
+const shops: P2 = [628706.53, 5052416.54];
+const branch = { glass: [628574.11, 5052579.14], rear: [628583.55, 5052593.08] } satisfies Record<string, P2>;
 export function frontPoints(name: GroupName): P2[] {
-  return name === 'reeves' ? Object.values(hall) : name === 'plaza' ? Object.values(hotel) : [];
+  if (name === 'reeves') return [...Object.values(hall), ...Object.values(branch)];
+  return name === 'plaza' ? [...Object.values(hotel), shops] : [];
 }
 
 const white = 0xefefdf, blue = 0x4b5b73, roof = 0x393e45, stone = 0xb59a83, red = 0xb55739;
@@ -277,7 +280,193 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
       }
     }
   }
-  if (name === 'reeves') civic();
-  if (name === 'plaza') inn();
+
+  const brick = 0x976753, cream = 0xe7dfcb, slate = 0x73828b, charcoal = 0x404449;
+  // The arched marker faces traffic in both directions across the car park entrance.
+  function marker() {
+    const x = 9.5, z = 15, y = k.ground(x, z);
+    for (const side of [-1, 1]) {
+      const u = z+side*2.1, top = y+(side > 0 ? 5.8 : 5);
+      k.grounded(x-0.49, x+0.49, u-0.39, u+0.39, top, brick);
+      k.box(1.12, 0.16, 0.94, x, top+0.08, u, charcoal);
+      solid(x, u, 0.49, 0.39);
+    }
+    k.span(x-0.32, x+0.32, y+0.91, y+5, z-1.71, z+1.71, 0xaf8270);
+    solid(x, z, 0.32, 1.71);
+    for (const s of [-1, 1]) {
+      const d = x+s*0.38;
+      const arc = (a: number, r: number) => v(d, y+3.08+r*Math.sin(a), z+r*Math.cos(a));
+      const steps = k.low ? 8 : 16;
+      for (let i = 0; i < steps; i++) {
+        const a = Math.PI*i/steps, b = Math.PI*(i+1)/steps;
+        k.facet([arc(a, 1.62), arc(b, 1.62), arc(b, 1.34), arc(a, 1.34)], 0x613e36);
+      }
+      k.withSnow('none', () => k.facet([v(d,y+1.25,z-1.5), v(d,y+1.25,z+1.5),
+        v(d,y+2.85,z+1.5), v(d,y+2.85,z-1.5)], 0xd9cdb8));
+    }
+  }
+  function shoppingBlock() {
+    const b = find(shops);
+    if (!b) return;
+    const L = wall(b, 180), h = b.eave, top = b.ridge, join = L-21.6;
+    skin(-L, L, h, brick);
+    // A shallow parapet screens the long roof slope. Leave the baked fascia between the windows and parapet.
+    panel(-L, join, 3.6, h, 0.155, cream);
+    panel(-L, join, h, top, 0.155, cream);
+    k.span(-L, join, top-0.15, top+0.06, -0.08, 0.245, white);
+    panel(join, L, h, top-0.58, 0.11, brick);
+    const mid = (join+L)/2;
+    k.facet([v(join,top-0.58,0.11), v(L,top-0.58,0.11), v(mid,top+0.84,0.11)], brick);
+    for (const x of [join, L]) k.facet([v(x,top-0.58,0.17), v(mid,top+0.84,0.17),
+      v(mid,top+0.62,0.17), v(x,top-0.8,0.17)], white);
+
+    // Nineteen upper bays, then three pairs of square windows in the brick end.
+    k.withSnow('none', () => {
+      for (let i = 0; i < 19; i++) {
+        const x = -L+(i+0.5)*(join+L)/19;
+        panel(x-0.72, x+0.72, 4.03, h-0.3, 0.2, i%5 === 2 ? glass : 0x35434c);
+        panel(x-0.05, x+0.05, 4.03, h-0.3, 0.245, cream);
+        if (!k.low) panel(x-0.8, x+0.8, 3.95, 4.03, 0.2, white);
+      }
+      for (const centre of [mid-7, mid, mid+7]) for (const x of [centre-1.42, centre+1.42]) {
+        panel(x-0.74, x+0.74, 4.02, 5.4, 0.155, 0xb0aba0);
+        panel(x-0.63, x+0.63, 4.13, 5.29, 0.2, 0x414951);
+      }
+    });
+    function arcade(a: number, end: number, bays: number) {
+      const pitch = (end-a)/bays;
+      k.span(a, end, 2.84, 3.47, 0, 2.86, slate);
+      k.facet([v(a,3.47,2.86), v(end,3.47,2.86), v(end,4.02,0.08), v(a,4.02,0.08)], 0xd5d9d7);
+      for (const x of [a,end]) k.facet([v(x,3.47,2.86), v(x,4.02,0.08), v(x,3.47,0.08)], slate);
+      if (!k.low) {
+        panel(a, end, 3.42, 3.53, 2.91, 0x839aaa);
+        for (let x = a+0.6; x < end-0.1; x += 0.86)
+          k.facet([v(x,3.53,2.86), v(x+0.04,3.53,2.86), v(x+0.04,4.08,0.08), v(x,4.08,0.08)], 0x98a3a8);
+      }
+      for (let i = 0; i <= bays; i++) {
+        const x = a+i*pitch, post = Math.min(end-0.24,Math.max(a+0.24,x));
+        k.grounded(post-0.13, post+0.13, 2.39, 2.65, 2.84, slate);
+        solid(post, 2.52, 0.15, 0.15);
+        if (i === bays) break;
+        const l = x+0.46, r = x+pitch-0.46;
+        k.withSnow('none', () => {
+          panel(l, r, 0.25, 2.84, 0.155, charcoal);
+          for (let j = 0; j < 4; j++) {
+            const u = l+j*(r-l)/4, w = (r-l)/4, door = j === (i%2 ? 0 : 3);
+            panel(u+0.07, u+w-0.07, door ? 0.14 : 0.41, 2.34, 0.2, door ? 0x3b494d : 0x738184);
+            if (!k.low) {
+              panel(u+0.07, u+w-0.07, 2.43, 2.77, 0.2, glass);
+              if (door) panel(u+0.16, u+0.22, 0.9, 1.46, 0.245, white);
+            }
+          }
+        });
+        if (i%3 !== 1) sign(x+pitch/2, 3.15, pitch*0.46, 0.31, 2.92);
+      }
+    }
+    arcade(-L, L, 14);
+    // Mitre the canopy around the corner under the blank wall panel.
+    k.span(L, L+2.86, 2.84, 3.47, 0, 2.86, slate);
+    const corner = v(L, 4.02, 0), tip = v(L+2.86, 3.47, 2.86);
+    k.facet([corner, tip, v(L,3.47,2.86)], 0xd5d9d7);
+    k.facet([corner, v(L+2.86,3.47,0), tip], 0xd5d9d7);
+    marker();
+    const side = wall(b, 90);
+    skin(-side, side, h, brick);
+    panel(-side, side, 3.6, h, 0.155, cream);
+    panel(-side, side, h, top, 0.155, cream);
+    k.span(-side, side, top-0.15, top+0.06, -0.08, 0.245, white);
+    // The baked rake projects 31 cm. Stand the blank sign clear of it.
+    sign(0, 6.08, 24, 2.54, 0.37);
+    arcade(-side, side, 5);
+  }
+
+  function glassBranch() {
+    const front = find(branch.glass), rear = find(branch.rear);
+    if (!front || !rear) return;
+    const L = wall(front), h = front.eave, lip = front.ridge, green = 0x25ae58;
+    const tower = L-2.32, door = -L+1.78;
+    const step = ((rear.floorGround ?? rear.ground)-(front.floorGround ?? front.ground))*land.exag;
+    const roofTop = Math.max(lip, rear.ridge+step)+0.12, soffit = roofTop-0.69;
+    skin(-L, L, h, charcoal);
+    panel(-L, L, h, soffit, 0.11, charcoal);
+    const transom = soffit-1.16;
+    function glazing(a: number, b: number, cap: number, colour: number, street = false) {
+      k.withSnow('none', () => {
+        const rail = street ? transom : cap-1.03;
+        panel(a, b, 0.15, rail, 0.155, colour);
+        panel(a, b, rail+0.08, cap, 0.155, street ? 0xc2c9b4 : 0x9ba9a8);
+        if (k.low) return;
+        // A reflected roofline crosses the street panes, broken at each mullion.
+        if (street) {
+          const line = (x: number) => Math.max(0.86, Math.min(rail-0.09, 2.72+0.47*x));
+          k.facet([v(a,line(a),0.2), v(b,line(b),0.2), v(b,rail,0.2), v(a,rail,0.2)], 0xa8aaa0);
+          for (const x of [a+0.06, b-0.08]) panel(x, x+0.025, 0.15, rail, 0.245, 0x94a6a3);
+        }
+        panel(a, b, 0.15, 0.43, 0.2, 0x35494a);
+      });
+    }
+    const edges = [-L+0.05, door-0.97, door+0.97, -2.13, -0.64, 0.85, 2.35, tower];
+    for (let i = 1; i < edges.length; i++) {
+      if (i === 2) continue;
+      glazing(edges[i-1]+0.045, edges[i]-0.045, soffit-0.06, [0x556561, 0x465855, 0x596967][i%3], true);
+    }
+    k.withSnow('none', () => {
+      panel(door-0.92, door+0.92, 0, 2.58, 0.155, white);
+      for (const x of [door-0.43, door+0.43]) {
+        panel(x-0.36, x+0.36, 0.18, 2.43, 0.2, 0x374549);
+        if (!k.low) {
+          const u = x < door ? door-0.18 : door+0.18;
+          panel(u-0.035, u+0.035, 0.89, 1.46, 0.245, white);
+        }
+      }
+      panel(door-0.92, door+0.92, 2.63, transom, 0.155, 0x889595);
+      panel(door-0.92, door+0.92, transom+0.08, soffit-0.06, 0.155, 0xa4b7a4);
+      for (const x of [door-1.43, door, door+1.43]) {
+        const z = 1.92, y = k.ground(x,z);
+        k.cylinder(0.105, 0.105, k.low ? 1.31 : 1.16, x, y-0.1, z, charcoal, 10);
+        if (!k.low) {
+          k.cylinder(0.105, 0.105, 0.07, x, y+1.06, z, white, 10);
+          k.cylinder(0.105, 0.08, 0.08, x, y+1.13, z, charcoal, 10);
+        }
+        solid(x, z, 0.13, 0.13);
+      }
+    });
+    // The square green corner continues through the white roof lip.
+    k.span(tower, L+0.18, 0.18, soffit, -2.32, 0.2, green);
+    const elbow = -front.width+0.73;
+    k.span(-L-0.79, L+0.79, soffit, roofTop, elbow, 0.93, white);
+    k.span(-L-0.79, rear.width-L+0.7, soffit, roofTop, -front.width-rear.length, elbow, white);
+    k.span(tower, L+0.18, roofTop, roofTop+1.75, -2.32, 0.2, green);
+    k.span(tower-0.06, L+0.24, roofTop+1.75, roofTop+1.88, -2.38, 0.26, 0x19623b);
+    k.span(tower-0.06, L+0.24, roofTop+1.88, roofTop+4.04, -2.38, 0.26, 0x32bc60);
+    if (!k.low) {
+      for (const y of [1.14, 2.1, 3.06, 4.02, roofTop+0.86]) panel(tower, L+0.18, y, y+0.045, 0.245, 0x20874a);
+      sign(tower+0.95, 1.05, 0.66, 0.91, 0.29);
+    }
+    for (const turn of [90,-90]) {
+      const D = wall(front, turn);
+      skin(-D, D, h, charcoal);
+      panel(-D, D, h, soffit, 0.11, charcoal);
+      if (turn === 90) glazing(D-1.84, D-0.05, soffit-0.06, 0x738882);
+      for (const x of [-1.5, 1.5]) glazing(x-0.47, x+0.47, soffit-0.06, 0x738181);
+    }
+    // Only the right part of the rear block faces the street. The rest meets the glass wing.
+    const R = wall(rear, 90), back = R-rear.width+front.length;
+    const H = soffit-step;
+    skin(back, R, rear.eave, charcoal);
+    panel(back, R, rear.eave, H, 0.11, charcoal);
+    glazing(back+1.23, back+2.19, H-0.06, 0x607475);
+    for (const turn of [0,180]) {
+      const D = wall(rear, turn);
+      skin(-D, D, rear.eave, charcoal);
+      panel(-D, D, rear.eave, H, 0.11, charcoal);
+      for (const d of [1.92, 5.22]) {
+        const x = (turn ? 1 : -1)*(D-d);
+        glazing(x-0.48, x+0.48, H-0.06, 0x657577);
+      }
+    }
+  }
+  if (name === 'reeves') { civic(); glassBranch(); }
+  if (name === 'plaza') { inn(); shoppingBlock(); }
   return solids;
 }
