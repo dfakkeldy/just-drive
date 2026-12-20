@@ -446,3 +446,6 @@ washboard-physics-mutations	portable	yes	Thirteen in-memory mutants restoring ol
 relief-rules	portable	yes	Pure Node relief person-witness rules, sightline blocking, card/complaint copy and Get Fired/Bingo/Board/Boss/Party-Line integration check; runs in CI without data/
 relief-rules-mutations	portable	yes	Seven control-verified in-memory mutants for relief-rules.ts including old house-only behaviour; runs in CI without data/
 relief-painter-browser	unproven	no	Hardware WebGL desktop and phone mode=fired relief witness proof: SEEN beside painter and deckhand with house-parity points and zero overlap, ALL CLEAR with scene=0 and far away
+port-hastings-future	portable	yes	Node check for Future Port Hastings roundabout, Trunk 4 overpass, demolished VIC, bypass median and swing-bridge signals; runs in CI without data/ and validates against baked cansocauseway when present
+port-hastings-future-mutations	portable	yes	Seven negative-control mutants for Future Port Hastings interchange rules; runs in CI without data/ and validates against baked cansocauseway when present
+port-hastings-future-browser	apple	no	Hardware WebGL desktop 1280x720 and phone 390x844 LOW browser proof for Future Port Hastings roundabout, overpass/underpass driveability, demolished VIC and present-day default isolation
