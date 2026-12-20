@@ -24,10 +24,10 @@ function worker(area,low=false,legacyMembers=false){
 function emitted(packets,id){return packets.some(p=>{if(p.type!=='heights')return false;let at=0;for(let n=0;n<p.count;n++){const found=p.data[at++],g=p.data[at++],t=p.data[at++];if(found===id)return true;at+=2*(g+t);}return false;});}
 function arrivalOrder(legacyMembers=false){const w=worker('porthood',false,legacyMembers);w.send('8/87_153');w.send('8/87_154');assert.ok(emitted(w.packets,196),'job196 must finish when its grass-strip neighbour arrives, without owner replay');}
 function runtime(m=M,override,sparse=false){
- const {manifest}=areas.pointtupper,data=override??areas.pointtupper.data,t=Object.assign(Object.create(m.Terrain.prototype),{manifest,tiles:new Map(),frame:1,walkCoverageSerial:1,maxLevel:8,walkHeightAt:(level,x,z)=>{if(!sparse)return level===8?31:30;const size=manifest.size/2**level,key=`${level}/${Math.floor((x+manifest.village[0]-manifest.origin[0])/size)}_${Math.floor((z-(manifest.village[1]-manifest.origin[1]))/size)}`;return key==='8/143_197'?31:key==='7/72_98'?30:null;},meshHeightAt:()=>30,heightAt:()=>30,surfaceAt:()=>({level:8,ground:31}),dataRevision:1});
+ const {manifest}=areas.pointtupper,data=override??areas.pointtupper.data,t=Object.assign(Object.create(m.Terrain.prototype),{manifest,tiles:new Map(),frame:1,walkCoverageSerial:1,maxLevel:8,walkHeightAt:(level,x,z)=>{if(!sparse)return level===8?31:30;const size=manifest.size/2**level,key=`${level}/${Math.floor((x+manifest.village[0]-manifest.origin[0])/size)}_${Math.floor((z-(manifest.village[1]-manifest.origin[1]))/size)}`;return key==='8/143_198'?31:key==='7/72_99'?30:null;},meshHeightAt:()=>30,heightAt:()=>30,surfaceAt:()=>({level:8,ground:31}),dataRevision:1});
  const w=new m.Sidewalks(data,manifest.village,t,{roads:[],bridgeWalks:new Map()},false);
  const drain=()=>{let n=0;while(w.pending&&n++<100000)w.update();assert.equal(w.pending,0,'bounded queues drain');};
- for(const key of (sparse?['8/143_197','7/72_98']:Object.keys(data.terrain))){const [l,xy]=key.split('/'),[i,j]=xy.split('_').map(Number);t.tiles.set(key,{...tile(manifest,key),ready:true,mesh:{visible:false},walkCoverageSerial:0,walkCoveragePart:0});w.tileReady(+l,i,j);}drain();
+ for(const key of (sparse?['8/143_198','7/72_99']:Object.keys(data.terrain))){const [l,xy]=key.split('/'),[i,j]=xy.split('_').map(Number);t.tiles.set(key,{...tile(manifest,key),ready:true,mesh:{visible:false},walkCoverageSerial:0,walkCoveragePart:0});w.tileReady(+l,i,j);}drain();
  const selected=new Map();
  const select=(level,i,j,part=0)=>{const key=`${level}/${i}_${j}`,next=t.tiles.get(key);assert.ok(next);
   for(const [oldKey,old]of selected)if(old.level>level&&old.x0>=next.x0&&old.x0+old.size<=next.x0+next.size&&old.z0>=next.z0&&old.z0+old.size<=next.z0+next.size&&(!part||(part&(1<<((old.x0+old.size/2>=next.x0+next.size/2?1:0)+(old.z0+old.size/2>=next.z0+next.size/2?2:0))))))selected.delete(oldKey);
@@ -36,7 +36,7 @@ function runtime(m=M,override,sparse=false){
 }
 // Select the actual slab across the east edge, independent of bake order.
 function findSeamJob({data,manifest}){
- const fine=tile(manifest,'8/143_197'),edge=fine.x0+fine.size;
+ const fine=tile(manifest,'8/143_198'),edge=fine.x0+fine.size;
  const {jobs,geometries}=data.compiled[0];
  const positions=geometries.map(g=>g&&Buffer.from(g.positions,'base64'));
  const id=jobs.findIndex((job,index)=>{
@@ -54,19 +54,19 @@ function findSeamJob({data,manifest}){
   }
   return false;
  });
- assert.ok(id>=0,'No Point Tupper first slab crosses from 8/143_197 into 8/144_197');
+ assert.ok(id>=0,'No Point Tupper first slab crosses from 8/143_198 into 8/144_198');
  return id;
 }
 const seamJob=findSeamJob(areas.pointtupper);
 function mixedSelection(m=M,override){
  const {w,drain,manifest,select}=runtime(m,override);
  try{
-  select(0,0,0);select(8,143,197);
-  const fine=tile(manifest,'8/143_197'),job=w.jobs[seamJob];
+  select(0,0,0);select(8,143,198);
+  const fine=tile(manifest,'8/143_198'),job=w.jobs[seamJob];
   const indices=w.meshes.map(mesh=>Array.from(mesh.geometry.index.array));
-  select(7,71,98,7); // Partial parent retains its existing fine child.
+  select(7,71,99,13); // Partial parent retains its existing fine child.
   assert.equal(w.terrain.walkSelectedLevelAt(fine.x0+fine.size/2,fine.z0+fine.size/2),8);
-  select(7,72,98);
+  select(7,72,99);
   let tested=0,min=Infinity;
   for(const range of job.ranges.slice(0,1)){const g=w.meshes[range.bucket].geometry;for(let n=0;n<range.count;n++){const id=range.start+n,x=g.attributes.position.getX(id),z=g.attributes.position.getZ(id);if(x>=fine.x0&&x<fine.x0+fine.size&&z>=fine.z0&&z<fine.z0+fine.size){tested++;min=Math.min(min,g.attributes.position.getY(id));}}}
   assert.ok(tested>0);assert.ok(min>=31-.001,`job${seamJob} fine points must stay above active fine ground; minimum ${min}`);
@@ -77,7 +77,7 @@ function mixedSelection(m=M,override){
    assert.ok(y>=ground-.001,`mixed-detail slab interior above active ground: ${y} < ${ground} at ${x},${z}, level ${level}`);
   }
 
-  select(7,71,98);
+  select(7,71,99);
   const max=Math.max(...job.ranges.flatMap(r=>Array.from({length:r.count},(_,i)=>w.meshes[r.bucket].geometry.attributes.position.getY(r.start+i))));
   assert.ok(max<=30.17,`genuine coarsening lowers the section instead of retaining a highest-ever height: ${max}`);
   assert.deepEqual(w.meshes.map(mesh=>Array.from(mesh.geometry.index.array)),indices,'height changes retain every index byte');
@@ -115,7 +115,7 @@ function shuffleOrders(){
  }
 }
 function sparseMixedDraw(){
- const {w,select}=runtime(M,undefined,true);try{select(8,143,197);select(7,72,98);
+ const {w,select}=runtime(M,undefined,true);try{select(8,143,198);select(7,72,99);
   assert.equal(w.activeCache.ready[seamJob],1,'active mixed heights resolve without a uniform-level grid');
   const range=w.jobs[seamJob].ranges[0],indices=w.meshes[range.bucket].geometry.index;
   for(let i=0;i<range.count;i++)assert.equal(indices.getX(range.start+i),range.start+i,'an owned section draws from resolved active heights');

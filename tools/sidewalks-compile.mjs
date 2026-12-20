@@ -28,11 +28,17 @@ function heightProbes(c,origin,grid,cell){
  return [...base,...extra];
 }
 
+// Sub-micrometre rounding keeps long walks small. Preserve the side of every grid boundary.
+function compactProbe(v){
+ const rounded=Math.round(v*2**22)/2**22;
+ return Number.isInteger(rounded)?v:rounded;
+}
+
 for(const area of ['mabou','porthood','pointtupper']){
  const path=resolve(workRoot,`web/src/sidewalks-plan-${area}.json`),data=JSON.parse(readFileSync(path,'utf8')),manifest=JSON.parse(readFileSync(`data/baked/${area==='mabou'?'terrain':`areas/${area}`}/manifest.json`));data.compiled=[];
  for(const low of [false,true]){
   const w=new Sidewalks(data,manifest.village,{manifest},{roads:[],bridgeWalks:new Map()},low,true,true);
-  const sampled=w.jobs.map(job=>{const all=job.refs.map(ref=>w.points[ref]);for(const s of job.surfaces){const points=s.refs.map(i=>w.points[i]),probes=heightProbes(points.map(p=>p.map(Math.fround)),w.origin,w.gridStep,manifest.size/512);s.probeBytes=encode(new Float64Array(probes.flat()));all.push(...probes);}return all;});
+  const sampled=w.jobs.map(job=>{const all=job.refs.map(ref=>w.points[ref]);for(const s of job.surfaces){const points=s.refs.map(i=>w.points[i]),probes=heightProbes(points.map(p=>p.map(Math.fround)),w.origin,w.gridStep,manifest.size/512);s.probeBytes=encode(new Float64Array(area==='pointtupper'&&data.roads.some(r=>r[5])?probes.flat().map(compactProbe):probes.flat()));all.push(...probes);}return all;});
   const cellSize=manifest.size/512,keys=sampled.map(samples=>new Set(samples.map(p=>`${Math.floor((p[0]+manifest.village[0]-manifest.origin[0])/cellSize)},${Math.floor((p[1]-(manifest.village[1]-manifest.origin[1]))/cellSize)}`)));
   const coords=keys.flatMap(set=>[...set].map(key=>key.split(',').map(Number))),col=Math.min(...coords.map(p=>p[0])),row=Math.min(...coords.map(p=>p[1]));
   const cols=Math.max(...coords.map(p=>p[0]))-col+1,rows=Math.max(...coords.map(p=>p[1]))-row+1,cells=Array.from({length:cols*rows},()=>[]);

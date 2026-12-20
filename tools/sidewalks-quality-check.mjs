@@ -162,6 +162,10 @@ try{
  oldWarn('PASS strict default after initStore; default-direct mutant rejected; unknown area makes no request');
 
  // Job B: west-taper strip road edge (<= 0.03 m), old stepped failure control, size/triangle limits and dual-land request table.
+const tapered={
+  desktop:{bytes:2082015,sha256:'39e8f343329128d24b748210181194a13697f3b0d91d882a6c46fca87536c1f7'},
+  low:{bytes:641519,sha256:'d11728f1eb83405e40f399d5314b3c2e5fb45a2b00f0c55fdd820546635da7ef'},
+};
  const LIVE_REEVES={desktop:{bytes:2079495,sha256:'c7f14a1f251c9e6fc66796cae04256d49c3cc895c36474df8583386f65536441'},low:{bytes:640527,sha256:'85a6dedec7fe55e379a7cd350cf9ad70570a77cbdc2a4b67bc627d16b6427752',draws:1,tris:3088}};
  const TAPER_ROADS_SHA='083ad4cad54c665ec55cefaa68a12bfad61062c98139598baaf49dbda42963e4';
  const walkRuns=JSON.parse(readFileSync(resolve(root,'web/src/sidewalks-data.json'),'utf8')).runs;
@@ -208,11 +212,21 @@ try{
  assert.equal(widePlan.inputs['data/baked/areas/pointtupper/roads.json'],TAPER_ROADS_SHA,'reeves plan.json must record tapered roads.json hash');
  for(const [q,low,afterBuf,newBuf] of [['desktop',false,clevDesk,reevesDeskBuf],['low',true,clevLowBytes,reevesLowBuf]]){
   const reevesAlts=c.pointtupper[q].alt.filter(v=>v.reeves);
-  assert.equal(reevesAlts.length,2,`${q}: SIDEWALK_ASSETS needs both live and tapered reeves variants`);
+  assert.ok(reevesAlts.some(v=>v.sha256===tapered[q].sha256&&v.bytes===tapered[q].bytes));
+  assert.ok(newBuf.length<=(low?673259:2105599));
+  assert.equal(reevesAlts.length,3,`${q}: SIDEWALK_ASSETS needs both live and tapered reeves variants`);
   assert.ok(reevesAlts.every(v=>JSON.stringify(v.mid)===JSON.stringify(clevelandPlan.afterMid)),`${q}: both reeves variants bind afterMid`);
   assert.ok(reevesAlts.some(v=>v.bytes===LIVE_REEVES[q].bytes&&v.sha256===LIVE_REEVES[q].sha256),`${q}: missing live reeves variant`);
   assert.ok(reevesAlts.some(v=>v.bytes===widePlan[q].bytes&&v.sha256===widePlan[q].sha256&&v.sha256!==LIVE_REEVES[q].sha256),`${q}: missing new tapered reeves variant`);
-  const liveFile=resolve(root,'data/baked/areas/pointtupper',`sidewalks-${q}.json`);
+  const liveFile=resolve(process.env.SIDEWALK_BEFORE??'data/baked/areas/pointtupper',`sidewalks-${q}.json`);
+  if(process.env.SIDEWALK_BEFORE){
+   const old=readFileSync(liveFile);
+   assert.equal(sha(old),tapered[q].sha256);
+   requests=[];overrideBytes=old;
+   const loaded=await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,clevelandPlan.afterMid,true);
+   assert.deepEqual(loaded.plans[+low],low?unpack(old).plan:unpack(old).plans[0]);
+   assert.deepEqual(requests,[`areas/pointtupper/sidewalks-${q}.json`]);
+  }
   const hasLive=existsSync(liveFile)&&sha(readFileSync(liveFile))===LIVE_REEVES[q].sha256;
   const liveBuf=hasLive?readFileSync(liveFile):Buffer.concat([newBuf,Buffer.from('\n')]);
   let mod=M2;

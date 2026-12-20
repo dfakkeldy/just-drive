@@ -71,14 +71,30 @@ def section_data(run,route,road_by_id):
         values.append((p[0],p[1],nx,ny,p[0]+nx*offset,p[1]+ny*offset,p[2]))
     line=LineString([(p[4],p[5]) for p in values]);cum=[0.]
     for a,b in zip(values,values[1:]):cum.append(cum[-1]+math.hypot(b[4]-a[4],b[5]-a[5]))
+    # Map survey stations to walk distances. Interpolate the strip only within a mouth.
+    mouths={}
+    strips=run.get('strips',[])
+    if strips:
+        survey=LineString(next(r['pts'] for r in road_by_id.values() if r.get('correction')=='width:Reeves Street' and r['halfWidth']==7.55))
+        centre=LineString([p[:2] for p in values])
+        chain=np.cumsum([0.]+[math.dist(a[:2],b[:2]) for a,b in zip(values,values[1:])])
+        def along(station):
+            return float(np.interp(centre.project(survey.interpolate(station)),chain,cum))
+        strips=[(along(a),along(b),w) for a,b,w in strips]
     def at(s,width=None):
         import bisect
         i=min(len(values)-2,max(0,bisect.bisect_right(cum,s)-1));t=(s-cum[i])/(cum[i+1]-cum[i] or 1);a,b=values[i],values[i+1]
         e,n,nx,ny,x,y=[a[j]+(b[j]-a[j])*t for j in range(6)];length=math.hypot(nx,ny);nx/=length;ny/=length
         w=run['width'] if width is None else width
+        strip=run['buffer']
+        for lo,hi,target in strips:
+            strip+=(target-strip)*min(1,max(0,(s-lo)/(hi-lo)))
+        x+=nx*(strip-run['buffer']);y+=ny*(strip-run['buffer'])
         inner=[x-nx*run['width']/2,y-ny*run['width']/2];outer=[inner[0]+nx*w,inner[1]+ny*w]
         return {'centre':[e,n],'normal':[nx,ny],'inner':inner,'outer':outer,'road':b[6],'lift':0.,'along':s}
-    return line,cum,at
+    if strips:
+        mouths={k:[(along(a-.35),along(b+.35)) for a,b in run[k]] for k in ('flush','gaps')}
+    return line,cum,at,mouths
 
 def parts(geom):
     if geom.is_empty:return []
@@ -98,7 +114,7 @@ def build_plan(area,inputs,low=False):
     pieces=[];crossings=[];skipped=[];moves=[];narrowed=[]
     runs={r['id']:r for r in ALL_RUNS if r['area']==area}
     for run in runs.values():
-        line,cum,at=section_data(run,inputs['routes'][run['id']],rmap);length=line.length
+        line,cum,at,mouths=section_data(run,inputs['routes'][run['id']],rmap);length=line.length
         # A finite side road can reach only its joining side. A through-road reaches both.
         intervals=[]
         corridor=[]
@@ -134,11 +150,18 @@ def build_plan(area,inputs,low=False):
             for segment in parts(min_line.intersection(shape.buffer(.505))):
                 if segment.geom_type!='LineString' or segment.length<.001:continue
                 ss=[line.project(Point(p)) for p in segment.coords];building_intervals.append((max(0,min(ss)-.01),min(length,max(ss)+.01),obstacle['id']))
+        flush=mouths.get('flush',[])
+        intervals.extend((a,b,'mouth',True) for a,b in mouths.get('gaps',[]))
+        ramps=intervals+[(a,b,None,True) for a,b in flush]
         cuts={0.,length,*cum}
         for lo,hi,_ in building_intervals:cuts.update([lo,hi])
-        for lo,hi,_,_ in intervals:cuts.update([lo,hi,max(0,lo-1.5),min(length,hi+1.5)])
+        for lo,hi,_,_ in ramps:cuts.update([lo,hi,max(0,lo-1.5),min(length,hi+1.5)])
         for a,b in zip(cum,cum[1:]):
-            steps=math.ceil((b-a)/(4 if low else 1.5))
+            span=4 if low else 1.5
+            # Keep every bend and taper knot. Straight spans can share one quad.
+            if mouths and 'taper' not in rmap[at((a+b)/2)['road']]:
+                span=9 if low else 8.5
+            steps=math.ceil((b-a)/span)
             cuts.update(a+(b-a)*i/steps for i in range(1,steps))
         cuts=sorted(cuts)
         for start,end in zip(cuts,cuts[1:]):
@@ -152,9 +175,10 @@ def build_plan(area,inputs,low=False):
             a,b=at(start),at(end)
             for s in [a,b]:
                 ramp=min(1,s['along']/1.5,(length-s['along'])/1.5)
-                for lo,hi,_,_ in intervals:ramp=min(ramp,max(0,(lo-s['along'] if s['along']<lo else s['along']-hi)/1.5))
+                for lo,hi,_,_ in ramps:ramp=min(ramp,max(0,(lo-s['along'] if s['along']<lo else s['along']-hi)/1.5))
                 s['lift']=.15*ramp if run['curb']=='raised' else 0
             p={'run':run['id'],'a':a,'b':b,'material':'concrete' if run['id']=='harbour-corner' and middle<8 else run['material']}
+            if any(lo<middle<hi for lo,hi in flush):p['flush']=True
             shape=poly(p)
             # Check every kind, including the owning curved road. Keep a real edge clearance.
             if any(shape.intersection(road_shapes[int(i)]).area>1e-7 for i in road_tree.query(shape)):
@@ -167,6 +191,8 @@ def build_plan(area,inputs,low=False):
         old=effective[oi];hits=slab_tree.query(old,predicate='intersects')
         if not len(hits):continue
         centre=old.centroid;p=min((pieces[int(i)] for i in hits),key=lambda p:poly(p).distance(centre))
+        # A measured base stays fixed. The clearance pass narrows the slab around it.
+        if area=='pointtupper' and inputs['props']['poles'][int(oid.split('-')[1])]['road']==1530:continue
         line=LineString([p['a']['outer'],p['b']['outer']]);q=line.interpolate(line.project(centre));n=p['a']['normal'];found=None
         for distance in [.95,1.2,1.6,2.]:
             for along in [0,1,-1,2,-2,4,-4]:
@@ -218,7 +244,7 @@ def build_plan(area,inputs,low=False):
         for s in [p['a'],p['b']]:
             w=widths[(p['run'],round(s['along'],6))];s['outer']=[s['inner'][0]+s['normal'][0]*w,s['inner'][1]+s['normal'][1]*w]
         run=runs[p['run']];strip=buffer_poly(p,rmap)
-        p['buffer']=run['buffer']>0 and not len(obstacle_tree.query(strip,predicate='intersects')) and not any(strip.intersection(road_shapes[int(i)]).area>1e-7 for i in road_tree.query(strip))
+        p['buffer']=not p.get('flush') and run['buffer']>0 and not len(obstacle_tree.query(strip,predicate='intersects')) and not any(strip.intersection(road_shapes[int(i)]).area>1e-7 for i in road_tree.query(strip))
     slab_shapes=[poly(p) for p in pieces];slab_tree=STRtree(slab_shapes);furniture=[];used=set()
     for p in pieces:
         if p['run'] not in ['mabou-village','harbour-corner','harbour-west','porthood-main']:continue

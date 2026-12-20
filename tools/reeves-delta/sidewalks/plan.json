@@ -6,27 +6,27 @@
     "data/baked/areas/pointtupper/buildings.json": "6dfd4df8f4ae8fcf39f6a6971822a6cbba9925bfdc73c90c14c9bd0d8c40c748"
   },
   "outputs": {
-    "data/baked/areas/pointtupper/sidewalks-desktop.json": "39e8f343329128d24b748210181194a13697f3b0d91d882a6c46fca87536c1f7",
-    "data/baked/areas/pointtupper/sidewalks-low.json": "d11728f1eb83405e40f399d5314b3c2e5fb45a2b00f0c55fdd820546635da7ef",
-    "tools/reeves-delta/sidewalks/packed-pointtupper.json": "39e8f343329128d24b748210181194a13697f3b0d91d882a6c46fca87536c1f7",
-    "tools/reeves-delta/sidewalks/plan-pointtupper.json": "2900e1f26cbd21666d7d7e9d73d8e9139903f5d1b063e412ae8adbfba9260e69",
-    "tools/reeves-delta/sidewalks/sidewalks-low.json": "d11728f1eb83405e40f399d5314b3c2e5fb45a2b00f0c55fdd820546635da7ef"
+    "data/baked/areas/pointtupper/sidewalks-desktop.json": "a48d1432bb7516650506eca5c5767fe32175b210f3bd9d7a7a1e33b28db5dd44",
+    "data/baked/areas/pointtupper/sidewalks-low.json": "3362387b916f898853661df072a96e2d6548c76deee775281ce855e651126361",
+    "tools/reeves-delta/sidewalks/packed-pointtupper.json": "a48d1432bb7516650506eca5c5767fe32175b210f3bd9d7a7a1e33b28db5dd44",
+    "tools/reeves-delta/sidewalks/plan-pointtupper.json": "399e7d12c07a1d31579d4e8bc1dcc0c4e27e8a3fc937a35d1574ac5e6e978193",
+    "tools/reeves-delta/sidewalks/sidewalks-low.json": "3362387b916f898853661df072a96e2d6548c76deee775281ce855e651126361"
   },
   "desktop": {
     "file": "sidewalks-desktop.json",
-    "bytes": 2082015,
-    "sha256": "39e8f343329128d24b748210181194a13697f3b0d91d882a6c46fca87536c1f7"
+    "bytes": 1979275,
+    "sha256": "a48d1432bb7516650506eca5c5767fe32175b210f3bd9d7a7a1e33b28db5dd44"
   },
   "low": {
     "file": "sidewalks-low.json",
-    "bytes": 641519,
-    "sha256": "d11728f1eb83405e40f399d5314b3c2e5fb45a2b00f0c55fdd820546635da7ef"
+    "bytes": 664671,
+    "sha256": "3362387b916f898853661df072a96e2d6548c76deee775281ce855e651126361"
   },
   "lowGraph": {
-    "graph": "49549bfb9cc9fbf2a4f771e5f3b0021f3b9c4ae39721e57bfdf6f255b237b55f",
-    "geometry": "ed3ad2fef48aa398856810ef37db535eafca6b36c8fbefa161ee35360fba6458",
-    "jobs": "817d961fc69e86e37ca4a36074e69ef09e4a7c3c3a18aa5995d01d14de2f6f26",
-    "masks": "399a46bc3b1c396f0f524436cd74372240f4f0cf151d9377189eac8d128811eb",
-    "dependencies": "7afa58bef05a83e1c6250fdaaaef397109cf76e52d43b4bd6ad187a60d080300"
+    "graph": "0f41e4947cd6c3f1e50ff197339d33e39e551940fa6a9d989a79bfe0f1d0b441",
+    "geometry": "378b00a1dc4d8920289a00e5095523f39fd396c001be74a4106ef5afb08635cf",
+    "jobs": "889e4758a89361affabf21e3af5c6576ccf42ad9f14108bab292b39a856265ca",
+    "masks": "fecb8e856429d4c9adc138f5ed561d28b204f393d5746b67fa8ab883be68b252",
+    "dependencies": "5493ff5a10c06bac089bb1dc40f1467516b73323008a8c5b5975a3f883097706"
   }
 }
