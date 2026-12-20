@@ -288,17 +288,17 @@
     "requests": 1
   },
   "pointtupper-start/desktop-explore-truck": {
-    "calls": -10,
-    "triangles": -16127,
-    "geometries": -9,
+    "calls": -8,
+    "triangles": -12449,
+    "geometries": -4,
     "textures": 0,
     "programs": 0,
     "readyTiles": 0,
     "requests": 1
   },
   "pointtupper-start/phone-explore-truck": {
-    "calls": 0,
-    "triangles": 2514,
+    "calls": -2,
+    "triangles": 854,
     "geometries": 1,
     "textures": 0,
     "programs": 0,

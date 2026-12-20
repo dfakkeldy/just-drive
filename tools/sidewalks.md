@@ -213,8 +213,8 @@ Mabou bridge deck. After #63 raised pickup acceleration (3 s chase drive 19.14 -
 in Mabou, 31.40 -> 64.17 m in Point Tupper) and #260 added Cleveland Reeves St sidewalks
 (+12 LOW, +52 desktop triangles), the three pickup chase rows moved to
 `new-player-start/desktop-explore-truck` (-6 calls, +5513 triangles, -3 geometries),
-`pointtupper-start/phone-explore-truck` (0 calls, +2514 triangles, +1 geometry) and
-`pointtupper-start/desktop-explore-truck` (-10 calls, -16127 triangles, -9 geometries). The twelve unmeasured rows
+`pointtupper-start/phone-explore-truck` (-2 calls, +854 triangles, +1 geometry) and
+`pointtupper-start/desktop-explore-truck` (-8 calls, -12449 triangles, -4 geometries). The twelve unmeasured rows
 (animal-home, works-yard, the two West Bay quarry views) keep their request-only or
 zero deltas. The proven-delta gate checks every pair against that table. Lost-SSH measurements
 remain incomplete evidence; only a clean remote-check completion releases timing.
