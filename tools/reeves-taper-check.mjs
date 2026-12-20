@@ -264,7 +264,7 @@ try {
     const s = p => (p.b > 0 ? (p.r - 128 / 255) * 25.5 : 13);
     return { rdist: (Math.abs(s(qa)) * (1 - rw.x) + Math.abs(s(qb)) * rw.x) * (1 - rw.y) + (Math.abs(s(qc)) * (1 - rw.x) + Math.abs(s(qd)) * rw.x) * rw.y, rhalf: (rw.x < 0.5 ? (rw.y < 0.5 ? qa : qc) : (rw.y < 0.5 ? qb : qd)).g * 12.75 };
   };
-  for (const [label, bs] of [['plain-hwy', [1, 1, 1, 1]], ['double-yellow', [66, 66, 66, 66]], ['gravel', [3, 3, 3, 3]], ['mixed-flag', [65, 65, 65, 1]], ['mixed-bridge', [65, 65, 65, 81]]])
+  for (const [label, bs] of [['plain-hwy', [1, 1, 1, 1]], ['double-yellow', [66, 66, 66, 66]], ['gravel', [3, 3, 3, 3]], ['mixed-b', [65, 1, 65, 65]], ['mixed-c', [65, 65, 1, 65]], ['mixed-flag', [65, 65, 65, 1]], ['mixed-bridge', [65, 65, 65, 81]]])
     assert.ok(Math.abs(evalShader(q(72, bs[0]), q(100, bs[1]), q(120, bs[2]), q(150, bs[3]), { x: 0.3, y: 0.4 }, 1).rhalf - 3.6) < 1e-6, `${label} must stay nearest`);
   for (const mpp of [1, 2]) {
     const near = walkEdge(evalNearest, mpp), cur = walkEdge(evalShader, mpp);
