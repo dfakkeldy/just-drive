@@ -155,7 +155,7 @@ export class CausewayFixtures {
   private stamp = '';
   private built = false;
 
-  constructor(readonly site: CausewaySite, private readonly terrain: Terrain, low = terrain.low, private readonly includeStaticSeGates = true) {
+  constructor(readonly site: CausewaySite, private readonly terrain: Terrain, low = terrain.low, private readonly includeStaticSeGates = true, private readonly widenedEastApproach = false) {
     this.low = low;
     this.group.name = 'Causeway fixtures';
     const [ve, vn] = site.village, F = CAUSEWAY_FIXTURES;
@@ -169,15 +169,15 @@ export class CausewayFixtures {
       cc.push(x, z);
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
     };
-    const addLights = (list: readonly SamplePt[], off: number, r: number) => {
+    const addLights = (list: readonly SamplePt[], off: (e: number) => number, r: number) => {
       for (const s of list) {
-        const e = s.e + s.re * off, n = s.n + s.rn * off;
+        const d = off(s.e), e = s.e + s.re * d, n = s.n + s.rn * d;
         tr(e, n);
         this.solids.push({ x: e - ve, z: vn - n, half: r, halfWidth: r, heading: Math.atan2(s.te, s.tn) });
       }
     };
-    addLights(this.nwLights, F.nwLightOffset, 0.30);
-    addLights(this.eastLights, F.eastLightOffset, 0.25);
+    addLights(this.nwLights, () => F.nwLightOffset, 0.30);
+    addLights(this.eastLights, e => this.eastLightOffsetAt(e), 0.25);
     // Weather/camera lattice mast solid.
     const ms = sampleSpan(site.hwPts, F.weatherMastE - 2, F.weatherMastE + 2, 4);
     if (ms.length) {
@@ -186,11 +186,12 @@ export class CausewayFixtures {
       this.solids.push({ x: e - ve, z: vn - n, half: 0.45, halfWidth: 0.45, heading: Math.atan2(s.te, s.tn) });
     }
     // Approach W-beam guardrail solids at both ends of the swing bridge.
+    const eastRailHi = this.widenedEastApproach ? 623748 : 623812;
     for (const [pts, lo, hi, lat] of [
       [site.hwPts, 623588, 623618, 4.15],
       [site.hwPts, 623562, 623610, -4.25],
-      [site.eastHwPts, 623716, 623812, 4.20],
-      [site.eastHwPts, 623716, 623812, -4.20],
+      [site.eastHwPts, 623716, eastRailHi, 4.20],
+      [site.eastHwPts, 623716, eastRailHi, -4.20],
     ] as const) {
       const sp = sampleSpan(pts, lo, hi, 3.8);
       for (let i = 0; i + 1 < sp.length; i++) {
@@ -218,6 +219,12 @@ export class CausewayFixtures {
     this.mesh.visible = false;
     this.group.add(this.mesh);
     this.group.visible = false;
+  }
+
+  private eastLightOffsetAt(e: number): number {
+    if (!this.widenedEastApproach) return CAUSEWAY_FIXTURES.eastLightOffset;
+    const u = Math.max(0, Math.min(1, (e - 623746) / 70));
+    return -(4.9 + 2.2 * u * u * (3 - 2 * u));
   }
 
   private near(c: THREE.Vector3): boolean {
@@ -263,7 +270,7 @@ export class CausewayFixtures {
     }
     // 2. Port Hastings curved-davit streetlights east of swing bridge.
     for (const s of this.eastLights) {
-      const e = s.e + s.re * F.eastLightOffset, n = s.n + s.rn * F.eastLightOffset, y = this.groundAt(e, n);
+      const off = this.eastLightOffsetAt(s.e), e = s.e + s.re * off, n = s.n + s.rn * off, y = this.groundAt(e, n);
       if (y === null) continue;
       m.at(e - ve, y, vn - n, Math.atan2(s.rn, s.re));
       const fr = m.frame;
@@ -298,11 +305,12 @@ export class CausewayFixtures {
       }
     }
     // 4. Approach W-beam steel guardrails at both ends of the swing bridge.
+    const eastRailHi = this.widenedEastApproach ? 623748 : 623812;
     for (const [pts, lo, hi, lat] of [
       [this.site.hwPts, 623588, 623618, 4.15],
       [this.site.hwPts, 623562, 623610, -4.25],
-      [this.site.eastHwPts, 623716, 623812, 4.20],
-      [this.site.eastHwPts, 623716, 623812, -4.20],
+      [this.site.eastHwPts, 623716, eastRailHi, 4.20],
+      [this.site.eastHwPts, 623716, eastRailHi, -4.20],
     ] as const) {
       const sp = sampleSpan(pts, lo, hi, 3.8);
       for (let i = 0; i < sp.length; i++) {

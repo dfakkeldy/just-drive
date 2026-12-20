@@ -349,6 +349,7 @@ export function distanceToCrossingGate(
 const STRIP_ON_CROSSING = [
   'at', 'road', 'f', 'dir', 'start', 'trip', 'poster',
   'demo', 'shot', 'cam', 'camground', 'daily', 'title', 'house',
+  'future', 'interchange',
 ] as const;
 
 export interface CrossingRuntimeState {

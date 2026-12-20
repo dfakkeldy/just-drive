@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TrafficOther } from './ambient-traffic';
 import { untoned } from './finish-shaders';
 import {
   FUTURE_PH,
@@ -244,6 +245,9 @@ export class PortHastingsFuture {
   solidRevision = 0;
   readonly excludesTree = futureExcludesTree;
   readonly excludesProp = futureExcludesProp;
+  /** Zero-allocation TrafficOther stop stand-ins at the swing-bridge signals while amber/red. */
+  readonly signalDrivers: TrafficOther[] = [];
+  private readonly signalDriverPool: readonly TrafficOther[];
   private readonly probe: StuntBody = {
     x: 0, z: 0, y: 0, heading: 0, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0,
     spec: null as unknown as VehicleSpec,
@@ -300,6 +304,23 @@ export class PortHastingsFuture {
       deckContactHeight: (x, z, referenceY) => futureBridgeDeckHeight(x, z, village, exag, seaLevel, referenceY),
       deckDriving: { kind: 1, halfWidth: FUTURE_PH.overpass.driveHalfWidth, road: true, roadKind: 1 },
     };
+
+    // AmbientTraffic stops 12 m short of a TrafficOther stand-in; place each stand-in 7 m downstream of the
+    // stop bar (2 m past the signal pole) in the approaching lane (+1.65 m right) so cars halt at the stop bar.
+    this.signalDriverPool = FUTURE_PH.signals.map(sig => {
+      const fwdE = Math.sin(sig.approachBearing), fwdN = Math.cos(sig.approachBearing);
+      const rightE = Math.cos(sig.approachBearing), rightN = -Math.sin(sig.approachBearing);
+      const se = sig.e + fwdE * 2.0 + rightE * 1.65;
+      const sn = sig.n + fwdN * 2.0 + rightN * 1.65;
+      return {
+        x: se - ve,
+        z: vn - sn,
+        heading: sig.approachBearing,
+        speed: 0,
+        spec: { halfLength: 2.1 },
+        queue: true,
+      };
+    });
 
     this.civilMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.markingMat = new THREE.MeshLambertMaterial({
@@ -925,5 +946,9 @@ export class PortHastingsFuture {
     }
     this.currentLamp = futureSwingSignalLamp(canalSeconds);
     this.applyLampColors(this.currentLamp);
+    this.signalDrivers.length = 0;
+    if (this.currentLamp !== 'green') {
+      for (let i = 0; i < this.signalDriverPool.length; i++) this.signalDrivers.push(this.signalDriverPool[i]);
+    }
   }
 }

@@ -9,23 +9,109 @@ const [out, firstUrl] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const baseOrigin = new URL(firstUrl).origin;
 
-// 1. Verify present-day Port Hastings rotary remains the intact default (no ?future=1).
+async function waitForPage(p, predicateExpr, label) {
+  for (let i = 0; i < 240; i++) {
+    await sleep(250);
+    try {
+      const ok = await p.read(`(() => {
+        if (document.readyState !== 'complete' || document.title !== 'settled') return false;
+        if (typeof mmm === 'undefined') return false;
+        return Boolean(${predicateExpr});
+      })()`);
+      if (ok) return;
+    } catch {
+      // Execution context resets briefly during full-page navigation; retry on next poll.
+    }
+  }
+  throw Error(`Timed out waiting for page: ${label}`);
+}
+
+// 1. Verify present-day Port Hastings rotary default, click the switch into Future, reload, verify multiplayer off
+//    while saved choice & room code stay intact, then click the switch back and verify multiplayer returns.
 {
   const defaultUrl = `${baseOrigin}/?area=cansocauseway&site=just&weather=clear&date=2026-10-12&hour=14&title=1`;
   const p = await open(defaultUrl);
   try {
-    const info = await p.read(`(() => ({
+    // Seed a saved multiplayer choice and room code on present-day Port Hastings, then reload so multiplayer reads it.
+    await p.read(`(() => {
+      localStorage.setItem('mmm.mp', '1');
+      localStorage.setItem('mmm.mp.room', 'abcd');
+      localStorage.setItem('mmm.mp.at', String(Date.now()));
+    })()`);
+    await p.navigate(defaultUrl);
+
+    const before = await p.read(`(() => ({
       hasFuture: !!mmm.futureInterchange,
       hasRotaryRoad: mmm.roads.roads.some(r => r.id === 38),
       titleFutureHref: document.getElementById('titleFuture')?.getAttribute('href') ?? null,
       settingChecked: document.querySelector('#futurePortHastingsSetting input')?.checked ?? null,
+      hasMp: !!mmm.mp,
+      mpOn: mmm.mp?.choice?.on ?? null,
+      mpRoom: mmm.mp?.choice?.room ?? null,
     }))()`);
-    assert.equal(info.hasFuture, false, 'present-day default has no futureInterchange');
-    assert.equal(info.hasRotaryRoad, true, 'present-day rotary road 38 remains intact');
-    assert.ok(info.titleFutureHref && info.titleFutureHref.includes('future=1'), 'title card links to future=1: ' + info.titleFutureHref);
-    assert.equal(info.settingChecked, false, 'settings checkbox starts unchecked on present-day rotary');
-    assert.deepEqual(p.errors, [], 'no errors on present-day cansocauseway');
-    console.log('PASS present-day default intact');
+    assert.equal(before.hasFuture, false, 'present-day default has no futureInterchange');
+    assert.equal(before.hasRotaryRoad, true, 'present-day rotary road 38 remains intact');
+    assert.ok(before.titleFutureHref && before.titleFutureHref.includes('future=1'), 'title card links to future=1: ' + before.titleFutureHref);
+    assert.equal(before.settingChecked, false, 'settings checkbox starts unchecked on present-day rotary');
+    assert.equal(before.hasMp, true, 'present-day Port Hastings has multiplayer enabled');
+    assert.equal(before.mpOn, true, 'present-day Port Hastings reads saved multiplayer On');
+    assert.equal(before.mpRoom, 'abcd', 'present-day Port Hastings reads saved room code abcd');
+
+    // Click the title card link to switch into Future Port Hastings and wait for real navigation/reload.
+    await p.read(`(() => { document.getElementById('titleFuture').click(); })()`);
+    await waitForPage(p, `location.search.includes('future=1') && !!mmm.futureInterchange`, 'Future Port Hastings after clicking #titleFuture');
+
+    const inFuture = await p.read(`(() => ({
+      href: location.href,
+      hasFuture: !!mmm.futureInterchange,
+      hasRotaryRoad: mmm.roads.roads.some(r => r.id === 38),
+      hasNewRoundabout: mmm.roads.roads.some(r => r.id === 950001),
+      settingChecked: document.querySelector('#futurePortHastingsSetting input')?.checked ?? null,
+      hasMp: !!mmm.mp,
+      mpControls: document.querySelectorAll('.mpControl').length,
+      storedMp: localStorage.getItem('mmm.mp'),
+      storedRoom: localStorage.getItem('mmm.mp.room'),
+    }))()`);
+    assert.equal(inFuture.hasFuture, true, 'clicking switch activates futureInterchange');
+    assert.equal(inFuture.hasRotaryRoad, false, 'old rotary removed after switch');
+    assert.equal(inFuture.hasNewRoundabout, true, 'new roundabout loaded after switch');
+    assert.equal(inFuture.settingChecked, true, 'settings checkbox checked after switch');
+    assert.equal(inFuture.hasMp, false, 'multiplayer disabled in Future Port Hastings');
+    assert.equal(inFuture.mpControls, 0, 'no multiplayer controls mounted in Future Port Hastings');
+    assert.equal(inFuture.storedMp, '1', 'saved multiplayer On choice preserved in localStorage');
+    assert.equal(inFuture.storedRoom, 'abcd', 'saved room code preserved in localStorage');
+
+    // Click the Settings checkbox to switch BACK to present-day Port Hastings and verify reload + multiplayer restored.
+    await p.read(`(() => {
+      const box = document.querySelector('#futurePortHastingsSetting input');
+      box.click();
+    })()`);
+    await waitForPage(p, `!location.search.includes('future=1') && !mmm.futureInterchange`, 'present-day Port Hastings after clicking switch back');
+
+    const back = await p.read(`(() => ({
+      href: location.href,
+      hasFuture: !!mmm.futureInterchange,
+      hasRotaryRoad: mmm.roads.roads.some(r => r.id === 38),
+      settingChecked: document.querySelector('#futurePortHastingsSetting input')?.checked ?? null,
+      hasMp: !!mmm.mp,
+      mpOn: mmm.mp?.choice?.on ?? null,
+      mpRoom: mmm.mp?.choice?.room ?? null,
+    }))()`);
+    assert.equal(back.hasFuture, false, 'switch back clears futureInterchange');
+    assert.equal(back.hasRotaryRoad, true, 'present-day rotary road 38 restored after switch back');
+    assert.equal(back.settingChecked, false, 'settings checkbox unchecked after switch back');
+    assert.equal(back.hasMp, true, 'multiplayer restored after switch back');
+    assert.equal(back.mpOn, true, 'saved multiplayer On choice works again after switch back');
+    assert.equal(back.mpRoom, 'abcd', 'saved room code abcd works again after switch back');
+
+    // Clean up localStorage so later visits stay clean.
+    await p.read(`(() => {
+      localStorage.removeItem('mmm.mp');
+      localStorage.removeItem('mmm.mp.room');
+      localStorage.removeItem('mmm.mp.at');
+    })()`);
+    assert.deepEqual(p.errors, [], 'no errors across present-day <-> future toggle round-trip');
+    console.log('PASS present-day default intact, switch -> reload -> switch-back & multiplayer preservation');
   } finally {
     await p.close();
   }
@@ -33,7 +119,7 @@ const baseOrigin = new URL(firstUrl).origin;
 
 // 2. Verify Future Port Hastings interchange in real WebGL + real vehicle physics (desktop).
 {
-  const futureUrl = `${baseOrigin}/?area=cansocauseway&future=1&site=just&weather=clear&date=2026-10-12&hour=14&exag=1.5&demo=1`;
+  const futureUrl = `${baseOrigin}/?area=cansocauseway&future=1&site=just&weather=clear&date=2026-10-12&hour=14&exag=1.5&demo=1&trafficCheck=1`;
   const p = await open(futureUrl);
   try {
     let settled = false;
@@ -59,8 +145,11 @@ const baseOrigin = new URL(firstUrl).origin;
         hasOldRotary: m.roads.roads.some(r => r.id === 38),
         hasNewRoundabout: m.roads.roads.some(r => r.id === 950001),
         hasSwingBridge: m.roads.roads.some(r => r.id === 35 && r.bridge),
+        hasMp: !!m.mp,
         settingChecked: document.querySelector('#futurePortHastingsSetting input')?.checked ?? null,
         placesIds: m.places?.places.map(pl => pl.id) ?? [],
+        trafficPathCount: m.ambientTraffic?.paths?.length ?? 0,
+        trafficExtraOthers: m.ambientTraffic?.extraOthers === m.futureInterchange?.signalDrivers,
         calls: m.renderer.info.render.calls,
         tris: m.renderer.info.render.triangles,
         cam: [m.camera.position.x, m.camera.position.y, m.camera.position.z],
@@ -69,10 +158,13 @@ const baseOrigin = new URL(firstUrl).origin;
     assert.equal(state.hasOldRotary, false, 'old rotary removed in future mode');
     assert.equal(state.hasNewRoundabout, true, 'new roundabout present in future mode');
     assert.equal(state.hasSwingBridge, true, 'Canso Canal swing bridge kept intact');
+    assert.equal(state.hasMp, false, 'multiplayer disabled in future mode');
     assert.equal(state.settingChecked, true, 'settings checkbox checked in future mode');
     assert.ok(state.placesIds.includes('future-roundabout'), 'Places menu has future-roundabout');
     assert.ok(state.placesIds.includes('future-overpass'), 'Places menu has future-overpass');
     assert.ok(!state.placesIds.includes('visitor-centre'), 'demolished visitor-centre removed from Places');
+    assert.ok(state.trafficPathCount >= 4, 'ambient traffic built continuous highway paths');
+    assert.equal(state.trafficExtraOthers, true, 'ambient traffic wired to futureInterchange.signalDrivers');
     console.log(`INFO future desktop calls=${state.calls} tris=${state.tris} cam=${JSON.stringify(state.cam)}`);
 
     const waitFrames = async () => {

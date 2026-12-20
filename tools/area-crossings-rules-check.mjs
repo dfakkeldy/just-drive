@@ -505,7 +505,7 @@ function verifySuite(mod) {
   );
 
   // 4. URL building preserves live vehicle (including 'car'), Daily weather (even over stale ?weather=), trailer policy, multiplayer choice and settings.
-  const srcQuery = new URLSearchParams('area=judique&vehicle=sxs&weather=rain&rain=steady&playerDate=2026-10-12&playerTime=18:15&exag=2&q=low&touch=1&radio=103.5&at=1,2,3&start=highway-19&demo=5&title=1&room=abcd&xmas=gallery&house=123');
+  const srcQuery = new URLSearchParams('area=judique&vehicle=sxs&weather=rain&rain=steady&playerDate=2026-10-12&playerTime=18:15&exag=2&q=low&touch=1&radio=103.5&at=1,2,3&start=highway-19&demo=5&title=1&room=abcd&xmas=gallery&house=123&future=1&interchange=future');
   const justHref = buildCrossingUrl(
     { brand: 'just', area: 'judique' },
     judiqueToPortHood,
@@ -529,7 +529,7 @@ function verifySuite(mod) {
   assert.equal(justUrl.searchParams.get('room'), 'efgh', 'live room replaces stale query room');
   assert.equal(justUrl.searchParams.get('mp'), null);
   assert.equal(justUrl.searchParams.get('xmas'), '1', 'xmas=gallery normalizes to xmas=1 on crossing');
-  for (const stripped of ['at', 'start', 'demo', 'title', 'house']) {
+  for (const stripped of ['at', 'start', 'demo', 'title', 'house', 'future', 'interchange']) {
     assert.equal(justUrl.searchParams.get(stripped), null, `strips ${stripped}`);
   }
 

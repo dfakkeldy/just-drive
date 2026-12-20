@@ -218,7 +218,7 @@ import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
 import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
 import { creignishHallClear, creignishHallExcludesGrass, creignishHallReplaceBuildings, creignishHallReplacedIds } from './creignish-hall-data';
-import { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futurePortHastingsUrl, futureRoadOverrides, isFuturePortHastings } from './port-hastings-future-rules';
+import { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futurePortHastingsUrl, futureRoadOverrides, futureTrafficRoads, isFuturePortHastings } from './port-hastings-future-rules';
 import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
 import { waterfrontParkClear, waterfrontParkExcludesGrass } from './waterfront-park-data';
 import { mergeObservedCommunityBoxes } from './observed-community-boxes';
@@ -822,7 +822,7 @@ if (rough) { terrain.sites.push(...rough.sites); setPuddleField(rough.field); }
 const causewaySite = ERA.modern ? CausewaySite.forArea(AREA.id, roadData.roads, manifest.village, manifest.roads?.encoding) : null;
 const canalLockSite = ERA.modern ? CanalLockSite.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL) : null;
 const causewayBoulders = causewaySite ? new CausewayBoulders(causewaySite, terrain, LOW) : null;
-const causewayFixtures = causewaySite ? new CausewayFixtures(causewaySite, terrain, LOW, !AREA.canal) : null;
+const causewayFixtures = causewaySite ? new CausewayFixtures(causewaySite, terrain, LOW, !AREA.canal, futurePortHastings) : null;
 if (causewaySite) {
   terrain.sites.push(causewaySite);
   terrain.coast = causewaySite;
@@ -1258,9 +1258,9 @@ const quarry = quarryFeature && quarrySite ? new quarryFeature.Quarry(quarrySite
 if (quarry) quarry.attach(scene, waterReflections);
 // The small switch loads other players' cars only after consent.
 // A build made with VITE_MP=0 has the code compiled out (web/vite.artifact.config.ts sets the default, which is on).
-// Off in a history era: rooms are per area, not per era, so two eras would meet in one room.
+// Off in a history era or the Future Port Hastings layout: rooms are per area, so two layouts would meet in one room.
 // No rooms for the standalone drone: the room code sends a car on the ground, and races would let it fly over the course.
-const MULTIPLAYER = (import.meta.env.DEV || import.meta.env.VITE_MP === '1') && !droneVehicle && !tourConfig && ERA.modern;
+const MULTIPLAYER = (import.meta.env.DEV || import.meta.env.VITE_MP === '1') && !droneVehicle && !tourConfig && !futurePortHastings && ERA.modern;
 // Room games keep off the real places where nothing scores: church grounds, cemeteries and the school bus stop.
 let quietPlaces: { x: number; z: number; radius: number }[] | null = null;
 const roomQuiet = () => quietPlaces ??= [
@@ -1562,12 +1562,13 @@ if (roadScene) { scene.add(roadScene.group, roadScene.painter.group); vehicle.pl
 // Players get traffic; the dev server and test visits only with trafficCheck=1, so existing checks keep their scenes.
 const trafficWanted = params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
 const trafficRoads = futurePortHastings
-  ? Object.assign(Object.create(Object.getPrototypeOf(roads)), roads, { roads: roads.roads.filter(r => r.id < 950000 || r.id === 950002) }) as Roads
+  ? Object.assign(Object.create(Object.getPrototypeOf(roads)), roads, { roads: futureTrafficRoads(roads.roads, manifest.village) }) as Roads
   : roads;
 const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted ? new AmbientTraffic(trafficRoads, terrain, LOW) : null;
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
 // At Canso the traffic stops at the closed canal barrier and its queue, and holds the transit while it is on the span.
 if (canal && ambientTraffic) { ambientTraffic.others = canal.drivers; ambientTraffic.keepOut = canal.keepOut; canal.traffic = ambientTraffic.cars; }
+if (futureInterchange && ambientTraffic) ambientTraffic.extraOthers = futureInterchange.signalDrivers;
 // The Point Tupper AI and the traffic keep their distance from each other; the AI stops at the junction signals.
 if (aiDriver) {
   aiDriver.signals = trafficSignals;
