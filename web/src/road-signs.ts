@@ -284,8 +284,30 @@ export function resolveObservedSigns(
 
 const TILE_PX = 160;
 
+// These painters fill the whole tile, whatever the size of the panel, so one tile serves every size.
+const ONE_SHAPE = new Set(['stop', 'yield', 'speed', 'warning']);
+
 function signKey(e: ObservedRoadSign): string {
-  return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}|${e.size ?? ''}|${e.colour ?? ''}`;
+  const size = ONE_SHAPE.has(e.kind) ? '' : e.size ?? '';
+  return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}|${size}|${e.colour ?? ''}`;
+}
+
+/** How far the top edge of a town guide dips, at t from 0 to 1 across it, as a share of its height. */
+const WAVE = [0.05, -0.06, 0.13, 0.03] as const;
+
+/** Top edge of a shaped back plate, left to right, from the middle of the sign. Null for a plain top. */
+function shapedTop(kind: ObservedRoadSign['kind'], x: number, y: number): [number, number][] | null {
+  const steps = 8;
+  if (kind === 'bus-stop') return Array.from({ length: steps + 1 }, (_, i) => {
+    const a = Math.PI * (1 - i / steps);
+    return [x * Math.cos(a), y - x + x * Math.sin(a)];
+  });
+  if (kind === 'town-guide') return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps, s = 1 - t;
+    const dip = WAVE[0] * s ** 3 + 3 * WAVE[1] * s * s * t + 3 * WAVE[2] * s * t * t + WAVE[3] * t ** 3;
+    return [x * (2 * (1.05 * s * s * t + 1.95 * s * t * t + t ** 3) - 1), y * (1 - 2 * dip)];
+  });
+  return null;
 }
 
 function drawPolygon(ctx: CanvasRenderingContext2D, pts: readonly [number, number][]): void {
@@ -606,7 +628,7 @@ function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad:
       label(text, h * 0.54, 17);
       break;
     case 'town-guide': {
-      const wave = new Path2D(`M0 ${h * 0.05} C35 ${-h * 0.06} 65 ${h * 0.13} 100 ${h * 0.03}`);
+      const wave = new Path2D(`M0 ${h * WAVE[0]} C35 ${h * WAVE[1]} 65 ${h * WAVE[2]} 100 ${h * WAVE[3]}`);
       ctx.fillStyle = blue;
       const body = new Path2D(wave);
       body.lineTo(100, h);
@@ -1107,7 +1129,10 @@ export class RoadSigns {
       const postStart = postPos.length / 3;
       const faceStart = facePos.length / 3;
       const topY = sign.bottomY + sign.height;
-      const postH = topY + POST_FOOT - 0.08;
+      const top = shapedTop(sign.entry.kind, sign.width * 0.475, sign.height * 0.475);
+      // The post stays below the plate where it stands, so it never shows above a shaped top.
+      const lowTop = top ? sign.bottomY + sign.height * 0.5 + top[top.length >> 1][1] - 0.04 : topY;
+      const postH = Math.min(topY - 0.08, lowTop) + POST_FOOT;
       const postMidY = -POST_FOOT + postH * 0.5;
       const shared = sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
       const postXs = shared ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
@@ -1133,11 +1158,12 @@ export class RoadSigns {
       } else if (sign.entry.kind === 'school-zone') {
         const x = hw * 0.95, y = hh * 0.95;
         pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[0, y], [x, y * 0.62], [x, -y], [-x, -y], [-x, y * 0.62]], bz);
+      } else if (top) {
+        const x = hw * 0.95, y = hh * 0.95;
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, -y], ...top, [x, -y]], bz);
       } else if (sign.entry.size && sign.entry.kind !== 'rail-crossbuck') {
         const x = hw * 0.95, y = hh * 0.95;
-        const inset = sign.entry.kind === 'bus-stop' ? x : sign.entry.kind === 'town-guide' ? 0.16 * hh : 0;
-        const top = y - inset;
-        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, top], [x, top], [x, -y], [-x, -y]], bz);
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, y], [x, y], [x, -y], [-x, -y]], bz);
       } else if (sign.entry.kind === 'rail-crossbuck') {
         const a = hw * 0.78, t = hw * 0.14;
         pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-a - t, a - t], [-a + t, a + t], [a + t, -a + t], [a - t, -a - t]], bz);

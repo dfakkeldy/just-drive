@@ -285,8 +285,24 @@ for (let i = 0; i < parsed.signs.length; i++) {
     rs.group.updateMatrixWorld(true);
     const hit = (lx, ly) => new THREE.Raycaster(new THREE.Vector3(s.x + lx, 10 + ly, s.z - 2), new THREE.Vector3(0, 0, 1)).intersectObject(pm).length > 0;
     assert.ok((leftLeg && rightLeg && !midLeg) === s.twoPost && hit(Math.min(0.12, hw * 0.55), s.bottomY + s.height * 0.5), `${entry.kind}: posts & back ray`);
-    if (entry.kind === 'school-zone' || entry.kind === 'bus-stop') assert.ok(!hit(-hw + 0.005, topY - 0.005) && !hit(hw - 0.005, topY - 0.005), `${entry.kind}: no grey top corners`);
-    else if (entry.kind === 'town-guide') assert.ok(!(hit(-hw + 0.005, topY - 0.005) && hit(0, topY - 0.005) && hit(hw - 0.005, topY - 0.005)), 'town-guide: back below wave');
+    // Probe inside the painted 95% of the tile, so a plain rectangular back fails on every shaped sign.
+    const hh = s.height * 0.5, mid = s.bottomY + hh, at = (u, v) => hit(u * hw, mid + v * hh);
+    if (entry.kind === 'school-zone') assert.ok(!at(-0.9, 0.9) && !at(0.9, 0.9) && at(0.9, -0.9) && at(-0.9, 0.5), 'school-zone: pointed back');
+    else if (entry.kind === 'bus-stop') {
+      const r = 0.95 * hw, cy = topY - 0.05 * hh - r;
+      for (const a of [20, 45, 70, 110, 135, 160]) {
+        const c = Math.cos(a * Math.PI / 180), n = Math.sin(a * Math.PI / 180);
+        assert.ok(hit(0.9 * r * c, cy + 0.9 * r * n) && !hit(1.05 * r * c, cy + 1.05 * r * n), `bus-stop: round back at ${a} degrees`);
+      }
+      assert.ok(!hit(0, topY - 0.03 * hh), 'bus-stop: post below the back');
+    } else if (entry.kind === 'town-guide') {
+      // The painted wave: x = 0, 35, 65, 100 and dip = 5, -6, 13, 3 (% of the sign).
+      const b = (t, p) => p[0] * (1 - t) ** 3 + 3 * p[1] * (1 - t) ** 2 * t + 3 * p[2] * (1 - t) * t * t + p[3] * t ** 3;
+      for (const t of [0.04, 0.2, 0.35, 0.5, 0.65, 0.8, 0.96]) {
+        const u = 0.95 * (2 * b(t, [0, 0.35, 0.65, 1]) - 1), v = 0.95 * (1 - 2 * b(t, [0.05, -0.06, 0.13, 0.03]));
+        assert.ok(at(u, v - 0.025) && !at(u, v + 0.015), `town-guide: back follows the wave at ${t}`);
+      }
+    } else if (entry.size && !['stop', 'yield', 'warning', 'rail-crossbuck'].includes(entry.kind)) assert.ok(at(0.9, 0.9) && at(-0.9, 0.9), `${entry.kind}: square back`);
     rs.dispose(); return { ops: c.ops, texts: c.ops.filter(o => o.kind === 'text'), w: c.width };
   };
 
@@ -308,6 +324,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
       const txt = r.texts.map(t => t.text).join(' ').toLowerCase();
       for (const w of words) assert.ok(txt.includes(w.toLowerCase()), `${entry.kind} must draw "${w}"`);
     }
+    for (const kind of ['bus-stop', 'town-guide']) probe({ kind, text: 'TEST' });   // the shape follows the kind, with or without a measured size
     assert.ok(res.get('bus-stop||').texts.length === 0 && res.get('school-end||').texts.length >= 2, 'bus-stop no words; school-end 2 lines');
     assert.ok(probe({ kind: 'crosswalk', size: [0.6, 0.8], bottom: 1.7, text: '2' }).ops.length > res.get('crosswalk||').ops.length, 'crosswalk "2" two figures');
     const hg = res.get('highway-guide||'), hgR = hg.texts.find(t => t.text.includes('4 EAST TO 104')), hgL = hg.texts.find(t => t.text.includes('Sydney')), hgRt = hg.texts.find(t => t.text.includes('Point Tupper'));
@@ -315,6 +332,25 @@ for (let i = 0; i < parsed.signs.length; i++) {
     assert.notEqual(res.get('warning|split|').ops.length, probe({ kind: 'warning', size: [0.85, 0.85], bottom: 1.55 }).ops.length, 'warning split differs from default !');
     for (const e of [{ kind: 'street-name', size: [0.95, 0.22], bottom: 2.55, text: 'SYDNEY RD' }, { kind: 'guide', size: [1.5, 0.8], bottom: 1.75, text: 'TEST', colour: 'blue' }]) {
       const r = probe(e); assert.ok(hasCol(r, 'green') && !hasCol(r, 'streetBlue'), `blue only on blue street-name (${e.kind})`);
+    }
+    // A split warning and the island board under it stand on one post, with a back plate each.
+    {
+      globalThis.document = { createElement: makeRec().createElement };
+      const spot = { road: 'Reeves Street', at: [1008, 2000], bearing: 0, side: 1, exact: true };
+      const parts = [{ ...spot, kind: 'warning', symbol: 'split', size: [0.85, 0.85], bottom: 1.55 }, { ...spot, kind: 'island-board', size: [0.85, 0.6], bottom: 0.9 }];
+      const shape = list => {
+        const rs = new RoadSigns({ roads: [baseRoad], bridgeRevision: 0 }, mockTerrain, [1000, 2000], false, true, list);
+        rs.update(new THREE.Vector3(0, 20, 0));
+        const p = rs.group.children.find(m => m.material.vertexColors).geometry.attributes.position;
+        let feet = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) < 10) feet++;
+        const n = { signs: rs.placed.length, feet, plates: p.count };
+        rs.dispose(); return n;
+      };
+      const pair = shape(parts), warn = shape([parts[0]]), board = shape([parts[1]]);
+      assert.equal(pair.signs, 2, 'both signs stand at the island');
+      assert.ok(warn.feet > 0 && board.feet === warn.feet && pair.feet === warn.feet, `one post for the pair (${pair.feet} foot corners, one post has ${warn.feet})`);
+      assert.equal(pair.plates, warn.plates + 4, 'the board keeps its own back plate');
+      assert.ok(shape([{ ...parts[0], symbol: undefined }, parts[1]]).feet === warn.feet * 2, 'only a split warning lends its post');
     }
     // Multi-cell & multi-tile atlas: 2 meshes/cell, 2 Lambert materials, <=2048, no tile bleed, blue!=green tile, cleanup, 1884 cartRoads.
     const rec = makeRec(); globalThis.document = { createElement: rec.createElement };
