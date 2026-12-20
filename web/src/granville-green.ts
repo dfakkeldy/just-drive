@@ -104,6 +104,8 @@ export class GranvilleGreen {
   triangles = 0;
   private disposed = false;
   private floorY: number | null = null;
+  /** The show's origin. It is known once the fine land under the stage arrives. */
+  get stageFloor(): number | null { return this.floorY; }
   private nextCheck = 0;
   private readonly probes: { x: number; z: number }[];
   private readonly disposables: { dispose(): void }[] = [];

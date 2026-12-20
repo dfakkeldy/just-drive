@@ -1543,7 +1543,7 @@ if (animals) {
 // drive: behind the car. fly: the camera drone (F, drone.active), or a free camera for the fixed views and ?cam.
 let mode: 'drive' | 'fly' = AREA.fixedShots && params.has('shot') || params.has('cam') ? 'fly' : 'drive';
 let view: 'chase' | 'seat' = params.get('view') === 'seat' ? 'seat' : 'chase';
-let ferry: ReturnType<typeof import('./ferry-rehearsal').rehearseFerry> | null = null;
+let ferry: ReturnType<typeof import('./ferry-rehearsal').rehearseFerry | typeof import('./train-concert').trainConcert> | null = null;
 const devHooks = new DevHooks(params);
 const demo = devHooks.demo;   // seconds of self-driving, including production screenshot links
 let yaw = 0, pitch = 0, flySpeed = 40, pendingShot: Shot | null = null;
@@ -2851,6 +2851,7 @@ scrollMore(settingsPanel, () => settingsPanel.classList.contains('open'), 'setti
 const settingsRoomPauseNote = touchDevice ? null : Object.assign(document.createElement('p'), { className: 'roomPauseNote', hidden: true, textContent: 'A room keeps going when you pause.' });
 if (settingsRoomPauseNote) settingsPanel.querySelector('#settingsHeader')!.after(settingsRoomPauseNote);
 function syncPauseUI(): void {
+  if (import.meta.env.DEV && ferry && 'syncPause' in ferry) ferry.syncPause();
   keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
   pictureRequested = false;
   touch.steer = touch.throttle = flyTouch = 0;
@@ -3439,6 +3440,7 @@ if (!bare && params.get('radio') !== '0') {
     if (params.get('reception') === '0') radio?.useReception(null);   // every station everywhere, as on the Just Listen page
     if (activeCrossingArrival?.radioDial && radio && radio.tunedDial !== activeCrossingArrival.radioDial) radio.tuneTemporarily(activeCrossingArrival.radioDial);
     radio?.setPlace(vehicle.x + manifest.village[0], manifest.village[1] - vehicle.z);
+    if (import.meta.env.DEV && ferry?.ride) radio?.setExternalHold(true);
     if (import.meta.env.DEV) expose({ radio });   // for tools/radio-check.mjs
     if (started) radio?.start();
     if (fired && next) void fetchCalls(audioBase).then(list => {
@@ -4619,18 +4621,30 @@ document.getElementById('boot')?.remove();
 // Finalize all initial material hooks before their first compile. Activation only flips a uniform.
 if(farKey)curveSceneMaterials(scene,shared);
 if (sunPathsOn) await syncSunPaths(true);
-if (import.meta.env.DEV && params.get('test') === 'ferry' && AREA.id === 'pointtupper' && ERA.modern &&
+if (import.meta.env.DEV && ['ferry', 'train'].includes(params.get('test') ?? '') && AREA.id === 'pointtupper' && ERA.modern &&
     ART === 'poster' && !mailMode && !tour && !droneVehicle && !multiplayer?.choice.on) {
-  const { rehearseFerry } = await import('./ferry-rehearsal');
-  ferry = rehearseFerry({ scene, camera, village: manifest.village, seaLevel: SEA_LEVEL,
-    touch: touchDevice, reducedMotion, paused: () => pause.blocked },
-    () => live() && mode === 'drive' && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on,
-    aboard => {
-      keys.clear(); pointers.clear(); pad?.release(); touch.steer = touch.throttle = 0;
-      quiet = 0; pause.resetClock();
-      if (aboard) previewSunViewLight({ sun: { az: 319, el: 15 }, when, lat, lon });
-      else { restoreSunViewLight?.(); restoreSunViewLight = null; sunViewLight = null; }
+  const host = { scene, camera, village: manifest.village, seaLevel: SEA_LEVEL,
+    touch: touchDevice, reducedMotion, paused: () => pause.blocked };
+  const canEnter = () => live() && mode === 'drive' && !placesUI?.busy && !bigMap?.busy && !fleet?.busy &&
+    !interiors.busy && !multiplayer?.choice.on && !driveIn?.playing && !driveIn?.screenView && !bullPaint?.busy && !crossingCurtain?.active;
+  const hold = (active: boolean) => {
+    keys.clear(); pointers.clear(); pad?.release(); touch.steer = touch.throttle = 0;
+    radio?.setExternalHold(active);
+    quiet = 0; pause.resetClock();
+    if (active) previewSunViewLight({ sun: { az: 319, el: 15 }, when, lat, lon });
+    else { restoreSunViewLight?.(); restoreSunViewLight = null; sunViewLight = null; }
+  };
+  if (params.get('test') === 'ferry') {
+    const { rehearseFerry } = await import('./ferry-rehearsal');
+    ferry = rehearseFerry(host, canEnter, hold);
+  } else if (granvilleGreen) {
+    const { trainConcert } = await import('./train-concert');
+    ferry = trainConcert({ ...host, green: granvilleGreen, canEnter, hold,
+      height: (x, z) => terrain.constructionHeightAt(x, z) ?? terrain.heightAt(x, z),
+      pause: () => { if (pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
+      light: { sunColor, skyColor, sunDir, haze: shared.fogDensity },
     });
+  }
   expose({ ferry }, false);
 }
 requestAnimationFrame(frame);
