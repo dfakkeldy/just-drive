@@ -67,7 +67,13 @@ try {
     if (!group.visible || !mesh.visible || count <= 0) return tris;
     const nm = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), na = new THREE.Vector3(), nb = new THREE.Vector3(), nc = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3(), gn = new THREE.Vector3();
-    const vc = i => mat.vertexColors && col ? [col.getX(i) * mat.color.r, col.getY(i) * mat.color.g, col.getZ(i) * mat.color.b] : [mat.color.r, mat.color.g, mat.color.b];
+    const inst = new THREE.Color(1, 1, 1);
+    if (mesh.isInstancedMesh) {
+      const at = new THREE.Matrix4(); mesh.getMatrixAt(0, at); mesh.getColorAt(0, inst);
+      assert.ok(mesh.count === 1 && at.equals(new THREE.Matrix4()), 'the lens is one instance, in its own place');
+    }
+    const tint = [mat.color.r * inst.r, mat.color.g * inst.g, mat.color.b * inst.b];
+    const vc = i => mat.vertexColors && col ? [col.getX(i) * tint[0], col.getY(i) * tint[1], col.getZ(i) * tint[2]] : tint;
     for (let k = start; k + 2 < start + count; k += 3) {
       const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
       a.fromBufferAttribute(pos, i0).applyMatrix4(mesh.matrixWorld); b.fromBufferAttribute(pos, i1).applyMatrix4(mesh.matrixWorld); c.fromBufferAttribute(pos, i2).applyMatrix4(mesh.matrixWorld);
@@ -189,12 +195,14 @@ try {
     assert.ok(!m.castShadow && noTex(m.material) && m.material.side === THREE.FrontSide, 'no shadows, textures or DoubleSide');
     if (m.material.type === 'MeshLambertMaterial') assert.equal(m.material.vertexColors, true, 'body uses vertexColors');
     else assert.ok(m.material.type === 'MeshBasicMaterial' && m.material.toneMapped === false && String(m.material.customProgramCacheKey()).startsWith('untoned:'), 'night lens must use untoned(MeshBasicMaterial({ toneMapped: false }))');
+    if (m.material.type === 'MeshBasicMaterial') assert.ok(m.isInstancedMesh && m.instanceColor && !m.material.vertexColors && !m.material.transparent, 'the lens draws like the traffic lights, so it adds no shader program');
   }
 
   // Rule 8: unknown ground hidden + bounding spheres across none -> partial -> full -> shifted.
   const t1 = makeTerrain(); t1.state.mode = 'none';
   const live = StreetLanterns.forArea('pointtupper', VILLAGE, t1.terrain, true, true, false);
   live.update(camCenter);
+  assert.equal(live.group.visible, false, 'hidden while no ground is known');
   for (const m of meshesOf(live.group)) assert.equal(extractTris(live.group, m).filter(t => t.cy > -40).length, 0, 'unknown ground must stay out of sight');
   checkSpheres(live.group);
   t1.state.mode = 'even'; fakeNow += 600; live.update(camCenter);

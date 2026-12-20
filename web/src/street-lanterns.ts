@@ -138,7 +138,12 @@ export class StreetLanterns {
     });
     this.meshes = [body.finish(new THREE.MeshLambertMaterial({ vertexColors: true }))];
     if (night) {
-      this.meshes.push(glass.finish(untoned(new THREE.MeshBasicMaterial({ color: 0xffe2b0, toneMapped: false }))));
+      // One coloured instance: the traffic lights draw this way, so both share one shader program.
+      const lens = glass.finish(untoned(new THREE.MeshBasicMaterial({ toneMapped: false })));
+      const lit = new THREE.InstancedMesh(lens.geometry, lens.material, 1);
+      lit.setMatrixAt(0, new THREE.Matrix4());
+      lit.setColorAt(0, new THREE.Color(0xffe2b0));
+      this.meshes.push(lit);
     }
     this.group.add(...this.meshes);
     this.group.visible = false;
@@ -151,13 +156,15 @@ export class StreetLanterns {
     for (let i = 0; i < this.lamps.length; i++) {
       const lamp = this.lamps[i];
       const d2 = (camera.x - lamp.x) ** 2 + (camera.z - lamp.z) ** 2;
-      if (d2 <= 700 ** 2) visible = true;
-      if (!tick || d2 > 800 ** 2) continue;
-      const y = this.terrain.heightAt(lamp.x, lamp.z);
-      if (y === null || y === lamp.y) continue;
-      lamp.y = y;
-      changed = true;
-      for (const batch of this.batches) batch.ground(i, y);
+      if (tick && d2 <= 800 ** 2) {
+        const y = this.terrain.heightAt(lamp.x, lamp.z);
+        if (y !== null && y !== lamp.y) {
+          lamp.y = y;
+          changed = true;
+          for (const batch of this.batches) batch.ground(i, y);
+        }
+      }
+      if (lamp.y !== null && d2 <= 700 ** 2) visible = true;
     }
     this.group.visible = visible;
     if (changed) for (const batch of this.batches) {
@@ -168,6 +175,7 @@ export class StreetLanterns {
 
   dispose(): void {
     for (const mesh of this.meshes) {
+      if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
       mesh.geometry.dispose();
       mesh.material.dispose();
     }

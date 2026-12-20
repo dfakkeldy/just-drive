@@ -355,6 +355,20 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
     const line=source.split('\n').find(l=>l.includes("name: 'trafficSignals'"));
     assert.throws(()=>checkSignals(source.replace(line,'')),/traffic signals follow roads/,'missing signal update must fail');
   }
+  if(source.includes("name: 'streetLanterns'")){
+    const checkLanterns = code => {
+      for (const ending of [false, true]) {
+        const result=spy(code,ending,true,false,(context,trace)=>{ context.streetLanterns={update:trace('streetLanterns'),group:{}}; });
+        const before=ending?'quarry':'roadSigns', at=result.calls.indexOf(before);
+        assert.ok(at>=0&&result.calls[at+1]==='streetLanterns',`street lanterns follow ${before} in ${ending?'an ending':'play'}: `+JSON.stringify(result.calls));
+        assert.equal(result.calls.filter(c=>c==='streetLanterns').length,1,'street lanterns run once a frame');
+        assert.deepEqual(result.args.streetLanterns[0],[result.context.camera.position],'street lanterns take the camera');
+      }
+    };
+    checkLanterns(source);
+    const line=source.split('\n').find(l=>l.includes("name: 'streetLanterns'"));
+    assert.throws(()=>checkLanterns(source.replace(line,'')),/street lanterns follow/,'missing street lantern update must fail');
+  }
   if(source.includes("name: 'brookVillage'")){
     const checkBv = code => {
       for (const ending of [false, true]) {
