@@ -368,7 +368,18 @@ try {
   assert.deepEqual(firedBullScore.overlaps, [], `desktop mode=fired bull pill clear of HUD: ${JSON.stringify(firedBullScore.overlaps)}`);
 
   // 4. Desktop 1280x800: Today's run (daily=1) records cattleRustle cleanly into shift.score.
+  //    The date picks the vehicle, and on some days it is the side-by-side, which has no roof for the bull. So set a day that gives the car.
+  await c.send('Page.enable');
+  const carDay = (await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    const Real = Date, shift = Real.parse('2026-12-19T16:00:00Z') - Real.now();
+    globalThis.Date = class extends Real {
+      constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); }
+      static now() { return Real.now() + shift; }
+    };
+  })()` })).result.identifier;
   await page(false, 'daily=1&at=618986.79,5109247.36,335');
+  await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: carDay });
+  assert.deepEqual(await read('({date:mmm.daily?.plan?.date,vehicle:mmm.daily?.plan?.vehicle})'), { date: '2026-12-19', vehicle: 'car' }, "Today's run uses the set day and its car");
   await waitSlot('bull:highland', 'true', 20000);
   await settle();
   await sleep(400);
