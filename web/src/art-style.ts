@@ -361,7 +361,7 @@ export function installArtStyle(id: ArtStyleId, renderer: THREE.WebGLRenderer, l
   chunks.common += shared;
   chunks.fog_pars_fragment += AIR;
   chunks.fog_fragment = `#ifndef ART_AIR\n${chunks.fog_fragment}\n#endif\n`;
-  chunks.opaque_fragment = OPAQUE + chunks.opaque_fragment + `\n#if defined(ART_TREE) && !defined(ALPHA_TO_COVERAGE) && NUM_CLIPPING_PLANES == 0\ngl_FragColor.a = ${num(s.ink.trees)};   // how much outline (see artInk); the water's mirror (clipped) needs the real value\n#endif\n`;
+  chunks.opaque_fragment = OPAQUE + chunks.opaque_fragment + `\n#if defined(ART_TREE) && !defined(ALPHA_TO_COVERAGE) && NUM_CLIPPING_PLANES == 0\ngl_FragColor.a = ${num(s.ink.trees)};   // how much outline (see artInk); the water's mirror (clipped) needs the real value\n#endif\n#if defined(ART_AIR) && defined(OPAQUE) && NUM_CLIPPING_PLANES == 0\ngl_FragColor.a *= exp(-vFogDepth * artThick(fogDensity));   // an outline fades in the fog with its thing\n#endif\n`;
   const tone = shared.slice(shared.indexOf('vec3 artTone('), shared.indexOf('// ---- end of art style'));
   chunks.tonemapping_pars_fragment = chunks.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
     tone.replace('artTone', 'artToneOut') + 'vec3 CustomToneMapping( vec3 color ) { return artToneOut( color * toneMappingExposure ); }');
