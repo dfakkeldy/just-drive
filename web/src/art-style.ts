@@ -91,6 +91,19 @@ vec3 artSkyAt(vec3 d, vec3 sunD, vec4 mood) {
   float s = max(dot(normalize(d), sunD), 0.0);
   return mix(artSkyBase(d, mood), art_sun(mood), ${num(s.sun.halo)} * pow(s, 24.0) * (1.0 - mood.y) * (1.0 - 0.7 * mood.z));
 }
+// The game's fog is thin, because its trees and houses cannot fade. In a style they can, so fog closes in here: you see
+// about 600 m in the fog weather. Clear air, light rain and snow add nothing.
+float artThick(float density) { return max(density - 0.00014, 0.0) * 28.0; }
+float artMist(float density) { return smoothstep(0.00014, 0.0003, density); }
+vec3 artMistColour(vec4 mood) { return mix(art_low(mood), vec3(artLum(art_low(mood))), 0.45); }
+vec3 artMisty(vec3 col, float dist, float density, vec4 mood) { return mix(col, artMistColour(mood), 1.0 - exp(-dist * artThick(density))); }
+// The picture's alpha is how much outline a thing gets (artInk): it fades in thick fog with the thing. A macro, so a shader
+// without fog never sees fogDensity. The water's mirror (clipped) keeps the real value.
+#if NUM_CLIPPING_PLANES == 0
+#define artFade(world) exp(-distance(world, cameraPosition) * artThick(fogDensity))
+#else
+#define artFade(world) 1.0
+#endif
 vec3 artFog(vec3 col, float amount, vec4 mood) {
   float f = clamp(amount, 0.0, 1.0);
   ${s.layers > 0 ? `float n = f * ${num(s.layers)}; f = (floor(n) + smoothstep(0.35, 0.65, fract(n))) / ${num(s.layers)};` : ''}
@@ -109,6 +122,8 @@ uniform vec3 sunDir;
 uniform vec3 sunColor;
 uniform vec3 skyColor;
 uniform float time;
+uniform float fogDensity;
+ART_STARS
 // A drawn cloud: round tops on a flat base. x runs around the sky, y up it, in degrees.
 float artCloudBank(vec2 p, float cell, float base, float seed) {
   float id = floor(p.x / cell), hide = 0.0;
@@ -144,7 +159,7 @@ void main() {
   col = mix(col, art_sun(mood), ray * ${num(s.sun.rays)} * day * (1.0 - mood.z));
   float disc = 1.0 - smoothstep(${num(s.sun.size)} - 0.06, ${num(s.sun.size)} + 0.06, around);
   col = mix(col, art_sun(mood), disc * day * (1.0 - 0.75 * mood.z));
-  float clear = mood.y * smoothstep(0.02, 0.2, d.y) * ${num(s.stars)};
+  float clear = mood.y * smoothstep(0.02, 0.2, d.y) * ${num(s.stars)} * artStars;
   if (clear > 0.0) {
     vec2 g = vec2(artAngle(d.z, d.x) * 40.0 * max(cos(asin(clamp(d.y, -1.0, 1.0))), 0.15), asin(clamp(d.y, -1.0, 1.0)) * 40.0);
     vec2 id = floor(g); float r = artHash(id);
@@ -157,6 +172,8 @@ void main() {
     float bank = max(artCloudBank(p, 30.0, 7.0, 11.0), artCloudBank(p + vec2(13.0, 0.0), 45.0, 18.0, 47.0));
     col = mix(col, art_cloud(mood), bank * ${num(s.clouds)} * 0.9);
   }
+  // Fog hides the low sky, and dims the rest.
+  col = mix(col, artMistColour(mood), artMist(fogDensity) * (1.0 - 0.5 * smoothstep(0.05, 0.8, d.y)));
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -219,7 +236,10 @@ export function restyle(source: string, s: ArtStyle): string {
   out = body(out, 'vec3 skyAt(vec3 d) {', '  return artSkyAt(d, sunDir, artMood(sunColor, skyColor));');
   out = body(out, 'vec3 applyFog(vec3 col, vec3 world, vec3 cam) {', `  vec3 v = world - cam;
   float hmid = max(0.5 * (world.y + cam.y), 0.0);
-  return artFog(col, 1.0 - exp(-length(v) * fogDensity * ${num(s.haze)} * exp(-hmid / 900.0)), artMood(sunColor, skyColor));`);
+  vec4 mood = artMood(sunColor, skyColor);
+  float dist = length(v);
+  col = artFog(col, 1.0 - exp(-dist * min(fogDensity, 0.00014) * ${num(s.haze)} * exp(-hmid / 900.0)), mood);
+  return artMisty(col, dist, fogDensity, mood);`);
   out = body(out, 'vec3 waterColor(vec3 world, vec3 cam, float depthHint) {', waterBody(s, false));
   out = body(out, 'vec3 inlandWaterColor(vec3 world, vec3 cam, float depthHint) {', waterBody(s, false));
   out = body(out, 'vec3 waterColor(vec3 world, vec3 cam, float depthHint, float footprint) {', waterBody(s, true));
@@ -247,6 +267,11 @@ export function restyle(source: string, s: ArtStyle): string {
   vec3 grove = mix(mix(${land(g.conifer)}, ${land(g.gold)}, smoothstep(con - e, con + e, pick)), ${land(g.red)}, smoothstep(con + yel - e, con + yel + e, pick));
   vec3 mean = ${land(g.conifer)} * con + ${land(g.red)} * red + ${land(g.gold)} * yel;
   return mix(grove, mean, smoothstep(6.0, 30.0, sqrt(footprint.x * footprint.y)));`);
+  // The shoulder is the gravel road's own stone, darker, so the driving part stays the brightest. Only a gravel
+  // shoulder: a rough stretch keeps its grass and brush (roughVerge). Only the shoulder:
+  // a gravel road's own surface is made from `gravel` too, and is coloured with the roads below.
+  if (!out.includes('mix(0.62, 0.52, paved)')) swap('    albedo = mix(albedo, gravel, shoulder * 0.85',
+    `#ifdef ROAD_PAVEMENT\n    if (rough < 0.5)   // \`rough\` exists only with pavement (not in 1884 or the stunt land)\n#endif\n    gravel = ${land(s.road.gravel)} * mix(0.62, 0.52, paved) * clamp(artLum(gravel) / 0.2, 0.45, 1.15);\n    albedo = mix(albedo, gravel, shoulder * 0.85`);
   // Roads: one clear colour each, and whole lines. The shape, the width and the lines' places are the land's own.
   // (The 1884 land has no `roadPaint`: eras/cart-programs.ts.)
   for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
@@ -262,7 +287,34 @@ ${roadDone}`);
   swap('vec3 silhouette = vec3(0.19,0.25,0.30) * (skyColor * 0.8 + sunColor * 0.08);', `vec3 silhouette = art_far(${mood});`);
   // Thin blades get no outline: their pixels carry 0 in the picture's alpha, which the picture pass reads.
   if (source.includes('applyFog(paint * light, vWorld')) swap('gl_FragColor = vec4(col, 1.0);', 'gl_FragColor = vec4(col, 0.0);');
+  // Land, rocks, sea, far hills and towers: an outline fades in the fog with its thing, as on ordinary materials.
+  if (source.includes('applyFog(') && source.includes('vWorld')) out = out.replace(/gl_FragColor\s*=\s*vec4\(([^;\n]+),\s*1\.0\);/g, 'gl_FragColor = vec4($1, artFade(vWorld));');
   return out;
+}
+
+/** three.js hands a scene's fog to every ordinary material on each frame. `air` (below) uses that to carry the weather to
+ * trees, cars and houses: the density is the game's own, and the colour's red and green are the snow cover and the night.
+ * A room has a fog of its own (not the squared kind) and keeps it. */
+const AIR = `
+#if defined(USE_FOG) && defined(FOG_EXP2)
+#define ART_AIR
+#define ART_SNOW fogColor.r
+#define ART_NIGHT fogColor.g
+#endif
+`;
+class Air extends THREE.FogExp2 {
+  constructor(private readonly live: () => ArtLight) {
+    super(0, 0);
+    // The game sets the density on its own uniform; a write here is ignored.
+    Object.defineProperty(this, 'density', { get: () => live().fogDensity.value as number, set: () => {} });
+    this.color.getRGB = target => {
+      const { sunColor, winterCover } = live(), sun = sunColor.value as THREE.Color;
+      const k = THREE.MathUtils.clamp((0.2126 * sun.r + 0.7152 * sun.g + 0.0722 * sun.b - 0.03) / 0.52, 0, 1);
+      target.r = Number(winterCover?.value ?? 0); target.g = 1 - k * k * (3 - 2 * k); target.b = 0;   // artMood's night
+      return target;
+    };
+  }
+  clone(): this { return new Air(this.live) as this; }
 }
 
 /** The lit three.js materials. `directionalLights[0]` is the sun. A room has lamps and windows of its own, so its
@@ -282,6 +334,20 @@ const OPAQUE = /* glsl */ `
   artStrength = 0.25;   // a sign or a label keeps its own colours
   #endif
   vec4 artM = artMood(artSun, artSky);
+  // What the thing is (art-tags.ts): 1 a house, 2 a landmark such as the church, 3 the player's car, 4 passing traffic,
+  // 5 measured lane paint, 6 a road sign, 0 not known.
+  // A label is never all three channels and never under a glow map; those keep their glow.
+  float artKind = 0.0;
+  #ifndef USE_EMISSIVEMAP
+  bvec3 on = greaterThan(emissive, vec3(0.0001));
+  if (max(emissive.r, max(emissive.g, emissive.b)) < 0.0006 && any(on) && !all(on)) {
+    artKind = on.r && on.g ? 4.0 : on.g && on.b ? 5.0 : on.r && on.b ? 6.0 : on.r ? 1.0 : on.g ? 2.0 : 3.0;
+    totalEmissiveRadiance -= emissive;
+  }
+  #endif
+  #ifdef ART_AIR
+  artM.w = ART_SNOW;   // snow on the ground, 0 to 1
+  #endif
   #ifdef ART_TREE
   vec3 artBase = artLeaf(diffuseColor.rgb);
   #else
@@ -289,8 +355,15 @@ const OPAQUE = /* glsl */ `
   #endif
   vec3 artCol = artShade(artBase, artLight, artSun * RECIPROCAL_PI, artSky, dot(viewMatrix[1].xyz, directionalLights[0].direction), artM);
   outgoingLight = artCol + smoothstep(0.35, 0.6, reflectedLight.directSpecular) * art_sun(artM) * 0.35 + totalEmissiveRadiance;
+  #ifdef ART_AIR
+  outgoingLight = artMisty(outgoingLight, vFogDepth, fogDensity, artM);
+  #endif
 }
 #endif
+#elif defined(ART_AIR)
+// Plain unlit things: wires, posts, lit windows and smoke. Some are see-through (on desktop the wires are). At night a dark one must not be lighter than the sky behind it.
+outgoingLight *= mix(1.0, 0.25, ART_NIGHT * (1.0 - smoothstep(0.03, 0.10, artLum(outgoingLight))));
+outgoingLight = artMisty(outgoingLight, vFogDepth, fogDensity, vec4(0.0, ART_NIGHT, 1.0 - ART_NIGHT, 0.0));
 #endif
 `;
 
@@ -300,15 +373,19 @@ export interface ArtFinish {
   fragment(source: string): string;
   /** Draw a room in today's picture: `draw` is how it is drawn without a style. */
   room(draw?: SceneDraw): SceneDraw;
+  /** Carry fog, snow cover and night to the drive's ordinary materials. Call before they first compile. */
+  air(scene: THREE.Scene): void;
 }
 
-export interface ArtLight { sunDir: THREE.IUniform; sunColor: THREE.IUniform; skyColor: THREE.IUniform; time: THREE.IUniform }
+export interface ArtLight { sunDir: THREE.IUniform; sunColor: THREE.IUniform; skyColor: THREE.IUniform; time: THREE.IUniform; fogDensity: THREE.IUniform; winterCover?: THREE.IUniform }
 
 /** Call once, before the first material compiles. `light` gives the game's shared sun and sky when a sky compiles. */
 export function installArtStyle(id: ArtStyleId, renderer: THREE.WebGLRenderer, light: () => ArtLight): ArtFinish {
   const s = STYLES[id], shared = glsl(s), chunks = THREE.ShaderChunk as Record<string, string>;
   chunks.common += shared;
-  chunks.opaque_fragment = OPAQUE + chunks.opaque_fragment + `\n#if defined(ART_TREE) && !defined(ALPHA_TO_COVERAGE) && NUM_CLIPPING_PLANES == 0\ngl_FragColor.a = ${num(s.ink.trees)};   // how much outline (see artInk); the water's mirror (clipped) needs the real value\n#endif\n`;
+  chunks.fog_pars_fragment += AIR;
+  chunks.fog_fragment = `#ifndef ART_AIR\n${chunks.fog_fragment}\n#endif\n`;
+  chunks.opaque_fragment = OPAQUE + chunks.opaque_fragment + `\n#if defined(ART_TREE) && !defined(ALPHA_TO_COVERAGE) && NUM_CLIPPING_PLANES == 0\ngl_FragColor.a = ${num(s.ink.trees)};   // how much outline (see artInk); the water's mirror (clipped) needs the real value\n#endif\n#if defined(ART_AIR) && defined(OPAQUE) && NUM_CLIPPING_PLANES == 0\ngl_FragColor.a *= exp(-vFogDepth * artThick(fogDensity));   // an outline fades in the fog with its thing\n#endif\n`;
   const tone = shared.slice(shared.indexOf('vec3 artTone('), shared.indexOf('// ---- end of art style'));
   chunks.tonemapping_pars_fragment = chunks.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
     tone.replace('artTone', 'artToneOut') + 'vec3 CustomToneMapping( vec3 color ) { return artToneOut( color * toneMappingExposure ); }');
@@ -319,10 +396,12 @@ export function installArtStyle(id: ArtStyleId, renderer: THREE.WebGLRenderer, l
     // Grass takes its colour from the ground in its vertex shader.
     if (shader.vertexShader.includes('vec3 groundColor(')) shader.vertexShader = restyle(shader.vertexShader, s);
     if (!sky) { shader.fragmentShader = restyle(shader.fragmentShader, s); return; }
-    const { sunDir, sunColor, skyColor, time } = light();
-    Object.assign(shader.uniforms, { sunDir, sunColor, skyColor, time });
+    const { sunDir, sunColor, skyColor, time, fogDensity } = light();
+    Object.assign(shader.uniforms, { sunDir, sunColor, skyColor, time, fogDensity });
     const own = sky === 'vDir' ? 'vDir' : 'vWorldPosition';
-    shader.fragmentShader = SKY_FRAG(s).replace('varying vec3 ART_DIR;', `varying vec3 ${own};`).replace('ART_DIR', own === 'vDir' ? own : 'vWorldPosition - cameraPosition');
+    shader.fragmentShader = SKY_FRAG(s).replace('varying vec3 ART_DIR;', `varying vec3 ${own};`).replace('ART_DIR', own === 'vDir' ? own : 'vWorldPosition - cameraPosition')
+      // Only the night sky has stars, and it knows how many the cloud and the town's lamps leave.
+      .replace('ART_STARS', own === 'vDir' ? 'uniform float nightStars;\n#define artStars clamp(nightStars, 0.0, 1.0)' : '#define artStars 0.0');
   };
   const { ink, finish } = s, marked = new WeakSet<THREE.Material>();
   const markRoom = (scene: THREE.Scene) => scene.traverse(object => {
@@ -334,6 +413,7 @@ export function installArtStyle(id: ArtStyleId, renderer: THREE.WebGLRenderer, l
     }
   });
   return {
+    air: scene => { scene.fog = new Air(light); },
     room: draw => (scene, camera) => {
       markRoom(scene);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;

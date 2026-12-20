@@ -11,6 +11,7 @@
  * built instead, with the trim that the mode asks for.
  */
 import { createCar, type Car } from './car';
+import { artTags, tagMailCar } from './art-tags';
 
 /**
  * The Blender car is the default (14 Nov 2026). To go back to the code car, revert the pull request that made it
@@ -72,8 +73,12 @@ export async function readyMailCar(params: URLSearchParams, low: boolean, limitM
   } finally { clearTimeout(timer); }
 }
 
-/** The same signature as `createCar`, so the garage can use either. */
+/** The same signature as `createCar`, so the garage can use either. In an art style the car's paint is labelled. */
 export function buildMailCar(mailTrim = true, cleanText = false): Car {
+  return artTags.on ? tagMailCar(buildCar(mailTrim, cleanText)) : buildCar(mailTrim, cleanText);
+}
+
+function buildCar(mailTrim: boolean, cleanText: boolean): Car {
   if (blender) {
     try { return blender.create(mailTrim, cleanText); }
     catch (error) { blender = null; console.warn('The Blender mail car could not be built. The built-in car is used instead.', error); }

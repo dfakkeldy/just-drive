@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import data from './observed-road-paint.json';
+import { artTag } from './art-tags';
 import { paintShapes, type PaintShape } from './road-paint-rules';
 import type { Road } from './roads';
 import type { Terrain } from './terrain';
@@ -128,6 +129,7 @@ export class RoadPaint {
   private disposed = false;
 
   constructor(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string) {
+    artTag(this.material, 'lanePaint');
     this.range = low ? 300 : 500;
     if (era === '1884') return;
     const batches = new Map<string, PaintShape[]>();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { snowRoof } from './weather-surfaces';
+import { artTag } from './art-tags';
 
 interface Landmark {
   name: string; x: number; y: number; ground: number; footprint: [number, number][];
@@ -51,6 +52,7 @@ export class Landmarks {
     // Share the scene's double-sided vertex-coloured Lambert program (buildings, sidewalks, culverts).
     // Keep back-face shadow culling so closed boxes cast identical shadows without self-shadow acne.
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
+    artTag(material, 'landmark');
     if (winter) snowRoof(material, winter);
     const hasWinter = Boolean(winter);
     for (const lm of list) {

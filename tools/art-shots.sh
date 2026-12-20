@@ -98,7 +98,9 @@ for (let d = 0; d <= 80; d += 0.25) {
 }
 console.log('PASS: closed hardwood masses; solid near coverage through 45 m; alpha changes only in the LOD band; overlapping fades stay covered.');
 const buildingSource = fs.readFileSync('src/buildings.ts', 'utf8').replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
-const { Buildings } = new Function('THREE', ts.transpile(buildingSource, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }) + '; return {Buildings};')(THREE);
+// buildings.ts labels houses for an art style (art-tags.ts); today's look has none, as here.
+const { Buildings } = new Function('THREE', 'artTags', 'ART_PART', 'artTag', ts.transpile(buildingSource, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }) + '; return {Buildings};')(
+  THREE, { on: false }, { other: 0, wall: 1, trim: 2, pane: 3, roof: 4 }, () => {});
 const list = JSON.parse(fs.readFileSync('../data/baked/terrain/buildings.json', 'utf8')).buildings;
 const manifest = JSON.parse(fs.readFileSync('../data/baked/terrain/manifest.json', 'utf8'));
 const { styles } = JSON.parse(fs.readFileSync('../data/baked/terrain/building-styles.json', 'utf8'));

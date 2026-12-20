@@ -181,6 +181,7 @@ import { scrollMore } from './scroll-more';
 import { createGamepad } from './gamepad';
 import { drivingHelpSetting } from './driving-help';
 import { Trees, crownTest, treeLook } from './trees';
+import { artTags } from './art-tags';
 import { CoastSite } from './coast-site';
 import { CausewaySite, CausewayBoulders } from './causeway-riprap';
 import { CausewayFixtures } from './causeway-fixtures';
@@ -253,6 +254,7 @@ const LOW = quality.low;
 treeLook.leafy = params.get('leaves') === '1';
 treeLook.oneSample = FINISH.oneSample;
 treeLook.art = ART !== null;
+artTags.on = ART !== null;
 const ERA = readEra(params, baseArea.id, SITE.era);
 const AREA = areaInEra(baseArea, ERA);
 const tourRaw = params.get('tour')?.trim().toLowerCase() ?? '';
@@ -534,6 +536,7 @@ if (dynamicWeather) {
   }
   if (wetness) shared.rainWet = { value: wetness };
 }
+artFinish?.air(scene);   // a style's fog, snow and night reach trees, cars and houses
 let precipitationMesh = falling ? precipitation(falling, initialPrecipAmount, LOW, shared.time, shared.skyColor, dynamicWeather) : null;
 if (precipitationMesh && liveReading) {
   const w = windVector(liveReading.windKmh, liveReading.windDirDeg);

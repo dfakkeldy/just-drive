@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { vehicleShape, pushOut, PARKED_COLOURS, type Solid } from './parked';
 import { Mesher } from './yard-kit';
+import { artTag } from './art-tags';
 import { SceneRoad } from './road-scene-rules';
 import type { Road, Roads } from './roads';
 import type { Terrain } from './terrain';
@@ -214,6 +215,7 @@ export class AmbientTraffic {
     }
     this.pieceIds.clear();
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    artTag(material, 'traffic');
     for (let i = 0; i < (low ? 2 : 4); i++) {
       const m = new Mesher(), body = new THREE.Color(BODIES[i]);
       vehicleShape(m, 0, null, [body.r, body.g, body.b]);
