@@ -99,6 +99,19 @@ export function granvilleGreenReplacedIds(buildings: readonly Building[]): Set<n
   return ids;
 }
 
+/** The service drop of the replaced box ends on the stage's south end wall, not in the air beside it. */
+export function granvilleGreenAimDrops<T extends { building: number; x: number; y: number; height: number; ground: number | null; groundX: number; groundY: number }>(
+  drops: T[], replaced: ReadonlySet<number>,
+): T[] {
+  return drops.map(d => {
+    if (!replaced.has(d.building)) return d;
+    const [, lz] = greenToLocal(d.x, d.y);
+    const z = Math.max(GRANVILLE_GREEN.shell[2] + 0.6, Math.min(GRANVILLE_GREEN.shell[3] - 1.2, lz));
+    const [x, y] = greenToMap(GRANVILLE_GREEN.shell[0] - 0.03, z);
+    return { ...d, x, y, height: 2.9, ground: null, groundX: x, groundY: y };
+  });
+}
+
 export function granvilleGreenReplaceBuildings(buildings: readonly Building[]): Building[] {
   const gone = granvilleGreenReplacedIds(buildings);
   return gone.size ? buildings.filter(b => !gone.has(b.id)) : [...buildings];

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
   GRANVILLE_GREEN,
+  granvilleGreenAimDrops,
   granvilleGreenClear,
   granvilleGreenExcludesGrass,
   granvilleGreenReplaceBuildings,
@@ -79,6 +80,8 @@ for (const [label, pt] of [
   ['stage', greenToMap(0, 0)],
   ['deck', greenToMap(2, 4.6)],
   ['bench', [GRANVILLE_GREEN.benches[0].e, GRANVILLE_GREEN.benches[0].n]],
+  ['second bench', [GRANVILLE_GREEN.benches[1].e, GRANVILLE_GREEN.benches[1].n]],
+  ['fence', GRANVILLE_GREEN.fence[1].map((v, i) => (v + GRANVILLE_GREEN.fence[2][i]) / 2)],
   ['spruce', [GRANVILLE_GREEN.spruce.e, GRANVILLE_GREEN.spruce.n]],
 ]) {
   const x = pt[0] - V[0], z = V[1] - pt[1];
@@ -106,6 +109,19 @@ assert.equal(granvilleGreenClear(V).length, 2);
 assert.equal(granvilleGreenExcludesGrass(627722, 5052335), true, 'the green is mown');
 assert.equal(granvilleGreenExcludesGrass(...greenToMap(0, 5)), true, 'no grass through the deck');
 assert.equal(granvilleGreenExcludesGrass(627640, 5052300), false, 'the shore is not part of the green');
+
+// 5b. The service drop for the replaced box lands on the stage's back wall, at a wall height, with no dangling ground point.
+{
+  const drops = [{ building: 1967, x: 627688.66, y: 5052351.73, height: 6.4, ground: 5.1, groundX: 0, groundY: 0 },
+    { building: 12, x: 1, y: 2, height: 3, ground: 4, groundX: 1, groundY: 2 }];
+  const [moved, kept] = granvilleGreenAimDrops(drops, new Set([1967]));
+  assert.equal(kept, drops[1], 'other drops are untouched');
+  const [lx, lz] = greenToLocal(moved.x, moved.y);
+  assert.ok(Math.abs(lx - GRANVILLE_GREEN.shell[0]) < 0.05, `the drop meets the back wall (local x ${lx.toFixed(2)})`);
+  assert.ok(lz > GRANVILLE_GREEN.shell[2] && lz < GRANVILLE_GREEN.shell[3], 'the drop is within the wall');
+  assert.ok(moved.height < GRANVILLE_GREEN.eave + GRANVILLE_GREEN.floorLift, 'the drop is below the eave');
+  assert.equal(moved.ground, null);
+}
 
 // 6. Lifecycle: waits for the finest land, builds on desktop and Low, hides far away, and dispose() is final.
 const prevDoc = globalThis.document;
@@ -143,6 +159,31 @@ try {
     green.update(view, 2500);
     assert.equal(green.built, false, `low=${low}: update() after dispose() must not rebuild`);
     assert.equal(green.roofAt(green.centre.x, green.centre.z), -Infinity, `low=${low}: disposed roofAt returns -Infinity`);
+  }
+  // On a lawn that climbs toward the street, the deck still stands clear of the highest ground under it.
+  {
+    const slope = 0.08;
+    const [cx0] = greenToMap(0, 0);
+    const h = (x) => 5 + slope * (x + V[0] - cx0);
+    const terrain = { levelAt: () => 8, constructionHeightAt: (x) => h(x), heightAt: (x) => h(x), uniforms: {} };
+    const green = new GranvilleGreen(V, terrain, true);
+    green.update({ x: green.centre.x, z: green.centre.z }, 1000);
+    assert.equal(green.built, true);
+    const floorY = green.roofAt(green.centre.x, green.centre.z) - GRANVILLE_GREEN.eave - GRANVILLE_GREEN.rise;
+    const [d0, d1, d2, d3] = GRANVILLE_GREEN.deck;
+    let top = -Infinity;
+    for (const [lx, lz] of [[d0, d2], [d0, d3], [d1, d2], [d1, d3]]) top = Math.max(top, h(greenToMap(lx, lz)[0] - V[0]));
+    assert.ok(floorY - GRANVILLE_GREEN.deckDrop >= top + 0.07, `deck top ${(floorY - GRANVILLE_GREEN.deckDrop).toFixed(2)} clears ground ${top.toFixed(2)}`);
+    green.dispose();
+  }
+  // The game starts about 600 m away at the village origin: nothing builds from there.
+  {
+    const terrain = { levelAt: () => 8, constructionHeightAt: () => 5.3, heightAt: () => 5.3, uniforms: {} };
+    const green = new GranvilleGreen(V, terrain, true);
+    assert.ok(Math.hypot(green.centre.x, green.centre.z) > 500);
+    green.update({ x: 0, z: 0 }, 1000);
+    assert.equal(green.built, false, 'no build from the start point');
+    green.dispose();
   }
 } finally {
   if (prevDoc === undefined) delete globalThis.document;

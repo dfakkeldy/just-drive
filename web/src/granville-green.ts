@@ -33,19 +33,23 @@ const C = {
 
 /** Chain-link diamonds on a clear ground: one texture unit per metre across, per fence height up. */
 function chainLinkTexture(): THREE.CanvasTexture {
-  return canvas(64, 64, g => {
+  // No mipmaps: averaged down, thin wire falls under the alpha cut and the fabric vanishes a few metres away.
+  const t = canvas(64, 64, g => {
     g.clearRect(0, 0, 64, 64);
     g.strokeStyle = '#ffffff';
-    g.lineWidth = 2;
+    g.lineWidth = 3;
     for (let i = -64; i <= 64; i += 16) {
       g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke();
       g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke();
     }
   });
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearFilter;
+  return t;
 }
 
 /** The stage shell, its floor, the roof and the deck, in the stage frame with y = 0 at the stage floor. */
-function buildStage(kit: Kit): void {
+function buildStage(kit: Kit, deckTop: number): void {
   const G = GRANVILLE_GREEN;
   const [x0, x1, z0, z1] = G.shell;
   const t = 0.2;
@@ -57,22 +61,26 @@ function buildStage(kit: Kit): void {
   kit.span(x0, x0 + t, 0, G.eave, z0, z1, C.wall);
   kit.span(x1 - t, x1, 0, G.eave, z0, z1, C.wall);
   // The inside of the shell is painted a dark warm grey, so the open front reads as a stage mouth.
-  kit.span(x0 + t, x1 - t, 0, G.eave - 0.05, z0 + t, z0 + t + 0.02, C.inside);
-  for (const x of [x0 + t, x1 - t - 0.02]) kit.span(x, x + 0.02, 0, G.eave - 0.05, z0 + t, z1 - 0.3, C.inside);
+  // The linings start above the white foot band and stand 5 mm off the walls, so no two faces share a plane.
+  kit.span(x0 + t + 0.005, x1 - t - 0.005, 0.19, G.eave - 0.05, z0 + t + 0.005, z0 + t + 0.025, C.inside);
+  for (const x of [x0 + t + 0.005, x1 - t - 0.025]) kit.span(x, x + 0.02, 0.19, G.eave - 0.05, z0 + t + 0.03, z1 - 0.31, C.inside);
   // White corner posts and the header beam over the open front, and a white band at the foot of the walls.
-  for (const x of [x0 + 0.17, x1 - 0.17]) kit.span(x - 0.2, x + 0.2, 0, G.eave, z1 - 0.3, z1 + 0.06, C.trim);
-  kit.span(x0, x1, G.eave - 0.42, G.eave, z1 - 0.25, z1 + 0.06, C.trim);
+  // They stop 5 cm under the eave, where the roof's front slope would cut them.
+  for (const x of [x0 + 0.17, x1 - 0.17]) kit.span(x - 0.2, x + 0.2, 0, G.eave - 0.05, z1 - 0.3, z1 + 0.06, C.trim);
+  kit.span(x0 + 0.01, x1 - 0.01, G.eave - 0.42, G.eave - 0.06, z1 - 0.25, z1 + 0.05, C.trim);
   for (const x of [x0, x1 - t]) kit.span(x - 0.02, x + t + 0.02, 0, 0.18, z0, z1, C.trim);
   kit.span(x0, x1, 0, 0.18, z0 - 0.02, z0 + t, C.trim);
-  // Ceiling under the roof, then the hip roof with its white fascia.
+  // Ceiling inside the walls, then the hip roof with its white fascia, which Kit.roof gives the long sides only.
   const o = G.overhang;
-  kit.span(x0 - o, x1 + o, G.eave - 0.04, G.eave, z0 - o, z1 + o, C.soffit);
+  kit.span(x0 + t, x1 - t, G.eave - 0.05, G.eave - 0.01, z0 + t, z1 - 0.01, C.soffit);
   kit.roof({ a0: x0, a1: x1, c: (z0 + z1) / 2, w: (z1 - z0) / 2, eave: G.eave, rise: G.rise, over: o, hip0: true, hip1: true,
     alongX: true, color: C.roof, tex: null, fascia: C.trim });
+  const ey = G.eave - o * G.rise / ((z1 - z0) / 2);
+  for (const x of [x0 - o, x1 + o]) kit.span(x - 0.015, x + 0.015, ey - 0.22, ey, z0 - o, z1 + o, C.trim);
   // The deck in front, a step below the stage, and its edge board.
   const [dx0, dx1, dz0, dz1] = G.deck;
-  kit.grounded(dx0, dx1, dz0, dz1, -G.deckDrop, C.deck);
-  kit.span(dx0, dx1, -G.deckDrop - 0.18, -G.deckDrop + 0.02, dz1 - 0.08, dz1 + 0.02, C.deckEdge);
+  kit.grounded(dx0, dx1, dz0, dz1, deckTop, C.deck);
+  kit.span(dx0 + 0.01, dx1 - 0.01, deckTop - 0.18, deckTop + 0.02, dz1 - 0.08, dz1 + 0.02, C.deckEdge);
 }
 
 /** A park bench in its own frame: x along the seat, +z the way it faces. */
@@ -82,7 +90,7 @@ function buildBench(kit: Kit, color: number): void {
     kit.span(x - 0.04, x + 0.04, 0.45, 0.9, -0.27, -0.19, C.benchMetal);
   }
   kit.span(-0.95, 0.95, 0.42, 0.47, -0.22, 0.24, color);
-  kit.span(-0.95, 0.95, 0.55, 0.88, -0.27, -0.21, color);
+  kit.span(-0.95, 0.95, 0.55, 0.88, -0.265, -0.205, color);
 }
 
 export class GranvilleGreen {
@@ -147,9 +155,14 @@ export class GranvilleGreen {
     const cover = this.terrain.uniforms?.winterCover;
     const kit = new Kit(this.low, V, groundAt, !!cover);
     const local = ([e, n]: readonly [number, number]) => groundAt(e - V[0], V[1] - n);
-    const floorY = local(greenToMap(0, G.shell[3])) + G.floorLift;
+    // The lawn rises up the deck and to the north-east: the deck stands clear of its highest point, the stage a step above.
+    let deckGround = -Infinity;
+    for (let i = 0; i <= 6; i++) for (let k = 0; k <= 4; k++) {
+      deckGround = Math.max(deckGround, local(greenToMap(G.deck[0] + (G.deck[1] - G.deck[0]) * i / 6, G.deck[2] + (G.deck[3] - G.deck[2]) * k / 4)));
+    }
+    const floorY = Math.max(local(greenToMap(0, G.shell[3])) + G.floorLift, deckGround + 0.08 + G.deckDrop);
     kit.at(G.frame, floorY - local([G.frame.e, G.frame.n]));
-    buildStage(kit);
+    buildStage(kit, -G.deckDrop);
     for (const b of G.benches) { kit.point(b.e, b.n, b.az); buildBench(kit, b.color); }
     // Fence posts and the top rail, each post on the ground at its own point.
     const posts: [number, number][] = [];

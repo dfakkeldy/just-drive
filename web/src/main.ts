@@ -221,7 +221,7 @@ import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
 import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
 import { creignishHallClear, creignishHallExcludesGrass, creignishHallReplaceBuildings, creignishHallReplacedIds } from './creignish-hall-data';
-import { granvilleGreenClear, granvilleGreenExcludesGrass, granvilleGreenReplaceBuildings, granvilleGreenReplacedIds } from './granville-green-data';
+import { granvilleGreenAimDrops, granvilleGreenClear, granvilleGreenExcludesGrass, granvilleGreenReplaceBuildings, granvilleGreenReplacedIds } from './granville-green-data';
 import { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futurePortHastingsUrl, futureRoadOverrides, isFuturePortHastings, showFuturePortHastingsControls } from './port-hastings-future-rules';
 import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
 import { waterfrontParkClear, waterfrontParkExcludesGrass } from './waterfront-park-data';
@@ -1003,7 +1003,8 @@ const props = await (async () => {
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;
     const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(withBrookVillage, roadData.roads) : withBrookVillage;
-    const mabouAimed = mabouSite && Array.isArray(withObservedBoxes.serviceDrops) ? { ...withObservedBoxes, serviceDrops: aimMabouDrops(withObservedBoxes.serviceDrops) } : withObservedBoxes;
+    const mabouAimed0 = mabouSite && Array.isArray(withObservedBoxes.serviceDrops) ? { ...withObservedBoxes, serviceDrops: aimMabouDrops(withObservedBoxes.serviceDrops) } : withObservedBoxes;
+    const mabouAimed = granvilleGreenReplaced.size && Array.isArray(mabouAimed0.serviceDrops) ? { ...mabouAimed0, serviceDrops: granvilleGreenAimDrops(mabouAimed0.serviceDrops, granvilleGreenReplaced) } : mabouAimed0;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
     const data = filterPointTupperProps(mabouAimed, AREA.id, postOfficeReplaced);
     const withYard = yardSite ? Yard.props(data, yardSite, manifest.village) : data;
