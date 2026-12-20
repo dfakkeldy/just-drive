@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { frontPoints, streetFronts, type FrontLand } from './port-hawkesbury-fronts';
 import type { Building } from './buildings';
 import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -24,7 +25,7 @@ import {
 } from './port-hawkesbury-site';
 
 type Tex = 'panel' | 'glass' | 'seam' | 'decal';
-type Kit = SiteKit<Tex>;
+export type Kit = SiteKit<Tex>;
 
 // Paint, from the brief (overcast frames read darker than the paint; these are the paint). Neutral signs only.
 const C = {
@@ -537,7 +538,7 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 
 /** Build one group: the models into one geometry per surface pattern, the paint and pads into one decal geometry. */
 export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: (x: number, z: number) => number, low: boolean,
-  roads: MapRoad[], buildings: Building[], paved: (p: P2) => boolean, laid: Partial<Record<string, LotLayout>> = {}, winter = false): Built {
+  roads: MapRoad[], buildings: Building[], paved: (p: P2) => boolean, laid: Partial<Record<string, LotLayout>> = {}, winter = false, fronts?: FrontLand): Built {
   const kit: Kit = new SiteKit(low, site.village, groundAt, winter), decals = new Decals(site, groundAt, low ? 3 : 1.5), parked: Parked[] = [];
   const layouts: Partial<Record<string, LotLayout>> = {}, solids: Solid[] = [];
   for (const ref of PH_GROUPS[name].lots) {
@@ -569,6 +570,7 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
     if (place === 'dealerB') { dealerB(kit); kit.withSnow('none', () => bigBoxPylon(kit, PH_SIGNS.bigBoxPylon)); }
     if (place === 'garage') garage(kit);
   }
+  if (fronts) solids.push(...streetFronts(kit, name, site, fronts));
   if (low) {
     // LOW: each pattern becomes its mean tone, multiplied into the vertex colour; the parts join the plain ones.
     const tone = patternTones(), plain = kit.parts.get(null) ?? [];
@@ -662,7 +664,7 @@ export class PortHawkesbury implements HandBuiltPlace {
   private keepers: THREE.Mesh[] = [];
   private readonly mats: Map<Tex | null, THREE.MeshLambertMaterial>;
   private readonly winter: boolean;
-  constructor(readonly site: PortHawkesburySite, private terrain: Terrain, private low: boolean, private roads: MapRoad[], private buildings: Building[]) {
+  constructor(readonly site: PortHawkesburySite, private terrain: Terrain, private low: boolean, private roads: MapRoad[], private buildings: Building[], private walls = buildings) {
     this.group.name = 'port-hawkesbury';
     const cover = terrain.uniforms?.winterCover;
     this.winter = !!cover;
@@ -725,7 +727,8 @@ export class PortHawkesbury implements HandBuiltPlace {
         this.nextProbe = now + 50;
         return;
       }
-      const built = buildGroup(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.roads, this.buildings, pavedAt, item.laid, this.winter);
+      const built = buildGroup(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.roads, this.buildings, pavedAt, item.laid, this.winter,
+        { walls: this.walls, exag: this.terrain.exag, seaLevel: this.terrain.seaLevel });
       this.triangles += built.triangles;
       this.built.set(item.name, built);
       const [e0, n0, e1, n1] = item.box, a = this.site.world(e0, n1), b = this.site.world(e1, n0);
@@ -819,7 +822,7 @@ export class PortHawkesbury implements HandBuiltPlace {
 
 /** Map points under a group: its places, lots and items (the build waits for the finest land under all of them). */
 export function groupPoints(name: GroupName): P2[] {
-  const g = PH_GROUPS[name], pts: P2[] = [...g.items];
+  const g = PH_GROUPS[name], pts: P2[] = [...g.items, ...frontPoints(name)];
   for (const place of g.places) {
     const p = PH_PLACES[place] as PhPlace;
     pts.push([p.e, p.n]);

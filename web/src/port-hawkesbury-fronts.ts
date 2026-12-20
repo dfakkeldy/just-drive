@@ -1,0 +1,190 @@
+import type { Building } from './buildings';
+import type { Solid } from './parked';
+import type { GroupName, P2, PortHawkesburySite } from './port-hawkesbury-site';
+import { strips } from './site-solids';
+import { Face, frameToMap, v, type Frame } from './site-kit';
+import type { Kit } from './port-hawkesbury';
+
+// Match individual wall centres by the enclosing box, even if a new bake renumbers the wings.
+const hall = {
+  gallery: [628264.89, 5052726.59], east: [628273.02, 5052735.39], arena: [628299.73, 5052770.08],
+  lobby: [628260.37, 5052788.51], offices: [628230.37, 5052764.26], west: [628216.32, 5052762.73],
+} satisfies Record<string, P2>;
+const hotel = { rooms: [628574.33, 5052496.56], entry: [628580.17, 5052506.22] } satisfies Record<string, P2>;
+export function frontPoints(name: GroupName): P2[] {
+  return name === 'reeves' ? Object.values(hall) : name === 'plaza' ? Object.values(hotel) : [];
+}
+
+const white = 0xefefdf, blue = 0x233e62, roof = 0x393e45, stone = 0xc6a383, red = 0xcb4124;
+const glass = 0x34505b, concrete = 0xb6b0a6;
+export interface FrontLand { walls: Building[]; seaLevel: number; exag: number }
+
+/** Dress the existing boxes. Local x runs left to right from the street, z points out of the wall. */
+export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, land: FrontLand): Solid[] {
+  const solids: Solid[] = [];
+  const find = ([e, n]: P2) => land.walls.find(b => Math.hypot(b.x - e, b.y - n) < 0.5);
+  let frame: Frame;
+  function wall(b: Building, turn = 0) {
+    const end = turn % 180 !== 0, az = b.axisDeg + turn;
+    const [e,n] = frameToMap({ e: b.x, n: b.y, az }, 0, (end ? b.length : b.width) / 2);
+    frame = { e, n, az };
+    const floor = land.seaLevel + ((b.floorGround ?? b.ground) - land.seaLevel) * land.exag;
+    k.at(frame, 0);
+    k.at(frame, floor - k.base);
+    return (end ? b.width : b.length) / 2;
+  }
+  function solid(x: number, z: number, half: number, halfWidth: number) {
+    const centre = site.world(...frameToMap(frame, x, z));
+    solids.push(...strips({ ...centre, half, halfWidth, heading: frame.az * Math.PI / 180 }));
+  }
+  // Baked trim and glass reach 6.5 cm. The skin, frames, panes and bars are 4.5 cm apart.
+  function panel(a: number, b: number, bottom: number, top: number, d: number, colour: number) {
+    k.facet([v(a,bottom,d), v(b,bottom,d), v(b,top,d), v(a,top,d)], colour);
+  }
+  function skin(a: number, b: number, top: number, colour: number) {
+    panel(a,b,0,top,0.11,colour);
+    for (const x of [a,b]) k.facet([v(x,0,0), v(x,0,0.11), v(x,top,0.11), v(x,top,0)], colour);
+  }
+  function pane(x: number, w: number, bottom: number, top: number, tall = false) {
+    const l = x - w / 2, r = x + w / 2;
+    panel(l-0.075,r+0.075,bottom-0.075,top+0.075,0.155,white);
+    k.withSnow('none', () => {
+      const split = bottom + (top-bottom) * (tall ? 0.29 : 0.55);
+      panel(l,r,bottom,split,0.2,tall ? 0x213844 : glass);
+      panel(l,r,split,top,0.2,tall ? 0x78a39c : 0x657b86);
+    });
+    if (k.low) return;
+    for (const u of tall ? [l+w*0.2,r-w*0.2] : [x]) panel(u-0.026,u+0.026,bottom,top,0.245,white);
+    if (tall) for (const t of [0.07,0.29,0.5,0.71,0.92]) {
+      const y = bottom + (top-bottom)*t;
+      panel(l,r,y-0.026,y+0.026,0.245,white);
+    }
+  }
+  function sign(x: number, y: number, w: number, h: number, z = 0.2) {
+    k.withSnow('none', () => {
+      panel(x-w/2-0.09,x+w/2+0.09,y-h/2-0.09,y+h/2+0.09,z,0x595e60);
+      panel(x-w/2,x+w/2,y-h/2,y+h/2,z+0.045,0xdadad3);
+    });
+  }
+  function masonry(a: number, b: number, h: number) {
+    skin(a,b,h,stone);
+    panel(a,b,h-1.93,h,0.155,red);
+    for (let i = 0; i < 5; i++) {
+      const y = h-2.1-1.12*i;
+      panel(a,b,y,y+0.15,0.155,0xa4583c);
+    }
+  }
+  function civic() {
+    const gallery = find(hall.gallery), east = find(hall.east), arena = find(hall.arena);
+    const lobby = find(hall.lobby), offices = find(hall.offices), west = find(hall.west);
+    if (!gallery || !east || !arena || !lobby || !offices || !west) return;
+    const L = wall(gallery), h = gallery.eave;
+    masonry(-L,L,h);
+    for (let i = 0; i < 11; i++) pane(-14.8 + (i ? 5 + (i-1)*3.68 : 0), 2.44, 0.44, h-2.04, true);
+    // The glass turns the corner. The next block steps back by the depth of this wing.
+    const side = wall(gallery, -90);
+    masonry(-side,side,h);
+    for (const x of [-1.6,1.6]) pane(x,2.38,0.44,h-2.04,true);
+    const E = wall(east);
+    masonry(E-(east.length-gallery.length),E,east.eave);
+    const A = wall(arena,90);
+    skin(-A,A,arena.eave,0xd3ccb1);
+    panel(-A,A,arena.eave-0.94,arena.eave,0.16,0x8db8ae);
+    const sideA = wall(arena);
+    panel(-sideA,sideA,arena.eave-0.94,arena.eave,0.16,0x8db8ae);
+    // Office windows face across the recessed court.
+    const D = wall(east,90);
+    masonry(-D,D,east.eave);
+    for (const x of [-5.2,0,5.2]) {
+      pane(x,2.62,0.76,2.82);
+      pane(x,2.62,4.34,5.15);
+    }
+    const W = wall(west,90);
+    masonry(-W,W,west.eave);
+    const end = wall(west,180);
+    masonry(-end,end,west.eave);
+    sign(0,west.eave-1,3.8,0.82);
+    const O = wall(offices);
+    masonry(-O,O,offices.eave);
+    for (let i = 0; i < 7; i++) {
+      const x = -6.6 + i*2.2;
+      pane(x,1.02,3.78,5.84);
+      if (i >= 3) pane(x,1.02,1.36,2.08);
+    }
+    const B = wall(lobby,90), H = lobby.eave;
+    masonry(-B,B,H);
+    for (const x of [-3.58,0,3.58]) {
+      panel(x-1.42,x+1.42,0.38,H-2,0.2,0x233d46);
+      for (const u of [x-1.45,x,x+1.45]) panel(u-0.05,u+0.05,0.38,H-2,0.245,white);
+      for (const y of [2.67,4.22,5.83]) panel(x-1.45,x+1.45,y,y+0.085,0.245,white);
+      if (x <= 0) for (const u of [x-0.6,x+0.6]) {
+        panel(u-0.56,u+0.56,0.38,2.67,0.295,white);
+        panel(u-0.43,u+0.43,0.58,2.51,0.34,glass);
+      }
+    }
+    for (const x of [-1.79,1.79]) k.span(x-0.28,x+0.28,0.38,H-1.82,0.06,0.35,red);
+    sign(0,H-1,6.5,1.13);
+    for (let i = 0; i < 4; i++) k.grounded(-5,5,i*0.7,(i+1)*0.7,0.46-0.14*i,concrete);
+    solid(0,1.4,5,1.4);
+    k.withSnow('none', () => {
+      for (const x of [-11,-8,-5,-2]) {
+        const z = 15, y = k.ground(x,z);
+        k.cylinder(0.092,0.06,9.5,x,y-0.15,z,white,8);
+        solid(x,z,0.13,0.13);
+      }
+    });
+  }
+
+  // The white rake sits ahead of the dark pitched roof. The two slopes meet the main roof behind it.
+  function gable(x: number, w: number, y: number, rise: number, front: number, back: number, trim: number) {
+    k.roof({ a0: back, a1: front, c: x, w, eave: y, rise, over: 0, alongX: false, color: roof, tex: null });
+    k.gable(new Face('z+',front),x,w,y,rise,white);
+    for (const s of [-1,1]) {
+      const a = x+s*w, d = front+0.05;
+      k.facet([v(a,y,d),v(x,y+rise,d),v(x,y+rise-trim,d),v(a,y-trim,d)],roof);
+    }
+  }
+  function inn() {
+    const rooms = find(hotel.rooms), entry = find(hotel.entry);
+    if (!rooms || !entry || rooms.eave < 5) return;
+    const L = wall(rooms,180), h = rooms.eave;
+    skin(-L,L,h,blue);
+    k.span(-L,L,h-0.37,h-0.19,0.05,0.42,white);
+    for (const s of [-1,1]) {
+      // Three pairs on each side, with a lower hood over each doorway.
+      for (let i = 0; i < 3; i++) {
+        const centre = s*(L-4.8-i*8.35);
+        for (const offset of [-1.54,1.54]) {
+          const x = centre+offset, wide = i === 0 && s*offset > 0;
+          const w = wide ? 1.64 : 1.19;
+          panel(x-w/2-0.19,x+w/2+0.19,0.12,h-0.23,0.155,0xb5babc);
+          for (const y of [0.66,3.35]) pane(x,w,y,y+1.42);
+          gable(x,wide ? 1.75 : 1.38,h-0.23,wide ? 1.45 : 1.17,0.62,-3.8,0.14);
+          if (!k.low) for (let j = 0; j < 5; j++) panel(x-0.42,x+0.42,2.47+j*0.08,2.5+j*0.08,0.2,0x70777a);
+        }
+        const door = centre-s*4.16;
+        pane(door,1.24,0.16,2.34);
+        gable(door,1.34,2.59,1.26,1.16,0,0.14);
+        k.span(door-1.42,door+1.42,2.44,2.59,0,1.21,white);
+      }
+    }
+    const B = wall(entry,180);
+    skin(-B,B,entry.eave,blue);
+    for (const x of [-5.9,-1.18,1.18,5.9]) pane(x,1.96,0.16,2.53);
+    const front = 5.6, rise = rooms.ridge-h;
+    gable(0,B+0.25,h,rise,front,-entry.width-rooms.width/2,0.23);
+    k.span(-B-0.25,B+0.25,h-0.29,h,-entry.width,front,white);
+    sign(0,h+1.19,1.42,1.3,front+0.05);
+    for (const x of [-7.8,-3.9,0,3.9,7.8]) {
+      k.grounded(x-0.32,x+0.32,4.56,5.2,h-0.25,white);
+      solid(x,4.88,0.4,0.4);
+      if (!k.low) {
+        k.grounded(x-0.4,x+0.4,4.48,5.28,0.49,concrete);
+        k.box(0.85,0.23,0.85,x,h-0.39,4.88,white);
+      }
+    }
+  }
+  if (name === 'reeves') civic();
+  if (name === 'plaza') inn();
+  return solids;
+}
