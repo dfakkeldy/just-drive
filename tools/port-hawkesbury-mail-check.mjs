@@ -486,19 +486,21 @@ if (process.argv.includes('--mutations')) {
     const hasOsgeo = spawnSync('python3', ['-c', 'import osgeo'], { stdio: 'pipe' }).status === 0;
     if (hasOsgeo) {
       // The script finds its root from its own path and reads data files at import, so the copy needs the other pipeline files beside it.
+      // Never link the two names we write: a write through a link would change the real file.
       const pipeDir = join(dir, 'pipeline');
       mkdirSync(pipeDir);
-      for (const name of readdirSync(join(ROOT, 'pipeline'))) symlinkSync(resolve(ROOT, 'pipeline', name), join(pipeDir, name));
-      const ctrlPipe = join(pipeDir, '29_bake_props_ctrl.py');
+      const copies = ['29_bake_props_ctrl.py', '29_bake_props_mut.py'];
+      for (const name of readdirSync(join(ROOT, 'pipeline'))) if (!copies.includes(name)) symlinkSync(resolve(ROOT, 'pipeline', name), join(pipeDir, name));
+      const ctrlPipe = join(pipeDir, copies[0]);
       writeFileSync(ctrlPipe, pipeSrc);
       const pyCtrl = spawnSync('python3', ['-c', pipelineCheckScript(ctrlPipe)], { cwd: ROOT, stdio: 'pipe' });
       assert.equal(pyCtrl.status, 0, `unmodified temp copy of 29_bake_props.py must pass: ${pyCtrl.stderr}`);
 
-      const mutPipe = join(pipeDir, '29_bake_props_mut.py');
+      const mutPipe = join(pipeDir, copies[1]);
       writeFileSync(mutPipe, pipeSrc.replaceAll(anchor, '\n    if False:\n'));
       const pyMut = spawnSync('python3', ['-c', pipelineCheckScript(mutPipe)], { cwd: ROOT, stdio: 'pipe' });
       assert.notEqual(pyMut.status, 0, 'pipeline mutant skip-no-box-polys SURVIVED!');
-      assert.match(pyMut.stderr.toString(), /AssertionError/, `pipeline mutant failed for wrong reason: ${pyMut.stderr}`);
+      assert.match(pyMut.stderr.toString(), /AssertionError: filtered expected 2 /, `pipeline mutant failed for wrong reason: ${pyMut.stderr}`);
       console.log('KILLED pipeline-skip-no-box-polys');
     } else {
       console.log('NOTE osgeo absent: skipped pipeline-skip-no-box-polys');
