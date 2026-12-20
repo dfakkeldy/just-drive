@@ -1,11 +1,22 @@
 // Node check for Reeves Street lanterns and curved lamp (web/src/street-lanterns.ts). Runs without data/.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
+
+// Rule 8 measures the heap. The background compiler puts its own memory there and the result then changes from run to run.
+// This flag only works when Node starts, so start again with it.
+const COMPILE_HERE = '--no-concurrent-recompilation';
+if (!process.execArgv.includes(COMPILE_HERE)) {
+  const run = spawnSync(process.execPath, [COMPILE_HERE, fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit' });
+  if (run.error) console.error(`FAIL: ${run.error.message}`);
+  process.exit(run.status ?? 1);
+}
 
 const targetArg = process.argv[2] ?? 'web/src/street-lanterns.ts', srcPath = resolve(targetArg);
 if (!existsSync(srcPath)) { console.error(`FAIL: missing module ${targetArg}`); process.exit(1); }
