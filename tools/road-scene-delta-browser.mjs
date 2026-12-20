@@ -20,7 +20,7 @@ try{
  const boxes=[0,0,6,7].map((style,i)=>({x:(i-1.5)*1.3,y:0,heading:180,style,tilt:0,group:i<2?1:null,parcelBox:false}));
  const props=new Props({crs:'EPSG:2961',mailboxes:boxes,communityBoxes:[],poles:[]},[0,0],terrain);scene.add(props.group);
  const camera=new THREE.PerspectiveCamera(38,1280/900,.05,500);camera.position.set(4,2.7,7);camera.lookAt(0,1,0);camera.updateMatrixWorld();props.update(camera,0);
- const names=props.group.children.flatMap(c=>c.children).map(m=>m.name);
+ const names=props.group.children.flatMap(c=>c.children).flatMap(m=>m.userData.partKeys??[m.name]);
  const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(1280,900);renderer.domElement.style.cssText='position:fixed;inset:0;z-index:99999;width:100vw;height:100vh';document.body.append(renderer.domElement);
  renderer.render(scene,camera);const mailboxCounts={...renderer.info.render};
  const pixels=new Uint8Array(4);renderer.getContext().readPixels(640,450,1,1,renderer.getContext().RGBA,renderer.getContext().UNSIGNED_BYTE,pixels);
