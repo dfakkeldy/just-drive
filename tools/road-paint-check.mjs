@@ -741,6 +741,9 @@ check(trisLow === 3018 + barTris(4) && trisLow <= 5000 && lowTris === trisLow &&
   const expDash = [[0, 2], [8, 11], [17, 20], [26, 29]];
   check(dsp.length === expDash.length && Math.max(...dsp.flatMap((s, i) => [Math.abs(s[0] - expDash[i][0]), Math.abs(s[1] - expDash[i][1])])) <= 0.02, `[taper-dash-phase]: ${JSON.stringify(dsp)}`);
 
+  const dashEnd = runOne(mkStreet(straightPts[0], onLine([[82, 1], [120, 1]], { form: 'dashed' })), [mkRoad(straightPts.filter(p => p[0] < 620092).concat([[620091.8, 5050000]]))]);
+  check(Math.abs(Math.max(...dashEnd.flatMap(s => s.points.map(p => p[0]))) - 620091.8) < 0.02, '[taper-dash-end]: the land end dropped part of a dash');
+
   // Rules 3 & 4 on synthetic tapered roads: chaining, 2 m overrun, order/direction independence, ramp-width & bend faults.
   const base = mkRoad(straightPts, { id: 10, pavement: 'lane-paint' }), outer = mkRoad([[619940, 5050000], [619980, 5050000]], { id: 9, halfWidth: 3.6 });
   const wTapers = [mkRoad([[619980, 5050000], [619990, 5050000]], { id: 11, halfWidth: 4.5875, pavement: 'lane-paint', taper: [3.6, 5.575] }),
@@ -765,12 +768,13 @@ check(trisLow === 3018 + barTris(4) && trisLow <= 5000 && lowTris === trisLow &&
   for (const [tag, roadsArg, linePts] of [
     ['over-ramp-taper', [...wTapers, base], [[-15, 4.5], [0, 6.0]]],
     ['over-ramp-overrun', [...wTapers, base], [[-21, 3.5], [-10, 4.0]]],
+    ['corner-between-points', [...wTapers, base], [[-50, 3.3], [10, 7.3]]],
     ['sharp-taper-bend', [mkRoad([[619990, 5050002], [620000, 5050000]], { id: 12, halfWidth: 5.5, pavement: 'lane-paint', taper: [3.6, 7.55] }), base], [[-5, 0], [10, 0]]],
   ]) {
     const b = tWarns;
     check(runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: linePts }]), roadsArg).length === 0 && tWarns === b + 1, `[taper-fault-${tag}]: expected skip + warning`);
   }
-  check(runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: [[-21, 3.3], [-15, 4.2], [-2, 6.5], [0, 7.2]] }]),
+  check(runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: [[-21, 3.2], [-15, 4.2], [-2, 6.5], [0, 7.2]] }]),
     [flip(wTapers[0]), flip(wTapers[1]), base]).length > 0, '[taper-in-ramp-reversed]: valid line on reversed taper pieces skipped');
   const p1 = [620103.65, 5050000], p2 = [p1[0] + 3.65 * Math.cos(0.055), p1[1] + 3.65 * Math.sin(0.055)];
   const bendOk = runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: [[90, 0], [107, 0]] }]), [
@@ -778,6 +782,9 @@ check(trisLow === 3018 + barTris(4) && trisLow <= 5000 && lowTris === trisLow &&
     mkRoad([p1, p2], { id: 22, halfWidth: 4.5, pavement: 'lane-paint', taper: [5.575, 3.6] }),
   ]);
   console.warn = warn;
+  // A line wholly past the land is not drawn, and does not take the rest of the paint with it.
+  const past = runOne(mkStreet(straightPts[0], [...onLine([[0, 1], [20, 1]]), ...onLine([[150, 5], [160, 5]])]), [base, ...eTapers]);
+  check(past.length > 0 && past.every(p => p.station < 20), '[taper-past-land]: a line past the land changed the paint');
   check(bendOk.length > 0 && Math.max(...bendOk.map(s => s.station)) > 106, '[taper-0.055-bend]: 0.055 rad bend on 3.65 m taper pieces must be drawn');
 
   // Rules 5, 6 and 8 on real Reeves Street data with made-up taper pieces of the real lengths (40.04 m west, 25.68 m east).

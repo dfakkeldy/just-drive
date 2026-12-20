@@ -50,10 +50,18 @@ function fault(street: Street, pts: Point[], stations: number[], widths: number[
   }
   for (const { colour, form, pts: p } of street.lines) {
     if (!['yellow', 'white'].includes(colour) || !['double', 'solid', 'dashed'].includes(form)) return `an unknown line ${colour} ${form}`;
-    if (p.length < 2 || !p.every(([s, u]) => Number.isFinite(s) && Math.abs(u) <= width(s) - 0.2)) return `a line off the road at ${p[0]?.[0]} m`;
+    if (p.length < 2 || !p.every(q => q.every(Number.isFinite))) return `a line off the road at ${p[0]?.[0]} m`;
     if (!p.every((q, i) => !i || (q[0] - p[i - 1][0] >= 0.5 && Math.abs(q[1] - p[i - 1][1]) <= 0.35 * (q[0] - p[i - 1][0]) + 1e-9))) {
       return `a line with stations out of order or too steep at ${p[0][0]} m`;
     }
+    // Only the part on this land counts. The road edge can bend between two listed points, so look at every corner.
+    const start = Math.max(p[0][0], stations[0]), stop = Math.min(p.at(-1)![0], stations.at(-1)!);
+    const corners = [start, stop, ...p.map(q => q[0]), ...stations].filter(s => s >= start && s <= stop);
+    const offset = (s: number) => {
+      const i = Math.max(1, p.findIndex(q => q[0] >= s)), [a, u] = p[i - 1], [b, v] = p[i];
+      return u + (v - u) * (s - a) / (b - a);
+    };
+    if (!corners.every(s => Math.abs(offset(s)) <= width(s) - 0.2 + 1e-9)) return `a line off the road at ${p[0][0]} m`;
   }
   for (const [s, offset, dir, turn] of street.arrows) {
     if (!['e', 'w'].includes(String(dir)) || turn !== 'left') return `an unknown arrow ${dir} ${turn}`;
@@ -194,7 +202,7 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
       const first = line.pts[0][0], start = Math.max(first, stations[0]), stop = Math.min(end, line.pts.at(-1)![0]);
       if (stop - start < 0.05) continue;
       if (line.form === 'dashed') {
-        for (let s = first + 9 * Math.floor((start - first) / 9); s + 1 <= stop; s += 9) {
+        for (let s = first + 9 * Math.floor((start - first) / 9); s < stop && s + 1 <= line.pts.at(-1)![0]; s += 9) {
           const a = Math.max(start, s), b = Math.min(s + 3, stop);
           if (b - a >= 0.05) stripe(line, a, b, 0);
         }
