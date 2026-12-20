@@ -533,14 +533,21 @@ for (const low of [false, true]) {
   check(low ? !joins.length : joins.length > 0, '[rule-10-away]: the meshes must touch');
   const split = low ? worldAt(250)[0] : joins[0];
   // Each 10 m strip of the ground has a version for the stamp.
-  let high = 0, version = () => 0, calls = [];
+  let high = 0, version = () => 0, calls = [], shown = () => true;
   const ground = {
     meshHeightAt(x, z) { calls.push(x); return steep(x, z) + high; },
-    drawnOver(x0, z0, x1) { let s = ''; for (let i = Math.floor(x0 / 10); i <= Math.floor(x1 / 10); i++) s += i + ':' + version(i * 10 + 5) + '|'; return s; },
+    drawnOver(x0, z0, x1) { if (!shown((x0 + x1) / 2)) return ''; let s = ''; for (let i = Math.floor(x0 / 10); i <= Math.floor(x1 / 10); i++) s += i + ':' + version(i * 10 + 5) + '|'; return s; },
   };
   const near = new THREE.Vector3(split, 14, worldAt(250)[1]);
   p.update(ground, near);
-  if (!low) {   // a phone has one mesh for the street
+  if (low) {
+    // A phone has one mesh for the street. The west part is in view while its ground changes by 3 m, then only the east part, on the old ground.
+    shown = x => x < split; high = 3; version = () => 1; p.update(ground, near);
+    shown = x => x > split; high = 0; version = () => 0; p.update(ground, near);
+    const back = offRoad(p, steep, split + 1, split + 60);
+    check(back.n > 50 && back.off < 0.005, `[rule-10-away]: low=true: ${back.n} corners, ${back.off.toFixed(3)} m off the road after coming back`);
+    shown = () => true;
+  } else {
     // Near the first mesh only, its ground changes by 3 m. Then the camera is near the second mesh only, on the old ground.
     const range = 500 + 12, west = new THREE.Vector3(split - range, 14, near.z), xs = getMeshes(p.group)[1].geometry.attributes.position;
     let end = 0; for (let i = 0; i < xs.count; i++) if (getMeshes(p.group)[0].geometry.attributes.position.array.includes(xs.getX(i))) end = Math.max(end, xs.getX(i));
@@ -579,6 +586,18 @@ lowPaint.update(lowTerrain, new THREE.Vector3(c0W[0], 2, c0W[1] - 50));
 check(visCount(lowPaint.group) >= 1, '[rule-9-low-near]: expected visible mesh within 300 m when low=true');
 lowPaint.update(lowTerrain, midRangeCam);
 check(visCount(lowPaint.group) === 0, '[rule-9-low-410m]: expected 0 visible meshes at ~410 m (> 300 m) when low=true');
+// Beside the empty corners of the box round the whole street, far from all paint.
+{
+  const b = new THREE.Box3().setFromObject(lowPaint.group), points = getMeshes(lowPaint.group)[0].geometry.attributes.position;
+  let far = 0;
+  for (const x of [b.min.x, b.max.x]) for (const z of [b.min.z, b.max.z]) {
+    let close = Infinity; for (let i = 0; i < points.count; i++) close = Math.min(close, Math.hypot(points.getX(i) - x, points.getZ(i) - z));
+    if (close < 320) continue;
+    far++; const before = lowTerrain.calls; lowTerrain.stamp += 'x'; lowPaint.update(lowTerrain, new THREE.Vector3(x, 2, z));
+    check(visCount(lowPaint.group) === 0 && lowTerrain.calls === before, `[rule-9-low-corner]: paint drawn ${close.toFixed(0)} m away, ${lowTerrain.calls - before} height questions`);
+  }
+  check(far === 2, `[rule-9-low-corner]: ${far} far corners (expected 2)`);
+}
 for (const s of [150, 400, 650, 800]) { const w = worldAt(s); lowPaint.update(lowTerrain, new THREE.Vector3(w[0], 2, w[1])); }
 const lowMeshes = getMeshes(lowPaint.group), lowTris = lowMeshes.reduce((n, m) => n + meshTris(m), 0);
 check(lowMeshes.length === 1 && lowTris > 0 && lowTris <= 5000, `[rule-9-low-budget]: meshes=${lowMeshes.length}, tris=${lowTris}`);
