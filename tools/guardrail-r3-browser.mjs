@@ -29,7 +29,7 @@ for(const [name,along,offset,turn]of [['westbay-seam',17010,.5,18],['westbay-mai
   await settle(page);await sleep(1000);
   const state=await page.read(`(()=>{const m=mmm,g=m.roads.guardrails,seam=[],ends=[];
     for(const c of g.chunks)for(const s of c.spans)if(s.road.id===133){
-      if(s.side===1&&s.a.along>16998&&s.b.along<17028)seam.push({a:s.a.along,b:s.b.along,ax:s.a.x,az:s.a.z,bx:s.b.x,bz:s.b.z,start:s.runStart,end:s.runEnd,chunkStart:c.start,chunkEnd:c.end,drawn:!!c.mesh});
+      if(s.side===1&&s.a.along>16998&&s.b.along<17028)seam.push({a:s.a.along,b:s.b.along,ax:s.a.x,az:s.a.z,bx:s.b.x,bz:s.b.z,start:s.runStart,end:s.runEnd,chunkStart:c.start,chunkEnd:c.end,drawn:!!c.mesh&&c.mesh.visible});
       if(c.mesh)for(const p of [s.a.along===s.runStart?s.a:null,s.b.along===s.runEnd?s.b:null]){
         if(!p||Math.abs(p.along-7881.2)>8)continue;const pos=c.mesh.geometry.attributes.position,rail=c.mesh.geometry.attributes.rail;let bottom=Infinity;
         for(let i=0;i<pos.count;i++)if(rail.getZ(i)<.97&&Math.hypot(pos.getX(i)-p.x,pos.getZ(i)-p.z)<.001)bottom=Math.min(bottom,pos.getY(i));
@@ -52,7 +52,8 @@ for(const [name,along,offset,turn]of [['westbay-seam',17010,.5,18],['westbay-mai
    const join=state.seam.findIndex(s=>Math.abs(s.a-SEAM)<1e-6&&Math.abs(s.chunkStart-SEAM)<1e-6);
    assert.ok(join>0&&Math.abs(state.seam[join-1].b-SEAM)<1e-6&&Math.abs(state.seam[join-1].chunkEnd-SEAM)<1e-6,'both chunks meet at the 17024 m seam');
    assert.ok(state.seam.every(s=>Math.abs(s.start-first.start)<1e-6&&Math.abs(s.end-first.end)<1e-6),'both chunks agree on run ends');
-   assert.ok(first.start<SEAM-15&&first.end>SEAM+150,'no false terminal at seam');
+   // The land may move the start earlier, but the run must not get shorter than the reviewed one.
+   assert.ok(first.start<=17003.1+1e-6&&Math.abs(first.end-17229.2)<1e-6,'run keeps its reviewed length');
   }else {assert.equal(state.ends.length,2,'both West Bay mailbox opening ends');assert.ok(state.ends.every(e=>e.error>=0&&e.error<.04),'both opening ends turn down to drawn soil');}
   const file=resolve(out,`${name}.png`);await page.shot(file);evidence.push({name,file,state});console.log('PICTURE',file,JSON.stringify(state));
  }finally{await page.close();}
