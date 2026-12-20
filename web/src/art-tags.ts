@@ -7,7 +7,7 @@ import type * as THREE from 'three';
 export const artTags = { on: false };
 /** buildings.ts: what each corner of a house is, in the attribute `artPart` (a byte, not normalized). Only in a style. */
 export const ART_PART = { other: 0, wall: 1, trim: 2, pane: 3, roof: 4 } as const;
-export const ART_TAG = { building: 0x010000, landmark: 0x000100, car: 0x000001, traffic: 0x010100 } as const;
+export const ART_TAG = { building: 0x010000, landmark: 0x000100, car: 0x000001, traffic: 0x010100, lanePaint: 0x000101, sign: 0x010001 } as const;
 
 export function artTag(material: THREE.MeshLambertMaterial | THREE.MeshStandardMaterial, kind: keyof typeof ART_TAG): void {
   if (artTags.on) material.emissive.setHex(ART_TAG[kind]);

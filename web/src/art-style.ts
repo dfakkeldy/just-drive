@@ -322,11 +322,11 @@ const OPAQUE = /* glsl */ `
   #endif
   vec4 artM = artMood(artSun, artSky);
   // What the thing is (art-tags.ts): 1 a house, 2 a landmark such as the church, 3 the player's car, 4 passing traffic,
-  // 0 not known.
+  // 5 measured lane paint, 6 a road sign, 0 not known.
   float artKind = 0.0;
   if (max(emissive.r, max(emissive.g, emissive.b)) < 0.0006) {
     bvec3 on = greaterThan(emissive, vec3(0.0001));
-    artKind = on.r && on.g ? 4.0 : on.r ? 1.0 : on.g ? 2.0 : on.b ? 3.0 : 0.0;
+    artKind = on.r && on.g ? 4.0 : on.g && on.b ? 5.0 : on.r && on.b ? 6.0 : on.r ? 1.0 : on.g ? 2.0 : on.b ? 3.0 : 0.0;
     totalEmissiveRadiance -= emissive;
   }
   #ifdef ART_AIR

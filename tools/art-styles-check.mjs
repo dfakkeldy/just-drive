@@ -72,7 +72,7 @@ function onDemand(main){
   const {artTags,artTag,ART_TAG}=load(read('art-tags.ts'),'art-tags.ts'),m={emissive:{hex:0,setHex(h){this.hex=h;}}};
   artTag(m,'car');assert.equal(m.emissive.hex,0,'today\'s look gets no label');
   artTags.on=true;artTag(m,'car');assert.equal(m.emissive.hex,ART_TAG.car,'a style labels the car');artTags.on=false;
-  for(const [file,kind] of [['buildings.ts','building'],['landmarks.ts','landmark'],['car-switch.ts','car'],['ambient-traffic.ts','traffic']])assert.ok(read(file).includes(`'${kind}')`),`${file} labels its ${kind}`);
+  for(const [file,kind] of [['buildings.ts','building'],['landmarks.ts','landmark'],['car-switch.ts','car'],['ambient-traffic.ts','traffic'],['road-paint.ts','lanePaint'],['road-signs.ts','sign']])assert.ok(read(file).includes(`'${kind}')`),`${file} labels its ${kind}`);
   const {outputFiles}=buildSync({stdin:{contents:"import { ART } from './art-style-choice';\nif (ART) import('./art-style');",resolveDir:dir,loader:'ts'},bundle:true,splitting:true,format:'esm',outdir:'/unused',write:false,external:['three']});
   const first=outputFiles.find(f=>f.path.endsWith('stdin.js')).text;
   assert.ok(!first.includes('artMood')&&!first.includes('conifer'),'style text or settings are in the first download');
