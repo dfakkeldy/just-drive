@@ -51,6 +51,7 @@ function shaders(text){
     assert.ok(land.includes('surface = mix(vec3(')&&land.includes('mark'),`${id}: road paint`);
     assert.ok(body(land,'vec3 applyFog(vec3 col, vec3 world, vec3 cam) {').includes('artMisty('),`${id}: thick fog`);
     assert.ok(/gravel = [^\n]*mix\(0\.62, 0\.52, paved\)[^\n]*\n\s*albedo = mix\(albedo, gravel, shoulder/.test(land),`${id}: road shoulders are darker`);
+    assert.ok(/if \(rough < 0\.5\) gravel = [^\n]*paved/.test(land),`${id}: a rough stretch keeps its grassy verge`);
     assert.ok(land.includes('surface = mix(gravel, gravel * 0.72, track)')&&!/gravel = [^\n]*paved[^\n]*\n[^\n]*\n[^\n]*surface = mix\(gravel/.test(land)&&land.indexOf('mix(0.62, 0.52, paved)')>land.indexOf('surface = mix(gravel, gravel * 0.72, track)'),`${id}: a gravel road's own surface is not darkened with its shoulder`);
     assert.ok(land.includes('vec3 col = artShade('),`${id}: land light`);
     assert.ok(!land.includes('albedo * light *'),`${id}: old land light`);
@@ -167,6 +168,7 @@ if(process.argv.includes('--mutations')){
     ['1884 roads lost',1,"surface, onRoad);'","surface, onRoads);'"],
     ['roads coloured twice',1," && !out.includes('float most = max(surface.r, surface.g)')",''],
     ['shoulders lost',1,"swap('    albedo = mix(albedo, gravel, shoulder * 0.85',","swap('    albedo = mix(albedo, gravel, shoulder  * 0.85',"],
+    ['rough verges turned to gravel',1,'`    if (rough < 0.5) gravel = ','`    gravel = '],
     ['gravel roads darkened with the shoulder',1,"swap('    albedo = mix(albedo, gravel, shoulder * 0.85',","swap('    surface = mix(gravel, gravel * 0.72, track);',"],
     ['see-through wires keep no night',5,'#elif defined(ART_AIR)\n','#elif defined(ART_AIR) && defined(OPAQUE)\n'],
     ['thin fog',1,'return artMisty(col, dist, fogDensity, mood);`','return col;`'],

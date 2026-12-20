@@ -267,10 +267,11 @@ export function restyle(source: string, s: ArtStyle): string {
   vec3 grove = mix(mix(${land(g.conifer)}, ${land(g.gold)}, smoothstep(con - e, con + e, pick)), ${land(g.red)}, smoothstep(con + yel - e, con + yel + e, pick));
   vec3 mean = ${land(g.conifer)} * con + ${land(g.red)} * red + ${land(g.gold)} * yel;
   return mix(grove, mean, smoothstep(6.0, 30.0, sqrt(footprint.x * footprint.y)));`);
-  // The shoulder is the gravel road's own stone, darker, so the driving part stays the brightest. Only the shoulder:
+  // The shoulder is the gravel road's own stone, darker, so the driving part stays the brightest. Only a gravel
+  // shoulder: a rough stretch keeps its grass and brush (roughVerge). Only the shoulder:
   // a gravel road's own surface is made from `gravel` too, and is coloured with the roads below.
   if (!out.includes('mix(0.62, 0.52, paved)')) swap('    albedo = mix(albedo, gravel, shoulder * 0.85',
-    `    gravel = ${land(s.road.gravel)} * mix(0.62, 0.52, paved) * clamp(artLum(gravel) / 0.2, 0.45, 1.15);\n    albedo = mix(albedo, gravel, shoulder * 0.85`);
+    `    if (rough < 0.5) gravel = ${land(s.road.gravel)} * mix(0.62, 0.52, paved) * clamp(artLum(gravel) / 0.2, 0.45, 1.15);\n    albedo = mix(albedo, gravel, shoulder * 0.85`);
   // Roads: one clear colour each, and whole lines. The shape, the width and the lines' places are the land's own.
   // (The 1884 land has no `roadPaint`: eras/cart-programs.ts.)
   for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
@@ -360,7 +361,7 @@ const OPAQUE = /* glsl */ `
 }
 #endif
 #elif defined(ART_AIR)
-// Plain unlit things: wires, posts, lit windows, smoke and rain. Some are see-through (on desktop the wires are). At night a dark one must not be lighter than the sky behind it.
+// Plain unlit things: wires, posts, lit windows and smoke. Some are see-through (on desktop the wires are). At night a dark one must not be lighter than the sky behind it.
 outgoingLight *= mix(1.0, 0.25, ART_NIGHT * (1.0 - smoothstep(0.03, 0.10, artLum(outgoingLight))));
 outgoingLight = artMisty(outgoingLight, vFogDepth, fogDensity, vec4(0.0, ART_NIGHT, 1.0 - ART_NIGHT, 0.0));
 #endif
