@@ -5,7 +5,9 @@ import type * as THREE from 'three';
  * shader already has, so a label costs no shader program, which matters on a phone. art-style.ts reads it back and
  * takes it away again. With no style chosen, nothing is labelled. */
 export const artTags = { on: false };
-export const ART_TAG = { building: 0x010000, landmark: 0x000100, car: 0x000001 } as const;
+/** buildings.ts: what each corner of a house is, in the attribute `artPart` (a byte, not normalized). Only in a style. */
+export const ART_PART = { other: 0, wall: 1, trim: 2, pane: 3, roof: 4 } as const;
+export const ART_TAG = { building: 0x010000, landmark: 0x000100, car: 0x000001, traffic: 0x010100 } as const;
 
 export function artTag(material: THREE.MeshLambertMaterial | THREE.MeshStandardMaterial, kind: keyof typeof ART_TAG): void {
   if (artTags.on) material.emissive.setHex(ART_TAG[kind]);

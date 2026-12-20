@@ -72,7 +72,7 @@ function onDemand(main){
   const {artTags,artTag,ART_TAG}=load(read('art-tags.ts'),'art-tags.ts'),m={emissive:{hex:0,setHex(h){this.hex=h;}}};
   artTag(m,'car');assert.equal(m.emissive.hex,0,'today\'s look gets no label');
   artTags.on=true;artTag(m,'car');assert.equal(m.emissive.hex,ART_TAG.car,'a style labels the car');artTags.on=false;
-  for(const [file,kind] of [['buildings.ts','building'],['landmarks.ts','landmark'],['car-switch.ts','car']])assert.ok(read(file).includes(`'${kind}')`),`${file} labels its ${kind}`);
+  for(const [file,kind] of [['buildings.ts','building'],['landmarks.ts','landmark'],['car-switch.ts','car'],['ambient-traffic.ts','traffic']])assert.ok(read(file).includes(`'${kind}')`),`${file} labels its ${kind}`);
   const {outputFiles}=buildSync({stdin:{contents:"import { ART } from './art-style-choice';\nif (ART) import('./art-style');",resolveDir:dir,loader:'ts'},bundle:true,splitting:true,format:'esm',outdir:'/unused',write:false,external:['three']});
   const first=outputFiles.find(f=>f.path.endsWith('stdin.js')).text;
   assert.ok(!first.includes('artMood')&&!first.includes('conifer'),'style text or settings are in the first download');
@@ -94,7 +94,21 @@ const final=read('finish.ts');assert.ok(final.includes('  col = aces(col);'),'fi
 const places=JSON.parse(readFileSync(new URL('./art-style-places.json',import.meta.url),'utf8'));
 assert.deepEqual(Object.keys(places),['village','cliffs','strait','road','night'],'the five places');
 for(const q of Object.values(places))assert.ok([...new URLSearchParams(q).keys()].some(k=>k==='cam'||k==='road'),'a place needs a camera or a road: '+q);
-const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')]];
+/** buildings.ts says what each corner of a house is, in a style only. Glass, trim and siding share paints with walls. */
+function houseParts(text){
+  const code=buildSync({stdin:{contents:text+"\nexport { artTags, ART_PART } from './art-tags';",resolveDir:dir,loader:'ts',sourcefile:'buildings.ts'},bundle:true,platform:'node',format:'cjs',write:false,logLevel:'error'}).outputFiles[0].text;
+  const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,require);
+  const {Buildings,artTags,ART_PART}=m.exports;
+  const b={id:1,buildingId:1,x:10,y:10,length:9,width:7,axisDeg:20,ground:5,eave:5,ridge:8,roof:'gable',kind:'house',confidence:1,footprint:[[5,6],[15,6],[15,14],[5,14]]};
+  const make=on=>{artTags.on=on;try{return new Buildings([b],[0,0],1,0,{}).mesh.geometry;}finally{artTags.on=false;}};
+  assert.equal(make(false).getAttribute('artPart'),undefined,'today\'s houses carry no part label');
+  const g=make(true),p=g.getAttribute('artPart');
+  assert.ok(p&&p.count===g.getAttribute('position').count,'every corner has a part');
+  const n=[0,0,0,0,0];for(const v of p.array)n[v]++;
+  for(const k of ['wall','trim','pane','roof'])assert.ok(n[ART_PART[k]]>0,'a house has '+k);
+  assert.ok(n[ART_PART.other]<0.15*p.count,"most of a house is labelled (doors, foundations and chimneys are other): "+JSON.stringify(n));
+}
+const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')]];
 for(const [test,text] of parts)test(text);
 console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone');
 if(process.argv.includes('--mutations')){
@@ -115,6 +129,8 @@ if(process.argv.includes('--mutations')){
     ['one sea lost',1,"depthHint, float footprint) {'","depthHint, float foot) {'"],
     ['grass outlined',1,"'gl_FragColor = vec4(col, 0.0);'","'gl_FragColor = vec4(col, 1.0);'"],
     ['labels in today\'s look',2,'artTags.on = ART !== null;','artTags.on = true;'],
+    ['siding not labelled',4,'const course: RGB = as([wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95], ART_PART.wall);','const course: RGB = [wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95];'],
+    ['labels in today\'s houses',4,'const part: number[] | null = artTags.on ? [] : null','const part: number[] | null = []'],
     ['style always loaded',2,"import { ART, ART_OFFERED","import { STYLES } from './art-styles';\nimport { ART, ART_OFFERED"],
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
