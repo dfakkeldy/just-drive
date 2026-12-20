@@ -280,9 +280,9 @@ const CSS = `
  /* Clear the top tile row (62 px plus the phone top gap and effective safe top). */
  #title.justDrive:has(#startHere){padding:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,env(safe-area-inset-top,0px))) 10px max(10px,env(safe-area-inset-bottom,0px));align-items:safe center}
  #title.justDrive #titleCard:has(>#startHere){padding:10px 14px 8px;max-width:100%;max-height:calc(100dvh - 62px - var(--phone-top-gap,6px) - var(--safe-top,env(safe-area-inset-top,0px)) - max(10px,env(safe-area-inset-bottom,0px)));height:auto;overflow-y:auto;overscroll-behavior:contain}
- /* No empty foot under the card: a stuck Start rises 26 px instead, so it still clears the More below band. */
+ /* No empty foot under the card: 8 px padding-bottom plus 36 px sticky bottom gives 44 px, clearing the 24 px More below band and its 20 px fade. */
  body:has(#phoneTop) #title.justDrive #titleCard:has(>#startHere){padding-bottom:8px!important}
- body:has(#phoneTop) #title.justDrive:has(#startHere) #titleStart{bottom:32px}
+ body:has(#phoneTop) #title.justDrive:has(#startHere) #titleStart{bottom:36px}
  #title.justDrive:has(#startHere) h1{font-size:28px}
  #title.justDrive:has(#startHere) .tag{font-size:11.5px;line-height:1.2;margin-bottom:3px}
  #title.justDrive:has(#startHere) p:not(.tag){font-size:12px;line-height:1.3;margin-top:4px}
