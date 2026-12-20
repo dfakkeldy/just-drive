@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { untoned } from './finish-shaders';
 import {
   FUTURE_PH,
+  compileKeptFutureRoads,
   futureBridgeDeckHeight,
   futureExcludesProp,
   futureExcludesTree,
@@ -9,13 +10,17 @@ import {
   futureRoadSurface,
   futureSolids,
   futureSwingSignalLamp,
+  hwy104HalfWidthAt,
+  hwy105HalfWidthAt,
   offsetPolyline,
   overpassDeckRawAt,
+  overpassLocal,
   rawToWorldY,
   type FutureSignSpec,
   type Pt2,
 } from './port-hastings-future-rules';
 import type { ContactBody, Pushable } from './parked';
+import type { Road } from './roads';
 import { resolveHeightSolid, type HeightSolid, type StuntBody } from './stunt-solids';
 import type { Site, SiteSurface, Terrain } from './terrain';
 import type { Lamp } from './traffic-signal-rules';
@@ -27,7 +32,8 @@ const rgb = (hex: number): RGB => {
   return [c.r, c.g, c.b];
 };
 
-const ASPHALT_DECK = rgb(0x4c5158);
+// Linear vertex albedo calibrated for MeshLambertMaterial to match TERRAIN_FRAG road asphalt under sunlit HemisphereLight.
+const ASPHALT_DECK: RGB = [0.161, 0.135, 0.112];
 const CONCRETE = rgb(0xb8b5ab);
 const CONCRETE_DARK = rgb(0x8e8c84);
 const CONCRETE_APRON = rgb(0xa89f92);
@@ -63,7 +69,7 @@ const SETTLE_PROBES: readonly Pt2[] = [
   [624631.0, 5056046.5], // Hwy 105 east swing-bridge signal
 ];
 
-/** Draw a ground-hugging ribbon quad strip along an EPSG:2961 polyline, sampling ground at each corner to prevent clipping. */
+/** Draw a ground-hugging ribbon quad strip along an EPSG:2961 polyline, subdividing long spans so curves and dashes hug hills. */
 function addRibbon(
   m: Mesher,
   pts: readonly Pt2[],
@@ -77,89 +83,190 @@ function addRibbon(
   gapLen = 4.5,
 ): void {
   const [ve, vn] = village;
+  const period = dashLen + gapLen;
   let accum = 0;
   for (let i = 1; i < pts.length; i++) {
-    const [e0, n0] = pts[i - 1], [e1, n1] = pts[i];
-    const de = e1 - e0, dn = n1 - n0, len = Math.hypot(de, dn);
-    if (len < 1e-4) continue;
-    const draw = !dashed || (accum % (dashLen + gapLen)) < dashLen;
-    accum += len;
-    if (!draw) continue;
-    const ne = -dn / len, nn = de / len;
-    const e0l = e0 + ne * halfW, n0l = n0 + nn * halfW;
-    const e0r = e0 - ne * halfW, n0r = n0 - nn * halfW;
-    const e1l = e1 + ne * halfW, n1l = n1 + nn * halfW;
-    const e1r = e1 - ne * halfW, n1r = n1 - nn * halfW;
-    const y0l = groundY(e0l, n0l) + lift;
-    const y0r = groundY(e0r, n0r) + lift;
-    const y1l = groundY(e1l, n1l) + lift;
-    const y1r = groundY(e1r, n1r) + lift;
-    m.at(0, 0, 0);
-    m.quad([
-      [e0l - ve, y0l, vn - n0l],
-      [e0r - ve, y0r, vn - n0r],
-      [e1r - ve, y1r, vn - n1r],
-      [e1l - ve, y1l, vn - n1l],
-    ], color);
+    const [a0, b0] = pts[i - 1], [a1, b1] = pts[i];
+    const de = a1 - a0, dn = b1 - b0, segLen = Math.hypot(de, dn);
+    if (segLen < 1e-4) continue;
+    const ne = -dn / segLen, nn = de / segLen;
+    const subCount = Math.max(1, Math.ceil(segLen / 2.0));
+    for (let s = 0; s < subCount; s++) {
+      const f0 = s / subCount, f1 = (s + 1) / subCount;
+      const subLen = segLen / subCount;
+      const draw = !dashed || ((accum + subLen * 0.5) % period) < dashLen;
+      accum += subLen;
+      if (!draw) continue;
+      const e0 = a0 + de * f0, n0 = b0 + dn * f0;
+      const e1 = a0 + de * f1, n1 = b0 + dn * f1;
+      const e0l = e0 + ne * halfW, n0l = n0 + nn * halfW;
+      const e0r = e0 - ne * halfW, n0r = n0 - nn * halfW;
+      const e1l = e1 + ne * halfW, n1l = n1 + nn * halfW;
+      const e1r = e1 - ne * halfW, n1r = n1 - nn * halfW;
+      const y0l = groundY(e0l, n0l) + lift;
+      const y0r = groundY(e0r, n0r) + lift;
+      const y1l = groundY(e1l, n1l) + lift;
+      const y1r = groundY(e1r, n1r) + lift;
+      m.at(0, 0, 0);
+      m.quad([
+        [e0l - ve, y0l, vn - n0l],
+        [e0r - ve, y0r, vn - n0r],
+        [e1r - ve, y1r, vn - n1r],
+        [e1l - ve, y1l, vn - n1l],
+      ], color);
+    }
   }
 }
 
-/** Paint a directional white pavement arrow on the ground at (e, n) pointing along `bearingRad` (CW from N). */
+/** Draw a ground-hugging ribbon quad strip along an EPSG:2961 polyline with per-vertex lateral offset `offsetAt(t)`. */
+function addVariableRibbon(
+  m: Mesher,
+  pts: readonly Pt2[],
+  offsetAt: (t: number) => number,
+  halfW: number,
+  lift: number,
+  color: RGB,
+  village: readonly [number, number],
+  groundY: (e: number, n: number) => number,
+  dashed = false,
+  dashLen = 3.5,
+  gapLen = 4.5,
+): void {
+  const nPts = pts.length;
+  if (nPts < 2) return;
+  const cum: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < nPts; i++) {
+    total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    cum.push(total);
+  }
+  const denom = total || 1;
+  const shifted: Pt2[] = [];
+  for (let i = 0; i < nPts; i++) {
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(nPts - 1, i + 1)];
+    const de = next[0] - prev[0];
+    const dn = next[1] - prev[1];
+    const len = Math.hypot(de, dn) || 1;
+    const t = cum[i] / denom;
+    const off = offsetAt(t);
+    shifted.push([pts[i][0] + (-dn / len) * off, pts[i][1] + (de / len) * off]);
+  }
+  addRibbon(m, shifted, halfW, lift, color, village, groundY, dashed, dashLen, gapLen);
+}
+
+/** Paint a ground-hugging directional white pavement arrow at (e, n) pointing along `bearingRad` (CW from N). */
 function addPavementArrow(
   m: Mesher,
   e: number,
   n: number,
   bearingRad: number,
-  y: number,
+  lift: number,
   village: readonly [number, number],
+  groundY: (e: number, n: number) => number,
 ): void {
-  const x = e - village[0], z = village[1] - n;
-  // Local +X = right, local -Z = forward along bearingRad
-  m.at(x, y, z, -bearingRad);
-  // Shaft
-  m.quad([[-0.18, 0, 1.8], [0.18, 0, 1.8], [0.18, 0, -0.4], [-0.18, 0, -0.4]], PAINT_WHITE);
-  // Arrowhead
-  m.tri(0, 0, -2.0, -0.68, 0, -0.25, 0.68, 0, -0.25, PAINT_WHITE);
+  const [ve, vn] = village;
+  const fwdE = Math.sin(bearingRad), fwdN = Math.cos(bearingRad);
+  const rightE = Math.cos(bearingRad), rightN = -Math.sin(bearingRad);
+  const pt = (r: number, f: number): [number, number, number] => {
+    const pe = e + rightE * r + fwdE * f;
+    const pn = n + rightN * r + fwdN * f;
+    return [pe - ve, groundY(pe, pn) + lift, vn - pn];
+  };
+  m.at(0, 0, 0);
+  // Shaft (+Y upward winding)
+  m.quad([pt(-0.18, -1.8), pt(0.18, -1.8), pt(0.18, 0.4), pt(-0.18, 0.4)], PAINT_WHITE);
+  // Arrowhead (+Y upward winding)
+  const tip = pt(0, 2.0), left = pt(-0.68, 0.25), right = pt(0.68, 0.25);
+  m.tri(tip[0], tip[1], tip[2], left[0], left[1], left[2], right[0], right[1], right[2], PAINT_WHITE);
 }
 
-/** Paint a row of standard roundabout shark-tooth yield triangles across an entry lane. */
+/** Paint a ground-hugging left-turn pavement arrow at (e, n) entering along `bearingRad` and turning left (-right). */
+function addLeftTurnArrow(
+  m: Mesher,
+  e: number,
+  n: number,
+  bearingRad: number,
+  lift: number,
+  village: readonly [number, number],
+  groundY: (e: number, n: number) => number,
+): void {
+  const [ve, vn] = village;
+  const fwdE = Math.sin(bearingRad), fwdN = Math.cos(bearingRad);
+  const rightE = Math.cos(bearingRad), rightN = -Math.sin(bearingRad);
+  const pt = (r: number, f: number): [number, number, number] => {
+    const pe = e + rightE * r + fwdE * f;
+    const pn = n + rightN * r + fwdN * f;
+    return [pe - ve, groundY(pe, pn) + lift, vn - pn];
+  };
+  m.at(0, 0, 0);
+  // Elongated MUTCD-proportioned left-turn arrow so it reads clearly under low driver's-seat foreshortening (+Y upward winding)
+  m.quad([pt(0.18, -2.0), pt(0.56, -2.0), pt(0.56, 0.55), pt(0.18, 0.55)], PAINT_WHITE);
+  m.quad([pt(0.18, 0.55), pt(0.56, 0.55), pt(-0.35, 1.45), pt(-0.55, 0.90)], PAINT_WHITE);
+  const tip = pt(-1.35, 1.35), bot = pt(-0.30, 0.05), top = pt(-0.35, 2.35);
+  m.tri(tip[0], tip[1], tip[2], bot[0], bot[1], bot[2], top[0], top[1], top[2], PAINT_WHITE);
+}
+
+/** Paint a ground-hugging row of standard roundabout shark-tooth yield triangles across an entry lane. */
 function addYieldLine(
   m: Mesher,
   e: number,
   n: number,
   bearingRad: number,
   width: number,
-  y: number,
+  lift: number,
   village: readonly [number, number],
+  groundY: (e: number, n: number) => number,
 ): void {
-  const x = e - village[0], z = village[1] - n;
-  m.at(x, y, z, -bearingRad);
+  const [ve, vn] = village;
+  const fwdE = Math.sin(bearingRad), fwdN = Math.cos(bearingRad);
+  const rightE = Math.cos(bearingRad), rightN = -Math.sin(bearingRad);
+  const pt = (r: number, f: number): [number, number, number] => {
+    const pe = e + rightE * r + fwdE * f;
+    const pn = n + rightN * r + fwdN * f;
+    return [pe - ve, groundY(pe, pn) + lift, vn - pn];
+  };
+  m.at(0, 0, 0);
   const count = Math.max(3, Math.floor(width / 0.85));
   const step = width / count;
   for (let i = 0; i < count; i++) {
     const cx = -width * 0.5 + (i + 0.5) * step;
-    // Tip points toward approaching traffic (+Z in local frame)
-    m.tri(cx, 0, 0.65, cx + 0.30, 0, -0.20, cx - 0.30, 0, -0.20, PAINT_WHITE);
+    // Tip points toward approaching traffic (backward along -fwd)
+    const tip = pt(cx, -0.75), rPt = pt(cx + 0.30, 0.25), lPt = pt(cx - 0.30, 0.25);
+    m.tri(tip[0], tip[1], tip[2], rPt[0], rPt[1], rPt[2], lPt[0], lPt[1], lPt[2], PAINT_WHITE);
   }
 }
 
-/** Paint a zebra crosswalk across a roadway at (e, n) with bars aligned to `roadBearingRad`. */
+/** Paint a ground-hugging zebra crosswalk across a roadway at (e, n) with bars aligned to `roadBearingRad`. */
 function addCrosswalk(
   m: Mesher,
   e: number,
   n: number,
   roadBearingRad: number,
   width: number,
-  y: number,
+  lift: number,
   village: readonly [number, number],
+  groundY: (e: number, n: number) => number,
 ): void {
-  const x = e - village[0], z = village[1] - n;
-  m.at(x, y, z, -roadBearingRad);
-  const bars = Math.max(4, Math.floor(width / 1.0));
+  const [ve, vn] = village;
+  const fwdE = Math.sin(roadBearingRad), fwdN = Math.cos(roadBearingRad);
+  const rightE = Math.cos(roadBearingRad), rightN = -Math.sin(roadBearingRad);
+  const pt = (r: number, f: number): [number, number, number] => {
+    const pe = e + rightE * r + fwdE * f;
+    const pn = n + rightN * r + fwdN * f;
+    return [pe - ve, groundY(pe, pn) + lift, vn - pn];
+  };
+  m.at(0, 0, 0);
+  const bars = Math.max(3, Math.floor(width / 1.0));
   const step = width / bars;
   for (let i = 0; i < bars; i++) {
     const cx = -width * 0.5 + (i + 0.5) * step;
-    m.quad([[cx - 0.26, 0, 1.3], [cx + 0.26, 0, 1.3], [cx + 0.26, 0, -1.3], [cx - 0.26, 0, -1.3]], PAINT_WHITE);
+    m.quad([
+      pt(cx - 0.25, -1.25),
+      pt(cx + 0.25, -1.25),
+      pt(cx + 0.25, 1.25),
+      pt(cx - 0.25, 1.25),
+    ], PAINT_WHITE);
   }
 }
 
@@ -280,6 +387,7 @@ export class PortHastingsFuture {
     exag: number,
     seaLevel: number,
     low: boolean,
+    bakedRoads: readonly Road[] = [],
   ) {
     this.village = village;
     this.terrain = terrain;
@@ -287,6 +395,7 @@ export class PortHastingsFuture {
     this.seaLevel = seaLevel;
     this.low = low;
     this.group.name = 'Future Port Hastings interchange';
+    const keptRoads = compileKeptFutureRoads(bakedRoads);
 
     const [e0, n0, e1, n1] = FUTURE_PH.boundsEN;
     const [ve, vn] = village;
@@ -295,7 +404,7 @@ export class PortHastingsFuture {
     this.site = {
       box,
       height: (x, z, surveyed) => futureGroundHeight(x, z, surveyed, village),
-      surface: (x, z): SiteSurface | null => futureRoadSurface(x, z, village),
+      surface: (x, z, _ground, level): SiteSurface | null => futureRoadSurface(x, z, village, keptRoads, level),
       clearCanopy: (x, z) => futureExcludesTree(x + ve, vn - z),
       deckContactHeight: (x, z, referenceY) => futureBridgeDeckHeight(x, z, village, exag, seaLevel, referenceY),
       deckDriving: { kind: 1, halfWidth: FUTURE_PH.overpass.driveHalfWidth, road: true, roadKind: 1 },
@@ -397,23 +506,24 @@ export class PortHastingsFuture {
     const girderDepth = ov.girderDepth;
     const hw = ov.halfWidth;
     const dhw = ov.driveHalfWidth;
+    const pInner = ov.parapetInnerHalfWidth;
 
     for (let i = 0; i < segs; i++) {
       const u0 = uMin + ((uMax - uMin) * i) / segs;
       const u1 = uMin + ((uMax - uMin) * (i + 1)) / segs;
       const y0 = deckY(u0), y1 = deckY(u1);
       civil.at(0, 0, 0);
-      // Top asphalt deck
+      // Top asphalt deck (reaches inner parapet wall at +-pInner so there is no gap at the 5 cm gutter)
       civil.quad([
-        toBridgeWorld(u0, -dhw, y0),
-        toBridgeWorld(u1, -dhw, y1),
-        toBridgeWorld(u1, dhw, y1),
-        toBridgeWorld(u0, dhw, y0),
+        toBridgeWorld(u0, -pInner, y0),
+        toBridgeWorld(u1, -pInner, y1),
+        toBridgeWorld(u1, pInner, y1),
+        toBridgeWorld(u0, pInner, y0),
       ], ASPHALT_DECK);
       // Concrete deck overhang & fascia on both N and S sides
       for (const s of [-1, 1] as const) {
         const outer = s * hw;
-        const inner = s * dhw;
+        const inner = s * pInner;
         // Side fascia vertical face (outward normal = s * L)
         const p0 = toBridgeWorld(u0, outer, y0);
         const p1 = toBridgeWorld(u1, outer, y1);
@@ -437,13 +547,13 @@ export class PortHastingsFuture {
       }
       // Deck underside soffit (visible when driving underneath on Trunk 4!)
       civil.quad([
-        toBridgeWorld(u0, dhw, y0 - slabThick),
-        toBridgeWorld(u1, dhw, y1 - slabThick),
-        toBridgeWorld(u1, -dhw, y1 - slabThick),
-        toBridgeWorld(u0, -dhw, y0 - slabThick),
+        toBridgeWorld(u0, pInner, y0 - slabThick),
+        toBridgeWorld(u1, pInner, y1 - slabThick),
+        toBridgeWorld(u1, -pInner, y1 - slabThick),
+        toBridgeWorld(u0, -pInner, y0 - slabThick),
       ], CONCRETE_DARK);
 
-      // Bridge deck lane markings (double yellow center + dashed white lane dividers + white edge lines)
+      // Bridge deck lane markings (4 lanes per NS plan: 2 WB + 2 EB, matching both approaches exactly)
       marks.at(0, 0, 0);
       const lift = 0.03;
       for (const yo of [-0.14, 0.14]) {
@@ -471,6 +581,108 @@ export class PortHastingsFuture {
             toBridgeWorld(u0, lo + 0.08, y0 + lift),
           ], PAINT_WHITE);
         }
+      }
+    }
+    // Directional arrows at bridge midspan (2 WB on +v north half, 2 EB on -v south half, per NS plan)
+    const bridgeEbBearing = Math.atan2(uE, uN);
+    const bridgeWbBearing = bridgeEbBearing + Math.PI;
+    const midDeckGroundY = (e: number, n: number) => deckY(overpassLocal(e, n).u);
+    for (const vLane of [1.75, 5.0]) {
+      addPavementArrow(marks, ov.centerE + vE * vLane, ov.centerN + vN * vLane, bridgeWbBearing, 0.035, this.village, midDeckGroundY);
+      addPavementArrow(marks, ov.centerE - vE * vLane, ov.centerN - vN * vLane, bridgeEbBearing, 0.035, this.village, midDeckGroundY);
+    }
+
+    // Highway 105 approach markings (matching the 4-lane deck seamlessly on both approaches, then tapering to 2 lanes east of Old Victoria Rd)
+    const hwy105 = FUTURE_PH.roads.find(r => r.id === 950005)!;
+    const h105Pts = hwy105.pts;
+    const h105N = h105Pts.length;
+    const h105Cum: number[] = [0];
+    for (let i = 1; i < h105N; i++) {
+      h105Cum.push(h105Cum[i - 1] + Math.hypot(h105Pts[i][0] - h105Pts[i - 1][0], h105Pts[i][1] - h105Pts[i - 1][1]));
+    }
+    const h105Len = h105Cum[h105N - 1] || 1;
+    const rbRef = FUTURE_PH.roundabout;
+    const h105West: Pt2[] = [];
+    const h105East: Pt2[] = [];
+    const h105WestRbD: number[] = [];
+    const h105EastT: number[] = [];
+    for (let i = 0; i < h105N; i++) {
+      const t = h105Cum[i] / h105Len;
+      const { u } = overpassLocal(h105Pts[i][0], h105Pts[i][1]);
+      const rbD = Math.hypot(h105Pts[i][0] - rbRef.e, h105Pts[i][1] - rbRef.n);
+      if (rbD >= rbRef.outerRadius + 2.5 && u <= -ov.contactHalfLength + 0.5) {
+        h105West.push(h105Pts[i]);
+        h105WestRbD.push(rbD);
+      } else if (u >= ov.contactHalfLength - 0.5) {
+        h105East.push(h105Pts[i]);
+        h105EastT.push(t);
+      }
+    }
+    // Clamp exact join endpoints onto u = -contactHalfLength and u = +contactHalfLength so ribbons meet deck lines cleanly
+    if (h105West.length >= 2) {
+      const wEnd: Pt2 = [ov.centerE - uE * ov.contactHalfLength, ov.centerN - uN * ov.contactHalfLength];
+      h105West[h105West.length - 1] = wEnd;
+      const g105 = (e: number, n: number) => groundY(e, n, 22.0);
+      // Double yellow centreline and 4-lane dividers start cleanly at splitter-105 far nose (rbD >= 49.5 m)
+      const wYellowStart = Math.max(0, h105WestRbD.findIndex(d => d >= 49.5));
+      const wYellow = h105West.slice(wYellowStart);
+      addRibbon(marks, offsetPolyline(wYellow, -0.14), 0.08, 0.08, PAINT_YELLOW, this.village, g105);
+      addRibbon(marks, offsetPolyline(wYellow, 0.14), 0.08, 0.08, PAINT_YELLOW, this.village, g105);
+      // 4-lane dashed white dividers at +-3.4 m matching bridge deck
+      addRibbon(marks, offsetPolyline(wYellow, 3.4), 0.08, 0.08, PAINT_WHITE, this.village, g105, true, 3.1, 3.1);
+      addRibbon(marks, offsetPolyline(wYellow, -3.4), 0.08, 0.08, PAINT_WHITE, this.village, g105, true, 3.1, 3.1);
+      // White outer edge lines at +-(dhw - 0.35) matching bridge deck
+      addRibbon(marks, offsetPolyline(h105West, dhw - 0.35), 0.09, 0.08, PAINT_WHITE, this.village, g105);
+      addRibbon(marks, offsetPolyline(h105West, -(dhw - 0.35)), 0.09, 0.08, PAINT_WHITE, this.village, g105);
+      // Directional arrows on west approach (2 WB + 2 EB)
+      const wArrowIdx = Math.floor(h105West.length * 0.68);
+      if (wArrowIdx >= 1 && wArrowIdx < h105West.length - 1) {
+        const p0 = h105West[wArrowIdx - 1], p1 = h105West[wArrowIdx + 1];
+        const ebBrg = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
+        const wbBrg = ebBrg + Math.PI;
+        for (const laneOff of [1.75, 5.0]) {
+          const pWb = offsetPolyline([h105West[wArrowIdx - 1], h105West[wArrowIdx], h105West[wArrowIdx + 1]], laneOff)[1];
+          const pEb = offsetPolyline([h105West[wArrowIdx - 1], h105West[wArrowIdx], h105West[wArrowIdx + 1]], -laneOff)[1];
+          addPavementArrow(marks, pWb[0], pWb[1], wbBrg, 0.07, this.village, g105);
+          addPavementArrow(marks, pEb[0], pEb[1], ebBrg, 0.07, this.village, g105);
+        }
+      }
+    }
+    if (h105East.length >= 2) {
+      const eStart: Pt2 = [ov.centerE + uE * ov.contactHalfLength, ov.centerN + uN * ov.contactHalfLength];
+      h105East[0] = eStart;
+      const g105 = (e: number, n: number) => groundY(e, n, 25.0);
+      const tFirst = h105EastT[0], tLast = h105EastT[h105EastT.length - 1];
+      const eastHw = (frac: number) => hwy105HalfWidthAt(tFirst + (tLast - tFirst) * frac);
+      // Double yellow centreline continuously from east abutment to road 40 splice
+      addRibbon(marks, offsetPolyline(h105East, -0.14), 0.08, 0.08, PAINT_YELLOW, this.village, g105);
+      addRibbon(marks, offsetPolyline(h105East, 0.14), 0.08, 0.08, PAINT_YELLOW, this.village, g105);
+      // 4-lane dashed white dividers from east abutment through Old Victoria Rd and East Connector Ramp (t <= 0.73)
+      const e4End = Math.max(2, h105East.findIndex((_p, idx) => h105EastT[idx] > 0.73));
+      const h105East4 = e4End > 0 ? h105East.slice(0, e4End) : h105East;
+      if (h105East4.length >= 2) {
+        addRibbon(marks, offsetPolyline(h105East4, 3.4), 0.08, 0.08, PAINT_WHITE, this.village, g105, true, 3.1, 3.1);
+        addRibbon(marks, offsetPolyline(h105East4, -3.4), 0.08, 0.08, PAINT_WHITE, this.village, g105, true, 3.1, 3.1);
+      }
+      // White outer edge lines tapering smoothly from +-6.55 m to +-3.25 m
+      addVariableRibbon(marks, h105East, f => eastHw(f) - 0.35, 0.09, 0.08, PAINT_WHITE, this.village, g105);
+      addVariableRibbon(marks, h105East, f => -(eastHw(f) - 0.35), 0.09, 0.08, PAINT_WHITE, this.village, g105);
+      // East approach lane arrows just west of Old Victoria Rd (per NS plan, right-hand traffic):
+      // North half (+v): 2 WB straight arrows; South half (-v): inner EB left-turn arrow into Old Victoria Rd + outer EB straight arrow.
+      const eArrowIdx = h105EastT.findIndex(t => t >= 0.505);
+      if (eArrowIdx >= 1 && eArrowIdx < h105East.length - 1) {
+        const p0 = h105East[eArrowIdx - 1], p1 = h105East[eArrowIdx + 1];
+        const ebBrg = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
+        const wbBrg = ebBrg + Math.PI;
+        const tri = [h105East[eArrowIdx - 1], h105East[eArrowIdx], h105East[eArrowIdx + 1]];
+        for (const laneOff of [1.75, 5.0]) {
+          const pWb = offsetPolyline(tri, laneOff)[1];
+          addPavementArrow(marks, pWb[0], pWb[1], wbBrg, 0.07, this.village, g105);
+        }
+        const pEbLeft = offsetPolyline(tri, -1.75)[1];
+        const pEbThru = offsetPolyline(tri, -5.0)[1];
+        addLeftTurnArrow(marks, pEbLeft[0], pEbLeft[1], ebBrg, 0.07, this.village, g105);
+        addPavementArrow(marks, pEbThru[0], pEbThru[1], ebBrg, 0.07, this.village, g105);
       }
     }
 
@@ -566,81 +778,131 @@ export class PortHastingsFuture {
         GRASS_CROWN,
       );
 
-      // Circulating yellow inner edge line + dashed white circulating lane stripe (+Y upward winding: outer radius first)
+      // Circulating yellow inner edge line beside truck apron (+Y upward winding: outer radius first).
+      // No mid-ring dashed line or yellow centreline (matches single-lane NS Public Works roundabout plan).
       marks.at(0, 0, 0);
-      const yLine0 = groundY(rb.e + Math.cos(a0) * rb.radius, rb.n + Math.sin(a0) * rb.radius, rb.rawElevation) + 0.04;
-      const yLine1 = groundY(rb.e + Math.cos(a1) * rb.radius, rb.n + Math.sin(a1) * rb.radius, rb.rawElevation) + 0.04;
       marks.quad([
         rbPt(rb.apronOuterRadius + 0.42, a0, yOut0 + 0.04),
         rbPt(rb.apronOuterRadius + 0.42, a1, yOut1 + 0.04),
         rbPt(rb.apronOuterRadius + 0.2, a1, yOut1 + 0.04),
         rbPt(rb.apronOuterRadius + 0.2, a0, yOut0 + 0.04),
       ], PAINT_YELLOW);
-      if (i % 2 === 0) {
-        marks.quad([
-          rbPt(rb.radius + 0.09, a0, yLine0),
-          rbPt(rb.radius + 0.09, a1, yLine1),
-          rbPt(rb.radius - 0.09, a1, yLine1),
-          rbPt(rb.radius - 0.09, a0, yLine0),
-        ], PAINT_WHITE);
-      }
+    }
+    // Counter-clockwise circulating arrows around the roundabout ring (matching NS plan)
+    const gRb = (e: number, n: number) => groundY(e, n, rb.rawElevation);
+    for (const aDeg of [15, 105, 195, 285]) {
+      const a = (aDeg * Math.PI) / 180;
+      const ae = rb.e + Math.cos(a) * rb.radius;
+      const an = rb.n + Math.sin(a) * rb.radius;
+      // Counter-clockwise tangent in (E, N): (-sin(a), cos(a)) -> bearing CW from N = atan2(-sin(a), cos(a))
+      const ccwBearing = Math.atan2(-Math.sin(a), Math.cos(a));
+      addPavementArrow(marks, ae, an, ccwBearing, 0.05, this.village, gRb);
     }
 
-    // 4 raised concrete splitter islands + entry shark-tooth yield lines + pedestrian crosswalks
+    // 4 raised concrete splitter islands (ground-hugging per corner) + entry shark-tooth yield lines + pedestrian crosswalks
     for (const sp of FUTURE_PH.splitters) {
-      const sy = groundY(sp.e, sp.n, rb.rawElevation);
-      const sx = sp.e - ve, sz = vn - sp.n;
-      civil.at(sx, sy, sz, -sp.bearing);
-      // Tapered concrete island body (local -Z points away from roundabout center, +Z toward center)
       const hl = sp.length * 0.5;
       const w0 = sp.widthNear * 0.5;
       const w1 = sp.widthFar * 0.5;
       const ch = 0.22;
-      civil.quad([[-w0, ch, hl], [w0, ch, hl], [w1, ch, -hl], [-w1, ch, -hl]], CONCRETE);
-      civil.quad([[-w0, -0.05, hl], [-w0, ch, hl], [-w1, ch, -hl], [-w1, -0.05, -hl]], CONCRETE_DARK);
-      civil.quad([[w1, -0.05, -hl], [w1, ch, -hl], [w0, ch, hl], [w0, -0.05, hl]], CONCRETE_DARK);
-      civil.quad([[-w0, -0.05, hl], [w0, -0.05, hl], [w0, ch, hl], [-w0, ch, hl]], PAINT_YELLOW);
-      civil.quad([[w1, -0.05, -hl], [-w1, -0.05, -hl], [-w1, ch, -hl], [w1, ch, -hl]], PAINT_YELLOW);
-
-      // Shark-tooth yield bar right beside the roundabout end of each splitter island
+      const awayE = Math.sin(sp.bearing), awayN = Math.cos(sp.bearing);
       const entryBearing = sp.bearing + Math.PI; // heading INTO the roundabout
+      const fwdE = -awayE, fwdN = -awayN;
       const rightE = Math.cos(entryBearing), rightN = -Math.sin(entryBearing);
-      const fwdE = Math.sin(entryBearing), fwdN = Math.cos(entryBearing);
-      const ye = sp.e + fwdE * (hl + 1.5) + rightE * (w0 + 2.4);
-      const yn = sp.n + fwdN * (hl + 1.5) + rightN * (w0 + 2.4);
-      addYieldLine(marks, ye, yn, entryBearing, 4.2, groundY(ye, yn, rb.rawElevation) + 0.04, this.village);
+      // Helper placing a splitter-island corner at (lat along right of entry, along toward ring) seated on local groundY
+      const spPt = (lat: number, along: number, dy: number): [number, number, number] => {
+        const pe = sp.e + rightE * lat + fwdE * along;
+        const pn = sp.n + rightN * lat + fwdN * along;
+        return [pe - ve, groundY(pe, pn, rb.rawElevation) + dy, vn - pn];
+      };
+      civil.at(0, 0, 0);
+      const tNL = spPt(-w0, hl, ch), tNR = spPt(w0, hl, ch);
+      const tFR = spPt(w1, -hl, ch), tFL = spPt(-w1, -hl, ch);
+      const bNL = spPt(-w0, hl, -0.05), bNR = spPt(w0, hl, -0.05);
+      const bFR = spPt(w1, -hl, -0.05), bFL = spPt(-w1, -hl, -0.05);
+      // Top cap (+Y upward)
+      civil.quad([tFL, tFR, tNR, tNL], CONCRETE);
+      // Entry-side (right) curb face
+      civil.quad([bFR, bNR, tNR, tFR], CONCRETE_DARK);
+      // Exit-side (left) curb face
+      civil.quad([bNL, bFL, tFL, tNL], CONCRETE_DARK);
+      // Near nose (facing roundabout) + far nose (facing approach) painted yellow
+      civil.quad([bNR, bNL, tNL, tNR], PAINT_YELLOW);
+      civil.quad([bFL, bFR, tFR, tFL], PAINT_YELLOW);
 
-      // Pedestrian crosswalk across both halves of each splitter island approach (each half seated at its own ground height)
+      // Shark-tooth yield bar cleanly across the entry lane just outside the circulating ring
+      const yieldW = Math.max(2.4, sp.entryWidth - 0.45);
+      const ye = sp.e + fwdE * (hl + 0.8) + rightE * (w0 + sp.entryWidth * 0.5);
+      const yn = sp.n + fwdN * (hl + 0.8) + rightN * (w0 + sp.entryWidth * 0.5);
+      addYieldLine(marks, ye, yn, entryBearing, yieldW, 0.05, this.village, gRb);
+
+      // Pedestrian crosswalks strictly inside entry & exit asphalt lanes (never overhanging grass)
       const ce = sp.e - fwdE * 1.5;
       const cn = sp.n - fwdN * 1.5;
-      const cRe = ce + rightE * (w0 + 2.4), cRn = cn + rightN * (w0 + 2.4);
-      const cLe = ce - rightE * (w0 + 2.4), cLn = cn - rightN * (w0 + 2.4);
-      addCrosswalk(marks, cRe, cRn, entryBearing, 3.8, groundY(cRe, cRn, rb.rawElevation) + 0.07, this.village);
-      addCrosswalk(marks, cLe, cLn, entryBearing, 3.8, groundY(cLe, cLn, rb.rawElevation) + 0.07, this.village);
+      const cRe = ce + rightE * (w0 + sp.entryWidth * 0.5), cRn = cn + rightN * (w0 + sp.entryWidth * 0.5);
+      const cLe = ce - rightE * (w0 + sp.exitWidth * 0.5), cLn = cn - rightN * (w0 + sp.exitWidth * 0.5);
+      addCrosswalk(marks, cRe, cRn, entryBearing, Math.max(2.2, sp.entryWidth - 0.55), 0.06, this.village, gRb);
+      addCrosswalk(marks, cLe, cLn, entryBearing, Math.max(2.2, sp.exitWidth - 0.55), 0.06, this.village, gRb);
     }
 
-    // ---- 3. EXPANDED 2-LANE WESTBOUND HIGHWAY 104 STORAGE MARKINGS ----
+    // ---- 3. EXPANDED 2-LANE WESTBOUND HIGHWAY 104 STORAGE MARKINGS (plain-paint road, single authoritative line set!) ----
     const hwy104 = FUTURE_PH.roads.find(r => r.id === 950002)!;
-    // Double-yellow centerline shifted 1.55 m south (right of EB travel) so north side holds TWO WB storage lanes + south side holds 1 EB lane!
-    const hwy104WidePts = hwy104.pts.slice(Math.floor(hwy104.pts.length * 0.14), hwy104.pts.length - 3);
-    const yellowBase = offsetPolyline(hwy104WidePts, -1.55);
-    addRibbon(marks, offsetPolyline(yellowBase, -0.14), 0.10, 0.10, PAINT_YELLOW, this.village, (e, n) => groundY(e, n, 14.0));
-    addRibbon(marks, offsetPolyline(yellowBase, 0.14), 0.10, 0.10, PAINT_YELLOW, this.village, (e, n) => groundY(e, n, 14.0));
-    // Dashed white divider between the two westbound storage lanes (offset +2.15 m north of road centerline)
-    const wbLaneDiv = offsetPolyline(hwy104WidePts, 2.15);
-    addRibbon(marks, wbLaneDiv, 0.11, 0.10, PAINT_WHITE, this.village, (e, n) => groundY(e, n, 14.0), true, 3.6, 5.4);
-    // Crisp solid white outer edge stripes along the widened 2-lane storage section
-    addRibbon(marks, offsetPolyline(hwy104WidePts, 5.75), 0.11, 0.10, PAINT_WHITE, this.village, (e, n) => groundY(e, n, 14.0));
-    addRibbon(marks, offsetPolyline(hwy104WidePts, -5.75), 0.11, 0.10, PAINT_WHITE, this.village, (e, n) => groundY(e, n, 14.0));
-    // Westbound painted directional arrows on BOTH westbound storage lanes
+    const h104N = hwy104.pts.length;
+    const h104Cum: number[] = [0];
+    for (let i = 1; i < h104N; i++) {
+      h104Cum.push(h104Cum[i - 1] + Math.hypot(hwy104.pts[i][0] - hwy104.pts[i - 1][0], hwy104.pts[i][1] - hwy104.pts[i - 1][1]));
+    }
+    const h104Len = h104Cum[h104N - 1] || 1;
+    const g104 = (e: number, n: number) => groundY(e, n, 14.0);
+    // Stop yellow centreline cleanly at splitter-104 far nose (rbD >= 50.0 m); edge lines stop outside roundabout ring (rbD >= 36.5 m)
+    let h104StopYellow = h104N;
+    let h104StopEdge = h104N;
+    for (let i = 0; i < h104N; i++) {
+      const rbD = Math.hypot(hwy104.pts[i][0] - rb.e, hwy104.pts[i][1] - rb.n);
+      if (rbD < 50.0 && h104StopYellow === h104N) h104StopYellow = Math.max(2, i);
+      if (rbD < 36.5 && h104StopEdge === h104N) h104StopEdge = Math.max(2, i);
+    }
+    const h104YellowPts = hwy104.pts.slice(0, h104StopYellow);
+    const h104EdgePts = hwy104.pts.slice(0, h104StopEdge);
+    // Smoothly shift double yellow from 0.0 m at the 2-lane swing-bridge splice to -1.55 m across the widened 2-WB + 1-EB section
+    const h104YellowShift = (tFull: number) => {
+      const u = Math.max(0, Math.min(1, (tFull - 0.05) / 0.14));
+      return -1.55 * (u * u * (3 - 2 * u));
+    };
+    const yellowScale = h104Cum[h104StopYellow - 1] / h104Len;
+    const edgeScale = h104Cum[h104StopEdge - 1] / h104Len;
+    addVariableRibbon(marks, h104YellowPts, f => h104YellowShift(f * yellowScale) - 0.14, 0.09, 0.07, PAINT_YELLOW, this.village, g104);
+    addVariableRibbon(marks, h104YellowPts, f => h104YellowShift(f * yellowScale) + 0.14, 0.09, 0.07, PAINT_YELLOW, this.village, g104);
+    // Dashed white divider between the two westbound storage lanes (+2.15 m north of road centerline on widened section)
+    const hwy104WidePts = hwy104.pts.slice(Math.floor(h104N * 0.15), h104StopEdge);
+    addRibbon(marks, offsetPolyline(hwy104WidePts, 2.15), 0.09, 0.07, PAINT_WHITE, this.village, g104, true, 3.6, 5.4);
+    // Crisp solid white outer edge stripes following the exact widened half-width from swing bridge to roundabout
+    addVariableRibbon(marks, h104EdgePts, f => hwy104HalfWidthAt(f * edgeScale) - 0.30, 0.09, 0.07, PAINT_WHITE, this.village, g104);
+    addVariableRibbon(marks, h104EdgePts, f => -(hwy104HalfWidthAt(f * edgeScale) - 0.30), 0.09, 0.07, PAINT_WHITE, this.village, g104);
+    // Westbound painted directional arrows on BOTH westbound storage lanes + EB entry arrow approaching the roundabout
     for (const frac of [0.22, 0.48, 0.74]) {
       const idx = Math.max(1, Math.min(hwy104WidePts.length - 2, Math.floor(hwy104WidePts.length * frac)));
       const p0 = hwy104WidePts[idx + 1], p1 = hwy104WidePts[idx - 1];
       const wbBearing = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
       for (const laneOff of [0.35, 3.85]) {
         const pt = offsetPolyline([hwy104WidePts[idx - 1], hwy104WidePts[idx], hwy104WidePts[idx + 1]], laneOff)[1];
-        addPavementArrow(marks, pt[0], pt[1], wbBearing, groundY(pt[0], pt[1], 14.0) + 0.11, this.village);
+        addPavementArrow(marks, pt[0], pt[1], wbBearing, 0.08, this.village, g104);
       }
+    }
+    {
+      const ebIdx = Math.max(1, Math.min(h104EdgePts.length - 2, Math.floor(h104EdgePts.length * 0.85)));
+      const p0 = h104EdgePts[ebIdx - 1], p1 = h104EdgePts[ebIdx + 1];
+      const ebBearing = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
+      const pt = offsetPolyline([h104EdgePts[ebIdx - 1], h104EdgePts[ebIdx], h104EdgePts[ebIdx + 1]], -3.85)[1];
+      addPavementArrow(marks, pt[0], pt[1], ebBearing, 0.08, this.village, g104);
+    }
+
+    // White outer edge lines on the one-way plain-paint slip/loop/east ramps (so they have clean shoulders without double yellow lines)
+    for (const rampId of [950004, 950007, 950008]) {
+      const ramp = FUTURE_PH.roads.find(r => r.id === rampId)!;
+      const gRamp = (e: number, n: number) => groundY(e, n, 20.5);
+      addRibbon(marks, offsetPolyline(ramp.pts, ramp.halfWidth - 0.30), 0.09, 0.06, PAINT_WHITE, this.village, gRamp);
+      addRibbon(marks, offsetPolyline(ramp.pts, -(ramp.halfWidth - 0.30)), 0.09, 0.06, PAINT_WHITE, this.village, gRamp);
     }
 
     // ---- 4. CONCRETE-MEDIAN BYPASS LANE (TRUNK 4 -> TRUNK 19) ----
@@ -683,14 +945,18 @@ export class PortHastingsFuture {
         civil.box(0, 1.00, 0, 0.12, 0.26, 0.06, PAINT_YELLOW, false);
       }
     }
-    // Yellow median edge line + northbound bypass lane directional arrows
-    addRibbon(marks, offsetPolyline(medPts, -0.7), 0.10, 0.09, PAINT_YELLOW, this.village, (e, n) => groundY(e, n, 21.5));
+    // Yellow median edge line + white right outer edge line on the one-way bypass + northbound directional arrows
+    addRibbon(marks, offsetPolyline(medPts, -0.7), 0.10, 0.08, PAINT_YELLOW, this.village, (e, n) => groundY(e, n, 21.5));
     const trunk4 = FUTURE_PH.roads.find(r => r.id === 950006)!;
+    const gT4 = (e: number, n: number) => groundY(e, n, 21.8);
+    const bypassStartIdx = Math.max(1, Math.floor(trunk4.pts.length * 0.52));
+    const bypassPts = trunk4.pts.slice(bypassStartIdx);
+    addRibbon(marks, offsetPolyline(bypassPts, -(trunk4.halfWidth - 0.30)), 0.09, 0.08, PAINT_WHITE, this.village, gT4);
     for (const frac of [0.62, 0.74, 0.86]) {
       const idx = Math.max(1, Math.min(trunk4.pts.length - 2, Math.floor(trunk4.pts.length * frac)));
       const p0 = trunk4.pts[idx - 1], p1 = trunk4.pts[idx + 1];
       const nbBearing = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
-      addPavementArrow(marks, trunk4.pts[idx][0], trunk4.pts[idx][1], nbBearing, groundY(trunk4.pts[idx][0], trunk4.pts[idx][1], 21.8) + 0.09, this.village);
+      addPavementArrow(marks, trunk4.pts[idx][0], trunk4.pts[idx][1], nbBearing, 0.08, this.village, gT4);
     }
 
     // ---- 5. PEDESTRIAN SIDEWALKS SERVING PORT HASTINGS BUSINESSES ----
@@ -720,8 +986,13 @@ export class PortHastingsFuture {
         civil.quad([b0R, b1R, t1R, t0R], CONCRETE_DARK);
       }
     };
-    buildSidewalk(FUTURE_PH.businessSidewalk, 0.95);
-    buildSidewalk(FUTURE_PH.multiUsePathNW, 1.15);
+    for (const path of FUTURE_PH.pedestrianPaths) {
+      buildSidewalk(path.pts, path.halfWidth);
+    }
+    const gCross = (e: number, n: number) => groundY(e, n, 22.0);
+    for (const cx of FUTURE_PH.pedestrianCrossings) {
+      addCrosswalk(marks, cx.e, cx.n, cx.roadBearing, cx.width, 0.06, this.village, gCross);
+    }
 
     // ---- 6. DEMOLISHED FORMER VISITOR INFORMATION CENTRE SITE ----
     // Cleared, regraded gravel/earth pad with a low perimeter concrete curb along Trunk 4 SB and subtle grading stakes.

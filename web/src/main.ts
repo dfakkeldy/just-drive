@@ -840,7 +840,7 @@ if (troyTrailheadSite) {
 }
 if (troyTrailhead) scene.add(troyTrailhead.group);
 const futureInterchange = futureInterchangeChunk
-  ? new (await futureInterchangeChunk!.take().catch(partFailed)).PortHastingsFuture(manifest.village, terrain, EXAG, SEA_LEVEL, LOW)
+  ? new (await futureInterchangeChunk!.take().catch(partFailed)).PortHastingsFuture(manifest.village, terrain, EXAG, SEA_LEVEL, LOW, roadData.roads)
   : null;
 if (futureInterchange) {
   terrain.sites.push(futureInterchange.site);

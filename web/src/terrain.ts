@@ -179,6 +179,10 @@ export interface SiteSurface {
   rough?: boolean;
   /** Replace an existing baked road sample (or clear it to grass with kind 0) inside a redeveloped site. */
   replaceRoad?: boolean;
+  /** Signed lateral distance in metres (negative left, positive right) for replaceRoad samples. */
+  signedDist?: number;
+  /** Leave highway asphalt plain (bit 64) for custom lane markings on replaceRoad samples. */
+  plainPaint?: boolean;
 }
 
 /** The rough bit on a road sample's flag byte. Only gravel roads (3) and tracks (4) without a high bit carry it. */
@@ -271,10 +275,11 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
     return;
   }
   if (f.replaceRoad) {
-    if (f.kind === 0) { road[k] = zero; road[k + 1] = 0; road[k + 2] = 0; return; }
-    road[k] = Math.min(255, zero + Math.round(f.dist / dScale));
+    if (f.kind === 0) { road[k] = 255; road[k + 1] = 0; road[k + 2] = 0; return; }
+    const d = f.signedDist !== undefined ? f.signedDist : f.dist;
+    road[k] = Math.max(1, Math.min(255, zero + Math.round(d / dScale)));
     road[k + 1] = Math.min(255, Math.round(f.half / wScale));
-    road[k + 2] = f.gravelDrive ? 68 : f.kind;
+    road[k + 2] = f.gravelDrive ? 68 : (f.plainPaint && f.kind === 1 ? (f.kind | 64) : f.kind);
     return;
   }
   if(flags>0 && (flags&15)<=3 && Math.abs(road[k]-zero)*dScale<road[k+1]*wScale+1.2)return;
