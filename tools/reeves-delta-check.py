@@ -64,6 +64,67 @@ def check_trees(pack, stage=None):
         print('Trees removed by edge distance', bands, 'total', bands.sum())
 
 
+def check_pavement(pack, stage=None):
+    import numpy as np
+    from shapely import LineString, box, distance, points
+    from paved import tile_bounds
+
+    old = {r['id']: r for r in json.loads((pack / 'roads.json').read_bytes())['roads']}
+    roads = json.loads(((stage or pack) / 'roads.json').read_bytes())['roads']
+    lines = [(LineString(r['pts']), r['halfWidth']) for r in roads
+             if r.get('correction') == patch.TAG or r != old.get(r['id'])]
+    assert lines
+    index = json.loads((pack / 'paved/index.json').read_bytes())
+    cuts, removed, kept = {}, set(), set()
+    for name in index['tiles']:
+        bounds = tile_bounds(name, index['origin'])
+        near = [(line, width) for line, width in lines if box(*bounds).distance(line) <= width + 3]
+        if not near:
+            continue
+        rel = Path('paved') / name
+        before = np.fromfile(pack / rel, np.uint8).reshape(128, 128)
+        rows, cols = before.nonzero()
+        x, y = bounds[0] + 2 * cols + 1, bounds[3] - 2 * rows - 1
+        centres = points(x, y)
+        edge = np.minimum.reduce([distance(centres, line) - width for line, width in near])
+        inside = edge < 0
+        if inside.any():
+            assert stage, f'Pavement inside road in {name}'
+            expected = before.copy()
+            expected[rows[inside], cols[inside]] = 0
+            assert (stage / rel).read_bytes() == expected.tobytes(), name
+            cuts[name] = (int((edge < -.1).sum()), int(inside.sum()))
+        removed.update(zip(x[inside], y[inside]))
+        border = (~inside) & (edge < 3)
+        kept.update(zip(x[border], y[border]))
+    if not stage:
+        return
+    assert {p.name for p in (stage / 'paved').iterdir()} == cuts.keys()
+    assert cuts == {'143_197.r8': (8, 11), '144_197.r8': (20, 20),
+                    '144_198.r8': (154, 159), '145_198.r8': (47, 48)}, cuts
+    # Each connected cut must still have a neighbouring lot cell touching
+    # the road or within half a metre. Include neighbours across tile seams.
+    gaps = []
+    while removed:
+        group = [removed.pop()]
+        neighbours = set()
+        for x, y in group:
+            for i in (-2, 0, 2):
+                for j in (-2, 0, 2):
+                    pt = x + i, y + j
+                    if pt in removed:
+                        removed.remove(pt)
+                        group.append(pt)
+                    if pt in kept:
+                        neighbours.add(pt)
+        assert neighbours, group[0]
+        cells = [box(x-1, y-1, x+1, y+1) for x, y in neighbours]
+        gap = min(distance(cells, line).min() - width for line, width in lines)
+        assert gap <= .5, (group[0], gap)
+        gaps.append(max(0., float(gap)))
+    print('Pavement cuts (>10 cm, total)', cuts, 'contact gaps (m)', gaps)
+
+
 def check_foundations(pack, stage):
     # Run the game's loader against both source texts and the stale pairing.
     subprocess.run(['node', '--input-type=module', '-', str(pack.resolve()), str(stage.resolve())],
@@ -109,14 +170,15 @@ def round_trip(baked, receipt, delta):
             (stage / rel).parent.mkdir(parents=True, exist_ok=True)
             copyfile(delta / rel, stage / rel)
         assert patch.verify(land, receipt) == 'before'
-        copyfile(stage / files[0], land / files[0])
+        tile = next(f for f in files if f.endswith('.r8'))
+        copyfile(stage / tile, land / tile)
         try:
             patch.verify(land, receipt)
         except ValueError as error:
             assert 'Mixed Reeves' in str(error)
         else:
             raise AssertionError('Accepted a mixed install')
-        copyfile(baked / files[0], land / files[0])
+        copyfile(baked / tile, land / tile)
         patch.C.install(stage, land, receipt_path=patch.RECEIPT, later=())
         assert patch.verify(land, receipt) == 'after'
         patch.C.rollback(stage, land, receipt_path=patch.RECEIPT, later=())
@@ -139,17 +201,22 @@ def main():
     trees = {t for t in tiles if t.name.endswith('.t.bin')}
     assert trees and all(t.parent == Path('8') for t in trees)
     tiles -= trees
+    paved = {t for t in tiles if t.parent == Path('paved') and t.suffix == '.r8'}
+    assert len(paved) == 4
+    tiles -= paved
     assert all(t.name.endswith('.r.png') for t in tiles)
     assert {str(t.parent) for t in tiles} == set('5678')
     state = patch.verify(args.land_root, receipt)
     pack = args.land_root / patch.PACK
     samples(pack, state)
     if args.delta:
+        check_pavement(pack, args.delta / patch.PACK)
         check_foundations(pack, args.delta / patch.PACK)
         check_trees(pack, args.delta / patch.PACK)
         round_trip(args.land_root, receipt, args.delta)
     if state == 'after':
         check_trees(pack)
+        check_pavement(pack)
         props = json.loads((pack / 'props.json').read_bytes())
         plan = json.loads((patch.HERE / 'sidewalks/plan-pointtupper.json').read_bytes())
         for quality in plan['plans']:

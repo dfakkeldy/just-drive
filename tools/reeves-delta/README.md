@@ -20,6 +20,21 @@ Trees stay more than 2 m beyond the corrected road edge.
 The road survey replaces poles on the split street. It also drops the
 guessed first pole of Sydney Road, which stands too near a real one. Heights stay separate.
 
+The builder clips the installed pavement instead of replacing it with a
+full bake. A full bake also changes 183_196 and drops 184_196, away from
+Reeves Street. Only cells centred inside changed road ribbons lose their
+lot class. The four tiles lose 238 cells, including nine within 10 cm of
+the edge. The index and all other tiles keep their bytes. The index still
+describes the original bake. The Reeves receipt pins the clip, the changed
+road, building and tree files, and the new pavement lattice hash.
+The pavement check uses those pins only after the Cleveland chain verifies
+the whole installation.
+
+With `--delta`, the check compares the old classes against the corrected
+road lines. It counts removed centres and checks each connected cut for
+contact between the road and a remaining 2 m lot cell, across tile edges
+too. It rejects gaps over 0.5 m. This tests the class grid before shading.
+
 The delta includes both Point Tupper sidewalk companions. The game checks
 the width correction tag on the roads it just loaded. Both lands have the
 same manifest bounds. Only Point Tupper waits for roads. The wide street
