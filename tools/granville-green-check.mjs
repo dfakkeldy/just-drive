@@ -110,14 +110,14 @@ assert.equal(granvilleGreenExcludesGrass(627722, 5052335), true, 'the green is m
 assert.equal(granvilleGreenExcludesGrass(...greenToMap(0, 5)), true, 'no grass through the deck');
 assert.equal(granvilleGreenExcludesGrass(627640, 5052300), false, 'the shore is not part of the green');
 
-// 5b. The service drop for the replaced box lands on the stage's back wall, at a wall height, with no dangling ground point.
+// 5b. The service drop for the replaced box lands on the stage's south end wall, at a wall height, with no dangling ground point.
 {
   const drops = [{ building: 1967, x: 627688.66, y: 5052351.73, height: 6.4, ground: 5.1, groundX: 0, groundY: 0 },
     { building: 12, x: 1, y: 2, height: 3, ground: 4, groundX: 1, groundY: 2 }];
   const [moved, kept] = granvilleGreenAimDrops(drops, new Set([1967]));
   assert.equal(kept, drops[1], 'other drops are untouched');
   const [lx, lz] = greenToLocal(moved.x, moved.y);
-  assert.ok(Math.abs(lx - GRANVILLE_GREEN.shell[0]) < 0.05, `the drop meets the back wall (local x ${lx.toFixed(2)})`);
+  assert.ok(Math.abs(lx - GRANVILLE_GREEN.shell[0]) < 0.05, `the drop meets the south end wall (local x ${lx.toFixed(2)})`);
   assert.ok(lz > GRANVILLE_GREEN.shell[2] && lz < GRANVILLE_GREEN.shell[3], 'the drop is within the wall');
   assert.ok(moved.height < GRANVILLE_GREEN.eave + GRANVILLE_GREEN.floorLift, 'the drop is below the eave');
   assert.equal(moved.ground, null);

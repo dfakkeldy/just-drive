@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { GRANVILLE_GREEN, granvilleGreenRoofAt, granvilleGreenSolids, greenToMap } from './granville-green-data';
-import { Kit, canvas, mergeKit } from './site-kit';
+import { Kit, canvas, mergeKit, v } from './site-kit';
 import type { Terrain } from './terrain';
 import { snowRoof } from './weather-surfaces';
 
@@ -55,11 +55,11 @@ function buildStage(kit: Kit, deckTop: number): void {
   const t = 0.2;
   // The raised stage: a plinth down into the ground, boards on top.
   kit.grounded(x0, x1, z0, z1, -0.06, C.plinth);
-  kit.span(x0 + t, x1 - t, -0.06, 0, z0 + t, z1, C.floor);
+  kit.span(x0, x1, -0.06, 0, z0, z1, C.floor);
   // Back wall and the two side walls, full height to the eaves. The front is open.
   kit.span(x0, x1, 0, G.eave, z0, z0 + t, C.wall);
-  kit.span(x0, x0 + t, 0, G.eave, z0, z1, C.wall);
-  kit.span(x1 - t, x1, 0, G.eave, z0, z1, C.wall);
+  kit.span(x0, x0 + t, 0, G.eave, z0 + t, z1, C.wall);
+  kit.span(x1 - t, x1, 0, G.eave, z0 + t, z1, C.wall);
   // The inside of the shell is painted a dark warm grey, so the open front reads as a stage mouth.
   // The linings start above the white foot band and stand 5 mm off the walls, so no two faces share a plane.
   kit.span(x0 + t + 0.005, x1 - t - 0.005, 0.19, G.eave - 0.05, z0 + t + 0.005, z0 + t + 0.025, C.inside);
@@ -68,15 +68,16 @@ function buildStage(kit: Kit, deckTop: number): void {
   // They stop 5 cm under the eave, where the roof's front slope would cut them.
   for (const x of [x0 + 0.17, x1 - 0.17]) kit.span(x - 0.2, x + 0.2, 0, G.eave - 0.05, z1 - 0.3, z1 + 0.06, C.trim);
   kit.span(x0 + 0.01, x1 - 0.01, G.eave - 0.42, G.eave - 0.06, z1 - 0.25, z1 + 0.05, C.trim);
-  for (const x of [x0, x1 - t]) kit.span(x - 0.02, x + t + 0.02, 0, 0.18, z0, z1, C.trim);
-  kit.span(x0, x1, 0, 0.18, z0 - 0.02, z0 + t, C.trim);
+  // Each band stands 2 cm proud of both faces of its wall; the back band takes the corners.
+  kit.span(x0 - 0.02, x1 + 0.02, 0, 0.18, z0 - 0.02, z0 + t + 0.02, C.trim);
+  for (const x of [x0, x1 - t]) kit.span(x - 0.02, x + t + 0.02, 0, 0.18, z0 + t + 0.02, z1, C.trim);
   // Ceiling inside the walls, then the hip roof with its white fascia, which Kit.roof gives the long sides only.
   const o = G.overhang;
   kit.span(x0 + t, x1 - t, G.eave - 0.05, G.eave - 0.01, z0 + t, z1 - 0.01, C.soffit);
   kit.roof({ a0: x0, a1: x1, c: (z0 + z1) / 2, w: (z1 - z0) / 2, eave: G.eave, rise: G.rise, over: o, hip0: true, hip1: true,
     alongX: true, color: C.roof, tex: null, fascia: C.trim });
   const ey = G.eave - o * G.rise / ((z1 - z0) / 2);
-  for (const x of [x0 - o, x1 + o]) kit.span(x - 0.015, x + 0.015, ey - 0.22, ey, z0 - o, z1 + o, C.trim);
+  for (const x of [x0 - o, x1 + o]) kit.facet([v(x, ey, z0 - o), v(x, ey, z1 + o), v(x, ey - 0.22, z1 + o), v(x, ey - 0.22, z0 - o)], C.trim);
   // The deck in front, a step below the stage, and its edge board.
   const [dx0, dx1, dz0, dz1] = G.deck;
   kit.grounded(dx0, dx1, dz0, dz1, deckTop, C.deck);
