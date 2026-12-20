@@ -1,0 +1,23 @@
+{
+ "note": "Traffic signal poles seen from the road. east and north are EPSG:2961 metres. facing gives the compass bearing of each direction at that junction. heads and pedestrians say which way each head looks: a W head is read by drivers who come from the west. An arm reaches toward a direction; its head, if it has one, looks the way head says.",
+ "junctions": {
+  "reeves-pitt": {
+   "facing": {"E": 122.3, "W": 318.7, "S": 222.4, "N": 42.4},
+   "poles": [
+    {"east": 628150.6, "north": 5052768.0, "height": 6.3, "heads": ["N", "S"], "pedestrians": ["S", "E"], "arm": {"toward": "S", "length": 8.7, "head": "E"}},
+    {"east": 628135.8, "north": 5052751.7, "height": 6.3, "heads": ["W", "E", "N"], "pedestrians": ["N", "E"], "arm": {"toward": "E", "length": 3.0}},
+    {"east": 628148.2, "north": 5052741.5, "height": 6.3, "heads": ["N", "S"], "pedestrians": ["N", "W"], "arm": {"toward": "N", "length": 5.2, "head": "W"}},
+    {"east": 628162.2, "north": 5052759.4, "height": 6.3, "heads": ["W", "E", "S"], "pedestrians": ["S", "W"], "arm": {"toward": "W", "length": 3.5, "head": "S"}}
+   ]
+  },
+  "reeves-reynolds": {
+   "facing": {"E": 115.2, "W": 296.2, "S": 204.3, "N": 25.0},
+   "poles": [
+    {"east": 628502.7, "north": 5052591.2, "height": 6.3, "heads": ["N", "S"], "pedestrians": ["S", "E"], "arm": {"toward": "S", "length": 3.9, "head": "E"}},
+    {"east": 628492.4, "north": 5052575.7, "height": 4.3, "heads": ["W", "E", "N"], "pedestrians": ["N", "E"]},
+    {"east": 628509.0, "north": 5052567.8, "height": 6.3, "heads": ["N", "S"], "pedestrians": ["N", "W"], "arm": {"toward": "N", "length": 4.9, "head": "W"}},
+    {"east": 628517.8, "north": 5052582.8, "height": 4.3, "heads": ["W", "E", "S"], "pedestrians": ["S", "W"]}
+   ]
+  }
+ }
+}

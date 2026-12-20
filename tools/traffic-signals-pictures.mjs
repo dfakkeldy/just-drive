@@ -31,8 +31,8 @@ try {
     await sleep(2500);
     const state=await page.read(`(()=>{
       const g=mmm.trafficSignals.group,m=mmm.camera.matrix.clone(),p=mmm.camera.position.clone(),visible=[];
-      for(let i=0;i<mmm.trafficSignals.stops.length;i++){
-        if(mmm.trafficSignals.stops[i].junction.id!==${JSON.stringify(pose.id)})continue;
+      for(let i=0;i<mmm.trafficSignals.heads.length;i++){
+        if(mmm.trafficSignals.heads[i].junction.id!==${JSON.stringify(pose.id)})continue;
         g.children[1].getMatrixAt(i,m);if(m.elements[13]===0)continue;
         p.setFromMatrixPosition(m).project(mmm.camera);
         if(p.z<1&&Math.abs(p.x)<1&&Math.abs(p.y)<1)visible.push(i);

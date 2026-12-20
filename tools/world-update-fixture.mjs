@@ -66,7 +66,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     window: {}, performance: { now: () => 1000 + calls.length }, THREE: { Vector3: vec, MathUtils: { clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)) } },
     started: true, last: 1000, fps: 60, quiet: 25, camReady: true, mode: 'drive', vehicle, camera,
     endings: { ...update('endings'), busy: ending }, interiors: { ...update('interiors'), render: trace('interiors.render'), busy: false },
-    airportDrag: null, mountainHint: null, churchParcel: null, bullPaint: null, areaCrossings: null, crossingCurtain: null, neighbourTerrain: null, updateNeighbourTerrain: () => {}, wharves: null, novemberRoads: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, creignishHall: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
+    airportDrag: null, mountainHint: null, churchParcel: null, bullPaint: null, areaCrossings: null, crossingCurtain: null, neighbourTerrain: null, updateNeighbourTerrain: () => {}, wharves: null, novemberRoads: null, roadPaint: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, creignishHall: null, futureInterchange: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
     terrain: { ...update('terrain'), drawnFine: new Set(['tile']), surfaceAt: () => ({ level: 8 }), failed: 0 },
     quality: { frame: trace('quality') }, picture: null, lawnDemo: null, mailMode: true, tall: null, farTurbines: null, farVisibility:null, farLoading:false, farKey:null,tallKey:null,
     demo: 0, demoPhoto: false, drove: 0, reliefTest: 0, waitingToDrive: false, loaded: true, beaconT: 0,
@@ -151,8 +151,9 @@ export function spy(source, ending = false, dev = true, absent = false, override
 const call = (name, ...args) => ({ name, args });
 const world = (name, ...args) => ({ name: name === 'mirror' ? 'waterReflections' : name, args, world: name });
 const quiet = name => ({ name, args: [], world: name, quiet: true });
-// The wharves, the November roads and the canal are absent in the base scenarios; `spied` gives them spies.
+// The wharves, the November roads, the lane paint and the canal are absent in the base scenarios; `spied` gives them spies.
 const wharfLines = spied => spied ? [world('wharves', '@camera.position'), world('novemberRoads', '@terrain', '@camera.position')] : [quiet('wharves'), quiet('novemberRoads')];
+const paintLine = spied => spied ? world('roadPaint', '@terrain', '@camera.position') : quiet('roadPaint');
 const canalLine = spied => spied ? world('canal', 0, '@vehicle', true) : quiet('canal');
 const input = { throttle: 0, steer: 0, handbrake: true };
 export function expectedDrive({ started = true, hidden = false, fly = false, absent = false, spied = false, mirror = false } = {}) {
@@ -168,7 +169,7 @@ export function expectedDrive({ started = true, hidden = false, fly = false, abs
     world('yard', dt, '@vehicle', '@camera.position'), world('yardDog', dt, '@vehicle'), world('home', '@camera.position', '@vehicle'),
     world('porch', '@camera.position', '@vehicle'), call('porchDog', dt, '@vehicle', 1.05), world('church', '@camera.position', 1050, '@vehicle', dt), world('village', '@camera.position', 1050, '@vehicle', dt), world('hawkesbury', '@camera.position', 1050, '@vehicle', dt), world('mabouMain', '@camera.position', 1050, '@vehicle', dt), quiet('maryville'), quiet('drLane'), quiet('depot'), world('stockpiles', '@camera.position'), world('cemeteries', '@camera.position', '@vehicle'),
     call('camera.matrix'), call('sky', '@camera.position'), call('shared.time', 1.05), call('beacon', dt ? 2.2 : .15),
-    world('terrain', '@camera', paused), ...wharfLines(spied), quiet('puddles'), quiet('prince'), quiet('blackstone'), quiet('brookVillage'), quiet('portHoodGas'), world('coast', '@camera.position'), world('lotProps', '@camera', '@vehicle'), world('airport', '@camera.position'), world('quarry', '@camera.position', '@vehicle'),
+    world('terrain', '@camera', paused), ...wharfLines(spied), paintLine(spied), quiet('puddles'), quiet('prince'), quiet('blackstone'), quiet('brookVillage'), quiet('portHoodGas'), world('coast', '@camera.position'), world('lotProps', '@camera', '@vehicle'), world('airport', '@camera.position'), world('quarry', '@camera.position', '@vehicle'),
     world('trees', '@terrain.drawnFine', '@camera.position'), world('culvertMouths', '@camera.position'), world('roadSigns', '@camera.position'), world('landmarks', '@camera'),
     call('placesUI', '@vehicle', playing), call('journey', .05, playing), call('relief', dt, playing ? 6 : 0, '@vehicle', playing),
     call('miniMap.show', playing), call('refreshMap'), call('miniMap', .05, 3, 5, .7, '@mapStops', '@mapMarks', '@mapCars', null), call('radio', playing, false),
@@ -183,7 +184,7 @@ export function expectedDrive({ started = true, hidden = false, fly = false, abs
 export function expectedEnding({ absent = false, spied = false } = {}) {
   return [
     call('quality', .05, true), call('roadScene.pause', true), call('endings', .05), call('pad.show', false), call('radio', false, true),
-    call('camera.matrix'), call('sky', '@camera.position'), world('terrain', '@camera', true), ...wharfLines(spied), world('trees', '@terrain.drawnFine', '@camera.position'), quiet('puddles'), quiet('blackstone'), quiet('brookVillage'), quiet('portHoodGas'),
+    call('camera.matrix'), call('sky', '@camera.position'), world('terrain', '@camera', true), ...wharfLines(spied), world('trees', '@terrain.drawnFine', '@camera.position'), paintLine(spied), quiet('puddles'), quiet('blackstone'), quiet('brookVillage'), quiet('portHoodGas'),
     world('coast', '@camera.position'), world('lotProps', '@camera', '@vehicle'), world('airport', '@camera.position'), world('quarry', '@camera.position', '@vehicle'), world('landmarks', '@camera'), world('roads', '@camera.position'),
     canalLine(spied), world('props', '@camera', 0), world('sidewalks'), world('fishing', 0, '@camera.position'), call('clipping', !absent), world('mirror', '@camera'),
     call('render', '@scene', '@camera'), call('water.settle'), call('water.afterRender', '@camera'), call('raf', '@function'),
@@ -203,7 +204,7 @@ function traceOf(result) {
   const indexes = {};
   return result.calls.map(name => { const i = indexes[name] ?? 0; indexes[name] = i + 1; return { name, args: normalized(result.args[name][i], result.context) }; });
 }
-// `spied` gives the wharves, the November roads and the canal real spies: their calls keep the old nested order.
+// `spied` gives the wharves, the November roads, the lane paint and the canal real spies: their calls keep the old nested order.
 const scenarios = [{}, { ending: true }, { hidden: true }, { started: false }, { fly: true }, { absent: true }, { ending: true, absent: true },
   { spied: true }, { ending: true, spied: true }, { mirror: true }, { mirror: true, fly: true }, { mirror: true, hidden: true }, { mirror: true, started: false }];
 function run(source, s, dev = true) {
@@ -212,7 +213,7 @@ function run(source, s, dev = true) {
       ...(s.hidden ? { document: { hidden: true, body: { classList: { toggle() {} } } } } : {}), ...(s.started === false ? { started: false } : {}),
       ...(s.fly ? { mode: 'fly', sunShadows: null } : {}),
     });
-    if (s.spied) for (const name of ['wharves', 'novemberRoads', 'canal']) context[name] = { update: trace(name) };
+    if (s.spied) for (const name of ['wharves', 'novemberRoads', 'roadPaint', 'canal']) context[name] = { update: trace(name) };
     // The canal row also hides a far canal by distance, so its spy needs a centre (near the camera) and a group.
     if (s.spied) Object.assign(context.canal, { centre: { x: 3, y: 5 }, group: { visible: false } });
     if (s.mirror) Object.assign(context, { aiDriver: { update: trace('aiDriver'), onRoad: [] }, boss: { update: trace('boss'), driver: { onRoad: [] }, mapSpot: null },

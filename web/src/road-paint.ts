@@ -5,31 +5,116 @@ import type { Road } from './roads';
 import type { Terrain } from './terrain';
 
 type Box = [number, number, number, number];
-type Chunk = { box: Box; mesh: THREE.Mesh; stamp?: string; next: number };
+type Piece = [x: number, z: number][];
+/** 50 m of one mesh: its corners, its pieces and the pieces of other spans that touch them, its box on the land, the
+ * corners it shares with other spans, the ground it was last laid on, whether that
+ * ground is drawn near the camera, and, for each corner without a known height, how far off its borrowed height is. */
+type Span = { mesh: THREE.Mesh; from: number; to: number; pieces: Piece[]; box: Box; shared: Shared[]; stamp: string; laid: boolean; seen: boolean; gaps: Map<number, number> };
+/** Corner `at` of a span is also corner `there` of `span`. */
+type Shared = { at: number; span: Span; there: number };
+type Chunk = { mesh: THREE.Mesh; spans: Span[] };
+
+/** Paint that was never laid waits here, far under the ground. */
+const BURIED = -100;
+
+const emptyBox = (): Box => [Infinity, Infinity, -Infinity, -Infinity];
+function grow(box: Box, x: number, z: number) {
+  box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z);
+  box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z);
+}
+
+const corner = (x: number, z: number) => x + ',' + z;
+
+/** Spans are laid one at a time, so each must know the pieces across its ends and the corners it shares. */
+function joinSpans(spans: Span[]) {
+  const owners = new Map<string, { span: Span; at: number }[]>();
+  for (const span of spans) {
+    const pos = span.mesh.geometry.getAttribute('position');
+    for (let at = span.from; at < span.to; at++) {
+      const key = corner(pos.getX(at), pos.getZ(at));
+      const here = owners.get(key);
+      if (here) here.push({ span, at }); else owners.set(key, [{ span, at }]);
+    }
+  }
+  for (const here of owners.values()) for (const a of here) for (const b of here) {
+    if (a.span !== b.span) a.span.shared.push({ at: a.at, span: b.span, there: b.at });
+  }
+  const own = spans.map(span => [...span.pieces]);
+  for (const [i, pieces] of own.entries()) for (const piece of pieces) {
+    const touching = new Set(piece.flatMap(([x, z]) => owners.get(corner(x, z))!.map(owner => owner.span)));
+    touching.delete(spans[i]);
+    for (const span of touching) span.pieces.push(piece);
+  }
+}
 
 function makeChunk(shapes: PaintShape[], origin: readonly [number, number], material: THREE.Material): Chunk {
+  const geometry = new THREE.BufferGeometry(), mesh = new THREE.Mesh(geometry, material);
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
-  const box: Box = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const shape of shapes) {
+  const spans: Span[] = [];
+  const part = (shape: PaintShape) => Math.floor(shape.station / 50);
+  shapes.sort((a, b) => part(a) - part(b));
+  for (const [i, shape] of shapes.entries()) {
+    if (!i || part(shape) !== part(shapes[i - 1])) spans.push({ mesh, from: positions.length / 3, to: 0, pieces: [], box: emptyBox(), shared: [], stamp: '', laid: false, seen: false, gaps: new Map() });
+    const span = spans.at(-1)!;
     const base = positions.length / 3;
-    const rgb = shape.colour === 'yellow' ? [0.55, 0.40, 0.04] : [0.55, 0.55, 0.52];
-    for (const [e, n] of shape.points) {
-      const x = e - origin[0], z = origin[1] - n;
-      positions.push(x, 0, z);
+    // Stronger than the numbers in shaders.ts: the ground is lit differently, and this looks the same beside it.
+    const rgb = shape.colour === 'yellow' ? [1.15, 0.80, 0.12] : [1.0, 0.95, 0.82];
+    const piece: Piece = shape.points.map(([e, n]) => [Math.fround(e - origin[0]), Math.fround(origin[1] - n)]);
+    span.pieces.push(piece);
+    for (const [x, z] of piece) {
+      positions.push(x, BURIED, z);
       colours.push(...rgb);
-      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z);
-      box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z);
+      grow(span.box, x, z);
     }
+    span.to = positions.length / 3;
     for (let i = 2; i < shape.points.length; i++) indices.push(base, base + i - 1, base + i);
   }
-  const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  // Streets are nearly level: one upward normal gives the light of the road around the paint.
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(positions.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
   geometry.setIndex(indices);
-  const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.visible = false;
-  return { box, mesh, next: 0 };
+  return { mesh, spans };
+}
+
+/** Lay one span on the drawn ground. Ground behind the camera is not drawn: a corner there takes the height of the
+ * loaded ground, or of the nearest known corner, so no piece of paint reaches into view as a spike. */
+function lay(span: Span, terrain: Terrain): boolean {
+  const pos = span.mesh.geometry.getAttribute('position');
+  const heights = new Map<string, number | null>();
+  const ground = (x: number, z: number) => {
+    const key = corner(x, z);
+    let y = heights.get(key);
+    if (y === undefined) heights.set(key, y = terrain.meshHeightAt(x, z, true) ?? terrain.meshHeightAt(x, z));
+    return y;
+  };
+  // A piece is flat, so a crest in the road can come through its middle. Lift its corners, and the same corners of
+  // its neighbours, so no crack opens between them.
+  const rises = new Map<string, number>();
+  for (const piece of span.pieces) {
+    let x = 0, y = 0, z = 0;
+    for (const [px, pz] of piece) { x += px / piece.length; y += (ground(px, pz) ?? NaN) / piece.length; z += pz / piece.length; }
+    if (Number.isNaN(y)) continue;
+    const rise = (ground(x, z) ?? -Infinity) - y;
+    if (rise > 0.005) for (const [px, pz] of piece) rises.set(corner(px, pz), Math.max(rise, rises.get(corner(px, pz)) ?? 0));
+  }
+  span.gaps.clear();
+  const known: [number, number, number][] = [], missing: [number, number, number][] = [];
+  for (let i = span.from; i < span.to; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), y = ground(x, z);
+    if (y === null) missing.push([i, x, z]);
+    else { known.push([x, y, z]); pos.setY(i, y + 0.028 + (rises.get(corner(x, z)) ?? 0)); }
+  }
+  for (const [i, x, z] of known.length ? missing : []) {
+    let near = Infinity;
+    for (const k of known) {
+      const gap = Math.hypot(k[0] - x, k[2] - z);
+      if (gap < near) { near = gap; pos.setY(i, k[1] + 0.028); span.gaps.set(i, gap); }
+    }
+  }
+  return known.length > 0;
 }
 
 export class RoadPaint {
@@ -39,6 +124,7 @@ export class RoadPaint {
   private readonly material = new THREE.MeshLambertMaterial({
     vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
   });
+  private readonly stale: Span[] = [];
   private disposed = false;
 
   constructor(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string) {
@@ -46,7 +132,8 @@ export class RoadPaint {
     if (era === '1884') return;
     const batches = new Map<string, PaintShape[]>();
     for (const shape of paintShapes(data.streets, roads, area, low)) {
-      const key = shape.street + ':' + Math.floor(shape.station / 250);
+      // A phone draws a street in one call: the whole of it has few triangles there.
+      const key = shape.street + ':' + (low ? 0 : Math.floor(shape.station / 250));
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key)!.push(shape);
     }
@@ -55,34 +142,52 @@ export class RoadPaint {
       this.chunks.push(chunk);
       this.group.add(chunk.mesh);
     }
+    joinSpans(this.chunks.flatMap(chunk => chunk.spans));
+  }
+
+  /** The paint of one area and era, or null when the land has no street with a measured width there. */
+  static forArea(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string): RoadPaint | null {
+    const paint = new RoadPaint(roads, area, origin, low, era);
+    if (paint.chunks.length) return paint;
+    paint.dispose();
+    return null;
   }
 
   update(terrain: Terrain, camera: THREE.Vector3) {
-    for (const chunk of this.chunks) {
-      const { mesh, box } = chunk;
-      const [x0, z0, x1, z1] = box;
-      mesh.visible = false;
-      const dx = Math.max(x0 - camera.x, camera.x - x1, 0);
-      const dz = Math.max(z0 - camera.z, camera.z - z1, 0);
-      if (dx * dx + dz * dz > this.range * this.range) continue;
-      const stamp = terrain.drawnOver(...box);
-      if (!stamp) continue;
-      const geo = mesh.geometry, pos = geo.getAttribute('position');
-      if (stamp !== chunk.stamp) { chunk.stamp = stamp; chunk.next = 0; }
-      if (chunk.next < pos.count) {
-        // Where ground is still missing, go on from that corner next time and do not measure the rest again.
-        for (; chunk.next < pos.count; chunk.next++) {
-          const y = terrain.meshHeightAt(pos.getX(chunk.next), pos.getZ(chunk.next), true);
-          if (y == null) break;
-          pos.setY(chunk.next, y + 0.028);
-        }
-        if (chunk.next < pos.count) continue;
-        pos.needsUpdate = true;
-        geo.computeVertexNormals();
-        geo.computeBoundingSphere();
+    for (const { spans } of this.chunks) {
+      // From the paint itself: a box round a whole slanting street also covers a lot of land with no paint.
+      const near = spans.some(({ box }) => {
+        const dx = Math.max(box[0] - camera.x, camera.x - box[2], 0);
+        const dz = Math.max(box[1] - camera.z, camera.z - box[3], 0);
+        return dx * dx + dz * dz <= this.range * this.range;
+      });
+      for (const span of spans) {
+        const stamp = near ? terrain.drawnOver(span.box[0], span.box[1], span.box[2], span.box[3]) : '';
+        span.seen = stamp !== '';
+        if (span.seen && stamp !== span.stamp) { span.stamp = stamp; this.stale.push(span); }
       }
-      mesh.visible = true;
     }
+    const changed = new Set<THREE.Mesh>();
+    for (const span of this.stale) span.laid = lay(span, terrain);
+    for (const span of this.stale) {
+      if (!span.laid) continue;
+      changed.add(span.mesh);
+      // A shared corner has one height, or a crack opens: the better known one. Out of sight, the rest of the other span can be out of date
+      // by now, so that span is laid again when it comes back.
+      const pos = span.mesh.geometry.getAttribute('position');
+      for (const { at, span: other, there } of span.shared) {
+        if (!other.laid) continue;
+        const otherPos = other.mesh.geometry.getAttribute('position');
+        const gap = span.gaps.get(at) ?? 0, otherGap = other.gaps.get(there) ?? 0;
+        if (other.seen && gap > otherGap) { pos.setY(at, otherPos.getY(there)); span.gaps.set(at, otherGap); continue; }
+        otherPos.setY(there, pos.getY(at)); other.gaps.set(there, gap);
+        changed.add(other.mesh);
+        if (!other.seen) other.stamp = '';
+      }
+    }
+    for (const { mesh, spans } of this.chunks) mesh.visible = spans.some(span => span.seen && span.laid);
+    this.stale.length = 0;
+    for (const { geometry } of changed) { geometry.getAttribute('position').needsUpdate = true; geometry.computeBoundingSphere(); }
   }
 
   dispose() {

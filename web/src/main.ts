@@ -40,6 +40,7 @@ import { ABOUT_URL } from './credits';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { baxtersCoveBuildingArt, isHillsideBuilding, littleMabouBuildingArt, NovemberBuildings } from './november-buildings';
 import { NovemberRoadDetails } from './november-road-details';
+import { RoadPaint } from './road-paint';
 import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { applyObservedGuardrails } from './observed-guardrails';
 import { RoadSigns } from './road-signs';
@@ -217,6 +218,7 @@ import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
 import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
 import { creignishHallClear, creignishHallExcludesGrass, creignishHallReplaceBuildings, creignishHallReplacedIds } from './creignish-hall-data';
+import { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futurePortHastingsUrl, futureRoadOverrides, isFuturePortHastings } from './port-hastings-future-rules';
 import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
 import { waterfrontParkClear, waterfrontParkExcludesGrass } from './waterfront-park-data';
 import { mergeObservedCommunityBoxes } from './observed-community-boxes';
@@ -413,6 +415,8 @@ const hawkesburyChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury'
 const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
 const postOfficeChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' && params.get('postOffice') !== '0' ? early(import('./ph-post-office')) : null;
 const creignishHallChunk = ERA.modern && AREA.id === 'cansocauseway' ? early(import('./creignish-hall')) : null;
+const futurePortHastings = isFuturePortHastings(AREA.id, ERA.modern, mailMode, params);
+const futureInterchangeChunk = futurePortHastings ? early(import('./port-hastings-future')) : null;
 const mabouMainChunk = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? early(import('./mabou-main')) : null;
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -604,7 +608,8 @@ const surveyedBuildings: Building[] | null = buildingsRead ? await buildingsRead
   const ph = hawkesburySite ? hawkesburySite.buildings(placed) : placed;
   const cleaned = (AREA.id === 'cansocauseway' || AREA.id === 'pointtupper') && ERA.modern ? filterCanalLockBuildings(ph) : ph;
   const po = postOfficeChunk ? postOfficeReplaceBuildings(cleaned) : cleaned;
-  return creignishHallChunk ? creignishHallReplaceBuildings(po) : po; }) : null;
+  const ch = creignishHallChunk ? creignishHallReplaceBuildings(po) : po;
+  return futurePortHastings ? futureFilterBuildings(ch) : ch; }) : null;
 const postOfficeReplaced = postOfficeChunk ? postOfficeReplacedIds(mappedBuildings) : new Set<number>();
 const creignishHallReplaced = creignishHallChunk ? creignishHallReplacedIds(mappedBuildings) : new Set<number>();
 const bakedBuildingStyles = stylesRead
@@ -799,6 +804,9 @@ terrain.streams = streamsRead && wantBrooks
   : null;
 if (buildings) scene.add(buildings.mesh);
 crownTest.lobed = params.get('crowns') === '1';   // a test: lobed far crowns, off by default
+// Lane lines and turn arrows on streets whose real width is in the land.
+const roadPaint = RoadPaint.forArea(roadData.roads, AREA.id, manifest.village, LOW, ERA.modern ? 'today' : '1884');
+if (roadPaint) scene.add(roadPaint.group);
 const novemberRoads = ERA.modern && AREA.november
   ? new NovemberRoadDetails(roadData.roads, AREA.id, manifest.village) : null;
 if (novemberRoads) {
@@ -830,6 +838,14 @@ if (troyTrailheadSite) {
   terrain.sites.push(...troyTrailheadSite.sites);
 }
 if (troyTrailhead) scene.add(troyTrailhead.group);
+const futureInterchange = futureInterchangeChunk
+  ? new (await futureInterchangeChunk!.take().catch(partFailed)).PortHastingsFuture(manifest.village, terrain, EXAG, SEA_LEVEL, LOW)
+  : null;
+if (futureInterchange) {
+  terrain.sites.push(futureInterchange.site);
+  scene.add(futureInterchange.group);
+  if (import.meta.env.DEV) expose({ futureInterchange }, false);
+}
 if (import.meta.env.DEV) expose({ causewaySite, canalLockSite, causewayBoulders, causewayFixtures, troyTrailheadSite, troyTrailhead }, false);
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
   ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
@@ -837,8 +853,8 @@ if (waterTowers) {
   scene.add(waterTowers.group);
   if (import.meta.env.DEV) expose({ waterTowers }, false);
 }
-const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite)
-  ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n)
+const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite || futureInterchange)
+  ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n) || !!futureInterchange?.excludesTree(e, n)
   : undefined;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, params.get('trees') !== 'far', treeExcludes, calendarWinter) : null;
 if (trees) scene.add(trees.group);
@@ -856,7 +872,7 @@ scene.add(sunLight, skyFill);
 const sunShadows = terrain.shadows ? new SunShadows(renderer, scene, sunLight, sunDir, params.get('shadows') === '1') : null;
 if (sunShadows) Object.assign(terrain.uniforms, sunShadows.uniforms);   // every land tile made from here on reads the map
 // Phones do not load the grass module or read the cover image back to the CPU.
-const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.excludes(east, north) || (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || !!cemeteries?.excludes(east, north) : parkChunk || creignishHallChunk ? (east: number, north: number) => (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (creignishHallChunk !== null && creignishHallExcludesGrass(east, north)) || !!cemeteries?.excludes(east, north) : cemeteries?.excludes;
+const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.excludes(east, north) || (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || !!cemeteries?.excludes(east, north) : parkChunk || creignishHallChunk || futureInterchange ? (east: number, north: number) => (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (creignishHallChunk !== null && creignishHallExcludesGrass(east, north)) || (futureInterchange !== null && futureInterchange.excludesTree(east, north)) || !!cemeteries?.excludes(east, north) : cemeteries?.excludes;
 const grass = grassEnabled ? new (await grassChunk!.take().catch(partFailed)).Grass(terrain, params.get('grass'), grassExcludes) : null;
 if (grass) {
   if (dynamicWeather) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
@@ -881,6 +897,7 @@ if (waterReflections) {
 }
 
 const roadLines = mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id);
+if (futurePortHastings) roadLines.splice(0, roadLines.length, ...futureRoadOverrides(roadLines));
 if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
 roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern));
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
@@ -920,14 +937,15 @@ if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
   scene.add(builtPtIndustry.group);
   if (import.meta.env.DEV) expose({ ptIndustry: builtPtIndustry }, false);
 }
-if (stockpiles || causewaySite || canalLockSite || troyTrailheadSite || waterTowers || ptIndustry) {
+if (stockpiles || causewaySite || canalLockSite || troyTrailheadSite || waterTowers || ptIndustry || futureInterchange) {
   terrain.canopyExcludes = (e, n) =>
     (stockpiles !== null && stockpiles.excludes(e, n))
     || (causewaySite !== null && causewaySite.excludesCanopy(e, n))
     || (canalLockSite !== null && canalLockSite.excludesCanopy(e, n))
     || (troyTrailheadSite !== null && troyTrailheadSite.excludesTree(e, n))
     || (waterTowers !== null && waterTowers.excludesCanopy(e, n))
-    || (ptIndustry !== null && ptIndustry.excludesCanopy(e, n));
+    || (ptIndustry !== null && ptIndustry.excludesCanopy(e, n))
+    || (futureInterchange !== null && futureInterchange.excludesTree(e, n));
 }
 
 const history = historyLand ? await (async () => {
@@ -1005,7 +1023,15 @@ const props = await (async () => {
     const finalPropsData = addedMail.length
       ? { ...propsData, mailboxes: [...propsData.mailboxes, ...addedMail] }
       : propsData;
-    return new Props(finalPropsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
+    const futurePropsData = futureInterchange
+      ? {
+        ...finalPropsData,
+        poles: Array.isArray(finalPropsData.poles) ? finalPropsData.poles.filter((p: { x: number; y: number }) => !futureInterchange.excludesProp(p.x, p.y)) : finalPropsData.poles,
+        mailboxes: Array.isArray(finalPropsData.mailboxes) ? finalPropsData.mailboxes.filter((m: { x: number; y: number }) => !futureInterchange.excludesProp(m.x, m.y)) : finalPropsData.mailboxes,
+        serviceDrops: Array.isArray(finalPropsData.serviceDrops) ? finalPropsData.serviceDrops.filter((d: { poleX?: number; poleY?: number; x?: number; y?: number }) => !futureInterchange.excludesProp(d.poleX ?? d.x ?? 0, d.poleY ?? d.y ?? 0)) : finalPropsData.serviceDrops,
+      }
+      : finalPropsData;
+    return new Props(futurePropsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
@@ -1279,6 +1305,7 @@ const siteContacts: [string, ContactSite | null][] = [
   ['waterfrontPark', waterfrontParkSite && { resolve: body => waterfrontParkSite.resolveSolids(body) }],
   ['postOffice', postOffice && { resolve: body => postOffice.resolveSolids(body) }],
   ['creignishHall', creignishHall && { resolve: body => creignishHall.resolveSolids(body) }],
+  ['futureInterchange', futureInterchange ? futureInterchange.contactProvider() : null],
   ['mabouMain', placeContact(places.mabouMain)],
   ['maryville', placeContact(places.maryville)],
   ['drLane', placeContact(places.drLane)],
@@ -1507,8 +1534,11 @@ function applyShot(s: Shot) {
 const dailyPose = DAILY ? startKey(DAILY.start, roads.roads, vehicle.bounds) : null;
 function placeFirstStop(kind: 'start-over' | 'new-visit' = 'start-over'): boolean {
   const start = (AREA.route ? shift.run.start : null) ?? roadStart(roads.roads);
+  const futureStart = futurePortHastings
+    ? { x: FUTURE_PH.defaultStart.e - manifest.village[0], z: manifest.village[1] - FUTURE_PH.defaultStart.n, heading: FUTURE_PH.defaultStart.heading }
+    : undefined;
   const namedStart = AREA.id === 'westbay' && ERA.modern && params.get('poster') === 'sugar-camp-quarry' ? sugarCampStart(roads.roads, manifest.village, vehicle.bounds!) : undefined;
-  const pose = namedStart ?? dailyPose ?? start ?? { x: 0, z: 0, heading: Math.PI / 4 };
+  const pose = futureStart ?? namedStart ?? dailyPose ?? start ?? { x: 0, z: 0, heading: Math.PI / 4 };
   // The poster start always faces south, toward the quarry, on Start over too.
   const southward = namedStart ? (candidate: { heading: number }) => Math.cos(candidate.heading) < 0 : undefined;
   if (fleet) return kind === 'new-visit' ? fleet.startVisit(pose.x, pose.z, pose.heading, southward) : fleet.restart(pose.x, pose.z, pose.heading, 'start-over', southward);
@@ -1531,7 +1561,10 @@ resets[resetSlot.roadScene] = () => roadScene?.reset();
 if (roadScene) { scene.add(roadScene.group, roadScene.painter.group); vehicle.placementGuard = pose => roadScene.allowPlacement(pose, vehicleSpec); }
 // Players get traffic; the dev server and test visits only with trafficCheck=1, so existing checks keep their scenes.
 const trafficWanted = params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
-const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted ? new AmbientTraffic(roads, terrain, LOW) : null;
+const trafficRoads = futurePortHastings
+  ? Object.assign(Object.create(Object.getPrototypeOf(roads)), roads, { roads: roads.roads.filter(r => r.id < 950000 || r.id === 950002) }) as Roads
+  : roads;
+const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted ? new AmbientTraffic(trafficRoads, terrain, LOW) : null;
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
 // At Canso the traffic stops at the closed canal barrier and its queue, and holds the transit while it is on the span.
 if (canal && ambientTraffic) { ambientTraffic.others = canal.drivers; ambientTraffic.keepOut = canal.keepOut; canal.traffic = ambientTraffic.cars; }
@@ -2866,6 +2899,25 @@ sunButton.addEventListener('click', async () => {
 });
 for (const element of [pauseScreen, pauseButton]) for (const event of ['pointerdown', 'pointerup', 'pointermove']) element.addEventListener(event, ev => ev.stopPropagation());
 if (!bare) mountSettingsModeSwitch(settingsPanel, modeSwitchCtx);
+if (!bare && AREA.id === 'cansocauseway' && ERA.modern && !mailMode) {
+  const wrap = document.createElement('div');
+  wrap.id = 'futurePortHastingsSetting';
+  wrap.style.cssText = 'margin-top:12px';
+  const label = document.createElement('label');
+  label.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer';
+  const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: futurePortHastings });
+  box.style.width = 'auto';
+  box.addEventListener('change', () => {
+    location.href = futurePortHastingsUrl(location.pathname, params, box.checked);
+  });
+  label.append(box, 'Future Port Hastings roundabout');
+  const note = Object.assign(document.createElement('small'), {
+    textContent: 'Proposed roundabout, Trunk 4 overpass and bypass lane. The page loads again.',
+  });
+  note.style.cssText = 'display:block;margin-top:2px;color:var(--ink-dim)';
+  wrap.append(label, note);
+  settingsPanel.insertBefore(wrap, document.getElementById('startOver'));
+}
 
 // ---- settings -----------------------------------------------------------------------------
 installSettings();
@@ -3129,6 +3181,28 @@ if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasS
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
 if (title && !bare) mountTitleModeSwitch(document.getElementById('titleCard'), modeSwitchCtx);
+if (title && !bare && AREA.id === 'cansocauseway' && ERA.modern && !mailMode) {
+  const card = document.getElementById('titleCard');
+  if (card) {
+    if (futurePortHastings) {
+      const tag = card.querySelector('.tag');
+      if (tag) tag.textContent = 'Proposed concept interchange · Cape Breton';
+      const h1 = card.querySelector('h1');
+      if (h1) h1.textContent = 'Future Port Hastings Roundabout';
+      const lede = document.getElementById('titleLede');
+      if (lede) lede.textContent = 'Drive the proposed Port Hastings roundabout, Trunk 4 overpass, two-lane causeway storage and Trunk 19 bypass.';
+    }
+    const link = document.createElement('a');
+    link.id = 'titleFuture';
+    link.href = futurePortHastingsUrl(location.pathname, params, !futurePortHastings);
+    link.textContent = futurePortHastings
+      ? 'Back to present-day Port Hastings rotary'
+      : 'Drive the proposed Future Port Hastings roundabout and overpass';
+    link.style.cssText = 'display:block;color:var(--ink-dim,#b9c3cc);font:13px/1.4 system-ui,sans-serif;text-align:left;padding:8px 0;min-height:24px;box-sizing:content-box';
+    const anchor = document.getElementById('titleStart');
+    if (anchor) anchor.insertAdjacentElement('afterend', link);
+  }
+}
 startHere({ mode: gameMode, era: ERA.id, area: AREA.id, site: SITE, village: manifest.village, roads: roads.roads, buildings: buildings?.clear ?? [], bounds: vehicle.bounds, boundsExtension: vehicle.boundsExtension, mid: manifest.mid, readAreaBoxes: () => readServedAreaBoxes(AREA.id, manifest.mid), multiplayer, place: s => { const placed = placeAtStart(fleet ? startPlacement : vehicle, s); if (placed) { airportDrag?.reset(); mountainHint?.clearActive(); churchParcel?.markUnrecordable(); waitingToDrive = true; camReady = false; mode = 'drive'; } return placed; } });
 quarryFeature?.quarryCard();
 let getParentPreviewWeatherParams: (() => URLSearchParams) | null = null;
@@ -3205,6 +3279,9 @@ function jumpToPlace(x: number, z: number, heading: number): boolean {
 const dragPlaces = dragModule ? [dragModule.airportDragPlace(AREA.id as 'pointtupper' | 'cansocauseway')] : [];
 const missionPlaces = churchParcel ? [churchParcelPlace()] : [];
 const placeList = history?.places ?? [...(AREA.id === 'westbay' ? westBayPlaces() : AREA.id === 'mabou' ? placesFor(manifest.village) : [...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...missionPlaces, ...stuntPlaces];
+if (futurePortHastings && !history) {
+  placeList.splice(0, placeList.length, ...futurePortHastingsPlaces(), ...placeList.filter(p => p.id !== 'visitor-centre'));
+}
 const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tallKey)) ? new PlacesUI(placeList, manifest.village, history?.placeRoads ?? roads, {
 
   canOpen: () => started,
@@ -3220,6 +3297,32 @@ const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, pl
 if (bigMap && placesUI) { bigMap.phoneTop = false; placesUI.mapButton(() => bigMap.open(null)); }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
 if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
+if (placesUI && AREA.id === 'cansocauseway' && ERA.modern && !mailMode) {
+  const body = document.getElementById('placesBody');
+  if (body) {
+    const btn = document.createElement('button');
+    btn.id = 'placesFutureToggle';
+    btn.type = 'button';
+    btn.style.cssText = 'width:100%;margin-top:12px;border-color:#a7d9bc;background:rgba(167,217,188,.14)';
+    btn.append(
+      Object.assign(document.createElement('strong'), {
+        textContent: futurePortHastings ? 'Switch to present-day Port Hastings rotary' : 'Switch to Future Port Hastings roundabout',
+      }),
+      Object.assign(document.createElement('span'), {
+        textContent: futurePortHastings
+          ? 'Return to the existing Port Hastings rotary and visitor centre.'
+          : 'Drive the proposed roundabout, Trunk 4 overpass, two-lane causeway storage and Trunk 19 bypass.',
+        style: 'display:block;color:var(--ink-dim);font-size:13px;margin-top:4px',
+      }),
+    );
+    btn.addEventListener('click', () => {
+      location.href = futurePortHastingsUrl(location.pathname, params, !futurePortHastings);
+    });
+    const areasBlock = document.getElementById('placesAreas');
+    if (areasBlock) body.insertBefore(btn, areasBlock);
+    else body.appendChild(btn);
+  }
+}
 if (import.meta.env.DEV) {
   expose({ gameMode, get vehicleId() { return droneVehicle ? 'drone' : garageEntry.id; }, quarry, journey, places: placesUI, miniMap, cemeteries, stockpiles, bigMap, hikes, footpaths });
   // Internal diagnostics preserve the established enumerable dev API.
@@ -3311,6 +3414,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'terrain', segment: 'landscape', ending: true, update: () => { updateNeighbourTerrain(); if (crossingCurtain?.active) terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading); terrain.update(camera, scenePaused() || !!crossingCurtain?.active); } },
   { name: 'wharves', segment: 'landscape', ending: true, update: () => wharves?.update(camera.position) },
   { name: 'novemberRoads', segment: 'landscape', ending: true, update: () => novemberRoads?.update(terrain, camera.position) },
+  { name: 'roadPaint', segment: 'landscape', ending: true, update: () => roadPaint?.update(terrain, camera.position) },
   // After the terrain update, so the water lies on the tiles drawn this frame; endings and the replay keep it too.
   { name: 'puddles', segment: 'landscape', ending: true, update: () => puddles?.refit(camera.position) },
   // After the terrain update, so the Prince Street, Blackstone Road, Brook Village and Port Hood gas sites match the tile level drawn this frame.
@@ -3339,6 +3443,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
     canal.group.visible = Math.hypot(camera.position.x - canal.centre.x, camera.position.z - canal.centre.y) < 2500;
   } },
   { name: 'sidewalks', segment: 'after-activities', ending: true, update: () => sidewalks?.update() },
+  ...(futureInterchange ? [{ name: 'futureInterchange', segment: 'after-activities' as const, ending: true, update: () => futureInterchange.update(canal?.seconds ?? 0) }] : []),
   ...(trafficSignals ? [{ name: 'trafficSignals', segment: 'after-activities' as const, ending: false, update: (dt: number, realDt: number) => trafficSignals!.update(dt, camera.position, realDt) }] : []),
   { name: 'edge', segment: 'after-activities', ending: false, update: () => edge?.update(camera.position) },
   { name: 'mineSite', segment: 'after-activities', ending: false, update: () => mineSite?.update(camera.position) },

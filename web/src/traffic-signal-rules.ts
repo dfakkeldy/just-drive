@@ -1,3 +1,5 @@
+import observed from './observed-signals.json';
+
 /** Signal locations: OSM road junction geometry + municipal traffic study.
  * See tools/traffic-signals-sources.md. Timings and pole offsets are game approximations.
  * Heading here is atan2(world east, world south), pointing OUT of the junction.
@@ -62,4 +64,45 @@ export type SignalHook = { stopDistance(x: number, z: number, forwardX: number, 
 export function signalGap(signals: SignalHook | null, x: number, z: number, heading: number, speed: number): number {
   const stop = signals ? signals.stopDistance(x, z, Math.sin(heading), -Math.cos(heading)) : Infinity;
   return stop >= speed * speed / 16 ? stop : Infinity;
+}
+
+type Layout = typeof observed.junctions[keyof typeof observed.junctions];
+export interface SignalFace {
+  x: number; z: number; heading: number; height: number; phase: 0 | 1; junction: SignalJunction;
+}
+
+/** Convert compass bearings to rotations from world +Z. All heights start at the pole's foot. */
+/** The mark of the land tool on a road piece that has the surveyed width of Reeves Street. */
+export const MEASURED_STREET = 'width:Reeves Street';
+
+export function observedPoles(junction: SignalJunction, village: readonly [number, number]) {
+  const layout: Layout | undefined = observed.junctions[junction.id as keyof typeof observed.junctions];
+  if (!layout) return;
+  const heading = (way: string) => Math.PI - layout.facing[way as keyof Layout['facing']] * Math.PI / 180;
+  return layout.poles.map(p => {
+    const x = p.east - village[0], z = village[1] - p.north;
+    const face = (way: string, height: number, angle: number, distance = 0.3): SignalFace => ({
+      x: x + distance * Math.sin(angle), z: z + distance * Math.cos(angle), heading: heading(way),
+      height, phase: way === 'W' || way === 'E' ? 0 : 1, junction,
+    });
+    const heads = p.heads.map(way => {
+      if (way === 'N' || way === 'S') {
+        // With a W and E pair on the pole, stand in front of it: the pair is behind. Otherwise stand to one side.
+        const angle = p.heads.length === 2 ? Math.PI / 2 : 0;
+        return face(way, 3.5, heading(way) + angle);
+      }
+      // Split the pair along the line between their bearings. Leave room for the skew at Pitt.
+      const axis = (heading('E') + heading('W') + Math.PI) / 2;
+      const side = p.heads.includes('N') ? -1 : 1;
+      const spread = Math.asin(0.14 / 0.31);
+      return face(way, 3.5, axis + side * (Math.PI / 2 + (way === 'E' ? -spread : spread)), 0.31);
+    });
+    // Put the two walk signs at opposite ends of a short bracket.
+    const [a, b] = p.pedestrians.map(heading);
+    const across = Math.atan2(Math.sin(a) - Math.sin(b), Math.cos(a) - Math.cos(b));
+    const pedestrians = p.pedestrians.map((way, i) => face(way, 2.6, across + i * Math.PI));
+    const arm = p.arm && { heading: heading(p.arm.toward), length: p.arm.length };
+    if (arm && p.arm?.head) heads.push(face(p.arm.head, 5.7, arm.heading, arm.length));
+    return { x, z, height: p.height, arm, heads, pedestrians };
+  });
 }
