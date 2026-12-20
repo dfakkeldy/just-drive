@@ -271,7 +271,7 @@ export function restyle(source: string, s: ArtStyle): string {
   // shoulder: a rough stretch keeps its grass and brush (roughVerge). Only the shoulder:
   // a gravel road's own surface is made from `gravel` too, and is coloured with the roads below.
   if (!out.includes('mix(0.62, 0.52, paved)')) swap('    albedo = mix(albedo, gravel, shoulder * 0.85',
-    `    if (rough < 0.5) gravel = ${land(s.road.gravel)} * mix(0.62, 0.52, paved) * clamp(artLum(gravel) / 0.2, 0.45, 1.15);\n    albedo = mix(albedo, gravel, shoulder * 0.85`);
+    `#ifdef ROAD_PAVEMENT\n    if (rough < 0.5)   // \`rough\` exists only with pavement (not in 1884 or the stunt land)\n#endif\n    gravel = ${land(s.road.gravel)} * mix(0.62, 0.52, paved) * clamp(artLum(gravel) / 0.2, 0.45, 1.15);\n    albedo = mix(albedo, gravel, shoulder * 0.85`);
   // Roads: one clear colour each, and whole lines. The shape, the width and the lines' places are the land's own.
   // (The 1884 land has no `roadPaint`: eras/cart-programs.ts.)
   for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
