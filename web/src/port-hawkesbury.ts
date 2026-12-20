@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { frontPoints, streetFronts, type FrontLand } from './port-hawkesbury-fronts';
+import { frontBoxSolids, frontPoints, streetFronts, type FrontLand } from './port-hawkesbury-fronts';
 import type { Building } from './buildings';
 import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -672,7 +672,7 @@ export class PortHawkesbury implements HandBuiltPlace {
       skip: new Set<Tex | null>(['glass', 'decal']),
       metal: new Set<Tex | null>(['seam']),
     });
-    this.solids.push(...site.solids);
+    this.solids.push(...site.solids, ...frontBoxSolids(site, walls));
     this.pending = (Object.keys(PH_GROUPS) as GroupName[]).map(name => {
       const pts = groupPoints(name), xs = pts.map(p => p[0]), ns = pts.map(p => p[1]);
       const c = site.world((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ns) + Math.max(...ns)) / 2);

@@ -15,22 +15,66 @@ export function frontPoints(name: GroupName): P2[] {
   return name === 'reeves' ? Object.values(hall) : name === 'plaza' ? Object.values(hotel) : [];
 }
 
-const white = 0xefefdf, blue = 0x426491, roof = 0x393e45, stone = 0xb59a83, red = 0xb55739;
+const white = 0xefefdf, blue = 0x4b5b73, roof = 0x393e45, stone = 0xb59a83, red = 0xb55739;
 const glass = 0x5f7884, concrete = 0xb6b0a6;
 export interface FrontLand { walls: Building[]; seaLevel: number; exag: number }
+
+// Length, width and compass bearing in the same order as the surveyed axes.
+const envelopes = new Map<P2, [number, number, number]>([
+  [hall.gallery, [50.96, 6.98, 115.74]], [hall.east, [57.95, 15.95, 115.74]],
+  [hall.arena, [69.76, 39.97, 25.74]], [hall.lobby, [70.76, 10.99, 25.74]],
+  [hall.offices, [15.99, 14.95, 115.74]], [hall.west, [15.95, 7.99, 25.74]],
+  [hotel.rooms, [73.17, 15.83, 119]], [hotel.entry, [17.15, 6.74, 119]],
+]);
+const warned = new Set<GroupName>();
+
+function matchedBox(walls: Building[], name: GroupName, point: P2): Building | undefined {
+  const [e, n] = point, expected = envelopes.get(point);
+  const box = walls.find(b => Math.hypot(b.x - e, b.y - n) < 0.5);
+  if (!expected) return box;
+  const [length, width, az] = expected;
+  if (box && Math.abs(box.length-length) <= 1 && Math.abs(box.width-width) <= 1 && Math.abs(box.axisDeg-az) <= 2) {
+    // The uncorrected hotel has a single storey.
+    return point === hotel.rooms && box.eave < 5 ? undefined : box;
+  }
+  if (!warned.has(name)) {
+    console.warn('Skipping street front. Check the surveyed box at', e, n);
+    warned.add(name);
+  }
+  return undefined;
+}
+
+// Point Tupper has no general box collision. Register these before the lots load and towing takes its copy.
+export function frontBoxSolids(site: PortHawkesburySite, walls: Building[]): Solid[] {
+  const out: Solid[] = [];
+  function add(name: GroupName, points: P2[], solid: P2[]) {
+    const boxes = new Map<P2, Building>();
+    for (const point of points) {
+      const b = matchedBox(walls, name, point);
+      if (!b) return;
+      boxes.set(point, b);
+    }
+    for (const point of solid) {
+      const b = boxes.get(point)!;
+      out.push(...strips({ ...site.world(b.x, b.y), heading: b.axisDeg * Math.PI/180, half: b.length/2, halfWidth: b.width/2 }));
+    }
+  }
+  add('reeves', Object.values(hall), [hall.gallery, hall.offices, hall.west]);
+  add('plaza', Object.values(hotel), [hotel.rooms, hotel.entry]);
+  return out;
+}
 
 /** Dress the existing boxes. Local x runs left to right from the street, z points out of the wall. */
 export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, land: FrontLand): Solid[] {
   const solids: Solid[] = [];
-  const find = ([e, n]: P2) => land.walls.find(b => Math.hypot(b.x - e, b.y - n) < 0.5);
+  const find = (point: P2) => matchedBox(land.walls, name, point);
   let frame: Frame;
   function wall(b: Building, turn = 0) {
     const end = turn % 180 !== 0, az = b.axisDeg + turn;
     const [e, n] = frameToMap({ e: b.x, n: b.y, az }, 0, (end ? b.length : b.width) / 2);
     frame = { e, n, az };
     const floor = land.seaLevel + ((b.floorGround ?? b.ground) - land.seaLevel) * land.exag;
-    k.at(frame, 0);
-    k.at(frame, floor - k.base);
+    k.atFloor(frame, floor);
     return (end ? b.width : b.length) / 2;
   }
   function solid(x: number, z: number, half: number, halfWidth: number) {
@@ -116,30 +160,38 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     }
     const W = wall(west, 90);
     masonry(-W, W, west.eave);
+    // The glass wraps around the inside corner of the west wing.
+    pane(W-0.78, 1.3, 0.38, west.eave-2.04, true);
+    const returnEnd = wall(west);
+    masonry(-returnEnd, 0, west.eave);
+    pane(-returnEnd+0.78, 1.3, 0.38, west.eave-2.04, true);
     const end = wall(west, 180);
     masonry(-end, end, west.eave);
     sign(0, west.eave-1, 3.8, 0.82);
     const O = wall(offices);
     masonry(-O, O, offices.eave);
-    for (let i = 0; i < 7; i++) {
-      const x = -6.6 + i*2.2;
+    for (let i = 0; i < 8; i++) {
+      const x = -6.65 + i*1.9;
       pane(x, 1.02, 3.78, 5.84);
-      if (i >= 3) pane(x, 1.02, 1.36, 2.08);
+      if (i >= 2) pane(x, 1.02, 1.36, 2.08);
     }
     const B = wall(lobby, 90), H = lobby.eave;
     masonry(-B, B, H);
+    let high = -Infinity;
+    for (let x = -5; x <= 5; x++) high = Math.max(high, k.ground(x, 2.8));
+    const landing = high + 0.48;
     for (const x of [-3.58, 0, 3.58]) {
-      panel(x-1.42, x+1.42, 0.38, H-2, 0.2, 0x233d46);
-      for (const u of [x-1.45, x, x+1.45]) panel(u-0.05, u+0.05, 0.38, H-2, 0.245, white);
+      panel(x-1.42, x+1.42, landing, H-2, 0.2, 0x233d46);
+      for (const u of [x-1.45, x, x+1.45]) panel(u-0.05, u+0.05, landing, H-2, 0.245, white);
       for (const y of [2.67, 4.22, 5.83]) for (const u of [x-1.4, x+0.05]) panel(u, u+1.35, y, y+0.085, 0.245, white);
       if (x <= 0) for (const u of [x-0.6, x+0.6]) {
-        panel(u-0.56, u+0.56, 0.38, 2.67, 0.295, white);
-        panel(u-0.43, u+0.43, 0.58, 2.51, 0.34, glass);
+        panel(u-0.56, u+0.56, landing, 2.67, 0.295, white);
+        panel(u-0.43, u+0.43, landing+0.2, 2.51, 0.34, glass);
       }
     }
-    for (const x of [-1.79, 1.79]) k.span(x-0.28, x+0.28, 0.38, H-1.82, 0.06, 0.35, red);
+    for (const x of [-1.79, 1.79]) k.span(x-0.28, x+0.28, landing, H-1.82, 0.06, 0.35, red);
     sign(0, H-1, 6.5, 1.13);
-    for (let i = 0; i < 4; i++) k.grounded(-5, 5, i*0.7, (i+1)*0.7, 0.46-0.14*i, concrete);
+    for (let i = 0; i < 4; i++) k.grounded(-5, 5, i*0.7, (i+1)*0.7, landing-0.12*i, concrete);
     solid(0, 1.4, 5, 1.4);
     k.withSnow('none', () => {
       for (const x of [-11, -8, -5, -2]) {
@@ -162,7 +214,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
   }
   function inn() {
     const rooms = find(hotel.rooms), entry = find(hotel.entry);
-    if (!rooms || !entry || rooms.eave < 5) return;
+    if (!rooms || !entry) return;
     const L = wall(rooms, 180), h = rooms.eave;
     skin(-L, L, h, blue);
     k.span(-L, L, h-0.37, h-0.19, 0.05, 0.42, white);
@@ -175,11 +227,13 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
           const w = wide ? 1.64 : 1.19;
           panel(x-w/2-0.19, x+w/2+0.19, 0.12, h-0.23, 0.155, 0xb5babc);
           for (const y of [0.66, 3.35]) pane(x, w, y, y+1.42);
-          gable(x, wide ? 1.75 : 1.38, h-0.23, wide ? 1.45 : 1.17, 0.62, -3.8, 0.14);
+          gable(x, wide ? 1.62 : 1.38, h-0.23, wide ? 1.45 : 1.17, 0.62, -3.8, 0.14);
           if (!k.low) for (let j = 0; j < 5; j++) panel(x-0.42, x+0.42, 2.47+j*0.08, 2.5+j*0.08, 0.2, 0x70777a);
         }
         const door = centre-s*4.16;
         pane(door, 1.24, 0.16, 2.34);
+        k.grounded(door-0.7, door+0.7, 0, 0.25, 0.08, concrete);
+        solid(door, 0.125, 0.7, 0.125);
         gable(door, 1.34, 2.59, 1.26, 1.16, 0, 0.14);
         k.span(door-1.42, door+1.42, 2.44, 2.59, 0, 1.21, white);
       }
@@ -198,9 +252,17 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     // Close the space above the low wing, outside its 31 cm roof trim.
     k.span(-B-0.42, B+0.42, entry.eave, h-0.29, -entry.width, 0.42, blue);
     for (const x of [-5.9, -1.18, 1.18, 5.9]) pane(x, 1.96, 0.16, 2.45);
+    for (const x of [-5.9, -2.15, 2.15, 5.9]) {
+      panel(x-0.84, x+0.84, 3.38, 4.82, 0.47, white);
+      panel(x-0.76, x+0.76, 3.46, 4.74, 0.52, 0x8194a0);
+    }
+    gable(0, 1.86, 2.72, 1.35, 1.92, 0, 0.14);
+    k.span(-1.92, 1.92, 2.56, 2.72, 0, 1.98, white);
     const front = 5.6, rise = rooms.ridge-h;
     gable(0, B+0.65, h, rise, front, -entry.width-rooms.width/2, 0.23);
     k.span(-B-0.65, B+0.65, h-0.29, h, -entry.width, front, white);
+    k.facet([v(-B-0.65, h-0.34, 0), v(B+0.65, h-0.34, 0),
+      v(B+0.65, h-0.34, front), v(-B-0.65, h-0.34, front)], 0x393c40);
     sign(0, h+1.19, 1.42, 1.3, front+0.05);
     if (!k.low) {
       k.box(0.84, 0.74, 0.84, 0, h+rise+0.2, front-2.4, white);

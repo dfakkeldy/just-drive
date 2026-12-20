@@ -47,9 +47,13 @@ export class Kit<T extends string = string> {
 
   /** Work in a place's frame, its floor `lift` metres above the ground at its anchor. */
   at(p: Frame, lift: number): void {
+    this.atFloor(p, this.groundAt(p.e - this.village[0], this.village[1] - p.n) + lift);
+  }
+  /** A surveyed floor already has an absolute height. */
+  atFloor(p: Frame, floor: number): void {
     this.place = p;
     const x = p.e - this.village[0], z = this.village[1] - p.n;
-    this.base = this.groundAt(x, z) + lift;
+    this.base = floor;
     this.frame.compose(v(x, this.base, z), new THREE.Quaternion().setFromAxisAngle(v(0, 1, 0), Math.PI / 2 - p.az * Math.PI / 180), v(1, 1, 1));
   }
   /** A small frame of its own: a map point and azimuth, standing on the ground there. */
