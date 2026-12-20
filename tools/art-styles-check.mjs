@@ -107,6 +107,12 @@ function houseParts(text){
   const n=[0,0,0,0,0];for(const v of p.array)n[v]++;
   for(const k of ['wall','trim','pane','roof'])assert.ok(n[ART_PART[k]]>0,'a house has '+k);
   assert.ok(n[ART_PART.other]<0.15*p.count,"most of a house is labelled (doors, foundations and chimneys are other): "+JSON.stringify(n));
+  // A style's paint group rides on every wall corner, courses and battens included, and stays within 0 to 5.
+  const grouped=k=>{artTags.wall=()=>k;try{const a=make(true).getAttribute('artPart').array,c=new Map();for(const v of a)c.set(v,(c.get(v)||0)+1);return c;}finally{delete artTags.wall;}};
+  const g3=grouped(3),g9=grouped(9);
+  assert.equal(g3.get(ART_PART.wall+24),n[ART_PART.wall],'every wall corner carries the paint group');
+  assert.ok(!g3.has(ART_PART.wall),'no wall corner is left without its group');
+  assert.equal(g9.get(ART_PART.wall+40),n[ART_PART.wall],'a paint group is capped at 5');
 }
 const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')]];
 for(const [test,text] of parts)test(text);
@@ -129,7 +135,9 @@ if(process.argv.includes('--mutations')){
     ['one sea lost',1,"depthHint, float footprint) {'","depthHint, float foot) {'"],
     ['grass outlined',1,"'gl_FragColor = vec4(col, 0.0);'","'gl_FragColor = vec4(col, 1.0);'"],
     ['labels in today\'s look',2,'artTags.on = ART !== null;','artTags.on = true;'],
-    ['siding not labelled',4,'const course: RGB = as([wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95], ART_PART.wall);','const course: RGB = [wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95];'],
+    ['siding not labelled',4,'const course: RGB = sameRole([wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95], wall);','const course: RGB = [wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95];'],
+    ['siding loses the paint group',4,'const course: RGB = sameRole([wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95], wall);','const course: RGB = as([wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95], ART_PART.wall);'],
+    ['paint group not capped',4,'Math.min(5, ','Math.min(9, '],
     ['labels in today\'s houses',4,'const part: number[] | null = artTags.on ? [] : null','const part: number[] | null = []'],
     ['style always loaded',2,"import { ART, ART_OFFERED","import { STYLES } from './art-styles';\nimport { ART, ART_OFFERED"],
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],

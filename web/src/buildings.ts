@@ -301,6 +301,9 @@ export class Buildings {
     // array it is, not by its value: walls and trim, or glass and a wall, can share a paint.
     const part: number[] | null = artTags.on ? [] : null, roles = new WeakMap<RGB, number>();
     const as = (c: RGB, role: number): RGB => { if (!part) return c; const own: RGB = [c[0], c[1], c[2]]; roles.set(own, role); return own; };
+    // A wall's role also carries the style's paint group, from the original paint. Battens and courses copy it.
+    const wallRole = (c: RGB) => ART_PART.wall + 8 * Math.min(5, Math.max(0, Math.floor(artTags.wall?.(c) ?? 0)));
+    const sameRole = (c: RGB, from: RGB): RGB => as(c, roles.get(from) ?? ART_PART.wall);
     const snowHeight: number[] | null = winter ? [] : null;
     let snowBase = 0;
     let snowSign = 1;
@@ -409,8 +412,9 @@ export class Buildings {
         chimney: primary && paint.chimney, silo: primary && paint.silo,
         roofShape: paint.roofShape === 'flat' || b.roof === 'flat' ? 'flat' as const : 'gable' as const,
       } : paint;
-      const wall = as(style ? rgb(style.wall) : WALLS[b.kind][Math.floor(bHash(0) * WALLS[b.kind].length)], ART_PART.wall);
-      const bareEnd = style?.bareEnd ? as(rgb(style.bareEnd.wall), ART_PART.wall) : wall;
+      const wallPaint = style ? rgb(style.wall) : WALLS[b.kind][Math.floor(bHash(0) * WALLS[b.kind].length)];
+      const wall = as(wallPaint, part ? wallRole(wallPaint) : ART_PART.wall);
+      const bareEnd = style?.bareEnd ? as(rgb(style.bareEnd.wall), part ? wallRole(rgb(style.bareEnd.wall)) : ART_PART.wall) : wall;
       const endWall = (side: number) => style?.bareEnd?.side === side ? bareEnd : wall;
       const roofPalette = b.kind === 'barn' ? [ROOFS[3], ROOFS[4], ROOFS[5]] : ROOFS;
       const roof = as(style ? rgb(style.roof) : roofPalette[Math.floor(bHash(0.5) * roofPalette.length)], ART_PART.roof);
@@ -636,7 +640,7 @@ export class Buildings {
         for (const side of [-1, 1]) for (const end of [false, true]) {
           const span = end ? W : L;
           const base = end ? endWall(side) : wall;
-          const raised: RGB = as([base[0] * 1.15, base[1] * 1.14, base[2] * 1.12], ART_PART.wall);
+          const raised: RGB = sameRole([base[0] * 1.15, base[1] * 1.14, base[2] * 1.12], base);
           const spacing = style.metalCladding ? (Math.max(L, W) > 10 ? 1.4 : 0.65) : 0.42;
           for (let u = -span + 0.28; u < span - 0.14; u += spacing) {
             const high = end && style.metalCladding && shape === 'gable' ? e + (r - e) * (1 - Math.abs(u) / W) - 0.06 : e;
@@ -645,7 +649,7 @@ export class Buildings {
         }
         nearPaint?.(claddingStart);
       } else if (!simpleSiding && (b.kind === 'house' || b.kind === 'barn')) {
-        const course: RGB = as([wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95], ART_PART.wall);
+        const course: RGB = sameRole([wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95], wall);
         const sides = style ? [style.front?.side ?? 1] : [-1, 1];
         for (let y = 0.65; y < e - 0.15; y += style ? 0.78 : b.kind === 'barn' ? 0.44 : 0.32) {
           // Spend siding detail on one long wall and one end wall. The other walls
@@ -718,7 +722,7 @@ export class Buildings {
           quadP(uLoA, W + awnOver, awnSoffit, uHiA, W + awnOver, awnSoffit, uHiA, W + awnOver, hHiA, uLoA, W + awnOver, hLoA, trim, 0.9);
           quadP(uHiA, -W - awnOver, awnSoffit, uLoA, -W - awnOver, awnSoffit, uLoA, -W - awnOver, hLoA, uHiA, -W - awnOver, hHiA, trim, 0.9);
           if (!simpleSiding) {
-            const pCourse: RGB = as([endWall(sfSide)[0] * 0.94, endWall(sfSide)[1] * 0.94, endWall(sfSide)[2] * 0.94], ART_PART.wall);
+            const pCourse: RGB = sameRole([endWall(sfSide)[0] * 0.94, endWall(sfSide)[1] * 0.94, endWall(sfSide)[2] * 0.94], endWall(sfSide));
             for (let y = awnTop + 0.35; y < sfParapetH - 0.22; y += 0.56) {
               panel(true, sfSide, -W + 0.14, W - 0.14, y, y + 0.02, pCourse, 0.022);
             }
