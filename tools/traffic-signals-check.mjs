@@ -51,6 +51,14 @@ const PINNED_STOPS = [
   { j: 'paint-tamarac-trunk4', phase: 0, x: 1635.6877834573997, z: -212.83971176079203, dx: -0.35695489921305323, dz: 0.934121619452092, hw: 3.6 },
 ];
 
+// The surveyed land moves the middle line of Reeves Street and widens it to 15.1 m. Only the four stops on the wide stretch, at Pitt and Reynolds, change.
+const SURVEYED_STOPS = {
+  1: { x: -17.643363167613582, z: -20.667452249937675 },
+  2: { x: 17.86690840907881, z: 9.483575854629484 },
+  5: { x: 376.08800734661264, z: 181.5730951029742 },
+  6: { x: 332.80421656249916, z: 160.94083788558103 },
+};
+
 const PINNED_OLD_HEADS_REPLACED = [
   { j: 'reeves-pitt', x: -13.619411834034524, z: 15.447106110161654 },
   { j: 'reeves-pitt', x: -18.308214107777854, z: -12.047770453361075 },
@@ -432,12 +440,15 @@ try {
   // Live land can have the old, narrow street or the surveyed one. Test both, whatever land is installed.
   const withStreet = measured => new Roads({ ...roadData, roads: roadData.roads.map(({ correction, ...r }) =>
     r.name === 'Reeves Street' && measured ? { ...r, correction: 'width:Reeves Street' } : r) }, v, terrain);
-  const roads = withStreet(true);
+  const narrow = !roadData.roads.some(r => r.correction === 'width:Reeves Street');
+  // On the surveyed land use the roads as they are, so that a piece without its tag fails.
+  const roads = narrow ? withStreet(true) : new Roads(roadData, v, terrain);
   {
     const old = new TrafficSignals('pointtupper', v, withStreet(false), terrain, false);
     assert.equal(old.heads.length, 14, 'a street without its surveyed width keeps one head for each approach');
     assert.equal(old.stops.length, 14, 'the stops do not depend on the poles');
-    for (const want of [...PINNED_OLD_HEADS_REPLACED, ...PINNED_OLD_HEADS_KEPT]) {
+    // On the surveyed land the four heads of the wide stretch stand elsewhere. The other ten keep their places.
+    for (const want of [...PINNED_OLD_HEADS_REPLACED, ...PINNED_OLD_HEADS_KEPT].filter((_, i) => narrow || !SURVEYED_STOPS[i])) {
       assert.ok(old.heads.some(h => h.junction.id === want.j && dist2(h.x, h.z, want.x, want.z) < 0.05), `old head kept at ${want.j}`);
     }
     const drawn = old.group.children.filter(m => m.visible);
@@ -447,7 +458,13 @@ try {
 
   // 6. Exact 14 stops pinned in order and values.
   assert.equal(signals.stops.length, 14, 'all fourteen approaches must match the baked roads');
-  PINNED_STOPS.forEach((want, i) => {
+  PINNED_STOPS.forEach((pin, i) => {
+    const moved = narrow ? undefined : SURVEYED_STOPS[i], want = { ...pin, ...moved, hw: moved ? 7.55 : pin.hw };
+    if (moved) {
+      const dx = moved.x - pin.x, dz = moved.z - pin.z;
+      close(dx * pin.dx + dz * pin.dz, 0, 0.15, `stop ${i} moves across the street, not along it`);
+      assert.ok(Math.hypot(dx, dz) < 2.5, `stop ${i} stays near the old one`);
+    }
     const got = signals.stops[i];
     assert.equal(got.junction.id, want.j, `stop ${i} junction`);
     assert.equal(got.phase, want.phase, `stop ${i} phase`);
