@@ -108,6 +108,39 @@ def buffer_poly(piece,roads):
         return [s['centre'][0]+s['normal'][0]*half,s['centre'][1]+s['normal'][1]*half]
     return Polygon([edge(piece['a']),edge(piece['b']),piece['b']['inner'],piece['a']['inner']])
 
+def fixed_posts():
+    def read(name):
+        return json.loads((ROOT/f'web/src/observed-{name}.json').read_bytes())
+    lamps=read('street-lamps')['areas']['pointtupper']
+    signals=[p for junction in read('signals')['junctions'].values() for p in junction['poles']]
+    return STRtree([Point(p['east'],p['north']) for p in lamps+signals]+
+                   [Point(p['at']) for p in read('road-signs')['signs'] if p.get('exact')])
+
+
+def clear_posts(pieces,narrowed):
+    posts=fixed_posts()
+    trim={}
+    for p in pieces:
+        for index in posts.query(poly(p),'dwithin',distance=.15):
+            base=posts.geometries[index]
+            edge=LineString([p['a']['outer'],p['b']['outer']])
+            q=edge.interpolate(edge.project(base))
+            cut=.2+sum((v-u)*n for v,u,n in zip(q.coords[0],base.coords[0],p['a']['normal']))
+            for s in [p['a'],p['b']]:
+                key=(p['run'],s['along'])
+                trim[key]=max(trim.get(key,0),cut)
+    # Borrow from the strip where trimming the outer edge would leave less than a metre.
+    for p in pieces:
+        for s in [p['a'],p['b']]:
+            cut=trim.get((p['run'],s['along']),0)
+            if not cut:continue
+            w=math.dist(s['inner'],s['outer'])
+            for side,amount in [('outer',cut),('inner',max(0,cut+1-w))]:
+                s[side]=[v-amount*n for v,n in zip(s[side],s['normal'])]
+            if s is p['a']:narrowed.append(dict(run=p['run'],along=s['along'],width=max(1,w-cut)))
+        if len(posts.query(poly(p),'dwithin',distance=.12)):raise ValueError('Slab hits a fixed post')
+
+
 def build_plan(area,inputs,low=False):
     roads=inputs['roads'];rmap={r['id']:r for r in roads};surfaces=road_surfaces(roads);road_shapes=[s['shape'] for s in surfaces];road_tree=STRtree(road_shapes)
     obstacles=inputs['obstacles'];effective=[Polygon(o['polygon']) for o in obstacles];obs_ids=[o['id'] for o in obstacles]
@@ -235,6 +268,7 @@ def build_plan(area,inputs,low=False):
             else:skipped.append({'run':component[0]['run'],'reason':'short-section','metres':metres})
             component=[]
         if p is not None:component.append(p)
+    if area=='pointtupper' and any('strips' in r for r in runs.values()):clear_posts(pieces,narrowed)
     # Width transitions share the smaller end width at adjoining sections.
     widths={}
     for p in pieces:
@@ -610,6 +644,8 @@ if __name__=='__main__':
         outputs=dict(cached.get('outputs',{}))
         if clev_plan:
             expected_inputs.update(clev_plan['inputs'])
+            for name in clev_plan['inputs']:
+                if name.startswith('web/src/observed-'):current[name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
             outputs.pop('web/src/sidewalks-plan-pointtupper.json', None)
             outputs.pop('web/src/sidewalks-packed-pointtupper.json', None)
             outputs.update(clev_plan['outputs'])
