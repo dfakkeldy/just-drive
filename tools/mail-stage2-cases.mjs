@@ -26,13 +26,13 @@ for (const [speed, severity] of [[0, 0], [.2, 0], [1, 1], [3, 2], [8, 3]]) {
   assert.equal(props.mail[0].motion.damage, severity, 'speed grades damage at ' + speed);
   assert.equal(props.downCount, severity === 3 ? 1 : 0);
   const m = new THREE.Matrix4(), meshes = props.group.children.flatMap(c => c.children);
-  meshes.find(m => m.name === 'arch').getMatrixAt(0, m);
+  meshes.find(m => m.userData.partKeys?.includes('box-0')).getMatrixAt(0, m);
   assert.ok(Math.abs(Math.hypot(m.elements[4], m.elements[5], m.elements[6]) - .28 * (severity >= 2 ? .65 : 1)) < 1e-7, 'dent squashes the box instance');
   if (severity > 0) assert.ok(Math.abs(m.elements[4]) > .02, 'impact visibly tilts the existing box instance');
   const settled = m.toArray();
   props.update(camera, 20);
   assert.equal(props.mail[0].motion.damage, severity, 'damage persists for the shift');
-  meshes.find(m => m.name === 'arch').getMatrixAt(0, m);
+  meshes.find(m => m.userData.partKeys?.includes('box-0')).getMatrixAt(0, m);
   assert.deepEqual(m.toArray(), settled, 'settled damage does not spring upright later');
   assert.deepEqual(props.group.children.flatMap(c => c.children).map(m => [m.uuid, m.count]), inventory, 'damage adds no meshes or instances');
   props.resetShift(); props.update(camera, 0);
@@ -43,7 +43,7 @@ for (const [speed, severity] of [[0, 0], [.2, 0], [1, 1], [3, 2], [8, 3]]) {
 for (const heading of [0, 67, 180, 270]) for (const tilt of [-10, 0, 8]) for (const speed of [0, 1, 3, 8]) {
   const props = make([box(0, { heading, tilt })]);
   props.hitCar(0, 0, 0, speed, 0, 0, 0, CAR_SPEC); props.update(camera, 2);
-  const mesh = props.group.children.flatMap(c => c.children).find(m => m.name === 'arch');
+  const mesh = props.group.children.flatMap(c => c.children).find(m => m.userData.partKeys?.includes('box-0'));
   const matrix = new THREE.Matrix4(); mesh.getMatrixAt(0, matrix);
   const a = new THREE.Vector3(0, 0, 2).applyMatrix4(matrix), b = new THREE.Vector3(0, 0, -2).applyMatrix4(matrix);
   assert.equal(props.mailHit(a.x, a.y, a.z, b.x, b.y, b.z, false, undefined, () => 'opening'), 0, 'opening follows the drawn box, including tilt, dent and fall');

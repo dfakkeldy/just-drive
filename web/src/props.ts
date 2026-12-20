@@ -524,7 +524,7 @@ export class Props {
       geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count * 3).fill(1), 3));
       this.templates.set(shape, geo);
     }
-    const batch = TALL.has(key) ? key : shape;
+    const batch = TALL.has(key) || (shape === 'arch' && !this.terrain.low) ? key : shape;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rz), new THREE.Vector3(sx, sy, sz));
     parts.push({ key, matrix: m, color, shape, batch });

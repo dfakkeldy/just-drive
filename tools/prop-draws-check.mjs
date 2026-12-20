@@ -48,7 +48,7 @@ function verify(meshes, expected) {
 for (const low of [true, false]) {
   const mailboxOnly = scene(low, null, 1).meshes;
   assert.equal(mailboxOnly.length, 2, 'one arch and one box batch without poles');
-  for (const [equipped, count, draws] of [[false, 0, 3], [true, 0, 4], [true, 3, low ? 6 : 7]]) {
+  for (const [equipped, count, draws] of [[false, 0, 3], [true, 0, 4], [true, 3, low ? 6 : 9]]) {
     const { props, meshes } = scene(low, equipped, count);
     const g = props.templates.get('pole'), indices = g.index.array;
     assert.equal(indices.length / 3, 24, 'pole triangle count');
@@ -70,6 +70,10 @@ for (const low of [true, false]) {
     assert.equal(meshes.length, draws, low ? 'phone draws' : 'desktop draws');
     const meshFor = key => meshes.find(m => m.userData.partKeys.includes(key));
     if (count) {
+      const arches = ['box-0', 'box-1', 'box-2'].map(meshFor);
+      assert.equal(new Set(arches).size, low ? 1 : 3);
+      assert.ok(arches.every(m => m.geometry === props.templates.get('arch')));
+      assert.deepEqual(arches.map(m => m.name), low ? ['arch', 'arch', 'arch'] : ['box-0', 'box-1', 'box-2']);
       assert.ok(meshFor('lamp') === meshFor('insulator'));
       assert.equal(meshFor('lamp') === meshFor('wood'), low);
     }
