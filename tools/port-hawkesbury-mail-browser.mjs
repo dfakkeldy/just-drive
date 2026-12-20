@@ -92,10 +92,11 @@ for (const url of urls) {
         if (inside(V[0] + s.x, V[1] - s.z)) sitesInside++;
       }
       const poX = 627806.27 - V[0], poZ = V[1] - 5052413.92;
-      const cellName = 'Props cell ' + Math.floor(poX / 256) + ',' + Math.floor(poZ / 256);
+      const centre = x => (Math.floor(x / 256) + .5) * 256;
+      const cellName = 'Props cell ' + centre(poX) + ',' + centre(poZ);
       const cellMeshes = [];
       mmm.props.group.traverse(o => {
-        if (o.isInstancedMesh && o.parent?.name === cellName) cellMeshes.push(o.name);
+        if (o.isInstancedMesh && o.parent?.name === cellName) cellMeshes.push(...(o.userData.partKeys ?? [o.name]));
       });
       return { mailInside, mailOutside, sitesInside, cellMeshes };
     })(${JSON.stringify(boundary.ring)}, ${JSON.stringify(boundary.bounds)})`);
@@ -103,6 +104,7 @@ for (const url of urls) {
     assert.equal(mailAudit.mailInside, 0, `${level}: ZERO roadside mailboxes inside Town of Port Hawkesbury`);
     assert.ok(mailAudit.mailOutside >= 600, `${level}: outside-town mailboxes preserved (${mailAudit.mailOutside})`);
     assert.equal(mailAudit.sitesInside, 0, `${level}: zero community boxes or mail drops inside Town of Port Hawkesbury`);
+    assert.ok(mailAudit.cellMeshes.length, `${level}: found instances in the Post Office cell`);
     assert.ok(!mailAudit.cellMeshes.includes('cabinet'), `${level}: no community mailbox cabinet drawn in town`);
     assert.ok(!mailAudit.cellMeshes.includes('post') && !mailAudit.cellMeshes.includes('wood'), `${level}: no mailbox posts drawn in town`);
 
