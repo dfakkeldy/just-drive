@@ -149,7 +149,7 @@ void main() {
     vec2 g = vec2(artAngle(d.z, d.x) * 40.0 * max(cos(asin(clamp(d.y, -1.0, 1.0))), 0.15), asin(clamp(d.y, -1.0, 1.0)) * 40.0);
     vec2 id = floor(g); float r = artHash(id);
     vec2 at = vec2(artHash(id + 3.1), artHash(id + 7.7)) * 0.7 + 0.15;
-    col = mix(col, art_sun(mood), clear * step(0.86, r) * (1.0 - smoothstep(0.03, 0.06, length(fract(g) - at) / (0.6 + 2.5 * (r - 0.86) / 0.14))));
+    col = mix(col, art_sun(mood), clear * step(0.86, r) * (1.0 - smoothstep(0.03, 0.06, length(fract(g) - at) / (0.6 + 2.5 * max(r - 0.86, 0.0) / 0.14))));
   }
   if (d.y > 0.0 && d.y < 0.7) {
     vec2 p = vec2(artAngle(d.z, d.x), asin(d.y)) * 57.2958;
@@ -170,11 +170,12 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => /* glsl */ `
   vec2 p = world.xz;
   vec3 col = mix(art_deep(mood), art_water(mood), (1.0 - smoothstep(0.02, 0.35, v.y)) * 0.85 + 0.15);
   ${mirror ? `#if defined(SEA_WATER) && !defined(LOW)
-  if (reflectionOn > 0.5) {
+  float tidal = 1.0 - smoothstep(0.6, 2.0, abs(world.y - seaLevel));   // the mirror is the sea's, not a pond's on a hill
+  if (reflectionOn > 0.5 && tidal > 0.0) {
     vec2 uv = vec2(gl_FragCoord.x, waterViewport.y - gl_FragCoord.y) / waterViewport;
     uv.x += 0.004 * sin(p.y * 0.9 + time);
     vec4 land = texture2D(tReflection, clamp(uv, reflectionTexel * 0.5, 1.0 - reflectionTexel * 0.5));
-    col = mix(col, land.rgb, land.a * ${num(s.waves.mirror)});
+    col = mix(col, land.rgb, land.a * tidal * ${num(s.waves.mirror)});
   }
 #endif` : ''}
   float line = 0.0;
@@ -248,7 +249,7 @@ export function restyle(source: string, s: ArtStyle): string {
   return mix(grove, mean, smoothstep(6.0, 30.0, sqrt(footprint.x * footprint.y)));`);
   // Roads: one clear colour each, and whole lines. The shape, the width and the lines' places are the land's own.
   // (The 1884 land has no `roadPaint`: eras/cart-programs.ts.)
-  for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(roadDone)) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
+  for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
       float most = max(surface.r, surface.g), mark = smoothstep(0.14, 0.34, most);
       surface = mix(${land(s.road.asphalt)} * clamp(0.75 + 4.5 * artLum(surface), 0.6, 1.15), mix(${land(s.road.white)}, ${land(s.road.yellow)}, smoothstep(0.25, 0.5, (surface.g - surface.b) / max(most, 0.01))), mark);
     } else if (rkind < 5.5) surface = mix(surface, ${land(s.road.gravel)} * clamp(artLum(surface) / 0.2, 0.45, 1.15), 0.85);

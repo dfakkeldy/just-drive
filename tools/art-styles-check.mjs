@@ -57,7 +57,7 @@ function shaders(text){
     assert.ok(far.includes('vec3 silhouette = art_far('),`${id}: far land`);
     const cart=restyle(TERRAIN_FRAG.replaceAll(' * roadPaint',''),style);
     assert.ok(cart.includes('mark = smoothstep('),`${id}: the 1884 roads`);
-    assert.equal(restyle(land,style).split('float artGrain(').length,land.split('float artGrain(').length,'a second pass adds nothing twice');
+    assert.equal(restyle(land,style),land,'a second pass changes nothing');assert.equal(restyle(cart,style),cart,'a second pass changes nothing in 1884');
     assert.equal(restyle('void main() {}',style),'void main() {}','an unknown shader is left alone');
   }
 }
@@ -100,6 +100,7 @@ if(process.argv.includes('--mutations')){
     ['lakes lost',1,"'vec3 inlandWaterColor(","'vec3 inlandWaterColour("],
     ['roads lost',1,"onRoad * roadPaint);', ","onRoad * roadPaints);', "],
     ['1884 roads lost',1,"surface, onRoad);'","surface, onRoads);'"],
+    ['roads coloured twice',1," && !out.includes('float most = max(surface.r, surface.g)')",''],
     ['grain kept',1,"float vnoise(vec2 p) { return ${","float vnoise(vec2 p) { return artGrain(p) + ${"],
     ['far land lost',1,"swap('vec3 silhouette","swap('vec3  silhouette"],
     ['one sea lost',1,"depthHint, float footprint) {'","depthHint, float foot) {'"],

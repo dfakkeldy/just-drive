@@ -76,7 +76,7 @@ export function artStyleSetting(panel: HTMLElement | null, before: HTMLElement |
     const query = new URLSearchParams(location.search);
     query.delete('style');
     // Places with no mail route are drive-around in every mode. The address must say so, for the next page's `ART`.
-    if (want) query.set('mode', 'explore');
+    if (want) { query.set('mode', 'explore'); query.delete('daily'); }
     if (!saved && want) query.set('style', want);   // a browser that will not save still gets the choice, for this visit
     go(query.toString());
   });
