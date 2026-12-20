@@ -251,6 +251,7 @@ const LOW = quality.low;
 // A test of a richer look (?leaves=1): leaf clumps on the trees.
 treeLook.leafy = params.get('leaves') === '1';
 treeLook.oneSample = FINISH.oneSample;
+treeLook.art = ART !== null;
 const ERA = readEra(params, baseArea.id, SITE.era);
 const AREA = areaInEra(baseArea, ERA);
 const tourRaw = params.get('tour')?.trim().toLowerCase() ?? '';
@@ -3552,7 +3553,8 @@ const finishTest = { samples: FINISH.samples,
   type: params.get('finishType') === 'byte' ? THREE.UnsignedByteType : undefined, smooth: params.has('finishSmooth') ? params.get('finishSmooth') === '1' : undefined };
 const finish = FINISH.mode ? new Finish(renderer, FINISH.mode, LOW, !!nightLook, FINISH.clouds ? shared as unknown as CloudLight : null, finishTest, artFinish) : null;
 // The interiors do not go through the pass. On a canvas without edge samples they bring their own.
-const interiorDraw = !LOW && !FINISH.canvasSamples ? new EdgeSamples(renderer).draw : undefined;
+const plainInterior = !LOW && !FINISH.canvasSamples ? new EdgeSamples(renderer).draw : undefined;
+const interiorDraw = artFinish ? artFinish.room(plainInterior) : plainInterior;   // a room keeps today's picture in every style
 // The cost check times one world draw from here (dev server only).
 const drawProbe: { before?: () => void; after?: () => void } | null = import.meta.env.DEV && finish ? {} : null;
 // The water check reads the depth of the world just drawn: the pass keeps that in its own picture.

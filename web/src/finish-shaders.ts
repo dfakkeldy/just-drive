@@ -67,7 +67,6 @@ const UNTONE = (exposure: number) => `
   }`;
 /** A colour the canvas shows without the tone curve (a scene's background), run backwards through the curve in place. */
 export function untoneColor(color: THREE.Color, exposure: number): THREE.Color {
-  if (ART) return color;   // an art style has no film curve to undo
   const o = [1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602];   // rows of the curve's output matrix
   const i = [0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777];        // rows of its input matrix
   const solve = (m: number[], v: number[]) => new THREE.Vector3(...v).applyMatrix3(new THREE.Matrix3().set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]).invert()).toArray();

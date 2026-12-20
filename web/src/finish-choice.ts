@@ -56,12 +56,15 @@ export function savedFinish(): boolean {
 }
 
 /** `low` and `touch` are the page's detail and device; `saved` is the switch (false = turned off). An art style (`art`)
- * takes the pass for its outline and draws its own clouds. In Low detail it goes without: the pass is one draw and two
- * pictures over the phone's limits. finish=1 shows it there. */
+ * takes the pass for its outline and draws its own clouds. Phones, touch and Low detail go without, as in today's look: the
+ * pass is one draw and two pictures over the phone's limits. finish=1 shows it there; finish=0 takes it away anywhere. */
 export function finishChoice(params: URLSearchParams, touch: boolean, low: boolean, saved: boolean, art = false): FinishChoice {
-  if (art && (!low || params.get('finish') === '1')) return { mode: 'on', offered: false, samples: 0, low, clouds: false, canvasSamples: false, oneSample: !low };
   const asked = params.get('finish');
   const offered = !touch && !low;
+  if (art) {
+    const on = asked === '1' || offered && asked !== '0';
+    return { mode: on ? 'on' : null, offered: false, samples: on ? 0 : undefined, low, clouds: false, canvasSamples: !on && !low, oneSample: on && !low };
+  }
   const flagged: FinishMode | null = asked === '1' ? 'on' : asked === '2' ? 'small' : asked === 'ao' || asked === 'plain' ? asked : null;
   const byDefault = asked === null && offered && saved;
   const mode = byDefault ? 'on' : flagged;

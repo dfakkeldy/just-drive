@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import type { ArtStyleId } from './art-style-choice';
+import type { SceneDraw } from './finish';
 import { STYLES, type ArtAir, type ArtStyle } from './art-styles';
 
 const vec = (hex: number, scale = 1): string => {
@@ -42,6 +43,9 @@ float artNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(artHash(i), artHash(i + vec2(1.0, 0.0)), f.x), mix(artHash(i + vec2(0.0, 1.0)), artHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+// Never asked for the angle or the direction of nothing: both are undefined in GLSL.
+float artAngle(float y, float x) { return atan(y, abs(x) < 1e-6 ? 1e-6 : x); }
+vec2 artWay(vec2 v) { float l = length(v); return l > 1e-5 ? v / l : vec2(1.0, 0.0); }
 // x = dusk, y = night, z = grey weather, each 0 to 1.
 vec4 artMood(vec3 sunC, vec3 skyC) {
   float night = 1.0 - smoothstep(0.03, 0.55, artLum(sunC));
@@ -133,21 +137,22 @@ void main() {
   vec3 col = artSkyAt(d, sunDir, mood);
   float day = 1.0 - mood.y, around = acos(clamp(dot(d, sunDir), -1.0, 1.0)) * 57.2958;
   // Rays and the disc belong to the real place of the sun.
-  vec3 side = normalize(cross(sunDir, vec3(0.0, 1.0, 0.0)) + 1e-5), up = cross(side, sunDir);
-  float turn = atan(dot(d, up), dot(d, side));
-  float ray = smoothstep(-0.12, 0.12, sin(turn * 15.0)) * smoothstep(70.0, 8.0, around);
+  vec2 level = artWay(sunDir.xz);
+  vec3 side = vec3(-level.y, 0.0, level.x), up = cross(side, sunDir);
+  float turn = artAngle(dot(d, up), dot(d, side));
+  float ray = smoothstep(-0.12, 0.12, sin(turn * 15.0)) * (1.0 - smoothstep(8.0, 70.0, around));
   col = mix(col, art_sun(mood), ray * ${num(s.sun.rays)} * day * (1.0 - mood.z));
   float disc = 1.0 - smoothstep(${num(s.sun.size)} - 0.06, ${num(s.sun.size)} + 0.06, around);
   col = mix(col, art_sun(mood), disc * day * (1.0 - 0.75 * mood.z));
   float clear = mood.y * smoothstep(0.02, 0.2, d.y) * ${num(s.stars)};
   if (clear > 0.0) {
-    vec2 g = vec2(atan(d.z, d.x) * 40.0 * max(cos(asin(clamp(d.y, -1.0, 1.0))), 0.15), asin(clamp(d.y, -1.0, 1.0)) * 40.0);
+    vec2 g = vec2(artAngle(d.z, d.x) * 40.0 * max(cos(asin(clamp(d.y, -1.0, 1.0))), 0.15), asin(clamp(d.y, -1.0, 1.0)) * 40.0);
     vec2 id = floor(g); float r = artHash(id);
     vec2 at = vec2(artHash(id + 3.1), artHash(id + 7.7)) * 0.7 + 0.15;
     col = mix(col, art_sun(mood), clear * step(0.86, r) * (1.0 - smoothstep(0.03, 0.06, length(fract(g) - at) / (0.6 + 2.5 * (r - 0.86) / 0.14))));
   }
   if (d.y > 0.0 && d.y < 0.7) {
-    vec2 p = vec2(atan(d.z, d.x), asin(d.y)) * 57.2958;
+    vec2 p = vec2(artAngle(d.z, d.x), asin(d.y)) * 57.2958;
     p.x += time * 0.02;
     float bank = max(artCloudBank(p, 30.0, 7.0, 11.0), artCloudBank(p + vec2(13.0, 0.0), 45.0, 18.0, 47.0));
     col = mix(col, art_cloud(mood), bank * ${num(s.clouds)} * 0.9);
@@ -163,7 +168,7 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => /* glsl */ `
   vec3 v = normalize(cam - world);
   float dist = length(cam - world), across = dist * 0.0011 / max(v.y, 0.02);   // metres of water in one pixel, going away
   vec2 p = world.xz;
-  vec3 col = mix(art_deep(mood), art_water(mood), smoothstep(0.35, 0.02, v.y) * 0.85 + 0.15);
+  vec3 col = mix(art_deep(mood), art_water(mood), (1.0 - smoothstep(0.02, 0.35, v.y)) * 0.85 + 0.15);
   ${mirror ? `#if defined(SEA_WATER) && !defined(LOW)
   if (reflectionOn > 0.5) {
     vec2 uv = vec2(gl_FragCoord.x, waterViewport.y - gl_FragCoord.y) / waterViewport;
@@ -185,7 +190,7 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => /* glsl */ `
   }
   col = mix(col, art_glint(mood), line * ${num(s.waves.lines)} * 0.75);
   // The sun's path: dashes of light that gather toward the sun.
-  vec2 toSun = normalize(sunDir.xz + 1e-5), away = normalize(-v.xz + 1e-5);
+  vec2 toSun = artWay(sunDir.xz), away = artWay(-v.xz);
   float path = pow(max(dot(toSun, away), 0.0), 60.0) * (1.0 - smoothstep(0.1, 0.5, v.y)) * (1.0 - mood.y) * (1.0 - 0.8 * mood.z);
   float dash = step(0.62 - 0.25 * path, artNoise(vec2(dot(p, vec2(-toSun.y, toSun.x)) * 0.25, dot(p, toSun) * 0.9 / (1.0 + dist * 0.01)) + time * 0.4));
   col = mix(col, art_sun(mood), path * dash * ${num(s.waves.path)});
@@ -206,7 +211,7 @@ export function restyle(source: string, s: ArtStyle): string {
   const swap = (from: string, to: string) => { out = out.split(from).join(to); };
   const land = (hex: number) => vec(hex, 1 / LAND_GAIN);
   // The fine grain of every surface comes from one noise function.
-  if (out.includes('float vnoise(vec2 p) {')) {
+  if (out.includes('float vnoise(vec2 p) {') && !out.includes('float artGrain(')) {
     swap('float vnoise(vec2 p) {', 'float artGrain(vec2 p) {');
     swap('float fbm(vec2 p) {', `float vnoise(vec2 p) { return ${s.grain > 0 ? `mix(0.5, artGrain(p), ${num(s.grain)})` : '0.5'}; }\nfloat fbm(vec2 p) {`);
   }
@@ -242,8 +247,8 @@ export function restyle(source: string, s: ArtStyle): string {
   vec3 mean = ${land(g.conifer)} * con + ${land(g.red)} * red + ${land(g.gold)} * yel;
   return mix(grove, mean, smoothstep(6.0, 30.0, sqrt(footprint.x * footprint.y)));`);
   // Roads: one clear colour each, and whole lines. The shape, the width and the lines' places are the land's own.
-  const roadDone = '    albedo = mix(albedo, surface, onRoad * roadPaint);';
-  if (out.includes(roadDone)) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
+  // (The 1884 land has no `roadPaint`: eras/cart-programs.ts.)
+  for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(roadDone)) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
       float most = max(surface.r, surface.g), mark = smoothstep(0.14, 0.34, most);
       surface = mix(${land(s.road.asphalt)} * clamp(0.75 + 4.5 * artLum(surface), 0.6, 1.15), mix(${land(s.road.white)}, ${land(s.road.yellow)}, smoothstep(0.25, 0.5, (surface.g - surface.b) / max(most, 0.01))), mark);
     } else if (rkind < 5.5) surface = mix(surface, ${land(s.road.gravel)} * clamp(artLum(surface) / 0.2, 0.45, 1.15), 0.85);
@@ -259,10 +264,11 @@ ${roadDone}`);
   return out;
 }
 
-/** The lit three.js materials. `directionalLights[0]` is the sun; a scene without one (a room) keeps its own light. */
+/** The lit three.js materials. `directionalLights[0]` is the sun. A room has lamps and windows of its own, so its
+ * materials are marked ART_ROOM (`room` below) and keep today's picture. */
 const OPAQUE = /* glsl */ `
 #if defined(LAMBERT) || defined(PHONG) || defined(STANDARD)
-#if NUM_DIR_LIGHTS > 0
+#if NUM_DIR_LIGHTS > 0 && !defined(ART_ROOM)
 {
   vec3 artOwn = max(material.diffuseColor, vec3(0.0005));
   vec3 artSun = directionalLights[0].color, artSky = vec3(0.0);
@@ -291,6 +297,8 @@ const OPAQUE = /* glsl */ `
 export interface ArtFinish {
   shade: number; glow: number; from: number; corners: number; grain: number; shadeTint: THREE.Color;
   fragment(source: string): string;
+  /** Draw a room in today's picture: `draw` is how it is drawn without a style. */
+  room(draw?: SceneDraw): SceneDraw;
 }
 
 export interface ArtLight { sunDir: THREE.IUniform; sunColor: THREE.IUniform; skyColor: THREE.IUniform; time: THREE.IUniform }
@@ -299,22 +307,37 @@ export interface ArtLight { sunDir: THREE.IUniform; sunColor: THREE.IUniform; sk
 export function installArtStyle(id: ArtStyleId, renderer: THREE.WebGLRenderer, light: () => ArtLight): ArtFinish {
   const s = STYLES[id], shared = glsl(s), chunks = THREE.ShaderChunk as Record<string, string>;
   chunks.common += shared;
-  chunks.opaque_fragment = OPAQUE + chunks.opaque_fragment + `\n#ifdef ART_TREE\ngl_FragColor.a = ${num(s.ink.trees)};   // how much outline (see artInk)\n#endif\n`;
+  chunks.opaque_fragment = OPAQUE + chunks.opaque_fragment + `\n#if defined(ART_TREE) && !defined(ALPHA_TO_COVERAGE) && NUM_CLIPPING_PLANES == 0\ngl_FragColor.a = ${num(s.ink.trees)};   // how much outline (see artInk); the water's mirror (clipped) needs the real value\n#endif\n`;
   const tone = shared.slice(shared.indexOf('vec3 artTone('), shared.indexOf('// ---- end of art style'));
   chunks.tonemapping_pars_fragment = chunks.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
-    tone.replace('artTone', 'artToneOut') + 'vec3 CustomToneMapping( vec3 color ) { return artToneOut( color ); }');
+    tone.replace('artTone', 'artToneOut') + 'vec3 CustomToneMapping( vec3 color ) { return artToneOut( color * toneMappingExposure ); }');
   renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = 1;
   THREE.ShaderMaterial.prototype.onBeforeCompile = function (shader) {
     const sky = this.name === 'SkyShader' ? 'normalize(vWorldPosition - cameraPosition)' : this.name === 'night sky' ? 'vDir' : null;
+    // Grass takes its colour from the ground in its vertex shader.
+    if (shader.vertexShader.includes('vec3 groundColor(')) shader.vertexShader = restyle(shader.vertexShader, s);
     if (!sky) { shader.fragmentShader = restyle(shader.fragmentShader, s); return; }
     const { sunDir, sunColor, skyColor, time } = light();
     Object.assign(shader.uniforms, { sunDir, sunColor, skyColor, time });
     const own = sky === 'vDir' ? 'vDir' : 'vWorldPosition';
     shader.fragmentShader = SKY_FRAG(s).replace('varying vec3 ART_DIR;', `varying vec3 ${own};`).replace('ART_DIR', own === 'vDir' ? own : 'vWorldPosition - cameraPosition');
   };
-  const { ink, finish } = s;
+  const { ink, finish } = s, marked = new WeakSet<THREE.Material>();
+  const markRoom = (scene: THREE.Scene) => scene.traverse(object => {
+    const own = (object as THREE.Mesh).material;
+    for (const material of Array.isArray(own) ? own : own ? [own] : []) {
+      if (marked.has(material)) continue;
+      marked.add(material);
+      material.defines = { ...material.defines, ART_ROOM: '' }; material.needsUpdate = true;
+    }
+  });
   return {
+    room: draw => (scene, camera) => {
+      markRoom(scene);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      try { if (draw) draw(scene, camera); else renderer.render(scene, camera); } finally { renderer.toneMapping = THREE.CustomToneMapping; }
+    },
     ...finish, shadeTint: new THREE.Color(s.air.day.shade),
     fragment: source => source
       .replace('void main() {', `${tone}
@@ -322,12 +345,12 @@ export function installArtStyle(id: ArtStyleId, renderer: THREE.WebGLRenderer, l
 // road, a wall or a roof at any angle, and is not zero where a surface bends or ends.
 float artInk(float here) {
   if (here >= 1.0) return 0.0;
-  float z = metres(here), most = 0.0, nearest = z, drawn = texture(tScene, vUv).a;
+  float z = max(metres(here), 1e-3), most = 0.0, nearest = z, drawn = texture(tScene, vUv).a;
   vec2 d = uTexel * max(1.0, ${num(ink.width)} * (1.0 / uTexel.y) / 1080.0);
   for (int i = 0; i < 2; i++) {
     vec2 o = i == 0 ? vec2(d.x, 0.0) : vec2(0.0, d.y);
     float a = texture(tDepth, vUv + o).r, b = texture(tDepth, vUv - o).r;
-    float za = a >= 1.0 ? 1e9 : metres(a), zb = b >= 1.0 ? 1e9 : metres(b), ra = z / za, rb = z / zb;
+    float za = a >= 1.0 ? 1e9 : max(metres(a), 1e-3), zb = b >= 1.0 ? 1e9 : max(metres(b), 1e-3), ra = z / za, rb = z / zb;
     if (za < nearest * 0.98) { nearest = za; drawn = texture(tScene, vUv + o).a; }
     if (zb < nearest * 0.98) { nearest = zb; drawn = texture(tScene, vUv - o).a; }
     most = max(most, abs(ra + rb - 2.0));

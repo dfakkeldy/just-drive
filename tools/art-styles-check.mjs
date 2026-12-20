@@ -24,6 +24,7 @@ function choice(text){
   assert.equal(pick('style=today',true,'poster'),null,'style=today shows today\'s look once');
   assert.equal(pick('style=nothing'),null,'an unknown name');
   assert.equal(pick('style=poster',false,'poster'),null,'the mail game keeps its look');
+  assert.equal(pick('daily=1&mode=explore&style=poster',true,'poster'),null,'Today\'s run is the mail game');
   globalThis.location={search:'?mode=explore&style=poster'};let went=null;const warn=console.warn;console.warn=()=>{};
   artStyleFailed(Error('test'),q=>{went=q;});console.warn=warn;
   assert.ok(went.startsWith('mode=explore'),'a lost file keeps the rest of the address');
@@ -42,9 +43,10 @@ function shaders(text){
       [land,'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {','artNoise'],
       [land,'vec3 leafColor(float r, float v, float turned, float dull, float red, float yel) {','vec3 c = mix(vec3('],
       [land,'vec3 farForest(vec2 p, float red, float yel, vec2 footprint) {','vec3 grove'],
-      [land,'float vnoise(vec2 p) {','return '],
+      [land,'float vnoise(vec2 p) {',style.grain>0?'artGrain(p)':'return 0.5;'],
     ])assert.ok(body(source,head).includes(own),`${id}: ${head} is not in the style`);
-    assert.match(sea,/vec3 waterColor\([^)]*\) \{\s*vec4 mood/,`${id}: the sea`);
+    for(const head of ['vec3 waterColor(vec3 world, vec3 cam, float depthHint) {','vec3 waterColor(vec3 world, vec3 cam, float depthHint, float footprint) {'])
+      assert.match(body(sea,head),/^\s*vec4 mood/,`${id}: the sea, ${head}`);
     assert.match(land,/vec3 inlandWaterColor\([^)]*\) \{\s*vec4 mood/,`${id}: lakes and rivers`);
     assert.ok(land.includes('surface = mix(vec3(')&&land.includes('mark'),`${id}: road paint`);
     assert.ok(land.includes('vec3 col = artShade('),`${id}: land light`);
@@ -52,6 +54,10 @@ function shaders(text){
     const grass=restyle(read('grass.ts'),style),rock=restyle(COAST_BLOCK_FRAG,style),far=restyle(read('far-land.ts'),style);
     assert.ok(grass.includes('applyFog(artShade(')&&grass.includes('vec4(col, 0.0)'),`${id}: grass`);
     assert.ok(rock.includes('applyFog(artShade('),`${id}: shore rocks`);
+    assert.ok(far.includes('vec3 silhouette = art_far('),`${id}: far land`);
+    const cart=restyle(TERRAIN_FRAG.replaceAll(' * roadPaint',''),style);
+    assert.ok(cart.includes('mark = smoothstep('),`${id}: the 1884 roads`);
+    assert.equal(restyle(land,style).split('float artGrain(').length,land.split('float artGrain(').length,'a second pass adds nothing twice');
     assert.equal(restyle('void main() {}',style),'void main() {}','an unknown shader is left alone');
   }
 }
@@ -61,33 +67,45 @@ function onDemand(main){
   for(const file of ['art-style','art-styles'])for(const m of main.matchAll(new RegExp(`^import (?!type ).*'\\./${file}'`,'gm')))assert.fail('static import: '+m[0]);
   assert.match(main,/ART \? await import\('\.\/art-style'\)/);
   const {outputFiles}=buildSync({stdin:{contents:"import { ART } from './art-style-choice';\nif (ART) import('./art-style');",resolveDir:dir,loader:'ts'},bundle:true,splitting:true,format:'esm',outdir:'/unused',write:false,external:['three']});
-  assert.ok(!outputFiles.find(f=>f.path.endsWith('stdin.js')).text.includes('artMood'),'style text is in the first download');
+  const first=outputFiles.find(f=>f.path.endsWith('stdin.js')).text;
+  assert.ok(!first.includes('artMood')&&!first.includes('conifer'),'style text or settings are in the first download');
 }
 
 function phone(text){
-  const {finishChoice}=load(text,'finish-choice.ts'),at=(low,q='')=>finishChoice(new URLSearchParams(q),low,low,true,true);
+  const {finishChoice}=load(text,'finish-choice.ts'),at=(low,q='',touch=low)=>finishChoice(new URLSearchParams(q),touch,low,true,true);
   assert.equal(at(false).mode,'on','a computer draws the outline');assert.equal(at(false).clouds,false,'a style draws its own clouds');
   assert.equal(finishChoice(new URLSearchParams(),false,false,false,true).mode,'on','the finish switch does not take the outline away');
+  assert.equal(at(false,'',true).mode,null,'touch at full detail has no pass either: it can fall back to Low without a new page');
+  assert.equal(at(false,'finish=0').mode,null,'finish=0');assert.equal(at(false,'finish=0').canvasSamples,true,'finish=0 keeps the canvas edge samples');
+  for(const q of ['finish=2&clouds=1','finish=ao&clouds=1','clouds=1'])assert.equal(at(true,q).clouds,false,'real clouds in a style: '+q);
   assert.equal(at(true).mode,null,'a phone has no room for the pass');assert.equal(at(true,'finish=1').mode,'on','finish=1 shows it there');
 }
 
 const three=readFileSync(new URL('../web/node_modules/three/src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js',import.meta.url),'utf8');
 assert.ok(three.includes('vec3 CustomToneMapping( vec3 color ) { return color; }'),'three.js changed the tone curve\'s place');
 const final=read('finish.ts');assert.ok(final.includes('  col = aces(col);'),'finish.ts: the tone curve line');
+const places=JSON.parse(readFileSync(new URL('./art-style-places.json',import.meta.url),'utf8'));
+assert.deepEqual(Object.keys(places),['village','cliffs','strait','road','night'],'the five places');
+for(const q of Object.values(places))assert.ok([...new URLSearchParams(q).keys()].some(k=>k==='cam'||k==='road'),'a place needs a camera or a road: '+q);
 const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')]];
 for(const [test,text] of parts)test(text);
 console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone');
 if(process.argv.includes('--mutations')){
   for(const [name,part,from,to] of [
-    ['mail game gets a style',0,'if (!drive) return null;',''],
+    ['mail game gets a style',0,"if (!drive || params.get('daily') === '1') return null;","if (params.get('daily') === '1') return null;"],
+    ['Today\'s run gets a style',0," || params.get('daily') === '1'",''],
     ['saved style ignored',0,": saved)",": null)"],
     ['lost file loops',0,"query.set('style', 'today')","query.delete('style')"],
     ['land light lost',1,"swap('  vec3 col = albedo * light","swap('  vec3 col = albedo  * light"],
     ['lakes lost',1,"'vec3 inlandWaterColor(","'vec3 inlandWaterColour("],
-    ['roads lost',1,"'    albedo = mix(albedo, surface, onRoad * roadPaint);'","'    albedo = mix(albedo, surface, onRoad);'"],
+    ['roads lost',1,"onRoad * roadPaint);', ","onRoad * roadPaints);', "],
+    ['1884 roads lost',1,"surface, onRoad);'","surface, onRoads);'"],
+    ['grain kept',1,"float vnoise(vec2 p) { return ${","float vnoise(vec2 p) { return artGrain(p) + ${"],
+    ['far land lost',1,"swap('vec3 silhouette","swap('vec3  silhouette"],
+    ['one sea lost',1,"depthHint, float footprint) {'","depthHint, float foot) {'"],
     ['grass outlined',1,"'gl_FragColor = vec4(col, 0.0);'","'gl_FragColor = vec4(col, 1.0);'"],
     ['style always loaded',2,"import { ART, ART_OFFERED","import { STYLES } from './art-styles';\nimport { ART, ART_OFFERED"],
-    ['phone gets the pass',3,"art && (!low || params.get('finish') === '1')",'art'],
+    ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
     const [test,text]=parts[part];assert.ok(text.includes(from),'mutation anchor: '+name);
     assert.throws(()=>test(text.replace(from,()=>to)),{name:'AssertionError'},'survived: '+name);console.log('KILLED '+name);

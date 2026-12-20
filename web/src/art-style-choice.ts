@@ -25,9 +25,9 @@ export const ART_OFFERED = false;
 const KEY = 'mmm.style';
 const known = (value: string | null | undefined): ArtStyleId | null => ART_STYLES.find(style => style.id === value)?.id ?? null;
 
-/** `drive` is true in the drive-around mode. An unknown name in the address gives today's look. */
+/** `drive` is true in the drive-around mode; Today's run (?daily=1) is the mail game whatever the mode says. An unknown name in the address gives today's look. */
 export function artStyleChoice(params: URLSearchParams, drive: boolean, saved: string | null): ArtStyleId | null {
-  if (!drive) return null;
+  if (!drive || params.get('daily') === '1') return null;
   return known(params.has('style') ? params.get('style') : saved);
 }
 
@@ -75,6 +75,8 @@ export function artStyleSetting(panel: HTMLElement | null, before: HTMLElement |
     if (!saved && !want && known(qualityStore().read(KEY))) { list.value = current ?? ''; list.disabled = true; note.textContent = SAVE_BLOCKED; return; }
     const query = new URLSearchParams(location.search);
     query.delete('style');
+    // Places with no mail route are drive-around in every mode. The address must say so, for the next page's `ART`.
+    if (want) query.set('mode', 'explore');
     if (!saved && want) query.set('style', want);   // a browser that will not save still gets the choice, for this visit
     go(query.toString());
   });
