@@ -19,7 +19,8 @@ export interface Road {
   bridge: boolean;
   washboard?: boolean;
   modernOnly?: boolean;
-  pavement?: 'double-yellow' | 'worn' | 'gravel';
+  taper?: [number, number];
+  pavement?: 'lane-paint' | 'double-yellow' | 'worn' | 'gravel';
   correction?: string;   // set by the land tools, for example 'width:Reeves Street' on a street with its surveyed width
   pts: [number, number][];   // world x, z (converted on load)
 }

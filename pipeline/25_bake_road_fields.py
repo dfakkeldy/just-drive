@@ -54,16 +54,21 @@ class Field:
                 if road['kind'] != PAVEMENT_KINDS[road['pavement']]:
                     raise ValueError(f"Road {road.get('id')}: {road['pavement']} needs kind {PAVEMENT_KINDS[road['pavement']]}")
                 flags |= PAVEMENT_FLAGS[road['pavement']]
+            ends = road.get('taper', [road['halfWidth']]*2)
+            if 'taper' in road and (len(road['pts']) != 2 or road['pts'][0] == road['pts'][1]
+                    or not isinstance(ends, (list, tuple)) or len(ends) != 2
+                    or not all(type(w) in (int, float) and 0 < w < math.inf for w in ends)):
+                raise ValueError('A taper needs two distinct points and two positive finite widths')
             for a,c in zip(road['pts'][:-1],road['pts'][1:]):
                 if a!=c:
-                    entries.append([*a,*c,road['halfWidth'],flags])
+                    entries.append([*a,*c,road['halfWidth'],flags,*ends])
                     overlays.append(bool(road.get('sources')) and road['bridge'])
         self.a = np.array(entries,dtype=np.float64)
         self.overlays=np.array(overlays,dtype=bool)
         self.has_overlays=bool(self.overlays.any())
         self.ranks = np.array([self.CLASS_RANK[int(f) & 15] for f in self.a[:, 5]], dtype=np.int64)
         self.bridges = (self.a[:, 5].astype(np.int64) & 16) != 0
-        self.claim2 = (self.a[:, 4] + self.CLAIM_MARGIN) ** 2
+        self.claim2 = (np.maximum(self.a[:, 6], self.a[:, 7]) + self.CLAIM_MARGIN) ** 2
         self.lo = np.minimum(self.a[:,:2],self.a[:,2:4])
         self.hi = np.maximum(self.a[:,:2],self.a[:,2:4])
         self.bins = collections.defaultdict(list)
@@ -180,7 +185,14 @@ class Field:
                 cross = (seg[:, 2] - seg[:, 0]) * (yy[rr, 0] - seg[:, 1]) - (seg[:, 3] - seg[:, 1]) * (xx[0, cc] - seg[:, 0])
                 signed = np.sqrt(best[valid]) * np.where(cross > 0, -1, 1)
                 out[0, row+rr, col+cc] = np.clip(np.rint(signed * 10) + 128, 1, 255).astype(np.uint8)
-                out[1, row+rr, col+cc] = np.clip(np.rint(seg[:, 4] * 20), 0, 255).astype(np.uint8)
+                width = seg[:, 6].copy()
+                ramp = width != seg[:, 7]
+                if ramp.any():
+                    x, y, u, v = seg[ramp, :4].T
+                    dx, dy = u-x, v-y
+                    t = ((xx[0, cc[ramp]]-x)*dx + (yy[rr[ramp], 0]-y)*dy)/(dx*dx+dy*dy)
+                    width[ramp] += np.clip(t, 0, 1)*(seg[ramp, 7]-width[ramp])
+                out[1, row+rr, col+cc] = np.clip(np.rint(width * 20), 0, 255).astype(np.uint8)
                 out[2, row+rr, col+cc] = seg[:, 5].astype(np.uint8)
         return out
 

@@ -1,11 +1,31 @@
 {
- "note": "Lane paint seen from the road. Stations are metres along the surveyed middle line of the street (pipeline/observed_road_widths.json), west to east. Offsets are metres from that line, north positive. A bar is [colour, station, offset, station, offset, width]: one straight painted bar between two points (median stripes, stop lines, crosswalk lines).",
+ "note": "Lane paint seen from the road. Stations are metres along the surveyed middle line of the street (pipeline/observed_road_widths.json), west to east. Offsets are metres from that line, north positive. A bar is [colour, station, offset, station, offset, width]: one straight painted bar between two points (median stripes, stop lines, crosswalk lines). The lines on both Reeves Street tapers form a drawn joint and were not measured.",
  "streets": [
   {
    "area": "pointtupper",
    "name": "Reeves Street",
    "start": [628134.69, 5052769.62],
    "lines": [
+    {
+     "colour": "yellow",
+     "form": "double",
+     "pts": [[-42.04, 0], [0, 0]]
+    },
+    {
+     "colour": "white",
+     "form": "solid",
+     "pts": [[-42.04, 3.33], [-40.04, 3.33], [0, 7.28]]
+    },
+    {
+     "colour": "white",
+     "form": "solid",
+     "pts": [[-42.04, -3.33], [-40.04, -3.33], [0, -7.28]]
+    },
+    {
+     "colour": "white",
+     "form": "solid",
+     "pts": [[981.19, -7.28], [1006.87, -3.33], [1008.87, -3.33]]
+    },
     {
      "colour": "yellow",
      "form": "double",
@@ -532,7 +552,10 @@
       [670, 6.2],
       [835, 6.2],
       [850, 5.8],
-      [978, 5.7]
+      [978, 5.7],
+      [981.19, 5.7],
+      [1006.87, 3.33],
+      [1008.87, 3.33]
      ]
     },
     {
@@ -585,7 +608,10 @@
       [941, 2.05],
       [961, 1.9],
       [972, 1.9],
-      [978, 1.7]
+      [978, 1.7],
+      [981.19, 1.6],
+      [1006.87, 0.115],
+      [1008.87, 0.115]
      ]
     },
     {
@@ -601,7 +627,10 @@
       [921, -0.2],
       [961, -0.2],
       [972, -0.35],
-      [978, -0.6]
+      [978, -0.6],
+      [981.19, -0.5],
+      [1006.87, -0.115],
+      [1008.87, -0.115]
      ]
     },
     {

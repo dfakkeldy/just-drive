@@ -133,7 +133,8 @@ export class RoadPaint {
     const batches = new Map<string, PaintShape[]>();
     for (const shape of paintShapes(data.streets, roads, area, low)) {
       // A phone draws a street in one call: the whole of it has few triangles there.
-      const key = shape.street + ':' + (low ? 0 : Math.floor(shape.station / 250));
+      const last = Math.ceil(shape.baseEnd / 250) - 1;
+      const key = shape.street + ':' + (low ? 0 : Math.max(0, Math.min(Math.floor(shape.station / 250), last)));
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key)!.push(shape);
     }

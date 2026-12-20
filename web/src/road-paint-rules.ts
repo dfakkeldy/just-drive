@@ -1,12 +1,12 @@
 type Point = [number, number];
-type RoadPiece = { correction?: string; halfWidth: number; pts: Point[] };
+type RoadPiece = { correction?: string; pavement?: string; taper?: number[]; halfWidth: number; pts: Point[] };
 type Line = { colour: string; form: string; pts: number[][] };
 type Street = {
   area: string; name: string; start: number[];
   lines: Line[]; arrows: (number | string)[][]; bars?: (number | string)[][];
 };
 export type PaintShape = {
-  colour: 'yellow' | 'white'; street: string; station: number; points: Point[];
+  colour: 'yellow' | 'white'; street: string; baseEnd: number; station: number; points: Point[];
 };
 
 function distance(a: number[], b: number[]) {
@@ -34,23 +34,30 @@ function move(p: Point, n: Point, d: number): Point {
 
 /** What is wrong with a street, or ''. Only gentle roads and tidy lists are drawn: the limits hold for any real street
  * measured so far, and the paint's geometry is tested up to them. */
-function fault(street: Street, pts: Point[], stations: number[], halfWidth: number): string {
+function fault(street: Street, pts: Point[], stations: number[], widths: number[]): string {
   for (let i = 1; i < pts.length - 1; i++) {
     const a = stations[i] - stations[i - 1], b = stations[i + 1] - stations[i];
     const u = normal(pts[i - 1], pts[i]), v = normal(pts[i], pts[i + 1]);
     const turn = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
     if (Math.min(a, b) < 0.5 || turn > 0.105 || turn > Math.min(a, b) / 40) return `a bend too sharp at ${stations[i].toFixed(0)} m`;
   }
+  function width(s: number) {
+    if (s <= stations[0]) return widths[0];
+    const i = stations.findIndex(at => at >= s);
+    if (i < 0) return widths.at(-1)!;
+    const t = (s - stations[i - 1]) / (stations[i] - stations[i - 1]);
+    return widths[i - 1] + t * (widths[i] - widths[i - 1]);
+  }
   for (const { colour, form, pts: p } of street.lines) {
     if (!['yellow', 'white'].includes(colour) || !['double', 'solid', 'dashed'].includes(form)) return `an unknown line ${colour} ${form}`;
-    if (p.length < 2 || !(p[0][0] >= 0) || !p.every(q => Math.abs(q[1]) <= halfWidth - 0.2)) return `a line off the road at ${p[0]?.[0]} m`;
-    if (!p.every((q, i) => !i || (q[0] - p[i - 1][0] >= 0.5 && Math.abs(q[1] - p[i - 1][1]) <= 0.35 * (q[0] - p[i - 1][0])))) {
+    if (p.length < 2 || !p.every(([s, u]) => Number.isFinite(s) && Math.abs(u) <= width(s) - 0.2)) return `a line off the road at ${p[0]?.[0]} m`;
+    if (!p.every((q, i) => !i || (q[0] - p[i - 1][0] >= 0.5 && Math.abs(q[1] - p[i - 1][1]) <= 0.35 * (q[0] - p[i - 1][0]) + 1e-9))) {
       return `a line with stations out of order or too steep at ${p[0][0]} m`;
     }
   }
   for (const [s, offset, dir, turn] of street.arrows) {
     if (!['e', 'w'].includes(String(dir)) || turn !== 'left') return `an unknown arrow ${dir} ${turn}`;
-    if (!(Number(s) >= 1.5 && Number(s) <= stations.at(-1)! - 1.5 && Math.abs(Number(offset)) <= halfWidth - 0.6)) return `an arrow off the road at ${s} m`;
+    if (!(Number(s) >= 1.5 && Number(s) <= stations.at(-1)! - 1.5 && Math.abs(Number(offset)) <= width(Number(s)) - 0.6)) return `an arrow off the road at ${s} m`;
   }
   return '';
 }
@@ -65,12 +72,35 @@ function middleLine(street: Street, roads: readonly RoadPiece[]) {
   if (Math.min(first, last) > 2) return;
   if (last < first) pts.reverse();
 
-  const stations = [0], normals: Point[] = [];
-  for (let i = 1; i < pts.length; i++) {
-    stations.push(stations[i - 1] + distance(pts[i - 1], pts[i]));
-    normals.push(normal(pts[i - 1], pts[i]));
+  const stations = [0], widths = pts.map(() => matches[0].halfWidth);
+  for (let i = 1; i < pts.length; i++) stations.push(stations[i - 1] + distance(pts[i - 1], pts[i]));
+  const baseEnd = stations.at(-1)!;
+  const tapers = matches.slice(1).filter(r => r.pavement === 'lane-paint' && r.taper && r.pts.length === 2);
+  function extend(dir: number) {
+    const end = dir < 0 ? 0 : -1;
+    function add(p: Point, width: number) {
+      const s = stations.at(end)! + dir * distance(pts.at(end)!, p);
+      if (dir < 0) { pts.unshift(p); stations.unshift(s); widths.unshift(width); }
+      else { pts.push(p); stations.push(s); widths.push(width); }
+    }
+    const start = pts.length;
+    while (tapers.length) {
+      const tip = pts.at(end)!;
+      const i = tapers.findIndex(r => r.pts.some(p => distance(p, tip) <= 0.01));
+      if (i < 0) break;
+      const [piece] = tapers.splice(i, 1);
+      const next = distance(piece.pts[0], tip) <= 0.01 ? 1 : 0;
+      add(piece.pts[next], piece.taper![next]);
+    }
+    if (pts.length === start) return;
+    // Carry paint across the gap where the road code changes.
+    const a = pts.at(end)!, b = pts.at(end - dir)!;
+    add(mix(a, b, -2 / distance(a, b)), widths.at(end)!);
   }
-  const wrong = fault(street, pts, stations, matches[0].halfWidth);
+  extend(-1);
+  extend(1);
+  const normals = pts.slice(1).map((p, i) => normal(pts[i], p));
+  const wrong = fault(street, pts, stations, widths);
   if (wrong) { console.warn(`Lane paint for ${street.name} skipped: ${wrong}`); return; }
   const joins = pts.map((_, i) => join(normals[i - 1] ?? normals[0], normals[i] ?? normals.at(-1)!));
   function sample(s: number) {
@@ -102,7 +132,7 @@ function middleLine(street: Street, roads: readonly RoadPiece[]) {
     if (!bar) { console.warn(`Lane paint for ${street.name} skipped: an invalid bar`); return; }
     bars.push(bar);
   }
-  return { stations, sample, end, bars };
+  return { stations, sample, end, baseEnd, bars };
 }
 
 const leftArrow: Point[][] = [
@@ -119,7 +149,7 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
     const road = middleLine(data, roads);
     if (!road) continue;
     const street = data.name;
-    const { stations, sample, end } = road;
+    const { stations, sample, end, baseEnd } = road;
 
     function stripe(line: Line, start: number, stop: number, shift: number) {
       // Keep both road bends and changes in the slope of the paint.
@@ -154,17 +184,20 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
           const r = j === count ? c : mix(a, c, j / count);
           const l = j === count ? d : mix(b, d, j / count);
           const station = cuts[i - 1] + (cuts[i] - cuts[i - 1]) * (j - 0.5) / count;
-          shapes.push({ colour, street, station, points: [right, r, l, left] });
+          shapes.push({ baseEnd, colour, street, station, points: [right, r, l, left] });
           right = r; left = l;
         }
       }
     }
 
     for (const line of data.lines) {
-      const start = line.pts[0][0], stop = Math.min(end, line.pts.at(-1)![0]);
-      if (start >= stop) continue;
+      const first = line.pts[0][0], start = Math.max(first, stations[0]), stop = Math.min(end, line.pts.at(-1)![0]);
+      if (stop - start < 0.05) continue;
       if (line.form === 'dashed') {
-        for (let s = start; s + 1 <= stop; s += 9) stripe(line, s, Math.min(s + 3, stop), 0);
+        for (let s = first + 9 * Math.floor((start - first) / 9); s + 1 <= stop; s += 9) {
+          const a = Math.max(start, s), b = Math.min(s + 3, stop);
+          if (b - a >= 0.05) stripe(line, a, b, 0);
+        }
       } else {
         for (const shift of line.form === 'double' ? [-0.115, 0.115] : [0]) stripe(line, start, stop, shift);
       }
@@ -176,7 +209,7 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
       const forward: Point = [side[1], -side[0]];
       for (const polygon of leftArrow) {
         const points = polygon.map(([u, v]) => move(move(centre, forward, sign * u), side, sign * v));
-        shapes.push({ street, station, points, colour: 'white' });
+        shapes.push({ baseEnd, street, station, points, colour: 'white' });
       }
     }
     for (const { colour, start, stop, a, b, width, length } of road.bars) {
@@ -187,7 +220,7 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
         const p = mix(a, b, i / count);
         const r = move(p, n, -width / 2), l = move(p, n, width / 2);
         const station = start + (stop - start) * (i - 0.5) / count;
-        shapes.push({ colour, street, station, points: [right, r, l, left] });
+        shapes.push({ baseEnd, colour, street, station, points: [right, r, l, left] });
         right = r; left = l;
       }
     }
