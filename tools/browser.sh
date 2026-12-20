@@ -208,7 +208,8 @@ start_browser() {
     printf 'browser flags:'; printf ' %q' "${cmd[@]}" "${gl[@]}"; printf '\n'; return 0
   fi
   acquire_browser_slot || return $?
-  start_owned browser "$log" "${cmd[@]}" --headless=new --remote-debugging-port="$port" --user-data-dir="$profile" --no-first-run \
+  # --mute-audio keeps the speakers quiet. The page's audio still runs, so a sound check can measure it.
+  start_owned browser "$log" "${cmd[@]}" --headless=new --remote-debugging-port="$port" --user-data-dir="$profile" --no-first-run --mute-audio \
     "${gl[@]}" --disable-extensions --disable-background-networking --disable-default-apps \
     --window-size="$w,$h" --hide-scrollbars about:blank || return 2
   BROWSER_PID="$OWNED_PID"; BROWSER_WATCHDOG_PID="$OWNED_WATCHDOG_PID"
