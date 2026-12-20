@@ -8,7 +8,7 @@ function scene(low, equipped, count, order) {
   const mailboxes = Array.from({ length: count }, (_, i) => ({
     x: 10 + 2*i, y: -40, heading: 31, tilt: 4, style: i%8, parcelBox: i >= 8, group: i >= 16 ? 1 : null,
   }));
-  const poles = [{ x: 80, y: -40, heading: 47, road: 1, n: 0, transformer: equipped, light: equipped }];
+  const poles = equipped === null ? [] : [{ x: 80, y: -40, heading: 47, road: 1, n: 0, transformer: equipped, light: equipped }];
   const communityBoxes = count > 3 ? [{ x: 90, y: -40, heading: 12, modules: 2 }] : [];
   if (order) {
     mailboxes.push(...mailboxes.slice(0, 8).reverse().map(m => ({ ...m, x: m.x + 1024 })));
@@ -46,7 +46,9 @@ function verify(meshes, expected) {
   assert.equal(createHash('sha256').update(JSON.stringify(rows)).digest('hex'), expected);
 }
 for (const low of [true, false]) {
-  for (const [equipped, count, draws] of [[false, 0, 3], [true, 0, 4], [true, 3, 6]]) {
+  const mailboxOnly = scene(low, null, 1).meshes;
+  assert.equal(mailboxOnly.length, 2, 'one arch and one box batch without poles');
+  for (const [equipped, count, draws] of [[false, 0, 3], [true, 0, 4], [true, 3, low ? 6 : 7]]) {
     const { props, meshes } = scene(low, equipped, count);
     const g = props.templates.get('pole'), indices = g.index.array;
     assert.equal(indices.length / 3, 24, 'pole triangle count');
@@ -65,7 +67,12 @@ for (const low of [true, false]) {
       keys.push(i === 2 ? 'pipe' : 'wood', 'wood', 'box-'+i, 'box-'+i, 'latch', 'flag', 'flag');
     }
     assert.deepEqual(parts(meshes).map(r => r[0]).sort(), keys.sort());
-    assert.equal(meshes.length, draws);
+    assert.equal(meshes.length, draws, low ? 'phone draws' : 'desktop draws');
+    const meshFor = key => meshes.find(m => m.userData.partKeys.includes(key));
+    if (count) {
+      assert.ok(meshFor('lamp') === meshFor('insulator'));
+      assert.equal(meshFor('lamp') === meshFor('wood'), low);
+    }
     camera.position.x = -600;
     props.nextUpdate = 0;
     props.update(camera);
@@ -89,6 +96,9 @@ for (const low of [true, false]) {
     reference = records;
   }
   const { props, meshes } = scene(low, true, 18);
+  const cabinet = meshes.find(m => m.userData.partKeys.includes('cabinet'));
+  assert.ok(cabinet.userData.partKeys.includes('wood'));
+  assert.equal(cabinet.userData.partKeys.includes('lamp'), low);
   verify(meshes, '21c9ccf7cc31bdcd898b637234c533b710e4dd694cb9af63367828f8d40e07fb');
   props.serve(0);
   Object.assign(props.mail[1], { flagUp: true });

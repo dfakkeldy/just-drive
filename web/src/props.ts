@@ -644,6 +644,10 @@ export class Props {
       this.part(parts, 'lamp', 0x797d77, 0, 7.9, .75, .07, .07, 1.5);
       this.part(parts, 'lamp', 0xc6bd97, 0, 7.82, 1.5, .25, .13, .40);
     }
+    // Desktop can cull pole fittings separately from mailboxes. LOW saves the draw.
+    if (!this.terrain.low) {
+      for (const part of parts) if (part.batch === 'box') part.batch = 'pole-fittings';
+    }
     return parts;
   }
 
