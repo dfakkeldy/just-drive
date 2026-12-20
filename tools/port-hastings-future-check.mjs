@@ -22,9 +22,11 @@ import {
   futureRoadSurface,
   futureSwingSignalLamp,
   hwy104HalfWidthAt,
+  hwy105HalfWidthAt,
   isFuturePortHastings,
   offsetPolyline,
   overpassDeckRawAt,
+  overpassLocal,
   rawToWorldY,
   showFuturePortHastingsControls,
 } from '../web/src/port-hastings-future-rules.ts';
@@ -388,6 +390,180 @@ function verifyAll(mutants = {}) {
     }
   }
 
+  // 6a2. Truck & car at BOTH asphalt edges of the Highway 105 bridge deck at deck height must get zero push from parapets,
+  //      while drifting 20 cm past the asphalt edge into either parapet must still be blocked.
+  const deckSolids = mutants.narrowParapet2cm
+    ? solids.map(s => {
+        if (s.underDeck) return s;
+        const se = s.x + village[0], sn = village[1] - s.z;
+        const { u, v } = overpassLocal(se, sn);
+        if (Math.abs(u) < 5 && Math.abs(v) > 6.5) {
+          // Reproduce the pre-fix 0.32 m solid halfWidth placed at driveHalfWidth + 0.30 (inner face at 6.88 m, 2 cm inside edge).
+          const side = Math.sign(v);
+          const vE = -uNB, vN = uEB;
+          const pe = ov.centerE + vE * (side * (ov.driveHalfWidth + 0.30));
+          const pn = ov.centerN + vN * (side * (ov.driveHalfWidth + 0.30));
+          const [px, pz] = toWorld(pe, pn);
+          return { ...s, x: px, z: pz, halfWidth: 0.32 };
+        }
+        return s;
+      })
+    : solids;
+  const h105Spec = FUTURE_PH.roads.find(r => r.id === 950005);
+  // Check straightness of Hwy 105 alignment across the entire bridge deck contact span.
+  for (const [e, n] of h105Spec.pts) {
+    const { u, v } = overpassLocal(e, n);
+    if (Math.abs(u) <= ov.contactHalfLength) {
+      assert.ok(Math.abs(v) < 0.02, `Hwy 105 spline aligns with bridge axis at u=${u.toFixed(1)} (v=${v.toFixed(4)} m)`);
+    }
+  }
+  // Check Hwy 105 4-lane width matches bridge deck at both abutments and tapers cleanly to 3.6 m at road 40 splice.
+  assert.equal(hwy105HalfWidthAt(0.31), ov.driveHalfWidth, 'Hwy 105 west approach halfWidth matches bridge deck');
+  assert.equal(hwy105HalfWidthAt(0.40), ov.driveHalfWidth, 'Hwy 105 east approach halfWidth matches bridge deck');
+  assert.ok(Math.abs(hwy105HalfWidthAt(1.0) - 3.6) < 1e-6, 'Hwy 105 tapers to standard 3.6 m halfWidth at road 40 splice');
+
+  const deckEdgeHits = [];
+  const vEB = -uNB, vNB = uEB;
+  for (let u = -ov.contactHalfLength; u <= ov.contactHalfLength; u += 0.5) {
+    const dy = rawToWorldY(overpassDeckRawAt(u), exag, SEA_LEVEL);
+    for (const [label, spec] of [['car', CAR_SPEC], ['truck', TRUCK_SPEC]]) {
+      for (const side of [-1, 1]) {
+        const vEdge = side * (ov.driveHalfWidth - spec.envelope.radius);
+        const e = ov.centerE + uEB * u + vEB * vEdge;
+        const n = ov.centerN + uNB * u + vNB * vEdge;
+        const [x, z] = toWorld(e, n);
+        const body = { x, z, y: dy, heading: bridgeBearing, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, spec };
+        for (const sol of deckSolids) resolveHeightSolid(body, sol);
+        const push = Math.hypot(body.x - x, body.z - z);
+        if (push > 0) deckEdgeHits.push(`${label} deck edge side=${side} u=${u.toFixed(1)} (E ${e.toFixed(2)} N ${n.toFixed(2)}): push=${(push * 100).toFixed(2)} cm`);
+      }
+    }
+  }
+  // Also test along HWY105_PTS itself wherever on deck (reproduces exact E 624429.11 N 5055957.93 test!).
+  for (let i = 0; i < h105Spec.pts.length - 1; i++) {
+    const [e0, n0] = h105Spec.pts[i], [e1, n1] = h105Spec.pts[i + 1];
+    const len = Math.hypot(e1 - e0, n1 - n0), steps = Math.max(1, Math.ceil(len / 0.5));
+    const heading = Math.atan2(e1 - e0, n1 - n0);
+    for (let s = 0; s <= steps; s++) {
+      const f = s / steps, ce = e0 + (e1 - e0) * f, cn = n0 + (n1 - n0) * f;
+      const { u } = overpassLocal(ce, cn);
+      if (Math.abs(u) > ov.contactHalfLength - 0.5) continue;
+      const dy = rawToWorldY(overpassDeckRawAt(u), exag, SEA_LEVEL);
+      for (const [label, spec] of [['car', CAR_SPEC], ['truck', TRUCK_SPEC]]) {
+        for (const side of [-1, 1]) {
+          const off = side * (ov.driveHalfWidth - spec.envelope.radius);
+          const e = ce + ((n1 - n0) / len) * off;
+          const n = cn - ((e1 - e0) / len) * off;
+          const [x, z] = toWorld(e, n);
+          const body = { x, z, y: dy, heading, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, spec };
+          for (const sol of deckSolids) resolveHeightSolid(body, sol);
+          const push = Math.hypot(body.x - x, body.z - z);
+          if (push > 0) deckEdgeHits.push(`${label} h105 edge side=${side} E ${e.toFixed(2)} N ${n.toFixed(2)}: push=${(push * 100).toFixed(2)} cm`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(deckEdgeHits, [], 'car and truck at both asphalt edges of the Highway 105 deck clear parapets with zero push');
+  // Verify parapets still block a truck 20 cm past either asphalt edge at midspan.
+  for (const side of [-1, 1]) {
+    const vPast = side * (ov.driveHalfWidth + 0.20 - TRUCK_SPEC.envelope.radius);
+    const [x, z] = toWorld(ov.centerE + vEB * vPast, ov.centerN + vNB * vPast);
+    const body = { x, z, y: deckY, heading: bridgeBearing, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, spec: TRUCK_SPEC };
+    for (const sol of solids) resolveHeightSolid(body, sol);
+    assert.ok(Math.hypot(body.x - x, body.z - z) > 0.05, `parapet side=${side} still blocks truck past asphalt edge`);
+  }
+
+  // 6a3. Full footprint check of EVERY pedestrian path and sidewalk against concrete structures, all solids, and all roads.
+  const pathsToCheck = mutants.oldCrossingPath
+    ? [
+        ...FUTURE_PH.pedestrianPaths.filter(p => p.id !== 'multi-use-path-nw'),
+        {
+          id: 'multi-use-path-nw',
+          halfWidth: 1.15,
+          pts: [
+            [624178.0, 5056174.0],
+            [624222.0, 5056155.0],
+            [624256.0, 5056140.0],
+            [624289.22, 5056141.16],
+            [624306.0, 5056140.0],
+            [624344.0, 5056116.0],
+          ],
+        },
+      ]
+    : FUTURE_PH.pedestrianPaths;
+  assert.ok(pathsToCheck.length >= 3, 'all pedestrian paths and sidewalks registered in pedestrianPaths');
+  const pathViolations = [];
+  for (const path of pathsToCheck) {
+    for (let i = 0; i < path.pts.length - 1; i++) {
+      const [e0, n0] = path.pts[i], [e1, n1] = path.pts[i + 1];
+      const len = Math.hypot(e1 - e0, n1 - n0);
+      if (len < 1e-6) continue;
+      const steps = Math.max(1, Math.ceil(len / 0.5));
+      const rE = (n1 - n0) / len, rN = -(e1 - e0) / len;
+      for (let s = 0; s <= steps; s++) {
+        const f = s / steps;
+        const ce = e0 + (e1 - e0) * f, cn = n0 + (n1 - n0) * f;
+        // 1) Concrete bypass median clearance (path halfWidth + drawn concrete halfWidth 0.34 m)
+        const dMed = distToPoly(ce, cn, FUTURE_PH.bypassMedian);
+        if (dMed < path.halfWidth + 0.36 + 0.25) {
+          pathViolations.push(`${path.id} near E ${ce.toFixed(2)} N ${cn.toFixed(2)} hits bypass median (d=${dMed.toFixed(2)} m)`);
+        }
+        // 2) Roundabout concrete truck apron clearance
+        const dRb = Math.hypot(ce - FUTURE_PH.roundabout.e, cn - FUTURE_PH.roundabout.n);
+        if (dRb < FUTURE_PH.roundabout.outerRadius + path.halfWidth) {
+          pathViolations.push(`${path.id} near E ${ce.toFixed(2)} N ${cn.toFixed(2)} enters roundabout (d=${dRb.toFixed(2)} m)`);
+        }
+        // 3) Concrete splitter islands clearance
+        for (const sp of FUTURE_PH.splitters) {
+          const awayE = Math.sin(sp.bearing), awayN = Math.cos(sp.bearing);
+          const rightE = Math.cos(sp.bearing), rightN = -Math.sin(sp.bearing);
+          const deS = ce - sp.e, dnS = cn - sp.n;
+          const along = deS * awayE + dnS * awayN;
+          const across = deS * rightE + dnS * rightN;
+          if (Math.abs(along) <= sp.length * 0.5 + path.halfWidth && Math.abs(across) <= sp.widthNear * 0.5 + path.halfWidth) {
+            pathViolations.push(`${path.id} near E ${ce.toFixed(2)} N ${cn.toFixed(2)} hits ${sp.id}`);
+          }
+        }
+        // 4) Exact footprint check against every solid in realFuture.solids (centreline and both edges +-halfWidth)
+        for (const lat of [-path.halfWidth, 0, path.halfWidth]) {
+          const pe = ce + rE * lat, pn = cn + rN * lat;
+          const [px, pz] = toWorld(pe, pn);
+          for (const sol of solids) {
+            const dx = px - sol.x, dz = pz - sol.z;
+            const a = dx * sol.ax + dz * sol.az;
+            const b = dx * -sol.az + dz * sol.ax;
+            if (Math.abs(a) <= sol.half + 0.1 && Math.abs(b) <= sol.halfWidth + 0.1) {
+              pathViolations.push(`${path.id} edge lat=${lat} at E ${pe.toFixed(2)} N ${pn.toFixed(2)} overlaps solid at (${(sol.x + village[0]).toFixed(1)}, ${(village[1] - sol.z).toFixed(1)})`);
+            }
+          }
+        }
+        // 5) Raised concrete walkway footprint clears every drivable road asphalt surface
+        for (const road of FUTURE_PH.roads) {
+          const dRoad = distToPoly(ce, cn, road.pts);
+          if (dRoad < road.halfWidth + path.halfWidth) {
+            pathViolations.push(`${path.id} near E ${ce.toFixed(2)} N ${cn.toFixed(2)} overlaps road ${road.id} (${road.name}) (d=${dRoad.toFixed(2)} < ${(road.halfWidth + path.halfWidth).toFixed(2)})`);
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(pathViolations, [], 'every pedestrian path and sidewalk footprint clears all concrete, solids and roads');
+
+  // 6a4. Splitter islands, yield bars and roadside signs stay clear of the circulating ring and driving lanes.
+  for (const sp of FUTURE_PH.splitters) {
+    const dCenter = Math.hypot(sp.e - FUTURE_PH.roundabout.e, sp.n - FUTURE_PH.roundabout.n);
+    const nearDist = dCenter - sp.length * 0.5;
+    assert.ok(nearDist >= FUTURE_PH.roundabout.outerRadius + 0.5, `${sp.id} near nose stays outside roundabout outerRadius (${nearDist.toFixed(2)})`);
+  }
+  for (const sign of FUTURE_PH.signs) {
+    if (sign.kind === 'chevron' || sign.kind === 'closed') continue;
+    for (const road of FUTURE_PH.roads) {
+      if (road.id === 950001) continue;
+      const d = distToPoly(sign.e, sign.n, road.pts);
+      const minHw = road.widthAt ? Math.min(road.halfWidth, 3.6) : road.halfWidth;
+      assert.ok(d >= minHw + 0.8, `sign ${sign.id} clears road ${road.id} (${road.name}) (d=${d.toFixed(2)} vs hw=${minHw})`);
+    }
+  }
   // A truck or car whose side touches the edge of the asphalt, on either side of any proposed road, must clear the median.
   const edgeHits = [];
   const medianSolids = solids.filter(s => FUTURE_PH.bypassMedian.some(([e, n]) => { const [x, z] = toWorld(e, n); return Math.hypot(s.x - x, s.z - z) < 3; }));
@@ -506,7 +682,104 @@ function verifyAll(mutants = {}) {
 
   const [old19x, old19z] = toWorld(624078.20, 5056207.98);
   const old19Surf = mutants.keepOldHwy19 ? null : futureRoadSurface(old19x, old19z, village);
-  assert.ok(old19Surf && old19Surf.kind === 0 && old19Surf.replaceRoad === true, 'old Highway 19 approach at (624078.20, 5056207.98) cleared to grass');
+  assert.ok(
+    old19Surf && old19Surf.replaceRoad === true && (old19Surf.kind === 0 || old19Surf.dist > old19Surf.half + 1.9),
+    'old Highway 19 approach at (624078.20, 5056207.98) cleared to grass (past shoulder)',
+  );
+  const old19Painted = new Uint8ClampedArray([128, 72, 1, 0]);
+  paintSiteSurface(old19Painted, 0, old19Surf, 128, 0.1, 0.05);
+  assert.ok(
+    old19Painted[2] === 0 || Math.abs(old19Painted[0] - 128) * 0.1 > old19Painted[1] * 0.05 + 1.9,
+    'painted old Highway 19 sample renders as grass',
+  );
+
+  // 8b. Signed road-field distances cross zero cleanly (no broken yellow diamonds), plainPaint bit 64 suppresses duplicate
+  //     shader lines on Highway 104 / Roundabout / Highway 105, and smooth outer distance ramps prevent jagged edges.
+  for (const [label, roadId, idxFrac, expectPlain, rampSide] of [
+    ['Hwy 104', 950002, 0.5, true, 1],
+    ['Hwy 19', 950003, 0.5, false, 1],
+    ['Hwy 105 east', 950005, 0.50, true, -1],
+    ['Trunk 4', 950006, 0.25, false, -1],
+    ['Trunk 4 SB', 950009, 0.5, false, -1],
+  ]) {
+    const spec = FUTURE_PH.roads.find(r => r.id === roadId);
+    const idx = Math.floor(spec.pts.length * idxFrac);
+    const [e0, n0] = spec.pts[idx - 1], [e1, n1] = spec.pts[idx + 1];
+    const de = e1 - e0, dn = n1 - n0, len = Math.hypot(de, dn);
+    const leftE = -dn / len, leftN = de / len;
+    const ce = spec.pts[idx][0], cn = spec.pts[idx][1];
+    const [lx, lz] = toWorld(ce + leftE * 1.2, cn + leftN * 1.2);
+    const [rx, rz] = toWorld(ce - leftE * 1.2, cn - leftN * 1.2);
+    const lSurf = futureRoadSurface(lx, lz, village);
+    const rSurf = futureRoadSurface(rx, rz, village);
+    assert.ok(lSurf && rSurf && lSurf.kind === 1 && rSurf.kind === 1, `${label} left/right samples painted as highway`);
+    const lSigned = mutants.unsignedRoadField ? Math.abs(lSurf.signedDist) : lSurf.signedDist;
+    const rSigned = mutants.unsignedRoadField ? Math.abs(rSurf.signedDist) : rSurf.signedDist;
+    assert.ok(lSigned < -0.6 && rSigned > 0.6, `${label} signedDist crosses zero smoothly (${lSigned?.toFixed(2)} .. ${rSigned?.toFixed(2)})`);
+    const lBuf = new Uint8ClampedArray([255, 0, 0, 0]);
+    const rBuf = new Uint8ClampedArray([255, 0, 0, 0]);
+    paintSiteSurface(lBuf, 0, { ...lSurf, signedDist: lSigned, plainPaint: mutants.dropPlainPaint ? false : lSurf.plainPaint }, 128, 0.1, 0.05);
+    paintSiteSurface(rBuf, 0, { ...rSurf, signedDist: rSigned, plainPaint: mutants.dropPlainPaint ? false : rSurf.plainPaint }, 128, 0.1, 0.05);
+    assert.ok(lBuf[0] < 128 && rBuf[0] > 128, `${label} road field R byte crosses zero=128 (${lBuf[0]} .. ${rBuf[0]})`);
+    assert.equal(lBuf[2], expectPlain ? 65 : 1, `${label} road field flags byte matches expected plainPaint=${expectPlain}`);
+    // Outer distance ramp extends smoothly at least 4.0 m beyond asphalt edge (well past 1.9 m shoulder).
+    const hw = lSurf.half;
+    for (const extra of [2.5, 3.8]) {
+      const [ox, oz] = toWorld(ce + rampSide * leftE * (hw + extra), cn + rampSide * leftN * (hw + extra));
+      const oSurf = mutants.shortOuterRamp ? { dist: 99, half: 0, kind: 0, replaceRoad: true } : futureRoadSurface(ox, oz, village);
+      assert.ok(oSurf && oSurf.kind > 0 && oSurf.dist >= hw + extra - 0.6, `${label} outer ramp smooth at hw+${extra} m (got kind=${oSurf?.kind} dist=${oSurf?.dist?.toFixed(2)})`);
+    }
+  }
+
+  // 8c. Byte-for-byte non-regression proof for paintSiteSurface on EVERY existing non-replaceRoad site pattern.
+  function legacyPaintSiteSurface(road, k, f, zero, dScale, wScale) {
+    if (f.coverage !== undefined) road[k + 3] = Math.round(Math.max(0, Math.min(1, f.coverage)) * 255);
+    if (f.kind === 11) { road[k + 3] = Math.max(0, Math.min(255, Math.round((2 + f.half - f.dist) * 255 / 4))); return; }
+    const flags = road[k + 2];
+    if (f.rough) {
+      const kind = flags & 15;
+      const baked = Math.abs(road[k] - zero) * dScale;
+      if ((kind === 3 || kind === 4) && (flags & 192) === 0 && baked < road[k + 1] * wScale + 2.6 && Math.abs(baked - f.dist) < 1) road[k + 2] = flags | 128;
+      return;
+    }
+    if (f.paveGravel) {
+      if (flags === 3) road[k + 2] = 2;
+      return;
+    }
+    if (flags > 0 && (flags & 15) <= 3 && Math.abs(road[k] - zero) * dScale < road[k + 1] * wScale + 1.2) return;
+    road[k] = Math.min(255, zero + Math.round(f.dist / dScale));
+    road[k + 1] = Math.min(255, Math.round(f.half / wScale));
+    road[k + 2] = f.gravelDrive ? 68 : f.kind;
+  }
+  const initialBuffers = [
+    [255, 0, 0, 0],     // blank grass
+    [128, 72, 1, 0],    // highway centreline
+    [140, 60, 2, 0],    // paved road
+    [138, 52, 3, 0],    // gravel road
+    [135, 30, 4, 0],    // dirt track
+    [195, 72, 1, 0],    // far outside highway
+  ];
+  const existingSiteInputs = [
+    { dist: 3.2, half: 8.0, kind: 8 },
+    { dist: 1.5, half: 6.0, kind: 9 },
+    { dist: 4.0, half: 10.0, kind: 10 },
+    { dist: 2.0, half: 5.0, kind: 11 },
+    { dist: 0.8, half: 4.5, kind: 12 },
+    { dist: 1.0, half: 2.0, kind: 4, gravelDrive: true },
+    { dist: 0.5, half: 3.0, kind: 2, paveGravel: true },
+    { dist: 1.0, half: 2.6, kind: 3, rough: true },
+    { dist: 0.7, half: 1.5, kind: 4, rough: true },
+    { dist: 2.5, half: 8.0, kind: 8, coverage: 0.65 },
+  ];
+  for (const init of initialBuffers) {
+    for (const surf of existingSiteInputs) {
+      const cur = new Uint8ClampedArray(init);
+      const ref = new Uint8ClampedArray(init);
+      paintSiteSurface(cur, 0, surf, 128, 0.1, 0.05);
+      legacyPaintSiteSurface(ref, 0, surf, 128, 0.1, 0.05);
+      assert.deepEqual([...cur], [...ref], `paintSiteSurface byte-identical for existing site input ${JSON.stringify(surf)} on ${JSON.stringify(init)}`);
+    }
+  }
 
   const old42 = roadsData.find(r => r.id === 42);
   for (const [e, n] of old42.pts) {
@@ -583,6 +856,11 @@ console.log('PASS port-hastings-future base checks');
 if (process.argv.includes('--mutations')) {
   for (const name of [
     'unbrokenMedian',
+    'narrowParapet2cm',
+    'oldCrossingPath',
+    'unsignedRoadField',
+    'dropPlainPaint',
+    'shortOuterRamp',
     ...(hasBakedLand ? ['narrowEastFixtures'] : []),
     'emptyTimberRuns',
     'showLinksDefault',
