@@ -20,6 +20,7 @@ import numpy as np
 from osgeo import gdal, ogr, osr
 
 from areas import current
+from dashcam_corrections import WIDTHS
 
 AREA = current()
 
@@ -43,7 +44,16 @@ COLOURS = [(35,139,115),(239,75,65),(255,205,65),(191,143,245),(87,225,156)]
 
 
 def tree_limit(road):
-    margin = 2.0 if (road.get('correction') or '').startswith('width:') else 0.7
+    # The split keeps the tag on both untouched ends for pole placement.
+    # Only the survey line (in either direction) and its two-point tapers move.
+    tag = road.get('correction') or ''
+    changed = False
+    if tag.startswith('width:') and not road.get('widthOuter'):
+        pts = road['pts']
+        changed = len(pts) == 2 or any(
+            tag == 'width:' + rule['name'] and pts in (rule['line'], rule['line'][::-1])
+            for rule in WIDTHS['streets'])
+    margin = 2.0 if changed else 0.7
     return road['halfWidth'] + margin
 
 

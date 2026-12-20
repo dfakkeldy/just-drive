@@ -2997,7 +2997,7 @@
         "146_223",
         "147_223"
       ],
-      "count": 1357852
+      "count": 1357854
     }
   },
   "files": [
@@ -3054,12 +3054,6 @@
       "before": "36f642d02ff0d3ec6a5186f9b79d57b372d562bdd7a748f0476a6e06a7a7d4b0",
       "sha256": "36b52f477588b36add745b0fa5597438319504fcdbdb7d83288a8ced02235d66",
       "bytes": 13953
-    },
-    {
-      "file": "areas/pointtupper/8/142_196.t.bin",
-      "before": "c0ecb47a32cf91b706878b1c810515795391245b02440ffe8fb606935acd4705",
-      "sha256": "87050ab8d293482c38c284b7cd15c03105bed9b6b6aa387ae27e841f5b38239d",
-      "bytes": 2008
     },
     {
       "file": "areas/pointtupper/8/142_197.r.png",
@@ -3225,11 +3219,11 @@
     }
   ],
   "counts": {
-    "replaced": 37,
+    "replaced": 36,
     "added": 0,
     "removed": 0,
-    "totalFiles": 37,
-    "totalBytes": 8938702
+    "totalFiles": 36,
+    "totalBytes": 8936694
   },
-  "pavedLattice": "a691c3f21badfb569e8dbfef727d7f367e8eaa22e348c155caef1aa5e5556ca9"
+  "pavedLattice": "bb5d0e07b0258ef04bc16363619749d42cfe57689ba05ef3e8f8adb5cd9bf9bc"
 }
