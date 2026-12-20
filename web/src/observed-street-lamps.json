@@ -1,0 +1,23 @@
+{
+ "note": "Town street lamps seen from the road. east and north are EPSG:2961 metres. road is the compass bearing from the lamp to the road, square to it.",
+ "areas": {
+  "pointtupper": [
+   {"kind": "lantern", "east": 628208.0, "north": 5052706.4, "height": 5.7, "road": 26.2},
+   {"kind": "lantern", "east": 628236.2, "north": 5052693.2, "height": 5.7, "road": 25.1},
+   {"kind": "lantern", "east": 628263.8, "north": 5052680.5, "height": 5.7, "road": 25.2},
+   {"kind": "lantern", "east": 628290.8, "north": 5052667.8, "height": 5.7, "road": 25.3},
+   {"kind": "lantern", "east": 628317.7, "north": 5052654.5, "height": 5.7, "road": 25.3},
+   {"kind": "lantern", "east": 628341.9, "north": 5052642.5, "height": 5.7, "road": 25.1},
+   {"kind": "lantern", "east": 628364.5, "north": 5052633.1, "height": 5.7, "road": 25.3},
+   {"kind": "lantern", "east": 628411.9, "north": 5052611.3, "height": 5.7, "road": 24.9},
+   {"kind": "lantern", "east": 628430.1, "north": 5052603.6, "height": 5.7, "road": 25.8},
+   {"kind": "lantern", "east": 628450.0, "north": 5052594.2, "height": 5.7, "road": 24.9},
+   {"kind": "lantern", "east": 628467.8, "north": 5052585.5, "height": 5.7, "road": 25.5},
+   {"kind": "lantern", "east": 628484.5, "north": 5052576.9, "height": 5.7, "road": 26.0},
+   {"kind": "lantern", "east": 628589.4, "north": 5052528.4, "height": 5.7, "road": 25.1},
+   {"kind": "lantern", "east": 628621.3, "north": 5052513.1, "height": 5.7, "road": 25.2},
+   {"kind": "lantern", "east": 628646.7, "north": 5052501.2, "height": 5.7, "road": 26.2},
+   {"kind": "curved", "east": 628670.3, "north": 5052514.5, "height": 9.9, "road": 204.8}
+  ]
+ }
+}

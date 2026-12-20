@@ -139,6 +139,29 @@
 
     { "road": "Highway 104", "at": [622596.0, 5055394.0], "bearing": 276, "side": 1, "kind": "regulatory", "text": "TRUCKS OVER 4500 kg\nREGISTERED WEIGHT\nREPORT TO SCALE" },
     { "road": "Highway 104", "at": [624115.0, 5056090.0], "bearing": 278, "side": 1, "kind": "speed", "text": "70" },
-    { "road": "Highway 104", "at": [621469.0, 5056319.0], "bearing": 315, "side": 1, "kind": "speed", "text": "70" }
+    { "road": "Highway 104", "at": [621469.0, 5056319.0], "bearing": 315, "side": 1, "kind": "speed", "text": "70" },
+    { "road": "Reeves Street", "at": [628137.6, 5052783.6], "bearing": 318.3, "side": 1, "exact": true, "kind": "yield", "size": [0.86, 0.76], "bottom": 2.0 },
+    { "road": "Reeves Street", "at": [628152.1, 5052778.4], "bearing": 48.3, "side": 1, "exact": true, "kind": "no-entry", "size": [0.6, 0.75], "bottom": 1.5 },
+    { "road": "Reeves Street", "at": [628129.1, 5052755.9], "bearing": 138.3, "side": 1, "exact": true, "kind": "bus-stop", "size": [0.42, 1.5], "bottom": 0.9 },
+    { "road": "Reeves Street", "at": [628187.5, 5052739.9], "bearing": 298.9, "side": 1, "exact": true, "kind": "no-left-turn", "size": [0.6, 0.9], "bottom": 1.7 },
+    { "road": "Reeves Street", "at": [628179.4, 5052719.5], "bearing": 118.9, "side": 1, "exact": true, "kind": "no-entry", "size": [0.6, 0.75], "bottom": 1.45 },
+    { "road": "Reeves Street", "at": [628243.0, 5052719.4], "bearing": 295.1, "side": 1, "exact": true, "kind": "town-guide", "size": [1.15, 1.9], "bottom": 1.3, "text": "→ CIVIC CENTRE\n→ SAERC\n← WATERFRONT" },
+    { "road": "Reeves Street", "at": [628342.2, 5052668.9], "bearing": 295.3, "side": 1, "exact": true, "kind": "school-zone", "size": [0.75, 1.5], "bottom": 1.0, "text": "30" },
+    { "road": "Reeves Street", "at": [628333.2, 5052646.5], "bearing": 115.3, "side": 1, "exact": true, "kind": "school-end", "size": [0.75, 0.45], "bottom": 2.1 },
+    { "road": "Reeves Street", "at": [628460.6, 5052588.5], "bearing": 115.1, "side": 1, "exact": true, "kind": "town-guide", "size": [1.2, 1.05], "bottom": 1.3, "text": "← RECREATION\nGROUNDS" },
+    { "road": "Reeves Street", "at": [628549.6, 5052569.8], "bearing": 294.9, "side": 1, "exact": true, "kind": "town-guide", "size": [1.2, 1.05], "bottom": 1.6, "text": "→ RECREATION\nGROUNDS" },
+    { "road": "Reeves Street", "at": [628576.6, 5052534.7], "bearing": 115.0, "side": 1, "exact": true, "kind": "crosswalk-ahead", "size": [0.6, 1.25], "bottom": 1.7 },
+    { "road": "Reeves Street", "at": [628638.6, 5052502.2], "bearing": 115.9, "side": 1, "exact": true, "kind": "town-guide", "size": [1.2, 0.85], "bottom": 1.45, "text": "→ WATERFRONT" },
+    { "road": "Reeves Street", "at": [628659.0, 5052495.5], "bearing": 116.0, "side": 1, "exact": true, "kind": "crosswalk", "size": [0.6, 0.75], "bottom": 2.0 },
+    { "road": "Reeves Street", "at": [628670.5, 5052514.4], "bearing": 294.8, "side": 1, "exact": true, "kind": "crosswalk", "size": [0.6, 0.75], "bottom": 2.0 },
+    { "road": "Reeves Street", "at": [628673.0, 5052485.7], "bearing": 113.2, "side": 1, "exact": true, "kind": "street-name", "size": [0.95, 0.22], "bottom": 2.55, "text": "SYDNEY RD", "colour": "blue" },
+    { "road": "Reeves Street", "at": [628727.3, 5052488.4], "bearing": 295.6, "side": 1, "exact": true, "kind": "street-name", "size": [0.95, 0.22], "bottom": 2.75, "text": "SYDNEY RD", "colour": "blue" },
+    { "road": "Reeves Street", "at": [628849.4, 5052394.4], "bearing": 121.9, "side": 1, "exact": true, "kind": "highway-guide", "size": [2.4, 2.2], "bottom": 1.0, "text": "4 EAST TO 104\n← Sydney\n← St. Peters\n-\nPoint Tupper →\nRight Lane" },
+    { "road": "Reeves Street", "at": [628860.7, 5052395.5], "bearing": 122.3, "side": 1, "exact": true, "kind": "town-guide", "size": [1.25, 1.0], "bottom": 1.8, "text": "→ POINT TUPPER\nINDUSTRIAL PARK" },
+    { "road": "Reeves Street", "at": [628953.6, 5052350.4], "bearing": 311.1, "side": 1, "exact": true, "kind": "speed", "size": [0.6, 0.9], "bottom": 2.0, "text": "50" },
+    { "road": "Reeves Street", "at": [629023.2, 5052262.4], "bearing": 131.0, "side": 1, "exact": true, "kind": "warning", "size": [0.85, 0.85], "bottom": 1.55, "symbol": "split" },
+    { "road": "Reeves Street", "at": [629023.2, 5052262.4], "bearing": 131.0, "side": 1, "exact": true, "kind": "island-board", "size": [0.85, 0.6], "bottom": 0.9 },
+    { "road": "Reeves Street", "at": [629024.3, 5052255.1], "bearing": 131.0, "side": 1, "exact": true, "kind": "crosswalk", "size": [0.6, 0.8], "bottom": 2.1 },
+    { "road": "Reeves Street", "at": [629010.4, 5052261.3], "bearing": 131.0, "side": 1, "exact": true, "kind": "crosswalk", "size": [0.6, 0.8], "bottom": 1.7, "text": "2" }
   ]
 }

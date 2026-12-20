@@ -3,6 +3,11 @@ import type { Road, Roads } from './roads';
 import type { Terrain } from './terrain';
 
 export type RoadSignKind =
+  | 'no-entry' | 'no-left-turn'
+  | 'crosswalk' | 'crosswalk-ahead'
+  | 'school-zone' | 'school-end'
+  | 'town-guide' | 'highway-guide'
+  | 'bus-stop' | 'island-board'
   | 'stop'
   | 'yield'
   | 'speed'
@@ -50,6 +55,7 @@ export type WarningSymbol =
   | 'truck'
   | 'slippery'
   | 'railway-ahead'
+  | 'split'
   | 'checker';
 
 /** Observed official road sign in EPSG:2961: road name, approximate road point, travel bearing (deg CW from N), side (+1 right / -1 left of bearing). */
@@ -60,6 +66,11 @@ export interface ObservedRoadSign {
   readonly side: -1 | 1;
   readonly kind: RoadSignKind;
   readonly text?: string;
+  /** Use the surveyed panel position and bearing instead of the road shoulder. */
+  readonly exact?: true;
+  readonly size?: readonly [number, number];
+  readonly bottom?: number;
+  readonly colour?: 'blue';
   readonly symbol?: WarningSymbol;
 }
 
@@ -98,7 +109,33 @@ const BACK_THICK = 0.02;
 
 /** Physical panel dimensions (metres) and mounting height above ground for each sign kind. */
 export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean } {
+  const defaults = defaultDimensions(entry);
+  const [width, height] = entry.size ?? [defaults.width, defaults.height];
+  const twoPost = defaults.twoPost || (entry.size !== undefined && width >= 1.35);
+  return { width, height, bottomY: entry.bottom ?? defaults.bottomY, twoPost };
+}
+
+function defaultDimensions(entry: ObservedRoadSign) {
   switch (entry.kind) {
+    case 'bus-stop':
+      return { width: 0.42, height: 1.5, bottomY: 0.9, twoPost: false };
+    case 'town-guide':
+      return { width: 1.2, height: 1.05, bottomY: 1.3, twoPost: false };
+    case 'highway-guide':
+      return { width: 2.4, height: 2.2, bottomY: 1, twoPost: true };
+    case 'school-zone':
+      return { width: 0.75, height: 1.5, bottomY: 1, twoPost: false };
+    case 'school-end':
+      return { width: 0.75, height: 0.45, bottomY: 2.1, twoPost: false };
+    case 'crosswalk-ahead':
+      return { width: 0.6, height: 1.25, bottomY: 1.7, twoPost: false };
+    case 'island-board':
+      return { width: 0.85, height: 0.6, bottomY: 0.9, twoPost: false };
+    case 'no-left-turn':
+      return { width: 0.6, height: 0.9, bottomY: 1.7, twoPost: false };
+    case 'no-entry':
+    case 'crosswalk':
+      return { width: 0.6, height: 0.75, bottomY: 1.5, twoPost: false };
     case 'stop':
       return { width: 0.78, height: 0.78, bottomY: 1.75, twoPost: false };
     case 'yield':
@@ -142,7 +179,7 @@ export function matchObservedSign(
   entry: ObservedRoadSign,
   village: readonly [number, number],
 ): PlacedRoadSign | null {
-  if (road.bridge || road.kind > 3 || road.name !== entry.road || road.pts.length < 2) return null;
+  if (road.bridge || (!entry.exact && road.kind > 3) || road.name !== entry.road || road.pts.length < 2) return null;
   const ex = entry.at[0] - village[0];
   const ez = village[1] - entry.at[1];
 
@@ -181,6 +218,10 @@ export function matchObservedSign(
       bestTz = tz;
     }
   }
+  if (entry.exact) {
+    if (bestD > 40) return null;
+    return { entry, roadId: road.id, x: ex, z: ez, cx: bestCx, cz: bestCz, yaw: -rad, ...signDimensions(entry) };
+  }
   if (bestD > MATCH_TOL) return null;
 
   const dot = bestTx * ux + bestTz * uz;
@@ -211,7 +252,7 @@ export function resolveObservedSigns(
   if (!modern || !entries.length) return [];
   const byName = new Map<string, Road[]>();
   for (const r of roads) {
-    if (r.bridge || r.kind > 3 || !r.name) continue;
+    if (r.bridge || !r.name) continue;
     let list = byName.get(r.name);
     if (!list) byName.set(r.name, list = []);
     list.push(r);
@@ -243,8 +284,30 @@ export function resolveObservedSigns(
 
 const TILE_PX = 160;
 
+// These painters fill the whole tile, whatever the size of the panel, so one tile serves every size.
+const ONE_SHAPE = new Set(['stop', 'yield', 'speed', 'warning']);
+
 function signKey(e: ObservedRoadSign): string {
-  return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}`;
+  const size = ONE_SHAPE.has(e.kind) ? '' : e.size ?? '';
+  return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}|${size}|${e.colour ?? ''}`;
+}
+
+/** How far the top edge of a town guide dips, at t from 0 to 1 across it, as a share of its height. */
+const WAVE = [0.05, -0.06, 0.13, 0.03] as const;
+
+/** Top edge of a shaped back plate, left to right, from the middle of the sign. Null for a plain top. */
+function shapedTop(kind: ObservedRoadSign['kind'], x: number, y: number): [number, number][] | null {
+  const steps = 8;
+  if (kind === 'bus-stop') return Array.from({ length: steps + 1 }, (_, i) => {
+    const a = Math.PI * (1 - i / steps);
+    return [x * Math.cos(a), y - x + x * Math.sin(a)];
+  });
+  if (kind === 'town-guide') return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps, s = 1 - t;
+    const dip = WAVE[0] * s ** 3 + 3 * WAVE[1] * s * s * t + 3 * WAVE[2] * s * t * t + WAVE[3] * t ** 3;
+    return [x * (2 * (1.05 * s * s * t + 1.95 * s * t * t + t ** 3) - 1), y * (1 - 2 * dip)];
+  });
+  return null;
 }
 
 function drawPolygon(ctx: CanvasRenderingContext2D, pts: readonly [number, number][]): void {
@@ -274,6 +337,17 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   switch (symbol) {
+    case 'split': {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(r / 50, r / 50);
+      ctx.fill(new Path2D('M-12 -34 H12 V-23 Q12 -15 0 -10 Q-12 -15 -12 -23 Z'));
+      ctx.lineWidth = 8;
+      ctx.stroke(new Path2D('M0 34 V18 Q0 9 -22 0 M0 18 Q0 9 22 0'));
+      ctx.fill(new Path2D('M-35 -6 L-12 -9 L-21 11 Z M35 -6 L12 -9 L21 11 Z'));
+      ctx.restore();
+      break;
+    }
     case 'pavement-ends': {
       ctx.fillRect(cx - r * 0.28, cy + r * 0.02, r * 0.20, r * 0.56);
       ctx.fillRect(cx + r * 0.08, cy + r * 0.02, r * 0.20, r * 0.56);
@@ -445,6 +519,191 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
   }
 }
 
+// Draw in panel units (100 across). The mesh undoes the squeeze into a square tile.
+function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad: number, span: number): void {
+  const { width, height } = signDimensions(entry);
+  const h = 100 * height / width;
+  const black = '#141515', white = '#f5f6f2', red = '#c41e1e', lime = '#d4f338', blue = '#1b3350';
+  const text = entry.text ?? '';
+  ctx.translate(pad, pad);
+  ctx.scale(span / 100, span / h);
+  ctx.beginPath();
+  ctx.rect(0, 0, 100, h);
+  ctx.clip();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+
+  function label(line: string, y: number, size: number, x = 50, max = 90) {
+    ctx.font = `bold ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    ctx.fillText(line, x, y, max);
+  }
+  function circle(x: number, y: number, r: number) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  }
+  function panel(colour: string, edge?: string) {
+    ctx.fillStyle = colour;
+    ctx.fillRect(0, 0, 100, h);
+    if (edge) {
+      drawRoundRect(ctx, 2, 2, 96, h - 4, 2);
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.fillStyle = edge ?? black;
+  }
+  function walker(x: number, feet: number, size: number) {
+    ctx.save();
+    ctx.translate(x, feet);
+    ctx.scale(size / 100, size / 100);
+    circle(7, -90, 10);
+    ctx.fill();
+    ctx.fill(new Path2D('M-6 -77 L12 -77 L9 -48 L-1 -40 L-14 -48 Z'));
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = black;
+    ctx.lineWidth = 10;
+    ctx.stroke(new Path2D('M-2 -71 L-22 -61 L-25 -44 M8 -69 L16 -55 L29 -48'));
+    ctx.lineWidth = 13;
+    ctx.stroke(new Path2D('M-5 -46 L-11 -24 L-26 -7 M-3 -46 L15 -28 L21 -7'));
+    ctx.restore();
+  }
+  function pair(feet: number) {
+    walker(32, feet, 72);
+    walker(74, feet, 53);
+  }
+
+  switch (entry.kind) {
+    case 'no-entry':
+    case 'no-left-turn':
+      panel(white);
+      ctx.translate(50, h / 2);
+      if (entry.kind === 'no-entry') {
+        ctx.fillStyle = red;
+        circle(0, 0, 45);
+        ctx.fill();
+        ctx.fillStyle = white;
+        ctx.fillRect(-34, -8, 68, 16);
+      } else {
+        ctx.fill(new Path2D('M6 28 V-1 Q6 -8 -2 -8 H-8 V2 L-28 -14 L-8 -30 V-20 H0 Q19 -20 19 -1 V28 Z'));
+        ctx.strokeStyle = red;
+        ctx.lineWidth = 9;
+        circle(0, 0, 41);
+        ctx.stroke();
+        ctx.stroke(new Path2D('M-29 -29 L29 29'));
+      }
+      break;
+    case 'crosswalk':
+      panel(white, black);
+      if (text === '2') pair(h * 0.81);
+      else walker(50, h * 0.86, 92);
+      ctx.fillRect(11, h * (text === '2' ? 0.81 : 0.86), 78, 2);
+      break;
+    case 'crosswalk-ahead':
+      panel(white);
+      label('PEDESTRIAN', h * 0.09, 16);
+      label('X', h * 0.4, 119);
+      ctx.fillRect(0, h * 0.6, 100, h * 0.4);
+      ctx.fillStyle = white;
+      ctx.translate(50, h * 0.8);
+      ctx.fill(new Path2D('M0 -32 L30 -3 H9 V32 H-9 V-3 H-30 Z'));
+      break;
+    case 'school-zone':
+      ctx.fillStyle = lime;
+      drawPolygon(ctx, [[50, 0], [100, h * 0.18], [100, h / 2], [0, h / 2], [0, h * 0.18]]);
+      ctx.fill();
+      ctx.fillStyle = white;
+      ctx.fillRect(0, h / 2, 100, h / 2);
+      ctx.fillStyle = black;
+      pair(h * 0.47);
+      label(text, h * 0.7, 83);
+      label('km/h', h * 0.92, 26);
+      break;
+    case 'school-end':
+      panel(lime);
+      label('END', h * 0.3, 30);
+      label('SCHOOL AREA', h * 0.75, 20);
+      break;
+    case 'street-name':
+      panel('#1d3f73', white);
+      label(text, h * 0.54, 17);
+      break;
+    case 'town-guide': {
+      const wave = new Path2D(`M0 ${h * WAVE[0]} C35 ${h * WAVE[1]} 65 ${h * WAVE[2]} 100 ${h * WAVE[3]}`);
+      ctx.fillStyle = blue;
+      const body = new Path2D(wave);
+      body.lineTo(100, h);
+      body.lineTo(0, h);
+      ctx.fill(body);
+      ctx.strokeStyle = '#52c3bf';
+      ctx.lineWidth = 3;
+      ctx.stroke(wave);
+      ctx.fillStyle = ctx.strokeStyle = white;
+      ctx.textAlign = 'left';
+      const lines = text.split('\n');
+      const step = Math.min(0.865 * h / lines.length, lines.some(l => !/^[←→]/.test(l)) ? 19 : 35);
+      lines.forEach((line, i) => {
+        const y = h * 0.535 + step * (i + 0.5 - lines.length / 2);
+        if (/^[←→]/.test(line)) {
+          ctx.save();
+          ctx.translate(11, y);
+          ctx.scale(line[0] === '←' ? -1 : 1, 1);
+          circle(0, 0, 7);
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fill(new Path2D('M5 0 L0 -4 V-1 H-4 V1 H0 V4 Z'));
+          ctx.restore();
+        }
+        label(line.replace(/^[←→] */, ''), y + 0.5, 13, 21, 76);
+      });
+      break;
+    }
+    case 'highway-guide': {
+      panel('#0d6840', white);
+      const lines = text.split('\n');
+      const step = (h - 10) / (lines.length - 0.65);
+      let y = 5;
+      let right = false;
+      for (const [i, line] of lines.entries()) {
+        if (line === '-') {
+          ctx.fillRect(2, y + step * 0.175 - 0.65, 96, 1.3);
+          y += step * 0.35;
+          continue;
+        }
+        if (line.includes('→')) right = true;
+        if (line.includes('←')) right = false;
+        ctx.textAlign = right ? 'right' : 'left';
+        label(line, y + step * 0.55, i === 0 ? 9 : 13, right ? 94 : 6, 88);
+        y += step;
+      }
+      break;
+    }
+    case 'bus-stop':
+      ctx.beginPath();
+      ctx.arc(50, 50, 50, Math.PI, Math.PI * 2);
+      ctx.lineTo(100, h);
+      ctx.lineTo(0, h);
+      ctx.clip();
+      panel(lime);
+      ctx.fill(new Path2D('M23 55 V31 Q23 19 34 19 H66 Q77 19 77 31 V55 H72 V62 H62 V55 H38 V62 H28 V55 Z'));
+      ctx.fillStyle = lime;
+      ctx.fillRect(29, 27, 42, 14);
+      for (const x of [33, 67]) {
+        circle(x, 48, 3);
+        ctx.fill();
+      }
+      ctx.fillStyle = blue;
+      ctx.fillRect(0, h * 0.2, 100, h * 0.8);
+      break;
+    case 'island-board':
+      panel('#eab308');
+      for (let y = -20; y < h; y += 28) {
+        drawPolygon(ctx, [[0, y + 36], [50, y], [100, y + 36], [100, y + 50], [50, y + 14], [0, y + 50]]);
+        ctx.fill();
+      }
+      break;
+  }
+}
+
 function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, ox: number, oy: number, sz: number): void {
   ctx.save();
   ctx.translate(ox, oy);
@@ -455,6 +714,13 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
   const cx = sz * 0.5, cy = sz * 0.5;
 
   switch (entry.kind) {
+    case 'no-entry': case 'no-left-turn':
+    case 'crosswalk': case 'crosswalk-ahead':
+    case 'school-zone': case 'school-end':
+    case 'town-guide': case 'highway-guide':
+    case 'bus-stop': case 'island-board':
+      paintPanel(ctx, entry, pad, w);
+      break;
     case 'stop': {
       const r = w * 0.49;
       const c = r * 0.414;
@@ -609,6 +875,11 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       break;
     }
     case 'street-name':
+      if (entry.colour === 'blue') {
+        paintPanel(ctx, entry, pad, w);
+        break;
+      }
+      // Green blades use the original guide layout.
     case 'guide': {
       drawRoundRect(ctx, pad, pad, w, h, 7);
       ctx.fillStyle = '#0d6840';
@@ -669,10 +940,8 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
 
 interface SignRecord {
   readonly sign: PlacedRoadSign;
-  readonly postStart: number;
-  readonly postEnd: number;
-  readonly faceStart: number;
-  readonly faceEnd: number;
+  readonly start: number;
+  readonly end: number;
   baseY: number;
   grounded: boolean;
 }
@@ -684,11 +953,9 @@ interface SignCell {
   readonly maxX: number;
   readonly minZ: number;
   readonly maxZ: number;
-  postMesh: THREE.Mesh | null;
-  faceMesh: THREE.Mesh | null;
+  mesh: THREE.Mesh | null;
   records: SignRecord[];
-  postBaseY: Float32Array | null;
-  faceBaseY: Float32Array | null;
+  baseY: Float32Array | null;
   lastRevision: number;
   lastBridgeRevision: number;
 }
@@ -703,8 +970,7 @@ export class RoadSigns {
   private readonly cullRange: number;
   private readonly cells: SignCell[] = [];
   private atlas: THREE.CanvasTexture | null = null;
-  private postMat: THREE.MeshLambertMaterial | null = null;
-  private faceMat: THREE.MeshLambertMaterial | null = null;
+  private material: THREE.MeshLambertMaterial | null = null;
   private keyIndex = new Map<string, number>();
   private atlasCols = 1;
   private atlasRows = 1;
@@ -738,14 +1004,14 @@ export class RoadSigns {
       }
       this.cells.push({
         key, signs, minX, maxX, minZ, maxZ,
-        postMesh: null, faceMesh: null, records: [], postBaseY: null, faceBaseY: null,
+        mesh: null, records: [], baseY: null,
         lastRevision: -1, lastBridgeRevision: -1,
       });
     }
   }
 
   private ensureSharedResources(): boolean {
-    if (this.atlas && this.postMat && this.faceMat) return true;
+    if (this.atlas && this.material) return true;
     if (!this.placed.length || typeof document === 'undefined') return false;
 
     const keyIndex = new Map<string, number>();
@@ -757,8 +1023,9 @@ export class RoadSigns {
         uniqueEntries.push(p.entry);
       }
     }
-    const cols = Math.max(1, Math.ceil(Math.sqrt(uniqueEntries.length)));
-    const rows = Math.max(1, Math.ceil(uniqueEntries.length / cols));
+    const slots = uniqueEntries.length + 1;
+    const cols = Math.ceil(Math.sqrt(slots));
+    const rows = Math.ceil(slots / cols);
     const canvas = document.createElement('canvas');
     canvas.width = cols * TILE_PX;
     canvas.height = rows * TILE_PX;
@@ -768,6 +1035,10 @@ export class RoadSigns {
         const col = i % cols, row = Math.floor(i / cols);
         paintSignTile(ctx, entry, col * TILE_PX, row * TILE_PX, TILE_PX);
       });
+      // Leave two clear texels around the white patch at mip 4.
+      const inset = 32, span = TILE_PX - 2 * inset;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(canvas.width - TILE_PX + inset, canvas.height - TILE_PX + inset, span, span);
     }
     const atlas = new THREE.CanvasTexture(canvas);
     atlas.colorSpace = THREE.SRGBColorSpace;
@@ -778,9 +1049,8 @@ export class RoadSigns {
     this.atlasCols = cols;
     this.atlasRows = rows;
     this.atlas = atlas;
-    this.postMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.faceMat = new THREE.MeshLambertMaterial({
-      map: atlas,
+    this.material = new THREE.MeshLambertMaterial({
+      map: atlas, vertexColors: true,
       alphaTest: 0.5,
       side: THREE.FrontSide,
     });
@@ -788,9 +1058,10 @@ export class RoadSigns {
   }
 
   private buildCell(cell: SignCell): void {
-    if (cell.postMesh || !this.ensureSharedResources()) return;
-    const postPos: number[] = [], postNorm: number[] = [], postCol: number[] = [], postIdx: number[] = [];
-    const facePos: number[] = [], faceNorm: number[] = [], faceUv: number[] = [], faceIdx: number[] = [];
+    if (cell.mesh || !this.ensureSharedResources()) return;
+    const positions: number[] = [], normals: number[] = [], colors: number[] = [], indices: number[] = [];
+    const uv: number[] = [];
+    const postU = 1 - 0.5 / this.atlasCols, postV = 0.5 / this.atlasRows;
     const records: SignRecord[] = [];
 
     const pushBox = (
@@ -819,15 +1090,16 @@ export class RoadSigns {
         { n: [0, 1, 0], v: [[-hw, hh, hd], [hw, hh, hd], [hw, hh, -hd], [-hw, hh, -hd]] },
       ];
       for (const f of faces) {
-        const base = postPos.length / 3;
+        const base = positions.length / 3;
         const [nx, ny, nz] = toN(f.n[0], f.n[1], f.n[2]);
         for (const [vx, vy, vz] of f.v) {
           const [wx, wy, wz] = toW(lx + vx, ly + vy, lz + vz);
-          postPos.push(wx, wy, wz);
-          postNorm.push(nx, ny, nz);
-          postCol.push(r, g, b);
+          positions.push(wx, wy, wz);
+          normals.push(nx, ny, nz);
+          colors.push(r, g, b);
+          uv.push(postU, postV);
         }
-        postIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
     };
 
@@ -840,25 +1112,31 @@ export class RoadSigns {
       if (poly.length < 3) return;
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const nx = -sin, ny = 0, nz = -cos;
-      const base = postPos.length / 3;
+      const base = positions.length / 3;
       for (const [lx, ly] of poly) {
-        postPos.push(cx + lx * cos + bz * sin, cy + ly, cz - lx * sin + bz * cos);
-        postNorm.push(nx, ny, nz);
-        postCol.push(0.48, 0.50, 0.51);
+        positions.push(cx + lx * cos + bz * sin, cy + ly, cz - lx * sin + bz * cos);
+        normals.push(nx, ny, nz);
+        colors.push(0.48, 0.50, 0.51);
+        uv.push(postU, postV);
       }
       // Polygons are wound clockwise in local XY, so (base, base + i, base + i + 1) faces outward along -Z.
       for (let i = 1; i < poly.length - 1; i++) {
-        postIdx.push(base, base + i, base + i + 1);
+        indices.push(base, base + i, base + i + 1);
       }
     };
 
+    // A lower island board uses the post of the split warning above it.
+    const splitPosts = new Set(cell.signs.filter(s => s.entry.symbol === 'split').map(s => `${s.x},${s.z}`));
     for (const sign of cell.signs) {
-      const postStart = postPos.length / 3;
-      const faceStart = facePos.length / 3;
+      const start = positions.length / 3;
       const topY = sign.bottomY + sign.height;
-      const postH = topY + POST_FOOT - 0.08;
+      const top = shapedTop(sign.entry.kind, sign.width * 0.475, sign.height * 0.475);
+      // The post stays below the plate where it stands, so it never shows above a shaped top.
+      const lowTop = top ? sign.bottomY + sign.height * 0.5 + top[top.length >> 1][1] - 0.04 : topY;
+      const postH = Math.min(topY - 0.08, lowTop) + POST_FOOT;
       const postMidY = -POST_FOOT + postH * 0.5;
-      const postXs = sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
+      const shared = sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
+      const postXs = shared ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
       for (const px of postXs) {
         pushBox(sign.x, 0, sign.z, sign.yaw, px, postMidY, -POST_D * 0.5 - BACK_THICK, POST_W, postH, POST_D, 0.42, 0.44, 0.45);
       }
@@ -878,6 +1156,15 @@ export class RoadSigns {
       } else if (sign.entry.kind === 'warning') {
         const rx = hw * 0.94, ry = hh * 0.94;
         pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[0, ry], [rx, 0], [0, -ry], [-rx, 0]], bz);
+      } else if (sign.entry.kind === 'school-zone') {
+        const x = hw * 0.95, y = hh * 0.95;
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[0, y], [x, y * 0.62], [x, -y], [-x, -y], [-x, y * 0.62]], bz);
+      } else if (top) {
+        const x = hw * 0.95, y = hh * 0.95;
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, -y], ...top, [x, -y]], bz);
+      } else if (sign.entry.size && sign.entry.kind !== 'rail-crossbuck') {
+        const x = hw * 0.95, y = hh * 0.95;
+        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, y], [x, y], [x, -y], [-x, -y]], bz);
       } else if (sign.entry.kind === 'rail-crossbuck') {
         const a = hw * 0.78, t = hw * 0.14;
         pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-a - t, a - t], [-a + t, a + t], [a + t, -a + t], [a - t, -a - t]], bz);
@@ -885,7 +1172,6 @@ export class RoadSigns {
       } else {
         pushBox(sign.x, 0, sign.z, sign.yaw, 0, fcy, -BACK_THICK * 0.5, sign.width, sign.height, BACK_THICK, 0.48, 0.50, 0.51);
       }
-      const postEnd = postPos.length / 3;
 
       const slot = this.keyIndex.get(signKey(sign.entry)) ?? 0;
       const col = slot % this.atlasCols, row = Math.floor(slot / this.atlasCols);
@@ -893,7 +1179,7 @@ export class RoadSigns {
       const v1 = 1 - (row + 0.01) / this.atlasRows, v0 = 1 - (row + 0.99) / this.atlasRows;
       const cos = Math.cos(sign.yaw), sin = Math.sin(sign.yaw);
       const fz = 0.008;
-      const base = facePos.length / 3;
+      const base = positions.length / 3;
       const nx = sin, nz = cos;
       const corners: [number, number, number, number][] = [
         [-hw, fcy - hh, u0, v0],
@@ -902,79 +1188,57 @@ export class RoadSigns {
         [-hw, fcy + hh, u0, v1],
       ];
       for (const [lx, ly, u, v] of corners) {
-        facePos.push(sign.x + lx * cos + fz * sin, ly, sign.z - lx * sin + fz * cos);
-        faceNorm.push(nx, 0, nz);
-        faceUv.push(u, v);
+        positions.push(sign.x + lx * cos + fz * sin, ly, sign.z - lx * sin + fz * cos);
+        normals.push(nx, 0, nz);
+        uv.push(u, v);
+        colors.push(1, 1, 1);
       }
-      faceIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      const faceEnd = facePos.length / 3;
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      const end = positions.length / 3;
 
-      records.push({ sign, postStart, postEnd, faceStart, faceEnd, baseY: 0, grounded: false });
+      records.push({ sign, start, end, baseY: 0, grounded: false });
     }
 
-    const postGeo = new THREE.BufferGeometry();
-    postGeo.setAttribute('position', new THREE.Float32BufferAttribute(postPos, 3));
-    postGeo.setAttribute('normal', new THREE.Float32BufferAttribute(postNorm, 3));
-    postGeo.setAttribute('color', new THREE.Float32BufferAttribute(postCol, 3));
-    postGeo.setIndex(postIdx);
-    const postMesh = new THREE.Mesh(postGeo, this.postMat!);
-    postMesh.name = `road-sign-posts-${cell.key}`;
-    postMesh.frustumCulled = true;
-
-    const faceGeo = new THREE.BufferGeometry();
-    faceGeo.setAttribute('position', new THREE.Float32BufferAttribute(facePos, 3));
-    faceGeo.setAttribute('normal', new THREE.Float32BufferAttribute(faceNorm, 3));
-    faceGeo.setAttribute('uv', new THREE.Float32BufferAttribute(faceUv, 2));
-    faceGeo.setIndex(faceIdx);
-    const faceMesh = new THREE.Mesh(faceGeo, this.faceMat!);
-    faceMesh.name = `road-sign-faces-${cell.key}`;
-    faceMesh.frustumCulled = true;
-
-    cell.postBaseY = new Float32Array(postPos.length / 3);
-    for (let i = 0; i < cell.postBaseY.length; i++) cell.postBaseY[i] = postPos[i * 3 + 1];
-    cell.faceBaseY = new Float32Array(facePos.length / 3);
-    for (let i = 0; i < cell.faceBaseY.length; i++) cell.faceBaseY[i] = facePos[i * 3 + 1];
-
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(indices);
+    cell.mesh = new THREE.Mesh(geometry, this.material!);
+    cell.mesh.name = `road-signs-${cell.key}`;
+    cell.baseY = new Float32Array(positions.length / 3);
+    for (let i = 0; i < cell.baseY.length; i++) cell.baseY[i] = positions[i * 3 + 1];
     cell.records = records;
-    cell.postMesh = postMesh;
-    cell.faceMesh = faceMesh;
     cell.lastRevision = -1;
     cell.lastBridgeRevision = -1;
-    this.group.add(postMesh, faceMesh);
+    this.group.add(cell.mesh);
   }
 
   private disposeCell(cell: SignCell): void {
-    if (cell.postMesh) {
-      this.group.remove(cell.postMesh);
-      cell.postMesh.geometry.dispose();
-      cell.postMesh = null;
-    }
-    if (cell.faceMesh) {
-      this.group.remove(cell.faceMesh);
-      cell.faceMesh.geometry.dispose();
-      cell.faceMesh = null;
+    if (cell.mesh) {
+      this.group.remove(cell.mesh);
+      cell.mesh.geometry.dispose();
+      cell.mesh = null;
     }
     cell.records = [];
-    cell.postBaseY = null;
-    cell.faceBaseY = null;
+    cell.baseY = null;
     cell.lastRevision = -1;
     cell.lastBridgeRevision = -1;
   }
 
   private releaseSharedResources(): void {
-    if (this.postMat) { this.postMat.dispose(); this.postMat = null; }
-    if (this.faceMat) { this.faceMat.dispose(); this.faceMat = null; }
+    if (this.material) { this.material.dispose(); this.material = null; }
     if (this.atlas) { this.atlas.dispose(); this.atlas = null; }
   }
 
   private groundCell(cell: SignCell, rev: number, bRev: number): void {
-    if (!cell.postMesh || !cell.faceMesh || !cell.postBaseY || !cell.faceBaseY) return;
+    if (!cell.mesh || !cell.baseY) return;
     if (rev === cell.lastRevision && bRev === cell.lastBridgeRevision) return;
     cell.lastRevision = rev;
     cell.lastBridgeRevision = bRev;
 
-    const pAttr = cell.postMesh.geometry.attributes.position as THREE.BufferAttribute;
-    const fAttr = cell.faceMesh.geometry.attributes.position as THREE.BufferAttribute;
+    const pAttr = cell.mesh.geometry.attributes.position as THREE.BufferAttribute;
     let dirty = false;
     for (const rec of cell.records) {
       const h = this.terrain.heightAt(rec.sign.x, rec.sign.z);
@@ -983,15 +1247,12 @@ export class RoadSigns {
       if (rec.grounded === ok && Math.abs(y - rec.baseY) < 1e-3) continue;
       rec.baseY = y;
       rec.grounded = ok;
-      for (let v = rec.postStart; v < rec.postEnd; v++) pAttr.setY(v, cell.postBaseY[v] + y);
-      for (let v = rec.faceStart; v < rec.faceEnd; v++) fAttr.setY(v, cell.faceBaseY[v] + y);
+      for (let v = rec.start; v < rec.end; v++) pAttr.setY(v, cell.baseY[v] + y);
       dirty = true;
     }
     if (dirty) {
       pAttr.needsUpdate = true;
-      fAttr.needsUpdate = true;
-      cell.postMesh.geometry.computeBoundingSphere();
-      cell.faceMesh.geometry.computeBoundingSphere();
+      cell.mesh.geometry.computeBoundingSphere();
     }
   }
 
@@ -1008,12 +1269,12 @@ export class RoadSigns {
       const cz = Math.max(cell.minZ, Math.min(camera.z, cell.maxZ));
       const d2 = (camera.x - cx) ** 2 + (camera.z - cz) ** 2;
       if (d2 <= r2) {
-        if (!cell.postMesh) this.buildCell(cell);
-        if (cell.postMesh) {
+        if (!cell.mesh) this.buildCell(cell);
+        if (cell.mesh) {
           this.groundCell(cell, rev, bRev);
           activeCount++;
         }
-      } else if (cell.postMesh) {
+      } else if (cell.mesh) {
         this.disposeCell(cell);
       }
     }
