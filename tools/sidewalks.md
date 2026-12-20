@@ -217,7 +217,9 @@ in Mabou, 31.40 -> 64.17 m in Point Tupper) and #260 added Cleveland Reeves St s
 `pointtupper-start/desktop-explore-truck` (-10 calls, -16127 triangles, -9 geometries). The surveyed width of Reeves Street (#454)
 moved the two Point Tupper rows to (-2 calls, +854 triangles, +1 geometry) on the phone and
 (-8 calls, -12449 triangles, -4 geometries) on desktop. The wide road already keeps grass off
-most of the sidewalk strip, so the sidewalks clear fewer grass patches. The twelve unmeasured rows
+most of the sidewalk strip, so the sidewalks clear fewer grass patches. The longer Reeves Street walks and
+the new lot pavement moved them again, to +752 triangles on the phone (3002 of sidewalk, less 2250 of cleared
+trees) and -11630 on desktop. Calls and geometries stayed the same. The twelve unmeasured rows
 (animal-home, works-yard, the two West Bay quarry views) keep their request-only or
 zero deltas. The proven-delta gate checks every pair against that table. Lost-SSH measurements
 remain incomplete evidence; only a clean remote-check completion releases timing.

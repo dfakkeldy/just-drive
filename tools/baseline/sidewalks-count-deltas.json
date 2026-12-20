@@ -289,7 +289,7 @@
   },
   "pointtupper-start/desktop-explore-truck": {
     "calls": -8,
-    "triangles": -12449,
+    "triangles": -11630,
     "geometries": -4,
     "textures": 0,
     "programs": 0,
@@ -298,7 +298,7 @@
   },
   "pointtupper-start/phone-explore-truck": {
     "calls": -2,
-    "triangles": 854,
+    "triangles": 752,
     "geometries": 1,
     "textures": 0,
     "programs": 0,
