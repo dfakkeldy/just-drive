@@ -84,15 +84,20 @@ export async function savePicture({
  * see-through pixel would stay see-through in the file; pasting onto a solid colour instead could lose its colour,
  * because the browser keeps colours premultiplied by alpha. Only alpha is written; the GL state is put back. */
 export function solidAlpha(gl: WebGL2RenderingContext): void {
-  const mask = gl.getParameter(gl.COLOR_WRITEMASK) as boolean[], clear = gl.getParameter(gl.COLOR_CLEAR_VALUE) as Float32Array;
-  const scissor = gl.isEnabled(gl.SCISSOR_TEST), target = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  if (gl.isContextLost()) return;
+  const mask = gl.getParameter(gl.COLOR_WRITEMASK) as boolean[] | null, clear = gl.getParameter(gl.COLOR_CLEAR_VALUE) as Float32Array | null;
+  if (!mask || !clear) return;
+  const scissor = gl.isEnabled(gl.SCISSOR_TEST), discard = gl.isEnabled(gl.RASTERIZER_DISCARD);
+  const target = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
   gl.disable(gl.SCISSOR_TEST);
+  gl.disable(gl.RASTERIZER_DISCARD);   // it would make clear() do nothing
   gl.colorMask(false, false, false, true);
   gl.clearColor(0, 0, 0, 1);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
   gl.clearColor(clear[0], clear[1], clear[2], clear[3]);
   if (scissor) gl.enable(gl.SCISSOR_TEST);
+  if (discard) gl.enable(gl.RASTERIZER_DISCARD);
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target);
 }
