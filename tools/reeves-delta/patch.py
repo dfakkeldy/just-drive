@@ -260,6 +260,7 @@ def build_files(baked, output, foundations, expected):
     fields(src, out, manifest, old, data)
     trees = trim_trees(src, out, manifest['trees'], data['roads'])
     clip_pavement(src, out, old, data['roads'])
+    importlib.import_module('reeves-delta.roadside').paint(src, out, data['roads'], buildings['buildings'])
     for quality, name in [('desktop', 'packed-pointtupper.json'), ('low', 'sidewalks-low.json')]:
         dest = out / f'sidewalks-{quality}.json'
         dest.write_bytes((HERE / 'sidewalks' / name).read_bytes())

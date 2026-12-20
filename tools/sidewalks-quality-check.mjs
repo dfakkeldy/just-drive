@@ -214,10 +214,10 @@ const tapered={
   const reevesAlts=c.pointtupper[q].alt.filter(v=>v.reeves);
   assert.ok(reevesAlts.some(v=>v.sha256===tapered[q].sha256&&v.bytes===tapered[q].bytes));
   assert.ok(newBuf.length<=(low?673259:2105599));
-  assert.equal(reevesAlts.length,3,`${q}: SIDEWALK_ASSETS needs both live and tapered reeves variants`);
-  assert.ok(reevesAlts.every(v=>JSON.stringify(v.mid)===JSON.stringify(clevelandPlan.afterMid)),`${q}: both reeves variants bind afterMid`);
+  assert.equal(reevesAlts.length,3,`${q}: SIDEWALK_ASSETS needs stepped, tapered and roadside variants`);
+  assert.ok(reevesAlts.every(v=>JSON.stringify(v.mid)===JSON.stringify(clevelandPlan.afterMid)),`${q}: all Reeves variants bind afterMid`);
   assert.ok(reevesAlts.some(v=>v.bytes===LIVE_REEVES[q].bytes&&v.sha256===LIVE_REEVES[q].sha256),`${q}: missing live reeves variant`);
-  assert.ok(reevesAlts.some(v=>v.bytes===widePlan[q].bytes&&v.sha256===widePlan[q].sha256&&v.sha256!==LIVE_REEVES[q].sha256),`${q}: missing new tapered reeves variant`);
+  assert.ok(reevesAlts.some(v=>v.bytes===widePlan[q].bytes&&v.sha256===widePlan[q].sha256&&v.sha256!==LIVE_REEVES[q].sha256),`${q}: missing roadside variant`);
   const liveFile=resolve(process.env.SIDEWALK_BEFORE??'data/baked/areas/pointtupper',`sidewalks-${q}.json`);
   if(process.env.SIDEWALK_BEFORE){
    const old=readFileSync(liveFile);

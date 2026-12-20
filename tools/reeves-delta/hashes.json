@@ -3184,25 +3184,31 @@
     {
       "file": "areas/pointtupper/paved/143_197.r8",
       "before": "96834e650b939b21c4b6f03805f285565b1fec7c1144a8c05bbf49d51a3f1502",
-      "sha256": "478dc4f7926513457fa4ec2998749878216c88b714c901ab2061b5139cf62b1d",
+      "sha256": "86a18533b48a4409cc68c261808b66ad68f695f039b70616f52716974e319927",
       "bytes": 16384
     },
     {
       "file": "areas/pointtupper/paved/144_197.r8",
       "before": "e26785dde89f6a073f716b0bf9e9cf2f7a0039dfacfce21db5da4372183a46ac",
-      "sha256": "e2b2457e653851a13adea898b4b10f7aae9b28615e30707d8ef688d5fba33948",
+      "sha256": "0dec0809f43c50c71353afc2507a897d20f52f7f06cbd24d7746b36601422a2b",
       "bytes": 16384
     },
     {
       "file": "areas/pointtupper/paved/144_198.r8",
       "before": "df9882527a95f954d64e6fc53c74ae840a48ad925f872d6cd967e2c3fa547f82",
-      "sha256": "12706a4210c7671f42dd596089afb8a28a7f803c16ad3edf52f9eff0022b735a",
+      "sha256": "f6a6f746bd0e837d321b120eba7804b9a33c9b372fba8b44f5a7ed08fa954b4f",
       "bytes": 16384
     },
     {
       "file": "areas/pointtupper/paved/145_198.r8",
       "before": "9bdce1b0ba51836135679a8043b743e48ccc28c03f2978d08df9896162436db4",
-      "sha256": "2d655462dcceaff2595a7bf21d7ae7975ebc9905179bef771f8d8f79dcbd1aa6",
+      "sha256": "882532db1f354ddd6481cfa4e2ce5beb6f2ac418ceda56656a84d291ef890206",
+      "bytes": 16384
+    },
+    {
+      "file": "areas/pointtupper/paved/146_198.r8",
+      "before": "612528fcfd0bc98173ea76fbd597830ee87156ffbaa85da7bcbb4a8840673fd7",
+      "sha256": "63251a5742349e1807bc2b213dae5f5c86f6415b03650b7b444617c478c02d96",
       "bytes": 16384
     },
     {
@@ -3220,22 +3226,22 @@
     {
       "file": "areas/pointtupper/sidewalks-desktop.json",
       "before": "9a5850119b1e301bd51e17a9e7aa66821fd2aba37c3c7775b933e0b1c5787d34",
-      "sha256": "39e8f343329128d24b748210181194a13697f3b0d91d882a6c46fca87536c1f7",
-      "bytes": 2082015
+      "sha256": "ca1cf403d147f4c0fa6e6f18755896cda4bfd7b3a8b293891a7a41535af076c2",
+      "bytes": 1942967
     },
     {
       "file": "areas/pointtupper/sidewalks-low.json",
       "before": "40a57b374860396643a7d8bcfc4d82701337b38f701fd89c269240b6268fb899",
-      "sha256": "d11728f1eb83405e40f399d5314b3c2e5fb45a2b00f0c55fdd820546635da7ef",
-      "bytes": 641519
+      "sha256": "ae9e278ce7b1ea86a15bfe046be5481f44c9e8199124bdf7bd9d09b6a744e70f",
+      "bytes": 647883
     }
   ],
   "counts": {
-    "replaced": 38,
+    "replaced": 39,
     "added": 0,
     "removed": 0,
-    "totalFiles": 38,
-    "totalBytes": 9200693
+    "totalFiles": 39,
+    "totalBytes": 9084393
   },
   "pavedLattice": "bb5d0e07b0258ef04bc16363619749d42cfe57689ba05ef3e8f8adb5cd9bf9bc"
 }

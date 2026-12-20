@@ -1,5 +1,26 @@
 # Reeves Street land
 
+## Roadside update on the tapered street
+
+Use a disposable copy of the tapered street. The small package replaces
+two sidewalk files and five pavement tiles. It keeps the manifest intact.
+
+```sh
+python3 tools/reeves-delta/roadside.py build "$DELTA" "$COPY"
+python3 tools/reeves-delta/roadside.py install "$DELTA" "$COPY"
+python3 tools/reeves-delta/roadside.py verify "$DELTA" "$COPY"
+python3 tools/reeves-delta-check.py --land-root "$COPY"
+python3 tools/reeves-delta/roadside.py rollback "$DELTA" "$COPY"
+```
+
+Keep the backup with the package. The roadside receipt lists every added
+cell by row-major index. Each polygon in roadside.json uses metres along
+the surveyed centre line and signed metres across it, positive northeast.
+The first polygon to cover an empty cell centre gets credit for it.
+Roads, buildings and both sidewalk meshes exclude cells.
+
+## Full delta from the narrow street
+
 Use the Point Tupper survey data, GDAL, NumPy, Shapely and Pillow.
 Run from the repository root. Give the builder a new directory outside
 the baked land. It checks the result against the committed receipt.
@@ -40,7 +61,8 @@ The builder clips the installed pavement instead of replacing it with a
 full bake. A full bake also changes 183_196 and drops 184_196, away from
 Reeves Street. Only cells centred inside changed road ribbons lose their
 lot class. The four tiles lose 238 cells, including nine within 10 cm of
-the edge. The index and all other tiles keep their bytes. The index still
+the edge. The builder then applies the roadside additions above.
+The index and all other tiles keep their bytes. The index still
 describes the original bake. The Reeves receipt pins the clip, the changed
 road, building and tree files, and the new pavement lattice hash.
 The pavement check uses those pins only after the Cleveland chain verifies
