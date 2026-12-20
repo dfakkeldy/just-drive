@@ -128,16 +128,12 @@ for (let i = 0; i < parsed.signs.length; i++) {
     rs.update(new THREE.Vector3(1500, 20, 0));
     assert.equal(rs.group.children.length, 0, 'stays unbuilt out of range');
 
-    // Near cell only: builds ONLY the near cell (2 meshes: posts+shaped back, face), frustumCulled=true, FrontSide face.
     rs.update(new THREE.Vector3(0, 20, 0));
-    assert.equal(rs.group.children.length, 2, 'only near cell built; distant 3 km sign excluded');
-    const postMesh = rs.group.children[0];
-    const faceMesh = rs.group.children[1];
-    assert.equal(postMesh.frustumCulled, true, 'post mesh uses frustum culling');
-    assert.equal(faceMesh.frustumCulled, true, 'face mesh uses frustum culling');
-    assert.equal(faceMesh.material.side, THREE.FrontSide, 'sign face is FrontSide only (no mirrored back)');
-    // STOP sign has 1 post (20 verts) + 8-gon grey backplate (8 verts) = 28 verts.
-    assert.equal(postMesh.geometry.attributes.position.count, 28, 'STOP sign includes octagonal grey backplate');
+    assert.equal(rs.group.children.length, 1, 'one mesh for the near cell only');
+    const [mesh] = rs.group.children, pos = mesh.geometry.attributes.position;
+    assert.ok(mesh.frustumCulled && mesh.material.side === THREE.FrontSide, 'culled, no mirrored back');
+    assert.equal(pos.count, 32, '20 post, 8 back and 4 face vertices');
+    assert.equal(mesh.geometry.index.count, 18 * 3, '10 post, 6 back and 2 face triangles');
     // Verify shaped backplate triangles wind outward along -Z and intercept a rear-facing ray for every shaped sign kind.
     for (const kind of ['stop', 'yield', 'warning', 'rail-crossbuck']) {
       const probe = new RoadSigns(mockRoads, mockTerrain, village, false, true, [
@@ -149,7 +145,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
       let agree = 0, oppose = 0;
       for (let i = 0; i < g.index.count; i += 3) {
         const i0 = g.index.getX(i), i1 = g.index.getX(i + 1), i2 = g.index.getX(i + 2);
-        if (i0 < 20) continue;
+        if (i0 < 20 || i0 >= pos.count - 4) continue;
         const a = new THREE.Vector3().fromBufferAttribute(pos, i0);
         const b = new THREE.Vector3().fromBufferAttribute(pos, i1);
         const c = new THREE.Vector3().fromBufferAttribute(pos, i2);
@@ -164,19 +160,20 @@ for (let i = 0; i < parsed.signs.length; i++) {
       assert.ok(ray.intersectObject(pm).length > 0, `${kind} backplate must be visible from behind`);
       probe.dispose();
     }
-    const yBefore = faceMesh.geometry.attributes.position.getY(0);
-
-    // Increment bridgeRevision without changing terrain.dataRevision -> sign re-grounds cleanly.
-    groundY = 14.5;
-    bridgeRev = 1;
-    rs.update(new THREE.Vector3(0, 20, 0));
-    const yAfter = faceMesh.geometry.attributes.position.getY(0);
-    assert.ok(Math.abs((yAfter - yBefore) - 4.5) < 1e-4, `re-grounded on bridgeRevision change (delta=${(yAfter - yBefore).toFixed(3)})`);
+    const before = Array.from({ length: pos.count }, (_, i) => pos.getY(i));
+    for (const delta of [4.5, -2]) {
+      groundY = 10 + delta;
+      if (delta > 0) bridgeRev++; else mockTerrain.dataRevision++;
+      rs.update(new THREE.Vector3(0, 20, 0));
+      before.forEach((y, i) => assert.ok(Math.abs(pos.getY(i) - y - delta) < 1e-4, `refit vertex ${i}`));
+    }
 
     // Leave cull range: disposes cell and shared atlas/materials back to zero children.
     rs.update(new THREE.Vector3(1500, 20, 0));
     assert.equal(rs.group.children.length, 0, 'disposed back to zero GPU children out of range');
     assert.equal(rs.group.visible, false, 'hidden out of range');
+    rs.update(new THREE.Vector3(0, 20, 0));
+    assert.ok(rs.group.children.length === 1 && rs.group.children[0].material.map !== mesh.material.map, 'rebuild atlas on return');
     rs.dispose();
   } finally {
     if (prevDoc === undefined) delete globalThis.document;
@@ -184,7 +181,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
   }
 }
 
-// 3b. Canvas stub, new faces/colours/text/tile bounds, backs <= faces, two-post & two-material checks, and 133-sign baseline.
+// 3b. Canvas stub, new faces/colours/text/tile bounds, backs <= faces, two-post & shared material checks, and 133-sign baseline.
 {
   const NAMED = { white: [255, 255, 255], black: [0, 0, 0], red: [255, 0, 0], yellow: [255, 255, 0], green: [0, 128, 0], blue: [0, 0, 255], teal: [0, 128, 128] };
   const rgb = s => { const t = String(s ?? '').trim().toLowerCase(); let m; if (NAMED[t]) return NAMED[t]; if ((m = /^#([0-9a-f]{3})$/.exec(t))) return [...m[1]].map(h => parseInt(h + h, 16)); if ((m = /^#([0-9a-f]{6})$/.exec(t))) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)); return (m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(t)) ? [+m[1], +m[2], +m[3]] : null; };
@@ -250,7 +247,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
         rect(x, y, w, h) { add(x, y); add(x + w, y); add(x + w, y + h); add(x, y + h); }, roundRect(x, y, w, h) { ctx.rect(x, y, w, h); },
         clip() { if (pb) clip = clipBox(clip, pb) ?? [0, 0, 0, 0]; }, clearRect() {},
         fill(path) { withPath(path, () => { if (pb) push('fill', ctx.fillStyle, pb); }); }, stroke(path) { withPath(path, () => { if (pb) push('stroke', ctx.strokeStyle, pb); }); },
-        fillRect(x, y, w, h) { push('fillRect', ctx.fillStyle, rBox(x, y, w, h)); }, strokeRect(x, y, w, h) { push('strokeRect', ctx.strokeStyle, rBox(x, y, w, h)); },
+        fillRect(x, y, w, h) { push('fillRect', ctx.fillStyle, rBox(x, y, w, h), { style: ctx.fillStyle }); }, strokeRect(x, y, w, h) { push('strokeRect', ctx.strokeStyle, rBox(x, y, w, h)); },
         fillText(t, x, y) { txt(ctx.fillStyle, t, x, y); }, strokeText(t, x, y) { txt(ctx.strokeStyle, t, x, y); }, measureText(t) { return { width: String(t).length * fpx() * 0.6 }; },
       };
       const c = { width: 0, height: 0, ops, stack, getContext: () => ctx }; canvases.push(c); return c;
@@ -264,16 +261,26 @@ for (let i = 0; i < parsed.signs.length; i++) {
     const rec = makeRec(); globalThis.document = { createElement: rec.createElement };
     const rs = new RoadSigns({ roads: [baseRoad], bridgeRevision: 0 }, mockTerrain, [1000, 2000], false, true, [{ road: 'Reeves Street', at: [1008, 2000], bearing: 0, side: 1, exact: true, ...entry }]);
     rs.update(new THREE.Vector3(0, 20, 0));
-    const pm = rs.group.children.find(m => m.material.vertexColors), fm = rs.group.children.find(m => m.material.map), c = rec.canvases[0];
-    assert.ok(rs.group.children.length === 2 && pm && fm && c.width >= 160 && c.width <= 256 && c.height >= 160 && c.height <= 256 && c.stack.length === 0 && c.ops.length > 0, `${entry.kind}: canvas/meshes`);
-    for (const op of c.ops) assert.ok(op.box[0] >= -2 && op.box[1] >= -2 && op.box[2] <= c.width + 2 && op.box[3] <= c.height + 2, `${entry.kind}: draw inside tile`);
-    const s = rs.placed[0], hw = s.width * 0.5, topY = s.bottomY + s.height, fp = fm.geometry.attributes.position, pp = pm.geometry.attributes.position, pn = pm.geometry.attributes.normal, pc = pm.geometry.attributes.color;
+    const [pm] = rs.group.children, c = rec.canvases[0], patch = c.ops.pop();
+    assert.ok(rs.group.children.length === 1 && pm.material.vertexColors && pm.material.map && c.stack.length === 0 && c.ops.length > 0, `${entry.kind}: canvas/mesh`);
+    assert.deepEqual([c.width, c.height, patch.kind, patch.style, patch.box], [320, 160, 'fillRect', '#ffffff', [160, 0, 320, 160]]);
+    for (const op of c.ops) assert.ok(op.box[0] >= -2 && op.box[1] >= -2 && op.box[2] <= 162 && op.box[3] <= 162, `${entry.kind}: draw inside tile`);
+    const s = rs.placed[0], hw = s.width * 0.5, topY = s.bottomY + s.height;
+    const { position: pp, normal: pn, color: pc, uv } = pm.geometry.attributes;
+    const face = pp.count - 4;
+    for (let i = face; i < pp.count; i++) {
+      assert.deepEqual([pc.getX(i), pc.getY(i), pc.getZ(i)], [1, 1, 1], 'white face vertex');
+      assert.ok(uv.getX(i) > 0 && uv.getX(i) < 0.5 && uv.getY(i) > 0 && uv.getY(i) < 1, 'face inside tile');
+    }
     let fz = 0, fMinY = Infinity, fMaxY = -Infinity, fMinX = Infinity, fMaxX = -Infinity, leftLeg = false, rightLeg = false, midLeg = false;
-    for (let i = 0; i < fp.count; i++) { fz = fp.getZ(i) - s.z; fMinY = Math.min(fMinY, fp.getY(i) - 10); fMaxY = Math.max(fMaxY, fp.getY(i) - 10); fMinX = Math.min(fMinX, fp.getX(i) - s.x); fMaxX = Math.max(fMaxX, fp.getX(i) - s.x); }
+    for (let i = face; i < pp.count; i++) { fz = pp.getZ(i) - s.z; fMinY = Math.min(fMinY, pp.getY(i) - 10); fMaxY = Math.max(fMaxY, pp.getY(i) - 10); fMinX = Math.min(fMinX, pp.getX(i) - s.x); fMaxX = Math.max(fMaxX, pp.getX(i) - s.x); }
     assert.ok(Math.abs(fMinY - s.bottomY) < 1e-3 && Math.abs(fMaxY - topY) < 1e-3 && Math.abs(fMaxX - fMinX - s.width) < 1e-3, `${entry.kind}: face size/bottom`);
-    for (let i = 0; i < pp.count; i++) {
+    for (let i = 0; i < face; i++) {
+      // The full white tile spans 10 x 10 texels at mip 4.
+      assert.deepEqual([uv.getX(i), uv.getY(i)], [0.75, 0.5], 'post UV at white tile centre');
       const lx = pp.getX(i) - s.x, ly = pp.getY(i) - 10, lz = pp.getZ(i) - s.z, r = pc.getX(i), g = pc.getY(i), b = pc.getZ(i);
       assert.ok(lz < fz - 1e-4 && Math.abs(lx) <= hw + 1e-3 && ly <= topY + 1e-3 && Math.abs(r - g) < 0.08 && Math.abs(g - b) < 0.08 && r > 0.25 && r < 0.75, `${entry.kind}: grey back <= face`);
+      assert.deepEqual([r, g, b], (lz < -0.019 ? [0.42, 0.44, 0.45] : [0.48, 0.50, 0.51]).map(Math.fround), 'linear metal colour');
       if (ly < s.bottomY - 0.05) { if (lx < -0.15) leftLeg = true; else if (lx > 0.15) rightLeg = true; else if (Math.abs(lx) < 0.08) midLeg = true; }
       if (lz > -0.019 || (!s.twoPost && Math.abs(lx) > 0.05)) assert.ok(ly >= s.bottomY - 1e-3, `${entry.kind}: back not below face`);
     }
@@ -303,7 +310,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
         assert.ok(at(u, v - 0.025) && !at(u, v + 0.015), `town-guide: back follows the wave at ${t}`);
       }
     } else if (entry.size && !['stop', 'yield', 'warning', 'rail-crossbuck'].includes(entry.kind)) assert.ok(at(0.9, 0.9) && at(-0.9, 0.9), `${entry.kind}: square back`);
-    rs.dispose(); return { ops: c.ops, texts: c.ops.filter(o => o.kind === 'text'), w: c.width };
+    rs.dispose(); return { ops: c.ops, texts: c.ops.filter(o => o.kind === 'text'), w: 160 };
   };
 
   try {
@@ -343,7 +350,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
         rs.update(new THREE.Vector3(0, 20, 0));
         const p = rs.group.children.find(m => m.material.vertexColors).geometry.attributes.position;
         let feet = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) < 10) feet++;
-        const n = { signs: rs.placed.length, feet, plates: p.count };
+        const n = { signs: rs.placed.length, feet, plates: p.count - 4 * rs.placed.length };
         rs.dispose(); return n;
       };
       const pair = shape(parts), warn = shape([parts[0]]), board = shape([parts[1]]);
@@ -352,16 +359,25 @@ for (let i = 0; i < parsed.signs.length; i++) {
       assert.equal(pair.plates, warn.plates + 4, 'the board keeps its own back plate');
       assert.ok(shape([{ ...parts[0], symbol: undefined }, parts[1]]).feet === warn.feet * 2, 'only a split warning lends its post');
     }
-    // Multi-cell & multi-tile atlas: 2 meshes/cell, 2 Lambert materials, <=2048, no tile bleed, blue!=green tile, cleanup, 1884 cartRoads.
+    function faceUvs(mesh) {
+      const { uv, color } = mesh.geometry.attributes, values = [];
+      for (let i = 0; i < uv.count; i++) if (color.getX(i) === 1) values.push(uv.getX(i), uv.getY(i));
+      return new THREE.Float32BufferAttribute(values, 2);
+    }
     const rec = makeRec(); globalThis.document = { createElement: rec.createElement };
     const rA = { id: 1, name: 'Reeves Street', kind: 1, halfWidth: 3.6, bridge: false, pts: [[495, 50], [495, -50]] }, rB = { id: 2, name: 'Reeves Street', kind: 1, halfWidth: 3.6, bridge: false, pts: [[525, 50], [525, -50]] };
     const multi = [...cases.map(([e], i) => ({ road: 'Reeves Street', at: [1485 + (i % 4) * 5, 2000 - Math.floor(i / 4) * 5], bearing: 0, side: 1, exact: true, ...e })), { road: 'Reeves Street', at: [1525, 2000], bearing: 0, side: 1, exact: true, kind: 'street-name', size: [0.95, 0.22], bottom: 2.55, text: 'SYDNEY RD' }];
     const mrs = new RoadSigns({ roads: [rA, rB], bridgeRevision: 0 }, mockTerrain, [1000, 2000], false, true, multi);
     assert.equal(mrs.group.children.length, 0, 'lazy: unbuilt before range'); mrs.update(new THREE.Vector3(512, 20, 0));
     const mats = new Set(mrs.group.children.map(m => m.material)), atlas = rec.canvases[0], rects = [], uvKeys = new Set();
-    assert.ok(mrs.group.children.length === 4 && mats.size === 2 && [...mats].every(mt => mt.type === 'MeshLambertMaterial') && atlas.width <= 2048 && atlas.height <= 2048, '2 meshes/cell, 2 Lambert materials, atlas <= 2048');
-    for (const fm of mrs.group.children.filter(m => m.material.map)) {
-      const uv = fm.geometry.attributes.uv;
+    const [mat] = mats;
+    assert.ok(mrs.group.children.length === 2 && mats.size === 1 && mat.type === 'MeshLambertMaterial' && mat.vertexColors && mat.map.anisotropy === 4 && mat.alphaTest === 0.5, 'one mesh per cell, shared atlas material');
+    for (const fm of mrs.group.children) {
+      const uv = faceUvs(fm), { color, uv: all } = fm.geometry.attributes;
+      for (let i = 0; i < all.count; i++) if (color.getX(i) !== 1) {
+        assert.ok(Math.abs(all.getX(i) * atlas.width - (atlas.width - 80)) < 1e-4 &&
+          Math.abs(all.getY(i) * atlas.height - 80) < 1e-4, 'post UV at white tile centre');
+      }
       for (let i = 0; i < uv.count; i += 4) {
         const u0 = uv.getX(i), v0 = uv.getY(i), u1 = uv.getX(i + 2), v1 = uv.getY(i + 2), k = `${u0.toFixed(4)},${v0.toFixed(4)},${u1.toFixed(4)},${v1.toFixed(4)}`;
         if (!uvKeys.has(k)) { uvKeys.add(k); rects.push([u0 * atlas.width + 1, (1 - v1) * atlas.height + 1, u1 * atlas.width - 1, (1 - v0) * atlas.height - 1]); }
@@ -372,6 +388,9 @@ for (let i = 0; i < parsed.signs.length; i++) {
     mrs.update(new THREE.Vector3(5000, 20, 0));
     assert.ok(mrs.group.children.length === 0 && !mrs.group.visible && new RoadSigns({ roads: [rA], bridgeRevision: 0 }, { ...mockTerrain, cartRoads: true }, [1000, 2000], false, true, multi).placed.length === 0, 'cleanup & 1884 cartRoads');
     mrs.dispose();
+    const empty = new RoadSigns({ roads: [], bridgeRevision: 0 }, mockTerrain, [0, 0], false, true, multi);
+    empty.update(new THREE.Vector3());
+    assert.ok(!empty.group.children.length && !empty.material && !empty.atlas && rec.canvases.length === 1, 'no resources without signs');
     // Pinned 133 older signs: place, yaw, size, twoPost and runtime tile-key grouping vs origin/main.
     globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) };
     const old133 = OBSERVED_ROAD_SIGNS.slice(0, OLD_COUNT), sRoads = [], sEntries = [], mLines = [];
@@ -382,7 +401,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
       sRoads.push({ id: i + 1, name: e.road, kind: 2, halfWidth: 3.0, bridge: false, pts: [[gx, gz + 4], [gx, gz - 4]] }); sEntries.push({ ...e, at: [gx, -gz], bearing: 0 });
     }
     const oldRs = new RoadSigns({ roads: sRoads, bridgeRevision: 0 }, mockTerrain, [0, 0], false, true, sEntries); oldRs.update(new THREE.Vector3(80, 20, 80));
-    const oldUv = oldRs.group.children.find(m => m.material.map).geometry.attributes.uv, oldUvMap = new Map();
+    const oldUv = faceUvs(oldRs.group.children[0]), oldUvMap = new Map();
     assert.equal(createHash('sha256').update(mLines.map((l, i) => {
       const k = `${oldUv.getX(i * 4).toFixed(4)},${oldUv.getY(i * 4).toFixed(4)},${oldUv.getX(i * 4 + 2).toFixed(4)},${oldUv.getY(i * 4 + 2).toFixed(4)}`;
       if (!oldUvMap.has(k)) oldUvMap.set(k, oldUvMap.size); return `${l}|${oldUvMap.get(k)}`;
@@ -435,7 +454,7 @@ if (process.argv.includes('--land')) {
     reevesHits.forEach((h, j) => reevesRows.push(`${OLD_COUNT + j}|${h.x.toFixed(4)}|${h.z.toFixed(4)}|${Math.sin(h.yaw).toFixed(5)}|${Math.cos(h.yaw).toFixed(5)}|${h.width.toFixed(4)}|${h.height.toFixed(4)}|${h.bottomY.toFixed(4)}|${h.twoPost ? 1 : 0}`));
     const prevDoc = globalThis.document, canvases = [];
     globalThis.document = { createElement: () => { const c = { width: 0, height: 0, getContext: () => null }; canvases.push(c); return c; } };
-    try { const rs = new RoadSigns(net, flatTerrain, village, false, true, OBSERVED_ROAD_SIGNS); rs.update(new THREE.Vector3(0, 20, 0)); assert.ok(canvases.length === 1 && canvases[0].width <= 2048 && canvases[0].height <= 2048, 'Point Tupper atlas <= 2048'); rs.dispose(); }
+    try { const rs = new RoadSigns(net, flatTerrain, village, false, true, OBSERVED_ROAD_SIGNS); rs.update(new THREE.Vector3(0, 20, 0)); assert.ok(canvases.length === 1 && canvases[0].width <= 1280 && canvases[0].height <= 1280, 'Point Tupper atlas <= 1280'); console.log('Point Tupper atlas', canvases[0].width, canvases[0].height); rs.dispose(); }
     finally { if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc; }
   }
   assert.equal(createHash('sha256').update(oldLand.join('\n')).digest('hex'), OLD_133_LAND_HASH, '133 older signs unchanged across baked areas vs origin/main');

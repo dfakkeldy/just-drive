@@ -940,10 +940,8 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
 
 interface SignRecord {
   readonly sign: PlacedRoadSign;
-  readonly postStart: number;
-  readonly postEnd: number;
-  readonly faceStart: number;
-  readonly faceEnd: number;
+  readonly start: number;
+  readonly end: number;
   baseY: number;
   grounded: boolean;
 }
@@ -955,11 +953,9 @@ interface SignCell {
   readonly maxX: number;
   readonly minZ: number;
   readonly maxZ: number;
-  postMesh: THREE.Mesh | null;
-  faceMesh: THREE.Mesh | null;
+  mesh: THREE.Mesh | null;
   records: SignRecord[];
-  postBaseY: Float32Array | null;
-  faceBaseY: Float32Array | null;
+  baseY: Float32Array | null;
   lastRevision: number;
   lastBridgeRevision: number;
 }
@@ -974,8 +970,7 @@ export class RoadSigns {
   private readonly cullRange: number;
   private readonly cells: SignCell[] = [];
   private atlas: THREE.CanvasTexture | null = null;
-  private postMat: THREE.MeshLambertMaterial | null = null;
-  private faceMat: THREE.MeshLambertMaterial | null = null;
+  private material: THREE.MeshLambertMaterial | null = null;
   private keyIndex = new Map<string, number>();
   private atlasCols = 1;
   private atlasRows = 1;
@@ -1009,14 +1004,14 @@ export class RoadSigns {
       }
       this.cells.push({
         key, signs, minX, maxX, minZ, maxZ,
-        postMesh: null, faceMesh: null, records: [], postBaseY: null, faceBaseY: null,
+        mesh: null, records: [], baseY: null,
         lastRevision: -1, lastBridgeRevision: -1,
       });
     }
   }
 
   private ensureSharedResources(): boolean {
-    if (this.atlas && this.postMat && this.faceMat) return true;
+    if (this.atlas && this.material) return true;
     if (!this.placed.length || typeof document === 'undefined') return false;
 
     const keyIndex = new Map<string, number>();
@@ -1028,8 +1023,9 @@ export class RoadSigns {
         uniqueEntries.push(p.entry);
       }
     }
-    const cols = Math.max(1, Math.ceil(Math.sqrt(uniqueEntries.length)));
-    const rows = Math.max(1, Math.ceil(uniqueEntries.length / cols));
+    const slots = uniqueEntries.length + 1;
+    const cols = Math.ceil(Math.sqrt(slots));
+    const rows = Math.ceil(slots / cols);
     const canvas = document.createElement('canvas');
     canvas.width = cols * TILE_PX;
     canvas.height = rows * TILE_PX;
@@ -1039,6 +1035,9 @@ export class RoadSigns {
         const col = i % cols, row = Math.floor(i / cols);
         paintSignTile(ctx, entry, col * TILE_PX, row * TILE_PX, TILE_PX);
       });
+      // Reserve the last tile. All post and back vertices sample its centre.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(canvas.width - TILE_PX, canvas.height - TILE_PX, TILE_PX, TILE_PX);
     }
     const atlas = new THREE.CanvasTexture(canvas);
     atlas.colorSpace = THREE.SRGBColorSpace;
@@ -1049,9 +1048,8 @@ export class RoadSigns {
     this.atlasCols = cols;
     this.atlasRows = rows;
     this.atlas = atlas;
-    this.postMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.faceMat = new THREE.MeshLambertMaterial({
-      map: atlas,
+    this.material = new THREE.MeshLambertMaterial({
+      map: atlas, vertexColors: true,
       alphaTest: 0.5,
       side: THREE.FrontSide,
     });
@@ -1059,9 +1057,10 @@ export class RoadSigns {
   }
 
   private buildCell(cell: SignCell): void {
-    if (cell.postMesh || !this.ensureSharedResources()) return;
-    const postPos: number[] = [], postNorm: number[] = [], postCol: number[] = [], postIdx: number[] = [];
-    const facePos: number[] = [], faceNorm: number[] = [], faceUv: number[] = [], faceIdx: number[] = [];
+    if (cell.mesh || !this.ensureSharedResources()) return;
+    const positions: number[] = [], normals: number[] = [], colors: number[] = [], indices: number[] = [];
+    const uv: number[] = [];
+    const postU = 1 - 0.5 / this.atlasCols, postV = 0.5 / this.atlasRows;
     const records: SignRecord[] = [];
 
     const pushBox = (
@@ -1090,15 +1089,16 @@ export class RoadSigns {
         { n: [0, 1, 0], v: [[-hw, hh, hd], [hw, hh, hd], [hw, hh, -hd], [-hw, hh, -hd]] },
       ];
       for (const f of faces) {
-        const base = postPos.length / 3;
+        const base = positions.length / 3;
         const [nx, ny, nz] = toN(f.n[0], f.n[1], f.n[2]);
         for (const [vx, vy, vz] of f.v) {
           const [wx, wy, wz] = toW(lx + vx, ly + vy, lz + vz);
-          postPos.push(wx, wy, wz);
-          postNorm.push(nx, ny, nz);
-          postCol.push(r, g, b);
+          positions.push(wx, wy, wz);
+          normals.push(nx, ny, nz);
+          colors.push(r, g, b);
+          uv.push(postU, postV);
         }
-        postIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
     };
 
@@ -1111,23 +1111,23 @@ export class RoadSigns {
       if (poly.length < 3) return;
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const nx = -sin, ny = 0, nz = -cos;
-      const base = postPos.length / 3;
+      const base = positions.length / 3;
       for (const [lx, ly] of poly) {
-        postPos.push(cx + lx * cos + bz * sin, cy + ly, cz - lx * sin + bz * cos);
-        postNorm.push(nx, ny, nz);
-        postCol.push(0.48, 0.50, 0.51);
+        positions.push(cx + lx * cos + bz * sin, cy + ly, cz - lx * sin + bz * cos);
+        normals.push(nx, ny, nz);
+        colors.push(0.48, 0.50, 0.51);
+        uv.push(postU, postV);
       }
       // Polygons are wound clockwise in local XY, so (base, base + i, base + i + 1) faces outward along -Z.
       for (let i = 1; i < poly.length - 1; i++) {
-        postIdx.push(base, base + i, base + i + 1);
+        indices.push(base, base + i, base + i + 1);
       }
     };
 
     // A lower island board uses the post of the split warning above it.
     const splitPosts = new Set(cell.signs.filter(s => s.entry.symbol === 'split').map(s => `${s.x},${s.z}`));
     for (const sign of cell.signs) {
-      const postStart = postPos.length / 3;
-      const faceStart = facePos.length / 3;
+      const start = positions.length / 3;
       const topY = sign.bottomY + sign.height;
       const top = shapedTop(sign.entry.kind, sign.width * 0.475, sign.height * 0.475);
       // The post stays below the plate where it stands, so it never shows above a shaped top.
@@ -1171,7 +1171,6 @@ export class RoadSigns {
       } else {
         pushBox(sign.x, 0, sign.z, sign.yaw, 0, fcy, -BACK_THICK * 0.5, sign.width, sign.height, BACK_THICK, 0.48, 0.50, 0.51);
       }
-      const postEnd = postPos.length / 3;
 
       const slot = this.keyIndex.get(signKey(sign.entry)) ?? 0;
       const col = slot % this.atlasCols, row = Math.floor(slot / this.atlasCols);
@@ -1179,7 +1178,7 @@ export class RoadSigns {
       const v1 = 1 - (row + 0.01) / this.atlasRows, v0 = 1 - (row + 0.99) / this.atlasRows;
       const cos = Math.cos(sign.yaw), sin = Math.sin(sign.yaw);
       const fz = 0.008;
-      const base = facePos.length / 3;
+      const base = positions.length / 3;
       const nx = sin, nz = cos;
       const corners: [number, number, number, number][] = [
         [-hw, fcy - hh, u0, v0],
@@ -1188,79 +1187,57 @@ export class RoadSigns {
         [-hw, fcy + hh, u0, v1],
       ];
       for (const [lx, ly, u, v] of corners) {
-        facePos.push(sign.x + lx * cos + fz * sin, ly, sign.z - lx * sin + fz * cos);
-        faceNorm.push(nx, 0, nz);
-        faceUv.push(u, v);
+        positions.push(sign.x + lx * cos + fz * sin, ly, sign.z - lx * sin + fz * cos);
+        normals.push(nx, 0, nz);
+        uv.push(u, v);
+        colors.push(1, 1, 1);
       }
-      faceIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      const faceEnd = facePos.length / 3;
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      const end = positions.length / 3;
 
-      records.push({ sign, postStart, postEnd, faceStart, faceEnd, baseY: 0, grounded: false });
+      records.push({ sign, start, end, baseY: 0, grounded: false });
     }
 
-    const postGeo = new THREE.BufferGeometry();
-    postGeo.setAttribute('position', new THREE.Float32BufferAttribute(postPos, 3));
-    postGeo.setAttribute('normal', new THREE.Float32BufferAttribute(postNorm, 3));
-    postGeo.setAttribute('color', new THREE.Float32BufferAttribute(postCol, 3));
-    postGeo.setIndex(postIdx);
-    const postMesh = new THREE.Mesh(postGeo, this.postMat!);
-    postMesh.name = `road-sign-posts-${cell.key}`;
-    postMesh.frustumCulled = true;
-
-    const faceGeo = new THREE.BufferGeometry();
-    faceGeo.setAttribute('position', new THREE.Float32BufferAttribute(facePos, 3));
-    faceGeo.setAttribute('normal', new THREE.Float32BufferAttribute(faceNorm, 3));
-    faceGeo.setAttribute('uv', new THREE.Float32BufferAttribute(faceUv, 2));
-    faceGeo.setIndex(faceIdx);
-    const faceMesh = new THREE.Mesh(faceGeo, this.faceMat!);
-    faceMesh.name = `road-sign-faces-${cell.key}`;
-    faceMesh.frustumCulled = true;
-
-    cell.postBaseY = new Float32Array(postPos.length / 3);
-    for (let i = 0; i < cell.postBaseY.length; i++) cell.postBaseY[i] = postPos[i * 3 + 1];
-    cell.faceBaseY = new Float32Array(facePos.length / 3);
-    for (let i = 0; i < cell.faceBaseY.length; i++) cell.faceBaseY[i] = facePos[i * 3 + 1];
-
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(indices);
+    cell.mesh = new THREE.Mesh(geometry, this.material!);
+    cell.mesh.name = `road-signs-${cell.key}`;
+    cell.baseY = new Float32Array(positions.length / 3);
+    for (let i = 0; i < cell.baseY.length; i++) cell.baseY[i] = positions[i * 3 + 1];
     cell.records = records;
-    cell.postMesh = postMesh;
-    cell.faceMesh = faceMesh;
     cell.lastRevision = -1;
     cell.lastBridgeRevision = -1;
-    this.group.add(postMesh, faceMesh);
+    this.group.add(cell.mesh);
   }
 
   private disposeCell(cell: SignCell): void {
-    if (cell.postMesh) {
-      this.group.remove(cell.postMesh);
-      cell.postMesh.geometry.dispose();
-      cell.postMesh = null;
-    }
-    if (cell.faceMesh) {
-      this.group.remove(cell.faceMesh);
-      cell.faceMesh.geometry.dispose();
-      cell.faceMesh = null;
+    if (cell.mesh) {
+      this.group.remove(cell.mesh);
+      cell.mesh.geometry.dispose();
+      cell.mesh = null;
     }
     cell.records = [];
-    cell.postBaseY = null;
-    cell.faceBaseY = null;
+    cell.baseY = null;
     cell.lastRevision = -1;
     cell.lastBridgeRevision = -1;
   }
 
   private releaseSharedResources(): void {
-    if (this.postMat) { this.postMat.dispose(); this.postMat = null; }
-    if (this.faceMat) { this.faceMat.dispose(); this.faceMat = null; }
+    if (this.material) { this.material.dispose(); this.material = null; }
     if (this.atlas) { this.atlas.dispose(); this.atlas = null; }
   }
 
   private groundCell(cell: SignCell, rev: number, bRev: number): void {
-    if (!cell.postMesh || !cell.faceMesh || !cell.postBaseY || !cell.faceBaseY) return;
+    if (!cell.mesh || !cell.baseY) return;
     if (rev === cell.lastRevision && bRev === cell.lastBridgeRevision) return;
     cell.lastRevision = rev;
     cell.lastBridgeRevision = bRev;
 
-    const pAttr = cell.postMesh.geometry.attributes.position as THREE.BufferAttribute;
-    const fAttr = cell.faceMesh.geometry.attributes.position as THREE.BufferAttribute;
+    const pAttr = cell.mesh.geometry.attributes.position as THREE.BufferAttribute;
     let dirty = false;
     for (const rec of cell.records) {
       const h = this.terrain.heightAt(rec.sign.x, rec.sign.z);
@@ -1269,15 +1246,12 @@ export class RoadSigns {
       if (rec.grounded === ok && Math.abs(y - rec.baseY) < 1e-3) continue;
       rec.baseY = y;
       rec.grounded = ok;
-      for (let v = rec.postStart; v < rec.postEnd; v++) pAttr.setY(v, cell.postBaseY[v] + y);
-      for (let v = rec.faceStart; v < rec.faceEnd; v++) fAttr.setY(v, cell.faceBaseY[v] + y);
+      for (let v = rec.start; v < rec.end; v++) pAttr.setY(v, cell.baseY[v] + y);
       dirty = true;
     }
     if (dirty) {
       pAttr.needsUpdate = true;
-      fAttr.needsUpdate = true;
-      cell.postMesh.geometry.computeBoundingSphere();
-      cell.faceMesh.geometry.computeBoundingSphere();
+      cell.mesh.geometry.computeBoundingSphere();
     }
   }
 
@@ -1294,12 +1268,12 @@ export class RoadSigns {
       const cz = Math.max(cell.minZ, Math.min(camera.z, cell.maxZ));
       const d2 = (camera.x - cx) ** 2 + (camera.z - cz) ** 2;
       if (d2 <= r2) {
-        if (!cell.postMesh) this.buildCell(cell);
-        if (cell.postMesh) {
+        if (!cell.mesh) this.buildCell(cell);
+        if (cell.mesh) {
           this.groundCell(cell, rev, bRev);
           activeCount++;
         }
-      } else if (cell.postMesh) {
+      } else if (cell.mesh) {
         this.disposeCell(cell);
       }
     }
