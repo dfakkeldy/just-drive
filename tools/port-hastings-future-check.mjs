@@ -195,6 +195,9 @@ function verifyAll(mutants = {}) {
   assert.equal(isFuturePortHastings('cansocauseway', true, false, new URLSearchParams()), false, 'present-day default off');
   assert.equal(isFuturePortHastings('cansocauseway', true, false, new URLSearchParams('future=1')), true, 'future=1 enables in cansocauseway');
   assert.equal(isFuturePortHastings('cansocauseway', true, false, new URLSearchParams('interchange=future')), true, 'interchange=future enables');
+  for (const q of ['future=true', 'future=roundabout', 'future=port-hastings', 'future=0', 'interchange=1']) {
+    assert.equal(isFuturePortHastings('cansocauseway', true, false, new URLSearchParams(q)), false, `${q} stays on the present-day layout`);
+  }
   assert.equal(isFuturePortHastings('mabou', true, false, new URLSearchParams('future=1')), false, 'disabled outside cansocauseway');
   assert.equal(isFuturePortHastings('cansocauseway', false, false, new URLSearchParams('future=1')), false, 'disabled in 1884 era');
   assert.equal(isFuturePortHastings('cansocauseway', true, true, new URLSearchParams('future=1')), false, 'disabled in mail mode');
@@ -385,6 +388,24 @@ function verifyAll(mutants = {}) {
     }
   }
 
+  // A truck or car whose side touches the edge of the asphalt, on either side of any proposed road, must clear the median.
+  const edgeHits = [];
+  const medianSolids = solids.filter(s => FUTURE_PH.bypassMedian.some(([e, n]) => { const [x, z] = toWorld(e, n); return Math.hypot(s.x - x, s.z - z) < 3; }));
+  assert.ok(medianSolids.length >= 20, 'median solids found');
+  for (const road of FUTURE_PH.roads) for (let i = 0; i < road.pts.length - 1; i++) {
+    const [e0, n0] = road.pts[i], [e1, n1] = road.pts[i + 1];
+    const len = Math.hypot(e1 - e0, n1 - n0), steps = Math.max(1, Math.ceil(len / 0.5)), heading = Math.atan2(e1 - e0, n1 - n0);
+    for (let s = 0; s <= steps; s++) for (const [label, spec] of [['car', CAR_SPEC], ['truck', TRUCK_SPEC]]) for (const side of [-1, 1]) {
+      const f = s / steps, off = side * (road.halfWidth - spec.envelope.radius);
+      const [x, z] = toWorld(e0 + (e1 - e0) * f + (n1 - n0) / len * off, n0 + (n1 - n0) * f - (e1 - e0) / len * off);
+      const body = { x, z, y: rawToWorldY(futureGroundHeight(x, z, 21.0, village), exag, SEA_LEVEL), heading, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, spec };
+      for (const sol of medianSolids) resolveHeightSolid(body, sol);
+      const push = Math.hypot(body.x - x, body.z - z);
+      if (push > 0) edgeHits.push(`${label} on ${road.name} side ${side} at E ${(x + village[0]).toFixed(1)} N ${(village[1] - z).toFixed(1)}: ${push.toFixed(2)} m`);
+    }
+  }
+  assert.deepEqual(edgeHits, [], 'the median clears the full asphalt width of every proposed road');
+
   // 6b. Drawn concrete bypass median base (+-0.34 m) must clear every proposed road's full truck width and every crossing ramp edge.
   const medianConcreteHalf = 0.34;
   for (const [me, mn] of FUTURE_PH.bypassMedian) {
@@ -435,6 +456,11 @@ function verifyAll(mutants = {}) {
     assert.equal(contacts.allows({ x: waX, z: waZ, y: deckAbutY, heading: bridgeBearing, spec: CAR_SPEC }), true, `${regName} allows car on deck over west abutment`);
     assert.equal(contacts.allows({ x: bpX, z: bpZ, y: underY, heading: (346 * Math.PI) / 180, spec: CAR_SPEC }), true, `${regName} allows car on Trunk 4 under north parapet`);
     assert.equal(contacts.allows({ x: bpX, z: bpZ, y: deckY, heading: bridgeBearing, spec: CAR_SPEC }), false, `${regName} blocks car inside north parapet at deck height`);
+
+    const belowCar = makeBody(ov.centerE + 1.5, ov.centerN + 6.9, underY, (346 * Math.PI) / 180);
+    const px0 = belowCar.x, pz0 = belowCar.z;
+    contacts.resolve(belowCar);
+    assert.equal(Math.hypot(belowCar.x - px0, belowCar.z - pz0), 0, `${regName} parapet does not push a car on Trunk 4 below`);
 
     const bridgeCar = makeBody(ov.centerE + 1.5, ov.centerN + 6.9, deckY, (103 * Math.PI) / 180);
     const bx0 = bridgeCar.x, bz0 = bridgeCar.z;

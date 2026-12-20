@@ -33,7 +33,7 @@ export function isFuturePortHastings(
   if (areaId !== 'cansocauseway' || !eraModern || mailMode) return false;
   const f = params.get('future')?.trim().toLowerCase() ?? '';
   const i = params.get('interchange')?.trim().toLowerCase() ?? '';
-  return f === '1' || f === 'true' || f === 'port-hastings' || f === 'roundabout' || i === 'future';
+  return f === '1' || i === 'future';
 }
 
 /** Build a same-origin URL toggling the Future Port Hastings interchange while keeping other driving choices. */
@@ -301,7 +301,7 @@ const BYPASS_MEDIAN_BASE = smoothPolyline([
   [624264.0, 5056161.0],
   [624212.0, 5056177.5],
 ], 5);
-const BYPASS_MEDIAN_PTS: readonly Pt2[] = offsetPolyline(BYPASS_MEDIAN_BASE, 4.5);
+const BYPASS_MEDIAN_PTS: readonly Pt2[] = offsetPolyline(BYPASS_MEDIAN_BASE, 5.0);
 
 // Old Highway 19 alignment erased to grass from just SE of the splice ([623964.5, 5056334.0]) to erasePolygonEN,
 // keeping the shared tie-in NW of the splice untouched.
