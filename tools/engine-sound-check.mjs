@@ -239,7 +239,7 @@ ok(DEFAULT_ENGINE_VOLUME * OUTPUT_TRIM * RADIO_DUCK < .1, 'at the default volume
   ok(/suspend\(\)/.test(sound) && /QUIET_AFTER/.test(sound), 'not driving suspends after a short fade');
   ok(/function drawEnding[\s\S]*?engineSound\?\.update\(dt, null\)/.test(main), 'an ending silences the engine');
   ok(/if \(pauseFrame\.paused\) \{[^}]*engineSound\?\.update\(1 \/ 60, null\)/.test(main), 'the pause screen silences the engine');
-  ok(/engineSound\.update\(realDt, playing && mode === 'drive' && !interiors\.busy && !document\.hidden \? m : null\)/.test(main), 'driving gates the engine');
+  ok(/engineSound\.update\(realDt, playing && mode === 'drive' && !interiors\.busy && !document\.hidden && !driveIn\?\.playing \? m : null\)/.test(main), 'driving gates the engine');
   ok(/m\.towing = !!towing\?\.attached && ride\.kind === 'truck'/.test(main), 'only the truck pulls the fleet trailer');
   ok(/if \(\(this\.live \|\| !this\.unlocked\) && !document\.hidden && this\.ctx\.state !== 'running'/.test(sound), 'a later tap wakes the engine only while driving, or to unlock it');
   ok(/statechange[^\n]*running[^\n]*this\.unlocked = true/.test(sound), 'unlocked only once the context really ran');

@@ -157,13 +157,13 @@ function runMainContactRegistration(mainSrc, futureInterchange) {
   const fn = new Function(
     'AreaContacts', 'stuntPark', 'quarry', 'yard', 'history', 'places', 'placeContact', 'lotProps',
     'tallKey', 'tall', 'waterfrontParkSite', 'postOffice', 'creignishHall', 'granvilleGreen', 'futureInterchange',
-    'novemberBuildings', 'buildingSolids', 'cemeteries', 'waterTowers', 'causewayFixtures', 'troyTrailhead',
+    'novemberBuildings', 'buildingSolids', 'cemeteries', 'waterTowers', 'causewayFixtures', 'troyTrailhead', 'driveInSite',
     jsBlock,
   );
   return fn(
     AreaContacts, null, null, null, null, {}, () => null, null,
     null, null, null, null, null, null, futureInterchange,
-    null, null, null, null, null, null,
+    null, null, null, null, null, null, null,
   );
 }
 

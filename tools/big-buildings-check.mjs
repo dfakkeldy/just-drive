@@ -17,6 +17,8 @@ import { JudiqueVillageSite } from '../web/src/judique-village-site.ts';
 import { PortHawkesburySite } from '../web/src/port-hawkesbury-site.ts';
 import { MaryvilleStoreSite } from '../web/src/maryville-store-site.ts';
 import { DepotSite } from '../web/src/depot-site.ts';
+import { DriveInSite } from '../web/src/drive-in-site.ts';
+import { driveInSiteForArea } from '../web/src/drive-in-rules.ts';
 import { MabouMainSite } from '../web/src/mabou-main-site.ts';
 import { HistoryScene } from '../web/src/eras/history-scene.ts';
 import { Roads } from '../web/src/roads.ts';
@@ -64,6 +66,7 @@ function sites(area, manifest, list, roads, landmarks, mail) {
   if (area.blackstone) { const box = BlackstoneSite.find(list); if (box) { const site = new BlackstoneSite(box, v); whole.push(site.box); add('house on Blackstone Road', site.clear); } }
   if (area.brookVillage) { const boxes = BrookVillageSite.find(list); if (boxes) { const site = new BrookVillageSite(boxes, v); whole.push(site.box); add('Brook Village', site.clear); } }
   if (area.id === 'mabou') { const site = new MabouMainSite(v); add('Mabou main street', site.clear); filters.push(['Mabou main street', (l) => site.drawn(l)]); }
+  { const diSpec = driveInSiteForArea(area.id); if (diSpec) { const site = new DriveInSite(diSpec, v); whole.push(site.box); add('drive-in', site.clear); } }
   if (area.colliery && manifest.mid) {
     // main.ts: the drive bounds lie EDGE inside the fine map; mine-site.ts keeps two squares clear at the road's end.
     const EDGE = 120, m = manifest.mid;
@@ -94,7 +97,7 @@ assert.ok(source('mine-site.ts').includes('offset = p.halfWidth + 18') && source
 // Every site file that the game has is one that this check knows. A new hand-built site must be added above.
 // airport-site.ts only paints the baked ground and pushes no clear box: it removes no building, so it has no zone.
 {
-  const known = ['airport-site.ts', 'blackstone-site.ts', 'brook-village-site.ts', 'church-site.ts', 'coast-site.ts', 'depot-site.ts', 'drlane-site.ts', 'fishing-site.ts', 'home-site.ts', 'judique-village-site.ts', 'mabou-main-site.ts', 'maryville-store-site.ts', 'mine-site.ts', 'porch-site.ts', 'port-hawkesbury-site.ts', 'porthood-gas-site.ts', 'prince-site.ts', 'quarry-site.ts', 'yard-dog-site.ts', 'yard-site.ts'];
+  const known = ['airport-site.ts', 'blackstone-site.ts', 'brook-village-site.ts', 'church-site.ts', 'coast-site.ts', 'depot-site.ts', 'drive-in-site.ts', 'drlane-site.ts', 'fishing-site.ts', 'home-site.ts', 'judique-village-site.ts', 'mabou-main-site.ts', 'maryville-store-site.ts', 'mine-site.ts', 'porch-site.ts', 'port-hawkesbury-site.ts', 'porthood-gas-site.ts', 'prince-site.ts', 'quarry-site.ts', 'yard-dog-site.ts', 'yard-site.ts'];
   const found = fs.readdirSync(`${root}/web/src`).filter((name) => /-site\.ts$/.test(name)).sort();
   assert.deepEqual(found, known, 'a hand-built site was added or removed: teach tools/big-buildings-check.mjs its zones');
 }

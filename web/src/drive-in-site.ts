@@ -3,11 +3,13 @@
 
 import {
   DRIVE_IN_LOT,
+  DRIVE_IN_SITES,
   driveInLocalToWorld,
   driveInScreenHeading,
   driveInWorldToLocal,
   type DriveInSiteSpec,
 } from './drive-in-rules';
+export { DRIVE_IN_SITES };
 import { pushOut, type Pushable, type Solid } from './parked';
 import { strips } from './site-solids';
 import type { Site, SiteSurface } from './terrain';
