@@ -6,30 +6,31 @@
     "data/baked/areas/pointtupper/buildings.json": "6dfd4df8f4ae8fcf39f6a6971822a6cbba9925bfdc73c90c14c9bd0d8c40c748",
     "web/src/observed-signals.json": "c868200bb741cc9a4fcdec28f5c5605a422c1d6039f2bffd99082adadf83411e",
     "web/src/observed-street-lamps.json": "aa8cef4e3b7fe7945c0af9994eaeeb4a6da1702d4b7fb2309227f59da9935d84",
-    "web/src/observed-road-signs.json": "f5edeb5e05650e6c08acd74738abf61c5359725b951f9dd1218e22505ebbc095"
+    "web/src/observed-road-signs.json": "f5edeb5e05650e6c08acd74738abf61c5359725b951f9dd1218e22505ebbc095",
+    "tools/reeves-delta/sections.json": "7a160e02a1ff8dede9b29791830526330fbe1c1ff4f31906a75c3028cc9170a6"
   },
   "outputs": {
-    "data/baked/areas/pointtupper/sidewalks-desktop.json": "ca1cf403d147f4c0fa6e6f18755896cda4bfd7b3a8b293891a7a41535af076c2",
-    "data/baked/areas/pointtupper/sidewalks-low.json": "ae9e278ce7b1ea86a15bfe046be5481f44c9e8199124bdf7bd9d09b6a744e70f",
-    "tools/reeves-delta/sidewalks/packed-pointtupper.json": "ca1cf403d147f4c0fa6e6f18755896cda4bfd7b3a8b293891a7a41535af076c2",
-    "tools/reeves-delta/sidewalks/plan-pointtupper.json": "f2e053fef35e7779b18aebca831f2671def9d4841f4a017b29ec6368df62732c",
-    "tools/reeves-delta/sidewalks/sidewalks-low.json": "ae9e278ce7b1ea86a15bfe046be5481f44c9e8199124bdf7bd9d09b6a744e70f"
+    "data/baked/areas/pointtupper/sidewalks-desktop.json": "9af9a727e9383562f0bd76782ca416c39a344db727a9fc0220b5ee64f24a8502",
+    "data/baked/areas/pointtupper/sidewalks-low.json": "62cf8be9de320a1f84d197be35e64e8c3dc471879967678c3bbbdd6e897e55e5",
+    "tools/reeves-delta/sidewalks/packed-pointtupper.json": "9af9a727e9383562f0bd76782ca416c39a344db727a9fc0220b5ee64f24a8502",
+    "tools/reeves-delta/sidewalks/plan-pointtupper.json": "354b4ba9dc9a99f70f828a4137e9e8c85e548424d03efa0857496d5856afa87a",
+    "tools/reeves-delta/sidewalks/sidewalks-low.json": "62cf8be9de320a1f84d197be35e64e8c3dc471879967678c3bbbdd6e897e55e5"
   },
   "desktop": {
     "file": "sidewalks-desktop.json",
-    "bytes": 1942967,
-    "sha256": "ca1cf403d147f4c0fa6e6f18755896cda4bfd7b3a8b293891a7a41535af076c2"
+    "bytes": 1911919,
+    "sha256": "9af9a727e9383562f0bd76782ca416c39a344db727a9fc0220b5ee64f24a8502"
   },
   "low": {
     "file": "sidewalks-low.json",
-    "bytes": 647883,
-    "sha256": "ae9e278ce7b1ea86a15bfe046be5481f44c9e8199124bdf7bd9d09b6a744e70f"
+    "bytes": 630391,
+    "sha256": "62cf8be9de320a1f84d197be35e64e8c3dc471879967678c3bbbdd6e897e55e5"
   },
   "lowGraph": {
-    "graph": "fc4719c8f49136d28e72196b7ef372fd7ac445e1f85f5868e49669a55aeb99b6",
-    "geometry": "457c021693ff87e045cc6039983a2eccb44512932b12340610796ecdfa45ca10",
-    "jobs": "25fbe20e213936d8d755cb6c52a2dd8609b56cea784b80fe0ced329b21a0c671",
-    "masks": "80f75845eb8abcfad018a2903480dfee67cfa99390ac58df36b96ae2bae6d656",
-    "dependencies": "5493ff5a10c06bac089bb1dc40f1467516b73323008a8c5b5975a3f883097706"
+    "graph": "04f366161053da92e916c709c690df872e8e531c09ad56f353f7f233a1b6b1cb",
+    "geometry": "beced267ba4b5d696ad7887ed92b7b309cba20711bca6086caa8a2aec89bfa68",
+    "jobs": "e8df295a09b3dca50a019f8f7c0af9e3663c97543bec1a12fa0d35dfbc17fc12",
+    "masks": "e7fcddd57aaa38cbcb3dd0766a3329f430ecf781cea4e4dcfe78ebb721410a29",
+    "dependencies": "146398c512c358cb73873b03d3f931f7b72e117ad94817a061f8aee1dc4dd87b"
   }
 }

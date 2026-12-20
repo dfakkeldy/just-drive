@@ -28,10 +28,10 @@ function heightProbes(c,origin,grid,cell){
  return [...base,...extra];
 }
 
-// Snap probes to a two-micrometre grid for compression. Keep their side of tile
+// Snap probes to a submillimetre grid for compression. Keep their side of tile
 // boundaries and slab edges so the height solver still uses the same plane.
 function compactProbes(probes,corners){
- const scale=2**19,weight=p=>planeHeight(p,corners,[0,1,0,0]);
+ const scale=2**13,weight=p=>planeHeight(p,corners,[0,1,0,0]);
  function options(v){
   const q=Math.round(v*scale)/scale;
   if(Number.isInteger(q)||q===v)return [v];
@@ -41,7 +41,7 @@ function compactProbes(probes,corners){
  return probes.flatMap(p=>{
   const w=weight(p);
   for(const x of options(p[0]))for(const z of options(p[1])){
-   if(Math.abs(weight([x,z])-w)<1e-5)return [x,z];
+   if(Math.abs(weight([x,z])-w)<.001)return [x,z];
   }
   return p;
  });
@@ -51,10 +51,10 @@ for(const area of ['mabou','porthood','pointtupper']){
  const path=resolve(workRoot,`web/src/sidewalks-plan-${area}.json`),data=JSON.parse(readFileSync(path,'utf8')),manifest=JSON.parse(readFileSync(`data/baked/${area==='mabou'?'terrain':`areas/${area}`}/manifest.json`));data.compiled=[];
  for(const low of [false,true]){
   const w=new Sidewalks(data,manifest.village,{manifest},{roads:[],bridgeWalks:new Map()},low,true,true);
-  const sampled=w.jobs.map(job=>{const all=job.refs.map(ref=>w.points[ref]);for(const s of job.surfaces){
+  const sampled=w.jobs.map((job,id)=>{const all=job.refs.map(ref=>w.points[ref]);for(const s of job.surfaces){
    const corners=s.refs.map(i=>w.points[i].map(Math.fround));
    const probes=heightProbes(corners,w.origin,w.gridStep,manifest.size/512);
-   const flat=area==='pointtupper'&&data.roads.some(r=>r[5])?compactProbes(probes,corners):probes.flat();
+   const flat=area==='pointtupper'&&[4,5].includes(data.plans[+low].pieces[id]?.[0])?compactProbes(probes,corners):probes.flat();
    s.probeBytes=encode(new Float64Array(flat));all.push(...probes);
   }return all;});
   const cellSize=manifest.size/512,keys=sampled.map(samples=>new Set(samples.map(p=>`${Math.floor((p[0]+manifest.village[0]-manifest.origin[0])/cellSize)},${Math.floor((p[1]-(manifest.village[1]-manifest.origin[1]))/cellSize)}`)));

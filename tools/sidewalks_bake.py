@@ -141,6 +141,43 @@ def clear_posts(pieces,narrowed):
         if len(posts.query(poly(p),'dwithin',distance=.12)):raise ValueError('Slab hits a fixed post')
 
 
+def fit_edges(pieces):
+    # The two edges can change slope at different places. Each pair gives
+    # the inner and outer distances along the run at a concrete joint.
+    groups=json.loads((ROOT/'tools/reeves-delta/sections.json').read_text())
+    changes={(run,round(a,5)):(b,cuts) for run,ranges in groups.items() for a,b,cuts in ranges}
+    result=[]
+    i=0
+    while i<len(pieces):
+        p=pieces[i];i+=1
+        key=(p['run'],round(p['a']['along'],5))
+        if key not in changes:
+            result.append(p);continue
+        end,cuts=changes[key]
+        sections=[p['a'],p['b']]
+        while sections[-1]['along']<end-.00001:
+            sections.append(pieces[i]['b']);i+=1
+        def sample(s):
+            for a,b in zip(sections,sections[1:]):
+                if s<=b['along']+.00001:
+                    t=(s-a['along'])/(b['along']-a['along'])
+                    q=dict(a,along=s)
+                    for k in ('centre','normal','inner','outer'):
+                        q[k]=[u+t*(v-u) for u,v in zip(a[k],b[k])]
+                    q['normal']=[v/math.hypot(*q['normal']) for v in q['normal']]
+                    return q
+        a=sections[0]
+        for x,y,*shift in cuts:
+            b=sample(x)
+            b['outer']=sample(y)['outer']
+            if shift:
+                for edge in ('inner','outer'):
+                    b[edge]=[v+shift[0]*n for v,n in zip(b[edge],b['normal'])]
+            result.append(dict(p,a=a,b=b));a=b
+        result.append(dict(p,a=a,b=sections[-1]))
+    return result
+
+
 def build_plan(area,inputs,low=False):
     roads=inputs['roads'];rmap={r['id']:r for r in roads};surfaces=road_surfaces(roads);road_shapes=[s['shape'] for s in surfaces];road_tree=STRtree(road_shapes)
     obstacles=inputs['obstacles'];effective=[Polygon(o['polygon']) for o in obstacles];obs_ids=[o['id'] for o in obstacles]
@@ -193,10 +230,11 @@ def build_plan(area,inputs,low=False):
             span=4 if low else 1.5
             # Keep every bend and taper knot. Straight spans can share one quad.
             if mouths and 'taper' not in rmap[at((a+b)/2)['road']]:
-                span=9 if low else 8.5
+                span=9
             steps=math.ceil((b-a)/span)
             cuts.update(a+(b-a)*i/steps for i in range(1,steps))
         cuts=sorted(cuts)
+        if mouths:cuts=[x for i,x in enumerate(cuts) if i==0 or x-cuts[i-1]>.05 or x==length]
         for start,end in zip(cuts,cuts[1:]):
             if end-start<.001:continue
             middle=(start+end)/2;blocked=next((i for i in intervals if i[0]<middle<i[1]),None)
@@ -209,7 +247,8 @@ def build_plan(area,inputs,low=False):
             for s in [a,b]:
                 ramp=min(1,s['along']/1.5,(length-s['along'])/1.5)
                 for lo,hi,_,_ in ramps:ramp=min(ramp,max(0,(lo-s['along'] if s['along']<lo else s['along']-hi)/1.5))
-                s['lift']=.15*ramp if run['curb']=='raised' else 0
+                height=.08 if run['id']=='reeves-sw' and s['along']>=1020 else .15
+                s['lift']=height*ramp if run['curb']=='raised' else 0
             p={'run':run['id'],'a':a,'b':b,'material':'concrete' if run['id']=='harbour-corner' and middle<8 else run['material']}
             if any(lo<middle<hi for lo,hi in flush):p['flush']=True
             shape=poly(p)
@@ -279,6 +318,7 @@ def build_plan(area,inputs,low=False):
             w=widths[(p['run'],round(s['along'],6))];s['outer']=[s['inner'][0]+s['normal'][0]*w,s['inner'][1]+s['normal'][1]*w]
         run=runs[p['run']];strip=buffer_poly(p,rmap)
         p['buffer']=not p.get('flush') and run['buffer']>0 and not len(obstacle_tree.query(strip,predicate='intersects')) and not any(strip.intersection(road_shapes[int(i)]).area>1e-7 for i in road_tree.query(strip))
+    if area=='pointtupper' and 'reeves-sw' in runs:pieces=fit_edges(pieces)
     slab_shapes=[poly(p) for p in pieces];slab_tree=STRtree(slab_shapes);furniture=[];used=set()
     for p in pieces:
         if p['run'] not in ['mabou-village','harbour-corner','harbour-west','porthood-main']:continue
@@ -645,7 +685,7 @@ if __name__=='__main__':
         if clev_plan:
             expected_inputs.update(clev_plan['inputs'])
             for name in clev_plan['inputs']:
-                if name.startswith('web/src/observed-'):current[name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
+                if name.startswith('web/src/observed-') or name=='tools/reeves-delta/sections.json':current[name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
             outputs.pop('web/src/sidewalks-plan-pointtupper.json', None)
             outputs.pop('web/src/sidewalks-packed-pointtupper.json', None)
             outputs.update(clev_plan['outputs'])
