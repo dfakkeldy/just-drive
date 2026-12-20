@@ -5,6 +5,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -138,6 +139,70 @@ def clip_pavement(src, out, old, roads):
             print(name, int(inside.sum()), 'paved cells removed')
 
 
+def cemeteries(data, old, roads, road_bytes):
+    """Renew the road stamp after proving that no cemetery gate, wall or road link moves.
+
+    A full bake needs the survey files of both area deltas and would lose rows. Keep the rows instead.
+    """
+    import math
+    bake = importlib.import_module('32_bake_cemeteries')
+
+    def on(network, row):
+        ring = row['ring']
+        dist, road, point, _ = bake.nearest_road(ring, network)
+        name = (road.get('name') or '').strip()
+        gate = min((bake.projection(point, a, b) for a, b in zip(ring, ring[1:])),
+                   key=lambda q: math.dist(q, point))
+        fresh = dict(id=row['id'], ring=ring, area=row['area'],
+                     road=dict(id=road['id'], name=name, point=[round(v, 2) for v in point],
+                               distance=round(dist, 2)) if name else None,
+                     gate=dict(point=gate, heading=math.atan2(point[0] - gate[0], point[1] - gate[1])))
+        bake.build_wall(fresh, network)
+        return json.loads(json.dumps(fresh))
+
+    for label, network in (('old', old), ('new', roads)):
+        moved = [row['id'] for row in data['cemeteries'] if on(network, row) != row]
+        if moved:
+            raise ValueError(f'Cemeteries differ on the {label} roads: {moved}')
+    return dict(data, roadsSha256=C.sha(road_bytes))
+
+
+def bridge_decks(baked, out):
+    """Bake the decks again. A deck names the roads beside it, so the old file makes the game solve one at start-up.
+
+    The baker reads a whole checkout. Give it links to this one, with the new files laid over the installed land.
+    """
+    root = HERE.parents[1]
+    with tempfile.TemporaryDirectory() as tmp:
+        source, work = Path(tmp) / 'source', Path(tmp) / 'work'
+        land = source / 'data/baked'
+        pack = land / PACK
+        pack.mkdir(parents=True)
+        for name in ('web', 'tools', 'pipeline'):
+            (source / name).symlink_to(root / name)
+        (land / 'terrain').symlink_to((baked / 'terrain').resolve())
+        for area in (baked / 'areas').iterdir():
+            if area.name != AREA:
+                (land / 'areas' / area.name).symlink_to(area.resolve())
+        for item in (baked / PACK).iterdir():
+            staged = out / item.name
+            if item.is_dir() and staged.is_dir():
+                (pack / item.name).mkdir()
+                for child in item.iterdir():
+                    fresh = staged / child.name
+                    (pack / item.name / child.name).symlink_to((fresh if fresh.exists() else child).resolve())
+            else:
+                (pack / item.name).symlink_to((staged if staged.exists() else item).resolve())
+        subprocess.run(['node', str(root / 'tools/bridge-decks-bake.mjs'), '--source-root', str(source),
+                        '--work-root', str(work)], check=True, stdout=subprocess.DEVNULL)
+        for path in sorted((work / 'data/baked').rglob('bridge-decks.bin')):
+            rel = path.relative_to(work / 'data/baked')
+            if rel == Path(PACK) / 'bridge-decks.bin':
+                (out / 'bridge-decks.bin').write_bytes(path.read_bytes())
+            elif path.read_bytes() != (baked / rel).read_bytes():
+                raise ValueError(f'Another area would change its bridge decks: {rel}')
+
+
 def verify(baked, receipt):
     state, details = C.land_state(baked, receipt)
     if state == 'mixed':
@@ -186,6 +251,8 @@ def build_files(baked, output, foundations, expected):
     out.mkdir(parents=True)
     (out / 'roads.json').write_bytes(C.compact_json(data).rstrip(b'\n'))
     (out / 'buildings.json').write_bytes(C.compact_json(buildings))
+    (out / 'cemeteries.json').write_bytes(C.compact_json(
+        cemeteries(read('cemeteries.json'), old, data['roads'], (out / 'roads.json').read_bytes())))
     # Only nearRoad changed. Keep the surveyed floor and depth rows intact.
     foundations['source'] = C.sha((out / 'buildings.json').read_bytes())
     (out / 'building-foundations.json').write_bytes(C.compact_json(foundations))
@@ -198,6 +265,7 @@ def build_files(baked, output, foundations, expected):
         dest.write_bytes((HERE / 'sidewalks' / name).read_bytes())
         if dest.stat().st_size > 1.02 * (src / dest.name).stat().st_size:
             raise ValueError('Sidewalk download exceeds budget')
+    bridge_decks(baked, out)
     files = []
     for path in sorted(out.rglob('*')):
         if path.is_file():

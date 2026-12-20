@@ -3158,6 +3158,12 @@
       "bytes": 2056
     },
     {
+      "file": "areas/pointtupper/bridge-decks.bin",
+      "before": "63dfc26a228fdca0bcb5d1fa1733ab77de8cd554db123435f23d659ce91c7fdc",
+      "sha256": "3c1eec75fadf10136ba96e2b34ad30267d0b5afdffac327e876a023d00aa523e",
+      "bytes": 178176
+    },
+    {
       "file": "areas/pointtupper/building-foundations.json",
       "before": "eed8018c382a7e33136b6fdc1cdec7594577338cc272b1481f3fd8e00d8ac2c3",
       "sha256": "fa3a2aac2f77e365c21283831bcc2865d749d2ae817da2bcd5a0f131dc2f3cad",
@@ -3168,6 +3174,12 @@
       "before": "c7d2438cf56f16e3e6c0bd88598feb38301f5fd0d896bb4e7d285ba4a3b72dc9",
       "sha256": "6dfd4df8f4ae8fcf39f6a6971822a6cbba9925bfdc73c90c14c9bd0d8c40c748",
       "bytes": 1165261
+    },
+    {
+      "file": "areas/pointtupper/cemeteries.json",
+      "before": "c67f97b7af90832189ef8286b078e034ef7819a0ddea63dc92aa6a1a6a975088",
+      "sha256": "549f0cb21645295cb379d82f3be2e16fcea6e099255189c1635e63c251e1f602",
+      "bytes": 81320
     },
     {
       "file": "areas/pointtupper/paved/143_197.r8",
@@ -3219,11 +3231,11 @@
     }
   ],
   "counts": {
-    "replaced": 36,
+    "replaced": 38,
     "added": 0,
     "removed": 0,
-    "totalFiles": 36,
-    "totalBytes": 8936694
+    "totalFiles": 38,
+    "totalBytes": 9196190
   },
   "pavedLattice": "bb5d0e07b0258ef04bc16363619749d42cfe57689ba05ef3e8f8adb5cd9bf9bc"
 }
