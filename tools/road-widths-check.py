@@ -100,15 +100,31 @@ def check_outer(label, side, piece, old_pts, st, cut_s, old_hw):
         _, cut_got = project_pt(piece['pts'][0], old_pts)
     max_off = max(project_pt(q, old_pts)[0] for q in piece['pts'])
     check(max_off <= 0.01 and abs(cut_got - cut_s) <= 0.05, f'{label} [rule-3-{side}-cut]: cut at s={cut_got:.2f} m (max off {max_off:.4f} m), want {cut_s:.2f} m')
-def check_taper(label, side, pieces, old_w, new_w, avail):
+def expected_tapers(w0, w1, n):
+    return [[round(w0 + (w1 - w0) * i / n, 4), round(w0 + (w1 - w0) * (i + 1) / n, 4)] for i in range(n)]
+
+
+def check_taper(label, side, pieces, old_w, new_w, avail, rule_pavement=None, old_pavement=None):
     if avail <= 0: return
     check(len(pieces) >= 1, f'{label} [rule-5-taper]: {side} has {len(pieces)} taper pieces for {avail:.2f} m')
     if not pieces: return
     tlen, hi = sum(poly_len(p['pts']) for p in pieces), math.hypot(avail, 6.0) + 1.0
     check(avail - 1.0 <= tlen <= hi, f'{label} [rule-5-taper-len]: {side} taper length {tlen:.2f} m outside [{avail - 1.0:.2f}, {hi:.2f}]')
-    for p in pieces:
+    w0, w1 = (old_w / 2.0, new_w / 2.0) if side == 'start' else (new_w / 2.0, old_w / 2.0)
+    want_tapers = expected_tapers(w0, w1, len(pieces))
+    want_pav = rule_pavement if rule_pavement is not None else old_pavement
+    for i, (p, want_t) in enumerate(zip(pieces, want_tapers)):
         plen = poly_len(p['pts'])
-        check(plen <= 10.0 + 1e-6, f'{label} [rule-5-piece-len]: {side} piece {p["id"]} length {plen:.3f} m > 10.0 m')
+        check(len(p['pts']) == 2 and plen <= 10.0 + 1e-6, f'{label} [rule-5-piece-len]: {side} piece {p["id"]} pts={len(p["pts"])} len={plen:.3f} m')
+        want_hw = w0 + (w1 - w0) * (i + 1) / (len(pieces) + 1)
+        check(math.isclose(p['halfWidth'], want_hw, rel_tol=0, abs_tol=1e-12),
+              f'{label} [taper-hw]: {side} piece {p["id"]} halfWidth {p["halfWidth"]} != {want_hw}')
+        check(p.get('taper') == want_t, f'{label} [taper-ends]: {side} piece {p["id"]} taper {p.get("taper")!r} != {want_t!r}')
+        check(p.get('pavement') == want_pav and (('pavement' in p) == (want_pav is not None)),
+              f'{label} [taper-pavement]: {side} piece {p["id"]} pavement {p.get("pavement")!r} != {want_pav!r}')
+    for a, b in zip(pieces, pieces[1:]):
+        if isinstance(a.get('taper'), list) and isinstance(b.get('taper'), list):
+            check(a['taper'][1] == b['taper'][0], f'{label} [taper-meet]: {side} {a["id"]}->{b["id"]} {a["taper"]} vs {b["taper"]}')
     # Order full widths (2 * halfWidth) from old width toward new width.
     taper_ws = [2.0 * p['halfWidth'] for p in (pieces if side == 'start' else reversed(pieces))]
     ws = [old_w, *taper_ws, new_w]
@@ -195,9 +211,6 @@ def verify_case(label, roads_in, area, street, target_id, observations=None):
     check(len(first_matches) == 1, f'{label} [rule-3-orig-id]: expected 1 road with id {target_id}, got {len(first_matches)}')
     if len(first_matches) != 1: return None, out
     ordered, key = [first_matches[0], *new_pieces], f'width:{street["name"]}'
-    if street['name'] == 'Reeves Street':
-        painted = [(p['halfWidth'], p['pavement']) for p in ordered if 'pavement' in p]
-        check(painted == [(7.55, 'lane-paint')], f'{label}: unexpected pavement {painted}')
     missing_tag = sum(r.get('correction') != key for r in ordered)
     check(missing_tag == 0, f'{label} [rule-8-tag]: {missing_tag}/{len(ordered)} target pieces missing correction={key!r}')
     old_pts, st, total_len = old_target['pts'], stations(old_target['pts']), poly_len(old_target['pts'])
@@ -232,15 +245,25 @@ def verify_case(label, roads_in, area, street, target_id, observations=None):
     check(dev <= 0.05, f'{label} [rule-4-line]: middle piece deviates {dev:.4f} m from data line (> 0.05 m)')
     for p in ordered:
         for k, v in old_target.items():
-            if k not in ('id', 'pts', 'halfWidth', 'correction'):
+            if k not in ('id', 'pts', 'halfWidth', 'correction', 'pavement'):
                 check(p.get(k) == v, f'{label} [rule-4-fields]: piece {p["id"]} field {k!r}={p.get(k)!r}, want {v!r}')
     # Rule 3 outer parts and Rule 5 tapers.
     taper = street['taper']
+    rule_pav, old_pav = street.get('pavement'), old_target.get('pavement')
     has_pre, has_post = s_lo > taper + 1.0, total_len - s_hi > taper + 1.0
-    if has_pre: check_outer(label, 'start', ordered[0], old_pts, st, s_lo - taper, old_target['halfWidth'])
-    if has_post: check_outer(label, 'end', ordered[-1], old_pts, st, s_hi + taper, old_target['halfWidth'])
-    check_taper(label, 'start', ordered[1:mid_idx] if has_pre else ordered[:mid_idx], 2.0 * old_target['halfWidth'], 2.0 * street['halfWidth'], min(taper, s_lo))
-    check_taper(label, 'end', ordered[mid_idx + 1:-1] if has_post else ordered[mid_idx + 1:], 2.0 * old_target['halfWidth'], 2.0 * street['halfWidth'], min(taper, total_len - s_hi))
+    check('taper' not in mid, f'{label} [taper-mid]: middle piece must not have taper')
+    check(mid.get('pavement') == (rule_pav if rule_pav is not None else old_pav),
+          f'{label} [mid-pavement]: middle pavement {mid.get("pavement")!r}')
+    if has_pre:
+        check_outer(label, 'start', ordered[0], old_pts, st, s_lo - taper, old_target['halfWidth'])
+        check('taper' not in ordered[0] and ordered[0].get('pavement') == old_pav and (('pavement' in ordered[0]) == (old_pav is not None)),
+              f'{label} [outer-start-clean]: outer start gained taper or pavement')
+    if has_post:
+        check_outer(label, 'end', ordered[-1], old_pts, st, s_hi + taper, old_target['halfWidth'])
+        check('taper' not in ordered[-1] and ordered[-1].get('pavement') == old_pav and (('pavement' in ordered[-1]) == (old_pav is not None)),
+              f'{label} [outer-end-clean]: outer end gained taper or pavement')
+    check_taper(label, 'start', ordered[1:mid_idx] if has_pre else ordered[:mid_idx], 2.0 * old_target['halfWidth'], 2.0 * street['halfWidth'], min(taper, s_lo), rule_pav, old_pav)
+    check_taper(label, 'end', ordered[mid_idx + 1:-1] if has_post else ordered[mid_idx + 1:], 2.0 * old_target['halfWidth'], 2.0 * street['halfWidth'], min(taper, total_len - s_hi), rule_pav, old_pav)
     # Rule 7: side streets (a) cut within 15 m, (b) move end < 1 m, (c) add point; bridges untouched.
     lo_chg, hi_chg, by_id = max(0.0, s_lo - taper), min(total_len, s_hi + taper), {r['id']: r for r in out}
     for old_r in before:
@@ -353,6 +376,20 @@ def check_road_bed_guard():
           'r8-swap: roads.json must be written beside the old file and swapped in')
 
 
+def installed_taper_state(pieces, w1):
+    """Return 'live' (no taper/pavement on 14 tapers), 'tapered' (all 14 with both and exact ends), or None."""
+    outer, mid = pieces[0], pieces[8]
+    if 'taper' in outer or 'pavement' in outer or 'taper' in mid or mid.get('pavement') != 'lane-paint':
+        return None
+    tapers = [*pieces[1:8], *pieces[9:16]]
+    if all('taper' not in p and 'pavement' not in p for p in tapers):
+        return 'live'
+    want = [*expected_tapers(3.6, w1, 7), *expected_tapers(w1, 3.6, 7)]
+    if all(p.get('pavement') == 'lane-paint' and p.get('taper') == t for p, t in zip(tapers, want)):
+        return 'tapered'
+    return None
+
+
 def check_installed(roads, street):
     # The west end keeps the old id. The split adds seven tapers on each side.
     ids = [236, *range(1523, 1538)]
@@ -372,11 +409,36 @@ def check_installed(roads, street):
         check(a['pts'][-1] == b['pts'][0], f"Reeves [rule-6-chain]: gap after {a['id']}")
     mid = pieces[8]
     check(mid['pts'] in (street['line'], street['line'][::-1]), 'Wrong installed Reeves line')
-    check([p['id'] for p in pieces if 'pavement' in p] == [1530] and mid.get('pavement') == 'lane-paint',
-          'Wrong installed Reeves paint')
+    state = installed_taper_state(pieces, street['halfWidth'])
+    check(state in ('live', 'tapered'), 'Installed Reeves taper pieces must be all-live or all-tapered, never mixed')
     total = sum(poly_len(p['pts']) for p in pieces)
     check(abs(total - 1872.32) < .01, f'Installed Reeves length {total:.3f} m')
-    print(f'INFO installed Reeves Street: {len(pieces)} pieces, {total:.2f} m')
+    print(f'INFO installed Reeves Street ({state}): {len(pieces)} pieces, {total:.2f} m')
+
+
+def check_installed_state_machine():
+    """Verify check E accepts all-live and all-tapered, and refuses every mixed state."""
+    w1 = 7.55
+    base = [make_road(236, 'Reeves Street', [[0, 0], [10, 0]], hw=3.6)]
+    base += [make_road(1523 + i, 'Reeves Street', [[10 + i, 0], [11 + i, 0]], hw=3.6 + (w1 - 3.6) * (i + 1) / 8) for i in range(7)]
+    base.append(make_road(1530, 'Reeves Street', [[17, 0], [27, 0]], hw=w1, pavement='lane-paint'))
+    base += [make_road(1531 + i, 'Reeves Street', [[27 + i, 0], [28 + i, 0]], hw=w1 + (3.6 - w1) * (i + 1) / 8) for i in range(7)]
+    check(installed_taper_state(base, w1) == 'live', 'state-machine [live]: expected live')
+    full = copy.deepcopy(base)
+    for p, t in zip([*full[1:8], *full[9:16]], [*expected_tapers(3.6, w1, 7), *expected_tapers(w1, 3.6, 7)]):
+        p['taper'], p['pavement'] = t, 'lane-paint'
+    check(installed_taper_state(full, w1) == 'tapered', 'state-machine [tapered]: expected tapered')
+    bad = []
+    m = copy.deepcopy(base); m[1]['taper'] = [3.6, 4.1643]; bad.append(('one-taper', m))
+    m = copy.deepcopy(base); m[1]['pavement'] = 'lane-paint'; bad.append(('one-pav', m))
+    m = copy.deepcopy(full); del m[1]['taper']; bad.append(('missing-one-taper', m))
+    m = copy.deepcopy(full); del m[9]['pavement']; bad.append(('missing-one-pav', m))
+    m = copy.deepcopy(full); m[1]['taper'] = [3.6, 4.2]; bad.append(('wrong-taper-val', m))
+    m = copy.deepcopy(full); m[0]['pavement'] = 'lane-paint'; bad.append(('outer-pav', m))
+    m = copy.deepcopy(full); m[0]['taper'] = [3.6, 3.6]; bad.append(('outer-taper', m))
+    m = copy.deepcopy(full); m[8]['taper'] = [7.55, 7.55]; bad.append(('mid-taper', m))
+    for tag, cand in bad:
+        check(installed_taper_state(cand, w1) is None, f'state-machine [{tag}]: mixed state was accepted')
 
 
 def main():
@@ -385,6 +447,16 @@ def main():
     plain = make_road(1, 'Main Street', straight)
     pieces = correct_road_widths([plain], 'test', obs)
     check(all('pavement' not in p for p in pieces), 'Plain street gained pavement')
+    # Rule 1: a taper of one piece works, with pavement on tapers + middle and neither on outer pieces.
+    one_st = dict(area='test', name='One St', halfWidth=4.0, taper=8, pavement='lane-paint', line=[[50.0, 0.0], [100.0, 0.0]])
+    one_ord, _ = verify_case('one-piece-taper', [make_road(7, 'One St', [[0.0, 0.0], [150.0, 0.0]], hw=3.6)], 'test', one_st, 7, dict(streets=[one_st]))
+    want_one = [(7, [[0.0, 0.0], [42.0, 0.0]], 3.6), (8, [[42.0, 0.0], [50.0, 0.0]], 3.8),
+                (9, [[50.0, 0.0], [100.0, 0.0]], 4.0), (10, [[100.0, 0.0], [108.0, 0.0]], 3.8), (11, [[108.0, 0.0], [150.0, 0.0]], 3.6)]
+    check(one_ord is not None and len(one_ord) == 5 and all(
+        p['id'] == wid and math.isclose(p['halfWidth'], whw, abs_tol=1e-12) and len(p['pts']) == len(wpts)
+        and all(math.dist(a, b) <= 1e-12 for a, b in zip(p['pts'], wpts))
+        for p, (wid, wpts, whw) in zip(one_ord, want_one)), 'one-piece-taper [rule-1-unchanged]: id/pts/halfWidth drifted')
+    check_installed_state_machine()
     for kind, pavement in [(1, 'worn'), (1, 'gravel'), (1, 'double-yellow'), (1, 'other'), (2, 'lane-paint'), (3, 'lane-paint'), (4, 'lane-paint')]:
         survey = dict(streets=[dict(street, pavement=pavement)])
         expect_refuse(f'{kind}-{pavement}', [dict(plain, kind=kind)], 'test', survey, 'Main Street')

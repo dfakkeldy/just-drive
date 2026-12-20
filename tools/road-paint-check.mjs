@@ -165,13 +165,15 @@ const paintData = readJson('web/src/observed-road-paint.json'), widthData = read
 const reevesWidth = widthData.streets.find(s => s.name === 'Reeves Street'), reevesPaint = paintData.streets.find(s => s.name === 'Reeves Street');
 check(!!reevesWidth && !!reevesPaint, '[data-present]: Reeves Street found in both JSON files');
 const reevesCum = polyStations(reevesWidth.line), reevesLen = reevesCum[reevesCum.length - 1];
+const reevesHalfAt = s => s <= -40.04 ? 3.6 : s < 0 ? 3.6 + 3.95 * (s + 40.04) / 40.04
+  : s <= reevesLen ? 7.55 : s < 1006.87 ? 7.55 - 3.95 * (s - reevesLen) / (1006.87 - reevesLen) : 3.6;
 for (const [li, line] of reevesPaint.lines.entries()) {
   const half = line.form === 'double' ? 0.185 : 0.07;
   for (let i = 0; i < line.pts.length; i++) {
-    const [st, off] = line.pts[i];
+    const [st, off] = line.pts[i], hw = reevesHalfAt(st);
     if (i > 0) check(st > line.pts[i - 1][0], `[data-line-order]: line ${li} pt ${i} station ${st} <= ${line.pts[i - 1][0]}`);
-    check(st >= 0 && st <= reevesLen, `[data-line-range]: line ${li} station ${st} outside [0, ${reevesLen.toFixed(2)}]`);
-    check(Math.abs(off) + half <= 7.55, `[data-line-width]: line ${li} |${off}|+${half} > 7.55`);
+    check(st >= -42.04 - 1e-6 && st <= 1008.87 + 1e-6, `[data-line-range]: line ${li} station ${st} outside [-42.04, 1008.87]`);
+    check(Math.abs(off) + half <= hw + 1e-6 && Math.abs(off) <= hw - 0.2 + 1e-6, `[data-line-width]: line ${li} at ${st} |${off}|+${half} > ${hw.toFixed(2)}`);
   }
 }
 for (let i = 0; i < reevesPaint.lines.length; i++) for (let j = i + 1; j < reevesPaint.lines.length; j++) {
@@ -264,7 +266,7 @@ const okLine = [{ colour: 'white', form: 'dashed', pts: [[2, 0], [35, 0]] }], ok
 const onLine = (pts, more) => [{ colour: 'white', form: 'solid', pts, ...more }];
 for (const [tag, road, lines, arrows] of [
   ['90 degree bend', turnRoad(90), okLine, []], ['7 degree bend', turnRoad(7), okLine, []], ['fold back', [[0, 0], [20, 0], [0, 0]], okLine, []],
-  ['two bends 1 m apart', [[0, 0], [20, 0], [20.995, 0.1], [40, 4]], okLine, []], ['negative start', turnRoad(0), onLine([[-5, 1], [10, 1]]), []],
+  ['two bends 1 m apart', [[0, 0], [20, 0], [20.995, 0.1], [40, 4]], okLine, []],
   ['same station twice', turnRoad(0), onLine([[10, 1], [10, 1], [30, 1]]), []], ['steep taper', turnRoad(0), onLine([[10, 0], [11, 1], [20, 1]]), []],
   ['over the kerb', turnRoad(0), onLine([[10, 7.5], [20, 7.5]]), []], ['not a number', turnRoad(0), onLine([[10, NaN], [20, 1]]), []],
   ['red', turnRoad(0), onLine([[10, 1], [20, 1]], { colour: 'red' }), []], ['unknown form', turnRoad(0), onLine([[10, 1], [20, 1]], { form: 'x' }), []],
@@ -697,7 +699,7 @@ for (const [low, full] of [[false, reevesNormal], [true, reevesLow]]) {
   for (const s of base) { const k = shapeKey(s); pool.set(k, (pool.get(k) ?? 0) + 1); }
   let kept = 0;
   for (const s of full) { const k = shapeKey(s), n = pool.get(k) ?? 0; if (n > 0) { pool.set(k, n - 1); kept++; } else extra.push(s); }
-  check(kept === base.length && triCount(base) === (low ? 3012 : 4930), `[bars-reeves-base-low=${low}]: kept=${kept}/${base.length}, baseTris=${triCount(base)}`);
+  check(kept === base.length && triCount(base) === (low ? 3018 : 4942), `[bars-reeves-base-low=${low}]: kept=${kept}/${base.length}, baseTris=${triCount(base)}`);
   checkBars(`reeves-low=${low}`, extra, reevesWidth.line, reevesCum, reevesPaint.bars, low, 'Reeves Street');
 }
 const goodBar = ['white', 10, 0, 12, 0, 0.3], badRoad = mkRoad(straightPts, { id: 1, name: 'Bad St', correction: 'width:Bad St' });
@@ -724,8 +726,144 @@ const beforeLim = barWarns, limShapes = runOne(mkBarStreet(straightPts[0], limit
 check(barWarns === beforeLim, `[bars-limits-no-warn]: got ${barWarns - beforeLim} warnings at exact limits`);
 checkBars('limits', limShapes, straightPts, straightCum, limitBars, false);
 const barTris = d => 2 * reevesPaint.bars.reduce((n, [, s1, o1, s2, o2]) => n + Math.ceil(dist(placeBarPt(reevesWidth.line, reevesCum, s1, o1), placeBarPt(reevesWidth.line, reevesCum, s2, o2)) / d), 0);
-check(trisNormal === 4930 + barTris(2) && trisNormal <= 9000 && partBTris === trisNormal && meshes.length <= 4, `[bars-totals-normal]: tris=${trisNormal} (partB=${partBTris}, want ${4930 + barTris(2)} <= 9000), meshes=${meshes.length}`);
-check(trisLow === 3012 + barTris(4) && trisLow <= 5000 && lowTris === trisLow && lowMeshes.length === 1, `[bars-totals-low]: tris=${trisLow} (partB=${lowTris}, want ${3012 + barTris(4)} <= 5000), meshes=${lowMeshes.length}`);
+check(trisNormal === 4942 + barTris(2) && trisNormal <= 9000 && partBTris === trisNormal && meshes.length <= 4, `[bars-totals-normal]: tris=${trisNormal} (partB=${partBTris}, want ${4942 + barTris(2)} <= 9000), meshes=${meshes.length}`);
+check(trisLow === 3018 + barTris(4) && trisLow <= 5000 && lowTris === trisLow && lowMeshes.length === 1, `[bars-totals-low]: tris=${trisLow} (partB=${lowTris}, want ${3018 + barTris(4)} <= 5000), meshes=${lowMeshes.length}`);
+
+// ---- Part C: tapered street paint (rules 3 to 6 and 8) --------------------------------------------------------------
+{
+  const flip = r => ({ ...r, pts: [...r.pts].reverse(), ...(r.taper ? { taper: [r.taper[1], r.taper[0]] } : {}) });
+  // Rule 4 on a plain road (no tapers): negative-start lines cut to [0, end], keeping offsets and dashed phase.
+  const cutNeg = runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: [[-10, 0], [10, 2]] }]), [mkRoad(straightPts)]);
+  const sp = checkStripeRun('cut-neg-start', cutNeg, straightPts, straightCum, [[0, 1], [10, 2]], 2);
+  check(sp.length === 1 && Math.abs(sp[0][0]) < 0.02 && Math.abs(sp[0][1] - 10) < 0.02, `[taper-cut-neg]: span=${JSON.stringify(sp)}`);
+  const dashNeg = runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'dashed', pts: [[-10, 1], [30, 1]] }]), [mkRoad(straightPts)]);
+  const dsp = checkStripeRun('cut-neg-dash', dashNeg, straightPts, straightCum, [[0, 1], [30, 1]], 2, 0, 4);
+  const expDash = [[0, 2], [8, 11], [17, 20], [26, 29]];
+  check(dsp.length === expDash.length && Math.max(...dsp.flatMap((s, i) => [Math.abs(s[0] - expDash[i][0]), Math.abs(s[1] - expDash[i][1])])) <= 0.02, `[taper-dash-phase]: ${JSON.stringify(dsp)}`);
+
+  // Rules 3 & 4 on synthetic tapered roads: chaining, 2 m overrun, order/direction independence, ramp-width & bend faults.
+  const base = mkRoad(straightPts, { id: 10, pavement: 'lane-paint' }), outer = mkRoad([[619940, 5050000], [619980, 5050000]], { id: 9, halfWidth: 3.6 });
+  const wTapers = [mkRoad([[619980, 5050000], [619990, 5050000]], { id: 11, halfWidth: 4.5875, pavement: 'lane-paint', taper: [3.6, 5.575] }),
+    mkRoad([[619990, 5050000], [620000, 5050000]], { id: 12, halfWidth: 6.5625, pavement: 'lane-paint', taper: [5.575, 7.55] })];
+  const eTapers = [mkRoad([[620100, 5050000], [620110, 5050000]], { id: 13, halfWidth: 6.5625, pavement: 'lane-paint', taper: [7.55, 5.575] }),
+    mkRoad([[620110, 5050000], [620120, 5050000]], { id: 14, halfWidth: 4.5875, pavement: 'lane-paint', taper: [5.575, 3.6] })];
+  const fullPts = [[619978, 5050000], [619980, 5050000], [619990, 5050000], [620000, 5050000], [620100, 5050000], [620110, 5050000], [620120, 5050000], [620122, 5050000]];
+  const fullSt = mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: [[-25, 3.33], [-20, 3.33], [0, 7.28], [100, 7.28], [120, 3.33], [125, 3.33]] }]);
+  const forward = runOne(fullSt, [outer, ...wTapers, base, ...eTapers]);
+  const fSpans = checkStripeRun('synth-taper-full', forward, fullPts, polyStations(fullPts), [[0, 3.33], [2, 3.33], [22, 7.28], [122, 7.28], [142, 3.33], [144, 3.33]], 2);
+  check(fSpans.length === 1 && Math.abs(fSpans[0][0]) < 0.02 && Math.abs(fSpans[0][1] - 144) < 0.02, `[taper-overrun-both]: ${JSON.stringify(fSpans)}`);
+  const westOnly = runOne(fullSt, [outer, ...wTapers, base]);
+  const wE = westOnly.flatMap(s => s.points.map(p => p[0]));
+  check(wE.length > 0 && Math.abs(Math.min(...wE) - 619978) < 0.02 && Math.abs(Math.max(...wE) - 620100) < 0.02, '[taper-one-end]: wrong range for west-only taper');
+  const shuffled = runOne(fullSt, [flip(eTapers[1]), flip(wTapers[0]), flip(base), outer, wTapers[1], eTapers[0]]);
+  check(forward.length > 0 && JSON.stringify(forward.map(shapeKey).sort()) === JSON.stringify(shuffled.map(shapeKey).sort()), '[taper-shuffle-rev]: mismatch');
+  const noPav = runOne(fullSt, [base, ...wTapers.map(r => ({ ...r, pavement: undefined }))]);
+  const gapped = runOne(fullSt, [base, { ...wTapers[1], pts: [[619990, 5050000], [619999.95, 5050000]] }]);
+  check(noPav.length > 0 && Math.min(...noPav.flatMap(s => s.points.map(p => p[0]))) >= 620000 - 0.01, '[taper-needs-lane-paint]: untagged taper extended base');
+  check(gapped.length > 0 && Math.min(...gapped.flatMap(s => s.points.map(p => p[0]))) >= 620000 - 0.01, '[taper-0.01m-gap]: 0.05 m gapped taper extended base');
+  let tWarns = 0; console.warn = () => { tWarns++; };
+  for (const [tag, roadsArg, linePts] of [
+    ['over-ramp-taper', [...wTapers, base], [[-15, 4.5], [0, 6.0]]],
+    ['over-ramp-overrun', [...wTapers, base], [[-21, 3.5], [-10, 4.0]]],
+    ['sharp-taper-bend', [mkRoad([[619990, 5050002], [620000, 5050000]], { id: 12, halfWidth: 5.5, pavement: 'lane-paint', taper: [3.6, 7.55] }), base], [[-5, 0], [10, 0]]],
+  ]) {
+    const b = tWarns;
+    check(runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: linePts }]), roadsArg).length === 0 && tWarns === b + 1, `[taper-fault-${tag}]: expected skip + warning`);
+  }
+  check(runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: [[-21, 3.3], [-15, 4.2], [-2, 6.5], [0, 7.2]] }]),
+    [flip(wTapers[0]), flip(wTapers[1]), base]).length > 0, '[taper-in-ramp-reversed]: valid line on reversed taper pieces skipped');
+  const p1 = [620103.65, 5050000], p2 = [p1[0] + 3.65 * Math.cos(0.055), p1[1] + 3.65 * Math.sin(0.055)];
+  const bendOk = runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: [[90, 0], [107, 0]] }]), [
+    base, mkRoad([[620100, 5050000], p1], { id: 21, halfWidth: 6.5, pavement: 'lane-paint', taper: [7.55, 5.575] }),
+    mkRoad([p1, p2], { id: 22, halfWidth: 4.5, pavement: 'lane-paint', taper: [5.575, 3.6] }),
+  ]);
+  console.warn = warn;
+  check(bendOk.length > 0 && Math.max(...bendOk.map(s => s.station)) > 106, '[taper-0.055-bend]: 0.055 rad bend on 3.65 m taper pieces must be drawn');
+
+  // Rules 5, 6 and 8 on real Reeves Street data with made-up taper pieces of the real lengths (40.04 m west, 25.68 m east).
+  check(/taper/i.test(paintData.note ?? '') && /drawn|joint|not measured/i.test(paintData.note ?? ''), '[rule-5-note]: note must say taper lines are a drawn joint, not measured paint');
+  const hasTail = (colour, form, tail) => reevesPaint.lines.some(l => l.colour === colour && l.form === form && l.pts.length >= tail.length
+    && tail.every((p, i) => { const q = l.pts[l.pts.length - tail.length + i]; return Math.abs(q[0] - p[0]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6; }));
+  for (const [tag, col, form, tail] of [
+    ['west-yellow', 'yellow', 'double', [[-42.04, 0], [0, 0]]],
+    ['west-white-n', 'white', 'solid', [[-42.04, 3.33], [-40.04, 3.33], [0, 7.28]]],
+    ['west-white-s', 'white', 'solid', [[-42.04, -3.33], [-40.04, -3.33], [0, -7.28]]],
+    ['east-yellow-n', 'yellow', 'solid', [[978, 1.7], [981.19, 1.6], [1006.87, 0.115], [1008.87, 0.115]]],
+    ['east-yellow-s', 'yellow', 'solid', [[978, -0.6], [981.19, -0.5], [1006.87, -0.115], [1008.87, -0.115]]],
+    ['east-white-n', 'white', 'solid', [[978, 5.7], [981.19, 5.7], [1006.87, 3.33], [1008.87, 3.33]]],
+    ['east-white-s', 'white', 'solid', [[981.19, -7.28], [1006.87, -3.33], [1008.87, -3.33]]],
+  ]) check(hasTail(col, form, tail), `[rule-5-${tag}]: missing expected Reeves taper line`);
+
+  const line = reevesWidth.line, nSeg = 7, w0 = 3.6, w1 = 7.55, rnd4 = x => Math.round(x * 1e4) / 1e4;
+  const dW = dist(line[0], line[1]), uxW = (line[1][0] - line[0][0]) / dW, uyW = (line[1][1] - line[0][1]) / dW;
+  const dE = dist(line.at(-2), line.at(-1)), uxE = (line.at(-1)[0] - line.at(-2)[0]) / dE, uyE = (line.at(-1)[1] - line.at(-2)[1]) / dE;
+  const westPts = Array.from({ length: nSeg + 1 }, (_, i) => [line[0][0] - uxW * (40.04 * (nSeg - i) / nSeg), line[0][1] - uyW * (40.04 * (nSeg - i) / nSeg)]);
+  const eastPts = Array.from({ length: nSeg + 1 }, (_, i) => [line.at(-1)[0] + uxE * (25.68 * i / nSeg), line.at(-1)[1] + uyE * (25.68 * i / nSeg)]);
+  const mkT = (id, a, b, i, fW, tW) => ({ id, name: 'Reeves Street', kind: 1, bridge: false, correction: 'width:Reeves Street', pavement: 'lane-paint',
+    halfWidth: fW + (tW - fW) * (i + 1) / (nSeg + 1), taper: [rnd4(fW + (tW - fW) * i / nSeg), rnd4(fW + (tW - fW) * (i + 1) / nSeg)], pts: [a, b] });
+  const westT = Array.from({ length: nSeg }, (_, i) => mkT(200 + i, westPts[i], westPts[i + 1], i, w0, w1));
+  const eastT = Array.from({ length: nSeg }, (_, i) => mkT(300 + i, eastPts[i], eastPts[i + 1], i, w1, w0));
+  const outerW = { id: 199, name: 'Reeves Street', kind: 1, bridge: false, correction: 'width:Reeves Street', halfWidth: w0,
+    pts: [[westPts[0][0] - uxW * 50, westPts[0][1] - uyW * 50], westPts[0]] };
+  const basePav = { ...reevesRoad, pavement: 'lane-paint' }, reevesTapered = [outerW, ...westT, basePav, ...eastT];
+  const extPts = [[westPts[0][0] - uxW * 2, westPts[0][1] - uyW * 2], ...westPts, ...line.slice(1), ...eastPts.slice(1), [eastPts[nSeg][0] + uxE * 2, eastPts[nSeg][1] + uyE * 2]];
+  const extCum = polyStations(extPts), shiftS = 42.04, shPts = pts => pts.map(([s, o]) => [s + shiftS, o]);
+
+  const tapNormal = paintShapes(paintData.streets, reevesTapered, 'pointtupper', false);
+  const shufReeves = [flip(eastT[6]), westT[2], flip(basePav), outerW, ...eastT.slice(0, 6).reverse().map((r, i) => i % 2 ? flip(r) : r),
+    ...westT.filter((_, i) => i !== 2).map((r, i) => i % 2 ? flip(r) : r)];
+  const tapShuf = paintShapes(paintData.streets, shufReeves, 'pointtupper', false);
+  check(tapNormal.length > reevesNormal.length && JSON.stringify(tapNormal.map(shapeKey).sort()) === JSON.stringify(tapShuf.map(shapeKey).sort()),
+    `[reeves-taper-shuffle]: normal=${tapNormal.length} vs shuffled=${tapShuf.length}`);
+
+  for (const [tag, col, shift, lpts, lo, hi] of [
+    ['west-yellow-m', 'yellow', -0.115, [[-42.04, 0], [0, 0]], -42.04, 0],
+    ['west-yellow-p', 'yellow', 0.115, [[-42.04, 0], [0, 0]], -42.04, 0],
+    ['west-white-n', 'white', 0, [[-42.04, 3.33], [-40.04, 3.33], [0, 7.28]], -42.04, 0],
+    ['west-white-s', 'white', 0, [[-42.04, -3.33], [-40.04, -3.33], [0, -7.28]], -42.04, 0],
+    ['east-yellow-n', 'yellow', 0, [[978, 1.7], [981.19, 1.6], [1006.87, 0.115], [1008.87, 0.115]], 978, 1008.87],
+    ['east-yellow-s', 'yellow', 0, [[978, -0.6], [981.19, -0.5], [1006.87, -0.115], [1008.87, -0.115]], 978, 1008.87],
+    ['east-white-n', 'white', 0, [[978, 5.7], [981.19, 5.7], [1006.87, 3.33], [1008.87, 3.33]], 978, 1008.87],
+    ['east-white-s', 'white', 0, [[981.19, -7.28], [1006.87, -3.33], [1008.87, -3.33]], 981.19, 1008.87],
+  ]) {
+    const sub = tapNormal.filter(s => {
+      if (s.colour !== col || (lo < 0 ? s.station >= 0 : s.station < lo - 0.05)) return false;
+      const pr = projectToPoly(centroid(s.points), extPts, extCum), exp = evalOffset(lpts, pr.station - shiftS);
+      return exp !== null && Math.abs(pr.offset - (exp + shift)) < 0.12;
+    });
+    const r = checkStripeRun(tag, sub, extPts, extCum, shPts(lpts), 2, shift);
+    check(r.length === 1 && Math.abs(r[0][0] - (lo + shiftS)) < 0.05 && Math.abs(r[0][1] - (hi + shiftS)) < 0.05, `[${tag}-span]: ${JSON.stringify(r)}`);
+  }
+  let maxEdgeErr = 0, edgeCount = 0;
+  for (const s of tapNormal) {
+    if (s.colour !== 'white' || (s.station >= 0 && s.station <= reevesLen)) continue;
+    const pr = projectToPoly(centroid(s.points), extPts, extCum), st = pr.station - shiftS;
+    if (st > reevesLen && pr.offset > 0) continue; // east north white runs 5.7 -> 3.33 (checked above)
+    edgeCount++; maxEdgeErr = Math.max(maxEdgeErr, Math.abs(Math.abs(pr.offset) - (reevesHalfAt(st) - 0.27)));
+  }
+  check(edgeCount > 40 && maxEdgeErr <= 0.03, `[reeves-edge-0.27m]: count=${edgeCount}, maxErr=${maxEdgeErr.toFixed(4)} m (> 0.03 m)`);
+
+  // Rule 8: old land (no tags) -> 0 shapes; live land (tagged pieces, no taper) -> today's paint (+978..981.19 only).
+  const livePieces = reevesTapered.map(r => r.id === 100 ? r : { ...r, taper: undefined, pavement: undefined });
+  const liveNormal = paintShapes(paintData.streets, livePieces, 'pointtupper', false);
+  check(paintShapes(paintData.streets, livePieces.map(r => ({ ...r, correction: undefined })), 'pointtupper', false).length === 0, '[rule-8-old-land]: expected 0 shapes');
+  check(JSON.stringify(liveNormal) === JSON.stringify(reevesNormal), '[rule-8-live-parity]: untapered pieces changed paint');
+  check(liveNormal.every(s => s.station >= 0 && s.station <= reevesLen + 1e-6 && !(s.station > 978 && projectToPoly(centroid(s.points), reevesWidth.line, reevesCum).offset < -5)),
+    '[rule-8-no-sliver]: unexpected shape outside live range or at east south edge');
+
+  // Rule 6: RoadPaint mesh counts (4 desktop, 1 phone), tapers in first & last desktop mesh, <= 260 extra phone tris.
+  const tDesktop = new RoadPaint(reevesTapered, 'pointtupper', origin, false, 'today'), tPhone = new RoadPaint(reevesTapered, 'pointtupper', origin, true, 'today');
+  const dMeshes = getMeshes(tDesktop.group), pMeshes = getMeshes(tPhone.group), pTris = pMeshes.reduce((n, m) => n + meshTris(m), 0);
+  check(dMeshes.length === 4 && pMeshes.length === 1 && new Set(dMeshes.map(m => m.material)).size === 1, `[rule-6-meshes]: desktop=${dMeshes.length}, phone=${pMeshes.length}`);
+  check(pTris > lowTris && pTris - lowTris <= 260 && pTris - 3124 <= 260, `[rule-6-phone-tris]: phone=${pTris} (live=${lowTris}, today=3124, delta=${pTris - 3124})`);
+  const ranges = dMeshes.map(m => {
+    const pos = m.geometry.attributes.position; let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < pos.count; i++) { const s = projectToPoly([pos.getX(i) + origin[0], origin[1] - pos.getZ(i)], extPts, extCum).station - shiftS; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+    return [lo, hi];
+  }).sort((a, b) => a[0] - b[0]);
+  check(ranges.length === 4 && ranges[0][0] < -40 && ranges[0][1] > 200 && ranges[3][0] < 800 && ranges[3][1] > 1007, `[rule-6-taper-placement]: ${JSON.stringify(ranges.map(r => r.map(v => +v.toFixed(1))))}`);
+  tDesktop.dispose(); tPhone.dispose();
+}
 
 if (failures.length) { console.error(`FAIL road-paint: ${failures.length} check(s) failed`); process.exit(1); }
 console.log(`PASS road-paint: Reeves normal=${trisNormal} tris, low=${trisLow} tris, meshes=${builtBefore.length}`);

@@ -299,7 +299,56 @@ def self_test():
     ])
     on_third = third_field.raster(np.array([0.0]), np.array([2.5]))[:, 0, 0]
     assert (on_third[2] & 15) == 3 and on_third[1] == 52, ('unclaiming paved road stole gravel pixel', on_third)
-    print('PASS road field flags and junction priority: 1 > 2 > 3 > 5 > 4 inside halfWidth + 0.75 m; same-class, bridges, washboard and unclaiming roads preserved')
+    # Tapered road fields (rules 2, A and B): validation, G ramp, claim margin, R/B parity, 40 m taper at 1/2/4/8 m.
+    taper_seg = dict(id=1, kind=1, halfWidth=5.575, bridge=False, pavement='lane-paint',
+                     pts=[[0.0, 0.0], [10.0, 0.0]], taper=[3.6, 7.55])
+    bad_tapers = [
+        dict(taper_seg, pts=[[0.0, 0.0]]), dict(taper_seg, pts=[[0.0, 0.0], [5.0, 0.0], [10.0, 0.0]]),
+        dict(taper_seg, pts=[[5.0, 5.0], [5.0, 5.0]]),
+        *(dict(taper_seg, taper=t) for t in ([], [3.6], [3.6, 5.0, 7.55], None, 3.6, [0.0, 4.0], [4.0, 0.0],
+          [-1.0, 4.0], [4.0, -0.5], [float('nan'), 4.0], [4.0, float('nan')], [float('inf'), 4.0], [4.0, float('-inf')])),
+    ]
+    for bad in bad_tapers:
+        try:
+            Field([bad])
+        except ValueError:
+            continue
+        raise AssertionError(f'bad taper accepted: {bad}')
+    tf = Field([taper_seg])
+    assert tf.a.shape[1] >= 6 and np.allclose(tf.a[0, :6], [0.0, 0.0, 10.0, 0.0, 5.575, 65.0]), tf.a[0]
+    txs, tys = np.array([-3.0, 0.0, 2.5, 5.0, 7.5, 10.0, 13.0]), np.array([2.0, 0.0, -2.0])
+    trgb = tf.raster(txs, tys)
+    prgb = Field([{k: v for k, v in taper_seg.items() if k != 'taper'}]).raster(txs, tys)
+    assert np.array_equal(trgb[[0, 2]], prgb[[0, 2]]), 'taper changed R or B channel'
+    want_g = np.array([72, 72, 92, 112, 131, 151, 151], dtype=np.uint8)
+    assert np.array_equal(trgb[1], np.broadcast_to(want_g, trgb[1].shape)), (trgb[1], want_g)
+    # Claim margin uses the larger end of a taper (max(a, b) + 0.75 m), in either direction.
+    for x_side, ends in ((9.0, [3.6, 7.55]), (1.0, [7.55, 3.6])):
+        cf = Field([dict(taper_seg, taper=ends), dict(id=2, kind=2, halfWidth=3.0, bridge=False, pts=[[x_side, -2.0], [x_side, 20.0]])])
+        assert (cf.raster(np.array([x_side]), np.array([8.2]))[2, 0, 0] & 15) == 1, ('larger taper end did not claim', ends)
+        assert (cf.raster(np.array([x_side]), np.array([8.4]))[2, 0, 0] & 15) == 2, ('taper claimed past larger end + 0.75 m', ends)
+    # Check B: 40 m made-up taper (7 pieces, 3.6 -> 7.55 m) at 1, 2, 4 and 8 m a sample.
+    import hashlib
+    w0, w1, n_seg = 3.6, 7.55, 7
+    stepped = [dict(id=1, kind=1, halfWidth=w0, bridge=False, pts=[[-40.0, 0.0], [0.0, 0.0]]),
+               *(dict(id=2 + i, kind=1, halfWidth=w0 + (w1 - w0) * (i + 1) / (n_seg + 1), bridge=False, pavement='lane-paint',
+                      pts=[[40.0 * i / n_seg, 0.0], [40.0 * (i + 1) / n_seg, 0.0]]) for i in range(n_seg)),
+               dict(id=9, kind=1, halfWidth=w1, bridge=False, pavement='lane-paint', pts=[[40.0, 0.0], [80.0, 0.0]])]
+    tapered = [dict(r, taper=[round(w0 + (w1 - w0) * (i - 1) / n_seg, 4), round(w0 + (w1 - w0) * i / n_seg, 4)])
+               if 1 <= i <= n_seg else dict(r) for i, r in enumerate(stepped)]
+    stepped_sha = {1: 'e4562b815f0741c6', 2: '854d558f21f42810', 4: '57c83ef965f05b93', 8: '5f87cb9e6d3ff97c'}
+    for res in (1, 2, 4, 8):
+        gxs, gys = np.arange(-8.0, 48.0 + 0.5, float(res)), np.arange(10.0, -10.0 - 0.5, -float(res))
+        xx, yy = np.meshgrid(gxs, gys)
+        w_true = w0 + (w1 - w0) * np.clip(xx / 40.0, 0.0, 1.0)
+        on = (xx >= 0.0) & (xx <= 40.0) & (np.abs(yy) <= w_true)
+        rgb_s, rgb_t = Field(stepped).raster(gxs, gys), Field(tapered).raster(gxs, gys)
+        assert hashlib.sha256(rgb_s.tobytes()).hexdigest()[:16] == stepped_sha[res], f'res={res}: no-taper bytes changed'
+        assert on.any() and (rgb_s[2, on] != 0).all() and (rgb_t[2, on] != 0).all()
+        assert float(np.max(np.abs(rgb_s[1, on].astype(np.float64) * 0.05 - w_true[on]))) > 0.03, f'res={res}: stepped control did not fail'
+        assert float(np.max(np.abs(rgb_t[1, on].astype(np.float64) * 0.05 - w_true[on]))) <= 0.03, f'res={res}: tapered G err > 0.03 m'
+        assert np.array_equal(rgb_t[[0, 2]], rgb_s[[0, 2]]), f'res={res}: tapered R/B changed'
+    print('PASS road field flags, junction priority and tapered widths: 40 m taper <= 0.03 m at 1/2/4/8 m (stepped fails)')
 
 
 if __name__=='__main__':
