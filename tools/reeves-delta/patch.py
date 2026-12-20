@@ -107,6 +107,36 @@ def trim_trees(src, out, info, roads):
     return dict(info, count=count)
 
 
+def clip_pavement(src, out, old, roads):
+    """Keep the installed lot classes except centres inside changed road ribbons."""
+    import numpy as np
+    from shapely import LineString, box, distance, points
+    import paved
+
+    changed = [(LineString([a, b]), width)
+               for a, b, width, _ in segments(roads) - segments(old)]
+    index = json.loads((src / 'paved/index.json').read_bytes())
+    for name in index['tiles']:
+        bounds = paved.tile_bounds(name, index['origin'])
+        tile = box(*bounds)
+        near = [(line, width) for line, width in changed if tile.distance(line) <= width]
+        if not near:
+            continue
+        rel = Path('paved') / name
+        cells = np.fromfile(src / rel, np.uint8).reshape(paved.SIDE, paved.SIDE)
+        rows, cols = cells.nonzero()
+        centres = points(bounds[0] + (cols + .5) * paved.RES,
+                         bounds[3] - (rows + .5) * paved.RES)
+        inside = np.logical_or.reduce([distance(centres, line) < width for line, width in near])
+        if inside.any():
+            cells[rows[inside], cols[inside]] = 0
+            if not cells.any():
+                raise ValueError(f'Empty paved tile {name} needs an index change')
+            (out / 'paved').mkdir(exist_ok=True)
+            (out / rel).write_bytes(paved.tile_bytes(cells))
+            print(name, int(inside.sum()), 'paved cells removed')
+
+
 def verify(baked, receipt):
     state, details = C.land_state(baked, receipt)
     if state == 'mixed':
@@ -146,6 +176,7 @@ def build(baked, output):
     (out / 'props.json').write_bytes(C.compact_json(props))
     fields(src, out, manifest, old, data)
     trees = trim_trees(src, out, manifest['trees'], data['roads'])
+    clip_pavement(src, out, old, data['roads'])
     for quality, name in [('desktop', 'packed-pointtupper.json'), ('low', 'sidewalks-low.json')]:
         dest = out / f'sidewalks-{quality}.json'
         dest.write_bytes((HERE / 'sidewalks' / name).read_bytes())
@@ -163,6 +194,8 @@ def build(baked, output):
                    afterManifest=dict(props=counts, trees=trees),
                    files=files, counts=dict(replaced=len(files), added=0, removed=0,
                                            totalFiles=len(files), totalBytes=sum(e['bytes'] for e in files)))
+    paving = importlib.import_module('paved-open.patch')
+    receipt['pavedLattice'] = paving.lattice(C.compact_json(dict(manifest, trees=trees)))
     C.validate_receipt(receipt)
     if expected and receipt != expected:
         raise ValueError('Rebuilt files differ from the committed hashes')

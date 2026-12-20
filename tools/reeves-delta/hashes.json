@@ -3176,6 +3176,30 @@
       "bytes": 1165261
     },
     {
+      "file": "areas/pointtupper/paved/143_197.r8",
+      "before": "96834e650b939b21c4b6f03805f285565b1fec7c1144a8c05bbf49d51a3f1502",
+      "sha256": "478dc4f7926513457fa4ec2998749878216c88b714c901ab2061b5139cf62b1d",
+      "bytes": 16384
+    },
+    {
+      "file": "areas/pointtupper/paved/144_197.r8",
+      "before": "e26785dde89f6a073f716b0bf9e9cf2f7a0039dfacfce21db5da4372183a46ac",
+      "sha256": "e2b2457e653851a13adea898b4b10f7aae9b28615e30707d8ef688d5fba33948",
+      "bytes": 16384
+    },
+    {
+      "file": "areas/pointtupper/paved/144_198.r8",
+      "before": "df9882527a95f954d64e6fc53c74ae840a48ad925f872d6cd967e2c3fa547f82",
+      "sha256": "12706a4210c7671f42dd596089afb8a28a7f803c16ad3edf52f9eff0022b735a",
+      "bytes": 16384
+    },
+    {
+      "file": "areas/pointtupper/paved/145_198.r8",
+      "before": "9bdce1b0ba51836135679a8043b743e48ccc28c03f2978d08df9896162436db4",
+      "sha256": "2d655462dcceaff2595a7bf21d7ae7975ebc9905179bef771f8d8f79dcbd1aa6",
+      "bytes": 16384
+    },
+    {
       "file": "areas/pointtupper/props.json",
       "before": "cde8372a8465e2dd304ed40acdd93b6f11bb4fdee053ad26c9b09e1efb4966ac",
       "sha256": "c9f61fb97e71af97205bc2f3e50ae09d70bd1582c115368951a8efe13322def6",
@@ -3201,10 +3225,11 @@
     }
   ],
   "counts": {
-    "replaced": 33,
+    "replaced": 37,
     "added": 0,
     "removed": 0,
-    "totalFiles": 33,
-    "totalBytes": 8873166
-  }
+    "totalFiles": 37,
+    "totalBytes": 8938702
+  },
+  "pavedLattice": "a691c3f21badfb569e8dbfef727d7f367e8eaa22e348c155caef1aa5e5556ca9"
 }
