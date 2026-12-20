@@ -34,18 +34,42 @@ function runtime(m=M,override,sparse=false){
   selected.set(key,next);t.frame++;t.walkCoverageSerial++;for(const value of t.tiles.values())value.walkCoverageSerial=0;for(const value of selected.values()){value.walkCoverageSerial=t.walkCoverageSerial;value.walkCoveragePart=value===next?part:value.walkCoveragePart;}w.coverageSelected(level,i,j,part);w.tileSelected(level,i,j,part);drain();};
  return {w,drain,manifest,select};
 }
+// Select the actual slab across the east edge, independent of bake order.
+function findSeamJob({data,manifest}){
+ const fine=tile(manifest,'8/143_197'),edge=fine.x0+fine.size;
+ const {jobs,geometries}=data.compiled[0];
+ const positions=geometries.map(g=>g&&Buffer.from(g.positions,'base64'));
+ const id=jobs.findIndex((job,index)=>{
+  if(job.bridge||index>=data.plans[0].pieces.length)return false;
+  const slab=job.ranges[0],bytes=positions[slab.bucket];
+  for(let tri=slab.start;tri<slab.start+slab.count;tri+=3){
+   let inside=false,east=false;
+   for(let i=tri;i<tri+3;i++){
+    const x=bytes.readFloatLE(i*12),z=bytes.readFloatLE(i*12+8);
+    if(z<fine.z0||z>=fine.z0+fine.size)continue;
+    if(x>=fine.x0&&x<edge)inside=true;
+    if(x>edge&&x<edge+fine.size)east=true;
+   }
+   if(inside&&east)return true;
+  }
+  return false;
+ });
+ assert.ok(id>=0,'No Point Tupper first slab crosses from 8/143_197 into 8/144_197');
+ return id;
+}
+const seamJob=findSeamJob(areas.pointtupper);
 function mixedSelection(m=M,override){
  const {w,drain,manifest,select}=runtime(m,override);
  try{
   select(0,0,0);select(8,143,197);
-  const fine=tile(manifest,'8/143_197'),job=w.jobs[407];
+  const fine=tile(manifest,'8/143_197'),job=w.jobs[seamJob];
   const indices=w.meshes.map(mesh=>Array.from(mesh.geometry.index.array));
   select(7,71,98,7); // Partial parent retains its existing fine child.
   assert.equal(w.terrain.walkSelectedLevelAt(fine.x0+fine.size/2,fine.z0+fine.size/2),8);
   select(7,72,98);
   let tested=0,min=Infinity;
   for(const range of job.ranges.slice(0,1)){const g=w.meshes[range.bucket].geometry;for(let n=0;n<range.count;n++){const id=range.start+n,x=g.attributes.position.getX(id),z=g.attributes.position.getZ(id);if(x>=fine.x0&&x<fine.x0+fine.size&&z>=fine.z0&&z<fine.z0+fine.size){tested++;min=Math.min(min,g.attributes.position.getY(id));}}}
-  assert.ok(tested>0);assert.ok(min>=31-.001,`job407 fine points must stay above active fine ground; minimum ${min}`);
+  assert.ok(tested>0);assert.ok(min>=31-.001,`job${seamJob} fine points must stay above active fine ground; minimum ${min}`);
   const slab=job.ranges[0],position=w.meshes[slab.bucket].geometry.attributes.position;
   for(let tri=0;tri<slab.count;tri+=3)for(let a=0;a<=60;a++)for(let b=0;b<=60-a;b++){
    const u=a/60,v=b/60,ids=[slab.start+tri,slab.start+tri+1,slab.start+tri+2],sample=axis=>(1-u-v)*position[axis](ids[0])+u*position[axis](ids[1])+v*position[axis](ids[2]);
@@ -78,7 +102,7 @@ function shuffleOrders(){
  for(const [area,{data,manifest}]of Object.entries(areas))for(const q of [0,1]){
   const c=data.compiled[q],coverage=c.coverage,exists=new Set(Object.entries(manifest.levels).flatMap(([l,names])=>names.map(name=>`${l}/${name}`))),changes=[];
   coverage.cells.forEach((ids,cell)=>{if(!ids.length)return;const x=coverage.col+cell%coverage.cols+.5,z=coverage.row+Math.floor(cell/coverage.cols)+.5;for(let level=8;level>=0;level--){const span=2**(9-level),key=`${level}/${Math.floor(x/span)}_${Math.floor(z/span)}`;if(exists.has(key)){changes.push(cell,level);break;}}});
-  const candidates=c.jobs.map((job,id)=>job.bridge?-1:id).filter(id=>id>=0),chosen=[...new Set([candidates[0],...Array.from({length:7},(_,i)=>candidates[Math.floor(i*(candidates.length-1)/6)]),...(area==='porthood'&&!q?[196]:[]),...(area==='pointtupper'&&!q?[407]:[])])];
+  const candidates=c.jobs.map((job,id)=>job.bridge?-1:id).filter(id=>id>=0),chosen=[...new Set([candidates[0],...Array.from({length:7},(_,i)=>candidates[Math.floor(i*(candidates.length-1)/6)]),...(area==='porthood'&&!q?[196]:[]),...(area==='pointtupper'&&!q?[seamJob]:[])])];
   let reference;
   for(const seed of [0,1,17,93]){
    const w=worker(area,!!q),keys=Object.keys(data.terrain),order=seed===0?keys:seed===1?[...keys].reverse():shuffled(keys,seed);
@@ -92,8 +116,8 @@ function shuffleOrders(){
 }
 function sparseMixedDraw(){
  const {w,select}=runtime(M,undefined,true);try{select(8,143,197);select(7,72,98);
-  assert.equal(w.activeCache.ready[407],1,'active mixed heights resolve without a uniform-level grid');
-  const range=w.jobs[407].ranges[0],indices=w.meshes[range.bucket].geometry.index;
+  assert.equal(w.activeCache.ready[seamJob],1,'active mixed heights resolve without a uniform-level grid');
+  const range=w.jobs[seamJob].ranges[0],indices=w.meshes[range.bucket].geometry.index;
   for(let i=0;i<range.count;i++)assert.equal(indices.getX(range.start+i),range.start+i,'an owned section draws from resolved active heights');
  }finally{w.dispose();}
 }
@@ -107,15 +131,21 @@ function primaryCoverage(){
  assert.equal(t.walkSelectedLevelAt(64,64),1);assert.equal(t.walkSelectedLevelAt(384,64),0);assert.equal(t.walkSelectedLevelAt(64,384),null,'hidden sea quarter is not selected land');
  t.split=0;t.walkCoverageSerial++;t.visit(0,0,0,{},false);assert.equal(t.walkSelectedLevelAt(64,64),0,'second primary pass withdraws the earlier fine tile in the same frame');
  const {data,manifest}=areas.pointtupper,c=structuredClone(data.compiled[0]);for(const job of c.jobs)for(const surface of job.surfaces)surface.probes=probes(surface);
- const resolver=M.createSidewalkHeights({...c,manifest});assert.equal(resolver.resolve(407,()=>30),null,'unobserved coverage waits');
- resolver.select(c.coverage.cells.flatMap((ids,cell)=>ids.length?[cell,-1]:[]));const used=new Set();assert.ok(resolver.resolve(407,(level)=>{used.add(level);return 30;}),'known no-land cells use loaded-land fallback');assert.deepEqual([...used],[8]);
+ const resolver=M.createSidewalkHeights({...c,manifest});assert.equal(resolver.resolve(seamJob,()=>30),null,'unobserved coverage waits');
+ resolver.select(c.coverage.cells.flatMap((ids,cell)=>ids.length?[cell,-1]:[]));const used=new Set();assert.ok(resolver.resolve(seamJob,(level)=>{used.add(level);return 30;}),'known no-land cells use loaded-land fallback');assert.deepEqual([...used],[8]);
 }
 let failed=false;
-for(const [name,check]of [['job196 neighbour arrival',arrivalOrder],['job407 mixed detail and coarsening',mixedSelection],['owned mixed section without uniform grids',sparseMixedDraw],['primary coverage and sea fallback',primaryCoverage],['all-sample dependency index',dependencyAudit],['shuffled arrival orders',shuffleOrders]])try{check();console.log('PASS',name);}catch(error){failed=true;console.error('FAIL',name,error.message);}
+for(const [name,check]of [['job196 neighbour arrival',arrivalOrder],[`job${seamJob} mixed detail and coarsening`,mixedSelection],['owned mixed section without uniform grids',sparseMixedDraw],['primary coverage and sea fallback',primaryCoverage],['all-sample dependency index',dependencyAudit],['shuffled arrival orders',shuffleOrders]])try{check();console.log('PASS',name);}catch(error){failed=true;console.error('FAIL',name,error.message);}
 assert.equal(failed,false,'selection/arrival regressions must all pass');
 assert.throws(()=>arrivalOrder(true),/job196/);console.log('REJECTED slab-only dependency membership mutant');
 const source=readFileSync('web/src/sidewalks.ts','utf8'),needle='this.activeCache?.ready[id]?this.activeCache:this.caches[level-6]';assert.ok(source.includes(needle));
 const bad=await module({'web/src/sidewalks.ts':source.replace(needle,'this.caches[level-6]')});assert.throws(()=>mixedSelection(bad),/fine points/);console.log('REJECTED callback-level height mutant');
+
+const writeHeight='pos.setY(r.start+i,y)';
+assert.ok(source.includes(writeHeight));
+const highest=await module({'web/src/sidewalks.ts':source.replace(writeHeight,'pos.setY(r.start+i,Math.max(pos.getY(r.start+i),y))')});
+assert.throws(()=>mixedSelection(highest),/genuine coarsening lowers/);
+console.log('REJECTED highest-ever height mutant');
 
 const withoutSides=structuredClone(areas.pointtupper.data),manifest=areas.pointtupper.manifest,compiled=withoutSides.compiled[0],origin=[manifest.origin[0]-manifest.village[0],manifest.village[1]-manifest.origin[1]];
 for(const job of compiled.jobs)for(const surface of job.surfaces)surface.probes=M.slabProbes(surface.refs.map(ref=>compiled.points[ref].map(Math.fround)),origin,manifest.size/256/128);

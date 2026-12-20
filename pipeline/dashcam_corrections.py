@@ -157,6 +157,8 @@ def correct_road_widths(roads, area, observations=WIDTHS):
         if len(choices) != 1:
             raise ValueError(f'Expected one road for {name}')
         road = choices[0]
+        if 'pavement' in rule and (rule['pavement'] != 'lane-paint' or road['kind'] != 1):
+            raise ValueError(f'{name} only supports lane-paint on kind 1')
         old = road['pts']
         dist = stations(old)
         start, stop = (project([road], p)[2] for p in (line[0], line[-1]))
@@ -178,6 +180,7 @@ def correct_road_widths(roads, area, observations=WIDTHS):
         if left:
             parts.append(([p for p, s in zip(old, dist) if s <= left-1]+[a], width))
         parts.extend(taper(left, start, a, line[0], width, target))
+        middle = len(parts)
         parts.append((line, target))
         parts.extend(taper(stop, right, line[-1], b, target, width))
         if right < dist[-1]:
@@ -226,6 +229,13 @@ def correct_road_widths(roads, area, observations=WIDTHS):
         roads[index:index+1] = [dict(road, id=highest+i if i else road['id'],
                                      pts=pts, halfWidth=w, correction=key)
                                 for i, (pts, w) in enumerate(parts)]
+        # Tapers always have two points. Mark outer pieces that would
+        # otherwise look just like them when step 28 reads the split roads.
+        for i in range(len(parts)):
+            if (i == 0 and left or i == len(parts)-1 and right < dist[-1]) and len(parts[i][0]) == 2:
+                roads[index+i]['widthOuter'] = True
+        if 'pavement' in rule:
+            roads[index+middle]['pavement'] = rule['pavement']
     return copy.deepcopy(roads)
 
 

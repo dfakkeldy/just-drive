@@ -4,6 +4,7 @@
   {
    "area": "pointtupper",
    "name": "Reeves Street",
+   "pavement": "lane-paint",
    "halfWidth": 7.55,
    "taper": 40,
    "line": [

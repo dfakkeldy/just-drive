@@ -152,6 +152,21 @@ def pointtupper_corridor_installed(baked):
     return mod.installed_receipt(Path(baked), POINTTUPPER_CORRIDOR)
 
 
+def current_pointtupper(baked, area):
+    """Use only after Cleveland has verified the complete chain, including Reeves."""
+    reeves = json.loads((ROOT/'tools/reeves-delta/hashes.json').read_bytes())
+    pins = {f['file']: f['sha256'] for f in reeves['files']}
+    roads = area['folder'] + '/roads.json'
+    if sha((baked/roads).read_bytes()) != pins[roads]:
+        return area
+    pins[area['folder'] + '/manifest.json'] = reeves['pavedLattice']
+
+    def updated(entries):
+        return [dict(entry, sha256=pins.get(entry['file'], entry['sha256'])) for entry in entries]
+
+    return dict(area, inputs=updated(area['inputs']), files=updated(area['files']))
+
+
 def refresh_installed(baked):
     """Recognize the full refreshed pavement, and check its current inputs."""
     report = json.loads(REFRESH.read_text())
@@ -163,7 +178,8 @@ def refresh_installed(baked):
                 report = dict(report, areas=[troy['pavedArea'] if a['area'] == 'cansocauseway' else a for a in report['areas']])
     cleveland = cleveland_installed(baked)
     if cleveland is not None and 'pavedArea' in cleveland:
-        report = dict(report, areas=[cleveland['pavedArea'] if a['area'] == 'pointtupper' else a for a in report['areas']])
+        pointtupper = current_pointtupper(baked, cleveland['pavedArea'])
+        report = dict(report, areas=[pointtupper if a['area'] == 'pointtupper' else a for a in report['areas']])
     shore_road = shore_road_installed(baked)
     if shore_road is not None and 'pavedArea' in shore_road:
         report = dict(report, areas=[shore_road['pavedArea'] if a['area'] == 'porthood' else a for a in report['areas']])

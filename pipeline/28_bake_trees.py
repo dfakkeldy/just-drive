@@ -20,6 +20,7 @@ import numpy as np
 from osgeo import gdal, ogr, osr
 
 from areas import current
+from dashcam_corrections import WIDTHS
 
 AREA = current()
 
@@ -40,6 +41,25 @@ OVERVIEW = Path(b.OVERVIEW)
 HALO = 32
 RECORD = np.dtype([('x','<u2'),('y','<u2'),('height','u1'),('crown','u1'),('kind','u1'),('seed','u1')])
 COLOURS = [(35,139,115),(239,75,65),(255,205,65),(191,143,245),(87,225,156)]
+
+
+def tree_limit(road):
+    # The split keeps the tag on both untouched ends for pole placement.
+    # Only the survey line (in either direction) and its two-point tapers move.
+    tag = road.get('correction') or ''
+    changed = False
+    if tag.startswith('width:') and not road.get('widthOuter'):
+        pts = road['pts']
+        changed = len(pts) == 2 or any(
+            tag == 'width:' + rule['name'] and pts in (rule['line'], rule['line'][::-1])
+            for rule in WIDTHS['streets'])
+    margin = 2.0 if changed else 0.7
+    return road['halfWidth'] + margin
+
+
+def tree_field(roads):
+    # Store the full exclusion radius on each segment for detection and checks.
+    return f.Field([dict(r, halfWidth=tree_limit(r)) for r in roads])
 
 
 def blur(a, weight=30):
@@ -254,7 +274,7 @@ def detect(bb, manifest, cover, buildings, field, utilities=None):
     # Exact geometry, rather than the rounded road field, at candidate tops.
     ids=field.query(x0-14,y0-14,x1+14,y1+14)
     for n in ids:
-        threshold=field.a[n,4]+.7
+        threshold=field.a[n,4]
         possible=(xs>=field.lo[n,0]-threshold)&(xs<=field.hi[n,0]+threshold)&\
                  (ys>=field.lo[n,1]-threshold)&(ys<=field.hi[n,1]+threshold)
         take=np.flatnonzero(possible)
@@ -304,7 +324,7 @@ def bake(names, manifest, output):
     if AREA.exclude_utility_trees:
         from utility_masks import UtilityMask
         utilities = UtilityMask(AREA.raw/'vectors')
-    field=f.Field(json.load(open(OUT/'roads.json'))['roads'])
+    field=tree_field(json.load(open(OUT/'roads.json'))['roads'])
     blocks=collections.defaultdict(list)
     for name in names:
         i,j=map(int,name.split('_')); blocks[(i//2,j//2)].append((i,j))
@@ -425,7 +445,7 @@ def check(manifest):
     assert set(info['tiles'])<=set(manifest['levels']['8'])
     total=0
     cover=gdal.Open(str(OUT/'cover.png')).ReadAsArray()
-    field=f.Field(json.load(open(OUT/'roads.json'))['roads'])
+    field=tree_field(json.load(open(OUT/'roads.json'))['roads'])
     buildings=Buildings(); near8=0; near12=0
     for path in sorted(expected):
         assert path.stat().st_size%8==0 and path.stat().st_size>0,path
@@ -456,7 +476,7 @@ def check(manifest):
                 point=ogr.Geometry(ogr.wkbPoint); point.AddPoint_2D(float(xx[n]),float(yy[n]))
                 assert not polygon.Contains(point),(path,'tree inside buffered building')
         for n in field.query(bb[0]-14,bb[1]-14,bb[2]+14,bb[3]+14):
-            assert (field.d2(xx,yy,n)>(field.a[n,4]+.7)**2).all(),(path,'tree on road')
+            assert (field.d2(xx,yy,n)>field.a[n,4]**2).all(),(path,'tree on road')
     assert total==info['count'],(total,info['count'])
     # Every manifest file reference, including another agent's buildings file.
     for level,names in manifest['levels'].items():

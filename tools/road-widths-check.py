@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check road width and middle-line corrections against rules 1 to 8 and rulings."""
-import ast, copy, io, json, math, sys, types
+import ast, contextlib, copy, io, json, math, os, sys, tempfile, types
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -194,6 +195,9 @@ def verify_case(label, roads_in, area, street, target_id, observations=None):
     check(len(first_matches) == 1, f'{label} [rule-3-orig-id]: expected 1 road with id {target_id}, got {len(first_matches)}')
     if len(first_matches) != 1: return None, out
     ordered, key = [first_matches[0], *new_pieces], f'width:{street["name"]}'
+    if street['name'] == 'Reeves Street':
+        painted = [(p['halfWidth'], p['pavement']) for p in ordered if 'pavement' in p]
+        check(painted == [(7.55, 'lane-paint')], f'{label}: unexpected pavement {painted}')
     missing_tag = sum(r.get('correction') != key for r in ordered)
     check(missing_tag == 0, f'{label} [rule-8-tag]: {missing_tag}/{len(ordered)} target pieces missing correction={key!r}')
     old_pts, st, total_len = old_target['pts'], stations(old_target['pts']), poly_len(old_target['pts'])
@@ -276,6 +280,24 @@ def expect_refuse(label, roads_in, area, obs, names, extra_token=None):
     check(False, f'{label} [refuse-none]: expected ValueError naming {names}, got normal return')
 
 
+def check_refusal(output, helpers, refusal):
+    with tempfile.TemporaryDirectory() as folder:
+        old = Path(folder) / 'roads.json'
+        old.write_bytes(b'old')
+        ns = dict(OUT=folder, os=os, contextlib=contextlib, roads=[dict(id=1, pts=[])], smooth_line=list, WASHBOARD=(),
+                  AREA=types.SimpleNamespace(id='test', legacy_manifest=True))
+        exec(compile(helpers, 'pipeline/23_bake_roads.py', 'exec'), ns)
+        with patch.object(dashcam_corrections, 'correct_road_widths', side_effect=refusal):
+            try:
+                exec(compile(ast.Module(body=[output], type_ignores=[]), 'pipeline/23_bake_roads.py', 'exec'), ns)
+            except BaseException as err:
+                check(err is refusal, 'Road step replaced the refusal')
+            else:
+                check(False, 'Road step swallowed the refusal')
+        check(old.read_bytes() == b'old', 'Refusal changed roads.json')
+        check(not (Path(folder) / 'roads.json.new').exists(), 'Refusal left roads.json.new')
+
+
 def check_road_bed_guard():
     """Execute the real MMM_ROAD_BED block from pipeline/23_bake_roads.py against stubbed road_ground."""
     tree = ast.parse((ROOT / 'pipeline/23_bake_roads.py').read_text(), filename='pipeline/23_bake_roads.py')
@@ -286,6 +308,11 @@ def check_road_bed_guard():
     block = ast.Module(body=stmts[start_i:end_i + 1], type_ignores=[])
     helpers = ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name != 'main'], type_ignores=[])
 
+    # Refuse a street inside the real output block.
+    output = next(n for n in main_fn.body if isinstance(n, ast.With))
+    for refusal in (ValueError('Main Street'), KeyboardInterrupt()):
+        check_refusal(output, helpers, refusal)
+
     def run_snippet(roads, bed_env):
         moved = []
         rg = types.ModuleType('road_ground')
@@ -294,7 +321,7 @@ def check_road_bed_guard():
         rg.move_to_bed = spy_move
         bs = types.ModuleType('bridge_spans')
         bs.source_bridges = bs.recover_bridge_spans = bs.inferred_bridge_spans = bs.bridge_keep_boxes = lambda *a, **k: []
-        ns = dict(os=types.SimpleNamespace(environ={'MMM_ROAD_BED': '1'} if bed_env else {}), json=json,
+        ns = dict(contextlib=contextlib, os=types.SimpleNamespace(environ={'MMM_ROAD_BED': '1'} if bed_env else {}), json=json,
                   open=lambda *a, **k: io.StringIO('{"elements":[]}'), RAW='raw', manifest={'mid': [0, 0, 1, 1]},
                   AREA=types.SimpleNamespace(id='pointtupper', keep_roads=(), elevation=lambda *a: 'dtm'),
                   terrain=types.SimpleNamespace(OVERVIEW='.'), roads=copy.deepcopy(roads), finish_observed_roads=lambda r, *a: r)
@@ -326,9 +353,41 @@ def check_road_bed_guard():
           'r8-swap: roads.json must be written beside the old file and swapped in')
 
 
+def check_installed(roads, street):
+    # The west end keeps the old id. The split adds seven tapers on each side.
+    ids = [236, *range(1523, 1538)]
+    tag = 'width:' + street['name']
+    pieces = sorted((r for r in roads if r['id'] in ids or r.get('correction') == tag),
+                    key=lambda r: r['id'])
+    check([p['id'] for p in pieces] == ids, 'Installed Reeves pieces missing or duplicated')
+    if len(pieces) != len(ids):
+        return
+    for piece, step in zip(pieces, [*range(9), *range(7, 0, -1)]):
+        rid = piece['id']
+        check(piece.get('correction') == tag and piece['name'] == street['name'],
+              f'Reeves {rid} [rule-8-tag]: wrong name or correction')
+        width = 3.6 + (street['halfWidth'] - 3.6) * step / 8
+        check(math.isclose(piece['halfWidth'], width), f'Reeves {rid} [rule-5-width]: expected {width}')
+    for a, b in zip(pieces, pieces[1:]):
+        check(a['pts'][-1] == b['pts'][0], f"Reeves [rule-6-chain]: gap after {a['id']}")
+    mid = pieces[8]
+    check(mid['pts'] in (street['line'], street['line'][::-1]), 'Wrong installed Reeves line')
+    check([p['id'] for p in pieces if 'pavement' in p] == [1530] and mid.get('pavement') == 'lane-paint',
+          'Wrong installed Reeves paint')
+    total = sum(poly_len(p['pts']) for p in pieces)
+    check(abs(total - 1872.32) < .01, f'Installed Reeves length {total:.3f} m')
+    print(f'INFO installed Reeves Street: {len(pieces)} pieces, {total:.2f} m')
+
+
 def main():
     street = dict(area='test', name='Main Street', halfWidth=7.55, taper=40, line=[[float(x), 2.0] for x in range(100, 201, 10)])
     obs, straight = dict(streets=[street]), [[float(x), 0.0] for x in range(0, 301, 10)]
+    plain = make_road(1, 'Main Street', straight)
+    pieces = correct_road_widths([plain], 'test', obs)
+    check(all('pavement' not in p for p in pieces), 'Plain street gained pavement')
+    for kind, pavement in [(1, 'worn'), (1, 'gravel'), (1, 'double-yellow'), (1, 'other'), (2, 'lane-paint'), (3, 'lane-paint'), (4, 'lane-paint')]:
+        survey = dict(streets=[dict(street, pavement=pavement)])
+        expect_refuse(f'{kind}-{pavement}', [dict(plain, kind=kind)], 'test', survey, 'Main Street')
     # Straight road with rule 7(a), 7(b), 7(c), fold-back trap, taper, online, outside, crossing, bridge, far twin.
     roads = [
         make_road(10, 'Main Street', straight, pavement='double-yellow'),
@@ -442,7 +501,10 @@ def main():
         matches = [r for r in real_roads if r['name'] == reeves['name'] and not r['bridge']
                    and max(project_pt(p, r['pts'])[0] for p in reeves['line']) <= 6.0]
         check(len(matches) == 1, f'real-pointtupper [rule-2-find]: expected 1 match, got {len(matches)}')
-        if len(matches) == 1:
+        if any(r.get('correction') == 'width:Reeves Street' for r in real_roads) or any(
+                r['id'] == 1530 and r['name'] == reeves['name'] for r in real_roads):
+            check_installed(real_roads, reeves)
+        elif len(matches) == 1:
             old_len = poly_len(matches[0]['pts'])
             pieces, _ = verify_case('real-pointtupper', real_roads, reeves['area'], reeves, matches[0]['id'])
             if pieces:
