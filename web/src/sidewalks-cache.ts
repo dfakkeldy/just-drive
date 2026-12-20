@@ -21,12 +21,13 @@ export function restoreSelectedWalk(data:SelectedWalkArea):CachedArea {
 const unavailable=new Set<string>();
 const sameMid=(a?:readonly number[]|null,b?:readonly number[]|null)=>
   Array.isArray(a)&&Array.isArray(b)&&a.length===4&&b.length===4&&a.every((v,i)=>typeof v==='number'&&Number.isFinite(v)&&typeof b[i]==='number'&&v===b[i]);
-export async function loadSidewalkData(area:string,base:string,low=false,mid?:readonly number[]|Promise<readonly number[]|undefined>|null,reeves:boolean|Promise<boolean>=false):Promise<CachedArea|null> {
+export async function loadSidewalkData(area:string,base:string,low=false,mid?:readonly number[]|Promise<readonly number[]|undefined>|null,reeves:boolean|Promise<boolean|null>=false):Promise<CachedArea|null> {
   if(!Object.hasOwn(SIDEWALK_ASSETS,area))return null;
   const asset=SIDEWALK_ASSETS[area]![low?'low':'desktop'];
   try {
     if(asset.file!==`sidewalks-${low?'low':'desktop'}.json`)throw new Error('Sidewalk asset quality mismatch');
-    const wide=area==='pointtupper' && await reeves;
+    const [plain,wide]=await Promise.all([readFile(base,asset.file,true),reeves]);
+    if(wide===null)return null;
     let expected:{readonly bytes:number;readonly sha256:string}=asset;
     if(asset.alt?.length) {
       const resolvedMid=await mid;
@@ -35,12 +36,15 @@ export async function loadSidewalkData(area:string,base:string,low=false,mid?:re
       if(!match)throw new Error('Sidewalk asset revision mismatch');
       expected=match;
     }
-    const file=wide ? asset.file+'?v='+expected.sha256 : asset.file;
-    const blob=await readFile(base,file,true);
-    if(blob.size!==expected.bytes)throw new Error('Sidewalk asset length mismatch');
-    const bytes=await blob.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
-    const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-    if(hash!==expected.sha256)throw new Error('Sidewalk asset hash mismatch');
+    async function verified(blob:Blob) {
+      if(blob.size!==expected.bytes)return null;
+      const bytes=await blob.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
+      const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+      return hash===expected.sha256 ? bytes : null;
+    }
+    let bytes=await verified(plain);
+    if(!bytes && wide)bytes=await verified(await readFile(base,asset.file+'?v='+expected.sha256,true));
+    if(!bytes)throw new Error('Sidewalk asset length or hash mismatch');
     const data=await unpack(JSON.parse(new TextDecoder().decode(bytes)),low);
     if(data.id!==area)throw new Error('Sidewalk asset area mismatch');
     return data;
