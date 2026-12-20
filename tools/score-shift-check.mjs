@@ -239,6 +239,12 @@ offers.at(-1).choices[0].action(); tick(.016);
   seen.add('10,20'); shift.reportScore('relief', 10, 20, 3); tick();
   assert.equal(shift.score.recent.at(-1).witnessed, true);
   assert.equal(fired.book.kinds.get('relief').points, plain * 2, 'witnessed: double the points');
+  // A call the Boss saw made counts as witnessed, even where his own sight line says no.
+  for (const [target, saw] of [[-901, true], [-902, false]]) {
+    shift.complaints.add({ kind: 'relief', target, at: shift.elapsed, x: 50, z: 60, road: -1, customer: 'a passer-by', line: 'Seen.', ...(saw ? { seen: true } : {}) });
+    const said = shift.score.recent.at(-1);
+    assert.deepEqual([said.x, said.z, said.witnessed], [50, 60, saw], `a call ${saw ? 'the Boss saw' : 'nobody saw'} scores as witnessed ${saw}`);
+  }
   // A drift reports where it ended, and is witnessed there like any other fact.
   seen.add('30,40');
   shift.reportDrift({ angle: 25, peak: 30, length: 30, seconds: 2, speed: 12, surface: 'gravel', clean: false, x0: 0, z0: 0, x1: 30, z1: 40 });

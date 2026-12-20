@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {tmpdir} from 'node:os';
-import {build} from '../web/node_modules/esbuild/lib/main.js';
+import {build,transform} from '../web/node_modules/esbuild/lib/main.js';
 import {areas,areaBase,sha,unpack,selectLow,graphHashes,bakeLow,assertWorkRoot} from './sidewalks-low-bake.mjs';
-import {clevelandState} from './cleveland-delta/sidewalks/rev.mjs';
+import {clevelandState,reevesActive,wideRoads,sidewalkExpectedAsset} from './cleveland-delta/sidewalks/rev.mjs';
 import {gzipSync} from 'node:zlib';
 const root=resolve(import.meta.dirname,'..'),at=process.argv.indexOf('--work-root'),temporary=at<0?mkdtempSync(resolve(tmpdir(),'mmm-sidewalk-quality-')):null,workRoot=temporary??resolve(process.argv[at+1]);
 const pins=JSON.parse(readFileSync(resolve(root,'tools/baseline/sidewalks-quality-hashes.json')));
 const clevelandPlan=JSON.parse(readFileSync(resolve(root,'tools/cleveland-delta/sidewalks/plan.json'),'utf8'));
 const ptAfter=clevelandState(root)==='after';
-const expectedPin=area=>area==='pointtupper'&&ptAfter?{desktopSha256:clevelandPlan.desktop.sha256,low:clevelandPlan.lowGraph}:pins.areas[area];
+const widePlan=JSON.parse(readFileSync(resolve(root,'tools/reeves-delta/sidewalks/plan.json')));
+const activePlan=reevesActive(root)?widePlan:clevelandPlan;
+const expectedPin=area=>area==='pointtupper'&&ptAfter?{desktopSha256:activePlan.desktop.sha256,low:activePlan.lowGraph}:pins.areas[area];
 function check(area,desktop,selected){
  const frozen=expectedPin(area);assert.equal(sha(desktop),frozen.desktopSha256,`${area}: desktop bytes changed`);
  const actual=graphHashes(selected);for(const key of ['geometry','jobs','masks','dependencies','graph'])assert.equal(actual[key],frozen.low[key],`${area}: LOW ${key} hash changed`);
@@ -46,21 +48,24 @@ try{
  const clevLowBytes=Buffer.from(JSON.stringify({version:3,quality:'low',payload:gzipSync(Buffer.from(JSON.stringify(clevLowSelected)),{level:9}).toString('base64')})+'\n');
  assert.deepEqual(c.pointtupper.desktop.mid,clevelandPlan.beforeMid,'Point Tupper before desktop mid');
  assert.deepEqual(c.pointtupper.low.mid,clevelandPlan.beforeMid,'Point Tupper before low mid');
- assert.deepEqual(c.pointtupper.desktop.alt,[{bytes:clevelandPlan.desktop.bytes,sha256:clevelandPlan.desktop.sha256,mid:clevelandPlan.afterMid}],'Cleveland desktop alt descriptor');
- assert.deepEqual(c.pointtupper.low.alt,[{bytes:clevelandPlan.low.bytes,sha256:clevelandPlan.low.sha256,mid:clevelandPlan.afterMid}],'Cleveland low alt descriptor');
+ assert.deepEqual(c.pointtupper.desktop.alt.slice(0,1),[{bytes:clevelandPlan.desktop.bytes,sha256:clevelandPlan.desktop.sha256,mid:clevelandPlan.afterMid}],'Cleveland desktop alt descriptor');
+ assert.deepEqual(c.pointtupper.low.alt.slice(0,1),[{bytes:clevelandPlan.low.bytes,sha256:clevelandPlan.low.sha256,mid:clevelandPlan.afterMid}],'Cleveland low alt descriptor');
  if(areas.some(area=>s[area].low.bytes!==c[area].low.bytes||s[area].low.sha256!==c[area].low.sha256)||clevLowBytes.length!==clevelandPlan.low.bytes||sha(clevLowBytes)!==clevelandPlan.low.sha256){
   const patched=structuredClone(s);
-  patched.pointtupper.low.alt=[{bytes:clevLowBytes.length,sha256:sha(clevLowBytes),mid:clevelandPlan.afterMid}];
+  patched.pointtupper.low.alt[0]={bytes:clevLowBytes.length,sha256:sha(clevLowBytes),mid:clevelandPlan.afterMid};
   stagedDescriptor=staged.slice(0,staged.indexOf('= ')+2)+JSON.stringify(patched,null,2)+';\n';
   oldWarn('NOTE LOW gzip bytes differ from the pins on this platform (zlib); desktop descriptors exact, LOW graphs equal to the pins; loader tested with the staged descriptor');
  }
- let overrideBytes=null;
+ assert.throws(()=>wideRoads(root,'0'.repeat(64)),/Unknown Point Tupper/);
+ if(ptAfter)assert.throws(()=>sidewalkExpectedAsset(root,'pointtupper','low',{file:'missing'}),/Missing Point Tupper/);
+ let overrideBytes=null,retryBytes=null;
  globalThis.fetch=async url=>{
-  const path=String(url);if(path.endsWith('/packs.json'))return new Response(JSON.stringify({packs:1,files:{'8/allowed.png':[0,0,1]}}));
-  requests.push(path);
+  const path=String(url).split('?')[0];if(path.endsWith('/packs.json'))return new Response(JSON.stringify({packs:1,files:{'8/allowed.png':[0,0,1]}}));
+  requests.push(String(url));
   if(!/sidewalks-(low|desktop)\.json$/.test(path))return new Response(new Uint8Array([0]));
   if(fault==='missing')return new Response('missing',{status:404});
-  const b=overrideBytes?Buffer.from(overrideBytes):readFileSync(resolve(workRoot,'data/baked',path));if(fault==='hash')b[b.length-1]^=1;return new Response(b);
+  const body=retryBytes&&String(url).includes('?v=')?retryBytes:overrideBytes;
+  const b=body?Buffer.from(body):readFileSync(resolve(workRoot,'data/baked',path));if(fault==='hash')b[b.length-1]^=1;return new Response(b);
  };
  console.warn=(...args)=>warnings.push(args);
  const M=await module();
@@ -68,12 +73,15 @@ try{
  await strict(M);await assert.rejects(strict(await module(true)),/Missing expected rejection|missing binary index entry/); // old default=true must FAIL
  for(const area of areas){
   const base=areaBase(area),desktop=readFileSync(resolve(workRoot,`data/baked/${base}/sidewalks-desktop.json`)),bytes=readFileSync(resolve(workRoot,`data/baked/${base}/sidewalks-low.json`)),wire=JSON.parse(bytes),selected=unpack(bytes);
+  const wide=area==='pointtupper' && activePlan===widePlan;
+  const request=low=>base+'/'+widePlan[low?'low':'desktop'].file;
+  const failed=()=>wide&&fault==='hash'?[request(true),request(true)+'?v='+widePlan.low.sha256]:[request(true)];
   const activeMid=area==='pointtupper'?(ptAfter?clevelandPlan.afterMid:clevelandPlan.beforeMid):undefined;
   assert.equal(wire.version,3);assert.equal(wire.quality,'low');check(area,desktop,selected);
   assert.deepEqual(graphHashes(selectLow(M.restoreSelectedWalk(selected))),expectedPin(area).low,'actual runtime normalizer preserves the selected graph');
   for(const low of [false,true]){
-   await M.initStore(base);requests=[];warnings=[];const data=await M.loadSidewalkData(area,base,low,activeMid);
-   assert.deepEqual(requests,[`${base}/sidewalks-${low?'low':'desktop'}.json`],'one direct companion AFTER initStore');assert.equal(warnings.length,0);assert.ok(data);
+   await M.initStore(base);requests=[];warnings=[];const data=await M.loadSidewalkData(area,base,low,activeMid,wide);
+   assert.deepEqual(requests,[request(low)],'one direct companion AFTER initStore');assert.equal(warnings.length,0);assert.ok(data);
    if(low)assert.deepEqual(graphHashes(selectLow(data)),expectedPin(area).low);else assert.deepEqual(data,unpack(desktop));
   }
   const changedDesktop=Buffer.from(desktop);changedDesktop[changedDesktop.length-1]^=1;assert.throws(()=>check(area,changedDesktop,selected),/desktop bytes changed/);
@@ -81,7 +89,7 @@ try{
   mutate(d=>{const g=d.compiled.geometries.find(Boolean),b=Buffer.from(g.positions,'base64');b[0]^=1;g.positions=b.toString('base64');},/geometry hash/);
   mutate(d=>{d.compiled.jobs[0].refs[0]++;},/jobs hash/);mutate(d=>{const t=d.tiles[0],b=Buffer.from(t[6],'base64');b[0]^=1;t[6]=b.toString('base64');},/masks hash/);
   mutate(d=>{d.compiled.coverage.cells.find(c=>c.length)[0]++;},/dependencies hash/);mutate(d=>{d.plan.pieces[0][0]++;},/graph hash/);
-  for(fault of ['missing','hash']){requests=[];warnings=[];assert.equal(await M.loadSidewalkData(area,base,true,activeMid),null);assert.deepEqual(requests,[`${base}/sidewalks-low.json`]);assert.equal(warnings.length,fault==='missing'?1:0,'warn once per optional companion; no opposite-quality retry');requests=[];warnings=[];assert.equal(await M.loadSidewalkData(area,base,true,activeMid),null);assert.equal(warnings.length,0,'repeated optional failure must not warn again');assert.deepEqual(requests,[`${base}/sidewalks-low.json`]);}fault='';
+  for(fault of ['missing','hash']){requests=[];warnings=[];assert.equal(await M.loadSidewalkData(area,base,true,activeMid,wide),null);assert.deepEqual(requests,failed());assert.equal(warnings.length,fault==='missing'?1:0,'warn once per optional companion; no opposite-quality retry');requests=[];warnings=[];assert.equal(await M.loadSidewalkData(area,base,true,activeMid,wide),null);assert.equal(warnings.length,0,'repeated optional failure must not warn again');assert.deepEqual(requests,failed());}fault='';
   oldWarn('PASS',area,'frozen bytes/graphs/mutants and actual direct loader after initStore',bytes.length,sha(bytes));
  }
  // Test both valid (mid, payload) pairs and both swapped pairs + missing mid in desktop and LOW for pointtupper.
@@ -91,6 +99,22 @@ try{
   [false,beforePtDesk,clevDesk,null,null],
   [true,beforePtLowBytes,clevLowBytes,pins.areas.pointtupper.low,clevelandPlan.lowGraph],
  ]){
+  const wideBytes=readFileSync(resolve(root,'tools/reeves-delta/sidewalks',low?'sidewalks-low.json':'packed-pointtupper.json'));
+  const url='areas/pointtupper/'+widePlan[low?'low':'desktop'].file;
+  const pair=[url,url+'?v='+widePlan[low?'low':'desktop'].sha256];
+  const load=async(wide,plain,retry=null)=>{
+   requests=[];overrideBytes=plain;retryBytes=retry;
+   const data=await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,clevelandPlan.afterMid,wide);
+   assert.deepEqual(requests,retry?pair:[url]);retryBytes=null;return data;
+  };
+  assert.equal(await load(true,afterBuf,afterBuf),null,'old slabs refused on wide road');
+  assert.equal(await load(false,wideBytes),null,'wide slabs refused on old road');
+  const fresh=await load(true,wideBytes);
+  assert.ok(fresh);
+  assert.deepEqual(await load(true,afterBuf,wideBytes),fresh);
+  assert.ok(await load(false,afterBuf));
+  if(low)assert.deepEqual(graphHashes(selectLow(fresh)),widePlan.lowGraph);
+  else assert.deepEqual(fresh,unpack(wideBytes));
   overrideBytes=beforeBuf;const dBefore=await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,Promise.resolve(clevelandPlan.beforeMid));
   assert.ok(dBefore,`valid before pair accepted (low=${low})`);
   if(low)assert.deepEqual(graphHashes(selectLow(dBefore)),beforeGraph);else assert.deepEqual(dBefore,unpack(beforeBuf));
@@ -102,6 +126,35 @@ try{
   overrideBytes=beforeBuf;assert.equal(await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,undefined),null,`missing mid rejected when alt revisions exist (low=${low})`);
   overrideBytes=beforeBuf;assert.equal(await M2.loadSidewalkData('pointtupper','areas/pointtupper',low,clevelandPlan.beforeMid.map(String)),null,`malformed string mid rejected (low=${low})`);
  }
+ // Run the startup statements with controlled reads. Observe the loader even when boot throws.
+ const main=readFileSync(resolve(root,'web/src/main.ts'),'utf8');
+ const part=(a,b)=>main.slice(main.indexOf(a),main.indexOf(b,main.indexOf(a)));
+ const tag=readFileSync(resolve(root,'tools/reeves-delta/patch.py'),'utf8').match(/^TAG = '([^']+)'/m)[1];
+ const boot=part('let resolveSidewalkMid:', 'const bridgeDecksReady')+
+  'observe(sidewalkDataReady);'+part('const manifest = await loadAreaManifest','if (__PUBLIC_APP__) offlinePlay')+
+  part('const roadsRead =','const propsRead =')+'await roadsRead;';
+ const {code}=await transform(boot,{loader:'ts',target:'esnext'});
+ const run=new (async()=>{}).constructor('loadSidewalkData','observe','loadAreaManifest','getJson','ERA','params',
+  "const AREA={id:'pointtupper'},base='areas/pointtupper',LOW=false,early=p=>p,__PUBLIC_APP__=false,showAreaScreen=m=>{throw Error(m)};"+code);
+ for(const mode of ['old','wide','manifest','roads','malformed','1884','off']){
+  let ready;requests=[];
+  const skip=mode==='1884'||mode==='off',fail=['manifest','roads','malformed'].includes(mode);
+  overrideBytes=mode==='wide'?readFileSync(resolve(root,'tools/reeves-delta/sidewalks/packed-pointtupper.json')):clevDesk;
+  const start=run(M2.loadSidewalkData,p=>{ready=p;},async()=>{
+   if(mode==='manifest')throw Error('manifest');
+   return {mid:clevelandPlan.afterMid,roads:{file:'roads.json'}};
+  },async()=>{if(mode==='roads')throw Error('roads');return mode==='malformed'?{}:{roads:[{correction:mode==='wide'?tag:''}]};},
+  {modern:mode!=='1884'},new URLSearchParams(mode==='off'?'sidewalks=0':''));
+  assert.equal(requests.length,skip?0:1,'plain request starts before manifest resolves');
+  if(fail)await assert.rejects(start,mode==='malformed'?/roads array/:new RegExp(mode));else await start;
+  let timer;
+  try{
+   const data=await Promise.race([ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(mode+' did not settle')),3000);})]);
+   assert.equal(!!data,!skip&&!fail,mode);
+   assert.equal(requests.length,skip?0:1,mode);
+  }finally{clearTimeout(timer);}
+ }
+ oldWarn('PASS early plain request, loaded road tag, stale retry, failure settlement and opt-outs');
  overrideBytes=null;
  oldWarn('PASS pointtupper sidewalk mid-binding: both valid pairs accepted and both swapped pairs + missing mid rejected in desktop and LOW');
  fault='missing';const repeatedWarn=await module(false,true);requests=[];warnings=[];await repeatedWarn.loadSidewalkData('pointtupper',areaBase('pointtupper'),true,clevelandPlan.beforeMid);await repeatedWarn.loadSidewalkData('pointtupper',areaBase('pointtupper'),true,clevelandPlan.beforeMid);assert.throws(()=>assert.equal(warnings.length,1,'warn once'),/warn once/,'removed warning guard mutant must FAIL');fault='';oldWarn('PASS repeated-failure warning guard and removed-guard mutant');

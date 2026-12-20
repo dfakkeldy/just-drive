@@ -19,6 +19,7 @@ PREDECESSOR_RECEIPTS: tuple[Path, ...] = (ROOT / 'tools/cleveland-delta/hashes.j
 LATER_RECEIPTS: tuple[Path, ...] = (
     ROOT / 'tools/best-everywhere-delta/hashes.json',
     ROOT / 'tools/road-junction-delta/hashes.json',
+    ROOT / 'tools/reeves-delta/hashes.json',
 )
 
 AREA_ID = 'pointtupper'

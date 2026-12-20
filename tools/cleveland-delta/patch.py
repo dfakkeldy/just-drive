@@ -30,6 +30,7 @@ LATER_RECEIPTS: tuple[Path, ...] = (
     ROOT / 'tools/pointtupper-corridor-delta/hashes.json',
     ROOT / 'tools/best-everywhere-delta/hashes.json',
     ROOT / 'tools/road-junction-delta/hashes.json',
+    ROOT / 'tools/reeves-delta/hashes.json',
 )
 _CORRIDOR_MARKER = '.corridor-delta-in-progress.json'
 

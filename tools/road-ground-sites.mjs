@@ -48,21 +48,19 @@ add('porthood', 'Dunmore shop', union(new NovemberBuildings('porthood', [], orig
 
 // Use the full snap range of the real signal code. A baked road can be up to
 // 3.6 m wide on either side of its centre. Cover both the stops and the heads.
-const snapRanges = [];
-const signals = new TrafficSignals('pointtupper', origin, {
-  nearest(x, z, range) {
-    snapRanges.push(range);
-    return { x, z, road: { halfWidth: 3.6 } };
-  },
-}, {}, false);
 const signalBoxes = new Map();
-signals.stops.forEach((stop, i) => {
-  const head = signals.heads[i], radius = snapRanges[i];
-  const boxes = signalBoxes.get(stop.junction.id) ?? [];
-  boxes.push(bounds([[stop.x, -stop.z]], radius + stop.halfWidth + 1),
-    bounds([[head.x, -head.z]], radius + 0.5));
-  signalBoxes.set(stop.junction.id, boxes);
-});
+const cover = (junction, box) => signalBoxes.set(junction.id, [...signalBoxes.get(junction.id) ?? [], box]);
+const signalsOn = road => {
+  const ranges = [];
+  return { ranges, ...new TrafficSignals('pointtupper', origin, { nearest(x, z, range) { ranges.push(range); return { x, z, road }; } }, {}, false) };
+};
+const usual = signalsOn({ halfWidth: 3.6 });
+usual.stops.forEach((stop, i) => cover(stop.junction, bounds([[stop.x, -stop.z]], usual.ranges[i] + stop.halfWidth + 1)));
+// A guessed head moves with the road it stands beside.
+for (const head of usual.heads) cover(head.junction, bounds([[head.x, -head.z]], Math.max(...usual.ranges) + 0.5));
+// The real heads stand at surveyed places. The boxes above reach 16.6 m from each stop, so they already hold the edges of
+// that wider street: its middle is at most 3.5 m from a stop, and its edge 7.55 m further.
+for (const head of signalsOn({ halfWidth: 7.55, correction: 'width:Reeves Street' }).heads) cover(head.junction, bounds([[head.x, -head.z]], 0.5));
 for (const [name, boxes] of signalBoxes) add('pointtupper', 'signals ' + name, union(boxes));
 
 // Include each surveyed footprint and the actual parts (for example, a point

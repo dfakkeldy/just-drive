@@ -18,8 +18,8 @@ try{
  }
  const main=scripts(out+'/main'),head=scripts(out+'/head'),payloads=[];
  for(const area of areas)for(const quality of ['desktop','low'])payloads.push(JSON.parse(readFileSync(resolve(process.env.SIDEWALK_ASSET_WORK_ROOT,`data/baked/${areaBase(area)}/sidewalks-${quality}.json`))).payload);
- // Check both before and after Point Tupper payloads so neither revision can ever be inlined into app.js.
- for(const extra of ['web/src/sidewalks-packed-pointtupper.json','tools/cleveland-delta/sidewalks/packed-pointtupper.json']){
+ // Check all Point Tupper payloads so no revision can be inlined into app.js.
+ for(const extra of ['web/src/sidewalks-packed-pointtupper.json','tools/cleveland-delta/sidewalks/packed-pointtupper.json','tools/reeves-delta/sidewalks/packed-pointtupper.json']){
   const full=resolve(root,extra);if(!existsSync(full))continue;
   const raw=readFileSync(full);payloads.push(JSON.parse(raw).payload);
   payloads.push(gzipSync(Buffer.from(JSON.stringify(selectLow(unpack(raw)))),{level:9}).toString('base64'));
