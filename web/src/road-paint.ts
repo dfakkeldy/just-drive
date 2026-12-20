@@ -12,7 +12,7 @@ type Piece = [x: number, z: number][];
 type Span = { mesh: THREE.Mesh; from: number; to: number; pieces: Piece[]; box: Box; shared: Shared[]; stamp: string; laid: boolean; seen: boolean; gaps: Map<number, number> };
 /** Corner `at` of a span is also corner `there` of `span`. */
 type Shared = { at: number; span: Span; there: number };
-type Chunk = { box: Box; mesh: THREE.Mesh; spans: Span[] };
+type Chunk = { mesh: THREE.Mesh; spans: Span[] };
 
 /** Paint that was never laid waits here, far under the ground. */
 const BURIED = -100;
@@ -50,7 +50,7 @@ function joinSpans(spans: Span[]) {
 function makeChunk(shapes: PaintShape[], origin: readonly [number, number], material: THREE.Material): Chunk {
   const geometry = new THREE.BufferGeometry(), mesh = new THREE.Mesh(geometry, material);
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
-  const box = emptyBox(), spans: Span[] = [];
+  const spans: Span[] = [];
   const part = (shape: PaintShape) => Math.floor(shape.station / 50);
   shapes.sort((a, b) => part(a) - part(b));
   for (const [i, shape] of shapes.entries()) {
@@ -64,7 +64,7 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
     for (const [x, z] of piece) {
       positions.push(x, BURIED, z);
       colours.push(...rgb);
-      grow(box, x, z); grow(span.box, x, z);
+      grow(span.box, x, z);
     }
     span.to = positions.length / 3;
     for (let i = 2; i < shape.points.length; i++) indices.push(base, base + i - 1, base + i);
@@ -76,7 +76,7 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
   geometry.setIndex(indices);
   mesh.receiveShadow = true;
   mesh.visible = false;
-  return { box, mesh, spans };
+  return { mesh, spans };
 }
 
 /** Lay one span on the drawn ground. Ground behind the camera is not drawn: a corner there takes the height of the
@@ -154,10 +154,13 @@ export class RoadPaint {
   }
 
   update(terrain: Terrain, camera: THREE.Vector3) {
-    for (const { box, spans } of this.chunks) {
-      const dx = Math.max(box[0] - camera.x, camera.x - box[2], 0);
-      const dz = Math.max(box[1] - camera.z, camera.z - box[3], 0);
-      const near = dx * dx + dz * dz <= this.range * this.range;
+    for (const { spans } of this.chunks) {
+      // From the paint itself: a box round a whole slanting street also covers a lot of land with no paint.
+      const near = spans.some(({ box }) => {
+        const dx = Math.max(box[0] - camera.x, camera.x - box[2], 0);
+        const dz = Math.max(box[1] - camera.z, camera.z - box[3], 0);
+        return dx * dx + dz * dz <= this.range * this.range;
+      });
       for (const span of spans) {
         const stamp = near ? terrain.drawnOver(span.box[0], span.box[1], span.box[2], span.box[3]) : '';
         span.seen = stamp !== '';
