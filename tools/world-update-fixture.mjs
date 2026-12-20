@@ -106,6 +106,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     requestAnimationFrame: trace('raf'),
     // The old picture, straight to the screen (finish-choice.ts): the fixture's page is at low detail.
     FINISH: { low: true, mode: null, clouds: false, canvasSamples: false, samples: undefined, oneSample: false, offered: false },
+    artFinish: null,   // no art style (art-style.ts)
     // The instant replay records without spy calls, so the established call orders stay as they were.
     sunSeeker: null, dynamicWeather: false,
     replay: { active: false, record() {}, frame() {}, afterRender() {} }, quietGround: () => false,
