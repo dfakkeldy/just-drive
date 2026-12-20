@@ -583,11 +583,68 @@ def correct_public_poles(net, poles, corrections, safe=None):
     return poles
 
 
-def place_poles(roads, net, buildings, safe, VILLAGE, public_poles=None, unpowered=None, corrections=()):
+OBSERVED_POLES = json.loads((ROOT / 'pipeline/observed_poles.json').read_text())
+
+
+def observed_street_poles(roads, poles, area, safe, observations=OBSERVED_POLES):
+    """Replace guesses on streets with a surveyed width."""
+    for street in observations['streets']:
+        if street['area'] != area:
+            continue
+        name = street['name']
+        pieces = [r for r in roads if r.get('correction') == 'width:' + name]
+        if not pieces:
+            continue
+        width = max(r['halfWidth'] for r in pieces)
+        widest = [r for r in pieces if r['halfWidth'] == width]
+        if len(widest) != 1:
+            raise RuntimeError(f'{name}: expected one widest piece')
+        main = widest[0]
+        line = Network([dict(main)])
+        tagged = {r['id'] for r in pieces}
+        points = []
+        observed = []
+        for n, (x, y, transformer, light) in enumerate(street['poles']):
+            point = (x, y)
+            label = f'{name} pole {n}'
+            hit = line.nearest(point)
+            if not hit:
+                raise RuntimeError(f'{label} is too far from the street')
+            if hit['dist'] < width + 1:
+                raise RuntimeError(f'{label} is less than 1 m outside the edge')
+            if not safe(point):
+                raise RuntimeError(f'{label} is not safe')
+            if points and distance(points[-1], point) > 80:
+                raise RuntimeError(f'{label} is over 80 m from the previous pole')
+            points.append(point)
+            observed.append(dict(x=x, y=y, heading=heading(hit['u']), road=main['id'],
+                                 transformer=transformer, light=light, n=n))
+
+        def replaced(p):
+            point = (p['x'], p['y'])
+            hit = line.nearest(point, 45)
+            if hit and (p['road'] in tagged or hit['dist'] < width + .5):
+                return True
+            return any(distance(point, q) < 9 for q in points)
+
+        poles = [p for p in poles if not replaced(p)] + observed
+    return poles
+
+
+def place_poles(roads, net, buildings, safe, VILLAGE, public_poles=None, unpowered=None, corrections=(), area=None):
     """`unpowered`: unpowered_tracks entries (AREA.unpowered_tracks when None). Public roads are unaffected.
     `corrections`: AREA.public_pole_corrections, applied after the public pass and before the kind-4 runs, so a full
     bake and a power-only bake on corrected land place the same kind-4 poles. The default keeps the frozen pass."""
     unpowered = unpowered_roads(net, AREA.unpowered_tracks if unpowered is None else unpowered)
+
+    surveyed = any(street['area'] == area and r.get('correction') == 'width:' + street['name']
+                   for street in OBSERVED_POLES['streets'] for r in roads)
+
+    def corrected(poles):
+        if corrections:
+            poles = correct_public_poles(net, poles, corrections, safe)
+        return observed_street_poles(roads, poles, area, safe)
+
     # Public endpoint-to-segment joins also cover T junctions and split road pieces.
     corners = collections.defaultdict(list)
     for r in roads:
@@ -621,9 +678,9 @@ def place_poles(roads, net, buildings, safe, VILLAGE, public_poles=None, unpower
         extensions.append((r, lo, hi))
     runs = ([] if public_poles is not None else [(r, 0, r['cum'][-1]) for r in roads if public(r) and not r['bridge']]) + extensions
     for k, (r, lo, hi) in enumerate(runs):
-        if corrections and k == len(runs) - len(extensions):
+        if (corrections or surveyed) and k == len(runs) - len(extensions):
             # The public pass is done: correct it, then let the kind-4 runs see only the corrected poles.
-            poles = correct_public_poles(net, poles, corrections, safe)
+            poles = corrected(poles)
             occupied = collections.defaultdict(list)
             for p in poles:
                 occupied[math.floor(p['x'] / 16), math.floor(p['y'] / 16)].append((p['x'], p['y']))
@@ -656,8 +713,8 @@ def place_poles(roads, net, buildings, safe, VILLAGE, public_poles=None, unpower
                     break
         for n, (_, pole) in enumerate(placed):
             poles.append(dict(**pole, n=n))
-    if corrections and not extensions:
-        poles = correct_public_poles(net, poles, corrections, safe)
+    if (corrections or surveyed) and not extensions:
+        poles = corrected(poles)
     return poles
 
 def powered_buildings(buildings, area):
@@ -746,32 +803,7 @@ def service_drops(net, poles, buildings, area, styles):
     return drops
 
 
-def main(output=None, report_dir=None, power_only=False):
-    VILLAGE = AREA.bake_anchor
-    manifest_path = OUT / 'manifest.json'
-    manifest = json.loads(manifest_path.read_text())
-    bounds = manifest['mid']
-    road_file = json.loads((OUT / 'roads.json').read_text())
-    roads = props_view(road_file['roads'], AREA.props_driveways)
-    buildings = json.loads((OUT / 'buildings.json').read_text())['buildings']
-    if power_only:
-        styles = json.loads((OUT / 'building-styles.json').read_text())['styles']
-    elif AREA.observed_styles:
-        # Full bakes run step 29 before step 30. Derive the same styles in memory, without writing step-30 output.
-        spec = importlib.util.spec_from_file_location('props_building_styles', ROOT / 'pipeline/30_bake_building_styles.py')
-        style_bake = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(style_bake)
-        observed = json.loads((ROOT / AREA.observed_styles).read_text())
-        styles = style_bake.bake(buildings, road_file['roads'], observed)['styles']
-    else:
-        styles = {}
-    output = OUT if output is None else Path(output)
-    report_dir = AREA.overview if report_dir is None else Path(report_dir)
-    output.mkdir(parents=True, exist_ok=True)
-    net = Network(roads)
-    # The lines before the road bed move, for every choice about a mailbox (place_mailboxes). No move: the same lines.
-    before = road_ground.lines_before(road_file, AREA.overview)
-    ref = Network([dict(r, pts=before[r['id']]) if r['id'] in before else r for r in roads]) if before else net
+def prop_safety(bounds, roads, buildings, net):
     # A 4 m DTM is enough for a conservative water veto, and uses about 64 MB.
     dtm = gdal.Warp('', str(AREA.elevation("dtm")),
                     format='MEM', dstSRS='EPSG:2961', outputBounds=bounds, xRes=4, yRes=4,
@@ -798,6 +830,38 @@ def main(output=None, report_dir=None, power_only=False):
         # At junctions the shoulder of one road can be the middle of another.
         h = on.nearest(p, 14, public)
         return h is None or h['dist'] >= h['road']['halfWidth'] + 1.0
+
+    return safe
+
+
+def main(output=None, report_dir=None, power_only=False):
+    VILLAGE = AREA.bake_anchor
+    manifest_path = OUT / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text())
+    bounds = manifest['mid']
+    road_file = json.loads((OUT / 'roads.json').read_text())
+    roads = props_view(road_file['roads'], AREA.props_driveways)
+    buildings = json.loads((OUT / 'buildings.json').read_text())['buildings']
+    if power_only:
+        styles = json.loads((OUT / 'building-styles.json').read_text())['styles']
+    elif AREA.observed_styles:
+        # Full bakes run step 29 before step 30. Derive the same styles in memory, without writing step-30 output.
+        spec = importlib.util.spec_from_file_location('props_building_styles', ROOT / 'pipeline/30_bake_building_styles.py')
+        style_bake = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(style_bake)
+        observed = json.loads((ROOT / AREA.observed_styles).read_text())
+        styles = style_bake.bake(buildings, road_file['roads'], observed)['styles']
+    else:
+        styles = {}
+    output = OUT if output is None else Path(output)
+    report_dir = AREA.overview if report_dir is None else Path(report_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    net = Network(roads)
+    # The lines before the road bed move, for every choice about a mailbox (place_mailboxes). No move: the same lines.
+    before = road_ground.lines_before(road_file, AREA.overview)
+    ref = Network([dict(r, pts=before[r['id']]) if r['id'] in before else r for r in roads]) if before else net
+    exclusions = buildings + [b['site'] for b in buildings if 'site' in b]
+    safe = prop_safety(bounds, roads, buildings, net)
 
     def cabinets(net):
         rng = random.Random(SEED)
@@ -920,7 +984,7 @@ def main(output=None, report_dir=None, power_only=False):
     # A power-only delta keeps the installed public poles even if another stage has since changed its inputs.
     public_poles = [p for p in previous['poles'] if public(net.roads[p['road']])] if power_only else None
     # AREA.public_pole_corrections: the documented exception to the frozen public pass, where a drive filmed the line.
-    poles = place_poles(roads, net, buildings, safe, VILLAGE, public_poles, corrections=AREA.public_pole_corrections)
+    poles = place_poles(roads, net, buildings, safe, VILLAGE, public_poles, corrections=AREA.public_pole_corrections, area=AREA.id)
     drops = service_drops(net, poles, buildings, AREA.id, styles)
 
     result = dict(crs='EPSG:2961', mailboxes=mailboxes, communityBoxes=community, poles=poles, serviceDrops=drops)
