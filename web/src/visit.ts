@@ -10,7 +10,7 @@
 // Preview-only keys are listed too, so every URL control in web/src has a deliberate classification.
 const TEST_KEYS = new Set([
   'animal', 'at', 'blackstone', 'break', 'brooks', 'brookvillage', 'cam', 'camground', 'cap', 'cat', 'church', 'coast', 'damage', 'day',
-  'aiDriver', 'aiDriverCheck', 'airport', 'boss', 'bossLook', 'depot', 'rideAlong', 'demo', 'dir', 'dirt', 'double', 'drlane', 'f', 'fishingCheck', 'trafficCheck', 'wildlife', 'grass', 'hawkesbury', 'home', 'hour', 'hud', 'interior',
+  'aiDriver', 'aiDriverCheck', 'airport', 'boss', 'bossLook', 'depot', 'rideAlong', 'demo', 'dir', 'dirt', 'double', 'drlane', 'f', 'fishingCheck', 'trafficCheck', 'wildlife', 'granville', 'grass', 'hawkesbury', 'home', 'hour', 'hud', 'interior',
   'jumpCheck', 'knock', 'lawn', 'looks', 'low', 'mabou', 'maryville', 'mpserver', 'n', 'name', 'pair', 'park', 'photo', 'porch', 'porthoodgas', 'postOffice', 'waterfrontPark', 'prince', 'reflections',
   'relief', 'report', 'res', 'road', 'run', 'santa', 'scene', 'shadows', 'sidewalks', 'ptIndustry', 'storm', 'waterTowers', 'shot', 'still', 'stuffed', 'test',
   'quarry', 'throw', 'trees', 'village', 'x', 'house', 'yard', 'yardProps', 'lotprops',
