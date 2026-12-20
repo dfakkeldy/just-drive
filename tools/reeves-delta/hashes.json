@@ -3170,6 +3170,12 @@
       "bytes": 1165261
     },
     {
+      "file": "areas/pointtupper/cemeteries.json",
+      "before": "c67f97b7af90832189ef8286b078e034ef7819a0ddea63dc92aa6a1a6a975088",
+      "sha256": "549f0cb21645295cb379d82f3be2e16fcea6e099255189c1635e63c251e1f602",
+      "bytes": 81320
+    },
+    {
       "file": "areas/pointtupper/paved/143_197.r8",
       "before": "96834e650b939b21c4b6f03805f285565b1fec7c1144a8c05bbf49d51a3f1502",
       "sha256": "478dc4f7926513457fa4ec2998749878216c88b714c901ab2061b5139cf62b1d",
@@ -3219,11 +3225,11 @@
     }
   ],
   "counts": {
-    "replaced": 36,
+    "replaced": 37,
     "added": 0,
     "removed": 0,
-    "totalFiles": 36,
-    "totalBytes": 8936694
+    "totalFiles": 37,
+    "totalBytes": 9018014
   },
   "pavedLattice": "bb5d0e07b0258ef04bc16363619749d42cfe57689ba05ef3e8f8adb5cd9bf9bc"
 }

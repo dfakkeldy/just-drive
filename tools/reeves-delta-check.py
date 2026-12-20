@@ -201,6 +201,34 @@ console.log('Matching foundation ids:', live.length, 'stale: 0');
 """)
 
 
+def check_cemeteries(pack, stage=None):
+    """The cemetery file names the road file it was made from. Only that hash may change."""
+    stage = stage or pack
+    old, new = (json.loads((folder / 'cemeteries.json').read_bytes()) for folder in (pack, stage))
+    assert new['roadsSha256'] == patch.C.sha((stage / 'roads.json').read_bytes()), 'Stale cemetery road hash'
+    assert dict(old, roadsSha256='') == dict(new, roadsSha256='') and len(new['cemeteries']) == 15
+    print('Cemeteries kept', len(new['cemeteries']))
+
+
+def check_cemetery_rule(pack):
+    """A road through a cemetery, or a changed row, must stop the build."""
+    from copy import deepcopy
+    data, network = (json.loads((pack / name).read_bytes()) for name in ('cemeteries.json', 'roads.json'))
+    roads = network['roads']
+    row = next(c for c in data['cemeteries'] if c['road'])
+    hit = deepcopy(next(r for r in roads if r['id'] == row['road']['id']))
+    hit.update(id=999999, name='Test Road', pts=[[p[0] + 1, p[1] + 1] for p in row['ring'][:2]])
+    changed = deepcopy(data)
+    next(c for c in changed['cemeteries'] if c['id'] == row['id'])['road']['distance'] += .01
+    for table, network in ((data, roads + [hit]), (changed, roads)):
+        try:
+            patch.cemeteries(table, roads, network, b'')
+        except ValueError as error:
+            assert row['id'] in str(error), error
+        else:
+            raise AssertionError('A moved cemetery passed')
+
+
 def round_trip(baked, receipt, delta):
     from shutil import copyfile
     patch.C.verify_delta(delta, receipt)
@@ -243,8 +271,8 @@ def main():
     assert receipt['manifestKeys'] == ['props', 'trees']
     assert all(e['before'] and e['sha256'] and e['before'] != e['sha256'] for e in receipt['files'])
     names = {Path(e['file']).relative_to(patch.PACK) for e in receipt['files']}
-    tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings', 'building-foundations', 'sidewalks-low', 'sidewalks-desktop')}
-    assert len(tiles) == len(names) - 6
+    tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings', 'building-foundations', 'cemeteries', 'sidewalks-low', 'sidewalks-desktop')}
+    assert len(tiles) == len(names) - 7
     trees = {t for t in tiles if t.name.endswith('.t.bin')}
     assert len(trees) == 8 and all(t.parent == Path('8') for t in trees)
     tiles -= trees
@@ -266,10 +294,13 @@ def main():
         check_pavement(pack, args.delta / patch.PACK)
         check_foundations(pack, args.delta / patch.PACK)
         check_trees(pack, args.delta / patch.PACK)
+        check_cemeteries(pack, args.delta / patch.PACK)
+        check_cemetery_rule(pack)
         round_trip(args.land_root, receipt, args.delta)
     if state == 'after':
         check_foundations(pack)
         check_trees(pack)
+        check_cemeteries(pack)
         check_pavement(pack)
         props = json.loads((pack / 'props.json').read_bytes())
         plan = json.loads((patch.HERE / 'sidewalks/plan-pointtupper.json').read_bytes())

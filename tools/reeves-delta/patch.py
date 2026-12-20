@@ -138,6 +138,34 @@ def clip_pavement(src, out, old, roads):
             print(name, int(inside.sum()), 'paved cells removed')
 
 
+def cemeteries(data, old, roads, road_bytes):
+    """Renew the road stamp after proving that no cemetery gate, wall or road link moves.
+
+    A full bake needs the survey files of both area deltas and would lose rows. Keep the rows instead.
+    """
+    import math
+    bake = importlib.import_module('32_bake_cemeteries')
+
+    def on(network, row):
+        ring = row['ring']
+        dist, road, point, _ = bake.nearest_road(ring, network)
+        name = (road.get('name') or '').strip()
+        gate = min((bake.projection(point, a, b) for a, b in zip(ring, ring[1:])),
+                   key=lambda q: math.dist(q, point))
+        fresh = dict(id=row['id'], ring=ring, area=row['area'],
+                     road=dict(id=road['id'], name=name, point=[round(v, 2) for v in point],
+                               distance=round(dist, 2)) if name else None,
+                     gate=dict(point=gate, heading=math.atan2(point[0] - gate[0], point[1] - gate[1])))
+        bake.build_wall(fresh, network)
+        return json.loads(json.dumps(fresh))
+
+    for label, network in (('old', old), ('new', roads)):
+        moved = [row['id'] for row in data['cemeteries'] if on(network, row) != row]
+        if moved:
+            raise ValueError(f'Cemeteries differ on the {label} roads: {moved}')
+    return dict(data, roadsSha256=C.sha(road_bytes))
+
+
 def verify(baked, receipt):
     state, details = C.land_state(baked, receipt)
     if state == 'mixed':
@@ -186,6 +214,8 @@ def build_files(baked, output, foundations, expected):
     out.mkdir(parents=True)
     (out / 'roads.json').write_bytes(C.compact_json(data).rstrip(b'\n'))
     (out / 'buildings.json').write_bytes(C.compact_json(buildings))
+    (out / 'cemeteries.json').write_bytes(C.compact_json(
+        cemeteries(read('cemeteries.json'), old, data['roads'], (out / 'roads.json').read_bytes())))
     # Only nearRoad changed. Keep the surveyed floor and depth rows intact.
     foundations['source'] = C.sha((out / 'buildings.json').read_bytes())
     (out / 'building-foundations.json').write_bytes(C.compact_json(foundations))

@@ -15,6 +15,9 @@ travels with the roads, buildings, poles, house wires, tree tiles and 18 road fi
 The new road ids change the hash of buildings.json. The builder updates
 the source hash in building-foundations.json and keeps every row intact.
 The check runs the game loader on installed and staged foundations.
+The cemetery file holds a hash of the road file too. The builder works out
+every gate, wall and road link again on the old and the new roads. All 15 rows
+must stay the same on both. Then it renews only the hash.
 With `--delta` it also compares building ids against the old land.
 A failed build leaves no output folder.
 
