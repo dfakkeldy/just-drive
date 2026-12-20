@@ -59,7 +59,7 @@ export function frontBoxSolids(site: PortHawkesburySite, walls: Building[]): Sol
       out.push(...strips({ ...site.world(b.x, b.y), heading: b.axisDeg * Math.PI/180, half: b.length/2, halfWidth: b.width/2 }));
     }
   }
-  add('reeves', Object.values(hall), [hall.gallery, hall.offices, hall.west]);
+  add('reeves', Object.values(hall), Object.values(hall));
   add('plaza', Object.values(hotel), [hotel.rooms, hotel.entry]);
   return out;
 }
@@ -87,6 +87,9 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
   }
   function skin(a: number, b: number, top: number, colour: number) {
     panel(a, b, 0, top, 0.11, colour);
+    // The floor can stand over a metre above the land on the low side. Carry the wall down to it.
+    k.grounded(a, b, -0.05, 0.11, 0, colour);
+    solid((a+b)/2, 0.03, (b-a)/2, 0.08);
     for (const x of [a, b]) k.facet([v(x, 0, 0), v(x, 0, 0.11), v(x, top, 0.11), v(x, top, 0)], colour);
   }
   function pane(x: number, w: number, bottom: number, top: number, tall = false) {
@@ -252,6 +255,8 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     // Close the space above the low wing, outside its 31 cm roof trim.
     k.span(-B-0.42, B+0.42, entry.eave, h-0.29, -entry.width, 0.42, blue);
     for (const x of [-5.9, -1.18, 1.18, 5.9]) pane(x, 1.96, 0.16, 2.45);
+    k.grounded(-2.24, 2.24, 0, 0.25, 0.08, concrete);
+    solid(0, 0.125, 2.24, 0.125);
     for (const x of [-5.9, -2.15, 2.15, 5.9]) {
       panel(x-0.84, x+0.84, 3.38, 4.82, 0.47, white);
       panel(x-0.76, x+0.76, 3.46, 4.74, 0.52, 0x8194a0);

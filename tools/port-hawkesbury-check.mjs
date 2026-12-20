@@ -41,7 +41,7 @@ for(const [name,id] of [['hardware',36],['garage',1133]]){
 
 // 2. Nothing solid stands on a road: every solid's corners keep clear of every mapped carriageway.
 const near=roads.filter(r=>r.pts.some(([e,n])=>e>627900&&e<630400&&n>5051900&&n<5053300));
-const roadGap=(e,n)=>Math.min(...near.flatMap(r=>r.pts.slice(1).map((q,i)=>segDist([e,n],r.pts[i],q)-r.halfWidth)));
+const roadGap=(e,n,list=near)=>Math.min(...list.flatMap(r=>r.pts.slice(1).map((q,i)=>segDist([e,n],r.pts[i],q)-r.halfWidth)));
 let worst=Infinity;
 const corners=s=>{const ux=Math.sin(s.heading),uz=-Math.cos(s.heading),vx=Math.cos(s.heading),vz=Math.sin(s.heading);
  return [[0,0],[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>toMapW(s.x+ux*s.half*i+vx*s.halfWidth*j,s.z+uz*s.half*i+vz*s.halfWidth*j));};
@@ -200,8 +200,8 @@ for(const low of [true,false]){
   assert.ok(Math.hypot(car.x-p.x,car.z-p.z)>0.01,`car in ${id} meets collision before lots load`);
   return strips({...p,heading,half:b.length/2,halfWidth:b.width/2});
  };
- const hallBoxes=[3276,3277,3279].flatMap(boxStrips),hotelBoxes=[100,3071].flatMap(boxStrips);
- assert.deepEqual(place.solids.slice(site.solids.length),[...hallBoxes,...hotelBoxes],'only the five dressed boxes');
+ const hallBoxes=[3276,3274,206,3275,3277,3279].flatMap(boxStrips),hotelBoxes=[100,3071].flatMap(boxStrips);
+ assert.deepEqual(place.solids.slice(site.solids.length),[...hallBoxes,...hotelBoxes],'only the eight dressed boxes');
  const packed=read(AREA+'sidewalks-'+(low?'low':'desktop')+'.json');
  const walk=JSON.parse(gunzipSync(Buffer.from(packed.payload,'base64')));
  const plan=readWalkPlan(low?restoreSelectedWalk(walk):walk,low);
@@ -227,6 +227,21 @@ for(const low of [true,false]){
     assert.ok(gap>=0.04&&gap<=0.25,`skin offset ${gap} at ${id}`);
     assert.ok(gap>=0.065+0.04,'skin clears generic trim and panes');
     gaps.push(gap);
+   }
+   // The floor stands up to 1.4 m above the land. The base must close that gap along the whole wall.
+   const base=boxes.find(q=>{
+    const pts=local(id,turn,q);
+    return [lo,half].every(x=>pts.some(p=>close(p[0],x)&&close(p[1],0)&&close(p[2],0.11)));
+   });
+   assert.ok(base,`wall base missing at ${id}, turn ${turn}`);
+   const bottom=Math.min(...base.map(p=>p[2])),frame={e:b.x,n:b.y,az:b.axisDeg+turn},face=(turn%180?b.length:b.width)/2;
+   for(let x=lo;x<half+1;x++){
+    const at=toMap(frame,Math.min(x,half),face+0.11);
+    assert.ok(bottom<=groundMap(...at),`wall base floats at ${id}, turn ${turn}`);
+    const [cx,cz]=[at[0]-V[0],V[1]-at[1]];
+    const car={x:cx,z:cz,heading:0,vx:0,vz:0,speed:0};
+    place.resolveSolids(car);
+    if(x>lo+1&&x<half-1)assert.ok(Math.hypot(car.x-cx,car.z-cz)>0.01,`car drives into ${id}, turn ${turn}`);
    }
   }
   // Inspect emitted faces in each wall's own frame, independent of paint and part order.
@@ -285,14 +300,26 @@ for(const low of [true,false]){
     assert.ok(threshold&&close(contact(threshold),byId(100).floorGround+0.08),'threshold reaches the door frame');
    }
   }
-  assert.equal(solids.length,hall?6:16,hall?'four poles and two step strips':'five columns and six thresholds');
+  const isBase=s=>Math.abs(Math.min(s.half,s.halfWidth)-0.08)<1e-6,bases=solids.filter(isBase);
+  assert.equal(solids.length-bases.length,hall?6:17,hall?'four poles and two step strips':'five columns and seven thresholds');
   for(const s of solids){
    const polygon=corners(s).slice(1),centre=toMapW(s.x,s.z);
-   const gap=roadGap(...centre)-Math.hypot(s.half,s.halfWidth);
+   // Three mapped dirt tracks run under the hall. Its walls keep clear of the streets.
+   const list=isBase(s)?near.filter(r=>r.kind<4):near;
+   // Long thin plinths run parallel to the street. Bound each metre of the strip separately.
+   const n=Math.ceil(2*s.half),step=s.half/n;
+   let gap=Infinity;
+   for(let i=0;i<n;i++){
+    const d=(2*i+1)*step-s.half;
+    gap=Math.min(gap,roadGap(centre[0]+d*Math.sin(s.heading),centre[1]+d*Math.cos(s.heading),list)-Math.hypot(step,s.halfWidth));
+   }
    roadMin=Math.min(roadMin,gap);
    assert.ok(gap>0.8,'front solid off road');
    assert.ok(!walks.some(w=>overlaps(polygon,w)),'front solid off walk');
-   assert.ok(surveyed.every(([e,n])=>Math.hypot(e-centre[0],n-centre[1])>Math.hypot(s.half,s.halfWidth)+0.65),'front solid off pole');
+   assert.ok(surveyed.every(([e,n])=>{
+    const [x,z]=toLocal({e:centre[0],n:centre[1],az:s.heading*180/Math.PI},e,n);
+    return Math.hypot(Math.max(0,Math.abs(x)-s.half),Math.max(0,Math.abs(z)-s.halfWidth))>0.65;
+   }),'front solid off pole');
   }
   // Every grounded part, including the lowest stair tread, sits inside a collision rectangle.
   const grounded=parts.filter(g=>g.attributes.position.count>6&&vertices(g).some(([e,n,y])=>y<groundMap(e,n)));
