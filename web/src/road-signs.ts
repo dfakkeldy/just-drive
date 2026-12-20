@@ -1035,9 +1035,10 @@ export class RoadSigns {
         const col = i % cols, row = Math.floor(i / cols);
         paintSignTile(ctx, entry, col * TILE_PX, row * TILE_PX, TILE_PX);
       });
-      // Reserve the last tile. All post and back vertices sample its centre.
+      // Leave two clear texels around the white patch at mip 4.
+      const inset = 32, span = TILE_PX - 2 * inset;
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(canvas.width - TILE_PX, canvas.height - TILE_PX, TILE_PX, TILE_PX);
+      ctx.fillRect(canvas.width - TILE_PX + inset, canvas.height - TILE_PX + inset, span, span);
     }
     const atlas = new THREE.CanvasTexture(canvas);
     atlas.colorSpace = THREE.SRGBColorSpace;

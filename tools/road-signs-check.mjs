@@ -161,10 +161,15 @@ for (let i = 0; i < parsed.signs.length; i++) {
       probe.dispose();
     }
     const before = Array.from({ length: pos.count }, (_, i) => pos.getY(i));
+    assert.ok(mesh.geometry.boundingSphere, 'initial sign bounds');
+    const centerY = mesh.geometry.boundingSphere.center.y;
     for (const delta of [4.5, -2]) {
+      const version = pos.version;
       groundY = 10 + delta;
       if (delta > 0) bridgeRev++; else mockTerrain.dataRevision++;
       rs.update(new THREE.Vector3(0, 20, 0));
+      assert.ok(pos.version > version, 'refit marks positions for upload');
+      assert.ok(Math.abs(mesh.geometry.boundingSphere.center.y - centerY - delta) < 1e-4, 'bounds follow refit');
       before.forEach((y, i) => assert.ok(Math.abs(pos.getY(i) - y - delta) < 1e-4, `refit vertex ${i}`));
     }
 
@@ -263,7 +268,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
     rs.update(new THREE.Vector3(0, 20, 0));
     const [pm] = rs.group.children, c = rec.canvases[0], patch = c.ops.pop();
     assert.ok(rs.group.children.length === 1 && pm.material.vertexColors && pm.material.map && c.stack.length === 0 && c.ops.length > 0, `${entry.kind}: canvas/mesh`);
-    assert.deepEqual([c.width, c.height, patch.kind, patch.style, patch.box], [320, 160, 'fillRect', '#ffffff', [160, 0, 320, 160]]);
+    assert.deepEqual([c.width, c.height, patch.kind, patch.style, patch.box], [320, 160, 'fillRect', '#ffffff', [192, 32, 288, 128]]);
     for (const op of c.ops) assert.ok(op.box[0] >= -2 && op.box[1] >= -2 && op.box[2] <= 162 && op.box[3] <= 162, `${entry.kind}: draw inside tile`);
     const s = rs.placed[0], hw = s.width * 0.5, topY = s.bottomY + s.height;
     const { position: pp, normal: pn, color: pc, uv } = pm.geometry.attributes;
@@ -276,8 +281,8 @@ for (let i = 0; i < parsed.signs.length; i++) {
     for (let i = face; i < pp.count; i++) { fz = pp.getZ(i) - s.z; fMinY = Math.min(fMinY, pp.getY(i) - 10); fMaxY = Math.max(fMaxY, pp.getY(i) - 10); fMinX = Math.min(fMinX, pp.getX(i) - s.x); fMaxX = Math.max(fMaxX, pp.getX(i) - s.x); }
     assert.ok(Math.abs(fMinY - s.bottomY) < 1e-3 && Math.abs(fMaxY - topY) < 1e-3 && Math.abs(fMaxX - fMinX - s.width) < 1e-3, `${entry.kind}: face size/bottom`);
     for (let i = 0; i < face; i++) {
-      // The full white tile spans 10 x 10 texels at mip 4.
-      assert.deepEqual([uv.getX(i), uv.getY(i)], [0.75, 0.5], 'post UV at white tile centre');
+      // The white patch spans 6 x 6 texels at mip 4.
+      assert.deepEqual([uv.getX(i), uv.getY(i)], [0.75, 0.5], 'post UV at white patch centre');
       const lx = pp.getX(i) - s.x, ly = pp.getY(i) - 10, lz = pp.getZ(i) - s.z, r = pc.getX(i), g = pc.getY(i), b = pc.getZ(i);
       assert.ok(lz < fz - 1e-4 && Math.abs(lx) <= hw + 1e-3 && ly <= topY + 1e-3 && Math.abs(r - g) < 0.08 && Math.abs(g - b) < 0.08 && r > 0.25 && r < 0.75, `${entry.kind}: grey back <= face`);
       assert.deepEqual([r, g, b], (lz < -0.019 ? [0.42, 0.44, 0.45] : [0.48, 0.50, 0.51]).map(Math.fround), 'linear metal colour');
@@ -367,6 +372,8 @@ for (let i = 0; i < parsed.signs.length; i++) {
     const rec = makeRec(); globalThis.document = { createElement: rec.createElement };
     const rA = { id: 1, name: 'Reeves Street', kind: 1, halfWidth: 3.6, bridge: false, pts: [[495, 50], [495, -50]] }, rB = { id: 2, name: 'Reeves Street', kind: 1, halfWidth: 3.6, bridge: false, pts: [[525, 50], [525, -50]] };
     const multi = [...cases.map(([e], i) => ({ road: 'Reeves Street', at: [1485 + (i % 4) * 5, 2000 - Math.floor(i / 4) * 5], bearing: 0, side: 1, exact: true, ...e })), { road: 'Reeves Street', at: [1525, 2000], bearing: 0, side: 1, exact: true, kind: 'street-name', size: [0.95, 0.22], bottom: 2.55, text: 'SYDNEY RD' }];
+    // Fill the last row so signs border the patch above and to the left.
+    multi.push({ ...multi.at(-1), at: [1525, 1990], text: 'A' }, { ...multi.at(-1), at: [1525, 1980], text: 'B' });
     const mrs = new RoadSigns({ roads: [rA, rB], bridgeRevision: 0 }, mockTerrain, [1000, 2000], false, true, multi);
     assert.equal(mrs.group.children.length, 0, 'lazy: unbuilt before range'); mrs.update(new THREE.Vector3(512, 20, 0));
     const mats = new Set(mrs.group.children.map(m => m.material)), atlas = rec.canvases[0], rects = [], uvKeys = new Set();
@@ -376,7 +383,7 @@ for (let i = 0; i < parsed.signs.length; i++) {
       const uv = faceUvs(fm), { color, uv: all } = fm.geometry.attributes;
       for (let i = 0; i < all.count; i++) if (color.getX(i) !== 1) {
         assert.ok(Math.abs(all.getX(i) * atlas.width - (atlas.width - 80)) < 1e-4 &&
-          Math.abs(all.getY(i) * atlas.height - 80) < 1e-4, 'post UV at white tile centre');
+          Math.abs(all.getY(i) * atlas.height - 80) < 1e-4, 'post UV at white patch centre');
       }
       for (let i = 0; i < uv.count; i += 4) {
         const u0 = uv.getX(i), v0 = uv.getY(i), u1 = uv.getX(i + 2), v1 = uv.getY(i + 2), k = `${u0.toFixed(4)},${v0.toFixed(4)},${u1.toFixed(4)},${v1.toFixed(4)}`;
@@ -384,6 +391,17 @@ for (let i = 0; i < parsed.signs.length; i++) {
       }
     }
     assert.equal(uvKeys.size, multi.length, 'blue and green street-name get distinct tiles');
+    const patch = atlas.ops.at(-1), { width, height } = atlas;
+    assert.deepEqual([patch.kind, patch.style, patch.box],
+      ['fillRect', '#ffffff', [width - 128, height - 128, width - 32, height - 32]], '32 px white patch inset');
+    for (let mip = 1; mip <= 4; mip++) {
+      const reach = 2 * (1 << mip);
+      // Undo the one-pixel trim used by the paint overlap check.
+      for (const [l, t, r, b] of rects) {
+        assert.ok(!clipBox(patch.box, [l - 1 - reach, t - 1 - reach, r + 1 + reach, b + 1 + reach]), `white patch clear at mip ${mip}`);
+      }
+    }
+    rects.push(patch.box);
     for (const op of atlas.ops) assert.ok(rects.filter(tr => clipBox(op.box, tr)).length <= 1, 'no draw bleeds across tiles');
     mrs.update(new THREE.Vector3(5000, 20, 0));
     assert.ok(mrs.group.children.length === 0 && !mrs.group.visible && new RoadSigns({ roads: [rA], bridgeRevision: 0 }, { ...mockTerrain, cartRoads: true }, [1000, 2000], false, true, multi).placed.length === 0, 'cleanup & 1884 cartRoads');
