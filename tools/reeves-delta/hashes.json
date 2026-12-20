@@ -3004,32 +3004,32 @@
     {
       "file": "areas/pointtupper/5/17_24.r.png",
       "before": "23eff8613676c758d20575645805b744769b637a59c746ad94456b8f16c246c9",
-      "sha256": "1af602a305398af9b0e1de721459a40002129070a497f3f040c7a90cc6beb416",
-      "bytes": 20121
+      "sha256": "63430a3e23c150d5412abcff0aae4bad94d801f4d7a08bcba1e9f4573ce5cd1f",
+      "bytes": 20128
     },
     {
       "file": "areas/pointtupper/5/18_24.r.png",
       "before": "4115201123b9fe12fd20b55a12c093faae6fad3c71e43610232d5e31493022a1",
-      "sha256": "1e978aca50e26edb284b0f12c9083e9f76e2cf1c8f72b10fb2380664768da579",
+      "sha256": "4065f126473cd59bdd4156a74fb0df1dc31b568fd811d26141934ceec3c4503d",
       "bytes": 20144
     },
     {
       "file": "areas/pointtupper/6/35_49.r.png",
       "before": "440a807281f1a4fd394b00c3fad56b02350e5e90a29a2c7d8c50392de039cc20",
-      "sha256": "24b068621b511c1614c79ca26fb4b6f3e68db88bb5d70b1b2dc506b3de2d3163",
-      "bytes": 22969
+      "sha256": "d0b8073ba76a148e743571b5b51a56cffa13b3c484a3e23376f43c9024838026",
+      "bytes": 22998
     },
     {
       "file": "areas/pointtupper/6/36_49.r.png",
       "before": "006da9aa039414dd8a05c16ea5794d803cd2ce821bc30bf93c7e80a2e2ca85f8",
-      "sha256": "f075283327df51485069a4e9960918f6e65787c8525b5f57f58dfa88d73d9942",
-      "bytes": 16690
+      "sha256": "79185c329828de863b6a6e29f63b5ce84173728aa3f0ba20a6b36b0836af2e9f",
+      "bytes": 16693
     },
     {
       "file": "areas/pointtupper/7/71_98.r.png",
       "before": "87d8cccbfa92a8290dce516c88ddbaf69e77dbbb46722006f27af76c3ef60d34",
-      "sha256": "126c16e59daf12cec98be536be34dcffc05486841c05b77c4b4a73110cb7b319",
-      "bytes": 15318
+      "sha256": "9f999f5ac09af75d797ebd98097eba871404ca9e40665845a8a5a8d39368d741",
+      "bytes": 15333
     },
     {
       "file": "areas/pointtupper/7/71_99.r.png",
@@ -3052,14 +3052,14 @@
     {
       "file": "areas/pointtupper/7/73_99.r.png",
       "before": "36f642d02ff0d3ec6a5186f9b79d57b372d562bdd7a748f0476a6e06a7a7d4b0",
-      "sha256": "36b52f477588b36add745b0fa5597438319504fcdbdb7d83288a8ced02235d66",
-      "bytes": 13953
+      "sha256": "d6015fe425df604acf949065f256a7e9b8ec32aa1592d9196eba4e510c6c780c",
+      "bytes": 13990
     },
     {
       "file": "areas/pointtupper/8/142_197.r.png",
       "before": "35a4a930d3d5d14a0e3b622208a83a50d045d377036229a12be522a3611c5536",
-      "sha256": "fcb6f288fd5ff7279f049a5fa8f932208bc876e06e534ea17d0c25166d5db480",
-      "bytes": 6687
+      "sha256": "db633d66af67468455aeda0475d5d1c19a70265170d3149eda24ebf4f8f90344",
+      "bytes": 6756
     },
     {
       "file": "areas/pointtupper/8/142_197.t.bin",
@@ -3070,8 +3070,8 @@
     {
       "file": "areas/pointtupper/8/143_197.r.png",
       "before": "134b69751a2f95d341c27295cc0b5951002e2cba633744ce6d655569ec4ff325",
-      "sha256": "36fe3b1fc6fa8f8ca8765cace782a9d2c0fa68a2fcb0894eb3843b238524f67b",
-      "bytes": 10190
+      "sha256": "6c592608cd2a2d807ff4a6f3dde3f8f5969f5463d2fa37cda70fb5372735f2e9",
+      "bytes": 10265
     },
     {
       "file": "areas/pointtupper/8/143_197.t.bin",
@@ -3148,8 +3148,8 @@
     {
       "file": "areas/pointtupper/8/146_199.r.png",
       "before": "d0c94a27fe8af7dbb2ffe387fa2be0e4f948f066128a1cbb373254fbc94cc91c",
-      "sha256": "177a327a17e05e246a2cc7aa473bcfc86a69c4d08b54a62884de9a736da0cb4a",
-      "bytes": 9930
+      "sha256": "0ffa873d97b8b2eb7ae89be17af4fa54c45c89132783fd4f91aae7f647045486",
+      "bytes": 10024
     },
     {
       "file": "areas/pointtupper/8/146_199.t.bin",
@@ -3178,7 +3178,7 @@
     {
       "file": "areas/pointtupper/cemeteries.json",
       "before": "c67f97b7af90832189ef8286b078e034ef7819a0ddea63dc92aa6a1a6a975088",
-      "sha256": "549f0cb21645295cb379d82f3be2e16fcea6e099255189c1635e63c251e1f602",
+      "sha256": "e23588ed90bdb2110fafae4530cd8cbf4c747b25a9ad26444381596d5f28c6e9",
       "bytes": 81320
     },
     {
@@ -3214,20 +3214,20 @@
     {
       "file": "areas/pointtupper/roads.json",
       "before": "ff3f60e6cdead18629cb6b246def0f609cc5237b7aac2ebd2e560c8eaa8e3a5d",
-      "sha256": "343036e619634a23f2c46c0ab04fe87e44164b9b6ea7b34c9659829b9e3ba3c6",
-      "bytes": 3982515
+      "sha256": "083ad4cad54c665ec55cefaa68a12bfad61062c98139598baaf49dbda42963e4",
+      "bytes": 3983177
     },
     {
       "file": "areas/pointtupper/sidewalks-desktop.json",
       "before": "9a5850119b1e301bd51e17a9e7aa66821fd2aba37c3c7775b933e0b1c5787d34",
-      "sha256": "c7f14a1f251c9e6fc66796cae04256d49c3cc895c36474df8583386f65536441",
-      "bytes": 2079495
+      "sha256": "39e8f343329128d24b748210181194a13697f3b0d91d882a6c46fca87536c1f7",
+      "bytes": 2082015
     },
     {
       "file": "areas/pointtupper/sidewalks-low.json",
       "before": "40a57b374860396643a7d8bcfc4d82701337b38f701fd89c269240b6268fb899",
-      "sha256": "85a6dedec7fe55e379a7cd350cf9ad70570a77cbdc2a4b67bc627d16b6427752",
-      "bytes": 640527
+      "sha256": "d11728f1eb83405e40f399d5314b3c2e5fb45a2b00f0c55fdd820546635da7ef",
+      "bytes": 641519
     }
   ],
   "counts": {
@@ -3235,7 +3235,7 @@
     "added": 0,
     "removed": 0,
     "totalFiles": 38,
-    "totalBytes": 9196190
+    "totalBytes": 9200693
   },
   "pavedLattice": "bb5d0e07b0258ef04bc16363619749d42cfe57689ba05ef3e8f8adb5cd9bf9bc"
 }
