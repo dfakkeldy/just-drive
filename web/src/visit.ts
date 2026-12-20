@@ -4,6 +4,7 @@
 // first place: web/src/start-key.ts), daily (Today's run: web/src/daily-rules.ts), poster (the Sugar Camp Quarry start: web/src/sugar-camp-start.ts),
 // style (the art style: web/src/art-style-choice.ts), sunPaths (driving sky sun paths: web/src/sun-paths-rules.ts), tour (self-driving tour mode: web/src/tour-rules.ts),
 // future and interchange (proposed Future Port Hastings roundabout & overpass: web/src/port-hastings-future-rules.ts),
+// drivein (invented drive-in cinemas preview flag: web/src/drive-in-rules.ts),
 // christmas and xmas (seasonal Christmas radio/look override: web/src/radio-season.ts)) and unknown/tracking
 // keys do not.
 // Preview-only keys are listed too, so every URL control in web/src has a deliberate classification.

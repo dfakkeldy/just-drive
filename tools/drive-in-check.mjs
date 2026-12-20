@@ -161,7 +161,7 @@ function verifyAll(rules, siteMod, catalogue) {
     const afterLoc = driveInWorldToLocal(spec, village, car.x, car.z);
     // Front bumper circle (1.35 m ahead + 0.95 m radius) must be pushed cleanly outside boothFrontV.
     assert.ok(afterLoc.v - 1.35 - CAR_SPEC.envelope.radius >= boothFrontV - 0.02, `${spec.id} front circle pushed outside concession wall`);
-    assert.ok(car.speed < 0.2, `${spec.id} inward speed removed without artificial bounce (got ${car.speed})`);
+    assert.ok(Math.abs(car.speed) < 0.2, `${spec.id} inward speed removed without artificial bounce (got ${car.speed})`);
   }
 
   // 4. Film manifest reader & brand filtering

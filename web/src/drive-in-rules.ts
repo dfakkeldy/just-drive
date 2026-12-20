@@ -307,7 +307,7 @@ export function driveInCameraPose(
   // Margins around the 16:9 frame: leave clean room below for the controls bar on both desktop and phone.
   const fillW = portrait ? 0.90 : 0.78;
   const fillH = portrait ? 0.44 : 0.60;
-  // Max distance 50 m keeps the camera at v >= -25 m, always cleanly in front of the concession booth (v = -28.8 m).
+  // Max distance 50 m keeps the camera at v >= -25 m, always cleanly in front of the concession booth (v = -28.5 m).
   const maxDist = 50;
   // Widen FOV smoothly on ultra-narrow screens (aspect < 0.36) so the full screen width still fits inside maxDist.
   let fov = portrait ? 58 : 42;
