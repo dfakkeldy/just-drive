@@ -20,6 +20,7 @@ import {
   futurePortHastingsUrl,
   futureRoadOverrides,
   futureRoadSurface,
+  futureSolids,
   futureSwingSignalLamp,
   hwy104HalfWidthAt,
   hwy105HalfWidthAt,
@@ -390,14 +391,17 @@ function verifyAll(mutants = {}) {
     }
   }
 
-  // 6a2. Truck & car at BOTH asphalt edges of the Highway 105 bridge deck at deck height must get zero push from parapets,
-  //      while drifting 20 cm past the asphalt edge into either parapet must still be blocked.
-  const deckSolids = mutants.narrowParapet2cm
+  // 6a2. Truck & car at BOTH asphalt edges of the Highway 105 bridge deck and approaches must get zero push from parapets,
+  //      while drifting 20 cm past the asphalt edge into either parapet must be blocked at midspan AND both deck ends (+-25 m).
+  const deckSolids = (mutants.narrowParapet2cm || mutants.shortParapetSolid)
     ? solids.map(s => {
         if (s.underDeck) return s;
         const se = s.x + village[0], sn = village[1] - s.z;
         const { u, v } = overpassLocal(se, sn);
         if (Math.abs(u) < 5 && Math.abs(v) > 6.5) {
+          if (mutants.shortParapetSolid) {
+            return { ...s, half: ov.contactHalfLength - 1.0 };
+          }
           // Reproduce the pre-fix 0.32 m solid halfWidth placed at driveHalfWidth + 0.30 (inner face at 6.88 m, 2 cm inside edge).
           const side = Math.sign(v);
           const vE = -uNB, vN = uEB;
@@ -417,10 +421,39 @@ function verifyAll(mutants = {}) {
       assert.ok(Math.abs(v) < 0.02, `Hwy 105 spline aligns with bridge axis at u=${u.toFixed(1)} (v=${v.toFixed(4)} m)`);
     }
   }
-  // Check Hwy 105 4-lane width matches bridge deck at both abutments and tapers cleanly to 3.6 m at road 40 splice.
-  assert.equal(hwy105HalfWidthAt(0.31), ov.driveHalfWidth, 'Hwy 105 west approach halfWidth matches bridge deck');
-  assert.equal(hwy105HalfWidthAt(0.40), ov.driveHalfWidth, 'Hwy 105 east approach halfWidth matches bridge deck');
-  assert.ok(Math.abs(hwy105HalfWidthAt(1.0) - 3.6) < 1e-6, 'Hwy 105 tapers to standard 3.6 m halfWidth at road 40 splice');
+  // Check Hwy 105 4-lane width matches bridge deck at both abutments, holds full width through Old Victoria Rd
+  // (E 624511 N 5055970, t = 0.5514) and the East Connector Ramp (E 624564 N 5055990.3, t = 0.6644) through t = 0.72,
+  // then tapers cleanly to 3.6 m before the swing-bridge signal (t = 0.8385) and road 40 splice.
+  const hw105At = t => (mutants.earlyHwy105Taper
+    ? (() => {
+        const u = Math.max(0, Math.min(1, (t - 0.58) / 0.22));
+        return ov.driveHalfWidth - (ov.driveHalfWidth - 3.6) * (u * u * (3 - 2 * u));
+      })()
+    : hwy105HalfWidthAt(t));
+  assert.equal(hw105At(0.31), ov.driveHalfWidth, 'Hwy 105 west approach halfWidth matches bridge deck');
+  assert.equal(hw105At(0.40), ov.driveHalfWidth, 'Hwy 105 east approach halfWidth matches bridge deck');
+  assert.equal(hw105At(0.5514), ov.driveHalfWidth, 'Hwy 105 holds full 4-lane width at Old Victoria Rd junction');
+  assert.equal(hw105At(0.6644), ov.driveHalfWidth, 'Hwy 105 holds full 4-lane width through East Connector Ramp');
+  assert.equal(hw105At(0.719), ov.driveHalfWidth, 'Hwy 105 holds full 4-lane width through t=0.719 before tapering east');
+  assert.ok(Math.abs(hw105At(0.8385) - 3.6) < 1e-6, 'Hwy 105 reaches 3.6 m halfWidth before swing-bridge signal');
+  assert.ok(Math.abs(hw105At(1.0) - 3.6) < 1e-6, 'Hwy 105 tapers to standard 3.6 m halfWidth at road 40 splice');
+  const [ovjX, ovjZ] = toWorld(624511.0, 5055970.0);
+  const ovjSurf = futureRoadSurface(ovjX, ovjZ, village);
+  assert.ok(ovjSurf && ovjSurf.kind === 1 && Math.abs(ovjSurf.half - ov.driveHalfWidth) < 1e-6, `futureRoadSurface at Old Victoria Rd junction holds full ${ov.driveHalfWidth} m halfWidth (got ${ovjSurf?.half})`);
+  const [ecX, ecZ] = toWorld(624564.0, 5055990.3);
+  const ecSurf = futureRoadSurface(ecX, ecZ, village);
+  assert.ok(ecSurf && ecSurf.kind === 1 && Math.abs(ecSurf.half - ov.driveHalfWidth) < 1e-6, `futureRoadSurface at East Connector Ramp holds full ${ov.driveHalfWidth} m halfWidth (got ${ecSurf?.half})`);
+
+  // Verify parapet solid box half-length matches drawn parapet extent (+-contactHalfLength = +-25 m).
+  const parapetSolids = deckSolids.filter(s => {
+    if (s.underDeck) return false;
+    const { u, v } = overpassLocal(s.x + village[0], village[1] - s.z);
+    return Math.abs(u) < 5 && Math.abs(v) > 6.5;
+  });
+  assert.equal(parapetSolids.length, 2, 'two bridge parapet solids present');
+  for (const ps of parapetSolids) {
+    assert.equal(ps.half, ov.contactHalfLength, `parapet solid half-length (${ps.half}) matches drawn deck end (${ov.contactHalfLength})`);
+  }
 
   const deckEdgeHits = [];
   const vEB = -uNB, vNB = uEB;
@@ -439,7 +472,7 @@ function verifyAll(mutants = {}) {
       }
     }
   }
-  // Also test along HWY105_PTS itself wherever on deck (reproduces exact E 624429.11 N 5055957.93 test!).
+  // Also test along HWY105_PTS itself across deck AND 5 m onto both approaches (proves +-25 m parapets never touch approach asphalt).
   for (let i = 0; i < h105Spec.pts.length - 1; i++) {
     const [e0, n0] = h105Spec.pts[i], [e1, n1] = h105Spec.pts[i + 1];
     const len = Math.hypot(e1 - e0, n1 - n0), steps = Math.max(1, Math.ceil(len / 0.5));
@@ -447,8 +480,10 @@ function verifyAll(mutants = {}) {
     for (let s = 0; s <= steps; s++) {
       const f = s / steps, ce = e0 + (e1 - e0) * f, cn = n0 + (n1 - n0) * f;
       const { u } = overpassLocal(ce, cn);
-      if (Math.abs(u) > ov.contactHalfLength - 0.5) continue;
-      const dy = rawToWorldY(overpassDeckRawAt(u), exag, SEA_LEVEL);
+      if (Math.abs(u) > ov.contactHalfLength + 5.0) continue;
+      const dy = Math.abs(u) <= ov.contactHalfLength
+        ? rawToWorldY(overpassDeckRawAt(u), exag, SEA_LEVEL)
+        : rawToWorldY(futureGroundHeight(ce - village[0], village[1] - cn, ov.deckRawAbut, village), exag, SEA_LEVEL);
       for (const [label, spec] of [['car', CAR_SPEC], ['truck', TRUCK_SPEC]]) {
         for (const side of [-1, 1]) {
           const off = side * (ov.driveHalfWidth - spec.envelope.radius);
@@ -458,19 +493,34 @@ function verifyAll(mutants = {}) {
           const body = { x, z, y: dy, heading, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, spec };
           for (const sol of deckSolids) resolveHeightSolid(body, sol);
           const push = Math.hypot(body.x - x, body.z - z);
-          if (push > 0) deckEdgeHits.push(`${label} h105 edge side=${side} E ${e.toFixed(2)} N ${n.toFixed(2)}: push=${(push * 100).toFixed(2)} cm`);
+          if (push > 0) deckEdgeHits.push(`${label} h105 edge side=${side} u=${u.toFixed(1)} E ${e.toFixed(2)} N ${n.toFixed(2)}: push=${(push * 100).toFixed(2)} cm`);
         }
       }
     }
   }
-  assert.deepEqual(deckEdgeHits, [], 'car and truck at both asphalt edges of the Highway 105 deck clear parapets with zero push');
-  // Verify parapets still block a truck 20 cm past either asphalt edge at midspan.
-  for (const side of [-1, 1]) {
-    const vPast = side * (ov.driveHalfWidth + 0.20 - TRUCK_SPEC.envelope.radius);
-    const [x, z] = toWorld(ov.centerE + vEB * vPast, ov.centerN + vNB * vPast);
-    const body = { x, z, y: deckY, heading: bridgeBearing, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, spec: TRUCK_SPEC };
-    for (const sol of solids) resolveHeightSolid(body, sol);
-    assert.ok(Math.hypot(body.x - x, body.z - z) > 0.05, `parapet side=${side} still blocks truck past asphalt edge`);
+  assert.deepEqual(deckEdgeHits, [], 'car and truck at both asphalt edges of the Highway 105 deck and approaches clear parapets with zero push');
+  // Verify parapets block a truck 20 cm past either asphalt edge at midspan AND BOTH deck ends (u = -24.5, 0, +24.5 m).
+  for (const uProbe of [-ov.contactHalfLength + 0.5, 0, ov.contactHalfLength - 0.5]) {
+    const py = rawToWorldY(overpassDeckRawAt(uProbe), exag, SEA_LEVEL);
+    for (const side of [-1, 1]) {
+      const vPast = side * (ov.driveHalfWidth + 0.20 - TRUCK_SPEC.envelope.radius);
+      const [x, z] = toWorld(ov.centerE + uEB * uProbe + vEB * vPast, ov.centerN + uNB * uProbe + vNB * vPast);
+      const body = { x, z, y: py, heading: bridgeBearing, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, spec: TRUCK_SPEC };
+      for (const sol of deckSolids) resolveHeightSolid(body, sol);
+      assert.ok(Math.hypot(body.x - x, body.z - z) > 0.05, `parapet side=${side} blocks truck past asphalt edge at u=${uProbe.toFixed(1)} m`);
+    }
+  }
+  // Verify the longer (+-25 m) parapet solids never touch a truck driving under the bridge on Trunk 4 (at exag 1.0 and 1.5).
+  for (const underExag of [1.0, 1.5]) {
+    const uSolids = futureSolids(village, underExag, SEA_LEVEL, (x, z) => rawToWorldY(futureGroundHeight(x, z, 20.0, village), underExag, SEA_LEVEL));
+    const uParapets = uSolids.filter(s => !s.underDeck && Math.abs(overpassLocal(s.x + village[0], village[1] - s.z).u) < 5 && Math.abs(overpassLocal(s.x + village[0], village[1] - s.z).v) > 6.5);
+    const t4UnderY = rawToWorldY(ov.underpassRaw, underExag, SEA_LEVEL);
+    for (const vUnder of [-7.5, -7.25, 0, 7.25, 7.5]) {
+      const [x, z] = toWorld(ov.centerE + vEB * vUnder, ov.centerN + vNB * vUnder);
+      const body = { x, z, y: t4UnderY, heading: Math.atan2(vEB, vNB), pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, spec: TRUCK_SPEC };
+      for (const ps of uParapets) resolveHeightSolid(body, ps);
+      assert.equal(Math.hypot(body.x - x, body.z - z), 0, `parapet solids clear Trunk 4 underpass truck at exag=${underExag} v=${vUnder}`);
+    }
   }
 
   // 6a3. Full footprint check of EVERY pedestrian path and sidewalk against concrete structures, all solids, and all roads.
@@ -682,16 +732,10 @@ function verifyAll(mutants = {}) {
 
   const [old19x, old19z] = toWorld(624078.20, 5056207.98);
   const old19Surf = mutants.keepOldHwy19 ? null : futureRoadSurface(old19x, old19z, village);
-  assert.ok(
-    old19Surf && old19Surf.replaceRoad === true && (old19Surf.kind === 0 || old19Surf.dist > old19Surf.half + 1.9),
-    'old Highway 19 approach at (624078.20, 5056207.98) cleared to grass (past shoulder)',
-  );
+  assert.ok(old19Surf && old19Surf.kind === 0 && old19Surf.replaceRoad === true, 'old Highway 19 approach at (624078.20, 5056207.98) cleared to grass');
   const old19Painted = new Uint8ClampedArray([128, 72, 1, 0]);
   paintSiteSurface(old19Painted, 0, old19Surf, 128, 0.1, 0.05);
-  assert.ok(
-    old19Painted[2] === 0 || Math.abs(old19Painted[0] - 128) * 0.1 > old19Painted[1] * 0.05 + 1.9,
-    'painted old Highway 19 sample renders as grass',
-  );
+  assert.equal(old19Painted[2], 0, 'painted old Highway 19 sample cleared to grass (kind 0)');
 
   // 8b. Signed road-field distances cross zero cleanly (no broken yellow diamonds), plainPaint bit 64 suppresses duplicate
   //     shader lines on Highway 104 / Roundabout / Highway 105, and smooth outer distance ramps prevent jagged edges.
@@ -722,9 +766,9 @@ function verifyAll(mutants = {}) {
     paintSiteSurface(rBuf, 0, { ...rSurf, signedDist: rSigned, plainPaint: mutants.dropPlainPaint ? false : rSurf.plainPaint }, 128, 0.1, 0.05);
     assert.ok(lBuf[0] < 128 && rBuf[0] > 128, `${label} road field R byte crosses zero=128 (${lBuf[0]} .. ${rBuf[0]})`);
     assert.equal(lBuf[2], expectPlain ? 65 : 1, `${label} road field flags byte matches expected plainPaint=${expectPlain}`);
-    // Outer distance ramp extends smoothly at least 4.0 m beyond asphalt edge (well past 1.9 m shoulder).
+    // Outer distance ramp extends smoothly beyond the 1.9 m gravel shoulder edge (no jagged edge cutoff).
     const hw = lSurf.half;
-    for (const extra of [2.5, 3.8]) {
+    for (const extra of [2.1, 2.6]) {
       const [ox, oz] = toWorld(ce + rampSide * leftE * (hw + extra), cn + rampSide * leftN * (hw + extra));
       const oSurf = mutants.shortOuterRamp ? { dist: 99, half: 0, kind: 0, replaceRoad: true } : futureRoadSurface(ox, oz, village);
       assert.ok(oSurf && oSurf.kind > 0 && oSurf.dist >= hw + extra - 0.6, `${label} outer ramp smooth at hw+${extra} m (got kind=${oSurf?.kind} dist=${oSurf?.dist?.toFixed(2)})`);
@@ -857,6 +901,8 @@ if (process.argv.includes('--mutations')) {
   for (const name of [
     'unbrokenMedian',
     'narrowParapet2cm',
+    'shortParapetSolid',
+    'earlyHwy105Taper',
     'oldCrossingPath',
     'unsignedRoadField',
     'dropPlainPaint',

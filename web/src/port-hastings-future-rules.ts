@@ -288,16 +288,19 @@ const SLIP_19_104_CTRL: readonly Pt2[] = [
 ];
 
 // Highway 105: roundabout SE exit -> West Abutment -> Overpass Bridge -> East Abutment -> Hwy 105 Baddeck.
-// Collinear control points at u = -36, -25, 0, +25, +36 keep the Catmull-Rom spline strictly straight across the deck.
+// Collinear control points at u = -36, -29, -25, 0, +25, +29, +36 keep the Catmull-Rom spline strictly straight
+// across the deck and 4 m past both +-25 m parapet ends so vehicles entering or leaving never clip a parapet corner.
 const HWY105_CTRL: readonly Pt2[] = [
   [624286.5, 5056081.0], // Roundabout SE leg
   [624308.9, 5056045.4],
   [624336.4, 5056008.9],
   [624364.0, 5055984.5],
   [624378.90, 5055974.98], // Straight west approach tangent (u = -36 m)
+  [624385.72, 5055973.43], // Straight west approach clear of parapet end (u = -29 m)
   [624389.62, 5055972.54], // West deck contact edge (u = -25 m)
   [624414.0, 5055967.0],   // Bridge midspan directly over Trunk 4 (u = 0)
   [624438.38, 5055961.46], // East deck contact edge (u = +25 m)
+  [624442.28, 5055960.57], // Straight east approach clear of parapet end (u = +29 m)
   [624449.10, 5055959.02], // Straight east approach tangent (u = +36 m)
   [624468.0, 5055961.5],
   [624511.0, 5055970.0], // Realigned Old Victoria Rd junction
@@ -471,10 +474,19 @@ export function hwy104HalfWidthAt(t: number): number {
   return 3.6 + 2.6 * smooth;
 }
 
-/** Highway 105 holds 4 lanes (6.9 m half-width, matching the overpass deck) from the roundabout to Old Victoria Rd,
- * then tapers smoothly back to standard 2-lane Highway 105 (3.6 m) before the swing-bridge signal and road 40 splice. */
+/** Highway 19 matches baked road 42 (3.6 m half-width) from the NW splice past the old-alignment
+ * divergence, then widens smoothly to 4.5 m approaching the bypass merge and roundabout entry. */
+export function hwy19HalfWidthAt(t: number): number {
+  const u = Math.max(0, Math.min(1, (t - 0.55) / 0.17));
+  const smooth = u * u * (3 - 2 * u);
+  return 3.6 + 0.9 * smooth;
+}
+
+/** Highway 105 holds 4 lanes (6.9 m half-width, matching the overpass deck) from the roundabout
+ * across the deck and through Old Victoria Rd and the East Connector Ramp, then tapers smoothly
+ * back to standard 2-lane Highway 105 (3.6 m) before the swing-bridge signal and road 40 splice. */
 export function hwy105HalfWidthAt(t: number): number {
-  const u = Math.max(0, Math.min(1, (t - 0.58) / 0.22));
+  const u = Math.max(0, Math.min(1, (t - 0.73) / 0.10));
   const smooth = u * u * (3 - 2 * u);
   return OVERPASS.driveHalfWidth - (OVERPASS.driveHalfWidth - 3.6) * smooth;
 }
@@ -482,7 +494,7 @@ export function hwy105HalfWidthAt(t: number): number {
 export const FUTURE_ROADS: readonly FutureRoadSpec[] = [
   { id: 950001, name: 'Port Hastings Roundabout', kind: 1, halfWidth: ROUNDABOUT.laneHalfWidth, bridge: false, pts: ROUNDABOUT_PTS, plainPaint: true },
   { id: 950002, name: 'Highway 104', kind: 1, halfWidth: 6.2, bridge: false, pts: HWY104_PTS, widthAt: hwy104HalfWidthAt, plainPaint: true, spliceStart: true },
-  { id: 950003, name: 'Highway 19', kind: 1, halfWidth: 4.5, bridge: false, pts: HWY19_PTS, spliceStart: true },
+  { id: 950003, name: 'Highway 19', kind: 1, halfWidth: 4.5, bridge: false, pts: HWY19_PTS, widthAt: hwy19HalfWidthAt, spliceStart: true },
   { id: 950004, name: 'Highway 19 - Highway 104 Slip', kind: 1, halfWidth: 3.4, bridge: false, pts: SLIP_19_104_PTS, plainPaint: true },
   { id: 950005, name: 'Highway 105', kind: 1, halfWidth: OVERPASS.driveHalfWidth, bridge: false, pts: HWY105_PTS, widthAt: hwy105HalfWidthAt, elevatedSpan: true, plainPaint: true, spliceEnd: true },
   { id: 950006, name: 'Highway 4', kind: 1, halfWidth: 4.6, bridge: false, pts: TRUNK4_BYPASS_PTS, plainPaintAt: t => t >= 0.52, spliceStart: true },
@@ -583,7 +595,7 @@ export const FUTURE_PH = Object.freeze({
     [624140, 5056195],
     [624365, 5056165],
     [624520, 5056125],
-    [624649, 5056080],
+    [624658, 5056090],
     [624640, 5055865],
     [624455, 5055880],
     [624305, 5055950],
@@ -865,7 +877,7 @@ export function futureRoadSurface(
   if (e < bE0 || e > bE1 || n < bN0 || n > bN1) return null;
 
   const MAX_FIELD_DIST = 12.7;
-  const OUTER_RAMP = 5.5;
+  const OUTER_RAMP = 2.8;
 
   // Check nearest new Future Port Hastings road first.
   let bestDist = Infinity;
@@ -1154,7 +1166,7 @@ export function futureSolids(
       pe,
       pn,
       bridgeBearing,
-      OVERPASS.contactHalfLength - 1.0,
+      OVERPASS.contactHalfLength,
       parapetHalf,
       deckAbutY - 0.3,
       deckTopY + 1.25,

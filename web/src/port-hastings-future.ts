@@ -179,6 +179,32 @@ function addPavementArrow(
   m.tri(tip[0], tip[1], tip[2], left[0], left[1], left[2], right[0], right[1], right[2], PAINT_WHITE);
 }
 
+/** Paint a ground-hugging left-turn pavement arrow at (e, n) entering along `bearingRad` and turning left (-right). */
+function addLeftTurnArrow(
+  m: Mesher,
+  e: number,
+  n: number,
+  bearingRad: number,
+  lift: number,
+  village: readonly [number, number],
+  groundY: (e: number, n: number) => number,
+): void {
+  const [ve, vn] = village;
+  const fwdE = Math.sin(bearingRad), fwdN = Math.cos(bearingRad);
+  const rightE = Math.cos(bearingRad), rightN = -Math.sin(bearingRad);
+  const pt = (r: number, f: number): [number, number, number] => {
+    const pe = e + rightE * r + fwdE * f;
+    const pn = n + rightN * r + fwdN * f;
+    return [pe - ve, groundY(pe, pn) + lift, vn - pn];
+  };
+  m.at(0, 0, 0);
+  // Elongated MUTCD-proportioned left-turn arrow so it reads clearly under low driver's-seat foreshortening (+Y upward winding)
+  m.quad([pt(0.18, -2.0), pt(0.56, -2.0), pt(0.56, 0.55), pt(0.18, 0.55)], PAINT_WHITE);
+  m.quad([pt(0.18, 0.55), pt(0.56, 0.55), pt(-0.35, 1.45), pt(-0.55, 0.90)], PAINT_WHITE);
+  const tip = pt(-1.35, 1.35), bot = pt(-0.30, 0.05), top = pt(-0.35, 2.35);
+  m.tri(tip[0], tip[1], tip[2], bot[0], bot[1], bot[2], top[0], top[1], top[2], PAINT_WHITE);
+}
+
 /** Paint a ground-hugging row of standard roundabout shark-tooth yield triangles across an entry lane. */
 function addYieldLine(
   m: Mesher,
@@ -627,8 +653,8 @@ export class PortHastingsFuture {
       // Double yellow centreline continuously from east abutment to road 40 splice
       addRibbon(marks, offsetPolyline(h105East, -0.14), 0.08, 0.08, PAINT_YELLOW, this.village, g105);
       addRibbon(marks, offsetPolyline(h105East, 0.14), 0.08, 0.08, PAINT_YELLOW, this.village, g105);
-      // 4-lane dashed white dividers from east abutment to Old Victoria Rd (t <= 0.58)
-      const e4End = Math.max(2, h105East.findIndex((_p, idx) => h105EastT[idx] > 0.58));
+      // 4-lane dashed white dividers from east abutment through Old Victoria Rd and East Connector Ramp (t <= 0.73)
+      const e4End = Math.max(2, h105East.findIndex((_p, idx) => h105EastT[idx] > 0.73));
       const h105East4 = e4End > 0 ? h105East.slice(0, e4End) : h105East;
       if (h105East4.length >= 2) {
         addRibbon(marks, offsetPolyline(h105East4, 3.4), 0.08, 0.08, PAINT_WHITE, this.village, g105, true, 3.1, 3.1);
@@ -637,6 +663,23 @@ export class PortHastingsFuture {
       // White outer edge lines tapering smoothly from +-6.55 m to +-3.25 m
       addVariableRibbon(marks, h105East, f => eastHw(f) - 0.35, 0.09, 0.08, PAINT_WHITE, this.village, g105);
       addVariableRibbon(marks, h105East, f => -(eastHw(f) - 0.35), 0.09, 0.08, PAINT_WHITE, this.village, g105);
+      // East approach lane arrows just west of Old Victoria Rd (per NS plan, right-hand traffic):
+      // North half (+v): 2 WB straight arrows; South half (-v): inner EB left-turn arrow into Old Victoria Rd + outer EB straight arrow.
+      const eArrowIdx = h105EastT.findIndex(t => t >= 0.505);
+      if (eArrowIdx >= 1 && eArrowIdx < h105East.length - 1) {
+        const p0 = h105East[eArrowIdx - 1], p1 = h105East[eArrowIdx + 1];
+        const ebBrg = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
+        const wbBrg = ebBrg + Math.PI;
+        const tri = [h105East[eArrowIdx - 1], h105East[eArrowIdx], h105East[eArrowIdx + 1]];
+        for (const laneOff of [1.75, 5.0]) {
+          const pWb = offsetPolyline(tri, laneOff)[1];
+          addPavementArrow(marks, pWb[0], pWb[1], wbBrg, 0.07, this.village, g105);
+        }
+        const pEbLeft = offsetPolyline(tri, -1.75)[1];
+        const pEbThru = offsetPolyline(tri, -5.0)[1];
+        addLeftTurnArrow(marks, pEbLeft[0], pEbLeft[1], ebBrg, 0.07, this.village, g105);
+        addPavementArrow(marks, pEbThru[0], pEbThru[1], ebBrg, 0.07, this.village, g105);
+      }
     }
 
     // Steel plate I-girders spanning between the two abutments beneath the deck slab
