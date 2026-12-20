@@ -42,7 +42,7 @@ stands (every other area, and 1884), so a caller writes
 its integration is deliberately left to that change/main-thread reconciliation.
 
 All four junctions together (14 approaches, 15 poles, 6 arms, 32 vehicle heads
-and 16 pedestrian heads) stay within a budget of 7 instanced draws and 4,500
+and 16 pedestrian heads) stay within a budget of 5 instanced draws and 4,500
 triangles, with zero point lights, zero shadow casters and no textures.
 Ground sampling is bounded to at most one query per pole per half-second within
 800 m. Matrices upload only when ground height changes; lamp colours upload only

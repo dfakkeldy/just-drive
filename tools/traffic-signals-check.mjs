@@ -707,6 +707,28 @@ try {
       meshes.forEach((m, i) => { m.setMatrixAt = origSetMatrix[i]; m.setColorAt = origSetColor[i]; });
     }
   }
+  // When a lamp changes colour, the change must reach the graphics card.
+  {
+    const colour = signals.lamps.instanceColor, before = Array.from(colour.array);
+    let changes = 0;
+    for (let i = 0; i < 90; i++) {
+      const version = colour.version;
+      signals.update(1, pittCam, 1);
+      const changed = colour.array.some((v, n) => v !== before[n]);
+      if (changed) { changes++; assert.ok(colour.version > version, 'Rule 9: a changed lamp colour must be uploaded'); }
+      colour.array.forEach((v, n) => { before[n] = v; });
+    }
+    assert.ok(changes > 3, `Rule 9: lamps must change colour in 90 s (${changes})`);
+  }
+  // Single-sided parts must face the way their normals say, or the inside of a hood is not drawn.
+  for (const { geometry: { attributes: { position, normal }, index }, material } of meshes) {
+    if (!normal || material.side === THREE.DoubleSide) continue;
+    const corner = (attribute, i) => new THREE.Vector3().fromBufferAttribute(attribute, index ? index.getX(i) : i);
+    for (let i = 0; i < (index ?? position).count; i += 3) {
+      const a = corner(position, i), face = corner(position, i + 1).sub(a).cross(corner(position, i + 2).sub(a));
+      assert.ok(face.lengthSq() < 1e-14 || face.dot(corner(normal, i)) > 0, 'Rule 9: a triangle faces away from its normal');
+    }
+  }
   // Per-pole ground query bound at each junction.
   for (const [jIdx, maxPolesInRange] of [[0, 8], [1, 11], [2, 7], [3, 4]]) {
     queries = 0;

@@ -58,8 +58,8 @@ const usual = signalsOn({ halfWidth: 3.6 });
 usual.stops.forEach((stop, i) => cover(stop.junction, bounds([[stop.x, -stop.z]], usual.ranges[i] + stop.halfWidth + 1)));
 // A guessed head moves with the road it stands beside.
 for (const head of usual.heads) cover(head.junction, bounds([[head.x, -head.z]], Math.max(...usual.ranges) + 0.5));
-// The real heads stand at surveyed places. The boxes above already hold the edges of that wider street: its middle is
-// 2 m from the old line, and 2 + 7.55 m is less than the snap range.
+// The real heads stand at surveyed places. The boxes above reach 16.6 m from each stop, so they already hold the edges of
+// that wider street: its middle is at most 3.5 m from a stop, and its edge 7.55 m further.
 for (const head of signalsOn({ halfWidth: 7.55, correction: 'width:Reeves Street' }).heads) cover(head.junction, bounds([[head.x, -head.z]], 0.5));
 for (const [name, boxes] of signalBoxes) add('pointtupper', 'signals ' + name, union(boxes));
 
