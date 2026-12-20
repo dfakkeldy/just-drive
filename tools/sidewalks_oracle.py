@@ -31,6 +31,12 @@ def obstacles(raw,plan,reservations):
             result.append((kind+'-'+str(i),box(x-r,y-r,x+r,y+r)))
     return result+[(p['id'],Polygon(p['polygon'])) for p in reservations]
 
+def width_at(r,point):
+    if 'taper' not in r:return r['halfWidth']
+    t=LineString(r['pts']).project(point,normalized=True)
+    a,b=r['taper']
+    return (1-t)*a+t*b
+
 def roads(raw):
     rs=raw['roads']['roads'];public=[LineString(r['pts']) for r in rs if r['kind'] in [1,2,3] and not r['bridge']];tree=STRtree(public)
     result=[]
@@ -42,7 +48,14 @@ def roads(raw):
                 point=Point(coords[end]);line=public[int(tree.nearest(point))]
                 if point.distance(line)<=12:
                     q=line.interpolate(line.project(point));coords=([(q.x,q.y)]+coords) if end==0 else (coords+[(q.x,q.y)])
-        result.append((r,LineString(coords).buffer(r['halfWidth'],cap_style=2,join_style=1)))
+        line=LineString(coords)
+        if 'taper' in r:
+            a,b=r['taper']
+            left,right=line.offset_curve(a),line.offset_curve(-b)
+            shape=Polygon([left.coords[0],line.offset_curve(b).coords[-1],
+                           right.coords[-1],line.offset_curve(-a).coords[0]])
+        else:shape=line.buffer(r['halfWidth'],cap_style=2,join_style=1)
+        result.append((r,shape))
     return result
 
 def clearance(area,raw,plan,reservations):
@@ -56,7 +69,7 @@ def clearance(area,raw,plan,reservations):
         if p.get('buffer'):
             edges=[]
             for s in [p['a'],p['b']]:
-                hw=rmap[s['road']]['halfWidth']+.025;edges.append([s['centre'][0]+s['normal'][0]*hw,s['centre'][1]+s['normal'][1]*hw])
+                hw=width_at(rmap[s['road']],Point(s['centre']))+.025;edges.append([s['centre'][0]+s['normal'][0]*hw,s['centre'][1]+s['normal'][1]*hw])
             shapes.append(('strip',Polygon([*edges,p['b']['inner'],p['a']['inner']])))
         for kind,shape in shapes:
             for i in rtree.query(shape):
@@ -99,8 +112,8 @@ def graph_sides(area,raw,plan,input):
                 along=path.project(q);pa=path.interpolate(max(0,along-.5));pb=path.interpolate(min(path.length,along+.5));dx,dy=pb.x-pa.x,pb.y-pa.y;d=math.hypot(dx,dy) or 1;nx,ny=-dy/d,dx/d
                 if nx*normal[0]+ny*normal[1]<0:nx,ny=-nx,-ny
                 owner=min((r for r in rs if r['name']==run['road']),key=lambda r:LineString(r['pts']).distance(q))
-                expected=Point(q.x+nx*(owner['halfWidth']+run['buffer']+.025+run['width']/2),q.y+ny*(owner['halfWidth']+run['buffer']+.025+run['width']/2))
-                if expected.distance(path)>owner['halfWidth']+run['buffer']+run['width']+1:continue
+                expected=Point(q.x+nx*(width_at(owner,q)+run['buffer']+.025+run['width']/2),q.y+ny*(width_at(owner,q)+run['buffer']+.025+run['width']/2))
+                if expected.distance(path)>width_at(owner,q)+run['buffer']+run['width']+1:continue
                 side=(inside.x-q.x)*nx+(inside.y-q.y)*ny
                 key=('own' if side>0 else 'far')+('Driveways' if other['kind']==4 else 'Junctions')
                 if side>0:checks[key]+=1;continue

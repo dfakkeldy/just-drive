@@ -1,4 +1,4 @@
-import { WALK_RUNS, type WalkPlan, type WalkRoad, type WalkSection } from './sidewalk-layout';
+import { WALK_RUNS, type Point, type WalkPlan, type WalkRoad, type WalkSection } from './sidewalk-layout';
 import { SIDEWALK_ASSETS } from './sidewalks-assets';
 import { readFile } from './store';
 export interface CachedPlan extends Omit<WalkPlan,'pieces'> {pieces:number[][]}
@@ -9,7 +9,8 @@ export interface CompiledSurface {refs:number[];tops:number[];lifts:number[];pro
 export interface CompiledJob {heightTiles?:string[];drawTiles?:string[];surfaces:CompiledSurface[];ranges:CompiledRange[];refs:number[];centre:[number,number];bridge:boolean}
 export interface CompiledGeometry {positions:string;uv:string;colors:string;sphere:[number,number,number,number]}
 export interface CompiledWalk {coverage?:WalkCoverage;points:[number,number][];bridgeRefs:boolean[];topOwners:number[][];topCount:number;bridgeJobs:number[];jobs:CompiledJob[];geometries:(CompiledGeometry|null)[]}
-export interface CachedArea {id:string;roads:[number,string|null,number,number,boolean][];plans:CachedPlan[];tiles:[number,number,number,number,number,number,number[]|string][];compiled?:CompiledWalk[];terrain:Record<string,CachedTile>}
+export type WalkTaper = [Point,Point,number,number];
+export interface CachedArea {id:string;roads:[number,string|null,number,number,boolean,WalkTaper?][];plans:CachedPlan[];tiles:[number,number,number,number,number,number,number[]|string][];compiled?:CompiledWalk[];terrain:Record<string,CachedTile>}
 export interface SelectedWalkArea extends Omit<CachedArea,'plans'|'compiled'|'terrain'> {plan:CachedPlan;compiled:CompiledWalk;terrain:Record<string,{pixels:number[];members:[number[],number[]];heightMembers?:[number[],number[]]}>}
 /** Keep the established quality-indexed runtime API without decoding an unused quality. */
 export function restoreSelectedWalk(data:SelectedWalkArea):CachedArea {
@@ -28,22 +29,21 @@ export async function loadSidewalkData(area:string,base:string,low=false,mid?:re
     if(asset.file!==`sidewalks-${low?'low':'desktop'}.json`)throw new Error('Sidewalk asset quality mismatch');
     const [plain,wide]=await Promise.all([readFile(base,asset.file,true),reeves]);
     if(wide===null)return null;
-    let expected:{readonly bytes:number;readonly sha256:string}=asset;
+    let accepted:readonly {readonly bytes:number;readonly sha256:string}[]=[asset];
     if(asset.alt?.length) {
       const resolvedMid=await mid;
       const variants=[asset,...asset.alt];
-      const match=variants.find(v=>!!v.reeves===wide && sameMid(v.mid,resolvedMid));
-      if(!match)throw new Error('Sidewalk asset revision mismatch');
-      expected=match;
+      accepted=variants.filter(v=>!!v.reeves===wide && sameMid(v.mid,resolvedMid));
+      if(!accepted.length)throw new Error('Sidewalk asset revision mismatch');
     }
     async function verified(blob:Blob) {
-      if(blob.size!==expected.bytes)return null;
+      if(!accepted.some(v=>v.bytes===blob.size))return null;
       const bytes=await blob.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
       const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-      return hash===expected.sha256 ? bytes : null;
+      return accepted.some(v=>v.bytes===blob.size && hash===v.sha256) ? bytes : null;
     }
     let bytes=await verified(plain);
-    if(!bytes && wide)bytes=await verified(await readFile(base,asset.file+'?v='+expected.sha256,true));
+    if(!bytes && wide)bytes=await verified(await readFile(base,asset.file+'?v='+accepted[0].sha256,true));
     if(!bytes)throw new Error('Sidewalk asset length or hash mismatch');
     const data=await unpack(JSON.parse(new TextDecoder().decode(bytes)),low);
     if(data.id!==area)throw new Error('Sidewalk asset area mismatch');
@@ -59,7 +59,7 @@ async function unpack(packed:{payload:string;version:number;quality?:string},low
   return low?restoreSelectedWalk(data as SelectedWalkArea):data as CachedArea;
 }
 export function readWalkPlan(data:CachedArea,low:boolean):WalkPlan {
-  const roads=new Map<number,WalkRoad>(data.roads.map(r=>[r[0],{id:r[0],name:r[1],kind:r[2],halfWidth:r[3],bridge:r[4],pts:[]}]));
+  const roads=new Map<number,WalkRoad>(data.roads.map(r=>[r[0],{id:r[0],name:r[1],kind:r[2],halfWidth:r[3],bridge:r[4],pts:[],taper:r[5]}]));
   const cached=data.plans[low?1:0];
   const section=(row:number[],offset:number):WalkSection=>({road:roads.get(row[offset])!,centre:[row[offset+1],row[offset+2]],normal:[row[offset+3],row[offset+4]],inner:[row[offset+5],row[offset+6]],outer:[row[offset+7],row[offset+8]],lift:row[offset+9],along:row[offset+10]});
   return {...cached,pieces:cached.pieces.map(row=>({run:WALK_RUNS[row[0]],a:section(row,3),b:section(row,14),material:row[1]?'concrete':'asphalt',buffer:!!row[2]}))};
