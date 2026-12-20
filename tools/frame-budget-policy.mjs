@@ -59,6 +59,10 @@ export const scenes = [
   // Real signs on Reeves Street (#461): the 23 signs need one sign picture sheet in this view. Phone: textures 61 -> 62 and
   // programs 20 -> 21. Desktop: textures 173 -> 174. Every other count stays at or below its pin. Dan saw these
   // amounts and answered, 19 Dec 2026: "yes to limits going up." Measured on Apple M4 with the live land.
+  // The new Reeves Street land (#454): the street is wider, so its middle line moves and the truck starts about 1.6 m away from
+  // the old spot. Two more tiles load on the phone (6/36_51 and 4/10_15): readyTiles 90 -> 92, requests 212 -> 215. Desktop
+  // stays within its pins. Dan saw these amounts and answered, 19 Dec 2026: "yes to limits going up." Measured on Apple M4
+  // with the new land.
   {id:'pointtupper-start',area:'pointtupper',exploreOnly:true,chase:true},
 ];
 // Breakable yard and field props (mail play and Get Fired; yard-props.ts: three instanced meshes, one shared Lambert material)
