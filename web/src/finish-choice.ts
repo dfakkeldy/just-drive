@@ -56,9 +56,10 @@ export function savedFinish(): boolean {
 }
 
 /** `low` and `touch` are the page's detail and device; `saved` is the switch (false = turned off). An art style (`art`)
- * always needs the pass, for its outline, on every device; it draws its own clouds. */
+ * takes the pass for its outline and draws its own clouds. In Low detail it goes without: the pass is one draw and two
+ * pictures over the phone's limits. finish=1 shows it there. */
 export function finishChoice(params: URLSearchParams, touch: boolean, low: boolean, saved: boolean, art = false): FinishChoice {
-  if (art) return { mode: 'on', offered: false, samples: 0, low, clouds: false, canvasSamples: false, oneSample: !low };
+  if (art && (!low || params.get('finish') === '1')) return { mode: 'on', offered: false, samples: 0, low, clouds: false, canvasSamples: false, oneSample: !low };
   const asked = params.get('finish');
   const offered = !touch && !low;
   const flagged: FinishMode | null = asked === '1' ? 'on' : asked === '2' ? 'small' : asked === 'ao' || asked === 'plain' ? asked : null;
