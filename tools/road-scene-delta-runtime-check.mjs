@@ -26,15 +26,16 @@ const camera=new THREE.PerspectiveCamera();camera.position.set(0,3,8);camera.upd
 for(const style of [0,6,7]){
  const box={x:0,y:0,heading:0,style,tilt:0,group:null,parcelBox:false};
  const props=new Props({crs:'EPSG:2961',mailboxes:[box],communityBoxes:[],poles:[]},[0,0],terrain);
- props.update(camera,0);const meshes=props.group.children.flatMap(g=>g.children),names=meshes.map(m=>m.name);
+ props.update(camera,0);const meshes=props.group.children.flatMap(g=>g.children),names=meshes.flatMap(m=>m.userData.partKeys??[m.name]);
  assert.ok(names.includes('box-'+style));
  assert.ok(names.includes(style===6?'curved-pedestal':style===7?'plastic-pedestal':'wood'));
  if(style===6){
   assert.ok(names.includes('house-mail-roof'));assert.ok(names.includes('house-mail-gable'));
-  const roof=meshes.find(m=>m.name==='house-mail-roof'),matrix=new THREE.Matrix4();
-  assert.equal(roof.count,2);
+  const roof=meshes.find(m=>m.userData.partKeys?.includes('house-mail-roof')),matrix=new THREE.Matrix4();
+  const indices=roof.userData.partKeys.flatMap((key,i)=>key==='house-mail-roof'?[i]:[]);
+  assert.equal(indices.length,2);
   for(let i=0;i<2;i++){
-   roof.getMatrixAt(i,matrix);const points=[-.5,.5].map(x=>new THREE.Vector3(x,0,0).applyMatrix4(matrix)).sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
+   roof.getMatrixAt(indices[i],matrix);const points=[-.5,.5].map(x=>new THREE.Vector3(x,0,0).applyMatrix4(matrix)).sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
    assert.ok(points[0].y>points[1].y,'gable roof rises toward centre ridge');
   }
  }
