@@ -31,6 +31,12 @@ def obstacles(raw,plan,reservations):
             result.append((kind+'-'+str(i),box(x-r,y-r,x+r,y+r)))
     return result+[(p['id'],Polygon(p['polygon'])) for p in reservations]
 
+def width_at(r,point):
+    if 'taper' not in r:return r['halfWidth']
+    t=LineString(r['pts']).project(point,normalized=True)
+    a,b=r['taper']
+    return (1-t)*a+t*b
+
 def roads(raw):
     rs=raw['roads']['roads'];public=[LineString(r['pts']) for r in rs if r['kind'] in [1,2,3] and not r['bridge']];tree=STRtree(public)
     result=[]
@@ -42,7 +48,14 @@ def roads(raw):
                 point=Point(coords[end]);line=public[int(tree.nearest(point))]
                 if point.distance(line)<=12:
                     q=line.interpolate(line.project(point));coords=([(q.x,q.y)]+coords) if end==0 else (coords+[(q.x,q.y)])
-        result.append((r,LineString(coords).buffer(r['halfWidth'],cap_style=2,join_style=1)))
+        line=LineString(coords)
+        if 'taper' in r:
+            a,b=r['taper']
+            left,right=line.offset_curve(a),line.offset_curve(-b)
+            shape=Polygon([left.coords[0],line.offset_curve(b).coords[-1],
+                           right.coords[-1],line.offset_curve(-a).coords[0]])
+        else:shape=line.buffer(r['halfWidth'],cap_style=2,join_style=1)
+        result.append((r,shape))
     return result
 
 def clearance(area,raw,plan,reservations):
@@ -56,7 +69,7 @@ def clearance(area,raw,plan,reservations):
         if p.get('buffer'):
             edges=[]
             for s in [p['a'],p['b']]:
-                hw=rmap[s['road']]['halfWidth']+.025;edges.append([s['centre'][0]+s['normal'][0]*hw,s['centre'][1]+s['normal'][1]*hw])
+                hw=width_at(rmap[s['road']],Point(s['centre']))+.025;edges.append([s['centre'][0]+s['normal'][0]*hw,s['centre'][1]+s['normal'][1]*hw])
             shapes.append(('strip',Polygon([*edges,p['b']['inner'],p['a']['inner']])))
         for kind,shape in shapes:
             for i in rtree.query(shape):
@@ -99,8 +112,8 @@ def graph_sides(area,raw,plan,input):
                 along=path.project(q);pa=path.interpolate(max(0,along-.5));pb=path.interpolate(min(path.length,along+.5));dx,dy=pb.x-pa.x,pb.y-pa.y;d=math.hypot(dx,dy) or 1;nx,ny=-dy/d,dx/d
                 if nx*normal[0]+ny*normal[1]<0:nx,ny=-nx,-ny
                 owner=min((r for r in rs if r['name']==run['road']),key=lambda r:LineString(r['pts']).distance(q))
-                expected=Point(q.x+nx*(owner['halfWidth']+run['buffer']+.025+run['width']/2),q.y+ny*(owner['halfWidth']+run['buffer']+.025+run['width']/2))
-                if expected.distance(path)>owner['halfWidth']+run['buffer']+run['width']+1:continue
+                expected=Point(q.x+nx*(width_at(owner,q)+run['buffer']+.025+run['width']/2),q.y+ny*(width_at(owner,q)+run['buffer']+.025+run['width']/2))
+                if expected.distance(path)>width_at(owner,q)+run['buffer']+run['width']+1:continue
                 side=(inside.x-q.x)*nx+(inside.y-q.y)*ny
                 key=('own' if side>0 else 'far')+('Driveways' if other['kind']==4 else 'Junctions')
                 if side>0:checks[key]+=1;continue
@@ -132,6 +145,37 @@ def fixtures():
     narrow=create([],[building]);assert narrow['lengths']['fixture']>49,'use the available 1.2 m instead of a building gap';assert narrow['narrowed'],'narrowing is used'
     pole={'id':'poles-0','polygon':[[624024.35,5103003.15],[624025.65,5103003.15],[624025.65,5103004.45],[624024.35,5103004.45]]}
     moved=create([],[pole]);assert moved['poleMoves'] and moved['lengths']['fixture']>49,'move pole without holes'
+    # Tapered road sections: linear clamped width in slab offset, strip road edge, bake road shape and oracle clearance.
+    trun={**run,'id':'reeves-ne','buffer':1.0}
+    r1={'id':1,'name':'Test','kind':1,'halfWidth':4.5,'taper':[3.6,5.6],'bridge':False,'pts':[[624000,5103000],[624020,5103000]]}
+    r2={'id':2,'name':'Test','kind':1,'halfWidth':6.5,'taper':[5.6,7.6],'bridge':False,'pts':[[624020,5103000],[624040,5103000]]}
+    r3={'id':3,'name':'Test','kind':1,'halfWidth':7.6,'bridge':False,'pts':[[624040,5103000],[624050,5103000]]}
+    troads=[r1,r2,r3];trmap={r['id']:r for r in troads};want_w=lambda x:3.6+0.1*max(0.,min(40.,x-624000.))
+    for label,shapes in [('bake',{s['road']['id']:s['shape'] for s in recipe.road_surfaces(troads)}),('oracle',{r['id']:s for r,s in roads({'roads':{'roads':troads}})})]:
+        assert not shapes[1].contains(Point(624001,5103004.1)) and shapes[1].contains(Point(624001,5103003.5)),f'{label} taper narrow end wrong'
+        assert shapes[1].contains(Point(624019,5103005.2)) and not shapes[1].contains(Point(624019,5103005.7)),f'{label} taper wide end wrong'
+        assert shapes[3].contains(Point(624045,5103007.4)) and not shapes[3].contains(Point(624045,5103007.8)),f'{label} plain road width wrong'
+    tdata={'roads':troads,'obstacles':[],'routes':{'reeves-ne':[[624000,5103000,1],[624020,5103000,1],[624040,5103000,2],[624050,5103000,3]]}}
+    original=recipe.ALL_RUNS;recipe.ALL_RUNS=[trun]
+    try:tplan=recipe.build_plan('mabou',tdata)
+    finally:recipe.ALL_RUNS=original
+    assert tplan['lengths']['reeves-ne']>49.5,'tapered road should build full walk'
+    for p in tplan['pieces']:
+        assert p['buffer'],'tapered road piece dropped buffer strip'
+        ea,eb=list(recipe.buffer_poly(p,trmap).exterior.coords)[:2]
+        for s,edge in [(p['a'],ea),(p['b'],eb)]:
+            w=want_w(s['centre'][0])
+            assert abs((s['inner'][1]-s['centre'][1])-(w+1.025))<.005,f'slab offset at x={s["centre"][0]:.1f}'
+            assert abs((edge[1]-s['centre'][1])-(w+.025))<.005,f'strip road edge at x={s["centre"][0]:.1f}'
+    clamp_p={'a':{'road':1,'centre':[623998,5103000],'normal':[0,1],'inner':[623998,5103009]},'b':{'road':1,'centre':[624022,5103000],'normal':[0,1],'inner':[624022,5103009]}}
+    ca,cb=list(recipe.buffer_poly(clamp_p,trmap).exterior.coords)[:2]
+    assert abs((ca[1]-5103000)-3.625)<1e-6 and abs((cb[1]-5103000)-5.625)<1e-6,'taper width must clamp at road ends'
+    fake_raw={'roads':{'roads':troads},'buildings':{'buildings':[]},'props':{}}
+    clearance('mabou',fake_raw,tplan,[])
+    obs_raw={'roads':{'roads':troads},'buildings':{'buildings':[{'footprint':[[624000.5,5103003.9],[624001.5,5103003.9],[624001.5,5103004.2],[624000.5,5103004.2]]}]},'props':{}}
+    try:clearance('mabou',obs_raw,tplan,[])
+    except AssertionError:pass
+    else:raise AssertionError('oracle strip edge missed obstacle inside tapered narrow end')
     return run,road,building,pole
 
 if __name__=='__main__':

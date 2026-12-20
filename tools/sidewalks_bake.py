@@ -21,6 +21,14 @@ CLEAR=.025
 def load_inputs():
     return json.loads(subprocess.check_output(['node','tools/sidewalks-inputs.mjs'],cwd=ROOT))
 
+def half_at(road,p):
+    if 'taper' not in road:return road['halfWidth']
+    (x,y),(u,v)=road['pts']
+    dx,dy=u-x,v-y
+    t=((p[0]-x)*dx+(p[1]-y)*dy)/(dx*dx+dy*dy)
+    a,b=road['taper']
+    return a+(b-a)*min(1,max(0,t))
+
 def road_surfaces(roads):
     """Flat ends distinguish the joining side; internal joins are filled by round joins."""
     records=[]
@@ -35,7 +43,13 @@ def road_surfaces(roads):
                 if p.distance(line)<=12:
                     q=line.interpolate(line.project(p));pts=([(q.x,q.y)]+pts) if k==0 else (pts+[(q.x,q.y)])
         line=LineString(pts)
-        records.append({'road':road,'shape':line.buffer(road['halfWidth'],cap_style='flat',join_style='round'),'line':line})
+        if 'taper' in road:
+            (x,y),(u,v)=pts
+            nx,ny=(y-v)/line.length,(u-x)/line.length
+            a,b=road['taper']
+            shape=Polygon([(x+nx*a,y+ny*a),(u+nx*b,v+ny*b),(u-nx*b,v-ny*b),(x-nx*a,y-ny*a)])
+        else:shape=line.buffer(road['halfWidth'],cap_style='flat',join_style='round')
+        records.append({'road':road,'shape':shape,'line':line})
     return records
 
 def section_data(run,route,road_by_id):
@@ -53,7 +67,7 @@ def section_data(run,route,road_by_id):
             dx0,dy0=q[0]-p[0],q[1]-p[1];l=math.hypot(dx0,dy0)
             if l>1e-8:cosines.append(abs(nx*(-dy0/l)+ny*(dx0/l)))
         miter=1/max(.5,min(cosines,default=1.))
-        offset=(road['halfWidth']+run['buffer']+CLEAR+run['width']/2)*miter
+        offset=(half_at(road,p)+run['buffer']+CLEAR+run['width']/2)*miter
         values.append((p[0],p[1],nx,ny,p[0]+nx*offset,p[1]+ny*offset,p[2]))
     line=LineString([(p[4],p[5]) for p in values]);cum=[0.]
     for a,b in zip(values,values[1:]):cum.append(cum[-1]+math.hypot(b[4]-a[4],b[5]-a[5]))
@@ -74,7 +88,7 @@ def parts(geom):
 def poly(piece):return Polygon([piece['a']['inner'],piece['b']['inner'],piece['b']['outer'],piece['a']['outer']])
 def buffer_poly(piece,roads):
     def edge(s):
-        half=roads[s['road']]['halfWidth']+CLEAR
+        half=half_at(roads[s['road']],s['centre'])+CLEAR
         return [s['centre'][0]+s['normal'][0]*half,s['centre'][1]+s['normal'][1]*half]
     return Polygon([edge(piece['a']),edge(piece['b']),piece['b']['inner'],piece['a']['inner']])
 
@@ -324,7 +338,7 @@ def bake():
     for area,inputs in data['areas'].items():
         plans=[build_plan(area,inputs,low) for low in [False,True]];roads={r['id']:r for r in inputs['roads']}
         masks=make_masks(plans,roads,inputs['manifest'])
-        result['areas'][area]={'id':area,'roads':[[r['id'],r['name'],r['kind'],r['halfWidth'],r['bridge']] for r in inputs['roads'] if any(p['a']['road']==r['id'] or p['b']['road']==r['id'] for p in plans[0]['pieces'])],
+        result['areas'][area]={'id':area,'roads':[[r['id'],r['name'],r['kind'],r['halfWidth'],r['bridge']]+([[*r['pts'],*r['taper']]] if 'taper' in r else []) for r in inputs['roads'] if any(p['a']['road']==r['id'] or p['b']['road']==r['id'] for p in plans[0]['pieces'])],
             'plans':[compact(p,roads,run_indices) for p in plans],**masks}
         print(area,[(len(p['pieces']),len(p['poleMoves']),len(p['narrowed'])) for p in plans],file=__import__('sys').stderr)
     return result

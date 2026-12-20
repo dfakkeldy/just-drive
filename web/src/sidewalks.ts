@@ -2,8 +2,15 @@ import { sidewalkHeightWorker, createSidewalkHeights } from './sidewalks-worker'
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
 import type { Roads } from './roads';
-import { readWalkPlan, type CachedArea, type CompiledWalk, type WalkCoverage } from './sidewalks-cache';
+import { readWalkPlan, type WalkTaper, type CachedArea, type CompiledWalk, type WalkCoverage } from './sidewalks-cache';
 import { WALK_BUDGET, type Point, type WalkPlan } from './sidewalk-layout';
+
+function halfAt({halfWidth,taper}:{halfWidth:number;taper?:WalkTaper},[e,n]:Point) {
+  if(!taper)return halfWidth;
+  const [[x,y],[u,v],a,b]=taper,dx=u-x,dy=v-y;
+  const t=((e-x)*dx+(n-y)*dy)/(dx*dx+dy*dy);
+  return a+(b-a)*Math.max(0,Math.min(1,t));
+}
 
 interface Range { bucket:number; start:number; count:number; refs:number[]; tops:number[]; offsets:number[]; blendTops?:number[]; blends?:number[][] }
 interface SurfaceJob { refs:number[]; tops:number[]; lifts:number[]; probes:Point[]; probeBytes?:string }
@@ -155,7 +162,10 @@ export class Sidewalks {
         quad(job,curb,p.material==='concrete'?0:1,[0,0,0,0],[1,1,1],curb.tops);
       }
       if(p.buffer) {
-        const edge=(q:typeof p.a):Point=>[q.centre[0]+q.normal[0]*(q.road.halfWidth+.025),q.centre[1]+q.normal[1]*(q.road.halfWidth+.025)];
+        const edge=(q:typeof p.a):Point=>{
+          const half=halfAt(q.road,q.centre)+.025;
+          return [q.centre[0]+q.normal[0]*half,q.centre[1]+q.normal[1]*half];
+        };
         const g=surface([edge(p.a),edge(p.b),p.b.inner,p.a.inner],[.02,.02,.02,.02],`${p.run.id}-grass`,id,false);job.surfaces.push(g);grassSurfaces.add(g);
         const color=new THREE.Color(0x879361);color.r/=this.materials[0].color.r;color.g/=this.materials[0].color.g;color.b/=this.materials[0].color.b;
         quad(job,g,0,[0,0,0,0],[color.r,color.g,color.b]);
