@@ -17,3 +17,14 @@ export const ART_TAG = { building: 0x010000, landmark: 0x000100, car: 0x000001, 
 export function artTag(material: THREE.MeshLambertMaterial | THREE.MeshStandardMaterial, kind: keyof typeof ART_TAG): void {
   if (artTags.on) material.emissive.setHex(ART_TAG[kind]);
 }
+
+/** Both mail cars (code and Blender) name their paint 'Body paint': a style knows the mail car by it. */
+export function tagMailCar<T extends { root: THREE.Object3D }>(car: T): T {
+  car.root.traverse(object => {
+    const own = (object as THREE.Mesh).material;
+    for (const m of Array.isArray(own) ? own : own ? [own] : []) {
+      if (m.name === 'Body paint' && 'emissive' in m) artTag(m as THREE.MeshStandardMaterial, 'car');
+    }
+  });
+  return car;
+}

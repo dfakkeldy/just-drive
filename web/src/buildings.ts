@@ -302,7 +302,7 @@ export class Buildings {
     const part: number[] | null = artTags.on ? [] : null, roles = new WeakMap<RGB, number>();
     const as = (c: RGB, role: number): RGB => { if (!part) return c; const own: RGB = [c[0], c[1], c[2]]; roles.set(own, role); return own; };
     // A wall's role also carries the style's paint group, from the original paint. Battens and courses copy it.
-    const wallRole = (c: RGB) => ART_PART.wall + 8 * Math.min(5, Math.max(0, Math.floor(artTags.wall?.(c) ?? 0)));
+    const wallRole = (c: RGB) => ART_PART.wall + 8 * Math.min(5, Math.max(0, (Math.floor(artTags.wall?.(c) ?? 0) || 0)));
     const sameRole = (c: RGB, from: RGB): RGB => as(c, roles.get(from) ?? ART_PART.wall);
     const snowHeight: number[] | null = winter ? [] : null;
     let snowBase = 0;

@@ -50,7 +50,8 @@ function shaders(text){
     assert.match(land,/vec3 inlandWaterColor\([^)]*\) \{\s*vec4 mood/,`${id}: lakes and rivers`);
     assert.ok(land.includes('surface = mix(vec3(')&&land.includes('mark'),`${id}: road paint`);
     assert.ok(body(land,'vec3 applyFog(vec3 col, vec3 world, vec3 cam) {').includes('artMisty('),`${id}: thick fog`);
-    assert.ok(!land.includes('vec3 gravel = mix(vec3(0.200')&&land.includes('mix(0.62, 0.52, paved)'),`${id}: road shoulders`);
+    assert.ok(/gravel = [^\n]*mix\(0\.62, 0\.52, paved\)[^\n]*\n\s*albedo = mix\(albedo, gravel, shoulder/.test(land),`${id}: road shoulders are darker`);
+    assert.ok(land.includes('surface = mix(gravel, gravel * 0.72, track)')&&!/gravel = [^\n]*paved[^\n]*\n[^\n]*\n[^\n]*surface = mix\(gravel/.test(land)&&land.indexOf('mix(0.62, 0.52, paved)')>land.indexOf('surface = mix(gravel, gravel * 0.72, track)'),`${id}: a gravel road's own surface is not darkened with its shoulder`);
     assert.ok(land.includes('vec3 col = artShade('),`${id}: land light`);
     assert.ok(!land.includes('albedo * light *'),`${id}: old land light`);
     const grass=restyle(read('grass.ts'),style),rock=restyle(COAST_BLOCK_FRAG,style),far=restyle(read('far-land.ts'),style);
@@ -69,10 +70,15 @@ function onDemand(main){
   for(const file of ['art-style','art-styles'])for(const m of main.matchAll(new RegExp(`^import (?!type ).*'\\./${file}'`,'gm')))assert.fail('static import: '+m[0]);
   assert.match(main,/ART \? await import\('\.\/art-style'\)/);
   assert.match(main,/^artTags\.on = ART !== null;$/m,'labels only in a style');
-  const {artTags,artTag,ART_TAG}=load(read('art-tags.ts'),'art-tags.ts'),m={emissive:{hex:0,setHex(h){this.hex=h;}}};
+  const {artTags,artTag,ART_TAG,tagMailCar}=load(read('art-tags.ts'),'art-tags.ts'),m={emissive:{hex:0,setHex(h){this.hex=h;}}};
   artTag(m,'car');assert.equal(m.emissive.hex,0,'today\'s look gets no label');
   artTags.on=true;artTag(m,'car');assert.equal(m.emissive.hex,ART_TAG.car,'a style labels the car');artTags.on=false;
-  for(const [file,kind] of [['buildings.ts','building'],['landmarks.ts','landmark'],['car-switch.ts','car'],['ambient-traffic.ts','traffic'],['road-paint.ts','lanePaint'],['road-signs.ts','sign']])assert.ok(read(file).includes(`'${kind}')`),`${file} labels its ${kind}`);
+  for(const [file,kind] of [['buildings.ts','building'],['landmarks.ts','landmark'],['ambient-traffic.ts','traffic'],['road-paint.ts','lanePaint'],['road-signs.ts','sign']])assert.ok(read(file).includes(`'${kind}')`),`${file} labels its ${kind}`);
+  assert.ok(read('car-switch.ts').includes('return artTags.on ? tagMailCar(buildCar(mailTrim, cleanText)) : buildCar(mailTrim, cleanText);'),'the mail car is labelled only in a style');
+  const paint=(name)=>({name,emissive:{hex:0,setHex(h){this.hex=h;}}}),body=paint('Body paint'),glass=paint('Glass');
+  const car={root:{traverse(f){f({material:[body,glass]});f({});}}};
+  tagMailCar(car);assert.equal(body.emissive.hex,0,'no label on the car in today\'s look');
+  artTags.on=true;tagMailCar(car);artTags.on=false;assert.equal(body.emissive.hex,ART_TAG.car,'a style labels the car\'s paint');assert.equal(glass.emissive.hex,0,'and nothing else');
   const {outputFiles}=buildSync({stdin:{contents:"import { ART } from './art-style-choice';\nif (ART) import('./art-style');",resolveDir:dir,loader:'ts'},bundle:true,splitting:true,format:'esm',outdir:'/unused',write:false,external:['three']});
   const first=outputFiles.find(f=>f.path.endsWith('stdin.js')).text;
   assert.ok(!first.includes('artMood')&&!first.includes('conifer'),'style text or settings are in the first download');
@@ -113,8 +119,40 @@ function houseParts(text){
   assert.equal(g3.get(ART_PART.wall+24),n[ART_PART.wall],'every wall corner carries the paint group');
   assert.ok(!g3.has(ART_PART.wall),'no wall corner is left without its group');
   assert.equal(g9.get(ART_PART.wall+40),n[ART_PART.wall],'a paint group is capped at 5');
+  assert.equal(grouped(NaN).get(ART_PART.wall),n[ART_PART.wall],'a group that is not a number is group 0, still a wall');
 }
-const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')]];
+/** The real install, with three.js: fog, snow and night reach ordinary materials, labels decode, outlines fade in fog. */
+function engine(text){
+  const E=load(text+"\nexport { ShaderChunk, FogExp2, Color } from 'three';",'art-style.ts');
+  const u=v=>({value:v}),live={sunDir:u(new E.Color()),sunColor:u(new E.Color(0,0,0)),skyColor:u(new E.Color()),time:u(0),fogDensity:u(0.0003),winterCover:u(0.7)};
+  const fin=E.installArtStyle('poster',{},()=>live),C=E.ShaderChunk,scene={};
+  assert.ok(C.fog_pars_fragment.includes('#define ART_SNOW fogColor.r'),'fog carries the snow');
+  assert.match(C.fog_fragment,/^#ifndef ART_AIR\n/,'a style draws its own mist');
+  assert.match(C.opaque_fragment,/#elif defined\(ART_AIR\)\n\/\/ Plain unlit/,'unlit things, see-through ones too (desktop wires), get night and mist');
+  assert.ok(C.opaque_fragment.includes('artMisty(outgoingLight, vFogDepth, fogDensity, artM)'),'lit things get mist');
+  assert.ok(C.opaque_fragment.includes('gl_FragColor.a *= exp(-vFogDepth * artThick(fogDensity))'),'an outline fades in fog');
+  assert.match(C.opaque_fragment,/#ifndef USE_EMISSIVEMAP\n\s*bvec3 on[^\n]*\n\s*if \([^\n]*any\(on\) && !all\(on\)\)/,'a glow map or a grey glow is never a label');
+  fin.air(scene);const fog=scene.fog;
+  assert.ok(fog instanceof E.FogExp2,'the drive gets the squared fog');
+  assert.equal(fog.density,0.0003,'the fog is the game\'s own');live.fogDensity.value=0.0001;assert.equal(fog.density,0.0001,'and follows it');
+  fog.density=5;assert.equal(fog.density,0.0001,'a write to the density is ignored');assert.equal(fog.clone().density,0.0001,'a copy follows the game too');
+  const rgb=fog.color.getRGB({});assert.deepEqual([rgb.r,rgb.g],[0.7,1],'snow cover and full night');
+  live.sunColor.value=new E.Color(1,1,1);assert.equal(fog.color.getRGB({}).g,0,'no night in the sun');
+  // Every label decodes to its own kind, read the way the shader reads it (linear colour).
+  const {ART_TAG}=load(read('art-tags.ts'),'art-tags.ts'),want={building:1,landmark:2,car:3,traffic:4,lanePaint:5,sign:6};
+  for(const [kind,hex] of Object.entries(ART_TAG)){
+    const c=new E.Color().setHex(hex),ch=[c.r,c.g,c.b],on=ch.map(x=>x>0.0001);
+    assert.ok(ch.every(x=>x===0||(x>0.0001&&x<0.0006)),kind+': a label is too faint to see and above the cut');
+    const got=on[0]&&on[1]?4:on[1]&&on[2]?5:on[0]&&on[2]?6:on[0]?1:on[1]?2:3;
+    assert.ok(on.some(Boolean)&&!on.every(Boolean)&&got===want[kind],kind+' decodes as '+got);
+  }
+  // Land, rocks, sea, far hills and towers: an outline fades in fog there too.
+  const {STYLES:S}=load(read('art-styles.ts'),'art-styles.ts');
+  for(const [name,src] of [['land',TERRAIN_FRAG],['sea',SEA_FRAG],['rocks',COAST_BLOCK_FRAG],['far land',read('far-land.ts')],['towers',read('tall.ts')]]){
+    const out=E.restyle(src,S.poster);assert.ok(out.includes('artFade(vWorld)')&&!/gl_FragColor\s*=\s*vec4\([^;\n]+,\s*1\.0\);/.test(out),name+': its outline fades in fog');
+  }
+}
+const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')]];
 for(const [test,text] of parts)test(text);
 console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone');
 if(process.argv.includes('--mutations')){
@@ -128,7 +166,9 @@ if(process.argv.includes('--mutations')){
     ['roads lost',1,"onRoad * roadPaint);', ","onRoad * roadPaints);', "],
     ['1884 roads lost',1,"surface, onRoad);'","surface, onRoads);'"],
     ['roads coloured twice',1," && !out.includes('float most = max(surface.r, surface.g)')",''],
-    ['shoulders lost',1,"swap('vec3 gravel = mix(","swap('vec3 gravel  = mix("],
+    ['shoulders lost',1,"swap('    albedo = mix(albedo, gravel, shoulder * 0.85',","swap('    albedo = mix(albedo, gravel, shoulder  * 0.85',"],
+    ['gravel roads darkened with the shoulder',1,"swap('    albedo = mix(albedo, gravel, shoulder * 0.85',","swap('    surface = mix(gravel, gravel * 0.72, track);',"],
+    ['see-through wires keep no night',5,'#elif defined(ART_AIR)\n','#elif defined(ART_AIR) && defined(OPAQUE)\n'],
     ['thin fog',1,'return artMisty(col, dist, fogDensity, mood);`','return col;`'],
     ['grain kept',1,"float vnoise(vec2 p) { return ${","float vnoise(vec2 p) { return artGrain(p) + ${"],
     ['far land lost',1,"swap('vec3 silhouette","swap('vec3  silhouette"],
@@ -140,6 +180,11 @@ if(process.argv.includes('--mutations')){
     ['paint group not capped',4,'Math.min(5, ','Math.min(9, '],
     ['labels in today\'s houses',4,'const part: number[] | null = artTags.on ? [] : null','const part: number[] | null = []'],
     ['style always loaded',2,"import { ART, ART_OFFERED","import { STYLES } from './art-styles';\nimport { ART, ART_OFFERED"],
+    ['land outlines stay in fog',5,"'gl_FragColor = vec4($1, artFade(vWorld));'","'gl_FragColor = vec4($1, 1.0);'"],
+    ['the fog stops following the game',5,"get: () => live().fogDensity.value as number","get: () => 0.0003"],
+    ['a grey glow taken for a label',5,'&& any(on) && !all(on)','&& any(on)'],
+    ['a label under a glow map',5,'  #ifndef USE_EMISSIVEMAP\n','  #if 1\n'],
+    ['a broken group erases the wall',4,'(Math.floor(artTags.wall?.(c) ?? 0) || 0)','Math.floor(artTags.wall?.(c) ?? 0)'],
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
     const [test,text]=parts[part];assert.ok(text.includes(from),'mutation anchor: '+name);

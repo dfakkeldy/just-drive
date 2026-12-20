@@ -97,6 +97,13 @@ float artThick(float density) { return max(density - 0.00014, 0.0) * 28.0; }
 float artMist(float density) { return smoothstep(0.00014, 0.0003, density); }
 vec3 artMistColour(vec4 mood) { return mix(art_low(mood), vec3(artLum(art_low(mood))), 0.45); }
 vec3 artMisty(vec3 col, float dist, float density, vec4 mood) { return mix(col, artMistColour(mood), 1.0 - exp(-dist * artThick(density))); }
+// The picture's alpha is how much outline a thing gets (artInk): it fades in thick fog with the thing. A macro, so a shader
+// without fog never sees fogDensity. The water's mirror (clipped) keeps the real value.
+#if NUM_CLIPPING_PLANES == 0
+#define artFade(world) exp(-distance(world, cameraPosition) * artThick(fogDensity))
+#else
+#define artFade(world) 1.0
+#endif
 vec3 artFog(vec3 col, float amount, vec4 mood) {
   float f = clamp(amount, 0.0, 1.0);
   ${s.layers > 0 ? `float n = f * ${num(s.layers)}; f = (floor(n) + smoothstep(0.35, 0.65, fract(n))) / ${num(s.layers)};` : ''}
@@ -260,9 +267,10 @@ export function restyle(source: string, s: ArtStyle): string {
   vec3 grove = mix(mix(${land(g.conifer)}, ${land(g.gold)}, smoothstep(con - e, con + e, pick)), ${land(g.red)}, smoothstep(con + yel - e, con + yel + e, pick));
   vec3 mean = ${land(g.conifer)} * con + ${land(g.red)} * red + ${land(g.gold)} * yel;
   return mix(grove, mean, smoothstep(6.0, 30.0, sqrt(footprint.x * footprint.y)));`);
-  // The shoulder is the gravel road's own stone, darker, so the driving part stays the brightest.
-  swap('vec3 gravel = mix(vec3(0.200, 0.180, 0.150), vec3(0.300, 0.270, 0.230), grit) * (0.8 + 0.4 * speck);',
-    `vec3 gravel = ${land(s.road.gravel)} * mix(0.62, 0.52, paved) * (0.9 + 0.2 * grit);`);
+  // The shoulder is the gravel road's own stone, darker, so the driving part stays the brightest. Only the shoulder:
+  // a gravel road's own surface is made from `gravel` too, and is coloured with the roads below.
+  if (!out.includes('mix(0.62, 0.52, paved)')) swap('    albedo = mix(albedo, gravel, shoulder * 0.85',
+    `    gravel = ${land(s.road.gravel)} * mix(0.62, 0.52, paved) * clamp(artLum(gravel) / 0.2, 0.45, 1.15);\n    albedo = mix(albedo, gravel, shoulder * 0.85`);
   // Roads: one clear colour each, and whole lines. The shape, the width and the lines' places are the land's own.
   // (The 1884 land has no `roadPaint`: eras/cart-programs.ts.)
   for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
@@ -278,6 +286,8 @@ ${roadDone}`);
   swap('vec3 silhouette = vec3(0.19,0.25,0.30) * (skyColor * 0.8 + sunColor * 0.08);', `vec3 silhouette = art_far(${mood});`);
   // Thin blades get no outline: their pixels carry 0 in the picture's alpha, which the picture pass reads.
   if (source.includes('applyFog(paint * light, vWorld')) swap('gl_FragColor = vec4(col, 1.0);', 'gl_FragColor = vec4(col, 0.0);');
+  // Land, rocks, sea, far hills and towers: an outline fades in the fog with its thing, as on ordinary materials.
+  if (source.includes('applyFog(') && source.includes('vWorld')) out = out.replace(/gl_FragColor\s*=\s*vec4\(([^;\n]+),\s*1\.0\);/g, 'gl_FragColor = vec4($1, artFade(vWorld));');
   return out;
 }
 
@@ -292,9 +302,10 @@ const AIR = `
 #endif
 `;
 class Air extends THREE.FogExp2 {
-  constructor(live: () => ArtLight) {
+  constructor(private readonly live: () => ArtLight) {
     super(0, 0);
-    Object.defineProperty(this, 'density', { get: () => live().fogDensity.value as number });
+    // The game sets the density on its own uniform; a write here is ignored.
+    Object.defineProperty(this, 'density', { get: () => live().fogDensity.value as number, set: () => {} });
     this.color.getRGB = target => {
       const { sunColor, winterCover } = live(), sun = sunColor.value as THREE.Color;
       const k = THREE.MathUtils.clamp((0.2126 * sun.r + 0.7152 * sun.g + 0.0722 * sun.b - 0.03) / 0.52, 0, 1);
@@ -302,6 +313,7 @@ class Air extends THREE.FogExp2 {
       return target;
     };
   }
+  clone(): this { return new Air(this.live) as this; }
 }
 
 /** The lit three.js materials. `directionalLights[0]` is the sun. A room has lamps and windows of its own, so its
@@ -323,12 +335,15 @@ const OPAQUE = /* glsl */ `
   vec4 artM = artMood(artSun, artSky);
   // What the thing is (art-tags.ts): 1 a house, 2 a landmark such as the church, 3 the player's car, 4 passing traffic,
   // 5 measured lane paint, 6 a road sign, 0 not known.
+  // A label is never all three channels and never under a glow map; those keep their glow.
   float artKind = 0.0;
-  if (max(emissive.r, max(emissive.g, emissive.b)) < 0.0006) {
-    bvec3 on = greaterThan(emissive, vec3(0.0001));
-    artKind = on.r && on.g ? 4.0 : on.g && on.b ? 5.0 : on.r && on.b ? 6.0 : on.r ? 1.0 : on.g ? 2.0 : on.b ? 3.0 : 0.0;
+  #ifndef USE_EMISSIVEMAP
+  bvec3 on = greaterThan(emissive, vec3(0.0001));
+  if (max(emissive.r, max(emissive.g, emissive.b)) < 0.0006 && any(on) && !all(on)) {
+    artKind = on.r && on.g ? 4.0 : on.g && on.b ? 5.0 : on.r && on.b ? 6.0 : on.r ? 1.0 : on.g ? 2.0 : 3.0;
     totalEmissiveRadiance -= emissive;
   }
+  #endif
   #ifdef ART_AIR
   artM.w = ART_SNOW;   // snow on the ground, 0 to 1
   #endif
@@ -344,8 +359,8 @@ const OPAQUE = /* glsl */ `
   #endif
 }
 #endif
-#elif defined(ART_AIR) && defined(OPAQUE)
-// Plain unlit things: wires, posts and lit windows. At night a dark one must not be lighter than the sky behind it.
+#elif defined(ART_AIR)
+// Plain unlit things: wires, posts, lit windows, smoke and rain. Some are see-through (on desktop the wires are). At night a dark one must not be lighter than the sky behind it.
 outgoingLight *= mix(1.0, 0.25, ART_NIGHT * (1.0 - smoothstep(0.03, 0.10, artLum(outgoingLight))));
 outgoingLight = artMisty(outgoingLight, vFogDepth, fogDensity, vec4(0.0, ART_NIGHT, 1.0 - ART_NIGHT, 0.0));
 #endif
