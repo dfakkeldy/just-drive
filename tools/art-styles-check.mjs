@@ -49,6 +49,8 @@ function shaders(text){
       assert.match(body(sea,head),/^\s*vec4 mood/,`${id}: the sea, ${head}`);
     assert.match(land,/vec3 inlandWaterColor\([^)]*\) \{\s*vec4 mood/,`${id}: lakes and rivers`);
     assert.ok(land.includes('surface = mix(vec3(')&&land.includes('mark'),`${id}: road paint`);
+    assert.ok(body(land,'vec3 applyFog(vec3 col, vec3 world, vec3 cam) {').includes('artMisty('),`${id}: thick fog`);
+    assert.ok(!land.includes('vec3 gravel = mix(vec3(0.200')&&land.includes('mix(0.62, 0.52, paved)'),`${id}: road shoulders`);
     assert.ok(land.includes('vec3 col = artShade('),`${id}: land light`);
     assert.ok(!land.includes('albedo * light *'),`${id}: old land light`);
     const grass=restyle(read('grass.ts'),style),rock=restyle(COAST_BLOCK_FRAG,style),far=restyle(read('far-land.ts'),style);
@@ -101,6 +103,8 @@ if(process.argv.includes('--mutations')){
     ['roads lost',1,"onRoad * roadPaint);', ","onRoad * roadPaints);', "],
     ['1884 roads lost',1,"surface, onRoad);'","surface, onRoads);'"],
     ['roads coloured twice',1," && !out.includes('float most = max(surface.r, surface.g)')",''],
+    ['shoulders lost',1,"swap('vec3 gravel = mix(","swap('vec3 gravel  = mix("],
+    ['thin fog',1,'return artMisty(col, dist, fogDensity, mood);`','return col;`'],
     ['grain kept',1,"float vnoise(vec2 p) { return ${","float vnoise(vec2 p) { return artGrain(p) + ${"],
     ['far land lost',1,"swap('vec3 silhouette","swap('vec3  silhouette"],
     ['one sea lost',1,"depthHint, float footprint) {'","depthHint, float foot) {'"],

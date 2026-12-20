@@ -531,6 +531,7 @@ if (dynamicWeather) {
   }
   if (wetness) shared.rainWet = { value: wetness };
 }
+artFinish?.air(scene);   // a style's fog, snow and night reach trees, cars and houses
 let precipitationMesh = falling ? precipitation(falling, initialPrecipAmount, LOW, shared.time, shared.skyColor, dynamicWeather) : null;
 if (precipitationMesh && liveReading) {
   const w = windVector(liveReading.windKmh, liveReading.windDirDeg);
