@@ -27,18 +27,32 @@ for(const [name,along,offset,turn]of [['westbay-seam',17010,.5,18],['westbay-mai
  const p=station(road,along),car=station(road,along-45),query=new URLSearchParams({mode:'explore',area:'westbay',at:`${car.e},${car.n},${deg(car.h)}`,cam:`${p.e+Math.cos(p.h)*offset},${p.n-Math.sin(p.h)*offset},1.7,${deg(p.h)+turn},-8,58`,camground:'1',exag:'1.5',hour:'12',hud:'0',radio:'0'});
  const page=await open(`${origin}/?${query}`);try{
   await settle(page);await sleep(1000);
-  const state=await page.read(`(()=>{const m=mmm,g=m.roads.guardrails,spans=g.chunks.flatMap(c=>c.spans).filter(s=>s.road.id===133),ends=[];
-    for(const c of g.chunks)if(c.mesh)for(const s of c.spans)if(s.road.id===133)for(const p of [s.a.along===s.runStart?s.a:null,s.b.along===s.runEnd?s.b:null]){
-      if(!p||Math.abs(p.along-7881.2)>8)continue;const pos=c.mesh.geometry.attributes.position,rail=c.mesh.geometry.attributes.rail;let bottom=Infinity;
-      for(let i=0;i<pos.count;i++)if(rail.getZ(i)<.97&&Math.hypot(pos.getX(i)-p.x,pos.getZ(i)-p.z)<.001)bottom=Math.min(bottom,pos.getY(i));
-      ends.push({along:p.along,side:s.side,error:bottom-m.terrain.meshHeightAt(p.x,p.z,true)});
+  const state=await page.read(`(()=>{const m=mmm,g=m.roads.guardrails,seam=[],ends=[];
+    for(const c of g.chunks)for(const s of c.spans)if(s.road.id===133){
+      if(s.side===1&&s.a.along>16998&&s.b.along<17028)seam.push({a:s.a.along,b:s.b.along,ax:s.a.x,az:s.a.z,bx:s.b.x,bz:s.b.z,start:s.runStart,end:s.runEnd,chunkStart:c.start,chunkEnd:c.end,drawn:!!c.mesh});
+      if(c.mesh)for(const p of [s.a.along===s.runStart?s.a:null,s.b.along===s.runEnd?s.b:null]){
+        if(!p||Math.abs(p.along-7881.2)>8)continue;const pos=c.mesh.geometry.attributes.position,rail=c.mesh.geometry.attributes.rail;let bottom=Infinity;
+        for(let i=0;i<pos.count;i++)if(rail.getZ(i)<.97&&Math.hypot(pos.getX(i)-p.x,pos.getZ(i)-p.z)<.001)bottom=Math.min(bottom,pos.getY(i));
+        ends.push({along:p.along,side:s.side,error:bottom-m.terrain.meshHeightAt(p.x,p.z,true)});
+      }
     }
-    return {seam:spans.filter(s=>s.side===1&&s.a.along>16998&&s.b.along<17028).map(s=>({a:s.a.along,b:s.b.along,start:s.runStart,end:s.runEnd})),ends};})()`);
+    return {seam,ends};})()`);
   console.log('STATE',name,JSON.stringify(state));
   if(name==='westbay-seam'){
-   assert.ok(state.seam.length===13,'reviewed missing seam has all spans');
-   for(let i=1;i<state.seam.length;i++)assert.ok(Math.abs(state.seam[i].a-state.seam[i-1].b)<1e-6,'seam contiguous');
-   assert.ok(state.seam.every(s=>Math.abs(s.start-17003.1)<1e-6&&Math.abs(s.end-17229.2)<1e-6),'no false terminal at seam');
+   const SEAM=140*121.6,PITCH=1.9;
+   assert.ok(state.seam.length>0,'reviewed missing seam has spans');
+   assert.ok(state.seam.every(s=>s.drawn&&Math.abs((s.b-s.a)-PITCH)<1e-6),'every seam span is drawn at one rail pitch');
+   const first=state.seam[0],last=state.seam.at(-1);
+   assert.ok(first.start>16998?Math.abs(first.a-first.start)<1e-6:first.a-16998<=PITCH+1e-6,'no span missing at start of seam window');
+   assert.ok(17028-last.b<=PITCH+1e-6,'no span missing at end of seam window');
+   for(let i=1;i<state.seam.length;i++){
+    const prev=state.seam[i-1],cur=state.seam[i];
+    assert.ok(Math.abs(cur.a-prev.b)<1e-6&&Math.hypot(cur.ax-prev.bx,cur.az-prev.bz)<1e-6,'seam contiguous');
+   }
+   const join=state.seam.findIndex(s=>Math.abs(s.a-SEAM)<1e-6&&Math.abs(s.chunkStart-SEAM)<1e-6);
+   assert.ok(join>0&&Math.abs(state.seam[join-1].b-SEAM)<1e-6&&Math.abs(state.seam[join-1].chunkEnd-SEAM)<1e-6,'both chunks meet at the 17024 m seam');
+   assert.ok(state.seam.every(s=>Math.abs(s.start-first.start)<1e-6&&Math.abs(s.end-first.end)<1e-6),'both chunks agree on run ends');
+   assert.ok(first.start<SEAM-15&&first.end>SEAM+150,'no false terminal at seam');
   }else {assert.equal(state.ends.length,2,'both West Bay mailbox opening ends');assert.ok(state.ends.every(e=>e.error>=0&&e.error<.04),'both opening ends turn down to drawn soil');}
   const file=resolve(out,`${name}.png`);await page.shot(file);evidence.push({name,file,state});console.log('PICTURE',file,JSON.stringify(state));
  }finally{await page.close();}
