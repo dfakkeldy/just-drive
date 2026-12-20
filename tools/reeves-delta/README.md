@@ -13,11 +13,22 @@ python3 tools/reeves-delta-check.py --land-root "$COPY"
 python3 tools/reeves-delta/roadside.py rollback "$DELTA" "$COPY"
 ```
 
-Keep the backup with the package. The roadside receipt lists every added
-cell by row-major index. Each polygon in roadside.json uses metres along
+Keep the backup with the package. Verify checks all seven originals after
+install. The roadside receipt pins the pavement index, origin and paved
+fields. It lists added and removed cells by row-major index. Each polygon in roadside.json uses metres along
 the surveyed centre line and signed metres across it, positive northeast.
 The first polygon to cover an empty cell centre gets credit for it.
-Roads, buildings and both sidewalk meshes exclude cells.
+The removal polygon clears only the 14 cells in the planted bands.
+Roads, buildings, tree beds and both sidewalk meshes exclude cells.
+The service drive alone can cover its two track sections (759 and 883).
+
+The joint table in sections.json fits the two walks to the terrain. Each
+range gives the start, end and cuts in metres along the original walk.
+Each cut gives the distance on the inner edge, the distance on the outer
+edge and an optional lateral shift. Short joints follow changes of slope.
+The southwest kerb drops to 8 cm near the steep east end. The sidewalk
+check runs the game solver on both files and checks both long edges
+where they cross each terrain triangle.
 
 ## Full delta from the narrow street
 
