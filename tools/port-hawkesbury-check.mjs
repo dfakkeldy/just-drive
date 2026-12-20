@@ -5,7 +5,14 @@ import {existsSync,readFileSync} from 'node:fs';
 import {PortHawkesburySite,PH_PLACES,PH_ITEMS,PH_SIGNS,PH_LOTS,PH_PADS,PH_GROUPS,GARAGE_APRON,PLACE_VEHICLES,PAVED_ORIGIN,PAVED_TILE,PAVED_RES,PAVED_SIDE,aimDrops,layoutLot,lotSolids,parkedPose,lotToMap,lotBox,pavedKeys,pavedTest,toMap,toLocal,inLot,outline,inRing,segDist,STALL_W,STALL_D} from '../web/src/port-hawkesbury-site.ts';
 import {CORNER_SLACK} from '../web/src/site-solids.ts';
 import {pushOut,PARKED_SIZE} from '../web/src/parked.ts';
-import {groupPoints} from '../web/src/port-hawkesbury.ts';
+import {gunzipSync} from 'node:zlib';
+import {applyBuildingFoundations} from '../web/src/buildings.ts';
+import {applyPropertyLooks} from '../web/src/property-looks.ts';
+import {readWalkPlan,restoreSelectedWalk} from '../web/src/sidewalks-cache.ts';
+import {piecePolygon,overlaps} from '../web/src/sidewalk-layout.ts';
+import {Kit} from '../web/src/site-kit.ts';
+import {streetFronts} from '../web/src/port-hawkesbury-fronts.ts';
+import {buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const AREA='data/baked/areas/pointtupper/';
 const manifest=read(AREA+'manifest.json'),site=new PortHawkesburySite(manifest.village);
@@ -157,4 +164,94 @@ const west=bearing(westMid,'Sydney Road'),south=bearing(southMid,'Granville Stre
 assert.ok(west.d<25&&off(west.az,g.az-90)<25,`the west wall faces Sydney Rd (${west.az.toFixed(0)} vs ${g.az-90})`);
 assert.ok(named(westMid,'Sydney Road')<named(westMid,'Granville Street'),'Sydney Rd is the west wall\'s road');
 assert.ok(south.d<40&&off(south.az,g.az+180)<35,`the south gable faces Granville St (${south.az.toFixed(0)} vs ${g.az+180})`);
+// 7. Check the actual street meshes against the boxes after floor and look corrections.
+await applyBuildingFoundations(baked,readFileSync(AREA+'buildings.json','utf8'),read(AREA+'building-foundations.json'));
+const walls=applyPropertyLooks('pointtupper',site.buildings(baked)).buildings;
+const byId=id=>walls.find(b=>b.id===id);
+assert.deepEqual([byId(100).eave,byId(100).ridge,byId(3071).eave],[5.4,8.4,3]);
+assert.ok(byId(100).floorGround>byId(100).ground);
+const poles=read(AREA+'props.json').poles.map(p=>[p.x,p.y]);
+const modern=readFileSync('web/src/main.ts','utf8');
+assert.match(modern,/hawkesburySite = ERA\.modern && AREA\.hawkesbury/);
+assert.match(modern,/new part\.PortHawkesbury\([^;]*mappedBuildings, drawnBuildings/);
+// LOW takes a mean colour from the canvas. Its value has no bearing on mesh counts.
+globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},createLinearGradient:()=>({addColorStop(){}}),
+ getImageData:()=>({data:new Uint8ClampedArray([255,255,255,255])})})})};
+for(const low of [true,false]){
+ const packed=read(AREA+'sidewalks-'+(low?'low':'desktop')+'.json');
+ const walk=JSON.parse(gunzipSync(Buffer.from(packed.payload,'base64')));
+ const plan=readWalkPlan(low?restoreSelectedWalk(walk):walk,low);
+ const walks=plan.pieces.map(piecePolygon).concat(plan.furniture.map(f=>f.polygon));
+ const surveyed=[...poles,...plan.poleMoves.map(p=>p.to)];
+ let triangles=0,draws=0,gaps=[],roadMin=Infinity;
+ for(const name of ['reeves','plaza']){
+  const hall=name==='reeves',land={walls,exag:1,seaLevel:0},ground=()=>hall?42:35;
+  const kit=new Kit(low,V,ground,true),solids=streetFronts(kit,name,site,land);
+  assert.deepEqual([...kit.parts.keys()],[null],'only the existing paint material');
+  const parts=kit.parts.get(null),counts=parts.reduce((sum,g)=>sum+g.attributes.position.count/3,0);
+  const vertices=g=>Array.from({length:g.attributes.position.count},(_,i)=>{
+   const p=g.attributes.position;return [...toMapW(p.getX(i),p.getZ(i)),p.getY(i)];
+  });
+  const quads=parts.filter(g=>g.attributes.position.count===6).map(vertices);
+  // Each skin is planar. All four corners must span the right wall, from floor to eave.
+  function checkWall(id,turn,short=false){
+   const b=byId(id),end=turn%180!==0,half=(end?b.width:b.length)/2,face=(end?b.length:b.width)/2;
+   const lo=short?half-(b.length-byId(3276).length):-half;
+   const frame={e:b.x,n:b.y,az:b.axisDeg+turn},floor=b.floorGround??b.ground;
+   const local=q=>q.map(([e,n,y])=>{const [x,z]=toLocal(frame,e,n);return [x,y-floor,z-face];});
+   const close=(a,b)=>Math.abs(a-b)<0.002;
+   const skin=quads.map(local).find(q=>[lo,half].every(x=>[0,b.eave].every(y=>q.some(p=>close(p[0],x)&&close(p[1],y))))&&q.every(p=>Math.abs(p[2])<1));
+   assert.ok(skin,`skin missing at ${id}, turn ${turn}`);
+   for(const [,,gap] of skin){
+    assert.ok(gap>=0.04&&gap<=0.25,`skin offset ${gap} at ${id}`);
+    assert.ok(gap>=0.065+0.04,'skin clears generic trim and panes');
+    gaps.push(gap);
+   }
+  }
+  if(hall){
+   for(const [id,turn] of [[3276,0],[3276,-90],[3276,90],[3274,90],[3274,-90],[206,90],[3275,90],[3277,0],[3279,90],[3279,180]])checkWall(id,turn);
+   checkWall(3274,0,true);
+   assert.equal(quads.filter(q=>q[1][2]===q[0][2]&&Math.abs(Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])-2.44)<0.002&&
+    Math.abs(q[0][2]-(byId(3276).floorGround??byId(3276).ground)-0.44)<0.002).length,11,'tall gallery bays');
+  }else{
+   checkWall(100,180);
+   for(const turn of [90,180,-90])checkWall(3071,turn);
+   const gables=parts.filter(g=>g.attributes.position.count===3);
+   const eave=byId(100).floorGround+byId(100).eave;
+   assert.equal(gables.filter(g=>Math.abs(vertices(g)[0][2]-eave+0.23)<0.002).length,12,'six pairs of eave gables');
+   assert.equal(gables.length,19,'six door hoods and the portico');
+   assert.ok(parts.some(g=>g.attributes.normal.array.some((v,i)=>i%3===1&&Math.abs(v)>0.6&&g.attributes.snowHeight.getX(Math.floor(i/3))>5)),'winter roof');
+  }
+  assert.equal(solids.length,hall?6:10,hall?'four poles and two step strips':'five columns');
+  for(const s of solids){
+   const polygon=corners(s).slice(1),centre=toMapW(s.x,s.z);
+   const gap=roadGap(...centre)-Math.hypot(s.half,s.halfWidth);
+   roadMin=Math.min(roadMin,gap);
+   assert.ok(gap>0.8,'front solid off road');
+   assert.ok(!walks.some(w=>overlaps(polygon,w)),'front solid off walk');
+   assert.ok(surveyed.every(([e,n])=>Math.hypot(e-centre[0],n-centre[1])>Math.hypot(s.half,s.halfWidth)+0.65),'front solid off pole');
+  }
+  // Every grounded part, including the lowest stair tread, sits inside a collision rectangle.
+  const grounded=parts.filter(g=>vertices(g).some(p=>p[2]<ground()));
+  assert.ok(grounded.length>=(hall?8:5));
+  for(const g of grounded)for(const [e,n] of vertices(g))assert.ok(solids.some(s=>{
+   const [x,z]=toLocal({e:s.x+V[0],n:V[1]-s.z,az:s.heading*180/Math.PI},e,n);
+   return Math.abs(x)<=s.half+0.002&&Math.abs(z)<=s.halfWidth+0.002;
+  }),'collision covers grounded part');
+  const raised=new Kit(low,V,ground,true);
+  streetFronts(raised,name,site,{...land,exag:1.5,seaLevel:2});
+  const anchor=byId(hall?3276:100),floor=anchor.floorGround??anchor.ground;
+  const first=vertices(raised.parts.get(null)[0]);
+  assert.ok(Math.abs(Math.min(...first.map(p=>p[2]))-(2+(floor-2)*1.5))<0.002,'floor follows the exaggerated land');
+  const build=fronts=>buildGroup(name,site,ground,low,roads,baked,paved,{},true,fronts);
+  const before=build(),after=build(land);
+  assert.deepEqual([...before.models.keys()],[...after.models.keys()]);
+  assert.deepEqual(after.solids.slice(before.solids.length),solids);
+  assert.equal(after.triangles-before.triangles,counts);
+  triangles+=counts;draws+=after.meshes-before.meshes;
+ }
+ assert.equal(draws,0);assert.ok(triangles<=(low?2500:7000));
+ console.log(`Fronts ${low?'LOW':'HIGH'}: +${triangles} triangles, +${draws} draws, gaps ${Math.min(...gaps).toFixed(4)}..${Math.max(...gaps).toFixed(4)} m, road clearance >= ${(Math.floor(roadMin*100)/100).toFixed(2)} m`);
+}
+
 console.log(`PASS port-hawkesbury: 7 baked records replaced, ${site.solids.length} solids at least ${worst.toFixed(2)} m off every carriageway, lots ${JSON.stringify(summary)}`);
