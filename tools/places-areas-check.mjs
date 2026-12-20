@@ -22,6 +22,8 @@ import { JudiqueVillageSite, VILLAGE_ITEMS } from '../web/src/judique-village-si
 import { FESTOONS, MAIN_ITEMS, MabouMainSite, SIDEWALK, STREET_LAMPS } from '../web/src/mabou-main-site.ts';
 import { MaryvilleStoreSite } from '../web/src/maryville-store-site.ts';
 import { DepotSite } from '../web/src/depot-site.ts';
+import { DRIVE_IN_SITES } from '../web/src/drive-in-rules.ts';
+import { DriveInSite } from '../web/src/drive-in-site.ts';
 import { mineRoadEnd } from '../web/src/mine-site.ts';
 import { PorchSite } from '../web/src/porch-site.ts';
 import { DrLaneSite } from '../web/src/drlane-site.ts';
@@ -45,7 +47,7 @@ const MIN_SITE = 150, MIN_PLACE = 150, EDGE = 120, START_EDGE = 12;
 
 // Every site file the game has is one that this check knows. A new hand-built site must be added below.
 {
-  const known = ['airport-site.ts', 'blackstone-site.ts', 'brook-village-site.ts', 'church-site.ts', 'coast-site.ts', 'depot-site.ts', 'drlane-site.ts', 'fishing-site.ts', 'home-site.ts', 'judique-village-site.ts', 'mabou-main-site.ts', 'maryville-store-site.ts', 'mine-site.ts', 'porch-site.ts',
+  const known = ['airport-site.ts', 'blackstone-site.ts', 'brook-village-site.ts', 'church-site.ts', 'coast-site.ts', 'depot-site.ts', 'drive-in-site.ts', 'drlane-site.ts', 'fishing-site.ts', 'home-site.ts', 'judique-village-site.ts', 'mabou-main-site.ts', 'maryville-store-site.ts', 'mine-site.ts', 'porch-site.ts',
     'port-hawkesbury-site.ts', 'porthood-gas-site.ts', 'prince-site.ts', 'quarry-site.ts', 'yard-dog-site.ts', 'yard-site.ts'];
   assert.deepEqual(readdirSync(`${root}/web/src`).filter(n => /-site\.ts$/.test(n)).sort(), known, 'a hand-built site was added or removed: teach tools/places-areas-check.mjs its position');
 }
@@ -79,6 +81,11 @@ function handBuiltSites() {
   fromGame('Port Hawkesbury buildings', tupper, new PortHawkesburySite(tupper).clear);
   for (const [e, n] of [PH_ITEMS.hardwareHydrant, ...PH_ITEMS.garageLamps]) point('Port Hawkesbury items', e, n);
   fromGame('airport', tupper, [new AirportSite(tupper).box]);
+  for (const spec of DRIVE_IN_SITES) {
+    const v = spec.area === 'mabou' ? mv : tupper;
+    const dSite = new DriveInSite(spec, v);
+    fromGame(spec.name, v, [dSite.box, ...dSite.clear]);
+  }
   sites.push({ name: 'coast', box: [...COAST_BOX] });
   const porch = PorchSite.find(read(`${baked}/terrain/buildings.json`).buildings);
   if (porch) { const site = new PorchSite(porch, mv); fromGame('porch', mv, [site.box, ...site.clear]); }
