@@ -730,12 +730,57 @@ function verifyAll(mutants = {}) {
   paintSiteSurface(bakedRoadSample, 0, eraseSurf, 128, 0.1, 0.05);
   assert.equal(bakedRoadSample[2], 0, 'paintSiteSurface(replaceRoad, kind=0) clears baked road to grass');
 
+  // Old Highway 19 alignment at (624078.20, 5056207.98) lies 6.52 m from realigned Highway 19.
+  // Because futureRoadSurface keeps a 5.5 m outer distance ramp so coarse 4 m grid texels cover
+  // every road shoulder without clipping, this point receives a signed Highway 19 distance sample
+  // rather than kind === 0. That replaces the old kind === 0 rule: we verify instead that the
+  // terrain shader (shaders.ts:1091-1105, 1221) draws pure grass here (onRoad === 0, shoulder === 0)
+  // across every near-player grid (1 m, 2 m, 4 m) with a generous 0.80 m antialias width (margin > 1.0 m).
   const [old19x, old19z] = toWorld(624078.20, 5056207.98);
   const old19Surf = mutants.keepOldHwy19 ? null : futureRoadSurface(old19x, old19z, village);
-  assert.ok(old19Surf && old19Surf.kind === 0 && old19Surf.replaceRoad === true, 'old Highway 19 approach at (624078.20, 5056207.98) cleared to grass');
-  const old19Painted = new Uint8ClampedArray([128, 72, 1, 0]);
-  paintSiteSurface(old19Painted, 0, old19Surf, 128, 0.1, 0.05);
-  assert.equal(old19Painted[2], 0, 'painted old Highway 19 sample cleared to grass (kind 0)');
+  assert.ok(old19Surf && old19Surf.replaceRoad === true, 'old Highway 19 approach at (624078.20, 5056207.98) replaced by futureRoadSurface');
+  const smoothstep01 = (e0, e1, v) => {
+    const u = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
+    return u * u * (3 - 2 * u);
+  };
+  const evalRoadShader = (e, n, mpp, aa) => {
+    const sampleBuf = (te, tn) => {
+      const buf = new Uint8ClampedArray([255, 0, 0, 0]);
+      const s = mutants.keepOldHwy19 ? null : futureRoadSurface(...toWorld(te, tn), village);
+      if (s) {
+        const adj = mutants.wideHwy19 && s.kind === 1 ? { ...s, half: 4.5 } : s;
+        paintSiteSurface(buf, 0, adj, 128, 0.1, 0.05);
+      }
+      return buf;
+    };
+    const e0 = Math.floor(e / mpp) * mpp, n0 = Math.floor(n / mpp) * mpp;
+    const fx = (e - e0) / mpp, fy = (n - n0) / mpp;
+    const qa = sampleBuf(e0, n0), qb = sampleBuf(e0 + mpp, n0);
+    const qc = sampleBuf(e0, n0 + mpp), qd = sampleBuf(e0 + mpp, n0 + mpp);
+    const sa = qa[2] > 0 ? (qa[0] - 128) * 0.1 : 13.0, sb = qb[2] > 0 ? (qb[0] - 128) * 0.1 : 13.0;
+    const sc = qc[2] > 0 ? (qc[0] - 128) * 0.1 : 13.0, sd = qd[2] > 0 ? (qd[0] - 128) * 0.1 : 13.0;
+    const code = b => (b & 15) + (b >= 128 ? 128 : 0);
+    const oneRoad = qa[2] > 0 && code(qa[2]) === code(qb[2]) && code(qa[2]) === code(qc[2]) && code(qa[2]) === code(qd[2])
+      && qa[1] === qb[1] && qa[1] === qc[1] && qa[1] === qd[1]
+      && Math.max(Math.abs(sa - sb), Math.abs(sa - sc), Math.abs(sd - sb), Math.abs(sd - sc)) < 1.6 * mpp + 0.2;
+    const rsigned = (sa * (1 - fx) + sb * fx) * (1 - fy) + (sc * (1 - fx) + sd * fx) * fy;
+    const rdist = oneRoad
+      ? Math.abs(rsigned)
+      : (Math.abs(sa) * (1 - fx) + Math.abs(sb) * fx) * (1 - fy) + (Math.abs(sc) * (1 - fx) + Math.abs(sd) * fx) * fy;
+    const rk = fx < 0.5 ? (fy < 0.5 ? qa : qc) : (fy < 0.5 ? qb : qd);
+    const rhalf = rk[1] * 0.05, rkind = rk[2] & 15;
+    if (rkind === 0 || rdist >= 11.5) return { rkind, rhalf, rdist, onRoad: 0, shoulder: 0, margin: Infinity };
+    const paved = rkind <= 2 ? 1 : 0;
+    const onRoad = 1 - smoothstep01(rhalf - aa, rhalf + aa, rdist);
+    const shoulder = (1 - smoothstep01(rhalf + (paved ? 1.3 : 0.5), rhalf + (paved ? 1.9 : 1.1) + aa, rdist)) * (1 - onRoad);
+    return { rkind, rhalf, rdist, onRoad, shoulder, margin: rdist - (rhalf + (paved ? 1.9 : 1.1)) };
+  };
+  for (const mpp of [1, 2, 4]) {
+    const drawn = evalRoadShader(624078.20, 5056207.98, mpp, 0.80);
+    assert.equal(drawn.onRoad, 0, `old Highway 19 draws no asphalt on ${mpp} m grid`);
+    assert.equal(drawn.shoulder, 0, `old Highway 19 draws no shoulder on ${mpp} m grid with aa=0.80 m (rdist=${drawn.rdist.toFixed(2)}, rhalf=${drawn.rhalf.toFixed(2)}, margin=${drawn.margin.toFixed(2)} m)`);
+    assert.ok(drawn.margin >= 0.80, `old Highway 19 grass margin on ${mpp} m grid >= 0.80 m (got ${drawn.margin.toFixed(2)} m)`);
+  }
 
   // 8b. Signed road-field distances cross zero cleanly (no broken yellow diamonds), plainPaint bit 64 suppresses duplicate
   //     shader lines on Highway 104 / Roundabout / Highway 105, and smooth outer distance ramps prevent jagged edges.
@@ -766,14 +811,73 @@ function verifyAll(mutants = {}) {
     paintSiteSurface(rBuf, 0, { ...rSurf, signedDist: rSigned, plainPaint: mutants.dropPlainPaint ? false : rSurf.plainPaint }, 128, 0.1, 0.05);
     assert.ok(lBuf[0] < 128 && rBuf[0] > 128, `${label} road field R byte crosses zero=128 (${lBuf[0]} .. ${rBuf[0]})`);
     assert.equal(lBuf[2], expectPlain ? 65 : 1, `${label} road field flags byte matches expected plainPaint=${expectPlain}`);
-    // Outer distance ramp extends smoothly beyond the 1.9 m gravel shoulder edge (no jagged edge cutoff).
+    // Outer distance ramp extends smoothly at least 4.5 m beyond asphalt edge (so 4 m coarse-grid texels never clip shoulders).
     const hw = lSurf.half;
-    for (const extra of [2.1, 2.6]) {
+    for (const extra of [2.5, 4.5]) {
       const [ox, oz] = toWorld(ce + rampSide * leftE * (hw + extra), cn + rampSide * leftN * (hw + extra));
       const oSurf = mutants.shortOuterRamp ? { dist: 99, half: 0, kind: 0, replaceRoad: true } : futureRoadSurface(ox, oz, village);
       assert.ok(oSurf && oSurf.kind > 0 && oSurf.dist >= hw + extra - 0.6, `${label} outer ramp smooth at hw+${extra} m (got kind=${oSurf?.kind} dist=${oSurf?.dist?.toFixed(2)})`);
     }
   }
+
+  // 8b2. Coarse-grid shoulder nearest-texel coverage (1 m L8, 2 m L7, 4 m L6):
+  //      Because shaders.ts takes road kind from the nearest texel, every shoulder point on every
+  //      new road edge must land on a nearest texel that carries a road sample (kind > 0).
+  const querySurfaceWithRamp = (e, n) => {
+    const s = futureRoadSurface(...toWorld(e, n), village);
+    if (mutants.ramp2_8 && s && s.kind > 0 && s.kind <= 2 && s.dist > s.half + 2.8) return null;
+    return s;
+  };
+  // Sol's Highway 104 shoulder point (624090.1, 5056094.1) -> 4 m nearest texel (624092, 5056096).
+  const solTexelSurf = querySurfaceWithRamp(Math.round(624090.1 / 4) * 4, Math.round(5056094.1 / 4) * 4);
+  assert.ok(solTexelSurf && solTexelSurf.kind > 0, 'Highway 104 shoulder (624090.1, 5056094.1) nearest 4 m texel (624092, 5056096) has a road sample');
+
+  const shoulderTexelMisses = [];
+  const rbRef = FUTURE_PH.roundabout;
+  for (const mpp of [1, 2, 4]) {
+    for (let a = 0; a < 72; a++) {
+      const ang = (a / 72) * Math.PI * 2;
+      for (const extra of [0.2, 0.7, 1.3, 1.85]) {
+        const r = rbRef.outerRadius + extra;
+        const e = rbRef.e + Math.cos(ang) * r, n = rbRef.n + Math.sin(ang) * r;
+        const te = Math.round(e / mpp) * mpp, tn = Math.round(n / mpp) * mpp;
+        const s = querySurfaceWithRamp(te, tn);
+        if (!s || s.kind === 0) shoulderTexelMisses.push(`mpp=${mpp} roundabout extra=${extra} texel=(${te},${tn})`);
+      }
+    }
+    for (const road of FUTURE_PH.roads) {
+      if (road.id === 950001) continue;
+      const pts = road.pts;
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const tot = cum[cum.length - 1] || 1;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [e0, n0] = pts[i], [e1, n1] = pts[i + 1];
+        const len = Math.hypot(e1 - e0, n1 - n0);
+        if (len < 1e-6) continue;
+        const leftE = -(n1 - n0) / len, leftN = (e1 - e0) / len;
+        const steps = Math.max(1, Math.ceil(len / 2.0));
+        for (let st = 0; st <= steps; st++) {
+          const f = st / steps, sDist = cum[i] + len * f;
+          if (road.spliceStart && sDist < mpp + 1.0) continue;
+          if (road.spliceEnd && tot - sDist < mpp + 1.0) continue;
+          const ce = e0 + (e1 - e0) * f, cn = n0 + (n1 - n0) * f;
+          if (road.elevatedSpan && Math.abs(overpassLocal(ce, cn).u) < ov.portalHalfSpan + 5.5 + mpp) continue;
+          const t = sDist / tot;
+          const hw = road.widthAt ? road.widthAt(t) : road.halfWidth;
+          for (const side of [-1, 1]) {
+            for (const extra of [0.2, 0.7, 1.3, 1.85]) {
+              const e = ce + side * leftE * (hw + extra), n = cn + side * leftN * (hw + extra);
+              const te = Math.round(e / mpp) * mpp, tn = Math.round(n / mpp) * mpp;
+              const s = querySurfaceWithRamp(te, tn);
+              if (!s || s.kind === 0) shoulderTexelMisses.push(`mpp=${mpp} road=${road.id} t=${t.toFixed(2)} side=${side} extra=${extra} texel=(${te},${tn})`);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(shoulderTexelMisses, [], 'every shoulder point on every new road edge has a road sample at its nearest texel on 1 m, 2 m and 4 m grids');
 
   // 8c. Byte-for-byte non-regression proof for paintSiteSurface on EVERY existing non-replaceRoad site pattern.
   function legacyPaintSiteSurface(road, k, f, zero, dScale, wScale) {
@@ -907,6 +1011,8 @@ if (process.argv.includes('--mutations')) {
     'unsignedRoadField',
     'dropPlainPaint',
     'shortOuterRamp',
+    'wideHwy19',
+    'ramp2_8',
     ...(hasBakedLand ? ['narrowEastFixtures'] : []),
     'emptyTimberRuns',
     'showLinksDefault',

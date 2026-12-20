@@ -877,7 +877,7 @@ export function futureRoadSurface(
   if (e < bE0 || e > bE1 || n < bN0 || n > bN1) return null;
 
   const MAX_FIELD_DIST = 12.7;
-  const OUTER_RAMP = 2.8;
+  const OUTER_RAMP = 5.5;
 
   // Check nearest new Future Port Hastings road first.
   let bestDist = Infinity;
