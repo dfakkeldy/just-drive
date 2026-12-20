@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import * as T from '../web/node_modules/three/build/three.module.js';
+import { Props } from '../web/src/props.ts';
+
+const camera = new T.PerspectiveCamera();
+function scene(low, equipped, count) {
+  const mailboxes = Array.from({ length: count }, (_, i) => ({
+    x: 10 + 2*i, y: -40, heading: 31, tilt: 4, style: i%8, parcelBox: i >= 8, group: i >= 16 ? 1 : null,
+  }));
+  const poles = [{ x: 80, y: -40, heading: 47, road: 1, n: 0, transformer: equipped, light: equipped }];
+  const communityBoxes = count > 3 ? [{ x: 90, y: -40, heading: 12, modules: 2 }] : [];
+  const props = new Props({ crs: 'EPSG:2961', mailboxes, communityBoxes, poles }, [0,0],
+    { low, surfaceAt: () => ({ level: 8 }), heightAt: () => 3 });
+  camera.position.set(20, 4, 40);
+  props.update(camera);
+  return { props, meshes: props.group.children[0].children.filter(m => m.isInstancedMesh) };
+}
+
+function parts(meshes) {
+  const rows = [];
+  for (const mesh of meshes) for (let i = 0; i < mesh.count; i++) {
+    const m = new T.Matrix4(), c = new T.Color(), g = mesh.geometry;
+    mesh.getMatrixAt(i, m);
+    if (mesh.instanceColor) mesh.getColorAt(i, c);
+    c.multiply(mesh.material.color);
+    rows.push([mesh.userData.partKeys?.[i] ?? mesh.name, g.type, (g.index ?? g.attributes.position).count / 3,
+      ...[...m.elements, ...c.toArray()].map(v => Math.round(v * 1e5))]);
+  }
+  return rows.sort();
+}
+
+// Sorted part records from 2defbede, independent of mesh order and batch boundaries.
+function verify(meshes, expected) {
+  const rows = parts(meshes);
+  assert.equal(rows.length, 249);
+  assert.equal(createHash('sha256').update(JSON.stringify(rows)).digest('hex'), expected);
+
+}
+for (const low of [true, false]) {
+  for (const [equipped, count, draws] of [[false, 0, 3], [true, 0, 4], [true, 3, 6]]) {
+    const { props, meshes } = scene(low, equipped, count);
+    const tall = ['pole', 'crossarm', 'crossarm'];
+    const keys = [...tall, ...Array(4).fill('insulator')];
+    if (equipped) keys.push('transformer', 'transformer', 'lamp', 'lamp');
+    for (let i = 0; i < count; i++) {
+      keys.push(i === 2 ? 'pipe' : 'wood', 'wood', 'box-'+i, 'box-'+i, 'latch', 'flag', 'flag');
+    }
+    assert.deepEqual(parts(meshes).map(r => r[0]).sort(), keys.sort());
+    assert.equal(meshes.length, draws);
+    camera.position.x = -600;
+    props.nextUpdate = 0;
+    props.update(camera);
+    assert.deepEqual(parts(meshes.filter(m => m.visible)).map(r => r[0]).sort(), low ? tall.sort() : keys);
+  }
+  const { props, meshes } = scene(low, true, 18);
+  verify(meshes, '21c9ccf7cc31bdcd898b637234c533b710e4dd694cb9af63367828f8d40e07fb');
+  props.serve(0);
+  Object.assign(props.mail[1], { flagUp: true });
+  props.mail[1].motion.dirty = true;
+  props.serve(2);
+  props.mail[2].flagUp = false;
+  props.knockMailbox(3, 3, 4);
+  props.knockMailbox(16, 1, 0);
+  props.update(camera, 2);
+  verify(meshes, '4fe5658832af80f55e0ee34a6c2aa53fd638b5f001c3b0575268c37cbf525d31');
+  // Poles are static in Props. Exercise a fall through the same paint path.
+  const pole = [...props.cells.values()][0].pending.at(-1);
+  pole.motion = { ...props.mail[3].motion, x: 80, z: 40 };
+  props.paint(pole);
+  verify(meshes, '186d10bc1db22a72b4f6a52c031acb839ccac187b7d46dcc0bfd8aa3b9e19312');
+}
+// Today's wood is below the dent threshold. Raise a support to isolate the key rule.
+const mailbox = Props.prototype.mailbox;
+Props.prototype.mailbox = function (...args) {
+  const list = mailbox.apply(this, args);
+  list.find(p => p.key === 'wood').matrix.elements[13] = 1.2;
+  return list;
+};
+const { props, meshes } = scene(false, false, 1);
+const wood = () => parts(meshes).filter(r => r[0] === 'wood');
+const before = wood();
+Object.assign(props.mail[0].motion, { damage: 2, dirty: true });
+props.update(camera);
+assert.deepEqual(wood(), before, 'wood must not dent');
+console.log('PASS prop draws, phone range, part transforms, colours and triangles');

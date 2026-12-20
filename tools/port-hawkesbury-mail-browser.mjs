@@ -95,7 +95,7 @@ for (const url of urls) {
       const cellName = 'Props cell ' + Math.floor(poX / 256) + ',' + Math.floor(poZ / 256);
       const cellMeshes = [];
       mmm.props.group.traverse(o => {
-        if (o.isInstancedMesh && o.parent?.name === cellName) cellMeshes.push(o.name);
+        if (o.isInstancedMesh && o.parent?.name === cellName) cellMeshes.push(...o.userData.partKeys);
       });
       return { mailInside, mailOutside, sitesInside, cellMeshes };
     })(${JSON.stringify(boundary.ring)}, ${JSON.stringify(boundary.bounds)})`);

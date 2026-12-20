@@ -16,7 +16,7 @@ const visibility = (low, distance) => {
   camera.position.set(110 - 128 - distance, 2, 100); camera.updateMatrixWorld(); props.nextUpdate = 0; props.update(camera, 0);
   const cell = props.group.children[0];
   assert.ok(cell && cell.visible === distance < 900, `cell shown within 900 m (${distance} m)`);
-  return Object.fromEntries(cell.children.map(m => [m.name, m.visible]));
+  return Object.fromEntries(cell.children.flatMap(m => (m.userData.partKeys ?? [m.name]).map(key => [key, m.visible])));
 };
 for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
   for (const low of [false, true]) {
@@ -37,7 +37,7 @@ for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
   assert.ok(cell, 'built within 600 m');
   assert.ok(cell.children.filter(m => !TALL.includes(m.name)).every(m => !m.visible), 'small parts hidden at once on a far build');
 }
-// Each mailbox style batches its body and inset door in one box-<style> InstancedMesh (no separate door-<style> draw).
+// Each mailbox style batches its body and inset door in one InstancedMesh (no separate door-<style> draw).
 {
   const terrain = { cartRoads: false, low: true, dataRevision: 1, exag: 1, seaLevel: 0, heightAt: () => 0, meshHeightAt: () => 0, surfaceAt: () => ({ ground: 0, level: 8, canopy: 0 }) };
   const mailboxes = Array.from({ length: 8 }, (_, style) => ({ x: 100 + style * 2, y: -100, heading: 0, style, tilt: 0, group: null, parcelBox: false }));
@@ -46,8 +46,8 @@ for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
   props.update(camera, 0);
   const meshes = props.group.children.flatMap(c => c.children);
   for (let style = 0; style < 8; style++) {
-    const box = meshes.find(m => m.name === `box-${style}`);
-    assert.ok(box && box.count === 2, `style ${style}: body and inset door share one box-${style} mesh (count 2)`);
+    const box = meshes.find(m => m.userData.partKeys.includes(`box-${style}`));
+    assert.ok(box && box.userData.partKeys.filter(k => k === `box-${style}`).length === 2, `style ${style}: body and inset door share one box-${style} mesh (count 2)`);
     assert.equal(meshes.find(m => m.name === `door-${style}`), undefined, `style ${style}: no separate door-${style} draw`);
   }
 }
@@ -65,7 +65,12 @@ for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
   const meshes = props.group.children.flatMap(c => c.children);
   const c = new THREE.Color();
   const hexAt = (mesh, index) => { mesh.getColorAt(index, c); return c.getHex(); };
-  const cabinet = meshes.find(m => m.name === 'cabinet');
+  function batch(key) {
+    const mesh = meshes.find(m => m.userData.partKeys.includes(key));
+    const indices = mesh.userData.partKeys.flatMap((k, i) => k === key ? [i] : []);
+    return { count: indices.length, instanceColor: mesh.instanceColor, getColorAt: (i, c) => mesh.getColorAt(indices[i], c) };
+  }
+  const cabinet = batch('cabinet');
   assert.ok(cabinet && cabinet.count === 1 + 2 * 36 && cabinet.instanceColor, 'community cabinet batches pad/body/cap/doors/locks into one coloured mesh');
   assert.equal(hexAt(cabinet, 0), 0x929084, 'cabinet[0] keeps pad colour');
   for (let mod = 0; mod < 2; mod++) {
@@ -82,12 +87,12 @@ for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
     }
   }
   for (const old of ['pad', 'cap', 'small-door', 'lock', 'parcel-door']) assert.equal(meshes.find(m => m.name === old), undefined, `no separate ${old} draw`);
-  const transformer = meshes.find(m => m.name === 'transformer');
+  const transformer = batch('transformer');
   assert.ok(transformer && transformer.count === 2 && transformer.instanceColor, 'transformer and can-lid share one coloured mesh');
   assert.equal(hexAt(transformer, 0), 0x989d96, 'transformer body colour');
   assert.equal(hexAt(transformer, 1), 0x686f6c, 'transformer lid colour');
   assert.equal(meshes.find(m => m.name === 'can-lid'), undefined, 'no separate can-lid draw');
-  const lamp = meshes.find(m => m.name === 'lamp');
+  const lamp = batch('lamp');
   assert.ok(lamp && lamp.count === 2 && lamp.instanceColor, 'lamp and lamp-arm share one coloured mesh');
   assert.equal(hexAt(lamp, 0), 0x797d77, 'lamp arm colour');
   assert.equal(hexAt(lamp, 1), 0xc6bd97, 'lamp head colour');
