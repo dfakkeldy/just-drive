@@ -41,11 +41,23 @@ function parts(meshes) {
 function verify(meshes, expected) {
   const rows = parts(meshes);
   assert.equal(rows.length, 249);
+  // Account for the eight buried triangles in the original digest.
+  for (const row of rows) if (row[0] === 'pole') row[2] += 8;
   assert.equal(createHash('sha256').update(JSON.stringify(rows)).digest('hex'), expected);
 }
 for (const low of [true, false]) {
   for (const [equipped, count, draws] of [[false, 0, 3], [true, 0, 4], [true, 3, 6]]) {
     const { props, meshes } = scene(low, equipped, count);
+    const g = props.templates.get('pole'), indices = g.index.array;
+    assert.equal(indices.length / 3, 24, 'pole triangle count');
+    let top = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      const points = [0, 1, 2].map(j => new T.Vector3().fromBufferAttribute(g.attributes.position, indices[i+j]));
+      const normal = T.Triangle.getNormal(...points, new T.Vector3());
+      assert.ok(normal.y >= 0, 'pole triangle faces down');
+      if (normal.y > .99) top++;
+    }
+    assert.equal(top, 8, 'pole top cap');
     const tall = ['pole', 'crossarm', 'crossarm'];
     const keys = [...tall, ...Array(4).fill('insulator')];
     if (equipped) keys.push('transformer', 'transformer', 'lamp', 'lamp');

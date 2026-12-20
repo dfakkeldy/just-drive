@@ -623,8 +623,14 @@ export class Props {
 
   private pole(i: number): Part[] {
     const p = this.data.poles[i], parts: Part[] = [];
-    this.part(parts, 'pole', 0x766046, 0, 4.65, 0, 1, 1, 1,
-      !this.templates.has('pole') ? new THREE.CylinderGeometry(.085, .14, 9.7, 8) : undefined);
+    let pole: THREE.CylinderGeometry | undefined;
+    if (!this.templates.has('pole')) {
+      pole = new THREE.CylinderGeometry(.085, .14, 9.7, 8);
+      // The last group is the bottom cap, 0.2 m underground.
+      const bottom = pole.groups.pop()!;
+      pole.setIndex(Array.from(pole.index!.array.slice(0, bottom.start)));
+    }
+    this.part(parts, 'pole', 0x766046, 0, 4.65, 0, 1, 1, 1, pole);
     this.part(parts, 'crossarm', 0x89714d, 0, 8.6, 0, 2.1, .14, .16);
     for (const x of [-.85, 0, .85]) this.part(parts, 'insulator', 0xaaa99b, x, 8.81, 0, .095, .22, .095);
     this.part(parts, 'crossarm', 0x89714d, .23, 6.5, 0, .5, .09, .11);
