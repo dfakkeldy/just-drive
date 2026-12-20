@@ -3158,6 +3158,12 @@
       "bytes": 2056
     },
     {
+      "file": "areas/pointtupper/bridge-decks.bin",
+      "before": "63dfc26a228fdca0bcb5d1fa1733ab77de8cd554db123435f23d659ce91c7fdc",
+      "sha256": "3c1eec75fadf10136ba96e2b34ad30267d0b5afdffac327e876a023d00aa523e",
+      "bytes": 178176
+    },
+    {
       "file": "areas/pointtupper/building-foundations.json",
       "before": "eed8018c382a7e33136b6fdc1cdec7594577338cc272b1481f3fd8e00d8ac2c3",
       "sha256": "fa3a2aac2f77e365c21283831bcc2865d749d2ae817da2bcd5a0f131dc2f3cad",
@@ -3225,11 +3231,11 @@
     }
   ],
   "counts": {
-    "replaced": 37,
+    "replaced": 38,
     "added": 0,
     "removed": 0,
-    "totalFiles": 37,
-    "totalBytes": 9018014
+    "totalFiles": 38,
+    "totalBytes": 9196190
   },
   "pavedLattice": "bb5d0e07b0258ef04bc16363619749d42cfe57689ba05ef3e8f8adb5cd9bf9bc"
 }

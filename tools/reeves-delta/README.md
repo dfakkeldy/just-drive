@@ -18,6 +18,9 @@ The check runs the game loader on installed and staged foundations.
 The cemetery file holds a hash of the road file too. The builder works out
 every gate, wall and road link again on the old and the new roads. All 15 rows
 must stay the same on both. Then it renews only the hash.
+A bridge deck names the roads beside it. The builder bakes the decks again
+and stops if another area changes. The game accepts the old and the new file,
+so its code can land before the land does.
 With `--delta` it also compares building ids against the old land.
 A failed build leaves no output folder.
 

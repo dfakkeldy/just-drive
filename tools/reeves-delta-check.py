@@ -272,7 +272,8 @@ def main():
     assert all(e['before'] and e['sha256'] and e['before'] != e['sha256'] for e in receipt['files'])
     names = {Path(e['file']).relative_to(patch.PACK) for e in receipt['files']}
     tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings', 'building-foundations', 'cemeteries', 'sidewalks-low', 'sidewalks-desktop')}
-    assert len(tiles) == len(names) - 7
+    tiles -= {Path('bridge-decks.bin')}
+    assert len(tiles) == len(names) - 8
     trees = {t for t in tiles if t.name.endswith('.t.bin')}
     assert len(trees) == 8 and all(t.parent == Path('8') for t in trees)
     tiles -= trees
