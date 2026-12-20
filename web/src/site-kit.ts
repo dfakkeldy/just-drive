@@ -36,7 +36,7 @@ export class Kit<T extends string = string> {
   base = 0;
   snowMode: SnowMode = 'normal';
   private place: Frame = { e: 0, n: 0, az: 0 };
-  constructor(readonly low: boolean, private village: readonly [number, number], private groundAt: (x: number, z: number) => number, private roofHeights = false) {}
+  constructor(readonly low: boolean, private village: readonly [number, number], private groundAt: (x: number, z: number) => number, private roofHeights = false, private flatTrim = false) {}
 
   /** Run a callback with a temporary snow mode (e.g. 'none' for signs, poles, lamps and trees). */
   withSnow<R>(mode: SnowMode, fn: () => R): R {
@@ -102,14 +102,23 @@ export class Kit<T extends string = string> {
     this.box(x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, color, { tex });
   }
   /** A box whose hidden bottom reaches below the sampled ground under it; its top stays level. */
-  grounded(x0: number, x1: number, z0: number, z1: number, top: number, color: number, tex: T | null = null): void {
+  grounded(x0: number, x1: number, z0: number, z1: number, top: number, color: number, tex: T | null = null, buried = false): void {
     let bottom = Math.min(top - 0.1, 0);
     const nx = Math.max(1, Math.ceil((x1 - x0) / 1.5)), nz = Math.max(1, Math.ceil((z1 - z0) / 1.5));
     for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) bottom = Math.min(bottom, this.ground(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * k / nz));
-    this.span(x0, x1, bottom - 0.3, top, z0, z1, color, tex);
+    if (buried && !tex) {
+      const g = new THREE.BoxGeometry(x1-x0, top-bottom+0.3, z1-z0);
+      this.omitBase(g);
+      this.add(g, color, null, this.matrix((x0+x1)/2, (top+bottom-0.3)/2, (z0+z1)/2));
+    } else this.span(x0, x1, bottom - 0.3, top, z0, z1, color, tex);
   }
-  cylinder(r0: number, r1: number, h: number, x: number, y: number, z: number, color: number, segments = 12, o: Opts<T> = {}): void {
+  // Remove just the underside of buried or seated parts. Keep all sides on slopes.
+  private omitBase(g: THREE.BufferGeometry): void {
+    g.setIndex(Array.from(g.index!.array).filter(i => g.attributes.normal.getY(i) > -1));
+  }
+  cylinder(r0: number, r1: number, h: number, x: number, y: number, z: number, color: number, segments = 12, o: Opts<T> = {}, buried = false): void {
     const g = new THREE.CylinderGeometry(r1, r0, h, this.low ? Math.max(6, segments / 2) : segments);
+    if (buried) this.omitBase(g);
     if (o.tex) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * (r0 + r1), uv.getY(i) * h); }
     this.add(g, color, o.tex ?? null, this.matrix(x, y + h / 2, z, o));
   }
@@ -133,6 +142,10 @@ export class Kit<T extends string = string> {
   }
   /** A box on a wall: centred at (u, y), `d` metres out, `t` thick. */
   onWall(face: Face, u: number, y: number, w: number, h: number, d: number, t: number, color: number, rz = 0): void {
+    if (this.flatTrim && t <= 0.15) {
+      this.add(new THREE.PlaneGeometry(w, h), color, null, face.at(u, y, d + t).multiply(new THREE.Matrix4().makeRotationZ(rz)));
+      return;
+    }
     this.add(new THREE.BoxGeometry(w, h, t), color, null, face.at(u, y, d + t / 2).multiply(new THREE.Matrix4().makeRotationZ(rz)));
   }
 

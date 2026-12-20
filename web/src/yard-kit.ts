@@ -22,7 +22,7 @@ export class Mesher {
   private q = new THREE.Quaternion();
   private one = new THREE.Vector3(1, 1, 1);
 
-  constructor(trackSnow = false) {
+  constructor(trackSnow = false, private rimCaps = false) {
     this.snowHeight = trackSnow ? [] : null;
   }
 
@@ -112,7 +112,10 @@ export class Mesher {
       const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
       this.quad([p(a1, r, -h), p(a0, r, -h), p(a0, r1, h), p(a1, r1, h)], k);
       if (capK) {
-        const top = p(0, 0, h), bot = p(0, 0, -h), t0 = p(a0, r1, h), t1 = p(a1, r1, h), b0 = p(a0, r, -h), b1 = p(a1, r, -h);
+        // A fan from a rim vertex saves two triangles per flat wheel cap with the same outline.
+        if (this.rimCaps && (i === 0 || i === seg-1)) continue;
+        const top = p(0, this.rimCaps ? r1 : 0, h), bot = p(0, this.rimCaps ? r : 0, -h);
+        const t0 = p(a0, r1, h), t1 = p(a1, r1, h), b0 = p(a0, r, -h), b1 = p(a1, r, -h);
         if (r1 > 0.001) this.tri(top[0], top[1], top[2], t1[0], t1[1], t1[2], t0[0], t0[1], t0[2], capK);
         this.tri(bot[0], bot[1], bot[2], b0[0], b0[1], b0[2], b1[0], b1[1], b1[2], capK);
       }

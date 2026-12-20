@@ -12,7 +12,7 @@ import {applyPropertyLooks} from '../web/src/property-looks.ts';
 import {readWalkPlan,restoreSelectedWalk} from '../web/src/sidewalks-cache.ts';
 import {piecePolygon,overlaps} from '../web/src/sidewalk-layout.ts';
 import {Kit} from '../web/src/site-kit.ts';
-import {frontBoxSolids,streetFronts} from '../web/src/port-hawkesbury-fronts.ts';
+import {frontBoxSolids,frontPoints,streetFronts} from '../web/src/port-hawkesbury-fronts.ts';
 import {PortHawkesbury,buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const AREA='data/baked/areas/pointtupper/';
@@ -151,7 +151,7 @@ assert.equal(PH_LOTS.P6.az,25);assert.equal(STALL_W,2.7);
 
 // 5. Every group's build probes cover its places, pads and lots (finest land present under all of them).
 const fine=new Set(manifest.levels['8']),size=manifest.size/256;
-for(const name of Object.keys(PH_GROUPS))for(const [e,n] of groupPoints(name)){
+for(const name of Object.keys(PH_GROUPS))for(const [e,n] of [...groupPoints(name),...frontPoints(name)]){
  const key=`${Math.floor((e-manifest.origin[0])/size)}_${Math.floor((manifest.origin[1]-n)/size)}`;
  assert.ok(fine.has(key),`${name}: finest land under ${e},${n}`);
 }

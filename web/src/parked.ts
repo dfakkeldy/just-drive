@@ -183,7 +183,7 @@ export function bakeParked(list: Parked[], ground: ParkedGround): THREE.BufferGe
   const shapes = new Map<number, THREE.BufferGeometry>(), parts: THREE.BufferGeometry[] = [], o = new THREE.Object3D();
   for (const p of list) {
     let shape = shapes.get(p.type);
-    if (!shape) { const m = new Mesher(); parkedShape(m, p.type); shape = m.geometry(); shapes.set(p.type, shape); }
+    if (!shape) { const m = new Mesher(false, true); parkedShape(m, p.type); shape = m.geometry(); shapes.set(p.type, shape); }
     if (!parkedMatrix(p, ground, o)) throw new Error('bakeParked: the ground under a parked vehicle has not loaded');
     const g = shape.clone().applyMatrix4(o.matrix), col = g.attributes.color, c = new THREE.Color(p.colour);
     for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * c.r, col.getY(i) * c.g, col.getZ(i) * c.b);

@@ -193,8 +193,11 @@ function shrub(k: Kit, x: number, z: number, r: number): void {
 }
 /** A raised curbed bed: concrete curb, grass on top, level at `top` over the frame's base. */
 function bed(k: Kit, x0: number, x1: number, z0: number, z1: number, top = 0.15): void {
-  k.grounded(x0, x1, z0, z1, top, C.curb);
-  k.span(x0 + 0.15, x1 - 0.15, top, top + 0.02, z0 + 0.15, z1 - 0.15, C.grass);
+  k.grounded(x0, x1, z0, z1, top, C.curb, null, k.low);
+  if (k.low) {
+    const turf = new THREE.PlaneGeometry(x1-x0-0.3, z1-z0-0.3);
+    k.add(turf, C.grass, null, k.matrix((x0+x1)/2, top+0.02, (z0+z1)/2, { rx: -Math.PI/2 }));
+  } else k.span(x0 + 0.15, x1 - 0.15, top, top + 0.02, z0 + 0.15, z1 - 0.15, C.grass);
 }
 
 // ---- the hardware and auto store (game 36) --------------------------------------------------------------------------
@@ -285,8 +288,8 @@ function pylonBox(k: Kit, sign: Sign): void {
 function lotPole(k: Kit, e: number, n: number, az: number, h: number, heads: number, curved: boolean): void {
   k.point(e, n, az);
   const g = k.ground(0, 0);
-  k.cylinder(0.32, 0.32, 0.9, 0, g - 0.3, 0, C.pier, 8);
-  k.cylinder(0.13, 0.08, h - 0.6, 0, g + 0.6, 0, C.pole, 8);
+  k.cylinder(0.32, 0.32, 0.9, 0, g - 0.3, 0, C.pier, 8, {}, k.low);
+  k.cylinder(0.13, 0.08, h - 0.6, 0, g + 0.6, 0, C.pole, 8, {}, k.low);
   for (let i = 0; i < heads; i++) {
     const a = heads === 1 ? 0 : (i / heads) * Math.PI * 2, y = g + h - 0.35;
     if (curved) {
@@ -376,7 +379,7 @@ function lot(k: Kit, d: Decals, spec: LotSpec, layout: LotLayout, site: PortHawk
   for (const [a, b] of layout.curbs) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), az = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
     k.point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, az);
-    k.grounded(-len / 2, len / 2, -0.08, 0.08, 0.15, C.curb);
+    k.grounded(-len / 2, len / 2, -0.08, 0.08, 0.15, C.curb, null, k.low);
   }
 }
 
@@ -539,7 +542,7 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 /** Build one group: the models into one geometry per surface pattern, the paint and pads into one decal geometry. */
 export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: (x: number, z: number) => number, low: boolean,
   roads: MapRoad[], buildings: Building[], paved: (p: P2) => boolean, laid: Partial<Record<string, LotLayout>> = {}, winter = false, fronts?: FrontLand): Built {
-  const kit: Kit = new SiteKit(low, site.village, groundAt, winter), decals = new Decals(site, groundAt, low ? 3 : 1.5), parked: Parked[] = [];
+  const kit: Kit = new SiteKit(low, site.village, groundAt, winter, low), decals = new Decals(site, groundAt, low ? 3 : 1.5), parked: Parked[] = [];
   const layouts: Partial<Record<string, LotLayout>> = {}, solids: Solid[] = [];
   for (const ref of PH_GROUPS[name].lots) {
     const spec = PH_LOTS[ref] as LotSpec, layout = laid[ref] ?? layoutLot(spec, site.clearance(spec, roads, buildings, paved));
@@ -676,7 +679,7 @@ export class PortHawkesbury implements HandBuiltPlace {
     this.pending = (Object.keys(PH_GROUPS) as GroupName[]).map(name => {
       const pts = groupPoints(name), xs = pts.map(p => p[0]), ns = pts.map(p => p[1]);
       const c = site.world((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ns) + Math.max(...ns)) / 2);
-      return { name, ...c, probes: pts.map(([e, n]) => site.world(e, n)), box: [Math.min(...xs), Math.min(...ns), Math.max(...xs), Math.max(...ns)], laid: {} };
+      return { name, ...c, probes: [...pts, ...frontPoints(name)].map(([e, n]) => site.world(e, n)), box: [Math.min(...xs), Math.min(...ns), Math.max(...xs), Math.max(...ns)], laid: {} };
     });
     // The materials exist from the start, with one empty mesh each in the picture, so their shaders build with the
     // scene and not mid-drive (as judique-village.ts). A keeper goes once a built mesh uses its material.
@@ -820,9 +823,9 @@ export class PortHawkesbury implements HandBuiltPlace {
   }
 }
 
-/** Map points under a group: its places, lots and items (the build waits for the finest land under all of them). */
+/** Ground reserved by the group. Existing buildings need height probes but reserve no new land. */
 export function groupPoints(name: GroupName): P2[] {
-  const g = PH_GROUPS[name], pts: P2[] = [...g.items, ...frontPoints(name)];
+  const g = PH_GROUPS[name], pts: P2[] = [...g.items];
   for (const place of g.places) {
     const p = PH_PLACES[place] as PhPlace;
     pts.push([p.e, p.n]);
