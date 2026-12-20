@@ -42,6 +42,7 @@ const PAVEMENT_FLAGS: Readonly<Record<string, number>> = {
   'double-yellow': 64,
   worn: 128,
   gravel: 64,
+  'lane-paint': 64,
 };
 
 /** IEEE-754 round-to-nearest-even, matching numpy.rint in pipeline/25_bake_road_fields.py. */
