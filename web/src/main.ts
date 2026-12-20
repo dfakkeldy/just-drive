@@ -65,7 +65,7 @@ import { savePicture } from './save-picture';
 import { EdgeSamples, Finish, type CloudLight } from './finish';
 import { FINISH, finishSetting } from './finish-choice';
 import { cloudReflections } from './finish-shaders';
-import { ART, ART_OFFERED, artStyleSetting } from './art-style-choice';
+import { ART, ART_OFFERED, artStyleFailed, artStyleSetting } from './art-style-choice';
 import { startHere, placeAtStart } from './start-here';
 import { startKey } from './start-key';
 import { startTouchQuality } from './touch-quality';
@@ -454,7 +454,8 @@ if (!picture) renderer.setPixelRatio(askedRatio > 0 ? Math.min(askedRatio, 3) : 
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.55;
 // An art style (art-style-choice.ts) rewrites the shaders, so it must be here before the first material compiles.
-const artFinish = ART ? await import('./art-style').then(m => m.installArtStyle(ART!, renderer, () => shared as unknown as ArtLight)) : null;
+// If its file does not arrive, the page loads once more in today's look; the saved choice stays for the next visit.
+const artFinish = ART ? await import('./art-style').then(m => m.installArtStyle(ART!, renderer, () => shared as unknown as ArtLight), artStyleFailed) : null;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(51, 1, LOW ? 0.45 : 0.3, LOW ? 150000 : 400000);

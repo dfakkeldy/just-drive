@@ -41,6 +41,15 @@ export const ART: ArtStyleId | null = (() => {
   } catch { return null; }
 })();
 
+/** The style's file did not arrive: load the page again in today's look. It never resolves, so nothing starts meanwhile. */
+export function artStyleFailed(error: unknown, go: (search: string) => void = search => { location.search = search; }): Promise<never> {
+  console.warn('art style: the file did not load; today\'s look instead', error);
+  const query = new URLSearchParams(location.search);
+  query.set('style', 'today');
+  go(query.toString());
+  return new Promise<never>(() => {});
+}
+
 /** The list in the settings panel, before `before`. A choice is saved and the page loads again (`go`; a test gives another). */
 export function artStyleSetting(panel: HTMLElement | null, before: HTMLElement | null, current: ArtStyleId | null, touch: boolean,
   go: (search: string) => void = search => { if ('?' + search === location.search || !search && !location.search) location.reload(); else location.search = search; }): void {

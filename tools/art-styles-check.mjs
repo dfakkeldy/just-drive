@@ -17,13 +17,17 @@ const {TERRAIN_FRAG,SEA_FRAG}=load(read('shaders.ts'),'shaders.ts'),{COAST_BLOCK
 function choice(text){
   globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};
   delete globalThis.document;
-  const {artStyleChoice,ART_STYLES}=load(text,'art-style-choice.ts'),pick=(q,drive=true,saved=null)=>artStyleChoice(new URLSearchParams(q),drive,saved);
+  const {artStyleChoice,artStyleFailed,ART_STYLES}=load(text,'art-style-choice.ts'),pick=(q,drive=true,saved=null)=>artStyleChoice(new URLSearchParams(q),drive,saved);
   assert.equal(pick(''),null,'nothing chosen is today\'s look');
   assert.equal(pick('',true,'poster'),'poster','a saved style');
   assert.equal(pick('style=tide',true,'poster'),'tide','the address wins');
   assert.equal(pick('style=today',true,'poster'),null,'style=today shows today\'s look once');
   assert.equal(pick('style=nothing'),null,'an unknown name');
   assert.equal(pick('style=poster',false,'poster'),null,'the mail game keeps its look');
+  globalThis.location={search:'?mode=explore&style=poster'};let went=null;const warn=console.warn;console.warn=()=>{};
+  artStyleFailed(Error('test'),q=>{went=q;});console.warn=warn;
+  assert.ok(went.startsWith('mode=explore'),'a lost file keeps the rest of the address');
+  assert.equal(pick(went,true,'poster'),null,'a lost file leads to today\'s look, with no loop');
   assert.deepEqual(ART_STYLES.map(s=>s.id),Object.keys(STYLES),'every style has settings');
 }
 
@@ -77,6 +81,7 @@ if(process.argv.includes('--mutations')){
   for(const [name,part,from,to] of [
     ['mail game gets a style',0,'if (!drive) return null;',''],
     ['saved style ignored',0,": saved)",": null)"],
+    ['lost file loops',0,"query.set('style', 'today')","query.delete('style')"],
     ['land light lost',1,"swap('  vec3 col = albedo * light","swap('  vec3 col = albedo  * light"],
     ['lakes lost',1,"'vec3 inlandWaterColor(","'vec3 inlandWaterColour("],
     ['roads lost',1,"'    albedo = mix(albedo, surface, onRoad * roadPaint);'","'    albedo = mix(albedo, surface, onRoad);'"],
