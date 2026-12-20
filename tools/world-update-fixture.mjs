@@ -73,7 +73,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     beaconMat: { set emissiveIntensity(v) { trace('beacon')(v); } },
     shared: { tallViewport: { value: { set(){} } }, tallPixelRatio: { value: 1 }, time: { set value(v) { trace('shared.time')(v); } } },
     sky: { position: { copy: trace('sky') } },
-    aiDriver: null, boss: null, santa: null, tour: null, horse: false, roadsidePlaying: false, engineSound: null, fleet: null, trafficSignals: null, updateFleetHud: null, ride: {}, car: {}, radio: { ...update('radio'), setWind: trace('radio.wind'), setPlace: trace('radio.place') }, partyLine: null /* Get Fired call-ins: absent in mail play */, manifest: { village: [1000, 2000] }, params: new URLSearchParams(),
+    aiDriver: null, boss: null, santa: null, tour: null, horse: false, roadsidePlaying: false, engineSound: null, fleet: null, streetLanterns: null, trafficSignals: null, updateFleetHud: null, ride: {}, car: {}, radio: { ...update('radio'), setWind: trace('radio.wind'), setPlace: trace('radio.place') }, partyLine: null /* Get Fired call-ins: absent in mail play */, manifest: { village: [1000, 2000] }, params: new URLSearchParams(),
     driveInput: () => ({ throttle: 0, steer: 0, handbrake: true }), driveVehicle: trace('driveVehicle'), chase: trace('chase'), fly: trace('fly'),
     animals: { ...update('animals'), influence: () => ({ brake: 0 }) },
     mail: { update: function (dt, car, requested, eye) { trace('mail')(dt, car, requested, eye); return 1; }, tally: '' },
@@ -355,6 +355,20 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
     checkSignals(source);
     const line=source.split('\n').find(l=>l.includes("name: 'trafficSignals'"));
     assert.throws(()=>checkSignals(source.replace(line,'')),/traffic signals follow roads/,'missing signal update must fail');
+  }
+  if(source.includes("name: 'streetLanterns'")){
+    const checkLanterns = code => {
+      for (const ending of [false, true]) {
+        const result=spy(code,ending,true,false,(context,trace)=>{ context.streetLanterns={update:trace('streetLanterns'),group:{}}; });
+        const before=ending?'quarry':'roadSigns', at=result.calls.indexOf(before);
+        assert.ok(at>=0&&result.calls[at+1]==='streetLanterns',`street lanterns follow ${before} in ${ending?'an ending':'play'}: `+JSON.stringify(result.calls));
+        assert.equal(result.calls.filter(c=>c==='streetLanterns').length,1,'street lanterns run once a frame');
+        assert.deepEqual(result.args.streetLanterns[0],[result.context.camera.position],'street lanterns take the camera');
+      }
+    };
+    checkLanterns(source);
+    const line=source.split('\n').find(l=>l.includes("name: 'streetLanterns'"));
+    assert.throws(()=>checkLanterns(source.replace(line,'')),/street lanterns follow/,'missing street lantern update must fail');
   }
   if(source.includes("name: 'brookVillage'")){
     const checkBv = code => {

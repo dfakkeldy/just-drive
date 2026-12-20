@@ -10,6 +10,7 @@ import { PointTupperDriver, driverEnabled, driverLive } from './point-tupper-dri
 import { KEYS, TOUCH, DRIVING_KEYS, DRIVING_TOUCH, padKeys } from './controls';
 import { PauseGate } from './pause';
 import { TrafficSignals } from './traffic-signals';
+import { StreetLanterns } from './street-lanterns';
 import { precipitation, updatePrecipitation } from './precipitation';
 import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
 import { fetchLiveWeather, formatLiveWeatherSummary, hasSnowOnGround, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
@@ -1171,6 +1172,9 @@ const edge = manifest.mid ? new Edge(roads, terrain, [manifest.mid[0] - VE + EDG
 if (edge) { vehicle.bounds = edge.bounds; scene.add(edge.group); }
 const yardDog = yardDogSite ? new YardDog(yardDogSite, terrain) : null;
 if (yardDog) scene.add(yardDog.group);
+// The town's own street lamps, where they were seen from the road.
+const streetLanterns = StreetLanterns.forArea(AREA.id, manifest.village, terrain, ERA.modern, !!nightShading, LOW);
+if (streetLanterns) scene.add(streetLanterns.group);
 // Night lamps: the town street lamps the props already draw, and invented yard lamps far from every house and box.
 const night = nightShading ? new Night(nightShading, {
   scene, sky, sunDir: directionFromAngles(sun.az, sun.el), car, fog: shared.fogColor,
@@ -3434,6 +3438,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'trees', segment: 'landscape', ending: true, endingAfter: 'novemberRoads', update: () => trees?.update(terrain.drawnFine, camera.position) },
   { name: 'culvertMouths', segment: 'landscape', ending: false, update: () => culvertMouths?.update(camera.position) },
   { name: 'roadSigns', segment: 'landscape', ending: false, update: () => roadSigns?.update(camera.position) },
+  ...(streetLanterns ? [{ name: 'streetLanterns', segment: 'landscape' as const, ending: true, update: () => streetLanterns.update(camera.position) }] : []),
   { name: 'landmarks', segment: 'landmarks', ending: true, update: () => landmarks?.update(camera) },
   { name: 'history', segment: 'after-activities', ending: false, update: dt => history?.update(camera.position, dt) },
   { name: 'roads', segment: 'after-activities', ending: true, update: () => roads.update(camera.position) },
