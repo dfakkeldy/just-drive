@@ -219,7 +219,7 @@ import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
 import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
 import { creignishHallClear, creignishHallExcludesGrass, creignishHallReplaceBuildings, creignishHallReplacedIds } from './creignish-hall-data';
-import { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futurePortHastingsUrl, futureRoadOverrides, futureTrafficRoads, isFuturePortHastings } from './port-hastings-future-rules';
+import { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futurePortHastingsUrl, futureRoadOverrides, isFuturePortHastings, showFuturePortHastingsControls } from './port-hastings-future-rules';
 import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
 import { waterfrontParkClear, waterfrontParkExcludesGrass } from './waterfront-park-data';
 import { mergeObservedCommunityBoxes } from './observed-community-boxes';
@@ -1336,6 +1336,7 @@ for (const [, row] of siteContacts) if (row) fleetContacts.add(row);
 const soloContacts = new AreaContacts();
 for (const [, row] of [...siteContacts.filter(([name]) => name !== 'tall'), ...siteContacts.filter(([name]) => name === 'tall')]) if (row) soloContacts.add(row);
 if (parkContacts) soloContacts.add(parkContacts);
+if (import.meta.env.DEV && futureInterchange) expose({ futureContacts: { fleet: fleetContacts, solo: soloContacts } }, false);
 if (props) fleetContacts.add({ revision: () => props.downCount, resolve: () => {}, allows: body => props.allowsFleetBody(body) });
 if (roads.guardrails) registerRailContacts(fleetContacts, soloContacts, roads.guardrails, body => body === vehicle, vehicleSpec);
 fleetContacts.add({ resolve: () => {}, allows: body =>
@@ -1565,14 +1566,10 @@ resets[resetSlot.roadScene] = () => roadScene?.reset();
 if (roadScene) { scene.add(roadScene.group, roadScene.painter.group); vehicle.placementGuard = pose => roadScene.allowPlacement(pose, vehicleSpec); }
 // Players get traffic; the dev server and test visits only with trafficCheck=1, so existing checks keep their scenes.
 const trafficWanted = params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
-const trafficRoads = futurePortHastings
-  ? Object.assign(Object.create(Object.getPrototypeOf(roads)), roads, { roads: futureTrafficRoads(roads.roads, manifest.village) }) as Roads
-  : roads;
-const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted ? new AmbientTraffic(trafficRoads, terrain, LOW) : null;
+const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted && !futurePortHastings ? new AmbientTraffic(roads, terrain, LOW) : null;
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
 // At Canso the traffic stops at the closed canal barrier and its queue, and holds the transit while it is on the span.
 if (canal && ambientTraffic) { ambientTraffic.others = canal.drivers; ambientTraffic.keepOut = canal.keepOut; canal.traffic = ambientTraffic.cars; }
-if (futureInterchange && ambientTraffic) ambientTraffic.extraOthers = futureInterchange.signalDrivers;
 // The Point Tupper AI and the traffic keep their distance from each other; the AI stops at the junction signals.
 if (aiDriver) {
   aiDriver.signals = trafficSignals;
@@ -2904,7 +2901,7 @@ sunButton.addEventListener('click', async () => {
 });
 for (const element of [pauseScreen, pauseButton]) for (const event of ['pointerdown', 'pointerup', 'pointermove']) element.addEventListener(event, ev => ev.stopPropagation());
 if (!bare) mountSettingsModeSwitch(settingsPanel, modeSwitchCtx);
-if (!bare && AREA.id === 'cansocauseway' && ERA.modern && !mailMode) {
+if (!bare && showFuturePortHastingsControls(AREA.id, ERA.modern, mailMode, futurePortHastings)) {
   const wrap = document.createElement('div');
   wrap.id = 'futurePortHastingsSetting';
   wrap.style.cssText = 'margin-top:12px';
@@ -3186,7 +3183,7 @@ if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasS
 // A ride-along day says so on the start card.
 if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
 if (title && !bare) mountTitleModeSwitch(document.getElementById('titleCard'), modeSwitchCtx);
-if (title && !bare && AREA.id === 'cansocauseway' && ERA.modern && !mailMode) {
+if (title && !bare && showFuturePortHastingsControls(AREA.id, ERA.modern, mailMode, futurePortHastings)) {
   const card = document.getElementById('titleCard');
   if (card) {
     if (futurePortHastings) {
@@ -3302,7 +3299,7 @@ const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, pl
 if (bigMap && placesUI) { bigMap.phoneTop = false; placesUI.mapButton(() => bigMap.open(null)); }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
 if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
-if (placesUI && AREA.id === 'cansocauseway' && ERA.modern && !mailMode) {
+if (placesUI && showFuturePortHastingsControls(AREA.id, ERA.modern, mailMode, futurePortHastings)) {
   const body = document.getElementById('placesBody');
   if (body) {
     const btn = document.createElement('button');

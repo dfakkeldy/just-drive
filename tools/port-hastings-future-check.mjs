@@ -2,6 +2,7 @@
 // node tools/run-node-check.mjs tools/port-hastings-future-check.mjs [--mutations]
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { highwayChains } from '../web/src/ambient-traffic.ts';
 import { buildCrossingUrl, crossingsForArea } from '../web/src/area-crossings-rules.ts';
 import { CausewayFixtures } from '../web/src/causeway-fixtures.ts';
@@ -10,7 +11,7 @@ import { RAIL, railPoint, roadLength } from '../web/src/guardrail-rules.ts';
 import { applyObservedGuardrails } from '../web/src/observed-guardrails.ts';
 import {
   FUTURE_PH,
-  FUTURE_TRAFFIC_CORRIDORS,
+  SHOW_FUTURE_PORT_HASTINGS_LINKS,
   futureBridgeDeckHeight,
   futureExcludesTree,
   futureFilterBuildings,
@@ -19,14 +20,13 @@ import {
   futurePortHastingsUrl,
   futureRoadOverrides,
   futureRoadSurface,
-  futureSolids,
   futureSwingSignalLamp,
-  futureTrafficRoads,
   hwy104HalfWidthAt,
   isFuturePortHastings,
   offsetPolyline,
   overpassDeckRawAt,
   rawToWorldY,
+  showFuturePortHastingsControls,
 } from '../web/src/port-hastings-future-rules.ts';
 import { PortHastingsFuture } from '../web/src/port-hastings-future.ts';
 import { resolveHeightSolid } from '../web/src/stunt-solids.ts';
@@ -116,11 +116,10 @@ function buildRealFutureInstance(exag, low = false) {
   };
   try {
     let rev = 1;
-    let lvl = 8;
     const mockTerrain = {
       get dataRevision() { return rev; },
       heightAt: (x, z) => rawToWorldY(futureGroundHeight(x, z, 21.0, village), exag, SEA_LEVEL),
-      levelAt: () => lvl,
+      levelAt: () => 8,
     };
     const inst = new PortHastingsFuture(village, mockTerrain, exag, SEA_LEVEL, low);
     return {
@@ -131,6 +130,32 @@ function buildRealFutureInstance(exag, low = false) {
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
   }
+}
+
+/**
+ * Extract and execute the real siteContacts -> fleetContacts / soloContacts registration block from web/src/main.ts
+ * against a real PortHastingsFuture instance so any disconnection (removing from siteContacts, fleetContacts.add, or
+ * soloContacts.add) fails directly at runtime in Node.
+ */
+function runMainContactRegistration(mainSrc, futureInterchange) {
+  const startMarker = 'const fleetContacts = new AreaContacts();';
+  const endMarker = 'if (parkContacts) soloContacts.add(parkContacts);';
+  const i0 = mainSrc.indexOf(startMarker);
+  const i1 = mainSrc.indexOf(endMarker);
+  assert.ok(i0 >= 0 && i1 > i0, 'main.ts contains fleetContacts / siteContacts / soloContacts registration block');
+  const tsBlock = mainSrc.slice(i0, i1 + endMarker.length);
+  const jsBlock = stripTypeScriptTypes(tsBlock, { mode: 'strip' }) + '\nreturn { fleetContacts, soloContacts };';
+  const fn = new Function(
+    'AreaContacts', 'stuntPark', 'quarry', 'yard', 'history', 'places', 'placeContact', 'lotProps',
+    'tallKey', 'tall', 'waterfrontParkSite', 'postOffice', 'creignishHall', 'futureInterchange',
+    'novemberBuildings', 'buildingSolids', 'cemeteries', 'waterTowers', 'causewayFixtures', 'troyTrailhead',
+    jsBlock,
+  );
+  return fn(
+    AreaContacts, null, null, null, null, {}, () => null, null,
+    null, null, null, null, null, futureInterchange,
+    null, null, null, null, null, null,
+  );
 }
 
 /** Restore the pre-fix unbroken bypass median crossing the east connector and loop ramp (for mutation testing). */
@@ -165,13 +190,27 @@ function unbrokenMedianSolids(exag) {
 }
 
 function verifyAll(mutants = {}) {
-  // 1. Opt-in gate preserves present-day default everywhere, and URL toggle preserves saved room params.
+  // 1. Opt-in gate preserves present-day default everywhere, URL toggle preserves saved room params,
+  //    and entry links are hidden on present-day rotary behind one named constant.
   assert.equal(isFuturePortHastings('cansocauseway', true, false, new URLSearchParams()), false, 'present-day default off');
   assert.equal(isFuturePortHastings('cansocauseway', true, false, new URLSearchParams('future=1')), true, 'future=1 enables in cansocauseway');
   assert.equal(isFuturePortHastings('cansocauseway', true, false, new URLSearchParams('interchange=future')), true, 'interchange=future enables');
   assert.equal(isFuturePortHastings('mabou', true, false, new URLSearchParams('future=1')), false, 'disabled outside cansocauseway');
   assert.equal(isFuturePortHastings('cansocauseway', false, false, new URLSearchParams('future=1')), false, 'disabled in 1884 era');
   assert.equal(isFuturePortHastings('cansocauseway', true, true, new URLSearchParams('future=1')), false, 'disabled in mail mode');
+
+  const showLinksFlag = mutants.showLinksDefault ? true : SHOW_FUTURE_PORT_HASTINGS_LINKS;
+  assert.equal(showLinksFlag, false, 'SHOW_FUTURE_PORT_HASTINGS_LINKS is false while entry links are hidden');
+  // Test both values of the named constant:
+  assert.equal(showFuturePortHastingsControls('cansocauseway', true, false, false, showLinksFlag), false, 'entry links hidden on present-day rotary when flag is false');
+  assert.equal(showFuturePortHastingsControls('cansocauseway', true, false, true, false), true, 'ways back shown when future layout is active even when flag is false');
+  assert.equal(showFuturePortHastingsControls('cansocauseway', true, false, false, true), true, 'entry links shown on present-day rotary when flag is flipped to true');
+  assert.equal(showFuturePortHastingsControls('cansocauseway', true, false, true, true), true, 'ways back shown when future layout is active and flag is true');
+  for (const flag of [false, true]) {
+    assert.equal(showFuturePortHastingsControls('mabou', true, false, false, flag), false, `controls hidden outside cansocauseway (flag=${flag})`);
+    assert.equal(showFuturePortHastingsControls('cansocauseway', false, false, true, flag), false, `controls hidden in 1884 era (flag=${flag})`);
+    assert.equal(showFuturePortHastingsControls('cansocauseway', true, true, true, flag), false, `controls hidden in mail mode (flag=${flag})`);
+  }
 
   const onUrl = futurePortHastingsUrl('/cansocauseway', new URLSearchParams('site=just&vehicle=truck&room=abcd&start=port-hastings'), true);
   assert.equal(onUrl, '/cansocauseway?site=just&vehicle=truck&room=abcd&future=1', 'enabling URL keeps vehicle/site/room and clears transient start');
@@ -209,50 +248,26 @@ function verifyAll(mutants = {}) {
   assert.equal(overriddenRoads.some(r => r.id === 950005 && r.name === 'Highway 105'), true, 'new Hwy 105 overpass road added');
   assert.equal(overriddenRoads.some(r => r.id === 950006 && r.name === 'Highway 4'), true, 'new Trunk 4 underpass + bypass added');
 
-  // 3b. Ambient traffic has continuous map-edge-to-map-edge paths through Future Port Hastings with zero dead ends in Port Hastings.
-  const overriddenWorld = overriddenRoads.map(r => ({ ...r, pts: r.pts.map(([e, n]) => toWorld(e, n)) }));
-  const trafficWorldRoads = futureTrafficRoads(overriddenWorld, village);
-  const chains = highwayChains(trafficWorldRoads);
-  const swingChain = chains.find(c => [...c.pieces].some(p => p.id === 35));
-  assert.ok(swingChain, 'Canso Canal swing bridge belongs to an ambient traffic highway chain');
-  assert.equal([...swingChain.pieces].some(p => p.id === 950101), true, 'continuous Hwy 104 <-> Hwy 19 corridor chains onto swing bridge');
-  assert.equal([...swingChain.pieces].some(p => p.id === 42), true, 'swing-bridge traffic chain continues onto Highway 19 north');
-  const hwy105Chain = chains.find(c => [...c.pieces].some(p => p.id === 40));
-  assert.ok(hwy105Chain, 'Highway 105 belongs to an ambient traffic chain');
-  assert.equal([...hwy105Chain.pieces].some(p => p.id === 950102), true, 'continuous Hwy 105 <-> Trunk 4 corridor connects Highway 105');
-  assert.equal([...hwy105Chain.pieces].some(p => p.id === 48), true, 'Highway 105 traffic chain continues onto Trunk 4 south');
+  // 3b. Present-day ambient traffic stays untouched on baked roads (swing-bridge chain still extends >450 m east).
+  //     In Future Port Hastings, ambient traffic is turned off cleanly in main.ts (verified in section 10).
+  const presentWorldRoads = roadsData.map(r => ({ ...r, pts: r.pts.map(([e, n]) => toWorld(e, n)) }));
+  const presentChains = highwayChains(presentWorldRoads);
+  const presentSwingChain = presentChains.find(c => [...c.pieces].some(p => p.id === 35));
+  assert.ok(presentSwingChain, 'present-day Canso Canal swing bridge belongs to an ambient traffic highway chain');
+  const maxEastWorld = Math.max(...presentSwingChain.pts.map(p => p[0]));
+  const swingEastWorld = 623711 - village[0];
+  assert.ok(maxEastWorld - swingEastWorld > 450, `present-day swing-bridge chain extends >450 m east (got ${(maxEastWorld - swingEastWorld).toFixed(1)} m)`);
 
-  const [bE0, bN0, bE1, bN1] = FUTURE_PH.boundsEN;
-  for (const chain of chains) {
-    for (const endPt of [chain.pts[0], chain.pts[chain.pts.length - 1]]) {
-      const e = endPt[0] + village[0], n = village[1] - endPt[1];
-      const insideInterchange = e >= bE0 && e <= bE1 && n >= bN0 && n <= bN1;
-      assert.equal(insideInterchange, false, `ambient traffic chain must not end inside Port Hastings (${e.toFixed(1)}, ${n.toFixed(1)})`);
-    }
-  }
-  for (const corr of FUTURE_TRAFFIC_CORRIDORS) {
-    for (let i = 0; i < corr.pts.length - 1; i++) {
-      const [e0, n0] = corr.pts[i], [e1, n1] = corr.pts[i + 1];
-      const de = e1 - e0, dn = n1 - n0, len = Math.hypot(de, dn) || 1;
-      const rE = dn / len, rN = -de / len;
-      for (const side of [-1.65, 1.65]) {
-        const e = (e0 + e1) * 0.5 + rE * side;
-        const n = (n0 + n1) * 0.5 + rN * side;
-        const [x, z] = toWorld(e, n);
-        const surf = futureRoadSurface(x, z, village);
-        assert.ok(surf && (surf.kind === 1 || surf.kind === 2), `traffic corridor ${corr.id} lane stays on pavement at (${e.toFixed(1)}, ${n.toFixed(1)})`);
-      }
-    }
-  }
-
-  // 4. Expanded 2-lane westbound Highway 104 storage width taper & observed guardrail clearance.
+  // 4. Expanded 2-lane westbound Highway 104 storage width taper & observed timber guardrail clearance.
   assert.ok(hwy104HalfWidthAt(0) <= 3.7, 'standard width at swing bridge join');
   assert.ok(hwy104HalfWidthAt(0.5) >= 6.0, 'expanded 2-lane WB + 1 EB width (12+ m total) across storage zone');
   const withGuardrails = applyObservedGuardrails(overriddenRoads, true);
   const h104WithG = withGuardrails.find(r => r.id === 950002);
   const h104World = { ...h104WithG, pts: h104WithG.pts.map(([e, n]) => toWorld(e, n)) };
   const h104Len = roadLength(h104World);
-  for (const run of h104WithG.guardrailRuns ?? []) {
+  const timberRuns = mutants.emptyTimberRuns ? [] : (h104WithG.guardrailRuns ?? []);
+  assert.ok(timberRuns.length >= 5, `expected at least 5 observed timber guardrail runs on widened Hwy 104 (got ${timberRuns.length})`);
+  for (const run of timberRuns) {
     for (let s = run.start; s <= run.end; s += 2) {
       const p = railPoint(h104World, s, run.side * (h104World.halfWidth + RAIL.shoulder));
       const e = p.x + village[0], n = village[1] - p.z;
@@ -266,7 +281,7 @@ function verifyAll(mutants = {}) {
     }
   }
 
-  // 4b. CausewayFixtures east-approach steel guardrails and streetlights flare outside widened Hwy 104 lanes when futurePortHastings is active.
+  // 4b. CausewayFixtures east-approach steel guardrails and streetlights clear widened Hwy 104 lanes when futurePortHastings is active.
   if (hasBakedLand) {
     const cwSite = CausewaySite.forArea('cansocauseway', roadsData, village, manifest.roads?.encoding);
     assert.ok(cwSite, 'CausewaySite builds on baked cansocauseway');
@@ -292,6 +307,7 @@ function verifyAll(mutants = {}) {
       }
     }
   }
+
   // 5. Overpass bridge vs Trunk 4 underpass elevation, clearance, and contact separation at EXAG=1.0 and EXAG=1.5.
   const ov = FUTURE_PH.overpass;
   for (const exag of [1.0, 1.5]) {
@@ -318,7 +334,7 @@ function verifyAll(mutants = {}) {
     }
   }
 
-  // 6. Real PortHastingsFuture instance (both desktop & phone LOW) + production contactProvider() + ALL-road vehicle clearance.
+  // 6. Real PortHastingsFuture instance (both desktop & phone LOW) + real main.ts contact registration + ALL-road vehicle clearance.
   const exag = 1.5;
   const { inst: realFuture } = buildRealFutureInstance(exag, false);
   const { inst: realFutureLow } = buildRealFutureInstance(exag, true);
@@ -387,22 +403,49 @@ function verifyAll(mutants = {}) {
     }
   }
 
-  // 6c. Production contactProvider() tested through real AreaContacts (no hand-written mock!).
-  const contacts = new AreaContacts();
-  contacts.add(mutants.pitchlessBypass
-    ? { resolve: (b) => { for (const s of realFuture.solids) resolveHeightSolid(b, s); } }
-    : realFuture.contactProvider());
-  const [waX, waZ] = toWorld(ov.centerE - uEB * (ov.portalHalfSpan + 2.4), ov.centerN - uNB * (ov.portalHalfSpan + 2.4));
-  assert.equal(contacts.allows({ x: waX, z: waZ, y: deckAbutY, heading: bridgeBearing, spec: CAR_SPEC }), true, 'production contactProvider allows car on deck over west abutment');
-  const [bpX, bpZ] = toWorld(ov.centerE + 1.5, ov.centerN + 6.9);
-  assert.equal(contacts.allows({ x: bpX, z: bpZ, y: underY, heading: (346 * Math.PI) / 180, spec: CAR_SPEC }), true, 'production contactProvider allows car on Trunk 4 under north parapet');
-  assert.equal(contacts.allows({ x: bpX, z: bpZ, y: deckY, heading: bridgeBearing, spec: CAR_SPEC }), false, 'production contactProvider blocks car inside north parapet at deck height');
+  // 6c. Execute web/src/main.ts's ACTUAL fleetContacts / soloContacts registration code against the real PortHastingsFuture instance!
+  let mainSrc = mainSrcBase;
+  if (mutants.disconnectedMain) mainSrc = mainSrc.replace(/futureInterchange\.contactProvider\(\)/g, 'null');
+  if (mutants.dropFromFleetContacts) {
+    mainSrc = mainSrc.replace(
+      'for (const [, row] of siteContacts) if (row) fleetContacts.add(row);',
+      "for (const [name, row] of siteContacts) if (row && name !== 'futureInterchange') fleetContacts.add(row);",
+    );
+  }
+  if (mutants.dropFromSoloContacts) {
+    mainSrc = mainSrc.replace(
+      "for (const [, row] of [...siteContacts.filter(([name]) => name !== 'tall'), ...siteContacts.filter(([name]) => name === 'tall')]) if (row) soloContacts.add(row);",
+      "for (const [name, row] of [...siteContacts.filter(([name]) => name !== 'tall'), ...siteContacts.filter(([name]) => name === 'tall')]) if (row && name !== 'futureInterchange') soloContacts.add(row);",
+    );
+  }
+  if (mutants.mpInFuture) mainSrc = mainSrc.replace(/\s*&&\s*!futurePortHastings\s*&&\s*ERA\.modern;/, ' && ERA.modern;');
+  if (mutants.trafficInFuture) mainSrc = mainSrc.replace(/trafficWanted\s*&&\s*!futurePortHastings/, 'trafficWanted');
 
-  // Parapet blocks car at deck height; does not block Trunk 4 below.
-  const bridgeCar = makeBody(ov.centerE + 1.5, ov.centerN + 6.9, deckY, (103 * Math.PI) / 180);
-  const bx0 = bridgeCar.x, bz0 = bridgeCar.z;
-  if (!mutants.dropParapets) contacts.resolve(bridgeCar);
-  assert.ok(Math.hypot(bridgeCar.x - bx0, bridgeCar.z - bz0) > 0.05, 'bridge concrete parapet blocks car at deck height');
+  const { fleetContacts, soloContacts } = runMainContactRegistration(mainSrc, mutants.pitchlessBypass
+    ? { contactProvider: () => ({ resolve: (b) => { for (const s of realFuture.solids) resolveHeightSolid(b, s); } }) }
+    : realFuture);
+
+  const [waX, waZ] = toWorld(ov.centerE - uEB * (ov.portalHalfSpan + 2.4), ov.centerN - uNB * (ov.portalHalfSpan + 2.4));
+  const [bpX, bpZ] = toWorld(ov.centerE + 1.5, ov.centerN + 6.9);
+  const medMid = FUTURE_PH.bypassMedian[Math.floor(FUTURE_PH.bypassMedian.length / 2)];
+  const [mx, mz] = toWorld(medMid[0], medMid[1]);
+  const medY = rawToWorldY(futureGroundHeight(mx, mz, 21.5, village), exag, SEA_LEVEL);
+
+  for (const [regName, contacts] of [['fleetContacts', fleetContacts], ['soloContacts', soloContacts]]) {
+    assert.equal(contacts.allows({ x: waX, z: waZ, y: deckAbutY, heading: bridgeBearing, spec: CAR_SPEC }), true, `${regName} allows car on deck over west abutment`);
+    assert.equal(contacts.allows({ x: bpX, z: bpZ, y: underY, heading: (346 * Math.PI) / 180, spec: CAR_SPEC }), true, `${regName} allows car on Trunk 4 under north parapet`);
+    assert.equal(contacts.allows({ x: bpX, z: bpZ, y: deckY, heading: bridgeBearing, spec: CAR_SPEC }), false, `${regName} blocks car inside north parapet at deck height`);
+
+    const bridgeCar = makeBody(ov.centerE + 1.5, ov.centerN + 6.9, deckY, (103 * Math.PI) / 180);
+    const bx0 = bridgeCar.x, bz0 = bridgeCar.z;
+    if (!mutants.dropParapets) contacts.resolve(bridgeCar);
+    assert.ok(Math.hypot(bridgeCar.x - bx0, bridgeCar.z - bz0) > 0.05, `${regName} parapet blocks car at deck height`);
+
+    const medCar = makeBody(medMid[0], medMid[1], medY, 0);
+    const mx0 = medCar.x, mz0 = medCar.z;
+    if (!mutants.dropMedian) contacts.resolve(medCar);
+    assert.ok(Math.hypot(medCar.x - mx0, medCar.z - mz0) > 0.1, `${regName} concrete bypass median blocks crossing vehicle`);
+  }
 
   // Pitching heavy truck (TRUCK_SPEC) on top of bridge deck upstream of west abutment clears abutment below soffit.
   const testSolids = mutants.abutmentTop
@@ -421,27 +464,11 @@ function verifyAll(mutants = {}) {
   for (const s of testSolids) resolveHeightSolid(pitchTruck, s);
   assert.equal(Math.hypot(pitchTruck.x - tx0, pitchTruck.z - tz0), 0, 'nose-down pitching truck on bridge deck clears abutment below soffit');
 
-  // Car hitting the concrete bypass Jersey median IS pushed back.
-  const medMid = FUTURE_PH.bypassMedian[Math.floor(FUTURE_PH.bypassMedian.length / 2)];
-  const [mx, mz] = toWorld(medMid[0], medMid[1]);
-  const medY = rawToWorldY(futureGroundHeight(mx, mz, 21.5, village), exag, SEA_LEVEL);
-  const medCar = makeBody(medMid[0], medMid[1], medY, 0);
-  const mx0 = medCar.x, mz0 = medCar.z;
-  if (!mutants.dropMedian) contacts.resolve(medCar);
-  assert.ok(Math.hypot(medCar.x - mx0, medCar.z - mz0) > 0.1, 'concrete bypass median blocks crossing vehicle');
-
-  // 7. Swing-bridge traffic signals synchronize with Canso Canal swing cycle and activate TrafficOther stop stand-ins.
+  // 7. Swing-bridge traffic signals synchronize with Canso Canal swing cycle.
   assert.equal(futureSwingSignalLamp(0), 'green', 'signal green when swing bridge open');
   assert.equal(futureSwingSignalLamp(10), 'amber', 'signal amber during pre-closure warning');
   assert.equal(mutants.alwaysGreen ? 'green' : futureSwingSignalLamp(25), 'red', 'signal red during vessel transit');
   assert.equal(futureSwingSignalLamp(70), 'green', 'signal returns green after reopening');
-  realFuture.update(0);
-  assert.equal(realFuture.signalDrivers.length, 0, 'signalDrivers empty on green');
-  realFuture.update(25);
-  assert.equal(realFuture.signalDrivers.length, FUTURE_PH.signals.length, 'signalDrivers populated on red');
-  assert.equal(realFuture.signalDrivers.every(d => d.queue === true && d.speed === 0), true, 'signalDrivers mark queue=true');
-  realFuture.update(70);
-  assert.equal(realFuture.signalDrivers.length, 0, 'signalDrivers clear again on green');
 
   // 8. Surface replacement erases obsolete rotary + old Hwy 19 approach up to the splice while keeping the shared tie-in.
   const [oldRx, oldRz] = toWorld(624335, 5056050);
@@ -455,7 +482,6 @@ function verifyAll(mutants = {}) {
   const old19Surf = mutants.keepOldHwy19 ? null : futureRoadSurface(old19x, old19z, village);
   assert.ok(old19Surf && old19Surf.kind === 0 && old19Surf.replaceRoad === true, 'old Highway 19 approach at (624078.20, 5056207.98) cleared to grass');
 
-  // Check ALL removed vertices of old Highway 19 (id 42, N < 5056333) and old Highway 105 (id 40, N < 5056114).
   const old42 = roadsData.find(r => r.id === 42);
   for (const [e, n] of old42.pts) {
     if (n >= 5056333) continue;
@@ -463,7 +489,6 @@ function verifyAll(mutants = {}) {
     const s = mutants.keepOldHwy19 ? null : futureRoadSurface(x, z, village);
     assert.ok(s !== null && s.replaceRoad === true, `old Hwy 19 removed vertex (${e.toFixed(2)}, ${n.toFixed(2)}) covered by futureRoadSurface`);
   }
-  // Keep shared tie-in NW of splice untouched!
   const [tieX, tieZ] = toWorld(623964.5, 5056334.0);
   const tieSurf = futureRoadSurface(tieX, tieZ, village);
   assert.ok(tieSurf && tieSurf.kind === 1 && tieSurf.replaceRoad === true, 'Hwy 19 splice vertex painted cleanly');
@@ -511,25 +536,19 @@ function verifyAll(mutants = {}) {
     assert.doesNotMatch(joined, FORBIDDEN_JUST_DRIVE, `sign text clean for Just Drive: ${joined}`);
   }
 
-  // 10. Production wiring in web/src/main.ts (fails if the feature is disconnected or multiplayer is not excluded).
-  let mainSrc = mainSrcBase;
-  if (mutants.disconnectedMain) mainSrc = mainSrc.replace(/futureInterchange\.contactProvider\(\)/g, 'null');
-  if (mutants.mpInFuture) mainSrc = mainSrc.replace(/\s*&&\s*!futurePortHastings\b/, '');
-
+  // 10. Production wiring in web/src/main.ts.
   assert.match(mainSrc, /const futurePortHastings\s*=\s*isFuturePortHastings\(AREA\.id,\s*ERA\.modern,\s*mailMode,\s*params\)/, 'main.ts gates futurePortHastings');
   assert.match(mainSrc, /const MULTIPLAYER\s*=\s*[^;\n]*&&\s*!futurePortHastings\s*&&\s*ERA\.modern\s*;/, 'main.ts disables MULTIPLAYER in Future Port Hastings');
+  assert.match(mainSrc, /const ambientTraffic\s*=\s*[^;\n]*&&\s*ERA\.modern\s*&&\s*params\.get\('traffic'\)\s*!==\s*'0'\s*&&\s*trafficWanted\s*&&\s*!futurePortHastings\s*\?\s*new AmbientTraffic\(roads,\s*terrain,\s*LOW\)\s*:\s*null\s*;/, 'main.ts disables ambientTraffic in Future Port Hastings and keeps present-day roads untouched');
   assert.match(mainSrc, /new CausewayFixtures\(causewaySite,\s*terrain,\s*LOW,\s*!AREA\.canal,\s*futurePortHastings\)/, 'main.ts widens CausewayFixtures east approach in Future Port Hastings');
   assert.match(mainSrc, /terrain\.sites\.push\(futureInterchange\.site\)/, 'main.ts pushes futureInterchange.site');
-  assert.match(mainSrc, /\['futureInterchange',\s*futureInterchange\s*\?\s*futureInterchange\.contactProvider\(\)\s*:\s*null\]/, 'main.ts wires futureInterchange.contactProvider() into siteContacts');
+  assert.match(mainSrc, /if \(fleet \|\| quarry\) fleetContacts\.resolve\(vehicle\);\n\s*else soloContacts\.resolve\(vehicle\);/, 'main.ts resolves vehicle against fleetContacts / soloContacts');
   assert.match(mainSrc, /futurePortHastings\s*\?\s*futureFilterBuildings\(/, 'main.ts filters demolished VIC buildings');
   assert.match(mainSrc, /if\s*\(futurePortHastings\)\s*roadLines\.splice\(0,\s*roadLines\.length,\s*\.\.\.futureRoadOverrides\(roadLines\)\)/, 'main.ts applies futureRoadOverrides');
-  assert.match(mainSrc, /futureTrafficRoads\(roads\.roads,\s*manifest\.village\)/, 'main.ts wires continuous futureTrafficRoads');
-  assert.match(mainSrc, /if\s*\(futureInterchange\s*&&\s*ambientTraffic\)\s*ambientTraffic\.extraOthers\s*=\s*futureInterchange\.signalDrivers/, 'main.ts wires futureInterchange.signalDrivers to ambientTraffic');
   assert.match(mainSrc, /futureInterchange\.update\(canal\?\.seconds\s*\?\?\s*0\)/, 'main.ts updates futureInterchange in worldUpdates');
   assert.match(mainSrc, /futurePortHastingsPlaces\(\)/, 'main.ts splices futurePortHastingsPlaces into placeList');
-  assert.match(mainSrc, /id\s*=\s*'titleFuture'/, 'main.ts mounts titleFuture switch');
-  assert.match(mainSrc, /id\s*=\s*'futurePortHastingsSetting'/, 'main.ts mounts settings switch');
-  assert.match(mainSrc, /id\s*=\s*'placesFutureToggle'/, 'main.ts mounts places switch');
+  const controlMatches = mainSrc.match(/showFuturePortHastingsControls\(AREA\.id,\s*ERA\.modern,\s*mailMode,\s*futurePortHastings\)/g) ?? [];
+  assert.equal(controlMatches.length, 3, 'main.ts gates title, settings and places controls through showFuturePortHastingsControls');
 }
 
 verifyAll();
@@ -539,8 +558,13 @@ if (process.argv.includes('--mutations')) {
   for (const name of [
     'unbrokenMedian',
     ...(hasBakedLand ? ['narrowEastFixtures'] : []),
+    'emptyTimberRuns',
+    'showLinksDefault',
     'mpInFuture',
+    'trafficInFuture',
     'disconnectedMain',
+    'dropFromFleetContacts',
+    'dropFromSoloContacts',
     'keepOldHwy19',
     'keepFutureCrossing',
     'keepVic',

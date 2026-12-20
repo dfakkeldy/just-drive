@@ -8,6 +8,21 @@ import type { Lamp } from './traffic-signal-rules';
 
 export type Pt2 = readonly [number, number];
 
+/** Show links to enter Future Port Hastings from the present-day rotary (title card, Settings, Places). */
+export const SHOW_FUTURE_PORT_HASTINGS_LINKS = false;
+
+/** True when the title-card link, Settings switch and Places button should be shown on this page. */
+export function showFuturePortHastingsControls(
+  areaId: string,
+  eraModern: boolean,
+  mailMode: boolean,
+  futureActive: boolean,
+  showEntryLinks = SHOW_FUTURE_PORT_HASTINGS_LINKS,
+): boolean {
+  if (areaId !== 'cansocauseway' || !eraModern || mailMode) return false;
+  return futureActive || showEntryLinks;
+}
+
 /** Check if the Future Port Hastings concept interchange is active for this page. */
 export function isFuturePortHastings(
   areaId: string,
@@ -959,81 +974,6 @@ export function futureRoadOverrides(roads: readonly Road[]): Road[] {
     });
   }
   return out;
-}
-
-// Continuous two-way ambient traffic corridors through Future Port Hastings (EPSG:2961):
-// 1. Highway 104 <-> Slip <-> Highway 19 (shifted -1.55 m south across the 2-lane WB storage zone so EB/WB cars stay in painted lanes).
-// 2. Highway 105 (past swing-bridge signal) <-> East Connector <-> Trunk 4.
-// Both are at-grade and connect map edge to map edge so no ambient car ever stops in a lane at a dead end.
-const TRAFFIC_104_19_PTS: readonly Pt2[] = (() => {
-  // Highway 104 from swing-bridge splice to slip join, shifted smoothly by -1.55 m across the widened storage section.
-  const h104Ctrl: readonly Pt2[] = [
-    [623726.5, 5056113.2],
-    [623798.5, 5056134.7],
-    [623873.3, 5056142.1],
-    [623947.8, 5056134.1],
-    [624022.2, 5056111.5],
-    [624087.3, 5056087.7],
-    [624115.2, 5056082.1],
-  ];
-  const h104Smooth = smoothPolyline(h104Ctrl, 6);
-  const h104Shifted: Pt2[] = h104Smooth.map((p, i) => {
-    const t = i / Math.max(1, h104Smooth.length - 1);
-    const shift = -1.55 * smoothstep(0.06, 0.22, t) * (1 - smoothstep(0.76, 0.96, t));
-    if (Math.abs(shift) < 1e-4) return p;
-    const prev = h104Smooth[Math.max(0, i - 1)];
-    const next = h104Smooth[Math.min(h104Smooth.length - 1, i + 1)];
-    const de = next[0] - prev[0], dn = next[1] - prev[1], len = Math.hypot(de, dn) || 1;
-    return [p[0] + (-dn / len) * shift, p[1] + (de / len) * shift];
-  });
-  const slipTo19 = smoothPolyline([
-    [624115.2, 5056082.1],
-    [624163.8, 5056088.8],
-    [624202.0, 5056107.0],
-    [624211.0, 5056134.0],
-    [624193.0, 5056163.0],
-    [624149.3, 5056182.9],
-    [624107.4, 5056191.8],
-    [624056.3, 5056211.4],
-    [624020.0, 5056246.0],
-    [623988.0, 5056292.0],
-    [623964.5, 5056334.0],
-  ], 6);
-  return [...h104Shifted, ...slipTo19.slice(1)];
-})();
-
-const TRAFFIC_105_4_PTS: readonly Pt2[] = smoothPolyline([
-  [624673.3, 5056114.8], // Splice onto road 40 (Highway 105 NE)
-  [624647.2, 5056063.3],
-  [624604.6, 5056021.4],
-  [624564.0, 5055990.3], // Highway 105 / East Connector junction
-  [624546.7, 5055958.1],
-  [624545.3, 5055921.7],
-  [624558.8, 5055891.2],
-  [624605.9, 5055876.5], // East Connector / Trunk 4 junction
-  [624673.2, 5055845.6], // Splice onto road 48 (Trunk 4 SE)
-], 6);
-
-export const FUTURE_TRAFFIC_CORRIDORS: readonly { readonly id: number; readonly name: string; readonly halfWidth: number; readonly pts: readonly Pt2[] }[] = [
-  { id: 950101, name: 'Highway 104', halfWidth: 4.5, pts: TRAFFIC_104_19_PTS },
-  { id: 950102, name: 'Highway 105', halfWidth: 4.5, pts: TRAFFIC_105_4_PTS },
-];
-
-/** Build world-space road list for AmbientTraffic in Future Port Hastings: continuous at-grade highway corridors with no dead ends. */
-export function futureTrafficRoads(worldRoads: readonly Road[], village: readonly [number, number]): Road[] {
-  const [ve, vn] = village;
-  const base = worldRoads.filter(r => r.id < 950000);
-  for (const c of FUTURE_TRAFFIC_CORRIDORS) {
-    base.push({
-      id: c.id,
-      name: c.name,
-      kind: 1,
-      halfWidth: c.halfWidth,
-      bridge: false,
-      pts: c.pts.map(([e, n]): [number, number] => [e - ve, vn - n]),
-    });
-  }
-  return base;
 }
 
 /** Swing-bridge traffic signal phase synchronized directly to the Canso Canal swing bridge cycle. */
