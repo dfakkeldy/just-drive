@@ -66,9 +66,10 @@ function watchPictures() {
 // An art style keeps outline strength in the picture's alpha, and the canvas has alpha (three.js asks for it). With
 // `solid` the saved file must be opaque AND keep the colours; without it a see-through pixel stays see-through. The
 // see-through pixel sits outside a live scissor box, and render() leaves a non-default colour mask, clear colour and
-// draw and read framebuffers behind, so the check sees each piece of GL state that solidAlpha must put back.
+// draw and read framebuffers and rasterizer discard behind, so the check sees each piece of GL state that solidAlpha
+// must put back.
 async function checkSolidPicture() {
- const { savePicture } = await import('/src/save-picture.ts');
+ const { savePicture, solidAlpha } = await import('/src/save-picture.ts');
  const save = async solid => {
   const canvas = document.createElement('canvas'); canvas.width = 2; canvas.height = 1;
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: false });
@@ -81,12 +82,13 @@ async function checkSolidPicture() {
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); gl.clearColor(0.2, 0.4, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.colorMask(true, false, true, false); gl.clearColor(0.1, 0.3, 0.5, 0.7);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFb); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFb);
+    gl.enable(gl.RASTERIZER_DISCARD);   // it would make clear() do nothing
    } });
    bitmap = await png;
    const out = document.createElement('canvas'); out.width = 2; out.height = 1;
    const c = out.getContext('2d'); c.drawImage(bitmap, 0, 0);
    return {
-    px: [...c.getImageData(0, 0, 2, 1).data], scissorKept: gl.isEnabled(gl.SCISSOR_TEST),
+    px: [...c.getImageData(0, 0, 2, 1).data], scissorKept: gl.isEnabled(gl.SCISSOR_TEST), discardKept: gl.isEnabled(gl.RASTERIZER_DISCARD),
     box: [...gl.getParameter(gl.SCISSOR_BOX)], mask: [...gl.getParameter(gl.COLOR_WRITEMASK)],
     clear: [...gl.getParameter(gl.COLOR_CLEAR_VALUE)].map(v => Math.round(v * 10)),
     fbs: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) === drawFb && gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) === readFb,
@@ -99,7 +101,10 @@ async function checkSolidPicture() {
  const plain = await save(false), solid = await save(true);
  const near = (a, b) => a.every((v, i) => (i % 4 === 3 ? v === b[i] : Math.abs(v - b[i]) <= 1));
  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
- return plain.px[7] === 0 && near(solid.px, [51, 102, 153, 255, 51, 102, 153, 255]) && solid.scissorKept
+ // A lost context must not throw: getParameter() gives null there.
+ const lost = document.createElement('canvas').getContext('webgl2'); lost.getExtension('WEBGL_lose_context').loseContext();
+ let lostOk = true; try { solidAlpha(lost); } catch { lostOk = false; }
+ return lostOk && near(plain.px.slice(0, 4), [51, 102, 153, 255]) && plain.px[7] === 0 && solid.discardKept && near(solid.px, [51, 102, 153, 255, 51, 102, 153, 255]) && solid.scissorKept
    && same(solid.box, [0, 0, 1, 1]) && same(solid.mask, [true, false, true, false]) && same(solid.clear, [1, 3, 5, 7])
    && solid.fbs;
 }
