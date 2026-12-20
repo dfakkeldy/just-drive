@@ -2827,7 +2827,7 @@ function syncPauseUI(): void {
     document.getElementById('pauseSettings')!.hidden = !!tour;
     sunButton.hidden = room || interiors.busy || !!tour;
     const station = radio?.tunedDial;
-    document.getElementById('pauseTitle')!.textContent = mode === 'drive' && !room && !interiors.busy && ride.kind === 'car'
+    document.getElementById('pauseTitle')!.textContent = mode === 'drive' && !room && !ferry?.ride && !interiors.busy && ride.kind === 'car'
       ? `Pulled over${vehicle.roadName ? ' on ' + vehicle.roadName : ''}` : 'Paused';
     document.getElementById('pauseState')!.textContent = DAILY ? 'Today’s run' : firedMode ? 'Get fired' : mailMode ? 'Deliver the mail' : 'Free drive';
     document.getElementById('pauseRadio')!.textContent = station ? `On the radio: ${radio!.stationNamed(station)!}` : 'Radio quiet';
@@ -3776,6 +3776,12 @@ function drawEnding(dt: number): void {
   endings.update(dt);
   // A call about the run that waits or plays keeps the radio up under the end card (the Fired call comes here).
   pad?.show(false); radio?.update(false, !partyLine?.wantsAir); partyLine?.update();
+  drawHeldWorld();
+  bullPaint?.afterWorld(canvas);
+}
+
+// The camera can move while the vehicle and the road simulation stay put.
+function drawHeldWorld(): void {
   camera.updateMatrixWorld(); sky.position.copy(camera.position);
   updateWorld('ending', 0);
   // LOW water is a backdrop. Enable site clipping only while the wharf/boat is visible.
@@ -3784,7 +3790,6 @@ function drawEnding(dt: number): void {
   updateWorld('ending-mirror', 0);
   try { drawWorld(); } finally { farVisibility?.settle(); waterReflections?.settle(); }
   afterWorld();
-  bullPaint?.afterWorld(canvas);
 }
 
 // Live weather, changing road conditions during a shift, and multi-source input (Open-Meteo + #1495 camera + future road report).
@@ -4106,6 +4111,11 @@ const hudState: HudState = {
   done: 0, stops: 0, delivered: 0, lawn: 0, ditch: 0, trailerReason: '', atEdge: false, route: !!AREA.route,
   showRuts: params.has('lawn'), ruts: 0, lawns: 0, drone: '',
 };
+// A quiet frame still waits for every wanted terrain tile and sidewalk.
+function outdoorReady() {
+  page.ready(quiet > 20 && terrain.failed === 0 && terrain.pending === 0 && (sidewalks?.pending ?? 0) === 0);
+}
+
 function frame(now: number) {
   pauseButton.hidden = !started || bare;
   document.body.classList.toggle('gameStarted', started);
@@ -4182,15 +4192,10 @@ function frame(now: number) {
     engineSound?.update(realDt, null);
     terrain.holdBackground = false;
     ferry.update(dt);
-    camera.updateMatrixWorld(); sky.position.copy(camera.position);
     shared.time.value = now / 1000;
-    updateWorld('ending', 0);
-    updateWorld('ending-mirror', 0);
-    farVisibility?.update(camera, now / 1000);
-    try { drawWorld(); } finally { farVisibility?.settle(); waterReflections?.settle(); }
-    afterWorld();
+    drawHeldWorld();
     quiet = terrain.pending === 0 && !trees?.pending ? quiet + 1 : 0;
-    page.ready(quiet > 20 && terrain.failed === 0);
+    outdoorReady();
     requestAnimationFrame(frame); return;
   }
   if (!started) camReady = false;   // behind the title card the camera snaps to the car as the ground arrives
@@ -4477,7 +4482,7 @@ function frame(now: number) {
     || placesWaiting();
   quiet = waiting ? 0 : quiet + 1;
   if (import.meta.env.DEV && ferry?.first && quiet > 10) ferry.start();
-  page.ready(quiet > 20 && terrain.failed === 0 && terrain.pending === 0 && (sidewalks?.pending ?? 0) === 0);
+  outdoorReady();
   // The clock or report can end the shift above: these final HUD reads must use the new state.
   hudState.padHelp = !touchDevice && mode === 'drive' && gamepad.device === 'gamepad' ? ride.padHelp : '';
   if (mailButton) mailButton.hidden = mode !== 'drive' || shift.ended;

@@ -25,7 +25,7 @@ export function frameSource(source, dev = true) {
   const flag = String(dev);
   return cached(frameSourceCache, frameCacheKey(source, flag), () => {
     const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true);
-    const names = new Set(['expose', 'live', 'scenePaused', 'syncRoadScenePause', 'updateWorld', 'drawEnding', 'frame']);
+    const names = new Set(['expose', 'live', 'scenePaused', 'syncRoadScenePause', 'updateWorld', 'drawEnding', 'drawHeldWorld', 'outdoorReady', 'frame']);
     // The hand-built places list (built once at boot) feeds the before-camera updates and the frame's waiting test.
     // Its rows hold the home and porch wrappers; spy() gives the rows' helpers from place.ts and what the boot built.
     const vars = new Set(['shadowFocus', 'hudState', 'placeRows', 'places', 'handBuilt', 'placesWaiting']);

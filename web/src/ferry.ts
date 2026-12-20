@@ -18,7 +18,9 @@ export type FerryRide = ReturnType<typeof boardFerry>;
 
 /** The caller holds the drive, calls setCrossing(0..1) and update(seconds) before
  * drawing the world, and resumes it in onLeave. It owns anything it hangs on the
- * mounts. All mounts keep the deck axes. The audience looks toward +X and -Z. */
+ * mounts. All mounts keep the deck axes. The audience looks toward +X and -Z.
+ * Forward keydown events to keyDown in capture phase, before map and drive keys.
+ * Call release on pause. Top-level show controls can use the ferryShow class. */
 export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
   const { camera, village } = host;
   const old = { position: camera.position.clone(), rotation: camera.quaternion.clone(), near: camera.near, fov: camera.fov };
@@ -36,7 +38,7 @@ export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
   const cars = SHOW.cars.map((p, i) => mount(i ? 'Aft car' : 'Forward car', p));
   const walker: Walker = { x: SHOW.audience.x, z: SHOW.audience.z, level: 'deck' };
   const gaze = { heading: SHOW.audience.heading, pitch: -0.045 };
-  let active = true, progress = 0, time = 0, last = 0;
+  let active = true, progress = 0, time = 0;
   const controls = ferryControls(host.touch, host.paused, leave);
   host.scene.add(root);
   camera.near = 0.115;
@@ -52,10 +54,12 @@ export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
     const pose = crossing(progress);
     // Heave is deliberately small. Both the camera and every mount inherit it.
     const heave = host.reducedMotion ? 0 : 0.047 * Math.sin(time * 1.33) + 0.018 * Math.sin(time * 2.14);
-    root.position.set(pose.e - village[0], host.seaLevel + DECK.freeboard + heave, village[1] - pose.n);
+    const x = pose.e - village[0], z = village[1] - pose.n;
+    // A first placement or a seek of many metres in one frame makes no wash.
+    const distance = Math.hypot(x - root.position.x, z - root.position.z);
+    const speed = time > dt && dt > 0 && distance < 10 ? Math.min(16, distance / dt) : 0;
+    root.position.set(x, host.seaLevel + DECK.freeboard + heave, z);
     root.rotation.y = -pose.heading;
-    const speed = dt > 0 ? Math.min(16, Math.abs(progress - last) * 1600 / dt) : 0;
-    last = progress;
     wash(dt, time, speed, heave);
     const fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.585 / camera.aspect)), 58, 105);
     if (camera.fov !== fov || dt === 0) { camera.fov = fov; camera.updateProjectionMatrix(); }

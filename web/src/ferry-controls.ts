@@ -5,7 +5,7 @@ export function ferryControls(touch: boolean, paused: () => boolean, leave: () =
   controls.id = 'ferryControls';
   controls.innerHTML = `<style>
     body.aboard > :not(#c,#ferryControls,#pauseScreen,#gameError,.ferryShow) { visibility:hidden!important; pointer-events:none!important }
-    body.aboard :is(#pauseSettings,#pauseKeys,#pauseSun,#pauseReplay,#pauseState,#pauseRadio,#pauseHome,#pauseModeSwitch) { display:none!important }
+    body.aboard :is(#pauseSettings,#pauseKeys,#pauseSun,#pauseReplay,#pauseState,#pauseRadio,#pauseHome,#pauseSwitch) { display:none!important }
     #ferryControls {
       position:fixed; inset:0; z-index:7; touch-action:none; user-select:none; -webkit-user-select:none;
       cursor:grab; color:#ffecc2; font:600 14px/1.45 system-ui,sans-serif;
@@ -16,7 +16,7 @@ export function ferryControls(touch: boolean, paused: () => boolean, leave: () =
       position:absolute; color:inherit; font:inherit; background:#10283ef5; border:1.5px solid #ffebba;
       border-radius:7px; box-shadow:0 2px 0 #091929; margin:0; padding:9px 15px;
     }
-    #ferryControls button { top:max(16px,env(safe-area-inset-top)); left:var(--left); cursor:pointer; min-height:44px; display:flex; align-items:center; gap:9px }
+    #ferryControls button { top:max(16px,var(--safe-top,env(safe-area-inset-top,0px))); left:var(--left); cursor:pointer; min-height:44px; display:flex; align-items:center; gap:9px }
     #ferryControls button:hover { background:#28506a }
     #ferryControls button:focus-visible { outline:3px solid #ffba39 }
     #ferryControls p { bottom:var(--bottom); left:50%; transform:translateX(-50%); width:max-content; max-width:85%; text-align:center; pointer-events:none }
@@ -54,6 +54,7 @@ export function ferryControls(touch: boolean, paused: () => boolean, leave: () =
   window.addEventListener('blur', release, { signal });
   document.addEventListener('visibilitychange', release, { signal });
   function keyDown(e: KeyboardEvent) {
+    if (e.target instanceof HTMLElement && e.target.closest('.ferryShow') && (e.code === 'Enter' || e.code === 'Space')) return;
     e.stopImmediatePropagation();
     if (paused() || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Tab' || e.target === back && (e.code === 'Enter' || e.code === 'Space')) return;

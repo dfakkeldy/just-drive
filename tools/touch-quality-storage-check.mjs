@@ -136,7 +136,8 @@ add('ending-dialog-crawl-injection',()=>{
  // The frame body may sit inside the page-state try block; close whatever the slice left open.
  const body=source.slice(at,stop),helper=source.match(/^function live\(\): boolean \{[^\n]+\}/m)?.[0]??'';
  const prefix=helper+'\n'+body+(/\n  try \{\n/.test(body)?'\n  } finally {}\n}':'\n}');
- return transform(prefix,{loader:'ts',target:'es2022'}).then(compiled=>{
+ // Compile the player's frame. Development-only controls use Vite's module flag.
+ return transform(prefix,{loader:'ts',target:'es2022',define:{'import.meta.env.DEV':'false'}}).then(compiled=>{
   const store=new FailureStore(),p=page(store);health(p);let draws=0;
   // The pause gate stays open here: an ending frame is never a paused frame.
   const pause={blocked:false,time:0,previous:undefined,frame(now){const dt=this.previous===undefined?0:(now-this.previous)/1000;this.previous=now;this.time=now;return {paused:false,dt};}};

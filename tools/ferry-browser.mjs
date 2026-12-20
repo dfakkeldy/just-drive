@@ -21,7 +21,10 @@ const pose = () => read(`(() => {
     mounts:r && [r.band,...r.cars].map(m => m.position.toArray()),
     aboard:document.body.classList.contains('aboard') };
 })()`);
-const key = (code, down) => send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', code, key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code });
+const key = (code, down) => send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', code,
+  windowsVirtualKeyCode: code === 'Enter' ? 13 : code === 'Space' ? 32 : undefined,
+  text: down && code === 'Enter' ? '\r' : down && code === 'Space' ? ' ' : undefined,
+  key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code === 'Space' ? ' ' : code });
 const press = async code => { await key(code, true); await key(code, false); };
 const touches = (type, ...touchPoints) => send('Input.dispatchTouchEvent', { type, touchPoints });
 const centre = selector => read(`(() => { const b=document.querySelector('${selector}').getBoundingClientRect();
@@ -67,9 +70,23 @@ async function walk(phone) {
   if (!phone) {
     await press('KeyP');
     const held = await until(p => p.paused, 'pause');
+    assert.equal(await read("document.getElementById('pauseTitle').textContent"), 'Paused');
+    assert.equal(await read("document.querySelector('#pauseSwitch')?.getClientRects().length ?? 0"), 0, 'stay on the boat');
     await sleep(250);
     assert.equal((await pose()).progress, held.progress);
     await press('Escape'); await until(p => !p.paused && p.aboard, 'resume');
+    await read(`window.showButton=document.createElement('button');
+      showButton.className='ferryShow';showButton.dataset.hits='0';
+      showButton.onclick=()=>showButton.dataset.hits++;document.body.append(showButton);showButton.focus()`);
+    await press('Enter');
+    assert.equal(await read('showButton.dataset.hits'), '1', 'the show button accepts Enter');
+    await press('Space');
+    assert.equal(await read('showButton.dataset.hits'), '2', 'show buttons own keyboard activation');
+    await read('showButton.remove()');
+  } else {
+    await read("document.body.classList.add('homeScreen')");
+    assert.ok(await read("document.querySelector('#ferryControls button').getBoundingClientRect().top >= 86"), 'standalone safe top');
+    await read("document.body.classList.remove('homeScreen')");
   }
   const stick = await centre('#ferryControls .stick');
   async function drive(axis, sign, done, label) {
@@ -170,6 +187,10 @@ async function walk(phone) {
   await read('mmm.ferry.playing=false;mmm.ferry.ride.setCrossing(1)');
   await until(p => p.progress === 1 && !p.wash, 'wake fades at Mulgrave');
   await shot('arrival');
+  await read('mmm.ferry.ride.setCrossing(0.42)');
+  await sleep(125);
+  assert.equal((await pose()).wash, false, 'placing the boat at rest does not start a wake');
+  await read('mmm.ferry.ride.setCrossing(1)');
   await press('Escape');
   const home = await until(p => !p.aboard && !p.paused, 'return after arrival');
   assert.deepEqual(home.car, first.car);

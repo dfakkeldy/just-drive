@@ -36,7 +36,7 @@ function wash() {
         float x = abs(deck.x), z = deck.y;
         float front = z + 46.0, aft = max(z - 43.0, 0.0);
         if (x > 10.0 + front * 0.07 + aft * 0.17 || (x < 5.8 && abs(z) < 40.0)) discard;
-        float run = z - travel + sign(deck.x) * 1.5;
+        float run = z - travel + (smoothstep(-1.5, 1.5, deck.x) - 0.5) * 3.0;
         float wave = 0.23 * sin(run * 1.35) + 0.14 * sin(2.4 * run + x);
         vec2 p = vec2(deck.x, run * 0.62);
         float streak = eddies(p * 0.96) * 0.63 + eddies(p * 2.7 + wave) * 0.37;

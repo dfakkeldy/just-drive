@@ -63,7 +63,7 @@ export function rehearseFerry(host: FerryHost, canBoard: () => boolean, light: (
   let first = true;
   const board = document.createElement('button');
   board.id = 'boardFerry'; board.textContent = 'Board ferry'; board.hidden = true;
-  board.style.cssText = 'position:fixed;top:calc(86px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:5;color:#ffebba;background:#10283e;border:2px solid #ffebba;border-radius:8px;padding:14px;font:600 15px system-ui;cursor:pointer';
+  board.style.cssText = 'position:fixed;top:calc(86px + var(--safe-top,env(safe-area-inset-top,0px)));left:50%;transform:translateX(-50%);z-index:5;color:#ffebba;background:#10283e;border:2px solid #ffebba;border-radius:8px;padding:14px;font:600 15px system-ui;cursor:pointer';
   document.body.append(board);
   function start() {
     if (ride || !canBoard()) return;
