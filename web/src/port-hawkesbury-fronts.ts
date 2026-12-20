@@ -63,7 +63,7 @@ export function frontBoxSolids(site: PortHawkesburySite, walls: Building[]): Sol
       out.push(...strips({ ...site.world(b.x, b.y), heading: b.axisDeg * Math.PI/180, half: b.length/2, halfWidth: b.width/2 }));
     }
   }
-  add('reeves', Object.values(hall), [hall.gallery, hall.offices, hall.west]);
+  add('reeves', Object.values(hall), Object.values(hall));
   add('plaza', Object.values(hotel), [hotel.rooms, hotel.entry]);
   add('plaza', [shops], [shops]);
   add('reeves', Object.values(branch), Object.values(branch));
@@ -93,6 +93,9 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
   }
   function skin(a: number, b: number, top: number, colour: number) {
     panel(a, b, 0, top, 0.11, colour);
+    // The floor can stand over a metre above the land on the low side. Carry the wall down to it.
+    k.grounded(a, b, -0.05, 0.11, 0, colour);
+    solid((a+b)/2, 0.03, (b-a)/2, 0.08);
     for (const x of [a, b]) k.facet([v(x, 0, 0), v(x, 0, 0.11), v(x, top, 0.11), v(x, top, 0)], colour);
   }
   function pane(x: number, w: number, bottom: number, top: number, tall = false) {
@@ -258,6 +261,8 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     // Close the space above the low wing, outside its 31 cm roof trim.
     k.span(-B-0.42, B+0.42, entry.eave, h-0.29, -entry.width, 0.42, blue);
     for (const x of [-5.9, -1.18, 1.18, 5.9]) pane(x, 1.96, 0.16, 2.45);
+    k.grounded(-2.24, 2.24, 0, 0.25, 0.08, concrete);
+    solid(0, 0.125, 2.24, 0.125);
     for (const x of [-5.9, -2.15, 2.15, 5.9]) {
       panel(x-0.84, x+0.84, 3.38, 4.82, 0.47, white);
       panel(x-0.76, x+0.76, 3.46, 4.74, 0.52, 0x8194a0);
@@ -285,11 +290,6 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
   }
 
   const brick = 0x80665a, cream = 0xdeddd3, slate = 0x73828b, charcoal = 0x404449;
-  function clad(a: number, b: number, h: number, colour: number) {
-    skin(a, b, h, colour);
-    k.grounded(a, b, -0.05, 0.11, 0, colour);
-    solid((a+b)/2, 0.03, (b-a)/2, 0.08);
-  }
   function landing(a: number, b: number, top: number, depth: number) {
     k.grounded(a, b, 0, depth, top, concrete);
     solid((a+b)/2, depth/2, (b-a)/2, depth/2);
@@ -325,7 +325,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     const b = find(shops);
     if (!b) return;
     const L = wall(b, 180), h = b.eave, top = b.ridge, join = L-21.6;
-    clad(-L, L, h, brick);
+    skin(-L, L, h, brick);
     // A shallow parapet screens the long roof slope.
     panel(-L, join, 3.6, h, 0.155, cream);
     panel(-L, join, h, top, 0.155, cream);
@@ -395,7 +395,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     k.facet([corner, v(L+2.86,3.47,0), tip], 0xd5d9d7);
     marker();
     const side = wall(b, 90);
-    clad(-side, side, h, brick);
+    skin(-side, side, h, brick);
     panel(-side, side, 3.6, h, 0.155, cream);
     panel(-side, side, h, top, 0.155, cream);
     k.span(-side, side, top-0.15, top+0.06, -0.08, 0.245, white);
@@ -411,7 +411,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     const tower = L-2.32, door = -L+1.78;
     const step = ((rear.floorGround ?? rear.ground)-(front.floorGround ?? front.ground))*land.exag;
     const roofTop = Math.max(lip, rear.ridge+step)+0.12, soffit = roofTop-0.69;
-    clad(-L, L, h, charcoal);
+    skin(-L, L, h, charcoal);
     panel(-L, L, h, soffit, 0.11, charcoal);
     const transom = soffit-1.16;
     function glazing(a: number, b: number, cap: number, colour: number, street = false) {
@@ -480,7 +480,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     }
     for (const turn of [90,-90]) {
       const D = wall(front, turn);
-      clad(-D, D, h, charcoal);
+      skin(-D, D, h, charcoal);
       panel(-D, D, h, soffit, 0.11, charcoal);
       if (turn === 90) glazing(D-1.84, D-0.05, soffit-0.06, 0x738882);
       for (const x of [-1.5, 1.5]) glazing(x-0.47, x+0.47, soffit-0.06, 0x738181);
@@ -488,12 +488,12 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     // Only the right part of the rear block faces the street. The rest meets the glass wing.
     const R = wall(rear, 90), back = R-rear.width+front.length;
     const H = soffit-step;
-    clad(back, R, rear.eave, charcoal);
+    skin(back, R, rear.eave, charcoal);
     panel(back, R, rear.eave, H, 0.11, charcoal);
     glazing(back+1.23, back+2.19, H-0.06, 0x607475);
     for (const turn of [0,180]) {
       const D = wall(rear, turn);
-      clad(-D, D, rear.eave, charcoal);
+      skin(-D, D, rear.eave, charcoal);
       panel(-D, D, rear.eave, H, 0.11, charcoal);
       for (const d of turn ? [1.92, 5.22, 8.52] : [1.92, 5.22]) {
         const x = (turn ? 1 : -1)*(D-d);

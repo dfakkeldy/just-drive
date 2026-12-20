@@ -41,7 +41,7 @@ for(const [name,id] of [['hardware',36],['garage',1133]]){
 
 // 2. Nothing solid stands on a road: every solid's corners keep clear of every mapped carriageway.
 const near=roads.filter(r=>r.pts.some(([e,n])=>e>627900&&e<630400&&n>5051900&&n<5053300));
-const roadGap=(e,n)=>Math.min(...near.flatMap(r=>r.pts.slice(1).map((q,i)=>segDist([e,n],r.pts[i],q)-r.halfWidth)));
+const roadGap=(e,n,list=near)=>Math.min(...list.flatMap(r=>r.pts.slice(1).map((q,i)=>segDist([e,n],r.pts[i],q)-r.halfWidth)));
 let worst=Infinity;
 const corners=s=>{const ux=Math.sin(s.heading),uz=-Math.cos(s.heading),vx=Math.cos(s.heading),vz=Math.sin(s.heading);
  return [[0,0],[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>toMapW(s.x+ux*s.half*i+vx*s.halfWidth*j,s.z+uz*s.half*i+vz*s.halfWidth*j));};
@@ -209,11 +209,11 @@ for(const low of [true,false]){
   return strips({...p,heading,half:b.length/2,halfWidth:b.width/2});
  };
  const fronts=[
-  ['reeves',[3276,3274,206,3277,3279,3275],[3276,3277,3279]],
+  ['reeves',[3276,3274,206,3275,3277,3279],[3276,3274,206,3275,3277,3279]],
   ['plaza',[100,3071],[100,3071]],['plaza',[39],[39]],['reeves',[3171,3169],[3171,3169]],
  ];
  const groups=fronts.map(([,,ids])=>ids.flatMap(boxStrips));
- assert.deepEqual(place.solids.slice(site.solids.length),groups.flat(),'only the eight dressed boxes');
+ assert.deepEqual(place.solids.slice(site.solids.length),groups.flat(),'only the eleven dressed boxes');
  if(low)for(const name of ['reeves','plaza']){
   const warn=console.warn;let warnings=0;
   try{
@@ -237,9 +237,9 @@ for(const low of [true,false]){
  const plan=readWalkPlan(low?restoreSelectedWalk(walk):walk,low);
  const walks=plan.pieces.map(piecePolygon).concat(plan.furniture.map(f=>f.polygon));
  const surveyed=[...poles,...plan.poleMoves.map(p=>p.to)];
- for(const pair of pairs)checkPair(low,pair,walks,surveyed);
+ for(const pair of pairs)checkPair(low,pair,walks,surveyed,place);
 }
-function checkPair(low,pair,walks,surveyed){
+function checkPair(low,pair,walks,surveyed,place){
  let triangles=0,draws=0,gaps=[],roadMin=Infinity;
  for(const [name,id,minGrounded] of pair.sites){
   const land={walls:pair.only,exag:1,seaLevel:0};
@@ -262,6 +262,21 @@ function checkPair(low,pair,walks,surveyed){
     assert.ok(gap>=0.065+0.04,'skin clears generic trim and panes');
     gaps.push(gap);
    }
+   // The floor stands up to 1.4 m above the land. The base must close that gap along the whole wall.
+   const base=boxes.find(q=>{
+    const pts=local(id,turn,q);
+    return [lo,half].every(x=>pts.some(p=>close(p[0],x)&&close(p[1],0)&&close(p[2],0.11)));
+   });
+   assert.ok(base,`wall base missing at ${id}, turn ${turn}`);
+   const bottom=Math.min(...base.map(p=>p[2])),frame={e:b.x,n:b.y,az:b.axisDeg+turn},face=(turn%180?b.length:b.width)/2;
+   for(let x=lo;x<half+1;x++){
+    const at=toMap(frame,Math.min(x,half),face+0.11);
+    assert.ok(bottom<=groundMap(...at),`wall base floats at ${id}, turn ${turn}`);
+    const [cx,cz]=[at[0]-V[0],V[1]-at[1]];
+    const car={x:cx,z:cz,heading:0,vx:0,vz:0,speed:0};
+    place.resolveSolids(car);
+    if(x>lo+1&&x<half-1)assert.ok(Math.hypot(car.x-cx,car.z-cz)>0.01,`car drives into ${id}, turn ${turn}`);
+   }
   }
   // Inspect emitted faces in each wall's own frame, independent of paint and part order.
   const close=(a,b)=>Math.abs(a-b)<0.002;
@@ -274,6 +289,7 @@ function checkPair(low,pair,walks,surveyed){
     close(q[0][1],bottom)&&close(q[1][0]-q[0][0],width)&&q[2][1]>bottom+0.2);
   }
   const boxes=parts.filter(g=>g.attributes.position.count===36).map(vertices);
+  const isBase=s=>Math.abs(Math.min(s.half,s.halfWidth)-0.08)<1e-6,others=solids.filter(s=>!isBase(s)).length;
   function contact(q){
    const ys=q.map(p=>p[2]),bottom=Math.min(...ys),top=Math.max(...ys);
    for(const [e,n] of q){
@@ -283,18 +299,6 @@ function checkPair(low,pair,walks,surveyed){
    return top;
   }
   if(id===3171||id===39){
-   function groundedWall(box,turn,width){
-    checkWall(box,turn,width);
-    const b=byId(box),hi=(turn%180?b.width:b.length)/2,lo=width===undefined?-hi:hi-width;
-    const base=boxes.find(q=>{
-     const pts=local(box,turn,q);
-     return [lo,hi].every(x=>pts.some(p=>close(p[0],x)&&close(p[1],0)&&close(p[2],0.11)));
-    });
-    assert.ok(base,'plinth reaches the full wall');
-    const bottom=Math.min(...base.map(p=>p[2]));
-    const frame={e:b.x,n:b.y,az:b.axisDeg+turn},face=(turn%180?b.length:b.width)/2;
-    for(let x=lo;x<hi+1;x++)assert.ok(bottom<=groundMap(...toMap(frame,Math.min(x,hi),face+0.11)),'plinth reaches the land');
-   }
    function threshold(turn,door,margin,depth){
     const step=boxes.find(q=>{
      const pts=local(id,turn,q);
@@ -312,10 +316,10 @@ function checkPair(low,pair,walks,surveyed){
     assert.ok(surface&&surface.attributes.snowHeight.array.every(h=>h>3),'snow on each roof surface');
    }
    if(id===3171){
-    for(const turn of [0,90,-90])groundedWall(3171,turn);
-    for(const turn of [0,180])groundedWall(3169,turn);
+    for(const turn of [0,90,-90])checkWall(3171,turn);
+    for(const turn of [0,180])checkWall(3169,turn);
     const rear=byId(3169);
-    groundedWall(3169,90,rear.width-anchor.length);
+    checkWall(3169,90,rear.width-anchor.length);
     for(const [box,turn,count] of [[3171,0,6],[3171,90,3],[3171,-90,2],[3169,90,1],[3169,180,3],[3169,0,2]]){
      const panes=quads.map(q=>local(box,turn,q)).filter(q=>q.every(p=>close(p[2],0.155))&&
       close(q[0][1],0.15)&&q[2][1]>3&&q[1][0]-q[0][0]>0.5);
@@ -333,7 +337,7 @@ function checkPair(low,pair,walks,surveyed){
     assert.ok(Math.max(...parts.flatMap(vertices).map(p=>p[2]))>floor+roof+3,'tower above the roof');
    }else{
     for(const [turn,bays,count,width] of [[180,14,6,anchor.length],[90,5,1,anchor.width]]){
-     groundedWall(39,turn);
+     checkWall(39,turn);
      const w=(width/bays-0.92)/4-0.14,doors=panes(39,turn,w,0.12);
      assert.equal(doors.length,count,'observed shop doors');
      for(const door of doors)threshold(turn,door,0.07,0.74);
@@ -347,7 +351,7 @@ function checkPair(low,pair,walks,surveyed){
    const glass=faces.filter(g=>local(id,id===39?180:0,vertices(g)).every(p=>close(p[2],0.2)));
    assert.ok(glass.length>0&&glass.every(g=>g.attributes.snowHeight.array.every(y=>y===0)),'snow stays off the glass');
   }else if(id===3276){
-   assert.equal(solids.length,6,'four poles and two step strips');
+   assert.equal(others,6,'four poles and two step strips');
    for(const [id,turn] of [[3276,0],[3276,-90],[3276,90],[3274,90],[3274,-90],[206,90],[3275,90],[3277,0],[3279,90],[3279,180]])checkWall(id,turn);
    checkWall(3274,0,byId(3274).length-byId(3276).length);
    assert.equal(quads.filter(q=>q[1][2]===q[0][2]&&Math.abs(Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])-2.44)<0.002&&
@@ -361,7 +365,7 @@ function checkPair(low,pair,walks,surveyed){
    for(let i=1;i<4;i++)assert.ok(tops[i]-tops[i-1]>0.08,'separate risers');
    console.log('Hall tread heights',tops.map(t=>t.toFixed(2)));
   }else{
-   assert.equal(solids.length,16,'five columns and six thresholds');
+   assert.equal(others,17,'five columns and seven thresholds');
    checkWall(100,180);
    for(const turn of [90,180,-90])checkWall(3071,turn);
    const gables=parts.filter(g=>g.attributes.position.count===3);
@@ -387,12 +391,14 @@ function checkPair(low,pair,walks,surveyed){
   }
   for(const s of solids){
    const polygon=corners(s).slice(1),centre=toMapW(s.x,s.z);
+   // Three mapped dirt tracks run under the hall. Its walls keep clear of the streets.
+   const list=id===3276&&isBase(s)?near.filter(r=>r.kind<4):near;
    // Long thin plinths run parallel to the street. Bound each metre of the strip separately.
    const n=Math.ceil(2*s.half),step=s.half/n;
    let gap=Infinity;
    for(let i=0;i<n;i++){
     const d=(2*i+1)*step-s.half;
-    gap=Math.min(gap,roadGap(centre[0]+d*Math.sin(s.heading),centre[1]+d*Math.cos(s.heading))-Math.hypot(step,s.halfWidth));
+    gap=Math.min(gap,roadGap(centre[0]+d*Math.sin(s.heading),centre[1]+d*Math.cos(s.heading),list)-Math.hypot(step,s.halfWidth));
    }
    roadMin=Math.min(roadMin,gap);
    assert.ok(gap>0.8,'front solid off road');
