@@ -27,6 +27,8 @@
   Cache-Control: no-cache
 /audio/*
   Cache-Control: no-cache
+/video/*
+  Cache-Control: no-cache
 /models/*
   Cache-Control: no-cache
   Content-Type: model/gltf-binary

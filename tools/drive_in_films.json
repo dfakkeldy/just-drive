@@ -1,0 +1,36 @@
+{
+  "_comment": "Drive-in cinema film catalogue. Films are data (data/video/), never committed to git. Add one entry to add a film. Keep public: false until the owner says yes.",
+  "maxSiteBytes": 24000000,
+  "films": [
+    {
+      "id": "the-train-came-over-on-a-boat",
+      "source": "the-train-came-over-on-a-boat-phone.mp4",
+      "title": "The Train Came Over on a Boat",
+      "subtitle": "Strait of Canso train ferry",
+      "credit": "ai-mabou",
+      "creditText": "Words by Claude; music made with ElevenLabs Music (Creator plan).",
+      "modes": ["mail", "just"],
+      "public": false
+    },
+    {
+      "id": "the-tide-in-the-mine",
+      "source": "the-tide-in-the-mine-phone.mp4",
+      "title": "The Tide in the Mine",
+      "subtitle": "Mabou Coal Mines & harbour",
+      "credit": "ai-mabou",
+      "creditText": "Words by Claude; music made with ElevenLabs Music (Creator plan).",
+      "modes": ["mail", "just"],
+      "public": false
+    },
+    {
+      "id": "where-two-rivers-meet-beat",
+      "source": "where-two-rivers-meet-beat-phone.mp4",
+      "title": "Where Two Rivers Meet (beat group)",
+      "subtitle": "Mabou mail route",
+      "credit": "ai-mabou",
+      "creditText": "Words by Claude; music made with ElevenLabs Music (Creator plan).",
+      "modes": ["mail"],
+      "public": false
+    }
+  ]
+}

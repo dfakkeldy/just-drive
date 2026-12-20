@@ -449,3 +449,5 @@ relief-painter-browser	unproven	no	Hardware WebGL desktop and phone mode=fired r
 port-hastings-future	portable	yes	Node check for Future Port Hastings roundabout, Trunk 4 overpass, demolished VIC, bypass median and swing-bridge signals; runs in CI without data/ and validates against baked cansocauseway when present
 port-hastings-future-mutations	portable	yes	Seven negative-control mutants for Future Port Hastings interchange rules; runs in CI without data/ and validates against baked cansocauseway when present
 port-hastings-future-browser	apple	no	Hardware WebGL desktop 1280x720 and phone 390x844 LOW browser proof for Future Port Hastings roundabout, overpass/underpass driveability, demolished VIC and present-day default isolation
+drive-in	portable	yes	Pure Node drive-in cinema rules, catalogue, site grading/solids, Screen View framing and offline isolation; runs in CI without data/ and checks baked Mabou/Point Tupper when present
+drive-in-mutations	portable	yes	Seven negative-control mutants for drive-in cinema rules, site grading/solids and film pipeline; runs in CI without data/
