@@ -619,6 +619,15 @@ interface CompiledRoad {
   readonly minN: number; readonly maxN: number;
 }
 
+export interface CompiledKeptRoad {
+  readonly id: number;
+  readonly kind: number;
+  readonly halfWidth: number;
+  readonly segs: readonly Seg2[];
+  readonly minE: number; readonly maxE: number;
+  readonly minN: number; readonly maxN: number;
+}
+
 function compilePolyline(pts: readonly Pt2[]): { segs: Seg2[]; totalLen: number; minE: number; maxE: number; minN: number; maxN: number } {
   const segs: Seg2[] = [];
   let totalLen = 0;
@@ -863,13 +872,46 @@ export function futureGroundHeight(
   return h;
 }
 
+/** Precompile baked roads that remain in Future Port Hastings inside the interchange bounds. */
+export function compileKeptFutureRoads(roads: readonly Road[]): readonly CompiledKeptRoad[] {
+  const [bE0, bN0, bE1, bN1] = FUTURE_PH.boundsEN;
+  const out: CompiledKeptRoad[] = [];
+  for (const r of futureRoadOverrides(roads)) {
+    if (r.id >= 950000 || r.pts.length < 2) continue;
+    const c = compilePolyline(r.pts);
+    if (c.maxE < bE0 - 15 || c.minE > bE1 + 15 || c.maxN < bN0 - 15 || c.minN > bN1 + 15) continue;
+    out.push({ id: r.id, kind: r.kind, halfWidth: r.halfWidth, segs: c.segs, minE: c.minE, maxE: c.maxE, minN: c.minN, maxN: c.maxN });
+  }
+  return out;
+}
+
+/** True when (e, n) lies on a kept baked road's own asphalt or shoulder (including coarse-grid texel pad). */
+export function onKeptFutureRoad(
+  e: number,
+  n: number,
+  keptRoads: readonly CompiledKeptRoad[],
+  level?: number,
+): boolean {
+  const pad = level !== undefined ? Math.max(1.9, (256 / 2 ** level) * Math.SQRT1_2 + 0.05) : 1.9;
+  for (let i = 0; i < keptRoads.length; i++) {
+    const kr = keptRoads[i];
+    const reach = kr.halfWidth + pad;
+    if (e < kr.minE - reach || e > kr.maxE + reach || n < kr.minN - reach || n > kr.maxN + reach) continue;
+    if (nearestOnSegs(kr.segs, e, n).dist <= reach) return true;
+  }
+  return false;
+}
+
 /** Road-field surface painting for the Future Port Hastings interchange.
- * Replaces obsolete baked rotary/ramp roads inside the redevelopment zone and paints all new roadways and cleared VIC pad
- * with signed center-line distances and smooth outer distance ramps so edges and yellow lines render cleanly. */
+ * A new road always wins on its own asphalt and shoulder (to half + 1.9 m).
+ * Outside that, a kept baked road's own asphalt and shoulder win so outer ramps never paint over kept roads.
+ * Obsolete baked rotary/ramp roads stay erased. */
 export function futureRoadSurface(
   x: number,
   z: number,
   village: readonly [number, number],
+  keptRoads?: readonly CompiledKeptRoad[],
+  level?: number,
 ): SiteSurface | null {
   const e = x + village[0];
   const n = village[1] - z;
@@ -946,6 +988,23 @@ export function futureRoadSurface(
     }
   }
 
+  // A new road always wins on its own asphalt and shoulder (to half + 1.9 m).
+  if (bestKind > 0 && bestMargin <= 1.9) {
+    return {
+      dist: bestDist,
+      signedDist: bestSigned,
+      half: bestHalf,
+      kind: bestKind,
+      replaceRoad: true,
+      ...(bestPlain ? { plainPaint: true } : {}),
+    };
+  }
+
+  // In the outer ramp past half + 1.9 m (and in the erase zone), a kept baked road's own asphalt and shoulder win.
+  if (keptRoads && keptRoads.length > 0 && onKeptFutureRoad(e, n, keptRoads, level)) {
+    return null;
+  }
+
   // Demolished VIC regraded gravel/earth site (kind 8 = packed yard gravel, outside any new roadway asphalt + shoulder).
   if (bestKind === 0 || bestMargin > 2.1) {
     const vdx = e - VIC_SITE.centerE;
@@ -955,8 +1014,7 @@ export function futureRoadSurface(
     const vv = vdx * vCos - vdz * vSin;
     const vicOver = Math.hypot(Math.max(0, Math.abs(vu) - (VIC_SITE.halfLength - 6)), Math.max(0, Math.abs(vv) - (VIC_SITE.halfWidth - 4)));
     if (vicOver < 7.0) {
-      const vicMargin = vicOver - 2.2;
-      if (bestKind === 0 || vicMargin < bestMargin) {
+      if (bestKind === 0 || vicOver <= 2.2) {
         return { dist: Math.max(0, vicOver), signedDist: Math.max(0, vicOver), half: 2.2, kind: 8, replaceRoad: true };
       }
     }

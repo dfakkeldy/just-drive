@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { untoned } from './finish-shaders';
 import {
   FUTURE_PH,
+  compileKeptFutureRoads,
   futureBridgeDeckHeight,
   futureExcludesProp,
   futureExcludesTree,
@@ -19,6 +20,7 @@ import {
   type Pt2,
 } from './port-hastings-future-rules';
 import type { ContactBody, Pushable } from './parked';
+import type { Road } from './roads';
 import { resolveHeightSolid, type HeightSolid, type StuntBody } from './stunt-solids';
 import type { Site, SiteSurface, Terrain } from './terrain';
 import type { Lamp } from './traffic-signal-rules';
@@ -385,6 +387,7 @@ export class PortHastingsFuture {
     exag: number,
     seaLevel: number,
     low: boolean,
+    bakedRoads: readonly Road[] = [],
   ) {
     this.village = village;
     this.terrain = terrain;
@@ -392,6 +395,7 @@ export class PortHastingsFuture {
     this.seaLevel = seaLevel;
     this.low = low;
     this.group.name = 'Future Port Hastings interchange';
+    const keptRoads = compileKeptFutureRoads(bakedRoads);
 
     const [e0, n0, e1, n1] = FUTURE_PH.boundsEN;
     const [ve, vn] = village;
@@ -400,7 +404,7 @@ export class PortHastingsFuture {
     this.site = {
       box,
       height: (x, z, surveyed) => futureGroundHeight(x, z, surveyed, village),
-      surface: (x, z): SiteSurface | null => futureRoadSurface(x, z, village),
+      surface: (x, z, _ground, level): SiteSurface | null => futureRoadSurface(x, z, village, keptRoads, level),
       clearCanopy: (x, z) => futureExcludesTree(x + ve, vn - z),
       deckContactHeight: (x, z, referenceY) => futureBridgeDeckHeight(x, z, village, exag, seaLevel, referenceY),
       deckDriving: { kind: 1, halfWidth: FUTURE_PH.overpass.driveHalfWidth, road: true, roadKind: 1 },
