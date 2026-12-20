@@ -389,11 +389,12 @@ export class Trees {
             : 'vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, leafTint);'));
     };
     this.material.customProgramCacheKey = () => cover ? 'tree-bark-tint-r170-winter' : 'tree-bark-tint-r170';
-    if (ART) this.material.defines = { ...this.material.defines, ART_TREE: '' };   // an art style paints leaves from its own set
     this.farMaterial = this.material.clone();
     this.nearMaterial = this.material.clone();
     // A camera beneath or inside a leaf mass still sees a solid underside.
     this.nearMaterial.side = THREE.DoubleSide;
+    // An art style paints leaves from its own set of colours. (A clone does not take over `defines`.)
+    if (ART) for (const material of [this.material, this.farMaterial, this.nearMaterial]) material.defines = { ART_TREE: '' };
     this.farDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.nearDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.prepare(this.farMaterial, false, false, cover);

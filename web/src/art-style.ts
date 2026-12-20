@@ -181,7 +181,7 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => /* glsl */ `
     float scallop = abs(sin(along * 1.2 + 2.6 * artHash(vec2(floor(row), 4.0)))) * 0.28;
     float at = abs(fract(row + scallop) - 0.5), px = across / gap;
     float gapLine = step(0.45, artNoise(vec2(along * 0.45, floor(row + scallop) * 3.7)));
-    line = max(line, (1.0 - smoothstep(0.022, 0.022 + max(px, 0.004), at)) * gapLine * (1.0 - smoothstep(0.03, 0.12, px)));
+    line = max(line, (1.0 - smoothstep(0.022, 0.022 + max(px, 0.004), at)) * gapLine * (1.0 - smoothstep(0.03, 0.12, px)) * (i == 0 ? 1.0 : smoothstep(0.002, 0.007, px)));
   }
   col = mix(col, art_glint(mood), line * ${num(s.waves.lines)} * 0.75);
   // The sun's path: dashes of light that gather toward the sun.
@@ -299,7 +299,7 @@ export interface ArtLight { sunDir: THREE.IUniform; sunColor: THREE.IUniform; sk
 export function installArtStyle(id: ArtStyleId, renderer: THREE.WebGLRenderer, light: () => ArtLight): ArtFinish {
   const s = STYLES[id], shared = glsl(s), chunks = THREE.ShaderChunk as Record<string, string>;
   chunks.common += shared;
-  chunks.opaque_fragment = OPAQUE + chunks.opaque_fragment;
+  chunks.opaque_fragment = OPAQUE + chunks.opaque_fragment + `\n#ifdef ART_TREE\ngl_FragColor.a = ${num(s.ink.trees)};   // how much outline (see artInk)\n#endif\n`;
   const tone = shared.slice(shared.indexOf('vec3 artTone('), shared.indexOf('// ---- end of art style'));
   chunks.tonemapping_pars_fragment = chunks.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
     tone.replace('artTone', 'artToneOut') + 'vec3 CustomToneMapping( vec3 color ) { return artToneOut( color ); }');

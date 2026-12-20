@@ -38,8 +38,8 @@ export interface ArtStyle {
   clouds: number; stars: number;
   /** Lines on the water: strength, and metres between them. Light on the water toward the sun. Mirror of the shore. */
   waves: { lines: number; spacing: number; path: number; mirror: number };
-  /** Outline: colour, strength near, strength far, width in pixels of a 1080-line picture. */
-  ink: { colour: number; near: number; far: number; width: number };
+  /** Outline: colour, strength near, strength far, share of it on trees, width in pixels of a 1080-line picture. */
+  ink: { colour: number; near: number; far: number; trees: number; width: number };
   /** Lamps at night. */
   lamp: number;
   /** The picture pass on a desktop: shade where things meet, glow, its starting brightness, dark corners, film grain. */
@@ -65,7 +65,7 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
     snap: 0.7, grain: 0, soft: 0.04, colour: 1.12, layers: 6, haze: 1.5,
     sun: { size: 7.5, halo: 0.05, rays: 0.1 }, clouds: 1, stars: 1,
     waves: { lines: 0.9, spacing: 5, path: 0.8, mirror: 0.25 },
-    ink: { colour: 0x142a3c, near: 0.95, far: 0.35, width: 1.7 }, lamp: 0xffd27a,
+    ink: { colour: 0x142a3c, near: 0.95, far: 0.35, trees: 0.7, width: 1.7 }, lamp: 0xffd27a,
     finish: { shade: 0, glow: 0.04, from: 1, corners: 0.1, grain: 0.012 },
   },
   // The Tide in the Mine: dark green water, warm low sky, thin bright lines, light that glows.
@@ -86,7 +86,7 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
     snap: 0.5, grain: 0.15, soft: 0.16, colour: 1, layers: 0, haze: 1.7,
     sun: { size: 6.5, halo: 0.35, rays: 0.12 }, clouds: 0.35, stars: 1,
     waves: { lines: 0.7, spacing: 7, path: 1, mirror: 0.45 },
-    ink: { colour: 0x6fe0bd, near: 0.5, far: 0.2, width: 1 }, lamp: 0xffb45c,
+    ink: { colour: 0x6fe0bd, near: 0.5, far: 0.2, trees: 0.2, width: 1 }, lamp: 0xffb45c,
     finish: { shade: 0.6, glow: 0.4, from: 0.62, corners: 0.3, grain: 0.016 },
   },
   // Where Two Rivers Meet: a clay village on a table, soft shadows, strong happy colours.
@@ -107,7 +107,7 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
     snap: 0.65, grain: 0, soft: 0.5, colour: 1.22, layers: 0, haze: 0.9,
     sun: { size: 5, halo: 0.12, rays: 0 }, clouds: 0.8, stars: 0.8,
     waves: { lines: 0.5, spacing: 6, path: 0.35, mirror: 0.3 },
-    ink: { colour: 0x2b2140, near: 0, far: 0, width: 1 }, lamp: 0xffd98a,
+    ink: { colour: 0x2b2140, near: 0, far: 0, trees: 0, width: 1 }, lamp: 0xffd98a,
     finish: { shade: 1, glow: 0.05, from: 1, corners: 0.1, grain: 0 },
   },
 };
