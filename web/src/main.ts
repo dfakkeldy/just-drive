@@ -2961,7 +2961,7 @@ sunButton.addEventListener('click', async () => {
       place: AREA.name,
       close: closeSunSeeker,
       savePicture: (view, when) => savePicture({
-        canvas, place: AREA.name, touch: touchDevice, when, prefix: 'sun-seeker',
+        canvas, place: AREA.name, touch: touchDevice, when, prefix: 'sun-seeker', solid: ART ? renderer.getContext() as WebGL2RenderingContext : undefined,
         render: () => {
           view.invalidate();
           drawSunSeeker(view, performance.now());
@@ -3658,7 +3658,7 @@ async function drawPicture(): Promise<void> {
   const room = multiplayer?.current;
   try {
     if (await savePicture({
-      canvas, render: drawWorld, place: AREA.name, touch: touchDevice,
+      canvas, render: drawWorld, place: AREA.name, touch: touchDevice, solid: ART ? renderer.getContext() as WebGL2RenderingContext : undefined,
       hide: [drone.group, room?.ghosts.labels, room?.race.group, room?.games.group, animals?.horn],
     })) message = 'Picture saved';
   } catch {

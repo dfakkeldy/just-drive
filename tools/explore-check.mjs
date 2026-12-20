@@ -63,6 +63,31 @@ function watchPictures() {
  window.picturePreservesBuffer = renderer.getContext().getContextAttributes().preserveDrawingBuffer;
 }
 
+// An art style keeps outline strength in the picture's alpha, and the canvas has alpha (three.js asks for it). With
+// `solid` the saved file must be opaque AND keep the colours; without it a see-through pixel stays see-through.
+async function checkSolidPicture() {
+ const { savePicture } = await import('/src/save-picture.ts');
+ const save = async solid => {
+  const canvas = document.createElement('canvas'); canvas.width = 2; canvas.height = 1;
+  const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: false });
+  let png; const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { png = fetch(this.href).then(r => r.blob()).then(b => createImageBitmap(b)); };
+  try {
+   await savePicture({ canvas, place: 'Mabou', touch: false, solid: solid ? gl : undefined, render: () => {
+    gl.clearColor(0.2, 0.4, 0.6, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(1, 0, 1, 1); gl.clearColor(0.2, 0.4, 0.6, 0); gl.clear(gl.COLOR_BUFFER_BIT);   // a tree pixel
+   } });
+   const out = document.createElement('canvas'); out.width = 2; out.height = 1;
+   const c = out.getContext('2d'); c.drawImage(await png, 0, 0);
+   return { px: [...c.getImageData(0, 0, 2, 1).data], scissorKept: gl.isEnabled(gl.SCISSOR_TEST), clear: [...gl.getParameter(gl.COLOR_CLEAR_VALUE)] };
+  } finally { HTMLAnchorElement.prototype.click = click; }
+ };
+ const plain = await save(false), solid = await save(true);
+ const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
+ return plain.px[7] === 0 && near(solid.px, [51, 102, 153, 255, 51, 102, 153, 255]) && solid.scissorKept
+   && near(solid.clear.map(v => Math.round(v * 255)), [51, 102, 153, 0]);
+}
+
 async function checkPictureOptions() {
  const { savePicture } = await import('/src/save-picture.ts');
  const canvas = document.createElement('canvas');
@@ -176,6 +201,7 @@ if(family==='all'||family==='explore'){
  check(await p.read(state)===before,'mail keys do nothing and explore clock stays zero');
  check(await p.read(`document.getElementById('hud').textContent.includes('O: save picture')`),'drive HUD explains O');
  check(await p.read(`(${checkPictureOptions})()`),'picture options stamp the chosen Halifax time, draw the overlay and release its canvas');
+ check(await p.read(`(${checkSolidPicture})()`),'a styled picture is saved solid with its colours kept, and the GL state is put back');
  await p.read(`(${watchPictures})()`);
  await p.tap('KeyO'); await picture(p, 0, 'download', false);
  await p.tap('KeyF'); await sleep(300);
