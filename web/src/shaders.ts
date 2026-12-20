@@ -1153,15 +1153,13 @@ void main() {
       }
     }
   }
+  /* MODERN_ROAD_PAINT_END */
 #ifdef ROAD_PAVEMENT
   // Let the edge follow the painted taper.
   if (qa.b == qb.b && qa.b == qc.b && qa.b == qd.b && mod(ca, 16.0) == 1.0 && mod(ca, 128.0) >= 64.0) {
     rk.g = mix(mix(qa.g, qb.g, rw.x), mix(qc.g, qd.g, rw.x), rw.y);
   }
-#else
-  // Keep the nearest width on tiles without lane paint.
 #endif
-  /* MODERN_ROAD_PAINT_END */
   float rhalf = rk.g * 12.75;
   float rflags = floor(rk.b * 255.0 + 0.5);
   float rkind = mod(rflags, 16.0);
