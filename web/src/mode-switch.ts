@@ -12,7 +12,7 @@ const STYLE_ID = 'modeSwitchStyle';
 
 /** Transient keys cleared when switching mode or area so the destination starts cleanly. */
 const TRANSIENT_KEYS = [
-  'daily', 'trip', 'driveAt', 'start', 'poster', 'era', 'tour', 'house', 'interior',
+  'daily', 'trip', 'driveAt', 'start', 'poster', 'era', 'tour', 'house', 'interior', 'future', 'interchange',
   'at', 'road', 'f', 'dir', 'demo', 'shot', 'cam', 'camground', 'bare', 'report', 'test', 'x',
 ] as const;
 
