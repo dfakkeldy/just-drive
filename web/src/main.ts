@@ -493,8 +493,9 @@ let churchParcel: ChurchParcelMission | null = null;
 let bullPaint: BullPaintTrigger | null = null;
 let driveIn: DriveIn | null = null;
 let driveInLoading = false;
+let driveInFailed = false;
 function maybeLoadDriveIn(): void {
-  if (!driveInSite || driveIn || driveInLoading) return;
+  if (!driveInSite || driveIn || driveInLoading || driveInFailed) return;
   if (driveInDistance(driveInSite.spec, manifest.village, camera.position.x, camera.position.z) > DRIVE_IN_BUILD_RANGE
     && driveInDistance(driveInSite.spec, manifest.village, vehicle.x, vehicle.z) > DRIVE_IN_BUILD_RANGE) return;
   driveInLoading = true;
@@ -512,6 +513,7 @@ function maybeLoadDriveIn(): void {
     scene.add(cinema.group);
     if (import.meta.env.DEV) expose({ driveIn: cinema }, false);
   }).catch(err => {
+    driveInFailed = true;
     driveInLoading = false;
     console.warn('drive-in: module failed to load', err);
   });
@@ -2368,7 +2370,7 @@ addEventListener('keydown', (ev) => {
     }
     return;
   }
-  if (mode === 'drive' && !interiors.busy && !ev.repeat && driveIn?.handleKey(ev.code)) {
+  if (mode === 'drive' && !interiors.busy && !ev.repeat && driveIn?.handleKey(ev.code, ev)) {
     ev.preventDefault();
     if (driveIn.screenView) { keys.clear(); touch.steer = touch.throttle = 0; }
     return;
@@ -4147,6 +4149,7 @@ function frame(now: number) {
   if (pauseFrame.paused) {
     syncRoadScenePause(true);
     engineSound?.update(1 / 60, null);   // the pause screen is quiet (paused frames carry no clock: count one display frame)
+    if (driveIn?.playing) driveIn.stopFilm('Paused');
     if (sunSeeker) {
       drawSunSeeker(sunSeeker, now);
       requestAnimationFrame(frame); return;
@@ -4211,6 +4214,8 @@ function frame(now: number) {
   if (!interiors.busy || endings.busy) quality.frame(clockDt, qualityReady);
   if (endings.busy) {
     if (bullPaint?.busy) bullPaint.closeForShiftEnd();
+    if (driveIn?.playing) driveIn.stopFilm('');
+    if (driveIn?.screenView) driveIn.setScreenView(false);
     drawEnding(realDt); requestAnimationFrame(frame); return;
   }
   syncRoadScenePause(roadPaused);

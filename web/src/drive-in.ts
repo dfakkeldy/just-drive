@@ -206,7 +206,7 @@ export class DriveIn {
   private readonly onPlaybackChange: (playing: boolean) => void;
   private readonly onExitScreenView?: () => void;
 
-  // 3D components (4–5 draws total when in range; 0 draws when hidden)
+  // 3D components (compact static meshes when in range; 0 draws when hidden)
   private readonly staticMesh: THREE.Mesh;
   private readonly windowMat: THREE.MeshLambertMaterial;
   private readonly windowMesh: THREE.Mesh;
@@ -218,6 +218,7 @@ export class DriveIn {
   private readonly marqueeTex: THREE.CanvasTexture;
   private readonly marqueeGeo: THREE.PlaneGeometry;
   private readonly marqueeMat: THREE.MeshBasicMaterial;
+  private readonly groundedProps: Array<{ obj: THREE.Object3D; u: number; v: number; fallbackDy: number }> = [];
   private videoTex: THREE.VideoTexture | null = null;
   private groundY = 0;
   private stamp = '';
@@ -230,6 +231,8 @@ export class DriveIn {
   private selectedIndex = 0;
   private activeIndex = -1;
   private isPlaying = false;
+  private stoppingInternally = false;
+  private playToken = 0;
   private needsSoundTap = false;
   private inView = false;
   private lastInLot = false;
@@ -265,7 +268,8 @@ export class DriveIn {
     this.group.visible = false;
 
     const { staticGeo, windowGeo, bulbGeo } = this.buildGeometry();
-    this.staticMesh = new THREE.Mesh(staticGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const staticMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.staticMesh = new THREE.Mesh(staticGeo, staticMat);
     this.staticMesh.castShadow = false;
     this.staticMesh.receiveShadow = true;
     this.group.add(this.staticMesh);
@@ -293,17 +297,12 @@ export class DriveIn {
     this.screenMesh.position.set(0, screenDy + DRIVE_IN_LOT.screenCenterY, -(DRIVE_IN_LOT.screenV - 0.56));
     this.group.add(this.screenMesh);
 
-    // Roadside double-sided marquee faces
-    const mqDy = this.localDy(DRIVE_IN_LOT.vNear);
+    // Roadside props (ticket booth, marquee, entrance/exit gate posts) sit off the graded pad near the highway,
+    // so each snaps to terrain.meshHeightAt when fine tiles arrive and carries a buried footing below grade.
     this.marqueeTex = makeMarqueeTexture(this.spec.name);
     this.marqueeMat = new THREE.MeshBasicMaterial({ map: this.marqueeTex });
     this.marqueeGeo = new THREE.PlaneGeometry(6.6, 2.8);
-    const mqFront = new THREE.Mesh(this.marqueeGeo, this.marqueeMat);
-    mqFront.position.set(DRIVE_IN_LOT.marquee.u, mqDy + 3.8, -DRIVE_IN_LOT.marquee.v + 0.24);
-    const mqBack = new THREE.Mesh(this.marqueeGeo, this.marqueeMat);
-    mqBack.position.set(DRIVE_IN_LOT.marquee.u, mqDy + 3.8, -DRIVE_IN_LOT.marquee.v - 0.24);
-    mqBack.rotation.y = Math.PI;
-    this.group.add(mqFront, mqBack);
+    this.buildRoadsideProps(staticMat);
 
     // Offscreen attached HTML5 <video> element (strict iOS Safari inline playback compatibility)
     this.video = document.createElement('video');
@@ -319,6 +318,11 @@ export class DriveIn {
       if (!this.isPlaying) return;
       const finished = this.films[this.activeIndex]?.title ?? 'Film';
       this.stopFilm(`Finished · ${finished}`);
+    });
+    this.video.addEventListener('pause', () => {
+      // External pauses (iOS phone call, Control Center, AirPods removed) release radio/engine hold cleanly.
+      if (this.stoppingInternally || !this.isPlaying || this.video.ended) return;
+      this.stopFilm('Paused');
     });
     this.video.addEventListener('error', () => {
       if (!this.isPlaying) return;
@@ -361,19 +365,24 @@ export class DriveIn {
     this.soundBtn = this.panel.querySelector('.diSound')!;
     this.titleEl.textContent = this.spec.name;
 
-    this.playBtn.addEventListener('click', () => {
+    this.playBtn.addEventListener('click', ev => {
+      if (ev.detail > 0) this.playBtn.blur();
       this.playIndex(this.selectedIndex);
     });
-    this.stopBtn.addEventListener('click', () => {
+    this.stopBtn.addEventListener('click', ev => {
+      if (ev.detail > 0) this.stopBtn.blur();
       this.stopFilm('Stopped');
     });
-    this.nextBtn.addEventListener('click', () => {
+    this.nextBtn.addEventListener('click', ev => {
+      if (ev.detail > 0) this.nextBtn.blur();
       this.nextFilm();
     });
-    this.viewBtn.addEventListener('click', () => {
+    this.viewBtn.addEventListener('click', ev => {
+      if (ev.detail > 0) this.viewBtn.blur();
       this.setScreenView(!this.inView);
     });
-    this.soundBtn.addEventListener('click', () => {
+    this.soundBtn.addEventListener('click', ev => {
+      if (ev.detail > 0) this.soundBtn.blur();
       this.unmuteOnGesture();
     });
     for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'click', 'wheel']) {
@@ -437,29 +446,12 @@ export class DriveIn {
     b.at(0, sy0, sz);
     for (let x = -7.6; x <= 7.61; x += 1.52) b.box(x, 16.26, 0.56, 0.22, 0.22, 0.16, PALETTE.bulb, false);
 
-    // --- 2. Ticket Booth beside entry lane ---
-    const tb = L.ticketBooth;
-    const tby = this.localDy(tb.v);
-    m.at(tb.u, tby, -tb.v);
-    m.box(0, 1.1, 0, tb.w, 3.4, tb.d, PALETTE.cream);
-    m.box(0, 0.05, 0, tb.w + 0.08, 1.3, tb.d + 0.08, PALETTE.trimGreen);
-    m.box(0, 2.95, 0, tb.w + 1.1, 0.34, tb.d + 1.0, PALETTE.barnRed);
-    m.box(0, 3.18, 0, tb.w + 0.9, 0.14, tb.d + 0.8, PALETTE.roofDark);
-    // Teller shelf on entry-lane side (-u)
-    m.box(-tb.w / 2 - 0.18, 1.05, 0, 0.36, 0.1, 1.6, PALETTE.counter);
-    w.at(tb.u, tby, -tb.v);
-    w.box(-tb.w / 2 - 0.02, 1.65, 0, 0.06, 1.0, 1.65, PALETTE.cream);
-    w.box(0, 1.65, tb.d / 2 + 0.02, 1.7, 1.0, 0.06, PALETTE.cream);
-    b.at(tb.u, tby, -tb.v);
-    b.box(-tb.w / 2 - 0.28, 2.75, 0, 0.22, 0.14, 0.22, PALETTE.bulb, false);
-    b.box(0, 2.75, tb.d / 2 + 0.28, 0.22, 0.14, 0.22, PALETTE.bulb, false);
-
-    // --- 3. Concession & Projection Booth behind Row 3 ---
+    // --- 2. Concession & Projection Booth behind Row 3 (sits on graded pad with deep plinth) ---
     const cb = L.concession;
     const cby = this.localDy(cb.v);
     m.at(cb.u, cby, -cb.v);
     m.box(0, 1.55, 0, cb.w, 4.3, cb.d, PALETTE.sageWall);
-    m.box(0, 0.0, 0, cb.w + 0.08, 1.0, cb.d + 0.08, PALETTE.charcoal);
+    m.box(0, -0.35, 0, cb.w + 0.08, 1.7, cb.d + 0.08, PALETTE.charcoal);
     // Corner trim boards
     for (const sx of [-1, 1]) for (const sz2 of [-1, 1]) {
       m.box(sx * (cb.w / 2 + 0.02), 1.9, sz2 * (cb.d / 2 + 0.02), 0.2, 3.6, 0.2, PALETTE.cream);
@@ -507,21 +499,7 @@ export class DriveIn {
       }
     }
 
-    // --- 5. Roadside Marquee Sign Cabinet & Twin Posts ---
-    const mq = L.marquee;
-    const mqy = this.localDy(L.vNear);
-    m.at(mq.u, mqy, -mq.v);
-    m.box(-2.5, 1.9, 0, 0.34, 6.6, 0.34, PALETTE.cream);
-    m.box(2.5, 1.9, 0, 0.34, 6.6, 0.34, PALETTE.cream);
-    m.box(0, 3.8, 0, 7.0, 3.1, 0.42, PALETTE.barnRed);
-    m.box(0, 5.45, 0, 7.2, 0.22, 0.56, PALETTE.cream);
-    b.at(mq.u, mqy, -mq.v);
-    for (let x = -3.0; x <= 3.01; x += 1.2) {
-      b.box(x, 5.46, 0.32, 0.18, 0.18, 0.12, PALETTE.bulb, false);
-      b.box(x, 5.46, -0.32, 0.18, 0.18, 0.12, PALETTE.bulb, false);
-    }
-
-    // --- 6. Perimeter Post-and-Rail Timber Fence (leaving entry & exit lanes open) ---
+    // --- 4. Perimeter Post-and-Rail Timber Fence (leaving entry & exit lanes open) ---
     for (const side of [-1, 1]) {
       const fu = side * (L.halfWidth + 0.5);
       for (let v = L.vNear; v <= L.vFar - 4; v += 6) {
@@ -535,16 +513,68 @@ export class DriveIn {
         }
       }
     }
-    // Warm entrance & exit gate post lamps
-    for (const gu of [L.entryU[0] - 0.8, L.entryU[1] + 0.8, L.exitU[0] - 0.8, L.exitU[1] + 0.8]) {
-      const gy = this.localDy(L.vNear);
-      m.at(gu, gy, -(L.vNear - 14));
-      m.box(0, 0.9, 0, 0.26, 1.8, 0.26, PALETTE.cream);
-      b.at(gu, gy, -(L.vNear - 14));
-      b.box(0, 1.92, 0, 0.28, 0.28, 0.28, PALETTE.bulb, false);
-    }
 
     return { staticGeo: m.geometry(), windowGeo: w.geometry(), bulbGeo: b.geometry() };
+  }
+
+  /** Builds roadside props (ticket booth, marquee, entrance/exit gate posts) seated individually to fine terrain. */
+  private buildRoadsideProps(staticMat: THREE.MeshLambertMaterial): void {
+    const L = DRIVE_IN_LOT;
+    const addProp = (u: number, v: number, sm: Mesher, wm?: Mesher, bm?: Mesher): THREE.Group => {
+      const g = new THREE.Group();
+      const dy = this.localDy(v);
+      g.position.set(u, dy, -v);
+      const sMesh = new THREE.Mesh(sm.geometry(), staticMat);
+      sMesh.receiveShadow = true;
+      g.add(sMesh);
+      if (wm) g.add(new THREE.Mesh(wm.geometry(), this.windowMat));
+      if (bm) g.add(new THREE.Mesh(bm.geometry(), this.bulbMat));
+      this.group.add(g);
+      this.groundedProps.push({ obj: g, u, v, fallbackDy: dy });
+      return g;
+    };
+
+    // Ticket booth beside entry lane
+    const tb = L.ticketBooth;
+    const tbm = new Mesher(), tbw = new Mesher(), tbb = new Mesher();
+    tbm.box(0, 1.1, 0, tb.w, 3.4, tb.d, PALETTE.cream);
+    tbm.box(0, -0.35, 0, tb.w + 0.08, 2.1, tb.d + 0.08, PALETTE.trimGreen);
+    tbm.box(0, 2.95, 0, tb.w + 1.1, 0.34, tb.d + 1.0, PALETTE.barnRed);
+    tbm.box(0, 3.18, 0, tb.w + 0.9, 0.14, tb.d + 0.8, PALETTE.roofDark);
+    tbm.box(-tb.w / 2 - 0.18, 1.05, 0, 0.36, 0.1, 1.6, PALETTE.counter);
+    tbw.box(-tb.w / 2 - 0.02, 1.65, 0, 0.06, 1.0, 1.65, PALETTE.cream);
+    tbw.box(0, 1.65, tb.d / 2 + 0.02, 1.7, 1.0, 0.06, PALETTE.cream);
+    tbb.box(-tb.w / 2 - 0.28, 2.75, 0, 0.22, 0.14, 0.22, PALETTE.bulb, false);
+    tbb.box(0, 2.75, tb.d / 2 + 0.28, 0.22, 0.14, 0.22, PALETTE.bulb, false);
+    addProp(tb.u, tb.v, tbm, tbw, tbb);
+
+    // Roadside marquee cabinet, twin posts, cornice bulbs and double-sided faces
+    const mq = L.marquee;
+    const mqm = new Mesher(), mqb = new Mesher();
+    mqm.box(-2.5, 1.6, 0, 0.34, 7.2, 0.34, PALETTE.cream);
+    mqm.box(2.5, 1.6, 0, 0.34, 7.2, 0.34, PALETTE.cream);
+    mqm.box(0, 3.8, 0, 7.0, 3.1, 0.42, PALETTE.barnRed);
+    mqm.box(0, 5.45, 0, 7.2, 0.22, 0.56, PALETTE.cream);
+    for (let x = -3.0; x <= 3.01; x += 1.2) {
+      mqb.box(x, 5.46, 0.32, 0.18, 0.18, 0.12, PALETTE.bulb, false);
+      mqb.box(x, 5.46, -0.32, 0.18, 0.18, 0.12, PALETTE.bulb, false);
+    }
+    const mqGroup = addProp(mq.u, mq.v, mqm, undefined, mqb);
+    const mqFront = new THREE.Mesh(this.marqueeGeo, this.marqueeMat);
+    mqFront.position.set(0, 3.8, 0.24);
+    const mqBack = new THREE.Mesh(this.marqueeGeo, this.marqueeMat);
+    mqBack.position.set(0, 3.8, -0.24);
+    mqBack.rotation.y = Math.PI;
+    mqGroup.add(mqFront, mqBack);
+
+    // Warm entrance & exit gate post lamps (individually grounded with buried footings)
+    const gateV = L.vNear - 14;
+    for (const gu of [L.entryU[0] - 0.8, L.entryU[1] + 0.8, L.exitU[0] - 0.8, L.exitU[1] + 0.8]) {
+      const gm = new Mesher(), gb = new Mesher();
+      gm.box(0, 0.3, 0, 0.26, 3.0, 0.26, PALETTE.cream);
+      gb.box(0, 1.92, 0, 0.28, 0.28, 0.28, PALETTE.bulb, false);
+      addProp(gu, gateV, gm, undefined, gb);
+    }
   }
 
   get playing(): boolean { return this.isPlaying; }
@@ -597,7 +627,8 @@ export class DriveIn {
       const sub = document.createElement('small');
       sub.textContent = `${film.subtitle ? `${film.subtitle} · ` : ''}${formatClock(film.seconds)}`;
       btn.append(name, sub);
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', ev => {
+        if (ev.detail > 0) btn.blur();
         this.selectedIndex = idx;
         this.playIndex(idx);
       });
@@ -616,6 +647,7 @@ export class DriveIn {
     }
     const idx = ((index % this.films.length) + this.films.length) % this.films.length;
     const film = this.films[idx];
+    const token = ++this.playToken;
     this.selectedIndex = idx;
     this.activeIndex = idx;
     this.statusOverride = '';
@@ -625,7 +657,8 @@ export class DriveIn {
     this.video.muted = false;
     this.video.preload = 'auto';
     if (this.video.getAttribute('src') !== url) {
-      this.video.src = url;
+      this.stoppingInternally = true;
+      try { this.video.src = url; } finally { this.stoppingInternally = false; }
     }
     this.video.currentTime = 0;
 
@@ -647,15 +680,24 @@ export class DriveIn {
     const p = this.video.play();
     if (p) {
       p.catch((err: unknown) => {
-        if (!this.isPlaying || this.activeIndex !== idx) return;
+        if (!this.isPlaying || this.playToken !== token) return;
         const name = (err as { name?: string } | null)?.name;
+        if (name === 'AbortError') return;
         if (name === 'NotAllowedError') {
           // Strict autoplay policy (e.g. non-gesture call or silent browser): fall back to muted + one-tap sound button.
           this.video.muted = true;
           this.needsSoundTap = true;
-          void this.video.play().catch(() => {});
+          const mp = this.video.play();
+          if (mp) {
+            mp.catch((err2: unknown) => {
+              if (!this.isPlaying || this.playToken !== token) return;
+              if ((err2 as { name?: string } | null)?.name !== 'AbortError') this.stopFilm('Could not play film');
+            });
+          }
           this.syncUI();
+          return;
         }
+        this.stopFilm('Could not play film');
       });
     }
     return true;
@@ -663,9 +705,31 @@ export class DriveIn {
 
   /** Unmutes inside a user tap after a NotAllowedError fallback. */
   unmuteOnGesture(): void {
+    const token = ++this.playToken;
     this.video.muted = false;
     this.needsSoundTap = false;
-    void this.video.play().catch(() => {});
+    const p = this.video.play();
+    if (p) {
+      p.catch((err: unknown) => {
+        if (!this.isPlaying || this.playToken !== token) return;
+        const name = (err as { name?: string } | null)?.name;
+        if (name === 'AbortError') return;
+        if (name === 'NotAllowedError') {
+          this.video.muted = true;
+          this.needsSoundTap = true;
+          const mp = this.video.play();
+          if (mp) {
+            mp.catch((err2: unknown) => {
+              if (!this.isPlaying || this.playToken !== token) return;
+              if ((err2 as { name?: string } | null)?.name !== 'AbortError') this.stopFilm('Could not play film');
+            });
+          }
+          this.syncUI();
+          return;
+        }
+        this.stopFilm('Could not play film');
+      });
+    }
     this.syncUI();
   }
 
@@ -676,33 +740,36 @@ export class DriveIn {
   }
 
   stopFilm(reason = ''): void {
+    this.playToken++;
     const wasPlaying = this.isPlaying;
     this.isPlaying = false;
     this.activeIndex = -1;
     this.needsSoundTap = false;
     this.statusOverride = reason;
-    this.video.pause();
-    this.video.removeAttribute('src');
-    this.video.preload = 'none';
-    this.video.load();
+    this.stoppingInternally = true;
+    try {
+      this.video.pause();
+      this.video.removeAttribute('src');
+      this.video.preload = 'none';
+      this.video.load();
+    } finally {
+      this.stoppingInternally = false;
+    }
+    // Keep the single VideoTexture instance alive across Stop/Play so r170's requestVideoFrameCallback loop is never duplicated.
     this.screenMat.map = this.standbyTex;
     this.screenMat.needsUpdate = true;
-    if (this.videoTex) {
-      this.videoTex.dispose();
-      this.videoTex = null;
-    }
     if (wasPlaying) this.onPlaybackChange(false);
     this.syncUI();
   }
 
-  setScreenView(on: boolean): void {
+  setScreenView(on: boolean, focusControl = false): void {
     if (on === this.inView) return;
     this.inView = on;
     document.body.classList.toggle('driveInView', on);
     this.panel.classList.toggle('padActive', on);
     if (on) {
       this.ensureManifest();
-      this.playBtn.focus();
+      if (focusControl) this.playBtn.focus();
     } else {
       const active = document.activeElement;
       if (active instanceof HTMLElement && this.panel.contains(active)) active.blur();
@@ -712,11 +779,11 @@ export class DriveIn {
   }
 
   /** Keyboard shortcut handler while inside the drive-in lot. Returns true when the key was handled. */
-  handleKey(code: string): boolean {
+  handleKey(code: string, ev?: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean }): boolean {
+    if (ev && (ev.metaKey || ev.ctrlKey || ev.altKey)) return false;
     if (!this.lastInLot && !this.inView) return false;
     if (code === 'Escape') {
       if (this.inView) { this.setScreenView(false); return true; }
-      if (this.isPlaying) { this.stopFilm('Stopped'); return true; }
       return false;
     }
     if (code === 'KeyN' && this.films.length) {
@@ -729,7 +796,11 @@ export class DriveIn {
     }
     if (code === 'Enter') {
       if (this.needsSoundTap) { this.unmuteOnGesture(); return true; }
-      if (!this.inView) this.setScreenView(true);
+      if (!this.inView) {
+        this.setScreenView(true);
+        if (!this.isPlaying && this.films.length) this.playIndex(this.selectedIndex);
+        return true;
+      }
       if (this.isPlaying) this.stopFilm('Stopped');
       else if (this.films.length) this.playIndex(this.selectedIndex);
       return true;
@@ -740,7 +811,7 @@ export class DriveIn {
   /** Gamepad Y/Triangle while parked in lot: open Screen View and start/focus film controls. */
   triggerGamepadEnter(): boolean {
     if (!this.lastInLot) return false;
-    this.setScreenView(true);
+    this.setScreenView(true, true);
     if (!this.isPlaying && this.films.length) this.playIndex(this.selectedIndex);
     return true;
   }
@@ -787,6 +858,11 @@ export class DriveIn {
           this.stamp = stamp;
           this.groundY = h;
           this.group.position.y = h;
+          for (const prop of this.groundedProps) {
+            const w = driveInLocalToWorld(this.spec, this.site.village, prop.u, prop.v);
+            const ph = this.terrain.meshHeightAt(w.x, w.z, true);
+            prop.obj.position.y = ph !== null ? ph - h : prop.fallbackDy;
+          }
         }
       }
       // Smooth warm dusk/night lighting intensity
@@ -880,10 +956,19 @@ export class DriveIn {
     document.body.classList.remove('driveInView');
     this.video.remove();
     this.panel.remove();
+    if (this.videoTex) {
+      this.videoTex.dispose();
+      this.videoTex = null;
+    }
     this.standbyTex.dispose();
     this.marqueeTex.dispose();
     this.marqueeGeo.dispose();
     this.marqueeMat.dispose();
+    for (const prop of this.groundedProps) {
+      for (const child of prop.obj.children) {
+        if (child instanceof THREE.Mesh && child.geometry !== this.marqueeGeo) child.geometry.dispose();
+      }
+    }
     this.staticMesh.geometry.dispose();
     (this.staticMesh.material as THREE.Material).dispose();
     this.windowMesh.geometry.dispose();
