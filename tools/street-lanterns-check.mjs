@@ -101,7 +101,9 @@ try {
       const total = idx ? idx.count : pos.count, start = Math.max(0, g.drawRange.start), count = Math.min(total - start, g.drawRange.count);
       if (!m.visible || count <= 0) continue;
       if (!g.boundingSphere) g.computeBoundingSphere();
-      const bs = g.boundingSphere;
+      // The renderer culls by the sphere of the mesh when it has one, and makes it once only.
+      if (m.boundingSphere === null) m.computeBoundingSphere();
+      const bs = m.boundingSphere ?? g.boundingSphere;
       assert.ok(bs && Number.isFinite(bs.radius) && bs.radius > 0 && bs.radius < 900 && Number.isFinite(bs.center.x + bs.center.y + bs.center.z), `bad boundingSphere r=${bs?.radius}`);
       for (let k = start; k < start + count; k++) { v.fromBufferAttribute(pos, idx ? idx.getX(k) : k); assert.ok(v.distanceTo(bs.center) <= bs.radius + 0.05, `vertex outside boundingSphere (${v.distanceTo(bs.center).toFixed(2)} > ${bs.radius.toFixed(2)})`); }
     }
@@ -199,6 +201,14 @@ try {
   }
 
   // Rule 8: unknown ground hidden + bounding spheres across none -> partial -> full -> shifted.
+  {   // a lamp at 700 to 800 m has ground, the near ones have none: still hidden
+    const t = makeTerrain(), far = StreetLanterns.forArea('pointtupper', VILLAGE, t.terrain, true, true, false), [a, b] = [W[0], W[W.length - 1]];
+    const d = Math.hypot(a.x - b.x, a.z - b.z), cam = camAt(a.x + (a.x - b.x) / d * 20, a.z + (a.z - b.z) / d * 20), away = l => Math.hypot(l.x - cam.x, l.z - cam.z);
+    const ring = W.filter(l => away(l) > 705 && away(l) < 795), known = t.terrain.heightAt;
+    if (!ring.length) { const l = b, k = 750 / d; cam.set(l.x + (a.x - l.x) * k, 20, l.z + (a.z - l.z) * k); ring.push(l); }
+    t.terrain.heightAt = (x, z) => ring.some(l => Math.hypot(l.x - x, l.z - z) < 1) ? known(x, z) : null;
+    fakeNow += 600; far.update(cam); assert.equal(far.group.visible, false, 'a far lamp with ground does not show the group'); far.dispose();
+  }
   const t1 = makeTerrain(); t1.state.mode = 'none';
   const live = StreetLanterns.forArea('pointtupper', VILLAGE, t1.terrain, true, true, false);
   live.update(camCenter);

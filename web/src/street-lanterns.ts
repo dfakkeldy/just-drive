@@ -167,9 +167,13 @@ export class StreetLanterns {
       if (lamp.y !== null && d2 <= 700 ** 2) visible = true;
     }
     this.group.visible = visible;
-    if (changed) for (const batch of this.batches) {
-      batch.position.needsUpdate = true;
-      batch.geometry.computeBoundingSphere();
+    if (changed) {
+      for (const batch of this.batches) {
+        batch.position.needsUpdate = true;
+        batch.geometry.computeBoundingSphere();
+      }
+      // An instanced mesh keeps a sphere of its own, and the renderer culls by that one.
+      for (const mesh of this.meshes) if (mesh instanceof THREE.InstancedMesh) mesh.computeBoundingSphere();
     }
   }
 
