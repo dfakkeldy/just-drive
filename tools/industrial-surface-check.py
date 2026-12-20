@@ -46,7 +46,7 @@ def sha(path):
 
 
 def _rewind_later(hashes, files, later_receipt=None):
-    """If committed later deltas (cleveland-delta, road-junction-delta) chain cleanly from our after-hash, map back."""
+    """If committed later deltas (Cleveland, road junctions, Reeves) chain cleanly from our after-hash, map back."""
     if later_receipt is None:
         return hashes
     receipts = later_receipt if isinstance(later_receipt, (list, tuple)) else [later_receipt]
@@ -182,6 +182,9 @@ def _later_installed(baked):
         rec = mod.installed_receipt(baked, ROAD_JUNCTION_RECEIPT)
         if rec is not None and 'pointtupper' in rec.get('packs', {}):
             later.append(rec['packs']['pointtupper'])
+    # Cleveland verified the complete chain. Rewind only exact after-hashes.
+    if clev is not None:
+        later.append(json.loads((ROOT/'tools/reeves-delta/hashes.json').read_text()))
     return later
 
 

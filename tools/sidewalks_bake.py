@@ -353,7 +353,15 @@ def cleveland_sidewalk_plan(root=ROOT):
     spec.loader.exec_module(mod)
     if mod.installed_receipt(root / 'data/baked') is None:
         return None
-    return json.loads(CLEVELAND_SIDEWALKS_PLAN.read_text())
+    roads = 'data/baked/areas/pointtupper/roads.json'
+    return sidewalk_revision(hashlib.sha256((root/roads).read_bytes()).hexdigest())
+
+def sidewalk_revision(digest):
+    for path in (ROOT/'tools/reeves-delta/sidewalks/plan.json', CLEVELAND_SIDEWALKS_PLAN):
+        plan = json.loads(path.read_text())
+        if digest == plan['inputs']['data/baked/areas/pointtupper/roads.json']:
+            return plan
+    raise ValueError(f'Unknown Point Tupper roads.json hash: {digest}')
 
 def source_matches(check_source, file, digest, cached):
     if not cached or check_source is None:
@@ -524,6 +532,12 @@ if __name__=='__main__':
         # Land before the delta, after it, a partial install and a changed companion, in scratch roots.
         import shutil,sys,tempfile
         nov18_cases()
+        try:
+            sidewalk_revision('0'*64)
+        except ValueError as error:
+            assert 'Unknown Point Tupper' in str(error)
+        else:
+            raise AssertionError('Accepted unknown roads')
         plan=json.loads((ROOT/'web/src/sidewalks-plan.json').read_text());land=[f for f in plan['outputs'] if f.startswith('data/baked/')]
         source=Path(args.work_root).absolute() if args.work_root else ROOT
         have=all((source/f).exists() for f in land)

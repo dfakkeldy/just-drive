@@ -318,7 +318,9 @@ const localJust = SITE.brand === 'just' && location.hostname === 'localhost';
 const offlinePageKey = __PUBLIC_APP__ && !localJust ? bindOfflineVersion(AREA.id) : '';
 let resolveSidewalkMid: ((mid: readonly number[] | undefined) => void) | undefined;
 const sidewalkMid = new Promise<readonly number[] | undefined>(r => { resolveSidewalkMid = r; });
-const sidewalkDataReady = ERA.modern && params.get('sidewalks') !== '0' ? loadSidewalkData(AREA.id, base, LOW, sidewalkMid) : Promise.resolve(null);
+let resolveReeves: ((wide: boolean | null) => void) | undefined;
+const reeves = AREA.id === 'pointtupper' ? new Promise<boolean | null>(r => { resolveReeves = r; }) : false;
+const sidewalkDataReady = ERA.modern && params.get('sidewalks') !== '0' ? loadSidewalkData(AREA.id, base, LOW, sidewalkMid, reeves) : Promise.resolve(null);
 const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridgeDecks(AREA.id, base, EXAG, SEA_LEVEL) : Promise.resolve(null);
 // The 1884 scene and the Canso canal have their own chunks. Only their era or area downloads them. They need no manifest,
 // so the download starts here, before the manifest read.
@@ -326,6 +328,7 @@ const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/his
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
+  resolveReeves?.(null);
   if (__PUBLIC_APP__ && error instanceof Error && error.name === 'GameUpdateRequired') return new Promise<never>(() => {});
   return showAreaScreen(error instanceof Error ? error.message : String(error));
 });
@@ -356,7 +359,12 @@ const wantBrooks = params.get('brooks') !== '0';
 const historyLand = ERA.id === '1884';
 const streamUses = +wantBrooks + +historyLand;
 const streamsRead = manifest.streams && streamUses ? early(getJson(manifest.streams.file), streamUses) : null;
-const roadsRead = manifest.roads ? early(getJson(manifest.roads.file)) : null;
+const roadsRead = manifest.roads ? early(getJson(manifest.roads.file).then(data => {
+  if (resolveReeves && !Array.isArray(data?.roads)) throw new TypeError('Missing roads array');
+  resolveReeves?.(data.roads.some((r: { correction?: string }) => r.correction === 'width:Reeves Street'));
+  return data;
+}).catch(error => { resolveReeves?.(null); throw error; })) : null;
+if (!roadsRead) resolveReeves?.(null);
 const propsRead = ERA.modern && manifest.props ? early(getJson(manifest.props.file)) : null;
 // The ground classes (modern land only); the terrain reads them through this read (terrain.ts readGroundCover).
 const groundEntry = manifest.cover.ground;

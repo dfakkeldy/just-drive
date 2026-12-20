@@ -69,7 +69,7 @@ export const PH_SIGNS = {
 } satisfies Record<string, Sign>;
 /** Small things on their own map points. */
 export const PH_ITEMS = {
-  hardwareHydrant: [628281.4, 5052675.8] as P2,
+  hardwareHydrant: [628281.144, 5052675.257] as P2,
   /** Wooden utility poles with cobra heads at the garage corner (the lot's south-west corner, and across Sydney Rd), and
    *  the azimuth of each arm (toward Sydney Rd). */
   garageLamps: [[628186, 5052146], [628196.5, 5052186]] as P2[],

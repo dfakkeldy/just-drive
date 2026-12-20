@@ -229,6 +229,11 @@ def correct_road_widths(roads, area, observations=WIDTHS):
         roads[index:index+1] = [dict(road, id=highest+i if i else road['id'],
                                      pts=pts, halfWidth=w, correction=key)
                                 for i, (pts, w) in enumerate(parts)]
+        # Tapers always have two points. Mark outer pieces that would
+        # otherwise look just like them when step 28 reads the split roads.
+        for i in range(len(parts)):
+            if (i == 0 and left or i == len(parts)-1 and right < dist[-1]) and len(parts[i][0]) == 2:
+                roads[index+i]['widthOuter'] = True
         if 'pavement' in rule:
             roads[index+middle]['pavement'] = rule['pavement']
     return copy.deepcopy(roads)
