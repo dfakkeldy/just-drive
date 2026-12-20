@@ -56,6 +56,9 @@ export const scenes = [
   // five-run --raise on M1 Pro / Edge 158 (4 Dec 2026). The instanced causeway tower mesh adds +1 call (181 -> 182,
   // 45 below PHONE_CAP), +1 geometry (109 -> 110), +1 shader program (19 -> 20) and +496 tall triangles; net triangles
   // drop 1,257,308 -> 1,256,802 (-506), and textures (61), readyTiles (90) and requests (212) stay unchanged.
+  // Real signs on Reeves Street (#461): the 23 signs need one sign picture sheet in this view. Phone: textures 61 -> 62 and
+  // programs 20 -> 21. Desktop: textures 173 -> 174. Every other count stays at or below its pin. Dan saw these
+  // amounts and answered, 19 Dec 2026: "yes to limits going up." Measured on Apple M4 with the live land.
   {id:'pointtupper-start',area:'pointtupper',exploreOnly:true,chase:true},
 ];
 // Breakable yard and field props (mail play and Get Fired; yard-props.ts: three instanced meshes, one shared Lambert material)
