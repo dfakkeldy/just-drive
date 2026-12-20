@@ -221,6 +221,7 @@ import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
 import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
 import { creignishHallClear, creignishHallExcludesGrass, creignishHallReplaceBuildings, creignishHallReplacedIds } from './creignish-hall-data';
+import { granvilleGreenClear, granvilleGreenExcludesGrass, granvilleGreenReplaceBuildings, granvilleGreenReplacedIds } from './granville-green-data';
 import { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futurePortHastingsUrl, futureRoadOverrides, isFuturePortHastings, showFuturePortHastingsControls } from './port-hastings-future-rules';
 import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
 import { waterfrontParkClear, waterfrontParkExcludesGrass } from './waterfront-park-data';
@@ -419,6 +420,8 @@ const hawkesburyChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury'
 const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
 const postOfficeChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' && params.get('postOffice') !== '0' ? early(import('./ph-post-office')) : null;
 const creignishHallChunk = ERA.modern && AREA.id === 'cansocauseway' ? early(import('./creignish-hall')) : null;
+// Granville Green's outdoor stage on the Port Hawkesbury waterfront. ?granville=0 leaves the surveyed box.
+const granvilleGreenChunk = ERA.modern && AREA.hawkesbury && params.get('granville') !== '0' ? early(import('./granville-green')) : null;
 const futurePortHastings = isFuturePortHastings(AREA.id, ERA.modern, mailMode, params);
 const futureInterchangeChunk = futurePortHastings ? early(import('./port-hastings-future')) : null;
 const mabouMainChunk = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? early(import('./mabou-main')) : null;
@@ -617,9 +620,11 @@ const surveyedBuildings: Building[] | null = buildingsRead ? await buildingsRead
   const cleaned = (AREA.id === 'cansocauseway' || AREA.id === 'pointtupper') && ERA.modern ? filterCanalLockBuildings(ph) : ph;
   const po = postOfficeChunk ? postOfficeReplaceBuildings(cleaned) : cleaned;
   const ch = creignishHallChunk ? creignishHallReplaceBuildings(po) : po;
-  return futurePortHastings ? futureFilterBuildings(ch) : ch; }) : null;
+  const gg = granvilleGreenChunk ? granvilleGreenReplaceBuildings(ch) : ch;
+  return futurePortHastings ? futureFilterBuildings(gg) : gg; }) : null;
 const postOfficeReplaced = postOfficeChunk ? postOfficeReplacedIds(mappedBuildings) : new Set<number>();
 const creignishHallReplaced = creignishHallChunk ? creignishHallReplacedIds(mappedBuildings) : new Set<number>();
+const granvilleGreenReplaced = granvilleGreenChunk ? granvilleGreenReplacedIds(mappedBuildings) : new Set<number>();
 const bakedBuildingStyles = stylesRead
   ? await stylesRead.take().then(readBuildingStyles)
     .catch((e: unknown) => { console.warn('building styles', e); return undefined; })
@@ -741,6 +746,7 @@ const postOfficeBoxes = postOfficeChunk ? postOfficeClear(manifest.village) : []
 if (postOfficeBoxes.length) clear.push(...postOfficeBoxes);
 if (parkChunk) clear.push(...waterfrontParkClear(manifest.village));
 if (creignishHallChunk) clear.push(...creignishHallClear(manifest.village));
+if (granvilleGreenChunk) clear.push(...granvilleGreenClear(manifest.village));
 if (quarrySite) clear.push(...quarrySite.clear);
 // Modern Point Tupper only; airport=0 turns it off. Only then does the module (and its source extract) load (airportChunk).
 const airportModule = ERA.modern && AREA.airport && params.get('airport') !== '0' ? await airportChunk!.take().catch(partFailed) : null;
@@ -880,7 +886,7 @@ scene.add(sunLight, skyFill);
 const sunShadows = terrain.shadows ? new SunShadows(renderer, scene, sunLight, sunDir, params.get('shadows') === '1') : null;
 if (sunShadows) Object.assign(terrain.uniforms, sunShadows.uniforms);   // every land tile made from here on reads the map
 // Phones do not load the grass module or read the cover image back to the CPU.
-const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.excludes(east, north) || (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || !!cemeteries?.excludes(east, north) : parkChunk || creignishHallChunk || futureInterchange ? (east: number, north: number) => (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (creignishHallChunk !== null && creignishHallExcludesGrass(east, north)) || (futureInterchange !== null && futureInterchange.excludesTree(east, north)) || !!cemeteries?.excludes(east, north) : cemeteries?.excludes;
+const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.excludes(east, north) || (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (granvilleGreenChunk !== null && granvilleGreenExcludesGrass(east, north)) || !!cemeteries?.excludes(east, north) : parkChunk || creignishHallChunk || granvilleGreenChunk || futureInterchange ? (east: number, north: number) => (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (granvilleGreenChunk !== null && granvilleGreenExcludesGrass(east, north)) || (creignishHallChunk !== null && creignishHallExcludesGrass(east, north)) || (futureInterchange !== null && futureInterchange.excludesTree(east, north)) || !!cemeteries?.excludes(east, north) : cemeteries?.excludes;
 const grass = grassEnabled ? new (await grassChunk!.take().catch(partFailed)).Grass(terrain, params.get('grass'), grassExcludes) : null;
 if (grass) {
   if (dynamicWeather) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
@@ -1254,6 +1260,11 @@ if (creignishHall) {
   scene.add(creignishHall.group);
   if (import.meta.env.DEV) expose({ creignishHall }, false);
 }
+const granvilleGreen = granvilleGreenChunk ? new (await granvilleGreenChunk!.take().catch(partFailed)).GranvilleGreen(manifest.village, terrain, LOW) : null;
+if (granvilleGreen) {
+  scene.add(granvilleGreen.group);
+  if (import.meta.env.DEV) expose({ granvilleGreen }, false);
+}
 // One slot for each row. A slot keeps its name while its place is off, so the frame's update list keeps the same
 // entries. `dev` is what the dev tools see.
 const places = placeSlots(placeRows, builtPlaces);
@@ -1316,6 +1327,7 @@ const siteContacts: [string, ContactSite | null][] = [
   ['waterfrontPark', waterfrontParkSite && { resolve: body => waterfrontParkSite.resolveSolids(body) }],
   ['postOffice', postOffice && { resolve: body => postOffice.resolveSolids(body) }],
   ['creignishHall', creignishHall && { resolve: body => creignishHall.resolveSolids(body) }],
+  ['granvilleGreen', granvilleGreen && { resolve: body => granvilleGreen.resolveSolids(body) }],
   ['futureInterchange', futureInterchange ? futureInterchange.contactProvider() : null],
   ['mabouMain', placeContact(places.mabouMain)],
   ['maryville', placeContact(places.maryville)],
@@ -1505,7 +1517,7 @@ const boxRoofAt = roofHeights(ERA.modern && buildingList ? drawnWithout(mabouSit
 const extraRoofAt = ERA.modern ? (() => {
   const keptIds = new Set((drawnBuildings ?? []).map(b => b.id));
   const extra: Pick<Building, 'x' | 'y' | 'ground' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge' | 'shape'>[] =
-    (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !keptIds.has(b.id) && b.id !== princeBox?.id && b.id !== blackstoneBox?.id && b.id !== brookVillageBoxes?.store.id && b.id !== brookVillageBoxes?.church.id && b.id !== portHoodGasBox?.id && !postOfficeReplaced.has(b.id) && !creignishHallReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
+    (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !keptIds.has(b.id) && b.id !== princeBox?.id && b.id !== blackstoneBox?.id && b.id !== brookVillageBoxes?.store.id && b.id !== brookVillageBoxes?.church.id && b.id !== portHoodGasBox?.id && !postOfficeReplaced.has(b.id) && !creignishHallReplaced.has(b.id) && !granvilleGreenReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
       .map(b => ({ ...b, floorGround: undefined }));
   if (princeSite) extra.push(...princeSite.roofBoxes());
   if (blackstoneSite) extra.push(...blackstoneSite.roofBoxes());
@@ -1527,7 +1539,7 @@ const extraRoofAt = ERA.modern ? (() => {
   }
   return extra.length ? roofHeights(extra, manifest.village, EXAG, SEA_LEVEL) : null;
 })() : null;
-const roofAt = (x: number, z: number) => Math.max(boxRoofAt(x, z), mabouMain ? mabouMain.roofAt(x, z) : -Infinity, postOffice ? postOffice.roofAt(x, z) : -Infinity, creignishHall ? creignishHall.roofAt(x, z) : -Infinity, waterfrontParkSite ? waterfrontParkSite.roofAt(x, z) : -Infinity, brookVillage ? brookVillage.roofAt(x, z) : -Infinity, portHoodGas ? portHoodGas.roofAt(x, z) : -Infinity, extraRoofAt ? extraRoofAt(x, z) : -Infinity);
+const roofAt = (x: number, z: number) => Math.max(boxRoofAt(x, z), mabouMain ? mabouMain.roofAt(x, z) : -Infinity, postOffice ? postOffice.roofAt(x, z) : -Infinity, creignishHall ? creignishHall.roofAt(x, z) : -Infinity, granvilleGreen ? granvilleGreen.roofAt(x, z) : -Infinity, waterfrontParkSite ? waterfrontParkSite.roofAt(x, z) : -Infinity, brookVillage ? brookVillage.roofAt(x, z) : -Infinity, portHoodGas ? portHoodGas.roofAt(x, z) : -Infinity, extraRoofAt ? extraRoofAt(x, z) : -Infinity);
 if (import.meta.env.DEV) expose({ drone });
 
 function applyShot(s: Shot) {
@@ -3418,6 +3430,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   ...(updateWaterfrontPark ? [{ name: 'waterfrontPark', segment: 'before-camera' as const, ending: false, update: () => updateWaterfrontPark(camera.position) }] : []),
   ...(postOffice ? [{ name: 'postOffice', segment: 'before-camera' as const, ending: false, update: (_dt: number, _realDt: number, now: number) => postOffice.update(camera.position, now) }] : []),
   ...(creignishHall ? [{ name: 'creignishHall', segment: 'before-camera' as const, ending: false, update: (_dt: number, _realDt: number, now: number) => creignishHall.update(camera.position, now) }] : []),
+  ...(granvilleGreen ? [{ name: 'granvilleGreen', segment: 'before-camera' as const, ending: false, update: (_dt: number, _realDt: number, now: number) => granvilleGreen.update(camera.position, now) }] : []),
   { name: 'stockpiles', segment: 'before-camera', ending: false, update: () => stockpiles?.update(camera.position) },
   { name: 'cemeteries', segment: 'before-camera', ending: false, update: () => cemeteries?.update(camera.position, vehicle) },
   { name: 'terrain', segment: 'landscape', ending: true, update: () => { updateNeighbourTerrain(); if (crossingCurtain?.active) terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading); terrain.update(camera, scenePaused() || !!crossingCurtain?.active); } },
