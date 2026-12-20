@@ -35,7 +35,7 @@ def validate_catalogue(data: dict) -> list[dict]:
     if not isinstance(data, dict):
         raise ValueError("drive_in_films.json must be a JSON object")
     max_bytes = data.get("maxSiteBytes", DEFAULT_MAX_BYTES)
-    if not isinstance(max_bytes, int) or max_bytes <= 0 or max_bytes >= CLOUDFLARE_HARD_LIMIT:
+    if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes <= 0 or max_bytes >= CLOUDFLARE_HARD_LIMIT:
         raise ValueError(f"maxSiteBytes must be an integer between 1 and {CLOUDFLARE_HARD_LIMIT - 1}")
     films = data.get("films")
     if not isinstance(films, list) or not films:
@@ -105,6 +105,7 @@ def extract_probe_metrics(info: dict) -> dict:
         "duration": float(fmt.get("duration") or v.get("duration") or 0.0),
         "size": int(fmt.get("size") or 0),
         "videoCodec": v.get("codec_name", ""),
+        "videoProfile": v.get("profile", ""),
         "pixFmt": v.get("pix_fmt", ""),
         "width": int(v.get("width") or 0),
         "height": int(v.get("height") or 0),
@@ -186,6 +187,7 @@ def encode_under_limit(src: Path, dst: Path, max_bytes: int) -> dict:
                 "-pix_fmt", "yuv420p", "-preset", "medium",
                 "-b:v", f"{video_kbps}k", "-maxrate", f"{maxrate_kbps}k", "-bufsize", f"{bufsize_kbps}k",
                 "-c:a", "aac", "-b:a", f"{audio_kbps}k", "-ac", "2", "-ar", "48000",
+                "-map_metadata", "-1",
                 "-movflags", "+faststart",
                 str(tmp_out),
             ]
@@ -193,8 +195,10 @@ def encode_under_limit(src: Path, dst: Path, max_bytes: int) -> dict:
             out_bytes = tmp_out.stat().st_size
             if out_bytes <= max_bytes:
                 out_metrics = extract_probe_metrics(ffprobe_info(tmp_out))
-                if out_metrics["videoCodec"] != "h264" or out_metrics["pixFmt"] != "yuv420p":
+                if out_metrics["videoCodec"] != "h264" or out_metrics["pixFmt"] != "yuv420p" or out_metrics["videoProfile"] != "Main":
                     raise ValueError(f"{dst.name}: unexpected video format {out_metrics}")
+                if out_metrics["audioCodec"] and out_metrics["audioCodec"] != "aac":
+                    raise ValueError(f"{dst.name}: unexpected audio codec {out_metrics['audioCodec']}")
                 if not has_faststart(tmp_out):
                     raise ValueError(f"{dst.name}: missing faststart (moov must precede mdat)")
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -259,7 +263,14 @@ def main(argv: list[str] | None = None) -> int:
         src_sig = f"{src.stat().st_size}:{sha256_file(src)[:16]}:{max_bytes}"
 
         cached = cache.get(f["id"])
-        if not args.force and cached and cached.get("sig") == src_sig and out_path.is_file() and out_path.stat().st_size <= max_bytes:
+        if (
+            not args.force
+            and cached
+            and cached.get("sig") == src_sig
+            and out_path.is_file()
+            and out_path.stat().st_size <= max_bytes
+            and has_faststart(out_path)
+        ):
             metrics = cached["metrics"]
             print(f"reuse  {out_name} ({out_path.stat().st_size / 1048576:.2f} MiB, {metrics['width']}x{metrics['height']}, {metrics['duration']:.1f}s)")
         else:
@@ -288,17 +299,17 @@ def main(argv: list[str] | None = None) -> int:
         if f["public"]:
             public_entries.append(entry)
 
-    # Prune stale outputs in dev folder
+    # Prune only stale managed outputs (.mp4 / videos*.json) in dev folder
     for p in args.out_dir.iterdir():
-        if p.is_file() and p.name not in keep_out:
+        if p.is_file() and p.name not in keep_out and (p.suffix == ".mp4" or p.name in {"videos.json", "videos-just.json"}):
             p.unlink()
     cache_file.write_text(json.dumps(cache, indent=2) + "\n", encoding="utf-8")
     write_manifests(args.out_dir, built_entries, cat_hash)
 
-    # Public site folder: strictly only public films; completely empty when none are public.
+    # Public site folder: strictly only public films; prune only managed .mp4 / videos*.json files.
     if args.site_dir.exists():
         for p in args.site_dir.iterdir():
-            if p.is_file():
+            if p.is_file() and (p.suffix == ".mp4" or p.name in {"videos.json", "videos-just.json"}):
                 p.unlink()
     if public_entries:
         args.site_dir.mkdir(parents=True, exist_ok=True)

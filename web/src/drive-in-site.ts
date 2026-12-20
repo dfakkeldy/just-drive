@@ -4,13 +4,17 @@
 import {
   DRIVE_IN_LOT,
   driveInLocalToWorld,
+  driveInScreenHeading,
   driveInWorldToLocal,
   type DriveInSiteSpec,
 } from './drive-in-rules';
+import { pushOut, type Pushable, type Solid } from './parked';
+import { strips } from './site-solids';
 import type { Site, SiteSurface } from './terrain';
 
 const GRAVEL = Object.freeze({ dist: 0, half: 2, kind: 8 });
 const EDGE = 3.0;
+const ROAD_KEEP_V = DRIVE_IN_LOT.highwayV + 4.5;
 
 function smoothstep(a: number, b: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -63,8 +67,10 @@ export const DRIVE_IN_SOLIDS: readonly DriveInSolid[] = Object.freeze([
 ]);
 
 export class DriveInSite implements Site {
+  readonly preserveRoads = true;
   readonly box: [number, number, number, number];
   readonly clear: [number, number, number, number][];
+  readonly solids: Solid[];
 
   constructor(
     readonly spec: DriveInSiteSpec,
@@ -84,23 +90,38 @@ export class DriveInSite implements Site {
     // Clear trees across the viewing lot and entrance lanes (both sites are already open fields,
     // this guarantees zero stray edge saplings inside the gravel lot or blocking the screen).
     const clearCorners = [
-      driveInLocalToWorld(spec, village, -(DRIVE_IN_LOT.halfWidth + 4), DRIVE_IN_LOT.highwayV + 4),
-      driveInLocalToWorld(spec, village, DRIVE_IN_LOT.halfWidth + 4, DRIVE_IN_LOT.highwayV + 4),
+      driveInLocalToWorld(spec, village, -(DRIVE_IN_LOT.halfWidth + 4), ROAD_KEEP_V),
+      driveInLocalToWorld(spec, village, DRIVE_IN_LOT.halfWidth + 4, ROAD_KEEP_V),
       driveInLocalToWorld(spec, village, -(DRIVE_IN_LOT.halfWidth + 4), DRIVE_IN_LOT.vFar + 4),
       driveInLocalToWorld(spec, village, DRIVE_IN_LOT.halfWidth + 4, DRIVE_IN_LOT.vFar + 4),
     ];
     const cxs = clearCorners.map(c => c.x);
     const czs = clearCorners.map(c => c.z);
     this.clear = [[Math.min(...cxs), Math.min(...czs), Math.max(...cxs), Math.max(...czs)]];
+
+    // Express every building/tower collider as world-space Solid strips for multi-circle pushOut().
+    const heading = driveInScreenHeading(spec);
+    this.solids = DRIVE_IN_SOLIDS.flatMap(s => {
+      const center = driveInLocalToWorld(spec, village, (s.u0 + s.u1) / 2, (s.v0 + s.v1) / 2);
+      return strips({
+        x: center.x,
+        z: center.z,
+        heading,
+        half: (s.v1 - s.v0) / 2,
+        halfWidth: (s.u1 - s.u0) / 2,
+      });
+    });
   }
 
   private padHeight(v: number): number {
     return this.spec.padElevation + this.spec.padSlopeV * v;
   }
 
-  /** Smoothly grades the gravel lot and driveway ramp in raw surveyed metres (before EXAG). */
+  /** Smoothly grades the gravel lot and driveway ramp in raw surveyed metres, leaving the highway untouched. */
   height(x: number, z: number, surveyed: number): number {
     const { u, v } = driveInWorldToLocal(this.spec, this.village, x, z);
+    // Never alter the highway surface or shoulder.
+    if (v <= ROAD_KEEP_V) return surveyed;
     const m = DRIVE_IN_LOT.gradeMargin;
     let h = surveyed;
 
@@ -112,13 +133,15 @@ export class DriveInSite implements Site {
       h = h * (1 - w) + target * w;
     }
 
-    // Smooth entry and exit driveway aprons connecting the lot to the highway shoulder
+    // Smooth entry and exit driveway ramps blending directly from surveyed highway shoulder up to the lot edge.
     for (const [u0, u1] of [DRIVE_IN_LOT.entryU, DRIVE_IN_LOT.exitU]) {
-      const dLane = rectDepth(u, v, u0, DRIVE_IN_LOT.highwayV + 4, u1, DRIVE_IN_LOT.vNear + 2);
+      const dLane = rectDepth(u, v, u0, ROAD_KEEP_V, u1, DRIVE_IN_LOT.vNear + 2);
       if (dLane > -6) {
-        const s = smoothstep(DRIVE_IN_LOT.highwayV + 4, DRIVE_IN_LOT.vNear, v);
-        const laneTarget = this.spec.roadElevation * (1 - s) + this.padHeight(DRIVE_IN_LOT.vNear) * s;
-        const w = dLane >= 0 ? 1 : 1 - smoothstep(0, 6, -dLane);
+        const s = smoothstep(ROAD_KEEP_V, DRIVE_IN_LOT.vNear, v);
+        const laneTarget = surveyed * (1 - s) + this.padHeight(DRIVE_IN_LOT.vNear) * s;
+        // Lateral blend only (v <= ROAD_KEEP_V already returned surveyed above).
+        const sideD = Math.min(u - u0, u1 - u, DRIVE_IN_LOT.vNear + 2 - v);
+        const w = sideD >= 0 ? 1 : 1 - smoothstep(0, 6, -sideD);
         h = h * (1 - w) + laneTarget * w;
       }
     }
@@ -129,70 +152,19 @@ export class DriveInSite implements Site {
   surface(x: number, z: number): SiteSurface | null {
     const { u, v } = driveInWorldToLocal(this.spec, this.village, x, z);
     // Keep highway asphalt untouched inside road shoulder.
-    if (v < DRIVE_IN_LOT.highwayV + 3.8) return null;
+    if (v < ROAD_KEEP_V) return null;
     const dLot = rectDepth(u, v, -DRIVE_IN_LOT.halfWidth, DRIVE_IN_LOT.vNear, DRIVE_IN_LOT.halfWidth, DRIVE_IN_LOT.vFar);
-    const dEntry = rectDepth(u, v, DRIVE_IN_LOT.entryU[0], DRIVE_IN_LOT.highwayV + 4, DRIVE_IN_LOT.entryU[1], DRIVE_IN_LOT.vNear + 2);
-    const dExit = rectDepth(u, v, DRIVE_IN_LOT.exitU[0], DRIVE_IN_LOT.highwayV + 4, DRIVE_IN_LOT.exitU[1], DRIVE_IN_LOT.vNear + 2);
+    const dEntry = rectDepth(u, v, DRIVE_IN_LOT.entryU[0], ROAD_KEEP_V, DRIVE_IN_LOT.entryU[1], DRIVE_IN_LOT.vNear + 2);
+    const dExit = rectDepth(u, v, DRIVE_IN_LOT.exitU[0], ROAD_KEEP_V, DRIVE_IN_LOT.exitU[1], DRIVE_IN_LOT.vNear + 2);
     const d = Math.max(dLot, dEntry, dExit);
     if (d <= -EDGE) return null;
     if (d >= 0) return GRAVEL;
-    return { dist: 2 + (1 - d / -EDGE) * 2, half: 2, kind: 8, coverage: 1 + d / EDGE };
+    return { dist: 2 + (-d / EDGE) * 2, half: 2, kind: 8, coverage: 1 + d / EDGE };
   }
 
-  /** Push a vehicle gently out of the screen base, booths and marquee posts. */
-  resolveSolids(body: { x: number; z: number; vx: number; vz: number; heading?: number; speed?: number; radius?: number; spec?: { envelope?: { radius?: number } } }): boolean {
-    if (body.x < this.box[0] || body.x > this.box[2] || body.z < this.box[1] || body.z > this.box[3]) return false;
-    const r = body.spec?.envelope?.radius ?? body.radius ?? 1.25;
-    const loc = driveInWorldToLocal(this.spec, this.village, body.x, body.z);
-    let hit = false;
-    let u = loc.u;
-    let v = loc.v;
-    for (const s of DRIVE_IN_SOLIDS) {
-      const cu = Math.max(s.u0, Math.min(s.u1, u));
-      const cv = Math.max(s.v0, Math.min(s.v1, v));
-      const du = u - cu;
-      const dv = v - cv;
-      const dist = Math.hypot(du, dv);
-      if (dist >= r) continue;
-      hit = true;
-      let nu = 0;
-      let nv = 0;
-      let push = 0;
-      if (dist > 1e-4) {
-        nu = du / dist;
-        nv = dv / dist;
-        push = r - dist;
-      } else {
-        // Centre is inside box: push out along nearest face.
-        const penL = u - s.u0;
-        const penR = s.u1 - u;
-        const penB = v - s.v0;
-        const penT = s.v1 - v;
-        const m = Math.min(penL, penR, penB, penT);
-        if (m === penL) { nu = -1; push = penL + r; }
-        else if (m === penR) { nu = 1; push = penR + r; }
-        else if (m === penB) { nv = -1; push = penB + r; }
-        else { nv = 1; push = penT + r; }
-      }
-      u += nu * push;
-      v += nv * push;
-      // Damp inward velocity along the contact normal in world coordinates.
-      const wx = nu * this.spec.inN + nv * this.spec.inE;
-      const wz = nu * this.spec.inE - nv * this.spec.inN;
-      const vn = body.vx * wx + body.vz * wz;
-      if (vn < 0) {
-        body.vx -= 1.2 * vn * wx;
-        body.vz -= 1.2 * vn * wz;
-      }
-    }
-    if (hit) {
-      const w = driveInLocalToWorld(this.spec, this.village, u, v);
-      body.x = w.x;
-      body.z = w.z;
-      if (typeof body.heading === 'number' && typeof body.speed === 'number') {
-        body.speed = body.vx * Math.sin(body.heading) - body.vz * Math.cos(body.heading);
-      }
-    }
-    return hit;
+  /** Push any vehicle (using its full multi-circle envelope) cleanly out of the screen, booths and marquee. */
+  resolveSolids(body: Pushable): number {
+    if (body.x < this.box[0] || body.x > this.box[2] || body.z < this.box[1] || body.z > this.box[3]) return 0;
+    return pushOut(body, this.solids);
   }
 }

@@ -186,7 +186,7 @@ export function driveInScreenHeading(site: DriveInSiteSpec): number {
 }
 
 /** Places list entry for the area's invented drive-in (empty in 1884 or areas without one). */
-export function driveInPlaces(areaId: string, eraModern = true): Place[] {
+export function driveInPlaces(areaId: string, eraModern: boolean): Place[] {
   if (!eraModern) return [];
   const site = driveInSiteForArea(areaId);
   if (!site) return [];
@@ -304,18 +304,24 @@ export function driveInCameraPose(
 ): ScreenViewCamera {
   const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
   const portrait = safeAspect < 1;
-  // Slightly wider vertical FOV on portrait phones keeps the camera seated right in the lot rows
-  // instead of backing out behind the concession booth.
-  const fov = portrait ? 58 : 42;
-  const tanHalfV = Math.tan((fov * Math.PI) / 360);
-  const tanHalfH = tanHalfV * safeAspect;
   // Margins around the 16:9 frame: leave clean room below for the controls bar on both desktop and phone.
   const fillW = portrait ? 0.90 : 0.78;
   const fillH = portrait ? 0.44 : 0.60;
+  // Max distance 50 m keeps the camera at v >= -25 m, always cleanly in front of the concession booth (v = -28.8 m).
+  const maxDist = 50;
+  // Widen FOV smoothly on ultra-narrow screens (aspect < 0.36) so the full screen width still fits inside maxDist.
+  let fov = portrait ? 58 : 42;
+  if (portrait) {
+    const neededTanH = (screenWidth / 2) / (maxDist * fillW);
+    const minFov = (Math.atan(neededTanH / safeAspect) * 360) / Math.PI;
+    if (minFov > fov) fov = Math.min(92, Math.ceil(minFov));
+  }
+  const tanHalfV = Math.tan((fov * Math.PI) / 360);
+  const tanHalfH = tanHalfV * safeAspect;
   const distForW = (screenWidth / 2) / (tanHalfH * fillW);
   const distForH = (screenHeight / 2) / (tanHalfV * fillH);
   // Clamp distance so the camera always stays inside the drive-in lot (between Row 1 and Concession).
-  const dist = Math.max(portrait ? 18 : 23, Math.min(54, Math.max(distForW, distForH)));
+  const dist = Math.max(portrait ? 18 : 23, Math.min(maxDist, Math.max(distForW, distForH)));
 
   // Keep a subtle hint of the player's own bay side offset so you still feel parked in your spot.
   const u = Math.max(-7, Math.min(7, carLocal.u * 0.35));
