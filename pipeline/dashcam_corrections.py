@@ -234,8 +234,16 @@ def correct_road_widths(roads, area, observations=WIDTHS):
         for i in range(len(parts)):
             if (i == 0 and left or i == len(parts)-1 and right < dist[-1]) and len(parts[i][0]) == 2:
                 roads[index+i]['widthOuter'] = True
+        first = index + int(left > 0)
+        centre = index + middle
+        for start_i, end_i, w0, w1 in ((first, centre, width, target),
+                                      (centre+1, first+len(span), target, width)):
+            count = end_i-start_i
+            for i in range(count):
+                roads[start_i+i]['taper'] = [round(w0+(w1-w0)*j/count, 4) for j in (i, i+1)]
         if 'pavement' in rule:
-            roads[index+middle]['pavement'] = rule['pavement']
+            for piece in roads[first:first+len(span)]:
+                piece['pavement'] = rule['pavement']
     return copy.deepcopy(roads)
 
 

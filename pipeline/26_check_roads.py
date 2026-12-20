@@ -83,7 +83,10 @@ def check_field_math(field,manifest):
         d=math.sqrt(float(ds[winner]))
         cross=(seg[2]-seg[0])*(y-seg[1])-(seg[3]-seg[1])*(x-seg[0])
         r=int(np.clip(np.rint(d*10*(-1 if cross>0 else 1))+128,1,255))
-        want=np.array([255,0,0] if d>12.7 else [r,round(seg[4]*20),int(seg[5])])
+        dx,dy=seg[2]-seg[0],seg[3]-seg[1]
+        t=np.clip(((x-seg[0])*dx+(y-seg[1])*dy)/(dx*dx+dy*dy),0,1)
+        width=seg[6]+t*(seg[7]-seg[6])
+        want=np.array([255,0,0] if d>12.7 else [r,round(width*20),int(seg[5])])
         assert np.array_equal(got,want),(x,y,got,want)
     return len(points)
 
