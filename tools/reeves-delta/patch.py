@@ -142,6 +142,12 @@ def verify(baked, receipt):
     state, details = C.land_state(baked, receipt)
     if state == 'mixed':
         raise ValueError(f'Mixed Reeves Street land: {details[:5]}')
+    if state == 'before':
+        paving = importlib.import_module('paved-open.patch')
+        inputs = json.loads(C.RECEIPT.read_bytes())['pavedArea']['inputs']
+        pin = next(e for e in inputs if e['file'] == PACK + '/manifest.json' and e['lattice'])
+        if paving.lattice((baked / PACK / 'manifest.json').read_bytes()) != pin['sha256']:
+            raise ValueError('Wrong pavement lattice on the old land')
     return state
 
 
@@ -151,19 +157,19 @@ def build(baked, output):
     foundations = json.loads((src / 'building-foundations.json').read_bytes())
     if foundations['source'] != C.sha((src / 'buildings.json').read_bytes()):
         raise ValueError('Stale building foundations')
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
-        stage = Path(tmp) / 'delta'
-        build_files(baked, stage, foundations)
-        stage.rename(output)
-
-
-def build_files(baked, output, foundations):
-    os.environ['MMM_AREA'] = AREA
-    from dashcam_corrections import correct_road_widths
     expected = json.loads(RECEIPT.read_bytes()) if RECEIPT.exists() else None
     if expected and verify(baked, expected) != 'before':
         raise ValueError('Build needs the old land')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        stage = Path(tmp) / 'delta'
+        build_files(baked, stage, foundations, expected)
+        stage.rename(output)
+
+
+def build_files(baked, output, foundations, expected):
+    os.environ['MMM_AREA'] = AREA
+    from dashcam_corrections import correct_road_widths
     src, out = baked / PACK, output / PACK
 
     def read(name):
@@ -205,7 +211,7 @@ def build_files(baked, output, foundations):
                    files=files, counts=dict(replaced=len(files), added=0, removed=0,
                                            totalFiles=len(files), totalBytes=sum(e['bytes'] for e in files)))
     paving = importlib.import_module('paved-open.patch')
-    receipt['pavedLattice'] = paving.lattice(C.compact_json(dict(manifest, trees=trees)))
+    receipt['pavedLattice'] = paving.lattice(C.compact_json(dict(manifest, **receipt['afterManifest'])))
     C.validate_receipt(receipt)
     if expected and receipt != expected:
         raise ValueError('Rebuilt files differ from the committed hashes')
@@ -234,7 +240,7 @@ def main():
         print(verify(args.baked, receipt))
     else:
         action = C.install if args.command == 'install' else C.rollback
-        print(action(args.delta, args.baked, receipt_path=RECEIPT, later=()))
+        action(args.delta, args.baked, receipt_path=RECEIPT, later=())
 
 
 if __name__ == '__main__':

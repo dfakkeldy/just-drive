@@ -353,6 +353,32 @@ def check_road_bed_guard():
           'r8-swap: roads.json must be written beside the old file and swapped in')
 
 
+def check_installed(roads, street):
+    # The west end keeps the old id. The split adds seven tapers on each side.
+    ids = [236, *range(1523, 1538)]
+    tag = 'width:' + street['name']
+    pieces = sorted((r for r in roads if r['id'] in ids or r.get('correction') == tag),
+                    key=lambda r: r['id'])
+    check([p['id'] for p in pieces] == ids, 'Installed Reeves pieces missing or duplicated')
+    if len(pieces) != len(ids):
+        return
+    for piece, step in zip(pieces, [*range(9), *range(7, 0, -1)]):
+        rid = piece['id']
+        check(piece.get('correction') == tag and piece['name'] == street['name'],
+              f'Reeves {rid} [rule-8-tag]: wrong name or correction')
+        width = 3.6 + (street['halfWidth'] - 3.6) * step / 8
+        check(math.isclose(piece['halfWidth'], width), f'Reeves {rid} [rule-5-width]: expected {width}')
+    for a, b in zip(pieces, pieces[1:]):
+        check(a['pts'][-1] == b['pts'][0], f"Reeves [rule-6-chain]: gap after {a['id']}")
+    mid = pieces[8]
+    check(mid['pts'] in (street['line'], street['line'][::-1]), 'Wrong installed Reeves line')
+    check([p['id'] for p in pieces if 'pavement' in p] == [1530] and mid.get('pavement') == 'lane-paint',
+          'Wrong installed Reeves paint')
+    total = sum(poly_len(p['pts']) for p in pieces)
+    check(abs(total - 1872.32) < .01, f'Installed Reeves length {total:.3f} m')
+    print(f'INFO installed Reeves Street: {len(pieces)} pieces, {total:.2f} m')
+
+
 def main():
     street = dict(area='test', name='Main Street', halfWidth=7.55, taper=40, line=[[float(x), 2.0] for x in range(100, 201, 10)])
     obs, straight = dict(streets=[street]), [[float(x), 0.0] for x in range(0, 301, 10)]
@@ -475,7 +501,10 @@ def main():
         matches = [r for r in real_roads if r['name'] == reeves['name'] and not r['bridge']
                    and max(project_pt(p, r['pts'])[0] for p in reeves['line']) <= 6.0]
         check(len(matches) == 1, f'real-pointtupper [rule-2-find]: expected 1 match, got {len(matches)}')
-        if len(matches) == 1:
+        if any(r.get('correction') == 'width:Reeves Street' for r in real_roads) or any(
+                r['id'] == 1530 and r['name'] == reeves['name'] for r in real_roads):
+            check_installed(real_roads, reeves)
+        elif len(matches) == 1:
             old_len = poly_len(matches[0]['pts'])
             pieces, _ = verify_case('real-pointtupper', real_roads, reeves['area'], reeves, matches[0]['id'])
             if pieces:

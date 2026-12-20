@@ -14,18 +14,22 @@ patch = importlib.import_module('reeves-delta.patch')
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check_tree_rule(land):
+def check_tree_rule():
     from dashcam_corrections import correct_road_widths
     # Field uses NumPy only. The raster imports need GDAL on a bake host.
-    os.environ['MMM_AREA'] = patch.AREA if land else 'mabou'
-    if not land:
-        sys.modules.setdefault('osgeo', MagicMock())
+    os.environ['MMM_AREA'] = 'mabou'
+    try:
+        import osgeo
+    except ImportError:
+        sys.modules['osgeo'] = MagicMock()
     trees = importlib.import_module('28_bake_trees')
     road = dict(id=1, name='Test', pts=[[0, 0], [20, 0], [120, 0]],
                 kind=1, bridge=False, halfWidth=3)
     rule = dict(name='Test', area='test', line=[[50, 0], [60, 0], [90, 0]],
                 halfWidth=5, taper=20)
     split = correct_road_widths([road], 'test', {'streets': [rule]})
+    reverse = dict(rule, line=rule['line'][::-1])
+    assert correct_road_widths([road], 'test', {'streets': [reverse]}) == split
     assert len(split) > 5 and all(r['correction'] == 'width:Test' for r in split)
     assert split[0]['pts'] == [[0, 0], [20, 0], [30., 0.]]
     assert split[-1]['pts'] == [[110., 0.], [120, 0]]
@@ -34,6 +38,7 @@ def check_tree_rule(land):
     assert len(full) == 1
     cases = [(road, .7), (dict(road, correction='other'), .7),
              (split[0], .7), (split[-1], .7), (full[0], 2.)]
+    cases.append((dict(full[0], pts=whole['line'][::-1]), 2.))
     cases.extend((part, 2.) for part in split[1:-1])
     with mock_patch.dict(trees.WIDTHS, streets=[rule, whole]):
         for part, margin in cases:
@@ -59,9 +64,10 @@ def check_trees(pack, stage=None):
     import numpy as np
     from shapely import LineString, box, distance, points
 
-    os.environ['MMM_AREA'] = patch.AREA
     trees = importlib.import_module('28_bake_trees')
-    info = json.loads((pack / 'manifest.json').read_bytes())['trees']
+    manifest = json.loads((pack / 'manifest.json').read_bytes())
+    info = manifest['trees']
+    ox, oy = manifest['origin']
     source = stage or pack
     roads = json.loads((source / 'roads.json').read_bytes())['roads']
     # The original west piece keeps its old line and width.
@@ -78,7 +84,8 @@ def check_trees(pack, stage=None):
         rel = Path('8') / (name + '.t.bin')
         raw = (pack / rel).read_bytes()
         records = np.frombuffer(raw, dtype=trees.RECORD)
-        bounds = trees.f.corridor.bounds(8, *map(int, name.split('_')))
+        i, j = map(int, name.split('_'))
+        bounds = ox + i*256, oy - (j+1)*256, ox + (i+1)*256, oy - j*256
         tile = box(*bounds)
         near = [(line, width) for line, width in pieces if tile.distance(line) <= width + 2]
         if near:
@@ -232,6 +239,7 @@ def main():
     args = parser.parse_args()
     receipt = json.loads(patch.RECEIPT.read_bytes())
     patch.C.validate_receipt(receipt)
+    assert receipt['pavedLattice']
     assert receipt['manifestKeys'] == ['props', 'trees']
     assert all(e['before'] and e['sha256'] and e['before'] != e['sha256'] for e in receipt['files'])
     names = {Path(e['file']).relative_to(patch.PACK) for e in receipt['files']}
@@ -247,8 +255,7 @@ def main():
     assert {str(t.parent) for t in tiles} == set('5678')
     assert Path('8/142_196.t.bin') not in trees
     assert receipt['beforeManifest']['trees']['count'] - receipt['afterManifest']['trees']['count'] == 107
-    land = (args.land_root / patch.PACK / 'manifest.json').is_file()
-    check_tree_rule(land)
+    check_tree_rule()
     if not args.delta and args.land_root == ROOT / 'data/baked' and not (args.land_root / patch.PACK).exists():
         print('No baked land. Checked tree rules and receipt only.')
         return
