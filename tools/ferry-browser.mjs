@@ -190,6 +190,9 @@ async function walk(phone) {
   await read('mmm.ferry.ride.setCrossing(0.42)');
   await sleep(125);
   assert.equal((await pose()).wash, false, 'placing the boat at rest does not start a wake');
+  await read('mmm.ferry.ride.setCrossing(0.421)');
+  await sleep(125);
+  assert.equal((await pose()).wash, false, 'a small positioning correction also stays still');
   await read('mmm.ferry.ride.setCrossing(1)');
   await press('Escape');
   const home = await until(p => !p.aboard && !p.paused, 'return after arrival');

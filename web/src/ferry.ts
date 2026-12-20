@@ -38,7 +38,7 @@ export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
   const cars = SHOW.cars.map((p, i) => mount(i ? 'Aft car' : 'Forward car', p));
   const walker: Walker = { x: SHOW.audience.x, z: SHOW.audience.z, level: 'deck' };
   const gaze = { heading: SHOW.audience.heading, pitch: -0.045 };
-  let active = true, progress = 0, time = 0;
+  let active = true, progress = 0, time = 0, lastMotion = -Infinity;
   const controls = ferryControls(host.touch, host.paused, leave);
   host.scene.add(root);
   camera.near = 0.115;
@@ -55,9 +55,13 @@ export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
     // Heave is deliberately small. Both the camera and every mount inherit it.
     const heave = host.reducedMotion ? 0 : 0.047 * Math.sin(time * 1.33) + 0.018 * Math.sin(time * 2.14);
     const x = pose.e - village[0], z = village[1] - pose.n;
-    // A first placement or a seek of many metres in one frame makes no wash.
+    // A stationary cue can nudge the ferry a metre or two. Start the wake only
+    // on continuing motion. Allow a show clock to tick less often than the display.
     const distance = Math.hypot(x - root.position.x, z - root.position.z);
-    const speed = time > dt && dt > 0 && distance < 10 ? Math.min(16, distance / dt) : 0;
+    const sailing = dt > 0 && distance > 0 && distance < 10;
+    const speed = sailing && time - lastMotion < 0.25 ? Math.min(16, distance / dt) : 0;
+    if (sailing) lastMotion = time;
+    else if (distance > 0) lastMotion = -Infinity;
     root.position.set(x, host.seaLevel + DECK.freeboard + heave, z);
     root.rotation.y = -pose.heading;
     wash(dt, time, speed, heave);
