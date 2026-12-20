@@ -7,9 +7,40 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
+from unittest.mock import MagicMock, patch as mock_patch
 
 patch = importlib.import_module('reeves-delta.patch')
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_tree_rule(land):
+    from dashcam_corrections import correct_road_widths
+    # Field uses NumPy only. The raster imports need GDAL on a bake host.
+    os.environ['MMM_AREA'] = patch.AREA if land else 'mabou'
+    if not land:
+        sys.modules.setdefault('osgeo', MagicMock())
+    trees = importlib.import_module('28_bake_trees')
+    road = dict(id=1, name='Test', pts=[[0, 0], [20, 0], [120, 0]],
+                kind=1, bridge=False, halfWidth=3)
+    rule = dict(name='Test', area='test', line=[[50, 0], [60, 0], [90, 0]],
+                halfWidth=5, taper=20)
+    split = correct_road_widths([road], 'test', {'streets': [rule]})
+    assert len(split) > 5 and all(r['correction'] == 'width:Test' for r in split)
+    assert split[0]['pts'] == [[0, 0], [20, 0], [30., 0.]]
+    assert split[-1]['pts'] == [[110., 0.], [120, 0]]
+    whole = dict(rule, name='Whole', line=[[0, 0], [60, 1], [120, 0]], halfWidth=3)
+    full = correct_road_widths([dict(road, name='Whole')], 'test', {'streets': [whole]})
+    assert len(full) == 1
+    cases = [(road, .7), (dict(road, correction='other'), .7),
+             (split[0], .7), (split[-1], .7), (full[0], 2.)]
+    cases.extend((part, 2.) for part in split[1:-1])
+    with mock_patch.dict(trees.WIDTHS, streets=[rule, whole]):
+        for part, margin in cases:
+            expected = part['halfWidth'] + margin
+            assert trees.tree_limit(part) == expected, part
+            assert (trees.tree_field([part]).a[:, 4] == expected).all(), part
+    print('Tree margins passed on plain, corrected, outer, taper and surveyed roads')
 
 
 def samples(pack, state):
@@ -33,8 +64,12 @@ def check_trees(pack, stage=None):
     info = json.loads((pack / 'manifest.json').read_bytes())['trees']
     source = stage or pack
     roads = json.loads((source / 'roads.json').read_bytes())['roads']
-    pieces = [(LineString(r['pts']), r['halfWidth']) for r in roads
-              if r.get('correction') == patch.TAG]
+    # The original west piece keeps its old line and width.
+    tagged = [r for r in roads if r.get('correction') == patch.TAG]
+    for road in tagged:
+        expected = .7 if road['id'] == 236 else 2.
+        assert trees.tree_limit(road) == road['halfWidth'] + expected, road['id']
+    pieces = [(LineString(r['pts']), r['halfWidth']) for r in tagged if r['id'] != 236]
     assert pieces
     changed = set()
     bands = np.zeros(4, dtype=int)
@@ -61,6 +96,7 @@ def check_trees(pack, stage=None):
         assert {p.relative_to(stage) for p in stage.rglob('*.t.bin')} == changed
         after = json.loads((stage / 'manifest-patch.json').read_bytes())['trees']
         assert after == dict(info, count=total - int(bands.sum())), 'Wrong tree manifest'
+        assert bands.sum() == 107
         print('Trees removed by edge distance', bands, 'total', bands.sum())
 
 
@@ -125,9 +161,12 @@ def check_pavement(pack, stage=None):
     print('Pavement cuts (>10 cm, total)', cuts, 'contact gaps (m)', gaps)
 
 
-def check_foundations(pack, stage):
+def check_foundations(pack, stage=None):
     # Run the game's loader against both source texts and the stale pairing.
-    subprocess.run(['node', '--input-type=module', '-', str(pack.resolve()), str(stage.resolve())],
+    original = next(f['before'] for f in json.loads(patch.RECEIPT.read_bytes())['files']
+                    if f['file'].endswith('/buildings.json'))
+    subprocess.run(['node', '--input-type=module', '-', str(pack.resolve()),
+                    str((stage or pack).resolve()), original],
                    cwd=ROOT / 'web', check=True, text=True, input="""
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -135,7 +174,7 @@ import {buildSync} from 'esbuild';
 const bundle = buildSync({entryPoints:['src/buildings.ts'], bundle:true, write:false, format:'esm'});
 const {applyBuildingFoundations} = await import('data:text/javascript;base64,' +
     Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
-const [before, after] = process.argv.slice(2);
+const [before, after, original] = process.argv.slice(2);
 const read = (dir, name) => readFileSync(dir + '/' + name + '.json', 'utf8');
 const old = JSON.parse(read(before, 'building-foundations'));
 const fresh = JSON.parse(read(after, 'building-foundations'));
@@ -148,9 +187,9 @@ async function ids(dir, companion) {
     return buildings.filter(b => b.foundationGround !== undefined).map(b => b.id);
 }
 const live = await ids(before, old);
-assert.ok(live.length > 0);
+assert.equal(live.length, 2623);
 assert.deepEqual(await ids(after, fresh), live);
-assert.deepEqual(await ids(after, old), []);
+assert.deepEqual(await ids(after, {...old, source: original}), []);
 console.log('Matching foundation ids:', live.length, 'stale: 0');
 """)
 
@@ -199,13 +238,20 @@ def main():
     tiles = names - {Path(n + '.json') for n in ('roads', 'props', 'buildings', 'building-foundations', 'sidewalks-low', 'sidewalks-desktop')}
     assert len(tiles) == len(names) - 6
     trees = {t for t in tiles if t.name.endswith('.t.bin')}
-    assert trees and all(t.parent == Path('8') for t in trees)
+    assert len(trees) == 8 and all(t.parent == Path('8') for t in trees)
     tiles -= trees
     paved = {t for t in tiles if t.parent == Path('paved') and t.suffix == '.r8'}
     assert len(paved) == 4
     tiles -= paved
-    assert all(t.name.endswith('.r.png') for t in tiles)
+    assert len(tiles) == 18 and all(t.name.endswith('.r.png') for t in tiles)
     assert {str(t.parent) for t in tiles} == set('5678')
+    assert Path('8/142_196.t.bin') not in trees
+    assert receipt['beforeManifest']['trees']['count'] - receipt['afterManifest']['trees']['count'] == 107
+    land = (args.land_root / patch.PACK / 'manifest.json').is_file()
+    check_tree_rule(land)
+    if not args.delta and args.land_root == ROOT / 'data/baked' and not (args.land_root / patch.PACK).exists():
+        print('No baked land. Checked tree rules and receipt only.')
+        return
     state = patch.verify(args.land_root, receipt)
     pack = args.land_root / patch.PACK
     samples(pack, state)
@@ -215,6 +261,7 @@ def main():
         check_trees(pack, args.delta / patch.PACK)
         round_trip(args.land_root, receipt, args.delta)
     if state == 'after':
+        check_foundations(pack)
         check_trees(pack)
         check_pavement(pack)
         props = json.loads((pack / 'props.json').read_bytes())

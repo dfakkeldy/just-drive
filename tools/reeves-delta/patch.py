@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 RECEIPT = HERE / 'hashes.json'
@@ -145,9 +146,21 @@ def verify(baked, receipt):
 
 
 def build(baked, output):
+    C.assert_safe_stage_output(output, baked)
+    src = baked / PACK
+    foundations = json.loads((src / 'building-foundations.json').read_bytes())
+    if foundations['source'] != C.sha((src / 'buildings.json').read_bytes()):
+        raise ValueError('Stale building foundations')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        stage = Path(tmp) / 'delta'
+        build_files(baked, stage, foundations)
+        stage.rename(output)
+
+
+def build_files(baked, output, foundations):
     os.environ['MMM_AREA'] = AREA
     from dashcam_corrections import correct_road_widths
-    C.assert_safe_stage_output(output, baked)
     expected = json.loads(RECEIPT.read_bytes()) if RECEIPT.exists() else None
     if expected and verify(baked, expected) != 'before':
         raise ValueError('Build needs the old land')
@@ -168,9 +181,6 @@ def build(baked, output):
     (out / 'roads.json').write_bytes(C.compact_json(data).rstrip(b'\n'))
     (out / 'buildings.json').write_bytes(C.compact_json(buildings))
     # Only nearRoad changed. Keep the surveyed floor and depth rows intact.
-    foundations = read('building-foundations.json')
-    if foundations['source'] != C.sha((src / 'buildings.json').read_bytes()):
-        raise ValueError('Stale building foundations')
     foundations['source'] = C.sha((out / 'buildings.json').read_bytes())
     (out / 'building-foundations.json').write_bytes(C.compact_json(foundations))
     (out / 'props.json').write_bytes(C.compact_json(props))
@@ -185,7 +195,7 @@ def build(baked, output):
     files = []
     for path in sorted(out.rglob('*')):
         if path.is_file():
-            rel = str(path.relative_to(output))
+            rel = path.relative_to(output).as_posix()
             files.append(dict(file=rel, before=C.sha((baked / rel).read_bytes()),
                               sha256=C.sha(path.read_bytes()), bytes=path.stat().st_size))
     receipt = dict(version=1, area=AREA, pack=PACK, manifestKeys=['props', 'trees'],

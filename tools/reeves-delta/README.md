@@ -14,11 +14,21 @@ Only the props and tree counts change in the manifest. The staged manifest patch
 travels with the roads, buildings, poles, house wires, tree tiles and 18 road fields.
 The new road ids change the hash of buildings.json. The builder updates
 the source hash in building-foundations.json and keeps every row intact.
-The check with `--delta` uses the game loader to compare building ids and
-confirm that the old companion gives no foundations on the new land.
-Trees stay more than 2 m beyond the corrected road edge.
-The road survey replaces poles on the split street. It also drops the
-guessed first pole of Sydney Road, which stands too near a real one. Heights stay separate.
+The check runs the game loader on installed and staged foundations.
+With `--delta` it also compares building ids against the old land.
+A failed build leaves no output folder.
+
+The survey line and its tapers get 2 m of tree clearance. The outer
+pieces keep 0.7 m. All pieces keep the width tag for pole placement.
+The survey gives the exact middle line. Each taper segment has two points.
+The splitter marks two-point outer pieces so the tree bake can tell them
+apart from tapers without the old roads. This keeps the road file unchanged
+here. The west piece has 208 points. The cut removes 107 trees in eight tiles.
+Without land, the check still tests the tree margins and receipt.
+
+Two guessed poles outside the wide part stood too close to surveyed ones.
+The first on Sydney Road and the last on the west piece of Reeves Street
+both go. Heights stay separate.
 
 The builder clips the installed pavement instead of replacing it with a
 full bake. A full bake also changes 183_196 and drops 184_196, away from
@@ -61,4 +71,5 @@ python3 tools/reeves-delta/patch.py verify "$COPY"
 
 Verify refuses mixed land. The install and rollback commands use the
 Cleveland backup and recovery code. Only the land owner installs live
-data after the other land checks and sidewalk variants accept this revision.
+data. Run the other land checks separately. This check covers Reeves Street
+and does not establish that every other check accepts the new land.
