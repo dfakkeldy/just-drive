@@ -13,16 +13,18 @@ import { Kit, canvas, mergeKit, v } from './site-kit';
 import type { Terrain } from './terrain';
 import { snowRoof } from './weather-surfaces';
 
+// Colours from the drives past the stage: light grey walls, a warm grey roof, white trim, a dark stage mouth and a
+// brown wooden deck.
 const C = {
-  wall: 0xe4dac2,
-  inside: 0x77705f,
+  wall: 0xc9c8c1,
+  inside: 0x4a4640,
   trim: 0xf2f1ea,
-  roof: 0x5e5b58,
+  roof: 0x6b605a,
   soffit: 0xe9e5da,
-  floor: 0x8c7a64,
-  plinth: 0xcfc6b2,
-  deck: 0xc9c2b2,
-  deckEdge: 0xa9a294,
+  floor: 0x7d644e,
+  plinth: 0xb9b7b0,
+  deck: 0x8a6a50,
+  deckEdge: 0x6e5440,
   benchMetal: 0x2b2e32,
   fencePost: 0x8d9296,
   fenceMesh: 0x9aa0a4,
