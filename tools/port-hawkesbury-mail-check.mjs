@@ -177,11 +177,13 @@ for (const rel of ['web/src/port-hawkesbury-mail.ts', 'web/src/ph-post-office.ts
   assert.equal(railInTown.length, 1, 'only the pole is a rail obstacle in town, never a mailbox or cabinet');
   const poWorldX = PH_POST_OFFICE.frame.e - VILLAGE[0], poWorldZ = VILLAGE[1] - PH_POST_OFFICE.frame.n;
   propsObj.update({ getWorldPosition: v => v.set(poWorldX, 16.7, poWorldZ) }, 0);
-  const cellName = `Props cell ${Math.floor(poWorldX / 256)},${Math.floor(poWorldZ / 256)}`;
+  const centre = x => (Math.floor(x / 256) + .5) * 256;
+  const cellName = `Props cell ${centre(poWorldX)},${centre(poWorldZ)}`;
   const drawnNames = [];
   propsObj.group.traverse(o => {
-    if (o.isInstancedMesh && o.parent?.name === cellName) drawnNames.push(o.name);
+    if (o.isInstancedMesh && o.parent?.name === cellName) drawnNames.push(...(o.userData.partKeys ?? [o.name]));
   });
+  assert.ok(drawnNames.length, `found instances in ${cellName}`);
   assert.ok(!drawnNames.includes('cabinet'), `town cell must draw no community cabinet meshes, saw ${drawnNames}`);
   assert.ok(!drawnNames.includes('post') && !drawnNames.includes('wood'), `town cell must draw no mailbox posts, saw ${drawnNames}`);
 }

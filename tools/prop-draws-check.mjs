@@ -4,16 +4,23 @@ import * as T from '../web/node_modules/three/build/three.module.js';
 import { Props } from '../web/src/props.ts';
 
 const camera = new T.PerspectiveCamera();
-function scene(low, equipped, count) {
+function scene(low, equipped, count, order) {
   const mailboxes = Array.from({ length: count }, (_, i) => ({
     x: 10 + 2*i, y: -40, heading: 31, tilt: 4, style: i%8, parcelBox: i >= 8, group: i >= 16 ? 1 : null,
   }));
   const poles = [{ x: 80, y: -40, heading: 47, road: 1, n: 0, transformer: equipped, light: equipped }];
   const communityBoxes = count > 3 ? [{ x: 90, y: -40, heading: 12, modules: 2 }] : [];
+  if (order) {
+    mailboxes.push(...mailboxes.slice(0, 8).reverse().map(m => ({ ...m, x: m.x + 1024 })));
+    poles.push({ ...poles[0], x: 1104, road: 2 });
+  }
   const props = new Props({ crs: 'EPSG:2961', mailboxes, communityBoxes, poles }, [0,0],
     { low, surfaceAt: () => ({ level: 8 }), heightAt: () => 3 });
-  camera.position.set(20, 4, 40);
-  props.update(camera);
+  for (const x of order ?? [20]) {
+    camera.position.set(x, 4, 40);
+    props.nextUpdate = 0;
+    props.update(camera);
+  }
   return { props, meshes: props.group.children[0].children.filter(m => m.isInstancedMesh) };
 }
 
@@ -35,7 +42,6 @@ function verify(meshes, expected) {
   const rows = parts(meshes);
   assert.equal(rows.length, 249);
   assert.equal(createHash('sha256').update(JSON.stringify(rows)).digest('hex'), expected);
-
 }
 for (const low of [true, false]) {
   for (const [equipped, count, draws] of [[false, 0, 3], [true, 0, 4], [true, 3, 6]]) {
@@ -52,6 +58,23 @@ for (const low of [true, false]) {
     props.nextUpdate = 0;
     props.update(camera);
     assert.deepEqual(parts(meshes.filter(m => m.visible)).map(r => r[0]).sort(), low ? tall.sort() : keys);
+  }
+  let reference;
+  for (const order of [[20, 1044], [1044, 20]]) {
+    const { props } = scene(low, true, 18, order);
+    const cells = props.group.children;
+    assert.equal(cells.length, 2);
+    const material = cells[0].children[0].material;
+    assert.ok(material.isMeshLambertMaterial && material.vertexColors);
+    for (const cell of cells) for (const mesh of cell.children) assert.equal(mesh.material, material);
+    for (const geo of props.templates.values()) {
+      const colors = geo.getAttribute('color');
+      assert.equal(colors.count, geo.getAttribute('position').count);
+      assert.ok(colors.array.every(v => v === 1), 'template vertex colours must be white');
+    }
+    const records = parts(cells.flatMap(c => c.children));
+    if (reference) assert.deepEqual(records, reference, 'part records must be independent of build order');
+    reference = records;
   }
   const { props, meshes } = scene(low, true, 18);
   verify(meshes, '21c9ccf7cc31bdcd898b637234c533b710e4dd694cb9af63367828f8d40e07fb');

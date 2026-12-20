@@ -9,6 +9,8 @@ const TALL = ['pole', 'crossarm', 'Sagging wires and service drops'];
 const data = { crs: 'EPSG:2961', communityBoxes: [],
   mailboxes: [{ x: 100, y: -100, heading: 0, style: 0, tilt: 0, group: null, parcelBox: false }],
   poles: [{ x: 110, y: -100, heading: 0, road: 1, n: 0, transformer: true, light: true }, { x: 150, y: -100, heading: 0, road: 1, n: 1, transformer: false, light: false }] };
+const pairs = cell => cell.children.flatMap(m =>
+  (m.userData.partKeys ?? [m.name]).map(key => [key, m.visible]));
 const visibility = (low, distance) => {
   const terrain = { cartRoads: false, low, dataRevision: 1, exag: 1, seaLevel: 0, heightAt: () => 0, meshHeightAt: () => 0, surfaceAt: () => ({ ground: 0, level: 8, canopy: 0 }) };
   const props = new Props(data, [0, 0], terrain), camera = new THREE.PerspectiveCamera();
@@ -16,13 +18,13 @@ const visibility = (low, distance) => {
   camera.position.set(110 - 128 - distance, 2, 100); camera.updateMatrixWorld(); props.nextUpdate = 0; props.update(camera, 0);
   const cell = props.group.children[0];
   assert.ok(cell && cell.visible === distance < 900, `cell shown within 900 m (${distance} m)`);
-  return Object.fromEntries(cell.children.flatMap(m => (m.userData.partKeys ?? [m.name]).map(key => [key, m.visible])));
+  return pairs(cell);
 };
 for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
   for (const low of [false, true]) {
     const shown = visibility(low, distance);
-    assert.ok(Object.keys(shown).length > 8, 'the cell has its parts');
-    for (const [name, visible] of Object.entries(shown)) {
+    assert.ok(shown.length > 8, 'the cell has its parts');
+    for (const [name, visible] of shown) {
       const want = TALL.includes(name) || !low || distance < LOW_SMALL_RANGE;
       assert.equal(visible, want, `${low ? 'LOW' : 'HIGH'} ${distance} m: ${name} ${want ? 'shown' : 'hidden'}`);
     }
@@ -35,7 +37,7 @@ for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
   camera.position.set(110 - 128 - (LOW_SMALL_RANGE + 50), 2, 100); camera.updateMatrixWorld(); props.update(camera, 0);
   const cell = props.group.children[0];
   assert.ok(cell, 'built within 600 m');
-  assert.ok(cell.children.filter(m => !TALL.includes(m.name)).every(m => !m.visible), 'small parts hidden at once on a far build');
+  assert.ok(pairs(cell).every(([key, visible]) => visible === TALL.includes(key)), 'small parts hidden at once on a far build');
 }
 // Each mailbox style batches its body and inset door in one InstancedMesh (no separate door-<style> draw).
 {
@@ -48,7 +50,7 @@ for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
   for (let style = 0; style < 8; style++) {
     const box = meshes.find(m => m.userData.partKeys.includes(`box-${style}`));
     assert.ok(box && box.userData.partKeys.filter(k => k === `box-${style}`).length === 2, `style ${style}: body and inset door share one box-${style} mesh (count 2)`);
-    assert.equal(meshes.find(m => m.name === `door-${style}`), undefined, `style ${style}: no separate door-${style} draw`);
+    assert.equal(meshes.find(m => m.userData.partKeys.includes(`door-${style}`)), undefined, `style ${style}: no separate door-${style} draw`);
   }
 }
 // Static multi-colour community cabinet, transformer and street-lamp parts batch via per-instance colours.
@@ -86,16 +88,16 @@ for (const distance of [0, LOW_SMALL_RANGE - 20, LOW_SMALL_RANGE + 20, 800]) {
       assert.equal(hexAt(cabinet, base + 33 + k * 2), 0x454846, `module ${mod} parcel-lock ${k} colour`);
     }
   }
-  for (const old of ['pad', 'cap', 'small-door', 'lock', 'parcel-door']) assert.equal(meshes.find(m => m.name === old), undefined, `no separate ${old} draw`);
+  for (const old of ['pad', 'cap', 'small-door', 'lock', 'parcel-door']) assert.equal(meshes.find(m => m.userData.partKeys.includes(old)), undefined, `no separate ${old} draw`);
   const transformer = batch('transformer');
   assert.ok(transformer && transformer.count === 2 && transformer.instanceColor, 'transformer and can-lid share one coloured mesh');
   assert.equal(hexAt(transformer, 0), 0x989d96, 'transformer body colour');
   assert.equal(hexAt(transformer, 1), 0x686f6c, 'transformer lid colour');
-  assert.equal(meshes.find(m => m.name === 'can-lid'), undefined, 'no separate can-lid draw');
+  assert.equal(meshes.find(m => m.userData.partKeys.includes('can-lid')), undefined, 'no separate can-lid draw');
   const lamp = batch('lamp');
   assert.ok(lamp && lamp.count === 2 && lamp.instanceColor, 'lamp and lamp-arm share one coloured mesh');
   assert.equal(hexAt(lamp, 0), 0x797d77, 'lamp arm colour');
   assert.equal(hexAt(lamp, 1), 0xc6bd97, 'lamp head colour');
-  assert.equal(meshes.find(m => m.name === 'lamp-arm'), undefined, 'no separate lamp-arm draw');
+  assert.equal(meshes.find(m => m.userData.partKeys.includes('lamp-arm')), undefined, 'no separate lamp-arm draw');
 }
 console.log(`PASS props LOW range: small parts within ${LOW_SMALL_RANGE} m on LOW, poles, crossarms and wires to 900 m; HIGH unchanged`);

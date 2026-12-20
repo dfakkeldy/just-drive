@@ -19,7 +19,7 @@ interface ServiceDrop { building: number; road: number; n: number; x: number; y:
   ground: number | null; groundX: number; groundY: number }
 interface PropsData { mailboxes: Mailbox[]; communityBoxes: Community[]; poles: Pole[]; serviceDrops: ServiceDrop[] }
 interface WorldPosition { x: number; z: number; heading: number }
-interface Part { key: string; matrix: THREE.Matrix4; color: number; batch: string }
+interface Part { key: string; matrix: THREE.Matrix4; color: number; shape: string; batch: string }
 interface Slot { mesh: THREE.InstancedMesh; index: number; local: THREE.Matrix4; idle: THREE.Matrix4; dent: boolean }
 interface Motion { x: number; z: number; angle: number; down: boolean; damage: MailboxDamage; dx: number; dz: number; rock: number; contact: number; dirty: boolean }
 interface MailTarget extends WorldPosition { flagUp?: boolean; served: boolean; motion: Motion }
@@ -517,7 +517,7 @@ export class Props {
 
   private part(parts: Part[], key: string, color: number, x: number, y: number, z: number,
     sx: number, sy: number, sz: number, geometry?: THREE.BufferGeometry | 'arch', rz = 0): void {
-    // Custom shapes pass geometry only on first use. Doors reuse the body's shape.
+    // Arched bodies and doors request 'arch'. Other custom shapes pass geometry on first use only.
     const shape = geometry === 'arch' ? 'arch' : geometry || this.templates.has(key) ? key : 'box';
     if (!this.templates.has(shape)) {
       const geo = geometry === 'arch' ? this.arch() : geometry ?? new THREE.BoxGeometry();
@@ -527,7 +527,7 @@ export class Props {
     const batch = TALL.has(key) ? key : shape;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rz), new THREE.Vector3(sx, sy, sz));
-    parts.push({ key, matrix: m, color, batch });
+    parts.push({ key, matrix: m, color, shape, batch });
   }
 
   private arch(): THREE.BufferGeometry {
@@ -687,7 +687,7 @@ export class Props {
     for (const i of c.poles) add(this.poles[i], 0, this.pole(i));
     const colorScratch = new THREE.Color();
     for (const [key, batch] of batches) {
-      const geometry = this.templates.get(key === 'crossarm' ? 'box' : key)!;
+      const geometry = this.templates.get(batch[0].part.shape)!;
       const mesh = new THREE.InstancedMesh(geometry, this.partMaterial, batch.length);
       mesh.name = key;
       mesh.userData.partKeys = batch.map(({ part }) => part.key);

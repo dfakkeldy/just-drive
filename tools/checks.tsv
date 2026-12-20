@@ -159,7 +159,7 @@ truck-browser	"RUN=truck-browser.mjs VIEWS=""truck|vehicle=truck"" tools/yard-sh
 trailer-browser	"RUN=trailer-browser.mjs VIEWS=""trailer|vehicle=truck&trailer=1"" tools/yard-shots.sh 1400 950"	browser	tools/trailer-browser.mjs	trailer-browser.mjs	data/baked/terrain/manifest.json	1800	-	-
 trailer-review-browser	"RUN=trailer-review-browser.mjs VIEWS=""trailer|vehicle=truck&trailer=1"" tools/yard-shots.sh 1400 950"	browser	tools/trailer-review-browser.mjs	trailer-review-browser.mjs	data/baked/terrain/manifest.json	1800	-	-
 wrangler-contract	python3 tools/wrangler-tests.py	node	tools/wrangler* tools/check-mp*.sh tools/rehearse-site.sh	wrangler-tests.py	-	600	0.89	-
-mail	tools/mail-shots.sh --check	node	tools/mail-shots.sh	mail-shots.sh	-	600	0.41	-
+mail	tools/mail-shots.sh --check	node	tools/mail-shots.sh web/src/props.ts	mail-shots.sh	-	600	0.41	-
 art-stats	tools/art-shots.sh --stats	node	tools/art-shots.sh	art-shots.sh	data/baked/terrain/manifest.json	600	0.96	-
 touch-quality-ui-suite	RUN=touch-quality-ui-suite.mjs tools/yard-shots.sh	browser	tools/touch-quality-ui-suite.mjs	touch-quality-ui-suite.mjs	data/baked/terrain/manifest.json	1800	1189.97	quality served-module mutants and 23 Explore cases; controls and eight full layout variants have separate 1800 s rows
 touch-controls-ui-suite	QUALITY_JOBS=detail,picture,ui,touch-path,phone-help,desktop-layout,settings-pictures RUN=touch-quality-ui-suite.mjs tools/yard-shots.sh	browser	tools/touch-quality-ui-suite.mjs	touch-quality-ui-suite.mjs	data/baked/terrain/manifest.json data/audio/out/radio.json data/audio/out/radio-just.json	1800	576.14	seven original UI jobs: detail, picture, ui, touch-path, phone-help, desktop-layout and settings-pictures; unchanged cases
