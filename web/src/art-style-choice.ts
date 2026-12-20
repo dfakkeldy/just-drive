@@ -19,6 +19,9 @@ export const ART_STYLES = [
 ] as const;
 export type ArtStyleId = typeof ART_STYLES[number]['id'];
 
+/** False while the looks are still being made: the list shows only on a page that already has a style (`?style=`). */
+export const ART_OFFERED = false;
+
 const KEY = 'mmm.style';
 const known = (value: string | null | undefined): ArtStyleId | null => ART_STYLES.find(style => style.id === value)?.id ?? null;
 
