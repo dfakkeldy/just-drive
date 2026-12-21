@@ -65,7 +65,7 @@ import { savePicture } from './save-picture';
 import { EdgeSamples, Finish, type CloudLight } from './finish';
 import { FINISH, finishSetting } from './finish-choice';
 import { cloudReflections } from './finish-shaders';
-import { ART, ART_OFFERED, artStyleFailed, artStyleSetting } from './art-style-choice';
+import { ART, ART_OFFERED, ART_PAGE, artStyleFailed, artStyleSetting } from './art-style-choice';
 import { startHere, placeAtStart } from './start-here';
 import { startKey } from './start-key';
 import { startTouchQuality } from './touch-quality';
@@ -457,7 +457,7 @@ const picture = chosenPicture ? pictureSetting(renderer, document.getElementById
   (choice, rate) => { if (rate < 30) detail?.nudge(rate); }, touchDevice, touchDevice && LOW) : null;
 const detail = !noHud ? detailSetting(renderer.getContext(), document.getElementById('settings'), document.getElementById('startOver'), LOW, undefined, touchDevice, quality.writable, quality.chosen) : null;
 if (!noHud && FINISH.offered && !LOW && !touchDevice) finishSetting(document.getElementById('settings'), document.getElementById('startOver'), FINISH.mode !== null);
-if (!noHud && !mailMode && (ART_OFFERED || ART)) artStyleSetting(document.getElementById('settings'), document.getElementById('startOver'), ART, touchDevice);
+if (!noHud && !mailMode && ART_PAGE && (ART_OFFERED || ART)) artStyleSetting(document.getElementById('settings'), document.getElementById('startOver'), ART, touchDevice);
 if (!noHud) quality.notice(document.getElementById('settings'));
 if (!picture) renderer.setPixelRatio(askedRatio > 0 ? Math.min(askedRatio, 3) : Math.min(devicePixelRatio, LOW ? 1.35 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
