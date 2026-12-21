@@ -248,9 +248,15 @@ for(const low of [true,false]){
 // the box collision exists even when the front never loads.
 function coldShops(){
  const b=byId(17),f={e:b.x,n:b.y,az:b.axisDeg};
- const points=near.filter(r=>r.name==='Reeves Street').flatMap(r=>r.pts)
-  .filter(([e,n])=>Math.hypot(e-b.x,n-b.y)<=60);
- assert.ok(points.length>=3,'Reeves Street approaches the yellow shops');
+ const distance=([e,n])=>Math.hypot(e-b.x,n-b.y);
+ const reeves=near.filter(r=>r.name==='Reeves Street').flatMap(r=>r.pts);
+ const approach=reeves.filter(p=>distance(p)>300&&distance(p)<=330);
+ const close=reeves.filter(p=>distance(p)<=60);
+ assert.ok(approach.length>=3&&close.length>=3,'Reeves Street before and beside the shops');
+ // On Rose Street the shop probe is in range while the plaza centre is still too far away.
+ const outer=near.filter(r=>r.name==='Rose Street').flatMap(r=>r.pts).find(p=>distance(p)>525&&distance(p)<=530);
+ assert.ok(outer,'outer LOW probe range');
+ const points=[outer,...approach,...close];
  for(const pt of points){
   // Level eight is available only when LOW splits its parent tile.
   function levelAt(x,z){
