@@ -27,24 +27,25 @@ const glass = 0x5f7884, concrete = 0xb6b0a6;
 export interface FrontLand { walls: Building[]; seaLevel: number; exag: number }
 
 // Length, width and compass bearing in the same order as the surveyed axes.
-const envelopes = new Map<P2, [number, number, number]>([
+const envelopes = new Map<P2, [number, number, number, number?, number?]>([
   [hall.gallery, [50.96, 6.98, 115.74]], [hall.east, [57.95, 15.95, 115.74]],
   [hall.arena, [69.76, 39.97, 25.74]], [hall.lobby, [70.76, 10.99, 25.74]],
   [hall.offices, [15.99, 14.95, 115.74]], [hall.west, [15.95, 7.99, 25.74]],
   [shops, [95.55, 31.64, 122]], [branch.glass, [11.86, 8.99, 112.25]], [branch.rear, [23.97, 18.78, 22.25]],
   [hotel.rooms, [73.17, 15.83, 119]], [hotel.entry, [17.15, 6.74, 119]],
 ]);
-envelopes.set(north.market, [60.96, 44.84, 24.96]);
-envelopes.set(north.yellow, [33, 22.8, 112]);
-envelopes.set(north.diner, [30.58, 13.55, 22]);
+envelopes.set(north.market, [60.96, 44.84, 24.96, 7.32, 7.9]);
+envelopes.set(north.yellow, [33, 22.8, 112, 3.56, 6.78]);
+envelopes.set(north.diner, [30.58, 13.55, 22, 3.94, 5.38]);
 const warned = new Set<GroupName>();
 
 function matchedBox(walls: Building[], name: GroupName, point: P2): Building | undefined {
   const [e, n] = point, expected = envelopes.get(point);
   const box = walls.find(b => Math.hypot(b.x - e, b.y - n) < 0.5);
   if (!expected) return box;
-  const [length, width, az] = expected;
-  if (box && Math.abs(box.length-length) <= 1 && Math.abs(box.width-width) <= 1 && Math.abs(box.axisDeg-az) <= 2) {
+  const [length, width, az, eave, ridge] = expected;
+  if (box && Math.abs(box.length-length) <= 1 && Math.abs(box.width-width) <= 1 && Math.abs(box.axisDeg-az) <= 2 &&
+      (eave === undefined || Math.abs(box.eave-eave) <= 0.25) && (ridge === undefined || Math.abs(box.ridge-ridge) <= 0.25)) {
     // The uncorrected hotel has a single storey.
     return point === hotel.rooms && box.eave < 5 ? undefined : box;
   }
@@ -559,6 +560,9 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     for (const y of [h-4.13,h-2.24,h+0.17]) panel(a,end,y,y+0.27,0.245,course);
     horizontal(a,end,0,0.25,h+0.44,cream);
     sign(a+3.9,h-1.9,4.2,1.77,0.29);
+    const entry = a+2.37;
+    k.withSnow('none', () => panel(entry-0.56,entry+0.56,k.ground(entry,0.245)-0.04,2.05,0.245,0x382d2a));
+    solid(entry,0.22,0.56,0.025);
     // The ramp drops from the delivery doors to the lot along the blind wall.
     const start = door-1.7, toe = start+17, z = 1.85;
     const slope = (k.ground(toe,z)-0.03)/(toe-door-1.7);
@@ -568,12 +572,17 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     const xs = [start,door+1.7,start+7,start+12,toe];
     for (let i = 1; i < xs.length; i++) {
       const l = xs[i-1], r = xs[i];
-      k.facet([v(l,level(l),0),edge(l),edge(r),v(r,level(r),0)],concrete);
+      // The deck slopes below the store floor. Use a lower snow datum so even
+      // its toe clears the roof shader's 2.15 m cutoff, without moving the deck.
+      const floor = k.base;
+      k.atFloor(frame,floor-4);
+      k.facet([v(l,level(l)+4,0),v(l,level(l)+4,z),v(r,level(r)+4,z),v(r,level(r)+4,0)],concrete);
+      k.atFloor(frame,floor);
       k.facet([foot(l),foot(r),edge(r),edge(l)],grey);
       if (!k.low) {
         const rail = (x: number,y: number) => v(x,level(x)+y,z-0.08);
         for (const y of [0.45,0.93]) k.facet([rail(l,y),rail(r,y),rail(r,y+0.055),rail(l,y+0.055)],cream);
-        for (const x of [l,(l+r)/2]) k.box(0.05,0.96,0.05,x,level(x)+0.48,z-0.08,cream);
+        for (const x of [l,(l+r)/2]) panel(x-0.032,x+0.032,level(x),level(x)+0.99,z-0.13,cream);
       }
     }
     k.facet([v(start,k.ground(start,0)-0.07,0),foot(start),edge(start),v(start,level(start),0)],grey);
@@ -583,27 +592,32 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
       for (const x of [door-0.8,door+0.8]) panel(x-0.48,x+0.48,0.05,2.55,0.29,0x535050);
     });
     if (!k.low) {
-      for (const x of [door-1.79,door+1.79]) k.span(x-0.09,x+0.09,0.03,3.64,0.18,0.52,orange);
-      k.span(door-1.88,door+1.88,3.51,3.66,0.18,0.52,course);
+      for (const x of [door-1.79,door+1.79]) {
+        panel(x-0.09,x+0.09,0.03,3.51,0.52,orange);
+        for (const side of [x-0.09,x+0.09]) endFace(side,0.2,0.52,0.03,3.51,orange);
+      }
+      panel(door-1.88,door+1.88,3.51,3.66,0.52,course);
+      for (const x of [door-1.88,door+1.88]) endFace(x,0.2,0.52,3.51,3.66,course);
+      for (const y of [3.51,3.66]) horizontal(door-1.88,door+1.88,0.2,0.52,y,course);
     }
     const D = brickwork(b,0), corner = -D+16;
     // Silver entrance tower and a bowed green band turning back at both ends.
     const silver = 0xc0c4c0;
     panel(corner-10,corner+10,0.34,3.62,0.20,silver);
-    panel(corner-1.1,corner+7.2,3.62,h+0.42,0.20,silver);
-    horizontal(corner-1.1,corner+7.2,-0.1,0.20,h+0.42,silver);
+    panel(corner-1.1,corner+6.9,3.62,h+0.42,0.20,silver);
+    horizontal(corner-1.1,corner+6.9,-0.1,0.20,h+0.42,silver);
     k.withSnow('none', () => {
       for (let i = 0; i < 10; i++) {
         const x = corner-9.9+i*1.98;
         panel(x,x+1.87,0.42,3.45,0.245,i%3 ? 0x647681 : 0x435461);
         if (!k.low) panel(x,x+1.87,2.6,2.69,0.29,silver);
       }
-      for (const y of [3.72,5.96]) for (let i = 0; i < 3; i++) {
-        const x = corner-0.91+2.64*i;
-        panel(x,x+2.5,y,y+2.1,0.245,i === 1 ? 0x96a5ac : 0x82939a);
+      for (const y of [3.72,5.96]) for (let i = 0; i < 2; i++) {
+        const x = corner-0.91+3.88*i;
+        panel(x,x+3.74,y,y+2.1,0.245,i === 1 ? 0x96a5ac : 0x82939a);
       }
     });
-    for (const x of [corner-1.1,corner+7.2]) endFace(x,0,0.2,3.62,h+0.42,silver);
+    for (const x of [corner-1.1,corner+6.9]) endFace(x,0,0.2,3.62,h+0.42,silver);
     // A shorter run of glass continues beneath the green fascia.
     panel(corner+10,D-1.2,0.34,3.19,0.2,stone);
     k.withSnow('none', () => {
@@ -653,14 +667,14 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
         }
       });
       if (!k.low) {
-        k.span(x-0.8,x+0.8,0.7,y,0.11,0.34,cream);
+        k.span(x-0.8,x+0.8,0.7,y,0.055,0.34,cream);
         if (x < -9) panel(x-0.91,x+0.91,2.34,2.89,0.29,awning);
       }
     }
     for (const [x,w,rise] of [[-12.1,2.51,2.54],[0.38,3.98,3.36],[12.21,2.35,2.16]]) {
       const west = x < 0, middle = w > 3, d = middle ? 0.84 : 0.65;
       const back = -b.width/2;
-      k.roof({ a0:back,a1:d,c:x,w,eave:h,rise,over:0,alongX:false,color:0x78838a,tex:null });
+      k.roof({ a0:back,a1:d,c:x,w,eave:h,rise,over:0,alongX:false,color:0x808080,tex:null });
       horizontal(x-w,x+w,0,d,h,yellow);
       k.gable(new Face('z+',d),x,w,h,rise,west ? 0xb28a60 : yellow);
       for (const s of [-1,1]) {
@@ -685,7 +699,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
         sign(x,2.99,4.74,0.93,d+0.1);
         k.gable(new Face('z+',d+0.1),x,1.28,3.59,1.24,cream);
         k.withSnow('none', () => {
-          const disc = (i: number) => v(x+0.57*Math.cos(i),h+1.96+0.57*Math.sin(i),d+0.1);
+          const disc = (i: number) => v(x+0.57*Math.cos(i),h+1.96+0.57*Math.sin(i),d+0.15);
           const count = k.low ? 10 : 24;
           k.facet(Array.from({length:count},(_,i)=>disc(i*2*Math.PI/count)),0x518788);
         });
@@ -709,13 +723,13 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     panel(-edge,edge,3.58,H,back,grey);
     for (const x of [-edge,edge]) endFace(x,back,0.38,3.58,H,grey);
     horizontal(-edge,edge,back,0.38,3.58,charcoal);
+    const redL = -L+2.08, redR = redL+2.58;
     if (!k.low) {
       for (let y = 3.78; y < H; y += 0.43) {
-        panel(-edge,edge,y,y+0.032,0.425,0x605a59);
+        for (const [a,c] of [[-edge,redL-0.05],[redR+0.05,L-1.99]]) panel(a,c,y,y+0.032,0.425,0x605a59);
         for (const x of [-edge-0.05,edge+0.05]) endFace(x,back,0.38,y,y+0.032,0x605a59);
       }
     }
-    const redL = -L+2.08, redR = redL+2.58;
     function pier(a: number,c: number,top: number,paint: number) {
       const bottom = (x: number) => k.ground(x,0.46)-0.08;
       k.facet([v(a,bottom(a),0.46),v(c,bottom(c),0.46),v(c,top,0.46),v(a,top,0.46)],paint);
@@ -726,9 +740,10 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     horizontal(redL,redR,-0.36,0.46,H+1.35,blade);
     panel(redL,redR,H,H+1.35,-0.36,blade);
     for (const x of [redL,redR]) endFace(x,-0.36,0,H,H+1.35,blade);
-    pier(L-1.94,edge,H+0.13,brown);
-    horizontal(L-1.94,edge,0,0.46,H+0.13,brown);
-    panel(L-1.94,edge,H,H+0.13,0,brown);
+    const returnX = edge+0.1;
+    pier(L-1.94,returnX,H+0.13,brown);
+    horizontal(L-1.94,returnX,0,0.46,H+0.13,brown);
+    panel(L-1.94,returnX,H,H+0.13,0,brown);
     sign(1.35,H-0.98,5.42,0.77,0.48);
     function panes(a: number,c: number,count: number,door = false) {
       k.facet([v(a,k.ground(a,0.155)-0.04,0.155),v(c,k.ground(c,0.155)-0.04,0.155),
@@ -736,32 +751,34 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
       solid((a+c)/2,0.15,(c-a)/2,0.05);
       k.withSnow('none', () => {
         for (let i = 0; i < count; i++) {
-          const u = a+0.06+(c-a)*i/count, r = u+(c-a)/count-0.12;
-          panel(u,r,0.12,2.89,0.2,i%2 ? 0x758280 : 0x59686a);
+          const split = a+(c-a)*0.61;
+          const u = (door ? (i ? split : a) : a+(c-a)*i/count)+0.06;
+          const r = (door ? (i ? c : split) : a+(c-a)*(i+1)/count)-0.06;
+          panel(u,r,door && i ? 0.44 : 0.12,2.89,0.2,i%2 ? 0x758280 : 0x59686a);
           if (!k.low) {
             panel(u,r,2.27,2.35,0.245,charcoal);
             panel(u,r,2.35,2.89,0.245,0x99a4a1);
-            if (door) panel(u+0.11,u+0.17,0.91,1.54,0.29,white);
+            if (door && !i) panel(u+0.11,u+0.17,0.91,1.54,0.29,white);
           }
         }
       });
     }
     panes(-L,redL,2,true);
-    panes(redR,L-1.94,5);
+    panes(redR,L-1.94,4);
     const hood = redL+1.93;
     if (k.low) {
-      horizontal(-edge-0.56,hood,0,1.12,3.29,white);
+      horizontal(-edge-0.56,hood,0.06,1.12,3.29,white);
       panel(-edge-0.56,hood,3.02,3.29,1.12,white);
-    } else k.span(-edge-0.56,hood,3.02,3.29,0,1.12,white);
+    } else k.span(-edge-0.56,hood,3.02,3.29,0.06,1.12,white);
     for (const turn of [180,0]) {
       const D = cladding(b,turn,grey,charcoal);
       if (turn) {
         panel(D-10,D-2.5,0.34,3.58,0.155,brown);
         panes(D-2.5,D,2,true);
         if (k.low) {
-          horizontal(D-10,D,0.06,0.94,3.29,white);
-          panel(D-10,D,3.02,3.29,0.94,white);
-        } else k.span(D-10,D,3.02,3.29,0.06,0.94,white);
+          horizontal(D-10,D-0.05,0.06,0.94,3.29,white);
+          panel(D-10,D-0.05,3.02,3.29,0.94,white);
+        } else k.span(D-10,D-0.05,3.02,3.29,0.06,0.94,white);
       } else {
         panel(-D,-D+1.96,0.34,3.58,0.155,brown);
         panes(-D+1.96,-D+8.96,5);

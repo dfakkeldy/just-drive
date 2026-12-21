@@ -703,7 +703,9 @@ export class PortHawkesbury implements HandBuiltPlace {
     if (!this.pending.length || this.loading || now < this.nextProbe) return;
     const reach = this.low ? 380 : 520;
     for (const item of [...this.pending]) {
-      if (Math.hypot(view.x - item.x, view.z - item.z) > reach + 150) continue;
+      // A street front can be farther from the lot centre than the phone's load radius.
+      if (Math.hypot(view.x - item.x, view.z - item.z) > reach + 150 &&
+          !item.probes.some(p => Math.hypot(view.x - p.x, view.z - p.z) <= 60)) continue;
       if (item.probes.some(p => this.terrain.levelAt(p.x, p.z) < 8)) continue;
       const fallback = this.terrain.constructionHeightAt(item.x, item.z);
       if (fallback === null) continue;
