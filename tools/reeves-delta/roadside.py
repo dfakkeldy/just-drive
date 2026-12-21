@@ -108,7 +108,14 @@ def check_base(baked):
         raise ValueError('Wrong pavement index or manifest lattice')
     plan = read(HERE / 'sidewalks/plan.json')
     for name in ('roads.json', 'buildings.json', 'props.json'):
-        if C.sha((baked / PACK / name).read_bytes()) != plan['inputs'][f'data/baked/{PACK}/{name}']:
+        digest = C.sha((baked / PACK / name).read_bytes())
+        if name == 'roads.json':
+            rel = f'{PACK}/{name}'
+            for later in reversed(patch.later_receipts()):
+                entry = next((e for e in later.get('files', ()) if e['file'] == rel), None)
+                if entry and digest == entry.get('sha256') and entry.get('before') is not None:
+                    digest = entry['before']
+        if digest != plan['inputs'][f'data/baked/{PACK}/{name}']:
             raise ValueError(f'Wrong base for roadside update: {name}')
 
 

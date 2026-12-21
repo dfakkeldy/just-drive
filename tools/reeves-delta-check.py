@@ -247,18 +247,18 @@ def round_trip(baked, receipt, delta):
         for rel in files + ['hashes.json', patch.PACK + '/manifest-patch.json']:
             (stage / rel).parent.mkdir(parents=True, exist_ok=True)
             copyfile(delta / rel, stage / rel)
-        assert patch.verify(land, receipt) == 'before'
+        assert patch.verify(land, receipt, later=()) == 'before'
         tile = next(f for f in files if f.endswith('.r8'))
         copyfile(stage / tile, land / tile)
         try:
-            patch.verify(land, receipt)
+            patch.verify(land, receipt, later=())
         except ValueError as error:
             assert 'Mixed Reeves' in str(error)
         else:
             raise AssertionError('Accepted a mixed install')
         copyfile(baked / tile, land / tile)
         patch.C.install(stage, land, receipt_path=patch.RECEIPT, later=())
-        assert patch.verify(land, receipt) == 'after'
+        assert patch.verify(land, receipt, later=()) == 'after'
         patch.C.rollback(stage, land, receipt_path=patch.RECEIPT, later=())
         assert all((land / f).read_bytes() == (baked / f).read_bytes() for f in files + [manifest])
         print('Mixed land refused and rollback restored every byte')

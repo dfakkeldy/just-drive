@@ -279,6 +279,15 @@
       ]
     },
     {
+      "file": "tools/sidewalks_bake.py",
+      "before": "2a841268391a9deecd931e596817e21e0c165be7160a2c94f41b1230bf7612b1",
+      "sha256": "78b61482b31c0ae4527a718bec85a2e0ca62c7b4f7b3813e618624f60c13d82e",
+      "previous": [
+        "6dec9aff7e6f3f90636948c7efa81a043b2d58f6073b9173d872d913404c5da4",
+        "2a841268391a9deecd931e596817e21e0c165be7160a2c94f41b1230bf7612b1"
+      ]
+    },
+    {
       "file": "tools/sidewalks-low-bake.mjs",
       "before": "7897835ebe50c23d7f21169f40c7b674da7b51432aefd9cab800d41ec243bea8",
       "sha256": "eee02ad8738144fa37244687fe171ab6ec665c4ab6b2eb5aa18ef5de7c63f81c",

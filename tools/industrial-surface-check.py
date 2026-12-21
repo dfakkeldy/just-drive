@@ -185,6 +185,7 @@ def _later_installed(baked):
     # Cleveland verified the complete chain. Rewind only exact after-hashes.
     if clev is not None:
         later.append(json.loads((ROOT/'tools/reeves-delta/hashes.json').read_text()))
+        later.append(json.loads((ROOT/'tools/granville-green-track-delta/hashes.json').read_text()))
     return later
 
 
