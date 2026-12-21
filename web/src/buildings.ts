@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { snowRoof } from './weather-surfaces';
+import { ART_PART, artTag, artTags } from './art-tags';
 
 export interface Building {
   /** A split group shares one identity; only its largest wing carries the original site. */
@@ -296,12 +297,20 @@ export class Buildings {
     details?: { pos: readonly number[]; col: readonly number[]; snowHeight?: readonly number[] | null }, winter?: THREE.IUniform) {
     const { styles = {}, study, low, sunDir } = isFacadeStudy(paint) ? paint : { styles: paint, study: undefined, low: false, sunDir: undefined };
     const pos: number[] = [], col: number[] = [];
+    // In an art style each corner also says which part of the house it is (art-tags.ts). A colour is marked by the
+    // array it is, not by its value: walls and trim, or glass and a wall, can share a paint.
+    const part: number[] | null = artTags.on ? [] : null, roles = new WeakMap<RGB, number>();
+    const as = (c: RGB, role: number): RGB => { if (!part) return c; const own: RGB = [c[0], c[1], c[2]]; roles.set(own, role); return own; };
+    // A wall's role also carries the style's paint group, from the original paint. Battens and courses copy it.
+    const wallRole = (c: RGB) => ART_PART.wall + 8 * Math.min(5, Math.max(0, (Math.floor(artTags.wall?.(c) ?? 0) || 0)));
+    const sameRole = (c: RGB, from: RGB): RGB => as(c, roles.get(from) ?? ART_PART.wall);
     const snowHeight: number[] | null = winter ? [] : null;
     let snowBase = 0;
     let snowSign = 1;
     const triN = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number,
       colourA: RGB, shade = 1, colourB = colourA, colourC = colourA) => {
       pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      if (part) part.push(roles.get(colourA) ?? 0, roles.get(colourB) ?? 0, roles.get(colourC) ?? 0);
       snowHeight?.push(
         snowSign * Math.max(0, ay - snowBase),
         snowSign * Math.max(0, by - snowBase),
@@ -338,7 +347,7 @@ export class Buildings {
       wallShadows ? triN(ax, ay, az, cx, cy, cz, bx, by, bz, colour) : triN(ax, ay, az, bx, by, bz, cx, cy, cz, colour);
 
     // The game's Lambert material interpolates these six existing pane vertices in linear light.
-    const upperPane: RGB = [0.19, 0.30, 0.37], lowerPane: RGB = [0.027, 0.046, 0.045];
+    const upperPane: RGB = as([0.19, 0.30, 0.37], ART_PART.pane), lowerPane: RGB = as([0.027, 0.046, 0.045], ART_PART.pane);
     for (const b of list) {
       const cx = b.x - village[0], cz = village[1] - b.y;
       const nearPaint = facadeRanges && Math.max(b.length, b.width) <= facadeCellSize ? (first: number, end = pos.length / 3) => {
@@ -403,10 +412,12 @@ export class Buildings {
         chimney: primary && paint.chimney, silo: primary && paint.silo,
         roofShape: paint.roofShape === 'flat' || b.roof === 'flat' ? 'flat' as const : 'gable' as const,
       } : paint;
-      const wall = style ? rgb(style.wall) : WALLS[b.kind][Math.floor(bHash(0) * WALLS[b.kind].length)];
-      const endWall = (side: number) => style?.bareEnd?.side === side ? rgb(style.bareEnd.wall) : wall;
+      const wallPaint = style ? rgb(style.wall) : WALLS[b.kind][Math.floor(bHash(0) * WALLS[b.kind].length)];
+      const wall = as(wallPaint, part ? wallRole(wallPaint) : ART_PART.wall);
+      const bareEnd = style?.bareEnd ? as(rgb(style.bareEnd.wall), part ? wallRole(rgb(style.bareEnd.wall)) : ART_PART.wall) : wall;
+      const endWall = (side: number) => style?.bareEnd?.side === side ? bareEnd : wall;
       const roofPalette = b.kind === 'barn' ? [ROOFS[3], ROOFS[4], ROOFS[5]] : ROOFS;
-      const roof = style ? rgb(style.roof) : roofPalette[Math.floor(bHash(0.5) * roofPalette.length)];
+      const roof = as(style ? rgb(style.roof) : roofPalette[Math.floor(bHash(0.5) * roofPalette.length)], ART_PART.roof);
       // Walls and foundation run below the ground line so a slope never shows a gap.
       // Large mapped blocks span wide slopes and coarse parent terrain meshes, so scale depth with exaggeration.
       const foot = foundationDepth(b.shape === 'block' ? 7 * Math.max(1, exag) : 3);
@@ -426,9 +437,9 @@ export class Buildings {
       shellWallP(L, -W, foot, L, W, foot, L, W, e, L, -W, e, endWall(1));
       shellWallP(-L, W, foot, -L, -W, foot, -L, -W, e, -L, W, e, endWall(-1));
       closedWallRanges?.push(wallStart, pos.length / 3);
-      const trim: RGB = style ? rgb(style.trim) : b.kind === 'house' ? [0.79, 0.77, 0.69] : [0.56, 0.54, 0.47];
+      const trim: RGB = as(style ? rgb(style.trim) : b.kind === 'house' ? [0.79, 0.77, 0.69] : [0.56, 0.54, 0.47], ART_PART.trim);
       const foundation: RGB = style?.skirting ? rgb('#dddeda') : [0.23, 0.23, 0.21];
-      const glass: RGB = [0.065, 0.105, 0.13];
+      const glass: RGB = as([0.065, 0.105, 0.13], ART_PART.pane);
       const door: RGB = style?.door ? rgb(style.door) : b.kind === 'house' ? (bHash(3) > 0.5 ? [0.17, 0.22, 0.20] : [0.29, 0.12, 0.09]) : [wall[0] * 0.52, wall[1] * 0.52, wall[2] * 0.52];
       // Facade rectangles use a local horizontal coordinate and an outward offset.
       const panel = (end: boolean, side: number, u0: number, u1: number, y0: number, y1: number, colour: RGB, offset = 0.025) => {
@@ -495,7 +506,7 @@ export class Buildings {
         quadP(u0, v0, h0, u1, v0, h0, u1, v1, h1, u0, v1, h1, roof, shade);
         if (metalRoof) {
           const seamStart = pos.length / 3;
-          const seam: RGB = [Math.min(1, roof[0] * 1.17 + 0.012), Math.min(1, roof[1] * 1.17 + 0.012), Math.min(1, roof[2] * 1.17 + 0.012)];
+          const seam: RGB = as([Math.min(1, roof[0] * 1.17 + 0.012), Math.min(1, roof[1] * 1.17 + 0.012), Math.min(1, roof[2] * 1.17 + 0.012)], ART_PART.roof);
           // Sparse standing seams read from the road without subpixel strips across every 0.5 m panel.
           const seamStep = u1 - u0 > 20 ? 2.4 : 1.5;
           for (let u = u0 + 0.65; u < u1 - 0.1; u += seamStep) {
@@ -629,7 +640,7 @@ export class Buildings {
         for (const side of [-1, 1]) for (const end of [false, true]) {
           const span = end ? W : L;
           const base = end ? endWall(side) : wall;
-          const raised: RGB = [base[0] * 1.15, base[1] * 1.14, base[2] * 1.12];
+          const raised: RGB = sameRole([base[0] * 1.15, base[1] * 1.14, base[2] * 1.12], base);
           const spacing = style.metalCladding ? (Math.max(L, W) > 10 ? 1.4 : 0.65) : 0.42;
           for (let u = -span + 0.28; u < span - 0.14; u += spacing) {
             const high = end && style.metalCladding && shape === 'gable' ? e + (r - e) * (1 - Math.abs(u) / W) - 0.06 : e;
@@ -638,7 +649,7 @@ export class Buildings {
         }
         nearPaint?.(claddingStart);
       } else if (!simpleSiding && (b.kind === 'house' || b.kind === 'barn')) {
-        const course: RGB = [wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95];
+        const course: RGB = sameRole([wall[0] * 0.95, wall[1] * 0.95, wall[2] * 0.95], wall);
         const sides = style ? [style.front?.side ?? 1] : [-1, 1];
         for (let y = 0.65; y < e - 0.15; y += style ? 0.78 : b.kind === 'barn' ? 0.44 : 0.32) {
           // Spend siding detail on one long wall and one end wall. The other walls
@@ -711,7 +722,7 @@ export class Buildings {
           quadP(uLoA, W + awnOver, awnSoffit, uHiA, W + awnOver, awnSoffit, uHiA, W + awnOver, hHiA, uLoA, W + awnOver, hLoA, trim, 0.9);
           quadP(uHiA, -W - awnOver, awnSoffit, uLoA, -W - awnOver, awnSoffit, uLoA, -W - awnOver, hLoA, uHiA, -W - awnOver, hHiA, trim, 0.9);
           if (!simpleSiding) {
-            const pCourse: RGB = [endWall(sfSide)[0] * 0.94, endWall(sfSide)[1] * 0.94, endWall(sfSide)[2] * 0.94];
+            const pCourse: RGB = sameRole([endWall(sfSide)[0] * 0.94, endWall(sfSide)[1] * 0.94, endWall(sfSide)[2] * 0.94], endWall(sfSide));
             for (let y = awnTop + 0.35; y < sfParapetH - 0.22; y += 0.56) {
               panel(true, sfSide, -W + 0.14, W - 0.14, y, y + 0.02, pCourse, 0.022);
             }
@@ -1031,6 +1042,7 @@ export class Buildings {
     if (details) {
       for (const value of details.pos) pos.push(value);
       for (const value of details.col) col.push(value);
+      if (part) for (let i = details.pos.length / 3; i > 0; i--) part.push(ART_PART.other);
     }
     this.triangles = pos.length / 9;
     const geo = new THREE.BufferGeometry();
@@ -1046,6 +1058,7 @@ export class Buildings {
     } else {
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     }
+    if (part) geo.setAttribute('artPart', new THREE.BufferAttribute(Uint8Array.from(part), 1));
     geo.computeVertexNormals();
     if (low) {
       const normals = geo.getAttribute('normal').array;
@@ -1054,6 +1067,7 @@ export class Buildings {
       geo.setAttribute('normal', new THREE.BufferAttribute(packed, 3, true));
     }
     this.mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    artTag(this.mesh.material as THREE.MeshLambertMaterial, 'building');
     if (winter && snowHeight) {
       const heights = new Float32Array(pos.length / 3);
       heights.set(snowHeight);

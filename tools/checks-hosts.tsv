@@ -162,6 +162,10 @@ canal-traffic-browser	unproven	no	new in #123; apple-check-host M4 Edge 157 PASS
 culverts-browser	unproven	no	apple-check-host M4 Edge 157 PASS 523 s on dca41abb, 17 Nov 2026: Mabou and Judique drawn crown under every road sample, shown/hidden drive identical, 16-crossing seat survey, desktop/phone pictures; Linux unmeasured
 deckhand	portable	no	read-only baked land and road placement; motion fixture; apple-check-host PASS on 955bd85f, 17 Nov 2026
 deckhand-browser	unproven	no	Mabou guide and desktop/phone pictures; rented M6 mini PASS 15 Nov; apple-check-host M4 Edge 157 PASS 224 s on 955bd85f, 17 Nov 2026; Linux unmeasured
+ferry	portable	yes	Pure deck and model checks with Three.js
+ferry-browser	unproven	no	Actual Point Tupper land and hardware WebGL with keyboard and touch input
+train-concert	portable	yes	Song cues and model checks with Three.js
+train-concert-browser	unproven	no	Real land, radio recording, keyboard and two-finger touch on hardware WebGL
 night-browser	unproven	no	Mac M1 Pro Metal PASS on the night-look branch; other hosts unmeasured
 far-bake	mac-only	no	Producer guard fixture imports GDAL; run on the native Mac runner
 far-promotion	mac-only	no	Promotion screening imports the GDAL-backed producer; synthetic writes only
@@ -449,3 +453,6 @@ relief-painter-browser	unproven	no	Hardware WebGL desktop and phone mode=fired r
 port-hastings-future	portable	yes	Node check for Future Port Hastings roundabout, Trunk 4 overpass, demolished VIC, bypass median and swing-bridge signals; runs in CI without data/ and validates against baked cansocauseway when present
 port-hastings-future-mutations	portable	yes	Seven negative-control mutants for Future Port Hastings interchange rules; runs in CI without data/ and validates against baked cansocauseway when present
 port-hastings-future-browser	apple	no	Hardware WebGL desktop 1280x720 and phone 390x844 LOW browser proof for Future Port Hastings roundabout, overpass/underpass driveability, demolished VIC and present-day default isolation
+drive-in	portable	yes	Pure Node drive-in cinema rules, catalogue, site grading/solids, Screen View framing and offline isolation; runs in CI without data/ and checks baked Mabou/Point Tupper when present
+drive-in-mutations	portable	yes	Seven negative-control mutants for drive-in cinema rules, site grading/solids and film pipeline; runs in CI without data/
+drive-in-browser	apple	no	Hardware WebGL desktop 1280x720 and phone 390x844 browser proof for Mabou and Port Hawkesbury drive-in cinemas, inline MP4 playback, radio hold/resume, Screen View and Just Drive brand filter

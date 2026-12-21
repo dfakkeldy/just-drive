@@ -34,6 +34,7 @@ IGNORE = {
     'coast-scene-browser.mjs': 'scene library executed by coast-browser',
     'pwa-test-download.mjs': 'download assertions used by PWA browser suites',
     'fishing-browser.mjs': 'CDP fixture used by the three fishing browser checks',
+    'art-style-shots.sh': 'pictures only: the same real places in each art style',
     'car-shots.sh': 'pictures only; also a starter for car-check',
     'props-shots.sh': 'pictures only', 'styles-shots.sh': 'pictures only',
     'yard-shots.sh': 'pictures only; also the shared check starter',

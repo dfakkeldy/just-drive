@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { CLOUD_GLSL, CLOUD_HEIGHT, untoneColor } from './finish-shaders';
+import type { ArtFinish } from './art-style';
 import type { FinishMode } from './finish-choice';
 
 const VERT = /* glsl */ `
@@ -428,9 +429,10 @@ export class Finish {
   readonly skip = { ao: false, glow: false, clouds: false, sharpen: false };
   private readonly full: { ao: number; glow: number; clouds: number; sharpen: number };
 
-  /** `night` is true under the night look: lamps then glow more. `clouds` gives the sun and sky that light them. */
+  /** `night` is true under the night look: lamps then glow more. `clouds` gives the sun and sky that light them.
+   * `art` is the art style's share (art-style.ts): its own tone curve and outline, and none of the film grade. */
   constructor(private readonly renderer: THREE.WebGLRenderer, mode: FinishMode, low: boolean, night: boolean, private readonly clouds: CloudLight | null = null,
-    test: { samples?: number; type?: THREE.TextureDataType; smooth?: boolean } = {}) {
+    test: { samples?: number; type?: THREE.TextureDataType; smooth?: boolean } = {}, art: ArtFinish | null = null) {
     const depth = new THREE.DepthTexture(1, 1, THREE.FloatType);
     this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, { type: test.type ?? THREE.HalfFloatType, samples: test.samples ?? (low ? 0 : 4), depthTexture: depth, depthBuffer: true });
     const half = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
@@ -451,7 +453,7 @@ export class Finish {
     this.down = pass(DOWN_FRAG, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.up = pass(UP_FRAG, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.up.blending = THREE.AdditiveBlending; this.up.transparent = true;
-    this.final = pass(FINAL_FRAG, {
+    this.final = pass(art ? art.fragment(FINAL_FRAG) : FINAL_FRAG, {
       tScene: { value: this.sceneTarget.texture }, tDepth: { value: depth }, tAo: { value: this.aoA.texture }, tGlow: { value: this.glow[0].texture },
       uProj: { value: this.proj }, uLogDepth: logDepth, uTexel: { value: new THREE.Vector2() }, uAoTexel: { value: new THREE.Vector2() },
       uTone: { value: new THREE.Vector4(renderer.toneMappingExposure, on ? (night ? 0.10 : 0.24) : 0, on ? 0.14 : 0, on ? 0.35 : 0) },
@@ -466,6 +468,14 @@ export class Finish {
     this.focus = this.focusTarget ? pass(FOCUS_FRAG, { tScene: { value: this.sceneTarget.texture }, tDepth: { value: depth }, uProj: { value: this.proj },
       uLogDepth: logDepth, uTexel: { value: new THREE.Vector2() }, uFocus: { value: new THREE.Vector4(0.0028, 0.0075, 0.14, 1) } }) : null;
     const u = this.final.uniforms;
+    if (art) {
+      // A phone gets the one full-size pass alone: no shade, glow or sharpening.
+      u.uTone.value.set(renderer.toneMappingExposure, 0, 0, low ? 0 : 0.15);
+      u.uLens.value.set(art.corners, low ? 0 : art.grain, low ? 0 : art.glow, 0);
+      u.uShade.value.set(low ? 0 : art.shade, 0, 0, 0);
+      u.uShadeTint.value.set(art.shadeTint.r, art.shadeTint.g, art.shadeTint.b);
+      this.bright.uniforms.uGlow.value.y = art.from;
+    }
     // Full detail with one sample for each pixel: the edges are smoothed on the finished picture instead.
     const post = !low && (test.smooth ?? this.sceneTarget.samples === 0);
     this.smoothTarget = post ? new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }) : null;

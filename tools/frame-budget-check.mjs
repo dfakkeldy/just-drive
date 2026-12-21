@@ -147,6 +147,8 @@ async function openPage(scene, mode, options = {}) {
   };
   const params = new URLSearchParams({hour:'16.75', exag:'1.5', hud:'1', shadows:'1', res:'1', q:mode.phone ? 'low' : 'high'});
   if(process.env.FRAME_BUDGET_TRAFFIC === '1') params.set('trafficCheck','1');
+  // An art style (art-style-choice.ts) must fit the same limits as today's look. Only the drive-around mode has styles.
+  if(process.env.FRAME_BUDGET_STYLE) params.set('style',process.env.FRAME_BUDGET_STYLE);
   if(scene.area)params.set('area',scene.area);
   if(scene.trailer)params.set('trailer','1');
   if (scene.cam) { params.set('cam', scene.cam); params.set('camground', '1'); }

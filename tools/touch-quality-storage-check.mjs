@@ -136,11 +136,12 @@ add('ending-dialog-crawl-injection',()=>{
  // The frame body may sit inside the page-state try block; close whatever the slice left open.
  const body=source.slice(at,stop),helper=source.match(/^function live\(\): boolean \{[^\n]+\}/m)?.[0]??'';
  const prefix=helper+'\n'+body+(/\n  try \{\n/.test(body)?'\n  } finally {}\n}':'\n}');
- return transform(prefix,{loader:'ts',target:'es2022'}).then(compiled=>{
+ // Compile the player's frame. Development-only controls use Vite's module flag.
+ return transform(prefix,{loader:'ts',target:'es2022',define:{'import.meta.env.DEV':'false'}}).then(compiled=>{
   const store=new FailureStore(),p=page(store);health(p);let draws=0;
   // The pause gate stays open here: an ending frame is never a paused frame.
   const pause={blocked:false,time:0,previous:undefined,frame(now){const dt=this.previous===undefined?0:(now-this.previous)/1000;this.previous=now;this.time=now;return {paused:false,dt};}};
-  const context={pauseButton:{hidden:true},bare:false,pause,pictureButton:null,gamepad:{poll(){}},multiplayer:null,last:0,fps:60,started:true,mode:'drive',mailMode:true,demo:0,waitingToDrive:false,placesUI:null,bigMap:null,bullPaint:null,shift:{ended:false},endings:{busy:true},document:globalThis.document,vehicle:{vx:0,vz:0,speed:0},camReady:true,quiet:50,terrain:{pending:0},grass:null,trees:null,interiors:{busy:false},page:{stopped:false,ready(){},fail(error){throw error;}},quality:p.q,drawEnding(){draws++;},requestAnimationFrame(){}};
+  const context={pauseButton:{hidden:true},bare:false,pause,pictureButton:null,gamepad:{poll(){}},multiplayer:null,last:0,fps:60,started:true,mode:'drive',mailMode:true,demo:0,waitingToDrive:false,placesUI:null,bigMap:null,bullPaint:null,driveIn:null,shift:{ended:false},endings:{busy:true},document:globalThis.document,vehicle:{vx:0,vz:0,speed:0},camReady:true,quiet:50,terrain:{pending:0},grass:null,trees:null,interiors:{busy:false},page:{stopped:false,ready(){},fail(error){throw error;}},quality:p.q,drawEnding(){draws++;},requestAnimationFrame(){}};
   const frame=new Function('context',`with(context){${compiled.code};return frame;}`)(context);
   for(let n=1;n<=100;n++){p.advance(200);frame(n*200);}
   assert.equal(draws,100);assert.equal(store.data.get('mmm.detail'),'low','ending frames must reach the monitor');assert.equal(p.nav.length,1);
