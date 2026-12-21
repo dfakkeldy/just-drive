@@ -35,6 +35,9 @@ try {
  }
  if(process.env.HIKES_MUTATION_KIND !== 'pure') {
  const browser=[
+  ['aerial','wheel zoom keeps the pointed ground',edit('map-camera.ts','if (hit && this.anchor) this.align(hit, this.anchor);','')],
+  ['aerial','left drag moves grabbed ground',edit('map-camera.ts','this.align(this.pick(from), to);','')],
+  ['aerial','Escape returns to the same car',edit('big-map.ts','this.aerial?.show(false);','')],
   ['map','M opens big map',edit('big-map.ts',"ev.code === 'KeyM'","ev.code === 'KeyZ'")],
   ['map','big map pauses the game',edit('big-map.ts','this.actions.pause(true); this.root.hidden','this.actions.pause(false); this.root.hidden')],
   ['map','map owns focus and makes background inert',edit('big-map.ts','item.node.inert = true','item.node.inert = false')],
@@ -46,7 +49,7 @@ try {
   ['map','drag pans the map',edit('big-map.ts','this.center = [this.center[0] - (p[0] - old[0]) / this.scale, this.center[1] + (p[1] - old[1]) / this.scale];','this.center = this.center;')],
   ['map','wheel zooms the map',edit('big-map.ts','this.zoom(Math.exp(-Math.max(-120, Math.min(120, ev.deltaY)) * .004)','this.zoom(1')],
   ['map','Escape closes map and restores background',edit('big-map.ts',"ev.code === 'Escape'","ev.code === 'Delete'")],
-  ['map','key held before map does not drive after close',edit('main.ts',"canOpen: () => started && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map\n  pause: paused => { started = !paused; clearEndingInput(); },","canOpen: () => started && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map\n  pause: paused => { started = !paused; },")],
+  ['map','key held before map does not drive after close',edit('main.ts',"canOpen: () => started && !interiors.busy && !pause.blocked && !crossingCurtain?.active && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map\n  pause: paused => { started = !paused; clearEndingInput(); },","canOpen: () => started && !interiors.busy && !pause.blocked && !crossingCurtain?.active && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map\n  pause: paused => { started = !paused; },")],
   ['map','Tab reaches every map place',edit('big-map.ts',"const b = document.createElement('button'); b.textContent = place.name;", "const b = document.createElement('button'); b.disabled = true; b.textContent = place.name;")],
   ['map','Enter opens a place card',edit('big-map.ts','if (this.busy) {',"if (this.busy) { if(ev.code==='Enter'){ev.preventDefault();return;}")],
   ['map','hike card carries facts and exact caution',edit('big-map.ts','textContent: hikeFacts(hike), className','textContent: "No facts", className')],

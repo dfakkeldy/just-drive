@@ -40,6 +40,7 @@ body.tcOn #phoneHint:has(#placeArrival){min-height:0}
 /** Owns only explore UI. The engine supplies pause and placement; no vehicle or area is assumed here. */
 export class PlacesUI {
   readonly marks: MapMark[];
+  onPlaceAdded?: (place: Place) => void;
   readonly places: Place[];
   private readonly button = document.createElement('button');
   private readonly arrival = document.createElement('aside');
@@ -103,6 +104,7 @@ export class PlacesUI {
   addPlaces(places:readonly Place[]):void {
     for (const place of places) {
       if(this.places.some(p=>p.id===place.id))continue;
+      this.onPlaceAdded?.(place);
       this.places.push(place);if(!place.trip)this.marks.push({...placePosition(place,this.origin),label:place.name,rank:mapRank(place),radius:place.radius??ARRIVAL_RADIUS});
       const button = document.createElement('button'); button.type = 'button'; button.dataset.place = place.id;
       button.append(Object.assign(document.createElement('strong'), { textContent: place.name }), Object.assign(document.createElement('span'), { textContent: place.note }));

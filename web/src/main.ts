@@ -3374,11 +3374,19 @@ const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tal
   startMission: id => { if (id === 'church-parcel' && !churchParcel?.startFrom('church-parcel')) location.href = churchParcelAddress('church-parcel', 'explore'); },
 }, hikes) : null;
 const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip && !p.mission), hikes, hikeBox, {
-  canOpen: () => started && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
+  canOpen: () => started && !interiors.busy && !pause.blocked && !crossingCurtain?.active && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
   pause: paused => { started = !paused; clearEndingInput(); },
-  jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
+  jump: (x, z, heading) => {
+    bullPaint?.clearDismissed();
+    const token = fleet?.deckWaitToken;
+    return jumpToPlace(x, z, heading) || fleet?.deckWaitToken !== token;
+  },
 }, SITE.brand === 'just' ? vehicle : undefined) : null;
-if (bigMap && placesUI) { bigMap.phoneTop = false; placesUI.mapButton(() => bigMap.open(null)); }
+if (bigMap && placesUI) {
+  bigMap.phoneTop = false;
+  placesUI.mapButton(() => bigMap.open(null));
+  placesUI.onPlaceAdded = place => bigMap.addPlace(place);
+}
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
 if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
 if (placesUI && showFuturePortHastingsControls(AREA.id, ERA.modern, mailMode, futurePortHastings)) {

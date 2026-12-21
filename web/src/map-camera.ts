@@ -17,6 +17,8 @@ export class MapCamera {
   tilt = 0;
   bearing = 0;
   distance = START;
+  private readonly angles = new Euler();
+  private readonly direction = new Vector3();
   private goal = START;
   private anchor?: Pixel;
   private width = 1;
@@ -47,14 +49,14 @@ export class MapCamera {
       p.x = clamp(p.x, b[0], b[2]); p.z = clamp(p.z, b[1], b[3]);
     }
     p.y = this.ground(p.x, p.z);
-    this.rotation.setFromEuler(new Euler(this.tilt - Math.PI / 2, -this.bearing, 0, 'YXZ'));
+    this.rotation.setFromEuler(this.angles.set(this.tilt - Math.PI / 2, -this.bearing, 0, 'YXZ'));
     this.eye.set(0, 0, this.distance).applyQuaternion(this.rotation).add(p);
     // A hill behind the point of interest can be higher than the point itself.
     this.eye.y = Math.max(this.eye.y, this.ground(this.eye.x, this.eye.z) + 16);
   }
 
   private ray(p: Pixel): Vector3 {
-    return new Vector3((p.x - this.width / 2) / this.focal, (this.height / 2 - p.y) / this.focal, -1).applyQuaternion(this.rotation);
+    return this.direction.set((p.x - this.width / 2) / this.focal, (this.height / 2 - p.y) / this.focal, -1).applyQuaternion(this.rotation);
   }
 
   /** Intersect the pointer with the height field, including the sea over submerged terrain. */

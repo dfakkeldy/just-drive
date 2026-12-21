@@ -9,14 +9,14 @@ import type { Terrain } from './terrain';
 export class AerialLabels {
   readonly canvas = document.createElement('canvas');
   private readonly ctx = this.canvas.getContext('2d')!;
-  private readonly places: Place[];
+  private ranked: Place[] = [];
   private readonly labels: { place: Place; x: number; y: number; w: number }[] = [];
   private readonly point = new Vector3();
   private previous = '';
+  private sampling = false;
   private lines?: { kind: number; points: Vector3[] }[];
 
-  constructor(private terrain: Terrain, private roads: Roads, places: readonly Place[]) {
-    this.places = [...places].sort((a, b) => mapRank(a) - mapRank(b));
+  constructor(private terrain: Terrain, private roads: Roads, private places: readonly Place[]) {
     this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   }
 
@@ -32,7 +32,7 @@ export class AerialLabels {
   draw(camera: PerspectiveCamera, view: MapCamera, here: Vector3): void {
     if (this.canvas.hidden) return;
     const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, 2);
-    const key = [w, h, dpr, view.bearing, view.tilt, view.distance, ...view.eye.toArray(), here.x, here.y, this.terrain.pending === 0].join();
+    const key = [w, h, dpr, this.places.length, view.bearing, view.tilt, view.distance, ...view.eye.toArray(), here.x, here.y, this.terrain.pending === 0].join();
     if (key === this.previous) return;
     this.previous = key;
     const g = this.ctx, p = this.point;
@@ -43,6 +43,9 @@ export class AerialLabels {
     // Fade in road lines as the real pavement shrinks to a pixel. Sample once per overview.
     if (view.metresPerPixel > 3) {
       const { bounds, boundsExtension } = view.area;
+      // Replace coarse heights once the overview has finished streaming.
+      if (this.sampling && !this.terrain.pending) this.lines = undefined;
+      this.sampling = this.terrain.pending > 0;
       this.lines ??= this.roads.roads.filter(drivable).map(({ kind, pts }) => ({
         kind, points: pts.filter((_, i) => i % 10 === 0 || i === pts.length - 1)
           .map(([x, z]) => new Vector3(x, this.ground(x, z), z)),
@@ -71,7 +74,8 @@ export class AerialLabels {
     this.labels.length = 0;
     g.font = '600 13px system-ui'; g.textBaseline = 'middle';
     const carX = (1 + here.x) * w / 2, carY = (1 - here.y) * h / 2;
-    for (const place of this.places) {
+    if (this.ranked.length !== this.places.length) this.ranked = [...this.places].sort((a, b) => mapRank(a) - mapRank(b));
+    for (const place of this.ranked) {
       const pos = placePosition(place, this.terrain.manifest.village);
       p.set(pos.x, this.ground(pos.x, pos.z), pos.z).project(camera);
       const x = (1 + p.x) * w / 2, width = g.measureText(place.name).width + 24;

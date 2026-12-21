@@ -28,6 +28,9 @@ body.tcOn #bigMapButton{position:static;min-width:56px;min-height:56px;box-sizin
 @media(max-width:600px){#bigMap header{padding:6px;gap:4px}#bigMap h2{display:none}#bigMap header button{padding:8px;flex:1;font-size:12px;min-height:48px}#mapLegend{font-size:10px;padding:6px 10px;gap:4px 12px}#mapCard,#mapIndex{padding:12px}#mapCard h3{font-size:18px}}
 @media(max-height:450px){#bigMap header{padding:4px 10px}#bigMap h2{font-size:16px}#mapLegend{font-size:10px;padding:4px 10px;gap:3px 12px}#mapLegend p{flex-basis:auto;flex:1;min-width:220px}#mapCard{font-size:12px;padding:12px}#mapCard p{margin:6px 0}}
 `;
+interface MapActions extends PlacesActions {
+  jump(x: number, z: number, heading: number): boolean;
+}
 interface Traveller { x: number; z: number; heading: number }
 type Rect = { x: number; y: number; w: number; h: number };
 /** North-up chart. Static roads/shore/brooks are cached in a Retina layer with half a viewport of pan margin.
@@ -64,10 +67,11 @@ export class BigMap {
   private crossings: readonly CrossingContinuation[] = [];
   private neighbourPaths = new Map<string, Path2D[]>();
   readonly aerial?: AerialMap;
+  readonly places: Place[] = [];
   readonly lines;
   readonly box: MapBox;
   private readonly outline: Point[] | null;
-  constructor(private terrain: Terrain, private roads: Roads, readonly places: readonly Place[], readonly hikes: readonly Hike[], box: MapBox, private actions: PlacesActions, area?: MapArea) {
+  constructor(private terrain: Terrain, private roads: Roads, places: readonly Place[], readonly hikes: readonly Hike[], box: MapBox, private actions: MapActions, area?: MapArea) {
     const [w, s, e, n] = box;
     const extension = terrain.manifest.playableExtension;
     if (extension) {
@@ -93,9 +97,7 @@ export class BigMap {
     this.stage.prepend(this.canvas); document.body.append(this.button, this.root);
     this.index.append(Object.assign(document.createElement('h3'), { textContent: 'Places' }));
     if (!places.length) this.index.append(Object.assign(document.createElement('p'), { textContent: 'No places or hikes are listed for this area yet.' }));
-    for (const place of places) {
-      const b = document.createElement('button'); b.textContent = place.name; b.dataset.mapPlace = place.id; b.addEventListener('click', () => this.showCard(place)); this.index.append(b);
-    }
+    for (const place of places) this.addPlace(place);
     if (hikes.length) this.index.append(Object.assign(document.createElement('h3'), { textContent: 'Hikes' }));
     for (const hike of hikes) {
       const place = places.find(p => p.id === hike.trailhead); if (!place) continue;
@@ -103,7 +105,7 @@ export class BigMap {
     }
     this.root.querySelector('#mapClose')!.addEventListener('click', () => this.close());
     if (area) {
-      this.aerial = new AerialMap(this.root, terrain, roads, area, () => this.traveller, hit => this.roadCard(hit), places, place => this.showCard(place));
+      this.aerial = new AerialMap(this.root, terrain, roads, area, () => this.traveller, hit => this.roadCard(hit), this.places, place => this.showCard(place));
       const aerial = document.createElement('button');
       aerial.id = 'mapAerial'; aerial.textContent = 'Aerial';
       aerial.onclick = () => this.switchMap(true);
@@ -149,6 +151,16 @@ export class BigMap {
     for (const event of ['pointerdown', 'pointerup', 'pointermove', 'click', 'wheel']) this.root.addEventListener(event, ev => ev.stopPropagation());
   }
   get busy(): boolean { return !this.root.hidden; }
+  /** The wind turbine sites arrive after the first frame, when their scenery loads. */
+  addPlace(place: Place): void {
+    if (place.trip || place.mission || this.places.some(p => p.id === place.id)) return;
+    this.places.push(place);
+    this.index.querySelector('p')?.remove();
+    const b = document.createElement('button'); b.textContent = place.name; b.dataset.mapPlace = place.id;
+    b.addEventListener('click', () => this.showCard(place));
+    this.index.insertBefore(b, this.index.querySelector('h3:nth-of-type(2)'));
+    this.redraw();
+  }
   setCrossings(continuations: readonly CrossingContinuation[]): void {
     this.crossings = continuations;
     this.cached = null;
@@ -322,7 +334,13 @@ export class BigMap {
     if (hit) {
       const go = document.createElement('button');
       go.textContent = 'Go here'; go.id = 'mapGo';
-      go.onclick = () => { this.actions.jump(hit.x, hit.z, hit.heading); this.close(); };
+      go.onclick = () => {
+        if (this.actions.jump(hit.x, hit.z, hit.heading)) this.close();
+        else {
+          heading.textContent = 'Road blocked here. Try another spot.';
+          go.remove(); back.focus();
+        }
+      };
       this.card.append(go);
     }
     this.card.append(back); this.card.querySelector('button')!.focus();

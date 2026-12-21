@@ -158,6 +158,7 @@ export class AerialMap {
     land.onpointerdown = e => {
       if (fingers.size >= 2) return;
       e.preventDefault();
+      land.style.cursor = '';
       land.setPointerCapture(e.pointerId);
       fingers.set(e.pointerId, point(e));
       this.turn = e.button !== 0 || e.ctrlKey || e.shiftKey;

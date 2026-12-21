@@ -51,11 +51,19 @@ await run('aerial','site=just&mode=explore&at=624271,5103301,0&radio=0',async p=
   await p.tap('Escape');await sleep(200);
   check(await p.read('!mmm.bigMap.busy && !document.body.classList.contains("aerialMap") && mmm.camera.position.y < mmm.vehicle.y+20 && JSON.stringify([mmm.vehicle.x,mmm.vehicle.z,mmm.vehicle.speed])')===pos,'Escape returns to the same car');
   await p.tap('KeyM');await sleep(400);
-  for(let i=1;i<=2;i++){
-    await mouse('mousePressed',520,360,'left',i);
-    await mouse('mouseReleased',520,360,'left',i);
+  async function selectRoad(){
+    for(let i=1;i<=2;i++){
+      await mouse('mousePressed',520,360,'left',i);
+      await mouse('mouseReleased',520,360,'left',i);
+    }
   }
+  await selectRoad();
   check(await p.read('!!document.querySelector("#mapGo") && mmm.bigMap.busy && JSON.stringify([mmm.vehicle.x,mmm.vehicle.z,mmm.vehicle.speed])')===pos,'double-click on road asks before moving');
+  await p.read('window.savedGuard=mmm.vehicle.placementGuard;mmm.vehicle.placementGuard=()=>false');
+  await click('mapGo');
+  check(await p.read('mmm.bigMap.busy && !document.getElementById("mapGo") && document.querySelector("#mapCard h3").textContent.includes("blocked")'),'blocked road keeps the map open');
+  await p.read('mmm.vehicle.placementGuard=savedGuard;document.querySelector("#mapCard button").click()');
+  await selectRoad();
   await click('mapGo');
   check(await p.read('!mmm.bigMap.busy && Math.hypot(mmm.vehicle.x-grab.x,mmm.vehicle.z-grab.z)>10 && mmm.roads.nearest(mmm.vehicle.x,mmm.vehicle.z,1,r=>r.kind<=3)?.dist<.01'),'confirmed aerial jump lands on road');
 },1280,800);
@@ -68,12 +76,24 @@ await run('aerial','site=just&mode=explore&touch=1&at=624271,5103301,0&radio=0',
   check(await p.read('orbit.distance<startHeight*.7'),'pinch zooms aerial view');
   await pair('touchStart',65,300);await pair('touchMove',65,235);await pair('touchEnd');await sleep(300);
   check(await p.read('orbit.tilt>.2 && Math.abs(orbit.bearing)<.05'),'parallel fingers tilt without rotating');
+  check(await p.read('document.getElementById("aerialHint").textContent.includes("Pinch")'),'touch map explains touch input');
   await mapHeaderFits(p);await p.shot('aerial-phone');
   await p.send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:2,mobile:true});
   await sleep(300);await mapHeaderFits(p);await p.shot('aerial-landscape');
   await p.touch('#mapClose');
   check(await p.read('!mmm.bigMap.busy && !document.getElementById("c").inert'),'phone closes aerial view');
 },320,568);
+await run('aerial','site=just&vehicle=drone&mode=explore&weather=fog&touch=1&q=low&radio=0&x=1',async p=>{
+  const flight='[mmm.drone.state.x,mmm.drone.state.y,mmm.drone.state.z,mmm.drone.state.yaw,mmm.camera.position.y]';
+  const before=await p.read(flight);
+  await p.tap('KeyM');await sleep(350);
+  check(await p.read('mmm.bigMap.aerial.active && mmm.camera.position.y>mmm.drone.state.y+100'),'standalone drone opens the aerial map');
+  await p.read('mmm.bigMap.aerial.view.zoom(.001)');await sleep(1200);
+  await p.shot('aerial-fog');
+  await p.tap('Escape');await sleep(400);
+  const after=await p.read(flight);
+  check(await p.read('mmm.drone.active && !mmm.bigMap.busy') && before.every((n,i)=>Math.abs(n-after[i])<.1),'closing the aerial map restores the drone and its camera');
+},390,844);
 await run('map','mode=explore&at=624271,5103301,0',async p=>{
   await p.read(`window.mapHalos=[];window.mapTexts=[];const g=mmm.bigMap.g,orig=g.fillText.bind(g);g.fillText=(...a)=>{mapTexts.push(a[0]);return orig(...a)};const halo=g.strokeText.bind(g);g.strokeText=(...a)=>{mapHalos.push(a[0]);return halo(...a)};window.trailStrokes=0;const layer=mmm.bigMap.layer.getContext('2d'),stroke=layer.stroke.bind(layer);layer.stroke=(...a)=>{if(layer.getLineDash().length)trailStrokes++;return stroke(...a)};`);
   await p.read(`window.driveThrottles=[];const step=mmm.vehicle.update.bind(mmm.vehicle);mmm.vehicle.update=(...args)=>{driveThrottles.push(args[1].throttle);return step(...args)}`);
