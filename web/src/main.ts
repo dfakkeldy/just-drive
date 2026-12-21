@@ -755,7 +755,7 @@ const placeRows = {
   church: lazyPlaceRow(churchSite, () => churchChunk!.take().catch(partFailed), (site, part) => new part.Church(site, terrain)),
   village: lazyPlaceRow(villageSite, () => villageChunk!.take().catch(partFailed), (site, part) => new part.JudiqueVillage(site, terrain, LOW)),
   hawkesbury: lazyPlaceRow(hawkesburySite, () => hawkesburyChunk!.take().catch(partFailed), (site, part) => new part.PortHawkesbury(site, terrain, LOW,
-    roads.roads.map(r => ({ halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + manifest.village[0], manifest.village[1] - z]) })), mappedBuildings)),
+    roads.roads.map(r => ({ halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + manifest.village[0], manifest.village[1] - z]) })), mappedBuildings, drawnBuildings ?? [])),
   mabouMain: lazyPlaceRow(mabouSite, () => mabouMainChunk!.take().catch(partFailed), (site, part) => new part.MabouMain(site, terrain, LOW, roads.roads)),
   maryville: placeRow(maryvilleSite, site => new maryvilleFeature!.MaryvilleStore(site, terrain, LOW)),
   drLane: placeRow(drLaneSite, site => new DrLaneHouse(site, terrain, lift, LOW)),
