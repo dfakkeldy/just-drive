@@ -13,9 +13,13 @@ const hall = {
 const hotel = { rooms: [628574.33, 5052496.56], entry: [628580.17, 5052506.22] } satisfies Record<string, P2>;
 const shops: P2 = [628706.53, 5052416.54];
 const branch = { glass: [628574.11, 5052579.14], rear: [628583.55, 5052593.08] } satisfies Record<string, P2>;
+const north = {
+  market: [628356.14, 5052725.98],
+  yellow: [628887.2, 5052442.68], diner: [628543.41, 5052613.47],
+} satisfies Record<string, P2>;
 export function frontPoints(name: GroupName): P2[] {
   if (name === 'reeves') return [...Object.values(hall), ...Object.values(branch)];
-  return name === 'plaza' ? [...Object.values(hotel), shops] : [];
+  return name === 'plaza' ? [...Object.values(hotel), shops, ...Object.values(north)] : [];
 }
 
 const white = 0xefefdf, blue = 0x4b5b73, roof = 0x393e45, stone = 0xb59a83, red = 0xb55739;
@@ -30,6 +34,9 @@ const envelopes = new Map<P2, [number, number, number]>([
   [shops, [95.55, 31.64, 122]], [branch.glass, [11.86, 8.99, 112.25]], [branch.rear, [23.97, 18.78, 22.25]],
   [hotel.rooms, [73.17, 15.83, 119]], [hotel.entry, [17.15, 6.74, 119]],
 ]);
+envelopes.set(north.market, [60.96, 44.84, 24.96]);
+envelopes.set(north.yellow, [33, 22.8, 112]);
+envelopes.set(north.diner, [30.58, 13.55, 22]);
 const warned = new Set<GroupName>();
 
 function matchedBox(walls: Building[], name: GroupName, point: P2): Building | undefined {
@@ -67,6 +74,7 @@ export function frontBoxSolids(site: PortHawkesburySite, walls: Building[]): Sol
   add('plaza', Object.values(hotel), [hotel.rooms, hotel.entry]);
   add('plaza', [shops], [shops]);
   add('reeves', Object.values(branch), Object.values(branch));
+  for (const p of Object.values(north)) add('plaza', [p], [p]);
   return out;
 }
 
@@ -503,5 +511,263 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
   }
   if (name === 'reeves') { civic(); glassBranch(); }
   if (name === 'plaza') { inn(); shoppingBlock(); }
+
+  // North side of Reeves. Follow the land with a tapered plinth instead of burying
+  // a level box at the high end. The grocery floor is over a metre above the lot.
+  function cladding(b: Building, turn: number, colour: number, base: number) {
+    const depth = 0.11, L = wall(b, turn), h = b.roof === 'flat' ? b.ridge : b.eave;
+    panel(-L, L, 0.34, h, depth, colour);
+    // Split a chord only where the terrain departs from it by more than 12 cm.
+    const foot = (x: number) => v(x, k.ground(x,depth)-0.13, depth);
+    function plinth(a: number,c: number) {
+      const l = foot(a), r = foot(c);
+      let split = a, worst = 0.12;
+      for (let x = a+0.5; x < c; x += 0.5) {
+        const error = Math.abs(foot(x).y-l.y-(r.y-l.y)*(x-a)/(c-a));
+        if (error > worst) { split = x; worst = error; }
+      }
+      if (split > a) { plinth(a,split); plinth(split,c); }
+      else k.facet([l,r,v(c,0.34,depth),v(a,0.34,depth)],base);
+    }
+    plinth(-L,L);
+    for (const x of [-L,L]) endFace(x, 0, depth, foot(x).y, h, colour);
+    solid(0, depth/2, L, depth/2);
+    return L;
+  }
+  function grocery() {
+    const b = find(north.market);
+    if (!b) return;
+    const orange = 0xb77252, course = 0xe0c59e, grey = 0x948b7f;
+    function brickwork(box: Building, turn: number) {
+      const L = cladding(box, turn, orange, grey), h = box.ridge;
+      for (const y of [h-4.13,h-2.24]) panel(-L,L,y,y+0.31,0.155,course);
+      panel(-L,L,h-0.17,h,0.155,cream);
+      horizontal(-L,L,0,0.16,h+0.05,cream);
+      if (!k.low) for (const [y,t] of [[0.34,h-4.13],[h-3.82,h-2.24],[h-1.93,h-0.17]])
+        for (let u = y+0.22; u < t-0.04; u += 0.23) panel(-L,L,u,u+0.027,0.155,0xae7053);
+      return L;
+    }
+    const L = brickwork(b,90), h = b.ridge;
+    sign(7.5,h-3.06,10.8,2.2);
+    // The narrow west wing is set back. The door bay stands proud of the main wall.
+    const a = -L+0.18, end = a+8.7, door = end-2.1;
+    panel(a,end,0.34,h+0.44,0.20,orange);
+    k.facet([v(a,k.ground(a,0.2)-0.07,0.2),v(end,k.ground(end,0.2)-0.07,0.2),
+      v(end,0.34,0.2),v(a,0.34,0.2)],grey);
+    solid((a+end)/2,0.155,(end-a)/2,0.045);
+    for (const x of [a,end]) endFace(x,0.11,0.20,k.ground(x,0.2)-0.07,h+0.44,orange);
+    for (const y of [h-4.13,h-2.24,h+0.17]) panel(a,end,y,y+0.27,0.245,course);
+    horizontal(a,end,0,0.25,h+0.44,cream);
+    sign(a+3.9,h-1.9,4.2,1.77,0.29);
+    // The ramp drops from the delivery doors to the lot along the blind wall.
+    const start = door-1.7, toe = start+17, z = 1.85;
+    const slope = (k.ground(toe,z)-0.03)/(toe-door-1.7);
+    const level = (x: number) => 0.03+Math.max(0,x-door-1.7)*slope;
+    const edge = (x: number) => v(x,level(x),z);
+    const foot = (x: number) => v(x,k.ground(x,z)-0.07,z);
+    const xs = [start,door+1.7,start+7,start+12,toe];
+    for (let i = 1; i < xs.length; i++) {
+      const l = xs[i-1], r = xs[i];
+      k.facet([v(l,level(l),0),edge(l),edge(r),v(r,level(r),0)],concrete);
+      k.facet([foot(l),foot(r),edge(r),edge(l)],grey);
+      if (!k.low) {
+        const rail = (x: number,y: number) => v(x,level(x)+y,z-0.08);
+        for (const y of [0.45,0.93]) k.facet([rail(l,y),rail(r,y),rail(r,y+0.055),rail(l,y+0.055)],cream);
+        for (const x of [l,(l+r)/2]) k.box(0.05,0.96,0.05,x,level(x)+0.48,z-0.08,cream);
+      }
+    }
+    k.facet([v(start,k.ground(start,0)-0.07,0),foot(start),edge(start),v(start,level(start),0)],grey);
+    solid((start+toe)/2,z/2,(toe-start)/2,z/2);
+    k.withSnow('none', () => {
+      panel(door-1.7,door+1.7,0.03,3.51,0.245,0x292526);
+      for (const x of [door-0.8,door+0.8]) panel(x-0.48,x+0.48,0.05,2.55,0.29,0x535050);
+    });
+    if (!k.low) {
+      for (const x of [door-1.79,door+1.79]) k.span(x-0.09,x+0.09,0.03,3.64,0.18,0.52,orange);
+      k.span(door-1.88,door+1.88,3.51,3.66,0.18,0.52,course);
+    }
+    const D = brickwork(b,0), corner = -D+16;
+    // Silver entrance tower and a bowed green band turning back at both ends.
+    const silver = 0xc0c4c0;
+    panel(corner-10,corner+10,0.34,3.62,0.20,silver);
+    panel(corner-1.1,corner+7.2,3.62,h+0.42,0.20,silver);
+    horizontal(corner-1.1,corner+7.2,-0.1,0.20,h+0.42,silver);
+    k.withSnow('none', () => {
+      for (let i = 0; i < 10; i++) {
+        const x = corner-9.9+i*1.98;
+        panel(x,x+1.87,0.42,3.45,0.245,i%3 ? 0x647681 : 0x435461);
+        if (!k.low) panel(x,x+1.87,2.6,2.69,0.29,silver);
+      }
+      for (const y of [3.72,5.96]) for (let i = 0; i < 3; i++) {
+        const x = corner-0.91+2.64*i;
+        panel(x,x+2.5,y,y+2.1,0.245,i === 1 ? 0x96a5ac : 0x82939a);
+      }
+    });
+    for (const x of [corner-1.1,corner+7.2]) endFace(x,0,0.2,3.62,h+0.42,silver);
+    // A shorter run of glass continues beneath the green fascia.
+    panel(corner+10,D-1.2,0.34,3.19,0.2,stone);
+    k.withSnow('none', () => {
+      for (let i = 0; i < 5; i++) {
+        const u = corner+13+i*2.49;
+        panel(u,u+2.36,0.95,2.98,0.245,i%2 ? 0x566961 : 0x687775);
+        if (!k.low) panel(u+1.13,u+1.23,0.95,2.98,0.29,silver);
+      }
+    });
+    const green = 0x328069, n = k.low ? 5 : 16;
+    const lip = (i: number,y: number) => {
+      const t = i/n;
+      const arc = Math.sin(Math.PI*t);
+      return v(corner+7+(D-corner-8)*t,y,0.58+2.12*Math.sqrt(Math.max(0,arc)));
+    };
+    for (let i = 0; i < n; i++) {
+      const l = lip(i,h), r = lip(i+1,h);
+      k.facet([lip(i,k.low ? 3.2 : 3.36),lip(i+1,k.low ? 3.2 : 3.36),r,l],green);
+      k.facet([l,r,v(r.x,h,0),v(l.x,h,0)],green);
+      if (!k.low) {
+        k.facet([lip(i,3.2),lip(i+1,3.2),v(r.x,3.2,0),v(l.x,3.2,0)],cream);
+        k.facet([lip(i,3.2),lip(i+1,3.2),lip(i+1,3.36),lip(i,3.36)],course);
+      }
+    }
+    for (const i of [0,n]) endFace(lip(i,h).x,0,0.58,3.2,h,green);
+  }
+
+  function yellowShops() {
+    const b = find(north.yellow);
+    if (!b) return;
+    const yellow = 0xdfbc69, shutter = 0x973631, awning = 0xb62322;
+    const L = cladding(b,0,yellow,stone), h = b.eave-0.21;
+    for (const x of [-L,L-0.18]) panel(x,x+0.18,0.34,h,0.155,white);
+    if (!k.low) for (let y = 0.52; y < h; y += 0.19) panel(-L+0.18,L-0.18,y,y+0.018,0.155,0xd9b462);
+    // Ten pairs of sashes. The two at the west entrance have red hoods too.
+    for (const x of [-15,-9.15,-6.6,-4.36,-1.96,2.7,5,7.16,9.48,15.05]) {
+      const y = 0.78;
+      panel(x-1.04,x+1.04,y,2.34,0.20,shutter);
+      panel(x-0.73,x+0.73,y,2.34,0.245,white);
+      k.withSnow('none', () => {
+        for (const u of [x-0.35,x+0.35]) {
+          panel(u-0.30,u+0.30,y+0.08,2.26,0.29,glass);
+          if (!k.low) {
+            for (const t of [1.2,1.56,1.92]) panel(u-0.30,u+0.30,t,t+0.04,0.335,white);
+            for (const t of [u-0.11,u+0.09]) panel(t,t+0.035,0.86,2.26,0.38,white);
+          }
+        }
+      });
+      if (!k.low) {
+        k.span(x-0.8,x+0.8,0.7,y,0.11,0.34,cream);
+        if (x < -9) panel(x-0.91,x+0.91,2.34,2.89,0.29,awning);
+      }
+    }
+    for (const [x,w,rise] of [[-12.1,2.51,2.54],[0.38,3.98,3.36],[12.21,2.35,2.16]]) {
+      const west = x < 0, middle = w > 3, d = middle ? 0.84 : 0.65;
+      const back = -b.width/2;
+      k.roof({ a0:back,a1:d,c:x,w,eave:h,rise,over:0,alongX:false,color:0x78838a,tex:null });
+      horizontal(x-w,x+w,0,d,h,yellow);
+      k.gable(new Face('z+',d),x,w,h,rise,west ? 0xb28a60 : yellow);
+      for (const s of [-1,1]) {
+        const u = x+s*w;
+        k.facet([v(u,h,d+0.05),v(x,h+rise,d+0.05),v(x,h+rise-0.17,d+0.05),v(u,h-0.17,d+0.05)],white);
+        if (!k.low) {
+          const post = x+s*(middle ? 3.47 : west ? 1.65 : 1.4);
+          panel(post-0.06,post+0.06,0.34,h,0.245,white);
+        }
+      }
+      const width = west ? 1.28 : middle ? 1.03 : 0.58;
+      panel(x-width,x+width,k.ground(x,0.2)-0.04,2.69,0.2,west ? charcoal : white);
+      solid(x,0.16,width,0.06);
+      k.withSnow('none', () => {
+        panel(x-width+0.10,x+width-0.10,0.05,2.56,0.245,0x627379);
+        if (!k.low) {
+          if (middle || west) for (const u of [-0.57,0.57]) panel(x+u-0.04,x+u+0.04,0.15,2.56,0.29,west ? charcoal : white);
+          for (const t of [0.9,1.48,2.04]) panel(x-width+0.1,x+width-0.1,t,t+0.05,0.335,white);
+        }
+      });
+      if (middle) {
+        sign(x,2.99,4.74,0.93,d+0.1);
+        k.gable(new Face('z+',d+0.1),x,1.28,3.59,1.24,cream);
+        k.withSnow('none', () => {
+          const disc = (i: number) => v(x+0.57*Math.cos(i),h+1.96+0.57*Math.sin(i),d+0.1);
+          const count = k.low ? 10 : 24;
+          k.facet(Array.from({length:count},(_,i)=>disc(i*2*Math.PI/count)),0x518788);
+        });
+      } else sign(x,h+0.53,west ? 2.88 : 2.04,0.61,d+0.1);
+      if (west) {
+        k.facet([v(x-1.35,3.16,0.12),v(x-1.35,2.83,1.09),v(x+1.35,2.83,1.09),v(x+1.35,3.16,0.12)],awning);
+        panel(x-1.35,x+1.35,2.56,2.83,1.09,awning);
+      }
+    }
+  }
+
+  function restaurant() {
+    const b = find(north.diner);
+    if (!b) return;
+    const grey = 0x756d69, brown = 0x91633d, blade = 0xc63428;
+    const L = cladding(b,90,grey,charcoal), H = b.ridge+0.16;
+    // A flat cap wraps the old rake. Its fascia stands beyond the 31 cm roof trim.
+    const edge = L+0.38, back = -b.length-0.38;
+    horizontal(-edge,edge,back,0.38,H,grey);
+    panel(-edge,edge,3.58,H,0.38,grey);
+    panel(-edge,edge,3.58,H,back,grey);
+    for (const x of [-edge,edge]) endFace(x,back,0.38,3.58,H,grey);
+    horizontal(-edge,edge,back,0.38,3.58,charcoal);
+    if (!k.low) {
+      for (let y = 3.78; y < H; y += 0.43) {
+        panel(-edge,edge,y,y+0.032,0.425,0x605a59);
+        for (const x of [-edge-0.05,edge+0.05]) endFace(x,back,0.38,y,y+0.032,0x605a59);
+      }
+    }
+    const redL = -L+2.08, redR = redL+2.58;
+    function pier(a: number,c: number,top: number,paint: number) {
+      const bottom = (x: number) => k.ground(x,0.46)-0.08;
+      k.facet([v(a,bottom(a),0.46),v(c,bottom(c),0.46),v(c,top,0.46),v(a,top,0.46)],paint);
+      for (const x of [a,c]) endFace(x,0,0.46,bottom(x),top,paint);
+      solid((a+c)/2,0.23,(c-a)/2,0.23);
+    }
+    pier(redL,redR,H+1.35,blade);
+    horizontal(redL,redR,-0.36,0.46,H+1.35,blade);
+    panel(redL,redR,H,H+1.35,-0.36,blade);
+    for (const x of [redL,redR]) endFace(x,-0.36,0,H,H+1.35,blade);
+    pier(L-1.94,edge,H+0.13,brown);
+    horizontal(L-1.94,edge,0,0.46,H+0.13,brown);
+    panel(L-1.94,edge,H,H+0.13,0,brown);
+    sign(1.35,H-0.98,5.42,0.77,0.48);
+    function panes(a: number,c: number,count: number,door = false) {
+      k.facet([v(a,k.ground(a,0.155)-0.04,0.155),v(c,k.ground(c,0.155)-0.04,0.155),
+        v(c,2.99,0.155),v(a,2.99,0.155)],0x302e2c);
+      solid((a+c)/2,0.15,(c-a)/2,0.05);
+      k.withSnow('none', () => {
+        for (let i = 0; i < count; i++) {
+          const u = a+0.06+(c-a)*i/count, r = u+(c-a)/count-0.12;
+          panel(u,r,0.12,2.89,0.2,i%2 ? 0x758280 : 0x59686a);
+          if (!k.low) {
+            panel(u,r,2.27,2.35,0.245,charcoal);
+            panel(u,r,2.35,2.89,0.245,0x99a4a1);
+            if (door) panel(u+0.11,u+0.17,0.91,1.54,0.29,white);
+          }
+        }
+      });
+    }
+    panes(-L,redL,2,true);
+    panes(redR,L-1.94,5);
+    const hood = redL+1.93;
+    if (k.low) {
+      horizontal(-edge-0.56,hood,0,1.12,3.29,white);
+      panel(-edge-0.56,hood,3.02,3.29,1.12,white);
+    } else k.span(-edge-0.56,hood,3.02,3.29,0,1.12,white);
+    for (const turn of [180,0]) {
+      const D = cladding(b,turn,grey,charcoal);
+      if (turn) {
+        panel(D-10,D-2.5,0.34,3.58,0.155,brown);
+        panes(D-2.5,D,2,true);
+        if (k.low) {
+          horizontal(D-10,D,0.06,0.94,3.29,white);
+          panel(D-10,D,3.02,3.29,0.94,white);
+        } else k.span(D-10,D,3.02,3.29,0.06,0.94,white);
+      } else {
+        panel(-D,-D+1.96,0.34,3.58,0.155,brown);
+        panes(-D+1.96,-D+8.96,5);
+      }
+    }
+  }
+  if (name === 'plaza') { grocery(); yellowShops(); restaurant(); }
   return solids;
 }
