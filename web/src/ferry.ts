@@ -16,19 +16,38 @@ export interface FerryHost {
 
 export type FerryRide = ReturnType<typeof boardFerry>;
 
+/** The show can prepare its first boat without taking the camera or accepting input.
+ * Boarding takes ownership of the model. Before that, the caller can discard it. */
+export function prepareFerry() {
+  const hull = new THREE.Group();
+  hull.add(ferrySteel(), ferrySigns(), ferryShadows());
+  const wash = ferryWater(hull);
+  function dispose() {
+    hull.removeFromParent();
+    hull.traverse(child => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        child.material.map?.dispose();
+        child.material.dispose();
+        if (child instanceof THREE.InstancedMesh) child.dispose();
+      }
+    });
+  }
+  return { hull, wash, dispose };
+}
+
 /** The caller holds the drive, calls setCrossing(0..1) and update(seconds) before
  * drawing the world, and resumes it in onLeave. It owns anything it hangs on the
  * mounts. All mounts keep the deck axes. The audience looks toward +X and -Z.
  * Forward keydown events to keyDown in capture phase, before map and drive keys.
  * Call release on pause. Top-level show controls can use the ferryShow class. */
-export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
+export function boardFerry(host: FerryHost, options: { onLeave: () => void; vessel?: ReturnType<typeof prepareFerry> }) {
   const { camera, village } = host;
   const old = { position: camera.position.clone(), rotation: camera.quaternion.clone(), near: camera.near, fov: camera.fov };
-  const root = new THREE.Group(), hull = new THREE.Group();
+  const vessel = options.vessel ?? prepareFerry();
+  const root = new THREE.Group();
   root.name = 'Scotia II';
-  root.add(hull);
-  hull.add(ferrySteel(), ferrySigns(), ferryShadows());
-  const wash = ferryWater(hull);
+  root.add(vessel.hull);
   function mount(name: string, at: { x: number; z: number }) {
     const group = new THREE.Group();
     group.name = name; group.position.set(at.x, 0, at.z); root.add(group);
@@ -64,7 +83,7 @@ export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
     else if (distance > 0) lastMotion = -Infinity;
     root.position.set(x, host.seaLevel + DECK.freeboard + heave, z);
     root.rotation.y = -pose.heading;
-    wash(dt, time, speed, heave);
+    vessel.wash(dt, time, speed, heave);
     const fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.585 / camera.aspect)), 58, 105);
     if (camera.fov !== fov || dt === 0) { camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.position.set(walker.x, floorHeight(walker) + EYE, walker.z).applyQuaternion(root.quaternion).add(root.position);
@@ -75,14 +94,7 @@ export function boardFerry(host: FerryHost, options: { onLeave: () => void }) {
     active = false;
     controls.dispose();
     root.removeFromParent();
-    hull.traverse(child => {
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        child.material.map?.dispose();
-        child.material.dispose();
-        if (child instanceof THREE.InstancedMesh) child.dispose();
-      }
-    });
+    vessel.dispose();
     camera.position.copy(old.position); camera.quaternion.copy(old.rotation);
     camera.near = old.near; camera.fov = old.fov; camera.updateProjectionMatrix();
     options.onLeave();

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Blocks, colour, cream, gold, group, ink, mint, mist, navy, ochre, orange, paper, red, sea,
   shadow, sides, steel, teal, wine } from './train-paint';
-import { ease, phrase, type Score } from './train-score';
+import { ease, litWindows, phrase, type Score } from './train-score';
 import { SHOW, type Walker } from './ferry-deck';
 import { SLEEPER_Z } from './train-coach';
 
@@ -121,7 +121,9 @@ export function lawnGull(parent: THREE.Group) {
   return (t: number, returned: boolean) => {
     const travel = returned ? 1 : ease(t, .29, 3.32);
     const lift = Math.sin(travel * Math.PI);
-    bird.position.set(2.19 + .33 * travel + lift * .88, 1.36 + .25 * travel + lift * 1.25, 1.39 + travel * 3.38);
+    // Fly under the bunting, then flare in the open air over the microphone.
+    const arc = lift * (.22 + .39 * ease(travel, .8, .94));
+    bird.position.set(2.19 + .33 * travel + lift * .88, 1.36 + .25 * travel + arc, 1.39 + travel * 3.38);
     bird.rotation.y = -1.25 * travel;
     bird.scale.setScalar(.75 + .45 * travel);
     flap(-1.16 + lift * (1.12 + .95 * Math.sin(t * 21)));
@@ -164,7 +166,7 @@ export function gulls(parent: THREE.Group, reduced: boolean) {
     hat.rotation.y = -Math.PI / 2 + take * (bird.rotation.y + Math.PI / 2);
     hat.rotation.x = -.09 * take;
     hat.scale.z = .28 + .72 * take;
-    hat.visible = t < 57.21 || t > 69.7;
+    hat.visible = litWindows(t, true) === 10;
     for (const { bird: pal, flap: wave, a } of others) {
       pal.visible = s.solo > 0;
       pal.position.set(.19, 2 + (1 - s.solo) * 4 + hop * .371, 10.58 + 2.68 * a);

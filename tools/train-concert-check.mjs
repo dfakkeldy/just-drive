@@ -1,11 +1,14 @@
 // No land, renderer, radio or DOM is needed for the score and the sight lines.
 import assert from 'node:assert/strict';
-import { Group, Raycaster, Vector3 } from '../web/node_modules/three/build/three.module.js';
+import { Box3, Color, DirectionalLight, Group, HemisphereLight, Raycaster, Vector3 } from '../web/node_modules/three/build/three.module.js';
 import { band } from '../web/src/train-band.ts';
-import { audience, gulls } from '../web/src/train-cast.ts';
-import { ARRIVE, BOARD, cueTime, listening, passage, score } from '../web/src/train-score.ts';
-import { onCauseway } from '../web/src/train-strait.ts';
+import { audience, gulls, lawnGull } from '../web/src/train-cast.ts';
+import { ARRIVE, BOARD, cueTime, listening, litWindows, passage, score } from '../web/src/train-score.ts';
+import { deckLight, onCauseway, stageLight } from '../web/src/train-strait.ts';
 import { crossing, EYE, SHOW } from '../web/src/ferry-deck.ts';
+import { ferryWater } from '../web/src/ferry-water.ts';
+import { ferryShadows } from '../web/src/ferry-model.ts';
+import { GRANVILLE_GREEN } from '../web/src/granville-green-data.ts';
 
 assert.equal(cueTime(.055), .03);
 assert.equal(passage(BOARD), 0);
@@ -40,10 +43,42 @@ assert.ok(bow.gain > .4 && bow.gain < turn.gain && bow.treble < turn.treble);
 assert.ok(bow.sea > seat.sea && seat.steam < listening(-5, 0, 0, 0).steam);
 assert.ok(listening(-3, 11, 0, 0).pan > 0 && listening(-3, 11, Math.PI, 0).pan < 0);
 
+// Test the actual mesh in the same raised stage frame as the show.
+const lip = new Group(), fly = lawnGull(lip), box = new Box3();
+lip.position.y = -GRANVILLE_GREEN.deckDrop;
+for (let frame = 0; frame <= 210; frame++) {
+  fly(frame / 60, false);
+  box.setFromObject(lip, true);
+  assert.ok(box.max.y < GRANVILLE_GREEN.eave || box.min.z > 3.5, 'gull below roof');
+  if (box.max.z > 3.58 && box.min.z < 3.65) assert.ok(box.max.y < 2.14, 'gull below the pennants');
+}
+const lights = { sunColor:new Color(), skyColor:new Color(), sunDir:new Vector3(),
+  sunLight:new DirectionalLight(), skyFill:new HemisphereLight(), haze:{value:0} };
+const boat = new Group();
+boat.add(ferryShadows()); ferryWater(boat);
+const tint = deckLight(boat, new Group());
+const paint = () => ['pennant','deck shadows','steam'].map(n=>boat.getObjectByName('Scotia II • '+n).material.color.getHex());
+const initial = paint();
+assert.deepEqual(initial,[0xef4029,0x142c42,0xfff0cc]);
+for (const t of [16,64,109,135,0]) {
+  const s = score(t);
+  tint(s); stageLight(lights,s);
+  assert.ok(lights.sunLight.color.equals(lights.sunColor) && lights.skyFill.color.equals(lights.skyColor));
+  if (t === 64) assert.ok(lights.sunLight.color.r < .01 && paint()[0] !== 0xffffff);
+  if (t === 109) assert.ok(lights.haze.value > .00025 && lights.skyFill.color.r > .4);
+  if (t === 135) assert.ok(lights.sunLight.color.r > 3 * lights.sunLight.color.b);
+  if (!t || t === 16) assert.deepEqual(paint(),initial,'daylight restores the painted colours');
+}
+
 const stage = new Group(), mount = new Group();
 mount.position.set(SHOW.band.x, 0, SHOW.band.z); stage.add(mount);
 const play = band(mount, false), birds = gulls(stage, false), crowd = audience(stage);
 crowd.place(stage);
+for (const t of [57.21,57.41,57.46,64,69.72,69.78]) {
+  birds(score(t));
+  assert.equal(stage.getObjectByName('Runaway hat').visible, litWindows(t,true) === 10, 'hat and light agree');
+  assert.equal(litWindows(t,true) === 10, t < 57.43 || t > 69.75);
+}
 const ray = new Raycaster(), eye = new Vector3(x, EYE, z);
 function placement(t) {
   const s = score(t);

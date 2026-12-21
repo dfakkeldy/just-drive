@@ -65,7 +65,7 @@ function player(parent: THREE.Group, i: number, x: number, z: number) {
   h.block(0, 0, 0, .478, .451, .415, face);
   h.block(0, -.169, 0, .381, .16, .424, face);
   const hair = i === 1 ? wine : ink;
-  h.block(0, .159, -.119, .527, .264, .309, hair);
+  h.block(0, .159, -.119, .527, .264, .292, hair);
   h.block(0, .21, 0, .531, .146, .475, hair);
   h.block(-.164, .136, .19, .15, .106, .096, hair);
   for (const side of sides) {

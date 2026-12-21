@@ -2851,7 +2851,7 @@ scrollMore(settingsPanel, () => settingsPanel.classList.contains('open'), 'setti
 const settingsRoomPauseNote = touchDevice ? null : Object.assign(document.createElement('p'), { className: 'roomPauseNote', hidden: true, textContent: 'A room keeps going when you pause.' });
 if (settingsRoomPauseNote) settingsPanel.querySelector('#settingsHeader')!.after(settingsRoomPauseNote);
 function syncPauseUI(): void {
-  if (import.meta.env.DEV && ferry && 'syncPause' in ferry) ferry.syncPause();
+  if (ferry && 'syncPause' in ferry) ferry.syncPause();
   keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
   pictureRequested = false;
   touch.steer = touch.throttle = flyTouch = 0;
@@ -4641,7 +4641,12 @@ if (import.meta.env.DEV && ['ferry', 'train'].includes(params.get('test') ?? '')
     const { trainConcert } = await import('./train-concert');
     ferry = trainConcert({ ...host, green: granvilleGreen, canEnter, hold,
       pause: () => { if (pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
-      light: { sunColor, skyColor, sunDir, haze: shared.fogDensity },
+      light: { sunColor, skyColor, sunDir, sunLight, skyFill, haze: shared.fogDensity },
+      prepare: props => {
+        props.traverse(o => { if (o instanceof THREE.Mesh && o.material.map) renderer.initTexture(o.material.map); });
+        const compile = () => renderer.compile(props, camera, scene);
+        if (finish?.on) finish.onWorld(compile); else compile();
+      },
     });
   }
   expose({ ferry }, false);

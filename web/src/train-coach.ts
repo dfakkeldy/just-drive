@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SHOW } from './ferry-deck';
 import { Blocks, cream, gold, group, ink, mint, mist, navy, ochre, print, shadow, sides, steel } from './train-paint';
-import { clamp, type Score } from './train-score';
+import { litWindows, type Score } from './train-score';
 
 // The windows are printed in a second strip. A change of draw range extinguishes the lamps
 // without redrawing or uploading a canvas. X across the painting runs aft along the deck.
@@ -201,8 +201,6 @@ export function coach(mount: THREE.Group, forward: boolean) {
   return (s: Score) => {
     checker.visible = s.solo > 0;
     checker.scale.y = s.solo * (.949 + .051 * Math.cos(Math.PI * s.beat));
-    const dark = Math.floor(20 * clamp((s.t - 57.21) / 4.47)) - Math.floor(20 * clamp((s.t - 65.65) / 4.1));
-    const count = 10 - Math.min(10, Math.max(0, forward ? dark : dark - 10));
-    glass.geometry.setDrawRange(0, count * 12);
+    glass.geometry.setDrawRange(0, litWindows(s.t, forward) * 12);
   };
 }

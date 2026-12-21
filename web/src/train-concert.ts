@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { boardFerry, type FerryHost, type FerryRide } from './ferry';
+import { boardFerry, prepareFerry, type FerryHost, type FerryRide } from './ferry';
 import type { GranvilleGreen } from './granville-green';
 import { band } from './train-band';
 import { audience, gulls } from './train-cast';
@@ -15,12 +15,13 @@ interface ConcertHost extends FerryHost {
   green: GranvilleGreen;
   light: StageLight;
   pause: () => void;
+  prepare: (props: THREE.Group) => void;
   canEnter: () => boolean;
   hold: (held: boolean) => void;
 }
 
 // The show keeps its scenery until the audience leaves the Green. A replay has a fresh
-// walk, wash and recording. Nothing belonging to the hull or the stage is disposed here.
+// walk, wash and recording. The ferry owns the hull once the player boards.
 function scenery(host: ConcertHost) {
   const view = greenView(host.camera, host.green.village, host.green.groundAt);
   host.scene.add(view.frame);
@@ -33,6 +34,10 @@ function scenery(host: ConcertHost) {
   const flock = gulls(birds, host.reducedMotion);
   const distance = new THREE.Group();
   const train = causeway(distance, host.village, host.seaLevel), watch = pocketWatch(distance);
+  // Upload the coach paintings and prepare the first view before the song clock starts.
+  let vessel: ReturnType<typeof prepareFerry> | undefined = prepareFerry();
+  set.add(vessel.hull);
+  host.prepare(set);
   let light: ReturnType<typeof deckLight> | undefined;
   distance.visible = false; host.scene.add(distance);
   function stage() {
@@ -46,12 +51,15 @@ function scenery(host: ConcertHost) {
     opening(s: Score, returned: boolean) {
       fly(s.t, returned); fans.dance(s, undefined, host.reducedMotion);
     },
-    board(ride: FerryRide) {
+    board(onLeave: () => void) {
+      const ride = boardFerry(host, { onLeave, vessel });
+      vessel = undefined;
       view.frame.visible = false; distance.visible = true;
       ride.band.add(musicians); ride.root.add(birds);
       ride.cars.forEach((mount, i) => mount.add(cars[i]));
       fans.place(ride.root);
       light = deckLight(ride.root, musicians);
+      return ride;
     },
     perform(s: Score, ride: FerryRide) {
       play(s); train(s); flock(s); watch(s, host.camera.position); light?.(s);
@@ -59,6 +67,7 @@ function scenery(host: ConcertHost) {
       fans.dance(s, ride.walker, host.reducedMotion);
     },
     dispose() {
+      vessel?.dispose();
       disposeArt(set); disposeArt(distance); disposeArt(view.frame);
     },
   };
@@ -141,8 +150,7 @@ export function trainConcert(host: ConcertHost) {
     const s = score(t);
     stageLight(host.light, s);
     if (!ride && t >= BOARD) {
-      ride = boardFerry(host, { onLeave: backToGreen });
-      art.board(ride);
+      ride = art.board(backToGreen);
       returned = true;
       show('deck');
     }

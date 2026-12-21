@@ -7,6 +7,8 @@ export interface StageLight {
   sunColor: THREE.Color;
   skyColor: THREE.Color;
   sunDir: THREE.Vector3;
+  sunLight: THREE.DirectionalLight;
+  skyFill: THREE.HemisphereLight;
   haze: THREE.IUniform<number>;
 }
 
@@ -20,6 +22,13 @@ export function stageLight(light: StageLight, s: Score) {
   light.sunColor.copy(day).lerp(sunset, dusk).lerp(night, s.night);
   light.skyColor.copy(sky).lerp(grey, s.fog).lerp(moon, s.night);
   light.sunDir.copy(high).lerp(low, dusk).normalize();
+  // The land reads the uniforms above. Trees, houses and the bandshell read
+  // the scene lights instead. The drive's normal weather update is on hold.
+  const { sunLight, skyFill } = light;
+  sunLight.color.copy(light.sunColor);
+  skyFill.color.copy(light.skyColor);
+  skyFill.groundColor.setRGB(.22, .2, .15).multiplyScalar(1 - .94 * s.night);
+  if (!sunLight.castShadow) sunLight.position.copy(light.sunDir);
   light.haze.value = .000032 + .000242 * s.fog;
 }
 
@@ -132,20 +141,19 @@ const deep = new THREE.Color(.16, .24, .42), amber = new THREE.Color(1, .7, .53)
 const footlights = new THREE.Color(.83, .61, .45);
 const white = new THREE.Color(1, 1, 1);
 export function deckLight(root: THREE.Group, stage: THREE.Group) {
-  const colours: THREE.Color[] = [], band: THREE.Color[] = [];
+  const lit = new Set<THREE.Material>();
+  stage.traverse(item => { if (item instanceof THREE.Mesh) lit.add(item.material); });
+  const colours: { colour: THREE.Color; base: THREE.Color; onStage: boolean }[] = [];
   root.traverse(item => {
     if (item instanceof THREE.Mesh && item.material instanceof THREE.MeshBasicMaterial && item.name !== 'Warm windows') {
-      colours.push(item.material.color);
+      const colour = item.material.color;
+      colours.push({ colour, base: colour.clone(), onStage: lit.has(item.material) });
     }
   });
-  stage.traverse(item => {
-    if (item instanceof THREE.Mesh) band.push(item.material.color);
-  });
-  const tint = new THREE.Color();
+  const tint = new THREE.Color(), band = new THREE.Color();
   return (s: Score) => {
     tint.copy(white).lerp(deep, s.night).lerp(amber, s.sunset);
-    for (const colour of colours) colour.copy(tint);
-    tint.lerp(footlights, s.night);
-    for (const colour of band) colour.copy(tint);
+    band.copy(tint).lerp(footlights, s.night);
+    for (const { colour, base, onStage } of colours) colour.copy(base).multiply(onStage ? band : tint);
   };
 }

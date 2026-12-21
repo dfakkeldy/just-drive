@@ -14,6 +14,12 @@ export function phrase(t: number, start: number, end: number, fade = 0.4) {
   return ease(t, start - fade, start) * (1 - ease(t, end, end + fade));
 }
 
+/** The sleeper sits behind the tenth lamp in the red coach. */
+export function litWindows(t: number, forward: boolean) {
+  const dark = Math.floor(20 * clamp((t - 57.21) / 4.47)) - Math.floor(20 * clamp((t - 65.65) / 4.1));
+  return 10 - Math.min(10, Math.max(0, forward ? dark : dark - 10));
+}
+
 // Open water for the night train at 1:02. Ease away from Point Tupper and coast to a stop at Mulgrave.
 // Integrate a speed that rises from zero, changes once in the Strait and falls back to zero.
 export function passage(t: number) {

@@ -5,7 +5,10 @@ export function trainControls() {
   ui.innerHTML = `<style>
     body.atConcert > :not(#c,#ferryControls,#pauseScreen,#gameError,.ferryShow) {visibility:hidden!important;pointer-events:none!important}
     body.atConcert :is(#pauseSettings,#pauseKeys,#pauseSun,#pauseReplay,#pauseState,#pauseRadio,#pauseHome,#pauseSwitch) {display:none!important}
-    body.atConcert:has(#pauseScreen:not([hidden])) #trainConcert {visibility:hidden}
+    body:not(.atConcert) #trainConcert {z-index:5}
+    body:has(#pauseScreen:not([hidden])) #trainConcert,
+    body:not(.atConcert):has(#settings.open,#miniMap.enlarged) #trainConcert {visibility:hidden}
+    body.atConcert:has(#trainConcert .arrival:not([hidden])) #ferryControls p {display:none}
     #trainConcert {
       --ink:#091929; --cream:#fff8df; --gold:#ffba39;
       --top:max(16px,var(--safe-top,env(safe-area-inset-top,0px)));

@@ -14,8 +14,13 @@ const state = () => read(`(() => {
   const wave = new Float32Array(1024);
   mix?.meter.getFloatTimeDomainData(wave);
   const lamps = deck?.cars.map(o => o.getObjectByName('Warm windows').geometry.drawRange.count / 12);
+  const paint = name => deck?.root.getObjectByName('Scotia II • '+name).material.color.getHexString();
   return { phase:f.phase, seconds:song?.currentTime, length:song?.duration, playing:song && !song.paused,
+    sun:scene.children.find(o=>o.isDirectionalLight).color.toArray(),
+    sky:scene.children.find(o=>o.isHemisphereLight).color.toArray(),
+    paint:[paint('pennant'),paint('deck shadows'),paint('steam')],
     ended:song?.ended, context:mix?.meter.context.state, peak:Math.max(...wave.map(Math.abs)), drums:mix?.snare.gain.value,
+    level:mix?.music.gain.value, pan:mix?.pan.pan.value,
     whistle:mix?.whistle.gain.value, train:scene.getObjectByName('Night train')?.visible, lamps,
     paused:!document.querySelector('#pauseScreen').hidden, walk:deck?.walker, gaze:deck?.gaze,
     progress:deck?.progress, vessel:deck?.root.position.toArray(), floor:g.floorY,
@@ -85,12 +90,16 @@ async function run(phone) {
   const intro = await until(p => p.phase==='intro' && p.playing && p.peak>.001,'audible opening');
   assert.ok(intro.length>144 && intro.length<145);
   assert.equal(intro.context,'running');
+  const cue = t => process.env.FULL_SONG ? until(p=>p.seconds>=t,'real time '+t,65000) : seek(t);
+  await cue(1.58); await shot('flight');
+  await cue(5.31); await shot('steam');
   if (!process.env.FULL_SONG) await seek(12.7);
   const first = await until(p => p.aboard && p.seconds>13 && p.peak>.003,'aboard',30000);
   const still = await until(p => p.progress > first.progress + .003,'sailing');
   assert.deepEqual(still.walk,first.walk); assert.ok(first.vessel[0] - still.vessel[0] > 4);
   assert.deepEqual(still.car,green.car); assert.ok(still.quiet && still.held);
   assert.deepEqual(still.lamps,[10,10]);
+  assert.deepEqual(still.paint,['ef4029','142c42','fff0cc']);
   await shot('opening');
   if (phone) await tap('#trainConcert .pause',true); else await press('KeyP');
   const paused = await until(p => p.paused && !p.playing && p.context==='suspended','pause music');
@@ -103,28 +112,36 @@ async function run(phone) {
   await until(p => p.peak===0 && p.playing,'mute');
   await tap('#trainConcert .mute',phone);
   await until(p => p.peak>.001,'unmute');
-  const cue = t => process.env.FULL_SONG ? until(p=>p.seconds>=t,'real time '+t,65000) : seek(t);
   const night = await cue(59.5);
   assert.ok(night.lamps[0]+night.lamps[1] < 20);
   const train = await cue(64.25);
   assert.ok(train.train && train.progress < .4); assert.deepEqual(train.lamps,[0,0]);
+  assert.ok(train.sun[0] < .01 && train.sky[0] < .04, 'night on the shore too');
   await shot('causeway');
   const solo = await cue(88);
   assert.ok(!solo.train); assert.deepEqual(solo.lamps,[10,10]);
   await shot('solo');
-  await cue(108.87);
+  const fog = await cue(108.87);
+  assert.ok(fog.sky[0] > .4, 'grey light on the shore');
   await until(p => p.whistle>.006,'whistle in fog');
   await shot('fog');
-  await cue(127);
+  const sunset = await cue(127);
+  assert.ok(sunset.sun[0] > sunset.sun[2] * 3, 'sunset lights the shore');
   await shot('sunset');
   if (!process.env.FULL_SONG) await seek(141);
   const arrived = await until(p => p.ended && p.phase==='arrival','last sample',25000);
   assert.equal(arrived.progress,1);
   assert.deepEqual(arrived.walk,first.walk);
   await sleep(660); assert.equal((await state()).phase,'arrival');
+  assert.equal(await read("document.querySelector('#ferryControls p').getClientRects().length"),0);
   await shot('arrival');
+  await tap('#trainConcert .pause',phone);
+  await until(p=>p.paused && p.ended && p.context==='suspended','pause at Mulgrave');
+  await tap('#resumeGame',phone);
+  await until(p=>!p.paused && p.ended && p.context==='running','resume without restarting the song');
   await back();
   const lawn = await until(p=>p.phase==='green' && !p.aboard,'back to the lawn');
+  await until(p=>p.sun[2]===green.sun[2] && p.sky[0]===green.sky[0],'restore daylight');
   assert.deepEqual(lawn.car,green.car); assert.equal(lawn.station,green.station);
   assert.equal(await read("mmm.scene.getObjectByName('Scotia II')===undefined && !document.querySelector('#ferryControls')"),true);
   await shot('lawn');
@@ -155,6 +172,27 @@ async function run(phone) {
   }
   const walked = await state();
   assert.ok(walked.seconds>again.seconds && walked.progress>again.progress);
+  if (!phone) {
+    // The ferry-browser route drives the stairs both ways. On replay, sample the
+    // same spot at three cues and both listening directions from the bow.
+    async function listenAt(x,z,heading,level='deck') {
+      await read(`Object.assign(mmm.ferry.deck.walker,{x:${x},z:${z},level:'${level}'});
+        Object.assign(mmm.ferry.deck.gaze,{heading:${heading},pitch:-.12});true`);
+      await sleep(260);
+      return state();
+    }
+    const left = await listenAt(3,11,0), right = await listenAt(-3,11,0);
+    assert.ok(left.pan<-.3 && right.pan>.3,'crossing the band swaps sides');
+    const away = await listenAt(0,-44,0), facing = await listenAt(0,-44,Math.PI);
+    assert.ok(away.level>.4 && away.level<facing.level-.05,'the band is behind the listener');
+    await listenAt(0,-17.6,0,'bridge');
+    for (const [cueTime,label] of [[63.66,'night'],[109,'fog'],[134,'sunset']]) {
+      await seek(cueTime);
+      await shot('helm-'+label);
+    }
+    await seek(27);
+    await listenAt(0,44,Math.PI); await shot('wake');
+  }
   await back(); await until(p=>p.phase==='green','early return');
   await tap('#trainConcert .exit',phone);
   const car = await until(p=>p.phase==='car' && !p.held && (!p.station || !p.quiet),'radio and drive return');
@@ -163,6 +201,9 @@ async function run(phone) {
   assert.equal(car.near,phone ? .45 : .3);
   assert.ok(await read("!mmm.scene.getObjectByName('Granville Green • concert') && !mmm.scene.getObjectByName('Night train')"));
   await shot('drive');
+  await tap('#gear',phone);
+  assert.ok(await read("document.querySelector('#settings').classList.contains('open') && getComputedStyle(document.querySelector('#trainConcert .invite')).visibility==='hidden'"),'the invite yields to Settings');
+  await press('Escape');
   await tap('#trainConcert .invite',phone);
   await until(p=>p.phase==='green' && p.held,'second visit');
   await play(); await until(p=>p.playing,'early exit during intro');
@@ -185,12 +226,14 @@ async function run(phone) {
   }
   await tap('#trainConcert .exit',phone);
   await until(p=>p.phase==='car' && !p.held,'leave after cancel');
-  reports.push({name,green,intro,first,still,paused,night,train,solo,arrived,lawn,again,walked,car});
+  reports.push({name,green,intro,first,still,paused,night,train,solo,fog,sunset,arrived,lawn,again,walked,car});
   console.log('PASS',name,'Green, recording, pause, cues, arrival, replay, walk and same drive');
 }
 
 try {
   assert.equal(await read("performance.getEntriesByType('resource').some(e=>e.name.includes('/src/train-') || e.name.includes('/src/ferry'))"), false);
+  await page.navigate(area+'&test=train&show=paper&radio=0');
+  assert.ok(await read("!window.mmm.ferry && !document.querySelector('#trainConcert') && !performance.getEntriesByType('resource').some(e=>e.name.includes('/src/train-'))"),'the train leaves the stage to other shows');
   await run(false); await run(true);
   assert.deepEqual(page.errors,[]);
 } finally {
