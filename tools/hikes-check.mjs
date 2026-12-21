@@ -90,6 +90,18 @@ await run('aerial','site=just&vehicle=drone&mode=explore&weather=fog&touch=1&q=l
   check(await p.read('mmm.bigMap.aerial.active && mmm.camera.position.y>mmm.drone.state.y+100'),'standalone drone opens the aerial map');
   await p.read('mmm.bigMap.aerial.view.zoom(.001)');await sleep(1200);
   await p.shot('aerial-fog');
+  const refused=await p.read(`(()=>{
+    const v=mmm.vehicle,d=mmm.drone.state,guard=v.placementGuard, x=d.x,z=d.z;
+    const hit=mmm.roads.nearest(x+200,z,500,r=>r.kind<=3);
+    if(!hit || Math.hypot(x-hit.x,z-hit.z)<10)return false;
+    v.placementGuard=()=>false;
+    try {
+      mmm.bigMap.roadCard(hit);
+      document.getElementById('mapGo').click();
+      return mmm.bigMap.busy && !document.getElementById('mapGo') && d.x===x && d.z===z;
+    } finally { v.placementGuard=guard; }
+  })()`);
+  check(refused,'refused aerial jump leaves the drone where it was');
   await p.tap('Escape');await sleep(400);
   const after=await p.read(flight);
   check(await p.read('mmm.drone.active && !mmm.bigMap.busy') && before.every((n,i)=>Math.abs(n-after[i])<.1),'closing the aerial map restores the drone and its camera');
@@ -193,7 +205,13 @@ await run('paths','mode=explore&cam=619930.4,5111043.4,3,350,-14,60&camground=1'
   }
 });
 await run('area','mode=explore&area=porthood&x=1',async p=>{await p.tap('KeyM');await sleep(300);check(await p.read(`(()=>{const own=mmm.places?.places.filter(p=>!p.trip)??[];return !document.getElementById('bigMap').hidden&&mmm.bigMap.hikes.length===0&&mmm.bigMap.roads.roads.length>0&&mmm.bigMap.places.length===own.length&&mmm.bigMap.places.every(p=>own.includes(p))&&!mmm.bigMap.places.some(p=>['village','rail-access','west-mabou-beach','highlands-trailhead'].includes(p.id))})()`),'other area map shows only its own places and no hikes');});
-await run('area','mode=explore&area=judique&x=1',async p=>{await p.tap('KeyM');await sleep(300);check(await p.read(`!document.getElementById('bigMap').hidden&&mmm.bigMap.places.length>0&&mmm.bigMap.places.length===mmm.places.places.length&&mmm.bigMap.hikes.length===0`),'an area with its own places shows them on the map and in the list');});
+await run('area','mode=explore&area=judique&x=1',async p=>{await p.tap('KeyM');await sleep(300);check(await p.read(`(()=>{
+  // Judique's list also has one mission launcher. The chart must have exactly the other entries.
+  const map=mmm.bigMap, list=mmm.places.places, mission=list.find(p=>p.mission==='church-parcel');
+  return !document.getElementById('bigMap').hidden && map.hikes.length===0 && map.places.length>0 &&
+    !!mission && !map.places.includes(mission) && map.places.length+1===list.length &&
+    list.every(p=>p===mission || map.places.includes(p));
+})()`),'an area with its own places shows them on the map and in the list');});
 await run('mail','mode=mail&at=624271,5103301,0',async p=>{
   check(await p.read(`mmm.miniMap.hikeLines.length===0&&!document.getElementById('bigMap')&&!document.getElementById('bigMapButton')`),'mail corner map receives no hikes or planning UI');
   const thrownBefore=await p.read('mmm.shift.mail.thrown');await p.tap('KeyM');await sleep(400);check(await p.read(`mmm.shift.mail.thrown===${thrownBefore}+1&&mmm.shift.elapsed>0&&!document.getElementById('bigMap')`),'mail M retains mail behavior');

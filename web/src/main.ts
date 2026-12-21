@@ -3356,7 +3356,7 @@ function jumpToPlace(x: number, z: number, heading: number): boolean {
     return jumped;
   }
   const placed = vehicle.restart(x, z, heading);
-  finishJump(placed);
+  if (placed) finishJump(true);
   return placed;
 }
 const dragPlaces = dragModule ? [dragModule.airportDragPlace(AREA.id as 'pointtupper' | 'cansocauseway')] : [];
