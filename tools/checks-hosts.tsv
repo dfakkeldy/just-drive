@@ -164,6 +164,8 @@ deckhand	portable	no	read-only baked land and road placement; motion fixture; ap
 deckhand-browser	unproven	no	Mabou guide and desktop/phone pictures; rented M6 mini PASS 15 Nov; apple-check-host M4 Edge 157 PASS 224 s on 955bd85f, 17 Nov 2026; Linux unmeasured
 ferry	portable	yes	Pure deck and model checks with Three.js
 ferry-browser	unproven	no	Actual Point Tupper land and hardware WebGL with keyboard and touch input
+train-concert	portable	yes	Song cues and model checks with Three.js
+train-concert-browser	unproven	no	Real land, radio recording, keyboard and two-finger touch on hardware WebGL
 night-browser	unproven	no	Mac M1 Pro Metal PASS on the night-look branch; other hosts unmeasured
 far-bake	mac-only	no	Producer guard fixture imports GDAL; run on the native Mac runner
 far-promotion	mac-only	no	Promotion screening imports the GDAL-backed producer; synthetic writes only
