@@ -91,7 +91,7 @@ import { readMode } from './mode';
 import { readEra, areaInEra } from './era';
 import { FreeDrive, SceneryContact, quietInteriors, quietRelief, quietEndings, prepareExplore, exploreKey, watchPictureStatus } from './explore';
 import { placesFor, homePlaces, churchPlaces, westBayPlaces, areaPlaces } from './places';
-import { DRIVE_IN_BUILD_RANGE, driveInDistance, driveInEnabled, driveInPlaces, driveInSiteForArea } from './drive-in-rules';
+import { DRIVE_IN_BUILD_RANGE, driveInDistance, driveInEnabled, driveInPlaces, driveInSitesForArea } from './drive-in-rules';
 import { DriveInSite } from './drive-in-site';
 import type { DriveIn } from './drive-in';
 import { PlacesUI } from './places-ui';
@@ -494,31 +494,64 @@ const baseNightStars = nightLook?.stars ?? 0, baseNightWarm = nightLook?.warm ??
 let churchParcel: ChurchParcelMission | null = null;
 let bullPaint: BullPaintTrigger | null = null;
 let driveIn: DriveIn | null = null;
-let driveInLoading = false;
-let driveInFailed = false;
+const driveIns = new Map<string, DriveIn>();
+const driveInLoading = new Set<string>();
+const driveInFailed = new Set<string>();
+let driveInExposed = false;
+let radioTuneOwner: string | null = null;
+function stopAllDriveIns(reason = ''): void {
+  for (const cinema of driveIns.values()) {
+    if (cinema.playing) cinema.stopFilm(reason);
+  }
+}
+function exitAllDriveInViews(): void {
+  for (const cinema of driveIns.values()) {
+    if (cinema.screenView) cinema.setScreenView(false);
+  }
+}
 function maybeLoadDriveIn(): void {
-  if (!driveInSite || driveIn || driveInLoading || driveInFailed) return;
-  if (driveInDistance(driveInSite.spec, manifest.village, camera.position.x, camera.position.z) > DRIVE_IN_BUILD_RANGE
-    && driveInDistance(driveInSite.spec, manifest.village, vehicle.x, vehicle.z) > DRIVE_IN_BUILD_RANGE) return;
-  driveInLoading = true;
-  void import('./drive-in').then(({ DriveIn: DriveInClass }) => {
-    const cinema = new DriveInClass({
-      site: driveInSite,
-      terrain,
-      brand: SITE.brand === 'just' ? 'just' : 'mail',
-      videoBase: `${import.meta.env.BASE_URL}video`,
-      night: !!nightLook,
-      onPlaybackChange: playingNow => { radio?.setExternalHold(playingNow); },
-      onExitScreenView: () => { camReady = false; },
+  if (!driveInSites.length) return;
+  if (!driveInExposed && import.meta.env.DEV) {
+    driveInExposed = true;
+    expose({ get driveIn() { return driveIn; } }, false);
+  }
+  for (const s of driveInSites) {
+    const id = s.spec.id;
+    if (driveIns.has(id) || driveInLoading.has(id) || driveInFailed.has(id)) continue;
+    if (driveInDistance(s.spec, manifest.village, camera.position.x, camera.position.z) > DRIVE_IN_BUILD_RANGE
+      && driveInDistance(s.spec, manifest.village, vehicle.x, vehicle.z) > DRIVE_IN_BUILD_RANGE) continue;
+    driveInLoading.add(id);
+    void import('./drive-in').then(({ DriveIn: DriveInClass }) => {
+      const cinema = new DriveInClass({
+        site: s,
+        terrain,
+        brand: SITE.brand === 'just' ? 'just' : 'mail',
+        videoBase: `${import.meta.env.BASE_URL}video`,
+        night: !!nightLook,
+        onPlaybackChange: () => {
+          const anyPlaying = [...driveIns.values()].some(d => d.playing);
+          radio?.setExternalHold(anyPlaying);
+        },
+        onExternalTune: (tune, onClick) => {
+          if (tune) {
+            radioTuneOwner = id;
+            radio?.setExternalTune(tune, onClick);
+          } else if (radioTuneOwner === id) {
+            radioTuneOwner = null;
+            radio?.setExternalTune(null);
+          }
+        },
+        onExitScreenView: () => { camReady = false; },
+      });
+      driveIns.set(id, cinema);
+      scene.add(cinema.group);
+      if (!driveIn) driveIn = cinema;
+    }).catch(err => {
+      driveInFailed.add(id);
+      driveInLoading.delete(id);
+      console.warn('drive-in: module failed to load', id, err);
     });
-    driveIn = cinema;
-    scene.add(cinema.group);
-    if (import.meta.env.DEV) expose({ driveIn: cinema }, false);
-  }).catch(err => {
-    driveInFailed = true;
-    driveInLoading = false;
-    console.warn('drive-in: module failed to load', err);
-  });
+  }
 }
 let cattleRustling: CattleRustling | null = null;
 // Drive around: Apply keeps the player's place, as the light study does. A mail shift starts its day again unless carrying the mountain church parcel.
@@ -785,9 +818,10 @@ if (quarrySite) clear.push(...quarrySite.clear);
 const airportModule = ERA.modern && AREA.airport && params.get('airport') !== '0' ? await airportChunk!.take().catch(partFailed) : null;
 const airportSite = airportModule ? new airportModule.AirportSite(manifest.village) : null;
 // Invented drive-in cinemas (hidden until DRIVE_IN_OFFERED or ?drivein=1; never in 1884; 3D chunk loads lazily when near).
-const driveInSpec = driveInEnabled(AREA.id, ERA.modern, params) ? driveInSiteForArea(AREA.id) : null;
-const driveInSite = driveInSpec ? new DriveInSite(driveInSpec, manifest.village) : null;
-if (driveInSite) clear.push(...driveInSite.clear);
+const driveInSpecs = driveInEnabled(AREA.id, ERA.modern, params) ? driveInSitesForArea(AREA.id) : [];
+const driveInSites = driveInSpecs.map(spec => new DriveInSite(spec, manifest.village));
+const driveInSite: DriveInSite | null = driveInSites[0] ?? null;
+for (const s of driveInSites) clear.push(...s.clear);
 // Known before the first tile. Phones: fine tiles and single trees reach less far, and past 600 m, land outside the view is
 // read later, in the background (terrain.ts lazyRange). Desktop: sun shadows, unless ?shadows=0 or a night (it has no sun).
 const terrain = new Terrain(manifest, base, shared, EXAG, SEA_LEVEL, clear, { ground: groundRead, night: nightShading, cartRoads: ERA.cartRoads,
@@ -806,7 +840,7 @@ if (portHoodGasSite) for (const box of portHoodGasSite.clear) terrain.addTreeCle
 // Modern land only: the 1884 era keeps today's cover handling, like other modern features.
 if (ERA.modern) await terrain.readGroundCover().catch(() => showAreaScreen('The land could not load. Retry this area.', true));
 if (airportSite) terrain.sites.push(airportSite);
-if (driveInSite) terrain.sites.push(driveInSite);
+for (const s of driveInSites) terrain.sites.push(s);
 const dragModule = airportSite && !mailMode && !noHud ? await import('./airport-drag').catch(partFailed) : null;
 const airport = airportModule && airportSite ? new airportModule.Airport(airportSite, terrain, !!nightLook, !!dragModule) : null;
 const airportDrag = dragModule ? new dragModule.AirportDrag(terrain, ({ x, z, heading }) => jumpToPlace(x, z, heading)) : null;
@@ -1382,7 +1416,7 @@ const siteContacts: [string, ContactSite | null][] = [
   ['waterTowers', waterTowers && { resolve: body => waterTowers.resolveSolids(body) }],
   ['causewayFixtures', causewayFixtures && { resolve: body => causewayFixtures.resolveSolids(body) }],
   ['troyTrailhead', troyTrailhead && { resolve: body => troyTrailhead.resolveSolids(body) }],
-  ['driveIn', driveInSite && { resolve: body => driveInSite.resolveSolids(body) }],
+  ['driveIn', driveInSites.length > 0 ? { resolve: body => { let hit = 0; for (const s of driveInSites) hit += s.resolveSolids(body); return hit; } } : null],
 ];
 // A place without a row would compile and boot, and the car would drive through it. Stop at boot instead.
 for (const name of Object.keys(places)) if (!siteContacts.some(([row]) => row === name)) throw new Error(`hand-built place '${name}' has no contact row`);
@@ -1617,7 +1651,7 @@ const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 
 let resetShiftWeather: (() => void) | null = null;
 const shift = mail instanceof Mail ? new Shift(props, mail, roads, terrain, properties, manifest.village, LOW, params, () => {
   multiplayer?.reset();
-  resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); driveIn?.setScreenView(false); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
+  resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); exitAllDriveInViews(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
   touch.steer = touch.throttle = 0; camReady = false; mode = 'drive'; drove = demo; devHooks.reset();
 }, AREA.route, firedMode, DAILY?.day ?? 0, christmasSettings.active, AREA.id) : new FreeDrive(roads, manifest.village);
 if (shift instanceof Shift) shift.endsAtSix = !DAILY;
@@ -2483,7 +2517,7 @@ const gamepad = createGamepad({
 }, touchDevice, () => mode === 'drive' && live());
 if (import.meta.env.DEV) expose({ gamepad });   // for tools/gamepad-browser.mjs
 ride.configure(!fleet && !bullPaintTrip && !churchTrip);
-if (fleet) shift.startOver = () => { if (drone.active) landDrone(); airportDrag?.reset(); if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); driveIn?.setScreenView(false); waitingToDrive = true; camReady = false; };
+if (fleet) shift.startOver = () => { if (drone.active) landDrone(); airportDrag?.reset(); if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); exitAllDriveInViews(); waitingToDrive = true; camReady = false; };
 if (fleet && !bare) {
   updateFleetHud = fleetHud(fleet, () => started && mode === 'drive' && !scenePaused() && !placesUI?.busy && !bigMap?.busy);
   const restart = document.createElement('button'); restart.id = 'fleetStartOver'; restart.textContent = 'Start over with the trailer';
@@ -3320,7 +3354,7 @@ const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)
   : quarryStuntPark ? quarryFeature?.quarryCoursePlaces() ?? [] : [];
 function resetToRoad(): void {
   if (bullPaint?.busy) return;
-  driveIn?.setScreenView(false);
+  exitAllDriveInViews();
   if (!fleet && vehicle.flipped) {
     airportDrag?.reset();
     jumpPlacement++;
@@ -3340,7 +3374,7 @@ function jumpToPlace(x: number, z: number, heading: number): boolean {
   const finishJump = (placed: boolean) => {
     jumped = placed;
     savedFlyCamera = null;
-    driveIn?.setScreenView(false);
+    exitAllDriveInViews();
     multiplayer?.reset();
     vehicle.vx = vehicle.vz = vehicle.vy = vehicle.speed = 0;
     if (placed) { mountainHint?.clearActive(); churchParcel?.reset(); }
@@ -4185,7 +4219,7 @@ function frame(now: number) {
   if (pauseFrame.paused) {
     syncRoadScenePause(true);
     engineSound?.update(1 / 60, null);   // the pause screen is quiet (paused frames carry no clock: count one display frame)
-    if (driveIn?.playing) driveIn.stopFilm('Paused');
+    stopAllDriveIns('Paused');
     if (sunSeeker) {
       drawSunSeeker(sunSeeker, now);
       requestAnimationFrame(frame); return;
@@ -4261,8 +4295,8 @@ function frame(now: number) {
   if (!interiors.busy || endings.busy) quality.frame(clockDt, qualityReady);
   if (endings.busy) {
     if (bullPaint?.busy) bullPaint.closeForShiftEnd();
-    if (driveIn?.playing) driveIn.stopFilm('');
-    if (driveIn?.screenView) driveIn.setScreenView(false);
+    stopAllDriveIns('');
+    exitAllDriveInViews();
     drawEnding(realDt); requestAnimationFrame(frame); return;
   }
   syncRoadScenePause(roadPaused);
@@ -4394,7 +4428,22 @@ function frame(now: number) {
   airportDrag?.draw(vehicle, gamepad.device);
   if (driveInSite) {
     maybeLoadDriveIn();
-    driveIn?.update(camera.position, vehicle, driving && !vehicle.flipped && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !bullPaint?.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active && !noHud, sun.el, !!nightLook, gamepad.device);
+    const allowDriveInUi = driving && !vehicle.flipped && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !bullPaint?.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active && !noHud;
+    let active: DriveIn | null = null;
+    let bestDist = Infinity;
+    for (const cinema of driveIns.values()) {
+      cinema.update(camera.position, vehicle, allowDriveInUi, sun.el, !!nightLook, gamepad.device);
+      if (cinema.screenView) { active = cinema; bestDist = -2; }
+      else if (cinema.playing && bestDist > -1) { active = cinema; bestDist = -1; }
+      else if (cinema.inLotNow && bestDist > 0) { active = cinema; bestDist = 0; }
+      else if (bestDist > 0) {
+        const d = driveInDistance(cinema.spec, manifest.village, vehicle.x, vehicle.z);
+        if (d < bestDist) { bestDist = d; active = cinema; }
+      }
+    }
+    if (active !== driveIn) {
+      driveIn = active;
+    }
   }
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
   churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);

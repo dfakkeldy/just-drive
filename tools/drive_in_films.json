@@ -1,36 +1,56 @@
 {
-  "_comment": "Drive-in cinema film catalogue. Films are data (data/video/), never committed to git. Add one entry to add a film. Keep public: false until the owner says yes.",
+  "_comment": "Drive-in cinema film catalogue. Films are data (data/video/), never committed to git. Add one entry to add a film.",
   "maxSiteBytes": 24000000,
   "films": [
     {
-      "id": "the-train-came-over-on-a-boat",
-      "source": "the-train-came-over-on-a-boat-phone.mp4",
-      "title": "The Train Came Over on a Boat",
-      "subtitle": "Strait of Canso train ferry",
-      "credit": "ai-mabou",
-      "creditText": "Words by Claude; music made with ElevenLabs Music (Creator plan).",
+      "id": "word-is-bond",
+      "source": "word-is-bond.mp4",
+      "title": "Word Is Bond",
+      "subtitle": "Giltwood edition (Faces)",
+      "credit": "suno",
+      "creditText": "Lyrics by the author with AI writing help; music made with Suno.",
       "modes": ["mail", "just"],
-      "public": false
+      "public": true
+    },
+    {
+      "id": "put-it-in-writing",
+      "source": "put-it-in-writing.mp4",
+      "title": "Put It in Writing",
+      "subtitle": "Music video",
+      "credit": "suno",
+      "creditText": "Lyrics by the author with AI writing help; music made with Suno.",
+      "modes": ["mail", "just"],
+      "public": true
     },
     {
       "id": "the-tide-in-the-mine",
-      "source": "the-tide-in-the-mine-phone.mp4",
+      "source": "the-tide-in-the-mine-cut2-phone.mp4",
       "title": "The Tide in the Mine",
       "subtitle": "Mabou Coal Mines & harbour",
       "credit": "ai-mabou",
       "creditText": "Words by Claude; music made with ElevenLabs Music (Creator plan).",
       "modes": ["mail", "just"],
-      "public": false
+      "public": true
     },
     {
       "id": "where-two-rivers-meet-beat",
-      "source": "where-two-rivers-meet-beat-phone.mp4",
+      "source": "where-two-rivers-meet-beat-cut2-phone.mp4",
       "title": "Where Two Rivers Meet (beat group)",
       "subtitle": "Mabou mail route",
       "credit": "ai-mabou",
       "creditText": "Words by Claude; music made with ElevenLabs Music (Creator plan).",
-      "modes": ["mail"],
-      "public": false
+      "modes": ["mail", "just"],
+      "public": true
+    },
+    {
+      "id": "the-train-came-over-on-a-boat",
+      "source": "the-train-came-over-on-a-boat-cut2-phone.mp4",
+      "title": "The Train Came Over on a Boat",
+      "subtitle": "Strait of Canso train ferry",
+      "credit": "ai-mabou",
+      "creditText": "Words by Claude; music made with ElevenLabs Music (Creator plan).",
+      "modes": ["mail", "just"],
+      "public": true
     }
   ]
 }

@@ -2,7 +2,7 @@
 // Loaded via dynamic import() ONLY when the player comes within DRIVE_IN_BUILD_RANGE of a drive-in site.
 // Built with ordinary game materials (MeshLambertMaterial + plain vertex colors, texture maps for signs/screen,
 // untoned MeshBasicMaterial for dusk bulbs & screen) so art styles (#1952) cover the site automatically.
-// Follows iPhone Safari rules: playsinline + webkit-playsinline, no autoplay, synchronous play() inside tap/key.
+// Follows iPhone Safari rules: playsinline + webkit-playsinline, muted fallback + one-tap sound for loop mode.
 
 import * as THREE from 'three';
 import { untoned } from './finish-shaders';
@@ -11,8 +11,11 @@ import {
   DRIVE_IN_LEAVE_RANGE,
   DRIVE_IN_LOT,
   driveInCameraPose,
+  driveInClockAt,
   driveInDistance,
   driveInLocalToWorld,
+  driveInLoopPlaylist,
+  driveInRadioLabel,
   driveInWorldToLocal,
   inDriveInLot,
   readDriveInFilms,
@@ -26,52 +29,52 @@ import type { Terrain } from './terrain';
 import { Mesher, type RGB } from './yard-kit';
 
 const CSS = `
-#driveInPanel{
+.driveInPanel{
   position:fixed;left:50%;bottom:max(26px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:12;
-  width:min(680px,calc(100vw - 20px));box-sizing:border-box;padding:10px 12px;
+  width:min(880px,calc(100vw - 20px));box-sizing:border-box;padding:10px 12px;
   background:rgba(11,20,28,.92);border:1px solid #d4a664;border-radius:10px;
   color:var(--ink,#eef2f6);font:13px/1.35 var(--text,system-ui,sans-serif);
   box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:auto;
 }
-body:has(#driveInPanel:not([hidden])) #placeArrival{display:none!important}
-#driveInPanel[hidden]{display:none!important}
-#driveInPanel .diHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap}
-#driveInPanel .diTitle{font:700 12px/1.2 var(--mono,ui-monospace,monospace);letter-spacing:.07em;text-transform:uppercase;color:#f2c97d}
-#driveInPanel .diStatus{font:12px/1.3 var(--mono,ui-monospace,monospace);color:var(--ink-dim,#b9c3cc);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#driveInPanel .diFilms{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-#driveInPanel .diControls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-#driveInPanel button{
+body:has(.driveInPanel:not([hidden])) #placeArrival{display:none!important}
+.driveInPanel[hidden]{display:none!important}
+.driveInPanel .diHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+.driveInPanel .diTitle{font:700 12px/1.2 var(--mono,ui-monospace,monospace);letter-spacing:.07em;text-transform:uppercase;color:#f2c97d}
+.driveInPanel .diStatus{font:12px/1.3 var(--mono,ui-monospace,monospace);color:var(--ink-dim,#b9c3cc);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.driveInPanel .diFilms{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-bottom:8px;padding-bottom:2px}
+.driveInPanel .diControls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.driveInPanel button{
   min-height:44px;padding:6px 12px;border-radius:6px;cursor:pointer;touch-action:manipulation;
   font:700 12px/1.2 var(--mono,ui-monospace,monospace);color:var(--ink,#eef2f6);
   background:#1c2d3a;border:1px solid rgba(238,242,246,.28);box-sizing:border-box;
 }
-#driveInPanel button.diFilm{flex:1 1 150px;text-align:left;font-family:var(--text,system-ui,sans-serif);font-weight:600;background:#162430}
-#driveInPanel button.diFilm small{display:block;font-weight:400;font-size:11px;color:var(--ink-dim,#b9c3cc);margin-top:2px}
-#driveInPanel button.diFilm.selected{border-color:#f2c97d;background:#2f291c;color:#fff6e2}
-#driveInPanel button.diPrimary{background:#8b471e;border-color:#f2c97d;color:#fff8ee}
-#driveInPanel button.diSound{background:#9b2c20;border-color:#ffd099;color:#fff}
-#driveInPanel button:disabled{opacity:.45;cursor:default}
-#driveInPanel button:focus-visible{outline:3px solid #fff;outline-offset:2px}
-body:has(#settings.open) #driveInPanel,body:has(#pauseScreen:not([hidden])) #driveInPanel,
-body:has(#bigMap:not([hidden])) #driveInPanel,body:has(#placesPanel:not([hidden])) #driveInPanel,
-body.indoorOn #driveInPanel,body.replaying #driveInPanel,body.bullPaintOn #driveInPanel{display:none!important}
+.driveInPanel button.diFilm{flex:1 0 150px;max-width:220px;text-align:left;font-family:var(--text,system-ui,sans-serif);font-weight:600;background:#162430}
+.driveInPanel button.diFilm small{display:block;font-weight:400;font-size:11px;color:var(--ink-dim,#b9c3cc);margin-top:2px}
+.driveInPanel button.diFilm.selected{border-color:#f2c97d;background:#2f291c;color:#fff6e2}
+.driveInPanel button.diPrimary{background:#8b471e;border-color:#f2c97d;color:#fff8ee}
+.driveInPanel button.diSound{background:#9b2c20;border-color:#ffd099;color:#fff}
+.driveInPanel button:disabled{opacity:.45;cursor:default}
+.driveInPanel button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+body:has(#settings.open) .driveInPanel,body:has(#pauseScreen:not([hidden])) .driveInPanel,
+body:has(#bigMap:not([hidden])) .driveInPanel,body:has(#placesPanel:not([hidden])) .driveInPanel,
+body.indoorOn .driveInPanel,body.replaying .driveInPanel,body.bullPaintOn .driveInPanel{display:none!important}
 /* Screen View hides driving clutter so the big screen fills desktop and phone cleanly without leaving the world. */
 body.driveInView :is(#hud,#shiftHud,#stopHint,#mailScore,#mailButton,#cameraButton,#endShift,#photoTag,#gear,#placesButton,#bigMapButton,#placeArrival,#droneButton,#phoneHud,#pauseButton,#savePictureButton,#savePictureStatus,#miniMap,#relief,#roadConditionHud,#radio,#credit){display:none!important}
-body.tcOn:not(.driveInView) #driveInPanel{
+body.tcOn:not(.driveInView) .driveInPanel{
   bottom:auto;top:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,env(safe-area-inset-top,0px)));
   padding:8px 10px;
 }
-body.tcOn:not(.driveInView) #driveInPanel .diFilms{display:none}
-body.tcOn.driveInView #driveInPanel{
+body.tcOn:not(.driveInView) .driveInPanel .diFilms{display:none}
+body.tcOn.driveInView .driveInPanel{
   bottom:max(10px,env(safe-area-inset-bottom,0px));top:auto;padding:8px 10px;
 }
-body.tcOn.driveInView #driveInPanel .diFilms{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
-body.tcOn.driveInView #driveInPanel button.diFilm{flex:0 0 auto;min-width:142px;max-width:210px}
+body.tcOn.driveInView .driveInPanel .diFilms{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+body.tcOn.driveInView .driveInPanel button.diFilm{flex:0 0 auto;min-width:142px;max-width:210px}
 @media(orientation:landscape) and (max-height:460px){
-  body.tcOn.driveInView #driveInPanel{padding:6px 8px}
-  body.tcOn.driveInView #driveInPanel .diHead{margin-bottom:4px}
-  body.tcOn.driveInView #driveInPanel .diFilms{margin-bottom:4px}
-  body.tcOn.driveInView #driveInPanel button{min-height:40px;padding:4px 10px}
+  body.tcOn.driveInView .driveInPanel{padding:6px 8px}
+  body.tcOn.driveInView .driveInPanel .diHead{margin-bottom:4px}
+  body.tcOn.driveInView .driveInPanel .diFilms{margin-bottom:4px}
+  body.tcOn.driveInView .driveInPanel button{min-height:40px;padding:4px 10px}
 }
 `;
 
@@ -103,7 +106,7 @@ function formatClock(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function makeStandbyTexture(siteName: string): THREE.CanvasTexture {
+function makeStandbyTexture(siteName: string, isLoop: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 360;
@@ -130,10 +133,10 @@ function makeStandbyTexture(siteName: string): THREE.CanvasTexture {
   ctx.fillText(siteName.toUpperCase(), 320, 152);
   ctx.fillStyle = '#e4be73';
   ctx.font = 'bold 20px ui-monospace, Menlo, monospace';
-  ctx.fillText('MUSIC VIDEOS ON DEMAND', 320, 204);
+  ctx.fillText(isLoop ? '24/7 MUSIC VIDEO LOOP' : 'MUSIC VIDEOS ON DEMAND', 320, 204);
   ctx.fillStyle = '#a8c0cf';
   ctx.font = '18px system-ui, sans-serif';
-  ctx.fillText('Pull into a row and pick a film to play', 320, 256);
+  ctx.fillText(isLoop ? 'Drive up to tune in automatically' : 'Pull into a row and pick a film to play', 320, 256);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
@@ -142,7 +145,7 @@ function makeStandbyTexture(siteName: string): THREE.CanvasTexture {
   return tex;
 }
 
-function makeMarqueeTexture(siteName: string): THREE.CanvasTexture {
+function makeMarqueeTexture(siteName: string, isLoop: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 224;
@@ -174,10 +177,10 @@ function makeMarqueeTexture(siteName: string): THREE.CanvasTexture {
   ctx.fillText('TONIGHT: MUSIC VIDEOS', 256, 112);
   ctx.fillStyle = '#8e2f23';
   ctx.font = 'bold 22px ui-monospace, Menlo, monospace';
-  ctx.fillText('ON DEMAND', 256, 155);
+  ctx.fillText(isLoop ? '24/7 LOOP' : 'ON DEMAND', 256, 155);
   ctx.fillStyle = '#284738';
   ctx.font = 'bold 18px ui-monospace, Menlo, monospace';
-  ctx.fillText('PULL IN & PARK', 256, 193);
+  ctx.fillText(isLoop ? 'AUTO-TUNE RADIO' : 'PULL IN & PARK', 256, 193);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
@@ -193,6 +196,7 @@ export interface DriveInOptions {
   readonly videoBase: string;
   readonly night: boolean;
   readonly onPlaybackChange: (playing: boolean) => void;
+  readonly onExternalTune?: (tune: { dial: string; name: string; title: string } | null, onClick?: () => void) => void;
   readonly onExitScreenView?: () => void;
 }
 
@@ -203,7 +207,9 @@ export class DriveIn {
   private readonly terrain: Terrain;
   private readonly brand: DriveInBrand;
   private readonly videoBase: string;
+  private readonly isLoop: boolean;
   private readonly onPlaybackChange: (playing: boolean) => void;
+  private readonly onExternalTune?: (tune: { dial: string; name: string; title: string } | null, onClick?: () => void) => void;
   private readonly onExitScreenView?: () => void;
 
   // 3D components (compact static meshes when in range; 0 draws when hidden)
@@ -236,6 +242,11 @@ export class DriveIn {
   private needsSoundTap = false;
   private inView = false;
   private lastInLot = false;
+  private userStopped = false;
+  private loopBlocked = false;
+  private ownsRadioTune = false;
+  private pendingSeekAt = 0;
+  private pendingSeekToken = -1;
   private statusOverride = '';
 
   // UI elements
@@ -256,7 +267,9 @@ export class DriveIn {
     this.terrain = opts.terrain;
     this.brand = opts.brand;
     this.videoBase = opts.videoBase.replace(/\/+$/, '');
+    this.isLoop = opts.site.spec.playback === 'loop';
     this.onPlaybackChange = opts.onPlaybackChange;
+    this.onExternalTune = opts.onExternalTune;
     this.onExitScreenView = opts.onExitScreenView;
 
     this.group.name = `Drive-In: ${this.spec.name}`;
@@ -288,7 +301,7 @@ export class DriveIn {
 
     // Big 16:9 cinema screen facing +z_local (toward parking rows & highway)
     const screenDy = this.localDy(DRIVE_IN_LOT.screenV);
-    this.standbyTex = makeStandbyTexture(this.spec.name);
+    this.standbyTex = makeStandbyTexture(this.spec.name, this.isLoop);
     this.screenMat = untoned(new THREE.MeshBasicMaterial({ map: this.standbyTex, toneMapped: false }));
     this.screenMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(DRIVE_IN_LOT.screenWidth, DRIVE_IN_LOT.screenHeight),
@@ -299,7 +312,7 @@ export class DriveIn {
 
     // Roadside props (ticket booth, marquee, entrance/exit gate posts) sit off the graded pad near the highway,
     // so each snaps to terrain.meshHeightAt when fine tiles arrive and carries a buried footing below grade.
-    this.marqueeTex = makeMarqueeTexture(this.spec.name);
+    this.marqueeTex = makeMarqueeTexture(this.spec.name, this.isLoop);
     this.marqueeMat = new THREE.MeshBasicMaterial({ map: this.marqueeTex });
     this.marqueeGeo = new THREE.PlaneGeometry(6.6, 2.8);
     this.buildRoadsideProps(staticMat);
@@ -314,18 +327,33 @@ export class DriveIn {
     this.video.style.cssText = 'position:fixed;left:-2px;top:-2px;width:1px;height:1px;opacity:0.001;pointer-events:none';
     document.body.appendChild(this.video);
 
+    this.video.addEventListener('loadedmetadata', () => {
+      if (this.pendingSeekToken !== this.playToken || this.pendingSeekAt <= 0.5) return;
+      const target = this.pendingSeekAt;
+      this.pendingSeekAt = 0;
+      const dur = this.video.duration;
+      if (Number.isFinite(dur) && dur > 1) {
+        try { this.video.currentTime = Math.min(target, Math.max(0, dur - 0.5)); } catch { /* play from start */ }
+      }
+    });
     this.video.addEventListener('ended', () => {
       if (!this.isPlaying) return;
+      if (this.isLoop && this.films.length) {
+        this.playIndex((this.activeIndex + 1) % this.films.length, { seekAt: 0, autoTune: true, preserveMute: true });
+        return;
+      }
       const finished = this.films[this.activeIndex]?.title ?? 'Film';
       this.stopFilm(`Finished · ${finished}`);
     });
     this.video.addEventListener('pause', () => {
       // External pauses (iOS phone call, Control Center, AirPods removed) release radio/engine hold cleanly.
       if (this.stoppingInternally || !this.isPlaying || this.video.ended) return;
+      if (this.isLoop) this.loopBlocked = true;
       this.stopFilm('Paused');
     });
     this.video.addEventListener('error', () => {
       if (!this.isPlaying) return;
+      if (this.isLoop) this.loopBlocked = true;
       this.stopFilm('Film could not load here');
     });
 
@@ -338,7 +366,8 @@ export class DriveIn {
     if (!document.getElementById('driveInStyle')) {
       document.head.appendChild(Object.assign(document.createElement('style'), { id: 'driveInStyle', textContent: CSS }));
     }
-    this.panel.id = 'driveInPanel';
+    this.panel.className = 'driveInPanel';
+    this.panel.dataset.driveIn = this.spec.id;
     this.panel.hidden = true;
     this.panel.setAttribute('role', 'region');
     this.panel.setAttribute('aria-label', `${this.spec.name} controls`);
@@ -371,6 +400,7 @@ export class DriveIn {
     });
     this.stopBtn.addEventListener('click', ev => {
       if (ev.detail > 0) this.stopBtn.blur();
+      this.userStopped = true;
       this.stopFilm('Stopped');
     });
     this.nextBtn.addEventListener('click', ev => {
@@ -602,7 +632,8 @@ export class DriveIn {
       try {
         let list = await tryRead(listFile);
         if ((!list || !list.length) && listFile !== 'videos.json') list = await tryRead('videos.json');
-        this.films = list ?? [];
+        const loaded = list ?? [];
+        this.films = this.isLoop ? driveInLoopPlaylist(loaded, this.spec.playlist) : loaded;
         this.manifestState = this.films.length ? 'ready' : 'empty';
         if (this.selectedIndex >= this.films.length) this.selectedIndex = 0;
         this.renderFilmButtons();
@@ -636,11 +667,30 @@ export class DriveIn {
     });
   }
 
+  private syncRadioTune(active: boolean): void {
+    if (!this.onExternalTune || !this.isLoop) return;
+    if (!active) {
+      if (this.ownsRadioTune) {
+        this.ownsRadioTune = false;
+        this.onExternalTune(null);
+      }
+      return;
+    }
+    const film = this.films[this.activeIndex];
+    if (!film) return;
+    const { dial, name } = driveInRadioLabel(this.spec);
+    this.ownsRadioTune = true;
+    this.onExternalTune(
+      { dial, name, title: this.needsSoundTap ? `Tap for sound · ${film.title}` : film.title },
+      () => this.unmuteOnGesture(),
+    );
+  }
+
   /**
    * Starts playing a film by index. Called synchronously inside a tap/click/keydown handler
    * so iPhone Safari allows unmuted inline playback without leaving the page.
    */
-  playIndex(index: number): boolean {
+  playIndex(index: number, opts: { seekAt?: number; autoTune?: boolean; preserveMute?: boolean } = {}): boolean {
     if (!this.films.length) {
       this.ensureManifest();
       return false;
@@ -648,19 +698,30 @@ export class DriveIn {
     const idx = ((index % this.films.length) + this.films.length) % this.films.length;
     const film = this.films[idx];
     const token = ++this.playToken;
+    this.userStopped = false;
+    this.loopBlocked = false;
     this.selectedIndex = idx;
     this.activeIndex = idx;
     this.statusOverride = '';
-    this.needsSoundTap = false;
+    const keepMuted = Boolean(opts.preserveMute && this.needsSoundTap);
+    if (!keepMuted) this.needsSoundTap = false;
 
     const url = `${this.videoBase}/${film.file}`;
-    this.video.muted = false;
+    this.video.muted = keepMuted;
     this.video.preload = 'auto';
     if (this.video.getAttribute('src') !== url) {
       this.stoppingInternally = true;
       try { this.video.src = url; } finally { this.stoppingInternally = false; }
     }
-    this.video.currentTime = 0;
+    const seekAt = Number.isFinite(opts.seekAt) && (opts.seekAt ?? 0) > 0.5 ? opts.seekAt! : 0;
+    this.pendingSeekAt = seekAt;
+    this.pendingSeekToken = seekAt > 0 ? token : -1;
+    if (seekAt > 0 && this.video.readyState >= 1 && Number.isFinite(this.video.duration)) {
+      this.pendingSeekAt = 0;
+      try { this.video.currentTime = Math.min(seekAt, Math.max(0, this.video.duration - 0.5)); } catch { /* wait for metadata */ }
+    } else if (seekAt === 0 && this.video.readyState >= 1) {
+      try { this.video.currentTime = 0; } catch { /* play from start */ }
+    }
 
     if (!this.videoTex) {
       this.videoTex = new THREE.VideoTexture(this.video);
@@ -675,6 +736,7 @@ export class DriveIn {
     const wasPlaying = this.isPlaying;
     this.isPlaying = true;
     if (!wasPlaying) this.onPlaybackChange(true);
+    if (opts.autoTune || this.isLoop) this.syncRadioTune(true);
     this.syncUI();
 
     const p = this.video.play();
@@ -684,19 +746,29 @@ export class DriveIn {
         const name = (err as { name?: string } | null)?.name;
         if (name === 'AbortError') return;
         if (name === 'NotAllowedError') {
+          if (keepMuted) {
+            if (this.isLoop) this.loopBlocked = true;
+            this.stopFilm('Tap Play to watch');
+            return;
+          }
           // Strict autoplay policy (e.g. non-gesture call or silent browser): fall back to muted + one-tap sound button.
           this.video.muted = true;
           this.needsSoundTap = true;
+          if (opts.autoTune || this.isLoop) this.syncRadioTune(true);
           const mp = this.video.play();
           if (mp) {
             mp.catch((err2: unknown) => {
               if (!this.isPlaying || this.playToken !== token) return;
-              if ((err2 as { name?: string } | null)?.name !== 'AbortError') this.stopFilm('Could not play film');
+              if ((err2 as { name?: string } | null)?.name !== 'AbortError') {
+                if (this.isLoop) this.loopBlocked = true;
+                this.stopFilm('Could not play film');
+              }
             });
           }
           this.syncUI();
           return;
         }
+        if (this.isLoop) this.loopBlocked = true;
         this.stopFilm('Could not play film');
       });
     }
@@ -705,9 +777,15 @@ export class DriveIn {
 
   /** Unmutes inside a user tap after a NotAllowedError fallback. */
   unmuteOnGesture(): void {
+    if (!this.needsSoundTap && !this.video.muted && this.isPlaying) return;
     const token = ++this.playToken;
+    if (this.pendingSeekToken >= 0 && this.pendingSeekAt > 0.5) {
+      this.pendingSeekToken = token;
+    }
     this.video.muted = false;
     this.needsSoundTap = false;
+    this.loopBlocked = false;
+    if (this.isLoop && this.isPlaying) this.syncRadioTune(true);
     const p = this.video.play();
     if (p) {
       p.catch((err: unknown) => {
@@ -717,16 +795,21 @@ export class DriveIn {
         if (name === 'NotAllowedError') {
           this.video.muted = true;
           this.needsSoundTap = true;
+          if (this.isLoop && this.isPlaying) this.syncRadioTune(true);
           const mp = this.video.play();
           if (mp) {
             mp.catch((err2: unknown) => {
               if (!this.isPlaying || this.playToken !== token) return;
-              if ((err2 as { name?: string } | null)?.name !== 'AbortError') this.stopFilm('Could not play film');
+              if ((err2 as { name?: string } | null)?.name !== 'AbortError') {
+                if (this.isLoop) this.loopBlocked = true;
+                this.stopFilm('Could not play film');
+              }
             });
           }
           this.syncUI();
           return;
         }
+        if (this.isLoop) this.loopBlocked = true;
         this.stopFilm('Could not play film');
       });
     }
@@ -736,11 +819,13 @@ export class DriveIn {
   nextFilm(): boolean {
     if (!this.films.length) return false;
     const next = this.isPlaying ? this.activeIndex + 1 : this.selectedIndex + 1;
-    return this.playIndex(next);
+    return this.playIndex(next, { seekAt: 0, autoTune: this.isLoop });
   }
 
   stopFilm(reason = ''): void {
     this.playToken++;
+    this.pendingSeekAt = 0;
+    this.pendingSeekToken = -1;
     const wasPlaying = this.isPlaying;
     this.isPlaying = false;
     this.activeIndex = -1;
@@ -758,6 +843,7 @@ export class DriveIn {
     // Keep the single VideoTexture instance alive across Stop/Play so r170's requestVideoFrameCallback loop is never duplicated.
     this.screenMat.map = this.standbyTex;
     this.screenMat.needsUpdate = true;
+    this.syncRadioTune(false);
     if (wasPlaying) this.onPlaybackChange(false);
     this.syncUI();
   }
@@ -876,8 +962,17 @@ export class DriveIn {
 
     const carDist = driveInDistance(this.spec, this.site.village, vehicle.x, vehicle.z);
     if (carDist > DRIVE_IN_LEAVE_RANGE) {
+      this.userStopped = false;
+      this.loopBlocked = false;
       if (this.inView) this.setScreenView(false);
       if (this.isPlaying) this.stopFilm('');
+    } else if (this.isLoop && allowUi) {
+      // 24/7 loop theatres start their synced video & auto-tune the car radio as soon as you drive up.
+      this.ensureManifest();
+      if (!this.isPlaying && !this.userStopped && !this.loopBlocked && this.films.length) {
+        const slot = driveInClockAt(this.films, Date.now(), this.spec.clockOffsetSec ?? 0);
+        if (slot) this.playIndex(slot.index, { seekAt: slot.at, autoTune: true });
+      }
     }
 
     const insideLot = allowUi && this.inLot(vehicle) && Math.abs(vehicle.speed) < 6;
@@ -893,6 +988,11 @@ export class DriveIn {
     const showPanel = (insideLot || this.inView) && allowUi;
     if (this.panel.hidden === showPanel) {
       this.panel.hidden = !showPanel;
+    }
+    if (showPanel) {
+      if (this.panel.id !== 'driveInPanel' && !document.getElementById('driveInPanel')) this.panel.id = 'driveInPanel';
+    } else if (this.panel.id === 'driveInPanel') {
+      this.panel.removeAttribute('id');
     }
   }
 
@@ -931,11 +1031,15 @@ export class DriveIn {
     return {
       siteId: this.spec.id,
       siteName: this.spec.name,
+      playback: this.isLoop ? 'loop' : 'demand',
+      radioTuned: this.ownsRadioTune,
       visible: this.group.visible,
       inLot: this.lastInLot,
       screenView: this.inView,
       playing: this.isPlaying,
       muted: this.video.muted,
+      needsSoundTap: this.needsSoundTap,
+      userStopped: this.userStopped,
       playsInline: this.video.playsInline,
       hasPlaysInlineAttr: this.video.hasAttribute('playsinline'),
       hasWebkitPlaysInlineAttr: this.video.hasAttribute('webkit-playsinline'),
@@ -952,8 +1056,8 @@ export class DriveIn {
 
   dispose(): void {
     this.stopFilm();
+    if (this.inView) this.setScreenView(false);
     document.removeEventListener('visibilitychange', this.onVisibility);
-    document.body.classList.remove('driveInView');
     this.video.remove();
     this.panel.remove();
     if (this.videoTex) {

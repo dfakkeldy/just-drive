@@ -18,7 +18,7 @@ import { PortHawkesburySite } from '../web/src/port-hawkesbury-site.ts';
 import { MaryvilleStoreSite } from '../web/src/maryville-store-site.ts';
 import { DepotSite } from '../web/src/depot-site.ts';
 import { DriveInSite } from '../web/src/drive-in-site.ts';
-import { driveInSiteForArea } from '../web/src/drive-in-rules.ts';
+import { driveInSitesForArea } from '../web/src/drive-in-rules.ts';
 import { MabouMainSite } from '../web/src/mabou-main-site.ts';
 import { HistoryScene } from '../web/src/eras/history-scene.ts';
 import { Roads } from '../web/src/roads.ts';
@@ -66,7 +66,7 @@ function sites(area, manifest, list, roads, landmarks, mail) {
   if (area.blackstone) { const box = BlackstoneSite.find(list); if (box) { const site = new BlackstoneSite(box, v); whole.push(site.box); add('house on Blackstone Road', site.clear); } }
   if (area.brookVillage) { const boxes = BrookVillageSite.find(list); if (boxes) { const site = new BrookVillageSite(boxes, v); whole.push(site.box); add('Brook Village', site.clear); } }
   if (area.id === 'mabou') { const site = new MabouMainSite(v); add('Mabou main street', site.clear); filters.push(['Mabou main street', (l) => site.drawn(l)]); }
-  { const diSpec = driveInSiteForArea(area.id); if (diSpec) { const site = new DriveInSite(diSpec, v); whole.push(site.box); add('drive-in', site.clear); } }
+  for (const diSpec of driveInSitesForArea(area.id)) { const site = new DriveInSite(diSpec, v); whole.push(site.box); add('drive-in', site.clear); }
   if (area.colliery && manifest.mid) {
     // main.ts: the drive bounds lie EDGE inside the fine map; mine-site.ts keeps two squares clear at the road's end.
     const EDGE = 120, m = manifest.mid;
