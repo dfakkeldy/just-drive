@@ -27,12 +27,19 @@ export interface PhPlace {
   unpainted?: [number, number, number, number][];
 }
 
+// A column and its pump stand on each island. The whole island blocks the car.
+export const SOUTH_COLUMNS: P2[] = [[-3, -3.6], [3, -3.6], [-3, 3.6], [3, 3.6]];
+const southIslands = SOUTH_COLUMNS.map(([x, z]): PhPlace['rects'][number] => [x-2, x+0.55, z-0.59, z+0.59]);
+
 export const PH_PLACES = {
   // Game 36, 86.6 x 38.2 m. x runs west-north-west along the long side; the front (+z) faces 25 degrees, to Reeves St.
   hardware: { e: 628241.01, n: 5052612.96, az: 295, replaces: [[628241.01, 5052612.96]],
     rects: [[-43.3, 43.3, -19.1, 19.1], [3.4, 19.8, 19.1, 20.7]], unpainted: [[23, 43.3, 19.1, 26.1], [0.2, 3.4, 19.1, 21.4], [19.8, 22.9, 19.1, 21.4]] },
   // The plaza gas bar in the notch of the plaza lot, replacing game 398 (a house guessed from the map). +z faces Reeves St.
   gasBar: { e: 628482, n: 5052627, az: 115, replaces: [[628494.0, 5052628.32]], rects: [[4, 16, -11, -3.5]] },
+  // The south forecourt. +z faces the street. The shop sits east of the canopy centreline.
+  southGas: { e: 628525.3, n: 5052549.5, az: 296, replaces: [[628526.82, 5052548.6], [628525.85, 5052537.09]],
+    rects: [[-13.5, 1.6, -19.2, -9.4], ...southIslands] },
   // Game 103 with its wings 3073 and 3074: the showroom at the west end, the service wing behind. +z faces Paint St.
   dealerA: { e: 629993.67, n: 5052957.48, az: 109, replaces: [[629993.67, 5052957.48]],
     rects: [[-29, -9.7, -14.6, 16.8], [-9.7, 5.3, -14.2, -6.9], [5.3, 31.7, -14.1, -1.4]] },
@@ -140,6 +147,11 @@ export type LotName = keyof typeof PH_LOTS;
 /** Asphalt and concrete pads drawn over grass where a forecourt has no lot polygon: [place, x0, x1, z0, z1, kind]. */
 export const PH_PADS: [PlaceName, number, number, number, number, 'asphalt' | 'concrete'][] = [
   ['gasBar', -15, 20, -14, 15, 'asphalt'], ['gasBar', -9, 9, 0.5, 11.5, 'concrete'],
+  // The forecourt wraps around the west wall and meets the concrete slab at its edges.
+  ['southGas', 1.6, 13, -19.2, -9.4, 'asphalt'],
+  ['southGas', -17, -6, -9.4, 10, 'asphalt'], ['southGas', 6, 14, -9.4, 10, 'asphalt'],
+  ['southGas', -6, 6, -9.4, -6, 'asphalt'], ['southGas', -6, 6, 6, 10, 'asphalt'],
+  ['southGas', -6, 6, -6, 6, 'concrete'],
   ['eastGas', -20, 20, -24, 14, 'asphalt'], ['eastGas', -9, 9, -4.5, 6.5, 'concrete'],
   ['dealerB', -37.5, -19.5, -7, 18.5, 'asphalt'], ['dealerB', -19.5, 23, 18.5, 26, 'asphalt'],
 ];
@@ -167,7 +179,7 @@ export const PLACE_VEHICLES: [PlaceName, number, number, number, 0 | 1 | 2, numb
 /** What builds together: each group is one build and one mesh per surface pattern. */
 export const PH_GROUPS = {
   reeves: { places: ['hardware'], lots: ['P6'], items: [PH_SIGNS.hardwarePylon.at, PH_ITEMS.hardwareHydrant] },
-  plaza: { places: ['gasBar'], lots: ['P5'], items: [PH_SIGNS.plazaPylon.at] },
+  plaza: { places: ['gasBar', 'southGas'], lots: ['P5'], items: [PH_SIGNS.plazaPylon.at] },
   eastNorth: { places: ['dealerA', 'eastGas'], lots: ['P3', 'P4'], items: [PH_SIGNS.dealerAPylon.at] },
   eastSouth: { places: ['dealerB'], lots: ['P2'], items: [PH_SIGNS.dealerBPylon.at, PH_SIGNS.bigBoxPylon.at] },
   garage: { places: ['garage'], lots: [], items: [...PH_ITEMS.garageLamps, ...GARAGE_APRON.flat()] },
@@ -535,7 +547,8 @@ export const CART_BAY_POSTS = [0.3, 3.3, 19.9, 22.8];
 /** The gas bars' curbed beds with young trees (local x, z). */
 export const GAS_TREES: Partial<Record<PlaceName, P2[]>> = { gasBar: [[-12.5, 12.5], [17, 12.5]], eastGas: [[-16, -18], [16, -18]] };
 /** Service drops whose building the models replace: the replacement end (place, local x, z) and attachment height. */
-const DROP_ENDS: Record<number, [PlaceName, number, number, number]> = { 36: ['hardware', -32.7, -19.1, 3.2], 398: ['gasBar', 16, -7.25, 3.6] };
+const DROP_ENDS: Record<number, [PlaceName, number, number, number]> = { 36: ['hardware', -32.7, -19.1, 3.2], 398: ['gasBar', 16, -7.25, 3.6],
+  541: ['southGas', 1.6, -10.2, 3.5], 542: ['southGas', 1.6, -17.8, 3.5] };
 /** Re-aim the service drops of replaced buildings at the models (a wire must not end in the air). */
 export function aimDrops<T extends { building: number; x: number; y: number; height: number; ground: number | null; groundX: number; groundY: number }>(drops: T[]): T[] {
   return drops.map(d => {
