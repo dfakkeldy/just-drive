@@ -13,7 +13,6 @@ import { causeway, deckLight, pocketWatch, stageLight, type StageLight } from '.
 
 interface ConcertHost extends FerryHost {
   green: GranvilleGreen;
-  height: (x: number, z: number) => number | null;
   light: StageLight;
   pause: () => void;
   canEnter: () => boolean;
@@ -23,7 +22,7 @@ interface ConcertHost extends FerryHost {
 // The show keeps its scenery until the audience leaves the Green. A replay has a fresh
 // walk, wash and recording. Nothing belonging to the hull or the stage is disposed here.
 function scenery(host: ConcertHost) {
-  const view = greenView(host.camera, host.village, host.height);
+  const view = greenView(host.camera, host.green.village, host.green.groundAt);
   host.scene.add(view.frame);
   const fly = lawn(view.frame), fans = audience(view.frame);
   const set = new THREE.Group();
@@ -81,7 +80,7 @@ export function trainConcert(host: ConcertHost) {
     old = { eye: camera.position.clone(), aim: camera.quaternion.clone(), fov: camera.fov, near: camera.near };
     host.hold(true);
     art = scenery(host);
-    art.view.aim(green.stageFloor);
+    art.view.aim(green.floorY);
     art.view.frame.visible = false;
     show('loading');
   }
@@ -96,7 +95,7 @@ export function trainConcert(host: ConcertHost) {
   }
   function backToGreen() {
     sound?.stop(); sound = null; ride = null;
-    art!.view.aim(green.stageFloor);
+    art!.view.aim(green.floorY);
     art!.stage(); ui.steam(0);
     idle = 0;
     show('green');
@@ -134,8 +133,8 @@ export function trainConcert(host: ConcertHost) {
     if (!art || host.paused()) return;
     green.update(camera.position, performance.now());
     if (phase === 'loading') {
-      art.view.aim(green.stageFloor);
-      if (green.stageFloor === null) return;
+      art.view.aim(green.floorY);
+      if (green.floorY === null) return;
       backToGreen();
     }
     const t = sound ? cueTime(sound.song.currentTime) : 0;
@@ -151,7 +150,7 @@ export function trainConcert(host: ConcertHost) {
       ride.setCrossing(passage(t)); ride.update(dt); art.perform(s, ride);
       if (phase !== 'arrival' && sound?.song.ended) show('arrival');
     } else {
-      art.view.aim(green.stageFloor);
+      art.view.aim(green.floorY);
       idle += dt;
       art.opening(sound ? s : score(idle % .8), !sound && returned);
     }

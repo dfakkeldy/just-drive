@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { open, sleep, exitCheck } from './cdp.mjs';
 
 const [out, url] = process.argv.slice(2);
-const area = new URL('/?site=just&mode=explore&area=pointtupper&style=poster&weather=clear&playerDate=2026-05-14&playerTime=15:30&res=1', url);
+const area = new URL('/?mode=explore&area=pointtupper&style=poster&weather=clear&playerDate=2026-05-14&playerTime=15:30&res=1', url);
 const page = await open(area + '&test=1');
 const { send, read } = page, reports = [];
 const state = () => read(`(() => {
@@ -18,7 +18,7 @@ const state = () => read(`(() => {
     ended:song?.ended, context:mix?.meter.context.state, peak:Math.max(...wave.map(Math.abs)), drums:mix?.snare.gain.value,
     whistle:mix?.whistle.gain.value, train:scene.getObjectByName('Night train')?.visible, lamps,
     paused:!document.querySelector('#pauseScreen').hidden, walk:deck?.walker, gaze:deck?.gaze,
-    progress:deck?.progress, vessel:deck?.root.position.toArray(), floor:g.stageFloor,
+    progress:deck?.progress, vessel:deck?.root.position.toArray(), floor:g.floorY,
     car:[v.x,v.z,v.heading], near:c.near, eye:c.position.toArray(), ground:terrain.failed,
     station:radio?.tunedDial, quiet:radio?.audio.paused, held:radio?.held, aboard:document.body.classList.contains('aboard') };
 })()`);
@@ -54,10 +54,23 @@ async function run(phone) {
   const size = (width,height) => send('Emulation.setDeviceMetricsOverride', {width,height,deviceScaleFactor:1,mobile:phone});
   await size(phone ? 390 : 1280,phone ? 844 : 800);
   await send('Emulation.setTouchEmulationEnabled', {enabled:phone, maxTouchPoints:5});
-  const address = area + '&test=train' + (phone ? '&touch=1&q=low&view=seat' : '&q=high');
-  await page.navigate(address);
+  const address = new URL(area);
+  address.searchParams.set('test','train');
+  if (phone) {
+    // Just Drive uses a path for its area, its own radio list and a permanent page title.
+    address.hostname = 'localhost'; address.pathname = '/pointtupper';
+    address.searchParams.delete('area');
+    address.search += '&site=just&touch=1&q=low&view=seat';
+    await send('Page.navigate', {url:address.href});
+    for (let i = 0; i < 240; i++) {
+      await sleep(500);
+      if (await read(`location.href===${JSON.stringify(address.href)} && document.documentElement.dataset.mmmReady==='true'`)) break;
+    }
+    assert.equal(await read('document.title'), 'Just Drive: Point Tupper and Port Hawkesbury');
+  } else await page.navigate(address + '&q=high');
   const green = await until(p => p.phase === 'green' && p.held, 'real stage and radio');
   assert.ok(green.floor > 0 && green.quiet);
+  assert.equal(await read('mmm.radio.storageKey'), phone ? 'mmm.radio.just' : 'mmm.radio');
   assert.equal(await read("document.querySelector('vite-error-overlay,#gameError:not([hidden])')===null && !!document.querySelector('#c')"),true);
   await shot('green');
   const play = () => tap('#trainConcert .action',phone);
@@ -147,7 +160,7 @@ async function run(phone) {
   const car = await until(p=>p.phase==='car' && !p.held && (!p.station || !p.quiet),'radio and drive return');
   assert.equal(car.ground,0);
   assert.deepEqual(car.car,green.car); assert.equal(car.station,green.station);
-  assert.equal(car.near,phone?.45:.3);
+  assert.equal(car.near,phone ? .45 : .3);
   assert.ok(await read("!mmm.scene.getObjectByName('Granville Green • concert') && !mmm.scene.getObjectByName('Night train')"));
   await shot('drive');
   await tap('#trainConcert .invite',phone);
@@ -155,6 +168,21 @@ async function run(phone) {
   await play(); await until(p=>p.playing,'early exit during intro');
   await tap('#trainConcert .exit',phone);
   await until(p=>p.phase==='green' && !p.playing,'cancel opening');
+  if (!phone) {
+    await send('Network.enable');
+    await send('Network.setCacheDisabled',{cacheDisabled:true});
+    await send('Network.setBlockedURLs',{urls:['*the-train-came-over-on-a-boat.mp3*']});
+    await play();
+    await until(p=>p.phase==='green' && !p.playing,'missing song returns to the lawn');
+    assert.equal(await read("document.querySelector('#trainConcert .status').hidden"),false);
+    await send('Network.setBlockedURLs',{urls:[]});
+    await send('Network.setCacheDisabled',{cacheDisabled:false});
+    await play(); await until(p=>p.playing && p.peak>.001,'recover after missing song');
+    await read('mmm.ferry.sound.song.pause()');
+    await until(p=>p.paused && !p.playing,'external audio interruption');
+    await press('Escape'); await until(p=>p.playing,'resume interrupted song');
+    await press('Escape'); await until(p=>p.phase==='green','leave on Escape');
+  }
   await tap('#trainConcert .exit',phone);
   await until(p=>p.phase==='car' && !p.held,'leave after cancel');
   reports.push({name,green,intro,first,still,paused,night,train,solo,arrived,lawn,again,walked,car});

@@ -4637,10 +4637,9 @@ if (import.meta.env.DEV && ['ferry', 'train'].includes(params.get('test') ?? '')
   if (params.get('test') === 'ferry') {
     const { rehearseFerry } = await import('./ferry-rehearsal');
     ferry = rehearseFerry(host, canEnter, hold);
-  } else if (granvilleGreen) {
+  } else if (granvilleGreen && !params.has('show')) {
     const { trainConcert } = await import('./train-concert');
     ferry = trainConcert({ ...host, green: granvilleGreen, canEnter, hold,
-      height: (x, z) => terrain.constructionHeightAt(x, z) ?? terrain.heightAt(x, z),
       pause: () => { if (pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
       light: { sunColor, skyColor, sunDir, haze: shared.fogDensity },
     });

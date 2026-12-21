@@ -46,7 +46,7 @@ function mix(ctx: AudioContext, song: HTMLAudioElement) {
   const wind = wash(360, -.28), sea = wash(1280, .31), steam = wash(4800, -.1);
   const whistle = ctx.createGain();
   whistle.gain.value = 0;
-  for (const hz of [233, 291, 350, 467]) {
+  for (const hz of [233, 291, 350, 467, 698]) {
     const pipe = ctx.createOscillator();
     pipe.frequency.value = hz;
     pipe.connect(whistle); pipe.start();
@@ -71,7 +71,7 @@ function mix(ctx: AudioContext, song: HTMLAudioElement) {
     ease(wind, at ? .019 + y * .0035 : 0);
     ease(sea, (at?.sea ?? 0) * (.032 + .014 * Math.sin(s.t * 2.41)));
     ease(steam, .048 * s.steam + .021 * (at?.steam ?? 0));
-    ease(whistle.gain, .012 * s.whistle);
+    ease(whistle.gain, .021 * s.whistle);
     ease(answer.gain, .14 * phrase(s.t, 140.1, 141.25, .15));
   }
   return { update, meter, output, pan, music, snare, whistle };

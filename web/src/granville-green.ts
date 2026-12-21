@@ -103,15 +103,14 @@ export class GranvilleGreen {
   built = false;
   triangles = 0;
   private disposed = false;
-  private floorY: number | null = null;
-  /** The show's origin. It is known once the fine land under the stage arrives. */
-  get stageFloor(): number | null { return this.floorY; }
+  /** The stage floor's world height once built (the show on the stage stands on it: granville-show.ts). */
+  floorY: number | null = null;
   private nextCheck = 0;
   private readonly probes: { x: number; z: number }[];
   private readonly disposables: { dispose(): void }[] = [];
 
   constructor(
-    private readonly village: readonly [number, number],
+    readonly village: readonly [number, number],
     private readonly terrain: Terrain,
     private readonly low: boolean,
   ) {
@@ -124,7 +123,8 @@ export class GranvilleGreen {
     this.probes = [this.centre, pt(greenToMap(0, 6.2)), pt([GRANVILLE_GREEN.benches[0].e, GRANVILLE_GREEN.benches[0].n]), pt(fence[0]), pt(fence[fence.length - 1])];
   }
 
-  private groundAt = (x: number, z: number): number | null => this.terrain.constructionHeightAt(x, z) ?? this.terrain.heightAt(x, z);
+  /** World ground height, or null where no land has loaded. */
+  readonly groundAt = (x: number, z: number): number | null => this.terrain.constructionHeightAt(x, z) ?? this.terrain.heightAt(x, z);
 
   roofAt(x: number, z: number): number {
     if (this.disposed) return -Infinity;

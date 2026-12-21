@@ -74,7 +74,7 @@ export function score(t: number) {
     night: phrase(t, 57.3, 66.8, 4.6),
     sunset: ease(t, 112, 121),
     steam: phrase(t, 5.5, 6.1, 1.25),
-    whistle: phrase(t, 108.8, 109.75, .65) + .35 * phrase(t, 110.6, 111.1, .7),
+    whistle: phrase(t, 108.8, 109.75, .65) + .55 * phrase(t, 110.86, 111.85, .76),
     pack: ease(t, 141.2, 143.94),
   };
 }
