@@ -3,6 +3,7 @@
 // exactly the text it always did. So nothing here is in any shader until `cloudReflections` or `untoned` is called.
 
 import * as THREE from 'three';
+import { ART } from './art-style-choice';
 import { FINISH } from './finish-choice';
 
 export const CLOUD_HEIGHT = 1700, CLOUD_CLEAR = 0.50;   // metres up; how much of the sky stays clear (0 to 1)
@@ -82,7 +83,7 @@ export function untoneColor(color: THREE.Color, exposure: number): THREE.Color {
  * does nothing, and the material is the one main always had. Call it after the material's own `onBeforeCompile` is set.
  */
 export function untoned<M extends THREE.Material>(material: M, exposure = 0.55): M {
-  if (!FINISH.mode) return material;
+  if (!FINISH.mode || ART) return material;
   const before = material.onBeforeCompile, key = material.customProgramCacheKey;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Road, Roads } from './roads';
+import { artTag } from './art-tags';
 import type { Terrain } from './terrain';
 
 export type RoadSignKind =
@@ -1054,6 +1055,7 @@ export class RoadSigns {
       alphaTest: 0.5,
       side: THREE.FrontSide,
     });
+    artTag(this.material, 'sign');
     return true;
   }
 

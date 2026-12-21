@@ -150,6 +150,7 @@ export class Radio extends RadioPlayer {
   private readonly dial = document.createElement('b');
   private readonly song = document.createElement('span');
   private indoors = false;
+  private externalHold = false;
   private playing = false;
   /** Music is really coming out now, turned up: the driving sounds duck under it. */
   get audible(): boolean { return this.playing && this.level() > 0; }
@@ -542,8 +543,15 @@ export class Radio extends RadioPlayer {
     this.chip.classList.add('droneRadioHide');
   }
 
-  /** Stops the sound while the carrier is indoors or the page is hidden, and picks the station up again after. */
-  private hold(): void { this.setHeld(this.indoors || document.hidden); this.sound(); }
+  /** Temporarily yields the car radio to another audio source (such as a drive-in film) without altering the station. */
+  setExternalHold(held: boolean): void {
+    if (held === this.externalHold) return;
+    this.externalHold = held;
+    this.hold();
+  }
+
+  /** Stops the sound while the carrier is indoors, another media plays, or the page is hidden, and picks the station up again after. */
+  private hold(): void { this.setHeld(this.indoors || this.externalHold || document.hidden); this.sound(); }
 
   protected override label(): void {
     this.expandedUntil = performance.now() + 4000;

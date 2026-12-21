@@ -16,6 +16,7 @@
 //                               samples without canvasAA=0, four edge samples without finishSamples=0. On any device.
 //   clouds=0|1, canvasAA=0|1, finishSamples=0|2|4   change one part of whichever of the two is running.
 
+import { ART } from './art-style-choice';
 import { readDetail, SAVE_BLOCKED } from './detail';
 import { qualityStore } from './quality-store';
 
@@ -54,10 +55,16 @@ export function savedFinish(): boolean {
   return qualityStore().read(KEY) !== '0';
 }
 
-/** `low` and `touch` are the page's detail and device; `saved` is the switch (false = turned off). */
-export function finishChoice(params: URLSearchParams, touch: boolean, low: boolean, saved: boolean): FinishChoice {
+/** `low` and `touch` are the page's detail and device; `saved` is the switch (false = turned off). An art style (`art`)
+ * takes the pass for its outline and draws its own clouds. Phones, touch and Low detail go without, as in today's look: the
+ * pass is one draw and two pictures over the phone's limits. finish=1 shows it there; finish=0 takes it away anywhere. */
+export function finishChoice(params: URLSearchParams, touch: boolean, low: boolean, saved: boolean, art = false): FinishChoice {
   const asked = params.get('finish');
   const offered = !touch && !low;
+  if (art) {
+    const on = asked === '1' || offered && asked !== '0';
+    return { mode: on ? 'on' : null, offered: false, samples: on ? 0 : undefined, low, clouds: false, canvasSamples: !on && !low, oneSample: on && !low };
+  }
   const flagged: FinishMode | null = asked === '1' ? 'on' : asked === '2' ? 'small' : asked === 'ao' || asked === 'plain' ? asked : null;
   const byDefault = asked === null && offered && saved;
   const mode = byDefault ? 'on' : flagged;
@@ -100,7 +107,7 @@ export const FINISH: FinishChoice = (() => {
     const params = new URLSearchParams(location.search);
     const touch = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
     const q = params.get('q'), detail = readDetail();
-    const choice = finishChoice(params, touch, q ? q === 'low' : detail === 'low' || touch && detail !== 'high', savedFinish());
+    const choice = finishChoice(params, touch, q ? q === 'low' : detail === 'low' || touch && detail !== 'high', savedFinish(), ART !== null);
     return choice.mode !== null && params.get('finish') === null && !brightPictures() ? OFF : choice;
   } catch { return OFF; }
 })();

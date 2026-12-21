@@ -5,9 +5,9 @@ import { readFile } from './store';
 import type { Terrain } from './terrain';
 
 /** Set by main.ts before the trees are made. `leafy` is a test (?leaves=1): crowns get light and dark leaf clumps, and a
- * warm glow where the sun is behind them. `oneSample`: the picture has one sample for each pixel (finish-choice.ts).
+ * warm glow where the sun is behind them. `art`: an art style paints the leaves. `oneSample`: the picture has one sample for each pixel (finish-choice.ts).
  * (Not an import of that choice: tools/art-shots.sh --stats runs this file alone.) */
-export const treeLook = { leafy: false, oneSample: false };
+export const treeLook = { leafy: false, oneSample: false, art: false };
 
 const TILE = 256;   // metres: tree tiles match the level 8 terrain tiles
 const RECORD = 8;
@@ -392,6 +392,8 @@ export class Trees {
     this.nearMaterial = this.material.clone();
     // A camera beneath or inside a leaf mass still sees a solid underside.
     this.nearMaterial.side = THREE.DoubleSide;
+    // An art style paints leaves from its own set of colours. (A clone does not take over `defines`.)
+    if (treeLook.art) for (const material of [this.material, this.farMaterial, this.nearMaterial]) material.defines = { ART_TREE: '' };
     this.farDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.nearDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.prepare(this.farMaterial, false, false, cover);
