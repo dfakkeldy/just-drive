@@ -1,6 +1,6 @@
 import type { Building } from './buildings';
 import type { Solid } from './parked';
-import type { GroupName, P2, PortHawkesburySite } from './port-hawkesbury-site';
+import { YELLOW_SHOPS, type GroupName, type P2, type PortHawkesburySite } from './port-hawkesbury-site';
 import { strips } from './site-solids';
 import { Face, frameToMap, v, type Frame } from './site-kit';
 import type { Kit } from './port-hawkesbury';
@@ -15,7 +15,7 @@ const shops: P2 = [628706.53, 5052416.54];
 const branch = { glass: [628574.11, 5052579.14], rear: [628583.55, 5052593.08] } satisfies Record<string, P2>;
 const north = {
   market: [628356.14, 5052725.98],
-  yellow: [628887.2, 5052442.68], diner: [628543.41, 5052613.47],
+  diner: [628543.41, 5052613.47],
 } satisfies Record<string, P2>;
 export function frontPoints(name: GroupName): P2[] {
   if (name === 'reeves') return [...Object.values(hall), ...Object.values(branch)];
@@ -35,7 +35,7 @@ const envelopes = new Map<P2, [number, number, number, number?, number?]>([
   [hotel.rooms, [73.17, 15.83, 119]], [hotel.entry, [17.15, 6.74, 119]],
 ]);
 envelopes.set(north.market, [60.96, 44.84, 24.96, 7.32, 7.9]);
-envelopes.set(north.yellow, [33, 22.8, 112, 3.56, 6.78]);
+envelopes.set(YELLOW_SHOPS, [33, 22.8, 112, 3.56, 6.78]);
 envelopes.set(north.diner, [30.58, 13.55, 22, 3.94, 5.38]);
 const warned = new Set<GroupName>();
 
@@ -76,6 +76,7 @@ export function frontBoxSolids(site: PortHawkesburySite, walls: Building[]): Sol
   add('plaza', [shops], [shops]);
   add('reeves', Object.values(branch), Object.values(branch));
   for (const p of Object.values(north)) add('plaza', [p], [p]);
+  add('yellowShops', [YELLOW_SHOPS], [YELLOW_SHOPS]);
   return out;
 }
 
@@ -646,7 +647,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
   }
 
   function yellowShops() {
-    const b = find(north.yellow);
+    const b = find(YELLOW_SHOPS);
     if (!b) return;
     const yellow = 0xdfbc69, shutter = 0x973631, awning = 0xb62322;
     const L = cladding(b,0,yellow,stone), h = b.eave-0.21;
@@ -785,6 +786,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
       }
     }
   }
-  if (name === 'plaza') { grocery(); yellowShops(); restaurant(); }
+  if (name === 'plaza') { grocery(); restaurant(); }
+  if (name === 'yellowShops') yellowShops();
   return solids;
 }

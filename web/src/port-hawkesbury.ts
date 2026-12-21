@@ -2,7 +2,7 @@
  * Port Hawkesbury, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and map
  * positions only: no picture pixels, and no names, sign words, numbers, logos or brand colours. Every sign is blank.
  *
- * Five groups (the Reeves St hardware store and its lot, the Reeves St plaza lot and gas bar, the east plaza north and
+ * Six groups (the Reeves St hardware store and lot, plaza and gas bar, yellow shops, the east plaza north and
  * south of Paint St, the corner garage) each build once, when the camera is near and the finest land under them is in
  * memory. Built groups that stand together (the Reeves St side with the garage, the east plaza) share one mesh per
  * surface pattern, one for the lot paint and one for the parked vehicles (baked: they never move), so a second group in
@@ -646,10 +646,10 @@ function bigBoxPylon(k: Kit, sign: Sign): void {
 
 // ---- the runner ------------------------------------------------------------------------------------------------------
 /**
- * Groups that stand together share their meshes: the Reeves St side with the corner garage (within 600 m of each
- * other) and the east plaza north and south of Paint St. A cluster's meshes stay small enough to be culled as a whole.
+ * Groups that stand together share their meshes: the Reeves St side with the corner garage, and the east plaza
+ * north and south of Paint St. A cluster's meshes stay small enough to be culled as a whole.
  */
-export const PH_CLUSTER: Record<GroupName, 'west' | 'east'> = { reeves: 'west', plaza: 'west', garage: 'west', eastNorth: 'east', eastSouth: 'east' };
+export const PH_CLUSTER: Record<GroupName, 'west' | 'east'> = { reeves: 'west', plaza: 'west', garage: 'west', yellowShops: 'west', eastNorth: 'east', eastSouth: 'east' };
 type ClusterName = (typeof PH_CLUSTER)[GroupName];
 interface Cluster { models: Map<Tex | null, THREE.Mesh>; decal: THREE.Mesh; vehicles: THREE.Mesh; parked: ParkedVehicles | null; near: string }
 
@@ -703,9 +703,7 @@ export class PortHawkesbury implements HandBuiltPlace {
     if (!this.pending.length || this.loading || now < this.nextProbe) return;
     const reach = this.low ? 380 : 520;
     for (const item of [...this.pending]) {
-      // A street front can be farther from the lot centre than the phone's load radius.
-      if (Math.hypot(view.x - item.x, view.z - item.z) > reach + 150 &&
-          !item.probes.some(p => Math.hypot(view.x - p.x, view.z - p.z) <= reach + 150)) continue;
+      if (Math.hypot(view.x - item.x, view.z - item.z) > reach + 150) continue;
       if (item.probes.some(p => this.terrain.levelAt(p.x, p.z) < 8)) continue;
       const fallback = this.terrain.constructionHeightAt(item.x, item.z);
       if (fallback === null) continue;

@@ -13,7 +13,9 @@ import {readWalkPlan,restoreSelectedWalk} from '../web/src/sidewalks-cache.ts';
 import {piecePolygon,overlaps} from '../web/src/sidewalk-layout.ts';
 import {Kit} from '../web/src/site-kit.ts';
 import {frontBoxSolids,frontPoints,streetFronts} from '../web/src/port-hawkesbury-fronts.ts';
-import {PortHawkesbury,buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
+import {roadStart} from '../web/src/area.ts';
+import {TRUCK_SPEC} from '../web/src/truck.ts';
+import {PortHawkesbury,buildGroup,groupPoints,PH_CLUSTER} from '../web/src/port-hawkesbury.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const AREA='data/baked/areas/pointtupper/';
 const manifest=read(AREA+'manifest.json'),site=new PortHawkesburySite(manifest.village);
@@ -192,7 +194,7 @@ assert.match(modern,/new part\.PortHawkesbury\([^;]*mappedBuildings, drawnBuildi
 globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},createLinearGradient:()=>({addColorStop(){}}),
  getImageData:()=>({data:new Uint8ClampedArray([255,255,255,255])})})})};
 const secondPair=b=>[39,3169,3171].includes(b.id);
-const northIds=[3178,17,544],northFront=b=>northIds.includes(b.id);
+const northIds=[3178,544,17],northFront=b=>northIds.includes(b.id);
 const earlier=walls.filter(b=>!northFront(b)),original=earlier.filter(b=>!secondPair(b));
 const pairs=[
  {label:'hall and hotel',limit:[2500,7000],only:original,combined:original,
@@ -214,11 +216,11 @@ for(const low of [true,false]){
  const fronts=[
   ['reeves',[3276,3274,206,3275,3277,3279],[3276,3274,206,3275,3277,3279]],
   ['plaza',[100,3071],[100,3071]],['plaza',[39],[39]],['reeves',[3171,3169],[3171,3169]],
-  ...northIds.map(id=>['plaza',[id],[id]]),
+  ...northIds.map(id=>[id===17?'yellowShops':'plaza',[id],[id]]),
  ];
  const groups=fronts.map(([,,ids])=>ids.flatMap(boxStrips));
  assert.deepEqual(place.solids.slice(site.solids.length),groups.flat(),'only the dressed boxes');
- if(low)for(const name of ['reeves','plaza']){
+ if(low)for(const name of ['reeves','plaza','yellowShops']){
   const warn=console.warn;let warnings=0;
   try{
    console.warn=()=>warnings++;
@@ -244,6 +246,42 @@ for(const low of [true,false]){
  const surveyed=[...poles,...plan.poleMoves.map(p=>p.to)];
  for(const pair of pairs)checkPair(low,pair,walks,surveyed,place);
 }
+// Level eight is available only when LOW splits its parent tile.
+function lowLevel(pt,x,z){
+ const w=2*size;
+ const gap=toMapW(x,z).map((v,i)=>{
+  const start=manifest.origin[i]+w*Math.floor((v-manifest.origin[i])/w);
+  return Math.max(0,start-pt[i],pt[i]-start-w);
+ });
+ return Math.hypot(...gap)<w*1.15?8:7;
+}
+async function startGroups(){
+ const pose=roadStart(roads.map(r=>({kind:r.kind,pts:r.pts.map(([e,n])=>[e-V[0],V[1]-n])})));
+ const back=TRUCK_SPEC.chase.back,view={x:pose.x-back*Math.sin(pose.heading),z:pose.z+back*Math.cos(pose.heading)};
+ const pt=toMapW(view.x,view.z),started=new Set();
+ const centers=Object.keys(PH_GROUPS).map(name=>{
+  const points=groupPoints(name),mid=i=>{const a=points.map(p=>p[i]);return (Math.min(...a)+Math.max(...a))/2;};
+  return {name,...site.world(mid(0),mid(1))};
+ });
+ // The loader samples the group centre before requesting paved tiles or laying out a lot.
+ const terrain={exag:1,seaLevel:0,levelAt:(x,z)=>lowLevel(pt,x,z),paved:{treeMask:async key=>tiles.get(key)??null},
+  constructionHeightAt(x,z){
+   const c=centers.find(c=>c.x===x&&c.z===z);
+   if(c)started.add(c.name);
+   return ground(x,z);
+  }};
+ const scene=new PortHawkesbury(site,terrain,true,roads,baked,walls);
+ for(let t=0;t<10000;t+=500){
+  scene.update(view,t);
+  await new Promise(resolve=>setImmediate(resolve));
+ }
+ const expected=['reeves','plaza']; // Point Tupper truck chase view on main.
+ assert.deepEqual([...started],expected,'LOW group start order');
+ assert.deepEqual(scene.names,expected,'LOW groups built at the start');
+ console.log('Point Tupper LOW start',scene.names);
+}
+await startGroups();
+
 // Start a fresh LOW scene at each road sample. Inspect the merged mesh, since
 // the box collision exists even when the front never loads.
 function coldShops(){
@@ -253,23 +291,16 @@ function coldShops(){
  const approach=reeves.filter(p=>distance(p)>300&&distance(p)<=330);
  const close=reeves.filter(p=>distance(p)<=60);
  assert.ok(approach.length>=3&&close.length>=3,'Reeves Street before and beside the shops');
- // On Rose Street the shop probe is in range while the plaza centre is still too far away.
+ // On Rose Street the shop centre is in range while the plaza centre is still too far away.
  const outer=near.filter(r=>r.name==='Rose Street').flatMap(r=>r.pts).find(p=>distance(p)>525&&distance(p)<=530);
- assert.ok(outer,'outer LOW probe range');
+ assert.ok(outer,'outer LOW load range');
  const points=[outer,...approach,...close];
  for(const pt of points){
-  // Level eight is available only when LOW splits its parent tile.
-  function levelAt(x,z){
-   const w=2*size;
-   const gap=toMapW(x,z).map((v,i)=>{
-    const start=manifest.origin[i]+w*Math.floor((v-manifest.origin[i])/w);
-    return Math.max(0,start-pt[i],pt[i]-start-w);
-   });
-   return Math.hypot(...gap)<w*1.15?8:7;
-  }
-  const terrain={exag:1,seaLevel:0,constructionHeightAt:ground,levelAt};
+  const terrain={exag:1,seaLevel:0,constructionHeightAt:ground,levelAt:(x,z)=>lowLevel(pt,x,z)};
   const scene=new PortHawkesbury(site,terrain,true,roads,baked,walls);
-  for(let t=0;t<5000&&!scene.built.has('plaza');t+=500)scene.update(site.world(...pt),t);
+  for(let t=0;t<5000&&!scene.built.has('yellowShops');t+=500)scene.update(site.world(...pt),t);
+  assert.ok(scene.built.has('yellowShops'),'the shop group loads independently');
+  if(approach.includes(pt))assert.ok(scene.built.has('plaza'),'both fronts share the west cluster on approach');
   const mesh=scene.group.getObjectByName('ph-west-paint');
   assert.ok(mesh?.visible,`missing LOW frontage at ${pt}`);
   const pos=mesh.geometry.attributes.position;
@@ -317,7 +348,8 @@ function checkPair(low,pair,walks,surveyed,place){
  for(const [name,id,minGrounded] of pair.sites){
   const land={walls:pair.only,exag:1,seaLevel:0};
   const anchor=byId(id),floor=anchor.floorGround??anchor.ground;
-  const kit=new Kit(low,V,ground,true),solids=streetFronts(kit,name,site,land);
+  const names=pair.north?[name,'yellowShops']:[name];
+  const kit=new Kit(low,V,ground,true),solids=names.flatMap(n=>streetFronts(kit,n,site,land));
   assert.deepEqual([...kit.parts.keys()],[null],'only the existing paint material');
   const parts=kit.parts.get(null),counts=parts.reduce((sum,g)=>sum+g.attributes.position.count/3,0);
   const vertices=g=>Array.from({length:g.attributes.position.count},(_,i)=>{
@@ -604,7 +636,14 @@ function checkPair(low,pair,walks,surveyed,place){
   streetFronts(raised,name,site,{...land,exag:1.5,seaLevel:2});
   const first=vertices(raised.parts.get(null)[0]);
   assert.ok(Math.abs(Math.min(...first.map(p=>p[2]))-(2+(floor-2)*1.5+(pair.north?0.34:0)))<0.002,'floor follows the exaggerated land');
-  const build=fronts=>buildGroup(name,site,ground,low,roads,baked,paved,{},true,fronts);
+  // Count draws after the groups join their cluster's mesh for each material.
+  const build=fronts=>{
+   const groups=names.map(n=>buildGroup(n,site,ground,low,roads,baked,paved,{},true,fronts));
+   assert.ok(names.every(n=>PH_CLUSTER[n]===PH_CLUSTER[name]));
+   const models=new Set(groups.flatMap(g=>[...g.models.keys()]));
+   return {models,meshes:models.size+Number(groups.some(g=>g.decal)),solids:groups.flatMap(g=>g.solids),
+    triangles:groups.reduce((n,g)=>n+g.triangles,0)};
+  };
   const before=build(pair.previous&&{...land,walls:pair.previous}),after=build({...land,walls:pair.combined});
   assert.deepEqual([...before.models.keys()],[...after.models.keys()]);
   assert.deepEqual(after.solids.slice(before.solids.length),solids);
