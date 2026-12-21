@@ -11,6 +11,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 RECEIPT = HERE / 'hashes.json'
 REEVES_RECEIPT = HERE.parent / 'reeves-delta/hashes.json'
+ROADSIDE_RECEIPT = HERE.parent / 'reeves-delta/roadside-hashes.json'
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'pipeline'))
 C = importlib.import_module('cleveland-delta.patch')
@@ -182,10 +183,15 @@ def _check_road_field_edges(src, out, manifest):
 
 
 def require_predecessor(baked, receipt):
-    """Require Reeves Street land cleanly installed (or only Granville files mid-install/rollback)."""
+    """Require Reeves Street land cleanly installed (pre- or post-roadside, never mixed)."""
     baked_root = baked.resolve()
     reeves_receipt = json.loads(REEVES_RECEIPT.read_bytes())
     C.validate_receipt(reeves_receipt)
+    roadside_files = {}
+    if ROADSIDE_RECEIPT.is_file():
+        roadside_receipt = json.loads(ROADSIDE_RECEIPT.read_bytes())
+        C.validate_receipt(roadside_receipt)
+        roadside_files = {e['file']: e for e in roadside_receipt['files']}
     marker_err = C._check_corridor_marker(baked_root, PACK)
     if marker_err:
         raise ValueError(f'Predecessor check failed: {marker_err}')
@@ -200,7 +206,8 @@ def require_predecessor(baked, receipt):
     for key in reeves_receipt['manifestKeys']:
         if manifest.get(key) != reeves_receipt['afterManifest'].get(key):
             raise ValueError(f'Incomplete Reeves Street predecessor: manifest[{key}] is not installed')
-    gg_files = {e['file']: e for e in receipt['files']}
+    gg_files = {e['file']: e for e in receipt.get('files', ())}
+    roadside_states = set()
     for entry in reeves_receipt['files']:
         rel = entry['file']
         C._assert_no_inner_symlinks(baked_root, rel)
@@ -212,8 +219,17 @@ def require_predecessor(baked, receipt):
             allowed = (gg_files[rel]['before'], gg_files[rel]['sha256'])
             if digest not in allowed:
                 raise ValueError(f'Incomplete Reeves Street predecessor: {rel} has unexpected hash {digest}')
+        elif rel in roadside_files:
+            if digest == roadside_files[rel]['sha256']:
+                roadside_states.add('after')
+            elif digest == roadside_files[rel]['before']:
+                roadside_states.add('before')
+            else:
+                raise ValueError(f'Incomplete Reeves Street predecessor: {rel} is not at Reeves after-state')
         elif digest != entry['sha256']:
             raise ValueError(f'Incomplete Reeves Street predecessor: {rel} is not at Reeves after-state')
+    if len(roadside_states) > 1:
+        raise ValueError('Incomplete Reeves Street predecessor: mixed roadside files')
 
 
 def verify(baked, receipt):
@@ -239,11 +255,11 @@ def rollback(delta, baked, *, receipt_path=RECEIPT):
 def build(baked, output, *, record=False):
     C.assert_safe_stage_output(output, baked)
     expected = None if record or not RECEIPT.exists() else json.loads(RECEIPT.read_bytes())
-    if expected is not None and verify(baked, expected) != 'before':
-        raise ValueError('Build needs the pre-removal (post-Reeves) land')
-    reeves_receipt = json.loads(REEVES_RECEIPT.read_bytes())
-    if REEVES.verify(baked, reeves_receipt) != 'after':
-        raise ValueError('Build requires Reeves Street land installed first')
+    if expected is not None:
+        if verify(baked, expected) != 'before':
+            raise ValueError('Build needs the pre-removal (post-Reeves) land')
+    else:
+        require_predecessor(baked, dict(files=[]))
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp) / 'delta'
