@@ -13,6 +13,51 @@ const load=(text,file)=>{
 };
 const {STYLES}=load(read('art-styles.ts'),'art-styles.ts');
 const {TERRAIN_FRAG,SEA_FRAG}=load(read('shaders.ts'),'shaders.ts'),{COAST_BLOCK_FRAG}=load(read('coast-block-shaders.ts'),'coast-block-shaders.ts');
+const {CART_TERRAIN_FRAG}=load("export { CART_TERRAIN_FRAG } from './eras/cart-shaders';",'cart.ts');
+const {FAR_LAND_FRAG}=load(read('far-land.ts')+'\nexport { FAR_LAND_FRAG };','far-land.ts');
+const {FRAG:TALL_FRAG}=load(read('tall.ts')+'\nexport { FRAG };','tall.ts');
+const {weatherTerrainFragment}=load(read('weather-surfaces.ts'),'weather-surfaces.ts');
+const {NightShading}=load(read('night.ts'),'night.ts');
+const grassAtNight={fragmentShader:load(read('grass.ts')+'\nexport {FRAG};','grass.ts').FRAG,uniforms:{}};
+new NightShading({},false).applyGrass(grassAtNight);
+
+// Match both ends of every clay-only substitution. Test the programs the game hands restyle after
+// adding the night lamps, road cover and snow. The grass and land share the shadow lookup.
+const claySwaps=[
+  ['grass','paint *= mix(0.38, 1.48, sqrt(tip));','if (tip > 0.065) discard;'],
+  ['grass','through * shade * tip * 0.65','through * shade * tip * 0.025'],
+  ['grass','nightLight(vWorld, vNormal, 1.0)','nightLight(vWorld, vNormal, 0.0)'],
+  ['both','lit += step(c.z - 0.00035, unpackRGBAToDepth','lit += 9.0 * w.x * w.y * step('],
+  ['land','ring * (0.20 + 0.12 * vnoise(p * 11.0))','ring * 0.015'],
+  ['land','vec3(0.170, 0.125, 0.070) * (0.8 + 0.4 * fine)','albedo = mix(albedo, mix(albedo, vec3('],
+  ['land','float onRoad = 0.0;','float onRoad = 0.0, artStripe = 0.0;'],
+  ['land','albedo = mix(albedo, gravel, shoulder * 0.85','albedo = mix(albedo, gravel, smoothstep(0.22, 0.76, shoulder)'],
+  ['land','vec3 cell = crownCell(p / 5.5','return farForest(world, shares.x, shares.y, footprint);','vec3 treeColor(vec2 p,'],
+  ['land','float ddx = dFdx(rsigned)','float ridges = (1.0 - step(','    if (wash > 0.5) {'],
+  ['snow','vec3 snow = mix(snowLo, snowHi, fine * 0.56 + mid * 0.44);','float bank = groundCover * (1.0 - tree)'],
+];
+function clayShaders(restyle,style){
+  const check=(kind,source)=>{
+    const out=restyle(source,style);
+    for(const [where,old,own,head] of claySwaps){
+      if(where!=='both'&&kind!==where&&!(kind==='snow'&&where==='land'))continue;
+      assert.ok((!head||source.includes(head))&&source.includes(old),'clay: missing game line '+old);
+      assert.ok(!out.includes(old)&&out.includes(own),'clay: lost substitution '+old);
+    }
+    assert.equal(restyle(out,style),out,'clay: a second pass changed '+kind);
+    return out;
+  };
+  const grass=check('grass',grassAtNight.fragmentShader);
+  assert.ok(grass.includes('paint = vPaint *')&&grass.indexOf('if (tip > 0.065) discard;')<grass.indexOf('shade = sunShadow(vWorld)'),'short grass skips the shadow lookup');
+  for(const source of [TERRAIN_FRAG,CART_TERRAIN_FRAG]){
+    const land=check('land',source),snow=check('snow',weatherTerrainFragment(source,true,true));
+    assert.match(land,/#ifdef LOW\s+return grove [^;]+;\s+#else[^#]+crownCell\(p \/ 34.0, off\);/,'no crown cells on a phone');
+    assert.ok(land.includes('artStripe = mark * onRoad')&&land.includes('artStripe * artMood('),'reflective lane paint');
+    const cover='albedo = mix(albedo, snow, snowMix);';
+    assert.ok(weatherTerrainFragment(source,true,true).includes(cover)&&snow.includes('artStripe *= 1.0 - snowMix;\n    '+cover),'snow covers reflective stripes');
+    assert.ok(snow.includes('winterCover * (isGravel + isTrackOrTrail) * onRoad')&&snow.includes('bank *= 1.0 - smoothstep('),'snow on gravel and on land');
+  }
+}
 
 function choice(text){
   globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};
@@ -32,8 +77,143 @@ function choice(text){
   assert.deepEqual(ART_STYLES.map(s=>s.id),Object.keys(STYLES),'every style has settings');
 }
 
+// three.js r170: the roller material in plant-art has instanceColor, but no vertex colour attribute.
+// Test the actual guards added to <common> with each stage's defines, including the room programs.
+function clayVaryings(common,vertex,fragment){
+  const guards=[...common.matchAll(/^#(?:if|elif) (.+)\n#define (ART_\w+)\nvarying float (\w+);/gm)];
+  assert.equal(guards.length,3,'the tree, wagon and house varyings');
+  assert.equal(guards.length,(common.match(/varying /g)??[]).length,'check every new varying');
+  const active=flags=>guards.find(([,condition])=>{
+    const expression=condition.replace(/defined\((\w+)\)/g,(_,flag)=>flags.includes(flag)?'1':'0');
+    assert.match(expression,/^[01!&|() ]+$/);
+    return Function('return '+expression)();
+  })?.[2];
+  for(const [,,guard,name] of guards){
+    assert.ok(vertex.includes(guard)&&vertex.includes(name+' =')&&fragment.includes(name),'both ends of '+name);
+  }
+  for(const [type,colour,want,...extra] of [
+    ['LAMBERT','USE_COLOR','ART_PARTS'],['LAMBERT','USE_INSTANCING_COLOR','ART_PARTS'],
+    ['LAMBERT','USE_BATCHING_COLOR','ART_PARTS'],['LAMBERT','',undefined],
+    ['LAMBERT','USE_COLOR',undefined,'USE_MAP'],  // textured road signs have no house parts
+    ['STANDARD','','ART_BODY'],['ART_TREE','USE_INSTANCING_COLOR','ART_FOLIAGE'],
+  ]){
+    const flags=type==='ART_TREE'?['LAMBERT',type]:[type,...extra];
+    const vert=[...flags,colour],frag=[...flags,colour?'USE_COLOR':''];
+    assert.equal(active(vert),want,type+' vertex '+colour);
+    assert.equal(active(frag),want,type+' fragment '+colour);
+    for(const side of [vert,frag])assert.equal(active([...side,'ART_ROOM']),undefined,'no clay inputs in a room');
+  }
+}
+
+// Go through the installed hook. Calling restyle directly would miss a wrong ink flag at the call site.
+function checkInk(THREE,ink){
+  const compile=fragmentShader=>{
+    const m=new THREE.ShaderMaterial({fragmentShader});
+    m.onBeforeCompile(m);
+    return m.fragmentShader;
+  };
+  for(const [name,source] of Object.entries({TERRAIN_FRAG,CART_TERRAIN_FRAG,SEA_FRAG,COAST_BLOCK_FRAG,FAR_LAND_FRAG,TALL_FRAG})){
+    const f=compile(source);
+    assert.ok(f.includes('artMisty('),name+' keeps the style in fog');
+    assert.equal(f.includes('artFade(vWorld)'),ink,name+' ink in fog');
+    if(!ink)assert.match(f,/gl_FragColor\s*=\s*vec4\([^;\n]+,\s*1\.0\);/,name+' stays opaque');
+  }
+  assert.ok(compile(grassAtNight.fragmentShader).includes('gl_FragColor = vec4(col, '+(ink?'0.0':'1.0')+');'),'grass alpha');
+}
+
+// Neither a renderer without log depth nor a touch device should turn on the Low clay shader by itself.
+function checkOriginal(installArtStyle,THREE,id,low){
+  const C=THREE.ShaderChunk,scene={},renderer={capabilities:{logarithmicDepthBuffer:false},getRenderTarget:()=>null,getContext:()=>({drawingBufferHeight:390})};
+  installArtStyle(id,renderer,()=>({sunColor:{value:new THREE.Color(1,1,1)}}),low).air(scene);
+  assert.equal(scene.fog.color.getRGB({}).b,0,id+' does not upload a phone pixel size');
+  assert.doesNotMatch(C.common,/ART_NO_TREE_SNOW/);
+  assert.doesNotMatch(C.fog_pars_fragment,/ART_FOLIAGE|projectionMatrix/);
+  assert.doesNotMatch(C.opaque_fragment,/ART_FOLIAGE|ART_NO_TREE_SNOW|gl_FragCoord|h8 \* h8 \* h2/);
+  checkInk(THREE,true);
+}
+
+function clayMaterials(text){
+  const {installArtStyle,THREE,artTags,WALLS}=load(text+'\nexport { THREE, artTags, WALLS };','art-style.ts');
+  const C=THREE.ShaderChunk,start=C.common.length;
+  checkOriginal(installArtStyle,THREE,'village',false);
+  const opaque=C.opaque_fragment;
+  assert.match(opaque,/float sheen = pow\(/,'full detail keeps the original tree shader');
+  assert.match(opaque,/gl_FragColor.a = 0\.00000;/,'the full-detail picture pass gets the tree ink');
+  clayVaryings(C.common.slice(start),C.color_vertex,opaque);
+  assert.equal(typeof artTags.wall,'function','clay sorts the original wall paint');
+  const walls=[0xd9d2b7,0xe5e5dd,0xe8e7e0,0x969b99,0x82969f,0xa1483e];
+  assert.equal(new Set(walls.map(hex=>artTags.wall(new THREE.Color(hex).toArray()))).size,6,'all six wall paints');
+  const fallback=load(read('buildings.ts')+'\nexport {WALLS};','buildings.ts').WALLS;
+  const paints=Object.values(fallback).flat().map(artTags.wall);
+  assert.ok(WALLS.every((_,i)=>paints.includes(i)&&paints.filter(x=>x===i).length<=paints.length/3),'balanced fallback paints');
+  assert.ok(fallback.barn.every(c=>WALLS[artTags.wall(c)]==='melon'),'red barns');
+  assert.ok(opaque.includes('part = mod(label, 8.0)')&&opaque.includes('walls[clamp(int(floor(label / 8.0)), 0, 5)]'),'bounded wall group');
+  assert.match(C.color_vertex,/artTreeHue = leafTint > 0\.5 \? instanceColor\.r [^;]+ : -1\.0;/,'wood stays out of the autumn palette');
+  assert.match(opaque,/if \(artTreeHue < 0\.0\) \{\s+paint = mix\([^;]+;\s+\} else \{\s+vec3 leaf/,'wood and foliage have different paints');
+  assert.match(opaque,/float frost = min\(artM\.w,[^;]+;\s+if \(artTreeHue < 0\.0\) frost \*= smoothstep\([^;]+vColor\.b - vColor\.r\);/,'pale bark stays warm in snow');
+  const face=opaque.match(/if \(artKind == 6\.0 && vColor\.g > 0\.80\) \{[^}]*float nightFace = ([\d.]+) \+ [^;]+;\s+outgoingLight = mix\(outgoingLight, diffuseColor\.rgb, mix\(0\.92, nightFace, artM\.y\)\);/);
+  assert.ok(face&&+face[1]>=0.45,'a sign face stays readable without headlights while backs and posts stay dark');
+  const rgb=h=>'vec3('+new THREE.Color(h).toArray().map(n=>n.toFixed(5)).join(', ')+')',road=STYLES.village.road;
+  assert.ok(opaque.includes(`if (artKind == 5.0) paint = paint.b < 0.5 ? ${rgb(road.yellow)} : ${rgb(road.white)};`),'measured lane colours');
+  assert.match(opaque,/if \(artKind == 5\.0\) outgoingLight = mix\(outgoingLight, paint \* \(0\.48 \+ 0\.62 \* pool\), artM\.y\);/,'headlights affect stripe brightness only');
+}
+
+function clayPhone(text){
+  const fresh=()=>load(text+'\nexport { THREE };','art-style.ts');
+  const {installArtStyle,THREE}=fresh();
+  const C=THREE.ShaderChunk,start=C.common.length,gl={drawingBufferHeight:390},scene={};
+  let target=null;
+  const renderer={capabilities:{logarithmicDepthBuffer:true},domElement:{height:780},getRenderTarget:()=>target,getContext:()=>gl};
+  const live={sunColor:{value:new THREE.Color(1,1,1)},winterCover:{value:0},fogDensity:{value:0.0003}};
+  installArtStyle('village',renderer,()=>live,true).air(scene);
+  const {opaque_fragment:f,color_vertex:v}=C;
+  clayVaryings(C.common.slice(start),v,f);
+  assert.ok(v.includes('artTreeHue = leafTint > 0.5 ? instanceColor.r / max(instanceColor.g, 0.001) : -(vColor.r + 0.01);')&&f.includes('paint.r = -artTreeHue - 0.01;'),'even black bark stays below zero');
+  assert.ok(f.includes('#if !defined(USE_EMISSIVEMAP) && !defined(ART_FOLIAGE)'),'skip the tag lookup for trees');
+  assert.doesNotMatch(C.common,/#define ART_NO_TREE_SNOW/,'a clear live forecast can bring snow later');
+  live.winterCover.value=0.7;
+  const dry=fresh();
+  dry.installArtStyle('village',renderer,()=>({...live,winterCover:undefined}),true).air({});
+  assert.ok(dry.THREE.ShaderChunk.common.includes('#define ART_NO_TREE_SNOW')&&f.includes('#ifndef ART_NO_TREE_SNOW\n  float frost'),'skip frost only where snow is impossible');
+  assert.ok(f.includes('#if defined(ART_FOLIAGE) && NUM_DIR_LIGHTS == 1 && NUM_SPOT_LIGHTS == 0 && NUM_POINT_LIGHTS == 0 && !defined(USE_SHADOWMAP)'),'only trees under a single unshadowed sun get the shortcut');
+  assert.ok(f.includes(`float direct = artLum(artSun) * RECIPROCAL_PI * saturate(dot(normal, key));
+  #else
+  float direct = artLum(reflectedLight.directDiffuse / artOwn);
+  #endif
+  float occluded = clamp(dot(normal, key) - direct / max(artLum(artSun) * RECIPROCAL_PI, 0.001), 0.0, 1.0);`),'the same light pool at dusk and blocked sheen at night');
+  assert.ok(C.fog_pars_fragment.includes('#ifdef ART_FOLIAGE\nuniform mat4 projectionMatrix;\n#endif'),'only trees declare the projection here');
+  assert.match(f,/#ifdef ART_AIR\n[^#]*focal \/ projectionMatrix\[0\]\[0\], 1\.0\) - gl_FragCoord\.xy \* fogColor\.b[^#]*#endif/,'reconstruct the eye ray only with fog uniforms');
+  assert.ok(f.includes('#ifdef ART_FOLIAGE\n  if (artThick(fogDensity) > 0.0) outgoingLight = artMisty(outgoingLight, 1.0 / gl_FragCoord.w, fogDensity, artM);\n  #else'),'only trees use perspective depth for mist');
+  assert.ok(f.includes('float sheen = h8 * h8 * h2;')&&!f.includes('float sheen = pow('),'the same broad highlight without pow');
+  assert.ok(f.includes('inversesqrt(max(dot(halfLight, halfLight), 1e-4))'),'finite opposing light and eye directions at mediump');
+  assert.deepEqual(scene.fog.color.getRGB({}),{r:0.7,g:0,b:2/390},'one phone pixel, with the weather');
+  gl.drawingBufferHeight=1170;
+  assert.equal(scene.fog.clone().color.getRGB({}).b,2/1170,'a resized drawing buffer updates the ray');
+  target={height:585};
+  assert.equal(scene.fog.color.getRGB({}).b,2/585,'a render target has its own height');
+  target=null;gl.drawingBufferHeight=0;
+  assert.equal(scene.fog.color.getRGB({}).b,2,'a zero-height buffer still gives a finite pixel size');
+  assert.doesNotMatch(f,/gl_FragColor\.a\s*\*?=/,'Save picture keeps the original material alpha');
+  checkInk(THREE,false);
+}
+
+// Installing a style mutates ShaderChunk globally. Start each with a clean copy and a stale wall callback.
+function otherMaterials(text){
+  for(const id of ['poster','tide'])for(const low of [true,false]){
+    const {installArtStyle,THREE,artTags}=load(text+'\nexport { THREE, artTags };','art-style.ts');
+    const C=THREE.ShaderChunk,{color_vertex,color_pars_vertex}=C;
+    artTags.wall=()=>2;
+    checkOriginal(installArtStyle,THREE,id,low);
+    assert.equal(artTags.wall,undefined,id+' clears the wall palette');
+    assert.equal(C.color_vertex,color_vertex);assert.equal(C.color_pars_vertex,color_pars_vertex);
+    assert.doesNotMatch(C.common+C.opaque_fragment,/artTreeHue|artHeight|artHousePart|ART_PARTS|nightFace/,id+' stays clay-free');
+    assert.ok(C.opaque_fragment.includes('gl_FragColor.a *= exp('),id+' keeps its ink');
+  }
+}
+
 function shaders(text){
   const lib=load(text+"\nexport { THREE }; export { Finish } from './finish';",'art-style.ts'),{restyle}=lib;
+  clayShaders(restyle,STYLES.village);
   for(const [id,style] of Object.entries(STYLES)){
     const body=(source,head)=>{const i=source.indexOf(head);assert.ok(i>=0,`${id}: the shader lost ${head}`);return source.slice(i+head.length,i+head.length+600);};
     const land=restyle(TERRAIN_FRAG,style),sea=restyle(SEA_FRAG,style);
@@ -47,10 +227,15 @@ function shaders(text){
     ])assert.ok(body(source,head).includes(own),`${id}: ${head} is not in the style`);
     for(const head of ['vec3 waterColor(vec3 world, vec3 cam, float depthHint) {','vec3 waterColor(vec3 world, vec3 cam, float depthHint, float footprint) {'])
       assert.match(body(sea,head),/^\s*vec4 mood/,`${id}: the sea, ${head}`);
+    if(style.clay)for(const water of [land,sea]){
+      const axis=water.indexOf('vec2 axis = artWay('),loop=water.indexOf('for (int i = 0; i < 3; i++)',water.indexOf('float line = 0.0;'));
+      assert.ok(axis>=0&&axis<loop,'the glint axis stays outside the loop');
+    }
     assert.match(land,/vec3 inlandWaterColor\([^)]*\) \{\s*vec4 mood/,`${id}: lakes and rivers`);
     assert.ok(land.includes('surface = mix(vec3(')&&land.includes('mark'),`${id}: road paint`);
     assert.ok(body(land,'vec3 applyFog(vec3 col, vec3 world, vec3 cam) {').includes('artMisty('),`${id}: thick fog`);
-    assert.ok(/gravel = [^\n]*mix\(0\.62, 0\.52, paved\)[^\n]*\n\s*albedo = mix\(albedo, gravel, shoulder/.test(land),`${id}: road shoulders are darker`);
+    const shoulder=style.clay?'smoothstep(0.22, 0.76, shoulder)':'shoulder * 0.85';
+    assert.ok(/gravel = [^\n]*mix\(0\.62, 0\.52, paved\)[^\n]*\n\s*albedo = mix\(albedo, gravel, /.test(land)&&land.includes('albedo = mix(albedo, gravel, '+shoulder),`${id}: road shoulders are darker`);
     assert.ok(/#ifdef ROAD_PAVEMENT\n\s*if \(rough < 0\.5\)[^\n]*\n#endif\n\s*gravel = [^\n]*paved/.test(land),`${id}: a rough stretch keeps its grassy verge, and only where rough exists`);
     assert.ok(land.includes('surface = mix(gravel, gravel * 0.72, track)')&&!/gravel = [^\n]*paved[^\n]*\n[^\n]*\n[^\n]*surface = mix\(gravel/.test(land)&&land.indexOf('mix(0.62, 0.52, paved)')>land.indexOf('surface = mix(gravel, gravel * 0.72, track)'),`${id}: a gravel road's own surface is not darkened with its shoulder`);
     assert.ok(land.includes('vec3 col = artShade('),`${id}: land light`);
@@ -69,7 +254,6 @@ function shaders(text){
 
 // Load the shader strings, including template substitutions and the game's weather patch.
 const shader=(file,key='FRAG')=>load(read(file)+`\nexport { ${key} };`,file)[key];
-const {weatherTerrainFragment}=load(read('weather-surfaces.ts'),'weather-surfaces.ts');
 const printSources={land:TERRAIN_FRAG,sea:SEA_FRAG,snow:weatherTerrainFragment(TERRAIN_FRAG,true,false),
   grass:shader('grass.ts'),coast:COAST_BLOCK_FRAG,far:shader('far-land.ts','FAR_LAND_FRAG')};
 const beacons=[shader('tall.ts'),shader('far-turbines.ts')];
@@ -184,6 +368,7 @@ function posterPaint(THREE,inks){
 function onDemand(main){
   for(const file of ['art-style','art-styles'])for(const m of main.matchAll(new RegExp(`^import (?!type ).*'\\./${file}'`,'gm')))assert.fail('static import: '+m[0]);
   assert.match(main,/ART \? await import\('\.\/art-style'\)/);
+  assert.match(main,/m\.installArtStyle\(ART!, renderer, \(\) => shared as unknown as ArtLight, LOW\)/,'pass the actual detail choice to the style');
   assert.match(main,/^artTags\.on = ART !== null;$/m,'labels only in a style');
   const {artTags,artTag,ART_TAG,tagMailCar}=load(read('art-tags.ts'),'art-tags.ts'),m={emissive:{hex:0,setHex(h){this.hex=h;}}};
   artTag(m,'car');assert.equal(m.emissive.hex,0,'today\'s look gets no label');
@@ -240,7 +425,7 @@ function houseParts(text){
 function engine(text){
   const E=load(text+"\nexport { ShaderChunk, FogExp2, Color } from 'three';",'art-style.ts');
   const u=v=>({value:v}),live={sunDir:u(new E.Color()),sunColor:u(new E.Color(0,0,0)),skyColor:u(new E.Color()),time:u(0),fogDensity:u(0.0003),winterCover:u(0.7)};
-  const fin=E.installArtStyle('poster',{},()=>live),C=E.ShaderChunk,scene={};
+  const fin=E.installArtStyle('poster',{},()=>live,false),C=E.ShaderChunk,scene={};
   assert.ok(C.fog_pars_fragment.includes('#define ART_SNOW fogColor.r'),'fog carries the snow');
   assert.match(C.fog_fragment,/^#ifndef ART_AIR\n/,'a style draws its own mist');
   assert.match(C.opaque_fragment,/#elif defined\(ART_AIR\)\n\/\/ Plain unlit/,'unlit things, see-through ones too (desktop wires), get night and mist');
@@ -267,11 +452,11 @@ function engine(text){
     const out=E.restyle(src,S.poster);assert.ok(out.includes('artFade(vWorld)')&&!/gl_FragColor\s*=\s*vec4\([^;\n]+,\s*1\.0\);/.test(out),name+': its outline fades in fog');
   }
 }
-const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')]];
+const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')]];
 for(const [test,text] of parts)test(text);
 console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone');
 if(process.argv.includes('--mutations')){
-  for(const [name,part,from,to] of [
+  for(const [name,part,from,to,after=''] of [
     ['mail game gets a style',0,"if (!drive || params.get('daily') === '1') return null;","if (params.get('daily') === '1') return null;"],
     ['Today\'s run gets a style',0," || params.get('daily') === '1'",''],
     ['saved style ignored',0,": saved)",": null)"],
@@ -287,13 +472,35 @@ if(process.argv.includes('--mutations')){
     ['gravel roads darkened with the shoulder',1,"swap('    albedo = mix(albedo, gravel, shoulder * 0.85',","swap('    surface = mix(gravel, gravel * 0.72, track);',"],
     ['see-through wires keep no night',5,'#elif defined(ART_AIR)\n','#elif defined(ART_AIR) && defined(OPAQUE)\n'],
     ['thin fog',1,'return artMisty(col, dist, fogDensity, mood);`','return col;`'],
+    ...claySwaps.map(([where,old,,head])=>['clay '+where+' lost '+old,1,head??old,'missing '+(head??old)]),
+    ['one clay wall paint',6,'WALLS.indexOf(clayWall(paint))','0'],
+    ['wall groups mistaken for roles',6,'part = mod(label, 8.0)','part = label'],
+    ['wall labels leak to other styles',7,'else delete artTags.wall;',''],
+    ['clay inputs leak to another style',7,'if (s.clay) {\n    artTags.wall','if (true) {\n    artTags.wall'],
+    ['night sign face goes dark',6,'nightFace = 0.54','nightFace = 0.0'],
+    ['sign backs glow',6,' && vColor.g > 0.80',''],
+    ['measured lane colours swapped',6,'5.0) paint = paint.b <','5.0) paint = paint.b >'],
+    ['lane stripe loses night response',6,'5.0) outgoingLight = mix','4.0) outgoingLight = mix'],
+    ['bark gets foliage paint',6,'leafTint > 0.5 ? instanceColor','leafTint < 0.5 ? instanceColor'],
+    ['frost on warm bark',6,'vColor.b - vColor.r','vColor.b + vColor.r'],
+    ['unbounded clay wall array',6,'clamp(int(floor(label / 8.0)), 0, 5)','int(floor(label / 8.0))'],
+    ['pink fallback barns',6,"if (red > 0.018) return 'melon';","if (red > 0.018) return 'rose';"],
+    ['mismatched instanced rollers',6,' || defined(USE_INSTANCING_COLOR)',''],
+    ['mismatched batch colours',6,' || defined(USE_BATCHING_COLOR)',''],
+    ['textured Lambert gets house parts',6,'defined(LAMBERT) && !defined(USE_MAP)','defined(LAMBERT)'],
+    ['room retains wagon input',6,'!defined(ART_ROOM) && defined(STANDARD)','defined(STANDARD)'],
+    ['room retains tree input',6,'!defined(ART_ROOM) && defined(ART_TREE)','defined(ART_TREE)'],
+    ['winter trails stay warm',1,'winterCover * (isGravel + isTrackOrTrail)','winterCover * isGravel'],
+    ['hidden paint glows through snow',1,"swap('albedo = mix(albedo, snow, snowMix);'","swap('albedo = mix(albedo, snow, missing);'"],
+    ['glint axis lost',1,'vec2 axis = artWay(','vec2 axis = missing('],
     ['grain kept',1,"float vnoise(vec2 p) { return ${","float vnoise(vec2 p) { return artGrain(p) + ${"],
     ['far land lost',1,"swap('vec3 silhouette","swap('vec3  silhouette"],
     ['one sea lost',1,"depthHint, float footprint) {'","depthHint, float foot) {'"],
     ['grass outlined',1,"'gl_FragColor = vec4(col, 0.0);'","'gl_FragColor = vec4(col, 1.0);'"],
-    ...printSwaps.map(([name,,from])=>['poster lost '+name,1,from,from.replace(/[\s(]/,'$& ')]),
+    // Village swaps some of the same lines first. Mutate the Poster's own swap.
+    ...printSwaps.map(([name,,from])=>['poster lost '+name,1,from,from.replace(/[\s(]/,'$& '),'  if (s.print) {\n']),
     ['poster ignores transparency',1,'if (s.print && transparent) return out;',''],
-    ['poster loses material flag',1,'restyle(shader.fragmentShader, s, this.transparent)','restyle(shader.fragmentShader, s)'],
+    ['poster loses material flag',1,'restyle(shader.fragmentShader, s, this.transparent,','restyle(shader.fragmentShader, s, false,'],
     ['poster land outlined',1,"swap('#include <tonemapping_fragment>'","swap('#include  <tonemapping_fragment>'"],
     ['poster bank fades early',1,'roadCover, onRoad), isGravel)','roadCover, onRoad), bank)'],
     ['poster dark grass after fog',1,'applyFog(${blade},','applyFog(${grass},'],
@@ -319,14 +526,50 @@ if(process.argv.includes('--mutations')){
     ['paint group not capped',4,'Math.min(5, ','Math.min(9, '],
     ['labels in today\'s houses',4,'const part: number[] | null = artTags.on ? [] : null','const part: number[] | null = []'],
     ['style always loaded',2,"import { ART, ART_OFFERED","import { STYLES } from './art-styles';\nimport { ART, ART_OFFERED"],
+    ['phone signal inverted',2,'as ArtLight, LOW)','as ArtLight, !LOW)'],
     ['land outlines stay in fog',5,"'gl_FragColor = vec4($1, artFade(vWorld));'","'gl_FragColor = vec4($1, 1.0);'"],
     ['the fog stops following the game',5,"get: () => live().fogDensity.value as number","get: () => 0.0003"],
     ['a grey glow taken for a label',5,'&& any(on) && !all(on)','&& any(on)'],
-    ['a label under a glow map',5,'  #ifndef USE_EMISSIVEMAP\n','  #if 1\n'],
+    ['a label under a glow map',5,'#ifndef USE_EMISSIVEMAP','#if 1'],
+    ['log depth mistaken for detail',6,'low && !!s.clay','!renderer.capabilities.logarithmicDepthBuffer && !!s.clay'],
+    ['phone keeps full detail',8,'low && !!s.clay','false'],
+    ['phone path leaks into flat styles',7,'low && !!s.clay','low'],
+    ['phone opaque shader in flat styles',7,'OPAQUE(s, phoneClay)','OPAQUE(s, low)'],
+    ['phone land in flat styles',7,'this.transparent, !phoneClay)','this.transparent, !low)'],
+    ['phone land on desktop',6,'this.transparent, !phoneClay)','this.transparent, false)'],
+    ...['if (phoneClay) chunks.fog_pars_fragment','phoneClay && !light().winterCover','phoneClay ? renderer : undefined'].flatMap(from=>[
+      ['flat style leak at '+from,7,from,from.replace('phoneClay','low')],
+      ['desktop leak at '+from,6,from,from.replace('phoneClay','true')],
+    ]),
+    ['phone sheen on desktop',6,'phone ? `float h = max','true ? `float h = max'],
+    ['black bark becomes foliage',8,'-(vColor.r + 0.01)','-vColor.r'],
+    ['bark keeps its offset',8,'-artTreeHue - 0.01','-artTreeHue'],
+    ['phone trees decode tags',8,' && !defined(ART_FOLIAGE)',''],
+    ['clear live forecast never gets snow',8,'!light().winterCover','!light().winterCover?.value'],
+    ['dry trees calculate frost',8,'#ifndef ART_NO_TREE_SNOW','#ifdef ART_NO_TREE_SNOW'],
+    ['phone ignores headlights',8,'NUM_SPOT_LIGHTS == 0 && ',''],
+    ['sun shortcut reaches other models',8,'defined(ART_FOLIAGE) && NUM_DIR_LIGHTS == 1','NUM_DIR_LIGHTS == 1'],
+    ['phone drops the dusk sun',8,'artLum(artSun) * RECIPROCAL_PI * saturate(dot(normal, key))','0.0'],
+    ['phone always shows the sheen at night',8,'float occluded = clamp(dot(normal, key)','float occluded = clamp(0.0'],
+    ['phone loses eye angle',8,'gl_FragCoord.xy * fogColor.b','gl_FragCoord.xy'],
+    ['tree projection leaks to transmission',8,'#ifdef ART_FOLIAGE\\nuniform mat4 projectionMatrix;','#if 1\\nuniform mat4 projectionMatrix;'],
+    ['phone mist leaks to other models',8,'#ifdef ART_FOLIAGE\n  if (artThick','#if 1\n  if (artThick'],
+    ['phone eye ray reads absent fog uniforms',8,'#ifdef ART_AIR\n  // Recover the eye ray','#if 1\n  // Recover the eye ray'],
+    ['phone mist depth inverted',8,'1.0 / gl_FragCoord.w','gl_FragCoord.w'],
+    ['phone highlight flattened',8,'h8 * h8 * h2','h8'],
+    ['phone half vector underflows',8,'dot(halfLight, halfLight), 1e-4','dot(halfLight, halfLight), 1e-10'],
+    ['phone uses requested canvas size',8,'renderer.getContext().drawingBufferHeight','renderer.domElement.height'],
+    ['phone ignores render target height',8,'renderer.getRenderTarget()?.height ?? ',''],
+    ['zero-height phone buffer divides by zero',8,'Math.max(renderer.getRenderTarget()?.height ?? renderer.getContext().drawingBufferHeight, 1)','(renderer.getRenderTarget()?.height ?? renderer.getContext().drawingBufferHeight)'],
+    ['phone saves transparent grass',8,"ink && (source.includes('applyFog(paint","(source.includes('applyFog(paint"],
+    ['phone saves invisible trees',8,'if (!phoneClay) chunks.opaque_fragment','if (true) chunks.opaque_fragment'],
+    ['phone saves transparent hills',8,'this.transparent, !phoneClay)','this.transparent)'],
+    ['phone loses land shading',8,'restyle(shader.fragmentShader, s, this.transparent, !phoneClay)','phoneClay ? shader.fragmentShader : restyle(shader.fragmentShader, s, this.transparent)'],
     ['a broken group erases the wall',4,'(Math.floor(artTags.wall?.(c) ?? 0) || 0)','Math.floor(artTags.wall?.(c) ?? 0)'],
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
-    const [test,text]=parts[part];assert.ok(text.includes(from),'mutation anchor: '+name);
-    assert.throws(()=>test(text.replace(from,()=>to)),{name:'AssertionError'},'survived: '+name);console.log('KILLED '+name);
+    // `after`, when given, starts the search for the anchor at that text.
+    const [test,text]=parts[part],at=text.indexOf(from,text.indexOf(after));assert.ok(text.includes(after)&&at>=0,'mutation anchor: '+name);
+    assert.throws(()=>test(text.slice(0,at)+to+text.slice(at+from.length)),{name:'AssertionError'},'survived: '+name);console.log('KILLED '+name);
   }
 }

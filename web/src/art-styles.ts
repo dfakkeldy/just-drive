@@ -37,6 +37,9 @@ export interface ArtStyle {
   soft: number;
   /** Colour strength of everything that keeps its own colour. */
   colour: number;
+  /** Paints for the rounded clay look. Null keeps the flat inks. */
+  clay: { melon: number; lemon: number; cream: number; mint: number; rose: number; sky: number;
+    berry: number; glass: number; bark: number; snow: number; winterGravel: number } | null;
   /** Far land goes back in this many flat layers (0: a smooth haze), and how thick the air is against today's. */
   layers: number; haze: number;
   /** The sun's disc: its radius in degrees, its soft ring, and the rays around it. */
@@ -56,6 +59,7 @@ export interface ArtStyle {
 export const STYLES: Record<ArtStyleId, ArtStyle> = {
   // The Train Came Over on a Boat: flat inks, dark outlines, a big pale sun, hills in layers.
   poster: {
+    clay: null,
     air: {
       day: { top: 0x4abec7, mid: 0x8fd3bd, low: 0xffdf9b, sun: 0xffefae, cloud: 0xfff6d3, far: 0x8eaaa1, deep: 0x0a516c, water: 0x21a8a7, glint: 0xbdf5d3,
         shade: 0x7193a6, lit: 0xfff9ee, bright: 0xfff8df, level: 1 },
@@ -88,6 +92,7 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
   // The Tide in the Mine: dark green water, warm low sky, thin bright lines, light that glows.
   tide: {
     print: null,
+    clay: null,
     air: {
       day: { top: 0x0c3a48, mid: 0x2f797a, low: 0xa9d9b6, sun: 0xffefc4, cloud: 0x6fb3a4, far: 0x1e5257, deep: 0x04222f, water: 0x0d6a68, glint: 0x7df0c8,
         shade: 0x234a59, lit: 0x9cc4b4, bright: 0xe2eccb, level: 0.82 },
@@ -110,23 +115,25 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
   // Where Two Rivers Meet: a clay village on a table, soft shadows, strong happy colours.
   village: {
     print: null,
+    clay: { melon: 0xed3d49, lemon: 0xffca36, cream: 0xfff1cc, mint: 0x72d5ac, rose: 0xff8ba1, sky: 0x8cdbea,
+      berry: 0xbe2150, glass: 0x326394, bark: 0x90503f, snow: 0x98bee6, winterGravel: 0xa69d9d },
     air: {
-      day: { top: 0x59cfee, mid: 0x9ce0e6, low: 0xfff1c9, sun: 0xffd93b, cloud: 0xfffaf0, far: 0x86bfa6, deep: 0x3fa9c4, water: 0x6cd0dc, glint: 0xe6fbf4,
-        shade: 0x9c9ec2, lit: 0xfffef0, bright: 0xffffff, level: 1 },
-      dusk: { top: 0x875593, mid: 0xc9715f, low: 0xffa329, sun: 0xffe08a, cloud: 0xffc79a, far: 0x994966, deep: 0x5b4a78, water: 0x8a6a94, glint: 0xffd9a0,
-        shade: 0x8a7fa6, lit: 0xffdcb4, bright: 0xffecc8, level: 0.97 },
-      night: { top: 0x1d1b4b, mid: 0x3b3478, low: 0x6f5aa0, sun: 0xfff2c4, cloud: 0x5b5296, far: 0x403a7c, deep: 0x1f2a63, water: 0x35509a, glint: 0xa9c4f0,
-        shade: 0x44457f, lit: 0x7d82c0, bright: 0x9ba2d8, level: 0.8 },
-      grey: { top: 0x93b8c8, mid: 0xc0d2d2, low: 0xeee9da, sun: 0xfff6d8, cloud: 0xf2f4ee, far: 0x9dbab4, deep: 0x5d9db0, water: 0x8dc0c6, glint: 0xf2fbf6,
-        shade: 0xa6abc4, lit: 0xf0efe6, bright: 0xfaf8f0, level: 0.97 },
+      day: { top: 0x47c8ef, mid: 0x78d9ef, low: 0xfff1c9, sun: 0xffdc51, cloud: 0xfff1cc, far: 0xa4cdbb, deep: 0x35b6d6, water: 0x78d5df, glint: 0xcdffeb,
+        shade: 0x8689b3, lit: 0xfffef2, bright: 0xfffbe7, level: 1 },
+      dusk: { top: 0x875593, mid: 0xe57666, low: 0xffaa34, sun: 0xffe08a, cloud: 0xffd7a0, far: 0xcf7976, deep: 0x5866a3, water: 0x9975a0, glint: 0xffdf86,
+        shade: 0x825586, lit: 0xffd4a5, bright: 0xffe3ae, level: 0.97 },
+      night: { top: 0x0b1746, mid: 0x1c417a, low: 0x558baf, sun: 0xfff2c4, cloud: 0x36649a, far: 0x224a76, deep: 0x14406b, water: 0x28859c, glint: 0x99dded,
+        shade: 0x354f85, lit: 0x759edc, bright: 0x9dceff, level: 0.65 },
+      grey: { top: 0x8197ad, mid: 0xa9bbcc, low: 0xe0e5e7, sun: 0xfff6d8, cloud: 0xe7edf0, far: 0x9fb0bf, deep: 0x3b95b1, water: 0x81bdcd, glint: 0xf2fbf6,
+        shade: 0xb2c1d7, lit: 0xe2ebf7, bright: 0xf3f7ff, level: 0.70 },
     },
-    ground: { grass: 0x9ccc4e, grass2: 0xb9d65a, rough: 0xd6c45a, forest: 0x4f9a58, conifer: 0x1f8a6a, green: 0x71ba55, red: 0xe44f34, gold: 0xfaa02d },
-    road: { asphalt: 0x826f83, gravel: 0xe2bd95, white: 0xfff8e6, yellow: 0xffd23c },
-    palette: [0xc9203a, 0xe44f34, 0xfaa92d, 0xfff3dc, 0x6fdcb4, 0x15695f, 0x2b2140, 0x8a5638, 0xf58aa6, 0x59b4d8],
-    snap: 0.65, grain: 0, soft: 0.5, colour: 1.22, layers: 0, haze: 0.9,
-    sun: { size: 5, halo: 0.12, rays: 0 }, clouds: 0.8, stars: 0.8,
-    waves: { lines: 0.5, spacing: 6, path: 0.35, mirror: 0.3 },
-    ink: { colour: 0x2b2140, near: 0, far: 0, trees: 0, land: 1, width: 1 }, lamp: 0xffd98a,
-    finish: { shade: 1, glow: 0.05, from: 1, corners: 0.1, grain: 0 },
+    ground: { grass: 0x9cc854, grass2: 0xb4ce5a, rough: 0xbac760, forest: 0x34896b, conifer: 0x105b62, green: 0x71ba55, red: 0xe44f34, gold: 0xfaa02d },
+    road: { asphalt: 0x806c80, gravel: 0xe2b892, white: 0xfffbe5, yellow: 0xffda46 },
+    palette: [0xbe2150, 0xe43f27, 0xffaf24, 0xfff1cc, 0x72d5ac, 0x105b62, 0x292043, 0x90503f, 0xff8ba1, 0x326394],
+    snap: 0.55, grain: 0, soft: 0.65, colour: 1.18, layers: 0, haze: 4.5,
+    sun: { size: 6, halo: 0.09, rays: 0 }, clouds: 1, stars: 0.95,
+    waves: { lines: 0.73, spacing: 11, path: 0.25, mirror: 0.10 },
+    ink: { colour: 0x292043, near: 0, far: 0, trees: 0, land: 1, width: 1 }, lamp: 0xffd275,
+    finish: { shade: 1, glow: 0.08, from: 0.94, corners: 0.055, grain: 0 },
   },
 };
