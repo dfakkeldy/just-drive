@@ -23,6 +23,7 @@ const vec = (hex: number, scale = 1): string => {
 };
 const num = (v: number): string => v.toFixed(5);
 const ART_HASH = 'float artHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }';
+const nightAmount = (sunLuma: string): string => `1.0 - smoothstep(0.03, 0.55, ${sunLuma})`;
 
 /** Land paint is stored as real reflectance; this brings sunlit ground to the screen's range. */
 const LAND_GAIN = 2.6;
@@ -61,13 +62,17 @@ uniform float artWinter;
 const float artWinter = 0.0;
 #endif
 ` : ''}vec4 artMood(vec3 sunC, vec3 skyC) {
-  float night = 1.0 - smoothstep(0.03, 0.55, artLum(sunC));
+  float night = ${nightAmount('artLum(sunC)')};
   float dusk = (1.0 - smoothstep(0.40, 0.56, sunC.b / max(sunC.r, 1e-4))) * (1.0 - night);
   float grey = (1.0 - smoothstep(1.25, 1.95, skyC.b / max(skyC.r, 1e-4))) * (1.0 - night);
   return vec4(dusk, night, grey, ${s.print ? 'artWinter' : '0.0'});
 }
 ${(['top', 'mid', 'low', 'sun', 'cloud', 'far', 'deep', 'water', 'glint', 'shade', 'lit', 'bright', 'level'] as const).map(air).join('\n')}
-vec3 artColour(vec3 c) { return max(mix(vec3(artLum(c)), c, ${num(s.colour)}), 0.0); }
+${s.rimOnly ? `#ifdef TONE_MAPPING
+// Clear daylight only, on the direct path without the picture pass.
+float artDaylight(vec4 m) { return 1.0 - smoothstep(0.0, 0.5, max(m.x, max(m.y, m.z))); }
+#endif
+` : ''}vec3 artColour(vec3 c) { return max(mix(vec3(artLum(c)), c, ${num(s.colour)}), 0.0); }
 // A model's own paint leans to the style's palette. Its lightness stays, so a pale sign stays pale.
 vec3 artPaint(vec3 paint, float strength) {
   vec3 c = artColour(paint);
@@ -81,7 +86,7 @@ vec3 artPaint(vec3 paint, float strength) {
 vec3 artLeaf(vec3 c) {
   float l = artLum(c) + 0.004, most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
   vec3 hue = c / l, sum = vec3(0.0); float weight = 1e-6;
-  ${LEAVES(s).map(([from, to]) => `{ vec3 d = hue - ${from} / artLum(${from}); float w = exp(-9.0 * dot(d, d)); sum += w * ${vec(to)}; weight += w; }`).join('\n  ')}
+  ${LEAVES(s).map(([from, to]) => `{ vec3 d = hue - ${from} / artLum(${from}); float w = exp(-9.0 * dot(d, d)); sum += w * ${vec(to)}${s.fieldRelief ? ` * clamp(l / artLum(${from}), 0.4, 1.6)` : ''}; weight += w; }`).join('\n  ')}
   return mix(c, sum / weight, smoothstep(0.25, 0.5, (most - least) / max(most, 1e-4)));
 }
 // How a surface is lit. light: all light on it. sunE and skyE: what the open sun and sky give. sunY: the sun's height.
@@ -92,7 +97,10 @@ vec3 artShade(vec3 paint, vec3 light, vec3 sunE, vec3 skyE, float sunY, vec4 moo
   float lit = clamp(0.035 + 0.76 * k, 0.0, 1.0);` : `float lit = smoothstep(0.5 - ${num(s.soft)}, 0.5 + ${num(s.soft)}, k);`}
   float bright = smoothstep(1.7 - 1.4 * ${num(s.soft)}, 1.7 + 1.4 * ${num(s.soft)}, k) * lit * (1.0 - mood.y);
   vec3 tint = mix(mix(art_shade(mood), art_lit(mood), lit), art_bright(mood), bright) * art_level(mood);
-  // Lamps at night: what is far brighter than the sky can make it.
+  ${s.rimOnly ? `#ifdef TONE_MAPPING
+  tint *= 1.0 - ${num(s.finish.shade)} * artDaylight(mood) * (1.0 - smoothstep(0.025, 0.15, artLum(paint * tint)));
+  #endif
+  ` : ''}// Lamps at night: what is far brighter than the sky can make it.
   float over = max(l - open * 1.5, 0.0), lamp = over / (over + 0.45) * mood.y;
   lamp = mix(lamp, floor(lamp * 3.0 + 0.5) / 3.0, ${num(Math.max(0, 1 - s.soft * 4))});
   ${s.clay ? `// The night sky lights even the parts that the headlamps miss.
@@ -102,7 +110,10 @@ vec3 artShade(vec3 paint, vec3 light, vec3 sunE, vec3 skyE, float sunY, vec4 moo
 }
 vec3 artSkyBase(vec3 d, vec4 mood) {
   float h = clamp(d.y, 0.0, 1.0);
-  return mix(mix(art_low(mood), art_mid(mood), smoothstep(0.0, 0.16, h)), art_top(mood), smoothstep(0.12, 0.62, h));
+  ${s.etchedSky ? `// Blend in nearly screen space so the warm horizon rolls into the dark upper sky.
+  vec3 air = mix(sqrt(art_low(mood)), sqrt(art_mid(mood)), smoothstep(-0.07, 0.24, h));
+  air = mix(air, sqrt(art_top(mood)), smoothstep(0.06, 0.45, h));
+  return air * air;` : 'return mix(mix(art_low(mood), art_mid(mood), smoothstep(0.0, 0.16, h)), art_top(mood), smoothstep(0.12, 0.62, h));'}
 }
 vec3 artSkyAt(vec3 d, vec3 sunD, vec4 mood) {
   float s = max(dot(normalize(d), sunD), 0.0);
@@ -194,7 +205,7 @@ uniform vec3 skyColor;
 uniform float time;
 uniform float fogDensity;
 ART_STARS
-// A drawn cloud: round tops on a flat base. x runs around the sky, y up it, in degrees.
+${s.etchedSky ? '' : `// A drawn cloud: round tops on a flat base. x runs around the sky, y up it, in degrees.
 float artCloudBank(vec2 p, float cell, float base, float seed) {
 ${s.print ? PRINT_CLOUD : s.clay ? `  // Three puffs on a round-ended strip. The cells meet at the back of the sky.
   vec2 id = vec2(mod(floor(p.x / cell), 360.0 / cell), seed);
@@ -224,7 +235,7 @@ ${s.print ? PRINT_CLOUD : s.clay ? `  // Three puffs on a round-ended strip. The
   }
   return hide;`}
 }
-void main() {
+`}void main() {
   vec3 d = normalize(ART_DIR);
   vec4 mood = artMood(sunColor, skyColor);
   vec3 col = artSkyAt(d, sunDir, mood);
@@ -233,7 +244,12 @@ void main() {
   vec2 level = artWay(sunDir.xz);
   vec3 side = vec3(-level.y, 0.0, level.x), up = cross(side, sunDir);
   float turn = artAngle(dot(d, up), dot(d, side));
-  float ray = smoothstep(-0.12, 0.12, sin(turn * 15.0)) * (1.0 - smoothstep(${s.print ? '6.0, 37.0' : '8.0, 70.0'}, around));
+  ${s.etchedSky ? `// Uneven shafts fan out from the disc. The three broken rings follow the same angular radius.
+  float ray = smoothstep(0.32, 0.95, sin(13.0 * turn) * 0.6 + cos(41.0 * turn) * 0.4) * (1.0 - smoothstep(6.0, 44.0, around));
+  float ring = (around / ${num(s.sun.size)} - 1.07) * 14.0;
+  float arc = (1.0 - smoothstep(0.0, 0.23, abs(fract(ring) - 0.5))) * smoothstep(0.25, 0.87, sin(turn * 3.0 + floor(ring) * 1.6));
+  col = mix(col, art_sun(mood), 0.52 * arc * step(0.0, ring) * step(ring, 3.0) * day * (1.0 - mood.z));`
+    : `float ray = smoothstep(-0.12, 0.12, sin(turn * 15.0)) * (1.0 - smoothstep(${s.print ? '6.0, 37.0' : '8.0, 70.0'}, around));`}
   col = mix(col, art_sun(mood), ray * ${num(s.sun.rays)} * day * (1.0 - mood.z));
   float disc = 1.0 - smoothstep(${num(s.sun.size)} - 0.06, ${num(s.sun.size)} + 0.06, around);
   col = mix(col, art_sun(mood), disc * day * (1.0 - 0.75 * mood.z));
@@ -253,12 +269,27 @@ ${s.clay ? `  float radius = around / ${num(s.sun.size)};
   float moonlight = 1.0 - smoothstep(0.98, 1.01, radius);
   col = mix(col, art_sun(mood), mood.y * artMoon * mix(0.085 * (1.0 - smoothstep(1.0, 1.9, radius)), 1.0, moonlight));
   ` : ''}if (d.y > 0.0 && d.y < 0.7) {
-    vec2 p = vec2(artAngle(d.z, d.x), asin(d.y)) * 57.2958;
+    ${s.etchedSky ? `// Short pairs of wind streaks. Twelve cells close the circle at the longitude seam.
+    float row = d.y * 26.0 - 1.3 * d.x;
+    float u = artAngle(d.z, d.x) * (12.0 / 6.2831853) + time * 0.001 + artHash(vec2(floor(row), 3.1));
+    float r = artHash(vec2(mod(floor(u), 12.0), floor(row)));
+    float x = fract(u) - 0.5, y = fract(row) - 0.25 - 0.54 * r - x * (0.13 + 0.32 * r);
+    float bank = (1.0 - smoothstep(0.0, 0.11 - 0.12 * x, abs(y))) + 0.56 * (1.0 - smoothstep(0.0, 0.046, abs(y + 0.12)));
+    bank = min(bank, 1.0) * (1.0 - mood.z) * (1.0 - smoothstep(0.0, 0.32, abs(x))) * smoothstep(0.43, 0.94, r) * smoothstep(0.02, 0.09, d.y) * (1.0 - smoothstep(0.34, 0.63, d.y));`
+    : `vec2 p = vec2(artAngle(d.z, d.x), asin(d.y)) * 57.2958;
     p.x += time * 0.02;
-    float bank = max(artCloudBank(p, 30.0, 7.0, 11.0), artCloudBank(p + vec2(13.0, 0.0), 45.0, 18.0, 47.0));
+    float bank = max(artCloudBank(p, 30.0, 7.0, 11.0), artCloudBank(p + vec2(13.0, 0.0), 45.0, 18.0, 47.0));`}
     col = mix(col, art_cloud(mood), bank * ${num(s.clouds)} * 0.9);
   }
-  // Fog hides the low sky, and dims the rest.
+  ${s.etchedSky ? `// A low cloud ceiling covers the sun and the clear sky in grey weather.
+  if (mood.z > 0.0) {
+    vec2 sheet = d.xz / (0.17 + max(d.y, 0.0)) + time * vec2(0.003, 0.0007);
+    float cloud = 0.68 * artNoise(sheet * 1.25) + 0.32 * artNoise(sheet * 3.7 + 4.7);
+    vec3 blanket = mix(art_top(mood), art_cloud(mood), smoothstep(0.15, 0.93, cloud));
+    vec3 air = mix(artSkyBase(d, mood), blanket, 0.59 * smoothstep(0.0, 0.25, d.y));
+    col = mix(col, air, smoothstep(0.12, 0.72, mood.z));
+  }
+  ` : ''}// Fog hides the low sky, and dims the rest.
   col = mix(col, artMistColour(mood), artMist(fogDensity) * (1.0 - 0.5 * smoothstep(0.05, 0.8, d.y)));
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -306,7 +337,12 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => s.print ? printWater
   vec3 v = normalize(cam - world);
   float dist = length(cam - world), across = dist * 0.0011 / max(v.y, 0.02);   // metres of water in one pixel, going away
   vec2 p = world.xz;
-  vec3 col = mix(art_deep(mood), art_water(mood), (1.0 - smoothstep(0.02, 0.35, v.y)) * 0.85 + 0.15);
+  ${s.taperedWaves ? `// Light under the surface. The larger pools stay visible after the fine crests fade.
+  float pool = artNoise(p * vec2(0.007, 0.018) + 0.015 * time);
+  float swell = artNoise(p * vec2(0.054, 0.12) + vec2(0.08 * time, pool));
+  vec3 col = mix(art_deep(mood), art_water(mood), exp(-5.3 * max(v.y, 0.0)) * (0.2 + 0.8 * pool));
+  col *= 1.0 + (swell - 0.5) * 0.43 * (1.0 - smoothstep(1.0, 9.0, across));`
+    : 'vec3 col = mix(art_deep(mood), art_water(mood), (1.0 - smoothstep(0.02, 0.35, v.y)) * 0.85 + 0.15);'}
   ${mirror ? `#if defined(SEA_WATER) && !defined(LOW)
   float tidal = 1.0 - smoothstep(0.6, 2.0, abs(world.y - seaLevel));   // the mirror is the sea's, not a pond's on a hill
   if (reflectionOn > 0.5 && tidal > 0.0) {
@@ -317,7 +353,28 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => s.print ? printWater
   }
 #endif` : ''}
   float line = 0.0;
-${s.clay ? `  vec2 axis = artWay(vec2(viewMatrix[0].z, viewMatrix[2].z));
+${s.taperedWaves ? `  // A glint lies across the line of sight. Stagger the rows and keep both tips inside the moving cell.
+  vec2 right = artWay(vec2(viewMatrix[0].x, viewMatrix[2].x));
+  float shine = 0.0;
+  #ifdef LOW
+  across *= 2.4;
+  #endif
+  for (int i = 0; i < 3; i++) {
+    float gap = ${num(s.waves.spacing)} * (i == 0 ? 1.0 : i == 1 ? 3.7 : 13.0);
+    float px = across / gap;
+    vec2 q = (p + vec2(0.35, 0.17) * time * (1.0 + float(i))) / gap;
+    q.x += artHash(vec2(floor(q.y), 3.7));
+    vec2 seed = vec2(artHash(floor(q)), artHash(floor(q) + 23.0));
+    vec2 delta = fract(q) - 0.5 - (seed - 0.5) * 0.26;
+    float x = dot(delta, right);
+    float y = dot(delta, vec2(-right.y, right.x)) + 0.004 * sin(13.0 * x + 6.28 * seed.x + time * 0.4);
+    float taper = 1.0 - smoothstep(0.055, 0.21 + 0.14 * seed.y, abs(x));
+    float stroke = taper * (1.0 - smoothstep(0.0, clamp(px * 0.96, 0.001, 0.074), abs(y)));
+    float fade = smoothstep(0.0016, 0.005, px * max(v.y, 0.02)) * (1.0 - smoothstep(0.06, 0.22, px));
+    float gleam = 0.5 + 0.5 * sin(seed.x * 23.0 + seed.y * 11.0 + time * 0.34);
+    line = max(line, stroke * fade * smoothstep(0.32, 0.94, gleam));
+    shine = max(shine, stroke * fade * (0.4 + gleam));
+  }` : `${s.clay ? `  vec2 axis = artWay(vec2(viewMatrix[0].z, viewMatrix[2].z));
 ` : ''}  for (int i = 0; i < 3; i++) {
 ${s.clay ? `    // Short, round-ended glints. Their centres stay put in the water as the car moves.
     float gap = ${num(s.waves.spacing)} * (i == 0 ? 1.0 : i == 1 ? 5.0 : 25.0), px = across / gap;
@@ -334,12 +391,20 @@ ${s.clay ? `    // Short, round-ended glints. Their centres stay put in the wate
     float at = abs(fract(row + scallop) - 0.5), px = across / gap;
     float gapLine = step(0.45, artNoise(vec2(along * 0.45, floor(row + scallop) * 3.7)));
     line = max(line, (1.0 - smoothstep(0.022, 0.022 + max(px, 0.004), at)) * gapLine * (1.0 - smoothstep(0.03, 0.12, px)) * (i == 0 ? 1.0 : smoothstep(0.002, 0.007, px)));`}
-  }
+  }`}
   col = mix(col, art_glint(mood), line * ${num(s.waves.lines)} * 0.75);
   // The sun's path: dashes of light that gather toward the sun.
   vec2 toSun = artWay(sunDir.xz), away = artWay(-v.xz);
   float path = pow(max(dot(toSun, away), 0.0), 60.0) * (1.0 - smoothstep(0.1, 0.5, v.y)) * (1.0 - mood.y) * (1.0 - 0.8 * mood.z);
-  float dash = ${s.clay ? '0.28 + 0.72 * line' : 'step(0.62 - 0.25 * path, artNoise(vec2(dot(p, vec2(-toSun.y, toSun.x)) * 0.25, dot(p, toSun) * 0.9 / (1.0 + dist * 0.01)) + time * 0.4))'};
+  ${s.taperedWaves ? `// As the crests get too small, the broken reflection still follows the bearing of the sun.
+  vec2 sunPath = vec2(dot(away, vec2(-toSun.y, toSun.x)) * 28.0, v.y * 144.0 + time * 0.31);
+  float row = artHash(vec2(floor(sunPath.y), 2.1));
+  sunPath.x += 13.0 * row;
+  float spark = artHash(floor(sunPath));
+  vec2 offset = abs(fract(sunPath) - vec2(0.5, 0.26 + 0.48 * fract(spark * 17.0)));
+  float glimmer = (1.0 - smoothstep(0.07, 0.31 + 0.17 * row, offset.x)) * (1.0 - smoothstep(0.0, 0.25, offset.y));
+  float dash = min(1.0, 0.02 + 0.055 * pool + 2.5 * shine + glimmer * smoothstep(0.31, 0.94, spark));`
+    : `float dash = ${s.clay ? '0.28 + 0.72 * line' : 'step(0.62 - 0.25 * path, artNoise(vec2(dot(p, vec2(-toSun.y, toSun.x)) * 0.25, dot(p, toSun) * 0.9 / (1.0 + dist * 0.01)) + time * 0.4))'};`}
   col = mix(col, art_sun(mood), path * dash * ${num(s.waves.path)});
   return col;`;
 
@@ -373,7 +438,33 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
   out = body(out, 'vec3 inlandWaterColor(vec3 world, vec3 cam, float depthHint) {', waterBody(s, false));
   out = body(out, 'vec3 waterColor(vec3 world, vec3 cam, float depthHint, float footprint) {', waterBody(s, true));
   const g = s.ground;
-  out = body(out, 'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {', `  float patches = smoothstep(${s.clay ? '0.14, 0.86' : '0.47, 0.53'}, 0.65 * artNoise(p * 0.011) + 0.35 * artNoise(p * 0.037 + 9.0));
+  const stoneLight = (n: string, grain: string) => `mix(${vec(s.air.day.shade, 1.4)}, vec3(0.40), smoothstep(-0.75, 0.95, dot(${n}, sunDir) + 0.20 * (${grain})))`;
+  if (s.fieldRelief) {
+    // Keep the gravel's own wheel paths. At this grain the brightest stone is 0.258, above the road pass's 0.23 cut.
+    const tracks = 'surface = mix(gravel, gravel * 0.72, track);';
+    swap('float track = smoothstep(0.55, 0.15, abs(rdist - rhalf * 0.5));\n      ' + tracks,
+      `float track = 1.0 - smoothstep(0.15, 0.55, abs(rdist - rhalf * 0.5));\n      ${tracks}\n      surface *= 0.87;`);
+    // Shade the stone after the quarry has chosen its own rock. Its pale loose fill also catches the light.
+    swap('  albedo = mix(albedo, rock, w.x);', `#ifdef QUARRY
+  vec3 stone = ${stoneLight('normal', 'fine - 0.5')};
+#else
+  float rib = sin(en.y * 0.68 + en.x * 0.20);
+  float stone = 0.19 + 0.40 * smoothstep(0.12, 0.95, dot(normal, sunDir) + 0.16 * rib);
+#endif
+  albedo = mix(albedo, rock * stone, w.x);`);
+    swap('    albedo=mix(albedo,gypsum,w.x);', `    albedo=mix(albedo, gypsum * ${stoneLight('normal', 'broad - 0.5')}, w.x);`);
+    swap('    albedo = mix(albedo, gypsum, w.x);',
+      '    albedo = mix(albedo, gypsum * (0.19 + 0.40 * smoothstep(0.12, 0.95, dot(normal, sunDir) + 0.16 * ribs)), w.x);');
+    swap('sand = vec3(.83,.805,.74);', 'sand = vec3(.83,.805,.74) * stone;');
+    const sand = 'sand = mix(vec3(.79,.765,.695),vec3(.89,.87,.81),sandGrain)';
+    swap(sand + ';', `${sand} * ${stoneLight('normal', 'sandGrain - 0.5')};`);
+    // The quarry overlay shows at the edges of pads and on steep ground. Match the road dust that covers it.
+    for (const start of ['if(inQuarry)stone=', 'vec3 dust=']) swap(start + 'vec3(.74,.72,.66)*', start + '0.29*vec3(.74,.72,.66)*');
+  }
+  if (s.snow !== undefined) swap('vec3 snow = mix(snowLo, snowHi, fine * 0.56 + mid * 0.44);',
+    `float snowFace = smoothstep(0.01, 0.65, dot(n, sunDir));
+    vec3 snow = ${land(s.snow)} * mix(snowLo, snowHi, smoothstep(0.36, 0.62, fine * 0.4 + mid * 0.6)) * (0.40 + 0.73 * snowFace);`);
+  out = body(out, 'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {', `  float patches = smoothstep(${s.clay ? '0.14, 0.86' : s.fieldRelief ? '0.29, 0.71' : '0.47, 0.53'}, 0.65 * artNoise(p * 0.011) + 0.35 * artNoise(p * 0.037 + 9.0));
   vec3 grass = mix(${land(g.grass)}, ${land(g.grass2)}, patches), rough = mix(${land(g.rough)}, ${land(g.grass2)}, patches * 0.6);
   vec3 c = grass;
   if (cls > 4.5 || cls < 0.5) c = mix(rough, grass, ${s.clay ? '0.9' : '0.35'});
@@ -389,6 +480,8 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
   ${s.clay ? `vec4 mood = artMood(sunColor, skyColor);
   c = mix(c, mix(rough, ${land(g.gold)}, 0.48 + 0.28 * patches), mood.x * 0.40);
   c = mix(c, ${land(s.clay.mint)}, mood.y * 0.30);
+  ` : s.fieldRelief ? `float tufts = 0.6 * (artNoise(p * vec2(2.1, 3.5)) - 0.5) + 1.3 * (fine - 0.5);
+  c *= 1.0 + clamp(tufts, -0.56, 0.56) * (1.0 - smoothstep(28.0, 100.0, distance(p, cameraPosition.xz)));
   ` : ''}return c;`);
   out = body(out, 'vec3 leafColor(float r, float v, float turned, float dull, float red, float yel) {', `  vec3 c = mix(${land(g.conifer)}, ${land(g.forest)}, step(0.7, v) * 0.5);
   if (r < red) c = turned < 0.82 ? ${land(g.red)} : ${land(g.green)};
@@ -418,7 +511,9 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
   float con = max(1.0 - red - yel, 0.0), pick = clamp((artNoise(p * 0.035) - 0.5) * 1.5 + 0.5, 0.0, 1.0), e = 0.04;
   vec3 grove = mix(mix(${land(g.conifer)}, ${land(g.gold)}, smoothstep(con - e, con + e, pick)), ${land(g.red)}, smoothstep(con + yel - e, con + yel + e, pick));
   vec3 mean = ${land(g.conifer)} * con + ${land(g.red)} * red + ${land(g.gold)} * yel;
-  return mix(grove, mean, smoothstep(6.0, 30.0, sqrt(footprint.x * footprint.y)));`);
+  ${s.fieldRelief ? `mean = mix(mean, ${land(g.forest)}, 0.62);
+  return mix(grove, mean, 0.46 + 0.54 * smoothstep(0.3, 5.0, sqrt(footprint.x * footprint.y)));`
+    : 'return mix(grove, mean, smoothstep(6.0, 30.0, sqrt(footprint.x * footprint.y)));'}`);
   // The shoulder is the gravel road's own stone, darker, so the driving part stays the brightest. Only a gravel
   // shoulder: a rough stretch keeps its grass and brush (roughVerge). Only the shoulder:
   // a gravel road's own surface is made from `gravel` too, and is coloured with the roads below.
@@ -511,7 +606,10 @@ ${roadDone}`);
   const grass = shade('paint', 'light');
   const blade = s.print ? `artUnlit(${grass}, ${mood}.y * (1.0 - smoothstep(0.11, 0.30, artLum(light))))` : grass;
   swap('applyFog(paint * light, vWorld, cameraPosition)', `applyFog(${blade}, vWorld, cameraPosition)`);
-  swap('applyFog(mineral*light,vWorld,cameraPosition)', `applyFog(${shade(source.includes('varying float vFoot;') ? chalk('mineral') : 'mineral', 'light')}, vWorld, cameraPosition)`);
+  // The dark causeway boulders use the same light line, but only the gypsum blocks have this side grain.
+  const mineral = s.fieldRelief && source.includes('float side=hash(') ? `mineral * ${stoneLight('n', 'side - 0.5')}`
+    : source.includes('varying float vFoot;') ? chalk('mineral') : 'mineral';
+  swap('applyFog(mineral*light,vWorld,cameraPosition)', `applyFog(${shade(mineral, 'light')}, vWorld, cameraPosition)`);
   swap('vec3 silhouette = vec3(0.19,0.25,0.30) * (skyColor * 0.8 + sunColor * 0.08);', `vec3 silhouette = art_far(${mood});`);
   // Transparent materials need their alpha for blending. In particular, both types of beacon share land fog.
   if (s.print && transparent) return out;
@@ -672,6 +770,9 @@ class Air extends THREE.FogExp2 {
   clone(): this { return new Air(this.live, this.renderer) as this; }
 }
 
+// modern-bridges.ts and swing-bridge.ts use the same two paints.
+const bridgeStripe = (paint: string) => `min(distance(${paint}, vec3(0.55, 0.40, 0.04)), distance(${paint}, vec3(0.55, 0.55, 0.52))) <= 0.005`;
+
 /** The lit three.js materials. `directionalLights[0]` is the sun. A room has lamps and windows of its own, so its
  * materials are marked ART_ROOM (`room` below) and keep today's picture. */
 const OPAQUE = (s: ArtStyle, phoneClay: boolean): string => /* glsl */ `
@@ -770,12 +871,68 @@ ${s.print ? `  float up = dot(viewMatrix[1].xyz, normal);
   }
   #endif
   outgoingLight = artCol + totalEmissiveRadiance;` : s.clay ? clayModels(s, s.clay, phoneClay) : `  #ifdef ART_TREE
-  vec3 artBase = artLeaf(diffuseColor.rgb);
+  vec3 artBase = artLeaf(diffuseColor.rgb);${s.fieldRelief ? `
+  // The bluest needles keep a dark base beneath the pale tips.
+  float frost = artM.w * smoothstep(0.008, 0.035, diffuseColor.b - diffuseColor.r);
+  artBase = mix(artBase, mix(${vec(s.ground.conifer)}, artBase * 0.76, smoothstep(0.34, 0.72, artLum(diffuseColor.rgb))), frost);` : ''}
   #else
-  vec3 artBase = artPaint(diffuseColor.rgb, artStrength);
+  vec3 artBase = artPaint(diffuseColor.rgb, artStrength);${s.reflectors ? `
+  #if defined(LAMBERT) && defined(USE_COLOR) && !defined(USE_MAP)
+  // Both faces of a bridge stripe take the road's paint before light, shade and headlamps fall on it.
+  if (artKind == 5.0 || (artKind == 0.0 && dot(normal, viewMatrix[1].xyz) > 0.92 && ${bridgeStripe('diffuseColor.rgb')})) {
+    artBase = diffuseColor.b < 0.35 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
+  }
+  #endif` : ''}
   #endif
   vec3 artCol = artShade(artBase, artLight, artSun * RECIPROCAL_PI, artSky, dot(viewMatrix[1].xyz, directionalLights[0].direction), artM);
-  outgoingLight = artCol + smoothstep(0.35, 0.6, reflectedLight.directSpecular) * art_sun(artM) * 0.35 + totalEmissiveRadiance;`}
+  ${s.rimOnly ? `// Draw the rim on the material itself, including on phones.
+  vec3 artView = vViewPosition / max(length(vViewPosition), 1e-4);
+  float rim = 1.0 - clamp(abs(dot(normal, artView)), 0.0, 1.0);
+  rim *= rim * rim;
+  #ifdef ART_TREE
+  float sunlight = artLum(reflectedLight.directDiffuse / artOwn) / max(artLum(artSun) * RECIPROCAL_PI, 0.03);
+  float sunward = smoothstep(0.02, 0.44, sunlight);
+  // A shaded crown sees more of the cold sky across its top than underneath.
+  float up = 0.5 + 0.5 * dot(normal, viewMatrix[1].xyz);
+  vec3 canopy = art_shade(artM) * (0.025 + 0.11 * up * up);
+  float facing = dot(normal, directionalLights[0].direction);
+  float gain = 0.48 + 0.52 * max(facing, 0.0), fade = sunward;
+  #ifdef TONE_MAPPING
+  // Direct-to-screen trees miss the picture pass. Use its contact shade strength here.
+  canopy *= ${num(1 - s.finish.shade)};
+  float flank = smoothstep(-0.42, 0.24, facing);
+  canopy = mix(canopy, canopy * (0.08 + 0.50 * up * up) + artBase * 0.16 * gain * flank * flank, artDaylight(artM));
+  // In clear air hold the copper on the shaded side until the sun can outshine it, even at noon.
+  vec3 litCrown = artCol * gain;
+  fade *= max(artM.y, max(artM.z, artM.w));
+  #endif
+  // Diffuse cloud light still shows the maple's copper. Backlit crowns keep a little of it too.
+  float shade = (1.0 - fade) * (1.0 - artM.y) * (1.0 - artM.w);
+  float backlight = smoothstep(0.64, 0.96, -dot(artView, directionalLights[0].direction));
+  artCol = mix(artCol, canopy, 0.86 * shade * (1.0 - artM.z));
+  artCol += artBase * shade * (0.016 + 0.15 * max(artM.z, 0.65 * backlight)) * (0.22 + 1.24 * up * up) * art_level(artM);
+  artCol *= mix(1.0, gain, fade * (1.0 - artM.w) * (1.0 - artM.z));
+  #ifdef TONE_MAPPING
+  artCol += max(litCrown - artCol, 0.0) * (sunward - fade);
+  #endif
+  artCol += ${vec(s.ground.gold, 0.82)} * rim * sunward * (1.0 - artM.y) * (1.0 - 0.86 * artM.z);
+  #else
+  if (artKind == 3.0) artCol += art_mid(artM) * rim * 0.42;
+  #endif
+  ` : ''}${s.reflectors ? `#if defined(LAMBERT) && defined(USE_COLOR) && !defined(USE_MAP) && !defined(ART_TREE)
+  // Only the panes on tagged buildings use this glass paint from buildings.ts.
+  if (artKind == 1.0) {
+    float pane = step(distance(diffuseColor.rgb, vec3(0.065, 0.105, 0.13)), 0.005);
+    artCol += ${vec(s.lamp, 1.28)} * pane * max(0.52 * artM.x, artM.y);
+  } else if (artKind == 4.0) {
+    // Passing traffic keeps the two lens paints from parked.ts.
+    float head = step(distance(diffuseColor.rgb, vec3(0.9, 0.9, 0.82)), 0.005);
+    float tail = step(distance(diffuseColor.rgb, vec3(0.5, 0.04, 0.03)), 0.005);
+    float lamps = max(artM.y, max(0.62 * artM.x, 0.40 * artM.z));
+    artCol += art_sun(artM) * (0.24 + 1.36 * lamps) * head + vec3(1.2, 0.012, 0.006) * lamps * tail;
+  }
+  #endif
+  ` : ''}outgoingLight = artCol + smoothstep(0.35, 0.6, reflectedLight.directSpecular) * art_sun(artM) * 0.35 + totalEmissiveRadiance;`}
   #ifdef ART_AIR
 ${phoneClay ? `  #ifdef ART_FOLIAGE
   if (artThick(fogDensity) > 0.0) outgoingLight = artMisty(outgoingLight, 1.0 / gl_FragCoord.w, fogDensity, artM);
@@ -844,6 +1001,11 @@ artHousePart = artPart;
 #endif
 `;
   } else delete artTags.wall;
+  // The double-sided approach stripes face down. Bias only their shadow lookup away from the deck, as for upward paint.
+  if (s.reflectors) chunks.shadowmap_vertex = chunks.shadowmap_vertex.replace('vec4 shadowWorldPosition;', `vec4 shadowWorldPosition;
+  #if defined(LAMBERT) && defined(USE_COLOR) && defined(DOUBLE_SIDED) && !defined(USE_MAP) && !defined(ART_TREE)
+  if (shadowWorldNormal.y < -0.92 && ${bridgeStripe('vColor.rgb')}) shadowWorldNormal = -shadowWorldNormal;
+  #endif`);
   chunks.fog_pars_fragment += AIR;
   if (phoneClay) chunks.fog_pars_fragment += '#ifdef ART_FOLIAGE\nuniform mat4 projectionMatrix;\n#endif\n';
   chunks.fog_fragment = `#ifndef ART_AIR\n${chunks.fog_fragment}\n#endif\n`;
@@ -872,6 +1034,8 @@ artHousePart = artPart;
     }
     // Grass takes its colour from the ground in its vertex shader.
     if (shader.vertexShader.includes('vec3 groundColor(')) shader.vertexShader = restyle(shader.vertexShader, s);
+    // The picture pass normally gets the sun only when it draws clouds. Tide needs it for twilight too.
+    if (s.rimOnly && shader.fragmentShader.includes('float artNight =')) shader.uniforms.uSunColor = light().sunColor;
     if (!sky) { shader.fragmentShader = restyle(shader.fragmentShader, s, this.transparent, !phoneClay); return; }
     const { sunDir, sunColor, skyColor, time, fogDensity } = light();
     Object.assign(shader.uniforms, { sunDir, sunColor, skyColor, time, fogDensity });
@@ -892,6 +1056,11 @@ artHousePart = artPart;
       .replace('ART_STARS', (own === 'vDir' ? 'uniform float nightStars;\n#define artStars clamp(nightStars, 0.0, 1.0)' : '#define artStars 0.0') + moon);
   };
   const { ink, finish } = s, marked = new WeakSet<THREE.Material>();
+  // The ink and the last trace of navy in dark shadows follow the same light as the sky.
+  const night = s.rimOnly ? `
+  float artNight = ${nightAmount('luma(uSunColor)')};
+  if (d < 1.0) col += ${vec(s.air.night.top, 0.48)} * artNight * (1.0 - smoothstep(0.0, 0.01, luma(col)));` : '';
+  const outline = ink.near > 0 || ink.far > 0 ? `\n  col = mix(col, ${vec(ink.colour)}, artInk(d)${s.rimOnly ? ' * (1.0 - 0.9 * artNight)' : ''});` : '';
   const markRoom = (scene: THREE.Scene) => scene.traverse(object => {
     const own = (object as THREE.Mesh).material;
     for (const material of Array.isArray(own) ? own : own ? [own] : []) {
@@ -928,19 +1097,25 @@ artHousePart = artPart;
 // road, a wall or a roof at any angle, and is not zero where a surface bends or ends.
 float artInk(float here) {
   if (here >= 1.0) return 0.0;
-  float z = max(metres(here), 1e-3), most = 0.0, nearest = z, drawn = texture(tScene, vUv).a;
+  float z = max(metres(here), 1e-3), most = 0.0, ${s.rimOnly ? '' : 'nearest = z, '}drawn = texture(tScene, vUv).a;
   vec2 d = uTexel * max(1.0, ${num(ink.width)} * (1.0 / uTexel.y) / 1080.0);
   for (int i = 0; i < 2; i++) {
     vec2 o = i == 0 ? vec2(d.x, 0.0) : vec2(0.0, d.y);
     float a = texture(tDepth, vUv + o).r, b = texture(tDepth, vUv - o).r;
     float za = a >= 1.0 ? 1e9 : max(metres(a), 1e-3), zb = b >= 1.0 ? 1e9 : max(metres(b), 1e-3), ra = z / za, rb = z / zb;
-    if (za < nearest * 0.98) { nearest = za; drawn = texture(tScene, vUv + o).a; }
+    ${s.rimOnly ? `// One edge must fall away and there must be a face behind this pixel, not a wire.
+    float edge = smoothstep(0.32, 0.76, 1.0 - min(ra, rb));
+    float back = textureLod(tDepth, vUv + (ra < rb ? -3.0 : 3.0) * o, 0.0).r;
+    float inside = back >= 1.0 ? 1e9 : max(metres(back), 1e-3);
+    float face = 1.0 - smoothstep(0.025, 0.09, max(abs(max(ra, rb) - 1.0), abs(z / inside - 1.0)));
+    most = max(most, edge * face * (i == 0 ? 0.44 : ra < rb ? 1.0 : 0.08));`
+    : `if (za < nearest * 0.98) { nearest = za; drawn = texture(tScene, vUv + o).a; }
     if (zb < nearest * 0.98) { nearest = zb; drawn = texture(tScene, vUv - o).a; }
-    most = max(most, abs(ra + rb - 2.0));
+    most = max(most, abs(ra + rb - 2.0));`}
   }
-  return drawn * smoothstep(0.02, 0.05, most) * mix(${num(ink.near)}, ${num(ink.far)}, smoothstep(${s.print ? '18.0, 165.0' : '40.0, 900.0'}, z)) * smoothstep(0.5, 1.5, z);
+  return drawn * ${s.rimOnly ? 'most' : 'smoothstep(0.02, 0.05, most)'} * mix(${num(ink.near)}, ${num(ink.far)}, smoothstep(${s.print ? '18.0, 165.0' : '40.0, 900.0'}, z)) * smoothstep(0.5, 1.5, z);
 }
 void main() {`)
-      .replace('  col = aces(col);', `  col = artTone(col);${ink.near > 0 || ink.far > 0 ? `\n  col = mix(col, ${vec(ink.colour)}, artInk(d));` : ''}`),
+      .replace('  col = aces(col);', `  col = artTone(col);${night}${outline}`),
   };
 }

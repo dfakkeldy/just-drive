@@ -18,6 +18,11 @@ export interface ArtAir {
 }
 
 export interface ArtStyle {
+  /** Style accents default to off. Snow keeps its original paint unless a colour is given. */
+  etchedSky?: boolean; taperedWaves?: boolean; rimOnly?: boolean;
+  fieldRelief?: boolean; snow?: number;
+  /** Window light, traffic lamps and reflective lane and bridge paint. */
+  reflectors?: boolean;
   air: { day: ArtAir; dusk: ArtAir; night: ArtAir; grey: ArtAir };
   /** A screen print uses two faces of each ink, cut clouds, short wave crests and fixed paper grain.
    * Each pair gives the near and middle hills. The far colour comes from the air. */
@@ -93,24 +98,25 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
   tide: {
     print: null,
     clay: null,
+    etchedSky: true, taperedWaves: true, rimOnly: true, fieldRelief: true, snow: 0xcddbe3, reflectors: true,
     air: {
-      day: { top: 0x0c3a48, mid: 0x2f797a, low: 0xa9d9b6, sun: 0xffefc4, cloud: 0x6fb3a4, far: 0x1e5257, deep: 0x04222f, water: 0x0d6a68, glint: 0x7df0c8,
-        shade: 0x234a59, lit: 0x9cc4b4, bright: 0xe2eccb, level: 0.82 },
-      dusk: { top: 0x213752, mid: 0x9a5a58, low: 0xffb878, sun: 0xfff0c8, cloud: 0xc97d62, far: 0x4b3a4e, deep: 0x1a2030, water: 0x5f4450, glint: 0xffcc82,
-        shade: 0x3a3a52, lit: 0xd79a78, bright: 0xffcf9a, level: 0.82 },
-      night: { top: 0x03101c, mid: 0x07303c, low: 0x155968, sun: 0xfff0c8, cloud: 0x114450, far: 0x0b2a36, deep: 0x020f18, water: 0x0a4b4c, glint: 0x55e0b4,
-        shade: 0x163543, lit: 0x2f6a6a, bright: 0x4b9488, level: 0.75 },
-      grey: { top: 0x1d3f49, mid: 0x4b7c7d, low: 0xa7c4b4, sun: 0xf4eccb, cloud: 0x86aaa2, far: 0x2f5a5f, deep: 0x0a2a35, water: 0x28625f, glint: 0x9fe6cc,
-        shade: 0x30525d, lit: 0x92b5aa, bright: 0xc6dcc8, level: 0.8 },
+      day: { top: 0x10394b, mid: 0x326274, low: 0xffcf94, sun: 0xffebbf, cloud: 0xffe1af, far: 0x213e4f, deep: 0x041a2b, water: 0x118980, glint: 0x93fbd9,
+        shade: 0x28495b, lit: 0xf5e3c8, bright: 0xffe5af, level: 0.92 },
+      dusk: { top: 0x1a2d49, mid: 0xb76c5c, low: 0xffcc82, sun: 0xffebbf, cloud: 0xffca91, far: 0x352c40, deep: 0x091829, water: 0x544354, glint: 0xffcf91,
+        shade: 0x2b2d45, lit: 0xffae6b, bright: 0xffda99, level: 0.49 },
+      night: { top: 0x030c15, mid: 0x062132, low: 0x0e4052, sun: 0xffebbf, cloud: 0x286776, far: 0x061928, deep: 0x020e18, water: 0x084047, glint: 0x55e0b4,
+        shade: 0x173449, lit: 0x294b62, bright: 0x52928f, level: 0.68 },
+      grey: { top: 0x3c5460, mid: 0x6c828a, low: 0xa8bdb9, sun: 0xffebbf, cloud: 0xc6d4d1, far: 0x49606b, deep: 0x071e30, water: 0x256764, glint: 0x99dccc,
+        shade: 0x344d5c, lit: 0xc0d0d4, bright: 0xe4e7e8, level: 0.72 },
     },
-    ground: { grass: 0x3f7a5e, grass2: 0x66905f, rough: 0x77805a, forest: 0x1f4f48, conifer: 0x0f3f43, green: 0x2a6a58, red: 0x9c4a3a, gold: 0xc98a48 },
-    road: { asphalt: 0x24394a, gravel: 0x8b8570, white: 0xf4ecd0, yellow: 0xffc45e },
-    palette: [0xb03a30, 0xe0703c, 0xf0b860, 0xefe6c8, 0x2da594, 0x0b5560, 0x0c1d2a, 0x4e342e, 0x52707a],
-    snap: 0.5, grain: 0.15, soft: 0.16, colour: 1, layers: 0, haze: 1.7,
-    sun: { size: 6.5, halo: 0.35, rays: 0.12 }, clouds: 0.35, stars: 1,
-    waves: { lines: 0.7, spacing: 7, path: 1, mirror: 0.45 },
-    ink: { colour: 0x6fe0bd, near: 0.5, far: 0.2, trees: 0.2, land: 1, width: 1 }, lamp: 0xffb45c,
-    finish: { shade: 0.6, glow: 0.4, from: 0.62, corners: 0.3, grain: 0.016 },
+    ground: { grass: 0x123539, grass2: 0x3b6554, rough: 0x36554a, forest: 0x112b37, conifer: 0x0e2d38, green: 0x254f47, red: 0x93412e, gold: 0xab693b },
+    road: { asphalt: 0x304159, gravel: 0xaa906a, white: 0xfff6da, yellow: 0xffc050 },
+    palette: [0xb84436, 0xbf6244, 0xffba5d, 0xffebbf, 0x179983, 0x056570, 0x062132, 0x233956, 0x507083],
+    snap: 0.24, grain: 0.32, soft: 0.24, colour: 1.08, layers: 0, haze: 4.8,
+    sun: { size: 6.25, halo: 0.20, rays: 0.053 }, clouds: 0.10, stars: 0.52,
+    waves: { lines: 0.35, spacing: 9, path: 0.88, mirror: 0.16 },
+    ink: { colour: 0x93fbd9, near: 0.31, far: 0.03, trees: 0.19, land: 1, width: 1 }, lamp: 0xffb45c,
+    finish: { shade: 0.46, glow: 0.32, from: 0.80, corners: 0.32, grain: 0.022 },
   },
   // Where Two Rivers Meet: a clay village on a table, soft shadows, strong happy colours.
   village: {

@@ -12,14 +12,23 @@ const load=(text,file)=>{
   const m={exports:{}};new Function('module','exports','require',code)(m,m.exports,require);return m.exports;
 };
 const {STYLES}=load(read('art-styles.ts'),'art-styles.ts');
-const {TERRAIN_FRAG,SEA_FRAG}=load(read('shaders.ts'),'shaders.ts'),{COAST_BLOCK_FRAG}=load(read('coast-block-shaders.ts'),'coast-block-shaders.ts');
-const {CART_TERRAIN_FRAG}=load("export { CART_TERRAIN_FRAG } from './eras/cart-shaders';",'cart.ts');
+const {TERRAIN_FRAG,SEA_FRAG,GROUND_COLOR}=load(read('shaders.ts'),'shaders.ts'),{COAST_BLOCK_FRAG}=load(read('coast-block-shaders.ts'),'coast-block-shaders.ts');
+const {CART_TERRAIN_FRAG,STUNT_TERRAIN_FRAG}=load("export { CART_TERRAIN_FRAG } from './eras/cart-shaders'; export { STUNT_TERRAIN_FRAG } from './stunt-ground-style';",'terrain-programs.ts');
 const {FAR_LAND_FRAG}=load(read('far-land.ts')+'\nexport { FAR_LAND_FRAG };','far-land.ts');
 const {FRAG:TALL_FRAG}=load(read('tall.ts')+'\nexport { FRAG };','tall.ts');
 const {weatherTerrainFragment}=load(read('weather-surfaces.ts'),'weather-surfaces.ts');
 const {NightShading}=load(read('night.ts'),'night.ts');
 const grassAtNight={fragmentShader:load(read('grass.ts')+'\nexport {FRAG};','grass.ts').FRAG,uniforms:{}};
 new NightShading({},false).applyGrass(grassAtNight);
+const {CAUSEWAY_BOULDER_FRAG}=load(read('causeway-riprap.ts')+'\nexport { CAUSEWAY_BOULDER_FRAG };','causeway-riprap.ts');
+const accents=['fieldRelief','etchedSky','taperedWaves','rimOnly','reflectors','snow'];
+function settings(text){
+  const {STYLES:s}=load(text,'art-styles.ts');
+  for(const k of accents){
+    assert.ok(k==='snow'?Number.isInteger(s.tide[k]):s.tide[k]===true,`Tide uses ${k}`);
+    for(const id of ['poster','village'])assert.ok(s[id][k]===undefined||k!=='snow'&&s[id][k]===false,`${id} keeps ${k} off`);
+  }
+}
 
 // Match both ends of every clay-only substitution. Test the programs the game hands restyle after
 // adding the night lamps, road cover and snow. The grass and land share the shadow lookup.
@@ -241,12 +250,17 @@ function shaders(text){
     assert.ok(land.includes('vec3 col = artShade('),`${id}: land light`);
     assert.ok(!land.includes('albedo * light *'),`${id}: old land light`);
     const grass=restyle(read('grass.ts'),style),rock=restyle(COAST_BLOCK_FRAG,style),far=restyle(read('far-land.ts'),style);
+    if(id==='tide')tideGround(restyle,style,land,sea,rock);
     assert.ok(grass.includes(style.print?'applyFog(artUnlit(artShade(':'applyFog(artShade(')&&grass.includes('vec4(col, 0.0)'),`${id}: grass`);
     assert.ok(rock.includes('applyFog(artShade('),`${id}: shore rocks`);
     assert.ok(far.includes('vec3 silhouette = art_far('),`${id}: far land`);
-    const cart=restyle(TERRAIN_FRAG.replaceAll(' * roadPaint',''),style);
-    assert.ok(cart.includes('mark = smoothstep('),`${id}: the 1884 roads`);
-    assert.equal(restyle(land,style),land,'a second pass changes nothing');assert.equal(restyle(cart,style),cart,'a second pass changes nothing in 1884');
+    for(const [name,source,feature] of [['1884',CART_TERRAIN_FRAG,'float cartRut ='],['stunt',STUNT_TERRAIN_FRAG,'vec3 siteWorked=']]){
+      const styled=restyle(source,style);
+      assert.ok(styled.includes(feature)&&styled.includes('mark = smoothstep('),`${id}: the ${name} roads`);
+      assert.ok(/#ifdef ROAD_PAVEMENT\n\s*if \(rough < 0\.5\)/.test(styled),`${id}: guarded ${name} verge`);
+      assert.equal(restyle(styled,style),styled,`a second pass changes nothing in ${name}`);
+    }
+    assert.equal(restyle(land,style),land,'a second pass changes nothing');
     assert.equal(restyle('void main() {}',style),'void main() {}','an unknown shader is left alone');
   }
   poster(lib);
@@ -364,6 +378,32 @@ function posterPaint(THREE,inks){
   }
 }
 
+/** Check the final expressions, including the paths that override the coastal paint inside the quarry. */
+function tideGround(restyle,style,land,sea,rock){
+  // Both grit and speck are noise mixed with 0.5. Check the brightest loose stone against the road's actual cut.
+  const gain=Number(land.match(/surface = mix\(gravel, gravel \* 0\.72, track\);\s*surface \*= ([\d.]+);/)?.[1]);
+  const cut=land.match(/clamp\(artLum\(surface\) \/ ([\d.]+), [\d.]+, ([\d.]+)\)/);
+  const peak=0.5+style.grain*0.5,stone=(a,b)=>a+(b-a)*peak;
+  const luma=0.2126*stone(0.2,0.3)+0.7152*stone(0.18,0.27)+0.0722*stone(0.15,0.23);
+  assert.ok(gain>0&&cut&&luma*(0.8+0.4*peak)*gain<cut[1]*cut[2],'Tide gravel keeps the tracks below clipping');
+  const low=land.slice(land.indexOf('vec3 rock = vec3(0.69'),land.indexOf('vec3 beds = vec3(0.29'));
+  assert.match(low,/#ifdef QUARRY\s+rock = [^\n]+\s+#endif\s+#ifdef QUARRY\s+vec3 stone = [^\n]*dot\(normal, sunDir\)/,'LOW quarry light follows the rock override');
+  assert.match(low,/#else\s+float rib = [^\n]+\s+float stone = [^\n]*dot\(normal, sunDir\)[^\n]*rib\);/,'LOW coastal ribs');
+  assert.ok(low.includes('mix(albedo, rock * stone, w.x)'),'LOW shaded gypsum reaches the surface');
+  assert.match(land,/mix\(albedo, gypsum \* [^\n]+dot\(normal, sunDir\)[^\n]+broad[^\n]+w\.x\)/,'desktop quarry gypsum');
+  assert.match(land,/mix\(albedo, gypsum \* [^\n]+dot\(normal, sunDir\)[^\n]+ribs[^\n]+w\.x\)/,'desktop coastal gypsum');
+  assert.ok(land.includes('sand = vec3(.83,.805,.74) * stone;')&&/sandGrain\) \* [^\n]*dot\(normal, sunDir\)/.test(land),'both quarry floors');
+  const dust='0.29*vec3(.74,.72,.66)*(0.92+speck*.14);';
+  for(const src of [land,restyle(STUNT_TERRAIN_FRAG,style)])assert.ok(src.includes('if(inQuarry)stone='+dust)&&src.includes('vec3 dust='+dust),'the quarry overlay matches the road dust');
+  assert.match(rock,/applyFog\(artShade\(mineral \* [^\n]*dot\(n, sunDir\)/,'shaded coast blocks');
+  assert.match(restyle(CAUSEWAY_BOULDER_FRAG,style),/applyFog\(artShade\(mineral \* [\d.]+, light,/,'the causeway has dark boulders and no gypsum side grain');
+  const winter=restyle(weatherTerrainFragment(TERRAIN_FRAG,true,true),style);
+  assert.match(winter,/float snowFace = [^\n]*dot\(n, sunDir\)[^\n]*\s+vec3 snow = [^\n]*snowFace/,'snow banks follow the light');
+  for(const src of [land,restyle(GROUND_COLOR,style)])assert.ok(src.includes('clamp(tufts, -0.56, 0.56)'),'Tide grass has bounded variation');
+  assert.match(land,/mean = mix\(mean,[^\n]+\s+return mix\(grove, mean, 0\.46/,'Tide keeps relief in the far forest');
+  for(const water of [land,sea])assert.match(water,/float taper = [^\n]+\s+float stroke = taper \*/,'Tide tapers both inland and sea glints');
+}
+
 /** Today's look must not load a byte of a style: main.ts may reach art-style.ts only through an import on demand. */
 function onDemand(main){
   for(const file of ['art-style','art-styles'])for(const m of main.matchAll(new RegExp(`^import (?!type ).*'\\./${file}'`,'gm')))assert.fail('static import: '+m[0]);
@@ -396,7 +436,8 @@ function phone(text){
 
 const three=readFileSync(new URL('../web/node_modules/three/src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js',import.meta.url),'utf8');
 assert.ok(three.includes('vec3 CustomToneMapping( vec3 color ) { return color; }'),'three.js changed the tone curve\'s place');
-const final=read('finish.ts');assert.ok(final.includes('  col = aces(col);'),'finish.ts: the tone curve line');
+const {FINAL_FRAG}=load(read('finish.ts')+'\nexport { FINAL_FRAG };','finish.ts');
+assert.ok(FINAL_FRAG.includes('  col = aces(col);'),'finish.ts: the tone curve line');
 const places=JSON.parse(readFileSync(new URL('./art-style-places.json',import.meta.url),'utf8'));
 assert.deepEqual(Object.keys(places),['village','cliffs','strait','road','night'],'the five places');
 for(const q of Object.values(places))assert.ok([...new URLSearchParams(q).keys()].some(k=>k==='cam'||k==='road'),'a place needs a camera or a road: '+q);
@@ -421,11 +462,15 @@ function houseParts(text){
   assert.equal(g9.get(ART_PART.wall+40),n[ART_PART.wall],'a paint group is capped at 5');
   assert.equal(grouped(NaN).get(ART_PART.wall),n[ART_PART.wall],'a group that is not a number is group 0, still a wall');
 }
+// Each install needs its own three.js chunks. Otherwise the second style inherits the first one's shader text.
+function installed(text,id,live,low=false){
+  const E=load(text+"\nexport { ShaderChunk, ShaderMaterial, FogExp2, Color } from 'three';",'art-style.ts');
+  return {E,fin:E.installArtStyle(id,{},()=>live,low),C:E.ShaderChunk};
+}
 /** The real install, with three.js: fog, snow and night reach ordinary materials, labels decode, outlines fade in fog. */
 function engine(text){
-  const E=load(text+"\nexport { ShaderChunk, FogExp2, Color } from 'three';",'art-style.ts');
-  const u=v=>({value:v}),live={sunDir:u(new E.Color()),sunColor:u(new E.Color(0,0,0)),skyColor:u(new E.Color()),time:u(0),fogDensity:u(0.0003),winterCover:u(0.7)};
-  const fin=E.installArtStyle('poster',{},()=>live,false),C=E.ShaderChunk,scene={};
+  const u=v=>({value:v}),live={},scene={},{E,fin,C}=installed(text,'poster',live);
+  Object.assign(live,{sunDir:u(new E.Color()),sunColor:u(new E.Color(0,0,0)),skyColor:u(new E.Color()),time:u(0),fogDensity:u(0.0003),winterCover:u(0.7)});
   assert.ok(C.fog_pars_fragment.includes('#define ART_SNOW fogColor.r'),'fog carries the snow');
   assert.match(C.fog_fragment,/^#ifndef ART_AIR\n/,'a style draws its own mist');
   assert.match(C.opaque_fragment,/#elif defined\(ART_AIR\)\n\/\/ Plain unlit/,'unlit things, see-through ones too (desktop wires), get night and mist');
@@ -451,11 +496,93 @@ function engine(text){
   for(const [name,src] of [['land',TERRAIN_FRAG],['sea',SEA_FRAG],['rocks',COAST_BLOCK_FRAG],['far land',read('far-land.ts')],['towers',read('tall.ts')]]){
     const out=E.restyle(src,S.poster);assert.ok(out.includes('artFade(vWorld)')&&!/gl_FragColor\s*=\s*vec4\([^;\n]+,\s*1\.0\);/.test(out),name+': its outline fades in fog');
   }
+  const village=installed(text,'village',live);
+  for(const [id,chunks,finish] of [['poster',C,fin],['village',village.C,village.fin]]){
+    assert.doesNotMatch(chunks.common+chunks.opaque_fragment+finish.fragment(FINAL_FRAG),/\bartDaylight\b|\bartNight\b/,id+' keeps its own daylight and ink');
+  }
 }
-const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')]];
+// A clear phone sky. Follow one patch of a crown as it turns to face the sun.
+// Keep its height and view fixed. The gold rim can only add light, so sample just before it.
+function crownLight(E,lit){
+  const {air,ground,soft,finish}=STYLES.tide,rgb=hex=>new E.Color(hex).toArray();
+  const mix=(a,b,t)=>a+(b-a)*t,luma=([r,g,b])=>0.2126*r+0.7152*g+0.0722*b;
+  const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
+  // After the dot products every operation in this part of the generated shader works one channel at a time.
+  const start=lit.indexOf('float sunward ='),end=lit.indexOf('artCol += vec3(',start);
+  assert.ok(start>=0&&end>start,'crown light before the rim');
+  const body=lit.slice(start,end).replace(/#ifdef TONE_MAPPING|#endif/g,'').replace(/\b(float|vec3)\b/g,'let')
+    .replace('dot(normal, viewMatrix[1].xyz)','normalY').replaceAll('dot(normal, directionalLights[0].direction)','nl')
+    .replace('-dot(artView, directionalLights[0].direction)','0').replace('art_shade(artM)','skyTint')
+    .replace('art_level(artM)','level').replace('artDaylight(artM)','day');
+  const channel=new Function('mix','smoothstep','max','artM','normalY','nl','sunlight','artBase','artCol','skyTint','level','day',body+'return artCol;')
+    .bind(null,mix,smooth,Math.max,{y:0,z:0,w:0});
+  for(let degrees=0;degrees<=60;degrees++){
+    // main.ts solarColors and hemisphere fill, then artShade on a Lambert surface.
+    const low=Math.min(1,degrees/35),sunY=Math.sin(degrees*Math.PI/180);
+    const sun=luma([1,0.62+0.3*low,0.36+0.5*low])*(2.2+2.3*low)/Math.PI;
+    const sky=luma([0.30,0.44,0.72])*(0.55+0.5*low)*3.2/Math.PI,soil=luma([0.22,0.20,0.15])*3.2/Math.PI;
+    const dusk=1-smooth(0.40,0.56,0.36+0.5*low),day=1-smooth(0,0.5,dusk),level=mix(air.day.level,air.dusk.level,dusk);
+    const colour=k=>{const evening=rgb(air.dusk[k]);return rgb(air.day[k]).map((v,c)=>mix(v,evening[c],dusk));};
+    const shade=colour('shade'),litTint=colour('lit'),bright=colour('bright');
+    for(const leaf of ['red','gold','green','conifer'])for(const up of [0.25,0.5,0.75]){
+      const paint=rgb(ground[leaf]);
+      let previous=0;
+      for(let i=-100;i<=100;i++){
+        const nl=i/100,direct=Math.max(nl,0),light=mix(soil,sky,up)+direct*sun;
+        const k=(light-0.95*sky)/(sun*Math.max(sunY,0.10)+0.25*sky),t=smooth(0.5-soft,0.5+soft,k);
+        const b=smooth(1.7-1.4*soft,1.7+1.4*soft,k)*t;
+        const base=paint.map((v,c)=>v*mix(mix(shade[c],litTint[c],t),bright[c],b)*level);
+        const gain=1-finish.shade*day*(1-smooth(0.025,0.15,luma(base)));
+        const y=luma(base.map((v,c)=>channel(2*up-1,nl,direct,paint[c],v*gain,shade[c],level,day)));
+        assert.ok(y>=previous-1e-9,`${leaf} crown darkens at ${degrees}° sun, dot(normal,L) = ${nl}`);
+        if(i===100)assert.ok(y>=luma(base)*gain-1e-9,'a crown facing the sun reaches full light');
+        previous=y;
+      }
+    }
+  }
+}
+function tideEngine(text){
+  const sunColor={value:{}},{E,fin,C}=installed(text,'tide',{sunColor}),lit=C.opaque_fragment,ink=fin.fragment(FINAL_FRAG);
+  const sky={vertexShader:'',fragmentShader:'',uniforms:{}};
+  new E.ShaderMaterial({name:'SkyShader'}).onBeforeCompile(sky);
+  assert.ok(!sky.fragmentShader.includes('artCloudBank')&&sky.fragmentShader.includes('bank = min(bank, 1.0)'),'bounded etched streaks');
+  assert.match(sky.fragmentShader,/vec3 blanket = [^\n]+\s+vec3 air = [^\n]+blanket[^\n]*\s+col = mix\(col, air, [^\n]*mood\.z/,'grey sky covers the sun');
+  assert.match(lit,/#ifdef ART_TREE\s+vec3 artBase = artLeaf[\s\S]*float frost = artM\.w [^\n]+\s+artBase = mix\([^\n]*frost\);/,'snow on dark needles');
+  assert.match(lit,/#ifdef ART_TREE\s+float sunlight = [^\n]*artLum\(artSun\)[\s\S]*canopy, [^\n]*1\.0 - artM\.z[\s\S]*rim \* sunward/,'cloud light and sunward crown rim');
+  assert.ok(lit.includes(`canopy *= ${(1-STYLES.tide.finish.shade).toFixed(5)};`),'direct canopy uses the desktop shade strength');
+  assert.match(C.common,/float artDaylight[^\n]*max\(m\.x, max\(m\.y, m\.z\)\)/,'daylight contrast fades at dusk, at night and under cloud');
+  assert.ok(STYLES.tide.finish.shade>0&&C.common.includes(`tint *= 1.0 - ${STYLES.tide.finish.shade.toFixed(5)} * artDaylight(mood)`),'direct contrast uses the picture shade strength');
+  assert.match(C.common,/#ifdef TONE_MAPPING\s+tint \*= [^\n]*artDaylight\(mood\)[^\n]*artLum\(paint \* tint\)/,'direct daylight contrast protects highlights');
+  assert.doesNotMatch(lit.replace(/#ifdef TONE_MAPPING\b[^#]*#endif/g,''),/\b(artDaylight|flank|litCrown)\b|\b(canopy|fade) \*=/,'desktop trees never need direct-only functions');
+  const copper=lit.match(/float flank = smoothstep\([^\n]+facing\);\s+canopy = mix\([^\n]*artBase \* ([\d.]+) \* gain \* flank \* flank, artDaylight\(artM\)\);/);
+  assert.ok(Number(copper?.[1])>0,'direct daylight brings copper to the sunward flank');
+  assert.match(lit,/artCol \+= artBase \* shade [^\n]*max\(artM.z, [^\n]*backlight\)/,'backlit foliage keeps its colour');
+  assert.ok(ink.includes('float face = ')&&ink.includes('edge * face')&&!ink.includes('nearest = z'),'ink needs a face behind the edge');
+  const picture={vertexShader:'',fragmentShader:ink,uniforms:{uSunColor:{value:null}}};
+  new E.ShaderMaterial().onBeforeCompile(picture);
+  assert.equal(picture.uniforms.uSunColor,sunColor,'the picture follows live sunlight');
+  assert.ok(C.common.includes('float night = 1.0 - smoothstep(0.03, 0.55, artLum(sunC));'),'artMood darkens as sunlight fades');
+  assert.ok(ink.includes('float artNight = 1.0 - smoothstep(0.03, 0.55, luma(uSunColor));')&&ink.includes('artInk(d) * (1.0 - 0.9 * artNight)'),'ink fades with artMood through twilight');
+  assert.match(lit,/artKind == 4\.0\) \{[^{}]*float head = [^\n]*0\.005\);\s+float tail = [^\n]*0\.005\);/,'only passing traffic lights its lenses');
+  const paint=lit.slice(lit.indexOf('vec3 artBase = artPaint('),lit.indexOf('vec3 artCol = artShade('));
+  assert.ok(!paint.includes('gl_FrontFacing')&&paint.includes('artKind == 5.0')&&paint.includes('distance(diffuseColor.rgb'),'stripe paint on either face comes before light');
+  assert.match(C.shadowmap_vertex,/shadowWorldNormal.y < -0\.92 && [^\n]*vColor\.rgb[^\n]*shadowWorldNormal = -shadowWorldNormal;/,'approach stripes sample shadows above the deck');
+  // Compare the shader with the paints the game actually supplies, including the single-sided swing bridge.
+  const rgb=(src,re)=>Array.from(src.matchAll(re),m=>m[1].split(',').map(Number));
+  const stripes=rgb(read('modern-bridges.ts'),/stripe\([^;\n]*?,\[([\d., ]+)\]\)/g);
+  assert.equal(stripes.length,2,'both bridge paints');
+  assert.deepEqual(rgb(read('swing-bridge.ts'),/STRIPE_(?:YELLOW|WHITE): RGB = \[([^\]]+)\]/g),stripes,'same paints on the swing bridge');
+  const glass=rgb(read('buildings.ts'),/const glass: RGB = as\(\[([^\]]+)\]/g);
+  const lamps=rgb(read('parked.ts'),/(?:LAMP|TAIL): RGB = \[([^\]]+)\]/g);
+  assert.equal(glass.length,1,'the window paint');assert.equal(lamps.length,2,'both lens paints');
+  assert.deepEqual(rgb(lit,/distance\(diffuseColor\.rgb, vec3\(([^)]+)\)/g),[...stripes,...glass,...lamps],'Tide recognises the actual stripe, pane and lens paints');
+  crownLight(E,lit);
+}
+const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')],[tideEngine,read('art-style.ts')],[settings,read('art-styles.ts')]];
 for(const [test,text] of parts)test(text);
 console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone');
 if(process.argv.includes('--mutations')){
+  const flank=parts[9][1].match(/  float flank = [^\n]+\n  canopy = mix\([^\n]+\n/)[0];
   for(const [name,part,from,to,after=''] of [
     ['mail game gets a style',0,"if (!drive || params.get('daily') === '1') return null;","if (params.get('daily') === '1') return null;"],
     ['Today\'s run gets a style',0," || params.get('daily') === '1'",''],
@@ -567,6 +694,57 @@ if(process.argv.includes('--mutations')){
     ['phone saves transparent hills',8,'this.transparent, !phoneClay)','this.transparent)'],
     ['phone loses land shading',8,'restyle(shader.fragmentShader, s, this.transparent, !phoneClay)','phoneClay ? shader.fragmentShader : restyle(shader.fragmentShader, s, this.transparent)'],
     ['a broken group erases the wall',4,'(Math.floor(artTags.wall?.(c) ?? 0) || 0)','Math.floor(artTags.wall?.(c) ?? 0)'],
+    // Poster and Village swap some of the same lines. Mutate Tide's own swap.
+    ['Tide track swap missed',1,"swap('float track = smoothstep(","swap('float track  = smoothstep(",'  if (s.fieldRelief) {\n'],
+    ['Tide gravel clips',1,'surface *= 0.87;','surface *= 1.4;'],
+    ['LOW gypsum missed',1,"swap('  albedo = mix(albedo, rock, w.x);'","swap('  albedo = mix(albedo, rock, w.y);'"],
+    ['LOW quarry override lost',1,"stoneLight('normal', 'fine - 0.5')","stoneLight('sunDir', 'fine - 0.5')"],
+    ['LOW coastal ribs lost',1,'0.16 * rib);','0.16);'],
+    ['desktop quarry gypsum missed',1,"swap('    albedo=mix(albedo,gypsum,w.x);'","swap('    albedo=mix(albedo, gypsum,w.x);'"],
+    ['desktop coastal gypsum missed',1,"swap('    albedo = mix(albedo, gypsum, w.x);'","swap('    albedo=mix(albedo, gypsum, w.x);'"],
+    ['LOW quarry floor white',1,"swap('sand = vec3(.83,","swap('sand  = vec3(.83,"],
+    ['desktop quarry floor white',1,"const sand = 'sand = mix(","const sand = 'sand  = mix("],
+    ['white quarry pad rims',1,"'if(inQuarry)stone='","'if(inQuarry)stone ='"],
+    ['quarry road dust too bright',1,"'vec3 dust='","'vec3 dust ='"],
+    ['coast blocks white',1,'const mineral = s.fieldRelief','const mineral = false'],
+    ['gypsum leaks into causeway boulders',1," && source.includes('float side=hash(')",''],
+    ['Tide snow swap missed',1,"swap('vec3 snow = mix(","swap('vec3 snow  = mix(",'  if (s.snow !== undefined) '],
+    ['unbounded grass',1,'clamp(tufts, -0.56, 0.56)','tufts'],
+    ['uniform far forest',1,'mean = mix(mean,','mean = max(mean,'],
+    ['square wave tips',1,'float stroke = taper *','float stroke = 1.0 *'],
+    ['no frost on needles',9,'float frost = artM.w','float frost = 0.0'],
+    ['clear sky under cloud',9,'col = mix(col, air,','col = mix(col, col,'],
+    ['unbounded sky streaks',9,'min(bank, 1.0)','bank'],
+    ['no sunward rim',9,'rim * sunward','rim * 0.0'],
+    ['maples black under cloud',9,'shade * (1.0 - artM.z)','shade'],
+    ['phone loses the shade setting',9,'num(1 - s.finish.shade)','num(0.1)'],
+    ['phone contrast set to zero',9,'num(s.finish.shade)','num(0)'],
+    ['direct crown outside TONE_MAPPING',9,flank,'  #endif\n'+flank+'  #ifdef TONE_MAPPING\n'],
+    ...['  canopy *= ${num(1 - s.finish.shade)};\n','  fade *= max(artM.y, max(artM.z, artM.w));\n'].map(line=>
+      ['direct '+line.trim().split(' ')[0]+' outside TONE_MAPPING',9,line,'  #endif\n'+line+'  #ifdef TONE_MAPPING\n']),
+    ['crown loses copper flank',9,' + artBase * 0.16 * gain * flank * flank',''],
+    ['shade fades before the sun reaches the crown',9,'fade *= max(artM.y, max(artM.z, artM.w));','fade *= 1.0;'],
+    ['sun never reaches the crown',9,'max(litCrown - artCol, 0.0)','0.0'],
+    ['other styles get the daylight function',5,'s.rimOnly ? `#ifdef TONE_MAPPING\n// Clear','true ? `#ifdef TONE_MAPPING\n// Clear'],
+    ['other styles get phone contrast',5,'s.rimOnly ? `#ifdef TONE_MAPPING\n  tint','true ? `#ifdef TONE_MAPPING\n  tint'],
+    ['other styles get Tide night ink',5,'const night = s.rimOnly ?','const night = true ?'],
+    ['daylight contrast in rain',9,'max(m.x, max(m.y, m.z))','max(m.x, m.y)'],
+    ['direct highlights darkened',9,'artLum(paint * tint)','0.0'],
+    ['night crowns use daylight contrast',9,'artDaylight(artM));','1.0);'],
+    ['backlit crowns lose their colour',9,'max(artM.z, 0.65 * backlight)','artM.z'],
+    ['lit wires',9,'edge * face','edge'],
+    ['missing picture sun',9,'shader.uniforms.uSunColor = light().sunColor','shader.uniforms.uSunColor = undefined'],
+    ['night and day reversed',9,'1.0 - smoothstep(0.03, 0.55,','smoothstep(0.03, 0.55,'],
+    ['ink steps at sunset',9,"nightAmount('luma(uSunColor)')","'step(0.3, uCurve.x)'"],
+    ['night ink at full strength',9,'1.0 - 0.9 * artNight','1.0'],
+    ['no traffic tag',9,'artKind == 4.0','artKind == 0.0','// Only the panes on tagged buildings'],
+    ['traffic misses half precision lenses',9,'0.9, 0.9, 0.82)), 0.005','0.9, 0.9, 0.82)), 0.0001'],
+    ['front stripe missed',9,'artKind == 0.0 && dot(normal','!gl_FrontFacing && artKind == 0.0 && dot(normal'],
+    ['stripe samples beneath bridge',9,'shadowWorldNormal = -shadowWorldNormal;','shadowWorldNormal = shadowWorldNormal;'],
+    ['bridge paint drift',9,'vec3(0.55, 0.40, 0.04)','vec3(0.55, 0.42, 0.04)'],
+    ['pane paint drift',9,'vec3(0.065, 0.105, 0.13)','vec3(0.065, 0.105, 0.12)'],
+    ['traffic paint drift',9,'vec3(0.9, 0.9, 0.82)','vec3(0.9, 0.9, 0.92)'],
+    ...['poster','village'].flatMap(id=>accents.map(k=>[`${id} acquired ${k}`,10,`  ${id}: {`,`  ${id}: { ${k}: ${k==='snow'?0:true},`])),
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
     // `after`, when given, starts the search for the anchor at that text.
