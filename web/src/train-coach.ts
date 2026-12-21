@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SHOW } from './ferry-deck';
-import { Blocks, cream, gold, group, ink, mist, navy, ochre, print, shadow, sides, steel } from './train-paint';
+import { Blocks, cream, gold, group, ink, mint, mist, navy, ochre, print, shadow, sides, steel } from './train-paint';
 import { clamp, type Score } from './train-score';
 
 // The windows are printed in a second strip. A change of draw range extinguishes the lamps
@@ -190,8 +190,17 @@ export function coach(mount: THREE.Group, forward: boolean) {
     }
   }
   const glass = printed(car, lamps, windows(forward), 'Warm windows');
+  // A two-row ska banner rises from the roof for the horn break.
+  const flags = new Blocks();
+  for (let i = 0; i < 34; i++) for (let k = 0; k < 2; k++) {
+    flags.block((i - 16.5) * .385, .192 + .385 * k, 0, .385, .385, .091,
+      (i + k) % 2 ? ink : (forward ? mint : cream));
+  }
+  const checker = flags.part(car, 'Horn break', 0, 4.025);
   shadow(car, 0, -.225, W, .871);
   return (s: Score) => {
+    checker.visible = s.solo > 0;
+    checker.scale.y = s.solo * (.949 + .051 * Math.cos(Math.PI * s.beat));
     const dark = Math.floor(20 * clamp((s.t - 57.21) / 4.47)) - Math.floor(20 * clamp((s.t - 65.65) / 4.1));
     const count = 10 - Math.min(10, Math.max(0, forward ? dark : dark - 10));
     glass.geometry.setDrawRange(0, count * 12);

@@ -141,6 +141,20 @@ function singer(torso: THREE.Group) {
   };
 }
 
+// Keep a hand on the instrument while it moves. Both pivots are in the
+// player's frame so this still works when the whole ship turns or heaves.
+function forearm(torso: THREE.Group, side: number, face: RGB) {
+  const m = new Blocks();
+  m.block(0, 0, .5, .128, .136, 1, face);
+  const arm = m.part(torso, 'Forearm', side * .322, .288, .055);
+  const forward = new THREE.Vector3(0, 0, 1), reach = new THREE.Vector3();
+  return (instrument: THREE.Object3D, hand: THREE.Vector3) => {
+    reach.copy(hand).applyQuaternion(instrument.quaternion).add(instrument.position).sub(arm.position);
+    arm.scale.z = reach.length();
+    arm.quaternion.setFromUnitVectors(forward, reach.normalize());
+  };
+}
+
 function brass(torso: THREE.Group, slide: boolean, face: RGB) {
   const m = new Blocks();
   const length = slide ? .77 : .595;
@@ -162,29 +176,27 @@ function brass(torso: THREE.Group, slide: boolean, face: RGB) {
     m.block(-.05, -.032, .25 + k * .087, .089, .39, .05, gold);
     m.block(-.05, .16, .25 + k * .087, .107, .039, .059, paper);
   }
-  m.block(.09, -.167, .18, .354, .154, .151, face);
-  m.block(.24, -.305, .103, .162, .339, .147, face);
+  const grip = new THREE.Vector3(.066, -.128, .18);
+  m.block(grip.x, grip.y, grip.z, .184, .154, .151, face);
+  m.block(.022, -.068, .176, .132, .111, .083, face);
   const horn = m.part(torso, slide ? 'Trombone bell' : 'Trumpet', 0, .768, .246);
   const arm = new Blocks();
   if (slide) {
     for (const dy of [-.14, -.028]) arm.block(-.115, dy, .57, .048, .041, .765, cream);
     arm.block(-.115, -.084, .952, .064, .167, .05, gold);
   }
-  arm.block(-.192, -.117, .268, .192, .176, .138, face);
-  arm.block(-.268, -.165, .161, .124, .155, .157, face);
+  arm.block(-.157, -.117, .299, .148, .161, .13, face);
   const hand = arm.part(horn, slide ? 'Slide' : 'Valves');
-  const fore = new Blocks();
-  fore.block(0, 0, .5, .14, .147, 1, face);
-  const elbow = fore.part(torso, 'Elbow', -.316, .279, .067);
+  const left = forearm(torso, -1, face), right = forearm(torso, 1, face);
+  const moving = new THREE.Vector3();
   return (s: Score, swing: number, hop: number) => {
     const reach = slide ? .15 + swing * .145 : 0;
     horn.rotation.set(-.13 - .19 * hop - s.solo * .16 + 1.16 * Math.max(s.gather, s.pack), slide ? .49 + .6 * s.solo : -.4, 0);
     horn.position.y = .768 - s.gather * .255 - s.pack * .27;
     hand.position.z = reach;
     hand.position.y = slide ? 0 : .055 * hop;
-    elbow.rotation.x = -.69 + .38 * Math.max(s.gather, s.pack);
-    elbow.rotation.y = horn.rotation.y * .56;
-    elbow.scale.z = .543 + reach;
+    left(horn, moving.set(-.157, -.117 + hand.position.y, .299 + reach));
+    right(horn, grip);
   };
 }
 
@@ -210,12 +222,11 @@ function bass(torso: THREE.Group) {
   const frets = new Blocks();
   frets.block(0, 0, 0, .119, .151, .159, skin[4]);
   const fret = frets.part(guitar, 'Fretting', .542, 0, .119);
-  const arms = new Blocks();
-  for (const a of sides) arms.block(.325 * a, .266, .263, .15, .166, .341, skin[4]);
-  arms.part(torso, 'Forearms');
+  const left = forearm(torso, -1, skin[4]), right = forearm(torso, 1, skin[4]);
   return (s: Score, swing: number, hop: number) => {
     guitar.rotation.z = .592 + .134 * swing + .58 * s.pack;
     hand.position.y = .136 * (1 - 2 * hop); fret.position.x = .542 + swing * .121;
+    left(guitar, hand.position); right(guitar, fret.position);
   };
 }
 

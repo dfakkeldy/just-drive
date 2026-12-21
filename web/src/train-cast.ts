@@ -9,7 +9,7 @@ import { SLEEPER_Z } from './train-coach';
 const clothes = [red, sea, gold, steel, orange, mint, navy, wine, teal, cream, red, sea];
 const faces = [0xfcaa6c, 0xbc6439, 0x8b432d, 0xf8bb8b].map(colour);
 const spots = [
-  [-3.35, 9.82], [-3.53, 13.79], [-3.58, 8.55], [-3.79, 14.71], [-6.2, 6.4], [-6.5, 18.7],
+  [-3.35, 9.74], [-3.53, 13.94], [-3.58, 8.55], [-3.79, 14.71], [-6.2, 6.4], [-6.5, 18.7],
   [-2.4, 6.59], [-2.25, 16.82], [-5.1, 5.5], [-4.44, 17.98], [-3.15, 5.18], [-5.3, 19.58],
 ];
 export function audience(parent: THREE.Object3D) {
@@ -21,8 +21,6 @@ export function audience(parent: THREE.Object3D) {
     for (const a of sides) {
       m.block(.115 * a, .361, 0, .181, .659, .19, steel);
       m.block(.115 * a, .07, .028, .208, .134, .293, ink);
-      m.block(.246 * a, .886, .024, .12, .33, .22, coat);
-      m.block(.244 * a, .683, .053, .116, .18, .159, face);
       m.block(.098 * a, 1.362, .193, .051, .069, .041, ink);
     }
     m.block(0, .879, 0, .42, .575, .27, coat);
@@ -48,7 +46,7 @@ export function audience(parent: THREE.Object3D) {
       clap.block(.261 * a, .141, 0, .137, .412, .192, coat);
       clap.block(.261 * a, .399, 0, .122, .193, .152, face);
     }
-    const hands = clap.part(person, 'Cheers', 0, 1, .061);
+    const hands = clap.part(person, 'Cheers', 0, 1.034, .035);
     return { root, person, hands, height: [.93, .99, .88, 1.04, .89][i % 5] };
   });
   function place(at: THREE.Group, lawn?: (x: number, z: number) => number) {
@@ -78,8 +76,8 @@ export function audience(parent: THREE.Object3D) {
       person.scale.setScalar(height);
       person.position.y = Math.abs(beat) * (.034 + .11 * shout);
       person.rotation.z = .064 * beat;
-      hands.visible = shout > 0 || s.group > 0 && i % 3 === 1;
-      hands.rotation.x = 1.38 - .92 * shout - .38 * beat;
+      const up = Math.max(shout, i % 3 === 1 ? .55 * s.gather : 0);
+      hands.rotation.x = 3.04 - 2.6 * up - (.054 + .33 * up) * beat;
       hands.rotation.z = beat * .21;
     });
   }
@@ -144,7 +142,7 @@ export function gulls(parent: THREE.Group, reduced: boolean) {
   const sill = new THREE.Vector3(3.631, 2.132, SLEEPER_Z + .468);
   const mic = new THREE.Vector3(-.927, 1.644, SHOW.band.z + .653);
   const dance = new THREE.Vector3(-.29, 1.99, 10.24);
-  const turn = new THREE.Vector3();
+  const turn = new THREE.Vector3(), roof = new THREE.Vector3(4, 4.065, 5.408);
   return (s: Score) => {
     const t = s.t, hop = reduced ? 0 : .5 - .5 * Math.cos(s.phase * Math.PI * 2);
     const visit = phrase(t, 34.35, 38, 3.02) + phrase(t, 72.46, 130.65, 2.94);
@@ -152,14 +150,14 @@ export function gulls(parent: THREE.Group, reduced: boolean) {
     const home = ease(t, 134.18, 137.6);
     bird.position.lerpVectors(mic, sill, visit).lerp(dance, steal).lerp(sill, home);
     const perch = phrase(t, 11.4, 30.7, 1.62) + phrase(t, 41.37, 69.1, 1.62);
-    bird.position.lerp(new THREE.Vector3(4, 4.065, 5.408), perch);
+    bird.position.lerp(roof, perch);
     bird.position.y += Math.sin(perch * Math.PI) * 1.05;
     const flight = Math.sin(Math.PI * Math.max(visit, home)) + Math.sin(Math.PI * steal);
     bird.position.y += flight * 1.32 + steal * (.435 + s.solo * (.25 + .37 * hop));
     bird.position.z += steal * Math.sin(.61 * t) * 1.334;
     bird.rotation.y = -.48 - (visit + home) * 1.35 + steal * .72 * Math.sin(t * 3);
     bird.rotation.z = .1 * s.solo * Math.sin(s.beat * Math.PI);
-    flap(-1.18 + Math.max(flight, steal) * (1.09 + .93 * Math.cos(s.beat * Math.PI * 2)));
+    flap(-1.18 + Math.max(flight, steal, Math.sin(perch * Math.PI)) * (1.09 + .93 * Math.cos(s.beat * Math.PI * 2)));
     turn.set(bird.position.x, bird.position.y + .594, bird.position.z);
     const take = phrase(t, 74.66, 128.64, .42);
     hat.position.lerpVectors(sleeper, turn, take);

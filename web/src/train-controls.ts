@@ -37,12 +37,9 @@ export function trainControls() {
     #trainConcert .action:hover {background:#ffdc71}
     #trainConcert .action svg {fill:var(--ink);width:15px}
     #trainConcert .status {position:absolute;bottom:calc(var(--bt) + 96px);left:50%;transform:translateX(-50%);padding:10px 15px;background:var(--ink);border-radius:6px;width:max-content;max-width:80vw}
-    #trainConcert .steam {position:absolute;inset:0;background:#fff6dc;opacity:0}
-    #trainConcert .steam::before,#trainConcert .steam::after {
-      content:"";position:absolute;left:-15%;width:130%;height:32%;top:1%;opacity:.52;
-      background:radial-gradient(ellipse at center top,#abcecb 52%,transparent 53%) 0 0/19% 100%;
-    }
-    #trainConcert .steam::after {top:auto;bottom:0;transform:rotate(180deg);height:41%}
+    #trainConcert .steam {position:absolute;inset:0;overflow:hidden}
+    #trainConcert .steam svg {position:absolute;top:0;height:100%;width:100%;left:0}
+    #trainConcert .steam svg + svg {transform:rotate(180deg)}
     #trainConcert .arrival {
       position:absolute;bottom:var(--bt);right:max(18px,env(safe-area-inset-right));background:var(--ink);
       padding:10px 15px;border-radius:7px;line-height:1.5;max-width:calc(100vw - 202px);
@@ -64,7 +61,13 @@ export function trainControls() {
       #trainConcert .status {bottom:calc(var(--bt) + 74px)}
     }
   </style>
-  <div class="steam" hidden></div>
+  <div class="steam" hidden aria-hidden="true">
+    <svg viewBox="0 0 600 600" preserveAspectRatio="none">
+      <path fill="#abcecb" d="M0 0H417Q485 56 416 130C576 153 542 293 467 300C571 403 458 494 427 475Q490 549 412 600H0Z"/>
+      <path fill="#fff6dc" d="M0 0H374Q450 64 371 146C530 158 477 294 423 311C500 400 417 468 366 469Q440 520 359 600H0Z"/>
+      <path fill="#e3e8d7" d="M0 0H211Q297 66 234 107C411 197 318 310 263 323Q368 479 187 499Q250 560 213 600H0Z"/>
+    </svg>
+  </div>
   <button class="invite" hidden>Granville Green</button>
   <button class="exit" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 1 0 10l9 9 2-2-6-6h15V9H5l6-6z"/></svg><span>Back to car</span></button>
   <div class="right" hidden>
@@ -83,6 +86,7 @@ export function trainControls() {
   const mute = button('mute'), pause = button('pause'), right = ui.querySelector<HTMLElement>('.right')!;
   const ticket = ui.querySelector<HTMLElement>('.ticket')!, steam = ui.querySelector<HTMLElement>('.steam')!;
   const arrival = ui.querySelector<HTMLElement>('.arrival')!, status = ui.querySelector<HTMLElement>('.status')!;
+  steam.append(steam.firstElementChild!.cloneNode(true));
   document.body.append(ui);
   function message(text: string) {
     status.hidden = !text; status.textContent = text;
@@ -107,7 +111,12 @@ export function trainControls() {
     },
     steam(opacity: number) {
       steam.hidden = opacity <= 0;
-      if (!steam.hidden) steam.style.opacity = String(opacity);
+      if (!steam.hidden) {
+        const turn = (1 - opacity) * 100;
+        steam.style.opacity = String(Math.min(1, opacity * 2));
+        steam.children[0].setAttribute('style', `transform:translateX(-${turn}%)`);
+        steam.children[1].setAttribute('style', `transform:translateX(${turn}%) rotate(180deg)`);
+      }
     },
   };
 }

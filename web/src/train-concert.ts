@@ -52,7 +52,7 @@ function scenery(host: ConcertHost) {
       ride.band.add(musicians); ride.root.add(birds);
       ride.cars.forEach((mount, i) => mount.add(cars[i]));
       fans.place(ride.root);
-      light = deckLight(ride.root);
+      light = deckLight(ride.root, musicians);
     },
     perform(s: Score, ride: FerryRide) {
       play(s); train(s); flock(s); watch(s, host.camera.position); light?.(s);
@@ -112,7 +112,7 @@ export function trainConcert(host: ConcertHost) {
     sound = trainSound(() => {
       if (ride) ride.leave(); else backToGreen();
       ui.message('The song could not play. Try again or go back to the car.');
-    });
+    }, host.pause);
     show('intro'); ui.muted(false);
     sound.play();
   }

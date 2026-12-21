@@ -85,7 +85,7 @@ export function causeway(parent: THREE.Group, village: readonly [number, number]
   };
 }
 
-// At midnight the sun becomes a pocket watch, then the face of the moon.
+// At midnight the sun becomes a pocket watch.
 // Like the sun, it stays in the sky when the player turns away.
 export function pocketWatch(parent: THREE.Group) {
   const face = group(parent, 'One minute short');
@@ -109,13 +109,16 @@ export function pocketWatch(parent: THREE.Group) {
   }));
   face.add(disc);
   const dial = new Blocks();
-  dial.block(-4, 226, 4, 52, 492, 4, ink);
-  dial.block(-4, 307, 10, 22, 616, 8, red);
+  dial.block(0, 192, 4, 52, 392, 4, ink);
   dial.cyl(0, 0, 16, 68, 8, ink, 'z', 16);
   dial.cyl(0, 0, 25, 36, 8, gold, 'z', 16);
-  const hand = dial.part(face, 'Minute hand');
+  dial.part(face, 'Hour hand');
+  const minute = new Blocks();
+  minute.block(0, 344, 10, 23, 688, 8, red);
+  const hand = minute.part(face, 'Minute hand');
   const dir = directionFromAngles(319, 17);
-  face.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().negate());
+  face.position.copy(dir);
+  face.lookAt(0, 0, 0);
   return (s: Score, eye: THREE.Vector3) => {
     face.visible = s.night > 0;
     if (!face.visible) return;
@@ -126,17 +129,23 @@ export function pocketWatch(parent: THREE.Group) {
 }
 
 const deep = new THREE.Color(.16, .24, .42), amber = new THREE.Color(1, .7, .53);
+const footlights = new THREE.Color(.83, .61, .45);
 const white = new THREE.Color(1, 1, 1);
-export function deckLight(root: THREE.Group) {
-  const colours: THREE.Color[] = [];
+export function deckLight(root: THREE.Group, stage: THREE.Group) {
+  const colours: THREE.Color[] = [], band: THREE.Color[] = [];
   root.traverse(item => {
     if (item instanceof THREE.Mesh && item.material instanceof THREE.MeshBasicMaterial && item.name !== 'Warm windows') {
       colours.push(item.material.color);
     }
   });
+  stage.traverse(item => {
+    if (item instanceof THREE.Mesh) band.push(item.material.color);
+  });
   const tint = new THREE.Color();
   return (s: Score) => {
     tint.copy(white).lerp(deep, s.night).lerp(amber, s.sunset);
     for (const colour of colours) colour.copy(tint);
+    tint.lerp(footlights, s.night);
+    for (const colour of band) colour.copy(tint);
   };
 }

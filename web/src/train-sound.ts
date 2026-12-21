@@ -1,6 +1,6 @@
 import type { FerryRide } from './ferry';
 import { floorHeight } from './ferry-deck';
-import { listening, SONG, type Score } from './train-score';
+import { listening, phrase, SONG, type Score } from './train-score';
 
 // One stereo master. The drummer's corner brings out the snare and kick with EQ.
 // There are no individual instrument tracks in the game.
@@ -19,6 +19,17 @@ function mix(ctx: AudioContext, song: HTMLAudioElement) {
   const air = filter('highshelf', 1900);
   kick.connect(snare).connect(air).connect(pan).connect(music).connect(output);
   music.gain.value = .78;
+  // The calls are on the recording. A pair of short, quiet reflections spreads
+  // the answer around the player without adding another playback clock.
+  const answer = ctx.createGain();
+  answer.gain.value = 0;
+  music.connect(answer);
+  for (const side of [-1, 1]) {
+    const reflection = ctx.createDelay(), position = ctx.createStereoPanner();
+    reflection.delayTime.value = side < 0 ? .043 : .076;
+    position.pan.value = side * .88;
+    answer.connect(reflection).connect(position).connect(output);
+  }
 
   // Wind above the bridge, water slapping the hull and steam at the uptakes.
   const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
@@ -48,7 +59,7 @@ function mix(ctx: AudioContext, song: HTMLAudioElement) {
   ctx.createMediaElementSource(song).connect(kick);
 
   function ease(param: AudioParam, value: number) {
-    param.setTargetAtTime(value, ctx.currentTime, .046);
+    if (Math.abs(value - param.value) > .0001) param.setTargetAtTime(value, ctx.currentTime, .046);
   }
   function update(s: Score, ride: FerryRide | null) {
     const w = ride?.walker;
@@ -61,12 +72,13 @@ function mix(ctx: AudioContext, song: HTMLAudioElement) {
     ease(sea, (at?.sea ?? 0) * (.032 + .014 * Math.sin(s.t * 2.41)));
     ease(steam, .048 * s.steam + .021 * (at?.steam ?? 0));
     ease(whistle.gain, .012 * s.whistle);
+    ease(answer.gain, .14 * phrase(s.t, 140.1, 141.25, .15));
   }
   return { update, meter, output, pan, music, snare, whistle };
 }
 
 /** Created in the play gesture. On a browser without Web Audio keep the complete song. */
-export function trainSound(onFailure: () => void) {
+export function trainSound(onFailure: () => void, onInterrupt: () => void) {
   const song = new Audio();
   let active = true, paused = false, muted = false, attempt = 0;
   let ctx: AudioContext | undefined, graph: ReturnType<typeof mix> | undefined;
@@ -80,6 +92,9 @@ export function trainSound(onFailure: () => void) {
   song.preload = 'auto';
   song.src = `${import.meta.env.BASE_URL}audio/${SONG}`;
   song.onerror = () => { if (active) onFailure(); };
+  song.onpause = () => {
+    if (active && !paused && song.paused && !song.ended && !song.error) onInterrupt();
+  };
   function play() {
     const id = ++attempt;
     const fail = () => { if (active && id === attempt && !paused) onFailure(); };
@@ -106,7 +121,7 @@ export function trainSound(onFailure: () => void) {
     },
     stop() {
       active = false;
-      song.onerror = null;
+      song.onerror = song.onpause = null;
       song.pause(); song.removeAttribute('src'); song.load();
       void ctx?.close().catch(() => {});
     },
