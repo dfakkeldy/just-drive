@@ -8,11 +8,12 @@
 // christmas and xmas (seasonal Christmas radio/look override: web/src/radio-season.ts)) and unknown/tracking
 // keys do not.
 // Preview-only keys are listed too, so every URL control in web/src has a deliberate classification.
+// show, showt, showfrom and showlen: the hidden show on Granville Green's stage (web/src/granville-show-rules.ts).
 const TEST_KEYS = new Set([
   'animal', 'at', 'blackstone', 'break', 'brooks', 'brookvillage', 'cam', 'camground', 'cap', 'cat', 'church', 'coast', 'damage', 'day',
   'aiDriver', 'aiDriverCheck', 'airport', 'boss', 'bossLook', 'depot', 'rideAlong', 'demo', 'dir', 'dirt', 'double', 'drlane', 'f', 'fishingCheck', 'trafficCheck', 'wildlife', 'granville', 'grass', 'hawkesbury', 'home', 'hour', 'hud', 'interior',
   'jumpCheck', 'knock', 'lawn', 'looks', 'low', 'mabou', 'maryville', 'mpserver', 'n', 'name', 'pair', 'park', 'photo', 'porch', 'porthoodgas', 'postOffice', 'waterfrontPark', 'prince', 'reflections',
-  'relief', 'report', 'res', 'road', 'run', 'santa', 'scene', 'shadows', 'sidewalks', 'ptIndustry', 'storm', 'waterTowers', 'shot', 'still', 'stuffed', 'test',
+  'relief', 'report', 'res', 'road', 'run', 'santa', 'scene', 'shadows', 'show', 'showfrom', 'showlen', 'showt', 'sidewalks', 'ptIndustry', 'storm', 'waterTowers', 'shot', 'still', 'stuffed', 'test',
   'quarry', 'throw', 'trees', 'village', 'x', 'house', 'yard', 'yardProps', 'lotprops',
   'canvasAA', 'clouds', 'finishSamples', 'finishSmooth', 'finishType', 'leaves',
 ]);
