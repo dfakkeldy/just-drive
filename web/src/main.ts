@@ -1543,6 +1543,7 @@ if (animals) {
 // drive: behind the car. fly: the camera drone (F, drone.active), or a free camera for the fixed views and ?cam.
 let mode: 'drive' | 'fly' = AREA.fixedShots && params.has('shot') || params.has('cam') ? 'fly' : 'drive';
 let view: 'chase' | 'seat' = params.get('view') === 'seat' ? 'seat' : 'chase';
+let ferry: ReturnType<typeof import('./ferry-rehearsal').rehearseFerry> | null = null;
 const devHooks = new DevHooks(params);
 const demo = devHooks.demo;   // seconds of self-driving, including production screenshot links
 let yaw = 0, pitch = 0, flySpeed = 40, pendingShot: Shot | null = null;
@@ -2417,6 +2418,18 @@ const heldAtLanding = new Set<string>();
 addEventListener('keydown', (ev) => { if (ev.repeat && heldAtLanding.has(ev.code)) ev.stopImmediatePropagation(); }, { capture: true });
 addEventListener('keyup', (ev) => heldAtLanding.delete(ev.code));
 addEventListener('blur', () => heldAtLanding.clear());
+// Give the deck first choice, before Places, the map, replay and the driving keys.
+if (import.meta.env.DEV) addEventListener('keydown', ev => {
+  const ride = ferry?.ride;
+  if (!ride) return;
+  if (ev.code === 'KeyP') { ride.release(); return; }
+  if (pause.blocked) {
+    if (!['Escape', 'Tab', 'Space', 'Enter'].includes(ev.code)) ev.stopImmediatePropagation();
+    return;
+  }
+  ride.keyDown(ev);
+  heldAtLanding.add(ev.code);
+}, { capture: true });
 addEventListener('blur', () => keys.clear());
 // Only a wheel over the picture sets the drone's speed: scrolling Settings must not.
 addEventListener('wheel', (ev) => { if (sunSeeker) return; if (drone.active) { if (ev.target === canvas) drone.wheel(ev.deltaY); } else flySpeed = THREE.MathUtils.clamp(flySpeed * (ev.deltaY < 0 ? 1.25 : 0.8), 2, 4000); }, { passive: true });
@@ -2856,7 +2869,7 @@ function syncPauseUI(): void {
     document.getElementById('pauseSettings')!.hidden = !!tour;
     sunButton.hidden = room || interiors.busy || !!tour;
     const station = radio?.tunedDial;
-    document.getElementById('pauseTitle')!.textContent = mode === 'drive' && !room && !interiors.busy && ride.kind === 'car'
+    document.getElementById('pauseTitle')!.textContent = mode === 'drive' && !room && !ferry?.ride && !interiors.busy && ride.kind === 'car'
       ? `Pulled over${vehicle.roadName ? ' on ' + vehicle.roadName : ''}` : 'Paused';
     document.getElementById('pauseState')!.textContent = DAILY ? 'Today’s run' : firedMode ? 'Get fired' : mailMode ? 'Deliver the mail' : 'Free drive';
     document.getElementById('pauseRadio')!.textContent = station ? `On the radio: ${radio!.stationNamed(station)!}` : 'Radio quiet';
@@ -3808,6 +3821,12 @@ function drawEnding(dt: number): void {
   endings.update(dt);
   // A call about the run that waits or plays keeps the radio up under the end card (the Fired call comes here).
   pad?.show(false); radio?.update(false, !partyLine?.wantsAir); partyLine?.update();
+  drawHeldWorld();
+  bullPaint?.afterWorld(canvas);
+}
+
+// The camera can move while the vehicle and the road simulation stay put.
+function drawHeldWorld(): void {
   camera.updateMatrixWorld(); sky.position.copy(camera.position);
   updateWorld('ending', 0);
   // LOW water is a backdrop. Enable site clipping only while the wharf/boat is visible.
@@ -3816,7 +3835,6 @@ function drawEnding(dt: number): void {
   updateWorld('ending-mirror', 0);
   try { drawWorld(); } finally { farVisibility?.settle(); waterReflections?.settle(); }
   afterWorld();
-  bullPaint?.afterWorld(canvas);
 }
 
 // Live weather, changing road conditions during a shift, and multi-source input (Open-Meteo + #1495 camera + future road report).
@@ -4138,6 +4156,11 @@ const hudState: HudState = {
   done: 0, stops: 0, delivered: 0, lawn: 0, ditch: 0, trailerReason: '', atEdge: false, route: !!AREA.route,
   showRuts: params.has('lawn'), ruts: 0, lawns: 0, drone: '',
 };
+// A quiet frame still waits for every wanted terrain tile and sidewalk.
+function outdoorReady() {
+  page.ready(quiet > 20 && terrain.failed === 0 && terrain.pending === 0 && (sidewalks?.pending ?? 0) === 0);
+}
+
 function frame(now: number) {
   pauseButton.hidden = !started || bare;
   document.body.classList.toggle('gameStarted', started);
@@ -4147,7 +4170,7 @@ function frame(now: number) {
     const hidden = !canSavePicture();
     if (pictureButton.hidden !== hidden) pictureButton.hidden = hidden;
   }
-  gamepad.poll(now);
+  if (!import.meta.env.DEV || !ferry?.ride) gamepad.poll(now);
   const pauseFrame = pause.frame(now, !!multiplayer?.choice.on);
   if (pauseFrame.paused) {
     syncRoadScenePause(true);
@@ -4210,6 +4233,17 @@ function frame(now: number) {
   const clockDt = pauseFrame.dt;
   const realDt = Math.min(clockDt, 0.1);
   const dt = worldRuns ? realDt : 0;
+  // Let the ferry carry the eye. Keep drawing the same Strait and hold the drive in place.
+  if (import.meta.env.DEV && ferry?.ride) {
+    engineSound?.update(realDt, null);
+    terrain.holdBackground = false;
+    ferry.update(dt);
+    shared.time.value = now / 1000;
+    drawHeldWorld();
+    quiet = terrain.pending === 0 && !trees?.pending ? quiet + 1 : 0;
+    outdoorReady();
+    requestAnimationFrame(frame); return;
+  }
   if (!started) camReady = false;   // behind the title card the camera snaps to the car as the ground arrives
   if (shift.ended) vehicle.vx = vehicle.vz = vehicle.speed = 0;
   if (clockDt > 0) fps += (1 / Math.max(realDt, 1e-3) - fps) * 0.05;   // the zero-length first frame after a pause is not a frame rate
@@ -4500,7 +4534,8 @@ function frame(now: number) {
     || (mode === 'drive' && demo > 0 && (drove < demo || Math.abs(vehicle.speed) > 0.15)) || relief.busy
     || placesWaiting();
   quiet = waiting ? 0 : quiet + 1;
-  page.ready(quiet > 20 && terrain.failed === 0 && terrain.pending === 0 && (sidewalks?.pending ?? 0) === 0);
+  if (import.meta.env.DEV && ferry?.first && quiet > 10) ferry.start();
+  outdoorReady();
   // The clock or report can end the shift above: these final HUD reads must use the new state.
   hudState.padHelp = !touchDevice && mode === 'drive' && gamepad.device === 'gamepad' ? ride.padHelp : '';
   if (mailButton) mailButton.hidden = mode !== 'drive' || shift.ended;
@@ -4584,4 +4619,18 @@ document.getElementById('boot')?.remove();
 // Finalize all initial material hooks before their first compile. Activation only flips a uniform.
 if(farKey)curveSceneMaterials(scene,shared);
 if (sunPathsOn) await syncSunPaths(true);
+if (import.meta.env.DEV && params.get('test') === 'ferry' && AREA.id === 'pointtupper' && ERA.modern &&
+    ART === 'poster' && !mailMode && !tour && !droneVehicle && !multiplayer?.choice.on) {
+  const { rehearseFerry } = await import('./ferry-rehearsal');
+  ferry = rehearseFerry({ scene, camera, village: manifest.village, seaLevel: SEA_LEVEL,
+    touch: touchDevice, reducedMotion, paused: () => pause.blocked },
+    () => live() && mode === 'drive' && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on,
+    aboard => {
+      keys.clear(); pointers.clear(); pad?.release(); touch.steer = touch.throttle = 0;
+      quiet = 0; pause.resetClock();
+      if (aboard) previewSunViewLight({ sun: { az: 319, el: 15 }, when, lat, lon });
+      else { restoreSunViewLight?.(); restoreSunViewLight = null; sunViewLight = null; }
+    });
+  expose({ ferry }, false);
+}
 requestAnimationFrame(frame);

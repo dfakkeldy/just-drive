@@ -25,7 +25,7 @@ export function frameSource(source, dev = true) {
   const flag = String(dev);
   return cached(frameSourceCache, frameCacheKey(source, flag), () => {
     const ast = ts.createSourceFile('main.ts', source, ts.ScriptTarget.Latest, true);
-    const names = new Set(['expose', 'live', 'scenePaused', 'syncRoadScenePause', 'updateWorld', 'drawEnding', 'frame']);
+    const names = new Set(['expose', 'live', 'scenePaused', 'syncRoadScenePause', 'updateWorld', 'drawEnding', 'drawHeldWorld', 'outdoorReady', 'frame']);
     // The hand-built places list (built once at boot) feeds the before-camera updates and the frame's waiting test.
     // Its rows hold the home and porch wrappers; spy() gives the rows' helpers from place.ts and what the boot built.
     const vars = new Set(['shadowFocus', 'hudState', 'placeRows', 'places', 'handBuilt', 'placesWaiting']);
@@ -64,7 +64,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
   const vehicle = { x: 3, y: 4, z: 5, heading: .7, vx: 0, vz: 0, vy: 0, speed: 0, place: trace('vehicle.place'), parkedPlace: trace('vehicle.parkedPlace'), retryPlace: trace('vehicle.retryPlace') };
   const context = {
     window: {}, performance: { now: () => 1000 + calls.length }, THREE: { Vector3: vec, MathUtils: { clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)) } },
-    started: true, last: 1000, fps: 60, quiet: 25, camReady: true, mode: 'drive', vehicle, camera,
+    started: true, last: 1000, fps: 60, quiet: 25, camReady: true, mode: 'drive', vehicle, camera, ferry: null,
     endings: { ...update('endings'), busy: ending }, interiors: { ...update('interiors'), render: trace('interiors.render'), busy: false },
     airportDrag: null, driveIn: null, driveInSite: null, maybeLoadDriveIn: () => {}, mountainHint: null, churchParcel: null, bullPaint: null, areaCrossings: null, crossingCurtain: null, neighbourTerrain: null, updateNeighbourTerrain: () => {}, wharves: null, novemberRoads: null, roadPaint: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, creignishHall: null, granvilleGreen: null, futureInterchange: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
     terrain: { ...update('terrain'), drawnFine: new Set(['tile']), surfaceAt: () => ({ level: 8 }), failed: 0 },
