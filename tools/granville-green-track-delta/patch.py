@@ -181,11 +181,59 @@ def _check_road_field_edges(src, out, manifest):
                     raise ValueError(f'Road field edge mismatch at L{level} {name} vs {nb}')
 
 
+def require_predecessor(baked, receipt):
+    """Require Reeves Street land cleanly installed (or only Granville files mid-install/rollback)."""
+    baked_root = baked.resolve()
+    reeves_receipt = json.loads(REEVES_RECEIPT.read_bytes())
+    C.validate_receipt(reeves_receipt)
+    marker_err = C._check_corridor_marker(baked_root, PACK)
+    if marker_err:
+        raise ValueError(f'Predecessor check failed: {marker_err}')
+    manifest_rel = f'{PACK}/manifest.json'
+    C._assert_no_inner_symlinks(baked_root, manifest_rel)
+    manifest_path = baked_root / manifest_rel
+    if not manifest_path.is_file():
+        raise ValueError(f'Missing live manifest: {manifest_path}')
+    manifest = json.loads(manifest_path.read_bytes())
+    if manifest.get('mid') != reeves_receipt['afterMid']:
+        raise ValueError('Predecessor Reeves Street mid mismatch')
+    for key in reeves_receipt['manifestKeys']:
+        if manifest.get(key) != reeves_receipt['afterManifest'].get(key):
+            raise ValueError(f'Incomplete Reeves Street predecessor: manifest[{key}] is not installed')
+    gg_files = {e['file']: e for e in receipt['files']}
+    for entry in reeves_receipt['files']:
+        rel = entry['file']
+        C._assert_no_inner_symlinks(baked_root, rel)
+        path = baked_root / rel
+        if not path.is_file():
+            raise ValueError(f'Incomplete Reeves Street predecessor: missing {rel}')
+        digest = C.sha(path.read_bytes())
+        if rel in gg_files:
+            allowed = (gg_files[rel]['before'], gg_files[rel]['sha256'])
+            if digest not in allowed:
+                raise ValueError(f'Incomplete Reeves Street predecessor: {rel} has unexpected hash {digest}')
+        elif digest != entry['sha256']:
+            raise ValueError(f'Incomplete Reeves Street predecessor: {rel} is not at Reeves after-state')
+
+
 def verify(baked, receipt):
+    require_predecessor(baked, receipt)
     state, details = C.land_state(baked, receipt)
     if state == 'mixed':
         raise ValueError(f'Mixed Granville Green track land: {details[:5]}')
     return state
+
+
+def install(delta, baked, *, receipt_path=RECEIPT):
+    receipt = json.loads(Path(receipt_path).read_bytes())
+    require_predecessor(baked, receipt)
+    return C.install(delta, baked, receipt_path=receipt_path, later=())
+
+
+def rollback(delta, baked, *, receipt_path=RECEIPT):
+    receipt = json.loads(Path(receipt_path).read_bytes())
+    require_predecessor(baked, receipt)
+    return C.rollback(delta, baked, receipt_path=receipt_path, later=())
 
 
 def build(baked, output, *, record=False):
@@ -284,8 +332,8 @@ def main():
             C.verify_delta(args.delta, receipt)
         print(verify(args.baked, receipt))
     else:
-        action = C.install if args.command == 'install' else C.rollback
-        action(args.delta, args.baked, receipt_path=RECEIPT, later=())
+        action = install if args.command == 'install' else rollback
+        action(args.delta, args.baked, receipt_path=RECEIPT)
 
 
 if __name__ == '__main__':

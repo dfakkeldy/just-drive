@@ -44,7 +44,9 @@ def check_dropped_roads_rule():
     assert patch.DROPPED_SEG_ID in pt.dropped_roads, pt.dropped_roads
     assert patch.KEPT_SEG_ID not in pt.dropped_roads, pt.dropped_roads
 
-    os.environ['MMM_AREA'] = 'pointtupper'
+    # Use Mabou during module import so 21_bake_terrain does not call Area.bake_anchor
+    # on raw pointtupper vectors (unavailable in clean-clone CI without data/).
+    os.environ['MMM_AREA'] = 'mabou'
     try:
         import osgeo  # noqa: F401
     except ImportError:
@@ -199,12 +201,14 @@ def round_trip(baked, receipt, delta):
     from shutil import copyfile
 
     patch.C.verify_delta(delta, receipt)
+    reeves_receipt = json.loads(patch.REEVES_RECEIPT.read_bytes())
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         land, stage = root / 'land', root / 'stage'
         files = [e['file'] for e in receipt['files']]
+        reeves_files = [e['file'] for e in reeves_receipt['files']]
         manifest = patch.PACK + '/manifest.json'
-        for rel in files + [manifest]:
+        for rel in sorted(set(files + reeves_files + [manifest])):
             (land / rel).parent.mkdir(parents=True, exist_ok=True)
             copyfile(baked / rel, land / rel)
         for rel in files + ['hashes.json', patch.PACK + '/manifest-patch.json']:
@@ -212,6 +216,24 @@ def round_trip(baked, receipt, delta):
             copyfile(delta / rel, stage / rel)
 
         assert patch.verify(land, receipt) == 'before'
+
+        # Interrupted Reeves predecessor (files replaced, manifest props still at before): refused before any write.
+        orig_manifest = (land / manifest).read_bytes()
+        m_doc = json.loads(orig_manifest)
+        m_doc['props'] = reeves_receipt['beforeManifest']['props']
+        (land / manifest).write_bytes(patch.C.compact_json(m_doc))
+        for label, fn in (('verify', lambda: patch.verify(land, receipt)),
+                          ('install', lambda: patch.install(stage, land))):
+            try:
+                fn()
+            except ValueError as error:
+                assert 'Incomplete Reeves Street predecessor' in str(error), error
+            else:
+                raise AssertionError(f'{label} accepted an incomplete Reeves predecessor')
+        assert not (stage / 'before').exists(), 'Refused install wrote backup files'
+        (land / manifest).write_bytes(orig_manifest)
+
+        # Mixed Granville state: refused.
         tile = next(f for f in files if f.endswith('.r.png'))
         copyfile(stage / tile, land / tile)
         try:
@@ -222,13 +244,18 @@ def round_trip(baked, receipt, delta):
             raise AssertionError('Accepted a mixed install')
         copyfile(baked / tile, land / tile)
 
-        patch.C.install(stage, land, receipt_path=patch.RECEIPT, later=())
+        # Recovery of Granville's own interrupted install (one file replaced with valid backup).
+        (stage / 'before' / patch.PACK).mkdir(parents=True, exist_ok=True)
+        roads_rel = patch.PACK + '/roads.json'
+        copyfile(baked / roads_rel, stage / 'before' / roads_rel)
+        copyfile(stage / roads_rel, land / roads_rel)
+        patch.install(stage, land)
         assert patch.verify(land, receipt) == 'after'
-        assert (land / manifest).read_bytes() == (baked / manifest).read_bytes()
-        patch.C.rollback(stage, land, receipt_path=patch.RECEIPT, later=())
+        assert (land / manifest).read_bytes() == orig_manifest
+        patch.rollback(stage, land)
         assert patch.verify(land, receipt) == 'before'
         assert all((land / f).read_bytes() == (baked / f).read_bytes() for f in files + [manifest])
-        print('PASS install, mixed-land refusal and byte-identical rollback')
+        print('PASS install, partial-Reeves refusal, interrupted-install recovery and byte-identical rollback')
 
 
 def main():
