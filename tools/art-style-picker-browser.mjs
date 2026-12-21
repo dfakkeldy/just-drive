@@ -79,7 +79,7 @@ for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['pho
   const settle = async (what, wanted = 'true') => {
     for (let i = 0; i < 360; i++) {
       await sleep(500);
-      try { if (await read(`document.title.startsWith('settled') && document.readyState === 'complete' && (${wanted})`)) { c.assertHealthy(); return; } } catch { /* between two pages */ }
+      try { if (await read(`document.title.startsWith('settled') && document.readyState === 'complete' && (${wanted})`)) { c.assertHealthy(); return; } } catch { c.assertHealthy(); /* between two pages; a crashed page fails at once */ }
     }
     assert.fail(`${name}: ${what} did not settle`);
   };
@@ -100,6 +100,12 @@ for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['pho
     await read(`(()=>{window.__oldPage=true;const l=document.querySelector('#artStyle select');l.value=${JSON.stringify(value)};l.dispatchEvent(new Event('change'));})()`);
     await settle(what, '!window.__oldPage');
   };
+  // Go to an address and wait for that new document, not the old one that is still settled.
+  const visit = async (search, what) => {
+    await read('window.__oldPage = true');
+    await c.send('Page.navigate', { url: `${base}/?${search}` });
+    await settle(what, `!window.__oldPage && location.search === ${JSON.stringify('?' + search)}`);
+  };
   const shot = async file => { await sleep(300); const s = await c.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, `${name}-${file}.png`), Buffer.from(s.result.data, 'base64')); };
   try {
     await c.send('Page.enable');
@@ -111,8 +117,7 @@ for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['pho
     const device = `hud=1&radio=0${touch ? '&q=low&touch=1' : ''}`;
 
     // a. The drive-around mode offers the four looks and starts on Today.
-    await c.send('Page.navigate', { url: `${base}/?mode=explore&${device}` });
-    await settle('drive-around page');
+    await visit(`mode=explore&${device}`, 'drive-around page');
     const first = await open('drive-around page');
     assert.ok(first.list, `${name}: no #artStyle in the drive-around mode`);
     assert.deepEqual(first.options, OFFERED, `${name}: the looks offered`);
@@ -139,28 +144,24 @@ for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['pho
     assert.ok(kept.probe.styled > 0 && kept.probe.clay > 0, `${name}: reloaded Toy village shaders ${JSON.stringify(kept.probe)}`);
 
     // e. The mail game (no mode=explore) has no list and today's look, with Toy village still saved.
-    await c.send('Page.navigate', { url: `${base}/?${device}` });
-    await settle('mail game page');
+    await visit(`${device}`, 'mail game page');
     const mail = await open('mail game page');
     assert.deepEqual([mail.mode, mail.explore, mail.saved], ['mail', false, 'village'], `${name}: the mail game, with Toy village saved`);
     assert.ok(mail.controls > 2, `${name}: the mail game's panel has its other settings`);
     assert.equal(mail.list, false, `${name}: the mail game shows no #artStyle`);
     assert.equal(mail.probe.styled, 0, `${name}: the mail game draws today's look ${JSON.stringify(mail.probe)}`);
     // Today's run (?daily=1) is the mail game too, whatever the mode says.
-    await c.send('Page.navigate', { url: `${base}/?mode=explore&daily=1&${device}` });
-    await settle("Today's run page");
+    await visit(`mode=explore&daily=1&${device}`, "Today's run page");
     const daily = await open("Today's run page");
-    assert.deepEqual([daily.list, daily.probe.styled, daily.saved], [false, 0, 'village'], `${name}: Today's run shows no list and today's look`);
+    assert.deepEqual([daily.list, daily.probe.styled, daily.saved, daily.mode], [false, 0, 'village', 'fired'], `${name}: Today's run shows no list and today's look`);
     // A place with no mail route drives around in the mail game too, but its address does not say so: the saved style does
     // not apply there, so the list must not offer it either (it would say Today while Toy village is saved).
-    await c.send('Page.navigate', { url: `${base}/?area=westbay&${device}` });
-    await settle('no-route place page');
+    await visit(`area=westbay&${device}`, 'no-route place page');
     const route = await open('no-route place page');
-    assert.deepEqual([route.list, route.probe.styled, route.saved], [false, 0, 'village'], `${name}: a no-route place in the mail game shows no list and today's look`);
+    assert.deepEqual([route.list, route.probe.styled, route.saved, route.mode], [false, 0, 'village', 'explore'], `${name}: a no-route place in the mail game shows no list and today's look`);
 
     // d. Today clears the choice; the next page is today's look again.
-    await c.send('Page.navigate', { url: `${base}/?mode=explore&${device}` });
-    await settle('drive-around page with Toy village');
+    await visit(`mode=explore&${device}`, 'drive-around page with Toy village');
     const again = await open('drive-around page with Toy village');
     assert.deepEqual([again.value, again.probe.clay > 0], ['village', true], `${name}: back in Toy village`);
     await choose('', 'Today page');

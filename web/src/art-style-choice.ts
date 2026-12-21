@@ -63,11 +63,11 @@ export function artStyleSetting(panel: HTMLElement | null, before: HTMLElement |
   go: (search: string) => void = search => { if ('?' + search === location.search || !search && !location.search) location.reload(); else location.search = search; }): void {
   if (!panel) return;
   const group = Object.assign(document.createElement('div'), { id: 'artStyle' });
-  group.style.cssText = 'margin-top:12px';
+  group.style.cssText = 'margin:12px 0';
   const label = Object.assign(document.createElement('label'), { textContent: 'Art style' });
   label.style.cssText = 'display:flex;align-items:center;gap:8px;margin:0';
   const list = document.createElement('select');
-  list.style.cssText = 'flex:1;width:auto;font:inherit' + (touch ? ';min-height:44px' : '');
+  list.style.cssText = 'flex:1;width:auto;font:inherit' + (touch ? ';min-height:44px;font-size:16px' : '')   // under 16 px, iPhone Safari zooms in on focus;
   for (const { id, label: text } of [{ id: '', label: 'Today' }, ...ART_STYLES]) {
     const option = document.createElement('option');
     option.value = id; option.textContent = text;
@@ -83,8 +83,7 @@ export function artStyleSetting(panel: HTMLElement | null, before: HTMLElement |
     if (!saved && !want && known(qualityStore().read(KEY))) { list.value = current ?? ''; list.disabled = true; note.textContent = SAVE_BLOCKED; return; }
     const query = new URLSearchParams(location.search);
     query.delete('style');
-    // Places with no mail route are drive-around in every mode. The address must say so, for the next page's `ART`.
-    if (want) { query.set('mode', 'explore'); query.delete('daily'); }
+    // The list shows only where `ART_PAGE` holds, so the address already makes the next page drive-around.
     if (!saved && want) query.set('style', want);   // a browser that will not save still gets the choice, for this visit
     go(query.toString());
   });

@@ -456,4 +456,4 @@ port-hastings-future-browser	apple	no	Hardware WebGL desktop 1280x720 and phone 
 drive-in	portable	yes	Pure Node drive-in cinema rules, catalogue, site grading/solids, Screen View framing and offline isolation; runs in CI without data/ and checks baked Mabou/Point Tupper when present
 drive-in-mutations	portable	yes	Seven negative-control mutants for drive-in cinema rules, site grading/solids and film pipeline; runs in CI without data/
 drive-in-browser	apple	no	Hardware WebGL desktop 1280x720 and phone 390x844 browser proof for Mabou and Port Hawkesbury drive-in cinemas, inline MP4 playback, radio hold/resume, Screen View and Just Drive brand filter
-art-style-picker-browser	unproven	no	new row of 21 Dec 2026: Mac mini (Apple M6) PASS 49 s (desktop 1280x800 and phone 390x844, hardware WebGL, Mabou land); not yet run on the MacBook or on Linux
+art-style-picker-browser	unproven	no	new row of 21 Dec 2026: Mac mini (Apple M6) PASS 49 s (desktop 1280x800 and phone 390x844, hardware WebGL, Mabou and West Bay land); not yet run on the MacBook or on Linux
