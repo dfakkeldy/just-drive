@@ -1,7 +1,9 @@
 // The "Art style" list in the settings panel, in a real page on a desktop (1280 by 800) and a phone (390 by 844, touch, Low detail):
 // the list in the drive-around mode, Toy village saved and drawn after the reload, kept on a plain reload, Today clears it,
+// Poster and Tide chosen and drawn too,
 // and the mail game shows no list and draws today's look even with a style saved. No shader may fail on any page.
-// The style is seen in the shaders the page sends to WebGL: every styled shader has artLum(), and only Toy village has artHousePart.
+// The style is seen in the shaders the page sends to WebGL: every styled shader has artLum(). Only Toy village has artHousePart,
+// only Poster has artWinter, and only Tide's etched sky has its "wind streaks".
 // Pictures of the open panel go to $MMM_CHECK_OUT/evidence/art-style-picker-browser/, or data/work/art-styles/picker/ without it.
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -14,7 +16,7 @@ mkdirSync(out, { recursive: true });
 
 // Runs before the page's own code on every document, reloads too: it counts the shader sources, the link checks and failed shaders.
 const PROBE = `(() => {
-  const probe = window.__artProbe = { sources: 0, styled: 0, clay: 0, linked: 0, failed: [] };
+  const probe = window.__artProbe = { sources: 0, styled: 0, clay: 0, print: 0, tide: 0, linked: 0, failed: [] };
   for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
     if (!C) continue;
     const source = C.prototype.shaderSource, shaderState = C.prototype.getShaderParameter, programState = C.prototype.getProgramParameter;
@@ -22,6 +24,8 @@ const PROBE = `(() => {
       probe.sources++;
       if (text.includes('artLum(')) probe.styled++;
       if (text.includes('artHousePart')) probe.clay++;
+      if (text.includes('artWinter')) probe.print++;
+      if (text.includes('wind streaks')) probe.tide++;
       return source.call(this, shader, text);
     };
     C.prototype.getShaderParameter = function (shader, name) {
@@ -167,8 +171,24 @@ for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['pho
     await choose('', 'Today page');
     const today = await open('Today page');
     assert.deepEqual([today.saved, today.value, today.list, today.probe.styled], [null, '', true, 0], `${name}: Today clears the choice ${JSON.stringify(today.probe)}`);
+
+    // f. Poster and Tide are chosen from the list and drawn, each with only its own shaders. Then Today again.
+    const drawn = [];
+    for (const [value, label, own] of [['poster', 'Poster', 'print'], ['tide', 'Tide', 'tide']]) {
+      await choose(value, `${label} page`);
+      const look = await open(`${label} page`);
+      assert.deepEqual([look.saved, look.value, look.list], [value, value, true], `${name}: ${label} is saved and shown`);
+      const { styled, clay, print, tide } = look.probe;
+      assert.ok(styled > 0 && look.probe[own] > 0, `${name}: ${label} shaders ${JSON.stringify(look.probe)}`);
+      assert.deepEqual([clay, own === 'print' ? tide : print], [0, 0], `${name}: ${label} draws no other look ${JSON.stringify(look.probe)}`);
+      drawn.push(`${label} ${styled}`);
+      await shot(value);
+    }
+    await choose('', 'Today page again');
+    const plain = await open('Today page again');
+    assert.deepEqual([plain.saved, plain.probe.styled], [null, 0], `${name}: back to today's look`);
     console.log(`${name} ${width}x${height}: list offered (${first.height} px), Toy village saved and drawn (${village.probe.clay} clay shaders), kept on reload, `
-      + `not in the mail game, Today's run or a no-route place, Today clears it; no shader errors PASS`);
+      + `not in the mail game, Today's run or a no-route place, Today clears it; ${drawn.join(', ')} styled shaders; no shader errors PASS`);
   } finally { c.close(); await cdpFetch(`http://127.0.0.1:${port}/json/close/${tab.id}`); }
 }
 exitCheck(0);
