@@ -149,7 +149,9 @@ export const PH_PADS: [PlaceName, number, number, number, number, 'asphalt' | 'c
   ['gasBar', -15, 20, -14, 15, 'asphalt'], ['gasBar', -9, 9, 0.5, 11.5, 'concrete'],
   // The forecourt wraps around the west wall and meets the concrete slab at its edges.
   ['southGas', 1.6, 13, -19.2, -9.4, 'asphalt'],
-  ['southGas', -17, -6, -9.4, 10, 'asphalt'], ['southGas', 6, 14, -9.4, 10, 'asphalt'],
+  ['southGas', -17, -6, -9.4, 10, 'asphalt'],
+  // Split the west drive so LOW samples the dip every two metres across it.
+  ['southGas', 6, 10, -9.4, 10, 'asphalt'], ['southGas', 10, 14, -9.4, 10, 'asphalt'],
   ['southGas', -6, 6, -9.4, -6, 'asphalt'], ['southGas', -6, 6, 6, 10, 'asphalt'],
   ['southGas', -6, 6, -6, 6, 'concrete'],
   ['eastGas', -20, 20, -24, 14, 'asphalt'], ['eastGas', -9, 9, -4.5, 6.5, 'concrete'],

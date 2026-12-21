@@ -248,13 +248,46 @@ for(const low of [true,false]){
  for(const pair of pairs)checkPair(low,pair,walks,surveyed,place);
 }
 // Build through the normal runner. Isolate one station to count its geometry without the lot.
-function station(name,ref,low,flat=false){
+function station(name,ref,low,baseline=false){
  const group=PH_GROUPS[name];
  try{
   PH_GROUPS[name]={places:[ref],lots:[],items:[]};
-  return buildGroup(name,flat?new PortHawkesburySite([628151,5052750]):site,
-   flat?()=>0:ground,low,[],[],()=>false,{},true);
+  // The two existing station fingerprints use flat land with winter attributes.
+  return buildGroup(name,baseline?new PortHawkesburySite([628151,5052750]):site,
+   baseline?()=>0:ground,low,[],[],()=>false,{},baseline);
  }finally{PH_GROUPS[name]=group;}
+}
+// Load the station through the game's winter switch and inspect its shared paint mesh.
+function winterStation(low,exag){
+ const group=PH_GROUPS.plaza,seaLevel=-0.2;
+ const height=(x,z)=>seaLevel+(ground(x,z)-seaLevel)*exag;
+ try{
+  PH_GROUPS.plaza={places:['southGas'],lots:[],items:[]};
+  const ready=[...groupPoints('plaza'),...frontPoints('plaza')].map(p=>site.world(...p));
+  const terrain={seaLevel,exag,uniforms:{winterCover:{value:1}},constructionHeightAt:height,
+   levelAt:(x,z)=>ready.some(p=>p.x===x&&p.z===z)?8:0};
+  const station=new PortHawkesbury(site,terrain,low,roads,baked,walls);
+  station.update(site.world(PH_PLACES.southGas.e,PH_PLACES.southGas.n),0);
+  assert.deepEqual(station.names,['plaza']);
+  const mesh=station.group.getObjectByName('ph-west-paint');
+  assert.ok(mesh.visible&&mesh.geometry.hasAttribute('snowHeight'),'winter station has snow heights');
+  const pos=station.built.get('plaza').decal.attributes.position;
+  // Sample the interior as well as the edges of every asphalt and concrete triangle.
+  let min=Infinity,max=-Infinity;
+  const n=96;
+  for(let i=0;i<pos.count;i+=3){
+   const a=pos.array.subarray(i*3,i*3+9);
+   for(let j=0;j<=n;j++)for(let k=0;k<=n-j;k++){
+    const w=n-j-k;
+    const x=(w*a[0]+j*a[3]+k*a[6])/n,y=(w*a[1]+j*a[4]+k*a[7])/n,z=(w*a[2]+j*a[5]+k*a[8])/n;
+    const gap=y-height(x,z);
+    min=Math.min(min,gap);max=Math.max(max,gap);
+   }
+  }
+  console.log('Station pads',low?'LOW':'HIGH',exag,min.toFixed(5),max.toFixed(5));
+  assert.ok(pos.count>0&&min>=-0.3&&max<=0.15,'station pads follow the terrain');
+  return mesh.geometry.attributes;
+ }finally{PH_GROUPS.plaza=group;}
 }
 function checkSouth(low,walks,surveyed,place){
  // Before the new place, on level ground. Include colours, UVs, normals, snow and the pads.
@@ -294,11 +327,12 @@ function checkSouth(low,walks,surveyed,place){
  const ref={e:628525.3,n:5052549.5,az:296},map=(x,z)=>toMap(ref,x,z);
  const at=(x,z)=>groundMap(...map(x,z)),floor=at(0,0);
  const close=(a,b)=>Math.abs(a-b)<0.002;
- const {position:pos,snowHeight:snow,normal}=built.models.get(null).attributes;
+ const {position:pos,snowHeight:snow,normal}=winterStation(low,1);
+ winterStation(low,2.5);
  const points=Array.from({length:pos.count},(_,i)=>{
   const [x,z]=toLocal(ref,...toMapW(pos.getX(i),pos.getZ(i)));
   return {x,z,y:pos.getY(i),ny:normal.getY(i),snow:snow.getX(i)};
- });
+ }).filter(p=>Math.abs(p.x)<20&&Math.abs(p.z)<21); // Exclude the other plaza fronts.
  function roof(y,x0,x1,z0,z1){
   const q=points.filter(p=>close(p.y,y)&&p.ny>0.99);
   assert.ok(q.length&&q.every(p=>p.snow>4),'winter snow on roof');
