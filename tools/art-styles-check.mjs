@@ -302,7 +302,7 @@ function poster({installArtStyle,restyle,THREE,Finish}){
   // transparent shader with the exact same output as land to prove the material guard independently.
   let target=null;
   const renderer={capabilities:{},getRenderTarget:()=>target,setRenderTarget:t=>{target=t;},getDrawingBufferSize:v=>v.set(800,450)};
-  const art=installArtStyle('poster',renderer,()=>({}));
+  const art=installArtStyle('poster',renderer,()=>({}),false);
   const compile=(fragmentShader,transparent=false,name='',uniforms={})=>{
     const material=new THREE.ShaderMaterial({transparent,name}),program={fragmentShader,vertexShader:'',uniforms};
     material.onBeforeCompile(program,renderer);return program.fragmentShader;
@@ -472,7 +472,8 @@ if(process.argv.includes('--mutations')){
     ['gravel roads darkened with the shoulder',1,"swap('    albedo = mix(albedo, gravel, shoulder * 0.85',","swap('    surface = mix(gravel, gravel * 0.72, track);',"],
     ['see-through wires keep no night',5,'#elif defined(ART_AIR)\n','#elif defined(ART_AIR) && defined(OPAQUE)\n'],
     ['thin fog',1,'return artMisty(col, dist, fogDensity, mood);`','return col;`'],
-    ...claySwaps.map(([where,old,,head])=>['clay '+where+' lost '+old,1,head??old,'missing '+(head??old)]),
+    // Some clay swaps share their anchor with a shared or Poster swap. Mutate the clay block's own swap.
+    ...claySwaps.map(([where,old,,head])=>['clay '+where+' lost '+old,1,head??old,'missing '+(head??old),'  if (s.clay) {\n']),
     ['one clay wall paint',6,'WALLS.indexOf(clayWall(paint))','0'],
     ['wall groups mistaken for roles',6,'part = mod(label, 8.0)','part = label'],
     ['wall labels leak to other styles',7,'else delete artTags.wall;',''],
