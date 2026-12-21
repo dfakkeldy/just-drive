@@ -71,14 +71,30 @@ def section_data(run,route,road_by_id):
         values.append((p[0],p[1],nx,ny,p[0]+nx*offset,p[1]+ny*offset,p[2]))
     line=LineString([(p[4],p[5]) for p in values]);cum=[0.]
     for a,b in zip(values,values[1:]):cum.append(cum[-1]+math.hypot(b[4]-a[4],b[5]-a[5]))
+    # Map survey stations to walk distances. Interpolate the strip only within a mouth.
+    mouths={}
+    strips=run.get('strips',[])
+    if strips:
+        survey=LineString(next(r['pts'] for r in road_by_id.values() if r.get('correction')=='width:Reeves Street' and r['halfWidth']==7.55))
+        centre=LineString([p[:2] for p in values])
+        chain=np.cumsum([0.]+[math.dist(a[:2],b[:2]) for a,b in zip(values,values[1:])])
+        def along(station):
+            return float(np.interp(centre.project(survey.interpolate(station)),chain,cum))
+        strips=[(along(a),along(b),w) for a,b,w in strips]
     def at(s,width=None):
         import bisect
         i=min(len(values)-2,max(0,bisect.bisect_right(cum,s)-1));t=(s-cum[i])/(cum[i+1]-cum[i] or 1);a,b=values[i],values[i+1]
         e,n,nx,ny,x,y=[a[j]+(b[j]-a[j])*t for j in range(6)];length=math.hypot(nx,ny);nx/=length;ny/=length
         w=run['width'] if width is None else width
+        strip=run['buffer']
+        for lo,hi,target in strips:
+            strip+=(target-strip)*min(1,max(0,(s-lo)/(hi-lo)))
+        x+=nx*(strip-run['buffer']);y+=ny*(strip-run['buffer'])
         inner=[x-nx*run['width']/2,y-ny*run['width']/2];outer=[inner[0]+nx*w,inner[1]+ny*w]
         return {'centre':[e,n],'normal':[nx,ny],'inner':inner,'outer':outer,'road':b[6],'lift':0.,'along':s}
-    return line,cum,at
+    if strips:
+        mouths={k:[(along(a-.35),along(b+.35)) for a,b in run[k]] for k in ('flush','gaps')}
+    return line,cum,at,mouths
 
 def parts(geom):
     if geom.is_empty:return []
@@ -92,13 +108,83 @@ def buffer_poly(piece,roads):
         return [s['centre'][0]+s['normal'][0]*half,s['centre'][1]+s['normal'][1]*half]
     return Polygon([edge(piece['a']),edge(piece['b']),piece['b']['inner'],piece['a']['inner']])
 
+def fixed_posts():
+    def read(name):
+        return json.loads((ROOT/f'web/src/observed-{name}.json').read_bytes())
+    lamps=read('street-lamps')['areas']['pointtupper']
+    signals=[p for junction in read('signals')['junctions'].values() for p in junction['poles']]
+    return STRtree([Point(p['east'],p['north']) for p in lamps+signals]+
+                   [Point(p['at']) for p in read('road-signs')['signs'] if p.get('exact')])
+
+
+def clear_posts(pieces,narrowed):
+    posts=fixed_posts()
+    trim={}
+    for p in pieces:
+        for index in posts.query(poly(p),'dwithin',distance=.15):
+            base=posts.geometries[index]
+            edge=LineString([p['a']['outer'],p['b']['outer']])
+            q=edge.interpolate(edge.project(base))
+            cut=.2+sum((v-u)*n for v,u,n in zip(q.coords[0],base.coords[0],p['a']['normal']))
+            for s in [p['a'],p['b']]:
+                key=(p['run'],s['along'])
+                trim[key]=max(trim.get(key,0),cut)
+    # Borrow from the strip where trimming the outer edge would leave less than a metre.
+    for p in pieces:
+        for s in [p['a'],p['b']]:
+            cut=trim.get((p['run'],s['along']),0)
+            if not cut:continue
+            w=math.dist(s['inner'],s['outer'])
+            for side,amount in [('outer',cut),('inner',max(0,cut+1-w))]:
+                s[side]=[v-amount*n for v,n in zip(s[side],s['normal'])]
+            if s is p['a']:narrowed.append(dict(run=p['run'],along=s['along'],width=max(1,w-cut)))
+        if len(posts.query(poly(p),'dwithin',distance=.12)):raise ValueError('Slab hits a fixed post')
+
+
+def fit_edges(pieces):
+    # The two edges can change slope at different places. Each pair gives
+    # the inner and outer distances along the run at a concrete joint.
+    groups=json.loads((ROOT/'tools/reeves-delta/sections.json').read_text())
+    changes={(run,round(a,5)):(b,cuts) for run,ranges in groups.items() for a,b,cuts in ranges}
+    result=[]
+    i=0
+    while i<len(pieces):
+        p=pieces[i];i+=1
+        key=(p['run'],round(p['a']['along'],5))
+        if key not in changes:
+            result.append(p);continue
+        end,cuts=changes[key]
+        sections=[p['a'],p['b']]
+        while sections[-1]['along']<end-.00001:
+            sections.append(pieces[i]['b']);i+=1
+        def sample(s):
+            for a,b in zip(sections,sections[1:]):
+                if s<=b['along']+.00001:
+                    t=(s-a['along'])/(b['along']-a['along'])
+                    q=dict(a,along=s)
+                    for k in ('centre','normal','inner','outer'):
+                        q[k]=[u+t*(v-u) for u,v in zip(a[k],b[k])]
+                    q['normal']=[v/math.hypot(*q['normal']) for v in q['normal']]
+                    return q
+        a=sections[0]
+        for x,y,*shift in cuts:
+            b=sample(x)
+            b['outer']=sample(y)['outer']
+            if shift:
+                for edge in ('inner','outer'):
+                    b[edge]=[v+shift[0]*n for v,n in zip(b[edge],b['normal'])]
+            result.append(dict(p,a=a,b=b));a=b
+        result.append(dict(p,a=a,b=sections[-1]))
+    return result
+
+
 def build_plan(area,inputs,low=False):
     roads=inputs['roads'];rmap={r['id']:r for r in roads};surfaces=road_surfaces(roads);road_shapes=[s['shape'] for s in surfaces];road_tree=STRtree(road_shapes)
     obstacles=inputs['obstacles'];effective=[Polygon(o['polygon']) for o in obstacles];obs_ids=[o['id'] for o in obstacles]
     pieces=[];crossings=[];skipped=[];moves=[];narrowed=[]
     runs={r['id']:r for r in ALL_RUNS if r['area']==area}
     for run in runs.values():
-        line,cum,at=section_data(run,inputs['routes'][run['id']],rmap);length=line.length
+        line,cum,at,mouths=section_data(run,inputs['routes'][run['id']],rmap);length=line.length
         # A finite side road can reach only its joining side. A through-road reaches both.
         intervals=[]
         corridor=[]
@@ -134,13 +220,21 @@ def build_plan(area,inputs,low=False):
             for segment in parts(min_line.intersection(shape.buffer(.505))):
                 if segment.geom_type!='LineString' or segment.length<.001:continue
                 ss=[line.project(Point(p)) for p in segment.coords];building_intervals.append((max(0,min(ss)-.01),min(length,max(ss)+.01),obstacle['id']))
+        flush=mouths.get('flush',[])
+        intervals.extend((a,b,'mouth',True) for a,b in mouths.get('gaps',[]))
+        ramps=intervals+[(a,b,None,True) for a,b in flush]
         cuts={0.,length,*cum}
         for lo,hi,_ in building_intervals:cuts.update([lo,hi])
-        for lo,hi,_,_ in intervals:cuts.update([lo,hi,max(0,lo-1.5),min(length,hi+1.5)])
+        for lo,hi,_,_ in ramps:cuts.update([lo,hi,max(0,lo-1.5),min(length,hi+1.5)])
         for a,b in zip(cum,cum[1:]):
-            steps=math.ceil((b-a)/(4 if low else 1.5))
+            span=4 if low else 1.5
+            # Keep every bend and taper knot. Straight spans can share one quad.
+            if mouths and 'taper' not in rmap[at((a+b)/2)['road']]:
+                span=9
+            steps=math.ceil((b-a)/span)
             cuts.update(a+(b-a)*i/steps for i in range(1,steps))
         cuts=sorted(cuts)
+        if mouths:cuts=[x for i,x in enumerate(cuts) if i==0 or x-cuts[i-1]>.05 or x==length]
         for start,end in zip(cuts,cuts[1:]):
             if end-start<.001:continue
             middle=(start+end)/2;blocked=next((i for i in intervals if i[0]<middle<i[1]),None)
@@ -152,9 +246,11 @@ def build_plan(area,inputs,low=False):
             a,b=at(start),at(end)
             for s in [a,b]:
                 ramp=min(1,s['along']/1.5,(length-s['along'])/1.5)
-                for lo,hi,_,_ in intervals:ramp=min(ramp,max(0,(lo-s['along'] if s['along']<lo else s['along']-hi)/1.5))
-                s['lift']=.15*ramp if run['curb']=='raised' else 0
+                for lo,hi,_,_ in ramps:ramp=min(ramp,max(0,(lo-s['along'] if s['along']<lo else s['along']-hi)/1.5))
+                height=.08 if run['id']=='reeves-sw' and s['along']>=1020 else .15
+                s['lift']=height*ramp if run['curb']=='raised' else 0
             p={'run':run['id'],'a':a,'b':b,'material':'concrete' if run['id']=='harbour-corner' and middle<8 else run['material']}
+            if any(lo<middle<hi for lo,hi in flush):p['flush']=True
             shape=poly(p)
             # Check every kind, including the owning curved road. Keep a real edge clearance.
             if any(shape.intersection(road_shapes[int(i)]).area>1e-7 for i in road_tree.query(shape)):
@@ -167,6 +263,8 @@ def build_plan(area,inputs,low=False):
         old=effective[oi];hits=slab_tree.query(old,predicate='intersects')
         if not len(hits):continue
         centre=old.centroid;p=min((pieces[int(i)] for i in hits),key=lambda p:poly(p).distance(centre))
+        # A measured base stays fixed. The clearance pass narrows the slab around it.
+        if area=='pointtupper' and inputs['props']['poles'][int(oid.split('-')[1])]['road']==1530:continue
         line=LineString([p['a']['outer'],p['b']['outer']]);q=line.interpolate(line.project(centre));n=p['a']['normal'];found=None
         for distance in [.95,1.2,1.6,2.]:
             for along in [0,1,-1,2,-2,4,-4]:
@@ -209,6 +307,7 @@ def build_plan(area,inputs,low=False):
             else:skipped.append({'run':component[0]['run'],'reason':'short-section','metres':metres})
             component=[]
         if p is not None:component.append(p)
+    if area=='pointtupper' and any('strips' in r for r in runs.values()):clear_posts(pieces,narrowed)
     # Width transitions share the smaller end width at adjoining sections.
     widths={}
     for p in pieces:
@@ -218,7 +317,8 @@ def build_plan(area,inputs,low=False):
         for s in [p['a'],p['b']]:
             w=widths[(p['run'],round(s['along'],6))];s['outer']=[s['inner'][0]+s['normal'][0]*w,s['inner'][1]+s['normal'][1]*w]
         run=runs[p['run']];strip=buffer_poly(p,rmap)
-        p['buffer']=run['buffer']>0 and not len(obstacle_tree.query(strip,predicate='intersects')) and not any(strip.intersection(road_shapes[int(i)]).area>1e-7 for i in road_tree.query(strip))
+        p['buffer']=not p.get('flush') and run['buffer']>0 and not len(obstacle_tree.query(strip,predicate='intersects')) and not any(strip.intersection(road_shapes[int(i)]).area>1e-7 for i in road_tree.query(strip))
+    if area=='pointtupper' and 'reeves-sw' in runs:pieces=fit_edges(pieces)
     slab_shapes=[poly(p) for p in pieces];slab_tree=STRtree(slab_shapes);furniture=[];used=set()
     for p in pieces:
         if p['run'] not in ['mabou-village','harbour-corner','harbour-west','porthood-main']:continue
@@ -584,6 +684,8 @@ if __name__=='__main__':
         outputs=dict(cached.get('outputs',{}))
         if clev_plan:
             expected_inputs.update(clev_plan['inputs'])
+            for name in clev_plan['inputs']:
+                if name.startswith('web/src/observed-') or name=='tools/reeves-delta/sections.json':current[name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
             outputs.pop('web/src/sidewalks-plan-pointtupper.json', None)
             outputs.pop('web/src/sidewalks-packed-pointtupper.json', None)
             outputs.update(clev_plan['outputs'])

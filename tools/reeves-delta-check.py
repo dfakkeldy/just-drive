@@ -11,6 +11,7 @@ import sys
 from unittest.mock import MagicMock, patch as mock_patch
 
 patch = importlib.import_module('reeves-delta.patch')
+roadside = importlib.import_module('reeves-delta.roadside')
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -118,6 +119,7 @@ def check_pavement(pack, stage=None):
              if r.get('correction') == patch.TAG or r != old.get(r['id'])]
     assert lines
     index = json.loads((pack / 'paved/index.json').read_bytes())
+    added = roadside.read(roadside.PINS)['addedCells']
     cuts, removed, kept = {}, set(), set()
     for name in index['tiles']:
         bounds = tile_bounds(name, index['origin'])
@@ -135,6 +137,8 @@ def check_pavement(pack, stage=None):
             assert stage, f'Pavement inside road in {name}'
             expected = before.copy()
             expected[rows[inside], cols[inside]] = 0
+            expected.flat[added[name]] = 1
+            expected.flat[roadside.read(roadside.PINS)['removedCells'].get(name, [])] = 0
             assert (stage / rel).read_bytes() == expected.tobytes(), name
             cuts[name] = (int((edge < -.1).sum()), int(inside.sum()))
         removed.update(zip(x[inside], y[inside]))
@@ -142,7 +146,7 @@ def check_pavement(pack, stage=None):
         kept.update(zip(x[border], y[border]))
     if not stage:
         return
-    assert {p.name for p in (stage / 'paved').iterdir()} == cuts.keys()
+    assert {p.name for p in (stage / 'paved').iterdir()} == cuts.keys() | added.keys()
     assert cuts == {'143_197.r8': (8, 11), '144_197.r8': (20, 20),
                     '144_198.r8': (154, 159), '145_198.r8': (47, 48)}, cuts
     # Each connected cut must still have a neighbouring lot cell touching
@@ -260,6 +264,122 @@ def round_trip(baked, receipt, delta):
         print('Mixed land refused and rollback restored every byte')
 
 
+def check_roadside(pack):
+    import numpy as np
+    import shapely as g
+    from paved import tile_bounds
+    from unittest import TestCase
+    line = roadside.survey()
+    receipt = roadside.read(roadside.PINS)
+    roads = roadside.read(pack / 'roads.json')['roads']
+    buildings = roadside.read(pack / 'buildings.json')['buildings']
+    roadside.check_base(pack.parent.parent)
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / patch.PACK
+        (copy / 'paved').mkdir(parents=True)
+        for name in ('manifest.json', 'paved/index.json'):
+            (copy / name).write_bytes((pack / name).read_bytes())
+        for file, key in [('manifest.json', 'origin'), ('manifest.json', 'paved'), ('paved/index.json', 'tiles')]:
+            doc = roadside.read(pack / file)
+            if key == 'origin':
+                doc[key][0] += 2
+            elif key == 'paved':
+                doc[key]['tiles'] -= 1
+            else:
+                doc[key].remove('143_197.r8')
+            (copy / file).write_text(json.dumps(doc))
+            with TestCase().assertRaisesRegex(ValueError, 'manifest lattice'):
+                roadside.check_base(Path(tmp))
+            (copy / file).write_bytes((pack / file).read_bytes())
+    blocked = roadside.barriers(roads, buildings)
+    polygons = roadside.read(roadside.HERE / 'roadside.json')
+    removal = g.Polygon(polygons.pop('remove'))
+    service = g.Polygon(polygons['service'])
+    lots = g.unary_union([g.Polygon(v) for v in polygons.values()])
+    drive = roadside.barriers(roads, buildings, service=True)
+    runs = roadside.read(ROOT / 'web/src/sidewalks-data.json')['runs']
+
+    def check_centres(points):
+        s, d = roadside.local(line, points)
+        track = g.intersects_xy(service, s, d)
+        assert not drive.query(points, predicate='intersects').size, 'road, slab or building'
+        assert not blocked.query(g.points(g.get_coordinates(points)[~track]), predicate='intersects').size, 'road'
+        assert not ((s < 340) & ~track).any(), 'hall lawn'
+        assert not (((s >= 600) & (s <= 650) & (d > 0)) | ((s < 350) & (d < 0))).any(), 'park or verge'
+        assert g.intersects_xy(lots, s, d).all(), 'outside lot'
+
+    def check_mouth(row, polygon):
+        run = runs[row[0]]
+        stations, _ = roadside.local(line, g.points(polygon.exterior.coords))
+        for kind in ('gaps', 'flush'):
+            for lo, hi in run[kind]:
+                if stations.max() > lo and stations.min() < hi:
+                    assert kind == 'flush' and not (row[12] or row[23] or row[2]), 'blocked mouth'
+
+    # Coverage is separate from clearance. A missing mouth must not pass by default.
+    assert runs[4]['flush'] == [[341,355],[468,476],[523,535],[579,591]]
+    assert runs[5]['flush'] == [[165,179],[460,471],[472,483],[529,537],[656,667],[726,735]]
+
+    def coverage(plan):
+        for index, run in enumerate(runs):
+            if not run.get('flush'):
+                continue
+            spans = sorted((line.project(g.Point(r[4:6])), line.project(g.Point(r[15:17])))
+                           for r in plan if r[0] == index and not (r[2] or r[12] or r[23]))
+            for start, end in run['flush']:
+                cursor = start
+                for a, b in spans:
+                    if a <= cursor + .001:
+                        cursor = max(cursor, b)
+                assert cursor >= end, f'Missing apron on {run["id"]} at {start}'
+
+    for plan in roadside.read(roadside.HERE / 'sidewalks/plan-pointtupper.json')['plans']:
+        rows = plan['pieces']
+        coverage(rows)
+        ne = [r for r in rows if r[0] == 4]
+        gaps = [(line.project(g.Point(a[15:17])), line.project(g.Point(b[4:6])))
+                for a, b in zip(ne, ne[1:]) if a[24]+.01 < b[13]]
+        assert [(round(a), round(b)) for a, b in gaps if 600 < a < 700] == [(626, 636)]
+        with TestCase().assertRaisesRegex(AssertionError, 'Missing apron'):
+            coverage([r for r in rows if not (r[0] == 4 and 340 < line.project(g.Point(r[4:6])) < 355)])
+
+    for row, polygon in roadside.slabs():
+        if row[3] == 1530:
+            check_mouth(row, polygon)
+            if runs[row[0]]['id'] == 'reeves-ne' and 341 < line.project(polygon.centroid) < 355:
+                apron = row, polygon
+    origin = roadside.read(pack / 'paved/index.json')['origin']
+    assert sum(map(len, receipt['removedCells'].values())) == 14
+    for name, indices in receipt['addedCells'].items():
+        x, _, _, y = tile_bounds(name, origin)
+        check_centres(g.points([(x + i%128*2 + 1, y - i//128*2 - 1) for i in indices]))
+        tile = np.fromfile(pack / 'paved' / name, np.uint8)
+        assert (tile[indices] == 1).all()
+        tile[indices] = 0
+        removed = receipt['removedCells'].get(name, [])
+        if removed:
+            gone = g.points([(x + i%128*2 + 1, y - i//128*2 - 1) for i in removed])
+            stations, offsets = roadside.local(line, gone)
+            assert g.intersects_xy(removal, stations, offsets).all()
+            assert ((stations >= 435) & (stations <= 455)).all()
+            assert ((offsets >= np.where(stations < 445, 11, 11.6)) &
+                    (offsets <= np.where(stations < 445, 14, 15))).all()
+            assert not tile[removed].any()
+            tile[removed] = 1
+        entry = next(e for e in receipt['files'] if e['file'].endswith('/'+name))
+        assert patch.C.sha(tile.tobytes()) == entry['before'], name
+    bad, polygon = apron
+    bad = bad.copy()
+    bad[12] = .15
+    with TestCase().assertRaisesRegex(AssertionError, 'blocked mouth'):
+        check_mouth(bad, polygon)
+    with TestCase().assertRaisesRegex(AssertionError, 'road, slab or building'):
+        check_centres([line.interpolate(380)])
+    with TestCase().assertRaisesRegex(AssertionError, 'hall lawn'):
+        check_centres([g.Point(628270, 5052713)])
+    print('Roadside centres and mouths passed. Rejected raised apron, road cell and hall lawn cell.')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--land-root', type=Path, default=ROOT / 'data/baked')
@@ -278,7 +398,7 @@ def main():
     assert len(trees) == 8 and all(t.parent == Path('8') for t in trees)
     tiles -= trees
     paved = {t for t in tiles if t.parent == Path('paved') and t.suffix == '.r8'}
-    assert len(paved) == 4
+    assert {t.name for t in paved} == set(roadside.read(roadside.PINS)['addedCells'])
     tiles -= paved
     assert len(tiles) == 18 and all(t.name.endswith('.r.png') for t in tiles)
     assert {str(t.parent) for t in tiles} == set('5678')
@@ -303,11 +423,13 @@ def main():
         check_trees(pack)
         check_cemeteries(pack)
         check_pavement(pack)
+        check_roadside(pack)
         props = json.loads((pack / 'props.json').read_bytes())
         plan = json.loads((patch.HERE / 'sidewalks/plan-pointtupper.json').read_bytes())
         for quality in plan['plans']:
             assert all(props['poles'][m['index']]['road'] != 1530 for m in quality['poleMoves'])
-            assert all(gap['reason'].startswith('road-') for gap in quality['skipped'])
+            assert [gap for gap in quality['skipped'] if not gap['reason'].startswith('road-')] == [
+                dict(run='reeves-ne', reason='short-section', metres=1.1468411794385815)]
         poles = {(p['road'], p['n']) for p in props['poles']}
         assert len(poles) == len(props['poles'])
         assert {n for road, n in poles if road == 1530} == set(range(18))
