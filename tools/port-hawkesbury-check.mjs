@@ -191,6 +191,14 @@ assert.match(modern,/new part\.PortHawkesbury\([^;]*mappedBuildings, drawnBuildi
 // LOW takes a mean colour from the canvas. Its value has no bearing on mesh counts.
 globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},createLinearGradient:()=>({addColorStop(){}}),
  getImageData:()=>({data:new Uint8ClampedArray([255,255,255,255])})})})};
+const secondPair=b=>[39,3169,3171].includes(b.id);
+const original=walls.filter(b=>!secondPair(b));
+const pairs=[
+ {label:'hall and hotel',limit:[2500,7000],only:original,combined:original,
+  sites:[['reeves',3276,8],['plaza',100,11]]},
+ {label:'shops and branch',limit:[1800,5000],only:walls.filter(secondPair),combined:walls,previous:original,
+  sites:[['reeves',3171,13],['plaza',39,32]]},
+];
 for(const low of [true,false]){
  const place=new PortHawkesbury(site,{},low,roads,baked,walls);
  const boxStrips=id=>{
@@ -200,16 +208,42 @@ for(const low of [true,false]){
   assert.ok(Math.hypot(car.x-p.x,car.z-p.z)>0.01,`car in ${id} meets collision before lots load`);
   return strips({...p,heading,half:b.length/2,halfWidth:b.width/2});
  };
- const hallBoxes=[3276,3274,206,3275,3277,3279].flatMap(boxStrips),hotelBoxes=[100,3071].flatMap(boxStrips);
- assert.deepEqual(place.solids.slice(site.solids.length),[...hallBoxes,...hotelBoxes],'only the eight dressed boxes');
+ const fronts=[
+  ['reeves',[3276,3274,206,3275,3277,3279],[3276,3274,206,3275,3277,3279]],
+  ['plaza',[100,3071],[100,3071]],['plaza',[39],[39]],['reeves',[3171,3169],[3171,3169]],
+ ];
+ const groups=fronts.map(([,,ids])=>ids.flatMap(boxStrips));
+ assert.deepEqual(place.solids.slice(site.solids.length),groups.flat(),'only the eleven dressed boxes');
+ if(low)for(const name of ['reeves','plaza']){
+  const warn=console.warn;let warnings=0;
+  try{
+   console.warn=()=>warnings++;
+   for(const [i,[group,ids]] of fronts.entries()){
+    if(group!==name)continue;
+    const remaining=groups.filter((_,j)=>j!==i).flat();
+    for(const id of ids)for(const field of ['length','width','axisDeg','x']){
+     const changed=walls.map(b=>b.id===id?{...b,[field]:b[field]+(field==='axisDeg'?3:1.2)}:b);
+     assert.deepEqual(frontBoxSolids(site,changed),remaining,'changed front has no box collision');
+     const empty=new Kit(low,V,ground,true),only=changed.filter(b=>ids.includes(b.id));
+     assert.deepEqual(streetFronts(empty,name,site,{walls:only,exag:1,seaLevel:0}),[],'changed box leaves no solids');
+     assert.equal(empty.parts.size,0,'changed box leaves no front');
+    }
+   }
+  }finally{console.warn=warn;}
+  assert.equal(warnings,1,'one warning per group');
+ }
  const packed=read(AREA+'sidewalks-'+(low?'low':'desktop')+'.json');
  const walk=JSON.parse(gunzipSync(Buffer.from(packed.payload,'base64')));
  const plan=readWalkPlan(low?restoreSelectedWalk(walk):walk,low);
  const walks=plan.pieces.map(piecePolygon).concat(plan.furniture.map(f=>f.polygon));
  const surveyed=[...poles,...plan.poleMoves.map(p=>p.to)];
+ for(const pair of pairs)checkPair(low,pair,walks,surveyed,place);
+}
+function checkPair(low,pair,walks,surveyed,place){
  let triangles=0,draws=0,gaps=[],roadMin=Infinity;
- for(const name of ['reeves','plaza']){
-  const hall=name==='reeves',land={walls,exag:1,seaLevel:0};
+ for(const [name,id,minGrounded] of pair.sites){
+  const land={walls:pair.only,exag:1,seaLevel:0};
+  const anchor=byId(id),floor=anchor.floorGround??anchor.ground;
   const kit=new Kit(low,V,ground,true),solids=streetFronts(kit,name,site,land);
   assert.deepEqual([...kit.parts.keys()],[null],'only the existing paint material');
   const parts=kit.parts.get(null),counts=parts.reduce((sum,g)=>sum+g.attributes.position.count/3,0);
@@ -218,9 +252,9 @@ for(const low of [true,false]){
   });
   const quads=parts.filter(g=>g.attributes.position.count===6).map(vertices);
   // Each skin is planar. All four corners must span the right wall, from floor to eave.
-  function checkWall(id,turn,short=false){
+  function checkWall(id,turn,visibleWidth){
    const b=byId(id),half=(turn%180?b.width:b.length)/2;
-   const lo=short?half-(b.length-byId(3276).length):-half;
+   const lo=visibleWidth===undefined?-half:half-visibleWidth;
    const skin=quads.map(q=>local(id,turn,q)).find(q=>[lo,half].every(x=>[0,b.eave].every(y=>q.some(p=>close(p[0],x)&&close(p[1],y))))&&q.every(p=>Math.abs(p[2])<1));
    assert.ok(skin,`skin missing at ${id}, turn ${turn}`);
    for(const [,,gap] of skin){
@@ -255,6 +289,7 @@ for(const low of [true,false]){
     close(q[0][1],bottom)&&close(q[1][0]-q[0][0],width)&&q[2][1]>bottom+0.2);
   }
   const boxes=parts.filter(g=>g.attributes.position.count===36).map(vertices);
+  const isBase=s=>Math.abs(Math.min(s.half,s.halfWidth)-0.08)<1e-6,others=solids.filter(s=>!isBase(s)).length;
   function contact(q){
    const ys=q.map(p=>p[2]),bottom=Math.min(...ys),top=Math.max(...ys);
    for(const [e,n] of q){
@@ -263,9 +298,62 @@ for(const low of [true,false]){
    }
    return top;
   }
-  if(hall){
+  if(id===3171||id===39){
+   function threshold(turn,door,margin,depth){
+    const step=boxes.find(q=>{
+     const pts=local(id,turn,q);
+     return [door[0][0]-margin,door[1][0]+margin].every(x=>pts.some(p=>close(p[0],x)&&close(p[2],depth)));
+    });
+    assert.ok(step&&close(contact(step),floor+door[0][1]),'landing meets the door and ground');
+   }
+   const faces=parts.filter(g=>g.attributes.position.count===6);
+   function snow(turn,width,y){
+    const surface=faces.find(g=>{
+     const pts=local(id,turn,vertices(g)),xs=pts.map(p=>p[0]);
+     return close(Math.max(...xs)-Math.min(...xs),width)&&close(Math.max(...pts.map(p=>p[1])),y)&&
+      Math.abs(g.attributes.normal.getY(0))>0.95;
+    });
+    assert.ok(surface&&surface.attributes.snowHeight.array.every(h=>h>3),'snow on each roof surface');
+   }
+   if(id===3171){
+    for(const turn of [0,90,-90])checkWall(3171,turn);
+    for(const turn of [0,180])checkWall(3169,turn);
+    const rear=byId(3169);
+    checkWall(3169,90,rear.width-anchor.length);
+    for(const [box,turn,count] of [[3171,0,6],[3171,90,3],[3171,-90,2],[3169,90,1],[3169,180,3],[3169,0,2]]){
+     const panes=quads.map(q=>local(box,turn,q)).filter(q=>q.every(p=>close(p[2],0.155))&&
+      close(q[0][1],0.15)&&q[2][1]>3&&q[1][0]-q[0][0]>0.5);
+     assert.equal(panes.length,count,`branch glazing at ${box} turn ${turn}`);
+    }
+    assert.equal(panes(id,0,0.72,0.18).length,2,'double glass doors');
+    const doors=panes(id,0,1.84,0.08,0.155);
+    assert.equal(doors.length,1);
+    threshold(0,doors[0],0.08,1.08);
+    const posts=solids.filter(s=>close(s.half,0.13)).map(s=>local(id,0,[[...toMapW(s.x,s.z),floor]])[0]);
+    for(const sign of [-1,1])assert.equal(posts.filter(([x,,z])=>x*sign>anchor.length/2-0.7&&z>0).length,3,'bollards at each end');
+    const roof=Math.max(anchor.ridge,rear.ridge+rear.floorGround-floor)+0.12;
+    snow(0,anchor.length+1.58,roof);
+    snow(0,rear.width+1.49,roof);
+    assert.ok(Math.max(...parts.flatMap(vertices).map(p=>p[2]))>floor+roof+3,'tower above the roof');
+   }else{
+    for(const [turn,bays,count,width] of [[180,14,6,anchor.length],[90,5,1,anchor.width]]){
+     checkWall(39,turn);
+     const w=(width/bays-0.92)/4-0.14,doors=panes(39,turn,w,0.12);
+     assert.equal(doors.length,count,'observed shop doors');
+     for(const door of doors)threshold(turn,door,0.07,0.74);
+     assert.equal(panes(39,turn,w,0.41).length,4*bays-count,'shop glazing');
+     snow(turn,width,3.8);
+    }
+    assert.equal(panes(39,180,1.44,4.03).length,19,'cream section upper windows');
+    assert.equal(panes(39,180,1.26,4.13).length,6,'brick section upper windows');
+    assert.equal(solids.length,35,'posts, marker, plinths and landings');
+   }
+   const glass=faces.filter(g=>local(id,id===39?180:0,vertices(g)).every(p=>close(p[2],0.2)));
+   assert.ok(glass.length>0&&glass.every(g=>g.attributes.snowHeight.array.every(y=>y===0)),'snow stays off the glass');
+  }else if(id===3276){
+   assert.equal(others,6,'four poles and two step strips');
    for(const [id,turn] of [[3276,0],[3276,-90],[3276,90],[3274,90],[3274,-90],[206,90],[3275,90],[3277,0],[3279,90],[3279,180]])checkWall(id,turn);
-   checkWall(3274,0,true);
+   checkWall(3274,0,byId(3274).length-byId(3276).length);
    assert.equal(quads.filter(q=>q[1][2]===q[0][2]&&Math.abs(Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])-2.44)<0.002&&
     Math.abs(q[0][2]-(byId(3276).floorGround??byId(3276).ground)-0.44)<0.002).length,11,'tall gallery bays');
    assert.equal(panes(3277,0,1.02,3.78).length,8,'office upper windows');
@@ -277,6 +365,7 @@ for(const low of [true,false]){
    for(let i=1;i<4;i++)assert.ok(tops[i]-tops[i-1]>0.08,'separate risers');
    console.log('Hall tread heights',tops.map(t=>t.toFixed(2)));
   }else{
+   assert.equal(others,17,'five columns and seven thresholds');
    checkWall(100,180);
    for(const turn of [90,180,-90])checkWall(3071,turn);
    const gables=parts.filter(g=>g.attributes.position.count===3);
@@ -300,12 +389,10 @@ for(const low of [true,false]){
     assert.ok(threshold&&close(contact(threshold),byId(100).floorGround+0.08),'threshold reaches the door frame');
    }
   }
-  const isBase=s=>Math.abs(Math.min(s.half,s.halfWidth)-0.08)<1e-6,bases=solids.filter(isBase);
-  assert.equal(solids.length-bases.length,hall?6:17,hall?'four poles and two step strips':'five columns and seven thresholds');
   for(const s of solids){
    const polygon=corners(s).slice(1),centre=toMapW(s.x,s.z);
    // Three mapped dirt tracks run under the hall. Its walls keep clear of the streets.
-   const list=isBase(s)?near.filter(r=>r.kind<4):near;
+   const list=id===3276&&isBase(s)?near.filter(r=>r.kind<4):near;
    // Long thin plinths run parallel to the street. Bound each metre of the strip separately.
    const n=Math.ceil(2*s.half),step=s.half/n;
    let gap=Infinity;
@@ -323,39 +410,24 @@ for(const low of [true,false]){
   }
   // Every grounded part, including the lowest stair tread, sits inside a collision rectangle.
   const grounded=parts.filter(g=>g.attributes.position.count>6&&vertices(g).some(([e,n,y])=>y<groundMap(e,n)));
-  assert.ok(grounded.length>=(hall?8:11));
+  assert.ok(grounded.length>=minGrounded);
   for(const g of grounded)for(const [e,n] of vertices(g))assert.ok(solids.some(s=>{
    const [x,z]=toLocal({e:s.x+V[0],n:V[1]-s.z,az:s.heading*180/Math.PI},e,n);
    return Math.abs(x)<=s.half+0.002&&Math.abs(z)<=s.halfWidth+0.002;
   }),'collision covers grounded part');
-  if(low){
-   const warn=console.warn;let warnings=0;
-   try{
-    console.warn=()=>warnings++;
-    for(const id of hall?[3276,3274,206,3277,3279,3275]:[100,3071])for(const field of ['length','width','axisDeg','x']){
-     const changed=walls.map(b=>b.id===id?{...b,[field]:b[field]+(field==='axisDeg'?3:1.2)}:b);
-     assert.deepEqual(frontBoxSolids(site,changed),hall?hotelBoxes:hallBoxes,'changed front has no box collision');
-     const empty=new Kit(low,V,ground,true);
-     assert.deepEqual(streetFronts(empty,name,site,{...land,walls:changed}),[],'changed box leaves no solids');
-     assert.equal(empty.parts.size,0,'changed box leaves no front');
-    }
-   }finally{console.warn=warn;}
-   assert.equal(warnings,1,'one warning per front');
-  }
   const raised=new Kit(low,V,ground,true);
   streetFronts(raised,name,site,{...land,exag:1.5,seaLevel:2});
-  const anchor=byId(hall?3276:100),floor=anchor.floorGround??anchor.ground;
   const first=vertices(raised.parts.get(null)[0]);
   assert.ok(Math.abs(Math.min(...first.map(p=>p[2]))-(2+(floor-2)*1.5))<0.002,'floor follows the exaggerated land');
   const build=fronts=>buildGroup(name,site,ground,low,roads,baked,paved,{},true,fronts);
-  const before=build(),after=build(land);
+  const before=build(pair.previous&&{...land,walls:pair.previous}),after=build({...land,walls:pair.combined});
   assert.deepEqual([...before.models.keys()],[...after.models.keys()]);
   assert.deepEqual(after.solids.slice(before.solids.length),solids);
   assert.equal(after.triangles-before.triangles,counts);
   triangles+=counts;draws+=after.meshes-before.meshes;
  }
- assert.equal(draws,0);assert.ok(triangles<=(low?2500:7000));
- console.log(`Fronts ${low?'LOW':'HIGH'}: +${triangles} triangles, +${draws} draws, gaps ${Math.min(...gaps).toFixed(4)}..${Math.max(...gaps).toFixed(4)} m, road clearance >= ${(Math.floor(roadMin*100)/100).toFixed(2)} m`);
+ assert.equal(draws,0);assert.ok(triangles<=pair.limit[low?0:1]);
+ console.log(`Fronts ${pair.label} ${low?'LOW':'HIGH'}: +${triangles} triangles, +${draws} draws, gaps ${Math.min(...gaps).toFixed(4)}..${Math.max(...gaps).toFixed(4)} m, road clearance >= ${(Math.floor(roadMin*100)/100).toFixed(2)} m`);
 }
 
 console.log(`PASS port-hawkesbury: 7 baked records replaced, ${site.solids.length} solids at least ${worst.toFixed(2)} m off every carriageway, lots ${JSON.stringify(summary)}`);
