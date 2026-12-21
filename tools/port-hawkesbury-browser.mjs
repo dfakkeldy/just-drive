@@ -18,7 +18,7 @@ const POSES=[
  {group:'garage',at:[628160,5052134],look:67},
  {group:'garage',name:'garage-west',at:[628200.6,5052172.5],look:128},
 ];
-const GROUPS=['reeves','plaza','eastNorth','eastSouth','garage','yellowShops'];
+const GROUPS=['reeves','plaza','eastNorth','eastSouth','garage'];
 const [out,...urls]=process.argv.slice(2),keep=process.env.PH_PICTURES;
 if(keep)mkdirSync(keep,{recursive:true});
 const shot=async(page,file)=>{await page.shot(`${out}/${file}`);if(keep)writeFileSync(`${keep}/${file}`,readFileSync(`${out}/${file}`));};

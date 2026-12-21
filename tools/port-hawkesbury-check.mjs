@@ -15,7 +15,7 @@ import {Kit} from '../web/src/site-kit.ts';
 import {frontBoxSolids,frontPoints,streetFronts} from '../web/src/port-hawkesbury-fronts.ts';
 import {roadStart} from '../web/src/area.ts';
 import {TRUCK_SPEC} from '../web/src/truck.ts';
-import {PortHawkesbury,buildGroup,groupPoints,PH_CLUSTER} from '../web/src/port-hawkesbury.ts';
+import {PortHawkesbury,buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const AREA='data/baked/areas/pointtupper/';
 const manifest=read(AREA+'manifest.json'),site=new PortHawkesburySite(manifest.village);
@@ -194,14 +194,14 @@ assert.match(modern,/new part\.PortHawkesbury\([^;]*mappedBuildings, drawnBuildi
 globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},createLinearGradient:()=>({addColorStop(){}}),
  getImageData:()=>({data:new Uint8ClampedArray([255,255,255,255])})})})};
 const secondPair=b=>[39,3169,3171].includes(b.id);
-const northIds=[3178,544,17],northFront=b=>northIds.includes(b.id);
+const northIds=[3178,544],northFront=b=>northIds.includes(b.id);
 const earlier=walls.filter(b=>!northFront(b)),original=earlier.filter(b=>!secondPair(b));
 const pairs=[
  {label:'hall and hotel',limit:[2500,7000],only:original,combined:original,
   sites:[['reeves',3276,8],['plaza',100,11]]},
  {label:'shops and branch',limit:[1800,5000],only:walls.filter(secondPair),combined:earlier,previous:original,
   sites:[['reeves',3171,13],['plaza',39,32]]},
- {label:'grocery, yellow shops and restaurant',north:true,limit:[900,3500],
+ {label:'grocery and restaurant',north:true,limit:[900,3500],
   only:walls.filter(northFront),combined:walls,previous:earlier,sites:[['plaza',3178,0]]},
 ];
 for(const low of [true,false]){
@@ -216,11 +216,11 @@ for(const low of [true,false]){
  const fronts=[
   ['reeves',[3276,3274,206,3275,3277,3279],[3276,3274,206,3275,3277,3279]],
   ['plaza',[100,3071],[100,3071]],['plaza',[39],[39]],['reeves',[3171,3169],[3171,3169]],
-  ...northIds.map(id=>[id===17?'yellowShops':'plaza',[id],[id]]),
+  ...northIds.map(id=>['plaza',[id],[id]]),
  ];
  const groups=fronts.map(([,,ids])=>ids.flatMap(boxStrips));
  assert.deepEqual(place.solids.slice(site.solids.length),groups.flat(),'only the dressed boxes');
- if(low)for(const name of ['reeves','plaza','yellowShops']){
+ if(low)for(const name of ['reeves','plaza']){
   const warn=console.warn;let warnings=0;
   try{
    console.warn=()=>warnings++;
@@ -282,40 +282,6 @@ async function startGroups(){
 }
 await startGroups();
 
-// Start a fresh LOW scene at each road sample. Inspect the merged mesh, since
-// the box collision exists even when the front never loads.
-function coldShops(){
- const b=byId(17),f={e:b.x,n:b.y,az:b.axisDeg};
- const distance=([e,n])=>Math.hypot(e-b.x,n-b.y);
- const reeves=near.filter(r=>r.name==='Reeves Street').flatMap(r=>r.pts);
- const approach=reeves.filter(p=>distance(p)>300&&distance(p)<=330);
- const close=reeves.filter(p=>distance(p)<=60);
- assert.ok(approach.length>=3&&close.length>=3,'Reeves Street before and beside the shops');
- // On Rose Street the shop centre is in range while the plaza centre is still too far away.
- const outer=near.filter(r=>r.name==='Rose Street').flatMap(r=>r.pts).find(p=>distance(p)>525&&distance(p)<=530);
- assert.ok(outer,'outer LOW load range');
- const points=[outer,...approach,...close];
- for(const pt of points){
-  const terrain={exag:1,seaLevel:0,constructionHeightAt:ground,levelAt:(x,z)=>lowLevel(pt,x,z)};
-  const scene=new PortHawkesbury(site,terrain,true,roads,baked,walls);
-  for(let t=0;t<5000&&!scene.built.has('yellowShops');t+=500)scene.update(site.world(...pt),t);
-  assert.ok(scene.built.has('yellowShops'),'the shop group loads independently');
-  if(approach.includes(pt))assert.ok(scene.built.has('plaza'),'both fronts share the west cluster on approach');
-  const mesh=scene.group.getObjectByName('ph-west-paint');
-  assert.ok(mesh?.visible,`missing LOW frontage at ${pt}`);
-  const pos=mesh.geometry.attributes.position;
-  let glass=0;
-  for(let i=0;i<pos.count;i++){
-   if(Math.abs(pos.getY(i)-(b.floorGround??b.ground)-0.86)>0.002)continue;
-   const [x,z]=toLocal(f,...toMapW(pos.getX(i),pos.getZ(i)));
-   if(Math.abs(x)<b.length/2&&Math.abs(z-b.width/2-0.29)<0.002)glass++;
-  }
-  assert.equal(glass,60,`twenty sash bottoms in LOW paint at ${pt}`);
- }
- console.log('Yellow shops LOW cold starts',points.length);
-}
-coldShops();
-
 // Project parallel triangles onto their widest plane. A shared edge is fine.
 // Keep a millimetre for rounding when world positions become float vertices.
 function checkSpacing(parts){
@@ -348,8 +314,7 @@ function checkPair(low,pair,walks,surveyed,place){
  for(const [name,id,minGrounded] of pair.sites){
   const land={walls:pair.only,exag:1,seaLevel:0};
   const anchor=byId(id),floor=anchor.floorGround??anchor.ground;
-  const names=pair.north?[name,'yellowShops']:[name];
-  const kit=new Kit(low,V,ground,true),solids=names.flatMap(n=>streetFronts(kit,n,site,land));
+  const kit=new Kit(low,V,ground,true),solids=streetFronts(kit,name,site,land);
   assert.deepEqual([...kit.parts.keys()],[null],'only the existing paint material');
   const parts=kit.parts.get(null),counts=parts.reduce((sum,g)=>sum+g.attributes.position.count/3,0);
   const vertices=g=>Array.from({length:g.attributes.position.count},(_,i)=>{
@@ -428,7 +393,7 @@ function checkPair(low,pair,walks,surveyed,place){
     const [a,b]=q,n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])*10);
     for(let i=0;i<=n;i++)support(a.map((v,j)=>v+(b[j]-v)*i/n));
    }
-   for(const [box,turn] of [[3178,90],[3178,0],[17,0],[544,90],[544,0],[544,180]]){
+   for(const [box,turn] of [[3178,90],[3178,0],[544,90],[544,0],[544,180]]){
     const b=byId(box),L=(turn%180?b.width:b.length)/2,h=b.roof==='flat'?b.ridge:b.eave;
     const panels=onWall(box,turn).filter(({p})=>p.length===6&&atDepth(p,0.11));
     const skin=panels.find(({p})=>close(p[0][0],-L)&&close(p[1][0],L)&&close(p[0][1],0.34));
@@ -451,7 +416,7 @@ function checkPair(low,pair,walks,surveyed,place){
      edge(vertices(end.g));
     }
    }
-   const market=onWall(3178,90),east=onWall(3178,0),yellow=onWall(17,0),diner=onWall(544,90);
+   const market=onWall(3178,90),east=onWall(3178,0),diner=onWall(544,90);
    const panesAt=(list,d,y)=>list.filter(({g,p})=>p.length===6&&atDepth(p,d)&&close(p[0][1],y)&&clear(g));
    assert.equal(panesAt(east,0.245,0.42).length,10,'lower grocery glass');
    assert.equal(panesAt(east,0.245,0.95).length,5,'glass below the fascia');
@@ -483,21 +448,6 @@ function checkPair(low,pair,walks,surveyed,place){
    assert.equal(deck.length,4,'complete ramp');
    for(const {g} of deck)assert.ok(g.attributes.snowHeight.array.every(y=>y>=2.15),'snow reaches ramp toe');
    snow(lip,low?5:16);
-   const sashes=panesAt(yellow,0.29,0.86),shutters=yellow.filter(({p})=>atDepth(p,0.2)&&close(p[0][1],0.78));
-   assert.equal(sashes.length,20,'ten pairs of white sashes');
-   assert.equal(shutters.length,10);
-   for(const {p} of shutters){
-    assert.ok(p.every(([x])=>Math.abs(x)<byId(17).length/2),'shutters on wall');
-    assert.equal(sashes.filter(s=>s.p.every(([x])=>x>p[0][0]&&x<p[1][0])).length,2,'sash pair inside shutters');
-   }
-   assert.equal(panesAt(yellow,0.245,0.05).length,3,'three glazed entrances');
-   const doors=yellow.filter(({p})=>atDepth(p,0.2)&&close(p[2][1],2.69));
-   assert.equal(doors.length,3);
-   for(const {g} of doors)edge(vertices(g));
-   const peaks=yellow.filter(({p})=>p.length===3&&close(p[0][1],byId(17).eave-0.21));
-   assert.equal(peaks.length,3);
-   assert.equal(new Set(peaks.map(({p})=>p[2][1].toFixed(2))).size,3,'unequal front gables');
-   snow(yellow.filter(({p})=>p.length===6&&close(p[0][1],byId(17).eave-0.21)&&p.some(v=>v[2]<-10)),6);
    for(const [turn,count,frames] of [[90,5,2],[0,5,1],[180,1,1]]){
     const side=onWall(544,turn);
     const panes=panesAt(side,0.2,0.12);
@@ -636,14 +586,7 @@ function checkPair(low,pair,walks,surveyed,place){
   streetFronts(raised,name,site,{...land,exag:1.5,seaLevel:2});
   const first=vertices(raised.parts.get(null)[0]);
   assert.ok(Math.abs(Math.min(...first.map(p=>p[2]))-(2+(floor-2)*1.5+(pair.north?0.34:0)))<0.002,'floor follows the exaggerated land');
-  // Count draws after the groups join their cluster's mesh for each material.
-  const build=fronts=>{
-   const groups=names.map(n=>buildGroup(n,site,ground,low,roads,baked,paved,{},true,fronts));
-   assert.ok(names.every(n=>PH_CLUSTER[n]===PH_CLUSTER[name]));
-   const models=new Set(groups.flatMap(g=>[...g.models.keys()]));
-   return {models,meshes:models.size+Number(groups.some(g=>g.decal)),solids:groups.flatMap(g=>g.solids),
-    triangles:groups.reduce((n,g)=>n+g.triangles,0)};
-  };
+  const build=fronts=>buildGroup(name,site,ground,low,roads,baked,paved,{},true,fronts);
   const before=build(pair.previous&&{...land,walls:pair.previous}),after=build({...land,walls:pair.combined});
   assert.deepEqual([...before.models.keys()],[...after.models.keys()]);
   assert.deepEqual(after.solids.slice(before.solids.length),solids);
