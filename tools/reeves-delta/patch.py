@@ -11,6 +11,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 RECEIPT = HERE / 'hashes.json'
+LATER_RECEIPTS = (HERE.parent / 'granville-green-track-delta/hashes.json',)
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'pipeline'))
 C = importlib.import_module('cleveland-delta.patch')
@@ -203,8 +204,12 @@ def bridge_decks(baked, out):
                 raise ValueError(f'Another area would change its bridge decks: {rel}')
 
 
-def verify(baked, receipt):
-    state, details = C.land_state(baked, receipt)
+def later_receipts():
+    return [json.loads(p.read_bytes()) for p in LATER_RECEIPTS if p.is_file()]
+
+
+def verify(baked, receipt, later=None):
+    state, details = C.land_state(baked, receipt, later=later_receipts() if later is None else later)
     if state == 'mixed':
         raise ValueError(f'Mixed Reeves Street land: {details[:5]}')
     if state == 'before':
@@ -309,7 +314,7 @@ def main():
         print(verify(args.baked, receipt))
     else:
         action = C.install if args.command == 'install' else C.rollback
-        action(args.delta, args.baked, receipt_path=RECEIPT, later=())
+        action(args.delta, args.baked, receipt_path=RECEIPT, later=later_receipts())
 
 
 if __name__ == '__main__':

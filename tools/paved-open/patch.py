@@ -153,11 +153,17 @@ def pointtupper_corridor_installed(baked):
 
 
 def current_pointtupper(baked, area):
-    """Use only after Cleveland has verified the complete chain, including Reeves."""
+    """Use only after Cleveland has verified the complete chain, including Reeves and Granville Green."""
     reeves = json.loads((ROOT/'tools/reeves-delta/hashes.json').read_bytes())
     pins = {f['file']: f['sha256'] for f in reeves['files']}
     roads = area['folder'] + '/roads.json'
-    if sha((baked/roads).read_bytes()) != pins[roads]:
+    gg_path = ROOT/'tools/granville-green-track-delta/hashes.json'
+    gg = json.loads(gg_path.read_bytes()) if gg_path.is_file() else None
+    gg_roads = next((f['sha256'] for f in gg['files'] if f['file'] == roads), None) if gg else None
+    live_roads = sha((baked/roads).read_bytes())
+    if gg is not None and live_roads == gg_roads:
+        pins.update({f['file']: f['sha256'] for f in gg['files']})
+    elif live_roads != pins[roads]:
         return area
     pins[area['folder'] + '/manifest.json'] = reeves['pavedLattice']
 

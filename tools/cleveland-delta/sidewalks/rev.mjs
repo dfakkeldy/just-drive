@@ -38,6 +38,12 @@ export function reevesActive(root, baked = resolve(root,'data/baked')) {
 }
 
 export function wideRoads(root,digest) {
+  const ggPath=resolve(root,'tools/granville-green-track-delta/hashes.json');
+  if(existsSync(ggPath)){
+    const gg=JSON.parse(readFileSync(ggPath));
+    const entry=gg.files?.find(f=>f.file==='areas/pointtupper/roads.json');
+    if(entry&&digest===entry.sha256&&entry.before)digest=entry.before;
+  }
   for(const name of ['reeves','cleveland']){
     const plan=JSON.parse(readFileSync(resolve(root,`tools/${name}-delta/sidewalks/plan.json`)));
     if(digest===plan.inputs['data/baked/areas/pointtupper/roads.json'])return name==='reeves';

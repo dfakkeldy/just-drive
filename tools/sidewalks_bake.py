@@ -471,6 +471,9 @@ def cleveland_sidewalk_plan(root=ROOT):
     return sidewalk_revision(hashlib.sha256((root/roads).read_bytes()).hexdigest())
 
 def sidewalk_revision(digest):
+    gg_path = ROOT/'tools/granville-green-track-delta/hashes.json'
+    if gg_path.is_file():
+        digest = previous_digest(json.loads(gg_path.read_text()), 'areas/pointtupper/roads.json', digest, default=digest)
     for path in (ROOT/'tools/reeves-delta/sidewalks/plan.json', CLEVELAND_SIDEWALKS_PLAN):
         plan = json.loads(path.read_text())
         if digest == plan['inputs']['data/baked/areas/pointtupper/roads.json']:
@@ -519,6 +522,12 @@ def nov18_stands_for(file,digest,cached,root=ROOT,report=None,check_source=None,
         # Road 107 lies outside Port Hawkesbury's sidewalk runs; widening it leaves all Point Tupper sidewalk bytes identical.
         before_width = previous_digest(json.loads(WIDTH1406.read_text()), 'roads.json', digest)
         if before_width is not None and matches(before_width):
+            return True
+    gg_path = ROOT/'tools/granville-green-track-delta/hashes.json'
+    if report is None and file == 'data/baked/areas/pointtupper/roads.json' and gg_path.is_file():
+        # Road 296 at Granville Green lies outside Port Hawkesbury's sidewalk runs; removing ROADSEGID 56732 leaves all Point Tupper sidewalk bytes identical.
+        before_gg = previous_digest(json.loads(gg_path.read_text()), 'areas/pointtupper/roads.json', digest)
+        if before_gg is not None and matches(before_gg):
             return True
     manifest_candidates = None
     if file.startswith('data/baked/') and file.endswith('/manifest.json'):
