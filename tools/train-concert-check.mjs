@@ -46,10 +46,13 @@ assert.ok(listening(-3, 11, 0, 0).pan > 0 && listening(-3, 11, Math.PI, 0).pan <
 // Test the actual mesh in the same raised stage frame as the show.
 const lip = new Group(), fly = lawnGull(lip), box = new Box3();
 lip.position.y = -GRANVILLE_GREEN.deckDrop;
+// The header in buildStage and the fascia in Kit.roof hang below the eave.
+const { shell: [, , back, front], eave, rise, overhang } = GRANVILLE_GREEN;
+const header = eave - .42, fascia = eave - overhang * rise / ((front - back) / 2) - .22;
 for (let frame = 0; frame <= 210; frame++) {
   fly(frame / 60, false);
   box.setFromObject(lip, true);
-  assert.ok(box.max.y < GRANVILLE_GREEN.eave || box.min.z > 3.5, 'gull below roof');
+  if (box.min.z <= front + overhang) assert.ok(box.max.y < Math.min(header, fascia), 'gull below header and fascia');
   if (box.max.z > 3.58 && box.min.z < 3.65) assert.ok(box.max.y < 2.14, 'gull below the pennants');
 }
 const lights = { sunColor:new Color(), skyColor:new Color(), sunDir:new Vector3(),
