@@ -9,7 +9,71 @@ process.env.OUT=out;
 const results=[], family=process.env.HIKES_FAMILY??'all';
 function check(value,name){results.push({name,pass:!!value});console.log(`${value?'PASS':'FAIL'} ${name}`);if(process.env.HIKES_PROBE===name){const marker=(value?'MUTATION MISSED: ':'MUTATION DETECTED: ')+name;console.error(marker);throw Error(marker);}assert.ok(value,name);}
 const mapHeaderFits=async p=>check(await p.read(`(()=>{const h=document.getElementById('bigMapHeading'),header=h.closest('header'),b=header.getBoundingClientRect(),items=[...header.children].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());return getComputedStyle(h).fontFamily===getComputedStyle(document.querySelector('#settingsHeader h2')).fontFamily&&header.scrollWidth<=header.clientWidth&&items.every(r=>r.left>=b.left&&r.right<=b.right&&r.top>=b.top&&r.bottom<=b.bottom)&&items.slice(1).every((r,i)=>r.left>=items[i].right);})()`),'map heading matches Settings; header buttons fit without overlap');
-const run=async(name,query,fn,w=1600,h=1000,init='')=>{if(family!=='all'&&family!==name)return;const p=await hikesPage(base,query,w,h,init);try{await fn(p);check(!p.errors.length,`${name} ${w} has no runtime errors`);}finally{await p.close();}};
+const run=async(name,query,fn,w=1600,h=1000,init='')=>{if(family!=='all'&&family!==name)return;const p=await hikesPage(name==='aerial'?base.replace('127.0.0.1','localhost'):base,query,w,h,init);try{await fn(p);check(!p.errors.length,`${name} ${w} has no runtime errors`);}finally{await p.close();}};
+await run('aerial','site=just&mode=explore&at=624271,5103301,0&radio=0',async p=>{
+  const mouse=(type,x,y,button='left',clickCount=1)=>p.send('Input.dispatchMouseEvent',{type,x,y,button,clickCount,buttons:type==='mouseReleased'?0:button==='right'?2:1});
+  const drag=async button=>{
+    await mouse('mousePressed',640,400,button);
+    await mouse('mouseMoved',760,310,button);
+    await mouse('mouseReleased',760,310,button);
+    await sleep(250);
+  };
+  const click=async id=>{await p.read(`document.getElementById('${id}').click()`);await sleep(180);};
+  const size=async(width,height,mobile=false)=>{
+    await p.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+    await sleep(350);
+  };
+  await size(1280,800);
+  await p.tap('KeyM');await sleep(400);
+  const pos=await p.read('JSON.stringify([mmm.vehicle.x,mmm.vehicle.z,mmm.vehicle.speed])');
+  await p.read('window.air=mmm.bigMap.aerial; window.orbit=air.view');
+  check(await p.read('air.active && Math.abs(mmm.camera.rotation.x+Math.PI/2)<1e-5 && Math.hypot(mmm.camera.position.x-mmm.vehicle.x,mmm.camera.position.z-mmm.vehicle.z)<.01'),'aerial opens overhead at the car');
+  await p.shot('aerial-top');
+  await p.read('window.target=orbit.pick({x:805,y:350}); window.startHeight=orbit.distance');
+  await p.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:805,y:350,deltaX:0,deltaY:-120});
+  await sleep(650);
+  check(await p.read('orbit.distance<startHeight && target.distanceTo(orbit.pick({x:805,y:350}))<1'),'wheel zoom keeps the pointed ground');
+  await p.read('window.grab=orbit.pick({x:640,y:400})');
+  await drag('left');
+  check(await p.read('grab.distanceTo(orbit.pick({x:760,y:310}))<1'),'left drag moves grabbed ground');
+  await drag('right');
+  check(await p.read('orbit.tilt>.3 && Math.abs(orbit.bearing)>.3 && mmm.camera.rotation.x>-1.3'),'right drag tilts and rotates');
+  await p.shot('aerial-tilt');
+  await click('mapNorth');await click('mapTilt');
+  check(await p.read('orbit.bearing===0 && orbit.tilt===0'),'compass and 2D reset orientation');
+  await p.read('orbit.zoom(.001)');await sleep(1200);
+  check(await p.read('orbit.distance>10000 && air.labels.lines.length>0 && air.labels.labels.length>0'),'regional overview shows roads and place names');
+  await p.shot('aerial-whole');
+  await click('mapWhole');
+  check(await p.read('!air.active && mmm.bigMap.canvas.clientWidth>0 && mmm.bigMap.hitMarks.length>0'),'Road map keeps the planning chart');
+  await click('mapAerial');await click('mapLocate');await click('mapLabels');
+  check(await p.read('air.active && air.labels.canvas.hidden && orbit.distance===startHeight'),'aerial recenter and label switch');
+  await p.tap('Escape');await sleep(200);
+  check(await p.read('!mmm.bigMap.busy && !document.body.classList.contains("aerialMap") && mmm.camera.position.y < mmm.vehicle.y+20 && JSON.stringify([mmm.vehicle.x,mmm.vehicle.z,mmm.vehicle.speed])')===pos,'Escape returns to the same car');
+  await p.tap('KeyM');await sleep(400);
+  for(let i=1;i<=2;i++){
+    await mouse('mousePressed',520,360,'left',i);
+    await mouse('mouseReleased',520,360,'left',i);
+  }
+  check(await p.read('!!document.querySelector("#mapGo") && mmm.bigMap.busy && JSON.stringify([mmm.vehicle.x,mmm.vehicle.z,mmm.vehicle.speed])')===pos,'double-click on road asks before moving');
+  await click('mapGo');
+  check(await p.read('!mmm.bigMap.busy && Math.hypot(mmm.vehicle.x-grab.x,mmm.vehicle.z-grab.z)>10 && mmm.roads.nearest(mmm.vehicle.x,mmm.vehicle.z,1,r=>r.kind<=3)?.dist<.01'),'confirmed aerial jump lands on road');
+},1280,800);
+await run('aerial','site=just&mode=explore&touch=1&at=624271,5103301,0&radio=0',async p=>{
+  await p.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  await p.touch('#placesButton');await p.touch('#placesMap');
+  await p.read('window.orbit=mmm.bigMap.aerial.view; window.startHeight=orbit.distance');
+  const pair=(type,r,y)=>p.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{id:1,x:160-r,y},{id:2,x:160+r,y}]});
+  await pair('touchStart',40,260);await pair('touchMove',88,260);await pair('touchEnd');await sleep(300);
+  check(await p.read('orbit.distance<startHeight*.7'),'pinch zooms aerial view');
+  await pair('touchStart',65,300);await pair('touchMove',65,235);await pair('touchEnd');await sleep(300);
+  check(await p.read('orbit.tilt>.2 && Math.abs(orbit.bearing)<.05'),'parallel fingers tilt without rotating');
+  await mapHeaderFits(p);await p.shot('aerial-phone');
+  await p.send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:2,mobile:true});
+  await sleep(300);await mapHeaderFits(p);await p.shot('aerial-landscape');
+  await p.touch('#mapClose');
+  check(await p.read('!mmm.bigMap.busy && !document.getElementById("c").inert'),'phone closes aerial view');
+},320,568);
 await run('map','mode=explore&at=624271,5103301,0',async p=>{
   await p.read(`window.mapHalos=[];window.mapTexts=[];const g=mmm.bigMap.g,orig=g.fillText.bind(g);g.fillText=(...a)=>{mapTexts.push(a[0]);return orig(...a)};const halo=g.strokeText.bind(g);g.strokeText=(...a)=>{mapHalos.push(a[0]);return halo(...a)};window.trailStrokes=0;const layer=mmm.bigMap.layer.getContext('2d'),stroke=layer.stroke.bind(layer);layer.stroke=(...a)=>{if(layer.getLineDash().length)trailStrokes++;return stroke(...a)};`);
   await p.read(`window.driveThrottles=[];const step=mmm.vehicle.update.bind(mmm.vehicle);mmm.vehicle.update=(...args)=>{driveThrottles.push(args[1].throttle);return step(...args)}`);

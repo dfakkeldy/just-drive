@@ -3377,7 +3377,7 @@ const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, pl
   canOpen: () => started && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
-}) : null;
+}, SITE.brand === 'just' ? vehicle : undefined) : null;
 if (bigMap && placesUI) { bigMap.phoneTop = false; placesUI.mapButton(() => bigMap.open(null)); }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
 if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
@@ -4426,6 +4426,7 @@ function frame(now: number) {
   );
   cattleRustling?.update(dt, playing && mode === 'drive' && !interiors.busy && !bullPaint?.busy && !tour && !placesUI?.busy && !bigMap?.busy && !endings.busy && !sunSeeker && !replay.active && ride.kind !== 'drone');
   puddles?.update(dt, camera, playing && mode === 'drive' && !interiors.busy ? vehicle : null);
+  bigMap?.aerial?.frame(camera, realDt);
   updateWorld('before-camera', dt, realDt, now);
   camera.updateMatrixWorld();
   sky.position.copy(camera.position);
