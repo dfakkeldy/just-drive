@@ -56,6 +56,7 @@ SERIAL_GROUPS = {
     'mp-mutations': 'wrangler',
     'site-http': 'wrangler',
     'board-worker': 'wrangler',
+    'video-range-worker': 'wrangler',
     'browser-runtime': 'git-worktree',
     'browser-ownership': 'git-worktree',
     'browser-listeners': 'git-worktree',

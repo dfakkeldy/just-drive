@@ -58,4 +58,4 @@ m.vehicleChoice('car',vehicle).choose('bike');assert.equal(JSON.parse(poses.get(
 location.hostname='mmm.fakkeldy.ca';location.search='?area=judique&vehicle=car';m.vehicleChoice('car',vehicle).choose('bike');assert.equal(JSON.parse(poses.get('mmm.vehicle.pose')).area,'judique');
 console.log('PASS vehicle choice/pose uses path-only Just Drive root; mail area query unchanged');
 
-assert.deepEqual(JSON.parse(config.match(/\"run_worker_first\":\s*(\[[^\]]*\])/)[1]),['/mp/*','/']);console.log('PASS only exact root and existing multiplayer paths are Worker-first');
+assert.deepEqual(JSON.parse(config.match(/\"run_worker_first\":\s*(\[[^\]]*\])/)[1]),['/mp/*','/','/video/*.mp4']);console.log('PASS only exact root, multiplayer and video MP4 paths are Worker-first');

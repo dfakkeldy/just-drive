@@ -15,9 +15,10 @@
   "main": "../server/src/index.ts",
   "compatibility_date": "2026-10-01",
   // A request for a file is answered from the files and never runs the script (it costs nothing and has no limit).
-  // The exact root also runs the script to select the brand; all other real files win first. Today's board
-  // (/board/...) names no file, so it reaches the script without a place in this list.
-  "assets": { "directory": "../data/site", "binding": "ASSETS", "not_found_handling": "none", "run_worker_first": ["/mp/*", "/"] },
+  // The exact root runs the script to select the brand, and /video/*.mp4 runs it so drive-in MP4s answer byte-range
+  // requests with 206 Partial Content (needed by iOS Safari); video manifests stay asset-first. All other real files
+  // win first. Today's board (/board/...) names no file, so it reaches the script without a place in this list.
+  "assets": { "directory": "../data/site", "binding": "ASSETS", "not_found_handling": "none", "run_worker_first": ["/mp/*", "/", "/video/*.mp4"] },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "BOARDS", "class_name": "Board" }] },
   // The free plan allows only the SQLite kind of object. The rooms store nothing. A board keeps one area's Today's run
   // results for one day (handle, points, step, time, bingo squares, vehicle, a random device id), its top 100, and
