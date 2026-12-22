@@ -15,6 +15,8 @@ import {readWalkPlan,restoreSelectedWalk} from '../web/src/sidewalks-cache.ts';
 import {piecePolygon,overlaps} from '../web/src/sidewalk-layout.ts';
 import {Kit} from '../web/src/site-kit.ts';
 import {frontBoxSolids,frontPoints,streetFronts} from '../web/src/port-hawkesbury-fronts.ts';
+import {roadStart} from '../web/src/area.ts';
+import {TRUCK_SPEC} from '../web/src/truck.ts';
 import {PortHawkesbury,buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const AREA='data/baked/areas/pointtupper/';
@@ -199,12 +201,15 @@ assert.match(modern,/new part\.PortHawkesbury\([^;]*mappedBuildings, drawnBuildi
 globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},createLinearGradient:()=>({addColorStop(){}}),
  getImageData:()=>({data:new Uint8ClampedArray([255,255,255,255])})})})};
 const secondPair=b=>[39,3169,3171].includes(b.id);
-const original=walls.filter(b=>!secondPair(b));
+const northIds=[3178,544],northFront=b=>northIds.includes(b.id);
+const earlier=walls.filter(b=>!northFront(b)),original=earlier.filter(b=>!secondPair(b));
 const pairs=[
  {label:'hall and hotel',limit:[2500,7000],only:original,combined:original,
   sites:[['reeves',3276,8],['plaza',100,11]]},
- {label:'shops and branch',limit:[1800,5000],only:walls.filter(secondPair),combined:walls,previous:original,
+ {label:'shops and branch',limit:[1800,5000],only:walls.filter(secondPair),combined:earlier,previous:original,
   sites:[['reeves',3171,13],['plaza',39,32]]},
+ {label:'grocery and restaurant',north:true,limit:[900,3500],
+  only:walls.filter(northFront),combined:walls,previous:earlier,sites:[['plaza',3178,0]]},
 ];
 for(const low of [true,false]){
  const place=new PortHawkesbury(site,{},low,roads,baked,walls);
@@ -218,9 +223,10 @@ for(const low of [true,false]){
  const fronts=[
   ['reeves',[3276,3274,206,3275,3277,3279],[3276,3274,206,3275,3277,3279]],
   ['plaza',[100,3071],[100,3071]],['plaza',[39],[39]],['reeves',[3171,3169],[3171,3169]],
+  ...northIds.map(id=>['plaza',[id],[id]]),
  ];
  const groups=fronts.map(([,,ids])=>ids.flatMap(boxStrips));
- assert.deepEqual(place.solids.slice(site.solids.length),groups.flat(),'only the eleven dressed boxes');
+ assert.deepEqual(place.solids.slice(site.solids.length),groups.flat(),'only the dressed boxes');
  if(low)for(const name of ['reeves','plaza']){
   const warn=console.warn;let warnings=0;
   try{
@@ -228,8 +234,9 @@ for(const low of [true,false]){
    for(const [i,[group,ids]] of fronts.entries()){
     if(group!==name)continue;
     const remaining=groups.filter((_,j)=>j!==i).flat();
-    for(const id of ids)for(const field of ['length','width','axisDeg','x']){
-     const changed=walls.map(b=>b.id===id?{...b,[field]:b[field]+(field==='axisDeg'?3:1.2)}:b);
+    const heights=northIds.includes(ids[0])?['eave','ridge']:[];
+    for(const id of ids)for(const field of ['length','width','axisDeg','x',...heights]){
+     const changed=walls.map(b=>b.id===id?{...b,[field]:b[field]+(heights.includes(field)?-2:field==='axisDeg'?3:1.2)}:b);
      assert.deepEqual(frontBoxSolids(site,changed),remaining,'changed front has no box collision');
      const empty=new Kit(low,V,ground,true),only=changed.filter(b=>ids.includes(b.id));
      assert.deepEqual(streetFronts(empty,name,site,{walls:only,exag:1,seaLevel:0}),[],'changed box leaves no solids');
@@ -406,8 +413,71 @@ function checkSouth(low,walks,surveyed,place){
   ground:[Math.min(...gaps),Math.max(...gaps)].map(v=>v.toFixed(3))});
 }
 
+// Level eight is available only when LOW splits its parent tile.
+function lowLevel(pt,x,z){
+ const w=2*size;
+ const gap=toMapW(x,z).map((v,i)=>{
+  const start=manifest.origin[i]+w*Math.floor((v-manifest.origin[i])/w);
+  return Math.max(0,start-pt[i],pt[i]-start-w);
+ });
+ return Math.hypot(...gap)<w*1.15?8:7;
+}
+async function startGroups(){
+ const pose=roadStart(roads.map(r=>({kind:r.kind,pts:r.pts.map(([e,n])=>[e-V[0],V[1]-n])})));
+ const back=TRUCK_SPEC.chase.back,view={x:pose.x-back*Math.sin(pose.heading),z:pose.z+back*Math.cos(pose.heading)};
+ const pt=toMapW(view.x,view.z),started=new Set();
+ const centers=Object.keys(PH_GROUPS).map(name=>{
+  const points=groupPoints(name),mid=i=>{const a=points.map(p=>p[i]);return (Math.min(...a)+Math.max(...a))/2;};
+  return {name,...site.world(mid(0),mid(1))};
+ });
+ // The loader samples the group centre before requesting paved tiles or laying out a lot.
+ const terrain={exag:1,seaLevel:0,levelAt:(x,z)=>lowLevel(pt,x,z),paved:{treeMask:async key=>tiles.get(key)??null},
+  constructionHeightAt(x,z){
+   const c=centers.find(c=>c.x===x&&c.z===z);
+   if(c)started.add(c.name);
+   return ground(x,z);
+  }};
+ const scene=new PortHawkesbury(site,terrain,true,roads,baked,walls);
+ for(let t=0;t<10000;t+=500){
+  scene.update(view,t);
+  await new Promise(resolve=>setImmediate(resolve));
+ }
+ const expected=['reeves','plaza']; // Point Tupper truck chase view on main.
+ assert.deepEqual([...started],expected,'LOW group start order');
+ assert.deepEqual(scene.names,expected,'LOW groups built at the start');
+ console.log('Point Tupper LOW start',scene.names);
+}
+await startGroups();
+
+// Project parallel triangles onto their widest plane. A shared edge is fine.
+// Keep a millimetre for rounding when world positions become float vertices.
+function checkSpacing(parts){
+ const triangles=[];
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ function separated(a,b){
+  return a.some(([x,y],i)=>{
+   const [u,v]=a[(i+1)%3],dx=u-x,dy=v-y;
+   const project=([e,n])=>dx*(n-y)-dy*(e-x),p=a.map(project),q=b.map(project);
+   return Math.min(Math.max(...p),Math.max(...q))-Math.max(Math.min(...p),Math.min(...q))<=0.001*Math.hypot(dx,dy);
+  });
+ }
+ for(const g of parts){
+  const {position,normal}=g.attributes;
+  for(let i=0;i<position.count;i+=3){
+   const n=[normal.getX(i),normal.getY(i),normal.getZ(i)];
+   const axis=n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs)));
+   const pts=[i,i+1,i+2].map(j=>[position.getX(j),position.getY(j),position.getZ(j)]);
+   const a=pts.map(p=>p.filter((_,j)=>j!==axis));
+   for(const {b,m,origin} of triangles){
+    if(Math.abs(dot(n,m))<0.999999||Math.abs(dot(n,pts[0])-dot(n,origin))>=0.0399)continue;
+    assert.ok(separated(a,b)||separated(b,a),`overlapping faces at ${pts[0]} and ${origin}`);
+   }
+   triangles.push({b:a,m:n,origin:pts[0]});
+  }
+ }
+}
 function checkPair(low,pair,walks,surveyed,place){
- let triangles=0,draws=0,gaps=[],roadMin=Infinity;
+ let triangles=0,draws=0,gaps=[],gapsAtGround=[],roadMin=Infinity;
  for(const [name,id,minGrounded] of pair.sites){
   const land={walls:pair.only,exag:1,seaLevel:0};
   const anchor=byId(id),floor=anchor.floorGround??anchor.ground;
@@ -465,7 +535,104 @@ function checkPair(low,pair,walks,surveyed,place){
    }
    return top;
   }
-  if(id===3171||id===39){
+  if(pair.north){
+   checkSpacing(parts);
+   const faces=parts.map(g=>({g,q:vertices(g)}));
+   const onWall=(id,turn)=>faces.map(({g,q})=>({g,p:local(id,turn,q)}));
+   const atDepth=(p,d)=>p.every(v=>close(v[2],d));
+   const clear=g=>g.attributes.snowHeight.array.every(y=>y===0);
+   function snow(surfaces,count){
+    assert.equal(surfaces.length,count,'roof surfaces');
+    for(const {g} of surfaces)assert.ok(g.attributes.snowHeight.array.every(y=>y>3),'roof receives snow');
+   }
+   function support([e,n,y]){
+    const delta=y-groundMap(e,n);
+    gapsAtGround.push(delta);
+    assert.ok(delta>=-0.30&&delta<=0.15,`front base at ${e},${n} is ${delta} m from land`);
+    assert.ok(solids.some(s=>{
+     const [x,z]=toLocal({e:s.x+V[0],n:V[1]-s.z,az:s.heading*180/Math.PI},e,n);
+     return Math.abs(x)<=s.half+0.002&&Math.abs(z)<=s.halfWidth+0.002;
+    }),'solid covers each base edge');
+   }
+   // Inspect the complete lower edge of each plinth, ramp face, jamb and return.
+   // Breakpoints include both corners, even on a short end face.
+   function edge(q){
+    const [a,b]=q,n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])*10);
+    for(let i=0;i<=n;i++)support(a.map((v,j)=>v+(b[j]-v)*i/n));
+   }
+   for(const [box,turn] of [[3178,90],[3178,0],[544,90],[544,0],[544,180]]){
+    const b=byId(box),L=(turn%180?b.width:b.length)/2,h=b.roof==='flat'?b.ridge:b.eave;
+    const panels=onWall(box,turn).filter(({p})=>p.length===6&&atDepth(p,0.11));
+    const skin=panels.find(({p})=>close(p[0][0],-L)&&close(p[1][0],L)&&close(p[0][1],0.34));
+    assert.ok(skin&&[2,5].every(i=>close(skin.p[i][1],h)),`wall corners at ${box}/${turn}`);
+    for(const [,,gap] of skin.p){
+     assert.ok(gap>=0.105&&gap<=0.25,'clear of baked trim');
+     gaps.push(gap);
+    }
+    let x=-L;
+    for(const {p,g} of panels.filter(({p})=>close(p[2][1],0.34)).sort((a,b)=>a.p[0][0]-b.p[0][0])){
+     assert.ok(close(x,p[0][0])&&close(p[5][1],0.34),'continuous plinth');
+     edge(vertices(g));
+     x=p[1][0];
+    }
+    assert.ok(close(x,L),'plinth reaches far corner');
+    for(const x of [-L,L]){
+     const end=onWall(box,turn).find(({p})=>p.length===6&&p.every(v=>close(v[0],x))&&
+      close(p[0][2],0)&&close(p[1][2],0.11)&&close(p[2][1],h));
+     assert.ok(end,'closed wall end');
+     edge(vertices(end.g));
+    }
+   }
+   const market=onWall(3178,90),east=onWall(3178,0),diner=onWall(544,90);
+   const panesAt=(list,d,y)=>list.filter(({g,p})=>p.length===6&&atDepth(p,d)&&close(p[0][1],y)&&clear(g));
+   assert.equal(panesAt(east,0.245,0.42).length,10,'lower grocery glass');
+   assert.equal(panesAt(east,0.245,0.95).length,5,'glass below the fascia');
+   for(const y of [3.72,5.96])assert.equal(panesAt(east,0.245,y).length,2,'tower glass');
+   const tower=east.find(({p})=>atDepth(p,0.2)&&close(p[0][1],3.62));
+   const lip=east.filter(({p})=>p.every(v=>close(v[1],byId(3178).ridge))&&p[0][2]>0.5);
+   assert.ok(tower&&Math.min(...lip.flatMap(({p})=>p.map(v=>v[0])))>=tower.p[1][0]+0.04,'tower clears green return');
+   const entry=market.filter(({g,p})=>atDepth(p,0.245)&&close(p[2][1],2.05)&&clear(g));
+   assert.equal(entry.length,1,'separate pedestrian door');
+   edge(vertices(entry[0].g));
+   assert.equal(panesAt(market,0.29,0.05).length,2,'recessed doors');
+   const bay=market.filter(({p})=>atDepth(p,0.2)&&close(p[2][1],0.34));
+   assert.equal(bay.length,1);
+   edge(vertices(bay[0].g));
+   const returns=market.filter(({p})=>p.length===6&&close(p[0][2],0.11)&&close(p[1][2],0.2)&&p[0][1]<0);
+   assert.equal(returns.length,2,'bay ends');
+   for(const {g} of returns)edge(vertices(g));
+   const ramp=market.filter(({p})=>p.length===6&&atDepth(p,1.85)&&p[0][1]<0);
+   assert.equal(ramp.length,4);
+   for(const {g} of ramp)edge(vertices(g));
+   const rampEnd=market.find(({p})=>p.length===6&&close(p[0][2],0)&&close(p[1][2],1.85)&&close(p[2][1],0.03)&&p[0][1]<0);
+   assert.ok(rampEnd);
+   edge(vertices(rampEnd.g));
+   const toe=market.find(({p})=>p.length===6&&close(p[0][2],0)&&close(p[1][2],1.85)&&
+    close(p[2][0],ramp.at(-1).p[1][0])&&close(p[5][2],0));
+   assert.ok(toe,'ramp meets lot across its width');
+   edge(vertices(toe.g).slice(4));
+   const deck=market.filter(({p})=>p.length===6&&close(p[0][2],0)&&close(p[1][2],1.85)&&close(p[2][2],1.85)&&p[2][0]>p[0][0]+1);
+   assert.equal(deck.length,4,'complete ramp');
+   for(const {g} of deck)assert.ok(g.attributes.snowHeight.array.every(y=>y>=2.15),'snow reaches ramp toe');
+   snow(lip,low?5:16);
+   for(const [turn,count,frames] of [[90,5,2],[0,5,1],[180,1,1]]){
+    const side=onWall(544,turn);
+    const panes=panesAt(side,0.2,0.12);
+    assert.equal(panes.length,count,'corner glass');
+    if(turn===90)assert.equal(panes.filter(({p})=>p[0][0]>-2.12).length,4,'four large panes beside blade');
+    if(turn!==0){
+     assert.equal(panesAt(side,0.2,0.44).length,1,'one raised sidelight');
+     if(!low)assert.equal(panesAt(side,0.29,0.91).length,1,'one pull handle');
+    }
+    const jambs=side.filter(({p})=>atDepth(p,0.155)&&close(p[2][1],2.99));
+    assert.equal(jambs.length,frames);
+    for(const {g} of jambs)edge(vertices(g));
+   }
+   const piers=diner.filter(({p})=>p.length===6&&p[0][1]<0.2&&close(p[1][2],0.46)&&p[2][1]>5);
+   assert.equal(piers.length,6,'blade and corner pier with two returns each');
+   for(const {g} of piers)edge(vertices(g));
+   snow(diner.filter(({p})=>p.every(v=>close(v[1],byId(544).ridge+0.16))&&p.some(v=>v[2]<-30)),1);
+  }else if(id===3171||id===39){
    function threshold(turn,door,margin,depth){
     const step=boxes.find(q=>{
      const pts=local(id,turn,q);
@@ -585,14 +752,16 @@ function checkPair(low,pair,walks,surveyed,place){
   const raised=new Kit(low,V,ground,true);
   streetFronts(raised,name,site,{...land,exag:1.5,seaLevel:2});
   const first=vertices(raised.parts.get(null)[0]);
-  assert.ok(Math.abs(Math.min(...first.map(p=>p[2]))-(2+(floor-2)*1.5))<0.002,'floor follows the exaggerated land');
+  assert.ok(Math.abs(Math.min(...first.map(p=>p[2]))-(2+(floor-2)*1.5+(pair.north?0.34:0)))<0.002,'floor follows the exaggerated land');
   const build=fronts=>buildGroup(name,site,ground,low,roads,baked,paved,{},true,fronts);
   const before=build(pair.previous&&{...land,walls:pair.previous}),after=build({...land,walls:pair.combined});
   assert.deepEqual([...before.models.keys()],[...after.models.keys()]);
   assert.deepEqual(after.solids.slice(before.solids.length),solids);
   assert.equal(after.triangles-before.triangles,counts);
-  triangles+=counts;draws+=after.meshes-before.meshes;
+  // The shared paint mesh also casts into the phone shadow map.
+  triangles+=counts*(pair.north&&low?2:1);draws+=after.meshes-before.meshes;
  }
+ if(pair.north)console.log('North base against land (m)',Math.min(...gapsAtGround).toFixed(3),Math.max(...gapsAtGround).toFixed(3));
  assert.equal(draws,0);assert.ok(triangles<=pair.limit[low?0:1]);
  console.log(`Fronts ${pair.label} ${low?'LOW':'HIGH'}: +${triangles} triangles, +${draws} draws, gaps ${Math.min(...gaps).toFixed(4)}..${Math.max(...gaps).toFixed(4)} m, road clearance >= ${(Math.floor(roadMin*100)/100).toFixed(2)} m`);
 }

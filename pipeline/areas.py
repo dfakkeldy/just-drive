@@ -91,6 +91,8 @@ class Area:
     extra_stream_vectors: tuple = ()
     # Named local NSTDB placeholder (RDTMP) road segment IDs kept despite FEAT_DESC Placeholder.
     placeholder_roads: tuple = ()
+    # NSTDB road segment IDs omitted from the road bake where no road exists on the ground.
+    dropped_roads: tuple = ()
 
     @property
     def raw(self):
@@ -292,6 +294,11 @@ POINTTUPPER = Area(
     anchor=(627529, 5051762), fetch_box=(-61.468104, 45.5486, -61.187, 45.691),
     fine_tile_limit=1800,
     highways=(4, 19, 104, 105, 344), anchor_highway=4, exclude_utility_trees=True,
+    # NSTDB ROADSEGID 56732 (54.8 m, ROADCLASS 'DW') crosses Granville Green park (DAPK40)
+    # from (627739.81, 5052316.94) to Granville Street at (627729.91, 5052361.74). No road
+    # is there on the ground. Dropping it keeps the real driveway across Granville Street
+    # (ROADSEGID 849035, to Pitt Street) as its own piece.
+    dropped_roads=(56732,),
     # Town of Port Hawkesbury legal municipal limits: no roadside mailboxes; residents pick up mail at the post office.
     no_mailbox_polygons=('web/src/port-hawkesbury-boundary.json',),
     # The large stores, plaza, civic centre, schools, college and tanks of Port Hawkesbury and Point Tupper

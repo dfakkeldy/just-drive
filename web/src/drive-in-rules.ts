@@ -2,12 +2,13 @@
 // Browser-free so Node checks and mutations test the exact production logic.
 
 import type { Place } from './places';
+import rawSites from './drive-in-sites.json' with { type: 'json' };
 
 /**
- * False until the owner says yes to putting the films and drive-ins in the public game.
- * While false, drive-ins appear only when `?drivein=1` is in the page address.
+ * True once the owner approved publishing the drive-in cinemas and films.
+ * `?drivein=0` still disables them; 1884 always excludes them.
  */
-export const DRIVE_IN_OFFERED = false;
+export const DRIVE_IN_OFFERED = true;
 
 /** Maximum site asset size for a film file (under Cloudflare's 25 MiB hard cap). */
 export const DRIVE_IN_MAX_SITE_BYTES = 24_000_000;
@@ -55,9 +56,11 @@ export const DRIVE_IN_LOT = Object.freeze({
   marquee: { u: 1.5, v: -44.5, w: 7.4, h: 5.4 } as const,
 });
 
+export type DriveInPlaybackMode = 'demand' | 'loop';
+
 export interface DriveInSiteSpec {
-  readonly id: 'mabou-drive-in' | 'strait-drive-in';
-  readonly area: 'mabou' | 'pointtupper';
+  readonly id: string;
+  readonly area: Place['area'];
   readonly name: string;
   /** Always true: every drive-in cinema is an invented place on open ground, never a real business or house. */
   readonly invented: true;
@@ -78,57 +81,44 @@ export interface DriveInSiteSpec {
   readonly padSlopeV: number;
   /** Highway elevation at (roadE, roadN) in raw surveyed metres. */
   readonly roadElevation: number;
+  /** Playback mode: 'demand' (default, user clicks Play) or 'loop' (24/7 synced music-video loop + auto-tuned radio). */
+  readonly playback?: DriveInPlaybackMode;
+  /** Display dial label when the car radio auto-tunes on drive-up (e.g. '99.1'). */
+  readonly radioDial?: string;
+  /** Display station name when the car radio auto-tunes on drive-up. */
+  readonly radioName?: string;
+  /** Optional ordered list of film IDs to play in a loop; unavailable IDs are skipped gracefully. */
+  readonly playlist?: readonly string[];
+  /** Optional clock offset (seconds) so multiple 24/7 drive-ins can run staggered schedules. */
+  readonly clockOffsetSec?: number;
+  /** Optional owner-approved exception allowing placement closer than 150 m to a surveyed building. */
+  readonly allowNearBuilding?: boolean;
 }
 
 /**
- * Two invented drive-in cinemas on verified open, treeless ground beside main highways:
- * - Mabou Starlight Drive-In: Highway 19 north-east of Mabou (pure open field, 270 m from nearest barn, >4.2 km from start-up views).
- * - Strait Starlight Drive-In: Highway 4 north-east of Port Hawkesbury (open ground, 173 m from nearest shed, >2.6 km from start-up views).
+ * Repeatable drive-in cinema catalogue loaded from drive-in-sites.json.
+ * Use `python3 tools/add_drive_in.py` to append a new site beside any road in any area.
  * Kept strictly out of 1884.
  */
-export const DRIVE_IN_SITES: readonly DriveInSiteSpec[] = Object.freeze([
-  Object.freeze({
-    id: 'mabou-drive-in',
-    area: 'mabou',
-    name: 'Mabou Starlight Drive-In',
-    invented: true,
-    roadName: 'Highway 19',
-    note: 'An invented drive-in cinema beside Highway 19, north-east of Mabou. Pull into the gravel lot to watch music videos on the big screen.',
-    centerE: 626933.1,
-    centerN: 5106849.5,
-    roadE: 626984.72,
-    roadN: 5106830.5,
-    inE: -0.9384486049,
-    inN: 0.3454189166,
-    padElevation: 93.8,
-    padSlopeV: -0.02,
-    roadElevation: 95.37,
-  }),
-  Object.freeze({
-    id: 'strait-drive-in',
-    area: 'pointtupper',
-    name: 'Strait Starlight Drive-In',
-    invented: true,
-    roadName: 'Highway 4',
-    note: 'An invented drive-in cinema beside Highway 4, north-east of Port Hawkesbury. Pull into the gravel lot to watch music videos on the big screen.',
-    centerE: 630879.9,
-    centerN: 5054445.0,
-    roadE: 630852.26,
-    roadN: 5054492.58,
-    inE: 0.5023108785,
-    inN: -0.8646871005,
-    padElevation: 71.7,
-    padSlopeV: -0.008,
-    roadElevation: 71.68,
-  }),
-]);
+export const DRIVE_IN_SITES: readonly DriveInSiteSpec[] = Object.freeze(
+  (rawSites as DriveInSiteSpec[]).map(site => Object.freeze({
+    ...site,
+    ...(site.playlist ? { playlist: Object.freeze([...site.playlist]) } : {}),
+  })),
+);
 
+/** All drive-in cinema sites registered for an area (supports multiple theatres per area). */
+export function driveInSitesForArea(areaId: string): DriveInSiteSpec[] {
+  return DRIVE_IN_SITES.filter(s => s.area === areaId);
+}
+
+/** First drive-in cinema site for an area, or null when the area has none. */
 export function driveInSiteForArea(areaId: string): DriveInSiteSpec | null {
   return DRIVE_IN_SITES.find(s => s.area === areaId) ?? null;
 }
 
 /**
- * True only in modern era (never 1884) for an area with a drive-in, when offered publicly or enabled via `?drivein=1`.
+ * True only in modern era (never 1884) for an area with at least one drive-in, when offered publicly or enabled via `?drivein=1`.
  * `?drivein=0` always disables it.
  */
 export function driveInEnabled(
@@ -138,7 +128,7 @@ export function driveInEnabled(
   offered = DRIVE_IN_OFFERED,
 ): boolean {
   if (!eraModern) return false;
-  if (!driveInSiteForArea(areaId)) return false;
+  if (!driveInSitesForArea(areaId).length) return false;
   const flag = params.get('drivein')?.trim().toLowerCase();
   if (flag === '0' || flag === 'off' || flag === 'false') return false;
   if (flag === '1' || flag === 'on' || flag === 'true') return true;
@@ -185,25 +175,25 @@ export function driveInScreenHeading(site: DriveInSiteSpec): number {
   return Math.atan2(site.inE, site.inN);
 }
 
-/** Places list entry for the area's invented drive-in (empty in 1884 or areas without one). */
+/** Places list entries for all drive-in cinemas in the area (empty in 1884 or areas without any). */
 export function driveInPlaces(areaId: string, eraModern: boolean): Place[] {
   if (!eraModern) return [];
-  const site = driveInSiteForArea(areaId);
-  if (!site) return [];
-  // Jump directly into a prime Row 2 bay facing the big screen, ready to pick a film or drive out.
-  const bay = driveInLocalToEpsg(site, -4.5, DRIVE_IN_LOT.rowsV[1]);
-  return [{
-    id: site.id,
-    area: site.area,
-    name: site.name,
-    kind: 'site',
-    e: site.centerE,
-    n: site.centerN,
-    radius: 95,
-    note: site.note,
-    sources: ['src/drive-in-site.ts'],
-    start: { e: bay.e, n: bay.n, heading: driveInScreenHeading(site) },
-  }];
+  return driveInSitesForArea(areaId).map(site => {
+    // Jump directly into a prime Row 2 bay facing the big screen, ready to watch or drive out.
+    const bay = driveInLocalToEpsg(site, -4.5, DRIVE_IN_LOT.rowsV[1]);
+    return {
+      id: site.id,
+      area: site.area,
+      name: site.name,
+      kind: 'site' as const,
+      e: site.centerE,
+      n: site.centerN,
+      radius: 95,
+      note: site.note,
+      sources: ['src/drive-in-site.ts'],
+      start: { e: bay.e, n: bay.n, heading: driveInScreenHeading(site) },
+    };
+  });
 }
 
 /** True when a world position is inside the drive-in viewing lot (ready to pick and watch a film). */
@@ -275,6 +265,55 @@ export function readDriveInFilms(json: unknown, brand: DriveInBrand): DriveInFil
     });
   }
   return out;
+}
+
+/** Order available films according to a site's preferred loop playlist, skipping unavailable IDs gracefully. */
+export function driveInLoopPlaylist(
+  films: readonly DriveInFilm[],
+  playlist?: readonly string[],
+): DriveInFilm[] {
+  if (!films.length) return [];
+  if (!playlist || !playlist.length) return [...films];
+  const byId = new Map(films.map(f => [f.id, f]));
+  const ordered: DriveInFilm[] = [];
+  const seen = new Set<string>();
+  for (const id of playlist) {
+    const f = byId.get(id);
+    if (f && !seen.has(f.id)) {
+      seen.add(f.id);
+      ordered.push(f);
+    }
+  }
+  return ordered.length ? ordered : [...films];
+}
+
+/**
+ * 24/7 loop schedule position for a playlist, mirroring radio-player.ts clockAt().
+ * Every player arriving at the same moment sees and hears the same second of the same film.
+ */
+export function driveInClockAt(
+  films: readonly DriveInFilm[],
+  nowMs = Date.now(),
+  offsetSec = 0,
+): { index: number; at: number } | null {
+  if (!films.length) return null;
+  const total = films.reduce((sum, f) => sum + (Number.isFinite(f.seconds) && f.seconds > 0 ? f.seconds : 0), 0);
+  if (!(total > 0)) return null;
+  const raw = (nowMs / 1000) + (Number.isFinite(offsetSec) ? offsetSec : 0);
+  let at = ((raw % total) + total) % total;
+  for (let i = 0; i < films.length; i++) {
+    const d = Number.isFinite(films[i].seconds) && films[i].seconds > 0 ? films[i].seconds : 0;
+    if (at < d || i === films.length - 1) return { index: i, at };
+    at -= d;
+  }
+  return { index: 0, at: 0 };
+}
+
+/** Car radio readout label used when a looping drive-in auto-tunes on drive-up. */
+export function driveInRadioLabel(site: DriveInSiteSpec): { dial: string; name: string } {
+  const dial = site.radioDial?.trim() || 'DRIVE-IN';
+  const name = site.radioName?.trim() || site.name;
+  return { dial, name };
 }
 
 export interface ScreenViewCamera {

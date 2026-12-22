@@ -31,6 +31,7 @@ LATER_RECEIPTS: tuple[Path, ...] = (
     ROOT / 'tools/shore-road-delta/hashes.json',
     ROOT / 'tools/road-junction-delta/hashes.json',
     ROOT / 'tools/reeves-delta/hashes.json',
+    ROOT / 'tools/granville-green-track-delta/hashes.json',
 )
 
 PACKS: tuple[tuple[str, str, tuple[str, ...]], ...] = (

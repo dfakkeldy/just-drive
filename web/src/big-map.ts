@@ -1,5 +1,7 @@
 import { joinBounds } from './playable-bounds';
-import type { Roads } from './roads';
+import { AerialMap } from './aerial-map';
+import type { MapArea } from './map-camera';
+import type { Roads, RoadHit } from './roads';
 import type { Terrain } from './terrain';
 import { nearestPlacement, placePosition, type Place } from './places';
 import type { PlacesActions } from './places-ui';
@@ -26,6 +28,9 @@ body.tcOn #bigMapButton{position:static;min-width:56px;min-height:56px;box-sizin
 @media(max-width:600px){#bigMap header{padding:6px;gap:4px}#bigMap h2{display:none}#bigMap header button{padding:8px;flex:1;font-size:12px;min-height:48px}#mapLegend{font-size:10px;padding:6px 10px;gap:4px 12px}#mapCard,#mapIndex{padding:12px}#mapCard h3{font-size:18px}}
 @media(max-height:450px){#bigMap header{padding:4px 10px}#bigMap h2{font-size:16px}#mapLegend{font-size:10px;padding:4px 10px;gap:3px 12px}#mapLegend p{flex-basis:auto;flex:1;min-width:220px}#mapCard{font-size:12px;padding:12px}#mapCard p{margin:6px 0}}
 `;
+interface MapActions extends PlacesActions {
+  jump(x: number, z: number, heading: number): boolean;
+}
 interface Traveller { x: number; z: number; heading: number }
 type Rect = { x: number; y: number; w: number; h: number };
 /** North-up chart. Static roads/shore/brooks are cached in a Retina layer with half a viewport of pan margin.
@@ -61,10 +66,12 @@ export class BigMap {
   private hitMarks: { place: Place; x: number; y: number; rect?: Rect }[] = [];
   private crossings: readonly CrossingContinuation[] = [];
   private neighbourPaths = new Map<string, Path2D[]>();
+  readonly aerial?: AerialMap;
+  readonly places: Place[] = [];
   readonly lines;
   readonly box: MapBox;
   private readonly outline: Point[] | null;
-  constructor(private terrain: Terrain, private roads: Roads, readonly places: readonly Place[], readonly hikes: readonly Hike[], box: MapBox, private actions: PlacesActions) {
+  constructor(private terrain: Terrain, private roads: Roads, places: readonly Place[], readonly hikes: readonly Hike[], box: MapBox, private actions: MapActions, area?: MapArea) {
     const [w, s, e, n] = box;
     const extension = terrain.manifest.playableExtension;
     if (extension) {
@@ -90,16 +97,24 @@ export class BigMap {
     this.stage.prepend(this.canvas); document.body.append(this.button, this.root);
     this.index.append(Object.assign(document.createElement('h3'), { textContent: 'Places' }));
     if (!places.length) this.index.append(Object.assign(document.createElement('p'), { textContent: 'No places or hikes are listed for this area yet.' }));
-    for (const place of places) {
-      const b = document.createElement('button'); b.textContent = place.name; b.dataset.mapPlace = place.id; b.addEventListener('click', () => this.showCard(place)); this.index.append(b);
-    }
+    for (const place of places) this.addPlace(place);
     if (hikes.length) this.index.append(Object.assign(document.createElement('h3'), { textContent: 'Hikes' }));
     for (const hike of hikes) {
       const place = places.find(p => p.id === hike.trailhead); if (!place) continue;
       const b = document.createElement('button'); b.textContent = hike.name; b.dataset.hike = hike.id; b.addEventListener('click', () => this.showCard(place, hike)); this.index.append(b);
     }
     this.root.querySelector('#mapClose')!.addEventListener('click', () => this.close());
-    this.root.querySelector('#mapWhole')!.addEventListener('click', () => this.fit());
+    if (area) {
+      this.aerial = new AerialMap(this.root, terrain, roads, area, () => this.traveller, hit => this.roadCard(hit), this.places, place => this.showCard(place));
+      const aerial = document.createElement('button');
+      aerial.id = 'mapAerial'; aerial.textContent = 'Aerial';
+      aerial.onclick = () => this.switchMap(true);
+      this.root.querySelector('#mapLegend')!.prepend(aerial);
+    }
+    this.root.querySelector('#mapWhole')!.addEventListener('click', () => {
+      if (this.aerial?.active) this.switchMap(false);
+      else this.fit();
+    });
     this.root.querySelector('#mapZoomIn')!.addEventListener('click', () => this.zoom(1.5));
     this.root.querySelector('#mapZoomOut')!.addEventListener('click', () => this.zoom(1 / 1.5));
     this.root.querySelector('#mapPlacesToggle')!.addEventListener('click', () => { this.card.hidden = true; this.toggleIndex(this.index.hidden); });
@@ -113,7 +128,7 @@ export class BigMap {
       this.brook.lineTo(streams[i + 2] + terrain.manifest.village[0], -streams[i + 3] + terrain.manifest.village[1]);
     }
     this.input(); this.attachPhone();
-    addEventListener('resize', () => { if (this.busy) this.fit(); });
+    addEventListener('resize', () => { if (this.busy && !this.aerial?.active) this.fit(); });
     // The existing class texture is already loaded by Terrain. Read it only when the map is first opened.
     addEventListener('keyup', ev => { this.heldKeys.delete(ev.code); this.suppressed.delete(ev.code); }, true);
     addEventListener('blur', () => { this.heldKeys.clear(); this.suppressed.clear(); });
@@ -123,6 +138,7 @@ export class BigMap {
       if (this.busy) {
         ev.stopPropagation();
         if (ev.code === 'Escape') { ev.preventDefault(); this.close(); }
+        else if (this.card.hidden && this.index.hidden && !ev.metaKey && !ev.ctrlKey && this.aerial?.key(ev.code)) ev.preventDefault();
         else if (ev.code === 'Tab') {
           ev.preventDefault(); const buttons = this.buttons(), at = buttons.indexOf(document.activeElement as HTMLButtonElement);
           buttons[(at + (ev.shiftKey ? buttons.length - 1 : 1)) % buttons.length]?.focus();
@@ -135,6 +151,16 @@ export class BigMap {
     for (const event of ['pointerdown', 'pointerup', 'pointermove', 'click', 'wheel']) this.root.addEventListener(event, ev => ev.stopPropagation());
   }
   get busy(): boolean { return !this.root.hidden; }
+  /** The wind turbine sites arrive after the first frame, when their scenery loads. */
+  addPlace(place: Place): void {
+    if (place.trip || place.mission || this.places.some(p => p.id === place.id)) return;
+    this.places.push(place);
+    this.index.querySelector('p')?.remove();
+    const b = document.createElement('button'); b.textContent = place.name; b.dataset.mapPlace = place.id;
+    b.addEventListener('click', () => this.showCard(place));
+    this.index.insertBefore(b, this.index.querySelector('h3:nth-of-type(2)'));
+    this.redraw();
+  }
   setCrossings(continuations: readonly CrossingContinuation[]): void {
     this.crossings = continuations;
     this.cached = null;
@@ -174,12 +200,23 @@ export class BigMap {
     this.actions.pause(true); this.root.hidden = false; this.card.hidden = true; this.toggleIndex(false);
     this.inert = [...document.body.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== this.root && n.tagName !== 'SCRIPT' && n.tagName !== 'STYLE').map(node => ({ node, was: node.inert }));
     for (const item of this.inert) item.node.inert = true;
-    this.fit(); this.buttons()[0]?.focus();
-    if (!this.coverReady) void this.loadShore();
+    this.aerial?.view.reset(this.traveller);
+    this.switchMap(!!this.aerial);
+  }
+  private switchMap(aerial: boolean): void {
+    this.card.hidden = true; this.toggleIndex(false);
+    this.pointers.clear();
+    this.aerial?.show(aerial);
+    if (!aerial) {
+      this.fit();
+      if (!this.coverReady) void this.loadShore();
+    }
+    this.buttons()[0]?.focus();
   }
   close(): void {
     if (!this.busy) return;
     this.suppressed.clear(); for (const code of this.heldKeys) this.suppressed.add(code);
+    this.aerial?.show(false);
     this.root.hidden = true; this.pointers.clear(); this.canvas.style.cursor = '';
     for (const item of this.inert) item.node.inert = item.was;
     this.inert = []; this.actions.pause(false); this.restore?.focus();
@@ -285,10 +322,33 @@ export class BigMap {
     const back = document.createElement('button'); back.textContent = 'Back to map'; back.addEventListener('click', () => { this.card.hidden = true; this.buttons()[0]?.focus(); });
     this.card.append(go, back, Object.assign(document.createElement('p'), { id: 'mapStatus', role: 'status' })); go.focus();
   }
+  private roadCard(hit: RoadHit | null): void {
+    this.toggleIndex(false); this.card.hidden = false; this.card.replaceChildren();
+    delete this.card.dataset.place;
+    const heading = document.createElement('h3');
+    heading.textContent = hit ? hit.road.name || 'Road' : 'No road here';
+    this.card.append(heading);
+    const back = document.createElement('button');
+    back.textContent = 'Back to map';
+    back.onclick = () => { this.card.hidden = true; this.buttons()[0]?.focus(); };
+    if (hit) {
+      const go = document.createElement('button');
+      go.textContent = 'Go here'; go.id = 'mapGo';
+      go.onclick = () => {
+        if (this.actions.jump(hit.x, hit.z, hit.heading)) this.close();
+        else {
+          heading.textContent = 'Road blocked here. Try another spot.';
+          go.remove(); back.focus();
+        }
+      };
+      this.card.append(go);
+    }
+    this.card.append(back); this.card.querySelector('button')!.focus();
+  }
   private trace(path: Path2D | CanvasRenderingContext2D, pts: readonly Point[]): void { if (!pts.length) return; path.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) path.lineTo(p[0], p[1]); }
   private redraw(): void {
-    if (!this.busy || this.queued) return; this.queued = true;
-    requestAnimationFrame(() => { this.queued = false; if (this.busy) this.draw(); });
+    if (!this.busy || this.aerial?.active || this.queued) return; this.queued = true;
+    requestAnimationFrame(() => { this.queued = false; if (this.busy && !this.aerial?.active) this.draw(); });
   }
   private staticLayer(): void {
     const old = this.cached;

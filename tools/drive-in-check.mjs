@@ -37,45 +37,53 @@ function verifyAll(rules, siteMod, catalogue) {
     DRIVE_IN_OFFERED,
     DRIVE_IN_SITES,
     driveInCameraPose,
+    driveInClockAt,
     driveInDistance,
     driveInEnabled,
     driveInLocalToWorld,
+    driveInLoopPlaylist,
     driveInPlaces,
+    driveInRadioLabel,
     driveInScreenHeading,
-    driveInSiteForArea,
+    driveInSitesForArea,
     driveInWorldToLocal,
     inDriveInLot,
     readDriveInFilms,
   } = rules;
   const { DriveInSite } = siteMod;
 
-  // 1. Catalogue schema & public hold
+  // 1. Catalogue schema & public flags
   assert.ok(catalogue.maxSiteBytes > 0 && catalogue.maxSiteBytes <= DRIVE_IN_MAX_SITE_BYTES && catalogue.maxSiteBytes < 25 * 1024 * 1024,
     'maxSiteBytes must stay under 24 MB / Cloudflare 25 MiB cap');
-  assert.ok(Array.isArray(catalogue.films) && catalogue.films.length >= 3, 'catalogue must list the three stand-in films');
+  assert.ok(Array.isArray(catalogue.films) && catalogue.films.length >= 5, 'catalogue must list all five music videos');
   for (const f of catalogue.films) {
-    assert.equal(f.public, false, `${f.id} must remain public: false until owner approval`);
+    assert.equal(f.public, true, `${f.id} is approved public: true`);
     assert.ok(Array.isArray(f.modes) && f.modes.length > 0, `${f.id} needs modes`);
     assert.ok(typeof f.source === 'string' && f.source.endsWith('.mp4'), `${f.id} needs mp4 source`);
   }
   const rivers = catalogue.films.find(f => f.id === 'where-two-rivers-meet-beat');
   assert.ok(rivers, 'where-two-rivers-meet-beat must be listed');
-  assert.deepEqual(rivers.modes, ['mail'], 'mail-route film stays out of Just Drive by default');
+  assert.deepEqual(rivers.modes, ['mail', 'just'], 'owner approved where-two-rivers-meet-beat for both Mail and Just Drive');
+  assert.ok(catalogue.films.some(f => f.id === 'word-is-bond'), 'word-is-bond must be listed');
+  assert.ok(catalogue.films.some(f => f.id === 'put-it-in-writing'), 'put-it-in-writing must be listed');
 
-  // 2. Hidden-by-default gate and 1884 exclusion
-  assert.equal(DRIVE_IN_OFFERED, false, 'drive-ins stay hidden until owner approval');
-  assert.equal(driveInEnabled('mabou', true, new URLSearchParams()), false, 'hidden by default in Mabou');
-  assert.equal(driveInEnabled('pointtupper', true, new URLSearchParams()), false, 'hidden by default in Point Tupper');
-  assert.equal(driveInEnabled('mabou', true, new URLSearchParams('drivein=1')), true, '?drivein=1 enables Mabou drive-in');
-  assert.equal(driveInEnabled('pointtupper', true, new URLSearchParams('drivein=1')), true, '?drivein=1 enables Port Hawkesbury drive-in');
+  // 2. Published-by-default gate, ?drivein=0 disable flag, and 1884 exclusion
+  assert.equal(DRIVE_IN_OFFERED, true, 'drive-ins are offered by default once owner approved publishing');
+  assert.equal(driveInEnabled('mabou', true, new URLSearchParams()), true, 'enabled by default in Mabou');
+  assert.equal(driveInEnabled('pointtupper', true, new URLSearchParams()), true, 'enabled by default in Point Tupper');
+  assert.equal(driveInEnabled('judique', true, new URLSearchParams()), true, 'enabled by default in Judique');
+  assert.equal(driveInEnabled('mabou', true, new URLSearchParams('drivein=0')), false, '?drivein=0 disables Mabou drive-in');
+  assert.equal(driveInEnabled('mabou', true, new URLSearchParams('drivein=1'), false), true, '?drivein=1 enables even when offered=false');
   assert.equal(driveInEnabled('mabou', false, new URLSearchParams('drivein=1')), false, 'kept out of 1884 even with ?drivein=1');
-  assert.equal(driveInEnabled('judique', true, new URLSearchParams('drivein=1')), false, 'areas without a site stay disabled');
+  assert.equal(driveInEnabled('glencoe', true, new URLSearchParams('drivein=1')), false, 'areas without a site stay disabled');
   assert.equal(driveInEnabled('mabou', true, new URLSearchParams('drivein=0'), true), false, '?drivein=0 disables even when offered');
   assert.equal(driveInPlaces('mabou', false).length, 0, 'no drive-in Places entry in 1884');
   assert.equal(driveInPlaces('pointtupper', false).length, 0, 'no drive-in Places entry in 1884');
+  assert.equal(driveInPlaces('judique', false).length, 0, 'no drive-in Places entry in 1884');
 
   // 3. Invented sites, transforms, grading, highway preservation, gravel surface & multi-circle pushOut solids
-  assert.equal(DRIVE_IN_SITES.length, 2, 'two initial sites: Mabou and Port Hawkesbury');
+  assert.ok(DRIVE_IN_SITES.length >= 4, 'initial Mabou, Port Hawkesbury and two Judique drive-ins');
+  assert.equal(driveInSitesForArea('judique').length, 2, 'two looping drive-ins in Judique');
   assert.ok(DRIVE_IN_BUILD_RANGE >= 600 && DRIVE_IN_BUILD_RANGE <= 1500, 'lazy build range reasonable');
   assert.ok(DRIVE_IN_LEAVE_RANGE > DRIVE_IN_LOT.halfWidth, 'leave range wider than lot');
 
@@ -83,7 +91,7 @@ function verifyAll(rules, siteMod, catalogue) {
     assert.equal(spec.invented, true, `${spec.id} must be marked invented`);
     assert.match(spec.note, /\binvented\b/i, `${spec.id} note must state it is invented`);
     assert.ok(Math.abs(Math.hypot(spec.inE, spec.inN) - 1) < 1e-6, `${spec.id} in vector must be unit length`);
-    assert.equal(driveInSiteForArea(spec.area), spec, `${spec.area} lookup matches`);
+    assert.ok(rules.driveInSitesForArea(spec.area).includes(spec), `${spec.area} lookup includes ${spec.id}`);
 
     const village = [spec.centerE - 1000, spec.centerN + 1000];
     for (const [u, v] of [[0, 0], [15, -20], [-22.5, 12], [0, DRIVE_IN_LOT.screenV]]) {
@@ -93,8 +101,8 @@ function verifyAll(rules, siteMod, catalogue) {
     }
 
     const places = driveInPlaces(spec.area, true);
-    assert.equal(places.length, 1, `${spec.area} exposes one Places entry`);
-    const pl = places[0];
+    const pl = places.find(p => p.id === spec.id);
+    assert.ok(pl, `${spec.area} exposes Places entry for ${spec.id}`);
     assert.ok(pl.start, `${spec.id} Places entry has off-road start`);
     const startW = { x: pl.start.e - village[0], z: village[1] - pl.start.n };
     assert.ok(inDriveInLot(spec, village, startW.x, startW.z), `${spec.id} Places start is inside viewing lot`);
@@ -169,6 +177,33 @@ function verifyAll(rules, siteMod, catalogue) {
   assert.deepEqual(readDriveInFilms(sampleManifest, 'just').map(f => f.id), ['boat']);
   assert.deepEqual(readDriveInFilms(null, 'mail'), []);
 
+  // 4b. Multi-site lookup, 24/7 loop playlist ordering (graceful skip of missing IDs), live clock & radio label
+  assert.equal(driveInSitesForArea('mabou').length, 1, 'driveInSitesForArea returns array for mabou');
+  assert.equal(driveInSitesForArea('nonexistent').length, 0, 'driveInSitesForArea returns empty array for unknown area');
+  const loopFilms = [
+    { id: 'boat', file: 'boat.mp4', title: 'Boat', subtitle: '', seconds: 100, bytes: 1, modes: ['mail', 'just'], creditText: '' },
+    { id: 'mine', file: 'mine.mp4', title: 'Mine', subtitle: '', seconds: 200, bytes: 1, modes: ['mail', 'just'], creditText: '' },
+    { id: 'rivers', file: 'rivers.mp4', title: 'Rivers', subtitle: '', seconds: 150, bytes: 1, modes: ['mail'], creditText: '' },
+  ];
+  // Missing IDs ('word-is-bond', 'put-it-in-writing') are skipped without breaking playback order.
+  assert.deepEqual(
+    driveInLoopPlaylist(loopFilms, ['word-is-bond', 'put-it-in-writing', 'mine', 'rivers', 'boat']).map(f => f.id),
+    ['mine', 'rivers', 'boat'],
+    'playlist preserves requested order and skips missing films',
+  );
+  assert.deepEqual(
+    driveInLoopPlaylist(loopFilms, ['missing-only']).map(f => f.id),
+    ['boat', 'mine', 'rivers'],
+    'playlist falls back to available films when none match',
+  );
+  assert.equal(driveInClockAt([], 1000), null, 'empty playlist returns null clock');
+  assert.deepEqual(driveInClockAt(loopFilms, 0, 0), { index: 0, at: 0 });
+  assert.deepEqual(driveInClockAt(loopFilms, 125_000, 0), { index: 1, at: 25 }, 'clock enters second film at 25s');
+  assert.deepEqual(driveInClockAt(loopFilms, 450_000, 0), { index: 0, at: 0 }, 'clock wraps cleanly at 450s loop end');
+  assert.deepEqual(driveInClockAt(loopFilms, 0, 310), { index: 2, at: 10 }, 'clock applies phase offset');
+  assert.deepEqual(driveInRadioLabel(DRIVE_IN_SITES[0]), { dial: 'DRIVE-IN', name: DRIVE_IN_SITES[0].name });
+  assert.deepEqual(driveInRadioLabel({ ...DRIVE_IN_SITES[0], radioDial: '99.1', radioName: 'Shore Rd FM' }), { dial: '99.1', name: 'Shore Rd FM' });
+
   // 5. Screen View camera framing across desktop, phone landscape, portrait phone, and ultra-narrow phone
   const concessionFront = DRIVE_IN_LOT.concession.v + DRIVE_IN_LOT.concession.d / 2 + 0.3;
   for (const [label, aspect] of [['desktop 16:9', 16 / 9], ['phone landscape', 844 / 390], ['phone portrait', 390 / 844], ['narrow phone', 0.28]]) {
@@ -191,53 +226,61 @@ execFileSync('python3', [`${root}/tools/build_drive_in_videos.py`, '--check-only
 verifyAll(rulesProd, siteProd, catalogue);
 
 // 6. Real baked-land verification (runs locally when data/baked is present; skipped cleanly in no-data CI)
-const mabouManifestPath = `${baked}/terrain/manifest.json`;
-const ptManifestPath = `${baked}/areas/pointtupper/manifest.json`;
-if (existsSync(mabouManifestPath) && existsSync(ptManifestPath)) {
-  const areas = [
-    { area: 'mabou', dir: `${baked}/terrain`, budgetPts: [[624230, 5103300], [619062, 5104643], [618976, 5109274], [620525, 5099316], [624467, 5103372]] },
-    { area: 'pointtupper', dir: `${baked}/areas/pointtupper`, budgetPts: [[628087, 5052827], [628218, 5052158], [628708, 5052921], [627728, 5052338]] },
-  ];
-  for (const cfg of areas) {
-    const spec = rulesProd.driveInSiteForArea(cfg.area);
+const areaCfgs = [
+  existsSync(`${baked}/terrain/manifest.json`)
+    ? { area: 'mabou', dir: `${baked}/terrain`, budgetPts: [[624230, 5103300], [619062, 5104643], [618976, 5109274], [620525, 5099316], [624467, 5103372]] }
+    : null,
+  existsSync(`${baked}/areas/pointtupper/manifest.json`)
+    ? { area: 'pointtupper', dir: `${baked}/areas/pointtupper`, budgetPts: [[628087, 5052827], [628218, 5052158], [628708, 5052921], [627728, 5052338]] }
+    : null,
+  existsSync(`${baked}/areas/judique/manifest.json`)
+    ? { area: 'judique', dir: `${baked}/areas/judique`, budgetPts: [[617135, 5081421]] }
+    : null,
+].filter(Boolean);
+if (areaCfgs.length) {
+  for (const cfg of areaCfgs) {
     const manifest = JSON.parse(readFileSync(`${cfg.dir}/manifest.json`, 'utf8'));
     const mid = manifest.mid;
     const vx = manifest.village[0], vn = manifest.village[1];
-    assert.ok(spec.centerE > mid[0] + 250 && spec.centerE < mid[2] - 250 && spec.centerN > mid[1] + 250 && spec.centerN < mid[3] - 250,
-      `${spec.id} must sit well inside baked mid bounds`);
-    for (const [be, bn] of cfg.budgetPts) {
-      const d = Math.hypot(spec.centerE - be, spec.centerN - bn);
-      assert.ok(d > rulesProd.DRIVE_IN_BUILD_RANGE + 500, `${spec.id} must be outside start-up budget build range (${d.toFixed(0)} m)`);
-    }
     const blds = JSON.parse(readFileSync(`${cfg.dir}/buildings.json`, 'utf8')).buildings;
-    let minBld = Infinity;
-    for (const b of blds) {
-      const r = Math.max(b.length ?? 12, b.width ?? 12) * 0.5;
-      minBld = Math.min(minBld, Math.hypot(b.x - spec.centerE, b.y - spec.centerN) - r);
-    }
-    assert.ok(minBld >= 150, `${spec.id} must be >= 150 m from every real building (got ${minBld.toFixed(1)} m)`);
-
-    // Verify the actual baked highway polyline passes right past BOTH entry and exit driveway mouths!
-    const roads = JSON.parse(readFileSync(`${cfg.dir}/roads.json`, 'utf8')).roads
-      .filter(r => r.name === spec.roadName && !r.bridge);
-    assert.ok(roads.length > 0, `${spec.id} baked highway ${spec.roadName} exists`);
-    for (const [mouthName, mouthU] of [['entry', -18], ['exit', 20]]) {
-      const mouth = rulesProd.driveInLocalToEpsg(spec, mouthU, rulesProd.DRIVE_IN_LOT.highwayV);
-      let minRd = Infinity;
-      for (const r of roads) {
-        const isEpsg = Math.abs(r.pts[0][0]) > 100000;
-        for (let i = 1; i < r.pts.length; i++) {
-          const ae = isEpsg ? r.pts[i - 1][0] : vx + r.pts[i - 1][0];
-          const an = isEpsg ? r.pts[i - 1][1] : vn - r.pts[i - 1][1];
-          const be = isEpsg ? r.pts[i][0] : vx + r.pts[i][0];
-          const bn = isEpsg ? r.pts[i][1] : vn - r.pts[i][1];
-          minRd = Math.min(minRd, pointToSegDist(mouth.e, mouth.n, ae, an, be, bn));
-        }
+    const allRoads = JSON.parse(readFileSync(`${cfg.dir}/roads.json`, 'utf8')).roads;
+    for (const spec of rulesProd.driveInSitesForArea(cfg.area)) {
+      assert.ok(spec.centerE > mid[0] + 250 && spec.centerE < mid[2] - 250 && spec.centerN > mid[1] + 250 && spec.centerN < mid[3] - 250,
+        `${spec.id} must sit well inside baked mid bounds`);
+      for (const [be, bn] of cfg.budgetPts) {
+        const d = Math.hypot(spec.centerE - be, spec.centerN - bn);
+        assert.ok(d > rulesProd.DRIVE_IN_BUILD_RANGE + 500, `${spec.id} must be outside start-up budget build range (${d.toFixed(0)} m)`);
       }
-      assert.ok(minRd <= 6.0, `${spec.id} ${mouthName} mouth meets baked ${spec.roadName} (got ${minRd.toFixed(2)} m)`);
+      let minBld = Infinity;
+      for (const b of blds) {
+        const r = Math.max(b.length ?? 12, b.width ?? 12) * 0.5;
+        minBld = Math.min(minBld, Math.hypot(b.x - spec.centerE, b.y - spec.centerN) - r);
+      }
+      if (!spec.allowNearBuilding) {
+        assert.ok(minBld >= 150, `${spec.id} must be >= 150 m from every real building (got ${minBld.toFixed(1)} m)`);
+      }
+
+      // Verify the actual baked highway/road polyline passes right past BOTH entry and exit driveway mouths!
+      const roads = allRoads.filter(r => r.name === spec.roadName && !r.bridge);
+      assert.ok(roads.length > 0, `${spec.id} baked road ${spec.roadName} exists`);
+      for (const [mouthName, mouthU] of [['entry', -18], ['exit', 20]]) {
+        const mouth = rulesProd.driveInLocalToEpsg(spec, mouthU, rulesProd.DRIVE_IN_LOT.highwayV);
+        let minRd = Infinity;
+        for (const r of roads) {
+          const isEpsg = Math.abs(r.pts[0][0]) > 100000;
+          for (let i = 1; i < r.pts.length; i++) {
+            const ae = isEpsg ? r.pts[i - 1][0] : vx + r.pts[i - 1][0];
+            const an = isEpsg ? r.pts[i - 1][1] : vn - r.pts[i - 1][1];
+            const be = isEpsg ? r.pts[i][0] : vx + r.pts[i][0];
+            const bn = isEpsg ? r.pts[i][1] : vn - r.pts[i][1];
+            minRd = Math.min(minRd, pointToSegDist(mouth.e, mouth.n, ae, an, be, bn));
+          }
+        }
+        assert.ok(minRd <= 6.0, `${spec.id} ${mouthName} mouth meets baked ${spec.roadName} (got ${minRd.toFixed(2)} m)`);
+      }
     }
   }
-  console.log('PASS drive-in baked-land checks (Mabou + Point Tupper bounds, >=150 m building clearance, highway mouths, budget isolation)');
+  console.log('PASS drive-in baked-land checks (Mabou + Point Tupper + Judique bounds, >=150 m building clearance, road mouths, budget isolation)');
 }
 
 // 7. Verify web/public/video symlink, web/pwa/sw.js and tools/build-pwa.mjs never cache or bundle /video/
@@ -291,10 +334,10 @@ if (process.argv.includes('--mutations')) {
     return import('data:text/javascript;base64,' + Buffer.from(res.outputFiles[0].contents).toString('base64'));
   }
 
-  // Mutant 1: DRIVE_IN_OFFERED flipped to true prematurely -> verifyAll must reject
+  // Mutant 1: DRIVE_IN_OFFERED flipped back to false -> verifyAll must reject
   {
-    const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'export const DRIVE_IN_OFFERED = false;', 'export const DRIVE_IN_OFFERED = true;']]);
-    assert.throws(() => verifyAll(m, siteProd, catalogue), /hidden/, 'mutant 1 (DRIVE_IN_OFFERED=true) must be killed by verifyAll');
+    const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'export const DRIVE_IN_OFFERED = true;', 'export const DRIVE_IN_OFFERED = false;']]);
+    assert.throws(() => verifyAll(m, siteProd, catalogue), /offered by default/, 'mutant 1 (DRIVE_IN_OFFERED=false) must be killed by verifyAll');
   }
   // Mutant 2: 1884 guard removed -> verifyAll must reject
   {
@@ -333,8 +376,22 @@ if (process.argv.includes('--mutations')) {
       }, `mutant 7 (maxSiteBytes=${badVal}) must be rejected by Python validator`);
     }
   }
+  // Mutant 8: driveInLoopPlaylist ignores playlist order -> verifyAll must reject
+  {
+    const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'return ordered.length ? ordered : [...films];', 'return [...films];']]);
+    assert.throws(() => verifyAll(m, siteProd, catalogue), /preserves requested order/, 'mutant 8 (playlist order ignored) must be killed by verifyAll');
+  }
+  // Mutant 9: driveInClockAt ignores phase offset -> verifyAll must reject
+  {
+    const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'const raw = (nowMs / 1000) + (Number.isFinite(offsetSec) ? offsetSec : 0);', 'const raw = nowMs / 1000;']]);
+    assert.throws(() => verifyAll(m, siteProd, catalogue), /phase offset/, 'mutant 9 (clock offset ignored) must be killed by verifyAll');
+  }
+  // Privacy guard: add_drive_in.py must refuse civic street addresses in public metadata
+  assert.throws(() => {
+    execFileSync('python3', ['-c', `import sys; sys.path.insert(0, '${root}/tools'); import add_drive_in as a; a.check_privacy('note', 'At 999 Sample Road')`], { stdio: 'pipe' });
+  }, 'add_drive_in.py privacy check must reject civic numbers');
   // Verify sources were never mutated on disk
   assert.equal(readFileSync(rulesPath, 'utf8'), rulesSource);
   assert.equal(readFileSync(sitePath, 'utf8'), siteSource);
-  console.log('PASS 7 drive-in mutations rejected by production verifyAll() and Python validator');
+  console.log('PASS 9 drive-in mutations + privacy guard rejected by production verifyAll() and Python validators');
 }

@@ -20,6 +20,10 @@ export function graphHashes(data){
  return {graph:hash(data),geometry:hash(data.compiled.geometries),jobs:hash({points:data.compiled.points,topOwners:data.compiled.topOwners,topCount:data.compiled.topCount,bridgeRefs:data.compiled.bridgeRefs,bridgeJobs:data.compiled.bridgeJobs,jobs:data.compiled.jobs}),masks:hash({tiles:data.tiles,pixels:Object.fromEntries(Object.entries(data.terrain).map(([k,t])=>[k,t.pixels]))}),dependencies:hash({coverage:data.compiled.coverage,jobs:data.compiled.jobs.map(j=>({drawTiles:j.drawTiles,heightTiles:j.heightTiles})),members:Object.fromEntries(Object.entries(data.terrain).map(([k,t])=>[k,{members:t.members,heightMembers:t.heightMembers}]))})};
 }
 // Keep the stepped files readable while the new land rolls out.
+const tapered={
+  desktop:{bytes:2082015,sha256:'39e8f343329128d24b748210181194a13697f3b0d91d882a6c46fca87536c1f7'},
+  low:{bytes:641519,sha256:'d11728f1eb83405e40f399d5314b3c2e5fb45a2b00f0c55fdd820546635da7ef'},
+};
 const stepped={
   desktop:{bytes:2079495,sha256:'c7f14a1f251c9e6fc66796cae04256d49c3cc895c36474df8583386f65536441'},
   low:{bytes:640527,sha256:'85a6dedec7fe55e379a7cd350cf9ad70570a77cbdc2a4b67bc627d16b6427752'}
@@ -54,6 +58,7 @@ export function bakeLow(sourceRoot,workRoot,bakedRoot=resolve(sourceRoot,'data/b
     descriptor.mid=clev.beforeMid;
     descriptor.alt=[{bytes:clev[quality].bytes,sha256:clev[quality].sha256,mid:clev.afterMid},
       {bytes:wide.bytes,sha256:wide.sha256,mid:clev.afterMid,reeves:true},
+      {...tapered[quality],mid:clev.afterMid,reeves:true},
       {...stepped[quality],mid:clev.afterMid,reeves:true}];
    }
    assets[area][quality]=descriptor;files.push({path,file,bytes:activeBody.length,sha256:sha(activeBody),area,quality});
