@@ -109,6 +109,7 @@ function verifyAll(rules, siteMod, catalogue) {
     assert.ok(Math.abs(pl.start.heading - driveInScreenHeading(spec)) < 1e-6, `${spec.id} start faces screen`);
 
     const site = new DriveInSite(spec, village);
+    assert.equal(site.roadField, 'painted', `${spec.id} sets roadField='painted' so coarse tiles allocate no extra road texture`);
     assert.equal(site.preserveRoads, true, `${spec.id} sets preserveRoads=true`);
     const centerW = driveInLocalToWorld(spec, village, 0, 0);
     assert.equal(site.surface(centerW.x, centerW.z)?.kind, 8, `${spec.id} lot centre is yard gravel (kind 8)`);

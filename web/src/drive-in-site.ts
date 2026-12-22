@@ -69,6 +69,8 @@ export const DRIVE_IN_SOLIDS: readonly DriveInSolid[] = Object.freeze([
 ]);
 
 export class DriveInSite implements Site {
+  /** Skip blank road-field textures on coarse tiles (L4 and coarser); L5-L8 tiles beside highways already have baked road fields. */
+  readonly roadField = 'painted' as const;
   readonly preserveRoads = true;
   readonly box: [number, number, number, number];
   readonly clear: [number, number, number, number][];

@@ -5,7 +5,7 @@
 // The Point Tupper phone page opts into Far views to exercise the turbine place there too.
 // The registry keeps pictures and the jump report under evidence/places-areas-browser.
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cdp, cdpFetch, sleep, waitForSettled, exitCheck } from './cdp.mjs';
 
@@ -13,6 +13,7 @@ const [runnerOut, ...urls] = process.argv.slice(2), port = process.env.CDP_PORT;
 const out = process.env.MMM_CHECK_OUT ? join(process.env.MMM_CHECK_OUT, 'evidence', 'places-areas-browser') : runnerOut;
 mkdirSync(out, { recursive: true });
 const PICTURED = { porthood: 'port-hood-station', pointtupper: 'granville-green', cansocauseway: 'troy-station', judique: 'baxters-cove' };
+const DRIVE_IN_SITES = JSON.parse(readFileSync(new URL('../web/src/drive-in-sites.json', import.meta.url), 'utf8'));
 const results = [];
 
 async function openPage(url, width, height, phone) {
@@ -43,12 +44,20 @@ async function quiet(page) {
 }
 
 async function checkList(page, area, farViews) {
-  const { researched, cemeteries, turbines } = await page.read(`(async()=>{
+  const { researched, cemeteries, driveIns, eraModern, driveInOn, has1884, turbines } = await page.read(`(async()=>{
     const {areaPlaces, tallPlaces} = await import('/src/places.ts');
-    const {id} = mmm.area, pack = mmm.terrain.manifest.tall;
+    const {driveInEnabled, driveInPlaces} = await import('/src/drive-in-rules.ts');
+    const {HISTORY_AREA_IDS} = await import('/src/eras/history-areas.ts');
+    const {id} = mmm.area, pack = mmm.terrain.manifest.tall, eraModern = mmm.era.modern;
+    const driveInOn = driveInEnabled(id, eraModern, new URLSearchParams(location.search));
     return { researched:areaPlaces(id), cemeteries:(mmm.cemeteries?.places??[]).map(p=>p.id),
+      eraModern, driveInOn, driveIns:driveInOn ? driveInPlaces(id, eraModern) : [],
+      has1884:HISTORY_AREA_IDS.includes(id),
       turbines:${farViews} && Number.isInteger(pack?.far) && pack.turbines > 0 ? tallPlaces(id) : [] };
   })()`);
+  const siteDriveIns = eraModern ? DRIVE_IN_SITES.filter(s => s.area === area).map(s => s.id) : [];
+  assert.equal(driveInOn, siteDriveIns.length > 0, `${area}: drive-in enabled iff the area has sites in modern era`);
+  assert.deepEqual(driveIns.map(p => p.id), siteDriveIns, `${area}: drive-in places match web/src/drive-in-sites.json`);
   if (turbines.length) {
     // The optional pack starts after boot. Use scenery readiness independently of the Places list.
     for (let i = 0; i < 120 && !await page.read('!!mmm.farVisibility'); i++) await sleep(250);
@@ -57,7 +66,7 @@ async function checkList(page, area, farViews) {
   const list = await page.read(`({ area:mmm.area.id, shown:mmm.places.places.map(p=>p.id),
     buttons:[...document.querySelectorAll('#placesList button')].map(b=>b.dataset.place), marks:mmm.places.marks.length,
     cemeterySites:mmm.cemeteries?.sites?.length??0, cemeteryInScene:!!mmm.cemeteries && mmm.cemeteries.group.parent===mmm.scene })`);
-  const expected = [...(area === 'judique' ? ['home', 'church'] : []), ...researched.map(p => p.id), ...(area === 'pointtupper' || area === 'cansocauseway' ? ['airport-drag'] : []), ...(area === 'judique' ? ['church-parcel'] : []), ...turbines.map(p => p.id)];
+  const expected = [...(area === 'judique' ? ['home', 'church'] : []), ...researched.map(p => p.id), ...(area === 'pointtupper' || area === 'cansocauseway' ? ['airport-drag'] : []), ...(area === 'judique' ? ['church-parcel'] : []), ...siteDriveIns, ...turbines.map(p => p.id)];
   assert.ok(cemeteries.length > 0 && cemeteries.every(id => id.startsWith('cemetery-')), `${area}: the cemetery pack still loads its sites`);
   assert.ok(list.cemeterySites > 0 && list.cemeteryInScene, `${area}: baked cemeteries stay drawn in the 3D scene`);
   assert.ok(list.shown.every(id => !cemeteries.includes(id) && !id.startsWith('cemetery-')), `${area}: cemeteries stay out of the places list`);
@@ -65,7 +74,7 @@ async function checkList(page, area, farViews) {
   assert.deepEqual(list.shown, expected, `${area}: researched places, then any places from the loaded scenery, without cemeteries`);
   assert.deepEqual(list.buttons, expected, `${area}: one button per place`);
   assert.equal(list.marks, expected.length, `${area}: one minimap mark per place`);
-  return { researched, turbines, first: expected[0] };
+  return { researched, turbines, has1884, first: expected[0] };
 }
 
 // The same filter nearestPlacement uses for an ordinary place, so a crossing road cannot answer instead.
@@ -128,9 +137,11 @@ for (const url of urls) {
   } finally { await desk.close(); }
 
   const farViews = area === 'pointtupper';
+  let has1884 = false;
   const phone = await openPage(`${url}&touch=1&q=low${farViews ? '&far=full' : ''}`, 390, 844, true);
   try {
     const list = await checkList(phone, area, farViews);
+    has1884 = list.has1884;
     assert.equal(await phone.read(`(()=>{const b=document.getElementById('placesButton');const r=b.getBoundingClientRect();return !b.hidden&&r.width>=40&&r.height>=40&&r.right<=innerWidth&&r.bottom<=innerHeight;})()`), true, `${area}: phone PLACES button is on screen`);
     await phone.read(`document.getElementById('placesButton').click()`); await sleep(400);
     assert.equal(await phone.read(`(()=>{const c=document.getElementById('placesCard').getBoundingClientRect();const l=document.getElementById('placesList').lastElementChild;l.scrollIntoView({block:'end'});const r=l.getBoundingClientRect();return c.left>=0&&c.right<=innerWidth&&c.top>=0&&c.bottom<=innerHeight&&r.bottom<=innerHeight&&r.top>=0&&document.querySelectorAll('#placesList button').length===mmm.places.places.length;})()`), true, `${area}: phone panel fits the screen and its last place scrolls into view`);
@@ -141,6 +152,31 @@ for (const url of urls) {
     assert.equal(phone.errors.length, 0, `${area}: no phone page errors: ${phone.errors.join(' | ')}`);
     phone.assertHealthy();
   } finally { await phone.close(); }
+
+  // Any area that also has an 1884 era must keep drive-in places out of 1884.
+  if (has1884) {
+    const era1884 = await openPage(`${url}&era=1884&q=low`, 1280, 720, false);
+    try {
+      const state = await era1884.read(`(async()=>{
+        const {driveInEnabled, driveInPlaces} = await import('/src/drive-in-rules.ts');
+        const {id} = mmm.area, modern = mmm.era.modern;
+        return { era:mmm.era.id, modern, driveInOn:driveInEnabled(id, modern, new URLSearchParams(location.search)),
+          driveIns:driveInPlaces(id, modern).map(p=>p.id),
+          shown:mmm.places.places.map(p=>p.id),
+          buttons:[...document.querySelectorAll('#placesList button')].map(b=>b.dataset.place) };
+      })()`);
+      const allDriveInIds = new Set(DRIVE_IN_SITES.map(s => s.id));
+      assert.equal(state.era, '1884', `${area}: 1884 era loaded`);
+      assert.equal(state.modern, false, `${area}: 1884 is not modern`);
+      assert.equal(state.driveInOn, false, `${area}: drive-in disabled in 1884`);
+      assert.deepEqual(state.driveIns, [], `${area}: no drive-in places in 1884`);
+      assert.ok(state.shown.every(id => !allDriveInIds.has(id)), `${area}: 1884 places list stays free of drive-ins`);
+      assert.ok(state.buttons.every(id => !allDriveInIds.has(id)), `${area}: 1884 places buttons stay free of drive-ins`);
+      assert.equal(era1884.errors.length, 0, `${area}: no 1884 page errors: ${era1884.errors.join(' | ')}`);
+      era1884.assertHealthy();
+      console.log(`PASS ${area} 1884 places stay free of drive-ins`);
+    } finally { await era1884.close(); }
+  }
 }
 writeFileSync(`${out}/places-areas-browser.json`, JSON.stringify(results, null, 2));
 if (urls.length === 4) assert.equal(results.filter(r => r.researched).length, 24, 'every researched place was tried');
