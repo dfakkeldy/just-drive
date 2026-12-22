@@ -73,7 +73,7 @@
   },
   "highway19-far-land/desktop-explore-truck": {
     "calls": -3,
-    "triangles": 12281,
+    "triangles": 11405,
     "geometries": -2,
     "textures": 0,
     "programs": 0,
@@ -82,7 +82,7 @@
   },
   "highway19-far-land/desktop-mail": {
     "calls": -3,
-    "triangles": 12281,
+    "triangles": 11405,
     "geometries": -2,
     "textures": 0,
     "programs": 0,
