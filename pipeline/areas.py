@@ -309,6 +309,7 @@ POINTTUPPER = Area(
     keep_roads=(
         (628177, 5052529, 628351, 5052698),   # Port Hawkesbury Reeves Street (web/src/port-hawkesbury-site.ts)
         (628296, 5052590, 628567, 5052802),   # Port Hawkesbury plaza (web/src/port-hawkesbury-site.ts)
+        (628853, 5052411, 628921, 5052474),   # Port Hawkesbury yellow shops (web/src/port-hawkesbury-fronts.ts, web/src/port-hawkesbury-site.ts)
         (629802, 5052877, 630146, 5053089),   # Port Hawkesbury north dealer and gas bar (web/src/port-hawkesbury-site.ts)
         (629750, 5052697, 630134, 5052971),   # Port Hawkesbury south dealer (web/src/port-hawkesbury-site.ts)
         (628167, 5052120, 628242, 5052199),   # Port Hawkesbury garage (web/src/port-hawkesbury-site.ts)

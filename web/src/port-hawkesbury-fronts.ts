@@ -1,6 +1,6 @@
 import type { Building } from './buildings';
 import type { Solid } from './parked';
-import { YELLOW_SHOPS, type GroupName, type P2, type PortHawkesburySite } from './port-hawkesbury-site';
+import { YELLOW_SHOPS, YELLOW_SHOPS_SIZE, type GroupName, type P2, type PortHawkesburySite } from './port-hawkesbury-site';
 import { strips } from './site-solids';
 import { Face, frameToMap, v, type Frame } from './site-kit';
 import type { Kit } from './port-hawkesbury';
@@ -35,7 +35,7 @@ const envelopes = new Map<P2, [number, number, number, number?, number?]>([
   [hotel.rooms, [73.17, 15.83, 119]], [hotel.entry, [17.15, 6.74, 119]],
 ]);
 envelopes.set(north.market, [60.96, 44.84, 24.96, 7.32, 7.9]);
-envelopes.set(YELLOW_SHOPS, [33, 22.8, 112, 3.56, 6.78]);
+envelopes.set(YELLOW_SHOPS, [...YELLOW_SHOPS_SIZE, 3.56, 6.78]);
 envelopes.set(north.diner, [30.58, 13.55, 22, 3.94, 5.38]);
 const warned = new Set<GroupName>();
 

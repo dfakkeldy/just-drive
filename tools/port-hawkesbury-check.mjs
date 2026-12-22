@@ -7,7 +7,7 @@ import {CORNER_SLACK,strips} from '../web/src/site-solids.ts';
 import {pushOut,PARKED_SIZE} from '../web/src/parked.ts';
 import {png} from './quarry-height-read.mjs';
 import {gunzipSync} from 'node:zlib';
-import {applyBuildingFoundations} from '../web/src/buildings.ts';
+import {Buildings,applyBuildingFoundations} from '../web/src/buildings.ts';
 import {applyPropertyLooks} from '../web/src/property-looks.ts';
 import {readWalkPlan,restoreSelectedWalk} from '../web/src/sidewalks-cache.ts';
 import {piecePolygon,overlaps} from '../web/src/sidewalk-layout.ts';
@@ -169,7 +169,7 @@ assert.ok(named(westMid,'Sydney Road')<named(westMid,'Granville Street'),'Sydney
 assert.ok(south.d<40&&off(south.az,g.az+180)<35,`the south gable faces Granville St (${south.az.toFixed(0)} vs ${g.az+180})`);
 // 7. Check the actual street meshes against the boxes after floor and look corrections.
 await applyBuildingFoundations(baked,readFileSync(AREA+'buildings.json','utf8'),read(AREA+'building-foundations.json'));
-const walls=applyPropertyLooks('pointtupper',site.buildings(baked)).buildings;
+const {buildings:walls,styles}=applyPropertyLooks('pointtupper',site.buildings(baked));
 const byId=id=>walls.find(b=>b.id===id);
 assert.deepEqual([byId(100).eave,byId(100).ridge,byId(3071).eave],[5.4,8.4,3]);
 assert.ok(byId(100).floorGround>byId(100).ground);
@@ -213,6 +213,37 @@ for(const low of [true,false]){
   assert.ok(Math.hypot(car.x-p.x,car.z-p.z)>0.01,`car in ${id} meets collision before lots load`);
   return strips({...p,heading,half:b.length/2,halfWidth:b.width/2});
  };
+ if(low){
+  // Check all four walls of the original shop shell before any frontage loads.
+  const b=byId(17),frame={e:b.x,n:b.y,az:b.axisDeg};
+  const pos=new Buildings([b],V,1,0,styles).mesh.geometry.attributes.position;
+  const corners=groupPoints('yellowShops');
+  assert.equal(corners.length,4);
+  let samples=0;
+  for(let i=0;i<4;i++){
+   const a=corners[i],c=corners[(i+1)%4];
+   const [u,w]=toLocal(frame,...a);
+   assert.ok(Math.abs(Math.abs(u)-b.length/2)<0.001&&Math.abs(Math.abs(w)-b.width/2)<0.001);
+   const feet=[];
+   for(let j=0;j<pos.count;j+=3){
+    const edge=[j,j+1,j+2].filter(k=>pos.getY(k)<(b.floorGround??b.ground)&&
+     segDist(toMapW(pos.getX(k),pos.getZ(k)),a,c)<0.002);
+    if(edge.length===2&&Math.hypot(pos.getX(edge[0])-pos.getX(edge[1]),pos.getZ(edge[0])-pos.getZ(edge[1]))>Math.hypot(c[0]-a[0],c[1]-a[1])-0.002)
+     feet.push(Math.max(...edge.map(k=>pos.getY(k))));
+   }
+   assert.ok(feet.length,'full shop wall base');
+   const count=Math.ceil(Math.hypot(c[0]-a[0],c[1]-a[1])*10);
+   for(let j=0;j<=count;j++){
+    const {x,z}=site.world(a[0]+(c[0]-a[0])*j/count,a[1]+(c[1]-a[1])*j/count);
+    assert.ok(Math.min(...feet)<=ground(x,z),'shop wall reaches land');
+    const car={x,z,heading:0,vx:0,vz:0,speed:0};
+    place.resolveSolids(car);
+    assert.ok(Math.hypot(car.x-x,car.z-z)>0.01,'car blocked at shop wall');
+    samples++;
+   }
+  }
+  console.log('Yellow shop wall and collision samples',samples);
+ }
  const fronts=[
   ['reeves',[3276,3274,206,3275,3277,3279],[3276,3274,206,3275,3277,3279]],
   ['plaza',[100,3071],[100,3071]],['plaza',[39],[39]],['reeves',[3171,3169],[3171,3169]],
@@ -413,9 +444,14 @@ function checkPair(low,pair,walks,surveyed,place){
     assert.equal(surfaces.length,count,'roof surfaces');
     for(const {g} of surfaces)assert.ok(g.attributes.snowHeight.array.every(y=>y>3),'roof receives snow');
    }
-   function support([e,n,y]){
+   const shopGaps=[];
+   function support([e,n,y],shop){
     const delta=y-groundMap(e,n);
     gapsAtGround.push(delta);
+    if(shop){
+     shopGaps.push(delta);
+     assert.ok(delta<=0,`yellow shop base floats by ${delta} m at ${e},${n}`);
+    }
     assert.ok(delta>=-0.30&&delta<=0.15,`front base at ${e},${n} is ${delta} m from land`);
     assert.ok(solids.some(s=>{
      const [x,z]=toLocal({e:s.x+V[0],n:V[1]-s.z,az:s.heading*180/Math.PI},e,n);
@@ -424,9 +460,9 @@ function checkPair(low,pair,walks,surveyed,place){
    }
    // Inspect the complete lower edge of each plinth, ramp face, jamb and return.
    // Breakpoints include both corners, even on a short end face.
-   function edge(q){
+   function edge(q,shop=false){
     const [a,b]=q,n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])*10);
-    for(let i=0;i<=n;i++)support(a.map((v,j)=>v+(b[j]-v)*i/n));
+    for(let i=0;i<=n;i++)support(a.map((v,j)=>v+(b[j]-v)*i/n),shop);
    }
    for(const [box,turn] of [[3178,90],[3178,0],[17,0],[544,90],[544,0],[544,180]]){
     const b=byId(box),L=(turn%180?b.width:b.length)/2,h=b.roof==='flat'?b.ridge:b.eave;
@@ -440,7 +476,7 @@ function checkPair(low,pair,walks,surveyed,place){
     let x=-L;
     for(const {p,g} of panels.filter(({p})=>close(p[2][1],0.34)).sort((a,b)=>a.p[0][0]-b.p[0][0])){
      assert.ok(close(x,p[0][0])&&close(p[5][1],0.34),'continuous plinth');
-     edge(vertices(g));
+     edge(vertices(g),box===17);
      x=p[1][0];
     }
     assert.ok(close(x,L),'plinth reaches far corner');
@@ -448,7 +484,7 @@ function checkPair(low,pair,walks,surveyed,place){
      const end=onWall(box,turn).find(({p})=>p.length===6&&p.every(v=>close(v[0],x))&&
       close(p[0][2],0)&&close(p[1][2],0.11)&&close(p[2][1],h));
      assert.ok(end,'closed wall end');
-     edge(vertices(end.g));
+     edge(vertices(end.g),box===17);
     }
    }
    const market=onWall(3178,90),east=onWall(3178,0),yellow=onWall(17,0),diner=onWall(544,90);
@@ -493,7 +529,8 @@ function checkPair(low,pair,walks,surveyed,place){
    assert.equal(panesAt(yellow,0.245,0.05).length,3,'three glazed entrances');
    const doors=yellow.filter(({p})=>atDepth(p,0.2)&&close(p[2][1],2.69));
    assert.equal(doors.length,3);
-   for(const {g} of doors)edge(vertices(g));
+   for(const {g} of doors)edge(vertices(g),true);
+   console.log('Yellow shop frontage against land (m)',shopGaps.length,Math.min(...shopGaps).toFixed(3),Math.max(...shopGaps).toFixed(3));
    const peaks=yellow.filter(({p})=>p.length===3&&close(p[0][1],byId(17).eave-0.21));
    assert.equal(peaks.length,3);
    assert.equal(new Set(peaks.map(({p})=>p[2][1].toFixed(2))).size,3,'unequal front gables');
