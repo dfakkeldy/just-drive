@@ -15,6 +15,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { CLOSE, HEARTBEAT, PEER_TIMEOUT_MS, PING, PONG, encodeSnapshot, VERSION } from '../../web/src/mp/wire';
 import { Meter, STRIKES_OUT, hello, judge, lastKnown, takeSeat, text, type Seat } from './room';
 import { Board, boardDoor, type BoardEnv } from './board';
+import { videoRange } from './video-range';
 
 // A query key that changes what the game starts with; the site key and link-tracking tags do not.
 const gameQuery = (params: URLSearchParams): boolean =>
@@ -49,6 +50,10 @@ function originAllowed(origin: string | null, list: string): boolean {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    // Static assets do not answer Range requests with 206, which breaks <video> playback on iOS Safari.
+    if ((request.method === 'GET' || request.method === 'HEAD') && env.ASSETS && /^\/video\/.+\.mp4$/.test(url.pathname)) {
+      return videoRange(request, env.ASSETS);
+    }
     const site = readSite(url.hostname, url.pathname, url.searchParams);
     // One address, two pages: each host's /about and /help are its own brand's (tools/about-pages.mjs). No file is
     // called /about or /help, so this runs without a run_worker_first entry, and before either can be taken for a place.
