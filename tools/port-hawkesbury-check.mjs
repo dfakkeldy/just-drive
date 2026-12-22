@@ -17,7 +17,7 @@ import {Kit} from '../web/src/site-kit.ts';
 import {frontBoxSolids,frontPoints,streetFronts} from '../web/src/port-hawkesbury-fronts.ts';
 import {roadStart} from '../web/src/area.ts';
 import {TRUCK_SPEC} from '../web/src/truck.ts';
-import {PortHawkesbury,buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
+import {PH_CLUSTER,PortHawkesbury,buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const AREA='data/baked/areas/pointtupper/';
 const manifest=read(AREA+'manifest.json'),site=new PortHawkesburySite(manifest.village);
@@ -266,35 +266,32 @@ function station(name,ref,low,baseline=false){
 }
 // Load the station through the game's winter switch and inspect its shared paint mesh.
 function winterStation(low,exag){
- const group=PH_GROUPS.plaza,seaLevel=-0.2;
+ const seaLevel=-0.2;
  const height=(x,z)=>seaLevel+(ground(x,z)-seaLevel)*exag;
- try{
-  PH_GROUPS.plaza={places:['southGas'],lots:[],items:[]};
-  const ready=[...groupPoints('plaza'),...frontPoints('plaza')].map(p=>site.world(...p));
-  const terrain={seaLevel,exag,uniforms:{winterCover:{value:1}},constructionHeightAt:height,
-   levelAt:(x,z)=>ready.some(p=>p.x===x&&p.z===z)?8:0};
-  const station=new PortHawkesbury(site,terrain,low,roads,baked,walls);
-  station.update(site.world(PH_PLACES.southGas.e,PH_PLACES.southGas.n),0);
-  assert.deepEqual(station.names,['plaza']);
-  const mesh=station.group.getObjectByName('ph-west-paint');
-  assert.ok(mesh.visible&&mesh.geometry.hasAttribute('snowHeight'),'winter station has snow heights');
-  const pos=station.built.get('plaza').decal.attributes.position;
-  // Sample the interior as well as the edges of every asphalt and concrete triangle.
-  let min=Infinity,max=-Infinity;
-  const n=96;
-  for(let i=0;i<pos.count;i+=3){
-   const a=pos.array.subarray(i*3,i*3+9);
-   for(let j=0;j<=n;j++)for(let k=0;k<=n-j;k++){
-    const w=n-j-k;
-    const x=(w*a[0]+j*a[3]+k*a[6])/n,y=(w*a[1]+j*a[4]+k*a[7])/n,z=(w*a[2]+j*a[5]+k*a[8])/n;
-    const gap=y-height(x,z);
-    min=Math.min(min,gap);max=Math.max(max,gap);
-   }
+ const ready=[...groupPoints('southGas'),...frontPoints('southGas')].map(p=>site.world(...p));
+ const terrain={seaLevel,exag,uniforms:{winterCover:{value:1}},constructionHeightAt:height,
+  levelAt:(x,z)=>ready.some(p=>p.x===x&&p.z===z)?8:0};
+ const station=new PortHawkesbury(site,terrain,low,roads,baked,walls);
+ station.update(site.world(PH_PLACES.southGas.e,PH_PLACES.southGas.n),0);
+ assert.deepEqual(station.names,['southGas']);
+ const mesh=station.group.getObjectByName('ph-west-paint');
+ assert.ok(mesh.visible&&mesh.geometry.hasAttribute('snowHeight'),'winter station has snow heights');
+ const pos=station.built.get('southGas').decal.attributes.position;
+ // Sample the interior as well as the edges of every asphalt and concrete triangle.
+ let min=Infinity,max=-Infinity;
+ const n=96;
+ for(let i=0;i<pos.count;i+=3){
+  const a=pos.array.subarray(i*3,i*3+9);
+  for(let j=0;j<=n;j++)for(let k=0;k<=n-j;k++){
+   const w=n-j-k;
+   const x=(w*a[0]+j*a[3]+k*a[6])/n,y=(w*a[1]+j*a[4]+k*a[7])/n,z=(w*a[2]+j*a[5]+k*a[8])/n;
+   const gap=y-height(x,z);
+   min=Math.min(min,gap);max=Math.max(max,gap);
   }
-  console.log('Station pads',low?'LOW':'HIGH',exag,min.toFixed(5),max.toFixed(5));
-  assert.ok(pos.count>0&&min>=-0.3&&max<=0.15,'station pads follow the terrain');
-  return mesh.geometry.attributes;
- }finally{PH_GROUPS.plaza=group;}
+ }
+ console.log('Station pads',low?'LOW':'HIGH',exag,min.toFixed(5),max.toFixed(5));
+ assert.ok(pos.count>0&&min>=-0.3&&max<=0.15,'station pads follow the terrain');
+ return mesh.geometry.attributes;
 }
 function checkSouth(low,walks,surveyed,place){
  // Before the new place, on level ground. Include colours, UVs, normals, snow and the pads.
@@ -313,21 +310,17 @@ function checkSouth(low,walks,surveyed,place){
  styles[542]={...styles[542],roofShape:'flat',entrance:'none'};
  const prior=harmonizeSharedBuildings(old,styles,roads,new Set(['542']));
  const removed=new Buildings(prior.buildings,V,1,0,prior.styles).triangles;
- const built=station('plaza','southGas',low);
- const group=PH_GROUPS.plaza;
- assert.equal(group.places.filter(p=>p==='southGas').length,1);
- const full=()=>buildGroup('plaza',site,ground,low,roads,baked,paved,{},true);
- const after=full();
- let before;
- try{
-  PH_GROUPS.plaza={...group,places:group.places.filter(p=>p!=='southGas')};
-  before=full();
- }finally{PH_GROUPS.plaza=group;}
+ assert.deepEqual(PH_GROUPS.southGas,{places:['southGas'],lots:[],items:[]});
+ assert.deepEqual(PH_GROUPS.plaza.places,['gasBar']);
+ assert.equal(PH_CLUSTER.southGas,'west');
+ assert.equal(PH_CLUSTER.southGas,PH_CLUSTER.plaza);
+ const build=name=>buildGroup(name,site,ground,low,roads,baked,paved,{},true);
+ const built=build('southGas'),plaza=build('plaza');
  assert.deepEqual([...built.models.keys()],[null],'only vertex paint');
- assert.deepEqual([...after.models.keys()],[...before.models.keys()]);
- const draws=after.meshes-before.meshes;
- assert.equal(draws,0);
- assert.equal(after.triangles-before.triangles,built.triangles);
+ assert.ok(built.decal&&plaza.decal,'both groups use the west decal mesh');
+ assert.equal(built.cars.length,0);
+ const draws=[...built.models.keys()].filter(key=>!plaza.models.has(key)).length;
+ assert.equal(draws,0,'all station materials already drawn by the plaza');
  // Count the shadow pass too on LOW, even for the lit apron.
  const net=(built.triangles-removed)*(low?2:1);
  assert.ok(net<=(low?600:2500),'station triangles including the phone shadow pass');
@@ -339,7 +332,7 @@ function checkSouth(low,walks,surveyed,place){
  const points=Array.from({length:pos.count},(_,i)=>{
   const [x,z]=toLocal(ref,...toMapW(pos.getX(i),pos.getZ(i)));
   return {x,z,y:pos.getY(i),ny:normal.getY(i),snow:snow.getX(i)};
- }).filter(p=>Math.abs(p.x)<20&&Math.abs(p.z)<21); // Exclude the other plaza fronts.
+ });
  function roof(y,x0,x1,z0,z1){
   const q=points.filter(p=>close(p.y,y)&&p.ny>0.99);
   assert.ok(q.length&&q.every(p=>p.snow>4),'winter snow on roof');
@@ -442,7 +435,7 @@ async function startGroups(){
   scene.update(view,t);
   await new Promise(resolve=>setImmediate(resolve));
  }
- const expected=['reeves','plaza']; // Point Tupper truck chase view on main.
+ const expected=['reeves','plaza','southGas']; // Point Tupper truck chase view.
  assert.deepEqual([...started],expected,'LOW group start order');
  assert.deepEqual(scene.names,expected,'LOW groups built at the start');
  console.log('Point Tupper LOW start',scene.names);

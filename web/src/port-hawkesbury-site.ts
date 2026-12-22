@@ -5,7 +5,7 @@ import { seeded } from './site-kit';
 
 /**
  * Port Hawkesbury from the public-safe dash cam brief (the project brief): the hardware and auto store front, the car
- * dealers, the two gas bars, the corner garage, and the furniture of the big lots (stall lines, fire lanes, accessible
+ * dealers, the three gas bars, the corner garage, and the furniture of the big lots (stall lines, fire lanes, accessible
  * stalls, light poles, row-end islands, teardrops, curbs, cart corrals). Positions are EPSG:2961 from the brief, the
  * game's own footprints and the NSTDB lot polygons; nothing is read from pictures. Every sign is blank: no names, sign
  * words, numbers or brand colours.
@@ -181,7 +181,8 @@ export const PLACE_VEHICLES: [PlaceName, number, number, number, 0 | 1 | 2, numb
 /** What builds together: each group is one build and one mesh per surface pattern. */
 export const PH_GROUPS = {
   reeves: { places: ['hardware'], lots: ['P6'], items: [PH_SIGNS.hardwarePylon.at, PH_ITEMS.hardwareHydrant] },
-  plaza: { places: ['gasBar', 'southGas'], lots: ['P5'], items: [PH_SIGNS.plazaPylon.at] },
+  plaza: { places: ['gasBar'], lots: ['P5'], items: [PH_SIGNS.plazaPylon.at] },
+  southGas: { places: ['southGas'], lots: [], items: [] },
   eastNorth: { places: ['dealerA', 'eastGas'], lots: ['P3', 'P4'], items: [PH_SIGNS.dealerAPylon.at] },
   eastSouth: { places: ['dealerB'], lots: ['P2'], items: [PH_SIGNS.dealerBPylon.at, PH_SIGNS.bigBoxPylon.at] },
   garage: { places: ['garage'], lots: [], items: [...PH_ITEMS.garageLamps, ...GARAGE_APRON.flat()] },
@@ -508,7 +509,7 @@ export class PortHawkesburySite {
     // The hardware store's cart-bay posts, and the gas bars' curbed tree beds.
     for (const x of CART_BAY_POSTS) this.solids.push(this.rect(PH_PLACES.hardware, x - 0.1, x + 0.1, 21.1, 21.3));
     for (const [name, beds] of Object.entries(GAS_TREES) as [PlaceName, P2[]][]) for (const [x, z] of beds) this.solids.push(this.rect(PH_PLACES[name], x - 1.4, x + 1.4, z - 1.4, z + 1.4));
-    // Canopy columns and pump islands at the two gas bars, and the hardware store's garden-centre canopy posts.
+    // Canopy columns and pump islands at the three gas bars, and the hardware store's garden-centre canopy posts.
     for (const name of ['gasBar', 'eastGas'] as const) {
       const p = PH_PLACES[name];
       for (const [x, z] of GAS_COLUMNS) this.solids.push(this.rect(p, x - 0.3, x + 0.3, z - 0.3, z + 0.3));

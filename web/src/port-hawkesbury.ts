@@ -2,7 +2,7 @@
  * Port Hawkesbury, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and map
  * positions only: no picture pixels, and no names, sign words, numbers, logos or brand colours. Every sign is blank.
  *
- * Five groups (the Reeves St hardware store and its lot, the Reeves St plaza lot and gas bar, the east plaza north and
+ * Six groups (the Reeves St store and lot, the plaza lot and gas bar, the south fuel station, the east plaza north and
  * south of Paint St, the corner garage) each build once, when the camera is near and the finest land under them is in
  * memory. Built groups that stand together (the Reeves St side with the garage, the east plaza) share one mesh per
  * surface pattern, one for the lot paint and one for the parked vehicles (baked: they never move), so a second group in
@@ -720,7 +720,7 @@ function bigBoxPylon(k: Kit, sign: Sign): void {
  * Groups that stand together share their meshes: the Reeves St side with the corner garage (within 600 m of each
  * other) and the east plaza north and south of Paint St. A cluster's meshes stay small enough to be culled as a whole.
  */
-export const PH_CLUSTER: Record<GroupName, 'west' | 'east'> = { reeves: 'west', plaza: 'west', garage: 'west', eastNorth: 'east', eastSouth: 'east' };
+export const PH_CLUSTER: Record<GroupName, 'west' | 'east'> = { reeves: 'west', plaza: 'west', southGas: 'west', garage: 'west', eastNorth: 'east', eastSouth: 'east' };
 type ClusterName = (typeof PH_CLUSTER)[GroupName];
 interface Cluster { models: Map<Tex | null, THREE.Mesh>; decal: THREE.Mesh; vehicles: THREE.Mesh; parked: ParkedVehicles | null; near: string }
 
@@ -902,7 +902,11 @@ export function groupPoints(name: GroupName): P2[] {
     pts.push([p.e, p.n]);
     for (const r of p.rects) pts.push(toMap(p, r[0], r[2]), toMap(p, r[1], r[3]), toMap(p, r[0], r[3]), toMap(p, r[1], r[2]));
   }
-  for (const [place, x0, x1, z0, z1] of PH_PADS) if ((g.places as string[]).includes(place)) pts.push(toMap(PH_PLACES[place], x0, z0), toMap(PH_PLACES[place], x1, z1));
+  // A rotated pad can reach its east or west limit at either of the other two corners.
+  for (const [place, x0, x1, z0, z1] of PH_PADS) if ((g.places as string[]).includes(place)) {
+    const p = PH_PLACES[place];
+    pts.push(toMap(p, x0, z0), toMap(p, x1, z1), toMap(p, x0, z1), toMap(p, x1, z0));
+  }
   for (const ref of g.lots) { const b = lotBox(PH_LOTS[ref] as LotSpec); pts.push([b[0], b[1]], [b[2], b[3]], [b[0], b[3]], [b[2], b[1]]); }
   return pts;
 }
