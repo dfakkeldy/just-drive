@@ -269,6 +269,55 @@
         "8c858765a149c15c4e67ee2140b58ec5d8307f00ea2ea49ce9d371e14105e664"
       ],
       "sha256": "41f82fba3c3f9d8c3ec05eb760741911f59abb71ee8cbf4538bcc7da36ab5e72"
+    },
+    {
+      "file": "tools/sidewalks_bake.py",
+      "before": "682ae21f3889eb74c541737d84633eed94f0c758077be6273248587de4e6a2a8",
+      "sha256": "2a841268391a9deecd931e596817e21e0c165be7160a2c94f41b1230bf7612b1",
+      "previous": [
+        "6dec9aff7e6f3f90636948c7efa81a043b2d58f6073b9173d872d913404c5da4"
+      ]
+    },
+    {
+      "file": "tools/sidewalks_bake.py",
+      "before": "2a841268391a9deecd931e596817e21e0c165be7160a2c94f41b1230bf7612b1",
+      "sha256": "78b61482b31c0ae4527a718bec85a2e0ca62c7b4f7b3813e618624f60c13d82e",
+      "previous": [
+        "6dec9aff7e6f3f90636948c7efa81a043b2d58f6073b9173d872d913404c5da4",
+        "2a841268391a9deecd931e596817e21e0c165be7160a2c94f41b1230bf7612b1"
+      ]
+    },
+    {
+      "file": "tools/sidewalks-low-bake.mjs",
+      "before": "7897835ebe50c23d7f21169f40c7b674da7b51432aefd9cab800d41ec243bea8",
+      "sha256": "eee02ad8738144fa37244687fe171ab6ec665c4ab6b2eb5aa18ef5de7c63f81c",
+      "previous": [
+        "d48951b229943dc251007c6daeea631521efcef50ab927f5ee625d0e76bebab8"
+      ]
+    },
+    {
+      "file": "tools/sidewalks-compile.mjs",
+      "before": "4b90b0b844e2aa97aa9eb33a3a9b505ff280ac20840b6cbbd7392d717cdebe4b",
+      "sha256": "fd6102845da3027fbcffa3076362ba693004cd3b5f215df2f8c4a878d64a978d",
+      "previous": [
+        "4b90b0b844e2aa97aa9eb33a3a9b505ff280ac20840b6cbbd7392d717cdebe4b"
+      ]
+    },
+    {
+      "file": "web/src/sidewalks-data.json",
+      "before": "19009e9de4d0c6372b980851b29afad8dc35fff6771155a391f8b2650ddabfa6",
+      "sha256": "cef0e324a9a2747d94edf38b2258a73c1907f0dace63c1e332f23d7cd29818a3",
+      "previous": [
+        "19009e9de4d0c6372b980851b29afad8dc35fff6771155a391f8b2650ddabfa6"
+      ]
+    },
+    {
+      "file": "web/src/sidewalks-assets.ts",
+      "before": "a87b46d6815419554d77fe4b87501d1febdc6bc79e92ff0bce11fd0b942a622a",
+      "sha256": "f57dbacb9983a55286959ff72721027fe08c28ead430c269fcee529c720fb744",
+      "previous": [
+        "9b0cc6725b807c6406655c121dba8f87d23a9d60d16338bdd04cd27e6f9d4388"
+      ]
     }
   ]
 }

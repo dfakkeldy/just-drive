@@ -49,6 +49,17 @@ export const SIDEWALK_ASSETS:Readonly<Record<string,{readonly desktop:SidewalkAs
           ]
         },
         {
+          "bytes": 1911919,
+          "sha256": "9af9a727e9383562f0bd76782ca416c39a344db727a9fc0220b5ee64f24a8502",
+          "mid": [
+            620172,
+            5045988,
+            640652,
+            5060324
+          ],
+          "reeves": true
+        },
+        {
           "bytes": 2082015,
           "sha256": "39e8f343329128d24b748210181194a13697f3b0d91d882a6c46fca87536c1f7",
           "mid": [
@@ -92,6 +103,17 @@ export const SIDEWALK_ASSETS:Readonly<Record<string,{readonly desktop:SidewalkAs
             640652,
             5060324
           ]
+        },
+        {
+          "bytes": 630391,
+          "sha256": "62cf8be9de320a1f84d197be35e64e8c3dc471879967678c3bbbdd6e897e55e5",
+          "mid": [
+            620172,
+            5045988,
+            640652,
+            5060324
+          ],
+          "reeves": true
         },
         {
           "bytes": 641519,

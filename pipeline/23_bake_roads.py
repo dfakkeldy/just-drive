@@ -157,6 +157,8 @@ def source_roads():
                 if seg_id in seen_seg:
                     continue
                 seen_seg.add(seg_id)
+            if seg_id in AREA.dropped_roads:
+                continue
             name, desc = canonical(p.get('STREET')), p.get('FEAT_DESC', '')
             rail = RAIL_TRAIL.match((p.get('STREET') or '').strip()) if p.get('ROADCLASS') == 'TK' else None
             if rail:

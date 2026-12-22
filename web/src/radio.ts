@@ -151,6 +151,8 @@ export class Radio extends RadioPlayer {
   private readonly song = document.createElement('span');
   private indoors = false;
   private externalHold = false;
+  private externalTune: { dial: string; name: string; title: string } | null = null;
+  private onExternalTuneClick: (() => void) | null = null;
   private playing = false;
   /** Music is really coming out now, turned up: the driving sounds duck under it. */
   get audible(): boolean { return this.playing && this.level() > 0; }
@@ -252,13 +254,21 @@ export class Radio extends RadioPlayer {
   protected override level(): number { return this.volume * this.wind * this.music; }
 
   /** The song title is dim until sound is really coming out: not while a song loads, and not where the station is lost. */
-  protected override sounding(live: boolean): void { this.playing = live; this.chip.classList.toggle('live', live && this.band !== 'lost'); }
+  protected override sounding(live: boolean): void {
+    this.playing = live;
+    if (this.externalTune) return;
+    this.chip.classList.toggle('live', live && this.band !== 'lost');
+  }
 
   /**
    * The T key, or a tap on the readout: the next station round the dial that comes in where the car is, and after a
    * full turn from the starting one, off. The dial never leaves a station by itself: one that fades stays, under static.
    */
   next(): void {
+    if (this.externalTune) {
+      this.onExternalTuneClick?.();
+      return;
+    }
     this.turnTo(nextOnDial(this.stations.length, this.station, this.first,
       (i) => comesIn(signalAt(this.map, this.stations[i].dial, this.e, this.n))));
   }
@@ -550,18 +560,57 @@ export class Radio extends RadioPlayer {
     this.hold();
   }
 
-  /** Stops the sound while the carrier is indoors, another media plays, or the page is hidden, and picks the station up again after. */
-  private hold(): void { this.setHeld(this.indoors || this.externalHold || document.hidden); this.sound(); }
+  /**
+   * Auto-tunes the car radio readout to an external feed (such as a 24/7 looping drive-in theatre)
+   * while yielding normal station audio without altering the player's saved station or externalHold.
+   * Passing null restores the player's station readout (and audio if nothing else holds the radio).
+   */
+  setExternalTune(tune: { dial: string; name: string; title: string } | null, onClick?: () => void): void {
+    if (!tune) {
+      if (!this.externalTune) return;
+      this.externalTune = null;
+      this.onExternalTuneClick = null;
+      this.chip.title = 'Radio: next station (T)';
+      this.hold();
+      this.label();
+      this.sounding(this.playing);
+      return;
+    }
+    const changed = !this.externalTune
+      || this.externalTune.dial !== tune.dial
+      || this.externalTune.name !== tune.name
+      || this.externalTune.title !== tune.title;
+    this.externalTune = { dial: tune.dial, name: tune.name, title: tune.title };
+    this.onExternalTuneClick = onClick ?? null;
+    this.chip.title = `Auto-tuned to ${tune.name}`;
+    this.hold();
+    if (changed) {
+      this.label();
+      this.chip.classList.add('live');
+    }
+  }
+
+  /** Stops the sound while the carrier is indoors, another media plays, an external feed is tuned, or the page is hidden, and picks the station up again after. */
+  private hold(): void { this.setHeld(this.indoors || this.externalHold || !!this.externalTune || document.hidden); this.sound(); }
 
   protected override label(): void {
     this.expandedUntil = performance.now() + 4000;
+    const phone = document.body.classList.contains('tcOn') || document.body.classList.contains('droneSticks');
+    if (this.externalTune) {
+      this.chip.classList.remove('off', 'lost', 'weak', 'call');
+      this.chip.classList.add('live');
+      this.dial.textContent = `${this.externalTune.dial} ${this.externalTune.name}${phone ? ' ♪' : ''}`;
+      this.song.textContent = this.externalTune.title;
+      this.chip.setAttribute('aria-label', `Radio auto-tuned to ${this.externalTune.name}, playing ${this.externalTune.title}.`);
+      if (this.flight) this.placeDroneRadio();
+      return;
+    }
     const off = this.station < 0, lost = !off && this.band === 'lost', weak = !off && this.band === 'weak';
     this.chip.classList.toggle('off', off);
     this.chip.classList.toggle('lost', lost);
     this.chip.classList.toggle('weak', weak);
     this.chip.classList.toggle('call', !off && !lost && !!this.callLine);
     // The station's name keeps its place when the signal goes, so the readout keeps its size; only the song's line changes.
-    const phone = document.body.classList.contains('tcOn') || document.body.classList.contains('droneSticks');
     this.dial.textContent = off ? '♪ RADIO OFF' : `${this.stations[this.station].dial} ${this.stations[this.station].name}${phone ? ' ♪' : ''}`;
     const title = off ? '' : this.callLine || this.stations[this.station].tracks[this.track].title;
     // A call line is shown as it is: the player's name has the room.

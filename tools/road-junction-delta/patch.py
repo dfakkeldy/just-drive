@@ -38,6 +38,7 @@ PACKS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 PACK_MAP = {area_id: (pack, keys) for area_id, pack, keys in PACKS}
 LATER_RECEIPTS: tuple[Path, ...] = (
     ROOT / 'tools/reeves-delta/hashes.json',
+    ROOT / 'tools/granville-green-track-delta/hashes.json',
 )
 
 _ROAD_FIELD_RE = re.compile(r'^[5678]/\d+_\d+\.r\.png$')

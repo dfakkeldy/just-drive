@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "area": "pointtupper",
+  "pack": "areas/pointtupper",
+  "manifestKeys": [
+    "height"
+  ],
+  "beforeMid": [
+    620172.0,
+    5045988.0,
+    640652.0,
+    5060324.0
+  ],
+  "afterMid": [
+    620172.0,
+    5045988.0,
+    640652.0,
+    5060324.0
+  ],
+  "beforeManifest": {
+    "height": {
+      "scale": 0.01,
+      "offset": -100,
+      "min": -29.450000000000003,
+      "max": 329.51
+    }
+  },
+  "afterManifest": {
+    "height": {
+      "scale": 0.01,
+      "offset": -100,
+      "min": -29.450000000000003,
+      "max": 329.51
+    }
+  },
+  "files": [
+    {
+      "file": "areas/pointtupper/5/17_24.r.png",
+      "before": "63430a3e23c150d5412abcff0aae4bad94d801f4d7a08bcba1e9f4573ce5cd1f",
+      "sha256": "11b0b46aeec6b49ba4f1aff236ea5800876565b04da6293c56f84354c81c39e8",
+      "bytes": 20121
+    },
+    {
+      "file": "areas/pointtupper/6/35_49.r.png",
+      "before": "d0b8073ba76a148e743571b5b51a56cffa13b3c484a3e23376f43c9024838026",
+      "sha256": "fb276f2d71349b92adccd86edf87eb251b6ee3b706db7dc02b3011eade065f93",
+      "bytes": 22972
+    },
+    {
+      "file": "areas/pointtupper/7/70_99.r.png",
+      "before": "0ae1c2052f230e0223ffdf568d0d83cc151789e5aa5580908213a508c6c3529f",
+      "sha256": "5ae8d1cdaf7f14f962705f78f02044b0ce9abdc32ad4db59a745b6f4348d6a21",
+      "bytes": 12594
+    },
+    {
+      "file": "areas/pointtupper/8/141_198.r.png",
+      "before": "4a8d095f757383cabca21ae449e1ab4a175df645822298e55a7ebf7963acb29d",
+      "sha256": "c219acf4f04c3441a435a17cc1fe5e7e011e71433c9786825f6243f259ab339d",
+      "bytes": 9041
+    },
+    {
+      "file": "areas/pointtupper/8/141_199.r.png",
+      "before": "8d59a954c6d40d066905c635ffc660f59dddb4bf664bc85c9ea66c41c7c9f978",
+      "sha256": "fd7ab3912a6ac5588e538973900d32d71e1cc50c8e7c869b171b35958a6d0ffe",
+      "bytes": 10065
+    },
+    {
+      "file": "areas/pointtupper/cemeteries.json",
+      "before": "e23588ed90bdb2110fafae4530cd8cbf4c747b25a9ad26444381596d5f28c6e9",
+      "sha256": "2c11644a4895bb3634cb290c2fe942b901093303b9a2714c3b8d24231b86890d",
+      "bytes": 81320
+    },
+    {
+      "file": "areas/pointtupper/roads.json",
+      "before": "083ad4cad54c665ec55cefaa68a12bfad61062c98139598baaf49dbda42963e4",
+      "sha256": "b2158311c5ccd56b43e6b94f3b122b214a9c8ecbbb43a5da38df1906e0505d1e",
+      "bytes": 3982880
+    }
+  ],
+  "counts": {
+    "replaced": 7,
+    "added": 0,
+    "removed": 0,
+    "totalFiles": 7,
+    "totalBytes": 4138993
+  }
+}

@@ -59,6 +59,14 @@ if [ "${RADIO:-1}" != "0" ] && { [ -f "$AUDIO_SITE/radio.json" ] || [ -f "$AUDIO
   if [ -f "$AUDIO_SITE/calls.json" ]; then cp "$AUDIO_SITE/calls.json" "$SITE/audio/"; fi
   cp -l "$AUDIO_SITE"/*.mp3 "$SITE/audio/"
 fi
+# Drive-in cinema films: only the films tools/build_drive_in_videos.py marked public (data/video/site/).
+VIDEO_SITE="${VIDEO_SITE:-$ROOT/data/video/site}"
+if [ "${VIDEO:-1}" != "0" ] && [ -d "$VIDEO_SITE" ] && { [ -f "$VIDEO_SITE/videos.json" ] || [ -f "$VIDEO_SITE/videos-just.json" ]; } && compgen -G "$VIDEO_SITE/*.mp4" >/dev/null; then
+  mkdir -p "$SITE/video"
+  if [ -f "$VIDEO_SITE/videos.json" ]; then cp "$VIDEO_SITE/videos.json" "$SITE/video/"; fi
+  if [ -f "$VIDEO_SITE/videos-just.json" ]; then cp "$VIDEO_SITE/videos-just.json" "$SITE/video/"; fi
+  cp -l "$VIDEO_SITE"/*.mp4 "$SITE/video/"
+fi
 # The page: the same markup as the test build, inside a full document. Search engines are asked to stay away
 # while this is a preview.
 {

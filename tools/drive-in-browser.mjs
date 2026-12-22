@@ -94,7 +94,7 @@ async function openTracked(url) {
   } catch (error) { await close().catch(() => {}); throw error; }
 }
 
-// 1. Default hidden isolation (no ?drivein=1) + zero pre-download with ?drivein=1 far from lot + 1884 exclusion.
+// 1. Default published state (zero start-up chunk/video load far from lot), ?drivein=0 disable flag, and 1884 exclusion.
 {
   const p = await openTracked(`${baseOrigin}/?mode=explore&weather=clear&date=2026-10-12&hour=14&exag=1.5&demo=1`);
   try {
@@ -105,22 +105,20 @@ async function openTracked(url) {
       places: [...document.querySelectorAll('#placesList button')].map(b => b.dataset.place),
     }))()`);
     const defVideoReqs = p.requests.filter(u => u.includes('/video/') || u.includes('drive-in.ts'));
-    assert.equal(def.hasDriveIn, false, 'default page has no driveIn while DRIVE_IN_OFFERED is false');
-    assert.equal(def.hasPanel, false, 'default page mounts no #driveInPanel');
-    assert.deepEqual(defVideoReqs, [], 'default page loads no video or drive-in chunk');
-    assert.equal(def.places.includes('mabou-drive-in'), false, 'default page hides drive-in from Places');
+    assert.equal(def.hasDriveIn, false, 'drive-in 3D chunk stays unbuilt when 4.4 km away at village start');
+    assert.equal(def.hasPanel, false, 'no #driveInPanel mounted at village start');
+    assert.deepEqual(defVideoReqs, [], 'zero video/chunk requests at village start even when offered by default');
+    assert.equal(def.places.includes('mabou-drive-in'), true, 'default page registers Mabou Starlight Drive-In in Places');
 
-    // With ?drivein=1 at Mabou village (4.4 km away): still ZERO drive-in 3D chunk, ZERO videos.json, ZERO .mp4!
-    await p.navigate(`${baseOrigin}/?mode=explore&drivein=1&weather=clear&date=2026-10-12&hour=14&exag=1.5&demo=1`);
-    await waitForPage(p, `document.title === 'settled'`, 'Mabou village with ?drivein=1');
-    const far = await p.read(`(() => ({
+    // ?drivein=0 disables drive-in completely.
+    await p.navigate(`${baseOrigin}/?mode=explore&drivein=0&weather=clear&date=2026-10-12&hour=14&exag=1.5&demo=1`);
+    await waitForPage(p, `document.title === 'settled'`, 'Mabou village with ?drivein=0');
+    const off = await p.read(`(() => ({
       hasDriveIn: !!mmm.driveIn,
       places: [...document.querySelectorAll('#placesList button')].map(b => b.dataset.place),
     }))()`);
-    const farVideoReqs = p.requests.filter(u => u.includes('/video/') || u.includes('drive-in.ts'));
-    assert.equal(far.hasDriveIn, false, 'drive-in 3D chunk stays unbuilt when 4.4 km away at village start');
-    assert.deepEqual(farVideoReqs, [], 'zero video/chunk requests at village start even with ?drivein=1');
-    assert.equal(far.places.includes('mabou-drive-in'), true, '?drivein=1 registers Mabou Starlight Drive-In in Places');
+    assert.equal(off.hasDriveIn, false, '?drivein=0 disables drive-in');
+    assert.equal(off.places.includes('mabou-drive-in'), false, '?drivein=0 hides drive-in from Places');
 
     // Kept out of 1884 even with ?drivein=1.
     await p.navigate(`${baseOrigin}/?era=1884&mode=explore&drivein=1&weather=clear&date=2026-10-12&hour=14&exag=1.5&demo=1`);
@@ -131,7 +129,7 @@ async function openTracked(url) {
     }))()`);
     assert.equal(era.hasDriveIn, false, 'drive-in stays out of 1884');
     assert.equal(era.places.includes('mabou-drive-in'), false, 'drive-in Places entry stays out of 1884');
-    console.log('PASS isolation: hidden default, zero start-up load at village, and 1884 exclusion');
+    console.log('PASS isolation: zero start-up load at village, ?drivein=0 disable flag, and 1884 exclusion');
   } finally {
     await p.close();
   }
@@ -351,15 +349,74 @@ async function openTracked(url) {
     await p.shot(join(out, 'strait-dusk.png'));
 
     // Just Drive brand (?site=just on localhost): keeps named document.title, signals readiness via dataset.mmmReady,
-    // and filters out the mail-route film (where-two-rivers-meet-beat).
+    // and includes the owner-approved 5-film playlist.
     const justUrl = `${justOrigin}/pointtupper?site=just&drivein=1&at=${atStrait}&weather=clear&date=2026-10-12&hour=14&exag=1.5&hud=1&demo=1`;
     await p.send('Page.navigate', { url: justUrl });
-    await waitForPage(p, `document.documentElement.dataset.mmmReady === 'true' && !!mmm.driveIn && mmm.driveIn.snapshot().inLot && mmm.driveIn.snapshot().films.length >= 2`, 'Just Drive Strait manifest');
+    await waitForPage(p, `document.documentElement.dataset.mmmReady === 'true' && !!mmm.driveIn && mmm.driveIn.snapshot().inLot && mmm.driveIn.snapshot().films.length >= 5`, 'Just Drive Strait manifest');
     const justState = await p.read(`mmm.driveIn.snapshot()`);
     assert.equal(justState.siteId, 'strait-drive-in', 'Just Drive loads Port Hawkesbury site');
-    assert.ok(justState.films.length >= 2, 'Just Drive loads non-mail films');
-    assert.equal(justState.films.includes('where-two-rivers-meet-beat'), false, 'Just Drive filters out mail-route film');
-    console.log('PASS Strait Starlight Drive-In day/dusk & Just Drive brand filter');
+    assert.ok(justState.films.length >= 5, 'Just Drive loads all 5 approved films');
+    assert.equal(justState.films.includes('where-two-rivers-meet-beat'), true, 'Just Drive includes approved where-two-rivers-meet-beat');
+    console.log('PASS Strait Starlight Drive-In day/dusk & Just Drive 5-film manifest');
+  } finally {
+    await p.close();
+  }
+}
+
+// 4. Judique Shore Road Drive-In: 24/7 loop playback & automatic car radio tuning
+{
+  const shoreSpec = DRIVE_IN_SITES.find(s => s.id === 'judique-shore-drive-in');
+  assert.ok(shoreSpec, 'judique-shore-drive-in must exist');
+  const atShore = bayAt(shoreSpec, -4.5, DRIVE_IN_LOT.rowsV[1]);
+  const url = `${baseOrigin}/?area=judique&mode=explore&drivein=1&at=${atShore}&weather=clear&date=2026-10-12&hour=18.85&night=1&exag=1.5&hud=1&demo=1`;
+  const p = await openTracked(url);
+  try {
+    await waitForPage(p, `document.title === 'settled' && !!mmm.driveIn && mmm.driveIn.snapshot().visible && mmm.driveIn.snapshot().inLot && mmm.driveIn.snapshot().films.length >= 5`, 'Judique Shore Road drive-in');
+    await waitForPage(p, `mmm.driveIn.snapshot().playing && mmm.driveIn.snapshot().radioTuned && mmm.driveIn.snapshot().readyState >= 2`, 'Judique 24/7 loop auto-play, media ready and radio auto-tune', 120);
+    await sleep(600);
+    const state = await p.read(`(() => ({
+      snap: mmm.driveIn.snapshot(),
+      radioDial: document.querySelector('#radio b')?.textContent ?? '',
+      radioSong: document.querySelector('#radio span')?.textContent ?? '',
+      places: [...document.querySelectorAll('#placesList button')].map(b => b.dataset.place),
+    }))()`);
+    const shoreMp4Reqs = p.requests.filter(u => u.includes('.mp4'));
+    assert.equal(state.snap.siteId, 'judique-shore-drive-in', 'Shore Road Drive-In loaded');
+    assert.equal(state.snap.playback, 'loop', 'Shore Road Drive-In uses 24/7 loop mode');
+    assert.equal(state.snap.playing, true, '24/7 loop starts automatically on drive-up');
+    assert.equal(state.snap.radioTuned, true, 'car radio auto-tunes on drive-up');
+    assert.ok(state.snap.readyState >= 2, '24/7 loop video decoded frame ready');
+    assert.ok(state.snap.currentTime > 0, '24/7 loop video advancing');
+    assert.ok(shoreMp4Reqs.length >= 1, 'positive control: .mp4 fetched for 24/7 loop');
+    assert.equal(state.places.includes('judique-shore-drive-in'), true, 'Places lists Shore Road Drive-In');
+    assert.equal(state.places.includes('judique-chisholm-drive-in'), true, 'Places lists Chisholm-MacLean Drive-In');
+    assert.ok(state.radioDial.includes('99.3'), `radio chip shows 99.3 (got ${state.radioDial})`);
+    await p.shot(join(out, 'judique-shore-loop.png'));
+
+    // Verify Stop stays stopped on a 24/7 loop site (does not immediately restart at 60 Hz)
+    await p.read(`(() => { document.querySelector('#driveInPanel .diStop').click(); })()`);
+    await sleep(450);
+    const afterLoopStop = await p.read(`mmm.driveIn.snapshot()`);
+    assert.equal(afterLoopStop.playing, false, 'Stop stays stopped on a 24/7 loop site');
+    assert.equal(afterLoopStop.userStopped, true, 'userStopped latches on manual Stop');
+    assert.equal(afterLoopStop.radioTuned, false, 'Stop releases auto-tuned radio');
+    console.log('PASS Judique Shore Road Drive-In: 24/7 auto-loop, media playback, Stop latch, auto-tuned radio (99.3), and both Judique Places entries');
+
+    // Chisholm-MacLean Drive-In: verify second Judique theatre in the same area loads, auto-loops & tunes 99.5
+    const chisholmSpec = DRIVE_IN_SITES.find(s => s.id === 'judique-chisholm-drive-in');
+    assert.ok(chisholmSpec, 'judique-chisholm-drive-in must exist');
+    const atChisholm = bayAt(chisholmSpec, -4.5, DRIVE_IN_LOT.rowsV[1]);
+    await p.navigate(`${baseOrigin}/?area=judique&mode=explore&drivein=1&at=${atChisholm}&weather=clear&date=2026-10-12&hour=18.85&night=1&exag=1.5&hud=1&demo=1`);
+    await waitForPage(p, `document.title === 'settled' && !!mmm.driveIn && mmm.driveIn.snapshot().siteId === 'judique-chisholm-drive-in' && mmm.driveIn.snapshot().playing && mmm.driveIn.snapshot().radioTuned && mmm.driveIn.snapshot().readyState >= 2`, 'Judique Chisholm-MacLean drive-in loop', 120);
+    await sleep(600);
+    const cmState = await p.read(`(() => ({
+      snap: mmm.driveIn.snapshot(),
+      radioDial: document.querySelector('#radio b')?.textContent ?? '',
+    }))()`);
+    assert.ok(cmState.snap.currentTime > 0, 'Chisholm loop video advancing');
+    assert.ok(cmState.radioDial.includes('99.5'), `Chisholm radio chip shows 99.5 (got ${cmState.radioDial})`);
+    await p.shot(join(out, 'judique-chisholm-loop.png'));
+    console.log('PASS Judique Chisholm-MacLean Drive-In: 24/7 auto-loop, media playback, and auto-tuned radio (99.5)');
   } finally {
     await p.close();
   }

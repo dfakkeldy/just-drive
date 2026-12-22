@@ -112,7 +112,13 @@ def graph_sides(area,raw,plan,input):
                 along=path.project(q);pa=path.interpolate(max(0,along-.5));pb=path.interpolate(min(path.length,along+.5));dx,dy=pb.x-pa.x,pb.y-pa.y;d=math.hypot(dx,dy) or 1;nx,ny=-dy/d,dx/d
                 if nx*normal[0]+ny*normal[1]<0:nx,ny=-nx,-ny
                 owner=min((r for r in rs if r['name']==run['road']),key=lambda r:LineString(r['pts']).distance(q))
-                expected=Point(q.x+nx*(width_at(owner,q)+run['buffer']+.025+run['width']/2),q.y+ny*(width_at(owner,q)+run['buffer']+.025+run['width']/2))
+                strip=run['buffer'];station=None
+                if run.get('strips') and owner.get('correction')=='width:Reeves Street' and owner['halfWidth']==7.55:
+                    station=LineString(owner['pts']).project(q)
+                    for lo,hi,width in run['strips']:
+                        strip+=(width-strip)*min(1,max(0,(station-lo)/(hi-lo)))
+                offset=width_at(owner,q)+strip+.025+run['width']/2
+                expected=Point(q.x+nx*offset,q.y+ny*offset)
                 if expected.distance(path)>width_at(owner,q)+run['buffer']+run['width']+1:continue
                 side=(inside.x-q.x)*nx+(inside.y-q.y)*ny
                 key=('own' if side>0 else 'far')+('Driveways' if other['kind']==4 else 'Junctions')
@@ -123,7 +129,9 @@ def graph_sides(area,raw,plan,input):
                 checks[key]+=1
                 assert walk.buffer(.06).covers(expected),f'far-side junction punched a gap: {run["id"]}/{other["id"]}'
                 nearby=[s for p in pieces for s in [p['a'],p['b']] if math.dist(s['centre'],[q.x,q.y])<1.6]
-                if run['curb']=='raised' and nearby:assert all(s['lift']>=.149 for s in nearby),f'far-side driveway dropped the curb: {run["id"]}/{other["id"]}'
+                if station is not None and any(lo<=station<=hi for lo,hi in run['flush']):
+                    assert any(slab(p).buffer(.06).covers(expected) and p['a']['lift']==p['b']['lift']==0 for p in pieces),'concrete apron must be flush'
+                elif run['curb']=='raised' and nearby:assert all(s['lift']>=.149 for s in nearby),f'far-side driveway dropped the curb: {run["id"]}/{other["id"]}'
     return checks
 
 def fixtures():
