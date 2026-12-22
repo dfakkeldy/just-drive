@@ -220,7 +220,12 @@ moved the two Point Tupper rows to (-2 calls, +854 triangles, +1 geometry) on th
 most of the sidewalk strip, so the sidewalks clear fewer grass patches. The smooth tapers (#476)
 moved the desktop row to -12459 triangles; its other counts and the phone row did not change. The longer Reeves Street walks and
 the new lot pavement moved them again, to +752 triangles on the phone (3002 of sidewalk, less 2250 of cleared
-trees) and -11630 on desktop. Calls and geometries stayed the same. The twelve unmeasured rows
+trees) and -11630 on desktop. Calls and geometries stayed the same. Marking a removed building on Highland Street
+as gone (#422, d9c4ab0b) moved the two desktop `highway19-far-land` rows from +12281 to +11405 triangles (-876).
+Without that building's clearing box, a birch behind the camera returns to tile `128_127`'s near-tree batch
+(438 triangles per tree). With sidewalks off, that batch holds two birches and its bounding sphere reaches the
+camera frustum (+876 triangles). With sidewalks on, the sidewalk clears the closer birch, so the remaining birch
+is culled in the main pass. Calls (-3), geometries (-2) and the phone rows (+4178) did not change. The twelve unmeasured rows
 (animal-home, works-yard, the two West Bay quarry views) keep their request-only or
 zero deltas. The proven-delta gate checks every pair against that table. Lost-SSH measurements
 remain incomplete evidence; only a clean remote-check completion releases timing.
