@@ -91,7 +91,7 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
     snap: 0.94, grain: 0, soft: 0.035, colour: 1.12, layers: 0, haze: 1.3,
     sun: { size: 5.8, halo: 0.12, rays: 0.075 }, clouds: 0.84, stars: 0.88,
     waves: { lines: 0.55, spacing: 7, path: 0.88, mirror: 0 },
-    ink: { colour: 0x091929, near: 0.98, far: 0, trees: 0, land: 0, width: 2.5 }, lamp: 0xffda86,
+    ink: { colour: 0x091929, near: 0.98, far: 0, trees: 0, land: 0, width: 1.6 }, lamp: 0xffda86,
     finish: { shade: 0, glow: 0.04, from: 1, corners: 0.08, grain: 0 },
   },
   // The Tide in the Mine: dark green water, warm low sky, thin bright lines, light that glows.

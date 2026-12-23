@@ -317,6 +317,9 @@ function poster({installArtStyle,restyle,THREE,Finish}){
   let target=null;
   const renderer={capabilities:{},getRenderTarget:()=>target,setRenderTarget:t=>{target=t;},getDrawingBufferSize:v=>v.set(800,450)};
   const art=installArtStyle('poster',renderer,()=>({}),false);
+  const edges=art.fragment(FINAL_FRAG);
+  assert.ok(edges.includes('most = max(most, 2.0 - ra - rb)') && !edges.includes('nearest = z'),
+    'poster outlines only foreground silhouettes using their own ink mask');
   const compile=(fragmentShader,transparent=false,name='',uniforms={})=>{
     const material=new THREE.ShaderMaterial({transparent,name}),program={fragmentShader,vertexShader:'',uniforms};
     material.onBeforeCompile(program,renderer);return program.fragmentShader;

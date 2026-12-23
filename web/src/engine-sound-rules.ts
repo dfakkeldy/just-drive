@@ -70,6 +70,18 @@ export const ENGINES: Readonly<Record<EngineKind, EngineProfile>> = {
   bike: { idle: 1500, redline: 9800, pulses: 1, gears: [10.6, 18.1, 25.7, 34.8, 45.3], wave: 'square', level: .42, bright: 9, tyres: .7 },
 };
 
+// One four-stroke cycle with a slightly uneven exhaust pulse. Earlier shifts and
+// less upper harmonic energy keep the engine under the music, also with a saved volume.
+export const TOURING_ENGINE: EngineProfile = {
+  idle: 720, redline: 5600, pulses: 2, gears: [12, 21, 31, 42, 55], upshift: .78,
+  wave: 'custom', train: { lump: [1, .53, .86, .58], skew: [0, .022, -.012, .01], decay: .96 },
+  level: .21, bright: 1.6, upper: 0, ceiling: 470, rasp: 2.4, tyres: .78,
+};
+export const GT_ENGINE: EngineProfile = {
+  ...TOURING_ENGINE, redline: 6800, gears: [17, 29, 42, 55, 69, 87], upshift: .88,
+  level: .26, ceiling: 620, bright: 2.1, tyres: .9,
+};
+
 /** The garage id of a motor, or null for the horse (hooves have their own sound, horse-sound.ts) and anything unknown. */
 export function engineKind(id: string): EngineKind | null {
   return isMotorKind(id) ? id : null;

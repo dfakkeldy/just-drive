@@ -45,11 +45,20 @@ It starts in the right lane at the northeast end of the Mabou River bridge.
 Use `astra=highway19-back` to start a kilometre farther along Highway 19, facing the bridge.
 Press V or tap View to switch between the seat and chase cameras.
 
-This opt-in drive uses a clear October afternoon, warmer light and passing traffic.
-The asphalt follows the first 1,000 metres of the surveyed highway.
-Trees use the same surveyed positions with different branch shapes near the drive.
-The car has working instruments in this stretch. Full detail also draws the road behind you in the mirror.
-Phone detail uses simpler trees and one camera. Open the ordinary game link to leave the study.
+The touring car starts on a clear October afternoon with passing traffic. Today adds warmer light,
+worn asphalt and roadside trees along the surveyed kilometre. Use `style=poster` for the print look.
+The touring car has a right-hand wheel. Full detail draws the road behind you in the mirror.
+Phone detail uses simpler trees and one camera. Turn **Show FPS** on or off in Settings.
+
+Choose **Race the Mabou GT** in Settings or add `&race=1` to the link. The GT has a left-hand
+wheel and a clear road. The clock starts when you move. Stay on the highway for one kilometre.
+Press R or tap Reset to retry. Settings lets you reverse the course or return to the touring car.
+The game saves your best time for each direction in this browser.
+
+To slide on pavement, turn above 36 km/h and tap Space. On a phone, hold GO and BRAKE
+together briefly as you steer, then release BRAKE. You can also lift off the throttle on
+the way into a bend and accelerate hard as the car turns. Use power to hold the slide.
+Steer against it and ease off the throttle to straighten up.
 
 ## Airport drag races
 

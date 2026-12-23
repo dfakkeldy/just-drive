@@ -102,4 +102,85 @@ try {
     assert.equal(await read('mmm.vehicle.car.root.visible'), true);
     assert.deepEqual(page.errors, []);
   }
+  // Test both launch directions, low detail touch controls, a finished run, and a standing restart.
+  for (const [low, poster] of [[false, false], [false, true], [true, true]]) {
+    const tag = (low ? 'gt-phone-' : 'gt-full-') + (poster ? 'poster' : 'today');
+    const width = low ? 844 : 1440, height = low ? 390 : 810;
+    await send('Emulation.setDeviceMetricsOverride', { mobile:low, width, height, deviceScaleFactor:1 });
+    await send('Emulation.setTouchEmulationEnabled', { enabled:low });
+    const url = new URL(base);
+    url.searchParams.set('astra', low ? 'highway19' : 'highway19-back');
+    url.searchParams.set('style', poster ? 'poster' : 'today');
+    url.searchParams.set('race','1');
+    url.searchParams.delete('hud');
+    await page.navigate(url.href);
+    assert.ok(await read('mmm.vehicle.car.root.name === "Mabou GT" && mmm.sprint19.state === "ready"'));
+    assert.ok(await read('document.getElementById("hud").textContent.includes("fps") && !document.getElementById("sprint19").hidden'));
+    await page.shot(out + '/' + tag + '.png');
+    assert.equal(await read('mmm.low'), low);
+    if (!low) assert.equal(await read('mmm.trees.fadeEnd'), poster ? 155 : 75);
+    const press = async (id, code, ms) => {
+      if (low) {
+        const point = await read(`(()=>{const r=document.getElementById('${id}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+        await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+        await sleep(ms);
+        await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      } else { await key(code,true); await sleep(ms); await key(code,false); }
+    };
+    await press('tcGo','KeyW',450);
+    assert.ok(await read('mmm.sprint19.state==="running" && mmm.vehicle.speed>0'));
+    await read(`(async()=>{
+      const {lane}=await import('/src/highway19/stretch.ts');
+      const m=mmm,v=m.vehicle,p=m.sprint19,reverse=p.reverse;
+      const {maxSteer, wheelbase, gripLock, cornering}=v.spec;
+      window.sprintDrive = () => {
+        for(let i=0;i<60 && p.state!=='finish' && p.state!=='invalid';i++){
+          const look=Math.max(6,v.speed*.63), at=p.road.alongAt(v.x,v.z);
+          const aim=lane(p.road,at+(reverse?-look:look),reverse);
+          const extra=Math.max(0,p.distance+look-1000);
+          aim.x+=extra*Math.sin(aim.heading); aim.z-=extra*Math.cos(aim.heading);
+          const angle=Math.atan2(aim.x-v.x,v.z-aim.z)-v.heading;
+          const lock=Math.min(maxSteer,Math.atan(wheelbase*cornering*gripLock*9.81/Math.max(4,v.speed*v.speed)));
+          const steer=Math.max(-1,Math.min(1,Math.atan2(2*wheelbase*Math.sin(angle),look)/lock));
+          m.driveVehicle(1/120,{throttle:v.speed<44?1:v.speed>45?-.3:0,steer,handbrake:false,touch:${low}});
+        }
+        return {state:p.state,elapsed:p.elapsed,best:p.best,peak:p.peak,distance:p.distance,speed:v.speed};
+      };
+    })()`);
+    let result;
+    for(let i=0;i<110;i++){
+      result=await read('window.sprintDrive()');
+      if(result.state!=='running' && result.state!=='ready')break;
+      await read('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+    }
+    console.log(tag, result);
+    await page.shot(out + '/' + tag + '-end.png');
+    assert.equal(result.state,'finish');
+    assert.ok(result.elapsed > 15 && result.elapsed < 32 && result.peak > 155);
+    assert.ok(await read('mmm.sprint19.best > 0 && mmm.sprint19.best <= mmm.sprint19.elapsed && Number(localStorage.getItem(mmm.sprint19.key)) === mmm.sprint19.best'));
+    await press('tcReset','KeyR',80);
+    await sleep(600);
+    assert.ok(await read('mmm.sprint19.state === "ready" && mmm.sprint19.elapsed === 0 && Math.abs(mmm.vehicle.speed)<.1'));
+    if (low) {
+      // Use the actual multi-touch controls, including the two-pedal handbrake.
+      const [go,steer,brake] = await read(`['tcGo','tcSteer','tcBrake'].map((name,id)=>{
+        const r=document.getElementById(name).getBoundingClientRect();
+        return {x:r.x+r.width/2,y:r.y+r.height/2,id:id+1};
+      })`);
+      const touch = (type,...touchPoints) => send('Input.dispatchTouchEvent',{type,touchPoints});
+      await touch('touchStart',go);
+      for (let i=0;i<100 && !await read('mmm.vehicle.speed>17');i++) await sleep(50);
+      assert.ok(await read('mmm.vehicle.speed>17'));
+      await touch('touchStart',go,steer);
+      steer.x-=45;
+      await touch('touchMove',go,steer);
+      await touch('touchStart',go,steer,brake);
+      for (let i=0;i<30 && !await read('mmm.vehicle.drift.angle<-.12');i++) await sleep(40);
+      assert.ok(await read('mmm.vehicle.drift.active && mmm.sprint19.slide>0'));
+      await touch('touchEnd');
+      for (let i=0;i<50 && await read('mmm.vehicle.drift.active');i++) await sleep(50);
+      assert.equal(await read('mmm.vehicle.drift.active'),false);
+    }
+    assert.deepEqual(page.errors, []);
+  }
 } finally { await page.close(); }

@@ -7,7 +7,7 @@ import type { Terrain } from './terrain';
 /** Set by main.ts before the trees are made. `leafy` is a test (?leaves=1): crowns get light and dark leaf clumps, and a
  * warm glow where the sun is behind them. `art`: an art style paints the leaves. `oneSample`: the picture has one sample for each pixel (finish-choice.ts).
  * (Not an import of that choice: tools/art-shots.sh --stats runs this file alone.) */
-export const treeLook = { leafy: false, oneSample: false, art: false };
+export const treeLook = { poster: false, leafy: false, oneSample: false, art: false };
 
 const TILE = 256;   // metres: tree tiles match the level 8 terrain tiles
 const RECORD = 8;
@@ -368,6 +368,11 @@ export class Trees {
   private nearMaterial: THREE.MeshLambertMaterial;
   private farDepth: THREE.MeshDepthMaterial;
   private nearDepth: THREE.MeshDepthMaterial;
+  // Keep the shader, instance lists and shadow pass on the same distances.
+  // The longer dissolve lets Poster reuse a split for five metres of travel.
+  private readonly splitStep = treeLook.poster ? 5 : 3;
+  private readonly fadeStart = treeLook.poster ? 105 : 45;
+  private readonly fadeEnd = treeLook.poster ? 155 : 75;
   private frame = 0;
   private active = 0;
   count = 0;
@@ -421,7 +426,7 @@ export class Trees {
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vec4 treeBase = modelMatrix * instanceMatrix * vec4(0.0, 0.5, 0.0, 1.0);
-        vTreeFade = smoothstep(45.0, 75.0, distance(treeEye, treeBase.xyz));
+        vTreeFade = smoothstep(${this.fadeStart}.0, ${this.fadeEnd}.0, distance(treeEye, treeBase.xyz));
         vTreeWorld = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
       `);
       // The shadow map has no MSAA. Its fixed world pattern stays attached to the tree.
@@ -518,16 +523,16 @@ export class Trees {
         }
       }
     };
-    material.customProgramCacheKey = () => `tree-layers-3-${near}-${depth}${cover ? '-winter' : ''}`;
+    material.customProgramCacheKey = () => `tree-layers-3-${this.fadeStart}-${this.fadeEnd}-${near}-${depth}${cover ? '-winter' : ''}`;
   }
 
   // Repack only tiles at the eye, and only after moving. Distant trees keep one cheap draw.
   private split(t: TreeTile, eye: THREE.Vector3) {
-    if (Math.hypot(eye.x - t.splitX, eye.y - t.splitY, eye.z - t.splitZ) < 3) return;
+    if (Math.hypot(eye.x - t.splitX, eye.y - t.splitY, eye.z - t.splitZ) < this.splitStep) return;
     const distance = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE),
       Math.max(t.z - eye.z, 0, eye.z - t.z - TILE));
-    if (distance > 80 && !t.detail) return;
-    t.splitX = eye.x; t.splitY = eye.y; t.splitZ = eye.z; t.detail = distance <= 80;
+    if (distance > this.fadeEnd + 5 && !t.detail) return;
+    t.splitX = eye.x; t.splitY = eye.y; t.splitZ = eye.z; t.detail = distance <= this.fadeEnd + 5;
     for (const b of t.batches) {
       // Beyond the dissolve, use the original opaque shader in both passes.
       b.far.material = t.detail ? this.farMaterial : this.material;
@@ -537,11 +542,11 @@ export class Trees {
       for (let i = 0; i < m.length / 16; i++) {
         const o = i * 16;
         const d = Math.hypot(m[o + 12] - eye.x, m[o + 13] + m[o + 5] * 0.5 - eye.y, m[o + 14] - eye.z);
-        if (d >= 42) {
+        if (d >= this.fadeStart - this.splitStep) {
           (b.far.instanceMatrix.array as Float32Array).set(m.subarray(o, o + 16), far * 16);
           (b.far.instanceColor!.array as Float32Array).set(c.subarray(i * 3, i * 3 + 3), far++ * 3);
         }
-        if (d <= 78) {
+        if (d <= this.fadeEnd + this.splitStep) {
           if (!b.near) {
             const shape = this.shapes.indexOf(b.far.geometry);
             b.near = new THREE.InstancedMesh(this.nearShapes[shape], this.nearMaterial, m.length / 16);

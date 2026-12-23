@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ENGINES, engineKind, engineState, engineWave, gearFor, tyreState, voicePulses, RADIO_DUCK, OUTPUT_TRIM, RASP, UPPER, SPLASH_GAIN, SPLASH_DUCK } from '../web/src/engine-sound-rules.ts';
+import { TOURING_ENGINE, GT_ENGINE, ENGINES, engineKind, engineState, engineWave, gearFor, tyreState, voicePulses, RADIO_DUCK, OUTPUT_TRIM, RASP, UPPER, SPLASH_GAIN, SPLASH_DUCK } from '../web/src/engine-sound-rules.ts';
 import { WASHBOARD_WAVE } from '../web/src/defects.ts';
 import { DEFAULT_ENGINE_VOLUME, EngineSound, saveEngineVolume, savedEngineVolume } from '../web/src/engine-sound.ts';
 import { DEFAULT_HOOF_VOLUME } from '../web/src/horse-sound.ts';
@@ -229,6 +229,12 @@ ok(DEFAULT_ENGINE_VOLUME === .25, `default engine volume is 0.25 (got ${DEFAULT_
 ok(DEFAULT_HOOF_VOLUME === .7, `default hoof volume stays 0.7 independent of engine default (got ${DEFAULT_HOOF_VOLUME})`);
 ok(DEFAULT_ENGINE_VOLUME * OUTPUT_TRIM * RADIO_DUCK < .1, 'at the default volume, engine sound sits clearly under the radio');
 
+for (const profile of [TOURING_ENGINE, GT_ENGINE]) {
+  const cruise = { speed: 25, throttle: .25, grade: 0, towing: false, airborne: false };
+  const old = engineState(ENGINES.car, cruise, 1), quiet = engineState(profile, cruise, 1);
+  ok(quiet.gain < .6 * old.gain && quiet.frequency < old.frequency, 'Just Drive cruises more quietly at a lower pitch');
+  ok(quiet.cutoff < 700 && profile.upper === 0 && profile.train?.lump.length === 2 * profile.pulses, 'damped four-stroke sound');
+}
 // Wiring (source): no context before a tap, suspended when hidden and when not driving, silenced at an ending.
 {
   const sound = read('web/src/engine-sound.ts'), main = read('web/src/main.ts');
@@ -256,7 +262,7 @@ ok(DEFAULT_ENGINE_VOLUME * OUTPUT_TRIM * RADIO_DUCK < .1, 'at the default volume
   ok(/glide\(g\.voice\.frequency, e\.voice\)/.test(sound), 'the voice plays the cycle rate (e.voice), not the firing rate');
   ok(/g\.upperGain\?\.gain\.setValueAtTime\(p\.upper \?\? UPPER, t\)/.test(sound), 'each motor sets its own octave-up gain');
   ok(/g\.raspFilter\.frequency\.setTargetAtTime\(e\.rasp, t, GLIDE\)/.test(sound), 'the rasp follows the profile\'s centre');
-  ok(/frequency: this\.graph \? \+\(this\.graph\.voice\.frequency\.value \* \(this\.kind \? voicePulses\(ENGINES\[this\.kind\]\) : 1\)\)/.test(sound), 'the snapshot reports the firing rate');
+  ok(/frequency: this\.graph \? \+\(this\.graph\.voice\.frequency\.value \* \(this\.kind \? voicePulses\(this\.kind === 'car' \? this\.carVoice : ENGINES\[this\.kind\]\) : 1\)\)/.test(sound), 'the snapshot reports the firing rate');
   ok((sound.match(/createOscillator\(/g) ?? []).length === 3, 'no extra oscillators: voice, upper, and the tyre pulse');
 }
 

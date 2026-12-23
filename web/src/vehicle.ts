@@ -1260,6 +1260,7 @@ export class Vehicle {
     let v = Math.hypot(vf, vl);
     g.speed = vf > 0 ? v : 0; g.surface = surf.name; g.mu = surf.mu * skip * snowGrip; g.towed = !!this.towLoad;
     if (!d.active) {
+      if (spec.rearDrive) g.turn = vf * Math.tan(this.steerAngle) / this.spec.wheelbase;
       const side = d.begins(spec, input, g);
       if (!side) return false;
       d.begin(side, input.handbrake ? 'handbrake' : 'lift', slideAngle(vf, vl), this.x, this.z, input.steer);

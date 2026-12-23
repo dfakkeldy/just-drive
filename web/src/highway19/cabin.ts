@@ -46,7 +46,7 @@ function wheel(low: boolean) {
 
 // A right-hand-drive interior in metres from the driver's eye, used only in seat view.
 // Batching the stitched trim and vents keeps them to one draw on the phone.
-function dashboard(full: boolean) {
+function dashboard(full: boolean, gt: boolean) {
   const m = new Mesher();
   m.box(-.33, -.445, -1.08, 2.45, .39, .38, dash, false);
   for (const side of [-1, 1]) {
@@ -79,10 +79,10 @@ function dashboard(full: boolean) {
   m.at(0, 0, 0);
   m.box(-.16, .576, -.718, 4.4, .151, .33, hide, false);
   m.box(-.16, .495, -.852, 4.4, .035, .048, black);
-  m.box(-.27, -.252, -1.48, 1.78, .024, .575, [.38, .37, .34], false);
+  m.box(-.27, -.252, -1.48, 1.78, .024, .575, gt ? [.60,.029,.013] : [.38, .37, .34], false);
   for (const s of [-1, 1]) {
     m.at(-.27 + s * .64, -.24, -1.48, s * -.16);
-    m.box(0, 0, 0, .033, .008, .544, [.47, .46, .45]);
+    m.box(0, 0, 0, .033, .008, .544, gt ? [.75,.044,.018] : [.47, .46, .45]);
   }
   m.at(0, 0, 0);
   m.box(-.25, -.224, -1.26, 1.73, .018, .08, black);
@@ -99,14 +99,17 @@ function dashboard(full: boolean) {
   return trim(m);
 }
 
-export function cockpit(low: boolean, scene: THREE.Scene, renderer: THREE.WebGLRenderer, terrain: Terrain, car: THREE.Group) {
+export function cockpit(low: boolean, scene: THREE.Scene, renderer: THREE.WebGLRenderer, terrain: Terrain, car: THREE.Group, gt: boolean) {
   const cabin = new THREE.Group(), column = new THREE.Group(), steering = wheel(low);
   cabin.name = 'Highway 19 driver';
-  const read = instruments(cabin);
+  const read = instruments(cabin, gt);
   column.rotation.x = -.16;
   column.position.copy(steering.position); steering.position.set(0, 0, 0);
   column.add(steering);
-  cabin.add(dashboard(!low), column);
+  // Mirror only the shell for left-hand drive. Text and wheel rotation stay readable.
+  const shell = dashboard(!low, gt);
+  if (gt) shell.scale.x = -1;
+  cabin.add(shell, column);
   const mirror = low ? null : new THREE.WebGLRenderTarget(384, 96, {
     type: renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
       ? THREE.HalfFloatType : THREE.UnsignedByteType,
@@ -114,7 +117,7 @@ export function cockpit(low: boolean, scene: THREE.Scene, renderer: THREE.WebGLR
   const rear = new THREE.PerspectiveCamera(21, 4, .45, 400000);
   if (mirror) {
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(.284, .071), new THREE.MeshBasicMaterial({ map: mirror.texture }));
-    glass.position.set(-.528, .345, -.777);
+    glass.position.set(gt ? .528 : -.528, .345, -.777);
     mirror.texture.repeat.x = -1; mirror.texture.offset.x = 1;
     cabin.add(glass);
   }
@@ -140,6 +143,15 @@ export function cockpit(low: boolean, scene: THREE.Scene, renderer: THREE.WebGLR
       }
       cabin.position.copy(camera.position);
       cabin.quaternion.copy(camera.quaternion);
+      // Show the centre console in landscape. Keep the instruments clear of the
+      // touch pedals in portrait and keep the driver eye over its actual seat.
+      const sideways = (gt ? -1 : 1) * (.026 + .133 * THREE.MathUtils.smoothstep(camera.aspect, .55, 1.64));
+      const raise = low ? .081 * (1 - THREE.MathUtils.smoothstep(camera.aspect, .52, .94)) : 0;
+      cabin.translateX(sideways);
+      cabin.translateY(raise);
+      // The wheel sits closer to the driver than the gauges. Keep their projected centres aligned.
+      column.position.x = sideways * (.565 / .77 - 1);
+      column.position.y = -.347 + raise * (.565 / .77 - 1);
       if (!reducedMotion) {
         cabin.rotateX(vehicle.car.body.rotation.x * .5);
         cabin.rotateZ(vehicle.car.body.rotation.z * .55);

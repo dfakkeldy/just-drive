@@ -16,6 +16,8 @@
 
 /** Per-vehicle drift numbers (VehicleSpec.drift). Angles in radians, speeds in m/s. Absent: the ride never drifts. */
 export interface DriftSpec {
+  /** Rear-wheel drive can break traction when power returns mid-corner. */
+  readonly rearDrive?: boolean;
   /** The slide angle held with full throttle and HOLD_STEER of counter-steer; the swing an entry gives. */
   readonly angle: number;
   /** The widest slide angle. */
@@ -156,6 +158,7 @@ export class Drift {
   /** A flick armed to this side (+1, -1; 0 none) for armedFor seconds; spoiled when the catch came before the power. */
   private armed = 0; private armedFor = 0; private spoiled = false; private powerFor = 0;
   private swing = 0;
+  private powerReturn = false;
   /** The counter-steer the hold reads (0 to 1): up at once, down over HANDS seconds. */
   private hands = 0;
   /** Seconds and metres of the slide so far (the meter reads them). */
@@ -178,6 +181,7 @@ export class Drift {
 
   /** Every grounded step, sliding or not: a lift-off entry needs to know when the throttle was last held. */
   watch(c: DriftControls, dt: number): void {
+    this.powerReturn = c.throttle >= .8 && this.sinceThrottle >= .12 && this.sinceThrottle <= .85;
     this.sinceThrottle = c.throttle >= LIFT_FROM ? 0 : this.sinceThrottle + dt;
     const hard = Math.abs(c.steer) >= LIFT_STEER ? Math.sign(c.steer) : 0;
     this.flick = 0;
@@ -198,6 +202,10 @@ export class Drift {
     if (this.active || !(g.speed > 0) || c.steer === 0) return 0;
     const loose = looseSurface(g.surface), slower = g.towed ? 1 / TOWED_SPEED : 1;
     if (c.handbrake && !c.held && !this.spent && Math.abs(c.steer) >= HANDBRAKE_STEER && g.speed >= (loose ? spec.looseSpeed : spec.firmSpeed) / slower) return Math.sign(c.steer);
+    // A deliberate lift and reapplication of power, with the front tyres
+    // already loaded, can break rear grip. A straight launch cannot.
+    if (spec.rearDrive && !c.handbrake && !c.held && !g.towed && this.powerReturn && g.speed >= spec.liftSpeed &&
+        g.speed < 35 && Math.abs(c.steer) > .56 && g.turn * Math.sign(c.steer) * g.speed > .45 * g.mu * G) return Math.sign(c.steer);
     if (!Drift.learned || !loose || c.handbrake || g.speed < spec.liftSpeed / slower) { this.armed = 0; return 0; }
     // The flick, off the throttle, arms it on the side of the second turn; nothing changes yet.
     if (this.flick && this.sinceThrottle > 0 && this.sinceThrottle <= LIFT_SECONDS && c.throttle <= LIFT_OFF && c.throttle >= LIFT_BRAKE) {
@@ -226,6 +234,12 @@ export class Drift {
     const counter = clamp(-c.steer * this.side, 0, 1);
     this.hands = counter >= this.hands ? counter : this.hands + (counter - this.hands) * (1 - Math.exp(-dt / HANDS));
     let target = holdAngle(spec, c, this.side, g.surface, g.towed, -this.hands * this.side);
+    if (spec.rearDrive) {
+      // Power opens the slide. Counter-steer balances the yaw, then unwinds
+      // it at full opposite lock. Lifting off lets the rear tyres hook up.
+      const demand = clamp(c.throttle, 0, 1) * clamp(1 + .42 * c.steer * this.side - .65 * this.hands, 0, 1.42);
+      target = Math.min(spec.maxAngle, spec.angle * demand * (looseSurface(g.surface) ? 1.24 : 1));
+    }
     if (this.swing > 0) {
       // The swing: the tail goes out to the spec angle on its own.
       target = Math.max(target, spec.angle * (looseSurface(g.surface) ? 1 : FIRM_HOLD) * towed);
@@ -241,6 +255,12 @@ export class Drift {
     // would turn it: a slide never makes the car run wide of the line the driver steers.
     const carve = spec.carve * grip * Math.min(1, next / spec.angle) / Math.max(g.speed, 4);
     m.pathRate = this.side * Math.max(carve, g.turn * this.side);
+    if (spec.rearDrive) {
+      // Keep enough front grip to steer out. Share tyre force with braking.
+      const gripRate = grip * spec.carve / Math.max(g.speed, 4);
+      const front = clamp(g.turn, -gripRate, gripRate);
+      m.pathRate = (.58 * front + .42 * this.side * carve) * (1 - .35 * Math.max(0, -c.throttle));
+    }
     m.scrub = spec.scrub * grip * Math.sin(next);
     this.angle = m.angle;
     this.seconds += dt; this.length += g.speed * dt; this.peak = Math.max(this.peak, next);
