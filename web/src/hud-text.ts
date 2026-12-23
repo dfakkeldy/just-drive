@@ -29,8 +29,8 @@ export function hudLine(s: HudState): string {
   const rate = s.debugFps ? `   ${s.fps.toFixed(0)} fps` : '';
   const hints = s.hintsHidden ? '' : s.padHelp || s.driveHelp || (!s.mailMode ? s.help : '\nWASD/arrows: drive · space: brake · M/E: mail · C: photo · Esc/P: pause · Enter: end shift\nH: horn · R: road · V: seat · F: drone');
   if (s.mode === 'drive') {
-    text = `${speedReadout(s.speed, s.touchDevice && s.mailMode ? s.activeTouchSpeedLimit : 0)}   ${s.roadName}${s.touchDevice ? '' : `   ${s.surfaceName}`}${s.airborne ? '   AIR' : ''}` +
-      (s.touchDevice ? `${rate}${s.jumpLine}` : rate + hints + (s.airLine || ''));
+    text = `${speedReadout(s.speed, s.touchDevice && s.mailMode ? s.activeTouchSpeedLimit : 0)}${s.touchDevice ? rate : ''}   ${s.roadName}${s.touchDevice ? '' : `   ${s.surfaceName}`}${s.airborne ? '   AIR' : ''}` +
+      (s.touchDevice ? s.jumpLine : rate + hints + (s.airLine || ''));
   } else if (s.drone) {
     text = s.drone + (s.touchDevice ? '' : rate);
   } else {

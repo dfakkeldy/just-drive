@@ -45,11 +45,44 @@ It starts in the right lane at the northeast end of the Mabou River bridge.
 Use `astra=highway19-back` to start a kilometre farther along Highway 19, facing the bridge.
 Press V or tap View to switch between the seat and chase cameras.
 
-This opt-in drive uses a clear October afternoon, warmer light and passing traffic.
-The asphalt follows the first 1,000 metres of the surveyed highway.
-Trees use the same surveyed positions with different branch shapes near the drive.
-The car has working instruments in this stretch. Full detail also draws the road behind you in the mirror.
-Phone detail uses simpler trees and one camera. Open the ordinary game link to leave the study.
+The touring car starts on a clear October afternoon with passing traffic. Today adds warmer light,
+worn asphalt and roadside trees along the surveyed kilometre. Use `style=poster` for the print look.
+The touring car has a right-hand wheel. Full detail draws the road behind you in the mirror.
+Phone detail uses simpler trees and one camera. Turn **Show FPS** on or off in Settings.
+
+Choose **Race the Mabou GT** in Settings or add `&race=1` to the link. The GT has a left-hand
+wheel and a clear road. The clock starts when you move. Stay on the highway for one kilometre.
+Press R or tap Reset to retry. Settings lets you reverse the course or return to the touring car.
+The game saves your best time for each direction in this browser.
+
+To slide on pavement, turn above 36 km/h and tap Space. On a phone, hold GO and BRAKE
+together briefly as you steer, then release BRAKE. You can also lift off the throttle on
+the way into a bend and accelerate hard as the car turns. Use power to hold the slide.
+Steer against it and ease off the throttle to straighten up.
+
+## Crash Drive
+
+Choose **Crash Drive** in Settings in single-player Just Drive, or open
+`?mode=explore&crash=1` on a modern map. The GT starts in chase view with traffic.
+Hard impacts bend the panels on both cars. A damaged GT loses speed.
+
+Hit an ordinary house squarely at speed to break through a wall. Each wall takes energy,
+so a car can stop inside. The holes stay open in up to 32 houses at a time.
+Special landmarks and job sites keep their
+own collisions. Press R or tap Reset to repair the car and restore the houses. The damage
+lasts for this visit only. It never affects a mail career.
+
+### Where to make a change
+
+Keep driving rules common to all areas. The GT, crash forces and body panels live in
+`web/src/gameplay/`. The same car uses the existing `vehicle.ts` and `drift-rules.ts`
+in every area. A spring grid models the body panels. The wheels and contact footprint
+stay rigid.
+
+`web/src/area.ts` selects the map and its features. `web/src/areas/` connects survey
+geometry to the shared rules. The Highway 19 study owns its course, scenery and stopwatch.
+`web/src/mail/` connects deliveries, shifts and wear to the map and vehicle. Keep mail
+penalties out of the driving model. The LS5 simulator has its own build and controller.
 
 ## Airport drag races
 

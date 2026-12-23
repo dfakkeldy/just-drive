@@ -65,7 +65,8 @@ const mutants = [
   ['day card loses stop count', '${this.done}/${this.stops} STOPS', 'STOPS', 'shift'],
   ['tally loses customer count', 'Customers ${this.customers}/${this.total}', 'Customers', 'mail'],
   ['HUD ignores controller', 's.padHelp || s.driveHelp ||', 's.driveHelp ||', 'hud-text'],
-  ['phone HUD gets it', "(s.touchDevice ? `${rate}${s.jumpLine}`", "(s.touchDevice && !s.padHelp ? `${rate}${s.jumpLine}`", 'hud-text'],
+  ['phone HUD gets it', 's.touchDevice ? s.jumpLine :', 's.touchDevice && !s.padHelp ? s.jumpLine :', 'hud-text'],
+  ['controller hides phone FPS', "s.touchDevice ? rate : ''", "s.touchDevice && !s.padHelp ? rate : ''", 'hud-text'],
 ];
 try {
   for (const mutant of [null, ...(process.argv.includes('--mutations') ? mutants : [])]) {

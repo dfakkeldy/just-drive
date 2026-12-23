@@ -8,7 +8,7 @@ import type { Terrain } from './terrain';
 import type { Vehicle } from './vehicle';
 
 type Pt = readonly [number, number];
-type Car = {
+export type TrafficCar = {
   mesh: THREE.Mesh; path: SceneRoad; along: number; speed: number; active: boolean; solid: Solid; solids: Solid[];
   /** Metres right of the centre line (LANE in the lane); less while easing past a stopped player. */
   side: number; held: number; passing: boolean; waited: number; passAt: number;
@@ -16,6 +16,13 @@ type Car = {
   y: number; placedAt: number;
 };
 /** A side road that meets the highway: where on the path, the meeting point, and the side road's direction away from it. */
+type Car = TrafficCar;
+export interface CrashResponse {
+  resolve(body: Parameters<typeof pushOut>[0], other: Car): boolean;
+  move(other: Car, dt: number): boolean;
+  settled(other: Car): boolean;
+  recycle(other: Car): void;
+}
 type Junction = { along: number; x: number; z: number; sx: number; sz: number };
 
 const LANE = 1.65, CRUISE = 12, JOIN = 5, PATIENCE = 6, QUEUE = 40;
@@ -155,6 +162,7 @@ export interface TrafficOther {
 }
 /** Small fixed pool on the highways. Cars keep the right lane, stop at a road's end, and recycle out of sight. */
 export class AmbientTraffic {
+  crashes?: CrashResponse;
   readonly group = new THREE.Group();
   /** Forward then reverse of each chain, in pairs. */
   readonly paths: SceneRoad[] = [];
@@ -242,10 +250,11 @@ export class AmbientTraffic {
         const far = Math.hypot(c.solid.x - player.x, c.solid.z - player.z);
         const seen = this.inView(c.solid.x, c.y, c.solid.z, Math.min(DRIFT_MAX, DRIFT * Math.abs(c.along - c.placedAt)));
         // Out of the camera, a car at its road's end (where it waits) or far away goes back to the pool.
-        if (!seen && (c.along > c.path.cumulative[c.path.cumulative.length - 1] - 25 || far > 650)) { c.active = c.mesh.visible = false; }
+        if (!seen && (c.along > c.path.cumulative[c.path.cumulative.length - 1] - 25 || (far > 45 && this.crashes?.settled(c)) || far > 650)) { c.active = c.mesh.visible = false; }
         // A far car out of view is not stood on the ground (no far tile read), so it is hidden: never a still copy left behind.
         else { if (seen || far < NEAR) this.place(c); else c.mesh.visible = false; continue; }
       }
+      this.crashes?.recycle(c);
       // One bounded attempt per frame and slot, independent of road network size.
       const n = this.cursor++, path = this.paths[n % this.paths.length], pose = this.pose;
       const along = 20 + ((n * 97) % Math.max(1, path.cumulative[path.cumulative.length - 1] - 60));
@@ -339,7 +348,7 @@ export class AmbientTraffic {
     c.mesh.rotation.set(0, Math.PI / 2 - heading, nose === null || tail === null ? 0 : Math.atan2(nose - tail, 2.8), 'YXZ');
   }
   resolve(body: Parameters<typeof pushOut>[0]): void {
-    for (const c of this.cars) if (c.active && c.mesh.visible) pushOut(body, c.solids);
+    for (const c of this.cars) if (c.active && c.mesh.visible && !this.crashes?.resolve(body,c)) pushOut(body, c.solids);
   }
   step(dt: number, player: Vehicle): void {
     if (!this.live) return;
@@ -347,7 +356,7 @@ export class AmbientTraffic {
     const moveX = Number.isFinite(this.lastX) ? (player.x - this.lastX) / dt : 0, moveZ = Number.isFinite(this.lastZ) ? (player.z - this.lastZ) / dt : 0;
     this.lastX = player.x; this.lastZ = player.z;
     for (const c of this.cars) {
-      if (!c.active) continue;
+      if (!c.active || this.crashes?.move(c,dt)) continue;
       const fx = Math.sin(c.solid.heading), fz = -Math.cos(c.solid.heading);
       let target = CRUISE, side = LANE;
       // The player ahead: measured across the road from the centre line at the player, so a curve neither hides a
@@ -380,6 +389,12 @@ export class AmbientTraffic {
       } else { c.passing = false; c.held = 0; }
       // Keep a gap behind the next car in the same lane.
       for (const o of this.cars) {
+        if (this.crashes?.settled(o)) {
+          const dx=o.solid.x-c.solid.x, dz=o.solid.z-c.solid.z;
+          const gap=dx*fx+dz*fz;
+          if (gap>0 && gap<32 && Math.abs(dz*fx-dx*fz)<CLEAR) target=Math.min(target,Math.max(0,(gap-8)*.5));
+          continue;
+        }
         const gap = o.along - c.along;
         if (o !== c && o.active && o.path === c.path && gap > 0 && gap < 32) target = Math.min(target, Math.max(0, (gap - 12) * .5));
       }

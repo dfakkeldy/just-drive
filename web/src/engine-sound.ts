@@ -12,7 +12,7 @@
 // LOW detail drops the upper voice and the rasp: two sources and three filters (with the splash lowpass) in all.
 // The context is suspended (no CPU, no sound) while the page is hidden, off the road, indoors or at an ending.
 
-import { ENGINES, OUTPUT_TRIM, RADIO_DUCK, SPLASH_DUCK, SPLASH_GAIN, UPPER, engineKind, engineState, engineWave, tyreState, voicePulses, type EngineKind } from './engine-sound-rules';
+import { ENGINES, OUTPUT_TRIM, RADIO_DUCK, SPLASH_DUCK, SPLASH_GAIN, UPPER, engineKind, engineState, engineWave, tyreState, voicePulses, type EngineKind, type EngineProfile } from './engine-sound-rules';
 
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
 const KEY = 'mmm.engine.vol';
@@ -67,7 +67,7 @@ export class EngineSound {
   private last = { rpm: 0, gear: 1, load: 0, tyre: 0, surface: '', splash: 0 };   // numbers only: snapshot rounds them
   private readonly unlock = () => this.start();
 
-  constructor(private readonly low: boolean) {
+  constructor(private readonly low: boolean, private readonly carVoice: EngineProfile = ENGINES.car) {
     for (const type of GESTURES) addEventListener(type, this.unlock, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.hush(true); });
   }
@@ -159,7 +159,7 @@ export class EngineSound {
     this.parked = false;
     if (a.state === 'suspended') void a.resume().catch(() => {});
     this.quiet = 0;
-    const p = ENGINES[kind], t = a.currentTime, fresh = kind !== this.kind;
+    const p = kind === 'car' ? this.carVoice : ENGINES[kind], t = a.currentTime, fresh = kind !== this.kind;
     if (fresh) {
       this.kind = kind; this.gear = 1;
       // A pulse train is a periodic wave; the type 'custom' itself cannot be set (the browser throws).
@@ -208,7 +208,7 @@ export class EngineSound {
     return { context: this.ctx?.state ?? 'none', built: !!this.graph, unlocked: this.unlocked, low: this.low, kind: this.kind, live: this.live, volume: this.volume,
       master: this.graph ? +this.graph.master.gain.value.toFixed(3) : 0, wave: this.graph?.voice.type ?? '',
       // The firing frequency the voice plays now: a pulse train's oscillator runs once per engine cycle.
-      frequency: this.graph ? +(this.graph.voice.frequency.value * (this.kind ? voicePulses(ENGINES[this.kind]) : 1)).toFixed(1) : 0,
+      frequency: this.graph ? +(this.graph.voice.frequency.value * (this.kind ? voicePulses(this.kind === 'car' ? this.carVoice : ENGINES[this.kind]) : 1)).toFixed(1) : 0,
       rpm: Math.round(this.last.rpm), gear: this.last.gear, load: +this.last.load.toFixed(3), tyre: +this.last.tyre.toFixed(3), surface: this.last.surface,
       splash: +this.last.splash.toFixed(3) };
   }

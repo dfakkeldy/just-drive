@@ -207,6 +207,9 @@ assert.match(shiftHud.textContent, /\b1\/9 STOPS\b/, 'the day card keeps the sto
 assert.match(mailScore.textContent, /^Delivered 3 · Lawn 0 · Ditch 0\nBoxes down 0 · Customers 1\/9\n $/, 'the tally keeps deliveries and customer counts');
 assert.match(hudLine({ ...hud, mailMode: false, padHelp: padHelp('car', false) }), /^36 km\/h   Main Street   pavement\nstick: steer/, 'explore: the controller line without FPS');
 assert.equal(hudLine({ ...hud, touchDevice: true, padHelp: padHelp('car', true) }), hudLine({ ...hud, touchDevice: true }), 'a phone line has no room for it');
+const phoneDrive = { ...hud, mailMode: false, touchDevice: true, debugFps: true, jumpLine: ' · Air 2.4 s' };
+assert.equal(hudLine({ ...phoneDrive, padHelp: padHelp('car', false) }), '36 km/h   60 fps   Main Street · Air 2.4 s',
+  'phone keeps FPS beside the speed and the jump at the end, without controller hints');
 assert.match(hudLine({ ...hud, driveHelp: '\nhorse keys', padHelp: padHelp('horse', true) }), /whinny/, 'the controller line wins over a ride line');
 assert.equal(hudLine({ ...hud, padHelp: '' }), hudLine(hud), 'empty: as before');
 console.log('PASS controller rows and HUD line');

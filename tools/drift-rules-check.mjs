@@ -7,6 +7,9 @@ import { Drift, LOOSE, looseSurface, holdAngle, slideAngle, HANDBRAKE_STEER, LIF
   SWING_SECONDS, LIFT_POWER, CATCH, EXIT_ANGLE, END_SPEED, COUNT_SECONDS, COUNT_ANGLE, COUNT_LENGTH, CHORD_SECONDS, phoneHandbrake } from '../web/src/drift-rules.ts';
 import { readFileSync } from 'node:fs';
 import { Vehicle } from '../web/src/vehicle.ts';
+import { GT_SPEC } from '../web/src/gameplay/gt.ts';
+import { Sprint } from '../web/src/highway19/sprint.ts';
+import { SceneRoad } from '../web/src/road-scene-rules.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
 import { SXS_SPEC } from '../web/src/sxs.ts';
 import { TRUCK_SPEC } from '../web/src/truck.ts';
@@ -56,6 +59,62 @@ function drive(v, seconds, input, t0 = 0) {
 /** The classic entry: handbrake and the wheel right for 0.4 s; then power and counter-steer. */
 const handbrakeIn = (counter = HOLD_STEER, until = 3.5) => t => t < .4 ? go(0, 1, true) : t < until ? go(1, -counter) : go(1, 0);
 
+ok('GT accelerates on grip, has speed-sensitive steering, and slides under power', () => {
+  const car = ride(GT_SPEC, 'pavement', 0);
+  const run = drive(car, 60, () => go(1, 0));
+  const hundred = run.find(r => r.speed * 3.6 >= 100).t;
+  const atKm = run.find(r => -r.z >= 1000);
+  console.log('GT on flat pavement', {hundred, kilometre:atKm.t, kmh:atKm.speed*3.6, top:car.speed*3.6});
+  assert.ok(hundred > 2.8 && hundred < 4 && atKm.speed*3.6 > 215 && car.speed*3.6 > 260);
+  assert.ok(run.every(r => !r.active && Math.abs(r.slip) < .001));
+  const slow = ride(GT_SPEC,'pavement',9), fast = ride(GT_SPEC,'pavement',45);
+  for(const v of [slow,fast]) drive(v,.36,()=>go(.2,.75));
+  assert.ok(fast.steerAngle > 0 && fast.steerAngle < slow.steerAngle*.2);
+  // Full lock at 100 km/h. Measure the change in travel direction, not just steering angle.
+  for (const side of [-1,1]) {
+    const turn = spec => {
+      const car = ride(spec,'pavement',100/3.6);
+      const trace = drive(car,1,()=>go(0,side));
+      assert.ok(trace.every(r=>!r.active));
+      return {yaw:side*Math.atan2(car.vx,-car.vz), speed:car.speed};
+    };
+    const old = turn({...GT_SPEC,cornering:1.18,gripLock:1.1,hardSteerDrag:.68,steerBaseRate:.23,steerSpeedRate:2.55});
+    const now = turn(GT_SPEC);
+    assert.ok(now.yaw > old.yaw*1.3 && now.speed>26,JSON.stringify({old,now}));
+  }
+  for(const side of [-1,1]) {
+    const v = ride(GT_SPEC,'pavement',17);
+    const slide = drive(v, 2.8, t => t < .25 ? go(1,0) : t < .5 ? go(0,side) :
+      t < .93 ? go(1,side) : t < 1.7 ? go(1,-.4*side) : go(0,0));
+    assert.ok(slide[100].angle*side > .29 && slide[184].angle*side > .14 && slide[184].angle*side < .35);
+    assert.ok(!v.drift.active && v.takeDrift()?.clean);
+    const analog = ride(GT_SPEC,'pavement',17);
+    drive(analog, .95, t => t < .25 ? go(1,0) : t < .5 ? go(0,side) : go(Math.min(1,(t-.5)/.2),side));
+    assert.ok(analog.drift.active, 'a gradual trigger pull can start a GT slide');
+    const hand = ride(GT_SPEC,'pavement',16);
+    drive(hand,.22,()=>go(0,side,true,true));
+    assert.ok(hand.drift.active && hand.drift.angle*side>.12);
+    drive(hand,1,()=>go(1,-side));
+    assert.ok(!hand.drift.active,'full opposite lock catches the tail');
+  }
+});
+ok('GT sprint must travel the whole road, and a reset starts a fresh clock', () => {
+  const road=new SceneRoad([[0,0],[0,-1000]],0,1);
+  for (const reverse of [true,false]) {
+    const s=new Sprint(road,reverse,false,false);
+    const v=ride(GT_SPEC,'pavement',0);
+    v.place(s.start.x,s.start.z,s.start.heading);
+    s.step(STEP,v,1);
+    assert.equal(s.state,'ready');
+    for(let i=0;i<3600 && s.state!=='finish';i++)v.update(STEP,go(1,0),()=>s.step(STEP,v,1));
+    assert.equal(s.state,'finish'); assert.equal(s.best,s.elapsed); assert.ok(s.peak>215);
+    const best=s.best;
+    s.reset(); assert.equal(s.elapsed,0); assert.equal(s.best,best);
+    s.step(STEP,v,1); assert.equal(s.state,'invalid');
+    s.reset(); v.place(s.start.x,s.start.z,s.start.heading);
+    s.step(STEP,v,1); s.step(STEP,v,2); assert.equal(s.state,'invalid');
+  }
+});
 ok('pickup holds a stable powered turn with the steer key held', () => {
   const v = ride(TRUCK_SPEC, 'track', 35);
   const turn = drive(v, 30, () => go(1, 1));

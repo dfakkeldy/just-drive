@@ -832,6 +832,14 @@ ${s.print ? `  float up = dot(viewMatrix[1].xyz, normal);
   }
   if (building) paint = max(pigment, paint);   // keep snow on roofs
   #endif
+  #ifdef ART_CONCRETE
+  // The narrow expansion joints otherwise snap to a dark ink and break into dashes.
+  // Give horizontal concrete one flat ink across both triangles of each slab.
+  if (abs(up) > 0.8) {
+    if (distance(vColor.rgb, vec3(.72)) < .01) paint = diffuse;
+    face = .75;
+  }
+  #endif
   vec3 artBase = artPaint(paint, artStrength) * grain;
   #ifdef STANDARD
   // Keep the player's own paint. The roof catches skylight even when the low sun is behind it.
@@ -1097,7 +1105,7 @@ artHousePart = artPart;
 // road, a wall or a roof at any angle, and is not zero where a surface bends or ends.
 float artInk(float here) {
   if (here >= 1.0) return 0.0;
-  float z = max(metres(here), 1e-3), most = 0.0, ${s.rimOnly ? '' : 'nearest = z, '}drawn = texture(tScene, vUv).a;
+  float z = max(metres(here), 1e-3), most = 0.0, ${s.rimOnly || s.print ? '' : 'nearest = z, '}drawn = texture(tScene, vUv).a;
   vec2 d = uTexel * max(1.0, ${num(ink.width)} * (1.0 / uTexel.y) / 1080.0);
   for (int i = 0; i < 2; i++) {
     vec2 o = i == 0 ? vec2(d.x, 0.0) : vec2(0.0, d.y);
@@ -1109,6 +1117,8 @@ float artInk(float here) {
     float inside = back >= 1.0 ? 1e9 : max(metres(back), 1e-3);
     float face = 1.0 - smoothstep(0.025, 0.09, max(abs(max(ra, rb) - 1.0), abs(z / inside - 1.0)));
     most = max(most, edge * face * (i == 0 ? 0.44 : ra < rb ? 1.0 : 0.08));`
+    : s.print ? `// Signed inverse depth cancels on planes. Ink only the near face using its own mask.
+    most = max(most, 2.0 - ra - rb);`
     : `if (za < nearest * 0.98) { nearest = za; drawn = texture(tScene, vUv + o).a; }
     if (zb < nearest * 0.98) { nearest = zb; drawn = texture(tScene, vUv - o).a; }
     most = max(most, abs(ra + rb - 2.0));`}
