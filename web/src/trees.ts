@@ -335,7 +335,7 @@ interface TreeBatch {
   matrices: Float32Array; colours: Float32Array;
 }
 interface TreeTile {
-  key: string; meshes: THREE.InstancedMesh[]; batches: TreeBatch[]; lastUsed: number;
+  key: string; meshes: THREE.InstancedMesh[]; batches: TreeBatch[]; localCount: number; lastUsed: number;
   x: number; z: number; splitX: number; splitY: number; splitZ: number; detail: boolean;
 }
 
@@ -351,6 +351,11 @@ if (winterCover > 0.0) {
 /** Single trees, placed where the LiDAR found tree tops. They are drawn on the fine terrain tiles near the camera. */
 export class Trees {
   readonly group = new THREE.Group();
+  /** Optional local tree models. Reuse the tile's exclusions, ground and lifetime. */
+  grove?: (x: number, z: number) => {
+    add(x: number, y: number, z: number, h: number, r: number, kind: number, seed: number): boolean;
+    meshes(): THREE.InstancedMesh[];
+  } | null;
   private have = new Set<string>();
   private tiles = new Map<string, TreeTile | 'loading'>();
   private decoded = new Map<string, DataView>();   // Keep late files until their fine ground is ready; never fetch twice.
@@ -590,6 +595,7 @@ export class Trees {
       t.lastUsed = this.frame;
       if (!this.terrain.low && this.detail && camera) this.split(t, camera);
       for (const m of t.meshes) m.visible = m.count > 0;
+      this.count += t.localCount;
       for (const b of t.batches) this.count += b.matrices.length / 16;
     }
     if (this.frame % 900 === 0 && this.tiles.size > 90) {
@@ -630,6 +636,7 @@ export class Trees {
     // otherwise appear through facades when a newly measured building is added.
     const clear = this.terrain.clear.filter(([left, near, right, far]) =>
       right >= x0 && left <= x0 + TILE && far >= z0 && near <= z0 + TILE);
+    const grove = this.grove?.(x0, z0);
     const records: number[] = [];
     const grounded = new Map<number,number>();
     const audit={checked:0,rejected:0,grounded:0};
@@ -658,6 +665,8 @@ export class Trees {
         if(drawn===null || !t.coast!.treeAllowed(x,z,raw,slope)){audit.rejected++;continue;}
         grounded.set(k,drawn);audit.grounded++;
       }
+      if (grove && grove.add(x, grounded.get(k) ?? this.terrain.heightAt(x, z) ?? 0, z,
+        data.getUint8(o + 4) * .2, data.getUint8(o + 5) * .1, data.getUint8(o + 6), data.getUint8(o + 7))) continue;
       records.push(k);
       counts[variantFor(data.getUint8(o + 6), data.getUint8(o + 7), data.getUint8(o + 4) * 0.2)]++;
     }
@@ -690,7 +699,7 @@ export class Trees {
         mesh.setColorAt(at[variant]++, col);
       }
     }
-    const populated = meshes.filter((mesh): mesh is NonNullable<typeof mesh> => mesh !== null);
+    const populated: THREE.InstancedMesh[] = meshes.filter((mesh): mesh is NonNullable<typeof mesh> => mesh !== null);
     for (const mesh of populated) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -701,7 +710,14 @@ export class Trees {
     const batches: TreeBatch[] = populated.map(far => ({ far,
       matrices: this.terrain.low || !this.detail ? far.instanceMatrix.array as Float32Array : (far.instanceMatrix.array as Float32Array).slice(),
       colours: this.terrain.low || !this.detail ? far.instanceColor!.array as Float32Array : (far.instanceColor!.array as Float32Array).slice() }));
-    this.tiles.set(key, { key, meshes: populated, batches, lastUsed: this.frame,
+    const local = grove?.meshes() ?? [];
+    for (const mesh of local) {
+      boundInstances(mesh);
+      mesh.visible = false;
+      this.group.add(mesh);
+      populated.push(mesh);
+    }
+    this.tiles.set(key, { key, meshes: populated, batches, localCount: local.reduce((n, mesh) => n + mesh.count, 0), lastUsed: this.frame,
       x: x0, z: z0, splitX: Infinity, splitY: Infinity, splitZ: Infinity, detail: false });
   }
 }
