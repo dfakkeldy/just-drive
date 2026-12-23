@@ -38,6 +38,19 @@ The engine is [three.js](https://threejs.org) (MIT licence), installed by `npm c
 The other packages in `web/package-lock.json` keep their own licences (MIT,
 Apache-2.0, ISC and BSD-3-Clause).
 
+## Highway 19 study
+
+In Just Drive at Mabou, open `?mode=explore&astra=highway19&vehicle=car&style=today`.
+It starts in the right lane at the northeast end of the Mabou River bridge.
+Use `astra=highway19-back` to start a kilometre farther along Highway 19, facing the bridge.
+Press V or tap View to switch between the seat and chase cameras.
+
+This opt-in drive uses a clear October afternoon, warmer light and passing traffic.
+The asphalt follows the first 1,000 metres of the surveyed highway.
+Trees use the same surveyed positions with different branch shapes near the drive.
+The car has working instruments in this stretch. Full detail also draws the road behind you in the mirror.
+Phone detail uses simpler trees and one camera. Open the ordinary game link to leave the study.
+
 ## Airport drag races
 
 In Point Tupper, open **Places** (L on a keyboard) and choose **Port Hawkesbury Airport**.

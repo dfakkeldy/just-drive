@@ -279,6 +279,15 @@ if (!DAILY && ERA.modern && params.get('xmas')?.toLowerCase() === 'gallery' && !
   params.set('playerTime', GALLERY_DEFAULT_TIME);
 }
 const gameMode = tourConfig || ERA.explore ? 'explore' : AREA.mail ? readMode(params, undefined, SITE) : 'explore', firedMode = gameMode === 'fired', mailMode = gameMode === 'mail' || firedMode;
+// An opt-in, single-player daylight study. Keep the normal visit and saved settings intact.
+const highwayStudy = (astra === 'highway19' || astra === 'highway19-back') && AREA.id === 'mabou' && ERA.modern && !mailMode && !tourConfig &&
+  !ART && !params.has('room') && !params.has('mp') && !params.has('trip') && !params.has('date') &&
+  (!params.has('weather') || params.get('weather') === 'clear') && params.get('season') !== 'winter';
+if (highwayStudy) {
+  if (!params.has('vehicle') && !params.has('car')) params.set('vehicle', 'car');
+  if (!params.has('playerDate')) params.set('playerDate', '2026-10-09');
+  if (!params.has('playerTime')) params.set('playerTime', '16:55');
+}
 const droneVehicle = !tourConfig && isDroneVehicle(params, !mailMode);
 const tourChunk = tourConfig ? early(import('./tour')) : null;
 if (!mailMode) prepareExplore();
@@ -988,6 +997,19 @@ if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
 roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern));
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
+const highway19 = highwayStudy && !nightLook && !winter && !mood && !dynamicWeather
+  ? (await import('./highway19')).prepare(params, roads, terrain, trees) : null;
+if (highway19) {
+  skyFill.intensity = 4.4;
+  skyFill.groundColor.setRGB(.33, .22, .15);
+  sunColor.multiply(new THREE.Color(1.54, 1.18, 1.02));
+  sunLight.color.copy(sunColor);
+  skyColor.setRGB(.46, .535, .63);
+  skyFill.color.copy(skyColor);
+  shared.fogDensity.value = .000235;
+  su.turbidity.value = 3.6;
+  su.rayleigh.value = 2.2;
+}
 if (causewaySite && roads.guardrails) {
   roads.guardrails.setCausewayCable(causewaySite);
   if (import.meta.env.DEV) expose({ causewayCable: roads.guardrails.cableRail }, false);
@@ -1658,9 +1680,10 @@ if (shift instanceof Shift) shift.endsAtSix = !DAILY;
 const roadScene = AREA.roadScene && shift instanceof Shift ? new RoadScene(roads, terrain, shift, params) : null;
 resets[resetSlot.roadScene] = () => roadScene?.reset();
 if (roadScene) { scene.add(roadScene.group, roadScene.painter.group); vehicle.placementGuard = pose => roadScene.allowPlacement(pose, vehicleSpec); }
-// Players get traffic; the dev server and test visits only with trafficCheck=1, so existing checks keep their scenes.
-const trafficWanted = params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
+// The Highway 19 study includes traffic on the dev server. Other checks request it with trafficCheck=1.
+const trafficWanted = !!highway19 || params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
 const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted && !futurePortHastings ? new AmbientTraffic(roads, terrain, LOW) : null;
+if (ambientTraffic && highway19) highway19.traffic(ambientTraffic);
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
 // At Canso the traffic stops at the closed canal barrier and its queue, and holds the transit while it is on the span.
 if (canal && ambientTraffic) { ambientTraffic.others = canal.drivers; ambientTraffic.keepOut = canal.keepOut; canal.traffic = ambientTraffic.cars; }
@@ -3671,6 +3694,7 @@ function updateWorld(segment: WorldSegment | 'ending' | 'ending-mirror', dt: num
 const finishTest = { samples: FINISH.samples,
   type: params.get('finishType') === 'byte' ? THREE.UnsignedByteType : undefined, smooth: params.has('finishSmooth') ? params.get('finishSmooth') === '1' : undefined };
 const finish = FINISH.mode ? new Finish(renderer, FINISH.mode, LOW, !!nightLook, FINISH.clouds ? shared as unknown as CloudLight : null, finishTest, artFinish) : null;
+const villageCabin = highway19 && garageEntry.id === 'car' ? highway19.cockpit(LOW, scene, renderer, terrain, car.root) : null;
 // The interiors do not go through the pass. On a canvas without edge samples they bring their own.
 const plainInterior = !LOW && !FINISH.canvasSamples ? new EdgeSamples(renderer).draw : undefined;
 const interiorDraw = artFinish ? artFinish.room(plainInterior) : plainInterior;   // a room keeps today's picture in every style
@@ -3683,14 +3707,19 @@ function afterWorld(): void {
 }
 let drawSkySunPaths: (() => void) | null = null;
 function drawWorld(): void {
-  const hideCar = !!bullPaint?.busy && car.root.visible;
+  const cabin = villageCabin && highway19 && garageEntry.id === 'car' && view === 'seat' && mode === 'drive' && car.root.visible &&
+    !vehicle.flipped && !replay.active && !bullPaint?.busy && !driveIn?.screenView && highway19.inside(vehicle.x, vehicle.z, 40) ? villageCabin : null;
+  const hideCar = (!!bullPaint?.busy || (!!cabin && (LOW || !sunShadows?.enabled))) && car.root.visible;
   if (hideCar) car.root.visible = false;
   try {
+    cabin?.show(camera, vehicle, engineThrottle, reducedMotion);
     drawProbe?.before?.();
     if (finish?.on) finish.render(scene, camera); else renderer.render(scene, camera);
     if (drawSkySunPaths) drawSkySunPaths();
     drawProbe?.after?.();
+    cabin?.reflect(camera);
   } finally {
+    cabin?.hide();
     if (hideCar) car.root.visible = true;
   }
 }

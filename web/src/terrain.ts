@@ -1940,7 +1940,7 @@ export class Terrain {
   }
 
   /** Mirror visibility has its own frustum. Restore the main visibility and quadrant masks even on failure. */
-  withReflection(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, draw: () => void): void {
+  withReflection(camera: THREE.PerspectiveCamera, focus: THREE.Vector3, draw: () => void, view: 'water' | 'rear' = 'water'): void {
     // The save records are reused each frame: no new frustum, record or mask vector per resident tile.
     const frustum = this.mirrorFrustum.copy(this.frustum), drawn = this.drawn, saved = this.mirrorSaved;
     let count = 0;
@@ -1951,7 +1951,7 @@ export class Terrain {
       state.tile = t; state.mesh = mesh; state.visible = mesh.visible; state.hide.copy(hide); state.geometry = mesh.geometry; state.material = mesh.material;
       mesh.visible = false;
     }
-    this.mirrorFocus.value.set(focus.x, focus.z);
+    if (view === 'water') this.mirrorFocus.value.set(focus.x, focus.z);
     this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     try {
       this.visit(0, 0, 0, focus, true);
@@ -1959,6 +1959,8 @@ export class Terrain {
         const r = this.extraRoots[i];
         this.visit(r.level, r.i, r.j, focus, true);
       }
+      // The car mirror needs the normal road material and grid, just the reverse frustum.
+      if (view === 'rear') { draw(); return; }
       for (let k = 0; k < count; k++) {
         const state = saved[k] as MirrorHeld, t = state.tile;
         if (!state.mesh.visible) continue;
