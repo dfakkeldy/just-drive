@@ -287,6 +287,8 @@ const rgb = (hex: string): RGB => {
 };
 
 /** Measured LiDAR envelopes with stable, inexpensive rural facade details. */
+export type BuildingRange = {first: number; end: number};
+
 export class Buildings {
   readonly mesh: THREE.Mesh;
   readonly triangles: number;
@@ -294,7 +296,8 @@ export class Buildings {
   readonly clear: number[][] = [];
 
   constructor(list: Building[], village: [number, number], exag: number, seaLevel: number, paint: BuildingPaint | FacadeStudy = {},
-    details?: { pos: readonly number[]; col: readonly number[]; snowHeight?: readonly number[] | null }, winter?: THREE.IUniform) {
+    details?: { pos: readonly number[]; col: readonly number[]; snowHeight?: readonly number[] | null }, winter?: THREE.IUniform,
+    spans?: Map<Building, BuildingRange>) {
     const { styles = {}, study, low, sunDir } = isFacadeStudy(paint) ? paint : { styles: paint, study: undefined, low: false, sunDir: undefined };
     const pos: number[] = [], col: number[] = [];
     // In an art style each corner also says which part of the house it is (art-tags.ts). A colour is marked by the
@@ -349,6 +352,7 @@ export class Buildings {
     // The game's Lambert material interpolates these six existing pane vertices in linear light.
     const upperPane: RGB = as([0.19, 0.30, 0.37], ART_PART.pane), lowerPane: RGB = as([0.027, 0.046, 0.045], ART_PART.pane);
     for (const b of list) {
+      const firstVertex = pos.length / 3;
       const cx = b.x - village[0], cz = village[1] - b.y;
       const nearPaint = facadeRanges && Math.max(b.length, b.width) <= facadeCellSize ? (first: number, end = pos.length / 3) => {
         if (end > first) facadeRanges.push({ x: Math.floor(cx / facadeCellSize), z: Math.floor(cz / facadeCellSize), first, end });
@@ -1036,6 +1040,7 @@ export class Buildings {
         const x3 = sX(u + radius + 1, v - radius - 1), z3 = sZ(u + radius + 1, v - radius - 1);
         this.clear.push([Math.min(x0, x1, x2, x3), Math.min(z0, z1, z2, z3), Math.max(x0, x1, x2, x3), Math.max(z0, z1, z2, z3)]);
       }
+      if (spans && b.kind === 'house') spans.set(b, { first:firstVertex, end:pos.length / 3 });
       this.clear.push(...clearBoxes(b, village, 2.5));
     }
     // Hand-built roofs and park props share the ordinary building draws and their water reflection.

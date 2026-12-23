@@ -159,6 +159,7 @@ export class Drift {
   private armed = 0; private armedFor = 0; private spoiled = false; private powerFor = 0;
   private swing = 0;
   private powerReturn = false;
+  private sincePower = Infinity;
   /** The counter-steer the hold reads (0 to 1): up at once, down over HANDS seconds. */
   private hands = 0;
   /** Seconds and metres of the slide so far (the meter reads them). */
@@ -181,7 +182,8 @@ export class Drift {
 
   /** Every grounded step, sliding or not: a lift-off entry needs to know when the throttle was last held. */
   watch(c: DriftControls, dt: number): void {
-    this.powerReturn = c.throttle >= .8 && this.sinceThrottle >= .12 && this.sinceThrottle <= .85;
+    this.powerReturn = c.throttle >= .8 && this.sincePower >= .12 && this.sincePower <= .85;
+    this.sincePower = c.throttle >= .8 ? 0 : this.sincePower + dt;
     this.sinceThrottle = c.throttle >= LIFT_FROM ? 0 : this.sinceThrottle + dt;
     const hard = Math.abs(c.steer) >= LIFT_STEER ? Math.sign(c.steer) : 0;
     this.flick = 0;
@@ -303,7 +305,7 @@ export class Drift {
   }
 
   /** A placement, a restart or a respawn: any slide is dropped without a report. */
-  reset(): void { if (this.active) this.finish('reset', 0, 0); this.sinceThrottle = this.sinceHard = Infinity; this.hardSide = this.flick = this.armed = 0; this.spent = false; this.pending = null; }
+  reset(): void { if (this.active) this.finish('reset', 0, 0); this.sincePower = this.sinceThrottle = this.sinceHard = Infinity; this.hardSide = this.flick = this.armed = 0; this.spent = false; this.pending = null; }
 
   /** The last finished drift, once. */
   take(): DriftFacts | null { const p = this.pending; this.pending = null; return p; }

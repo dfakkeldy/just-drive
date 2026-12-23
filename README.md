@@ -60,6 +60,30 @@ together briefly as you steer, then release BRAKE. You can also lift off the thr
 the way into a bend and accelerate hard as the car turns. Use power to hold the slide.
 Steer against it and ease off the throttle to straighten up.
 
+## Crash Drive
+
+Choose **Crash Drive** in Settings in single-player Just Drive, or open
+`?mode=explore&crash=1` on a modern map. The GT starts in chase view with traffic.
+Hard impacts bend the panels on both cars. A damaged GT loses speed.
+
+Hit an ordinary house squarely at speed to break through a wall. Each wall takes energy,
+so a car can stop inside. The holes stay open in up to 32 houses at a time.
+Special landmarks and job sites keep their
+own collisions. Press R or tap Reset to repair the car and restore the houses. The damage
+lasts for this visit only. It never affects a mail career.
+
+### Where to make a change
+
+Keep driving rules common to all areas. The GT, crash forces and body panels live in
+`web/src/gameplay/`. The same car uses the existing `vehicle.ts` and `drift-rules.ts`
+in every area. A spring grid models the body panels. The wheels and contact footprint
+stay rigid.
+
+`web/src/area.ts` selects the map and its features. `web/src/areas/` connects survey
+geometry to the shared rules. The Highway 19 study owns its course, scenery and stopwatch.
+`web/src/mail/` connects deliveries, shifts and wear to the map and vehicle. Keep mail
+penalties out of the driving model. The LS5 simulator has its own build and controller.
+
 ## Airport drag races
 
 In Point Tupper, open **Places** (L on a keyboard) and choose **Port Hawkesbury Airport**.

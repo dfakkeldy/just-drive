@@ -461,3 +461,5 @@ video-range	portable	yes	Pure Node Worker byte-range check for /video/*.mp4 with
 video-range-mutations	portable	yes	Fifteen in-memory source mutants for /video/*.mp4 byte-range Worker handling; runs in CI without data/
 video-range-worker	unproven	no	needs Wrangler (CI installs it); real local workerd HTTP integration check for /video/*.mp4 without data/
 highway19-browser	unproven	no	Hardware WebGL with the Mabou land and a touch viewport.
+crash-drive	portable	no	Pure Node impact and mode checks with no land.
+crash-drive-browser	unproven	no	Hardware WebGL with all installed modern areas.

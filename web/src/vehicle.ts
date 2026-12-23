@@ -158,6 +158,7 @@ export function placementDeckReference(roads: Pick<Roads, 'deckHeight' | 'neares
 }
 
 export class Vehicle {
+  crashDrive?: import('./gameplay/crash-drive').CrashDrive;
   /** Per-instance washboard/shake stream; the default retains the global draw order. */
   private random: () => number = () => Math.random();
   x = 0; z = 0; y = 0; heading = 0;
@@ -176,7 +177,7 @@ export class Vehicle {
   /** Every teleport, restart and respawn passes here before changing ground contacts. */
   placementGuard: ((pose: VehiclePlacement) => boolean) | null = null;
   private readonly placementPose: VehiclePlacement = { x: 0, z: 0, heading: 0 };
-  onSolidImpact(speed: number): void { this.drift.hit(this.x, this.z); if (this.spec.locomotion !== 'horse' && this.damageActive) this.damage?.hit('impact', speed); }
+  onSolidImpact(speed: number): void { this.drift.hit(this.x, this.z); this.crashDrive?.noteImpact(speed); if (this.spec.locomotion !== 'horse' && this.damageActive) this.damage?.hit('impact', speed); }
   /** The slide state (drift-rules.ts). A spec without `drift` never slides. */
   readonly drift = new Drift();
   /** False for a computer driver: only the player's ride slides. */

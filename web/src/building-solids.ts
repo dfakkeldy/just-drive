@@ -183,6 +183,14 @@ export class BuildingSolids {
     this.seen = new Uint32Array(solids.length);
   }
 
+  /** In a destructive drive only, the live car can break an individual wall.
+   * Placement probes always query the intact footprint. */
+  contact?: (body: Pushable, solids: readonly Solid[]) => void;
+  private resolve(body: Pushable, solids: readonly Solid[]) {
+    if (this.contact) this.contact(body, solids);
+    else pushOut(body, solids, true);
+  }
+
   resolveSolids(body: Pushable): void {
     const reach = bodyReach(body.spec);
     const x0 = Math.floor((body.x - reach) / SOLID_CELL);
@@ -191,7 +199,7 @@ export class BuildingSolids {
     const z1 = Math.floor((body.z + reach) / SOLID_CELL);
     if (x0 === x1 && z0 === z1) {
       const bucket = this.cells.get(cellKey(x0, z0));
-      if (bucket) pushOut(body, bucket.solids, true);
+      if (bucket) this.resolve(body, bucket.solids);
       return;
     }
     let first: CellBucket | null = null;
@@ -222,7 +230,7 @@ export class BuildingSolids {
         }
       }
     }
-    if (multi) pushOut(body, this.work, true);
-    else if (first) pushOut(body, first.solids, true);
+    if (multi) this.resolve(body, this.work);
+    else if (first) this.resolve(body, first.solids);
   }
 }

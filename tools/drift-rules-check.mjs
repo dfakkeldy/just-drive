@@ -7,7 +7,7 @@ import { Drift, LOOSE, looseSurface, holdAngle, slideAngle, HANDBRAKE_STEER, LIF
   SWING_SECONDS, LIFT_POWER, CATCH, EXIT_ANGLE, END_SPEED, COUNT_SECONDS, COUNT_ANGLE, COUNT_LENGTH, CHORD_SECONDS, phoneHandbrake } from '../web/src/drift-rules.ts';
 import { readFileSync } from 'node:fs';
 import { Vehicle } from '../web/src/vehicle.ts';
-import { GT_SPEC } from '../web/src/highway19/gt.ts';
+import { GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { Sprint } from '../web/src/highway19/sprint.ts';
 import { SceneRoad } from '../web/src/road-scene-rules.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
@@ -88,6 +88,9 @@ ok('GT accelerates on grip, has speed-sensitive steering, and slides under power
       t < .93 ? go(1,side) : t < 1.7 ? go(1,-.4*side) : go(0,0));
     assert.ok(slide[100].angle*side > .29 && slide[184].angle*side > .14 && slide[184].angle*side < .35);
     assert.ok(!v.drift.active && v.takeDrift()?.clean);
+    const analog = ride(GT_SPEC,'pavement',17);
+    drive(analog, .95, t => t < .25 ? go(1,0) : t < .5 ? go(0,side) : go(Math.min(1,(t-.5)/.2),side));
+    assert.ok(analog.drift.active, 'a gradual trigger pull can start a GT slide');
     const hand = ride(GT_SPEC,'pavement',16);
     drive(hand,.22,()=>go(0,side,true,true));
     assert.ok(hand.drift.active && hand.drift.angle*side>.12);

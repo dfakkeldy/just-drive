@@ -33,6 +33,8 @@ import { pageState } from './page-state';
 import { Towing, trailerHelpSetting } from './towing';
 import { AreaContacts, type ContactSite } from './world-contacts';
 import { pushOut } from './parked';
+import { bindShiftWear } from './mail/vehicle-wear';
+import { allowsCrashDrive, crashSetting } from './gameplay/drive-mode';
 import { Fleet } from './fleet';
 import { fleetEnabled, fleetRig } from './fleet-models';
 import { fleetHud } from './fleet-hud';
@@ -86,6 +88,7 @@ import { tallPlaces } from './places';
 import { Radio, loadRadio } from './radio';
 import { readChristmasRadioSeason } from './radio-season';
 import { Mail } from './mail';
+import { createMail, startShift } from './mail/session';
 import { Shift } from './shift';
 import { readMode } from './mode';
 import { readEra, areaInEra } from './era';
@@ -281,6 +284,12 @@ if (!DAILY && ERA.modern && params.get('xmas')?.toLowerCase() === 'gallery' && !
   params.set('playerTime', GALLERY_DEFAULT_TIME);
 }
 const gameMode = tourConfig || ERA.explore ? 'explore' : AREA.mail ? readMode(params, undefined, SITE) : 'explore', firedMode = gameMode === 'fired', mailMode = gameMode === 'mail' || firedMode;
+const canCrash = allowsCrashDrive(params, ERA.modern, mailMode, !!tourConfig);
+const crashMode = canCrash && params.get('crash') === '1';
+if (crashMode) {
+  params.set('vehicle','car');
+  if (!params.has('view')) params.set('view','chase');
+}
 // An opt-in, single-player daylight study. Keep the normal visit and saved settings intact.
 const highwayStudy = (astra === 'highway19' || astra === 'highway19-back') && AREA.id === 'mabou' && ERA.modern && !mailMode && !tourConfig &&
   (!ART || ART === 'poster') && !params.has('room') && !params.has('mp') && !params.has('trip') && !params.has('date') &&
@@ -430,7 +439,7 @@ const ptIndustryChunk = ERA.modern && AREA.ptInfrastructure && params.get('ptInd
   ? early(import('./pt-industry')) : null;
 const churchChunk = ERA.modern && AREA.church && params.get('church') !== '0' ? early(import('./church')) : null;
 const churchRoomChunk = churchChunk ? early(import('./interior-church')) : null;
-const churchParcelChunk = ERA.modern && AREA.church && !droneVehicle ? early(import('./church-parcel')) : null;
+const churchParcelChunk = ERA.modern && AREA.church && !droneVehicle && !crashMode ? early(import('./church-parcel')) : null;
 const villageChunk = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? early(import('./judique-village')) : null;
 const hawkesburyChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? early(import('./port-hawkesbury')) : null;
 const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
@@ -446,6 +455,7 @@ const canvas = document.getElementById('c') as HTMLCanvasElement;
 const hud = document.getElementById('hud')!;
 const bare = params.get('hud') === '0';
 const noHud = bare || !!tourConfig;
+if (canCrash && !noHud) crashSetting(crashMode);
 if (noHud) for (const id of ['hud', 'credit', 'gear', 'touch', 'mailButton', 'mailScore', 'shiftHud', 'cameraButton', 'endShift', 'stopHint', 'photoTag', 'photoFlash']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
 
 if (touchDevice) noZoom();   // two quick taps on a button must not zoom the page (no-zoom.ts)
@@ -768,14 +778,16 @@ const canalBogusGroups = omitCanalBogus
 const finalBuildings = novemberBuildings && AREA.hillside ? sceneryBuildings?.filter(b => !isHillsideBuilding(b)) : sceneryBuildings;
 const christmasNightMix = nightLook ? Math.max(0.55, nightLook.level) : (sun.el < 6 ? 0.55 : 0);
 const rawDrawnOrdinaryBuildings = finalBuildings ? (mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings) : null;
-const drawnOrdinaryBuildings = rawDrawnOrdinaryBuildings && ERA.modern && AREA.buildingSolids
+const drawnOrdinaryBuildings = rawDrawnOrdinaryBuildings && ERA.modern && (AREA.buildingSolids || crashMode)
   ? clearBuildingsForRoads(rawDrawnOrdinaryBuildings, manifest.village, mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id))
   : rawDrawnOrdinaryBuildings;
+const crashSpans = crashMode ? new Map<import('./buildings').Building, import('./buildings').BuildingRange>() : undefined;
 const buildings = ERA.modern && drawnOrdinaryBuildings ? new Buildings(drawnOrdinaryBuildings,
-  manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover) : null;
+  manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover, crashSpans) : null;
 const solidGoneIds = goneIds.size || !surveyedBuildings ? goneIds : goneBuildingIds(AREA.id, surveyedBuildings);
 const buildingSolids = ERA.modern && AREA.buildingSolids && drawnOrdinaryBuildings
-  ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village) : null;
+  ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village)
+  : crashMode && drawnOrdinaryBuildings ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village) : null;
 if (import.meta.env.DEV) expose({ buildingSolids }, false);
 if (buildings) clear.push(...buildings.clear);
 if (novemberBuildings) clear.push(...novemberBuildings.clear);
@@ -1000,7 +1012,7 @@ roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
 const highway19 = highwayStudy && !nightLook && !winter && !mood && !dynamicWeather
-  ? (await import('./highway19')).prepare(params, roads, terrain, trees, ART === 'poster', touchDevice, !noHud) : null;
+  ? (await import('./highway19')).prepare(params, roads, terrain, trees, ART === 'poster', touchDevice, !noHud, crashMode) : null;
 if (highway19 && !ART) {
   skyFill.intensity = 4.4;
   skyFill.groundColor.setRGB(.33, .22, .15);
@@ -1258,10 +1270,11 @@ if (lotProps) scene.add(lotProps.group);
 let garageEntry = droneVehicle || tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode), vehicleSpec = garageEntry.spec;
 // A vehicle whose model is a file (the mail car): its download began at the top of this file. A load that fails must
 // never stop the game: the entry builds its fallback, and a rejection is swallowed here.
-if (highway19?.gt) vehicleSpec = highway19.spec;
-if (!droneVehicle && !highway19?.gt) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
+const gt = crashMode || highway19?.gt ? await import('./gameplay/gt') : null;
+if (gt) vehicleSpec = gt.GT_SPEC;
+if (!droneVehicle && !gt) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
 const horse = !droneVehicle && vehicleSpec.locomotion === 'horse';
-let car = droneVehicle ? createDroneRig() : highway19?.gt ? highway19.buildGT(LOW) : fleetRig(garageEntry, mailMode, LOW, params, SITE.brand === 'just', ERA.modern);
+let car = droneVehicle ? createDroneRig() : gt ? gt.buildGT(LOW) : fleetRig(garageEntry, mailMode, LOW, params, SITE.brand === 'just', ERA.modern);
 if (!droneVehicle) scene.add(car.root);
 let vehicle = garageEntry.ride
   ? legacyVehicle(garageEntry.ride(car, terrain, roads, SEA_LEVEL, vehicleSpec))
@@ -1272,6 +1285,15 @@ if (terrain.paved) terrain.paved.car = vehicle;
 if (!mailMode) vehicle.touchSpeedLimit = false;
 if (vehicleSpec.drift?.rearDrive) vehicle.assist = 0;
 const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle);
+if (crashMode) {
+  const { CrashDrive } = await import('./gameplay/crash-drive');
+  const drive = vehicle.crashDrive = new CrashDrive(vehicle, scene, LOW, !noHud);
+  if (buildingSolids && crashSpans && buildings && drawnOrdinaryBuildings) {
+    const { CrashSites } = await import('./areas/crash-sites');
+    drive.sites = new CrashSites(buildings, filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds),
+      manifest.village, crashSpans, buildingSolids, vehicle, drive.hit);
+  }
+}
 const reducedMotionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
@@ -1306,7 +1328,7 @@ if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);
 const christmasModules = christmasSettings.active && ERA.modern ? await christmasChunk!.take().catch(partFailed) : null;
 const christmasCar = christmasModules ? new christmasModules[0].ChristmasCarTopper(christmasSettings.topper, mailMode, !!nightLook) : null;
 const christmasBull = christmasModules && AREA.animals && HIGHLAND_BULL_ENABLED ? new christmasModules[4].ChristmasBullHat(!!nightLook, LOW) : null;
-if (christmasCar && !droneVehicle && !highway19?.gt && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
+if (christmasCar && !droneVehicle && !gt && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
 if (ERA.modern && !bare && !DAILY) christmasUI(christmasSettings, next => { christmasCar?.setTopper(next); });
 const bullGuardrailExtra = !depotSite && AREA.animals && HIGHLAND_BULL_ENABLED && christmasModules;
 const christmasDisplays = christmasModules && finalBuildings
@@ -1385,7 +1407,7 @@ if (quarry) quarry.attach(scene, waterReflections);
 // A build made with VITE_MP=0 has the code compiled out (web/vite.artifact.config.ts sets the default, which is on).
 // Off in a history era or the Future Port Hastings layout: rooms are per area, so two layouts would meet in one room.
 // No rooms for the standalone drone: the room code sends a car on the ground, and races would let it fly over the course.
-const MULTIPLAYER = (import.meta.env.DEV || import.meta.env.VITE_MP === '1') && !droneVehicle && !tourConfig && !futurePortHastings && ERA.modern;
+const MULTIPLAYER = (import.meta.env.DEV || import.meta.env.VITE_MP === '1') && !crashMode && !droneVehicle && !tourConfig && !futurePortHastings && ERA.modern;
 // Room games keep off the real places where nothing scores: church grounds, cemeteries and the school bus stop.
 let quietPlaces: { x: number; z: number; radius: number }[] | null = null;
 const roomQuiet = () => quietPlaces ??= [
@@ -1512,6 +1534,7 @@ const resolveYardSolids = () => {
   if (!scenePaused()) roadAnimals?.step(1 / 120, vehicle, horse ? roadsidePlaying : vehicle.damageActive);
   if (!scenePaused()) canal?.advance(1 / 120, vehicle, !multiplayer?.choice.on);   // the canal clock runs with the traffic
   if (!fleet && !quarry) ambientTraffic?.resolve(vehicle);   // otherwise fleetContacts, above, holds the traffic
+  vehicle.crashDrive?.step(1 / 120);
   if (highway19?.sprint && started && !scenePaused() && garageEntry.id === 'car') highway19.sprint.step(1 / 120, vehicle, jumpPlacement);
   schoolBus?.setPaused(scenePaused());
   schoolBus?.step(1 / 120, vehicle, horse ? roadsidePlaying : vehicle.damageActive, jumpPlacement);
@@ -1569,8 +1592,8 @@ if (import.meta.env.DEV) expose({ vehicle: new Proxy(vehicle, {
   },
 }), era: ERA, history, canal, scene, props, buildings, landmarks, harbourLights, tall, farLand, farTurbines, farVisibility, area: AREA, roads, edge, yard, ...(stuntPark ? { stuntPark, sunShadows } : {}), renderer, grass, trees, terrain, camera, driveVehicle, chase, water: waterReflections, detail, quality, picture, coast, culverts: culvertMouths, low: LOW });
 if (import.meta.env.DEV && multiplayer) expose({ mp: multiplayer });   // for tools/mp-game-check.mjs
-const mail = mailMode ? new Mail(terrain, props, properties, manifest.village, LOW) : new SceneryContact(props);
-if (mail instanceof Mail) mail.christmas = christmasSettings.active;
+const shiftArea = { id: AREA.id, route: AREA.route, village: manifest.village, roads, terrain, props, properties };
+const mail = mailMode ? createMail(shiftArea, LOW, christmasSettings.active) : new SceneryContact(props);
 scene.add(mail.group);
 const phoneMailHud = mail instanceof Mail ? new PhoneMailHud(mail, touchDevice && !bare, bare) : null;
 const mailScore = document.getElementById('mailScore');
@@ -1680,18 +1703,21 @@ const resets: Array<() => void> = [];
 // Named slots preserve the old reset order, independent of feature construction order.
 const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 4, schoolBus: 5, stuntPark: 6, roadAnimals: 7, stuntScore: 8, cattle: 9 };
 let resetShiftWeather: (() => void) | null = null;
-const shift = mail instanceof Mail ? new Shift(props, mail, roads, terrain, properties, manifest.village, LOW, params, () => {
-  multiplayer?.reset();
-  resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); exitAllDriveInViews(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
-  touch.steer = touch.throttle = 0; camReady = false; mode = 'drive'; drove = demo; devHooks.reset();
-}, AREA.route, firedMode, DAILY?.day ?? 0, christmasSettings.active, AREA.id) : new FreeDrive(roads, manifest.village);
+const shift = mail instanceof Mail ? startShift(shiftArea, mail, {
+  low: LOW, params, fired: firedMode, day: DAILY?.day ?? 0, restart: () => {
+    multiplayer?.reset();
+    resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); exitAllDriveInViews(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
+    touch.steer = touch.throttle = 0; camReady = false; mode = 'drive'; drove = demo; devHooks.reset();
+  },
+}) : new FreeDrive(roads, manifest.village);
 if (shift instanceof Shift) shift.endsAtSix = !DAILY;
 const roadScene = AREA.roadScene && shift instanceof Shift ? new RoadScene(roads, terrain, shift, params) : null;
 resets[resetSlot.roadScene] = () => roadScene?.reset();
 if (roadScene) { scene.add(roadScene.group, roadScene.painter.group); vehicle.placementGuard = pose => roadScene.allowPlacement(pose, vehicleSpec); }
 // The Highway 19 study includes traffic on the dev server. Other checks request it with trafficCheck=1.
-const trafficWanted = highway19 ? !highway19.gt : params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
+const trafficWanted = crashMode ? true : highway19 ? !highway19.gt : params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
 const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted && !futurePortHastings ? new AmbientTraffic(roads, terrain, LOW) : null;
+if (ambientTraffic && vehicle.crashDrive) ambientTraffic.crashes = vehicle.crashDrive;
 if (ambientTraffic && highway19) highway19.traffic(ambientTraffic);
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
 // At Canso the traffic stops at the closed canal barrier and its queue, and holds the transit while it is on the span.
@@ -1793,9 +1819,8 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
 if (edge && ERA.modern && !tourConfig) edge.attachCrossings(crossingsForArea(AREA.id, manifest.mid), manifest.village, mailMode, mailMode || !!fleet);
 // The animals keep clear of a hitched trailer as well as the truck.
 if (roadAnimals && towing) roadAnimals.towed = towing;
-if (touchDevice && !bare && !horse && !droneVehicle && ride.drivingHelp && !highway19?.gt) drivingHelpSetting(document.getElementById('settings'), document.getElementById('startOver'), strong => { vehicle.strongHelp = strong; if (fleet) for (const m of fleet.members) m.vehicle.strongHelp = strong; });
-if (horse) shift.damage.reset();
-vehicle.damage = horse ? null : shift.damage; vehicle.desktopPull = !touchDevice && !LOW;
+if (touchDevice && !bare && !horse && !droneVehicle && ride.drivingHelp && !gt) drivingHelpSetting(document.getElementById('settings'), document.getElementById('startOver'), strong => { vehicle.strongHelp = strong; if (fleet) for (const m of fleet.members) m.vehicle.strongHelp = strong; });
+bindShiftWear(vehicle, shift.damage, horse, !touchDevice && !LOW);
 if (import.meta.env.DEV) expose({ shift, roadScene, schoolBus, animals, sidewalks, aiDriver });
 if (import.meta.env.DEV && night) expose({ night });   // for tools/night-shots.mjs and the guard rail night pictures
 // Outside the mail game a door is only a place to look: no shift, no receipt. Mabou has no such door, so it stays quiet.
@@ -2156,6 +2181,7 @@ if (puddles) scene.add(puddles.group);
 if (import.meta.env.DEV) expose({ puddles, roughRoads: rough }, false);
 if (import.meta.env.DEV) expose({ christmas: { settings: christmasSettings, displays: christmasDisplays, car: christmasCar, bull: christmasBull, gallery: christmasGalleryPose } }, false);
 function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void): { ok: boolean; pending?: boolean; reason?: string } {
+  if (crashMode) return { ok: false, reason: 'Leave Crash Drive to switch vehicles.' };
   const targetId = defaultSideBySideId(GARAGE);
   const nextEntry = targetId ? GARAGE.find(e => e.id === targetId) : undefined;
   if (!nextEntry || ride.kind === nextEntry.id) return { ok: false, reason: 'Already in the side-by-side' };
@@ -2216,7 +2242,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
   jumpPlacement++;
   return { ok: true };
 }
-const mountainHint = ERA.modern && AREA.church && !noHud && !droneVehicle ? new MountainHint(roads, manifest.village, switchToSideBySide) : null;
+const mountainHint = ERA.modern && AREA.church && !noHud && !droneVehicle && !crashMode ? new MountainHint(roads, manifest.village, switchToSideBySide) : null;
 if (import.meta.env.DEV) expose({ mountainHint }, false);
 const churchParcelMod = churchParcelChunk ? await churchParcelChunk!.take().catch(partFailed) : null;
 churchParcel = churchParcelMod ? new churchParcelMod.ChurchParcelMission({
@@ -3388,6 +3414,12 @@ const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)
 function resetToRoad(): void {
   if (bullPaint?.busy) return;
   exitAllDriveInViews();
+  if (vehicle.crashDrive && mode === 'drive') {
+    const p = vehicle.crashDrive.start;
+    // Repair and clear wrecks before a placement guard checks the starting spot.
+    vehicle.crashDrive.reset();
+    if (p && jumpToPlace(p.x,p.z,p.heading)) return;
+  }
   if (highway19?.sprint && garageEntry.id === 'car' && mode === 'drive') {
     const p = highway19.sprint.start;
     if (jumpToPlace(p.x, p.z, p.heading)) { highway19.sprint.reset(); return; }
@@ -3534,7 +3566,7 @@ if (!bare && params.get('radio') !== '0') {
 }
 // Engine and tyre sounds (engine-sound.ts): synthesised, and started only by the first tap or key. A horse keeps its own
 // hoof sound (horse-sound.ts) under the same stored volume. ?engine=0 leaves the engine out.
-const engineSound = !droneVehicle && !bare && !horse && params.get('engine') !== '0' ? new EngineSound(LOW, mailMode ? undefined : highway19?.gt ? GT_ENGINE : TOURING_ENGINE) : null;
+const engineSound = !droneVehicle && !bare && !horse && params.get('engine') !== '0' ? new EngineSound(LOW, mailMode ? undefined : gt ? GT_ENGINE : TOURING_ENGINE) : null;
 if (!bare) {
   const startVolume = horse ? savedEngineVolume(DEFAULT_HOOF_VOLUME) : savedEngineVolume();
   ride.setHoofVolume(startVolume);
@@ -3902,6 +3934,7 @@ function drawSunSeeker(view: SunSeeker, now: number): void {
 }
 
 function drawEnding(dt: number): void {
+  vehicle.crashDrive?.draw(false);
   highway19?.sprint?.display(false);
   if (ride.update) updateWorld('ride', 0);
   engineSound?.update(dt, null);
@@ -4245,6 +4278,7 @@ const hudState: HudState = {
   showRuts: params.has('lawn'), ruts: 0, lawns: 0, drone: '',
 };
 if (!mailMode && !noHud) {
+  if (vehicle.crashDrive && !touchDevice) hudState.driveHelp = '\nWASD/arrows · Space handbrake · R repair and reset\nV view · T radio · F drone · Esc pause';
   if (highway19?.sprint && !touchDevice) hudState.driveHelp =
     '\nWASD/arrows · Space handbrake · R retry\nV view · T radio · F drone · Esc pause';
   let saved: string | null = null;
@@ -4269,6 +4303,7 @@ function frame(now: number) {
   if (!import.meta.env.DEV || !ferry?.ride) gamepad.poll(now);
   const pauseFrame = pause.frame(now, !!multiplayer?.choice.on);
   if (pauseFrame.paused) {
+    vehicle.crashDrive?.draw(false);
     highway19?.sprint?.display(false);
     syncRoadScenePause(true);
     engineSound?.update(1 / 60, null);   // the pause screen is quiet (paused frames carry no clock: count one display frame)
@@ -4380,6 +4415,7 @@ function frame(now: number) {
   // Bull painting never holds the shift clock (shouldHoldShiftClock() === false).
   shift.clockHold = started && !!(churchParcel?.active || churchParcel?.modalBusy);
   if (interiors.busy) {
+    vehicle.crashDrive?.draw(false);
     highway19?.sprint?.display(false);
     radio?.update(false, true);
     pad?.show(!shift.ended && gamepad.device !== 'gamepad');
@@ -4432,7 +4468,7 @@ function frame(now: number) {
       input.throttle = Math.abs(vehicle.speed) > 0.15 ? -Math.sign(vehicle.speed) * refusal : 0;
       input.handbrake = true; input.held = true;   // a stop for an animal, not a drift
     }
-    if (highway19?.gt && garageEntry.id === 'car') {
+    if (vehicleSpec.drift?.rearDrive && garageEntry.id === 'car') {
       const tail = car.brakeLights[0]?.material as THREE.MeshStandardMaterial;
       if (tail) tail.emissiveIntensity = input.handbrake || input.throttle * vehicle.speed < 0 ? 2.5 : .35;
     }
@@ -4529,6 +4565,7 @@ function frame(now: number) {
   // The replay recorder reads the ride and its drawn rig once the frame's motion (and any mailbox knock) is final.
   // The clock's own step (not the 0.1 s physics cap): a long frame on a busy phone still follows the one before it.
   if (dt > 0 && driving) replay.record(vehicle, car, horse ? 'horse' : ride.kind, now / 1000, clockDt, quietGround);
+  vehicle.crashDrive?.draw(playing && !replay.active && !placesUI?.busy && !bigMap?.busy && !bullPaint?.busy && !driveIn?.screenView);
   // Read the same completed physics step as the instruments and the drift meter.
   highway19?.sprint?.display(playing && !replay.active && garageEntry.id === 'car' && !placesUI?.busy &&
     !bigMap?.busy && !interiors.busy && !endings.busy && !bullPaint?.busy && !driveIn?.screenView);
