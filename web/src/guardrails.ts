@@ -15,6 +15,7 @@ import { pushOut, type Pushable, type Solid } from './parked';
 import { CAR_SPEC } from './vehicle-spec';
 
 interface BuiltBeam {
+  first: number; end: number;
   side: number; aAlong: number; bAlong: number; runStart: number; runEnd: number;
   ax: number; az: number; bx: number; bz: number; ya: number; yb: number;
   startFall: number; endFall: number; pieces: number; dent: ReturnType<typeof surveyedRailDamage>;
@@ -35,6 +36,7 @@ export const RAIL_GROUND_QUERIES_PER_UPDATE = 512;
 const WEIGHTS = (() => { let row = [1]; for (let n = 0; n < LOOK.smooth * 2; n++) row = [1, ...row.slice(1).map((v, i) => v + row[i]), 1]; return row; })();
 /** Shares existing terrain requests. No photo textures, independent fetches, or per-post draw calls. */
 export class Guardrails {
+  breaks?: import('./areas/rail-breaks').RailBreaks;
   readonly group = new THREE.Group();
   private readonly chunks: Chunk[] = [];
   private readonly bridgeSpans: PonyTrussSpan[] = [];
@@ -158,6 +160,7 @@ export class Guardrails {
         continue;
       }
       if(c.mesh){this.group.remove(c.mesh);c.mesh.geometry.dispose();c.mesh=null;}
+      this.breaks?.forget(c.solids);
       c.solids.length=0;c.spans=[];c.built=undefined;c.shape=undefined;c.revision=-1;if(c===working)dropWork=true;
     }
     if(dropWork)this.work=null;
@@ -217,6 +220,7 @@ export class Guardrails {
       // Rebuild only if placement, ground profile or detail changes; camera movement cannot churn GPU buffers.
       if (c.shape === shapeKey && c.low === low) continue;
       c.shape = shapeKey; c.low = low;
+      this.breaks?.forget(c.solids);
       c.spans = spans; c.solids.length = 0; c.built = undefined;
       if (c.mesh) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; }
       if (!spans.length) continue;
@@ -236,8 +240,9 @@ export class Guardrails {
           + endFall * Math.max(0, 1 - (s.runEnd - along(t)) / RAIL.postPitch);
         const shape = (t: number) => damageShape(along(t), dent);
         const pieces = dent ? low ? 2 : 4 : 1;
+        const start = m.vertices;
         m.beam({ ax: a.x, az: a.z, bx: b.x, bz: b.z, ya, yb, ua, ub, side: s.side, pieces, shape, drop, capStart: a.along === s.runStart, capEnd: b.along === s.runEnd });
-        built.push({ side: s.side, aAlong: a.along, bAlong: b.along, runStart: s.runStart, runEnd: s.runEnd, ax: a.x, az: a.z, bx: b.x, bz: b.z, ya, yb, startFall, endFall, pieces, dent });
+        built.push({ first: start, end: 0, side: s.side, aAlong: a.along, bAlong: b.along, runStart: s.runStart, runEnd: s.runEnd, ax: a.x, az: a.z, bx: b.x, bz: b.z, ya, yb, startFall, endFall, pieces, dent });
         for (const t of railPosts(s)) {
           // Posts stand behind the beam, square to it. A post in the dent leans back with the beam it holds.
           const d = shape(t), top = ya + (yb - ya) * t + LOOK.top - drop(t) - d.sag, back = low ? 0 : LOOK.block;
@@ -252,12 +257,14 @@ export class Guardrails {
             m.block(lx + ox * (d.bend + LOOK.block / 2), lz + oz * (d.bend + LOOK.block / 2), ux, uz, ox, oz, mid - LOOK.blockTall / 2, mid + LOOK.blockTall / 2);
           }
         }
+        built[built.length-1].end = m.vertices;
         c.solids.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, heading: Math.atan2(dx, -dz), half: len / 2 + .03, halfWidth: .15 });
       }
       c.built = built;
       if (!this.group.parent) this.roads.group?.add(this.group);
       const material = this.materials[Number(low)] ??= railMaterial(low);
       c.mesh = new THREE.Mesh(m.geometry(), material); c.mesh.name = 'W-beam and timber posts'; this.group.add(c.mesh);
+      this.breaks?.built(c.road, built, c.solids, c.mesh.geometry);
     }
   }
   /** Shared by the rebuild key and mesher: a changed bank must move existing feet too. */

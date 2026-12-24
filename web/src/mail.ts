@@ -18,10 +18,15 @@ export interface MailCannonDelivery {
 }
 
 export interface MailService {
-  condition(index: number): 'ready' | 'stuffed' | 'preExisting' | 'none';
+  condition(index: number): 'ready' | 'stuffed' | 'preExisting' | 'ground' | 'none';
   deliver(index: number): boolean;
   ground(x: number, z: number, lawn: boolean): void;
   cannon?(shot: MailCannonDelivery): void;
+}
+// Both kinds of fallen box accept a drop at the post. Only the original
+// day plan can excuse the carrier for a box that was already down.
+function groundDrop(condition?: ReturnType<MailService['condition']>) {
+  return condition === 'preExisting' || condition === 'ground';
 }
 interface Piece {
   state: 'unused' | 'flying' | 'litter'; kind: number; rejected: boolean;
@@ -82,7 +87,7 @@ export class Mail {
   private oldZ = NaN;
   private groundTimer = 0;
   private readonly contact: MailContact = index => this.props!.mail[index].motion.down
-    ? this.service?.condition(index) === 'preExisting' ? 'ground' : 'skip' : 'opening';
+    ? groundDrop(this.service?.condition(index)) ? 'ground' : 'skip' : 'opening';
 
   constructor(private readonly terrain: Terrain, private readonly props: Props | null,
     buildings: Building[], village: [number, number], low: boolean) {
@@ -202,8 +207,8 @@ export class Mail {
       if (ahead < minAhead || ahead > 35 || right < .35 || right > 9) continue;
       if (this.dueCandidates.length >= 3 && score >= this.dueScores[2]) continue;
       const condition = this.service.condition(i);
-      if (condition !== 'ready' && !(p.motion.down && condition === 'preExisting')) continue;
-      if (p.motion.down && condition !== 'preExisting') continue;
+      if (condition !== 'ready' && !(p.motion.down && groundDrop(condition))) continue;
+      if (p.motion.down && !groundDrop(condition)) continue;
       push(i, score);
     }
     for (let i = 0; i < this.props.sites.length; i++) {
@@ -257,7 +262,7 @@ export class Mail {
       const candidates = this.props!.mailCandidates(previewBounds(start, v.heading));
       let plan = planMail(start, kind, v.heading, target, (x, z, y) => this.terrain.heightAt(x, z,y),
         (a, b, landed) => this.props!.mailHit(a.x, a.y, a.z, b.x, b.y, b.z, landed, candidates, this.contact),
-        hitIndex => ['ready', 'preExisting'].includes(this.reception(origin, hitIndex)), index);
+        hitIndex => ['ready', 'preExisting', 'ground'].includes(this.reception(origin, hitIndex)), index);
       if (!plan.hit && !groundDrop) {
         const eyeRight = (target.x - this.window.x) * rx + (target.z - this.window.z) * rz;
         if (eyeRight > .12 && eyeRight - baseOffset < .2) {
@@ -266,7 +271,7 @@ export class Mail {
           const closeCandidates = this.props!.mailCandidates(previewBounds(closeStart, v.heading));
           plan = planMail(closeStart, kind, v.heading, target, (x, z, y) => this.terrain.heightAt(x, z,y),
             (a, b, landed) => this.props!.mailHit(a.x, a.y, a.z, b.x, b.y, b.z, landed, closeCandidates, this.contact),
-            hitIndex => ['ready', 'preExisting'].includes(this.reception(origin, hitIndex)), index);
+            hitIndex => ['ready', 'preExisting', 'ground'].includes(this.reception(origin, hitIndex)), index);
         }
       }
       if (plan.hit) {
@@ -331,13 +336,13 @@ export class Mail {
 
   /** Side-effect-free receive decision, shared with the ordered preview. */
   private reception(p: Pick<Piece, 'kind' | 'originX' | 'originZ' | 'rejected'>, index: number):
-    'ignore' | 'none' | 'stuffed' | 'down' | 'oversize' | 'ready' | 'preExisting' {
+    'ignore' | 'down' | 'oversize' | ReturnType<MailService['condition']> {
     if (!this.props || index < 0 || p.rejected) return 'ignore';
     const condition = this.service?.condition(index) ?? 'ready';
     if (condition === 'none' || condition === 'stuffed') return condition;
     if (index < this.props.mail.length) {
       const target = this.props.mail[index];
-      if (target.motion.down && condition !== 'preExisting') return 'down';
+      if (target.motion.down && !groundDrop(condition)) return 'down';
       if (!target.motion.down && p.kind === 3 && (p.originX - target.x) ** 2 + (p.originZ - target.z) ** 2 < 12 ** 2) return 'oversize';
     }
     return condition;
@@ -366,7 +371,7 @@ export class Mail {
     if (!this.props) return false;
     const isSite = index >= this.props.mail.length;
     const complete = this.service?.deliver(index) ?? true;
-    const served = complete ? this.props.serve(index, condition === 'preExisting') : 0;
+    const served = complete ? this.props.serve(index, groundDrop(condition)) : 0;
     this.customers += served; this.delivered++;
     this.say(served > 1 ? `Bulk delivery. ${served} customers. One throw.` : DELIVERED[this.delivered % DELIVERED.length]);
     const target = isSite ? this.props.sites[index - this.props.mail.length] : this.props.mail[index];

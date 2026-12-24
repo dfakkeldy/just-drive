@@ -63,12 +63,12 @@ export class WallOpening {
     pos.addUpdateRange(this.range.first*3, this.original.length);
     pos.needsUpdate=true;
   }
-  cut(wall: Solid, at: number, half: number, height: number) {
+  cut(wall: Solid, at: number, half: number, height: number, clearance: number) {
     const ax=Math.sin(wall.heading), az=-Math.cos(wall.heading);
     const u=(p:Point)=>(p.x-wall.x)*ax+(p.z-wall.z)*az-at;
     const v=(p:Point)=>(p.z-wall.z)*ax-(p.x-wall.x)*az;
     const planes: Plane[]=[p=>half-u(p),p=>half+u(p),p=>1.05-v(p),p=>1.05+v(p),
-      p=>p.y-height+1.1,p=>height+2.25-p.y];
+      p=>p.y-height+1.1,p=>height+clearance-p.y];
     const next: Point[][]=[];
     for(const face of this.faces) subtract(face,planes,next);
     // Splintered siding at each jamb and broken studs above the roof of the car.
@@ -79,17 +79,17 @@ export class WallOpening {
       trim.box(0,0,0,w,t,d,colour,false);
     };
     for(const side of [-1,1]) {
-      piece(side*half,1,.088,2.53,.245,.018*side,core);
+      piece(side*half,clearance*.5,.088,clearance+.28,.245,.018*side,core);
       for(let k=0;k<13;k++){
         const n=Math.sin(k*9.7+side*2.1), length=.14+.29*(n+1)*.5;
         piece(side*(half+.07-length*.43),k*.18+.06,length,.098+.027*n,.27,n*.27,k%3?wood:pale);
       }
-      piece(side*(half-.19),1.91,.102,1.15,.255,side*.57,wood);
+      piece(side*(half-.19),clearance-.34,.102,1.15,.255,side*.57,wood);
     }
-    piece(0,2.27,2*half,.14,.245,.021,core);
+    piece(0,clearance+.02,2*half,.14,.245,.021,core);
     for(let k=-3;k<=3;k++){
       const n=Math.cos(k*2.8+height);
-      piece(k*half/3.6,2.23,.083,.48+.33*n,.195,n*.25,k%2?pale:wood);
+      piece(k*half/3.6,clearance-.02,.083,.48+.33*n,.195,n*.25,k%2?pale:wood);
     }
     const corner=(i:number)=>({x:trim.pos[i],y:trim.pos[i+1],z:trim.pos[i+2],r:trim.col[i],g:trim.col[i+1],b:trim.col[i+2],part:ART_PART.other,snow:0,wall:0});
     for(let i=0;i<trim.pos.length;i+=9)next.push([corner(i),corner(i+3),corner(i+6)]);

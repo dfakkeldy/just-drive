@@ -14,7 +14,7 @@ const mutations=[
     Object.assign(p, {x:this.window.x+rx*.48,y:this.window.y-.08,z:this.window.z+rz*.48,
       vx:v.vx+rx*side+Math.sin(v.heading)*variety*.5,vz:v.vz+rz*side-Math.cos(v.heading)*variety*.5,
       vy:(p.kind>=2?2.1:2.5)+variety*.18});`],
-  ['bend-non-due','mail.ts',"condition !== 'ready' && !(p.motion.down && condition === 'preExisting')",'false'],
+  ['bend-non-due','mail.ts',"condition !== 'ready' && !(p.motion.down && groundDrop(condition))",'false'],
   ['help-off-changed','mail.ts','if (!this.throwHelp) return start;','if (!this.throwHelp) return { ...start, vx: start.vx + .01 };'],
   ['variable-assisted-steps','mail.ts','const fixed = p.fixedFlight;','const fixed = false;'],
   ['preview-cut-before-contact','mail-flight.ts','k < PREVIEW_TICKS','k < 60'],

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NearInstances, PARKED_COLOURS, parkedMatrix, parkedShape, pushOut, type NearKind, type ParkedType, type Placed, type Pushable, type Solid } from './parked';
+import { NearInstances, parkedSlots, PARKED_COLOURS, parkedMatrix, parkedShape, pushOut, type NearKind, type ParkedType, type Placed, type Pushable, type Solid } from './parked';
 import type { Terrain } from './terrain';
 import type { VehicleSpec } from './vehicle-spec';
 import { dogBlob } from './yard-dog';
@@ -116,7 +116,10 @@ export class LotProps {
       const [length, width] = [items[0].prop.half * 2, items[0].prop.halfWidth * 2];
       kinds.push({ name: kind, geometry, items, range: LOT_PROP_RANGE[kind][low ? 1 : 0], radius: Math.hypot(length, width, HEIGHT[kind]) / 2 + 0.5, lift: HEIGHT[kind] / 2,
         level: (p) => this.terrain.levelAt(p.x, p.z), pose: (p, o) => this.pose(p, o),
-        ...(type === undefined ? { shown: (p: Item) => !p.away } : {}) });
+        shown: (p: Item) => !p.away });
+      if (type!==undefined) for(const item of items) if(item.solid) {
+        parkedSlots.set(item.solid,{geometry,type,colour:item.colour,hide:hidden=>{item.away=hidden;}});
+      }
     }
     this.near = new NearInstances(kinds, this.material);
     this.group.add(this.near.group);

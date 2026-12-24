@@ -7,8 +7,9 @@ export function contact(v: Pushable, s: Solid) {
   if(!env || Math.abs(v.x-s.x)>s.half+s.halfWidth+4 || Math.abs(v.z-s.z)>s.half+s.halfWidth+4) return null;
   const dx=Math.sin(s.heading),dz=-Math.cos(s.heading);
   const fx=Math.sin(v.heading),fz=-Math.cos(v.heading);
-  for (const off of env.circles) {
-    const x=v.x+fx*off-s.x, z=v.z+fz*off-s.z;
+  for (let i=0;i<env.circles.length;i++) {
+    const off=env.circles[i], side=env.circleSides?.[i]??0;
+    const x=v.x+fx*off-fz*side-s.x, z=v.z+fz*off+fx*side-s.z;
     const u=x*dx+z*dz, w=z*dx-x*dz;
     const along=Math.max(-s.half,Math.min(s.half,u));
     const cross=Math.max(-s.halfWidth,Math.min(s.halfWidth,w));

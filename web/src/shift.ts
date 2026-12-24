@@ -79,6 +79,7 @@ export class Shift {
   today!: DayDraw;
   remaining: number[] = [];
   complaints = new Complaints();
+  private readonly destroyedStops = new Set<number>();
   elapsed = 0;
   indoorParcels = 0;
   indoorBonus = 0;
@@ -155,7 +156,13 @@ export class Shift {
       };
     }
     mail.service = {
-      condition: (index) => !this.remaining[index] ? 'none' : this.today.stuffed[index] ? 'stuffed' : this.today.down[index] ? 'preExisting' : 'ready',
+      condition: (index) => {
+        if (!this.remaining[index]) return 'none';
+        if (this.today.stuffed[index]) return 'stuffed';
+        if (this.today.down[index]) return 'preExisting';
+        if (props?.mail[index]?.motion?.byCar) return 'ground';
+        return 'ready';
+      },
       deliver: (index) => this.deliver(index),
       ground: (x, z, lawn) => {
         // The nearest customer within 100 m, at a rural box or at a community cabinet.
@@ -222,7 +229,7 @@ export class Shift {
   private start(): void {
     this.elapsed = this.done = this.indoorParcels = this.indoorBonus = 0; this.indoorHint = ''; this.indoorHintTime = 0; this.indoorVisits.clear(); this.ended = false; this.stormDriven = false; this.lastDelivery = null;
     this.cleanIndex = -1; this.cleanTime = this.uiTimer = this.paperTimer = this.flashTimer = this.photoCooldown = 0; this.lastCueIndex = -1;
-    this.damage.reset();
+    this.damage.reset(); this.destroyedStops.clear();
     // A box that was down before the shift is not the player's offence.
     this.complaints = new Complaints(c => {
       if (c.kind === 'sceneAnimal') this.animalAt = c.at / CLOCK_FACTOR;
@@ -336,6 +343,21 @@ export class Shift {
     this.reportScore(kind, x, z, speed);
     if (byBale) this.reportScore(BALE_STRIKE, x, z, speed);
     if (owner >= 0) this.add(DAMAGE_COMPLAINT, owner, x, z, this.elapsed);
+  }
+  stopDestroyed(index: number, x: number, z: number): void {
+    if (this.ended || this.destroyedStops.has(index)) return;
+    this.destroyedStops.add(index);
+    this.complaints.add({kind:'boxDown', target:index, stopDestroyed:true, x, z, at:this.elapsed,
+      road:-1, customer:this.customer(index,x,z), line:'The mail arrived. The mailbox went the other way.'});
+  }
+  /** Both walls and every wing belong to the same complaint. Resetting the
+   * car does not clear the call or change the customer's deliveries. */
+  buildingBroken(id: number, x: number, z: number): void {
+    if (this.ended) return;
+    const target = id;
+    this.complaints.add({ kind: DAMAGE_COMPLAINT, buildingBreach: true, target, x, z,
+      at: this.elapsed, road: -1, customer: this.customer(target, x, z),
+      line: 'I asked for delivery to the door. The whole van came through the wall.' });
   }
   /** A Mail Cannon throw that hit a box: plain facts onto the shared score stream. Pure misses report nothing here. */
   reportMailCannon(shot: MailCannonDelivery): void {
@@ -588,7 +610,9 @@ export class Shift {
       ...(stormBonus.amount ? [[stormBonus.label, `$${stormBonus.amount}`]] : []),
       ['Pieces on ground', this.mail.lawn + this.mail.ditch], ['Mailboxes down', this.mail.down],
       ['Lawns damaged', this.complaints.all.filter((c) => c.kind === 'lawnDamage').length],
-      ...(this.complaints.all.some((c) => c.kind === DAMAGE_COMPLAINT) ? [['Yards damaged', this.complaints.all.filter((c) => c.kind === DAMAGE_COMPLAINT).length]] : []),
+      ...(this.destroyedStops.size ? [['Delivery stops destroyed', this.destroyedStops.size]] : []),
+      ...(this.complaints.all.some(c => c.buildingBreach) ? [['Buildings breached', this.complaints.all.filter(c => c.buildingBreach).length]] : []),
+      ...(this.complaints.all.some((c) => c.kind === DAMAGE_COMPLAINT && !c.buildingBreach) ? [['Yards damaged', this.complaints.all.filter((c) => c.kind === DAMAGE_COMPLAINT && !c.buildingBreach).length]] : []),
       ['Photos taken', this.evidence.photos.length],
       ...(this.roadsideScore ? [['Roadside score', this.roadsideScore]] : []), ['Last delivery', this.lastDelivery === null ? 'None' : clock(this.lastDelivery, this.endTime)], ['Daily pay', `$${DAILY_PAY}`], ['Vehicle allowance', `$${VEHICLE_ALLOWANCE}`], ['Allowance less repairs', money(VEHICLE_ALLOWANCE - this.damage.total)], ['Day pay', money(DAILY_PAY + VEHICLE_ALLOWANCE - this.damage.total + totalBonus)], ['Total pay', `$${this.next.pay}`]]) {
       const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = String(label); dd.textContent = String(value); stats.append(dt, dd);

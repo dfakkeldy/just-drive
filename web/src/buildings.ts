@@ -287,7 +287,7 @@ const rgb = (hex: string): RGB => {
 };
 
 /** Measured LiDAR envelopes with stable, inexpensive rural facade details. */
-export type BuildingRange = {first: number; end: number};
+export type BuildingRange = {first: number; end: number; base:number};
 
 export class Buildings {
   readonly mesh: THREE.Mesh;
@@ -1040,7 +1040,7 @@ export class Buildings {
         const x3 = sX(u + radius + 1, v - radius - 1), z3 = sZ(u + radius + 1, v - radius - 1);
         this.clear.push([Math.min(x0, x1, x2, x3), Math.min(z0, z1, z2, z3), Math.max(x0, x1, x2, x3), Math.max(z0, z1, z2, z3)]);
       }
-      if (spans && b.kind === 'house') spans.set(b, { first:firstVertex, end:pos.length / 3 });
+      spans?.set(b, { first:firstVertex, end:pos.length / 3, base });
       this.clear.push(...clearBoxes(b, village, 2.5));
     }
     // Hand-built roofs and park props share the ordinary building draws and their water reflection.

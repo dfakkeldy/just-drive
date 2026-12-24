@@ -3,6 +3,10 @@ export type ComplaintKind = 'lawnDamage' | 'propertyDamage' | 'boxDown' | 'lawnM
 export interface Complaint {
   kind: ComplaintKind; customer: string; target: number; at: number; x: number; z: number;
   road: number; preExisting?: boolean; line: string;
+  /** A breach of the building itself is more serious than a broken yard ornament. */
+  buildingBreach?: boolean;
+  /** A car demolished the stop during this shift. A parcel or a pre-existing fall does not count. */
+  stopDestroyed?: boolean;
   /** The Boss saw it happen (a ride-along day, ride-along.ts): on file at once, and no photo dismisses it. */
   seen?: boolean;
 }
@@ -39,8 +43,8 @@ export function complaintLine(kind: ComplaintKind, day: number, target: number):
   return kind === 'late' ? `${text} Year ${12 + Math.floor((day - 1) / 365)} of this complaint.` : text;
 }
 export function dismissed(c: Complaint, photos: readonly Photo[]): boolean {
-  // A broken fence, line, ornament, woodpile, bale or bin was the car's doing: no photo explains it.
-  if (c.seen || c.kind === 'late' || c.kind === 'flag' || c.kind === 'indoors' || c.kind === 'relief' || c.kind === 'propertyDamage') return false;
+  // A photo cannot excuse the carrier breaking a wall, a stop or something in a yard.
+  if (c.seen || c.stopDestroyed || c.kind === 'late' || c.kind === 'flag' || c.kind === 'indoors' || c.kind === 'relief' || c.kind === 'propertyDamage') return false;
   for (const p of photos) {
     if (p.at >= c.at) continue;
     for (const f of p.facts) {
@@ -66,7 +70,15 @@ export class Complaints {
       if (this.groundProperties.size > 5) return;
     }
     const key = `${c.kind}:${c.target}`;
-    if (this.keys.has(key)) return;
+    if (this.keys.has(key)) {
+      // Hitting a fence on the way through the wall upgrades the same call.
+      // Keep the original time, witness and single score event.
+      if (c.buildingBreach) {
+        const prior = this.all.find(p => p.kind === c.kind && p.target === c.target);
+        if (prior) { prior.buildingBreach = true; prior.line = c.line; }
+      }
+      return;
+    }
     this.keys.add(key); this.all.push(c); this.onAdd?.(c);
   }
 }

@@ -75,6 +75,7 @@ export class RailMesher {
   private readonly idx: number[] = [];
   private readonly corner: number[][] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   constructor(readonly low: boolean) {}
+  get vertices(): number { return this.pos.length / 3; }
   get triangles(): number { return this.idx.length / 3; }
 
   beam(s: BeamSpan): void {

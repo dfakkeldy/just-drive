@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
+import * as THREE from '../web/node_modules/three/build/three.module.js';
+import { Guardrails } from '../web/src/guardrails.ts';
+import { RailBreaks } from '../web/src/areas/rail-breaks.ts';
+import { CrashDrive } from '../web/src/gameplay/crash-drive.ts';
+import { SmashSession } from '../web/src/gameplay/smash-session.ts';
+import { bindSmashPenalties } from '../web/src/mail/smash-penalties.ts';
+import { Props } from '../web/src/props.ts';
+import { StreetLanterns } from '../web/src/street-lanterns.ts';
+import { ParkedVehicles, pushOut } from '../web/src/parked.ts';
 import { CrushCage, collide, breach } from '../web/src/gameplay/impact.ts';
 import { contact, cutWall, walls } from '../web/src/gameplay/contact.ts';
-import { allowsCrashDrive } from '../web/src/gameplay/drive-mode.ts';
+import { verdict, freshCareer, nextCareer } from '../web/src/shift-rules.ts';
+import { Complaints, dismissed } from '../web/src/complaints.ts';
+import { Shift } from '../web/src/shift.ts';
+import { allowsCrashDrive, smashPreference } from '../web/src/gameplay/drive-mode.ts';
 import { AREAS } from '../web/src/area.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { bindShiftWear } from '../web/src/mail/vehicle-wear.ts';
@@ -39,7 +51,31 @@ assert.ok(cage.nodes[4].dz>.25 && cage.nodes[4].dz>cage.nodes[0].dz*2);
 assert.ok(Math.abs(cage.nodes.at(-1).dz)<.01,'an impact at the nose leaves the tail intact');
 assert.equal(cage.step(1/120),false,'dormant after settling');
 for(let i=0;i<40;i++){ cage.hit(.9,-2.1,0,1,100); for(let j=0;j<120;j++)cage.step(1/120); }
-assert.ok(cage.damage<=.921 && cage.nodes.every(p=>Math.hypot(p.dx,p.dz)<1));
+assert.equal(cage.damage,1,'a wreck reaches 100%');
+assert.ok(cage.nodes.every(p=>Math.hypot(p.dx,p.dz)<1.20),'geometry remains bounded even after a repeated hit');
+const corners=new CrushCage();
+corners.hit(.84,-2,0,1,22);
+const first=corners.damage;
+corners.hit(-.84,2,0,-1,22);
+assert.ok(corners.damage>first && corners.damage<1,'the other corner still takes damage');
+const after=cage.nodes.at(-1).rz;
+cage.hit(.9,2,0,-1,22);
+assert.ok(cage.nodes.at(-1).rz<after && cage.damage===1,'even at 100%, fresh sheet metal can bend');
+const flag=s=>new URLSearchParams(s);
+assert.equal(smashPreference(flag(''),()=>({getItem:()=>null})),true);
+assert.equal(smashPreference(flag(''),()=>({getItem:()=>'0'})),false);
+assert.equal(smashPreference(flag('smash=0')),false);
+assert.equal(smashPreference(flag('smash=1'),()=>({getItem:()=>'0'})),true);
+assert.equal(smashPreference(flag(''),()=>{throw Error('storage denied');}),true);
+const calls=new Complaints(), day={ended:false,complaints:calls,customer:()=> 'A neighbour',elapsed:5};
+for(let i=0;i<2;i++)Shift.prototype.buildingBroken.call(day,17,10,22);
+assert.equal(calls.all.length,1,'entrance and exit count once');
+assert.equal(dismissed(calls.all[0],[]),false);
+const outcome=verdict(calls.all);
+assert.equal(outcome,'suspension');
+const next=nextCareer(freshCareer(),outcome);
+assert.ok(next.day===3 && next.suspended && next.double);
+assert.equal(verdict([{kind:'propertyDamage'}]),'warning','an ordinary yard incident keeps its old rule');
 for(const heading of [0,1.5,Math.PI,-.7]){
   const home={x:10,z:-5,half:7,halfWidth:5,heading};
   for(const wall of walls(home)){
@@ -57,4 +93,111 @@ bindShiftWear(vehicle,shift,false,true);
 assert.equal(vehicle.damage,shift);assert.ok(vehicle.desktopPull);
 shift.hit('impact',12);assert.ok(shift.total>0);
 bindShiftWear(vehicle,shift,true,false);assert.equal(shift.total,0);assert.equal(vehicle.damage,null);
-console.log('PASS shared drive policy, momentum, panel deformation, breakable walls and separate mail repairs');
+const sameOwner = new Complaints();
+sameOwner.add({kind:'propertyDamage',target:17,seen:true,at:1});
+Shift.prototype.buildingBroken.call({...day,complaints:sameOwner},17,10,22);
+assert.equal(sameOwner.all.length,1,'driving through the same fence and wall is one call');
+assert.ok(sameOwner.all[0].seen && sameOwner.all[0].at===1 && verdict(sameOwner.all)==='suspension');
+const stops={...day,complaints:new Complaints(),destroyedStops:new Set()};
+for(let i=0;i<2;i++)Shift.prototype.stopDestroyed.call(stops,3,10,22);
+assert.equal(stops.complaints.all.length,1);
+assert.equal(verdict(stops.complaints.all),'suspension');
+assert.equal(verdict([{kind:'boxDown'}]),'warning','ordinary box incidents keep the old penalty');
+assert.ok(!dismissed(stops.complaints.all[0],[{at:0,facts:[{kind:'preExisting',target:3}]}]));
+const weak={vx:-9,vz:0};
+assert.equal(breach(weak,1,0),0);
+assert.equal(breach(weak,1,0,true),9,'the broken frame gives way sooner on the way out');
+
+const scene=new THREE.Scene(), player={spec:GT_SPEC,car:{body:new THREE.Group()},onSolidImpact(){}};
+const drive=player.crashDrive=new CrashDrive(player,scene,true,false,false,()=>0);
+const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+const effects=['Crash debris','Engine steam'].map(name=>scene.getObjectByName(name));
+assert.ok(effects.every(m=>!m.visible),'idle effects stay out of the renderer');
+for (let type=0;type<6;type++) {
+  const lot=new ParkedVehicles([{x:0,z:0,heading:0,type,colour:0xd9d9d4}],()=>0);
+  assert.ok(lot.seat());
+  const parked=lot.solids[0],batch=lot.group.children.find(g=>g.count>0);
+  const saved=batch.instanceMatrix.array.slice();
+  const aim=speed=>Object.assign(player,{x:.11,y:0,z:parked.half+nose-.08,heading:0,vx:0,vz:-speed,speed});
+  aim(2);pushOut(player,[parked]);assert.equal(drive.smashed,0);
+  aim(27);pushOut({...player},[parked]);assert.equal(drive.smashed,0,'a placement probe cannot smash things');
+  pushOut(player,[parked]);
+  for(let i=0;i<40;i++)drive.step(1/120);
+  drive.draw(true);
+  const loose=scene.getObjectByName('Struck parked vehicle');
+  assert.ok(loose && loose.position.z<-.3 && loose.geometry!==batch.geometry && drive.smashed===1,'parked type '+type);
+  assert.notDeepEqual(batch.instanceMatrix.array,saved,'no duplicate car at the old spot');
+  drive.reset();
+  assert.ok(effects.every(m=>!m.visible),'repair hides crash effects');
+  assert.deepEqual(batch.instanceMatrix.array,saved);
+  assert.equal(scene.getObjectByName('Struck parked vehicle'),undefined);
+}
+const road={id:1,name:'road',kind:2,halfWidth:3,bridge:false,pts:[[0,0],[400,0]]};
+const cliff=(x,z)=>100-Math.max(0,z-4)*.8;
+const land={dataRevision:1,cartRoads:false,low:false,exag:1,seaLevel:0,
+  surfaceAt:(x,z)=>({ground:cliff(x,z),level:8}),heightAt:cliff};
+const rails=new Guardrails({roads:[road],nearest:()=>null},land);
+rails.breaks=drive.rails=new RailBreaks(drive);
+const camera=new THREE.Vector3(100,100,0);
+function populate() { for(let i=0;i<1000;i++){rails.update(camera);if(!rails.audit.pending)break;} }
+populate();
+const beam=rails.chunks.flatMap(c=>c.solids).find(s=>s.z>0 && s.x>100);
+assert.ok(beam);
+const chunk=rails.chunks.find(c=>c.solids.includes(beam));
+const originalRail=chunk.mesh.geometry.attributes.position.array.slice();
+const aimAtRail=(across,along=0)=>{
+  Object.assign(player,{x:beam.x,y:100,z:beam.z-beam.halfWidth-nose+.06,heading:Math.PI,vx:along,vz:across,speed:across});
+  rails.block(player);
+};
+aimAtRail(5,35);
+assert.ok(player.vx>34 && player.vz<.1 && drive.smashed===0,'a graze slides along the beam');
+aimAtRail(26);
+assert.ok(player.vz>18 && drive.damage>0 && drive.smashed===1,'a square hit folds the rail');
+assert.notDeepEqual(chunk.mesh.geometry.attributes.position.array,originalRail);
+aimAtRail(5);assert.equal(player.vz,5);
+land.low=true;land.dataRevision++;populate();
+aimAtRail(5);assert.equal(player.vz,5,'a detail rebuild keeps the crossing open');
+drive.reset();aimAtRail(5);assert.ok(player.vz<.1,'reset reinstates the steel');
+land.low=false;land.dataRevision++;populate();
+assert.deepEqual(chunk.mesh.geometry.attributes.position.array,originalRail);
+// A vehicle keeps its collision rules when it joins and leaves a room. Use
+// the same session adapter and post callbacks as the real game, with no network.
+const flat={heightAt:()=>0,surfaceAt:()=>({level:8,roadDist:20,halfWidth:3})};
+const mailbox={x:0,y:0,heading:0,style:0,tilt:0,group:null,parcelBox:false};
+for(const [preference,room,started] of [[false,false,true],[true,true,true],[true,false,false],[true,false,true]]){
+  const props=new Props({crs:'EPSG:2961',mailboxes:[mailbox],communityBoxes:[],poles:[]},[0,0],flat);
+  const driver={...player, crashDrive:undefined, car:{body:new THREE.Group()}};
+  const layer=new CrashDrive(driver,new THREE.Scene(),true,false);
+  const traffic={};
+  const session=new SmashSession(layer,driver,traffic,flag('smash='+Number(preference)),undefined,false,room);
+  const expected=preference && !room;
+  assert.equal(!!driver.crashDrive,expected);assert.equal(driver.crashDrive,traffic.crashes);
+  const shift={...day,complaints:new Complaints(),destroyedStops:new Set(),stopDestroyed:Shift.prototype.stopDestroyed};
+  props.onKnock=target=>shift.complaints.add({kind:'boxDown',target});
+  bindSmashPenalties(shift,layer,()=>driver.crashDrive===layer && started,props,{},undefined);
+  let bumps=0;props.onBump=()=>bumps++;
+  props.hitCar(0,0,0,19,0,0,0,GT_SPEC);
+  assert.equal(bumps,1,'ordinary mailbox scoring still runs');
+  assert.ok(props.mail[0].motion.down && props.mail[0].motion.byCar,'a downed post can take ground mail');
+  assert.equal(shift.complaints.all.length,1);
+  assert.equal(verdict(shift.complaints.all),expected&&started?'suspension':'warning');
+  session.sync(true);
+  assert.ok(!driver.crashDrive && !traffic.crashes);
+  const next={...driver,car:{body:new THREE.Group()}};
+  session.replace(next);session.sync(false);
+  assert.equal(!!next.crashDrive,preference);assert.equal(!!driver.crashDrive,false);
+  assert.equal(next.crashDrive,traffic.crashes);
+  props.resetShift();
+  assert.ok(!props.mail[0].motion.down && !props.mail[0].motion.byCar);
+}
+for(const night of [false,true]){
+  const lamps=StreetLanterns.forArea('pointtupper',[0,0],flat,true,night,true);
+  const first=lamps.lamps[0];
+  lamps.update(new THREE.Vector3(first.x,0,first.z));
+  const original=lamps.group.children.map(m=>m.geometry.attributes.position.array.slice());
+  lamps.tip(0,{dx:1,dz:0,angle:1.45});
+  lamps.group.children.forEach((m,i)=>assert.notDeepEqual(m.geometry.attributes.position.array,original[i]));
+  lamps.tip(0);
+  lamps.group.children.forEach((m,i)=>assert.deepEqual(m.geometry.attributes.position.array,original[i]));
+}
+console.log('PASS impact forces, parked vehicles, folding rails, walls, recovery, mail penalties and settings');

@@ -334,7 +334,8 @@ interface TreeBatch {
   far: THREE.InstancedMesh; near?: THREE.InstancedMesh;
   matrices: Float32Array; colours: Float32Array;
 }
-interface TreeTile {
+export interface TreeTile {
+  local: THREE.InstancedMesh[];
   key: string; meshes: THREE.InstancedMesh[]; batches: TreeBatch[]; localCount: number; lastUsed: number;
   x: number; z: number; splitX: number; splitY: number; splitZ: number; detail: boolean;
 }
@@ -373,6 +374,9 @@ export class Trees {
   private readonly splitStep = treeLook.poster ? 5 : 3;
   private readonly fadeStart = treeLook.poster ? 105 : 45;
   private readonly fadeEnd = treeLook.poster ? 155 : 75;
+  /** Only the nearest tiles are visited for trunk contact. No global tree list. */
+  get contactTiles(): ReadonlyMap<string, TreeTile|'loading'> { return this.tiles; }
+  onPlant?: (tile:TreeTile)=>void;
   private frame = 0;
   private active = 0;
   count = 0;
@@ -722,7 +726,9 @@ export class Trees {
       this.group.add(mesh);
       populated.push(mesh);
     }
-    this.tiles.set(key, { key, meshes: populated, batches, localCount: local.reduce((n, mesh) => n + mesh.count, 0), lastUsed: this.frame,
-      x: x0, z: z0, splitX: Infinity, splitY: Infinity, splitZ: Infinity, detail: false });
+    const tile = { key, meshes: populated, batches, local, localCount: local.reduce((n, mesh) => n + mesh.count, 0), lastUsed: this.frame,
+      x: x0, z: z0, splitX: Infinity, splitY: Infinity, splitZ: Infinity, detail: false };
+    this.tiles.set(key,tile);
+    this.onPlant?.(tile);
   }
 }

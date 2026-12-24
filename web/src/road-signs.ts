@@ -1,3 +1,4 @@
+import { Tipping, type Tilt } from './areas/tipping';
 import * as THREE from 'three';
 import type { Road, Roads } from './roads';
 import { artTag } from './art-tags';
@@ -940,6 +941,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
 }
 
 interface SignRecord {
+  tipping?: Tipping;
   readonly sign: PlacedRoadSign;
   readonly start: number;
   readonly end: number;
@@ -970,6 +972,20 @@ export class RoadSigns {
   readonly placed: readonly PlacedRoadSign[];
   private readonly cullRange: number;
   private readonly cells: SignCell[] = [];
+  private readonly fallen=new Map<PlacedRoadSign,Tilt>();
+  tip(sign: PlacedRoadSign, tilt?: Tilt) {
+    if(tilt)this.fallen.set(sign,tilt);else this.fallen.delete(sign);
+    for(const cell of this.cells){
+      if(!cell.mesh || sign.x<cell.minX || sign.x>cell.maxX || sign.z<cell.minZ || sign.z>cell.maxZ)continue;
+      const rec=cell.records.find(r=>r.sign===sign);
+      if(rec?.grounded)this.applyTilt(cell.mesh.geometry,rec,tilt);
+    }
+  }
+  private applyTilt(geometry:THREE.BufferGeometry,rec:SignRecord,tilt?:Tilt){
+    const bend=rec.tipping??=new Tipping(geometry,rec.start,rec.end,rec.sign.x,rec.baseY,rec.sign.z);
+    bend.apply(rec.baseY,tilt);
+    if(!tilt)rec.tipping=undefined;
+  }
   private atlas: THREE.CanvasTexture | null = null;
   private material: THREE.MeshLambertMaterial | null = null;
   private keyIndex = new Map<string, number>();
@@ -1250,6 +1266,8 @@ export class RoadSigns {
       rec.baseY = y;
       rec.grounded = ok;
       for (let v = rec.start; v < rec.end; v++) pAttr.setY(v, cell.baseY[v] + y);
+      const tilt=this.fallen.get(rec.sign);
+      if(ok && tilt)this.applyTilt(cell.mesh.geometry,rec,tilt);
       dirty = true;
     }
     if (dirty) {

@@ -34,6 +34,7 @@ import { Towing, trailerHelpSetting } from './towing';
 import { AreaContacts, type ContactSite } from './world-contacts';
 import { pushOut } from './parked';
 import { bindShiftWear } from './mail/vehicle-wear';
+import { bindSmashPenalties } from './mail/smash-penalties';
 import { allowsCrashDrive, crashSetting } from './gameplay/drive-mode';
 import { Fleet } from './fleet';
 import { fleetEnabled, fleetRig } from './fleet-models';
@@ -300,6 +301,10 @@ if (highwayStudy) {
   if (!params.has('playerTime')) params.set('playerTime', '16:55');
 }
 const droneVehicle = !tourConfig && isDroneVehicle(params, !mailMode);
+// Smashing is independent of the GT, game mode and map. Coupled trailer
+// sweeps, ranked days and automated tours keep their own contact rules.
+const smashEligible = ERA.modern && !tourConfig && !droneVehicle && !DAILY && !params.has('demo') &&
+  !['1','empty'].includes(params.get('trailer') ?? '');
 const tourChunk = tourConfig ? early(import('./tour')) : null;
 if (!mailMode) prepareExplore();
 // A vehicle whose model is a file starts its download now, beside the land. The game waits for it once, just before
@@ -778,16 +783,15 @@ const canalBogusGroups = omitCanalBogus
 const finalBuildings = novemberBuildings && AREA.hillside ? sceneryBuildings?.filter(b => !isHillsideBuilding(b)) : sceneryBuildings;
 const christmasNightMix = nightLook ? Math.max(0.55, nightLook.level) : (sun.el < 6 ? 0.55 : 0);
 const rawDrawnOrdinaryBuildings = finalBuildings ? (mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings) : null;
-const drawnOrdinaryBuildings = rawDrawnOrdinaryBuildings && ERA.modern && (AREA.buildingSolids || crashMode)
+const drawnOrdinaryBuildings = rawDrawnOrdinaryBuildings && ERA.modern && (AREA.buildingSolids || smashEligible)
   ? clearBuildingsForRoads(rawDrawnOrdinaryBuildings, manifest.village, mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id))
   : rawDrawnOrdinaryBuildings;
-const crashSpans = crashMode ? new Map<import('./buildings').Building, import('./buildings').BuildingRange>() : undefined;
+const crashSpans = smashEligible ? new Map<import('./buildings').Building, import('./buildings').BuildingRange>() : undefined;
 const buildings = ERA.modern && drawnOrdinaryBuildings ? new Buildings(drawnOrdinaryBuildings,
   manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover, crashSpans) : null;
 const solidGoneIds = goneIds.size || !surveyedBuildings ? goneIds : goneBuildingIds(AREA.id, surveyedBuildings);
-const buildingSolids = ERA.modern && AREA.buildingSolids && drawnOrdinaryBuildings
-  ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village)
-  : crashMode && drawnOrdinaryBuildings ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village) : null;
+const buildingSolids = ERA.modern && (AREA.buildingSolids || smashEligible) && drawnOrdinaryBuildings
+  ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village) : null;
 if (import.meta.env.DEV) expose({ buildingSolids }, false);
 if (buildings) clear.push(...buildings.clear);
 if (novemberBuildings) clear.push(...novemberBuildings.clear);
@@ -1035,6 +1039,7 @@ const culvertMouths = ERA.modern && terrain.streams
   : null;
 if (culvertMouths) scene.add(culvertMouths.group);
 const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW) : null;
+if (import.meta.env.DEV) expose({ roadSigns }, false);
 if (roadSigns) scene.add(roadSigns.group);
 scene.add(roads.group);
 // Null where no sourced junction stands (every area but Point Tupper, and 1884): no registry entry, no draws.
@@ -1285,15 +1290,6 @@ if (terrain.paved) terrain.paved.car = vehicle;
 if (!mailMode) vehicle.touchSpeedLimit = false;
 if (vehicleSpec.drift?.rearDrive) vehicle.assist = 0;
 const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle);
-if (crashMode) {
-  const { CrashDrive } = await import('./gameplay/crash-drive');
-  const drive = vehicle.crashDrive = new CrashDrive(vehicle, scene, LOW, !noHud);
-  if (buildingSolids && crashSpans && buildings && drawnOrdinaryBuildings) {
-    const { CrashSites } = await import('./areas/crash-sites');
-    drive.sites = new CrashSites(buildings, filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds),
-      manifest.village, crashSpans, buildingSolids, vehicle, drive.hit);
-  }
-}
 const reducedMotionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
@@ -1513,7 +1509,7 @@ let roadsidePlaying = false;
 let hookPlaced = false, jumpPlacement = 0;
 const jumpCheck = import.meta.env.DEV && params.get('jumpCheck') === '1';
 const fishingCheck = import.meta.env.DEV && params.get('fishingCheck') === '1';
-// Breakable yard and field props: built once the shift names its protected places (below).
+// Build breakable yard and field props after the shift names its protected places.
 let yardProps: YardProps | null = null;
 let stuntScore: StuntScore | null = null;
 let rolloverFeedback: RolloverFeedback | null = null;
@@ -1546,6 +1542,10 @@ const resolveYardSolids = () => {
 let engineThrottle = 0;   // the pedal the vehicle really got this frame, for the engine sound
 const engineMoment: DrivingMoment = { kind: '', speed: 0, throttle: 0, surface: '', airborne: false, grade: 0, towing: false, radio: false, slide: 0 };
 function driveVehicle(dt: number, input: Input): void {
+  // A wreck can coast, steer and brake, but the engine no longer drives it.
+  if (vehicle.crashDrive?.wrecked && (input.throttle * vehicle.speed >= 0 || Math.abs(vehicle.speed) < .6)) {
+    input = { ...input, throttle: 0, handbrake: input.handbrake || Math.abs(vehicle.speed)<.6 };
+  }
   engineThrottle = input.throttle;
   if (vehicle.flipped) engineThrottle = 0;
   syncRoadScenePause();
@@ -1706,7 +1706,7 @@ let resetShiftWeather: (() => void) | null = null;
 const shift = mail instanceof Mail ? startShift(shiftArea, mail, {
   low: LOW, params, fired: firedMode, day: DAILY?.day ?? 0, restart: () => {
     multiplayer?.reset();
-    resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); exitAllDriveInViews(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
+    smashing?.reset(); resets.forEach(reset => reset()); resetShiftWeather?.(); hookPlaced = false; jumpPlacement++; if (placeFirstStop()) mountainHint?.clearActive(); churchParcel?.reset(); bullPaint?.resetForNewShift(); exitAllDriveInViews(); waitingToDrive = true; keys.clear(); pointers.clear(); mailPointers.clear(); mailRequested = photoRequested = false;
     touch.steer = touch.throttle = 0; camReady = false; mode = 'drive'; drove = demo; devHooks.reset();
   },
 }) : new FreeDrive(roads, manifest.village);
@@ -1717,7 +1717,26 @@ if (roadScene) { scene.add(roadScene.group, roadScene.painter.group); vehicle.pl
 // The Highway 19 study includes traffic on the dev server. Other checks request it with trafficCheck=1.
 const trafficWanted = crashMode ? true : highway19 ? !highway19.gt : params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
 const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted && !futurePortHastings ? new AmbientTraffic(roads, terrain, LOW) : null;
-if (ambientTraffic && vehicle.crashDrive) ambientTraffic.crashes = vehicle.crashDrive;
+let smashing: import('./gameplay/smash-session').SmashSession | null = null;
+if (smashEligible) {
+  const [{ CrashDrive }, { SmashSession }, { CrashSites }, { RoadsideDamage }, { RailBreaks }] = await Promise.all([
+    import('./gameplay/crash-drive'), import('./gameplay/smash-session'), import('./areas/crash-sites'), import('./areas/roadside-damage'), import('./areas/rail-breaks'),
+  ]);
+  const drive = new CrashDrive(vehicle,scene,LOW,!noHud,crashMode,(x,z)=>terrain.heightAt(x,z));
+  const roadside = new RoadsideDamage(terrain,trees,props,roadSigns,streetLanterns,drive);
+  drive.roadside = roadside;
+  if (roads.guardrails) roads.guardrails.breaks = drive.rails = new RailBreaks(drive);
+  if (props) props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
+  const sites = buildingSolids && crashSpans && buildings && drawnOrdinaryBuildings
+    ? new CrashSites(buildings,filterGoneBuildings(drawnOrdinaryBuildings,solidGoneIds),
+      manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids)
+    : undefined;
+  drive.sites = sites;
+  const help = shift instanceof Shift
+    ? bindSmashPenalties(shift,drive,()=>vehicle.crashDrive===drive && vehicle.damageActive,props,roadside,sites)
+    : undefined;
+  smashing = new SmashSession(drive,vehicle,ambientTraffic,params,help,!noHud,!!multiplayer?.choice.on);
+}
 if (ambientTraffic && highway19) highway19.traffic(ambientTraffic);
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
 // At Canso the traffic stops at the closed canal barrier and its queue, and holds the transit while it is on the span.
@@ -1744,32 +1763,42 @@ const scorePlaceAt = (() => {
 if (shift instanceof Shift) {
   shift.placeAt = scorePlaceAt;
   if (schoolBus) schoolBus.onPass = p => shift.reportScore('schoolBus', p.x, p.z, p.speed);
-  // Breakable yard and field props: mail play and Get Fired only (never Explore or Just Drive); ?yardProps=0 leaves
-  // them out. Their positions are invented by rule from the real building shapes and roads (yard-props-rules.ts).
-  if (ERA.modern && mailMode && params.get('yardProps') !== '0' && properties.length) {
-    const VX = manifest.village[0], VZ = manifest.village[1], houseBoxes = new Set(buildings?.clear ?? []);
-    const near = (kinds: (k: number) => boolean) => (x: number, z: number, reach: number) => {
-      const h = roads.nearest(x, z, reach, r => kinds(r.kind));
-      return h && { dist: h.dist, x: h.x, z: h.z, heading: h.heading, halfWidth: h.road.halfWidth };
-    };
-    const yardList = placeYard({
-      buildings: properties.map(b => ({ id: b.id, x: b.x - VX, z: VZ - b.y, kind: b.kind, axis: b.axisDeg * Math.PI / 180, length: b.length, width: b.width })),
-      mailboxes: [...props?.activeMail ?? [], ...props?.sites ?? []],
-      publicRoad: near(k => k >= 1 && k <= 3), anyRoad: near(() => true), place: shift.placeAt,
-      // Hand-built sites and landmarks stay clear; ordinary buildings are kept clear by the oriented rule instead
-      // (their own clear boxes would push most yard props out of the yards).
-      excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []),
-        ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
-    });
-    yardProps = new YardProps(yardList, terrain, LOW || touchDevice);
-    // No parked car or mower stands in a fence, a clothesline or a woodpile: where these are out, a lot prop on one is left out.
-    lotProps?.clearOf(yardList.map(p => ({ x: p.x, z: p.z, heading: p.yaw, half: YARD_SIZE[p.kind].half, halfWidth: YARD_SIZE[p.kind].halfWidth })));
-    scene.add(yardProps.group);
-    shift.yard = yardProps; yardProps.reset(shift.career.day);
-    yardProps.onBreak = (p, speed, byBale) => shift.propBroken(scoreKind(p.kind), p.owner, p.x, p.z, speed, byBale);
-    yardProps.onImpact = speed => { if (vehicle.damageActive) shift.damage.hit('impact', speed); stuntScore?.noteImpact(speed); };
-  }
 }
+// Share the same yards in solo driving. Only a shift files complaints and keeps score.
+if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0' && properties.length) {
+  const VX = manifest.village[0], VZ = manifest.village[1], houseBoxes = new Set(buildings?.clear ?? []);
+  const near = (kinds: (k: number) => boolean) => (x: number, z: number, reach: number) => {
+    const h = roads.nearest(x, z, reach, r => kinds(r.kind));
+    return h && { dist: h.dist, x: h.x, z: h.z, heading: h.heading, halfWidth: h.road.halfWidth };
+  };
+  const yardList = placeYard({
+    buildings: properties.map(b => ({ id: b.id, x: b.x - VX, z: VZ - b.y, kind: b.kind, axis: b.axisDeg * Math.PI / 180, length: b.length, width: b.width })),
+    mailboxes: [...props?.activeMail ?? [], ...props?.sites ?? []],
+    publicRoad: near(k => k >= 1 && k <= 3), anyRoad: near(() => true), place: scorePlaceAt,
+    // Hand-built sites and landmarks stay clear; ordinary buildings are kept clear by the oriented rule instead
+    // (their own clear boxes would push most yard props out of the yards).
+    excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []),
+      ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
+  });
+  yardProps = new YardProps(yardList, terrain, LOW || touchDevice);
+  // Yards belong to every mail shift. In free driving they follow the switch.
+  if (!mailMode) yardProps.enabled = () => !!vehicle.crashDrive;
+  // No parked car or mower stands in a fence, a clothesline or a woodpile: where these are out, a lot prop on one is left out.
+  lotProps?.clearOf(yardList.map(p => ({ x: p.x, z: p.z, heading: p.yaw, half: YARD_SIZE[p.kind].half, halfWidth: YARD_SIZE[p.kind].halfWidth })));
+  scene.add(yardProps.group);
+  if (shift instanceof Shift) {
+    shift.yard = yardProps; yardProps.reset(shift.career.day);
+  } else yardProps.reset(1);
+  yardProps.onBreak = (p,speed,byBale) => {
+    if (shift instanceof Shift) shift.propBroken(scoreKind(p.kind),p.owner,p.x,p.z,speed,byBale);
+    if (!byBale) vehicle.crashDrive?.yardImpact(p.x,p.z,speed);
+  };
+  yardProps.onImpact = speed => {
+    if (vehicle.damageActive) shift.damage.hit('impact', speed);
+    stuntScore?.noteImpact(speed);
+  };
+}
+if (smashing && !mailMode) smashing.onReset = () => { yardProps?.reset(1); props?.resetShift(); };
 if (import.meta.env.DEV) expose({ yardProps }, false);   // for tools/yard-props-browser.mjs; not enumerable: ui-check pins the public key set
 resets[resetSlot.schoolBus] = () => schoolBus?.reset();
 resets[resetSlot.stuntPark]=()=>stuntPark?.reset();
@@ -2233,6 +2262,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
   vehicleSpec = nextEntry.spec;
   car = nextCar;
   vehicle = swapped.vehicle;
+  smashing?.replace(vehicle);
   beaconMat = car.beacon?.material as THREE.MeshStandardMaterial | undefined;
   if (christmasCar) { if (garageEntry.id === 'car') christmasCar.attach(car, mailMode); else christmasCar.detach(); }
   night?.setCar(car);
@@ -3417,8 +3447,8 @@ function resetToRoad(): void {
   if (vehicle.crashDrive && mode === 'drive') {
     const p = vehicle.crashDrive.start;
     // Repair and clear wrecks before a placement guard checks the starting spot.
-    vehicle.crashDrive.reset();
-    if (p && jumpToPlace(p.x,p.z,p.heading)) return;
+    smashing?.reset();
+    if (crashMode && p && jumpToPlace(p.x,p.z,p.heading)) return;
   }
   if (highway19?.sprint && garageEntry.id === 'car' && mode === 'drive') {
     const p = highway19.sprint.start;
@@ -4278,7 +4308,7 @@ const hudState: HudState = {
   showRuts: params.has('lawn'), ruts: 0, lawns: 0, drone: '',
 };
 if (!mailMode && !noHud) {
-  if (vehicle.crashDrive && !touchDevice) hudState.driveHelp = '\nWASD/arrows · Space handbrake · R repair and reset\nV view · T radio · F drone · Esc pause';
+  if (crashMode && !touchDevice) hudState.driveHelp = '\nWASD/arrows · Space handbrake · R repair and reset\nV view · T radio · F drone · Esc pause';
   if (highway19?.sprint && !touchDevice) hudState.driveHelp =
     '\nWASD/arrows · Space handbrake · R retry\nV view · T radio · F drone · Esc pause';
   let saved: string | null = null;
@@ -4388,6 +4418,7 @@ function frame(now: number) {
     drawEnding(realDt); requestAnimationFrame(frame); return;
   }
   syncRoadScenePause(roadPaused);
+  smashing?.sync(!!multiplayer?.choice.on);
   if (mode === 'fly') { yardJob?.judge.cancel(); fishing?.judge.cancel(); }
   const loaded = terrain.pending === 0;
   // Picture measurement and the shadow guard skip the same frames: paused, or tiles still pending.

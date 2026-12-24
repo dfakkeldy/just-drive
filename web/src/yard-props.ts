@@ -46,6 +46,7 @@ export class YardProps {
   onBreak: ((p: YardProp, speed: number, byBale: boolean) => void) | null = null;
   /** A car hit hard enough to break: the impact speed, for the repair rules. */
   onImpact: ((speed: number) => void) | null = null;
+  enabled?: () => boolean;
   day = 1;
   broken = 0;
   private readonly meshes: THREE.InstancedMesh[];
@@ -107,7 +108,7 @@ export class YardProps {
 
   /** Physics step (1/120 s): car contacts, then rolling bales against other props. */
   step(dt: number, vehicle: Vehicle, live: boolean): void {
-    if (!live || dt <= 0) return;
+    if (!live || dt <= 0 || (this.enabled && !this.enabled())) return;
     const spec = vehicle.spec ?? CAR_SPEC, env = spec.envelope, horse = spec.locomotion === 'horse';
     const car = this.car;
     car.x = vehicle.x; car.z = vehicle.z; car.heading = vehicle.heading; car.radius = env.radius; car.circles = env.circles; car.sides = env.circleSides;
@@ -150,6 +151,8 @@ export class YardProps {
 
   /** Draw-side work: the near set every 0.3 s, moving pieces and whirligigs every frame. */
   update(camera: THREE.Camera, dt: number): void {
+    this.group.visible = this.enabled?.() ?? true;
+    if (!this.group.visible) return;
     this.time += dt;
     this.refresh -= dt;
     if (this.refresh <= 0) { this.refresh = .3; this.pick(camera.getWorldPosition(this.cam)); }

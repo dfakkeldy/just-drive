@@ -9,7 +9,7 @@ export class Debris {
   private bits: {p:THREE.Vector3; v:THREE.Vector3; size:THREE.Vector3; spin:number; y:number; life:number; colour:number}[]=[];
   constructor(private limit: number) {
     this.mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial(),limit);
-    this.mesh.frustumCulled=false; this.mesh.count=0; this.mesh.name='Crash debris';
+    this.mesh.frustumCulled=false; this.mesh.count=0; this.mesh.visible=false; this.mesh.name='Crash debris';
   }
   burst(point: Hit, y: number, speed: number, wood: boolean) {
     const count=Math.min(this.limit,wood?21:9);
@@ -36,6 +36,7 @@ export class Debris {
     }
   }
   draw() {
+    this.mesh.visible=this.bits.length>0;
     this.mesh.count=this.bits.length;
     for(let i=0;i<this.bits.length;i++) {
       const b=this.bits[i],d=this.dummy;
@@ -49,5 +50,5 @@ export class Debris {
       this.mesh.instanceColor!.needsUpdate=true;
     }
   }
-  reset(){this.bits.length=this.mesh.count=0;}
+  reset(){this.bits.length=this.mesh.count=0;this.mesh.visible=false;}
 }
