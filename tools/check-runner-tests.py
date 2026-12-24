@@ -111,6 +111,13 @@ with tempfile.TemporaryDirectory(prefix='mmm-runner-test-') as folder:
         if row['name']=='browser-runtime':row['command']=sys.executable+' tools/runtime.py'
     with manifest.open('w') as f:
         writer=csv.DictWriter(f,fieldnames=initial[0].keys(),delimiter='\t');writer.writeheader();writer.writerows(initial)
+    # A scan would try to decode this unrelated tool even for a named check.
+    runtime = fixture / 'tools/runtime.py'
+    original = runtime.read_bytes()
+    runtime.write_bytes(b'\xff')
+    expect(['--only', 'phone', '--plan'], 0, ('PLAN phone',))
+    expect(['--for', 'web/src/terrain.ts', '--plan'], 0, ('PLAN truck',))
+    runtime.write_bytes(original)
     expect(['--for','tools/browser.sh','--list'],0,('browser start-up changed: run --browser','browser-runtime | node'))
     expect([],0,('start-up proofs not run (no starter changed); use --full',),('browser-runtime |',))
     expect(['--for','web/src/terrain.ts','--list'],0,absent=('browser-runtime |',))
@@ -244,6 +251,17 @@ with tempfile.TemporaryDirectory(prefix='mmm-runner-test-') as folder:
     # Actual helper dependency closures, not additions from hand-written globs.
     spec=importlib.util.spec_from_file_location('real_checks',ROOT/'tools/check-all.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    # Cache a repeated spec separately for each importer. A sibling directory
+    # with a shared name prefix stays outside the tools tree.
+    local = module.DependencyScan(fixture)
+    (fixture / 'tools-other').mkdir()
+    (fixture / 'tools-other/stray.py').touch()
+    for folder in ('one', 'two'):
+        parent = fixture / 'tools' / folder
+        parent.mkdir()
+        (parent / 'helper.mjs').touch()
+        inputs = local.references("import('./helper'); import('../../tools-other/stray.py')", parent)
+        assert inputs == {f'tools/{folder}/helper.mjs'}, inputs
     with (ROOT/'tools/checks.tsv').open() as f: checks=list(csv.DictReader(f,delimiter='\t'))
     scan=module.DependencyScan(ROOT);deps={c['name']:scan.command(c['command']) for c in checks}
     def selected(path):return {name for name,inputs in deps.items() if path in inputs}
