@@ -481,6 +481,8 @@ const canvas = document.getElementById('c') as HTMLCanvasElement;
 const hud = document.getElementById('hud')!;
 const bare = params.get('hud') === '0';
 const noHud = bare || !!tourConfig;
+// The aerial map is Just Drive's, behind the MAP button (bigMap below).
+const aerialChunk = SITE.brand === 'just' && !mailMode && !noHud && ERA.modern ? early(import('./aerial-map')) : null;
 if (canCrash && !noHud) crashSetting(crashMode);
 if (noHud) for (const id of ['hud', 'credit', 'gear', 'touch', 'mailButton', 'mailScore', 'shiftHud', 'cameraButton', 'endShift', 'stopHint', 'photoTag', 'photoFlash']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
 
@@ -1900,6 +1902,7 @@ const dailyPart = dailyChunk ? await dailyChunk.take().catch(partFailed) : null;
 const bossPart = bossChunk ? await bossChunk.take().catch(partFailed) : null;
 const rideAlongPart = rideAlongChunk ? await rideAlongChunk.take().catch(partFailed) : null;
 const santaPart = santaChunk ? await santaChunk.take().catch(partFailed) : null;
+const aerialPart = aerialChunk ? await aerialChunk.take().catch(partFailed) : null;
 const bossLook = readBossLook(params);
 let depotRoomLoaded: typeof import('./interior-depot') | null = depotRoom;
 const ensureDepotRoom = async () => depotRoomLoaded ??= await import('./interior-depot');
@@ -3557,7 +3560,7 @@ const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, pl
     const token = fleet?.deckWaitToken;
     return jumpToPlace(x, z, heading) || fleet?.deckWaitToken !== token;
   },
-}, SITE.brand === 'just' ? vehicle : undefined) : null;
+}, SITE.brand === 'just' ? vehicle : undefined, aerialPart?.AerialMap) : null;
 if (bigMap && placesUI) {
   bigMap.phoneTop = false;
   placesUI.mapButton(() => bigMap.open(null));

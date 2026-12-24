@@ -8,7 +8,7 @@ import { build } from '../web/node_modules/esbuild/lib/main.js';
 /** Never in the first download. Each one loads under its own gate in main.ts. */
 const LATER = ['property-looks', 'fleet', 'towing', 'fired', 'daily', 'board', 'boss', 'boss-car', 'ride-along', 'santa',
   'point-tupper-driver', 'port-hawkesbury-site', 'port-hastings-future-rules', 'port-hastings-future', 'drlane-house', 'prince-house',
-  'blackstone-house', 'stunt-test-park', 'stunt-kit', 'drive-in', 'highway19/index', 'gameplay/gt', 'gameplay/crash-drive', 'car-model'];
+  'blackstone-house', 'stunt-test-park', 'stunt-kit', 'drive-in', 'highway19/index', 'gameplay/gt', 'gameplay/crash-drive', 'aerial-map', 'aerial-labels', 'car-model'];
 
 /** The source's import graph. `edits` maps a file to a change of its text, for the mutants. */
 async function graph(edits = {}) {
