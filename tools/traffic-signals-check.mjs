@@ -355,7 +355,10 @@ try {
   const file = join(temp, 'signals.mjs');
   await build({
     stdin: {
-      contents: `export * from './traffic-signal-rules'; export * from './traffic-signals'; export { Roads } from './roads'; export { FINISH } from './finish-choice'; export * as THREE from 'three';`,
+      contents: `export { YardProps } from './yard-props';
+        export { HarbourLights } from './harbour-lights';
+        export { PointTupperIndustry } from './pt-industry';
+        export * from './traffic-signal-rules'; export * from './traffic-signals'; export { Roads } from './roads'; export { FINISH } from './finish-choice'; export * as THREE from 'three';`,
       resolveDir: resolve('web/src'),
       loader: 'ts',
     },
@@ -367,7 +370,7 @@ try {
   });
   const {
     SIGNAL_JUNCTIONS, SIGNAL_PERIOD, signalLamp, signalStopDistance, signalGap,
-    TrafficSignals, GROUND_RANGE, DRAW_RANGE, Roads, FINISH, THREE,
+    TrafficSignals, GROUND_RANGE, DRAW_RANGE, Roads, FINISH, THREE, YardProps, HarbourLights, PointTupperIndustry,
   } = await import(file);
 
   // =========================================================================
@@ -551,6 +554,24 @@ try {
   const housingsMesh = signals.group.children[1];
   assert.ok(housingsMesh && housingsMesh.isInstancedMesh, 'Rule 10: group.children[1] is housings InstancedMesh');
   assert.ok(signals.lamps.isInstancedMesh, 'Rule 10: lamps is one InstancedMesh');
+  // A single GPU vertex buffer serves all the unit boxes. No shared poses
+  // or paint, particularly when a fence breaks next to a traffic light.
+  const cube = housingsMesh.geometry;
+  const batches = [
+    new YardProps([], terrain, true).group.getObjectByName('Yard props: boxes'),
+    new HarbourLights('pointtupper', v, 1.5, false, -.2).group.getObjectByName('harbour box'),
+    new PointTupperIndustry(v, 1.5, -.2, true, false, true).group.getObjectByName('pt-industry-boxes'),
+  ];
+  for (const batch of batches) {
+    assert.ok(batch?.isInstancedMesh && batch.geometry === cube, 'all four systems share one unit box');
+    assert.notEqual(batch.instanceMatrix, housingsMesh.instanceMatrix);
+    assert.ok(batch.instanceColor && batch.material.vertexColors);
+  }
+  assert.equal(new Set(batches.map(b => b.instanceColor)).size, batches.length);
+  assert.equal(new Set(batches.map(b => b.instanceMatrix)).size, batches.length);
+  assert.ok(cube.getAttribute('color').array.every(channel => channel === 1), 'white vertices preserve instance colours');
+  assert.equal(housingsMesh.material.vertexColors, false, 'the signal housing keeps its own paint');
+
   const oldKeptIndices = [];
   for (const want of PINNED_OLD_HEADS_KEPT) {
     const idx = signals.heads.findIndex(h => headJunction(h).id === want.j && dist2(h.x, h.z, want.x, want.z) < 0.05);

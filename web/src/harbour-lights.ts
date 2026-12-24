@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instanceBox } from './instance-box';
 import { LIGHTS, type HarbourLight } from './harbour-lights-data';
 
 export function beaconOn(record: HarbourLight, seconds: number, night: boolean): boolean {
@@ -26,7 +27,7 @@ export class HarbourLights {
       part.matrices.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotation), new THREE.Vector3(sx, sy, sz)));
       part.colours.push(colour);
     };
-    const box = () => new THREE.BoxGeometry(1, 1, 1);
+    const box = instanceBox;
     const beam = (a: THREE.Vector3, b: THREE.Vector3) => {
       const mid = a.clone().add(b).multiplyScalar(.5), delta = b.clone().sub(a), length = delta.length();
       const part = parts.get('box');
