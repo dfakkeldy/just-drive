@@ -6,6 +6,7 @@ import { hitsMailboxBody } from './mail-cannon-rules';
 import type { VehicleSpec } from './vehicle-spec';
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
+import { freezeLocalTransform } from './scene-freeze';
 
 /** Candidate IDs retain the full hit test's original order. */
 export interface MailCandidates { mail: readonly number[]; sites: readonly number[] }
@@ -156,6 +157,7 @@ export class Props {
   }
 
   constructor(data: unknown, private readonly village: [number, number], private readonly terrain: Terrain, excludes?: (east: number, north: number) => boolean, poleMoves: readonly {index:number;from?:readonly number[];to:readonly number[]}[] = [], splitLines: ReadonlyMap<number, string> = new Map(), poleExcludes?: (east: number, north: number) => boolean, retiredMail?: ReadonlySet<number>) {
+    freezeLocalTransform(this.group);
     const parsed = parse(data);
     // New packs cannot put roadside clutter or mail targets inside these quiet places.
     // The cemetery check reports conflicts in the baked source; no coordinates are moved.
@@ -679,6 +681,8 @@ export class Props {
   private buildCell(c: Cell): void {
     c.group = new THREE.Group();
     c.group.name = `Props cell ${c.x},${c.z}`;
+    // A knocked box or pole moves in its instance matrices. The cell and its meshes stay where they are.
+    freezeLocalTransform(c.group);
     this.group.add(c.group);
     const batches = new Map<string, { item: Pending; part: Part }[]>();
     const add = (p: WorldPosition, tilt: number, parts: Part[], motion: Motion | null = null, mailIndex = -1) => {
@@ -736,6 +740,7 @@ export class Props {
         item.slots.push({ mesh, index, local: part.matrix, idle,
           dent: item.mailIndex >= 0 && part.matrix.elements[13] > 1.05 && part.key !== 'wood' });
       });
+      freezeLocalTransform(mesh);
       c.group.add(mesh);
     }
   }
@@ -784,6 +789,7 @@ export class Props {
     c.line = this.ribbonWires ? this.wireRibbons(vertices) : new THREE.LineSegments(
       new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3)), this.wireMaterial);
     c.line.name = 'Sagging wires and service drops';
+    freezeLocalTransform(c.line);
     c.group.add(c.line);
   }
 
@@ -810,6 +816,7 @@ export class Props {
     // Both go before every other see-through thing (glass, a pond, lamp glow), as the plain lines did: so glass in
     // front of a wire tints it, and water behind a solid wire stays behind it.
     mesh.renderOrder = -2; solid.renderOrder = -1; mesh.add(solid);
+    freezeLocalTransform(solid);
     // The strip width is in pixels of the picture being drawn now (the canvas, or the finish pass's own target).
     mesh.onBeforeRender = renderer => {
       const target = renderer.getRenderTarget();

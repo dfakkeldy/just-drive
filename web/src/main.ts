@@ -32,6 +32,7 @@ import { isTestVisit } from './visit';
 import { pageState } from './page-state';
 import { Towing, trailerHelpSetting } from './towing';
 import { AreaContacts, type ContactSite } from './world-contacts';
+import { freezeLocalTransform } from './scene-freeze';
 import { pushOut } from './parked';
 import { bindShiftWear } from './mail/vehicle-wear';
 import { bindSmashPenalties } from './mail/smash-penalties';
@@ -981,6 +982,9 @@ if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
 const toWorld = (e: number, n: number) => new THREE.Vector3(e - VE, 0, VN - n);
+// The scene and the land stay at the world's origin. While either of them updated itself, three.js worked out every
+// matrix below it again in every frame. Everything that moves still updates its own.
+freezeLocalTransform(scene); freezeLocalTransform(terrain.group);
 
 // Models use the standard materials, so they need scene lights that agree with the terrain shader.
 const sunLight = new THREE.DirectionalLight(sunColor, 1.0);
@@ -996,7 +1000,7 @@ const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.e
 const grass = grassEnabled ? new (await grassChunk!.take().catch(partFailed)).Grass(terrain, params.get('grass'), grassExcludes) : null;
 if (grass) {
   if (dynamicWeather) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
-  scene.add(grass.group);
+  scene.add(grass.group); freezeLocalTransform(grass.group);
 }
 // Mapped public wharves (today, in the areas that have them); like airport, the dev key exists only there.
 const wharves = ERA.id === 'today' && hasWharves(AREA.id) ? new PublicWharves(AREA.id, terrain, manifest.village, SEA_LEVEL, (buildings ? buildingList ?? [] : []).map(b => b.footprint)) : null;
