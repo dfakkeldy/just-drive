@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instanceBox } from './instance-box';
 import { untoned } from './finish-shaders';
 import {
   COAL_CONVEYORS, COAL_MOUNDS, COAL_PIER, COAL_YARD, NORTH_BULK_PIER, OIL_TERMINAL, PAPER_WHARF, POWER_PLANT,
@@ -1014,7 +1015,7 @@ export class PointTupperIndustry {
     const sharedMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     const color = new THREE.Color();
     const specs: readonly [IndustryKind, string, () => THREE.BufferGeometry][] = [
-      ['box', 'pt-industry-boxes', () => new THREE.BoxGeometry(1, 1, 1)],
+      ['box', 'pt-industry-boxes', instanceBox],
       ['cyl', 'pt-industry-cylinders', () => new THREE.CylinderGeometry(0.5, 0.5, 1, low ? 6 : 10)],
       ['taper', 'pt-industry-tapered', () => new THREE.CylinderGeometry(0.265, 0.5, 1, low ? 10 : 18)],
     ];
