@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CanopyBox } from './canopy-excludes';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { CAR_SPEC } from './vehicle-spec';
 import { WATER_TOWERS, type WaterTowerSpec } from './water-towers-data';
@@ -71,6 +72,8 @@ interface CanopyExclusionGrid {
   readonly cols: number;
   readonly rows: number;
   readonly cells: readonly (readonly CanopyExclusionEntry[] | null)[];
+  /** One box round each tank and valve house circle. */
+  readonly boxes: readonly CanopyBox[];
 }
 
 const CANOPY_GRID_CELL = 128;
@@ -101,8 +104,10 @@ function buildCanopyExclusionGrid(specs: readonly WaterTowerSpec[]): CanopyExclu
   const cols = Math.floor((maxE - minE) / CANOPY_GRID_CELL) + 1;
   const rows = Math.floor((maxN - minN) / CANOPY_GRID_CELL) + 1;
   const cells: (CanopyExclusionEntry[] | null)[] = new Array(cols * rows).fill(null);
+  const boxes: CanopyBox[] = [];
   const insert = (cx: number, cn: number, cr: number, entry: CanopyExclusionEntry) => {
     const pad = cr + 1e-6;
+    boxes.push([cx - pad, cn - pad, cx + pad, cn + pad]);
     const c0 = Math.max(0, Math.floor((cx - pad - minE) / CANOPY_GRID_CELL));
     const c1 = Math.min(cols - 1, Math.floor((cx + pad - minE) / CANOPY_GRID_CELL));
     const r0 = Math.max(0, Math.floor((cn - pad - minN) / CANOPY_GRID_CELL));
@@ -120,7 +125,7 @@ function buildCanopyExclusionGrid(specs: readonly WaterTowerSpec[]): CanopyExclu
     insert(entry.e, entry.n, entry.r, entry);
     if (entry.vr > 0) insert(entry.ve, entry.vn, entry.vr, entry);
   }
-  return { minE, maxE, minN, maxN, cols, rows, cells };
+  return { minE, maxE, minN, maxN, cols, rows, cells, boxes };
 }
 
 function queryCanopyExclusionGrid(grid: CanopyExclusionGrid, east: number, north: number): boolean {
@@ -589,6 +594,7 @@ export class WaterTowers {
   readonly specs: readonly WaterTowerSpec[];
   readonly area: string;
   readonly excludesCanopy: (east: number, north: number) => boolean;
+  readonly canopyBoxes: readonly CanopyBox[];
   private readonly mesh: THREE.Mesh;
 
   private constructor(
@@ -606,6 +612,7 @@ export class WaterTowers {
     this.circles = circles;
     this.solids = solids;
     const canopyGrid = canopyGridForArea(area);
+    this.canopyBoxes = canopyGrid?.boxes ?? [];
     if (canopyGrid) {
       const { minE, maxE, minN, maxN, cols, cells } = canopyGrid;
       this.excludesCanopy = (e: number, n: number) => {

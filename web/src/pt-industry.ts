@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { instanceBox } from './instance-box';
+import type { CanopyBox } from './canopy-excludes';
 import { untoned } from './finish-shaders';
 import {
   COAL_CONVEYORS, COAL_MOUNDS, COAL_PIER, COAL_YARD, NORTH_BULK_PIER, OIL_TERMINAL, PAPER_WHARF, POWER_PLANT,
@@ -42,6 +43,10 @@ export function industryGround(base: number, exag: number, sea: number): number 
   return base > sea ? sea + (base - sea) * exag : base;
 }
 
+/** Oil Marine Terminal, then Coal Marine Terminal: the offshore water each part of the rule below clears. */
+const OIL_CANOPY_BOX: CanopyBox = [628985, 5047795, 629360, 5048315];
+const COAL_CANOPY_BOX: CanopyBox = [628395, 5048800, 629000, 5049015];
+
 /**
  * Clears bogus HRDEM DSM canopy returns over the open-water oil and coal marine piers where our
  * instanced pier, crane and loading-arm meshes replace the baked water-surface returns.
@@ -49,12 +54,12 @@ export function industryGround(base: number, exag: number, sea: number): number 
  */
 export function ptIndustryCanopyExcludes(east: number, north: number): boolean {
   // Oil Marine Terminal offshore water zone (Berth 1, Berth 2, offshore approach & 11 dolphins; strictly seaward of shore).
-  if (east >= 628985 && east <= 629360 && north >= 5047795 && north <= 5048315) {
+  if (east >= OIL_CANOPY_BOX[0] && east <= OIL_CANOPY_BOX[2] && north >= OIL_CANOPY_BOX[1] && north <= OIL_CANOPY_BOX[3]) {
     // Strictly SW of the shoreline boundary passing through (629356, 5048109) so dry shore around (629360, 5048120) stays untouched.
     if ((east - 629356) * 0.85 + (north - 5048109) * 0.52 <= 0) return true;
   }
   // Coal Marine Terminal offshore pier head, ship unloader, hopper, flanking dolphins & offshore trestle.
-  if (east >= 628395 && east <= 629000 && north >= 5048800 && north <= 5049015) {
+  if (east >= COAL_CANOPY_BOX[0] && east <= COAL_CANOPY_BOX[2] && north >= COAL_CANOPY_BOX[1] && north <= COAL_CANOPY_BOX[3]) {
     if ((east - 628995) * 0.90 + (north - 5048998) * 0.44 <= 0) return true;
   }
   return false;
@@ -996,6 +1001,7 @@ export class PointTupperIndustry {
   readonly group = new THREE.Group();
   readonly plan: IndustryPlan;
   readonly excludesCanopy = ptIndustryCanopyExcludes;
+  readonly canopyBoxes: readonly CanopyBox[] = [OIL_CANOPY_BOX, COAL_CANOPY_BOX];
 
   constructor(
     village: readonly [number, number],
