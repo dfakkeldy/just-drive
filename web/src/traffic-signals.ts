@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instanceBox } from './instance-box';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
 import { untoned } from './finish-shaders';
@@ -93,7 +94,7 @@ export class TrafficSignals {
       return mesh;
     };
     const posts = batch(new THREE.CylinderGeometry(0.075, 0.11, 1, 6), poles.length + poles.filter(p => p.arm).length, 0x858b89);
-    const boxes = batch(new THREE.BoxGeometry(), count + walks + plates, 0xe0a010);
+    const boxes = batch(instanceBox(), count + walks + plates, 0xe0a010);
     const lamps = batch(new THREE.CircleGeometry(0.145, 10), count * LAMP_NAMES.length);
     const shades = batch(hood(), visors, 0x242622);
     const squares = batch(new THREE.PlaneGeometry(0.27, 0.27), walks);

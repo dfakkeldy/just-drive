@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instanceBox } from './instance-box';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pushOut, type Solid } from './parked';
 import type { Terrain } from './terrain';
@@ -82,7 +83,7 @@ export class YardProps {
     // A picket panel one metre long (scaled to the section): fourteen plain pickets, a little over half the width wood.
     const pickets: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 14; i++) pickets.push(new THREE.BoxGeometry(.6 / 14, i % 2 ? .96 : 1, 1).translate(-.5 + (i + .5) / 14, i % 2 ? -.02 : 0, 0));
-    const geometries = [new THREE.BoxGeometry(1, 1, 1), new THREE.CylinderGeometry(.5, .5, 1, low ? 7 : 10), mergeGeometries(pickets)!];
+    const geometries = [instanceBox(), new THREE.CylinderGeometry(.5, .5, 1, low ? 7 : 10), mergeGeometries(pickets)!];
     for (const g of geometries) {
       if (!g.hasAttribute('color')) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
     }
