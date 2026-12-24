@@ -4816,6 +4816,17 @@ resize();
 document.getElementById('boot')?.remove();
 // Finalize all initial material hooks before their first compile. Activation only flips a uniform.
 if(farKey)curveSceneMaterials(scene,shared);
+// Three r170 defers shader diagnostics and uniform lookup until the first
+// draw. Do both during load so the first glimpse of the Mabou coast on
+// Phone detail doesn't make the driver wait for the GPU to catch up.
+if (LOW && coast && ERA.modern) {
+  const prepareRocks = () => {
+    renderer.compile(coast.mesh, camera, scene);
+    const state = renderer.properties.get(coast.mesh.material) as { currentProgram?: THREE.WebGLProgram };
+    state.currentProgram?.getUniforms();
+  };
+  if (finish?.on) finish.onWorld(prepareRocks); else prepareRocks();
+}
 if (sunPathsOn) await syncSunPaths(true);
 if (import.meta.env.DEV && ['ferry', 'train'].includes(params.get('test') ?? '') && AREA.id === 'pointtupper' && ERA.modern &&
     ART === 'poster' && !mailMode && !tour && !droneVehicle && !multiplayer?.choice.on) {

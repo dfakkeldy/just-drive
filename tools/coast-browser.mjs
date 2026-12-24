@@ -248,6 +248,17 @@ try{
    const active=await read("(()=>{const gl=ct.r.getContext();return ct.r.info.programs.filter(p=>(gl.getShaderSource(p.fragmentShader)??'').includes('#define COAST_SHORE')).map(p=>Array.from({length:gl.getProgramParameter(p.program,gl.ACTIVE_UNIFORMS)},(_,i)=>gl.getActiveUniform(p.program,i)).filter(u=>u.type===gl.SAMPLER_2D).map(u=>u.name))})()");console.log('ACTIVE SAMPLERS',phone,JSON.stringify(active));await coastSamplers(active,phone);
    // An inland picture must stay byte-for-byte identical with the coast path enabled/disabled.
    await load('625200,5103900,30,30,-14,62',phone);
+   // In the inland view no rocks have drawn. A lookup here must be a cache
+   // hit, including the link check Three usually runs on the first draw.
+   if (phone) assert.ok(await read(`(()=>{
+     const {r,k}=ct,gl=r.getContext(),program=r.properties.get(k.mesh.material).currentProgram;
+     if(!program || k.group.visible || k.mesh.count || !r.debug.checkShaderErrors)return false;
+     const query=gl.getProgramInfoLog;
+     let calls=0;
+     gl.getProgramInfoLog=function(p){calls++;return query.call(this,p)};
+     try {program.getUniforms()} finally {gl.getProgramInfoLog=query}
+     return calls===0;
+   })()`),'coastal shader diagnostics finish before driving on Phone detail');
    await read('ct.switch(false);ct.draw()');const a=await capture();await read('ct.switch(true);ct.draw()');const b=await capture();
    assert.ok(a.equals(b),'unrelated picture pixel equal');writeFileSync(`${out}/unrelated-${phone?'phone':'desktop'}.png`,a);console.log('PASS unrelated picture pixel equal',phone);
    await read('ct.c.position.y+=1;ct.c.updateMatrixWorld();ct.draw()');const changed=await capture();
