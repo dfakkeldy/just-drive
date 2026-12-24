@@ -66,7 +66,7 @@ const mutants=[
  ['one act counted twice','    if (last && last.kind === o.kind && o.at - last.at <= ONE_ACT) return true;\n','','ride-along-rules'],
  ['every repeat is one act','last.kind === o.kind && o.at - last.at <= ONE_ACT','last.kind === o.kind','ride-along-rules'],
  ['a broken fence goes unseen',"'lawnDamage', 'propertyDamage', ","'lawnDamage', ",'ride-along-rules'],
- ['photo dismisses a seen complaint','if (c.seen || c.kind === \'late\'','if (c.kind === \'late\'','complaints'],
+ ['photo dismisses a seen complaint','c.seen || ','','complaints'],
 ];
 try {
  for(const mutant of [null,...(process.argv.includes('--mutations')?mutants:[])]) {
