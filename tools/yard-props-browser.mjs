@@ -4,7 +4,7 @@
 // pedal. For each kind the car really drives into a real placed prop on the real frame loop: the prop breaks into
 // pieces that come to rest on the ground, the car slows, the score stream gets the fact (points in Get Fired), mail
 // play files one property-damage call, and a new shift stands it up again. The fence row also proves a slow touch is
-// a solid stop, nothing stands at a protected place, and Explore and Just Drive have no yard props; the bale row
+// a solid stop, nothing stands at a protected place, and Explore and Just Drive share yard props; the bale row
 // proves a rolling bale that hits another is a combo.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -213,9 +213,11 @@ try {
   }
   if (group === 'fence') {
     await page(false, 'mode=explore');
-    assert.equal(await read('mmm.yardProps'), null, 'Explore has no yard props');
+    assert.ok(await read('mmm.yardProps?.live.length>0 && !!mmm.vehicle.crashDrive'), 'Explore shares breakable yards');
     await page(false, 'site=just&mode=fired', 'localhost');
-    assert.equal(await read('mmm.gameMode'), 'explore'); assert.equal(await read('mmm.yardProps'), null, 'Just Drive has no yard props');
+    assert.equal(await read('mmm.gameMode'), 'explore'); assert.ok(await read('mmm.yardProps?.live.length>0 && !!mmm.vehicle.crashDrive'), 'Just Drive shares breakable yards');
+    await page(false, 'mode=explore&yardProps=0');
+    assert.equal(await read('mmm.yardProps'), null, 'Explore honours the yard switch');
     await page(false, 'mode=mail&yardProps=0');
     assert.equal(await read('mmm.yardProps'), null, '?yardProps=0 leaves them out');
     console.log('PASS off in Explore, Just Drive and with ?yardProps=0');

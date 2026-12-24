@@ -91,6 +91,7 @@ try {
     assert.ok(result.area===area && result.model==='Mabou GT' && result.shared && result.houses>0 && !result.room);
   }
   await page.navigate(base.replace('mode=explore','mode=mail'));
-  assert.ok(await read('!mmm.vehicle.crashDrive && mmm.vehicle.car.root.name!=="Mabou GT" && !document.getElementById("chooseCrash")'));
+  assert.ok(await read('!!mmm.vehicle.crashDrive && mmm.vehicle.car.root.name!=="Mabou GT" && !document.getElementById("chooseCrash")'),
+    'mail keeps the selected vehicle and gains the shared damage rules');
   assert.deepEqual(page.errors,[]);
 } finally { await page.close(); }

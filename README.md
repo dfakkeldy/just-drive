@@ -62,15 +62,33 @@ Steer against it and ease off the throttle to straighten up.
 
 ## Crash Drive
 
-Choose **Crash Drive** in Settings in single-player Just Drive, or open
-`?mode=explore&crash=1` on a modern map. The GT starts in chase view with traffic.
-Hard impacts bend the panels on both cars. A damaged GT loses speed.
+**Smash scenery** starts on in modern solo driving, including mail shifts and
+Get Fired. Keep your chosen ride. Switch it off at the top of **Settings** at
+any time. With it off, the usual mailbox and mail-yard rules still apply.
+The browser remembers your choice across maps. Use `?smash=0` or
+`?smash=1` for a particular visit. A shared room pauses smashing. Tours,
+ranked daily runs, drones and coupled trailer runs keep their own rules.
 
-Hit an ordinary house squarely at speed to break through a wall. Each wall takes energy,
-so a car can stop inside. The holes stay open in up to 32 houses at a time.
-Special landmarks and job sites keep their
-own collisions. Press R or tap Reset to repair the car and restore the houses. The damage
-lasts for this visit only. It never affects a mail career.
+For the GT with traffic and a chase camera, choose **Crash Drive** in the
+Just Drive settings or open `?mode=explore&crash=1`. The GT uses the same
+smashing switch as the other cars.
+
+Hit an ordinary building squarely at speed to break through a wall. Each wall
+takes energy. You can stop inside or drive out the other side. Try a fence,
+a roadside tree, a pole, a sign or a parked pickup. Steel roadside rails fold
+under a hard hit across the beam. Bridges, the causeway cable, tanks, special
+landmarks and job sites keep their own collisions.
+
+Impacts can bend both cars. Damage adds up even if you keep hitting the same
+corner. At 100% the engine cuts out. Press **R** or tap **Reset** to repair
+the vehicle and restore the scenery. Damage to the world lasts for the visit.
+
+**On a mail shift**, breaking through a building or flattening a mail stop
+earns a one-day unpaid suspension. Finish the route. You can drop mail at the
+base of a fallen box. Your next working day has double mail. Repairing the
+car or switching off smashing leaves deliveries, complaints, damaged yards,
+fallen rural boxes and the shift's repair bill on file. Get Fired keeps score
+separately. Free driving never changes a mail career.
 
 ### Where to make a change
 
@@ -298,7 +316,7 @@ The square turbine solid can extend about 1.1 m beyond a circular base at its
 corners; the 2 m road clearance accounts for it. These are disclosed limits.
 
 Mail throws use M or E and the phone mail button. The throw follows the right window and inherits the car's speed.
-An upright rural delivery must enter the road-facing opening. Throw help adjusts side, forward and vertical launch speed within natural wrist-aim bounds so stopped and slow passes reach the opening, and shows an early get-ready rim before the gold throw-now cue. With throw help off, launch physics stay unchanged. A missed throw stays on the ground and counts in the shift report. A box marked as down before the shift accepts a ground drop within 1 m of its post, as the stop hint requests. Player-knocked boxes do not accept that drop. Stuffed boxes clear when you stop within 3.5 m for four seconds.
+An upright rural delivery must enter the road-facing opening. Throw help adjusts side, forward and vertical launch speed within natural wrist-aim bounds so stopped and slow passes reach the opening, and shows an early get-ready rim before the gold throw-now cue. With throw help off, launch physics stay unchanged. A missed throw stays on the ground and counts in the shift report. A box marked as down before the shift accepts a ground drop within 1 m of its post, as the stop hint requests. A box that you knock down with **Smash scenery** on also accepts a drop there for the rest of the shift. If you hit it with smashing off, the old rule applies and the box refuses the drop. Stuffed boxes clear when you stop within 3.5 m for four seconds.
 Car impacts at 2, 8 and 20 km/h leave a lean, dent or fall. A slower touch only rocks the box.
 All damage lasts until the next shift and uses the existing instance batches. Mailbox sites stay fixed.
 

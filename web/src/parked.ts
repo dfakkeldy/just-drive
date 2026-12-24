@@ -16,6 +16,15 @@ export interface Parked { x: number; z: number; heading: number; type: ParkedTyp
 /** A solid rectangle on the ground, in world metres: centre, half sizes, and the heading of its long axis. */
 export interface Solid { x: number; z: number; half: number; halfWidth: number; heading: number }
 
+// Do not put draw objects into the contact probes or their snapshots.
+export interface ParkedSlot {
+  geometry: THREE.BufferGeometry;
+  type: ParkedType;
+  colour: number;
+  hide(hidden:boolean):void;
+}
+export const parkedSlots=new WeakMap<Solid,ParkedSlot>();
+
 /** Body colours, weighted toward what stands in a rural lot: white, silver, grey, black, with some blue and red.
  *  The black paint is dark charcoal (0x46484c) so tone mapping leaves shading, glass and lamps visible in daylight. */
 export const PARKED_COLOURS = [0xd9d9d4, 0xd9d9d4, 0xb4b7b9, 0xb4b7b9, 0x6f7376, 0x6f7376, 0x46484c, 0x46484c, 0x24364f, 0x7a1f1c, 0x4f5b4a, 0x8a8271, 0x2f3a45];
@@ -199,6 +208,7 @@ export class ParkedVehicles {
   readonly group = new THREE.Group();
   readonly solids: Solid[] = [];
   private meshes: THREE.InstancedMesh[] = [];
+  private displaced=new Set<Parked>();
   private dummy = new THREE.Object3D();
 
   /** `ground` gives the height under a point near a vehicle, or null while that ground has not loaded. */
@@ -217,7 +227,22 @@ export class ParkedVehicles {
       this.meshes.push(mesh);
       this.group.add(mesh);
     }
-    for (const p of list) this.solids.push(parkedSolid(p));
+    const slots = new Map<Parked,{mesh:THREE.InstancedMesh;index:number}>();
+    for(const mesh of this.meshes) (mesh.userData.list as Parked[]).forEach((p,index)=>slots.set(p,{mesh,index}));
+    for (const p of list) {
+      const solid=parkedSolid(p), {mesh,index}=slots.get(p)!;
+      this.solids.push(solid);
+      parkedSlots.set(solid,{geometry:mesh.geometry,type:p.type,colour:p.colour,hide:hidden=>{
+        if (hidden) {
+          this.displaced.add(p);
+          mesh.setMatrixAt(index,new THREE.Matrix4().makeScale(0,0,0));
+        } else {
+          this.displaced.delete(p);
+          if (parkedMatrix(p,this.ground,this.dummy)) mesh.setMatrixAt(index,this.dummy.matrix);
+        }
+        mesh.instanceMatrix.needsUpdate=true;
+      }});
+    }
     this.group.visible = false;
   }
 
@@ -226,6 +251,7 @@ export class ParkedVehicles {
     for (const mesh of this.meshes) {
       const mine = mesh.userData.list as Parked[];
       for (let i = 0; i < mine.length; i++) {
+        if (this.displaced.has(mine[i])) continue;
         if (!parkedMatrix(mine[i], this.ground, this.dummy)) return false;
         mesh.setMatrixAt(i, this.dummy.matrix);
       }
@@ -380,7 +406,7 @@ export function pushOutBodies(car: Pushable & ContactBody, bodies: readonly Cont
 }
 
 /** What the car needs to be pushed about: its place, its heading and its ground velocity. */
-export interface Pushable { x: number; z: number; y?: number; heading: number; vx: number; vz: number; speed: number; spec?: VehicleSpec; onSolidImpact?(speed: number): void }
+export interface Pushable { x: number; z: number; y?: number; heading: number; vx: number; vz: number; speed: number; spec?: VehicleSpec; onSolidImpact?(speed: number): void; crashDrive?: { displace(body:Pushable,s:Solid): boolean } }
 
 /**
  * Keep the player's car out of solid rectangles. The car is three circles along its length; each is pushed out of
@@ -395,6 +421,7 @@ export function pushOut(car: Pushable, solids: readonly Solid[], coupled = false
   for (const s of solids) {
     const reach = coupled ? Math.hypot(s.half, s.halfWidth) + far + radius : s.half + env.reach;
     if (Math.abs(s.x - car.x) > reach || Math.abs(s.z - car.z) > reach) continue;
+    if (car.crashDrive?.displace(car,s)) continue;
     const ax = Math.sin(s.heading), az = -Math.cos(s.heading);   // along the rectangle
     for (let circle=0;circle<env.circles.length;circle++) {
       const off=env.circles[circle],side=env.circleSides?.[circle];

@@ -21,7 +21,7 @@ interface PropsData { mailboxes: Mailbox[]; communityBoxes: Community[]; poles: 
 interface WorldPosition { x: number; z: number; heading: number }
 interface Part { key: string; matrix: THREE.Matrix4; color: number; shape: string; batch: string }
 interface Slot { mesh: THREE.InstancedMesh; index: number; local: THREE.Matrix4; idle: THREE.Matrix4; dent: boolean }
-interface Motion { x: number; z: number; angle: number; down: boolean; damage: MailboxDamage; dx: number; dz: number; rock: number; contact: number; dirty: boolean }
+interface Motion { x: number; z: number; angle: number; down: boolean; smashed?: boolean; damage: MailboxDamage; dx: number; dz: number; rock: number; contact: number; dirty: boolean }
 interface MailTarget extends WorldPosition { flagUp?: boolean; served: boolean; motion: Motion }
 interface SiteTarget extends WorldPosition { served: boolean; customers: number }
 interface Pending { position: WorldPosition; tilt: number; slots: Slot[]; level: number; y: number; motion: Motion | null; mailIndex: number }
@@ -109,6 +109,21 @@ export class Props {
   private readonly cam = new THREE.Vector3();
   private readonly poles: WorldPosition[];
   private readonly sourcePoles: WorldPosition[];
+  private readonly fallen=new Map<WorldPosition,Motion>();
+
+  /** Keep the service point and its customers even when the cabinet falls over. */
+  tip(index:number, community:boolean, tilt?: {dx:number;dz:number;angle:number}) {
+    const p=community ? this.sites[index] : this.poles[index];
+    const before=this.fallen.get(p);
+    if(tilt){
+      const m=before??{x:p.x,z:p.z,down:true,damage:0,angle:0,rock:0,contact:0,dirty:false,dx:0,dz:0};
+      m.dx=tilt.dx; m.dz=tilt.dz; m.angle=tilt.angle;
+      this.fallen.set(p,m);
+    }else this.fallen.delete(p);
+    const item=this.cell(p).pending.find(o=>o.position===p);
+    if(item)this.paint(item);
+    if(!community&&(!before||!tilt))this.nextUpdate=0;
+  }
   private readonly cells = new Map<string, Cell>();
   private readonly templates = new Map<string, THREE.BufferGeometry>();
   private readonly wireMaterial = new THREE.LineBasicMaterial({ color: 0x252322 });
@@ -355,6 +370,10 @@ export class Props {
   }
 
   onKnock: ((index: number) => void) | null = null;
+  /** Remember the rules at impact, even if the player later toggles the switch. */
+  smashEnabled?: () => boolean;
+  onCarKnock?: (index:number) => boolean;
+  onPostHit?: (x:number,z:number,speed:number)=>void;
   /** The player's body touched a box: 0 rock, 1 lean, 2 dent, 3 down. Only grades it has not had yet, and rocks. */
   onBump: ((index: number, grade: MailboxDamage, speed: number) => void) | null = null;
 
@@ -363,20 +382,21 @@ export class Props {
     this.downCount = 0;
     for (const p of this.mail) { p.served = false; p.flagUp = undefined; }
     for (const p of this.sites) p.served = false;
-    for (const m of this.motions) { m.down = false; m.damage = 0; m.angle = m.rock = m.contact = 0; m.dirty = true; }
+    for (const m of this.motions) { m.down = false; m.smashed = false; m.damage = 0; m.angle = m.rock = m.contact = 0; m.dirty = true; }
   }
 
-  knockMailbox(index: number, vx: number, vz: number, preExisting = false): number {
+  knockMailbox(index: number, vx: number, vz: number, preExisting = false, smashed = false): number {
     if (this.retiredMail.has(index)) return 0;
     const motion = this.mail[index].motion;
     if (motion.down) return 0;
-    motion.down = true; motion.damage = 3; motion.rock = 0; motion.dirty = true; this.mailRevision++;
+    motion.down = true; motion.smashed = smashed; motion.damage = 3; motion.rock = 0; motion.dirty = true; this.mailRevision++;
     const speed = Math.hypot(vx, vz);
     motion.dx = speed > .01 ? vx / speed : 1;
     motion.dz = speed > .01 ? vz / speed : 0;
     let count = 0;
     for (let i = 0; i < this.mail.length; i++) if (!this.retiredMail.has(i) && this.mail[i].motion === motion) {
-      count++; if (!preExisting) this.onKnock?.(i);
+      count++;
+      if (!preExisting && !(smashed && this.onCarKnock?.(i))) this.onKnock?.(i);
     }
     this.downCount += count;
     return count;
@@ -416,7 +436,8 @@ export class Props {
       if (!touched) continue;
       const damage = mailboxDamage(speed), was = m.damage, fresh = m.contact <= 0;
       if (damage === 3) {
-        this.knockMailbox(i, vx, vz);
+        this.knockMailbox(i, vx, vz, false, this.smashEnabled?.() === true);
+        this.onPostHit?.(p.x,p.z,speed);
         factor *= .91;
       } else if (damage > m.damage) {
         m.damage = damage; m.angle = damage === 2 ? .30 : .14;
@@ -433,7 +454,7 @@ export class Props {
 
   private paint(item: Pending): void {
     if (item.level < 6) return;
-    this.propMatrix(item.position, item.tilt, item.motion, item.y);
+    this.propMatrix(item.position, item.tilt, this.fallen.get(item.position) ?? item.motion, item.y);
     const target = item.mailIndex >= 0 ? this.mail[item.mailIndex] : null;
     const served = target ? target.flagUp ?? target.served : false;
     for (const slot of item.slots) {
@@ -729,7 +750,7 @@ export class Props {
     };
     for (const w of c.wires) {
       const a = this.poles[w.a], drop = w.drop;
-      if (drop && c.low) {
+      if ((drop && c.low) || this.fallen.has(a) || (w.b!==undefined && this.fallen.has(this.poles[w.b]))) {
         if (w.vertices.length) { w.vertices = []; w.levels = ''; changed = true; }
         continue;
       }

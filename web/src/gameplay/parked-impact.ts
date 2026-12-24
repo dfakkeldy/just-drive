@@ -1,0 +1,74 @@
+import * as THREE from 'three';
+import { parkedMatrix, parkedSlots, type ParkedSlot, type Solid } from '../parked';
+import type { Vehicle } from '../vehicle';
+import { BodyPanels } from './body-panels';
+import { contact, syncSpeed, type Hit } from './contact';
+import { collide } from './impact';
+
+interface Loose {
+  slot:ParkedSlot; pose:Solid; mesh:THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;
+  panels:BodyPanels; vx:number; vz:number; spin:number; mass:number;
+}
+
+/** Keep undisturbed parking in its single instanced draw. Only an actual hit
+ * takes a model out of the batch and gives it a body of its own. */
+export class ParkedImpact {
+  private moved=new Map<Solid,Loose>();
+  constructor(private scene:THREE.Scene,private ground:(x:number,z:number)=>number|null,
+    private hit:(p:Hit,speed:number,wood:boolean)=>void){}
+  get count(){return this.moved.size;}
+
+  displace(v:Vehicle,s:Solid) {
+    const slot=parkedSlots.get(s);
+    if (!slot)return false;
+    if (this.moved.has(s))return true;
+    const p=contact(v,s);
+    if(!p || v.vx*p.nx+v.vz*p.nz> -4)return false;
+    const y=this.ground(s.x,s.z);
+    if(y===null || v.y>y+2 || v.y<y-v.spec.height)return false;
+    const mesh=new THREE.Mesh(slot.geometry,new THREE.MeshLambertMaterial({vertexColors:true,color:slot.colour}));
+    mesh.castShadow=mesh.receiveShadow=true;
+    mesh.name='Struck parked vehicle';
+    mesh.position.set(s.x,y,s.z);mesh.rotation.y=Math.PI/2-s.heading;
+    const loose:Loose={slot,mesh,panels:new BodyPanels(mesh,s.halfWidth,s.half,1.6),pose:{...s},
+      vx:0,vz:0,spin:0,mass:[1,1.12,1.38,.48,2.2,.18][slot.type]};
+    this.moved.set(s,loose);
+    slot.hide(true);this.scene.add(mesh);
+    this.bump(v,loose,p);
+    return true;
+  }
+  private bump(v:Vehicle,o:Loose,p:Hit) {
+    const speed=collide(v,o,p.nx,p.nz,o.mass);
+    v.x+=p.nx*p.depth;v.z+=p.nz*p.depth;
+    syncSpeed(v);
+    if (speed<=0)return;
+    const load=speed*Math.min(.85,o.mass*.57);
+    v.onSolidImpact(load);
+    if (speed<3)return;
+    this.hit(p,load,false);
+    o.panels.hit(o.pose,p.x,p.z,-p.nx,-p.nz,speed*.67);
+    o.spin=THREE.MathUtils.clamp(((p.z-o.pose.z)*p.nx-(p.x-o.pose.x)*p.nz)*speed*.09,-4,4);
+  }
+  step(dt:number,v:Vehicle) {
+    for(const [original,o] of this.moved) {
+      const s=o.pose;
+      if(Math.abs(v.x-s.x)>260 || Math.abs(v.z-s.z)>260){
+        this.restore(o);this.moved.delete(original);continue;
+      }
+      const p=contact(v,s);
+      if(p && Math.abs(v.y-o.mesh.position.y)<2)this.bump(v,o,p);
+      s.x+=o.vx*dt;s.z+=o.vz*dt;s.heading+=o.spin*dt;
+      const drag=Math.exp(-3.6*dt);
+      o.vx*=drag;o.vz*=drag;o.spin*=drag;
+      o.panels.step(dt);
+    }
+  }
+  draw() {
+    for(const o of this.moved.values()){
+      parkedMatrix(o.pose,this.ground,o.mesh);
+      o.panels.draw();
+    }
+  }
+  private restore(o:Loose){o.panels.reset();o.slot.hide(false);this.scene.remove(o.mesh);o.mesh.material.dispose();}
+  reset(){for(const o of this.moved.values())this.restore(o);this.moved.clear();}
+}

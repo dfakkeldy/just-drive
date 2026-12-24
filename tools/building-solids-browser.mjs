@@ -3,7 +3,7 @@
 //      Mabou village house 1644, stops cleanly outside the wall with no launch/spin/penetration,
 //      saves a picture of the stopped car, and reverses cleanly away.
 //   2. Gone building 1137 on Highway 19 is not solid; ?looks=0 still stops the car at house 1644.
-//   3. Judique (non-Mabou area) has buildingSolids === null.
+//   3. With smashing off, ordinary buildings in Judique still allow passage.
 //   4. Measures per-frame contact CPU time in the phone LOW browser.
 //   5. Optional BUILDING_SOLIDS_BEFORE=1 mode (used with MMM_MUTATION removing the buildings
 //      contact row) captures matched "before" pictures showing the car driving into the house
@@ -25,7 +25,7 @@ const GONE_1137 = { e: 624716.7, n: 5103456.4 };
 const results = {};
 
 for (const url of urls) {
-  const page = await open(url);
+  const page = await open(url+'&smash=0');
   try {
     const params = new URL(url).searchParams;
     const name = params.get('name') ?? 'view';
@@ -33,8 +33,16 @@ for (const url of urls) {
     await page.send('Page.bringToFront');
 
     if (area !== 'mabou') {
-      assert.equal(await page.read('window.mmm.buildingSolids'), null, `${name}: non-Mabou area has no buildingSolids`);
-      results[name] = { area, buildingSolids: null };
+      const pass=await page.read(`(()=>{
+        const g=mmm.buildingSolids;
+        if(!g)return true;
+        const {x,z}=g.solids[0];
+        const probe={x,z,heading:0,vx:0,vz:-25,speed:25};
+        g.resolveSolids(probe);
+        return !mmm.vehicle.crashDrive && probe.x===x && probe.z===z && probe.vz===-25;
+      })()`);
+      assert.ok(pass, 'Judique keeps pass-through when smashing is off');
+      results[name] = { area, pass };
       console.log(`PASS ${name}: no ordinary building solids outside Mabou`);
       assert.deepEqual(page.errors, [], `${name}: page threw nothing`);
       continue;

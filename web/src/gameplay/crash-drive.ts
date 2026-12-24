@@ -1,47 +1,90 @@
 import type { Scene } from 'three';
 import type { Vehicle } from '../vehicle';
 import type { CrashResponse, TrafficCar } from '../ambient-traffic';
-import type { Pushable } from '../parked';
+import type { Pushable, Solid } from '../parked';
 import { BodyPanels } from './body-panels';
 import { contact, syncSpeed, type Hit } from './contact';
 import { collide, type Motion } from './impact';
 import { Debris } from './debris';
+import { DamageDisplay } from './damage-display';
+import { Steam } from './smoke';
+import { ParkedImpact } from './parked-impact';
 
 type Wreck = Motion & { spin: number; body: BodyPanels };
 
 /** A visit owns its temporary damage. Nothing is written to a shift or land file. */
 export class CrashDrive implements CrashResponse {
   start?: {x:number; z:number; heading:number};
-  private readonly player: BodyPanels;
+  private player: BodyPanels;
   private readonly wrecks=new Map<TrafficCar,Wreck>();
   private readonly debris: Debris;
-  private readonly panel?: HTMLElement;
-  private lastDamage=-1;
-  private lastCount=-1;
-  sites?: {readonly count: number; reset():void};
+  private readonly panel?: DamageDisplay;
+  private readonly steam: Steam;
+  private readonly parked: ParkedImpact;
+  rails?: import('../areas/rail-breaks').RailBreaks;
+  private strikes=0;
+  private notice=0;
+  private message='';
+  sites?: {readonly count: number; reset():void; draw():void};
+  roadside?: {step(dt:number,car:Vehicle):void; draw():void; reset():void};
+  get wrecked() { return this.damage >= 1; }
+  get smashed() { return this.strikes; }
+  announce(message:string) { this.message=message;this.notice=5; }
   get damage() { return this.player.damage; }
   get damagedTraffic() { return this.wrecks.size; }
-  constructor(private vehicle: Vehicle, scene: Scene, low: boolean, hud: boolean) {
-    this.player=new BodyPanels(vehicle.car.body);
+  constructor(private vehicle: Vehicle, scene: Scene, low: boolean, hud: boolean, private trial=false,
+    ground:(x:number,z:number)=>number|null=()=>null) {
+    this.player=this.panels(vehicle);
     this.debris=new Debris(low ? 28 : 76);
-    scene.add(this.debris.mesh);
-    if(hud) {
-      this.panel=document.createElement('div'); this.panel.id='crashStatus';
-      this.panel.style.cssText='position:fixed;top:calc(var(--safe-top,0px) + 85px);left:50%;transform:translateX(-50%);pointer-events:none;padding:5px 10px;border-radius:5px;color:#fff6df;background:#141b20e8;text-align:center;font:600 12px/1.4 ui-monospace,monospace;max-width:calc(100% - 180px)';
-      this.panel.hidden=true;
-      document.body.append(this.panel);
-    }
+    this.steam=new Steam(low);
+    this.parked=new ParkedImpact(scene,ground,this.hit);
+    scene.add(this.debris.mesh,this.steam.mesh);
+    if(hud)this.panel=new DamageDisplay();
   }
+  private panels(v:Vehicle) {
+    return new BodyPanels(v.car.body,v.spec.halfWidth,v.spec.halfLength,v.spec.height);
+  }
+  replaceVehicle(v:Vehicle) {
+    this.player.reset();
+    this.vehicle=v;
+    this.player=this.panels(v);
+    this.steam.reset();
+    this.start=undefined;
+  }
+  /** A small break that knocks a prop away, without the abrupt stop of a solid wall. */
+  smash=(point:Hit, speed:number, wood:boolean, resistance:number)=>{
+    this.strikes++;
+    const v=this.vehicle;
+    const factor=Math.sqrt(Math.max(0,1-resistance*resistance/Math.max(speed*speed,1)));
+    v.vx*=factor; v.vz*=factor; syncSpeed(v);
+    const blow=Math.min(speed*.65,resistance*1.2);
+    v.onSolidImpact(blow);
+    this.hit(point,blow,wood);
+  };
   // Older solid sites report only the speed lost. A detailed traffic or house
   // contact in the same step takes precedence over this fallback.
   private impact = 0;
   private detailed = false;
   noteImpact(speed: number) { this.impact=Math.max(this.impact,speed); }
   hit=(point: Hit, speed: number, through: boolean)=>{
-    this.detailed=true;
+    this.detailed=true; this.notice=Math.max(4,this.notice);
     this.player.hit(this.vehicle,point.x,point.z,point.nx,point.nz,through ? Math.min(23,speed*.56) : speed);
     this.debris.burst(point,this.vehicle.y,speed,through);
   };
+  yardImpact(x:number,z:number,speed:number) {
+    const v=this.vehicle;
+    const d=Math.hypot(v.x-x,v.z-z) || 1;
+    this.strikes++;
+    this.hit({x,z,nx:(v.x-x)/d,nz:(v.z-z)/d,depth:0,along:0},Math.min(10,speed*.36),true);
+  }
+  displace(body:Pushable,s:Solid) {
+    if(body!==this.vehicle)return false;
+    if(this.rails?.displace(this.vehicle,s))return true;
+    const count=this.parked.count;
+    const moved=this.parked.displace(this.vehicle,s);
+    if(count!==this.parked.count)this.strikes++;
+    return moved;
+  }
   resolve(body: Pushable, car: TrafficCar): boolean {
     if(body!==this.vehicle)return false;
     const point=contact(body,car.solid);
@@ -56,6 +99,7 @@ export class CrashDrive implements CrashResponse {
     body.onSolidImpact?.(closing);
     if(closing<4)return true;
     if(!other){
+      this.strikes++;
       other={...motion,spin:0,body:new BodyPanels(car.mesh)};
       this.wrecks.set(car,other);
     }
@@ -93,32 +137,35 @@ export class CrashDrive implements CrashResponse {
       this.hit({x:v.x-2*nx,z:v.z-2*nz,nx,nz,depth:0,along:0},this.impact,false);
     }
     this.impact=0;this.detailed=false;
+    this.roadside?.step(dt,this.vehicle);
+    this.parked.step(dt,this.vehicle);
     this.player.step(dt);
+    this.steam.step(this.vehicle,dt,this.damage);
+    this.notice=Math.max(0,this.notice-dt);
+    if(!this.notice)this.message='';
     this.debris.step(dt);
     // A bent body drags and loses top speed. Coasting cannot add energy.
     if(this.damage>0) {
-      const drag=Math.exp(-.105*this.damage*dt);
+      const drag=Math.exp(-(this.wrecked ? .86 : .105*this.damage)*dt);
       this.vehicle.vx*=drag;this.vehicle.vz*=drag;
       syncSpeed(this.vehicle);
     }
   }
   draw(visible: boolean) {
-    if(this.panel) {
-      this.panel.hidden=!visible;
-      const count=this.sites?.count??0;
-      const percent=Math.round(100*this.damage);
-      if(percent!==this.lastDamage || count!==this.lastCount) {
-        this.panel.textContent='GT · '+percent+'% damage · '+count+(count===1?' house':' houses');
-        this.lastDamage=percent; this.lastCount=count;
-      }
-    }
+    const count=this.strikes+(this.sites?.count??0);
+    this.panel?.show(visible && (this.trial || this.damage>0 || this.notice>0),this.damage,count,this.message);
     if(!visible)return;
-    this.player.draw(); this.debris.draw();
+    this.sites?.draw();
+    this.roadside?.draw();
+    this.parked.draw();
+    this.player.draw(); this.debris.draw(); this.steam.draw();
     for(const other of this.wrecks.values())other.body.draw();
   }
   reset() {
     this.impact=0;this.detailed=false;this.player.reset();this.debris.reset();
     for(const car of this.wrecks.keys()){this.recycle(car);car.active=car.mesh.visible=false;}
-    this.sites?.reset();
+    this.strikes=this.notice=0;this.message='';
+    this.steam.reset();this.parked.reset();this.rails?.reset();this.roadside?.reset();this.sites?.reset();
+    this.draw(false);
   }
 }

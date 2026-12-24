@@ -1,3 +1,4 @@
+import { Tipping, type Tilt } from './areas/tipping';
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
 import { untoned } from './finish-shaders';
@@ -112,7 +113,16 @@ function curved(body: Batch, glass: Batch, height: number, sides: number) {
 
 export class StreetLanterns {
   readonly group = new THREE.Group();
-  private lamps: { x: number; z: number; y: number | null }[] = [];
+  readonly lamps: { x: number; z: number; y: number | null }[] = [];
+  private readonly fallen = new Map<number,{parts:Tipping[]; tilt:Tilt}>();
+  tip(i:number, tilt?:Tilt) {
+    const {x,y,z}=this.lamps[i];
+    if(y===null)return;
+    const parts=this.fallen.get(i)?.parts ?? this.batches.map(b=>new Tipping(b.geometry,b.ranges[i],b.ranges[i+1],x,y,z));
+    for(const t of parts)t.apply(y,tilt);
+    if(tilt)this.fallen.set(i,{parts,tilt});else this.fallen.delete(i);
+    for(const mesh of this.meshes)if(mesh instanceof THREE.InstancedMesh)mesh.boundingSphere=null;
+  }
   private batches: Batch[];
   private meshes: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
   private nextGround = 0;
@@ -162,6 +172,7 @@ export class StreetLanterns {
           lamp.y = y;
           changed = true;
           for (const batch of this.batches) batch.ground(i, y);
+          const fallen=this.fallen.get(i); if(fallen)this.tip(i,fallen.tilt);
         }
       }
       if (lamp.y !== null && d2 <= 700 ** 2) visible = true;

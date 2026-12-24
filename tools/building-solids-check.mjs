@@ -134,7 +134,7 @@ function runSuite({ BuildingSolidsCtor = BuildingSolids, clearForRoadsFn = clear
     'main.ts registers buildingSolids through siteContacts');
   assert.match(mainSource, /const\s+solidGoneIds\s*=\s*goneIds\.size\s*\|\|\s*!surveyedBuildings\s*\?\s*goneIds\s*:\s*goneBuildingIds\(AREA\.id,\s*surveyedBuildings\);/,
     'main.ts computes solidGoneIds independently of ?looks=0');
-  assert.match(mainSource, /const\s+buildingSolids\s*=\s*ERA\.modern\s*&&\s*AREA\.buildingSolids\s*&&\s*drawnOrdinaryBuildings[\s\S]{0,120}new\s+BuildingSolids\(filterGoneBuildings\(drawnOrdinaryBuildings,\s*solidGoneIds\),\s*manifest\.village\)/,
+  assert.match(mainSource, /const\s+buildingSolids\s*=\s*ERA\.modern\s*&&\s*\(AREA\.buildingSolids\s*\|\|\s*smashEligible\)\s*&&\s*drawnOrdinaryBuildings[\s\S]{0,120}new\s+BuildingSolids\(filterGoneBuildings\(drawnOrdinaryBuildings,\s*solidGoneIds\),\s*manifest\.village\)/,
     'main.ts creates buildingSolids from drawnOrdinaryBuildings with gone buildings excluded regardless of ?looks=0');
   assert.match(mainSource, /clearBuildingsForRoads\(rawDrawnOrdinaryBuildings,\s*manifest\.village/,
     'main.ts shares road-cleared building geometry between Buildings drawing and BuildingSolids contacts');
@@ -630,9 +630,9 @@ if (MUTATIONS) {
     {
       name: 'looks0-gates-building-solids',
       run: () => {
-        const from = 'const buildingSolids = ERA.modern && AREA.buildingSolids && drawnOrdinaryBuildings';
+        const from = 'const buildingSolids = ERA.modern && (AREA.buildingSolids || smashEligible) && drawnOrdinaryBuildings';
         assert.ok(mainSource.includes(from), 'anchor present in main.ts');
-        runSuite({ mainSource: mainSource.replace(from, 'const buildingSolids = ERA.modern && AREA.buildingSolids && propertyLooks && drawnOrdinaryBuildings') });
+        runSuite({ mainSource: mainSource.replace(from, 'const buildingSolids = ERA.modern && (AREA.buildingSolids || smashEligible) && propertyLooks && drawnOrdinaryBuildings') });
       },
     },
     {
