@@ -467,9 +467,6 @@ const futurePortHastings = isFuturePortHastings(AREA.id, ERA.modern, mailMode, p
 const futureInterchangeChunk = futurePortHastings ? early(import('./port-hastings-future')) : null;
 const futureRulesChunk = futurePortHastings ? early(import('./port-hastings-future-rules')) : null;
 const mabouMainChunk = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? early(import('./mabou-main')) : null;
-const drLaneChunk = ERA.modern && AREA.drLane && params.get('drlane') !== '0' ? early(import('./drlane-house')) : null;
-const princeChunk = ERA.modern && AREA.prince && params.get('prince') !== '0' ? early(import('./prince-house')) : null;
-const blackstoneChunk = ERA.modern && AREA.blackstone && params.get('blackstone') !== '0' ? early(import('./blackstone-house')) : null;
 // Almost every start can smash things: these small parts load beside the land, not after it.
 const smashChunk = smashEligible ? early(Promise.all([
   import('./gameplay/crash-drive'), import('./gameplay/smash-session'), import('./areas/crash-sites'), import('./areas/roadside-damage'), import('./areas/rail-breaks'),
@@ -707,8 +704,8 @@ const churchSite = ERA.modern && AREA.church && params.get('church') !== '0' ? n
 const villageSite = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? new JudiqueVillageSite(manifest.village) : null;
 // Port Hawkesbury (the hardware store front, the dealers, the gas bars, the corner garage, the big lots' furniture): built by
 // hand from the dash cam brief. ?hawkesbury=0 leaves the surveyed boxes and bare lots.
-const hawkesburyPart = hawkesburySiteChunk ? await hawkesburySiteChunk.take().catch(partFailed) : null;
-const hawkesburySite = hawkesburyPart ? new hawkesburyPart.PortHawkesburySite(manifest.village) : null;
+const hawkesburyPart = hawkesburySiteChunk ? await hawkesburySiteChunk!.take().catch(partFailed) : null;
+const hawkesburySite = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? new hawkesburyPart!.PortHawkesburySite(manifest.village) : null;
 // The old store and tractor yard at Maryville Station Road. ?maryville=0 leaves the surveyed land.
 const maryvilleFeature = ERA.modern && AREA.maryville && params.get('maryville') !== '0'
   ? await maryvilleChunk!.take().catch(partFailed) : null;
@@ -717,8 +714,8 @@ const maryvilleSite = maryvilleFeature ? new maryvilleFeature.MaryvilleStoreSite
 const depotFeature = depotChunk ? await depotChunk!.take().catch(partFailed) : null;
 const depotSite = depotFeature ? new depotFeature.DepotSite(manifest.village) : null;
 // Read only behind `futurePortHastings`, which is also what loads them.
-const { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futureRoadOverrides } = futureRulesChunk
-  ? await futureRulesChunk.take().catch(partFailed) : {} as typeof import('./port-hastings-future-rules');
+const futureRules = futureRulesChunk ? await futureRulesChunk!.take().catch(partFailed) : null;
+const { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futureRoadOverrides } = futureRules ?? {} as typeof import('./port-hastings-future-rules');
 let mappedBuildings: Building[] = [];
 let littleMabouArt: ReturnType<typeof littleMabouBuildingArt> | undefined;
 // Mabou's main street (the grocery, the post office building and its memorial lawn, the hall, the gas station, the junction
@@ -752,7 +749,7 @@ const bakedBuildingStyles = stylesRead
 // Buildings marked `gone: true` leave no mesh, collision, light, lawn, yard prop, rut, roof animal or service drop.
 // Buildings whose look sets `kind` carry that kind into `properties`, so mail, lawns,
 // lawn ruts, ?lawn=, yard props, lot props, relief, tour scoring and animals all follow the look.
-const looksPack = looksChunk && surveyedBuildings ? await looksChunk.take().catch(partFailed) : null;
+const looksPack = looksChunk ? await looksChunk!.take().catch(partFailed) : null;
 if (looksPack) registerPropertyLooks(AREA.id, looksPack);
 const propertyLooks = ERA.modern && params.get('looks') !== '0' && surveyedBuildings
   ? applyPropertyLooks(AREA.id, surveyedBuildings, bakedBuildingStyles) : null;
@@ -766,12 +763,15 @@ const porchSite = porchBox ? new PorchSite(porchBox, manifest.village) : null;
 // One house on D.R.'s Lane (Judique) is built by hand with its yard. ?drlane=0 leaves the surveyed box.
 const drLaneBox = ERA.modern && AREA.drLane && params.get('drlane') !== '0' && surveyedActive ? DrLaneSite.find(surveyedActive) : null;
 const drLaneSite = drLaneBox ? new DrLaneSite(drLaneBox, manifest.village) : null;
+const drLaneChunk = drLaneBox ? early(import('./drlane-house')) : null;
 // A house on Prince Street, Port Hawkesbury, is built by hand with its yard. ?prince=0 leaves the surveyed box.
 const princeBox = ERA.modern && AREA.prince && params.get('prince') !== '0' && surveyedActive ? PrinceSite.find(surveyedActive) : null;
 const princeSite = princeBox ? new PrinceSite(princeBox, manifest.village) : null;
+const princeChunk = princeBox ? early(import('./prince-house')) : null;
 // A house on Blackstone Road (Mabou) is built by hand with its outbuildings and yard. ?blackstone=0 leaves the surveyed box.
 const blackstoneBox = ERA.modern && AREA.blackstone && params.get('blackstone') !== '0' && surveyedActive ? BlackstoneSite.find(surveyedActive) : null;
 const blackstoneSite = blackstoneBox ? new BlackstoneSite(blackstoneBox, manifest.village) : null;
+const blackstoneChunk = blackstoneBox ? early(import('./blackstone-house')) : null;
 // Brook Village store and St. John the Baptist Church on Highway 252 (Mabou). ?brookvillage=0 leaves the surveyed boxes.
 const brookVillageBoxes = ERA.modern && AREA.brookVillage && params.get('brookvillage') !== '0' && surveyedActive ? BrookVillageSite.find(surveyedActive) : null;
 const brookVillageSite = brookVillageBoxes ? new BrookVillageSite(brookVillageBoxes, manifest.village) : null;
@@ -916,7 +916,7 @@ if (ERA.modern && params.get('paved') !== '0' && (!!manifest.paved || params.get
 if (yardSite) terrain.sites.push(yardSite);
 if (maryvilleSite) terrain.sites.push(maryvilleSite);
 if (depotSite) terrain.sites.push(depotSite);
-const testParkPart = testParkChunk ? await testParkChunk.take().catch(partFailed) : null;
+const testParkPart = testParkChunk ? await testParkChunk!.take().catch(partFailed) : null;
 const testPark = testParkPart ? await testParkPart.createTestPark(terrain, yardSite, LOW, buildingList ?? []) : null;
 const quarryStuntPark = quarryFeature && quarrySite && ERA.modern
   ? quarryFeature.createQuarryStuntPark(terrain, LOW) : null;
@@ -1522,7 +1522,7 @@ if (roads.guardrails) registerRailContacts(fleetContacts, soloContacts, roads.gu
 fleetContacts.add({ resolve: () => {}, allows: body =>
   insidePlayable(body.x, body.z, vehicle.bounds, vehicle.boundsExtension, body.spec.envelope.reach) });
 // LOW (phones) builds the AI from the parked display models, without the car.
-const aiDriver = aiDriverChunk ? new (await aiDriverChunk.take().catch(partFailed)).PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW) : null;
+const aiDriver = aiDriverChunk ? new (await aiDriverChunk!.take().catch(partFailed)).PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW) : null;
 if (aiDriver) scene.add(aiDriver.group);
 // Get Fired's Boss (boss.ts), or in mail play the ride-along Boss (ride-along.ts), is built further down, with the run
 // it watches; the physics below already serve it.
@@ -1861,6 +1861,7 @@ resets[resetSlot.roadAnimals] = () => roadAnimals?.reset();
 // Built after the fish truck, painter and school bus: shift.roadside order is HUD priority, and theirs comes first.
 if (roadAnimals) scene.add(roadAnimals.group);
 if (import.meta.env.DEV) expose({ roadAnimals });
+const fleetPart = fleetChunk ? await fleetChunk!.take().catch(partFailed) : null;
 if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.get('trailer') ?? '')) {
   const { Towing, trailerHelpSetting } = await towingChunk!.take().catch(partFailed);
   if (!mailMode && roadScene) fleetContacts.add({ resolve: body => { if (roadScene.rules.enabled) pushOut(body, roadScene.placementSolids, true); } });
@@ -1871,8 +1872,7 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
   trailerHelpSetting(towing, document.getElementById('settings'), document.getElementById('startOver'));
   if (import.meta.env.DEV) expose({ towing });
   if (fleetEnabled(garageEntry, params, !mailMode, ERA.modern) && towing.attached) {
-    const { Fleet } = await fleetChunk!.take().catch(partFailed);
-    fleet = new Fleet(vehicle, towing, terrain, roads, scene, LOW, member => {
+    fleet = new fleetPart!.Fleet(vehicle, towing, terrain, roads, scene, LOW, member => {
       garageEntry = member.entry; vehicleSpec = member.entry.spec; car = member.rig; vehicle = member.vehicle;
       night?.setCar(car);
       if (terrain.paved) terrain.paved.car = getDrivenVehicle();
@@ -1897,12 +1897,12 @@ const depotRoom = depotRoomChunk ? await depotRoomChunk!.take().catch(partFailed
 const counterRoom = counterRoomChunk ? await counterRoomChunk!.take().catch(partFailed) : null;
 // Taken here and built far below, in their old order. The keys and buttons in between read what is made after them, so
 // the boot must not wait there.
-const firedPart = firedChunk ? await firedChunk.take().catch(partFailed) : null;
-const dailyPart = dailyChunk ? await dailyChunk.take().catch(partFailed) : null;
-const bossPart = bossChunk ? await bossChunk.take().catch(partFailed) : null;
-const rideAlongPart = rideAlongChunk ? await rideAlongChunk.take().catch(partFailed) : null;
-const santaPart = santaChunk ? await santaChunk.take().catch(partFailed) : null;
-const aerialPart = aerialChunk ? await aerialChunk.take().catch(partFailed) : null;
+const firedPart = firedChunk ? await firedChunk!.take().catch(partFailed) : null;
+const dailyPart = dailyChunk ? await dailyChunk!.take().catch(partFailed) : null;
+const bossPart = bossChunk ? await bossChunk!.take().catch(partFailed) : null;
+const rideAlongPart = rideAlongChunk ? await rideAlongChunk!.take().catch(partFailed) : null;
+const santaPart = santaChunk ? await santaChunk!.take().catch(partFailed) : null;
+const aerialPart = aerialChunk ? await aerialChunk!.take().catch(partFailed) : null;
 const bossLook = readBossLook(params);
 let depotRoomLoaded: typeof import('./interior-depot') | null = depotRoom;
 const ensureDepotRoom = async () => depotRoomLoaded ??= await import('./interior-depot');
