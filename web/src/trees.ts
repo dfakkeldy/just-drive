@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { readFile } from './store';
 import type { Terrain } from './terrain';
+import type { autumnTrees } from './areas/autumn-trees';
 
 /** Set by main.ts before the trees are made. `leafy` is a test (?leaves=1): crowns get light and dark leaf clumps, and a
  * warm glow where the sun is behind them. `art`: an art style paints the leaves. `oneSample`: the picture has one sample for each pixel (finish-choice.ts).
@@ -335,8 +336,7 @@ interface TreeBatch {
   matrices: Float32Array; colours: Float32Array;
 }
 export interface TreeTile {
-  local: THREE.InstancedMesh[];
-  key: string; meshes: THREE.InstancedMesh[]; batches: TreeBatch[]; localCount: number; lastUsed: number;
+  key: string; meshes: THREE.InstancedMesh[]; batches: TreeBatch[]; lastUsed: number;
   x: number; z: number; splitX: number; splitY: number; splitZ: number; detail: boolean;
 }
 
@@ -352,21 +352,16 @@ if (winterCover > 0.0) {
 /** Single trees, placed where the LiDAR found tree tops. They are drawn on the fine terrain tiles near the camera. */
 export class Trees {
   readonly group = new THREE.Group();
-  /** Optional local tree models. Reuse the tile's exclusions, ground and lifetime. */
-  grove?: (x: number, z: number) => {
-    add(x: number, y: number, z: number, h: number, r: number, kind: number, seed: number): boolean;
-    meshes(): THREE.InstancedMesh[];
-  } | null;
   private have = new Set<string>();
   private tiles = new Map<string, TreeTile | 'loading'>();
   private decoded = new Map<string, DataView>();   // Keep late files until their fine ground is ready; never fetch twice.
   private retry = new Map<string, { at: number; tries: number }>();   // failed tiles and when to ask again
   private shapes: THREE.BufferGeometry[];
-  private material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private material: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
   private nearShapes: THREE.BufferGeometry[];
   private eye = { value: new THREE.Vector3() };
-  private farMaterial: THREE.MeshLambertMaterial;
-  private nearMaterial: THREE.MeshLambertMaterial;
+  private farMaterial: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
+  private nearMaterial: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
   private farDepth: THREE.MeshDepthMaterial;
   private nearDepth: THREE.MeshDepthMaterial;
   // Keep the shader, instance lists and shadow pass on the same distances.
@@ -384,14 +379,16 @@ export class Trees {
   constructor(
     tiles: string[], private base: string, private terrain: Terrain, private detail = true,
     private excludes?: (east: number, north: number) => boolean, bareHardwoods?: boolean,
+    private readonly autumn?: ReturnType<typeof autumnTrees>,
   ) {
     const cover = terrain.uniforms?.winterCover;
     const winterBranches = bareHardwoods ?? (Number(cover?.value) > 0);
     const shape = (kind: number, variant: number, small: boolean, near: boolean) =>
       (winterBranches && kind !== 0 ? winterTreeGeometry : treeGeometry)(kind, variant, small, near);
-    this.shapes = Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
-    this.nearShapes = terrain.low || !detail ? [] : Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true));
+    this.shapes = autumn?.shapes ?? Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
+    this.nearShapes = autumn?.near ?? (terrain.low || !detail ? [] : Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true)));
     for (const t of tiles) this.have.add(t);
+    this.material = autumn?.material ?? new THREE.MeshLambertMaterial({ vertexColors: true });
     this.material.onBeforeCompile = (shader) => {
       if (cover) shader.uniforms.winterCover = cover;
       shader.vertexShader = `${cover ? 'uniform float winterCover;\n' : ''}attribute float leafTint;\n` + shader.vertexShader;
@@ -401,15 +398,23 @@ export class Trees {
             ? `vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, clamp(leafTint, 0.0, 1.0));${TREE_SNOW_VERTEX}`
             : 'vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, leafTint);'));
     };
-    this.material.customProgramCacheKey = () => cover ? 'tree-bark-tint-r170-winter' : 'tree-bark-tint-r170';
+    this.material.customProgramCacheKey = () =>
+      (autumn ? 'autumn-layers' : 'tree-bark-tint-r170') + (cover ? '-winter' : '');
     this.farMaterial = this.material.clone();
     this.nearMaterial = this.material.clone();
+    // Use the same colour uniform across the whole dissolve.
+    if (autumn) this.farMaterial.color = this.nearMaterial.color = this.material.color;
     // A camera beneath or inside a leaf mass still sees a solid underside.
     this.nearMaterial.side = THREE.DoubleSide;
     // An art style paints leaves from its own set of colours. (A clone does not take over `defines`.)
     if (treeLook.art) for (const material of [this.material, this.farMaterial, this.nearMaterial]) material.defines = { ART_TREE: '' };
     this.farDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.nearDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    if (autumn) for (const depth of [this.farDepth, this.nearDepth]) {
+      depth.map = autumn.material.map;
+      depth.alphaTest = autumn.material.alphaTest;
+      depth.side = THREE.DoubleSide;
+    }
     this.prepare(this.farMaterial, false, false, cover);
     this.prepare(this.nearMaterial, true, false, cover);
     this.prepare(this.farDepth, false, true);
@@ -420,8 +425,8 @@ export class Trees {
     // The near and far shapes fade into each other through the picture's edge samples. A picture with one sample for
     // each pixel (finish-choice.ts) has none: there a fine screen pattern drops the pixels, and the edge smoothing softens it.
     const oneSample = treeLook.oneSample;
-    if (!depth) (material as THREE.MeshLambertMaterial).alphaToCoverage = !oneSample;
-    material.onBeforeCompile = shader => {
+    if (!depth) material.alphaToCoverage = !oneSample;
+    material.onBeforeCompile = (shader, renderer) => {
       shader.uniforms.treeEye = this.eye;
       const varying = 'varying vec3 vTreeWorld; varying float vTreeFade;';
       shader.vertexShader = 'uniform vec3 treeEye;\n' + varying + '\n' + shader.vertexShader;
@@ -453,6 +458,12 @@ export class Trees {
           diffuseColor.a *= ${coverage};
           #include <opaque_fragment>
         `);
+        if (this.autumn) {
+          // The texture already contains the leaf detail. Apply the same
+          // colour and live snow cover as the distant trees.
+          this.material.onBeforeCompile(shader, renderer);
+          return;
+        }
         if (treeLook.leafy) {
           shader.fragmentShader = `
             float leafHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -556,6 +567,11 @@ export class Trees {
             b.near = new THREE.InstancedMesh(this.nearShapes[shape], this.nearMaterial, m.length / 16);
             b.near.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c.length), 3);
             b.near.customDepthMaterial = this.nearDepth;
+            if (this.autumn) {
+              b.near.name = b.far.name + ' near';
+              b.near.userData.shadowSet = true;
+              b.near.castShadow = true;
+            }
             t.meshes.push(b.near); this.group.add(b.near);
           }
           (b.near.instanceMatrix.array as Float32Array).set(m.subarray(o, o + 16), near * 16);
@@ -577,6 +593,7 @@ export class Trees {
   get pending() { return this.active; }
 
   update(drawn: Set<string>, camera?: THREE.Vector3) {
+    this.autumn?.updateLight();
     if (camera) this.eye.value.copy(camera);
     this.frame++;
     this.count = 0;
@@ -604,7 +621,6 @@ export class Trees {
       t.lastUsed = this.frame;
       if (!this.terrain.low && this.detail && camera) this.split(t, camera);
       for (const m of t.meshes) m.visible = m.count > 0;
-      this.count += t.localCount;
       for (const b of t.batches) this.count += b.matrices.length / 16;
     }
     if (this.frame % 900 === 0 && this.tiles.size > 90) {
@@ -645,7 +661,6 @@ export class Trees {
     // otherwise appear through facades when a newly measured building is added.
     const clear = this.terrain.clear.filter(([left, near, right, far]) =>
       right >= x0 && left <= x0 + TILE && far >= z0 && near <= z0 + TILE);
-    const grove = this.grove?.(x0, z0);
     const records: number[] = [];
     const grounded = new Map<number,number>();
     const audit={checked:0,rejected:0,grounded:0};
@@ -674,15 +689,15 @@ export class Trees {
         if(drawn===null || !t.coast!.treeAllowed(x,z,raw,slope)){audit.rejected++;continue;}
         grounded.set(k,drawn);audit.grounded++;
       }
-      if (grove && grove.add(x, grounded.get(k) ?? this.terrain.heightAt(x, z) ?? 0, z,
-        data.getUint8(o + 4) * .2, data.getUint8(o + 5) * .1, data.getUint8(o + 6), data.getUint8(o + 7))) continue;
       records.push(k);
-      counts[variantFor(data.getUint8(o + 6), data.getUint8(o + 7), data.getUint8(o + 4) * 0.2)]++;
+      const kind=data.getUint8(o + 6);
+      counts[this.autumn?.species(kind) ?? variantFor(kind, data.getUint8(o + 7), data.getUint8(o + 4) * 0.2)]++;
     }
     if(audit.checked)this.coastAudit.set(key,audit);
     const meshes = this.shapes.map((g, v) => counts[v] ? new THREE.InstancedMesh(g, this.material, counts[v]) : null);
     const at = new Array<number>(this.shapes.length).fill(0);
     const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+    const scale = new THREE.Vector3();
     for (const k of records) {
       const o = k * RECORD;
       const x = x0 + (data.getUint16(o, true) / 65536) * TILE, z = z0 + (data.getUint16(o + 2, true) / 65536) * TILE;
@@ -690,6 +705,16 @@ export class Trees {
       const v = seed / 255, v2 = ((seed * 73) & 255) / 255;
       const y = grounded.get(k) ?? this.terrain.heightAt(x, z) ?? 0;
       const cone = kind === 0 || kind === 3;
+      if (this.autumn) {
+        const width = Math.min(r, cone ? h * .19 + .42 : h * .36 + .6);
+        q.setFromAxisAngle(up, seed * 2.4);
+        mat.makeRotationFromQuaternion(q).scale(scale.set(width, h, width)).setPosition(x, y - .25, z);
+        this.autumn.paint(col, kind, seed, cone);
+        const species = this.autumn.species(kind), mesh = meshes[species]!;
+        mesh.setMatrixAt(at[species], mat);
+        mesh.setColorAt(at[species]++, col);
+        continue;
+      }
       // Species proportions cap over-wide detections but still follow the measured radius.
       const rr = cone ? Math.min(r, 0.14 * h + 0.5) : kind === 2 ? Math.min(r, 0.16 * h + 0.6) : kind === 4 ? r : Math.min(r, 0.29 * h + 0.6);
       q.setFromAxisAngle(up, v * 6.283);
@@ -710,6 +735,11 @@ export class Trees {
     }
     const populated: THREE.InstancedMesh[] = meshes.filter((mesh): mesh is NonNullable<typeof mesh> => mesh !== null);
     for (const mesh of populated) {
+      if (this.autumn) {
+        mesh.name = mesh.geometry === this.shapes[0] ? 'Autumn hardwoods' : 'Autumn spruce';
+        mesh.userData.shadowSet = true;
+        mesh.castShadow = !this.terrain.low;
+      }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       boundInstances(mesh);
@@ -719,14 +749,7 @@ export class Trees {
     const batches: TreeBatch[] = populated.map(far => ({ far,
       matrices: this.terrain.low || !this.detail ? far.instanceMatrix.array as Float32Array : (far.instanceMatrix.array as Float32Array).slice(),
       colours: this.terrain.low || !this.detail ? far.instanceColor!.array as Float32Array : (far.instanceColor!.array as Float32Array).slice() }));
-    const local = grove?.meshes() ?? [];
-    for (const mesh of local) {
-      boundInstances(mesh);
-      mesh.visible = false;
-      this.group.add(mesh);
-      populated.push(mesh);
-    }
-    const tile = { key, meshes: populated, batches, local, localCount: local.reduce((n, mesh) => n + mesh.count, 0), lastUsed: this.frame,
+    const tile = { key, meshes: populated, batches, lastUsed: this.frame,
       x: x0, z: z0, splitX: Infinity, splitY: Infinity, splitZ: Infinity, detail: false };
     this.tiles.set(key,tile);
     this.onPlant?.(tile);

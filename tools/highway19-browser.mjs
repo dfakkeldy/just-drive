@@ -41,7 +41,7 @@ try {
         }
         return {distance,deviation,speed:v.speed,flipped:v.flipped};
       };
-      const canopy=mmm.trees.group.children.filter(m=>m.name.startsWith('Highway 19 '));
+      const canopy=mmm.trees.group.children.filter(m=>m.name.startsWith('Autumn ') && m.material.map?.isCanvasTexture);
       const cabin=mmm.scene.getObjectByName('Highway 19 driver');
       // Observe the real draws. A texture allocation alone does not prove rear visibility.
       const {scene,renderer,terrain}=mmm, render=renderer.render;

@@ -83,7 +83,13 @@ try {
   }
   const areas=await read('(async()=>{const {AREAS}=await import("/src/area.ts");return AREAS.map(a=>a.id).filter(id=>id!=="fixture"&&id!=="mabou")})()');
   for(const area of areas) {
-    await page.navigate(base+'&area='+area+'&q=low');
+    const seat=area==='pointtupper';
+    await page.navigate((seat?base.replace('view=chase','view=seat'):base)+'&area='+area+'&q=low');
+    if(seat)assert.ok(await read(`(()=>{
+      const driver=mmm.scene.getObjectByName('Highway 19 driver');
+      return driver && driver.position.distanceTo(mmm.camera.position)<.3 &&
+        mmm.trees.group.children.some(m=>m.visible && m.name.startsWith('Autumn ') && m.material.map?.isCanvasTexture);
+    })()`),'GT cockpit and detailed trees away from Mabou');
     const result=await read(`(()=>{const {vehicle:v,area,buildingSolids,mp}=mmm;
       return {area:area.id,model:v.car.root.name,houses:v.crashDrive?.sites?.houses.size,shared:!!buildingSolids?.contact,room:!!mp};})()`);
     console.log(result);

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Guardrails } from '../web/src/guardrails.ts';
 import { BuildingSolids } from '../web/src/building-solids.ts';
+import { breakWall } from '../web/src/areas/wall-cuts.ts';
+import { WallOpening } from '../web/src/areas/wall-opening.ts';
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
 import { RailBreaks } from '../web/src/areas/rail-breaks.ts';
 import { CrashDrive } from '../web/src/gameplay/crash-drive.ts';
@@ -243,4 +245,67 @@ assert.equal(sites.count,0);assert.equal(batch.mesh.children.length,0);
 assert.deepEqual(Array.from(geo.attributes.position.array),vertices);
 approach(blocks[0],6);
 assert.ok(Math.abs(player.vx)<.001,'the repaired wall is solid');
+// A free end of a broken board has a contact face of its own.
+const circle={spec:{envelope:{circles:[0],radius:.9}},x:0,z:1.95,heading:0};
+const inside=contact(circle,{x:0,z:0,heading:0,half:2,halfWidth:1});
+assert.ok(inside.nz===1 && inside.nx===0 && Math.abs(inside.depth-.95)<1e-7 && inside.z===2);
+
+// A hard hit can remove the entire short wall of a narrow shed. The next
+// wall must have the same missing corner as the mesh, in either direction.
+for (const end of [-1,1]) {
+  const shed=walls({x:0,z:0,half:6,halfWidth:1.28,heading:0}),cuts=[];
+  const point={x:shed[0].x,z:-end*6};
+  const remains=breakWall(shed,cuts,shed[0],point,2.45,0,2.25);
+  assert.equal(cuts.length,3);
+  assert.ok(!remains.some(s=>contact({...circle,x:shed[2].x,z:point.z},s)));
+}
+
+// Two hits from opposite ends of the same short wall join cleanly in the middle.
+for(const end of [-1,1]){
+  const sides=walls({x:0,z:0,half:7,halfWidth:2.25,heading:0}),cuts=[];
+  const first=breakWall(sides,cuts,sides[0],{x:sides[0].x,z:end*7},2.21,0,2.25);
+  const second=breakWall(sides,cuts,first.find(p=>p.heading===sides[2].heading),{x:sides[2].x,z:end*7},2.21,0,2.25);
+  assert.equal(cuts.length,3);
+  assert.equal(second.length,3);
+  assert.ok(!second.some(s=>contact({...circle,x:0,z:end*7},s)));
+}
+
+// Every corner in both directions, including buildings rotated away from the grid.
+for(const heading of [0,Math.PI/3,-2.1]) for(let face=0;face<4;face++) for(const end of [-1,1]){
+  const home={x:22,z:-13,half:6,halfWidth:3.2,heading};
+  const faces=walls(home),w=faces[face],adjacent=faces[(face-end+4)%4],cuts=[];
+  const at=t=>({x:w.x+Math.sin(w.heading)*t,z:w.z-Math.cos(w.heading)*t});
+  const aim=at(end*(w.half-.1));
+  const standing=breakWall(faces,cuts,w,aim,2,0,2.25);
+  assert.equal(cuts.length,2);
+  assert.equal(cuts[1].wall,adjacent);
+  assert.equal(standing.length,4,'a corner leaves two shortened faces and two intact');
+  assert.ok(!standing.some(s=>contact({...circle,...aim},s)),'no invisible corner post');
+  assert.ok(standing.some(s=>contact({...circle,...at(0)},s)),'solid beside the opening');
+  // Widen an opening by hitting the cut end, without leaving a post between cuts.
+  const piece=standing.find(s=>s.heading===w.heading);
+  breakWall(faces,cuts,piece,at(end*(w.half-2.35)),1.6,0,2.25);
+  assert.equal(cuts.filter(c=>c.wall===w).length,1);
+  const geo=new THREE.BoxGeometry(2*home.halfWidth,4,2*home.half).toNonIndexed();
+  geo.rotateY(-heading);geo.translate(home.x,2,home.z);
+  const pos=geo.attributes.position,original=pos.array.slice();
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(original.length).fill(1),3));
+  const source=new THREE.Mesh(geo),hole=new WallOpening(source,{first:0,end:pos.count,base:0});
+  hole.draw(cuts,2.25);
+  const {position:p,color}=source.children[0].geometry.attributes;
+  let studs=0;
+  for(let i=0;i<p.count;i++) {
+    const x=p.getX(i)-home.x,z=p.getZ(i)-home.z;
+    const u=x*Math.sin(heading)-z*Math.cos(heading),v=x*Math.cos(heading)+z*Math.sin(heading);
+    assert.ok(Math.abs(u)<home.half+.05 && Math.abs(v)<home.halfWidth+.05,'no timber hanging beyond the building');
+    if(color.getX(i)<.99)assert.ok(p.getY(i)<=2.25,'no boards stick up through the roof');
+    if(color.getX(i)<.99 && p.getY(i)<1.2){
+      studs++;
+      assert.ok(Math.hypot(x+home.x-aim.x,z+home.z-aim.z)>1,'no post in the gap');
+    }
+  }
+  assert.ok(studs>0,'the remaining edges still have broken timber');
+  hole.reset();
+  assert.deepEqual(pos.array,original);
+}
 console.log('PASS impact forces, parked vehicles, folding rails, walls, recovery, mail penalties and settings');

@@ -18,7 +18,7 @@ interface Target extends Solid {
   tip:(tilt?:Tilt)=>void;
 }
 type Fall = Tilt & {target:Target;time:number;duration:number;rest:number};
-type Trunk = {key:string; local:boolean; batch:number; instance:number; base:THREE.Matrix4; current:THREE.Matrix4};
+type Trunk = {key:string; batch:number; instance:number; base:THREE.Matrix4; current:THREE.Matrix4};
 const cell=(x:number,z:number)=>Math.floor(x/24)*65536+Math.floor(z/24);
 
 /** The physics step reads a small list around the player. The render step tips the
@@ -56,11 +56,10 @@ export class RoadsideDamage {
   }
 
   private apply(tile:TreeTile,trunk:Trunk) {
-    const {local,batch:i,instance:j,current,base}=trunk;
-    const b=local?null:tile.batches[i];
-    const mesh=b?b.far:tile.local[i];
-    if(!mesh)return;
-    const a=b?b.matrices:mesh.instanceMatrix.array;
+    const {batch:i,instance:j,current,base}=trunk;
+    const b=tile.batches[i];
+    if(!b)return;
+    const {far:mesh,matrices:a}=b;
     // The seed and slot are stable on a reloaded tile. Verify the root as well.
     if(a[j*16+12]!==base.elements[12] || a[j*16+14]!==base.elements[14])return;
     current.toArray(a,j*16);
@@ -72,8 +71,8 @@ export class RoadsideDamage {
     }
   }
   private tipTree(trunk:Trunk,tilt?:Tilt) {
-    const {base,current,key,batch,local,instance}=trunk;
-    const id=(local?-1-batch:batch+1)*1000000+(local?-instance:instance);
+    const {base,current,key,batch,instance}=trunk;
+    const id=batch*1000000+instance;
     let entries=this.trunks.get(key);
     if(tilt) {
       if(!entries)this.trunks.set(key,entries=new Map());
@@ -88,17 +87,17 @@ export class RoadsideDamage {
     const t=this.trees?.contactTiles.get(key);
     if(t && t!=='loading')this.apply(t,trunk);
   }
-  private collect(tile:TreeTile,local:boolean,batch:number,matrices:ArrayLike<number>){
+  private collect(tile:TreeTile,batch:number,matrices:ArrayLike<number>){
     for(let j=0;j<matrices.length;j+=16){
       const x=matrices[j+12],z=matrices[j+14];
       if(Math.abs(x-this.x)>14 || Math.abs(z-this.z)>14)continue;
-      const n=j/16, id=(local?-1-batch:batch+1)*1000000+(local?-n:n);
+      const n=j/16, id=batch*1000000+n;
       if(this.trunks.get(tile.key)?.has(id))continue;
       const height=matrices[j+5];
       if(height<.8)continue;
       const radius=Math.min(.37,.06+height*.011);
       // Store only this tree's pose. A fallen trunk must never pin a streamed tile.
-      const trunk={key:tile.key,local,batch,instance:n,base:new THREE.Matrix4().fromArray(matrices,j),current:new THREE.Matrix4()};
+      const trunk={key:tile.key,batch,instance:n,base:new THREE.Matrix4().fromArray(matrices,j),current:new THREE.Matrix4()};
       this.near.push({kind:'tree',x,z,height,resistance:Math.min(8,1.9+height*.34),heading:0,half:radius,halfWidth:radius,
         tip:t=>this.tipTree(trunk,t)});
     }
@@ -113,8 +112,7 @@ export class RoadsideDamage {
     }
     if(this.trees)for(const t of this.trees.contactTiles.values()) {
       if(t==='loading'||Math.abs(x-t.x-128)>142||Math.abs(z-t.z-128)>142)continue;
-      for(let i=0;i<t.batches.length;i++)this.collect(t,false,i,t.batches[i].matrices);
-      for(let i=0;i<t.local.length;i++)this.collect(t,true,i,t.local[i].instanceMatrix.array);
+      for(let i=0;i<t.batches.length;i++)this.collect(t,i,t.batches[i].matrices);
     }
   }
 

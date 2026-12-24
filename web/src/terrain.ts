@@ -691,9 +691,9 @@ export class Terrain {
     this.noRoad = new THREE.DataTexture(new Uint8Array(S * S * 4), S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.noRoad.needsUpdate = true;
     this.roadCuts=new RoadCuts(this.sites,this.noRoad);
-    // A tile with no brook says so in a uniform and never reads this one sample.
-    this.noBrook = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
-    this.noBrook.needsUpdate = true;
+    // The dry-tile branch never samples its brook texture. Bind the same
+    // immutable zero field as roadless tiles, leaving one sampler image for leaves.
+    this.noBrook = this.noRoad;
     this.uniforms = {
       airportFrame: { value: new THREE.Vector4() }, airportSize: { value: new THREE.Vector2() },
       ...shared,

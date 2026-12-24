@@ -45,8 +45,9 @@ It starts in the right lane at the northeast end of the Mabou River bridge.
 Use `astra=highway19-back` to start a kilometre farther along Highway 19, facing the bridge.
 Press V or tap View to switch between the seat and chase cameras.
 
-The touring car starts on a clear October afternoon with passing traffic. Today adds warmer light,
-worn asphalt and roadside trees along the surveyed kilometre. Use `style=poster` for the print look.
+The touring car starts on a clear October afternoon with passing traffic. Today adds warmer light
+and worn asphalt along the surveyed kilometre. Its detailed trees also appear across the modern
+maps in daylight outside winter, including mail shifts. Use `style=poster` for the print look.
 The touring car has a right-hand wheel. Full detail draws the road behind you in the mirror.
 Phone detail uses simpler trees and one camera. Turn **Show FPS** on or off in Settings.
 
@@ -71,13 +72,16 @@ ranked daily runs, drones and coupled trailer runs keep their own rules.
 
 For the GT with traffic and a chase camera, choose **Crash Drive** in the
 Just Drive settings or open `?mode=explore&crash=1`. The GT uses the same
-smashing switch as the other cars.
+smashing switch as the other cars. Press **V** or tap **View** for the GT's
+left-hand cockpit on any map. In Mabou, a fresh drive starts on Highway 19.
+A link with an explicit position keeps that starting point on reset.
 
 Hit an ordinary building squarely at speed to break through a wall. Each wall
-takes energy. You can stop inside or drive out the other side. Try a fence,
-a roadside tree, a pole, a sign or a parked pickup. Steel roadside rails fold
-under a hard hit across the beam. Bridges, the causeway cable, tanks, special
-landmarks and job sites keep their own collisions.
+takes energy. A hit at a corner can open both walls. You can stop inside
+or drive out the other side. Try a fence, a roadside tree, a pole, a sign
+or a parked pickup. Steel roadside rails fold under a hard hit across the
+beam. Bridges, the causeway cable, tanks, special landmarks and job sites
+keep their own collisions.
 
 Impacts can bend both cars. Damage adds up even if you keep hitting the same
 corner. At 100% the engine cuts out. Press **R** or tap **Reset** to repair
@@ -92,7 +96,7 @@ separately. Free driving never changes a mail career.
 
 ### Where to make a change
 
-Keep driving rules common to all areas. The GT, crash forces and body panels live in
+Keep driving rules common to all areas. The GT, cockpit, crash forces and body panels live in
 `web/src/gameplay/`. The same car uses the existing `vehicle.ts` and `drift-rules.ts`
 in every area. A spring grid models the body panels. The wheels and contact footprint
 stay rigid.

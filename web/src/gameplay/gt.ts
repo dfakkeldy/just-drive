@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Mesher, type RGB } from '../yard-kit';
 import { CAR_SPEC, deepFreeze, type Rig, type VehicleSpec } from '../vehicle-spec';
 import { artTag } from '../art-tags';
+export { cockpit } from './cabin';
 
 // Keep the measured wheelbase and contact envelope. Power is watts per kg,
 // rolling drag comes from the actual ground and the rear tyres limit acceleration.
@@ -19,7 +20,7 @@ export const GT_SPEC: VehicleSpec = deepFreeze({
 });
 
 const carbon: RGB = [.016, .018, .021], steel: RGB = [.22, .24, .26], ivory: RGB = [.8, .81, .78];
-const red: RGB = [.63, .025, .012], glass: RGB = [.025, .048, .066];
+const red: RGB = [.63, .025, .012];
 
 // A fastback, facing local -Z. Cross sections run from the splitter to the rear valance.
 // The bends at the shoulders and roof catch a long moving reflection at sunset.
@@ -27,7 +28,7 @@ export function buildGT(low: boolean): Rig {
   const root = new THREE.Group(), body = new THREE.Group(), driverEye = new THREE.Object3D();
   root.name = 'Mabou GT'; root.rotation.order = 'YXZ'; root.add(body);
   driverEye.position.set(-.4, 1.08, .08); body.add(driverEye);
-  const shell = new Mesher(), trim = new Mesher(), lamps = new Mesher();
+  const shell = new Mesher(), glazing = new Mesher(), trim = new Mesher(), lamps = new Mesher();
   // z, half-width, belt, top, top half-width
   const sections = [
     [-2.22,.76,.37,.49,.65],[-2.1,.87,.52,.6,.69],[-1.8,.92,.65,.71,.72],
@@ -36,8 +37,9 @@ export function buildGT(low: boolean): Rig {
     [.73,.925,.84,1.26,.65],[1.18,.945,.88,1.095,.69],[1.73,.93,.86,.925,.754],
     [2.04,.9,.824,.876,.76],[2.18,.825,.762,.80,.745],
   ];
-  // Add sections only around the tyres. The arches follow the same axles as the suspension.
-  const cuts = sections.map(row => row[0]);
+  // Form the centre pillars in the slope of the side windows. The arches
+  // follow the same axles as the suspension.
+  const cuts = [...sections.map(row => row[0]), .35, .44];
   for (const side of [-1, 1]) {
     for (const offset of [-.427,-.4,-.37,-.295,-.19,0,.19,.295,.37,.4,.427])
       cuts.push(side * GT_SPEC.wheelbase / 2 + offset);
@@ -57,9 +59,10 @@ export function buildGT(low: boolean): Rig {
       const a=rows[i-1], b=rows[i];
       for (let j=0;j<a.length-1;j++) {
         const z = cuts[i];
-        const window = (j===3 && z> -1.05 && z<=1.18) || (j>=4 && (z> -1.05 && z<=-.29 || z>.73 && z<=1.73));
+        const window = (j===3 && (z> -1.05 && z<=.35 || z>.44 && z<=1.18)) ||
+          (j===5 && (z> -1.05 && z<=-.29 || z>.73 && z<=1.73));
         const q=[a[j],b[j],b[j+1],a[j+1]];
-        shell.quad(s===1 ? q.reverse() : q, window ? glass : red);
+        (window ? glazing : shell).quad(s===1 ? q.reverse() : q, window ? ivory : red);
       }
     }
     for (const row of [rows[0], rows[rows.length-1]]) {
@@ -69,6 +72,9 @@ export function buildGT(low: boolean): Rig {
         else shell.tri(u,v,z, x,y,z, 0,.185,z, red);
       }
     }
+    // Seat backs and headrests seen through the windows from outside.
+    trim.box(s*.38,.69,.35,.49,.55,.13,carbon,false);
+    trim.box(s*.38,1.03,.39,.29,.19,.12,carbon,false);
     trim.box(s*.85,.173,0,.15,.074,1.86,carbon,false);
     trim.box(s*.879,.818,-.59,.14,.039,.045,carbon);
     trim.box(s*.955,.849,-.59,.143,.082,.175,red,false);
@@ -109,7 +115,12 @@ export function buildGT(low: boolean): Rig {
   artTag(paint,'car');
   const satin = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.17,roughness:.52,side:THREE.DoubleSide});
   const tail = new THREE.Mesh(lamps.geometry(), new THREE.MeshStandardMaterial({color:0xc90a06,emissive:0xff1204,emissiveIntensity:.5}));
-  body.add(new THREE.Mesh(shell.geometry(),paint), new THREE.Mesh(trim.geometry(),satin),tail);
+  const glass = new THREE.Mesh(glazing.geometry(),new THREE.MeshStandardMaterial({
+    color:0x82a9ba, roughness:.17, transparent:true, opacity:.24, depthWrite:false,
+    side:THREE.DoubleSide, forceSinglePass:true,
+  }));
+  glass.name = 'GT glass';
+  body.add(new THREE.Mesh(shell.geometry(),paint), new THREE.Mesh(trim.geometry(),satin),tail,glass);
   const rim = new Mesher(), n = low ? 16 : 28;
   rim.cyl(0,0,0,.35,.272,carbon,'x',n);
   for(const s of [-1,1]){
