@@ -1,6 +1,6 @@
 import type { Building } from './buildings';
 import type { Solid } from './parked';
-import type { GroupName, P2, PortHawkesburySite } from './port-hawkesbury-site';
+import { YELLOW_SHOPS, YELLOW_SHOPS_SIZE, type GroupName, type P2, type PortHawkesburySite } from './port-hawkesbury-site';
 import { strips } from './site-solids';
 import { Face, frameToMap, v, type Frame } from './site-kit';
 import type { Kit } from './port-hawkesbury';
@@ -35,6 +35,7 @@ const envelopes = new Map<P2, [number, number, number, number?, number?]>([
   [hotel.rooms, [73.17, 15.83, 119]], [hotel.entry, [17.15, 6.74, 119]],
 ]);
 envelopes.set(north.market, [60.96, 44.84, 24.96, 7.32, 7.9]);
+envelopes.set(YELLOW_SHOPS, [...YELLOW_SHOPS_SIZE, 3.56, 6.78]);
 envelopes.set(north.diner, [30.58, 13.55, 22, 3.94, 5.38]);
 const warned = new Set<GroupName>();
 
@@ -75,6 +76,7 @@ export function frontBoxSolids(site: PortHawkesburySite, walls: Building[]): Sol
   add('plaza', [shops], [shops]);
   add('reeves', Object.values(branch), Object.values(branch));
   for (const p of Object.values(north)) add('plaza', [p], [p]);
+  add('yellowShops', [YELLOW_SHOPS], [YELLOW_SHOPS]);
   return out;
 }
 
@@ -644,6 +646,72 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     for (const i of [0,n]) endFace(lip(i,h).x,0,0.58,3.2,h,green);
   }
 
+  function yellowShops() {
+    const b = find(YELLOW_SHOPS);
+    if (!b) return;
+    const yellow = 0xdfbc69, shutter = 0x973631, awning = 0xb62322;
+    const L = cladding(b,0,yellow,stone), h = b.eave-0.21;
+    for (const x of [-L,L-0.18]) panel(x,x+0.18,0.34,h,0.155,white);
+    if (!k.low) for (let y = 0.52; y < h; y += 0.19) panel(-L+0.18,L-0.18,y,y+0.018,0.155,0xd9b462);
+    // Ten pairs of sashes. The two at the west entrance have red hoods too.
+    for (const x of [-15,-9.15,-6.6,-4.36,-1.96,2.7,5,7.16,9.48,15.05]) {
+      const y = 0.78;
+      panel(x-1.04,x+1.04,y,2.34,0.20,shutter);
+      panel(x-0.73,x+0.73,y,2.34,0.245,white);
+      k.withSnow('none', () => {
+        for (const u of [x-0.35,x+0.35]) {
+          panel(u-0.30,u+0.30,y+0.08,2.26,0.29,glass);
+          if (!k.low) {
+            for (const t of [1.2,1.56,1.92]) panel(u-0.30,u+0.30,t,t+0.04,0.335,white);
+            for (const t of [u-0.11,u+0.09]) panel(t,t+0.035,0.86,2.26,0.38,white);
+          }
+        }
+      });
+      if (!k.low) {
+        k.span(x-0.8,x+0.8,0.7,y,0.055,0.34,cream);
+        if (x < -9) panel(x-0.91,x+0.91,2.34,2.89,0.29,awning);
+      }
+    }
+    for (const [x,w,rise] of [[-12.1,2.51,2.54],[0.38,3.98,3.36],[12.21,2.35,2.16]]) {
+      const west = x < 0, middle = w > 3, d = middle ? 0.84 : 0.65;
+      const back = -b.width/2;
+      k.roof({ a0:back,a1:d,c:x,w,eave:h,rise,over:0,alongX:false,color:0x808080,tex:null });
+      horizontal(x-w,x+w,0,d,h,yellow);
+      k.gable(new Face('z+',d),x,w,h,rise,west ? 0xb28a60 : yellow);
+      for (const s of [-1,1]) {
+        const u = x+s*w;
+        k.facet([v(u,h,d+0.05),v(x,h+rise,d+0.05),v(x,h+rise-0.17,d+0.05),v(u,h-0.17,d+0.05)],white);
+        if (!k.low) {
+          const post = x+s*(middle ? 3.47 : west ? 1.65 : 1.4);
+          panel(post-0.06,post+0.06,0.34,h,0.245,white);
+        }
+      }
+      const width = west ? 1.28 : middle ? 1.03 : 0.58;
+      panel(x-width,x+width,k.ground(x,0.2)-0.04,2.69,0.2,west ? charcoal : white);
+      solid(x,0.16,width,0.06);
+      k.withSnow('none', () => {
+        panel(x-width+0.10,x+width-0.10,0.05,2.56,0.245,0x627379);
+        if (!k.low) {
+          if (middle || west) for (const u of [-0.57,0.57]) panel(x+u-0.04,x+u+0.04,0.15,2.56,0.29,west ? charcoal : white);
+          for (const t of [0.9,1.48,2.04]) panel(x-width+0.1,x+width-0.1,t,t+0.05,0.335,white);
+        }
+      });
+      if (middle) {
+        sign(x,2.99,4.74,0.93,d+0.1);
+        k.gable(new Face('z+',d+0.1),x,1.28,3.59,1.24,cream);
+        k.withSnow('none', () => {
+          const disc = (i: number) => v(x+0.57*Math.cos(i),h+1.96+0.57*Math.sin(i),d+0.15);
+          const count = k.low ? 10 : 24;
+          k.facet(Array.from({length:count},(_,i)=>disc(i*2*Math.PI/count)),0x518788);
+        });
+      } else sign(x,h+0.53,west ? 2.88 : 2.04,0.61,d+0.1);
+      if (west) {
+        k.facet([v(x-1.35,3.16,0.12),v(x-1.35,2.83,1.09),v(x+1.35,2.83,1.09),v(x+1.35,3.16,0.12)],awning);
+        panel(x-1.35,x+1.35,2.56,2.83,1.09,awning);
+      }
+    }
+  }
+
   function restaurant() {
     const b = find(north.diner);
     if (!b) return;
@@ -719,5 +787,6 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     }
   }
   if (name === 'plaza') { grocery(); restaurant(); }
+  if (name === 'yellowShops') yellowShops();
   return solids;
 }

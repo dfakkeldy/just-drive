@@ -164,6 +164,14 @@ export const PLACE_VEHICLES: [PlaceName, number, number, number, 0 | 1 | 2, numb
     ['dealerB', x, z, 180, ((i + (x > -30 ? 1 : 0)) % 3) as 0 | 1 | 2, [0xd9d9d4, 0x46484c, 0xb4b7b9, 0x7a1f1c, 0x24364f][(i + (x > -30 ? 2 : 0)) % 5]] as [PlaceName, number, number, number, 0 | 1 | 2, number])),
 ];
 
+export const YELLOW_SHOPS: P2 = [628887.2, 5052442.68];
+export const YELLOW_SHOPS_SIZE = [33, 22.8, 112] as const; // length, width, bearing
+function yellowShopCorners(): P2[] {
+  const [e, n] = YELLOW_SHOPS, [length, width, az] = YELLOW_SHOPS_SIZE;
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) =>
+    toMap({ e, n, az }, x * length / 2, z * width / 2));
+}
+
 /** What builds together: each group is one build and one mesh per surface pattern. */
 export const PH_GROUPS = {
   reeves: { places: ['hardware'], lots: ['P6'], items: [PH_SIGNS.hardwarePylon.at, PH_ITEMS.hardwareHydrant] },
@@ -171,6 +179,7 @@ export const PH_GROUPS = {
   eastNorth: { places: ['dealerA', 'eastGas'], lots: ['P3', 'P4'], items: [PH_SIGNS.dealerAPylon.at] },
   eastSouth: { places: ['dealerB'], lots: ['P2'], items: [PH_SIGNS.dealerBPylon.at, PH_SIGNS.bigBoxPylon.at] },
   garage: { places: ['garage'], lots: [], items: [...PH_ITEMS.garageLamps, ...GARAGE_APRON.flat()] },
+  yellowShops: { places: [], lots: [], items: yellowShopCorners() },
 } satisfies Record<string, { places: PlaceName[]; lots: LotName[]; items: P2[] }>;
 export type GroupName = keyof typeof PH_GROUPS;
 
