@@ -4819,7 +4819,7 @@ if(farKey)curveSceneMaterials(scene,shared);
 // Three r170 defers shader diagnostics and uniform lookup until the first
 // draw. Do both during load so the first glimpse of the Mabou coast on
 // Phone detail doesn't make the driver wait for the GPU to catch up.
-if (LOW && coast && ERA.modern) {
+if (LOW && coast && ERA.modern && !renderer.getContext().isContextLost()) {
   const prepareRocks = () => {
     renderer.compile(coast.mesh, camera, scene);
     const state = renderer.properties.get(coast.mesh.material) as { currentProgram?: THREE.WebGLProgram };
