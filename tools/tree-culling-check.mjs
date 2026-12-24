@@ -129,8 +129,8 @@ async function install(baseline = false) {
     t.uniforms.time.value = 120; // Land/water time fixed; tree shaders have no wind displacement.
     t.update(c); trees.update(t.drawnFine, c.position);
     // A frozen RAF cannot run SunShadows' half-second flag sweep for newly loaded/near trees.
-    // These opaque Lambert tree materials cast/receive under that sweep in the game.
-    if (r.shadowMap.enabled) for (const mesh of trees.group.children) if (isTree(mesh)) {
+    // Textured crowns have already set their own shadow flags.
+    if (r.shadowMap.enabled) for (const mesh of trees.group.children) if (isTree(mesh) && !mesh.userData.shadowSet) {
       mesh.castShadow = mesh.receiveShadow = true; mesh.userData.shadowSet = true;
     }
     scene.updateMatrixWorld(true);
@@ -307,6 +307,9 @@ const views = [
   { name: 'highway-19', e: 624303.3, n: 5103261.34, y: 40, ground: 2.2, heading: 50.78, pitch: -3 },
   { name: 'harbour-mirror', e: 624000, n: 5103300, y: 3, heading: 60, pitch: -30, fov: 45 },
   { name: 'low-sun-shadow', e: 624230, n: 5103300, y: 45, ground: 2.2, heading: 325, pitch: -8 },
+  // Look east across the shadow of a tree in the tile west of the camera.
+  // The whole batch is behind the eye, even when grouped by species.
+  { name: 'low-sun-shadow-east', e: 624789, n: 5103343, y: 38, ground: 4, heading: 90, pitch: -15, fov: 52 },
   { name: 'down-400m', e: 624230, n: 5103300, y: 400, heading: 0, pitch: -90 },
   ...Array.from({ length: 12 }, (_, i) => ({ name: `turn-${i*30}`, angle: i*30 })),
   ...[1,2,3,4].map(shot => ({ name: `shot-${shot}`, shot })),
@@ -325,16 +328,22 @@ async function sliderCheck(phone) {
   assert.ok(Object.values(row.differences).every(d => d.pixels === 0), `STOP: ${JSON.stringify(row)}`);
 }
 async function heightCheck() {
-  // This elevated wooded route exposes the wrong root bound in the main picture,
-  // even when broad village tile boxes mask it or only the shadow map differs.
   await load(true, 2.5, '&route-start=1');
-  await read("tc.view({name:'turn-240',angle:240})");
-  const row = { phone: true, hill: 2.5, camera: 'elevated-route-control', ...await read("tc.compare('on')") };
-  rows.push(row); console.log('PICTURE', JSON.stringify(row));
-  assert.ok(Object.values(row.differences).every(d => d.pixels === 0), `STOP: ${JSON.stringify(row)}`);
-  const result = await read("tc.compare('ignore-height')");
-  assert.ok(result.differences.main.pixels > 0, 'unexaggerated bound must change main picture at Hill 2.5');
-  mutations['ignore-height'] = { phone: true, hill: 2.5, camera: row.camera, ...result };
+  // Keep the route-start turn. On Cape Mabou Road the shift in height
+  // exceeds even a whole tree tile's radius, so a bound at Hill 1 misses
+  // visible trees on Hill 2.5 regardless of the number of species batches.
+  const summit = { name: 'cape-mabou', e: 623431, n: 5110042, y: 776, ground: 2.2, heading: 240, pitch: -3 };
+  for (const view of [{ name: 'turn-240', angle: 240 }, summit]) {
+    await read(`tc.view(${JSON.stringify(view)})`);
+    const pair = await read("tc.compareMany(['on', 'ignore-height'])");
+    const camera = view === summit ? view.name : 'elevated-route-control';
+    const row = { phone: true, hill: 2.5, camera, ...pair.on };
+    rows.push(row); console.log('PICTURE', JSON.stringify(row));
+    assert.ok(Object.values(row.differences).every(d => d.pixels === 0), `STOP: ${JSON.stringify(row)}`);
+    const result = pair['ignore-height'];
+    if (view === summit) assert.ok(result.differences.main.pixels > 0, 'unexaggerated bound must change main picture at Hill 2.5');
+    if (result.differences.main.pixels > 0) mutations['ignore-height'] = { phone: true, hill: 2.5, camera, ...result };
+  }
   console.log('REJECTED ignore-height', JSON.stringify(mutations['ignore-height']));
 }
 async function maskCheck() {
@@ -386,7 +395,7 @@ try {
         const shot = await send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(`${out}/${phone?'phone':'desktop'}-${view.name}.png`, Buffer.from(shot.result.data, 'base64'));
       }
-      if (!phone && ['harbour-mirror','low-sun-shadow'].includes(view.name)) {
+      if (!phone && (view.name === 'harbour-mirror' || view.name.startsWith('low-sun-shadow'))) {
         const mode = view.name === 'harbour-mirror' ? 'mirror-control' : 'shadow-control';
         if (!mutations[mode]) {
           const result = await read("tc.compare('main-only')");

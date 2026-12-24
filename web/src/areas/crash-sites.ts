@@ -3,11 +3,11 @@ import { BuildingSolids, buildingSolid } from '../building-solids';
 import { pushOut, type Solid } from '../parked';
 import type { Vehicle } from '../vehicle';
 import { breach } from '../gameplay/impact';
-import { contact, cutWall, walls, syncSpeed, type Hit } from '../gameplay/contact';
+import { contact, walls, syncSpeed, type Hit } from '../gameplay/contact';
+import { breakWall, type WallCut } from './wall-cuts';
 import { WallOpening } from './wall-opening';
 
-type Cut = {wall: Solid; at: number; half: number; y: number; height: number};
-type Structure = {range: BuildingRange; owner:number; solid:Solid; roof:number; sides?: Solid[]; opening?: WallOpening; cuts: Cut[]};
+type Structure = {range: BuildingRange; owner:number; solid:Solid; roof:number; faces?:Solid[]; sides?:Solid[]; opening?: WallOpening; cuts: WallCut[]};
 
 /** The grid, the mesh and the mail shift use one record for the same surveyed property. */
 export class CrashSites {
@@ -50,7 +50,8 @@ export class CrashSites {
       return;
     }
     if (car.y > house.range.base+house.roof+.4) return;
-    const sides=house.sides??=walls(s);
+    const faces=house.faces??=walls(s);
+    const sides=house.sides??=faces;
     for (let i=sides.length-1; i>=0; i--) {
       const wall=sides[i], point=contact(car,wall);
       if (!point) continue;
@@ -62,25 +63,22 @@ export class CrashSites {
       }
       const half=Math.max(car.spec.halfWidth+.75,Math.min(2.45,1.62+speed*.022));
       const height=Math.max(2.25,car.spec.height+.42);
-      const opening=this.show(house);
-      opening.cut(wall,point.along,half,car.y,height);
-      sides.splice(i,1,...cutWall(wall,point.along,half));
+      house.sides=breakWall(faces,house.cuts,wall,point,half,car.y,height);
+      this.show(house);
       if (!this.owners.has(house.owner)) {
         this.owners.add(house.owner);
         this.onBreach?.(house.owner,s.x,s.z);
       }
-      house.cuts.push({wall,at:point.along,half,y:car.y,height});
       this.broken.add(house);
       syncSpeed(car); car.onSolidImpact(speed);
       this.hit(point,speed,true);
+      return; // The old list of pieces no longer describes this building.
     }
   }
 
   private show(house: Structure) {
-    if (house.opening) return house.opening;
-    const opening=house.opening=new WallOpening(this.batch.mesh,house.range);
-    for(const c of house.cuts) opening.cut(c.wall,c.at,c.half,c.y,c.height);
-    return opening;
+    const opening=house.opening??=new WallOpening(this.batch.mesh,house.range);
+    opening.draw(house.cuts,house.range.base+house.roof);
   }
 
   // Retain cuts for the whole visit. Only nearby houses need their own detailed draw.

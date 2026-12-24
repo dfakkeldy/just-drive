@@ -189,6 +189,7 @@ import { createGamepad } from './gamepad';
 import { GT_ENGINE, TOURING_ENGINE } from './engine-sound-rules';
 import { drivingHelpSetting } from './driving-help';
 import { Trees, crownTest, treeLook } from './trees';
+import { autumnTrees } from './areas/autumn-trees';
 import { artTags } from './art-tags';
 import { CoastSite } from './coast-site';
 import { CausewaySite, CausewayBoulders } from './causeway-riprap';
@@ -969,7 +970,13 @@ if (waterTowers) {
 const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite || futureInterchange)
   ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n) || !!futureInterchange?.excludesTree(e, n)
   : undefined;
-const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, params.get('trees') !== 'far', treeExcludes, calendarWinter) : null;
+// Share the Highway 19 foliage wherever the same daylight, non-winter look
+// is in use. Keep bare branches, night lighting and the other art styles.
+const fullTrees = params.get('trees') !== 'far';
+const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStudy.active &&
+  !treeLook.leafy && !crownTest.lobed && fullTrees;
+const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
+  autumn ? autumnTrees(LOW, sunColor, skyColor) : undefined) : null;
 if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
@@ -1016,7 +1023,7 @@ roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
 const highway19 = highwayStudy && !nightLook && !winter && !mood && !dynamicWeather
-  ? (await import('./highway19')).prepare(params, roads, terrain, trees, ART === 'poster', touchDevice, !noHud, crashMode) : null;
+  ? (await import('./highway19')).prepare(params, roads, terrain, ART === 'poster', touchDevice, !noHud, crashMode) : null;
 if (highway19 && !ART) {
   skyFill.intensity = 4.4;
   skyFill.groundColor.setRGB(.33, .22, .15);
@@ -3770,7 +3777,9 @@ function updateWorld(segment: WorldSegment | 'ending' | 'ending-mirror', dt: num
 const finishTest = { samples: FINISH.samples,
   type: params.get('finishType') === 'byte' ? THREE.UnsignedByteType : undefined, smooth: params.has('finishSmooth') ? params.get('finishSmooth') === '1' : undefined };
 const finish = FINISH.mode ? new Finish(renderer, FINISH.mode, LOW, !!nightLook, FINISH.clouds ? shared as unknown as CloudLight : null, finishTest, artFinish) : null;
-const villageCabin = highway19 && garageEntry.id === 'car' ? highway19.cockpit(LOW, scene, renderer, terrain, car.root, highway19.gt) : null;
+// The GT carries its driver's view with it, including outside the Highway 19 study.
+const makeCockpit = gt?.cockpit ?? highway19?.cockpit;
+const driverCabin = makeCockpit && garageEntry.id === 'car' ? makeCockpit(LOW, scene, renderer, terrain, car.root, !!gt) : null;
 // The interiors do not go through the pass. On a canvas without edge samples they bring their own.
 const plainInterior = !LOW && !FINISH.canvasSamples ? new EdgeSamples(renderer).draw : undefined;
 const interiorDraw = artFinish ? artFinish.room(plainInterior) : plainInterior;   // a room keeps today's picture in every style
@@ -3783,8 +3792,8 @@ function afterWorld(): void {
 }
 let drawSkySunPaths: (() => void) | null = null;
 function drawWorld(): void {
-  const cabin = villageCabin && highway19 && garageEntry.id === 'car' && view === 'seat' && mode === 'drive' && car.root.visible &&
-    !vehicle.flipped && !replay.active && !bullPaint?.busy && !driveIn?.screenView && (highway19.gt || highway19.inside(vehicle.x, vehicle.z, 40)) ? villageCabin : null;
+  const cabin = driverCabin && garageEntry.id === 'car' && view === 'seat' && mode === 'drive' && car.root.visible &&
+    !vehicle.flipped && !replay.active && !bullPaint?.busy && !driveIn?.screenView && (gt || highway19?.inside(vehicle.x, vehicle.z, 40)) ? driverCabin : null;
   const hideCar = (!!bullPaint?.busy || (!!cabin && (LOW || !sunShadows?.enabled))) && car.root.visible;
   if (hideCar) car.root.visible = false;
   try {
@@ -4807,6 +4816,17 @@ resize();
 document.getElementById('boot')?.remove();
 // Finalize all initial material hooks before their first compile. Activation only flips a uniform.
 if(farKey)curveSceneMaterials(scene,shared);
+// Three r170 defers shader diagnostics and uniform lookup until the first
+// draw. Do both during load so the first glimpse of the Mabou coast on
+// Phone detail doesn't make the driver wait for the GPU to catch up.
+if (LOW && coast && ERA.modern && !renderer.getContext().isContextLost()) {
+  const prepareRocks = () => {
+    renderer.compile(coast.mesh, camera, scene);
+    const state = renderer.properties.get(coast.mesh.material) as { currentProgram?: THREE.WebGLProgram };
+    state.currentProgram?.getUniforms();
+  };
+  if (finish?.on) finish.onWorld(prepareRocks); else prepareRocks();
+}
 if (sunPathsOn) await syncSunPaths(true);
 if (import.meta.env.DEV && ['ferry', 'train'].includes(params.get('test') ?? '') && AREA.id === 'pointtupper' && ERA.modern &&
     ART === 'poster' && !mailMode && !tour && !droneVehicle && !multiplayer?.choice.on) {

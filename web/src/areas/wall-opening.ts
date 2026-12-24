@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ART_PART } from '../art-tags';
 import { Mesher, type RGB } from '../yard-kit';
-import type { Solid } from '../parked';
+import { CUT_DEPTH, type WallCut } from './wall-cuts';
 import type { BuildingRange } from '../buildings';
 
 // Preserve the source triangles outside an opening, including their siding and window colours.
@@ -63,37 +63,59 @@ export class WallOpening {
     pos.addUpdateRange(this.range.first*3, this.original.length);
     pos.needsUpdate=true;
   }
-  cut(wall: Solid, at: number, half: number, height: number, clearance: number) {
+  private frame(trim:Mesher, {wall,from,to,bottom:height,top}: WallCut, eave:number) {
+    const at=(from+to)/2, half=(to-from)/2, clearance=Math.min(top,eave)-height;
+    if (clearance <= 0) return;
     const ax=Math.sin(wall.heading), az=-Math.cos(wall.heading);
-    const u=(p:Point)=>(p.x-wall.x)*ax+(p.z-wall.z)*az-at;
-    const v=(p:Point)=>(p.z-wall.z)*ax-(p.x-wall.x)*az;
-    const planes: Plane[]=[p=>half-u(p),p=>half+u(p),p=>1.05-v(p),p=>1.05+v(p),
-      p=>p.y-height+1.1,p=>height+clearance-p.y];
-    const next: Point[][]=[];
-    for(const face of this.faces) subtract(face,planes,next);
-    // Splintered siding at each jamb and broken studs above the roof of the car.
-    // Add them to the same triangle list so a second strike can shear them off.
-    const trim=new Mesher(), wood:RGB=[.65,.355,.134], core:RGB=[.28,.118,.042], pale:RGB=[.89,.64,.35];
+    const wood:RGB=[.65,.355,.134], core:RGB=[.28,.118,.042], pale:RGB=[.89,.64,.35];
     const piece=(u:number,h:number,w:number,t:number,d:number,angle:number,colour:RGB)=>{
-      trim.at(wall.x+ax*(at+u),height+h,wall.z+az*(at+u),Math.PI/2-wall.heading,0,angle);
+      // Keep the tips of tilted boards below the roof on low sheds.
+      const rise=(Math.abs(Math.sin(angle))*w+Math.abs(Math.cos(angle))*t)/2;
+      trim.at(wall.x+ax*(at+u),Math.min(height+h,eave-rise),wall.z+az*(at+u),Math.PI/2-wall.heading,0,angle);
       trim.box(0,0,0,w,t,d,colour,false);
     };
     for(const side of [-1,1]) {
+      // An opening at a corner or across a whole face has no jamb there.
+      if (side < 0 ? from === -wall.half : to === wall.half) continue;
       piece(side*half,clearance*.5,.088,clearance+.28,.245,.018*side,core);
-      for(let k=0;k<13;k++){
+      for(let k=0;k*.18<clearance;k++){
         const n=Math.sin(k*9.7+side*2.1), length=.14+.29*(n+1)*.5;
         piece(side*(half+.07-length*.43),k*.18+.06,length,.098+.027*n,.27,n*.27,k%3?wood:pale);
       }
-      piece(side*(half-.19),clearance-.34,.102,1.15,.255,side*.57,wood);
+      if (clearance>1) piece(side*(half-.19),clearance-.34,.102,1.15,.255,side*.57,wood);
     }
-    piece(0,clearance+.02,2*half,.14,.245,.021,core);
+    if (top > eave) return;
+    piece(0,clearance+.02,2*half,.14,.245,0,core);
     for(let k=-3;k<=3;k++){
       const n=Math.cos(k*2.8+height);
-      piece(k*half/3.6,clearance-.02,.083,.48+.33*n,.195,n*.25,k%2?pale:wood);
+      const length=.48+.33*n;
+      piece(k*half/3.6,clearance+.03-length*.5,.083,length,.195,n*.25,k%2?pale:wood);
+    }
+  }
+
+  draw(cuts:readonly WallCut[], eave:number) {
+    // Start with the surveyed faces. Trimming a previous decorative frame
+    // would strand old boards in a widened opening.
+    let next=this.faces;
+    const trim=new Mesher();
+    for(const cut of cuts) {
+      const {wall,from,to,bottom,top}=cut;
+      const ax=Math.sin(wall.heading), az=-Math.cos(wall.heading);
+      const u=(p:Point)=>(p.x-wall.x)*ax+(p.z-wall.z)*az;
+      const v=(p:Point)=>(p.z-wall.z)*ax-(p.x-wall.x)*az;
+      // Reach past the end only to take away the outside corner trim.
+      const lo=from===-wall.half ? from-.25 : from;
+      const hi=to===wall.half ? to+.25 : to;
+      const planes: Plane[]=[p=>hi-u(p),p=>u(p)-lo,p=>CUT_DEPTH-v(p),p=>CUT_DEPTH+v(p),
+        p=>p.y-bottom+1.1,p=>Math.min(top,eave)-p.y];
+      const keep:Point[][]=[];
+      for(const face of next) subtract(face,planes,keep);
+      next=keep;
+      this.frame(trim,cut,eave);
     }
     const corner=(i:number)=>({x:trim.pos[i],y:trim.pos[i+1],z:trim.pos[i+2],r:trim.col[i],g:trim.col[i+1],b:trim.col[i+2],part:ART_PART.other,snow:0,wall:0});
     for(let i=0;i<trim.pos.length;i+=9)next.push([corner(i),corner(i+3),corner(i+6)]);
-    this.faces=next;
+
     const positions: number[]=[], colours: number[]=[];
     const parts:number[]=[],snow:number[]=[],walls:number[]=[];
     const vertex=(p:Point)=>{

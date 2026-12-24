@@ -15,9 +15,21 @@ export function contact(v: Pushable, s: Solid) {
     const cross=Math.max(-s.halfWidth,Math.min(s.halfWidth,w));
     const a=u-along, b=w-cross, d=Math.hypot(a,b);
     if(d>=env.radius)continue;
-    const na=d>.0001 ? a/d : 0, nb=d>.0001 ? b/d : Math.sign(w)||1;
-    return {x:s.x+along*dx-cross*dz,z:s.z+along*dz+cross*dx,along,
-      nx:dx*na-dz*nb,nz:dz*na+dx*nb,depth:env.radius-d};
+    // A circle centre embedded beside a broken edge must leave by the
+    // nearest face, which may be the short end of the board.
+    let na=0, nb=0, depth=env.radius-d, face=along, sideFace=cross;
+    if (d>0) { na=a/d; nb=b/d; }
+    else if (s.half-Math.abs(u) < s.halfWidth-Math.abs(w)) {
+      na=Math.sign(u)||1;
+      face=na*s.half;
+      depth+=s.half-Math.abs(u);
+    } else {
+      nb=Math.sign(w)||1;
+      sideFace=nb*s.halfWidth;
+      depth+=s.halfWidth-Math.abs(w);
+    }
+    return {x:s.x+face*dx-sideFace*dz,z:s.z+face*dz+sideFace*dx,along:face,
+      nx:dx*na-dz*nb,nz:dz*na+dx*nb,depth};
   }
   return null;
 }
@@ -45,7 +57,7 @@ export function cutWall(s: Solid, at: number, half: number) {
   const parts: Solid[]=[];
   for(const sign of [-1,1]) {
     const width=s.half-sign*at-half;
-    if(width<=0)continue;
+    if(width<1e-6)continue; // Ignore round-off at a corner shared by two faces.
     const centre=sign*(s.half-width/2);
     parts.push({...s,half:width/2,x:s.x+centre*Math.sin(s.heading),z:s.z-centre*Math.cos(s.heading)});
   }

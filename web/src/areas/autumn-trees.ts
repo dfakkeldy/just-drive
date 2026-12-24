@@ -1,16 +1,10 @@
 import * as THREE from 'three';
-import type { Trees } from '../trees';
-import { sequence } from './stretch';
+import { seeded } from '../yard-kit';
 
 // A pair of distinct silhouettes per species. Each fork carries shaded leaf clusters,
 // with small sunlit sprays breaking the edge. Draw once, then share across all tiles.
-function foliage(conifer: boolean, low: boolean) {
-  const canvas = document.createElement('canvas');
-  const size = low ? 256 : 512;
-  canvas.width = size * 2; canvas.height = size;
-  const c = canvas.getContext('2d')!;
-  c.scale(size / 512, size / 512);
-  const rand = sequence(conifer ? 79 : 48);
+function foliage(c: CanvasRenderingContext2D, conifer: boolean) {
+  const rand = seeded(conifer ? 79 : 48);
   function twig(x: number, y: number, u: number, v: number, width: number) {
     c.lineWidth = width;
     c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke();
@@ -67,60 +61,63 @@ function foliage(conifer: boolean, low: boolean) {
     }
     c.restore();
   }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshBasicMaterial({ map, alphaTest: .39, side: THREE.DoubleSide });
 }
 
-// Use the original surveyed roots and heights after all driveway, sidewalk and building exclusions.
-// Crossed branch layers keep depth around a bend. Farther hills retain the game's usual trees.
-export function villageGrove(low: boolean, inside: (x: number, z: number, width: number) => boolean): NonNullable<Trees['grove']> {
+// Use one sheet for both species. A phone keeps two branch layers from
+// the start. A third layer fades in close to the camera on full detail.
+function layers(conifer: boolean, count: number) {
   const geometry = new THREE.BufferGeometry(), pos: number[] = [], uv: number[] = [];
-  const count = low ? 2 : 3;
   for (let i = 0; i < count; i++) {
-    const a = Math.PI * i / count;
+    // The two main silhouettes keep their angle through a detail change.
+    const a = i === 2 ? Math.PI / 4 : Math.PI * i / 2;
     for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) {
       const r = (u * 2 - 1) * 1.12;
       pos.push(Math.cos(a) * r, v, Math.sin(a) * r);
-      uv.push((u + i % 2) * .5, v);
+      uv.push((u + i % 2) * .5, (v + (conifer ? 0 : 1)) * .5);
     }
   }
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const materials = [foliage(false, low), foliage(true, low)];
-  // On Phone, replace whole tiles in the view from the road. Mixing two trees
-  // with twenty standard batches in every tile would add calls in landscape.
-  const radius = low ? 640 : 305;
-  const up = new THREE.Vector3(0, 1, 0);
+  // Each layer uses the tree's full instance tint. Keep the same attribute
+  // for seasonal shading and reflections as the solid crowns.
+  geometry.setAttribute('leafTint', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(1), 1));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color) {
+  const canvas = document.createElement('canvas');
+  const size = low ? 256 : 512;
+  canvas.width = canvas.height = size * 2;
+  const c = canvas.getContext('2d')!;
+  c.scale(size / 512, size / 512);
+  foliage(c, false);
+  c.translate(0, 512);
+  foliage(c, true);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({ map, alphaTest: .39, side: THREE.DoubleSide });
   const colours = [0xc55024, 0xdb8631, 0xac7e38, 0xbe4224, 0x98382b, 0xcd8e3a, 0x8f8731, 0x788949];
-  return (left, top) => {
-    if (!inside(left + 128, top + 128, radius + (low ? 0 : 182))) return null;
-    const batches: { matrix: THREE.Matrix4; colour: THREE.Color }[][] = [[], []];
-    return {
-      add(x, y, z, h, r, kind, seed) {
-        if (!low && (h < .8 || !inside(x, z, radius))) return false;
-        const cone = kind === 0 || kind === 3;
-        const width = Math.max(.55, Math.min(r, cone ? h * .19 + .42 : h * .36 + .6));
-        const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, y - .2, z),
-          new THREE.Quaternion().setFromAxisAngle(up, seed * 2.4), new THREE.Vector3(width, h, width));
-        const colour = new THREE.Color(kind === 0 ? 0x648564 : kind === 2 ? colours[(seed * 3 + 1) % 8] :
-          kind === 3 ? 0xb99a33 : kind === 4 ? 0x8c9041 : colours[seed % colours.length]);
-        colour.multiplyScalar((.85 + ((seed * 47) % 61) * .01) * (cone ? 1.04 : 1.31));
-        batches[Number(cone)].push({ matrix, colour });
-        return true;
-      },
-      meshes() {
-        const list = [];
-        for (const [i, batch] of batches.entries()) if (batch.length) {
-          const mesh = new THREE.InstancedMesh(geometry, materials[i], batch.length);
-          mesh.name = i ? 'Highway 19 spruce' : 'Highway 19 hardwoods';
-          mesh.userData.shadowSet = true;
-          mesh.castShadow = !low;
-          batch.forEach(({ matrix, colour }, j) => { mesh.setMatrixAt(j, matrix); mesh.setColorAt(j, colour); });
-          list.push(mesh);
-        }
-        return list;
-      },
-    };
+  return {
+    material,
+    // Both sides of a branch layer need the same light. A surface normal
+    // would make the crossed planes obvious. Balance sky and direct light
+    // against the clear October drive at 16:55 and dim the fill at night.
+    updateLight() {
+      const fill = Math.min(1, .45 + sun.r);
+      material.color.setRGB(
+        Math.min(1.1, (sky.r + .2 * sun.r) / .865) * fill,
+        Math.min(1.1, (sky.g + .2 * sun.g) / .811) * fill,
+        Math.min(1.1, (sky.b + .2 * sun.b) / .914) * fill,
+      );
+    },
+    shapes: [layers(false, 2), layers(true, 2)],
+    near: low ? [] : [layers(false, 3), layers(true, 3)],
+    species: (kind: number) => Number(kind === 0 || kind === 3),
+    paint(colour: THREE.Color, kind: number, seed: number, cone: boolean) {
+      colour.setHex(kind === 0 ? 0x648564 : kind === 2 ? colours[(seed * 3 + 1) % 8] :
+        kind === 3 ? 0xb99a33 : kind === 4 ? 0x8c9041 : colours[seed % colours.length]);
+      colour.multiplyScalar((.85 + ((seed * 47) % 61) * .01) * (cone ? 1.04 : 1.31));
+    },
   };
 }
