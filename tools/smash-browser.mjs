@@ -56,6 +56,7 @@ try {
     const box=p.mail[i],{x,z}=box;
     const before=s.remaining[i], first=s.done;
     p.hitCar(x,z,0,0,-19,x,z,v.spec);
+    document.getElementById('smashScenery').click();
     const contact=s.mail.contact(i);
     let served=0;
     for(let j=0;j<before;j++)if(s.mail.receive({originX:x-4,originZ:z,originSpeed:10,kind:0},i))served++;
@@ -66,7 +67,6 @@ try {
   assert.ok(fallen.down && fallen.contact==='ground' && fallen.before>0 && fallen.served===fallen.before && fallen.box && fallen.complete && fallen.stop===1);
   const report=await read(`(()=>{
     const s=mmm.shift;
-    document.getElementById('smashScenery').click();
     const day=s.career.day;
     s.end();
     return {off:!mmm.vehicle.crashDrive && localStorage.getItem('mmm.smash')==='0',
@@ -98,7 +98,7 @@ try {
         serious:s.complaints.all.some(c=>c.buildingBreach || c.stopDestroyed)};
     })()`);
     console.log('Original rules',mode,ordinary);
-    assert.ok(ordinary.off && ordinary.down && ordinary.contact==='ground' && ordinary.broken && ordinary.points>=2 && ordinary.call && !ordinary.serious);
+    assert.ok(ordinary.off && ordinary.down && ordinary.contact==='skip' && ordinary.broken && ordinary.points>=2 && ordinary.call && !ordinary.serious);
   }
   await page.navigate(start+'&mode=explore');
   assert.ok(await read('!mmm.vehicle.crashDrive && !document.getElementById("smashScenery").checked'),'saved preference is shared');

@@ -160,7 +160,7 @@ export class Shift {
         if (!this.remaining[index]) return 'none';
         if (this.today.stuffed[index]) return 'stuffed';
         if (this.today.down[index]) return 'preExisting';
-        if (props?.mail[index]?.motion?.byCar) return 'ground';
+        if (props?.mail[index]?.motion?.smashed) return 'ground';
         return 'ready';
       },
       deliver: (index) => this.deliver(index),

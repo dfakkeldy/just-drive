@@ -3,10 +3,13 @@ import type { RoadsideDamage } from '../areas/roadside-damage';
 import type { CrashDrive } from '../gameplay/crash-drive';
 import type { Props } from '../props';
 import type { Shift } from '../shift';
+import type { Vehicle } from '../vehicle';
 
 /** A reset repairs the physical scene. Only the shift can clear a complaint. */
-export function bindSmashPenalties(shift:Shift, drive:CrashDrive, active:()=>boolean, props:Props|null,
+export function bindSmashPenalties(shift:Shift, drive:CrashDrive, player:()=>Vehicle, props:Props|null,
   roadside:RoadsideDamage, sites?:CrashSites) {
+  const enabled = () => player().crashDrive === drive;
+  const active = () => enabled() && player().damageActive;
   const notice=()=>{ if (!shift.fired) drive.announce('One-day suspension'); };
   if (props) {
     const stop = (index:number, p:{x:number;z:number}) => {
@@ -15,6 +18,7 @@ export function bindSmashPenalties(shift:Shift, drive:CrashDrive, active:()=>boo
       notice();
       return true;
     };
+    props.smashEnabled = enabled;
     props.onCarKnock = i => stop(i,props.mail[i]);
     roadside.onCabinet = i => stop(props.mail.length+i,props.sites[i]);
   }

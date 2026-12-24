@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Guardrails } from '../web/src/guardrails.ts';
+import { BuildingSolids } from '../web/src/building-solids.ts';
+import { CrashSites } from '../web/src/areas/crash-sites.ts';
 import { RailBreaks } from '../web/src/areas/rail-breaks.ts';
 import { CrashDrive } from '../web/src/gameplay/crash-drive.ts';
 import { SmashSession } from '../web/src/gameplay/smash-session.ts';
@@ -174,22 +176,28 @@ for(const [preference,room,started] of [[false,false,true],[true,true,true],[tru
   assert.equal(!!driver.crashDrive,expected);assert.equal(driver.crashDrive,traffic.crashes);
   const shift={...day,complaints:new Complaints(),destroyedStops:new Set(),stopDestroyed:Shift.prototype.stopDestroyed};
   props.onKnock=target=>shift.complaints.add({kind:'boxDown',target});
-  bindSmashPenalties(shift,layer,()=>driver.crashDrive===layer && started,props,{},undefined);
+  driver.damageActive=started;
+  bindSmashPenalties(shift,layer,()=>driver,props,{},undefined);
   let bumps=0;props.onBump=()=>bumps++;
   props.hitCar(0,0,0,19,0,0,0,GT_SPEC);
   assert.equal(bumps,1,'ordinary mailbox scoring still runs');
-  assert.ok(props.mail[0].motion.down && props.mail[0].motion.byCar,'a downed post can take ground mail');
+  assert.ok(props.mail[0].motion.down);
+  assert.equal(props.mail[0].motion.smashed,expected,'only a smash permits a drop at the post');
   assert.equal(shift.complaints.all.length,1);
   assert.equal(verdict(shift.complaints.all),expected&&started?'suspension':'warning');
   session.sync(true);
   assert.ok(!driver.crashDrive && !traffic.crashes);
+  assert.equal(props.mail[0].motion.smashed,expected,'entering a room cannot change a previous delivery');
   const next={...driver,car:{body:new THREE.Group()}};
   session.replace(next);session.sync(false);
   assert.equal(!!next.crashDrive,preference);assert.equal(!!driver.crashDrive,false);
   assert.equal(next.crashDrive,traffic.crashes);
   props.resetShift();
-  assert.ok(!props.mail[0].motion.down && !props.mail[0].motion.byCar);
+  assert.ok(!props.mail[0].motion.down && !props.mail[0].motion.smashed);
 }
+const daily=new Props({crs:'EPSG:2961',mailboxes:[mailbox],communityBoxes:[],poles:[]},[0,0],flat);
+daily.hitCar(0,0,0,19,0,0,0,GT_SPEC);
+assert.ok(daily.mail[0].motion.down && !daily.mail[0].motion.smashed,'a run with no session keeps ranked rules');
 for(const night of [false,true]){
   const lamps=StreetLanterns.forArea('pointtupper',[0,0],flat,true,night,true);
   const first=lamps.lamps[0];
@@ -200,4 +208,39 @@ for(const night of [false,true]){
   lamps.tip(0);
   lamps.group.children.forEach((m,i)=>assert.deepEqual(m.geometry.attributes.position.array,original[i]));
 }
+// Drive through more buildings than the old fixed cap. Only nearby openings
+// should keep a live mesh. The original holes must still work on the way back.
+const blocks=[],ranges=new Map(),vertices=[];
+for(let i=0;i<40;i++){
+  const b={x:i*100,y:0,id:i,buildingId:i===1?0:i,length:12,width:10,axisDeg:0,eave:4};
+  const first=vertices.length/3;
+  vertices.push(b.x+5,0,-6,b.x+5,0,6,b.x+5,4,0);
+  ranges.set(b,{first,end:first+3,base:0});
+  blocks.push(b);
+}
+const geo=new THREE.BufferGeometry();
+geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+geo.setAttribute('color',new THREE.Float32BufferAttribute(vertices.map(()=>1),3));
+const batch={mesh:new THREE.Mesh(geo)};
+const grid=new BuildingSolids(blocks,[0,0]);
+const callsByOwner=[];
+const sites=new CrashSites(batch,blocks,[0,0],ranges,grid,()=>player,()=>{},false);
+sites.onBreach=owner=>callsByOwner.push(owner);
+const approach=(b,speed)=>{
+  Object.assign(player,{heading:-Math.PI/2,x:b.x+5+nose-.12,z:0,y:0,vx:-speed,vz:0,speed});
+  grid.resolveSolids(player);sites.draw();
+};
+for(const b of blocks)approach(b,26);
+assert.equal(sites.count,39,'the same owner counts once even across two house wings');
+assert.equal(callsByOwner.length,39);
+assert.ok(batch.mesh.children.length<=5,'only the nearby broken walls need draws');
+assert.equal(geo.attributes.position.getZ(1),6,'distant building rejoins its ordinary batch');
+approach(blocks[0],6);
+assert.equal(player.vx,-6,'the first opening admits a slow return');
+assert.equal(geo.attributes.position.getZ(1),-6,'the original mesh is replaced on return');
+sites.reset();
+assert.equal(sites.count,0);assert.equal(batch.mesh.children.length,0);
+assert.deepEqual(Array.from(geo.attributes.position.array),vertices);
+approach(blocks[0],6);
+assert.ok(Math.abs(player.vx)<.001,'the repaired wall is solid');
 console.log('PASS impact forces, parked vehicles, folding rails, walls, recovery, mail penalties and settings');

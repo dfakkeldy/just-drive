@@ -1733,7 +1733,7 @@ if (smashEligible) {
     : undefined;
   drive.sites = sites;
   const help = shift instanceof Shift
-    ? bindSmashPenalties(shift,drive,()=>vehicle.crashDrive===drive && vehicle.damageActive,props,roadside,sites)
+    ? bindSmashPenalties(shift,drive,()=>vehicle,props,roadside,sites)
     : undefined;
   smashing = new SmashSession(drive,vehicle,ambientTraffic,params,help,!noHud,!!multiplayer?.choice.on);
 }

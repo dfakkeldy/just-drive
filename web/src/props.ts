@@ -21,7 +21,7 @@ interface PropsData { mailboxes: Mailbox[]; communityBoxes: Community[]; poles: 
 interface WorldPosition { x: number; z: number; heading: number }
 interface Part { key: string; matrix: THREE.Matrix4; color: number; shape: string; batch: string }
 interface Slot { mesh: THREE.InstancedMesh; index: number; local: THREE.Matrix4; idle: THREE.Matrix4; dent: boolean }
-interface Motion { x: number; z: number; angle: number; down: boolean; byCar?: boolean; damage: MailboxDamage; dx: number; dz: number; rock: number; contact: number; dirty: boolean }
+interface Motion { x: number; z: number; angle: number; down: boolean; smashed?: boolean; damage: MailboxDamage; dx: number; dz: number; rock: number; contact: number; dirty: boolean }
 interface MailTarget extends WorldPosition { flagUp?: boolean; served: boolean; motion: Motion }
 interface SiteTarget extends WorldPosition { served: boolean; customers: number }
 interface Pending { position: WorldPosition; tilt: number; slots: Slot[]; level: number; y: number; motion: Motion | null; mailIndex: number }
@@ -370,6 +370,8 @@ export class Props {
   }
 
   onKnock: ((index: number) => void) | null = null;
+  /** Remember the rules at impact, even if the player later toggles the switch. */
+  smashEnabled?: () => boolean;
   onCarKnock?: (index:number) => boolean;
   onPostHit?: (x:number,z:number,speed:number)=>void;
   /** The player's body touched a box: 0 rock, 1 lean, 2 dent, 3 down. Only grades it has not had yet, and rocks. */
@@ -380,21 +382,21 @@ export class Props {
     this.downCount = 0;
     for (const p of this.mail) { p.served = false; p.flagUp = undefined; }
     for (const p of this.sites) p.served = false;
-    for (const m of this.motions) { m.down = false; m.byCar = false; m.damage = 0; m.angle = m.rock = m.contact = 0; m.dirty = true; }
+    for (const m of this.motions) { m.down = false; m.smashed = false; m.damage = 0; m.angle = m.rock = m.contact = 0; m.dirty = true; }
   }
 
-  knockMailbox(index: number, vx: number, vz: number, preExisting = false, byCar = false): number {
+  knockMailbox(index: number, vx: number, vz: number, preExisting = false, smashed = false): number {
     if (this.retiredMail.has(index)) return 0;
     const motion = this.mail[index].motion;
     if (motion.down) return 0;
-    motion.down = true; motion.byCar = byCar; motion.damage = 3; motion.rock = 0; motion.dirty = true; this.mailRevision++;
+    motion.down = true; motion.smashed = smashed; motion.damage = 3; motion.rock = 0; motion.dirty = true; this.mailRevision++;
     const speed = Math.hypot(vx, vz);
     motion.dx = speed > .01 ? vx / speed : 1;
     motion.dz = speed > .01 ? vz / speed : 0;
     let count = 0;
     for (let i = 0; i < this.mail.length; i++) if (!this.retiredMail.has(i) && this.mail[i].motion === motion) {
       count++;
-      if (!preExisting && !(byCar && this.onCarKnock?.(i))) this.onKnock?.(i);
+      if (!preExisting && !(smashed && this.onCarKnock?.(i))) this.onKnock?.(i);
     }
     this.downCount += count;
     return count;
@@ -434,7 +436,7 @@ export class Props {
       if (!touched) continue;
       const damage = mailboxDamage(speed), was = m.damage, fresh = m.contact <= 0;
       if (damage === 3) {
-        this.knockMailbox(i, vx, vz, false, true);
+        this.knockMailbox(i, vx, vz, false, this.smashEnabled?.() === true);
         this.onPostHit?.(p.x,p.z,speed);
         factor *= .91;
       } else if (damage > m.damage) {
