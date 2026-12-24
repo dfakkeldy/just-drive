@@ -59,7 +59,10 @@ async function streams(source) {
 async function store(source) {
   const names = ['initStore', 'loadAreaManifest', 'getJson', 'early'];
   const consts = "const AREA={id:'mabou',landmarks:true},base='terrain',SITE={brand:'mail'},__PUBLIC_APP__=false,showAreaScreen=m=>{throw Error(m)};let resolveSidewalkMid,resolveReeves;";
-  const lines = part(source, 'const storeRead =', 'const buildingsRead =').replace(/^const getJson = .*$/m, '');
+  // The two parts are read on their own, so other early downloads may stand between them.
+  assert.ok(source.indexOf('const storeRead =') < source.indexOf('const manifest = await '), 'the pack index starts before the manifest wait');
+  const lines = part(source, 'const storeRead =', '\n') + '\n'
+    + part(source, 'const manifest = await ', 'const buildingsRead =').replace(/^const getJson = .*$/m, '');
   const run = await compile(consts + lines, names, '\nreturn manifest;');
   const log = [], pending = {};
   const wait = name => { log.push(name); return new Promise((resolve, reject) => { pending[name] = { resolve, reject }; }); };
