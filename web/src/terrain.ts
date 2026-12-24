@@ -159,7 +159,14 @@ async function readDirectPng(base: string, path: string): Promise<Uint8ClampedAr
 export type CoverImage = HTMLImageElement | ImageBitmap;
 
 /**
- * The land cover file, decoded off the main thread, or null when this browser cannot be trusted with the numbers.
+ * True in Safari and in every browser on an iPhone or iPad. All of them run WebKit, and WebKit gives this vendor name.
+ * WebKit decodes createImageBitmap on the page's main thread. There a bitmap costs more time than it saves.
+ */
+const appleWebKit = (): boolean => typeof navigator !== 'undefined' && navigator?.vendor === 'Apple Computer, Inc.';
+
+/**
+ * The land cover file as a bitmap, or null when this browser cannot be trusted with the numbers.
+ * Edge and Chrome decode it off the main thread. WebKit does not, so it never gets here (see appleWebKit).
  * WebGL ignores a texture's flip, premultiply and colour settings for a bitmap, so the options here must do that work.
  * A browser reads each option it knows. One that skips either could change the colours, so its bitmap is not used.
  */
@@ -179,12 +186,15 @@ async function coverBitmap(file: Blob): Promise<ImageBitmap | null> {
 
 /** The land cover file as an <img>, and as a bitmap when that gives the same picture. An <img> decodes on first use. */
 async function coverImages(file: Blob): Promise<{ element: HTMLImageElement; bitmap: ImageBitmap | null }> {
-  const url = URL.createObjectURL(file);
+  const url = URL.createObjectURL(file), decoding = coverBitmap(file);   // it never rejects
   try {
-    const [element, bitmap] = await Promise.all([new THREE.ImageLoader().loadAsync(url), coverBitmap(file)]);
+    const [element, bitmap] = await Promise.all([new THREE.ImageLoader().loadAsync(url), decoding]);
     if (!bitmap || bitmap.width === element.width && bitmap.height === element.height) return { element, bitmap };
     bitmap.close();
     return { element, bitmap: null };
+  } catch (error) {
+    void decoding.then((bitmap) => bitmap?.close());   // the <img> failed: nobody will use the bitmap, now or when it comes
+    throw error;
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -442,7 +452,7 @@ export class Terrain {
   private readonly roadCuts:RoadCuts;
   private surveying=false;
   private coverReady: Promise<CoverImage | null>;
-  /** Set once the cover file has arrived: settles when it is decoded. It never rejects. */
+  /** Set once the cover file has arrived: settles when its bitmap is decoded. It never rejects. Always null in WebKit. */
   coverDecoding: Promise<void> | null = null;
   private coverPixels: ImageData | null = null;
   private coverRead: Promise<void> | null = null;
@@ -718,7 +728,7 @@ export class Terrain {
     this.coverReady = new Promise((resolve) => { coverLoaded = resolve; });
     const cover = new THREE.Texture(), coverUrl = `${base}/${c.file}`;
     const showCover = (image: CoverImage) => { cover.image = image; cover.needsUpdate = true; coverLoaded(image); };
-    // The plain way: the browser decodes the <img> inside the texture upload, and the frame waits for it.
+    // The plain way, and the only way in WebKit: the browser decodes the <img> inside the texture upload, and the frame waits.
     const plainCover = () => {
       new THREE.TextureLoader().load(coverUrl, (texture) => showCover(texture.image as HTMLImageElement), undefined, () => coverLoaded(null));
     };
@@ -732,7 +742,7 @@ export class Terrain {
       };
       showCover(bitmap ?? element);
     };
-    if (typeof createImageBitmap === 'function' && typeof Image === 'function') {
+    if (!appleWebKit() && typeof createImageBitmap === 'function' && typeof Image === 'function') {
       // Low, as a browser asks for an <img> that is not on the page: the land tiles go first.
       fetch(coverUrl, { priority: 'low' }).then((response) => {
         if (!response.ok) throw new Error(`${response.status} ${coverUrl}`);

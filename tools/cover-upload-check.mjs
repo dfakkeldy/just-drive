@@ -1,6 +1,8 @@
-// The land cover reaches the graphics chip as a bitmap, and every browser that cannot promise the same numbers keeps the <img>.
+// The land cover reaches the graphics chip as a bitmap in browsers that decode one off the main thread and keep the same numbers.
+// Safari and every browser on an iPhone or iPad keep the plain <img>. So does a browser that cannot promise the same numbers.
 // Pure Node: the browser parts are stand-ins that record what Terrain asks for. No land data and no GPU.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Terrain } from '../web/src/terrain.ts';
 
@@ -19,10 +21,14 @@ globalThis.OffscreenCanvas = class {
       getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(4) }) };
   }
 };
-URL.createObjectURL = () => { log.urls++; return 'blob:cover'; };
+URL.createObjectURL = () => { log.urls++; log.steps.push('address'); return 'blob:cover'; };
 URL.revokeObjectURL = () => { log.urls--; };
 const element = (from) => ({ kind: 'img', from, width: W, height: H, complete: true });
-THREE.ImageLoader.prototype.loadAsync = async (url) => { if (log.badPicture) throw new Error('not a picture'); return element(url); };
+THREE.ImageLoader.prototype.loadAsync = async (url) => {
+  log.steps.push('element');
+  if (log.badPicture) { await log.pictureAfter; throw new Error('the <img> did not load'); }
+  return element(url);
+};
 THREE.TextureLoader.prototype.load = (url, onLoad, _, onError) => {
   log.plain.push(url);
   setImmediate(() => log.offline ? onError(new Error('offline')) : onLoad(Object.assign(new THREE.Texture(), { image: element(url) })));
@@ -37,17 +43,23 @@ const browsers = {
   smaller: async (file, o) => { void o.colorSpaceConversion; void o.premultiplyAlpha; return bitmap(W / 2); },
   refuses: async () => { throw new TypeError('options'); },
   throws: () => { throw new TypeError('options'); },
+  notAPicture: async () => { throw new DOMException('The source image could not be decoded.', 'InvalidStateError'); },
+  late: async (file, o) => { void o.colorSpaceConversion; void o.premultiplyAlpha; await log.bitmapAfter; return bitmap(); },
   none: undefined,
 };
-async function start(browser, extra = {}) {
-  log = { plain: [], bitmaps: [], drawn: [], urls: 0, fetched: [], ...extra };
-  globalThis.createImageBitmap = browsers[browser];
+const CHROME = { vendor: 'Google Inc.' }, APPLE = { vendor: 'Apple Computer, Inc.' };
+async function start(browser, extra = {}, ...visitor) {   // a rest argument, so that a missing navigator is not taken for the default
+  log = { plain: [], bitmaps: [], drawn: [], urls: 0, fetched: [], steps: [], asked: 0, ...extra };
+  Object.defineProperty(globalThis, 'navigator', { value: visitor.length ? visitor[0] : CHROME, configurable: true, writable: true });
+  const decode = browsers[browser];
+  globalThis.createImageBitmap = decode && ((...args) => { log.asked++; return decode(...args); });
   globalThis.fetch = async (url, init) => {
     log.fetched.push([url, init?.priority]);
     if (log.offline) throw new TypeError('Failed to fetch');
     return { ok: !log.missing, status: log.missing ? 404 : 200, blob: async () => ({}) };
   };
   const terrain = new Terrain(manifest, 'land', {}, 1, 0), cover = terrain.uniforms.tCover.value;
+  log.plainAtOnce = log.plain.length;
   assert.equal(terrain.coverDecoding, null, 'nothing to wait for before the file arrives');
   assert.ok(!cover.image && cover.version === 0, 'the texture is empty until the picture is ready');
   await settle();
@@ -97,13 +109,59 @@ for (const browser of ['noColour', 'noAlpha', 'noOptions', 'smaller', 'refuses',
   await terrain.readCover(); assert.equal(terrain.coverAt(10, 10), 4);
 }
 console.log('PASS a browser that skips an option, shrinks the picture or refuses keeps the <img>, ready for the first frame');
-for (const [name, browser, extra] of [['no createImageBitmap', 'none', {}], ['missing file', 'good', { missing: true }], ['not a picture', 'good', { badPicture: true }]]) {
+// Every row has a createImageBitmap that works. Only the vendor name keeps it from being used.
+for (const [name, extra] of [['Safari or an iPhone', {}], ['the same, offline', { offline: true }]]) {
+  const { terrain, cover } = await start('good', extra, APPLE);
+  assert.deepEqual(log.fetched, [], `${name}: WebKit makes no fetch() for the cover`);
+  assert.equal(log.asked, 0, `${name}: WebKit decodes no bitmap`); assert.deepEqual(log.steps, [], `${name}: no blob address and no second <img>`);
+  assert.deepEqual(log.plain, ['land/cover.png'], `${name}: one plain load`); assert.equal(log.plainAtOnce, 1, `${name}: asked for at once, as an <img> always was`);
+  assert.equal(terrain.coverDecoding, null, `${name}: main.ts has nothing to wait for`); assert.equal(cover.onUpdate, null, `${name}: no swap after the upload`);
+  if (extra.offline) { assert.ok(!cover.image); assert.equal(cover.version, 0); await assert.rejects(terrain.readCover(), /land cover did not load/); continue; }
+  assert.equal(cover.image.from, 'land/cover.png'); assert.ok(cover.image.complete); assert.equal(cover.version, 1);
+  await terrain.readCover();
+  assert.ok(log.drawn.length && log.drawn.every((k) => k === 'img')); assert.equal(terrain.coverAt(10, 10), 4);
+}
+console.log('PASS Safari and every browser on an iPhone or iPad load the cover the plain way: no fetch, no bitmap, nothing to wait for');
+for (const [name, visitor] of [['no navigator', undefined], ['navigator is null', null], ['no vendor', {}], ['an empty vendor, as in Firefox', { vendor: '' }], ['Edge and Chrome', CHROME]]) {
+  const { cover } = await start('good', {}, visitor);
+  assert.equal(globalThis.navigator, visitor, `${name}: the stand-in is in place`);
+  assert.equal(cover.image?.kind, 'bitmap', `${name}: the bitmap is used`); assert.equal(log.fetched.length, 1, name); assert.deepEqual(log.plain, [], name);
+}
+console.log('PASS only the Apple vendor name turns the bitmap off, and a missing navigator or vendor is safe');
+for (const [name, browser, extra] of [['no createImageBitmap', 'none', {}], ['missing file', 'good', { missing: true }], ['not a picture', 'notAPicture', { badPicture: true }]]) {
   const { cover } = await start(browser, extra);
   assert.deepEqual(log.plain, ['land/cover.png'], name); assert.equal(cover.image.from, 'land/cover.png', name);
+  assert.equal(log.bitmaps.length, 0, `${name}: no bitmap was made`);
   if (browser === 'none') assert.deepEqual(log.fetched, [], name);
+}
+// The <img> fails but the bitmap decodes. Nobody uses that bitmap, so it must close, whichever of the two comes first.
+for (const [name, browser, waits] of [['both at once', 'good', 'nobody'], ['the bitmap comes first', 'good', 'pictureAfter'], ['the <img> fails first', 'late', 'bitmapAfter']]) {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  setTimeout(() => release(), 20);
+  const { cover } = await start(browser, { badPicture: true, [waits]: gate });
+  await gate; await settle();
+  assert.equal(log.bitmaps.length, 1, `${name}: one bitmap was made`);
+  assert.equal(log.bitmaps[0].closed, 1, `${name}: a bitmap without its <img> is closed, once`);
+  assert.deepEqual(log.plain, ['land/cover.png'], name); assert.equal(cover.image.from, 'land/cover.png', name);
 }
 {
   const { terrain, cover } = await start('good', { offline: true });
   assert.equal(cover.version, 0); await assert.rejects(terrain.readCover(), /land cover did not load/);
 }
-console.log('PASS without bitmaps, or when the file fails, the cover loads the plain way and a failure is still reported');
+console.log('PASS without bitmaps, or when the file or its <img> fails, the cover loads the plain way, no bitmap is left open and a failure is still reported');
+{
+  // main.ts must wait for the bitmap before it shows the land. This reads the text, because main.ts cannot run in Node.
+  const main = readFileSync(new URL('../web/src/main.ts', import.meta.url), 'utf8');
+  const find = (pattern, what) => {
+    const found = [...main.matchAll(pattern)];
+    assert.equal(found.length, 1, `web/src/main.ts: looked for one line "${what}" at the top level and found ${found.length}. If the start moved, move this check with it.`);
+    return found[0].index;
+  };
+  const wait = find(/^(?:if \(terrain\.coverDecoding\) )?await terrain\.coverDecoding;/gm, 'await terrain.coverDecoding;');
+  const resize = find(/^resize\(\);/gm, 'resize();');
+  const boot = find(/^document\.getElementById\('boot'\)\?\.remove\(\);/gm, "document.getElementById('boot')?.remove();");
+  assert.ok(wait < resize, 'web/src/main.ts: "await terrain.coverDecoding" must stay above "resize();", or the first land can be drawn without its cover.');
+  assert.ok(wait < boot, 'web/src/main.ts: "await terrain.coverDecoding" must stay above the removal of #boot, or the first land can show without its cover.');
+}
+console.log('PASS main.ts waits for the bitmap before resize() and before it removes the loading screen');

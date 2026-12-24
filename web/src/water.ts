@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toggle } from './settings';
-import type { CoverImage, Terrain } from './terrain';
+import type { Terrain } from './terrain';
 import { SEA_QUERY_FRAG, SEA_VERT } from './shaders';
 
 /** A clipped mirror of the shore, updated each visible frame. The phone never constructs it. */
@@ -113,7 +113,7 @@ export class WaterReflections {
 
   /** Derive shore distance once from the existing map, not from invented sea-floor heights. */
   private shore(): void {
-    const image = (this.terrain.uniforms.tCover.value as THREE.Texture).image as CoverImage | undefined;
+    const image = (this.terrain.uniforms.tCover.value as THREE.Texture).image as import('./terrain').CoverImage | undefined;
     if (this.shoreMade || !image?.width) return;
     this.shoreMade = true;
     const w = Math.ceil(image.width / 2), h = Math.ceil(image.height / 2);
