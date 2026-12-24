@@ -198,15 +198,36 @@ const generate=plan=>execFileSync('python3',['-c',"import sys;sys.path.insert(0,
 // Independent, per-track fixtures stay active when a whole genre is removed from the catalogue.
 const contentFixture=(source,text)=>({credits:{fixture:{by:'Fixture maker',source:'authored fixture',licence:'Fixture permission',date:'2026-01-01',text}},stations:[{dial:'x',name:'Fixture',tracks:[{source,title:'Fixture song',credit:'fixture'}]}]});
 const checkFixture=plan=>checkMusicContent(null,plan.stations,plan.credits);
+const creditCases=[];
 for(const [source,words]of SOURCE_WORDS){
  const fixture=contentFixture(source,'Music on {dials}: '+words.join(', ')+'.');
- checkFixture(fixture);generate(fixture);
+ checkFixture(fixture);creditCases.push([JSON.stringify(fixture),null]);
  for(const word of words){
   const bad=structuredClone(fixture);bad.credits.fixture.text=bad.credits.fixture.text.replace(word,'omitted');
   assert.throws(()=>checkFixture(bad),undefined,'own track content: '+source+' / '+word);
-  assert.throws(()=>generate(bad),undefined,'Python pre-write content: '+source+' / '+word);
+  creditCases.push([JSON.stringify(bad),word]);
  }
 }
+// Keep every per-track check, but import the Python validator only once.
+// Only a rejection for the missing word counts as a successful negative test.
+const checked=execFileSync('python3',['-c',`
+import json, sys
+sys.path.insert(0, 'tools')
+from radio_catalogue import credits_module
+cases = json.load(sys.stdin.buffer)
+for plan, omitted in cases:
+    try:
+        credits_module(plan.encode('utf-8'))
+    except ValueError as error:
+        if omitted is None or f'credit.text must name "{omitted}"' not in str(error):
+            raise
+    else:
+        if omitted is not None:
+            source = json.loads(plan)['stations'][0]['tracks'][0]['source']
+            sys.exit(f'Python accepted a missing credit for {source}: {omitted}')
+print(len(cases))
+`],{input:JSON.stringify(creditCases),encoding:'utf8'});
+assert.equal(checked.trim(),String(creditCases.length),'Python checked every credit fixture');
 const aiSource='where-two-rivers-meet'; // Fixed independently of the rule under test.
 for(const [label,fixture]of [
  ['C2 around Mabou',contentFixture(aiSource,'Music on {dials}: Claude and ElevenLabs Music.')],
