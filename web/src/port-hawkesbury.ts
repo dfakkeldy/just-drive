@@ -2,7 +2,7 @@
  * Port Hawkesbury, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and map
  * positions only: no picture pixels, and no names, sign words, numbers, logos or brand colours. Every sign is blank.
  *
- * Five groups (the Reeves St hardware store and its lot, the Reeves St plaza lot and gas bar, the east plaza north and
+ * Six groups (the Reeves St store and lot, the plaza lot and gas bar, the south fuel station, the east plaza north and
  * south of Paint St, the corner garage) each build once, when the camera is near and the finest land under them is in
  * memory. Built groups that stand together (the Reeves St side with the garage, the east plaza) share one mesh per
  * surface pattern, one for the lot paint and one for the parked vehicles (baked: they never move), so a second group in
@@ -16,10 +16,10 @@ import type { Building } from './buildings';
 import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
 import type { Terrain } from './terrain';
-import { Face, Kit as SiteKit, canvas, grey } from './site-kit';
+import { Face, Kit as SiteKit, canvas, grey, v } from './site-kit';
 import { ensureSnowHeight, winterMaterials } from './weather-surfaces';
 import {
-  CANOPY_POSTS, CART_BAY_POSTS, GARAGE_APRON, GAS_COLUMNS, GAS_ISLANDS, GAS_TREES, PH_GROUPS, PH_ITEMS, PH_LOTS, PH_PADS, PH_PLACES, PH_SIGNS, PLACE_VEHICLES,
+  CANOPY_POSTS, CART_BAY_POSTS, GARAGE_APRON, GAS_COLUMNS, GAS_ISLANDS, GAS_TREES, PH_GROUPS, PH_ITEMS, PH_LOTS, PH_PADS, PH_PLACES, PH_SIGNS, PLACE_VEHICLES, SOUTH_COLUMNS,
   STALL_D, layoutLot, lotBox, lotSolids, lotToMap, parkedPose, pavedKeys, pavedTest, toMap,
   type GroupName, type LotLayout, type LotSpec, type MapRoad, type P2, type PhPlace, type PortHawkesburySite, type Sign,
 } from './port-hawkesbury-site';
@@ -472,6 +472,76 @@ function gasBar(k: Kit, p: PhPlace, kiosk: [number, number, number, number], tre
   for (const [x, z] of trees) { bed(k, x - 1.4, x + 1.4, z - 1.4, z + 1.4); youngTree(k, x, z, 4); }
 }
 
+/** Four separate islands under a nearly square canopy. The shop has its own offset frontage. */
+function southGas(k: Kit): void {
+  const p = PH_PLACES.southGas;
+  k.at(p, 0);
+  const [left, right, rear, front] = p.rects[0];
+  const navy = 0x193968, lip = 0x5484a2, wall = 0xa5aaa9, trim = 0xd5d5cc;
+  const soffit = 4.36, top = 5.23;
+  k.span(-5, 5, soffit+0.09, top, -5.25, 5.25, navy);
+  k.span(-4.98, 4.98, soffit+0.045, soffit+0.09, -5.23, 5.23, lip);
+  k.withSnow('none', () => {
+    k.span(-4.95, 4.95, soffit, soffit+0.045, -5.2, 5.2, C.white);
+    if (!k.low) for (const x of [-4, -1.3, 1.3, 4]) for (const z of [-4.35, 4.35]) {
+      k.cylinder(0.17, 0.17, 0.06, x, soffit-0.06, z, 0x646661, 8);
+      k.cylinder(0.13, 0.13, 0.05, x, soffit-0.11, z, 0xfffce1, 8);
+    }
+    for (const [i, [x, z]] of SOUTH_COLUMNS.entries()) {
+      const [a, b, back, fore] = p.rects[i+1], foot = k.ground(x, z), slab = foot+0.19;
+      k.span(a, b, foot-0.08, slab, back, fore, C.concrete);
+      k.cylinder(0.26, 0.26, soffit-foot, x, foot, z, C.white, 8, {}, true);
+      const u = x-1.32;
+      k.span(u-0.46, u+0.46, slab, slab+2.1, z-0.32, z+0.32, 0x9babad);
+      if (!k.low) {
+        k.span(u-0.49, u+0.49, slab, slab+0.78, z-0.37, z+0.37, navy);
+        k.span(u-0.38, u+0.38, slab+1.16, slab+1.63, z-0.37, z+0.37, C.glass);
+        k.span(u-0.52, u+0.52, slab+2.1, slab+2.22, z-0.4, z+0.4, navy);
+      }
+    }
+  });
+
+  // The grade changes across the storefront. Follow it along each wall, keeping the parapet level.
+  const h = k.ground(left, front)+4.4;
+  function side(x: number, z: number, dx: number, dz: number) {
+    const n = Math.ceil(Math.hypot(dx, dz)/2);
+    const at = (i: number) => {
+      const a = x+dx*i/n, b = z+dz*i/n;
+      return v(a, k.ground(a, b)-0.08, b);
+    };
+    for (let i = 0; i < n; i++) {
+      const a = at(i), b = at(i+1);
+      k.facet([a, b, v(b.x, h-1.3, b.z), v(a.x, h-1.3, a.z)], wall);
+    }
+  }
+  side(left, front, right-left, 0);
+  side(right, front, 0, rear-front);
+  side(right, rear, left-right, 0);
+  side(left, rear, 0, front-rear);
+  k.span(left, right, h-1.3, h, rear, front, trim);
+  k.span(left-0.09, right+0.09, h, h+0.11, rear-0.09, front+0.09, C.frame);
+  k.span(-8.6, right, h-1.3, h, front, front+0.36, navy);
+  k.span(-8.6, right, h-1.48, h-1.3, front, front+0.36, 0xb8a375);
+  const face = new Face('z+', front);
+  blankSign(k, face, -3.5, h-0.65, 2.3, 0.84, 0.36);
+  k.withSnow('none', () => {
+    const door = -3.5, sill = k.ground(door, front)+0.08;
+    for (let i = -3; i <= 3; i++) {
+      const x = door+i*1.39, y = i ? 1.24 : sill;
+      k.onWall(face, x, (y+h-1.54)/2, 1.31, h-1.54-y, 0, 0.07, i ? 0x43545a : C.glass);
+      if (!k.low) {
+        k.onWall(face, x, h-1.86, 1.31, 0.53, 0.07, 0.05, 0x758786);
+        k.onWall(face, x, y+0.04, 1.31, 0.08, 0.07, 0.05, C.frame);
+      }
+    }
+    if (!k.low) {
+      k.onWall(face, door, (sill+h-1.54)/2, 0.07, h-1.54-sill, 0.07, 0.05, trim);
+      for (const x of [door-0.17, door+0.17]) k.onWall(face, x, sill+1, 0.05, 0.58, 0.07, 0.09, trim);
+    }
+  });
+  for (const u of [11, 17.5]) blankSign(k, new Face('x+', right), u, 1.95, 1.08, 1.61);
+}
+
 // ---- the corner garage (game 1133), brief section 1 ----------------------------------------------------------------
 function garage(k: Kit): void {
   const p = PH_PLACES.garage;
@@ -568,6 +638,7 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
   for (const place of PH_GROUPS[name].places) {
     if (place === 'hardware') { hardware(kit); kit.withSnow('none', () => { pylonBox(kit, PH_SIGNS.hardwarePylon); hydrant(kit, PH_ITEMS.hardwareHydrant); }); }
     if (place === 'gasBar') { gasBar(kit, PH_PLACES.gasBar, [4, 16, -11, -3.5], GAS_TREES.gasBar); kit.withSnow('none', () => multiPylon(kit, PH_SIGNS.plazaPylon)); }
+    if (place === 'southGas') southGas(kit);
     if (place === 'eastGas') gasBar(kit, PH_PLACES.eastGas, [-6, 6, -20, -12], GAS_TREES.eastGas);
     if (place === 'dealerA') dealerA(kit);
     if (place === 'dealerB') { dealerB(kit); kit.withSnow('none', () => bigBoxPylon(kit, PH_SIGNS.bigBoxPylon)); }
@@ -649,7 +720,7 @@ function bigBoxPylon(k: Kit, sign: Sign): void {
  * Groups that stand together share their meshes: the Reeves St side with the corner garage (within 600 m of each
  * other) and the east plaza north and south of Paint St. A cluster's meshes stay small enough to be culled as a whole.
  */
-export const PH_CLUSTER: Record<GroupName, 'west' | 'east'> = { reeves: 'west', plaza: 'west', garage: 'west', eastNorth: 'east', eastSouth: 'east' };
+export const PH_CLUSTER: Record<GroupName, 'west' | 'east'> = { reeves: 'west', plaza: 'west', southGas: 'west', garage: 'west', eastNorth: 'east', eastSouth: 'east' };
 type ClusterName = (typeof PH_CLUSTER)[GroupName];
 interface Cluster { models: Map<Tex | null, THREE.Mesh>; decal: THREE.Mesh; vehicles: THREE.Mesh; parked: ParkedVehicles | null; near: string }
 
@@ -831,7 +902,11 @@ export function groupPoints(name: GroupName): P2[] {
     pts.push([p.e, p.n]);
     for (const r of p.rects) pts.push(toMap(p, r[0], r[2]), toMap(p, r[1], r[3]), toMap(p, r[0], r[3]), toMap(p, r[1], r[2]));
   }
-  for (const [place, x0, x1, z0, z1] of PH_PADS) if ((g.places as string[]).includes(place)) pts.push(toMap(PH_PLACES[place], x0, z0), toMap(PH_PLACES[place], x1, z1));
+  // A rotated pad can reach its east or west limit at either of the other two corners.
+  for (const [place, x0, x1, z0, z1] of PH_PADS) if ((g.places as string[]).includes(place)) {
+    const p = PH_PLACES[place];
+    pts.push(toMap(p, x0, z0), toMap(p, x1, z1), toMap(p, x0, z1), toMap(p, x1, z0));
+  }
   for (const ref of g.lots) { const b = lotBox(PH_LOTS[ref] as LotSpec); pts.push([b[0], b[1]], [b[2], b[3]], [b[0], b[3]], [b[2], b[1]]); }
   return pts;
 }

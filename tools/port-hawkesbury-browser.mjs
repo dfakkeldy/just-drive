@@ -6,19 +6,20 @@
 import assert from 'node:assert/strict';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {open,sleep} from './cdp.mjs';
-// Measured on apple-check-host (17 Nov 2026): all five groups about 47,000 triangles in 19 meshes on desktop, 35,000 on LOW (the
+// Measured on apple-check-host (17 Nov 2026): the original groups about 47,000 triangles in 19 meshes on desktop, 35,000 on LOW (the
 // parked vehicles, instanced on desktop and baked on LOW, are counted apart). About 20 % headroom; raise only with new pictures and a reason.
 const CEILING={desktop:{triangles:56000,meshes:24},low:{triangles:42000,meshes:24}};
 // Poses on the road: a map point (snapped to the nearest carriageway) and the azimuth the car faces.
 const POSES=[
  {group:'reeves',at:[628293.9,5052678.8],look:219},
  {group:'plaza',at:[628489.9,5052584.7],look:332},
+ {group:'southGas',at:[628506,5052559],look:116},
  {group:'eastNorth',at:[629880,5052955],look:62},
  {group:'eastSouth',at:[630040,5052880],look:228},
  {group:'garage',at:[628160,5052134],look:67},
  {group:'garage',name:'garage-west',at:[628200.6,5052172.5],look:128},
 ];
-const GROUPS=['reeves','plaza','eastNorth','eastSouth','garage'];
+const GROUPS=['reeves','plaza','southGas','eastNorth','eastSouth','garage'];
 const [out,...urls]=process.argv.slice(2),keep=process.env.PH_PICTURES;
 if(keep)mkdirSync(keep,{recursive:true});
 const shot=async(page,file)=>{await page.shot(`${out}/${file}`);if(keep)writeFileSync(`${keep}/${file}`,readFileSync(`${out}/${file}`));};
@@ -83,9 +84,9 @@ for(const url of urls){
    else writeFileSync(`${out}/desktop.json`,JSON.stringify(state));
    for(const g of ['reeves','plaza','eastNorth','eastSouth'])assert.ok(state.groups[g].lines>50,`${g}: its lot is painted`);
    // The replaced baked boxes are not drawn: one fake box on each spot and one 8 m away keeps only the far ones.
-   const kept=await page.read(`(()=>{const spots=[[628241.01,5052612.96],[628494.0,5052628.32],[629993.67,5052957.48],[630095.25,5052850.71],[628217.94,5052158.02]];
+   const kept=await page.read(`(()=>{const spots=[[628241.01,5052612.96],[628494.0,5052628.32],[628526.82,5052548.6],[628525.85,5052537.09],[629993.67,5052957.48],[630095.25,5052850.71],[628217.94,5052158.02]];
     const list=spots.flatMap(([x,y],i)=>[{id:i*2,x,y},{id:i*2+1,x:x+8,y}]);return mmm.hawkesbury.site.buildings(list).map(b=>b.id%2);})()`);
-   assert.deepEqual(kept,[1,1,1,1,1]);
+   assert.deepEqual(kept,[1,1,1,1,1,1,1]);
    // The car is set just inside the end of every fourth solid, as a car arrives; every parked vehicle blocks it too.
    const contacts=await page.read(`(()=>{const h=mmm.hawkesbury,s=h.site,v=mmm.vehicle,saved={x:v.x,z:v.z,heading:v.heading,vx:v.vx,vz:v.vz,speed:v.speed};let tested=0;
     // Only solids with room round them: a car dropped on a pole between two parked cars is pushed both ways and may not
