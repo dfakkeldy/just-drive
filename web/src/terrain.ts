@@ -155,6 +155,39 @@ async function readDirectPng(base: string, path: string): Promise<Uint8ClampedAr
   return ctx.getImageData(0, 0, S, S).data;
 }
 
+/** The land cover picture. Its bytes are numbers (see tCover), so it must never go through a colour conversion. */
+export type CoverImage = HTMLImageElement | ImageBitmap;
+
+/**
+ * The land cover file, decoded off the main thread, or null when this browser cannot be trusted with the numbers.
+ * WebGL ignores a texture's flip, premultiply and colour settings for a bitmap, so the options here must do that work.
+ * A browser reads each option it knows. One that skips either could change the colours, so its bitmap is not used.
+ */
+async function coverBitmap(file: Blob): Promise<ImageBitmap | null> {
+  const read = new Set<string>();
+  const options: ImageBitmapOptions = {
+    get colorSpaceConversion() { read.add('colour'); return 'none' as const; },
+    get premultiplyAlpha() { read.add('alpha'); return 'none' as const; },
+  };
+  try {
+    const bitmap = await createImageBitmap(file, options);
+    if (read.size === 2) return bitmap;
+    bitmap.close();
+  } catch { /* too big for this browser, or options it refuses: the <img> does the work */ }
+  return null;
+}
+
+/** The land cover file as an <img>, and as a bitmap when that gives the same picture. An <img> decodes on first use. */
+async function coverImages(file: Blob): Promise<{ element: HTMLImageElement; bitmap: ImageBitmap | null }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const [element, bitmap] = await Promise.all([new THREE.ImageLoader().loadAsync(url), coverBitmap(file)]);
+    if (!bitmap || bitmap.width === element.width && bitmap.height === element.height) return { element, bitmap };
+    bitmap.close();
+    return { element, bitmap: null };
+  } finally { URL.revokeObjectURL(url); }
+}
+
 /** Source descriptor for a fine tile borrowed from an adjoining baked area across a crossing line. */
 export interface NeighbourTileSource {
   readonly base: string;
@@ -408,7 +441,9 @@ export class Terrain {
   private noRoad: THREE.DataTexture;
   private readonly roadCuts:RoadCuts;
   private surveying=false;
-  private coverReady: Promise<HTMLImageElement | null>;
+  private coverReady: Promise<CoverImage | null>;
+  /** Set once the cover file has arrived: settles when it is decoded. It never rejects. */
+  coverDecoding: Promise<void> | null = null;
   private coverPixels: ImageData | null = null;
   private coverRead: Promise<void> | null = null;
   private groundCover:GroundCover|null=null;
@@ -679,10 +714,31 @@ export class Terrain {
     for (const n of manifest.trees?.tiles ?? []) this.hasTrees.add(n);
     const c = manifest.cover;
     const [vx, vy] = manifest.village;
-    let coverLoaded!: (image: HTMLImageElement | null) => void;
+    let coverLoaded!: (image: CoverImage | null) => void;
     this.coverReady = new Promise((resolve) => { coverLoaded = resolve; });
-    const cover = new THREE.TextureLoader().load(`${base}/${c.file}`,
-      (texture) => coverLoaded(texture.image as HTMLImageElement), undefined, () => coverLoaded(null));
+    const cover = new THREE.Texture(), coverUrl = `${base}/${c.file}`;
+    const showCover = (image: CoverImage) => { cover.image = image; cover.needsUpdate = true; coverLoaded(image); };
+    // The plain way: the browser decodes the <img> inside the texture upload, and the frame waits for it.
+    const plainCover = () => {
+      new THREE.TextureLoader().load(coverUrl, (texture) => showCover(texture.image as HTMLImageElement), undefined, () => coverLoaded(null));
+    };
+    const readyCover = ({ element, bitmap }: { element: HTMLImageElement; bitmap: ImageBitmap | null }) => {
+      // Called when the pixels are on the graphics chip. A bitmap keeps 4 bytes a pixel in memory (87 MB at West Bay), an
+      // <img> only the file. So the <img> serves later readers and a lost graphics context, once a read under way is done.
+      if (bitmap) cover.onUpdate = () => {
+        cover.onUpdate = () => { /* once */ };
+        cover.image = element; this.coverReady = Promise.resolve(element);
+        void Promise.allSettled([this.coverRead]).then(() => bitmap.close());
+      };
+      showCover(bitmap ?? element);
+    };
+    if (typeof createImageBitmap === 'function' && typeof Image === 'function') {
+      // Low, as a browser asks for an <img> that is not on the page: the land tiles go first.
+      fetch(coverUrl, { priority: 'low' }).then((response) => {
+        if (!response.ok) throw new Error(`${response.status} ${coverUrl}`);
+        return response.blob();
+      }).then((file) => { this.coverDecoding = coverImages(file).then(readyCover).catch(plainCover); }).catch(plainCover);
+    } else plainCover();
     cover.magFilter = cover.minFilter = THREE.NearestFilter;
     cover.generateMipmaps = false;
     cover.flipY = false;
