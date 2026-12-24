@@ -150,7 +150,7 @@ import { SunShadows, lookFocus } from './shadows';
 import { Streams, type StreamFile } from './streams';
 import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
-import { early } from './boot-tasks';
+import { early, nextTask } from './boot-tasks';
 import { Edge } from './edge';
 import { AreaCrossings, areaSignLabel, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, reconcileCrossingMultiplayerUrl, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
 import { CrossingCurtain, captureCanvasSnapshot, clearCrossingCurtain } from './crossing-curtain';
@@ -187,7 +187,7 @@ import { trackHomeScreen } from './phone-layout';
 import { scrollMore } from './scroll-more';
 import { createGamepad } from './gamepad';
 import { GT_ENGINE, TOURING_ENGINE } from './engine-sound-rules';
-import { drivingHelpSetting } from './driving-help';
+import { DrivingHelp, drivingHelpSetting } from './driving-help';
 import { Trees, crownTest, treeLook } from './trees';
 import { autumnTrees } from './areas/autumn-trees';
 import { artTags } from './art-tags';
@@ -362,6 +362,8 @@ const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridge
 // so the download starts here, before the manifest read.
 const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene'), import('./eras/era-road-restore')])) : null;
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
+// The pack index needs no manifest either. It never rejects (store.ts), and the line below still waits for it.
+const storeRead = early(initStore(base));
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
   resolveReeves?.(null);
@@ -371,7 +373,7 @@ const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
 resolveSidewalkMid?.(manifest.mid);
 if (__PUBLIC_APP__) offlinePlay(document.getElementById('settings'), document.getElementById('startOver'), offlinePageKey, AREA.id, SITE.brand === 'just', localJust);
 const getJson = async (name: string) => (await fetch(`${base}/${name}`)).json();
-await initStore(base);
+await storeRead.take();
 // Every boot read below needs only the manifest, so all start now, under the same conditions as before. Each line that used
 // to start its read now waits for it there (boot-tasks.ts), so the build order and the failures stay as they were.
 const landmarksRead = AREA.landmarks ? early(getJson('landmarks.json')) : null;
@@ -1787,6 +1789,8 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []),
       ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
   });
+  // On touch devices, let input and painting run before building the yard meshes.
+  if (touchDevice) await nextTask();
   yardProps = new YardProps(yardList, terrain, LOW || touchDevice);
   // Yards belong to every mail shift. In free driving they follow the switch.
   if (!mailMode) yardProps.enabled = () => !!vehicle.crashDrive;
@@ -4859,3 +4863,5 @@ if (import.meta.env.DEV && ['ferry', 'train'].includes(params.get('test') ?? '')
   expose({ ferry }, false);
 }
 requestAnimationFrame(frame);
+// The first touch-help step needs the junction index. Build it in its own task after the first frame, not during the load.
+if (touchDevice) requestAnimationFrame(() => { void nextTask().then(() => DrivingHelp.for(roads)); });
