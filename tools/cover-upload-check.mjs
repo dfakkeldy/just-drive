@@ -151,7 +151,8 @@ for (const [name, browser, waits] of [['both at once', 'good', 'nobody'], ['the 
 }
 console.log('PASS without bitmaps, or when the file or its <img> fails, the cover loads the plain way, no bitmap is left open and a failure is still reported');
 {
-  // main.ts must wait for the bitmap before it shows the land. This reads the text, because main.ts cannot run in Node.
+  // main.ts must wait for the bitmap while the loading screen is up. Without the wait, the first land can be drawn without its cover.
+  // This reads the text, because main.ts cannot run in Node.
   const main = readFileSync(new URL('../web/src/main.ts', import.meta.url), 'utf8');
   const find = (pattern, what) => {
     const found = [...main.matchAll(pattern)];
@@ -161,7 +162,7 @@ console.log('PASS without bitmaps, or when the file or its <img> fails, the cove
   const wait = find(/^(?:if \(terrain\.coverDecoding\) )?await terrain\.coverDecoding;/gm, 'await terrain.coverDecoding;');
   const resize = find(/^resize\(\);/gm, 'resize();');
   const boot = find(/^document\.getElementById\('boot'\)\?\.remove\(\);/gm, "document.getElementById('boot')?.remove();");
-  assert.ok(wait < resize, 'web/src/main.ts: "await terrain.coverDecoding" must stay above "resize();", or the first land can be drawn without its cover.');
-  assert.ok(wait < boot, 'web/src/main.ts: "await terrain.coverDecoding" must stay above the removal of #boot, or the first land can show without its cover.');
+  assert.ok(wait < resize, 'web/src/main.ts: "await terrain.coverDecoding" must stay above "resize();". The start waits for the land cover first, then puts the game on show.');
+  assert.ok(wait < boot, 'web/src/main.ts: "await terrain.coverDecoding" must stay above the removal of #boot, or the loading screen goes away while the game still waits for the land cover.');
 }
 console.log('PASS main.ts waits for the bitmap before resize() and before it removes the loading screen');
