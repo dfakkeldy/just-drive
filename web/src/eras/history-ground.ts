@@ -1,5 +1,6 @@
 import type { Manifest } from '../terrain';
 import { readFile } from '../store';
+import { terrainPixels } from '../terrain-png';
 
 /** Narrow 4 m height grids serve only timber bridge cuts/approaches. Dwelling and trade placement is precomputed offline. */
 export async function historyGround(manifest: Manifest, base: string, extra:readonly [number,number][]=[]): Promise<(x: number,z: number)=>number|null> {
@@ -12,10 +13,10 @@ export async function historyGround(manifest: Manifest, base: string, extra:read
   // Four at a time, rather than opening every image decoder on a phone at once.
   const keys=[...wanted];
   for(let k=0;k<keys.length;k+=4)await Promise.all(keys.slice(k,k+4).map(async key=>{
-    const bmp=await createImageBitmap(await readFile(base,`${level}/${key}.png`),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
-    const cv=new OffscreenCanvas(257,257),ctx=cv.getContext('2d',{willReadFrequently:true})!;ctx.drawImage(bmp,0,0);bmp.close();
-    const p=ctx.getImageData(0,0,257,257).data,g=new Uint16Array(257*257);for(let i=0;i<g.length;i++)g[i]=p[i*4]*256+p[i*4+1];grids.set(key,g);
-    cv.width=cv.height=0;
+    const p = await terrainPixels(await readFile(base, `${level}/${key}.png`));
+    const g = new Uint16Array(257 * 257);
+    for (let i = 0; i < g.length; i++) g[i] = p[i * 4] * 256 + p[i * 4 + 1];
+    grids.set(key, g);
   }));
   return (x,z)=>{
     const e=x+manifest.village[0]-manifest.origin[0],s=z+manifest.origin[1]-manifest.village[1];
