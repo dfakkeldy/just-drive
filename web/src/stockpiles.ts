@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CanopyBox } from './canopy-excludes';
 import type { Manifest, Terrain } from './terrain';
 
 type Vertex = [number, number, number, number]; // east, north, DTM, measured surface
@@ -219,7 +220,8 @@ export class Stockpiles {
   private warm = 0;
   private dummy = new THREE.Object3D();
   private buckets = new Map<number, [Vertex, Vertex, Vertex][]>();
-  private boxes: number[][] = [];
+  /** One box round each pile's baked faces, in map metres: nothing outside them is cleared. */
+  readonly boxes: CanopyBox[] = [];
   private minE = Infinity;
   private minN = Infinity;
   private maxE = -Infinity;
@@ -250,7 +252,7 @@ export class Stockpiles {
       this.sites.push(Object.assign(seat, { id: pile.id, group, center: pile.center, radius }));
       // Suppress false tree returns, canopy and grass only inside the baked faces, in either quality. The land
       // asks for every texel it builds, so each pile has its own box and the 8 m cells have number keys.
-      const box = [Infinity, Infinity, -Infinity, -Infinity]; this.boxes.push(box);
+      const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity]; this.boxes.push(box);
       for (const mound of [...pile.high, ...pile.low]) for (let i = 0; i < mound.indices.length; i += 3) {
         const triangle = mound.indices.slice(i, i + 3).map(k => mound.vertices[k]) as [Vertex, Vertex, Vertex];
         const east = triangle.map(v => v[0]), north = triangle.map(v => v[1]);
