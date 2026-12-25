@@ -2,7 +2,7 @@ import { joinBounds } from './playable-bounds';
 import type { AerialMap } from './aerial-map';
 import type { MapArea } from './map-camera';
 import type { Roads, RoadHit } from './roads';
-import type { Terrain } from './terrain';
+import type { CoverImage, Terrain } from './terrain';
 import { nearestPlacement, placePosition, type Place } from './places';
 import type { PlacesActions } from './places-ui';
 import { hikeFacts, typing, TRAIL_CAUTION, TRAIL_COLOUR, type Hike, type MapBox, type Point } from './hikes';
@@ -234,8 +234,8 @@ export class BigMap {
     this.coverReady = true;
     try {
       // Blue channel 4 is mapped water. Render classes, never the cover RGB as a photograph.
-      const texture = this.terrain.uniforms.tCover.value as { image?: HTMLImageElement };
-      if (!texture.image?.complete) await this.terrain.readCover();
+      const texture = this.terrain.uniforms.tCover.value as { image?: CoverImage };
+      if (!texture.image) await this.terrain.readCover();   // it is set only once the picture has loaded
       const image = texture.image;
       if (!image) throw new Error('No land-cover image');
       this.shore.width = Math.min(1400, image.width); this.shore.height = Math.min(1400, image.height);

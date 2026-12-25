@@ -114,7 +114,7 @@ export class WaterReflections {
 
   /** Derive shore distance once from the existing map, not from invented sea-floor heights. */
   private shore(): void {
-    const image = (this.terrain.uniforms.tCover.value as THREE.Texture).image as HTMLImageElement | undefined;
+    const image = (this.terrain.uniforms.tCover.value as THREE.Texture).image as import('./terrain').CoverImage | undefined;
     if (this.shoreMade || !image?.width) return;
     this.shoreMade = true;
     const w = Math.ceil(image.width / 2), h = Math.ceil(image.height / 2);
