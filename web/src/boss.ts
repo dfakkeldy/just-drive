@@ -8,7 +8,7 @@ import { GARAGE } from './garage';
 import { Vehicle } from './vehicle';
 import { PointTupperDriver } from './point-tupper-driver';
 import { buildMailCar } from './car-switch';
-import { makeBossCar, mergeForLow, type BossCar } from './boss-car';
+import { bossGlow, bossHorn, makeBossCar, mergeForLow, type BossCar } from './boss-car';
 import { Pursuit, bossLine, bossLive, bossSummary, clockCost, cruise, followSpeed, hillBetween, openRoadTop, pullOverCard, roadTop, sees,
   spawnRange, type Occluders, type PursuitInput, type Spot } from './boss-rules';
 import { scores } from './score-rules';
@@ -28,39 +28,6 @@ const LOOK = .2;
 const HONK_EVERY = 3.2;
 /** The pull-over card stays this long (play seconds). */
 const CARD_SECONDS = 7;
-/** The chase camera sits where a car close behind would be: its flash reaches the player as amber light on the edges of
- * the screen, in time with the roof box. */
-const GLOW_CSS = `#bossGlow{position:fixed;inset:0;z-index:2;pointer-events:none;box-shadow:inset 0 -46px 60px -30px #ffa526d0,inset 0 0 80px -40px #ffa52690}
-#bossGlow[hidden]{display:none}body.indoorOn #bossGlow{display:none}`;
-
-/** The amber screen-edge glow, made once per page (Get Fired's Boss or the ride-along Boss: never both). */
-export function bossGlow(): HTMLDivElement {
-  document.head.appendChild(Object.assign(document.createElement('style'), { textContent: GLOW_CSS }));
-  const glow = document.createElement('div');
-  glow.id = 'bossGlow'; glow.hidden = true; document.body.appendChild(glow);
-  return glow;
-}
-/** Two short low notes, quieter far away. A tap or key started the game, so audio may play. Returns the context to reuse. */
-export function bossHorn(audio: AudioContext | null, distance: number): AudioContext | null {
-  let a = audio;
-  try {
-    a ??= new AudioContext();
-    const gain = a.createGain(), level = .07 * Math.max(.2, 1 - distance / 80), now = a.currentTime;
-    gain.connect(a.destination);
-    for (const [start, length] of [[0, .22], [.32, .38]]) {
-      for (const hz of [349, 440]) {
-        const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz;
-        const g = a.createGain(); g.gain.setValueAtTime(0, now + start);
-        g.gain.linearRampToValueAtTime(level, now + start + .02); g.gain.setValueAtTime(level, now + start + length - .04);
-        g.gain.linearRampToValueAtTime(0, now + start + length);
-        o.connect(g); g.connect(gain); o.start(now + start); o.stop(now + start + length + .02);
-      }
-    }
-    void a.resume().catch(() => {});
-    return a;
-  } catch { return a; /* no audio: the flash still says it (and a context made here is kept, not made again) */ }
-}
-
 export class Boss {
   readonly driver: PointTupperDriver;
   readonly pursuit = new Pursuit();

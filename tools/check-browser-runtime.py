@@ -224,11 +224,18 @@ with tempfile.TemporaryDirectory(prefix='mmm-g4-runtime-') as directory:
                 used_ports.update(pair)
                 label=tree.name
                 trees.append(tree)
-                subprocess.run(['git','worktree','add','--detach',str(tree),'HEAD'],cwd=ROOT,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-                for source in (ROOT/'tools').rglob('*'):
-                    if source.is_file() and not source.is_symlink() and '__pycache__' not in source.parts:
-                        dest=tree/source.relative_to(ROOT);dest.parent.mkdir(exist_ok=True,parents=True)
-                        subprocess.run([*CLONE,str(source),str(dest)],check=True)
+                # These HTTP stand-ins need distinct Git roots and writable probe files,
+                # but no game assets. Copy the live scripts, including uncommitted edits.
+                subprocess.run(['git','worktree','add','--detach','--no-checkout',str(tree),'HEAD'],cwd=ROOT,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                (tree/'web').mkdir()
+                (tree/'tools').mkdir()
+                sources=[ROOT/'tools'/name for name in (
+                    'browser.sh','browser-slots.py','browser_process.py','check-ports.py',
+                    'check-browser-standin.py','check-browser-fixture.sh','check-ports-probe.html',
+                    'check-ports-probe.mjs','props-shots.sh','cdp.mjs')]
+                if any(path.is_symlink() or not path.is_file() for path in sources):
+                    raise RuntimeError('checkout probe requires regular files')
+                subprocess.run([*CLONE,*sources,tree/'tools'],check=True)
                 # A clean clone (CI) has no data/: a link would dangle and the starter's mkdir under it fails, so give an empty folder.
                 if (ROOT/'data').is_dir(): (tree/'data').symlink_to((ROOT/'data').resolve())
                 else: (tree/'data').mkdir()

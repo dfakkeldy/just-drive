@@ -1,5 +1,5 @@
 import { joinBounds } from './playable-bounds';
-import { AerialMap } from './aerial-map';
+import type { AerialMap } from './aerial-map';
 import type { MapArea } from './map-camera';
 import type { Roads, RoadHit } from './roads';
 import type { Terrain } from './terrain';
@@ -71,7 +71,7 @@ export class BigMap {
   readonly lines;
   readonly box: MapBox;
   private readonly outline: Point[] | null;
-  constructor(private terrain: Terrain, private roads: Roads, places: readonly Place[], readonly hikes: readonly Hike[], box: MapBox, private actions: MapActions, area?: MapArea) {
+  constructor(private terrain: Terrain, private roads: Roads, places: readonly Place[], readonly hikes: readonly Hike[], box: MapBox, private actions: MapActions, area?: MapArea, Aerial?: typeof AerialMap) {
     const [w, s, e, n] = box;
     const extension = terrain.manifest.playableExtension;
     if (extension) {
@@ -104,8 +104,8 @@ export class BigMap {
       const b = document.createElement('button'); b.textContent = hike.name; b.dataset.hike = hike.id; b.addEventListener('click', () => this.showCard(place, hike)); this.index.append(b);
     }
     this.root.querySelector('#mapClose')!.addEventListener('click', () => this.close());
-    if (area) {
-      this.aerial = new AerialMap(this.root, terrain, roads, area, () => this.traveller, hit => this.roadCard(hit), this.places, place => this.showCard(place));
+    if (area && Aerial) {
+      this.aerial = new Aerial(this.root, terrain, roads, area, () => this.traveller, hit => this.roadCard(hit), this.places, place => this.showCard(place));
       const aerial = document.createElement('button');
       aerial.id = 'mapAerial'; aerial.textContent = 'Aerial';
       aerial.onclick = () => this.switchMap(true);
