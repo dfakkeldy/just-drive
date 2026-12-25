@@ -2,6 +2,7 @@ import {quarryRoute,routeJunctionSamples, type QuarryRoute, type RouteHeight} fr
 import type {Road} from './roads';
 import type {Terrain,Manifest} from './terrain';
 import {readFile} from './store';
+import { terrainPixels } from './terrain-png';
 /** Read only the fine baked tiles needed to validate near-miss junctions, once at trip startup. */
 export async function routeHeights(roads:readonly Road[],manifest:Manifest,read:(path:string)=>Promise<{data:Uint8ClampedArray;width:number}>):Promise<RouteHeight>{
   const positions=routeJunctionSamples(roads);
@@ -20,9 +21,7 @@ export async function routeHeights(roads:readonly Road[],manifest:Manifest,read:
 }
 export async function loadQuarryRoute(roads:readonly Road[],terrain:Terrain):Promise<QuarryRoute>{
   const heights=await routeHeights(roads,terrain.manifest,async path=>{
-    const bmp=await createImageBitmap(await readFile(terrain.base,path),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
-    const canvas=new OffscreenCanvas(bmp.width,bmp.height),ctx=canvas.getContext('2d',{willReadFrequently:true})!;ctx.drawImage(bmp,0,0);bmp.close();
-    return {data:ctx.getImageData(0,0,canvas.width,canvas.height).data,width:canvas.width};
+    return { data: await terrainPixels(await readFile(terrain.base, path)), width: terrain.manifest.tile + 1 };
   });
   return quarryRoute(roads,terrain.manifest.village,heights);
 }

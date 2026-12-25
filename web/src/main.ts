@@ -6,7 +6,7 @@ import { loadSidewalkData } from './sidewalks-cache';
 import { loadBridgeDecks } from './bridge-decks';
 import { StreamCulverts } from './stream-culverts';
 import { sugarCampStart } from './sugar-camp-start';
-import { PointTupperDriver, driverEnabled, driverLive } from './point-tupper-driver';
+import { driverEnabled, driverLive } from './point-tupper-driver-rules';
 import { KEYS, TOUCH, DRIVING_KEYS, DRIVING_TOUCH, padKeys } from './controls';
 import { PauseGate } from './pause';
 import { TrafficSignals } from './traffic-signals';
@@ -30,13 +30,14 @@ import { SITE, siteArea } from './site-page';
 import { siteRadio } from './site';
 import { isTestVisit } from './visit';
 import { pageState } from './page-state';
-import { Towing, trailerHelpSetting } from './towing';
+import type { Towing } from './towing';
 import { AreaContacts, type ContactSite } from './world-contacts';
+import { freezeLocalTransform } from './scene-freeze';
 import { pushOut } from './parked';
 import { bindShiftWear } from './mail/vehicle-wear';
 import { bindSmashPenalties } from './mail/smash-penalties';
 import { allowsCrashDrive, crashSetting } from './gameplay/drive-mode';
-import { Fleet } from './fleet';
+import type { Fleet } from './fleet';
 import { fleetEnabled, fleetRig } from './fleet-models';
 import { fleetHud } from './fleet-hud';
 import * as THREE from 'three';
@@ -107,10 +108,9 @@ import { SchoolBus } from './school-bus';
 import { BUS } from './school-bus-rules';
 import { SceneRoad } from './road-scene-rules';
 import { BUS_STOP_RADIUS, churchZones, placeAt } from './score-rules';
-import { FiredRun } from './fired';
 import { YardProps } from './yard-props';
 import { placeYard, scoreKind, SIZE as YARD_SIZE } from './yard-props-rules';
-import { DailyRun } from './daily';
+import type { DailyRun } from './daily';
 import { atlanticDate, CARD_SIZE, dailyArea, dailyPlan, drawCard, supplyFor, type Square } from './daily-rules';
 import { PartyLine, fetchCalls } from './party-line';
 import { callSign } from './party-line-rules';
@@ -121,14 +121,16 @@ import { RolloverFeedback } from './rollover-feedback';
 import { MailCannonFeedback } from './mail-cannon-feedback';
 import { CattleRustling } from './cattle-rustling';
 import { phoneHandbrake } from './drift-rules';
-import { Boss, bossEnabled } from './boss';
-import { SantaDriver, santaEnabled, santaSeasonDate } from './santa';
+import type { Boss } from './boss';
+import type { SantaDriver } from './santa';
+import { santaEnabled, santaSeasonDate } from './santa-rules';
 import { StormShift } from './storm';
 import { stormCondition, stormPageEligible, stormWeatherFromForecast, type StormWeather } from './storm-rules';
-import { RideAlong, rideAlongEnabled } from './ride-along';
+import type { RideAlong } from './ride-along';
+import { rideAlongEnabled } from './ride-along-rules';
 import { autoLoadingOnStart, depotEnabled, loadingEnabled, mergeSeenOffences, needsInterrogation, readBossLook, type InterrogationComplaint, type InterrogationReason } from './depot-rules';
 import { JUDIQUE_COUNTER_DOOR_ID, counterEnabled, type CounterComplaintInput } from './judique-counter-rules';
-import { Occluders, hillBetween } from './boss-rules';
+import { Occluders, bossEnabled, hillBetween } from './boss-rules';
 import { AmbientTraffic } from './ambient-traffic';
 import { RoadAnimals } from './road-animals';
 import { noZoom } from './no-zoom';
@@ -150,7 +152,7 @@ import { SunShadows, lookFocus } from './shadows';
 import { Streams, type StreamFile } from './streams';
 import { WaterReflections } from './water';
 import { initStore, readFile } from './store';
-import { early } from './boot-tasks';
+import { early, nextTask } from './boot-tasks';
 import { Edge } from './edge';
 import { AreaCrossings, areaSignLabel, crossingsForArea, hasActiveRoomEvent, readCrossingHandoff, reconcileCrossingMultiplayerUrl, resolveCrossingMultiplayer, shoreAfterCrossingFor, type AreaCrossing } from './area-crossings';
 import { CrossingCurtain, captureCanvasSnapshot, clearCrossingCurtain } from './crossing-curtain';
@@ -178,7 +180,7 @@ import { Endings } from './ending';
 import { YardJob } from './yard-job';
 import { FishingSite } from './fishing-site';
 import { wharfBuildingArt } from './mabou-wharf-buildings';
-import { addedLookMailboxes, applyPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneBuildingIds, goneMailboxIndices, retiredMailboxBuildingIds } from './property-looks';
+import { addedLookMailboxes, applyPropertyLooks, filterGoneBuildings, filterGoneServiceDrops, goneBuildingIds, goneMailboxIndices, registerPropertyLooks, retiredMailboxBuildingIds, type AreaPropertyLooks } from './property-looks-apply';
 import { Fishing } from './fishing';
 import { Deckhand } from './deckhand';
 import { PublicWharves, hasWharves } from './wharves';
@@ -187,7 +189,7 @@ import { trackHomeScreen } from './phone-layout';
 import { scrollMore } from './scroll-more';
 import { createGamepad } from './gamepad';
 import { GT_ENGINE, TOURING_ENGINE } from './engine-sound-rules';
-import { drivingHelpSetting } from './driving-help';
+import { DrivingHelp, drivingHelpSetting } from './driving-help';
 import { Trees, crownTest, treeLook } from './trees';
 import { autumnTrees } from './areas/autumn-trees';
 import { artTags } from './art-tags';
@@ -202,6 +204,7 @@ import { DevHooks } from './dev-hooks';
 import { Yard } from './yard';
 import { Home } from './home';
 import { Cemeteries } from './cemeteries';
+import { composeCanopyRules, mapCanopyBox, type CanopyBox } from './canopy-excludes';
 import { Stockpiles } from './stockpiles';
 import { HomeSite } from './home-site';
 import { PorchDog } from './porch-dog';
@@ -212,11 +215,8 @@ import { LotProps } from './lot-props';
 import { chooseLotProps } from './lot-props-rules';
 import { PorchHouse } from './porch-house';
 import { DrLaneSite } from './drlane-site';
-import { DrLaneHouse } from './drlane-house';
 import { PrinceSite } from './prince-site';
-import { PrinceHouse } from './prince-house';
 import { BlackstoneSite } from './blackstone-site';
-import { BlackstoneHouse } from './blackstone-house';
 import { BrookVillageSite } from './brook-village-site';
 import { PortHoodGasSite } from './porthood-gas-site';
 import { PorchSite } from './porch-site';
@@ -229,17 +229,15 @@ import type { ChurchParcelMission } from './church-parcel';
 import { BULL_PAINT, bootBullPaintParams, bullPaintAvailable, isBullPaintTrip } from './bull-paint-rules';
 import { BullPaintTrigger } from './bull-paint-trigger';
 import { JudiqueVillageSite, VILLAGE_PLACES } from './judique-village-site';
-import { PortHawkesburySite, aimDrops } from './port-hawkesbury-site';
 import { creignishHallClear, creignishHallExcludesGrass, creignishHallReplaceBuildings, creignishHallReplacedIds } from './creignish-hall-data';
 import { granvilleGreenAimDrops, granvilleGreenClear, granvilleGreenExcludesGrass, granvilleGreenReplaceBuildings, granvilleGreenReplacedIds } from './granville-green-data';
-import { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futurePortHastingsUrl, futureRoadOverrides, isFuturePortHastings, showFuturePortHastingsControls } from './port-hastings-future-rules';
+import { futurePortHastingsUrl, isFuturePortHastings, showFuturePortHastingsControls } from './port-hastings-future-gate';
 import { filterPointTupperProps, postOfficeClear, postOfficeReplaceBuildings, postOfficeReplacedIds } from './port-hawkesbury-mail';
 import { waterfrontParkClear, waterfrontParkExcludesGrass } from './waterfront-park-data';
 import { mergeObservedCommunityBoxes } from './observed-community-boxes';
 import { MabouMainSite, MAIN_ITEMS, aimDrops as aimMabouDrops } from './mabou-main-site';
 import { Replay } from './replay';
 import { YardSite, yardMode } from './yard-site';
-import {createTestPark,testParkPlaces} from './stunt-test-park';
 import { EngineSound, engineVolumeSetting, saveEngineVolume, savedEngineVolume, type DrivingMoment } from './engine-sound';
 import { DEFAULT_HOOF_VOLUME } from './horse-sound';
 import { Drone, createDroneButton, createDroneRig, createDroneSticks, createTerrainReady, roofHeights, droneSpans, DRONE_HELP, DRONE_TOUCH_HELP, DRONE_FREE_HELP, DRONE_FREE_TOUCH_HELP } from './drone';
@@ -310,7 +308,8 @@ const tourChunk = tourConfig ? early(import('./tour')) : null;
 if (!mailMode) prepareExplore();
 // A vehicle whose model is a file starts its download now, beside the land. The game waits for it once, just before
 // the vehicle is built (below); the entry's own time limit counts from that wait, not from here.
-if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode)).preload?.(params, LOW);
+if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode))
+  .preload?.(params, LOW, () => import('./car-model'));   // the import stands here, so the published app.js names its chunk
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
 const lightStudy = readLightStudy(params, !mailMode);
@@ -362,6 +361,20 @@ const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridge
 // so the download starts here, before the manifest read.
 const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene'), import('./eras/era-road-restore')])) : null;
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
+// So have the features that only some starts build. Each gate here is the gate of the line below that builds the feature.
+// The dash-cam looks are one chunk for each area. ?looks=0 reads them too: a building that is gone is never solid.
+const looksPacks = import.meta.glob<AreaPropertyLooks>('./property-looks/*.json', { import: 'default' });
+const loadLooks = ERA.modern ? looksPacks[`./property-looks/${AREA.id}.json`] : undefined;
+const looksChunk = loadLooks ? early(loadLooks()) : null;
+const firedChunk = firedMode ? early(import('./fired')) : null;
+const dailyChunk = DAILY ? early(import('./daily')) : null;
+const bossChunk = bossEnabled(firedMode, ERA.modern, params, !!DAILY) ? early(import('./boss')) : null;
+const rideAlongChunk = !firedMode && AREA.route && rideAlongEnabled(gameMode === 'mail', ERA.modern, SITE.brand === 'just', params) ? early(import('./ride-along')) : null;
+const santaDate = santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
+const santaChunk = santaEnabled(firedMode, ERA.modern, params, santaDate, !!DAILY) ? early(import('./santa')) : null;
+const aiDriverChunk = !tourConfig && driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV) ? early(import('./point-tupper-driver')) : null;
+// The pack index needs no manifest either. It never rejects (store.ts), and the line below still waits for it.
+const storeRead = early(initStore(base));
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
   resolveReeves?.(null);
@@ -371,7 +384,7 @@ const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
 resolveSidewalkMid?.(manifest.mid);
 if (__PUBLIC_APP__) offlinePlay(document.getElementById('settings'), document.getElementById('startOver'), offlinePageKey, AREA.id, SITE.brand === 'just', localJust);
 const getJson = async (name: string) => (await fetch(`${base}/${name}`)).json();
-await initStore(base);
+await storeRead.take();
 // Every boot read below needs only the manifest, so all start now, under the same conditions as before. Each line that used
 // to start its read now waits for it there (boot-tasks.ts), so the build order and the failures stay as they were.
 const landmarksRead = AREA.landmarks ? early(getJson('landmarks.json')) : null;
@@ -448,6 +461,7 @@ const churchRoomChunk = churchChunk ? early(import('./interior-church')) : null;
 const churchParcelChunk = ERA.modern && AREA.church && !droneVehicle && !crashMode ? early(import('./church-parcel')) : null;
 const villageChunk = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? early(import('./judique-village')) : null;
 const hawkesburyChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? early(import('./port-hawkesbury')) : null;
+const hawkesburySiteChunk = hawkesburyChunk ? early(import('./port-hawkesbury-site')) : null;
 const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
 const postOfficeChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' && params.get('postOffice') !== '0' ? early(import('./ph-post-office')) : null;
 const creignishHallChunk = ERA.modern && AREA.id === 'cansocauseway' ? early(import('./creignish-hall')) : null;
@@ -455,12 +469,21 @@ const creignishHallChunk = ERA.modern && AREA.id === 'cansocauseway' ? early(imp
 const granvilleGreenChunk = ERA.modern && AREA.hawkesbury && params.get('granville') !== '0' ? early(import('./granville-green')) : null;
 const futurePortHastings = isFuturePortHastings(AREA.id, ERA.modern, mailMode, params);
 const futureInterchangeChunk = futurePortHastings ? early(import('./port-hastings-future')) : null;
+const futureRulesChunk = futurePortHastings ? early(import('./port-hastings-future-rules')) : null;
 const mabouMainChunk = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? early(import('./mabou-main')) : null;
+// Almost every start can smash things: these small parts load beside the land, not after it.
+const smashChunk = smashEligible ? early(Promise.all([
+  import('./gameplay/crash-drive'), import('./gameplay/smash-session'), import('./areas/crash-sites'), import('./areas/roadside-damage'), import('./areas/rail-breaks'),
+])) : null;
+// The stunt park stands in the works yard's field.
+const testParkChunk = AREA.worksYard ? early(import('./stunt-test-park')) : null;
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const hud = document.getElementById('hud')!;
 const bare = params.get('hud') === '0';
 const noHud = bare || !!tourConfig;
+// The aerial map is Just Drive's, behind the MAP button (bigMap below).
+const aerialChunk = SITE.brand === 'just' && !mailMode && !noHud && ERA.modern ? early(import('./aerial-map')) : null;
 if (canCrash && !noHud) crashSetting(crashMode);
 if (noHud) for (const id of ['hud', 'credit', 'gear', 'touch', 'mailButton', 'mailScore', 'shiftHud', 'cameraButton', 'endShift', 'stopHint', 'photoTag', 'photoFlash']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
 
@@ -685,7 +708,8 @@ const churchSite = ERA.modern && AREA.church && params.get('church') !== '0' ? n
 const villageSite = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? new JudiqueVillageSite(manifest.village) : null;
 // Port Hawkesbury (the hardware store front, the dealers, the gas bars, the corner garage, the big lots' furniture): built by
 // hand from the dash cam brief. ?hawkesbury=0 leaves the surveyed boxes and bare lots.
-const hawkesburySite = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? new PortHawkesburySite(manifest.village) : null;
+const hawkesburyPart = hawkesburySiteChunk ? await hawkesburySiteChunk!.take().catch(partFailed) : null;
+const hawkesburySite = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? new hawkesburyPart!.PortHawkesburySite(manifest.village) : null;
 // The old store and tractor yard at Maryville Station Road. ?maryville=0 leaves the surveyed land.
 const maryvilleFeature = ERA.modern && AREA.maryville && params.get('maryville') !== '0'
   ? await maryvilleChunk!.take().catch(partFailed) : null;
@@ -693,6 +717,9 @@ const maryvilleSite = maryvilleFeature ? new maryvilleFeature.MaryvilleStoreSite
 // The invented Port Hood Mail Depot on Highway 19. ?depot=0 leaves the surveyed land.
 const depotFeature = depotChunk ? await depotChunk!.take().catch(partFailed) : null;
 const depotSite = depotFeature ? new depotFeature.DepotSite(manifest.village) : null;
+// Read only behind `futurePortHastings`, which is also what loads them.
+const futureRules = futureRulesChunk ? await futureRulesChunk!.take().catch(partFailed) : null;
+const { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futureRoadOverrides } = futureRules ?? {} as typeof import('./port-hastings-future-rules');
 let mappedBuildings: Building[] = [];
 let littleMabouArt: ReturnType<typeof littleMabouBuildingArt> | undefined;
 // Mabou's main street (the grocery, the post office building and its memorial lawn, the hall, the gas station, the junction
@@ -726,6 +753,8 @@ const bakedBuildingStyles = stylesRead
 // Buildings marked `gone: true` leave no mesh, collision, light, lawn, yard prop, rut, roof animal or service drop.
 // Buildings whose look sets `kind` carry that kind into `properties`, so mail, lawns,
 // lawn ruts, ?lawn=, yard props, lot props, relief, tour scoring and animals all follow the look.
+const looksPack = looksChunk ? await looksChunk!.take().catch(partFailed) : null;
+if (looksPack) registerPropertyLooks(AREA.id, looksPack);
 const propertyLooks = ERA.modern && params.get('looks') !== '0' && surveyedBuildings
   ? applyPropertyLooks(AREA.id, surveyedBuildings, bakedBuildingStyles) : null;
 const goneIds = propertyLooks?.goneIds ?? new Set<number>();
@@ -738,12 +767,15 @@ const porchSite = porchBox ? new PorchSite(porchBox, manifest.village) : null;
 // One house on D.R.'s Lane (Judique) is built by hand with its yard. ?drlane=0 leaves the surveyed box.
 const drLaneBox = ERA.modern && AREA.drLane && params.get('drlane') !== '0' && surveyedActive ? DrLaneSite.find(surveyedActive) : null;
 const drLaneSite = drLaneBox ? new DrLaneSite(drLaneBox, manifest.village) : null;
+const drLaneChunk = drLaneBox ? early(import('./drlane-house')) : null;
 // A house on Prince Street, Port Hawkesbury, is built by hand with its yard. ?prince=0 leaves the surveyed box.
 const princeBox = ERA.modern && AREA.prince && params.get('prince') !== '0' && surveyedActive ? PrinceSite.find(surveyedActive) : null;
 const princeSite = princeBox ? new PrinceSite(princeBox, manifest.village) : null;
+const princeChunk = princeBox ? early(import('./prince-house')) : null;
 // A house on Blackstone Road (Mabou) is built by hand with its outbuildings and yard. ?blackstone=0 leaves the surveyed box.
 const blackstoneBox = ERA.modern && AREA.blackstone && params.get('blackstone') !== '0' && surveyedActive ? BlackstoneSite.find(surveyedActive) : null;
 const blackstoneSite = blackstoneBox ? new BlackstoneSite(blackstoneBox, manifest.village) : null;
+const blackstoneChunk = blackstoneBox ? early(import('./blackstone-house')) : null;
 // Brook Village store and St. John the Baptist Church on Highway 252 (Mabou). ?brookvillage=0 leaves the surveyed boxes.
 const brookVillageBoxes = ERA.modern && AREA.brookVillage && params.get('brookvillage') !== '0' && surveyedActive ? BrookVillageSite.find(surveyedActive) : null;
 const brookVillageSite = brookVillageBoxes ? new BrookVillageSite(brookVillageBoxes, manifest.village) : null;
@@ -819,10 +851,10 @@ const placeRows = {
     roads.roads.map(r => ({ halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + manifest.village[0], manifest.village[1] - z]) })), mappedBuildings, drawnBuildings ?? [])),
   mabouMain: lazyPlaceRow(mabouSite, () => mabouMainChunk!.take().catch(partFailed), (site, part) => new part.MabouMain(site, terrain, LOW, roads.roads)),
   maryville: placeRow(maryvilleSite, site => new maryvilleFeature!.MaryvilleStore(site, terrain, LOW)),
-  drLane: placeRow(drLaneSite, site => new DrLaneHouse(site, terrain, lift, LOW)),
+  drLane: lazyPlaceRow(drLaneSite, () => drLaneChunk!.take().catch(partFailed), (site, part) => new part.DrLaneHouse(site, terrain, lift, LOW)),
   depot: placeRow(depotSite, site => new depotFeature!.PortHoodDepot(site, terrain, LOW, SITE.brand === 'just')),
-  prince: placeRow(princeSite, site => new PrinceHouse(site, terrain, lift, LOW)),
-  blackstone: placeRow(blackstoneSite, site => new BlackstoneHouse(site, terrain, lift, LOW)),
+  prince: lazyPlaceRow(princeSite, () => princeChunk!.take().catch(partFailed), (site, part) => new part.PrinceHouse(site, terrain, lift, LOW)),
+  blackstone: lazyPlaceRow(blackstoneSite, () => blackstoneChunk!.take().catch(partFailed), (site, part) => new part.BlackstoneHouse(site, terrain, lift, LOW)),
   brookVillage: lazyPlaceRow(brookVillageSite, () => brookVillageChunk!.take().catch(partFailed), (site, part) => new part.BrookVillage(site, terrain, lift, LOW)),
   portHoodGas: lazyPlaceRow(portHoodGasSite, () => portHoodGasChunk!.take().catch(partFailed), (site, part) => new part.PortHoodGas(site, terrain, lift, LOW)),
 };
@@ -888,7 +920,8 @@ if (ERA.modern && params.get('paved') !== '0' && (!!manifest.paved || params.get
 if (yardSite) terrain.sites.push(yardSite);
 if (maryvilleSite) terrain.sites.push(maryvilleSite);
 if (depotSite) terrain.sites.push(depotSite);
-const testPark = await createTestPark(terrain, yardSite, LOW, buildingList ?? []);
+const testParkPart = testParkChunk ? await testParkChunk!.take().catch(partFailed) : null;
+const testPark = testParkPart ? await testParkPart.createTestPark(terrain, yardSite, LOW, buildingList ?? []) : null;
 const quarryStuntPark = quarryFeature && quarrySite && ERA.modern
   ? quarryFeature.createQuarryStuntPark(terrain, LOW) : null;
 if (quarryStuntPark) await quarryStuntPark.prepare();
@@ -981,6 +1014,9 @@ if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
 const toWorld = (e: number, n: number) => new THREE.Vector3(e - VE, 0, VN - n);
+// The scene and the land stay at the world's origin. While either of them updated itself, three.js worked out every
+// matrix below it again in every frame. Everything that moves still updates its own.
+freezeLocalTransform(scene); freezeLocalTransform(terrain.group);
 
 // Models use the standard materials, so they need scene lights that agree with the terrain shader.
 const sunLight = new THREE.DirectionalLight(sunColor, 1.0);
@@ -996,7 +1032,7 @@ const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.e
 const grass = grassEnabled ? new (await grassChunk!.take().catch(partFailed)).Grass(terrain, params.get('grass'), grassExcludes) : null;
 if (grass) {
   if (dynamicWeather) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
-  scene.add(grass.group);
+  scene.add(grass.group); freezeLocalTransform(grass.group);
 }
 // Mapped public wharves (today, in the areas that have them); like airport, the dev key exists only there.
 const wharves = ERA.id === 'today' && hasWharves(AREA.id) ? new PublicWharves(AREA.id, terrain, manifest.village, SEA_LEVEL, (buildings ? buildingList ?? [] : []).map(b => b.footprint)) : null;
@@ -1063,7 +1099,7 @@ if (ERA.modern && AREA.ptInfrastructure && !LOW) {
   scene.add(new loaded[0].PointInfrastructure(loaded[1].PT_FEATURES, manifest.village, EXAG, SEA_LEVEL, roads).group);
 }
 // Point Tupper industrial waterfront: power plant stack & boiler house parts, coal yard & conveyors, and marine terminal piers.
-let ptIndustry: { readonly excludesCanopy: (east: number, north: number) => boolean } | null = null;
+let ptIndustry: { readonly excludesCanopy: (east: number, north: number) => boolean; readonly canopyBoxes: readonly CanopyBox[] } | null = null;
 if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
   const { PointTupperIndustry } = await ptIndustryChunk!.take().catch(partFailed);
   const builtPtIndustry = new PointTupperIndustry(manifest.village, EXAG, SEA_LEVEL, LOW, nightLook !== null, !!stockpiles);
@@ -1071,16 +1107,16 @@ if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
   scene.add(builtPtIndustry.group);
   if (import.meta.env.DEV) expose({ ptIndustry: builtPtIndustry }, false);
 }
-if (stockpiles || causewaySite || canalLockSite || troyTrailheadSite || waterTowers || ptIndustry || futureInterchange) {
-  terrain.canopyExcludes = (e, n) =>
-    (stockpiles !== null && stockpiles.excludes(e, n))
-    || (causewaySite !== null && causewaySite.excludesCanopy(e, n))
-    || (canalLockSite !== null && canalLockSite.excludesCanopy(e, n))
-    || (troyTrailheadSite !== null && troyTrailheadSite.excludesTree(e, n))
-    || (waterTowers !== null && waterTowers.excludesCanopy(e, n))
-    || (ptIndustry !== null && ptIndustry.excludesCanopy(e, n))
-    || (futureInterchange !== null && futureInterchange.excludesTree(e, n));
-}
+// A new rule needs boxes that hold all the land it clears: it is asked nowhere else.
+terrain.canopyExcludes = composeCanopyRules([
+  stockpiles && { boxes: stockpiles.boxes, test: stockpiles.excludes },
+  causewaySite && { boxes: [mapCanopyBox(causewaySite.riprapBox, manifest.village)], test: causewaySite.excludesCanopy },
+  canalLockSite && { boxes: [mapCanopyBox(canalLockSite.box, manifest.village)], test: canalLockSite.excludesCanopy },
+  troyTrailheadSite && { boxes: [mapCanopyBox(troyTrailheadSite.box, manifest.village)], test: troyTrailheadSite.excludesTree },
+  waterTowers && { boxes: waterTowers.canopyBoxes, test: waterTowers.excludesCanopy },
+  ptIndustry && { boxes: ptIndustry.canopyBoxes, test: ptIndustry.excludesCanopy },
+  futureInterchange && { boxes: [FUTURE_PH.boundsEN], test: futureInterchange.excludesTree },
+]);
 
 const history = historyLand ? await (async () => {
   await terrain.readCover();
@@ -1122,7 +1158,7 @@ const props = await (async () => {
   try {
     const read = await propsRead.take();
     // The service drops of the boxes Port Hawkesbury, Prince Street and Mabou's main street replace end on their models, not in the air.
-    const placed = hawkesburySite && Array.isArray(read.serviceDrops) ? { ...read, serviceDrops: aimDrops(read.serviceDrops) } : read;
+    const placed = hawkesburyPart && Array.isArray(read.serviceDrops) ? { ...read, serviceDrops: hawkesburyPart.aimDrops(read.serviceDrops) } : read;
     const withPrince = princeSite && Array.isArray(placed.serviceDrops) ? { ...placed, serviceDrops: princeSite.aimDrops(placed.serviceDrops) } : placed;
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;
@@ -1280,6 +1316,9 @@ if (lotProps) scene.add(lotProps.group);
 // The standalone drone keeps the car entry underneath (a hidden, zero-mesh rig): a saved bike or horse ride cannot
 // drive an empty rig.
 let garageEntry = droneVehicle || tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode), vehicleSpec = garageEntry.spec;
+// The trailer and the vehicles it carries: both gates are read again where they are built (below).
+const towingChunk = ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.get('trailer') ?? '') ? early(import('./towing')) : null;
+const fleetChunk = towingChunk && fleetEnabled(garageEntry, params, !mailMode, ERA.modern) ? early(import('./fleet')) : null;
 // A vehicle whose model is a file (the mail car): its download began at the top of this file. A load that fails must
 // never stop the game: the entry builds its fallback, and a rejection is swallowed here.
 const gt = crashMode || highway19?.gt ? await import('./gameplay/gt') : null;
@@ -1490,7 +1529,7 @@ if (roads.guardrails) registerRailContacts(fleetContacts, soloContacts, roads.gu
 fleetContacts.add({ resolve: () => {}, allows: body =>
   insidePlayable(body.x, body.z, vehicle.bounds, vehicle.boundsExtension, body.spec.envelope.reach) });
 // LOW (phones) builds the AI from the parked display models, without the car.
-const aiDriver = !tourConfig && driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV) ? new PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW) : null;
+const aiDriver = aiDriverChunk ? new (await aiDriverChunk!.take().catch(partFailed)).PointTupperDriver(roads, terrain, fleetContacts, garageEntry.id, SEA_LEVEL, Math.random, undefined, LOW) : null;
 if (aiDriver) scene.add(aiDriver.group);
 // Get Fired's Boss (boss.ts), or in mail play the ride-along Boss (ride-along.ts), is built further down, with the run
 // it watches; the physics below already serve it.
@@ -1726,9 +1765,7 @@ const trafficWanted = crashMode ? true : highway19 ? !highway19.gt : params.get(
 const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted && !futurePortHastings ? new AmbientTraffic(roads, terrain, LOW) : null;
 let smashing: import('./gameplay/smash-session').SmashSession | null = null;
 if (smashEligible) {
-  const [{ CrashDrive }, { SmashSession }, { CrashSites }, { RoadsideDamage }, { RailBreaks }] = await Promise.all([
-    import('./gameplay/crash-drive'), import('./gameplay/smash-session'), import('./areas/crash-sites'), import('./areas/roadside-damage'), import('./areas/rail-breaks'),
-  ]);
+  const [{ CrashDrive }, { SmashSession }, { CrashSites }, { RoadsideDamage }, { RailBreaks }] = await smashChunk!.take().catch(partFailed);
   const drive = new CrashDrive(vehicle,scene,LOW,!noHud,crashMode,(x,z)=>terrain.heightAt(x,z));
   const roadside = new RoadsideDamage(terrain,trees,props,roadSigns,streetLanterns,drive);
   drive.roadside = roadside;
@@ -1787,6 +1824,8 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []),
       ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
   });
+  // On touch devices, let input and painting run before building the yard meshes.
+  if (touchDevice) await nextTask();
   yardProps = new YardProps(yardList, terrain, LOW || touchDevice);
   // Yards belong to every mail shift. In free driving they follow the switch.
   if (!mailMode) yardProps.enabled = () => !!vehicle.crashDrive;
@@ -1831,7 +1870,9 @@ resets[resetSlot.roadAnimals] = () => roadAnimals?.reset();
 // Built after the fish truck, painter and school bus: shift.roadside order is HUD priority, and theirs comes first.
 if (roadAnimals) scene.add(roadAnimals.group);
 if (import.meta.env.DEV) expose({ roadAnimals });
+const fleetPart = fleetChunk ? await fleetChunk!.take().catch(partFailed) : null;
 if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.get('trailer') ?? '')) {
+  const { Towing, trailerHelpSetting } = await towingChunk!.take().catch(partFailed);
   if (!mailMode && roadScene) fleetContacts.add({ resolve: body => { if (roadScene.rules.enabled) pushOut(body, roadScene.placementSolids, true); } });
   // Without the fleet the trailer meets the same solid sites as the truck: soloContacts.
   const contacts = quarry || fleetEnabled(garageEntry, params, !mailMode, ERA.modern) ? fleetContacts : soloContacts;
@@ -1840,7 +1881,7 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
   trailerHelpSetting(towing, document.getElementById('settings'), document.getElementById('startOver'));
   if (import.meta.env.DEV) expose({ towing });
   if (fleetEnabled(garageEntry, params, !mailMode, ERA.modern) && towing.attached) {
-    fleet = new Fleet(vehicle, towing, terrain, roads, scene, LOW, member => {
+    fleet = new fleetPart!.Fleet(vehicle, towing, terrain, roads, scene, LOW, member => {
       garageEntry = member.entry; vehicleSpec = member.entry.spec; car = member.rig; vehicle = member.vehicle;
       night?.setCar(car);
       if (terrain.paved) terrain.paved.car = getDrivenVehicle();
@@ -1863,6 +1904,14 @@ if (import.meta.env.DEV && night) expose({ night });   // for tools/night-shots.
 const churchRoom = churchSite ? await churchRoomChunk!.take().catch(partFailed) : null;
 const depotRoom = depotRoomChunk ? await depotRoomChunk!.take().catch(partFailed) : null;
 const counterRoom = counterRoomChunk ? await counterRoomChunk!.take().catch(partFailed) : null;
+// Taken here and built far below, in their old order. The keys and buttons in between read what is made after them, so
+// the boot must not wait there.
+const firedPart = firedChunk ? await firedChunk!.take().catch(partFailed) : null;
+const dailyPart = dailyChunk ? await dailyChunk!.take().catch(partFailed) : null;
+const bossPart = bossChunk ? await bossChunk!.take().catch(partFailed) : null;
+const rideAlongPart = rideAlongChunk ? await rideAlongChunk!.take().catch(partFailed) : null;
+const santaPart = santaChunk ? await santaChunk!.take().catch(partFailed) : null;
+const aerialPart = aerialChunk ? await aerialChunk!.take().catch(partFailed) : null;
 const bossLook = readBossLook(params);
 let depotRoomLoaded: typeof import('./interior-depot') | null = depotRoom;
 const ensureDepotRoom = async () => depotRoomLoaded ??= await import('./interior-depot');
@@ -3186,7 +3235,7 @@ const dailySupply = DAILY ? supplyFor(DAILY, { boxes: !!props?.mail.length,
   lawns: properties.some(b => b.kind === 'house'), relief: relief instanceof Relief, painter: !!roadScene?.painter.enabled, fish: !!roadScene?.rules.enabled }) : null;
 const drawn: Square[] | null = DAILY && dailySupply ? drawCard(DAILY.seed, dailySupply) : null;
 const dailySquares = drawn?.length === CARD_SIZE ? drawn : null;
-const fired = firedMode && shift instanceof Shift && endings instanceof Endings ? new FiredRun(shift, endings, touchDevice, () => pause.resetClock(),
+const fired = firedPart && shift instanceof Shift && endings instanceof Endings ? new firedPart.FiredRun(shift, endings, touchDevice, () => pause.resetClock(),
   DAILY && dailySquares ? { limit: DAILY.limit, onEnd: end => daily?.finish(end) } : {}) : null;
 const mailCannonFeedback = shift instanceof Shift ? new MailCannonFeedback(shift.score, !bare, fired ? e => fired.awardOf(e) : undefined) : null;
 if (import.meta.env.DEV) expose({ mailCannonFeedback }, false);
@@ -3209,15 +3258,15 @@ cattleRustling = animals && !tourConfig && !droneVehicle ? new CattleRustling({
 resets[resetSlot.cattle] = () => cattleRustling?.reset();
 if (fleet && cattleRustling) fleet.externalDeckBusy = () => cattleRustling!.trailerOccupied;
 if (import.meta.env.DEV) expose({ cattleRustling }, false);
-if (fired && DAILY && dailySquares && shift instanceof Shift && endings instanceof Endings) daily = new DailyRun(DAILY, dailySquares, AREA.name, shift, fired, endings, () => pause.resetClock(), dailySupply);
+if (fired && dailyPart && DAILY && dailySquares && shift instanceof Shift && endings instanceof Endings) daily = new dailyPart.DailyRun(DAILY, dailySquares, AREA.name, shift, fired, endings, () => pause.resetClock(), dailySupply);
 if (fired && bare) document.getElementById('firedHud')!.style.display = 'none';
 // The Boss: Get Fired only, one car, single player only (bossLive); ?boss=0 leaves it out. Buildings block its sight.
 // Mail play (not Get Fired, so not Today's run; never Just Drive): the Boss rides along on about one day in four, the
 // same days for everybody (ride-along-rules.ts); on other days it stays hidden and sees nothing. ?boss=0 or ?rideAlong=0.
-boss = fired && bossEnabled(firedMode, ERA.modern, params, !!DAILY)
-  ? new Boss(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, bossSight(), vehicle, touchDevice)
-  : !firedMode && shift instanceof Shift && AREA.route && rideAlongEnabled(gameMode === 'mail', ERA.modern, SITE.brand === 'just', params)
-    ? new RideAlong(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift, bossSight(), vehicle, touchDevice, params, props) : null;
+boss = fired && bossPart
+  ? new bossPart.Boss(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, bossSight(), vehicle, touchDevice)
+  : rideAlongPart && shift instanceof Shift
+    ? new rideAlongPart.RideAlong(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift, bossSight(), vehicle, touchDevice, params, props) : null;
 // The traffic keeps its distance from every AI car on the road; one shared list, refilled each frame.
 const aiCars: Vehicle[] = [];
 if (boss) {
@@ -3231,9 +3280,8 @@ if (boss) {
   }
 }
 // Generic Santa in Get Fired during the Christmas season (1 Dec to 6 Jan) or ?santa=1. Never in plain mail play, Today's run or Just Drive.
-const santaDate = santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
-santa = fired && santaEnabled(firedMode, ERA.modern, params, santaDate, !!DAILY)
-  ? new SantaDriver(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, vehicle) : null;
+santa = fired && santaPart
+  ? new santaPart.SantaDriver(roads, terrain, fleetContacts, SEA_LEVEL, LOW, shift as Shift, fired, vehicle) : null;
 if (santa) {
   scene.add(santa.group);
   if (ambientTraffic) {
@@ -3390,7 +3438,7 @@ if (restoredCrossingMp && multiplayer) {
 }
 if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasStarted && document.getElementById('title')?.hidden === false && !document.getElementById('settings')?.classList.contains('open') && document.getElementById('titleLegal')?.hidden !== false && !document.activeElement?.matches('input,textarea,select'));
 // A ride-along day says so on the start card.
-if (title && boss instanceof RideAlong) boss.announce(document.getElementById('titleCard'));
+if (title && rideAlongPart && boss instanceof rideAlongPart.RideAlong) boss.announce(document.getElementById('titleCard'));
 if (title && !bare) mountTitleModeSwitch(document.getElementById('titleCard'), modeSwitchCtx);
 if (title && !bare && showFuturePortHastingsControls(AREA.id, ERA.modern, mailMode, futurePortHastings)) {
   const card = document.getElementById('titleCard');
@@ -3446,7 +3494,7 @@ if (titleCardEl) {
 }
 if (import.meta.env.DEV) expose({ highwayCams }, false);
 // Cemeteries stay drawn in the 3D scene and quiet for scoring, not in the Places list.
-const stuntPlaces = testPark ? testParkPlaces(testPark, manifest.village)
+const stuntPlaces = testParkPart && testPark ? testParkPart.testParkPlaces(testPark, manifest.village)
   : quarryStuntPark ? quarryFeature?.quarryCoursePlaces() ?? [] : [];
 function resetToRoad(): void {
   if (bullPaint?.busy) return;
@@ -3521,7 +3569,7 @@ const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, pl
     const token = fleet?.deckWaitToken;
     return jumpToPlace(x, z, heading) || fleet?.deckWaitToken !== token;
   },
-}, SITE.brand === 'just' ? vehicle : undefined) : null;
+}, SITE.brand === 'just' ? vehicle : undefined, aerialPart?.AerialMap) : null;
 if (bigMap && placesUI) {
   bigMap.phoneTop = false;
   placesUI.mapButton(() => bigMap.open(null));
@@ -4862,3 +4910,5 @@ if (import.meta.env.DEV && ['ferry', 'train'].includes(params.get('test') ?? '')
   expose({ ferry }, false);
 }
 requestAnimationFrame(frame);
+// The first touch-help step needs the junction index. Build it in its own task after the first frame, not during the load.
+if (touchDevice) requestAnimationFrame(() => { void nextTask().then(() => DrivingHelp.for(roads)); });

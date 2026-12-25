@@ -5,6 +5,7 @@ import type { Evidence, Subject } from './evidence';
 import { buildingSites, type Building } from './buildings';
 import type { Road, RoadHit, Roads } from './roads';
 import { readFile } from './store';
+import { terrainPixels } from './terrain-png';
 import type { Terrain } from './terrain';
 import type { Vehicle } from './vehicle';
 
@@ -602,11 +603,7 @@ export class Animals {
       steps.push({ p, points: [[p.x - rx * reach, p.z - rz * reach], [p.x + rx * reach, p.z + rz * reach], [p.x, p.z]] });
     }
     const keys = [...new Set(steps.flatMap(step => step.points.map(([x, z]) => cell(x, z).key)))].filter(key => m.levels['8']?.includes(key));
-    const decode = async (key: string) => {
-      const bmp = await createImageBitmap(await readFile(this.terrain.base, `8/${key}.png`), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-      const cv = new OffscreenCanvas(257, 257), ctx = cv.getContext('2d', { willReadFrequently: true })!;
-      ctx.drawImage(bmp, 0, 0); bmp.close(); return ctx.getImageData(0, 0, 257, 257).data;
-    };
+    const decode = async (key: string) => terrainPixels(await readFile(this.terrain.base, `8/${key}.png`));
     // Four reads at a time. A failed read gets one more try; a second failure stops the start (main.ts shows Retry),
     // and no reader starts another read after it.
     let next = 0, failed = false;
