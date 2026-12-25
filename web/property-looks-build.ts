@@ -2,7 +2,7 @@ import type { Plugin } from 'vite';
 
 /**
  * The looks files name the road and the road group of every building. Only reviews and coverage reports read
- * those names; the game drops them (applyPropertyLookPack in src/property-looks.ts). So the published build
+ * those names; the game drops them (applyPropertyLookPack in src/property-looks-apply.ts). So the published build
  * leaves them out, and a player does not download them. The source files keep them.
  */
 export function leanPropertyLooks(source: string): string {
