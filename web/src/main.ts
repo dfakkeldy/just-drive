@@ -4860,6 +4860,9 @@ if (import.meta.env.DEV) expose({ get skySunPaths() { return skySunPaths; } }, f
 if (!bare && LOW && farPack) farPhoneSetting(advancedSection(document.getElementById('settings'), document.getElementById('startOver'), touchDevice), farPhone.choice, farPhone.fromUrl, touchDevice);
 const graphics = document.getElementById('graphics');
 if (graphics) (document.getElementById('advanced') ?? advancedSection(document.getElementById('settings'), document.getElementById('startOver'), touchDevice))?.append(graphics);
+// A cover file that has arrived is on the first land drawn, so wait here for its bitmap. Edge and Chrome decode it off the
+// main thread. WebKit does not. It loads the cover as an <img> with no bitmap, so it has nothing to wait for.
+if (terrain.coverDecoding) await terrain.coverDecoding;
 resize();
 document.getElementById('boot')?.remove();
 // Finalize all initial material hooks before their first compile. Activation only flips a uniform.
