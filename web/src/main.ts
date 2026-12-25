@@ -361,8 +361,6 @@ const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridge
 // so the download starts here, before the manifest read.
 const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene'), import('./eras/era-road-restore')])) : null;
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
-// The pack index needs no manifest either. It never rejects (store.ts), and the line below still waits for it.
-const storeRead = early(initStore(base));
 // So have the features that only some starts build. Each gate here is the gate of the line below that builds the feature.
 // The dash-cam looks are one chunk for each area. ?looks=0 reads them too: a building that is gone is never solid.
 const looksPacks = import.meta.glob<AreaPropertyLooks>('./property-looks/*.json', { import: 'default' });
@@ -375,6 +373,8 @@ const rideAlongChunk = !firedMode && AREA.route && rideAlongEnabled(gameMode ===
 const santaDate = santaSeasonDate(weather.date, params, isTestVisit(params), atlanticDate(new Date()));
 const santaChunk = santaEnabled(firedMode, ERA.modern, params, santaDate, !!DAILY) ? early(import('./santa')) : null;
 const aiDriverChunk = !tourConfig && driverEnabled(AREA.id, ERA.modern, params, import.meta.env.DEV) ? early(import('./point-tupper-driver')) : null;
+// The pack index needs no manifest either. It never rejects (store.ts), and the line below still waits for it.
+const storeRead = early(initStore(base));
 const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   resolveSidewalkMid?.(undefined);
   resolveReeves?.(null);
