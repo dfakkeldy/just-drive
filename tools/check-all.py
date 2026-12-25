@@ -81,6 +81,7 @@ class DependencyScan:
     def __init__(self, root):
         self.root = root
         self.cache = {}
+        self.lookups = {}
 
     def references(self, text, parent):
         # Expand the simple literal shell loops used by bundled-check wrappers.
@@ -101,17 +102,24 @@ class DependencyScan:
         specs += re.findall(r"\bRUN=['\"]?([\w.-]+\.mjs)", expanded)
         specs += re.findall(r"['\"]([\w./-]+)['\"]", expanded)
         found = set()
-        for spec in specs:
-            candidates = [parent/spec, self.root/spec, self.root/'tools'/spec]
-            if not Path(spec).suffix:
-                candidates += [Path(str(path)+suffix) for path in candidates for suffix in ('.mjs','.py','.sh')]
-            if spec.startswith('./tools/'): candidates.append(self.root/spec[2:])
-            for path in candidates:
-                path = Path(os.path.normpath(path))
-                try: relative = path.relative_to(self.root)
-                except ValueError: continue
-                if relative.parts and relative.parts[0] == 'tools' and path.is_file(): found.add(relative.as_posix())
+        for spec in set(specs):
+            key = (parent, spec)
+            if key not in self.lookups:
+                self.lookups[key] = tuple(self.resolve(parent, Path(spec)))
+            found.update(self.lookups[key])
         return found
+
+    def resolve(self, parent, spec):
+        # Only files inside tools/ can be dependencies. Most literals name no file.
+        tools = self.root / 'tools'
+        prefix = str(tools) + os.sep
+        extensions = ('',) if spec.suffix else ('', '.mjs', '.py', '.sh')
+        for folder in {parent, self.root, tools}:
+            base = str(folder / spec)
+            for extension in extensions:
+                path = os.path.normpath(base + extension)
+                if path.startswith(prefix) and os.path.isfile(path):
+                    yield Path(path).relative_to(self.root).as_posix()
 
     def command(self, command):
         pending = list(self.references(command, self.root))
@@ -203,8 +211,6 @@ def main():
         return 1
     unknown = sorted(set(args.only) - set(names))
     if unknown: parser.error('unknown check(s): ' + ', '.join(unknown))
-    scan = DependencyScan(ROOT)
-    dependencies = {c['name']: scan.command(c['command']) for c in checks}
     paths = list(args.paths)
     if args.changed:
         for diff in (['origin/main...'], [], ['--cached']):
@@ -224,6 +230,11 @@ def main():
     prose = [p for p in paths if no_check_needed(p)]
     for path in prose: print('NO CHECK NEEDED ' + path)
     paths = [p for p in paths if p not in prose]
+    # The scan can only emit tools/ paths. A direct selection, or a change
+    # outside tools/, needs only the registry, startup rules and globs.
+    scan = DependencyScan(ROOT)
+    need_deps = any(p.startswith('tools/') for p in paths)
+    dependencies = {c['name']: scan.command(c['command']) if need_deps else () for c in checks}
     uncovered = [p for p in paths if not any(covers(c, p, dependencies) for c in checks)]
     for path in uncovered: print('NO CHECK COVERS ' + path)
     if any(startup_path(p) for p in paths): print('browser start-up changed: run --browser')
