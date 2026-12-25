@@ -23,6 +23,13 @@ const failures = [], rows = []; const startedAt = Date.now();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 function bootstrap() {
   localStorage.clear();
+  // A one-byte canvas readback error in a 257 x 257 height tile can raise a spike in the road.
+  window.tileReadbacks = 0;
+  const proto = OffscreenCanvasRenderingContext2D.prototype, read = proto.getImageData;
+  proto.getImageData = function (...args) {
+    if (this.canvas.width === 257 && this.canvas.height === 257) window.tileReadbacks++;
+    return read.apply(this, args);
+  };
   const raf = requestAnimationFrame.bind(window);
   window.__g9RAF = { frame: null, id: 0 };
   window.requestAnimationFrame = callback => {
@@ -350,6 +357,7 @@ async function runMode(input) {
     let reference;
     await part('a',async()=>{
       await p.pose(0,0);await p.settle(90);
+      assert.equal(await p.read('window.tileReadbacks'), 0, 'terrain data must bypass canvas readback');
       reference=await p.read("g9.picture('village-reference')");await p.read("g9.picture('method-repeat')");
       assert.equal(await p.read("g9.diff('village-reference','method-repeat')"),0,'two stationary captures must match before testing eviction');
       if(!low){await p.pose(618976-624271,5103301-5109274,3,true,180,-8);await p.settle(80);await p.read("g9.picture('coast-reference')");await p.pose(0,0);await p.settle();}

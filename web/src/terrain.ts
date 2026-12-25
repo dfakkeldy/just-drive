@@ -11,6 +11,7 @@ import { eraRoadField } from './era';
 import { weatherTerrainFragment } from './weather-surfaces';
 import { MIRROR_TERRAIN_VERT, TERRAIN_FRAG, TERRAIN_VERT, WATER_MASK_FRAG } from './shaders';
 import { readFile } from './store';
+import { terrainPixels } from './terrain-png';
 import { updateCoastView } from './coast-view';
 import { coastRecessUniforms, quarryGypsumFill, QUARRY_GRAVEL_FILL, RECESSES, type RockSite } from './coast-site';
 import { BROOK_SAMPLE, brookBlend, brookDistance, brookField, Streams } from './streams';
@@ -136,23 +137,12 @@ interface Grid { index: THREE.BufferAttribute; uvs: THREE.BufferAttribute }
 interface MirrorSave { tile: Tile | null; mesh: THREE.Mesh | null; visible: boolean; hide: THREE.Vector4; geometry: THREE.BufferGeometry | null; material: THREE.Material | THREE.Material[] | null }
 type MirrorHeld = { [K in keyof MirrorSave]: NonNullable<MirrorSave[K]> };
 
-let pngCtx: OffscreenCanvasRenderingContext2D | null = null;
 async function readPng(base: string, path: string): Promise<Uint8ClampedArray> {
-  const bmp = await createImageBitmap(await readFile(base, path), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const ctx = pngCtx ??= new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true })!;
-  ctx.clearRect?.(0, 0, S, S);
-  ctx.drawImage(bmp, 0, 0);
-  bmp.close();
-  return ctx.getImageData(0, 0, S, S).data;
+  return terrainPixels(await readFile(base, path));
 }
 
 async function readDirectPng(base: string, path: string): Promise<Uint8ClampedArray> {
-  const bmp = await createImageBitmap(await readFile(base, path, true), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const ctx = pngCtx ??= new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true })!;
-  ctx.clearRect?.(0, 0, S, S);
-  ctx.drawImage(bmp, 0, 0);
-  bmp.close();
-  return ctx.getImageData(0, 0, S, S).data;
+  return terrainPixels(await readFile(base, path, true));
 }
 
 /** Source descriptor for a fine tile borrowed from an adjoining baked area across a crossing line. */
