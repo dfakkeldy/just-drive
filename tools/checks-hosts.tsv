@@ -467,4 +467,5 @@ smash-browser	unproven	no	Hardware WebGL with the Mabou land and a touch viewpor
 gt-view-browser	unproven	no	Hardware WebGL with the Mabou land and a touch viewport.
 boot-tasks	portable	no	Pure Node check of the early boot reads and the lazy junction index; no land data needed
 first-download	portable	yes	Pure Node import graph of the game's source; no land data needed
+terrain-worker	portable	yes	Pure Node check of the tile worker in a real thread; no land data needed
 canopy-rules	portable	yes	Pure Node check; without data/baked the causeway riprap and stockpile rules are not built and the rest run

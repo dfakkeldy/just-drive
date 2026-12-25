@@ -3,12 +3,13 @@
 // Read the bake's non-interlaced, 8-bit RGB samples directly.
 const SIDE = 257;
 
-function paeth(left: number, up: number, corner: number): number {
-  const a = Math.abs(up - corner), b = Math.abs(left - corner), c = Math.abs(left + up - 2 * corner);
-  return a <= b && a <= c ? left : b <= c ? up : corner;
-}
-
+/** The page runs this, and the worker runs the same text (see startWorker). So it uses nothing from outside itself. */
 async function decode(blob: Blob): Promise<Uint8ClampedArray> {
+  const SIDE = 257;
+  const paeth = (left: number, up: number, corner: number): number => {
+    const a = Math.abs(up - corner), b = Math.abs(left - corner), c = Math.abs(left + up - 2 * corner);
+    return a <= b && a <= c ? left : b <= c ? up : corner;
+  };
   const data = new DataView(await blob.arrayBuffer());
   if (data.byteLength < 33 || data.getUint32(0) !== 0x89504e47 || data.getUint32(4) !== 0x0d0a1a0a ||
       data.getUint32(8) !== 13 || data.getUint32(12) !== 0x49484452 ||
@@ -66,9 +67,75 @@ async function decode(blob: Blob): Promise<Uint8ClampedArray> {
   return pixels;
 }
 
+/** The worker's whole program. It says 'ready' only when it can unpack a tile. */
+function tileWorker(read: typeof decode): void {
+  const scope = self as unknown as { onmessage: (event: MessageEvent<{ id: number; blob: Blob }>) => void;
+    postMessage: (message: unknown, transfer?: Transferable[]) => void; close: () => void };
+  if (typeof DecompressionStream === 'undefined') return scope.close();
+  scope.onmessage = async ({ data: { id, blob } }) => {
+    let pixels: Uint8ClampedArray | undefined;
+    try { pixels = await read(blob); } catch { /* No pixels: the page reads this tile itself and gets the error. */ }
+    scope.postMessage({ id, pixels }, pixels ? [pixels.buffer as ArrayBuffer] : []);
+  };
+  scope.postMessage('ready');
+}
+
+// One worker for the life of the page. undefined: not started yet. null: there is none, and the page reads every tile.
+let worker: Worker | null | undefined;
+let program = '', ready = false, asked = 0, silent = 0, clock: ReturnType<typeof setInterval> | undefined;
+// The tiles the worker has now. The page keeps each file until its answer, so no tile is lost with the worker.
+const waiting = new Map<number, { blob: Blob; done: (pixels: Uint8ClampedArray | Promise<Uint8ClampedArray>) => void }>();
+
+/** The worker failed. The page reads the tiles it still had, and every later one. */
+function dropWorker(): void {
+  worker?.terminate();
+  worker = null; ready = false;
+  URL.revokeObjectURL(program);
+  clearInterval(clock); clock = undefined;
+  const left = [...waiting.values()];
+  waiting.clear();
+  for (const { blob, done } of left) done(decode(blob));
+}
+
+/** Made from text, like the sidewalk worker: no file to download, to keep offline or to copy into a build. */
+function startWorker(): void {
+  program = URL.createObjectURL(new Blob([`(${tileWorker})(${decode})`], { type: 'text/javascript' }));
+  try { worker = new Worker(program); } catch { dropWorker(); return; }
+  worker.onmessage = ({ data }: MessageEvent<'ready' | { id: number; pixels?: Uint8ClampedArray }>) => {
+    silent = 0;
+    if (data === 'ready') { ready = true; URL.revokeObjectURL(program); return; }
+    const tile = waiting.get(data.id);
+    if (!tile) return;
+    waiting.delete(data.id);
+    if (data.pixels?.length === SIDE * SIDE * 4) tile.done(data.pixels);
+    // A bad tile fails here too, with its own error. If the page can read it, the fault is the worker's.
+    else tile.done(decode(tile.blob).then(pixels => { dropWorker(); return pixels; }));
+  };
+  // Unhandled, a worker's error goes on to the page, and page-state.ts would call it a failed start.
+  worker.onerror = event => { event.preventDefault(); dropWorker(); };
+  worker.onmessageerror = dropWorker;
+}
+
+function askWorker(blob: Blob): Promise<Uint8ClampedArray> {
+  return new Promise(done => {
+    const id = ++asked;
+    waiting.set(id, { blob, done });
+    // A worker can also stop without an error: give up after four seconds of silence with a tile waiting.
+    clock ??= setInterval(() => {
+      if (!waiting.size) { clearInterval(clock); clock = undefined; silent = 0; }
+      else if (++silent > 3) dropWorker();
+    }, 1000);
+    try { worker!.postMessage({ id, blob }); } catch { dropWorker(); }
+  });
+}
+
 let context: OffscreenCanvasRenderingContext2D | null = null;
 export async function terrainPixels(blob: Blob): Promise<Uint8ClampedArray> {
-  if (typeof window !== 'undefined' && window.DecompressionStream) return decode(blob);
+  if (typeof window !== 'undefined' && window.DecompressionStream) {
+    if (worker === undefined) startWorker();
+    // Until the worker is ready the page reads the tiles, so a start never waits for a worker.
+    return ready ? askWorker(blob) : decode(blob);
+  }
 
   // Keep the bitmap reader for older browsers and non-browser image adapters.
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
