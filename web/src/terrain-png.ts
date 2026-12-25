@@ -82,7 +82,7 @@ function tileWorker(read: typeof decode): void {
 
 // One worker for the life of the page. undefined: not started yet. null: there is none, and the page reads every tile.
 let worker: Worker | null | undefined;
-let program = '', ready = false, asked = 0, silent = 0, clock: ReturnType<typeof setInterval> | undefined;
+let program = '', ready = false, asked = 0, silent = 0, beat = 0, clock: ReturnType<typeof setInterval> | undefined;
 // The tiles the worker has now. The page keeps each file until its answer, so no tile is lost with the worker.
 const waiting = new Map<number, { blob: Blob; done: (pixels: Uint8ClampedArray | Promise<Uint8ClampedArray>) => void }>();
 
@@ -99,8 +99,10 @@ function dropWorker(): void {
 
 /** Made from text, like the sidewalk worker: no file to download, to keep offline or to copy into a build. */
 function startWorker(): void {
-  program = URL.createObjectURL(new Blob([`(${tileWorker})(${decode})`], { type: 'text/javascript' }));
-  try { worker = new Worker(program); } catch { dropWorker(); return; }
+  try {
+    program = URL.createObjectURL(new Blob([`(${tileWorker})(${decode})`], { type: 'text/javascript' }));
+    worker = new Worker(program);
+  } catch { dropWorker(); return; }
   worker.onmessage = ({ data }: MessageEvent<'ready' | { id: number; pixels?: Uint8ClampedArray }>) => {
     silent = 0;
     if (data === 'ready') { ready = true; URL.revokeObjectURL(program); return; }
@@ -121,10 +123,16 @@ function askWorker(blob: Blob): Promise<Uint8ClampedArray> {
     const id = ++asked;
     waiting.set(id, { blob, done });
     // A worker can also stop without an error: give up after four seconds of silence with a tile waiting.
-    clock ??= setInterval(() => {
-      if (!waiting.size) { clearInterval(clock); clock = undefined; silent = 0; }
-      else if (++silent > 3) dropWorker();
-    }, 1000);
+    // A late second hardly counts. The page itself was busy then, and Safari runs this clock before the answers that wait.
+    if (clock === undefined) {
+      beat = performance.now();
+      clock = setInterval(() => {
+        const late = performance.now() - beat > 1050;
+        beat = performance.now();
+        if (!waiting.size) { clearInterval(clock); clock = undefined; silent = 0; }
+        else if ((silent += late ? 0.1 : 1) > 3) dropWorker();
+      }, 1000);
+    }
     try { worker!.postMessage({ id, blob }); } catch { dropWorker(); }
   });
 }
