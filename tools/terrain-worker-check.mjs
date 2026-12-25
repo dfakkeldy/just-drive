@@ -38,7 +38,7 @@ const BAD = [GOOD[5].subarray(0, -2), tile(() => 0, 1, raw => { raw[ROW] = 5; })
 
 // ---- the stand-in ----
 const NativeStream = globalThis.DecompressionStream, nativeInterval = globalThis.setInterval, nativeRevoke = URL.revokeObjectURL;
-let made, pageReads, revoked, tick, now = 0;
+let made, pageReads, revoked, tick;
 /** `plan` breaks the worker: refuse, error, mute, blind (no DecompressionStream), diesAfter, stopsAfter, faultAfter, short, garbled, unsendable, hold. */
 function standIn(plan) {
   return class {
@@ -109,9 +109,8 @@ async function page(text, plan) {
   globalThis.window = plan.noStream ? {} : { DecompressionStream: globalThis.DecompressionStream };
   URL.revokeObjectURL = url => { revoked++; nativeRevoke.call(URL, url); };
   if (plan.none) delete globalThis.Worker; else globalThis.Worker = standIn(plan);
-  // The page's clock is turned by hand: tick() is one second in which nothing came, tick(ms) one that came late.
-  performance.now = () => now;
-  globalThis.setInterval = f => { assert.equal(tick, null, 'one clock at a time'); tick = (ms = 1000) => { now += ms; f(); }; return 1; };
+  // The page's clock is turned by hand: tick() is one tenth of a second in which nothing came.
+  globalThis.setInterval = (f, ms) => { assert.equal(tick, null, 'one clock at a time'); assert.equal(ms, 100, 'a short tick'); tick = f; return 1; };
   globalThis.clearInterval = () => { tick = null; };
   return (await import('data:text/javascript,' + encodeURIComponent(`${code}\n//${copies++}`))).terrainPixels;
 }
@@ -147,7 +146,7 @@ const CASES = {
     assert.equal(made.length, 1, 'one worker');
     assert.equal(revoked, 1, 'the address of the program is given back');
   },
-  // The published build (Vite) does not put constants in place as esbuild's minifier does, so the text must also work as written.
+  // esbuild's minifier puts constants in place, and that can hide a name from outside. Another build may not do so.
   async 'the worker reads tiles when the text is not minified'(text) {
     const { read } = await readyPage(text, { plain: true });
     await all(read, GOOD, 'a tile from the worker');
@@ -211,9 +210,9 @@ const CASES = {
     const rest = all(read, GOOD, 'a tile the silent worker had');
     rest.catch(() => {});
     await until(() => worker.answers === GOOD.length, 'the worker has read them all, and told nobody');
-    for (let n = 0; n < 3; n++) tick();
-    assert.equal(worker.ended, undefined, 'three silent seconds are not enough');
-    tick(); assert.ok(worker.ended, 'four silent seconds are');
+    for (let n = 0; n < 39 && tick; n++) tick();
+    assert.equal(worker.ended, undefined, '39 silent ticks are not enough');
+    tick(); assert.ok(worker.ended, '40 silent ticks are');
     await rest;
     await all(read, GOOD, 'a later tile');
     assert.equal(made.length, 1, 'one worker');
@@ -226,28 +225,8 @@ const CASES = {
     rest.catch(() => {});
     await until(() => worker.answers === 2 * GOOD.length, 'the worker has read them all, and told nobody');
     assert.ok(tick, 'the clock runs again');
-    for (let n = 0; n < 4; n++) tick();
+    for (let n = 0; n < 40 && tick; n++) tick();
     assert.ok(worker.ended, 'the silent worker is ended');
-    await rest;
-  },
-  async 'a busy page does not end its worker'(text) {
-    const { read, worker } = await readyPage(text, { hold: true });
-    const slow = all(read, GOOD, 'a tile that waited for the page');
-    slow.catch(() => {});
-    await until(() => worker.held.length === GOOD.length, 'the worker has read them all');
-    for (let n = 0; n < 12 && tick; n++) tick(1100);
-    assert.equal(worker.ended, undefined, 'twelve late seconds are the fault of the page');
-    for (const data of worker.held) worker.onmessage({ data });
-    await slow;
-    assert.equal(pageReads, 0, 'the page unpacked nothing');
-  },
-  async 'a page that is always busy still ends a silent worker'(text) {
-    const { read, worker } = await readyPage(text, { stopsAfter: 0 });
-    const rest = all(read, GOOD, 'a tile the silent worker had');
-    rest.catch(() => {});
-    await until(() => worker.answers === GOOD.length, 'the worker has read them all, and told nobody');
-    for (let n = 0; n < 40 && tick; n++) tick(1500);
-    assert.ok(worker.ended, 'late seconds count a little');
     await rest;
   },
   async 'a slow worker keeps its tiles'(text) {
@@ -256,7 +235,7 @@ const CASES = {
     slow.catch(() => {});
     await until(() => worker.held.length === GOOD.length, 'the worker has read them all');
     for (const data of worker.held.reverse()) {   // last asked, first answered
-      for (let n = 0; n < 3; n++) { assert.equal(worker.ended, undefined, 'each answer starts the count again'); tick(); }
+      for (let n = 0; n < 39; n++) { assert.equal(worker.ended, undefined, 'each answer starts the count again'); tick(); }
       worker.onmessage({ data });
     }
     await slow;
@@ -318,8 +297,8 @@ if (process.argv.includes('--mutations')) {
     ['tiles are lost with the worker', 'for (const { blob, done } of left) done(decode(blob));', '', 'the worker dies after two tiles', /never arrived/],
     ['an error event is ignored', 'worker.onerror = event => { event.preventDefault(); dropWorker(); };', '', 'the worker dies after two tiles', /never arrived|does not go on/],
     ['a new worker for each tile', 'if (worker === undefined) startWorker();', 'if (!worker) startWorker();', 'the worker dies after two tiles', /no new worker/],
-    ['nobody counts the silence', 'else if ((silent += late ? 0.1 : 1) > 3) dropWorker();', '', 'the worker stops after two tiles, without an error', /four silent seconds are/],
-    ['three silent seconds end it', '0.1 : 1) > 3', '0.1 : 1) > 2', 'the worker stops after two tiles, without an error', /three silent seconds/],
+    ['nobody counts the silence', 'else if (++silent > 39) dropWorker();', '', 'the worker stops after two tiles, without an error', /40 silent ticks are/],
+    ['39 silent ticks end it', '++silent > 39', '++silent > 38', 'the worker stops after two tiles, without an error', /39 silent ticks/],
     ['an answer does not start the count again', '    silent = 0;\n    if (data', '    if (data', 'a slow worker keeps its tiles', /starts the count again/],
     ['the answers are taken in order', 'const tile = waiting.get(data.id);', 'const tile = waiting.get([...waiting.keys()][0]);', 'a slow worker keeps its tiles', /same bytes|never arrived/],
     ['a bad tile gets another error', 'else tile.done(decode(tile.blob)', "else tile.done(Promise.reject(Error('worker'))", 'bad tiles among good ones', /same errors as on the page/],
@@ -332,8 +311,7 @@ if (process.argv.includes('--mutations')) {
     ['the decoder needs a constant of the page', '  const SIDE = 257;\n  const paeth', '  const paeth', 'the worker reads tiles when the text is not minified', /the page unpacked nothing/],
     ['a program without an address ends the start', '} catch { dropWorker(); return; }', '} finally {}', 'the program cannot get an address', /no address/],
     ['the clock never starts again', 'clearInterval(clock); clock = undefined; silent = 0;', 'clearInterval(clock); silent = 0;', 'the worker stops after an idle time', /runs again/],
-    ['late seconds count in full', 'late ? 0.1 : 1', '1', 'a busy page does not end its worker', /fault of the page/],
-    ['late seconds never count', 'late ? 0.1 : 1', 'late ? 0 : 1', 'a page that is always busy still ends a silent worker', /count a little/],
+    ['the ticks are long', '}, 100);', '}, 1000);', 'the worker reads every filter and split IDAT', /a short tick/],
     ['a tile that cannot be sent is lost', 'try { worker!.postMessage({ id, blob }); } catch { dropWorker(); }', 'worker!.postMessage({ id, blob });', 'a tile cannot be sent', /not sent/],
   ];
   limit = 2500;   // some mutants wait for tiles that never come

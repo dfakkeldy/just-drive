@@ -82,7 +82,7 @@ function tileWorker(read: typeof decode): void {
 
 // One worker for the life of the page. undefined: not started yet. null: there is none, and the page reads every tile.
 let worker: Worker | null | undefined;
-let program = '', ready = false, asked = 0, silent = 0, beat = 0, clock: ReturnType<typeof setInterval> | undefined;
+let program = '', ready = false, asked = 0, silent = 0, clock: ReturnType<typeof setInterval> | undefined;
 // The tiles the worker has now. The page keeps each file until its answer, so no tile is lost with the worker.
 const waiting = new Map<number, { blob: Blob; done: (pixels: Uint8ClampedArray | Promise<Uint8ClampedArray>) => void }>();
 
@@ -122,17 +122,12 @@ function askWorker(blob: Blob): Promise<Uint8ClampedArray> {
   return new Promise(done => {
     const id = ++asked;
     waiting.set(id, { blob, done });
-    // A worker can also stop without an error: give up after four seconds of silence with a tile waiting.
-    // A late second hardly counts. The page itself was busy then, and Safari runs this clock before the answers that wait.
-    if (clock === undefined) {
-      beat = performance.now();
-      clock = setInterval(() => {
-        const late = performance.now() - beat > 1050;
-        beat = performance.now();
-        if (!waiting.size) { clearInterval(clock); clock = undefined; silent = 0; }
-        else if ((silent += late ? 0.1 : 1) > 3) dropWorker();
-      }, 1000);
-    }
+    // A worker can also stop without an error: give up after 40 silent ticks, four seconds, with a tile waiting.
+    // The ticks are short because a page that stalls gets one tick for each stall, and Safari gives it before the answers.
+    clock ??= setInterval(() => {
+      if (!waiting.size) { clearInterval(clock); clock = undefined; silent = 0; }
+      else if (++silent > 39) dropWorker();
+    }, 100);
     try { worker!.postMessage({ id, blob }); } catch { dropWorker(); }
   });
 }
