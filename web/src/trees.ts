@@ -5,6 +5,12 @@ import { readFile } from './store';
 import type { Terrain } from './terrain';
 import type { autumnTrees } from './areas/autumn-trees';
 
+// A copy of scene-freeze.ts: tools/art-shots.sh --stats builds this class with the imports taken out.
+function freezeLocalTransform(object: THREE.Object3D): void {
+  object.updateMatrix();
+  object.matrixAutoUpdate = false;
+}
+
 /** Set by main.ts before the trees are made. `leafy` is a test (?leaves=1): crowns get light and dark leaf clumps, and a
  * warm glow where the sun is behind them. `art`: an art style paints the leaves. `oneSample`: the picture has one sample for each pixel (finish-choice.ts).
  * (Not an import of that choice: tools/art-shots.sh --stats runs this file alone.) */
@@ -381,6 +387,7 @@ export class Trees {
     private excludes?: (east: number, north: number) => boolean, bareHardwoods?: boolean,
     private readonly autumn?: ReturnType<typeof autumnTrees>,
   ) {
+    freezeLocalTransform(this.group);
     const cover = terrain.uniforms?.winterCover;
     const winterBranches = bareHardwoods ?? (Number(cover?.value) > 0);
     const shape = (kind: number, variant: number, small: boolean, near: boolean) =>
@@ -572,6 +579,7 @@ export class Trees {
               b.near.userData.shadowSet = true;
               b.near.castShadow = true;
             }
+            freezeLocalTransform(b.near);
             t.meshes.push(b.near); this.group.add(b.near);
           }
           (b.near.instanceMatrix.array as Float32Array).set(m.subarray(o, o + 16), near * 16);
@@ -744,6 +752,7 @@ export class Trees {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       boundInstances(mesh);
       mesh.visible = false;
+      freezeLocalTransform(mesh);
       this.group.add(mesh);
     }
     const batches: TreeBatch[] = populated.map(far => ({ far,

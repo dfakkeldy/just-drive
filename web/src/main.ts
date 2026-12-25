@@ -32,6 +32,7 @@ import { isTestVisit } from './visit';
 import { pageState } from './page-state';
 import type { Towing } from './towing';
 import { AreaContacts, type ContactSite } from './world-contacts';
+import { freezeLocalTransform } from './scene-freeze';
 import { pushOut } from './parked';
 import { bindShiftWear } from './mail/vehicle-wear';
 import { bindSmashPenalties } from './mail/smash-penalties';
@@ -203,6 +204,7 @@ import { DevHooks } from './dev-hooks';
 import { Yard } from './yard';
 import { Home } from './home';
 import { Cemeteries } from './cemeteries';
+import { composeCanopyRules, mapCanopyBox, type CanopyBox } from './canopy-excludes';
 import { Stockpiles } from './stockpiles';
 import { HomeSite } from './home-site';
 import { PorchDog } from './porch-dog';
@@ -1010,6 +1012,9 @@ if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
 const toWorld = (e: number, n: number) => new THREE.Vector3(e - VE, 0, VN - n);
+// The scene and the land stay at the world's origin. While either of them updated itself, three.js worked out every
+// matrix below it again in every frame. Everything that moves still updates its own.
+freezeLocalTransform(scene); freezeLocalTransform(terrain.group);
 
 // Models use the standard materials, so they need scene lights that agree with the terrain shader.
 const sunLight = new THREE.DirectionalLight(sunColor, 1.0);
@@ -1025,7 +1030,7 @@ const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.e
 const grass = grassEnabled ? new (await grassChunk!.take().catch(partFailed)).Grass(terrain, params.get('grass'), grassExcludes) : null;
 if (grass) {
   if (dynamicWeather) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
-  scene.add(grass.group);
+  scene.add(grass.group); freezeLocalTransform(grass.group);
 }
 // Mapped public wharves (today, in the areas that have them); like airport, the dev key exists only there.
 const wharves = ERA.id === 'today' && hasWharves(AREA.id) ? new PublicWharves(AREA.id, terrain, manifest.village, SEA_LEVEL, (buildings ? buildingList ?? [] : []).map(b => b.footprint)) : null;
@@ -1092,7 +1097,7 @@ if (ERA.modern && AREA.ptInfrastructure && !LOW) {
   scene.add(new loaded[0].PointInfrastructure(loaded[1].PT_FEATURES, manifest.village, EXAG, SEA_LEVEL, roads).group);
 }
 // Point Tupper industrial waterfront: power plant stack & boiler house parts, coal yard & conveyors, and marine terminal piers.
-let ptIndustry: { readonly excludesCanopy: (east: number, north: number) => boolean } | null = null;
+let ptIndustry: { readonly excludesCanopy: (east: number, north: number) => boolean; readonly canopyBoxes: readonly CanopyBox[] } | null = null;
 if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
   const { PointTupperIndustry } = await ptIndustryChunk!.take().catch(partFailed);
   const builtPtIndustry = new PointTupperIndustry(manifest.village, EXAG, SEA_LEVEL, LOW, nightLook !== null, !!stockpiles);
@@ -1100,16 +1105,16 @@ if (ERA.modern && AREA.ptInfrastructure && params.get('ptIndustry') !== '0') {
   scene.add(builtPtIndustry.group);
   if (import.meta.env.DEV) expose({ ptIndustry: builtPtIndustry }, false);
 }
-if (stockpiles || causewaySite || canalLockSite || troyTrailheadSite || waterTowers || ptIndustry || futureInterchange) {
-  terrain.canopyExcludes = (e, n) =>
-    (stockpiles !== null && stockpiles.excludes(e, n))
-    || (causewaySite !== null && causewaySite.excludesCanopy(e, n))
-    || (canalLockSite !== null && canalLockSite.excludesCanopy(e, n))
-    || (troyTrailheadSite !== null && troyTrailheadSite.excludesTree(e, n))
-    || (waterTowers !== null && waterTowers.excludesCanopy(e, n))
-    || (ptIndustry !== null && ptIndustry.excludesCanopy(e, n))
-    || (futureInterchange !== null && futureInterchange.excludesTree(e, n));
-}
+// A new rule needs boxes that hold all the land it clears: it is asked nowhere else.
+terrain.canopyExcludes = composeCanopyRules([
+  stockpiles && { boxes: stockpiles.boxes, test: stockpiles.excludes },
+  causewaySite && { boxes: [mapCanopyBox(causewaySite.riprapBox, manifest.village)], test: causewaySite.excludesCanopy },
+  canalLockSite && { boxes: [mapCanopyBox(canalLockSite.box, manifest.village)], test: canalLockSite.excludesCanopy },
+  troyTrailheadSite && { boxes: [mapCanopyBox(troyTrailheadSite.box, manifest.village)], test: troyTrailheadSite.excludesTree },
+  waterTowers && { boxes: waterTowers.canopyBoxes, test: waterTowers.excludesCanopy },
+  ptIndustry && { boxes: ptIndustry.canopyBoxes, test: ptIndustry.excludesCanopy },
+  futureInterchange && { boxes: [FUTURE_PH.boundsEN], test: futureInterchange.excludesTree },
+]);
 
 const history = historyLand ? await (async () => {
   await terrain.readCover();

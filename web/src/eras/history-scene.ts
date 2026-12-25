@@ -5,6 +5,7 @@ import{HistoryEffects}from'./history-effects';
 import{HistoryLife}from'./history-life';
 import {HistoryBoards} from './history-boards';
 import * as THREE from 'three';
+import { freezeLocalTransform } from '../scene-freeze';
 import { clearBoxes, type Building } from '../buildings';
 import type { Roads } from '../roads';
 import type { RoadNetwork } from '../places';
@@ -55,6 +56,9 @@ export class HistoryScene {
     }));
     this.places = historyPlaces(this.trades,origin,area==='judique'?'judique':'mabou').map(p=>({...p,name:historyRoadText(p.name,area),note:historyRoadText(p.note,area)}));
     this.group.name = 'history-1884';
+    // The buildings stand still. Only update() and fit() move one, up or down with the land, and they say so.
+    // The water wheels turn and the forge fires flicker, so those keep their own updates.
+    freezeLocalTransform(this.group);
     for (const site of [...this.trades,...this.farms]) {
       const node = new THREE.Group();node.name = site.id;node.visible=false;
       node.position.set(site.x,0,site.z);node.rotation.y=site.yaw;
@@ -80,6 +84,7 @@ export class HistoryScene {
       }
       const corners=[...siteCorners(site,site.kind==='farm'?32:5),...(barnSite?siteCorners(barnSite,32):[]),...(site.water?[[site.water.x-5,site.water.z-5],[site.water.x+5,site.water.z+5]]:[])];
       terrain.clear.push([Math.min(...corners.map(p=>p[0])),Math.min(...corners.map(p=>p[1])),Math.max(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[1]))]);
+      for(const still of [node,art,foundation,barn])if(still)freezeLocalTransform(still);
       this.models.push(model);this.group.add(node);
       this.modelGrid.add(model,site.x,site.z,site.x,site.z);
       for(const solid of solids){const r=solidRadius(solid);this.solidGrid.add({solid,model},solid.x-r,solid.z-r,solid.x+r,solid.z+r);}
@@ -110,7 +115,7 @@ export class HistoryScene {
         this.audit.modelVisits++;let changed=!m.ready,known=true;
         for(let j=0;j<m.refs.length;j++){const p=m.refs[j];if(!p.known){known=false;break;}if(Math.abs(p.height-m.samples[j])>.000001)changed=true;m.samples[j]=p.height;m.sources[j]=p.source;}
         if(known){
-          let high=-Infinity,low=Infinity;for(let j=0;j<10;j++){high=Math.max(high,m.samples[j]);low=Math.min(low,m.samples[j]);}m.foundationNeedsResiting=high-low>m.profile.eave*.65;m.node.position.y=periodBaseHeight(m.site,high,low,m.profile.eave);
+          let high=-Infinity,low=Infinity;for(let j=0;j<10;j++){high=Math.max(high,m.samples[j]);low=Math.min(low,m.samples[j]);}m.foundationNeedsResiting=high-low>m.profile.eave*.65;m.node.position.y=periodBaseHeight(m.site,high,low,m.profile.eave);m.node.updateMatrix();
           if(changed){this.audit.fits++;m.fitCount++;this.fit(m);}
           if(!m.solidsPublished){for(let j=0;j<m.solids.length;j++)this.solids.push(m.solids[j]);m.solidsPublished=true;}m.ready=true;
           if(m.wheel&&m.site.water)m.wheel.position.y=this.height(m.site.water.x,m.site.water.z)+2.1;
@@ -144,7 +149,7 @@ export class HistoryScene {
         if(model.barn && s.barn){
           const {x:bx,z:bz}=s.barn,corners=[[bx-4,bz-6],[bx+4,bz-6],[bx+4,bz+6],[bx-4,bz+6]];
           const heights=corners.map(([x,z])=>height(x,z)),high=Math.max(...heights),low=Math.min(...heights),by=high-low>model.barnEave*.65?high+.12:Math.min(high+.12,low+MAX_EXPOSED_FOUNDATION-.12);
-          model.barn.position.y=by-base;
+          model.barn.position.y=by-base;model.barn.updateMatrix();
           model.barn.geometry.dispose();model.barn.geometry=periodBuilding(farmBarn(s)!,true,(x,z)=>height(bx+x,bz+z)-by);
           for(let i=0;i<4;i++){
             const a=corners[i],b=corners[(i+1)%4];

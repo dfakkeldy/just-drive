@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { toggle } from './settings';
+import { freezeLocalTransform } from './scene-freeze';
 import type { Terrain } from './terrain';
 import { SEA_QUERY_FRAG, SEA_VERT } from './shaders';
 
@@ -92,7 +93,7 @@ export class WaterReflections {
       this.lost = false; this.resetQueries(); this.invalidate();
     });
     if (trees) this.reflected.delete(trees);
-    this.nearTrees.visible = false; this.nearTrees.name = 'Mirror trees'; scene.add(this.nearTrees); this.reflected.add(this.nearTrees);
+    this.nearTrees.visible = false; this.nearTrees.name = 'Mirror trees'; freezeLocalTransform(this.nearTrees); scene.add(this.nearTrees); this.reflected.add(this.nearTrees);
     const saved = (() => { try { return localStorage.getItem('mmm.reflections'); } catch { return null; } })();
     this.on = (asked ?? saved) !== '0';
     this.uniforms.tReflection.value = this.target.texture;
@@ -225,6 +226,7 @@ export class WaterReflections {
           proxy = new THREE.InstancedMesh(source.geometry, source.material, source.instanceMatrix.count);
           proxy.instanceColor = colours ? new THREE.InstancedBufferAttribute(new Float32Array(source.instanceMatrix.count * 3), 3) : null;
           proxy.frustumCulled = true; proxy.castShadow = false; proxy.receiveShadow = false;
+          freezeLocalTransform(proxy);   // the trees it shows move in its instance matrices
           proxy.userData.shadowSet = true; this.nearTrees.add(proxy); this.treeCache.set(source, proxy);
         }
         for (let j = 0; j < 16; j++) proxy.instanceMatrix.array[selected * 16 + j] = matrices[k + j];
