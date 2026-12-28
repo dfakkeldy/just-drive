@@ -8,6 +8,7 @@ import type { SignalLayout, StopBar } from './traffic-signal-rules';
 import type { Solid } from './parked';
 import { StreetField, edgesAt } from './hawkesbury-road-field';
 import { addSupports, collectSpans, serviceLines, type Span } from './hawkesbury-poles';
+import { recreationGrounds } from './hawkesbury-recreation';
 import { pineRidgeField } from './hawkesbury-ball-field';
 import { cornerBoards, roadsideWalls } from './hawkesbury-verges';
 import { pierCrossing } from './hawkesbury-pier';
@@ -176,6 +177,14 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const pieces = matchPieces(street, roads);
     if (pieces) active.push({ street, pieces });
   }
+  const recreation = recreationGrounds(active, village, low, lots, surfaces, lamps);
+  if (recreation) {
+    sites.push(recreation.site);
+    field.infield = recreation.infield;
+    for (let e=628524; e<628912; e+=2) for(let n=5052814; n<5053032; n+=2) {
+      if (recreation.clears(e,n)) { lawnAt(e,n,true); clearTree(e,n); }
+    }
+  }
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
   for (const {street, pieces} of active) {
     const pts = pieces.flatMap((p, i) => i ? p.pts.slice(1) : p.pts);
@@ -285,6 +294,35 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         surfaces.push({ street: street.name, baseEnd: end, station: (from + to) / 2,
           colour: 'white', tint: tones[tone], lift,
           points: [project(from, right), project(to, right), project(to, left), project(from, left)] });
+      }
+    }
+    if (street.name === 'MacQuarrie Drive Extension' && recreation) {
+      // The park walk meets the stripes on one side. The six coloured
+      // panels continue over the gravel shoulder into the parking bays.
+      const colours = [[.48,.068,.07],[.64,.214,.051],[.79,.656,.094],
+        [.158,.357,.074],[.052,.173,.476],[.246,.117,.364]] as const;
+      const abutment = (u:number,v:number) => at(451.27+u,v);
+      for (let j=0; j<colours.length; j++) {
+        const l = 3.12+j*1.31, r = l+1.256;
+        surfaces.push({street:street.name, station:451.27, baseEnd:end, colour:'white',
+          tint:colours[j],lift:.026,points:[abutment(-1.36,r), abutment(1.36,r),
+            abutment(1.36,l), abutment(-1.36,l)]});
+      }
+      // Painted parking stalls and the wider access aisle at the centre.
+      for(const m of [137.8,140.42,143.12,145.85,148.73,150.01,153.82,156.83,159.53]) {
+        band(m-.049,m+.049,6.02,12.66,m<145?'white':'yellow',.011,point);
+      }
+      for(let j=0;j<5;j++){
+        const start=6.33+j*1.15;
+        band(148.74,150.02,start,start+.083,'white',.019,(s,x)=>point(s,x+.63*(s-148.74)));
+      }
+      band(150.95,152.65,8.26,10.09,'access',.019,point);
+      for(const m of [216.72,451.27]) {
+        band(m-1.46,m+1.46,-5.06,-3.01,'concrete',.063);
+        band(m-.88,m+.88,-4.13,-3.5,'tactile',.074);
+      }
+      for(const [m,n] of [[214,221],[446,456]]) {
+        for(const t of [m,n])band(t-.056,t+.056,11.2,17.8,'yellow',.04,point);
       }
     }
     for (const [station, right, radius, ...entrances] of street.circles ?? []) {
@@ -712,7 +750,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       lines[i] = { ...road, railOffset, guardrailRuns };
     }
   }
-  return { serviceLines, addSupports: addSupports.bind(null, spans), lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { recreation, serviceLines, addSupports: addSupports.bind(null, spans), lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     replacedWalks, replacedApproaches, lawnAt, walls };
 }

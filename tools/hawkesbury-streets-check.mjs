@@ -7,6 +7,7 @@ import { Buildings, applyBuildingFoundations, readBuildingStyles } from '../web/
 import { BuildingSolids, clearBuildingsForRoads } from '../web/src/building-solids.ts';
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
+import { ParkFixtures } from '../web/src/hawkesbury-park-fixtures.ts';
 import { PortHawkesbury } from '../web/src/port-hawkesbury.ts';
 import { streets as surveyStreets } from '../web/src/hawkesbury-survey.ts';
 import { townStreets } from '../web/src/hawkesbury-streets.ts';
@@ -342,6 +343,44 @@ function checkFrontages(kit, village, poles, buildings, fixed) {
   }
 }
 
+// Use a pair of fence runs to exercise loading, contacts and the two
+// detail ranges even in a clean checkout without the land files.
+for (const low of [true, false]) {
+  const village = [628150,5052750], terrain = {heightAt:()=>3};
+  const close = new THREE.Vector3(628650-village[0],0,village[1]-5052925);
+  // Each section comes into view and acquires collision at the same time.
+  // One missing probe must not hide an unrelated fence on a loaded tile.
+  const pair = new ParkFixtures(village,low);
+  for (const e of [628600,628700]) pair.fence([e-8,5052900],[e+8,5052900],2,4,0x434849);
+  function hitsFence(e) {
+    const z=village[1]-5052900+.52;
+    const v={x:e-village[0],z,y:0,heading:Math.PI/2,vx:0,vz:-3,speed:3};
+    pair.resolveSolids(v);
+    return Math.abs(v.z-z)>.15;
+  }
+  assert.ok(!hitsFence(628600)&&!hitsFence(628700));
+  pair.update(close,{heightAt:x=>x+village[0]>628703 ? null : 3},0);
+  assert.ok(pair.group.visible && hitsFence(628600)&&!hitsFence(628700));
+  const loaded = pair.group.children[0].geometry.attributes.position;
+  assert.ok(loaded.count && new THREE.Box3().setFromBufferAttribute(loaded).max.x+village[0]<628610);
+  pair.update(close,terrain,510);
+  assert.ok(hitsFence(628600)&&hitsFence(628700));
+  assert.equal(pair.group.children[0].geometry.attributes.position.count,2*loaded.count);
+  const [frame,net] = pair.group.children;
+  const outside = new THREE.Vector3(628358-village[0],0,village[1]-5052900);
+  pair.update(outside,terrain,520);
+  assert.ok(pair.group.visible && frame.visible && !net.visible && hitsFence(628600));
+  // A change in range takes effect even between ground probes. This
+  // point is near the west end, more than 225 m from the park centre.
+  pair.update(new THREE.Vector3(628477-village[0],0,village[1]-5052900),terrain,540);
+  assert.ok(frame.visible && net.visible && hitsFence(628700));
+  pair.update(outside,terrain,560);
+  assert.ok(!net.visible);
+  pair.update(new THREE.Vector3(628412-village[0],0,village[1]-5052900),terrain,580);
+  assert.equal(net.visible,!low,'at 180 m only desktop resolves the net');
+  assert.ok(pair.group.visible && frame.visible && hitsFence(628600) && hitsFence(628700));
+}
+
 const land = 'data/baked/areas/pointtupper';
 if (existsSync(land + '/roads.json')) {
   const load = name => JSON.parse(readFileSync(land + '/' + name + '.json', 'utf8'));
@@ -357,9 +396,68 @@ if (existsSync(land + '/roads.json')) {
     assert.ok(Math.hypot(xTip-tip[0], zTip-tip[1])<.03, 'centre matches the survey within 3 cm');
     const rim = circle.surface(xTip,zTip-11.94);
     assert.ok(Math.abs(rim.dist-rim.half)<1e-6 && rim.dist<11.5, 'the turning circle reaches the curb');
+    const landMaterial={fragmentShader:pavedGroundShader(TERRAIN_FRAG)};
+    kit.streetFinish.applyGround(landMaterial);
+    assert.ok(landMaterial.fragmentShader.includes('sand *= vec3(0.41'));
     const shortened = data.roads.filter(r=>r.name!=='MacQuarrie Drive');
     const withoutTip = townStreets(shortened,village,low,origin);
     assert.ok(!withoutTip.sites.some(atTip));
+    const park = kit.recreation;
+    const paint = kit.surfaces.filter(s=>s.street==='MacQuarrie Drive Extension' && s.station===451.27 && s.lift===.026);
+    assert.equal(paint.length,6);
+    assert.equal(new Set(paint.map(s=>s.tint.join(','))).size,6);
+    assert.ok(park);
+    const sample = (e,n) => park.site.surface(e-village[0],village[1]-n);
+    assert.equal(sample(628571,5052997)?.kind,9, 'tennis surface');
+    assert.equal(sample(628654,5052933)?.kind,12, 'lawn under the concrete rim');
+    assert.equal(sample(628721,5052864)?.kind,10,'infield');
+    assert.equal(sample(628817,5052883)?.kind,12,'soccer pitch');
+    assert.equal(sample(628716,5052838)?.kind,12,'grass on the foul side of third base');
+    assert.equal(sample(628719,5052855)?.kind,10,'pitching plate');
+    assert.equal(sample(628728,5052839)?.kind,10,'home plate');
+    assert.equal(sample(628740,5052865)?.kind,12,'grass on the foul side of first base');
+    assert.equal(sample(628770,5053000),null,'wood outside the park');
+    const noPark=townStreets(data.roads.filter(r=>r.name!=='Summit Drive'),village,low,origin);
+    assert.equal(noPark.recreation,undefined);
+    assert.equal(noPark.streetFinish.infield,undefined);
+    const otherEntry=data.roads.map(r => r.name==='MacQuarrie Drive Extension' && r.kind===3 ?
+      {...r,pts:[[628537.2,5053004.2],[628572.03,5052996.99],[628604.91,5052792.14]]} : r);
+    assert.equal(townStreets(otherEntry,village,low,origin).recreation,undefined);
+    const throughCourt=data.roads.map(r => r.name==='MacQuarrie Drive Extension' && r.kind===3 ?
+      {...r,pts:[r.pts[0],[628572.03,5052996.99],r.pts.at(-1)]} : r);
+    assert.equal(townStreets(throughCourt,village,low,origin).recreation,undefined);
+    const acrossDiamond = data.roads.map(r => r.name==='Summit Drive' ?
+      {...r,pts:[[628604.91,5052792.14],[628728,5052850.7],[628894.11,5052730.54]]} : r);
+    assert.equal(townStreets(acrossDiamond,village,low,origin).recreation,undefined,
+      'even with the same endpoints and length, keep a shifted road clear');
+    const [firstEnd, bend, lastEnd] = surveyStreets.find(s => s.name==='MacQuarrie Drive Extension').ends;
+    const shifted = data.roads.map(r => r.name==='MacQuarrie Drive Extension' ?
+      {...r,pts:r.kind===3 ? [bend,[628430,5052955],[628522,5052935],[628613,5052900],lastEnd] : [firstEnd,bend]} : r);
+    assert.equal(townStreets(shifted,village,low,origin).recreation,undefined,
+      'same-length detour through the fence on the park side of the extension');
+    const features = park.fixtures;
+    const close = new THREE.Vector3(628650-village[0],0,village[1]-5052925);
+    const far = close.clone().add(new THREE.Vector3(920,0,0));
+    features.update(far,terrain);assert.equal(features.group.children.length,0);
+    features.update(close,terrain);assert.ok(features.group.visible);
+    assert.equal(features.group.children.length,2);
+    const northCorner = village[1]-5052912.84210;
+    const rider = { x:628647.38696-village[0], z:northCorner, y:3, heading:Math.PI,
+      speed:1, vx:0, vz:1, spec:BIKE_SPEC };
+    features.resolveSolids(rider);
+    assert.ok(northCorner-rider.z>.2,'a bike touches the north corner of the rotated shelter');
+    const [body,wire]=features.group.children.map(g=>g.geometry);
+    for (const g of [body,wire]) {
+      assert.ok(g.attributes.position.array.every(Number.isFinite));
+      g.computeBoundingBox();
+      assert.ok(g.boundingBox.min.y>2.7 && g.boundingBox.max.y>5 && g.boundingBox.max.y<10);
+    }
+    const total=(body.attributes.position.count+wire.attributes.position.count)/3;
+    console.log('Community Park',low?'phone':'desktop',total,'triangles');
+    assert.ok(total<10000);
+    features.update(far,terrain);assert.ok(!features.group.visible);
+    features.update(close,{heightAt:()=>5});
+    assert.ok(Math.abs(features.group.children[0].geometry.attributes.position.getY(0)-body.attributes.position.getY(0)-2)<.001);
     const walls = load('buildings').buildings;
     const place = new PortHawkesburySite(village);
     const pack = JSON.parse(readFileSync('web/src/property-looks/pointtupper.json','utf8'));

@@ -1,5 +1,5 @@
 import type { Building } from './buildings';
-import type { Solid } from './parked';
+import type { Pushable, Solid } from './parked';
 import { strips } from './site-solids';
 import { seeded } from './site-kit';
 import { apartmentCourt, waterfrontHouses } from './hawkesbury-waterfront-data';
@@ -513,6 +513,7 @@ function refitRoof(b: Building): Building {
 export class PortHawkesburySite {
   readonly clear: number[][] = [];
   streetWalls: readonly Solid[] = [];
+  park?: { resolveSolids(car: Pushable): void };
   waterfront: ReturnType<typeof waterfrontHouses> = [];
   court?: ReturnType<typeof apartmentCourt>;
   private relocated = new Map<number, { building: Building; point: P2 }>();

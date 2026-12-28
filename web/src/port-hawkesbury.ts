@@ -860,6 +860,7 @@ export class PortHawkesbury implements HandBuiltPlace {
   resolveSolids(car: Pushable): void {
     if (Math.hypot(car.x - this.site.centre.x, car.z - this.site.centre.z) < this.site.reach) pushOut(car, this.solids);
     if (this.site.streetWalls.length) pushOut(car, this.site.streetWalls);
+    this.site.park?.resolveSolids(car);
   }
 }
 
