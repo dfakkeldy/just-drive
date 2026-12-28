@@ -1021,7 +1021,8 @@ const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStud
   !treeLook.leafy && !crownTest.lobed && fullTrees;
 const summerLeaves = !!townStreets && monthNumber >= 6 && monthNumber <= 9;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
-  autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves) : undefined, townStreets?.addTrees) : null;
+  autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite) : undefined,
+  townStreets?.addTrees, villageSite?.planting) : null;
 if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
@@ -1716,7 +1717,8 @@ const terrainReadyAt = createTerrainReady(terrain);
 scene.add(drone.group);
 // The drone's floor reads the roofs that are drawn: the surveyed boxes less those Mabou's main street replaces, and the
 // hand-built main street's own roofs, measured from its geometry once each place is built. 1884 draws other roofs.
-const boxRoofAt = roofHeights(ERA.modern && buildingList ? drawnWithout(mabouSite ? mabouSite.drawn(buildingList) : buildingList, princeBox, blackstoneBox, brookVillageBoxes?.store ?? null, brookVillageBoxes?.church ?? null, portHoodGasBox) : [], manifest.village, EXAG, SEA_LEVEL);
+const roofList = villageSite && buildingList ? buildingList.filter(villageSite.keepRoof) : buildingList;
+const boxRoofAt = roofHeights(ERA.modern && roofList ? drawnWithout(mabouSite ? mabouSite.drawn(roofList) : roofList, princeBox, blackstoneBox, brookVillageBoxes?.store ?? null, brookVillageBoxes?.church ?? null, portHoodGasBox) : [], manifest.village, EXAG, SEA_LEVEL);
 // Also include landmarks (churches and spires) and surveyed boxes replaced by non-Mabou hand-built sites (yard, home, church, village, hawkesbury, porch).
 const extraRoofAt = ERA.modern ? (() => {
   const keptIds = new Set((drawnBuildings ?? []).map(b => b.id));
@@ -1727,7 +1729,7 @@ const extraRoofAt = ERA.modern ? (() => {
   if (blackstoneSite) extra.push(...blackstoneSite.roofBoxes());
   if (brookVillageSite) extra.push(...brookVillageSite.roofBoxes());
   if (portHoodGasSite) extra.push(...portHoodGasSite.roofBoxes());
-  if (propertyLooks?.roofBoxes.length) extra.push(...propertyLooks.roofBoxes);
+  if (propertyLooks?.roofBoxes.length) extra.push(...(villageSite ? propertyLooks.roofBoxes.filter(villageSite.keepRoof) : propertyLooks.roofBoxes));
   for (const lm of landmarkList) {
     const a = lm.axisDeg * Math.PI / 180, alongX = Math.sin(a), alongZ = -Math.cos(a), acrossX = Math.cos(a), acrossZ = Math.sin(a);
     let lo = Infinity, hi = -Infinity, wl = Infinity, wh = -Infinity;
@@ -1743,7 +1745,7 @@ const extraRoofAt = ERA.modern ? (() => {
   }
   return extra.length ? roofHeights(extra, manifest.village, EXAG, SEA_LEVEL) : null;
 })() : null;
-const roofAt = (x: number, z: number) => Math.max(boxRoofAt(x, z), mabouMain ? mabouMain.roofAt(x, z) : -Infinity, postOffice ? postOffice.roofAt(x, z) : -Infinity, creignishHall ? creignishHall.roofAt(x, z) : -Infinity, granvilleGreen ? granvilleGreen.roofAt(x, z) : -Infinity, waterfrontParkSite ? waterfrontParkSite.roofAt(x, z) : -Infinity, brookVillage ? brookVillage.roofAt(x, z) : -Infinity, portHoodGas ? portHoodGas.roofAt(x, z) : -Infinity, extraRoofAt ? extraRoofAt(x, z) : -Infinity);
+const roofAt = (x: number, z: number) => Math.max(boxRoofAt(x, z), builtPlaces.village?.roofAt(x, z) ?? -Infinity, mabouMain ? mabouMain.roofAt(x, z) : -Infinity, postOffice ? postOffice.roofAt(x, z) : -Infinity, creignishHall ? creignishHall.roofAt(x, z) : -Infinity, granvilleGreen ? granvilleGreen.roofAt(x, z) : -Infinity, waterfrontParkSite ? waterfrontParkSite.roofAt(x, z) : -Infinity, brookVillage ? brookVillage.roofAt(x, z) : -Infinity, portHoodGas ? portHoodGas.roofAt(x, z) : -Infinity, extraRoofAt ? extraRoofAt(x, z) : -Infinity);
 if (import.meta.env.DEV) expose({ drone });
 
 function applyShot(s: Shot) {
