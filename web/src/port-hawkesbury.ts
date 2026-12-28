@@ -16,7 +16,7 @@ import { granvilleFronts } from './hawkesbury-granville-fronts';
 import { granvilleHouses } from './hawkesbury-waterfront';
 import type { Facing } from './areas/wall-opening';
 import { measureFronts } from './hawkesbury-facings';
-import { churchFronts, neighbourhoodFronts, reevesFronts } from './hawkesbury-shopfronts';
+import { churchFronts, neighbourhoodFronts, campusFronts, blockFronts, reevesFronts } from './hawkesbury-shopfronts';
 import type { Building } from './buildings';
 import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -144,21 +144,27 @@ class Decals {
 
 // ---- reusable pieces -------------------------------------------------------------------------------------------------
 /** An overhead door: white, with horizontal panel lines and (optionally) a row of windows. */
+// Thin paint lines, panes set into a door and surface muntins share
+// the solid panel behind them. Keep the exposed face at the same depth.
+function inset(k: Kit, face: Face, u: number, y: number, w: number, h: number, d: number, colour: number) {
+  k.add(new THREE.PlaneGeometry(w,h),colour,null,face.at(u,y,d));
+}
+
 function overheadDoor(k: Kit, f: Face, u: number, w: number, h: number, windows: boolean): void {
   k.onWall(f, u, h / 2, w + 0.24, h + 0.12, 0, 0.06, C.frame);
   k.onWall(f, u, h / 2, w, h, 0.06, 0.04, C.door);
-  if (!k.low) for (let y = h / 4; y < h - 0.1; y += h / 4) k.onWall(f, u, y, w - 0.1, 0.04, 0.1, 0.01, C.doorLine);
-  if (windows) for (let i = 0; i < 4; i++) k.onWall(f, u - w / 2 + w * (i + 0.5) / 4, h * 0.7, w / 4 - 0.18, 0.36, 0.1, 0.01, C.glass);
+  if (!k.low) for (let y = h / 4; y < h - 0.1; y += h / 4) inset(k, f, u, y, w - 0.1, 0.04, 0.11, C.doorLine);
+  if (windows) for (let i = 0; i < 4; i++) inset(k, f, u - w / 2 + w * (i + 0.5) / 4, h * 0.7, w / 4 - 0.18, 0.36, 0.11, C.glass);
 }
 function manDoor(k: Kit, f: Face, u: number, window: boolean, color = C.door): void {
   k.onWall(f, u, 1.07, 1.1, 2.2, 0, 0.05, C.frame);
   k.onWall(f, u, 1.05, 0.92, 2.1, 0.05, 0.03, color);
-  if (window) k.onWall(f, u, 1.55, 0.4, 0.5, 0.08, 0.01, C.glass);
+  if (window) inset(k, f, u, 1.55, 0.4, 0.5, 0.09, C.glass);
 }
 function windowBox(k: Kit, f: Face, u: number, y0: number, w: number, h: number, mullions = 1): void {
   k.onWall(f, u, y0 + h / 2, w + 0.16, h + 0.16, 0, 0.05, C.white);
   k.onWall(f, u, y0 + h / 2, w, h, 0.05, 0.02, C.glass);
-  for (let i = 1; i <= mullions; i++) k.onWall(f, u - w / 2 + w * i / (mullions + 1), y0 + h / 2, 0.06, h, 0.07, 0.01, C.white);
+  for (let i = 1; i <= mullions; i++) inset(k, f, u - w / 2 + w * i / (mullions + 1), y0 + h / 2, 0.06, h, 0.08, C.white);
 }
 function wallUnit(k: Kit, f: Face, u: number, y: number): void {
   k.onWall(f, u, y, 0.75, 0.45, 0, 0.38, C.unit);
@@ -707,6 +713,8 @@ export class PortHawkesbury implements HandBuiltPlace {
     const east: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
     const westFaces = measureFronts(west, mark => {
       reevesFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+      blockFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+      campusFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       neighbourhoodFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       churchFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
@@ -821,6 +829,37 @@ export class PortHawkesbury implements HandBuiltPlace {
     this.clusters.set(name, c = { models, decal, vehicles, parked: null, near: '' });
     return c;
   }
+  // The visitor lots are separate from the five large lots. Each row
+  // waits for its own ground, then joins the existing vehicle draw.
+  private bayRows = new Map<Parked[], Pick<Built,'cars'|'ground'|'vehicles'>>();
+  private visitorCars(view: {x:number; z:number}, reach:number, was:Set<string>) {
+    const active = new Map<string, Pick<Built,'cars'|'ground'|'vehicles'>>();
+    for (const [i,row] of this.site.bays.entries()) {
+      const key = 'bays-'+i;
+      if (!row.some(p=>Math.hypot(p.x-view.x,p.z-view.z)<reach+(was.has(key)?50:0))) continue;
+      let built = this.bayRows.get(row);
+      if (!built) {
+        const cars = this.low ? row.filter((_,j)=>j%3===0) : row;
+        const samples = new Map<string,number>();
+        const read = (x:number,z:number) => {
+          if (this.terrain.levelAt(x,z)<8) return null;
+          const y = this.terrain.constructionHeightAt(x,z);
+          if (y!==null) samples.set(x+','+z,y);
+          return y;
+        };
+        const o = new THREE.Object3D();
+        if (!cars.every(car=>parkedMatrix(car,read,o))) continue;
+        const ground = (x:number,z:number) => samples.get(x+','+z)!;
+        const vehicles = this.low ? bakeParked(cars,ground) : null;
+        if (vehicles && this.winter) ensureSnowHeight(vehicles);
+        built = {cars,ground,vehicles};
+        this.bayRows.set(row,built);
+        this.solids.push(...cars.map(parkedSolid));
+      }
+      active.set(key,built);
+    }
+    return active;
+  }
   /** Show the paint and parked vehicles of the cluster's groups within reach of the view; rebuilt only when that set changes. */
   private showNear(name: ClusterName, view: { x: number; z: number }): void {
     // A near group stays near until 50 m past the reach, so a car waiting on the line does not rebuild them over and over.
@@ -829,11 +868,13 @@ export class PortHawkesbury implements HandBuiltPlace {
       const item = this.boxes.get(g)!;
       return Math.max(item[0] - view.x, view.x - item[2], item[1] - view.z, view.z - item[3]) < reach + (was.has(g) ? 50 : 0);
     });
-    const key = near.join(' ');
+    const bays = name==='west' ? this.visitorCars(view,reach,was) : new Map<string,Pick<Built,'cars'|'ground'|'vehicles'>>();
+    const key = [...near,...bays.keys()].join(' ');
     if (key === c.near) return;
     c.near = key;
     for (const [mesh, part] of [[c.decal, 'decal'], [c.vehicles, 'vehicles']] as const) {
       const parts = near.map(g => this.built.get(g)![part]).filter((g): g is THREE.BufferGeometry => !!g);
+      if (part==='vehicles') for (const lot of bays.values()) if (lot.vehicles) parts.push(lot.vehicles);
       mesh.geometry.dispose();
       mesh.geometry = parts.length ? merged(parts) : new THREE.BufferGeometry();
       mesh.visible = parts.length > 0;
@@ -847,6 +888,10 @@ export class PortHawkesbury implements HandBuiltPlace {
     c.parked = null;
     const cars = near.flatMap(g => this.built.get(g)!.cars), ground = new Map<Parked, (x: number, z: number) => number>();
     for (const g of near) for (const car of this.built.get(g)!.cars) ground.set(car, this.built.get(g)!.ground);
+    for (const lot of bays.values()) for (const car of lot.cars) {
+      cars.push(car);
+      ground.set(car,lot.ground);
+    }
     if (!cars.length) return;
     // Each vehicle stands on its own group's ground, as read when the group built.
     const parked = new ParkedVehicles(cars, (x, z, car) => ground.get(car)!(x, z), this.carMaterial);

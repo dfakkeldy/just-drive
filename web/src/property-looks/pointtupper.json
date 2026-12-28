@@ -2498,10 +2498,12 @@
         627765.22,
         5052362.51
       ],
-      "wall": "#e6e3d8",
-      "roof": "#5c6770",
-      "trim": "#f6f4ee",
-      "roofMaterial": "shingle"
+      "wall": "#e9e8e3",
+      "roof": "#304e89",
+      "trim": "#f1f2ee",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "roofShape": "hip"
     },
     "747": {
       "group": "pitt-street",
@@ -2510,12 +2512,15 @@
         628152.08,
         5052701.47
       ],
-      "wall": "#c6b48a",
-      "roof": "#8d887c",
-      "trim": "#e6dcc8",
+      "wall": "#766251",
+      "roof": "#5e5551",
+      "trim": "#74564a",
       "roofMaterial": "shingle",
       "kind": "large",
-      "roofShape": "flat"
+      "roofShape": "flat",
+      "eave": 4.87,
+      "ridge": 4.96,
+      "storeys": 1
     },
     "2912": {
       "group": "pitt-street",
@@ -2524,11 +2529,7 @@
         628130.3,
         5052693.33
       ],
-      "wall": "#c6b48a",
-      "roof": "#8d887c",
-      "trim": "#e6dcc8",
-      "door": "#787a76",
-      "roofMaterial": "shingle"
+      "gone": true
     },
     "146": {
       "group": "macsween-street",
@@ -2761,9 +2762,12 @@
         628637,
         5051944.5
       ],
-      "wall": "#dcded6",
-      "roof": "#555657",
-      "trim": "#eeece2"
+      "wall": "#e4e3de",
+      "roof": "#736c61",
+      "trim": "#eeece2",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "windowColumns": 4
     },
     "1151": {
       "group": "rose-street",
@@ -3113,9 +3117,16 @@
         628589.43,
         5051971.66
       ],
-      "wall": "#4c5c66",
+      "wall": "#717e8f",
       "roof": "#42464a",
-      "trim": "#ecebe6"
+      "trim": "#ecebe6",
+      "kind": "house",
+      "eave": 5.47,
+      "ridge": 7.34,
+      "storeys": 2,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 5
     },
     "333": {
       "group": "granville-street",
@@ -9041,11 +9052,11 @@
         5052174.59
       ],
       "kind": "house",
-      "wall": "#e9dfc2",
-      "roof": "#54585c",
+      "wall": "#e3e3dd",
+      "roof": "#5d5c57",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
-      "entrance": "small steps",
+      "entrance": "deck",
       "satelliteDish": false,
       "dormer": false,
       "storeys": 1,
@@ -9068,13 +9079,17 @@
       "roof": "#54585c",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
-      "entrance": "none",
+      "entrance": "deck",
       "satelliteDish": false,
-      "dormer": false,
+      "dormer": true,
       "storeys": 1,
       "eave": 3.9,
-      "ridge": 5.9,
-      "roofShape": "gable"
+      "ridge": 6.38,
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      }
     },
     "429": {
       "group": "macdonald-street",
@@ -9106,8 +9121,8 @@
         5052219.23
       ],
       "kind": "house",
-      "wall": "#c3d0d9",
-      "roof": "#6a5546",
+      "wall": "#dddfde",
+      "roof": "#716e69",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "none",
@@ -9116,7 +9131,8 @@
       "door": "#f0efea",
       "storeys": 1,
       "roofShape": "gable",
-      "windowColumns": 4
+      "windowColumns": 4,
+      "shutters": true
     },
     "1128": {
       "group": "reynolds-street",
@@ -15817,7 +15833,7 @@
         5052299.33
       ],
       "kind": "house",
-      "wall": "#d4cdb3",
+      "wall": "#e9e5d7",
       "roof": "#746c62",
       "trim": "#f2eee4",
       "door": "#e5e5de",
@@ -15830,7 +15846,11 @@
       "entrance": "small steps",
       "chimney": true,
       "shutters": true,
-      "windowColumns": 3
+      "windowColumns": 3,
+      "bareEnd": {
+        "side": 1,
+        "wall": "#e9e5d7"
+      }
     },
     "682": {
       "group": "bernard-street",
@@ -18015,6 +18035,1398 @@
       },
       "entrance": "small steps",
       "windowColumns": 4
+    },
+    "677": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627783.14,
+        5052381.94
+      ],
+      "kind": "house",
+      "wall": "#e9e7de",
+      "roof": "#656666",
+      "trim": "#f7f5ec",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.53,
+      "ridge": 7.85,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "678": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627824.27,
+        5052371.77
+      ],
+      "kind": "house",
+      "wall": "#b4aaa1",
+      "roof": "#585653",
+      "trim": "#f5f3eb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.41,
+      "ridge": 7.59,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "679": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627839.72,
+        5052387.22
+      ],
+      "kind": "house",
+      "wall": "#dadbd5",
+      "roof": "#494a52",
+      "trim": "#f6f5f2",
+      "door": "#6f4841",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.67,
+      "ridge": 6.26,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "680": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627854.48,
+        5052400.17
+      ],
+      "kind": "house",
+      "wall": "#c1c5ca",
+      "roof": "#56575a",
+      "trim": "#f1f2f0",
+      "door": "#687585",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 2,
+      "eave": 5.38,
+      "ridge": 7.01,
+      "windowColumns": 3
+    },
+    "684": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627830.12,
+        5052442.4
+      ],
+      "kind": "house",
+      "wall": "#eeece4",
+      "roof": "#8d8a80",
+      "trim": "#f6f6f3",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.77,
+      "ridge": 8.21,
+      "windowColumns": 3
+    },
+    "681": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627866.82,
+        5052415.39
+      ],
+      "kind": "house",
+      "wall": "#49474a",
+      "roof": "#545556",
+      "trim": "#f5f5f1",
+      "door": "#523c36",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.76,
+      "ridge": 7.13,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "685": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627846.18,
+        5052453.83
+      ],
+      "gone": true
+    },
+    "683": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627882.12,
+        5052431.82
+      ],
+      "kind": "house",
+      "wall": "#8e977d",
+      "roof": "#727c81",
+      "trim": "#f6f6f0",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 5.18,
+      "ridge": 7.42,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "334": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627904.5,
+        5052513.0
+      ],
+      "kind": "house",
+      "wall": "#e4e5e0",
+      "roof": "#5b6162",
+      "trim": "#f2f3f2",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.68,
+      "ridge": 7.48,
+      "windowColumns": 6
+    },
+    "321": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627949.35,
+        5052499.32
+      ],
+      "kind": "house",
+      "wall": "#594244",
+      "roof": "#595554",
+      "trim": "#ecede8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.19,
+      "ridge": 5.73,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "2946": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627937.0,
+        5052541.5
+      ],
+      "kind": "shed",
+      "wall": "#498286",
+      "roof": "#818688",
+      "trim": "#e6eae6",
+      "door": "#56433b",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 2.41,
+      "ridge": 3.12,
+      "rollUpDoor": true
+    },
+    "402": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627964.5,
+        5052518.13
+      ],
+      "kind": "house",
+      "wall": "#dbc78e",
+      "roof": "#787268",
+      "trim": "#f4f2ea",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.73,
+      "ridge": 7.82,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "788": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        627989.42,
+        5052616.27
+      ],
+      "kind": "house",
+      "wall": "#e8e7df",
+      "roof": "#807360",
+      "trim": "#f5f4eb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "785": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628027.41,
+        5052588.08
+      ],
+      "kind": "house",
+      "wall": "#485777",
+      "roof": "#58575b",
+      "trim": "#f3f2f1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 4.33,
+      "ridge": 6.15,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "none",
+      "windowColumns": 2
+    },
+    "791": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628002.97,
+        5052630.6
+      ],
+      "kind": "house",
+      "wall": "#e4dfd5",
+      "roof": "#909395",
+      "trim": "#f8f6eb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "786": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628039.3,
+        5052598.47
+      ],
+      "kind": "house",
+      "wall": "#e5e7e5",
+      "roof": "#a1a199",
+      "trim": "#f5f6f3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.23,
+      "ridge": 7.16,
+      "shutters": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "2963": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628056.51,
+        5052590.52
+      ],
+      "kind": "shed",
+      "wall": "#e0e2df",
+      "roof": "#737577",
+      "trim": "#f7f6f1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "793": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628014.66,
+        5052643.16
+      ],
+      "kind": "house",
+      "wall": "#6589a3",
+      "roof": "#b8c2ca",
+      "trim": "#edece6",
+      "door": "#936955",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "787": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628054.18,
+        5052618.09
+      ],
+      "kind": "house",
+      "wall": "#d0ba93",
+      "roof": "#666363",
+      "trim": "#e9e5dc",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.46,
+      "ridge": 7.37,
+      "chimney": true,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -5.83,
+        "width": 3.94
+      },
+      "windowColumns": 3
+    },
+    "794": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628029.19,
+        5052659.52
+      ],
+      "kind": "house",
+      "wall": "#e8ebea",
+      "roof": "#828783",
+      "trim": "#ecede9",
+      "door": "#784338",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "796": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628060.25,
+        5052694.25
+      ],
+      "kind": "large",
+      "wall": "#bdbebd",
+      "roof": "#53565b",
+      "trim": "#f2f1ef",
+      "roofShape": "gambrel",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 3.29,
+      "ridge": 6.99,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 5
+    },
+    "1211": {
+      "group": "pitt-street",
+      "road": "Pitt Street",
+      "at": [
+        628098.75,
+        5052670.25
+      ],
+      "kind": "house",
+      "wall": "#565352",
+      "roof": "#999ea2",
+      "trim": "#eeedeb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 1,
+      "eave": 3.45,
+      "ridge": 5.62,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1198": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628000.57,
+        5052261.63
+      ],
+      "kind": "house",
+      "wall": "#979486",
+      "roof": "#acb2b4",
+      "trim": "#eeefed",
+      "door": "#725549",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "storeys": 1,
+      "eave": 3.14,
+      "ridge": 4.92,
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "2242": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628019.72,
+        5052261.15
+      ],
+      "kind": "shed",
+      "wall": "#e4ded8",
+      "roof": "#757476",
+      "trim": "#f1eee7",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "1199": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628010.34,
+        5052282.35
+      ],
+      "kind": "house",
+      "wall": "#e6e5dd",
+      "roof": "#7b7b71",
+      "trim": "#f1f1f0",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.52,
+      "ridge": 7.61,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 5.4,
+        "width": 3.4
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "771": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        627957.68,
+        5052319.89
+      ],
+      "kind": "large",
+      "wall": "#e1dfd5",
+      "roof": "#8f9598",
+      "trim": "#40668c",
+      "roofShape": "flat",
+      "eave": 10.62,
+      "ridge": 10.67,
+      "storeys": 3,
+      "windowColumns": 6
+    },
+    "1200": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628023.4,
+        5052300.15
+      ],
+      "kind": "house",
+      "wall": "#e3dfd3",
+      "roof": "#81796d",
+      "trim": "#f0f2ec",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3
+    },
+    "1201": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628028.88,
+        5052317.47
+      ],
+      "kind": "house",
+      "wall": "#e8e6de",
+      "roof": "#949397",
+      "trim": "#f5f5f1",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "781": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628018.97,
+        5052413.73
+      ],
+      "kind": "house",
+      "wall": "#625d5b",
+      "roof": "#42464b",
+      "trim": "#343638",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.91,
+      "ridge": 7.43,
+      "chimney": true,
+      "windowColumns": 2
+    },
+    "1182": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628068.75,
+        5052407.01
+      ],
+      "kind": "house",
+      "wall": "#be9e75",
+      "roof": "#5e6062",
+      "trim": "#ececeb",
+      "door": "#332f2b",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1183": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628078.19,
+        5052429.19
+      ],
+      "kind": "house",
+      "wall": "#e3e2dc",
+      "roof": "#626363",
+      "trim": "#f0f1e5",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.29,
+      "ridge": 7.09,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "780": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628039.29,
+        5052452.09
+      ],
+      "kind": "house",
+      "wall": "#e0dedb",
+      "roof": "#52575b",
+      "trim": "#f1f2ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.78,
+      "ridge": 6.22,
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "1184": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628085.29,
+        5052444.98
+      ],
+      "kind": "house",
+      "wall": "#795650",
+      "roof": "#61636b",
+      "trim": "#f0f0e9",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "779": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628049.5,
+        5052473.1
+      ],
+      "kind": "house",
+      "wall": "#3b4e67",
+      "roof": "#787972",
+      "trim": "#f5f5ee",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "2950": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628078.66,
+        5052555.72
+      ],
+      "kind": "shed",
+      "wall": "#aaa58e",
+      "roof": "#7a7873",
+      "trim": "#e6e4d9",
+      "roofShape": "gambrel",
+      "roofMaterial": "shingle"
+    },
+    "2455": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628131.5,
+        5052531.0
+      ],
+      "kind": "shed",
+      "wall": "#e0ddd6",
+      "roof": "#72716e",
+      "trim": "#f4f2ee",
+      "door": "#706554",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "805": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628135.45,
+        5052549.76
+      ],
+      "kind": "house",
+      "wall": "#c4c1b4",
+      "roof": "#a3a8a9",
+      "trim": "#f2f3ef",
+      "roofShape": "hip",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "804": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628098.68,
+        5052580.79
+      ],
+      "kind": "house",
+      "wall": "#bca888",
+      "roof": "#74767a",
+      "trim": "#f0f2ee",
+      "door": "#934c3a",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "387": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628645.71,
+        5051951.94
+      ],
+      "kind": "shed",
+      "wall": "#dde0df",
+      "trim": "#eeeee9",
+      "roof": "#676762",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "428": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628649.41,
+        5051967.09
+      ],
+      "kind": "house",
+      "wall": "#efede7",
+      "roof": "#625b55",
+      "trim": "#f0efea",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "352": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628605.25,
+        5051994.05
+      ],
+      "kind": "house",
+      "wall": "#737f90",
+      "roof": "#585a5e",
+      "trim": "#f4f2ea",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "eave": 5.52,
+      "ridge": 7.21,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 4
+    },
+    "343": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628675.18,
+        5051984.67
+      ],
+      "kind": "shed",
+      "wall": "#878da2",
+      "roof": "#696562",
+      "trim": "#f0efed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "214": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628615.72,
+        5052016.63
+      ],
+      "kind": "house",
+      "wall": "#707e90",
+      "roof": "#60605e",
+      "trim": "#f3efe5",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "storeys": 2,
+      "eave": 5.57,
+      "ridge": 7.18,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3
+    },
+    "235": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628663.78,
+        5051997.46
+      ],
+      "kind": "house",
+      "wall": "#787fa5",
+      "roof": "#7a7772",
+      "trim": "#f6f2ef",
+      "door": "#ede9e0",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 2.61,
+      "ridge": 4.39,
+      "windowColumns": 3
+    },
+    "292": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628625.61,
+        5052037.11
+      ],
+      "kind": "house",
+      "wall": "#727f91",
+      "roof": "#636461",
+      "trim": "#eeeee9",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "eave": 5.34,
+      "ridge": 7.19,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 4
+    },
+    "381": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628677.76,
+        5052019.64
+      ],
+      "kind": "house",
+      "wall": "#c8c7c1",
+      "roof": "#706961",
+      "trim": "#edece6",
+      "shutters": true,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "275": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628683.85,
+        5052036.25
+      ],
+      "kind": "house",
+      "wall": "#eeebe4",
+      "roof": "#696862",
+      "trim": "#efeee5",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "257": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628635.09,
+        5052068.03
+      ],
+      "kind": "house",
+      "wall": "#eae8e3",
+      "roof": "#636262",
+      "trim": "#e1e0de",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "360": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628705.48,
+        5052035.87
+      ],
+      "kind": "shed",
+      "wall": "#e0ded8",
+      "roof": "#60605d",
+      "trim": "#ede9df",
+      "roofShape": "gambrel",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "342": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628632.19,
+        5052080.39
+      ],
+      "kind": "shed",
+      "wall": "#d2cebf",
+      "roof": "#666867",
+      "trim": "#e2dfd1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "236": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628693.55,
+        5052053.24
+      ],
+      "kind": "house",
+      "wall": "#e4e3db",
+      "roof": "#72736c",
+      "trim": "#f4f2ed",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 2
+    },
+    "2863": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628700.03,
+        5052066.25
+      ],
+      "kind": "shed",
+      "wall": "#b9a58e",
+      "roof": "#6a625b",
+      "trim": "#dcd5ca",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "221": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628663.5,
+        5052088.5
+      ],
+      "kind": "house",
+      "wall": "#eae8df",
+      "roof": "#757574",
+      "trim": "#f1efec",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "dormer": true,
+      "chimney": true,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 2
+    },
+    "319": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628706.5,
+        5052076.2
+      ],
+      "kind": "house",
+      "wall": "#727e94",
+      "roof": "#64615f",
+      "trim": "#d9dedc",
+      "chimney": true,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.48,
+      "ridge": 6.37,
+      "windowColumns": 2
+    },
+    "226": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628719.66,
+        5052081.68
+      ],
+      "kind": "shed",
+      "wall": "#e4dfd4",
+      "roof": "#5c5854",
+      "door": "#814c48",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "303": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628662.58,
+        5052110.6
+      ],
+      "kind": "house",
+      "wall": "#8a9bad",
+      "roof": "#65615e",
+      "trim": "#ecece3",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "335": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628710.69,
+        5052092.15
+      ],
+      "kind": "house",
+      "wall": "#a6aba8",
+      "roof": "#71706f",
+      "trim": "#e8e8e3",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 2.72,
+      "ridge": 4.76,
+      "windowColumns": 3
+    },
+    "407": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628672.94,
+        5052128.52
+      ],
+      "kind": "house",
+      "wall": "#e1e0dc",
+      "roof": "#797773",
+      "trim": "#efebe8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 2.75,
+      "ridge": 4.13,
+      "windowColumns": 3
+    },
+    "418": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628721.7,
+        5052113.18
+      ],
+      "kind": "house",
+      "wall": "#8c9298",
+      "roof": "#929396",
+      "trim": "#dededc",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 1,
+      "eave": 3.22,
+      "ridge": 5.56,
+      "windowColumns": 3
+    },
+    "267": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628681.94,
+        5052142.65
+      ],
+      "kind": "house",
+      "wall": "#e1e0dc",
+      "roof": "#bbbcb6",
+      "trim": "#ebe9e4",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "shutters": true,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "351": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628659.29,
+        5052155.49
+      ],
+      "kind": "shed",
+      "wall": "#dee0dd",
+      "roof": "#756f67",
+      "trim": "#efefec",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "274": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628727.23,
+        5052124.46
+      ],
+      "kind": "house",
+      "wall": "#e3e3dd",
+      "roof": "#4d484e",
+      "trim": "#ebebe5",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "storeys": 1,
+      "windowColumns": 2
+    },
+    "229": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628693.2,
+        5052161.91
+      ],
+      "kind": "house",
+      "wall": "#bcb7aa",
+      "roof": "#62605f",
+      "trim": "#f2f0e6",
+      "door": "#844b40",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "1064": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628739.55,
+        5052247.06
+      ],
+      "kind": "shed",
+      "wall": "#eaebe4",
+      "roof": "#60605e",
+      "trim": "#f1f1ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "339": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628795.63,
+        5052223.42
+      ],
+      "kind": "house",
+      "wall": "#bfbcb4",
+      "roof": "#5e5a55",
+      "trim": "#d4cfc6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "2887": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628729.5,
+        5052269.09
+      ],
+      "kind": "shed",
+      "wall": "#d8d9d4",
+      "roof": "#655f5a",
+      "trim": "#eae9db",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "1054": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628751.86,
+        5052266.36
+      ],
+      "kind": "house",
+      "wall": "#5b6673",
+      "roof": "#656360",
+      "trim": "#f2eee3",
+      "door": "#8d5752",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "300": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628783.66,
+        5052254.22
+      ],
+      "kind": "house",
+      "wall": "#c69862",
+      "roof": "#696460",
+      "trim": "#f5f0e6",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "shutters": true,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "384": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628801.49,
+        5052274.75
+      ],
+      "kind": "house",
+      "wall": "#ebebe6",
+      "roof": "#595854",
+      "trim": "#e0e1dc",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.73,
+      "ridge": 7.17,
+      "windowColumns": 2
+    },
+    "239": {
+      "group": "macdonald-street",
+      "road": "Macdonald Street",
+      "at": [
+        628807.79,
+        5052301.09
+      ],
+      "kind": "house",
+      "wall": "#eae7dd",
+      "roof": "#69665c",
+      "trim": "#e7e7de",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "shutters": true,
+      "windowColumns": 3
     }
   }
 }

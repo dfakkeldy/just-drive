@@ -65,18 +65,28 @@ export class TrafficSignals {
         ? observedPoles(junction, village, layout) : undefined;
       for (const { hit, dx, dz, ...approach } of approaches) {
         if (!hit) continue; // Never invent a pole when its mapped road is absent.
-        const bar = layout?.stopBars?.find(s => s.road === approach.road && s.dx * dx + s.dz * dz > .9);
+        const [bar, turn] = layout?.stopBars?.filter(s => s.road === approach.road && s.dx * dx + s.dz * dz > .9) ?? [];
         const stop: SignalStop = bar
           ? { x: bar.east - village[0], z: village[1] - bar.north, dx: bar.dx, dz: bar.dz,
             halfWidth: bar.halfWidth, phase: approach.phase, junction }
           : { x: hit.x + dx * 6, z: hit.z + dz * 6, dx, dz,
             halfWidth: hit.road.halfWidth, phase: approach.phase, junction };
+        if (turn) stop.turn = { x: turn.east - village[0], z: village[1] - turn.north,
+          dx: turn.dx, dz: turn.dz, halfWidth: turn.halfWidth };
         this.stops.push(stop);
         if (observed) continue;
         const shoulder = hit.road.halfWidth + 1.2;
         const x = hit.x + dz * shoulder, z = hit.z - dx * shoulder;
         poles.push({ x, z, height: 4.7, pedestrians: [],
           heads: [{ x, z, heading: approach.heading, height: 4.15, phase: approach.phase, junction }] });
+      }
+      // The civic drive is an unnamed link. The north-facing lamps
+      // already stand on this junction, so it needs just its own bar.
+      const exit=layout?.exit;
+      if (exit && observed && roads.nearest(exit.east-village[0],village[1]-exit.north,5,
+          road=>road.id===exit.road && !road.name && !road.bridge)) {
+        this.stops.push({x:exit.east-village[0],z:village[1]-exit.north,dx:exit.dx,dz:exit.dz,
+          halfWidth:exit.halfWidth,phase:exit.phase,junction});
       }
       if (observed) poles.push(...observed);
     }

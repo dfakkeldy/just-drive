@@ -41,7 +41,8 @@ export function signalLamp(seconds: number, offset: number, phase: 0 | 1): Lamp 
   if (phase === 0) return t < 24 ? 'green' : t < 27 ? 'amber' : 'red';
   return t < 29 ? 'red' : t < 49 ? 'green' : t < 52 ? 'amber' : 'red';
 }
-export interface SignalStop { x: number; z: number; dx: number; dz: number; halfWidth: number; phase: 0 | 1; junction: SignalJunction }
+interface Line { x: number; z: number; dx: number; dz: number; halfWidth: number }
+export interface SignalStop extends Line { phase: 0 | 1; junction: SignalJunction; turn?: Line }
 /** Traffic PR #155 hook: pass car centre and unit forward vector each traffic step.
  * Returns metres to stop line (0 while at it), or Infinity when unrestricted.
  * Amber also requests a stop. Vehicles already across the line clear the junction.
@@ -51,10 +52,19 @@ export function signalStopDistance(stops: readonly SignalStop[], seconds: number
   let nearest = Infinity;
   for (const s of stops) {
     if (signalLamp(seconds, s.junction.offset, s.phase) === 'green') continue;
-    if (forwardX * s.dx + forwardZ * s.dz > -0.7) continue;
-    const rx = x - s.x, rz = z - s.z;
-    const distance = rx * s.dx + rz * s.dz;
-    if (distance < 0 || distance > 80 || Math.abs(rx * s.dz - rz * s.dx) > s.halfWidth + 1) continue;
+    let line: Line = s;
+    if (s.turn) {
+      // Select a lane before testing its bar. A driver already over the
+      // nearer line must not stop again at the other lane's line.
+      const t = s.turn;
+      const mainGap = Math.abs((x-s.x)*s.dz - (z-s.z)*s.dx) - s.halfWidth;
+      const turnGap = Math.abs((x-t.x)*t.dz - (z-t.z)*t.dx) - t.halfWidth;
+      if (turnGap < mainGap) line = t;
+    }
+    if (forwardX * line.dx + forwardZ * line.dz > -0.7) continue;
+    const rx = x - line.x, rz = z - line.z;
+    const distance = rx * line.dx + rz * line.dz;
+    if (distance < 0 || distance > 80 || Math.abs(rx * line.dz - rz * line.dx) > line.halfWidth + 1) continue;
     nearest = Math.min(nearest, Math.max(0, distance));
   }
   return nearest;
@@ -68,7 +78,10 @@ export function signalGap(signals: SignalHook | null, x: number, z: number, head
 
 /** The bar's normal points back up the incoming lanes. */
 export type StopBar = { road: string; east: number; north: number; dx: number; dz: number; halfWidth: number };
-export type SignalLayout = typeof observed.junctions[keyof typeof observed.junctions] & { stopBars?: StopBar[] };
+export type SignalLayout = typeof observed.junctions[keyof typeof observed.junctions] & {
+  stopBars?: StopBar[];
+  exit?: Omit<StopBar,'road'> & { road: number; phase: 0 | 1 };
+};
 export interface SignalFace {
   x: number; z: number; heading: number; height: number; phase: 0 | 1; junction: SignalJunction;
 }

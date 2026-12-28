@@ -915,12 +915,13 @@ if (airport) {
   scene.add(airport.group);
   if (import.meta.env.DEV) expose({ airport });   // only where the airfield stands, like fleet: the pinned dev keys stay
 }
-const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads, manifest.village, LOW, manifest.origin) : null;
+const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads, manifest.village, LOW, manifest.origin, drawnOrdinaryBuildings ?? []) : null;
 if (townStreets && hawkesburySite) {
   if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);
   hawkesburySite.streetWalls = townStreets.walls;
   hawkesburySite.park = townStreets.recreation?.fixtures;
+  hawkesburySite.bays = townStreets.bays;
 }
 // Open designated pavement (NSTDB lots): on by default in an area whose bake lists it.
 // paved=0 turns it off; paved=1 forces a load (work-bake previews). Absent data means no request. A missing chunk shows Retry; a bad index warns.
@@ -1156,7 +1157,7 @@ const sidewalks = (() => {
   try {
     const layer = new Sidewalks(sidewalkData, manifest.village, terrain, roads, LOW);
     if (!layer.audit.disabled) {
-      if (townStreets && roadPaint) layer.replaceAlong(townStreets.replacedWalks);
+      if (townStreets && roadPaint) layer.replaceAlong(townStreets.replacedWalks, townStreets.walkOpenings);
       for (const [id, walk] of layer.bridgeReservations) roads.bridgeWalks.set(id, walk);   // its walks widen the bridge parapets
       return layer;
     }

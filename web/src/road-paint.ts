@@ -158,8 +158,10 @@ export class RoadPaint {
     const layers = replacedApproaches?.size
       ? mapped.filter(s => s.station >= 0 || !replacedApproaches.has(s.street)) : mapped;
     for (const shape of layers.concat(surfaces)) {
-      // A phone draws short streets in one call. Cull the far stretches of longer rural roads.
-      const length = low ? 1000 : 250;
+      // In town one large square would draw even the curbs and stair
+      // details a kilometre away. Let distant blocks leave the frame.
+      // Keep the longer batches for the sparse rural and highway lines.
+      const length = low && !shape.tint ? 1000 : 250;
       const last = Math.ceil(shape.baseEnd / length) - 1;
       const key = shape.tint
         ? 'street:' + Math.floor(shape.points[0][0] / length) + ':' + Math.floor(shape.points[0][1] / length)

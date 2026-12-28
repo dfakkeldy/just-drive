@@ -1,5 +1,5 @@
 import type { Building } from './buildings';
-import type { Pushable, Solid } from './parked';
+import type { Parked, Pushable, Solid } from './parked';
 import { strips } from './site-solids';
 import { seeded } from './site-kit';
 import { apartmentCourt, waterfrontHouses } from './hawkesbury-waterfront-data';
@@ -474,6 +474,15 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 // Keep the survey centre for styling and mail. The drawing, solid,
 // service corner and vegetation clearance follow the measured roof.
 const setbacks = [
+  { x:628131.5, y:5052531, l:10, w:9, bearing:0, kind:'shed',
+    e:628130.74, n:5052530.17, az:113.3, length:7.44, width:5.48, corner:1, bottom:34.55, floor:35.31 },
+  { x:628158.29, y:5052542.15, l:22.19, w:14.51, bearing:121, kind:'shed',
+    e:628153.89, n:5052544.4, az:113, length:11.89, width:8.89, corner:1, bottom:37.15, floor:37.85 },
+  { x:628078.66, y:5052555.72, l:14.5, w:11.94, bearing:22, kind:'house',
+    e:628075.53, n:5052552.95, az:112.9, length:8.61, width:7.02, corner:1, bottom:35.82, floor:36.17 },
+  // The small turquoise garage sits across the slope, above the wall.
+  { x:627937, y:5052541.5, l:21, w:10, bearing:0, kind:'house',
+    e:627935.8, n:5052546.03, az:46.69, length:7.49, width:6.6, corner:0, bottom:32.89, floor:33.82 },
   // The long front gable has a recessed garage. The original rectangle
   // included the lawn and the wires over the driveway.
   { x:627921.05, y:5052421.83, l:24.04, w:13.39, bearing:33, kind:'large',
@@ -507,13 +516,14 @@ function refitRoof(b: Building): Building {
   const footprint = [[1,-1],[-1,-1],[-1,1],[1,1]].map(([u,v]) => toMap(roof,u*length/2,v*width/2));
   const base = 'bottom' in roof ? Math.min(b.foundationGround ?? b.ground,roof.bottom) : b.foundationGround;
   return { ...b, footprint, x:roof.e, y:roof.n, axisDeg:roof.az, length, width,
-    foundationGround:base, site:{ ...b, footprint } };
+    foundationGround:base, ...('floor' in roof ? { floorGround:roof.floor } : {}), site:{ ...b, footprint } };
 }
 
 export class PortHawkesburySite {
   readonly clear: number[][] = [];
   streetWalls: readonly Solid[] = [];
   park?: { resolveSolids(car: Pushable): void };
+  bays: Parked[][] = [];
   waterfront: ReturnType<typeof waterfrontHouses> = [];
   court?: ReturnType<typeof apartmentCourt>;
   private relocated = new Map<number, { building: Building; point: P2 }>();
