@@ -2,13 +2,15 @@ import type { Building } from './buildings';
 import type { Solid } from './parked';
 import { strips } from './site-solids';
 import { seeded } from './site-kit';
+import { plazaAisle } from './hawkesbury-entrances';
+export { townStreets } from './hawkesbury-streets';
 
 /**
  * Port Hawkesbury from the public-safe dash cam brief (the project brief): the hardware and auto store front, the car
  * dealers, the two gas bars, the corner garage, and the furniture of the big lots (stall lines, fire lanes, accessible
  * stalls, light poles, row-end islands, teardrops, curbs, cart corrals). Positions are EPSG:2961 from the brief, the
- * game's own footprints and the NSTDB lot polygons; nothing is read from pictures. Every sign is blank: no names, sign
- * words, numbers or brand colours.
+ * game's own footprints and the NSTDB lot polygons. The street survey adds road details and corrects the
+ * roof by the retaining wall. Commercial signs use the game's own art.
  *
  * A place has a local frame: +x runs along compass azimuth `az`, +z along az + 90 degrees, +y is up.
  */
@@ -468,8 +470,38 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 }
 
 // ---- the site ------------------------------------------------------------------------------------------------------
+// The old rectangle on the embankment takes in part of the tree belt. The
+// smaller roof, its collision box and the service drop use the same corners.
+const bendRoof = { e: 627370.8, n: 5053610.35, az: 126 };
+function behindTheBend(b: Building): Building {
+  if (b.site || b.buildingId !== undefined || b.kind !== 'house' ||
+    Math.hypot(b.x - 627375.35, b.y - 5053612.81) > .25 || Math.abs(b.width - 12.33) > .05) return b;
+  const length = 13.8, width = 7.3;
+  const footprint = [[1, -1], [-1, -1], [-1, 1], [1, 1]]
+    .map(([u, v]) => toMap(bendRoof, u * length / 2, v * width / 2));
+  return { ...b, footprint, x: bendRoof.e, y: bendRoof.n, axisDeg: bendRoof.az, length, width,
+    site: { ...b, footprint } };
+}
+
 export class PortHawkesburySite {
   readonly clear: number[][] = [];
+  streetWalls: readonly Solid[] = [];
+  /** Survey identity stays on the original site. Use the smaller outline for
+   * the drawn walls, collision and vegetation clearance. */
+  private relocated = new Set<number>();
+  fitRoofs(list: Building[]): Building[] {
+    this.relocated.clear();
+    return list.map(b => {
+      const fit = behindTheBend(b);
+      if (fit !== b) this.relocated.add(b.id);
+      return fit;
+    });
+  }
+  fitDrop<T extends { building: number; x: number; y: number; groundX: number; groundY: number }>(d: T): T {
+    if (!this.relocated.has(d.building) || Math.hypot(d.groundX - 627375.35, d.groundY - 5053612.81) > .25) return d;
+    const [x, y] = toMap(bendRoof, -6.9, -3.65);
+    return { ...d, x, y, groundX: bendRoof.e, groundY: bendRoof.n };
+  }
   readonly solids: Solid[] = [];
   readonly centre: { x: number; z: number };
   readonly reach = 1400;
@@ -524,6 +556,7 @@ export class PortHawkesburySite {
   clearance(lot: LotSpec, roads: MapRoad[], buildings: Building[], paved?: (p: P2) => boolean): Clearance {
     const items: [number, number, number][] = [...(Object.values(PH_SIGNS) as Sign[]).map(s => s.at), PH_ITEMS.hardwareHydrant].map(([e, n]) => [e, n, ITEM_CLEAR]);
     const c = new Clearance(lotBox(lot), roads, buildings, items, paved);
+    if (lot === PH_LOTS.P5) c.addShape(plazaAisle);
     for (const p of Object.values(PH_PLACES) as PhPlace[]) for (const r of [...p.rects, ...(p.unpainted ?? [])]) c.addShape([[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(([x, z]) => toMap(p, x, z)));
     for (const [name, x0, x1, z0, z1] of PH_PADS) c.addShape([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => toMap(PH_PLACES[name], x, z)));
     return c;

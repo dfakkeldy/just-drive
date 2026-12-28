@@ -87,7 +87,7 @@ function layers(conifer: boolean, count: number, shrub = false) {
   return geometry;
 }
 
-export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color, shrubs = false) {
+export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color, summer = false, shrubs = false) {
   const canvas = document.createElement('canvas');
   const size = low ? 256 : 512;
   canvas.width = canvas.height = size * 2;
@@ -104,7 +104,9 @@ export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color, sh
     if (shrubs) list.push(layers(false, count, true));
     return list;
   };
-  const colours = [0xc55024, 0xdb8631, 0xac7e38, 0xbe4224, 0x98382b, 0xcd8e3a, 0x8f8731, 0x788949];
+  const colours = summer
+    ? [0x62824d, 0x799541, 0x65874a, 0x54804c, 0x71834e, 0x5e753c, 0x81984f, 0x648558]
+    : [0xc55024, 0xdb8631, 0xac7e38, 0xbe4224, 0x98382b, 0xcd8e3a, 0x8f8731, 0x788949];
   return {
     material,
     // Both sides of a branch layer need the same light. A surface normal
@@ -123,7 +125,7 @@ export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color, sh
     species: (kind: number, planted = false) => shrubs && planted && kind === 4 ? 2 : Number(kind === 0 || kind === 3),
     paint(colour: THREE.Color, kind: number, seed: number, cone: boolean) {
       colour.setHex(kind === 0 ? 0x648564 : kind === 2 ? colours[(seed * 3 + 1) % 8] :
-        kind === 3 ? 0xb99a33 : kind === 4 ? 0x8c9041 : colours[seed % colours.length]);
+        kind === 3 ? (summer ? 0x759353 : 0xb99a33) : kind === 4 ? (summer ? 0x77964a : 0x8c9041) : colours[seed % colours.length]);
       colour.multiplyScalar((.85 + ((seed * 47) % 61) * .01) * (cone ? 1.04 : 1.31));
     },
   };

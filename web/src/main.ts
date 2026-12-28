@@ -48,7 +48,7 @@ import { NovemberRoadDetails } from './november-road-details';
 import { RoadPaint } from './road-paint';
 import { mabouRoadOverrides, registerRailContacts } from './november-bridges';
 import { applyObservedGuardrails } from './observed-guardrails';
-import { RoadSigns } from './road-signs';
+import { OBSERVED_ROAD_SIGNS, RoadSigns } from './road-signs';
 import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance, clearBoxes, readBuildingStyles, roofSites, type Building } from './buildings';
 import { BuildingSolids, clearBuildingsForRoads } from './building-solids';
 import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
@@ -362,7 +362,7 @@ const bridgeDecksReady = ERA.modern && params.get('brooks') !== '0' ? loadBridge
 const historyModules = ERA.id === '1884' ? early(Promise.all([import('./eras/history-ground'), import('./eras/history-approaches'), import('./eras/history-scene'), import('./eras/era-road-restore')])) : null;
 const canalModule = ERA.modern && AREA.canal ? early(import('./canal')) : null;
 // So have the features that only some starts build. Each gate here is the gate of the line below that builds the feature.
-// The dash-cam looks are one chunk for each area. ?looks=0 reads them too: a building that is gone is never solid.
+// The observed looks are one chunk for each area. ?looks=0 reads them too: a building that is gone is never solid.
 const looksPacks = import.meta.glob<AreaPropertyLooks>('./property-looks/*.json', { import: 'default' });
 const loadLooks = ERA.modern ? looksPacks[`./property-looks/${AREA.id}.json`] : undefined;
 const looksChunk = loadLooks ? early(loadLooks()) : null;
@@ -736,7 +736,7 @@ const surveyedBuildings: Building[] | null = buildingsRead ? await buildingsRead
   const list = homeSite ? Home.buildings(base, homeSite, manifest.village) : yardSite ? Yard.buildings(base, yardSite, manifest.village) : base;
   const kept = churchSite ? churchSite.buildings(list) : list;
   const placed = villageSite ? villageSite.buildings(kept) : kept;
-  const ph = hawkesburySite ? hawkesburySite.buildings(placed) : placed;
+  const ph = hawkesburySite ? hawkesburySite.fitRoofs(hawkesburySite.buildings(placed)) : placed;
   const cleaned = (AREA.id === 'cansocauseway' || AREA.id === 'pointtupper') && ERA.modern ? filterCanalLockBuildings(ph) : ph;
   const po = postOfficeChunk ? postOfficeReplaceBuildings(cleaned) : cleaned;
   const ch = creignishHallChunk ? creignishHallReplaceBuildings(po) : po;
@@ -749,7 +749,7 @@ const bakedBuildingStyles = stylesRead
   ? await stylesRead.take().then(readBuildingStyles)
     .catch((e: unknown) => { console.warn('building styles', e); return undefined; })
   : undefined;
-// Dash-cam observed building look overrides (?looks=0 disables for before/after comparison).
+// Observed building looks (?looks=0 disables for before/after comparison).
 // Buildings marked `gone: true` leave no mesh, collision, light, lawn, yard prop, rut, roof animal or service drop.
 // Buildings whose look sets `kind` carry that kind into `properties`, so mail, lawns,
 // lawn ruts, ?lawn=, yard props, lot props, relief, tour scoring and animals all follow the look.
@@ -912,10 +912,19 @@ if (airport) {
   scene.add(airport.group);
   if (import.meta.env.DEV) expose({ airport });   // only where the airfield stands, like fleet: the pinned dev keys stay
 }
+const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads, manifest.village, LOW, manifest.origin) : null;
+if (townStreets && hawkesburySite) {
+  terrain.sites.push(...townStreets.sites);
+  hawkesburySite.streetWalls = townStreets.walls;
+}
 // Open designated pavement (NSTDB lots): on by default in an area whose bake lists it.
 // paved=0 turns it off; paved=1 forces a load (work-bake previews). Absent data means no request. A missing chunk shows Retry; a bad index warns.
 if (ERA.modern && params.get('paved') !== '0' && (!!manifest.paved || params.get('paved') === '1')) {
-  terrain.paved = await pavedChunk!.take().catch(partFailed).then(m => m.loadPaved(base, manifest.village, AREA.id, pavedRead?.take(), villageSite?.lots)).catch(e => { console.warn('Paved layer unavailable', e); return null; });
+  terrain.paved = await pavedChunk!.take().catch(partFailed).then(m => m.loadPaved(base, manifest.village, AREA.id, pavedRead?.take(), villageSite?.lots ?? townStreets?.lots)).catch(e => { console.warn('Paved layer unavailable', e); return null; });
+}
+if (terrain.paved && townStreets?.streetFinish) {
+  terrain.paved.streetFinish = townStreets.streetFinish;
+  townStreets.streetFinish.drawCurbs = true;
 }
 if (yardSite) terrain.sites.push(yardSite);
 if (maryvilleSite) terrain.sites.push(maryvilleSite);
@@ -952,7 +961,8 @@ terrain.streams = streamsRead && wantBrooks
 if (buildings) scene.add(buildings.mesh);
 crownTest.lobed = params.get('crowns') === '1';   // a test: lobed far crowns, off by default
 // Lane lines and turn arrows on streets whose real width is in the land.
-const roadPaint = RoadPaint.forArea(roadData.roads, AREA.id, manifest.village, LOW, ERA.modern ? 'today' : '1884');
+const roadPaint = RoadPaint.forArea(roadData.roads, AREA.id, manifest.village, LOW, ERA.modern ? 'today' : '1884',
+  townStreets?.surfaces, townStreets?.replacedApproaches);
 if (roadPaint) scene.add(roadPaint.group);
 const novemberRoads = ERA.modern && AREA.november
   ? new NovemberRoadDetails(roadData.roads, AREA.id, manifest.village) : null;
@@ -1000,16 +1010,19 @@ if (waterTowers) {
   scene.add(waterTowers.group);
   if (import.meta.env.DEV) expose({ waterTowers }, false);
 }
-const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite || futureInterchange)
+const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite || futureInterchange || townStreets)
   ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n) || !!futureInterchange?.excludesTree(e, n)
+    || !!townStreets?.streetFinish?.excludesTree(e, n)
   : undefined;
 // Share the Highway 19 foliage wherever the same daylight, non-winter look
 // is in use. Keep bare branches, night lighting and the other art styles.
 const fullTrees = params.get('trees') !== 'far';
 const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStudy.active &&
   !treeLook.leafy && !crownTest.lobed && fullTrees;
+const summerLeaves = !!townStreets && monthNumber >= 6 && monthNumber <= 9;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
-  autumn ? autumnTrees(LOW, sunColor, skyColor, !!villageSite) : undefined, villageSite?.planting) : null;
+  autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite) : undefined,
+  townStreets?.addTrees, villageSite?.planting) : null;
 if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
@@ -1028,7 +1041,7 @@ scene.add(sunLight, skyFill);
 const sunShadows = terrain.shadows ? new SunShadows(renderer, scene, sunLight, sunDir, params.get('shadows') === '1') : null;
 if (sunShadows) Object.assign(terrain.uniforms, sunShadows.uniforms);   // every land tile made from here on reads the map
 // Phones do not load the grass module or read the cover image back to the CPU.
-const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.excludes(east, north) || (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (granvilleGreenChunk !== null && granvilleGreenExcludesGrass(east, north)) || !!cemeteries?.excludes(east, north) : parkChunk || creignishHallChunk || granvilleGreenChunk || futureInterchange ? (east: number, north: number) => (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (granvilleGreenChunk !== null && granvilleGreenExcludesGrass(east, north)) || (creignishHallChunk !== null && creignishHallExcludesGrass(east, north)) || (futureInterchange !== null && futureInterchange.excludesTree(east, north)) || !!cemeteries?.excludes(east, north) : cemeteries?.excludes;
+const grassExcludes = stockpiles ? (east: number, north: number) => stockpiles.excludes(east, north) || (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (granvilleGreenChunk !== null && granvilleGreenExcludesGrass(east, north)) || !!townStreets?.lawnAt(east, north) || !!cemeteries?.excludes(east, north) : parkChunk || creignishHallChunk || granvilleGreenChunk || futureInterchange || townStreets ? (east: number, north: number) => (parkChunk !== null && waterfrontParkExcludesGrass(east, north)) || (granvilleGreenChunk !== null && granvilleGreenExcludesGrass(east, north)) || (creignishHallChunk !== null && creignishHallExcludesGrass(east, north)) || (futureInterchange !== null && futureInterchange.excludesTree(east, north)) || !!townStreets?.lawnAt(east, north) || !!cemeteries?.excludes(east, north) : cemeteries?.excludes;
 const grass = grassEnabled ? new (await grassChunk!.take().catch(partFailed)).Grass(terrain, params.get('grass'), grassExcludes) : null;
 if (grass) {
   if (dynamicWeather) grass.group.visible = (shared.winterCover?.value ?? 0) < 0.55;
@@ -1056,6 +1069,7 @@ const roadLines = mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id);
 if (futurePortHastings) roadLines.splice(0, roadLines.length, ...futureRoadOverrides(roadLines));
 if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
 roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern));
+if (townStreets) townStreets.applyToRoads(roadLines);
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
 const highway19 = highwayStudy && !nightLook && !winter && !mood && !dynamicWeather
@@ -1081,12 +1095,13 @@ const culvertMouths = ERA.modern && terrain.streams
     () => terrain.dataRevision + roads.bridgeRevision, roads.bridgeRuns())
   : null;
 if (culvertMouths) scene.add(culvertMouths.group);
-const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW) : null;
+const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
+  townStreets ? [...OBSERVED_ROAD_SIGNS, ...townStreets.signs] : undefined) : null;
 if (import.meta.env.DEV) expose({ roadSigns }, false);
 if (roadSigns) scene.add(roadSigns.group);
 scene.add(roads.group);
 // Null where no sourced junction stands (every area but Point Tupper, and 1884): no registry entry, no draws.
-const trafficSignals = TrafficSignals.forArea(AREA.id, manifest.village, roads, terrain, ERA.id === '1884');
+const trafficSignals = TrafficSignals.forArea(AREA.id, manifest.village, roads, terrain, ERA.id === '1884', townStreets?.signals);
 if (trafficSignals) {
   scene.add(trafficSignals.group);
   if (import.meta.env.DEV) expose({ trafficSignals });   // only where signals stand, like fleet: the pinned dev keys stay
@@ -1136,6 +1151,7 @@ const sidewalks = (() => {
   try {
     const layer = new Sidewalks(sidewalkData, manifest.village, terrain, roads, LOW);
     if (!layer.audit.disabled) {
+      if (townStreets && roadPaint) layer.replaceAlong(townStreets.replacedWalks);
       for (const [id, walk] of layer.bridgeReservations) roads.bridgeWalks.set(id, walk);   // its walks widen the bridge parapets
       return layer;
     }
@@ -1158,7 +1174,8 @@ const props = await (async () => {
   try {
     const read = await propsRead.take();
     // The service drops of the boxes Port Hawkesbury, Prince Street and Mabou's main street replace end on their models, not in the air.
-    const placed = hawkesburyPart && Array.isArray(read.serviceDrops) ? { ...read, serviceDrops: hawkesburyPart.aimDrops(read.serviceDrops) } : read;
+    const placed = hawkesburyPart && Array.isArray(read.serviceDrops) ? { ...read, serviceDrops:
+      hawkesburyPart.aimDrops(read.serviceDrops).map(d => hawkesburySite?.fitDrop(d) ?? d) } : read;
     const withPrince = princeSite && Array.isArray(placed.serviceDrops) ? { ...placed, serviceDrops: princeSite.aimDrops(placed.serviceDrops) } : placed;
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;
@@ -1207,6 +1224,13 @@ const props = await (async () => {
         serviceDrops: Array.isArray(finalPropsData.serviceDrops) ? finalPropsData.serviceDrops.filter((d: { poleX?: number; poleY?: number; x?: number; y?: number }) => !futureInterchange.excludesProp(d.poleX ?? d.x ?? 0, d.poleY ?? d.y ?? 0)) : finalPropsData.serviceDrops,
       }
       : finalPropsData;
+    if (townStreets && Array.isArray(futurePropsData.poles)) {
+      const planned = sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW ? 1 : 0].poleMoves : undefined;
+      const moves = townStreets.movePoles(futurePropsData.poles, planned);
+      const skipPole = (e: number, n: number, road: number) => townStreets.buriedServices.has(road)
+        || !!causewaySite?.excludesPole(e, n) || !!villageSite?.excludesPole(e, n);
+      return new Props(futurePropsData, manifest.village, terrain, cemeteries?.excludes, moves, splitRoadLines(roadData), skipPole, retiredMail);
+    }
     return new Props(futurePropsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole ?? villageSite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }
 })();
@@ -1354,8 +1378,13 @@ if (edge) { vehicle.bounds = edge.bounds; scene.add(edge.group); }
 const yardDog = yardDogSite ? new YardDog(yardDogSite, terrain) : null;
 if (yardDog) scene.add(yardDog.group);
 // The town's own street lamps, where they were seen from the road.
-const streetLanterns = StreetLanterns.forArea(AREA.id, manifest.village, terrain, ERA.modern, !!nightShading, LOW);
-if (streetLanterns) scene.add(streetLanterns.group);
+const mainLamps = StreetLanterns.forArea(AREA.id, manifest.village, terrain, ERA.modern, !!nightShading, LOW);
+const lights = townStreets ? StreetLanterns.clusters(townStreets.lamps, manifest.village, terrain, !!nightShading, LOW) : [];
+if (mainLamps) lights.unshift(mainLamps);
+for (const cluster of lights) scene.add(cluster.group);
+const streetLanterns = lights.length ? {
+  update(position: THREE.Vector3) { for (const cluster of lights) cluster.update(position); },
+} : null;
 // Night lamps: the town street lamps the props already draw, and invented yard lamps far from every house and box.
 const night = nightShading ? new Night(nightShading, {
   scene, sky, sunDir: directionFromAngles(sun.az, sun.el), car, fog: shared.fogColor,
@@ -1769,7 +1798,7 @@ let smashing: import('./gameplay/smash-session').SmashSession | null = null;
 if (smashEligible) {
   const [{ CrashDrive }, { SmashSession }, { CrashSites }, { RoadsideDamage }, { RailBreaks }] = await smashChunk!.take().catch(partFailed);
   const drive = new CrashDrive(vehicle,scene,LOW,!noHud,crashMode,(x,z)=>terrain.heightAt(x,z));
-  const roadside = new RoadsideDamage(terrain,trees,props,roadSigns,streetLanterns,drive);
+  const roadside = new RoadsideDamage(terrain,trees,props,roadSigns,lights,drive);
   drive.roadside = roadside;
   if (roads.guardrails) roads.guardrails.breaks = drive.rails = new RailBreaks(drive);
   if (props) props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
@@ -1787,7 +1816,8 @@ if (ambientTraffic && highway19) highway19.traffic(ambientTraffic);
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
 // At Canso the traffic stops at the closed canal barrier and its queue, and holds the transit while it is on the span.
 if (canal && ambientTraffic) { ambientTraffic.others = canal.drivers; ambientTraffic.keepOut = canal.keepOut; canal.traffic = ambientTraffic.cars; }
-// The Point Tupper AI and the traffic keep their distance from each other; the AI stops at the junction signals.
+// Traffic and the Point Tupper drivers use the lights shown at the junctions.
+if (ambientTraffic && townStreets) ambientTraffic.signals = trafficSignals;
 if (aiDriver) {
   aiDriver.signals = trafficSignals;
   if (ambientTraffic) {

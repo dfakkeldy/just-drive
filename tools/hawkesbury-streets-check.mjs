@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { townStreets } from '../web/src/hawkesbury-streets.ts';
+import { edgesAt, StreetField } from '../web/src/hawkesbury-road-field.ts';
+import { paintSiteSurface, drawnRoadBytes } from '../web/src/terrain.ts';
+import { TERRAIN_FRAG } from '../web/src/shaders.ts';
+import { pavedGroundShader } from '../web/src/paved-shader.ts';
+import { railOffset, railPoint } from '../web/src/guardrail-rules.ts';
+import { Roads } from '../web/src/roads.ts';
+import { signalStopDistance } from '../web/src/traffic-signal-rules.ts';
+import { TrafficSignals } from '../web/src/traffic-signals.ts';
+import { SceneRoad } from '../web/src/road-scene-rules.ts';
+import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
+import { StreetLanterns } from '../web/src/street-lanterns.ts';
+import { RoadPaint } from '../web/src/road-paint.ts';
+
+const field = new StreetField([100, 200]);
+const profile = { edges: [[0, -4, 6], [16, -5, 7], [32, -4, 6]], curbs: [[3, 29]], wear: [[10, 25]] };
+field.add([[100, 200], [100, 216], [100, 232]], [0, 16, 32], profile, 1);
+assert.equal(field.height(-3, -4, 6.5), 6.5);
+assert.deepEqual(edgesAt(profile, 8), [-4.5, 6.5]);
+assert.equal(field.surface(0, 30), null);
+assert.equal(field.surface(12, -13), null);
+assert.ok(field.affectsTile(-256, -256, 256));
+assert.equal(field.affectsTile(64, -64, 32), false);
+assert.equal(field.surface(4, -16).curb, false);
+field.drawCurbs = true;
+const inside = field.surface(4, -16);
+assert.equal(inside.half, 6);
+assert.equal(inside.signedDist, 3);
+assert.equal(field.surface(-2, -16).signedDist, -3);
+assert.equal(inside.curb, true);
+assert.equal(inside.wornAsphalt, true);
+assert.ok(field.excludesTree(106.9, 216));
+assert.ok(!field.excludesTree(107.25, 216), 'keep roots outside the asphalt');
+assert.ok(!field.excludesTree(100, 239), 'keep trees past the end of the road');
+const bytes = new Uint8ClampedArray([128, 60, 2, 0]);
+paintSiteSurface(bytes, 0, inside, 128, .1, .05);
+assert.deepEqual([...bytes], [158, 120, 130, 0]);
+assert.equal(drawnRoadBytes(bytes)[2], 142);
+assert.equal(drawnRoadBytes(bytes, new Uint8Array([1]))[2] & 15, 0);
+assert.equal(bytes[2] & 15, 2, 'paving appearance never changes tyre contact');
+const block = new Uint8ClampedArray(16);
+const slice = block.subarray(4, 12);
+paintSiteSurface(slice, 0, inside, 128, .1, .05);
+assert.equal(drawnRoadBytes(block)[6], 142);
+assert.equal(drawnRoadBytes(slice)[2], 142);
+paintSiteSurface(slice, 0, { ...inside, curb: false }, 128, .1, .05);
+assert.equal(drawnRoadBytes(block)[6], 130, 'later uncurbed junction wins');
+assert.equal(drawnRoadBytes(block).buffer, block.buffer);
+for (const flags of [0, 1, 3, 4, 5, 18, 66, 130]) {
+  const untouched = new Uint8Array([128, 60, flags, 0]);
+  assert.equal(drawnRoadBytes(untouched)[2], flags);
+}
+for (const source of [TERRAIN_FRAG, pavedGroundShader(TERRAIN_FRAG)]) {
+  const mat = { fragmentShader: source };
+  field.applyGround(mat);
+  assert.match(mat.fragmentShader, /bool curb = rkind == 14\.0 \|\| rkind == 15\.0;/);
+  assert.match(mat.fragmentShader, /if \(curb\) rkind = 16\.0 - rkind;/);
+  assert.match(mat.fragmentShader, /if \(curb\) shoulder = 0\.0;/);
+  const start = mat.fragmentShader.indexOf('if (curb) rkind');
+  assert.ok(start < mat.fragmentShader.indexOf('float paved = step(rkind'));
+}
+const first = [628079.11, 5053209.34], last = [628592.12, 5053819.53];
+const a = [628186.01, 5053535.44], b = [628307.31, 5053625.64];
+const pine = [[first, [628140, 5053331], [628125, 5053489], a], [a, [628242,5053589], b],
+  [b, [628428, 5053621], [628558,5053790], last]].map((pts, id) => ({
+    id, name: 'Pine Ridge Drive', kind: id === 1 ? 3 : 2, pts, halfWidth: id === 1 ? 2.6 : 3, bridge: false,
+  }));
+const build = (roads, low = false) => townStreets(roads, first, low, [591500, 5103332]);
+assert.equal(build([]).surfaces.length, 0);
+assert.equal(build([...pine, pine[1]]).surfaces.length, 0, 'ambiguous road match');
+assert.equal(build(pine.slice(1)).surfaces.length, 0, 'missing first piece');
+assert.equal(build(pine.map(p => ({ ...p, name: 'Other' }))).surfaces.length, 0);
+assert.equal(build(pine.map(p => ({ ...p, bridge: true }))).surfaces.length, 0);
+const forward = build(pine), reversed = pine.map(p => ({ ...p, pts: [...p.pts].reverse() }));
+assert.ok(forward.surfaces.length > 0 && forward.lots.length > 0);
+const reverse = build(reversed);
+assert.deepEqual(reverse.surfaces, forward.surfaces);
+assert.deepEqual(reverse.lots, forward.lots);
+reverse.applyToRoads(reversed);
+assert.equal(railOffset(reversed[0], -1), -5.85);
+const onRoad = [...pine];
+forward.applyToRoads(onRoad);
+const firstPass = structuredClone(onRoad);
+forward.applyToRoads(onRoad);
+assert.deepEqual(onRoad, firstPass, 'refreshes never double the guardrails');
+assert.equal(railOffset(onRoad[0], 1), 5.85);
+assert.equal(railOffset(pine[0], 1), 4.2);
+assert.equal(pine[0].guardrailRuns, undefined);
+assert.equal(forward.sites[0].surface(a[0] - first[0], first[1] - a[1]).paveGravel, true);
+assert.ok(build(pine, true).surfaces.length < forward.surfaces.length);
+const land = 'data/baked/areas/pointtupper';
+if (existsSync(land + '/roads.json')) {
+  const load = name => JSON.parse(readFileSync(land + '/' + name + '.json', 'utf8'));
+  const { village, origin } = load('manifest'), data = load('roads');
+  const terrain = { heightAt: () => 3, cartRoads: false };
+  for (const low of [true, false]) {
+    const kit = townStreets(data.roads, village, low, origin);
+    const roadLines = [...data.roads];
+    kit.applyToRoads(roadLines);
+    assert.equal(kit.replacedWalks.size, 8, 'one approach and its seven transition pieces');
+    assert.equal(kit.lamps.filter(l => l.kind === 'crossing').length, 2);
+    assert.equal(kit.lamps.filter(l => l.kind === 'pennants').length, 5);
+    for (const road of roadLines.filter(r => kit.replacedWalks.has(r.id))) {
+      assert.ok(road.halfWidth >= 7.4 && !road.taper);
+    }
+    const oak = roadLines.find(p => p.name === 'Oak Cres' && kit.buriedServices.has(p.id));
+    assert.ok(oak && oak.halfWidth > 4, 'Oak Crescent and its split property lights');
+    const tam = roadLines.find(p => p.name === 'Tamarac Drive' && kit.buriedServices.has(p.id));
+    assert.ok(tam?.guardrailRuns.length >= 2);
+    for (const [x, y] of [oak.pts[25], tam.pts[30]]) {
+      assert.ok(kit.lawnAt(x, y));
+      const f = kit.streetFinish.surface(x - village[0], village[1] - y);
+      assert.ok(f && f.kind === 2 && f.half > 4 && f.dist < 2.5);
+    }
+    for (const [i, shape] of kit.surfaces.entries()) {
+      const pts = shape.points;
+      assert.ok(pts.length >= 3 && pts.every(p => p.length === 2 && p.every(Number.isFinite)));
+      const [x,y] = pts[0];
+      const area = pts.slice(1).reduce((v, [a,b], j) => v + (pts[j][0]-x)*(b-y) - (pts[j][1]-y)*(a-x), 0);
+      if (shape.heights && Math.abs(area) < .000001) {
+        assert.ok(shape.heights.length === 4 && shape.heights.every(Number.isFinite));
+        assert.ok(Math.max(...shape.heights) > Math.min(...shape.heights));
+        assert.ok(Math.hypot(pts[2][0] - x, pts[2][1] - y) >= .8);
+        continue;
+      }
+      assert.ok(area > .000001, shape.street + ' upward paint at ' + shape.station + ', piece ' + i + ' area ' + area);
+    }
+    for (const [east, north] of [[629810,5053041], [627317,5053673], [627896,5053096]]) {
+      assert.ok(kit.streetFinish.excludesTree(east, north), 'keep existing roots out of the widened lanes');
+    }
+    // Re-lay the highest courses over a bank as the Hill slider moves.
+    for (const station of [1198, 1228]) {
+      const cap = kit.surfaces.find(s => s.foot && s.station === station && s.heights.every((h, i) => h === s.foot[i].top));
+      assert.ok(cap);
+      const face = cap.foot[0].face;
+      const camera = { x: face[0] - village[0], z: village[1] - face[1] };
+      const layer = new RoadPaint([], 'blank', village, low, 'today', [cap]);
+      for (const factor of [1, 1.5, 3, 1]) {
+        const foot = 5.13 * factor, bank = 6.97 * factor;
+        layer.update({ drawnOver: () => String(factor), meshHeightAt: (x, z) =>
+          cap.foot.some(t => Math.hypot(x - t.road[0] + village[0], z + t.road[1] - village[1]) < .1) ? foot : bank }, camera);
+        const at = layer.group.children[0].geometry.getAttribute('position');
+        for (let i = 0; i < at.count; i++) {
+          assert.ok(at.getY(i) > bank, 'a buried wall cannot stop the car');
+          const expected = Math.max(bank + .32, foot + cap.foot[i].top) + .028;
+          assert.ok(Math.abs(at.getY(i) - expected) < .001, 'height follows the current ground on each rebuild');
+        }
+      }
+      layer.dispose();
+    }
+    const list = StreetLanterns.clusters(kit.lamps, village, terrain, true, low);
+    assert.ok(list.length && kit.lamps.length >= 30);
+    assert.equal(list.reduce((total, c) => total + c.lamps.length, 0), kit.lamps.length);
+    for (const c of list) {
+      c.update(c.lamps[0]);
+      assert.ok(c.group.visible && c.lamps[0].y === 3);
+      c.dispose();
+    }
+    const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
+    const signals = TrafficSignals.forArea('pointtupper', village, roads, terrain, false, kit.signals);
+    assert.equal(signals.stops.length, 14);
+    const bars = signals.stops.filter(s => s.junction.id === 'paint-tamarac-trunk4');
+    assert.equal(bars.length, 4);
+    for (const [id, station, offsets, dir, red, green] of [
+      [91, 1064, [1, 6.5], 1, 25, 0], [91, 1103, [-2, -7], -1, 25, 0],
+      [174, 1489, [.92, 4.2], 1, 0, 25], [261, 16, [-3.2, -6.4], -1, 0, 25],
+    ]) {
+      const line = roads.roads.find(r => r.id === id);
+      for (const offset of offsets) for (const gap of [10, 30, 50]) {
+        const pos = railPoint(line, station - dir * gap, offset);
+        const at = seconds => signalStopDistance(bars, seconds, pos.x, pos.z, dir * Math.sin(pos.heading), -dir * Math.cos(pos.heading));
+        assert.ok(Math.abs(at(red) - gap) < 1.4, 'red distance on '+id+' at '+gap+' offset '+offset+' was '+at(red));
+        assert.equal(at(green), Infinity);
+      }
+    }
+    // A normal highway car must honour the bars as well as the AI driver.
+    const path = new SceneRoad(roads.roads.find(r => r.id === 91).pts, 0, 1);
+    const ambient = new AmbientTraffic(roads, terrain, low);
+    const car = ambient.cars[0];
+    function startAt(station) {
+      Object.assign(car, { active: true, speed: 12, along: station, path, side: 1.65, passing: false, held: 0 });
+      path.at(station, car.side, car.solid);
+    }
+    ambient.signals = signals;
+    const player = { x: 0, z: 0, speed: 0 };
+    const advance = (seconds, ticks, check = null) => {
+      for (let i = 0; i < ticks; i++) {
+        signals.seconds = seconds + i / 120;
+        ambient.step(1 / 120, player);
+        if (check) check();
+      }
+    };
+    startAt(1034);
+    advance(25, 1200);
+    assert.ok(car.speed < .01 && Math.abs(car.along - 1061) < .15, 'stop before the Trunk 4 bar');
+    advance(44, 480);
+    assert.ok(car.along > 1067 && car.speed > 5, 'move through on green');
+    startAt(1020);
+    path.at(1055, 1.65, player);
+    advance(25, 1560, () => assert.equal(car.passing, false, 'no overtaking a queue at the red light'));
+    assert.ok(car.along < 1045 && car.speed < .1);
+    const stops = kit.surfaces.filter(s => s.street === 'Tamarac Drive' && s.station > 15 && s.station < 16.9
+      && Math.hypot(s.points[0][0] - s.points.at(-1)[0], s.points[0][1] - s.points.at(-1)[1]) > 5);
+    assert.equal(stops.length, 1, 'one stop bar across Tamarac');
+    const corner = signals.mounts.filter(m => m.pole.heads[0].junction.id === 'paint-tamarac-trunk4');
+    assert.equal(corner.filter(m => m.pole.arm).length, 4);
+    const tris = signals.group.children.reduce((total, m) => total + m.count * (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
+    assert.ok(tris <= 4500, 'signal triangle cap, got ' + tris);
+    assert.equal(TrafficSignals.forArea('pointtupper', village, roads, terrain, true, kit.signals), null);
+    assert.equal(RoadPaint.forArea(roadLines, 'pointtupper', village, low, '1884', kit.surfaces), null);
+    console.log('PASS', low ? 'low' : 'normal', kit.lots.length, 'aprons and walks,', kit.lamps.length, 'lamps,', kit.surfaces.length, 'paint pieces,', tris, 'signal triangles');
+  }
+}
+console.log('PASS street profiles, contact bytes, shader composition and anchored geometry');

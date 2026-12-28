@@ -393,6 +393,7 @@ export class Trees {
     tiles: string[], private base: string, private terrain: Terrain, private detail = true,
     private excludes?: (east: number, north: number) => boolean, bareHardwoods?: boolean,
     private readonly autumn?: ReturnType<typeof autumnTrees>,
+    private readonly addTrees?: (key: string, data: DataView) => DataView,
     planting: readonly PlantedTree[] = [],
   ) {
     freezeLocalTransform(this.group);
@@ -663,7 +664,8 @@ export class Trees {
     this.active++;
     try {
       const [bytes,mask] = await Promise.all([readFile(this.base, `8/${key}.t.bin`).then(b=>b.arrayBuffer()), this.terrain.paved?.treeMask(key) ?? null]);
-      const data = new DataView(bytes);
+      const source = new DataView(bytes);
+      const data = this.addTrees?.(key, source) ?? source;
       this.pavedMasks.set(key,mask);
       this.decoded.set(key, data);
       this.plant(key, data);

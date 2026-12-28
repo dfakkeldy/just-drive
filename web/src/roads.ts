@@ -13,6 +13,8 @@ export interface Road {
   railway?: string | boolean;
   tags?: { railway?: string | boolean };
   kind: number;          // 1 highway, 2 paved, 3 gravel, 4 track, 5 rail trail
+  /** Metres from the centre for a barrier outside a walk, by side of the surveyed line. */
+  railOffset?: Partial<Record<-1 | 1, number>>;
   guardrailRuns?: { start: number; end: number; side: number; posts?: 'metal' | 'timber' }[];
   ponyTruss?: boolean;
   halfWidth: number;

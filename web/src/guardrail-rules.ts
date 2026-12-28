@@ -34,6 +34,10 @@ function cumulative(road: Road): number[] {
   return cum;
 }
 export function roadLength(road: Road): number { return cumulative(road).at(-1) ?? 0; }
+export function railOffset(road: Road, side: number): number {
+  return side * (road.railOffset?.[side < 0 ? -1 : 1] ?? (road.halfWidth + RAIL.shoulder));
+}
+
 export function railPoint(road: Road, along: number, offset = 0): RailPoint {
   const cum = cumulative(road), total = cum.at(-1) ?? 0, station = Math.max(0, Math.min(total, along));
   let lo = 1, hi = cum.length - 1;
@@ -88,7 +92,7 @@ export function* planRailSteps(road: Road, ground: Ground, access: Access, start
       return true;
     };
     for (let i = lo; ; ) {
-      const s = Math.min(len, i * RAIL.pitch), p = railPoint(road, s, side * (road.halfWidth + RAIL.shoulder));
+      const s = Math.min(len, i * RAIL.pitch), p = railPoint(road, s, railOffset(road, side));
       let state: boolean | null = null, seeded = false;
       yield; // One bounded station of planning; synchronous callers exhaust this iterator.
       station: {
@@ -143,8 +147,8 @@ function railLine(road: Road, side: number): Float64Array {
   let cum=sides.get(side);
   if(!cum){
     const len=roadLength(road),gridLast=Math.floor(len/RAIL.pitch),count=gridLast+1+(len-gridLast*RAIL.pitch>0.05?1:0);cum=new Float64Array(count);
-    let a=railPoint(road,0,side*(road.halfWidth+RAIL.shoulder));
-    for(let i=1;i<count;i++){const b=railPoint(road,Math.min(len,i*RAIL.pitch),side*(road.halfWidth+RAIL.shoulder));cum[i]=cum[i-1]+Math.hypot(b.x-a.x,b.z-a.z);a=b;}
+    let a=railPoint(road,0,railOffset(road, side));
+    for(let i=1;i<count;i++){const b=railPoint(road,Math.min(len,i*RAIL.pitch),railOffset(road, side));cum[i]=cum[i-1]+Math.hypot(b.x-a.x,b.z-a.z);a=b;}
     sides.set(side,cum);
   }
   return cum;

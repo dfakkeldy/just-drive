@@ -3,6 +3,18 @@
  "streets": [
   {
    "area": "pointtupper",
+   "name": "Pine Ridge Drive",
+   "start": [628079.11, 5053209.34],
+   "surveyEnd": [628186.01, 5053535.44],
+   "lines": [
+    { "colour": "yellow", "form": "solid", "pts": [[7.6, 0], [151, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[157, 0], [363, 0]] }
+   ],
+   "arrows": [],
+   "bars": [["white", 7, 0.04, 7, 2.94, 0.49]]
+  },
+  {
+   "area": "pointtupper",
    "name": "Reeves Street",
    "start": [628134.69, 5052769.62],
    "lines": [
