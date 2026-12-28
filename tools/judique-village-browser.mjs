@@ -87,6 +87,14 @@ for(const url of urls){
     const {x,z}=mmm.village.site.world(e,n);return mmm.terrain.paved.lotClassAt(x,z);
    })`);
    assert.deepEqual(lots,[1,2,0,2,0],'hall, gravel drive, ditch, north drive and fork on the live terrain');
+   const wiring=await page.read(`(()=>{
+    const p=mmm.props,site=mmm.village.site,data=p.data;
+    const span=[...p.cells.values()].flatMap(c=>c.wires).some(w=>w.b!==undefined&&
+      data.poles[w.a].road===39&&data.poles[w.a].n===6&&data.poles[w.b].road===39&&data.poles[w.b].n===8);
+    const ends=data.serviceDrops.filter(d=>[1,2,8,10,65,958,982,988].includes(d.building));
+    return [data.poles.some(t=>site.excludesPole(t.x,t.y)),span,ends.filter(d=>d.ground===null).length];
+   })()`);
+   assert.deepEqual(wiring,[false,true,8],'the forecourt stays open, the line spans it and all eight wires end on the models');
    assert.equal(state.counted,state.triangles);assert.equal(await page.read(`mmm.village.group.children.filter(c=>c.isMesh).length`),0,'the shader keepers go once every place is built');assert.ok(state.maps<=6,'paint, four patterns and store sign');
    const signCheck=await page.read(`(()=>{
     const v=mmm.village,signMeshes=[];

@@ -14,6 +14,21 @@ import {RoadPaint} from '../web/src/road-paint.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const manifest=read('data/baked/areas/judique/manifest.json'),site=new JudiqueVillageSite(manifest.village);
 const baked=read('data/baked/areas/judique/buildings.json').buildings,roads=read('data/baked/areas/judique/roads.json').roads;
+const rawProps=read('data/baked/areas/judique/props.json'),adjusted=site.adjustProps(rawProps);
+assert.equal(adjusted.mailboxes,rawProps.mailboxes);
+assert.equal(adjusted.communityBoxes,rawProps.communityBoxes);
+assert.deepEqual(adjusted.poles.map(p=>[p.road,p.n,p.x,p.y]),rawProps.poles.map(p=>[p.road,p.n,p.x,p.y]));
+const excluded=adjusted.poles.filter(p=>site.excludesPole(p.x,p.y));
+assert.equal(excluded.length,1);
+const [pole]=excluded,hasPole=(p,d)=>p.road===d.road&&p.n===d.n;
+assert.ok(!adjusted.serviceDrops.some(d=>hasPole(pole,d)),'no service depends on the omitted pole');
+const neighbours=adjusted.poles.filter(p=>p.road===pole.road&&Math.abs(p.n-pole.n)===1);
+assert.equal(neighbours.length,2);
+assert.ok(Math.hypot(neighbours[0].x-neighbours[1].x,neighbours[0].y-neighbours[1].y)<80,'Props can join the span over the garage');
+assert.deepEqual(adjusted.poles.filter((p,i)=>p!==rawProps.poles[i]).map(p=>[p.light,p.transformer]),[[true,true],[true,false]]);
+const aimed=adjusted.serviceDrops.filter((d,i)=>d!==rawProps.serviceDrops[i]);
+assert.deepEqual(aimed.map(d=>d.building).sort((a,b)=>a-b),[1,2,8,10,65,958,982,988]);
+assert.deepEqual(adjusted.serviceDrops.map(d=>[d.building,d.road,d.n]),rawProps.serviceDrops.map(d=>[d.building,d.road,d.n]));
 
 // 1. Exactly the six surveyed boxes (ten records with their wings) are replaced, by position, whatever their IDs.
 const gone=baked.filter(b=>!site.buildings(baked).includes(b)).map(b=>b.id).sort((a,b)=>a-b);
@@ -271,6 +286,17 @@ try {
   let orientation;
   for(const place of Object.keys(VILLAGE_PLACES)){
    const group=buildPlace(place,site,()=>0,low);
+   const model=VILLAGE_PLACES[place];
+   for(const d of aimed.filter(d=>d.groundX===model.e&&d.groundY===model.n)){
+    assert.equal(d.ground,null,'sample terrain at the model origin');
+    const from=adjusted.poles.find(p=>hasPole(p,d));
+    const toWorld=(e,n,h)=>{const p=site.world(e,n);return new THREE.Vector3(p.x,h,p.z);};
+    const end=toWorld(d.x,d.y,d.height),origin=toWorld(from.x,from.y,6.71);
+    // Test the last metre at the wall. The church line passes through a tree crown near the pole.
+    const ray=new THREE.Raycaster(origin,end.clone().sub(origin).normalize(),end.distanceTo(origin)-1);
+    const [hit]=ray.intersectObject(group,true);
+    assert.ok(hit&&hit.point.distanceTo(end)<0.22,place+' service must meet the outside wall, gap '+hit?.point.distanceTo(end));
+   }
    // Hit the frontmost material at the actual window height, from outside each building.
    function seen(x,z,dx,dz,y){
     const world=(a,b)=>{const q=site.world(...toMap(VILLAGE_PLACES[place],a,b));return new THREE.Vector3(q.x,y,q.z);};
@@ -312,14 +338,18 @@ try {
     const snowy=buildPlace(place,site,()=>0,low,true);
     const liveSummer=buildPlace(place,site,()=>0,low,true,undefined,false);
     const vertices=g=>g.children.reduce((sum,m)=>sum+m.geometry.attributes.position.count,0);
-    const foliage=new THREE.Color(place==='church'?0x829038:place==='garage'?0x52633c:0x52692e);
-    const hasLeaves=g=>g.children.some(m=>{
+    const colours=place==='garage'?[0x52633c,0x405939,0x64783e,0x596b3d]:[place==='church'?0x829038:0x52692e];
+    const hasLeaves=(g,foliage)=>g.children.some(m=>{
      const c=m.geometry.attributes.color;
      for(let j=0;j<c.count;j++)if(Math.abs(c.getX(j)-foliage.r)+Math.abs(c.getY(j)-foliage.g)+Math.abs(c.getZ(j)-foliage.b)<1e-5)return true;
      return false;
     });
-    assert.equal(hasLeaves(snowy),false,place+' omits summer foliage in winter');
-    assert.equal(hasLeaves(liveSummer),place==='church'||place==='garage'||(place==='mansard'&&!low),place+' shows the expected leaves in summer');
+    for(const [i,colour] of colours.entries()){
+     const foliage=new THREE.Color(colour);
+     assert.equal(hasLeaves(snowy,foliage),false,place+' omits summer foliage in winter');
+     const leafy=place==='church'||(place==='garage'&&(!low||i<2))||(place==='mansard'&&!low);
+     assert.equal(hasLeaves(liveSummer,foliage),leafy,place+' shows the expected leaves in summer');
+    }
     assert.equal(vertices(liveSummer),vertices(group),place+' live weather can still have summer foliage');
     for(const g of [snowy,liveSummer])for(const m of g.children){
      const a=m.geometry.attributes;

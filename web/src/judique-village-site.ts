@@ -71,6 +71,14 @@ export const APRONS = {
 } as const;
 export const LODGE_POSTS = [11, 13.5, 16, 18.5, 21] as const;
 
+// Service wires used to end at corners of the generic roofs. Use a wall facing the supplying pole.
+// Each entry gives local x, z and height above the model's ground anchor.
+const serviceEnds: [PlaceName, number, number, number][] = [
+  ['fireHall', 15.5, -9.7, 4.78], ['metalHall', 18.6, 6.9, 3.46],
+  ['mansard', 4.98, 4.8, 3.64], ['music', -16, 2.5, 3.0], ['church', 12.6, -6.25, 5.1],
+  ['store', -7.2, -8.2, 3.3], ['shop', 5.5, -3.14, 3.8], ['workshop', 9.6, 2.46, 2.8],
+];
+
 /** Small things on their own map points (their own frames are set in the model). */
 export const VILLAGE_ITEMS = {
   hallFlag: [617329, 5081415.1],
@@ -221,6 +229,32 @@ export class JudiqueVillageSite {
     this.solids.splice(0, this.solids.length, ...this.solids.flatMap(strips));
   }
   world(e: number, n: number): { x: number; z: number } { return { x: e - this.village[0], z: this.village[1] - n }; }
+  // Keep the clear opening in front of the pumps. Props joins the adjacent poles after this filter.
+  readonly excludesPole = (e: number, n: number): boolean => Math.hypot(e - 617155.266, n - 5081279.82) < 0.1;
+
+  adjustProps<T extends {
+    poles?: Array<{ x: number; y: number; light: boolean; transformer: boolean }>;
+    serviceDrops?: Array<{ groundX: number; groundY: number; x: number; y: number; height: number; ground: number | null }>;
+  }>(data: T): T {
+    // Keep the order of the source poles so any sidewalk moves still refer to the same indices.
+    const poles = data.poles?.map(p => {
+      if (Math.hypot(p.x - 617285.3, p.y - 5081430.1) < 0.3) return { ...p, transformer: true, light: true };
+      if (Math.hypot(p.x - 617349.4, p.y - 5081441.4) < 0.3) return { ...p, light: true };
+      return p;
+    });
+    const serviceDrops = data.serviceDrops?.map(d => {
+      for (const [name, u, v, height] of serviceEnds) {
+        const place = VILLAGE_PLACES[name];
+        // The store's connection uses the centre of its smaller north wing.
+        const [e, n] = name === 'store' ? [617099.2, 5081477.42] : place.replaces;
+        if (!(Math.hypot(d.groundX - e, d.groundY - n) <= 0.5)) continue;
+        const [x, y] = toMap(place, u, v);
+        return { ...d, x, y, height, ground: null, groundX: place.e, groundY: place.n };
+      }
+      return d;
+    });
+    return { ...data, poles, serviceDrops };
+  }
   private rect(p: VillagePlace, x0: number, x1: number, z0: number, z1: number): Solid {
     const [e, n] = toMap(p, (x0 + x1) / 2, (z0 + z1) / 2);
     return { ...this.world(e, n), half: (x1 - x0) / 2, halfWidth: (z1 - z0) / 2, heading: p.az * Math.PI / 180 };
