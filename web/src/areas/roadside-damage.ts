@@ -35,7 +35,7 @@ export class RoadsideDamage {
   private readonly axis=new THREE.Vector3();
   private readonly orientation=new THREE.Matrix4();
   constructor(private terrain:Terrain,private trees:Trees|null,props:Props|null,signs:RoadSigns|null,
-    lamps:StreetLanterns|null,private drive:CrashDrive) {
+    lamps:StreetLanterns|StreetLanterns[]|null,private drive:CrashDrive) {
     const add=(target:Target)=>{
       const id=cell(target.x,target.z), list=this.cells.get(id);
       if(list)list.push(target);else this.cells.set(id,[target]);
@@ -46,8 +46,10 @@ export class RoadsideDamage {
       half:.42,halfWidth:.92,height:1.7,resistance:4,tip:t=>props.tip(i,true,t)}));
     signs?.placed.forEach(s=>add({kind:'sign',x:s.x,z:s.z,heading:-s.yaw,half:.1,
       halfWidth:s.width>1.6?s.width*.32:.1,height:s.height+s.bottomY,resistance:2.6,tip:t=>signs.tip(s,t)}));
-    lamps?.lamps.forEach(({x,z},i)=>add({kind:'lamp',x,z,heading:0,half:.135,halfWidth:.135,
-      height:8,resistance:5.5,tip:t=>lamps.tip(i,t)}));
+    for(const cluster of Array.isArray(lamps)?lamps:lamps?[lamps]:[]){
+      cluster.lamps.forEach(({x,z},i)=>add({kind:'lamp',x,z,heading:0,half:.135,halfWidth:.135,
+        height:8,resistance:5.5,tip:t=>cluster.tip(i,t)}));
+    }
     if(trees)trees.onPlant=t=>{
       if(Math.abs(this.x-t.x-128)<150 && Math.abs(this.z-t.z-128)<150)this.x=Infinity;
       const dropped=this.trunks.get(t.key);

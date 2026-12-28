@@ -14,7 +14,7 @@ import type { Rig } from '../animals';
 import { HIGHLAND_BULL_POSITION } from '../animals';
 import { damageShape, surveyedRailDamage } from '../guardrail-damage';
 import { LOOK, beamTopEdgePoint } from '../guardrail-look';
-import { RAIL, railPoint, railStation, roadLength } from '../guardrail-rules';
+import { RAIL, railOffset, railPoint, railStation, roadLength } from '../guardrail-rules';
 import type { Road, Roads } from '../roads';
 import { buildSantaHatGeometry } from './car';
 import type { DisplayAccumulator } from './display-builder';
@@ -718,7 +718,7 @@ function smoothedRailTop(
     const s = idx * RAIL.pitch;
     if (s < 0 || s > totalLen) return null;
     const e = railPoint(road, s, side * road.halfWidth);
-    const p = railPoint(road, s, side * (road.halfWidth + RAIL.shoulder));
+    const p = railPoint(road, s, railOffset(road, side));
     const road0 = terrain.levelAt(e.x, e.z) >= 8 ? terrain.heightAt(e.x, e.z) : null;
     const post = terrain.levelAt(p.x, p.z) >= 8 ? terrain.heightAt(p.x, p.z) : null;
     if (road0 === null && post === null) return null;
@@ -740,7 +740,7 @@ function smoothedRailTop(
   const sA = idx * RAIL.pitch, sB = Math.min(totalLen, (idx + 1) * RAIL.pitch);
   const ya = profileAt(idx), yb = profileAt(idx + 1);
   if (ya === null || yb === null) return null;
-  const off = side * (road.halfWidth + RAIL.shoulder);
+  const off = railOffset(road, side);
   const a = railPoint(road, sA, off), b = railPoint(road, sB, off);
   const t = sB > sA + 1e-6 ? Math.max(0, Math.min(1, (along - sA) / (sB - sA))) : 0;
   const alongAt = (u: number) => sA + (sB - sA) * u;
@@ -836,7 +836,7 @@ export function emitBullGuardrailChristmas(
   const hiddenPositions = (): number[] => {
     const out: number[] = [];
     for (const st of stations) {
-      const rp = railPoint(road, st.along, side * (road.halfWidth + RAIL.shoulder));
+      const rp = railPoint(road, st.along, railOffset(road, side));
       out.push(rp.x, -500, rp.z);
     }
     return out;
@@ -856,7 +856,7 @@ export function emitBullGuardrailChristmas(
         if (top) {
           out.push(top.x - st.ox * 0.03, top.y + BULL_RAIL_POST_OFFSET - st.sag, top.z - st.oz * 0.03);
         } else {
-          const rp = railPoint(road, st.along, side * (road.halfWidth + RAIL.shoulder));
+          const rp = railPoint(road, st.along, railOffset(road, side));
           out.push(rp.x, -500, rp.z);
         }
       }
@@ -868,7 +868,7 @@ export function emitBullGuardrailChristmas(
       if (top) {
         out.push(top.x - st.ox * 0.03, top.y + BULL_RAIL_POST_OFFSET - st.sag, top.z - st.oz * 0.03);
       } else {
-        const rp = railPoint(road, st.along, side * (road.halfWidth + RAIL.shoulder));
+        const rp = railPoint(road, st.along, railOffset(road, side));
         out.push(rp.x, -500, rp.z);
       }
     }
@@ -892,7 +892,7 @@ export function emitBullGuardrailChristmas(
         y = positions[i * 3 + 1];
         z = positions[i * 3 + 2];
       } else {
-        const rp = railPoint(road, st.along, side * (road.halfWidth + RAIL.shoulder));
+        const rp = railPoint(road, st.along, railOffset(road, side));
         x = rp.x;
         y = -500;
         z = rp.z;
@@ -950,7 +950,7 @@ export function emitBullGuardrailChristmas(
     { along: Math.max(firstPost + 2, bullAlong - 11), hex: '#ff9668', intensity: 0.90 },
   ];
   for (const ps of poolSpecs) {
-    const pos = railPoint(road, ps.along, side * (road.halfWidth + RAIL.shoulder + 0.52));
+    const pos = railPoint(road, ps.along, railOffset(road, side) + side * 0.52);
     const initialTop = initialPositions && terrain ? topAt(ps.along, terrain) : null;
     if (initialTop) {
       acc.addLightPool(pos.x, initialTop.y + 0.95, pos.z, ps.hex, ps.intensity, false);

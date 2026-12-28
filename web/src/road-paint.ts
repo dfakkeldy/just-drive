@@ -10,7 +10,8 @@ type Piece = [x: number, z: number][];
 /** 50 m of one mesh: its corners, its pieces and the pieces of other spans that touch them, its box on the land, the
  * corners it shares with other spans, the ground it was last laid on, whether that
  * ground is drawn near the camera, and, for each corner without a known height, how far off its borrowed height is. */
-type Span = { mesh: THREE.Mesh; from: number; to: number; pieces: Piece[]; box: Box; shared: Shared[]; stamp: string; laid: boolean; seen: boolean; gaps: Map<number, number> };
+type WallEnd = { road: [number, number]; face: [number, number]; back: [number, number]; top: number; lift: number };
+type Span = { mesh: THREE.Mesh; from: number; to: number; pieces: Piece[]; box: Box; shared: Shared[]; stamp: string; laid: boolean; seen: boolean; gaps: Map<number, number>; lifts?: Map<number, number>; foot?: Map<number, WallEnd> };
 /** Corner `at` of a span is also corner `there` of `span`. */
 type Shared = { at: number; span: Span; there: number };
 type Chunk = { mesh: THREE.Mesh; spans: Span[] };
@@ -60,10 +61,22 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
     const base = positions.length / 3;
     // Stronger than the numbers in shaders.ts: the ground is lit differently, and this looks the same beside it.
     const yellow = shape.worn ? [0.68, 0.51, 0.15] : [1.15, 0.80, 0.12];
-    const rgb = shape.colour === 'yellow' ? yellow : [1.0, 0.95, 0.82];
+    const rgb = shape.tint ?? (shape.colour === 'yellow' ? yellow : [1.0, 0.95, 0.82]);
     const piece: Piece = shape.points.map(([e, n]) => [Math.fround(e - origin[0]), Math.fround(origin[1] - n)]);
     span.pieces.push(piece);
-    for (const [x, z] of piece) {
+    for (const [i, [x, z]] of piece.entries()) {
+      const at = shape.foot?.[i];
+      if (at) {
+        const toWorld = ([e, n]: [number, number]): [number, number] => [e - origin[0], origin[1] - n];
+        const road = toWorld(at.road), face = toWorld(at.face), back = toWorld(at.back);
+        (span.foot ??= new Map()).set(positions.length / 3, { road, face, back,
+          top: at.top, lift: shape.heights?.[i] ?? 0 });
+        grow(span.box, ...road);
+        grow(span.box, ...face);
+        grow(span.box, ...back);
+      }
+      const lift = shape.heights?.[i] ?? shape.lift;
+      if (lift) (span.lifts ??= new Map()).set(positions.length / 3, lift);
       positions.push(x, BURIED, z);
       colours.push(...rgb);
       grow(span.box, x, z);
@@ -105,15 +118,21 @@ function lay(span: Span, terrain: Terrain): boolean {
   span.gaps.clear();
   const known: [number, number, number][] = [], missing: [number, number, number][] = [];
   for (let i = span.from; i < span.to; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), y = ground(x, z);
+    const foot = span.foot?.get(i);
+    const x = foot?.road[0] ?? pos.getX(i), z = foot?.road[1] ?? pos.getZ(i), y = ground(x, z);
+    if (foot && y !== null && foot.lift > 0) {
+      const bank = Math.max(ground(...foot.face) ?? y, ground(...foot.back) ?? y);
+      const height = Math.max(foot.top, bank - y + .32);
+      span.lifts!.set(i, height * foot.lift / foot.top);
+    }
     if (y === null) missing.push([i, x, z]);
-    else { known.push([x, y, z]); pos.setY(i, y + 0.028 + (rises.get(corner(x, z)) ?? 0)); }
+    else { known.push([x, y, z]); pos.setY(i, y + 0.028 + (span.lifts?.get(i) ?? 0) + (rises.get(corner(x, z)) ?? 0)); }
   }
   for (const [i, x, z] of known.length ? missing : []) {
     let near = Infinity;
     for (const k of known) {
       const gap = Math.hypot(k[0] - x, k[2] - z);
-      if (gap < near) { near = gap; pos.setY(i, k[1] + 0.028); span.gaps.set(i, gap); }
+      if (gap < near) { near = gap; pos.setY(i, k[1] + 0.028 + (span.lifts?.get(i) ?? 0)); span.gaps.set(i, gap); }
     }
   }
   return known.length > 0;
@@ -129,16 +148,22 @@ export class RoadPaint {
   private readonly stale: Span[] = [];
   private disposed = false;
 
-  constructor(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string) {
+  constructor(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string,
+    surfaces: PaintShape[] = [], replacedApproaches?: ReadonlySet<string>) {
     artTag(this.material, 'lanePaint');
     this.range = low ? 300 : 500;
     if (era === '1884') return;
     const batches = new Map<string, PaintShape[]>();
-    for (const shape of paintShapes(data.streets, roads, area, low)) {
+    const mapped = paintShapes(data.streets, roads, area, low);
+    const layers = replacedApproaches?.size
+      ? mapped.filter(s => s.station >= 0 || !replacedApproaches.has(s.street)) : mapped;
+    for (const shape of layers.concat(surfaces)) {
       // A phone draws short streets in one call. Cull the far stretches of longer rural roads.
       const length = low ? 1000 : 250;
       const last = Math.ceil(shape.baseEnd / length) - 1;
-      const key = shape.street + ':' + Math.max(0, Math.min(Math.floor(shape.station / length), last));
+      const key = shape.tint
+        ? 'street:' + Math.floor(shape.points[0][0] / length) + ':' + Math.floor(shape.points[0][1] / length)
+        : shape.street + ':' + Math.max(0, Math.min(Math.floor(shape.station / length), last));
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key)!.push(shape);
     }
@@ -151,8 +176,9 @@ export class RoadPaint {
   }
 
   /** The paint of one area and era, or null when the land has no matching street. */
-  static forArea(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string): RoadPaint | null {
-    const paint = new RoadPaint(roads, area, origin, low, era);
+  static forArea(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string,
+    surfaces?: PaintShape[], replacedApproaches?: ReadonlySet<string>): RoadPaint | null {
+    const paint = new RoadPaint(roads, area, origin, low, era, surfaces, replacedApproaches);
     if (paint.chunks.length) return paint;
     paint.dispose();
     return null;
@@ -184,8 +210,9 @@ export class RoadPaint {
         if (!other.laid) continue;
         const otherPos = other.mesh.geometry.getAttribute('position');
         const gap = span.gaps.get(at) ?? 0, otherGap = other.gaps.get(there) ?? 0;
-        if (other.seen && gap > otherGap) { pos.setY(at, otherPos.getY(there)); span.gaps.set(at, otherGap); continue; }
-        otherPos.setY(there, pos.getY(at)); other.gaps.set(there, gap);
+        const delta = (span.lifts?.get(at) ?? 0) - (other.lifts?.get(there) ?? 0);
+        if (other.seen && gap > otherGap) { pos.setY(at, otherPos.getY(there) + delta); span.gaps.set(at, otherGap); continue; }
+        otherPos.setY(there, pos.getY(at) - delta); other.gaps.set(there, gap);
         changed.add(other.mesh);
         if (!other.seen) other.stamp = '';
       }

@@ -185,7 +185,10 @@ export class PointInfrastructure {
     }
     if (positions.length) {
       const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); geometry.computeVertexNormals();
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: 0x858477, side: THREE.DoubleSide }));
+      // Share the two-sided vertex-colour program with Port Hawkesbury's
+      // concrete walks and water towers. White vertices keep the same finish.
+      geometry.setAttribute('color', new THREE.Uint8BufferAttribute(new Uint8Array(positions.length).fill(255), 3, true));
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: 0x858477, side: THREE.DoubleSide, vertexColors: true }));
       mesh.name = 'dam caps'; this.group.add(mesh);
     }
     this.group.userData.buildMs=performance.now()-begun;

@@ -1,6 +1,5 @@
 /**
- * Port Hawkesbury, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and map
- * positions only: no picture pixels, and no names, sign words, numbers, logos or brand colours. Every sign is blank.
+ * Port Hawkesbury. The buildings, signs and roadside details use the game's own geometry and materials.
  *
  * Five groups (the Reeves St hardware store and its lot, the Reeves St plaza lot and gas bar, the east plaza north and
  * south of Paint St, the corner garage) each build once, when the camera is near and the finest land under them is in
@@ -820,6 +819,7 @@ export class PortHawkesbury implements HandBuiltPlace {
   readonly solids: Solid[] = [];
   resolveSolids(car: Pushable): void {
     if (Math.hypot(car.x - this.site.centre.x, car.z - this.site.centre.z) < this.site.reach) pushOut(car, this.solids);
+    if (this.site.streetWalls.length) pushOut(car, this.site.streetWalls);
   }
 }
 

@@ -81,6 +81,14 @@ export function slabJointTriangles(a:number,b:number,up=true):number[][] {
 export class Sidewalks {
   readonly group=new THREE.Group();
   readonly plan:WalkPlan;
+  /** The installed walk mesh for a narrower road would run through a traffic lane.
+   * Keep its job indices stable for the worker while the surveyed path is drawn. */
+  private readonly replaced = new Set<number>();
+  replaceAlong(roads: ReadonlySet<number>) {
+    this.plan.pieces.forEach(({ a, b }, id) => {
+      if (roads.has(a.road.id) && roads.has(b.road.id)) this.replaced.add(id);
+    });
+  }
   readonly audit={draws:0,triangles:0,low:false,driving:'visual only',startupMs:0,planMs:0,geometryMs:0,maskMs:0,frameMax:0,updateMax:0,heightReads:0,heightJobs:0,maskBuilds:0,disabled:false};
   private threaded=false;private worker:Worker|null=null;private workerURL='';private workerPending=0;
   private incoming:{level:number;data:Float64Array;count:number;active?:boolean}[]=[];private incomingAt=0;
@@ -340,6 +348,7 @@ export class Sidewalks {
     cache.ready[id]=1;this.audit.heightJobs++;this.mark(id);
   }
   private apply(id:number):void {
+    if (this.replaced.has(id)) return;
     let level=this.wanted[id]||8;while(level>=6&&!this.caches[level-6].ready[id])level--;
     if(level<6&&(!this.activeCache?.ready[id]||this.wanted[id]<6))return;
     const cache=this.activeCache?.ready[id]?this.activeCache:this.caches[level-6],job=this.jobs[id];

@@ -3,7 +3,7 @@ import { instanceBox } from './instance-box';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
 import { untoned } from './finish-shaders';
-import { MEASURED_STREET, observedPoles, type SignalFace, SIGNAL_JUNCTIONS, signalLamp, signalStopDistance, type SignalStop } from './traffic-signal-rules';
+import { MEASURED_STREET, observedPoles, type SignalFace, type SignalLayout, SIGNAL_JUNCTIONS, signalLamp, signalStopDistance, type SignalStop } from './traffic-signal-rules';
 
 const LAMP_NAMES = ['red', 'amber', 'green'] as const;
 const LAMP_COLOURS = [0xff3020, 0xffb820, 0x28ff70] as const;
@@ -47,7 +47,8 @@ export class TrafficSignals {
   /** The lamp each head showed last; compared in place each frame, so the frame allocates nothing. */
   private lastLamp: string[] = [];
   private groundTick = 0;
-  constructor(area: string, village: readonly [number, number], roads: Roads, private terrain: Terrain, historical: boolean) {
+  constructor(area: string, village: readonly [number, number], roads: Roads, private terrain: Terrain, historical: boolean,
+    layouts?: ReadonlyMap<string, SignalLayout>) {
     this.group.name = 'Evidence placed traffic signals';
     const poles: Pole[] = [];
     if (!historical) for (const junction of SIGNAL_JUNCTIONS) {
@@ -59,11 +60,17 @@ export class TrafficSignals {
       });
       // The real poles stand beside the real width of the street. On land with the old, narrow street they would stand in
       // the grass, so the guessed poles stay there.
-      const observed = approaches.some(a => a.hit?.road.correction === MEASURED_STREET) ? observedPoles(junction, village) : undefined;
+      const layout = approaches.every(a => a.hit) ? layouts?.get(junction.id) : undefined;
+      const observed = layout || approaches.some(a => a.hit?.road.correction === MEASURED_STREET)
+        ? observedPoles(junction, village, layout) : undefined;
       for (const { hit, dx, dz, ...approach } of approaches) {
         if (!hit) continue; // Never invent a pole when its mapped road is absent.
-        const stop: SignalStop = { x: hit.x + dx * 6, z: hit.z + dz * 6, dx, dz,
-          halfWidth: hit.road.halfWidth, phase: approach.phase, junction };
+        const bar = layout?.stopBars?.find(s => s.road === approach.road && s.dx * dx + s.dz * dz > .9);
+        const stop: SignalStop = bar
+          ? { x: bar.east - village[0], z: village[1] - bar.north, dx: bar.dx, dz: bar.dz,
+            halfWidth: bar.halfWidth, phase: approach.phase, junction }
+          : { x: hit.x + dx * 6, z: hit.z + dz * 6, dx, dz,
+            halfWidth: hit.road.halfWidth, phase: approach.phase, junction };
         this.stops.push(stop);
         if (observed) continue;
         const shoulder = hit.road.halfWidth + 1.2;
@@ -139,8 +146,9 @@ export class TrafficSignals {
     return { lamps, squares };
   }
   /** The signals for one area and era, or null when no sourced approach matches a baked road there. */
-  static forArea(area: string, village: readonly [number, number], roads: Roads, terrain: Terrain, historical: boolean): TrafficSignals | null {
-    const signals = new TrafficSignals(area, village, roads, terrain, historical);
+  static forArea(area: string, village: readonly [number, number], roads: Roads, terrain: Terrain, historical: boolean,
+    layouts?: ReadonlyMap<string, SignalLayout>): TrafficSignals | null {
+    const signals = new TrafficSignals(area, village, roads, terrain, historical, layouts);
     return signals.stops.length ? signals : null;
   }
   /** Wire ambient traffic to this method. Uses the same clock and phases as the visible heads. */

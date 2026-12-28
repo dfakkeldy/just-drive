@@ -23,7 +23,8 @@ const baked=read(AREA+'buildings.json').buildings,roads=read(AREA+'roads.json').
 const V=manifest.village,toMapW=(x,z)=>[x+V[0],V[1]-z];
 
 // 1. Exactly the surveyed boxes (with their wings) are replaced, by position, whatever their IDs.
-const gone=baked.filter(b=>!site.buildings(baked).includes(b)).map(b=>b.id).sort((a,b)=>a-b);
+const retained=new Set(site.buildings(baked));
+const gone=baked.filter(b=>!retained.has(b)).map(b=>b.id).sort((a,b)=>a-b);
 assert.deepEqual(gone,[36,103,398,1133,1991,3073,3074]);
 const renumbered=baked.map(b=>({...b,id:b.id+9000,...(b.buildingId===undefined?{}:{buildingId:b.buildingId+9000})}));
 assert.deepEqual(site.buildings(renumbered).map(b=>[b.x,b.y]),site.buildings(baked).map(b=>[b.x,b.y]));
@@ -78,6 +79,27 @@ placeCars.forEach((c,i)=>{for(const pt of c){assert.ok(roadGap(...pt)>=0.5&&!kep
 function modelRects(){return Object.values(PH_PLACES).flatMap(p=>p.rects.map(r=>[[r[0],r[2]],[r[1],r[2]],[r[1],r[3]],[r[0],r[3]]].map(([x,z])=>toMap(p,x,z))));}
 // The service drops of replaced buildings end on a model wall, below its top.
 const props=read(AREA+'props.json').serviceDrops,aimed=aimDrops(props);
+{
+ // Refit only the bank-side roof. Keep the site used by the property survey
+ // and reconnect its service drop to the corner of the reduced footprint.
+ const refitted=site.fitRoofs([...retained]);
+ const fit=refitted.filter(b=>!retained.has(b));
+ assert.equal(fit.length,1);
+ const roof=fit[0],surveyed=baked.find(b=>b.id===roof.id);
+ assert.deepEqual([roof.site.x,roof.site.y],[surveyed.x,surveyed.y]);
+ assert.equal(roof.site.id,roof.id);
+ assert.ok(roof.width<surveyed.width && roof.length<surveyed.length);
+ assert.ok(roof.x<surveyed.x && roof.y<surveyed.y);
+ const drops=props.map(d=>site.fitDrop(d));
+ assert.deepEqual(drops.filter((d,i)=>d!==props[i]).map(d=>d.building),[roof.id]);
+ const reconnected=drops.find(d=>d.building===roof.id);
+ assert.ok(roof.footprint.some(([e,n])=>Math.hypot(e-reconnected.x,n-reconnected.y)<.001));
+ const freshSite=new PortHawkesburySite(V);
+ assert.ok(freshSite.fitRoofs([{...surveyed,x:surveyed.x+3}])[0].site===undefined);
+ assert.equal(freshSite.fitDrop(reconnected),reconnected);
+ const renumberedRoof=freshSite.fitRoofs(renumbered).find(b=>b.id===roof.id+9000);
+ assert.deepEqual(renumberedRoof.footprint,roof.footprint);
+}
 for(const [i,d] of aimed.entries()){
  if(d===props[i])continue;
  const [place]=Object.entries(PH_PLACES).find(([,p])=>p.rects.some(r=>{const [x,z]=toLocal(p,d.x,d.y);return x>=r[0]-0.3&&x<=r[1]+0.3&&z>=r[2]-0.3&&z<=r[3]+0.3;}))??[];

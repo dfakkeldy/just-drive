@@ -4,7 +4,7 @@ import type { Terrain } from './terrain';
 import { untoned } from './finish-shaders';
 import observed from './observed-street-lamps.json';
 
-type Lamp = typeof observed.areas.pointtupper[number];
+export type Lamp = typeof observed.areas.pointtupper[number];
 const areas: Record<string, Lamp[]> = observed.areas;
 const BANNERS = [0x7a2a22, 0x26304a, 0x1f6b4a, 0xb9c6c4];
 const BLACK = 0x161719, METAL = 0x9aa09e, LENS = 0xf3efdc;
@@ -111,6 +111,68 @@ function curved(body: Batch, glass: Batch, height: number, sides: number) {
   glass.add(new THREE.BoxGeometry(0.5, 0.03, 0.2).translate(2.6, height - 0.065, 0), LENS);
 }
 
+// Square aluminium posts with a short, straight outreach on residential streets.
+function streetLight(body: Batch, glass: Batch, height: number, twin: boolean) {
+  body.add(new THREE.BoxGeometry(.13, height, .13).translate(0, height / 2, 0), METAL);
+  const reach = twin ? 2.75 : 1.95;
+  body.add(new THREE.BoxGeometry(twin ? 2 * reach : reach, .1, .11)
+    .translate(twin ? 0 : reach / 2, height - .055, 0), METAL);
+  for (const side of twin ? [-1, 1] : [1]) {
+    body.add(new THREE.BoxGeometry(.64, .14, .31).translate(side * reach, height - .1, 0), METAL);
+    glass.add(new THREE.BoxGeometry(.56, .055, .26).translate(side * reach, height - .194, 0), LENS);
+  }
+}
+
+function floodlight(body: Batch, glass: Batch, height: number, low: boolean) {
+  body.add(new THREE.CylinderGeometry(.10, .20, height, low ? 4 : 6).translate(0, height / 2, 0), METAL);
+  body.add(new THREE.BoxGeometry(.2, .16, 2.9).translate(0, height - .15, 0), METAL);
+  for (const z of [-1.05, -.35, .35, 1.05]) {
+    body.add(new THREE.BoxGeometry(.41, .56, .56).rotateZ(-.45).translate(.14, height + .21, z), BLACK);
+    glass.add(new THREE.BoxGeometry(.05, .46, .46).rotateZ(-.45).translate(.35, height + .11, z), LENS);
+  }
+}
+
+// Blue roadside pennants, paired overhead pedestrian signals and their push
+// buttons. These share the existing pole batches, grounding and impact animation.
+function pennants(body: Batch, height: number, low: boolean) {
+  body.add(new THREE.CylinderGeometry(.045, .075, height, low ? 4 : 6).translate(0, height / 2, 0), BLACK);
+  for (const side of [-1, 1]) {
+    const offset = side * .45;
+    body.add(new THREE.BoxGeometry(.64, 1.94, .035).translate(offset, height - 1.4, 0), 0x244f86);
+    body.add(new THREE.BoxGeometry(.78, .055, .06).translate(side * .38, height - .39, 0), BLACK);
+    if (!low) {
+      body.add(new THREE.BoxGeometry(.64, .12, .045).translate(offset, height - 2.27, 0), 0xe0ba49);
+      body.add(new THREE.BoxGeometry(.15, 1.05, .045).translate(offset, height - 1.31, 0), 0xdce5ea);
+    }
+  }
+}
+
+function pedestrianLights(body: Batch, low: boolean) {
+  const beam = (x: number, y: number, w: number, h: number, angle = 0) =>
+    body.add(new THREE.BoxGeometry(w, h, h).rotateZ(angle).translate(x, y, 0), METAL);
+  const amber = 0xf2ac1d;
+  body.add(new THREE.CylinderGeometry(.085, .14, 6.65, low ? 4 : 8).translate(0, 3.325, 0), METAL);
+  body.add(new THREE.CylinderGeometry(.26, .29, .35, 6).translate(0, .175, 0), 0x918e85);
+  beam(2.62, 5.78, 5.3, .12);
+  beam(2.62, 6.19, 5.31, .075, -.15);
+  if (!low) beam(1.7, 6.08, .62, .05, Math.PI / 2);
+  body.add(new THREE.BoxGeometry(.18, .32, .17).translate(.16, 1.14, 0), amber);
+  body.add(new THREE.BoxGeometry(.9, 1.07, .23).translate(5.24, 5.33, 0), amber);
+  body.add(new THREE.BoxGeometry(.8, .97, .25).translate(5.24, 5.33, 0), 0x202328);
+  for (const side of [-1, 1]) {
+    body.add(new THREE.BoxGeometry(.32, .39, .54).translate(5.24 + .61 * side, 5.31, 0), amber);
+    body.add(new THREE.CylinderGeometry(.125, .125, .6, 6).rotateX(Math.PI / 2)
+      .translate(5.24 + .61 * side, 5.31, 0), 0x753c13);
+  }
+  // The walking silhouette faces both directions of travel.
+  const white = 0xf7f8ec;
+  const bar = (x: number, y: number, h: number, a: number) =>
+    body.add(new THREE.BoxGeometry(.078, h, .265).rotateZ(a).translate(5.24 + x, y, 0), white);
+  bar(.06, 5.60, .115, 0); bar(0, 5.35, .33, -.24);
+  bar(.095, 5.14, .33, .63); bar(-.13, 5.14, .32, -.66);
+  if (!low) { bar(.14, 5.4, .26, .68); bar(-.125, 5.39, .24, -.82); }
+}
+
 export class StreetLanterns {
   readonly group = new THREE.Group();
   readonly lamps: { x: number; z: number; y: number | null }[] = [];
@@ -134,6 +196,17 @@ export class StreetLanterns {
     return new StreetLanterns(lamps, village, terrain, night, low);
   }
 
+  /** Independently ground and cull the clusters on outlying streets. */
+  static clusters(data: Lamp[], village: readonly [number, number], terrain: Terrain, night: boolean, low: boolean) {
+    const cells = new Map<string, Lamp[]>();
+    for (const lamp of data) {
+      const key = Math.floor(lamp.east / 512) + ',' + Math.floor(lamp.north / 512);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key)!.push(lamp);
+    }
+    return [...cells.values()].map(list => new StreetLanterns(list, village, terrain, night, low));
+  }
+
   private constructor(data: Lamp[], village: readonly [number, number], private terrain: Terrain,
     night: boolean, low: boolean) {
     const body = new Batch(), glass = night ? new Batch() : body;
@@ -142,7 +215,11 @@ export class StreetLanterns {
     data.forEach((lamp, i) => {
       const x = lamp.east - village[0], z = village[1] - lamp.north;
       this.lamps.push({ x, z, y: null });
-      if (lamp.kind === 'curved') curved(body, glass, lamp.height, sides);
+      if (lamp.kind === 'straight' || lamp.kind === 'twin') streetLight(body, glass, lamp.height, lamp.kind === 'twin');
+      else if (lamp.kind === 'crossing') pedestrianLights(body, low);
+      else if (lamp.kind === 'pennants') pennants(body, lamp.height, low);
+      else if (lamp.kind === 'field') floodlight(body, glass, lamp.height, low);
+      else if (lamp.kind === 'curved') curved(body, glass, lamp.height, sides);
       else lantern(body, glass, lamp.height, BANNERS[i % 4], sides);
       for (const batch of this.batches) batch.place(x, z, THREE.MathUtils.degToRad(lamp.road));
     });

@@ -3,6 +3,7 @@ import { vehicleShape, pushOut, PARKED_COLOURS, type Solid } from './parked';
 import { Mesher } from './yard-kit';
 import { artTag } from './art-tags';
 import { SceneRoad } from './road-scene-rules';
+import { signalGap, type SignalHook } from './traffic-signal-rules';
 import type { Road, Roads } from './roads';
 import type { Terrain } from './terrain';
 import type { Vehicle } from './vehicle';
@@ -163,6 +164,7 @@ export interface TrafficOther {
 /** Small fixed pool on the highways. Cars keep the right lane, stop at a road's end, and recycle out of sight. */
 export class AmbientTraffic {
   crashes?: CrashResponse;
+  signals: SignalHook | null = null;
   readonly group = new THREE.Group();
   /** Forward then reverse of each chain, in pairs. */
   readonly paths: SceneRoad[] = [];
@@ -303,6 +305,7 @@ export class AmbientTraffic {
   /** True when a stopped queue (a barrier or the cars waiting at it) stands in the car's lane within QUEUE metres ahead. */
   private queued(c: Car): boolean {
     const fx = Math.sin(c.solid.heading), fz = -Math.cos(c.solid.heading);
+    if (this.signals && this.signals.stopDistance(c.solid.x, c.solid.z, fx, fz) < QUEUE) return true;
     for (let g = 0; g < 2; g++) {
       const list = g === 0 ? this.others : this.extraOthers;
       for (const o of list) {
@@ -423,6 +426,12 @@ export class AmbientTraffic {
       }
       if (!giving) c.waited = 0;
       else if (c.speed < .5 && (c.waited += dt) > PATIENCE) { c.passAt = giving.along; c.waited = 0; }
+      if (this.signals) {
+        // Use the same phases and braking limit as the other drivers. Leave
+        // room for the nose of this car when it waits at the bar.
+        const line = signalGap(this.signals, c.solid.x, c.solid.z, c.solid.heading, c.speed);
+        if (line < Infinity) target = Math.min(target, Math.sqrt(6 * Math.max(0, line - c.solid.half - .75)));
+      }
       // Stop before the path end. It recycles there once out of the camera.
       target = Math.min(target, Math.max(0, (c.path.cumulative[c.path.cumulative.length - 1] - 15 - c.along) * .5));
       c.speed += Math.max(-8 * dt, Math.min(2 * dt, target - c.speed));

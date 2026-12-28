@@ -205,6 +205,9 @@ export interface NeighbourTileSource {
 
 export interface SiteSurface {
   dist: number; half: number; kind: number; coverage?: number;
+  /** A town curb ends the asphalt without a gravel shoulder. Only affects the drawn road. */
+  curb?: boolean;
+  wornAsphalt?: boolean;
   gravelDrive?: boolean;
   /** Reclassify a mapped gravel sample without moving the centre line or changing its width. */
   paveGravel?: boolean;
@@ -289,6 +292,10 @@ export function placeBoxes(sites: readonly Site[]): (readonly [number, number, n
   return sites.filter(s => !s.roadPaint).flatMap(s => s.sitingBoxes ?? [s.box]);
 }
 
+/** The road texture and the tyre field can share a tile buffer. A side mask follows only
+ * buffers that have a curb. No new contact bits, textures or work on other roads. */
+const curbs = new WeakMap<ArrayBufferLike, Uint8Array>();
+
 /** Apply a runtime field sample. Kind 11 only paints; it cannot change a mapped road's driving samples. */
 export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,zero:number,dScale:number,wScale:number):void {
   if(f.coverage!==undefined)road[k+3]=Math.round(Math.max(0,Math.min(1,f.coverage))*255);
@@ -308,11 +315,25 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
     return;
   }
   if (f.replaceRoad) {
+    if (f.curb !== undefined) {
+      const existing = flags & 15;
+      // Leave overpasses and the through road intact. At the edge of a wider
+      // street, keep side streets connected right up to the new asphalt.
+      if ((flags & 16) || (existing === 1 && f.kind !== 1)) return;
+      if (existing && existing <= 4 && f.dist >= f.half - .4 &&
+          Math.abs(road[k] - zero) * dScale < road[k + 1] * wScale) return;
+    }
+    // Later street or site samples may replace a curb at a junction.
+    const index = (road.byteOffset + k) >> 2;
+    let mask = curbs.get(road.buffer);
+    if (f.curb && !mask) curbs.set(road.buffer, mask = new Uint8Array(Math.ceil(road.buffer.byteLength / 4)));
+    if (mask) mask[index] = f.curb ? 1 : 0;
     if (f.kind === 0) { road[k] = 255; road[k + 1] = 0; road[k + 2] = 0; return; }
     const d = f.signedDist !== undefined ? f.signedDist : f.dist;
     road[k] = Math.max(1, Math.min(255, zero + Math.round(d / dScale)));
     road[k + 1] = Math.min(255, Math.round(f.half / wScale));
     road[k + 2] = f.gravelDrive ? 68 : (f.plainPaint && f.kind === 1 ? (f.kind | 64) : f.kind);
+    if (f.wornAsphalt && f.kind === 2) road[k + 2] |= 128;
     return;
   }
   if(flags>0 && (flags&15)<=3 && Math.abs(road[k]-zero)*dScale<road[k+1]*wScale+1.2)return;
@@ -325,12 +346,18 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
  *  driveway or bridge paint mask keeps sharing its bytes. The road flags stay in the CPU data. */
 export function drawnRoadBytes(road: Uint8Array | Uint8ClampedArray, bridgePaint?: Uint8Array): Uint8Array {
   const bytes = new Uint8Array(road.buffer, road.byteOffset, road.byteLength);
+  const mask = curbs.get(road.buffer);
   let out = bytes;
   for (let k = 2; k < bytes.length; k += 4) {
     const flags = bytes[k];
     let drawn = flags;
     if (bridgePaint?.[k >> 2]) drawn = flags & 240;
     else if ((flags & 207) === 68) drawn = (flags & 48) | 3;
+    // The curb markers exist only in the drawing. Tyres still read a road (2) or highway (1).
+    else if (mask?.[(road.byteOffset + k) >> 2]) {
+      if (flags === 2 || flags === 130 || flags === 65) drawn = 14 | (flags & 128);
+      else if (flags === 1) drawn = 15;
+    }
     if (drawn === flags) continue;
     if (out === bytes) out = bytes.slice();
     out[k] = drawn;

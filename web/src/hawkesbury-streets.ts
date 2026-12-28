@@ -1,0 +1,535 @@
+import type { Road } from './roads';
+import type { ObservedRoadSign } from './road-signs';
+import type { Site } from './terrain';
+import type { LotPaint } from './paved';
+import type { PaintShape } from './road-paint-rules';
+import type { Lamp } from './street-lanterns';
+import type { SignalLayout, StopBar } from './traffic-signal-rules';
+import type { Solid } from './parked';
+import { StreetField, edgesAt } from './hawkesbury-road-field';
+import { pineRidgeField } from './hawkesbury-ball-field';
+import { eastEntrance } from './hawkesbury-entrances';
+
+import { streets, type Point, type Side, type Street } from './hawkesbury-survey';
+
+type Planting = { east: number; north: number; height: number; radius: number; spruce?: boolean };
+type PoleMove = { index: number; from?: readonly number[]; to: readonly number[] };
+
+const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const tones = {
+  asphalt: [0.094, 0.099, 0.108], concrete: [0.52, 0.50, 0.46], curb: [0.64, 0.62, 0.56],
+  brick: [0.27, 0.17, 0.125], median: [0.15, 0.21, 0.052], patch: [0.048, 0.047, 0.045],
+  stone: [.21, .207, .185], paleStone: [.255, .24, .204], cap: [.31, .305, .27],
+  yellow: [0.83, 0.61, 0.135], faded: [0.57, 0.44, 0.128],
+  edge: [0.25, 0.24, 0.22], joint: [0.31, 0.30, 0.28], iron: [0.13, 0.11, 0.09],
+  slot: [0.028, 0.027, 0.026], tactile: [0.60, 0.32, 0.092], white: [0.94, 0.91, 0.83],
+} as const;
+
+function matchPieces(street: Street, roads: readonly Road[]) {
+  const pieces: Road[] = [];
+  for (let i = 1; i < street.ends.length; i++) {
+    const a = street.ends[i - 1], b = street.ends[i];
+    const matches = roads.filter(r => r.name === street.name && !r.bridge && r.correction === street.correction && !r.taper && r.pavement === street.pavement
+      && (street.profile?.highway || street.pavement ? r.kind === 1 : r.kind === 2 || r.kind === 3)
+      && r.pts.length > 1 && (dist(a, r.pts[0]) < 1 && dist(b, r.pts.at(-1)!) < 1
+        || dist(a, r.pts.at(-1)!) < 1 && dist(b, r.pts[0]) < 1));
+    if (matches.length !== 1) return;
+    const road = matches[0];
+    pieces.push(dist(a, road.pts[0]) < 1 ? road : { ...road, pts: [...road.pts].reverse() });
+  }
+  if (street.throughTaper) {
+    // Only follow a single chain to the recorded junction. A future survey may
+    // replace the transition or split the road differently.
+    while (dist(pieces.at(-1)!.pts.at(-1)!, street.throughTaper) >= 1) {
+      const last = pieces.at(-1)!.pts.at(-1)!;
+      const next = roads.filter(r => r.name === street.name && r.kind === 1 && !r.bridge
+        && r.taper && r.pavement === 'lane-paint' && r.correction === street.correction
+        && r.pts.length >= 2 && dist(r.pts[0], last) < .1 && !pieces.includes(r));
+      if (next.length !== 1) return;
+      pieces.push(next[0]);
+    }
+  }
+  return pieces;
+}
+
+// Only the middle part of Pine Ridge is still classified as gravel on the old land.
+// Keep the measured centre and width in the field that serves both wheels and shader.
+function pavedSection(road: Road, village: readonly [number, number]): Site {
+  const pts = road.pts.map(([e, n]): Point => [e - village[0], village[1] - n]);
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]), half = road.halfWidth, pad = half + 2;
+  return {
+    box: [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad],
+    maxTexel: 2, roadPaint: true, roadField: false, height: (_x, _z, y) => y,
+    surface(x, z) {
+      for (let i = 1; i < pts.length; i++) {
+        const [a, b] = pts[i - 1], dx = pts[i][0] - a, dz = pts[i][1] - b;
+        const t = ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz);
+        if (t < -0.5 || t > 1.5 || (i === 1 && t < 0) || (i === pts.length - 1 && t > 1)) continue;
+        const along = Math.max(0, Math.min(1, t));
+        const d = Math.hypot(x - a - along * dx, z - b - along * dz);
+        if (d <= half + 1.2) return { kind: 2, half, dist: d, paveGravel: true };
+      }
+      return null;
+    },
+  };
+}
+
+/** Add missed front-yard trees to the existing level-8 tile. The normal clearance,
+ * season, distance and collision code then sees the same roots. */
+function streetTrees(plants: Planting[], origin: readonly [number, number]) {
+  const byTile = new Map<string, (Planting & { localX: number; localZ: number })[]>();
+  for (const tree of plants) {
+    const east = tree.east - origin[0], south = origin[1] - tree.north;
+    const i = Math.floor(east / 256), j = Math.floor(south / 256), key = i + '_' + j;
+    if (!byTile.has(key)) byTile.set(key, []);
+    byTile.get(key)!.push({ ...tree, localX: east - i * 256, localZ: south - j * 256 });
+  }
+  return (key: string, data: DataView) => {
+    const list = byTile.get(key);
+    if (!list) return data;
+    const bytes = new Uint8Array(data.byteLength + list.length * 8);
+    bytes.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+    const view = new DataView(bytes.buffer);
+    let n = data.byteLength;
+    for (const t of list) {
+      const x = Math.floor(t.localX * 256), z = Math.floor(t.localZ * 256);
+      let covered = false;
+      for (let k = 0; k < n; k += 8) {
+        const dx = view.getUint16(k, true) - x, dz = view.getUint16(k + 2, true) - z;
+        if (dx * dx + dz * dz < (2.85 * 256) ** 2) { covered = true; break; }
+      }
+      if (covered) continue;
+      view.setUint16(n, x, true); view.setUint16(n + 2, z, true);
+      view.setUint8(n + 4, Math.round(t.height * 5));
+      view.setUint8(n + 5, Math.round(t.radius * 10));
+      view.setUint8(n + 6, t.spruce ? 0 : 1);
+      view.setUint8(n + 7, (x * 73 + z * 31) & 255);
+      n += 8;
+    }
+    return new DataView(bytes.buffer, 0, n);
+  };
+}
+
+export function townStreets(roads: readonly Road[], village: readonly [number, number], low: boolean, origin: readonly [number, number]) {
+  const lots: LotPaint[] = [], sites: Site[] = [], surfaces: PaintShape[] = [], signs: ObservedRoadSign[] = [];
+  const lamps: Lamp[] = [], trees: Planting[] = [], buriedServices = new Set<number>();
+  const replacedWalks = new Set<number>();
+  const replacedApproaches = new Set<string>();
+  const walls: Solid[] = [];
+  const field = new StreetField(village);
+  if (roads.some(r => r.name === 'Reynolds Street' && r.pts.length > 1 &&
+    dist(r.pts[0], [628400.01, 5052358.34]) < 1 && dist(r.pts.at(-1)!, [628604.91, 5052792.14]) < 1)) {
+    eastEntrance(lots, surfaces, lamps);
+  }
+  const widths = new Map<number, number>();
+  const signals = new Map<string, SignalLayout>();
+  const paintJunction: StopBar[] = [];
+  const sidePoles: [Point, Point][] = [];
+  const polePlacement = new Map<number, (e: number, n: number) => Point | undefined>();
+  // Two-metre cells on mown verges and front lawns, looked up for each grass root.
+  const lawns = new Map<number, Uint8Array>();
+  function lawnAt(e: number, n: number, add = false) {
+    const i = Math.floor(e / 128), j = Math.floor(n / 128), key = i * 65536 + j;
+    let cell = lawns.get(key);
+    if (!cell && add) lawns.set(key, cell = new Uint8Array(64 * 64));
+    if (!cell) return false;
+    const k = Math.floor((e - 128 * i) / 2) + 64 * Math.floor((n - 128 * j) / 2);
+    if (add) cell[k] = 1;
+    return cell[k] === 1;
+  }
+  const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
+  for (const street of streets) {
+    const pieces = matchPieces(street, roads);
+    if (!pieces) continue;
+    const pts = pieces.flatMap((p, i) => i ? p.pts.slice(1) : p.pts);
+    const along = [0];
+    for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + dist(pts[i - 1], pts[i]));
+    const end = along.at(-1)!;
+    if (along.some((s, i) => i && s - along[i - 1] < 0.1)
+      || street.walks.some(([, , ...runs]) => runs.some(([, b]) => b > end + 1))) continue;
+    if (street.underground) for (const piece of pieces) buriedServices.add(piece.id);
+    if (street.replacesWalks) for (const piece of pieces) replacedWalks.add(piece.id);
+    if (street.throughTaper) replacedApproaches.add(street.name);
+    const profile = street.profile;
+    if (profile) {
+      const forward = roads.find(r => r.id === pieces[0].id) === pieces[0];
+      field.add(pts, along, profile, forward ? 1 : -1);
+      let from = 0;
+      for (const p of pieces) {
+        const to = from + p.pts.slice(1).reduce((m, v, i) => m + dist(v, p.pts[i]), 0);
+        // Keep the native width outside partial surveys.
+        if (from >= profile.edges[0][0] - 8 && to <= profile.edges.at(-1)![0] + 8) {
+          const widthsHere = profile.edges.filter(([m]) => m > from && m < to)
+            .map(([, l, r]) => (r - l) / 2);
+          for (const m of [from, to]) {
+            const [l, r] = edgesAt(profile, m);
+            widthsHere.push((r - l) / 2);
+          }
+          widths.set(p.id, Math.min(...widthsHere));
+        }
+        from = to;
+      }
+    }
+    if (street.name === 'Pine Ridge Drive') {
+      if (pieces[1].kind === 3) sites.push(pavedSection(pieces[1], village));
+      sites.push(pineRidgeField(village, lamps, lots));
+      for (let x = 628158; x <= 628320; x += 2) for (let y = 5053244; y <= 5053326; y += 2) lawnAt(x, y, true);
+    }
+    function onLine(s: number): Point {
+      const d = Math.max(0, Math.min(s, end));
+      let i = 1, hi = along.length - 1;
+      while (i < hi) {
+        const mid = (i + hi) >>> 1;
+        if (along[mid] >= d) hi = mid; else i = mid + 1;
+      }
+      const t = (d - along[i - 1]) / (along[i] - along[i - 1]), a = pts[i - 1], b = pts[i];
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    }
+    function point(s: number, right: number): Point {
+      const p = onLine(s), a = onLine(s - 2), b = onLine(s + 2);
+      const k = right / Math.max(0.001, dist(a, b));
+      return [p[0] + k * (b[1] - a[1]), p[1] - k * (b[0] - a[0])];
+    }
+    // The standard section extends three metres each way. Keep the curb, walk and
+    // lights at their actual distance from the edge as the road widens.
+    function at(s: number, offset: number): Point {
+      if (!profile) return point(s, offset);
+      const [l, r] = edgesAt(profile, s);
+      const right = offset >= 3 ? r + offset - 3 : offset <= -3 ? l + offset + 3
+        : l + (r - l) * (offset + 3) / 6;
+      return point(s, right);
+    }
+    if (profile && street.poleMargin) {
+      const margin = street.poleMargin;
+      const place = (e: number, n: number): Point | undefined => {
+        let d = Infinity, m = 0, offset = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const x = e - pts[i - 1][0], y = n - pts[i - 1][1], len = along[i] - along[i - 1];
+          const dx = (pts[i][0] - pts[i - 1][0]) / len, dy = (pts[i][1] - pts[i - 1][1]) / len;
+          const t = Math.min(len, Math.max(0, x * dx + y * dy));
+          const d2 = (x - t * dx) ** 2 + (y - t * dy) ** 2;
+          if (d2 < d) { d = d2; m = along[i - 1] + t; offset = x * dy - y * dx; }
+        }
+        if (d > 18 ** 2 || m < profile.edges[0][0] || m > profile.edges.at(-1)![0]) return;
+        const [l, r] = edgesAt(profile, m);
+        if (offset <= l - margin || offset >= r + margin) return;
+        return point(m, offset < 0 ? l - margin : r + margin);
+      };
+      for (const p of pieces) polePlacement.set(p.id, place);
+    }
+    function band(a: number, b: number, u: number, v: number, tone: keyof typeof tones, lift = 0, project = at) {
+      a = Math.max(a, 0); b = Math.min(end, b);
+      if (a >= b) return;
+      const left = Math.min(u, v), right = Math.max(u, v);
+      const count = Math.ceil((b - a) / (low ? 4 : 2));
+      for (let i = 0; i < count; i++) {
+        const from = a + (b - a) * i / count, to = a + (b - a) * (i + 1) / count;
+        surfaces.push({ street: street.name, baseEnd: end, station: (from + to) / 2,
+          colour: 'white', tint: tones[tone], lift,
+          points: [project(from, right), project(to, right), project(to, left), project(from, left)] });
+      }
+    }
+    for (const [a, b] of street.yards ?? []) {
+      for (let m = a; m < b; m++) for (let off = -15; off <= 15; off++) {
+        const [e, n] = point(m, off);
+        lawnAt(e, n, true);
+      }
+    }
+    for (const [m, offset] of street.lights ?? []) {
+      const [east, north] = at(m, offset), [x, y] = at(m, offset + (offset < 0 ? 1 : -1));
+      lamps.push({ east, north, kind: offset ? 'straight' : 'twin', height: offset ? 8 : 10.2,
+        road: Math.atan2(x - east, y - north) * 180 / Math.PI });
+    }
+    function post(m: number, offset: number, kind: 'crossing' | 'pennants') {
+      const [east, north] = at(m, offset), [x, y] = at(m, 0);
+      lamps.push({ east, north, kind, height: kind === 'crossing' ? 6.65 : 6.1,
+        road: Math.atan2(x - east, y - north) * 180 / Math.PI });
+    }
+    for (const m of street.beacons ?? []) {
+      post(m + 2, -3.69, 'crossing');
+      post(m + 2, 3.69, 'crossing');
+    }
+    for (const [m, side] of street.banners ?? []) post(m, 4.25 * side, 'pennants');
+    for (const [m, offset, height, radius, spruce] of street.trees ?? []) {
+      const [east, north] = point(m, offset);
+      trees.push({ east, north, height, radius, spruce });
+    }
+    // Two irregular rows fill the observed wood edges. Keep paths, foundations,
+    // drives and the existing forest clear through the ordinary tree filters.
+    for (const [a, b, side, setback, scale] of street.woods ?? []) {
+      let seed = Math.trunc(a * 499 + b * 101 + side);
+      const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      for (let m = a; m < b; m += 3.9 + 2 * rand()) {
+        for (const row of [0, 1]) {
+          const [east, north] = point(m + row * 2, side * (setback + row * 4 + rand() * 1.35));
+          const height = scale * (.58 + .59 * rand()), spruce = rand() < .62;
+          trees.push({ east, north, height, radius: Math.min(4.8, height * (spruce ? .25 : .44)), spruce });
+        }
+      }
+    }
+    for (const [m, travel, kind, offset, text, symbol] of street.signs ?? []) {
+      const a = onLine(m - travel), b = onLine(m + travel);
+      const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360;
+      signs.push({ road: street.name, at: at(m, travel * offset), bearing, side: 1, kind, exact: true, text, symbol });
+    }
+    let start = 0;
+    for (const piece of pieces) {
+      const length = piece.pts.slice(1).reduce((d, p, i) => d + dist(p, piece.pts[i]), 0);
+      const forward = roads.find(r => r.id === piece.id) === piece;
+      for (const [a, b, side, offset] of street.rails ?? []) {
+        const from = Math.max(0, a - start), to = Math.min(length, b - start);
+        if (to <= from) continue;
+        if (!rails.has(piece.id)) rails.set(piece.id, []);
+        rails.get(piece.id)!.push(forward ? { start: from, end: to, side, offset }
+          : { start: length - to, end: length - from, side: side === 1 ? -1 : 1, offset });
+      }
+      start += length;
+    }
+    for (const [side, surface, ...runs] of street.walks) for (const [a, b] of runs) {
+      const edge = 3 * side, lip = 3.28 * side;
+      band(a, b, edge, lip, 'curb', 0.06);
+      if (!low) band(a, b, edge - 0.1 * side, edge, 'edge');
+      if (surface === 'curb') continue;
+      const material = surface === 'trail' ? 'asphalt' : surface === 'boulevard' ? 'concrete' : surface;
+      const inside = surface === 'trail' ? 4.75 * side : surface === 'boulevard' ? 4.6 * side : lip;
+      const outside = inside + (material === 'asphalt' ? 2.17 : 1.6) * side;
+      band(a, b, inside, outside, material, 0.05);
+      if (!low && material === 'concrete') {
+        for (let m = a + 1.8; m < b - 0.1; m += 1.8) band(m, m + 0.024, inside, outside, 'joint', 0.057);
+      }
+      if (!low && surface === 'brick') {
+        band(a, b, lip + side * .16, lip + side * .23, 'edge', .061);
+        band(a, b, outside - side * .21, outside - side * .14, 'edge', .061);
+      }
+      // The same path clears tall grass and the tree mask.
+      for (let m = a; m < b; m += 8) {
+        const n = Math.min(b, m + 8);
+        const start = inside === lip ? edge : inside;
+        lots.push({ surface: 1, ring: [at(m, start), at(n, start), at(n, outside), at(m, outside)] });
+      }
+    }
+    for (const [s, side, width, depth, shift, gravel] of street.drives) {
+      const edge = 2.85 * side, far = depth * side, w = width / 2;
+      lots.push({ surface: gravel ? 2 : 1, ring: [
+        at(s - w - 1, edge), at(s + w + 1, edge), point(s + w + shift, far), point(s - w + shift, far),
+      ] });
+    }
+    for (const m of street.crossings) {
+      for (let i = 0; i < 7; i++) band(m - 1.45, m + 1.45, i * 0.84 - 2.74, i * 0.84 - 2.3, 'white');
+      band(m - 0.88, m + 0.88, 3.38, 4.02, 'tactile', 0.07);
+    }
+    for (const [m, side] of street.bars ?? []) band(m - .24, m + .24, 0, 2.94 * side, 'white');
+    for (const m of street.ladders ?? []) {
+      for (const s of [m - 1.25, m + 1.25]) band(s - .09, s + .09, -3, 3, 'white');
+      const [l, r] = profile ? edgesAt(profile, m) : [-3, 3];
+      const count = Math.round((r - l) / .9);
+      for (let i = 0; i < count; i++) {
+        const x = (i + .5) * 6 / count - 3, w = .67 / count;
+        band(m - 1.25, m + 1.25, x - w, x + w, 'white');
+      }
+    }
+    for (const m of street.zebras ?? []) {
+      const [l, r] = profile ? edgesAt(profile, m) : [-3, 3];
+      const count = Math.max(2, Math.round((r - l) / 1.24));
+      for (let i = 0; i < count; i++) {
+        const x = l + (i + .5) * (r - l) / count;
+        band(m - 1.44, m + 1.44, x - .31, x + .31, 'white', 0, point);
+      }
+    }
+    for (const [a, b] of street.medians ?? []) {
+      band(a, b, -1.18, 1.18, 'curb', .085, point);
+      band(a + .32, b - .32, -.95, .95, 'median', .1, point);
+    }
+    for (const [a, b, line] of street.lanes ?? []) {
+      for (let m = a; m < b; m += 9) band(m, Math.min(m + 3, b), line - .06, line + .06, 'white', 0, point);
+    }
+    const arrow = (m: number, offset: number, travel: Side, turn: Side | 0) => {
+      const patch = (vertices: Point[]) => surfaces.push({ street: street.name, station: m, baseEnd: end,
+        colour: 'white' as const, tint: tones.white, points: vertices.map(([s, x]) => point(m + s * travel, offset + x * travel)) });
+      patch([[-2.25, .14], [turn ? .1 : 1, .14], [turn ? .1 : 1, -.14], [-2.25, -.14]]);
+      if (!turn) { patch([[.81, .61], [2.22, 0], [.81, -.61]]); return; }
+      const bend = (vertices: Point[]) => patch(turn === 1 ? vertices : vertices.map(([s, x]): Point => [s, -x]).reverse());
+      bend([[-.05, .14], [.37, .38], [.59, .81], [.89, .81]]);
+      bend([[-.05, .14], [.89, .81], [.52, .08], [.05, -.14]]);
+      bend([[.15, .66], [.71, 1.52], [1.31, .66]]);
+    };
+    for (const [m, offset, travel] of street.leftTurns ?? []) arrow(m, offset, travel, -1);
+    if (street.name === 'Reeves Street' && street.throughTaper) {
+      // The approach has grass islands between the asphalt entrances.
+      for (const [a, b, near, far] of [[653, 689, 10.1, 25], [753, 768, 11.5, 22.8], [795, 817, 11.5, 23]]) {
+        lots.push({ surface: 0, ring: [point(a, near), point(b, near), point(b, far), point(a, far)] });
+      }
+      // The centre shifts across the road at the two turn pockets. The hatched
+      // separator changes direction just beyond the MacSween crossing.
+      const stripe = (a: number, b: number, from: number, to: number, width = .12) => {
+        const project = (s: number, off: number) => point(s, off + from + (s - a) / (b - a) * (to - from));
+        band(a, b, -width / 2, width / 2, 'yellow', 0, project);
+      };
+      for (const offset of [-.125, .125]) {
+        stripe(559, 609, offset, offset);
+        stripe(609, 625, offset, offset - 2.32);
+        stripe(625, 649, offset - 2.32, offset - 2.32);
+        stripe(667, 713, offset + .48, offset + .48);
+      }
+      stripe(713, 731, .61, .61); stripe(713, 731, .35, -3.05);
+      stripe(731, 773, .61, .61); stripe(731, 773, -3.05, -3.05);
+      stripe(773, 826, .61, -1.02); stripe(773, 826, -3.05, -1.27);
+      stripe(826, 865, -1.27, -1.27); stripe(826, 865, -1.02, -1.02);
+      for (let m = 732; m < 803; m += 4.3) {
+        const k = Math.min(1, Math.max(0, (m - 773) / 53));
+        stripe(m, m + 1.5, -2.95 + 1.81 * k, .52 - 1.64 * k, .29);
+      }
+      band(733, 740, -2.98, .56, 'yellow', 0, point);
+      band(779, 865, 1.26, 1.41, 'white', 0, point);
+      band(800, 865, 4.49, 4.63, 'white', 0, point);
+      for (const m of [797, 816, 837, 857]) {
+        arrow(m, 2.94, 1, 0); arrow(m, 5.89, 1, 1);
+      }
+      band(864.4, 864.86, -1, 7.5, 'white', 0, point);
+    }
+    if (street.name === 'Reeves Street' && street.ends[0][0] === 626490.4) {
+      // These lines belong to Granville. Their old end posts are in the
+      // outside lanes once Reeves is restored to four lanes.
+      sidePoles.push([[627497.178, 5053386.262], point(1518, 12.2)],
+        [[627453.569, 5053510.665], point(1384, -11.45)]);
+      // Retaining blocks hold back the slope on the water side of the bend.
+      // Each segment has the same ends for the two visible faces and the solid.
+      const height = (m: number) => Math.max(.3, Math.min(3.08, (m - 1168) * .155, (1229 - m) * .22 + .68));
+      for (let station = 1168; station < 1229; station += 2) {
+        const m = station, n = Math.min(1229, m + 2);
+        const a = point(m, 10.65), b = point(n, 10.65), c = point(n, 11.02), d = point(m, 11.02);
+        const h = height(m), k = height(n);
+        const left = { road: point(m, 7.25), face: a, back: d, top: h };
+        const right = { road: point(n, 7.25), face: b, back: c, top: k };
+        const face = (points: Point[], heights: number[], tint: PaintShape['tint']) =>
+          surfaces.push({ street: street.name, baseEnd: end, station, points, heights, tint, colour: 'white',
+            foot: points.map(p => p === a || p === d ? left : right) });
+        const courses = low ? 1 : 12;
+        for (let row = 0; row < courses; row++) {
+          const bottom = (top: number) => row === 0 ? -.45 : Math.min(top, row * .26);
+          const upper = (top: number) => Math.min(top, (row + 1) * 3.12 / courses);
+          if (bottom(h) === h && bottom(k) === k) break;
+          face([a, a, b, b], [bottom(h), upper(h), upper(k), bottom(k)], row % 2 ? tones.paleStone : tones.stone);
+        }
+        face([d, c, c, d], [-.45, -.45, k, h], tones.stone);
+        face([d, c, b, a], [h, k, k, h], tones.cap);
+        const [e, north] = point((m + n) / 2, 10.835);
+        walls.push({ x: e - village[0], z: village[1] - north, half: dist(a, b) / 2 + .025,
+          halfWidth: .185, heading: Math.atan2(b[0] - a[0], b[1] - a[1]) });
+      }
+    }
+    if (street.name === 'Pine Ridge Drive') {
+      for (const m of [562, 565.2]) band(m - .09, m + .09, -3, 3, 'white');
+      for (const m of [555.2, 571.8]) band(m - .82, m + .82, 3.35, 4.01, 'tactile', .071);
+    }
+    function stopBar(m: number, travel: Side, left: number, right: number) {
+      // Paint and traffic share the cross section. The stopping band spans
+      // the incoming lanes only, including the outer lane on Trunk 4.
+      band(m - .24, m + .24, left, right, 'white', 0, point);
+      const [east, north] = point(m, (left + right) / 2);
+      const a = onLine(m + travel * 2), b = onLine(m - travel * 2), len = dist(a, b);
+      paintJunction.push({ road: street.name, east, north, dx: (b[0] - a[0]) / len,
+        dz: (a[1] - b[1]) / len, halfWidth: (right - left) / 2 });
+    }
+    if (street.name === 'Highway 4') {
+      for (const m of [1070, 1073, 1096, 1099]) band(m - .09, m + .09, -3, 3, 'white');
+      stopBar(1064, 1, -.96, 9.71);
+      stopBar(1103, -1, -9.76, -.99);
+      for (const [a, b] of [[894, 1064], [1104, 1256]]) {
+        band(a, b, -2.82, -2.77, 'white');
+        band(a, b, 2.77, 2.82, 'white');
+        band(a, b, -1.05, -.90, 'yellow', 0, point);
+      }
+    }
+    if (street.name === 'Paint Street') {
+      band(1352, 1489, -.72, -.58, 'yellow', 0, point);
+      stopBar(1489, 1, -.61, 5.86);
+      for (const m of [1492, 1495]) band(m - .1, m + .1, -3, 3, 'white');
+    }
+    if (street.name === 'Tamarac Drive') {
+      stopBar(16, -1, -8.12, -1.24);
+      // Phase zero follows Trunk 4. The other pair faces Paint and Tamarac.
+      signals.set('paint-tamarac-trunk4', {
+        stopBars: paintJunction,
+        facing: { E: 21.1, W: 200.9, S: 109.8, N: 288.3 },
+        poles: [
+          { east: 629785.5, north: 5053000.7, height: 6.3, heads: [], pedestrians: ['S', 'W'], arm: { toward: 'W', length: 7.8, head: 'S' } },
+          { east: 629807.9, north: 5052992.4, height: 6.3, heads: ['S'], pedestrians: ['N', 'W'], arm: { toward: 'N', length: 8.4, head: 'W' } },
+          { east: 629804.4, north: 5052974, height: 6.3, heads: ['W'], pedestrians: ['N', 'E'], arm: { toward: 'E', length: 8.1, head: 'N' } },
+          { east: 629779.8, north: 5052979.8, height: 6.3, heads: ['N'], pedestrians: ['S', 'E'], arm: { toward: 'S', length: 8, head: 'E' } },
+        ],
+      });
+      signs.push({ road: street.name, at: point(24, -9.55), bearing: 109, kind: 'island-board', side: 1, exact: true });
+      // The turn pocket faces Trunk 4. The north end of Oak has a painted
+      // pedestrian corridor across Tamarac and bars on both approaches.
+      for (const m of [10, 13, 442, 444.4]) band(m - .1, m + .1, -3, 3, 'white');
+      band(17, 36, -4.77, -4.6, 'white', 0, point);
+      for (let m = 40; m < 67; m += 7) band(m, m + 3.4, -4.77, -4.60, 'white', 0, point);
+      for (const [a, b] of street.medians!) band(a, b, -1.47, -1.36, 'yellow', 0, point);
+      band(987, 1157, -.06, .06, 'faded', 0, point);
+      for (const m of [36, 56]) {
+        const arrow = (pts: Point[]) => surfaces.push({ street: street.name, station: m,
+          baseEnd: end, colour: 'white', points: pts.map(([d, v]) => point(m + d, v)) });
+        band(m - 1.6, m + 1.3, -6.64, -6.36, 'white', 0, point);
+        arrow([[-2.3, -6.5], [-1.25, -5.95], [-1.25, -7.05]]);
+        band(m - .5, m + 1.3, -3.4, -3.12, 'white', 0, point);
+        band(m - .6, m - .32, -3.26, -2.6, 'white', 0, point);
+        arrow([[.13, -2.64], [-1.06, -2.64], [-.46, -1.85]]);
+        band(m + .35, m + .58, -7.02, -6.4, 'white', 0, point);
+        arrow([[-.04, -6.97], [.94, -6.97], [.45, -7.65]]);
+      }
+      if (!low) for (const s of [820, 824, 830, 838, 844, 853, 864, 870, 879, 883, 890, 901, 908, 921, 927, 941, 952]) {
+        const u = s % 3 === 0 ? 1.58 : -1.83;
+        band(s, s + 1.4 + (s % 4) / 2, u - .6, u + .45, 'patch', .006, point);
+      }
+    }
+    if (!low) for (const [s, side] of street.grates) {
+      band(s - 0.33, s + 0.33, 2.51 * side, 3 * side, 'iron', 0.015);
+      for (let i = 0; i < 6; i++) band(s - 0.27 + i * 0.1, s - 0.22 + i * 0.1, 2.56 * side, 2.95 * side, 'slot', 0.021);
+    }
+  }
+  if (widths.size) sites.push(field);
+  // The two approaches and deck must agree. Skip the change on another
+  // bridge or a land release with a different crossing.
+  const approachEnds: Point[] = [[627514.01, 5053372.14], [627525.81, 5053356.94]];
+  const crossing = roads.filter(r => r.name === 'Reeves Street' && r.bridge && r.kind === 1
+    && r.pts.length >= 2 && approachEnds.every(end => Math.min(dist(end, r.pts[0]), dist(end, r.pts.at(-1)!)) < 1));
+  if (crossing.length === 1 && approachEnds.every(end => roads.some(r => widths.has(r.id)
+    && (dist(end, r.pts[0]) < 1 || dist(end, r.pts.at(-1)!) < 1)))) widths.set(crossing[0].id, 7.55);
+  if (paintJunction.length !== 4) signals.delete('paint-tamarac-trunk4');
+  function movePoles(poles: readonly { x: number; y: number; road: number }[], prior: readonly PoleMove[] = []) {
+    const moved = prior.filter(p => !replacedWalks.has(poles[p.index]?.road));
+    const placed = new Set(moved.map(p => p.index));
+    poles.forEach(({ x, y, road }, index) => {
+      if (placed.has(index)) return;
+      const to = sidePoles.find(([a]) => Math.abs(x - a[0]) < .25 && Math.abs(y - a[1]) < .25)?.[1]
+        ?? polePlacement.get(road)?.(x, y);
+      if (to) moved.push({ index, from: [x, y], to });
+    });
+    return moved;
+  }
+  function applyToRoads(lines: Road[]) {
+    for (let i = 0; i < lines.length; i++) {
+      const width = widths.get(lines[i].id);
+      if (width) lines[i] = { ...lines[i], halfWidth: width,
+        ...(replacedWalks.has(lines[i].id) && lines[i].taper ? { taper: undefined } : {}) };
+      const road = lines[i], spans = rails.get(road.id);
+      if (!spans) continue;
+      const railOffset = { ...road.railOffset }, guardrailRuns = [...(road.guardrailRuns ?? [])];
+      if (road.correction === 'width:Reeves Street') {
+        railOffset[1] = 9.35;
+        railOffset[-1] = 9.35;
+      }
+      for (const { start, end, side, offset } of spans) {
+        railOffset[side] = offset;
+        if (!guardrailRuns.some(r => r.start === start && r.end === end && r.side === side)) {
+          guardrailRuns.push({ start, end, side, posts: 'metal' });
+        }
+      }
+      lines[i] = { ...road, railOffset, guardrailRuns };
+    }
+  }
+  return { lots, sites, surfaces, signs, applyToRoads, lamps, addTrees: streetTrees(trees, origin),
+    streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
+    replacedWalks, replacedApproaches, lawnAt, walls };
+}

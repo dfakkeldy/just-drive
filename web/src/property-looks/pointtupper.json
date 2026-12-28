@@ -343,6 +343,30 @@
       "roads": [
         "Macleod Ave"
       ]
+    },
+    "pine-ridge-drive": {
+      "label": "Pine Ridge Drive",
+      "roads": [
+        "Pine Ridge Drive"
+      ]
+    },
+    "oak-cres": {
+      "label": "Oak Cres",
+      "roads": [
+        "Oak Cres"
+      ]
+    },
+    "elm-crt": {
+      "label": "Elm Crt",
+      "roads": [
+        "Elm Crt"
+      ]
+    },
+    "hemlock-drive": {
+      "label": "Hemlock Drive",
+      "roads": [
+        "Hemlock Drive"
+      ]
     }
   },
   "overrides": {
@@ -1483,11 +1507,13 @@
         628016.3,
         5052975.3
       ],
-      "wall": "#5c554e",
-      "roof": "#3a3634",
-      "trim": "#8a847c",
+      "wall": "#c4a678",
+      "roof": "#423f41",
+      "trim": "#46454a",
       "door": "#a6a6a1",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "roofShape": "flat",
+      "windowColumns": 6
     },
     "1518": {
       "group": "reeves-street",
@@ -1963,10 +1989,12 @@
         627831.4,
         5053087.8
       ],
-      "wall": "#7e888e",
-      "trim": "#f2f4f6",
+      "wall": "#8e9295",
+      "trim": "#eeeee6",
       "door": "#a6a6a1",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "roof": "#777870",
+      "roofShape": "hip"
     },
     "1343": {
       "group": "philpott-street",
@@ -2420,11 +2448,13 @@
         627994.4,
         5052888.29
       ],
-      "wall": "#6e757c",
-      "roof": "#c4c9cc",
-      "trim": "#e6e8e4",
+      "wall": "#516787",
+      "roof": "#878e92",
+      "trim": "#f0f0eb",
       "door": "#a6a6a1",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "roofShape": "shed",
+      "windowColumns": 3
     },
     "720": {
       "group": "macsween-street",
@@ -3482,10 +3512,12 @@
         627881.39,
         5053037.93
       ],
-      "wall": "#6b5446",
-      "roof": "#44464a",
-      "trim": "#dedad0",
-      "door": "#ababa5"
+      "wall": "#a6937a",
+      "roof": "#655f56",
+      "trim": "#f0f1ed",
+      "door": "#ababa5",
+      "roofShape": "hip",
+      "windowColumns": 3
     },
     "663": {
       "group": "reeves-street",
@@ -3494,13 +3526,14 @@
         628019.11,
         5052864.68
       ],
-      "wall": "#b89674",
-      "roof": "#9e2e2a",
-      "trim": "#ecebe4",
+      "wall": "#575d67",
+      "roof": "#858888",
+      "trim": "#eeeeeb",
       "door": "#adada7",
       "roofMaterial": "metal",
-      "roofShape": "hip",
-      "dormer": false
+      "roofShape": "gable",
+      "dormer": false,
+      "windowColumns": 2
     },
     "546": {
       "group": "reeves-street",
@@ -3509,10 +3542,13 @@
         628037.7,
         5052828.54
       ],
-      "wall": "#9ea2a4",
-      "roof": "#42464a",
-      "trim": "#f0efe8",
-      "door": "#adada7"
+      "wall": "#b19378",
+      "roof": "#9f3430",
+      "trim": "#edece4",
+      "door": "#adada7",
+      "roofMaterial": "metal",
+      "roofShape": "hip",
+      "windowColumns": 3
     },
     "851": {
       "group": "reeves-street",
@@ -3521,10 +3557,12 @@
         628054.13,
         5052793.74
       ],
-      "wall": "#f0efe8",
-      "roof": "#6e7276",
-      "trim": "#f4f3ee",
-      "door": "#a6a6a1"
+      "wall": "#e4e4dd",
+      "roof": "#686861",
+      "trim": "#f7f8f0",
+      "door": "#a6a6a1",
+      "roofShape": "hip",
+      "windowColumns": 3
     },
     "559": {
       "group": "bourinot-drive",
@@ -6723,9 +6761,9 @@
         627956.36,
         5052940.75
       ],
-      "wall": "#afa694",
-      "roof": "#635246",
-      "trim": "#e6e6e0",
+      "wall": "#9a8975",
+      "roof": "#71665b",
+      "trim": "#efefea",
       "roofMaterial": "shingle",
       "roofShape": "hip",
       "storeys": 1,
@@ -9500,6 +9538,2438 @@
         "side": -1
       },
       "windowColumns": 3
+    },
+    "1382": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628081.37,
+        5053242.27
+      ],
+      "wall": "#d6cbb6",
+      "trim": "#f2f0e6",
+      "roof": "#484949",
+      "roofShape": "gable",
+      "entrance": "none",
+      "storeys": 1,
+      "shutters": false,
+      "chimney": false,
+      "windowColumns": 2,
+      "satelliteDish": false
+    },
+    "1409": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628116.24,
+        5053211.24
+      ],
+      "wall": "#414753",
+      "trim": "#eeeae0",
+      "roof": "#45474b",
+      "door": "#d6d8d4",
+      "roofShape": "gable",
+      "storeys": 1,
+      "shutters": false,
+      "windowColumns": 2,
+      "dormer": false,
+      "chimney": false,
+      "satelliteDish": false
+    },
+    "2549": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628201.75,
+        5053257.25
+      ],
+      "wall": "#deddd3",
+      "roof": "#777d7e",
+      "roofShape": "gable",
+      "kind": "shed"
+    },
+    "1435": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628120.06,
+        5053379.32
+      ],
+      "wall": "#d8d6c6",
+      "roof": "#474a47",
+      "trim": "#f0eee3",
+      "storeys": 1,
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "windowColumns": 3,
+      "satelliteDish": false
+    },
+    "1436": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628171.26,
+        5053426.68
+      ],
+      "wall": "#c0bdb7",
+      "roof": "#464343",
+      "trim": "#efeee5",
+      "door": "#e9e7df",
+      "storeys": 2,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "deck",
+      "shutters": false,
+      "windowColumns": 2
+    },
+    "1437": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628117.0,
+        5053420.0
+      ],
+      "wall": "#f0efe8",
+      "roof": "#787962",
+      "trim": "#f8f6eb",
+      "door": "#e2dbc6",
+      "storeys": 2,
+      "roofShape": "gable",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4,
+      "entrance": "small steps",
+      "chimney": true,
+      "eave": 4.55,
+      "ridge": 6.13,
+      "dormer": false
+    },
+    "1438": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628121.03,
+        5053441.33
+      ],
+      "wall": "#d1cabc",
+      "roof": "#3d4144",
+      "trim": "#f2efe4",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "shutters": true,
+      "door": "#965d3e",
+      "windowColumns": 3,
+      "dormer": false,
+      "chimney": false
+    },
+    "1439": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628128.83,
+        5053461.76
+      ],
+      "wall": "#b5a186",
+      "trim": "#e7e4dc",
+      "roof": "#75736a",
+      "roofShape": "hip",
+      "storeys": 1,
+      "entrance": "none",
+      "door": "#5b4d3d",
+      "windowColumns": 3,
+      "chimney": false
+    },
+    "1448": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628366.03,
+        5053667.89
+      ],
+      "wall": "#78745d",
+      "roof": "#514b41",
+      "trim": "#efe9d8",
+      "door": "#754b30",
+      "roofShape": "gable",
+      "ridge": 7.2,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "offset": 5.6,
+        "width": 2.5,
+        "doors": 2,
+        "door": "#dedcca"
+      },
+      "chimney": false,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "1447": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628400.62,
+        5053628.93
+      ],
+      "wall": "#ecebe7",
+      "roof": "#46484b",
+      "trim": "#f9f6ee",
+      "roofShape": "gable",
+      "storeys": 1,
+      "shutters": true,
+      "chimney": false,
+      "windowColumns": 3
+    },
+    "1449": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628384.88,
+        5053682.04
+      ],
+      "wall": "#d6d3c9",
+      "roof": "#555556",
+      "trim": "#f1f0e8",
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 1,
+      "shutters": true,
+      "windowColumns": 3,
+      "dormer": false
+    },
+    "1450": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628421.97,
+        5053644.37
+      ],
+      "wall": "#c6b8a6",
+      "roof": "#564d47",
+      "trim": "#e9e6da",
+      "door": "#8c4833",
+      "roofShape": "gable",
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "1451": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628403.42,
+        5053696.85
+      ],
+      "wall": "#7c8074",
+      "roof": "#44474b",
+      "trim": "#eeede5",
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 2,
+      "eave": 4.3,
+      "ridge": 6.0,
+      "door": "#eeeee4",
+      "dormer": false,
+      "windowColumns": 3
+    },
+    "1452": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628445.02,
+        5053659.1
+      ],
+      "wall": "#929491",
+      "roof": "#494b4e",
+      "trim": "#e9e9e3",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "entrance": "front porch",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "storeys": 1,
+      "dormer": true,
+      "dormers": 1,
+      "attachedGarage": {
+        "end": true,
+        "side": -1,
+        "offset": -3.6,
+        "width": 2.48,
+        "doors": 2,
+        "door": "#eeeae2"
+      },
+      "windowColumns": 4
+    },
+    "1453": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628423.07,
+        5053713.99
+      ],
+      "wall": "#d4c9bb",
+      "roof": "#706451",
+      "trim": "#f5f1e7",
+      "roofShape": "gable",
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 1,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "offset": 5.7,
+        "width": 3.4,
+        "doors": 1
+      },
+      "windowColumns": 4,
+      "satelliteDish": false
+    },
+    "1454": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628441.04,
+        5053727.58
+      ],
+      "wall": "#eeeae6",
+      "roof": "#575859",
+      "trim": "#faf8f1",
+      "kind": "house",
+      "storeys": 2,
+      "roofShape": "hip",
+      "eave": 5.12,
+      "ridge": 7.1
+    },
+    "1455": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628478.74,
+        5053684.97
+      ],
+      "wall": "#737960",
+      "roof": "#545859",
+      "trim": "#eee9dc",
+      "roofMaterial": "metal",
+      "kind": "house",
+      "roofShape": "gable",
+      "entrance": "front porch",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "storeys": 2,
+      "windowColumns": 3,
+      "chimney": false
+    },
+    "1456": {
+      "group": "pine-ridge-drive",
+      "road": "Pine Ridge Drive",
+      "at": [
+        628533.21,
+        5053805.76
+      ],
+      "wall": "#938768",
+      "roof": "#77674e",
+      "trim": "#eee5ce",
+      "kind": "house",
+      "storeys": 1,
+      "roofShape": "gable"
+    },
+    "922": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629649.18,
+        5053111.09
+      ],
+      "wall": "#e4dfd1",
+      "roof": "#68635d",
+      "trim": "#f3f1eb",
+      "door": "#e6e5db",
+      "roofShape": "gable",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "dormer": false,
+      "storeys": 2,
+      "eave": 4.05,
+      "ridge": 5.9,
+      "windowColumns": 2
+    },
+    "949": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629629.32,
+        5053146.28
+      ],
+      "wall": "#edede7",
+      "roof": "#77766f",
+      "roofShape": "hip",
+      "chimney": true,
+      "dormer": false,
+      "windowColumns": 2
+    },
+    "974": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629662.68,
+        5053122.68
+      ],
+      "wall": "#c2b9af",
+      "roof": "#716f6c",
+      "trim": "#e9e6df",
+      "door": "#edeae0",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "storeys": 2,
+      "eave": 4.1,
+      "ridge": 5.9,
+      "windowColumns": 3,
+      "chimney": false
+    },
+    "951": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629650.18,
+        5053164.17
+      ],
+      "wall": "#beb9aa",
+      "roof": "#8c7c68",
+      "trim": "#f0eee7",
+      "door": "#eeeee9",
+      "roofShape": "gable",
+      "dormer": false,
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 1,
+      "windowColumns": 3,
+      "satelliteDish": false
+    },
+    "975": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629677.33,
+        5053135.33
+      ],
+      "wall": "#50637a",
+      "roof": "#777878",
+      "door": "#ece8dd",
+      "trim": "#eeeae3",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "storeys": 2,
+      "eave": 3.94,
+      "ridge": 5.88,
+      "windowColumns": 2
+    },
+    "976": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629662.89,
+        5053177.72
+      ],
+      "wall": "#f0ede7",
+      "roof": "#888780",
+      "door": "#f9f7f3",
+      "roofShape": "gable",
+      "chimney": true,
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "977": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629679.19,
+        5053184.84
+      ],
+      "wall": "#efeede",
+      "roof": "#a9aba7",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "windowColumns": 2
+    },
+    "979": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629706.54,
+        5053157.27
+      ],
+      "wall": "#49555b",
+      "roof": "#595a5a",
+      "trim": "#efeee9",
+      "entrance": "none",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 5.1,
+        "width": 3.2
+      },
+      "windowColumns": 2,
+      "satelliteDish": false
+    },
+    "978": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629694.95,
+        5053199.3
+      ],
+      "wall": "#eeeae2",
+      "roof": "#777978",
+      "trim": "#edece4",
+      "roofShape": "gable",
+      "entrance": "deck",
+      "shutters": false,
+      "windowColumns": 3,
+      "chimney": false
+    },
+    "980": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629720.53,
+        5053168.47
+      ],
+      "wall": "#ebebe7",
+      "roof": "#817972",
+      "trim": "#eeece7",
+      "door": "#edebe7",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 4.36,
+      "ridge": 6.08,
+      "shutters": false,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "981": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629737.51,
+        5053177.01
+      ],
+      "wall": "#c6cbcc",
+      "roof": "#868884",
+      "trim": "#eceae0",
+      "door": "#efece5",
+      "roofShape": "gable",
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 3,
+      "chimney": false
+    },
+    "986": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629719.45,
+        5053209.25
+      ],
+      "wall": "#f2f0e8",
+      "roof": "#7d7c74",
+      "roofShape": "gable",
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 2
+    },
+    "982": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629751.47,
+        5053187.61
+      ],
+      "wall": "#888576",
+      "roof": "#55514b",
+      "trim": "#e1ded2",
+      "door": "#f0ebe5",
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "shutters": false,
+      "windowColumns": 2
+    },
+    "983": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629766.73,
+        5053197.85
+      ],
+      "wall": "#dad7d0",
+      "roof": "#6b6962",
+      "roofShape": "gable",
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "985": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629751.73,
+        5053236.13
+      ],
+      "wall": "#b3b7a6",
+      "roof": "#a2a39c",
+      "trim": "#edeee3",
+      "roofShape": "gable",
+      "chimney": true,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": 5.4,
+        "width": 3.1
+      },
+      "windowColumns": 4
+    },
+    "984": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629782.25,
+        5053211.25
+      ],
+      "wall": "#dcd9cb",
+      "roof": "#555350",
+      "trim": "#e9e5df",
+      "roofShape": "gable",
+      "shutters": true,
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1002": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629793.36,
+        5053226.96
+      ],
+      "wall": "#a8b2bb",
+      "roof": "#646460",
+      "trim": "#edeee7",
+      "roofShape": "hip",
+      "storeys": 2,
+      "eave": 4.82,
+      "ridge": 6.52,
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "1004": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629801.65,
+        5053244.28
+      ],
+      "wall": "#85827e",
+      "roof": "#a6a7a3",
+      "trim": "#f2ede5",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3,
+      "satelliteDish": false
+    },
+    "1003": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629767.02,
+        5053265.44
+      ],
+      "wall": "#eeeae1",
+      "roof": "#75736a",
+      "trim": "#f9f5e7",
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 3,
+      "dormer": false
+    },
+    "1005": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629809.52,
+        5053262.96
+      ],
+      "wall": "#eae6db",
+      "roof": "#686362",
+      "roofShape": "hip",
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1006": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629775.32,
+        5053280.23
+      ],
+      "wall": "#e7e5db",
+      "roof": "#565959",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "windowColumns": 3,
+      "satelliteDish": false
+    },
+    "1007": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629817.82,
+        5053277.44
+      ],
+      "wall": "#98958d",
+      "roof": "#676866",
+      "trim": "#f3f0ea",
+      "door": "#edede9",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "roofShape": "gable",
+      "windowColumns": 2
+    },
+    "1009": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629779.11,
+        5053298.13
+      ],
+      "wall": "#b8b09d",
+      "roof": "#686460",
+      "trim": "#eeede7",
+      "roofShape": "gable",
+      "dormer": false,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1008": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629821.82,
+        5053296.36
+      ],
+      "wall": "#9c9c91",
+      "roof": "#70716b",
+      "trim": "#f3f0e8",
+      "door": "#eee9e0",
+      "storeys": 2,
+      "eave": 4.1,
+      "ridge": 5.9,
+      "shutters": false,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 2,
+      "chimney": false
+    },
+    "1010": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629782.56,
+        5053315.58
+      ],
+      "wall": "#a95e43",
+      "roof": "#585550",
+      "trim": "#eee8da",
+      "door": "#f4f1e8",
+      "storeys": 2,
+      "eave": 4.2,
+      "ridge": 6.3,
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "1011": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629835.03,
+        5053310.73
+      ],
+      "wall": "#e9e7e1",
+      "trim": "#f1f1ea",
+      "roof": "#6e6d68",
+      "kind": "house",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 4.02,
+      "ridge": 5.65,
+      "shutters": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "dormer": false,
+      "windowColumns": 4
+    },
+    "1013": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629835.8,
+        5053330.48
+      ],
+      "wall": "#bfc4c7",
+      "trim": "#edece8",
+      "roof": "#494547",
+      "roofShape": "gable",
+      "satelliteDish": true,
+      "windowColumns": 2
+    },
+    "1012": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629794.26,
+        5053336.52
+      ],
+      "kind": "house",
+      "wall": "#f0f0ec",
+      "trim": "#f8f7f2",
+      "roof": "#6e716d",
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "1014": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629830.88,
+        5053360.15
+      ],
+      "wall": "#e0ddd2",
+      "roof": "#66605d",
+      "trim": "#eae8de",
+      "shutters": true,
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 2,
+      "eave": 4.1,
+      "ridge": 5.8,
+      "entrance": "front porch",
+      "windowColumns": 3,
+      "dormer": false,
+      "chimney": false
+    },
+    "1015": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629790.95,
+        5053359.33
+      ],
+      "wall": "#e0ded9",
+      "trim": "#f3f1eb",
+      "roof": "#878a87",
+      "kind": "house",
+      "entrance": "none",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 8.0,
+        "width": 3.2
+      },
+      "windowColumns": 4
+    },
+    "1022": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629811.21,
+        5053399.79
+      ],
+      "wall": "#b3c4ce",
+      "roof": "#686b69",
+      "trim": "#f1f0ea",
+      "door": "#252d48",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 4.36,
+      "ridge": 6.0,
+      "windowColumns": 3
+    },
+    "1016": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629773.74,
+        5053375.78
+      ],
+      "wall": "#e7e3d6",
+      "roof": "#656359",
+      "trim": "#efede4",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 4.35,
+      "ridge": 5.87,
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1023": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629762.9,
+        5053390.23
+      ],
+      "wall": "#ecebe2",
+      "roof": "#877f70",
+      "trim": "#eeece3",
+      "storeys": 2,
+      "eave": 4.02,
+      "ridge": 5.62,
+      "shutters": false,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3,
+      "satelliteDish": false
+    },
+    "1025": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629794.5,
+        5053417.62
+      ],
+      "wall": "#efede5",
+      "roof": "#494857",
+      "trim": "#e7e6dc",
+      "roofShape": "gable",
+      "shutters": true,
+      "storeys": 1,
+      "eave": 2.94,
+      "ridge": 4.58,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "1024": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629751.07,
+        5053405.23
+      ],
+      "wall": "#bcbbae",
+      "roof": "#716856",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "1028": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629787.86,
+        5053435.03
+      ],
+      "wall": "#cfcec4",
+      "roof": "#696c69",
+      "roofShape": "gable"
+    },
+    "1029": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629776.47,
+        5053448.8
+      ],
+      "wall": "#ebe6d8",
+      "roof": "#8c4b3c",
+      "trim": "#f5f1e7",
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 2,
+      "dormer": false,
+      "chimney": false
+    },
+    "1026": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629739.52,
+        5053420.12
+      ],
+      "wall": "#d4d1be",
+      "roof": "#77705f",
+      "trim": "#e4e2d9",
+      "roofShape": "gable",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1030": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629758.56,
+        5053461.96
+      ],
+      "kind": "house",
+      "wall": "#e7e3d9",
+      "roof": "#855448",
+      "trim": "#e7e7e4",
+      "roofShape": "gable"
+    },
+    "1031": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629740.53,
+        5053473.49
+      ],
+      "wall": "#f0eee6",
+      "roof": "#874b3a",
+      "trim": "#f2f0ed",
+      "roofShape": "gable",
+      "satelliteDish": true,
+      "shutters": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 2,
+      "chimney": false
+    },
+    "1032": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629721.0,
+        5053476.0
+      ],
+      "wall": "#eaeae5",
+      "roof": "#656860",
+      "trim": "#eeeee8",
+      "chimney": true,
+      "entrance": "deck",
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1027": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629715.0,
+        5053431.0
+      ],
+      "kind": "house",
+      "wall": "#d1d1ba",
+      "roof": "#736c5c",
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 4
+    },
+    "1034": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629671.72,
+        5053454.48
+      ],
+      "kind": "house",
+      "wall": "#e5e8df",
+      "roof": "#656761",
+      "trim": "#44614f",
+      "shutters": true,
+      "roofShape": "gable",
+      "windowColumns": 2
+    },
+    "1036": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629695.85,
+        5053418.99
+      ],
+      "kind": "house",
+      "wall": "#d2d3bd",
+      "roof": "#64665d",
+      "trim": "#f0ede7",
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1037": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629680.52,
+        5053410.78
+      ],
+      "kind": "house",
+      "wall": "#bdbba6",
+      "roof": "#79796c",
+      "trim": "#efede5",
+      "roofShape": "gable",
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "1035": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629655.0,
+        5053442.0
+      ],
+      "kind": "house",
+      "wall": "#e2e3dc",
+      "roof": "#686b61",
+      "trim": "#f0efeb",
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "1039": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629640.42,
+        5053434.61
+      ],
+      "wall": "#e9e9e3",
+      "roof": "#78776a",
+      "trim": "#f8f5ef",
+      "roofShape": "gable",
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "1038": {
+      "group": "elm-crt",
+      "road": "Elm Crt",
+      "at": [
+        629665.46,
+        5053396.92
+      ],
+      "kind": "house",
+      "wall": "#757b77",
+      "roof": "#77746b",
+      "trim": "#eaeae6",
+      "bareEnd": {
+        "side": 1,
+        "wall": "#757b77"
+      },
+      "windowColumns": 2
+    },
+    "1040": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629622.5,
+        5053419.5
+      ],
+      "wall": "#e0e2d8",
+      "roof": "#70766a",
+      "trim": "#e8e8e2",
+      "roofShape": "gable",
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "chimney": false
+    },
+    "1044": {
+      "group": "elm-crt",
+      "road": "Elm Crt",
+      "at": [
+        629637.96,
+        5053377.47
+      ],
+      "kind": "house",
+      "wall": "#bcb6a3",
+      "trim": "#eeedeb",
+      "roof": "#716d62",
+      "roofShape": "gable",
+      "bareEnd": {
+        "side": -1,
+        "wall": "#bcb6a3"
+      },
+      "windowColumns": 2
+    },
+    "1041": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629609.66,
+        5053411.88
+      ],
+      "kind": "house",
+      "wall": "#ebeadd",
+      "trim": "#f1f0e7",
+      "roof": "#696759",
+      "roofShape": "gable",
+      "windowColumns": 2
+    },
+    "1045": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629618.75,
+        5053364.21
+      ],
+      "kind": "house",
+      "wall": "#b3ac9b",
+      "roof": "#63605b",
+      "trim": "#ecece8",
+      "roofShape": "gable",
+      "shutters": true,
+      "windowColumns": 2
+    },
+    "1042": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629594.19,
+        5053397.69
+      ],
+      "kind": "house",
+      "wall": "#eeeae1",
+      "roof": "#505153",
+      "trim": "#eeece9",
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1046": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629603.83,
+        5053355.08
+      ],
+      "kind": "house",
+      "wall": "#724738",
+      "roof": "#555657",
+      "trim": "#f1e8dd",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "1043": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629575.22,
+        5053388.26
+      ],
+      "kind": "house",
+      "wall": "#e4decf",
+      "roof": "#696e61",
+      "trim": "#e9e7d9",
+      "windowColumns": 2
+    },
+    "1047": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629589.54,
+        5053342.9
+      ],
+      "kind": "house",
+      "wall": "#d9b669",
+      "trim": "#ecebe6",
+      "roof": "#68665a",
+      "shutters": true,
+      "roofShape": "gable",
+      "windowColumns": 2
+    },
+    "973": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629558.64,
+        5053375.55
+      ],
+      "kind": "house",
+      "wall": "#717776",
+      "roof": "#474f50",
+      "trim": "#e9ebe8",
+      "roofShape": "gable",
+      "bareEnd": {
+        "side": 1,
+        "wall": "#717776"
+      },
+      "windowColumns": 2
+    },
+    "972": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629572.71,
+        5053336.6
+      ],
+      "wall": "#eae9e1",
+      "roof": "#77776b",
+      "trim": "#e9e9e0",
+      "door": "#474d4e",
+      "roofShape": "gable",
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3,
+      "chimney": false
+    },
+    "961": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629562.27,
+        5053322.35
+      ],
+      "wall": "#727c7f",
+      "roof": "#525353",
+      "trim": "#eeede7",
+      "shutters": false,
+      "windowColumns": 2
+    },
+    "962": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629533.46,
+        5053356.52
+      ],
+      "wall": "#a4634f",
+      "roof": "#585753",
+      "trim": "#f6efe7",
+      "bareEnd": {
+        "side": 1,
+        "wall": "#a4634f"
+      },
+      "windowColumns": 2
+    },
+    "960": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629546.37,
+        5053312.53
+      ],
+      "kind": "house",
+      "wall": "#754e43",
+      "roof": "#494948",
+      "trim": "#d9d9c8",
+      "door": "#8e4946",
+      "entrance": "deck",
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "963": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629515.58,
+        5053343.54
+      ],
+      "kind": "house",
+      "wall": "#645f57",
+      "roof": "#494946",
+      "trim": "#e8e7df",
+      "windowColumns": 2
+    },
+    "959": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629532.26,
+        5053301.68
+      ],
+      "wall": "#d9d1c2",
+      "roof": "#665a50",
+      "trim": "#eee9df",
+      "shutters": true,
+      "chimney": true,
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "964": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629496.32,
+        5053325.91
+      ],
+      "kind": "house",
+      "wall": "#bacddb",
+      "roof": "#575654",
+      "trim": "#eaeae4",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "958": {
+      "group": "oak-cres",
+      "road": "Oak Cres",
+      "at": [
+        629519.37,
+        5053290.01
+      ],
+      "wall": "#839582",
+      "roof": "#585653",
+      "trim": "#f0eee7",
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 2
+    },
+    "916": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629735.98,
+        5053033.89
+      ],
+      "wall": "#b3a997",
+      "roof": "#646058",
+      "trim": "#e8e7db",
+      "door": "#e9e6dd",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "roofShape": "gable",
+      "windowColumns": 2
+    },
+    "917": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629722.1,
+        5053043.34
+      ],
+      "wall": "#e5e3d9",
+      "roof": "#62635b",
+      "trim": "#e2e4de",
+      "kind": "house",
+      "roofShape": "gable",
+      "shutters": true,
+      "windowColumns": 2
+    },
+    "856": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629693.04,
+        5052999.5
+      ],
+      "wall": "#984a3d",
+      "roof": "#3b4146",
+      "trim": "#f3eee1",
+      "kind": "house",
+      "chimney": true,
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "windowColumns": 2
+    },
+    "918": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629706.18,
+        5053050.55
+      ],
+      "wall": "#f3f2ed",
+      "roof": "#524d46",
+      "trim": "#eeeae2",
+      "door": "#ebeae3",
+      "shutters": true,
+      "storeys": 2,
+      "eave": 4.22,
+      "ridge": 5.98,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2,
+      "dormer": false
+    },
+    "914": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629674.75,
+        5053012.75
+      ],
+      "wall": "#626b74",
+      "roof": "#454748",
+      "trim": "#f2efe7",
+      "door": "#efebe3",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "919": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629690.61,
+        5053062.28
+      ],
+      "wall": "#817b63",
+      "roof": "#655446",
+      "trim": "#e4e0d6",
+      "door": "#e4e1dd",
+      "chimney": true,
+      "storeys": 2,
+      "eave": 3.83,
+      "ridge": 5.89,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2,
+      "dormer": false
+    },
+    "913": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629659.99,
+        5053025.56
+      ],
+      "wall": "#e5e5e2",
+      "roof": "#555554",
+      "trim": "#e6e5df",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 4.0,
+      "ridge": 5.92,
+      "windowColumns": 3
+    },
+    "912": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629643.5,
+        5053039.0
+      ],
+      "wall": "#f2f2eb",
+      "roof": "#4f4d47",
+      "trim": "#f2efe5",
+      "shutters": true,
+      "roofShape": "hip",
+      "entrance": "small steps",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "920": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629680.39,
+        5053075.89
+      ],
+      "wall": "#cccecd",
+      "roof": "#5b5b59",
+      "trim": "#e9e8df",
+      "roofShape": "gable",
+      "shutters": true,
+      "windowColumns": 2,
+      "dormer": false
+    },
+    "911": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629631.96,
+        5053054.96
+      ],
+      "wall": "#ebe9e0",
+      "roof": "#927a5b",
+      "roofShape": "gable",
+      "shutters": true,
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "921": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629665.34,
+        5053089.82
+      ],
+      "wall": "#d9d6c8",
+      "roof": "#675a4e",
+      "trim": "#edece2",
+      "roofShape": "gable",
+      "shutters": true,
+      "entrance": "small steps",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "910": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629619.24,
+        5053069.2
+      ],
+      "wall": "#a3b8ae",
+      "roof": "#494942",
+      "trim": "#e6e5de",
+      "chimney": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "909": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629604.31,
+        5053083.76
+      ],
+      "wall": "#f1efeb",
+      "roof": "#77726b",
+      "trim": "#eeece5",
+      "storeys": 2,
+      "eave": 5.4,
+      "ridge": 7.3,
+      "satelliteDish": false
+    },
+    "926": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629582.5,
+        5053115.0
+      ],
+      "wall": "#d4d4d0",
+      "roof": "#666763",
+      "trim": "#f0eee9",
+      "roofShape": "gable",
+      "entrance": "deck",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 2,
+      "chimney": false
+    },
+    "950": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629613.71,
+        5053159.05
+      ],
+      "wall": "#435569",
+      "roof": "#6c6257",
+      "trim": "#eeeee6",
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "952": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629599.02,
+        5053182.19
+      ],
+      "wall": "#92a4ae",
+      "roof": "#555550",
+      "trim": "#f4f2eb",
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3,
+      "dormer": false,
+      "chimney": false
+    },
+    "953": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629582.51,
+        5053203.98
+      ],
+      "wall": "#879ba6",
+      "roof": "#535655",
+      "trim": "#f2f1eb",
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "954": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629569.73,
+        5053219.26
+      ],
+      "wall": "#79746e",
+      "roof": "#4d4a4a",
+      "trim": "#eae8e4",
+      "roofShape": "gable",
+      "chimney": true,
+      "shutters": true,
+      "storeys": 2,
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "955": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629557.19,
+        5053235.84
+      ],
+      "wall": "#767c7a",
+      "roof": "#69655f",
+      "trim": "#edece5",
+      "chimney": true,
+      "windowColumns": 2,
+      "satelliteDish": false
+    },
+    "956": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629547.53,
+        5053250.39
+      ],
+      "wall": "#a8b4b4",
+      "roof": "#787d7d",
+      "trim": "#ebece5",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "927": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629496.25,
+        5053235.75
+      ],
+      "wall": "#c9bdae",
+      "roof": "#6b635c",
+      "trim": "#f0f0e9",
+      "door": "#f9f9f0",
+      "entrance": "deck",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 2,
+      "chimney": false
+    },
+    "957": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629535.59,
+        5053265.68
+      ],
+      "wall": "#685148",
+      "roof": "#474441",
+      "trim": "#eeede6",
+      "door": "#ebeae5",
+      "storeys": 2,
+      "entrance": "small steps",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "928": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629487.78,
+        5053249.58
+      ],
+      "kind": "house",
+      "wall": "#ecebe3",
+      "roof": "#73746d",
+      "trim": "#f1ece9",
+      "roofShape": "gable",
+      "windowColumns": 2
+    },
+    "929": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629475.89,
+        5053262.73
+      ],
+      "wall": "#e1d8b7",
+      "roof": "#999b9a",
+      "trim": "#efeee4",
+      "door": "#a1613c",
+      "shutters": true,
+      "roofMaterial": "metal",
+      "windowColumns": 2
+    },
+    "930": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629454.78,
+        5053295.46
+      ],
+      "kind": "house",
+      "wall": "#c2bba6",
+      "roof": "#8b8f8a",
+      "trim": "#f0ece1",
+      "roofShape": "gable",
+      "ridge": 5.1,
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "931": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629444.45,
+        5053311.06
+      ],
+      "wall": "#b1a680",
+      "roof": "#4e4a47",
+      "trim": "#f0efeb",
+      "roofShape": "gable",
+      "chimney": true,
+      "door": "#99633c",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "965": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629486.62,
+        5053339.12
+      ],
+      "kind": "house",
+      "wall": "#eeeae3",
+      "roof": "#414953",
+      "trim": "#eeeae4",
+      "windowColumns": 2
+    },
+    "933": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629428.25,
+        5053348.72
+      ],
+      "wall": "#827e6b",
+      "roof": "#494947",
+      "trim": "#f7f7f2",
+      "door": "#e8e8e0",
+      "storeys": 2,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2,
+      "chimney": false
+    },
+    "966": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629477.5,
+        5053362.5
+      ],
+      "kind": "house",
+      "wall": "#8f4e4c",
+      "roof": "#68615b",
+      "trim": "#eeeee6",
+      "windowColumns": 2
+    },
+    "934": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629426.0,
+        5053367.5
+      ],
+      "wall": "#e5ded2",
+      "roof": "#887968",
+      "trim": "#f5f2e8",
+      "chimney": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "967": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629474.19,
+        5053380.5
+      ],
+      "wall": "#e5dfc8",
+      "roof": "#8d8b80",
+      "trim": "#faf5e6",
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "935": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629426.31,
+        5053386.2
+      ],
+      "wall": "#efecea",
+      "roof": "#51524f",
+      "trim": "#f9f7f3",
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "968": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629479.62,
+        5053397.86
+      ],
+      "kind": "house",
+      "wall": "#aaa99d",
+      "roof": "#a14532",
+      "trim": "#edece4",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "entrance": "deck",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "936": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629424.5,
+        5053404.0
+      ],
+      "wall": "#a6a190",
+      "roof": "#83816c",
+      "trim": "#f1efe5",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "969": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629474.63,
+        5053416.95
+      ],
+      "kind": "house",
+      "wall": "#694b41",
+      "roof": "#a14e49",
+      "trim": "#eeeee8",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "937": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629424.78,
+        5053421.81
+      ],
+      "wall": "#eeeeeb",
+      "roof": "#696863",
+      "trim": "#f1efe8",
+      "chimney": true,
+      "entrance": "small steps",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "970": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629478.49,
+        5053433.33
+      ],
+      "kind": "house",
+      "wall": "#756656",
+      "roof": "#575753",
+      "trim": "#f3efe6",
+      "door": "#f2f0ea",
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "938": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629423.71,
+        5053442.52
+      ],
+      "wall": "#e6e8e3",
+      "roof": "#506a97",
+      "trim": "#f0efeb",
+      "roofShape": "gable",
+      "chimney": true,
+      "shutters": true,
+      "roofMaterial": "metal",
+      "storeys": 1,
+      "eave": 2.9,
+      "ridge": 4.9,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "971": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629471.5,
+        5053451.5
+      ],
+      "wall": "#bab9aa",
+      "roof": "#7a8064",
+      "trim": "#e9e8e6",
+      "roofShape": "gable",
+      "chimney": true,
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "939": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629420.72,
+        5053460.78
+      ],
+      "wall": "#7f8b7f",
+      "roof": "#777568",
+      "trim": "#f1efe3",
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "948": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629472.62,
+        5053469.5
+      ],
+      "kind": "house",
+      "wall": "#e4e5df",
+      "roof": "#78766d",
+      "trim": "#fcfbfb",
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "940": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629421.62,
+        5053478.5
+      ],
+      "wall": "#dedcc9",
+      "roof": "#7b7b69",
+      "trim": "#f7f4eb",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "947": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629470.0,
+        5053487.0
+      ],
+      "wall": "#dedcca",
+      "roof": "#97785c",
+      "trim": "#f5eee5",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "941": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629420.46,
+        5053496.0
+      ],
+      "wall": "#dbd7c9",
+      "roof": "#7d7b66",
+      "trim": "#e6e2d5",
+      "windowColumns": 2
+    },
+    "946": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629468.5,
+        5053505.5
+      ],
+      "wall": "#eee8db",
+      "roof": "#998b70",
+      "trim": "#f8f6f1",
+      "entrance": "deck",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "942": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629422.26,
+        5053514.54
+      ],
+      "wall": "#edebe0",
+      "roof": "#737465",
+      "trim": "#eeefe9",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "945": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629467.0,
+        5053524.0
+      ],
+      "wall": "#eeeae1",
+      "roof": "#6a705f",
+      "trim": "#f6f4ed",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": true,
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "944": {
+      "group": "tamarac-drive",
+      "road": "Tamarac Drive",
+      "at": [
+        629469.0,
+        5053541.16
+      ],
+      "wall": "#795844",
+      "roof": "#554b45",
+      "trim": "#ece3dd",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "2978": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        626644.5,
+        5054282.57
+      ],
+      "wall": "#705541",
+      "roof": "#63574a",
+      "trim": "#ddd5c4",
+      "roofMaterial": "shingle"
+    },
+    "1516": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        627342.48,
+        5053630.58
+      ],
+      "wall": "#575e59",
+      "roof": "#686764",
+      "trim": "#e8e6d8"
+    },
+    "2988": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        627360.0,
+        5053632.64
+      ],
+      "gone": true
     }
   }
 }

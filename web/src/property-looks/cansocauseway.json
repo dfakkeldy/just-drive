@@ -5844,6 +5844,18 @@
       "storeys": 1,
       "roofShape": "gable",
       "windowColumns": 3
+    },
+    "1688": {
+      "group": "port-hastings-side-roads",
+      "road": "Reeves Street",
+      "at": [
+        626644.5,
+        5054282.57
+      ],
+      "wall": "#705541",
+      "roof": "#63574a",
+      "trim": "#ddd5c4",
+      "roofMaterial": "shingle"
     }
   }
 }

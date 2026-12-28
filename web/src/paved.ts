@@ -46,8 +46,10 @@ export class Paved {
   car: {x:number;z:number} | null = null;
   readonly texture:THREE.DataTexture;
   readonly uniforms:Record<string,THREE.IUniform>;
+  streetFinish?: { applyGround(material:THREE.ShaderMaterial):void };
   applyGround(material:THREE.ShaderMaterial):void {
     material.fragmentShader=pavedGroundShader(material.fragmentShader);Object.assign(material.uniforms,this.uniforms);
+    this.streetFinish?.applyGround(material);
   }
   applyGrass(material:THREE.ShaderMaterial):void {
     material.vertexShader=pavedGrassShader(material.vertexShader);Object.assign(material.uniforms,this.uniforms);
