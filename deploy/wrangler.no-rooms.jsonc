@@ -1,9 +1,9 @@
 {
   // The way back: the site with the multiplayer rooms and Today's boards removed (the boards' rows go with them).
   //   wrangler deploy -c deploy/wrangler.no-rooms.jsonc
-  // It keeps a script of three lines (server/src/files-only.ts) that only hands every request to the files. That
-  // script is needed: Cloudflare takes the migration that deletes the room class only from an upload with a script,
-  // and it refuses a deploy that merely leaves the class out.
+  // server/src/files-only.ts serves files and marks missing online and offline chunks no-store.
+  // Cloudflare requires a script for the migration that deletes the room class.
+  // It refuses a deploy that merely leaves the class out.
   // (Written from Cloudflare's documentation and checked with a dry run; not yet run against the live account.)
   // To bring multiplayer back after this, deploy/wrangler.jsonc needs a fourth migration that creates the classes again.
   "name": "mabou-mail-madness",

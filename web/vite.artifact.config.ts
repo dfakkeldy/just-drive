@@ -21,6 +21,7 @@ function inlineRoadCutWorker(): Plugin {
 
 // Give public modules fresh URLs even on browsers that cached a year-long
 // 404 under an old eight-character hash, including the shared startup code.
+// Shortening these hashes again can bring back the cached errors.
 const chunkHash = process.env.MMM_PUBLIC === '1' ? '[hash:12]' : '[hash]';
 
 // Build for a host that takes a page plus a set of plain files, no copied tiles.
