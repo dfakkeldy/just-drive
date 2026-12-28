@@ -20,8 +20,9 @@ async function refreshMissingChunks(): Promise<void> {
 
 /** Stop startup before constructing a world when the selected land is unavailable or mismatched. */
 export function areaScreen(message: string, retry = false): Promise<never> {
-  if (retry) {
-    const query = new URLSearchParams(location.search), active = tripId(query);
+  const query = new URLSearchParams(location.search);
+  if (retry && query.has('trip')) {
+    const active = tripId(query);
     if (active) try { sessionStorage.removeItem(tripStorageKey(active)); } catch { /* private window */ }
     query.delete('trip');
     history.replaceState(history.state, '', location.pathname + '?' + query + location.hash);
