@@ -82,12 +82,12 @@ function landingRail(paint: PaintShape[], village: readonly [number,number], wal
     const face=(points:Point[],heights:number[],tint:PaintShape['tint'])=>{
       paint.push({street:'Pier parking',station:start,baseEnd:length,colour:'white',points,heights,tint});
     };
-    face([a,a,b,b],[bottom,top,top,bottom],post?grey:silver);
-    face([c,c,d,d],[bottom,top,top,bottom],grey);
+    face([b,b,a,a],[bottom,top,top,bottom],post?grey:silver);
+    face([d,d,c,c],[bottom,top,top,bottom],grey);
     face([a,b,c,d],[top,top,top,top],silver);
     if (post) {
-      face([d,d,a,a],[bottom,top,top,bottom],grey);
-      face([b,b,c,c],[bottom,top,top,bottom],grey);
+      face([a,a,d,d],[bottom,top,top,bottom],grey);
+      face([c,c,b,b],[bottom,top,top,bottom],grey);
     }
   }
   for (let i=0; i<=6; i++) {

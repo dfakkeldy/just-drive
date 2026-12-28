@@ -217,6 +217,14 @@ function checkFrontages(kit, village, poles, buildings, fixed) {
   const obstacles = [...kit.walls,...fixed];
   const moved = new Map(kit.movePoles(poles).map(q=>[q.index,q.to]));
   const offset = (e,n,x,y) => Math.hypot(e-x,n-y);
+  // The verge moves must keep the span past the side street within the
+  // 80 m limit that Props uses when it joins neighbouring poles.
+  const prince = [[627699.486,5052953.073],[627738.169,5052900.864]].map(([x,y]) => {
+    const i = poles.findIndex(p=>offset(p.x,p.y,x,y)<.05);
+    assert.ok(moved.has(i));
+    return moved.get(i);
+  });
+  assert.ok(offset(...prince[0],...prince[1])<=80, 'Prince Street wire reaches the next pole');
   for (const [i,pole] of poles.entries()) {
     if (kit.buriedServices.has(pole.road)) continue;
     const [e,n] = moved.get(i) ?? [pole.x,pole.y];
@@ -468,8 +476,26 @@ if (existsSync(land + '/roads.json')) {
       (name==='MacSween Street' ? i>=4 && i<=17 : n>5052630 && n<5052644) ? [x,n+18] : [x,n])}),village,low,origin);
     const zinc = plan => plan.surfaces.filter(q=>q.street==='Pier parking');
     assert.equal(zinc(kit).filter(p=>p.heights[0]===.44).length,12,'six beam sections, both sides');
-    assert.ok(kit.walls.some(q => Math.hypot(q.x+village[0]-627482.855,village[1]-q.z-5052556.71)<.01 &&
-      q.half>5.5 && q.half<5.6), 'the landing rail is solid');
+    const barrier = kit.walls.find(q => Math.hypot(q.x+village[0]-627482.855,village[1]-q.z-5052556.71)<.01);
+    assert.ok(barrier && barrier.half>5.5 && barrier.half<5.6, 'the landing rail is solid');
+    const beam = new RoadPaint([], 'blank', village, low, 'today', zinc(kit));
+    const axis = new THREE.Vector3(Math.sin(barrier.heading),0,-Math.cos(barrier.heading));
+    const across = new THREE.Vector3(-axis.z,0,axis.x);
+    const centre = new THREE.Vector3(barrier.x,0,barrier.z);
+    beam.update({drawnOver:()=> 'flat', meshHeightAt:()=>0},centre);
+    beam.group.updateMatrixWorld();
+    // A ray must meet the outside surface before it reaches the centre.
+    for (const side of [-1,1]) {
+      for (const [along,height,normal,depth] of [[.9,.61,across,.103],[0,.25,across,.058],
+        [barrier.half*side,.25,axis,.064]]) {
+        const origin = centre.clone().addScaledVector(axis,along).addScaledVector(normal,side);
+        origin.y = height;
+        const ray = new THREE.Raycaster(origin,normal.clone().multiplyScalar(-side));
+        const [hit] = ray.intersectObject(beam.group,true);
+        assert.ok(hit && Math.abs(hit.distance-(1-depth))<.001, 'outward face of the barrier at '+along);
+      }
+    }
+    beam.dispose();
     for (const changed of [noTrack, missingStreet, movedCrossing('MacSween Street'), movedCrossing('Railroad')]) {
       assert.equal(rail(changed).length + zinc(changed).length,0,'leave moved crossings alone');
       const original = OBSERVED_ROAD_SIGNS.filter(s=>s.road==='MacSween Street');
