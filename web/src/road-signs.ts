@@ -78,8 +78,8 @@ export interface ObservedRoadSign {
 
 import data from './observed-road-signs.json';
 
-// The Point Tupper sidewalk plan records the original file's digest.
-// Add the Judique approaches after those surveyed entries, preserving their order.
+// Keep exact Point Tupper signs in the JSON. Its sidewalk bake reads only
+// that file and pins its digest. Append the separate Judique approaches here.
 export const OBSERVED_ROAD_SIGNS: readonly ObservedRoadSign[] = [
   ...data.signs as unknown as readonly ObservedRoadSign[],
   { road: 'Keltic Drive', at: [617113.6, 5081504.4], bearing: 79, side: 1, exact: true, kind: 'stop' },
