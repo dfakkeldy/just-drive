@@ -10,7 +10,12 @@ export interface ObservedGuardrail {
   readonly posts: 'timber' | 'metal';
 }
 
-export const OBSERVED_GUARDRAILS: readonly ObservedGuardrail[] = data.runs as unknown as readonly ObservedGuardrail[];
+export const OBSERVED_GUARDRAILS: readonly ObservedGuardrail[] = [
+  ...data.runs as unknown as readonly ObservedGuardrail[],
+  // The two rails on the wooded bend of Hillsdale Road have staggered ends.
+  { road: 'Hillsdale Road', from: [618948.6, 5083615.3], to: [618989.4, 5083643.3], side: -1, posts: 'timber' },
+  { road: 'Hillsdale Road', from: [618943.3, 5083614.1], to: [618987.2, 5083640.9], side: 1, posts: 'timber' },
+];
 
 // Stale baked run on Southwest Ridge Road placed on the wrong (west) side before repair; strip it at runtime
 // so live land shows the corrected east-side rail without requiring a land reinstall.

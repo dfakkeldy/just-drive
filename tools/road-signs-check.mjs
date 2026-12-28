@@ -17,14 +17,17 @@ const OLD_133_LAND_HASH = 'd78d818ef9d917f69853f5a555be1d0b91087388d112de7dc9aaf
 const rawJson = readFileSync('web/src/observed-road-signs.json', 'utf8');
 const parsed = JSON.parse(rawJson);
 
-// 1. Privacy and schema checks on the public data file.
+// 1. Check privacy and schema for the original survey and the full runtime list.
 assert.equal(parsed.provenance, 'from dash-cam footage, approximate position', 'provenance must use approved public wording');
 assert.ok(Array.isArray(parsed.signs) && parsed.signs.length > 0, 'observed road signs must be non-empty');
+assert.deepEqual(OBSERVED_ROAD_SIGNS.slice(0, parsed.signs.length), parsed.signs, 'the original catalogue stays in order');
+const allRecords = JSON.stringify(OBSERVED_ROAD_SIGNS);
 for (const banned of [/GRMN/i, /\bNB\d{3}/, /\.(jpg|jpeg|png)\b/i, /\b\d{2}:\d{2}\b/, /202\d-\d{2}-\d{2}/, /\/Users\//, /reference\//, /data\/work\//]) {
   assert.doesNotMatch(rawJson, banned, `public data must not contain private pattern ${banned}`);
+  assert.doesNotMatch(allRecords, banned, `runtime records must not contain private pattern ${banned}`);
 }
-for (let i = 0; i < parsed.signs.length; i++) {
-  const s = parsed.signs[i];
+for (let i = 0; i < OBSERVED_ROAD_SIGNS.length; i++) {
+  const s = OBSERVED_ROAD_SIGNS[i];
   for (const k of Object.keys(s)) assert.ok(ALLOWED_KEYS.has(k), `sign ${i} unexpected key ${k}`);
   assert.ok(typeof s.road === 'string' && s.road.length > 0, `sign ${i} road name`);
   assert.ok(Array.isArray(s.at) && s.at.length === 2 && s.at.every(Number.isFinite), `sign ${i} at`);
@@ -41,6 +44,14 @@ for (let i = 0; i < parsed.signs.length; i++) {
   if (s.bottom !== undefined) assert.ok(typeof s.bottom === 'number' && Number.isFinite(s.bottom) && s.bottom >= 0 && s.bottom < 10, `sign ${i} bottom`);
   if (s.colour !== undefined) assert.ok(s.kind === 'street-name' && s.colour === 'blue', `sign ${i} colour only blue on street-name`);
 }
+
+// Two separate exits from the Keltic loop. The Lauchlin junction farther east
+// already has a sign in the original survey.
+const judiqueStops = OBSERVED_ROAD_SIGNS.filter(s => s.exact && s.kind === 'stop'
+  && ['Keltic Drive', 'Lauchlin Drive', 'Hillsdale Road'].includes(s.road));
+assert.deepEqual(judiqueStops.map(s => s.road).sort(),
+  ['Hillsdale Road', 'Keltic Drive', 'Keltic Drive', 'Lauchlin Drive']);
+assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four distinct stop positions');
 
 // 2. Synthetic tests: direction invariance (straight + corner tie), 1884 gating, side & facing vector verification, and perpendicular rejection.
 {
