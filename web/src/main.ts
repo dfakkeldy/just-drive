@@ -3898,7 +3898,10 @@ function drawWorld(): void {
   const cabin = driverCabin && garageEntry.id === 'car' && view === 'seat' && mode === 'drive' && car.root.visible &&
     !vehicle.flipped && !replay.active && !bullPaint?.busy && !driveIn?.screenView && (gt || highway19?.inside(vehicle.x, vehicle.z, 40)) ? driverCabin : null;
   const hideCar = (!!bullPaint?.busy || (!!cabin && (LOW || !sunShadows?.enabled))) && car.root.visible;
-  if (hideCar) car.root.visible = false;
+  // The head lamps hang on the car, and a hidden group lights nothing. From the cockpit at night, hide only the car's parts.
+  const parts = hideCar && cabin && night ? car.root.children.filter(part => part.visible && !(part instanceof THREE.Light)) : null;
+  if (parts) for (const part of parts) part.visible = false;
+  else if (hideCar) car.root.visible = false;
   try {
     cabin?.show(camera, vehicle, engineThrottle, reducedMotion);
     drawProbe?.before?.();
@@ -3908,7 +3911,8 @@ function drawWorld(): void {
     cabin?.reflect(camera);
   } finally {
     cabin?.hide();
-    if (hideCar) car.root.visible = true;
+    if (parts) for (const part of parts) part.visible = true;
+    else if (hideCar) car.root.visible = true;
   }
 }
 async function drawPicture(): Promise<void> {

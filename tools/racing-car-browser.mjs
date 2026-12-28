@@ -100,7 +100,29 @@ try {
     await page.navigate(`${host}/?mode=explore&radio=0&res=1&test=1&q=${q}&area=judique&vehicle=gt&playerDate=2026-10-09&playerTime=22:30`);
     const lamps = await read(`(()=>{const list=[];mmm.vehicle.car.root.traverse(o=>{if(o.isSpotLight&&o.name==='night head lamp')list.push(o.position.z)});return list;})()`);
     assert.ok(lamps.length === beams && lamps.every(z => z < -2.2), q + ' head lamps: ' + JSON.stringify(lamps));
-    if (q === 'high') await page.shot(out + '/night.png');
+    // Read what each world draw really gets: the lamps shine from the cockpit too, where the car's body is hidden.
+    for (const view of ['chase', 'seat']) {
+      if (view === 'seat') {
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyV', key: 'v' });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyV', key: 'v' });
+        await sleep(400);
+      }
+      const drawn = await read(`new Promise(resolve=>{
+        const {renderer,scene,camera,vehicle:{car}}=mmm,render=renderer.render,shown=o=>!o||o.visible&&shown(o.parent);
+        renderer.render=function(s,c){
+          if(s===scene&&c===camera){
+            renderer.render=render;
+            let lit=0;car.root.traverse(o=>{if(o.isSpotLight&&shown(o))lit++;});
+            resolve({lit,body:shown(car.body),wheel:shown(car.wheels.fl),cockpit:scene.getObjectByName('Highway 19 driver').visible});
+          }
+          return render.call(this,s,c);
+        };
+      })`);
+      const seat = view === 'seat';
+      assert.deepEqual(drawn, { lit: beams, body: !seat, wheel: !seat, cockpit: seat }, q + ' ' + view);
+      if (q === 'high') await page.shot(`${out}/night-${view}.png`);
+    }
+    assert.ok(await read('(({root,body,wheels})=>root.visible&&body.visible&&wheels.fl.parent.visible)(mmm.vehicle.car)'), 'the car is shown again');
   }
 
   // On a phone in Judique the mountain hint can put the player in a side by side. It gets the saved driving help.

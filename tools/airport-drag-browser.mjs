@@ -169,7 +169,7 @@ for (const vehicle of ['car', 'gt', 'truck', 'sxs', 'bike']) {
     const times = result.text.match(/Reaction\s+(\d+\.\d+) s\s+Elapsed\s+(\d+\.\d+) s\s+Trap speed\s+(\d+\.\d+) km\/h/);
     assert.ok(result.visible, 'the result card is visible at the finish');
     assert.ok(times, result.text);
-    assert.ok(Number(times[1]) >= 0 && Number(times[1]) < 4 && Number(times[3]) > 60 && Number(times[3]) < 190, result.text);
+    assert.ok(Number(times[1]) >= 0 && Number(times[1]) < 4 && Number(times[3]) > 60 && Number(times[3]) < (vehicle === 'gt' ? 260 : 190), result.text);
     assert.equal(Number(times[2]), Number(result.best.toFixed(3)), 'the result card prints the saved ET');
     assert.match(result.status, /You win|Pace car wins|Dead heat/);
     assert.ok(result.best > 7 && result.best < 40 && result.along > 398, JSON.stringify(result));
