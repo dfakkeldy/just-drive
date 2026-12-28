@@ -38,6 +38,7 @@ assert.ok(headers.includes('/models/*\n  Cache-Control: no-cache\n  Content-Type
 // The chunks: in the site and the offline shell byte for byte, never importing app.js back (main.ts would wait on
 // itself), preloaded with integrity where app.js imports them at its top, and cached as the immutable files they are.
 assert.ok(siteChunks.some(name=>/^core-[\w-]+\.js$/.test(name)),'the site carries the shared core chunk');
+assert.ok(siteChunks.every(name=>/-[\w-]{12}\.js$/.test(name)),'public chunks use fresh names after the old immutable 404s');
 assert.ok(privateChunks.some(name=>/^core-[\w-]+\.js$/.test(name)),'the private pack carries its own core chunk');
 const appText=read(root+'/app.js','utf8'),staticImports=[...appText.matchAll(/(?:\bfrom|\bimport)\s*"\.\/chunks\/([\w-]+\.js)"/g)].map(m=>m[1]);
 assert.ok(staticImports.length>0,'app.js imports its core chunk');

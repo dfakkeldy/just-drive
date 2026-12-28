@@ -222,17 +222,23 @@ try {
   // Use an isolated origin. Model a browser that received an immutable 404
   // from an older deployment, then make the exact same module available.
   {
-    const t = await tab();
     const url = origin.replace('localhost', '127.0.0.1') + '/?area=judique&mode=explore&at=617154,5081414,80&radio=0#same';
+    const first = await tab();
     holdVillage = true;
-    await t.send('Page.navigate', { url });
-    await t.until("!!document.querySelector('#areaMessage button')", 'missing village offers Retry');
-    const before = navigations;
-    assert.deepEqual(villageRequests, [before]);
+    await first.send('Page.navigate', { url });
+    await first.until("!!document.querySelector('#areaMessage button')", 'missing village offers Retry');
+    const initial = navigations;
+    assert.deepEqual(villageRequests, [initial]);
+    await first.close();
     holdVillage = false;
+    const t = await tab();
+    await t.send('Page.navigate', { url });
+    await t.until("!!document.querySelector('#areaMessage button')", 'returning visitor sees cached 404');
+    assert.deepEqual(villageRequests, [initial], 'the browser reused the cached failure');
+    const before = navigations;
     await t.read("document.querySelector('#areaMessage button').click();true");
     await t.until("document.documentElement.dataset.mmmReady==='true'", 'Retry opens Judique');
-    assert.deepEqual(villageRequests, [before, before], 'refresh only the missing module before reloading');
+    assert.deepEqual(villageRequests, [initial, before], 'refresh only the missing module before reloading');
     assert.equal(navigations, before + 1, 'Retry reloads once');
     assert.equal(await t.read('location.href'), url);
     table.push({ case: 'Retry replaces an immutable village 404', brand: 'mail', result: 'PASS' });

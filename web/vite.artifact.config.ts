@@ -19,6 +19,10 @@ function inlineRoadCutWorker(): Plugin {
   };
 }
 
+// Give public modules fresh URLs even on browsers that cached a year-long
+// 404 under an old eight-character hash, including the shared startup code.
+const chunkHash = process.env.MMM_PUBLIC === '1' ? '[hash:12]' : '[hash]';
+
 // Build for a host that takes a page plus a set of plain files, no copied tiles.
 // Output: ../data/pack/app.js   (the page is artifact/page.html, the tiles come from tools/pack_terrain.py)
 //         ../data/pack/chunks/*.js   (the shared core and the code each import() loads: area-chunks-build.ts)
@@ -38,7 +42,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
       input: 'src/main.ts',
-      output: { entryFileNames: 'app.js', chunkFileNames: CHUNK_FOLDER + '/[name]-[hash].js', manualChunks: sharedCore(), format: 'es' },
+      output: { entryFileNames: 'app.js', chunkFileNames: CHUNK_FOLDER + '/[name]-' + chunkHash + '.js', manualChunks: sharedCore(), format: 'es' },
     },
   },
 });

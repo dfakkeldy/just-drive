@@ -34,11 +34,12 @@ for(const method of ['POST','PUT']){seen.length=0;await after.fetch(new Request(
 console.log('PASS /about and /help serve each brand its own page, trailing slash redirects, only GET and HEAD');
 // During a rollout a new page can ask an older deployment for a chunk.
 // The static wildcard header must never turn that miss into a year-long 404.
-for(const prefix of ['/chunks/','/offline/chunks/'])for(const method of ['GET','HEAD']){
+const filesOnly=await worker(readFileSync('server/src/files-only.ts','utf8'));
+for(const build of [after,filesOnly])for(const prefix of ['/chunks/','/offline/chunks/'])for(const method of ['GET','HEAD']){
  const cache='public, max-age=31536000, immutable';
  for(const status of [200,404]){
   const asset=new Response(method==='HEAD'?null:'module',{status,headers:{'Cache-Control':cache,'X-Asset':'kept'}});
-  const answer=await after.fetch(new Request('https://justdrive.fakkeldy.ca'+prefix+'page-example.js',{method}),{ASSETS:{fetch:()=>asset}});
+  const answer=await build.fetch(new Request('https://justdrive.fakkeldy.ca'+prefix+'page-example.js',{method}),{ASSETS:{fetch:()=>asset}});
   assert.equal(answer.status,status);
   assert.equal(answer.headers.get('Cache-Control'),status===404?'no-store':cache,method+' '+prefix+status);
   assert.equal(answer.headers.get('X-Asset'),'kept');
