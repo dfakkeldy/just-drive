@@ -2,6 +2,7 @@ import type { Building } from './buildings';
 import type { Solid } from './parked';
 import { strips } from './site-solids';
 import { seeded } from './site-kit';
+import { waterfrontHouses } from './hawkesbury-waterfront-data';
 import { plazaAisle } from './hawkesbury-entrances';
 export { townStreets } from './hawkesbury-streets';
 
@@ -74,7 +75,7 @@ export const PH_ITEMS = {
   hardwareHydrant: [628281.144, 5052675.257] as P2,
   /** Wooden utility poles with cobra heads at the garage corner (the lot's south-west corner, and across Sydney Rd), and
    *  the azimuth of each arm (toward Sydney Rd). */
-  garageLamps: [[628186, 5052146], [628196.5, 5052186]] as P2[],
+  garageLamps: [[628189.99, 5052139.63], [628193.56, 5052185.04]] as P2[],
   garageLampArms: [322, 114],
 };
 /** Radius (m) kept free of stall paint round each item. */
@@ -150,10 +151,10 @@ export const PH_PADS: [PlaceName, number, number, number, number, 'asphalt' | 'c
  *  The land builder paves P1; until the paved layer has it, this asphalt is drawn (a quad over paved ground is left out). */
 const G = (x: number, z: number) => toMap(PH_PLACES.garage, x, z);
 export const GARAGE_APRON: P2[][] = [
-  [[628194.5, 5052162.7], [628205.5, 5052181.7], G(9.7, -6.1), G(-9.7, -6.1)],
-  [[628180.5, 5052149.7], [628194.5, 5052162.7], G(-9.7, -6.1), [628208, 5052133]],
+  [[628197.74, 5052161.76], [628206.32, 5052181.42], G(9.7, -6.1), G(-9.7, -6.1)],
+  [[628187.4, 5052141.04], [628197.74, 5052161.76], G(-9.7, -6.1), [628208, 5052133]],
   [[628208, 5052133], G(-9.7, -6.1), G(-9.7, 6.1), G(-9.7, 6.1)],
-  [[628205.5, 5052181.7], [628229, 5052168], G(9.7, 6.1), G(9.7, -6.1)],
+  [[628206.32, 5052181.42], [628229, 5052168], G(9.7, 6.1), G(9.7, -6.1)],
 ];
 /** Vehicles that belong to a place, not a lot: [place, x, z, azimuth offset from the place's, type, colour]. */
 export const PLACE_VEHICLES: [PlaceName, number, number, number, 0 | 1 | 2, number][] = [
@@ -488,8 +489,20 @@ export class PortHawkesburySite {
   streetWalls: readonly Solid[] = [];
   /** Survey identity stays on the original site. Use the smaller outline for
    * the drawn walls, collision and vegetation clearance. */
+  waterfront: ReturnType<typeof waterfrontHouses> = [];
   private relocated = new Set<number>();
   fitRoofs(list: Building[]): Building[] {
+    if (!this.waterfront.length) {
+      this.waterfront = waterfrontHouses(list);
+      for (const house of this.waterfront) {
+        for (const rect of house.rects) {
+          this.clear.push(this.box(house, rect, 1.2));
+          this.solids.push(...strips(this.rect(house, ...rect)));
+        }
+        const centre = this.world(house.e, house.n);
+        this.reach = Math.max(this.reach, Math.hypot(centre.x - this.centre.x, centre.z - this.centre.z) + 32);
+      }
+    }
     this.relocated.clear();
     return list.map(b => {
       const fit = behindTheBend(b);
@@ -504,7 +517,7 @@ export class PortHawkesburySite {
   }
   readonly solids: Solid[] = [];
   readonly centre: { x: number; z: number };
-  readonly reach = 1400;
+  reach = 1400;
   constructor(readonly village: readonly [number, number]) {
     this.centre = this.world(629150, 5052600);
     for (const p of Object.values(PH_PLACES) as PhPlace[]) for (const r of p.rects) {

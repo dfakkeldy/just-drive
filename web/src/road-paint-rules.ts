@@ -12,6 +12,7 @@ export type PaintShape = {
   tint?: readonly [number, number, number]; lift?: number;
   /** Offsets at the individual ground samples of a standing face and its cap. */
   heights?: readonly number[];
+  fencePost?: true;
   /** Each end of a retaining wall follows the road at its foot. The cap
    * must also clear the bank at both edges as Hill height changes. */
   foot?: readonly { road: Point; face: Point; back: Point; top: number }[];

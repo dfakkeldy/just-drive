@@ -415,10 +415,12 @@
         627633.8,
         5052466.0
       ],
-      "wall": "#c8ccca",
-      "roof": "#d4d8d6",
-      "trim": "#f4f4f2",
-      "roofMaterial": "shingle"
+      "wall": "#737c85",
+      "roof": "#777978",
+      "trim": "#e1e3db",
+      "roofMaterial": "shingle",
+      "door": "#354556",
+      "windowColumns": 3
     },
     "665": {
       "group": "granville-street",
@@ -510,15 +512,16 @@
         627324.96,
         5052852.54
       ],
-      "wall": "#384060",
-      "roof": "#7a4e3c",
-      "trim": "#f4f1ea",
+      "wall": "#394967",
+      "roof": "#4b4a49",
+      "trim": "#efeee8",
       "roofMaterial": "shingle",
       "storeys": 1,
       "eave": 3.6,
       "ridge": 7.4,
       "dormer": true,
-      "chimney": true
+      "chimney": true,
+      "windowColumns": 3
     },
     "753": {
       "group": "granville-street",
@@ -527,10 +530,13 @@
         627362.7,
         5052824.0
       ],
-      "wall": "#3a3634",
-      "roof": "#4a463f",
-      "trim": "#e6e2dc",
-      "roofMaterial": "shingle"
+      "wall": "#726b61",
+      "roof": "#3e4041",
+      "trim": "#eae9e2",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "dormers": 3,
+      "windowColumns": 2
     },
     "756": {
       "group": "granville-street",
@@ -551,14 +557,15 @@
         627400.26,
         5052783.96
       ],
-      "wall": "#85807b",
-      "roof": "#5a6064",
-      "trim": "#e8e6e2",
-      "roofMaterial": "shingle",
+      "wall": "#505358",
+      "roof": "#575a5c",
+      "trim": "#abaeaa",
+      "roofMaterial": "metal",
       "kind": "shed",
       "door": "#f0efea",
       "roofShape": "flat",
-      "rollUpDoor": true
+      "rollUpDoor": true,
+      "metalCladding": true
     },
     "1142": {
       "group": "granville-street",
@@ -579,10 +586,13 @@
         628347.3,
         5052047.1
       ],
-      "wall": "#e6c840",
+      "wall": "#e5be42",
       "roof": "#7a8084",
-      "trim": "#f7f6f2",
-      "roofMaterial": "shingle"
+      "trim": "#f1f0e5",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "door": "#eeeae1",
+      "entrance": "none"
     },
     "1145": {
       "group": "granville-street",
@@ -605,10 +615,11 @@
         628379.9,
         5052025.0
       ],
-      "wall": "#9a9c9a",
-      "roof": "#6a6e72",
-      "trim": "#f2f0ea",
-      "roofMaterial": "shingle"
+      "wall": "#868786",
+      "roof": "#5e6062",
+      "trim": "#e8e7e2",
+      "roofMaterial": "shingle",
+      "chimney": false
     },
     "1148": {
       "group": "granville-street",
@@ -617,10 +628,12 @@
         628398.3,
         5052015.5
       ],
-      "wall": "#c5d8e4",
-      "roof": "#6e7276",
-      "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "wall": "#bfcfdd",
+      "roof": "#676e79",
+      "trim": "#f3ede8",
+      "roofMaterial": "shingle",
+      "door": "#a24642",
+      "shutters": true
     },
     "1149": {
       "group": "granville-street",
@@ -629,10 +642,12 @@
         628415.6,
         5052010.2
       ],
-      "wall": "#f4f3ee",
-      "roof": "#8a8e92",
-      "trim": "#f7f6f2",
-      "roofMaterial": "shingle"
+      "wall": "#eaedee",
+      "roof": "#767574",
+      "trim": "#f1e7e2",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3
     },
     "1150": {
       "group": "granville-street",
@@ -649,7 +664,7 @@
       "eave": 5.2,
       "ridge": 7.8,
       "door": "#f0efea",
-      "entrance": "deck"
+      "entrance": "none"
     },
     "1163": {
       "group": "granville-street",
@@ -685,9 +700,9 @@
         628002.86,
         5052153.76
       ],
-      "wall": "#4f8f9e",
-      "roof": "#5c6166",
-      "trim": "#f4f2ec",
+      "wall": "#436688",
+      "roof": "#484f59",
+      "trim": "#eff1ea",
       "roofMaterial": "shingle",
       "kind": "house",
       "storeys": 2,
@@ -1614,8 +1629,8 @@
         629207.78,
         5052394.59
       ],
-      "wall": "#d4d8d6",
-      "roof": "#4e5458",
+      "wall": "#cdd1d1",
+      "roof": "#555a5f",
       "trim": "#f2f4f2",
       "door": "#9aa0a2",
       "roofMaterial": "shingle",
@@ -1624,7 +1639,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "metalCladding": true
     },
     "288": {
       "group": "paint-street",
@@ -1633,8 +1649,8 @@
         629240.25,
         5052383.25
       ],
-      "wall": "#b4c4ce",
-      "roof": "#3a4044",
+      "wall": "#d5dada",
+      "roof": "#404646",
       "trim": "#f4f6f8",
       "roofMaterial": "shingle",
       "kind": "shed",
@@ -1644,7 +1660,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "metalCladding": true
     },
     "211": {
       "group": "paint-street",
@@ -1667,15 +1684,15 @@
         629325.2,
         5052310.52
       ],
-      "wall": "#d3d5d2",
-      "roof": "#2e3236",
+      "wall": "#bebfb8",
+      "roof": "#47494b",
       "trim": "#f4f2ec",
       "door": "#a2a5a0",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "kind": "large",
       "bareEnd": {
         "side": 1,
-        "wall": "#9a2e36"
+        "wall": "#a13d3c"
       }
     },
     "425": {
@@ -1685,17 +1702,18 @@
         629353.06,
         5052305.44
       ],
-      "wall": "#1a3d86",
-      "roof": "#c5c9ce",
+      "wall": "#375692",
+      "roof": "#aaafb0",
       "trim": "#e6e8ea",
       "door": "#f0efea",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "kind": "shed",
       "rollUpDoor": true,
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "metalCladding": true
     },
     "79": {
       "group": "paint-street",
@@ -1704,12 +1722,14 @@
         629743.82,
         5052366.07
       ],
-      "wall": "#5aa8bc",
-      "roof": "#3e4650",
-      "trim": "#f2f4f6",
-      "door": "#e5e5dd",
-      "roofMaterial": "shingle",
-      "kind": "large"
+      "wall": "#5597b3",
+      "roof": "#576a76",
+      "trim": "#e8eaea",
+      "door": "#ebf2f2",
+      "roofMaterial": "metal",
+      "kind": "large",
+      "metalCladding": true,
+      "windowColumns": 4
     },
     "56": {
       "group": "paint-street",
@@ -1718,11 +1738,13 @@
         629845.4,
         5052474.3
       ],
-      "wall": "#d8dce0",
-      "roof": "#7a96a2",
-      "trim": "#f4f6f8",
+      "wall": "#e6e7e2",
+      "roof": "#738686",
+      "trim": "#eff1e8",
       "door": "#a2a5a0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "large",
+      "windowColumns": 6
     },
     "2482": {
       "group": "paint-street",
@@ -1731,12 +1753,16 @@
         629940.72,
         5052562.1
       ],
-      "wall": "#b5a283",
-      "roof": "#4a4e52",
-      "trim": "#f4f2ec",
+      "wall": "#a9a594",
+      "roof": "#646967",
+      "trim": "#e1d6c7",
       "door": "#dedfd8",
       "roofMaterial": "shingle",
-      "kind": "large"
+      "kind": "large",
+      "eave": 2.83,
+      "ridge": 3.69,
+      "roofShape": "hip",
+      "windowColumns": 4
     },
     "2957": {
       "group": "paint-street",
@@ -1745,12 +1771,15 @@
         629968.26,
         5052570.75
       ],
-      "wall": "#b8a074",
-      "roof": "#a89058",
-      "trim": "#e8e0d0",
+      "wall": "#baa689",
+      "roof": "#a69681",
+      "trim": "#ae9a7e",
       "door": "#a2a5a0",
-      "roofMaterial": "shingle",
-      "kind": "large"
+      "roofMaterial": "metal",
+      "kind": "large",
+      "metalCladding": true,
+      "eave": 5.51,
+      "ridge": 6.53
     },
     "78": {
       "group": "paint-street",
@@ -1759,12 +1788,14 @@
         630082.41,
         5052759.03
       ],
-      "wall": "#a68462",
-      "roof": "#3e4246",
-      "trim": "#d8d4cc",
-      "door": "#a2a5a0",
-      "roofMaterial": "shingle",
-      "kind": "large"
+      "wall": "#625c59",
+      "roof": "#494843",
+      "trim": "#cbc8bf",
+      "door": "#565456",
+      "roofMaterial": "metal",
+      "kind": "large",
+      "metalCladding": true,
+      "windowColumns": 3
     },
     "1646": {
       "group": "charles-maclean-road",
@@ -1930,10 +1961,17 @@
         627441.8,
         5052809.6
       ],
-      "wall": "#dfe2e0",
-      "roof": "#3a4044",
-      "trim": "#f4f4f2",
-      "roofMaterial": "shingle"
+      "wall": "#9a4339",
+      "roof": "#888b88",
+      "trim": "#dfded7",
+      "roofMaterial": "metal",
+      "kind": "shed",
+      "rollUpDoor": true,
+      "door": "#dcdfdf",
+      "metalCladding": true,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false
     },
     "769": {
       "group": "philpott-street",
@@ -2077,10 +2115,12 @@
         628259.3,
         5052086.2
       ],
-      "wall": "#f4f6f8",
+      "wall": "#ebedf1",
       "roof": "#4a5056",
-      "trim": "#f7f8f8",
-      "roofMaterial": "shingle"
+      "trim": "#e9f4f5",
+      "roofMaterial": "shingle",
+      "door": "#aa3136",
+      "windowColumns": 3
     },
     "1147": {
       "group": "reynolds-street",
@@ -2828,14 +2868,15 @@
         627580.59,
         5052555.83
       ],
-      "wall": "#e0dfd8",
-      "roof": "#8c5e54",
-      "trim": "#f0efe8",
+      "wall": "#dedcd0",
+      "roof": "#84433f",
+      "trim": "#f1f0ed",
       "storeys": 2,
       "eave": 5.2,
       "ridge": 7.4,
       "door": "#2f5a94",
-      "windowColumns": 3
+      "windowColumns": 3,
+      "roofMaterial": "metal"
     },
     "716": {
       "group": "granville-street",
@@ -3300,8 +3341,8 @@
         629402.25,
         5052367.0
       ],
-      "wall": "#4e5459",
-      "roof": "#7e8286",
+      "wall": "#b5b5b4",
+      "roof": "#949693",
       "trim": "#ecebe4",
       "door": "#ababa5",
       "kind": "large",
@@ -3315,10 +3356,13 @@
         5052300.26
       ],
       "wall": "#c4baa4",
-      "roof": "#3e4144",
+      "roof": "#3c4144",
       "trim": "#d8d2c4",
       "door": "#a6a6a1",
-      "kind": "large"
+      "kind": "large",
+      "roofShape": "hip",
+      "eave": 3.22,
+      "ridge": 6.54
     },
     "134": {
       "group": "paint-street",
@@ -3327,9 +3371,9 @@
         629673.55,
         5052433.78
       ],
-      "wall": "#b8b8b0",
-      "roof": "#7c8084",
-      "trim": "#e8e7e0",
+      "wall": "#dddeda",
+      "roof": "#646767",
+      "trim": "#444a4e",
       "door": "#696d6d",
       "kind": "shed",
       "rollUpDoor": true,
@@ -3337,7 +3381,9 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "metalCladding": true,
+      "roofMaterial": "metal"
     },
     "2388": {
       "group": "paint-street",
@@ -3346,9 +3392,9 @@
         629698.8,
         5052445.98
       ],
-      "wall": "#544038",
-      "roof": "#74787c",
-      "trim": "#e8e7e0",
+      "wall": "#57493f",
+      "roof": "#585551",
+      "trim": "#ebeae2",
       "door": "#696d6d",
       "kind": "large"
     },
@@ -3370,10 +3416,10 @@
         629894.0,
         5052605.0
       ],
-      "wall": "#3a5b6e",
-      "roof": "#787c80",
-      "trim": "#ecebe4",
-      "door": "#f0efea",
+      "wall": "#697e96",
+      "roof": "#5e6571",
+      "trim": "#e7e5de",
+      "door": "#ececea",
       "kind": "shed",
       "roofShape": "gable",
       "rollUpDoor": true,
@@ -3381,7 +3427,11 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "eave": 5.82,
+      "ridge": 6.68,
+      "metalCladding": true,
+      "roofMaterial": "metal"
     },
     "70": {
       "group": "paint-street",
@@ -3390,11 +3440,13 @@
         630037.83,
         5052637.29
       ],
-      "wall": "#c8c4b8",
-      "roof": "#72767a",
-      "trim": "#e8e6de",
+      "wall": "#d9dad6",
+      "roof": "#6e7171",
+      "trim": "#555651",
       "door": "#36383c",
-      "kind": "large"
+      "kind": "large",
+      "roofMaterial": "metal",
+      "metalCladding": true
     },
     "1325": {
       "group": "prince-street",
@@ -6596,9 +6648,9 @@
         629402.26,
         5052237.94
       ],
-      "wall": "#b2b8bc",
-      "roof": "#70767b",
-      "trim": "#34725a",
+      "wall": "#dfe0db",
+      "roof": "#b3b5b7",
+      "trim": "#387057",
       "roofMaterial": "shingle"
     },
     "144": {
@@ -6608,9 +6660,9 @@
         629600.34,
         5052246.54
       ],
-      "wall": "#c6cacb",
-      "roof": "#8f9599",
-      "trim": "#d8dbdc",
+      "wall": "#e3e3df",
+      "roof": "#8c959d",
+      "trim": "#b3b6bb",
       "roofMaterial": "shingle",
       "roofShape": "gable"
     },
@@ -6934,9 +6986,9 @@
         5052443.25
       ],
       "kind": "large",
-      "wall": "#cbc6b8",
-      "roof": "#848a90",
-      "trim": "#585c60",
+      "wall": "#ddddde",
+      "roof": "#7b8082",
+      "trim": "#efeeea",
       "roofMaterial": "metal",
       "metalCladding": true,
       "storeys": 1,
@@ -7071,13 +7123,14 @@
         5052479.85
       ],
       "kind": "large",
-      "wall": "#d4c99c",
-      "roof": "#474a4d",
-      "trim": "#444e59",
+      "wall": "#ede9dc",
+      "roof": "#464b52",
+      "trim": "#7f534b",
       "storeys": 1,
       "entrance": "none",
       "metalCladding": true,
-      "satelliteDish": false
+      "satelliteDish": false,
+      "door": "#eceadc"
     },
     "3321": {
       "group": "highway-4",
@@ -11970,6 +12023,114 @@
         5053632.64
       ],
       "gone": true
+    },
+    "810": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627244.0,
+        5053102.91
+      ],
+      "kind": "house",
+      "wall": "#e4e3df",
+      "roof": "#444440",
+      "trim": "#f7f3ea",
+      "roofShape": "hip",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "809": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627251.34,
+        5053083.92
+      ],
+      "wall": "#948780",
+      "roof": "#454648",
+      "trim": "#f5f4ec",
+      "roofShape": "gambrel",
+      "dormer": true,
+      "dormers": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 2
+    },
+    "142": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627285.77,
+        5053026.75
+      ],
+      "wall": "#805a45",
+      "roof": "#524b47",
+      "trim": "#756458",
+      "kind": "large",
+      "roofShape": "flat"
+    },
+    "765": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        627489.13,
+        5052770.96
+      ],
+      "kind": "house",
+      "wall": "#d5d5d1",
+      "roof": "#595b5b",
+      "trim": "#f4f6ef",
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "393": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628557.25,
+        5052003.05
+      ],
+      "kind": "house",
+      "wall": "#646879",
+      "roof": "#423e3f",
+      "trim": "#ebe9e2",
+      "roofShape": "gable",
+      "eave": 5.18,
+      "ridge": 7.6,
+      "storeys": 2,
+      "windowColumns": 4
+    },
+    "2346": {
+      "group": "granville-street",
+      "road": "Granville Street",
+      "at": [
+        628706.12,
+        5051783.54
+      ],
+      "kind": "large",
+      "wall": "#566f95",
+      "roof": "#9b9f9f",
+      "trim": "#3a4755",
+      "roofShape": "gable",
+      "eave": 5.05,
+      "ridge": 6.95,
+      "roofMaterial": "metal",
+      "metalCladding": true,
+      "entrance": "none"
     }
   }
 }

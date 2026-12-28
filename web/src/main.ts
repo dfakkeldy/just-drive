@@ -1095,7 +1095,7 @@ const culvertMouths = ERA.modern && terrain.streams
   : null;
 if (culvertMouths) scene.add(culvertMouths.group);
 const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
-  townStreets ? [...OBSERVED_ROAD_SIGNS, ...townStreets.signs] : undefined) : null;
+  townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS)) : null;
 if (import.meta.env.DEV) expose({ roadSigns }, false);
 if (roadSigns) scene.add(roadSigns.group);
 scene.add(roads.group);
