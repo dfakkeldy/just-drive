@@ -8243,22 +8243,6 @@
       "eave": 5.4,
       "ridge": 8.4
     },
-    "542": {
-      "group": "reeves-street",
-      "road": "Reeves Street",
-      "at": [
-        628525.85,
-        5052537.09
-      ],
-      "kind": "large",
-      "wall": "#b5b1a8",
-      "roof": "#54585c",
-      "trim": "#33435c",
-      "roofMaterial": "shingle",
-      "entrance": "none",
-      "satelliteDish": false,
-      "roofShape": "flat"
-    },
     "544": {
       "group": "reynolds-street",
       "road": "Reynolds Street",

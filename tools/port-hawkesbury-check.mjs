@@ -1,5 +1,7 @@
 // Bundle with esbuild (tools/check-port-hawkesbury.sh), then run from the repository root.
 // Port Hawkesbury (the project brief): the site's rules against the baked land, no data change.
+import {createHash} from 'node:crypto';
+import {harmonizeSharedBuildings} from '../web/src/shared-buildings.ts';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {PortHawkesburySite,PH_PLACES,PH_ITEMS,PH_SIGNS,PH_LOTS,PH_PADS,PH_GROUPS,GARAGE_APRON,PLACE_VEHICLES,PAVED_ORIGIN,PAVED_TILE,PAVED_RES,PAVED_SIDE,aimDrops,layoutLot,lotSolids,parkedPose,lotToMap,lotBox,pavedKeys,pavedTest,toMap,toLocal,inLot,outline,inRing,segDist,STALL_W,STALL_D} from '../web/src/port-hawkesbury-site.ts';
@@ -7,7 +9,7 @@ import {CORNER_SLACK,strips} from '../web/src/site-solids.ts';
 import {pushOut,PARKED_SIZE} from '../web/src/parked.ts';
 import {png} from './quarry-height-read.mjs';
 import {gunzipSync} from 'node:zlib';
-import {applyBuildingFoundations} from '../web/src/buildings.ts';
+import {Buildings,readBuildingStyles,applyBuildingFoundations} from '../web/src/buildings.ts';
 import {applyPropertyLooks} from '../web/src/property-looks.ts';
 import {readWalkPlan,restoreSelectedWalk} from '../web/src/sidewalks-cache.ts';
 import {piecePolygon,overlaps} from '../web/src/sidewalk-layout.ts';
@@ -15,7 +17,7 @@ import {Kit} from '../web/src/site-kit.ts';
 import {frontBoxSolids,frontPoints,streetFronts} from '../web/src/port-hawkesbury-fronts.ts';
 import {roadStart} from '../web/src/area.ts';
 import {TRUCK_SPEC} from '../web/src/truck.ts';
-import {PortHawkesbury,buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
+import {PH_CLUSTER,PortHawkesbury,buildGroup,groupPoints} from '../web/src/port-hawkesbury.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const AREA='data/baked/areas/pointtupper/';
 const manifest=read(AREA+'manifest.json'),site=new PortHawkesburySite(manifest.village);
@@ -23,8 +25,9 @@ const baked=read(AREA+'buildings.json').buildings,roads=read(AREA+'roads.json').
 const V=manifest.village,toMapW=(x,z)=>[x+V[0],V[1]-z];
 
 // 1. Exactly the surveyed boxes (with their wings) are replaced, by position, whatever their IDs.
-const gone=baked.filter(b=>!site.buildings(baked).includes(b)).map(b=>b.id).sort((a,b)=>a-b);
-assert.deepEqual(gone,[36,103,398,1133,1991,3073,3074]);
+const retained=new Set(site.buildings(baked));
+const gone=baked.filter(b=>!retained.has(b)).map(b=>b.id).sort((a,b)=>a-b);
+assert.deepEqual(gone,[36,103,398,541,542,1133,1991,3073,3074]);
 const renumbered=baked.map(b=>({...b,id:b.id+9000,...(b.buildingId===undefined?{}:{buildingId:b.buildingId+9000})}));
 assert.deepEqual(site.buildings(renumbered).map(b=>[b.x,b.y]),site.buildings(baked).map(b=>[b.x,b.y]));
 // Each model covers the baked box it replaces, and the garage, store and dealers keep the baked footprints.
@@ -33,6 +36,10 @@ for(const [name,p] of Object.entries(PH_PLACES))for(const spot of p.replaces){
  assert.ok(b,`${name}: a baked box still stands on its spot`);
  for(const w of baked.filter(x=>(x.buildingId??x.id)===(b.buildingId??b.id))){
   const [x,z]=toLocal(p,w.x,w.y);
+  if(name==='southGas'&&w.id===541){
+   assert.ok(Math.abs(x)<5&&Math.abs(z)<5.25,'the old apron box is under the new roof');
+   continue;
+  }
   assert.ok(p.rects.some(r=>x>=r[0]-1&&x<=r[1]+1&&z>=r[2]-1&&z<=r[3]+1)||name==='gasBar',`${name}: model covers baked ${w.id}`);
  }
 }
@@ -84,7 +91,7 @@ for(const [i,d] of aimed.entries()){
  assert.ok(place,`drop to ${props[i].building} ends on a model`);
  assert.ok(d.height<=(props[i].building===36?3.8:4.0)-0.3&&d.ground===null,`drop to ${props[i].building} below the wall top`);
 }
-assert.deepEqual(aimed.filter((d,i)=>d!==props[i]).map(d=>d.building).sort(),props.filter(d=>[36,398,103,3073,3074,1991,1133].includes(d.building)).map(d=>d.building).sort(),'every drop to a replaced box is re-aimed');
+assert.deepEqual(aimed.filter((d,i)=>d!==props[i]).map(d=>d.building).sort(),props.filter(d=>[36,398,541,542,103,3073,3074,1991,1133].includes(d.building)).map(d=>d.building).sort(),'every drop to a replaced box is re-aimed');
 // The paved constants are the index's.
 const index=read(AREA+'paved/index.json');
 assert.deepEqual([index.origin,index.tileMetres,index.resolution,index.side],[PAVED_ORIGIN,PAVED_TILE,PAVED_RES,PAVED_SIDE]);
@@ -244,8 +251,161 @@ for(const low of [true,false]){
  const plan=readWalkPlan(low?restoreSelectedWalk(walk):walk,low);
  const walks=plan.pieces.map(piecePolygon).concat(plan.furniture.map(f=>f.polygon));
  const surveyed=[...poles,...plan.poleMoves.map(p=>p.to)];
+ checkSouth(low,walks,surveyed,place);
  for(const pair of pairs)checkPair(low,pair,walks,surveyed,place);
 }
+// Build through the normal runner. Isolate one station to count its geometry without the lot.
+function station(name,ref,low,baseline=false){
+ const group=PH_GROUPS[name];
+ try{
+  PH_GROUPS[name]={places:[ref],lots:[],items:[]};
+  // The two existing station fingerprints use flat land with winter attributes.
+  return buildGroup(name,baseline?new PortHawkesburySite([628151,5052750]):site,
+   baseline?()=>0:ground,low,[],[],()=>false,{},baseline);
+ }finally{PH_GROUPS[name]=group;}
+}
+// Load the station through the game's winter switch and inspect its shared paint mesh.
+function winterStation(low,exag){
+ const seaLevel=-0.2;
+ const height=(x,z)=>seaLevel+(ground(x,z)-seaLevel)*exag;
+ const ready=[...groupPoints('southGas'),...frontPoints('southGas')].map(p=>site.world(...p));
+ const terrain={seaLevel,exag,uniforms:{winterCover:{value:1}},constructionHeightAt:height,
+  levelAt:(x,z)=>ready.some(p=>p.x===x&&p.z===z)?8:0};
+ const station=new PortHawkesbury(site,terrain,low,roads,baked,walls);
+ station.update(site.world(PH_PLACES.southGas.e,PH_PLACES.southGas.n),0);
+ assert.deepEqual(station.names,['southGas']);
+ const mesh=station.group.getObjectByName('ph-west-paint');
+ assert.ok(mesh.visible&&mesh.geometry.hasAttribute('snowHeight'),'winter station has snow heights');
+ const pos=station.built.get('southGas').decal.attributes.position;
+ // Sample the interior as well as the edges of every asphalt and concrete triangle.
+ let min=Infinity,max=-Infinity;
+ const n=96;
+ for(let i=0;i<pos.count;i+=3){
+  const a=pos.array.subarray(i*3,i*3+9);
+  for(let j=0;j<=n;j++)for(let k=0;k<=n-j;k++){
+   const w=n-j-k;
+   const x=(w*a[0]+j*a[3]+k*a[6])/n,y=(w*a[1]+j*a[4]+k*a[7])/n,z=(w*a[2]+j*a[5]+k*a[8])/n;
+   const gap=y-height(x,z);
+   min=Math.min(min,gap);max=Math.max(max,gap);
+  }
+ }
+ console.log('Station pads',low?'LOW':'HIGH',exag,min.toFixed(5),max.toFixed(5));
+ assert.ok(pos.count>0&&min>=-0.3&&max<=0.15,'station pads follow the terrain');
+ return mesh.geometry.attributes;
+}
+function checkSouth(low,walks,surveyed,place){
+ // Before the new place, on level ground. Include colours, UVs, normals, snow and the pads.
+ for(const [group,ref,phone,desktop] of [
+  ['plaza','gasBar','4f7ac132d8bbd13268ff','4b0f79295e15f71eecff'],
+  ['eastNorth','eastGas','82b1be6da398afe72e57','53a113848d51d87f21e3'],
+ ]){
+  const base=station(group,ref,low,true),hash=createHash('sha256');
+  for(const g of [...base.models.values(),base.decal])for(const key of Object.keys(g.attributes).sort())
+   hash.update(JSON.stringify(Array.from(g.attributes[key].array,v=>Math.round(v*10000))));
+  assert.equal(hash.digest('hex').slice(0,20),low?phone:desktop,ref+' unchanged');
+ }
+ // The retired flat shop had a large-building look. Use the old geometry inputs, including the shared styles.
+ const old=baked.filter(b=>b.id===541||b.id===542).map(b=>b.id===542?{...b,kind:'large'}:b);
+ const styles=readBuildingStyles(read(AREA+'building-styles.json'));
+ styles[542]={...styles[542],roofShape:'flat',entrance:'none'};
+ const prior=harmonizeSharedBuildings(old,styles,roads,new Set(['542']));
+ const removed=new Buildings(prior.buildings,V,1,0,prior.styles).triangles;
+ assert.deepEqual(PH_GROUPS.southGas,{places:['southGas'],lots:[],items:[]});
+ assert.deepEqual(PH_GROUPS.plaza.places,['gasBar']);
+ assert.equal(PH_CLUSTER.southGas,'west');
+ assert.equal(PH_CLUSTER.southGas,PH_CLUSTER.plaza);
+ const build=name=>buildGroup(name,site,ground,low,roads,baked,paved,{},true);
+ const built=build('southGas'),plaza=build('plaza');
+ assert.deepEqual([...built.models.keys()],[null],'only vertex paint');
+ assert.ok(built.decal&&plaza.decal,'both groups use the west decal mesh');
+ assert.equal(built.cars.length,0);
+ const draws=[...built.models.keys()].filter(key=>!plaza.models.has(key)).length;
+ assert.equal(draws,0,'all station materials already drawn by the plaza');
+ // Count the shadow pass too on LOW, even for the lit apron.
+ const net=(built.triangles-removed)*(low?2:1);
+ assert.ok(net<=(low?600:2500),'station triangles including the phone shadow pass');
+ const ref={e:628525.3,n:5052549.5,az:296},map=(x,z)=>toMap(ref,x,z);
+ const at=(x,z)=>groundMap(...map(x,z)),floor=at(0,0);
+ const close=(a,b)=>Math.abs(a-b)<0.002;
+ const {position:pos,snowHeight:snow,normal}=winterStation(low,1);
+ winterStation(low,2.5);
+ const points=Array.from({length:pos.count},(_,i)=>{
+  const [x,z]=toLocal(ref,...toMapW(pos.getX(i),pos.getZ(i)));
+  return {x,z,y:pos.getY(i),ny:normal.getY(i),snow:snow.getX(i)};
+ });
+ function roof(y,x0,x1,z0,z1){
+  const q=points.filter(p=>close(p.y,y)&&p.ny>0.99);
+  assert.ok(q.length&&q.every(p=>p.snow>4),'winter snow on roof');
+  for(const x of [x0,x1])for(const z of [z0,z1])
+   assert.ok(q.some(p=>close(p.x,x)&&close(p.z,z)),'roof corner in place');
+ }
+ roof(floor+5.23,-5,5,-5.25,5.25);
+ roof(at(-13.5,-9.4)+4.51,-13.59,1.69,-19.29,-9.31);
+ const solids=place.solids.filter(s=>Math.hypot(s.x+V[0]-ref.e,V[1]-s.z-ref.n)<25);
+ const blocked=(x,z)=>solids.some(s=>{
+  const [a,b]=toLocal({e:s.x+V[0],n:V[1]-s.z,az:s.heading*180/Math.PI},...map(x,z));
+  return Math.abs(a)<=s.half+0.002&&Math.abs(b)<=s.halfWidth+0.002;
+ });
+ const gaps=[];
+ function contact(x,z,y){
+  const gap=y-at(x,z);
+  gaps.push(gap);
+  assert.ok(gap>=-0.3&&gap<=0.15,'foundation at land level');
+  assert.ok(blocked(x,z),'grounded geometry is solid');
+ }
+ for(const x of [-3,3])for(const z of [-3.6,3.6]){
+  const post=points.filter(p=>close(Math.hypot(p.x-x,p.z-z),0.26));
+  const foot=at(x,z);
+  assert.ok(post.length>=36&&close(Math.min(...post.map(p=>p.y)),foot)&&
+   close(Math.max(...post.map(p=>p.y)),floor+4.36),'round column from ground to canopy');
+  for(const p of post)contact(p.x,p.z,foot);
+  for(const a of [x-2,x+0.55])for(const b of [z-0.59,z+0.59]){
+   const corner=points.filter(p=>close(p.x,a)&&close(p.z,b));
+   assert.ok(corner.some(p=>close(p.y,foot+0.19)),'island under column');
+   contact(a,b,Math.min(...corner.map(p=>p.y)));
+  }
+ }
+ // Sample the bottom edge of every wall panel, including the dips between the corners.
+ let length=0;
+ for(let i=0;i<points.length;i+=3){
+  const bottom=points.slice(i,i+3).filter(p=>p.z<=-9.39&&p.y<at(p.x,p.z));
+  if(bottom.length!==2)continue;
+  const [a,b]=bottom;
+  length+=Math.hypot(a.x-b.x,a.z-b.z);
+  for(let j=0;j<=8;j++)contact(a.x+(b.x-a.x)*j/8,a.z+(b.z-a.z)*j/8,a.y+(b.y-a.y)*j/8);
+ }
+ assert.ok(close(length,2*(15.1+9.8)),'whole shop perimeter seated');
+ const canopy=box(ref.e,ref.n,5,5.25,ref.az*Math.PI/180);
+ for(const s of solids){
+  const poly=corners(s).slice(1);
+  assert.ok(!walks.some(w=>overlaps(poly,w)),'off both sidewalk plans');
+  for(const pt of surveyed){
+   const [x,z]=toLocal(ref,...pt);
+   assert.ok(Math.abs(x)>5.8||Math.abs(z)>6.05,'canopy clear of poles');
+   assert.ok(!inRing(pt,poly)&&poly.every((p,i)=>segDist(pt,p,poly[(i+1)%4])>0.65),'off surveyed pole');
+  }
+ }
+ for(const d of aimed.filter(d=>[541,542].includes(d.building))){
+  const [x,z]=toLocal(ref,d.x,d.y);
+  assert.ok(close(x,1.6)&&z>-19.2&&z<-9.4,'service drop on shop wall');
+  const pole=read(AREA+'props.json').poles.find(p=>p.road===d.road&&p.n===d.n);
+  assert.ok(edgeSamples([[pole.x,pole.y],[d.x,d.y]]).every(p=>!inRing(p,canopy)),'drop clear of canopy');
+ }
+ // Sweep a 4.8 by 2 m car along all three lanes, then through both drive openings.
+ const obstacles=solids.map(s=>corners(s).slice(1));
+ function sweep(x,z,turn){
+  const h=(ref.az+turn)*Math.PI/180,car=box(...map(x,z),2.4,1,h);
+  assert.ok(obstacles.every(o=>!overlap(car,o)),'clear lane');
+  const w=site.world(...map(x,z)),body={...w,heading:h,vx:0,vz:0,speed:0};
+  place.resolveSolids(body);
+  assert.ok(close(body.x,w.x)&&close(body.z,w.z),'car passes through');
+ }
+ for(const z of [-6.5,0,6.5])for(let x=-12;x<=12;x+=0.25)sweep(x,z,0);
+ for(const x of [-10,-0.7,9])for(let z=-6.5;z<=11;z+=0.25)sweep(x,z,90);
+ console.log('South station',low?'LOW':'HIGH',{added:built.triangles,removed,net,draws,
+  ground:[Math.min(...gaps),Math.max(...gaps)].map(v=>v.toFixed(3))});
+}
+
 // Level eight is available only when LOW splits its parent tile.
 function lowLevel(pt,x,z){
  const w=2*size;
@@ -275,7 +435,7 @@ async function startGroups(){
   scene.update(view,t);
   await new Promise(resolve=>setImmediate(resolve));
  }
- const expected=['reeves','plaza']; // Point Tupper truck chase view on main.
+ const expected=['reeves','plaza','southGas']; // Point Tupper truck chase view.
  assert.deepEqual([...started],expected,'LOW group start order');
  assert.deepEqual(scene.names,expected,'LOW groups built at the start');
  console.log('Point Tupper LOW start',scene.names);
@@ -599,4 +759,4 @@ function checkPair(low,pair,walks,surveyed,place){
  console.log(`Fronts ${pair.label} ${low?'LOW':'HIGH'}: +${triangles} triangles, +${draws} draws, gaps ${Math.min(...gaps).toFixed(4)}..${Math.max(...gaps).toFixed(4)} m, road clearance >= ${(Math.floor(roadMin*100)/100).toFixed(2)} m`);
 }
 
-console.log(`PASS port-hawkesbury: 7 baked records replaced, ${site.solids.length} solids at least ${worst.toFixed(2)} m off every carriageway, lots ${JSON.stringify(summary)}`);
+console.log(`PASS port-hawkesbury: 9 baked records replaced, ${site.solids.length} solids at least ${worst.toFixed(2)} m off every carriageway, lots ${JSON.stringify(summary)}`);
