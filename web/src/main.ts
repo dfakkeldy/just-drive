@@ -1177,8 +1177,9 @@ const props = await (async () => {
   try {
     const read = await propsRead.take();
     // The service drops of the boxes Port Hawkesbury, Prince Street and Mabou's main street replace end on their models, not in the air.
+    const dropRoofs = hawkesburySite?.dropRoofs(drawnOrdinaryBuildings ?? [], mappedBuildings, propertyLooks?.styles);
     const placed = hawkesburyPart && Array.isArray(read.serviceDrops) ? { ...read, serviceDrops:
-      hawkesburyPart.aimDrops(read.serviceDrops).map(d => hawkesburySite?.fitDrop(d) ?? d) } : read;
+      hawkesburyPart.aimDrops(read.serviceDrops).map(d => hawkesburySite?.fitDrop(d, dropRoofs) ?? d) } : read;
     const withPrince = princeSite && Array.isArray(placed.serviceDrops) ? { ...placed, serviceDrops: princeSite.aimDrops(placed.serviceDrops) } : placed;
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;

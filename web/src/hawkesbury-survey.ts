@@ -1,4 +1,5 @@
 import type { ObservedRoadSign } from './road-signs';
+import { townCentre } from './hawkesbury-town-centre';
 import { harbour } from './hawkesbury-harbour';
 import type { Profile } from './hawkesbury-road-field';
 
@@ -17,7 +18,7 @@ export type Street = {
   replacesWalks?: boolean;
   beacons?: number[];
   lanterns?: [station: number, offset: number][];
-  centre?: [from: number, to: number, startOffset: number, endOffset: number][];
+  centre?: [from: number, to: number, startOffset: number, endOffset: number, single?: boolean][];
   fences?: [from: number, to: number, side: Side, setback: number][];
   masonry?: [from: number, to: number, side: Side, setback: number, height: number][];
   poles?: [fromE: number, fromN: number, station: number, right: number][];
@@ -31,6 +32,7 @@ export type Street = {
   crossings: number[];
   bars?: [station: number, travel: Side][];
   ladders?: number[];
+  pairs?: [at: number, separation: number, skew?: number][];
   lights?: [station: number, offset: number][];
   underground?: boolean;
   profile?: Profile;
@@ -49,7 +51,7 @@ const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
 
 // Distances follow the survey from the first end. Positive offsets go right.
 // Leave separate openings where the sidewalk turns into a side street.
-export const streets: Street[] = [...harbour, {
+export const streets: Street[] = [...harbour, ...townCentre, {
   name: 'Pine Ridge Drive',
   ends: [[628079.11, 5053209.34], [628186.01, 5053535.44], [628307.31, 5053625.64], [628592.12, 5053819.53]],
   profile: {
@@ -77,6 +79,7 @@ export const streets: Street[] = [...harbour, {
   ],
   grates: [[155, 1], [229, 1], [259, 1], [312, 1], [392, 1], [480, 1], [582, 1], [776, 1]],
   crossings: [154],
+  lights: [[574,5.65], [615,5.81], [675,5.69], [746,5.87], [835,5.88]],
   rails: [[113, 145, -1, 4.2], [126, 161, 1, 5.85], [740, 777, -1, 4.45], [744, 789, 1, 5.92]],
   signs: [[6, -1, 'stop', 3.85], [151, 1, 'crosswalk', 3.38], [158, -1, 'crosswalk', 3.9], [451, 1, 'speed', 5.55, '50']],
   yards: [[6, 49], [181, 296], [391, 436], [584, 752], [807, 870]],

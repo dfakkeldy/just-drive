@@ -145,6 +145,43 @@ export function granvilleFronts(k: Kit, walls: readonly Building[], exag: number
       porch(1.16,w-.92,2.86,slate);
       for(const x of [-6.8,-2.47,1.55,5.29,8.82])k.box(.11,2.65,.1,x,1.38,.43,white);
       panel(-2.9,6.56,3.24,.61,.175,creamPanel);
+      // The street entrance is one level above the parking entrance.
+      // Keep the deck at the upper floor as the hill height changes.
+      const seaward = frameToMap({e:b.x,n:b.y,az:b.axisDeg+90},0,b.length/2);
+      k.atFloor({e:seaward[0],n:seaward[1],az:b.axisDeg+90},sea+(floor-sea)*exag);
+      const depth = Math.max(.55,(floor-6.74)*exag);
+      const rail = 0x9c8d72, lumber = 0x80735f;
+      panel(1.13,9.84,-depth-.28,depth+.51,.109,0x355c50);
+      panel(4.32,1.48,-depth+.25,1.73,.142,white);
+      panel(4.32,1.27,-depth+.36,1.51,.167,0x283c43);
+      panel(.33,1.13,-depth+.12,2.08,.143,white);
+      panel(.33,.97,-depth+.17,1.94,.166,0x2f4f46);
+      panel(-.93,9.82,.07,3.08,.101,0x3d6758);
+      panel(-1.47,1.12,.04,2.1,.154,0x3d493e);
+      panel(-1.47,.91,.97,.86,.183,0x28434b);
+      k.box(12.4,.18,1.92,0,-.07,.89,lumber);
+      for (const u of [-2.31,.42,3.14,5.88]) {
+        const h=Math.max(1,depth+.37);
+        k.box(.15,h,.16,u,-h/2,1.71,rail);
+      }
+      for(const [a,z] of [[-6.16,-1.99],[-.48,6.16]]) {
+        for (const y of [.14,1.08]) panel((a+z)/2,z-a,y,.095,1.86,rail);
+        const n=Math.ceil((z-a)/(k.low ? .48 : .23));
+        for(let i=0;i<=n;i++)panel(a+(z-a)*i/n,.071,.15,.98,1.89,lumber);
+      }
+      const run=6.18, count=Math.min(26,Math.max(4,Math.round(depth/.2)));
+      for(let j=0;j<count;j++){
+        const y=-depth*j/count, x=-1.97+run*j/count, w=run/count;
+        k.facet([v(x,y,1.83),v(x+w,y,1.83),v(x+w,y,3.05),v(x,y,3.05)],rail);
+        k.facet([v(x+w,y,1.83),v(x+w,y,3.05),v(x+w,y-.091,3.05),v(x+w,y-.091,1.83)],lumber);
+      }
+      for(const z of [1.87,3.02]){
+        const slant = (y: number, h: number) => k.facet([
+          v(-1.97,y,z),v(4.21,y-depth,z),v(4.21,y+h-depth,z),v(-1.97,y+h,z)],lumber);
+        slant(-.22,.24);
+        slant(.96,.093);
+        for(let j=0;j<=5;j++) panel(-1.97+run*j/5,.11,-depth*j/5,1.03,z,rail);
+      }
     }else if(name==='red'){
       const red=0x853f38;
       panel(0,w,0,3.14,.101,red);

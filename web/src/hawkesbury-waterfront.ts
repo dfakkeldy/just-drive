@@ -3,7 +3,7 @@ import type { waterfrontHouses } from './hawkesbury-waterfront-data';
 import { v } from './site-kit';
 
 const white = 0xe9e7dd, cream = 0xd6d3c7, slate = 0x414549, blue = 0x516a83;
-const sash = 0xf2f1ea, pane = 0x384f59;
+const sash = 0xf2f1ea, pane = 0x384f59, stoneGrey = 0x857f76;
 export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHouses>, exag: number, sea: number) {
   if (!Number.isFinite(exag + sea)) return;
   const panel = (x: number, bottom: number, z: number, w: number, h: number, colour: number) =>
@@ -26,8 +26,14 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
   function sideWindows(width: number, positions: number[], ys: number[], hip: boolean) {
     for (const side of [-1,1]) for (const z of positions) for (const y of ys) {
       const x = width*side;
-      k.box(.075,1.44,1.08,x+side*.055,y,z,sash);
-      k.box(.055,1.26,.91,x+side*.118,y,z,pane);
+      // Two panes on the wall. The back and sides of a solid insert
+      // would be hidden behind the surround at street level.
+      const paneAt = (depth: number, w: number, h: number, tint: number) => {
+        const p = x + side*depth;
+        k.facet([v(p,y-h,z-w),v(p,y-h,z+w),v(p,y+h,z+w),v(p,y+h,z-w)],tint);
+      };
+      paneAt(.067,.54,.72,sash);
+      paneAt(.092,.455,.63,pane);
       if (!k.low && !hip) k.box(.55,.07,1.31,x+side*.24,y+.83,z,slate,{rz:-side*.32});
     }
   }
@@ -42,6 +48,79 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
       k.box(b-a, .12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76);
       k.box(b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour);
     };
+    if (house.style === 'birch') {
+      const red = 0x87352a, rust = 0x9c4639, ink = 0x302c2a, wood = 0xad9784;
+      // A narrow two-storey structure with an open corner on the upper deck.
+      // The downhill face is above grade on piers. Cut the bottom boards
+      // long enough for the current terrain exaggeration.
+      const front = 6.1;
+      k.box(6.94,2.58,8.36,0,1.42,1.92,red);
+      k.box(4.68,2.58,12.2,-1.13,4.02,0,rust);
+      for (const x of [-3.27,3.27]) {
+        for (const z of [-1.8,5.8]) {
+          k.box(.28,.23-base,.32,x,(.23+base)/2,z,stoneGrey);
+        }
+      }
+      for (const x of [-3.22,.94]) k.box(.16,2.87-base,.2,x,(2.87+base)/2,-5.87,ink);
+      panel(-1.24,.14,front+.014,4.38,2.51,0x88382b);
+      for (const x of [-3.28,-2.31,-1.11,.01,1.09,2.46]) panel(x,.14,front+.046,.074,2.52,0x63291f);
+      for (const x of [.1,2.57]) {
+        panel(x,.91,front+.075,.65,1.04,ink);
+        panel(x,1.04,front+.086,.47,.82,pane);
+      }
+      panel(-.17,3.69,front+.07,.77,1.13,ink);
+      panel(-.17,3.82,front+.09,.59,.91,pane);
+      panel(-1.12,5.25,front+.071,4.98,.17,ink);
+      // Floor and the pale rails wrap around the side facing the Strait.
+      k.box(2.34,.14,8.39,2.3,2.79,1.92,wood);
+      const side = (x: number, y: number, z: number, w: number, h: number, tint: number) =>
+        k.facet([v(x,y,z-w/2),v(x,y,z+w/2),v(x,y+h,z+w/2),v(x,y+h,z-w/2)],tint);
+      side(1.249,3.44,-.24,10.73,1.29,ink);
+      side(1.26,3.56,-.24,10.48,1,pane);
+      side(3.51,.95,2.31,5.11,.99,ink);
+      side(3.53,1.06,2.31,4.88,.73,pane);
+      for (const y of [2.95,3.82]) {
+        panel(2.32,y,front+.033,2.36,.1,wood);
+        side(3.51,y,1.91,8.43,.1,wood);
+      }
+      const pickets = k.low ? 12 : 29;
+      for (let i=0; i<=pickets; i++) side(3.54,2.97,-2.28+i*8.35/pickets,.063,.87,wood);
+      for (let i=0;i<=8;i++) panel(1.24+i*.277,2.96,front+.06,.058,.87,wood);
+      if (!k.low) {
+        for(const x of [-2.82,-2.07,-1.55,-.84]) {
+          panel(x,2.34,front+.07,.18,.22,cream);
+          panel(x,.43,front+.07,.18,.22,cream);
+        }
+        for(let i=0;i<19;i++)panel(-3.27+i*.227,2.87,front+.025,.058,2.4,red);
+      }
+      continue;
+    }
+    if (house.style === 'pier' || house.style === 'utility') {
+      const pier = house.style === 'pier', front = body[3], half = body[1], y = pier ? 2.47 : 2.87;
+      wall(body, y, pier ? 0xaeb4b2 : 0xe1dfdf);
+      if (pier) {
+        k.box(half*2+.38,.15,front*2+.41,0,y+.07,0,0x4a877c,{rx:.046});
+        panel(-.62,.12,front+.061,1.16,2.11,0x87bbbd);
+        // Freestanding board above the shallow green roof.
+        k.box(4.34,1.17,.13,0,y+.74,front-.12,sash);
+        for (const z of [front-.047,front-.196]) {
+          panel(-1.53,y+.46,z,.76,.52,0x35485c);
+          panel(.43,y+.71,z,2.44,.16,0x253b51);
+          panel(-.34,y+.44,z,.85,.13,0x253b51);
+        }
+      } else {
+        const width = half + .19, back = -front - .25, face = front + .25;
+        for (const side of [-1,1]) {
+          const x = width*side;
+          k.facet([v(0,y+.79,back),v(0,y+.79,face),v(x,y,face),v(x,y,back)],slate);
+          const z = side*front;
+          k.facet([v(-half,y,z),v(half,y,z),v(0,y+.79,z)],white);
+          panel(side*.66,.12,front+.049,1.28,2.28,0xbec5cd);
+        }
+        panel(0,2.32,front+.074,3,.14,white);
+      }
+      continue;
+    }
     if (house.style === 'store' || house.style === 'hill') {
       const shop = house.style === 'store', height = shop ? 3.92 : 5.65;
       const w = body[1], front = body[3], line = wing[3], reach = w+.29;
