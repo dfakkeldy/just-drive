@@ -80,18 +80,25 @@ function modelRects(){return Object.values(PH_PLACES).flatMap(p=>p.rects.map(r=>
 // The service drops of replaced buildings end on a model wall, below its top.
 const props=read(AREA+'props.json').serviceDrops,aimed=aimDrops(props);
 {
- // Refit only the bank-side roof. Keep the site used by the property survey
- // and reconnect its service drop to the corner of the reduced footprint.
+ // Keep the original survey for each adjusted roof and reconnect its service drop to the new wall corner.
  const refitted=site.fitRoofs([...retained]);
  const fit=refitted.filter(b=>!retained.has(b));
- assert.equal(fit.length,1);
- const roof=fit[0],surveyed=baked.find(b=>b.id===roof.id);
+ assert.deepEqual(fit.map(b=>b.id).sort((a,b)=>a-b),[664,762,1136,1517]);
+ const roof=fit.find(b=>b.id===1517), surveyed=baked.find(b=>b.id===roof.id);
  assert.deepEqual([roof.site.x,roof.site.y],[surveyed.x,surveyed.y]);
  assert.equal(roof.site.id,roof.id);
  assert.ok(roof.width<surveyed.width && roof.length<surveyed.length);
  assert.ok(roof.x<surveyed.x && roof.y<surveyed.y);
  const drops=props.map(d=>site.fitDrop(d));
- assert.deepEqual(drops.filter((d,i)=>d!==props[i]).map(d=>d.building),[roof.id]);
+ assert.deepEqual(drops.filter((d,i)=>d!==props[i]).map(d=>d.building).sort((a,b)=>a-b),[664,762,1136,1517]);
+ for (const b of fit) {
+   const drop=drops.find(d=>d.building===b.id), original=baked.find(v=>v.id===b.id);
+   assert.deepEqual([b.site.x,b.site.y,b.site.id],[original.x,original.y,original.id]);
+   assert.ok(b.footprint.some(([x,y])=>Math.hypot(drop.x-x,drop.y-y)<.001));
+   assert.deepEqual([drop.groundX,drop.groundY],[b.x,b.y]);
+ }
+ assert.ok(site.fitRoofs(refitted).every((b,i)=>b===refitted[i]),'preserve an existing fit');
+ assert.deepEqual(props.map(d=>site.fitDrop(d)),drops,'preserve its connections');
  const reconnected=drops.find(d=>d.building===roof.id);
  assert.ok(roof.footprint.some(([e,n])=>Math.hypot(e-reconnected.x,n-reconnected.y)<.001));
  const freshSite=new PortHawkesburySite(V);
@@ -211,7 +218,8 @@ const groundMap=(e,n)=>ground(e-V[0],V[1]-n);
 const poles=read(AREA+'props.json').poles.map(p=>[p.x,p.y]);
 const modern=readFileSync('web/src/main.ts','utf8');
 assert.match(modern,/hawkesburySite = ERA\.modern && AREA\.hawkesbury/);
-assert.match(modern,/new part\.PortHawkesbury\([^;]*mappedBuildings, drawnBuildings/);
+assert.match(modern,/new part\.PortHawkesbury\([^;]*mappedBuildings, drawnOrdinaryBuildings/);
+assert.match(modern,/new CrashSites\([^;]*hawkesbury\?\.facings/);
 // LOW takes a mean colour from the canvas. Its value has no bearing on mesh counts.
 globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},createLinearGradient:()=>({addColorStop(){}}),
  getImageData:()=>({data:new Uint8ClampedArray([255,255,255,255])})})})};

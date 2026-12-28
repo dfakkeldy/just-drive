@@ -14,6 +14,8 @@ import { frontBoxSolids, frontPoints, streetFronts, type FrontLand } from './por
 import { paintFronts } from './hawkesbury-industrial';
 import { granvilleFronts } from './hawkesbury-granville-fronts';
 import { granvilleHouses } from './hawkesbury-waterfront';
+import type { Facing } from './areas/wall-opening';
+import { measureFronts } from './hawkesbury-facings';
 import { reevesFronts } from './hawkesbury-shopfronts';
 import type { Building } from './buildings';
 import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
@@ -662,6 +664,7 @@ export class PortHawkesbury implements HandBuiltPlace {
   triangles = 0;
   /** Fixed walls share the cluster meshes but load independently of the five lot groups. */
   readonly wallTriangles: number;
+  readonly facings = new Map<number, Facing>();
   readonly built = new Map<GroupName, Built>();
   private pending: { name: GroupName; x: number; z: number; probes: { x: number; z: number }[]; box: number[]; laid: Partial<Record<string, LotLayout>> }[];
   private nextProbe = 0;
@@ -700,10 +703,12 @@ export class PortHawkesbury implements HandBuiltPlace {
     // Lots can join them later without an extra draw call.
     const west: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
     const east: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
-    reevesFronts(west, walls, terrain.exag, terrain.seaLevel);
-    granvilleFronts(west, walls, terrain.exag, terrain.seaLevel);
+    const westFaces = measureFronts(west, mark => {
+      reevesFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+      granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+    });
+    const eastFaces = measureFronts(east, mark => paintFronts(east, walls, terrain.exag, terrain.seaLevel, mark));
     granvilleHouses(west, site.waterfront, terrain.exag, terrain.seaLevel);
-    paintFronts(east, walls, terrain.exag, terrain.seaLevel);
     this.wallTriangles = 0;
     for (const [name,kit] of [['west',west],['east',east]] as const) {
       const panels = kit.parts.get(null);
@@ -713,6 +718,11 @@ export class PortHawkesbury implements HandBuiltPlace {
       mesh.geometry = merged(panels);
       mesh.visible = true;
       this.wallTriangles += tris(mesh.geometry);
+      // A later group appends to the same mesh. Keep the ranges relative
+      // to its first vertex even when the geometry object is replaced.
+      for (const {id, first, end} of name === 'west' ? westFaces : eastFaces) {
+        this.facings.set(id, { mesh, first, end });
+      }
       for (const geometry of panels) geometry.dispose();
     }
     this.triangles += this.wallTriangles;

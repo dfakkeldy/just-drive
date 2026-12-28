@@ -13,7 +13,7 @@ const elevations = [
   [629325.2,5052310.52,34,39,15.42,-90],
   [629489.06,5052300.26,105,79.74,25.18,0],
 ] as const;
-export function paintFronts(k: Kit, walls: readonly Building[], exag: number, sea: number) {
+export function paintFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
   let count = 0;
   const steel = 0x5a5d5e, white = 0xe5e3d9, dark = 0x383b3e, glass = 0x46555d;
   function panel(x: number, y: number, w: number, h: number, z: number, colour: number) {
@@ -31,6 +31,7 @@ export function paintFronts(k: Kit, walls: readonly Building[], exag: number, se
     const b=matches[0],floor=b.floorGround??b.ground;
     if (!Number.isFinite(floor+exag+sea+b.eave) || b.eave < (i===0 || i===4 ? 6.7 : i===5 || i===6 ? 2.9 : 4)) continue;
     const [e,n] = frameToMap({e:x,n:y,az:az+turn},0,(Math.abs(turn)===90?l:w)/2);
+    observe?.(b);
     k.atFloor({e,n,az:az+turn},sea+(floor-sea)*exag);
     count++;
     if (i===4) {

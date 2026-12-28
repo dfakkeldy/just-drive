@@ -18,7 +18,7 @@ const fronts = {
   lowOffice: [628378.94, 5052611.46, 23.82, 20.71, 26, -90],
 } satisfies Record<string, Front>;
 const pale = 0xebece5, ink = 0x33383a, grey = 0x747b80, red = 0x9b4037, glass = 0x476170;
-export function reevesFronts(k: Kit, walls: readonly Building[], exag: number, sea: number) {
+export function reevesFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
   // Floor heights come from the same companion file as the building mesh.
   // All trim stays close to the existing wall and within the roof overhang.
   const panel = (x: number, y: number, w: number, h: number, d: number, colour: number) => {
@@ -54,6 +54,7 @@ export function reevesFronts(k: Kit, walls: readonly Building[], exag: number, s
     const [e, n] = frameToMap({ e: b.x, n: b.y, az }, 0, (end ? b.length : b.width) / 2);
     const h = b.eave - .05, floor = b.floorGround ?? b.ground;
     if (!Number.isFinite(h + floor + sea + exag) || h < 2.5) continue;
+    observe?.(b);
     k.atFloor({ e, n, az }, sea + (floor - sea) * exag);
     drawn.push(name);
     if (name === 'office') {

@@ -5,8 +5,9 @@ import { frameToMap, v } from './site-kit';
 type Wall = [e: number, n: number, az: number, length: number, width: number, turn: number];
 const positions = {
   veranda: [627324.96,5052852.54,45,11.61,8.88,-90],
+  apartment: [627429.81,5052759.71,52.3,19.4,11.1,-90],
   green: [627551.18,5052575.36,151,19.51,12.73,180],
-  bank: [627633.84,5052466,148,23.9,17.6,180],
+  bank: [627630.34,5052463.74,148,23.2,13.98,180],
   inn: [627684.29,5052390.13,55,22.36,18.7,-90],
   hall: [627654.85,5052424.67,62,27.91,12.43,-90],
   red: [627830.32,5052301.33,38,23.07,22.62,90],
@@ -19,7 +20,7 @@ const positions = {
   blueShed: [628706.12,5051783.54,121,17.96,16.08,180],
 } satisfies Record<string, Wall>;
 const white = 0xf0eee3, shadow = 0x353a3b, slate = 0x4b5051, stone = 0xa19b91;
-export function granvilleFronts(k: Kit, walls: readonly Building[], exag: number, sea: number) {
+export function granvilleFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
   const drawn: string[] = [];
   const panel = (x: number, w: number, y: number, h: number, d: number, colour: number) =>
     k.facet([v(x-w/2,y,d),v(x+w/2,y,d),v(x+w/2,y+h,d),v(x-w/2,y+h,d)],colour);
@@ -66,6 +67,7 @@ export function granvilleFronts(k: Kit, walls: readonly Building[], exag: number
     if ((name==='inn' && b.eave<5.5) || (name==='twinGables' && b.eave<5.1)
         || (name==='blueShed' && b.eave<4.8)) continue;
     const point=frameToMap({e:b.x,n:b.y,az:az+turn},0,(end?b.length:b.width)/2);
+    observe?.(b);
     k.atFloor({e:point[0],n:point[1],az:az+turn},sea+(floor-sea)*exag);
     drawn.push(name);
     if(name==='veranda' || name==='blue'){
@@ -88,6 +90,20 @@ export function granvilleFronts(k: Kit, walls: readonly Building[], exag: number
         door(1.15,w/2-.76,white);
         if (b.eave > 4.65) for(const x of [-1.21,1.21]) window(x,.99,3.56,1.19);
       }
+    }else if(name==='apartment'){
+      panel(0,w,0,b.eave-.1,.107,0x8b8985);
+      for (const side of [-1,1]) {
+        window(side*2.83,1.72,.68,1.94,true);
+        window(side*2.81,.96,3.94,1.8);
+        k.box(.14,2.99,.14,side*1.72,1.54,.69,white);
+        door(.93,side*4.48,0xcfc4ac);
+      }
+      door(1.22,0,0xbaa382);
+      panel(0,1.08,3.29,1.97,.19,0xe9e1d1);
+      panel(0,.9,4.09,.91,.235,0x405761);
+      k.box(3.91,.21,1.01,0,3.07,.38,white);
+      for (const y of [3.19,4.17]) k.box(3.92,.102,.107,0,y,.815,white);
+      for (let i=-10;i<=10;i++) panel(i*.187,.062,3.23,.91,.846,white);
     }else if(name==='inn'){
       panel(0,w,0,5.51,.102,white);
       for(const u of [-7.84,-5.66,-3.58,3.58,5.66,7.84]){

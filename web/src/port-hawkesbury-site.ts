@@ -471,26 +471,36 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 }
 
 // ---- the site ------------------------------------------------------------------------------------------------------
-// The old rectangle on the embankment takes in part of the tree belt. The
-// smaller roof, its collision box and the service drop use the same corners.
-const bendRoof = { e: 627370.8, n: 5053610.35, az: 126 };
-function behindTheBend(b: Building): Building {
-  if (b.site || b.buildingId !== undefined || b.kind !== 'house' ||
-    Math.hypot(b.x - 627375.35, b.y - 5053612.81) > .25 || Math.abs(b.width - 12.33) > .05) return b;
-  const length = 13.8, width = 7.3;
-  const footprint = [[1, -1], [-1, -1], [-1, 1], [1, 1]]
-    .map(([u, v]) => toMap(bendRoof, u * length / 2, v * width / 2));
-  return { ...b, footprint, x: bendRoof.e, y: bendRoof.n, axisDeg: bendRoof.az, length, width,
-    site: { ...b, footprint } };
+// Keep the survey centre for styling and mail. The drawing, solid,
+// service corner and vegetation clearance follow the measured roof.
+const setbacks = [
+  { x:627375.35, y:5053612.81, l:18.49, w:12.33, bearing:117, kind:'house',
+    e:627370.8, n:5053610.35, az:126, length:13.8, width:7.3, corner:1 },
+  { x:627432, y:5052760.25, l:18, w:17.5, bearing:90, kind:'large',
+    e:627429.81, n:5052759.71, az:52.3, length:19.4, width:11.1, corner:3, bottom:6.94 },
+  { x:627633.84, y:5052466, l:23.9, w:17.6, bearing:148, kind:'large',
+    e:627630.34, n:5052463.74, az:148, length:23.2, width:13.98, corner:2, bottom:8.37 },
+  { x:628247.62, y:5052096.19, l:11.49, w:8.69, bearing:26, kind:'house',
+    e:628245.61, n:5052091.96, az:26, length:11.49, width:8.69, corner:2, bottom:13.06 },
+] as const;
+
+function refitRoof(b: Building): Building {
+  if (b.site || b.buildingId !== undefined || b.shape) return b;
+  const roof = setbacks.find(r => b.kind===r.kind && Math.hypot(b.x-r.x,b.y-r.y)<.25 &&
+    Math.abs(b.width-r.w)<.05 && Math.abs(b.length-r.l)<.05 && Math.abs(b.axisDeg-r.bearing)<.1);
+  if (!roof) return b;
+  const {length,width} = roof;
+  const footprint = [[1,-1],[-1,-1],[-1,1],[1,1]].map(([u,v]) => toMap(roof,u*length/2,v*width/2));
+  const base = 'bottom' in roof ? Math.min(b.foundationGround ?? b.ground,roof.bottom) : b.foundationGround;
+  return { ...b, footprint, x:roof.e, y:roof.n, axisDeg:roof.az, length, width,
+    foundationGround:base, site:{ ...b, footprint } };
 }
 
 export class PortHawkesburySite {
   readonly clear: number[][] = [];
   streetWalls: readonly Solid[] = [];
-  /** Survey identity stays on the original site. Use the smaller outline for
-   * the drawn walls, collision and vegetation clearance. */
   waterfront: ReturnType<typeof waterfrontHouses> = [];
-  private relocated = new Set<number>();
+  private relocated = new Map<number, { building: Building; point: P2 }>();
   fitRoofs(list: Building[]): Building[] {
     if (!this.waterfront.length) {
       this.waterfront = waterfrontHouses(list);
@@ -505,15 +515,20 @@ export class PortHawkesburySite {
     }
     this.relocated.clear();
     return list.map(b => {
-      const fit = behindTheBend(b);
-      if (fit !== b) this.relocated.add(b.id);
+      const fit = refitRoof(b);
+      if (fit.site) {
+        const roof = setbacks.find(r => r.e===fit.x && r.n===fit.y);
+        if (roof) this.relocated.set(b.id, { building:fit, point:fit.footprint[roof.corner] });
+      }
       return fit;
     });
   }
   fitDrop<T extends { building: number; x: number; y: number; groundX: number; groundY: number }>(d: T): T {
-    if (!this.relocated.has(d.building) || Math.hypot(d.groundX - 627375.35, d.groundY - 5053612.81) > .25) return d;
-    const [x, y] = toMap(bendRoof, -6.9, -3.65);
-    return { ...d, x, y, groundX: bendRoof.e, groundY: bendRoof.n };
+    const found = this.relocated.get(d.building);
+    if (!found) return d;
+    const {building, point:[x,y]} = found;
+    if (!building.site || Math.hypot(d.groundX-building.site.x,d.groundY-building.site.y)>.25) return d;
+    return { ...d, x, y, groundX:building.x, groundY:building.y };
   }
   readonly solids: Solid[] = [];
   readonly centre: { x: number; z: number };

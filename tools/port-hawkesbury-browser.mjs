@@ -63,15 +63,18 @@ for(const url of urls){
     // What is drawn: the clusters' shared meshes (a pattern, the paint, LOW's baked vehicles; desktop's instanced types).
     const drawn=[];h.group.traverse(o=>{if(o.isMesh&&o.visible&&o.parent.visible)drawn.push({name:o.name,instanced:!!o.isInstancedMesh,count:o.isInstancedMesh?o.count:1,map:!!o.material.map,triangles:o.geometry.attributes.position?.count/3||0});});
     const walls=h.wallTriangles;
+    const fixed=[...h.facings.values()];
+    const attached=fixed.filter(({mesh,first,end})=>mesh.visible&&first>=0&&end>first&&end<=mesh.geometry.attributes.position.count).length;
     const modelTriangles=[...h.clusters.values()].flatMap(c=>[...c.models.values()]).reduce((q,m)=>q+(m.geometry.attributes.position?.count??0)/3,0);
     const lotDecals=[...h.built.values()].reduce((q,b)=>q+(b.decal?.attributes.position.count??0)/3,0);
-    return {groups,meshes,triangles:triangles+walls,walls,merged:modelTriangles+lotDecals,cars,counted:h.triangles,keepers:h.group.children.filter(c=>c.isMesh&&c.name.startsWith('ph-keeper')).length,solids:h.site.solids.length,drawn};})()`);
+    return {groups,meshes,attached,triangles:triangles+walls,walls,merged:modelTriangles+lotDecals,cars,counted:h.triangles,keepers:h.group.children.filter(c=>c.isMesh&&c.name.startsWith('ph-keeper')).length,solids:h.site.solids.length,drawn};})()`);
    console.log(name,'measured',JSON.stringify(state));
    const c=CEILING[level];
    assert.deepEqual(Object.keys(state.groups).sort(),[...GROUPS].sort());
    for(const [g,s] of Object.entries(state.groups))assert.ok(s.meshes>=1&&s.meshes<=5,`${g}: one mesh per pattern (${s.meshes})`);
    assert.ok(state.triangles<=c.triangles,`${level} triangles ${state.triangles} > ${c.triangles}`);
    assert.ok(state.meshes<=c.meshes,`${level} meshes ${state.meshes}`);
+   assert.equal(state.attached,30,'each street front still belongs to its wall after all lots join');
    assert.equal(state.counted,state.merged,'the shared meshes and lot decals must include every fixed wall once');
    assert.equal(state.counted,state.triangles);assert.equal(state.keepers,0,'the shader keepers go once their materials are in use');
    // Built groups share their cluster's meshes: two clusters, each at most one mesh per pattern, the paint and the vehicles.

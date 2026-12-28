@@ -132,6 +132,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const lots: LotPaint[] = [], sites: Site[] = [], surfaces: PaintShape[] = [], signs: ObservedRoadSign[] = [];
   const lamps: Lamp[] = [], trees: Planting[] = [], buriedServices = new Set<number>();
   const corner = sydneyCorner(source,village);
+  let granville = false;
+  const hasSydney = !!corner || !!matchPieces(sydney,source);
   const roads = corner ? source.map(r => r===corner.road ? corner.updated : r) : source;
   if (corner) sites.push(corner.clearing);
   const replacedWalks = new Set<number>();
@@ -160,7 +162,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     return cell[k] === 1;
   }
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
-  for (const street of corner ? [...streets, sydney] : streets) {
+  for (const street of hasSydney ? [...streets, sydney] : streets) {
     const pieces = matchPieces(street, roads);
     if (!pieces) continue;
     const pts = pieces.flatMap((p, i) => i ? p.pts.slice(1) : p.pts);
@@ -176,6 +178,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (profile) {
       const forward = roads.find(r => r.id === pieces[0].id) === pieces[0];
       field.add(pts, along, profile, forward ? 1 : -1);
+      if (street.name === 'Granville Street') granville = true;
       let from = 0;
       for (const p of pieces) {
         const to = from + p.pts.slice(1).reduce((m, v, i) => m + dist(v, p.pts[i]), 0);
@@ -564,14 +567,14 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     // The waterfront park does not have a stop in the through lane. Keep
     // the two signs on Prince. At wider intersections, place the posts on
     // the verge using the survey instead of the old three-metre offset.
-    if (!corner) return [...known, ...signs];
+    if (!granville) return [...known, ...signs];
     const adjusted: ObservedRoadSign[] = [];
     for (const entry of known) {
       if (entry.road !== 'Granville Street') { adjusted.push(entry); continue; }
       const [e,n] = entry.at;
       if (entry.kind === 'stop' && e === 627238.35 && n === 5053181.99) continue;
       const at: Point | undefined =
-        e === 628119.58 && n === 5052138.57 ? [628161.38,5052128] :
+        e === 628119.58 && n === 5052138.57 ? (hasSydney ? [628161.38,5052128] : [628118.92,5052133.44]) :
         e === 627746.62 && n === 5052341.54 ? [627745.99,5052330.71] :
         e === 628632.19 && n === 5051904.35 ? [628641.87,5051889.15] :
         e === 628169.06 && n === 5052131.46 ? [628169.1,5052126.32] :
