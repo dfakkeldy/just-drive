@@ -98,6 +98,12 @@ function checkBakedGround(features){
 checkBakedGround(PT_FEATURES);
 check(kit.parts);
 assert.deepEqual(kit.group.children.map(m=>m.name),['boxes','pipe','dam caps'],'three batches, one draw each');
+const caps = kit.group.children.find(mesh => mesh.name === 'dam caps');
+assert.equal(caps.material.vertexColors, true);
+assert.equal(caps.material.color.getHex(), 0x858477);
+assert.equal(caps.geometry.attributes.color.count, caps.geometry.attributes.position.count);
+assert.equal(caps.geometry.attributes.color.normalized, true);
+assert.ok(caps.geometry.attributes.color.array.every(value => value === 255));
 assert.deepEqual(Object.fromEntries([...new Set(PT_FEATURES.map(f=>f.kind))].map(k=>[k,PT_FEATURES.filter(f=>f.kind===k&&expectedIds.has(f.id)).length])),{conveyor:44,fence:19,gate:2,dam:10,culvert:51,pier:6,pipeline:2},'pinned placed kinds');
 // Inspect the actual matrices and complete box/ring envelopes, not only planner output.
 let instances=0,triangles=0;

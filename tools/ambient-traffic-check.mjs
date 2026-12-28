@@ -27,6 +27,22 @@ function cases({ AmbientTraffic }, THREE) {
   const out = {};
   const check = (name, fn) => { out[name] = fn(); };
 
+  check('junction signal', () => {
+    for (const low of [false, true]) {
+      const t = make(straight(1000), low);
+      const car = start(t, t.paths[0], 120);
+      const player = { x: 22, z: -85, speed: 0 };
+      let red = true;
+      t.signals = { stopDistance: (_x, z, _fx, fz) => red && fz < -.95 && z >= -160 ? z + 160 : Infinity };
+      run(t, player, 1200);
+      if (car.speed > .01 || Math.abs(car.along - 157) > .12) throw Error('traffic missed a red light');
+      red = false;
+      run(t, player, 480);
+      if (car.along < 166 || car.speed < 5) throw Error('traffic failed to move on green');
+    }
+    return true;
+  });
+
   check('pool', () => {
     for (const low of [false, true]) { const t = make(straight(1000), low); if (t.cars.length !== (low ? 2 : 4)) throw Error(`pool: ${t.cars.length} cars on ${low ? 'LOW' : 'desktop'}`); }
     return 'desktop 4, LOW 2';
@@ -395,6 +411,7 @@ console.log('PASS ' + JSON.stringify(base));
 
 if (process.argv.includes('--mutations')) {
   const mutants = [
+    ['ignore a red light', 'if (line < Infinity) target =', 'if (false) target ='],
     ['spawn in view (pop-in)', 'if (y === null || this.inView(pose.x, y, pose.z)) continue;', 'if (y === null) continue;'],
     ['no 100 m spawn rule', 'if (far > 600 || far <= 100 ||', 'if (far > 600 ||'],
     ['no 600 m spawn rule', 'if (far > 600 || far <= 100 ||', 'if (far <= 100 ||'],

@@ -1282,7 +1282,7 @@ validatePack(glencoePack);
 // and every overlapping area pair must retain its shared building membership (so deletions fail CI too).
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
-  'cansocauseway:pointtupper': 182,
+  'cansocauseway:pointtupper': 183,
   'judique:porthood': 42,
   'mabou:porthood': 90,
   'pointtupper:westbay': 2,
@@ -2455,7 +2455,9 @@ if (fs.existsSync(`${glTerrain}/manifest.json`) && fs.existsSync(`${glTerrain}/b
     'mabou:porthood': 78,
     'cansocauseway:judique': 20,
     'judique:westbay': 125,
-    'cansocauseway:pointtupper': 415,
+    // A Reeves Street outbuilding now has an observed look in both packs.
+    // Keep every one of the 597 paired sites under test.
+    'cansocauseway:pointtupper': 597 - EXPECTED_SHARED_MIN['cansocauseway:pointtupper'],
     'pointtupper:westbay': 94,
   };
   const areaDirs = [

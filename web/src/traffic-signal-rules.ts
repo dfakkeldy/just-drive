@@ -66,7 +66,9 @@ export function signalGap(signals: SignalHook | null, x: number, z: number, head
   return stop >= speed * speed / 16 ? stop : Infinity;
 }
 
-type Layout = typeof observed.junctions[keyof typeof observed.junctions];
+/** The bar's normal points back up the incoming lanes. */
+export type StopBar = { road: string; east: number; north: number; dx: number; dz: number; halfWidth: number };
+export type SignalLayout = typeof observed.junctions[keyof typeof observed.junctions] & { stopBars?: StopBar[] };
 export interface SignalFace {
   x: number; z: number; heading: number; height: number; phase: 0 | 1; junction: SignalJunction;
 }
@@ -75,10 +77,10 @@ export interface SignalFace {
 /** The mark of the land tool on a road piece that has the surveyed width of Reeves Street. */
 export const MEASURED_STREET = 'width:Reeves Street';
 
-export function observedPoles(junction: SignalJunction, village: readonly [number, number]) {
-  const layout: Layout | undefined = observed.junctions[junction.id as keyof typeof observed.junctions];
+export function observedPoles(junction: SignalJunction, village: readonly [number, number], override?: SignalLayout) {
+  const layout = override ?? observed.junctions[junction.id as keyof typeof observed.junctions];
   if (!layout) return;
-  const heading = (way: string) => Math.PI - layout.facing[way as keyof Layout['facing']] * Math.PI / 180;
+  const heading = (way: string) => Math.PI - layout.facing[way as keyof SignalLayout['facing']] * Math.PI / 180;
   return layout.poles.map(p => {
     const x = p.east - village[0], z = village[1] - p.north;
     const face = (way: string, height: number, angle: number, distance = 0.3): SignalFace => ({

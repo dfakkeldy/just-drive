@@ -156,13 +156,13 @@ export class Props {
     return [...this.activeMail.map(p => ({ ...p, radius: RAIL_PROP_RADII.mailbox })), ...this.sites.map((p, i) => ({ ...p, radius: this.data.communityBoxes[i].modules * RAIL_PROP_RADII.communityModule + RAIL_PROP_RADII.communityClear })), ...this.sourcePoles.map(p => ({ ...p, radius: RAIL_PROP_RADII.pole }))];
   }
 
-  constructor(data: unknown, private readonly village: [number, number], private readonly terrain: Terrain, excludes?: (east: number, north: number) => boolean, poleMoves: readonly {index:number;from?:readonly number[];to:readonly number[]}[] = [], splitLines: ReadonlyMap<number, string> = new Map(), poleExcludes?: (east: number, north: number) => boolean, retiredMail?: ReadonlySet<number>) {
+  constructor(data: unknown, private readonly village: [number, number], private readonly terrain: Terrain, excludes?: (east: number, north: number) => boolean, poleMoves: readonly {index:number;from?:readonly number[];to:readonly number[]}[] = [], splitLines: ReadonlyMap<number, string> = new Map(), poleExcludes?: (east: number, north: number, road: number) => boolean, retiredMail?: ReadonlySet<number>) {
     freezeLocalTransform(this.group);
     const parsed = parse(data);
     // New packs cannot put roadside clutter or mail targets inside these quiet places.
     // The cemetery check reports conflicts in the baked source; no coordinates are moved.
     const keep = (p: Position) => !excludes?.(p.x, p.y);
-    const keepPole = (p: Position) => keep(p) && !poleExcludes?.(p.x, p.y);
+    const keepPole = (p: Pole) => keep(p) && !poleExcludes?.(p.x, p.y, p.road);
     // Sidewalk pole moves name source pole indices, so pair each move with its pole before the quiet-place filter.
     // A move applies only to the pole it was baked for: a land change without a sidewalk rebake leaves poles in place.
     const fits=(m:{index:number;from?:readonly number[]})=>{const p=parsed.poles[m.index];return !!p&&(!m.from||Math.hypot(p.x-m.from[0],p.y-m.from[1])<=.01);};

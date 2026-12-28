@@ -3,7 +3,7 @@ import { inPortHawkesbury } from './port-hawkesbury-mail';
 import { AREA_VILLAGE_CENTRES, canonicalBuildingKind, isSharedBuildingPosition } from './shared-buildings';
 
 /**
- * Per-building look overrides observed from dash-cam passes, keyed by surveyed building ID
+ * Per-building looks from driving footage and street-level references, keyed by surveyed building ID
  * and anchored by map position (EPSG:2961) so a rebake cannot attach an override to the wrong house.
  * Public data only: road names, game building IDs and map coordinates; no civic numbers or personal names.
  */
@@ -71,7 +71,7 @@ export interface PropertyLookResult {
 }
 
 /**
- * Apply dash-cam look overrides to an area's drawn buildings and styles.
+ * Apply observed look overrides to an area's drawn buildings and styles.
  * Verifies each override against its anchored survey position so a rebake never paints the wrong building.
  * Never alters property IDs, footprints, positions, or un-overridden buildings.
  */

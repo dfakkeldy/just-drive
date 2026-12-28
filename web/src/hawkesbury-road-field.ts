@@ -1,0 +1,118 @@
+import type { Site, SiteSurface } from './terrain';
+
+type Point = [number, number];
+/** Each section gives the two pavement edges in metres right of the mapped line. */
+export type Section = [station: number, left: number, right: number];
+export type Profile = {
+  edges: Section[];
+  curbs: readonly [number, number][];
+  wear: readonly [number, number][];
+  highway?: boolean;
+  plain?: boolean;
+  plainFrom?: number;
+};
+type Segment = {
+  x: number; z: number; dx: number; dz: number; len: number;
+  along: number; profile: Profile; direction: number;
+};
+
+export function edgesAt(profile: Profile, m: number): [number, number] {
+  const { edges } = profile;
+  let i = 1;
+  while (i < edges.length - 1 && edges[i][0] < m) i++;
+  const [start, l, r] = edges[i - 1], [end, left, right] = edges[i];
+  const t = Math.max(0, Math.min(1, (m - start) / (end - start)));
+  return [l + t * (left - l), r + t * (right - r)];
+}
+
+const cell = (i: number, j: number) => i * 65536 + j;
+
+/** A single spatial index for the whole town. Only nearby segments are tested at each land sample.
+ * Keep the original elevations, intersection links and road IDs. */
+export class StreetField implements Site {
+  drawCurbs = false;
+  readonly roadField = false;
+  readonly roadPaint = true;
+  readonly maxTexel = 2;
+  readonly box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  private cells = new Map<number, Segment[]>();
+  constructor(private village: readonly [number, number]) {}
+
+  add(pts: Point[], distances: number[], profile: Profile, direction: number) {
+    const extent = Math.max(...profile.edges.flatMap(([, l, r]) => [-l, r])) + 2;
+    for (let k = 1; k < pts.length; k++) {
+      const x = pts[k - 1][0] - this.village[0], z = this.village[1] - pts[k - 1][1];
+      const u = pts[k][0] - this.village[0], v = this.village[1] - pts[k][1];
+      const len = distances[k] - distances[k - 1];
+      if (distances[k] < profile.edges[0][0] || distances[k - 1] > profile.edges.at(-1)![0]) continue;
+      const seg = { x, z, dx: (u - x) / len, dz: (v - z) / len, len, profile, along: distances[k - 1], direction };
+      const l = Math.min(x, u) - extent, r = Math.max(x, u) + extent;
+      const top = Math.min(z, v) - extent, bottom = Math.max(z, v) + extent;
+      this.box[0] = Math.min(this.box[0], l); this.box[2] = Math.max(this.box[2], r);
+      this.box[1] = Math.min(this.box[1], top); this.box[3] = Math.max(this.box[3], bottom);
+      for (let i = Math.floor(l / 16); i <= Math.floor(r / 16); i++) {
+        for (let j = Math.floor(top / 16); j <= Math.floor(bottom / 16); j++) {
+          const key = cell(i, j);
+          if (!this.cells.has(key)) this.cells.set(key, []);
+          this.cells.get(key)!.push(seg);
+        }
+      }
+    }
+  }
+
+  height(_x: number, _z: number, y: number) { return y; }
+
+  /** Keep both old and new roots out of the measured asphalt. The grass
+   * verge beyond the edge and unrelated roads keep their own trees. */
+  excludesTree(e: number, n: number) {
+    const surface = this.surface(e - this.village[0], this.village[1] - n);
+    return !!surface && surface.dist <= surface.half + .15;
+  }
+
+  affectsTile(x: number, z: number, size: number) {
+    for (let i = Math.floor(x / 16); i <= Math.floor((x + size) / 16); i++) {
+      for (let j = Math.floor(z / 16); j <= Math.floor((z + size) / 16); j++) {
+        if (this.cells.has(cell(i, j))) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Only the streets in this survey use the curbed drawing class. Keep the
+   * distance field, pavement texture and weather shared with the rest of town. */
+  applyGround(material: { fragmentShader: string }) {
+    const kind = 'float rkind = mod(rflags, 16.0);';
+    const shoulder = '    albedo = mix(albedo, gravel, shoulder * 0.85';
+    const source = material.fragmentShader;
+    if (!source.includes(kind) || !source.includes(shoulder)) return;
+    material.fragmentShader = source
+      .replace(kind, kind + '\n  bool curb = rkind == 14.0 || rkind == 15.0;\n  if (curb) rkind = 16.0 - rkind;')
+      .replace(shoulder, '    if (curb) shoulder = 0.0;\n' + shoulder);
+  }
+
+  surface(x: number, z: number): SiteSurface | null {
+    const near = this.cells.get(cell(Math.floor(x / 16), Math.floor(z / 16)));
+    if (!near) return null;
+    let best = Infinity, found: Segment | undefined, m = 0, offset = 0;
+    for (const seg of near) {
+      const a = x - seg.x, b = z - seg.z;
+      const t = a * seg.dx + b * seg.dz;
+      const clamped = Math.max(0, Math.min(t, seg.len));
+      const d2 = (a - clamped * seg.dx) ** 2 + (b - clamped * seg.dz) ** 2;
+      if (d2 >= best) continue;
+      const station = seg.along + clamped, profile = seg.profile;
+      // Reject extensions beyond a measured end, including at side streets.
+      if (seg.along + t < profile.edges[0][0] || seg.along + t > profile.edges.at(-1)![0]) continue;
+      best = d2; found = seg; m = station;
+      offset = b * seg.dx - a * seg.dz;
+    }
+    if (!found) return null;
+    const [l, r] = edgesAt(found.profile, m);
+    const signedDist = found.direction * (offset - (l + r) / 2), dist = Math.abs(signedDist), half = (r - l) / 2;
+    if (dist > half + 1.5 || best > (Math.max(-l, r) + 1.5) ** 2) return null;
+    const curb = this.drawCurbs && found.profile.curbs.some(([a, b]) => a <= m && m <= b);
+    const wornAsphalt = found.profile.wear.some(([a, b]) => a <= m && m <= b);
+    return { kind: found.profile.highway ? 1 : 2, half, dist, signedDist, replaceRoad: true,
+      plainPaint: found.profile.plain || m >= (found.profile.plainFrom ?? Infinity), curb, wornAsphalt };
+  }
+}
