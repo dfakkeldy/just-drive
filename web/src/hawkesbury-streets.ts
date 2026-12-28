@@ -200,6 +200,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     if (street.name === 'Pine Ridge Drive') {
       if (pieces[1].kind === 3) sites.push(pavedSection(pieces[1], village));
+      // The overhead line ends at the upper subdivision. On the last
+      // section, ground cabinets and stand-alone streetlights take over.
+      buriedServices.add(pieces[2].id);
       sites.push(pineRidgeField(village, lamps, lots));
       for (let x = 628158; x <= 628320; x += 2) for (let y = 5053244; y <= 5053326; y += 2) lawnAt(x, y, true);
     }
@@ -228,13 +231,13 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       return point(s, right);
     }
     if (street.name === 'MacSween Street') {
-      pierCrossing(roads, surfaces, lots, low);
-      // Keep both crossbucks, the stop and its advance warning on the
-      // verge even where the parking apron joins the through lane.
-      atPier.set('627495.76,5052553.28', at(31.5,3.88));
-      atPier.set('627508.33,5052566.06', at(44.66,-3.94));
-      atPier.set('627504.57,5052561.39', at(44.32,-3.94));
-      atPier.set('627540.08,5052600.26', at(94.8,-3.95));
+      if (pierCrossing(roads, onLine, surfaces, lots, low, village, walls)) {
+        // Keep the crossbucks, stop and warning off the wider pavement.
+        atPier.set('627495.76,5052553.28', at(31.5,3.88));
+        atPier.set('627508.33,5052566.06', at(44.66,-3.94));
+        atPier.set('627504.57,5052561.39', at(44.32,-3.94));
+        atPier.set('627540.08,5052600.26', at(94.8,-3.95));
+      }
       // The park entrance has a red crossing with white bars.
       for (let i=0; i<9; i++) {
         const m = 744.9 + i*1.13;

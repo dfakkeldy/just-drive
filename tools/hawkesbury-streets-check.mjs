@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { mergeGeometries } from '../web/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Buildings } from '../web/src/buildings.ts';
+import { harmonizeSharedBuildings } from '../web/src/shared-buildings.ts';
+import { Buildings, applyBuildingFoundations, readBuildingStyles } from '../web/src/buildings.ts';
 import { BuildingSolids, clearBuildingsForRoads } from '../web/src/building-solids.ts';
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
@@ -145,6 +146,7 @@ assert.equal(build(pine.slice(1)).surfaces.length, 0, 'missing first piece');
 assert.equal(build(pine.map(p => ({ ...p, name: 'Other' }))).surfaces.length, 0);
 assert.equal(build(pine.map(p => ({ ...p, bridge: true }))).surfaces.length, 0);
 const forward = build(pine), reversed = pine.map(p => ({ ...p, pts: [...p.pts].reverse() }));
+assert.deepEqual([...forward.buriedServices],[pine[2].id],'keep overhead poles on the lower two sections');
 assert.ok(forward.surfaces.length > 0 && forward.lots.length > 0);
 const reverse = build(reversed);
 assert.deepEqual(reverse.surfaces, forward.surfaces);
@@ -161,6 +163,97 @@ assert.equal(railOffset(pine[0], 1), 4.2);
 assert.equal(pine[0].guardrailRuns, undefined);
 assert.equal(forward.sites[0].surface(a[0] - first[0], first[1] - a[1]).paveGravel, true);
 assert.ok(build(pine, true).surfaces.length < forward.surfaces.length);
+// Exercise the same rendered box, floor and wire datum as the game. Roof
+// heights are in metres above the floor even when hills are exaggerated.
+async function checkServiceDrops(land, load, village, roads, pack) {
+  const source = readFileSync(land + '/buildings.json','utf8');
+  const {buildings} = JSON.parse(source);
+  await applyBuildingFoundations(buildings, source, load('building-foundations'));
+  const base = readBuildingStyles(load('building-styles'));
+  const site = new PortHawkesburySite(village);
+  const active = applyPropertyLookPack(pack, site.fitRoofs(site.buildings(buildings)), base);
+  const styles = {...base, ...active.styles};
+  const shared = harmonizeSharedBuildings(active.buildings, styles, roads, new Set(Object.keys(active.styles)));
+  const faces = clearBuildingsForRoads(shared?.buildings ?? active.buildings, village, roads);
+  const roofs = site.dropRoofs(faces, buildings, active.styles);
+  assert.equal(site.dropRoofs(faces, buildings).size, 0, 'no look adjustments when looks are off');
+  const affected = new Set([326,337,708,719,733,744,1112,1235,1259,1262,1266,1267,1271,1279,1285,1297,1391,2456,2488]);
+  const tri = new THREE.Triangle(), nearest = new THREE.Vector3();
+  let checked = 0;
+  for (const original of load('props').serviceDrops) {
+    const b = roofs.get(original.building)?.drawn;
+    if (!b) continue;
+    const d = site.fitDrop(original, roofs);
+    if (affected.has(b.id)) {
+      assert.notEqual(d, original);
+      affected.delete(b.id);
+    }
+    const elsewhere = {...original, groundX:original.groundX + 30};
+    assert.equal(site.fitDrop(elsewhere,roofs), elsewhere, 'a reused ID cannot change another connection');
+    const fixed = {...original, ground:null};
+    assert.equal(site.fitDrop(fixed,roofs), fixed, 'keep hand-built connections');
+    for (const scale of [1, 1.5, 3]) {
+      const geometry = new Buildings([b], village, scale, 0, shared?.styles ?? styles).mesh.geometry;
+      const pos = geometry.attributes.position;
+      const end = new THREE.Vector3(d.x - village[0], d.ground * scale + d.height, village[1] - d.y);
+      let gap = Infinity;
+      for (let i = 0; i < pos.count; i += 3) {
+        tri.a.fromBufferAttribute(pos,i);
+        tri.b.fromBufferAttribute(pos,i+1);
+        tri.c.fromBufferAttribute(pos,i+2);
+        gap = Math.min(gap, tri.closestPointToPoint(end, nearest).distanceTo(end));
+      }
+      geometry.dispose();
+      assert.ok(gap < .02, 'wire misses building ' + b.id + ' by ' + gap + ' m at scale ' + scale);
+    }
+    checked++;
+  }
+  assert.equal(affected.size, 0);
+  assert.ok(checked > 500);
+  console.log('Checked', checked, 'electrical connections at three hill settings');
+}
+
+function checkFrontages(kit, village, poles, buildings, fixed) {
+  const obstacles = [...kit.walls,...fixed];
+  const moved = new Map(kit.movePoles(poles).map(q=>[q.index,q.to]));
+  const offset = (e,n,x,y) => Math.hypot(e-x,n-y);
+  for (const [i,pole] of poles.entries()) {
+    if (kit.buriedServices.has(pole.road)) continue;
+    const [e,n] = moved.get(i) ?? [pole.x,pole.y];
+    if (offset(e,n,628100,5052900)>3000) continue;
+    obstacles.push({x:e-village[0],z:village[1]-n,half:.14,halfWidth:.14,heading:0});
+    if (!moved.has(i)) continue;
+    for (const b of buildings) {
+      const u=e-b.x, v=n-b.y;
+      if (Math.abs(u)+Math.abs(v)>b.length+b.width+1) continue;
+      const a=b.axisDeg*Math.PI/180, s=Math.sin(a), c=Math.cos(a);
+      const gap=Math.hypot(Math.max(0,Math.abs(u*s+v*c)-b.length/2), Math.max(0,Math.abs(u*c-v*s)-b.width/2));
+      assert.ok(gap>.23,'pole '+i+' inside building '+b.id);
+    }
+  }
+  // Use the actual apron polygons. Leave room for the car through the
+  // verge, including the landing approach next to the rail cabinet.
+  const mid = ([x,y],[u,v])=>[(x+u)/2,(y+v)/2];
+  const approaches = [[627278.25,5053202.5],[628519.68,5052297.74],[628713.74,5052217.43],
+    [628804.94,5052178.09],[627495.32,5052557.95],[627501.66,5053001.22],[627559.93,5052895.13]];
+  for (const [e,n] of approaches) {
+    const matches = kit.lots.filter(q=>q.ring.length===4 && offset(e,n,...mid(...q.ring))<.04);
+    assert.equal(matches.length,1,'driveway at '+e);
+    const [a,b,c,d] = matches[0].ring;
+    const [x,y] = mid(a,b),[u,v] = mid(c,d),length=offset(x,y,u,v);
+    for(let m=0;m<=Math.min(9,length);m+=.2){
+      const cx=x+(u-x)*m/length-village[0], cz=village[1]-y-(v-y)*m/length;
+      for(const q of obstacles) {
+        const dx=cx-q.x,dz=cz-q.z;
+        if (Math.abs(dx)+Math.abs(dz)>2*(q.half+q.halfWidth+1))continue;
+        const s=Math.sin(q.heading),c=Math.cos(q.heading);
+        const dist=Math.hypot(Math.max(0,Math.abs(dx*s-dz*c)-q.half),Math.max(0,Math.abs(dx*c+dz*s)-q.halfWidth));
+        assert.ok(dist>1.04,'blocked driveway at '+e+', '+n+' near '+m+' m');
+      }
+    }
+  }
+}
+
 const land = 'data/baked/areas/pointtupper';
 if (existsSync(land + '/roads.json')) {
   const load = name => JSON.parse(readFileSync(land + '/' + name + '.json', 'utf8'));
@@ -171,6 +264,7 @@ if (existsSync(land + '/roads.json')) {
     const walls = load('buildings').buildings;
     const place = new PortHawkesburySite(village);
     const pack = JSON.parse(readFileSync('web/src/property-looks/pointtupper.json','utf8'));
+    if (!low) await checkServiceDrops(land,load,village,data.roads,pack);
     const styled = applyPropertyLookPack(pack, walls);
     const services = load('props').serviceDrops;
     const serving = filterGoneServiceDrops(services, styled.goneIds);
@@ -193,6 +287,8 @@ if (existsSync(land + '/roads.json')) {
     }
     const before = [place.clear.length, place.solids.length];
     const fitted = place.fitRoofs(walls);
+    checkFrontages(kit,village,load('props').poles,
+      clearBuildingsForRoads(fitted.filter(b=>!styled.goneIds.has(b.id)), village, data.roads), place.solids);
     const spots = place.waterfront;
     assert.equal(spots.length, 7);
     assert.equal(spots.filter(h=>h.style==='birch').length,1);
@@ -363,6 +459,23 @@ if (existsSync(land + '/roads.json')) {
     assert.equal(rail(noTrack).length,0,'skip a missing track');
     const missingStreet = townStreets(data.roads.filter(r=>r.name!=='MacSween Street'),village,low,origin);
     assert.equal(rail(missingStreet).length,0,'skip a missing pier road');
+    const turn = name => data.roads.map(r => r.name===name ? {...r,pts:[...r.pts].reverse()} : r);
+    for (const name of ['MacSween Street','Railroad']) {
+      const other = townStreets(turn(name),village,low,origin);
+      assert.deepEqual(rail(other),railPaint,'reversing '+name+' preserves the track');
+    }
+    const movedCrossing = name => townStreets(data.roads.map(r => r.name!==name ? r : {...r,pts:r.pts.map(([x,n],i) =>
+      (name==='MacSween Street' ? i>=4 && i<=17 : n>5052630 && n<5052644) ? [x,n+18] : [x,n])}),village,low,origin);
+    const zinc = plan => plan.surfaces.filter(q=>q.street==='Pier parking');
+    assert.equal(zinc(kit).filter(p=>p.heights[0]===.44).length,12,'six beam sections, both sides');
+    assert.ok(kit.walls.some(q => Math.hypot(q.x+village[0]-627482.855,village[1]-q.z-5052556.71)<.01 &&
+      q.half>5.5 && q.half<5.6), 'the landing rail is solid');
+    for (const changed of [noTrack, missingStreet, movedCrossing('MacSween Street'), movedCrossing('Railroad')]) {
+      assert.equal(rail(changed).length + zinc(changed).length,0,'leave moved crossings alone');
+      const original = OBSERVED_ROAD_SIGNS.filter(s=>s.road==='MacSween Street');
+      const known = changed.withRoadSigns(original);
+      for (const sign of original) assert.ok(known.includes(sign), 'keep the original pier sign');
+    }
     const barrierSides=kit.surfaces.filter(q=>q.street==='Paint Street' && q.station===284 && q.heights?.includes(-.36));
     assert.equal(barrierSides.length, 13*4, 'thirteen blocks separate the grass and the forecourt');
     for (const [i, shape] of kit.surfaces.entries()) {
@@ -378,6 +491,10 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(surveyStreets.some(street=>street.name===shape.street &&
             street.fences?.some(([a,b])=>shape.station>=a && shape.station<=b)), 'post belongs to a measured run');
           assert.ok(span >= .115 && span < .16 && Math.abs(Math.max(...shape.heights) - 1.1) < .01);
+        } else if (shape.street === 'Pier parking') {
+          const post = shape.heights.includes(-.17);
+          assert.ok(post ? span>.11 && span<.14 : span>1.8 && span<1.9);
+          assert.equal(Math.max(...shape.heights),post ? .78 : .74);
         } else if (shape.street === 'Paint Street' && shape.station===284) {
           assert.ok([.21,.33,.35,.54,2.95,3.66,3.94].some(v=>Math.abs(v-span)<1e-5));
           assert.ok([.78,3.56,5.77,5.82].includes(Math.max(...shape.heights)));

@@ -531,12 +531,42 @@ export class PortHawkesburySite {
       return fit;
     });
   }
-  fitDrop<T extends { building: number; x: number; y: number; groundX: number; groundY: number }>(d: T): T {
-    const found = this.relocated.get(d.building);
-    if (!found) return d;
-    const {building, point:[x,y]} = found;
-    if (!building.site || Math.hypot(d.groundX-building.site.x,d.groundY-building.site.y)>.25) return d;
-    return { ...d, x, y, groundX:building.x, groundY:building.y };
+  /** Pair the original connection point with the wall that will be drawn.
+   * The road clearance pass can shorten a building after we match the survey. */
+  dropRoofs(drawn: readonly Building[], surveyed: readonly Building[], looks?: Readonly<Record<string, unknown>>) {
+    const roofs = new Map<number, { drawn: Building; original: Building }>();
+    if (!looks) return roofs;
+    const active = new Map<number, Building>();
+    for (const b of drawn) {
+      if (!b.shape && b.buildingId === undefined && looks[b.id]) active.set(b.id, b);
+    }
+    for (const original of surveyed) {
+      const b = active.get(original.id);
+      if (b) roofs.set(original.id, { drawn:b, original });
+    }
+    return roofs;
+  }
+  fitDrop<T extends { building: number; x: number; y: number; height: number; ground: number | null;
+    groundX: number; groundY: number }>(d: T, roofs?: ReadonlyMap<number, { drawn: Building; original: Building }>): T {
+    if (d.ground === null) return d;
+    const moved = this.relocated.get(d.building), roof = roofs?.get(d.building);
+    const b = roof?.drawn ?? moved?.building;
+    const before = moved?.building.site ?? roof?.original;
+    if (!b || !before || Math.hypot(d.groundX-before.x, d.groundY-before.y) > .25) return d;
+    let [x,y] = moved?.point ?? [d.x, d.y];
+    const box = moved?.building ?? before;
+    if (b.x !== box.x || b.y !== box.y || b.width !== box.width || b.length !== box.length) {
+      // Project a displaced corner onto the smaller box in its own axes.
+      const frame = { e:b.x, n:b.y, az:b.axisDeg };
+      const [u,v] = toLocal(frame,x,y);
+      const clamp = (s:number, span:number) => Math.max(-span/2,Math.min(span/2,s));
+      [x,y] = toMap(frame,clamp(u,b.length),clamp(v,b.width));
+    }
+    // The wire starts at the original survey datum. Lower only connections
+    // left above the eave by a change in the shape or height of the roof.
+    const height = roof && d.height > b.eave ? b.eave - .12 : d.height;
+    if (!moved && height === d.height && x === d.x && y === d.y) return d;
+    return { ...d, x, y, groundX:b.x, groundY:b.y, height };
   }
   readonly solids: Solid[] = [];
   readonly centre: { x: number; z: number };
